@@ -3,9 +3,10 @@
 /** HEY-339: a share is kept told to the board until it is closed */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Share, ShareSeams } from "./budget-share.ts";
-import { connectJobserver, type JobserverClient } from "./client.ts";
+import type { Share, ShareSeams } from "./index.types.ts";
+import { connectJobserver } from "./client.ts";
 import { closedAfter, madeUpDesk, socketPath, until } from "./desk.test.support.ts";
+import type { Connect, Quiet } from "./share-hold.types.ts";
 import { keptHeld } from "./share-hold.ts";
 import { serveJobserver } from "./socket.ts";
 
@@ -13,7 +14,7 @@ const HELD = { pid: 1, name: "replay", jobs: 2, memoryBytes: 10, at: 0 };
 const SHARE: Share = { lease: "local", jobs: 2, memoryBytes: 10, close: () => {} };
 
 /** A board on a real socket, and seams that reach it through `connect`, pausing hardly at all. */
-async function served(connect: (path: string) => Promise<JobserverClient> = connectJobserver) {
+async function served(connect: Connect = connectJobserver) {
   const path = socketPath();
   const made = madeUpDesk();
   const server = await serveJobserver(path, made.desk);
@@ -22,8 +23,11 @@ async function served(connect: (path: string) => Promise<JobserverClient> = conn
   return { ...made, seams };
 }
 
+/** Nothing to do, until a test says what to do. */
+const nothing: Quiet = () => {};
+
 test("HEY-339: a share closed while it is connecting leaves no lease and no open connection", async () => {
-  let reach: () => void = () => {};
+  let reach: Quiet = nothing;
   let isClosed = false;
   let isConnecting = false;
   const { desk, seams } = await served(async (path) => {

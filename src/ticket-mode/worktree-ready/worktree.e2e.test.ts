@@ -8,12 +8,12 @@ import assert from "node:assert/strict";
 import { readFileSync, realpathSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fixtureGit } from "../../lib/git-fixture.ts";
-import { tmpDirForFile } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { addWorktree, defaultGit, excludeFromGit, worktreePath } from "./worktree.ts";
 
-const scratch = realpathSync(tmpDirForFile("ticket-worktree-e2e-"));
+const scratch = realpathSync(temporaryDirectoryForFile("ticket-worktree-e2e-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
-const run = (cwd: string, ...args: string[]) => fixtureGit(cwd, ...args).trim();
+const run = (cwd: string, ...arguments_: string[]) => fixtureGit(cwd, ...arguments_).trim();
 
 test("real git: a worktree is made from the remote's default, excludes a file, and is attached again after its folder is deleted", async () => {
   const remote = join(scratch, "remote");
@@ -23,7 +23,8 @@ test("real git: a worktree is made from the remote's default, excludes a file, a
   run(scratch, "clone", "-q", remote, clone);
   const path = worktreePath(join(scratch, "worktrees"), "NBF-1", "repo-a");
   const spec = { repo: "repo-a", clone, path, branch: "nbf-1-fix" };
-  assert.equal((await addWorktree(spec, defaultGit)).base, "develop");
+  const made = await addWorktree(spec, defaultGit);
+  assert.equal(made.base, "develop");
   await excludeFromGit(path, ".generated", { git: defaultGit });
   assert.match(readFileSync(join(clone, ".git", "info", "exclude"), "utf8"), /^\.generated$/m);
   run(path, "checkout", "-q", "--detach");

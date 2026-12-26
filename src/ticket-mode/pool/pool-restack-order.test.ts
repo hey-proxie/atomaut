@@ -1,12 +1,13 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the pool over the fake code host: a stack world is seeded in memory, and nothing is spawned
 import { afterEach, test } from "node:test";
-import assert from "node:assert/strict";
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
-import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { wokenPassFinished } from "../pool-settle/pool-settled-fixture.ts";
+import type { ConflictingStackOver } from "./pool-restack-order.types.ts";
+import type { Release, StderrAct } from "./index.types.ts";
+import assert from "node:assert/strict";
 
 afterEach(wokenPassFinished);
 
@@ -19,13 +20,11 @@ const NEXT_HEAD = "b".repeat(40);
 const NOW = 1_000_000;
 
 /**
- * A finished run holding `url`, an open pull request that is ready to merge, with `over` laid on it.
- * @param key the ticket's key
- * @param url the pull request's URL
+ * A finished run of A11-2 holding NEXT, an open pull request that is ready to merge, with `over` laid on it.
  * @param over the fields laid over the run
  */
-const finishedRun = (key: string, url: string, over: Record<string, unknown> = {}): Entry => ({
-  ticket: { key, branch: `${key.toLowerCase()}-work` }, phase: "finished", finishedAt: NOW / 2, outcome: { kind: "reviewed", prs: [{ repo: "agent-org", url }] }, pullStates: { [url]: "open" }, ...over,
+const finishedRun = (over: Record<string, unknown> = {}): Entry => ({
+  ticket: { key: "A11-2", branch: "a11-2-work" }, phase: "finished", finishedAt: NOW / 2, outcome: { kind: "reviewed", prs: [{ repo: "agent-org", url: NEXT }] }, pullStates: { [NEXT]: "open" }, ...over,
 }) as unknown as Entry;
 
 /** What makes a run stacked on A11-1's branch. */
@@ -43,27 +42,27 @@ const bottomRun = (): Entry => ({ ticket: { key: "A11-1" }, phase: "finished", o
  * @param over the optional settings for the pool
  * @param over.codeHost wraps the fake code host into the one the pool uses
  */
-function conflictingStack(over: { codeHost?: (host: ReturnType<typeof createFakeCodeHost>) => CodeHost } = {}) {
+function conflictingStack(over: ConflictingStackOver = {}) {
   const host = createFakeCodeHost("worker-bot");
   host.seedPull(REPOSITORY, 1, { head: BOTTOM_BRANCH, state: "merged" });
   host.seedPull(REPOSITORY, 2, { head: NEXT_BRANCH, base: BOTTOM_BRANCH, feedback: { conflicting: true }, merge: { armed: false, mergeable: false } });
   host.pullAt(NEXT)!.head = NEXT_HEAD;
   host.branchUpdates.answers.set(NEXT, { kind: "conflict" });
   const fixture = poolFixture({ keys: ["A11-2"], now: () => NOW });
-  fixture.store.set({ ...fixture.store.get(), entries: [bottomRun(), finishedRun("A11-2", NEXT, STACKED_ON_BOTTOM)] });
+  fixture.store.set({ ...fixture.store.get(), entries: [bottomRun(), finishedRun(STACKED_ON_BOTTOM)] });
   const pool = fixture.restart({ codeHost: over.codeHost?.(host) ?? host });
   const next = () => fixture.store.get().entries.find((entry) => entry.ticket.key === "A11-2")!;
   return { host, pool, next, store: fixture.store, entries: () => fixture.store.get().entries };
 }
 
 /** Run `act` with the board's log captured, and return the lines it wrote. */
-async function captureStderr(act: () => Promise<void>): Promise<string[]> {
+async function captureStderr(act: StderrAct): Promise<string[]> {
   const written: string[] = [];
   await runWhileRecording(written, act);
   return written;
 }
 
-async function runWhileRecording(written: string[], act: () => Promise<void>): Promise<void> {
+async function runWhileRecording(written: string[], act: StderrAct): Promise<void> {
   const restore = recordStderr(written);
   try {
     await act();
@@ -72,9 +71,9 @@ async function runWhileRecording(written: string[], act: () => Promise<void>): P
   }
 }
 
-function recordStderr(written: string[]): () => void {
+function recordStderr(written: string[]): Release {
   const write = process.stderr.write;
-  process.stderr.write = ((chunk: string) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  process.stderr.write = ((chunk: string) => { written.push(chunk); return true; }) as typeof process.stderr.write;
   return () => { process.stderr.write = write; };
 }
 
@@ -115,7 +114,7 @@ test("A11-82: a run that is not in a stack and conflicts still gets the conflict
   host.seedPull(REPOSITORY, 2, { head: NEXT_BRANCH, feedback: { conflicting: true }, merge: { armed: false, mergeable: false } });
   host.branchUpdates.answers.set(NEXT, { kind: "conflict" });
   const fixture = poolFixture({ keys: ["A11-2"], now: () => NOW });
-  fixture.store.set({ ...fixture.store.get(), entries: [finishedRun("A11-2", NEXT)] });
+  fixture.store.set({ ...fixture.store.get(), entries: [finishedRun()] });
   const pool = fixture.restart({ codeHost: host });
   await pool.watchFeedback();
   const run = fixture.store.get().entries[0];
@@ -126,7 +125,7 @@ test("A11-82: a run that is not in a stack and conflicts still gets the conflict
 test("HEY-44: a hand-made member whose restack the card says conflicts is asked for once, not again by the watch's own merge of its base", async () => {
   const { host, pool, store } = conflictingStack();
   const bottom = { ...bottomRun(), ticket: { key: "A11-1", branch: BOTTOM_BRANCH } } as unknown as Entry;
-  store.set({ ...store.get(), entries: [bottom, finishedRun("A11-2", NEXT, { rounds: 3, conflictBase: { [NEXT]: `merged ${BOTTOM}` } })] });
+  store.set({ ...store.get(), entries: [bottom, finishedRun({ rounds: 3, conflictBase: { [NEXT]: `merged ${BOTTOM}` } })] });
   await pool.watchFeedback();
   assert.equal(host.branchUpdates.asked.length, 1);
 });

@@ -1,45 +1,31 @@
 /** Builds the ticket settings from a host file's parsed JSON, one group of fields at a time, in the order the file's keys are read and refused. This module imports neither host-config.ts nor project-config.ts: both resolve a project declaration at import, and ticket mode runs on a machine that declares none. */
 import { homedir, hostname } from "node:os";
 import { join } from "node:path";
-import type { Catalog } from "../../plugins/manifest.ts";
+import type { Catalog } from "../../plugins/manifest.types.ts";
 import { defaultCatalog, isTrackerConnector, pluginNamed } from "../../plugins/registry.ts";
 import { eventSourcesOf } from "../change-hints/setting.ts";
-import { defaultTicketStateDir } from "../jobserver/ticket-state-dir.ts";
+import { defaultTicketStateDirectory } from "../jobserver/ticket-state-directory.ts";
 import { neverHoldOf } from "../never-hold/setting.ts";
 import { pricesOf } from "../outcomes/prices-config.ts";
 import { defaultTakenStates } from "../ticket-picking/pick-taken.ts";
-import { isActive, PROVIDER_BLOCKS, resolveProviders, type BlockReport, type Providers } from "../providers/providers.ts";
+import { isActive, PROVIDER_BLOCKS, resolveProviders } from "../providers/providers.ts";
+import type { BlockReport } from "../providers/setting-reads.types.ts";
+import type { Providers } from "../providers/providers.types.ts";
 import { TicketSettingsRefusal } from "./settings-refusal.ts";
 import { hasTicketOnlyShape } from "./ticket-only-shape.ts";
-import { defaultBinDir } from "../worker-files/worker-files.ts";
+import { defaultBinDirectory } from "../worker-files/worker-files.ts";
 import { instanceOf } from "./instance-identity.ts";
-import { designToolsOf, autoAnswerOf, captureOf, draftsOf, fixRedMainOf, lessonsOf, localReviewOf, prReviewOf, pickOf, readinessOf } from "./feature-readers.ts";
+import { hasDesignTools, autoAnswerOf, isCaptureOn, isDraftsOn, isFixRedMainOn, isLessonsOn, isLocalReviewOn, prReviewOf, pickOf, isReadinessOn } from "./feature-readers.ts";
 import { portsOf, refuseUnservablePorts } from "./ports.ts";
 import { planPattern, plannerOf, writerOf } from "./planning-readers.ts";
-import { publisherOf, publishWhenOf, reviewerRequiredOf } from "./publisher-readers.ts";
+import { publisherOf, publishWhenOf, isReviewerRequired } from "./publisher-readers.ts";
 import { denyRules, pluginList, preflightOf, reviewCommentsOf, terminalTemplate } from "./run-rule-readers.ts";
 import { fleetCommandOf, workerLimitsOf } from "./run-limits.ts";
-import type { TicketSettings } from "./settings-types.ts";
+import type { TicketSettings } from "./index.types.ts";
+import type { Head, ParseGiven, Parts } from "./settings-parse.types.ts";
+import type { SchemaEntry } from "../config-schema/config-schema.types.ts";
 import { connectorPatterns, repositoryNameOf, takenStatesOf, ticketKeyOf } from "./tracker-readers.ts";
 import { absolutePath, isObject, positiveInteger, settingOf, stateName } from "./value-readers.ts";
-
-type Head = Readonly<{
-  host: Record<string, unknown>;
-  home: string;
-  repos: Record<string, string>;
-  tickets: Record<string, unknown>;
-  stateDir: string;
-  session: string;
-  instance: string;
-  plan: string | null;
-}>;
-
-type Parts = Readonly<{
-  providers: Providers;
-  ports: Readonly<{ port: number; uiPort: number }>;
-  stackRequired: boolean;
-  otherConnectors: readonly string[];
-}>;
 
 /**
  * The settings, from the host file's parsed JSON. A wrong price table refuses the start, naming its field. The table is not kept: `/api/outcomes` reads the host file again on each request, so a change is in force at the next read. The tracker plugins' patterns in `tickets.connectors` belong to the tracker's block, whichever key holds them, so only the rest is read here.
@@ -49,7 +35,7 @@ type Parts = Readonly<{
  * @param given.machine the machine's host name, which `tickets.instance` defaults to
  * @param given.catalog the plugin catalog the providers are resolved against
  */
-export function parseTicketSettings(host: unknown, given: Readonly<{ home?: string; machine?: string; catalog?: Catalog }> = {}): TicketSettings {
+export function parseTicketSettings(host: unknown, given: ParseGiven = {}): TicketSettings {
   const { home = homedir(), machine = hostname(), catalog = defaultCatalog() } = given;
   if (!isObject(host)) throw new TicketSettingsRefusal("(root)", "must be a JSON object");
   const head = headOf(host, home, machine);
@@ -66,11 +52,11 @@ function headOf(host: Record<string, unknown>, home: string, machine: string): H
   const repos = clonesOf(host);
   const tickets = ticketsOf(host);
   refuseMessagingOfAHostWithAProject(host, tickets);
-  const stateDir = host.stateDir === undefined ? defaultTicketStateDir(home) : absolutePath(host.stateDir, "stateDir");
+  const stateDirectory = host.stateDir === undefined ? defaultTicketStateDirectory(home) : absolutePath(host.stateDir, "stateDir");
   const session = sessionOf(tickets);
   const instance = instanceOf(tickets.instance, machine);
   const plan = planPattern(tickets.plan);
-  return { host, home, repos, tickets, stateDir, session, instance, plan };
+  return { host, home, repos, tickets, stateDir: stateDirectory, session, instance, plan };
 }
 
 function partsOf(head: Head, catalog: Catalog): Parts {
@@ -78,12 +64,12 @@ function partsOf(head: Head, catalog: Catalog): Parts {
   refuseRelativeSecretPaths(providers, catalog);
   const ports = portsOf(providers.blocks.exposure);
   pricesOf(head.tickets.prices);
-  const stackRequired = stackRequiredOf(providers.blocks.codeHost);
+  const isStackRequired = isCodeHostStackRequired(providers.blocks.codeHost);
   const otherConnectors = connectorPatterns(head.tickets.connectors).filter((pattern) => !isTrackerConnector(catalog, pattern));
-  return { providers, ports, stackRequired, otherConnectors };
+  return { providers, ports, stackRequired: isStackRequired, otherConnectors };
 }
 
-function stackRequiredOf(codeHost: BlockReport): boolean {
+function isCodeHostStackRequired(codeHost: BlockReport): boolean {
   const stack = settingOf(codeHost, "stack");
   if (stack.value !== undefined && typeof stack.value !== "boolean") throw new TicketSettingsRefusal(stack.at, `must be true or false, not ${JSON.stringify(stack.value)}`);
   return stack.value ?? true;
@@ -109,7 +95,7 @@ function machineOf({ repos, tickets, session, instance }: Head, { ports }: Parts
 
 function pathsOf({ host, home, tickets, stateDir }: Head) {
   return {
-    binDir: host.binDir === undefined ? defaultBinDir(home) : absolutePath(host.binDir, "binDir"),
+    binDir: host.binDir === undefined ? defaultBinDirectory(home) : absolutePath(host.binDir, "binDir"),
     worktreeRoot: tickets.worktreeRoot === undefined ? join(stateDir, "tickets", "worktrees") : absolutePath(tickets.worktreeRoot, "tickets.worktreeRoot"),
     stateDir,
     brief: tickets.brief === undefined ? null : absolutePath(tickets.brief, "tickets.brief"),
@@ -180,19 +166,19 @@ function publishAndDraftsOf({ tickets }: Head, { providers }: Parts) {
   const { publish } = providers.blocks;
   return {
     publish: publisherOf(publish),
-    drafts: draftsOf(tickets.drafts),
+    drafts: isDraftsOn(tickets.drafts),
   };
 }
 
 function featureSwitchesOf({ tickets }: Head) {
   return {
-    designTools: designToolsOf(tickets.designTools),
-    fixRedMain: fixRedMainOf(tickets.fixRedMain),
-    lessons: lessonsOf(tickets.lessons),
-    localReview: localReviewOf(tickets.localReview),
-    readiness: readinessOf(tickets.readiness),
+    designTools: hasDesignTools(tickets.designTools),
+    fixRedMain: isFixRedMainOn(tickets.fixRedMain),
+    lessons: isLessonsOn(tickets.lessons),
+    localReview: isLocalReviewOn(tickets.localReview),
+    readiness: isReadinessOn(tickets.readiness),
     autoAnswer: autoAnswerOf(tickets),
-    capture: captureOf(tickets.capture),
+    capture: isCaptureOn(tickets.capture),
   };
 }
 
@@ -201,7 +187,7 @@ function reviewAndPickOf({ tickets }: Head, { providers }: Parts) {
   return {
     prReview: prReviewOf(tickets.prReview),
     reviewer: isActive(reviewer) ? reviewer.provider : null,
-    reviewerRequired: reviewerRequiredOf(reviewer),
+    reviewerRequired: isReviewerRequired(reviewer),
     publishWhen: publishWhenOf(publish),
     pick: pickOf(tickets.pick),
   };
@@ -258,14 +244,29 @@ function refuseMessagingOfAHostWithAProject(host: Record<string, unknown>, ticke
  * @param catalog the plugin catalog the providers are resolved against
  */
 function refuseRelativeSecretPaths(providers: Providers, catalog: Catalog): void {
-  for (const block of PROVIDER_BLOCKS) {
-    const report = providers.blocks[block];
-    Object.entries(pluginNamed(catalog, report.provider)?.settings ?? {}).forEach(([name, entry]) => {
-      if (!name.includes(".") || entry.secret !== "path") return;
-      const parent = report.settings[name.slice(0, name.lastIndexOf("."))];
-      const part = name.slice(name.lastIndexOf(".") + 1);
-      const value = parent !== undefined && isObject(parent.value) ? parent.value[part] : undefined;
-      if (value !== undefined) absolutePath(value, `${parent.at}.${part}`);
-    });
-  }
+  for (const block of PROVIDER_BLOCKS) refuseRelativeSecretPathsOf(providers.blocks[block], catalog);
+}
+
+/**
+ * Refuses each secret path of one provider block that is not absolute.
+ * @param report the provider block, whose plugin's settings are checked
+ * @param catalog the plugin catalog the provider is resolved against
+ */
+function refuseRelativeSecretPathsOf(report: BlockReport, catalog: Catalog): void {
+  const settings = pluginNamed(catalog, report.provider)?.settings ?? {};
+  for (const [name, entry] of Object.entries(settings)) refuseRelativeSecretPath(report, name, entry);
+}
+
+/**
+ * Refuses a secret path that is not absolute, when the setting `name` of the block is one.
+ * @param report the provider block the setting is in
+ * @param name the setting's dotted name
+ * @param entry the setting's schema entry
+ */
+function refuseRelativeSecretPath(report: BlockReport, name: string, entry: SchemaEntry): void {
+  if (!name.includes(".") || entry.secret !== "path") return;
+  const parent = report.settings[name.slice(0, name.lastIndexOf("."))];
+  const part = name.slice(name.lastIndexOf(".") + 1);
+  const value = parent !== undefined && isObject(parent.value) ? parent.value[part] : undefined;
+  if (value !== undefined) absolutePath(value, `${parent.at}.${part}`);
 }

@@ -7,16 +7,31 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { memoryClaimGit } from "../row-claim/claim-git-memory.test.support.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { parseTicketSettings } from "./settings/settings.ts";
 import { TICKET_ENV, main as command, makeWorktree } from "./worktree-command.ts";
-import type { Git } from "./worktree-ready/worktree.ts";
+import type { Git } from "./worktree-ready/index.types.ts";
 
 const memory = memoryClaimGit();
-const gitSync = (cwd: string, ...args: string[]) => memory.git(cwd, ...args);
-const git: Git = async (cwd, args) => memory.git(cwd, ...args);
-/** The command with the in-memory git as its git. Takes `argv`, `env`, `seams`. */
-const main = (argv: string[], env: Record<string, string>, seams: Parameters<typeof command>[2] = {}) => command(argv, env, { git, ...seams });
+const gitSync = (cwd: string, ...commandArguments: string[]) => memory.git(cwd, ...commandArguments);
+const git: Git = async (cwd, commandArguments) => memory.git(cwd, ...commandArguments);
+/**
+ * The command with the in-memory git as its git.
+ * @param argv the arguments after the command
+ * @param environment the environment the worker runs in
+ * @param seams the host's seams, which replace the defaults
+ */
+const main = (argv: string[], environment: Record<string, string>, seams: Parameters<typeof command>[2] = {}) => command(argv, environment, { git, ...seams });
+/**
+ * The exit code of the command run with `argv`, `environment` and `seams`.
+ * @param argv the arguments after the command
+ * @param environment the environment the worker runs in
+ * @param seams the host's seams, which replace the defaults
+ */
+const codeOf = async (argv: string[], environment: Record<string, string>, seams: Parameters<typeof command>[2] = {}): Promise<number> => {
+  const result = await main(argv, environment, seams);
+  return result.code;
+};
 
 /** A remote whose `nbf-9` branch holds the step 1 commit a pull request is open on, and the settings and worker environment of a ticket whose branch is `nbf-9`. */
 function stepOne() {
@@ -27,7 +42,7 @@ function stepOne() {
 
 /** A clone of a remote whose default branch is `develop`, and the settings that offer it as `repo-a`. */
 function machine() {
-  const scratch = realpathSync(tmpDir("ticket-worktree-command-"));
+  const scratch = realpathSync(temporaryDirectory("ticket-worktree-command-"));
   const clone = join(scratch, "repo-a");
   memory.clone(clone, {});
   const remote = memory.remote(clone);
@@ -47,12 +62,12 @@ test("the worker's chosen repository gets a worktree in the ticket's folder on t
 
 test("a retry whose folder the prune removed gets the ticket's branch back, and is told how many commits it holds", async () => {
   const { settings } = machine();
-  const env = { [TICKET_ENV.key]: "NBF-6", [TICKET_ENV.branch]: "nbf-6" };
+  const environment = { [TICKET_ENV.key]: "NBF-6", [TICKET_ENV.branch]: "nbf-6" };
   const path = join(settings.worktreeRoot, "NBF-6", "repo-a");
-  assert.equal((await main(["repo-a"], env, { settings: () => settings })).code, 0);
+  assert.equal(await codeOf(["repo-a"], environment, { settings: () => settings }), 0);
   for (const message of ["first", "second"]) gitSync(path, "commit", "-q", "--allow-empty", "-m", message);
   gitSync(settings.clones["repo-a"], "worktree", "remove", path);
-  const again = await main(["repo-a"], env, { settings: () => settings });
+  const again = await main(["repo-a"], environment, { settings: () => settings });
   assert.equal(again.code, 0, again.out);
   assert.equal(again.out, `worktree for repo-a: ${path} (branch nbf-6, reattached: it holds 2 commits not on origin/develop, left by earlier work on this ticket). Read them before you build on them. Work and commit only there.`);
   assert.equal(gitSync(path, "log", "-1", "--format=%s").trim(), "second");
@@ -61,14 +76,14 @@ test("a retry whose folder the prune removed gets the ticket's branch back, and 
 
 test("a reattach names what the branch lacks of its base, and the ref a deleted folder's detached HEAD was kept on", async () => {
   const { settings, remote } = machine();
-  const env = { [TICKET_ENV.key]: "NBF-7", [TICKET_ENV.branch]: "nbf-7" };
+  const environment = { [TICKET_ENV.key]: "NBF-7", [TICKET_ENV.branch]: "nbf-7" };
   const path = join(settings.worktreeRoot, "NBF-7", "repo-a");
-  assert.equal((await main(["repo-a"], env, { settings: () => settings })).code, 0);
+  assert.equal(await codeOf(["repo-a"], environment, { settings: () => settings }), 0);
   gitSync(path, "checkout", "-q", "--detach");
   const head = gitSync(path, "rev-parse", "HEAD").trim();
   rmSync(path, { recursive: true });
   remote.commit("develop", {}, { message: "newer" });
-  const again = await main(["repo-a"], env, { settings: () => settings });
+  const again = await main(["repo-a"], environment, { settings: () => settings });
   assert.equal(again.out, `worktree for repo-a: ${path} (branch nbf-7, reattached: it holds 0 commits not on origin/develop, left by earlier work on this ticket, and lacks 1 commit of origin/develop). Read them before you build on them. The detached HEAD of the deleted folder is kept at refs/salvage/detached-${head}. Work and commit only there.`);
 });
 
@@ -79,17 +94,17 @@ test("a repository this machine does not have is refused, naming the ones it doe
 
 test("the host file the pool names wins over an ATOMAUT_HOST the worker's profile sets", async () => {
   const { settings } = machine();
-  const dir = tmpDir("ticket-worktree-host-");
-  const poolHost = join(dir, "pool-host.json");
+  const directory = temporaryDirectory("ticket-worktree-host-");
+  const poolHost = join(directory, "pool-host.json");
   writeFileSync(poolHost, JSON.stringify({ clones: settings.clones, stateDir: settings.stateDir, tickets: { worktreeRoot: settings.worktreeRoot } }));
-  const made = await main(["repo-a"], { [TICKET_ENV.key]: "NBF-4", [TICKET_ENV.branch]: "nbf-4", [TICKET_ENV.host]: poolHost, ATOMAUT_HOST: join(dir, "profile-host-that-does-not-exist.json") });
+  const made = await main(["repo-a"], { [TICKET_ENV.key]: "NBF-4", [TICKET_ENV.branch]: "nbf-4", [TICKET_ENV.host]: poolHost, ATOMAUT_HOST: join(directory, "profile-host-that-does-not-exist.json") });
   assert.equal(made.code, 0, made.out);
   assert.ok(made.out.includes(join(settings.worktreeRoot, "NBF-4", "repo-a")));
 });
 
 test("the command needs its repository, and the ticket and branch the pool starts the worker with", async () => {
   const { settings } = machine();
-  assert.equal((await main([], {}, { settings: () => settings })).code, 2);
+  assert.equal(await codeOf([], {}, { settings: () => settings }), 2);
   const unset = await main(["repo-a"], {}, { settings: () => settings });
   assert.equal(unset.code, 2);
   assert.match(unset.out, new RegExp(`${TICKET_ENV.key} and ${TICKET_ENV.branch} are unset`));
@@ -101,21 +116,21 @@ test("the command needs its repository, and the ticket and branch the pool start
 test("--from makes the ticket's worktree from another branch, and a malformed --from is refused before git runs", async () => {
   const { settings, remote } = machine();
   remote.commit("nbf-1-fit", {}, { message: "on nbf-1-fit" });
-  const env = { [TICKET_ENV.key]: "NBF-2", [TICKET_ENV.branch]: "nbf-2-zoom" };
-  const made = await main(["repo-a", "--from", "nbf-1-fit"], env, { settings: () => settings });
+  const environment = { [TICKET_ENV.key]: "NBF-2", [TICKET_ENV.branch]: "nbf-2-zoom" };
+  const made = await main(["repo-a", "--from", "nbf-1-fit"], environment, { settings: () => settings });
   assert.equal(made.code, 0, made.out);
   assert.match(made.out, /\(branch nbf-2-zoom, from nbf-1-fit\)/);
   assert.equal(gitSync(join(settings.worktreeRoot, "NBF-2", "repo-a"), "log", "-1", "--format=%s").trim(), "on nbf-1-fit");
   for (const argv of [["repo-a", "--from"], ["repo-a", "--from", "--upload-pack=x"], ["repo-a", "--onto", "b"], ["repo-a", "--from", "b", "extra"], ["repo-a", "--step", "2"], ["repo-a", "--from", "b", "--step"], ["repo-a", "--from", "b", "--step", "1"], ["repo-a", "--from", "b", "--step", "two"], ["repo-a", "--from", "b", "--step", "2", "extra"]]) {
-    const refused = await main(argv, env, { settings: () => settings });
+    const refused = await main(argv, environment, { settings: () => settings });
     assert.deepEqual([refused.code, refused.out], [2, "usage: ticket:worktree <repo> [--from <branch> [--step <n>]]"], argv.join(" "));
   }
 });
 
 test("A11-116: a worktree made from a stacked branch records the commit it was branched at, beside the ticket's files; one made from the default branch records none", async () => {
   const { settings } = machine();
-  const env = { [TICKET_ENV.key]: "NBF-3", [TICKET_ENV.branch]: "nbf-3" };
-  const stacked = await main(["repo-a", "--from", "develop"], env, { settings: () => settings });
+  const environment = { [TICKET_ENV.key]: "NBF-3", [TICKET_ENV.branch]: "nbf-3" };
+  const stacked = await main(["repo-a", "--from", "develop"], environment, { settings: () => settings });
   assert.equal(stacked.code, 0, stacked.out);
   const record = join(settings.stateDir, "tickets", "NBF-3", "stack-base.json");
   const sha = gitSync(join(settings.clones["repo-a"]), "rev-parse", "origin/develop").trim();
@@ -133,7 +148,8 @@ test("A11-557: --from <branch> --step 2 makes <branch>-step-2 from the remote's 
   assert.equal(gitSync(path, "rev-parse", "--abbrev-ref", "HEAD").trim(), "nbf-9-step-2");
   assert.equal(gitSync(path, "log", "-1", "--format=%s").trim(), "step 1", "made from the lower step's commit");
   const sha = remote.head("nbf-9");
-  assert.deepEqual(JSON.parse(readFileSync(join(settings.stateDir, "tickets", "NBF-9", "stack-base.json"), "utf8")), { repo: "repo-a", branch: "nbf-9", sha });
+  const record = join(settings.stateDir, "tickets", "NBF-9", "stack-base.json");
+  assert.deepEqual(JSON.parse(readFileSync(record, "utf8")), { repo: "repo-a", branch: "nbf-9", sha });
 });
 
 test("A11-557: a step branch is the ticket's branch with one step suffix, whether the worker's branch is the ticket's or an earlier step's", async () => {
@@ -166,7 +182,7 @@ test("A11-557: the retry of a step's worker finds its worktree on the step's bra
   assert.match(refused.out, /holds uncommitted work on nbf-9/);
   assert.equal(gitSync(path, "rev-parse", "--abbrev-ref", "HEAD").trim(), "nbf-9");
   gitSync(path, "clean", "-fdq");
-  assert.equal((await main(["repo-a", "--from", "nbf-9", "--step", "2"], env, { settings: () => settings })).code, 0);
+  assert.equal(await codeOf(["repo-a", "--from", "nbf-9", "--step", "2"], env, { settings: () => settings }), 0);
   const retry = await main(["repo-a", "--from", "nbf-9", "--step", "2"], env, { settings: () => settings });
   assert.equal(retry.code, 0, retry.out);
   assert.equal(gitSync(path, "rev-parse", "--abbrev-ref", "HEAD").trim(), "nbf-9-step-2");
@@ -174,7 +190,7 @@ test("A11-557: the retry of a step's worker finds its worktree on the step's bra
 
 test("A11-557: --from without --step still refuses a worktree that is on that branch, which is not the ticket's own", async () => {
   const { settings, env } = stepOne();
-  assert.equal((await main(["repo-a", "--from", "nbf-9"], env, { settings: () => settings })).code, 0);
+  assert.equal(await codeOf(["repo-a", "--from", "nbf-9"], env, { settings: () => settings }), 0);
   const other = await main(["repo-a", "--from", "nbf-9"], { ...env, [TICKET_ENV.branch]: "nbf-8" }, { settings: () => settings });
   assert.equal(other.code, 1);
   assert.match(other.out, /not this ticket's earlier run/);

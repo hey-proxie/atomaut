@@ -1,16 +1,9 @@
 // @ts-check
 
 import { existsSync, readFileSync } from "node:fs";
-import { type Tokens, tokensOf } from "./tokens.ts";
-
-/** One model turn of a transcript: its API message id, when its last block was written, the model that answered it and its usage. */
-export type Turn = Readonly<{ id: string; at: number; model: string; tokens: Tokens }>;
-
-/** Tokens by the model that spent them: a session that changes model mid-run is priced by each. */
-export type ModelTokens = Readonly<Record<string, Tokens>>;
-
-/** What reading a transcript gave: its turns, or why it could not be read. `noTurns` marks that there was none to read, rather than one that failed to be read. */
-export type TranscriptRead = Readonly<{ turns: readonly Turn[] }> | Readonly<{ unreadable: string; noTurns?: boolean }>;
+import { tokensOf } from "./tokens.ts";
+import type { ModelTokens, Tokens, TranscriptRead, Turn } from "./index.types.ts";
+import type { InputOutput, TranscriptText, UsageRecord } from "./round-tokens.types.ts";
 
 /** The model a turn is filed under when its record names none. */
 export const UNKNOWN_MODEL = "unknown";
@@ -18,8 +11,6 @@ export const UNKNOWN_MODEL = "unknown";
 const TOKEN_FIELDS = ["input", "output", "cacheRead", "cacheWrite5m", "cacheWrite1h"] as const;
 
 const NO_TOKENS: Tokens = { input: 0, output: 0, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 };
-
-type UsageRecord = { type?: string; timestamp?: string; message?: { id?: string; model?: string; usage?: unknown } };
 
 /**
  * The turns of the transcript at `file`, one per API message. A transcript that is missing, cannot be read, or has a line that is not JSON anywhere but at its end (a live transcript's
@@ -36,11 +27,11 @@ export function readTurns(file: string | null): TranscriptRead {
   return turnsOf(read.text, file);
 }
 
-function transcriptTextOf(file: string): Readonly<{ text: string }> | Readonly<{ unreadable: string }> {
+function transcriptTextOf(file: string): TranscriptText {
   try {
     return { text: readFileSync(file, "utf8") };
-  } catch (err) {
-    return { unreadable: `its transcript ${file} could not be read (${(err as Error).message})` };
+  } catch (error) {
+    return { unreadable: `its transcript ${file} could not be read (${(error as Error).message})` };
   }
 }
 
@@ -52,7 +43,7 @@ function turnsOf(text: string, file: string): TranscriptRead {
     if (turn !== "not-json" && turn !== null) byMessage.set(turn.id, turn);
     else if (turn === "not-json" && index !== lines.length - 1) return { unreadable: `line ${index + 1} of its transcript ${file} is not JSON` };
   }
-  return { turns: [...byMessage.values()] };
+  return { turns: byMessage.values().toArray() };
 }
 
 /**
@@ -87,7 +78,7 @@ export const addTokens = (a: Tokens, b: Tokens): Tokens => Object.fromEntries(TO
  * @param after the time the previous round ended, or undefined for the run's first round
  */
 export function roundTokens(turns: readonly Turn[], after: number | undefined): ModelTokens {
-  const own = turns.filter(({ at }) => (after === undefined ? true : at > after));
+  const own = turns.filter(({ at }) => after === undefined || at > after);
   return addModelTokens(own.map(({ model, tokens }) => ({ [model]: tokens })));
 }
 
@@ -109,7 +100,8 @@ export function batchShare(tokens: ModelTokens, index: number, count: number): M
 }
 
 /** The input and output of `tokens`, as a run's Properties show them: input counts cache reads and writes, which are what a run spends. PURE. */
-export function inputOutputOf(tokens: ModelTokens): Readonly<{ input: number; output: number }> {
-  const all = Object.values(tokens).reduce(addTokens, NO_TOKENS);
+export function inputOutputOf(tokens: ModelTokens): InputOutput {
+  let all = NO_TOKENS;
+  for (const part of Object.values(tokens)) all = addTokens(all, part);
   return { input: all.input + all.cacheRead + all.cacheWrite5m + all.cacheWrite1h, output: all.output };
 }

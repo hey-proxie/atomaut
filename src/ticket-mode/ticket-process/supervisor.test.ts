@@ -5,17 +5,16 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
 import { HOUR, MINUTE, specWith, START } from "./process.test.support.ts";
-import type { ProcessSpec } from "./record.ts";
-import { type Exit, supervise, type SupervisorSeams } from "./supervisor.ts";
-
-/** One start of the command: how long it lives, for ever when not said, and how it then ends. */
-type Life = Readonly<{ ms?: number; exit?: Exit }>;
+import type { ProcessSpec } from "./record.types.ts";
+import type { CommandStart } from "./supervisor.types.ts";
+import { supervise } from "./supervisor.ts";
+import type { Exit, SupervisorSeams } from "./supervisor.types.ts";
 
 const CRASH: Exit = { isClean: false, detail: "exit 1" };
 const HEALTH = "http://127.0.0.1:8080/health";
 
 /** Supervise `spec` over a clock of its own, with a command that lives `lives` in turn, the last again and again, and the seams `over` changes; what was started, ended and told, each with its time from the start. */
-async function supervised(spec: ProcessSpec, lives: readonly Life[], over: Partial<SupervisorSeams> = {}) {
+async function supervised(spec: ProcessSpec, lives: readonly CommandStart[], over: Partial<SupervisorSeams> = {}) {
   let now = START;
   const starts: number[] = [];
   const ends: number[] = [];

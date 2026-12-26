@@ -7,6 +7,7 @@ import { extname, join, sep } from "node:path";
 import { pipeline } from "node:stream";
 import { pathToFileURL } from "node:url";
 import { defaultOut } from "./trace/publish.ts";
+import type { TracePagesHandler, TracePagesOptions } from "./trace-publish-serve.types.ts";
 
 export const LOOPBACK = "127.0.0.1";
 /** The port the tailnet mount proxies to. Not 8787 (the event receiver) nor 4318 (the OTel receiver). */
@@ -20,7 +21,7 @@ async function main(): Promise<void> {
     const server = await serveTracePages({ root, port: TRACE_PAGES_PORT });
     process.stdout.write(listeningLine(root, server));
   } catch (error) {
-    process.stderr.write(`trace-publish-serve: ${error instanceof Error ? error.message : String(error)}\n`);
+    process.stderr.write(`trace-publish-serve: ${Error.isError(error) ? error.message : String(error)}\n`);
     process.exitCode = 1;
   }
 }
@@ -38,7 +39,7 @@ function listeningLine(root: string, server: Server): string {
  * @param options.root the directory the pages are read from
  * @param options.port the port to listen on, 0 for an ephemeral one
  */
-export function serveTracePages({ root, port }: { root: string, port: number }): Promise<Server> {
+export function serveTracePages({ root, port }: TracePagesOptions): Promise<Server> {
   const server = createServer(tracePagesHandler(root));
   return new Promise((resolve, reject) => {
     server.once("error", reject);
@@ -51,7 +52,7 @@ export function serveTracePages({ root, port }: { root: string, port: number }):
  * A file removed between the check and the read ends only this response: `pipeline` destroys it rather than letting the error reach the process.
  * @param root the directory the files are served from
  */
-export function tracePagesHandler(root: string): (request: IncomingMessage, response: ServerResponse) => void {
+export function tracePagesHandler(root: string): TracePagesHandler {
   return (request, response) => answerRequest(root, request, response);
 }
 
@@ -90,11 +91,11 @@ export function fileFor(root: string, url: string | undefined): string | null {
   }
 }
 
-function realFileUnder(root: string, url: string | undefined): string | null {
-  const { pathname } = new URL(url ?? "/", "http://localhost");
+function realFileUnder(root: string, url = "/"): string | null {
+  const { pathname } = new URL(url, "http://localhost");
   const decoded = decodeURIComponent(pathname);
-  const refused = decoded.includes("\0") || (decoded !== "/" && decoded.endsWith("/"));
-  if (refused) return null;
+  const isRefused = decoded.includes("\0") || (decoded !== "/" && decoded.endsWith("/"));
+  if (isRefused) return null;
   const realRoot = realpathSync(root);
   const real = realpathSync(join(realRoot, decoded === "/" ? "index.html" : decoded));
   if (!real.startsWith(realRoot + sep) || !statSync(real).isFile()) return null;

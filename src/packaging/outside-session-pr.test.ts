@@ -26,9 +26,7 @@ import { machineryValues, withMachineryFlag } from "../org-health.ts";
 import { OUTSIDE, INSIDE, reviewTrustOf, type DeclaredIdentities } from "../review/review-trust.ts";
 import { CHAIRMAN_LOGINS } from "../work-gate/vocabulary.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
-
-type Order = { session: string; cause: string; subject?: string; causeKey: string; };
-type Pr = Record<string, unknown>;
+import type { OutsideSessionPrSwitch, Order, PullRequestFixture } from "./outside-session-pr.types.ts";
 
 const NOW = Date.parse("2026-10-17T09:00:00Z");
 const HEAD = "ab698778cafe0000";
@@ -51,7 +49,7 @@ const FORK_AUTHOR = { isCrossRepository: true, author: { login: "some-stranger" 
 
 const SESSION_LABEL = { name: `${SESSION_PREFIX}${SESSION}` };
 
-const prOf = (number: number, over: Pr = {}): Pr => ({
+const prOf = (number: number, over: PullRequestFixture = {}): PullRequestFixture => ({
   number, repo: "a11ign/agent-org", repoKey: "agent-org", headRefOid: HEAD, headRefName: `contrib-branch-${number}`, isDraft: false,
   statusCheckRollup: GREEN, updatedAt: "2026-10-17T08:30:00Z", mergeable: "MERGEABLE", mergeStateStatus: "BLOCKED",
   labels: [SESSION_LABEL], closingIssuesReferences: [], comments: [], reviews: [], reviewDecision: "REVIEW_REQUIRED", ...UNDECLARED_AUTHOR, ...over,
@@ -60,10 +58,9 @@ const prOf = (number: number, over: Pr = {}): Pr => ({
 /**
  * A not-convinced verdict at HEAD whose only finding is that no CI Acceptance run is available.
  * @param number the pull request the verdict is on
- * @param id the comment's id, which lets `verdictBodyOf` find the body
  */
-const NO_RUN_VERDICT = (number: number, id = 9001) => ({
-  id, author: { login: "reviewer-bot" }, createdAt: "2026-10-17T08:40:00Z",
+const NO_RUN_VERDICT = (number: number) => ({
+  id: 9001, author: { login: "reviewer-bot" }, createdAt: "2026-10-17T08:40:00Z",
   body: [`**Review of #${number} at \`${HEAD.slice(0, 8)}\``, "Not convinced: the acceptance is not met.", "", "- no CI Acceptance run is available for this head."].join("\n"),
 });
 /**
@@ -76,7 +73,7 @@ const MIXED_VERDICT = (number: number, id = 9002) => ({
   body: [`**Review of #${number} at \`${HEAD.slice(0, 8)}\``, "Not convinced: the acceptance is not met.", "", "- no CI Acceptance run is available for this head.", "- the test does not reach the gate."].join("\n"),
 });
 
-const decided = (prs: Pr[], { outsideSessionPr }: { outsideSessionPr: boolean }) => decide({ prs, readyRows: [], nowMs: NOW, required: REQUIRED, identities: IDENTITIES, prOwnerRouting: true, ownerlessAsk: false, outsideSessionPr }) as Order[];
+const decided = (prs: PullRequestFixture[], { outsideSessionPr }: OutsideSessionPrSwitch) => decide({ prs, readyRows: [], nowMs: NOW, required: REQUIRED, identities: IDENTITIES, prOwnerRouting: true, ownerlessAsk: false, outsideSessionPr }) as Order[];
 const onSubject = (orders: Order[], number: number) => orders.filter((o) => o.subject === `pr-agent-org#${number}`);
 
 test("the flag is a machinery flag in the registry, and absent or off is OFF", () => {
@@ -113,18 +110,23 @@ test("CLASSING: a same-repository labelled pull request by an undeclared author 
 test("WAKE, POSITIVE: flag on, a same-repository labelled pull request's not-convinced no-run verdict reaches its session; flag off, nothing does (positive control)", () => {
   const prs = [prOf(1640, { comments: [NO_RUN_VERDICT(1640)] })];
   assert.ok(sessionPrVerdictWakes(prs, IDENTITIES).has("pr-agent-org#1640"), "the wake set names the pull request");
-  const on = onSubject(decided(prs, { outsideSessionPr: true }), 1640).find((o) => o.cause === "verdict-not-convinced");
-  assert.ok(on, `flag on keeps the verdict order; got ${JSON.stringify(onSubject(decided(prs, { outsideSessionPr: true }), 1640))}`);
+  const withFlag = onSubject(decided(prs, { outsideSessionPr: true }), 1640);
+  const on = withFlag.find((o) => o.cause === "verdict-not-convinced");
+  assert.ok(on, `flag on keeps the verdict order; got ${JSON.stringify(withFlag)}`);
   assert.equal(on.session, SESSION, "the order is addressed to the reader, the session on the label");
   assert.equal(onSubject(decided(prs, { outsideSessionPr: false }), 1640).length, 0, "POSITIVE CONTROL: flag off withholds the same verdict, as before");
 });
 
 test("WAKE, NEGATIVE: a mixed-findings verdict, a fork, a declared author and an unlabelled outsider earn no wake", () => {
-  assert.equal(sessionPrVerdictWakes([prOf(1641, { comments: [MIXED_VERDICT(1641)] })], IDENTITIES).size, 0, "a second finding is not woken on");
-  assert.equal(sessionPrVerdictWakes([prOf(1642, { ...FORK_AUTHOR, comments: [NO_RUN_VERDICT(1642)] })], IDENTITIES).size, 0, "a fork is not woken on");
-  assert.equal(sessionPrVerdictWakes([prOf(1643, { ...DECLARED_AUTHOR, comments: [NO_RUN_VERDICT(1643)] })], IDENTITIES).size, 0, "a declared-login pull request is not woken on");
-  assert.equal(sessionPrVerdictWakes([prOf(1644, { labels: [], comments: [NO_RUN_VERDICT(1644)] })], IDENTITIES).size, 0, "an unlabelled outsider is not woken on");
-  assert.equal(onSubject(decided([prOf(1644, { labels: [], comments: [NO_RUN_VERDICT(1644)] })], { outsideSessionPr: true }), 1644).length, 0, "and the unlabelled outsider gets no order at all, flag on");
+  const mixed = prOf(1641, { comments: [MIXED_VERDICT(1641)] });
+  const fork = prOf(1642, { ...FORK_AUTHOR, comments: [NO_RUN_VERDICT(1642)] });
+  const declared = prOf(1643, { ...DECLARED_AUTHOR, comments: [NO_RUN_VERDICT(1643)] });
+  const unlabelled = prOf(1644, { labels: [], comments: [NO_RUN_VERDICT(1644)] });
+  assert.equal(sessionPrVerdictWakes([mixed], IDENTITIES).size, 0, "a second finding is not woken on");
+  assert.equal(sessionPrVerdictWakes([fork], IDENTITIES).size, 0, "a fork is not woken on");
+  assert.equal(sessionPrVerdictWakes([declared], IDENTITIES).size, 0, "a declared-login pull request is not woken on");
+  assert.equal(sessionPrVerdictWakes([unlabelled], IDENTITIES).size, 0, "an unlabelled outsider is not woken on");
+  assert.equal(onSubject(decided([unlabelled], { outsideSessionPr: true }), 1644).length, 0, "and the unlabelled outsider gets no order at all, flag on");
 });
 
 test("GENUINE OUTSIDER: a fork's not-convinced verdict is withheld with the flag on, as before", () => {
@@ -146,10 +148,15 @@ test("SIGNAL: the reader names a classed pull request only with the flag on, and
   assert.equal(sessionPrOutsideNow({ on: true, prs: null, declared: IDENTITIES }), null, "unread is null, not zero");
 });
 
+/**
+ * The facts a machinery read takes, with only the classed-OUTSIDE pull requests varying.
+ * @param outside the numbers of the pull requests classed OUTSIDE, or null when the pull requests are unread
+ */
+const facts = (outside: number[] | null) => ({ claimRefusals: [], unread: [], deferredWakes: 0, unarmed: [], releaseRuns: null, sessionPrOutside: outside });
+
 test("CLOCK: the signal counts a pull request classed OUTSIDE at 10 minutes and not at 9", () => {
   assert.equal(SESSION_PR_OUTSIDE_MINUTES, 10);
   const T0 = Date.parse("2026-10-17T09:00:00Z");
-  const facts = (outside: number[] | null) => ({ claimRefusals: [], unread: [], deferredWakes: 0, unarmed: [], releaseRuns: null, sessionPrOutside: outside });
   const first = machineryValues({ facts: facts([1647]), since: T0 - 60_000, now: T0, memo: {} });
   assert.equal(first.values[MACHINERY_SIGNALS.SESSION_PR_CLASSED_OUTSIDE], 0, "a first sighting has no age");
   const beforeLimit = machineryValues({ facts: facts([1647]), since: T0, now: T0 + 9 * 60_000, memo: first.memo });
@@ -158,16 +165,23 @@ test("CLOCK: the signal counts a pull request classed OUTSIDE at 10 minutes and 
   assert.equal(atLimit.values[MACHINERY_SIGNALS.SESSION_PR_CLASSED_OUTSIDE], 1, "at 10 minutes it trips");
 });
 
+/**
+ * A classed-OUTSIDE pull request, named by number, author and session, and the minute it was first classed.
+ * @param since the time the pull request was first classed OUTSIDE, in milliseconds
+ */
+const named = (since: number) => ({ number: 1647, author: "worker-account-1667", session: SESSION, since });
+
 test("NAMED READING: a classed pull request trips at 10 minutes, named by author and session; at 9 it is clear; OFF is no reading; unread is unknown", () => {
-  const named = (since: number, number = 1647) => ({ number, author: "worker-account-1667", session: SESSION, since });
   const at = (minutes: number) => NOW - minutes * 60_000;
   const tripped = sessionPrOutsideReadings({ now: NOW, enabled: true, prs: [named(at(11))] });
   assert.equal(tripped.length, 1);
   assert.equal(tripped[0].status, "tripped", "POSITIVE CONTROL: a pull request classed OUTSIDE for 11 minutes trips");
   assert.equal(tripped[0].signal, MACHINERY_SIGNALS.SESSION_PR_CLASSED_OUTSIDE);
   assert.match(tripped[0].detail, /#1647 by worker-account-1667 as worker-agent-org-1667, 11 min/, "the detail names the pull request, its author and its session");
-  assert.equal(sessionPrOutsideReadings({ now: NOW, enabled: true, prs: [named(at(9))] })[0].status, "clear", "NEGATIVE CONTROL: at 9 minutes it is clear");
-  assert.deepEqual(sessionPrOutsideReadings({ now: NOW, enabled: false, prs: [named(at(11))] }), [], "OFF gives no reading at all, so no order");
+  const clear = sessionPrOutsideReadings({ now: NOW, enabled: true, prs: [named(at(9))] });
+  assert.equal(clear[0].status, "clear", "NEGATIVE CONTROL: at 9 minutes it is clear");
+  const off = sessionPrOutsideReadings({ now: NOW, enabled: false, prs: [named(at(11))] });
+  assert.deepEqual(off, [], "OFF gives no reading at all, so no order");
   assert.equal(sessionPrOutsideReadings({ now: NOW, enabled: true, prs: null })[0].status, "unknown", "a refused read is unknown, not clear");
 });
 

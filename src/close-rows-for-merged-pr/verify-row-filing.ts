@@ -1,55 +1,53 @@
 import { rows } from "../plugins/rows.ts";
-import { fileLeftoverVerifyRow, fileVerifyRow, type BuildRow, type DeclinedItem, type VerifyEffects, type VerifyOutcome } from "../verify-row.ts";
+import { fileLeftoverVerifyRow, fileVerifyRow } from "../verify-row.ts";
+import type { BuildRow, DeclinedItem, VerifyOutcome } from "../verify-row.types.ts";
 import { gh } from "./code-host-call.ts";
 import { prName } from "./row-names.ts";
-
-type VerifyRowContext = { prNumber: string; mergedAt: string; leftover?: { number: number; reason: string; }; };
-
-type VerifyRowDeps = { read: (n: number) => BuildRow | null; effects: VerifyEffects; say: (line: string) => void; };
+import type { BuildRowFiling, SayLine, VerifyRowContext, VerifyRowDependencies } from "./verify-row-filing.types.ts";
 
 /**
  * Files the verify row of every row this run closed, or found closed by this merge, and returns the rows whose verify row could not be filed, so the exit says so: a lost verify row is a build the epic never learns the reading of.
  * A row that cannot be read is named `NOT CHECKED` and does not fail the job, because most rows name no reading and a read hiccup must not turn every merge red. The job is idempotent, so its re-run files what failed.
  * @param closed the rows this run closed
- * @param ctx the pull request's reference and merge instant, and `leftover`, the row a `Closes: none` named as its own (agent-org#750): its verify row carries what the reason left
- * @param ctx.prNumber the pull request as its repository names it
- * @param ctx.mergedAt when the pull request merged
- * @param ctx.leftover the row a `Closes: none` named as its own, when there is one
- * @param ctx.leftover.number that row's number
- * @param ctx.leftover.reason the reason the `Closes: none` gave
- * @param deps how the rows are read, the verify effects, and where each line is said
- * @param deps.read reads one closed row as a build row, `null` when it cannot be read
- * @param deps.effects the platform acts that file a verify row
- * @param deps.say prints each line the verify rows produce
+ * @param context the pull request's reference and merge instant, and `leftover`, the row a `Closes: none` named as its own (agent-org#750): its verify row carries what the reason left
+ * @param context.prNumber the pull request as its repository names it
+ * @param context.mergedAt when the pull request merged
+ * @param context.leftover the row a `Closes: none` named as its own, when there is one
+ * @param context.leftover.number that row's number
+ * @param context.leftover.reason the reason the `Closes: none` gave
+ * @param dependencies how the rows are read, the verify effects, and where each line is said
+ * @param dependencies.read reads one closed row as a build row, `null` when it cannot be read
+ * @param dependencies.effects the platform acts that file a verify row
+ * @param dependencies.say prints each line the verify rows produce
  * @returns the rows whose verify row could not be filed
  */
-export function fileVerifyRowsFor(closed: number[], ctx: { prNumber: string; mergedAt: string; leftover?: { number: number; reason: string; }; }, deps: { read: (n: number) => BuildRow | null; effects: VerifyEffects; say: (line: string) => void; }): number[] {
+export function fileVerifyRowsFor(closed: number[], context: VerifyRowContext, dependencies: VerifyRowDependencies): number[] {
   const lost: number[] = [];
   for (const rowNumber of closed) {
-    const outcome = verifyRowOutcomeOf(rowNumber, ctx, deps);
+    const outcome = verifyRowOutcomeOf(rowNumber, context, dependencies);
     if (outcome !== null && outcome.kind === "failed") lost.push(rowNumber);
   }
   return lost;
 }
 
-function verifyRowOutcomeOf(rowNumber: number, ctx: VerifyRowContext, deps: VerifyRowDeps): VerifyOutcome | null {
-  const build = deps.read(rowNumber);
-  if (build === null) return notCheckedRow(rowNumber, deps.say);
-  const outcome = fileBuildRow({ build, rowNumber, ctx, effects: deps.effects });
+function verifyRowOutcomeOf(rowNumber: number, context: VerifyRowContext, dependencies: VerifyRowDependencies): VerifyOutcome | null {
+  const build = dependencies.read(rowNumber);
+  if (build === null) return notCheckedRow(rowNumber, dependencies.say);
+  const outcome = fileBuildRow({ build, rowNumber, context, effects: dependencies.effects });
   const line = verifyOutcomeLine(rowNumber, outcome);
-  if (line !== null) deps.say(line);
+  if (line !== null) dependencies.say(line);
   return outcome;
 }
 
-function notCheckedRow(rowNumber: number, say: (line: string) => void): null {
+function notCheckedRow(rowNumber: number, say: SayLine): null {
   say(`VERIFY-ROW: #${rowNumber} NOT CHECKED -- the row could not be read, so whether it names a live reading is unknown.`);
   return null;
 }
 
-function fileBuildRow({ build, rowNumber, ctx, effects }: { build: BuildRow; rowNumber: number; ctx: VerifyRowContext; effects: VerifyEffects; }): VerifyOutcome {
-  const pr = prName(ctx.prNumber);
-  if (ctx.leftover?.number === rowNumber) return fileLeftoverVerifyRow(build, { pr, mergedAt: ctx.mergedAt, reason: ctx.leftover.reason }, effects);
-  return fileVerifyRow(build, { pr, mergedAt: ctx.mergedAt }, effects);
+function fileBuildRow({ build, rowNumber, context, effects }: BuildRowFiling): VerifyOutcome {
+  const pr = prName(context.prNumber);
+  if (context.leftover?.number === rowNumber) return fileLeftoverVerifyRow(build, { pr, mergedAt: context.mergedAt, reason: context.leftover.reason }, effects);
+  return fileVerifyRow(build, { pr, mergedAt: context.mergedAt }, effects);
 }
 
 /**
@@ -81,13 +79,13 @@ function declinedClause(declined: DeclinedItem[] | undefined): string {
 /**
  * Reads one closed row as a build row: title, Done-when body, labels, milestone and the epic above it. `null` when it cannot be read, because "could not read" is not "no reading".
  * @param rowNumber the closed row's number
- * @param repo the repository the row is in
+ * @param repository the repository the row is in
  */
-export function liveReadBuildRow(rowNumber: number, repo: string): BuildRow | null {
+export function liveReadBuildRow(rowNumber: number, repository: string): BuildRow | null {
   try {
-    return rows().buildRowOf({ repo, number: rowNumber, run: gh });
-  } catch (cause) {
-    console.log(`VERIFY-ROW: could not read #${rowNumber} -- ${cause instanceof Error ? cause.message : cause}`);
+    return rows().buildRowOf({ repo: repository, number: rowNumber, run: gh });
+  } catch (error) {
+    console.log(`VERIFY-ROW: could not read #${rowNumber} -- ${Error.isError(error) ? error.message : error}`);
     return null;
   }
 }

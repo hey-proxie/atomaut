@@ -2,7 +2,8 @@
 // no-token: declaredGhAccount -- the signals are built from fixed reviews and clocks; no case asks which GitHub account the host declares
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { PullFeedback, Review, ReviewState } from "../../plugins/contracts/code-host.ts";
+import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
+import type { Review, ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import { ticketlessSignal } from "./detect.ts";
 
 const MIN = 60_000;
@@ -42,15 +43,19 @@ test("A11-542: a review whose body the view does not carry still names its autho
 });
 
 test("A11-542: changes requested for 19 minutes is not listed yet", () => {
-  assert.equal(ticketlessSignal({ url: URL, state: stateOf([review("CHANGES_REQUESTED", 19 * MIN)]), feedback: GREEN }, NOW), null);
+  const state = stateOf([review("CHANGES_REQUESTED", 19 * MIN)]);
+  assert.equal(ticketlessSignal({ url: URL, state, feedback: GREEN }, NOW), null);
 });
 
 test("A11-542: the same pull request after a new push is not listed: the review is at an older commit", () => {
-  assert.equal(ticketlessSignal({ url: URL, state: stateOf([review("CHANGES_REQUESTED", 60 * MIN)], PUSHED), feedback: feedbackOf([], 0, PUSHED) }, NOW), null);
+  const state = stateOf([review("CHANGES_REQUESTED", 60 * MIN)], PUSHED);
+  const feedback = feedbackOf([], 0, PUSHED);
+  assert.equal(ticketlessSignal({ url: URL, state, feedback }, NOW), null);
 });
 
 test("A11-542: approved at the head is not listed, and nor is a block an approval at the head came after", () => {
-  assert.equal(ticketlessSignal({ url: URL, state: stateOf([review("APPROVED", 60 * MIN)]), feedback: GREEN }, NOW), null);
+  const state = stateOf([review("APPROVED", 60 * MIN)]);
+  assert.equal(ticketlessSignal({ url: URL, state, feedback: GREEN }, NOW), null);
   const thenApproved = stateOf([review("CHANGES_REQUESTED", 60 * MIN), review("COMMENTED", 40 * MIN), review("APPROVED", 30 * MIN, { author: "a-person" })]);
   assert.equal(ticketlessSignal({ url: URL, state: thenApproved, feedback: GREEN }, NOW), null);
 });
@@ -75,7 +80,8 @@ test("A11-618: the board's stop of its reruns is listed once it stopped more tha
   assert.equal(signal?.reason, `a11ign/a11ign #5755 (no ticket holds it): ${stop.words}`);
   assert.equal(signal?.since, NOW - 21 * MIN);
   assert.match(signal?.act ?? "", /a person reruns the cancelled run of the required check on .* by hand/);
-  assert.equal(ticketlessSignal({ url: URL, state: stateOf([review("APPROVED", 60 * MIN)]), feedback: GREEN, stop: { ...stop, at: NOW - 19 * MIN } }, NOW), null, "not yet at 19 minutes");
+  const state = stateOf([review("APPROVED", 60 * MIN)]);
+  assert.equal(ticketlessSignal({ url: URL, state, feedback: GREEN, stop: { ...stop, at: NOW - 19 * MIN } }, NOW), null, "not yet at 19 minutes");
 });
 
 test("A11-618: a stop beside changes requested is one signal with both reasons, the earlier since, and the review's act", () => {

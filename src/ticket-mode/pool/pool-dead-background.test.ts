@@ -6,9 +6,10 @@ import assert from "node:assert/strict";
 import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { liveRuns } from "../claude-account/allowance-fixture.ts";
-import { IDLE_RESUME_MS, RESUME_PROMPT } from "../pool-resume/pool-resume.ts";
+import { IDLE_RESUME_MS } from "../pool-resume/pool-resume.ts";
+import { RESUME_PROMPT } from "../pool-resume/resume-prompt.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { ONE_SHELL_PANE, shellStarted } from "../background-work/background-transcript-fixture.ts";
 
 const KEY = "NBF-1";
@@ -16,7 +17,7 @@ const PANE_ID = "w1:p1";
 const HOUR = 3_600_000;
 
 /** The prompts of the board that resume `run`. */
-const resumes = (run: Awaited<ReturnType<typeof liveRuns>>) => run.prompts().filter((args) => args[3] === "prompt" && String(args.at(-1)).startsWith(RESUME_PROMPT));
+const resumes = (run: Awaited<ReturnType<typeof liveRuns>>) => run.prompts().filter((arguments_) => arguments_[3] === "prompt" && String(arguments_.at(-1)).startsWith(RESUME_PROMPT));
 
 /** NBF-1 idle with a shell launched an hour ago, its pane counting it, and its Claude process started `processAgo` ago (or unreadable), the board's first pass made. */
 async function idleWithShell(processAgo: number | null) {
@@ -24,7 +25,7 @@ async function idleWithShell(processAgo: number | null) {
   const launched = new Date(run.now() - HOUR).toISOString();
   run.write(KEY, `${shellStarted.map((line) => JSON.stringify({ ...(JSON.parse(line) as object), timestamp: launched })).join("\n")}\n`);
   if (processAgo !== null) run.claudeStarts.set(PANE_ID, run.now() - processAgo);
-  const outcome = join(ticketDir(run.settings, KEY), "outcome.json");
+  const outcome = join(ticketDirectory(run.settings, KEY), "outcome.json");
   writeFileSync(outcome, JSON.stringify({ kind: "working", reason: "the check is running" }));
   utimesSync(outcome, new Date(run.now()), new Date(run.now()));
   run.herdr.screens.set(PANE_ID, ONE_SHELL_PANE);

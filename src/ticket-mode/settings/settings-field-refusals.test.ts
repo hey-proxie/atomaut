@@ -6,15 +6,25 @@ import assert from "node:assert/strict";
 import { parseTicketSettings, TicketSettingsRefusal } from "./settings.ts";
 import { PUBLISH_RUN, clones } from "../settings-view/settings-fixture.ts";
 
+/** The field a host file's `tickets` block refuses when `key` holds `value`, or null when it is accepted. */
+const refusedAtKey = (key: string, value: unknown): string | null => {
+  try {
+    parseTicketSettings({ clones, tickets: { [key]: value } }, { home: "/home/me" });
+    return null;
+  } catch (error) {
+    return error instanceof TicketSettingsRefusal ? error.field : String(error);
+  }
+};
+
 test("a planner is refused without the ticket and folder it is given, without a plan pattern, and with an empty state", () => {
-  const plan = "-plan-[^/]*\\.md$";
+  const plan = String.raw`-plan-[^/]*\.md$`;
   const refused = (tickets: Record<string, unknown>) => {
     try {
       parseTicketSettings({ clones, tickets }, { home: "/home/me" });
       return "accepted";
-    } catch (err) {
-      assert.ok(err instanceof TicketSettingsRefusal);
-      return `${err.field}: ${err.message}`;
+    } catch (error) {
+      assert.ok(error instanceof TicketSettingsRefusal);
+      return `${error.field}: ${error.message}`;
     }
   };
   assert.match(refused({ plan, planner: { run: "plan {key}" } }), /^tickets\.planner: .*naming \{key\} or \{keys\}, and \{dir\}/);
@@ -27,7 +37,7 @@ test("a planner is refused without the ticket and folder it is given, without a 
 
 test("a capture value that is not true or false is refused by name", () => {
   for (const capture of ["true", 1]) {
-    assert.throws(() => parseTicketSettings({ clones, tickets: { capture } }, { home: "/home/me" }), (err: unknown) => err instanceof TicketSettingsRefusal && err.field === "tickets.capture", String(capture));
+    assert.throws(() => parseTicketSettings({ clones, tickets: { capture } }, { home: "/home/me" }), (error: unknown) => error instanceof TicketSettingsRefusal && error.field === "tickets.capture", String(capture));
   }
 });
 
@@ -36,9 +46,9 @@ test("a drafts or reviewer value of the wrong shape is refused by its name", () 
     try {
       parseTicketSettings({ clones, tickets }, { home: "/home/me" });
       return "accepted";
-    } catch (err) {
-      assert.ok(err instanceof TicketSettingsRefusal);
-      return err.field;
+    } catch (error) {
+      assert.ok(error instanceof TicketSettingsRefusal);
+      return error.field;
     }
   };
   assert.equal(field({ designTools: "true" }), "tickets.designTools");
@@ -54,9 +64,9 @@ test("a bad field is refused by its name", () => {
     try {
       parseTicketSettings(host, { home: "/home/me" });
       return "accepted";
-    } catch (err) {
-      assert.ok(err instanceof TicketSettingsRefusal);
-      return err.field;
+    } catch (error) {
+      assert.ok(error instanceof TicketSettingsRefusal);
+      return error.field;
     }
   };
   assert.equal(field({}), "clones", "no repositories to offer");
@@ -98,73 +108,41 @@ test("a bad field is refused by its name", () => {
 test("A11-69: a tickets.pick of any other shape is refused by its name", () => {
   for (const pick of ["all", "", 3, null, [], {}, { team: "" }, { team: "A-11" }, { project: "  " }, { team: "A11", project: "Witness" }, { team: "A11", extra: true }, { assigned: true }]) {
     assert.throws(() => parseTicketSettings({ clones, tickets: { pick } }),
-      (err: unknown) => err instanceof TicketSettingsRefusal && err.field === "tickets.pick" && /must be "assigned", \{ "team"/.test(err.message), JSON.stringify(pick));
+      (error: unknown) => error instanceof TicketSettingsRefusal && error.field === "tickets.pick" && /must be "assigned", \{ "team"/.test(error.message), JSON.stringify(pick));
   }
 });
 
 test("A11-552: tickets.stallTimeoutHours refuses 0, a negative number, a value that is not a number, and a shape that is no { run, pull }, each by its name", () => {
-  const refusedAt = (stallTimeoutHours: unknown): string | null => {
-    try {
-      parseTicketSettings({ clones, tickets: { stallTimeoutHours } }, { home: "/home/me" });
-      return null;
-    } catch (err) {
-      return err instanceof TicketSettingsRefusal ? err.field : String(err);
-    }
-  };
-  for (const bad of [0, -1, "3", null, Number.NaN, Number.POSITIVE_INFINITY, true]) {
-    assert.equal(refusedAt({ run: bad }), "tickets.stallTimeoutHours.run", `run: ${String(bad)}`);
-    assert.equal(refusedAt({ pull: bad }), "tickets.stallTimeoutHours.pull", `pull: ${String(bad)}`);
+  for (const bad of [0, -1, "3", null, NaN, Infinity, true]) {
+    assert.equal(refusedAtKey("stallTimeoutHours", { run: bad }), "tickets.stallTimeoutHours.run", `run: ${String(bad)}`);
+    assert.equal(refusedAtKey("stallTimeoutHours", { pull: bad }), "tickets.stallTimeoutHours.pull", `pull: ${String(bad)}`);
   }
-  for (const shape of [3, "3", null, [], { runs: 3 }, { run: 3, other: 1 }]) assert.equal(refusedAt(shape), "tickets.stallTimeoutHours", JSON.stringify(shape));
+  for (const shape of [3, "3", null, [], { runs: 3 }, { run: 3, other: 1 }]) assert.equal(refusedAtKey("stallTimeoutHours", shape), "tickets.stallTimeoutHours", JSON.stringify(shape));
 });
 
 test("A11-554: tickets.filing refuses 0 hours, a cap that is no whole number of 0 or more, and a shape that is no { afterHours, dailyCap }, each by its name", () => {
-  const refusedAt = (filing: unknown): string | null => {
-    try {
-      parseTicketSettings({ clones, tickets: { filing } }, { home: "/home/me" });
-      return null;
-    } catch (err) {
-      return err instanceof TicketSettingsRefusal ? err.field : String(err);
-    }
-  };
-  for (const bad of [0, -1, "6", null, Number.NaN, Number.POSITIVE_INFINITY, true]) assert.equal(refusedAt({ afterHours: bad }), "tickets.filing.afterHours", `afterHours: ${String(bad)}`);
-  for (const bad of [-1, 1.5, "10", null, Number.NaN, true]) assert.equal(refusedAt({ dailyCap: bad }), "tickets.filing.dailyCap", `dailyCap: ${String(bad)}`);
-  for (const shape of [6, "6", null, [], { hours: 6 }, { afterHours: 6, other: 1 }]) assert.equal(refusedAt(shape), "tickets.filing", JSON.stringify(shape));
+  for (const bad of [0, -1, "6", null, NaN, Infinity, true]) assert.equal(refusedAtKey("filing", { afterHours: bad }), "tickets.filing.afterHours", `afterHours: ${String(bad)}`);
+  for (const bad of [-1, 1.5, "10", null, NaN, true]) assert.equal(refusedAtKey("filing", { dailyCap: bad }), "tickets.filing.dailyCap", `dailyCap: ${String(bad)}`);
+  for (const shape of [6, "6", null, [], { hours: 6 }, { afterHours: 6, other: 1 }]) assert.equal(refusedAtKey("filing", shape), "tickets.filing", JSON.stringify(shape));
 });
 
 test("A11-559: tickets.idleFill refuses a perDay of 0 or 1.5, an enabled of \"yes\", and a shape that is no { enabled, perDay }, each by its name", () => {
-  const refusedAt = (idleFill: unknown): string | null => {
-    try {
-      parseTicketSettings({ clones, tickets: { idleFill } }, { home: "/home/me" });
-      return null;
-    } catch (err) {
-      return err instanceof TicketSettingsRefusal ? err.field : String(err);
-    }
-  };
-  for (const bad of [0, -1, 1.5, "10", null, Number.NaN, true]) assert.equal(refusedAt({ perDay: bad }), "tickets.idleFill.perDay", `perDay: ${String(bad)}`);
-  for (const bad of ["yes", 1, null, "true"]) assert.equal(refusedAt({ enabled: bad }), "tickets.idleFill.enabled", `enabled: ${String(bad)}`);
-  for (const shape of [10, "on", null, [], { cap: 10 }, { perDay: 10, other: 1 }]) assert.equal(refusedAt(shape), "tickets.idleFill", JSON.stringify(shape));
+  for (const bad of [0, -1, 1.5, "10", null, NaN, true]) assert.equal(refusedAtKey("idleFill", { perDay: bad }), "tickets.idleFill.perDay", `perDay: ${String(bad)}`);
+  for (const bad of ["yes", 1, null, "true"]) assert.equal(refusedAtKey("idleFill", { enabled: bad }), "tickets.idleFill.enabled", `enabled: ${String(bad)}`);
+  for (const shape of [10, "on", null, [], { cap: 10 }, { perDay: 10, other: 1 }]) assert.equal(refusedAtKey("idleFill", shape), "tickets.idleFill", JSON.stringify(shape));
 });
 
 test("A11-555: tickets.operator refuses a value of the wrong kind, and a shape that is no operator object, each by its name", () => {
-  const refusedAt = (operator: unknown): string | null => {
-    try {
-      parseTicketSettings({ clones, tickets: { operator } }, { home: "/home/me" });
-      return null;
-    } catch (err) {
-      return err instanceof TicketSettingsRefusal ? err.field : String(err);
-    }
-  };
-  for (const bad of ["yes", 1, null]) assert.equal(refusedAt({ enabled: bad }), "tickets.operator.enabled", `enabled: ${JSON.stringify(bad)}`);
-  for (const bad of [-1, 1.5, "24", null, Number.NaN]) assert.equal(refusedAt({ runsPerDay: bad }), "tickets.operator.runsPerDay", `runsPerDay: ${String(bad)}`);
-  for (const bad of [0, -1, 2.5, "8", null]) assert.equal(refusedAt({ actionsPerRun: bad }), "tickets.operator.actionsPerRun", `actionsPerRun: ${String(bad)}`);
-  for (const bad of ["", "two words", "--help", 5, null]) assert.equal(refusedAt({ model: bad }), "tickets.operator.model", `model: ${JSON.stringify(bad)}`);
-  for (const bad of [0, -0.5, "0.5", null, Number.NaN]) assert.equal(refusedAt({ maxBudgetUsd: bad }), "tickets.operator.maxBudgetUsd", `maxBudgetUsd: ${String(bad)}`);
-  for (const shape of [true, "on", null, [], { budget: 1 }, { enabled: true, other: 1 }, { constructor: 1 }, { toString: 1 }]) assert.equal(refusedAt(shape), "tickets.operator", JSON.stringify(shape));
+  for (const bad of ["yes", 1, null]) assert.equal(refusedAtKey("operator", { enabled: bad }), "tickets.operator.enabled", `enabled: ${JSON.stringify(bad)}`);
+  for (const bad of [-1, 1.5, "24", null, NaN]) assert.equal(refusedAtKey("operator", { runsPerDay: bad }), "tickets.operator.runsPerDay", `runsPerDay: ${String(bad)}`);
+  for (const bad of [0, -1, 2.5, "8", null]) assert.equal(refusedAtKey("operator", { actionsPerRun: bad }), "tickets.operator.actionsPerRun", `actionsPerRun: ${String(bad)}`);
+  for (const bad of ["", "two words", "--help", 5, null]) assert.equal(refusedAtKey("operator", { model: bad }), "tickets.operator.model", `model: ${JSON.stringify(bad)}`);
+  for (const bad of [0, -0.5, "0.5", null, NaN]) assert.equal(refusedAtKey("operator", { maxBudgetUsd: bad }), "tickets.operator.maxBudgetUsd", `maxBudgetUsd: ${String(bad)}`);
+  for (const shape of [true, "on", null, [], { budget: 1 }, { enabled: true, other: 1 }, { constructor: 1 }, { toString: 1 }]) assert.equal(refusedAtKey("operator", shape), "tickets.operator", JSON.stringify(shape));
 });
 
 test("a serve setting that is not valid is refused by name: another value, ports without serve, a port that is not a port, and two equal ports", () => {
-  const refuses = (tickets: Record<string, unknown>, field: string) => assert.throws(() => parseTicketSettings({ clones, tickets }), (err: unknown) => err instanceof TicketSettingsRefusal && err.field === field);
+  const refuses = (tickets: Record<string, unknown>, field: string) => assert.throws(() => parseTicketSettings({ clones, tickets }), (error: unknown) => error instanceof TicketSettingsRefusal && error.field === field);
   refuses({ serve: "funnel" }, "tickets.serve");
   refuses({ serve: true }, "tickets.serve");
   refuses({ servePorts: { ui: 9443 } }, "tickets.servePorts");
@@ -179,7 +157,7 @@ test("a serve setting that is not valid is refused by name: another value, ports
 
 test("tickets.preflight: anything else is refused by name and place", () => {
   const clones = { "nbl-ui-netbox": "/r/netbox" };
-  const refused = (preflight: unknown) => { try { parseTicketSettings({ clones, tickets: { preflight } }, { home: "/home/me" }); return null; } catch (err) { return (err as Error).message; } };
+  const refused = (preflight: unknown) => { try { parseTicketSettings({ clones, tickets: { preflight } }, { home: "/home/me" }); return null; } catch (error) { return (error as Error).message; } };
   assert.match(refused("check-login") ?? "", /tickets\.preflight/);
   assert.match(refused([{ run: "x" }]) ?? "", /tickets\.preflight\[0\]\.name/);
   assert.match(refused([{ name: "x" }]) ?? "", /tickets\.preflight\[0\]\.run/);
@@ -200,13 +178,13 @@ test("a publisher `when` that is not ready-to-merge or awaiting-review is refuse
 
 test("A11-158: a disabled publisher whose run is not one is still refused by name, so `enable` never restores a refused file", () => {
   assert.throws(() => parseTicketSettings({ clones, tickets: { providers: { publish: { provider: "slack", run: "post", enabled: false } } } }),
-    (err: unknown) => err instanceof TicketSettingsRefusal && err.field === "tickets.providers.publish.run");
+    (error: unknown) => error instanceof TicketSettingsRefusal && error.field === "tickets.providers.publish.run");
 });
 
 test("A11-162: tailnetPorts are refused where they were: after the fields before them, so two bad values still name the same one first", () => {
   const bad = { stallMinutes: 0, serve: "tailscale", servePorts: { ui: 9443, terminal: 9443 } };
-  assert.throws(() => parseTicketSettings({ clones, tickets: bad }), (err: unknown) => err instanceof TicketSettingsRefusal && err.field === "tickets.stallMinutes");
-  assert.throws(() => parseTicketSettings({ clones, tickets: { ...bad, stallMinutes: 30 } }), (err: unknown) => err instanceof TicketSettingsRefusal && err.field === "tickets.servePorts");
+  assert.throws(() => parseTicketSettings({ clones, tickets: bad }), (error: unknown) => error instanceof TicketSettingsRefusal && error.field === "tickets.stallMinutes");
+  assert.throws(() => parseTicketSettings({ clones, tickets: { ...bad, stallMinutes: 30 } }), (error: unknown) => error instanceof TicketSettingsRefusal && error.field === "tickets.servePorts");
 });
 
 test("A11-161: a `required` that is not true or false is refused by name, whichever provider the block names", () => {

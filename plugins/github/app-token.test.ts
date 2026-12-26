@@ -5,8 +5,9 @@ import assert from "node:assert/strict";
 import { createVerify, generateKeyPairSync } from "node:crypto";
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../src/lib/tmp-fixture.ts";
-import { AppTokenFailure, REFRESH_MARGIN_SECONDS, appJwt, appToken, formatTokenFile, installationGrant, mintInstallationToken, rateLimitedUntilIn, parseTokenFile, permissionsMain, tokenPath, type AppIdentity, type Fetch } from "./app-token.ts";
+import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
+import { AppTokenFailure, REFRESH_MARGIN_SECONDS, appJwt, appToken, formatTokenFile, installationGrant, mintInstallationToken, rateLimitedUntilIn, parseTokenFile, permissionsMain, tokenPath } from "./app-token.ts";
+import type { AnswerRun, AppIdentity, FakeGithubOptions, Fetch, InstallationFakeOptions, RecordedCall } from "./app-token.types.ts";
 import { refusalKind } from "../../src/gh-ledger/retry-queue.ts";
 import { wrapperRoles } from "./wrapper.ts";
 import { errorsDuring, stdoutDuring } from "./output-capture.test.support.ts";
@@ -22,32 +23,78 @@ const NOW = 1_800_000_000;
 
 const expiresAtOf = (secondsFromNow: number) => new Date((NOW + secondsFromNow) * 1000).toISOString();
 
-type Call = { url: string, method: string, authorization: string };
+/**
+ * A reply of `fetch` with `status` and a JSON body.
+ * @param status the reply's status
+ * @param body what the body is the JSON of
+ */
+const reply = (status: number, body: unknown) => ({ status, text: async () => JSON.stringify(body) });
+
+/**
+ * The stage a run failed at, `no failure` when it did not fail, or `wrong error` when it failed with something that is not an {@link AppTokenFailure}.
+ * @param run the call to make
+ */
+const stage = async (run: AnswerRun): Promise<string> => {
+  try {
+    await run();
+    return "no failure";
+  } catch (error) {
+    return error instanceof AppTokenFailure ? error.stage : "wrong error";
+  }
+};
+
+/**
+ * What a call says of its failure: `minted` when it does not fail, else the failure's message and its cause.
+ * @param run the call to make
+ */
+const mintOutcome = async (run: AnswerRun): Promise<string> => {
+  try {
+    await run();
+    return "minted";
+  } catch (error) {
+    return (error as Error).message + String((error as Error).cause);
+  }
+};
+
+/**
+ * The message of the failure a call ends with, or nothing when it does not fail.
+ * @param run the call to make
+ */
+const failureMessage = async (run: AnswerRun): Promise<string> => {
+  try {
+    await run();
+    return "";
+  } catch (error) {
+    return (error as Error).message;
+  }
+};
+
+/** A key reader for a key that cannot be read. */
+const unreadable = () => { throw new Error("EACCES"); };
 
 /**
  * A GitHub that answers the two calls a mint makes and records them.
- * @param opts what the fake answers
- * @param opts.installations what `GET /app/installations` lists
- * @param opts.tokenStatus the status of the token call
- * @param opts.token the token the call returns
- * @param opts.lifetime how many seconds the token lives
- * @param opts.reject whether the call fails with a network error
+ * @param options what the fake answers
+ * @param options.installations what `GET /app/installations` lists
+ * @param options.tokenStatus the status of the token call
+ * @param options.token the token the call returns
+ * @param options.lifetime how many seconds the token lives
+ * @param options.reject whether the call fails with a network error
  */
-function fakeGithub(opts: { installations?: number[], tokenStatus?: number, token?: string, lifetime?: number, reject?: boolean } = {}) {
-  const calls: Call[] = [];
+function fakeGithub(options: FakeGithubOptions = {}) {
+  const calls: RecordedCall[] = [];
   const fetch: Fetch = async (url, init) => {
     calls.push({ url, method: init.method, authorization: init.headers.authorization });
-    if (opts.reject) throw new Error("ECONNRESET");
-    const reply = (status: number, body: unknown) => ({ status, text: async () => JSON.stringify(body) });
-    if (init.method === "GET") return reply(200, (opts.installations ?? [42]).map((id) => ({ id })));
-    return reply(opts.tokenStatus ?? 201, { token: opts.token ?? "ghs_minted", expires_at: expiresAtOf(opts.lifetime ?? HOUR) });
+    if (options.reject) throw new Error("ECONNRESET");
+    if (init.method === "GET") return reply(200, (options.installations ?? [42]).map((id) => ({ id })));
+    return reply(options.tokenStatus ?? 201, { token: options.token ?? "ghs_minted", expires_at: expiresAtOf(options.lifetime ?? HOUR) });
   };
   return { fetch, calls };
 }
 
 test("#4900: the app's JWT is RS256, issued by the app id, lives under ten minutes and verifies against its public key", () => {
   const jwt = appJwt({ appId: APP.appId, privateKey, now: NOW });
-  const [header, claims, signature] = jwt.split(".");
+  const [header, claims, signature] = jwt.split(".", 3);
   assert.deepEqual(JSON.parse(Buffer.from(header, "base64url").toString()), { alg: "RS256", typ: "JWT" });
   const body = JSON.parse(Buffer.from(claims, "base64url").toString());
   assert.equal(body.iss, "123456");
@@ -76,30 +123,28 @@ test("#4900: a declared installation id skips discovery; two installations and n
 });
 
 test("#4900: every failure names its stage and none puts a token or key byte in the message", async () => {
-  const stage = (run: () => Promise<unknown>) => run().then(() => "no failure", (error: unknown) => (error instanceof AppTokenFailure ? error.stage : "wrong error"));
   assert.equal(await stage(() => mintInstallationToken({ app: APP, privateKey: "not a key", fetch: fakeGithub().fetch, now: NOW })), "key");
   assert.equal(await stage(() => mintInstallationToken({ app: APP, privateKey, fetch: fakeGithub({ tokenStatus: 403 }).fetch, now: NOW })), "token");
   assert.equal(await stage(() => mintInstallationToken({ app: APP, privateKey, fetch: fakeGithub({ reject: true }).fetch, now: NOW })), "installation");
-  const refused = await mintInstallationToken({ app: APP, privateKey: "-----BEGIN RSA PRIVATE KEY-----\nSECRET", fetch: fakeGithub().fetch, now: NOW })
-    .then(() => "minted", (error: Error) => error.message + String(error.cause));
+  const refused = await mintOutcome(() => mintInstallationToken({ app: APP, privateKey: "-----BEGIN RSA PRIVATE KEY-----\nSECRET", fetch: fakeGithub().fetch, now: NOW }));
   assert.ok(!refused.includes("SECRET"), "the key's bytes are not in what a failure says");
 });
 
 test("#4900: a cached token with more than the margin left is served without a mint; with less it is replaced; both are the file's bytes", async () => {
-  const dir = tmpDir("app-token-4900-");
+  const directory = temporaryDirectory("app-token-4900-");
   const api = fakeGithub({ token: "ghs_fresh" });
-  const deps = { now: () => NOW, fetch: api.fetch, readKey: () => privateKey };
-  const first = await appToken({ role: "scheduler", app: APP, cacheDir: dir, deps });
+  const dependencies = { now: () => NOW, fetch: api.fetch, readKey: () => privateKey };
+  const first = await appToken({ role: "scheduler", app: APP, cacheDirectory: directory, dependencies: dependencies });
   assert.deepEqual([first.source, first.token], ["minted", "ghs_fresh"]);
   assert.equal(api.calls.length, 2, "POSITIVE CONTROL: the first call minted (discovery + token)");
-  assert.equal(statSync(tokenPath(dir, "scheduler")).mode & 0o777, 0o600, "the token file is private");
-  assert.equal(statSync(dir).mode & 0o777, 0o700, "and so is its directory");
+  assert.equal(statSync(tokenPath(directory, "scheduler")).mode & 0o777, 0o600, "the token file is private");
+  assert.equal(statSync(directory).mode & 0o777, 0o700, "and so is its directory");
 
-  const again = await appToken({ role: "scheduler", app: APP, cacheDir: dir, deps: { ...deps, now: () => NOW + HOUR - REFRESH_MARGIN_SECONDS - 1 } });
+  const again = await appToken({ role: "scheduler", app: APP, cacheDirectory: directory, dependencies: { ...dependencies, now: () => NOW + HOUR - REFRESH_MARGIN_SECONDS - 1 } });
   assert.deepEqual([again.source, again.token], ["cache", "ghs_fresh"]);
   assert.equal(api.calls.length, 2, "no call was made for a token with more than the margin left");
 
-  const refreshed = await appToken({ role: "scheduler", app: APP, cacheDir: dir, deps: { ...deps, now: () => NOW + HOUR - REFRESH_MARGIN_SECONDS } });
+  const refreshed = await appToken({ role: "scheduler", app: APP, cacheDirectory: directory, dependencies: { ...dependencies, now: () => NOW + HOUR - REFRESH_MARGIN_SECONDS } });
   assert.equal(refreshed.source, "minted", "at the margin the token is replaced BEFORE it expires, not after");
   assert.equal(api.calls.length, 4);
 });
@@ -107,21 +152,20 @@ test("#4900: a cached token with more than the margin left is served without a m
 test("#4900: a torn, foreign or absent cache file is a miss and never a token; one role's refresh does not touch another's file", async () => {
   assert.equal(parseTokenFile(formatTokenFile({ token: "ghs_x", expiresAt: 5 }))?.token, "ghs_x");
   for (const text of ["", "garbage", "123", "abc ghs_x\n", "123 ghs_x extra\n"]) assert.equal(parseTokenFile(text), null, JSON.stringify(text));
-  const dir = tmpDir("app-token-4900-");
-  writeFileSync(tokenPath(dir, "workers"), formatTokenFile({ token: "ghs_workers", expiresAt: NOW + HOUR }));
-  writeFileSync(tokenPath(dir, "scheduler"), "torn");
+  const directory = temporaryDirectory("app-token-4900-");
+  writeFileSync(tokenPath(directory, "workers"), formatTokenFile({ token: "ghs_workers", expiresAt: NOW + HOUR }));
+  writeFileSync(tokenPath(directory, "scheduler"), "torn");
   const api = fakeGithub({ token: "ghs_sched" });
-  const got = await appToken({ role: "scheduler", app: APP, cacheDir: dir, deps: { now: () => NOW, fetch: api.fetch, readKey: () => privateKey } });
+  const got = await appToken({ role: "scheduler", app: APP, cacheDirectory: directory, dependencies: { now: () => NOW, fetch: api.fetch, readKey: () => privateKey } });
   assert.equal(got.source, "minted");
-  assert.equal(readFileSync(tokenPath(dir, "workers"), "utf8"), `${NOW + HOUR} ghs_workers\n`, "the other role's file is untouched");
+  assert.equal(readFileSync(tokenPath(directory, "workers"), "utf8"), `${NOW + HOUR} ghs_workers\n`, "the other role's file is untouched");
 });
 
 test("#4900: an unreadable key is a failure at the `key` stage, and nothing is written", async () => {
-  const dir = tmpDir("app-token-4900-");
-  const unreadable = () => { throw new Error("EACCES"); };
-  await assert.rejects(appToken({ role: "scheduler", app: APP, cacheDir: dir, deps: { now: () => NOW, fetch: fakeGithub().fetch, readKey: unreadable } }),
+  const directory = temporaryDirectory("app-token-4900-");
+  await assert.rejects(appToken({ role: "scheduler", app: APP, cacheDirectory: directory, dependencies: { now: () => NOW, fetch: fakeGithub().fetch, readKey: unreadable } }),
     (error: unknown) => error instanceof AppTokenFailure && error.stage === "key" && error.message.includes(APP.keyPath));
-  assert.equal(existsSync(tokenPath(dir, "scheduler")), false);
+  assert.equal(existsSync(tokenPath(directory, "scheduler")), false);
 });
 
 const SCHEDULER_APP = { mode: "github-apps", appId: "123456", keyPath: "/home/h/.config/agent-org/apps/a11ign-scheduler.pem" };
@@ -141,20 +185,19 @@ test("#4900: the shipped wrapper renders with the host's values, and `APP_ROLES`
 
 /**
  * A GitHub that answers `GET /app/installations` (the list) and `GET /app/installations/{id}` (the installation), and records every call, so a test can see that no token was asked for.
- * @param opts what the fake answers
- * @param opts.installations the ids `GET /app/installations` lists
- * @param opts.permissions the installation's grant
- * @param opts.status the reply status of the installation read
+ * @param options what the fake answers
+ * @param options.installations the ids `GET /app/installations` lists
+ * @param options.permissions the installation's grant
+ * @param options.status the reply status of the installation read
  */
-function githubWithInstallation(opts: { installations?: number[], permissions?: Record<string, string>, status?: number } = {}) {
-  const calls: Call[] = [];
+function githubWithInstallation(options: InstallationFakeOptions = {}) {
+  const calls: RecordedCall[] = [];
   const fetch: Fetch = async (url, init) => {
     calls.push({ url, method: init.method, authorization: init.headers.authorization });
-    const reply = (status: number, body: unknown) => ({ status, text: async () => JSON.stringify(body) });
     const path = new URL(url).pathname;
-    if (path === "/app/installations") return reply(200, (opts.installations ?? [42]).map((id) => ({ id })));
+    if (path === "/app/installations") return reply(200, (options.installations ?? [42]).map((id) => ({ id })));
     if (path.startsWith("/app/installations/") && !path.endsWith("/access_tokens")) {
-      return reply(opts.status ?? 200, { id: 42, app_slug: "a11ign-reviewer", html_url: "https://github.com/organizations/a11ign/settings/installations/42", permissions: opts.permissions ?? { contents: "read", statuses: "write" } });
+      return reply(options.status ?? 200, { id: 42, app_slug: "a11ign-reviewer", html_url: "https://github.com/organizations/a11ign/settings/installations/42", permissions: options.permissions ?? { contents: "read", statuses: "write" } });
     }
     throw new Error(`unexpected ${init.method} ${url}`);
   };
@@ -166,7 +209,7 @@ test("A11-172: the installation's permissions are read with the App's JWT, by a 
   const grant = await installationGrant({ app: { ...APP, installationId: "42" }, privateKey, fetch, now: NOW });
   assert.deepEqual(grant, { permissions: { contents: "read", statuses: "write" }, appSlug: "a11ign-reviewer", htmlUrl: "https://github.com/organizations/a11ign/settings/installations/42" });
   assert.deepEqual(calls.map((call) => `${call.method} ${new URL(call.url).pathname}`), ["GET /app/installations/42"], "one read, with no list and no access_tokens call");
-  const [jwtHeader, payload, signature] = calls[0].authorization.replace("Bearer ", "").split(".");
+  const [jwtHeader, payload, signature] = calls[0].authorization.replace("Bearer ", "").split(".", 3);
   assert.equal(JSON.parse(Buffer.from(payload, "base64url").toString()).iss, APP.appId);
   assert.ok(createVerify("RSA-SHA256").update(`${jwtHeader}.${payload}`).verify(publicKey, Buffer.from(signature, "base64url")), "the JWT verifies against the App's public key");
 });
@@ -181,16 +224,16 @@ test("A11-172: an App with one installation, declared nowhere, is found and read
 });
 
 test("A11-172: `app-token.ts permissions <role>` prints the grant as JSON for the doctor row, and says why on stderr when it cannot", async () => {
-  const dir = tmpDir("app-token-permissions-");
-  const keyPath = join(dir, "reviewer.pem");
+  const directory = temporaryDirectory("app-token-permissions-");
+  const keyPath = join(directory, "reviewer.pem");
   writeFileSync(keyPath, privateKey);
-  const env = { A11Y_APP_ID: "123456", A11Y_APP_KEY_PATH: keyPath, A11Y_APP_INSTALLATION_ID: "42" };
-  const { code, written } = await stdoutDuring(() => permissionsMain(["reviewer"], env, { fetch: githubWithInstallation().fetch, now: () => NOW }));
+  const environment = { A11Y_APP_ID: "123456", A11Y_APP_KEY_PATH: keyPath, A11Y_APP_INSTALLATION_ID: "42" };
+  const { code, written } = await stdoutDuring(() => permissionsMain(["reviewer"], environment, { fetch: githubWithInstallation().fetch, now: () => NOW }));
   assert.equal(code, 0);
   assert.deepEqual(JSON.parse(written.join("")), { permissions: { contents: "read", statuses: "write" }, appSlug: "a11ign-reviewer", htmlUrl: "https://github.com/organizations/a11ign/settings/installations/42" });
   const errors = await errorsDuring(async () => {
-    assert.equal(await permissionsMain(["reviewer"], { ...env, A11Y_APP_KEY_PATH: join(dir, "missing.pem") }, { fetch: githubWithInstallation().fetch }), 1);
-    assert.equal(await permissionsMain(["nobody"], env, {}), 2);
+    assert.equal(await permissionsMain(["reviewer"], { ...environment, A11Y_APP_KEY_PATH: join(directory, "missing.pem") }, { fetch: githubWithInstallation().fetch }), 1);
+    assert.equal(await permissionsMain(["nobody"], environment, {}), 2);
     assert.equal(await permissionsMain(["reviewer"], { A11Y_APP_ID: "1" }, {}), 2);
   });
   assert.match(errors[0], /app token: key: .*missing\.pem cannot be read/);
@@ -200,12 +243,18 @@ test("HEY-75: a mint GitHub refuses for a rate limit says when to ask again, at 
   const { message } = await refusedMint(403, { "x-ratelimit-reset": "1800000000" });
   assert.match(message, /^app token: token: rate limited, retry after 2027-01-15T08:00:00Z: POST \S+ answered 403: /);
   assert.equal(refusalKind(message), "primary", "the retry queue still reads it as a rate limit, so it keeps a held write");
-  assert.equal(refusalKind((await refusedMint(403, {}, "You have exceeded a secondary rate limit")).message), "secondary");
-  assert.equal((await refusedMint(403, { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1800000000" }, "forbidden")).until, 1_800_000_000_000);
-  assert.equal((await refusedMint(429, {}, "slow down")).message.startsWith("app token: token: rate limited, retry after "), true);
-  assert.equal((await refusedMint(500, { "x-ratelimit-reset": "1800000000" }, "Rate Limit hit")).until, 1_800_000_000_000, "any status that says so");
-  assert.match((await refusedMint(500, {}, "Server Error")).message, /^app token: token: POST \S+ answered 500: /);
-  assert.match((await refusedMint(403, {}, "Resource not accessible by integration")).message, /answered 403: Resource not accessible/, "a refusal that is no rate limit stays as it was");
+  const secondary = await refusedMint(403, {}, "You have exceeded a secondary rate limit");
+  assert.equal(refusalKind(secondary.message), "secondary");
+  const exhausted = await refusedMint(403, { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1800000000" }, "forbidden");
+  assert.equal(exhausted.until, 1_800_000_000_000);
+  const slowed = await refusedMint(429, {}, "slow down");
+  assert.equal(slowed.message.startsWith("app token: token: rate limited, retry after "), true);
+  const hit = await refusedMint(500, { "x-ratelimit-reset": "1800000000" }, "Rate Limit hit");
+  assert.equal(hit.until, 1_800_000_000_000, "any status that says so");
+  const server = await refusedMint(500, {}, "Server Error");
+  assert.match(server.message, /^app token: token: POST \S+ answered 500: /);
+  const resource = await refusedMint(403, {}, "Resource not accessible by integration");
+  assert.match(resource.message, /answered 403: Resource not accessible/, "a refusal that is no rate limit stays as it was");
 });
 
 test("HEY-75: `retry-after` comes before the reset, and a refusal that names neither says a minute from now", async () => {
@@ -223,6 +272,6 @@ async function assertWaits(headers: Record<string, string>, wait: number): Promi
 /** What a mint whose every request GitHub answers `status` with `headers` and `body` fails with. */
 async function refusedMint(status: number, headers: Record<string, string>, body = "API rate limit exceeded for app") {
   const fetch: Fetch = async () => ({ status, text: async () => body, headers: { get: (name) => headers[name] ?? null } });
-  const message = await mintInstallationToken({ app: { ...APP, installationId: "77" }, privateKey, fetch, now: NOW }).then(() => "", (refused: Error) => refused.message);
+  const message = await failureMessage(() => mintInstallationToken({ app: { ...APP, installationId: "77" }, privateKey, fetch, now: NOW }));
   return { message, until: Date.parse(rateLimitedUntilIn(message) ?? "") };
 }

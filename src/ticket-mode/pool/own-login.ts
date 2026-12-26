@@ -1,5 +1,5 @@
 // @ts-check
-import type { CodeHost } from "../../plugins/contracts/code-host.ts";
+import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 
 /** The workers' own login, read once: feedback it wrote is the worker's own, never a reason for another round. A read that answered null is tried again by the next {@link OwnLogin.readOnce}. */
 export class OwnLogin {

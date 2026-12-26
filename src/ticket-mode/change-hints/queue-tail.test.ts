@@ -5,11 +5,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { MAX_READ_BYTES, readTail } from "./queue-tail.ts";
 
 function scratch() {
-  const folder = tmpDir("queue-tail-");
+  const folder = temporaryDirectory("queue-tail-");
   const paths = { queuePath: join(folder, "queue.jsonl"), cursorPath: join(folder, "state", "cursor") };
   const append = (text: string): void => appendFileSync(paths.queuePath, text);
   const take = async (): Promise<readonly string[]> => {
@@ -40,7 +40,8 @@ test("HEY-287: a half-written line waits, and nothing moves until the look is co
   const queue = scratch();
   await queue.take();
   queue.append("whole\nha");
-  assert.deepEqual((await readTail(queue)).lines, ["whole"]);
+  const tail = await readTail(queue);
+  assert.deepEqual(tail.lines, ["whole"]);
   assert.deepEqual(await queue.take(), ["whole"]);
   queue.append("lf\n");
   assert.deepEqual(await queue.take(), ["half"]);

@@ -13,6 +13,8 @@ import { readRecentlyClosed, BLOCKER_CLEARED_DROP_REASONS } from "./work-gate/ca
 import { claimRecordComment } from "./row-claim.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
+import { compareCodeUnits } from "./lib/code-unit-order.ts";
+import type { ClockBody, Comment, Facts, OrderWithCause, Placement, Pr, PopulationOptions, Scenario, TypedOrder } from "./work-gate-stale-blocker-cleared.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -25,9 +27,6 @@ const BRANCH = "agent/a-needs-chairman-row-3390";
 const WORKER = "a11ign-ai-workers";
 const KEY = "worker-3390/blocker-cleared/row-3390/3384";
 
-type Comment = { body: string; createdAt: string; author: { login: string } };
-type Pr = { number: number; headRefName: string; title?: string; createdAt?: string; mergedAt?: string; labels?: { name: string }[]; repoKey?: string };
-type Facts = Parameters<typeof blockerClearedReading>[1] extends infer R ? (R extends { claimFacts?: infer F } ? F : never) : never;
 
 const heldRow = () => ({ number: ROW, title: "a row", body: "", labels: [{ name: "in-progress" }, { name: `session:${SESSION}` }],
   blockedBy: { nodes: [{ number: 3384, state: "CLOSED" }] } });
@@ -40,13 +39,6 @@ const elsewherePr = (extra: Partial<Pr> = {}): Pr => ({ number: 134, headRefName
 /** A git that knows no commit and no branch of anyone's: the holder has committed and pushed nothing, unless a test says otherwise. */
 const io = { git: () => ({ status: 1, out: "" }), exists: () => false, mtime: () => null };
 
-interface Scenario {
-  claimed?: number; comments?: Comment[]; openElsewhere?: Pr[] | null; mergedElsewhere?: Pr[] | null; closings?: Map<number, number> | null;
-  /** `false`: do not pass the facts at all (today's caller). */
-  facts?: boolean;
-  /** The clock `blockerClearedReading` is asked at. */
-  now?: number;
-}
 
 function assertOrderKeptWithLog(name: string, reading: ReturnType<typeof read>, line: RegExp) {
   assert.ok(only(reading.orders).causeKey.startsWith(KEY), `${name}: the order is kept`);
@@ -70,7 +62,7 @@ function read({ claimed = oct4At("10:30:00"), comments, openElsewhere = [], merg
   const log: string[] = [];
   claimStallTick({ rows: [heldRow()], claimedComments: [{ number: ROW, comments: comments ?? [claimAt(claimed)] }], openPrs: [], mergedPrs: [],
     elsewhere: { open: openElsewhere, merged: mergedElsewhere } as never, io, repo: "/home/agent/repos/a11y-witness", now: oct4At("12:00:00"), restartAt: null, agents: null,
-    stateDir: "/state", ledger: () => "", log: (line: string) => log.push(line), read: () => ({}), write: () => {},
+    stateDir: "/state", ledger: () => "", log: (line: string) => { log.push(line); }, read: () => ({}), write: () => {},
     onFacts: (f: unknown) => { claimFacts = f as Facts; } });
   return blockerClearedReading([heldRow()], { today: TODAY, nowMs: now, openPrs: [], closings, ...(facts ? { claimFacts } : {}) });
 }
@@ -110,7 +102,8 @@ test("#3451 (3) the same pull request MERGED after the claim -- `own-pull-reques
   const reading = read({ mergedElsewhere: [elsewherePr({ mergedAt: "2026-10-04T11:19:39Z" })] });
   assert.deepEqual(reading.drops, [{ causeKey: KEY, reason: "own-pull-request", at: oct4At("11:19:39") }]);
   assert.deepEqual(reading.orders, []);
-  assert.equal(only(read({ mergedElsewhere: [elsewherePr({ mergedAt: "2026-10-04T10:00:00Z" })] }).orders).causeKey, KEY,
+  const mergedBefore = read({ mergedElsewhere: [elsewherePr({ mergedAt: "2026-10-04T10:00:00Z" })] });
+  assert.equal(only(mergedBefore.orders).causeKey, KEY,
     "CONTROL: a merge BEFORE the claim is another instance's work, and the holder is still told");
 });
 
@@ -118,7 +111,8 @@ test("#3451 (4) no pull request, but the holder commented at 10:50:00Z -- `moved
   const reading = read({ comments: [claimAt(oct4At("10:30:00")), said(oct4At("10:50:00"))] });
   assert.deepEqual(reading.drops, [{ causeKey: KEY, reason: "moved-since-clearing", at: oct4At("10:50:00") }]);
   assert.deepEqual(reading.orders, []);
-  assert.equal(only(read({ comments: [claimAt(oct4At("10:30:00")), said(oct4At("10:33:00"))] }).orders).causeKey, KEY, "CONTROL: moved, but before the clearing");
+  const movedBefore = read({ comments: [claimAt(oct4At("10:30:00")), said(oct4At("10:33:00"))] });
+  assert.equal(only(movedBefore.orders).causeKey, KEY, "CONTROL: moved, but before the clearing");
 });
 
 test("#3451 a pull request that is HELD is a declared wait and does not answer the cause (#2493): its owner must still hear the last edge close", () => {
@@ -159,7 +153,7 @@ test("#3451 (7) a drop's reason is one of THREE, and the three cases above each 
   const drops = [read({ claimed: oct4At("10:37:38") }), read({ openElsewhere: [elsewherePr()] }), read({ comments: [claimAt(oct4At("10:30:00")), said(oct4At("10:50:00"))] })]
     .flatMap((reading) => reading.drops);
   assert.equal(drops.length, 3, "the population is not empty: this is the control the closed-set assertion is read against");
-  assert.deepEqual(drops.map((d) => d.reason).sort(), [...BLOCKER_CLEARED_DROP_REASONS].sort());
+  assert.deepEqual(drops.map((d) => d.reason).toSorted(compareCodeUnits), [...BLOCKER_CLEARED_DROP_REASONS].toSorted(compareCodeUnits));
 });
 
 function claimFactsOfClaimedAfterClearing(): Facts {
@@ -170,7 +164,7 @@ function claimFactsOfClaimedAfterClearing(): Facts {
   return claimFacts;
 }
 
-function withFakeDateAt(now: number, body: () => void) {
+function withFakeDateAt(now: number, body: ClockBody) {
   const restore = useFakeDateAt(now);
   try {
     body();
@@ -184,13 +178,18 @@ function useFakeDateAt(now: number) {
   return () => rs.useRealTimers();
 }
 
+/**
+ * The orders of the blocker-cleared cause, out of the orders a decision made.
+ * @param orders the orders a decision made
+ */
+const blockerClearedOf = (orders: OrderWithCause[]) => orders.filter((o) => o.cause === "blocker-cleared");
+
 test("#3451 `decide` carries it: the order is absent with the facts and present without them, and no caller that omits `claimFacts` changes", () => {
-  const args = { prs: [], readyRows: [], openRows: [heldRow()], closings: new Map([[3384, CLEARED]]) };
+  const arguments_ = { prs: [], readyRows: [], openRows: [heldRow()], closings: new Map([[3384, CLEARED]]) };
   const claimFacts = claimFactsOfClaimedAfterClearing();
-  const blockerCleared = (orders: { cause: string }[]) => orders.filter((o) => o.cause === "blocker-cleared");
   withFakeDateAt(oct4At("12:00:00"), () => {
-    assert.equal(blockerCleared(decide(args as never)).length, 1, "without `claimFacts` (an old caller) the order is emitted, as before");
-    assert.equal(blockerCleared(decide({ ...args, claimFacts } as never)).length, 0);
+    assert.equal(blockerClearedOf(decide(arguments_ as never)).length, 1, "without `claimFacts` (an old caller) the order is emitted, as before");
+    assert.equal(blockerClearedOf(decide({ ...arguments_, claimFacts } as never)).length, 0);
   });
 });
 
@@ -259,7 +258,7 @@ test("#3706 (a) the reader asks ONE read, and bounds an absent row by the OLDEST
 });
 
 test("#3706 (b) THE BOUND IS CHECKED, NOT TRUSTED: a listing not sorted by updatedAt, or one with an unreadable updatedAt, carries none", () => {
-  const sortedByCreation = [...listing].reverse();
+  const sortedByCreation = listing.toReversed();
   const noUpdated = listing.map(({ updatedAt: _dropped, ...rest }) => rest);
   const garbled = listing.map((r, i) => (i === 2 ? { ...r, updatedAt: "not a date" } : r));
   for (const [name, rows] of [["unsorted", sortedByCreation], ["no updatedAt", noUpdated], ["unreadable updatedAt", garbled], ["empty", []]] as const) {
@@ -314,7 +313,7 @@ test("#3706 (4) an EMPTY listing, a refused read and a list that bounds nothing 
     ["null", null, T3534.now, /order KEPT -- the closing times were not read/],
     ["empty", closingsOf([]), onTheGrid, /order KEPT -- the closing list was empty, so no bound exists/],
     ["a map with no bound", new Map([[3532, oct5At("00:38:59")], [3667, oct5At("12:11:59")]]), T3534.now, /order KEPT -- the closing time of #3509 was not read/],
-    ["a listing not sorted by updatedAt", closingsOf([...listing].reverse()), T3534.now, /order KEPT -- the closing time of #3509 was not read/],
+    ["a listing not sorted by updatedAt", closingsOf(listing.toReversed()), T3534.now, /order KEPT -- the closing time of #3509 was not read/],
   ];
   for (const [name, closings, now, line] of cases) assertBoundedOrderKept({ name, closings, now, line, claimed });
   assert.equal(readBounded({ ...T3534, claimed, closings: closingsOf() }).drops.length, 1, "CONTROL: with the sorted listing the same row drops");
@@ -327,7 +326,6 @@ const POP_OTHER_ROW = 806;
 const POP_OTHER_TRACKER = { key: "agent-org", repo: "a11ign/agent-org" };
 /** The agents listing: the holder is idle at its prompt with the standing panes present, since a listing without them reads `unknown`, which is no stall. */
 const POP_AGENTS = [{ label: "ceo", status: "done" }, { label: "orchestrator", status: "done" }, { label: POP_SESSION, status: "idle" }];
-type Placement = "home" | "elsewhere" | "other-tracker";
 
 const popRow = (number: number) => ({ number, title: `row ${number}`, body: "", labels: [{ name: "in-progress" }, { name: `session:${POP_SESSION}` }],
   blockedBy: { nodes: [{ number: 3384, state: "CLOSED" }] } });
@@ -356,25 +354,25 @@ function assertTypedWithoutPullRequest(placement: Placement) {
  * @param given.withPr whether the holder has an open pull request for the row
  * @param given.red whether a failing check sits on that pull request
  */
-function populationOf(placement: Placement, { withPr, red = false }: { withPr: boolean; red?: boolean }): { cause: string; causeKey: string; }[] {
-  const otherRow = placement === "other-tracker";
-  const row = otherRow ? POP_OTHER_ROW : POP_ROW;
+function populationOf(placement: Placement, { withPr, red = false }: PopulationOptions): TypedOrder[] {
+  const isOtherRow = placement === "other-tracker";
+  const row = isOtherRow ? POP_OTHER_ROW : POP_ROW;
   const prExtra = red ? { statusCheckRollup: POP_RED } as Partial<Pr> : {};
   const homeOpen = withPr && placement === "home" ? [popPr(row, prExtra)] : [];
-  const elsewhereOpen = withPr && placement !== "home" ? [popPr(row, otherRow ? { ...prExtra, repoKey: "agent-org", repo: "a11ign/agent-org", body: `Closes a11ign/agent-org#${row}` } as Partial<Pr> : { ...prExtra, repoKey: "agent-org" })] : [];
+  const elsewhereOpen = withPr && placement !== "home" ? [popPr(row, isOtherRow ? { ...prExtra, repoKey: "agent-org", repo: "a11ign/agent-org", body: `Closes a11ign/agent-org#${row}` } as Partial<Pr> : { ...prExtra, repoKey: "agent-org" })] : [];
   const memory: Record<string, unknown> = {};
-  const typed: { cause: string; causeKey: string; }[] = [];
+  const typed: TypedOrder[] = [];
   let claimFacts: Facts = undefined as never;
   for (let minutes = 0; minutes <= 240; minutes += 5) {
-    const tick = claimStallTick({ rows: otherRow ? [] : [popRow(row)], claimedComments: otherRow ? [] : [popClaim(row)], openPrs: homeOpen, mergedPrs: [],
-      elsewhere: { open: elsewhereOpen, merged: [] } as never, trackers: otherRow ? [{ ...POP_OTHER_TRACKER, rows: [popRow(row)], claimedComments: [popClaim(row)] }] : [],
+    const tick = claimStallTick({ rows: isOtherRow ? [] : [popRow(row)], claimedComments: isOtherRow ? [] : [popClaim(row)], openPrs: homeOpen, mergedPrs: [],
+      elsewhere: { open: elsewhereOpen, merged: [] } as never, trackers: isOtherRow ? [{ ...POP_OTHER_TRACKER, rows: [popRow(row)], claimedComments: [popClaim(row)] }] : [],
       io, repo: "/home/agent/repos/a11y-witness", now: POP_CLAIM + minutes * 60_000, restartAt: null, agents: POP_AGENTS,
-      agentSessions: null, stateDir: "/state", ledger: () => "", log: () => {}, read: () => JSON.parse(JSON.stringify(memory)),
+      agentSessions: null, stateDir: "/state", ledger: () => "", log: () => {}, read: () => structuredClone(memory),
       write: (_path: string, state: object) => { for (const k of Object.keys(memory)) delete memory[k]; Object.assign(memory, state); },
-      onFacts: (f: unknown) => { if (minutes === 0) claimFacts = f as Facts; } } as never) as unknown as { cause: string; causeKey: string; }[];
+      onFacts: (f: unknown) => { if (minutes === 0) claimFacts = f as Facts; } } as never) as unknown as TypedOrder[];
     typed.push(...tick.map((o) => ({ cause: o.cause, causeKey: o.causeKey })));
   }
-  const reading = otherRow
+  const reading = isOtherRow
     ? blockerClearedReading([{ ...popRow(row), repoKey: "agent-org", repo: "a11ign/agent-org" }], { today: TODAY, nowMs: oct4At("12:00:00"), openPrs: elsewhereOpen, closings: new Map([[3384, CLEARED]]) })
     : blockerClearedReading([popRow(row)], { today: TODAY, nowMs: oct4At("12:00:00"), openPrs: homeOpen, closings: new Map([[3384, CLEARED]]), claimFacts });
   typed.push(...reading.orders.map((o) => ({ cause: "blocker-cleared", causeKey: o.causeKey })));

@@ -14,7 +14,9 @@ import { rowReviewSkillInstall } from "../../host-units.ts";
 import { hostIdentityInstall, reviewerDoorInstall } from "../../host-units/gh-wrapper-and-notes.ts";
 import { DECLARED_CLAUDE_MODELS } from "../../worker-profile.ts";
 import { homeHostConfig, parseHostConfig } from "../../host/host-config.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { EffortSetting, GitStub } from "./index.types.ts";
+import type { DirectoryBody, DirectoryMaker, IdentityLocations, SystemctlFailure } from "./host-units-fixture.types.ts";
 
 /**
  * The keys of a project that has not turned the chairman-messaging units on. The tests that pin the units the tool ships pass this as `declaredKeys`, so a fixture that later declares `messaging` does not turn them red.
@@ -63,11 +65,11 @@ export const NO_SYSTEMD = () => { throw new Error("systemctl: command not found"
  *
  * @param answers the word systemctl gives for each verb and unit
  */
-export const systemctlStub = (answers: Record<string, Record<string, string>>) => (args: string[]) => {
-  if (args[0] === "show-environment") return "LANG=C\n";
-  const word = answers[args[0]]?.[args[1]] ?? "unknown";
+export const systemctlStub = (answers: Record<string, Record<string, string>>) => (commandArguments: string[]) => {
+  if (commandArguments[0] === "show-environment") return "LANG=C\n";
+  const word = answers[commandArguments[0]]?.[commandArguments[1]] ?? "unknown";
   if (word === "active" || word === "enabled") return `${word}\n`;
-  const error: Error & { stdout?: string } = new Error(`Command failed: systemctl ${args.join(" ")}`);
+  const error: SystemctlFailure = new Error(`Command failed: systemctl ${commandArguments.join(" ")}`);
   error.stdout = `${word}\n`;
   throw error;
 };
@@ -82,7 +84,7 @@ export const settings = (json: string) => ({
   read: (() => json) as never,
 });
 
-export const withEffort = (entries: Record<string, { effortLevel: string }>) =>
+export const withEffort = (entries: Record<string, EffortSetting>) =>
   settings(JSON.stringify({ permissions: { defaultMode: "bypassPermissions" }, modelSettings: entries }));
 
 /**
@@ -100,27 +102,27 @@ export const rosterSeats = (declared: Record<string, string> | null) => () => de
 /** The trackers beyond the first that `trackerKeys` reads, handed in so that no project's own declaration changes the answer: the one other tracker the org declares is `agent-org`. */
 export const keys = { trackerKeys: () => ["agent-org"] };
 
-export const sessionsDir = (files: Record<string, string>) => {
-  const root = tmpDir("host-units-2783-");
-  for (const [rel, text] of Object.entries(files)) {
-    mkdirSync(join(root, rel, ".."), { recursive: true });
-    writeFileSync(join(root, rel), text);
+export const sessionsDirectory = (files: Record<string, string>) => {
+  const root = temporaryDirectory("host-units-2783-");
+  for (const [relative, text] of Object.entries(files)) {
+    mkdirSync(join(root, relative, ".."), { recursive: true });
+    writeFileSync(join(root, relative), text);
   }
   return root;
 };
 
 /**
- * Runs `body` with the directory `makeDir` makes, and removes that directory afterwards, even when `body` throws.
+ * Runs `body` with the directory `makeDirectory` makes, and removes that directory afterwards, even when `body` throws.
  *
- * @param makeDir makes the directory
+ * @param makeDirectory makes the directory
  * @param body the steps that use it, given the directory
  */
-export const inTempDir = (makeDir: () => string, body: (dir: string) => void): void => {
-  const dir = makeDir();
+export const inTemporaryDirectory = (makeDirectory: DirectoryMaker, body: DirectoryBody): void => {
+  const directory = makeDirectory();
   try {
-    body(dir);
+    body(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 };
 
@@ -139,17 +141,17 @@ export const NEVER_SHIPPED_HERE = () => "";
  * @param installed the unit names installed on the host
  * @param git the stub for the history question, given the git arguments
  */
-export const dirs = (shipped: string[], installed: string[],
-  git: (args: string[]) => string = NEVER_SHIPPED_HERE) => ({
+export const directories = (shipped: string[], installed: string[],
+  git: GitStub = NEVER_SHIPPED_HERE) => ({
   shippedDir: "/shipped",
   installedDir: "/installed",
-  readDir: ((d: string) => (String(d) === "/shipped" ? shipped : installed)) as never,
+  readDir: ((d: string) => (d === "/shipped" ? shipped : installed)) as never,
   git,
 });
 
 export const staleWithIdentity = () => unitState("a11ign-work-tick.service", {
   exists: (() => true) as never,
-  read: ((p: string) => (String(p).startsWith(SHIPPED_DIR)
+  read: ((p: string) => (p.startsWith(SHIPPED_DIR)
     ? "[Service]\nEnvironment=HOME=/home/agent\n"
     : "[Service]\nEnvironment=HOME=/home/agent\nEnvironment=GH_CONFIG_DIR=/home/agent/workers/gh\n")) as never,
 });
@@ -165,29 +167,28 @@ export const staleWithIdentity = () => unitState("a11ign-work-tick.service", {
  * @param where.gitConfigPath the git config file the credential helper is written into
  * @returns the deps `hostIdentityDrift` takes
  */
-export const identityHost = (where: { shippedDir: string, scriptDir: string, workersDir: string,
-  leadsDir: string, gitConfigPath: string }) => {
+export const identityHost = (where: IdentityLocations) => {
   mkdirSync(where.scriptDir, { recursive: true });
   hostIdentityInstall({ ...where, out: () => {} });
   const reviewerBin = join(dirname(where.scriptDir), "reviewer-bin");
   reviewerDoorInstall({ reviewerBin, out: () => {} });
-  const skillDir = join(dirname(where.scriptDir), "row-review-skill");
-  rowReviewSkillInstall({ skillDir, out: () => {} });
+  const skillDirectory = join(dirname(where.scriptDir), "row-review-skill");
+  rowReviewSkillInstall({ skillDir: skillDirectory, out: () => {} });
   writeFileSync(where.gitConfigPath, `[credential "https://github.com"]\n\thelper = \n`
     + `\thelper = !${where.scriptDir}/gh auth git-credential\n`);
-  return { ...where, reviewerBin, skillDir };
+  return { ...where, reviewerBin, skillDir: skillDirectory };
 };
 
-export const UNIT_BODY = (workingDir: string) => "[Unit]\nDescription=board report\n[Service]\n"
-  + `WorkingDirectory=${workingDir}\nExecStart=/usr/bin/bash host/dispatch.sh\n`
+export const UNIT_BODY = (workingDirectory: string) => "[Unit]\nDescription=board report\n[Service]\n"
+  + `WorkingDirectory=${workingDirectory}\nExecStart=/usr/bin/bash host/dispatch.sh\n`
   + "Environment=GH_CONFIG_DIR=/home/agent/workers/gh\n";
 export const trustingEvery = (paths: string[]) => paths.map((path) => `[projects."${path}"]\ntrust_level = "trusted"\n`).join("\n");
 
-const makeHostDirs = (root: string) => {
-  const dirs = Object.fromEntries(["shipped", "installed", "bin", "repo", "workers", "leads"]
+const makeHostDirectories = (root: string) => {
+  const directories = Object.fromEntries(["shipped", "installed", "bin", "repo", "workers", "leads"]
     .map((name) => [name, join(root, name)]));
-  for (const dir of Object.values(dirs)) mkdirSync(dir, { recursive: true });
-  return dirs;
+  for (const directory of Object.values(directories)) mkdirSync(directory, { recursive: true });
+  return directories;
 };
 
 const writeSatisfiedSettings = (root: string) => {
@@ -196,20 +197,21 @@ const writeSatisfiedSettings = (root: string) => {
   return settingsPath;
 };
 
-const writeUnitPair = (dirs: Record<string, string>, installedSuffix: string) => {
+const writeUnitPair = (directories: Record<string, string>, installedSuffix: string) => {
   const unit = "a11ign-board-report.service";
-  writeFileSync(join(dirs.shipped, unit), UNIT_BODY(dirs.repo));
-  writeFileSync(join(dirs.installed, unit), UNIT_BODY(dirs.repo) + installedSuffix);
+  writeFileSync(join(directories.shipped, unit), UNIT_BODY(directories.repo));
+  writeFileSync(join(directories.installed, unit), UNIT_BODY(directories.repo) + installedSuffix);
 };
 
-const writePnpmHost = (dirs: Record<string, string>) => {
-  writeFileSync(join(dirs.bin, "pnpm"), "");
-  writeFileSync(join(dirs.repo, "package.json"), JSON.stringify({ packageManager: "pnpm@10.0.0" }));
+const writePnpmHost = (directories: Record<string, string>) => {
+  writeFileSync(join(directories.bin, "pnpm"), "");
+  writeFileSync(join(directories.repo, "package.json"), JSON.stringify({ packageManager: "pnpm@10.0.0" }));
 };
+
+const readCodexConfig = () => trustingEvery(Object.values(homeHostConfig().clones ?? {}));
 
 const hostReaders = () => {
   const readGhHosts = (() => { throw Object.assign(new Error("no hosts.yml"), { code: "ENOENT" }); }) as never;
-  const readCodexConfig = () => trustingEvery(Object.values(homeHostConfig().clones ?? {}));
   const codexDrift = { run: matchedCodex };
   return { readGhHosts, readCodexConfig, codexDrift };
 };
@@ -221,25 +223,25 @@ const hostReaders = () => {
  * @returns the deps bag, and the installed unit's path so a test can rewrite it
  */
 export const hostWithOneUnit = (installedSuffix: string) => {
-  const root = tmpDir("host-units-2184-");
-  const dirs = makeHostDirs(root);
+  const root = temporaryDirectory("host-units-2184-");
+  const directories = makeHostDirectories(root);
   const settingsPath = writeSatisfiedSettings(root);
-  writeUnitPair(dirs, installedSuffix);
-  const identity = identityHost({ shippedDir: dirs.shipped, scriptDir: dirs.bin, workersDir: dirs.workers,
-    leadsDir: dirs.leads, gitConfigPath: join(root, "gitconfig") });
-  writePnpmHost(dirs);
-  return { ...identity, installedDir: dirs.installed, ...hostReaders(),
-    settingsPath, systemctl: SYSTEMD_OK, program: join(dirs.repo, "host/dispatch.sh"),
-    pnpm: { path: dirs.bin, repoRoot: dirs.repo, version: () => "10.0.0\n" } };
+  writeUnitPair(directories, installedSuffix);
+  const identity = identityHost({ shippedDir: directories.shipped, scriptDir: directories.bin, workersDir: directories.workers,
+    leadsDir: directories.leads, gitConfigPath: join(root, "gitconfig") });
+  writePnpmHost(directories);
+  return { ...identity, installedDir: directories.installed, ...hostReaders(),
+    settingsPath, systemctl: SYSTEMD_OK, program: join(directories.repo, "host/dispatch.sh"),
+    pnpm: { path: directories.bin, repoRoot: directories.repo, version: () => "10.0.0\n" } };
 };
 
 /**
  * `codex` as a host whose CLI and daemon are one build answers it: the same version, the same feature defaults.
  *
  * @param _program the program being run, which this stub ignores
- * @param args the arguments; `features` asks for the feature defaults
+ * @param commandArguments the arguments; `features` asks for the feature defaults
  */
-export const matchedCodex = (_program: string, args: string[]) => args[0] === "features"
+export const matchedCodex = (_program: string, commandArguments: string[]) => commandArguments[0] === "features"
   ? "shell_tool                               stable             true\n"
   : JSON.stringify({ status: "running", cliVersion: "0.162.0", appServerVersion: "0.162.0", managedCodexPath: "/daemon/codex" });
 export const EXECUTABLE = 0o111;

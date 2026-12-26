@@ -15,6 +15,8 @@ import { boardingFor, issueNumberFromUrl, laneLabelsFor, unverifiedFilingFields 
 import { filedByLine } from "../row-claim.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { COMPLETE_BODY, DOCS_LANE, PIPELINE_LANE, SKIP_NO_PACKAGES } from "./row-file/row-file-fixture.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { BodyFileStep } from "./row-file.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -28,29 +30,28 @@ test("bodyFromArgv: --body=VALUE (one argv entry)", () => {
 });
 
 /**
- * Runs `body` with the path of a file holding `contents`, in a temporary folder removed afterwards.
- * @param contents what the file holds
+ * Runs `body` with the path of a file holding "file contents", in a temporary folder removed afterwards.
  * @param body the code to run with the file's path
  */
-function withBodyFile(contents: string, body: (path: string) => void): void {
-  const dir = mkdtempSync(join(tmpdir(), "row-file-test-"));
-  const path = join(dir, "body.md");
+function withBodyFile(body: BodyFileStep): void {
+  const directory = mkdtempSync(join(tmpdir(), "row-file-test-"));
+  const path = join(directory, "body.md");
   try {
-    writeFileSync(path, contents);
+    writeFileSync(path, "file contents\n");
     body(path);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
 test("bodyFromArgv: --body-file PATH reads the file", () => {
-  withBodyFile("file contents\n", (path) => {
+  withBodyFile((path) => {
     assert.equal(bodyFromArgv(["--body-file", path]), "file contents\n");
   });
 });
 
 test("bodyFromArgv: --body-file=PATH reads the file", () => {
-  withBodyFile("file contents\n", (path) => {
+  withBodyFile((path) => {
     assert.equal(bodyFromArgv([`--body-file=${path}`]), "file contents\n");
   });
 });
@@ -196,7 +197,7 @@ test("laneLabelsFor: a Region touching one lane's paths gets that lane's owner",
 test("#883 ACCEPTANCE: a Region touching TWO lanes names BOTH, never picks one silently", () => {
   const labels = laneLabelsFor([".github/workflows/ci.yml", "docs/README.md"],
     { lanes: [PIPELINE_LANE, DOCS_LANE] });
-  assert.deepEqual(labels.sort(), ["lane:dispatcher", "lane:pm"]);
+  assert.deepEqual(labels.toSorted(compareCodeUnits), ["lane:dispatcher", "lane:pm"]);
 });
 
 test("laneLabelsFor: a Region touching NO lane's paths gets lane:any -- a real answer, not a fallback", () => {

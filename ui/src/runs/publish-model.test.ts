@@ -1,9 +1,10 @@
+import type { PersonalQueue } from "./publish-model.types.ts";
 import { PUBLISHER_REASON, selectOf } from "../../test/publish/publish-stand.ts";
 import type { QueueView } from "../api/types.ts";
-import { failedPublishSentence, prunePicked, publishState, showsPublish, toggled } from "./publish-model.ts";
-import type { RunEntry } from "./runs-model.ts";
+import { failedPublishSentence, hasPublisher, prunePicked, publishState, toggled } from "./publish-model.ts";
+import type { RunEntry } from "./index.types.ts";
 
-const queue = (stand = selectOf()): QueueView => (stand.instances?.personal as { queue: QueueView }).queue;
+const queue = (): QueueView => (selectOf().instances?.personal as PersonalQueue).queue;
 const entryOf = (view: Pick<QueueView, "entries">, key: string): RunEntry => {
   const entry = view.entries.find((candidate) => candidate.ticket.key === key);
   if (entry === undefined) throw new Error(`no run ${key}`);
@@ -12,12 +13,12 @@ const entryOf = (view: Pick<QueueView, "entries">, key: string): RunEntry => {
 
 describe("showsPublish", () => {
   it("is true only when the machine has a publisher", () => {
-    expect(showsPublish({ publish: true })).toBe(true);
-    expect(showsPublish({ publish: false })).toBe(false);
+    expect(hasPublisher({ publish: true })).toBe(true);
+    expect(hasPublisher({ publish: false })).toBe(false);
   });
 
   it("is false while the config is not read", () => {
-    expect(showsPublish(null)).toBe(false);
+    expect(hasPublisher(null)).toBe(false);
   });
 });
 

@@ -2,6 +2,7 @@
  * This module is pure and deterministic: it asks no provider and reads nothing.
  */
 import { claudeTurns } from "../accounts/token-audit.ts";
+import type { Caps, ClaimRecord, ClaimScan, EscalationLogInput, EscalationNoteInput, Facts, HaikuStart, NewestArm, TurnCounts, Verdict } from "./engineer-escalation.types.ts";
 
 /** It counts the distinct pull request heads the worker was told were red, so a reminder of the same red is not a second failure. The count comes from the claim-orders record's deliveries. */
 export const ESCALATE_CI_FAILURES = 2;
@@ -17,12 +18,7 @@ export const ESCALATION_KIND = "escalation";
 /** The decision log's `use` for an escalation, with `via: none`. */
 export const ESCALATION_USE = "model-escalation";
 
-export type Caps = { ciFailures: number; turns: number; compactions: number };
 export const DEFAULT_CAPS: Caps = Object.freeze({ ciFailures: ESCALATE_CI_FAILURES, turns: ESCALATE_TURNS, compactions: ESCALATE_COMPACTIONS });
-
-/** `model` is the id the worker was started with, or `null` when the record does not say; the three counts are `null` when they could not be read. */
-export type Facts = { model: string | null; ciFailures: number | null; turns: number | null; compactions: number | null; escalated?: boolean };
-export type Verdict = { action: "stay"; why: string } | { action: "escalate"; reason: string };
 
 export const isHaiku = (model: string | null): boolean => model !== null && /haiku/i.test(model);
 
@@ -33,7 +29,7 @@ export const isHaiku = (model: string | null): boolean => model !== null && /hai
  * @param facts the row's model and counts
  * @param caps the limits each count is compared with
  */
-export function shouldEscalate(facts: Facts, caps: Caps = DEFAULT_CAPS): Verdict {
+export function decideEscalation(facts: Facts, caps: Caps = DEFAULT_CAPS): Verdict {
   if (facts.escalated === true) return { action: "stay", why: "this row was already escalated once" };
   if (!isHaiku(facts.model)) return { action: "stay", why: facts.model === null ? "the worker's model is not in the record" : `the worker is on ${facts.model}, not Haiku` };
   const reason = capReached(facts, caps);
@@ -46,12 +42,13 @@ export function shouldEscalate(facts: Facts, caps: Caps = DEFAULT_CAPS): Verdict
  * @param caps the limits each count is compared with
  */
 function capReached(facts: Facts, caps: Caps): string | null {
-  const reached = (count: number | null, cap: number): count is number => count !== null && count >= cap;
-  if (reached(facts.ciFailures, caps.ciFailures)) return `its pull request has failed CI ${facts.ciFailures} times (the cap is ${caps.ciFailures})`;
-  if (reached(facts.compactions, caps.compactions)) return `it has compacted ${facts.compactions} times (the cap is ${caps.compactions})`;
-  if (reached(facts.turns, caps.turns)) return `it has used ${facts.turns} turns (the cap is ${caps.turns})`;
+  if (isReached(facts.ciFailures, caps.ciFailures)) return `its pull request has failed CI ${facts.ciFailures} times (the cap is ${caps.ciFailures})`;
+  if (isReached(facts.compactions, caps.compactions)) return `it has compacted ${facts.compactions} times (the cap is ${caps.compactions})`;
+  if (isReached(facts.turns, caps.turns)) return `it has used ${facts.turns} turns (the cap is ${caps.turns})`;
   return null;
 }
+
+const isReached = (count: number | null, cap: number): count is number => count !== null && count >= cap;
 
 /**
  * THE LIVE SESSIONS WHOSE NEWEST START IS A HAIKU ONE, and the row each was started on: the candidates a tick reads. NEWEST `arm` LINE PER SESSION, NOT PER ROW -- a roster seat
@@ -59,25 +56,23 @@ function capReached(facts: Facts, caps: Caps): string | null {
  * @param recordText the claim-orders record, one JSON object per line
  * @param live the session labels that are running now
  */
-export function haikuStarts(recordText: string, live: readonly string[]): { session: string; row: number }[] {
-  const newest = new Map<string, { row: number; model: string | null }>();
-  for (const line of recordText.split("\n").filter(Boolean)) noteArmLine(line, newest);
+export function haikuStarts(recordText: string, live: readonly string[]): HaikuStart[] {
+  const newest = new Map<string, NewestArm>();
+  const lines = recordText.split("\n").filter(Boolean);
+  for (const line of lines) noteArmLine(line, newest);
   return [...newest].filter(([session, { model }]) => live.includes(session) && isHaiku(model)).map(([session, { row }]) => ({ session, row }));
 }
 
-function noteArmLine(line: string, newest: Map<string, { row: number; model: string | null }>): void {
+function noteArmLine(line: string, newest: Map<string, NewestArm>): void {
   try {
     const entry = JSON.parse(line);
-    if (entry.kind === "arm" && typeof entry.session === "string" && Number.isInteger(entry.row)) {
+    if (entry.kind === "arm" && typeof entry.session === "string" && Number.isSafeInteger(entry.row)) {
       newest.set(entry.session, { row: entry.row, model: typeof entry.model === "string" ? entry.model : null });
     }
   } catch {
     return;
   }
 }
-
-/** What the claim-orders record says about one row's claim. */
-export type ClaimRecord = { model: string | null; session: string | null; ciFailures: number; escalated: boolean };
 
 /**
  * ONE ROW'S FACTS FROM THE CLAIM-ORDERS RECORD (`wake.ts`'s `CLAIM_ORDERS_FILE`, one JSON object per line). The NEWEST `arm` line of the row says which model and session started it; the DISTINCT
@@ -88,15 +83,13 @@ export type ClaimRecord = { model: string | null; session: string | null; ciFail
  */
 export function claimFacts(recordText: string, row: number): ClaimRecord {
   let scan: ClaimScan = { found: { model: null, session: null, ciFailures: 0, escalated: false }, failedHeads: new Set<string>() };
-  for (const line of recordText.split("\n").filter(Boolean)) {
+  const lines = recordText.split("\n").filter(Boolean);
+  for (const line of lines) {
     const entry = parseClaimLine(line);
     if (entry !== undefined) scan = noteClaimLine(entry, row, scan);
   }
   return { ...scan.found, ciFailures: scan.failedHeads.size };
 }
-
-/** What {@link claimFacts} has read so far: the row's facts, and the distinct cause keys of its CI failures since the newest start. */
-type ClaimScan = { found: ClaimRecord; failedHeads: Set<string> };
 
 /**
  * `undefined` when the line is not JSON; the parsed value otherwise.
@@ -132,9 +125,9 @@ function isCiFailingContinuation(entry: Record<string, unknown>, row: number): b
  * bound, and a lower bound must not look like a count.
  * @param text the transcript's text, one JSON record per line
  */
-export function transcriptCounts(text: string): { turns: number | null; compactions: number | null } {
+export function transcriptCounts(text: string): TurnCounts {
   const counted = text.split("\n").filter((entry) => entry.trim() !== "").map((line) => countCompaction(line));
-  if (counted.some((c) => c === null)) return { turns: null, compactions: null };
+  if (counted.includes(null)) return { turns: null, compactions: null };
   return { turns: claudeTurns(text).length, compactions: counted.filter((c) => c === 1).length };
 }
 
@@ -152,7 +145,7 @@ function countCompaction(line: string): number | null {
  * @param given.session the session that started the row on Haiku
  * @param given.reason the cap that was reached, in words
  */
-export function escalationNote({ session, reason }: { session: string; reason: string }): string {
+export function escalationNote({ session, reason }: EscalationNoteInput): string {
   return `THIS IS A RESTART ON SONNET (#4630). \`${session}\` started this row on Haiku and ${reason}, so it was ended and you replace it, on Sonnet at high effort. `
     + "Its claim, branch and worktree are unchanged and nothing was released: read the row and its pull request, then `git log origin/main..HEAD` and `git status`, and continue from what is there. "
     + "The row keeps its `tier:haiku` label (the reading of how often the tier fails needs it); you are not escalated again.";
@@ -165,6 +158,6 @@ export function escalationNote({ session, reason }: { session: string; reason: s
  * @param given.reason the cap that was reached, in words
  * @param given.at the time of the decision
  */
-export function escalationLogLine({ row, reason, at }: { row: number; reason: string; at: number }): Record<string, unknown> {
+export function escalationLogLine({ row, reason, at }: EscalationLogInput): Record<string, unknown> {
   return { use: ESCALATION_USE, id: `row-${row}`, via: "none", fellBack: false, outcome: "escalate", reason, at };
 }

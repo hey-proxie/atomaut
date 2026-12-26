@@ -4,12 +4,18 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
-import type { HostSample } from "./sample.ts";
+import type { HostSample } from "./sample.types.ts";
 import { GB, hostSample, stall } from "./samples.test.support.ts";
-import { heldLoad, type PressureState, pressureState } from "./state.ts";
-import type { OwnResource } from "../board-load/share.ts";
+import { heldLoad, pressureState } from "./state.ts";
+import type { PressureState } from "./state.types.ts";
+import type { PressureCase } from "./state.types.ts";
 
 const psi = (over: Partial<HostSample["psi"]>): Partial<HostSample> => ({ psi: { memory: stall(), cpu: stall(), io: stall(), ...over } });
+
+const MEMORY_12_STALLED = hostSample(psi({ memory: stall(12) }));
+const MEMORY_STALLED = hostSample(psi({ memory: stall(15) }));
+const MEMORY_AND_DISK_STALLED = hostSample(psi({ memory: stall(15), io: stall(40, 25) }));
+const LITTLE_MEMORY_DISK_STALLED = hostSample({ ...psi({ io: stall(40, 25) }), availableBytes: 1.5 * GB });
 
 testEach("HEY-143: the state of one sample", [
   { name: "a quiet host is calm", over: {}, state: "calm" },
@@ -29,7 +35,7 @@ testEach("HEY-143: the state of one sample", [
 });
 
 test("HEY-143: the reason names what was crossed", () => {
-  assert.equal(pressureState(hostSample(psi({ memory: stall(12) })), null).why, "memory some 12.0%");
+  assert.equal(pressureState(MEMORY_12_STALLED, null).why, "memory some 12.0%");
   assert.equal(pressureState(hostSample({ load: 20 }), null).why, "load 20.0 past 16 cores");
 });
 
@@ -60,10 +66,10 @@ testEach("HEY-274: what the board causes itself reaches no mark, and what anythi
   { name: "its own disk stall leaves another's CPU stall, and the load, which may be that one's", sample: STALLED, own: ["io"], state: "busy", setAside: ["io"] },
   { name: "its own CPU stall is calm, with the load it makes", sample: CPU_STALLED, own: ["cpu"], state: "calm", setAside: ["cpu", "load"] },
   { name: "both its own is calm", sample: STALLED, own: ["io", "cpu"], state: "calm", setAside: ["io", "cpu", "load"] },
-  { name: "memory pressure holds, whoever writes the most", sample: hostSample(psi({ memory: stall(15), io: stall(40, 25) })), own: ["io"], state: "pressure", setAside: ["io"] },
-  { name: "little memory holds, whoever writes the most", sample: hostSample({ ...psi({ io: stall(40, 25) }), availableBytes: 1.5 * GB }), own: ["io"], state: "pressure", setAside: ["io"] },
+  { name: "memory pressure holds, whoever writes the most", sample: MEMORY_AND_DISK_STALLED, own: ["io"], state: "pressure", setAside: ["io"] },
+  { name: "little memory holds, whoever writes the most", sample: LITTLE_MEMORY_DISK_STALLED, own: ["io"], state: "pressure", setAside: ["io"] },
   { name: "a load with no stall behind it is not taken for the board's", sample: hostSample({ load: 20 }), own: ["io", "cpu"], state: "busy", setAside: undefined },
-] satisfies { name: string; sample: HostSample; own: OwnResource[]; state: string; setAside: string[] | undefined }[], ({ sample, own, state, setAside }) => {
+] satisfies PressureCase[], ({ sample, own, state, setAside }) => {
   const judged = pressureState(sample, null, own);
   assert.deepEqual([judged.state, judged.setAside], [state, setAside]);
 });
@@ -71,11 +77,12 @@ testEach("HEY-274: what the board causes itself reaches no mark, and what anythi
 testEach("HEY-274: pressure ends at once when all that pressed is found to be the board's, and eases as ever when anything else pressed", [
   { name: "the disk, then found to be the board's", before: [DISK_STALLED], state: "calm" },
   { name: "the disk, easing, then stalled by the board", before: [DISK_STALLED, hostSample()], state: "calm" },
-  { name: "memory", before: [hostSample(psi({ memory: stall(15) }))], state: "pressure" },
+  { name: "memory", before: [MEMORY_STALLED], state: "pressure" },
   { name: "memory still available, with nothing stalling", before: [hostSample({ availableBytes: GB })], state: "pressure" },
-  { name: "memory and the disk", before: [hostSample(psi({ memory: stall(15), io: stall(40, 25) }))], state: "pressure" },
+  { name: "memory and the disk", before: [MEMORY_AND_DISK_STALLED], state: "pressure" },
 ], ({ before, state }) => {
-  const pressed = before.reduce<PressureState | null>((previous, look) => pressureState(look, previous), null);
+  let pressed: PressureState | null = null;
+  for (const look of before) pressed = pressureState(look, pressed);
   assert.equal(pressed?.state, "pressure");
   assert.equal(pressureState(DISK_STALLED, pressed, ["io"]).state, state);
 });

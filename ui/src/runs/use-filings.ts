@@ -1,9 +1,6 @@
-import type { FilingGroupView } from "../api/types.ts";
 import { usePoll } from "../api/use-poll.ts";
 import { useShell } from "../shell/ShellProvider.tsx";
-
-/** What the page knows of the held filings: the groups the board lists, and the board's sentence when it could not be read. */
-export type Filings = Readonly<{ groups: readonly FilingGroupView[]; unreadable: string | null }>;
+import type { Filings } from "./use-filings.types.ts";
 
 /** The sentence of a board older than the held filings, which has no such route: it is no failure, so nothing is drawn for it. */
 const NO_ROUTE = /^no route /;
@@ -15,6 +12,6 @@ const NO_ROUTE = /^no route /;
 export function useFilings(): Filings {
   const { client, connection } = useShell();
   const filings = usePoll(client.filings, { connection, isEmpty: (view) => view.groups.length === 0 });
-  const failed = filings.state === "error" && filings.refusal !== null && !NO_ROUTE.test(filings.refusal);
-  return { groups: filings.data?.groups ?? [], unreadable: failed ? filings.refusal : null };
+  const isFailed = filings.state === "error" && filings.refusal !== null && !NO_ROUTE.test(filings.refusal);
+  return { groups: filings.data?.groups ?? [], unreadable: isFailed ? filings.refusal : null };
 }

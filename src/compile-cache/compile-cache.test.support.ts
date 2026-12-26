@@ -5,9 +5,11 @@
  */
 import { mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
-import { runCommand, type CommandDeps } from "./command.ts";
-import { type NodesInUse } from "./nodes-in-use.ts";
+import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
+import { runCommand } from "./command.ts";
+import type { CommandDependencies } from "./command.types.ts";
+import type { FolderSpec, Host } from "./compile-cache.test.support.types.ts";
+import type { NodesInUse } from "./nodes-in-use.types.ts";
 import { statusPath } from "./status.ts";
 
 export const UID = 1000;
@@ -18,27 +20,25 @@ export const USED = "v24.21.0-x64-964aae3f-1000";
 export const UNUSED = "v22.22.1-x64-9ac5647c-1000";
 export const NODES: NodesInUse = { versions: new Set(["24.21.0"]), unsure: [] };
 
-export type Host = { home: string; root: string; deps: CommandDeps; pauses: number[] };
-
-export function host(extra: Partial<CommandDeps> = {}): Host {
-  const home = tmpDirForFile("compile-cache-");
+export function host(extra: Partial<CommandDependencies> = {}): Host {
+  const home = temporaryDirectoryForFile("compile-cache-");
   const root = join(home, ".cache", "node-compile-cache");
   mkdirSync(root, { recursive: true });
   const pauses: number[] = [];
   const clock = { at: NOW };
-  const deps: CommandDeps = {
+  const dependencies: CommandDependencies = {
     env: {}, home, uid: UID, nodes: () => NODES, now: () => clock.at, pause: (ms) => { pauses.push(ms); clock.at += ms; }, pressure: () => null, mountInfo: () => null,
     ...extra,
   };
-  return { home, root, deps, pauses };
+  return { home, root, deps: dependencies, pauses };
 }
 
-export function folder(root: string, name: string, { entries, written = 30 }: { entries: Record<string, number>; written?: number }): string {
-  const dir = join(root, name);
-  mkdirSync(dir, { recursive: true });
-  for (const [entry, days] of Object.entries(entries)) aged(join(dir, entry), days);
-  utimesSync(dir, new Date(NOW - written * DAY), new Date(NOW - written * DAY));
-  return dir;
+export function folder(root: string, name: string, { entries, written = 30 }: FolderSpec): string {
+  const directory = join(root, name);
+  mkdirSync(directory, { recursive: true });
+  for (const [entry, days] of Object.entries(entries)) aged(join(directory, entry), days);
+  utimesSync(directory, new Date(NOW - written * DAY), new Date(NOW - written * DAY));
+  return directory;
 }
 
 /** Writes `path`, last written `written` and last read `read` days before the run. */

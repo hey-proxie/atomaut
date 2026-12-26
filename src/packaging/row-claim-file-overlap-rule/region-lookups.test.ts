@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fileOverlapReason, lookupMyRegionFiles, lookupIssueBody, fakeRow, unreached, pr, fakeWorld } from "./row-claim-file-overlap-fixture.ts";
-import type { World } from "./row-claim-file-overlap-fixture.ts";
+import type { OpenRowOptions } from "./region-lookups.types.ts";
 
 /** A world holding row `number` with `body` and `labels`, and the options a lookup of it is given. */
 function rowWorld(number: number, body: string, labels: string[] = []) {
@@ -19,7 +19,7 @@ function rowWorld(number: number, body: string, labels: string[] = []) {
  * @param row.labels the label names the row carries
  * @param row.body the issue body, with a Region section by default
  */
-function openRow({ world, number, labels, body = "## Region\n\n```\nsrc/x.ts\n```\n" }: { world: World; number: number; labels: string[]; body?: string; }): void {
+function openRow({ world, number, labels, body = "## Region\n\n```\nsrc/x.ts\n```\n" }: OpenRowOptions): void {
   world.rows.set(number, fakeRow(world, number, { body, labels }));
 }
 

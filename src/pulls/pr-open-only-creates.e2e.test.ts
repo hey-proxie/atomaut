@@ -4,13 +4,12 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PR_OPEN_ENV } from "./pr-open.ts";
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory, temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 
 /** The status the stub exits with: nothing else here returns it, so it can only have come from the stub. */
 const STUB_EXIT = 7;
@@ -21,8 +20,8 @@ const STUB_EXIT = 7;
 const WRAPPER_TEXT = readFileSync(fileURLToPath(new URL("../../plugins/github/wrapper/gh", import.meta.url)), "utf8");
 
 const WRAPPER = (() => {
-  const rendered = join(tmpDirForFile("pr-open-only-creates-render-"), "gh");
-  writeFileSync(rendered, WRAPPER_TEXT.replace(/@@([A-Za-z0-9]+)@@/g, "/nonexistent/$1"), { mode: 0o755 });
+  const rendered = join(temporaryDirectoryForFile("pr-open-only-creates-render-"), "gh");
+  writeFileSync(rendered, WRAPPER_TEXT.replaceAll(/@@([A-Za-z0-9]+)@@/g, "/nonexistent/$1"), { mode: 0o755 });
   return rendered;
 })();
 
@@ -35,17 +34,17 @@ function inHost(check: (sandbox: ReturnType<typeof host>) => void): void {
 
 /** A host whose `gh-real` leaves `reached` behind and exits `STUB_EXIT`. */
 const host = () => {
-  const root = mkdtempSync(join(tmpdir(), "pr-open-only-creates-4397-"));
-  const cfg = join(root, "cfg");
-  mkdirSync(cfg);
-  writeFileSync(join(cfg, "hosts.yml"), "github.com:\n    user: a11ign-ai-workers\n    oauth_token: not-a-token\n");
+  const root = temporaryDirectory("pr-open-only-creates-4397-");
+  const config = join(root, "cfg");
+  mkdirSync(config);
+  writeFileSync(join(config, "hosts.yml"), "github.com:\n    user: a11ign-ai-workers\n    oauth_token: not-a-token\n");
   const reached = join(root, "reached");
   const stub = join(root, "gh-real");
   writeFileSync(stub, ["#!/bin/sh", `echo "$*" > "${reached}"`, `exit ${STUB_EXIT}`, ""].join("\n"), { mode: 0o755 });
-  const ledger = join(cfg, "gh-calls.tsv");
-  const run = (extra: Record<string, string>, ...args: string[]) => {
-    const env = { PATH: process.env.PATH ?? "", A11Y_GH_REAL: stub, GH_CONFIG_DIR: cfg, HERDR_WORKSPACE_ID: "w9", A11Y_GH_READ_CACHE: "off", ...extra };
-    const spawned = spawnSync("sh", [WRAPPER, ...args], { encoding: "utf8", env, input: "" });
+  const ledger = join(config, "gh-calls.tsv");
+  const run = (extra: Record<string, string>, ...commandArguments: string[]) => {
+    const environment = { PATH: process.env.PATH ?? "", A11Y_GH_REAL: stub, GH_CONFIG_DIR: config, HERDR_WORKSPACE_ID: "w9", A11Y_GH_READ_CACHE: "off", ...extra };
+    const spawned = spawnSync("sh", [WRAPPER, ...commandArguments], { encoding: "utf8", env: environment, input: "" });
     return { status: spawned.status, stderr: spawned.stderr, reached: existsSync(reached) ? readFileSync(reached, "utf8").trim() : null };
   };
   return { root, run, ledgerExists: () => existsSync(ledger) };

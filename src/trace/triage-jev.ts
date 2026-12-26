@@ -1,30 +1,20 @@
 import { realpathSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { readHostConfig } from "../host/host-config.ts";
-import { askProvider, freshState, type Label, type ProviderQuestion, type TriageDeps } from "../routes/triage-provider.ts";
+import { askProvider, freshState } from "../routes/triage-provider.ts";
+import type { Label, ProviderQuestion } from "../routes/triage-provider.types.ts";
 import { LABELS, loadLabels, NO_CAUSE, renderScore, scoreTriage } from "./triage-sample.ts";
+import type { JevAnswer, JevArguments, JevHostTriage, RawJevAnswer, ReadRowInput, Reading, ReportedBody, ReportedTokens, RunReport, ScoreSheetInput, ScoreSheetResult, Sheet, SheetRow, TokenCounter, TokenTally, Usage, Work, WakeWithInput, CountedFetch } from "./triage-jev.types.ts";
 
 /** The ceiling on requests at once: a sheet of 100 rows is read in ten waves, not a hundred sockets. */
 export const MAX_IN_FLIGHT = 10;
 const QUESTION_NAME = "label";
 const INSTRUCTIONS = `Each event is one wake of a manager seat in an agent organisation: the session woken, the cause of the wake, its cause key and what the wake cost. Label the wake as one of: ${LABELS.join(" | ")}.`;
 
-type Sheet = ReturnType<typeof loadLabels>;
-type SheetRow = Sheet["rows"][number];
-
-/**
- * One row's reading. `label` is what is WRITTEN; `asked` is what Jev said (null when it was not asked or did not answer), and `confidence` is Jev's, null when it gave none.
- * `outcome` says why the label is what it is: `kept` (at or over the threshold), `under` (a label under it, written `wake`), `failed` (no usable answer) or `no-cause` (not asked).
- * The file keeps `asked`, so the threshold can be re-read from it without a second run.
- */
-export type Reading = { position: number; label: Label; asked: Label | null; confidence: number | null; outcome: "kept" | "under" | "failed" | "no-cause"; reason: string };
-/** What the run cost, as the API reported it. `unreported` counts replies that carried no `usage`, so a total over fewer replies is not read as a total over all of them. */
-export type Usage = { requests: number; inputTokens: number; outputTokens: number; unreported: number };
-type ReportedTokens = { input: number; output: number; } | undefined;
 
 const isLabel = (value: unknown): value is Label => typeof value === "string" && (LABELS as readonly string[]).includes(value);
 const hasCause = (row: SheetRow): boolean => typeof row.cause === "string" && row.cause !== "" && row.cause !== NO_CAUSE;
-const wakeWith = ({ row, outcome, reason, rest = {} }: { row: SheetRow; outcome: Reading["outcome"]; reason: string; rest?: Partial<Reading>; }): Reading => ({ position: row.position, label: "wake", asked: null, confidence: null, outcome, reason, ...rest });
+const wakeWith = ({ row, outcome, reason, rest = {} }: WakeWithInput): Reading => ({ position: row.position, label: "wake", asked: null, confidence: null, outcome, reason, ...rest });
 
 /**
  * The confidence a label needs: the flag, else the host's own declaration (`minConfidence` of its `triage` block, which the host reader defaults to 0.9).
@@ -33,25 +23,25 @@ const wakeWith = ({ row, outcome, reason, rest = {} }: { row: SheetRow; outcome:
  * @param host.provider the triage provider the host declares, always `jev`
  * @param host.minConfidence the confidence a label needs when no flag is given
  */
-export const thresholdFor = (flag: number | null, host: { provider: "jev"; minConfidence: number; }): number => flag ?? host.minConfidence;
+export const thresholdFor = (flag: number | null, host: JevHostTriage): number => flag ?? host.minConfidence;
 
 export async function main() {
   try {
-    await scoreAndWrite(parseArgs(process.argv.slice(2)));
+    await scoreAndWrite(parseArguments(process.argv.slice(2)));
   } catch (error) {
-    process.stderr.write(`triage-jev: ${error instanceof Error ? error.message : String(error)}\nusage: node src/trace/triage-jev.ts --out <predictions.json> [--threshold <0..1>] [--input <sheet.json>] [--host <host.json>]\n`);
+    process.stderr.write(`triage-jev: ${Error.isError(error) ? error.message : String(error)}\nusage: node src/trace/triage-jev.ts --out <predictions.json> [--threshold <0..1>] [--input <sheet.json>] [--host <host.json>]\n`);
     process.exitCode = 1;
   }
 }
 
-async function scoreAndWrite(args: ReturnType<typeof parseArgs>) {
-  const host = args.host === null ? readHostConfig() : readHostConfig(args.host);
+async function scoreAndWrite(commandArguments: ReturnType<typeof parseArguments>) {
+  const host = commandArguments.host === null ? readHostConfig() : readHostConfig(commandArguments.host);
   if (host.triage?.provider !== "jev") throw new Error("the host declares no `jev` triage provider, so there is nobody to ask: no request was made and no file was written");
-  const sheet = args.input === null ? loadLabels() : loadLabels(pathToFileURL(args.input));
-  const threshold = thresholdFor(args.threshold, host.triage);
+  const sheet = commandArguments.input === null ? loadLabels() : loadLabels(pathToFileURL(commandArguments.input));
+  const threshold = thresholdFor(commandArguments.threshold, host.triage);
   const { readings, usage } = await scoreSheet({ sheet, deps: { host }, threshold });
-  writeFileSync(args.out, `${JSON.stringify(readings, null, 2)}\n`);
-  process.stdout.write(`${renderRun({ sheet, readings, usage, threshold })}\npredictions written to ${args.out}\n`);
+  writeFileSync(commandArguments.out, `${JSON.stringify(readings, null, 2)}\n`);
+  process.stdout.write(`${renderRun({ sheet, readings, usage, threshold })}\npredictions written to ${commandArguments.out}\n`);
   failWhenNothingWasRead(readings);
 }
 
@@ -64,9 +54,9 @@ function failWhenNothingWasRead(readings: Awaited<ReturnType<typeof scoreSheet>>
   if (asked.length > 0 && asked.every((r) => r.outcome === "failed")) process.exitCode = 1;
 }
 
-export function parseArgs(argv: string[]): { input: string | null; out: string; threshold: number | null; host: string | null; } {
+export function parseArguments(argv: string[]): JevArguments {
   const flags = new Map<string, string>();
-  for (let argIndex = 0; argIndex < argv.length; argIndex += 2) flags.set(...flagPair(argv[argIndex], argv[argIndex + 1]));
+  for (let argumentIndex = 0; argumentIndex < argv.length; argumentIndex += 2) flags.set(...flagPair(argv[argumentIndex], argv[argumentIndex + 1]));
   if (!flags.has("out")) throw new Error("--out <predictions.json> is required: the predictions file is the product");
   return { input: flags.get("input") ?? null, out: flags.get("out") as string, threshold: flags.has("threshold") ? parseThreshold(flags.get("threshold") as string) : null, host: flags.get("host") ?? null };
 }
@@ -82,7 +72,7 @@ function flagPair(flag: string, value: string | undefined): [string, string] {
  * @returns the `--threshold` as a number from 0 to 1
  */
 export function parseThreshold(text: string): number {
-  const value = text.trim() === "" ? Number.NaN : Number(text);
+  const value = text.trim() === "" ? NaN : Number(text);
   if (!(value >= 0 && value <= 1)) throw new Error(`--threshold takes a number from 0 to 1, got ${JSON.stringify(text)}`);
   return value;
 }
@@ -95,7 +85,7 @@ export function parseThreshold(text: string): number {
  * @param run.usage what the requests cost, as the API reported it
  * @param run.threshold the confidence a label needed to be kept
  */
-export function renderRun({ sheet, readings, usage, threshold }: { sheet: Sheet; readings: Reading[]; usage: Usage; threshold: number; }): string {
+export function renderRun({ sheet, readings, usage, threshold }: RunReport): string {
   const asked = readings.filter((r) => r.outcome !== "no-cause").length;
   const failed = readings.filter((r) => r.outcome === "failed").length;
   return [
@@ -126,14 +116,14 @@ function usageLine(usage: Usage) {
  * @param seams.threshold the confidence a label needs to be kept; below it (strictly) the row is `wake`
  * @param [seams.concurrency] how many requests may be in flight (the row's ceiling is {@link MAX_IN_FLIGHT}; a test passes more to show its counter notices)
  */
-export async function scoreSheet({ sheet, deps, threshold, concurrency = MAX_IN_FLIGHT }: { sheet: Sheet; deps: TriageDeps; threshold: number; concurrency?: number; }): Promise<{ readings: Reading[]; usage: Usage; }> {
+export async function scoreSheet({ sheet, deps, threshold, concurrency = MAX_IN_FLIGHT }: ScoreSheetInput): Promise<ScoreSheetResult> {
   const { fetch: countedFetch, usage } = counting(deps.fetch ?? fetch);
   const counted = { ...deps, fetch: countedFetch, state: deps.state ?? freshState() };
   const questions = { [QUESTION_NAME]: questionFor(sheet.definitions) };
   return { readings: await pooled(sheet.rows, concurrency, (row) => readRow({ row, counted, questions, threshold })), usage };
 }
 
-async function readRow({ row, counted, questions, threshold }: { row: SheetRow; counted: TriageDeps; questions: Readonly<Record<string, ProviderQuestion>>; threshold: number; }): Promise<Reading> {
+async function readRow({ row, counted, questions, threshold }: ReadRowInput): Promise<Reading> {
   if (!hasCause(row)) return wakeWith({ row, outcome: "no-cause", reason: "the row has no cause, and a row that cannot be read is never routed" });
   const state = { session: row.session, cause: row.cause, causeKey: row.causeKey, cost: row.cost };
   const reply = await askProvider({ state, questions }, counted);
@@ -156,8 +146,8 @@ function questionFor(definitions: Sheet["definitions"]): ProviderQuestion {
  * Jev's reading of one answer, or why it is not one: a label this sheet allows and a confidence from 0 to 1.
  * @param raw the answer Jev gave to the question, as the reply carries it
  */
-function readLabel(raw: unknown): { asked: Label; confidence: number } | undefined {
-  const { choice, confidence } = (typeof raw === "object" && raw !== null ? raw : {}) as { choice?: unknown; confidence?: unknown };
+function readLabel(raw: unknown): JevAnswer | undefined {
+  const { choice, confidence } = (typeof raw === "object" && raw !== null ? raw : {}) as RawJevAnswer;
   const isMalformedChoice = !isLabel(choice) || typeof confidence !== "number" || !(confidence >= 0 && confidence <= 1);
   if (isMalformedChoice) return undefined;
   return { asked: choice, confidence };
@@ -166,18 +156,18 @@ function readLabel(raw: unknown): { asked: Label; confidence: number } | undefin
 /**
  * The seam's `fetch`, wrapped to count: it adds to the `usage` it returns beside it and hands the seam a reply that still has only what the seam reads (`ok`, `status`, `json`). It is a count and never a second
  * client: the request, its header and its timeout are the seam's, and the key is in none of what is kept here.
- * @param fetchFn the seam's `fetch`, which each request is sent through
+ * @param fetchFunction the seam's `fetch`, which each request is sent through
  */
-function counting(fetchFn: typeof fetch): { fetch: typeof fetch; usage: Usage; } {
+function counting(fetchFunction: typeof fetch): CountedFetch {
   const { usage, tally } = tokenTally();
   return { fetch: (async (url: string, init: RequestInit) => {
     usage.requests += 1;
-    const response = await fetchFn(url, init);
+    const response = await fetchFunction(url, init);
     return { ok: response.ok, status: response.status, json: countedJson(response, tally) } as Response;
   }) as typeof fetch, usage };
 }
 
-function tokenTally(): { usage: Usage; tally: (tokens: ReportedTokens) => void } {
+function tokenTally(): TokenTally {
   const usage: Usage = { requests: 0, inputTokens: 0, outputTokens: 0, unreported: 0 };
   const tally = (tokens: ReportedTokens) => {
     if (tokens === undefined) usage.unreported += 1;
@@ -189,7 +179,7 @@ function tokenTally(): { usage: Usage; tally: (tokens: ReportedTokens) => void }
   return { usage, tally };
 }
 
-function countedJson(response: Response, tally: (tokens: ReportedTokens) => void) {
+function countedJson(response: Response, tally: TokenCounter) {
   return async () => {
     const body = await response.json();
     tally(reportedTokens(body));
@@ -198,7 +188,7 @@ function countedJson(response: Response, tally: (tokens: ReportedTokens) => void
 }
 
 function reportedTokens(body: unknown): ReportedTokens {
-  const reported = (body as { usage?: { input_tokens?: unknown; output_tokens?: unknown } } | null)?.usage;
+  const reported = (body as ReportedBody | null)?.usage;
   const [input, output] = [tokenCountOf(reported?.input_tokens), tokenCountOf(reported?.output_tokens)];
   return input === undefined || output === undefined ? undefined : { input, output };
 }
@@ -213,7 +203,7 @@ function tokenCountOf(value: unknown): number | undefined {
  * @param limit how many runs may be in flight at once
  * @param work the run for one item
  */
-async function pooled<T, R>(items: readonly T[], limit: number, work: (item: T) => Promise<R>): Promise<R[]> {
+async function pooled<T, R>(items: readonly T[], limit: number, work: Work<T, R>): Promise<R[]> {
   const out: R[] = [];
   let next = 0;
   const lane = async () => {

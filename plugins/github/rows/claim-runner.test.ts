@@ -2,12 +2,13 @@
 // no-token: none -- `exec` is a recorder: no GitHub CLI runs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fakePluginDeps } from "../../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
 import { createCodeHost } from "../code-host/code-host.ts";
+import type { RunnerCall } from "./claim-runner.types.ts";
 
-function codeHost(env: Record<string, string>) {
-  const calls: { args: readonly string[]; options: { timeoutMs?: number; withoutEnv?: readonly string[] } }[] = [];
-  const host = createCodeHost(fakePluginDeps({ env, exec: (_file, args, options) => { calls.push({ args, options: options ?? {} }); return { status: 0, stdout: "ok", stderr: "" }; } }));
+function codeHost(environment: Record<string, string>) {
+  const calls: RunnerCall[] = [];
+  const host = createCodeHost(fakePluginDependencies({ env: environment, exec: (_file, arguments_, options = {}) => { calls.push({ args: arguments_, options }); return { status: 0, stdout: "ok", stderr: "" }; } }));
   return { calls, rows: host.rows! };
 }
 

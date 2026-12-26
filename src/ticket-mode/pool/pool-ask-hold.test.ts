@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { askRefusal } from "../merge-holds/person.ts";
 import { sessionAnswerRoute } from "../session-asks/session-answers.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { herdrName } from "./pool.ts";
 
@@ -31,7 +31,7 @@ async function firstRun() {
   made.status.set(NAME, "working");
   await pool.tick();
   made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry) => ({ ...entry, opened: [{ repo: "atomaut", url }] })) });
-  const file = join(ticketDir(made.settings, "NBF-1"), "outcome.json");
+  const file = join(ticketDirectory(made.settings, "NBF-1"), "outcome.json");
   const pass = async () => { clock += 60_000; await pool.tick(); await flush(); await pool.tick(); await flush(); };
   const write = async (outcome: Record<string, unknown>) => {
     writeFileSync(file, JSON.stringify(outcome));

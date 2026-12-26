@@ -5,10 +5,14 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { EMPTY_REPORTS, pageReportsFileOf, withReport, type PageReport, type PageReportsFile } from "./page-reports.ts";
+import { EMPTY_REPORTS, pageReportsFileOf, withReport } from "./page-reports.ts";
+import type { PageReport, PageReportsFile } from "./page-reports.types.ts";
 
-/** Where the reports are kept for the state directory `stateDir`. */
-export const pageReportsPath = (stateDir: string): string => join(stateDir, "tickets", "page-reports.json");
+/**
+ * Where the reports are kept for the state directory `stateDir`.
+ * @param stateDirectory the state directory the reports file is kept in
+ */
+export const pageReportsPath = (stateDirectory: string): string => join(stateDirectory, "tickets", "page-reports.json");
 
 /**
  * Keep `report` in the file at `path`. A file that cannot be read is replaced: it is evidence the org reads, never an input to anything, and a damaged one must not stop every later report. A report the file
@@ -45,7 +49,7 @@ export function readPageReports(path: string): PageReportsFile {
 /** The reports the existing file at `path` holds. THROWS when it is not JSON or holds anything that is not a report. */
 function reportsIn(path: string): PageReportsFile {
   const file = pageReportsFileOf(jsonAt(path));
-  if (typeof file === "string") throw new Error(`${path} does not hold page reports: ${file}`);
+  if (typeof file === "string") throw new TypeError(`${path} does not hold page reports: ${file}`);
   return file;
 }
 
@@ -53,7 +57,7 @@ function reportsIn(path: string): PageReportsFile {
 function jsonAt(path: string): unknown {
   try {
     return JSON.parse(readFileSync(path, "utf8"));
-  } catch (err) {
-    throw new Error(`${path} cannot be read as JSON: ${(err as Error).message}`);
+  } catch (error) {
+    throw new Error(`${path} cannot be read as JSON: ${(error as Error).message}`);
   }
 }

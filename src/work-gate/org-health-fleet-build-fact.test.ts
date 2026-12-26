@@ -19,6 +19,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { workGateSource } from "../lib/work-gate-source.ts";
+import type { FleetBuildIncidentReader, Order } from "./org-health-fleet-build-fact.types.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "org-health-fleet-build-fact-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
@@ -37,21 +38,20 @@ const SIGNAL = "fleet-build-mixed-over-4h";
 const NOW = Date.parse("2026-10-11T12:00:00Z");
 const HOUR = 60 * 60_000;
 const TITLE = "Mixed Windows build across the fleet: 3 boxes behind 26100.2033";
-const incident = (number: number, hoursAgo: number) => ({ number, title: TITLE, createdAt: new Date(NOW - hoursAgo * HOUR).toISOString() });
+const incident = (hoursAgo: number) => ({ number: 4450, title: TITLE, createdAt: new Date(NOW - hoursAgo * HOUR).toISOString() });
 
-type Order = { subject: string; session: string; prompt: string };
-const decideArgs = { prs: [], required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
+const decideArguments = { prs: [], required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
 /** One tick with every other read stubbed; `readFleetBuildIncident` is left OUT of the options when it is not given, which is a caller that does not ask. */
-function tick(readFleetBuildIncident?: () => unknown) {
+function tick(readFleetBuildIncident?: FleetBuildIncidentReader) {
   const said: string[] = [];
-  const orders = orgHealthNow({ prsRead: [], readyRead: [], openRowsRead: [], decideArgs, decided: [] } as never,
-    { now: NOW, lastMergedAt: () => NOW, readCaptures: () => undefined, readLabJobs: () => [], log: (line: string) => said.push(line), teamAccess: () => undefined,
+  const orders = orgHealthNow({ prsRead: [], readyRead: [], openRowsRead: [], decideArgs: decideArguments, decided: [] } as never,
+    { now: NOW, lastMergedAt: () => NOW, readCaptures: () => undefined, readLabJobs: () => [], log: (line: string) => { said.push(line); }, teamAccess: () => undefined,
       readWaits: () => ({ facts: new Map(), stale: [], bare: [], manual: 0 }), ...(readFleetBuildIncident && { readFleetBuildIncident }) } as never) as Order[];
   return { orders: orders.filter((o) => o.subject === SIGNAL), said };
 }
 
 test("POSITIVE CONTROL: an incident open 5 hours is offered to ceo, naming it, its box count and its age", () => {
-  const { orders } = tick(() => [incident(4450, 5)]);
+  const { orders } = tick(() => [incident(5)]);
   assert.equal(orders.length, 1, "the fact reached the reading and the reading reached an order");
   assert.equal(orders[0].session, "ceo");
   assert.match(orders[0].prompt, /#4450 \(3 boxes behind, open 5 h\)/);
@@ -59,7 +59,7 @@ test("POSITIVE CONTROL: an incident open 5 hours is offered to ceo, naming it, i
 
 test("NEGATIVE CONTROLS: no incident, an incident open 1 hour, and a caller that does not ask each offer nothing", () => {
   assert.deepEqual(tick(() => []).orders, [], "no incident is clear");
-  assert.deepEqual(tick(() => [incident(4450, 1)]).orders, [], "an hour is inside the bound");
+  assert.deepEqual(tick(() => [incident(1)]).orders, [], "an hour is inside the bound");
   const unasked = tick();
   assert.deepEqual(unasked.orders, [], "undefined is a caller that does not ask, which is every other test");
   assert.equal(unasked.said.some((line) => line.includes(`${SIGNAL} UNKNOWN`)), false, "and it is SILENT: not asking is not a refused read, or every unwired tick logs an unknown nobody can fix");

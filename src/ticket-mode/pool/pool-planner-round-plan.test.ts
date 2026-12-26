@@ -18,7 +18,8 @@ import { talkRound, type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { standoffRound } from "../queue/queue-standoff.ts";
 import { STANDOFF_DECISION_FILE } from "../round-limits/standoff-files.ts";
 import { descriptionHash, ticketReadOf } from "../ticket-source/ticket-read.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
+import type { PlannerRoundKind } from "./pool-planner-round-plan.types.ts";
 
 const MOVED_LINE = "A real release is installed.";
 const BEFORE = `Rework the merge flow.\n\n## Done-when\n\n### Before merge\n\n* it merges\n* ${MOVED_LINE}\n\n### After merge\n\n* None.\n`;
@@ -31,17 +32,15 @@ const ANSWERED = `${UNANSWERED}\n## Ticket decisions\n\n- Follows: "${NEW_LINE.s
 const MOVING = `${ANSWERED}\n## Moved to After merge\n\n- \`\`${MOVED_LINE}\`\` — release — Chairman session\n`;
 const PLAN_NAME = "NBF-1-0001-plan-first.md";
 
-type Kind = "stand-off" | "cap";
-
 /** A finished run NBF-1 briefed with `BEFORE`, whose ticket `change` edits, and the planner's round of `kind` that `startRound` prepares. */
-async function briefedRun(kind: Kind) {
+async function briefedRun(kind: PlannerRoundKind) {
   const tracker = trackerWith(BEFORE);
   const attached: string[] = [];
   const attachPlan = tracker.attachPlan!.bind(tracker);
   tracker.attachPlan = async (key, files, state) => { attached.push(key); return attachPlan(key, files, state); };
   const run = await standoffRun({ tickets: PLANNER, tracker, plan: OLD_PLAN, descriptions: { "NBF-1": BEFORE } });
   const { store } = run.fixture;
-  const dir = ticketDir(run.fixture.settings, "NBF-1");
+  const directory = ticketDirectory(run.fixture.settings, "NBF-1");
   const setEntry = (over: Partial<Entry>): void => store.set({ ...store.get(), entries: [{ ...run.entry(), ...over }] });
   setEntry({ briefedAgainst: ticketReadOf({ description: BEFORE }, 0) });
 
@@ -59,20 +58,22 @@ async function briefedRun(kind: Kind) {
   const amend = async (plan: string): Promise<void> => {
     clock.ms = Date.now() + MINUTE;
     const [file, decision] = kind === "cap" ? [CAP_DECISION_FILE, "round"] : [STANDOFF_DECISION_FILE, "amended"];
-    writeFileSync(join(dir, file), JSON.stringify({ decision, reason: "The plan is amended." }));
-    writeFileSync(join(dir, "plan", PLAN_NAME), plan);
-    writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "reviewed" }));
+    writeFileSync(join(directory, file), JSON.stringify({ decision, reason: "The plan is amended." }));
+    writeFileSync(join(directory, "plan", PLAN_NAME), plan);
+    writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind: "reviewed" }));
     run.fixture.status.set(herdrName("NBF-1"), "idle");
     await run.pool.tick();
     await settled();
   };
-  const planFile = (): string => readFileSync(join(dir, "plan", PLAN_NAME), "utf8");
-  return { ...run, dir, attached, change, tick, startRound, amend, planFile };
+  const planFile = (): string => readFileSync(join(directory, "plan", PLAN_NAME), "utf8");
+  return { ...run, dir: directory, attached, change, tick, startRound, amend, planFile };
 }
 
-const assertStampedWith = (plan: string, description: string): void => {
+const assertStampedWith = (plan: string): void => {
+  const description = AFTER;
   assert.ok(plan.includes(`- Description sha256: ${descriptionHash(description)}`), "the stamp holds the hash of the text the planner read");
-  for (const line of description.split("\n").filter((each) => each !== "")) assert.ok(plan.includes(`> ${line}`), `the stamp quotes: ${line}`);
+  const lines = description.split("\n").filter((each) => each !== "");
+  for (const line of lines) assert.ok(plan.includes(`> ${line}`), `the stamp quotes: ${line}`);
 };
 
 for (const kind of ["stand-off", "cap"] as const) {
@@ -93,7 +94,7 @@ for (const kind of ["stand-off", "cap"] as const) {
     await run.startRound();
     await run.amend(ANSWERED);
     assert.deepEqual(run.attached, ["NBF-1"]);
-    assertStampedWith(run.planFile(), AFTER);
+    assertStampedWith(run.planFile());
   });
 }
 
@@ -125,7 +126,7 @@ test("HEY-253: a change that lands while the planner's round runs is not what it
   await run.change(LATER);
   await run.amend(ANSWERED);
   assert.deepEqual(run.attached, ["NBF-1"]);
-  assertStampedWith(run.planFile(), AFTER);
+  assertStampedWith(run.planFile());
   assert.ok(!run.planFile().includes("A later line."));
 });
 

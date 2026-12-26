@@ -1,14 +1,16 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the plugin is handed fake deps: no GitHub CLI, program, file or network is touched
+// no-token: none -- the plugin is handed fake dependencies: no GitHub CLI, program, file or network is touched
 import { test } from "node:test";
+import { compareCodeUnits } from "../../src/lib/code-unit-order.ts";
 import assert from "node:assert/strict";
 import { SCHEMA } from "../../src/ticket-mode/config-schema/config-schema.ts";
-import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import { importEnabled, loadEnabled } from "../../src/plugins/loader.ts";
 import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
 import { defaultSchema } from "../../src/plugins/schema.ts";
 import { resolveProviders } from "../../src/ticket-mode/providers/providers.ts";
 import { create, doctorChecks, keep, onboardSteps } from "./index.ts";
+import type { PullFeedbackHolder } from "./index.types.ts";
 
 test("the registry finds the plugin as the bundled code host github, from its manifest alone", () => {
   const plugin = pluginNamed(defaultCatalog(), "github");
@@ -45,10 +47,10 @@ test("the loader loads the plugin for the default host, which names no code host
   const providers = resolveProviders({ tickets: {} });
   assert.deepEqual([providers.blocks.codeHost.provider, providers.blocks.codeHost.enabled], ["github", true], "a host file with no code host block is the bundled github, enabled");
   const started: string[] = [];
-  const result = await loadEnabled(providers, defaultCatalog(), { deps: fakePluginDeps({ exec: (file) => { started.push(file); return { status: 0, stdout: "", stderr: "" }; } }) });
+  const result = await loadEnabled(providers, defaultCatalog(), { deps: fakePluginDependencies({ exec: (file) => { started.push(file); return { status: 0, stdout: "", stderr: "" }; } }) });
   const github = result.loaded.find(({ plugin }) => plugin.name === "github");
   assert.ok(github !== undefined, "the loader loaded the code host");
-  assert.equal(typeof (github.implementation as { readPullFeedback: unknown }).readPullFeedback, "function");
+  assert.equal(typeof (github.implementation as PullFeedbackHolder).readPullFeedback, "function");
   assert.equal(started.includes("gh"), false, "creating the code host runs no gh: a host with no gh still starts");
 });
 
@@ -62,7 +64,7 @@ test("a host file that names provider github with settings reads them, and one t
 test("the old gh and github.identity keys are read as the plugin's settings, as before the move", () => {
   const providers = resolveProviders({ gh: { workers: "/w", leads: "/l" }, github: { identity: { reviewer: { mode: "user-accounts" } } }, tickets: {} });
   assert.deepEqual([providers.blocks.codeHost.settings.gh.value, providers.blocks.codeHost.settings.identity.value], [{ workers: "/w", leads: "/l" }, { reviewer: { mode: "user-accounts" } }]);
-  assert.deepEqual(providers.aliases.map(({ old }) => old).sort(), ["gh", "github.identity"]);
+  assert.deepEqual(providers.aliases.map(({ old }) => old).toSorted(compareCodeUnits), ["gh", "github.identity"]);
 });
 
 test("github is the only code host: disabling it is refused by name, and importing the enabled plugins builds none of them", async () => {
@@ -73,26 +75,26 @@ test("github is the only code host: disabling it is refused by name, and importi
     return import(url);
   });
   assert.deepEqual(imported.refusals, []);
-  assert.deepEqual(imported.modules.map(({ plugin }) => plugin.name).sort(), ["github", "linear", "local"], "the default host also enables the bundled exposure (A11-162), which an update imports to ask what it keeps");
+  assert.deepEqual(imported.modules.map(({ plugin }) => plugin.name).toSorted(compareCodeUnits), ["github", "linear", "local"], "the default host also enables the bundled exposure (A11-162), which an update imports to ask what it keeps");
   assert.equal(created, 3);
 });
 
 test("HEY-8: the doctor rows list the declared project's boards and each declared App on each owner of its code repositories", async () => {
-  const deps = fakePluginDeps({
+  const dependencies = fakePluginDependencies({
     declaredProject: async () => ({ tracker: [{ key: "", repo: "acme/app", board: { owner: "acme", number: 1 } }], code: [{ repo: "acme/app" }, { repo: "other/lib" }] }),
   });
-  const rows = await doctorChecks({ identity: { reviewer: { mode: "github-apps", appId: "1", keyPath: "/keys/reviewer.pem" } } }, deps);
+  const rows = await doctorChecks({ identity: { reviewer: { mode: "github-apps", appId: "1", keyPath: "/keys/reviewer.pem" } } }, dependencies);
   assert.deepEqual(rows.map(({ name }) => name).filter((name) => /^(project board |app \S+ on )/.test(name)), ["project board acme#1", "app reviewer on acme", "app reviewer on other"]);
 });
 
 test("HEY-75: the name a repository has now is not asked with no token, and is asked once the account is signed in", async () => {
   const asked: string[] = [];
   let token = "";
-  const execAsync = async (_file: string, args: readonly string[]) => {
-    asked.push(args.slice(0, 2).join(" "));
-    return args[0] === "auth" ? { status: token === "" ? 1 : 0, stdout: token, stderr: "" } : { status: 0, stdout: "acme/web\n", stderr: "" };
+  const execAsync = async (_file: string, arguments_: readonly string[]) => {
+    asked.push(arguments_.slice(0, 2).join(" "));
+    return arguments_[0] === "auth" ? { status: token === "" ? 1 : 0, stdout: token, stderr: "" } : { status: 0, stdout: "acme/web\n", stderr: "" };
   };
-  const host = create({}, fakePluginDeps({ execAsync }));
+  const host = create({}, fakePluginDependencies({ execAsync }));
   assert.equal(await host.readRepositoryName!("acme/web"), null);
   assert.deepEqual(asked, ["auth token"]);
   token = "ghs_token";
@@ -103,13 +105,13 @@ test("HEY-75: the name a repository has now is not asked with no token, and is a
 
 test("HEY-75: a name read that a rate limit refuses says when to ask again, and the board's read of the name is as it was", async () => {
   const asked: string[] = [];
-  const execAsync = async (_file: string, args: readonly string[]) => {
-    asked.push(args.slice(0, 2).join(" "));
-    if (args[0] === "auth") return { status: 0, stdout: "ghs_token", stderr: "" };
-    if (args[1] === "rate_limit") return { status: 0, stdout: JSON.stringify({ resources: { core: { remaining: 0, reset: 1_800_000_000 } } }), stderr: "" };
+  const execAsync = async (_file: string, arguments_: readonly string[]) => {
+    asked.push(arguments_.slice(0, 2).join(" "));
+    if (arguments_[0] === "auth") return { status: 0, stdout: "ghs_token", stderr: "" };
+    if (arguments_[1] === "rate_limit") return { status: 0, stdout: JSON.stringify({ resources: { core: { remaining: 0, reset: 1_800_000_000 } } }), stderr: "" };
     return { status: 1, stdout: "", stderr: "gh: API rate limit exceeded (HTTP 403)" };
   };
-  const host = create({}, fakePluginDeps({ execAsync }));
+  const host = create({}, fakePluginDependencies({ execAsync }));
   assert.deepEqual(await host.readRepositoryName!("acme/web"), { rateLimitedUntil: "2027-01-15T08:00:00Z" });
   asked.length = 0;
   assert.equal(await host.currentRepositoryName!("acme/web"), null);

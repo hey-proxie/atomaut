@@ -9,10 +9,11 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { copiedRepository } from "../lib/copied-repository-fixture.ts";
 import { fixtureGit } from "../lib/git-fixture.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { readDiff } from "./diff-score.ts";
 import { memoryGit } from "./git-memory.ts";
-import { cloneAt, type Git } from "./sandbox.ts";
+import { cloneAt } from "./sandbox.ts";
+import type { MakeWorld, World } from "./git-memory.types.ts";
 
 const BASE: Record<string, string> = { "a.ts": "one\n" };
 
@@ -28,18 +29,23 @@ const sources = copiedRepository("git-memory-contract-", (root) => {
   return { source, base: commit(BASE["a.ts"]), answer: commit("one\ntwo\n") };
 });
 
-type World = { git: Git; source: string; base: string };
-
-const worlds: [string, () => World][] = [
-  ["git", () => ({ git: (args, cwd) => fixtureGit(cwd, ...args), ...sources() })],
+const worlds: [string, MakeWorld][] = [
+  ["git", () => ({ git: (commandArguments, cwd) => fixtureGit(cwd, ...commandArguments), ...sources() })],
   ["memory", () => ({ git: memoryGit({ ["a".repeat(40)]: BASE }), source: "source", base: "a".repeat(40) })],
 ];
 
 for (const [name, world] of worlds) casesFor(name, world);
 
-function casesFor(name: string, world: () => World): void {
-  test(`${name}: the clone holds the base commit's files and nothing after it`, () => assert.equal(readFileSync(join(cloned(world()), "a.ts"), "utf8"), BASE["a.ts"]));
-  test(`${name}: a commit the source does not hold fails the clone`, () => assert.throws(() => cloned({ ...world(), base: "f".repeat(40) })));
+function casesFor(name: string, world: MakeWorld): void {
+  test(`${name}: the clone holds the base commit's files and nothing after it`, () => {
+    const root = cloned(world());
+    const text = readFileSync(join(root, "a.ts"), "utf8");
+    assert.equal(text, BASE["a.ts"]);
+  });
+  test(`${name}: a commit the source does not hold fails the clone`, () => {
+    const missing: World = { ...world(), base: "f".repeat(40) };
+    assert.throws(() => cloned(missing));
+  });
   test(`${name}: an untouched tree has no diff, and a change and a new file are both in the diff once staged`, () => assertDiffs(world()));
 }
 
@@ -49,7 +55,7 @@ function casesFor(name: string, world: () => World): void {
  */
 function cloned(world: World): string {
   const { git, source, base } = world;
-  const root = tmpDir("git-memory-clone-");
+  const root = temporaryDirectory("git-memory-clone-");
   cloneAt(git, { source, sha: base, origin: join(root, "origin.git"), clone: join(root, "clone") });
   return join(root, "clone");
 }

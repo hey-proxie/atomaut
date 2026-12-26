@@ -7,6 +7,7 @@ import type { FakePull } from "../../plugins/fakes/code-host.ts";
 import { APPROVED, ARMED, endRoundAndWatch, failSecond, HEAD_2, handRoundAfter, JOB, PAST_ARM_WAIT_MINUTES, withSecondPull } from "../pool/standoff/pool-second-pull-fixture.ts";
 import { clock, MINUTE, standoffRun } from "../pool/standoff/pool-standoff-fixture.ts";
 import { respond } from "../queue/queue-transitions.ts";
+import type { HostCall } from "./index.types.ts";
 
 /** NBF-1 with a second pull request that reads `second`, watched once. */
 async function runWithSecondPull(second: Partial<FakePull>) {
@@ -63,10 +64,10 @@ test("HEY-194: a record the run's round set for the same pull request while the 
   const run = await runWithSecondPull({});
   failSecond(run);
   const named = { head: HEAD_2, step: "named" as const, note: "set by the round" };
-  const host = run.host as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>;
+  const host = run.host as unknown as Record<string, HostCall>;
   const call = host.rerunFailedChecks.bind(run.host);
-  host.rerunFailedChecks = async (...args: unknown[]): Promise<unknown> => {
-    const answer = await call(...args);
+  host.rerunFailedChecks = async (...arguments_: unknown[]): Promise<unknown> => {
+    const answer = await call(...arguments_);
     const handed = respond(run.fixture.store.get(), "NBF-1", { now: clock.ms });
     run.fixture.store.set({ ...handed, entries: handed.entries.map((each) => ({ ...each, checkHeads: { ...each.checkHeads, [run.second]: named } })) });
     return answer;

@@ -4,6 +4,7 @@
  * @module
  */
 import type { HoldEvent } from "../plugins/contracts/code-host-rows.ts";
+import type { HoldCase } from "./person-hold.fixtures.types.ts";
 
 export const HEAD = "1fc514e7b9b5cf0b86d4977abd39695990d0655e";
 export const NEW_HEAD = "0".repeat(40);
@@ -23,9 +24,6 @@ export const PERSON_QUEUED = by("DanBeckDev", "2026-12-22T23:30:00Z", { __typena
 
 /** The timeline as it stood when the work gate read it, before it readied the pull request. */
 export const AT_2328: readonly HoldEvent[] = [push(HEAD), review(HEAD), QUEUED, DRAFTED, DEQUEUED];
-
-/** One case of the rule: a timeline at `head`, and who holds the pull request then, or null. `person-hold.ts` and `auto-arm.yml`'s mirror of it are each run against every one. */
-export type HoldCase = Readonly<{ name: string; events: readonly HoldEvent[]; head?: string; by: string | null }>;
 
 const QUEUE_REMOVED = by("github-merge-queue", "2026-12-22T23:28:08Z", { __typename: "RemovedFromMergeQueueEvent", reason: "failed_checks" });
 const BOARD_DRAFTED = by("atomaut-workers[bot]", "2026-12-22T23:27:56Z", { __typename: "ConvertToDraftEvent" });
@@ -50,3 +48,4 @@ export const HOLD_CASES: readonly HoldCase[] = [
   { name: "a person holds it again after lifting it", events: [...AT_2328, PERSON_READIED, DRAFTED], by: HELD },
   { name: "an actor the code host does not name", events: [{ __typename: "ConvertToDraftEvent", actor: null }], by: "a person the code host does not name" },
 ];
+export type { HoldCase } from "./person-hold.fixtures.types.ts";

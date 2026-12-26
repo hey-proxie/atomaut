@@ -1,24 +1,25 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker, the code host and the clock are injected; the hook's record is a file in the run's own state folder
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { existsSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createFakeCodeHost, fakePullUrl } from "../../../plugins/fakes/code-host.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import { herdrName } from "../pool.ts";
-import { ticketDir } from "../../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { runStatus } from "../../board-view/pull-status-and-notes.ts";
 import { openPulls, pullsOf } from "../../board-view/view-types-and-filters.ts";
 import { listedOpenPulls } from "../../board-view/listed-pulls.ts";
-import { requeuesOnLoss } from "../../queue/queue-readopt.ts";
 import { BRIEF_FILE, OPENED_FILE, READY_FILE } from "../../worker-files/worker-files.ts";
 import { ciRun, gateJob, HEAD, macJob, redFeedback, RUN_ID } from "../../unacquired-jobs/fixture.ts";
 import { replacedLine } from "../../outside-calls/fallback-once.ts";
 import { logOf } from "../../queue/run-log.ts";
 import type { PullFeedback } from "../../../plugins/contracts/code-host.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
-import type { PoolDeps } from "../pool-context.ts";
+import { doesRequeueOnLoss } from "../../queue/queue-readopt.ts";
+import type { PoolDependencies } from "../pool-seams.types.ts";
+import type { EntryChange, HerdrRefusal, RestoreStderr, RunPasses, WaitingRunOptions } from "./pool-wait-pulls.types.ts";
+import assert from "node:assert/strict";
 
 const NAME = herdrName("NBF-1");
 const PANE = "w1:p1";
@@ -66,9 +67,10 @@ test("A11-358: a red required check and a conflict on the pull request are told 
   assert.match(all.prompts()[0], /has a review asking for changes on its current head and has failing required checks \(gate\) and conflicts with its base\. /);
 });
 
+const red = (name: string) => ({ name, detailsUrl: null });
+
 test("HEY-404: a worker parked on an ask is not told of the gate its ask's hold turns red, and is told of any other red check", async () => {
   const waits = [{ session: "run the comparison" }, { pullRequest: fakePullUrl(TOOLCHAIN, 60), until: "merged" }];
-  const red = (name: string) => ({ name, detailsUrl: null });
   const held = await waitingRun({ waits });
   held.store.set({ ...held.store.get(), entries: held.store.get().entries.map((entry) => ({ ...entry, opened: [{ repo: "toolchain", url: held.url }] })) });
   await held.passes(1);
@@ -106,10 +108,10 @@ test("A11-358: a worker that declares the same wait again is not told of the sam
 test("A11-358: a merged pull request is the wait's own end and a review the wait ends on is the wait's, so neither is told by this watch", async () => {
   const merged = await waitingRun({ feedback: CHANGES, state: "merged" });
   await merged.passes(3);
-  assert.ok(!merged.prompts().some((prompt) => prompt.startsWith("A pull request you wait on or opened needs you")), "a merged pull request has no trouble to tell");
+  assert.ok(merged.prompts().every((prompt) => !prompt.startsWith("A pull request you wait on or opened needs you")), "a merged pull request has no trouble to tell");
   const reviewed = await waitingRun({ feedback: CHANGES, waits: [{ pullRequest: fakePullUrl(TOOLCHAIN, 60), until: "reviewed" }] });
   await reviewed.passes(3);
-  assert.ok(!reviewed.prompts().some((prompt) => prompt.startsWith("A pull request you wait on or opened needs you")), "the review is what that wait waits for: the wait wakes the worker with it");
+  assert.ok(reviewed.prompts().every((prompt) => !prompt.startsWith("A pull request you wait on or opened needs you")), "the review is what that wait waits for: the wait wakes the worker with it");
   const checks = await waitingRun({ feedback: { ...CHANGES, failing: ["gate"] }, waits: [{ pullRequest: fakePullUrl(TOOLCHAIN, 60), until: "reviewed" }] });
   await checks.passes(3);
   assert.match(checks.prompts()[0], /#60 has failing required checks \(gate\)\. /, "but its red check is still the worker's to hear of");
@@ -154,7 +156,7 @@ test("A11-358, A11-490: a changes-requested review that stands for an hour with 
   assert.equal(run.run().phase, "running", "59 minutes have not made an hour");
   await run.passes(2);
   const block = "a11ign/toolchain #60 has had a review asking for changes since 10:00Z, and the run is idle waiting on it: its worker was told at 10:00Z and has not pushed";
-  assert.ok(run.herdr.calls.some((args) => args[2] === "workspace" && args[3] === "close" && args[4] === "w1"), "the idle agent's workspace is closed");
+  assert.ok(run.herdr.calls.some((arguments_) => arguments_[2] === "workspace" && arguments_[3] === "close" && arguments_[4] === "w1"), "the idle agent's workspace is closed");
   assert.equal(logOf(run.store.get(), "NBF-1").some((event) => event.kind === "needs-you"), false, "no person is asked");
   const fresh = run.run();
   assert.deepEqual([fresh.phase, fresh.fallbacks, fresh.freshAgent?.why, fresh.outcome], ["running", ["standing-block"], block, undefined]);
@@ -196,30 +198,31 @@ test("A11-358: a worker that pushes a fix within the hour is never sent to Needs
   assert.equal(run.run().phase, "running");
 });
 
+const pullRoundWith = async (tickets: Record<string, unknown>) => {
+  const clock = { ms: T0 };
+  const fixture = poolFixture({ keys: ["NBF-1"], tickets, now: () => clock.ms });
+  const host = createFakeCodeHost();
+  const { url } = host.seedPull(TOOLCHAIN, 60, { feedback: { feedbackAt: T0 + MIN, authors: ["alice"] } });
+  const opened = { repo: "a11ign/lab", url: fakePullUrl("a11ign/lab", 159) };
+  host.seedPull("a11ign/lab", 159);
+  const queue = fixture.store.get();
+  fixture.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished", finishedAt: T0, outcome: { kind: "ready-pr", prs: [{ repo: TOOLCHAIN, url }] }, pullStates: { [url]: "open" }, opened: [opened] }] });
+  const pool = fixture.restart({ codeHost: host });
+  clock.ms += 5 * MIN;
+  pool.watchFeedback();
+  await pool.tick();
+  await flush();
+  const entry = fixture.store.get().entries[0];
+  const directory = ticketDirectory(fixture.settings, "NBF-1");
+  return { entry, ready: existsSync(join(directory, READY_FILE)), record: existsSync(join(directory, OPENED_FILE)) ? readFileSync(join(directory, OPENED_FILE), "utf8") : null, opened };
+};
+
 test("A11-358: a run on a machine with drafts off is given the ready mark in a round that answers feedback too, and a machine that keeps drafts is not", async () => {
-  const round = async (tickets: Record<string, unknown>) => {
-    const clock = { ms: T0 };
-    const fixture = poolFixture({ keys: ["NBF-1"], tickets, now: () => clock.ms });
-    const host = createFakeCodeHost();
-    const { url } = host.seedPull(TOOLCHAIN, 60, { feedback: { feedbackAt: T0 + MIN, authors: ["alice"] } });
-    const opened = { repo: "a11ign/lab", url: fakePullUrl("a11ign/lab", 159) };
-    host.seedPull("a11ign/lab", 159);
-    const queue = fixture.store.get();
-    fixture.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished", finishedAt: T0, outcome: { kind: "ready-pr", prs: [{ repo: TOOLCHAIN, url }] }, pullStates: { [url]: "open" }, opened: [opened] }] });
-    const pool = fixture.restart({ codeHost: host });
-    clock.ms += 5 * MIN;
-    pool.watchFeedback();
-    await pool.tick();
-    await flush();
-    const entry = fixture.store.get().entries[0];
-    const dir = ticketDir(fixture.settings, "NBF-1");
-    return { entry, ready: existsSync(join(dir, READY_FILE)), record: existsSync(join(dir, OPENED_FILE)) ? readFileSync(join(dir, OPENED_FILE), "utf8") : null, opened };
-  };
-  const off = await round({ drafts: false });
+  const off = await pullRoundWith({ drafts: false });
   assert.ok(off.entry.review !== undefined && off.entry.rounds === 1, "the round is a review round: the worker answers the feedback");
   assert.equal(off.ready, true, "and it may open a pull request ready, and mark its own ready");
   assert.equal(off.record, `${JSON.stringify(off.opened)}\n`, "and the hook is given the pull requests the run opened before, so the round may mark one ready by its URL");
-  const on = await round({});
+  const on = await pullRoundWith({});
   assert.equal(on.ready, false, "a machine that keeps drafts gives no mark");
 });
 
@@ -245,7 +248,7 @@ test("A11-358: the pull requests a run opened are watched, but are not the ones 
   assert.deepEqual(openPulls(entry).map(({ url }) => url), [listed.url, lab.url], "watched");
   assert.deepEqual(listedOpenPulls(entry).map(({ url }) => url), [listed.url], "but Approve, and the review run's mark to ready them, name only what the outcome lists");
   const running = { phase: "running", opened: [lab] } as unknown as Entry;
-  assert.equal(requeuesOnLoss(running), true, "a run lost in a restart is queued again, as before it opened one: its brief lists the ticket's pull requests");
+  assert.equal(doesRequeueOnLoss(running), true, "a run lost in a restart is queued again, as before it opened one: its brief lists the ticket's pull requests");
 });
 
 test("A11-358: a record of opened pull requests that cannot be read is said in the log, once, and nothing already recorded is forgotten", async () => {
@@ -269,9 +272,9 @@ test("A11-358: a record of opened pull requests that cannot be read is said in t
 
 test("A11-282: the worker is told of a blocked pull request through herdrAsync, so the watch holds no loop for the prompt, and is told once as before", async () => {
   const asked: string[][] = [];
-  const run = await waitingRun({ feedback: CHANGES, promptAsync: async (args) => { asked.push(args); return "{}"; } });
+  const run = await waitingRun({ feedback: CHANGES, promptAsync: async (arguments_) => { asked.push(arguments_); return "{}"; } });
   await run.passes(3);
-  const told = asked.filter((args) => args.includes("prompt") && args.includes(PANE));
+  const told = asked.filter((arguments_) => arguments_.includes("prompt") && arguments_.includes(PANE));
   assert.equal(told.length, 1, "exactly one prompt, through the async seam");
   assert.match(String(told[0].at(-1)), /^A pull request you wait on or opened needs you: a11ign\/toolchain #60 has a review asking for changes on its current head\. /);
   assert.equal(run.prompts().length, 0, "and none through the synchronous call that holds the board thread");
@@ -283,7 +286,7 @@ test("A11-282: the worker is told of a blocked pull request through herdrAsync, 
  * @param passes the run's passes, each of a count
  * @param written the array the stderr writes are pushed to
  */
-async function passesCapturingStderr(passes: (count: number) => Promise<void>, written: string[]): Promise<void> {
+async function passesCapturingStderr(passes: RunPasses, written: string[]): Promise<void> {
   const restore = captureStderr(written);
   try {
     await passes(3);
@@ -297,10 +300,10 @@ async function passesCapturingStderr(passes: (count: number) => Promise<void>, w
  * @param written the array the writes are pushed to
  * @returns the function that puts stderr back
  */
-function captureStderr(written: string[]): () => void {
+function captureStderr(written: string[]): RestoreStderr {
   const write = process.stderr.write;
   process.stderr.write = ((chunk: string) => {
-    written.push(String(chunk));
+    written.push(chunk);
     return true;
   }) as typeof process.stderr.write;
   return () => {
@@ -310,14 +313,14 @@ function captureStderr(written: string[]): () => void {
 
 /** NBF-1 whose changes-requested review has stood an hour untold (herdr refused the prompt each time), then asked again with an answer that is held until `release`: the watch is waiting on herdr with the run's end ready. */
 async function promptHeldWithTheRunDue() {
-  const herdr: { mode: "refuse" | "hold"; release: () => void } = { mode: "refuse", release: () => undefined };
+  const herdr: HerdrRefusal = { mode: "refuse", release: () => undefined };
   const held = new Promise<string>((resolve) => { herdr.release = () => resolve("{}"); });
   const run = await waitingRun({ feedback: CHANGES, promptAsync: () => (herdr.mode === "refuse" ? Promise.reject(new Error("herdr refused the prompt")) : held) });
   await run.passes(57);
   assert.equal(run.run().phase, "running", "refused prompts end nothing by themselves before the hour");
   herdr.mode = "hold";
   await run.pass(5 * MIN);
-  const meanwhile = async (change: (entry: Entry) => Entry) => {
+  const meanwhile = async (change: EntryChange) => {
     run.store.set({ ...run.store.get(), entries: run.store.get().entries.map((entry) => (entry.ticket.key === "NBF-1" ? change(entry) : entry)) });
     herdr.release();
     await flush();
@@ -330,32 +333,32 @@ async function promptHeldWithTheRunDue() {
  *
  * @param options what the test sets up, all optional
  * @param options.waits what the worker declared it waits on; the pull request merged by default
- * @param options.until when the worker's wait ends, as an ISO time
  * @param options.feedback what the code host says of the pull request
  * @param options.state whether the pull request is open or merged
  * @param options.refusePrompts whether herdr refuses every prompt
- * @param options.tickets the tickets the pool fixture is given, by key
  * @param options.promptAsync answers a prompt sent through the async herdr seam; the fixture answers when none is given
  */
-async function waitingRun({ waits, until = "2026-10-28T10:00:00Z", feedback = {}, state = "open", refusePrompts = false, tickets = {}, promptAsync }: { waits?: readonly object[]; until?: string; feedback?: Partial<PullFeedback>; state?: "open" | "merged"; refusePrompts?: boolean; tickets?: Record<string, unknown>; promptAsync?: (args: string[]) => Promise<string> } = {}) {
+async function waitingRun({ waits, feedback = {}, state = "open", refusePrompts = false, promptAsync }: WaitingRunOptions = {}) {
+  const until = "2026-10-28T10:00:00Z";
+  const tickets = {};
   let clock = T0;
   const host = createFakeCodeHost();
   const { url } = host.seedPull(TOOLCHAIN, 60, { feedback, state });
   const refusal = { on: refusePrompts, attempts: 0 };
   const made = poolFixture({ now: () => clock, tickets });
-  const throwing = (args: string[]) => {
-    if (refusal.on && args.includes("prompt")) {
+  const throwing = (arguments_: string[]) => {
+    if (refusal.on && arguments_.includes("prompt")) {
       refusal.attempts += 1;
       throw new Error("herdr refused the prompt");
     }
-    return made.herdr.run(args);
+    return made.herdr.run(arguments_);
   };
-  const herdrAsync: PoolDeps["herdrAsync"] = async (args) => (promptAsync !== undefined && args.includes("prompt") ? promptAsync(args) : made.herdr.run(args));
+  const herdrAsync: PoolDependencies["herdrAsync"] = async (arguments_) => (promptAsync !== undefined && arguments_.includes("prompt") ? promptAsync(arguments_) : made.herdr.run(arguments_));
   const pool = made.restart({ codeHost: host, herdr: throwing, ...(promptAsync === undefined ? {} : { herdrAsync }) });
   await pool.tick();
   made.status.set(NAME, "working");
   await pool.tick();
-  const file = join(ticketDir(made.settings, "NBF-1"), "outcome.json");
+  const file = join(ticketDirectory(made.settings, "NBF-1"), "outcome.json");
   const write = async (outcome: Record<string, unknown>) => {
     writeFileSync(file, JSON.stringify(outcome));
     utimesSync(file, new Date(clock), new Date(clock));
@@ -364,11 +367,11 @@ async function waitingRun({ waits, until = "2026-10-28T10:00:00Z", feedback = {}
     await flush();
   };
   await write({ kind: "working", reason: `waits for ${url}`, waitingOn: waits ?? [{ pullRequest: url, until: "merged" }], until });
-  const prompts = () => made.herdr.calls.filter((args) => args.includes("prompt") && args.includes(PANE)).map((args) => String(args.at(-1)));
+  const prompts = () => made.herdr.calls.filter((arguments_) => arguments_.includes("prompt") && arguments_.includes(PANE)).map((arguments_) => String(arguments_.at(-1)));
   const pass = async (ms = MIN) => { clock += ms; await pool.tick(); await flush(); };
   const passes = async (count: number, ms = MIN) => { for (let i = 0; i < count; i += 1) await pass(ms); };
   const pull = host.pullAt(url)!;
-  return { ...made, host, url, pull, refusal, write, prompts, pass, passes, dir: ticketDir(made.settings, "NBF-1"), run: () => made.entry("NBF-1") };
+  return { ...made, host, url, pull, refusal, write, prompts, pass, passes, dir: ticketDirectory(made.settings, "NBF-1"), run: () => made.entry("NBF-1") };
 }
 
 test("A11-282: a run stopped while herdr answers the prompt is not ended needs-human by the watch that standing review would have ended", async () => {

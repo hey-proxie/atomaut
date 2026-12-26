@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { batchDir, batchFolder, herdrName, ticketDir } from "./pool.ts";
+import { batchDirectory, batchFolder, herdrName, ticketDirectory } from "./pool.ts";
 import { pauseQueue } from "../queue/queue-transitions.ts";
 import { OUTCOME_SENT_BACK_FILE } from "../pool-settle/pool-outcome-send-back.ts";
 import type { Blocker, Ticket, TicketSource } from "../ticket-source/source.ts";
@@ -10,9 +10,11 @@ import { descriptionHash } from "../ticket-source/ticket-read.ts";
 import { stampedPlan } from "../plan-claims/plan-stamp.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { at, World, settled, endedOn, ticket, source, setup, PLANNER, blocks, BATCH_PLANNER, BATCH, put } from "./run-setup-fixture.test.support.ts";
+import { at, settled, endedOn, ticket, source, setup, PLANNER, blocks, BATCH_PLANNER, BATCH, put } from "./run-setup-fixture.test.support.ts";
+import type { World } from "./run-setup-fixture.types.ts";
 import { approvedRun } from "./pull-and-reviewer-fixture.test.support.ts";
 import { endWith } from "./tracker-and-writer-fixture.test.support.ts";
+import type { AttachedDescription, BatchSessionMade, BranchUpdatesAsked, FollowedState, PullLink, TalkLeftoverFields, WhileWorking, WithCi } from "./plan-and-ci-fixture.test.support.types.ts";
 
 export const SECOND_HEAD = `5e6f7a8b${"0".repeat(32)}`;
 export const jobPage = (id: number) => `https://github.com/x/nbl-ui-netbox/actions/runs/${id * 10}/job/${id}`;
@@ -28,7 +30,7 @@ export const RUNNER_LOST = stamped(["Run npm test", "##[error]The hosted runner 
  * @param logs the log of each Actions job, by job id
  * @param rerunRefusal the refusal the code host gives each rerun, or none
  */
-export function withCi(base: World, logs: Record<number, string>, rerunRefusal: string | null = null): World & { reruns: string[][]; logReads: number[] } {
+export function withCi(base: World, logs: Record<number, string>, rerunRefusal: string | null = null): WithCi {
   for (const [id, text] of Object.entries(logs)) base.host.checksAndClaims.logs.set(jobPage(Number(id)), text);
   base.host.refuseReruns(rerunRefusal);
   const { checksAndClaims, calls } = base.host;
@@ -44,11 +46,11 @@ export function withCi(base: World, logs: Record<number, string>, rerunRefusal: 
  * @param gh the fake GitHub world the run reads its pull requests from
  */
 export async function needsHumanRun(gh: World) {
-  const ctx = await parkedOnQuestion(gh);
-  await ctx.pool.close("NBF-1");
-  ctx.status.delete(herdrName("NBF-1"));
-  assert.deepEqual([ctx.entry("NBF-1").phase, ctx.entry("NBF-1").outcome?.kind, ctx.entry("NBF-1").workspace], ["finished", "needs-human", undefined]);
-  return ctx;
+  const context = await parkedOnQuestion(gh);
+  await context.pool.close("NBF-1");
+  context.status.delete(herdrName("NBF-1"));
+  assert.deepEqual([context.entry("NBF-1").phase, context.entry("NBF-1").outcome?.kind, context.entry("NBF-1").workspace], ["finished", "needs-human", undefined]);
+  return context;
 }
 
 /**
@@ -58,24 +60,24 @@ export async function needsHumanRun(gh: World) {
  * @param tracker the tracker the run reads its tickets from, or the default one
  */
 export async function parkedOnQuestion(gh: World, tracker?: TicketSource) {
-  const ctx = await approvedRun({}, { gh, tracker });
-  ctx.status.set(herdrName("NBF-1"), "working");
-  await ctx.pool.tick();
-  writeFileSync(join(ctx.dir, "outcome.json"), JSON.stringify({ kind: "needs-human", reason: "which colour?", escalation: "reserved" }));
-  ctx.status.set(herdrName("NBF-1"), "idle");
-  await ctx.pool.tick();
+  const context = await approvedRun({ gh, tracker });
+  context.status.set(herdrName("NBF-1"), "working");
+  await context.pool.tick();
+  writeFileSync(join(context.dir, "outcome.json"), JSON.stringify({ kind: "needs-human", reason: "which colour?", escalation: "reserved" }));
+  context.status.set(herdrName("NBF-1"), "idle");
+  await context.pool.tick();
   await settled();
-  assert.deepEqual([ctx.entry("NBF-1").phase, ctx.entry("NBF-1").outcome?.kind, ctx.entry("NBF-1").workspace], ["finished", "needs-human", "w2"], "parked on a question");
-  return ctx;
+  assert.deepEqual([context.entry("NBF-1").phase, context.entry("NBF-1").outcome?.kind, context.entry("NBF-1").workspace], ["finished", "needs-human", "w2"], "parked on a question");
+  return context;
 }
-export const asked = (ci: { host: { branchUpdates: { asked: { url: string; expectedHead: string }[] } } }) => ci.host.branchUpdates.asked.map(({ url, expectedHead }) => [url, expectedHead]);
+export const asked = (ci: BranchUpdatesAsked) => ci.host.branchUpdates.asked.map(({ url, expectedHead }) => [url, expectedHead]);
 
 /**
  * A workspace of the talk session NBF-1 left behind, as herdr lists it: under the run's name and holding its Claude session, doing `status`.
  * @param status the status herdr lists the workspace with
  * @param fields the fields the session holds, over the defaults
  */
-export const talkLeftover = (status: string, fields: Partial<{ workspace_id: string; label: string; name: string | null; session: string | null }> = {}) =>
+export const talkLeftover = (status: string, fields: TalkLeftoverFields = {}) =>
   ({ workspace_id: "w9", label: "t-nbf-1", name: "t-nbf-1", session: "session-t-nbf-1", status, ...fields });
 
 export const STEP_1_PR = "https://github.com/netboxlabs/nbl-ui-platform-libs/pull/811";
@@ -97,7 +99,7 @@ export async function finishedOn(outcome: Record<string, unknown>, tracker: Tick
  */
 export function mergedWith(outcome: Record<string, unknown>, host = createFakeCodeHost()) {
   const body = typeof outcome.partial === "string" ? `Refs NBF-1\n\nPartial: ${outcome.partial}` : "Closes NBF-1";
-  for (const { url } of outcome.prs as { url: string }[]) {
+  for (const { url } of outcome.prs as PullLink[]) {
     const [, repository, number] = /github\.com\/(.+)\/pull\/(\d+)$/.exec(url)!;
     host.seedPull(repository, Number(number), { state: "merged", findings: { title: `Pull request ${number}`, number: Number(number), body, sections: [] } });
   }
@@ -150,16 +152,12 @@ export function followed(keys: string[], description = FIT) {
 }
 
 /** What a `followed` tracker keeps: each ticket's text, its files, the plans detached, the texts asked for and the blockers. */
-type FollowedState = {
-  text: Map<string, { description: string; updatedAt: string }>;
-  files: Map<string, Map<string, string>>;
-  detached: { key: string; titles: string[] }[];
-  asked: string[][];
-  blocked: Map<string, Blocker[]>;
-};
-
+/**
+ * The read of a ticket the followed tracker holds, with the files it has uploaded.
+ * @param state what the tracker keeps
+ */
 function followedRead(state: FollowedState) {
-  return async (key: string) => (state.text.has(key) ? { ...ticket(key), ...state.text.get(key)!, uploads: [...state.files.get(key)!.keys()] } : null);
+  return async (key: string) => (state.text.has(key) ? { ...ticket(key), ...state.text.get(key)!, uploads: state.files.get(key)!.keys().toArray() } : null);
 }
 
 function followedTexts(state: FollowedState) {
@@ -170,8 +168,8 @@ function followedTexts(state: FollowedState) {
 }
 
 function followedDownload(state: FollowedState) {
-  return async (toDownload: Ticket, dir: string) => [...(state.files.get(toDownload.key) ?? [])].map(([name, body], index) => {
-    const path = join(dir, `attachment-${index + 1}-${name}`);
+  return async (toDownload: Ticket, directory: string) => [...(state.files.get(toDownload.key) ?? [])].map(([name, body], index) => {
+    const path = join(directory, `attachment-${index + 1}-${name}`);
     writeFileSync(path, body);
     return path;
   });
@@ -206,8 +204,8 @@ function followedEdit(state: FollowedState) {
  * @param world the tracker the queue reads, from `followed`
  * @param options the setup's options, over the defaults
  */
-export async function queuedBehind(world: ReturnType<typeof followed>, options: NonNullable<Parameters<typeof setup>[2]> = {}) {
-  const made = setup(1, ["NBF-1", "NBF-2"], { tickets: PLANNER, source: world.tracker, ...options });
+export async function queuedBehind(world: ReturnType<typeof followed>, options: Omit<NonNullable<Parameters<typeof setup>[0]>, "max" | "keys"> = {}) {
+  const made = setup({ max: 1, keys: ["NBF-1", "NBF-2"], tickets: PLANNER, source: world.tracker, ...options });
   await made.pool.tick();
   assert.deepEqual([made.entry("NBF-1").phase, made.entry("NBF-2").phase], ["running", "queued"]);
   return made;
@@ -221,7 +219,7 @@ export async function queuedBehind(world: ReturnType<typeof followed>, options: 
  * @param given.description the ticket text the plan was written for
  * @param given.extra more files attached beside the plan, by name
  */
-export function attachStamped(world: ReturnType<typeof followed>, key: string, given: { description: string; extra?: Record<string, string> }) {
+export function attachStamped(world: ReturnType<typeof followed>, key: string, given: AttachedDescription) {
   const { description, extra = {} } = given;
   const adr = `${key}-adr-0001-zoom.md`;
   world.files.get(key)!.set(PLAN_NAME(key), stampedPlan(PLAN_BODY, { updatedAt: T09, hash: descriptionHash(description), files: [PLAN_NAME(key), adr], description }));
@@ -234,7 +232,7 @@ export function attachStamped(world: ReturnType<typeof followed>, key: string, g
  * @param made the setup the queue is in, from `queuedBehind`
  */
 export async function freeTheSlot(made: Awaited<ReturnType<typeof queuedBehind>>) {
-  await endWith(made, { dir: ticketDir(made.settings, "NBF-1"), name: herdrName("NBF-1"), outcome: { kind: "needs-human", reason: "done with the slot" } });
+  await endWith(made, { dir: ticketDirectory(made.settings, "NBF-1"), name: herdrName("NBF-1"), outcome: { kind: "needs-human", reason: "done with the slot" } });
   await made.pool.tick();
   await settled();
 }
@@ -250,25 +248,25 @@ export const FINDINGS = { title: "feat: scripted replay", number: 3, body: "## W
 export async function plannedWithFindings(section: string, blockers?: Blocker[]) {
   const { world, gh } = blockedByMerged(["NBF-1"]);
   if (blockers !== undefined) world.blocked.set("NBF-1", blockers);
-  const made = setup(1, ["NBF-1"], { tickets: PLANNER, source: world.tracker, planFirst: ["NBF-1"], gh });
+  const made = setup({ max: 1, keys: ["NBF-1"], tickets: PLANNER, source: world.tracker, planFirst: ["NBF-1"], gh });
   await made.pool.refreshTracker();
   await made.pool.tick();
   made.store.set(pauseQueue(made.store.get()));
-  const dir = ticketDir(made.settings, "NBF-1");
-  const plan = writePlannedFindings(dir, section);
-  return { made, world, dir, plan, end: plannedEnd(made, dir) };
+  const directory = ticketDirectory(made.settings, "NBF-1");
+  const plan = writePlannedFindings(directory, section);
+  return { made, world, dir: directory, plan, end: plannedEnd(made, directory) };
 }
 
-function writePlannedFindings(dir: string, section: string) {
-  const plan = join(dir, "plan", PLAN_NAME("NBF-1"));
-  writeFileSync(plan, PLAN_BODY.replace("## Paths", `${section}## Paths`));
-  writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "planned" }));
+function writePlannedFindings(directory: string, section: string) {
+  const plan = join(directory, "plan", PLAN_NAME("NBF-1"));
+  writeFileSync(plan, PLAN_BODY.replace("## Paths", () => `${section}## Paths`));
+  writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind: "planned" }));
   return plan;
 }
 
-function plannedEnd(made: ReturnType<typeof setup>, dir: string) {
+function plannedEnd(made: ReturnType<typeof setup>, directory: string) {
   return async () => {
-    await endWith(made, { dir: dir, name: herdrName("NBF-1"), outcome: { kind: "planned" } });
+    await endWith(made, { dir: directory, name: herdrName("NBF-1"), outcome: { kind: "planned" } });
     await settled();
   };
 }
@@ -278,9 +276,9 @@ function plannedEnd(made: ReturnType<typeof setup>, dir: string) {
  * @param keys the tickets blocked by the merged pull request
  * @param blockerPulls the state of each blocker's pull request, merged by default
  */
-export function blockedByMerged(keys: string[], blockerPulls: Record<string, "open" | "merged"> = { [ANNOUNCEMENT_PULL]: "merged" }) {
+export function blockedByMerged(keys: string[], blockerPulls?: Record<string, "open" | "merged">) {
   const world = followed(keys);
-  for (const key of keys) world.blocked.set(key, [blocks("A11-165", "completed", { status: "Done", pulls: blockerPulls })]);
+  for (const key of keys) world.blocked.set(key, [blocks("A11-165", "completed", { status: "Done", pulls: blockerPulls ?? { [ANNOUNCEMENT_PULL]: "merged" } })]);
   const host = createFakeCodeHost();
   host.seedPull("a11ign/announcement-emulator", 3, { state: "merged", findings: FINDINGS });
   return { world, gh: { run: () => "", calls: [], codeHost: host, host } as World };
@@ -295,22 +293,22 @@ const BATCH_KEYS = ["NBF-1", "NBF-2", "NBF-3", "NBF-4"];
  * @param order the order the person's agent writes
  * @param whileWorking the check run while the tickets resume
  */
-export async function answerNbf3(made: Awaited<ReturnType<typeof batchWithQuestions>>, order: Record<string, unknown>, whileWorking: () => void = () => {}) {
-  const { status, pool, plan, dir } = made;
+export async function answerNbf3(made: Awaited<ReturnType<typeof batchWithQuestions>>, order: Record<string, unknown>, whileWorking: WhileWorking = () => {}) {
+  const { status, pool, plan, dir: directory } = made;
   status.set(herdrName(BATCH), "working");
   await pool.tick();
   whileWorking();
-  answeredPlan(plan, dir, order);
+  answeredPlan(plan, directory, order);
   status.set(herdrName(BATCH), "idle");
   await pool.tick();
   await settled();
 }
 
-function answeredPlan(plan: string, dir: string, order: Record<string, unknown>) {
+function answeredPlan(plan: string, directory: string, order: Record<string, unknown>) {
   rmSync(join(plan, "NBF-3", "QUESTION.md"));
   put(join(plan, "NBF-3", "NBF-3-0001-plan-layout.md"), "# Layout\n");
   put(join(plan, "order.json"), JSON.stringify(order));
-  writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "planned" }));
+  writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind: "planned" }));
 }
 
 /**
@@ -320,24 +318,24 @@ function answeredPlan(plan: string, dir: string, order: Record<string, unknown>)
  */
 export async function batchWithQuestions(max = 1) {
   const tracker = batchTracker();
-  const made = setup(max, BATCH_KEYS, { tickets: BATCH_PLANNER, source: tracker.tracker, planFirst: BATCH_KEYS, batch: true, now: Date.now });
+  const made = setup({ max, keys: BATCH_KEYS, tickets: BATCH_PLANNER, source: tracker.tracker, planFirst: BATCH_KEYS, batch: true, now: Date.now });
   await made.pool.tick();
-  const dir = batchDir(made.settings, BATCH);
-  const plan = join(dir, "plan");
-  writeBatchPlannerFiles(plan, dir);
+  const directory = batchDirectory(made.settings, BATCH);
+  const plan = join(directory, "plan");
+  writeBatchPlannerFiles(plan, directory);
   made.status.set(herdrName(BATCH), "idle");
   await made.pool.tick();
   await settled();
-  return { ...made, ...tracker, dir, plan };
+  return { ...made, ...tracker, dir: directory, plan };
 }
 
-function writeBatchPlannerFiles(plan: string, dir: string) {
+function writeBatchPlannerFiles(plan: string, directory: string) {
   put(join(plan, "NBF-1", "NBF-1-0001-plan-libs.md"), "# Libs\n");
   put(join(plan, "NBF-2", "NBF-2-0001-plan-netbox.md"), "# Netbox\n");
   put(join(plan, "NBF-3", "QUESTION.md"), "Which layout does the design mean?");
   put(join(plan, "NBF-4", "QUESTION.md"), "Which of the two repositories?");
   put(join(plan, "order.json"), JSON.stringify({ "NBF-1": { repo: "nbl-ui-platform-libs", after: [] }, "NBF-2": { repo: "nbl-ui-netbox", after: ["NBF-1"] }, "NBF-3": { repo: null, after: [] }, "NBF-4": { repo: null, after: [] } }));
-  writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "planned" }));
+  writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind: "planned" }));
 }
 /**
  * A tracker that takes plans and records the blockers the board adds, reading them back as Linear would.
@@ -371,15 +369,15 @@ export async function batchToTalkTo() {
  * @param made.settings the settings of the batch's run
  * @param id the session's id
  */
-function saveBatchSession(made: { root: string; settings: ReturnType<typeof setup>["settings"] }, id = "session-batch") {
+function saveBatchSession(made: BatchSessionMade, id = "session-batch") {
   const folder = batchFolder(made.settings, BATCH);
-  const project = join(made.root, "transcripts", folder.replace(/[^A-Za-z0-9]/g, "-"));
+  const project = join(made.root, "transcripts", folder.replaceAll(/[^A-Za-z0-9]/g, "-"));
   mkdirSync(project, { recursive: true });
   writeFileSync(join(project, `${id}.jsonl`), `{"cwd":${JSON.stringify(folder)}}\n`);
 }
 
-/** Spend the one send-back of a refused outcome of the run in `dir` (A11-489), so the refusal a test pins parks the run as the second one does. */
-export const spendSendBack = (dir: string): void => writeFileSync(join(dir, OUTCOME_SENT_BACK_FILE), "{}\n");
+/** Spend the one send-back of a refused outcome of the run in `directory` (A11-489), so the refusal a test pins parks the run as the second one does. */
+export const spendSendBack = (directory: string): void => writeFileSync(join(directory, OUTCOME_SENT_BACK_FILE), "{}\n");
 
 /**
  * NBF-1 is running, then its worker writes `outcome`, and the run ends. With `spent`, the run's one send-back of a refused outcome is spent first (A11-489).
@@ -392,8 +390,8 @@ export async function finishRunning(made: ReturnType<typeof setup>, outcome: Rec
   await made.pool.tick();
   made.status.set(herdrName("NBF-1"), "working");
   await made.pool.tick();
-  if (spent) spendSendBack(ticketDir(made.settings, "NBF-1"));
-  writeFileSync(join(ticketDir(made.settings, "NBF-1"), "outcome.json"), JSON.stringify(outcome));
+  if (spent) spendSendBack(ticketDirectory(made.settings, "NBF-1"));
+  writeFileSync(join(ticketDirectory(made.settings, "NBF-1"), "outcome.json"), JSON.stringify(outcome));
   made.status.set(herdrName("NBF-1"), "idle");
   await made.pool.tick();
   await settled();

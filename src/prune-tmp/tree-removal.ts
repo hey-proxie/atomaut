@@ -5,23 +5,22 @@ import { lstatSync, readdirSync, renameSync, rmdirSync, unlinkSync } from "node:
 import { basename, dirname, join } from "node:path";
 import { worktreeOwner } from "../worktree/worktree-owner.ts";
 import { claimRefusal, nestedWorktrees, recordRemoval, worktreeBranch } from "../worktree/worktree-removal.ts";
-import { DOOMED_PREFIX, relativeUnder, type Family } from "./family-names.ts";
+import { DOOMED_PREFIX, relativeUnder } from "./family-names.ts";
 import { PAUSE_BETWEEN_REMOVALS_MS, RemovalBudget } from "./run-options.ts";
+import type { Family, TreeRemover, Pause } from "./index.types.ts";
+import type { RemoveRecordedOptions, ClaimCheck, RemovingLine, PathTaker, RemoveTreeRequest, RemovalChild, RemovalCall, RemovalOutcome } from "./tree-removal.types.ts";
 
 /** What the removal log names as the asker. */
 const CALLER = "prune-tmp.ts";
 
-/** Where one removal of a tree stands: whether it failed and why, whether it is gone, and the path it now stands at. */
-export type RemovalOutcome = { failure: string | null; finished: boolean; path: string; };
 
-type RemovingLine = { path: string; caller: string; reason: string; detail: string | undefined; };
 
 /**
  * #2782: the first refusal among the worktrees a path holds, by the ROW's claim. A path holding none has no claim to read.
  * @param path the path whose worktrees are read
  * @param claim the claim check, `claimRefusal` in the run
  */
-export function claimOnTrees(path: string, claim: typeof claimRefusal): { refused: false; } | { refused: true; reason: string; } {
+export function claimOnTrees(path: string, claim: typeof claimRefusal): ClaimCheck {
   for (const tree of nestedWorktrees(path)) {
     const refusal = claim({ path: tree, branch: worktreeBranch(tree) });
     if (refusal.refused) return refusal;
@@ -35,20 +34,20 @@ export function claimOnTrees(path: string, claim: typeof claimRefusal): { refuse
  * RENAMED to `DOOMED_PREFIX` first (see there), and `path` in the answer is where the tree stands now.
  * A `partial` tree is not a log event, since it is still there and the next run writes its own `removing` line for it.
  * @param path the path to remove
- * @param tmpRoot the temp root the path must be under
+ * @param temporaryRoot the temp root the path must be under
  * @param deps the removal, the log and the family this makes
  * @param deps.remove the call that removes the tree, the default unless given
  * @param deps.record the removal log's writer
  * @param deps.family the path's family, as `Family` names it
  */
-export function removeRecorded(path: string, tmpRoot: string, { remove, record, family }: { remove: (path: string) => void | boolean; record: typeof recordRemoval; family: Family["family"]; }): RemovalOutcome {
+export function removeRecorded(path: string, temporaryRoot: string, { remove, record, family }: RemoveRecordedOptions): RemovalOutcome {
   const trees = nestedWorktrees(path);
   const line = removingLine(path, trees);
   const logFailure = writeRemovingLine(record, line, trees);
   if (logFailure !== null) {
     return { failure: logFailure, finished: false, path };
   }
-  const outcome = renamedFirst(path, family) ? removeDoomedContained(path, tmpRoot, remove) : removeContained(path, tmpRoot, remove);
+  const outcome = isRenamedFirst(path, family) ? removeDoomedContained(path, temporaryRoot, remove) : removeContained(path, temporaryRoot, remove);
   writeOutcomeLine(record, line, outcome);
   return outcome;
 }
@@ -62,8 +61,8 @@ function writeRemovingLine(record: typeof recordRemoval, line: RemovingLine, tre
   try {
     record({ ...line, event: "removing", owner: trees.map((tree) => `${tree}=${worktreeOwner(tree)}`).join(" ") || null });
     return null;
-  } catch (cause) {
-    return `the removal log could not be written, so nothing was removed (#2782): ${(cause as Error).message}`;
+  } catch (error) {
+    return `the removal log could not be written, so nothing was removed (#2782): ${(error as Error).message}`;
   }
 }
 
@@ -78,7 +77,7 @@ function writeOutcomeLine(record: typeof recordRemoval, line: RemovingLine, outc
  * @param path the tree
  * @param family the family the path is named as
  */
-function renamedFirst(path: string, family: Family["family"]): boolean {
+function isRenamedFirst(path: string, family: Family["family"]): boolean {
   return family === "fixture" || isAgedDirectory(path, family);
 }
 
@@ -106,32 +105,32 @@ function isDirectoryOrFalse(path: string): boolean {
  * here rather than a belief that it is obviously correct.
  *
  * @param path the path to remove
- * @param tmpRoot the temp root the path must be under
+ * @param temporaryRoot the temp root the path must be under
  * @param remove the call that removes the tree, the default unless given
  * @returns the failure, or `null` on success
  */
-export function removePath(path: string, tmpRoot: string, remove?: ((path: string) => void | boolean) | undefined): string | null {
-  return removeContained(path, tmpRoot, remove).failure;
+export function removePath(path: string, temporaryRoot: string, remove?: TreeRemover | undefined): string | null {
+  return removeContained(path, temporaryRoot, remove).failure;
 }
 
 /**
  * {@link removePath}'s body, answering whether the tree is gone and where it now stands as well.
  * @param path the path to remove
- * @param tmpRoot the temp root the path must be under
+ * @param temporaryRoot the temp root the path must be under
  * @param remove the call that removes the tree, if given
  */
-function removeContained(path: string, tmpRoot: string, remove: ((path: string) => void | boolean) | undefined): RemovalOutcome {
-  return removeTree({ path, tmpRoot, remove, takeTarget: () => path });
+function removeContained(path: string, temporaryRoot: string, remove: TreeRemover | undefined): RemovalOutcome {
+  return removeTree({ path, tmpRoot: temporaryRoot, remove, takeTarget: () => path });
 }
 
 /**
  * {@link removeContained} for a fixture: the tree is renamed to `DOOMED_PREFIX` first, so a half-removed one is findable.
  * @param path the path to remove
- * @param tmpRoot the temp root the path must be under
+ * @param temporaryRoot the temp root the path must be under
  * @param remove the call that removes the tree, if given
  */
-function removeDoomedContained(path: string, tmpRoot: string, remove: ((path: string) => void | boolean) | undefined): RemovalOutcome {
-  return removeTree({ path, tmpRoot, remove, takeTarget: () => markDoomed(path) });
+function removeDoomedContained(path: string, temporaryRoot: string, remove: TreeRemover | undefined): RemovalOutcome {
+  return removeTree({ path, tmpRoot: temporaryRoot, remove, takeTarget: () => markDoomed(path) });
 }
 
 /**
@@ -143,14 +142,14 @@ function removeDoomedContained(path: string, tmpRoot: string, remove: ((path: st
  * @param request.remove the call that removes the tree, if given
  * @param request.takeTarget the path the tree is removed from
  */
-function removeTree({ path, tmpRoot, remove, takeTarget }: { path: string; tmpRoot: string; remove: ((path: string) => void | boolean) | undefined; takeTarget: () => string; }): RemovalOutcome {
-  if (relativeUnder(path, tmpRoot) === null) {
-    return { failure: `refused at the delete: ${path} is not under ${tmpRoot}`, finished: false, path };
+function removeTree({ path, tmpRoot: temporaryRoot, remove, takeTarget }: RemoveTreeRequest): RemovalOutcome {
+  if (relativeUnder(path, temporaryRoot) === null) {
+    return { failure: `refused at the delete: ${path} is not under ${temporaryRoot}`, finished: false, path };
   }
   return deleteTarget(path, remove, takeTarget);
 }
 
-function deleteTarget(path: string, remove: ((path: string) => void | boolean) | undefined, takeTarget: () => string): RemovalOutcome {
+function deleteTarget(path: string, remove: TreeRemover | undefined, takeTarget: PathTaker): RemovalOutcome {
   let target = path;
   try {
     target = takeTarget();
@@ -160,9 +159,9 @@ function deleteTarget(path: string, remove: ((path: string) => void | boolean) |
   }
 }
 
-function deletedOutcome(target: string, remove: ((path: string) => void | boolean) | undefined): RemovalOutcome {
-  const finished = (remove ?? ((entry) => removeFromLeaves(entry, new RemovalBudget(Infinity), () => {})))(target) !== false;
-  return { failure: null, finished, path: target };
+function deletedOutcome(target: string, remove: TreeRemover | undefined): RemovalOutcome {
+  const isFinished = (remove ?? ((entry) => isRemovedFromLeaves(entry, new RemovalBudget(Infinity), () => {})))(target) !== false;
+  return { failure: null, finished: isFinished, path: target };
 }
 
 /**
@@ -187,17 +186,18 @@ function markDoomed(path: string): string {
  * @param pause the pause after each removal
  * @returns whether the tree is gone
  */
-export function removeFromLeaves(path: string, budget: RemovalBudget, pause: (ms: number) => void): boolean {
+export function isRemovedFromLeaves(path: string, budget: RemovalBudget, pause: Pause): boolean {
   if (!lstatSync(path).isDirectory()) return removeEntry(() => unlinkSync(path), budget, pause);
-  for (const entry of readdirSync(path, { withFileTypes: true })) {
-    const done = removeChild({ child: join(path, entry.name), isDirectory: entry.isDirectory(), budget, pause });
-    if (!done) return false;
+  const entries = readdirSync(path, { withFileTypes: true });
+  for (const entry of entries) {
+    const isDone = isChildRemoved({ child: join(path, entry.name), isDirectory: entry.isDirectory(), budget, pause });
+    if (!isDone) return false;
   }
   return removeEntry(() => rmdirSync(path), budget, pause);
 }
 
-function removeChild({ child, isDirectory, budget, pause }: { child: string; isDirectory: boolean; budget: RemovalBudget; pause: (ms: number) => void; }): boolean {
-  return isDirectory ? removeFromLeaves(child, budget, pause) : removeEntry(() => unlinkSync(child), budget, pause);
+function isChildRemoved({ child, isDirectory, budget, pause }: RemovalChild): boolean {
+  return isDirectory ? isRemovedFromLeaves(child, budget, pause) : removeEntry(() => unlinkSync(child), budget, pause);
 }
 
 /**
@@ -206,7 +206,7 @@ function removeChild({ child, isDirectory, budget, pause }: { child: string; isD
  * @param budget the removals left in the run
  * @param pause the pause after the removal
  */
-function removeEntry(call: () => void, budget: RemovalBudget, pause: (ms: number) => void) {
+function removeEntry(call: RemovalCall, budget: RemovalBudget, pause: Pause) {
   if (budget.isSpent()) return false;
   budget.spend();
   call();

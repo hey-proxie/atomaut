@@ -2,8 +2,8 @@
  * How long each version waited between `next` and `latest`, read from the promotion records in its GitHub Release notes.
  */
 import { LOOKBACK_DAYS, MIN_RELEASES_FOR_A_RATE, MS_PER_MINUTE, PERCENT } from "./reading-rules.ts";
-import type { Repository, Release, PromotionRecords } from "./reading-shapes.ts";
 import { median } from "./median-of.ts";
+import type { ChannelBlocks, ChannelBlocksOptions, UndefinedChannels, UnknownWait, UnreadableChannels, Wait, WaitOptions } from "./promotion-waits.types.ts";
 
 /**
  * The line a promotion leaves in its Release's notes: written by the code repository's `release.yml` (`promotion-record`) and read by `scripts/release-promote.mjs`, which this leaf
@@ -13,17 +13,11 @@ const PROMOTION_LINE = /^Promoted to latest: (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2
 /** A plain version, the only shape `versionOrder` orders: a pre-release is not guessed at. */
 const VERSION = /^(\d+)\.(\d+)\.(\d+)$/;
 
-/**
- * How long a version waited between `next` and `latest`: to the promotion when it has one, else to now (`unpromoted`, the one genuinely waiting). A version never
- * promoted that `latest` has moved past is `superseded`: it was never going to be promoted, so it is no wait at any age (#1669). `unknown` when the record cannot say which.
- */
-export type Wait = { id: string, state: "promoted" | "unpromoted", minutes: number } | { id: string, state: "superseded" } | { id: string, state: "unknown", why: string };
-
 /** @param why @returns {{ promotionLeadTime: object, qualified: object, reason: null }} both readings undefined, for a reason that is an answer */
-export const channelsUndefined = (why: string): { promotionLeadTime: object; qualified: object; reason: null; } => ({ promotionLeadTime: { undefinedBecause: why }, qualified: { undefinedBecause: why }, reason: null });
+export const channelsUndefined = (why: string): UndefinedChannels => ({ promotionLeadTime: { undefinedBecause: why }, qualified: { undefinedBecause: why }, reason: null });
 
 /** @param tags @returns {boolean} the dist-tags were READ and name no `next`; `undefined` (not asked) is not that answer */
-export const publishesStraightToLatest = (tags: Record<string, string> | undefined): boolean => tags !== undefined && typeof tags.next !== "string";
+export const isPublishingStraightToLatest = (tags: Record<string, string> | undefined): boolean => tags !== undefined && typeof tags.next !== "string";
 
 /**
  * The two channel readings of the versions published in the window. ONE version whose record cannot be read leaves BOTH `unknown` (the lead time's rule too): a figure over
@@ -37,14 +31,14 @@ export const publishesStraightToLatest = (tags: Record<string, string> | undefin
  * @param options.records the promotion records, `null` when they could not be read
  * @param options.now the time the window ends, in ms
  */
-export function channelBlocks({ repository, versions, tags, records, now }: { repository: Repository; versions: (Release & { at: number; })[]; tags?: Record<string, string> | null; records: PromotionRecords | null; now: number; }): { promotionLeadTime: object | null; qualified: object | null; reason: string | null; } {
+export function channelBlocks({ repository, versions, tags, records, now }: ChannelBlocksOptions): ChannelBlocks {
   if (repository.release.kind !== "npm") return channelsUndefined("its releases are tags, not npm versions: it has no channels");
   if (versions.length === 0) return channelsUndefined(`no version published in the last ${LOOKBACK_DAYS} days`);
   if (tags === null) return { promotionLeadTime: null, qualified: null, reason: `the dist-tags of ${repository.release.package} could not be read from the registry` };
-  if (publishesStraightToLatest(tags)) return channelsUndefined("its releases publish straight to `latest`: it has no `next` channel");
+  if (isPublishingStraightToLatest(tags)) return channelsUndefined("its releases publish straight to `latest`: it has no `next` channel");
   if (records === null) return { promotionLeadTime: null, qualified: null, reason: "its promotion records could not be read" };
   const waits = versions.map((release) => waitOf({ release, records, now }));
-  const unknown = waits.filter((wait): wait is Extract<Wait, { state: "unknown"; }> => wait.state === "unknown");
+  const unknown = waits.filter((wait): wait is UnknownWait => wait.state === "unknown");
   if (unknown.length > 0) return unreadableRecords(unknown);
   return { promotionLeadTime: promotionLeadTime(waits), qualified: qualifiedShare(waits), reason: null };
 }
@@ -53,7 +47,7 @@ export function channelBlocks({ repository, versions, tags, records, now }: { re
  * The channel readings of a window in which some version's promotion record cannot be read: both `unknown`, and named.
  * @param unknown the versions whose record cannot be read
  */
-function unreadableRecords(unknown: Extract<Wait, { state: "unknown"; }>[]): { promotionLeadTime: null; qualified: null; reason: string; } {
+function unreadableRecords(unknown: UnknownWait[]): UnreadableChannels {
   const [first] = unknown;
   return { promotionLeadTime: null, qualified: null, reason: `the promotion record of ${first.id} cannot be read (${first.why})${unknown.length > 1 ? `, and ${unknown.length - 1} more` : ""}` };
 }
@@ -90,7 +84,7 @@ function promotionLeadTime(waits: Wait[]): object {
  * @param input.records the PromotionRecords
  * @param input.now the number
  */
-export function waitOf({ release, records, now }: { release: Release & { at: number; }; records: PromotionRecords; now: number; }): Wait {
+export function waitOf({ release, records, now }: WaitOptions): Wait {
   const { id } = release;
   if (!Object.hasOwn(records.notes, id)) return { id, state: "unknown", why: "it has no GitHub Release to read a promotion record from" };
   const promotedAt = promotionTimeFrom(records.notes[id]);
@@ -106,7 +100,7 @@ export function waitOf({ release, records, now }: { release: Release & { at: num
  * @param options.records the PromotionRecords
  * @param options.now the time the reading is taken, in ms
  */
-function unpromotedWait({ release, records, now }: { release: Release & { at: number; }; records: PromotionRecords; now: number; }): Wait {
+function unpromotedWait({ release, records, now }: WaitOptions): Wait {
   const { id } = release;
   if (id === records.latest) return { id, state: "unknown", why: "`latest` names it and its Release records no time" };
   const order = records.latest === null ? 1 : versionOrder(id, records.latest);

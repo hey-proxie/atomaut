@@ -3,7 +3,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { DoctorLine } from "../after-merge/observe.ts";
-import { type DoctorRead, doctorRoute, sharedDoctor } from "./doctor-route.ts";
+import { doctorRoute, sharedDoctor } from "./doctor-route.ts";
+import type { DoctorRead } from "./doctor-route.types.ts";
 import { mcpRoutes } from "./mcp-routes.ts";
 
 const LINES: readonly DoctorLine[] = [{ name: "instance", ok: true, detail: "running", fix: null }, { name: "update lag", ok: false, detail: "behind", warning: true, fix: null }];
@@ -16,20 +17,20 @@ test("GET /api/doctor answers the lines, and a child that gave none is a 503 wit
 
 test("calls that overlap a running doctor wait for it, and a later call runs it again", async () => {
   let runs = 0;
-  let finish: (read: DoctorRead) => void = () => {};
-  const doctor = sharedDoctor(() => { runs += 1; return new Promise((done) => { finish = done; }); });
+  const runsOf = [Promise.withResolvers<DoctorRead>(), Promise.withResolvers<DoctorRead>()];
+  const doctor = sharedDoctor(() => { runs += 1; return runsOf[runs - 1]!.promise; });
   const both = Promise.all([doctor(), doctor()]);
-  finish({ lines: LINES });
+  runsOf[0]!.resolve({ lines: LINES });
   assert.deepEqual(await both, [{ lines: LINES }, { lines: LINES }]);
   assert.equal(runs, 1);
   const third = doctor();
-  finish({ lines: [] });
+  runsOf[1]!.resolve({ lines: [] });
   assert.deepEqual(await third, { lines: [] });
   assert.equal(runs, 2);
 });
 
 test("the board serves the doctor among the MCP routes, through the doctor it is given", async () => {
-  const deps = { source: {} as never, now: () => 0, codeHost: {} as never, repositories: async () => [], doctor: async () => ({ lines: LINES }) };
-  assert.deepEqual(await mcpRoutes(deps, { method: "GET", path: "/api/doctor", body: {} }), [200, { lines: LINES }]);
-  assert.equal(await mcpRoutes(deps, { method: "GET", path: "/api/settings/keys", body: {} }), undefined, "a board given no settings deps serves no setting route");
+  const dependencies = { source: {} as never, now: () => 0, codeHost: {} as never, repositories: async () => [], doctor: async () => ({ lines: LINES }) };
+  assert.deepEqual(await mcpRoutes(dependencies, { method: "GET", path: "/api/doctor", body: {} }), [200, { lines: LINES }]);
+  assert.equal(await mcpRoutes(dependencies, { method: "GET", path: "/api/settings/keys", body: {} }), undefined, "a board given no settings deps serves no setting route");
 });

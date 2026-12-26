@@ -34,9 +34,11 @@ import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { workGateSource } from "../lib/work-gate-source.ts";
 import type { CanaryState } from "../org-health/fleet-build-readings.ts";
+import { byText } from "../lib/by-text.ts";
+import type { CanaryLedgerOptions, DeclaredFlagKey, FlagSwitchReader, GateOrder, TrackerListing, TrackerRow } from "./flag-switch-ledger.types.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "flag-switch-ledger-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
@@ -71,7 +73,7 @@ test("(1) POSITIVE CONTROL: the registry finds the nine keys of the rows' open-c
   assert.equal(found.find((flag) => flag.key === "rows.autoUnpark")?.file, "src/queue/unpark-satisfied.ts");
   assert.equal(found.find((flag) => flag.key === "holds.recheck")?.name, "RECHECK_FLAG", "agent-org#1187: the flag the digest listed as flag-without-a-switch is found by its constant");
   assert.equal(found.find((flag) => flag.key === "prune.holdOpenPr")?.name, "OPEN_PR_HOLD_FLAG", "agent-org#1221: the flag the digest listed as flag-without-a-switch is found by its constant");
-  assert.ok(!keys.some((key) => key.startsWith("--")), "a CLI flag constant (`--decision`) is not a switch");
+  assert.ok(keys.every((key) => !key.startsWith("--")), "a CLI flag constant (`--decision`) is not a switch");
 });
 
 test("(1) the walk takes `.ts` and `.mjs`, skips tests, fixtures and node_modules, and reads one key declared twice as one flag", () => {
@@ -116,24 +118,26 @@ test("(2) both declared shapes decide a flag: nested (host.json) and flat dotted
 });
 
 test("(2) FLAGS_WITH_ANOTHER_HOME is exactly the flags `machinery:flag` switches, and every key in it is a flag the code ships", () => {
-  assert.deepEqual(Object.keys(FLAGS_WITH_ANOTHER_HOME).sort(), [...FLAG_REGISTRY].sort(), "a fourth machinery flag is a change to the map, here, and not a silent gap");
-  const shipped = (discoverFlags() ?? []).map((flag) => flag.key);
+  assert.deepEqual(Object.keys(FLAGS_WITH_ANOTHER_HOME).toSorted(byText), [...FLAG_REGISTRY].toSorted(byText), "a fourth machinery flag is a change to the map, here, and not a silent gap");
+  const shipped = new Set((discoverFlags() ?? []).map((flag) => flag.key));
   for (const [key, reason] of Object.entries(FLAGS_WITH_ANOTHER_HOME)) {
-    assert.ok(shipped.includes(key), `${key} is shipped, so the entry is not stale`);
+    assert.ok(shipped.has(key), `${key} is shipped, so the entry is not stale`);
     assert.notEqual(reason.trim(), "", `${key} names its reason`);
   }
 });
 
 /** A tool tree holding the two flags below, and a project whose declarations the cases vary. */
 const TOOL = tree("tool", { "src/m.ts": 'export const HAIKU_BRIEF_FLAG = "workers.haikuBrief";\nexport const AUTO_UNPARK_FLAG = "rows.autoUnpark";\nexport const CHAIN_WAIT_FLAG = "queue.chainWaitWake";\n' });
-const merge = (flag: { key: string; }) => ({ mergedAt: flag.key === "rows.autoUnpark" ? "2026-10-12T08:01:58+00:00" : "2026-10-11T18:46:01+00:00", pr: flag.key === "rows.autoUnpark" ? 1118 : 1022 });
+const merge = (flag: DeclaredFlagKey) => ({ mergedAt: flag.key === "rows.autoUnpark" ? "2026-10-12T08:01:58+00:00" : "2026-10-11T18:46:01+00:00", pr: flag.key === "rows.autoUnpark" ? 1118 : 1022 });
 const NOW = Date.parse("2026-10-13T12:00:00Z");
 /**
  * A canary state that carries every canary-homed flag, off, so the canary half counts none.
  * @param names the canary-homed flag keys it carries, all of them by default
  */
 function canaryDecided(names: readonly string[] = Object.keys(FLAGS_WITH_ANOTHER_HOME)): CanaryState {
-  return names.reduce((state, name) => withMachineryFlag(state, { name, on: false }), emptyCanaryState());
+  let state = emptyCanaryState();
+  for (const name of names) state = withMachineryFlag(state, { name, on: false });
+  return state;
 }
 const DECIDED = { canary: () => canaryDecided(), openRows: [], now: NOW };
 
@@ -164,9 +168,9 @@ test("(3) a declaration that cannot be read is UNKNOWN and never a list, and so 
 test("(3) the real tree against a declaration that sets nothing names the flags the row lists, and against one that sets them all names none", () => {
   const nothing = readFlagLedger({ ...DECIDED, ...project("real-nothing", { "project.json": "{}", "host.json": "{}" }), merge: () => ({ mergedAt: null, pr: null }) });
   assert.ok(!("unknown" in nothing));
-  const keys = nothing.unset.map((flag) => flag.key);
-  for (const key of ["workers.haikuBrief", "workers.orchestratorOneShot", "rows.specLint"]) assert.ok(keys.includes(key), `${key} is counted`);
-  for (const key of Object.keys(FLAGS_WITH_ANOTHER_HOME)) assert.ok(!keys.includes(key), `${key} is not`);
+  const keys = new Set(nothing.unset.map((flag) => flag.key));
+  for (const key of ["workers.haikuBrief", "workers.orchestratorOneShot", "rows.specLint"]) assert.ok(keys.has(key), `${key} is counted`);
+  for (const key of Object.keys(FLAGS_WITH_ANOTHER_HOME)) assert.ok(!keys.has(key), `${key} is not`);
   const all = Object.fromEntries((discoverFlags() ?? []).map((flag) => [flag.key, false]));
   const decided = readFlagLedger({ ...DECIDED, ...project("real-all", { "project.json": "{}", "decisions.json": JSON.stringify(all), "host.json": "{}" }), merge: () => ({ mergedAt: null, pr: null }) });
   assert.ok(!("unknown" in decided));
@@ -174,26 +178,26 @@ test("(3) the real tree against a declaration that sets nothing names the flags 
 });
 
 test("(4) the merge date is the first-parent merge that added the key, with its pull request, and not the branch commit under it", () => {
-  const repo = mkdtempSync(join(SCRATCH, "git-"));
-  const git = (when: string, ...args: string[]) => execFileSync("git", args, { cwd: repo, encoding: "utf8", env: sandboxGitEnv({ GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid",
+  const repository = mkdtempSync(join(SCRATCH, "git-"));
+  const git = (when: string, ...commandArguments: string[]) => execFileSync("git", commandArguments, { cwd: repository, encoding: "utf8", env: sandboxGitEnvironment({ GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid",
     GIT_AUTHOR_DATE: when, GIT_COMMITTER_DATE: when, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null" }) });
   git("2026-10-01T00:00:00+0000", "init", "-q", "-b", "main");
-  mkdirSync(join(repo, "src"));
-  writeFileSync(join(repo, "src/f.ts"), "export const OTHER = 1;\n");
+  mkdirSync(join(repository, "src"));
+  writeFileSync(join(repository, "src/f.ts"), "export const OTHER = 1;\n");
   git("2026-10-01T00:00:00+0000", "add", ".");
   git("2026-10-01T00:00:00+0000", "commit", "-q", "-m", "first");
   git("2026-10-02T00:00:00+0000", "checkout", "-q", "-b", "agent/the-flag");
-  writeFileSync(join(repo, "src/f.ts"), 'export const OTHER = 1;\nexport const NEW_FLAG = "rows.newThing";\n');
+  writeFileSync(join(repository, "src/f.ts"), 'export const OTHER = 1;\nexport const NEW_FLAG = "rows.newThing";\n');
   git("2026-10-02T00:00:00+0000", "commit", "-q", "-am", "add the flag");
   git("2026-10-03T00:00:00+0000", "checkout", "-q", "main");
-  writeFileSync(join(repo, "src/g.ts"), "export const UNRELATED = 1;\n");
+  writeFileSync(join(repository, "src/g.ts"), "export const UNRELATED = 1;\n");
   git("2026-10-03T00:00:00+0000", "add", ".");
   git("2026-10-03T00:00:00+0000", "commit", "-q", "-m", "unrelated");
   git("2026-10-12T08:00:00+0000", "merge", "-q", "--no-ff", "agent/the-flag", "-m", "Merge pull request #42 from a11ign/agent/the-flag");
-  writeFileSync(join(repo, "src/f.ts"), 'export const OTHER = 1;\nexport const NEW_FLAG = "rows.newThing"; // reworded\n');
+  writeFileSync(join(repository, "src/f.ts"), 'export const OTHER = 1;\nexport const NEW_FLAG = "rows.newThing"; // reworded\n');
   git("2026-10-13T00:00:00+0000", "commit", "-q", "-am", "reword");
-  assert.deepEqual(mergeOf(FLAG("NEW_FLAG", "rows.newThing", "src/f.ts"), { toolRoot: repo }), { mergedAt: "2026-10-12T08:00:00Z", pr: 42 });
-  assert.deepEqual(mergeOf(FLAG("NEW_FLAG", "rows.noSuchKey", "src/f.ts"), { toolRoot: repo }), { mergedAt: null, pr: null }, "a key history never held is no date, not a wrong one");
+  assert.deepEqual(mergeOf(FLAG("NEW_FLAG", "rows.newThing", "src/f.ts"), { toolRoot: repository }), { mergedAt: "2026-10-12T08:00:00Z", pr: 42 });
+  assert.deepEqual(mergeOf(FLAG("NEW_FLAG", "rows.noSuchKey", "src/f.ts"), { toolRoot: repository }), { mergedAt: null, pr: null }, "a key history never held is no date, not a wrong one");
   assert.deepEqual(mergeOf(FLAG("NEW_FLAG", "rows.newThing", "src/f.ts"), { toolRoot: join(SCRATCH, "not-a-repository") }), { mergedAt: null, pr: null }, "no history (an installed tool) is no date, and the flag is still counted");
   assert.deepEqual(mergeOf(FLAG("X", "rows.x"), { run: () => { throw new Error("git is not here"); } }), { mergedAt: null, pr: null });
 });
@@ -220,21 +224,22 @@ test("(5) the reading: unknown is never clear, a decided set is clear, and an un
   assert.equal(tripped.discriminator, `${signal}@2026-10-12:rows.autoUnpark,workers.haikuBrief`);
 });
 
+const readOrders = (now: number, ledger: unknown) => orgHealthOrders(orgHealthReadings({ ...FACTS, now, flagSwitches: ledger as never })).filter((order) => order.subject === SIGNALS.FLAG_WITHOUT_SWITCH);
+
 test("(5) the order goes to product-manager and ceo, names the keys, is the same all day and a new one the next day", () => {
-  const read = (now: number, ledger: unknown) => orgHealthOrders(orgHealthReadings({ ...FACTS, now, flagSwitches: ledger as never })).filter((order) => order.subject === SIGNALS.FLAG_WITHOUT_SWITCH);
-  const morning = read(Date.parse("2026-10-12T09:30:00Z"), UNSET);
+  const morning = readOrders(Date.parse("2026-10-12T09:30:00Z"), UNSET);
   assert.deepEqual(morning.map((order) => order.session), ["product-manager", "ceo"], "the first reader and then ceo, who takes every signal");
   assert.match(morning[0].prompt, /`rows\.autoUnpark`/);
   assert.match(morning[0].prompt, /a11ign#928/, "the remedy names the chairman's rule");
   assert.doesNotMatch(morning[0].prompt, /undefined/);
-  const evening = read(Date.parse("2026-10-12T21:00:00Z"), UNSET);
+  const evening = readOrders(Date.parse("2026-10-12T21:00:00Z"), UNSET);
   assert.deepEqual(evening.map((order) => order.causeKey), morning.map((order) => order.causeKey), "the same set on the same day is one order however many ticks it lasts");
-  const nextDay = read(Date.parse("2026-10-13T00:30:00Z"), UNSET);
+  const nextDay = readOrders(Date.parse("2026-10-13T00:30:00Z"), UNSET);
   assert.notEqual(nextDay[0].causeKey, morning[0].causeKey, "and the next day names it again: once a day");
-  const grown = read(Date.parse("2026-10-12T21:00:00Z"), { ...UNSET, unset: [...UNSET.unset, { name: "B_FLAG", key: "rows.b", file: "src/b.ts", mergedAt: null, pr: null }] });
+  const grown = readOrders(Date.parse("2026-10-12T21:00:00Z"), { ...UNSET, unset: [...UNSET.unset, { name: "B_FLAG", key: "rows.b", file: "src/b.ts", mergedAt: null, pr: null }] });
   assert.notEqual(grown[0].causeKey, morning[0].causeKey, "a flag shipped that day is a new order that day");
-  assert.deepEqual(read(Date.parse("2026-10-12T09:30:00Z"), { shipped: 8, unset: [] }), [], "nothing unset, no order");
-  assert.deepEqual(read(Date.parse("2026-10-12T09:30:00Z"), undefined), [], "a caller that does not ask adds no reading");
+  assert.deepEqual(readOrders(Date.parse("2026-10-12T09:30:00Z"), { shipped: 8, unset: [] }), [], "nothing unset, no order");
+  assert.deepEqual(readOrders(Date.parse("2026-10-12T09:30:00Z"), undefined), [], "a caller that does not ask adds no reading");
 });
 
 test("(5) the class is declared in the suppression table, as a digest: it has a first reader, so `ceo` reading it again is a turn and not a decision", () => {
@@ -242,18 +247,17 @@ test("(5) the class is declared in the suppression table, as a digest: it has a 
   assert.equal(ORG_HEALTH_CLASSES[SIGNALS.FLAG_WITHOUT_SWITCH].severity, "digest");
 });
 
-type Order = { subject: string; session: string; prompt: string; causeKey: string; };
-const decideArgs = { prs: [], required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
+const decideArguments = { prs: [], required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
 /**
  * One gate tick with every other read stubbed.
  * @param readFlagSwitches the flag-switch reader, left out of the options when the caller does not ask
- * @param now the instant the tick reads at
  */
-function gateTick(readFlagSwitches?: () => unknown, now = Date.parse("2026-10-12T09:30:00Z")) {
+function gateTick(readFlagSwitches?: FlagSwitchReader) {
+  const now = Date.parse("2026-10-12T09:30:00Z");
   const said: string[] = [];
-  const orders = orgHealthNow({ prsRead: [], readyRead: [], openRowsRead: [], decideArgs, decided: [] } as never,
-    { now, lastMergedAt: () => now, readCaptures: () => undefined, readLabJobs: () => [], log: (line: string) => said.push(line), teamAccess: () => undefined, readCopies: () => null, readRefusals: () => [],
-      readWaits: () => ({ facts: new Map(), stale: [], bare: [], manual: 0 }), ...(readFlagSwitches && { readFlagSwitches }) } as never) as Order[];
+  const orders = orgHealthNow({ prsRead: [], readyRead: [], openRowsRead: [], decideArgs: decideArguments, decided: [] } as never,
+    { now, lastMergedAt: () => now, readCaptures: () => undefined, readLabJobs: () => [], log: (line: string) => { said.push(line); }, teamAccess: () => undefined, readCopies: () => null, readRefusals: () => [],
+      readWaits: () => ({ facts: new Map(), stale: [], bare: [], manual: 0 }), ...(readFlagSwitches && { readFlagSwitches }) } as never) as GateOrder[];
   return { orders: orders.filter((order) => order.subject === SIGNALS.FLAG_WITHOUT_SWITCH), said };
 }
 
@@ -278,13 +282,12 @@ test("(6) WIRING: the gate's call site hands `orgHealthNow` the real reader, so 
 
 const PACING_TREE = tree("canary", { "src/g.ts": 'export const PACING_FLAG = "gate.graphqlPacing";\n' });
 const pacingMergedHoursAgo = (hours: number | null) => () => ({ mergedAt: hours === null ? null : new Date(NOW - hours * 3_600_000).toISOString(), pr: 1240 });
-type Row = { title: string; body: string; labels: { name: string; }[]; };
-const named = (labels: string[], title = "switch row", body = ""): Row => ({ title, body, labels: labels.map((name) => ({ name })) });
+const named = (labels: string[], title = "switch row", body = ""): TrackerRow => ({ title, body, labels: labels.map((name) => ({ name })) });
 /**
  * The count of canary findings a case reads, and a throw when the read was unknown (every case that counts expects a read).
- * @param args the state, open rows and merge age the case gives
+ * @param options the state, open rows and merge age the case gives
  */
-const absent = (args: Parameters<typeof canaryLedger>[0]) => { const answer = canaryLedger(args); if ("unknown" in answer) throw new Error(answer.unknown); return answer.canaryAbsent?.length; };
+const absent = (options: Parameters<typeof canaryLedger>[0]) => { const answer = canaryLedger(options); if ("unknown" in answer) throw new Error(answer.unknown); return answer.canaryAbsent?.length; };
 /**
  * The gate's canary half on the one shipped canary-homed flag, `gate.graphqlPacing`. A flag homed in the canary state is counted by its absence from machinery-canary.json two hours after its merge, not by a declaration.
  * @param given the state, the open rows and the merge age the case gives
@@ -292,7 +295,7 @@ const absent = (args: Parameters<typeof canaryLedger>[0]) => { const answer = ca
  * @param given.openRows the open rows of the home tracker, or null when they were not read
  * @param given.hours the hours since the flag's merge, or null when git did not say
  */
-function canaryLedger({ state = emptyCanaryState(), openRows = [] as Row[] | null, hours = 3 }: { state?: CanaryState | { unknown: string; }; openRows?: Row[] | null; hours?: number | null; } = {}) {
+function canaryLedger({ state = emptyCanaryState(), openRows = [] as TrackerRow[] | null, hours = 3 }: CanaryLedgerOptions = {}) {
   return readFlagLedger({ toolRoot: PACING_TREE, ...project(`canary-${hours}`, { "project.json": "{}", "host.json": "{}" }), canary: () => state, openRows, now: NOW, merge: pacingMergedHoursAgo(hours) });
 }
 
@@ -344,22 +347,24 @@ test("(7) agent-org#1324: a flag merged less than two hours before the read is n
   assert.equal(absent({ state: on, hours: 3 }), 0, "present as on is a decision");
 });
 
+const ageMs = (ago: number) => readFlagLedger({ toolRoot: PACING_TREE, ...project("canary-boundary", { "project.json": "{}", "host.json": "{}" }), canary: () => emptyCanaryState(), openRows: [], now: NOW, merge: () => ({ mergedAt: new Date(NOW - ago).toISOString(), pr: 1240 }) });
+
 test("(7) agent-org#1324: the two-hour line is exact, so a flag merged exactly two hours before the read is not yet past it, and a second more is (break: `>` to `>=` -- the first case goes red)", () => {
-  const ageMs = (ago: number) => readFlagLedger({ toolRoot: PACING_TREE, ...project("canary-boundary", { "project.json": "{}", "host.json": "{}" }), canary: () => emptyCanaryState(), openRows: [], now: NOW, merge: () => ({ mergedAt: new Date(NOW - ago).toISOString(), pr: 1240 }) });
   const count = (answer: ReturnType<typeof ageMs>) => { if ("unknown" in answer) throw new Error(answer.unknown); return answer.canaryAbsent?.length; };
   assert.equal(count(ageMs(CANARY_ABSENT_MS)), 0, "exactly two hours: not more than two hours, so not yet owed");
   assert.equal(count(ageMs(CANARY_ABSENT_MS + 1000)), 1, "CONTROL: one second past the line is counted");
 });
 
+const readOwedRows = (openRows: TrackerRow[] | null) => readFlagSwitchesFor(openRows, { toolRoot: PACING_TREE, ...project("canary-thunk", { "project.json": "{}", "host.json": "{}" }), canary: () => emptyCanaryState(), now: NOW, merge: pacingMergedHoursAgo(3) })();
+
 test("(7) agent-org#1324: the gate's read hands the ledger the open rows it read, so an owed row it names is not counted and a row set that was not read is UNKNOWN (break: the helper drops `openRows` -- the first case goes red)", () => {
-  const read = (openRows: Row[] | null) => readFlagSwitchesFor(openRows, { toolRoot: PACING_TREE, ...project("canary-thunk", { "project.json": "{}", "host.json": "{}" }), canary: () => emptyCanaryState(), now: NOW, merge: pacingMergedHoursAgo(3) })();
-  const owed = read([named(["ready"], "gate.graphqlPacing: switch it")]);
+  const owed = readOwedRows([named(["ready"], "gate.graphqlPacing: switch it")]);
   assert.ok(!("unknown" in owed), "the owed row is read");
   assert.equal(owed.canaryAbsent?.length, 0, "a named owed row is not counted");
-  const bare = read([]);
+  const bare = readOwedRows([]);
   assert.ok(!("unknown" in bare), "no rows is a read");
   assert.equal(bare.canaryAbsent?.length, 1, "CONTROL: with no row naming the flag, it is counted");
-  assert.ok("unknown" in read(null), "a row set that was not read is UNKNOWN for a flag past its window");
+  assert.ok("unknown" in readOwedRows(null), "a row set that was not read is UNKNOWN for a flag past its window");
 });
 
 test("(7) agent-org#1324: an unreadable canary state is UNKNOWN, a missing one is empty, and a read of the open rows that did not happen is UNKNOWN when a flag is past its window", () => {
@@ -385,7 +390,7 @@ const OTHER_TRACKER = project("other-tracker", { "project.json": JSON.stringify(
  * @param given.openRows the open rows of the home tracker, or null when they were not read
  * @param given.hours the hours since the flag's merge
  */
-function otherLedger(lists: Record<string, Row[] | { refused: string; }>, { openRows = [] as Row[] | null, hours = 3 } = {}) {
+function otherLedger(lists: Record<string, TrackerListing>, { openRows = [] as TrackerRow[] | null, hours = 3 } = {}) {
   const { asked, listOwed } = otherLists(lists);
   const answer = readFlagLedger({ toolRoot: PACING_TREE, ...OTHER_TRACKER, canary: () => emptyCanaryState(), openRows, now: NOW, merge: pacingMergedHoursAgo(hours), listOwed });
   return { answer, asked };
@@ -394,12 +399,12 @@ function otherLedger(lists: Record<string, Row[] | { refused: string; }>, { open
  * A fake `gh` list: the rows a `repo label` pair holds, `{ refused }` for a refused list. A pair the case does not name holds no rows. Records every pair asked for.
  * @param lists the rows or the refusal of each pair the case names
  */
-function otherLists(lists: Record<string, Row[] | { refused: string; }>) {
+function otherLists(lists: Record<string, TrackerListing>) {
   const asked: string[] = [];
-  const listOwed = (repo: string, label: string) => {
-    const pair = `${repo} ${label}`;
+  const listOwed = (repository: string, label: string) => {
+    const pair = `${repository} ${label}`;
     asked.push(pair);
-    return pair in lists ? lists[pair] : [];
+    return Object.hasOwn(lists, pair) ? lists[pair] : [];
   };
   return { asked, listOwed };
 }
@@ -425,8 +430,10 @@ test("(8) agent-org#1372 POSITIVE CONTROL: a flag whose only owed row is in anot
 
 test("(8) agent-org#1372 CONTROL: no owed row anywhere still counts; a row of another tracker in a state not owed its switch does not clear it", () => {
   assert.equal(absentCount(otherLedger({}).answer), 1, "CONTROL: every other tracker holds no owed row, so the flag is counted");
-  assert.equal(absentCount(otherLedger({ "a11ign/agent-org ready": [named(["done"], "gate.graphqlPacing: switch it")] }).answer), 1, "a done row does not name an owed switch");
-  assert.equal(absentCount(otherLedger({ "a11ign/agent-org ready": [named(["ready"], "gate.graphqlPacingWindow: switch it")] }).answer), 1, "the key is matched whole, in another tracker too");
+  const doneOnly = otherLedger({ "a11ign/agent-org ready": [named(["done"], "gate.graphqlPacing: switch it")] }).answer;
+  assert.equal(absentCount(doneOnly), 1, "a done row does not name an owed switch");
+  const wholeKey = otherLedger({ "a11ign/agent-org ready": [named(["ready"], "gate.graphqlPacingWindow: switch it")] }).answer;
+  assert.equal(absentCount(wholeKey), 1, "the key is matched whole, in another tracker too");
 });
 
 test("(8) agent-org#1372: a refused list of another tracker is UNKNOWN, never a clean list, and the other trackers are not asked for a flag the home rows name or one not past its window", () => {
@@ -445,11 +452,12 @@ test("a refused owed-rows read names its cause (agent-org#1700): the unknown car
   assert.deepEqual(owedRowsOf(["a11ign/agent-org"], () => []), [], "CONTROL: a list that returns no rows yields no unknown");
 });
 
+const answeredRun = () => JSON.stringify({ data: { repository: { issues: { nodes: [{ title: "t", body: "b", labels: { nodes: [{ name: "ready" }] } }], pageInfo: { hasNextPage: false } } } } });
+
 test("liveOwedRows converts the thrown error to its first line through the real read (agent-org#1700): a refused read is `{ refused }`, and an answered read is its rows", () => {
   const cause = "Could not resolve to a Repository with the name 'a11ign/agent-org'.";
   const refusedRun = () => { throw new Error(`${cause}\nthe second line names nothing the tick needs`); };
   assert.deepEqual(ledger.liveOwedRows("a11ign/agent-org", "ready", refusedRun), { refused: cause }, "a refused read names the first line of the thrown error, and only that");
-  const answeredRun = () => JSON.stringify({ data: { repository: { issues: { nodes: [{ title: "t", body: "b", labels: { nodes: [{ name: "ready" }] } }], pageInfo: { hasNextPage: false } } } } });
   assert.deepEqual(ledger.liveOwedRows("a11ign/agent-org", "ready", answeredRun), [{ title: "t", body: "b", labels: [{ name: "ready" }] }], "CONTROL: an answered read is rows, so a producer that always refuses goes red");
 });
 

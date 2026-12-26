@@ -1,9 +1,10 @@
 import { test } from "node:test";
-import assert from "node:assert/strict";
-import type { BoardSignal } from "../board-signals/store.ts";
-import type { RunEvent } from "../queue/run-log.ts";
-import { explainedBy, pullLastEvent, pullStall, runLastEvent, runStall, type PullEvents, type StallReads, type StallTimeouts } from "./detect.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
+import { pullLastEvent, pullStall, runLastEvent, runStall, isExplainedBy } from "./detect.ts";
 import { HOUR, hostTime, MINUTE, NOW, queueOf, queuedEvent, queueWith, roundEvent, run } from "./stall-cases.test.support.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
+import type { PullEvents, StallOverrides, StallReads } from "./detect.types.ts";
+import assert from "node:assert/strict";
 
 const TIMEOUTS = { run: 3, pull: 3 };
 const NO_PULLS: PullEvents = new Map();
@@ -24,7 +25,7 @@ const readsOf = (queue: ReturnType<typeof queueOf>, over: Partial<Pick<StallRead
  * @param over.pulls the last event of each pull request
  * @param over.timeouts the hours of each kind
  */
-const signalOf = (queue: ReturnType<typeof queueOf>, key: string, over: { pulls?: PullEvents; timeouts?: StallTimeouts } = {}): BoardSignal | null | "unknown" => {
+const signalOf = (queue: ReturnType<typeof queueOf>, key: string, over: StallOverrides = {}): BoardSignal | null | "unknown" => {
   const reading = runStall(queue.entries.find(({ ticket }) => ticket.key === key)!, readsOf(queue, over));
   return reading === "unknown" ? reading : reading.signal;
 };
@@ -42,16 +43,20 @@ test("A11-552: a run whose last event is 2 h old is not listed, and one exactly 
   const queue = queueOf([run("A11-2", "queued", { queuedAt: NOW - 2 * HOUR }), run("A11-3", "queued", { queuedAt: NOW - 3 * HOUR })], { "A11-2": [queuedEvent(2 * HOUR)] });
   assert.equal(signalOf(queue, "A11-2"), null);
   assert.equal(signalOf(queue, "A11-3"), null, "longer than the timeout, not as long");
-  assert.notEqual(signalOf(queueOf([run("A11-3", "queued", { queuedAt: NOW - 3 * HOUR - MINUTE })]), "A11-3"), null);
+  const later = queueOf([run("A11-3", "queued", { queuedAt: NOW - 3 * HOUR - MINUTE })]);
+  assert.notEqual(signalOf(later, "A11-3"), null);
 });
 
 test("A11-552: the stall is counted from the newest event, whatever the log says: a started run, a working note and a resume prompt each move it", () => {
   const stale = { queuedAt: NOW - 9 * HOUR };
-  assert.notEqual(signalOf(queueOf([run("A11-4", "running", { ...stale, idleSince: NOW - 9 * HOUR })], { "A11-4": [roundEvent(8 * HOUR)] }), "A11-4"), null);
+  const running = queueOf([run("A11-4", "running", { ...stale, idleSince: NOW - 9 * HOUR })], { "A11-4": [roundEvent(8 * HOUR)] });
+  assert.notEqual(signalOf(running, "A11-4"), null);
   for (const [what, fields] of [["startedAt", { startedAt: NOW - HOUR }], ["working.at", { working: { reason: "x", at: NOW - HOUR } }], ["resume.at", { resume: { at: NOW - HOUR, after: "idle" } }]] as const) {
-    assert.equal(signalOf(queueOf([run("A11-4", "running", { ...stale, idleSince: NOW - 9 * HOUR, ...fields })], { "A11-4": [roundEvent(8 * HOUR)] }), "A11-4"), null, what);
+    const resumed = queueOf([run("A11-4", "running", { ...stale, idleSince: NOW - 9 * HOUR, ...fields })], { "A11-4": [roundEvent(8 * HOUR)] });
+    assert.equal(signalOf(resumed, "A11-4"), null, what);
   }
-  assert.equal(signalOf(queueOf([run("A11-4", "running", { ...stale, idleSince: NOW - 9 * HOUR })], { "A11-4": [roundEvent(8 * HOUR), roundEvent(HOUR)] }), "A11-4"), null, "the log's last event is its newest");
+  const newest = queueOf([run("A11-4", "running", { ...stale, idleSince: NOW - 9 * HOUR })], { "A11-4": [roundEvent(8 * HOUR), roundEvent(HOUR)] });
+  assert.equal(signalOf(newest, "A11-4"), null, "the log's last event is its newest");
 });
 
 test("A11-552: a running run with no idleSince is busy, and is not listed whatever its log; with idleSince 4 h ago it is listed from then", () => {
@@ -59,7 +64,8 @@ test("A11-552: a running run with no idleSince is busy, and is not listed whatev
   const busy = queueOf([run("A11-5", "running", { startedAt: NOW - 6 * HOUR })], log);
   assert.equal(signalOf(busy, "A11-5"), null);
   assert.equal(runLastEvent(busy.entries[0], readsOf(busy))?.what, "pane active");
-  assert.deepEqual(signalOf(queueOf([run("A11-5", "running", { startedAt: NOW - 6 * HOUR, idleSince: NOW - 4 * HOUR })], log), "A11-5"), {
+  const idle = queueOf([run("A11-5", "running", { startedAt: NOW - 6 * HOUR, idleSince: NOW - 4 * HOUR })], log);
+  assert.deepEqual(signalOf(idle, "A11-5"), {
     kind: "stalled", key: "A11-5", target: "A11-5", since: NOW - 4 * HOUR, reason: "A11-5 has had no new event for 4 h 0 min (stall timeout 3 h): last pane active at 08:00Z",
     act: "pane(key: \"A11-5\") shows where it sits; respond(key: \"A11-5\") to nudge it, or stop it",
   });
@@ -102,7 +108,8 @@ test("HEY-113: a queued run held by the reservation of an older queued run is no
   const files = { paths: ["src/a.ts"], repos: ["a11ign/agent-org"], plannedRepo: "a11ign/agent-org" };
   const waiting = run("A11-W", "queued", { queuedAt: NOW - 5 * HOUR, ...files });
   const reserving = run("A11-H", "queued", { queuedAt: NOW - 6 * HOUR, reservedSince: NOW - 4 * HOUR, ...files });
-  assert.equal(signalOf(queueOf([waiting, reserving], { "A11-H": [roundEvent(10 * MINUTE)] }), "A11-W"), null, "the reserving run moved");
+  const moved = queueOf([waiting, reserving], { "A11-H": [roundEvent(10 * MINUTE)] });
+  assert.equal(signalOf(moved, "A11-W"), null, "the reserving run moved");
   const live = run("A11-L", "running", { startedAt: NOW - 6 * HOUR, ...files });
   const behindLive = queueOf([waiting, reserving, live], { "A11-H": [queuedEvent(6 * HOUR)], "A11-L": [roundEvent(10 * MINUTE)] });
   assert.equal(signalOf(behindLive, "A11-W"), null, "the reserving run waits behind a run that moves");
@@ -143,24 +150,29 @@ test("A11-552: a queued run the board holds on purpose, paused or with every slo
   const free = queueOf([waiting, ...busy]);
   assert.notEqual(signalOf(free, "A11-Q"), null, "one slot of 3 is free");
   assert.equal(signalOf(queueWith(free, { max: 2 }), "A11-Q"), null, "both slots are taken");
-  assert.equal(signalOf(queueWith(queueOf([waiting]), { paused: true }), "A11-Q"), null, "the board is paused");
-  assert.notEqual(signalOf(queueWith(queueOf([waiting, run("A11-F", "finished")]), { max: 1 }), "A11-Q"), null, "a finished run holds no slot");
+  const paused = queueWith(queueOf([waiting]), { paused: true });
+  assert.equal(signalOf(paused, "A11-Q"), null, "the board is paused");
+  const finishedHolds = queueWith(queueOf([waiting, run("A11-F", "finished")]), { max: 1 });
+  assert.notEqual(signalOf(finishedHolds, "A11-Q"), null, "a finished run holds no slot");
 });
 
 test("A11-552: a run that is finished is no target, and the timeout of each kind is its own", () => {
-  assert.equal(signalOf(queueOf([run("A11-8", "finished", { queuedAt: NOW - 9 * HOUR })]), "A11-8"), null);
+  const finishedOnly = queueOf([run("A11-8", "finished", { queuedAt: NOW - 9 * HOUR })]);
+  assert.equal(signalOf(finishedOnly, "A11-8"), null);
   const queue = queueOf([run("A11-9", "queued", { queuedAt: NOW - 4 * HOUR })]);
   assert.equal(signalOf(queue, "A11-9", { timeouts: { run: 5, pull: 1 } }), null, "the pull timeout does not move a run");
   assert.notEqual(signalOf(queue, "A11-9", { timeouts: { run: 1.5, pull: 9 } }), null);
   assert.match((signalOf(queue, "A11-9", { timeouts: { run: 1.5, pull: 9 } }) as unknown as BoardSignal).reason, /\(stall timeout 1\.5 h\)/);
 });
 
+/** The last event of a run that holds `event` in its log, named as the board names it. */
+const words = (event: RunEvent): string | undefined => {
+  const queue = queueOf([run("A11-10", "queued")], { "A11-10": [event] });
+  return runLastEvent(queue.entries[0], readsOf(queue))?.what;
+};
+
 test("A11-552: the last event of a run is named by its log event's kind and its cause or pull request", () => {
   const url = "https://github.com/a11ign/agent-org/pull/12";
-  const words = (event: RunEvent) => {
-    const queue = queueOf([run("A11-10", "queued")], { "A11-10": [event] });
-    return runLastEvent(queue.entries[0], readsOf(queue))?.what;
-  };
   assert.equal(words(roundEvent(HOUR)), "round (feedback)");
   assert.equal(words({ kind: "pr-opened", url, at: NOW - HOUR }), "pr-opened a11ign/agent-org #12");
   assert.equal(words({ kind: "requeued", why: "retry", at: NOW - HOUR }), "requeued (retry)");
@@ -188,16 +200,18 @@ test("A11-552: a pull request no ticket holds, 5 h without an event, is listed w
   assert.equal(pullStall({ url: URL5, key: null, last: { at: NOW - 2 * HOUR, what: "x" } }, LIMIT), null);
 });
 
+/** A ticketless pull or other item that names `over` in its fields. */
+const other = (over: Record<string, unknown>) => ({ kind: "ticketless-pull", key: null, reason: "x", ...over });
+
 test("A11-552: another item explains a stall of its target: a pull request by its target or its label, a run by its key, and a stall never explains a stall", () => {
-  const other = (over: Record<string, unknown>) => ({ kind: "ticketless-pull", key: null, reason: "x", ...over });
-  assert.equal(explainedBy(URL5, [other({ target: URL5 })]), true);
-  assert.equal(explainedBy(URL5, [other({ kind: "approval-not-covering-head", reason: "a11ign/a11ign #5755 approved at abc" })]), true);
-  assert.equal(explainedBy(URL5, [other({ reason: "a11ign/a11ign #57551 is red" })]), false, "#57551 is another pull request");
-  assert.equal(explainedBy(URL5, [other({ reason: "other/repo #5755 is red" })]), false);
-  assert.equal(explainedBy("A11-1", [other({ kind: "needs-you", key: "A11-1" })]), true);
-  assert.equal(explainedBy("A11-1", [other({ kind: "needs-you", key: "A11-2" })]), false);
-  assert.equal(explainedBy("A11-1", [other({ kind: "stalled", key: "A11-1" })]), false);
-  assert.equal(explainedBy(URL5, []), false);
+  assert.equal(isExplainedBy(URL5, [other({ target: URL5 })]), true);
+  assert.equal(isExplainedBy(URL5, [other({ kind: "approval-not-covering-head", reason: "a11ign/a11ign #5755 approved at abc" })]), true);
+  assert.equal(isExplainedBy(URL5, [other({ reason: "a11ign/a11ign #57551 is red" })]), false, "#57551 is another pull request");
+  assert.equal(isExplainedBy(URL5, [other({ reason: "other/repo #5755 is red" })]), false);
+  assert.equal(isExplainedBy("A11-1", [other({ kind: "needs-you", key: "A11-1" })]), true);
+  assert.equal(isExplainedBy("A11-1", [other({ kind: "needs-you", key: "A11-2" })]), false);
+  assert.equal(isExplainedBy("A11-1", [other({ kind: "stalled", key: "A11-1" })]), false);
+  assert.equal(isExplainedBy(URL5, []), false);
 });
 
 const PASS_PULL = "https://github.com/a11ign/a/pull/8";

@@ -4,8 +4,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { COMMANDS } from "../../commands.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { main, reloadService, restartService, runAutoUpdateNow, SERVICE_NAMES, ServiceRefusal, startService, stopService, unitFor, type RunResult, type ServiceDeps, type ServiceName } from "../service.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { main, reloadService, restartService, runAutoUpdateNow, SERVICE_NAMES, ServiceRefusal, startService, stopService, unitFor, type RunResult, type ServiceDependencies, type ServiceName } from "../service.ts";
+import type { LaunchdStandIn } from "./service-launchd.types.ts";
 
 const done = (stdout = ""): RunResult => ({ status: 0, stdout, stderr: "" });
 /** What launchctl says when the label is not in the domain. It answers a bootout 113 too when a print found the label just before it went. */
@@ -15,14 +16,6 @@ const BOOTSTRAP_5: RunResult = { status: 5, stdout: "", stderr: "Bootstrap faile
 const LABEL = "io.github.atomaut.instance";
 const TARGET = `gui/501/${LABEL}`;
 
-type Launchd = Readonly<{
-  /** Whether the label is in the domain when the test starts. */
-  loaded?: boolean;
-  /** How many `print`s after a bootout still find the label: launchd tears a job down after `bootout` has returned. */
-  lag?: number;
-  /** Answers that replace the stand-in's own, by launchctl verb. */
-  answers?: Record<string, RunResult>;
-}>;
 
 /** The unit text of every service over one machine of `platform` with a herdr web ui plugin, so the terminal has a unit too. The listener is macOS alone. */
 function unitsOf(platform: NodeJS.Platform) {
@@ -43,8 +36,8 @@ function unitsOf(platform: NodeJS.Platform) {
  * @param options.answers answers that replace the stand-in's own, by launchctl verb
  * @param platform the platform the Mac's services are set up for
  */
-function mac({ loaded = false, lag = 0, answers = {} }: Launchd = {}, platform: NodeJS.Platform = "darwin") {
-  const home = tmpDir("service-launchd-");
+function mac({ loaded = false, lag = 0, answers = {} }: LaunchdStandIn = {}, platform: NodeJS.Platform = "darwin") {
+  const home = temporaryDirectory("service-launchd-");
   const files = new Map<string, string>([[join(home, ".atomaut", "host.json"), "{}"], ["/opt/bin/herdr", ""], ["/opt/bin/bun", ""]]);
   const calls: string[] = [];
   const pauses: number[] = [];
@@ -65,23 +58,23 @@ function mac({ loaded = false, lag = 0, answers = {} }: Launchd = {}, platform: 
     domain.loaded = true;
     return answers.bootstrap ?? done();
   };
-  const launchctl = (args: string[]): RunResult => {
-    switch (args[0]) {
+  const launchctl = (arguments_: string[]): RunResult => {
+    switch (arguments_[0]) {
       case "print": return printOf();
       case "bootout": return bootoutOf();
       case "bootstrap": return bootstrapOf();
       case "kickstart":
         return answers.kickstart ?? (domain.loaded ? done() : absent);
       default:
-        return answers[args[0]] ?? done();
+        return answers[arguments_[0]] ?? done();
     }
   };
-  const services: ServiceDeps = {
+  const services: ServiceDependencies = {
     platform, env: { PATH: "/opt/bin:/usr/bin" }, home, uid: 501, node: "/opt/node/bin/node", toolRoot: "/opt/agent-org", commands: COMMANDS, user: "alice",
     exists: (path) => files.has(path), read: (path) => files.get(path) ?? null, write: (path, text) => { files.set(path, text); },
-    run: (file, args) => {
-      calls.push([file, ...args].join(" "));
-      return file === "launchctl" ? launchctl(args) : done();
+    run: (file, arguments_) => {
+      calls.push([file, ...arguments_].join(" "));
+      return file === "launchctl" ? launchctl(arguments_) : done();
     },
     pause: (ms) => { pauses.push(ms); },
   };
@@ -136,10 +129,10 @@ test("a bootout of a label that is already gone is not a failure: the bootstrap 
 test("a bootout that fails for another reason stops the registration, saying which service and the one line that fixes it", async () => {
   const { services, files, plist, calls } = mac({ loaded: true, answers: { bootout: { status: 1, stdout: "", stderr: "Boot-out failed: 1: Operation not permitted\n" } } });
   files.set(plist, "an older plist");
-  await assert.rejects(startService("instance", services), (err: Error) => {
-    assert.ok(err instanceof ServiceRefusal);
-    assert.match(err.message, /^the instance service \(io\.github\.atomaut\.instance\) did not load: launchctl bootout /);
-    assert.match(err.message, /Boot-out failed: 1: Operation not permitted/);
+  await assert.rejects(startService("instance", services), (error: Error) => {
+    assert.ok(error instanceof ServiceRefusal);
+    assert.match(error.message, /^the instance service \(io\.github\.atomaut\.instance\) did not load: launchctl bootout /);
+    assert.match(error.message, /Boot-out failed: 1: Operation not permitted/);
     return true;
   });
   assert.equal(calls.some((call) => call.startsWith("launchctl bootstrap")), false);
@@ -176,7 +169,7 @@ test("update's restart of a registered service that is not loaded bootstraps it,
   restartService("instance", registered.services);
   assert.deepEqual(registered.calls, [`launchctl print ${TARGET}`, `launchctl bootstrap gui/501 ${registered.plist}`]);
   const never = mac();
-  assert.throws(() => restartService("instance", never.services), (err: Error) => err instanceof ServiceRefusal && /the instance service is not registered\. `atomaut start instance` registers and starts it\./.test(err.message));
+  assert.throws(() => restartService("instance", never.services), (error: Error) => error instanceof ServiceRefusal && /the instance service is not registered\. `atomaut start instance` registers and starts it\./.test(error.message));
   assert.deepEqual(never.calls, [`launchctl print ${TARGET}`], "nothing is bootstrapped from a plist that is not there");
 });
 
@@ -197,12 +190,12 @@ test("update's reload of a loaded service with a changed plist boots it out, wai
 
 test("a failed bootstrap says which service, what launchctl said, and the one line that fixes it, and never sends a person to root", async () => {
   const { services, plist } = mac({ answers: { bootstrap: BOOTSTRAP_5 } });
-  await assert.rejects(startService("instance", services), (err: Error) => {
-    assert.ok(err instanceof ServiceRefusal);
-    assert.match(err.message, /the instance service/);
-    assert.match(err.message, /Bootstrap failed: 5: Input\/output error/);
-    assert.ok(err.message.includes(`launchctl bootout ${TARGET}; launchctl bootstrap gui/501 ${plist}`), err.message);
-    assert.doesNotMatch(err.message, /root/);
+  await assert.rejects(startService("instance", services), (error: Error) => {
+    assert.ok(error instanceof ServiceRefusal);
+    assert.match(error.message, /the instance service/);
+    assert.match(error.message, /Bootstrap failed: 5: Input\/output error/);
+    assert.ok(error.message.includes(`launchctl bootout ${TARGET}; launchctl bootstrap gui/501 ${plist}`), error.message);
+    assert.doesNotMatch(error.message, /root/);
     return true;
   });
 });
@@ -217,11 +210,11 @@ test("the message of a failed bootstrap is the sentence the ticket asks for, wor
 test("a label that is still loaded after the wait refuses with the fix line, after a bounded number of polls", async () => {
   const { services, files, plist, calls, pauses } = mac({ loaded: true, answers: { print: done("state = running\n") } });
   files.set(plist, "an older plist");
-  await assert.rejects(startService("instance", services), (err: Error) => {
-    assert.ok(err instanceof ServiceRefusal);
-    assert.match(err.message, /the instance service .* did not load: launchctl bootout .* did not finish: the service is still loaded after 25 s\./);
-    assert.ok(err.message.includes(`To fix it by hand, run: launchctl bootout ${TARGET}; launchctl bootstrap gui/501 ${plist}`));
-    assert.doesNotMatch(err.message, /root/);
+  await assert.rejects(startService("instance", services), (error: Error) => {
+    assert.ok(error instanceof ServiceRefusal);
+    assert.match(error.message, /the instance service .* did not load: launchctl bootout .* did not finish: the service is still loaded after 25 s\./);
+    assert.ok(error.message.includes(`To fix it by hand, run: launchctl bootout ${TARGET}; launchctl bootstrap gui/501 ${plist}`));
+    assert.doesNotMatch(error.message, /root/);
     return true;
   });
   assert.equal(pauses.length, 100, "25 s in polls of 250 ms");
@@ -231,13 +224,13 @@ test("a label that is still loaded after the wait refuses with the fix line, aft
 
 test("a failed enable, kickstart and disable each name the service and their own fix", async () => {
   const enable = mac({ answers: { enable: { status: 1, stdout: "", stderr: "Enable failed\n" } } });
-  await assert.rejects(startService("instance", enable.services), (err: Error) =>
-    err.message === `the instance service (${LABEL}) could not be enabled: launchctl enable ${TARGET} failed: Enable failed. To fix it by hand, run: launchctl enable ${TARGET}`);
+  await assert.rejects(startService("instance", enable.services), (error: Error) =>
+    error.message === `the instance service (${LABEL}) could not be enabled: launchctl enable ${TARGET} failed: Enable failed. To fix it by hand, run: launchctl enable ${TARGET}`);
   const kickstart = mac({ loaded: true, answers: { kickstart: { status: 113, stdout: "", stderr: "Could not find service\n" } } });
-  assert.throws(() => runAutoUpdateNow(kickstart.services), (err: Error) => err.message.startsWith("the auto-update service (io.github.atomaut.auto-update) did not restart: launchctl kickstart gui/501/io.github.atomaut.auto-update failed: Could not find service."));
+  assert.throws(() => runAutoUpdateNow(kickstart.services), (error: Error) => error.message.startsWith("the auto-update service (io.github.atomaut.auto-update) did not restart: launchctl kickstart gui/501/io.github.atomaut.auto-update failed: Could not find service."));
   const disable = mac({ loaded: true, answers: { disable: { status: 1, stdout: "", stderr: "Disable failed\n" } } });
-  await assert.rejects(stopService("instance", { ...disable.services, exists: () => true }), (err: Error) =>
-    err.message === `the instance service (${LABEL}) could not be disabled: launchctl disable ${TARGET} failed: Disable failed. To fix it by hand, run: launchctl disable ${TARGET}`);
+  await assert.rejects(stopService("instance", { ...disable.services, exists: () => true }), (error: Error) =>
+    error.message === `the instance service (${LABEL}) could not be disabled: launchctl disable ${TARGET} failed: Disable failed. To fix it by hand, run: launchctl disable ${TARGET}`);
 });
 
 test("a stop whose bootout fails says the service did not stop, and its fix is a bootout alone, which would not register it again", async () => {
@@ -257,7 +250,7 @@ test("herdr is never restarted by a start: loaded, it is kickstarted without -k 
   loaded.files.set(unitFor("herdr", loaded.services).path, "an older plist");
   await startService("herdr", loaded.services);
   assert.deepEqual(verbs(loaded.calls), ["enable", "print", "kickstart"]);
-  assert.ok(!loaded.calls.some((call) => call.includes(" -k ") || call.startsWith("launchctl bootout")));
+  assert.ok(loaded.calls.every((call) => !(call.includes(" -k ") || call.startsWith("launchctl bootout"))));
   const fresh = mac();
   await startService("herdr", fresh.services);
   assert.deepEqual(verbs(fresh.calls), ["enable", "print", "bootstrap"]);

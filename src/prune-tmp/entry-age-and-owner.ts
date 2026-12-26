@@ -3,9 +3,8 @@
  */
 import { lstatSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
+import type { PathStatus } from "./index.types.ts";
 
-/** Whose a path is and which filesystem it is on, or `"unknown"`. */
-export type PathStatus = { uid: number, dev: number } | "unknown";
 
 /**
  * The newest mtime anywhere in the top two levels of `path`, or `"unknown"` when it cannot be read.
@@ -48,17 +47,17 @@ function lstatOrUnknown(path: string): import("node:fs").Stats | "unknown" {
  * `newest`, raised by every entry `levels` deep below `dir`, or `"unknown"` when ANY directory or entry there cannot be read. An unreadable activity marker is not an absent one: a
  * session's `tasks/` that cannot be listed may be the very thing written an hour ago, so the age is not known and the caller refuses. An entry that is GONE (removed under us) is
  * the ordinary case on a busy `/tmp` and counts for nothing.
- * @param dir the directory to walk
+ * @param directory the directory to walk
  * @param newest the newest time found so far, in milliseconds
  * @param levels how many levels below `dir` to read
  * @returns number | "unknown"
  */
-function newestBelow(dir: string, newest: number, levels: number): number | "unknown" {
+function newestBelow(directory: string, newest: number, levels: number): number | "unknown" {
   if (levels === 0) return newest;
-  const names = namesIn(dir);
+  const names = namesIn(directory);
   if (names === "unknown") return "unknown";
   let latest: number | "unknown" = newest;
-  for (const name of names) latest = latest === "unknown" ? latest : newestUnder(join(dir, name), latest, levels);
+  for (const name of names) latest = latest === "unknown" ? latest : newestUnder(join(directory, name), latest, levels);
   return latest;
 }
 
@@ -72,12 +71,12 @@ function newestUnder(child: string, latest: number, levels: number): number | "u
 
 /**
  * The names in `dir`: `[]` when it is gone, `"unknown"` for any other failure to list it.
- * @param dir the directory to list
+ * @param directory the directory to list
  * @returns string[] | "unknown"
  */
-function namesIn(dir: string): string[] | "unknown" {
+function namesIn(directory: string): string[] | "unknown" {
   try {
-    return readdirSync(dir);
+    return readdirSync(directory);
   } catch (error) {
     return (error as NodeJS.ErrnoException).code === "ENOENT" ? [] : "unknown";
   }
@@ -114,7 +113,7 @@ export function statusOf(path: string): PathStatus {
  * @param windowMs the window, in milliseconds
  * @returns boolean
  */
-export function youngByItself(path: string, now: number, windowMs: number): boolean {
+export function isYoungByItself(path: string, now: number, windowMs: number): boolean {
   try {
     return now - lstatSync(path).mtimeMs < windowMs;
   } catch {

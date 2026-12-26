@@ -5,11 +5,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { PaneClaudeStart } from "../run-environment/claude-process-start.ts";
+import type { PaneClaudeStart } from "../run-environment/claude-process-start.types.ts";
 import { transcriptBackground } from "./transcript-background.ts";
+import type { ClaudeStartReader } from "./transcript-background.types.ts";
 
 /** A transcript line for an assistant's call `id` of the tool `name` with `input`, as Claude Code writes it. */
 const call = (id: string, name: string, input: Record<string, unknown>) => JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id, name, input }] } });
@@ -29,10 +30,10 @@ const agent = (agentId: string) => [
   result("a1", `Async agent launched successfully. (This tool result is internal metadata.)\nagentId: ${agentId} (internal ID - do not mention to user.)\nThe agent is working in the background.`),
 ];
 
-/** A Workflow the session launched in the background, naming it `taskId`. */
-const workflow = (taskId: string) => [
+/** A Workflow the session launched in the background, naming it `wf1abc`. */
+const workflow = () => [
   call("w1", "Workflow", { script: "export const meta = {}" }),
-  result("w1", `Workflow launched in background. Task ID: ${taskId}\nYou will be notified when it completes.`),
+  result("w1", `Workflow launched in background. Task ID: wf1abc\nYou will be notified when it completes.`),
 ];
 /** A Skill forked into the background: its launch answer, with the `agentId` Claude Code records beside it. */
 const backgroundSkill = (agentId: string) => [
@@ -43,7 +44,7 @@ const backgroundSkill = (agentId: string) => [
 const run = { workspace: "w1" } as unknown as Entry;
 
 /** A pool whose panes' Claude processes started as `starts` gives, counting each ask, over the transcript of `session`. */
-function poolStartingAt(session: string, starts: () => number | null) {
+function poolStartingAt(session: string, starts: ClaudeStartReader) {
   const pool = poolWith({ w1: session });
   const asked: string[] = [];
   const paneClaudeStart: PaneClaudeStart = (pane) => { asked.push(pane); return starts(); };
@@ -52,16 +53,16 @@ function poolStartingAt(session: string, starts: () => number | null) {
 
 /** A pool context that holds only what the reader asks of it: the `sessions` by workspace, where the transcripts are, and a clock. */
 function poolWith(sessions: Record<string, string>) {
-  const transcripts = tmpDir("transcript-background-");
+  const transcripts = temporaryDirectory("transcript-background-");
   const project = join(transcripts, "-ticket-folder");
   mkdirSync(project, { recursive: true });
-  const ctx = { claudeSessions: new Map(Object.entries(sessions)), transcripts, now: () => 1_000 } as unknown as PoolContext;
+  const context = { claudeSessions: new Map(Object.entries(sessions)), transcripts, now: () => 1_000 } as unknown as PoolContext;
   const fileOf = (session: string) => join(project, `${session}.jsonl`);
   const write = (session: string, text: string, mtime: number) => {
     writeFileSync(fileOf(session), text);
     utimesSync(fileOf(session), new Date(mtime), new Date(mtime));
   };
-  return { ctx, write, fileOf };
+  return { ctx: context, write, fileOf };
 }
 
 test("a transcript that shows a shell or an agent still running is live, and one that shows every start ended is over", async () => {
@@ -81,13 +82,13 @@ test("a transcript that shows a shell or an agent still running is live, and one
 
 test("HEY-148: a transcript that shows only a Workflow run or a background skill still running is live, and over once its notice ends it", async () => {
   const flow = poolWith({ w1: "s-flow" });
-  flow.write("s-flow", workflow("wf1abc").join("\n"), 10_000);
+  flow.write("s-flow", workflow().join("\n"), 10_000);
   assert.equal(await transcriptBackground(flow.ctx, run), "live", "POSITIVE: a lone Workflow run, which the pane cannot show");
   const skill = poolWith({ w1: "s-skill" });
   skill.write("s-skill", backgroundSkill("a3c3b3e4f4d0377a5").join("\n"), 10_000);
   assert.equal(await transcriptBackground(skill.ctx, run), "live", "POSITIVE: a lone background skill");
   const ended = poolWith({ w1: "s-ended" });
-  ended.write("s-ended", [...workflow("wf1abc"), completed("wf1abc")].join("\n"), 10_000);
+  ended.write("s-ended", [...workflow(), completed("wf1abc")].join("\n"), 10_000);
   assert.equal(await transcriptBackground(ended.ctx, run), "over", "CONTROL: the Workflow's completion ends it");
 });
 
@@ -120,8 +121,8 @@ test("a transcript is read again only when its size or its time changed", async 
   assert.equal(await transcriptBackground(ctx, run), "live", "a new size at the same time: read again, and the shell started since is live");
 });
 
-/** `lines` of a transcript, each dated `at`. */
-const datedAt = (lines: readonly string[], at: string) => lines.map((line) => JSON.stringify({ ...(JSON.parse(line) as object), timestamp: at })).join("\n");
+/** `lines` of a transcript, each dated `LAUNCHED_AT`. */
+const datedAt = (lines: readonly string[]) => lines.map((line) => JSON.stringify({ ...(JSON.parse(line) as object), timestamp: LAUNCHED_AT })).join("\n");
 
 const onPane = { workspace: "w1", pane: "w1:p1" } as unknown as Entry;
 const LAUNCHED_AT = "2026-12-18T10:00:00.000Z";
@@ -129,22 +130,22 @@ const HOUR_LATER = Date.parse(LAUNCHED_AT) + 3_600_000;
 
 test("HEY-182: a shell launched before its pane's Claude process started reads over, and live when the start cannot be read", async () => {
   const gone = poolStartingAt("s-1", () => HOUR_LATER);
-  gone.write("s-1", datedAt(shell("b5005kl0z"), LAUNCHED_AT), 10_000);
+  gone.write("s-1", datedAt(shell("b5005kl0z")), 10_000);
   assert.equal(await transcriptBackground(gone.ctx, onPane), "over", "POSITIVE: the process that launched it is gone");
   const unreadable = poolStartingAt("s-2", () => null);
-  unreadable.write("s-2", datedAt(shell("b5005kl0z"), LAUNCHED_AT), 10_000);
+  unreadable.write("s-2", datedAt(shell("b5005kl0z")), 10_000);
   assert.equal(await transcriptBackground(unreadable.ctx, onPane), "live", "CONTROL: no start time, no change");
   const noSeam = poolWith({ w1: "s-3" });
-  noSeam.write("s-3", datedAt(shell("b5005kl0z"), LAUNCHED_AT), 10_000);
+  noSeam.write("s-3", datedAt(shell("b5005kl0z")), 10_000);
   assert.equal(await transcriptBackground(noSeam.ctx, onPane), "live", "CONTROL: a context with no seam");
   const noPane = poolStartingAt("s-4", () => HOUR_LATER);
-  noPane.write("s-4", datedAt(shell("b5005kl0z"), LAUNCHED_AT), 10_000);
+  noPane.write("s-4", datedAt(shell("b5005kl0z")), 10_000);
   assert.deepEqual([await transcriptBackground(noPane.ctx, run), noPane.asked], ["over", ["w1:p1"]], "a record with no pane is read at its workspace's root pane");
 });
 
 test("HEY-182: a transcript with no live work never asks for the process start", async () => {
   const pool = poolStartingAt("s-1", () => HOUR_LATER);
-  pool.write("s-1", datedAt([...shell("b5005kl0z"), completed("b5005kl0z")], LAUNCHED_AT), 10_000);
+  pool.write("s-1", datedAt([...shell("b5005kl0z"), completed("b5005kl0z")]), 10_000);
   assert.equal(await transcriptBackground(pool.ctx, onPane), "over");
   assert.deepEqual(pool.asked, []);
 });
@@ -153,7 +154,7 @@ test("HEY-182: a new process start judges the file again, and an unchanged one d
   const launched = Date.parse(LAUNCHED_AT);
   let start: number | null = launched - 60_000;
   const pool = poolStartingAt("s-1", () => start);
-  const running = datedAt(shell("b5005kl0z"), LAUNCHED_AT);
+  const running = datedAt(shell("b5005kl0z"));
   const ended = `${running}\n${completed("b5005kl0z")}`;
   pool.write("s-1", `${running}\n${"x".repeat(ended.length - running.length - 1)}`, 10_000);
   assert.equal(await transcriptBackground(pool.ctx, onPane), "live", "POSITIVE: started before the launch");

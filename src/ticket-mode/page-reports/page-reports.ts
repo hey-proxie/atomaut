@@ -1,43 +1,9 @@
+import type { PageReport, ReportedUpdate, PageReportsFile } from "./page-reports.types.ts";
 // @ts-check
-/**
- * What a page left open on the board reports of an update it showed (HEY-22): the record's shape, its checks, and the bounded file of them. PURE, with no `node:` import, so the page imports it as it imports
- * `board-view/update-banner.ts`.
- *
- * A PAGE REPORTS WHAT IT SHOWED, ONCE, AT BACK. A verifier run cannot hold a page open and may not pair a browser, so the only witness of "Updating, then Back, on a page left open" is that page. It sends one complete
- * `PageReport` when it shows Back, to `ticket:ui` (`POST /api/page-reports`), which keeps the last few in a file that `atomaut ticket:page-reports` prints. A page closed while Updating sends nothing, so no half record exists.
- *
- * THE RECORD HOLDS VIEWS, NOT DATA. `pageReportOf` refuses any key outside the shape, so a page name, the view names, two versions, the connection's name and times are all a report can carry: no ticket text, no queue data, no key.
- */
-
-/** The screens a page shows through an update, in the order it shows them. */
-export type PageReportView = "updating" | "slow" | "back";
-
 /** The pages of the board as a person reads them: the title of each route without its `Atomaut: ` prefix (`ui/src/shell/routes.ts`, whose test holds the two together). */
 export const PAGE_NAMES = ["Tickets", "Runs", "Run detail", "Outcomes", "Lessons", "Settings, Models", "Settings, Workers", "Settings, Machine", "Plugins"] as const;
 
 export type PageName = (typeof PAGE_NAMES)[number];
-
-/** What one page showed through one update. A time is milliseconds since the epoch, and null when that screen was not shown. */
-export type PageReport = Readonly<{
-  /** A random id the page made when its Updating began, so a report sent twice is kept once. */
-  id: string;
-  /** The name of the connection the page was showing. */
-  connection: string;
-  page: PageName;
-  /** The version the instance ran before the update. Null only for a page that never showed Updating. */
-  from: string | null;
-  to: string;
-  views: readonly PageReportView[];
-  updatingAt: number | null;
-  slowAt: number | null;
-  backAt: number;
-}>;
-
-/** One update, as the pages that watched it reported it. `from` is null while only pages that never showed Updating have reported it. */
-export type ReportedUpdate = Readonly<{ from: string | null; to: string; pages: readonly PageReport[] }>;
-
-/** The file: the last updates a page reported, the newest last. */
-export type PageReportsFile = Readonly<{ updates: readonly ReportedUpdate[] }>;
 
 export const EMPTY_REPORTS: PageReportsFile = { updates: [] };
 
@@ -57,7 +23,7 @@ export const isRecord = (value: unknown): value is Readonly<Record<string, unkno
 const isVersion = (value: unknown): value is string => typeof value === "string" && value.length <= VERSION_CHARS && VERSION.test(value);
 const isVersionOrNull = (value: unknown): boolean => value === null || isVersion(value);
 const isTime = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-export const isPageName = (value: unknown): value is PageName => PAGE_NAMES.some((name) => name === value);
+export const isPageName = (value: unknown): value is PageName => (PAGE_NAMES as readonly unknown[]).includes(value);
 
 /**
  * The file `json` holds, or why it is not one: every page of every update is a report. PURE.
@@ -105,10 +71,11 @@ function identityRefusal(json: Readonly<Record<string, unknown>>): string | null
 /** Why the views and times of `json` are not a report's, or null. PURE. */
 function viewsRefusal(json: Readonly<Record<string, unknown>>): string | null {
   const { views, from, updatingAt, slowAt, backAt } = json;
-  if (!Array.isArray(views) || !views.every((view) => typeof view === "string") || !VIEW_LISTS.includes(views.join(","))) return `views are ${VIEW_LISTS.map((list) => `[${list}]`).join(", ")}`;
+  if (!Array.isArray(views) || views.some((view) => typeof view !== "string") || !VIEW_LISTS.includes(views.join(","))) return `views are ${VIEW_LISTS.map((list) => `[${list}]`).join(", ")}`;
   if ((views[0] === "back") !== (from === null)) return "from is null exactly when Updating was not shown";
   const expected = [views.includes("updating"), views.includes("slow")];
-  if (![updatingAt, slowAt].every((time, index) => (expected[index] ? isTime(time) : time === null))) return "updatingAt and slowAt are times exactly for the views shown, and null for the others";
+  const [updatingShown, slowShown] = expected;
+  if (!(updatingShown ? isTime(updatingAt) : updatingAt === null) || !(slowShown ? isTime(slowAt) : slowAt === null)) return "updatingAt and slowAt are times exactly for the views shown, and null for the others";
   return timesRefusal([updatingAt, slowAt, backAt]);
 }
 
@@ -120,7 +87,7 @@ function timesRefusal(at: readonly unknown[]): string | null {
 }
 
 /** Whether `report` is a page of `update`: the same move, or a Back whose start the page did not see. */
-const joins = (update: ReportedUpdate, report: PageReport): boolean => update.to === report.to && (update.from === report.from || update.from === null || report.from === null);
+const doesJoin = (update: ReportedUpdate, report: PageReport): boolean => update.to === report.to && (update.from === report.from || update.from === null || report.from === null);
 
 /** The newest `backAt` of `update`, or 0 for one with no page. */
 const newestBack = (update: ReportedUpdate): number => Math.max(0, ...update.pages.map((page) => page.backAt));
@@ -134,7 +101,7 @@ const newestPages = (pages: readonly PageReport[]): PageReport[] => pages.toSort
  */
 export function withReport(file: PageReportsFile, report: PageReport): PageReportsFile {
   if (file.updates.some((update) => update.pages.some((page) => page.id === report.id))) return file;
-  const at = file.updates.findLastIndex((update) => joins(update, report));
+  const at = file.updates.findLastIndex((update) => doesJoin(update, report));
   const joined = (update: ReportedUpdate): ReportedUpdate => ({ from: update.from ?? report.from, to: update.to, pages: newestPages([...update.pages, report]) });
   const updates = at === -1 ? [...file.updates, { from: report.from, to: report.to, pages: [report] }] : file.updates.map((update, index) => (index === at ? joined(update) : update));
   return { updates: updates.toSorted((a, b) => newestBack(a) - newestBack(b)).slice(-KEPT_UPDATES) };

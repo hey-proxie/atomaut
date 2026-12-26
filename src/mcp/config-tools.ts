@@ -1,15 +1,13 @@
 // @ts-check
-import type { Applies } from "../ticket-mode/config-schema/config-schema.ts";
-import type { NamedRun } from "../ticket-mode/settings-view/run-knowledge.ts";
-import type { KeyRow, KeySet, KeysRead } from "../ticket-mode/settings-view/settings-key-route.ts";
+import type { Applies } from "../ticket-mode/config-schema/config-schema.types.ts";
 import { actionTool } from "./action-tools.ts";
-import { type Args, DETAIL_SCHEMA, KEY_SCHEMA, keyArg, objectSchema, optionalFlag, optionalText, textArg, wantsDetail } from "./args.ts";
-import type { BoardClient } from "./board-client.ts";
+import { DETAIL_SCHEMA, KEY_SCHEMA, keyArgument, objectSchema, optionalFlag, optionalText, textArgument, isDetailWanted } from "./tool-arguments.ts";
+import type { Arguments } from "./tool-arguments.types.ts";
+import type { ConfigDependencies } from "./config-tools.types.ts";
 import { CONCISE_BYTES, detailText, fitLines } from "./cap.ts";
-import type { Tool, ToolAnswer } from "./protocol.ts";
-
-/** What `config` needs: the board. */
-export type ConfigDeps = Readonly<{ board: BoardClient }>;
+import type { Tool, ToolAnswer } from "./protocol.types.ts";
+import type { KeyRow, KeySet, KeysRead } from "../ticket-mode/settings-view/settings-key-route.types.ts";
+import type { NamedRun } from "../ticket-mode/settings-view/run-knowledge.types.ts";
 
 /** What a key read only when the board starts needs, as the concise answer says it. */
 export const BOARD_START = "read only when the board starts: restart_board puts a change in force";
@@ -22,12 +20,15 @@ const CONFIG_DESCRIPTION = "Read the host's settings by dotted path, as the Sett
   + "set one key of host.json: the old and new value are recorded in the ticket's Decisions first, the old file is kept as host.json.bak, the file keeps its mode, and a value the config's readers "
   + "refuse writes nothing. Without confirm: true, a set is a preview. A key read only when the board starts names restart_board.";
 
-/** The config tool, over `deps`. */
-export function configTools(deps: ConfigDeps): Tool[] {
+/**
+ * The config tool, over `dependencies`.
+ * @param dependencies the board the tool calls
+ */
+export function configTools(dependencies: ConfigDependencies): Tool[] {
   return [
     actionTool({ name: "config", title: "Read or set a host setting", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
       inputSchema: configSchema(), description: CONFIG_DESCRIPTION },
-    (args) => (args.set === undefined ? readKeys(deps, args) : setKey(deps, args))),
+    (toolArguments) => (toolArguments.set === undefined ? readKeys(dependencies, toolArguments) : setKey(dependencies, toolArguments))),
   ];
 }
 
@@ -46,17 +47,17 @@ function configSchema() {
 /**
  * `config(path, set, ticket, reason?, who?, confirm?)`: one key of `host.json` previewed, or, with `confirm: true`, recorded in the ticket's Decisions and written.
  * The change goes through the board's route, not a hand edit of host.json, so secrets are masked and the change is recorded in the ticket's Decisions before it is written. Without confirm: true the route still runs, so the old and new values and any danger are shown before anyone confirms.
- * @param deps the board that the change is sent to
- * @param args the tool's arguments, with the key path and the value to set
+ * @param dependencies the board that the change is sent to
+ * @param toolArguments the tool's arguments, with the key path and the value to set
  */
-async function setKey(deps: ConfigDeps, args: Args): Promise<ToolAnswer> {
-  const key = textArg(args, "path");
-  const ticket = keyArg(args, "ticket");
-  const reason = optionalText(args, "reason");
-  const who = optionalText(args, "who");
-  const confirm = optionalFlag(args, "confirm") === true;
-  const set = (await deps.board.send("/api/settings/set", { key: key.trim(), value: args.set, ticket, ...(reason === undefined ? {} : { reason }), ...(who === undefined ? {} : { who }), confirm }, { accepts: true })) as KeySet;
-  return { text: wantsDetail(args) ? detailText(set) : conciseSet(set) };
+async function setKey(dependencies: ConfigDependencies, toolArguments: Arguments): Promise<ToolAnswer> {
+  const key = textArgument(toolArguments, "path");
+  const ticket = keyArgument(toolArguments, "ticket");
+  const reason = optionalText(toolArguments, "reason");
+  const who = optionalText(toolArguments, "who");
+  const isConfirm = optionalFlag(toolArguments, "confirm") === true;
+  const set = (await dependencies.board.send("/api/settings/set", { key: key.trim(), value: toolArguments.set, ticket, ...(reason === undefined ? {} : { reason }), ...(who === undefined ? {} : { who }), confirm: isConfirm }, { accepts: true })) as KeySet;
+  return { text: isDetailWanted(toolArguments) ? detailText(set) : conciseSet(set) };
 }
 
 /**
@@ -64,16 +65,21 @@ async function setKey(deps: ConfigDeps, args: Args): Promise<ToolAnswer> {
  * @param set the board's answer to the set
  */
 function conciseSet(set: KeySet): string {
-  const change = `${set.key} in host.json from ${set.old} to ${set.new}`;
   if (!set.changed) return `${set.key} is already ${set.new}: nothing was written, and no decision was recorded`;
+  const change = `${set.key} in host.json from ${set.old} to ${set.new}`;
   if (set.written) return [`set ${change}`, `recorded the decision in ${set.ticket}'s Decisions under "${set.heading ?? ""}"; the old file is kept at ${set.backup ?? "host.json.bak"}`, afterSet(set), ...runLines(set)].join("\n");
   return [`would set ${change}`, ...(set.dangerous === null ? [] : [`dangerous: ${set.dangerous}`]), set.inForce, ...runLines(set),
     `nothing written: call again with confirm: true, which records the change in ${set.ticket}'s Decisions first`].join("\n");
 }
 
+/**
+ * A list of runs, each with the version it runs.
+ * @param runs the runs to name
+ */
+const named = (runs: readonly NamedRun[]) => runs.map(({ run, version }) => `${run} (${version})`).join(", ");
+
 /** One line for each list of runs the set names, `runsWithoutIt` and `runsNotRead` (HEY-399), none when it names none. PURE. */
 function runLines({ runsWithoutIt, runsNotRead }: KeySet): string[] {
-  const named = (runs: readonly NamedRun[]) => runs.map(({ run, version }) => `${run} (${version})`).join(", ");
   return [
     ...(runsWithoutIt === undefined ? [] : [`not known to the version of these live runs: ${named(runsWithoutIt)}. A version from before unknown settings were ignored may refuse the whole host file in the run's ticket:* and pr:* commands`]),
     ...(runsNotRead === undefined ? [] : [`could not tell whether these live runs know it: ${named(runsNotRead)}`]),
@@ -99,13 +105,13 @@ function inForceLine(applies: Applies | null, inForce: string | null): string | 
 
 /**
  * `config(path?, detail?)`: the settings at or under `path`, or every one.
- * @param deps the board that the settings are read from
- * @param args the tool's arguments, with the optional path and detail
+ * @param dependencies the board that the settings are read from
+ * @param toolArguments the tool's arguments, with the optional path and detail
  */
-async function readKeys(deps: ConfigDeps, args: Args): Promise<ToolAnswer> {
-  const path = optionalText(args, "path");
-  const read = (await deps.board.read(`/api/settings/keys${path === undefined || path.trim() === "" ? "" : `?path=${encodeURIComponent(path.trim())}`}`)) as KeysRead;
-  if (wantsDetail(args)) return { text: detailText(read, [{ path: ["rows"], drop: "back", get: () => "config with a narrower path" }]) };
+async function readKeys(dependencies: ConfigDependencies, toolArguments: Arguments): Promise<ToolAnswer> {
+  const path = optionalText(toolArguments, "path");
+  const read = (await dependencies.board.read(`/api/settings/keys${path === undefined || path.trim() === "" ? "" : `?path=${encodeURIComponent(path.trim())}`}`)) as KeysRead;
+  if (isDetailWanted(toolArguments)) return { text: detailText(read, [{ path: ["rows"], drop: "back", get: () => "config with a narrower path" }]) };
   return { text: conciseKeys(read) };
 }
 

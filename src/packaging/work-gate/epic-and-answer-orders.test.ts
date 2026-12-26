@@ -14,13 +14,16 @@ import { SESSION_PREFIX } from "../../project/project-vocabulary.ts";
 import { ANSWER_PREFIX } from "../../holds/waiting-condition.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
 import { seedWorld, noGh, epic, owedRow, doneEpic, decide } from "./gate-builders-fixture.ts";
+import type { NumberedRow, OrderCauseKey, OrderedCause, OrderPrompt } from "./index.types.ts";
+import type { AnswerOwedOrder, BareLabelOrder, EpicKeyedOrder, TimelineEvent, UnfiledEpicOrder } from "./epic-and-answer-orders.types.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 
 afterEach(() => forgetActivation());
 
 beforeEach(() => forgetRefusedReads());
 
 test("an epic with no sub-issues is unfiled work; one with children is a real container", () => {
-  assert.deepEqual(unfiledEpics([epic(34), epic(1317, 10)]).map((e) => e.number), [34],
+  assert.deepEqual(unfiledEpics([epic(34), epic(1317, 10)]).map((epicRow) => epicRow.number), [34],
     "#1317 has ten children and is doing its job; #34 has none and is hiding capture work");
   assert.deepEqual(unfiledEpics([]), []);
   assert.deepEqual(unfiledEpics(undefined as never), []);
@@ -28,18 +31,19 @@ test("an epic with no sub-issues is unfiled work; one with children is a real co
 
 test("it fires only when the shelf is EMPTY", () => {
   assert.deepEqual(epicOrders([epic(34)], [{ number: 9 }]), [], "work on the shelf outranks filing more");
-  const [order] = epicOrders([epic(34)], []) as { session: string, cause: string, discriminator: string }[];
+  const [order] = epicOrders([epic(34)], []) as UnfiledEpicOrder[];
   assert.equal(order.cause, "epic-unfiled");
   assert.equal(order.session, "product-manager", "filing is product-manager's lane");
   assert.equal(order.discriminator, "34", "keyed on the epic itself, not the shelf depth");
 });
 
+const keyFor = (orders: EpicKeyedOrder[], n: number) =>
+  orders.find((o) => o.discriminator === String(n))?.causeKey;
+
 test("the epic is the discriminator: filing an unrelated epic must not move another's causeKey", () => {
   const before = epicOrders([epic(34), epic(29), epic(31)], []) as
-    { causeKey: string, discriminator: string }[];
-  const after = epicOrders([epic(34), epic(29)], []) as { causeKey: string, discriminator: string }[];
-  const keyFor = (orders: { discriminator: string, causeKey: string }[], n: number) =>
-    orders.find((o) => o.discriminator === String(n))?.causeKey;
+    EpicKeyedOrder[];
+  const after = epicOrders([epic(34), epic(29)], []) as EpicKeyedOrder[];
   assert.equal(keyFor(before, 34), keyFor(after, 34),
     "#34's own causeKey must survive #31 being filed, or JUDGMENT_TTL_MS can never protect it");
   assert.equal(keyFor(before, 29), keyFor(after, 29), "same for #29");
@@ -58,7 +62,7 @@ test("a fully-filed backlog of epics says nothing at all", () => {
 });
 
 test("the prompt points at the fleet, because that is where the idle capacity is", () => {
-  const [order] = epicOrders([epic(34)], []) as { prompt: string }[];
+  const [order] = epicOrders([epic(34)], []) as OrderPrompt[];
   assert.match(order.prompt, /fleet-gated` epic is where the idle capacity is/);
   assert.match(order.prompt, /--parent 34/, "the epic->child link must be DATA, not prose");
   assert.match(order.prompt, /leaving it whole and recording why is a valid answer/,
@@ -69,7 +73,7 @@ test("the prompt points at the fleet, because that is where the idle capacity is
 
 test("#4042: the epics are the open rows labelled epic, read from the all-open list and not by a call of their own", () => {
   const rows = [epic(34), { number: 7, title: "row", labels: [{ name: "backlog" }] }, doneEpic(2899, 13)];
-  assert.deepEqual(epicRowsOf(rows).map((e: { number: number }) => e.number), [34, 2899]);
+  assert.deepEqual(epicRowsOf(rows).map((epicRow: NumberedRow) => epicRow.number), [34, 2899]);
   assert.deepEqual(epicRowsOf([]), [], "a refused all-open read is [] upstream, and no epic is invented from it");
 });
 
@@ -81,7 +85,7 @@ test("epic-unfiled is classified in all three registries", () => {
 
 test("a row labelled answer:<session> wakes THAT session, not the pool", () => {
   const [order] = answerOrders([owedRow(914, "product-manager")]) as
-    { session: string, cause: string, prompt: string }[];
+    AnswerOwedOrder[];
   assert.equal(order.session, "product-manager");
   assert.equal(order.cause, "answer-owed");
   assert.match(order.prompt, /#914/);
@@ -91,16 +95,16 @@ test("a row labelled answer:<session> wakes THAT session, not the pool", () => {
 
 test("two sessions owing answers get one order each, never one combined", () => {
   const owed = answersOwed([owedRow(1, "ceo"), owedRow(2, "product-manager"), owedRow(3, "ceo")]);
-  assert.deepEqual([...owed.keys()].sort(), ["ceo", "product-manager"]);
-  assert.deepEqual(owed.get("ceo")?.map((r: { number: number }) => r.number), [1, 3]);
+  assert.deepEqual(owed.keys().toArray().toSorted(compareCodeUnits), ["ceo", "product-manager"]);
+  assert.deepEqual(owed.get("ceo")?.map((r: NumberedRow) => r.number), [1, 3]);
   assert.equal(answerOrders([owedRow(1, "ceo"), owedRow(2, "product-manager")]).length, 2);
 });
 
 test("EACH ROW IS ITS OWN QUESTION, so answering one does not re-ask the others", () => {
-  const both = answerOrders([owedRow(1, "ceo"), owedRow(2, "ceo")]) as { causeKey: string }[];
+  const both = answerOrders([owedRow(1, "ceo"), owedRow(2, "ceo")]) as OrderCauseKey[];
   assert.deepEqual(both.map((o) => o.causeKey),
     ["ceo/answer-owed/row-1", "ceo/answer-owed/row-2"]);
-  const after = answerOrders([owedRow(1, "ceo")]) as { causeKey: string }[];
+  const after = answerOrders([owedRow(1, "ceo")]) as OrderCauseKey[];
   assert.equal(after[0].causeKey, both[0].causeKey,
     "row 1's key is UNCHANGED by row 2 being answered -- that is the whole point");
 });
@@ -118,7 +122,7 @@ test("rows owing nobody an answer produce nothing", () => {
 
 test("it is delivered BEFORE every other cause", () => {
   const orders = decide({ prs: [], readyRows: [], promotableRows: [],
-    answerOwed: [owedRow(914, "product-manager")] }) as { cause: string }[];
+    answerOwed: [owedRow(914, "product-manager")] }) as OrderedCause[];
   assert.equal(orders[0].cause, "answer-owed");
 });
 
@@ -132,55 +136,53 @@ test("answer-owed is a WAKE cause and a FINISH cause, unlike the other three", (
  * label with nothing posted since gives the addressee no way to tell a real question from a mistake, so
  * this wakes the row's own HOLDER instead, to post the question or remove the label. Live evidence:
  * `worker-2632` added `answer:ceo` to its own PR #2649 twice with no comment either time.
- * @param n the row's issue number
- * @param holder the session that holds the row
- * @param owed the session named by the bare `answer:` label
+ * It is row 2649, held by `worker-2632`, with a bare `answer:ceo` label.
  */
-const holderRow = (n: number, holder: string, owed: string) => ({ number: n,
-  labels: [{ name: `${SESSION_PREFIX}${holder}` }, { name: `${ANSWER_PREFIX}${owed}` }] });
-
-type TimelineEvent = { event: "labeled" | "unlabeled" | "commented"; label?: string; at: string };
+const holderRow = () => ({ number: 2649,
+  labels: [{ name: `${SESSION_PREFIX}worker-2632` }, { name: `${ANSWER_PREFIX}ceo` }] });
 
 /**
- * Row `number` in the fake code host's world, with the label events and comments of its timeline at the times given.
- * @param number the row's issue number
+ * Row 2649 in the fake code host's world, with the label events and comments of its timeline at the times given.
  * @param events the label events and comments of its timeline, each with its time
  */
-const timelineOf = (number: number, ...events: TimelineEvent[]) => {
+const timelineOf = (...events: TimelineEvent[]) => {
+  const rowNumber = 2649;
   const world = seedWorld();
-  const row = fakeRow(world, number);
-  world.rows.set(number, row);
-  world.gate.events.set(number, events.filter((e) => e.event !== "commented").map((e) => ({ event: e.event as "labeled" | "unlabeled", label: e.label!, actor: null, at: e.at })));
-  for (const e of events.filter((candidate) => candidate.event === "commented")) row.comments.push({ id: world.nextCommentId++, body: "", createdAt: e.at });
+  const row = fakeRow(world, rowNumber);
+  world.rows.set(rowNumber, row);
+  world.gate.events.set(rowNumber, events.filter((event) => event.event !== "commented").map((event) => ({ event: event.event as "labeled" | "unlabeled", label: event.label!, actor: null, at: event.at })));
+  for (const event of events) {
+    if (event.event === "commented") row.comments.push({ id: world.nextCommentId++, body: "", createdAt: event.at });
+  }
   return world;
 };
 
 test("readRowTimeline reads the row's timeline from the code host and refuses rather than reporting an empty timeline", () => {
-  timelineOf(2649, { event: "labeled", label: "answer:ceo", at: "2026-09-26T12:42:47Z" });
+  timelineOf({ event: "labeled", label: "answer:ceo", at: "2026-09-26T12:42:47Z" });
   assert.deepEqual(readRowTimeline(2649, noGh),
     [{ event: "labeled", label: { name: "answer:ceo" }, created_at: "2026-09-26T12:42:47Z" }]);
-  const refused = timelineOf(2649, { event: "labeled", label: "answer:ceo", at: "2026-09-26T12:42:47Z" });
+  const refused = timelineOf({ event: "labeled", label: "answer:ceo", at: "2026-09-26T12:42:47Z" });
   refused.gate.events.set(2649, new Error("HTTP 404"));
   assert.equal(readRowTimeline(2649, noGh), null,
     "a refused read is null, never [] -- [] would read every bare label on it as unexplained");
 });
 
 test("a bare `answer:` label wakes the row's own HOLDER, never the addressee named in it", () => {
-  timelineOf(2649, { event: "labeled", label: "answer:ceo", at: "2026-09-26T12:42:47Z" });
-  const [order] = bareAnswerLabelOrders([holderRow(2649, "worker-2632", "ceo")], noGh) as
-    { session: string, cause: string, causeKey: string }[];
+  timelineOf({ event: "labeled", label: "answer:ceo", at: "2026-09-26T12:42:47Z" });
+  const [order] = bareAnswerLabelOrders([holderRow()], noGh) as
+    BareLabelOrder[];
   assert.equal(order.session, "worker-2632", "the holder is woken, never `ceo`, who has nothing to answer");
   assert.equal(order.cause, "answer-label-unexplained");
   assert.match(order.causeKey, /^worker-2632\/answer-label-unexplained\/row-2649\/ceo\//);
 });
 
 test("a comment posted at or after the label answers it, and nothing fires", () => {
-  timelineOf(2649, { event: "labeled", label: "answer:ceo", at: "2026-09-26T12:42:47Z" }, { event: "commented", at: "2026-09-26T12:42:47Z" });
-  assert.deepEqual(bareAnswerLabelOrders([holderRow(2649, "worker-2632", "ceo")], noGh), []);
+  timelineOf({ event: "labeled", label: "answer:ceo", at: "2026-09-26T12:42:47Z" }, { event: "commented", at: "2026-09-26T12:42:47Z" });
+  assert.deepEqual(bareAnswerLabelOrders([holderRow()], noGh), []);
 });
 
 test("a row nobody currently holds has nobody this cause can wake", () => {
-  timelineOf(2649, { event: "labeled", label: "answer:ceo", at: "2026-09-26T12:42:47Z" });
+  timelineOf({ event: "labeled", label: "answer:ceo", at: "2026-09-26T12:42:47Z" });
   assert.deepEqual(
     bareAnswerLabelOrders([{ number: 2649, labels: [{ name: "answer:ceo" }] }], noGh), []);
 });
@@ -195,26 +197,27 @@ test("answer-label-unexplained is FINISH and an ACTION cause, `claim-stalled`'s 
 });
 
 test("readOpenRows refuses rather than reporting an empty tracker", () => {
-  assert.equal(readOpenRows(() => { throw new Error("HTTP 502"); }), null);
-  assert.equal(readOpenRows(() => "not json"), null);
+  assert.equal(readOpenRows({ run: () => { throw new Error("HTTP 502"); } }), null);
+  assert.equal(readOpenRows({ run: () => "not json" }), null);
   const rows = [owedRow(914, "ceo"), { number: 2, labels: [{ name: "backlog" }] }];
-  assert.equal(readOpenRows(() => JSON.stringify(rows))?.length, 2, "it returns EVERY open row...");
-  assert.deepEqual(withAnswerLabel(rows).map((r: { number: number }) => r.number), [914],
+  assert.equal(readOpenRows({ run: () => JSON.stringify(rows) })?.length, 2, "it returns EVERY open row...");
+  assert.deepEqual(withAnswerLabel(rows).map((r: NumberedRow) => r.number), [914],
     "...and each cause filters it, so one read serves both");
 });
 
-test("one row leaving a lane does not reopen judgment on the rows that stayed", () => {
-  const row = (n: number) => ({ number: n, labels: [{ name: "backlog" }, { name: "lane:ceo" }] });
-  const five = decide({ prs: [], readyRows: [], promotableRows: [row(1), row(2), row(3)] })
-    .filter((o: { cause: string }) => o.cause === "lane-backlog-unpromoted");
-  const four = decide({ prs: [], readyRows: [], promotableRows: [row(1), row(2)] })
-    .filter((o: { cause: string }) => o.cause === "lane-backlog-unpromoted");
+const laneRow = (n: number) => ({ number: n, labels: [{ name: "backlog" }, { name: "lane:ceo" }] });
 
-  assert.deepEqual(five.map((o: { causeKey: string }) => o.causeKey),
+test("one row leaving a lane does not reopen judgment on the rows that stayed", () => {
+  const five = decide({ prs: [], readyRows: [], promotableRows: [laneRow(1), laneRow(2), laneRow(3)] })
+    .filter((o: OrderedCause) => o.cause === "lane-backlog-unpromoted");
+  const four = decide({ prs: [], readyRows: [], promotableRows: [laneRow(1), laneRow(2)] })
+    .filter((o: OrderedCause) => o.cause === "lane-backlog-unpromoted");
+
+  assert.deepEqual(five.map((o: OrderCauseKey) => o.causeKey),
     ["ceo/lane-backlog-unpromoted/row-1", "ceo/lane-backlog-unpromoted/row-2",
       "ceo/lane-backlog-unpromoted/row-3"]);
-  assert.deepEqual(four.map((o: { causeKey: string }) => o.causeKey), five.slice(0, 2)
-    .map((o: { causeKey: string }) => o.causeKey),
+  assert.deepEqual(four.map((o: OrderCauseKey) => o.causeKey), five.slice(0, 2)
+    .map((o: OrderCauseKey) => o.causeKey),
     "#3 leaving changes NOTHING about #1 and #2 -- under the old count key every one of them moved");
 });
 
@@ -222,6 +225,6 @@ test("a lane's orders are capped like every other row order", () => {
   const many = Array.from({ length: 40 }, (_, i) => ({ number: i + 1,
     labels: [{ name: "backlog" }, { name: "lane:ceo" }] }));
   const orders = decide({ prs: [], readyRows: [], promotableRows: many })
-    .filter((o: { cause: string }) => o.cause === "lane-backlog-unpromoted");
+    .filter((o: OrderedCause) => o.cause === "lane-backlog-unpromoted");
   assert.equal(orders.length, MAX_ROW_ORDERS_PER_TICK);
 });

@@ -1,4 +1,5 @@
-import type { AsyncRowsRun } from "../../../src/plugins/contracts/code-host-rows-facts.ts";
+import type { RepositoryLimitAsyncArguments, RepositoryRowAsyncArguments, RestPathAsyncArguments, RowAddress, RowCommentAsyncArguments, RowLabelAsyncArguments, RowStateRead } from "./messaging-rows.types.ts";
+import type { RefusedRunFailure } from "./index.types.ts";
 
 const LABEL_ABSENT = /Label does not exist/i;
 
@@ -10,10 +11,11 @@ const LABEL_ABSENT = /Label does not exist/i;
  * @param row.number the number of the row's issue
  * @param row.run the async executor that runs `gh`, as the caller hands it in
  */
-export async function readRowAsync({ repo, number, run }: { repo: string; number: number; run: AsyncRowsRun }): Promise<{ state: string; labels: string[]; comments: { body: string; createdAt: string; authorAssociation: string }[] }> {
+export async function readRowAsync({ repo, number, run }: RepositoryRowAsyncArguments): Promise<RowStateRead> {
   const path = issuePath({ repo, number });
   const issue = JSON.parse(await run(["api", path, "--jq", "{state: .state, labels: [.labels[].name]}"]));
-  const lines = (await run(["api", "--paginate", `${path}/comments`, "--jq", ".[] | {body, createdAt: .created_at, authorAssociation: .author_association} | tojson"])).split("\n");
+  const output = await run(["api", "--paginate", `${path}/comments`, "--jq", ".[] | {body, createdAt: .created_at, authorAssociation: .author_association} | tojson"]);
+  const lines = output.split("\n");
   const comments = lines.filter((line) => line.trim() !== "").map((line) => JSON.parse(line));
   return { state: String(issue.state), labels: issue.labels, comments };
 }
@@ -24,12 +26,12 @@ export async function readRowAsync({ repo, number, run }: { repo: string; number
  * @param row.repo the repository, as `owner/name`
  * @param row.number the number of the issue in it
  */
-function issuePath({ repo, number }: { repo: string; number: number }): string {
+function issuePath({ repo, number }: RowAddress): string {
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !Number.isSafeInteger(number) || number < 1) throw new TypeError(`github writer: ${repo}#${number} is not a row`);
   return `repos/${repo}/issues/${number}`;
 }
 
-export async function commentOnRowAsync({ repo, number, body, run }: { repo: string; number: number; body: string; run: AsyncRowsRun }): Promise<void> {
+export async function commentOnRowAsync({ repo, number, body, run }: RowCommentAsyncArguments): Promise<void> {
   await run(["api", "--method", "POST", `${issuePath({ repo, number })}/comments`, "-f", `body=${body}`]);
 }
 
@@ -41,7 +43,7 @@ export async function commentOnRowAsync({ repo, number, body, run }: { repo: str
  * @param row.label the name of the label to remove
  * @param row.run the async executor that runs `gh`, as the caller hands it in
  */
-export async function removeLabelAsync({ repo, number, label, run }: { repo: string; number: number; label: string; run: AsyncRowsRun }): Promise<void> {
+export async function removeLabelAsync({ repo, number, label, run }: RowLabelAsyncArguments): Promise<void> {
   try {
     await run(["api", "--method", "DELETE", `${issuePath({ repo, number })}/labels/${encodeURIComponent(label)}`]);
   } catch (error) {
@@ -54,29 +56,30 @@ export async function removeLabelAsync({ repo, number, label, run }: { repo: str
  * @param error the thrown failure of a refused run
  */
 function saidBy(error: unknown): string {
-  const failure = (error ?? {}) as { stderr?: unknown; message?: unknown };
+  const failure = new Object(error) as RefusedRunFailure;
   return `${typeof failure.stderr === "string" ? failure.stderr : ""} ${typeof failure.message === "string" ? failure.message : ""}`;
 }
 
-export async function addLabelAsync({ repo, number, label, run }: { repo: string; number: number; label: string; run: AsyncRowsRun }): Promise<void> {
+export async function addLabelAsync({ repo, number, label, run }: RowLabelAsyncArguments): Promise<void> {
   await run(["api", "--method", "POST", `${issuePath({ repo, number })}/labels`, "-f", `labels[]=${label}`]);
 }
 
-export async function issueCommentsAsync({ repo, number, run }: { repo: string; number: number; run: AsyncRowsRun }): Promise<any[]> {
+export async function issueCommentsAsync({ repo, number, run }: RepositoryRowAsyncArguments): Promise<any[]> {
   const row = JSON.parse(await run(["issue", "view", String(number), "-R", repo, "--json", "comments"]));
   return Array.isArray(row?.comments) ? row.comments : [];
 }
 
-export async function openPullChecksAsync({ repo, limit, run }: { repo: string; limit: number; run: AsyncRowsRun }): Promise<any[]> {
+export async function openPullChecksAsync({ repo, limit, run }: RepositoryLimitAsyncArguments): Promise<any[]> {
   return JSON.parse(await run(["pr", "list", "-R", repo, "--state", "open", "--json", "number,labels,statusCheckRollup", "--limit", String(limit)]));
 }
 
-export async function restGetAsync({ path, run }: { path: string; run: AsyncRowsRun }): Promise<any> {
+export async function restGetAsync({ path, run }: RestPathAsyncArguments): Promise<any> {
   return JSON.parse(await run(["api", path]));
 }
 
-export async function pullReviewDecisionAsync({ repo, number, run }: { repo: string; number: number; run: AsyncRowsRun }): Promise<string | null> {
-  return JSON.parse(await run(["pr", "view", String(number), "--repo", repo, "--json", "reviewDecision"])).reviewDecision ?? null;
+export async function pullReviewDecisionAsync({ repo, number, run }: RepositoryRowAsyncArguments): Promise<string | null> {
+  const view = JSON.parse(await run(["pr", "view", String(number), "--repo", repo, "--json", "reviewDecision"]));
+  return view.reviewDecision ?? null;
 }
 
 /**

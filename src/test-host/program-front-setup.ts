@@ -4,8 +4,7 @@
  */
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-
-type Front = typeof import("./program-front.ts");
+import type { Front } from "./program-front-setup.types.ts";
 
 const front = new URL("./program-front.ts", import.meta.url);
 (createRequire(front)(fileURLToPath(front)) as Front).standInFront();

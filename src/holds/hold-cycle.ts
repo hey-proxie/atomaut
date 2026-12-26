@@ -6,12 +6,7 @@
 
 import { isItemWait } from "./wait-condition.ts";
 import type { Wait } from "./wait-condition.ts";
-
-/**
- * A row or pull request as the cycle sees it. `key` and every `closes` entry are `owner/repo#n`, lower-cased; `home` is the repository a bare `#n` in `waits` names (the party's own).
- * `closes` lists the rows a pull request closes (a row has none).
- */
-export type CycleParty = { key: string, home: string, waits: Wait[], closes: string[] };
+import type { CycleParty } from "./hold-cycle.types.ts";
 
 /**
  * The chain that closes the cycle, or `null` when the hold closes none. `held` is the pull request the hold is taken on, `target` the row its `--until=closed` names, and `closing`
@@ -60,13 +55,13 @@ function pathThrough(wait: Wait, waiter: CycleParty, held: CycleParty): string[]
 
 /**
  * `owner/repo#n` for a reference, lower-cased: GitHub's names are case-insensitive and `closedRefsOf` lower-cases the repository it reads. A bare `#n` (`repo` `null`) names `home`.
- * @param repo the repository, or `null` for a bare `#n`
+ * @param repository the repository, or `null` for a bare `#n`
  * @param number the item's number
  * @param home the repository a bare `#n` names
  * @returns the lower-cased `owner/repo#n` key
  */
-export function refKey(repo: string | null, number: number, home: string): string {
-  return `${(repo ?? home).toLowerCase()}#${number}`;
+export function refKey(repository: string | null, number: number, home: string): string {
+  return `${(repository ?? home).toLowerCase()}#${number}`;
 }
 
 /**

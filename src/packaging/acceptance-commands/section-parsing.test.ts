@@ -9,6 +9,8 @@ import { classifyCommand, acceptanceReport, testFileArgumentsResolve } from "../
 import { extractAcceptanceSection, endsInsideQuote, endsInOperator } from "../../acceptance-commands/suite-and-checkout-commands.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { startFixtureProject, REAL_FILE } from "./acceptance-commands-fixture.ts";
+import type { CommandsSection } from "./index.types.ts";
+import type { ReasonedVerdict } from "./section-parsing.types.ts";
 
 /**
  * Runs an acceptance body and captures the one command `run` is handed, as it reached `run`.
@@ -16,7 +18,7 @@ import { startFixtureProject, REAL_FILE } from "./acceptance-commands-fixture.ts
  */
 function runCapturing(body: string) {
   let seen = "";
-  const report = acceptanceReport(body, (cmd) => { seen = cmd; return 0; });
+  const report = acceptanceReport(body, (command) => { seen = command; return 0; });
   return { report, seen };
 }
 
@@ -109,7 +111,7 @@ test("#658 THE MORE EXPENSIVE HALF -- a BARE command with trailing em-dash comme
   assert.deepEqual(extractAcceptanceSection(body),
     { kind: "commands", commands: ["npx tsx --test a.test.ts — 12/12 passing"] });
   let seen = null;
-  const report = acceptanceReport(body, (cmd) => { seen = cmd; return 0; });
+  const report = acceptanceReport(body, (command) => { seen = command; return 0; });
   assert.equal(seen, null,
     "run() must never be called with a fabricated test file -- the file check must refuse first, "
     + "against the TRUNCATED command, before execution is ever attempted");
@@ -121,7 +123,7 @@ test("#658 THE MORE EXPENSIVE HALF -- a BARE command with trailing em-dash comme
 test("#658 a BARE command with trailing prose, naming a REAL file, runs with the prose stripped from argv", () => {
   let seen = null;
   const body = `Acceptance: npx tsx --test ${REAL_FILE} — 12/12 passing`;
-  const report = acceptanceReport(body, (cmd) => { seen = cmd; return 0; });
+  const report = acceptanceReport(body, (command) => { seen = command; return 0; });
   assert.equal(seen, `npx tsx --test ${REAL_FILE}`,
     "the em-dash and everything after it must never reach argv");
   assert.equal(report.ok, true);
@@ -139,7 +141,7 @@ test("#658 ASCII `--` in a real command's own flags is never treated as a delimi
   const body = "Acceptance: npm run build -- --production";
   assert.deepEqual(extractAcceptanceSection(body), { kind: "commands", commands: ["npm run build -- --production"] });
   let seen = null;
-  acceptanceReport(body, (cmd) => { seen = cmd; return 0; });
+  acceptanceReport(body, (command) => { seen = command; return 0; });
   assert.equal(seen, "npm run build -- --production",
     "an ASCII double-hyphen is real, common flag syntax and must reach argv unchanged");
 });
@@ -194,7 +196,7 @@ test("#2068: a fenced command that ends inside an open quote is ONE command, not
 
 test("#2068: the join keeps the NEWLINE the author wrote, because a newline inside a quote is part of "
   + "the string -- a space would silently rewrite any `python -c` whose indentation is its syntax", () => {
-  const [command] = (extractAcceptanceSection(MULTILINE_FENCE) as { commands: string[] }).commands;
+  const [command] = (extractAcceptanceSection(MULTILINE_FENCE) as CommandsSection).commands;
   assert.ok(command.includes("\n"), "the literal newline survives extraction");
   assert.equal(endsInsideQuote(command), false, "and the joined command is closed -- bash can run it");
 });
@@ -203,7 +205,7 @@ test("#2068: what RUNS is the whole command -- run() sees one string, never the 
   + "produced `unexpected EOF while looking for matching '` on run 35832677295", () => {
   const seen: string[] = [];
   const body = "## Acceptance\n\n```bash\nnode --input-type=module -e 'const env = 21;\nprocess.exit(env === 21 ? 0 : 1);'\n```\n";
-  const report = acceptanceReport(body, (cmd) => { seen.push(cmd); return 0; });
+  const report = acceptanceReport(body, (command) => { seen.push(command); return 0; });
   assert.equal(report.ok, true);
   assert.deepEqual(seen, ["node --input-type=module -e 'const env = 21;\nprocess.exit(env === 21 ? 0 : 1);'"]);
 });
@@ -255,7 +257,7 @@ test("#2178: a chain of several operator-ended lines is ONE command", () => {
 
 test("#2178: what RUNS is the whole conjunction -- run() never sees the `&&` fragment", () => {
   const seen: string[] = [];
-  const report = acceptanceReport(fenced("npm run lint &&", "  npm run typecheck"), (cmd) => { seen.push(cmd); return 0; },
+  const report = acceptanceReport(fenced("npm run lint &&", "  npm run typecheck"), (command) => { seen.push(command); return 0; },
     { commandExists: () => true });
   assert.equal(report.ok, true);
   assert.deepEqual(seen, ["npm run lint && npm run typecheck"]);
@@ -268,8 +270,8 @@ test("#2178 NEGATIVE CONTROLS: an operator that does not END the line, a lone `&
     { kind: "commands", commands: ["npm run a && npm run b", "npm run c"] });
   assert.deepEqual(extractAcceptanceSection(fenced("npm run a &", "npm run c")),
     { kind: "commands", commands: ["npm run a &", "npm run c"] });
-  assert.deepEqual(extractAcceptanceSection(fenced("echo a\\|", "npm run c")),
-    { kind: "commands", commands: ["echo a\\|", "npm run c"] });
+  assert.deepEqual(extractAcceptanceSection(fenced(String.raw`echo a\|`, "npm run c")),
+    { kind: "commands", commands: [String.raw`echo a\|`, "npm run c"] });
 });
 
 test("#2178 THE RUNAWAY: an operator on the last line of the block stops at the CLOSING FENCE", () => {
@@ -293,7 +295,7 @@ test("#2178: the operator scanner itself", () => {
   const cases: Array<[string, boolean]> = [
     ["npm run build &&", true], ["npm run build &&  ", true], ["a ||", true], ["a |", true], ["a |&", true],
     ["a&&", true],
-    ["a &", false], ["a && b", false], ["a | b", false], ["a \\|", false], ["a", false], ["", false],
+    ["a &", false], ["a && b", false], ["a | b", false], [String.raw`a \|`, false], ["a", false], ["", false],
   ];
   for (const [text, expected] of cases) {
     assert.equal(endsInOperator(text), expected, `endsInOperator(${JSON.stringify(text)})`);
@@ -303,8 +305,8 @@ test("#2178: the operator scanner itself", () => {
 function assertBlockKeywordRefusedAsKeyword(line: string): void {
   const verdict = classifyCommand(line);
   assert.equal(verdict.verdict, "prose", line);
-  assert.doesNotMatch((verdict as { reason: string }).reason, /no executable/, line);
-  assert.match((verdict as { reason: string }).reason, /keyword/, line);
+  assert.doesNotMatch((verdict as ReasonedVerdict).reason, /no executable/, line);
+  assert.match((verdict as ReasonedVerdict).reason, /keyword/, line);
 }
 
 test("#2178: a block-opening keyword is refused for what it IS, not for a binary it lacks -- `for` is a "
@@ -317,9 +319,9 @@ test("#2178: a block-opening keyword is refused for what it IS, not for a binary
 test("#2178 CONTROL: a token that is not a keyword and not on $PATH keeps the `no executable` reason, and `[[` "
   + "(a complete one-line command) is not treated as a block edge", () => {
   const missing = classifyCommand("definitely-not-a-binary --x", { commandExists: () => false });
-  assert.match((missing as { reason: string }).reason, /no executable "definitely-not-a-binary"/);
+  assert.match((missing as ReasonedVerdict).reason, /no executable "definitely-not-a-binary"/);
   const test2 = classifyCommand("[[ -f x ]]", { commandExists: () => false });
-  assert.match((test2 as { reason: string }).reason, /no executable "\[\["/);
+  assert.match((test2 as ReasonedVerdict).reason, /no executable "\[\["/);
 });
 
 test("#2068: the quote scanner itself, on the shapes that decide the two halves apart", () => {
@@ -330,8 +332,8 @@ test("#2068: the quote scanner itself, on the shapes that decide the two halves 
     ["node -e 'const s = \"a\";'", false],
     ["echo \"it's fine\"", false],
     ["echo \"unterminated", true],
-    ["echo \\' balanced-by-escape", false],
-    ["node -e \"const s = \\\"a\\\";\"", false],
+    [String.raw`echo \' balanced-by-escape`, false],
+    [String.raw`node -e "const s = \"a\";"`, false],
     ["curl http://example.test/page#anchor", false],
   ];
   for (const [text, expected] of cases) {
@@ -368,7 +370,7 @@ test("#2088 THE CONTROLS, which are not optional: a fix that returns `false` mor
     ["echo first;# oops 'still open", false],
     ["echo 'a'# don't", true],
     ["echo \"a\"# don't", true],
-    ["echo a\\;# don't", true],
+    [String.raw`echo a\;# don't`, true],
   ];
   for (const [text, expected] of cases) {
     assert.equal(endsInsideQuote(text), expected, `endsInsideQuote(${JSON.stringify(text)})`);
@@ -390,7 +392,7 @@ test("#419 form 4: the comment is stripped for TOKEN EXTRACTION only -- the comm
   + "still carries it, exactly as bash would already interpret it", () => {
   let seen = "";
   const body = `Acceptance:\nnpx tsx --test ${REAL_FILE}  # 2/2, pass\n`;
-  const report = acceptanceReport(body, (cmd) => { seen = cmd; return 0; });
+  const report = acceptanceReport(body, (command) => { seen = command; return 0; });
   assert.equal(report.ok, true);
   assert.equal(seen, `npx tsx --test ${REAL_FILE}  # 2/2, pass`,
     "run() must receive the ORIGINAL command, comment included -- bash ignores it natively");
@@ -405,8 +407,8 @@ test("#419 form 4: a comment naming a real-looking but nonexistent file is still
 test("#419 MUTATION TARGET (form 4): reverting to tokenizing the RAW command must reproduce the exact "
   + "`matched no file: #, ...` shape this row exists to end", () => {
   const tokens = `npx tsx --test ${REAL_FILE}  # 2/2, pass`.split(/\s+/).filter(Boolean);
-  const fileArgs = tokens.filter((t) => t !== "npx" && t !== "tsx" && t !== "--test" && !t.startsWith("-"));
-  const missing = fileArgs.filter((p) => !existsSync(p));
+  const fileArguments = tokens.filter((t) => t !== "npx" && t !== "tsx" && t !== "--test" && !t.startsWith("-"));
+  const missing = fileArguments.filter((p) => !existsSync(p));
   assert.ok(missing.length > 0, "documents that the RAW tokenizer (no comment strip) reads the comment "
     + "text itself as file arguments -- exactly the defect this row fixes");
 });
@@ -432,9 +434,16 @@ test("#419b form 5: two commands with a blank line only before the first are bot
     { kind: "commands", commands: ["npx tsx --test a.test.ts", "npx tsx --test b.test.ts"] });
 });
 
+/**
+ * The naive rule: a blank line ends the section, even one before any command.
+ * @param trimmed the line with its surrounding spaces removed
+ */
+function naiveBreakOnAnyBlank(trimmed: string): boolean {
+  return trimmed === "";
+}
+
 test("#419b MUTATION TARGET (form 5): removing the leading-blank skip must reproduce the exact MISSING "
   + "verdict measured live on PR #413", () => {
-  const naiveBreakOnAnyBlank = (trimmed: string) => trimmed === "";
   assert.equal(naiveBreakOnAnyBlank(""), true,
     "documents the exact regression this row exists to prevent -- the naive rule cannot distinguish a "
     + "leading blank (before any command) from the real terminator (after one)");

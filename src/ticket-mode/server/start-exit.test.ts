@@ -16,7 +16,7 @@ test("a host file the settings refuse exits 2, and any other error that stops a 
 test("an error before the server listens is a failed listen", () => {
   const server = createServer();
   const failures: string[] = [];
-  onListenFailure(server, (error) => failures.push(error.message));
+  onListenFailure(server, (error) => { failures.push(error.message); });
   server.emit("error", new Error("listen EADDRINUSE"));
   assert.deepEqual(failures, ["listen EADDRINUSE"]);
 });
@@ -24,7 +24,7 @@ test("an error before the server listens is a failed listen", () => {
 test("an error after the server listens is not a failed listen: it is left unhandled, as a crash is", async () => {
   const server = createServer();
   const failures: string[] = [];
-  onListenFailure(server, (error) => failures.push(error.message));
+  onListenFailure(server, (error) => { failures.push(error.message); });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   after(() => server.close());
   assert.throws(() => server.emit("error", new Error("accept EMFILE")), /accept EMFILE/);
@@ -34,5 +34,6 @@ test("an error after the server listens is not a failed listen: it is left unhan
 test("HEY-180: a plugin refusal that a restart cannot mend exits 2, and one that it may mend exits 1", () => {
   assert.equal(startExitCode(new PluginActivationRefusal("no key", { final: true })), 2);
   assert.equal(startExitCode(new PluginActivationRefusal("keychain locked")), 1);
-  assert.equal(startExitCode(Object.assign(new Error("not a refusal of the activation"), { final: true })), 1);
+  const notRefusal = Object.assign(new Error("not a refusal of the activation"), { final: true });
+  assert.equal(startExitCode(notRefusal), 1);
 });

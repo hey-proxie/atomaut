@@ -10,9 +10,10 @@
  */
 import { accessSync, constants, lstatSync, mkdirSync, renameSync, statSync, symlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { homeHostConfig, type HostConfig } from "../host/host-config.ts";
+import { homeHostConfig } from "../host/host-config.ts";
+import type { HostConfig } from "../host/host-config.types.ts";
+import type { LineSink, UnitNodeDependencies } from "./unit-node.types.ts";
 
-export type UnitNodeDeps = { host?: HostConfig, node?: string, out?: (line: string) => void };
 
 /** Where the units look: what `ExecStart` names under `home` (systemd's `%h`), and `binDir`, which their `PATH` leads with. */
 export const unitNodePaths = ({ home, binDir }: Pick<HostConfig, "home" | "binDir">): string[] => [...new Set([join(home, ".local", "bin", "node"), join(binDir, "node")])];
@@ -22,21 +23,21 @@ export const unitNodePaths = ({ home, binDir }: Pick<HostConfig, "home" | "binDi
  * must not read as installed.
  * @returns the links it made
  */
-export function installUnitNode({ host = homeHostConfig(), node = process.execPath, out = (line) => process.stdout.write(line) }: UnitNodeDeps = {}): string[] {
-  const unmet = unitNodePaths(host).filter((path) => !runnable(path));
+export function installUnitNode({ host = homeHostConfig(), node = process.execPath, out = (line) => process.stdout.write(line) }: UnitNodeDependencies = {}): string[] {
+  const unmet = unitNodePaths(host).filter((path) => !isRunnable(path));
   for (const path of unmet) linkNode(node, path, out);
   return unmet;
 }
 
 /** `node` linked at `path`, which holds nothing that can be run, and said through `out`; THROWS when what it holds is not a link to nothing. */
-function linkNode(node: string, path: string, out: (line: string) => void): void {
-  if (occupied(path)) throw new Error(`${path} is there and cannot be run, so the units that start it cannot either; move it aside and install again`);
+function linkNode(node: string, path: string, out: LineSink): void {
+  if (isOccupied(path)) throw new Error(`${path} is there and cannot be run, so the units that start it cannot either; move it aside and install again`);
   replaceWithLink(node, path);
   out(`installed ${path} -> ${node}, which the units start\n`);
 }
 
 /** Whether systemd can start what is at `path`: a file, or a link to one, that may be executed. */
-export function runnable(path: string): boolean {
+export function isRunnable(path: string): boolean {
   try {
     accessSync(path, constants.X_OK);
     return statSync(path).isFile();
@@ -46,7 +47,7 @@ export function runnable(path: string): boolean {
 }
 
 /** Something other than a link to nothing is at `path`. */
-function occupied(path: string): boolean {
+function isOccupied(path: string): boolean {
   const entry = lstatSync(path, { throwIfNoEntry: false });
   return entry !== undefined && (!entry.isSymbolicLink() || statSync(path, { throwIfNoEntry: false }) !== undefined);
 }

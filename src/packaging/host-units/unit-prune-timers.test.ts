@@ -12,17 +12,41 @@ import { hostWith, hasLine, shippedText, WITHOUT_MESSAGING } from "./host-units-
 import { shippedUnits, SHIPPED_DIR, shippedUnitText } from "../../host-units/shipped-unit-texts-and-declarations.ts";
 import { ghSpawnReachedFrom, unitsSpendingGh } from "../../host-units/host-drift-findings-and-notes.ts";
 import { hostUnitsInstall } from "../../host-units.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 
 /**
  * The `ExecStart=` lines of a unit text. The prune unit runs one pass over each checkout, each named by the host declaration: `tool` is the working directory of the first, and the argument of the last names the project.
  *
  * @param text the text of the unit
  */
-const execLines = (text: string) => text.split("\n").filter((line) => /^ExecStart=/.test(line));
+const execLines = (text: string) => text.split("\n").filter((line) => line.startsWith("ExecStart="));
 
 /** The tool's checkout without its trailing slash, since the host declaration refuses one and `TOOL_ROOT` carries one. */
 const TOOL_DIR = TOOL_ROOT.replace(/\/+$/, "");
+
+/**
+ * Checks the two passes of a prune unit text: the tool's is bounded and `-`-prefixed, and the project's is the last line and is not `-`-prefixed.
+ *
+ * @param text the text of the unit
+ */
+const assertPassesAreBounded = (text: string) => {
+  const [first, last] = execLines(text);
+  assert.ok(first && last, `POSITIVE CONTROL: two passes are found: ${execLines(text).join(" | ")}`);
+  assert.match(first, /^ExecStart=-/, "the tool's pass is `-`-prefixed, so a failure there does not fail the start phase before the project's line runs");
+  assert.doesNotMatch(last, /^ExecStart=-/, "the project's pass is not `-`-prefixed: it is the last line, so its failure is the unit's failure, as it was before");
+  const bound = Number(/\/timeout --kill-after=\d+ (\d+) /.exec(first)?.[1]);
+  const startTimeout = Number(/^TimeoutStartSec=(\d+)$/m.exec(text)?.[1]);
+  assert.ok(bound > 0, "the tool's pass is bounded by timeout(1), so a hung `git` there ends the pass and not the unit");
+  assert.ok(startTimeout > bound, `TimeoutStartSec (${startTimeout}) must outlive the tool's bound (${bound}), or systemd kills the unit before the project's line runs`);
+};
+
+/**
+ * The account a unit text declares through its `GH_CONFIG_DIR`, or undefined when it declares none.
+ *
+ * @param text the text of the unit
+ */
+const accountOf = (text: string) => /^Environment=GH_CONFIG_DIR=(\S+)$/m.exec(text)?.[1];
 
 test("#1067: installed with a `tool`, the prune makes one pass over the tool's checkout AND one over the project's, both named by the host declaration", () => {
   const installed = shippedUnitText("a11ign-worktree-prune.service", { host: hostWith({ tool: TOOL_DIR }) }) ?? "";
@@ -34,16 +58,6 @@ test("#1067: installed with a `tool`, the prune makes one pass over the tool's c
 });
 
 test("#1067: one pass failing does not stop the other: the tool's is bounded and `-`-prefixed, the project's is the last line, and the start phase outlives the bound", () => {
-  const assertPassesAreBounded = (text: string) => {
-    const [first, last] = execLines(text);
-    assert.ok(first && last, `POSITIVE CONTROL: two passes are found: ${execLines(text).join(" | ")}`);
-    assert.match(first, /^ExecStart=-/, "the tool's pass is `-`-prefixed, so a failure there does not fail the start phase before the project's line runs");
-    assert.doesNotMatch(last, /^ExecStart=-/, "the project's pass is not `-`-prefixed: it is the last line, so its failure is the unit's failure, as it was before");
-    const bound = Number(/\/timeout --kill-after=\d+ (\d+) /.exec(first)?.[1]);
-    const startTimeout = Number(/^TimeoutStartSec=(\d+)$/m.exec(text)?.[1]);
-    assert.ok(bound > 0, "the tool's pass is bounded by timeout(1), so a hung `git` there ends the pass and not the unit");
-    assert.ok(startTimeout > bound, `TimeoutStartSec (${startTimeout}) must outlive the tool's bound (${bound}), or systemd kills the unit before the project's line runs`);
-  };
   for (const text of [shippedText("a11ign-worktree-prune.service"), shippedUnitText("a11ign-worktree-prune.service", { host: hostWith({ tool: TOOL_DIR }) }) ?? ""]) assertPassesAreBounded(text);
 });
 
@@ -64,7 +78,6 @@ test("#2782: the prune's API spend is ONE claim read per removable tree, declare
   assert.ok(spending, "the unit is charged for an identity, so it cannot quietly spend the person's pool");
   assert.equal(spending.declared, true, "and it declares which account");
   const service = shippedText("a11ign-worktree-prune.service");
-  const accountOf = (text: string) => /^Environment=GH_CONFIG_DIR=(\S+)$/m.exec(text)?.[1];
   assert.ok(accountOf(service), "control: the line is found in the prune unit at all, so the comparison below is not undefined === undefined");
   assert.equal(accountOf(service), accountOf(shippedText("a11ign-work-tick.service")));
 });
@@ -109,9 +122,9 @@ test("#2000: no shipped timer pairs `Persistent=` with monotonic-only triggers",
 });
 
 test("#2000: which shipped timers run their service at `host:install`, and which do not", () => {
-  const timers = shippedUnits(SHIPPED_DIR, { declaredKeys: WITHOUT_MESSAGING }).filter((u) => u.endsWith(".timer"));
+  const timers = shippedUnits({ directory: SHIPPED_DIR, declaredKeys: WITHOUT_MESSAGING }).filter((u) => u.endsWith(".timer"));
   const requiring = timers
-    .filter((unit) => /^Requires=/m.test(shippedText(unit))).sort();
+    .filter((unit) => /^Requires=/m.test(shippedText(unit))).toSorted(compareCodeUnits);
   assert.deepEqual(requiring, [
     "a11ign-corpus-release-nightly.timer",
     "a11ign-shadow-window.timer",
@@ -138,15 +151,15 @@ test("#2000: which shipped timers run their service at `host:install`, and which
     + "The weekly report's timer is the second member: its service comments on the record issue. The kernel reboot's is the third: its service reboots the host. The confidence reading's is the fourth: its service posts the day's reading");
   const calls: string[][] = [];
   hostUnitsInstall({
-    installedDir: tmpDir("host-units-prune-timers-"),
-    systemctl: ((args: string[]) => { calls.push(args); return ""; }) as never,
+    installedDir: temporaryDirectory("host-units-prune-timers-"),
+    systemctl: ((commandArguments: string[]) => { calls.push(commandArguments); return ""; }) as never,
     write: (() => undefined) as never,
     mkdir: (() => undefined) as never,
     out: () => undefined,
   });
-  const enabled = calls.filter((c) => c[0] === "enable").map((c) => c[2]);
+  const enabled = new Set(calls.filter((c) => c[0] === "enable").map((c) => c[2]));
   for (const unit of requiring) {
-    assert.ok(enabled.includes(unit),
+    assert.ok(enabled.has(unit),
       `${unit} declares Requires= but the installer never starts it, so the partition above means nothing`);
   }
 });

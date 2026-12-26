@@ -4,12 +4,7 @@
  */
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-
-/** The last run of the declared command, or of the pass standing aside: when, whether it moved the checkout, the first line of why not, and the command. */
-export type LastRun = Readonly<{ at: number; ok: boolean; command: string; line: string | null }>;
-
-/** The ref compared with (`origin/main`), when origin was last fetched (ms), the last fetch's error, and the last run. */
-export type CheckoutRecord = Readonly<{ ref: string | null; fetchedAt: number | null; fetchError: string | null; run: LastRun | null }>;
+import type { CheckoutRecord, LastRun } from "./record.types.ts";
 
 export const EMPTY_RECORD: CheckoutRecord = { ref: null, fetchedAt: null, fetchError: null, run: null };
 
@@ -21,10 +16,23 @@ export const recordPath = (checkout: string): string => join(checkout, ".git", "
  * @param checkout the checkout's folder
  */
 export async function readRecord(checkout: string): Promise<CheckoutRecord> {
-  const parsed: unknown = await readFile(recordPath(checkout), "utf8").then((text) => JSON.parse(text), () => null);
+  const text = await readTextOrNull(recordPath(checkout));
+  const parsed: unknown = text === null ? null : JSON.parse(text);
   if (typeof parsed !== "object" || parsed === null) return EMPTY_RECORD;
   const { ref, fetchedAt, fetchError, run } = parsed as Partial<Record<keyof CheckoutRecord, unknown>>;
   return { ref: typeof ref === "string" ? ref : null, fetchedAt: typeof fetchedAt === "number" ? fetchedAt : null, fetchError: typeof fetchError === "string" ? fetchError : null, run: lastRunOf(run) };
+}
+
+/**
+ * The text of the file at `path`, or `null` when it cannot be read.
+ * @param path the file
+ */
+async function readTextOrNull(path: string): Promise<string | null> {
+  try {
+    return await readFile(path, "utf8");
+  } catch {
+    return null;
+  }
 }
 
 /** `value` as a {@link LastRun}, or `null` when it is not one. */

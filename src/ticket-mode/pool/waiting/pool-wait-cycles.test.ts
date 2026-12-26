@@ -11,8 +11,9 @@ import { join } from "node:path";
 import { createFakeTracker, fakeTicket } from "../../../plugins/fakes/tracker.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import { herdrName } from "../pool.ts";
-import { ticketDir } from "../../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { waitCycles } from "../../board-view/wait-cycles.ts";
+import type { BlockersOptions, IncidentOptions, ToldCycles } from "./pool-wait-cycles.types.ts";
 import { releasedNote, runStatus } from "../../board-view/pull-status-and-notes.ts";
 import { CYCLE_DECISION_FILE, CYCLE_PLANNER_FILE } from "../../round-limits/cycle-files.ts";
 import { PLANNER } from "../standoff/pool-standoff-fixture.ts";
@@ -34,7 +35,7 @@ const WAITS_ON_BLOCKER = { kind: "working", reason: "step 2 needs NBF-2's step 3
  * @param options.max the most runs the pool starts at once
  * @param options.source the tracker the pool reads
  */
-async function incident({ paths = FILES, max = 3, source = createFakeTracker([fakeTicket(WAITER), fakeTicket(BLOCKER)]) }: Readonly<{ paths?: readonly string[]; max?: number; source?: ReturnType<typeof createFakeTracker> }> = {}) {
+async function incident({ paths = FILES, max = 3, source = createFakeTracker([fakeTicket(WAITER), fakeTicket(BLOCKER)]) }: IncidentOptions = {}) {
   let clock = T0;
   const made = poolFixture({ keys: [WAITER, BLOCKER], now: () => clock, source, max });
   made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry) => ({ ...entry, paths })) });
@@ -48,14 +49,14 @@ async function incident({ paths = FILES, max = 3, source = createFakeTracker([fa
     await flush();
   };
   const write = async (key: string, outcome: Record<string, unknown>) => {
-    const file = join(ticketDir(made.settings, key), "outcome.json");
+    const file = join(ticketDirectory(made.settings, key), "outcome.json");
     writeFileSync(file, JSON.stringify(outcome));
     utimesSync(file, new Date(clock), new Date(clock));
     made.status.set(herdrName(key), "idle");
     await pass();
   };
-  const starts = (key: string) => made.herdr.calls.filter((args) => args.includes("agent") && args.includes("start") && args.includes(herdrName(key)));
-  const told = () => JSON.parse(readFileSync(join(made.settings.stateDir, "tickets", "wait-cycles.json"), "utf8")).told as Record<string, { on: string }>;
+  const starts = (key: string) => made.herdr.calls.filter((arguments_) => arguments_.includes("agent") && arguments_.includes("start") && arguments_.includes(herdrName(key)));
+  const told = () => JSON.parse(readFileSync(join(made.settings.stateDir, "tickets", "wait-cycles.json"), "utf8")).told as ToldCycles;
   return { ...made, source, write, pass, starts, told };
 }
 
@@ -67,7 +68,8 @@ test("A11-272: the deadlock reproduced: both tickets move on the first tick afte
   assert.equal(waiter.phase, "queued", "the run let go on the tick: it was in a cycle, so the wait's reading was not needed");
   assert.deepEqual(waiter.stoppedForBlocker?.keys, [BLOCKER]);
   assert.equal(waiter.session, `session-${herdrName(WAITER)}`, "it keeps its own Claude session");
-  assert.deepEqual((await run.source.blockers!([WAITER])).get(WAITER)?.map(({ key }) => key), [BLOCKER], "the tracker records NBF-2 as blocking NBF-1");
+  const listed = await run.source.blockers!([WAITER]);
+  assert.deepEqual(listed.get(WAITER)?.map(({ key }) => key), [BLOCKER], "the tracker records NBF-2 as blocking NBF-1");
   assert.ok(["starting", "running"].includes(run.entry(BLOCKER).phase), "NBF-2 starts on the files NBF-1 held");
   assert.equal(run.starts(BLOCKER).length, 1);
   assert.deepEqual(waitCycles(run.store.get().entries), [], "no cycle survives");
@@ -131,16 +133,16 @@ test("A11-272: a workspace herdr will not close is retried on the next tick, and
 test("A11-272: a comment the tracker refuses is tried again on a later tick, even after the cycle has cleared, and not on every pass", async () => {
   const run = await incident();
   const post = run.source.comment!;
-  let refuse = true;
+  let isRefuse = true;
   let asked = 0;
-  run.source.comment = async (key, body) => { asked += 1; if (refuse) throw new Error("rate limited"); return post(key, body); };
+  run.source.comment = async (key, body) => { asked += 1; if (isRefuse) throw new Error("rate limited"); return post(key, body); };
   await run.write(WAITER, WAITS_ON_BLOCKER);
   assert.deepEqual([run.source.comments.length, asked], [0, 1]);
   assert.equal(run.entry(WAITER).phase, "queued", "the cycle is broken whether or not the tracker takes the comment");
   await run.pool.tick();
   await run.pool.tick();
   assert.equal(asked, 1, "not again within the minute");
-  refuse = false;
+  isRefuse = false;
   await run.pass();
   await run.pass();
   assert.deepEqual([run.source.comments.length, asked], [1, 2], "posted once the tracker takes it, and once");
@@ -151,7 +153,8 @@ test("A11-272: a run let go before its first reading is queued behind every tick
   const run = await incident({ source });
   await run.write(WAITER, { ...WAITS_ON_BLOCKER, waitingOn: [{ ticket: BLOCKER, until: "done" }, { ticket: "NBF-9", until: "done" }] });
   assert.deepEqual(run.entry(WAITER).stoppedForBlocker?.keys, [BLOCKER, "NBF-9"]);
-  assert.deepEqual((await source.blockers!([WAITER])).get(WAITER)?.map(({ key }) => key).sort(), [BLOCKER, "NBF-9"]);
+  const listed = await source.blockers!([WAITER]);
+  assert.deepEqual(listed.get(WAITER)?.map(({ key }) => key).toSorted((a, b) => (a < b ? -1 : Number(a > b))), [BLOCKER, "NBF-9"]);
 });
 
 test("A11-272: on a machine with no planner, a cycle of blockers alone stays queued, is named once as one a person must break, and is told again when it clears and forms again", async () => {
@@ -186,18 +189,29 @@ async function roundStarted(run: ReturnType<typeof blockersOnly>): Promise<void>
 }
 
 /**
+ * A blocker ticket, not started, as the tracker lists it.
+ * @param key the ticket's key
+ */
+const unstartedBlocker = (key: string) => [{ key, state: "unstarted", status: "Todo", pulls: {} }];
+
+/**
+ * A blocker ticket, started, as the tracker lists it.
+ * @param key the ticket's key
+ */
+const startedBlocker = (key: string) => [{ key, state: "started", status: "In Progress", pulls: {} }];
+
+/**
  * Two queued tickets that each block the other in the tracker: a cycle of blockers alone, which the board has nothing live to release in. `max: 0` keeps the pool from starting anything; with no `tickets` the machine has no
  * planner, so a person must break the cycle.
  * @param options what the pool is built with
  * @param options.max the most runs the pool starts at once
  * @param options.tickets the planner's tickets, if the machine has a planner
  */
-function blockersOnly({ max = 0, tickets = {} }: Readonly<{ max?: number; tickets?: Record<string, unknown> }> = {}) {
+function blockersOnly({ max = 0, tickets = {} }: BlockersOptions = {}) {
   const source = createFakeTracker([fakeTicket(WAITER), fakeTicket(BLOCKER)]);
   const made = poolFixture({ keys: [WAITER, BLOCKER], source, max, tickets });
-  const blocker = (key: string) => [{ key, state: "unstarted", status: "Todo", pulls: {} }];
-  const readBlockers = (blockersOf: (key: string) => ReturnType<typeof blocker>) => made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry) => ({ ...entry, blockersReadAt: 100, blockers: blockersOf(entry.ticket.key) })) });
-  const blockEachOther = () => readBlockers((key) => blocker(key === WAITER ? BLOCKER : WAITER));
+  const readBlockers = (blockersOf: (key: string) => ReturnType<typeof unstartedBlocker>) => made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry) => ({ ...entry, blockersReadAt: 100, blockers: blockersOf(entry.ticket.key) })) });
+  const blockEachOther = () => readBlockers((key) => unstartedBlocker(key === WAITER ? BLOCKER : WAITER));
   const clearBlockers = () => readBlockers(() => []);
   const told = () => JSON.parse(readFileSync(join(made.settings.stateDir, "tickets", "wait-cycles.json"), "utf8")).told as Record<string, unknown>;
   return { ...made, source, blockEachOther, clearBlockers, told };
@@ -209,9 +223,9 @@ function blockersOnly({ max = 0, tickets = {} }: Readonly<{ max?: number; ticket
  * @param decision the decision the planner wrote
  */
 async function plannerDecides(run: ReturnType<typeof blockersOnly>, decision: object): Promise<void> {
-  const dir = ticketDir(run.settings, WAITER);
-  writeFileSync(join(dir, CYCLE_DECISION_FILE), JSON.stringify(decision));
-  writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "planned" }));
+  const directory = ticketDirectory(run.settings, WAITER);
+  writeFileSync(join(directory, CYCLE_DECISION_FILE), JSON.stringify(decision));
+  writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind: "planned" }));
   run.status.set(herdrName(WAITER), "idle");
   await run.pool.tick();
   await flush();
@@ -225,10 +239,11 @@ test("A11-497: a named cycle is broken: a cycle of blockers alone goes to a plan
   assert.doesNotMatch(run.source.comments[0].text, /a person must/);
   const round = run.entry(WAITER);
   assert.deepEqual([round.cycleRound?.edges, ["starting", "running"].includes(round.phase)], [[{ from: WAITER, to: BLOCKER }, { from: BLOCKER, to: WAITER }], true], "the planner's round is under way on the smallest key");
-  const dir = ticketDir(run.settings, WAITER);
-  const brief = readFileSync(join(dir, "brief.md"), "utf8");
+  const directory = ticketDirectory(run.settings, WAITER);
+  const brief = readFileSync(join(directory, "brief.md"), "utf8");
   for (const named of ["wait-cycle round (planner)", "NBF-2 blocks NBF-1", "NBF-1 blocks NBF-2", CYCLE_DECISION_FILE, "`contradicts`"]) assert.ok(brief.includes(named), `the planner is told: ${named}`);
-  assert.deepEqual(JSON.parse(readFileSync(join(dir, CYCLE_PLANNER_FILE), "utf8")).edges, round.cycleRound?.edges, "its Stop is held to a decision on one of the cycle's relations");
+  const planned = readFileSync(join(directory, CYCLE_PLANNER_FILE), "utf8");
+  assert.deepEqual(JSON.parse(planned).edges, round.cycleRound?.edges, "its Stop is held to a decision on one of the cycle's relations");
   await run.pool.tick();
   assert.equal(run.source.comments.length, 1, "the cycle is asked about once");
   await plannerDecides(run, { from: BLOCKER, blocker: WAITER, reason: "NBF-2's step 1 needs nothing of NBF-1" });
@@ -265,7 +280,8 @@ test("A11-272: a tracker with no comment gets the board's log line only, and the
   const made = poolFixture({ keys: [WAITER, BLOCKER], source, max: 0 });
   made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry) => ({ ...entry, blockersReadAt: 100, blockers: [{ key: entry.ticket.key === WAITER ? BLOCKER : WAITER, state: "unstarted", status: "Todo", pulls: {} }] })) });
   await made.pool.tick();
-  assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(made.settings.stateDir, "tickets", "wait-cycles.json"), "utf8")).told), ["NBF-1,NBF-2"]);
+  const ledger = JSON.parse(readFileSync(join(made.settings.stateDir, "tickets", "wait-cycles.json"), "utf8"));
+  assert.deepEqual(Object.keys(ledger.told), ["NBF-1,NBF-2"]);
   assert.equal(fake.comments.length, 0);
 });
 
@@ -277,10 +293,9 @@ function roundCycle() {
   const url = "https://github.com/a11ign/lab/pull/18";
   const source = createFakeTracker([fakeTicket("NBF-1"), fakeTicket("NBF-2"), fakeTicket("NBF-3")]);
   const made = poolFixture({ keys: ["NBF-1", "NBF-2", "NBF-3"], source, max: 3 });
-  const blocker = (key: string) => [{ key, state: "started", status: "In Progress", pulls: {} }];
   made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry) => {
     if (entry.ticket.key === "NBF-1") return { ...entry, paths: FILES, blockersReadAt: 100, blockers: [] };
-    if (entry.ticket.key === "NBF-2") return { ...entry, paths: [], blockersReadAt: 100, blockers: blocker("NBF-1") };
+    if (entry.ticket.key === "NBF-2") return { ...entry, paths: [], blockersReadAt: 100, blockers: startedBlocker("NBF-1") };
     return { ...entry, paths: [], review: [{ repo: "lab", url }], pullFiles: { [url]: ["middleware/pyproject.toml"] }, stoppedForBlocker: { at: T0, keys: ["NBF-2"], others: [] }, blockersReadAt: 100, blockers: [] };
   }) });
   return { ...made, source };

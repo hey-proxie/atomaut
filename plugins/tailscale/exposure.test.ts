@@ -3,7 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createExposure, tailnetPortsOf } from "./exposure.ts";
-import { createTailscale, freshState, type TailscaleState } from "./stub.ts";
+import { createTailscale, freshState } from "./stub.ts";
+import type { TailscaleState } from "./stub.types.ts";
 
 const NAME = "agents.tail1234.ts.net";
 
@@ -38,7 +39,7 @@ test("A11-279: unserve removes only the caller's own entry: one that proxies to 
   const state = freshState();
   const exposure = exposureOf(state);
   exposure.serve(9443, 4748);
-  const removals = () => state.calls.filter((args) => args.includes("off"));
+  const removals = () => state.calls.filter((arguments_) => arguments_.includes("off"));
   const other = exposure.unserve(9443, { local: 4999 });
   assert.equal(other.status, 1);
   assert.equal(other.refusal, "port 9443 was not removed: it proxies to http://127.0.0.1:4748, not to 127.0.0.1:4999");
@@ -55,7 +56,7 @@ test("A11-279: unserve removes nothing when Tailscale cannot say what the port s
   const result = exposureOf(state).unserve(9443, { local: 4748 });
   assert.equal(result.status, 1);
   assert.match(result.refusal ?? "", /^port 9443 was not removed: /);
-  assert.ok(!state.calls.some((args) => args.includes("off")), "no `off` was sent");
+  assert.ok(state.calls.every((arguments_) => !arguments_.includes("off")), "no `off` was sent");
 });
 
 test("a path open to the internet is served and removed with funnel commands for that one path (the event receiver's)", () => {
@@ -68,7 +69,7 @@ test("a path open to the internet is served and removed with funnel commands for
   assert.equal(exposure.portState(443, 8787, { path: "/other" }).kind, "free");
   assert.equal(exposure.unserve(443, { path: "/webhook", funnel: true, local: 9999 }).status, 1, "another receiver's loopback port does not remove the path");
   assert.equal(exposure.unserve(443, { path: "/webhook", funnel: true, local: 8787 }).status, 0);
-  assert.deepEqual(state.calls.filter((args) => args.includes("off")), [["funnel", "--yes", "--https=443", "--set-path=/webhook", "off"]]);
+  assert.deepEqual(state.calls.filter((arguments_) => arguments_.includes("off")), [["funnel", "--yes", "--https=443", "--set-path=/webhook", "off"]]);
   assert.equal(exposure.portState(443, 8787, { path: "/webhook" }).kind, "free");
 });
 
@@ -83,8 +84,10 @@ test("readiness says why this machine cannot serve: Tailscale missing, stopped, 
   assert.equal(exposureOf(freshState()).readiness(), null);
   const missing = createExposure({}, { exec: () => ({ status: null, stdout: "", stderr: "ENOENT" }), env: {} });
   assert.equal(missing.readiness(), "tailscale is not on PATH: install Tailscale, then run `tailscale up`");
-  assert.match(String(exposureOf(freshState({ backend: "Stopped" })).readiness()), /Tailscale is not Running on this machine \(BackendState Stopped\): run `sudo tailscale up`/);
-  assert.match(String(exposureOf(freshState({ name: null })).readiness()), /Tailscale has no DNS name for this machine/);
+  const stopped = String(exposureOf(freshState({ backend: "Stopped" })).readiness());
+  assert.match(stopped, /Tailscale is not Running on this machine \(BackendState Stopped\): run `sudo tailscale up`/);
+  const nameless = String(exposureOf(freshState({ name: null })).readiness());
+  assert.match(nameless, /Tailscale has no DNS name for this machine/);
 });
 
 test("claim refuses a port on Funnel and a port another entry holds, naming the setting to change, and frees one the board holds", () => {

@@ -4,6 +4,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { rows as codeHostRows } from "../plugins/rows.ts";
+import type { BodyReducer, ConditionalReaderInput, HeadReader, KeptAnswer, ReadCounts, Reply, ReplyText, UnvalidatedRead, Validators, ValidatedRead, ValidatorSave } from "./conditional-github-reads.types.ts";
 
 const MS_PER_MINUTE = 60 * 1000;
 const MS_PER_DAY = 24 * 60 * MS_PER_MINUTE;
@@ -14,23 +15,14 @@ const VALIDATOR_KEEP_MS = 2 * MS_PER_DAY;
 const HTTP_NOT_MODIFIED = 304;
 const HTTP_ERROR_FROM = 400;
 
-/** The reduced answer GitHub gave, the ETag it came with, and when it was last used. */
-export type Validated = { etag: string; value: any; used: number };
-/** The kept validators by request path: the store a run reads, the conditional reader answers from and writes to, and the run saves back. */
-export type Validators = Map<string, Validated>;
-type Reply = { status: number; etag: string | null; body: any };
-/** One GET of `path`, conditional when an ETag is given. A 304 has `body` null; a failure THROWS. */
-export type Ask = (path: string, etag: string | null) => Reply;
 type Read = ReturnType<typeof conditionalReader>["read"];
-type ReadCounts = { asked: number; notModified: number; };
-type Tally = (field: keyof ReadCounts) => void;
 
 /**
  * The head of `main` in `repo`, kept as its sha.
  *
  * @param read the conditional reader the branch is read with
  */
-export const headReader = (read: Read): (repo: string) => string => (repo) => read(`repos/${repo}/branches/main`, (branch) => branch.commit.sha);
+export const headReader = (read: Read): HeadReader => (repository) => read(`repos/${repository}/branches/main`, (branch) => branch.commit.sha);
 
 /**
  * GETs that send the ETag they were last given and answer a 304 from the value kept with it. `read` takes the path and `reduce`, which turns a body into the small thing worth keeping (a head's sha, a list page's four fields), so the
@@ -41,17 +33,17 @@ export const headReader = (read: Read): (repo: string) => string => (repo) => re
  * @param options.ask the GET itself
  * @param options.now the time of the run, which a validator used by this run is stamped with
  */
-export function conditionalReader({ held, ask, now }: { held: Validators; ask: Ask; now: number; }) {
+export function conditionalReader({ held, ask, now }: ConditionalReaderInput) {
   const reads = { asked: 0, notModified: 0 };
   const tally = (field: keyof ReadCounts) => {
     reads[field] += 1;
   };
-  const read = (path: string, reduce: (body: any) => any) => readWithKeptValidator({ held, ask, now, tally, path, reduce });
-  const readFresh = (path: string, reduce: (body: any) => any) => readUnvalidated({ ask, tally, path, reduce });
+  const read = (path: string, reduce: BodyReducer) => readWithKeptValidator({ held, ask, now, tally, path, reduce });
+  const readFresh = (path: string, reduce: BodyReducer) => readUnvalidated({ ask, tally, path, reduce });
   return { read, readFresh, reads };
 }
 
-function readWithKeptValidator({ held, ask, now, tally, path, reduce }: { held: Validators; ask: Ask; now: number; tally: Tally; path: string; reduce: (body: any) => any; }) {
+function readWithKeptValidator({ held, ask, now, tally, path, reduce }: ValidatedRead) {
   const kept = held.get(path);
   const reply = ask(path, kept ? kept.etag : null);
   tally("asked");
@@ -62,14 +54,14 @@ function readWithKeptValidator({ held, ask, now, tally, path, reduce }: { held: 
   return value;
 }
 
-function answerFromKept({ path, kept, now, tally }: { path: string; kept: Validated | undefined; now: number; tally: Tally; }) {
+function answerFromKept({ path, kept, now, tally }: KeptAnswer) {
   if (!kept) throw new Error(`gh api ${path}: HTTP 304 to a request that carried no validator, so there is no kept answer to return`);
   tally("notModified");
   Object.assign(kept, { used: now });
   return kept.value;
 }
 
-function readUnvalidated({ ask, tally, path, reduce }: { ask: Ask; tally: Tally; path: string; reduce: (body: any) => any; }) {
+function readUnvalidated({ ask, tally, path, reduce }: UnvalidatedRead) {
   tally("asked");
   return reduce(ask(path, null).body);
 }
@@ -89,8 +81,8 @@ function parseValidators(path: string): Validators {
   try {
     const held = JSON.parse(readFileSync(path, "utf8"));
     return new Map(Object.entries<any>(held).filter(([, one]) => typeof one?.etag === "string" && one.value !== undefined && Number.isFinite(one.used)));
-  } catch (cause) {
-    console.error(`publish: ${path} is unreadable (${(cause as Error).message}); asking GitHub without validators`);
+  } catch (error) {
+    console.error(`publish: ${path} is unreadable (${(error as Error).message}); asking GitHub without validators`);
     return new Map();
   }
 }
@@ -103,7 +95,7 @@ function parseValidators(path: string): Validators {
  * @param options.held the validators to keep
  * @param options.now the time of the run
  */
-export function saveValidators({ out, held, now }: { out: string; held: Validators; now: number; }) {
+export function saveValidators({ out, held, now }: ValidatorSave) {
   const kept = Object.fromEntries([...held].filter(([, one]) => now - one.used < VALIDATOR_KEEP_MS));
   const path = join(out, VALIDATORS_FILE);
   mkdirSync(out, { recursive: true });
@@ -133,9 +125,9 @@ export function ghAsk(path: string, etag: string | null): Reply {
  * @param options.path the request path
  * @param options.sent the ETag that was sent, or `null` for a request without one
  */
-export function parseReply({ stdout, stderr, path, sent }: { stdout: string; stderr: string; path: string; sent: string | null; }): Reply {
+export function parseReply({ stdout, stderr, path, sent }: ReplyText): Reply {
   const [head, ...rest] = stdout.split(/\r?\n\r?\n/);
-  const status = Number(/^HTTP\/\S+\s+(\d{3})/.exec(head)?.[1] ?? Number.NaN);
+  const status = Number(/^HTTP\/\S+\s+(\d{3})/.exec(head)?.[1] ?? NaN);
   if (Number.isNaN(status) || status >= HTTP_ERROR_FROM) throw new Error(`gh api ${path}: ${(stderr || head || "no reply").trim().split("\n").pop()}`);
   if (status === HTTP_NOT_MODIFIED) return { status, etag: sent, body: null };
   return { status, etag: /^etag:\s*(.+?)\s*$/im.exec(head)?.[1] ?? null, body: JSON.parse(rest.join("\n\n")) };

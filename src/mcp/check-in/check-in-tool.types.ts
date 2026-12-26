@@ -1,0 +1,17 @@
+/** What a run of work answers with, and how many timers were set for the part time. */
+export type TimedWork<T> = Readonly<{ result: T; timers: number }>;
+
+/** A timer callback, as the fake timers call it. */
+export type TimerDone = () => void;
+
+/** The global timer that a test has swapped for its own, with the handle that puts the real one back. */
+export type SwappedTimer = { mock: { restore: () => void } };
+
+/** The check-in as `board_status` returns it with detail: true. */
+export type CheckInRecordJson = { counts: unknown; items: unknown[]; changes: unknown[]; errors: unknown[]; running: unknown[]; queued: unknown[] };
+
+/** The check-in with detail: true when a paperwork hold is named. */
+export type PaperworkHoldsJson = { paperworkHolds: unknown[] };
+
+/** The check-in with detail: true when a stuck ask is named. */
+export type AsksJson = { asks: unknown[] };

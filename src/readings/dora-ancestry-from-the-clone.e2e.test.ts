@@ -10,8 +10,8 @@ import { buildHistory } from "../dora/clone-history-fixture.ts";
 import { copiedRepository } from "../lib/copied-repository-fixture.ts";
 import { fixtureGit } from "../lib/git-fixture.ts";
 import { readRepository } from "./dora.ts";
-
-type Any = any;
+import type { UntypedFixture } from "./index.types.ts";
+import type { ReadAncestryInput } from "./dora-ancestry-from-the-clone.e2e.types.ts";
 
 const MIN_RELEASES = 150;
 const RELEASES = 160;
@@ -40,10 +40,10 @@ const changesOf = (chain: string[]) => chain.slice(1).map((commit, offset) => ch
 /** The last three releases and the changes in them: enough for a read that has to ask of each release. */
 const NEWEST = 3;
 
-function read({ clone, releases, merged, calls }: { clone: string; releases: Any[]; merged: Any[]; calls: string[] }) {
+function read({ clone, releases, merged, calls }: ReadAncestryInput) {
   const range = () => { calls.push("range"); throw new Error("the range reader must not be asked when the clone answers"); };
-  const readers = { releases: () => releases, mergedPrs: () => merged, regressions: () => [], range } as Any;
-  return readRepository({ repository: REPOSITORY as Any, readers, now: NOW, clones: { clones: { frequent: clone } } }) as Any;
+  const readers = { releases: () => releases, mergedPrs: () => merged, regressions: () => [], range } as UntypedFixture;
+  return readRepository({ repository: REPOSITORY as UntypedFixture, readers, now: NOW, clones: { clones: { frequent: clone } } }) as UntypedFixture;
 }
 
 test("the fixture is a repository that releases on every merge: at least 150 releases, a change in each, in a real clone", () => {
@@ -74,5 +74,5 @@ test("END TO END: a real release cut from side history is `diverged` in the clon
 test("END TO END: a real clone that lacks the newest commit says so, after its failed fetch", () => {
   const { short, chain } = repositories();
   const reading = read({ clone: short, releases: releasesOf(chain).slice(-NEWEST), merged: changesOf(chain).slice(-NEWEST), calls: [] });
-  assert.match(reading.ancestry, new RegExp(`^github compare \\(the clone of frequent lacks ${chain[RELEASES - 1].slice(0, 8)} and the fetch of its tags failed`));
+  assert.match(reading.ancestry, new RegExp(String.raw`^github compare \(the clone of frequent lacks ${chain[RELEASES - 1].slice(0, 8)} and the fetch of its tags failed`));
 });

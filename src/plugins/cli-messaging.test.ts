@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { CHAIRMAN, HOST, MESSAGING, projectOf, scratch, TOKEN } from "./cli-fixture.ts";
+import { CHAIRMAN, errorOf, HOST, MESSAGING, outOf, projectOf, scratch, TOKEN } from "./cli-fixture.ts";
 
 test("A11-162: messaging is written to the project's project.json through the Settings page's path, and enable, disable and config keep every setting", async () => {
   const project = scratch(projectOf(MESSAGING));
@@ -15,17 +15,18 @@ test("A11-162: messaging is written to the project's project.json through the Se
   assert.deepEqual(JSON.parse(project.text()).messaging, { ...MESSAGING, enabled: false }, "the settings stay, the switch is off");
   assert.equal(project.backup(), projectOf(MESSAGING), "project.json.bak is the file as it was");
   assert.equal(host.text(), HOST, "and the host file is not touched");
-  assert.match((await host.run("list")).out, /^messaging: none \(configured in project\.json's messaging key\)$\n {2}telegram +disabled/m);
-  assert.match((await host.run("disable", "telegram")).out, /telegram is already disabled/);
+  assert.match(await outOf(host.run("list")), /^messaging: none \(configured in project\.json's messaging key\)$\n {2}telegram +disabled/m);
+  assert.match(await outOf(host.run("disable", "telegram")), /telegram is already disabled/);
   const enabled = await host.run("enable", "telegram");
   assert.equal(enabled.status, 0, enabled.err);
   assert.deepEqual(JSON.parse(project.text()).messaging, { ...MESSAGING, enabled: true });
-  assert.match((await host.run("enable", "telegram")).out, /telegram is already enabled/);
+  assert.match(await outOf(host.run("enable", "telegram")), /telegram is already enabled/);
   const config = await host.run("config", "telegram", `announcementsFile=${join(homedir(), ".config", "agent-org", "channel")}`);
   assert.equal(config.status, 0, config.err);
   assert.equal(JSON.parse(project.text()).messaging.announcementsFile, join(homedir(), ".config", "agent-org", "channel"));
   const shown = await host.run("config", "telegram");
-  assert.match(shown.out, new RegExp(`^messaging\\.tokenFile: ${JSON.stringify(TOKEN).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "m"), "a secret file is shown by its path");
+  const tokenPattern = RegExp.escape(JSON.stringify(TOKEN));
+  assert.match(shown.out, new RegExp(String.raw`^messaging\.tokenFile: ${tokenPattern}$`, "m"), "a secret file is shown by its path");
   assert.doesNotMatch(shown.out, /summary/, "summary is the core's, not a setting of the plugin");
 });
 
@@ -70,7 +71,7 @@ test("A11-162: uninstalling the messaging plugin removes the whole messaging key
   assert.equal(JSON.parse(project.text()).messaging, undefined);
   assert.equal(project.backup(), projectOf(MESSAGING));
   assert.equal(host.text(), HOST);
-  assert.equal((await host.run("uninstall", "telegram")).err, `atomaut plugin: telegram is not installed: run \`atomaut plugin install telegram --set 'tokenFile=~/.config/agent-org/telegram-token' --set 'chairmanFile=~/.config/agent-org/telegram-chairman.json'\``);
+  assert.equal(await errorOf(host.run("uninstall", "telegram")), `atomaut plugin: telegram is not installed: run \`atomaut plugin install telegram --set 'tokenFile=~/.config/agent-org/telegram-token' --set 'chairmanFile=~/.config/agent-org/telegram-chairman.json'\``);
 });
 
 test("A11-162, HEY-102: a messaging plugin that tickets.messaging does not name is not installed, so it cannot be disabled, and a fake is not installable", async () => {

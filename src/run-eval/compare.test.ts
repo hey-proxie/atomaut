@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { compareTable } from "./compare.ts";
-import { type StoredRun } from "./store.ts";
+import type { StoredRun } from "./store.types.ts";
 import { type TicketResult } from "../readings/run-eval.ts";
 
 const row = (ticket: string, scores: Partial<TicketResult["scores"]> = {}): TicketResult => ({

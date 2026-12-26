@@ -5,7 +5,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { homeHostConfig } from "../../host/host-config.ts";
 import type { HostConfig } from "../shipped-unit-texts-and-declarations.ts";
-import type { Finding } from "./finding-types.ts";
+import type { Finding } from "./index.types.ts";
+import type { GhLoginReading, HostsLineReading, HumanLoginDependencies, HumanLoginFindingsInput, HumanLoginInput, UsersBlock } from "./host-gh-login-reading.types.ts";
 
 /** The problem a login for a person in `~/.config/gh` is reported under (#3643). */
 export const HUMAN_LOGIN_ON_HOST = "HUMAN LOGIN ON THE HOST";
@@ -15,13 +16,13 @@ export const HUMAN_LOGIN_ON_HOST = "HUMAN LOGIN ON THE HOST";
  * and no `GH_CONFIG_DIR`, so a human login there means every plain ssh shell and every undeclared unit acts as them, with their admin.
  * THE HUMAN IS "A LOGIN THAT IS NOT ONE OF THE TWO BOT ACCOUNTS'", read from `workers/gh` and `leads/gh`, never a literal name, so a
  * renamed person is still caught. A missing `~/.config/gh` is a pass; an unreadable one is a finding that says it does not know.
- * @param [deps] @returns {Finding[]}
- * @param deps.host the HostConfig
- * @param deps.readGhHosts the readGhHosts
+ * @param [dependencies] @returns {Finding[]}
+ * @param dependencies.host the HostConfig
+ * @param dependencies.readGhHosts the readGhHosts
  */
-export function humanLoginOnHost(deps: { host?: HostConfig; readGhHosts?: typeof readFileSync; } = {}): Finding[] {
-  const { readGhHosts = readFileSync } = deps;
-  const host = deps.host ?? homeHostConfig();
+export function humanLoginOnHost(dependencies: HumanLoginDependencies = {}): Finding[] {
+  const { readGhHosts = readFileSync } = dependencies;
+  const host = dependencies.host ?? homeHostConfig();
   const personal = join(host.home, ".config", "gh");
   const found = readGhLogins(personal, readGhHosts);
   if (found.state === "absent") return [];
@@ -41,8 +42,8 @@ function unreadableLoginFinding(personal: string, cause: string, remedy: string)
     detail: `\`${join(personal, "hosts.yml")}\` could not be read (${cause}), so whether a person is logged in is UNKNOWN rather than no. ${remedy}` };
 }
 
-function humanLoginFindings({ host, personal, logins, remedy, readGhHosts }: { host: HostConfig; personal: string; logins: Set<string>; remedy: string; readGhHosts: typeof readFileSync; }): Finding[] {
-  const bots = [host.gh.workers, host.gh.leads].map((dir) => ({ dir, ...readGhLogins(join(dir, "gh"), readGhHosts) }));
+function humanLoginFindings({ host, personal, logins, remedy, readGhHosts }: HumanLoginFindingsInput): Finding[] {
+  const bots = [host.gh.workers, host.gh.leads].map((directory) => ({ dir: directory, ...readGhLogins(join(directory, "gh"), readGhHosts) }));
   const botLogins = new Set(bots.flatMap((bot) => (bot.state === "read" ? [...bot.logins] : [])));
   const humans = [...logins].filter((login) => !botLogins.has(login));
   if (humans.length === 0) return [];
@@ -50,7 +51,7 @@ function humanLoginFindings({ host, personal, logins, remedy, readGhHosts }: { h
   return [humanLoginFinding({ personal, humans, unknown, remedy })];
 }
 
-function humanLoginFinding({ personal, humans, unknown, remedy }: { personal: string; humans: string[]; unknown: string[]; remedy: string; }): Finding {
+function humanLoginFinding({ personal, humans, unknown, remedy }: HumanLoginInput): Finding {
   return { unit: personal, problem: HUMAN_LOGIN_ON_HOST, manualFix: true, repair: { item: "access", says: "log the person's account out with `gh auth logout`, as that person" },
     detail: `it is logged in as ${humans.map((login) => `\`${login}\``).join(", ")}, which is not an org account${unknown.length === 0 ? ""
       : ` (${unknown.join(" and ")} could not be read, so the bot logins are incomplete)`}. The \`gh\` wrapper sends every shell with no `
@@ -61,14 +62,15 @@ function humanLoginFinding({ personal, humans, unknown, remedy }: { personal: st
 /**
  * ONE `gh` config directory's logins, in three states that never share a value: `absent` (no `hosts.yml`, which is an answer),
  * `unreadable` (it is there and could not be read or is not a file, which is NOT "clean"), or the logins read.
- * @param dir the `gh` config directory, whose `hosts.yml` is read
+ * @param directory the `gh` config directory, whose `hosts.yml` is read
  * @param read the function that reads the file, `readFileSync` in production
  */
-function readGhLogins(dir: string, read: typeof readFileSync): { state: "absent"; } | { state: "unreadable"; cause: string; } | { state: "read"; logins: Set<string>; } {
+function readGhLogins(directory: string, read: typeof readFileSync): GhLoginReading {
   try {
-    return { state: "read", logins: ghLogins(String(read(join(dir, "hosts.yml"), "utf8"))) };
-  } catch (cause) {
-    const { code, message } = (cause as NodeJS.ErrnoException);
+    const text = String(read(join(directory, "hosts.yml"), "utf8"));
+    return { state: "read", logins: ghLogins(text) };
+  } catch (error) {
+    const { code, message } = (error as NodeJS.ErrnoException);
     return code === "ENOENT" ? { state: "absent" } : { state: "unreadable", cause: message };
   }
 }
@@ -87,11 +89,9 @@ function ghLogins(text: string): Set<string> {
   }));
 }
 
-type UsersBlock = { indent: number; childIndent: number };
-
 const OUTSIDE_USERS: UsersBlock = { indent: -1, childIndent: -1 };
 
-function readHostsLine(users: UsersBlock, line: string): { users: UsersBlock; logins: string[] } {
+function readHostsLine(users: UsersBlock, line: string): HostsLineReading {
   const match = /^( *)([^\s#:][^:]*?):\s*(.*?)\s*$/.exec(line);
   if (!match) return { users, logins: [] };
   const [, pad, key, value] = match;
@@ -100,7 +100,7 @@ function readHostsLine(users: UsersBlock, line: string): { users: UsersBlock; lo
   return { users: OUTSIDE_USERS, logins: key === "user" && value !== "" ? [value.replace(/^(["'])(.*)\1$/, "$2")] : [] };
 }
 
-function readUsersEntry(users: UsersBlock, indent: number, key: string): { users: UsersBlock; logins: string[] } {
+function readUsersEntry(users: UsersBlock, indent: number, key: string): HostsLineReading {
   const childIndent = users.childIndent < 0 ? indent : users.childIndent;
   return { users: { indent: users.indent, childIndent }, logins: indent === childIndent ? [key] : [] };
 }

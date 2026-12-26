@@ -7,17 +7,13 @@
  */
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { emptyQueue, queueAsRead, type SavedQueue } from "./queue.ts";
+import { emptyQueue, queueAsRead } from "./queue.ts";
+import type { SavedQueue } from "./queue.types.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { newestOfEach, QueueDatabase } from "./database.ts";
-import { DATABASE_FILE, namesDatabase, outsideText } from "./outside-file.ts";
+import { DATABASE_FILE, isInDatabase, outsideText } from "./outside-file.ts";
 import { changedFields } from "./settle.ts";
-
-/** How the files are opened: where `queue.json` is, the workers a queue that names none has, and where a move is said. */
-export type QueueFilesOptions = Readonly<{ path: string; max: number; log: (line: string) => void }>;
-
-/** The queue as it was loaded, and how the next one is saved: `save` returns once it is committed, and THROWS when it could not be. */
-export type QueueFiles = Readonly<{ queue: Queue; save: (queue: Queue) => void }>;
+import type { OutsideQueueFile, QueueFiles, QueueFilesLog, QueueFilesOptions } from "./files.types.ts";
 
 /**
  * Open the board's state for its one writer, moving a `queue.json` that holds it whole into the database first. A board that never ran has neither file, and gets them with its first save. THROWS when the state cannot be read or moved: a board
@@ -34,12 +30,12 @@ class Files {
   readonly #path: string;
   readonly #databasePath: string;
   readonly #max: number;
-  readonly #log: (line: string) => void;
+  readonly #log: QueueFilesLog;
   #database: QueueDatabase | null = null;
   /** The queue the database holds, or null while it holds none. */
   #saved: Queue | null = null;
   /** What this board last read or wrote in `queue.json`, and which file that was. */
-  #outside: Readonly<{ text: string; file: string | null }> | null = null;
+  #outside: OutsideQueueFile | null = null;
 
   constructor({ path, max, log }: QueueFilesOptions) {
     this.#path = path;
@@ -52,7 +48,7 @@ class Files {
     if (!existsSync(this.#path)) return this.#withoutQueueFile();
     const text = readFileSync(this.#path, "utf8");
     const parsed = JSON.parse(text) as SavedQueue;
-    if (namesDatabase(parsed)) return this.#fromDatabase(text);
+    if (isInDatabase(parsed)) return this.#fromDatabase(text);
     const whole = this.#eachTicketOnce(queueAsRead(parsed, this.#max));
     return this.#isNewerThanDatabase() ? this.#moved(whole) : this.#besideWhole(whole);
   }

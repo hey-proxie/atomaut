@@ -3,6 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { FREE_PLAN_ISSUE_LIMIT, MOST_PAGES } from "./archive.ts";
+import type { ClosedTimes, KeptIssue } from "./archive.types.ts";
+import type { SentOperation } from "./index.types.ts";
 import { LINEAR_API, linearSource } from "./linear.ts";
 
 const ids = (count: number, from = 0) => Array.from({ length: count }, (_, i) => ({ id: `uuid-${from + i}` }));
@@ -26,7 +28,7 @@ test("A11-535: a count past the most pages it reads answers that many pages' wor
 const relationsOf = (nodes: unknown[]) => ({ nodes, pageInfo: { hasNextPage: false } });
 const moreRelationsOf = (nodes: unknown[]) => ({ nodes, pageInfo: { hasNextPage: true } });
 const other = (identifier: string, type: string, archivedAt: string | null = null) => ({ identifier, archivedAt, state: { type } });
-const closedNode = (identifier: string, closed: Readonly<{ completedAt?: string; canceledAt?: string }>, openChildren = 0) =>
+const closedNode = (identifier: string, closed: ClosedTimes, openChildren = 0) =>
   ({ identifier, completedAt: closed.completedAt ?? null, canceledAt: closed.canceledAt ?? null, state: { type: closed.canceledAt === undefined ? "completed" : "canceled" }, children: { nodes: ids(openChildren) },
     relations: relationsOf([]), inverseRelations: relationsOf([]) });
 
@@ -107,15 +109,14 @@ test("A11-535: the reads of a ticket's blockers and relations ask for archived t
 });
 
 const ARCHIVED_AT = "2026-12-05T10:00:00.000Z";
-type Kept = Readonly<{ archivedAt: string | null; type: string; trashed: boolean }>;
-const ARCHIVED_AT_WORK: Kept = { archivedAt: ARCHIVED_AT, type: "started", trashed: false };
-const LEFT_AS_THEY_ARE: readonly Kept[] = [{ ...ARCHIVED_AT_WORK, type: "completed" }, { ...ARCHIVED_AT_WORK, archivedAt: null }, { ...ARCHIVED_AT_WORK, trashed: true }];
+const ARCHIVED_AT_WORK: KeptIssue = { archivedAt: ARCHIVED_AT, type: "started", trashed: false };
+const LEFT_AS_THEY_ARE: readonly KeptIssue[] = [{ ...ARCHIVED_AT_WORK, type: "completed" }, { ...ARCHIVED_AT_WORK, archivedAt: null }, { ...ARCHIVED_AT_WORK, trashed: true }];
 
-const commentable = ({ archivedAt, type, trashed }: Kept) => ({ data: { issues: { nodes: [{ id: "uuid-7", archivedAt, trashed, state: { type }, comments: { nodes: [] } }] } } });
+const commentable = ({ archivedAt, type, trashed }: KeptIssue) => ({ data: { issues: { nodes: [{ id: "uuid-7", archivedAt, trashed, state: { type }, comments: { nodes: [] } }] } } });
 const UNARCHIVED = { data: { issueUnarchive: { success: true } } };
 const NOT_UNARCHIVED = { data: { issueUnarchive: { success: false } } };
 const commented = { data: { commentCreate: { success: true } } };
-const operationsOf = (sent: { query: string }[]) => sent.map(({ query }) => /issueUnarchive|commentCreate/.exec(query)?.[0] ?? "read");
+const operationsOf = (sent: SentOperation[]) => sent.map(({ query }) => /issueUnarchive|commentCreate/.exec(query)?.[0] ?? "read");
 
 const assertUnarchivesBefore = async (write: "comment" | "claim") => {
   const { fetch, sent } = linear([commentable(ARCHIVED_AT_WORK), UNARCHIVED, commented]);
@@ -126,7 +127,7 @@ const assertUnarchivesBefore = async (write: "comment" | "claim") => {
 
 /** A Linear that answers each GraphQL request with the next of `pages`, recording each request's query and variables. */
 function linear(pages: unknown[]) {
-  const sent: { query: string; variables: Record<string, unknown> }[] = [];
+  const sent: SentOperation[] = [];
   const fetch = (async (url: string, init: RequestInit = {}) => {
     assert.equal(url, LINEAR_API);
     sent.push(JSON.parse(String(init.body)));
@@ -135,7 +136,7 @@ function linear(pages: unknown[]) {
   return { fetch, sent };
 }
 
-const assertCommentsWithoutUnarchiving = async (kept: Kept) => {
+const assertCommentsWithoutUnarchiving = async (kept: KeptIssue) => {
   const { fetch, sent } = linear([commentable(kept), commented]);
   await linearSource({ key: "k", fetch }).comment!("A11-7", "text");
   assert.deepEqual(operationsOf(sent), ["read", "commentCreate"], JSON.stringify(kept));

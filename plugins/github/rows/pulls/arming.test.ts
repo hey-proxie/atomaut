@@ -2,21 +2,24 @@
 // no-token: none -- `run` answers from a recorded table: no GitHub CLI runs
 /**
  * A11-160 (step 5): THE GITHUB READS AND WRITES BEHIND ARMING ONE PULL REQUEST. What `arm-pr` DECIDES is core's and its tests run on the fake code host; what it ASKS OF GITHUB, and how it reads the
- * answer, is here: the arguments each operation sends and the shapes of answer it refuses. Moved from `arm-refuses-open-blocker.test.ts` (#3544, #470), `arm-pr-row-repo.test.ts`, `arm-pr-labels-live.test.ts`
+ * answer, is here: the arguments each operation sends and the shapes of answer it refuses. Moved from `arm-refuses-open-blocker.test.ts` (#3544, #470), `arm-pr-row-repository.test.ts`, `arm-pr-labels-live.test.ts`
  * and `auto-arm-token.test.ts` (#1022, #2046, #2391), whose `run` stubs answered these reads for `arm-pr` itself.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { addLabelsToPull, armedReasonOf, armMergeOf, armPullAuto, commentOnPull, dequeueByHandCommand, jumpToFront, labelsOfRow, openBlockersOf, openBlockersOfRow, pullStateOf, readPullComments, readPullForArming, readQueueSeat, settledReason, trunkRunsPage } from "./arming.ts";
 import { recording } from "../recording-run.test.support.ts";
+import type { SilentWork } from "./arming.types.ts";
 
 const REPO = "a11ign/a11ign";
 const node = (number: number, state: string) => ({ number, state, title: `row ${number}`, url: `https://github.com/${REPO}/issues/${number}` });
 const edges = (...nodes: ReturnType<typeof node>[]) => ({ blockedBy: { nodes, totalCount: nodes.length } });
 
 test("#3544: only an OPEN blocker counts; a node with no state is open, and an edge list that cannot be trusted whole is null, never 'no blockers'", () => {
-  assert.deepEqual(openBlockersOf(edges(node(3509, "OPEN"), node(3414, "CLOSED"))), [3509], "#3422's real edge list: #3509 OPEN, #3414 CLOSED");
-  assert.deepEqual(openBlockersOf(edges(node(3509, "CLOSED"), node(3414, "CLOSED"))), []);
+  const realEdges = edges(node(3509, "OPEN"), node(3414, "CLOSED"));
+  assert.deepEqual(openBlockersOf(realEdges), [3509], "#3422's real edge list: #3509 OPEN, #3414 CLOSED");
+  const settledEdges = edges(node(3509, "CLOSED"), node(3414, "CLOSED"));
+  assert.deepEqual(openBlockersOf(settledEdges), []);
   assert.deepEqual(openBlockersOf(edges()), []);
   assert.deepEqual(openBlockersOf({ blockedBy: { nodes: [{ number: 3509 }], totalCount: 1 } } as never), [3509], "no `state` reads as OPEN, as `waitingOn` reads it");
   const unreadable: Record<string, unknown> = {
@@ -99,11 +102,11 @@ function arming({ merge = "" as string | Error, state = { state: "OPEN" } as unk
   const seen: string[] = [];
   const slept: number[] = [];
   const say: string[] = [];
-  const run = (args: string[]): string => {
-    const [first, second] = args;
-    const given = first === "pr" && second === "merge" ? merge : first === "pr" && second === "view" ? state : armed;
+  const run = (commandArguments: string[]): string => {
+    const [first, second] = commandArguments;
+    const given = first === "pr" && second === "merge" ? merge : (first === "pr" && second === "view" ? state : armed);
     seen.push(`${first} ${second}`);
-    if (given instanceof Error) throw given;
+    if (Error.isError(given)) throw given;
     return typeof given === "string" ? given : JSON.stringify(given);
   };
   const seams = { sleep: (ms: number) => { slept.push(ms); }, error: (line: string) => { say.push(line); } };
@@ -144,7 +147,7 @@ test("a refusal nothing explains is thrown unchanged, and the reads that failed 
   assert.match(say[0]!, /could not read whether #7 is already armed/);
 });
 
-function consoleErrorsDuring(work: () => void): string[] {
+function consoleErrorsDuring(work: SilentWork): string[] {
   const logged: string[] = [];
   const original = console.error;
   console.error = (line: string) => { logged.push(line); };
@@ -152,7 +155,7 @@ function consoleErrorsDuring(work: () => void): string[] {
   return logged;
 }
 
-function runThenRestoreConsoleError(work: () => void, original: typeof console.error): void {
+function runThenRestoreConsoleError(work: SilentWork, original: typeof console.error): void {
   try {
     work();
   } finally {
@@ -174,11 +177,11 @@ test("#2391: the queue seat is one GraphQL read, a read that answers no pull req
   assert.deepEqual(readQueueSeat({ number: "9", repo: REPO, run: read.run }), seat);
   assert.deepEqual(read.asked[0]!.slice(0, 2), ["api", "graphql"]);
   assert.ok(read.asked[0]!.includes("o=a11ign") && read.asked[0]!.includes("r=a11ign") && read.asked[0]!.includes("n=9"));
-  assert.match(read.asked[0]!.find((arg) => arg.startsWith("query="))!, /id headRefOid mergeStateStatus mergeQueueEntry\{position state jump\}/);
+  assert.match(read.asked[0]!.find((argument) => argument.startsWith("query="))!, /id headRefOid mergeStateStatus mergeQueueEntry\{position state jump\}/);
   for (const answer of ["null", "{}", JSON.stringify({ id: 4 })]) assert.throws(() => readQueueSeat({ number: "9", repo: REPO, run: recording(answer).run }), /no pull request/, answer);
   const jump = recording("{}");
   jumpToFront({ id: "PR_1", headOid: "b".repeat(40), run: jump.run });
-  assert.match(jump.asked[0]!.find((arg) => arg.startsWith("query="))!, /enqueuePullRequest\(input:\{pullRequestId:\$id,jump:true,expectedHeadOid:\$oid\}\)/);
+  assert.match(jump.asked[0]!.find((argument) => argument.startsWith("query="))!, /enqueuePullRequest\(input:\{pullRequestId:\$id,jump:true,expectedHeadOid:\$oid\}\)/);
   assert.ok(jump.asked[0]!.includes("id=PR_1") && jump.asked[0]!.includes(`oid=${"b".repeat(40)}`));
   assert.throws(() => jumpToFront({ id: "PR_1", headOid: "b", run: recording(new Error("HTTP 422")).run }), /HTTP 422/);
 });

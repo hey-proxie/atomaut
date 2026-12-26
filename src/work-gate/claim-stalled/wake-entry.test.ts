@@ -4,11 +4,13 @@
 import { afterEach, test } from "node:test";
 import { join } from "node:path";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { answeringPrograms, type StandIn } from "../../lib/stand-in-programs.test.support.ts";
+import { answeringPrograms } from "../../lib/stand-in-programs.test.support.ts";
+import type { StandIn } from "../../lib/stand-in-programs.test.support.types.ts";
 import { asProgram, inProcess } from "../../lib/in-process-command.test.support.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { main } from "../../wake.ts";
-import { keptScratch } from "./wake-entry.test.support.ts";
+import { keptScratch, record } from "./wake-entry.test.support.ts";
+import type { ArgvRecord, ReleaseOptions } from "./wake-entry.test.types.ts";
 
 
 
@@ -93,7 +95,7 @@ import { forgetActivation } from "../../plugins/active.ts";
 
 
 
-import { hostFileWithoutStateDir } from "../../lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDirectory } from "../../lib/undeclared-host-fixture.ts";
 
 
 
@@ -116,19 +118,19 @@ const WAKE_ENTRY = new URL("../../wake.ts", import.meta.url);
 
 /** Of the programs, by `file` and `args`: `herdr` lists one idle worker-7 and refuses to close its workspace, and `gh` answers the row's labels. */
 const unlandedPrograms: StandIn = ({ file, args }) => {
-  const asked = args.join(" ");
   if (file === "gh") return { stdout: '{"labels":[{"name":"in-progress"},{"name":"session:worker-7"}]}\n' };
   if (file !== "herdr") return undefined;
+  const asked = args.join(" ");
   if (asked.includes("workspace list")) return { stdout: '{"result":{"workspaces":[{"label":"worker-7","workspace_id":"w1","agent_status":"idle"}]}}\n' };
   return asked.includes("workspace close") ? { status: 1, stderr: "herdr: refused\n" } : { stdout: "{}\n" };
 };
 
-async function assertUnlandedReleaseIsAttention(dir: string) {
+async function assertUnlandedReleaseIsAttention(directory: string) {
   const release = { session: "worker-7", cause: "claim-stalled", subject: "row-2407", discriminator: "release-stalled", prompt: "RELEASE",
     causeKey: "worker-7/claim-stalled/row-2407/release-stalled",
     release: { row: 2407, session: "worker-7", why: "stalled", branch: null, worktree: null, idleMinutes: 250, nudgedAt: 1 } };
   const tick = (stdin: string) => answeringPrograms(unlandedPrograms, () => inProcess(
-    asProgram(WAKE_ENTRY, [`--ledger=${join(dir, "wake-ledger")}`, `--worktrees-dir=${dir}`], () => main(() => stdin)), { HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir() }));
+    asProgram(WAKE_ENTRY, [`--ledger=${join(directory, "wake-ledger")}`, `--worktrees-dir=${directory}`], () => main(() => stdin)), { HOME: directory, ATOMAUT_HOST: hostFileWithoutStateDirectory() }));
   const ran = await tick(`${JSON.stringify(release)}\n`);
   assert.match(ran.stdout, /NOT RELEASED worker-7's workspace could not be closed/, ran.stdout + ran.stderr);
   assert.match(ran.stderr, /UNDELIVERED claim release not done -- worker-7's workspace could not be closed -- nothing was changed/);
@@ -138,7 +140,7 @@ async function assertUnlandedReleaseIsAttention(dir: string) {
 }
 
 test("#2470 the wake ENTRY performs the gate's release order, and one that does NOT land is an ATTENTION exit with a line, never a quiet tick", async () => {
-  await assertUnlandedReleaseIsAttention(tmpDir("claim-stall-tick-"));
+  await assertUnlandedReleaseIsAttention(temporaryDirectory("claim-stall-tick-"));
 });
 
 test("#2470 a release is REFUSED, before anything is closed, when the row no longer carries the holder's label (or the labels cannot be read)", () => {
@@ -165,10 +167,10 @@ test("#2470 the release comment says the truth about the pool: a row that was NO
 });
 
 test("#2470 a NUDGE is a plain prompt: it carries `resume`, and a standing seat is not `/clear`ed before it", () => {
-  const { orders } = tickWith({ commit: null }, [claim(N_MIN + 200, { session: "worker-capture" })], { rows: [row(2407, ["in-progress", "session:worker-capture"])] });
+  const { orders } = tickWith({ commit: null }, [claim(N_MIN + 200, { session: "worker-capture" })], { rows: [row(2407, { labels: ["in-progress", "session:worker-capture"] })] });
   assert.equal(orders[0].resume, true);
   const sent: string[][] = [];
-  deliver([orders[0] as never], { agents: [{ label: "worker-capture", status: "idle" }], roster: ["worker-capture"] }, { run: (args: string[]) => { sent.push(args); return ""; } });
+  deliver([orders[0] as never], { agents: [{ label: "worker-capture", status: "idle" }], roster: ["worker-capture"] }, { run: (arguments_: string[]) => { sent.push(arguments_); return ""; } });
   assert.equal(sent.some((a) => a.includes("/clear")), false, "a standing seat mid-build keeps the context the nudge is ABOUT");
   assert.equal(sent.filter((a) => a.includes("prompt")).length, 1);
 });
@@ -176,16 +178,16 @@ test("#2470 a NUDGE is a plain prompt: it carries `resume`, and a standing seat 
 test("#2470 with the open ROWS or the open PULL REQUESTS unread, NOTHING is evaluated and nothing is written (a refusal is not 'none open')", () => {
   const calls: string[] = [];
   const log: string[] = [];
-  const deps = { tick: (() => { calls.push("tick"); return []; }) as never, merged: (() => { calls.push("merged"); return null; }) as never,
-    elsewhere: (() => { calls.push("elsewhere"); return undefined; }) as never, log: (line: string) => log.push(line) };
-  assert.deepEqual(claimStallsNow(null, [], { prs: [], ...deps }), []);
-  assert.deepEqual(claimStallsNow([row(2407)], [], { prs: null, ...deps }), []);
+  const dependencies = { tick: (() => { calls.push("tick"); return []; }) as never, merged: (() => { calls.push("merged"); return null; }) as never,
+    elsewhere: (() => { calls.push("elsewhere"); return undefined; }) as never, log: (line: string) => { log.push(line); } };
+  assert.deepEqual(claimStallsNow(null, [], { prs: [], ...dependencies }), []);
+  assert.deepEqual(claimStallsNow([row(2407)], [], { prs: null, ...dependencies }), []);
   assert.deepEqual(calls, [], "neither the tick nor the merged-PR read ran");
   assert.match(log.join(""), /open rows could not be read.*open pull requests could not be read/s);
-  claimStallsNow([row(2407)], [], { prs: [], ...deps });
+  claimStallsNow([row(2407)], [], { prs: [], ...dependencies });
   assert.deepEqual(calls, ["merged", "elsewhere", "tick"], "CONTROL: with both read, a claimed row asks for the merged list and the other repository's, and runs the tick");
   calls.length = 0;
-  claimStallsNow([{ number: 1, labels: [] }], [], { prs: [], ...deps });
+  claimStallsNow([{ number: 1, labels: [] }], [], { prs: [], ...dependencies });
   assert.deepEqual(calls, ["tick"], "and a tick with nothing claimed pays for neither the merged-PR read nor the other repository's");
 });
 
@@ -210,8 +212,8 @@ test("#2470 (9) a pane interrupted for LESS than the settle time is left alone (
 });
 
 test("#2841 every argv wake.ts sends to row-claim.ts passes row-claim's REAL flag guard, and the guard refuses one flag short of that", () => {
-  const argvs: { from: string; args: string[] }[] = [];
-  const release = (options: { answer?: string; spare?: boolean }, from: string) => {
+  const argvs: ArgvRecord[] = [];
+  const release = (options: ReleaseOptions, from: string) => {
     const scene = releaseHost({ world: { dirty: [{ file: "a.mjs", ago: 900 }], unpushed: 2 } });
     performRelease({ ...STALL, ...(options.answer === undefined ? {} : { answer: options.answer }) }, scene.deps);
     argvs.push({ from, args: scene.decline()!.args.slice(1) });
@@ -226,7 +228,7 @@ test("#2841 every argv wake.ts sends to row-claim.ts passes row-claim's REAL fla
   argvs.push({ from: "spawnClaimer.claim fresh", args: fresh.claimArgs() });
   const undone = spawnHost({ kept: KEPT, vanish: true });
   undone.claimer.claim(SPAWN_ORDER, "worker-2407", {});
-  argvs.push({ from: "releaseClaim undo, adopted", args: undone.execs.find((e) => e.args[1] === "decline")!.args.slice(1) });
+  argvs.push({ from: "releaseClaim undo, adopted", args: undone.execs.find((execution) => execution.args[1] === "decline")!.args.slice(1) });
 
   assert.ok(argvs.some((a) => a.args.includes("--predecessor-gone")), "the population includes the flag this row is about");
   for (const { from, args } of argvs) {
@@ -240,12 +242,12 @@ test("#2841 every argv wake.ts sends to row-claim.ts passes row-claim's REAL fla
 test("#2864 the claim DROPS a kept record whose tree is gone and deletes its leftover branch with `-d` BEFORE claiming; a record whose tree exists is untouched", () => {
   const gone = spawnHost({ kept: KEPT, treeGone: true });
   gone.claimer.claim(SPAWN_ORDER, "worker-2407", {});
-  const deletes = gone.execs.filter((e) => e.args[0] === "git" && e.args[1] === "branch");
-  assert.deepEqual(deletes.map((e) => e.args), [["git", "branch", "-d", BRANCH]], "`-d`, never `-D`, on the recorded branch");
-  assert.ok(gone.execs.indexOf(deletes[0]) < gone.execs.findIndex((e) => e.args[1] === "claim"), "before the claim that would refuse over it");
+  const deletes = gone.execs.filter((execution) => execution.args[0] === "git" && execution.args[1] === "branch");
+  assert.deepEqual(deletes.map((execution) => execution.args), [["git", "branch", "-d", BRANCH]], "`-d`, never `-D`, on the recorded branch");
+  assert.ok(gone.execs.indexOf(deletes[0]) < gone.execs.findIndex((execution) => execution.args[1] === "claim"), "before the claim that would refuse over it");
   const kept = spawnHost({ kept: KEPT });
   kept.claimer.claim(SPAWN_ORDER, "worker-2407", {});
-  assert.equal(kept.execs.some((e) => e.args[0] === "git" && e.args[1] === "branch"), false);
+  assert.equal(kept.execs.some((execution) => execution.args[0] === "git" && execution.args[1] === "branch"), false);
 });
 
 function assertRefusedBranchRecordIsDropped(scratch: ReturnType<typeof keptScratch>) {
@@ -272,23 +274,24 @@ const branchDeleter = (asked: string[]): StandIn => ({ file, args }) => {
   return args.join(" ") === "branch -d agent/merged-9" ? {} : { status: 1 };
 };
 
-async function assertQuietTickPrunesGoneRecord(dir: string) {
-  const live = join(dir, "live-tree");
+async function assertQuietTickPrunesGoneRecord(directory: string) {
+  const live = join(directory, "live-tree");
+  const keptPath = join(directory, "kept-claims.json");
+  const gone = join(directory, "gone");
   mkdirSync(live);
-  const record = (branch: string, worktree: string) => ({ worktree, branch, from: "worker-1", at: NOW, why: "merged", dirty: 0, unpushed: 0 });
-  writeFileSync(join(dir, "kept-claims.json"), JSON.stringify({ 9: record("agent/merged-9", join(dir, "gone")), 7: record("agent/live-7", live) }));
+  writeFileSync(keptPath, JSON.stringify({ 9: record("agent/merged-9", gone), 7: record("agent/live-7", live) }));
   const asked: string[] = [];
   const tick = () => answeringPrograms(branchDeleter(asked), () => inProcess(
-    asProgram(WAKE_ENTRY, [`--ledger=${join(dir, "wake-ledger")}`, `--worktrees-dir=${dir}`], () => main(() => "")), { HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir() }));
+    asProgram(WAKE_ENTRY, [`--ledger=${join(directory, "wake-ledger")}`, `--worktrees-dir=${directory}`], () => main(() => "")), { HOME: directory, ATOMAUT_HOST: hostFileWithoutStateDirectory() }));
   const ran = await tick();
   assert.equal(ran.status, 0, ran.stdout + ran.stderr);
   assert.match(ran.stdout, /DROPPED the kept record .*deleted its merged branch agent\/merged-9 \(#9\)/);
-  assert.deepEqual(Object.keys(readKeptClaims(join(dir, "kept-claims.json"))), ["7"]);
+  assert.deepEqual(Object.keys(readKeptClaims(keptPath)), ["7"]);
   const again = await tick();
   assert.deepEqual([again.status, again.stdout], [0, ""]);
   assert.deepEqual(asked, ["branch -d agent/merged-9"], "the merged leftover branch is asked for once, and only it");
 }
 
 test("#2864 the wake ENTRY prunes a gone tree's kept record on a QUIET tick -- empty stdin, nothing queued -- and a record whose tree exists survives it", async () => {
-  await assertQuietTickPrunesGoneRecord(tmpDir("a11y-2864-tick-"));
+  await assertQuietTickPrunesGoneRecord(temporaryDirectory("a11y-2864-tick-"));
 });

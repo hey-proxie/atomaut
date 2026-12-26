@@ -6,19 +6,18 @@ import { READY_LABEL, CLAIM_LABEL } from "../claims/claim-labels.ts";
 import { BACKLOG_LABEL, OUT_OF_RELEASE_LABEL } from "../project/project-vocabulary.ts";
 import { PROJECT_NUMBER, PROJECT_OWNER } from "../board/board-snapshot-scope.ts";
 import { withBoardSnapshot } from "../board/board-snapshot.ts";
-import type { TicketPort, TicketState } from "../ticket-port/port.ts";
+import type { TicketPort, TicketState } from "../ticket-port/port.types.ts";
 import { githubTicketAdapter, TRACKER } from "../ticket-port/github-adapter.ts";
 import { rows } from "../plugins/rows.ts";
-import { defaultRun, repoNow } from "./reads/read-memo-and-exit.ts";
+import { defaultRun, repositoryNow } from "./reads/read-memo-and-exit.ts";
 import { EPIC_LABEL } from "./causes/rows-epics.ts";
-import { type BoardFacts, rowsOffBoard } from "./causes/rows-off-board.ts";
+import { rowsOffBoard } from "./causes/rows-off-board.ts";
+import type { BoardFacts } from "./rows-off-board.types.ts";
 import { labelsOf } from "./vocabulary.ts";
+import type { BoardedState, BoardedRowSeams, BoardWriteOutcome, BoardWriteSeams, FactBoarding, FactsBoarding, OffBoardSeams, RecordBoardingSeams, RefusedBoardingSeams } from "./off-board-row-boarding.types.ts";
 
 /** agent-org#490: where the switch for `settleOffBoardRows` is read; `off` restores the order as it was. */
 export const ROW_OFF_BOARD_SWITCH_ENV = "A11IGN_ROW_OFF_BOARD_BY_GATE";
-
-/** The state each Status-naming label stands for, and the Status the board shows for it (`ticket-port/github-adapter.ts`'s `STATUS_OF`, which this must agree with). */
-type BoardedState = { state: TicketState; status: string; };
 
 /**
  * The port's state is the label's name for these three, so the state is read from the vocabulary and not spelled again here.
@@ -37,7 +36,7 @@ const PORT_STATE_LABELS: readonly string[] = [READY_LABEL, BACKLOG_LABEL, CLAIM_
  *
  * @param row the open row
  */
-const declaresRelease = (row: any): boolean => Boolean(row?.milestone) || labelsOf(row).includes(OUT_OF_RELEASE_LABEL);
+const hasReleaseDeclaration = (row: any): boolean => Boolean(row?.milestone) || labelsOf(row).includes(OUT_OF_RELEASE_LABEL);
 
 /**
  * agent-org#490 (Phase 1 of a11ign/a11ign#4505): A ROW OFF PROJECT 1 WHOSE LABEL NAMES A STATUS IS BOARDED BY THE GATE, AND A MANAGER IS WOKEN ONLY FOR THE REST.
@@ -69,23 +68,21 @@ const declaresRelease = (row: any): boolean => Boolean(row?.milestone) || labels
  * @param seams.scope the tracker scope the port and the record are asked for
  * @returns the facts the order is made from: every one not boarded, and each boarded row that declares no release
  */
-export function settleOffBoardRows(facts: BoardFacts[] | null, { openRows, portFor, env = process.env, log = (line) => process.stderr.write(line), now = Date.now(), scope = repoNow() }: {
-  openRows: any[]; portFor: (scope: string) => TicketPort; env?: Record<string, string | undefined>; log?: (line: string) => void; now?: number; scope?: string;
-}): BoardFacts[] | null {
-  if (facts === null || env[ROW_OFF_BOARD_SWITCH_ENV] === "off") return facts;
+export function settleOffBoardRows(facts: BoardFacts[] | null, { openRows, portFor, env: environment = process.env, log = (line) => process.stderr.write(line), now = Date.now(), scope = repositoryNow() }: OffBoardSeams): BoardFacts[] | null {
+  if (facts === null || environment[ROW_OFF_BOARD_SWITCH_ENV] === "off") return facts;
   const absent = new Set(rowsOffBoard(facts, now).map((row) => row.number));
   if (absent.size === 0) return facts;
   const rows = new Map(openRows.map((row) => [Number(row.number), row]));
   return leftAfterBoarding({ facts, absent, rows, portFor, scope, log, now });
 }
 
-function leftAfterBoarding({ facts, absent, rows, portFor, scope, log, now }: { facts: BoardFacts[]; absent: Set<number>; rows: ReadonlyMap<number, unknown>; portFor: (scope: string) => TicketPort; scope: string; log: (line: string) => void; now: number; }): BoardFacts[] {
+function leftAfterBoarding({ facts, absent, rows, portFor, scope, log, now }: FactsBoarding): BoardFacts[] {
   const left: BoardFacts[] = [];
   for (const fact of facts) left.push(...boardOrKeep({ fact, absent, rows, portFor, scope, log, now }));
   return left;
 }
 
-function boardOrKeep({ fact, absent, rows, portFor, scope, log, now }: { fact: BoardFacts; absent: Set<number>; rows: ReadonlyMap<number, unknown>; portFor: (scope: string) => TicketPort; scope: string; log: (line: string) => void; now: number; }): BoardFacts[] {
+function boardOrKeep({ fact, absent, rows, portFor, scope, log, now }: FactBoarding): BoardFacts[] {
   const row = absent.has(fact.number) ? rows.get(fact.number) : undefined;
   const named = row === undefined ? null : statusNamedBy(row);
   if (row === undefined || named === null) return [fact];
@@ -106,7 +103,7 @@ function boardOrKeep({ fact, absent, rows, portFor, scope, log, now }: { fact: B
  * @param seams.now the clock the record's run id is stamped with
  * @returns the fact(s) that stay in the order: the fact when the write was refused, the boarded fact when no release is declared, and none otherwise
  */
-function boardedOrLeft({ fact, row, named, portFor, scope, log, now }: { fact: BoardFacts; row: any; named: BoardedState; portFor: (scope: string) => TicketPort; scope: string; log: (line: string) => void; now: number; }): BoardFacts[] {
+function boardedOrLeft({ fact, row, named, portFor, scope, log, now }: BoardedRowSeams): BoardFacts[] {
   const ref = { tracker: TRACKER, scope, id: fact.number };
   const boarded = boardWrite({ ref, named, portFor, scope });
   if (boarded.refused) {
@@ -114,12 +111,12 @@ function boardedOrLeft({ fact, row, named, portFor, scope, log, now }: { fact: B
     return [fact];
   }
   const recorded = recordBoarding({ row, ref, status: named.status, portFor, scope, now });
-  log(`row-off-board: boarded #${fact.number} at ${named.status}${recorded}${declaresRelease(row) ? " -- no order" : " -- no release declared, the order asks for it"}.\n`);
-  return declaresRelease(row) ? [] : [{ ...fact, boardedAs: named.status }];
+  log(`row-off-board: boarded #${fact.number} at ${named.status}${recorded}${hasReleaseDeclaration(row) ? " -- no order" : " -- no release declared, the order asks for it"}.\n`);
+  return hasReleaseDeclaration(row) ? [] : [{ ...fact, boardedAs: named.status }];
 }
 
-function sayRefusedBoarding({ fact, named, err, log }: { fact: BoardFacts; named: BoardedState; err: unknown; log: (line: string) => void; }): void {
-  log(`row-off-board: COULD NOT BOARD #${fact.number} at ${named.status} (${String((err as any)?.message ?? err).split("\n")[0].slice(0, 160)}) -- it stays in the order.\n`);
+function sayRefusedBoarding({ fact, named, err, log }: RefusedBoardingSeams): void {
+  log(`row-off-board: COULD NOT BOARD #${fact.number} at ${named.status} (${String((err as any)?.message ?? err).split("\n", 1)[0].slice(0, 160)}) -- it stays in the order.\n`);
 }
 
 /**
@@ -128,20 +125,17 @@ function sayRefusedBoarding({ fact, named, err, log }: { fact: BoardFacts; named
  *
  * @param seams the row's reference, the state it is boarded at and the port the write is made through
  * @param seams.ref the row's reference on the project
- * @param seams.ref.tracker the tracker the reference names
- * @param seams.ref.scope the tracker scope the reference names
- * @param seams.ref.id the row's number on the project
  * @param seams.named the state and Status the row's labels name
  * @param seams.portFor the ticket port of the tracker the write is made through
  * @param seams.scope the tracker scope the port is asked for
  * @returns whether the write was refused, and the refusal when it was
  */
-function boardWrite({ ref, named, portFor, scope }: { ref: { tracker: string; scope: string; id: number; }; named: BoardedState; portFor: (scope: string) => TicketPort; scope: string; }): { refused: false; } | { refused: true; err: unknown; } {
+function boardWrite({ ref, named, portFor, scope }: BoardWriteSeams): BoardWriteOutcome {
   try {
     portFor(scope).changeState(ref, { state: named.state });
     return { refused: false };
-  } catch (err) {
-    return { refused: true, err };
+  } catch (error) {
+    return { refused: true, err: error };
   }
 }
 
@@ -151,23 +145,20 @@ function boardWrite({ ref, named, portFor, scope }: { ref: { tracker: string; sc
  * @param seams the row, its reference and the port the comment is posted through
  * @param seams.row the open row the fact names
  * @param seams.ref the row's reference on the project
- * @param seams.ref.tracker the tracker the reference names
- * @param seams.ref.scope the tracker scope the reference names
- * @param seams.ref.id the row's number on the project
  * @param seams.status the Status the row was added at
  * @param seams.portFor the ticket port of the tracker the comment is posted through
  * @param seams.scope the tracker scope the port is asked for
  * @param seams.now the clock the record's run id is stamped with
  * @returns what is said after the Status on the boarded line, empty when the record was written
  */
-function recordBoarding({ row, ref, status, portFor, scope, now }: { row: any; ref: { tracker: string; scope: string; id: number; }; status: string; portFor: (scope: string) => TicketPort; scope: string; now: number; }): string {
+function recordBoarding({ row, ref, status, portFor, scope, now }: RecordBoardingSeams): string {
   try {
     portFor(scope).postDecision(ref, { role: "work-gate", runId: `tick-${now}`, kind: "row-off-board", text:
       `**work-gate, row-off-board:** this row had no item on Project ${PROJECT_NUMBER}. It was added at **${status}**, the Status its state label says (agent-org#490). `
-      + "The gate declares no release: " + (declaresRelease(row) ? "this row already declares one." : "this row declares none, and `product-manager` is asked for it.") });
+      + "The gate declares no release: " + (hasReleaseDeclaration(row) ? "this row already declares one." : "this row declares none, and `product-manager` is asked for it.") });
     return "";
-  } catch (err) {
-    return `, COULD NOT RECORD IT ON THE ROW (${String((err as any)?.message ?? err).split("\n")[0].slice(0, 120)})`;
+  } catch (error) {
+    return `, COULD NOT RECORD IT ON THE ROW (${String((error as any)?.message ?? error).split("\n", 1)[0].slice(0, 120)})`;
   }
 }
 
@@ -200,7 +191,7 @@ function addRowAtStatus(url: string, statusName: string): void {
 function setStatusOfAddedRow(url: string, statusName: string): void {
   try {
     rows().setProjectStatus({ owner: PROJECT_OWNER, projectNumber: PROJECT_NUMBER, url, status: statusName, run: defaultRun });
-  } catch (err) {
-    throw new Error(`the row was ADDED to Project ${PROJECT_NUMBER} but its Status could not be set (${String((err as any)?.message ?? err).split("\n")[0].slice(0, 120)}); it is on the board with no Status`, { cause: err });
+  } catch (error) {
+    throw new Error(`the row was ADDED to Project ${PROJECT_NUMBER} but its Status could not be set (${String((error as any)?.message ?? error).split("\n", 1)[0].slice(0, 120)}); it is on the board with no Status`, { cause: error });
   }
 }

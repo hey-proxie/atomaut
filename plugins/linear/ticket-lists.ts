@@ -2,14 +2,13 @@
  * The lists of tickets the board reads: the Pick view's list, a person's or a label's, and the search, each with the query text it is read with.
  */
 import type { ScopePage, SearchOptions, Ticket } from "../../src/plugins/contracts/tracker.ts";
-import type { PickScope } from "../../src/ticket-mode/settings/settings.ts";
-import type { Client } from "./call-send.ts";
+import type { Client } from "./index.types.ts";
 import { issue, PAGE, query, TICKET_KEY } from "./graphql-requests.ts";
 import { OPEN } from "./setup.ts";
-import { type Connection, ISSUE_FIELDS, type IssueNode, pageOf, toTicket } from "./ticket-fields.ts";
-
-/** How the Pick view's list is read: the query, its variables beside the page cursor `after`, and where the page sits in the answer. */
-export type PickQuery = Readonly<{ text: string; variables: Readonly<Record<string, string>>; page: (data: unknown) => Connection }>;
+import { ISSUE_FIELDS, pageOf, toTicket } from "./ticket-fields.ts";
+import type { IssueNode } from "./ticket-fields.types.ts";
+import type { AssignedIssuesData, IssuesData, PickPageRequest, PickQuery, ScopedQuery, SearchData } from "./ticket-lists.types.ts";
+import type { PickScope } from "../../src/ticket-mode/settings/index.types.ts";
 
 export async function assignedTickets(client: Client, pick: PickScope): Promise<Ticket[]> {
   const list = pickQuery(pick);
@@ -25,7 +24,7 @@ export async function assignedTickets(client: Client, pick: PickScope): Promise<
  * @param client the Linear client
  * @param asked the list to read, and the cursor of its page
  */
-async function collectTickets(client: Client, asked: Readonly<{ list: PickQuery; after: string | null }>, tickets: Ticket[]): Promise<string | null> {
+async function collectTickets(client: Client, asked: PickPageRequest, tickets: Ticket[]): Promise<string | null> {
   const { list, after } = asked;
   const page = pageOf(list.page(await query<unknown>(client, list.text, { ...list.variables, after })));
   tickets.push(...page.tickets);
@@ -52,7 +51,7 @@ function assignedPickQuery(): PickQuery {
     text: `query($after: String) { viewer { assignedIssues(first: ${PAGE}, after: $after, filter: { ${OPEN} }) {
             nodes { ${ISSUE_FIELDS} } pageInfo { hasNextPage endCursor } } } }`,
     variables: {},
-    page: (data) => (data as { viewer: { assignedIssues: Connection } }).viewer.assignedIssues,
+    page: (data) => (data as AssignedIssuesData).viewer.assignedIssues,
   };
 }
 
@@ -63,7 +62,7 @@ function narrowedPickQuery(scope: Exclude<PickScope, "assigned">): PickQuery {
     text: `query($after: String, $${narrowed.name}: String!) { issues(first: ${PAGE}, after: $after, filter: { ${narrowed.filter}, ${OPEN} }) {
             nodes { ${ISSUE_FIELDS} } pageInfo { hasNextPage endCursor } } }`,
     variables: { [narrowed.name]: narrowed.value },
-    page: (data) => (data as { issues: Connection }).issues,
+    page: (data) => (data as IssuesData).issues,
   };
 }
 
@@ -84,7 +83,7 @@ export const labelledQuery = (): string =>
  * @param after the cursor of the page to read, none for the first
  */
 export async function labelledOf(client: Client, label: string, after: string | null = null): Promise<Ticket[]> {
-  const { issues } = await query<{ issues: Connection }>(client, labelledQuery(), { after, label });
+  const { issues } = await query<IssuesData>(client, labelledQuery(), { after, label });
   const tickets = issues.nodes.map(toTicket);
   return issues.pageInfo.hasNextPage ? [...tickets, ...(await labelledOf(client, label, issues.pageInfo.endCursor))] : tickets;
 }
@@ -96,7 +95,8 @@ export async function labelledOf(client: Client, label: string, after: string | 
  */
 export async function scopedPage(client: Client, scope: string, after: string | null): Promise<ScopePage> {
   const list = scopedQuery(scope);
-  return pageOf((await query<{ issues: Connection }>(client, list.text, { ...list.variables, after })).issues);
+  const { issues } = await query<IssuesData>(client, list.text, { ...list.variables, after });
+  return pageOf(issues);
 }
 
 /**
@@ -104,13 +104,13 @@ export async function scopedPage(client: Client, scope: string, after: string | 
  * written into the query's text. PURE.
  * @param scope the person's id, "unassigned", or "anyone"
  */
-export function scopedQuery(scope: string): { text: string; variables: Record<string, string> } {
-  const person = scope !== "unassigned" && scope !== "anyone";
-  const filter = scope === "unassigned" ? `assignee: { null: true }, ${OPEN}` : person ? `assignee: { id: { eq: $who } }, ${OPEN}` : OPEN;
+export function scopedQuery(scope: string): ScopedQuery {
+  const isPerson = scope !== "unassigned" && scope !== "anyone";
+  const filter = scope === "unassigned" ? `assignee: { null: true }, ${OPEN}` : (isPerson ? `assignee: { id: { eq: $who } }, ${OPEN}` : OPEN);
   return {
-    text: `query($after: String${person ? ", $who: ID!" : ""}) { issues(first: ${PAGE}, after: $after, filter: { ${filter} }) {
+    text: `query($after: String${isPerson ? ", $who: ID!" : ""}) { issues(first: ${PAGE}, after: $after, filter: { ${filter} }) {
             nodes { ${ISSUE_FIELDS} } pageInfo { hasNextPage endCursor } } }`,
-    variables: person ? { who: scope } : {},
+    variables: isPerson ? { who: scope } : {},
   };
 }
 
@@ -126,7 +126,7 @@ export const searchQuery = (options: SearchOptions = {}): string =>
   `query($term: String!) { searchIssues(term: $term, first: ${SEARCH_RESULTS}${options.closed === true ? ", includeArchived: true" : `, filter: { ${OPEN} }`}) { nodes { ${ISSUE_FIELDS} createdAt } } }`;
 
 /** The state types of a ticket that is not open, as {@link OPEN} leaves them out. */
-const NOT_OPEN = ["completed", "canceled", "duplicate"];
+const NOT_OPEN = new Set(["completed", "canceled", "duplicate"]);
 
 /**
  * The open tickets of the whole workspace that match `text`, whoever holds them and whatever their project. A key (`A11-12`) is also read by key, so the ticket it names comes first
@@ -138,12 +138,13 @@ const NOT_OPEN = ["completed", "canceled", "duplicate"];
 export async function searchOf(client: Client, text: string, options: SearchOptions): Promise<Ticket[]> {
   const term = text.trim();
   if (term === "") return [];
-  const closed = options.closed === true;
-  const found = (await query<{ searchIssues: { nodes: IssueNode[] } }>(client, searchQuery(options), { term })).searchIssues.nodes.map(toTicket);
+  const isClosed = options.closed === true;
+  const { searchIssues } = await query<SearchData>(client, searchQuery(options), { term });
+  const found = searchIssues.nodes.map(toTicket);
   if (!TICKET_KEY.test(term)) return found;
   const named = await issue<IssueNode>(client, term, ISSUE_FIELDS);
-  const skipNamed = named === null || (!closed && NOT_OPEN.includes(named.state.type));
-  if (skipNamed) return found;
+  const isSkipNamed = named === null || (!isClosed && NOT_OPEN.has(named.state.type));
+  if (isSkipNamed) return found;
   return [toTicket(named), ...found.filter(({ key }) => key !== named.identifier)];
 }
 

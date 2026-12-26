@@ -5,7 +5,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync, readFileSync, writeFileSync, chmodSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { FIXTURE_DIR, homeProjectDeclaration, spawnClaimability } from "./drain-fixture.ts";
 
 after(() => rmSync(FIXTURE_DIR, { recursive: true, force: true }));
@@ -48,24 +48,32 @@ else if (args[0] === "pr" && args[1] === "list") {
  * @param refuse the repository whose read the stub refuses, or `null` for none
  */
 function readThroughStubGh(refuse: string | null) {
-  const dir = tmpDir("wake-open-prs-");
+  const directory = temporaryDirectory("wake-open-prs-");
   const saved = { PATH: process.env.PATH, STUB_LOG: process.env.STUB_LOG, STUB_EXPECT: process.env.STUB_EXPECT, STUB_SLOW: process.env.STUB_SLOW, STUB_REFUSE: process.env.STUB_REFUSE };
   try {
-    return readThroughStubGhIn(dir, refuse, saved.PATH);
+    return readThroughStubGhIn(directory, refuse, saved.PATH);
   } finally {
-    Object.entries(saved).forEach(([key, value]) => { if (value === undefined) delete process.env[key]; else process.env[key] = value; });
+    restoreEnvironment(saved);
   }
 }
 
-function readThroughStubGhIn(dir: string, refuse: string | null, path: string | undefined) {
-  writeFileSync(join(dir, "gh"), STUB_GH);
-  chmodSync(join(dir, "gh"), 0o755);
+function restoreEnvironment(saved: Record<string, string | undefined>): void {
+  for (const [key, value] of Object.entries(saved)) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+}
+
+// eslint-disable-next-line unicorn/prefer-default-parameters -- refuse is null, not missing, when no repository is refused, and a default parameter takes only a missing value
+function readThroughStubGhIn(directory: string, refuse: string | null, path = "") {
+  writeFileSync(join(directory, "gh"), STUB_GH);
+  chmodSync(join(directory, "gh"), 0o755);
   const repos = homeProjectDeclaration().code.map(({ repo }) => repo);
-  Object.assign(process.env, { PATH: `${dir}:${path ?? ""}`, STUB_LOG: join(dir, "stamps"), STUB_EXPECT: String(repos.length), STUB_SLOW: repos[0], STUB_REFUSE: refuse ?? "" });
+  Object.assign(process.env, { PATH: `${directory}:${path}`, STUB_LOG: join(directory, "stamps"), STUB_EXPECT: String(repos.length), STUB_SLOW: repos[0], STUB_REFUSE: refuse ?? "" });
   const said: string[] = [];
-  const verdict = spawnClaimability({ warn: (line) => said.push(line) })({ causeKey: "engineers/ready-row-unclaimed/2131" });
-  const stamps = readFileSync(join(dir, "stamps"), "utf8").trim().split("\n").map((line) => line.split(" "))
-    .map(([what, repo, at]) => ({ what, repo, at: Number(at) }));
+  const verdict = spawnClaimability({ warn: (line) => { said.push(line); } })({ causeKey: "engineers/ready-row-unclaimed/2131" });
+  const stamps = readFileSync(join(directory, "stamps"), "utf8").trim().split("\n").map((line) => line.split(" "))
+    .map(([what, repository, at]) => ({ what, repo: repository, at: Number(at) }));
   return { verdict, said, stamps, repos };
 }
 

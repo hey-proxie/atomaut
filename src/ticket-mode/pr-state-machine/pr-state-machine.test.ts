@@ -5,6 +5,9 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { cancelledStep, checkStep, MAX_CANCELLED_RERUNS, RED_RERUNS_PER_HEAD, takenRerun, type CancelledTries, type CheckStep, type ReadCheck } from "./pr-state-machine.ts";
 import type { CheckHead } from "../board-view/view-types-and-filters.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import type { Random, Restore } from "./index.types.ts";
+import type { Check } from "./pr-state-machine.types.ts";
 
 const MINUTE = 60_000;
 const TICKET_MODE = fileURLToPath(new URL("../", import.meta.url));
@@ -20,14 +23,11 @@ const EVENTS_PER_SEQUENCE = 40;
 const EVENTS = ["red", "red-infra", "cancelled", "rerun-done", "push", "approval", "ejected", "reply", "refuse", "later", "busy", "merged", "closed"] as const;
 type Event = (typeof EVENTS)[number];
 
-/** The required check at the head as the code host shows it. */
-type Check = "green" | "running" | "code" | "infrastructure" | "cancelled";
-
 const headOf = (pushes: number): string => `h${pushes}`.padEnd(40, "0");
 
 /** The red check's log as the board reads it: the infrastructure's when `infrastructure` says why, else the code's. */
-const checkRead = (infrastructure?: string): ReadCheck =>
-  ({ name: CHECK, lines: ["FAIL  src/a.test.ts > a test"], refusals: [], infrastructure: infrastructure ?? null, readable: true, detailsUrl: JOB });
+const checkRead = (infrastructure: string | null = null): ReadCheck =>
+  ({ name: CHECK, lines: ["FAIL  src/a.test.ts > a test"], refusals: [], infrastructure, readable: true, detailsUrl: JOB });
 
 /**
  * The record a step leaves for the head, or null when it leaves the one there.
@@ -39,7 +39,7 @@ const recordOf = (step: CheckStep): CheckHead | null => ("record" in step ? step
  * Whether a record says why its head waits: a round is the reason itself, and any other record has its card note.
  * @param record the record the board holds for the head
  */
-const recordSaysWhy = (record: CheckHead): boolean => record.step === "round" || (record.note ?? "") !== "";
+const hasStatedReason = (record: CheckHead): boolean => record.step === "round" || (record.note ?? "") !== "";
 
 /** Counts one rerun of the check at `head` in `counts`, as the code host takes it. */
 function countRerun(counts: Map<string, number>, head: string): void {
@@ -74,7 +74,7 @@ class CheckWorld {
   }
 
   /** One `event`, as the code host and the people around the pull request make it happen; `random` picks how a rerun ends. */
-  happen(event: Event, random: () => number): void {
+  happen(event: Event, random: Random): void {
     if (this.#state !== "open") return;
     if (event === "red" || event === "ejected") this.#red("code");
     else if (event === "red-infra") this.#red("infrastructure");
@@ -96,7 +96,7 @@ class CheckWorld {
   }
 
   /** What the code host does when the rerun it took finishes: green, red again for either reason, or cancelled again, as `random` picks. */
-  #rerunDone(random: () => number): void {
+  #rerunDone(random: Random): void {
     if (this.#check !== "running") return;
     const outcome: Check = (["green", "code", "infrastructure", "cancelled"] as const)[Math.floor(random() * 4)];
     if (outcome === "code" || outcome === "infrastructure") this.#red(outcome);
@@ -134,7 +134,7 @@ class CheckWorld {
     }
     const step = this.#perform(this.#readFor(first));
     if (step.do === "wait") this.#lastWait = step.reason;
-    if (step.do === "name") this.ends.add("needs-a-person");
+    else if (step.do === "name") this.ends.add("needs-a-person");
     this.#record = recordOf(step) ?? (this.#record?.head === this.#head ? this.#record : undefined);
   }
 
@@ -192,7 +192,7 @@ class CheckWorld {
     const first = cancelledStep(tries, "unread");
     const step = first.do === "ask-busy" ? cancelledStep(tries, this.#busy) : first;
     if (step.do === "leave" || step.do === "wait") this.#lastWait = step.reason;
-    if (step.do === "stop") {
+    else if (step.do === "stop") {
       this.#tries.set(this.#head, { ...tries, stopped: true });
       this.ends.add("needs-a-person");
     }
@@ -231,7 +231,7 @@ class CheckWorld {
   /** Why the pull request waits after a watch, or null when it waits silently: its record at the head says why (a round is the reason itself), or the watch's step gave one. */
   #shownReason(): string | null {
     const record = this.#record;
-    if (record?.head === this.#head && recordSaysWhy(record)) return record.note ?? "a worker's round answers the red checks";
+    if (record?.head === this.#head && hasStatedReason(record)) return record.note ?? "a worker's round answers the red checks";
     if (this.#tries.get(this.#head)?.stopped === true) return "the board has stopped rerunning the cancelled runs";
     return this.#lastWait;
   }
@@ -247,22 +247,22 @@ function endsReachedFrom(record: CheckHead | undefined): Set<string> {
 function assertSequenceWithinBounds(seed: number, record?: CheckHead): Set<string> {
   const random = generator(seed);
   const world = new CheckWorld(record);
-  for (let index = 0; index < EVENTS_PER_SEQUENCE; index += 1) assertEventWithinBounds({ world, random, seed, index });
+  for (let index = 0; index < EVENTS_PER_SEQUENCE; index += 1) assertEventWithinBounds(world, random, `seed ${seed}, event ${index}`);
   return world.ends;
 }
 
-function assertEventWithinBounds({ world, random, seed, index }: { world: CheckWorld; random: () => number; seed: number; index: number }): void {
+function assertEventWithinBounds(world: CheckWorld, random: Random, where: string): void {
   const event = EVENTS[Math.floor(random() * EVENTS.length)];
   world.happen(event, random);
   world.watch();
-  world.assertWithinBounds(`seed ${seed}, event ${index} (${event})`);
+  world.assertWithinBounds(`${where} (${event})`);
 }
 
 /**
  * A seeded generator (mulberry32): a failing sequence is found again from its seed.
  * @param seed the number the sequence of random numbers starts from
  */
-function generator(seed: number): () => number {
+function generator(seed: number): Random {
   let state = seed >>> 0;
   return () => {
     state = (state + 0x6d2b79f5) >>> 0;
@@ -288,31 +288,31 @@ const START_STATES: Readonly<Record<string, CheckHead | undefined>> = {
 };
 
 test("A11-437: from every start state, merged, closed and needs-a-person are each reachable", () => {
-  for (const [name, record] of Object.entries(START_STATES)) assert.deepEqual([...endsReachedFrom(record)].sort(), ["closed", "merged", "needs-a-person"], `from ${name}`);
+  for (const [name, record] of Object.entries(START_STATES)) assert.deepEqual([...endsReachedFrom(record)].toSorted(compareCodeUnits),["closed", "merged", "needs-a-person"], `from ${name}`);
 });
 
 test("A11-437: the transition functions read no file, network or clock: the module imports only types, words and pure helpers", () => {
   const files = transitionFiles();
-  assert.deepEqual([...new Set(files.flatMap(importedFromTicketMode))].sort(), [...TRANSITION_IMPORTS].sort());
+  assert.deepEqual([...new Set(files.flatMap(importedFromTicketMode))].toSorted(compareCodeUnits), [...TRANSITION_IMPORTS].toSorted(compareCodeUnits));
   for (const file of files) assert.doesNotMatch(readFileSync(file, "utf8"), /Date\.now|new Date\(|performance\.now|process\.|fetch\(|node:/u, "no clock, environment, network or node module");
   assertTransitionsWithClockBanned();
 });
 
-const TRANSITION_IMPORTS = ["../plugins/contracts/code-host.ts", "./board-view/view-types-and-filters.ts", "./board-view/check-rerun-record.ts", "./board-view/queue-head.ts", "./board-view/not-merging.ts", "./board-view/cancelled-rerun-words.ts", "./pool-checks/pool-checks.ts", "./board-view/pull-settled.ts", "./ticket-source/source.ts", "../lib/without-keys.ts", "../lib/level-line.ts"];
+const TRANSITION_IMPORTS = ["../plugins/contracts/code-host.ts", "./board-view/view-types-and-filters.ts", "./board-view/check-rerun-record.types.ts", "./board-view/queue-head.types.ts", "./board-view/not-merging.ts", "./board-view/cancelled-rerun-words.ts", "./pool-checks/pool-checks.ts", "./board-view/pull-settled.ts", "./ticket-source/source.ts", "../lib/without-keys.ts", "../lib/level-line.ts"];
 
 function transitionFiles(): string[] {
-  const modules = readdirSync(MODULE_FOLDER).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts")).sort().map((name) => join(MODULE_FOLDER, name));
+  const modules = readdirSync(MODULE_FOLDER).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts")).toSorted(compareCodeUnits).map((name) => join(MODULE_FOLDER, name));
   return [ORIGINAL_FILE, ...modules];
 }
 
 function importedFromTicketMode(file: string): string[] {
-  const specs = [...readFileSync(file, "utf8").matchAll(IMPORT_FROM)].map(([, from, bare]) => from ?? bare);
+  const specs = readFileSync(file, "utf8").matchAll(IMPORT_FROM).map(([, from, bare]) => from ?? bare).toArray();
   return specs.flatMap((spec) => {
     if (!spec.startsWith(".")) return [spec];
     const target = resolve(dirname(file), spec);
     if (target === ORIGINAL_FILE || isInsideFolder(target)) return [];
-    const rel = relative(TICKET_MODE, target);
-    return [rel.startsWith("..") ? rel : `./${rel}`];
+    const relativePath = relative(TICKET_MODE, target);
+    return [relativePath.startsWith("..") ? relativePath : `./${relativePath}`];
   });
 }
 
@@ -335,7 +335,7 @@ function assertRedCheckReadsLogs(): void {
   assert.equal(step.do, "read-logs");
 }
 
-function banClock(): () => void {
+function banClock(): Restore {
   const realNow = Date.now;
   Date.now = () => { throw new Error("the transition read the clock"); };
   return () => { Date.now = realNow; };

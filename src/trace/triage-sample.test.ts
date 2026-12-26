@@ -1,11 +1,13 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every source is an injected fixture; `drawTriageSample` is a pure function and calls no `gh`
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { allocate, COST, drawTriageSample, type Figures, MANAGERS, NO_CAUSE, main, parseArgs, renderProvenance, renderSheet, SHOWN } from "./triage-sample.ts";
+import { allocate, COST, drawTriageSample, MANAGERS, NO_CAUSE, parseArguments, renderProvenance, renderSheet, SHOWN, BAR, loadLabels, renderPrompt, renderScore, scoreTriage, WEEK2_BAR, main } from "./triage-sample.ts";
+import type { LabelRow, SampleLike, ScoreLike } from "./triage-sample.types.ts";
+import { inProcess } from "../lib/in-process-command.test.support.ts";
 
 /**
  * The marker count alone would pass on an empty sheet, so the facts on the rows are pinned too. The CLI reads the last seven days from now when given no `--from` or `--to`, which holds none of the fixture's events once the clock has moved past them.
@@ -14,36 +16,41 @@ const FROM = Date.parse("2026-10-07T00:00:00Z");
 const TO = Date.parse("2026-10-08T00:00:00Z");
 const SPAN = TO - FROM;
 const MINUTE = 60_000;
+/**
+ * Plain code-unit order of two values as text, which the default sort uses.
+ * @param a the first value
+ * @param b the second value
+ */
+const inOrder = (a: unknown, b: unknown) => (String(a) < String(b) ? -1 : (String(a) > String(b) ? 1 : 0));
 
-/** The command on `args`, as the program runs it; a word left `undefined` is not one. */
-const command = (...args: (string | undefined)[]) => inProcess(() => main(args.filter((arg) => arg !== undefined)));
+/** The command on `commandArguments`, as the program runs it; a word left `undefined` is not one. */
+const command = (...commandArguments: (string | undefined)[]) => inProcess(() => main(commandArguments.filter((argument) => argument !== undefined)));
+const run = (...commandArguments: string[]) => command(...commandArguments);
 
 const made: string[] = [];
-after(() => { for (const dir of made) rmSync(dir, { recursive: true, force: true }); });
+after(() => { for (const directory of made) rmSync(directory, { recursive: true, force: true }); });
 
-/** A scratch directory named by `prefix`, removed after the run, holding `events` as its store file; returns that file's path. */
-function storeWith(prefix: string, events: unknown[]): string {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
-  made.push(dir);
-  const store = join(dir, "events.ndjson");
-  writeFileSync(store, `${events.map((event) => JSON.stringify(event)).join("\n")}\n`);
+/** A scratch directory named by `prefix`, removed after the run, holding the fixture's events as its store file; returns that file's path. */
+function storeWith(prefix: string): string {
+  const directory = mkdtempSync(join(tmpdir(), prefix));
+  made.push(directory);
+  const store = join(directory, "events.ndjson");
+  writeFileSync(store, `${EVENTS.map((event) => JSON.stringify(event)).join("\n")}\n`);
   return store;
 }
 
-let serial = 0;
+const serial = { count: 0 };
 /**
  * A manager wake at `at` ms from FROM. `cause` null is a wake whose ledger line named none.
  * @param options the wake's fields
  * @param options.session the manager the wake is for
  * @param options.cause the cause the ledger line names, or `null` for none
  * @param options.at the wake's time, in milliseconds from FROM
- * @param options.bytes the size of the wake's ledger line, in bytes
- * @param options.lag the delivery lag of the wake, in milliseconds
  */
-const wake = ({ session = "ceo", cause, at, bytes = 1000, lag = 10 }) => {
-  serial += 1;
-  const id = `wake:${session}:${FROM + at}:${serial}`;
-  return { id, kind: "wake", source: "wake-ledger", at: FROM + at, session, row: 4000 + serial, pr: null, repo: null, cause, causeKey: cause === null ? null : `${session}/${cause}/row-${4000 + serial}`, wakeId: id, bytes, deliveryLagMs: lag };
+const wake = ({ session = "ceo", cause, at }) => {
+  serial.count += 1;
+  const id = `wake:${session}:${FROM + at}:${serial.count}`;
+  return { id, kind: "wake", source: "wake-ledger", at: FROM + at, session, row: 4000 + serial.count, pr: null, repo: null, cause, causeKey: cause === null ? null : `${session}/${cause}/row-${4000 + serial.count}`, wakeId: id, bytes: 1000, deliveryLagMs: 10 };
 };
 const turn = ({ of, cost, sidechain = false, session = of.session, ordinal = 0 }) => ({
   id: `turn:${of.id}:${ordinal}`, kind: "turn", source: "transcript", at: of.at + MINUTE, session, row: null, pr: null, repo: null, cause: null, causeKey: null, wakeId: of.id,
@@ -66,26 +73,31 @@ const WAKES = [...wakesOf("answer-owed", 120), ...wakesOf("org-health", 60), ...
 const TURNS = WAKES.map((one, i) => turn({ of: one, cost: 0.01 * ((i % 7) + 1) }));
 const EVENTS = [...WAKES, ...TURNS];
 const BASE = { events: EVENTS, from: FROM, to: TO, size: 20 };
-const idsOf = (sample: { rows: any; strata?: { cause: string; wakes: number; drawn: number; }[]; population?: number; }) => sample.rows.map((row: { wakeId: any; }) => row.wakeId);
-const countBy = (sample: { rows: any; strata?: { cause: string; wakes: number; drawn: number; }[]; population?: number; }) => sample.rows.reduce((by: { set: (key: any,count: any) => any; get: (arg0: any) => any; }, row: { cause: any; }) => by.set(row.cause, (by.get(row.cause) ?? 0) + 1), new Map());
+const idsOf = (sample: SampleLike) => sample.rows.map((row) => row.wakeId);
+const countBy = (sample: SampleLike) => {
+  const counts = new Map<string, number>();
+  for (const row of sample.rows) counts.set(row.cause, (counts.get(row.cause) ?? 0) + 1);
+  return counts;
+};
 
 test("the same seed over the same store draws the same sample, whatever order the store is read in", () => {
   const first = drawTriageSample({ ...BASE, seed: "4074" });
   assert.equal(first.rows.length, 20);
   assert.deepEqual(drawTriageSample({ ...BASE, seed: "4074" }), first, "positive control: a second run is identical, rows AND their order");
-  assert.deepEqual(idsOf(drawTriageSample({ ...BASE, events: EVENTS.toReversed(), seed: "4074" })), idsOf(first), "a store read backwards draws the same wakes in the same order");
+  const backwards = drawTriageSample({ ...BASE, events: EVENTS.toReversed(), seed: "4074" });
+  assert.deepEqual(idsOf(backwards), idsOf(first), "a store read backwards draws the same wakes in the same order");
 });
 
 test("a different seed draws a different set", () => {
   const drawnA = new Set(idsOf(drawTriageSample({ ...BASE, seed: "4074" })));
   const drawnB = new Set(idsOf(drawTriageSample({ ...BASE, seed: "4075" })));
-  assert.notDeepEqual([...drawnA].toSorted(), [...drawnB].toSorted(), "negative control: another seed is another set");
+  assert.notDeepEqual([...drawnA].toSorted(inOrder), [...drawnB].toSorted(inOrder), "negative control: another seed is another set");
   assert.ok(!drawnA.isSubsetOf(drawnB), "at least one wake differs");
 });
 
 test("every cause with a wake appears, and the places are shared as computed by hand", () => {
   const sample = drawTriageSample({ ...BASE, seed: "4074" });
-  assert.deepEqual([...countBy(sample)].toSorted(), [["answer-owed", 9], ["chairman-blocked", 1], ["org-health", 5], ["pr-checks-failing", 3], ["trunk-red", 1], [NO_CAUSE, 1]].toSorted());
+  assert.deepEqual([...countBy(sample)].toSorted(inOrder), [["answer-owed", 9], ["chairman-blocked", 1], ["org-health", 5], ["pr-checks-failing", 3], ["trunk-red", 1], [NO_CAUSE, 1]].toSorted(inOrder));
   assert.equal(sample.rows.length, 20);
   assert.equal(sample.population, 216);
   for (const stratum of sample.strata) assert.ok(stratum.drawn >= 1, `${stratum.cause} appears`);
@@ -93,10 +105,10 @@ test("every cause with a wake appears, and the places are shared as computed by 
 
 test("a cause with fewer wakes than its share contributes all of them, and never the same wake twice", () => {
   const sample = drawTriageSample({ ...BASE, seed: "4074", size: 151 });
-  assert.deepEqual([...countBy(sample)].toSorted(), [["answer-owed", 82], ["chairman-blocked", 2], ["org-health", 42], ["pr-checks-failing", 21], ["trunk-red", 1], [NO_CAUSE, 3]].toSorted());
-  const all = (cause: string) => WAKES.filter((one) => (one.cause ?? NO_CAUSE) === cause).map((one) => one.id).toSorted();
+  assert.deepEqual([...countBy(sample)].toSorted(inOrder), [["answer-owed", 82], ["chairman-blocked", 2], ["org-health", 42], ["pr-checks-failing", 21], ["trunk-red", 1], [NO_CAUSE, 3]].toSorted(inOrder));
+  const all = (cause: string) => WAKES.filter((one) => (one.cause ?? NO_CAUSE) === cause).map((one) => one.id).toSorted(inOrder);
   for (const cause of ["trunk-red", "chairman-blocked", NO_CAUSE]) {
-    assert.deepEqual(sample.rows.filter((row) => row.cause === cause).map((row) => row.wakeId).toSorted(), all(cause), `${cause}: every wake is drawn`);
+    assert.deepEqual(sample.rows.filter((row) => row.cause === cause).map((row) => row.wakeId).toSorted(inOrder), all(cause), `${cause}: every wake is drawn`);
   }
   assert.equal(new Set(idsOf(sample)).size, sample.rows.length, "no wake is drawn twice");
   assert.ok(sample.rows.filter((row) => row.cause === "answer-owed").length < 120, "negative control: a common cause is only SAMPLED");
@@ -104,9 +116,9 @@ test("a cause with fewer wakes than its share contributes all of them, and never
 
 test("allocate: places are conserved, capped at what a cause has, and the same counts give the same places", () => {
   const counts = new Map([["a", 500], ["b", 40], ["c", 1], ["d", 2]]);
-  const sum = (quota: any[]|Map<string,number>) => [...quota.values()].reduce((total, n) => total + n, 0);
+  const sum = (quota: Map<string, number>) => quota.values().reduce((total, n) => total + n, 0);
   const quota = allocate(counts, 100);
-  assert.deepEqual([...quota].toSorted(), [["a", 90], ["b", 8], ["c", 1], ["d", 1]]);
+  assert.deepEqual([...quota].toSorted(inOrder), [["a", 90], ["b", 8], ["c", 1], ["d", 1]]);
   assert.equal(sum(quota), 100, "all 100 places are used");
   assert.deepEqual([...allocate(counts, 100)], [...quota], "the same counts, the same places");
   const large = allocate(counts, 400);
@@ -128,8 +140,8 @@ test("the window is from-inclusive to-exclusive and only the three managers' wak
 test("the printed row carries no order text and none of the fields a labeller could be biased by", () => {
   const sample = drawTriageSample({ ...BASE, seed: "4074" });
   for (const row of sample.rows) {
-    assert.deepEqual(Object.keys(row).filter((key) => key !== "wakeId").toSorted(), [...SHOWN].toSorted(), "exactly the shown facts, plus the id that joins a label back");
-    for (const hidden of ["bytes", "deliveryLagMs", "at", "row", "pr", "repo", "text", "body", "stratum"]) assert.ok(!(hidden in row), `${hidden} is not on a row`);
+    assert.deepEqual(Object.keys(row).filter((key) => key !== "wakeId").toSorted(inOrder), [...SHOWN].toSorted(inOrder), "exactly the shown facts, plus the id that joins a label back");
+    for (const hidden of ["bytes", "deliveryLagMs", "at", "row", "pr", "repo", "text", "body", "stratum"]) assert.ok(!Object.hasOwn(row, hidden), `${hidden} is not on a row`);
   }
   const sheet = renderSheet(sample);
   assert.ok(!sheet.includes("wake:"), "the sheet does not print the wake id, which carries the time");
@@ -175,41 +187,45 @@ test("it refuses what it cannot do honestly", () => {
 });
 
 test("the command prints a sheet from a store file, the same twice, and refuses without a seed", async () => {
-  const store = storeWith("triage-sample-", EVENTS);
-  const run = (...args: (string|undefined)[]) => command("--store", store, "--from", new Date(FROM).toISOString(), "--to", new Date(TO).toISOString(), "--size", "20", ...args);
+  const store = storeWith("triage-sample-");
+  const run = (...commandArguments: (string|undefined)[]) => command("--store", store, "--from", new Date(FROM).toISOString(), "--to", new Date(TO).toISOString(), "--size", "20", ...commandArguments);
   const first = await run("--seed", "4074");
   assert.equal(first.status, 0, first.stderr);
-  assert.equal((await run("--seed", "4074")).stdout, first.stdout, "reproducible through the command");
-  assert.notEqual((await run("--seed", "4075")).stdout, first.stdout);
-  assert.equal(JSON.parse((await run("--seed", "4074", "--json")).stdout).rows.length, 20);
+  const again = await run("--seed", "4074");
+  assert.equal(again.stdout, first.stdout, "reproducible through the command");
+  const other = await run("--seed", "4075");
+  assert.notEqual(other.stdout, first.stdout);
+  const sampleJson = await run("--seed", "4074", "--json");
+  assert.equal(JSON.parse(sampleJson.stdout).rows.length, 20);
   const unseeded = await run();
   assert.equal(unseeded.status, 1);
   assert.match(unseeded.stderr, /seed is required/);
-  assert.equal(parseArgs(["--seed", "s", "--to", "2026-10-08T00:00:00Z"]).from, TO - 7 * 86_400_000, "the default window is the seven days before `--to`");
+  assert.equal(parseArguments(["--seed", "s", "--to", "2026-10-08T00:00:00Z"]).from, TO - 7 * 86_400_000, "the default window is the seven days before `--to`");
 });
 
-import { readFileSync } from "node:fs";
-import { BAR, loadLabels, renderPrompt, renderScore, scoreTriage, WEEK2_BAR } from "./triage-sample.ts";
-import { inProcess } from "../lib/in-process-command.test.support.ts";
 
 const { rows: SHEET, definitions: DEFINITIONS } = loadLabels();
 const UNREADABLE = [3, 44, 45, 57, 88, 98];
-const asPredictions = (rows = SHEET) => rows.map((row) => ({ position: row.position, label: row.label }));
+const asPredictions = () => SHEET.map((row) => ({ position: row.position, label: row.label }));
 /** The predictions with `position` answered `label`. */
 const answering = (position: number, label: string|undefined) => asPredictions().map((one) => (one.position === position ? { ...one, label } : one));
-const tally = (rows: any[], key: string) => rows.reduce((counts: { [x: string]: any; }, row: { [x: string]: string|number; }) => ({ ...counts, [row[key]]: (counts[row[key]] ?? 0) + 1 }), {});
-const classOf = (score: { withExcluded?: Figures; withoutExcluded?: Figures; excluded?: { positions: number[]; predicted: { position: number; label: string; predicted: string|undefined; }[]; }; classes: any; bar?: Readonly<{ minRows: 5; }>; }, cause: string) => score.classes.find((one: { cause: any; }) => one.cause === cause);
+const tallyOfLabels = (rows: LabelRow[]) => {
+  const counts: Record<string, number> = {};
+  for (const row of rows) counts[row.label] = (counts[row.label] ?? 0) + 1;
+  return counts;
+};
+const classOf = (score: ScoreLike, cause: string) => score.classes.find((one) => one.cause === cause);
 /** A readable `wake` row of a class that passes the bar when nothing is missed: `answer-owed` has 14 of them. */
 const A_WAKE = SHEET.find((row) => row.cause === "answer-owed" && row.label === "wake" && !row.excluded);
 
 test("the fixture is the 100 rows of #4074: 60 wake, 36 digest, 4 drop, and exactly six unreadable ones", () => {
   assert.equal(SHEET.length, 100);
-  assert.deepEqual(tally(SHEET, "label"), { wake: 60, digest: 36, drop: 4 });
+  assert.deepEqual(tallyOfLabels(SHEET), { wake: 60, digest: 36, drop: 4 });
   assert.deepEqual(SHEET.filter((row) => row.excluded).map((row) => row.position), UNREADABLE);
   assert.deepEqual(SHEET.map((row) => row.position), Array.from({ length: 100 }, (_, i) => i + 1), "positions are the sheet's numbering, 1 to 100");
   assert.ok(SHEET.filter((row) => row.excluded).every((row) => row.causeKey === "(no ledger line)" && row.label === "wake"), "an unreadable row is exactly one with no ledger line, labelled wake");
   assert.ok(SHEET.filter((row) => !row.excluded).every((row) => row.causeKey !== "(no ledger line)"));
-  assert.notDeepEqual(tally(SHEET.slice(1), "label"), { wake: 60, digest: 36, drop: 4 }, "control: losing a row changes the count this test reads");
+  assert.notDeepEqual(tallyOfLabels(SHEET.slice(1)), { wake: 60, digest: 36, drop: 4 }, "control: losing a row changes the count this test reads");
   assert.deepEqual(Object.keys(DEFINITIONS), ["wake", "digest", "drop"]);
 });
 
@@ -254,7 +270,7 @@ test("the bar: five readable rows and no miss; a class under five fails and says
   assert.match(classOf(score, "pr-codeowner-review-missing").bar.verdict, /^candidate \(no wake row in the class/);
   assert.equal(classOf(score, "answer-owed").bar.verdict, "candidate");
   assert.equal(classOf(score, "org-health").wakeRows, 3);
-  assert.deepEqual(score.classes.filter((one) => one.bar.passed).map((one) => one.cause).sort(), ["answer-owed", "org-health", "pr-checks-failing", "pr-codeowner-review-missing"]);
+  assert.deepEqual(score.classes.filter((one) => one.bar.passed).map((one) => one.cause).toSorted(inOrder), ["answer-owed", "org-health", "pr-checks-failing", "pr-codeowner-review-missing"]);
   assert.equal(classOf(score, "(no cause)"), undefined, "the unreadable rows are in no class");
 });
 
@@ -288,7 +304,7 @@ test("the figures with and without the unreadable rows differ by exactly those r
 
 test("the model is shown the three definitions and the five printed columns, and nothing else", () => {
   const prompt = renderPrompt({ definitions: DEFINITIONS, rows: SHEET });
-  const lines = prompt.split("\n\n")[1].trimEnd().split("\n");
+  const lines = prompt.split("\n\n", 2)[1].trimEnd().split("\n");
   assert.equal(lines.length, 100);
   assert.deepEqual(lines, SHEET.map((row) => `${String(row.position).padStart(3)}.  ${row.session}  ${row.cause}  ${row.causeKey}  cost ${row.cost}`));
   for (const label of ["wake", "digest", "drop"]) assert.ok(prompt.includes(`- ${label}: ${DEFINITIONS[label]}`), `definition of ${label}`);
@@ -297,37 +313,38 @@ test("the model is shown the three definitions and the five printed columns, and
 });
 
 test("--score reads the frozen labels and the predictions file, and never the store or the sampler", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "triage-score-"));
-  made.push(dir);
-  const [store, good, bad] = ["events.ndjson", "good.json", "bad.json"].map((name) => join(dir, name));
+  const directory = mkdtempSync(join(tmpdir(), "triage-score-"));
+  made.push(directory);
+  const [store, good, bad] = ["events.ndjson", "good.json", "bad.json"].map((name) => join(directory, name));
   writeFileSync(store, "this is not json\n");
   writeFileSync(good, JSON.stringify(answering(A_WAKE.position, "digest")));
   writeFileSync(bad, JSON.stringify(asPredictions().slice(1)));
-  const run = (...args: string[]) => command(...args);
   const sampler = await run("--seed", "4074", "--store", store);
   assert.equal(sampler.status, 1, "positive control: the sampler DOES read this store, and it cannot");
   assert.match(sampler.stderr, /JSON/);
   const scored = await run("--score", good, "--store", store);
   assert.equal(scored.status, 0, scored.stderr);
   assert.match(scored.stdout, /WITHOUT them .*missed wakes 1 \(positions /);
-  assert.equal(JSON.parse((await run("--score", good, "--json")).stdout).withoutExcluded.missedWakes.length, 1);
+  const scoredJson = await run("--score", good, "--json");
+  assert.equal(JSON.parse(scoredJson.stdout).withoutExcluded.missedWakes.length, 1);
   const refused = await run("--score", bad);
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /99 predictions for 100 rows/);
   assert.equal(refused.stdout, "", "a refused file prints no score");
-  assert.equal((await run("--score")).status, 1, "--score without a file is refused");
-  assert.equal((await run("--prompt")).stdout, renderPrompt(loadLabels()));
+  const noFile = await run("--score");
+  assert.equal(noFile.status, 1, "--score without a file is refused");
+  const prompt = await run("--prompt");
+  assert.equal(prompt.stdout, renderPrompt(loadLabels()));
   assert.equal(readFileSync(new URL("./triage-labels-4074.json", import.meta.url), "utf8").includes('"label":"wake"'), true);
 });
 
 /**
- * A sheet of `wakeRows` rows, each a `wake` of one class. The frozen sheet has 14 readable answer-owed wakes, too few to reach 20, so the week-2 cases build their own sheets.
+ * A sheet of `wakeRows` rows, each a `wake` of the answer-owed class. The frozen sheet has 14 readable answer-owed wakes, too few to reach 20, so the week-2 cases build their own sheets.
  * @param wakeRows how many rows the sheet has
- * @param cause the class every row is in
  */
-const sheetOf = (wakeRows: number, cause = "answer-owed") => Array.from({ length: wakeRows }, (_, i) => ({ position: i + 1, session: "ceo", cause, causeKey: `ceo/${cause}/row-${i}`, cost: "0.01", label: "wake", excluded: false }));
+const sheetOf = (wakeRows: number) => Array.from({ length: wakeRows }, (_, i) => ({ position: i + 1, session: "ceo", cause: "answer-owed", causeKey: `ceo/answer-owed/row-${i}`, cost: "0.01", label: "wake", excluded: false }));
 /** The predictions for `rows`, every one right, except that the positions in `wrong` are predicted `digest`. */
-const asAnswered = (rows: { position: number; label: string; }[], wrong: number[] = []) => rows.map((row) => ({ position: row.position, label: wrong.includes(row.position) ? "digest" : row.label }));
+const asAnswered = (rows: Pick<LabelRow, "position" | "label">[], wrong: number[] = []) => rows.map((row) => ({ position: row.position, label: wrong.includes(row.position) ? "digest" : row.label }));
 
 test("the week-2 bar: 20 wake rows and no miss pass; ONE miss fails whatever the count; under 20 is not testable, and not a failure", () => {
   const rows = sheetOf(20);
@@ -341,9 +358,11 @@ test("the week-2 bar: 20 wake rows and no miss pass; ONE miss fails whatever the
 });
 
 test("the printed bar names the bar it read: the frozen sheet's words are unchanged, and the week-2 bar names its wake rows", () => {
-  assert.match(renderScore(scoreTriage(SHEET, asPredictions())), /per cause class \(>= 5 readable rows and no missed wake; a pass is a candidate, never proved\)/);
+  const frozenScore = scoreTriage(SHEET, asPredictions());
+  assert.match(renderScore(frozenScore), /per cause class \(>= 5 readable rows and no missed wake; a pass is a candidate, never proved\)/);
   const rows = sheetOf(20);
-  assert.match(renderScore(scoreTriage(rows, asAnswered(rows), WEEK2_BAR)), /per cause class \(>= 20 wake rows and no missed wake; a pass is a candidate, never proved\)/);
+  const week2Score = scoreTriage(rows, asAnswered(rows), WEEK2_BAR);
+  assert.match(renderScore(week2Score), /per cause class \(>= 20 wake rows and no missed wake; a pass is a candidate, never proved\)/);
 });
 
 test("--cause restricts the draw to the named classes, and a name no wake carries is refused, not drawn as an empty sample", () => {
@@ -357,11 +376,12 @@ test("--cause restricts the draw to the named classes, and a name no wake carrie
 });
 
 test("loadLabels refuses a sheet that is not whole: not a sheet, a position labelled twice, a label outside the three, a row with no cause", () => {
-  const dir = mkdtempSync(join(tmpdir(), "triage-labels-"));
-  made.push(dir);
-  const write = (name: string, body: unknown) => { const file = join(dir, name); writeFileSync(file, JSON.stringify(body)); return file; };
+  const directory = mkdtempSync(join(tmpdir(), "triage-labels-"));
+  made.push(directory);
+  const write = (name: string, body: unknown) => { const file = join(directory, name); writeFileSync(file, JSON.stringify(body)); return file; };
   const first = sheetOf(1)[0];
-  assert.equal(loadLabels(write("whole.json", { definitions: DEFINITIONS, rows: sheetOf(20) })).rows.length, 20, "positive control: a whole sheet loads");
+  const whole = write("whole.json", { definitions: DEFINITIONS, rows: sheetOf(20) });
+  assert.equal(loadLabels(whole).rows.length, 20, "positive control: a whole sheet loads");
   assert.throws(() => loadLabels(write("not-a-sheet.json", { rows: [] })), /is not a labelled sheet: it needs "definitions" and "rows"/);
   assert.throws(() => loadLabels(write("twice.json", { definitions: DEFINITIONS, rows: [...sheetOf(2), first] })), /position 1 is labelled twice/);
   assert.throws(() => loadLabels(write("maybe.json", { definitions: DEFINITIONS, rows: [{ ...first, label: "maybe" }] })), /label "maybe" is not one of wake \| digest \| drop/);
@@ -369,22 +389,21 @@ test("loadLabels refuses a sheet that is not whole: not a sheet, a position labe
 });
 
 test("parseArgs: --cause repeats, a cause with no name is refused, and --labels is read only beside --score", () => {
-  assert.deepEqual(parseArgs(["--seed", "x", "--cause", "a", "--cause", "b"]).causes, ["a", "b"]);
-  assert.deepEqual(parseArgs(["--seed", "x"]).causes, []);
-  assert.throws(() => parseArgs(["--seed", "x", "--cause"]), /--cause takes a cause class name/);
-  assert.equal(parseArgs(["--score", "p.json", "--labels", "l.json"]).labels, "l.json");
-  assert.equal(parseArgs(["--score", "p.json"]).labels, null);
+  assert.deepEqual(parseArguments(["--seed", "x", "--cause", "a", "--cause", "b"]).causes, ["a", "b"]);
+  assert.deepEqual(parseArguments(["--seed", "x"]).causes, []);
+  assert.throws(() => parseArguments(["--seed", "x", "--cause"]), /--cause takes a cause class name/);
+  assert.equal(parseArguments(["--score", "p.json", "--labels", "l.json"]).labels, "l.json");
+  assert.equal(parseArguments(["--score", "p.json"]).labels, null);
 });
 
 test("the CLI: --labels scores a week-2 sheet against WEEK2_BAR and never reads the store; --labels without --score and --cause with --score are refused", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "triage-week2-"));
-  made.push(dir);
+  const directory = mkdtempSync(join(tmpdir(), "triage-week2-"));
+  made.push(directory);
   const rows = sheetOf(20);
-  const [labels, predictions, store] = ["week2.json", "predictions.json", "events.ndjson"].map((name) => join(dir, name));
+  const [labels, predictions, store] = ["week2.json", "predictions.json", "events.ndjson"].map((name) => join(directory, name));
   writeFileSync(labels, JSON.stringify({ definitions: DEFINITIONS, rows }));
   writeFileSync(predictions, JSON.stringify(asAnswered(rows)));
   writeFileSync(store, "this is not json\n");
-  const run = (...args: string[]) => command(...args);
   const scored = await run("--score", predictions, "--labels", labels, "--store", store);
   assert.equal(scored.status, 0, scored.stderr);
   assert.match(scored.stdout, /per cause class \(>= 20 wake rows and no missed wake/);
@@ -401,15 +420,15 @@ test("the CLI: --labels scores a week-2 sheet against WEEK2_BAR and never reads 
 });
 
 test("the CLI draws only the named classes and says so in its provenance; an unknown name exits 1 with the usage", async () => {
-  const store = storeWith("triage-cause-", EVENTS);
-  const run = (...args: string[]) => command(...args);
+  const store = storeWith("triage-cause-");
   const draw = ["--seed", "4074", "--store", store, "--from", "2026-10-07T00:00:00Z", "--to", "2026-10-08T00:00:00Z", "--size", "20", "--cause", "answer-owed", "--cause", "org-health"];
   const json = await run(...draw, "--json");
   assert.equal(json.status, 0, json.stderr);
   const sample = JSON.parse(json.stdout);
   assert.equal(sample.rows.length, 20);
-  assert.ok(sample.rows.every((row: { cause: string; }) => ["answer-owed", "org-health"].includes(row.cause)));
-  assert.match((await run(...draw)).stdout, /manager wakes of cause answer-owed, org-health/);
+  assert.ok(sample.rows.every((row) => ["answer-owed", "org-health"].includes(row.cause)));
+  const drawn = await run(...draw);
+  assert.match(drawn.stdout, /manager wakes of cause answer-owed, org-health/);
   const typo = await run("--seed", "4074", "--store", store, "--from", "2026-10-07T00:00:00Z", "--to", "2026-10-08T00:00:00Z", "--cause", "answer-owd");
   assert.equal(typo.status, 1);
   assert.match(typo.stderr, /no manager wake in the window has cause answer-owd/);

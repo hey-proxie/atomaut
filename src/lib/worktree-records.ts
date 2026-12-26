@@ -7,12 +7,8 @@
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
-
-type RecordsVerdict = { refused: false, listed: number; } | { refused: true, reason: string; };
-
-type Listing = { files: string[]; } | { reason: string; };
-
-type Comparison = { worktreePath: string; primaryPath: string; hash: (file: string) => string; };
+import { compareCodeUnits } from "./code-unit-order.ts";
+import type { Comparison, FileHasher, Listing, RecordLister, RecordReaders, RecordsVerdict } from "./worktree-records.types.ts";
 
 /**
  * #1373: THE RECORDS A WORKTREE HOLDS THAT GIT CANNOT SEE, AND A COMPARISON THAT MUST NOT PASS ON NOTHING.
@@ -42,7 +38,7 @@ export const RECORDS_DIR = "runs";
  * @param deps.hash the sha256 of one file
  * @param deps.list the record files under a root
  */
-export function unverifiedRecords(worktreePath: string, primaryPath: string | null, { hash = sha256OfFile, list = listRecordFiles }: { hash?: (file: string) => string; list?: (root: string) => string[]; } = {}): RecordsVerdict {
+export function unverifiedRecords(worktreePath: string, primaryPath: string | null, { hash = sha256OfFile, list = listRecordFiles }: RecordReaders = {}): RecordsVerdict {
   const listing = listedRecords(worktreePath, list);
   if ("reason" in listing) return { refused: true, reason: listing.reason };
   const listed = listing.files;
@@ -85,12 +81,12 @@ export function sha256OfFile(file: string): string {
  * @param root the checkout
  */
 export function listRecordFiles(root: string): string[] {
-  const dir = join(root, RECORDS_DIR);
-  if (!existsSync(dir)) return [];
-  return readdirSync(dir, { recursive: true, withFileTypes: true })
+  const directory = join(root, RECORDS_DIR);
+  if (!existsSync(directory)) return [];
+  return readdirSync(directory, { recursive: true, withFileTypes: true })
     .filter((entry) => !entry.isDirectory())
     .map((entry) => relative(root, join(entry.parentPath, entry.name)))
-    .sort();
+    .toSorted(compareCodeUnits);
 }
 
 /**
@@ -100,11 +96,11 @@ export function listRecordFiles(root: string): string[] {
  * @param file the file to hash
  * @param failures where an unreadable file is noted
  */
-function hashOrEmpty(hash: (file: string) => string, file: string, failures: string[]): string {
+function hashOrEmpty(hash: FileHasher, file: string, failures: string[]): string {
   return existsSync(file) ? attemptedHash(hash, file, failures) : "";
 }
 
-function attemptedHash(hash: (file: string) => string, file: string, failures: string[]): string {
+function attemptedHash(hash: FileHasher, file: string, failures: string[]): string {
   try {
     return hash(file);
   } catch (error) {
@@ -119,16 +115,16 @@ function attemptedHash(hash: (file: string) => string, file: string, failures: s
  * @param worktreePath the tree
  * @param list the record files under a root
  */
-function listedRecords(worktreePath: string, list: (root: string) => string[]): Listing {
-  const dir = join(worktreePath, RECORDS_DIR);
+function listedRecords(worktreePath: string, list: RecordLister): Listing {
+  const directory = join(worktreePath, RECORDS_DIR);
   const listing = attemptedListing(worktreePath, list);
   if ("reason" in listing) return listing;
-  if (listing.files.length > 0 || !existsSync(dir) || readdirSync(dir).length === 0) return listing;
-  return { reason: `${dir} is not empty but ZERO files were listed -- an empty listing of a non-empty directory `
+  if (listing.files.length > 0 || !existsSync(directory) || readdirSync(directory).length === 0) return listing;
+  return { reason: `${directory} is not empty but ZERO files were listed -- an empty listing of a non-empty directory `
     + `is a failed read, never "nothing to lose"; refusing to remove ${worktreePath}` };
 }
 
-function attemptedListing(worktreePath: string, list: (root: string) => string[]): Listing {
+function attemptedListing(worktreePath: string, list: RecordLister): Listing {
   try {
     return { files: list(worktreePath) };
   } catch (error) {

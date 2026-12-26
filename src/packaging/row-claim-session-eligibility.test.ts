@@ -13,27 +13,27 @@
 import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { sessionEligibilityReason, claimRow, CLAIM_LABEL } from "../row-claim.ts";
-import { trackedTopLevelDirs } from "../specs/region-paths.ts";
+import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
 import { REPO } from "../project/project-identity.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { watchedRows } from "../plugins/fakes/watched-rows.test.support.ts";
+import type { RefusedClaim } from "./index.types.ts";
+import type { AdoptedBranch, AdoptedClaim, ClaimWorldOptions, Scene, ScenePull, ToolingOptions, World } from "./row-claim-session-eligibility.types.ts";
 
 /** #1603: the packages/ rows read the project's own tracked `packages/` tree (docs/project-tree-dependency.md, row 1603). Skipped only where that tree is absent. */
-const SKIP_NO_PACKAGES = trackedTopLevelDirs().includes("packages") ? false
+const SKIP_NO_PACKAGES = trackedTopLevelDirectories().includes("packages") ? false
   : "the project checkout has no tracked packages/ tree: this reader is agent-org's own product tree and belongs to row 5 of this series";
 
 /**
  * `run` for a claim whose `gh` is the code host's: it is for `git` and the board snapshot, which `moveStatus` stands in for.
- * @param cmd the shell command line the claim asks to run
+ * @param command the shell command line the claim asks to run
  */
-const noGh = (cmd: string): string => { throw new Error(`a claim reached \`${cmd}\` through its run: GitHub is the code host's`); };
+const noGh = (command: string): string => { throw new Error(`a claim reached \`${command}\` through its run: GitHub is the code host's`); };
 
 /** The Region the held rows of these tests declare, so a held row with no pull request is IN BUILD. */
 const HELD_BODY = "## Region\n\n```\nscripts/held.mjs\n```\n";
-
-type World = ReturnType<typeof createFakeCodeHost>["rowsWorld"];
 
 afterEach(() => forgetActivation());
 
@@ -42,11 +42,6 @@ afterEach(() => forgetActivation());
  * the rows `held` by `session` (each declaring a file, so one with no pull request is IN BUILD), the `blockers` of the claimed row with their state, and the open `pulls` with what each closes, changes and is
  * reviewed as. A pull request that is `merged` is no longer open. `calls` are the operations asked, in order.
  */
-type Scene = {
-  session?: string; claimedBody?: string; held?: number[]; blockers?: { number: number; state: "OPEN" | "CLOSED" }[];
-  pulls?: ScenePull[];
-};
-type ScenePull = { number: number; closes?: number[]; files?: string[]; merged?: boolean; headRefOid?: string; reviewDecision?: string | null; reviews?: object[] };
 
 /** The lookups B4 makes, and the review-health read of B2: none of them is asked once B2's other clause (a row in build) or the row's own blockedBy edge has decided. */
 const PULL_LOOKUPS = ["openPullsWithFilesOf", "openPullReviewsOf"];
@@ -108,9 +103,9 @@ test("MUTATION TARGET: --blocked-by=#N must not silently release a blockedBy-edg
   const fake = claimWorld({ rows: [{ number: 1852, blockedBy: [1878] }] });
   const result = claimRow(1852, "nobody-holds-this-row", { run: noGh as never, moveStatus: () => ({ moved: true }), blockedBy: "#731" });
   assert.equal(result.claimed, false);
-  assert.match((result as { reason: string }).reason, /#1878/,
+  assert.match((result as RefusedClaim).reason, /#1878/,
     "the blockedBy-edge refusal must still be the reason -- --blocked-by has no subject here");
-  assert.doesNotMatch((result as { reason: string }).reason, /--blocked-by=#731 did not apply/,
+  assert.doesNotMatch((result as RefusedClaim).reason, /--blocked-by=#731 did not apply/,
     "that message is B2's own override failure text; this refusal was never B2's to release");
   assert.deepEqual(fake.writes(), []);
 });
@@ -140,7 +135,7 @@ test("claimRow refuses a genuinely new claim when the session holds a row IN BUI
   const fake = claimWorld({ rows: [{ number: 455 }, { number: 472, labels: [CLAIM_LABEL, "session:worker-judge"], body: HELD_BODY }] });
   const result = claimRow(455, "worker-judge", { run: noGh as never, moveStatus: () => ({ moved: true }) });
   assert.equal(result.claimed, false);
-  assert.match((result as { reason: string }).reason, /#472 is IN BUILD/,
+  assert.match((result as RefusedClaim).reason, /#472 is IN BUILD/,
     "the refusal names the ROW that is in build, not a PR -- #989's whole point");
   assert.deepEqual(fake.writes(), [], "must never write a claim it has already decided to refuse");
 });
@@ -165,7 +160,7 @@ test("RESUMING a row this session already holds still refuses on the row's own o
   const fake = claimWorld({ rows: [{ number: 461, labels: [CLAIM_LABEL, "session:worker-judge"], blockedBy: [999] }] });
   const result = claimRow(461, "worker-judge", { run: noGh as never, moveStatus: () => ({ moved: true }) });
   assert.equal(result.claimed, false);
-  assert.match((result as { reason: string }).reason, /#999/,
+  assert.match((result as RefusedClaim).reason, /#999/,
     "the row's own open blockedBy edge must refuse a resumed claim exactly as it refuses a new one -- "
     + "it is a property of the row, not of whether this session already holds it");
   assert.deepEqual(fake.writes(), [], "must never write a claim it has already decided to refuse");
@@ -184,7 +179,7 @@ test("#989: --blocked-by cannot excuse a row IN BUILD, and says why rather than 
   claimWorld({ rows: [{ number: 700 }, { number: 472, labels: [CLAIM_LABEL, "session:worker-audit"], body: HELD_BODY }] });
   const result = claimRow(700, "worker-audit", { run: noGh as never, moveStatus: () => ({ moved: true }), blockedBy: "#731" });
   assert.equal(result.claimed, false);
-  const reason = (result as { reason: string }).reason;
+  const reason = (result as RefusedClaim).reason;
   assert.match(reason, /#472 is IN BUILD/);
   assert.match(reason, /--blocked-by=#731 did not apply/);
   assert.match(reason, /no PR of this session's own to attach a measurement comment to/);
@@ -200,8 +195,8 @@ test("MUTATION TARGET: --blocked-by given while the refusal is B4 (file overlap)
   claimWorld({ rows: [{ number: 700, body }], pulls: [{ number: 406, files: ["packages/agent-org/src/pulls/merge-guard.ts"] }] });
   const result = claimRow(700, "worker-judge", { run: noGh as never, moveStatus: () => ({ moved: true }), blockedBy: "#731" });
   assert.equal(result.claimed, false);
-  assert.match((result as { reason: string }).reason, /#406/);
-  assert.doesNotMatch((result as { reason: string }).reason, /blocked-by/i);
+  assert.match((result as RefusedClaim).reason, /#406/);
+  assert.doesNotMatch((result as RefusedClaim).reason, /blocked-by/i);
 });
 
 /**
@@ -219,12 +214,14 @@ const VERDICT_HEAD = "dfe72936b50f0e6cb8a3d5f1a9c0e2b7d4f61a83";
 /**
  * The session of every case below, holding row #472 whose commits ARE proposed by an open pull request (#900, which closes it) -- #989 clears it. `decision` and `reviews` are #900's, as the review-health read finds them.
  * @param decision the review decision of #900, which stays CHANGES_REQUESTED through bot merges because dismiss_stale_reviews is false
- * @param reviews the reviews of #900, as the review-health read finds them
  * @param options the settings of this case
+ * @param options.reviews the reviews of #900, as the review-health read finds them
  * @param options.held the numbers of the rows the session holds, #472 when none is given
  */
-const tooling = (decision: string | null, reviews: object[] = [], { held = [472] }: { held?: number[] } = {}) =>
-  scene({ session: "worker-tooling", held, pulls: [{ number: 900, closes: held, headRefOid: REFUSED_HEAD, reviewDecision: decision, reviews }] });
+const tooling = (decision: string | null, options: ToolingOptions = {}) => {
+  const { reviews = [], held = [472] } = options;
+  return scene({ session: "worker-tooling", held, pulls: [{ number: 900, closes: held, headRefOid: REFUSED_HEAD, reviewDecision: decision, reviews }] });
+};
 
 /**
  * The claimed row is always 455, since the fixture reads any other issue number as a held row.
@@ -243,7 +240,7 @@ function scene({ session = "worker-judge", claimedBody = "", held = [], blockers
     for (const blocker of blockers) world.rows.set(blocker.number, fakeRow(world, blocker.number, { state: blocker.state, closedAt: blocker.state === "CLOSED" ? "2026-10-04T00:00:00Z" : null }));
     for (const pull of pulls) applyPullState(world, pull);
   } });
-  const reason = (deps: { adoptedBranch?: string } = {}) => sessionEligibilityReason(455, session, { ghRun: noGh as never, ...deps });
+  const reason = (dependencies: AdoptedBranch = {}) => sessionEligibilityReason(455, session, { ghRun: noGh as never, ...dependencies });
   return { ...claimed, reason, asked: (...names: string[]) => claimed.ops().filter((op) => names.includes(op)) };
 }
 
@@ -261,7 +258,7 @@ function applyPullState(world: World, { number, merged, headRefOid, reviewDecisi
  * @param given.pulls the open pull requests, each closing the rows it names
  * @param given.setup a function that edits the world after its rows and pulls are set
  */
-function claimWorld({ rows = [], pulls = [], setup }: { rows?: { number: number; labels?: string[]; body?: string; blockedBy?: number[] }[]; pulls?: { number: number; closes?: number[]; body?: string; files?: string[]; headRefName?: string }[]; setup?: (world: World) => void }) {
+function claimWorld({ rows = [], pulls = [], setup }: ClaimWorldOptions) {
   const host = createFakeCodeHost();
   const { rowsWorld: world } = host;
   world.repo = REPO;
@@ -302,7 +299,7 @@ test("#2126 (2): REVIEW_REQUIRED is a pull request waiting on its REVIEWER, and 
 });
 
 test("#2126 (3): four bot merge commits and no author commit do NOT clear the refusal", () => {
-  const reason = tooling("CHANGES_REQUESTED", [verdict("CHANGES_REQUESTED", VERDICT_HEAD, "reviewer")]).reason();
+  const reason = tooling("CHANGES_REQUESTED", { reviews: [verdict("CHANGES_REQUESTED", VERDICT_HEAD, "reviewer")] }).reason();
   assert.ok(reason, "the refusal outlived four head moves that no author made");
   assert.match(reason as string, /#900/);
   assert.match(reason as string, /BOT MERGE DOES NOT LIFT THIS/,
@@ -313,7 +310,7 @@ test("#2126 (3): four bot merge commits and no author commit do NOT clear the re
 const ESCALATION_WRITES = ["ensureLabelIn", "addLabelToRowIn", "commentOnIssue"];
 
 test("#2126 (4): contradictory verdicts at the SAME head are not refused -- they escalate to ceo", () => {
-  const disputed = tooling("CHANGES_REQUESTED", [verdict("APPROVED", REFUSED_HEAD, "reviewer-2"), verdict("CHANGES_REQUESTED", REFUSED_HEAD, "reviewer")]);
+  const disputed = tooling("CHANGES_REQUESTED", { reviews: [verdict("APPROVED", REFUSED_HEAD, "reviewer-2"), verdict("CHANGES_REQUESTED", REFUSED_HEAD, "reviewer")] });
   assert.equal(disputed.reason(), null,
     "#2105's real shape: an APPROVED and a CHANGES_REQUESTED on the identical commit, 57 seconds apart. "
     + "A guard with no exit for a dispute converts a review disagreement into a stalled engineer");
@@ -325,7 +322,7 @@ test("#2126 (4): contradictory verdicts at the SAME head are not refused -- they
 });
 
 test("#2126 (4): the escalation is the DISPUTE's doing -- remove one side and the same claim is refused", () => {
-  const undisputed = tooling("CHANGES_REQUESTED", [verdict("CHANGES_REQUESTED", REFUSED_HEAD, "reviewer")]);
+  const undisputed = tooling("CHANGES_REQUESTED", { reviews: [verdict("CHANGES_REQUESTED", REFUSED_HEAD, "reviewer")] });
   assert.ok(undisputed.reason());
   assert.deepEqual(undisputed.asked(...ESCALATION_WRITES), [],
     "and a refused claim escalates nothing -- the control for this emptiness is the test directly above");
@@ -334,7 +331,7 @@ test("#2126 (4): the escalation is the DISPUTE's doing -- remove one side and th
 });
 
 test("#2126: the review-health read is ONE `pr list`, whatever the session holds", () => {
-  const held = tooling("APPROVED", [], { held: [472, 473, 474] });
+  const held = tooling("APPROVED", { held: [472, 473, 474] });
   assert.equal(held.reason(), null);
   assert.equal(held.asked("openPullReviewsOf").length, 1, "one call, not one per row");
 });
@@ -362,21 +359,21 @@ const splitBody = `## Region\n\n\`\`\`\n${SPLIT_REGION_FILE}\n\`\`\`\n\n## Accep
 
 /** The fake code host holding the row being claimed (its body declares the Region file) and #2766, the open PR on that file from the adopted branch. */
 const splitClaimWorld = () => claimWorld({ rows: [{ number: 2760, body: splitBody }], pulls: [{ number: 2766, files: [SPLIT_REGION_FILE], body: "Closes: none -- Done-when 3 on #2760 is still open", headRefName: SPLIT_BRANCH }] });
+const splitReason = (adoptedBranch?: string) => sessionEligibilityReason(2760, "worker-2760", { ghRun: noGh as never, adoptedBranch });
 
 test("#2769 sessionEligibilityReason: the `Closes: none` PR from the adopted branch is not a collision; without the branch it is", () => {
   splitClaimWorld();
-  const reason = (adoptedBranch?: string) => sessionEligibilityReason(2760, "worker-2760", { ghRun: noGh as never, adoptedBranch });
-  assert.match(reason() as string, /overlaps #2766/, "CONTROL: a fresh claim still refuses");
-  assert.equal(reason(SPLIT_BRANCH), null);
-  assert.match(reason("agent/other-1") as string, /overlaps #2766/);
+  assert.match(splitReason() as string, /overlaps #2766/, "CONTROL: a fresh claim still refuses");
+  assert.equal(splitReason(SPLIT_BRANCH), null);
+  assert.match(splitReason("agent/other-1") as string, /overlaps #2766/);
 });
 
 test("#2769 claimRow FORWARDS `adoptedBranch` to B4 -- the flag reaches the check that reads it, not only the function that owns it", () => {
   splitClaimWorld();
   const refused = claimRow(2760, "worker-2760", { run: noGh as never, moveStatus: () => ({ moved: true }) });
   assert.equal(refused.claimed, false);
-  assert.match((refused as { reason: string }).reason, /overlaps #2766/, "CONTROL: without it the claim is refused by B4");
+  assert.match((refused as RefusedClaim).reason, /overlaps #2766/, "CONTROL: without it the claim is refused by B4");
   splitClaimWorld();
   const adopted = claimRow(2760, "worker-2760", { run: noGh as never, moveStatus: () => ({ moved: true }), adoptedBranch: SPLIT_BRANCH });
-  assert.doesNotMatch(String((adopted as { reason?: string }).reason ?? ""), /overlaps|B4/, "B4 no longer refuses the adopted branch's own PR");
+  assert.doesNotMatch(String((adopted as AdoptedClaim).reason ?? ""), /overlaps|B4/, "B4 no longer refuses the adopted branch's own PR");
 });

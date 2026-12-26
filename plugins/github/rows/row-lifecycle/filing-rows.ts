@@ -1,7 +1,9 @@
 /** Each operation throws when `gh` refuses, unless its own comment says otherwise. */
 import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
-import type { CommandRun, MilestoneRead, RoadmapFieldRead, RoadmapItemRead } from "../../../../src/plugins/contracts/code-host-rows-facts.ts";
+import type { CommandRun, MilestoneRead, RoadmapFieldRead, RoadmapItemRead } from "../../../../src/plugins/contracts/code-host-rows-facts.types.ts";
 import { PROJECT_ITEMS_PAGE } from "./project-membership.ts";
+import type { RepositoryArguments, RepositoryLimitArguments, RepositoryRowArguments } from "../index.types.ts";
+import type { AddLabelsToRowInArguments, BlockerRowOfArguments, BlockerRowOfResult, CollectRoadmapPageArguments, FileRowFromArgumentsArguments, RoadmapFieldOfArguments, RoadmapItemsOfArguments, SetBoardItemOptionArguments } from "./filing-rows.types.ts";
 
 /**
  * The runner of this code host's program, made of a runner that takes a program and its arguments: `row-file`'s callers are handed one (`defaultRun`, a test's stub) and name no program of their own.
@@ -9,7 +11,7 @@ import { PROJECT_ITEMS_PAGE } from "./project-membership.ts";
  * @param run the runner that takes a program and its arguments
  */
 export function argumentsRunOf(run: CommandRun): RowsRun {
-  return (args) => run("gh", args);
+  return (arguments_) => run("gh", arguments_);
 }
 
 /**
@@ -20,7 +22,7 @@ export function argumentsRunOf(run: CommandRun): RowsRun {
  * @param input.repo the repository as `owner/name`
  * @param input.run the runner that asks gh for the answer
  */
-export function blockerRowOf({ number, repo, run }: { number: number; repo: string; run: RowsRun }): { state: string; body: string } | null {
+export function blockerRowOf({ number, repo, run }: BlockerRowOfArguments): BlockerRowOfResult | null {
   try {
     const row = JSON.parse(run(["issue", "view", String(number), "--repo", repo, "--json", "state,body"]));
     return typeof row?.state === "string" ? { state: row.state, body: String(row.body ?? "") } : null;
@@ -37,7 +39,7 @@ export function blockerRowOf({ number, repo, run }: { number: number; repo: stri
  * @param input.limit how many rows to list at most
  * @param input.run the runner that asks gh for the answer
  */
-export function newestOpenRowsText({ repo, limit, run }: { repo: string; limit: number; run: RowsRun }): string {
+export function newestOpenRowsText({ repo, limit, run }: RepositoryLimitArguments): string {
   return run(["issue", "list", "--repo", repo, "--state", "open", "--limit", String(limit), "--json", "number,title"]);
 }
 
@@ -51,7 +53,7 @@ export function newestOpenRowsText({ repo, limit, run }: { repo: string; limit: 
  * @param input.optionId the option to set
  * @param input.run the runner that asks gh for the answer
  */
-export function setBoardItemOption({ itemId, projectId, fieldId, optionId, run }: { itemId: string; projectId: string; fieldId: string; optionId: string; run: RowsRun }): void {
+export function setBoardItemOption({ itemId, projectId, fieldId, optionId, run }: SetBoardItemOptionArguments): void {
   run(["project", "item-edit", "--id", itemId, "--project-id", projectId, "--field-id", fieldId, "--single-select-option-id", optionId]);
 }
 
@@ -62,7 +64,7 @@ export function setBoardItemOption({ itemId, projectId, fieldId, optionId, run }
  * @param input.argv the arguments of `gh issue create`
  * @param input.run the runner that asks gh for the answer
  */
-export function fileRowFromArguments({ argv, run }: { argv: string[]; run: RowsRun }): string {
+export function fileRowFromArguments({ argv, run }: FileRowFromArgumentsArguments): string {
   return run(["issue", "create", ...argv]).trim();
 }
 
@@ -73,7 +75,7 @@ export function fileRowFromArguments({ argv, run }: { argv: string[]; run: RowsR
  * @param input.repo the repository as `owner/name`
  * @param input.run the runner that asks gh for the answer
  */
-export function milestonesOf({ repo, run }: { repo: string; run: RowsRun }): MilestoneRead[] {
+export function milestonesOf({ repo, run }: RepositoryArguments): MilestoneRead[] {
   return JSON.parse(run(["api", `repos/${repo}/milestones`]));
 }
 
@@ -84,7 +86,7 @@ export function milestonesOf({ repo, run }: { repo: string; run: RowsRun }): Mil
  * @param input.repo the repository as `owner/name`
  * @param input.run the runner that asks gh for the answer
  */
-export function milestoneTitlesOf({ repo, run }: { repo: string; run: RowsRun }): string[] {
+export function milestoneTitlesOf({ repo, run }: RepositoryArguments): string[] {
   return run(["api", `repos/${repo}/milestones`, "--jq", ".[].title"]).split("\n").map((title) => title.trim()).filter(Boolean);
 }
 
@@ -97,7 +99,7 @@ export function milestoneTitlesOf({ repo, run }: { repo: string; run: RowsRun })
  * @param input.labels the labels to add
  * @param input.run the runner that asks gh for the answer
  */
-export function addLabelsToRowIn({ repo, number, labels, run }: { repo: string; number: number; labels: string[]; run: RowsRun }): void {
+export function addLabelsToRowIn({ repo, number, labels, run }: AddLabelsToRowInArguments): void {
   run(["issue", "edit", String(number), "--repo", repo, ...labels.flatMap((label) => ["--add-label", label])]);
 }
 
@@ -109,7 +111,7 @@ export function addLabelsToRowIn({ repo, number, labels, run }: { repo: string; 
  * @param input.number the row's number
  * @param input.run the runner that asks gh for the answer
  */
-export function bodyTextOfRowIn({ repo, number, run }: { repo: string; number: number; run: RowsRun }): string {
+export function bodyTextOfRowIn({ repo, number, run }: RepositoryRowArguments): string {
   return run(["issue", "view", String(number), "--repo", repo, "--json", "body", "--jq", ".body"]);
 }
 
@@ -121,7 +123,7 @@ export function bodyTextOfRowIn({ repo, number, run }: { repo: string; number: n
  * @param input.number the row's number
  * @param input.run the runner that asks gh for the answer
  */
-export function milestoneTitleOfRow({ repo, number, run }: { repo: string; number: number; run: RowsRun }): string {
+export function milestoneTitleOfRow({ repo, number, run }: RepositoryRowArguments): string {
   return run(["issue", "view", String(number), "--repo", repo, "--json", "milestone", "--jq", ".milestone.title // \"\""]);
 }
 
@@ -134,7 +136,7 @@ export function milestoneTitleOfRow({ repo, number, run }: { repo: string; numbe
  * @param input.field the single-select field's name
  * @param input.run the runner that asks gh for the answer
  */
-export function roadmapItemsOf({ repo, number, field, run }: { repo: string; number: number; field: string; run: RowsRun }): RoadmapItemRead[] {
+export function roadmapItemsOf({ repo, number, field, run }: RoadmapItemsOfArguments): RoadmapItemRead[] {
   const items: RoadmapItemRead[] = [];
   let cursor: string | null = null;
   do {
@@ -144,15 +146,15 @@ export function roadmapItemsOf({ repo, number, field, run }: { repo: string; num
 }
 
 /** Adds the items of the page of row `number`'s project items, read by `run` for the `field` of `repo`, that starts `after` the cursor to `items`, and answers the cursor of the page after it (`null` for the last). THROWS on a failed call or an unexpected shape. */
-function collectRoadmapPage(items: RoadmapItemRead[], { repo, number, field, after, run }: { repo: string; number: number; field: string; after: string | null; run: RowsRun }): string | null {
-  const [owner, name] = repo.split("/");
+function collectRoadmapPage(items: RoadmapItemRead[], { repo, number, field, after, run }: CollectRoadmapPageArguments): string | null {
+  const [owner, name] = repo.split("/", 2);
   const afterClause = after === null ? "" : `, after: "${after}"`;
   const query = `query { repository(owner: "${owner}", name: "${name}") { issue(number: ${number}) `
     + `{ projectItems(first: ${PROJECT_ITEMS_PAGE}${afterClause}) { pageInfo { hasNextPage endCursor } `
     + `nodes { id project { number owner { ... on Organization { login } ... on User { login } } } fieldValueByName(name: "${field}") `
     + `{ ... on ProjectV2ItemFieldSingleSelectValue { name } } } } } } }`;
   const page: any = JSON.parse(run(["api", "graphql", "-f", `query=${query}`]))?.data?.repository?.issue?.projectItems;
-  if (!Array.isArray(page?.nodes)) throw new Error(`gh's Project-membership response for ${repo}#${number} did not have the expected shape (is the issue there?)`);
+  if (!Array.isArray(page?.nodes)) throw new TypeError(`gh's Project-membership response for ${repo}#${number} did not have the expected shape (is the issue there?)`);
   items.push(...page.nodes.map(roadmapItemOf));
   return page.pageInfo?.hasNextPage === true ? (page.pageInfo.endCursor ?? null) : null;
 }
@@ -172,11 +174,11 @@ function roadmapItemOf(node: any): RoadmapItemRead {
  * @param input.field the single-select field's name
  * @param input.run the runner that asks gh for the answer
  */
-export function roadmapFieldOf({ owner, boardNumber, field, run }: { owner: string; boardNumber: number; field: string; run: RowsRun }): RoadmapFieldRead | null {
+export function roadmapFieldOf({ owner, boardNumber, field, run }: RoadmapFieldOfArguments): RoadmapFieldRead | null {
   const project = `projectV2(number: ${boardNumber}) { id field(name: "${field}") { ... on ProjectV2SingleSelectField { id options { id name } } } }`;
   const query = `query { repositoryOwner(login: "${owner}") { ... on Organization { ${project} } ... on User { ${project} } } }`;
   const board: any = JSON.parse(run(["api", "graphql", "-f", `query=${query}`]))?.data?.repositoryOwner?.projectV2;
-  if (typeof board?.id !== "string") throw new Error(`could not read ${owner}/projects/${boardNumber}`);
+  if (typeof board?.id !== "string") throw new TypeError(`could not read ${owner}/projects/${boardNumber}`);
   const { id, options } = board.field ?? {};
   if (typeof id !== "string" || !Array.isArray(options)) return null;
   return { projectId: board.id, fieldId: id, options: options.map((option: any) => ({ id: String(option.id), name: String(option.name) })) };

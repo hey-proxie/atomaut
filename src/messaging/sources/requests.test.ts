@@ -7,9 +7,11 @@ import { after, afterEach, describe, test } from "node:test";
 
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import { createLedger, readLedgerLines } from "../ledger/ledger.ts";
-import { READ_METHODS, type Source, assertReadOnlyGh, createGhReader, runWatch } from "../watch.ts";
+import { READ_METHODS, assertReadOnlyGh, createGhReader, runWatch } from "../watch.ts";
+import type { Source } from "../watch.types.ts";
 import { briefSource } from "../brief-source.test.support.ts";
 import { NEEDS_CHAIRMAN, parseChairmanOptions, parseRequestKey, requestEvent, requestKey } from "./requests.ts";
+import type { ArgvBuilders, NextNumber, NumberedRow, ObservedRow, PullSpec, SentMessage, WatchRigOptions } from "./requests.types.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
@@ -22,7 +24,62 @@ const MINUTE = 60_000;
 const scratch = mkdtempSync(join(tmpdir(), "messaging-requests-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 afterEach(() => forgetActivation());
-let nextLedger = 0;
+/** Counts up from one, for the file name of each scratch ledger. */
+function countingFromOne(): NextNumber {
+  let count = 0;
+  return () => { count += 1; return count; };
+}
+const nextLedger = countingFromOne();
+
+
+/**
+ * Each row's number, in order.
+ * @param items the rows to read
+ */
+const numbersOf = (items: NumberedRow[]) => items.map((item) => item.number);
+/**
+ * How many rows there are.
+ * @param items the rows to count
+ */
+const lengthOf = (items: unknown[]) => items.length;
+/**
+ * A sorted copy of the names, for comparing sets of them.
+ * @param names the names to sort
+ */
+const sortedNames = (names: string[]) => names.toSorted((a, b) => a.localeCompare(b));
+/**
+ * The ISO time of a day in September 2026, at 08:00 UTC.
+ * @param day the day of the month
+ */
+const dayAt = (day: number) => `2026-09-${String(day).padStart(2, "0")}T08:00:00Z`;
+/** The clock a test's later pass runs at: ten minutes after the start. */
+const later = () => Date.parse("2026-10-02T09:10:00Z");
+/** The bell control character, and the right-to-left override, as the request text carries them. */
+const BELL = "\u{7}";
+const RLO = "\u{202e}";
+/** `WHAT` with the bell and the override in its text. */
+const WHAT_REVERSED = `What is happening: bell${BELL} and${RLO} reversed`;
+/**
+ * A fake code host whose operations are built from the given argv builders, each run as the real reader would.
+ * @param build the argv each operation runs, by name
+ */
+function hostThatRuns(build: ArgvBuilders) {
+  const host = createFakeCodeHost();
+  const operations = Object.fromEntries(Object.entries(build).map(([name, argv]) => [name, async (request: any) => JSON.parse(await request.run(argv(request)))]));
+  return { ...host, rows: { ...host.rows!, ...operations } as NonNullable<typeof host.rows> };
+}
+
+/**
+ * A fake code host holding the given pulls, each with its rollup and labels.
+ * @param pulls the pulls: number, rollup and labels
+ */
+function readerOver(pulls: PullSpec[]) {
+  const host = createFakeCodeHost();
+  for (const [number, rollup, labels = []] of pulls) host.rowsWorld.pulls.set(number, fakeRowPull(number, { rollup, labels }));
+  substituteCodeHost(host);
+  return createGhReader();
+}
+
 
 describe("the options block (done-when 2)", () => {
   test("a well-formed block is parsed into ids and labels", () => {
@@ -83,7 +140,8 @@ function assertOptionsBriefRefusedWithout(label: string) {
   assert.deepEqual(events, []);
   assert.equal(problems.length, 1);
   assert.match(problems[0], new RegExp(`^alert not sent: .* no "${label}:" line`));
-  for (const other of LABELS.filter((each) => each !== label)) assert.ok(!problems[0].includes(`"${other}:"`), `${other} is not what is missing`);
+  const others = LABELS.filter((each) => each !== label);
+  for (const other of others) assert.ok(!problems[0].includes(`"${other}:"`), `${other} is not what is missing`);
 }
 
 function assertAlertNotSent(comment: ReturnType<typeof brief>) {
@@ -99,7 +157,7 @@ function assertAlertNotSent(comment: ReturnType<typeof brief>) {
  * @param options.comments the row's comments, when they are given
  * @param options.more the row's other fields, spread over the defaults
  */
-function observeOne({ number = 7, comments, ...more }: any): { events: Record<string, unknown>[]; options: { id: string; label: string; }[]; problems: string[]; } {
+function observeOne({ number = 7, comments, ...more }: any): ObservedRow {
   const { event, options, problem } = requestEvent({ repo: REPO, row: row(number, comments === undefined ? more : { comments, ...more }), now: START });
   return { events: event === null ? [] : [event], options, problems: problem === null ? [] : [problem] };
 }
@@ -131,9 +189,9 @@ describe("what is quoted from the row", () => {
   });
 
   test("a very long line and control characters are cut to short lines", () => {
-    const lines = LINES.replace(ACT, `Ask: ${"x".repeat(1000)}`).replace(WHAT, "What is happening: bell\u0007 and‮ reversed");
+    const lines = LINES.replace(ACT, () => `Ask: ${"x".repeat(1000)}`).replace(WHAT, () => WHAT_REVERSED);
     const { events } = observeOne({ comments: [brief("**BRIEF for the chairman: x**", { lines })] });
-    const [head, ask] = String(events[0].text).split("\n");
+    const [head, ask] = String(events[0].text).split("\n", 2);
     assert.equal(head, "What is happening: bell and reversed");
     assert.ok(ask.length <= 308, `the Ask line is ${ask.length} characters`);
     assert.ok(ask.endsWith("…"));
@@ -150,7 +208,7 @@ describe("a request alert is a brief: it opens with what is happening, carries e
     assert.equal(events.length, 1);
     const text = String(events[0].text);
     for (const line of LINES.split("\n")) assert.ok(text.includes(line), `the message lacks ${JSON.stringify(line)}`);
-    assert.ok(text.startsWith(`${WHAT}\n`), `the message opens with: ${text.split("\n")[0]}`);
+    assert.ok(text.startsWith(`${WHAT}\n`), `the message opens with: ${text.split("\n", 1)[0]}`);
     assert.deepEqual(events[0].links, [`https://github.com/${REPO}/issues/3228`], "the link is beside the text, and the core puts it last");
     assert.ok(!text.includes("#3228"), "no row number");
     assert.ok(!text.includes("Row 3228 needs a decision"), "no row title");
@@ -237,12 +295,12 @@ describe("keys", () => {
 
 const LONDON = { at: "08:00", timezone: "Europe/London" };
 
-function watched({ github, startIso = "2026-10-02T09:00:00Z" }: { github: any; startIso?: string; }) {
-  let now = Date.parse(startIso);
+function watched({ github }: WatchRigOptions) {
+  let now = Date.parse("2026-10-02T09:00:00Z");
   const path = freshLedgerPath("watch");
   const provider = createFakeProvider({ capabilities: { edit: false, pin: false } });
   const logged: string[] = ([]);
-  const pass = () => runWatch({ github, provider, ledger: createLedger({ path, now: () => now }), now: () => now, repo: REPO, summary: LONDON, log: (line) => logged.push(line) });
+  const pass = () => runWatch({ github, provider, ledger: createLedger({ path, now: () => now }), now: () => now, repo: REPO, summary: LONDON, log: (line) => { logged.push(line); } });
   return { provider, logged, path, pass, advance: (ms: number) => { now += ms; } };
 }
 
@@ -259,33 +317,32 @@ describe("chairman-watch makes only read calls (done-when 5)", () => {
     const rig = watched({ github: fixture.github });
     const result = await rig.pass();
     assert.deepEqual(result.failures, [], "no write was attempted: the fixture throws on one and the source would have failed");
-    assert.deepEqual([...new Set(fixture.touched)].sort(), READ_METHODS.filter((name) => name !== "issueComments").sort(), "the three list reads were used, and no comments were read");
+    assert.deepEqual(sortedNames(new Set(fixture.touched).values().toArray()), sortedNames(READ_METHODS.filter((name) => name !== "issueComments")), "the three list reads were used, and no comments were read");
     assert.equal(rig.provider.sent.length, 1, "the summary alone");
   });
 
   test("A11-502: the watch has no request source, so a needs:chairman row sends nothing", async () => {
     const fixture = readOnlyFixture(goodReads());
-    assert.equal((await fixture.github.issuesLabelled({ label: NEEDS_CHAIRMAN })).length, 1, "POSITIVE CONTROL: the fixture does carry a labelled row with a complete brief");
+    assert.equal(lengthOf(await fixture.github.issuesLabelled({ label: NEEDS_CHAIRMAN })), 1, "POSITIVE CONTROL: the fixture does carry a labelled row with a complete brief");
     const rig = watched({ github: fixture.github });
     await rig.pass();
-    assert.deepEqual(rig.provider.sent.map((message: { text: string; }) => message.text.split("\n")[0]).filter((first: string) => first.startsWith("What is happening")), [], "no request alert was sent");
+    assert.deepEqual(rig.provider.sent.map((message: SentMessage) => message.text.split("\n", 1)[0]).filter((first: string) => first.startsWith("What is happening")), [], "no request alert was sent");
     assert.deepEqual(readLedgerLines(rig.path).filter((line) => String(line.key).startsWith("request:")), [], "nor recorded as one");
     assert.equal(readLedgerLines(rig.path).filter((line) => line.kind === "source-note").length, 0, "and no refusal was noted for it");
   });
 
   test("issuesLabelled reads the OPEN rows that carry the label, newest created first, at most `limit` of them", async () => {
     const host = createFakeCodeHost();
-    const at = (day: number) => `2026-09-${String(day).padStart(2, "0")}T08:00:00Z`;
-    host.rowsWorld.rows.set(11, fakeRow(host.rowsWorld, 11, { labels: ["needs:chairman"], createdAt: at(1) }));
-    host.rowsWorld.rows.set(12, fakeRow(host.rowsWorld, 12, { labels: ["needs:chairman", "ready"], createdAt: at(3) }));
-    host.rowsWorld.rows.set(13, fakeRow(host.rowsWorld, 13, { labels: ["needs:chairman"], createdAt: at(2) }));
-    host.rowsWorld.rows.set(14, fakeRow(host.rowsWorld, 14, { labels: ["needs:chairman"], state: "CLOSED", createdAt: at(4) }));
-    host.rowsWorld.rows.set(15, fakeRow(host.rowsWorld, 15, { labels: ["ready"], createdAt: at(5) }));
+    host.rowsWorld.rows.set(11, fakeRow(host.rowsWorld, 11, { labels: ["needs:chairman"], createdAt: dayAt(1) }));
+    host.rowsWorld.rows.set(12, fakeRow(host.rowsWorld, 12, { labels: ["needs:chairman", "ready"], createdAt: dayAt(3) }));
+    host.rowsWorld.rows.set(13, fakeRow(host.rowsWorld, 13, { labels: ["needs:chairman"], createdAt: dayAt(2) }));
+    host.rowsWorld.rows.set(14, fakeRow(host.rowsWorld, 14, { labels: ["needs:chairman"], state: "CLOSED", createdAt: dayAt(4) }));
+    host.rowsWorld.rows.set(15, fakeRow(host.rowsWorld, 15, { labels: ["ready"], createdAt: dayAt(5) }));
     substituteCodeHost(host);
     const reader = createGhReader();
-    assert.deepEqual((await reader.issuesLabelled({ repo: REPO, label: "needs:chairman" })).map((issue) => issue.number), [12, 13, 11], "not the closed row, not the row without the label");
-    assert.deepEqual((await reader.issuesLabelled({ repo: REPO, label: "needs:chairman", limit: 2 })).map((issue) => issue.number), [12, 13]);
-    assert.deepEqual((await reader.issuesLabelled({ repo: REPO, label: "ready" })).map((issue) => issue.number), [15, 12], "CONTROL: another label, another list");
+    assert.deepEqual(numbersOf(await reader.issuesLabelled({ repo: REPO, label: "needs:chairman" })), [12, 13, 11], "not the closed row, not the row without the label");
+    assert.deepEqual(numbersOf(await reader.issuesLabelled({ repo: REPO, label: "needs:chairman", limit: 2 })), [12, 13]);
+    assert.deepEqual(numbersOf(await reader.issuesLabelled({ repo: REPO, label: "ready" })), [15, 12], "CONTROL: another label, another list");
   });
 
   test("mergedPullsSince reads the MERGED pull requests merged inside the window: not an open one, not one closed unmerged, not one merged before it", async () => {
@@ -297,15 +354,17 @@ describe("chairman-watch makes only read calls (done-when 5)", () => {
     host.rowsWorld.pulls.set(4, fakeRowPull(4, { closedAt: "2026-10-01T08:00:00Z" }));
     host.rowsWorld.pulls.set(5, fakeRowPull(5, { merged: true, mergedAt: "2026-10-01T09:30:00Z" }));
     substituteCodeHost(host);
-    assert.deepEqual((await createGhReader().mergedPullsSince({ repo: REPO, sinceMs: since })).map((pull) => pull.number), [5, 1]);
-    assert.deepEqual((await createGhReader().mergedPullsSince({ repo: REPO, sinceMs: Date.parse("2026-10-01T08:00:00Z") })).map((pull) => pull.number), [5], "CONTROL: a later window leaves out the earlier merge");
+    assert.deepEqual(numbersOf(await createGhReader().mergedPullsSince({ repo: REPO, sinceMs: since })), [5, 1]);
+    const laterWindow = Date.parse("2026-10-01T08:00:00Z");
+    assert.deepEqual(numbersOf(await createGhReader().mergedPullsSince({ repo: REPO, sinceMs: laterWindow })), [5], "CONTROL: a later window leaves out the earlier merge");
   });
 
   test("a merged window of two pages is read whole (the window cut short is the operation's: messaging-rows.test.ts)", async () => {
     const host = createFakeCodeHost();
     for (let number = 1; number <= 150; number += 1) host.rowsWorld.pulls.set(number, fakeRowPull(number, { merged: true, mergedAt: "2026-10-01T08:00:00Z" }));
     substituteCodeHost(host);
-    assert.equal((await createGhReader().mergedPullsSince({ repo: REPO, sinceMs: Date.parse("2026-10-01T07:00:00Z"), limit: 100 })).length, 150);
+    const window = Date.parse("2026-10-01T07:00:00Z");
+    assert.equal(lengthOf(await createGhReader().mergedPullsSince({ repo: REPO, sinceMs: window, limit: 100 })), 150);
   });
 
 });
@@ -328,11 +387,6 @@ describe("chairman-watch makes only read calls (done-when 5)", () => {
     assert.doesNotThrow(() => assertReadOnlyGh(["pr", "list", "-R", REPO, "--state", "open", "--json", "number", "--limit", "5"]), "POSITIVE CONTROL");
   });
 
-  function hostThatRuns(build: Record<string, (request: any) => string[]>) {
-    const host = createFakeCodeHost();
-    const operations = Object.fromEntries(Object.entries(build).map(([name, argv]) => [name, async (request: any) => JSON.parse(await request.run(argv(request)))]));
-    return { ...host, rows: { ...host.rows!, ...operations } as NonNullable<typeof host.rows> };
-  }
 
   test("the real reader checks every command an operation builds BEFORE it runs it, whatever `run` would have allowed", async () => {
     substituteCodeHost(hostThatRuns({ restGetAsync: ({ path }) => ["api", path], issueCommentsAsync: () => ["issue", "comment", "1", "--body", "x"], openPullChecksAsync: () => ["pr", "merge", "1"] }));
@@ -348,12 +402,6 @@ describe("chairman-watch makes only read calls (done-when 5)", () => {
 });
 
 describe("the red-PR read decides red through the one decider (#3014, #2956)", () => {
-  function readerOver(pulls: [number, any[] | undefined, string[]?][]) {
-    const host = createFakeCodeHost();
-    for (const [number, rollup, labels = []] of pulls) host.rowsWorld.pulls.set(number, fakeRowPull(number, { rollup, labels }));
-    substituteCodeHost(host);
-    return createGhReader();
-  }
 
   test("the red filter keeps a failed check and nothing else: ACTION_REQUIRED is red, a failed commit STATUS is not (#3014)", async () => {
     const reader = readerOver([
@@ -365,7 +413,7 @@ describe("the red-PR read decides red through the one decider (#3014, #2956)", (
       [6, [{ name: "gate", conclusion: "TIMED_OUT" }]],
       [7, [{ name: "gate", conclusion: "ACTION_REQUIRED" }]],
     ]);
-    assert.deepEqual((await reader.redPulls({ repo: REPO })).map((pull) => pull.number), [1, 6, 7]);
+    assert.deepEqual(numbersOf(await reader.redPulls({ repo: REPO })), [1, 6, 7]);
   });
 
   test("only the NEWEST attempt of each named check counts: a failure that was re-run green is not red", async () => {
@@ -374,7 +422,7 @@ describe("the red-PR read decides red through the one decider (#3014, #2956)", (
       [2, [{ name: "gate", conclusion: "SUCCESS", completedAt: "2026-10-02T08:00:00Z" }, { name: "gate", conclusion: "FAILURE", completedAt: "2026-10-02T08:30:00Z" }]],
       [3, [{ name: "gate", conclusion: "FAILURE", completedAt: "2026-10-02T08:00:00Z" }, { name: "lint", conclusion: "SUCCESS", completedAt: "2026-10-02T08:30:00Z" }]],
     ]);
-    assert.deepEqual((await reader.redPulls({ repo: REPO })).map((pull) => pull.number), [2, 3]);
+    assert.deepEqual(numbersOf(await reader.redPulls({ repo: REPO })), [2, 3]);
   });
 
   test("a HELD pull request is red only for a reason its hold does not explain (#3014, #2956's one decider)", async () => {
@@ -385,7 +433,7 @@ describe("the red-PR read decides red through the one decider (#3014, #2956)", (
       [3, holdJobs, ["session:worker-7"]],
       [4, holdJobs],
     ]);
-    assert.deepEqual((await reader.redPulls({ repo: REPO })).map((pull) => pull.number), [2, 3, 4],
+    assert.deepEqual(numbersOf(await reader.redPulls({ repo: REPO })), [2, 3, 4],
       "1: the hold's own two jobs are a decision; 2: a real red under a hold still counts; 3 and 4: no hold, so deliberateRefusals/gate red is a breakage");
   });
 });
@@ -396,9 +444,8 @@ describe("a source that fails is skipped for the tick, and the others run", () =
     const fixture = readOnlyFixture(goodReads());
     const rig = watched({ github: fixture.github });
     const logged: string[] = [];
-    const later = () => Date.parse("2026-10-02T09:10:00Z");
     const result = await runWatch({ github: fixture.github, provider: rig.provider, ledger: createLedger({ path: rig.path, now: later }), now: later, repo: REPO, summary: null,
-      sources: [broken, briefSource(REPO, () => [row(2885)])], log: (line) => logged.push(line) });
+      sources: [broken, briefSource(REPO, () => [row(2885)])], log: (line) => { logged.push(line); } });
     assert.equal(result.failures.length, 1);
     assert.match(result.failures[0], /^broken: .*HTTP 502/);
     assert.ok(logged.some((line) => /broken: .*HTTP 502/.test(line)));
@@ -413,7 +460,7 @@ describe("a source that fails is skipped for the tick, and the others run", () =
     let now = Date.parse("2026-10-02T05:00:00Z");
     for (let pass = 0; pass < 4; pass += 1) {
       await runWatch({ github: {}, provider, ledger: createLedger({ path, now: () => now }), now: () => now, repo: REPO, summary: null,
-        sources: [briefSource(REPO, () => [row(2885, { comments: [bad] })])], log: (line) => logged.push(line) });
+        sources: [briefSource(REPO, () => [row(2885, { comments: [bad] })])], log: (line) => { logged.push(line); } });
       now += 5 * MINUTE;
     }
     assert.equal(provider.sent.length, 1, "POSITIVE CONTROL: the source did emit, once");
@@ -424,6 +471,5 @@ describe("a source that fails is skipped for the tick, and the others run", () =
 
 /** @param stem the name's start @returns a ledger path in the scratch directory that no other test has used: `<stem>-<n>.jsonl` */
 function freshLedgerPath(stem: string): string {
-  nextLedger += 1;
-  return join(scratch, `${stem}-${nextLedger}.jsonl`);
+  return join(scratch, `${stem}-${nextLedger()}.jsonl`);
 }

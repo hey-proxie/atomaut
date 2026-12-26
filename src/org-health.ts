@@ -71,13 +71,13 @@ import { dirname } from "node:path";
 import { AUTHOR_FALLBACK_MS } from "./gh/gh-author-fallback.ts";
 import { ACCOUNT_LIMIT_FLAG, pauseRecorded } from "./accounts/account-limit-record.ts";
 import { MAX_REASON_CHARS, MS_PER_HOUR, MS_PER_MINUTE, OFFERED_TO, isoOf } from "./org-health/thresholds.ts";
-import type { CanaryOptions } from "./org-health/canary-options.ts";
 import { STANDARD_MACHINERY_SIGNALS, machineryFlagOn, parseCanaryState, type CanarySample, type CanaryState, type FlagRecord, type SignalReading } from "./org-health/fleet-build-readings.ts";
-import { CANARY_STATE_FILE, type ClaimRefusal } from "./org-health/claim-and-tick-readings.ts";
-import type { ReleaseRuns } from "./org-health/sweep-readings.ts";
+import { CANARY_STATE_FILE } from "./org-health/claim-and-tick-readings.ts";
+import type { AdvanceInput, BaselineInput, BaselineReadingInput, CanaryIncidentText, CanaryIo, CanaryOrdersInput, ClockFamilies, ClockFamilyInput, ClockFamiliesInput, ClockFamily, EvaluateFlagInput, ExpiredSuppressions, ExpireSuppressionsInput, FailedRunCountInput, FiledIncidentInput, FiledIncidentsInput, HourTextInput, JudgedReadingInput, MachineryCanaryInput, MachineryFlagChange, MachineryValues, MachineryValuesInput, NamedFlagRecord, RealCanaryIoSeams, SignalBaseline, SignalReadingInput, ValueInputs, WindowSum } from "./org-health.types.ts";
+export type { CanaryFacts, CanaryIo, Suppression } from "./org-health.types.ts";
 import { MACHINERY_SIGNALS, SESSION_PR_OUTSIDE_MINUTES } from "./org-health/hold-and-rerun-readings.ts";
 
-export { CANARY_OPTIONS_KEY, DEFAULT_CANARY_OPTIONS, parseCanaryOptions, readCanaryOptions, type CanaryOptions } from "./org-health/canary-options.ts";
+export { CANARY_OPTIONS_KEY, DEFAULT_CANARY_OPTIONS, parseCanaryOptions, readCanaryOptions } from "./org-health/canary-options.ts";
 
 /** How long a green, approved pull request may stand unqueued before it counts toward `approved-unqueued` (the row's figure). */
 export const UNQUEUED_MINUTES = 15;
@@ -94,45 +94,20 @@ const BASELINE_MS = 24 * MS_PER_HOUR;
 
 
 /** Turn the flag `name` on (`on`) or off in `state`, watching `signals`. Turning it ON starts a fresh canary (`onAt` is set by the gate's next tick, which is when the hour begins). PURE. */
-export function withMachineryFlag(state: CanaryState, { name, on, signals = STANDARD_MACHINERY_SIGNALS }: { name: string; on: boolean; signals?: readonly string[]; }): CanaryState {
+export function withMachineryFlag(state: CanaryState, { name, on, signals = STANDARD_MACHINERY_SIGNALS }: MachineryFlagChange): CanaryState {
   const record: FlagRecord = { on, signals: [...signals], onAt: null, verdict: null, decidedAt: null, readings: [], incident: null };
   return { ...state, flags: { ...state.flags, [name]: record } };
 }
 
 const oneDecimal = (n: number): number => Math.round(n * 10) / 10;
 
-/** What a tick read: each is `null` when that read was refused or not made, which a sample records as unread. `unarmed` are the numbers of the green, approved pull requests not in the queue. */
-export type CanaryFacts = {
-  claimRefusals: ClaimRefusal[] | null; unread: string[] | null; deferredWakes: number | null; unarmed: number[] | null; releaseRuns: ReleaseRuns | null;
-  /** agent-org#1648: the numbers of the red, chairman-opened pull requests no order reaches; `null` (or absent) when unread. */
-  ownerless?: number[] | null;
-  /** agent-org#1666: the times (epoch ms) of the account's authoring calls in the ledgers (`accountAuthoringTimes`); `null` (or absent) when unread. */
-  authorFallbacks?: number[] | null;
-  /** agent-org#1647: the removal times (epoch ms) of the queue ejections that stayed the owner's although the install failed on the network; `null` (or absent) when the arming read was refused. */
-  ejectedNetwork?: number[] | null;
-  /** agent-org#1649: the times the verdicts an outside reviewer wrote and that are not on their pull request were first written; absent or `null` is unread */
-  verdictUndelivered?: number[] | null;
-  /** agent-org#1649: the numbers of the conflicting pull requests whose owner is idle this tick; absent or `null` is unread */
-  conflictingIdle?: number[] | null;
-  /** agent-org#1667: the numbers of the same-repository pull requests with a `session:` label that are classed OUTSIDE this tick (`sessionPrOutsideNow`); absent or `null` is unread */
-  sessionPrOutside?: number[] | null;
-  /** a11ign#5681: the board offers the tick made (`boardTruthOfferCount`); absent or `null` is unread, which is unknown and never zero */
-  boardTruthOffers?: number | null;
-};
-
 /** A flag's two `readings`, one line a signal: what the incident row and the order to `ceo` both carry. */
 export const readingsText = (readings: SignalReading[]): string => readings.map((reading) => `- \`${reading.signal}\` ${reading.status.toUpperCase()}: ${reading.detail}`).join("\n");
 
-/** One thing that keeps an order from its holder: a hold, deferral, shelving, grouping or a hold label. `order` is the one that was kept back, when the suppressor still has it. */
-export type Suppression = { key: string, kind: "hold" | "deferral" | "shelving" | "grouping" | "hold-label", holder: string, reason: string, order: Record<string, any> | null, claimedRow: number | null };
-
 const HELD_PREFIX = "held:";
 
-/** The tick's ports: file reads and writes, the incident filer and a way to say something. Each is replaced by a table in a test. */
-export type CanaryIo = { read: (path: string) => string | null; write: (path: string, text: string) => void; fileIncident: (title: string, body: string) => string; log: (line: string) => void };
-
 /** @returns the IO of a real tick: an absent file is `null`, a write goes through a rename so a killed tick leaves the old file whole. `fileIncident` files an incident and `log` writes a line to stderr. */
-export function realCanaryIo({ fileIncident, log = (line) => process.stderr.write(line) }: { fileIncident: CanaryIo["fileIncident"]; log?: CanaryIo["log"]; }): CanaryIo {
+export function realCanaryIo({ fileIncident, log = (line) => process.stderr.write(line) }: RealCanaryIoSeams): CanaryIo {
   return {
     fileIncident, log,
     read: (path) => (existsSync(path) ? readFileSync(path, "utf8") : null),
@@ -156,26 +131,24 @@ export function realCanaryIo({ fileIncident, log = (line) => process.stderr.writ
  * @param tick.options the canary's options: whether it is enabled, its window, degrade factor, minimum rise and suppression minutes
  * @param tick.io the tick's ports: file reads and writes, the incident filer and a way to say something
  */
-export function machineryCanaryTick({ now, facts, suppressed, dir, options, io }: {
-  now: number; facts: CanaryFacts; suppressed?: Suppression[]; dir: string; options: CanaryOptions; io: CanaryIo;
-}): Record<string, any>[] {
+export function machineryCanaryTick({ now, facts, suppressed, dir: directory, options, io }: MachineryCanaryInput): Record<string, any>[] {
   if (!options.enabled) return [];
-  return canaryTickOrLog({ now, facts, suppressed, dir, options, io });
+  return canaryTickOrLog({ now, facts, suppressed, dir: directory, options, io });
 }
 
-function canaryTickOrLog({ now, facts, suppressed, dir, options, io }: Parameters<typeof machineryCanaryTick>[0]): Record<string, any>[] {
+function canaryTickOrLog({ now, facts, suppressed, dir: directory, options, io }: MachineryCanaryInput): Record<string, any>[] {
   try {
-    return canaryTickBody({ now, facts, suppressed, dir, options, io });
+    return canaryTickBody({ now, facts, suppressed, dir: directory, options, io });
   } catch (error) {
-    io.log(`machinery-canary: could not run (${String((error as Error).message).split("\n")[0].slice(0, MAX_REASON_CHARS)}) -- nothing is sampled this tick, and every flag reads as it was set.\n`);
+    io.log(`machinery-canary: could not run (${String((error as Error).message).split("\n", 1)[0].slice(0, MAX_REASON_CHARS)}) -- nothing is sampled this tick, and every flag reads as it was set.\n`);
     return [];
   }
 }
 
-function canaryTickBody({ now, facts, suppressed, dir, options, io }: Parameters<typeof machineryCanaryTick>[0]): Record<string, any>[] {
-  const path = `${dir}/${CANARY_STATE_FILE}`;
+function canaryTickBody({ now, facts, suppressed, dir: directory, options, io }: MachineryCanaryInput): Record<string, any>[] {
+  const path = `${directory}/${CANARY_STATE_FILE}`;
   const before = parseCanaryState(io.read(path));
-  const held = machineryFlagOn(before, ACCOUNT_LIMIT_FLAG) && pauseRecorded(now, dir) !== null;
+  const held = machineryFlagOn(before, ACCOUNT_LIMIT_FLAG) && pauseRecorded(now, directory) !== null;
   const moved = advance({ state: before, facts, now, options, held });
   const flags = filedIncidents({ flags: moved.flags, io });
   const { released, memo } = suppressed === undefined ? { released: [], memo: moved.memo } : expireSuppressions({ suppressed, memo: moved.memo, now, minutes: options.suppressionMinutes });
@@ -183,14 +156,14 @@ function canaryTickBody({ now, facts, suppressed, dir, options, io }: Parameters
   return [...canaryOrdersOf({ flags, now }), ...released];
 }
 
-function filedIncidents({ flags, io }: { flags: CanaryState["flags"]; io: CanaryIo; }) {
+function filedIncidents({ flags, io }: FiledIncidentsInput) {
   return Object.fromEntries(Object.entries(flags).map(([name, record]) => {
     const incident = filedIncident({ name, record, io });
     return [name, incident === null ? record : { ...record, incident }];
   }));
 }
 
-function canaryOrdersOf({ flags, now }: { flags: Record<string, FlagRecord>; now: number; }): Record<string, any>[] {
+function canaryOrdersOf({ flags, now }: CanaryOrdersInput): Record<string, any>[] {
   const standing = Object.entries(flags).filter(([, record]) => record.verdict === "reverted" && now - (record.decidedAt as number) < CANARY_ORDER_HOURS * MS_PER_HOUR);
   return standing.map(([name, record]) => canaryOrder({ name, record }));
 }
@@ -201,7 +174,7 @@ function canaryOrdersOf({ flags, now }: { flags: Record<string, FlagRecord>; now
  * The samples kept cover a day's baseline (a11ign#5444), and a flag's watched hour sits inside it. `since` is where this tick's sample starts: the first
  * sample backfills one window of the events it can date.
  */
-function advance({ state, facts, now, options, held }: { state: CanaryState; facts: CanaryFacts; now: number; options: CanaryOptions; held: boolean; }): CanaryState {
+function advance({ state, facts, now, options, held }: AdvanceInput): CanaryState {
   const windowMs = options.windowMinutes * MS_PER_MINUTE;
   const since = state.samples.at(-1)?.to ?? now - windowMs;
   const { values, memo } = machineryValues({ facts, since, now, memo: state.memo });
@@ -216,7 +189,7 @@ function advance({ state, facts, now, options, held }: { state: CanaryState; fac
  * turned off while it was watched is simply not watched any more. `record` is the flag's state, `samples` the canary's samples, `now` the instant and `options` the canary's options.
  * Every signal UNKNOWN at the hour's end is not PASSED (a11ign#5497): nothing was read, so nothing was clean. It stays WATCHING, and its readings say why.
  */
-export function evaluateFlag({ record, samples, now, options }: { record: FlagRecord; samples: CanarySample[]; now: number; options: CanaryOptions; }): FlagRecord {
+export function evaluateFlag({ record, samples, now, options }: EvaluateFlagInput): FlagRecord {
   if (!record.on) return record.verdict === "watching" ? { ...record, onAt: null, verdict: null } : record;
   if (record.verdict === "passed") return record;
   const started = record.onAt === null ? { ...record, onAt: now, verdict: "watching" as const } : record;
@@ -224,7 +197,7 @@ export function evaluateFlag({ record, samples, now, options }: { record: FlagRe
   const readings = started.signals.map((signal) => signalReading({ signal, samples, onAt, now, options }));
   if (readings.some((reading) => reading.status === "degraded")) return { ...started, on: false, verdict: "reverted", decidedAt: now, readings };
   const nothingRead = readings.length > 0 && readings.every((reading) => reading.status === "unknown");
-  if (now - onAt >= options.windowMinutes * MS_PER_MINUTE && !nothingRead) return { ...started, verdict: "passed", decidedAt: now, readings };
+  if (!nothingRead && now - onAt >= options.windowMinutes * MS_PER_MINUTE) return { ...started, verdict: "passed", decidedAt: now, readings };
   return { ...started, verdict: "watching", readings };
 }
 
@@ -241,7 +214,7 @@ export function evaluateFlag({ record, samples, now, options }: { record: FlagRe
  * ONE QUIET HOUR IS NOT THE NORM (a11ign#5444): a zero hour set the bar at 3, the org's own base rate, so three ordinary refusals reverted a flag that cannot touch a claim.
  * The bar is built from the higher of the hour and the day's hourly mean; a day less than half recorded is no baseline, and the hour alone stands.
  */
-export function signalReading({ signal, samples, onAt, now, options }: { signal: string; samples: CanarySample[]; onAt: number; now: number; options: CanaryOptions; }): SignalReading {
+export function signalReading({ signal, samples, onAt, now, options }: SignalReadingInput): SignalReading {
   const windowMs = options.windowMinutes * MS_PER_MINUTE;
   const before = windowOf(samples, signal, [onAt - windowMs, onAt]);
   const after = windowOf(samples, signal, [onAt, now]);
@@ -251,10 +224,8 @@ export function signalReading({ signal, samples, onAt, now, options }: { signal:
   return readingAgainstBaseline({ signal, samples, onAt, now, options, windowMs, before, after });
 }
 
-function readingAgainstBaseline({ signal, samples, onAt, now, options, windowMs, before, after }: {
-  signal: string; samples: CanarySample[]; onAt: number; now: number; options: CanaryOptions; windowMs: number; before: ReturnType<typeof windowOf>; after: ReturnType<typeof windowOf>;
-}): SignalReading {
-  const isNew = before.coveredMs > 0 && !samples.some((sample) => sample.from < onAt - windowMs && typeof sample.values[signal] === "number");
+function readingAgainstBaseline({ signal, samples, onAt, now, options, windowMs, before, after }: BaselineReadingInput): SignalReading {
+  const isNew = before.coveredMs > 0 && samples.every((sample) => !(sample.from < onAt - windowMs && typeof sample.values[signal] === "number"));
   if (!isNew && before.coveredMs < windowMs / 2) {
     return { signal, status: "unknown", before: null, after: after.sum, detail: `${minutesOf(before.coveredMs)} of the ${options.windowMinutes} min before was recorded, which is not a baseline` };
   }
@@ -264,18 +235,16 @@ function readingAgainstBaseline({ signal, samples, onAt, now, options, windowMs,
   return judgedReading({ signal, after, now, onAt, windowMs, options, perWindow, baseline, hour });
 }
 
-function baselineOf({ samples, signal, onAt, windowMs, perWindow }: { samples: CanarySample[]; signal: string; onAt: number; windowMs: number; perWindow: number; }): { dayPerWindow: number | null; baseline: number; } {
+function baselineOf({ samples, signal, onAt, windowMs, perWindow }: BaselineInput): SignalBaseline {
   const day = windowOf(samples, signal, [onAt - BASELINE_MS, onAt]);
   const dayPerWindow = day.coveredMs >= BASELINE_MS / 2 ? (day.sum * windowMs) / day.coveredMs : null;
   return { dayPerWindow, baseline: Math.max(perWindow, dayPerWindow ?? 0) };
 }
 
-function judgedReading({ signal, after, now, onAt, windowMs, options, perWindow, baseline, hour }: {
-  signal: string; after: ReturnType<typeof windowOf>; now: number; onAt: number; windowMs: number; options: CanaryOptions; perWindow: number; baseline: number; hour: string;
-}): SignalReading {
+function judgedReading({ signal, after, now, onAt, windowMs, options, perWindow, baseline, hour }: JudgedReadingInput): SignalReading {
   const limit = Math.max(baseline * options.degradeFactor, baseline + options.minRise);
-  const status = after.sum >= limit ? "degraded" : now - onAt >= windowMs && after.coveredMs === 0 ? "unknown" : "ok";
-  const why = status === "degraded" ? `reached ${oneDecimal(limit)} (${options.degradeFactor}x and +${options.minRise})` : status === "unknown" ? "was not read in the hour after" : `stayed under ${oneDecimal(limit)}`;
+  const status = after.sum >= limit ? "degraded" : (now - onAt >= windowMs && after.coveredMs === 0 ? "unknown" : "ok");
+  const why = status === "degraded" ? `reached ${oneDecimal(limit)} (${options.degradeFactor}x and +${options.minRise})` : (status === "unknown" ? "was not read in the hour after" : `stayed under ${oneDecimal(limit)}`);
   return { signal, status, before: oneDecimal(perWindow), after: after.sum, detail: `${hour}, ${after.sum} since (${minutesOf(now - onAt)} min): ${why}` };
 }
 
@@ -291,14 +260,14 @@ function minutesOf(ms: number): number {
  * @param hour.isNew whether the signal is new, first recorded inside the hour before `onAt`
  * @param hour.coveredMs how much of the hour before the samples recorded
  */
-function hourText({ perWindow, dayPerWindow, isNew, coveredMs }: { perWindow: number; dayPerWindow: number | null; isNew: boolean; coveredMs: number; }): string {
+function hourText({ perWindow, dayPerWindow, isNew, coveredMs }: HourTextInput): string {
   if (dayPerWindow !== null && dayPerWindow > perWindow) return `${oneDecimal(perWindow)} in the hour before; 24 h mean ${oneDecimal(dayPerWindow)}/h is the baseline`;
   if (isNew) return `${oneDecimal(perWindow)} in the hour before (a new signal: ${Math.round(coveredMs / MS_PER_MINUTE)} min recorded, the rest zero)`;
   return `${oneDecimal(perWindow)} in the hour before`;
 }
 
 /** The recorded counts of `signal` in `samples` over (`lo`, `hi`], by the sample's end, and the span of that window the samples actually cover. */
-function windowOf(samples: CanarySample[], signal: string, [lo, hi]: [number, number]): { sum: number; coveredMs: number; } {
+function windowOf(samples: CanarySample[], signal: string, [lo, hi]: [number, number]): WindowSum {
   const read = samples.filter((sample) => sample.to > lo && sample.to <= hi && typeof sample.values[signal] === "number");
   return {
     sum: read.reduce((total, sample) => total + (sample.values[signal] as number), 0),
@@ -316,7 +285,7 @@ function windowOf(samples: CanarySample[], signal: string, [lo, hi]: [number, nu
  * minutes old (a call older than that is not this tick's). agent-org#1647: a removal counts in the tick whose window holds it, so a pull request that
  * stays the owner's for hours is one reading and not one a tick.
  */
-export function machineryValues({ facts, since, now, memo }: { facts: CanaryFacts; since: number; now: number; memo: Record<string, number>; }): { values: Record<string, number | null>; memo: Record<string, number>; } {
+export function machineryValues({ facts, since, now, memo }: MachineryValuesInput): MachineryValues {
   const clocks = clockFamiliesOf({ facts, now, memo });
   const inputs = { facts, since, now, clocks };
   return {
@@ -325,19 +294,17 @@ export function machineryValues({ facts, since, now, memo }: { facts: CanaryFact
   };
 }
 
-function clockFamiliesOf({ facts, now, memo }: { facts: CanaryFacts; now: number; memo: Record<string, number>; }) {
+function clockFamiliesOf({ facts, now, memo }: ClockFamiliesInput): ClockFamilies {
   const conflicting = facts.conflictingIdle ?? null;
   const outside = facts.sessionPrOutside ?? null;
   const ownerless = facts.ownerless ?? null;
-  const kept = Object.fromEntries(Object.entries(memo).filter(([key]) => !(facts.unarmed !== null && key.startsWith("unarmed:")) && !(ownerless !== null && key.startsWith("ownerless:")) && !(conflicting !== null && key.startsWith("conflict:")) && !(outside !== null && key.startsWith("outside:"))));
+  const kept = Object.fromEntries(Object.entries(memo).filter(([key]) => (facts.unarmed === null || !key.startsWith("unarmed:")) && (ownerless === null || !key.startsWith("ownerless:")) && (conflicting === null || !key.startsWith("conflict:")) && (outside === null || !key.startsWith("outside:"))));
   const unarmed = clockFamily({ numbers: facts.unarmed, prefix: "unarmed:", memo, now, minutes: UNQUEUED_MINUTES });
   const ownerlessFam = clockFamily({ numbers: ownerless, prefix: "ownerless:", memo, now, minutes: UNQUEUED_MINUTES });
   const conflict = clockFamily({ numbers: conflicting, prefix: "conflict:", memo, now, minutes: CONFLICT_IDLE_MINUTES });
   const outsideFam = clockFamily({ numbers: outside, prefix: "outside:", memo, now, minutes: SESSION_PR_OUTSIDE_MINUTES });
   return { memo: { ...kept, ...unarmed.seen, ...ownerlessFam.seen, ...conflict.seen, ...outsideFam.seen }, unarmed, ownerless: ownerlessFam, conflict, outside: outsideFam };
 }
-
-type ValueInputs = { facts: CanaryFacts; since: number; now: number; clocks: ReturnType<typeof clockFamiliesOf>; };
 
 function verdictValuesOf({ facts, now, clocks }: ValueInputs): Record<string, number | null> {
   const written = facts.verdictUndelivered ?? null;
@@ -350,10 +317,10 @@ function verdictValuesOf({ facts, now, clocks }: ValueInputs): Record<string, nu
 }
 
 function refusalValuesOf({ facts, since, now, clocks }: ValueInputs): Record<string, number | null> {
-  const inSpan = (at: number) => at > since && at <= now;
+  const isInSpan = (at: number) => at > since && at <= now;
   return {
-    [MACHINERY_SIGNALS.CLAIMS_REFUSED]: facts.claimRefusals === null ? null : facts.claimRefusals.filter((refusal) => inSpan(refusal.at)).length,
-    [MACHINERY_SIGNALS.BLIND_TICKS]: facts.unread === null ? null : facts.unread.length > 0 ? 1 : 0,
+    [MACHINERY_SIGNALS.CLAIMS_REFUSED]: facts.claimRefusals === null ? null : facts.claimRefusals.filter((refusal) => isInSpan(refusal.at)).length,
+    [MACHINERY_SIGNALS.BLIND_TICKS]: facts.unread === null ? null : (facts.unread.length > 0 ? 1 : 0),
     [MACHINERY_SIGNALS.WAKES_HELD]: facts.deferredWakes,
     [MACHINERY_SIGNALS.APPROVED_UNQUEUED]: clocks.unarmed.aged,
   };
@@ -370,12 +337,12 @@ function releaseValuesOf({ facts, since, now, clocks }: ValueInputs): Record<str
 }
 
 function ejectionValuesOf({ facts, since, now }: ValueInputs): Record<string, number | null> {
-  const inSpan = (at: number) => at > since && at <= now;
+  const isInSpan = (at: number) => at > since && at <= now;
   const ejectedNetwork = facts.ejectedNetwork ?? null;
   const authorFallbacks = facts.authorFallbacks ?? null;
   return {
-    [MACHINERY_SIGNALS.EJECTED_NETWORK_NOT_REQUEUED]: ejectedNetwork === null ? null : ejectedNetwork.filter(inSpan).length,
-    [MACHINERY_SIGNALS.GH_AUTHOR_FALLBACK]: authorFallbacks === null ? null : authorFallbacks.filter((at) => inSpan(at) && now - at <= AUTHOR_FALLBACK_MS).length,
+    [MACHINERY_SIGNALS.EJECTED_NETWORK_NOT_REQUEUED]: ejectedNetwork === null ? null : ejectedNetwork.filter(isInSpan).length,
+    [MACHINERY_SIGNALS.GH_AUTHOR_FALLBACK]: authorFallbacks === null ? null : authorFallbacks.filter((at) => isInSpan(at) && now - at <= AUTHOR_FALLBACK_MS).length,
   };
 }
 
@@ -386,7 +353,7 @@ function ejectionValuesOf({ facts, since, now }: ValueInputs): Record<string, nu
  * @param count.since the window's start
  * @param count.now the window's end
  */
-function failedRunCount({ releaseRuns, since, now }: { releaseRuns: ReleaseRuns | null; since: number; now: number; }): number | null {
+function failedRunCount({ releaseRuns, since, now }: FailedRunCountInput): number | null {
   return releaseRuns?.runs.filter((run) => run.conclusion === "failure" && Date.parse(run.updatedAt) > since && Date.parse(run.updatedAt) <= now).length ?? null;
 }
 
@@ -400,30 +367,30 @@ function failedRunCount({ releaseRuns, since, now }: { releaseRuns: ReleaseRuns 
  * @param family.now the tick's instant
  * @param family.minutes how long an entry must have stood to be counted
  */
-function clockFamily({ numbers, prefix, memo, now, minutes }: { numbers: number[] | null; prefix: string; memo: Record<string, number>; now: number; minutes: number; }): { seen: Record<string, number>; aged: number | null; } {
-  const seen = Object.fromEntries((numbers ?? []).map((num) => [`${prefix}${num}`, memo[`${prefix}${num}`] ?? now]));
+function clockFamily({ numbers, prefix, memo, now, minutes }: ClockFamilyInput): ClockFamily {
+  const seen = Object.fromEntries((numbers ?? []).map((numberKey) => [`${prefix}${numberKey}`, memo[`${prefix}${numberKey}`] ?? now]));
   if (numbers === null) return { seen, aged: null };
   return { seen, aged: Object.values(seen).filter((first) => now - first >= minutes * MS_PER_MINUTE).length };
 }
 
 /** The incident of the flag `name`, with its `record`, that the gate turned off, once, filed through `io`: `null` when it is filed already, the reference when it is filed now, `"unfiled"` when the filer refused (retried next tick). */
-function filedIncident({ name, record, io }: { name: string; record: FlagRecord; io: CanaryIo; }): string | null {
-  const skipFiling = record.verdict !== "reverted" || (record.incident !== null && record.incident !== "unfiled");
-  if (skipFiling) return null;
+function filedIncident({ name, record, io }: FiledIncidentInput): string | null {
+  const isSkipFiling = record.verdict !== "reverted" || (record.incident !== null && record.incident !== "unfiled");
+  if (isSkipFiling) return null;
   return fileIncidentOrRetry({ name, record, io });
 }
 
-function fileIncidentOrRetry({ name, record, io }: { name: string; record: FlagRecord; io: CanaryIo; }): string {
+function fileIncidentOrRetry({ name, record, io }: FiledIncidentInput): string {
   try {
     const { title, body } = canaryIncidentText({ name, record });
     return io.fileIncident(title, body).trim() || "unfiled";
   } catch (error) {
-    io.log(`machinery-canary: could not file the incident for ${name} (${String((error as Error).message).split("\n")[0].slice(0, MAX_REASON_CHARS)}); the next tick retries.\n`);
+    io.log(`machinery-canary: could not file the incident for ${name} (${String((error as Error).message).split("\n", 1)[0].slice(0, MAX_REASON_CHARS)}); the next tick retries.\n`);
     return "unfiled";
   }
 }
 
-export function canaryIncidentText({ name, record }: { name: string; record: FlagRecord; }): { title: string; body: string; } {
+export function canaryIncidentText({ name, record }: NamedFlagRecord): CanaryIncidentText {
   return {
     title: `Machinery flag \`${name}\` was turned off by the canary: ${record.readings.filter((r) => r.status === "degraded").map((r) => r.signal).join(", ")} degraded`,
     body: `The gate turned \`${name}\` OFF at ${isoOf(record.decidedAt as number)}, ${Math.round(((record.decidedAt as number) - (record.onAt as number)) / MS_PER_MINUTE)} minutes after it was turned on at ${isoOf(record.onAt as number)}.\n\n`
@@ -438,7 +405,7 @@ export function canaryIncidentText({ name, record }: { name: string; record: Fla
  * `suppressed` are the tick's suppressions, `memo` the clocks the state holds, `now` the instant, and `minutes` how long a suppression with no claimed row may stand.
  * @returns `released` orders to put with the tick's own, and the `memo` to keep
  */
-export function expireSuppressions({ suppressed, memo, now, minutes }: { suppressed: Suppression[]; memo: Record<string, number>; now: number; minutes: number; }): { released: Record<string, any>[]; memo: Record<string, number>; } {
+export function expireSuppressions({ suppressed, memo, now, minutes }: ExpireSuppressionsInput): ExpiredSuppressions {
   const kept = Object.fromEntries(Object.entries(memo).filter(([key]) => !key.startsWith(HELD_PREFIX)));
   const seen = Object.fromEntries(suppressed.map((entry) => [`${HELD_PREFIX}${entry.key}`, memo[`${HELD_PREFIX}${entry.key}`] ?? now]));
   const due = suppressed.filter((entry) => entry.claimedRow === null && now - seen[`${HELD_PREFIX}${entry.key}`] >= minutes * MS_PER_MINUTE);
@@ -452,7 +419,7 @@ export function expireSuppressions({ suppressed, memo, now, minutes }: { suppres
 }
 
 /** The order to `ceo` for the flag `name` that the gate turned off, with its `record`. Keyed on the flag and the tick it was turned on, so a second revert of the same flag is a second order. An existing cause carries it: no new order kind to profile (githubIncidentOrder's rule). */
-export function canaryOrder({ name, record }: { name: string; record: FlagRecord; }) {
+export function canaryOrder({ name, record }: NamedFlagRecord) {
   return {
     session: OFFERED_TO, cause: "org-health", subject: "machinery-canary", discriminator: `${name}@${record.onAt}`, causeKey: `${OFFERED_TO}/org-health/machinery-canary/${name}@${record.onAt}`,
     prompt: `MACHINERY CANARY: THE GATE TURNED \`${name}\` OFF at ${isoOf(record.decidedAt as number)}. A named health signal degraded in the hour after the flag was turned on:\n${readingsText(record.readings)}\n`

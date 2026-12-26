@@ -11,7 +11,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FIXTURE_DIR, drainedRoles, forgetActivation, STANDING, DRAINED_SESSIONS } from "./drain-roster-fixture.ts";
 import { readyRow } from "./drain-claim-row.test.support.ts";
-import { claimProcess, writeStubGh, writeCycleLedger, copyClosureAsRepo, removeFixture, startObjectWriter, assertTeardownCompletes, gitConfigOf } from "./drain-claim-cli.test.support.ts";
+import { claimProcess, writeStubGh, writeCycleLedger, copyClosureAsRepository, removeFixture, startObjectWriter, assertTeardownCompletes, gitConfigOf } from "./drain-claim-cli.test.support.ts";
+import type { Body } from "../../claims/idle-claimant-stopped.types.ts";
+import type { ClaimOutcome, EnvironmentOverride } from "./drain-claim.e2e.types.ts";
 
 const { runCommand } = await import("../../row-claim.ts");
 
@@ -19,31 +21,31 @@ after(() => rmSync(FIXTURE_DIR, { recursive: true, force: true }));
 afterEach(() => forgetActivation());
 
 test("#2606 POSITIVE CONTROL: teardown completes while a writer is still creating files inside the fixture's `.git`", () => {
-  const dir = mkdtempSync(join(tmpdir(), "row-claim-drain-"));
-  const objects = join(dir, "checkout/.git/objects");
+  const directory = mkdtempSync(join(tmpdir(), "row-claim-drain-"));
+  const objects = join(directory, "checkout/.git/objects");
   const writer = startObjectWriter(objects);
   try {
-    assertTeardownCompletes(dir, objects);
+    assertTeardownCompletes(directory, objects);
   } finally {
     writer.kill();
-    removeFixture(dir);
+    removeFixture(directory);
   }
 });
 
 test("#2606: the fixture repo is created with auto-maintenance OFF, so no detached git child outlives its commit", () => {
-  const dir = mkdtempSync(join(tmpdir(), "row-claim-drain-"));
+  const directory = mkdtempSync(join(tmpdir(), "row-claim-drain-"));
   try {
-    assertCopyHasMaintenanceOff(dir);
+    assertCopyHasMaintenanceOff(directory);
   } finally {
-    removeFixture(dir);
+    removeFixture(directory);
   }
 });
 
-function assertCopyHasMaintenanceOff(dir: string): void {
-  const { entry } = copyClosureAsRepo(join(dir, "checkout"));
-  assert.ok(entry.startsWith(dir), "the copy is the one this test built");
-  assert.equal(gitConfigOf(join(dir, "checkout"), "maintenance.auto"), "false");
-  assert.equal(gitConfigOf(join(dir, "checkout"), "gc.auto"), "0");
+function assertCopyHasMaintenanceOff(directory: string): void {
+  const { entry } = copyClosureAsRepository(join(directory, "checkout"));
+  assert.ok(entry.startsWith(directory), "the copy is the one this test built");
+  assert.equal(gitConfigOf(join(directory, "checkout"), "maintenance.auto"), "false");
+  assert.equal(gitConfigOf(join(directory, "checkout"), "gc.auto"), "0");
 }
 
 /**
@@ -52,23 +54,23 @@ function assertCopyHasMaintenanceOff(dir: string): void {
  * @param session the session that claims the row
  * @param ledger the cycle ledger's text, or `null` to write none
  */
-function claimHere(session: string, ledger: string | null): { stdout: string; status: unknown } {
-  const dir = mkdtempSync(join(tmpdir(), "row-claim-drain-"));
+function claimHere(session: string, ledger: string | null): ClaimOutcome {
+  const directory = mkdtempSync(join(tmpdir(), "row-claim-drain-"));
   try {
-    return claimOnHost(dir, session, ledger);
+    return claimOnHost(directory, session, ledger);
   } finally {
-    removeFixture(dir);
+    removeFixture(directory);
   }
 }
 
-function claimOnHost(dir: string, session: string, ledger: string | null): { stdout: string; status: unknown } {
-  writeStubGh(dir);
-  if (ledger !== null) writeCycleLedger(dir, ledger);
+function claimOnHost(directory: string, session: string, ledger: string | null): ClaimOutcome {
+  writeStubGh(directory);
+  if (ledger !== null) writeCycleLedger(directory, ledger);
   readyRow(session, { alreadyMine: false });
-  return withEnv({ HOME: dir, PATH: `${dir}:${process.env.PATH ?? ""}` }, () => outcomeOf(["claim", "2324", `--session=${session}`]));
+  return withEnvironment({ HOME: directory, PATH: `${directory}:${process.env.PATH ?? ""}` }, () => outcomeOf(["claim", "2324", `--session=${session}`]));
 }
 
-function withEnv<Result>(over: { HOME: string; PATH: string }, run: () => Result): Result {
+function withEnvironment<Result>(over: EnvironmentOverride, run: Body<Result>): Result {
   const before = { HOME: process.env.HOME, PATH: process.env.PATH };
   try {
     Object.assign(process.env, over);
@@ -78,15 +80,15 @@ function withEnv<Result>(over: { HOME: string; PATH: string }, run: () => Result
   }
 }
 
-function outcomeOf(argv: string[]): { stdout: string; status: unknown } {
+function outcomeOf(argv: string[]): ClaimOutcome {
   const said: string[] = [];
   return silencing(said, () => ({ status: commandStatus(argv), stdout: said.join("") }));
 }
 
-function silencing<Result>(said: string[], run: () => Result): Result {
+function silencing<Result>(said: string[], run: Body<Result>): Result {
   const write = process.stdout.write;
   try {
-    process.stdout.write = ((chunk: unknown) => said.push(String(chunk)) > 0) as typeof process.stdout.write;
+    process.stdout.write = ((chunk: unknown) => { said.push(String(chunk)); return true; }) as typeof process.stdout.write;
     return run();
   } finally {
     process.stdout.write = write;

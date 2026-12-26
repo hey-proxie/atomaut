@@ -2,10 +2,11 @@
  * The spare drain and the count of clean spawn-and-teardown cycles, both read from the cycle ledger: whether the drain holds the standing engineers back, and the run that counts toward #1950.
  */
 import { readFileSync } from "node:fs";
-import type { SpareCycle } from "../fyi-delivery-and-limits.ts";
+import type { SpareCycle } from "../fyi-delivery-and-limits.types.ts";
 import { sessionsFile } from "../seat-reset.ts";
 import { EXIT } from "../exit-and-limits.ts";
 import { readSpareCycles } from "../session-endings.ts";
+import type { CleanRun, CyclesReport, DrainPaths, RosterDrain } from "./drain-and-cycle-count.types.ts";
 /** #1950's bar: consecutive clean spawn-and-teardown cycles before `ceo` files the retirement row. */
 export const CLEAN_CYCLES_TARGET = 20;
 /**
@@ -17,7 +18,7 @@ export const CLEAN_CYCLES_TARGET = 20;
  * @param paths.sessions the sessions file, `sessionsFile()` by default
  * @param paths.read the reader of the ledger, `readFileSync` by default
  */
-export function activeDrain({ cycles, sessions = sessionsFile(), read = readFileSync }: { cycles: string; sessions?: string | URL; read?: typeof readFileSync; }): string[] {
+export function activeDrain({ cycles, sessions = sessionsFile(), read = readFileSync }: DrainPaths): string[] {
   return drainInForce(readSpareCycles(cycles, read)) ? drainedRoles(sessions) : [];
 }
 
@@ -39,7 +40,7 @@ export function activeDrain({ cycles, sessions = sessionsFile(), read = readFile
  */
 export function drainInForce(ledger: Pick<SpareCycle, "clean" | "released">[]): boolean {
   const cycles = ledger.filter((line) => !isReleaseLine(line));
-  return cycles.length === 0 || cycles[cycles.length - 1].clean === true;
+  return cycles.length === 0 || cycles.at(-1)?.clean === true;
 }
 
 /**
@@ -66,8 +67,7 @@ export function isReleaseLine(line: Pick<SpareCycle, "released">): boolean {
  * @param [path] the roster file; a parameter so a test can hand it a fixture
  */
 export function drainedRoles(path: string | URL = sessionsFile()): string[] {
-  const { live } = (
-    JSON.parse(readFileSync(path, "utf8")) as { live: { name: string, role: string, drain?: boolean }[] });
+  const { live } = JSON.parse(readFileSync(path, "utf8")) as RosterDrain;
   return live.filter((s) => s.role === "engineer" && s.drain === true).map((s) => s.name);
 }
 
@@ -81,7 +81,7 @@ export function drainedRoles(path: string | URL = sessionsFile()): string[] {
  * @param ledger oldest first
  * @param drained the drain `sessions.json` marks
  */
-export function cyclesReport(ledger: SpareCycle[], drained: string[]): { exit: number; stdout: string; stderr: string; } {
+export function cyclesReport(ledger: SpareCycle[], drained: string[]): CyclesReport {
   const { run, empty } = consecutiveClean(ledger);
   if (empty) {
     return { exit: EXIT.ATTENTION, stdout: "", stderr: "spawn:cycles: the ledger is EMPTY -- no spawn-and-teardown "
@@ -92,7 +92,7 @@ export function cyclesReport(ledger: SpareCycle[], drained: string[]): { exit: n
 }
 
 function cyclesStdout(ledger: SpareCycle[], drained: string[], run: number): string {
-  const last = ledger[ledger.length - 1];
+  const last = ledger.at(-1);
   const legacy = ledger.filter((line) => !Array.isArray(line.rows)).length;
   return `clean cycles in the current run: ${run} of ${CLEAN_CYCLES_TARGET}\n`
     + `last ledger line: ${JSON.stringify(last)}\n`
@@ -126,7 +126,7 @@ function drainHeld(ledger: SpareCycle[], drained: string[]): string {
  *
  * @param ledger oldest first
  */
-export function consecutiveClean(ledger: Pick<SpareCycle, "clean" | "rows" | "released">[]): { run: number; empty: boolean; } {
+export function consecutiveClean(ledger: Pick<SpareCycle, "clean" | "rows" | "released">[]): CleanRun {
   let run = 0;
   for (const line of ledger) {
     if (!Array.isArray(line.rows) || isReleaseLine(line)) continue;

@@ -7,6 +7,8 @@
 import { existsSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import type { ParsedHost } from "./index.types.ts";
+import type { TicketsWithStyle } from "./seat-memory.types.ts";
 
 /** The file in the seat's folder Claude Code reads at every start, which carries the style note. */
 export const STYLE_NOTE_FILE = "CLAUDE.md";
@@ -18,10 +20,10 @@ const SKILL_NAME = /^[A-Za-z0-9_-]+(?::[A-Za-z0-9_-]+)?$/;
  * `--continue` when the seat's folder has a conversation to continue, so a restart picks up where the last one stopped; none for a first start,
  * which `--continue` would end with "no conversation found".
  * @param folder the seat's working folder
- * @param env the environment, for `CLAUDE_CONFIG_DIR`
+ * @param environment the environment, for `CLAUDE_CONFIG_DIR`
  */
-export function continueFlags(folder: string, env: Readonly<Record<string, string | undefined>> = process.env): string[] {
-  const conversations = conversationsOf(folder, env);
+export function continueFlags(folder: string, environment: Readonly<Record<string, string | undefined>> = process.env): string[] {
+  const conversations = conversationsOf(folder, environment);
   const any = existsSync(conversations) && readdirSync(conversations).some((name) => name.endsWith(".jsonl"));
   return any ? ["--continue"] : [];
 }
@@ -29,11 +31,11 @@ export function continueFlags(folder: string, env: Readonly<Record<string, strin
 /**
  * Claude Code's folder of conversations for a working folder: every character but a letter or digit becomes `-`, under the config folder's `projects`.
  * @param folder the seat's working folder
- * @param env the environment, for `CLAUDE_CONFIG_DIR`
+ * @param environment the environment, for `CLAUDE_CONFIG_DIR`
  */
-export function conversationsOf(folder: string, env: Readonly<Record<string, string | undefined>> = process.env): string {
-  const config = env.CLAUDE_CONFIG_DIR === undefined || env.CLAUDE_CONFIG_DIR === "" ? join(homedir(), ".claude") : env.CLAUDE_CONFIG_DIR;
-  return join(config, "projects", folder.replace(/[^a-zA-Z0-9]/g, "-"));
+export function conversationsOf(folder: string, environment: Readonly<Record<string, string | undefined>> = process.env): string {
+  const config = environment.CLAUDE_CONFIG_DIR === undefined || environment.CLAUDE_CONFIG_DIR === "" ? join(homedir(), ".claude") : environment.CLAUDE_CONFIG_DIR;
+  return join(config, "projects", folder.replaceAll(/[^a-zA-Z0-9]/g, "-"));
 }
 
 /**
@@ -41,7 +43,7 @@ export function conversationsOf(folder: string, env: Readonly<Record<string, str
  * @param folder the seat's working folder
  * @param host the parsed host file, or null when it could not be read
  */
-export function keepStyleNote(folder: string, host: { tickets?: unknown } | null): void {
+export function keepStyleNote(folder: string, host: ParsedHost | null): void {
   const skill = styleSkillOf(host);
   const file = join(folder, STYLE_NOTE_FILE);
   if (skill === null) rmSync(file, { force: true });
@@ -63,7 +65,7 @@ export function styleNote(skill: string): string {
  * The skill `tickets.liaison.styleSkill` names for how the seat speaks and writes, or null when it names none or not a skill name.
  * @param host the parsed host file, or null when it could not be read
  */
-export function styleSkillOf(host: { tickets?: unknown } | null): string | null {
-  const skill = (host?.tickets as { liaison?: { styleSkill?: unknown } } | undefined)?.liaison?.styleSkill;
+export function styleSkillOf(host: ParsedHost | null): string | null {
+  const skill = (host?.tickets as TicketsWithStyle | undefined)?.liaison?.styleSkill;
   return typeof skill === "string" && SKILL_NAME.test(skill) ? skill : null;
 }

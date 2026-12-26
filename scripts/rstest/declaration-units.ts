@@ -11,44 +11,12 @@
 import ts from "typescript";
 import { isJsxFile } from "../../src/lib/blank-comments.ts";
 import { collect } from "./unit-references.ts";
+import type { NamedDeclaration, VariableBinding } from "./declaration-units.types.ts";
+import type { FileUnits, Unit } from "./index.types.ts";
 
 /** The unit of a statement that runs only when the file is the script being run. */
 export const MAIN_GUARD = "<main>";
 const MAIN_GUARD_CONDITION = /process\.argv\[1\]|import\.meta\.main|!\s*isMainThread\b|\bisEntry(Script|Point)\b|\bisMain(Module)?\b|\bisCliEntry\b|\brunAsScript\b/;
-
-/** One top-level declaration or statement. `name` is null for a load effect. */
-export interface Unit {
-  name: string | null;
-  refs: Set<string>;
-  /** The specifiers of the `import()` calls in it. */
-  dynamic: string[];
-  /** The relative path literals in it. */
-  paths: string[];
-  /** The module paths it assembles from parts. */
-  built: string[];
-  /** Every string literal in it. */
-  words: string[];
-  start: number;
-  end: number;
-  node: ts.Node;
-  /** A variable whose initializer is a call, a `new` or an `await`. */
-  callsAtLoad: boolean;
-}
-
-/** A name bound by an import: `imported` is `*` for a namespace. */
-export interface Binding { from: string; imported: string }
-/** `export { imported as exported } from`, and `export * from` as `*` to `*`. */
-export interface Reexport { from: string; imported: string; exported: string }
-
-export interface FileUnits {
-  units: Unit[];
-  imports: Map<string, Binding>;
-  reexports: Reexport[];
-  /** Where each `from "..."` specifier stands: an import or re-export is followed as one, and is no string that names the file. */
-  specifiers: Array<[number, number]>;
-  /** Local name to the names it is exported under. */
-  exportedAs: Map<string, string[]>;
-}
 
 /** The units of the file at `path` that holds `text`. */
 export function readUnits(path: string, text: string): FileUnits {
@@ -79,7 +47,6 @@ const isAmbient = (node: ts.Node): boolean => hasModifier(node, ts.SyntaxKind.De
 const isTypeOnly = (node: ts.Node): boolean => ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node) || isAmbient(node);
 const isMainGuard = (statement: ts.Statement): boolean => ts.isIfStatement(statement) && MAIN_GUARD_CONDITION.test(statement.expression.getText());
 
-type NamedDeclaration = ts.FunctionDeclaration | ts.ClassDeclaration | ts.EnumDeclaration | ts.ModuleDeclaration;
 const isNamedDeclaration = (statement: ts.Statement): statement is NamedDeclaration =>
   ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement) || ts.isEnumDeclaration(statement) || ts.isModuleDeclaration(statement);
 
@@ -108,7 +75,8 @@ function readBindings(clause: ts.ImportClause, from: string, found: FileUnits): 
 
 /** Add the values among the `named` imports of `from` to `found`. */
 function readElements(named: ts.NamedImports, from: string, found: FileUnits): void {
-  for (const element of named.elements.filter((each) => !each.isTypeOnly)) found.imports.set(element.name.text, { from, imported: (element.propertyName ?? element.name).text });
+  const values = named.elements.filter((each) => !each.isTypeOnly);
+  for (const element of values) found.imports.set(element.name.text, { from, imported: (element.propertyName ?? element.name).text });
 }
 
 /** Add what the export `statement` passes on to `found`. */
@@ -118,7 +86,10 @@ function readExport(statement: ts.ExportDeclaration, found: FileUnits): void {
   const from = statement.moduleSpecifier === undefined ? undefined : (statement.moduleSpecifier as ts.StringLiteral).text;
   const clause = statement.exportClause;
   if (clause === undefined || ts.isNamespaceExport(clause)) readStar(clause?.name.text ?? "*", from, found);
-  else for (const element of clause.elements.filter((each) => !each.isTypeOnly)) readExported(element, from, found);
+  else {
+    const values = clause.elements.filter((each) => !each.isTypeOnly);
+    for (const element of values) readExported(element, from, found);
+  }
 }
 
 /** Add `export * from` or `export * as` to `found`, under the name `exported`, taken from `from`. */
@@ -146,14 +117,14 @@ function addDefaultExpression(statement: ts.ExportAssignment, found: FileUnits):
 
 /** Add a unit for each name the `statement` binds to `found`. */
 function readVariables(statement: ts.VariableStatement, found: FileUnits): void {
-  const exported = hasModifier(statement, ts.SyntaxKind.ExportKeyword);
+  const isExported = hasModifier(statement, ts.SyntaxKind.ExportKeyword);
   for (const declaration of statement.declarationList.declarations) {
-    for (const name of boundNames(declaration.name)) addVariable({ name, declaration, exported }, found);
+    for (const name of boundNames(declaration.name)) addVariable({ name, declaration, exported: isExported }, found);
   }
 }
 
 /** Add the variable `name` of `declaration`, `exported` or not, to `found`. */
-function addVariable({ name, declaration, exported }: { name: string; declaration: ts.VariableDeclaration; exported: boolean }, found: FileUnits): void {
+function addVariable({ name, declaration, exported }: VariableBinding, found: FileUnits): void {
   found.units.push(unitOf(name, declaration));
   if (exported) exportAs(found, name, name);
 }
@@ -174,8 +145,8 @@ const isCall = (value: ts.Expression): boolean => ts.isCallExpression(value) || 
 /** The unit `name` of the statement or declarator `node`. */
 function unitOf(name: string | null, node: ts.Node): Unit {
   const value = ts.isVariableDeclaration(node) ? node.initializer : undefined;
-  const callsAtLoad = value !== undefined && isCall(value);
-  const unit: Unit = { name, refs: new Set(), dynamic: [], paths: [], built: [], words: [], start: node.getStart(), end: node.end, node, callsAtLoad };
+  const isCallsAtLoad = value !== undefined && isCall(value);
+  const unit: Unit = { name, refs: new Set(), dynamic: [], paths: [], built: [], words: [], start: node.getStart(), end: node.end, node, callsAtLoad: isCallsAtLoad };
   if (!ts.isImportDeclaration(node)) collect(node, unit);
   return unit;
 }

@@ -35,16 +35,19 @@ test("#819 the same keyed row with only the UNKEYED wt-<n> present is NOT refuse
 
 test("#819 an unkeyed row (no key, or the empty one) is unchanged: wt-<n> refuses, wt-<key>-<n> does not", () => {
   const rows = [UNKEYED, { number: 724, repoKey: "" }];
-  for (const got of rows.map((row) => claimRefusalOf(row, { worktreesDir: "/w", exists: only("wt-724"), owner: () => "worker-724" }))) {
+  const unkeyedRefusals = rows.map((row) => claimRefusalOf(row, { worktreesDir: "/w", exists: only("wt-724"), owner: () => "worker-724" }));
+  for (const got of unkeyedRefusals) {
     assert.ok(got !== null && got.includes("--worktree=../wt-724 ALREADY EXISTS"));
   }
-  for (const got of rows.map((row) => claimRefusalOf(row, { worktreesDir: "/w", exists: only("wt-agent-org-724") }))) {
+  const keyedRefusals = rows.map((row) => claimRefusalOf(row, { worktreesDir: "/w", exists: only("wt-agent-org-724") }));
+  for (const got of keyedRefusals) {
     assert.equal(got, null);
   }
 });
 
 test("#819 the directory name and the words are row-claim's own, keyed and unkeyed", () => {
-  for (const { key, ours, theirs } of ["", "agent-org"].map(keyedTreeRefusalAndTargetReason)) {
+  const checks = ["", "agent-org"].map(keyedTreeRefusalAndTargetReason);
+  for (const { key, ours, theirs } of checks) {
     assert.equal(ours, theirs, `key "${key}"`);
   }
 });

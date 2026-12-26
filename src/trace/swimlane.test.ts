@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { laneOf, lanesOf, swimlane } from "./swimlane.ts";
 import { waterfall } from "./waterfall.ts";
+import type { GhRecordOptions, ReviewOptions, RunOptions, TurnOptions, WakeOptions } from "./swimlane.types.ts";
 
 const REPO_ROW = 9001;
 const PR = 9100;
@@ -15,17 +16,17 @@ const ORDER_KEY = "engineers/ready-row-unclaimed/9001";
 const DRAFT_KEY = "orchestrator/draft-convinced-not-ready/pr-9100/caf5b440";
 
 const base = { repo: null, cause: null, causeKey: null, wakeId: null };
-const ghRecord = (kind: string, time: string, { extra = {}, subject = { pr: PR } }: { extra?: {}; subject?: { pr: number } } = {}) => ({ id: `gh:a11ign/a11ign#${subject.pr ?? REPO_ROW}:${kind}:${time}`, kind, source: "github", session: "github", at: at(time),
+const ghRecord = (kind: string, time: string, { extra = {}, subject = { pr: PR } }: GhRecordOptions = {}) => ({ id: `gh:a11ign/a11ign#${subject.pr ?? REPO_ROW}:${kind}:${time}`, kind, source: "github", session: "github", at: at(time),
   row: subject.pr ? null : REPO_ROW, pr: subject.pr ?? null, ...base, actor: "worker-9001", ...extra });
 const rowEvent = (kind: string, time: string, extra = {}) => ghRecord(kind, time, { extra, subject: { pr: null } });
-const review = (id: number, time: string, { headSha, state = "APPROVED" }: { headSha: string; state?: string }) => ghRecord("reviewed", time, { extra: { id: `gh:a11ign/a11ign#${PR}:reviewed:${id}:${headSha}`, state, headSha, actor: "external-reviewer" } });
-const run = (id: number, name: string, { started, completed, headSha, conclusion = "success" }: { started: string; completed: string; headSha: string; conclusion?: string }) => ghRecord("ci_run", completed ?? started, { extra: {
-  id: `gh:a11ign/a11ign#${PR}:ci_run:${id}:${completed ? "completed" : "in_progress"}`, name, status: completed ? "completed" : "in_progress", state: completed ? conclusion : null,
+const review = (id: number, time: string, { headSha }: ReviewOptions) => ghRecord("reviewed", time, { extra: { id: `gh:a11ign/a11ign#${PR}:reviewed:${id}:${headSha}`, state: "APPROVED", headSha, actor: "external-reviewer" } });
+const run = (id: number, name: string, { started, completed, headSha }: RunOptions) => ghRecord("ci_run", completed ?? started, { extra: {
+  id: `gh:a11ign/a11ign#${PR}:ci_run:${id}:${completed ? "completed" : "in_progress"}`, name, status: completed ? "completed" : "in_progress", state: completed ? "success" : null,
   startedAt: at(started), completedAt: completed ? at(completed) : null, headSha } });
 const tokens = { input: 10, output: 20, cacheRead: 1000, cacheWrite5m: 0, cacheWrite1h: 0 };
-const turn = (session: string, start: string, { end, costUsd, extra = {} }: { end: string; costUsd: number|null; extra?: {} }) => ({ id: `turn:${session}:${end}`, kind: "turn", source: "transcript", at: at(end), session, row: REPO_ROW, pr: null, ...base,
+const turn = (session: string, start: string, { end, costUsd, extra = {} }: TurnOptions) => ({ id: `turn:${session}:${end}`, kind: "turn", source: "transcript", at: at(end), session, row: REPO_ROW, pr: null, ...base,
   model: costUsd === null ? "mystery-model" : "claude-sonnet-5-5", tokens, costUsd, wallClockMs: at(end) - at(start), ...extra });
-const wake = (time: string, session: string, { causeKey, extra = {} }: { causeKey: string; extra?: {} }) => ({ id: `wake:${session}:${time}`, kind: "wake", source: "wake-ledger", at: at(time), session, row: null, pr: null, ...base, causeKey, deliveryLagMs: null, ...extra });
+const wake = (time: string, session: string, { causeKey, extra = {} }: WakeOptions) => ({ id: `wake:${session}:${time}`, kind: "wake", source: "wake-ledger", at: at(time), session, row: null, pr: null, ...base, causeKey, deliveryLagMs: null, ...extra });
 
 /**
  * waterfall.test.ts's ordinary row, with what a swimlane needs added: the turns carry their cause, the orchestrator's order is deferred for a busy seat 11:32-11:41 and delivered AGAIN (a repeat),
@@ -75,13 +76,22 @@ const wf = waterfall({ events: ROW, now: NOW });
  * @param html the swimlane page, as the renderer wrote it
  * @param className the class the group's element starts with, matched as a prefix
  */
-const groups = (html: string, className: string) => [...html.matchAll(new RegExp(`<g class="${className}[^"]*"[^>]*>.*?</g>`, "gs"))].map((match) => match[0]);
-const attr = (element: string, name: string) => new RegExp(`${name}="([^"]*)"`).exec(element)?.[1];
-const title = (element: string) => /<title>(.*?)<\/title>/s.exec(element)?.[1].replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+const groups = (html: string, className: string) => html.matchAll(new RegExp(`<g class="${className}[^"]*"[^>]*>.*?</g>`, "gs")).map((match) => match[0]).toArray();
+const attribute = (element: string, name: string) => new RegExp(`${name}="([^"]*)"`).exec(element)?.[1];
+const title = (element: string) => /<title>(.*?)<\/title>/s.exec(element)?.[1].replaceAll('&#39;', "'").replaceAll('&quot;', '"').replaceAll('&lt;', "<").replaceAll('&gt;', ">").replaceAll('&amp;', "&");
 const width = (element: string) => Number(/<rect [^>]*width="([\d.]+)"/.exec(element)?.[1]);
-const laneNames = (html: string) => [...html.matchAll(/<g class="lane" data-lane="([^"]*)"/g)].map((match) => match[1]);
+const laneNames = (html: string) => html.matchAll(/<g class="lane" data-lane="([^"]*)"/g).map((match) => match[1]).toArray();
 const bars = (html: string) => groups(html, "bar");
-const waits = (html: string) => groups(html, "wait");
+const waits = () => groups(page, "wait");
+/**
+ * Orders two strings by code unit, the order the default sort gives.
+ * @param left the first string
+ * @param right the second string
+ */
+const compareStrings = (left: string, right: string) => {
+  if (left === right) return 0;
+  return left < right ? -1 : 1;
+};
 
 test("LANES: one per actor the chairman named, and no other: a session with no lane is counted, never given one", () => {
   assert.deepEqual(laneNames(page), ["gate", "product-manager", "ceo", "orchestrator", "worker-9001", "reviewer-9100", "CI", "merge queue"]);
@@ -95,33 +105,33 @@ test("LANES: one per actor the chairman named, and no other: a session with no l
 });
 
 test("BARS: a bar per turn on its own session's lane, each carrying its cost, cause and model as text, and a turn with no price is not the cheapest colour", () => {
-  const turns = bars(page).filter((bar) => attr(bar, "data-kind") === "turn");
+  const turns = bars(page).filter((bar) => attribute(bar, "data-kind") === "turn");
   assert.equal(turns.length, ROW.filter((event) => event.kind === "turn").length - 1, "every turn but worker-tooling's");
-  const priced = turns.find((bar) => attr(bar, "id") === "bar-turn:worker-9001:11:10:00");
-  assert.equal(attr(priced, "data-lane"), "worker-9001");
+  const priced = turns.find((bar) => attribute(bar, "id") === "bar-turn:worker-9001:11:10:00");
+  assert.equal(attribute(priced, "data-lane"), "worker-9001");
   assert.match(title(priced), /^\$0\.5000 engineers\/ready-row-unclaimed\/9001 claude-sonnet-5-5\n10:50:00-11:10:00 \(20m00s\)/);
   assert.match(priced, /class="bar turn cost5"/, "the dearest turn of the row is the darkest step");
-  const unpriced = turns.find((bar) => attr(bar, "id") === "bar-turn:worker-9001:11:19:30");
+  const unpriced = turns.find((bar) => attribute(bar, "id") === "bar-turn:worker-9001:11:19:30");
   assert.match(title(unpriced), /^\$\? engineers\/ready-row-unclaimed\/9001 mystery-model/);
   assert.match(unpriced, /class="bar turn cost0"/, "no price is grey and says $?, never the cheapest step");
-  const cheap = turns.find((bar) => attr(bar, "id") === "bar-turn:worker-9001:12:01:00");
+  const cheap = turns.find((bar) => attribute(bar, "id") === "bar-turn:worker-9001:12:01:00");
   assert.match(cheap, /class="bar turn cost1"/);
   assert.ok(width(priced) > width(cheap), "a 20-minute turn is wider than a 1-minute one: the axis is linear");
-  assert.equal(bars(page).filter((bar) => attr(bar, "data-lane") === "CI").length, 6, "a bar per check-run");
-  assert.equal(bars(page).filter((bar) => attr(bar, "data-lane") === "merge queue").length, 2, "a bar per queue entry");
+  assert.equal(bars(page).filter((bar) => attribute(bar, "data-lane") === "CI").length, 6, "a bar per check-run");
+  assert.equal(bars(page).filter((bar) => attribute(bar, "data-lane") === "merge queue").length, 2, "a bar per queue entry");
 });
 
 test("WAITS: a hatched segment per recorded wait, with its source as text, and the approved draft INFERRED, on the session it waited on", () => {
-  const hatched = waits(page);
-  const deferred = hatched.find((wait) => attr(wait, "data-lane") === "orchestrator" && attr(wait, "data-source") === "deferral-log");
+  const hatched = waits();
+  const deferred = hatched.find((wait) => attribute(wait, "data-lane") === "orchestrator" && attribute(wait, "data-source") === "deferral-log");
   assert.match(title(deferred), /^order orchestrator\/draft-convinced-not-ready\/pr-9100\/caf5b440 deferred for busy orchestrator \(delivered\)\n11:32:00-11:41:00 \(9m00s\) \[deferral-log\]/);
   assert.match(deferred, /fill="url\(#hatch\)"/, "hatched");
-  const inferred = hatched.find((wait) => attr(wait, "data-source") === "approved-draft");
-  assert.equal(attr(inferred, "data-lane"), "orchestrator", "waiting on the session the orders about it went to");
+  const inferred = hatched.find((wait) => attribute(wait, "data-source") === "approved-draft");
+  assert.equal(attribute(inferred, "data-lane"), "orchestrator", "waiting on the session the orders about it went to");
   assert.match(inferred, /class="wait inferred"/);
   assert.match(title(inferred), /^INFERRED\. approved draft #9100 not yet marked ready, waiting on orchestrator\n11:30:00-11:50:00 \(20m00s\) \[approved-draft\]/);
-  assert.ok(hatched.some((wait) => attr(wait, "data-source") === "label" && /label pr:hold on/.test(title(wait))), "a hold is named");
-  assert.ok(hatched.some((wait) => attr(wait, "data-source") === "review" && /waiting for a review: opened -> review/.test(title(wait))), "a review not yet posted is the waterfall's review run");
+  assert.ok(hatched.some((wait) => attribute(wait, "data-source") === "label" && /label pr:hold on/.test(title(wait))), "a hold is named");
+  assert.ok(hatched.some((wait) => attribute(wait, "data-source") === "review" && /waiting for a review: opened -> review/.test(title(wait))), "a review not yet posted is the waterfall's review run");
   const table = page.slice(page.indexOf("<h2>Waits</h2>"), page.indexOf("<h2>Repeats</h2>"));
   assert.match(table, /<span class="inferred-mark">INFERRED<\/span> approved draft #9100 not yet marked ready, waiting on orchestrator/, "the table says it in words too");
   assert.match(table, /review \S+ APPROVED by external-reviewer at 2026-10-04 11:30:00 at head 1111111/, "and carries the waterfall's evidence for it");
@@ -130,38 +140,38 @@ test("WAITS: a hatched segment per recorded wait, with its source as text, and t
 test("WAITS: the words of the inferred wait are the waterfall's own, so the page cannot say another thing about it", () => {
   const theirs = wf.phases.flatMap((phase) => phase.waits).find((wait) => wait.source === "approved-draft");
   assert.equal(theirs.inferred, true);
-  assert.match(title(waits(page).find((wait) => attr(wait, "data-source") === "approved-draft")), new RegExp(theirs.label.replace(/[.*+?^${}()|[\]\\#]/g, "\\$&")));
+  assert.match(title(waits().find((wait) => attribute(wait, "data-source") === "approved-draft")), new RegExp(theirs.label.replaceAll(/[.*+?^${}()|[\]\\#]/g, String.raw`\$&`)));
 });
 
 test("AXIS: time is linear, so a wait is as wide as it was long", () => {
-  const first = waits(page).find((wait) => attr(wait, "data-source") === "deferral-log" && attr(wait, "data-lane") === "worker-9001");
-  const second = waits(page).find((wait) => attr(wait, "data-source") === "approved-draft");
+  const first = waits().find((wait) => attribute(wait, "data-source") === "deferral-log" && attribute(wait, "data-lane") === "worker-9001");
+  const second = waits().find((wait) => attribute(wait, "data-source") === "approved-draft");
   assert.ok(Math.abs(width(second) / width(first) - 20 / 5) < 0.01, `20 minutes over 5 minutes is 4x, got ${width(second) / width(first)}`);
 });
 
 test("ARROWS: one per order joined to the turn it woke, and none for an order that woke nothing", () => {
-  const arrows = [...page.matchAll(/<line class="arrow" data-order="([^"]*)" data-turn="([^"]*)"/g)].map((match) => [match[1], match[2]]);
+  const arrows = page.matchAll(/<line class="arrow" data-order="([^"]*)" data-turn="([^"]*)"/g).map((match) => [match[1], match[2]]).toArray();
   assert.deepEqual(arrows, [
     ["wake:worker-9001:10:40:00", "turn:worker-9001:10:40:30"],
     ["wake:orchestrator:11:31:00", "turn:orchestrator:11:32:00"],
     ["wake:orchestrator:11:41:00", "turn:orchestrator:11:42:00"],
   ]);
   const lonely = swimlane({ events: [...ROW, wake("12:55:00", "worker-9001", { causeKey: "engineers/never-answered" })], now: NOW, title: "row #9001" });
-  assert.equal([...lonely.matchAll(/<line class="arrow"/g)].length, 3, "an order with no turn after it has a marker on the gate lane and no arrow");
-  assert.equal(bars(lonely).filter((bar) => attr(bar, "data-kind") === "order").length, 4);
+  assert.equal(lonely.matchAll(/<line class="arrow"/g).toArray().length, 3, "an order with no turn after it has a marker on the gate lane and no arrow");
+  assert.equal(bars(lonely).filter((bar) => attribute(bar, "data-kind") === "order").length, 4);
 });
 
 test("REPEATS: every repeat the waterfall found is outlined in red on its bar, and nothing else is", () => {
-  const outlined = bars(page).filter((bar) => / repeat"/.test(bar.slice(0, bar.indexOf(">")))).map((bar) => attr(bar, "data-repeat"));
+  const outlined = bars(page).filter((bar) => / repeat"/.test(bar.slice(0, bar.indexOf(">")))).map((bar) => attribute(bar, "data-repeat") ?? "");
   const kinds = wf.repeats.map((repeat) => repeat.kind);
-  assert.deepEqual([...new Set(kinds)].sort(), ["CI re-run at the same head", "compaction", "re-queue at the same head", "re-wake with the same cause key", "second review at the same head"],
+  assert.deepEqual([...new Set(kinds)].toSorted(compareStrings), ["CI re-run at the same head", "compaction", "re-queue at the same head", "re-wake with the same cause key", "second review at the same head"],
     "the fixture holds one of each repeat kind: if the waterfall stops finding one, this test stops proving the outline for it");
-  assert.deepEqual(outlined.sort(), kinds.sort(), "one outlined bar per repeat, of the repeat's kind");
-  const rewake = bars(page).find((bar) => attr(bar, "data-repeat") === "re-wake with the same cause key");
-  assert.equal(attr(rewake, "id"), "bar-wake:orchestrator:11:41:00", "the SECOND delivery is outlined, not the first");
+  assert.deepEqual(outlined.toSorted(compareStrings), kinds.toSorted(compareStrings), "one outlined bar per repeat, of the repeat's kind");
+  const rewake = bars(page).find((bar) => attribute(bar, "data-repeat") === "re-wake with the same cause key");
+  assert.equal(attribute(rewake, "id"), "bar-wake:orchestrator:11:41:00", "the SECOND delivery is outlined, not the first");
   assert.match(title(rewake), /REPEAT: re-wake with the same cause key: orchestrator: /);
   assert.match(page, /\.bar\.repeat rect\{stroke:var\(--repeat\)/, "and the outline is red, in the stylesheet that draws it");
-  const calm = bars(page).filter((bar) => attr(bar, "data-repeat") === undefined);
+  const calm = bars(page).filter((bar) => attribute(bar, "data-repeat") === undefined);
   assert.ok(calm.length > 0 && calm.every((bar) => !/ repeat"/.test(bar.slice(0, bar.indexOf(">")))), "a bar with no repeat has no outline");
 });
 
@@ -182,7 +192,7 @@ test("SELF-CONTAINED: nothing in the page is fetched, and nothing in it runs", (
 });
 
 test("SELF-CONTAINED: the check finds what it is looking for (a positive control, in both directions)", () => {
-  for (const bad of ['<script src="x.js"></script>', '<link rel="stylesheet" href="x.css">', '<img src="a.png">', "<style>@import url(x.css)</style>", "<a>https://example.com</a>", "<p>http://example.com</p>"]) {
+  for (const bad of ['<script src="x.js"></script>', '<link rel="stylesheet" href="x.css">', '<img src="a.png">', "<style>@import url(x.css)</style>", "<a>https://example.com</a>", "<p>https://example.com</p>"]) {
     assert.ok(FETCHES.test(bad), bad);
   }
   assert.ok(!FETCHES.test(page.replace(/<style>.*?<\/style>/s, "")), "and it does not fire on the page");
@@ -209,13 +219,13 @@ test("OPEN: a run still going is drawn to the reading, and the page says OPEN", 
   const open = ROW.filter((event) => !["merged", "closed"].includes(event.kind) && event.kind !== "removed_from_merge_queue" || event.id.includes(":q"));
   const html = swimlane({ events: open.filter((event) => event.id !== "gh:a11ign/a11ign#9100:removed_from_merge_queue:end"), now: NOW, title: "row #9001" });
   assert.match(html, /to OPEN UTC/);
-  const queued = bars(html).filter((bar) => attr(bar, "data-lane") === "merge queue");
+  const queued = bars(html).filter((bar) => attribute(bar, "data-lane") === "merge queue");
   assert.match(title(queued.at(-1)), /still queued/);
   assert.match(title(queued.at(-1)), /12:40:00-13:30:00/, "to the reading, 13:30");
 });
 
 test("THE CHAIRMAN'S READING of #3406: the wait between the approval and the ready mark is one hatched segment as wide as it was long, naming who it waited on", () => {
-  const inferred = waits(page).find((wait) => attr(wait, "data-source") === "approved-draft");
+  const inferred = waits().find((wait) => attribute(wait, "data-source") === "approved-draft");
   assert.match(title(inferred), /11:30:00-11:50:00 \(20m00s\)/);
   assert.match(title(inferred), /waiting on orchestrator/);
   assert.match(inferred, /INFERRED: approved/, "its text is on the segment as far as it fits, and in full in the title and the table");

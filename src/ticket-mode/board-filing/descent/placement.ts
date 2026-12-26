@@ -4,19 +4,9 @@
  * what its parent is about. Every read is of the tracker as the pass has it, and THROWS when the tracker cannot be asked: nothing is filed on a guess.
  */
 import { decliningSentence } from "./declined.ts";
-import { type LineReads, lineOf } from "./line.ts";
-import { isSameSubject, type Text } from "./subject.ts";
-
-/** A ticket as placing reads it. */
-export type ReadTicket = Readonly<{ title: string; description: string }>;
-
-export type PlacementReads = Readonly<{ descent: LineReads["descent"]; read: (key: string) => Promise<ReadTicket | null> }>;
-
-/** A finding to place: its words, the run that found it, whether it keeps today's way, and whether a person released it. */
-export type Placed = Text & Readonly<{ runKey: string; exempt: boolean; released: boolean }>;
-
-/** What a filed ticket is recorded with. */
-export type Placement = Readonly<{ line: readonly string[]; parked: boolean; exempt: boolean }>;
+import { lineOf } from "./line.ts";
+import type { Placed, Placement, PlacementReads } from "./placement.types.ts";
+import { isSameSubject } from "./subject.ts";
 
 /**
  * The sentence that declines `finding`, or null. A released finding and one that keeps today's way are never declined.
@@ -37,7 +27,8 @@ export async function declineOf(reads: PlacementReads, finding: Placed): Promise
 export async function placementOf(reads: PlacementReads, findings: readonly Placed[]): Promise<Placement> {
   const each: Placement[] = [];
   for (const finding of findings) each.push(await placeOne(reads, finding));
-  const { line } = each.reduce((best, placed) => (placed.line.length < best.line.length ? placed : best));
+  let line = each[0]!.line;
+  for (const placed of each) if (placed.line.length < line.length) line = placed.line;
   return { line, parked: each.every(({ parked }) => parked), exempt: each.some(({ exempt }) => exempt) };
 }
 
@@ -47,9 +38,30 @@ export async function placementOf(reads: PlacementReads, findings: readonly Plac
  * @param finding what a run found
  */
 async function placeOne(reads: PlacementReads, finding: Placed): Promise<Placement> {
-  const walked = lineOf(reads, finding.runKey);
-  const line = await (finding.exempt ? walked.catch(() => [finding.runKey]) : walked);
+  const line = await lineOfFinding(reads, finding);
   const parent = finding.exempt || line.length < 2 ? null : await reads.read(finding.runKey);
   return { line, parked: parent !== null && isSameSubject(finding, parent), exempt: finding.exempt };
+}
+
+/**
+ * The line of `finding`: an exempt finding keeps its run alone when its line cannot be read. THROWS what `lineOf` throws for a finding that is not exempt.
+ * @param reads the ledger's lines and the tracker
+ * @param finding what a run found
+ */
+async function lineOfFinding(reads: PlacementReads, finding: Placed): Promise<string[]> {
+  return finding.exempt ? keptLineOf(reads, finding.runKey) : lineOf(reads, finding.runKey);
+}
+
+/**
+ * The line of an exempt finding's run: the run alone when its line cannot be read.
+ * @param reads the ledger's lines and the tracker
+ * @param runKey the run's ticket key
+ */
+async function keptLineOf(reads: PlacementReads, runKey: string): Promise<string[]> {
+  try {
+    return await lineOf(reads, runKey);
+  } catch {
+    return [runKey];
+  }
 }
 

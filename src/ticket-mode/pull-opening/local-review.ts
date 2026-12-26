@@ -3,42 +3,22 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { baseFrom, ORIGIN_HEAD_ARGS } from "../../lib/diff-base.ts";
 import { BRIEF_FILE } from "../worker-files/worker-files.ts";
-import { LOCAL_REVIEW_RECORD_FILE, type LocalVerdict, short, writeLocalReview } from "./local-review-record.ts";
+import type { GitAsync } from "./index.types.ts";
+import { LOCAL_REVIEW_RECORD_FILE, short, writeLocalReview } from "./local-review-record.ts";
+import type { LocalVerdict } from "./local-review-record.types.ts";
+import type { DiffInputs, DiffOutcome, LocalReviewDependencies, LocalReviewResult, NoVerdictInputs, ReplyInputs, ReviewerAnswer, ReviewerAsk, ReviewPromptInputs, WrittenDiff } from "./local-review.types.ts";
 
 /** Where the ticket's run keeps each review's diff and reply, beside its outcome file. */
 export const LOCAL_REVIEW_DIR = "local-reviews";
 
-/** What `runLocalReview` needs, each a seam a test replaces. */
-export type LocalReviewDeps = Readonly<{
-  /** `git` in the worktree the command runs in. Asynchronous: no synchronous spawn is allowed in ticket mode. */
-  git: (args: string[]) => Promise<string>;
-  /** Ask the reviewer, working in `cwd`, and return its last message (`codexReview`). Its sandbox is read-only with no network. */
-  review: (opts: { cwd: string; prompt: string; model: string; effort: string }) => Promise<string>;
-  /** Read the verdict line of the reviewer's reply (`review-eval.ts`'s `verdictOf`). */
-  verdictOf: (reply: string) => LocalVerdict;
-  /** The reviewer's model and effort, as the eval runs it. */
-  model: string;
-  effort: string;
-  /** The `row-review` skill's `SKILL.md`, as the repository ships it. */
-  skill: string;
-  /** The run's folder beside its outcome file, where the brief is and the record goes. */
-  ticketDir: string;
-  /** The branch `--base` names, or null for the repository's default one. */
-  baseBranch: string | null;
-  now: () => number;
-}>;
-
-/** What the command says, and how it exits: 0 convinced, 1 not convinced, 2 no verdict or nothing reviewed. */
-export type LocalReviewResult = Readonly<{ code: 0 | 1 | 2; out: string }>;
-
-const firstLine = (error: unknown): string => (error instanceof Error ? error.message : String(error)).split("\n")[0];
+const firstLine = (error: unknown): string => (Error.isError(error) ? error.message : String(error)).split("\n", 1)[0];
 
 /**
  * The exit code a verdict is: 0 convinced, 1 not convinced, 2 none.
  *
  * @param verdict the reviewer's verdict
  */
-const codeOf = (verdict: LocalVerdict): 0 | 1 | 2 => (verdict === "convinced" ? 0 : verdict === "not convinced" ? 1 : 2);
+const codeOf = (verdict: LocalVerdict): 0 | 1 | 2 => (verdict === "convinced" ? 0 : (verdict === "not convinced" ? 1 : 2));
 
 /**
  * THE REVIEW: the worktree's committed diff against `base` is written beside the run's outcome file, the reviewer is asked about it, and its reply and verdict are recorded for this tree at
@@ -46,66 +26,71 @@ const codeOf = (verdict: LocalVerdict): 0 | 1 | 2 => (verdict === "convinced" ? 
  * The reviewer is the one the M2 eval asks, and it changes nothing in the worker's tree and posts nothing. A diff with no pull request has no head for the atomic reviewer plugin to review, so only that reviewer's skill and model carry over.
  * The diff is three dots, `base...HEAD`, as the board's reviewer reads a pull request, so a stacked pull request names its base with `--base` and the work below it is not reviewed again.
  *
- * @param deps the git, reviewer and paths this review uses
+ * @param dependencies the git, reviewer and paths this review uses
  */
-export async function runLocalReview(deps: LocalReviewDeps): Promise<LocalReviewResult> {
-  const { git, ticketDir } = deps;
-  const base = await localBaseOf(git, deps.baseBranch);
-  const tree = (await git(["rev-parse", "--show-toplevel"])).trim();
-  const head = (await git(["rev-parse", "HEAD"])).trim();
-  const record = { head, base, at: new Date(deps.now()).toISOString() };
-  const written = await diffFileOf(deps, { tree, base, record });
+export async function runLocalReview(dependencies: LocalReviewDependencies): Promise<LocalReviewResult> {
+  const { git, ticketDir: ticketDirectory } = dependencies;
+  const base = await localBaseOf(git, dependencies.baseBranch);
+  const tree = await gitLine(git, ["rev-parse", "--show-toplevel"]);
+  const head = await gitLine(git, ["rev-parse", "HEAD"]);
+  const record = { head, base, at: new Date(dependencies.now()).toISOString() };
+  const written = await diffFileOf(dependencies, { tree, base, record });
   if ("refused" in written) return written.refused;
-  const reply = await askReviewer(deps, { cwd: tree, prompt: localReviewPrompt({ skill: deps.skill, brief: join(ticketDir, BRIEF_FILE), diff: written.diffFile, base, head }) });
-  if ("problem" in reply) return noVerdict(ticketDir, { tree, record, problem: reply.problem });
-  return recordReply(deps, { tree, dir: written.dir, record, reply: reply.text });
+  const reply = await askReviewer(dependencies, { cwd: tree, prompt: localReviewPrompt({ skill: dependencies.skill, brief: join(ticketDirectory, BRIEF_FILE), diff: written.diffFile, base, head }) });
+  if ("problem" in reply) return noVerdict(ticketDirectory, { tree, record, problem: reply.problem });
+  return recordReply(dependencies, { tree, dir: written.dir, record, reply: reply.text });
+}
+
+/**
+ * One line of `git`'s output, trimmed.
+ *
+ * @param git runs `git` in the tree
+ * @param commandArguments the arguments to `git`
+ */
+async function gitLine(git: GitAsync, commandArguments: string[]): Promise<string> {
+  const output = await git(commandArguments);
+  return output.trim();
 }
 
 /**
  * The review's diff, written beside the run's outcome file, or why nothing is reviewed: uncommitted changes, a base that could not be fetched, or an empty diff.
  *
- * @param deps the git and the run's folder
+ * @param dependencies the git and the run's folder
  * @param given the tree, its base and the record of the review
  * @param given.tree the worktree that was reviewed
  * @param given.base the branch the diff is read against
- * @param given.record the head, base and time of the review
- * @param given.record.head the commit that was reviewed
- * @param given.record.base the branch the diff was read against
- * @param given.record.at when the review was made
+ * @param given.record the head that was reviewed, the base the diff was read against, and when the review was made
  */
-async function diffFileOf(deps: LocalReviewDeps, { tree, base, record }: { tree: string; base: string; record: { head: string; base: string; at: string } }): Promise<{ refused: LocalReviewResult } | { dir: string; diffFile: string }> {
-  const { git, ticketDir } = deps;
+async function diffFileOf(dependencies: LocalReviewDependencies, { tree, base, record }: DiffInputs): Promise<DiffOutcome> {
+  const { git, ticketDir: ticketDirectory } = dependencies;
   const uncommitted = await uncommittedWhy(git);
   if (uncommitted !== null) return { refused: nothingReviewed(uncommitted) };
   const unfetched = await fetchBase(git, base);
-  if (unfetched !== null) return { refused: noVerdict(ticketDir, { tree, record, problem: unfetched }) };
+  if (unfetched !== null) return { refused: noVerdict(ticketDirectory, { tree, record, problem: unfetched }) };
   const diff = await git(["diff", `${base}...HEAD`]);
   if (diff.trim() === "") return { refused: nothingReviewed(`nothing to review: ${base}...HEAD is empty`) };
-  return writeDiff(ticketDir, record.head, diff);
+  return writeDiff(ticketDirectory, record.head, diff);
 }
 
-function writeDiff(ticketDir: string, head: string, diff: string): { dir: string; diffFile: string } {
-  const dir = join(ticketDir, LOCAL_REVIEW_DIR);
-  mkdirSync(dir, { recursive: true });
-  const diffFile = join(dir, `${head}.diff`);
+function writeDiff(ticketDirectory: string, head: string, diff: string): WrittenDiff {
+  const directory = join(ticketDirectory, LOCAL_REVIEW_DIR);
+  mkdirSync(directory, { recursive: true });
+  const diffFile = join(directory, `${head}.diff`);
   writeFileSync(diffFile, diff);
-  return { dir, diffFile };
+  return { dir: directory, diffFile };
 }
 
 /**
- * A review with no verdict, for `problem`, recorded in `ticketDir` for `tree` as `record` says, and what the command says of it: the worker says so in the pull request body.
+ * A review with no verdict, for `problem`, recorded in `ticketDirectory` for `tree` as `record` says, and what the command says of it: the worker says so in the pull request body.
  *
- * @param ticketDir the run's folder, where the record goes
+ * @param ticketDirectory the run's folder, where the record goes
  * @param given the review's tree, record and problem
  * @param given.tree the worktree that was reviewed
- * @param given.record the head, base and time of the review
- * @param given.record.head the commit that was reviewed
- * @param given.record.base the branch the diff was read against
- * @param given.record.at when the review was made
+ * @param given.record the head that was reviewed, the base the diff was read against, and when the review was made
  * @param given.problem why there is no verdict
  */
-function noVerdict(ticketDir: string, { tree, record, problem }: { tree: string; record: { head: string; base: string; at: string }; problem: string }): LocalReviewResult {
-  writeLocalReview(join(ticketDir, LOCAL_REVIEW_RECORD_FILE), tree, { ...record, verdict: null, review: null, problem });
+function noVerdict(ticketDirectory: string, { tree, record, problem }: NoVerdictInputs): LocalReviewResult {
+  writeLocalReview(join(ticketDirectory, LOCAL_REVIEW_RECORD_FILE), tree, { ...record, verdict: null, review: null, problem });
   return { code: 2, out: `ticket:review-local: no verdict at ${short(record.head)}: ${problem}. Say so under \`## Local review\` in the pull request body.\n` };
 }
 
@@ -114,7 +99,7 @@ function noVerdict(ticketDir: string, { tree, record, problem }: { tree: string;
  *
  * @param base the `origin/<branch>` the diff is read against
  */
-export const fetchBaseArgs = (base: string): string[] => {
+export const fetchBaseArguments = (base: string): string[] => {
   const branch = base.replace(/^origin\//, "");
   return ["fetch", "--quiet", "origin", `+refs/heads/${branch}:refs/remotes/${base}`];
 };
@@ -127,9 +112,9 @@ export const fetchBaseArgs = (base: string): string[] => {
  * @param git the worktree's asynchronous `git`
  * @param base the `origin/<branch>` the diff is read against
  */
-async function fetchBase(git: LocalReviewDeps["git"], base: string): Promise<string | null> {
+async function fetchBase(git: LocalReviewDependencies["git"], base: string): Promise<string | null> {
   try {
-    await git(fetchBaseArgs(base));
+    await git(fetchBaseArguments(base));
     return null;
   } catch (error) {
     return `${base} could not be fetched, so the diff against it may hold work that is not this change's: ${firstLine(error)}`;
@@ -142,8 +127,9 @@ async function fetchBase(git: LocalReviewDeps["git"], base: string): Promise<str
  *
  * @param git the worktree's asynchronous `git`
  */
-async function uncommittedWhy(git: LocalReviewDeps["git"]): Promise<string | null> {
-  return (await git(["status", "--porcelain", "--untracked-files=no"])).trim() === "" ? null
+async function uncommittedWhy(git: LocalReviewDependencies["git"]): Promise<string | null> {
+  const status = await git(["status", "--porcelain", "--untracked-files=no"]);
+  return status.trim() === "" ? null
     : "this worktree has uncommitted changes to tracked files. Commit them first: the review is recorded against a commit, and pr:open checks that commit";
 }
 
@@ -162,12 +148,12 @@ const nothingReviewed = (why: string): LocalReviewResult => ({ code: 2, out: `ti
  * @param git the worktree's asynchronous `git`
  * @param named the branch `--base` names, or null for the repository's default
  */
-export async function localBaseOf(git: LocalReviewDeps["git"], named: string | null): Promise<string> {
+export async function localBaseOf(git: LocalReviewDependencies["git"], named: string | null): Promise<string> {
   if (named !== null) return baseFrom(named, null);
   return baseFromOriginHead(git);
 }
 
-async function baseFromOriginHead(git: LocalReviewDeps["git"]): Promise<string> {
+async function baseFromOriginHead(git: LocalReviewDependencies["git"]): Promise<string> {
   try {
     return baseFrom(null, await git(ORIGIN_HEAD_ARGS));
   } catch {
@@ -185,7 +171,7 @@ async function baseFromOriginHead(git: LocalReviewDeps["git"]): Promise<string> 
  * @param given.base the branch the diff is read against
  * @param given.head the worker's commit that is reviewed
  */
-export function localReviewPrompt({ skill, brief, diff, base, head }: { skill: string; brief: string; diff: string; base: string; head: string }): string {
+export function localReviewPrompt({ skill, brief, diff, base, head }: ReviewPromptInputs): string {
   return [
     `Review a worker's change before its pull request is opened, by the review method in ${skill} (the \`row-review\` skill). No pull request exists yet: post nothing, run no \`gh\` command and change nothing.`,
     `- The ticket it is for: the \`## The ticket\` section of ${brief}, with the acceptance criteria and Decisions it states, and the plan files that file lists, are the spec. The rest of that file is the worker's own instructions, not the spec.`,
@@ -200,14 +186,14 @@ export function localReviewPrompt({ skill, brief, diff, base, head }: { skill: s
 /**
  * The reviewer's reply, or why it could not run: a failure is a record of its own, not a crash of the command.
  *
- * @param deps the reviewer and its model and effort
+ * @param dependencies the reviewer and its model and effort
  * @param given the tree the reviewer works in and its prompt
  * @param given.cwd the worktree the reviewer works in
  * @param given.prompt the review prompt
  */
-async function askReviewer(deps: LocalReviewDeps, { cwd, prompt }: { cwd: string; prompt: string }): Promise<{ text: string } | { problem: string }> {
+async function askReviewer(dependencies: LocalReviewDependencies, { cwd, prompt }: ReviewerAsk): Promise<ReviewerAnswer> {
   try {
-    return { text: await deps.review({ cwd, prompt, model: deps.model, effort: deps.effort }) };
+    return { text: await dependencies.review({ cwd, prompt, model: dependencies.model, effort: dependencies.effort }) };
   } catch (error) {
     return { problem: `the reviewer could not run: ${firstLine(error)}` };
   }
@@ -216,21 +202,18 @@ async function askReviewer(deps: LocalReviewDeps, { cwd, prompt }: { cwd: string
 /**
  * The reply kept beside the outcome file, its verdict recorded for this tree at this commit, and what the command says.
  *
- * @param deps the verdict reader and the run's folder
+ * @param dependencies the verdict reader and the run's folder
  * @param given the tree, its folder, the record and the reviewer's reply
  * @param given.tree the worktree that was reviewed
  * @param given.dir the folder beside the outcome file, where the reply goes
- * @param given.record the head, base and time of the review
- * @param given.record.head the commit that was reviewed
- * @param given.record.base the branch the diff was read against
- * @param given.record.at when the review was made
+ * @param given.record the head that was reviewed, the base the diff was read against, and when the review was made
  * @param given.reply the reviewer's reply
  */
-function recordReply(deps: LocalReviewDeps, { tree, dir, record, reply }: { tree: string; dir: string; record: { head: string; base: string; at: string }; reply: string }): LocalReviewResult {
+function recordReply(dependencies: LocalReviewDependencies, { tree, dir, record, reply }: ReplyInputs): LocalReviewResult {
   const { head, base } = record;
   const replyFile = join(dir, `${head}.md`);
   writeFileSync(replyFile, reply);
-  const verdict = deps.verdictOf(reply);
-  writeLocalReview(join(deps.ticketDir, LOCAL_REVIEW_RECORD_FILE), tree, { ...record, verdict, review: replyFile, ...(verdict === null ? { problem: "the reply has no verdict line" } : {}) });
+  const verdict = dependencies.verdictOf(reply);
+  writeLocalReview(join(dependencies.ticketDir, LOCAL_REVIEW_RECORD_FILE), tree, { ...record, verdict, review: replyFile, ...(verdict === null ? { problem: "the reply has no verdict line" } : {}) });
   return { code: codeOf(verdict), out: `${reply.trimEnd()}\n\nticket:review-local: ${verdict ?? "no verdict"} at ${short(head)} (${base}...HEAD); the review is kept at ${replyFile}.\n` };
 }

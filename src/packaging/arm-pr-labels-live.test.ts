@@ -12,6 +12,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { LIVE_SESSIONS, RETIRED_SESSIONS, isLiveSession } from "../pulls/arm-pr.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { GitHubLabel } from "./arm-pr-labels-live.types.ts";
 
 /**
  * The finite lists are the only source here: a family label comes and goes with its process, so `every classified label exists` cannot hold of an unbounded set.
@@ -23,7 +25,7 @@ const classifiedLabels = () => new Set([...LIVE_SESSIONS, ...RETIRED_SESSIONS].m
  * @param labels the label names to check, each with its session: prefix
  */
 const unclassifiedLabels = (labels: string[]) => labels
-  .filter((label) => !classifiedLabels().has(label) && !isLiveSession(label.slice("session:".length))).sort();
+  .filter((label) => !classifiedLabels().has(label) && !isLiveSession(label.slice("session:".length))).toSorted(compareCodeUnits);
 
 test("#2403: a generated family label is classified, a non-canonical spelling and a stranger are not", () => {
   assert.deepEqual(unclassifiedLabels(["session:worker-9", "session:worker-12", "session:worker-09",
@@ -38,7 +40,7 @@ const existingSessionLabels = (): string[] | undefined => {
     return JSON.parse(execFileSync("gh",
       ["label", "list", "--repo", "a11ign/a11ign", "--limit", "200", "--json", "name"],
       { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }))
-      .map((label: { name: string }) => label.name).filter((n: string) => n.startsWith("session:"));
+      .map((label: GitHubLabel) => label.name).filter((n: string) => n.startsWith("session:"));
   } catch {
     return undefined;
   }
@@ -63,7 +65,7 @@ test("#1000: every `session:*` label that EXISTS is classified -- asked of GitHu
   assert.deepEqual(unclassified, [],
     `these \`session:*\` labels exist and are neither live nor retired: ${unclassified.join(", ")}. A new `
     + "session must be added to LIVE_SESSIONS in arm-pr.ts, or arm-pr will refuse every row it claims.");
-  const missing = [...classified].filter((label) => !labels.includes(label)).sort();
+  const missing = [...classified].filter((label) => !labels.includes(label)).toSorted(compareCodeUnits);
   assert.deepEqual(missing, [],
     `these are classified in arm-pr.ts and no longer exist as labels: ${missing.join(", ")}`);
 });

@@ -1,7 +1,5 @@
 /** The reads the GitHub code host answers, every one through the asynchronous runner. They answer `null` for "could not ask", never for "there is none". */
-import { guardedExecAsync } from "../checks/doctor-gh.ts";
-import { asyncGhRunner } from "../gh.ts";
-import type { CodeHost } from "../../../src/plugins/contracts/code-host.ts";
+import type { CodeHost } from "../../../src/plugins/contracts/code-host.types.ts";
 import { readCiRunAsync, readRunArtifactsAsync } from "../workflow-runs/ci-run.ts";
 import { readBranchCi } from "../workflow-runs/ci-spend.ts";
 import { readCheckLogAsync } from "../checks/check-runs.ts";
@@ -12,7 +10,6 @@ import { readClosedWorkAsync, readOpenWorkAsync } from "../closed-work.ts";
 import { readPullMerge } from "../pulls/pull-merge.ts";
 import { readPullRecord } from "../pulls/pull-record.ts";
 import { readApprovedUnqueued } from "../pulls/unqueued/unqueued.ts";
-import { readRepoPathAsync } from "../repository/repo-file.ts";
 import { readMergeFlowAsync } from "../merge-flow/merge-flow.ts";
 import { readQueuedHead, readQueueFailureAsync } from "../merge-flow/merge-queue.ts";
 import { mergedPullReads } from "../pulls/merged-findings.ts";
@@ -29,8 +26,11 @@ import { createArtifactFilesReader, readArtifactFile } from "../workflow-runs/ar
 import { recentWorkflowRuns } from "../workflow-runs/workflow-runs.ts";
 import { readWorkflowStanding } from "../workflow-runs/workflow-standing.ts";
 import { createStackSettleReader } from "../stack/stack-settles.ts";
-import type { AsyncGh } from "../gh.ts";
 import type { HostSeams } from "./code-host-seams.ts";
+import { readRepositoryPathAsync } from "../repository/repository-file.ts";
+import type { AsyncGh } from "../index.types.ts";
+import { guardedExecAsync } from "../checks/doctor-gh.ts";
+import { asyncGhRunner } from "../gh.ts";
 
 /**
  * The reads of one pull request the board's sweeps make, and of the account they are made as.
@@ -97,7 +97,7 @@ export function repositoryReadsOf({ deps, ghAsync }: HostSeams) {
     readQueueFailure: (url, groupCommit) => readQueueFailureAsync(url, groupCommit, ghAsync),
     readDefaultBranchRed: (repository) => readDefaultBranchRedAsync(repository, ghAsync, deps.policy),
     readMergeFlow: (repository) => readMergeFlowAsync(repository, ghAsync),
-    readRepoPath: (repository, path, ref) => readRepoPathAsync({ repository, path, ref }, ghAsync),
+    readRepoPath: (repository, path, ref) => readRepositoryPathAsync({ repository, path, ref }, ghAsync),
     canPushTo: (repository, from) => canPushTo(repository, from, deps.execAsync),
     stackMergeFactsOf: (url) => stackMergeFactsOfAsync(url, ghAsync),
     readStackSettles: createStackSettleReader(ghAsync),
@@ -109,18 +109,18 @@ export function repositoryReadsOf({ deps, ghAsync }: HostSeams) {
  * @param seams what the operations are made over
  * @param seams.deps the plugin's dependencies, counting their calls
  * @param seams.ghAsync the runner that does not hold the process still
- * @param listingDir the workers' `gh` folder, which the doctor's read runs as
+ * @param listingDirectory the workers' `gh` folder, which the doctor's read runs as
  */
-export function nameReadsOf({ deps, ghAsync }: HostSeams, listingDir: string | undefined) {
+export function nameReadsOf({ deps, ghAsync }: HostSeams, listingDirectory: string | undefined) {
   return {
     currentRepositoryName: (repository) => currentRepositoryName(repository, ghAsync),
-    readRepositoryName: (repository) => readRepositoryName(repository, nameGh(deps, listingDir)),
+    readRepositoryName: (repository) => readRepositoryName(repository, nameGh(deps, listingDirectory)),
   } satisfies Partial<CodeHost>;
 }
 
-/** The `gh` of one of the doctor's name reads over `deps` (HEY-75): guarded, so it is never sent with no token, and as the account in `dir` where one is named. */
-const nameGh = (deps: HostSeams["deps"], dir: string | undefined): AsyncGh =>
-  asyncGhRunner({ execAsync: guardedExecAsync(deps), outside: deps.outside }, dir === undefined ? {} : { GH_CONFIG_DIR: dir });
+/** The `gh` of one of the doctor's name reads over `dependencies` (HEY-75): guarded, so it is never sent with no token, and as the account in `directory` where one is named. */
+const nameGh = (dependencies: HostSeams["deps"], directory: string | undefined): AsyncGh =>
+  asyncGhRunner({ execAsync: guardedExecAsync(dependencies), outside: dependencies.outside }, { environment: directory === undefined ? {} : { GH_CONFIG_DIR: directory } });
 
 /**
  * The reads of workflow runs and what they made.

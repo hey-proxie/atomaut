@@ -1,9 +1,7 @@
 // @ts-check
-import { type SchemaEntry } from "../ticket-mode/config-schema/config-schema.ts";
+import type { SchemaEntry } from "../ticket-mode/config-schema/config-schema.types.ts";
 import { EVAL_SWITCHES } from "./worker.ts";
-
-/** A key named for a run: its dotted name in the host file and whether it is on. */
-export type KeySetting = Readonly<{ name: string; on: boolean }>;
+import type { KeySetting } from "./key.types.ts";
 
 /**
  * The switches a run may set: the host file's entries marked `switch` that the eval hands its worker. PURE.
@@ -40,13 +38,24 @@ export function withKey(hostText: string, key: KeySetting): string {
   const host: unknown = JSON.parse(hostText);
   if (!isObject(host)) throw new Error("the host file is not a JSON object");
   const parts = key.name.split(".");
-  let at: Record<string, unknown> = host;
-  for (const [index, part] of parts.slice(0, -1).entries()) {
-    at[part] ??= {};
-    at = requireObject(at[part], `${parts.slice(0, index + 1).join(".")} in the host file is not an object, so ${key.name} cannot be set`);
-  }
-  at[parts[parts.length - 1]] = key.on;
+  const holder = openPath(host, parts.slice(0, -1), key.name);
+  holder[parts.at(-1) ?? ""] = key.on;
   return JSON.stringify(host);
+}
+
+/**
+ * The object at the end of `ancestors`, made where the path has none. THROWS when a part on the way is not an object.
+ * @param host the host file's object, which the path is made in
+ * @param ancestors the parts of the key's path before its last
+ * @param keyName the key's name, for the refusal
+ */
+function openPath(host: Record<string, unknown>, ancestors: readonly string[], keyName: string): Record<string, unknown> {
+  let at = host;
+  for (const [index, part] of ancestors.entries()) {
+    at[part] ??= {};
+    at = requireObject(at[part], `${ancestors.slice(0, index + 1).join(".")} in the host file is not an object, so ${keyName} cannot be set`);
+  }
+  return at;
 }
 
 /** `value` when it is an object. THROWS `refusal` when it is not. PURE. */

@@ -1,13 +1,8 @@
 /**
  * Test support: a clone held as plain data, answering `CloneGit`. `clone-git.e2e.test.ts` runs one list of cases against this and the real adapter, so it cannot drift from git.
  */
-import type { CloneGit } from "./clone-git.ts";
-
-/** Commits by sha with their parents, inserted parents first (which is the order `commitsBetween` answers in), and tags by the commit they name. */
-export type MemoryHistory = { commits: Map<string, string[]>; tags: Map<string, string> };
-
-/** `origin` is what a fetch brings, none for a clone with no `origin`; a `broken` clone answers no question at all. */
-export type MemoryCloneState = MemoryHistory & { origin?: MemoryHistory; broken?: boolean; fetches: string[] };
+import type { CloneGit } from "./clone-git.types.ts";
+import type { MemoryCloneState, MemoryHistory } from "./clone-git-memory.types.ts";
 
 /**
  * A straight line of history, each commit the parent of the next, with no tags.
@@ -56,7 +51,7 @@ function visit(state: MemoryCloneState, todo: string[], found: Set<string>): voi
 
 function between(state: MemoryCloneState, base: string, head: string): string[] {
   const [excluded, included] = [reachable(state, base), reachable(state, head)];
-  return [...state.commits.keys()].filter((commit) => included.has(commit) && !excluded.has(commit));
+  return state.commits.keys().filter((commit) => included.has(commit) && !excluded.has(commit)).toArray();
 }
 
 function fetchFromOrigin(state: MemoryCloneState): void {

@@ -54,7 +54,8 @@ test("HEY-297: a file held only by a reservation is named with the run that rese
 });
 
 test("HEY-297: a run that also waits on a ticket is not offered Start anyway: the act says to wait for the ticket", () => {
-  const [item] = queueHeldItems(queueOf([holder, onFile("HEY-280", 10, { blockers: blocked("x", "HEY-99").blockers })]), idle(11));
+  const blockers = blocked("x", "HEY-99").blockers;
+  const [item] = queueHeldItems(queueOf([holder, onFile("HEY-280", 10, { blockers })]), idle(11));
   assert.equal(item.act, "no board action: wait for HEY-99");
 });
 

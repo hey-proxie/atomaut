@@ -1,0 +1,22 @@
+import type { ShellCommand } from "./shell-script.types.ts";
+
+/** One `git`, `gh` or `pr:open` call: its subcommand, the words after it, and the directory changes it runs under, each `cd` before it and then its own `-C`s. A `remote` one runs on another machine. */
+export type Call = Readonly<{ program: "git" | "gh" | "pr:open"; subcommand: string; args: readonly string[]; options?: readonly string[]; moves: readonly string[]; remote: boolean; fed?: boolean }>;
+
+/** One `gh pr ready` call: the pull requests its words name, every option it is given, and whether `xargs` or `parallel` may give it more words. */
+export type ReadyCall = Readonly<{ operands: readonly string[]; options: readonly string[]; fed: boolean }>;
+
+/** Where a script runs: the directory changes before it, which a `cd` in it adds to, and whether that is another machine. */
+export type Scope = { moves: string[]; remote: boolean; fed: boolean; mayRead: () => boolean; follower: Follower };
+
+/** What is told as the reader goes: each command it comes to, with those before it in its pipe, each text it reads as a script, and that it gave up on one. */
+export type Follower = Readonly<{ command: (command: ShellCommand, upstream: () => readonly ShellCommand[]) => void; script: (text: string) => void; gaveUp: () => void }>;
+
+/** One push a command makes: the directory it runs in, undefined when that cannot be told, and whether the command commits before it. */
+export type Push = Readonly<{ directory: string | undefined; afterCommit: boolean }>;
+
+/** Where a step of a script stands: the scopes it is in, and the shell further down a pipe that may read what it writes. */
+export type Place = Readonly<{ scopes: Scope[]; reader: ShellCommand | undefined; upstream: () => readonly ShellCommand[] }>;
+
+/** A function that answers true as many times as its budget allows, and false from then on. */
+export type Budget = () => boolean;

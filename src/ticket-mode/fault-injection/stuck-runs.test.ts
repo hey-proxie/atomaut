@@ -6,7 +6,8 @@ import { fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { enqueue, replace, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { logEvent } from "../queue/run-log.ts";
-import { eventLine, isStuck, report, verdicts, type ScenarioResult } from "./stuck-runs.ts";
+import { eventLine, isStuck, report, verdicts } from "./stuck-runs.ts";
+import type { ScenarioResult } from "./stuck-runs.types.ts";
 
 const NOW = Date.UTC(2026, 10, 1, 12, 0, 0);
 const queued = (...keys: string[]): Queue => enqueue(emptyQueue(3), keys.map((key) => fakeTicket(key)), { choice: { model: "sonnet", effort: "high" }, now: NOW });

@@ -6,88 +6,64 @@ import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { REPO } from "./project/project-identity.ts";
-import { sandboxGitEnv } from "./lib/git-env.ts";
+import { sandboxGitEnvironment } from "./lib/git-environment.ts";
 import { rows } from "./plugins/rows.ts";
-import type { BranchedPullState, PullState } from "./plugins/contracts/code-host-rows-facts.ts";
+import type { BranchedPullState, PullState } from "./plugins/contracts/code-host-rows-facts.types.ts";
 import { regionPathsFromBody, declaredRegionFiles, declaresNoCommit } from "./specs/region-paths.ts";
 import { BLOCKED_LABEL } from "./project/project-vocabulary.ts";
 import { EXIT, contendedVerdict, examinedNothing, finishedRowVerdict, lookupFailedVerdict, obstructionLines, startableLines } from "./row-reachability/verdict-lines.ts";
+import type { ExaminedInput, ExecFailure, GitDependencies, GitRunner, HeldRegion, HeldRegionCheck, HeldRegionsCheck, RefState, RefStateReader, StartabilityFacts, StateOnly, SubjectMissing, SubjectReaders, SubjectsCheck, Verdict } from "./row-reachability.types.ts";
 
-const git: (args: string[]) => string = (args): string => execFileSync("git", args,
-  { encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] });
-
+const git: GitRunner = (arguments_) => execFileSync("git", arguments_,
+  { encoding: "utf8", env: sandboxGitEnvironment(), stdio: ["ignore", "pipe", "pipe"] });
 
 /**
  * IDENTIFIERS THE ROW IS ABOUT — the subject, as opposed to the region.
  *
- * A row names its subject in backticks: `dirOnOriginMain`, `RULE_CRITERIA`, `stalenessReason`. Only
+ * A row names its subject in backticks: `directoryOnOriginMain`, `RULE_CRITERIA`, `stalenessReason`. Only
  * multi-word-cased tokens are taken (camelCase or SCREAMING_SNAKE), because a lowercase backticked word
  * is far more often prose (`ready`, `main`, `git show`) than a symbol, and a check that treats every
  * quoted word as a subject reports every row blocked and is then ignored.
  */
 const SYMBOL_IN_PROSE = /`([a-z][A-Za-z0-9]*[A-Z][A-Za-z0-9]*|[A-Z][A-Z0-9]+_[A-Z0-9_]+)`/g;
 
-const unique: (values: string[]) => string[] = (values): string[] => [...new Set(values)];
-
 /**
  * ONE LISTING, NOT ONE CALL PER REF — with a per-ref fallback so a truncated page cannot lie.
  *
  * The region half can name a dozen branches for one file (`ci.yml` currently has six), and a `gh` call
  * each would make the tool slow enough that people stop running it before dispatching, which is the
- * failure `row-claim` exists to prevent. So the map is built once.
+ * failure `row-claim` exists to prevent. So the map is built once, on the first ref that needs it.
  *
  * BUT A BOUNDED LISTING IS THE DEFECT THIS SESSION HAS CORRECTED MOST: a page that stops short would
  * report a real PR as `no PR`, which is the *worse* direction here — it turns "wait for it" into
  * "nobody is coming". So a ref MISSING from the map is not answered from the map; it falls through to
  * the authoritative per-ref query. Truncation then costs an extra call and never a wrong answer.
  */
-let prMap: Map<string, string[]> | undefined;
 
-/**
- * Whether path exists on origin/main. cat-file returns 128 for both a missing path and a missing revision, so the revision is proved readable first, and only then does a failure mean the path is absent. Without that, a checkout whose origin/main is missing reports every declared path as absent, which reads as "none of this row's Region has landed".
- *
- * @param path the repository path to look for
- * @param deps the git runner, injected by a test
- * @param deps.run the git runner, injected by a test
- */
-export const onMain = (path: string, deps?: { run?: (args: string[]) => string; }): boolean => {
-  assertOriginMainReadable(deps);
-  return blobExistsOnMain(path, deps);
-};
-
-function blobExistsOnMain(path: string, deps?: { run?: (args: string[]) => string; }): boolean {
-  try {
-    (deps?.run ?? git)(["cat-file", "-e", `origin/main:${path}`]);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/** Proved once per process: the ref either resolves here or nothing below can ask. */
-let originMainProved: boolean | null = null;
-
-/**
- * Throws so main()'s CANNOT_ASK path reports it, rather than every path reading as absent. The memo is only for the real git: an injected runner must neither read nor fill it, or the first real call would prove the ref for every later injected one, and a test of this could not fail.
- *
- * @param deps the git runner, injected by a test; without it the real git runs
- * @param deps.run the git runner a test injects
- */
-function assertOriginMainReadable({ run }: { run?: (args: string[]) => string; } = ({} as { run?: (args: string[]) => string })) {
-  if (run) { run(["rev-parse", "--verify", "--quiet", "origin/main^{commit}"]); return; }
-  if (originMainProved) return;
-  git(["rev-parse", "--verify", "--quiet", "origin/main^{commit}"]);
-  originMainProved = true;
-}
+/** The refs this process has already proved readable, so the proof is paid once. */
+const provedRefs = new Set<string>();
 
 /**
  * Exported so a test can drive the failure: onMain is the production caller and holds the call site, while this holds the function.
  *
- * @param deps the git runner, injected by a test
- * @param deps.run the git runner a test injects, which throws to drive the failure
+ * @param dependencies the git runner, injected by a test
+ * @param dependencies.run the git runner a test injects, which throws to drive the failure
  */
-export function proveOriginMainReadable(deps?: { run?: (args: string[]) => string; }): void {
-  assertOriginMainReadable(deps);
+export function proveOriginMainReadable(dependencies?: GitDependencies): void {
+  assertOriginMainReadable(dependencies);
+}
+
+/**
+ * Throws so main()'s CANNOT_ASK path reports it, rather than every path reading as absent. The memo is only for the real git: an injected runner must neither read nor fill it, or the first real call would prove the ref for every later injected one, and a test of this could not fail.
+ *
+ * @param dependencies the git runner, injected by a test; without it the real git runs
+ * @param dependencies.run the git runner a test injects
+ */
+function assertOriginMainReadable({ run }: GitDependencies = {}) {
+  if (run) { run(["rev-parse", "--verify", "--quiet", "origin/main^{commit}"]); return; }
+  if (provedRefs.has("origin/main")) return;
+  git(["rev-parse", "--verify", "--quiet", "origin/main^{commit}"]);
+  provedRefs.add("origin/main");
 }
 
 /**
@@ -110,13 +86,13 @@ function exitWithUsage(): void {
   process.exit(EXIT.CANNOT_ASK);
 }
 
-function printVerdict(verdict: { code: number; lines: string[]; }): void {
+function printVerdict(verdict: Verdict): void {
   const write = verdict.code === EXIT.STARTABLE ? console.log : console.error;
   for (const line of verdict.lines) write(line);
   process.exit(verdict.code);
 }
 
-function verdictOf(row: number): { code: number; lines: string[]; } {
+function verdictOf(row: number): Verdict {
   try {
     return startability(facts(row));
   } catch (error) {
@@ -124,7 +100,7 @@ function verdictOf(row: number): { code: number; lines: string[]; } {
   }
 }
 
-function unreadableVerdict(row: number, error: unknown): { code: number; lines: string[]; } {
+function unreadableVerdict(row: number, error: unknown): Verdict {
   const verdict = startability({ row, subjectsMissing: null, heldRegions: null,
     examined: { paths: 0, symbols: 0 } });
   verdict.lines.push(`  ${String(error).slice(0, 200)}`);
@@ -145,25 +121,20 @@ function facts(row: number) {
   return { row, blockedLabel, state, closedAt, ...subjectAndRegionFacts(body) };
 }
 
-type SubjectReaders = {
-  run?: (args: string[]) => string; refs?: () => string[]; state?: (ref: string) => string;
-  regionFiles?: (body: string) => string[] | null;
-};
-
 /**
  * The git-side half of the facts, given the row's body so a test can pass a real body without a live fetch. The check asks whether the row's subject exists on main, not whether anyone else is editing its files: a subject missing from main scores clear to a naive check. A symbol absent from main but present on another ref means the subject has not landed. Prose paths (.md) are not searched for symbols, since a README has none, but they stay counted: dropping them silently told a docs row it named no source path. The declared region answers the contention question, since it is what the row intends to change, while the subject is searched tree-wide on purpose. The extraction lives in region-paths.ts, a leaf module, so row-claim/file-overlap-rule.ts reads the same one without importing this file, whose cli-flags import fails before pnpm install. The ref count travels with the verdict, since an empty ref list proves nothing. The PR state comes from the injected stateOf, so a test that passes it never spawns gh.
  *
  * @param body the row's body
- * @param deps injected so a test can drive the whole walk over a synthetic repository, not only the extraction
- * @param deps.run the git runner
- * @param deps.refs the unmerged remote refs
- * @param deps.state the PR state of a ref
- * @param deps.regionFiles the declared region files of the body
+ * @param dependencies injected so a test can drive the whole walk over a synthetic repository, not only the extraction
+ * @param dependencies.run the git runner
+ * @param dependencies.refs the unmerged remote refs
+ * @param dependencies.state the PR state of a ref
+ * @param dependencies.regionFiles the declared region files of the body
  */
-export function subjectAndRegionFacts(body: string, deps: SubjectReaders = {}) {
-  const { run = git, refs: refsOf = unmergedRefs, state: stateOf = prState, regionFiles = declaredRegionFiles } = deps;
+export function subjectAndRegionFacts(body: string, dependencies: SubjectReaders = {}) {
+  const { run = git, refs: refsOf = unmergedRefs, state: stateOf = prStateReader(), regionFiles = declaredRegionFiles } = dependencies;
   const named = regionPathsFromBody(body);
-  const symbols = unique([...body.matchAll(SYMBOL_IN_PROSE)].map((m) => m[1]));
+  const symbols = unique(body.matchAll(SYMBOL_IN_PROSE).map((m) => m[1]).toArray());
   const declared = regionFiles(body);
   const refs = refsOf();
   const present = (declared ?? []).filter((path) => onMain(path, { run }));
@@ -172,19 +143,41 @@ export function subjectAndRegionFacts(body: string, deps: SubjectReaders = {}) {
   return { subjectsMissing, heldRegions, examined: examinedOf({ body, named, symbols, declared, refs }) };
 }
 
-function examinedOf({ body, named, symbols, declared, refs }: {
-  body: string; named: string[]; symbols: string[]; declared: string[] | null; refs: string[];
-}) {
+/**
+ * Whether path exists on origin/main. cat-file returns 128 for both a missing path and a missing revision, so the revision is proved readable first, and only then does a failure mean the path is absent. Without that, a checkout whose origin/main is missing reports every declared path as absent, which reads as "none of this row's Region has landed".
+ *
+ * @param path the repository path to look for
+ * @param dependencies the git runner, injected by a test
+ * @param dependencies.run the git runner, injected by a test
+ */
+export function onMain(path: string, dependencies?: GitDependencies): boolean {
+  assertOriginMainReadable(dependencies);
+  return isBlobOnMain(path, dependencies);
+}
+
+function isBlobOnMain(path: string, dependencies?: GitDependencies): boolean {
+  try {
+    (dependencies?.run ?? git)(["cat-file", "-e", `origin/main:${path}`]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** @param values the strings @returns the strings without repeats, in their first order */
+function unique(values: string[]): string[] {
+  return [...new Set(values)];
+}
+
+function examinedOf({ body, named, symbols, declared, refs }: ExaminedInput) {
   const paths = named.filter((path) => !path.endsWith(".md"));
   const prose = named.filter((path) => path.endsWith(".md"));
   return { paths: paths.length, symbols: symbols.length, prose: prose.length, refs: refs.length,
     region: declared === null ? null : declared.length, declaredNoCommit: declaresNoCommit(body) };
 }
 
-function subjectsNotOnMain({ symbols, refs, run, stateOf }: {
-  symbols: string[]; refs: string[]; run: (args: string[]) => string; stateOf: (ref: string) => string;
-}) {
-  const subjectsMissing = [];
+function subjectsNotOnMain({ symbols, refs, run, stateOf }: SubjectsCheck): SubjectMissing[] {
+  const subjectsMissing: SubjectMissing[] = [];
   for (const name of symbols) {
     const missing = subjectNotOnMain(name, refs, { run, stateOf });
     if (missing) subjectsMissing.push(missing);
@@ -192,9 +185,7 @@ function subjectsNotOnMain({ symbols, refs, run, stateOf }: {
   return subjectsMissing;
 }
 
-function subjectNotOnMain(name: string, refs: string[], { run, stateOf }: {
-  run: (args: string[]) => string; stateOf: (ref: string) => string;
-}) {
+function subjectNotOnMain(name: string, refs: string[], { run, stateOf }: Omit<SubjectsCheck, "symbols" | "refs">): SubjectMissing | null {
   if (symbolOnMain(name, { run })) return null;
   const carriers = unique(refsCarryingSymbol(name, refs, { run }));
   if (carriers.length === 0) return null;
@@ -214,10 +205,10 @@ function subjectNotOnMain(name: string, refs: string[], { run, stateOf }: {
  *
  * @param symbol the string
  * @param refs the list of string
- * @param [deps] (#1566) as `symbolOnMain`.
- * @param deps.run the function
+ * @param [dependencies] (#1566) as `symbolOnMain`.
+ * @param dependencies.run the function
  */
-export function refsCarryingSymbol(symbol: string, refs: string[], { run = git }: { run?: (args: string[]) => string; } = {}) {
+export function refsCarryingSymbol(symbol: string, refs: string[], { run = git }: GitDependencies = {}) {
   const carrying: string[] = [];
   for (const ref of refs) {
     try {
@@ -231,7 +222,7 @@ export function refsCarryingSymbol(symbol: string, refs: string[], { run = git }
 }
 
 function rethrowIfUnreadable(error: unknown): void {
-  if ((error as { status?: number }).status !== 1) throw error;
+  if ((error as ExecFailure).status !== 1) throw error;
 }
 
 /**
@@ -249,16 +240,16 @@ function rethrowIfUnreadable(error: unknown): void {
  * (128 for an unreadable revision, say) is a genuine failure and must reach `main()`'s CANNOT_ASK path
  * rather than being read as "not on main".
  * @param name the string
- * @param [deps] (#1566) the same git runner `subjectAndRegionFacts` injects,
+ * @param [dependencies] (#1566) the same git runner `subjectAndRegionFacts` injects,
  *   so the subject half can be driven over a synthetic repository instead of this checkout's `origin/main`.
- * @param deps.run the function
+ * @param dependencies.run the function
  */
-export function symbolOnMain(name: string, { run = git }: { run?: (args: string[]) => string; } = {}) {
+export function symbolOnMain(name: string, { run = git }: GitDependencies = {}) {
   try {
     run(["grep", "-q", "-F", "-e", name, "origin/main"]);
     return true;
   } catch (error) {
-    if ((error as { status?: number }).status === 1) return false;
+    if ((error as ExecFailure).status === 1) return false;
     throw error;
   }
 }
@@ -280,13 +271,19 @@ function unmergedRefs() {
 /**
  * The PR state of a ref. A closed PR means nobody is coming and an open one means wait, so the state is reported rather than a bare blocked. Nothing links a branch to the row that replaced it except prose, and inferring that link would be the coarse guess this tool avoids, so the reader draws the line. A ref with no PR is not an error, and an unreadable answer says so rather than implying none.
  *
- * @param ref the remote ref, as origin/<branch>
+ * The listing is read on the first ref that needs it and kept for the rest of this walk, so one run lists the PRs once.
+ *
+ * @returns the reader of the PR state of a remote ref, as origin/<branch>
  */
-function prState(ref: string) {
-  const branch = ref.replace(/^origin\//, "");
-  const known = prStateMap().get(branch);
-  if (known) return known.join(", ");
-  return branchPrState(branch);
+function prStateReader(): RefStateReader {
+  let listing: Map<string, string[]> | undefined;
+  return (ref: string): string => {
+    const branch = ref.replace(/^origin\//, "");
+    listing ??= loadPrStates();
+    const known = listing.get(branch);
+    if (known) return known.join(", ");
+    return branchPrState(branch);
+  };
 }
 
 function branchPrState(branch: string): string {
@@ -300,12 +297,6 @@ function branchPrState(branch: string): string {
 function describePulls(found: PullState[]): string {
   if (found.length === 0) return "no PR";
   return found.map((pr) => `PR #${pr.number} ${pr.state}`).join(", ");
-}
-
-function prStateMap() {
-  if (prMap) return prMap;
-  prMap = loadPrStates();
-  return prMap;
 }
 
 function loadPrStates(): Map<string, string[]> {
@@ -340,11 +331,8 @@ function addPrStates(loaded: Map<string, string[]>, pulls: BranchedPullState[]):
  * @param given.run the git runner
  * @param given.stateOf the PR state of a ref
  */
-function heldRegionsFor({ present, refs, run, stateOf }: {
-        present: string[]; refs: string[]; run: (args: string[]) => string;
-        stateOf: (ref: string) => string;
-    }): { path: string; refs: string[]; openPrs: string[]; }[] {
-  const heldRegions: { path: string; refs: string[]; openPrs: string[]; }[] = [];
+function heldRegionsFor({ present, refs, run, stateOf }: HeldRegionsCheck): HeldRegion[] {
+  const heldRegions: HeldRegion[] = [];
   for (const path of present) {
     const held = heldRegionOf({ path, refs, run, stateOf });
     if (held) heldRegions.push(held);
@@ -352,11 +340,9 @@ function heldRegionsFor({ present, refs, run, stateOf }: {
   return heldRegions;
 }
 
-function heldRegionOf({ path, refs, run, stateOf }: {
-  path: string; refs: string[]; run: (args: string[]) => string; stateOf: (ref: string) => string;
-}) {
-  const holders = refs.filter((ref) => changedUnder(run, [`origin/main...${ref}`], path)
-    && changedUnder(run, ["origin/main", ref], path));
+function heldRegionOf({ path, refs, run, stateOf }: HeldRegionCheck): HeldRegion | null {
+  const holders = refs.filter((ref) => isChangedUnder(run, [`origin/main...${ref}`], path)
+    && isChangedUnder(run, ["origin/main", ref], path));
   const live = holders.map((ref) => ({ ref, state: stateOf(ref) }))
     .filter(({ state }) => !/\bMERGED\b/.test(state));
   if (live.length === 0) return null;
@@ -364,7 +350,7 @@ function heldRegionOf({ path, refs, run, stateOf }: {
     openPrs: live.filter(({ state }) => /\bOPEN\b/.test(state)).map(({ ref }) => ref) };
 }
 
-function changedUnder(run: (args: string[]) => string, range: string[], path: string): boolean {
+function isChangedUnder(run: GitRunner, range: string[], path: string): boolean {
   try {
     return run(["diff", "--numstat", ...range, "--", path]).trim().length > 0;
   } catch { return false; }
@@ -375,7 +361,7 @@ function changedUnder(run: (args: string[]) => string, range: string[], path: st
  *
  * @param live the branches holding a region, each with its PR state
  */
-export function heldRefsSummary(live: { ref: string; state: string; }[]): string[] {
+export function heldRefsSummary(live: RefState[]): string[] {
   const open = live.filter(({ state }) => /\bOPEN\b/.test(state));
   const rest = live.filter(({ state }) => !/\bOPEN\b/.test(state));
   const named = open.map(({ ref, state }) => `${ref} (${state})`);
@@ -384,27 +370,14 @@ export function heldRefsSummary(live: { ref: string; state: string; }[]): string
   return named.length > 0 ? [...named, `and ${tail}`] : [tail];
 }
 
-function mergeCostSummary(rest: { state: string; }[]): string {
+function mergeCostSummary(rest: StateOnly[]): string {
   const closed = rest.filter(({ state }) => /\bCLOSED\b/.test(state)).length;
   const unproposed = rest.length - closed;
-  const parts = [];
+  const parts: string[] = [];
   if (unproposed > 0) parts.push(`${unproposed} with no PR`);
   if (closed > 0) parts.push(`${closed} whose PR is CLOSED`);
   return `${rest.length} branch(es) (${parts.join(", ")}) -- a merge cost, nobody to wait for`;
 }
-
-type StartabilityFacts = {
-  row: number;
-  subjectsMissing: { name: string; refs: string[]; }[] | null;
-  heldRegions: { path: string; refs: string[]; openPrs?: string[]; }[] | null;
-  blockedLabel?: boolean;
-  state?: string | null;
-  closedAt?: string | null;
-  examined: {
-    paths: number; symbols: number; prose?: number; refs?: number;
-    region?: number | null; declaredNoCommit?: boolean;
-  };
-};
 
 /**
  * The verdict from the facts. A null lookup means it failed and is never read as an empty answer. It reports and never refuses a claim: a check that blocks on an inference this coarse gets bypassed and then is not consulted at all. A closed row gets no verdict at all, since a note beside a green light is still a green light. The answer is computed when it is asked and not recorded as a label, because a hand-applied label drifts once its branch merges and then reads as current.
@@ -418,13 +391,13 @@ type StartabilityFacts = {
  * @param checked.state the issue state
  * @param checked.closedAt when the issue closed
  */
-export function startability({ row, subjectsMissing, heldRegions, examined, blockedLabel, state, closedAt }: StartabilityFacts): { code: number; lines: string[]; } {
+export function startability({ row, subjectsMissing, heldRegions, examined, blockedLabel, state, closedAt }: StartabilityFacts): Verdict {
   if (state && state !== "OPEN") return finishedRowVerdict(row, state, closedAt);
   if (subjectsMissing === null || heldRegions === null) return lookupFailedVerdict(row);
   const nothingToCheck = examinedNothing(row, examined);
   if (nothingToCheck) return nothingToCheck;
   const lines = obstructionLines({ blockedLabel, subjectsMissing, heldRegions });
-  if (subjectsMissing.length > 0 || blockedLabel) return { code: EXIT.BLOCKED, lines };
+  if (blockedLabel || subjectsMissing.length > 0) return { code: EXIT.BLOCKED, lines };
   if (heldRegions.length > 0) return { code: EXIT.STARTABLE, lines: [...lines, ...contendedVerdict(row, heldRegions)] };
   return { code: EXIT.STARTABLE, lines: startableLines(row, examined) };
 }

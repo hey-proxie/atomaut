@@ -90,7 +90,7 @@ test("A11-209: the main agent's captured prompt reads the same, with no agent ke
 
 test("A11-209: a subagent's name is kept whatever it is, and a heading without ` from the ... agent` has none", () => {
   const agentOf = (heading: string): string | undefined => {
-    const prompt = readSafetyPrompt(SUBAGENT_RM.replace("Bash command · from the general-purpose agent", heading));
+    const prompt = readSafetyPrompt(SUBAGENT_RM.replace("Bash command · from the general-purpose agent", () => heading));
     assert.equal(prompt?.kind, "safety");
     return prompt?.kind === "safety" ? prompt.agent : undefined;
   };
@@ -143,7 +143,7 @@ test("A11-468: the add-dir trust dialog reads as a trust prompt naming its direc
 test("A11-468: a path the pane wraps is joined, and a path on the heading's own line is read there", () => {
   const wrapped = ADD_DIR_TRUST.replace(` ${ADD_DIR}`, " /home/agent/.local/state/agent-org/\n tickets/A11-467");
   assert.deepEqual(readSafetyPrompt(wrapped), { kind: "trust", dir: ADD_DIR, firstLine: ASKING });
-  const inline = ADD_DIR_TRUST.replace(` Adding a new directory:\n\n ${ADD_DIR}`, ` Moving to a new directory: ${ADD_DIR}`);
+  const inline = ADD_DIR_TRUST.replace(` Adding a new directory:\n\n ${ADD_DIR}`, () => ` Moving to a new directory: ${ADD_DIR}`);
   assert.deepEqual(readSafetyPrompt(inline), { kind: "trust", dir: ADD_DIR, firstLine: ASKING });
 });
 
@@ -162,7 +162,7 @@ test("A11-468: a safety prompt stays one, even when the agent's output above its
 
 test("A11-468: a command, a description, an agent's output or a question that quotes the trust question is not a trust prompt", () => {
   const QUOTED = '"Is this a directory you created or one you trust?"';
-  const grep = readSafetyPrompt(DANGEROUS_RM.replace("rm -f $SC/*.done", `grep -rn ${QUOTED} src`));
+  const grep = readSafetyPrompt(DANGEROUS_RM.replace("rm -f $SC/*.done", () => `grep -rn ${QUOTED} src`));
   assert.equal(grep?.kind, "safety", "a command that quotes it is still declined");
   assert.equal(readSafetyPrompt(MAIN_RM.replace("Delete junk files inside the cap/x scratch folder", `Is this a directory you created or one you trust? check`))?.kind, "safety",
     "a safety prompt is read first, whatever its description says");

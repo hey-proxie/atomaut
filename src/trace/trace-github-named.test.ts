@@ -3,12 +3,14 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { TraceEvent } from "./store.ts";
+import { type TraceEvent } from "./store.ts";
 import { aggregate } from "./aggregate.ts";
 import { budgetedGh, githubEventsOfNamed, githubSummary, meteredGhApi } from "./trace.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
-import { readValidators, saveValidators, type Validators } from "./publish.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { readValidators, saveValidators } from "./publish.ts";
+import type { Validators } from "./conditional-github-reads.types.ts";
 import { at, linesPrintedBy } from "./trace-fixture.ts";
+import type { FakePages, NamedGhOptions, NamedReadOptions } from "./trace-github-named.types.ts";
 
 /**
  * The store held a GitHub record only for the rows that a merged pull request closed, so a wake naming any other subject was unexplained for want of one.
@@ -17,7 +19,7 @@ const NAMED_WEEK = at("2026-09-28T00:00:00Z");
 
 const NAMED_ROW_REPO = "a11ign/a11ign";
 
-const namedWake = (id: string, when: string, key: string): TraceEvent => ({ id, kind: "wake", source: "wake-ledger", at: at(when), session: key.split("/")[0], row: null, pr: null, repo: null, cause: "x", causeKey: key, wakeId: id });
+const namedWake = (id: string, when: string, key: string): TraceEvent => ({ id, kind: "wake", source: "wake-ledger", at: at(when), session: key.split("/", 1)[0], row: null, pr: null, repo: null, cause: "x", causeKey: key, wakeId: id });
 
 /**
  * A repeat: the same key delivered twice, at 11:00 and 11:30 of the 29th unless the times are given.
@@ -33,11 +35,11 @@ const repeated = (key: string, first = "2026-09-29T11:00:00Z", second = "2026-09
  * @param options.timelines the timeline events by path, without the `/timeline` suffix
  * @param options.broken the path fragments that answer with an HTTP error
  */
-function namedGh({ timelines = {}, broken = [] }: { timelines?: Record<string, unknown[]>; broken?: string[]; } = {}) {
+function namedGh({ timelines = {}, broken = [] }: NamedGhOptions = {}) {
   const seen: string[] = [];
-  const gh = (args: string[]) => {
-    seen.push(args[0]);
-    const path = args[0].split("?")[0];
+  const gh = (arguments_: string[]) => {
+    seen.push(arguments_[0]);
+    const path = arguments_[0].split("?", 1)[0];
     if (broken.some((fragment) => path.includes(fragment))) throw new Error(`HTTP 404 ${path}`);
     if (path.endsWith("/timeline")) return timelines[path.replace(/^repos\//, "").replace("/timeline", "")] ?? [];
     return { created_at: "2026-09-29T10:00:00Z", user: { login: "someone" } };
@@ -45,9 +47,26 @@ function namedGh({ timelines = {}, broken = [] }: { timelines?: Record<string, u
   return Object.assign(gh, { seen, rate: { remaining: 4000, resource: "core" } });
 }
 
-const blockedAt = (when: string) => ({ event: "labeled", id: 1, created_at: when, actor: { login: "someone" }, label: { name: "blocked" } });
+/**
+ * A validator that a held copy of a path carries, as stale: it is the copy the reader must not send.
+ * @param etag the validator's etag
+ */
+const stale = (etag: string) => ({ etag, value: ["stale"], used: 1 });
 
-const readNamed = ({ held, gh, since = NAMED_WEEK }: { held: TraceEvent[]; gh: Parameters<typeof githubEventsOfNamed>[0]["gh"]; since?: number; }) => githubEventsOfNamed({ held, since, rowRepo: NAMED_ROW_REPO, gh });
+/**
+ * Orders two values by their text, the order the default sort gives.
+ * @param left the first value
+ * @param right the second value
+ */
+const compareAsText = (left: unknown, right: unknown) => {
+  const [leftText, rightText] = [String(left), String(right)];
+  if (leftText === rightText) return 0;
+  return leftText < rightText ? -1 : 1;
+};
+
+const blockedAt = () => ({ event: "labeled", id: 1, created_at: "2026-09-29T11:10:00Z", actor: { login: "someone" }, label: { name: "blocked" } });
+
+const readNamed = ({ held, gh, since = NAMED_WEEK }: NamedReadOptions) => githubEventsOfNamed({ held, since, rowRepo: NAMED_ROW_REPO, gh });
 
 /**
  * The re-delivered class's repeats of the week of the 28th, as [after a change, unchanged, unexplained].
@@ -66,7 +85,7 @@ const NAMING_WAKES = [...repeated("worker-12/ready-row-unclaimed/row-12"), ...re
 
 test("NAMED (#3688): a wake naming a row no merged pull request closed, or a keyed repository's pull request, has its record read, so its repeat is `after a change` or `unchanged`; a key naming no subject stays `unexplained` and costs nothing", () => {
   assert.deepEqual(splitOf(NAMING_WAKES), [0, 0, 4], "BEFORE: with no record of any of them, every repeat is unexplained");
-  const gh = budgetedGh({ gh: namedGh({ timelines: { "a11ign/a11ign/issues/12": [blockedAt("2026-09-29T11:10:00Z")] } }), budget: 100 });
+  const gh = budgetedGh({ gh: namedGh({ timelines: { "a11ign/a11ign/issues/12": [blockedAt()] } }), budget: 100 });
   const { events, unread, failed } = readNamed({ held: NAMING_WAKES, gh });
   assert.deepEqual([unread, failed], [[], []]);
   assert.deepEqual(events.filter((event) => event.kind === "opened").map((event) => [event.pr, event.repo]), [[5, "agent-org"]], "the pull request of a keyed repository carries its short name, as the merged reading's do");
@@ -89,8 +108,10 @@ test("NAMED (#3688): the budget stops the extra reading as it stops the merged-r
 
 test("NAMED (#3688): a wake before the window names nothing to read", () => {
   const old = repeated("worker-99/ready-row-unclaimed/row-99", "2026-09-20T11:00:00Z", "2026-09-20T11:30:00Z");
-  assert.equal(readNamed({ held: old, gh: budgetedGh({ gh: namedGh(), budget: 10 }) }).events.length, 0, "a wake of the week before is not this window's");
-  assert.equal(readNamed({ held: old, since: at("2026-09-14T00:00:00Z"), gh: budgetedGh({ gh: namedGh(), budget: 10 }) }).events.length > 0, true, "POSITIVE CONTROL: the same wake is read when the window reaches it");
+  const oldGh = budgetedGh({ gh: namedGh(), budget: 10 });
+  assert.equal(readNamed({ held: old, gh: oldGh }).events.length, 0, "a wake of the week before is not this window's");
+  const windowGh = budgetedGh({ gh: namedGh(), budget: 10 });
+  assert.equal(readNamed({ held: old, since: at("2026-09-14T00:00:00Z"), gh: windowGh }).events.length > 0, true, "POSITIVE CONTROL: the same wake is read when the window reaches it");
 });
 
 test("NAMED (#3688): what the store holds as SETTLED costs no call, and an OPEN subject is read again", () => {
@@ -108,7 +129,7 @@ test("NAMED (#3688): a subject GitHub refuses is named with the reason and the n
   const underlying = namedGh({ broken: ["issues/12"] });
   const { events, failed, unread } = readNamed({ held: wakes, gh: budgetedGh({ gh: underlying, budget: 100 }) });
   assert.deepEqual(failed, [{ subject: "row 12", message: "HTTP 404 repos/a11ign/a11ign/issues/12" }], "named, with GitHub's own words, and not swallowed");
-  assert.deepEqual([...new Set(events.map((event) => event.row ?? `pr ${event.pr}`))].sort(), [14, "pr 5"], "the subjects after the refused one were read");
+  assert.deepEqual([...new Set(events.map((event) => event.row ?? `pr ${event.pr}`))].toSorted(compareAsText), [14, "pr 5"], "the subjects after the refused one were read");
   assert.deepEqual(unread, [], "a refusal that is not the budget is not the budget's stop");
   assert.equal(underlying.seen.filter((path) => /issues\/14$/.test(path)).length, 1, "row 14 is named by two keys and read once");
 });
@@ -117,12 +138,12 @@ test("NAMED (#3688): a subject GitHub refuses is named with the reason and the n
  * A GitHub that answers `pages` (path before the `?` -> `{ etag, body }`) and a 304 to a request carrying the ETag it holds; `asked` is every argument list that reached it.
  * Only a row's own record and a head's check-runs hold their ETag: the timeline and a list were measured not to, so only those are sent one.
  */
-function fakeGithub(pages: { [x: string]: any; "repos/a11ign/a11ign/issues/12"?: { etag: string; body: { created_at: string; user: { login: string; }; }; }; "repos/a11ign/a11ign/issues/12/timeline"?: { etag: string; body: unknown[]; }; "repos/a11ign/a11ign/pulls"?: { etag: string; body: unknown[]; }; "repos/a11ign/a11ign/issues/14"?: { etag: string; body: { created_at: string; user: { login: string; }; }; }; "repos/a11ign/a11ign/issues/14/timeline"?: { etag: string; body: unknown[]; }; "repos/a11ign/agent-org/pulls/5"?: { etag: string; body: { created_at: string; user: { login: string; }; }; }|{ etag: string; body: { created_at: string; user: { login: string; }; }; }; "repos/a11ign/agent-org/issues/5/timeline"?: { etag: string; body: unknown[]; }; }) {
+function fakeGithub(pages: FakePages) {
   const asked: any[] = [];
-  const run = (args: any[]) => {
-    asked.push(args);
-    const sent = args[0] === "-H" ? args[1].replace("If-None-Match: ", "") : null;
-    const page = pages[args.find((arg: string) => arg.startsWith("repos/")).split("?")[0]];
+  const run = (arguments_: any[]) => {
+    asked.push(arguments_);
+    const sent = arguments_[0] === "-H" ? arguments_[1].replace("If-None-Match: ", "") : null;
+    const page = pages[arguments_.find((argument: string) => argument.startsWith("repos/")).split("?", 1)[0]];
     if (!page) throw Object.assign(new Error("Command failed: gh api\ngh: Not Found (HTTP 404)"), { status: 1, stdout: "HTTP/2.0 404 Not Found\n\n", stderr: "gh: Not Found (HTTP 404)\n" });
     const rate = "X-Ratelimit-Remaining: 4000\nX-Ratelimit-Resource: core";
     return sent === page.etag ? `HTTP/2.0 304 Not Modified\n${rate}\n\n` : `HTTP/2.0 200 OK\nEtag: ${page.etag}\n${rate}\n\n${JSON.stringify(page.body)}`;
@@ -154,29 +175,28 @@ test("VALIDATED (#4097): a row's own record is asked with the ETag it was given,
 test("VALIDATED (#4097): a timeline and a list are never sent a validator, even when one is held for the path", () => {
   const github = fakeGithub({ ...rowPages(), "repos/a11ign/a11ign/pulls": { etag: 'W/"l"', body: [] } });
   const timeline = `${ROW_12}/timeline?per_page=100&page=1`;
-  const stale = (etag: string) => ({ etag, value: ["stale"], used: 1 });
   const held: Validators = new Map([[timeline, stale('W/"t"')], ["repos/a11ign/a11ign/pulls", stale('W/"l"')], [ROW_12, stale('W/"a"')]]);
   const reader = meteredGhApi({ held, now: 2, run: github.run });
   assert.deepEqual(reader([timeline]), [], "the timeline came whole, not the stale copy");
   assert.deepEqual(reader(["-X", "GET", "repos/a11ign/a11ign/pulls", "-f", "state=closed"]), [], "so did the list");
   assert.equal(reader([ROW_12, "-f", "per_page=1"]).user.login, "someone", "a record's path WITH parameters came whole too");
-  assert.equal(github.asked.every((args) => args[0] === "-i"), true, "none of the three carried If-None-Match, though a validator was held for each path: a validator is keyed by path alone, so a request with parameters is not the one it was kept for");
+  assert.equal(github.asked.every((arguments_) => arguments_[0] === "-i"), true, "none of the three carried If-None-Match, though a validator was held for each path: a validator is keyed by path alone, so a request with parameters is not the one it was kept for");
   assert.equal(reader.validators.unchanged(timeline), false);
 });
 
 test("VALIDATED (#4097): a missing or corrupt store of validators asks for everything, and says so when it was there", () => {
-  const dir = tmpDir("validators-");
-  assert.deepEqual(readValidators(dir), new Map(), "no file: no validators");
-  writeFileSync(join(dir, ".validators.json"), "{not json");
-  const said = linesPrintedBy("error", () => assert.deepEqual(readValidators(dir), new Map()));
+  const directory = temporaryDirectory("validators-");
+  assert.deepEqual(readValidators(directory), new Map(), "no file: no validators");
+  writeFileSync(join(directory, ".validators.json"), "{not json");
+  const said = linesPrintedBy("error", () => assert.deepEqual(readValidators(directory), new Map()));
   assert.match(said.join(""), /unreadable/, "a corrupt store is named, not swallowed");
   const github = fakeGithub(rowPages());
-  meteredGhApi({ held: readValidators(dir), run: github.run })([ROW_12]);
+  meteredGhApi({ held: readValidators(directory), run: github.run })([ROW_12]);
   assert.deepEqual(github.asked[0], ["-i", ROW_12], "it fell back to an unconditional request, never to a skipped read");
   const held: Validators = new Map();
   meteredGhApi({ held, now: 1, run: github.run })([ROW_12]);
-  saveValidators({ out: dir, held, now: 1 });
-  assert.equal(readValidators(dir).get(ROW_12)?.etag, 'W/"a"', "POSITIVE CONTROL: a store that was written is read back");
+  saveValidators({ out: directory, held, now: 1 });
+  assert.equal(readValidators(directory).get(ROW_12)?.etag, 'W/"a"', "POSITIVE CONTROL: a store that was written is read back");
 });
 
 /**
@@ -204,7 +224,7 @@ test("SKIPPED (#4097): a row whose record answers 304 and whose first reading th
   assert.deepEqual(warm.events.filter((event) => event.row !== null), [], "and a skipped row adds nothing");
   const unfiled = readWith({ pages: namedPages(), filedRows: [14] });
   assert.equal(unfiled.bounded.calls, 5, "NEGATIVE CONTROL: a 304 for a row whose first reading the store does not hold is read whole (12: two calls)");
-  const moved = readWith({ pages: namedPages('W/"b"', [blockedAt("2026-09-29T11:10:00Z")]) });
+  const moved = readWith({ pages: namedPages('W/"b"', [blockedAt()]) });
   assert.equal(moved.bounded.calls, 5, "a row whose record moved is read whole (12: two calls) and only that one; 14 is still one call, and the pull request two");
   assert.deepEqual(moved.events.filter((event) => event.kind === "labeled").map((event) => event.row), [12], "the event the timeline gained arrives");
 });
@@ -215,7 +235,7 @@ test("SKIPPED (#4097): a row whose reading the budget cut off forgets its valida
   const warm = meteredGhApi({ held, now: 1, run: full.run });
   warm([ROW_12]);
   assert.ok(held.get(ROW_12), "the record of row 12 was read, and its validator kept");
-  const github = fakeGithub(namedPages('W/"b"', [blockedAt("2026-09-29T11:10:00Z")]));
+  const github = fakeGithub(namedPages('W/"b"', [blockedAt()]));
   const gh = meteredGhApi({ held, now: 2, run: github.run });
   const bounded = budgetedGh({ gh, budget: 1 });
   const { unread } = githubEventsOfNamed({ held: [...NAMING_WAKES, { kind: "filed", source: "github", row: 12, pr: null, repo: null } as TraceEvent], since: NAMED_WEEK, rowRepo: NAMED_ROW_REPO, gh: bounded, validators: gh.validators });
@@ -253,11 +273,11 @@ test("NAMED (#3688): the footer says how many subjects the wakes name that were 
  */
 const TRACE_DIR = dirname(fileURLToPath(import.meta.url));
 
-const callsSearchApi = (text: string) => /search\/issues/.test(text);
+const isSearchApiCall = (text: string) => /search\/issues/.test(text);
 
 test("NO SEARCH (#3644): no source of src/trace/ reads the search API; the scan finds one where there is one", () => {
   const sources = readdirSync(TRACE_DIR).filter((name) => /\.ts$/.test(name) && !/\.test\./.test(name));
   assert.ok(sources.includes("trace.ts"), "the scan reads the file the row is about");
-  assert.deepEqual(sources.filter((name) => callsSearchApi(readFileSync(join(TRACE_DIR, name), "utf8"))), []);
-  assert.equal(callsSearchApi('ghApi(["-X", "GET", "search/issues", "-f", "q=repo:a/b is:pr"])'), true, "POSITIVE CONTROL: the marker notices the call it is looking for, so the empty list above is the sources and not a scan that finds nothing");
+  assert.deepEqual(sources.filter((name) => isSearchApiCall(readFileSync(join(TRACE_DIR, name), "utf8"))), []);
+  assert.equal(isSearchApiCall('ghApi(["-X", "GET", "search/issues", "-f", "q=repo:a/b is:pr"])'), true, "POSITIVE CONTROL: the marker notices the call it is looking for, so the empty list above is the sources and not a scan that finds nothing");
 });

@@ -9,7 +9,7 @@
  * gone); the tier question with no provider configured answers Haiku, and with a low-confidence pick answers Sonnet.
  * The posted text keeps its marker and count, since the doubling guard reads them back. A split is never recorded as an assessment, so a split not yet made does not silence the signal.
  * The registry imports the file by URL, so the class instance is its own: compare what it serves, not identity. An order whose key names no single row is no item at all.
- * The tier tests run through `serveOrdersByRun`, so the thresholds are `tierFor`'s own. A provider never reached falls back to Haiku, as no provider does.
+ * The tier tests run through `serveOrdersByRun`, so the thresholds are `isSonnetTier`'s own. A provider never reached falls back to Haiku, as no provider does.
  */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
@@ -19,16 +19,18 @@ import { join } from "node:path";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { loadClasses, whyNotClass } from "../registry.ts";
-import { serveOrdersByRun, type ServeOrder } from "../../readings/serve-by-run.ts";
+import { serveOrdersByRun } from "../../readings/serve-by-run.ts";
+import type { ServeOrder } from "../../readings/serve-by-run.types.ts";
 import { formatRowCallCountAssessment, rowCallCountAssessedCalls, rowCallCountOrders } from "../../work-gate/row-call-count-orders.ts";
-import type { ItemRef, TicketItem, TicketPort } from "../../ticket-port/port.ts";
+import type { ItemRef, TicketItem, TicketPort } from "../../ticket-port/port.types.ts";
 import cls, { ALLOWED, CALLS_FOR_LARGER_TIER, DEFAULT_ANSWER, GapGoneError, REASON_CAP_CHARS, ROLE_EXCERPT, ROLE_EXCERPT_CAP_BYTES, ROW_SCOPE, ROW_TRACKER, callsNamedIn } from "./row-call-count-signal.ts";
+import type { ActionText, TierReading } from "./row-call-count-signal.types.ts";
 
 const CLASSES_DIR = fileURLToPath(new URL(".", import.meta.url));
 const ROOT = mkdtempSync(join(tmpdir(), "row-call-count-908-"));
 after(() => rmSync(ROOT, { recursive: true, force: true }));
-let made = 0;
-const fresh = (): string => { const dir = join(ROOT, `case-${made += 1}`); mkdirSync(dir, { recursive: true }); return dir; };
+const made = { count: 0 };
+const fresh = (): string => { const directory = join(ROOT, `case-${(made.count += 1)}`); mkdirSync(directory, { recursive: true }); return directory; };
 
 const REF: ItemRef = { tracker: ROW_TRACKER, scope: ROW_SCOPE!, id: 4242 };
 const itemOf = (over: Partial<TicketItem> = {}): TicketItem => ({
@@ -57,15 +59,15 @@ test("POSITIVE CONTROL: each allowed answer yields exactly its declared actions"
   const item = { tracker: ROW_TRACKER, scope: ROW_SCOPE, id: 4242 };
   const one = cls.actionsFor({ answer: "one-unit", text: "One module, one command." }, ORDER);
   assert.deepEqual(one, [{ type: "post", item, kind: "decision", text: formatRowCallCountAssessment({ calls: 143, split: false, note: "One module, one command." }) }]);
-  assert.equal(rowCallCountAssessedCalls([{ body: (one[0] as { text: string }).text }]), 143);
+  assert.equal(rowCallCountAssessedCalls([{ body: (one[0] as ActionText).text }]), 143);
   const owed = [{ type: "change", item, change: { addFlags: ["answer-owed:product-manager"] } }];
   assert.deepEqual(cls.actionsFor({ answer: "split", text: "Two deliverables." }, ORDER), [{ type: "post", item, kind: "decision", text: "split: Two deliverables." }, ...owed]);
   assert.deepEqual(cls.actionsFor({ answer: "escalate", text: "Cannot tell." }, ORDER), [{ type: "post", item, kind: "decision", text: "escalate: Cannot tell." }, ...owed]);
-  assert.equal(rowCallCountAssessedCalls([{ body: (cls.actionsFor({ answer: "split", text: "x" }, ORDER)[0] as { text: string }).text }]), null);
+  assert.equal(rowCallCountAssessedCalls([{ body: (cls.actionsFor({ answer: "split", text: "x" }, ORDER)[0] as ActionText).text }]), null);
 });
 
 test("POSITIVE CONTROL: the reason is capped, the count is read from the prompt, and the module is a class the registry loads", async () => {
-  const long = cls.actionsFor({ answer: "split", text: "r".repeat(REASON_CAP_CHARS * 2) }, ORDER)[0] as { text: string };
+  const long = cls.actionsFor({ answer: "split", text: "r".repeat(REASON_CAP_CHARS * 2) }, ORDER)[0] as ActionText;
   assert.equal(long.text.length, "split: ".length + REASON_CAP_CHARS);
   assert.equal(callsNamedIn(ORDER), 143);
   assert.equal(whyNotClass(cls), null);
@@ -81,7 +83,7 @@ test("POSITIVE CONTROL: the role excerpt is under its byte cap and names the thr
 
 test("NEGATIVE CONTROL: an answer outside `allowed`, or one with no reason, yields no action", () => {
   assert.deepEqual(cls.actionsFor({ answer: "merge", text: "Because." }, ORDER), []);
-  assert.deepEqual(cls.actionsFor({ answer: "one-unit", text: "   " }, ORDER), []);
+  assert.deepEqual(cls.actionsFor({ answer: "one-unit", text: " ".repeat(3) }, ORDER), []);
   assert.deepEqual(cls.actionsFor({ text: "no answer" }, ORDER), []);
   assert.deepEqual(cls.actionsFor("one-unit", ORDER), []);
   assert.deepEqual(cls.actionsFor(null, ORDER), []);
@@ -98,41 +100,41 @@ test("NEGATIVE CONTROL: an item that is no longer a claim, or cannot be read, yi
 
 test("NEGATIVE CONTROL: a prompt naming no count posts the reason alone, which signals again rather than being guessed at", () => {
   const bare = { ...ORDER, prompt: "no count here" };
-  const [post] = cls.actionsFor({ answer: "one-unit", text: "One unit." }, bare) as unknown as { text: string }[];
+  const [post] = cls.actionsFor({ answer: "one-unit", text: "One unit." }, bare) as unknown as ActionText[];
   assert.equal(post.text, "One unit.");
   assert.equal(rowCallCountAssessedCalls([{ body: post.text }]), null);
 });
 
-async function tierOf(order: ServeOrder, decide?: NonNullable<Parameters<typeof serveOrdersByRun>[1]["decide"]>): Promise<{ tier: string | undefined; asked: string[] }> {
-  const projectDir = fresh();
-  mkdirSync(join(projectDir, ".agent-org"));
-  writeFileSync(join(projectDir, ".agent-org", "seats.json"), JSON.stringify({ "row-call-count-signal": "run" }));
+async function tierOf(decide?: NonNullable<Parameters<typeof serveOrdersByRun>[1]["decide"]>): Promise<TierReading> {
+  const projectDirectory = fresh();
+  mkdirSync(join(projectDirectory, ".agent-org"));
+  writeFileSync(join(projectDirectory, ".agent-org", "seats.json"), JSON.stringify({ "row-call-count-signal": "run" }));
   const port = { readItem: () => itemOf(), postDecision: () => "c1", changeState: () => true } as unknown as TicketPort;
   const asked: string[] = [];
   const reply = JSON.stringify({ structured_output: { answer: "one-unit", text: "One unit." }, session_id: "run-1", total_cost_usd: 0.01, usage: { cache_read_input_tokens: 1, cache_creation_input_tokens: 1 } });
-  const served = await serveOrdersByRun([order], {
-    ledgerPath: join(fresh(), "wake-ledger"), projectDir, gh: () => "", scopeOf: () => ROW_SCOPE, roleBrief: () => "# product-manager",
+  const served = await serveOrdersByRun([ORDER], {
+    ledgerPath: join(fresh(), "wake-ledger"), projectDir: projectDirectory, gh: () => "", scopeOf: () => ROW_SCOPE, roleBrief: () => "# product-manager",
     classesDir: CLASSES_DIR, port: () => port, now: () => Date.parse("2026-10-12T10:00:00.000Z"), decisionDeps: { host: {} },
     exec: async () => ({ exitCode: 0, stdout: reply, timedOut: false }),
-    decide: decide === undefined ? undefined : async (...args) => { asked.push(JSON.stringify(Object.keys(args[1].questions))); return decide(...args); },
+    decide: decide === undefined ? undefined : async (...arguments_) => { asked.push(JSON.stringify(Object.keys(arguments_[1].questions))); return decide(...arguments_); },
   });
-  return { tier: served.get(order.causeKey)?.tier, asked };
+  return { tier: served.get(ORDER.causeKey)?.tier, asked };
 }
 
 test("NEGATIVE CONTROL: with no provider configured the tier is Haiku, and the class is served by a run at all", async () => {
-  const none = await tierOf(ORDER);
+  const none = await tierOf();
   assert.equal(none.tier, "haiku");
-  const unreached = await tierOf(ORDER, async () => ({ use: "model-routing", via: "jev", fellBack: true, answers: { tier: { value: "haiku", fellBack: true } } }));
+  const unreached = await tierOf(async () => ({ use: "model-routing", via: "jev", fellBack: true, answers: { tier: { value: "haiku", fellBack: true } } }));
   assert.equal(unreached.tier, "haiku");
   assert.deepEqual(unreached.asked, ['["tier"]']);
 });
 
 test("POSITIVE CONTROL: a low-confidence pick answers Sonnet, and so does a pick of Sonnet", async () => {
-  const low = await tierOf(ORDER, async () => ({ use: "model-routing", via: "jev", fellBack: true, answers: { tier: { value: "haiku", fellBack: true, asked: "sonnet" } } }));
+  const low = await tierOf(async () => ({ use: "model-routing", via: "jev", fellBack: true, answers: { tier: { value: "haiku", fellBack: true, asked: "sonnet" } } }));
   assert.equal(low.tier, "sonnet");
-  const picked = await tierOf(ORDER, async () => ({ use: "model-routing", via: "jev", fellBack: false, answers: { tier: { value: "sonnet", confidence: 0.9, fellBack: false } } }));
+  const picked = await tierOf(async () => ({ use: "model-routing", via: "jev", fellBack: false, answers: { tier: { value: "sonnet", confidence: 0.9, fellBack: false } } }));
   assert.equal(picked.tier, "sonnet");
-  const sure = await tierOf(ORDER, async () => ({ use: "model-routing", via: "jev", fellBack: false, answers: { tier: { value: "haiku", confidence: 0.9, fellBack: false } } }));
+  const sure = await tierOf(async () => ({ use: "model-routing", via: "jev", fellBack: false, answers: { tier: { value: "haiku", confidence: 0.9, fellBack: false } } }));
   assert.equal(sure.tier, "haiku");
 });
 
@@ -143,12 +145,13 @@ test("the tier question names the count when it is at or past the named threshol
   assert.equal(question.default, "haiku");
   assert.deepEqual([...question.allowed], ["haiku", "sonnet"]);
   assert.match(question.text, new RegExp(`${CALLS_FOR_LARGER_TIER} calls`));
-  assert.doesNotMatch(cls.tierQuestion!(ORDER, portOf(itemOf())).text, /at 143 calls/);
+  const unsure = cls.tierQuestion!(ORDER, portOf(itemOf()));
+  assert.doesNotMatch(unsure.text, /at 143 calls/);
 });
 
 test("NEGATIVE CONTROL: the class imports no module that reaches wake.ts (the tick loads classes from inside its own top-level await, and would never settle)", () => {
   const source = readFileSync(fileURLToPath(new URL("./row-call-count-signal.ts", import.meta.url)), "utf8");
-  const valueImports = [...source.matchAll(/^import (?!type\b)[^\n]*from "([^"]+)"/gm)].map((m) => m[1]);
+  const valueImports = source.matchAll(/^import (?!type\b)[^\n]*from "([^"]+)"/gm).map((m) => m[1]).toArray();
   assert.ok(valueImports.length > 0);
   for (const spec of valueImports) {
     assert.doesNotMatch(spec, /work-gate\.ts$|row-call-count-orders\.ts$|wake\.ts$/, `${spec} reaches wake.ts, so the tick's own import of this class would wait on the tick`);

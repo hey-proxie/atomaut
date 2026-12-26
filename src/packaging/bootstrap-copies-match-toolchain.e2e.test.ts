@@ -6,14 +6,18 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { TOOLCHAIN, VERSION, call, fixtures, type Module } from "./bootstrap-copies/copy-check-fixture.ts";
+import { TOOLCHAIN, VERSION, call, fixtures } from "./bootstrap-copies/copy-check-fixture.ts";
+import type { Module } from "./bootstrap-copies/copy-check-fixture.types.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { Answer } from "./bootstrap-copies-match-toolchain.e2e.types.ts";
+import type { TextEdit } from "./bootstrap-copies/compare-copies.test.support.types.ts";
 import { alteredCopy, assertReplacementReported, changedFilesProbes, compare, copyModule, toolchainModule } from "./bootstrap-copies/compare-copies.test.support.ts";
 
 const remembered = new WeakMap<Module, Module>();
 
 const reference = async (stem: string): Promise<Module> => askedOnce(await toolchainModule(stem));
 const copy = async (stem: string): Promise<Module> => askedOnce(await copyModule(stem));
-const altered = async (stem: string, edit: (text: string) => string): Promise<Module> => askedOnce(await alteredCopy(stem, edit));
+const altered = async (stem: string, edit: TextEdit): Promise<Module> => askedOnce(await alteredCopy(stem, edit));
 
 for (const stem of ["changed-files"]) {
   test(`src/lib/${stem}.ts behaves like ${TOOLCHAIN}/lib/${stem} at ${VERSION}`, async () => {
@@ -50,9 +54,9 @@ for (const stem of ["changed-files"]) {
 }
 
 test("the changed-files fixture is observable: the toolchain names every path the feature branch changed, both sides of the move", async () => {
-  const ctx = fixtures();
+  const context = fixtures();
   const changed = await toolchainModule("changed-files");
-  assert.deepEqual((call(changed, "changedFiles", ["origin/main...HEAD"], { repoRoot: ctx.repo }) as string[]).sort(),
+  assert.deepEqual((call(changed, "changedFiles", ["origin/main...HEAD"], { repoRoot: context.repo }) as string[]).toSorted(compareCodeUnits),
     ["docs/guide.md", "packages/evidence/src/new.ts", "packages/judge/src/a.ts", "scripts/move-me.mjs", "tools/move-me.mjs"]);
 });
 
@@ -65,17 +69,17 @@ function askedOnce(module: Module): Module {
 
 function rememberedValue(value: unknown): unknown {
   if (typeof value !== "function") return value;
-  const answers = new Map<string, () => unknown>();
-  return (...args: unknown[]) => {
-    const key = JSON.stringify(args);
-    const held = answers.get(key) ?? answerOf(() => value(...args));
+  const answers = new Map<string, Answer>();
+  return (...callArguments: unknown[]) => {
+    const key = JSON.stringify(callArguments);
+    const held = answers.get(key) ?? answerOf(() => value(...callArguments));
     answers.set(key, held);
     return held();
   };
 }
 
 /** What `ask` came to the one time, to be given again: the value, or the same throw. */
-function answerOf(ask: () => unknown): () => unknown {
+function answerOf(ask: Answer): Answer {
   try {
     const value = ask();
     return () => value;

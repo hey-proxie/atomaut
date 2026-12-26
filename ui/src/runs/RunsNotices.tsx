@@ -1,11 +1,8 @@
 import { reviewerBanner } from "../../../src/ticket-mode/board-view/pull-review-state.ts";
 import { longWaits, longWaitSentence } from "../../../src/ticket-mode/board-view/long-waits.ts";
 import { cycleSentence, waitCycles } from "../../../src/ticket-mode/board-view/wait-cycles.ts";
-import type { ConfigView, QueueView } from "../api/types.ts";
 import { HeldBanner, StatusBanner } from "../tickets/Banners.tsx";
-
-/** What the notices of the Runs page need: the queue (the check holding runs, the claims GitHub refuses, and the tickets that wait on each other), the machine's reviewer state, and the time the waits are counted to. */
-type Notices = Readonly<{ queue: Pick<QueueView, "held" | "claimWarning" | "entries">; reviewer: ConfigView["reviewer"] | undefined; now: number }>;
+import type { RunsNoticesProps, WaitBannersProps } from "./RunsNotices.types.ts";
 
 /**
  * The notices `ui.html` draws above the runs, in its warning banner: the check that holds every run, reviews required with the reviewer off, and the review claims GitHub refuses. A notice with
@@ -15,7 +12,7 @@ type Notices = Readonly<{ queue: Pick<QueueView, "held" | "claimWarning" | "entr
  * @param props.reviewer the machine's reviewer state, or undefined before it is read
  * @param props.now the time the waits are counted to
  */
-export function RunsNotices({ queue, reviewer, now }: Notices) {
+export function RunsNotices({ queue, reviewer, now }: RunsNoticesProps) {
   const off = reviewerBanner(reviewer);
   const claims = queue.claimWarning ?? null;
   return (
@@ -28,7 +25,7 @@ export function RunsNotices({ queue, reviewer, now }: Notices) {
   );
 }
 
-function WaitBanners({ entries, now }: Readonly<{ entries: QueueView["entries"]; now: number }>) {
+function WaitBanners({ entries, now }: WaitBannersProps) {
   return (
     <>
       {waitCycles(entries).map((cycle) => <StatusBanner key={cycle.id}>{cycleSentence(cycle)}</StatusBanner>)}

@@ -61,20 +61,20 @@
  */
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-
 import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
 import { REARM_LABEL, HOLD_PREFIX, holdersOf } from "./pr-hold-state.ts";
 import { rows } from "../plugins/rows.ts";
 import { WAIT_MARKER } from "../holds/wait-condition.ts";
 import { aimedFlags, hostRun, mention, prLabels, readAutoMerge } from "../pr-hold/host-reads.ts";
 import { disarmAutoMerge, rearmAfterRelease, writeRawLabel } from "../pr-hold/auto-merge-steps.ts";
-import type { HeldPr } from "../pr-hold/host-reads.ts";
+import type { HeldPr } from "../pr-hold/host-reads.types.ts";
 import { idleTargetRefusal } from "../pr-hold/target-refusals.ts";
 import { EXIT, pullRequestOf, refuseAndExit, untilOf } from "../pr-hold/command-line.ts";
-
-export type { HeldPr } from "../pr-hold/host-reads.ts";
+import type { AnnounceHeld, HoldDecision, HoldDecisionGiven, PartialTake, Take, TakeAfterDisplacing, UntilFlag } from "./pr-hold.types.ts";
 export { prLabels } from "../pr-hold/host-reads.ts";
 export { holdRepository } from "../pr-hold/command-line.ts";
+
+
 
 const KNOWN_FLAGS = ["--session=", "--release", "--steal", "--until=", "--repo-key="];
 
@@ -89,18 +89,18 @@ export function main() {
   process.exit(holdCommandCode(pr, until));
 }
 
-function refuseBeforeWriting(pr: HeldPr, until: { value: string | null; error?: string; }): void {
+function refuseBeforeWriting(pr: HeldPr, until: UntilFlag): void {
   if (until.error) {
     refuseAndExit(`${until.error}\n`, EXIT.CANNOT_ASK);
   }
   const releasing = process.argv.includes("--release");
-  const refusal = flagValue(process.argv, "session") && !releasing ? idleTargetRefusal(pr, until.value) : null;
+  const refusal = !releasing && flagValue(process.argv, "session") ? idleTargetRefusal(pr, until.value) : null;
   if (refusal) {
     refuseAndExit(`${refusal}\n`, EXIT.REFUSED);
   }
 }
 
-function holdCommandCode(pr: HeldPr, until: { value: string | null; }): number {
+function holdCommandCode(pr: HeldPr, until: UntilFlag): number {
   const holders = holdersNow(pr);
   const session = flagValue(process.argv, "session");
   if (!session) {
@@ -217,8 +217,6 @@ function takeHold(take: Take): number {
   return writeHold(take, decision.displaces) ?? disarmUnderHold(take, decision.displaces);
 }
 
-type Take = { pr: HeldPr; session: string; holders: string[]; steal: boolean; until: string | null };
-
 /**
  * The labels and the reason's marker, each proved to have landed.
  *
@@ -234,7 +232,7 @@ function writeHold({ pr, session, until }: Take, displaces: string[]): number | 
   if (partial !== null) return refuseHold(partial, EXIT.DISPLACED_NOT_HELD);
   const landed = holdLanded(pr, session);
   if (landed !== null) return refuseHold(landed, EXIT.CANNOT_ASK);
-  if (writeUntilMarker(pr, session, until)) return null;
+  if (isUntilMarkerPosted(pr, session, until)) return null;
   return refuseHold(`${mention(pr)}: HELD, but the hold's reason did not land as a comment, so the gate reads it as a hold with NO reason. `
     + "Post a `Waiting-for:` line on the PR by hand, or release and take it again.\n", EXIT.CANNOT_ASK);
 }
@@ -266,7 +264,7 @@ function disarmUnderHold({ pr, session }: Take, displaces: string[]): number {
   return announceHeld({ pr, session, displaces, wasArmed, reason: disarm.reason });
 }
 
-function announceHeld({ pr, session, displaces, wasArmed, reason }: { pr: HeldPr; session: string; displaces: string[]; wasArmed: boolean; reason: string }): number {
+function announceHeld({ pr, session, displaces, wasArmed, reason }: AnnounceHeld): number {
   process.stdout.write(`${mention(pr)} is now held by ${session}${displaces.length > 0
     ? `, and ${displaces.join(", ")} no longer holds it` : ""}. ${reason}`
     + `${wasArmed ? `, and it WAS armed — labelled \`${REARM_LABEL}\` so the release puts it back`
@@ -298,7 +296,7 @@ function displaceThenTake(pr: HeldPr, session: string, displaces: string[]): str
   }
 }
 
-function takeAfterDisplacing({ pr, session, displaces, removed }: { pr: HeldPr; session: string; displaces: string[]; removed: string[]; }): void {
+function takeAfterDisplacing({ pr, session, displaces, removed }: TakeAfterDisplacing): void {
   for (const displaced of displaces) {
     writeLabel(pr, displaced, "remove");
     removed.push(`${HOLD_PREFIX}${displaced}`);
@@ -306,7 +304,7 @@ function takeAfterDisplacing({ pr, session, displaces, removed }: { pr: HeldPr; 
   writeLabel(pr, session, "add");
 }
 
-function partialTakeText({ pr, session, removed, error }: { pr: HeldPr; session: string; removed: string[]; error: unknown; }): string {
+function partialTakeText({ pr, session, removed, error }: PartialTake): string {
   return `${mention(pr)}: DISPLACED BUT NOT HELD (exit ${EXIT.DISPLACED_NOT_HELD}) -- removed ${removed.join(", ")}; `
     + `the next label write failed, so ${HOLD_PREFIX}${session} was NOT added: `
     + `${(error as Error).message.trim()}\n`
@@ -347,17 +345,17 @@ function holdLanded(pr: HeldPr, session: string): string | null {
  * @param until what the hold waits for, or `null` when no condition was named
  * @returns whether the marker is on the PR
  */
-function writeUntilMarker(pr: HeldPr, session: string, until: string | null): boolean {
+function isUntilMarkerPosted(pr: HeldPr, session: string, until: string | null): boolean {
   const body = [WAIT_MARKER, `Held by \`${session}\`.`,
     until === null ? "No condition was named, so nothing says when this hold ends." : `Waiting-for: ${until}`].join("\n");
   try {
-    return postAndReadBack(pr, body);
+    return isPostedAndReadBack(pr, body);
   } catch {
     return false;
   }
 }
 
-function postAndReadBack(pr: HeldPr, body: string): boolean {
+function isPostedAndReadBack(pr: HeldPr, body: string): boolean {
   const run = hostRun();
   rows().commentOnPull({ repo: pr.repo, number: pr.number, body, run });
   return rows().readPullComments({ repo: pr.repo, number: pr.number, run }).some((comment) => comment.body.trim() === body);
@@ -383,7 +381,7 @@ function postAndReadBack(pr: HeldPr, body: string): boolean {
  * @param given.session the session taking the hold
  * @param given.steal whether `--steal` was passed
  */
-export function holdDecision({ holders, session, steal }: { holders: string[]; session: string; steal: boolean; }): { act: boolean; code: number; message: string; displaces: string[]; } {
+export function holdDecision({ holders, session, steal }: HoldDecisionGiven): HoldDecision {
   const others = holders.filter((held) => held !== session);
   if (others.length === 0) {
     return holders.includes(session) ? ownHoldDecision(session) : unheldDecision();
@@ -395,15 +393,15 @@ export function holdDecision({ holders, session, steal }: { holders: string[]; s
     message: `STEALING from ${others.join(", ")} — say why to them` };
 }
 
-function ownHoldDecision(session: string): { act: boolean; code: number; message: string; displaces: string[]; } {
+function ownHoldDecision(session: string): HoldDecision {
   return { act: false, code: EXIT.DONE, displaces: [], message: `you (${session}) already hold it — nothing to do` };
 }
 
-function unheldDecision(): { act: boolean; code: number; message: string; displaces: string[]; } {
+function unheldDecision(): HoldDecision {
   return { act: true, code: EXIT.DONE, displaces: [], message: "it was unheld" };
 }
 
-function refusedDecision(others: string[]): { act: boolean; code: number; message: string; displaces: string[]; } {
+function refusedDecision(others: string[]): HoldDecision {
   return { act: false, code: EXIT.REFUSED, displaces: [],
     message: `REFUSING: ${others.join(", ")} holds it. Ask them `
     + "to release it, or pass --steal, which says so in the output rather than doing it quietly" };
@@ -427,12 +425,12 @@ function refusedDecision(others: string[]): { act: boolean; code: number; messag
  * @returns whether the PR now carries the marker
  */
 function markForRearm(pr: HeldPr): boolean {
-  if (!writeRearmLabel(pr)) return false;
+  if (!isRearmLabelWritten(pr)) return false;
   const after = prLabels(pr.number, pr.repo);
   return after !== null && after.includes(REARM_LABEL);
 }
 
-function writeRearmLabel(pr: HeldPr): boolean {
+function isRearmLabelWritten(pr: HeldPr): boolean {
   try {
     writeRawLabel(pr, REARM_LABEL, "add");
     return true;

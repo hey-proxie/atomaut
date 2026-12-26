@@ -3,11 +3,11 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { fileOutsideIdleTriage, OUTSIDE_IDLE_LABEL, OUTSIDE_IDLE_MS, outsideIdlePrs } from "./work-gate/pr-orders.ts";
-import { OUTSIDE, INSIDE, reviewTrustOf, type DeclaredIdentities } from "./review/review-trust.ts";
+import { OUTSIDE, INSIDE, reviewTrustOf } from "./review/review-trust.ts";
+import type { DeclaredIdentities } from "./review/review-trust.types.ts";
 import { CHAIRMAN_LOGINS } from "./work-gate/vocabulary.ts";
 import { forgetActivation, messagingHost } from "./plugins/fakes/messaging-world.test.support.ts";
-
-type Pr = Record<string, unknown>;
+import type { Pr, TickOptions } from "./outside-pr-idle-triage.types.ts";
 
 const NOW = Date.parse("2026-10-15T09:00:00Z");
 const DAY = 24 * 60 * 60 * 1000;
@@ -18,10 +18,9 @@ const IDENTITIES: DeclaredIdentities = { exact: [...CHAIRMAN_LOGINS, "a11ign-ai-
  * An outside pull request: a fork, opened by a stranger, last updated at `updatedAt`.
  * @param number the pull request number
  * @param updatedAt when it was last updated, as an ISO time
- * @param over the fields that replace the defaults
  */
-const outsidePr = (number: number, updatedAt: string, over: Pr = {}): Pr => ({
-  number, repo: "a11ign/agent-org", repoKey: "agent-org", isCrossRepository: true, author: { login: "some-stranger" }, updatedAt, ...over,
+const outsidePr = (number: number, updatedAt: string): Pr => ({
+  number, repo: "a11ign/agent-org", repoKey: "agent-org", isCrossRepository: true, author: { login: "some-stranger" }, updatedAt,
 });
 const IDLE = new Date(NOW - 14 * DAY).toISOString();
 
@@ -29,14 +28,14 @@ afterEach(() => forgetActivation());
 
 /**
  * The `gh` the caller is handed: the fake code host acts on its own state and never runs it, so anything that does fails the case.
- * @param args the gh words the code asks to run, which always throws
+ * @param commandArguments the gh words the code asks to run, which always throws
  */
-const noGh = (args: string[]): string => { throw new Error(`no gh expected, got ${args.join(" ")}`); };
+const noGh = (commandArguments: string[]): string => { throw new Error(`no gh expected, got ${commandArguments.join(" ")}`); };
 
 /** The fake code host's world, in place: no row filed yet. `rows()` are the triage rows it holds, `calls` every operation the caller asked of the code host, with its request. */
 function fakeWorld() {
   const { world, calls } = messagingHost("a11ign/agent-org");
-  const rows = () => [...world.rows.values()].filter((row) => row.labels.includes(OUTSIDE_IDLE_LABEL));
+  const rows = () => world.rows.values().filter((row) => row.labels.includes(OUTSIDE_IDLE_LABEL)).toArray();
   return { world, calls, rows };
 }
 
@@ -46,9 +45,9 @@ function fakeWorld() {
  * @param given the tick's options
  * @param given.enabled whether the filing flag is on
  */
-const tick = (prs: Pr[], { enabled = true }: { enabled?: boolean } = {}) => {
+const tick = (prs: Pr[], { enabled = true }: TickOptions = {}) => {
   const lines: string[] = [];
-  const filed = fileOutsideIdleTriage(prs, { declared: IDENTITIES, nowMs: NOW, run: noGh, log: (line) => lines.push(line), enabled });
+  const filed = fileOutsideIdleTriage(prs, { declared: IDENTITIES, nowMs: NOW, run: noGh, log: (line) => { lines.push(line); }, enabled });
   return { filed, lines };
 };
 
@@ -69,9 +68,9 @@ test("the row wakes no session: nothing is filed to a session, and the row is bo
   const [row] = filed.rows();
   assert.match(row.body, /woke no session/);
   assert.deepEqual([row.onBoard, row.boardStatus], [true, "Backlog"], "the row is put in the Backlog");
-  assert.ok(row.labels.every((label) => !/^session:/.test(label)), `no session label wakes a session: ${row.labels.join(", ")}`);
-  const allowed = ["readRowsByLabel", "ensureTriageLabel", "createRow", "boardFiledRow"];
-  assert.deepEqual(filed.calls.filter((call) => !allowed.includes(call.op)), [], "it asks the code host to read the filed rows, make the label, file the row and board it, and nothing else (no assignee, no dispatch)");
+  assert.ok(row.labels.every((label) => !label.startsWith("session:")), `no session label wakes a session: ${row.labels.join(", ")}`);
+  const allowed = new Set(["readRowsByLabel", "ensureTriageLabel", "createRow", "boardFiledRow"]);
+  assert.deepEqual(filed.calls.filter((call) => !allowed.has(call.op)), [], "it asks the code host to read the filed rows, make the label, file the row and board it, and nothing else (no assignee, no dispatch)");
 });
 
 test("with the flag OFF nothing is filed and the code host is not asked", () => {

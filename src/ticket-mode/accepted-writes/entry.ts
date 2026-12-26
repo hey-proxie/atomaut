@@ -1,19 +1,11 @@
 // @ts-check
 /** One write the keeper has under way or ended (HEY-272): where it stands, and the sentence that says so. */
 import { deferred } from "./deferred.ts";
+import type { Asked, Tried } from "./entry.types.ts";
+import type { Body, Write } from "./index.types.ts";
 import { Watch } from "./scope.ts";
-import type { Write } from "./writes.ts";
 
 const MS_PER_SECOND = 1_000;
-
-export type Body = Readonly<Record<string, unknown>>;
-export type Answer = [number, unknown];
-
-/** How a try ended: the route's answer or throw, and whether the tracker's failure is why. */
-export type Tried = Readonly<{ answer: Answer; thrown: Readonly<{ error: unknown }> | null; transient: boolean }>;
-
-/** What a write is made of when it is first asked for. */
-export type Asked = Readonly<{ signature: string; path: string; body: Body; write: Write; startedAt: number }>;
 
 /** A write under way or ended. */
 export class Entry {

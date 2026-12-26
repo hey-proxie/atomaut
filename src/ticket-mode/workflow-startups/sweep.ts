@@ -6,14 +6,19 @@
  * A stuck trigger is checked at every read against its workflow file on the default branch (`readRepoPath`, contract 4.5; A11-605): once the file is gone, or its `on:` no longer names the event, no run on it is ever created, so none that
  * started would clear it, and it is dropped. A file that cannot be read or parsed drops nothing.
  */
-import type { CodeHost } from "../../plugins/contracts/code-host.ts";
-import type { RepoPathRead } from "../../plugins/contracts/code-host-repo-path.ts";
-import { type BoardSignal, setSignals } from "../board-signals/store.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { RepositoryPathRead } from "../../plugins/contracts/code-host-repository-path.types.ts";
+import { setSignals } from "../board-signals/store.ts";
 import { log } from "../pool/pool-state.ts";
-import { type OriginReader, reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/reviewer-port.ts";
-import { type DeclaredEvents, type DeclaredIn, declaredEvents, STARTUP_FAILURE, type StuckWorkflow, stillStuck, withoutUndeclared, workflowTarget } from "./detect.ts";
-import { loadStartups, saveStartups, type StartupsRecord } from "./state.ts";
+import { reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/reviewer-port.ts";
+import { declaredEvents, STARTUP_FAILURE, stillStuck, withoutUndeclared, workflowTarget } from "./detect.ts";
+import { loadStartups, saveStartups } from "./state.ts";
+import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import type { OriginReader } from "../reviewer-port/reviewer-port.types.ts";
+import type { DeclaredEvents, DeclaredIn, StuckWorkflow } from "./detect.types.ts";
+import type { StartupsRecord } from "./state.types.ts";
+import type { StartupReads, RepositoryRead, FileCheck, StuckReport } from "./sweep.types.ts";
 import { isBoardStopping, untilStop } from "../pool/board-stop.ts";
 
 /** How often the runs are read: one call per repository each time. The incident this answers went unseen for 20 hours. */
@@ -26,67 +31,84 @@ export const NO_ERROR_TEXT = "GitHub serves no error text for it; read it on the
 /** What acts on a signal: nothing the board does. */
 export const ACT = "no board action: fix the workflow's trigger or the repository's Actions policy; see the run page";
 
-/** What the sweep reads beside the code host: the repositories the board serves (`owner/name`), and where a line is said. A test gives its own. */
-export type StartupReads = Readonly<{ repositories: (ctx: PoolContext) => Promise<readonly string[]>; say: (line: string) => void }>;
-
 /** When each board last read its runs to the end: in memory, so a restarted board reads at its first refresh. */
 const lastRead = new WeakMap<PoolContext, number>();
 /** The boards whose read is under way: a refresh that starts meanwhile leaves it to finish. */
 const running = new WeakSet<PoolContext>();
 
 /**
- * Write the workflow-startups signals of `ctx`'s board, when a read is due and none is under way, from the repositories and through the log `reads` gives. A repository whose runs could not be read keeps what the record held of
+ * Write the workflow-startups signals of `context`'s board, when a read is due and none is under way, from the repositories and through the log `reads` gives. A repository whose runs could not be read keeps what the record held of
  * it, and the log says so. A read that fails as a whole (the repositories could not be listed, the record could not be read) rejects, which the board-signals sweep logs, and is tried again at the next refresh.
  */
-export async function syncWorkflowStartups(ctx: PoolContext, reads: StartupReads = { repositories: servedRepositories, say: log }): Promise<void> {
-  if (ctx.codeHost.recentWorkflowRuns === undefined || running.has(ctx) || !isDue(lastRead.get(ctx), ctx.now())) return;
-  running.add(ctx);
-  await readAll(ctx, reads).finally(() => running.delete(ctx));
+export async function syncWorkflowStartups(context: PoolContext, reads?: StartupReads): Promise<void> {
+  if (context.codeHost.recentWorkflowRuns === undefined || running.has(context) || !isDue(lastRead.get(context), context.now())) return;
+  running.add(context);
+  await readMarkingRunning(context, reads ?? { repositories: servedRepositories, say: log });
+}
+
+/**
+ * One read of the board, with the board marked as reading until the read ends, however it ends.
+ * @param context the board's context
+ * @param reads the repositories to read and the log the lines are said through
+ */
+async function readMarkingRunning(context: PoolContext, reads: StartupReads): Promise<void> {
+  try {
+    await readAll(context, reads);
+  } finally {
+    running.delete(context);
+  }
 }
 
 /** Whether a read is due at `now`, the last one having ended its read at `last` (ms, or undefined for none since the board started). PURE. */
 const isDue = (last: number | undefined, now: number): boolean => last === undefined || now - last >= READ_EVERY_MS;
 
-/** One read of every repository of `ctx`'s board, through `reads`: the record and the signals written from it, and the time of the read kept. */
-async function readAll(ctx: PoolContext, reads: StartupReads): Promise<void> {
-  const { settings: { stateDir }, now } = ctx;
+/** One read of every repository of `context`'s board, through `reads`: the record and the signals written from it, and the time of the read kept. */
+async function readAll(context: PoolContext, reads: StartupReads): Promise<void> {
+  const { settings: { stateDir }, now } = context;
   const at = now();
   const before = loadStartups(stateDir);
   const after: Record<string, readonly StuckWorkflow[]> = {};
-  for (const repository of untilStop(await reads.repositories(ctx))) after[repository] = await readRepository({ ctx, reads, before }, repository);
+  const repositories = await reads.repositories(context);
+  for (const repository of untilStop(repositories)) after[repository] = await readRepository({ ctx: context, reads, before }, repository);
   if (isBoardStopping()) return;
   saveStartups(stateDir, after);
   setSignals(stateDir, "workflow-startups", signalsOf(after));
-  lastRead.set(ctx, at);
+  lastRead.set(context, at);
 }
 
-/** What one read takes a repository with: the board, the reads, and the record as it was `before` the read. */
-type RepositoryRead = Readonly<{ ctx: PoolContext; reads: StartupReads; before: StartupsRecord }>;
-
 /**
- * The workflows of `repository` stuck after its runs are read through the code host of `ctx`'s board, each checked against its workflow file as it is now on the default branch ({@link withoutUndeclaredFiles}): a trigger the file no longer
+ * The workflows of `repository` stuck after its runs are read through the code host of `context`'s board, each checked against its workflow file as it is now on the default branch ({@link withoutUndeclaredFiles}): a trigger the file no longer
  * declares can create no run, so no run that started would ever clear it. When the runs could not be read, those the record held `before`, said through the log of `reads`.
+ * @param read the board's context (`ctx`), the log the lines are said through (`reads`) and the record as it was before this read (`before`)
+ * @param repository the repository whose runs are read
  */
-async function readRepository({ ctx, reads, before }: RepositoryRead, repository: string): Promise<readonly StuckWorkflow[]> {
+async function readRepository(read: RepositoryRead, repository: string): Promise<readonly StuckWorkflow[]> {
+  const { ctx, reads, before } = read;
   const previous = before[repository] ?? [];
-  const runs = await ctx.codeHost.recentWorkflowRuns!(repository, RUNS_READ).catch(() => null);
+  const runs = await recentRunsOrNull(ctx, repository);
   if (runs === null) {
     if (!isBoardStopping()) reads.say(`workflow startups: the workflow runs of ${repository} could not be read, so what was found of it stands until the next read`);
     return previous;
   }
   const { kept, lines } = await withoutUndeclaredFiles({ codeHost: ctx.codeHost, repository, previous }, stillStuck(previous, runs));
-  lines.forEach((line) => reads.say(line));
+  for (const line of lines) reads.say(line);
   return kept;
 }
 
-/** What a check of stuck triggers against their files is made with: the code host, the repository (`owner/name`), and the triggers a read of it reported `previous`ly. */
-type FileCheck = Readonly<{ codeHost: Pick<CodeHost, "readRepoPath">; repository: string; previous: readonly StuckWorkflow[] }>;
+/** The recent workflow runs of `repository` through the code host of `context`, or null when they cannot be read. */
+async function recentRunsOrNull(context: PoolContext, repository: string) {
+  try {
+    return await context.codeHost.recentWorkflowRuns!(repository, RUNS_READ);
+  } catch {
+    return null;
+  }
+}
 
 /**
  * The triggers of `stuck` that remain once each is checked against its workflow file at the default branch of the repository of `check` (`kept`), and the lines to say of those dropped (`lines`). Only a trigger reported before is said to be dropped,
  * so the log does not repeat itself while the failures a fixed workflow left stay among the newest runs.
  */
-async function withoutUndeclaredFiles(check: FileCheck, stuck: readonly StuckWorkflow[]): Promise<Readonly<{ kept: StuckWorkflow[]; lines: string[] }>> {
+async function withoutUndeclaredFiles(check: FileCheck, stuck: readonly StuckWorkflow[]): Promise<Readonly<StuckReport>> {
   const declared = await declaredBy(check.codeHost, check.repository, stuck);
   const kept = withoutUndeclared(stuck, declared);
   const dropped = stuck.filter((each) => !kept.includes(each) && check.previous.some(({ workflow, event }) => workflow === each.workflow && event === each.event));
@@ -114,7 +136,7 @@ export async function declaredBy(codeHost: Pick<CodeHost, "readRepoPath">, repos
 const isWorkflowFile = (path: string): boolean => /^\.github\/workflows\/[^/@]+\.ya?ml$/.test(path);
 
 /** What `read` answers for `path` of `repository`, or null when it rejects or throws: one file that cannot be read must not stop the sweep of every repository. */
-async function readOrNull(read: NonNullable<CodeHost["readRepoPath"]>, repository: string, path: string): Promise<RepoPathRead | null> {
+async function readOrNull(read: NonNullable<CodeHost["readRepoPath"]>, repository: string, path: string): Promise<RepositoryPathRead | null> {
   try {
     return await read(repository, path);
   } catch {
@@ -123,18 +145,18 @@ async function readOrNull(read: NonNullable<CodeHost["readRepoPath"]>, repositor
 }
 
 /** What a workflow file's `answer` declares: `"missing"` for the host's 404, the events of a text that parses, and null for every other answer (none, binary, a directory, too large) and for a text that does not parse. PURE. */
-function declaredIn(answer: RepoPathRead | null): DeclaredIn {
+function declaredIn(answer: RepositoryPathRead | null): DeclaredIn {
   if (answer?.kind === "missing") return "missing";
   return answer?.kind === "file" ? declaredEvents(answer.text) : null;
 }
 
 /**
- * The repositories `ctx`'s board serves: those the reviewer gate names (`reviewedRepositoriesOf`), as the reviewers' sweeps read them. A board whose gate is not loaded (it starts no reviewer) or does not load still serves its
+ * The repositories `context`'s board serves: those the reviewer gate names (`reviewedRepositoriesOf`), as the reviewers' sweeps read them. A board whose gate is not loaded (it starts no reviewer) or does not load still serves its
  * clones, which are then the repositories their `origin` remotes name, as the code host reads a remote.
  */
-export async function servedRepositories(ctx: PoolContext): Promise<readonly string[]> {
-  const { settings: { clones }, codeHost } = ctx;
-  const remote = await warmOrigins(clones, ctx.deps.originRun);
+export async function servedRepositories(context: PoolContext): Promise<readonly string[]> {
+  const { settings: { clones }, codeHost } = context;
+  const remote = await warmOrigins(clones, context.deps.originRun);
   try {
     return reviewedRepositoriesOf(clones, remote);
   } catch {

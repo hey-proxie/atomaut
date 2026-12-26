@@ -65,6 +65,7 @@ test("HEY-299: a push the shell runs through quoting, a pipe or another program 
   const pushes = [
     'echo "`git push`"', 'echo "$(git push "$(cat f)")"', 'echo "$(git push $(cat f))"', "echo 'git push' | bash", "printf 'git push' | sh", "dash -c 'git push'", "ksh -c 'git push'", "ssh host 'git push'",
     "ssh host <<EOF\ngit push\nEOF", "su -c 'git push'", "watch 'git push'", "script -c 'git push'", "env -S 'git push'", "trap 'git push' EXIT", "timeout 5 eval 'git push'", "bash -c $'git push'",
+    // eslint-disable-next-line unicorn/prefer-string-raw -- these strings hold a backslash before a quote and a line break on purpose, as a shell reads them
     'bash -c "\\"git\\" push"', "\\git push", "git \\\npush", "sudo -u bob ssh host 'git push'",
   ];
   for (const command of pushes) assert.ok(commandsRun(command).includes("git push"), command);
@@ -72,7 +73,7 @@ test("HEY-299: a push the shell runs through quoting, a pipe or another program 
 
 test("HEY-299: a command that only mentions a call lists none that writes", () => {
   for (const command of [...MENTIONS.slice(0, 4), "grep -rn watch 'git push'", "ssh host 'grep -rn \"git push\" docs'", "echo 'git push' | grep push", "cat <<'EOF'\n$(git push)\nEOF"]) {
-    assert.ok(!commandsRun(command).some((call) => /push|commit|create/.test(call)), command);
+    assert.ok(commandsRun(command).every((call) => !/push|commit|create/.test(call)), command);
   }
 });
 
@@ -101,11 +102,12 @@ test("HEY-299: a pull request's opening is found in each form the review named",
 });
 
 test("HEY-299: each git of a find's two commands is read", () => {
-  for (const command of ["find . -exec git status \\; -exec git push \\;", "sudo -u git git push"]) assert.ok(commandsRun(command).includes("git push"), command);
+  for (const command of [String.raw`find . -exec git status \; -exec git push \;`, "sudo -u git git push"]) assert.ok(commandsRun(command).includes("git push"), command);
 });
 
 test("HEY-299: a long pipeline and deeply handed-on scripts are read in bounded time", () => {
-  const nested = Array.from({ length: 40 }).reduce<string>((inner) => `eval "$(${inner})"`, "true");
+  let nested = "true";
+  for (let level = 0; level < 40; level += 1) nested = `eval "$(${nested})"`;
   const started = Date.now();
   commandsRun(`${"cat x | ".repeat(4000)}cat`);
   commandsRun(nested);

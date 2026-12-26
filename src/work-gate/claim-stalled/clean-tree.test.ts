@@ -38,7 +38,7 @@ import { claimWithWorktree, implicitAdoptSession, worktreeCleanliness, predecess
 
 
 
-import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 
 
 
@@ -51,6 +51,7 @@ import { forgetActivation } from "../../plugins/active.ts";
 
 
 import { WT } from "./claim-stalled-fixture.ts";
+import type { ImplicitAdoptRule, RefusedClaim, WhyOf, WorktreeWhy } from "./clean-tree.types.ts";
 
 
 
@@ -61,10 +62,10 @@ const CLEAN_BRANCH = "agent/clean-respawn-2842";
 
 /**
  * real git, but only ever pointed at the scratch tree; injected so no call reaches a live default seam.
- * @param cmd the program to run (git)
- * @param args its arguments
+ * @param command the program to run (git)
+ * @param arguments_ its arguments
  */
-const scratchRun = (cmd: string, args: string[]) => execFileSync(cmd, args, { env: sandboxGitEnv(), encoding: "utf8" });
+const scratchRun = (command: string, arguments_: string[]) => execFileSync(command, arguments_, { env: sandboxGitEnvironment(), encoding: "utf8" });
 
 function assertCleanTreeIsAdoptedThroughClaim(fx: ReturnType<typeof scratchTree>) {
   const claims: string[] = [];
@@ -81,7 +82,7 @@ function assertCleanTreeIsAdoptedThroughClaim(fx: ReturnType<typeof scratchTree>
   assert.equal(existsSync(join(fx.tree, "tracked.txt")), true, "and nothing was removed or recreated");
 
   writeFileSync(join(fx.tree, "new.txt"), "x\n");
-  const refused = attempt() as { claimed: false; reason: string };
+  const refused = attempt() as RefusedClaim;
   assert.equal(refused.claimed, false);
   assert.match(refused.reason, /ALREADY EXISTS, stamped by `worker-2842`/);
   assert.match(refused.reason, /YOUR OWN tree.*because it has untracked files \(\?\? new\.txt\).*--adopt=worker-2842/,
@@ -92,7 +93,7 @@ function assertCleanTreeIsAdoptedThroughClaim(fx: ReturnType<typeof scratchTree>
 function assertWorktreeReadsFourWays(fx: ReturnType<typeof scratchTree>) {
   assert.deepEqual(worktreeCleanliness({ worktree: fx.tree, branch: CLEAN_BRANCH }), { clean: true },
     "CONTROL: a fresh tree at origin/main, stamped, is clean -- the stamp is this tree's marker (the scratch repo has no .gitignore for it) and is not dirt");
-  const why = () => (worktreeCleanliness({ worktree: fx.tree, branch: CLEAN_BRANCH }) as { why?: string }).why;
+  const why = () => (worktreeCleanliness({ worktree: fx.tree, branch: CLEAN_BRANCH }) as WorktreeWhy).why;
 
   writeFileSync(join(fx.tree, "tracked.txt"), "two\n");
   assert.match(String(why()), /uncommitted changes to tracked files \(.*tracked\.txt/, "way 1: a tracked file modified");
@@ -115,10 +116,13 @@ function assertWorktreeReadsFourWays(fx: ReturnType<typeof scratchTree>) {
 
 /**
  * REAL git on a scratch origin, clone and worktree, because a clean-check that reads only one of the four ways is exactly what a fake `run` cannot catch.
+ * @param cwd the tree git runs in
+ * @param arguments_ its arguments
  */
+const git = (cwd: string, ...arguments_: string[]) => execFileSync("git", ["-C", cwd, ...arguments_], { env: sandboxGitEnvironment(), encoding: "utf8" });
+
 function scratchTree() {
   const root = mkdtempSync(join(tmpdir(), "a11y-clean-tree-"));
-  const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-C", cwd, ...args], { env: sandboxGitEnv(), encoding: "utf8" });
   git(root, "init", "--quiet", "--bare", "-b", "main", "origin.git");
   git(root, "clone", "--quiet", "origin.git", "main-clone");
   const clone = join(root, "main-clone");
@@ -132,7 +136,7 @@ function scratchTree() {
   const tree = join(root, "wt-2842");
   git(clone, "worktree", "add", "--quiet", "-b", CLEAN_BRANCH, tree, "origin/main");
   writeFileSync(join(tree, ".a11y-owner"), "worker-2842\n");
-  return { root, tree, git: (...args: string[]) => git(tree, ...args) };
+  return { root, tree, git: (...arguments_: string[]) => git(tree, ...arguments_) };
 }
 
 
@@ -146,11 +150,11 @@ test("#2842 `worktreeCleanliness` reads FOUR ways, and each one alone is refused
 test("#2842 `worktreeCleanliness` -- a git that cannot answer is NOT clean, and says so", () => {
   const out = worktreeCleanliness({ worktree: "/nonexistent/wt" }, { run: (() => { throw new Error("fatal: cannot change to '/nonexistent/wt'"); }) as never });
   assert.equal(out.clean, false);
-  assert.match((out as { why: string }).why, /git could not answer \(fatal: cannot change.*"could not ask" is not "clean"/);
+  assert.match((out as WhyOf).why, /git could not answer \(fatal: cannot change.*"could not ask" is not "clean"/);
 });
 
 test("#2842 `implicitAdoptSession`: a CLEAN own tree is adopted with NO predecessor-gone record; a dirty one, a stranger's, and a live predecessor are not", () => {
-  const rule = (over: { clean?: boolean; gone?: boolean | null; owner?: string | null } = {}) => implicitAdoptSession({
+  const rule = (over: ImplicitAdoptRule = {}) => implicitAdoptSession({
     worktree: WT, mySession: "worker-2842", exists: () => true,
     owner: () => (over.owner === undefined ? "worker-2842" : over.owner),
     predecessorGone: () => (over.gone === undefined ? null : over.gone),

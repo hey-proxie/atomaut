@@ -2,6 +2,7 @@
  * The keys of stuck causes and the subjects they name, the escalation label, and the small facts an escalation keys its comments and memory by.
  */
 import { ANSWER_PREFIX } from "../../holds/waiting-condition.ts";
+import type { StuckSubject, UnavailableReader } from "./stuck-cause-keys.types.ts";
 
 /**
  * A TRIPPED BREAKER MUST REACH A SESSION, NOT A JOURNAL.
@@ -63,8 +64,8 @@ const STUCK_SUBJECT = /\/(?:(?:row|pr|epic)-(?:([a-z][\w-]*)#)?(\d+)|trunk-([a-z
  * repository's red with no pull request. `null` when it names none.
  * @param causeKey the cause key whose subject is read.
  */
-export function stuckSubjectOf(causeKey: string): { repoKey: string; number: number | null; sha8: string | null; } | null {
-  const match = STUCK_SUBJECT.exec(String(causeKey ?? ""));
+export function stuckSubjectOf(causeKey = ""): StuckSubject | null {
+  const match = STUCK_SUBJECT.exec(causeKey);
   if (match === null) return null;
   return { repoKey: match[1] ?? match[3] ?? "", number: match[2] === undefined ? null : Number(match[2]), sha8: match[4] ?? null };
 }
@@ -79,12 +80,7 @@ export const ESCALATION_LABEL = `${ANSWER_PREFIX}ceo`;
  * The cause kind a key carries: `<session>/<cause>/<subject>/...`, the segment `stuckSubjectOf` splits around.
  * @param key the cause key.
  */
-export const causeKindOf = (key: string) => key.split("/")[1] ?? "";
-
-/**
- * What the escalation needs from outside: write a comment, and read the session's state. Injected so a test reaches neither `gh` nor herdr.
- */
-export type Asker = { post: (row: number, body: string) => void, stateOf: (session: string) => string, now: () => number };
+export const causeKindOf = (key: string) => key.split("/", 2)[1] ?? "";
 
 /** How long a cleared cause that is still true waits before it is asked about once more (#3874). */
 export const REASK_AFTER_MS = 60 * 60_000;
@@ -93,7 +89,7 @@ export const REASK_AFTER_MS = 60 * 60_000;
  * The session a cause key opens with; `engineers` is the pool and is no session.
  * @param key the cause key.
  */
-export const sessionOfKey = (key: string) => key.split("/")[0];
+export const sessionOfKey = (key: string) => key.split("/", 1)[0];
 
 /**
  * The comment's marker for a cause's re-ask: its presence on the row is how "once" is read back, with no ledger line.
@@ -102,7 +98,7 @@ export const sessionOfKey = (key: string) => key.split("/")[0];
 export const reaskMarker = (key: string) => `<!-- stuck-reask: ${key} -->`;
 
 /**
- * The first escalation's marker: with {@link commentAwaitsLabel}, how a retry after a failed label knows the question is already on the row.
+ * The first escalation's marker: with {@link isAwaitingLabel}, how a retry after a failed label knows the question is already on the row.
  * @param key the cause key.
  */
 export const escalationMarker = (key: string) => `<!-- stuck-escalation: ${key} -->`;
@@ -113,7 +109,7 @@ export const escalationMarker = (key: string) => `<!-- stuck-escalation: ${key} 
  * @param key the cause key.
  * @param unavailable the reason the session is out of allowance, or `null`.
  */
-export function outageOf(key: string, unavailable: (label: string) => string | null): string | null {
-  const session = key.split("/")[0];
+export function outageOf(key: string, unavailable: UnavailableReader): string | null {
+  const session = key.split("/", 1)[0];
   return session === "engineers" ? null : unavailable(session);
 }

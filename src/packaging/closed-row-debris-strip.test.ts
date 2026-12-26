@@ -16,7 +16,8 @@ import { closedClaimLabelsWhenListed, closedClaimDebris } from "../work-gate/cau
 import { labelsToStrip as labelsToStripOfLeaf, stripClaimLabelsVia } from "../claims/claim-label-strip.ts";
 import { labelsToStrip as labelsToStripOfCloser } from "../close-rows-for-merged-pr.ts";
 import { workGateSource } from "../lib/work-gate-source.ts";
-import { Agent, noGh, org } from "./closed-row-ends-instance-fixture.ts";
+import { noGh, org } from "./closed-row-ends-instance-fixture.ts";
+import type { ClosedRow, HoldingOptions, StripRequest, StripTickInput, StripTickOptions } from "./closed-row-debris-strip.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -26,12 +27,6 @@ const DEBRIS = ["in-progress", "started", "session:worker-9", "was-ready", "answ
 /** The home tracker's repository, and a second declared tracker's. */
 const HOME = "a11ign/a11ign";
 const OTHER = "a11ign/agent-org";
-
-/** A closed row still carrying a claim, as the strip reads it: `repo` names a tracker other than the home one. */
-type ClosedRow = { number: number; labels: ({ name?: string } | string)[]; closedAt?: string; repo?: string };
-
-/** What the code host was asked to take off a row: the repository it is in, the row, and the labels. */
-type StripRequest = { repo: string; number: number; labels: string[] };
 
 test("#3883 (1) a CLOSED row whose `session:` holder herdr does NOT list loses in-progress, started and session:*, and keeps was-ready and answer:*", () => {
   const { edits, stripped, world } = stripTick({ rows: [stale(3866, ...DEBRIS)], agents: org("worker-1") });
@@ -53,7 +48,7 @@ test("#3883 (2) a closed row whose holder IS listed (in any status) is LEFT ALON
 test("#3883 (3) both in ONE tick, and a row with `in-progress` but NO `session:` label has no holder to be listed: it is stripped", () => {
   const rows = [stale(1, "in-progress", "session:orchestrator"), stale(2, "in-progress", "session:worker-9"), stale(3, "in-progress", "started")];
   const { edits, stripped } = stripTick({ rows, agents: org() });
-  assert.deepEqual(edits.map((e) => e.number), [2, 3], "the listed seat's row (#1) is untouched; the unlisted holder's and the holderless row go");
+  assert.deepEqual(edits.map((edit) => edit.number), [2, 3], "the listed seat's row (#1) is untouched; the unlisted holder's and the holderless row go");
   assert.equal(stripped, 2);
   assert.deepEqual(closedClaimDebris(rows, org()).kept, [{ number: 1, holders: ["orchestrator"] }]);
 });
@@ -70,7 +65,7 @@ const tick = (rows: ReturnType<typeof closed>[]) => stripTick({ rows, unread: []
  * @param options.nowMs the clock the tick reads, in milliseconds
  * @param options.refuse the row number whose removal GitHub refuses
  */
-function stripTick(asked: Parameters<typeof stripClosedClaims>[0] | { rows: ClosedRow[] | null; agents: Agent[]; unread?: string[]; }, { nowMs, refuse }: { nowMs?: number; refuse?: number } = {}) {
+function stripTick(asked: Parameters<typeof stripClosedClaims>[0] | StripTickInput, { nowMs, refuse }: StripTickOptions = {}) {
   const said: string[] = [];
   const held = holdingClosedRows((asked?.rows ?? []) as ClosedRow[], { refuse });
   const stripped = stripClosedClaims(asked && { unread: [], ...asked } as never, { gh: noGh, say: (line) => { said.push(line); }, repo: HOME, nowMs });
@@ -87,13 +82,15 @@ function stripTick(asked: Parameters<typeof stripClosedClaims>[0] | { rows: Clos
  * @param options.trackers the other trackers that hold no rows
  * @param options.aim whether the by-label read follows the repository its `run` was aimed at
  */
-function holdingClosedRows(rows: ClosedRow[], { refuse, trackers = [], aim = false }: { refuse?: number; trackers?: string[]; aim?: boolean } = {}) {
+function holdingClosedRows(rows: ClosedRow[], { refuse, trackers = [], aim = false }: HoldingOptions = {}) {
   const host = withRepositoryReads(createFakeCodeHost());
   const { rowsWorld: world } = host;
   world.repo = HOME;
   const made = (row: ClosedRow) => fakeRow(world, row.number, { state: "CLOSED", labels: row.labels.map((label) => (typeof label === "string" ? label : String(label.name))), closedAt: row.closedAt ?? null });
-  for (const row of rows.filter((candidate) => candidate.repo === undefined)) world.rows.set(row.number, made(row));
-  for (const repo of new Set([...trackers, ...rows.flatMap((row) => (row.repo === undefined ? [] : [row.repo]))])) holdRepository(world, repo, { rows: rows.filter((row) => row.repo === repo).map(made) });
+  const homeRows = rows.filter((candidate) => candidate.repo === undefined);
+  for (const row of homeRows) world.rows.set(row.number, made(row));
+  const repositories = new Set([...trackers, ...rows.flatMap((row) => (row.repo === undefined ? [] : [row.repo]))]);
+  for (const repository of repositories) holdRepository(world, repository, { rows: rows.filter((row) => row.repo === repository).map(made) });
   if (refuse !== undefined) {
     const strip = host.rows!.removeLabelsFromRow;
     host.rows!.removeLabelsFromRow = (request) => { if (request.number === refuse) throw new Error("HTTP 502"); return strip(request); };
@@ -113,7 +110,7 @@ test("#3900 (1) a standing seat's row closed 3 days ago is STRIPPED, said once a
   assert.deepEqual(edits[0].labels, ["in-progress", "started", "session:ceo"]);
   assert.equal(stripped, 1);
   assert.ok(said.some((line) => /#3164 stripped/.test(line)), said.join("|"));
-  assert.ok(!said.some((line) => /keeps its claim labels/.test(line)), "the repeating line is gone");
+  assert.ok(said.every((line) => !/keeps its claim labels/.test(line)), "the repeating line is gone");
 });
 
 test("#3900 (2) the same seat's row closed 1 hour ago is KEPT and named", () => {
@@ -135,20 +132,22 @@ test("#3900 (4) a missing or unparseable `closedAt` is KEPT: fail toward not str
 });
 
 const minutesAgo = (minutes: number) => new Date(TICK - minutes * 60_000).toISOString();
+const at = (ms: number) => new Date(TICK - ms).toISOString();
+const runNamingRepository = (_commandArguments: string[], repository = ""): string => repository;
 /**
  * One tick over `rows`, with `worker-745` listed in `status` beside the standing panes.
  * @param rows the closed rows the tick reads
  * @param status herdr's status for the holder: `idle`, `working`, and so on
- * @param holder the listed worker's label
  */
-const workerTick = (rows: ReturnType<typeof closed>[], status: string, holder = "worker-745") => stripTick({ rows, unread: [], agents: [...org(), { label: holder, status }] }, { nowMs: TICK });
+const workerTick = (rows: ReturnType<typeof closed>[], status: string) => stripTick({ rows, unread: [], agents: [...org(), { label: "worker-745", status }] }, { nowMs: TICK });
 
 test("#745 (1) POSITIVE CONTROL: a row closed 11 minutes ago, held by a LISTED IDLE worker-<n>, is stripped", () => {
   const { edits, stripped, said } = workerTick([closed(745, "worker-745", minutesAgo(11))], "idle");
   assert.equal(stripped, 1);
   assert.deepEqual(edits[0].labels, ["in-progress", "started", "session:worker-745"]);
-  assert.ok(!said.some((line) => /keeps its claim labels/.test(line)), said.join("|"));
-  assert.equal(workerTick([closed(745, "worker-745", minutesAgo(11))], "done").stripped, 1, "a DONE pane is between turns as an idle one is");
+  assert.ok(said.every((line) => !/keeps its claim labels/.test(line)), said.join("|"));
+  const doneTick = workerTick([closed(745, "worker-745", minutesAgo(11))], "done");
+  assert.equal(doneTick.stripped, 1, "a DONE pane is between turns as an idle one is");
 });
 
 test("#745 (2) NEGATIVE CONTROLS: the same row 2 minutes old is kept, and so is an 11-minute one whose pane is WORKING or BLOCKED", () => {
@@ -162,14 +161,16 @@ function assertKeptWhileListed(at: number, status: string) {
 }
 
 test("#745 (3) the grace is ten minutes to the millisecond, and a missing, unparseable or FUTURE `closedAt` still holds", () => {
-  const at = (ms: number) => new Date(TICK - ms).toISOString();
-  assert.equal(workerTick([closed(1, "worker-745", at(10 * 60_000))], "idle").stripped, 0, "exactly ten minutes is still inside");
-  assert.equal(workerTick([closed(1, "worker-745", at(10 * 60_000 + 1000))], "idle").stripped, 1);
+  const atTenMinutes = workerTick([closed(1, "worker-745", at(10 * 60_000))], "idle");
+  assert.equal(atTenMinutes.stripped, 0, "exactly ten minutes is still inside");
+  const pastTenMinutes = workerTick([closed(1, "worker-745", at(10 * 60_000 + 1000))], "idle");
+  assert.equal(pastTenMinutes.stripped, 1);
   for (const closedAt of [undefined, "not a date", at(-60_000)]) assert.equal(workerTick([closed(1, "worker-745", closedAt)], "idle").stripped, 0, String(closedAt));
 });
 
 test("#745 (4) a status herdr gave that is neither idle nor done is not between turns: `unknown` and a missing status hold", () => {
-  assert.equal(workerTick([closed(1, "worker-745", minutesAgo(60))], "unknown").stripped, 0);
+  const unknownStatus = workerTick([closed(1, "worker-745", minutesAgo(60))], "unknown");
+  assert.equal(unknownStatus.stripped, 0);
   const debris = closedClaimDebris([closed(1, "worker-745", minutesAgo(60))], [{ label: "worker-745" }], TICK);
   assert.deepEqual([debris.strip, debris.kept.map((k) => k.holders)], [[], [["worker-745"]]]);
 });
@@ -178,8 +179,10 @@ test("#745 (5) a row holding BOTH a held pane and a released one keeps its label
   const row = { ...stale(9, "in-progress", "session:worker-745", "session:worker-746"), closedAt: minutesAgo(30) };
   const agents = [...org(), { label: "worker-745", status: "idle" }, { label: "worker-746", status: "working" }];
   assert.deepEqual(closedClaimDebris([row], agents, TICK).kept, [{ number: 9, holders: ["worker-746"] }]);
-  assert.equal(workerTick([closed(3164, "ceo", minutesAgo(30))], "idle").stripped, 0, "ceo, idle, 30 min: a seat's grace is a day");
-  assert.equal(workerTick([closed(3164, "ceo", closedAgo(25))], "idle").stripped, 1);
+  const seatAtThirtyMinutes = workerTick([closed(3164, "ceo", minutesAgo(30))], "idle");
+  assert.equal(seatAtThirtyMinutes.stripped, 0, "ceo, idle, 30 min: a seat's grace is a day");
+  const seatAtTwentyFiveHours = workerTick([closed(3164, "ceo", closedAgo(25))], "idle");
+  assert.equal(seatAtTwentyFiveHours.stripped, 1);
 });
 
 /** The listed agents of the two-tracker cases: `worker-745` and `worker-9`, idle, beside the standing panes. */
@@ -189,7 +192,7 @@ test("#745 (6) the read asks EVERY declared tracker, aimed at it, and a second t
   const rows = [closed(4437, "worker-9", minutesAgo(1)), { ...closed(745, "worker-745", minutesAgo(11)), repo: OTHER }];
   const held = holdingClosedRows(rows, { aim: true });
   const aimed: (string | undefined)[] = [];
-  const run = (_args: string[], repo?: string) => { aimed.push(repo); return repo ?? ""; };
+  const run = (_commandArguments: string[], repository?: string) => { aimed.push(repository); return repository ?? ""; };
   const got = closedClaimLabelsWhenListed(BOTH_LISTED, run, [undefined, OTHER])!;
   assert.deepEqual(aimed, [undefined, OTHER], "the home tracker unaimed, as ever; the other aimed");
   assert.deepEqual(got.unread, []);
@@ -202,17 +205,17 @@ test("#745 (6) the read asks EVERY declared tracker, aimed at it, and a second t
   assert.deepEqual(held.world.foreignRows.get(`${OTHER}#745`)!.labels, [], "and the second tracker's row is the one that lost them");
   assert.deepEqual(held.world.rows.get(4437)!.labels, ["in-progress", "started", "session:worker-9"], "the home row is kept");
   assert.ok(said.some((line) => /closed #4437 keeps its claim labels: worker-9/.test(line)), "the home row's line is as it was");
-  assert.deepEqual(closedClaimDebris([{ ...closed(5, "worker-9", minutesAgo(30)), repo: OTHER }], [{ label: "worker-9", status: "idle" }], TICK).strip.map((s) => s.repo), [OTHER]);
+  const otherRepositoryRow = { ...closed(5, "worker-9", minutesAgo(30)), repo: OTHER };
+  assert.deepEqual(closedClaimDebris([otherRepositoryRow], [{ label: "worker-9", status: "idle" }], TICK).strip.map((s) => s.repo), [OTHER]);
 });
 
 test("#745 (7) a refused read stays null, never 'no debris': one tracker's refusal is named and the other's rows are still decided", () => {
   const agents = org("worker-745");
   const rows = [closed(745, "worker-9", minutesAgo(11))];
-  const run = (_args: string[], repo?: string) => repo ?? "";
   const trackers = [undefined, OTHER];
   const everyRead = holdingClosedRows(rows, { aim: true, trackers: [OTHER] });
   everyRead.world.failures.set("readRowsByLabel", new Error("HTTP 502"));
-  const all = closedClaimLabelsWhenListed(agents, run, trackers)!;
+  const all = closedClaimLabelsWhenListed(agents, runNamingRepository, trackers)!;
   assert.equal(all.rows, null, "every read refused: null, and not []");
   const said: string[] = [];
   assert.equal(stripClosedClaims(all, { gh: noGh, say: (line) => { said.push(line); } }), 0);
@@ -220,7 +223,7 @@ test("#745 (7) a refused read stays null, never 'no debris': one tracker's refus
   assert.deepEqual(everyRead.edits(), [], "and nothing is taken off a row");
   const oneRead = holdingClosedRows(rows, { aim: true, trackers: [OTHER] });
   oneRead.world.failures.set(`readRowsByLabel ${OTHER}`, new Error("HTTP 502"));
-  const part = closedClaimLabelsWhenListed(agents, run, trackers)!;
+  const part = closedClaimLabelsWhenListed(agents, runNamingRepository, trackers)!;
   assert.deepEqual([part.rows?.length, part.unread.length], [1, 1], "the home tracker's row is read; the second tracker is named as unread");
   assert.deepEqual(part.unread, [OTHER]);
 });
@@ -236,7 +239,7 @@ test("#3883 (4) NOT ASKED and UNREAD are said as such and strip NOTHING -- absen
 test("#3883 (5) a failed edit is said, counted as NOT stripped, and does not stop the next row", () => {
   const { stripped, said, edits, world } = stripTick({ rows: [stale(7, "in-progress"), stale(8, "in-progress")], unread: [], agents: org() }, { refuse: 7 });
   assert.equal(stripped, 1);
-  assert.deepEqual(edits.map((e) => e.number), [7, 8], "the refused row was asked for, and the next row was asked for after it");
+  assert.deepEqual(edits.map((edit) => edit.number), [7, 8], "the refused row was asked for, and the next row was asked for after it");
   assert.deepEqual([world.rows.get(7)!.labels, world.rows.get(8)!.labels], [["in-progress"], []]);
   assert.ok(said.some((line) => /#7 closed but COULD NOT STRIP in-progress -- HTTP 502/.test(line)));
   assert.ok(said.some((line) => /#8 stripped in-progress/.test(line)));

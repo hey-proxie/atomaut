@@ -2,6 +2,7 @@
  * One program run under a time limit, so that a `pnpm add` the limit stopped says so, and is told apart from one that failed (HEY-362).
  */
 import { spawnSync } from "node:child_process";
+import type { BoundedRun, BoundedRunResult } from "./bounded-install.test.support.types.ts";
 
 /**
  * Runs `program` and kills it with `SIGKILL` at the limit, so a program that ignores `SIGTERM` cannot outlive it.
@@ -14,11 +15,11 @@ import { spawnSync } from "node:child_process";
  * @param given.env its environment
  * @param given.limitMs how long it may take
  */
-export function runBounded({ name, program, args, cwd, env, limitMs }: { name: string; program: string; args: string[]; cwd: string; env: NodeJS.ProcessEnv; limitMs: number }) {
+export function runBounded({ name, program, args, cwd, env, limitMs }: BoundedRun): BoundedRunResult {
   const run = spawnSync(program, args, { cwd, env, encoding: "utf8", timeout: limitMs, killSignal: "SIGKILL" });
-  const stopped = (run.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT";
-  const headline = stopped ? `${name} was stopped after ${limitMs / 1000} s` : run.error?.message;
+  const isStopped = (run.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT";
+  const headline = isStopped ? `${name} was stopped after ${limitMs / 1000} s` : run.error?.message;
   const stderr = run.stderr ?? "";
   const report = [headline, run.stdout, stderr].filter(Boolean).join("\n");
-  return { status: run.status, stopped, stderr, report };
+  return { status: run.status, stopped: isStopped, stderr, report };
 }

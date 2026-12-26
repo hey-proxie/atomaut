@@ -14,7 +14,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { HARD_STOP_MS, WINDOW_TICKS, armWindow, readRecordRows, readWindowMarker, ticksRecorded, windowTick } from "../shadow-window.ts";
 import { SHADOW_WINDOW_MARKER, tapShadowReads } from "../readings/shadow-reads.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { KindAndCauseRow, Rig, RigBody, RecordRow, RunOverrides, TimedRecordRow } from "./shadow-window-arm.types.ts";
 
 const RUNNER = fileURLToPath(new URL("../shadow-window.ts", import.meta.url));
 const REPO_SRC = fileURLToPath(new URL("..", import.meta.url));
@@ -25,9 +27,11 @@ const TIMER = "a11ign-shadow-window.timer";
 
 const DECIDE = "(args) => args.rows.map((r) => ({ causeKey: `row:${r}`, cause: 'ready-row', session: 's', subject: r, discriminator: 'd', prompt: 'p' }))";
 
-type Rig = { root: string; live: string; copy: string; record: string; candidate: string; tool: string; stopped: string[] };
+const failing = () => {
+  throw new Error("systemctl: no bus");
+};
 
-function withRig(body: (fixture: Rig) => void) {
+function withRig(body: RigBody) {
   const fixture = rig();
   try {
     body(fixture);
@@ -38,7 +42,8 @@ function withRig(body: (fixture: Rig) => void) {
 
 /** A live state directory, a candidate checkout and a tool whose gate closure matches it, and a stub `disableTimer` that records its calls. */
 function rig(): Rig {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "a11y-shadow-arm-")));
+  const made = mkdtempSync(join(tmpdir(), "a11y-shadow-arm-"));
+  const root = realpathSync(made);
   const live = join(root, "live");
   mkdirSync(join(live, "shadow-reads"), { recursive: true });
   writeFileSync(join(live, "wake-ledger"), "line-1\n");
@@ -72,15 +77,14 @@ const writeTick = (live: string, tickMs: number) => writeFileSync(join(live, "sh
  * A record of `count` ticks at the live cadence from T0, in the shape a run writes them.
  * @param record the record file to write
  * @param count how many ticks to write
- * @param bootId the boot id every tick carries
  */
-function writeRecord(record: string, count: number, bootId = "boot-a") {
+function writeRecord(record: string, count: number) {
   mkdirSync(join(record, ".."), { recursive: true });
-  const rows = Array.from({ length: count }, (_, i) => ({ tick: T0 + i * TICK, tickMs: T0 + i * TICK, utc: new Date(T0 + i * TICK).toISOString(), differences: [], bootId }));
+  const rows = Array.from({ length: count }, (_, i) => ({ tick: T0 + i * TICK, tickMs: T0 + i * TICK, utc: new Date(T0 + i * TICK).toISOString(), differences: [], bootId: "boot-a" }));
   writeFileSync(record, rows.map((row) => `${JSON.stringify(row)}\n`).join(""));
 }
 
-const run = (fixture: Rig, now: Date, extra: { bootId?: string | null; disableTimer?: (unit: string) => void } = {}) => windowTick({
+const run = (fixture: Rig, now: Date, extra: RunOverrides = {}) => windowTick({
   liveDir: fixture.live, copyDir: fixture.copy, recordPath: fixture.record, candidate: fixture.candidate, timerUnit: TIMER, now, bootId: "boot-a",
   disableTimer: (unit: string) => void fixture.stopped.push(unit), ...extra });
 
@@ -173,7 +177,7 @@ test("POSITIVE CONTROL: a record of exactly 1,440 ticks STOPS the window -- stop
     assert.equal(existsSync(join(fixture.live, SHADOW_WINDOW_MARKER)), false, "the marker is gone, so the live gate's tap is off");
     const rows = readRecordRows(fixture.record);
     assert.equal(ticksRecorded(rows), WINDOW_TICKS, "the pending tick was not recorded after the stop");
-    assert.deepEqual(rows.filter((row: { kind?: string }) => row.kind !== undefined).map((row: { kind: string; cause: string }) => [row.kind, row.cause]), [["stop", "count"]]);
+    assert.deepEqual(rows.filter((row: RecordRow) => row.kind !== undefined).map((row: KindAndCauseRow) => [row.kind, row.cause]), [["stop", "count"]]);
   });
 });
 
@@ -210,15 +214,14 @@ test("a stop whose timer could not be disabled is retried, not forgotten: the st
   withRig((fixture) => {
     arm(fixture);
     writeRecord(fixture.record, 100);
-    const failing = () => { throw new Error("systemctl: no bus"); };
     assert.throws(() => run(fixture, new Date(T0 + HARD_STOP_MS), { disableTimer: failing }), /no bus/);
     assert.ok(existsSync(join(fixture.live, SHADOW_WINDOW_MARKER)), "the marker is kept, so the next run can find the window");
-    assert.equal(readRecordRows(fixture.record).filter((row: { kind?: string }) => row.kind === "stop").length, 1);
+    assert.equal(readRecordRows(fixture.record).filter((row: RecordRow) => row.kind === "stop").length, 1);
     const again = run(fixture, new Date(T0 + HARD_STOP_MS + TICK));
     assert.equal(again.status, "ENDED");
     assert.deepEqual(fixture.stopped, [TIMER]);
     assert.equal(existsSync(join(fixture.live, SHADOW_WINDOW_MARKER)), false);
-    assert.equal(readRecordRows(fixture.record).filter((row: { kind?: string }) => row.kind === "stop").length, 1, "a second stop row is not written");
+    assert.equal(readRecordRows(fixture.record).filter((row: RecordRow) => row.kind === "stop").length, 1, "a second stop row is not written");
     assert.equal(run(fixture, new Date(T0 + HARD_STOP_MS + 2 * TICK)).status, "NOT-OPEN", "and the window is then dormant");
   });
 });
@@ -236,11 +239,11 @@ test("POSITIVE CONTROL: one gap records a gap row naming the time and the cause,
     for (let i = 0; i < 4; i += 1) assert.equal(run(fixture, now).status, "RECORDED");
     const rows = readRecordRows(fixture.record);
     assert.equal(ticksRecorded(rows), 4, "all four ticks are counted: a gap does not drop the rest");
-    const gaps = rows.filter((row: { kind?: string }) => row.kind === "gap");
+    const gaps = rows.filter((row: RecordRow) => row.kind === "gap");
     assert.equal(gaps.length, 1, "ONE gap row");
     assert.deepEqual(gaps[0], { kind: "gap", at: now.toISOString(), missing: 2, firstMissingUtc: new Date(T0 + 2 * TICK).toISOString(),
       lastMissingUtc: new Date(T0 + 3 * TICK).toISOString(), causes: ["no-tap-file"] });
-    assert.deepEqual(rows.map((row: { kind?: string }) => row.kind ?? "tick"), ["tick", "tick", "gap", "tick", "tick"], "the gap row sits BEFORE the tick that revealed it");
+    assert.deepEqual(rows.map((row: RecordRow) => row.kind ?? "tick"), ["tick", "tick", "gap", "tick", "tick"], "the gap row sits BEFORE the tick that revealed it");
     assert.equal(run(fixture, now).status, "QUIET", "and a recorded gap is not re-recorded");
   });
 });
@@ -255,7 +258,7 @@ test("POSITIVE CONTROL: a tap file from BEFORE T0 is not a tick of the window: i
     writeTick(fixture.live, T0 + TICK);
     assert.equal(run(fixture, new Date(T0 + 3 * MINUTE)).status, "RECORDED");
     const rows = readRecordRows(fixture.record);
-    assert.deepEqual(rows.map((row: { tickMs?: number; kind?: string }) => row.tickMs ?? row.kind), [T0 + TICK], "the post-T0 tick is the FIRST row, and there is no gap row ahead of it");
+    assert.deepEqual(rows.map((row: TimedRecordRow) => row.tickMs ?? row.kind), [T0 + TICK], "the post-T0 tick is the FIRST row, and there is no gap row ahead of it");
     assert.equal(ticksRecorded(rows), 1);
   });
 });
@@ -275,7 +278,7 @@ test("a record the first armed run already wrote with a pre-T0 tick and its fals
     writeTick(fixture.live, T0 + 2 * TICK);
     assert.equal(run(fixture, new Date(T0 + 5 * MINUTE)).status, "RECORDED");
     const rows = readRecordRows(fixture.record);
-    assert.equal(rows.filter((line: { kind?: string }) => line.kind === "gap").length, 1, "still only the one gap row already there");
+    assert.equal(rows.filter((line: RecordRow) => line.kind === "gap").length, 1, "still only the one gap row already there");
     assert.equal(ticksRecorded(rows, T0), 2);
   });
 });
@@ -288,7 +291,7 @@ test("a record holding ONLY a pre-T0 tick starts the window at the next real tic
     writeFileSync(fixture.record, `${JSON.stringify({ tick: stale, tickMs: stale, utc: new Date(stale).toISOString(), differences: [], bootId: "boot-a" })}\n`);
     writeTick(fixture.live, T0 + TICK);
     assert.equal(run(fixture, new Date(T0 + 3 * MINUTE)).status, "RECORDED");
-    assert.deepEqual(readRecordRows(fixture.record).map((row: { kind?: string }) => row.kind ?? "tick"), ["tick", "tick"], "no gap row between them");
+    assert.deepEqual(readRecordRows(fixture.record).map((row: RecordRow) => row.kind ?? "tick"), ["tick", "tick"], "no gap row between them");
     assert.equal(ticksRecorded(readRecordRows(fixture.record), T0), 1);
   });
 });
@@ -311,7 +314,7 @@ test("a gap across a host restart names it, and a gap across a refused run names
     writeFileSync(join(fixture.copy, "someone-elses-file"), "x");
     writeTick(fixture.live, T0 + 2 * TICK);
     assert.throws(() => run(fixture, new Date(T0 + 3 * TICK)), /not empty and was not made by this runner/);
-    const refused = readRecordRows(fixture.record).filter((row: { kind?: string }) => row.kind === "refused");
+    const refused = readRecordRows(fixture.record).filter((row: RecordRow) => row.kind === "refused");
     assert.equal(refused.length, 1, "a refused run is a row");
     assert.equal(refused[0].at, new Date(T0 + 3 * TICK).toISOString(), "naming the time");
     assert.match(refused[0].cause, /not empty and was not made by this runner/, "and the cause");
@@ -319,7 +322,7 @@ test("a gap across a host restart names it, and a gap across a refused run names
     writeTick(fixture.live, T0 + 5 * TICK);
     run(fixture, new Date(T0 + 8 * MINUTE), { bootId: "boot-b" });
     run(fixture, new Date(T0 + 9 * MINUTE), { bootId: "boot-b" });
-    const gap = readRecordRows(fixture.record).find((row: { kind?: string }) => row.kind === "gap");
+    const gap = readRecordRows(fixture.record).find((row: RecordRow) => row.kind === "gap");
     assert.deepEqual(gap?.causes, ["runner-refused", "host-restarted"]);
   });
 });
@@ -328,10 +331,10 @@ test("a refusal because the RECORD is inside the live directory writes no row th
   withRig((fixture) => {
     arm(fixture);
     const inside = join(fixture.live, "diff.jsonl");
-    const before = readdirSync(fixture.live).sort();
+    const before = readdirSync(fixture.live).toSorted(compareCodeUnits);
     assert.throws(() => windowTick({ liveDir: fixture.live, copyDir: fixture.copy, recordPath: inside, candidate: fixture.candidate, timerUnit: TIMER, now: new Date(T0), bootId: "b",
       disableTimer: () => undefined }), /inside the live state directory/);
-    assert.deepEqual(readdirSync(fixture.live).sort(), before);
+    assert.deepEqual(readdirSync(fixture.live).toSorted(compareCodeUnits), before);
   });
 });
 
@@ -339,8 +342,8 @@ test("an ordinary windowed tick leaves the live directory's bytes alone, apart f
   withRig((fixture) => {
     arm(fixture);
     writeTick(fixture.live, T0);
-    const bytes = (dir: string): Record<string, string> => Object.fromEntries(readdirSync(dir).flatMap((name) => {
-      const path = join(dir, name);
+    const bytes = (directory: string): Record<string, string> => Object.fromEntries(readdirSync(directory).flatMap((name) => {
+      const path = join(directory, name);
       return statSync(path).isDirectory() ? Object.entries(bytes(path)).map(([k, v]) => [`${name}/${k}`, v]) : [[name, readFileSync(path, "utf8")]];
     }));
     const before = bytes(fixture.live);
@@ -372,7 +375,7 @@ test("the command line: a windowed run with no marker says NOT-OPEN and exits 0,
     const refused = cli(fixture, `--window-timer=${TIMER}`);
     assert.equal(refused.status, 2, "a refused windowed run fails the SHADOW unit");
     assert.match(refused.stderr, /not empty and was not made by this runner/);
-    assert.equal(readRecordRows(fixture.record).filter((row: { kind?: string }) => row.kind === "refused").length, 1);
+    assert.equal(readRecordRows(fixture.record).filter((row: RecordRow) => row.kind === "refused").length, 1);
   });
 });
 
@@ -381,7 +384,7 @@ test("the command line: --arm over the REAL gate's closure prints T0, T-end, the
     const tool = join(fixture.root, "tool");
     mkdirSync(tool);
     cpSync(join(REPO_SRC), join(tool, "src"), { recursive: true });
-    const git = (...args: string[]) => execFileSync("git", ["-C", tool, "-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { env: sandboxGitEnv(), encoding: "utf8" });
+    const git = (...arguments_: string[]) => execFileSync("git", ["-C", tool, "-c", "user.name=t", "-c", "user.email=t@example.com", ...arguments_], { env: sandboxGitEnvironment(), encoding: "utf8" });
     git("init", "-q");
     git("commit", "-q", "--allow-empty", "-m", "snapshot");
     const gate = join(tool, "src", "work-gate.ts");
@@ -399,11 +402,11 @@ test("the command line: --arm over the REAL gate's closure prints T0, T-end, the
     assert.equal(armed.status, 0, armed.stderr);
     const marker = readWindowMarker(fixture.live);
     assert.ok(marker, "the marker exists");
-    assert.match(armed.stdout, new RegExp(`T0:\\s+${marker.t0}`));
-    assert.match(armed.stdout, new RegExp(`T-end:\\s+${marker.tEnd}`));
+    assert.match(armed.stdout, new RegExp(String.raw`T0:\s+${marker.t0}`));
+    assert.match(armed.stdout, new RegExp(String.raw`T-end:\s+${marker.tEnd}`));
     assert.match(armed.stdout, /Candidate: [0-9a-f]{40} /);
     assert.match(armed.stdout, /Tool: {6}[0-9a-f]{40} /);
-    assert.match(armed.stdout, new RegExp(`Stop:\\s+systemctl --user disable --now ${TIMER}`));
+    assert.match(armed.stdout, new RegExp(String.raw`Stop:\s+systemctl --user disable --now ${TIMER}`));
     assert.equal(cli(fixture, "--arm").status, 2, "armed once");
   });
 });

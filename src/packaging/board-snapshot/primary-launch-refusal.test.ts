@@ -11,8 +11,9 @@ import { tmpdir } from "node:os";
 import { join as joinPath } from "node:path";
 import { fileURLToPath as pathOf } from "node:url";
 import { launchCheckoutOf, launchGate, POLICY_LAUNCH_REASON_ENV, PRIMARY_MARK_KEY, primaryLaunchDecision, primaryLaunchRefusal } from "../../board/board-snapshot-scope.ts";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { fakeGitFs, REPO_WITH_WORKTREES } from "./board-snapshot-fixture.ts";
+import type { PolicyCheckouts, PolicyRun, PolicyScriptRun } from "./primary-launch-refusal.types.ts";
 
 test("#1352: the refusal fires in a checkout whose .git is a directory, and names the mark only when it is set", () => {
   const unmarked = fakeGitFs({ dirs: ["/clone/.git", "/clone/sub"], files: { "/clone/.git/config": "[core]\n\tbare = false\n" } });
@@ -36,7 +37,7 @@ test("#1352: a non-empty A11Y_POLICY_LAUNCH_REASON turns the refusal into a PRIN
   const overridden = primaryLaunchDecision("row-file", { cwd: "/clone", fs: plain, env: { [POLICY_LAUNCH_REASON_ENV]: "a test driving the CLI" } });
   assert.deepEqual(overridden, { refusal: null,
     notice: 'row-file: launched outside a linked worktree, proceeding anyway -- A11Y_POLICY_LAUNCH_REASON="a test driving the CLI"' });
-  for (const blank of ["", "   ", undefined]) {
+  for (const blank of ["", " ".repeat(3), undefined]) {
     assertBlankReasonDoesNotCount(plain, blank);
   }
   const linked = primaryLaunchDecision("row-file", { cwd: "/wts/wt-a", fs: REPO_WITH_WORKTREES, env: { [POLICY_LAUNCH_REASON_ENV]: "unused" } });
@@ -59,17 +60,14 @@ test("#1352: launchGate writes the notice or the refusal and says whether to sto
 
 test("#1352 DONE-WHEN 1: each policy script, launched from a plain checkout, refuses before anything; from a linked worktree it does not", () => {
   const scripts = pathOf(new URL("../../", import.meta.url));
-  const root = realpathSync(mkdtempSync(joinPath(tmpdir(), "policy-launch-")));
+  const parent = mkdtempSync(joinPath(tmpdir(), "policy-launch-"));
+  const root = realpathSync(parent);
   try {
     assertEachPolicyScriptGates(scripts, root);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });
-
-type PolicyCheckouts = { plain: string; linked: string; env: NodeJS.ProcessEnv };
-
-type PolicyRun = PolicyCheckouts & { scripts: string; script: string; code: number };
 
 function assertBlankReasonDoesNotCount(plain: ReturnType<typeof fakeGitFs>, blank: string | undefined) {
   const decision = primaryLaunchDecision("row-file", { cwd: "/clone", fs: plain, env: { [POLICY_LAUNCH_REASON_ENV]: blank } });
@@ -93,7 +91,7 @@ function assertPolicyScriptGates(run: PolicyRun) {
 function assertPolicyRefusesPlainCheckout({ scripts, script, code, plain, env }: PolicyRun) {
   const fromPlain = runPolicyScript({ scripts, script, cwd: plain, env });
   assert.equal(fromPlain.status, code, `${script} from a plain checkout: ${fromPlain.stderr}`);
-  assert.match(fromPlain.stderr, new RegExp(`REFUSED -- launched from ${plain.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}, which is not a linked worktree`),
+  assert.match(fromPlain.stderr, new RegExp(`REFUSED -- launched from ${RegExp.escape(plain)}, which is not a linked worktree`),
     `${script} names the checkout and the reason`);
 }
 
@@ -110,7 +108,7 @@ function assertPolicyOverrideProceeds({ scripts, script, plain, env }: PolicyRun
     `${script} prints the reason it proceeded on`);
 }
 
-function runPolicyScript({ scripts, script, cwd, env }: { scripts: string; script: string; cwd: string; env: NodeJS.ProcessEnv }) {
+function runPolicyScript({ scripts, script, cwd, env }: PolicyScriptRun) {
   return spawnSync("node", [joinPath(scripts, script)], { cwd, encoding: "utf8", env });
 }
 
@@ -124,7 +122,7 @@ function policyCheckouts(root: string): PolicyCheckouts {
   gitInCheckout(plain, ["init", "--quiet"]);
   gitInCheckout(plain, ["commit", "--quiet", "--allow-empty", "-m", "base"]);
   gitInCheckout(plain, ["worktree", "add", "--quiet", "--detach", linked]);
-  return { plain, linked, env: policyEnv(bin) };
+  return { plain, linked, env: policyEnvironment(bin) };
 }
 
 function writeRefusingGhStub(bin: string) {
@@ -133,14 +131,14 @@ function writeRefusingGhStub(bin: string) {
   chmodSync(stub, 0o755);
 }
 
-function gitInCheckout(cwd: string, args: string[]) {
-  return execFileSync("git", ["-c", "user.email=t@example.invalid", "-c", "user.name=t", ...args],
-    { cwd, encoding: "utf8", env: sandboxGitEnv(), stdio: "pipe" });
+function gitInCheckout(cwd: string, arguments_: string[]) {
+  return execFileSync("git", ["-c", "user.email=t@example.invalid", "-c", "user.name=t", ...arguments_],
+    { cwd, encoding: "utf8", env: sandboxGitEnvironment(), stdio: "pipe" });
 }
 
-function policyEnv(bin: string): NodeJS.ProcessEnv {
-  const env = { ...sandboxGitEnv(), PATH: `${bin}:${process.env.PATH ?? ""}` } as NodeJS.ProcessEnv;
-  delete env.GH_TOKEN;
-  delete env.GITHUB_TOKEN;
-  return env;
+function policyEnvironment(bin: string): NodeJS.ProcessEnv {
+  const environment = { ...sandboxGitEnvironment(), PATH: `${bin}:${process.env.PATH ?? ""}` } as NodeJS.ProcessEnv;
+  delete environment.GH_TOKEN;
+  delete environment.GITHUB_TOKEN;
+  return environment;
 }

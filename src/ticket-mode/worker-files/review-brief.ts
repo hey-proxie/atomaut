@@ -4,14 +4,11 @@
  * The review brief: the brief of a run that answers the review and feedback on pull requests, or a stand-off, or a change of the ticket's Decisions, and that ends with the outcome file the board reads.
  */
 
-import type { PullRequest } from "../queue/queue-entries-and-outcomes.ts";
-import type { ReleasedWait } from "../queue/queue-blocker-wait.ts";
-import type { Ticket } from "../ticket-source/source.ts";
-import type { TicketRead } from "../ticket-source/ticket-read.ts";
+import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 import { diffText, readLine } from "../brief-text/brief-ticket-text.ts";
 import { heldText } from "../ci-spend/rules.ts";
-import { changeApartFromRecords, isSameApartFromRecords, withoutBoardRecords } from "../decisions/board-records.ts";
-import { decisionsChangedSection, recordsLinksOnly, type DecisionsChange } from "../decisions/decisions-change.ts";
+import { decisionsChangedSection, isLinksOnly } from "../decisions/decisions-change.ts";
+import type { DecisionsChange } from "../decisions/decisions-change.types.ts";
 import { connectorsText, MISSING_SKILL, quoted, STALLING_COMMANDS } from "../brief-text/brief-common.ts";
 import { ESCALATION_RULE } from "../decisions/escalation.ts";
 import { OUTCOME_FILE, outcomeExamples } from "../ticket-source/outcome.ts";
@@ -21,13 +18,10 @@ import { EVIDENCE_BUDGET_RULE } from "../brief-text/evidence-budget.ts";
 import { releasedWaitText, replacedText } from "./brief-sections.ts";
 import { CHECKS_NOT_STARTED, DECISIONS_REVIEWED, OWN_PROCESS_WAIT, UNMEETABLE_FINDING } from "./review-brief-rules.ts";
 import { PLAN_DEVIATION } from "./worker-brief-rules.ts";
-import { reviewRoundOf, type Round } from "./review-rounds.ts";
-
-export type ReviewBriefInputs = {
-  ticket: Ticket; folder: string; ticketDir: string; prs: readonly PullRequest[]; notes?: string; reviewNotes?: string;
-  connectors?: readonly string[]; resumed: boolean; feedback?: string; asked?: boolean; decisions?: boolean; standoff?: boolean; conflict?: string; prReview?: string | null; read?: TicketRead; previous?: TicketRead; held?: string; released?: readonly ReleasedWait[];
-  replaced?: string; boardRecords?: readonly string[];
-};
+import { reviewRoundOf } from "./review-rounds.ts";
+import type { Round } from "./review-rounds.types.ts";
+import type { ReviewBriefInputs } from "./review-brief.types.ts";
+import { changeApartFromRecords, isSameApartFromRecords, withoutBoardRecords } from "../decisions/board-records.ts";
 
 /**
  * A review run's brief, as markdown: the person approved `prs`, so mark each ready, answer what is on them, and fix what they
@@ -65,7 +59,7 @@ export function reviewBriefText(brief: ReviewBriefInputs): string {
   const { previous, read } = brief;
   const round = reviewRoundOfBrief(brief);
   const anyChange = previous === undefined || read === undefined ? null : changeApartFromRecords(previous.description, read.description, brief.boardRecords);
-  const change = recordsLinksOnly(anyChange) ? null : anyChange;
+  const change = isLinksOnly(anyChange) ? null : anyChange;
   return `${reviewHeadText(brief, round, change)}${reviewRequestText(brief, round)}${reviewRulesText(brief)}${reviewOutcomeText(brief, round, change)}`;
 }
 
@@ -132,12 +126,13 @@ ${connectorsText(connectors)}${machineNotes(reviewNotes, notes)}
 }
 
 function reviewOutcomeText({ ticketDir }: ReviewBriefInputs, round: Round, change: DecisionsChange | null): string {
+  const examples = outcomeExamples(round.answersReview === true ? ["reviewed", "working", "needs-human"] : ["reviewed", "needs-human"]);
   return `## The outcome file
 
 Write \`${ticketDir}/${OUTCOME_FILE}\` as the last thing you do, with exactly one of:
 
 \`\`\`json
-${round.answersReview === true ? outcomeExamples(["reviewed", "working", "needs-human"]) : outcomeExamples(["reviewed", "needs-human"])}
+${examples}
 \`\`\`
 
 ${round.answersReview === true ? `${UNMEETABLE_FINDING}\n\n${PLAN_DEVIATION}\n\n` : ""}${round.reviewed}${change === null ? "" : ` ${DECISIONS_REVIEWED}`} A person may answer you here after a \`needs-human\` outcome. If one does, carry on with what they said, and write the outcome file again as the last thing you do.

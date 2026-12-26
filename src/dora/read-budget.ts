@@ -2,8 +2,9 @@
  * The time limits every DORA read runs under: each child process, the list reads through the code host, and the budget of one repository.
  */
 import { execFileSync } from "node:child_process";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { rows } from "../plugins/rows.ts";
+import type { AttemptRead, ReadLimits, ReadLimitsInput, ReadOf, TimedStart } from "./read-budget.types.ts";
 
 /** An npm registry document for a long-lived package is large. */
 export const MAX_BUFFER = 256 * 1024 * 1024;
@@ -22,9 +23,9 @@ export const REPOSITORY_BUDGET_MS = 240 * 1000;
 /**
  * `git` with every inherited `GIT_*` variable scrubbed, so a leaked `GIT_DIR` cannot redirect a read of the clone onto another repository.
  * @param clone the clone to run git in
- * @param args the git arguments
+ * @param arguments_ the git arguments
  */
-export const runGit = (clone: string, args: string[]): string => run("git", ["-C", clone, ...args], sandboxGitEnv());
+export const runGit = (clone: string, arguments_: string[]): string => run("git", ["-C", clone, ...arguments_], sandboxGitEnvironment());
 
 /**
  * THE LIMITS THE CHILDREN RUN UNDER, for the repository being read. Module state because the readers are plain functions that call `run`, and the read is
@@ -32,50 +33,50 @@ export const runGit = (clone: string, args: string[]): string => run("git", ["-C
  * (it ran its own, it ran what was left of the repository's budget, or it was never started because none was left), for the repository's reason.
  * @type {{ timeoutMs: number, deadlineAt: number, timedOut: string[] }}
  */
-let readLimits: { timeoutMs: number; deadlineAt: number; timedOut: string[]; } = { timeoutMs: READ_TIMEOUT_MS, deadlineAt: Infinity, timedOut: [] };
+const readLimits: ReadLimits = { timeoutMs: READ_TIMEOUT_MS, deadlineAt: Infinity, timedOut: [] };
 
 /**
  * @param command the program the call runs
- * @param args the arguments the call is made with
+ * @param arguments_ the arguments the call is made with
  * @returns the call as a person would name it: the command and the first two words that are not flags
  */
-const callName = (command: string, args: string[]): string => [command, ...args.filter((arg) => !arg.startsWith("-")).slice(0, 2)].join(" ");
+const callName = (command: string, arguments_: string[]): string => [command, ...arguments_.filter((argument) => !argument.startsWith("-")).slice(0, 2)].join(" ");
 
 /** @param ms @returns {string} `90 s`, or `400 ms` below a second */
 const durationOf = (ms: number): string => (ms < 1000 ? `${Math.round(ms)} ms` : `${Math.round(ms / 1000)} s`);
 
 /**
  * @param command the program to run
- * @param args the arguments it is run with
- * @param env the environment to run it in, the inherited one when none is given
+ * @param arguments_ the arguments it is run with
+ * @param environment the environment to run it in, the inherited one when none is given
  * @returns what it wrote to stdout
  */
-export function run(command: string, args: string[], env?: Record<string, string | undefined>): string {
-  return bounded(command, args, (timeout) => execFileSync(command, args, { encoding: "utf8", maxBuffer: MAX_BUFFER, stdio: ["ignore", "pipe", "ignore"], timeout, ...(env === undefined ? {} : { env }) }));
+export function run(command: string, arguments_: string[], environment?: Record<string, string | undefined>): string {
+  return bounded(command, arguments_, (timeout) => execFileSync(command, arguments_, { encoding: "utf8", maxBuffer: MAX_BUFFER, stdio: ["ignore", "pipe", "ignore"], timeout, ...(environment === undefined ? {} : { env: environment }) }));
 }
 
 /**
  * One read under this repository's budget and a call's own limit: `start` starts it, cut at the milliseconds it is given, and a call that ran past them is recorded as the one the budget (or its own limit) ended.
  * @param command the program the read runs
- * @param args the arguments it is run with
+ * @param arguments_ the arguments it is run with
  * @param start starts the read, given the milliseconds it may run
  * @returns the answer of the call
  */
-function bounded(command: string, args: string[], start: (timeoutMs: number) => string): string {
-  const call = callName(command, args);
+function bounded(command: string, arguments_: string[], start: TimedStart): string {
+  const call = callName(command, arguments_);
   const timeout = Math.min(readLimits.timeoutMs, startable(call));
   try {
     return start(timeout);
-  } catch (err: any) {
-    if (err?.code !== "ETIMEDOUT") throw err;
-    throw timedOutRead(call, timeout, err);
+  } catch (error: any) {
+    if (error?.code !== "ETIMEDOUT") throw error;
+    throw timedOutRead(call, timeout, error);
   }
 }
 
-function timedOutRead(call: string, timeout: number, err: any): Error {
+function timedOutRead(call: string, timeout: number, error: any): Error {
   const timedOut = `${call} timed out after ${durationOf(timeout)}${timeout < readLimits.timeoutMs ? `, all that was left of this repository's read budget (a call's own limit is ${durationOf(readLimits.timeoutMs)})` : ""}`;
   readLimits.timedOut.push(timedOut);
-  return new Error(timedOut, { cause: err });
+  return new Error(timedOut, { cause: error });
 }
 
 /**
@@ -97,9 +98,9 @@ function refuseSpentBudget(call: string): never {
 
 /**
  * The ONE place this file reaches the code host's program for a list read: the text of the answer, under the same budget and limit as every read. The connection readers and the operations of the code host's `rows` take it as their `run`.
- * @param args the arguments of the list read
+ * @param arguments_ the arguments of the list read
  */
-export const ghText = (args: string[]): string => bounded(rows().command, args, (timeoutMs) => rows().runnerWith({ maxBuffer: MAX_BUFFER, timeoutMs, echo: false })(args));
+export const ghText = (arguments_: string[]): string => bounded(rows().command, arguments_, (timeoutMs) => rows().runnerWith({ maxBuffer: MAX_BUFFER, timeoutMs, echo: false })(arguments_));
 
 /**
  * A read that throws is a refused one.
@@ -107,7 +108,7 @@ export const ghText = (args: string[]): string => bounded(rows().command, args, 
  * @param read the read to attempt
  * @returns the read's answer, or `null` when it was refused
  */
-export function attempt<T>(read: () => T | null): T | null {
+export function attempt<T>(read: AttemptRead<T>): T | null {
   try {
     return read();
   } catch {
@@ -115,18 +116,19 @@ export function attempt<T>(read: () => T | null): T | null {
   }
 }
 
-export function withReadLimits<T>(limits: { timeoutMs: number; deadlineAt: number; }, read: () => T): T {
+export function withReadLimits<T>(limits: ReadLimitsInput, read: ReadOf<T>): T {
   const outer = installReadLimits({ ...limits, timedOut: [] });
   try {
     return read();
   } finally {
-    readLimits = outer;
+    installReadLimits(outer);
   }
 }
 
-function installReadLimits(next: typeof readLimits): typeof readLimits {
-  const outer = readLimits;
-  readLimits = next;
+/** Puts `next` in place of the limits in force and answers a copy of the ones it replaced. */
+function installReadLimits(next: ReadLimits): ReadLimits {
+  const outer = { ...readLimits };
+  Object.assign(readLimits, next);
   return outer;
 }
 

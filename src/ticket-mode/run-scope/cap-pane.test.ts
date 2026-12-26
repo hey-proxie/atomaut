@@ -7,29 +7,30 @@ import { poolFixture } from "../pool/pool-fixture.ts";
 import { herdrName } from "../pool/pool.ts";
 import { REVIEW_START_MS, startFeedbackSweeps } from "../server.ts";
 import { fakeHost, inHerdr, HERDR_CGROUP } from "./scope-fixture.ts";
-import { liftCapsArgs } from "./scope.ts";
+import { liftCapsArguments } from "./scope.ts";
+import type { ScheduledRun, PendingWork, RestoreStream } from "./cap-pane.types.ts";
 
 const SHELL = 4000;
 const REVIEWER_SHELL = 5000;
 const NAME = herdrName("NBF-1");
 
-const created = (made: ReturnType<typeof capping>) => made.herdr.calls.find((args) => args.includes("create"))!;
+const created = (made: ReturnType<typeof capping>) => made.herdr.calls.find((commandArguments) => commandArguments.includes("create"))!;
 
 /** A pool that scopes runs, over a herdr that names every pane's shell and a host that refuses the scope for `refusal`, with the order of herdr's and busctl's calls. */
 function capping(refusal?: string) {
   const made = poolFixture();
   const order: string[] = [];
   const host = fakeHost({ [SHELL]: inHerdr(), [REVIEWER_SHELL]: inHerdr() }, { refuse: () => refusal });
-  const herdr = (args: string[]): string => {
-    if (args.includes("process-info")) return JSON.stringify({ result: { process_info: { shell_pid: args.includes("reviewer:p1") ? REVIEWER_SHELL : SHELL } } });
-    if (args.includes("pane") && args.includes("list")) return JSON.stringify({ result: { panes: [{ pane_id: "reviewer:p1" }] } });
-    if (args.includes("start") || args.includes("create")) order.push(args.includes("start") ? "agent start" : "workspace create");
-    return made.herdr.run(args);
+  const herdr = (commandArguments: string[]): string => {
+    if (commandArguments.includes("process-info")) return JSON.stringify({ result: { process_info: { shell_pid: commandArguments.includes("reviewer:p1") ? REVIEWER_SHELL : SHELL } } });
+    if (commandArguments.includes("pane") && commandArguments.includes("list")) return JSON.stringify({ result: { panes: [{ pane_id: "reviewer:p1" }] } });
+    if (commandArguments.includes("start") || commandArguments.includes("create")) order.push(commandArguments.includes("start") ? "agent start" : "workspace create");
+    return made.herdr.run(commandArguments);
   };
-  const busctl = async (args: readonly string[]) => {
+  const busctl = async (commandArguments: readonly string[]) => {
     order.push("busctl");
     await new Promise((later) => setImmediate(later));
-    await host.seams.busctl(args);
+    await host.seams.busctl(commandArguments);
   };
   const runScopes = { ...host.seams, busctl };
   return { ...made, host, order, capped: () => made.restart({ herdr, runScopes }) };
@@ -54,7 +55,7 @@ test("HEY-141: a host that refuses the scope still starts the run, and the log s
 test("HEY-141: a pool given no runScopes asks herdr for no shell and names no unit", async () => {
   const made = poolFixture();
   await made.pool.tick();
-  assert.deepEqual(made.herdr.calls.filter((args) => args.includes("process-info") || args.some((arg) => arg.startsWith("ATOMAUT_RUN_UNIT="))), []);
+  assert.deepEqual(made.herdr.calls.filter((commandArguments) => commandArguments.includes("process-info") || commandArguments.some((argument) => argument.startsWith("ATOMAUT_RUN_UNIT="))), []);
 });
 
 test("HEY-141: a run already open when the instance starts is moved into its scope", async () => {
@@ -99,11 +100,11 @@ test("HEY-141: a pane two callers take at once gets one scope, and neither says 
 
 test("HEY-141: the server sweeps the panes every minute", () => {
   const swept: number[] = [];
-  const scheduled: { run: () => void; ms: number }[] = [];
+  const scheduled: ScheduledRun[] = [];
   const idle = { watchFeedback: async () => {}, releaseReviewers: async () => {}, retargetStacked: async () => {}, rebaseStacked: async () => {}, reviewNewHeads: async () => {} };
   startFeedbackSweeps({ ...idle, keepRunsCapped: async () => { swept.push(scheduled.length); } }, (run, ms) => { scheduled.push({ run, ms }); });
   const everyMinute = scheduled.filter(({ ms }) => ms === REVIEW_START_MS);
-  everyMinute.forEach(({ run }) => run());
+  for (const { run } of everyMinute) run();
   assert.equal(swept.length, 1);
 });
 
@@ -112,11 +113,11 @@ test("HEY-143: a reviewer's pane is moved into a scope of its own, so that its p
   const seat = "reviewer-nbl-ui-netbox-7";
   const shell = 6000;
   const host = fakeHost({ [shell]: inHerdr() });
-  const herdr = (args: string[]): string => {
-    if (args.includes("workspace") && args.includes("list")) return JSON.stringify({ result: { workspaces: [{ label: seat, workspace_id: "r1", agent_status: "working" }] } });
-    if (args.includes("process-info")) return JSON.stringify({ result: { process_info: { shell_pid: shell } } });
-    if (args.includes("pane") && args.includes("list")) return JSON.stringify({ result: { panes: [] } });
-    return made.herdr.run(args);
+  const herdr = (commandArguments: string[]): string => {
+    if (commandArguments.includes("workspace") && commandArguments.includes("list")) return JSON.stringify({ result: { workspaces: [{ label: seat, workspace_id: "r1", agent_status: "working" }] } });
+    if (commandArguments.includes("process-info")) return JSON.stringify({ result: { process_info: { shell_pid: shell } } });
+    if (commandArguments.includes("pane") && commandArguments.includes("list")) return JSON.stringify({ result: { panes: [] } });
+    return made.herdr.run(commandArguments);
   };
   await made.restart({ herdr, runScopes: host.seams, reviewerHeads: new Map([[seat, "h1"]]) }).keepRunsCapped();
   assert.match(host.processes[shell]!.cgroup, /\/agent-org-run-reviewer_nbl_ui_netbox_7-\d+\.scope$/);
@@ -129,33 +130,38 @@ test("HEY-143: the sweep lifts the caps of a scope an earlier release made", asy
   const scope = "agent-org-run-NBF_1-7.scope";
   made.host.processes[SHELL]!.cgroup = `/user.slice/agent-org-runs.slice/${scope}`;
   await made.capped().keepRunsCapped();
-  assert.deepEqual(made.host.calls, [liftCapsArgs(scope)]);
+  assert.deepEqual(made.host.calls, [liftCapsArguments(scope)]);
 });
 
 /** What the board says of a run whose pane herdr refuses to describe with `code`. */
 async function saidWhenHerdrRefuses(code: string): Promise<string[]> {
   const made = poolFixture();
   const stderr = `{"error":{"code":"${code}","message":"pane w6DK:p1 not found"}}\n`;
-  const herdr = (args: string[]): string => {
-    if (args.includes("process-info")) throw Object.assign(new Error(`Command failed: herdr ${args.join(" ")}\n${stderr}`), { stderr });
-    return made.herdr.run(args);
+  const herdr = (commandArguments: string[]): string => {
+    if (commandArguments.includes("process-info")) throw Object.assign(new Error(`Command failed: herdr ${commandArguments.join(" ")}\n${stderr}`), { stderr });
+    return made.herdr.run(commandArguments);
   };
   const pool = made.restart({ herdr, runScopes: fakeHost({}).seams });
-  return (await logged(() => pool.tick())).filter((line) => line.includes("run scope not made"));
+  const lines = await logged(() => pool.tick());
+  return lines.filter((line) => line.includes("run scope not made"));
 }
 
 /** The board's log lines while `work` runs. */
-async function logged(work: () => Promise<void>): Promise<string[]> {
+async function logged(work: PendingWork): Promise<string[]> {
   const said: string[] = [];
   const restore = captureInto(said);
-  await work().finally(restore);
-  return said;
+  try {
+    await work();
+    return said;
+  } finally {
+    restore();
+  }
 }
 
 /** Send what the board writes to its log into `said`. Returns what puts the log back. */
-function captureInto(said: string[]): () => void {
+function captureInto(said: string[]): RestoreStream {
   const write = process.stderr.write;
-  process.stderr.write = ((chunk: string) => { said.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  process.stderr.write = ((chunk: string) => { said.push(chunk); return true; }) as typeof process.stderr.write;
   return () => { process.stderr.write = write; };
 }
 

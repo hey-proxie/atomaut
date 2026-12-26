@@ -8,13 +8,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, HIT, type Host } from "./gh-read-cache.test.support.ts";
+import type { WriteCase } from "./gh-read-cache-repositories.types.ts";
 
-const readOf = (h: Host, repo: string) => h.call({}, "issue", "view", "7", "-R", repo);
-const countOf = (h: Host, repo: string) => h.calls().filter((c) => c === `issue view 7 -R ${repo}`).length;
-type Write = { name: string; env: Record<string, string>; args: string[] };
+const readOf = (h: Host, repository: string) => h.call({}, "issue", "view", "7", "-R", repository);
+const countOf = (h: Host, repository: string) => h.calls().filter((c) => c === `issue view 7 -R ${repository}`).length;
 
 test("#4148 part 6: a write to repository X drops X's reads and leaves Y's; a write that names no repository drops both", async () => {
-  const writes: Array<{ name: string; env: Record<string, string>; args: string[] }> = [
+  const writes: WriteCase[] = [
     { name: "issue edit -R o/x", env: {}, args: ["issue", "edit", "7", "-R", "o/x", "--add-label", "l"] },
     { name: "issue edit with GH_REPO=o/x", env: { GH_REPO: "o/x" }, args: ["issue", "edit", "7", "--add-label", "l"] },
     { name: "api -X PATCH repos/o/x/...", env: {}, args: ["api", "-X", "PATCH", "repos/o/x/issues/1", "-f", "state=closed"] },
@@ -31,7 +31,7 @@ test("#4148 part 6: a write to repository X drops X's reads and leaves Y's; a wr
 });
 
 /** One host for the whole `table`, both repositories read once: each write's re-read of X stores the entry the next one has to drop. */
-async function assertWritesDropOnlyTheirRepository(table: Write[]): Promise<void> {
+async function assertWritesDropOnlyTheirRepository(table: WriteCase[]): Promise<void> {
   const sandbox = await bothRead();
   for (const [index, write] of table.entries()) await assertWriteDropsOnlyItsRepository(sandbox, write, index + 2);
 }
@@ -43,9 +43,10 @@ async function bothRead(): Promise<Host> {
   return sandbox;
 }
 
-async function assertWriteDropsOnlyItsRepository(sandbox: Host, { name, env, args }: Write, readsOfX: number): Promise<void> {
+async function assertWriteDropsOnlyItsRepository(sandbox: Host, { name, env, args }: WriteCase, readsOfX: number): Promise<void> {
   await sandbox.call(env, ...args);
-  assert.equal((await readOf(sandbox, "o/y")).stdout.startsWith(HIT), true);
+  const rereadOfY = await readOf(sandbox, "o/y");
+  assert.equal(rereadOfY.stdout.startsWith(HIT), true);
   assert.equal(countOf(sandbox, "o/y"), 1, `${name}: repository Y's cached read is still a hit`);
   await readOf(sandbox, "o/x");
   assert.equal(countOf(sandbox, "o/x"), readsOfX, `${name}: repository X's read was dropped and went to GitHub`);
@@ -53,12 +54,12 @@ async function assertWriteDropsOnlyItsRepository(sandbox: Host, { name, env, arg
 
 async function assertUnnamedWritesDropBoth(table: string[][]): Promise<void> {
   const sandbox = await bothRead();
-  for (const [index, args] of table.entries()) await assertUnnamedWriteDropsBoth(sandbox, args, 2 * (index + 2));
+  for (const [index, arguments_] of table.entries()) await assertUnnamedWriteDropsBoth(sandbox, arguments_, 2 * (index + 2));
 }
 
-async function assertUnnamedWriteDropsBoth(sandbox: Host, args: string[], reads: number): Promise<void> {
-  await sandbox.call({}, ...args);
+async function assertUnnamedWriteDropsBoth(sandbox: Host, arguments_: string[], reads: number): Promise<void> {
+  await sandbox.call({}, ...arguments_);
   await readOf(sandbox, "o/x");
   await readOf(sandbox, "o/y");
-  assert.equal(countOf(sandbox, "o/x") + countOf(sandbox, "o/y"), reads, `${args.join(" ")}: names no repository, so both X and Y were read again`);
+  assert.equal(countOf(sandbox, "o/x") + countOf(sandbox, "o/y"), reads, `${arguments_.join(" ")}: names no repository, so both X and Y were read again`);
 }

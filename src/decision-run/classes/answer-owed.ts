@@ -4,9 +4,10 @@
  * Nothing here switches the class on: `seatModeOf("answer-owed")` stays `seat`.
  */
 import { homeProjectDeclaration } from "../../project/project-config.ts";
-import type { ItemRef, TicketItem } from "../../ticket-port/port.ts";
-import type { BriefQuestion } from "../brief.ts";
-import type { DecisionAction, DecisionClass, DecisionOrder } from "../registry.ts";
+import type { BriefQuestion } from "../brief.types.ts";
+import type { AnsweredCall, OwedAnswer, OwedReading, OwedRow, QuestionState, RelabelCall } from "./answer-owed.types.ts";
+import type { DecisionAction, DecisionClass, DecisionOrder } from "../registry.types.ts";
+import type { ItemRef, TicketItem } from "../../ticket-port/port.types.ts";
 
 export const CAUSE = "answer-owed";
 export const ANSWERED = "answered";
@@ -57,8 +58,7 @@ export const RULING_PATTERN = /\b(rulings?|rule change|change the rule|amend(?:m
 const scopeOf = (key: string): string | null => homeProjectDeclaration().tracker.find((tracker) => tracker.key === key)?.repo ?? null;
 
 /** What `buildQuestion` learned about an order, for `actionsFor`, which is not given the item. Keyed by the order, overwritten each time it is asked. */
-type Read = Readonly<{ ref: ItemRef | null; flagHeld: boolean; ruling: boolean }>;
-const read = new Map<string, Read>();
+const read = new Map<string, OwedReading>();
 
 const flagOf = (order: DecisionOrder): `answer-owed:${string}` | null =>
   order.session === undefined || order.session === "" ? null : `answer-owed:${order.session}`;
@@ -73,20 +73,20 @@ export function buildQuestion(order: DecisionOrder, port: Parameters<DecisionCla
   const item = ref === null ? null : port.readItem(ref);
   const flag = flagOf(order);
   const flagHeld = item !== null && flag !== null && item.flags.includes(flag);
-  const ruling = asksForRuling(item);
-  read.set(order.causeKey, { ref, flagHeld, ruling });
-  const forced = !flagHeld || ruling;
-  return { text: questionText(order, { flag, flagHeld, forced }), default: ESCALATE, allowed: forced ? [ESCALATE] : [...ALLOWED] };
+  const isRuling = isRulingAsked(item);
+  read.set(order.causeKey, { ref, flagHeld, ruling: isRuling });
+  const isForced = !flagHeld || isRuling;
+  return { text: questionText(order, { flag, flagHeld, forced: isForced }), default: ESCALATE, allowed: isForced ? [ESCALATE] : [...ALLOWED] };
 }
 
-function asksForRuling(item: TicketItem | null): boolean {
-  const scanned = [item?.title ?? "", ...(item?.events.slice(-3).map((e) => e.detail ?? "") ?? [])].join("\n");
+function isRulingAsked(item: TicketItem | null): boolean {
+  const scanned = [item?.title ?? "", ...(item?.events.slice(-3).map((event) => event.detail ?? "") ?? [])].join("\n");
   return RULING_PATTERN.test(scanned);
 }
 
-function questionText(order: DecisionOrder, { flag, flagHeld, forced }: { flag: string | null; flagHeld: boolean; forced: boolean }): string {
+function questionText(order: DecisionOrder, { flag, flagHeld, forced }: QuestionState): string {
   return [
-    `A worker asked a question on this row and \`${flag ?? "answer-owed:<session>"}\` is on it. The order said: ${order.prompt ?? "(no text)"}`,
+    `A worker asked a question on this row and \`${flag === null ? "answer-owed:<session>" : flag}\` is on it. The order said: ${order.prompt ?? "(no text)"}`,
     "Answer it from the row if you can (`answered`, with the answer in `text`), pass it to another session (`relabel`, naming `session` from " +
       `${RELABEL_SESSIONS.join(", ")}), or return it to the standing seat (\`escalate\`).`,
     "A question that asks for a ruling, a rule change, an admin write or a chairman decision is `escalate`, always.",
@@ -116,17 +116,16 @@ export function tierQuestion(): BriefQuestion {
  */
 export function actionsFor(answer: unknown, order: DecisionOrder): readonly DecisionAction[] {
   if (typeof answer !== "object" || answer === null) return [];
-  const { answer: chosen, text, session } = answer as { answer?: unknown; text?: unknown; session?: unknown };
+  const { answer: chosen, text, session } = answer as OwedAnswer;
   if (typeof chosen !== "string") return [];
   const owed = owedRow(order);
-  if (owed === null) return [];
-  if (typeof text !== "string" || text.trim() === "") return [];
+  if ((owed === null) || typeof text !== "string" || text.trim() === "") return [];
   if (chosen === ANSWERED) return answeredActions({ ...owed, text });
   if (chosen !== RELABEL) return [];
   return relabelActions({ session, ...owed, text });
 }
 
-function owedRow(order: DecisionOrder): { item: ItemRef; flag: `answer-owed:${string}` } | null {
+function owedRow(order: DecisionOrder): OwedRow | null {
   const seen = read.get(order.causeKey);
   const flag = flagOf(order);
   const nothingOwed = seen === undefined || seen.ref === null || !seen.flagHeld || seen.ruling || flag === null;
@@ -134,7 +133,7 @@ function owedRow(order: DecisionOrder): { item: ItemRef; flag: `answer-owed:${st
   return { item: seen.ref, flag };
 }
 
-function answeredActions({ item, flag, text }: { item: ItemRef; flag: `answer-owed:${string}`; text: string }): readonly DecisionAction[] {
+function answeredActions({ item, flag, text }: AnsweredCall): readonly DecisionAction[] {
   return [
     { type: "post", item, kind: "answer", text },
     { type: "change", item, change: { removeFlags: [flag] } },
@@ -142,7 +141,7 @@ function answeredActions({ item, flag, text }: { item: ItemRef; flag: `answer-ow
 }
 
 /** What `ask`'s relabel answer writes: the relabel post and the flag moved to the session's own. A session outside `RELABEL_SESSIONS`, or the flag the answer would move to the session's own, is no action. */
-function relabelActions(ask: { session: unknown; flag: `answer-owed:${string}`; item: ItemRef; text: string }): readonly DecisionAction[] {
+function relabelActions(ask: RelabelCall): readonly DecisionAction[] {
   if (typeof ask.session !== "string" || !(RELABEL_SESSIONS as readonly string[]).includes(ask.session) || `answer-owed:${ask.session}` === ask.flag) return [];
   return [
     { type: "post", item: ask.item, kind: "relabel", text: ask.text },

@@ -1,22 +1,12 @@
-import { useState, type Dispatch, type SetStateAction } from "react";
+import { useState } from "react";
 import { terminalTab } from "../../../src/ticket-mode/board-view/run-terminal.ts";
 import { isParked, terminalLink } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
 import type { Client } from "../api/client.ts";
-import type { ConfigView, RunAction, ViewConnection } from "../api/types.ts";
-import { openTerminalWhenReady, type TerminalLook } from "../tickets/terminal.ts";
-import type { RunEntry } from "./runs-model.ts";
-
-/** What a row's buttons do, and what they last said. */
-export type RunActions = Readonly<{
-  /** The keys of the runs whose request is out: their buttons wait for the answer. */
-  busy: ReadonlySet<string>;
-  /** The server's sentence for the last action it refused, or null. */
-  refusal: string | null;
-  clearRefusal: () => void;
-  press: (entry: RunEntry, verb: RunAction) => void;
-}>;
-
-export type ActionInputs = Readonly<{ client: Client; connection: ViewConnection | null; config: ConfigView | null; refresh: () => void }>;
+import type { RunAction } from "../api/types.ts";
+import { openTerminalWhenReady } from "../tickets/terminal.ts";
+import type { TerminalLook } from "../tickets/terminal.types.ts";
+import type { RunEntry } from "./index.types.ts";
+import type { ActionInputs, PressInputs, RunActions, SettleInputs } from "./use-run-actions.types.ts";
 
 /**
  * Looks at a run on the queue again: its terminal link while it is live or parked, and over once it has ended with no workspace, as `ui.html`'s `ticketTerminal` does (A11-171).
@@ -49,22 +39,6 @@ export function useRunActions({ client, connection, config, refresh }: ActionInp
 
   return { busy, refusal, clearRefusal: () => setRefusal(null), press };
 }
-
-type PressInputs = ActionInputs & {
-  entry: RunEntry;
-  verb: RunAction;
-  setBusy: Dispatch<SetStateAction<ReadonlySet<string>>>;
-  setRefusal: Dispatch<SetStateAction<string | null>>;
-};
-
-type SettleInputs = {
-  tab: Window | null;
-  ok: boolean;
-  client: Client;
-  connection: ViewConnection | null;
-  template: string | null;
-  key: string;
-};
 
 const busyWith = (key: string) => (before: ReadonlySet<string>) => new Set(before).add(key);
 

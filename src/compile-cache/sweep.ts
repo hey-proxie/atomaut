@@ -6,11 +6,15 @@
 import { type Stats } from "node:fs";
 import { basename, join } from "node:path";
 import { takeByAge } from "./aged-folder.ts";
-import { cacheFolderOf, rootRefusal, statOrNull, type CacheFolder } from "./cache-root.ts";
-import { eachEntry, goesOn, newPass, type Entry, type Pass, type SweepOptions } from "./pass.ts";
+import { cacheFolderOf, rootRefusal, statOrNull } from "./cache-root.ts";
+import type { CacheFolder } from "./cache-root.types.ts";
+import { eachEntry, doesGoOn, newPass } from "./pass.ts";
+import type { Entry, Pass, SweepOptions } from "./pass.types.ts";
 import { setAside } from "./set-aside.ts";
 import { type Tally } from "./tally.ts";
 import { takeWhole } from "./whole-folder.ts";
+import type { Act } from "./index.types.ts";
+import type { FolderRef } from "./sweep.types.ts";
 
 /** A version folder written to this recently is used by a program the search did not find, such as one that embeds Node. */
 export const FOLDER_BUSY_MS = 24 * 60 * 60 * 1000;
@@ -28,9 +32,9 @@ export function sweep(options: SweepOptions): Tally {
 
 /** Every version folder of the `pass` in turn, in the order of {@link turnOf}. */
 function takeFolders(pass: Pass): void {
-  const folders = versionFolders(pass).map((folder) => ({ folder, turn: turnOf(pass, folder) })).sort((left, right) => left.turn - right.turn).map(({ folder }) => folder);
+  const folders = versionFolders(pass).map((folder) => ({ folder, turn: turnOf(pass, folder) })).toSorted((left, right) => left.turn - right.turn).map(({ folder }) => folder);
   for (const folder of folders) {
-    if (goesOn(pass)) takeFolder(pass, folder);
+    if (doesGoOn(pass)) takeFolder(pass, folder);
   }
 }
 
@@ -88,7 +92,7 @@ function goWhole(pass: Pass, path: string, info: Stats): void {
 }
 
 /** Runs `read` over `folder`, its path and the inode it had, in the `pass`. A listing can run beside the timer, which may rename the folder meanwhile: what was read of it is then not the whole. */
-function readWhileThere(pass: Pass, folder: Readonly<{ path: string; ino: number }>, read: () => void): void {
+function readWhileThere(pass: Pass, folder: FolderRef, read: Act): void {
   readUnlessGone(read);
   if (statOrNull(folder.path)?.ino === folder.ino) return;
   pass.tally.cutShort();
@@ -96,7 +100,7 @@ function readWhileThere(pass: Pass, folder: Readonly<{ path: string; ino: number
 }
 
 /** Runs `read`, over a folder that may no longer be there to open. */
-function readUnlessGone(read: () => void): void {
+function readUnlessGone(read: Act): void {
   try {
     read();
   } catch (error) {

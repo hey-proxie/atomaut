@@ -3,7 +3,8 @@
 import { boardTruthAudit } from "../board/board-truth-audit.ts";
 import { substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { fakeRow, type FakeRow, type FakeRowPull, type FakeRowsWorld } from "../plugins/fakes/code-host-rows.ts";
+import { fakeRow, type FakeRowPull, type FakeRowsWorld } from "../plugins/fakes/code-host-rows.ts";
+import type { HeldRowOptions, RowToHold } from "./board-truth.test.support.types.ts";
 import { watchedRows } from "../plugins/fakes/watched-rows.test.support.ts";
 
 export type Tracker = ReturnType<typeof tracker>;
@@ -17,7 +18,7 @@ export type Tracker = ReturnType<typeof tracker>;
  * @param options.labels the label names the row carries
  * @param options.over fields that override the row's defaults
  */
-export const held = (options: { world: FakeRowsWorld; number: number; labels: string[]; over?: Partial<FakeRow> }) => {
+export const held = (options: HeldRowOptions) => {
   const { world, number, labels, over = {} } = options;
   world.rows.set(number, fakeRow(world, number, { labels, ...over }));
 };
@@ -28,7 +29,7 @@ export const held = (options: { world: FakeRowsWorld; number: number; labels: st
  * @param world the fake code host's rows
  * @param rows the rows the audit is to pass, each with its labels
  */
-export const holdAll = (world: FakeRowsWorld, rows: { number: number; labels?: (string | { name: string })[] }[]) => rows.forEach((r) => held({ world, number: r.number, labels: (r.labels ?? []).map((label) => (typeof label === "string" ? label : label.name)) }));
+export const holdAll = (world: FakeRowsWorld, rows: RowToHold[]) => { for (const r of rows) held({ world, number: r.number, labels: (r.labels ?? []).map((label) => (typeof label === "string" ? label : label.name)) }) };
 
 export const mergedPull = (number: number, body: string, mergedAt: string | null = null): FakeRowPull => ({ number, body, headRefName: `agent/pr-${number}`, labels: [], isDraft: false, armed: false, merged: true, mergedAt, createdAt: "2026-10-08T00:00:00Z", comments: [] });
 
@@ -99,13 +100,13 @@ export const HOME_TRACKER = { key: "", repo: "a/home" };
 export const ORG_SEATS = [{ label: "ceo", status: "idle" }, { label: "orchestrator", status: "idle" }, { label: "worker-11", status: "working" }];
 
 /**
- * The fake code host in place, serving the tracker `repo`, with the clock at `NOW`. `watched.calls` is every operation of its rows that was called, with the request.
+ * The fake code host in place, serving the tracker `repository`, with the clock at `NOW`. `watched.calls` is every operation of its rows that was called, with the request.
  *
- * @param repo the tracker's repository
+ * @param repository the tracker's repository
  */
-export function tracker(repo = "a/b") {
+export function tracker(repository = "a/b") {
   const host = createFakeCodeHost();
-  host.rowsWorld.repo = repo;
+  host.rowsWorld.repo = repository;
   host.rowsWorld.now = () => NOW;
   const watched = watchedRows(host);
   substituteCodeHost(watched.host);

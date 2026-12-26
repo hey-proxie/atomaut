@@ -2,37 +2,21 @@
 import { CORE_MESSAGING_SETTINGS } from "../messaging/config.ts";
 import { attempt } from "../lib/attempt.ts";
 import { singleQuoted } from "../lib/single-quoted.ts";
-import type { Change, EditFile } from "../ticket-mode/settings-view/settings-edit.ts";
-import { concernSettingsOf, DEFAULT_PROVIDER, isActive, type BlockReport, type Providers } from "../ticket-mode/providers/providers.ts";
-import { blockOf, CONCERN_LABEL, type Concern, type ProviderBlock } from "./concerns.ts";
-import type { Catalog, CatalogPlugin, PluginSettings } from "./manifest.ts";
+import { concernSettingsOf, DEFAULT_PROVIDER, isActive } from "../ticket-mode/providers/providers.ts";
+import { blockOf, CONCERN_LABEL } from "./concerns.ts";
+import type { Concern, ProviderBlock } from "./concerns.ts";
+import type { CatalogPlugin, Catalog } from "./manifest.types.ts";
 import { blockSettings, pluginNamed } from "./registry.ts";
 import { enableRefusal, fakeRefusal, onlyOneSentence } from "./rules.ts";
-import { messagingPlaceOf, type MessagingState } from "./view.ts";
+import { messagingPlaceOf } from "./view.ts";
+import type { MessagingState } from "./view.types.ts";
+import type { ConfigOptions, GivenSettings, InstallOptions, Plan, PlanContext, Place, ReplacementOf, Target, UninstalledSaid } from "./manage.types.ts";
+import type { BlockReport } from "../ticket-mode/providers/setting-reads.types.ts";
+import type { Providers } from "../ticket-mode/providers/providers.types.ts";
+import type { Change } from "../ticket-mode/settings-view/settings-edit.types.ts";
 
 /** A command the plugin CLI refuses, with the sentence that says why and what to do. */
 export class PluginCommandRefusal extends Error {}
-
-/**
- * What the command would do: the keys to write (in `file`, the host file unless it says `project.json`), and the sentence that says what it did. No changes is a command that found
- * nothing to do, and says so. `leaves` is the plugin the change switches off while it is still the enabled one, with the settings it has: the CLI releases it first. `ownTerminal` is
- * the `terminal` setting a switch drops when its address names the machine of the plugin it leaves.
- * Plans are pure: they write and read nothing. The reader has the last word, so a plan it refuses is never written, and a rule a plan states is only the kinder way to say one the reader keeps anyway.
- */
-export type Plan = Readonly<{
-  changes: readonly Change[];
-  said: string;
-  file?: EditFile;
-  leaves?: Readonly<{ plugin: CatalogPlugin; settings: PluginSettings }>;
-  ownTerminal?: Readonly<{ key: string; address: string }>;
-}>;
-
-export type PlanContext = Readonly<{ providers: Providers; catalog: Catalog; messaging: MessagingState }>;
-
-/** Where a concern's settings are: the file, and the key of the block (`tickets.providers.<block>`, `messaging` or `tickets.messaging`). */
-type Place = Readonly<{ file: EditFile; block: string }>;
-
-type Target = Readonly<{ plugin: CatalogPlugin; place: Place; report: BlockReport }>;
 
 const refuse = (message: string): never => {
   throw new PluginCommandRefusal(message);
@@ -72,10 +56,7 @@ export function planInstallOrSwitch(name: string, context: PlanContext, given: G
 }
 
 /** The plugin other than `name` that the place in `report` runs on, named by a block or by its default, which an install of `name` has to replace. */
-const otherNamed = (report: BlockReport, name: string): string | null => (report.provider !== "none" && report.provider !== name ? report.provider : null);
-
-/** The settings the page's install was given, by name, each a text the person confirmed. They are written with the block, and win over a kept setting of the same name. */
-export type GivenSettings = Readonly<Record<string, string>>;
+const otherNamed = (report: BlockReport, name: string): string | null => (report.provider === "none" || report.provider === name ? null : report.provider);
 
 const givenChanges = (place: Place, given: GivenSettings): Change[] => Object.entries(given).map(([name, value]) => ({ key: keyOf(place, name), value }));
 
@@ -120,7 +101,7 @@ export function messagingReport(state: MessagingState): BlockReport {
  * @param options.given the settings the page was given, by name
  * @param context the plan's context
  */
-export function planInstall(name: string, options: Readonly<{ sets: readonly string[]; replace: boolean; given?: GivenSettings }>, context: PlanContext): Plan {
+export function planInstall(name: string, options: InstallOptions, context: PlanContext): Plan {
   const target = targetOf(name, context);
   const { plugin, place } = target;
   refuseBeforeInstall(target, context.providers);
@@ -152,7 +133,8 @@ function replacedChanges(target: Target, replaced: string | null): [Change[], Ch
 
 /** Refuses the printed install command pasted as it stands (HEY-268): a `--set` of `sets` still holding `plugin`'s placeholder. The reader would accept Slack's as `run`, since it names `{prs}` and `{dir}`. */
 function refuseUneditedPlaceholders(plugin: CatalogPlugin, sets: readonly string[]): void {
-  for (const [name, value] of sets.map(settingOf)) {
+  const settings = sets.map(settingOf);
+  for (const [name, value] of settings) {
     const placeholder = plugin.settings[name]?.placeholder;
     if (placeholder !== undefined && value === placeholder) refuse(`${name} still holds its placeholder: put your own value in place of \`${placeholder}\``);
   }
@@ -167,7 +149,7 @@ function refuseUneditedPlaceholders(plugin: CatalogPlugin, sets: readonly string
 function leavingOf(target: Target, catalog: Catalog): Plan["leaves"] {
   const { report } = target;
   const outgoing = report.provider === "none" ? undefined : pluginNamed(catalog, report.provider);
-  if (!report.enabled || outgoing === undefined || outgoing.where !== "bundled") return undefined;
+  if (outgoing === undefined || !report.enabled || outgoing.where !== "bundled") return undefined;
   return { plugin: outgoing, settings: Object.fromEntries(heldSettings(report).filter(([name]) => blockSettings(outgoing).includes(name))) };
 }
 
@@ -219,7 +201,7 @@ export function settingOf(item: string): readonly [string, unknown] {
  * @param name the plugin the page installs
  * @param context the plan's context
  */
-export function replacementOf(name: string, context: PlanContext): Readonly<{ replaced: string; dropped: readonly string[] }> | null {
+export function replacementOf(name: string, context: PlanContext): ReplacementOf | null {
   const { plugin, report } = targetOf(name, context);
   if (report.provider === "none" || report.provider === name || report.from !== "block") return null;
   const declared = carriedSettings(plugin);
@@ -268,7 +250,7 @@ function planSwitch(target: Target, context: PlanContext, given: GivenSettings =
   const { plugin, place, report } = target;
   const declared = carriedSettings(plugin);
   const held = heldSettings(report);
-  const kept = held.filter(([name]) => declared.includes(name) && !(name in given));
+  const kept = held.filter(([name]) => declared.includes(name) && !Object.hasOwn(given, name));
   const dropped = held.filter(([name]) => !declared.includes(name)).map(([name]) => name);
   const changes: Change[] = [{ key: keyOf(place), remove: true }, { key: keyOf(place, "provider"), value: plugin.name }, { key: keyOf(place, "enabled"), value: true },
     ...kept.map(([name, value]): Change => ({ key: keyOf(place, name), value })), ...givenChanges(place, given)];
@@ -297,7 +279,7 @@ export function installCommandOf(plugin: CatalogPlugin, report: BlockReport): st
   const replace = otherNamed(report, plugin.name) === null ? [] : ["--replace"];
   const printed = Object.entries(plugin.settings).flatMap(([setting, { atInstall, placeholder, edit }]) => {
     const value = atInstall ?? placeholder;
-    return value === undefined ? [] : [{ word: singleQuoted(`${setting}=${value}`), dangerous: edit.editable && edit.dangerous !== undefined }];
+    return value === undefined ? [] : { word: singleQuoted(`${setting}=${value}`), dangerous: edit.editable && edit.dangerous !== undefined };
   });
   const confirm = printed.some(({ dangerous }) => dangerous) ? ["--confirm"] : [];
   return ["atomaut plugin install", plugin.name, ...replace, ...printed.flatMap(({ word }) => ["--set", word]), ...confirm].join(" ");
@@ -344,7 +326,7 @@ export function planUninstall(name: string, context: PlanContext): Plan {
   return { changes, file: place.file, leaves: leavingOf(target, context.catalog), said: uninstalledSaid({ name, target, fallback, kept }) };
 }
 
-function uninstalledSaid({ name, target, fallback, kept }: { name: string; target: Target; fallback: string; kept: [string, unknown][] }): string {
+function uninstalledSaid({ name, target, fallback, kept }: UninstalledSaid): string {
   const { plugin, place } = target;
   const whole = plugin.concern === "messaging" ? `, and the whole messaging key goes with it (its summary and milestones too; ${place.file}.bak holds it)` : "";
   return `uninstalled ${name}: the ${CONCERN_LABEL[plugin.concern]} falls back to its default, ${fallback}${kept.length === 0 ? "" : `, keeping ${kept.map(([setting, value]) => `${setting}: ${JSON.stringify(value)}`).join(", ")}, which is the ${CONCERN_LABEL[plugin.concern]}'s and not ${name}'s`}${whole}`;
@@ -395,7 +377,7 @@ export function configLines(name: string, keys: readonly string[], context: Plan
  * @param options.unsets the keys to remove
  * @param context the plan's context
  */
-export function planConfig(name: string, options: Readonly<{ sets: readonly string[]; unsets: readonly string[] }>, context: PlanContext): Plan {
+export function planConfig(name: string, options: ConfigOptions, context: PlanContext): Plan {
   const target = targetOf(name, context);
   refuseWhileAliased(target, context.providers);
   refuseUnlessInstalled(target);

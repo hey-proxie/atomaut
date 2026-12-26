@@ -7,8 +7,10 @@
  */
 import { parsePull } from "../board-view/pull-url.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { readReviewerMemory, type ReviewerMemory, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
-import { isMoved, movedAddress, type RepoMoves } from "./moves.ts";
+import { readReviewerMemory, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
+import type { ReviewerMemory } from "../reviewer-port/reviewer-memory-file.types.ts";
+import { isMoved, movedAddress } from "./moves.ts";
+import type { RepositoryMoves } from "./moves.types.ts";
 
 /** A pull request's address, led by nothing or by `unheld ` (the base-merge memory's key for a pull request no run holds) and followed by nothing or by `@` and the rest of a `url@head` key. */
 const KEYED_BY_PULL = /^(unheld )?(https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+)(@[\s\S]*)?$/;
@@ -17,7 +19,7 @@ const KEYED_BY_PULL = /^(unheld )?(https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d
  * The queue with each pull request address of a moved repository, in its entries, its run log and its publish run, rewritten to the repository's current name. Reasons, bodies and any other text that quotes an address stay as written.
  * The same `queue` when nothing moved, or when `moves` (the record of moves) is undefined or empty. PURE.
  */
-export function moveQueuePulls(queue: Queue, moves: RepoMoves | undefined): Queue {
+export function moveQueuePulls(queue: Queue, moves: RepositoryMoves | undefined): Queue {
   if (moves === undefined || Object.keys(moves).length === 0) return queue;
   const entries = movedDeep(moves, queue.entries) as Queue["entries"];
   const runLog = queue.runLog === undefined ? undefined : movedDeep(moves, queue.runLog) as NonNullable<Queue["runLog"]>;
@@ -33,7 +35,7 @@ export function moveQueuePulls(queue: Queue, moves: RepoMoves | undefined): Queu
  * @param moves the record of moves
  * @param value any JSON value
  */
-function movedDeep(moves: RepoMoves, value: unknown): unknown {
+function movedDeep(moves: RepositoryMoves, value: unknown): unknown {
   if (typeof value === "string") return movedValue(moves, value);
   if (Array.isArray(value)) return keptIfSame(value, value.map((item) => movedDeep(moves, item)));
   if (value === null || typeof value !== "object") return value;
@@ -51,7 +53,7 @@ const keptIfSame = (list: readonly unknown[], rewritten: readonly unknown[]): re
  * @param moves the record of moves
  * @param text a string value
  */
-export const movedValue = (moves: RepoMoves, text: string): string => (parsePull(text) !== null && isMoved(moves, text) ? movedAddress(moves, text) : text);
+export const movedValue = (moves: RepositoryMoves, text: string): string => (parsePull(text) !== null && isMoved(moves, text) ? movedAddress(moves, text) : text);
 
 /**
  * `key` with the address it holds moved to the repository's current name, when the address is followed by nothing or by `@` and the head (a `url@head` key), and `key` itself otherwise. PURE.
@@ -59,7 +61,7 @@ export const movedValue = (moves: RepoMoves, text: string): string => (parsePull
  * @param moves the record of moves
  * @param key the key of a map or of an object
  */
-export function movedKey(moves: RepoMoves, key: string): string {
+export function movedKey(moves: RepositoryMoves, key: string): string {
   const match = KEYED_BY_PULL.exec(key);
   return match !== null && isMoved(moves, match[2]) ? `${match[1] ?? ""}${movedAddress(moves, match[2])}${match[3] ?? ""}` : key;
 }
@@ -71,7 +73,7 @@ export function movedKey(moves: RepoMoves, key: string): string {
  * @param file the memory file's path
  * @param moves the record of moves
  */
-export function moveReviewerFile(file: string, moves: RepoMoves): void {
+export function moveReviewerFile(file: string, moves: RepositoryMoves): void {
   const read = readReviewerMemory(file);
   const moved = moveReviewerMemory(read.memory, moves);
   if (!read.unreadable && moved !== read.memory) writeReviewerMemory(file, moved);
@@ -84,11 +86,11 @@ export function moveReviewerFile(file: string, moves: RepoMoves): void {
  * @param memory the memory read from disk
  * @param moves the record of moves, or undefined for none
  */
-export function moveReviewerMemory(memory: ReviewerMemory, moves: RepoMoves | undefined): ReviewerMemory {
+export function moveReviewerMemory(memory: ReviewerMemory, moves: RepositoryMoves | undefined): ReviewerMemory {
   if (moves === undefined || Object.keys(moves).length === 0) return memory;
   const copy: ReviewerMemory = { ...memory, started: new Set(memory.started), resumed: new Set(memory.resumed), rereviewed: new Set(memory.rereviewed), reposts: new Map(memory.reposts),
     unclaimed: new Map(memory.unclaimed), looks: new Map(memory.looks), refusals: new Map(memory.refusals), carried: new Map(memory.carried) };
-  return moveMemoryInPlace(moves, copy) ? copy : memory;
+  return didMoveMemoryInPlace(moves, copy) ? copy : memory;
 }
 
 /**
@@ -97,9 +99,9 @@ export function moveReviewerMemory(memory: ReviewerMemory, moves: RepoMoves | un
  * @param moves the record of moves
  * @param memory the memory to rewrite
  */
-export function moveMemoryInPlace(moves: RepoMoves, memory: ReviewerMemory): boolean {
-  const sets = [memory.started, memory.resumed, memory.rereviewed].map((set) => moveSet(moves, set));
-  const maps = [memory.reposts, memory.unclaimed, memory.looks, memory.refusals, memory.carried].map((map) => moveMap(moves, map as Map<string, unknown>));
+export function didMoveMemoryInPlace(moves: RepositoryMoves, memory: ReviewerMemory): boolean {
+  const sets = [memory.started, memory.resumed, memory.rereviewed].map((set) => didMoveSet(moves, set));
+  const maps = [memory.reposts, memory.unclaimed, memory.looks, memory.refusals, memory.carried].map((map) => didMoveMap(moves, map as Map<string, unknown>));
   return [...sets, ...maps].some(Boolean);
 }
 
@@ -109,7 +111,7 @@ export function moveMemoryInPlace(moves: RepoMoves, memory: ReviewerMemory): boo
  * @param moves the record of moves
  * @param set the set to rewrite
  */
-export function moveSet(moves: RepoMoves, set: Set<string>): boolean {
+export function didMoveSet(moves: RepositoryMoves, set: Set<string>): boolean {
   const old = [...set].filter((key) => movedKey(moves, key) !== key);
   for (const key of old) set.delete(key);
   for (const key of old) set.add(movedKey(moves, key));
@@ -122,7 +124,7 @@ export function moveSet(moves: RepoMoves, set: Set<string>): boolean {
  * @param moves the record of moves
  * @param map the map to rewrite
  */
-export function moveMap<V>(moves: RepoMoves, map: Map<string, V>): boolean {
+export function didMoveMap<V>(moves: RepositoryMoves, map: Map<string, V>): boolean {
   const entries = [...map];
   const stays = entries.filter(([key]) => movedKey(moves, key) === key);
   const goes = entries.filter(([key]) => movedKey(moves, key) !== key).map(([key, value]) => [movedKey(moves, key), value] as const);

@@ -1,15 +1,16 @@
 /**
- * The symlinks a review tree's `node_modules` is made of: the links are read (`linkTarget`, `pointsIntoPackages`) and made (`relink`, `ensureRealDir`) and
+ * The symlinks a review tree's `node_modules` is made of: the links are read (`linkTarget`, `isPointingIntoPackages`) and made (`relink`, `ensureRealDirectory`) and
  * removed (`unlinkIfLink`) through the same `fs` seam, and `PNPM_STORE` names the store an install lays its links into.
  */
 
 import { dirname, resolve } from "node:path";
-import type { LinkFs } from "./tree-package-manifests.ts";
+import type { LinkFs } from "../index.types.ts";
+import type { LinkSearch } from "./tree-symlinks.types.ts";
 
 /** pnpm's store, `.bin`'s own referent: its shims compute `basedir` from `$0` without following the symlink, so a linked `.bin` without it points at nothing (#3728). */
 export const PNPM_STORE = ".pnpm";
 
-/** How many links {@link pointsIntoPackages} follows: a review tree's link to the primary's link to its `packages/` is two. */
+/** How many links {@link isPointingIntoPackages} follows: a review tree's link to the primary's link to its `packages/` is two. */
 const LINK_HOPS = 4;
 
 /** Whether `entry` of a clone's `node_modules` is linked into a tree: every one but the dot-entries, `.bin` and {@link PNPM_STORE} excepted. */
@@ -38,16 +39,21 @@ export function relink(fs: LinkFs, target: string, link: string) {
  *
  * @param fs the filesystem the links are read through
  * @param link the link to follow
- * @param packagesDirs where a workspace link leads
+ * @param packagesDirectories where a workspace link leads
  */
-export function pointsIntoPackages(fs: LinkFs, link: string, packagesDirs: string[]): boolean {
-  let at = link;
-  for (let hop = 0; hop < LINK_HOPS; hop++) {
-    const target = linkTarget(fs, at);
-    if (target !== null && !packagesDirs.some((dir) => target.startsWith(`${dir}/`))) at = target;
-    else return target !== null;
-  }
-  return false;
+export function isPointingIntoPackages(fs: LinkFs, link: string, packagesDirectories: string[]): boolean {
+  return isPointingIntoPackagesWithin(fs, { link, packagesDirectories, hops: LINK_HOPS });
+}
+
+/**
+ * {@link isPointingIntoPackages} with at most `search.hops` links to follow, over `fs`.
+ * @param fs the filesystem the links are read through
+ * @param search the link to follow, where workspace links lead, and how many links may still be followed
+ */
+function isPointingIntoPackagesWithin(fs: LinkFs, search: LinkSearch): boolean {
+  const target = linkTarget(fs, search.link);
+  if (target === null || search.packagesDirectories.some((directory) => target.startsWith(`${directory}/`))) return target !== null;
+  return search.hops > 1 && isPointingIntoPackagesWithin(fs, { ...search, link: target, hops: search.hops - 1 });
 }
 
 /**
@@ -62,14 +68,14 @@ export function linkTarget(fs: LinkFs, link: string): string | null {
 }
 
 /**
- * A real directory at `dir`, never a link to somebody else's: a write into a symlinked `node_modules` lands in the PRIMARY (#2181).
+ * A real directory at `directory`, never a link to somebody else's: a write into a symlinked `node_modules` lands in the PRIMARY (#2181).
  *
  * @param fs the filesystem the directory is made through
- * @param dir the directory
+ * @param directory the path to make a real directory of its own
  */
-export function ensureRealDir(fs: LinkFs, dir: string) {
-  unlinkIfLink(fs, dir);
-  fs.mkdirSync(dir, { recursive: true });
+export function ensureRealDirectory(fs: LinkFs, directory: string) {
+  unlinkIfLink(fs, directory);
+  fs.mkdirSync(directory, { recursive: true });
 }
 
 /**

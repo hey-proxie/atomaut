@@ -3,8 +3,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { WRITER_REQUEST_CHARS } from "../run-filing/writer-limits.ts";
-import type { MajorUpdate } from "./classify.ts";
+import type { MajorUpdate } from "./classify.types.ts";
 import { changelogOf, majorRequest, quotable, redGroupRequest } from "./ticket-request.ts";
+
+/** The escape character, which a line from a log may carry. */
+const ESCAPE = "\u{1B}";
 
 const update: MajorUpdate = { kind: "major", package: "@x/y", from: "1.4.0", to: "2.0.0", major: 2, ecosystem: "npm_and_yarn" };
 const facts = { team: "A11", epic: "ENG-7", repository: "o/r", url: "https://github.com/o/r/pull/9", headRefName: "dependabot/npm_and_yarn/x/y-2.0.0", body: "", update };
@@ -76,6 +79,6 @@ test("A11-255: a request with many jobs names the first few and says how many mo
 });
 
 test("A11-255: a quoted line has no control character, no backtick, and at most 200 characters", () => {
-  assert.equal(quotable("a\u001b[31mb\tc`d"), "a [31mb c'd");
+  assert.equal(quotable("a" + ESCAPE + "[31mb\tc`d"), "a [31mb c'd");
   assert.equal(quotable("y".repeat(300)).length, 203);
 });

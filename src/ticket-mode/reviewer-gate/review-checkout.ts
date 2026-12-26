@@ -5,12 +5,12 @@
  */
 
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
-import type { LinkResult } from "./review-links.ts";
-import { recordRemoval } from "../../worktree/worktree-removal-log.ts";
 import { reviewerInstance } from "../../review/review-attribution.ts";
 import { codeRepositoryOf } from "./repository-scopes.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { cloneOfKey } from "../../project/clone-of-key.ts";
+import type { ReviewCloneAnswer, ReviewRefusal, ReviewRepositoryRootAnswer, ReviewTreeLocation } from "./review-checkout.types.ts";
+import "../../worktree/worktree-removal-log.ts";
 
 /** The project checkout the tick serves (`HOME_CHECKOUT`), where every review tree's git metadata lives (a linked worktree keeps it there). */
 export const REPO_ROOT = HOME_CHECKOUT;
@@ -34,18 +34,14 @@ export const reviewBaseRef = (pr: number, key: string = "") => `${reviewRef(pr, 
 
 /** Every private ref the review of pull request `pr` in the repository of `key` keeps: its head's, then its base's (A11-375). A removal drops each. */
 export const reviewRefsOf = (pr: number, key: string = ""): string[] => [reviewRef(pr, key), reviewBaseRef(pr, key)];
-
-/** `record` is #2827's removal log, a seam so a test can read the line or refuse it */
-export type CheckoutDeps = {git?: (cmd: string, args: string[], opts?: object) => string, exists?: (path: string) => boolean, root?: string, repoRoot?: string, link?: (args: {path: string, repoRoot: string}) => LinkResult, record?: typeof recordRemoval};
-
 /**
  * Where `session`'s tree is fetched from and into, without the dependency step (`reviewer-start-async.ts` brings its own): `baseRef` is where its base branch is fetched into.
  *
  * @param session the reviewer's session, whose tree this locates
  * @param given the repository root to use, or undefined to find the one the session's review tree is made in
  */
-export function reviewTreeLocation(session: string, given: string | undefined): { repoRoot: string; ref: (pr: number) => string; baseRef: (pr: number) => string; } | { refusal: string; } {
-  const where = given === undefined ? reviewRepoRootOf(session) : { repoRoot: given };
+export function reviewTreeLocation(session: string, given: string | undefined): ReviewTreeLocation | ReviewRefusal {
+  const where = given === undefined ? reviewRepositoryRootOf(session) : { repoRoot: given };
   if ("refusal" in where) return where;
   const key = reviewerInstance(session)?.key ?? "";
   return { repoRoot: where.repoRoot, ref: (pr) => reviewRef(pr, key), baseRef: (pr) => reviewBaseRef(pr, key) };
@@ -56,7 +52,7 @@ export function reviewTreeLocation(session: string, given: string | undefined): 
  * the declared clone for a keyed one whose key the project declares AND the host gives a clone, and a refusal otherwise. THE KEY
  * MUST BE DECLARED TOO: a clone the host names for a repository the project does not declare is a clone the gate never reads.
  */
-export function reviewRepoRootOf(session: string): { repoRoot: string; } | { refusal: string; } {
+export function reviewRepositoryRootOf(session: string): ReviewRepositoryRootAnswer {
   const instance = reviewerInstance(session);
   if (instance === null || instance.key === "") return { repoRoot: REPO_ROOT };
   const declared = codeRepositoryOf(instance.key);
@@ -68,7 +64,7 @@ export function reviewRepoRootOf(session: string): { repoRoot: string; } | { ref
   return { repoRoot: cloned.clone };
 }
 
-function noReviewCheckoutFor(session: string, key: string, why: string): { refusal: string; } {
+function noReviewCheckoutFor(session: string, key: string, why: string): ReviewRefusal {
   return { refusal: `no review checkout for "${session}": ${why}. The tick's checkout serves repository \`${REPO}\` only, and where `
     + `\`${key}\`'s clone lives is a host path (ADR 0040, decision 3 -- child 3f); nothing is fetched and the order is not sent, `
     + "because a tree of the WRONG repository's pull request would be reviewed as this one" };
@@ -81,6 +77,6 @@ function noReviewCheckoutFor(session: string, key: string, why: string): { refus
  * @param key the repository key a clone is wanted for
  * @param from the source the clones are read from, passed on to {@link cloneOfKey}
  */
-export function reviewCloneOf(key: string, from?: Parameters<typeof cloneOfKey>[1]): { clone: string; } | { refusal: string; } {
+export function reviewCloneOf(key: string, from?: Parameters<typeof cloneOfKey>[1]): ReviewCloneAnswer {
   return cloneOfKey(key, from);
 }

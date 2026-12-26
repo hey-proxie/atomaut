@@ -2,7 +2,10 @@
 // no-token: none -- every runner is a fake: no GitHub CLI runs, and no extension is installed
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ensureStackExtension, githubRepoOf, installCommand, STACK_EXTENSION, stackExtensionIn, stacksOf, type Program, type ProgramRunner, workerAccount } from "./stack-extension.ts";
+import { ensureStackExtension, githubRepositoryOf, installCommand, STACK_EXTENSION, stackExtensionIn, stacksOf, workerAccount } from "./stack-extension.ts";
+import type { Program, ProgramRunner } from "./stack-extension.types.ts";
+
+const answer = (program: Program) => stacksOf(async () => program, "a11ign/agent-org");
 
 const LISTED = "gh stack  github/gh-stack  v0.2.1\ngh dash  dlvhdr/gh-dash  v4.0.0\n";
 const ok = (stdout = ""): Program => ({ status: 0, stdout, stderr: "" });
@@ -10,9 +13,9 @@ const ok = (stdout = ""): Program => ({ status: 0, stdout, stderr: "" });
 /** A runner that answers `extension list` with each of `listings` in turn, and `install` with `install`, and records each call. */
 function fakeRunner(listings: string[], install: Program = ok()) {
   const calls: string[][] = [];
-  const run: ProgramRunner = (args) => {
-    calls.push(args);
-    if (args[1] === "install") return install;
+  const run: ProgramRunner = (arguments_) => {
+    calls.push(arguments_);
+    if (arguments_[1] === "install") return install;
     return ok(listings.shift() ?? "");
   };
   return { run, calls };
@@ -49,7 +52,7 @@ test("A11-106: an install that succeeds but is not listed afterwards is a failur
 
 test("A11-106: a listing that cannot run is a failure with its reason, and nothing is installed", () => {
   const calls: string[][] = [];
-  const run: ProgramRunner = (args) => { calls.push(args); return { status: null, stdout: "", stderr: "spawn ENOENT" }; };
+  const run: ProgramRunner = (arguments_) => { calls.push(arguments_); return { status: null, stdout: "", stderr: "spawn ENOENT" }; };
   assert.deepEqual(ensureStackExtension(run), { state: "failed", reason: "the extension list failed: spawn ENOENT" });
   assert.deepEqual(calls, [["extension", "list"]], "nothing is installed when the list cannot run");
 });
@@ -68,7 +71,6 @@ test("A11-106: the install command to paste names the account's folder when ther
 });
 
 test("A11-106: GitHub's answer for a repository is enabled on a list, refused on its 404, and unknown with the reason otherwise", async () => {
-  const answer = (program: Program) => stacksOf(async () => program, "a11ign/agent-org");
   assert.deepEqual(await answer(ok("[]")), { kind: "enabled" });
   assert.deepEqual(await answer({ status: 1, stdout: "", stderr: "gh: Not Found (HTTP 404)" }), { kind: "refused" });
   assert.deepEqual(await answer({ status: 1, stdout: "", stderr: "gh: Bad credentials (HTTP 401)\n" }), { kind: "unknown", reason: "gh: Bad credentials (HTTP 401)" });
@@ -76,13 +78,13 @@ test("A11-106: GitHub's answer for a repository is enabled on a list, refused on
 
 test("A11-106: the stacks question asks GitHub about the repository named", async () => {
   const asked: string[][] = [];
-  await stacksOf(async (args) => { asked.push(args); return ok("[]"); }, "a11ign/agent-org");
+  await stacksOf(async (arguments_) => { asked.push(arguments_); return ok("[]"); }, "a11ign/agent-org");
   assert.deepEqual(asked, [["api", "repos/a11ign/agent-org/stacks"]]);
 });
 
 test("A11-106: a GitHub remote, https or ssh, names its owner and repository, and any other remote names none", () => {
-  assert.equal(githubRepoOf("https://github.com/a11ign/agent-org.git"), "a11ign/agent-org");
-  assert.equal(githubRepoOf("git@github.com:a11ign/agent-org.git"), "a11ign/agent-org");
-  assert.equal(githubRepoOf("https://gitlab.com/a11ign/agent-org.git"), null);
-  assert.equal(githubRepoOf(""), null);
+  assert.equal(githubRepositoryOf("https://github.com/a11ign/agent-org.git"), "a11ign/agent-org");
+  assert.equal(githubRepositoryOf("git@github.com:a11ign/agent-org.git"), "a11ign/agent-org");
+  assert.equal(githubRepositoryOf("https://gitlab.com/a11ign/agent-org.git"), null);
+  assert.equal(githubRepositoryOf(""), null);
 });

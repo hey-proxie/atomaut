@@ -13,7 +13,7 @@ const runs = () => [
 const lineOf = (key: string): HTMLElement | null => rowOf(key).querySelector<HTMLElement>(".run-auto-answer");
 
 async function pageShowing(title: string): Promise<void> {
-  await pageOn(runsStand({ runs: runs() }));
+  await pageOn({ stand: runsStand({ runs: runs() }) });
   await screen.findByText(title);
 }
 

@@ -6,9 +6,10 @@ import { subjectMention } from "../../review/review-attribution.ts";
 import { rows } from "../../plugins/rows.ts";
 import { attempt } from "../../lib/attempt.ts";
 import { MAX_DELIVERIES } from "../fyi-delivery-and-limits.ts";
-import { ESCALATION_LABEL, stuckSubjectOf, outageOf, type Asker } from "./stuck-cause-keys.ts";
-import { stuckRowWording, primaryBoard, fileRepositoryRow, closeAnsweredRow, reaskFiledRow, type Board } from "./filed-stuck-rows.ts";
-import { askOnce, reaskCleared } from "./row-label-reask.ts";
+import { ESCALATION_LABEL, stuckSubjectOf, outageOf } from "./stuck-cause-keys.ts";
+import { stuckRowWording, primaryBoard, fileRepositoryRow, closeAnsweredRow, reaskFiledRow } from "./filed-stuck-rows.ts";
+import { askOnce, wasAskedAgain } from "./row-label-reask.ts";
+import type { AlreadyEscalatedLine, ClearedReask, CouldNotEscalate, EscalationOptions, EscalationSeams, EscalationTarget, OutageLine, PlacedRow, RecordedEscalation, StuckEscalation, UnplacedLine } from "./stuck-escalation.types.ts";
 
 /**
  * Label every stuck cause's row `answer:ceo`, ONCE PER RUN, and say which could not be.
@@ -39,12 +40,12 @@ import { askOnce, reaskCleared } from "./row-label-reask.ts";
  * comment that says what is asked is written FIRST and the label second, one call site: a comment that fails is a `COULD NOT ESCALATE` with no
  * label and no record, and the next tick tries again. `ask` is `null` only for a caller that opts out; `escalationMemory` always supplies it.
  *
- * AND A CLEARED CAUSE IS ASKED AGAIN, ONCE ({@link reaskCleared}): an `ALREADY ESCALATED` key whose label was removed an hour ago and is still true.
+ * AND A CLEARED CAUSE IS ASKED AGAIN, ONCE ({@link wasAskedAgain}): an `ALREADY ESCALATED` key whose label was removed an hour ago and is still true.
  * A FILED row has no number here: its answer closes it ({@link closeAnsweredRow}, #622) and the closed row is what {@link reaskFiledRow} reads (#656).
  *
  * @param stuck the stuck causes' lines, one per stuck cause.
- * @param run the seam `gh` calls run through, `guardedGh` by default.
  * @param given the seams and the memory the escalations use.
+ * @param given.run the seam `gh` calls run through, `guardedGh` by default.
  * @param given.log the seam each line is said through, stderr by default.
  * @param given.escalated the cause keys already escalated.
  * @param given.record writes a cause key down as escalated.
@@ -53,21 +54,12 @@ import { askOnce, reaskCleared } from "./row-label-reask.ts";
  * @param given.ask the asker that posts the question, or `null` to opt out.
  * @param given.boardOf the board a filed row is put on, or `null`.
  */
-export function escalateStuck(stuck: string[], run: (args: string[]) => string = guardedGh,
-  { log = (line: string) => process.stderr.write(line), escalated = new Set(), record = () => {}, unavailable = () => null, repoOf = codeRepositoryOf, ask = null, boardOf = primaryBoard }: {
-      log?: (line: string) => void; escalated?: Set<string>; record?: (key: string) => void; unavailable?: (label: string) => string | null; repoOf?: (repoKey: string) => string | null;
-      ask?: Asker | null; boardOf?: () => Board | null;
-  } = {}) {
+export function escalateStuck(stuck: string[],
+  { run = guardedGh, log = (line: string) => process.stderr.write(line), escalated = new Set(), record = () => {}, unavailable = () => null, repoOf: repositoryOf = codeRepositoryOf, ask = null, boardOf = primaryBoard }: EscalationOptions = {}) {
   const labelled = [];
-  for (const line of stuck ?? []) labelled.push(...escalateOneLine(line, { run, log, escalated, record, unavailable, repoOf, ask, boardOf }));
+  for (const line of stuck) labelled.push(...escalateOneLine(line, { run, log, escalated, record, unavailable, repoOf: repositoryOf, ask, boardOf }));
   return labelled;
 }
-
-/** The seams one stuck line is escalated through, and the memory the escalations are recorded in. */
-type EscalationSeams = {
-  run: (args: string[]) => string; log: (line: string) => void; escalated: Set<string>; record: (key: string) => void;
-  unavailable: (label: string) => string | null; repoOf: (repoKey: string) => string | null; ask: Asker | null; boardOf: () => Board | null;
-};
 
 /**
  * One stuck line, taken from its key to its escalation: the target is found, the already-escalated and the outage exits are taken, and the row is labelled or filed.
@@ -76,7 +68,7 @@ type EscalationSeams = {
  * @returns the rows this line labelled
  */
 function escalateOneLine(line: string, seams: EscalationSeams): number[] {
-  const key = String(line).split(":")[0];
+  const key = line.split(":", 1)[0];
   const target = escalationTargetOf(key, { repoOf: seams.repoOf, boardOf: seams.boardOf });
   if (target === null) return unplacedLine({ line, log: seams.log });
   const ref = target.ref;
@@ -87,23 +79,20 @@ function escalateOneLine(line: string, seams: EscalationSeams): number[] {
   return row === null ? [] : [row];
 }
 
-function unplacedLine({ line, log }: { line: string; log: (line: string) => void; }): number[] {
+function unplacedLine({ line, log }: UnplacedLine): number[] {
   log(`STUCK ${line} -- names no row of a repository this project declares, so it cannot be escalated; read the key\n`);
   return [];
 }
 
-function alreadyEscalatedLine({ key, ref, target, seams }: { key: string; ref: string; target: EscalationTarget; seams: EscalationSeams; }): number[] {
+function alreadyEscalatedLine({ key, ref, target, seams }: AlreadyEscalatedLine): number[] {
   seams.log(`ALREADY ESCALATED ${ref} (${key}) -- a removed label is an answer; it stays off until the cause changes\n`);
   return reaskAfterRemoval({ key, target, ask: seams.ask, run: seams.run, log: seams.log });
 }
 
-function outageLine({ key, ref, outage, log }: { key: string; ref: string; outage: string; log: (line: string) => void; }): number[] {
+function outageLine({ key, ref, outage, log }: OutageLine): number[] {
   log(`NOT ESCALATED ${ref} (${key}) -- ${outage}; a session that cannot answer is not a stuck row\n`);
   return [];
 }
-
-/** The pieces a cleared key's re-asks need: the key, where it lands, the asker, and the seams they are said through. */
-type ClearedReask = { key: string; target: EscalationTarget; ask: Asker | null; run: (args: string[]) => string; log: (line: string) => void; };
 
 /**
  * A key already escalated: the cause offered once more when the session can answer, and a filed row closed and asked again when it is answered.
@@ -116,16 +105,13 @@ type ClearedReask = { key: string; target: EscalationTarget; ask: Asker | null; 
  * @returns the rows the re-asks labelled
  */
 function reaskAfterRemoval({ key, target, ask, run, log }: ClearedReask): number[] {
-  if (ask !== null && target.row !== null) reaskCleared({ row: target.row, key }, { run, log, ask });
+  if (ask !== null && target.row !== null) wasAskedAgain({ row: target.row, key }, { run, log, ask });
   if (target.title === null) return [];
   closeAnsweredRow({ title: target.title, key }, { run, log });
   if (ask === null) return [];
   const again = reaskFiledRow({ title: target.title, key, place: target.place }, { run, log, ask });
   return again === null ? [] : [again];
 }
-
-/** The pieces one stuck line's escalation needs: its key and ref, where it lands, the asker, the seams, and the memory. */
-type StuckEscalation = { key: string; ref: string; target: EscalationTarget; ask: Asker | null; run: (args: string[]) => string; log: (line: string) => void; record: (key: string) => void; };
 
 /**
  * One stuck line's escalation itself: the asker is offered the cause, the row is placed, and the escalation is recorded. A refusal is said and not recorded, so the next tick tries again.
@@ -157,12 +143,12 @@ function escalateOne({ key, ref, target, ask, run, log, record }: StuckEscalatio
  * @param place.log the seam a line is said through
  * @returns the row placed (it may be unnumbered), or `null` when refused
  */
-function tryPlace({ key, ref, target, ask, run, log }: { key: string; ref: string; target: EscalationTarget; ask: Asker | null; run: (args: string[]) => string; log: (line: string) => void; }): { row: number | null; } | null {
+function tryPlace({ key, ref, target, ask, run, log }: Pick<StuckEscalation, "key" | "ref" | "target" | "ask" | "run" | "log">): PlacedRow | null {
   try {
     if (ask !== null && target.row !== null) askOnce({ row: target.row, key }, { run, ask });
     return sayPlaced({ ref, target, run, log });
-  } catch (err: any) {
-    return sayCouldNotEscalate({ ref, err, log });
+  } catch (error: any) {
+    return sayCouldNotEscalate({ ref, err: error, log });
   }
 }
 
@@ -175,7 +161,7 @@ function tryPlace({ key, ref, target, ask, run, log }: { key: string; ref: strin
  * @param place.log the seam a line is said through
  * @returns the row placed, numbered or not
  */
-function sayPlaced({ ref, target, run, log }: { ref: string; target: EscalationTarget; run: (args: string[]) => string; log: (line: string) => void; }): { row: number | null; } {
+function sayPlaced({ ref, target, run, log }: Pick<StuckEscalation, "ref" | "target" | "run" | "log">): PlacedRow {
   const row = target.place(run);
   log(`ESCALATED ${ref} -> ${ESCALATION_LABEL} (cause offered ${MAX_DELIVERIES}+ times, still true)\n`);
   return { row };
@@ -189,13 +175,10 @@ function sayPlaced({ ref, target, run, log }: { ref: string; target: EscalationT
  * @param refusal.log the seam a line is said through
  * @returns `null`, so the caller ends the line without recording it
  */
-function sayCouldNotEscalate({ ref, err, log }: { ref: string; err: any; log: (line: string) => void; }): null {
-  log(`COULD NOT ESCALATE ${ref}: ${String(err?.message ?? err).split("\n")[0].slice(0, 90)}\n`);
+function sayCouldNotEscalate({ ref, err, log }: CouldNotEscalate): null {
+  log(`COULD NOT ESCALATE ${ref}: ${String(err?.message ?? err).split("\n", 1)[0].slice(0, 90)}\n`);
   return null;
 }
-
-/** Where a stuck cause's escalation lands: the ref it is said by, the primary's row when it is a label, a filed row's title, and the call that places it. */
-type EscalationTarget = { ref: string; row: number | null; title: string | null; place: (run: (args: string[]) => string) => number | null; };
 
 /**
  * Where a stuck cause's escalation lands, or `null` when it cannot (#3086): the primary's row is LABELLED, and a declared code
@@ -212,15 +195,15 @@ type EscalationTarget = { ref: string; row: number | null; title: string | null;
  * @param given.repoOf the repository a keyed subject names, or `null`.
  * @param given.boardOf the board a filed row is put on, or `null`.
  */
-function escalationTargetOf(key: string, { repoOf, boardOf }: { repoOf: (repoKey: string) => string | null; boardOf: () => Board | null; }): EscalationTarget | null {
+function escalationTargetOf(key: string, { repoOf, boardOf }: Pick<EscalationSeams, "repoOf" | "boardOf">): EscalationTarget | null {
   const subject = stuckSubjectOf(key);
   if (subject === null) return null;
   if (subject.repoKey === "") return primaryRowTarget(subject.number as number);
   if (/\/epic-/.test(key)) return null;
-  const repo = repoOf(subject.repoKey);
-  if (repo === null) return null;
+  const repository = repoOf(subject.repoKey);
+  if (repository === null) return null;
   const ref = subject.number === null ? `${subject.repoKey}@${subject.sha8}` : subjectMention({ repoKey: subject.repoKey, number: subject.number });
-  return { ref, row: null, title: stuckRowWording({ ref, repo, key }).title, place: (run) => fileRepositoryRow({ ref, repo, key, board: boardOf() }, run) };
+  return { ref, row: null, title: stuckRowWording({ ref, repo: repository, key }).title, place: (run) => fileRepositoryRow({ ref, repo: repository, key, board: boardOf() }, run) };
 }
 
 function primaryRowTarget(row: number): EscalationTarget {
@@ -244,10 +227,10 @@ function primaryRowTarget(row: number): EscalationTarget {
  * @param given.record writes the key down as escalated.
  * @param given.log the seam a line is said through.
  */
-function recordEscalation({ key, ref, record, log }: { key: string; ref: string; record: (key: string) => void; log: (line: string) => void; }) {
+function recordEscalation({ key, ref, record, log }: RecordedEscalation) {
   const recorded = attempt(() => record(key));
   if (!recorded.ok) {
     log(`COULD NOT RECORD the escalation of ${ref}, so the next tick labels it again: `
-      + `${String((recorded.error as any)?.message ?? recorded.error).split("\n")[0].slice(0, 90)}\n`);
+      + `${String((recorded.error as any)?.message ?? recorded.error).split("\n", 1)[0].slice(0, 90)}\n`);
   }
 }

@@ -8,17 +8,15 @@ import { parse } from "yaml";
 import { boardFigures } from "../ticket-mode/board-figures/figures.ts";
 import { MONITORING_DIR, secretPatterns } from "./journal.ts";
 import { vectorConfig } from "./render.ts";
+import type { DashboardFile, VectorConfigFile } from "./what-holds-us-back.types.ts";
 
-type Panel = Readonly<{ title: string; targets?: readonly { expr: string }[]; fieldConfig?: { defaults: { noValue?: string } } }>;
-
-const dashboard = JSON.parse(readFileSync(join(MONITORING_DIR, "grafana/dashboards/what-holds-us-back.json"), "utf8")) as { uid: string; title: string; panels: Panel[] };
+const dashboard = JSON.parse(readFileSync(join(MONITORING_DIR, "grafana/dashboards/what-holds-us-back.json"), "utf8")) as DashboardFile;
 
 /** What Vector's sources and `log_to_metric` name each metric this dashboard may ask for. */
 const VECTOR_METRICS = ["host_load1", "host_cpu_seconds_total", "host_pressure_seconds_total", "host_temperature_celsius", "host_disk_read_bytes_total", "host_disk_written_bytes_total", "host_filesystem_used_ratio"];
 
-type HostSource = Readonly<{ collectors: string[]; disk?: { devices: { excludes: string[] } }; filesystem: { devices?: { includes: string[] }; mountpoints: { includes?: string[]; excludes?: string[] } } }>;
-
-const config = parse(vectorConfig("/data", secretPatterns())) as { sources: { host: HostSource; root_drive: HostSource }; transforms: Record<string, { metrics?: { namespace: string; name: string }[] }>; sinks: { metrics: { inputs: string[] } } };
+const config = parse(vectorConfig("/data", secretPatterns())) as VectorConfigFile;
+const isLeftOut = (device: string) => config.sources.host.disk!.devices.excludes.some((pattern) => matchesGlob(device, pattern));
 
 test("HEY-338: every metric the dashboard queries is one that Vector or the board sends", () => {
   const board = boardFigures("h", { queue: { entries: [], max: 1, paused: false }, now: 0, load: 0, cores: 1, reviewing: 0, isStartShut: false }).map((sample) => sample.labels.__name__);
@@ -43,7 +41,6 @@ test("HEY-338: a host with no temperature sensor, or no board figures, is said i
 });
 
 test("HEY-338: drive activity leaves out partitions and mapped or mirrored volumes, and keeps whole drives", () => {
-  const isLeftOut = (device: string) => config.sources.host.disk!.devices.excludes.some((pattern) => matchesGlob(device, pattern));
   assert.deepEqual(["sda1", "nvme0n1p2", "mmcblk0p1", "vda1", "xvda1", "md0", "dm-0", "loop3"].filter((device) => !isLeftOut(device)), []);
   assert.deepEqual(["sda", "nvme0n1", "mmcblk0", "vda", "xvda"].filter(isLeftOut), []);
 });

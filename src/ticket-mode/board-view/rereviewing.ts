@@ -8,8 +8,8 @@
  * A RUN THAT AWAITS REVIEW SAYS SO TOO (HEY-325): its card read `changes requested` while the reviewer was already looking again, which reads as if nobody was.
  */
 import { pullLabel } from "./pull-label.ts";
-import { speaksOfMerge } from "./pull-readiness.ts";
-import { completedEarly } from "./pull-settled.ts";
+import { isSpeakingOfMerge } from "./pull-readiness.ts";
+import { isCompletedEarly } from "./pull-settled.ts";
 import { isRereviewLine, shortHead } from "./pull-review-state.ts";
 import { isStaleBlockNote } from "./stale-block.ts";
 import { hasBoardNote, hasEdit, workStatus } from "./pull-status-and-notes.ts";
@@ -26,22 +26,22 @@ export function rereviewedBlocks(entry: ViewEntry, reviews: Readonly<Record<stri
   if (entry.phase !== "finished") return [];
   const status = workStatus(entry);
   if (status === "needs-you") return heldBlocks(entry, reviews);
-  if (status !== "awaiting-review" || !speaksOfMerge(entry)) return [];
+  if (status !== "awaiting-review" || !isSpeakingOfMerge(entry)) return [];
   return openPulls(entry).map(({ url }) => url).filter((url) => isRereviewLine(reviews[url]));
 }
 
 /** The pull requests of the Needs-you run `entry` whose block is being re-reviewed, going by the review lines `reviews`, or none when the run stays a person's: every one it is blocked on has a live re-review, and it stopped on that block. PURE. */
 function heldBlocks(entry: ViewEntry, reviews: Readonly<Record<string, string>>): readonly string[] {
-  if (asksBesidesReview(entry)) return [];
+  if (isAskingBesidesReview(entry)) return [];
   const blocked = blockedPulls(entry);
-  return blocked.every((url) => isRereviewLine(reviews[url])) && stoppedOnBlock(entry, blocked) ? blocked : [];
+  return blocked.every((url) => isRereviewLine(reviews[url])) && isStoppedOnBlock(entry, blocked) ? blocked : [];
 }
 
 /** Whether the run `entry` needs a person for something no review can answer: a ticket completed early, a note of the board's, a proposed edit to the ticket, or a question under another item of the escalation list. PURE. */
-const asksBesidesReview = (entry: ViewEntry): boolean => [completedEarly, hasBoardNote, hasEdit, asksAnotherItem].some((asks) => asks(entry));
+const isAskingBesidesReview = (entry: ViewEntry): boolean => [isCompletedEarly, hasBoardNote, hasEdit, isAskingAnotherItem].some((asks) => asks(entry));
 
 /** Whether a run that ended with `outcome` asks a person about something other than a review: an item of the escalation list that is not `contradicts`, or an outcome file nobody could read. PURE. */
-function asksAnotherItem({ outcome }: ViewEntry): boolean {
+function isAskingAnotherItem({ outcome }: ViewEntry): boolean {
   if (outcome?.kind !== "needs-human") return false;
   const { escalation = "contradicts", unreadable } = outcome;
   return unreadable === true || escalation !== "contradicts";
@@ -54,7 +54,7 @@ const blockedPulls = (entry: ViewEntry): readonly string[] => openPulls(entry).m
 });
 
 /** Whether a run stopped on its `blocked` pull requests: the board handed it back for a stale block (`handedBack`), or its `outcome` is `needs-human` and `outcomeBlocks` holds each of them. PURE. */
-const stoppedOnBlock = ({ outcome, handedBack, outcomeBlocks }: ViewEntry, blocked: readonly string[]): boolean =>
+const isStoppedOnBlock = ({ outcome, handedBack, outcomeBlocks }: ViewEntry, blocked: readonly string[]): boolean =>
   (handedBack === undefined ? outcome?.kind === "needs-human" && blocked.every((url) => outcomeBlocks?.[url] !== undefined) : isStaleBlockNote(handedBack));
 
 /** What the card of a Needs-you run `entry` says it waits on while its block is being re-reviewed, or null for any other run: a run that awaits review says it beside its checks (`mergeWaitLine`), which this line would hide. PURE. */

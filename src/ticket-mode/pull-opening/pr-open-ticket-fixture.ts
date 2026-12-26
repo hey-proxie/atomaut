@@ -5,7 +5,9 @@ import { acceptanceFileForBranch } from "../../specs/acceptance-file.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
 import { main } from "../../pulls/pr-open.ts";
-import type { TicketContext } from "./pr-open-ticket.ts";
+import type { TicketContext } from "./pr-open-ticket.types.ts";
+import type { GitSync } from "./index.types.ts";
+import type { GitForOptions } from "./pr-open-ticket-fixture.types.ts";
 
 export const KEY = "A11-74";
 export const BRANCH = "admin/a11-74-propen-works-in-ticket-mode-it-reads-the-ticket-through-the";
@@ -35,25 +37,25 @@ export const ticket = (over: Partial<TicketContext> = {}): TicketContext => ({
  * @param given.files the paths the diff changes
  * @param given.added the paths the diff adds
  */
-export const gitFor = ({ branch = BRANCH, top = TREE, files = [CHANGED], added = [ACCEPTANCE_FILE] }: { branch?: string; top?: string; files?: string[]; added?: string[]; } = {}) =>
-  (args: string[]): string => {
-    if (args[0] === "diff") return (args.includes("--diff-filter=A") ? added : files).join("\0");
-    if (args[0] === "remote") return `https://github.com/${REPO}.git`;
-    if (args.includes("--abbrev-ref")) return branch;
-    if (args.includes("--show-toplevel")) return top;
+export const gitFor = ({ branch = BRANCH, top = TREE, files = [CHANGED], added = [ACCEPTANCE_FILE] }: GitForOptions = {}): GitSync =>
+  (commandArguments: string[]): string => {
+    if (commandArguments[0] === "diff") return (commandArguments.includes("--diff-filter=A") ? added : files).join("\0");
+    if (commandArguments[0] === "remote") return `https://github.com/${REPO}.git`;
+    if (commandArguments.includes("--abbrev-ref")) return branch;
+    if (commandArguments.includes("--show-toplevel")) return top;
     return "abc1234";
   };
 
 /**
  * `main` in a ticket run, with the seams a test drives, and what it sent and said. `main` reaches the fake code host, whose argument lists start with `fake-` and name the step.
- * @param args the arguments after `create`
+ * @param commandArguments the arguments after `create`
  * @param over the seams a test replaces
  */
-export function open(args: string[], over: Partial<Parameters<typeof main>[1]> = {}) {
+export function open(commandArguments: string[], over: Partial<Parameters<typeof main>[1]> = {}) {
   const sent: string[][] = [];
   const said: string[] = [];
   const refused: string[] = [];
-  const code = main(["create", ...args], {
+  const code = main(["create", ...commandArguments], {
     ticket: ticket(), git: gitFor(), run: (argv) => { sent.push(argv); }, runAcceptance: () => 0, readFile: () => ACCEPTANCE,
     rootFiles: new Set<string>(), lanes: { lanes: [] }, login: () => "a11ign-ai-workers",
     out: (line) => { said.push(line); }, err: (line) => { refused.push(line); }, ...over,

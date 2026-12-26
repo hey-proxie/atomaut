@@ -9,16 +9,16 @@ import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fixtureGit } from "../../lib/git-fixture.ts";
-import { tmpDirForFile } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { defaultGit } from "../worktree-ready/worktree.ts";
 import { mergeBaseIn, remoteHead } from "./stack-rebase.ts";
 
-const root = tmpDirForFile("stack-merge-e2e-");
+const root = temporaryDirectoryForFile("stack-merge-e2e-");
 after(() => rmSync(root, { recursive: true, force: true }));
 const origin = join(root, "origin.git");
 const clone = join(root, "clone");
 const worktree = join(root, "worktree");
-const run = (cwd: string, ...args: string[]) => fixtureGit(cwd, ...args).trim();
+const run = (cwd: string, ...commandArguments: string[]) => fixtureGit(cwd, ...commandArguments).trim();
 
 const commit = (cwd: string, file: string, text: string) => {
   writeFileSync(join(cwd, file), text);

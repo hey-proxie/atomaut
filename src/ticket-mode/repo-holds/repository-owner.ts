@@ -7,15 +7,10 @@
  */
 import { repositoryOfRemoteUrl } from "../../project/declared-clone.ts";
 import { escapeRegExp } from "../../lib/escape-regexp.ts";
-import type { ConnectionsRead } from "../remote-access/connections.ts";
-import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { OriginReader } from "../reviewer-port/reviewer-port.ts";
 import { currentSlug } from "../repo-moves/moves.ts";
-import type { TicketSettings } from "../settings/settings.ts";
-import { movedRepoNamed, movedRepoOfRepository, owningConnection } from "./owning-board.ts";
-
-/** A repository another board owns: what this board calls it, and the `owner/name` to find its board by. The two differ when it moved. */
-export type Elsewhere = Readonly<{ repo: string; movedTo: string }>;
+import { owningConnection, movedRepositoryNamed, movedRepositoryOfRepository } from "./owning-board.ts";
+import type { ConnectionsRead } from "../remote-access/connections.types.ts";
+import type { Elsewhere, Ownership, RepositoryOwner } from "./repository-owner.types.ts";
 
 /**
  * Whether the repository is found by a name other than its own, which is so once it moved. PURE.
@@ -23,12 +18,6 @@ export type Elsewhere = Readonly<{ repo: string; movedTo: string }>;
  * @param target the repository and the name its board is found by
  */
 export const hasMoved = (target: Elsewhere): boolean => target.repo.toLowerCase() !== target.movedTo.toLowerCase();
-
-/** Whose a repository is: another board's, this board's, or nobody this board knows of. */
-export type RepositoryOwner = Readonly<{ kind: "elsewhere"; target: Elsewhere }> | Readonly<{ kind: "own" }> | Readonly<{ kind: "unknown" }>;
-
-/** What says whose a repository is: the holds and the record of moves, the connections file as read, and this board's clones with their origins. */
-export type Ownership = Readonly<{ queue: Pick<Queue, "repoHolds" | "repoMoves">; read: ConnectionsRead; clones: TicketSettings["clones"]; origins: OriginReader }>;
 
 /**
  * Whose `repository` is: that of the place a held repository moved to, else of the board whose connection lists it, else this board's when a clone's origin names it, else unknown. A clone whose origin cannot be read
@@ -40,7 +29,7 @@ export type Ownership = Readonly<{ queue: Pick<Queue, "repoHolds" | "repoMoves">
 export function repositoryOwner(repository: string, ownership: Ownership): RepositoryOwner {
   const { queue, read } = ownership;
   const isSlug = repository.includes("/");
-  const moved = isSlug ? movedRepoOfRepository(queue, repository) : movedRepoNamed(queue, repository);
+  const moved = isSlug ? movedRepositoryOfRepository(queue, repository) : movedRepositoryNamed(queue, repository);
   if (moved !== undefined) return { kind: "elsewhere", target: { repo: moved.repo, movedTo: moved.movedTo } };
   const slug = isSlug ? repository : slugOfClone(repository, ownership);
   if (slug === undefined) return { kind: "unknown" };
@@ -89,6 +78,6 @@ const listedRepositories = (read: ConnectionsRead): readonly string[] => read.co
  * @param read the connections file as read
  */
 export function namedRepositories(text: string, read: ConnectionsRead): readonly string[] {
-  const once = [...new Map(listedRepositories(read).map((repo) => [repo.toLowerCase(), repo])).values()];
-  return once.filter((repo) => new RegExp(`(?<![\\w.-])${escapeRegExp(repo)}(?![\\w-]|\\.\\w)`, "i").test(text));
+  const once = new Map(listedRepositories(read).map((repository) => [repository.toLowerCase(), repository])).values().toArray();
+  return once.filter((repository) => new RegExp(String.raw`(?<![\w.-])${escapeRegExp(repository)}(?![\w-]|\.\w)`, "i").test(text));
 }

@@ -1,8 +1,8 @@
 /**
  * A refused `run` THROWS, and so does every shape of answer this does not recognise: the list is the only thing that can tell a complete board read from a partial one.
  */
-import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
-import type { ClosedRowPage } from "../../../../src/plugins/contracts/code-host-rows-closing.ts";
+import type { ClosedRowPageArguments, ClosedRowQueryArguments, ProjectItemsRead, RawErrorsAnswer, RawIssueConnection, RawNumberedNode, RawPageAnswer, RawProjectItem, RawProjectItems } from "./closed-row-page.types.ts";
+import type { ClosedRowPage } from "../../../../src/plugins/contracts/code-host-rows-closing.types.ts";
 
 /**
  * The GraphQL query `closedRowsPageQuery` sends. `projectItems(first: 10)` is `readRowsOffBoard`'s
@@ -32,7 +32,7 @@ export const CLOSED_ROWS_QUERY = `
  * @param page.projectNumber the Project the rows must be on
  * @param page.run the executor that runs `gh`
  */
-export function closedRowPageOf({ owner, name, after, projectNumber, run }: { owner: string; name: string; after: string | null; projectNumber: number; run: RowsRun }): ClosedRowPage {
+export function closedRowPageOf({ owner, name, after, projectNumber, run }: ClosedRowPageArguments): ClosedRowPage {
   return closedRowsPageFromRead(run(closedRowsPageQuery({ owner, name, after })), projectNumber);
 }
 
@@ -65,7 +65,7 @@ export function closedRowsPageFromRead(raw: string, projectNumber: number): Clos
 }
 
 function refuseErroredPage(parsed: unknown): void {
-  const errors = (parsed as { errors?: unknown })?.errors;
+  const errors = (parsed as RawErrorsAnswer)?.errors;
   if (errors) {
     throw new Error(`settle-closed-rows: the closed-row page came back with errors -- refusing to guess. `
       + `Got: ${JSON.stringify(errors).slice(0, 300)}`);
@@ -73,8 +73,8 @@ function refuseErroredPage(parsed: unknown): void {
 }
 
 function issueConnectionOf(parsed: unknown) {
-  const issues = (parsed as { data?: { repository?: { issues?: unknown } } })?.data?.repository?.issues;
-  const nodes = (issues as { nodes?: unknown, pageInfo?: { hasNextPage?: unknown, endCursor?: unknown } });
+  const issues = (parsed as RawPageAnswer)?.data?.repository?.issues;
+  const nodes = (issues as RawIssueConnection);
   if (!nodes || !Array.isArray(nodes.nodes) || typeof nodes.pageInfo?.hasNextPage !== "boolean") {
     throw new Error(`settle-closed-rows: the closed-row page was not the expected shape -- refusing to `
       + `guess. Got: ${JSON.stringify(parsed).slice(0, 300)}`);
@@ -86,14 +86,14 @@ function numberIfOnProject(entry: unknown, index: number, projectNumber: number)
   const node = numberedNodeOf(entry, index);
   const items = projectItemsOf(node.number, node.projectItems);
   const onThisProject = items.nodes.some(
-    (item: { project?: { number?: unknown; }; }) => item?.project?.number === projectNumber);
+    (item: RawProjectItem) => item?.project?.number === projectNumber);
   if (!onThisProject) refuseIncompleteMembership(node.number, items, projectNumber);
   return onThisProject ? node.number : null;
 }
 
-function refuseIncompleteMembership(number: number, items: { nodes: unknown[]; totalCount: number }, projectNumber: number): void {
-  const complete = items.nodes.length >= items.totalCount;
-  if (!complete) {
+function refuseIncompleteMembership(number: number, items: ProjectItemsRead, projectNumber: number): void {
+  const isComplete = items.nodes.length >= items.totalCount;
+  if (!isComplete) {
     throw new Error(`settle-closed-rows: #${number}'s Project membership could not be read `
       + `completely -- it carries more project items than this page fetched and none of the fetched `
       + `ones name Project ${projectNumber}, so this read cannot tell whether it is on this board. `
@@ -102,15 +102,16 @@ function refuseIncompleteMembership(number: number, items: { nodes: unknown[]; t
 }
 
 function numberedNodeOf(entry: unknown, index: number) {
-  const node = (entry as { number?: unknown, projectItems?: { totalCount?: unknown, nodes?: unknown } });
+  const node = (entry as RawNumberedNode);
   if (typeof node?.number !== "number") {
+    // eslint-disable-next-line unicorn/prefer-type-error -- callers read this message as a plain Error, as before
     throw new Error(`settle-closed-rows: closed-row page entry ${index} has no number -- refusing to guess. `
       + `Got: ${JSON.stringify(entry).slice(0, 300)}`);
   }
   return { number: node.number, projectItems: node.projectItems };
 }
 
-function projectItemsOf(number: number, items: { totalCount?: unknown, nodes?: unknown } | undefined) {
+function projectItemsOf(number: number, items: RawProjectItems | undefined) {
   if (!items || !Array.isArray(items.nodes) || typeof items.totalCount !== "number") {
     throw new Error(`settle-closed-rows: #${number}'s Project membership came back in an `
       + `unexpected shape -- refusing to default it to an empty, complete list. Got: `
@@ -123,9 +124,9 @@ function projectItemsOf(number: number, items: { totalCount?: unknown, nodes?: u
 function parsedPageOf(raw: string): unknown {
   try {
     return JSON.parse(raw);
-  } catch (cause) {
+  } catch (error) {
     throw new Error(`settle-closed-rows: gh's closed-row page was not JSON -- refusing to guess whether `
-      + `the board read is complete. First 200 chars: ${raw.slice(0, 200)}`, { cause });
+      + `the board read is complete. First 200 chars: ${raw.slice(0, 200)}`, { cause: error });
   }
 }
 
@@ -138,8 +139,9 @@ function parsedPageOf(raw: string): unknown {
  * @param page.after the cursor of the page before, or null for the first page
  * @returns the argv, so the identity that names the repository is asserted rather than described
  */
-export function closedRowsPageQuery({ owner, name, after }: { owner: string; name: string; after: string | null; }): string[] {
-  const args = ["api", "graphql", "-f", `query=${CLOSED_ROWS_QUERY}`, "-F", `owner=${owner}`, "-F", `name=${name}`];
-  if (after !== null) args.push("-f", `after=${after}`);
-  return args;
+export function closedRowsPageQuery({ owner, name, after }: ClosedRowQueryArguments): string[] {
+
+  const arguments_ = ["api", "graphql", "-f", `query=${CLOSED_ROWS_QUERY}`, "-F", `owner=${owner}`, "-F", `name=${name}`];
+  if (after !== null) arguments_.push("-f", `after=${after}`);
+  return arguments_;
 }

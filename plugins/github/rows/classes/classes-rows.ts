@@ -1,22 +1,18 @@
-import type { CodeHostRows, RowsHelpers } from "../../../../src/plugins/contracts/code-host-rows.ts";
-import type { AnsweringRun, RunnerRequest } from "../../../../src/plugins/contracts/code-host-rows-facts.ts";
-import type { RowsClasses } from "../../../../src/plugins/contracts/code-host-rows-classes.ts";
-import type { RowsRunners } from "../index.ts";
+import type { RowsHelpersOf, RowsRunners } from "../index.types.ts";
+import type { ClassesRows } from "./classes-rows.types.ts";
 import { changedFilesPageOf, fileSharedFailureRow, jobFailedStepOf, jobLogTextOf, jobOfCheckUrl, openPullBehindBy, pullMergedAtOf, recentRunsOf, redCheckOf, sharedFailureRowsOf, updatePullBranch } from "./class-ci-reads.ts";
 import { closedClassRowsOf, closedRowsTitledOf, labelledRowsOf, mainCommitLoginsSince, mergedPullsSince, openRowsCarryingLabel } from "./class-row-reads.ts";
 import { commentBodyOf, commentOnCheckoutRowByInput, postMarkedIssueComment } from "./class-comment-ops.ts";
 import { readRowsByLabel } from "../row-lifecycle/rows-by-label.ts";
 import { readMergedPullRequests } from "../row-lifecycle/rows-since.ts";
-
-/** The operations of this section. */
-export type ClassesRows = Pick<CodeHostRows, keyof RowsClasses>;
+import type { AnsweringRun, RunnerRequest } from "../../../../src/plugins/contracts/code-host-rows-facts.types.ts";
 
 /**
  * The operations of this section, which throw when `gh` refuses: what a caller does with a refusal stays in core.
  * @param runners the runners of this code host; `withAnswer` makes one with a policy, when the host has one
  * @param helpers returns the shared helpers (the pool and the window cut), read each time an operation needs them
  */
-export function classesRowsOf(runners: RowsRunners, helpers: () => RowsHelpers): ClassesRows {
+export function classesRowsOf(runners: RowsRunners, helpers: RowsHelpersOf): ClassesRows {
   const byLabel: Parameters<typeof sharedFailureRowsOf>[0] = (ask) => readRowsByLabel(ask, helpers().pool);
   const sincing = () => ({ pool: helpers().pool, WindowCutShort: helpers().WindowCutShort });
   return {

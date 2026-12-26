@@ -1,14 +1,11 @@
 // @ts-check
 /** What waits on a person about a followed pull request, in words, and the one line that says how it stands. PURE. */
-import type { PullFeedback, ReviewState } from "../../plugins/contracts/code-host.ts";
-import type { BodyRed } from "../body-checks/body-rerun.ts";
+import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import { checkVerdict } from "../pull-reading/check-verdict.ts";
 import { decisionVerdict, reviewWordAt } from "../reviewer-port/reviewer-port.ts";
 import { reviewBody, verdictAtHead } from "../ticketless-pulls/detect.ts";
-import type { FollowedLook, FollowedProblem } from "./store.ts";
-
-/** One look's reads of a pull request, at one head: its review `state`, its `feedback`, whether its checks that are not green wait only for its review (`isWaitingForReview`), which that review mends, and what its red checks are to its description (`body`, HEY-369). */
-export type FollowedRead = Readonly<{ state: ReviewState; feedback: PullFeedback; isWaitingForReview: boolean; body: BodyRed }>;
+import type { FollowedProblem } from "./store.types.ts";
+import type { DescriptionRed, FollowedRead, StateFound } from "./problem.types.ts";
 
 /** The most characters of a review's sentence an item quotes. */
 const QUOTED_CHARS = 240;
@@ -32,12 +29,12 @@ export function problemWords(read: FollowedRead, removal: string | null = null):
 const conflictWords = ({ feedback }: FollowedRead): string | null => (feedback.conflicting ? `conflicts with ${feedback.base ?? "its base"}` : null);
 
 const redWords = ({ feedback, isWaitingForReview, body }: FollowedRead): string | null => {
-  if (feedback.failing.length === 0 || isWaitingForReview) return null;
+  if (isWaitingForReview || feedback.failing.length === 0) return null;
   return body.state === "other" ? `is red: ${feedback.failing.join(", ")}` : bodyWords(body);
 };
 
 /** The words for a red that is the description's to mend, at the stage `state` says, naming the jobs of `checks`. */
-function bodyWords({ state, checks }: Exclude<BodyRed, { state: "other" }>): string {
+function bodyWords({ state, checks }: DescriptionRed): string {
   if (state === "waiting") return "the description was edited; its checks rerun when the run ends";
   const red = `is red on its description: ${checks.map(({ job }) => job).join(", ")}`;
   return state === "unedited" ? red : `${red}; the description was edited, but no rerun started`;
@@ -93,14 +90,14 @@ export function firstSentence(body: string): string {
  * @param read the look's reads
  * @param found what the look found besides: the problem's `words`, the head a review was `asked` at, and the start that was `refused`
  */
-export function stateLine(read: FollowedRead, found: Readonly<{ words: string | null }> & Pick<FollowedLook, "asked" | "refused">): string {
+export function stateLine(read: FollowedRead, found: StateFound): string {
   const { state } = read;
   if (found.words !== null) return found.words;
   return reviewWordAt(state.reviews, state.head) ?? unreviewedWords(read, found);
 }
 
 /** How the head of a read's `state`, which has no review, stands, given the head its review was `asked` at and the start that was `refused`. */
-function unreviewedWords({ state }: FollowedRead, { asked, refused }: Pick<FollowedLook, "asked" | "refused">): string {
+function unreviewedWords({ state }: FollowedRead, { asked, refused }: StateFound): string {
   if (asked === state.head) return "waits for its review";
   if (refused?.head === state.head) return `no reviewer started: ${refused.words}`;
   const verdict = checkVerdict(state);

@@ -1,10 +1,8 @@
 import { substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import type { FakeRowsWorld } from "../plugins/fakes/code-host-rows.ts";
+import type { RestDocuments, WorldSeed } from "./github-over-world.test.support.types.ts";
 import { watchedRows } from "../plugins/fakes/watched-rows.test.support.ts";
 import { createGhReader } from "./watch.ts";
-
-export type RestDocuments = Record<string, unknown>;
 
 /**
  * The fake's operations ignore the `run` the reader hands them; the plugin's own tests hold how `gh api <path>` is built and read.
@@ -12,7 +10,7 @@ export type RestDocuments = Record<string, unknown>;
  * @param documents the REST documents to seed, by exact path; an `Error` is a read GitHub refuses for that path
  * @param seed fills the rest of the fake code host's world
  */
-export function githubOverWorld(documents: RestDocuments = {}, seed: (world: FakeRowsWorld) => void = () => undefined) {
+export function githubOverWorld(documents: RestDocuments = {}, seed: WorldSeed = () => undefined) {
   const { host, hold } = seededFakeHost(documents, seed);
   const watched = watchedRows(host);
   const reader = createGhReader();
@@ -25,7 +23,7 @@ export function githubOverWorld(documents: RestDocuments = {}, seed: (world: Fak
   };
 }
 
-function seededFakeHost(documents: RestDocuments, seed: (world: FakeRowsWorld) => void) {
+function seededFakeHost(documents: RestDocuments, seed: WorldSeed) {
   const host = createFakeCodeHost();
   host.rowsWorld.repo = "example/project";
   const seeded = host.rowsWorld.reports.messaging.rest;

@@ -1,5 +1,8 @@
 import { EMERGENCY_PRIORITY_USED_KIND, parseFailureLedger } from "../../failures/failure-ledger.ts";
 import { observe } from "./stall.ts";
+import type {
+  ClockRead, EmergencyObservation, EmergencyPriorityOptions, EmergencyUse, LedgerRead, RowRead,
+} from "./emergency-priority.types.ts";
 
 /**
  * Each use is told once, because its key is the row and incident and the core dedupes by key. A use that came back after a refused send is offered again, which is the safe way to be wrong.
@@ -9,8 +12,6 @@ export const EMERGENCY_PRIORITY_KEY_PREFIX = "watch:emergency-priority:";
 const A_DAY_MS = 24 * 60 * 60_000;
 const USED_REF = /^(?<repo>[\w.-]+\/[\w.-]+)#(?<number>\d+):(?<incident>.+)$/;
 const REASON_LINE = /^Emergency-reason:[ \t]*(\S.*?)[ \t]*$/m;
-
-export type EmergencyUse = { repo: string; number: number; incident: string; at: number; };
 
 /**
  * `ceo`'s one line, or the sentence that says there was none: the chairman is told the label was used either way.
@@ -29,9 +30,7 @@ const reasonOf = (body: string): string => REASON_LINE.exec(body)?.[1] ?? "none 
  * @param options.now the clock, in milliseconds
  * @param options.log where a line of progress goes
  */
-export async function observeEmergencyUses({ readLedger, readRow, now, log = () => {} }: {
-  readLedger: () => string | null; readRow: (query: { repo: string; number: number; }) => Promise<Record<string, any>> | Record<string, any>; now: () => number; log?: (line: string) => void;
-}): Promise<{ events: Record<string, unknown>[]; cannotAsk: { source: string; reason: string; }[]; }> {
+export async function observeEmergencyUses({ readLedger, readRow, now, log = () => {} }: EmergencyPriorityOptions): Promise<EmergencyObservation> {
   const ledger = await observe("emergency-priority", () => usesOfTheLastDay(readLedger, now), log);
   const parts = await Promise.all((ledger.events as unknown as EmergencyUse[]).map((use) => observe(
     `${EMERGENCY_PRIORITY_KEY_PREFIX}${use.repo}#${use.number}`,
@@ -41,12 +40,12 @@ export async function observeEmergencyUses({ readLedger, readRow, now, log = () 
   return { events: parts.flatMap((part) => part.events), cannotAsk: [...ledger.cannotAsk, ...parts.flatMap((part) => part.cannotAsk)] };
 }
 
-function usesOfTheLastDay(readLedger: () => string | null, now: () => number) {
+function usesOfTheLastDay(readLedger: LedgerRead, now: ClockRead) {
   const text = readLedger();
   return text === null ? [] : usesIn(text).filter(({ at }) => now() - at < A_DAY_MS).map((use) => ({ ...use }));
 }
 
-async function announceUse(use: EmergencyUse, readRow: Parameters<typeof observeEmergencyUses>[0]["readRow"]) {
+async function announceUse(use: EmergencyUse, readRow: RowRead) {
   const row = await readRow({ repo: use.repo, number: use.number });
   return [{
     key: `${EMERGENCY_PRIORITY_KEY_PREFIX}${use.repo}#${use.number}:${use.incident}`, kind: "watch", severity: "warning", firstSeenAt: use.at,
@@ -60,8 +59,11 @@ async function announceUse(use: EmergencyUse, readRow: Parameters<typeof observe
  * @param ledgerText the failure ledger's text
  */
 export function usesIn(ledgerText: string): EmergencyUse[] {
-  return parseFailureLedger(ledgerText).filter((entry) => entry.classKey === EMERGENCY_PRIORITY_USED_KIND).flatMap(({ ref, at }) => {
+  const uses: EmergencyUse[] = [];
+  const entries = parseFailureLedger(ledgerText).filter((entry) => entry.classKey === EMERGENCY_PRIORITY_USED_KIND);
+  for (const { ref, at } of entries) {
     const found = USED_REF.exec(ref)?.groups;
-    return found === undefined ? [] : [{ repo: found.repo, number: Number(found.number), incident: found.incident, at }];
-  }).sort((a, b) => a.at - b.at);
+    if (found !== undefined) uses.push({ repo: found.repo, number: Number(found.number), incident: found.incident, at });
+  }
+  return uses.toSorted((a, b) => a.at - b.at);
 }

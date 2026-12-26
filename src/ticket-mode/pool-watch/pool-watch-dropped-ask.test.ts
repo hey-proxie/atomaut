@@ -5,20 +5,19 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
-import type { PaperworkAnswer } from "../paperwork/command-read.ts";
+import type { PaperworkAnswer } from "../paperwork/command-read.types.ts";
 import { readTold } from "../paperwork/told.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { settled } from "../pool/standoff/pool-standoff-fixture.ts";
 import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { respond } from "../queue/queue-transitions.ts";
+import type { AfterRead, Board, BoardOptions, ReadCount } from "./pool-watch-dropped-ask.types.ts";
 import { loadReviewerGate, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath } from "../reviewer-port/reviewer-port.ts";
 
 const HEAD = "a".repeat(40);
 const START = 100 * 60_000;
 const REQUESTED = "requested changes on";
 const PAPERWORK = "piece of paperwork";
-
-type Board = Awaited<ReturnType<typeof board>>;
 
 /** What the reviewer and the board keep for a head that was never asked. */
 const NOTHING = { resumed: false, blockAsked: undefined, told: 0 };
@@ -41,7 +40,7 @@ test("POSITIVE CONTROL: a watch with nothing in its way queues the paperwork, ma
 
 test("requested changes dropped by a Respond during the reviewer's read are asked by a later watch", async () => {
   const run = await board();
-  afterRead(run, { nth: 1, then: pressRespond(run) });
+  afterRead(run, { nth: 1, act: pressRespond(run) });
   await watch(run);
   assert.ok(!feedbackOf(run).includes(REQUESTED), feedbackOf(run));
   assert.deepEqual(asked(run), NOTHING);
@@ -50,7 +49,7 @@ test("requested changes dropped by a Respond during the reviewer's read are aske
 
 test("paperwork dropped by a Respond during the reviewer's read is asked by a later watch", async () => {
   const run = await board({ paperwork: true });
-  afterRead(run, { nth: 1, then: pressRespond(run) });
+  afterRead(run, { nth: 1, act: pressRespond(run) });
   await watch(run);
   assert.ok(!feedbackOf(run).includes(PAPERWORK), feedbackOf(run));
   assert.deepEqual(asked(run), NOTHING);
@@ -61,7 +60,7 @@ test("paperwork dropped by a Respond during the reviewer's read is asked by a la
 test("a Respond during the last read before the queueing marks nothing, and a later watch asks", async () => {
   const last = await readsOfAWatch();
   const run = await board();
-  const reads = afterRead(run, { nth: last, then: pressRespond(run) });
+  const reads = afterRead(run, { nth: last, act: pressRespond(run) });
   await watch(run);
   assert.equal(reads(), last);
   assert.ok(!feedbackOf(run).includes(REQUESTED), feedbackOf(run));
@@ -72,7 +71,7 @@ test("a Respond during the last read before the queueing marks nothing, and a la
 test("a run that stops being watched during the last read before the queueing gets no round and no mark", async () => {
   const last = await readsOfAWatch();
   const run = await board();
-  const reads = afterRead(run, { nth: last, then: () => change(run, { outcome: { kind: "needs-human", reason: "a question" } as Outcome }) });
+  const reads = afterRead(run, { nth: last, act: () => change(run, { outcome: { kind: "needs-human", reason: "a question" } as Outcome }) });
   await watch(run);
   assert.equal(reads(), last);
   assert.equal(run.fixture.entry("NBF-1").phase, "finished");
@@ -85,13 +84,13 @@ test("a run that stops being watched during the last read before the queueing ge
  */
 async function readsOfAWatch(): Promise<number> {
   const control = await board();
-  const reads = afterRead(control, { nth: 0, then: () => {} });
+  const reads = afterRead(control, { nth: 0, act: () => {} });
   await watch(control);
   return reads();
 }
 
 /** A finished run NBF-1 holding pull request 1, whose head has requested changes, or with `paperwork` a miss that holds its reviewer back. The queue is paused, so a round stays queued. */
-async function board({ paperwork = false } = {}) {
+async function board({ paperwork = false }: BoardOptions = {}): Promise<Board> {
   await loadReviewerGate();
   const clock = { ms: START };
   const fixture = poolFixture({ keys: ["NBF-1"], tickets: { reviewer: "atomic", drafts: false }, now: () => clock.ms });
@@ -111,20 +110,20 @@ async function board({ paperwork = false } = {}) {
 }
 
 /**
- * Runs `then` once, after the `nth` read of a pull request's review state from now, and answers how many reads there were.
+ * Runs `act` once, after the `nth` read of a pull request's review state from now, and answers how many reads there were.
  * @param run the board whose code host is read
  * @param after which read to run after, and what to run
  * @param after.nth the read, counted from 1
- * @param after.then what to run
+ * @param after.act what to run
  */
-function afterRead(run: Board, { nth, then }: Readonly<{ nth: number; then: () => void }>): () => number {
+function afterRead(run: Board, { nth, act }: AfterRead): ReadCount {
   const { host } = run;
   const read = host.readReviewState.bind(host);
   let reads = 0;
   host.readReviewState = async (url) => {
     const state = await read(url);
     reads += 1;
-    if (reads === nth) then();
+    if (reads === nth) act();
     return state;
   };
   return () => reads;

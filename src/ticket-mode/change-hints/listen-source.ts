@@ -6,10 +6,12 @@
  * attached, so a refusal of the account or the repository is not retried for every pull request, and only its pull request when another is, so one that cannot be listened to stops no other. A listener that attached is no success until it has stayed.
  */
 import { levelLine } from "../../lib/level-line.ts";
-import type { PullListener } from "../../plugins/contracts/code-host.ts";
+import type { PullListener } from "../../plugins/contracts/code-host.types.ts";
 import { parsePull, repositorySlugOf } from "../board-view/pull-url.ts";
-import { MAX_LISTENERS, type Listening } from "./event-source.ts";
-import type { ChangeHint } from "./hint.ts";
+import { MAX_LISTENERS } from "./event-source.ts";
+import type { Listening } from "./event-source.types.ts";
+import type { ListenSourceDependencies, Memory, ListenSource, Looking } from "./listen-source.types.ts";
+import type { UrlMatch } from "./listen-source.types.ts";
 
 /** How often the listeners are matched to the open pull requests, in ms. */
 export const LISTEN_LOOK_MS = 5_000;
@@ -24,54 +26,26 @@ const LASTING_REFUSAL = ["HTTP 403", "not enabled for this account"] as const;
 /** How long a listener has to stay attached for its end not to count as one more failure in a row, in ms. */
 export const STAYED_MS = 60_000;
 
-export type ListenSourceDeps = Readonly<{
-  /** The code host's listener on one pull request. */
-  listen: (url: string, listener: PullListener) => () => void;
-  /** The open pull requests of runs, newest first. */
-  pulls: () => readonly string[];
-  /** Whether the pull requests of `repository` (`owner/name`) are to be listened to. */
-  wants: (repository: string) => boolean;
-  now: () => number;
-  log: (line: string) => void;
-}>;
-
-type Report = (hints: readonly ChangeHint[]) => void;
-
-/** What the source remembers, by address: what stops each listener, when each attached one first did, and the failures in a row. And until when, and why, it has given up a lower-cased repository or one address, and which repositories it has said are refused for good. */
-type GivenUp = Readonly<{ until: number; reason: string }>;
-
-type Memory = Readonly<{ listeners: Map<string, () => void>; attached: Map<string, number>; failures: Map<string, number>; givenUp: Map<string, GivenUp>; refused: Set<string> }>;
-
-export type ListenSource = Readonly<{
-  /** Stops the listeners no longer wanted and starts the missing ones, whose hints go to `report`. */
-  look(report: Report): void;
-  /** How listening stands for each repository, lower-cased. */
-  listening(): ReadonlyMap<string, Listening>;
-  stop(): void;
-}>;
-
 /**
  * The source over the code host's listener.
- * @param deps the listener, the pull requests, which repositories are wanted, the clock and the log
+ * @param dependencies the listener, the pull requests, which repositories are wanted, the clock and the log
  */
-export function listenSource(deps: ListenSourceDeps): ListenSource {
+export function listenSource(dependencies: ListenSourceDependencies): ListenSource {
   const memory: Memory = { listeners: new Map(), attached: new Map(), failures: new Map(), givenUp: new Map(), refused: new Set() };
   return {
-    look: (report) => look({ deps, memory, report }),
-    listening: () => listeningOf(deps, memory),
+    look: (report) => look({ deps: dependencies, memory, report }),
+    listening: () => listeningOf(dependencies, memory),
     stop: () => stopWhere(memory, () => true),
   };
 }
-
-type Looking = Readonly<{ deps: ListenSourceDeps; memory: Memory; report: Report }>;
 
 /**
  * Matches the listeners to the pull requests wanted.
  * @param looking the deps, the memory and who takes the hints
  */
 function look(looking: Looking): void {
-  const { deps, memory } = looking;
-  const wanted = new Set(wantedOf(deps, memory));
+  const { deps: dependencies, memory } = looking;
+  const wanted = new Set(wantedOf(dependencies, memory));
   stopWhere(memory, (url) => !wanted.has(url));
   for (const url of wanted) if (!memory.listeners.has(url)) start(looking, url);
 }
@@ -84,13 +58,13 @@ const repositoryOf = (url: string): string => repositorySlugOf(url)?.toLowerCase
 
 /**
  * The pull requests to listen to now.
- * @param deps the pull requests, which are wanted and the clock
- * @param deps.pulls the open pull requests
- * @param deps.wants which repositories are listened to
- * @param deps.now the clock
+ * @param dependencies the pull requests, which are wanted and the clock
+ * @param dependencies.pulls the open pull requests
+ * @param dependencies.wants which repositories are listened to
+ * @param dependencies.now the clock
  * @param memory the repositories given up
  */
-function wantedOf({ pulls, wants, now }: ListenSourceDeps, memory: Memory): string[] {
+function wantedOf({ pulls, wants, now }: ListenSourceDependencies, memory: Memory): string[] {
   return pulls().filter((url) => parsePull(url) !== null && wants(repositoryOf(url)) && [url, repositoryOf(url)].every((key) => givenUpReason(memory, key, now()) === null)).slice(0, MAX_LISTENERS);
 }
 
@@ -110,8 +84,9 @@ function givenUpReason(memory: Memory, key: string, now: number): string | null 
  * @param memory what the source remembers
  * @param matches which pull requests' listeners
  */
-function stopWhere(memory: Memory, matches: (url: string) => boolean): void {
-  for (const [url, stop] of [...memory.listeners].filter(([held]) => matches(held))) {
+function stopWhere(memory: Memory, matches: UrlMatch): void {
+  const matching = [...memory.listeners].filter(([held]) => matches(held));
+  for (const [url, stop] of matching) {
     forget(memory, url);
     stop();
   }
@@ -160,8 +135,8 @@ function heardBy(looking: Looking, url: string): PullListener {
  * @param looking.memory what the source remembers
  * @param url the pull request's address
  */
-function attachedTo({ deps, memory }: Looking, url: string): void {
-  if (!memory.attached.has(url)) memory.attached.set(url, deps.now());
+function attachedTo({ deps: dependencies, memory }: Looking, url: string): void {
+  if (!memory.attached.has(url)) memory.attached.set(url, dependencies.now());
   memory.givenUp.delete(url);
   memory.givenUp.delete(repositoryOf(url));
   memory.refused.delete(repositoryOf(url));
@@ -175,21 +150,21 @@ function attachedTo({ deps, memory }: Looking, url: string): void {
  * @param url the pull request's address
  * @param reason why it ended
  */
-function failed({ deps, memory }: Looking, url: string, reason: string): void {
-  const failures = failuresOf(memory, url, deps.now());
+function failed({ deps: dependencies, memory }: Looking, url: string, reason: string): void {
+  const failures = failuresOf(memory, url, dependencies.now());
   forget(memory, url);
-  if (isLastingRefusal(reason) && !isListenedTo(memory, repositoryOf(url))) return giveUpRefused({ deps, memory }, repositoryOf(url), reason);
+  if (isLastingRefusal(reason) && !isListenedTo(memory, repositoryOf(url))) return giveUpRefused({ deps: dependencies, memory }, repositoryOf(url), reason);
   memory.failures.set(url, failures);
   if (failures < FAILURES_TO_GIVE_UP) return;
   memory.failures.delete(url);
-  giveUp({ deps, memory }, url, reason);
+  giveUp({ deps: dependencies, memory }, url, reason);
 }
 
 /** Whether `reason` says the feature is not there for the account, which ten minutes will not change. */
 const isLastingRefusal = (reason: string): boolean => LASTING_REFUSAL.every((words) => reason.includes(words));
 
 /** Whether `memory` holds an attached listener of `repository` now. */
-const isListenedTo = (memory: Memory, repository: string): boolean => [...memory.attached.keys()].some((held) => repositoryOf(held) === repository);
+const isListenedTo = (memory: Memory, repository: string): boolean => memory.attached.keys().some((held) => repositoryOf(held) === repository);
 
 /**
  * Gives `repository` up for {@link REFUSED_GIVE_UP_MS}, and says so once: the next refusals stay silent until a listener has attached.
@@ -199,12 +174,12 @@ const isListenedTo = (memory: Memory, repository: string): boolean => [...memory
  * @param repository the lower-cased repository the account is refused
  * @param reason why its listener ended
  */
-function giveUpRefused({ deps, memory }: Pick<Looking, "deps" | "memory">, repository: string, reason: string): void {
-  memory.givenUp.set(repository, { until: deps.now() + REFUSED_GIVE_UP_MS, reason });
+function giveUpRefused({ deps: dependencies, memory }: Pick<Looking, "deps" | "memory">, repository: string, reason: string): void {
+  memory.givenUp.set(repository, { until: dependencies.now() + REFUSED_GIVE_UP_MS, reason });
   stopWhere(memory, (held) => repositoryOf(held) === repository);
   if (memory.refused.has(repository)) return;
   memory.refused.add(repository);
-  deps.log(levelLine(`change hints: GitHub event subscriptions are not enabled for this account (HTTP 403), so ${repository} is polled, and asked again once a day`, "info"));
+  dependencies.log(levelLine(`change hints: GitHub event subscriptions are not enabled for this account (HTTP 403), so ${repository} is polled, and asked again once a day`, "info"));
 }
 
 /**
@@ -215,8 +190,8 @@ function giveUpRefused({ deps, memory }: Pick<Looking, "deps" | "memory">, repos
  */
 function failuresOf(memory: Memory, url: string, now: number): number {
   const since = memory.attached.get(url);
-  const stayed = since !== undefined && now - since >= STAYED_MS;
-  return stayed ? 1 : (memory.failures.get(url) ?? 0) + 1;
+  const isStayed = since !== undefined && now - since >= STAYED_MS;
+  return isStayed ? 1 : (memory.failures.get(url) ?? 0) + 1;
 }
 
 /**
@@ -227,25 +202,25 @@ function failuresOf(memory: Memory, url: string, now: number): number {
  * @param url the pull request's address
  * @param reason why its listener ended
  */
-function giveUp({ deps, memory }: Pick<Looking, "deps" | "memory">, url: string, reason: string): void {
+function giveUp({ deps: dependencies, memory }: Pick<Looking, "deps" | "memory">, url: string, reason: string): void {
   const repository = repositoryOf(url);
   const isServed = isListenedTo(memory, repository);
   const given = isServed ? url : repository;
-  memory.givenUp.set(given, { until: deps.now() + GIVE_UP_MS, reason });
-  deps.log(`change hints: gh event listen failed ${FAILURES_TO_GIVE_UP} times in a row, so ${given} is polled for ${GIVE_UP_MS / 60_000} minutes: ${reason}`);
+  memory.givenUp.set(given, { until: dependencies.now() + GIVE_UP_MS, reason });
+  dependencies.log(`change hints: gh event listen failed ${FAILURES_TO_GIVE_UP} times in a row, so ${given} is polled for ${GIVE_UP_MS / 60_000} minutes: ${reason}`);
   if (!isServed) stopWhere(memory, (held) => repositoryOf(held) === repository);
 }
 
 /**
  * How listening stands for each repository with an open pull request, or given up.
- * @param deps the pull requests and the clock
- * @param deps.pulls the open pull requests
- * @param deps.now the clock
+ * @param dependencies the pull requests and the clock
+ * @param dependencies.pulls the open pull requests
+ * @param dependencies.now the clock
  * @param memory the listeners and what is given up
  */
-function listeningOf({ pulls, now }: ListenSourceDeps, memory: Memory): ReadonlyMap<string, Listening> {
+function listeningOf({ pulls, now }: ListenSourceDependencies, memory: Memory): ReadonlyMap<string, Listening> {
   const urls = pulls();
-  const repositories = new Set([...urls.map(repositoryOf), ...[...memory.givenUp.keys()].filter((key) => parsePull(key) === null)]);
+  const repositories = new Set([...urls.map(repositoryOf), ...memory.givenUp.keys().filter((key) => parsePull(key) === null)]);
   return new Map([...repositories].map((repository) => {
     const open = urls.filter((url) => repositoryOf(url) === repository);
     const attached = open.filter((url) => memory.attached.has(url)).length;

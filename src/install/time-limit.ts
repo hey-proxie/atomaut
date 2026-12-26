@@ -17,5 +17,6 @@ export function withinTime<T>(ms: number, what: string, promise: Promise<T>): Pr
   const expired = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new TimeLimitError(`\`${what}\` did not finish within ${ms / MS_PER_SECOND}s`)), ms);
   });
+  // eslint-disable-next-line unicorn/prefer-await -- an async function settles a turn later, and the queue's pass then sees a read end too soon (pool-start-reads.test.ts)
   return Promise.race([promise, expired]).finally(() => clearTimeout(timer));
 }

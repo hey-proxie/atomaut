@@ -5,22 +5,12 @@
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { agentOrgVersionDefault, type Contract, type ContractRead, type ContractRow, contractRows, type HostFacts, onPathDefault, readPluginContract, readsContract } from "./plugin-contract.ts";
+import { agentOrgVersionDefault, contractRows, isOnPathDefault, isReadContract, readPluginContract } from "./plugin-contract.ts";
+import type { ContractRow, HostFacts } from "./plugin-contract.types.ts";
+import type { FolderWhere, Install, InstalledRead, PluginContract, PluginInstall, PluginProblems, PluginState, PluginStates, ProblemOptions, ProblemRequest, RecordOptions, TextReader } from "./plugins.types.ts";
 
 /** Claude Code's record of which plugins are installed, for whom, and where each install's files are. */
 const INSTALLED_PLUGINS = join(homedir(), ".claude", "plugins", "installed_plugins.json");
-
-type Install = Readonly<{ scope?: unknown; projectPath?: unknown; installPath?: unknown }>;
-
-/** One install of a plugin: `user` for every folder, or `project` for the one folder `projectPath` names. */
-export type PluginInstall = Readonly<{ scope: "user" | "project"; projectPath: string | null }>;
-
-/**
- * What the record says of one plugin for a session in one folder. `loads` is true when that session gets the plugin, false when it does not, and null
- * when this cannot tell (an entry of a shape this does not know). `why` is the sentence that names the fix when `loads` is false, else null.
- * `installPath` is the install's files, the one a session loads, when `loads` is true; else null.
- */
-export type PluginState = Readonly<{ plugin: string; installs: readonly PluginInstall[]; loads: boolean | null; why: string | null; installPath: string | null }>;
 
 /**
  * A plugin the record cannot tell about: no installs known, whether it loads unknown, and nothing to say.
@@ -29,8 +19,6 @@ export type PluginState = Readonly<{ plugin: string; installs: readonly PluginIn
 const unknownStates = (wanted: readonly string[]): PluginState[] => wanted.map((plugin) => ({ plugin, installs: [], loads: null, why: null, installPath: null }));
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
-
-type RecordOptions = { read?: (path: string) => string; exists?: (path: string) => boolean; record?: string };
 
 /**
  * The sentence that names the fix for each plugin that a session would not get.
@@ -60,7 +48,7 @@ export function unreachablePlugins(wanted: readonly string[], folder: string, op
  * @param options.record the path of Claude Code's install record
  */
 export function pluginStates(wanted: readonly string[], folder: string,
-  { read = (path: string) => readFileSync(path, "utf8"), exists = existsSync, record = INSTALLED_PLUGINS }: RecordOptions = {}): { readable: boolean; plugins: PluginState[] } {
+  { read = (path: string) => readFileSync(path, "utf8"), exists = existsSync, record = INSTALLED_PLUGINS }: RecordOptions = {}): PluginStates {
   if (wanted.length === 0) return { readable: true, plugins: [] };
   const text = recordTextOf(read, record);
   const installs = text === null ? null : installsIn(text);
@@ -73,7 +61,7 @@ export function pluginStates(wanted: readonly string[], folder: string,
  * @param read reads the record's text from a path
  * @param record the path of Claude Code's install record
  */
-function recordTextOf(read: (path: string) => string, record: string): string | null {
+function recordTextOf(read: TextReader, record: string): string | null {
   try {
     return read(record);
   } catch {
@@ -114,7 +102,7 @@ function installsOf(raw: unknown): PluginInstall[] {
  * @param raw the plugin's raw entry from the record
  * @param where the folder the session starts in, and the check that a path exists
  */
-function reachability(plugin: string, raw: unknown, where: Readonly<{ folder: string; exists: (path: string) => boolean }>): Pick<PluginState, "loads" | "why" | "installPath"> {
+function reachability(plugin: string, raw: unknown, where: FolderWhere): Pick<PluginState, "loads" | "why" | "installPath"> {
   const { folder, exists } = where;
   if (raw === undefined) return notLoaded(`${plugin} is not installed: ${userInstallOf(plugin)}`);
   if (!Array.isArray(raw) || !raw.every(isObject)) return { loads: null, why: null, installPath: null };
@@ -150,27 +138,6 @@ function installedElsewhereWhy(plugin: string, installs: readonly Install[], fol
   return `${plugin} is installed only for ${where.length > 0 ? where.join(", ") : "another folder"}, so a worker in ${folder} runs without it: ${userInstallOf(plugin)}`;
 }
 
-export type ProblemOptions = RecordOptions & Readonly<{
-  /** The release of atomaut this runs, as `X.Y.Z`, or null when it is no release. Defaults to the checkout's release. */
-  agentOrgVersion?: () => string | null;
-  /** Whether a command is on the path. Defaults to the instance's own path. */
-  onPath?: (command: string) => boolean;
-}>;
-
-/** A plugin the session loads that declares a contract: its entry in `tickets.plugins`, its name (which its skills are namespaced by), and the contract. */
-export type PluginContract = Readonly<{ entry: string; name: string; contract: Contract }>;
-
-/** What the Settings page and a run start both read of the plugins: each one's state, and the refusals and rows that stop a run. */
-export type PluginProblems = Readonly<{
-  states: Readonly<{ readable: boolean; plugins: PluginState[] }>;
-  /** The sentence for each plugin the session would not get, the same as `unreachablePlugins`. */
-  unreachable: string[];
-  /** The contract rows: one per mismatch, of each plugin the session gets with a contract, each row said once. */
-  rows: ContractRow[];
-  /** The contracts the session's loading plugins declare, as read, so a check can say which plugin provides a skill without reading the files again (A11-139). */
-  contracts: PluginContract[];
-}>;
-
 /**
  * The plugins a session in `folder` would get, and what is wrong with them against the host's keys. A contract row is read only for a plugin the
  * session loads: one it does not load already has its fix sentence. The same answer for the page and for a run start, so they cannot disagree.
@@ -180,13 +147,12 @@ export type PluginProblems = Readonly<{
  * @param request.host the host's facts the contracts are checked against
  * @param options how the record is read and the host is checked
  */
-export function pluginProblems({ wanted, folder, host }: Readonly<{ wanted: readonly string[]; folder: string; host: HostFacts }>, options: ProblemOptions = {}): PluginProblems {
+export function pluginProblems({ wanted, folder, host }: ProblemRequest, options: ProblemOptions = {}): PluginProblems {
   const states = pluginStates(wanted, folder, options);
-  const reads = states.plugins.flatMap(({ plugin, loads, installPath }) => (loads === true && installPath !== null
-    ? [{ entry: plugin, read: readPluginContract(installPath, { read: options.read }) }] : []));
+  const reads = states.plugins.flatMap((state) => installedReadOf(state, options));
   const rows = reads.flatMap((installed) => contractRowsOf(installed, host, options));
-  const contracts = reads.flatMap(({ entry, read }) => (read.kind === "found" && readsContract(read.contract) ? [{ entry, name: read.name, contract: read.contract }] : []));
-  return { states, unreachable: unreachableOf(states.plugins), rows: [...new Map(rows.map((row) => [row.why, row])).values()], contracts };
+  const contracts = reads.flatMap(readableContractOf);
+  return { states, unreachable: unreachableOf(states.plugins), rows: new Map(rows.map((row) => [row.why, row])).values().toArray(), contracts };
 }
 
 /**
@@ -197,8 +163,33 @@ export function pluginProblems({ wanted, folder, host }: Readonly<{ wanted: read
  * @param host the host's facts the contract is checked against
  * @param options how the release and the path are checked
  */
-function contractRowsOf({ entry, read }: Readonly<{ entry: string; read: ContractRead }>, host: HostFacts, options: ProblemOptions): ContractRow[] {
+function contractRowsOf({ entry, read }: InstalledRead, host: HostFacts, options: ProblemOptions): ContractRow[] {
   if (read.kind === "none") return [];
   if (read.kind === "malformed") return [{ plugin: entry, kind: "contract-malformed", why: `${entry}'s atomaut contract is malformed: ${read.why}. Fix it in the plugin's .claude-plugin/plugin.json.` }];
-  return contractRows({ entry, name: read.name, contract: read.contract, host, agentOrgVersion: options.agentOrgVersion ?? agentOrgVersionDefault, onPath: options.onPath ?? onPathDefault });
+  return contractRows({ entry, name: read.name, contract: read.contract, host, agentOrgVersion: options.agentOrgVersion ?? agentOrgVersionDefault, onPath: options.onPath ?? isOnPathDefault });
 }
+
+/**
+ * The read of an installed plugin, when it loads and has an install's files to read its contract from.
+ * @param state the plugin's state
+ * @param state.plugin the plugin's name
+ * @param state.loads whether a session loads it
+ * @param state.installPath the files a session loads it from
+ * @param options how the manifest is read
+ * @param options.read reads the manifest's text from a path
+ */
+function installedReadOf({ plugin, loads, installPath }: PluginState, options: ProblemOptions): InstalledRead[] {
+  return loads === true && installPath !== null ? [{ entry: plugin, read: readPluginContract(installPath, { read: options.read }) }] : [];
+}
+
+/**
+ * The contract a plugin's read names, as the page lists it, when this atomaut reads its major.
+ * @param installed one installed plugin, with its contract as read
+ * @param installed.entry the plugin's name, as its entry names it
+ * @param installed.read what reading the plugin's contract gave
+ */
+function readableContractOf({ entry, read }: InstalledRead): PluginContract[] {
+  return read.kind === "found" && isReadContract(read.contract) ? [{ entry, name: read.name, contract: read.contract }] : [];
+}
+
+export type { PluginContract, PluginState } from "./plugins.types.ts";

@@ -3,7 +3,9 @@
  */
 
 import { STATE_LABELS, stateLabelFindings } from "../claims/claim-labels.ts";
-import { QUESTIONS, type BoardFacts, type BoardRow, type Finding, type RoadmapItem, type RoadmapNode } from "./board-truth-shapes.ts";
+import { QUESTIONS } from "./board-truth-shapes.ts";
+import type { BoardFacts, BoardRow, Finding, RoadmapItem, RoadmapNode } from "./board-truth-shapes.types.ts";
+import type { RoadmapEpicValue } from "./row-field-questions.types.ts";
 import { finding } from "./row-readings.ts";
 
 /**
@@ -49,7 +51,7 @@ function roadmapMismatchOf(row: BoardRow, node: RoadmapNode, item: RoadmapItem):
  * @param node the row's roadmap node
  * @param project the Project, as `owner/number`
  */
-function epicValueOn(node: RoadmapNode, project: string): { epic: RoadmapNode; value: string; } | null {
+function epicValueOn(node: RoadmapNode, project: string): RoadmapEpicValue | null {
   for (const epic of [node.parent, node.parent?.parent ?? null]) {
     const value = epic?.items.find((item) => item.project === project)?.value;
     if (epic && value) return { epic, value };
@@ -63,4 +65,4 @@ function epicValueOn(node: RoadmapNode, project: string): { epic: RoadmapNode; v
  * @param facts.roadmaps each open row's roadmap node, `null` when they were not read, `undefined` when they were not asked
  * @param facts.openRows the open rows
  */
-export const roadmapsRead = ({ roadmaps, openRows }: BoardFacts): boolean => roadmaps === undefined || (roadmaps !== null && openRows.every((row) => roadmaps[row.number] !== undefined));
+export const isRoadmapsRead = ({ roadmaps, openRows }: BoardFacts): boolean => roadmaps === undefined || (roadmaps !== null && openRows.every((row) => roadmaps[row.number] !== undefined));

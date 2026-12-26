@@ -2,15 +2,14 @@
  * The route table: each request is answered by the first route group that names its method and path, and a path none names is a 404.
  */
 import { mcpRoutes } from "../board-routes/mcp-routes.ts";
-import { repoHoldRoute } from "../repo-holds/release-route.ts";
-import { moveRoute, type MoveRequest } from "../repo-holds/move-route.ts";
+import { moveRoute } from "../repo-holds/move-route.ts";
 import { warmOrigins, realOriginRun } from "../reviewer-port/reviewer-port.ts";
 import { hostFilePath } from "../settings/settings.ts";
-import { type Change, type EditFile, previewEdit, restoreBackup, saveEdit } from "../settings-view/settings-edit.ts";
+import { previewEdit, restoreBackup, saveEdit } from "../settings-view/settings-edit.ts";
 import { PluginCommandRefusal } from "../../plugins/manage.ts";
 import { SecretRefusal } from "../settings-view/secrets.ts";
 import { isObject } from "../settings-view/json-value.ts";
-import type { Json } from "../board-routes/local-http.ts";
+import type { Json } from "../board-routes/local-http.types.ts";
 import { budgetRoute } from "../board-routes/budget-route.ts";
 import { lessonsRoute } from "../retro/lessons-route.ts";
 import { afterMergeRoute } from "../after-merge/route.ts";
@@ -21,14 +20,19 @@ import { filingsRoute } from "../board-filing/route.ts";
 import { readinessAnswer, readRoute, terminalRunFor } from "../read-routes.ts";
 import { queueView } from "../queue-view/queue-view.ts";
 import { boardWrites } from "../outside-calls/person-writes.ts";
-import { onceSaved, type SavingStore } from "../queue-store/store.ts";
-import type { Board } from "./board-types.ts";
+import { onceSaved } from "../queue-store/store.ts";
+import type { SavingStore } from "../queue-store/store.types.ts";
 import { keysOnBoard, queueChildrenRoute, queueRoute } from "./queue-requests.ts";
 import { choiceRoute } from "./saved-choice.ts";
 import { maxRoute, pausedRoute, publishRoute, recordFix, terminalPairRoute } from "./board-controls.ts";
-import { mcpDepsOf, moveDepsOf } from "./route-deps.ts";
 import { queueActionOf } from "./queue-run-actions.ts";
 import { dismissFinishedRoute, grillTicketRoute, newTicketRequest, writerRetryRoute, writerRunAction } from "./new-ticket-requests.ts";
+import { repositoryHoldRoute } from "../repo-holds/release-route.ts";
+import type { MoveRequest } from "../repo-holds/move-route.types.ts";
+import type { Change, EditFile } from "../settings-view/settings-edit.types.ts";
+import type { Board } from "./board-types.types.ts";
+import { mcpDependenciesOf, moveDependenciesOf } from "./route-dependencies.ts";
+import type { BoardRequest, ControlPostCall, QueueActionCall, RequestParts, RouteCall } from "./route-table.types.ts";
 
 /**
  * Runs one request through the route table: a write is saved once its answer is, and a read is answered as it is.
@@ -41,16 +45,14 @@ import { dismissFinishedRoute, grillTicketRoute, newTicketRequest, writerRetryRo
  * @param request.body the request's parsed body
  * @param request.query the request's query string
  */
-export function routeRequest(board: Board, store: SavingStore, { method, path, body, query }: Readonly<{ method: string; path: string; body: Json; query: URLSearchParams }>): Promise<[number, unknown]> {
+export function routeRequest(board: Board, store: SavingStore, { method, path, body, query }: RequestParts): Promise<[number, unknown]> {
   return boardWrites.during({ method, path }, () => {
     const answer = routeApi({ board, method, path, body, query });
     return method === "GET" ? answer : onceSaved(store, answer);
   });
 }
 
-type RouteCall = Readonly<{ board: Board; method: string; path: string; body: Json }>;
-
-const PLUGIN_PATHS: readonly string[] = ["/api/plugins/action", "/api/plugins/secret"];
+const PLUGIN_PATHS: ReadonlySet<string> = new Set(["/api/plugins/action", "/api/plugins/secret"]);
 
 /**
  * The route table: each request is answered by the first group that names its method and path, and a path none names is a 404.
@@ -62,12 +64,12 @@ const PLUGIN_PATHS: readonly string[] = ["/api/plugins/action", "/api/plugins/se
  * @param request.body the request's parsed body
  * @param request.query the request's query string
  */
-export async function routeApi(request: Readonly<{ board: Board; method: string; path: string; body: Json; query: URLSearchParams }>): Promise<[number, unknown]> {
+export async function routeApi(request: BoardRequest): Promise<[number, unknown]> {
   const { board, method, path, body, query } = request;
   return (await readRoute(board, { method, path, query })) ?? (await postRoute({ board, method, path, body }))
     ?? (await writerRoute({ board, method, path, body })) ?? (await settingsEditRoute({ board, method, path, body }))
     ?? (await pluginActionRoute({ board, method, path, body })) ?? (await queueActionRoute({ board, method, path, body }))
-    ?? (await heldRepoRoutes(board, { method, path, body })) ?? (await mcpRoutes(mcpDepsOf(board), { method, path, body, query }))
+    ?? (await heldRepositoryRoutes(board, { method, path, body })) ?? (await mcpRoutes(mcpDependenciesOf(board), { method, path, body, query }))
     ?? budgetRoute(board.deps.budget, method, path) ?? readinessAnswer(board, { method, path, body })
     ?? storeRoute(board, { method, path, body, query }) ?? [404, { error: `no route ${method} ${path}` }];
 }
@@ -78,7 +80,7 @@ export async function routeApi(request: Readonly<{ board: Board; method: string;
  * @param board what holds the settings, the queue and the clock
  * @param request the request's method, path, body and query
  */
-function storeRoute(board: Board, request: Readonly<{ method: string; path: string; body: Json; query: URLSearchParams }>): [number, unknown] | undefined {
+function storeRoute(board: Board, request: RequestParts): [number, unknown] | undefined {
   const { settings, store, now } = board;
   const { method, path, body, query } = request;
   const { stateDir } = settings;
@@ -97,9 +99,9 @@ function storeRoute(board: Board, request: Readonly<{ method: string; path: stri
  * @param board what holds the queue, the clones and the pool
  * @param request the request's method, path and body
  */
-async function heldRepoRoutes(board: Board, request: MoveRequest): Promise<[number, unknown] | undefined> {
-  const released = await repoHoldRoute({ store: board.store, clones: board.settings.clones, origins: () => warmOrigins(board.settings.clones, realOriginRun, board.now), wake: board.wake, view: () => queueView(board) }, request.method, request.path);
-  return released ?? moveRoute(moveDepsOf(board), request);
+async function heldRepositoryRoutes(board: Board, request: MoveRequest): Promise<[number, unknown] | undefined> {
+  const released = await repositoryHoldRoute({ store: board.store, clones: board.settings.clones, origins: () => warmOrigins(board.settings.clones, realOriginRun, board.now), wake: board.wake, view: () => queueView(board) }, request.method, request.path);
+  return released ?? moveRoute(moveDependenciesOf(board), request);
 }
 
 /**
@@ -117,7 +119,7 @@ async function queueActionRoute({ board, method, path, body }: RouteCall): Promi
   return undefined;
 }
 
-async function queueActionAnswer({ board, action, body }: Readonly<{ board: Board; action: RegExpExecArray; body: Json }>): Promise<[number, unknown] | undefined> {
+async function queueActionAnswer({ board, action, body }: QueueActionCall): Promise<[number, unknown] | undefined> {
   const [, key, verb] = action;
   const done = await queueActionOf({ board, verb, key, body });
   if (done !== undefined) return done;
@@ -137,7 +139,7 @@ async function queueActionAnswer({ board, action, body }: Readonly<{ board: Boar
  * @param request.body the request's parsed body
  */
 async function pluginActionRoute({ board, method, path, body }: RouteCall): Promise<[number, unknown] | undefined> {
-  if (method === "POST" && PLUGIN_PATHS.includes(path)) return pluginActionAnswer(board, path, body);
+  if (method === "POST" && PLUGIN_PATHS.has(path)) return pluginActionAnswer(board, path, body);
   return undefined;
 }
 
@@ -188,7 +190,7 @@ function editFileOf(value: unknown): EditFile {
  * @param value the `changes` the request gives
  */
 function changesOf(value: unknown): Change[] {
-  if (!Array.isArray(value)) throw new Error("changes must be a list of { key, value } or { key, remove: true }");
+  if (!Array.isArray(value)) throw new TypeError("changes must be a list of { key, value } or { key, remove: true }");
   return value.map((change): Change => {
     if (!isObject(change) || typeof change.key !== "string") throw new Error("each change names a key");
     if (change.remove === true) return { key: change.key, remove: true };
@@ -231,7 +233,7 @@ async function postRoute({ board, method, path, body }: RouteCall): Promise<[num
   return controlPostRoute({ board, path, body });
 }
 
-async function controlPostRoute({ board, path, body }: Readonly<{ board: Board; path: string; body: Json }>): Promise<[number, unknown] | undefined> {
+async function controlPostRoute({ board, path, body }: ControlPostCall): Promise<[number, unknown] | undefined> {
   if (path === "/api/queue") return queueRoute(board, body);
   if (path === "/api/queue-children") return queueChildrenRoute(board, body);
   if (path === "/api/choice") return choiceRoute(board, body);

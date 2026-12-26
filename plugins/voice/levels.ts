@@ -21,7 +21,7 @@ const FULL_SCALE = 32_768;
 export const framesIn = (ms: number): number => Math.ceil(ms / FRAME_MS);
 
 /** The RMS level of `samples` in dBFS; minus infinity for digital silence or nothing. */
-export function levelDb(samples: Int16Array): number {
+export function levelDatabase(samples: Int16Array): number {
   let squares = 0;
   for (const sample of samples) squares += sample * sample;
   return samples.length === 0 ? -Infinity : 20 * Math.log10(Math.sqrt(squares / samples.length) / FULL_SCALE);

@@ -5,16 +5,17 @@ import { join } from "node:path";
 import { detachedMergeStatus, recentGitActivity } from "../../prune-worktrees.ts";
 import { fakeRunner } from "../../prune-worktrees/git-run-fixture.ts";
 import { forgetActivation } from "../../plugins/active.ts";
-import { withRemoved, pruneWorktrees, LONG_AFTER, unknownStatusFixture, newRepository, repositoryAt, committedIn, buildFixtureRepo } from "./prune-worktrees-fixture.ts";
+import { withRemoved, pruneWorktrees, LONG_AFTER, unknownStatusFixture, newRepository, repositoryAt, committedIn, buildFixtureRepository } from "./prune-worktrees-fixture.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 
 afterEach(() => forgetActivation());
 
 test("pruneWorktrees removes every merged+clean tree INCLUDING the role one, names the rest, skips the primary", () => {
-  const { root, merged, dirtyUncommitted, dirtyUnmerged, standing, cherryPicked } = buildFixtureRepo();
+  const { root, merged, dirtyUncommitted, dirtyUnmerged, standing, cherryPicked } = buildFixtureRepository();
   withRemoved([root], () => {
     const report = pruneWorktrees(root, { now: LONG_AFTER() });
-    assert.deepEqual(report.removed.map((r) => r.path).sort(), [merged, standing].sort());
-    assert.deepEqual(report.dirty.map((d) => d.path).sort(), [dirtyUncommitted, dirtyUnmerged].sort());
+    assert.deepEqual(report.removed.map((r) => r.path).toSorted(compareCodeUnits), [merged, standing].toSorted(compareCodeUnits));
+    assert.deepEqual(report.dirty.map((d) => d.path).toSorted(compareCodeUnits), [dirtyUncommitted, dirtyUnmerged].toSorted(compareCodeUnits));
     assert.deepEqual(report.cherryPicked.map((c) => c.path), [cherryPicked]);
     assert.equal(report.skippedPrimary, root);
 
@@ -29,11 +30,11 @@ test("pruneWorktrees removes every merged+clean tree INCLUDING the role one, nam
 });
 
 test("#696 LIVE: a DETACHED, merged, clean worktree is removed -- and a detached UNMERGED one is not", () => {
-  const { root, mergedSha, baseSha } = buildFixtureRepo();
-  const repo = repositoryAt(root);
-  const detachedMerged = repo.addTree("wt-detached-merged", { branch: null, at: baseSha });
-  const detachedAhead = repo.addTree("wt-detached-ahead", { branch: null, at: mergedSha });
-  committedIn(repo, detachedAhead, { file: "only-here.txt", content: "real work\n" });
+  const { root, mergedSha, baseSha } = buildFixtureRepository();
+  const repository = repositoryAt(root);
+  const detachedMerged = repository.addTree("wt-detached-merged", { branch: null, at: baseSha });
+  const detachedAhead = repository.addTree("wt-detached-ahead", { branch: null, at: mergedSha });
+  committedIn(repository, detachedAhead, { file: "only-here.txt", content: "real work\n" });
   withRemoved([root], () => {
     const report = pruneWorktrees(root, { now: LONG_AFTER() });
     assert.ok(report.removed.map((r) => r.path).includes(detachedMerged),
@@ -44,8 +45,9 @@ test("#696 LIVE: a DETACHED, merged, clean worktree is removed -- and a detached
   });
 });
 
+const answering = (status: number | undefined) => ({ run: fakeRunner({ fails: () => status }).run });
+
 test("#696 detachedMergeStatus: merged, not-merged and unknown are three answers, not two", () => {
-  const answering = (status: number | undefined) => ({ run: fakeRunner({ fails: () => status }).run });
   assert.equal(detachedMergeStatus("/a-tree", answering(undefined)), "merged");
   assert.equal(detachedMergeStatus("/a-tree", answering(1)), "not-merged");
   assert.equal(detachedMergeStatus("/a-tree", answering(128)), "unknown",
@@ -64,7 +66,7 @@ test("pruneWorktrees reports an UNKNOWN merge status as inconclusive, never as d
 });
 
 test("MUTATION: committing the uncommitted file turns a refused fixture into a removed one", () => {
-  const { root, merged, dirtyUncommitted } = buildFixtureRepo();
+  const { root, merged, dirtyUncommitted } = buildFixtureRepository();
   withRemoved([root], () => {
     const before = pruneWorktrees(root, { remove: () => {} });
     assert.ok(before.dirty.some((d) => d.path === dirtyUncommitted), "must start out refused");
@@ -81,7 +83,7 @@ test("MUTATION: committing the uncommitted file turns a refused fixture into a r
 });
 
 test("MUTATION: fast-forwarding origin/main turns an unmerged-but-clean fixture into a removed one", () => {
-  const { root, dirtyUnmerged } = buildFixtureRepo();
+  const { root, dirtyUnmerged } = buildFixtureRepository();
   withRemoved([root], () => {
     const before = pruneWorktrees(root, { remove: () => {} });
     assert.ok(before.dirty.some((d) => d.path === dirtyUnmerged), "must start out refused, unmerged");
@@ -96,7 +98,7 @@ test("MUTATION: fast-forwarding origin/main turns an unmerged-but-clean fixture 
 });
 
 test("recentGitActivity: true right after a git operation, false once `now` is past the window, unknown for a bad path", () => {
-  const { root, merged } = buildFixtureRepo();
+  const { root, merged } = buildFixtureRepository();
   const { git } = repositoryAt(root);
   withRemoved([root], () => {
     assert.equal(recentGitActivity(merged, { git }), true, "the fixture's own setup commit just touched the gitdir");
@@ -108,7 +110,7 @@ test("recentGitActivity: true right after a git operation, false once `now` is p
 });
 
 test("after the fix, the SAME sequence removes it once the activity window has genuinely passed (acceptance step 2/3)", () => {
-  const { root, merged, standing } = buildFixtureRepo();
+  const { root, merged, standing } = buildFixtureRepository();
   withRemoved([root], () => {
     repositoryAt(root).write(merged, "mid-switch.txt", "not yet committed\n");
     repositoryAt(root).stash(merged);
@@ -117,7 +119,7 @@ test("after the fix, the SAME sequence removes it once the activity window has g
     assert.deepEqual(stillActive.removed, [], "one second later is still inside the window");
 
     const laterOn = pruneWorktrees(root, { now: LONG_AFTER() });
-    assert.deepEqual(laterOn.removed.map((r) => r.path).sort(), [merged, standing].sort(),
+    assert.deepEqual(laterOn.removed.map((r) => r.path).toSorted(compareCodeUnits), [merged, standing].toSorted(compareCodeUnits),
       "a GENUINELY abandoned tree -- merged, clean, and no activity for the whole window -- must still be "
       + "pruned. A prune that stops pruning is worse than the defect it fixes (this file's own header). "
       + "`standing` is here because #671 removed the prefix clause: the role tree is abandoned too.");
@@ -136,7 +138,7 @@ test("CONTROL: a totally empty repo (no linked worktrees) reports nothing to rem
 });
 
 test("the primary is NEVER passed to remove(), even if (hypothetically) it looked mergeable", () => {
-  const { root, merged, standing } = buildFixtureRepo();
+  const { root, merged, standing } = buildFixtureRepository();
   const removedPaths: string[] = [];
   withRemoved([root], () => {
     pruneWorktrees(root, { now: LONG_AFTER(), remove: (path) => {
@@ -144,7 +146,7 @@ test("the primary is NEVER passed to remove(), even if (hypothetically) it looke
       rmSync(path, { recursive: true, force: true });
     } });
     assert.ok(!removedPaths.includes(root), "the primary path must never reach the remove function");
-    assert.deepEqual(removedPaths.sort(), [merged, standing].sort());
+    assert.deepEqual(removedPaths.toSorted(compareCodeUnits), [merged, standing].toSorted(compareCodeUnits));
   });
 });
 

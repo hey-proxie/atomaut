@@ -27,14 +27,14 @@ test("#948 (1) a refused call names gh's own first stderr line on the log", () =
   const log: string[] = [];
   closedClaim().failures.set("closedClaimedRowsOf", Object.assign(new Error("Command failed: gh api repos/a11ign/agent-org/issues/5011"), { status: 1,
     stderr: "gh: Could not resolve to an Issue with the number 5011.\nmore detail\n" }));
-  assert.deepEqual(closedClaimsWhenWorkerListed(agents, undefined, (line) => log.push(line)), { rows: null, agents }, "a refusal is still UNREAD, not an empty list");
+  assert.deepEqual(closedClaimsWhenWorkerListed(agents, undefined, (line) => { log.push(line); }), { rows: null, agents }, "a refusal is still UNREAD, not an empty list");
   assert.ok(log.some((line) => /^closed-claim: the read of \S+ was refused: gh: Could not resolve to an Issue with the number 5011\.\n$/.test(line)), `the cause is on the log: ${JSON.stringify(log)}`);
 });
 
 test("#948 (4) CONTROL: a closed claimed row read successfully logs NOTHING", () => {
   const log: string[] = [];
   closedClaim();
-  const read = closedClaimsWhenWorkerListed(agents, undefined, (line) => log.push(line));
+  const read = closedClaimsWhenWorkerListed(agents, undefined, (line) => { log.push(line); });
   assert.deepEqual(read?.rows?.map((row) => row.number), [5011], "the closed claim is read");
   assert.deepEqual(log, [], "no cause is printed for a read that succeeded");
 });

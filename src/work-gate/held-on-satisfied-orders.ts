@@ -7,6 +7,7 @@ import { READY_LABEL } from "../claims/claim-labels.ts";
 import { subjectMention, subjectRef } from "../review/review-attribution.ts";
 import { releaseReferencesOf, umbrellaEdge } from "../holds/wait-condition.ts";
 import { rows } from "../plugins/rows.ts";
+import type { HeldOnSatisfiedSplit, OrderCap, ReleaseFactsSeams, TagExistsSeams, UmbrellaEdge, UmbrellaEdgeSource } from "./held-on-satisfied-orders.types.ts";
 
 /** How many distinct release facts one tick reads. A BOUND ON THE SPEND, NOT A TARGET: a few waits cite the same one or two packages and tags. */
 export const MAX_RELEASE_READS = 8;
@@ -15,25 +16,20 @@ const REGISTRY_TIMEOUT_SECONDS = 20;
 const REPORTED_TO = "product-manager";
 
 /**
- * What the facts are read WITH. `null` from either is a read that failed, which `conditionHolds` calls unknown.
- */
-export type ReleaseReaders = { distTags: (pkg: string) => Record<string, string> | null, tagExists: (tag: string) => boolean | null };
-
-/**
  * A PACKAGE'S DIST-TAGS FROM THE REGISTRY, or `null` when the read failed. The registry is the authority and the publish workflow's log is not: the registry lags a publish
  * by minutes (measured 2026-10-07: `changeset publish` at 17:13:01Z, `next` visible at 17:15Z), so a wait that read the log would clear before the thing it waits for exists.
  * `-f` makes a 404 (never published) a failed read too, which is an unknown: it cannot be mistaken for "not published" and release a hold early.
  * A body that is not JSON is a failed read too.
- * @param pkg the package name, scoped names included
+ * @param packageName the package name, scoped names included
  */
-export function registryDistTags(pkg: string): Record<string, string> | null {
-  const url = `https://registry.npmjs.org/-/package/${pkg.replace("/", "%2f")}/dist-tags`;
+export function registryDistributionTags(packageName: string): Record<string, string> | null {
+  const url = `https://registry.npmjs.org/-/package/${packageName.replace("/", "%2f")}/dist-tags`;
   const result = spawnSync("curl", ["-sSf", "--max-time", String(REGISTRY_TIMEOUT_SECONDS), "-H", "Accept: application/json", url], { encoding: "utf8" });
   if (result.status !== 0) return null;
-  return parseDistTags(result.stdout);
+  return parseDistributionTags(result.stdout);
 }
 
-function parseDistTags(stdout: string): Record<string, string> | null {
+function parseDistributionTags(stdout: string): Record<string, string> | null {
   try {
     const tags = JSON.parse(stdout);
     return tags !== null && typeof tags === "object" && !Array.isArray(tags) ? tags : null;
@@ -50,7 +46,7 @@ function parseDistTags(stdout: string): Record<string, string> | null {
  * @param options.run runs a tracker command and returns its text
  * @param options.repo gives the repository the tag is looked for in
  */
-export function remoteTagExists(tag: string, { run, repo }: { run: (args: string[]) => string; repo: () => string; }): boolean | null {
+export function remoteTagExists(tag: string, { run, repo }: TagExistsSeams): boolean | null {
   try {
     return rows().tagExistsOn({ repo: repo(), tag, run });
   } catch {
@@ -65,7 +61,7 @@ export function remoteTagExists(tag: string, { run, repo }: { run: (args: string
  * @param options.readers the registry and remote reads
  * @param options.limit the most distinct facts read, `MAX_RELEASE_READS` by default
  */
-export function readReleaseFacts({ items, readers, limit = MAX_RELEASE_READS }: { items: import("../holds/wait-condition.ts").WaitItem[]; readers: ReleaseReaders; limit?: number; }): Record<string, Record<string, string> | boolean> {
+export function readReleaseFacts({ items, readers, limit = MAX_RELEASE_READS }: ReleaseFactsSeams): Record<string, Record<string, string> | boolean> {
   const releases: Record<string, Record<string, string> | boolean> = {};
   for (const ref of releaseReferencesOf(items).slice(0, limit)) {
     const fact = ref.kind === "npm" ? readers.distTags(ref.pkg) : readers.tagExists(ref.tag);
@@ -80,14 +76,14 @@ export function readReleaseFacts({ items, readers, limit = MAX_RELEASE_READS }: 
  * @param stale.wait the wait and its state
  * @returns a release-state wait holding a `ready` row: the shape this row reports
  */
-const isHeldReadyRow = ({ item, wait }: import("../holds/wait-condition.ts").StaleWait): boolean => item.kind === "row" && item.labels.includes(READY_LABEL)
-  && (wait.state === "published" || wait.state === "latest-next" || wait.state === "tagged");
+const isHeldReadyRow = ({ item, wait }: import("../holds/wait-condition.types.ts").StaleWait): boolean => item.kind === "row" && item.labels.includes(READY_LABEL)
+  && ["published", "latest-next", "tagged"].includes(wait.state);
 
 /**
  * THE STALE WAITS THIS MODULE OWNS, and the rest, which keep `staleWaitOrders`'s text: a release wait on a `ready` row is reported as what it is.
  * @param stale the stale waits the tick found
  */
-export function splitHeldOnSatisfied(stale: import("../holds/wait-condition.ts").StaleWait[]): { held: import("../holds/wait-condition.ts").StaleWait[]; rest: import("../holds/wait-condition.ts").StaleWait[]; } {
+export function splitHeldOnSatisfied(stale: import("../holds/wait-condition.types.ts").StaleWait[]): HeldOnSatisfiedSplit {
   return { held: stale.filter(isHeldReadyRow), rest: stale.filter((s) => !isHeldReadyRow(s)) };
 }
 
@@ -97,7 +93,7 @@ export function splitHeldOnSatisfied(stale: import("../holds/wait-condition.ts")
  * @param options the order cap
  * @param options.limit the most orders one tick emits
  */
-export function heldOnSatisfiedOrders(held: import("../holds/wait-condition.ts").StaleWait[], { limit }: { limit: number; }): any[] {
+export function heldOnSatisfiedOrders(held: import("../holds/wait-condition.types.ts").StaleWait[], { limit }: OrderCap): any[] {
   return held.slice(0, limit).map(({ item, wait, remove }) => {
     const discriminator = `${subjectRef(item.repoKey, item.number)}:${wait.key}`;
     return { session: REPORTED_TO, cause: "org-health", subject: `held-on-satisfied-${subjectRef(item.repoKey, item.number)}`, discriminator,
@@ -109,23 +105,18 @@ export function heldOnSatisfiedOrders(held: import("../holds/wait-condition.ts")
 }
 
 /**
- * A `ready` row held by a native edge onto an open row of `doneWhens` (more than one) done-whens, naming no condition.
- */
-export type UmbrellaEdge = { item: import("../holds/wait-condition.ts").WaitItem, blocker: number, doneWhens: number };
-
-/**
  * EVERY UMBRELLA EDGE AMONG THE ITEMS. A blocker that is not among the open rows the tick read is not judged (its done-whens are not known, and an unknown is not an
  * umbrella); a row of one done-when has nothing to choose between. Only the first repository's rows: a `repoKey` row's edge names a row of another tracker.
  * @param options what the edges are read from
  * @param options.items the open items the tick read
  */
-export function umbrellaEdges({ items }: { items: import("../holds/wait-condition.ts").WaitItem[]; }): UmbrellaEdge[] {
+export function umbrellaEdges({ items }: UmbrellaEdgeSource): UmbrellaEdge[] {
   const rows = items.filter((item) => item.kind === "row" && item.repoKey === undefined);
   const bodyOf = new Map(rows.map((row) => [row.number, row.body]));
   return rows.filter((row) => row.labels.includes(READY_LABEL)).flatMap((item) => (item.blockers ?? []).flatMap((blocker) => {
     const body = bodyOf.get(blocker);
     const edge = body === undefined ? null : umbrellaEdge({ holderBody: item.body, blocker: { number: blocker, body } });
-    return edge ? [{ item, blocker, doneWhens: edge.doneWhens }] : [];
+    return edge ? { item, blocker, doneWhens: edge.doneWhens } : [];
   }));
 }
 
@@ -136,7 +127,7 @@ export function umbrellaEdges({ items }: { items: import("../holds/wait-conditio
  * @param options the order cap
  * @param options.limit the most orders one tick emits
  */
-export function umbrellaEdgeOrders(edges: UmbrellaEdge[], { limit }: { limit: number; }): any[] {
+export function umbrellaEdgeOrders(edges: UmbrellaEdge[], { limit }: OrderCap): any[] {
   return edges.slice(0, limit).map(({ item, blocker, doneWhens }) => {
     const discriminator = `${item.number}:${blocker}`;
     return { session: REPORTED_TO, cause: "org-health", subject: `umbrella-edge-${item.number}`, discriminator,

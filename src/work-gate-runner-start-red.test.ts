@@ -9,11 +9,10 @@ import { withPrOwners } from "./work-gate/pr-owners.ts";
 import { workGateSource } from "./lib/work-gate-source.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
+import type { Incident, Order } from "./work-gate-runner-start-red.types.ts";
 
 afterEach(() => forgetActivation());
 
-type Order = { session: string, cause: string, subject: string, causeKey: string };
-type Incident = ReturnType<typeof githubIncidentOf>;
 
 const NOW = Date.parse("2026-10-05T23:00:00Z");
 const MINUTE = 60_000;
@@ -57,8 +56,8 @@ function redPrSignal(pr: ReturnType<typeof prOf>, incident: Incident, jobs: Reco
   const decided = decide({ prs, readyRows: [], openRows: rows, nowMs: NOW } as never) as Order[];
   hostWithJobs(jobs);
   const { held } = holdForGithubIncident(decided, incident, { prs, nowMs: NOW });
-  const decideArgs = { prs, required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: rows, primaryDrift: null, claimRefusals: [] };
-  const orders = orgHealthNow({ prsRead: [pr], readyRead: [], openRowsRead: rows, decideArgs, decided, held } as never,
+  const decideArguments = { prs, required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: rows, primaryDrift: null, claimRefusals: [] };
+  const orders = orgHealthNow({ prsRead: [pr], readyRead: [], openRowsRead: rows, decideArgs: decideArguments, decided, held } as never,
     { now: NOW, lastMergedAt: () => NOW - MINUTE, log: () => {}, readCaptures: (() => undefined) as never, readLabJobs: () => [],
       readWaits: (() => ({ facts: new Map(), stale: [], bare: [], manual: 0 })) as never, teamAccess: () => undefined }) as Order[];
   return { ordered: decided.filter((o) => o.cause === "pr-checks-failing").length, held: held.length, signals: orders.filter((o) => o.subject === RED_PR_SIGNAL) };

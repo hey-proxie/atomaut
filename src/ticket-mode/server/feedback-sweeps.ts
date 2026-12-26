@@ -1,10 +1,10 @@
 /**
  * The cadences of the board's timers (A11-106, A11-306) and the sweeps `serve` schedules on them: each sweep, the line its failure is said as, and the interval it runs on.
  */
-import { createPool } from "../pool/pool.ts";
+import { CLONE_INSTALL_MS } from "../clone-install/sweep.ts";
+import type { BoardSweeps, EverySchedule, FeedbackPool, FeedbackSweep, LedgerSweepsGiven, StalledReviewersGiven, TurnRun, SweepRun, Settled } from "./feedback-sweeps.types.ts";
 import { isBoardStopping } from "../pool/board-stop.ts";
 import { log } from "../pool/pool-state.ts";
-import { CLONE_INSTALL_MS } from "../clone-install/sweep.ts";
 
 /** How often the tracker is asked whether finished runs' tickets are done. A merge is not urgent news, and every read is a Linear request. */
 export const TRACKER_MS = 120_000;
@@ -15,9 +15,6 @@ export const FEEDBACK_MS = 180_000;
  * the board leaves a green head unreviewed: well inside the 2 minutes it is to start within (`REVIEW_START_LIMIT_MS`), where the feedback cadence above left up to 3 minutes. `ATOMAUT_REVIEW_START_MS` shortens it for the load script, as `ATOMAUT_FEEDBACK_MS` does the rest.
  */
 export const REVIEW_START_MS = 60_000;
-
-/** The pool's sweeps answer a promise (A11-356: they wait on the code host's reads), and a stand-in that does the work at once answers none: the server waits for whichever it is given. */
-export type Sweeping<P> = { [K in keyof P]: K extends "watchFeedback" | "releaseReviewers" | "retargetStacked" | "reviewNewHeads" | "startGreenReviewers" | "recoverStalledReviewers" ? (() => void | Promise<void>) | Extract<P[K], undefined> : P[K] };
 
 /**
  * The sweeps the server runs on the feedback cadence, each on its own timer (A11-106): one that throws is said, and the others still run on theirs.
@@ -40,13 +37,7 @@ export type Sweeping<P> = { [K in keyof P]: K extends "watchFeedback" | "release
  * @param board.history cuts the history the ledger has not counted
  * @param board.cloneInstall refreshes the clones' installs
  */
-type FeedbackPool = Sweeping<Pick<ReturnType<typeof createPool>, "watchFeedback" | "releaseReviewers" | "retargetStacked" | "rebaseStacked" | "reviewNewHeads"> & Partial<Pick<ReturnType<typeof createPool>, "startGreenReviewers" | "recoverStalledReviewers" | "cloneMissing" | "keepRunsCapped">>>;
-
-type BoardSweeps = { dependencyUpdates?: () => void | Promise<void>; unroutedWaits?: () => void | Promise<void>; idleBlockers?: () => void | Promise<void>; idleFill?: () => void | Promise<void>; retro?: () => void | Promise<void>; operator?: () => void | Promise<void>; ciLedger?: () => void; history?: () => void; cloneInstall?: () => void | Promise<void> };
-
-type FeedbackSweep = { sweep: () => unknown; failure: string; ms?: number };
-
-export function startFeedbackSweeps(pool: FeedbackPool, every: (run: () => void, ms: number) => unknown, board: BoardSweeps = {}): void {
+export function startFeedbackSweeps(pool: FeedbackPool, every: EverySchedule, board: BoardSweeps = {}): void {
   for (const { sweep, failure, ms = FEEDBACK_MS } of [...poolSweeps(pool), ...boardSweeps(board)]) {
     every(runOnTurn(sweep, failure), ms);
   }
@@ -90,37 +81,47 @@ function featureSweeps(board: BoardSweeps): FeedbackSweep[] {
   ];
 }
 
-function runOnTurn(sweep: () => unknown, failure: string): () => void {
-  let running = false;
+function runOnTurn(sweep: SweepRun, failure: string): TurnRun {
+  let isRunning = false;
   return () => {
-    if (running || isBoardStopping()) return;
+    if (isRunning || isBoardStopping()) return;
     const done = sweepNow(sweep, failure);
     if (!(done instanceof Promise)) return;
-    running = true;
-    done.catch((err: unknown) => said(failure, err)).finally(() => { running = false; });
+    isRunning = true;
+    void settleSweep(done, failure, () => { isRunning = false; });
   };
 }
 
-function sweepNow(sweep: () => unknown, failure: string): unknown {
+async function settleSweep(done: Promise<unknown>, failure: string, onSettled: Settled): Promise<void> {
+  try {
+    await done;
+  } catch (error: unknown) {
+    said(failure, error);
+  } finally {
+    onSettled();
+  }
+}
+
+function sweepNow(sweep: SweepRun, failure: string): unknown {
   try {
     return sweep();
-  } catch (err) {
-    said(failure, err);
+  } catch (error) {
+    said(failure, error);
     return undefined;
   }
 }
 
-function said(failure: string, err: unknown): void {
-  log(`${failure}: ${String((err as Error)?.message ?? err)}`);
+function said(failure: string, error: unknown): void {
+  log(`${failure}: ${String((error as Error)?.message ?? error)}`);
 }
 
 /** The sweep of the CI ledger and, after it, that of the history, which keeps what the ledger has not counted (HEY-274); none for a `board` that has no such sweep. PURE. */
-const ledgerSweeps = (board: Readonly<{ ciLedger?: () => void; history?: () => void }>): { sweep: () => void; failure: string }[] => [
+const ledgerSweeps = (board: LedgerSweepsGiven): FeedbackSweep[] => [
   ...(board.ciLedger === undefined ? [] : [{ sweep: board.ciLedger, failure: "the CI ledger could not be written" }]),
   ...(board.history === undefined ? [] : [{ sweep: board.history, failure: "the history that nothing reads any more could not be cut" }]),
 ];
 
 /** The sweep that continues, then replaces, a reviewer herdr calls working that retries a provider error or says nothing (HEY-260), for a `pool` that has it. */
-function stalledReviewerSweeps(pool: Readonly<{ recoverStalledReviewers?: () => void | Promise<void> }>): { sweep: () => unknown; failure: string; ms: number }[] {
+function stalledReviewerSweeps(pool: StalledReviewersGiven): FeedbackSweep[] {
   return pool.recoverStalledReviewers === undefined ? [] : [{ sweep: () => pool.recoverStalledReviewers?.(), failure: "the stalled reviewers could not be recovered", ms: REVIEW_START_MS }];
 }

@@ -25,13 +25,13 @@ test("#1275 WIRING: a mutation that names its item makes ONE read, the scoped on
   forgetProcessSnapshot();
   const fake = recordingBoard(6);
   fake.world.failures.set("touchedItemTextOf", new Error("the touched read is refused"));
-  let ran = false;
-  assert.throws(() => withBoardSnapshot(() => { ran = true; }, { ...quietIO, touches: 725 }),
+  let isRan = false;
+  assert.throws(() => withBoardSnapshot(() => { isRan = true; }, { ...quietIO, touches: 725 }),
     /could not read Project 1's item for #725/);
   assert.deepEqual(fake.calls.map((call) => ({ op: call.op, owner: call.request.owner, repo: call.request.repo, project: call.request.project, issue: call.request.issue })),
     [{ op: "touchedItemTextOf", owner: PROJECT_OWNER, repo: REPO, project: PROJECT_NUMBER, issue: 725 }],
     "exactly one read of the code host, the item of #725 on the project -- the read the pure half leaves to this file");
-  assert.equal(ran, false, "and a refused read still means no mutation (#399)");
+  assert.equal(isRan, false, "and a refused read still means no mutation (#399)");
 });
 
 test("#1275: the same wrapper with no `touches` still sweeps the board -- what every one-item move paid before", () => {
@@ -46,18 +46,18 @@ test("#1275: a FULL snapshot this process already holds covers a scoped move, wi
   const fake = recordingBoard(2);
   withBoardSnapshot(() => {}, { ...quietIO, fetchReady: () => [] });
   const callsAfterTheSweep = fake.calls.length;
-  let ran = false;
-  withBoardSnapshot(() => { ran = true; }, { ...quietIO, touches: 725 });
+  let isRan = false;
+  withBoardSnapshot(() => { isRan = true; }, { ...quietIO, touches: 725 });
   assert.equal(fake.calls.length, callsAfterTheSweep, "the board already covers the item");
-  assert.equal(ran, true);
+  assert.equal(isRan, true);
 });
 
 test("#1275: `touches` that names no issue refuses in the wrapper before the code host is asked anything", () => {
   forgetProcessSnapshot();
   const fake = recordingBoard(1);
-  let ran = false;
-  assert.throws(() => withBoardSnapshot(() => { ran = true; }, { ...quietIO, touches: [] as number[] }),
+  let isRan = false;
+  assert.throws(() => withBoardSnapshot(() => { isRan = true; }, { ...quietIO, touches: [] as number[] }),
     /`touches` must name the issue\(s\) this mutation changes/);
-  assert.equal(ran, false);
+  assert.equal(isRan, false);
   assert.equal(fake.calls.length, 0);
 });

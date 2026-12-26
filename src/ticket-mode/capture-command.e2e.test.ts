@@ -11,6 +11,7 @@ test("HEY-349: the real command, run from inside another checkout, exits 1 and n
   const working = checkoutFolder();
   const said = spawnSync(process.execPath, [bin, "ticket:capture", "/settings"], { cwd: working, encoding: "utf8" });
   assert.equal(said.status, 1, said.stderr);
-  assert.ok(said.stderr.includes(`this would capture ${fileURLToPath(new URL("../..", import.meta.url)).replace(/\/$/, "")}, not ${working}`), said.stderr);
+  const repository = fileURLToPath(new URL("../..", import.meta.url)).replace(/\/$/, "");
+  assert.ok(said.stderr.includes(`this would capture ${repository}, not ${working}`), said.stderr);
   assert.equal(said.stdout, "");
 });

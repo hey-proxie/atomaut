@@ -2,16 +2,16 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
-import { tmpDirForFile } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import type { PluginsSeam } from "../plugin-settings/plugins-api.ts";
 import { saveQueue } from "../queue-store/queue.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { RunEvent } from "../queue/run-log.ts";
 import { createBoard } from "../server.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
+import type { BeforeTickets, ServeOptions, Served, TicketState } from "./queue-view-fixture.types.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
 
 const DESCRIPTION = "Given the agents host under load, when the plugins are read, then it answers within 300 ms and says how old its checks are. ".repeat(18);
 const NOW = Date.UTC(2026, 9, 25, 20, 0, 0);
@@ -52,7 +52,7 @@ const settledOf = (ticketNumber: number): Entry => ({
  * @param phase the run's phase
  * @param state the ticket's status and its type
  */
-function baseOf(ticketNumber: number, phase: Entry["phase"], state: Readonly<{ status: string; statusType: string }>): Record<string, unknown> {
+function baseOf(ticketNumber: number, phase: Entry["phase"], state: TicketState): Record<string, unknown> {
   return {
     ticket: ticketOf(ticketNumber, state.status, state.statusType), repos: ["agent-org"], model: "sonnet", effort: "high", planned: true, phase, queuedAt: NOW - (200 - ticketNumber) * 10 * MINUTE, plannedRepo: "agent-org", projectRepo: "agent-org",
     blockers: [{ key: `A11-${ticketNumber - 1}`, state: "completed", status: "Done", pulls: { [pullOf(ticketNumber - 1)]: "merged" }, titles: { [pullOf(ticketNumber - 1)]: "an earlier pull request" } }],
@@ -112,11 +112,7 @@ export function hostShapedQueue(): Queue {
   return { entries, max: 2, paused: false, runLog };
 }
 
-/** What serving a board takes: its queue, what its tracker waits for each time before it lists the tickets, and the plugins' seam. */
-export type ServeOptions = Readonly<{ queue: Queue; beforeTickets?: () => Promise<unknown>; tickets?: number; plugins?: PluginsSeam }>;
 
-/** The board's instance on a Unix socket, as an SSH tunnel's far end is: its socket, the `Host` it answers to, its key, and `close`. */
-export type Served = Readonly<{ board: ReturnType<typeof createBoard>; socket: string; host: string; key: string; dir: string; close: () => Promise<void> }>;
 
 const KEY = "k".repeat(48);
 const BLOCKS = { tracker: { provider: "linear", enabled: true }, codeHost: { provider: "github", enabled: true }, exposure: { provider: "tailscale", port: 5000 } };
@@ -131,32 +127,33 @@ const BLOCKS = { tracker: { provider: "linear", enabled: true }, codeHost: { pro
  * @param options.plugins the plugins seam, when the board has one
  */
 export async function serveBoard({ queue, beforeTickets, tickets = 0, plugins }: ServeOptions): Promise<Served> {
-  const dir = tmpDirForFile("queue-view-");
-  const hostPath = join(dir, "host.json");
-  writeFileSync(hostPath, JSON.stringify({ clones: { "agent-org": "/r/agent-org" }, stateDir: dir, tickets: { providers: BLOCKS } }));
-  const settings = parseTicketSettings({ clones: { "agent-org": "/r/agent-org" }, stateDir: dir, tickets: { providers: BLOCKS } });
-  const queuePath = join(dir, "tickets", "queue.json");
+  const directory = temporaryDirectoryForFile("queue-view-");
+  const hostPath = join(directory, "host.json");
+  writeFileSync(hostPath, JSON.stringify({ clones: { "agent-org": "/r/agent-org" }, stateDir: directory, tickets: { providers: BLOCKS } }));
+  const settings = parseTicketSettings({ clones: { "agent-org": "/r/agent-org" }, stateDir: directory, tickets: { providers: BLOCKS } });
+  const queuePath = join(directory, "tickets", "queue.json");
   saveQueue(queuePath, queue);
-  const board = createBoard({ settings, source: heldSource(tickets, beforeTickets), codeHost: createFakeCodeHost(), key: KEY, queuePath, choicePath: join(dir, "choice.json"), hostPath, pool: stubPool(), now: () => NOW, version: null, next: () => null, plugins });
-  return listenBoard(board, dir, settings.port);
+  const board = createBoard({ settings, source: heldSource(tickets, beforeTickets), codeHost: createFakeCodeHost(), key: KEY, queuePath, choicePath: join(directory, "choice.json"), hostPath, pool: stubPool(), now: () => NOW, version: null, next: () => null, plugins });
+  return listenBoard(board, directory, settings.port);
 }
 
-function heldSource(tickets: number, before: (() => Promise<unknown>) | undefined): TicketSource {
+function heldSource(tickets: number, before: BeforeTickets | undefined): TicketSource {
   const tracker = createFakeTracker(Array.from({ length: tickets }, (_, n) => ticketOf(n + 1, "Todo", "unstarted") as unknown as Ticket));
   return { ...tracker, assigned: async () => { await before?.(); return tracker.assigned(); } };
 }
 
+const noop = () => {};
+
 function stubPool() {
-  const noop = () => {};
   return { tick: async () => {}, stop: noop, close: async () => {}, dismiss: async () => {}, remove: async () => {}, respond: async () => {}, reconcile: async () => {}, ensureSession: async () => {}, refreshTracker: async () => {}, watchFeedback: noop,
     releaseReviewers: noop, retargetStacked: noop, rebaseStacked: async () => {}, applyEdit: async () => {}, discardEdit: noop, stopWriterRun: noop, reviewNewHeads: noop };
 }
 
-async function listenBoard(board: ReturnType<typeof createBoard>, dir: string, port: number): Promise<Served> {
+async function listenBoard(board: ReturnType<typeof createBoard>, directory: string, port: number): Promise<Served> {
   const server = createServer((request, response) => void board.handle(request, response));
-  const socketDir = mkdtempSync("/tmp/ao-qv-");
-  const socket = join(socketDir, "s");
+  const socketDirectory = mkdtempSync("/tmp/ao-qv-");
+  const socket = join(socketDirectory, "s");
   await new Promise<void>((done) => server.listen(socket, done));
   server.unref();
-  return { board, socket, host: `127.0.0.1:${port}`, key: KEY, dir, close: () => new Promise<void>((done) => server.close(() => { rmSync(socketDir, { recursive: true, force: true }); done(); })) };
+  return { board, socket, host: `127.0.0.1:${port}`, key: KEY, dir: directory, close: () => new Promise<void>((done) => server.close(() => { rmSync(socketDirectory, { recursive: true, force: true }); done(); })) };
 }

@@ -4,6 +4,7 @@ import { readFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { REVIEWER_STATE_DIR } from "../vocabulary.ts";
 import { GITHUB_STATUS_URL } from "../github-status-url.ts";
+import type { GithubIncident, GithubStatusReading, IncidentNaming, StartGithubStatusOptions, StatusCollectInput, StatusComponent, StatusEnvelope, StatusIncident, StatusSummary, StatusWorkerStart } from "./github-status-reading.types.ts";
 
 /**
  * The gate's call to GitHub's status page, made once a tick, and the reading of its answer: whether the three components the runner gate depends on are down, clear or unknown.
@@ -45,8 +46,6 @@ fetch(url, { signal: AbortSignal.timeout(Number(timeoutMs)) })
   .catch((err) => answer({ error: String((err && err.name) || err) }));
 `;
 
-export type GithubIncident = { state: "incident", name: string, id: string | null, components: { name: string, status: string }[], wallMs?: number } | { state: "clear", wallMs?: number } | { state: "unknown", why: string, wallMs?: number };
-
 const sleepMs = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 /**
@@ -63,7 +62,7 @@ const sleepMs = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffe
  * @param options.nowMs the clock the bound is read against
  */
 export function startGithubStatus({ url = GITHUB_STATUS_URL, timeoutMs = GITHUB_STATUS_TIMEOUT_MS, file = join(REVIEWER_STATE_DIR, GITHUB_STATUS_FILE),
-  spawnWorker = spawn, nowMs = () => Date.now() }: { url?: string; timeoutMs?: number; file?: string; spawnWorker?: typeof spawn; nowMs?: () => number; } = {}): { settle: () => GithubIncident; } {
+  spawnWorker = spawn, nowMs = () => Date.now() }: StartGithubStatusOptions = {}): GithubStatusReading {
   const token = randomUUID();
   const began = nowMs();
   const failure = startWorker({ url, timeoutMs, file, token, spawnWorker });
@@ -71,14 +70,12 @@ export function startGithubStatus({ url = GITHUB_STATUS_URL, timeoutMs = GITHUB_
   return { settle: () => collectGithubStatus({ file, token, deadline: began + timeoutMs + GITHUB_STATUS_GRACE_MS, nowMs }) };
 }
 
-type StatusWorkerStart = { url: string; timeoutMs: number; file: string; token: string; spawnWorker: typeof spawn };
-
 function startWorker(start: StatusWorkerStart): string | null {
   try {
     launchWorker(start);
     return null;
-  } catch (err) {
-    return err instanceof Error ? err.message : String(err);
+  } catch (error) {
+    return Error.isError(error) ? error.message : String(error);
   }
 }
 
@@ -89,14 +86,14 @@ function launchWorker({ url, timeoutMs, file, token, spawnWorker }: StatusWorker
   worker.unref();
 }
 
-function collectGithubStatus({ file, token, deadline, nowMs }: { file: string; token: string; deadline: number; nowMs: () => number; }): GithubIncident {
+function collectGithubStatus({ file, token, deadline, nowMs }: StatusCollectInput): GithubIncident {
   for (;;) {
     const reading = readOwnAnswerOrWait({ file, token, deadline, nowMs });
     if (reading !== null) return reading;
   }
 }
 
-function readOwnAnswerOrWait({ file, token, deadline, nowMs }: { file: string; token: string; deadline: number; nowMs: () => number; }): GithubIncident | null {
+function readOwnAnswerOrWait({ file, token, deadline, nowMs }: StatusCollectInput): GithubIncident | null {
   const envelope = readJsonOrNull(file);
   if (envelope?.token === token) return githubIncidentOf(envelope);
   if (nowMs() >= deadline) return { state: "unknown", why: "no answer within the bound" };
@@ -110,7 +107,7 @@ function readOwnAnswerOrWait({ file, token, deadline, nowMs }: { file: string; t
  * was. A KNOWN non-operational component outranks an unknown one beside it, because it is the one that says something.
  * @param envelope what the worker wrote
  */
-export function githubIncidentOf(envelope: { status?: number; body?: string; error?: string; wallMs?: number; } | null | undefined): GithubIncident {
+export function githubIncidentOf(envelope: StatusEnvelope | null | undefined): GithubIncident {
   const wallMs = typeof envelope?.wallMs === "number" ? envelope.wallMs : undefined;
   if (!envelope || typeof envelope !== "object") return unknownReading("no answer", wallMs);
   if (envelope.error) return unknownReading(`the fetch failed (${envelope.error})`, wallMs);
@@ -127,10 +124,6 @@ function summaryOfBody(body: string | undefined) {
     return undefined;
   }
 }
-
-type StatusComponent = { name: string; status: string };
-type StatusIncident = { name?: string; id?: string; components?: { name: string }[] };
-type StatusSummary = { components?: StatusComponent[]; incidents?: StatusIncident[] };
 
 function readingOfComponents(summary: StatusSummary | null | undefined, wallMs: number | undefined): GithubIncident {
   const components: StatusComponent[] = Array.isArray(summary?.components) ? summary?.components : [];
@@ -153,7 +146,7 @@ function unknownReading(why: string, wallMs: number | undefined): GithubIncident
  * @param summary the status page's answer
  * @param down the components that are not operational
  */
-function incidentNamed(summary: StatusSummary | null | undefined, down: { name: string; status: string; }[]): { name: string; id: string | null; } {
+function incidentNamed(summary: StatusSummary | null | undefined, down: StatusComponent[]): IncidentNaming {
   const incidents: StatusIncident[] = Array.isArray(summary?.incidents) ? summary?.incidents : [];
   const touching = incidents.find((i) => (i?.components ?? []).some((c) => INCIDENT_COMPONENTS.includes(c?.name))) ?? incidents[0];
   return { name: String(touching?.name ?? `${down[0].name} is ${down[0].status}`), id: touching?.id ? String(touching.id) : null };

@@ -25,12 +25,12 @@ const ROSTER: string[] = [];
 /** A herdr that opens a workspace and then refuses `agent start` with `failure`, recording every call. */
 function herdrRefusingStart(failure: unknown) {
   const calls: string[] = [];
-  const run = (args: string[]) => {
-    calls.push(args.join(" "));
-    if (args.includes("workspace") && args.includes("create")) {
+  const run = (commandArguments: string[]) => {
+    calls.push(commandArguments.join(" "));
+    if (commandArguments.includes("workspace") && commandArguments.includes("create")) {
       return JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" }, workspace: { workspace_id: "wB" } } });
     }
-    if (args.includes("agent") && args.includes("start")) throw failure;
+    if (commandArguments.includes("agent") && commandArguments.includes("start")) throw failure;
     return "{}";
   };
   return { run, calls };
@@ -47,10 +47,9 @@ const engineerOrder = {
 
 /** The reviewer path needs a verified checkout; nothing here touches a disk. */
 const checkoutSeams = {
-  git: (_cmd: string, args: string[]) => {
-    const line = args.join(" ");
-    if (line.includes("rev-parse --verify")) return `${"d".repeat(40)}\n`;
-    if (line.endsWith("rev-parse HEAD")) return `${"d".repeat(40)}\n`;
+  git: (_command: string, commandArguments: string[]) => {
+    const line = commandArguments.join(" ");
+    if (line.includes("rev-parse --verify") || line.endsWith("rev-parse HEAD")) return `${"d".repeat(40)}\n`;
     return "";
   },
   link: () => null,

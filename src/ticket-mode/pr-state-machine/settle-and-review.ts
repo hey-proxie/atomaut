@@ -7,12 +7,7 @@ import type { PullHead, ViewEntry } from "../board-view/view-types-and-filters.t
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { settledByPulls } from "../board-view/pull-settled.ts";
 import type { PullState } from "../ticket-source/source.ts";
-
-/**
- * What a review round's `done` does with its ticket, from {@link settleStep}: `complete` it now, since every pull request of the run merged or closed and one merged; `ask` a person, since every one closed unmerged and nothing was built;
- * or `wait` for the merge of the pull requests still open, or not yet read, and `reason` says which.
- */
-export type SettleStep = Readonly<{ do: "complete" }> | Readonly<{ do: "wait" | "ask"; reason: string }>;
+import type { SettleStep } from "./settle-and-review.types.ts";
 
 /**
  * THE SETTLE OF A RUN BY ITS PULL REQUESTS (A11-173). `entry` is the run, whose own pull requests are judged; `states` is what the tracker read of them, by address. Every one merged or closed, with one merged, completes the ticket; every one closed
@@ -41,6 +36,6 @@ export function reviewAtHead(read: Pick<PullFeedback, "verdictAtHead" | "reviewD
   if (read.verdictAtHead === undefined || read.reviewDecision === undefined) return undefined;
   if (read.verdictAtHead === null) return "none";
   if (read.reviewDecision === "changes-requested" || read.verdictAtHead === "changes-requested") return "changes-requested";
-  const approvedAtHead = read.verdictAtHead === "approved" && (read.reviewDecision === "approved" || read.reviewDecision === null);
-  return approvedAtHead ? "approved" : "none";
+  const isApprovedAtHead = read.verdictAtHead === "approved" && (read.reviewDecision === "approved" || read.reviewDecision === null);
+  return isApprovedAtHead ? "approved" : "none";
 }

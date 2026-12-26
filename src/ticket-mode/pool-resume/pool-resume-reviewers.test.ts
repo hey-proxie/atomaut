@@ -2,22 +2,24 @@
 // no-token: gh -- herdr, the tracker, the code host, the reviewer and the restart reads are injected fakes; nothing is spawned
 /** HEY-141: the pass that reads a restart starts again the reviewers it left without a pane, by the board's own review path, and a pass with no restart starts none */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { newPoolContext } from "../pool/pool-context.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import { resumeAfterRestart, type RestartReads } from "./pool-resume.ts";
-import type { HostView } from "../host-pressure/admission.ts";
+import { resumeAfterRestart } from "./pool-resume.ts";
+import type { HostView } from "../host-pressure/admission.types.ts";
 import { FLOOR, GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import { reviewNewHeads } from "../pool-reviewers/pool-reviewers.ts";
 import { reviewByHand } from "../pool-reviewers/pool-review-by-hand.ts";
 import { reviewerRestartsOf } from "../reviewer-after-restart/restart-reviewers.ts";
 import { loadReviewerGate, REVIEWER_LOGIN, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
 import { programStandIns } from "../pool/program-stand-ins.test.support.ts";
+import type { RestartReads } from "./restart-reading.types.ts";
+import type { PassStep, Restore } from "./pool-resume-reviewers.types.ts";
+import assert from "node:assert/strict";
 
 const REPO = "a11ign/nbl-ui-netbox";
 const HEAD = "h1";
@@ -32,23 +34,33 @@ async function board(over: Partial<Parameters<typeof newPoolContext>[1]> = {}) {
   const { url } = host.seedPull(REPO, 1, { head: HEAD, settled: true, trust: "inside" });
   const reviewer = createFakeReviewer();
   await reviewer.load();
-  const ctx = newPoolContext(fixture.store, { settings: fixture.settings, source: { assigned: async () => [], read: async () => { throw new Error("unused"); }, download: async () => [] }, codeHost: host,
+  const context = newPoolContext(fixture.store, { settings: fixture.settings, source: { assigned: async () => [], read: async () => { throw new Error("unused"); }, download: async () => [] }, codeHost: host,
     ...programStandIns(), hook: { node: "n", bin: "b" }, restartReads, reviewer, herdr: fixture.herdr.run, now: () => 100_000 , ...over});
-  ctx.reviewerStarted.add(`${url}@${HEAD}`);
+  context.reviewerStarted.add(`${url}@${HEAD}`);
   const pass = (): Promise<string> => loggedBy(async () => {
-    await resumeAfterRestart(ctx, new Map());
-    await reviewerRestartsOf(ctx);
+    await resumeAfterRestart(context, new Map());
+    await reviewerRestartsOf(context);
   });
-  return { held, ctx, host, reviewer, url, pass };
+  return { held, ctx: context, host, reviewer, url, pass };
 }
 
 /** What the board logs while `work` runs. */
-async function loggedBy(work: () => Promise<void>): Promise<string> {
+async function loggedBy(work: PassStep): Promise<string> {
   const written: string[] = [];
+  const restore = redirectStderr(written);
+  try {
+    await work();
+    return written.join("");
+  } finally {
+    restore();
+  }
+}
+
+/** Points the board's stderr at `written`, and returns what puts it back. */
+function redirectStderr(written: string[]): Restore {
   const write = process.stderr.write;
-  process.stderr.write = ((chunk: string) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
-  await work().finally(() => { process.stderr.write = write; });
-  return written.join("");
+  process.stderr.write = ((chunk: string) => { written.push(chunk); return true; }) as typeof process.stderr.write;
+  return () => { process.stderr.write = write; };
 }
 
 const restartedLine = (url: string, restart: string, who = "reviewer") => new RegExp(`${url}: the ${who} for ${HEAD} lost its pane in the ${restart} restart, so a fresh reviewer was started at once`);
@@ -75,7 +87,8 @@ test("HEY-141: a restart starts again the re-review of a block it took, with the
   const answered = { replies: [{ author: "worker-bot", url: `${run.url}#c1`, text: "fixed in the description" }], body: [{ kind: "added" as const, text: "the description now says it" }] };
   run.ctx.reviewerMemory.looks.set(`${run.url}@${HEAD}`, { at: 2000, body: "", rereview: answered });
   await run.pass();
-  assert.match((await reviewByHand(run.ctx, run.url, { restart: true })).said, /^already reviewed/);
+  const answer = await reviewByHand(run.ctx, run.url, { restart: true });
+  assert.match(answer.said, /^already reviewed/);
   assert.equal(run.reviewer.started.length, 0, "neither the instance's start nor a person's restart starts a reviewer for a blocked head");
   run.held.herdr = String(Number(process.hrtime.bigint() / 1000n) - 50_000_000);
   const lines = await run.pass();
@@ -163,7 +176,7 @@ test("HEY-250: a restart does not take a reviewer whose refusal over an earlier 
   run.host.pullAt(run.url)!.reviews = [EARLIER_BLOCK];
   run.ctx.reviewerMemory.looks.set(`${run.url}@${HEAD}`, { at: 2000, body: "" });
   await run.reviewer.start(ref);
-  const file = join(tmpDir("restart-refused-"), "refused-verdict.md");
+  const file = join(temporaryDirectory("restart-refused-"), "refused-verdict.md");
   writeFileSync(file, `**Review of #1 at \`${HEAD}\`, by reviewer-1: not convinced (CI run 41)**\n\nStill over the limit.\n`);
   run.reviewer.wrote(ref, file);
   Object.assign(run.reviewer, { repostVerdict: async () => ({ refusal: "a second review at an equal patch", final: true }) });

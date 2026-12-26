@@ -1,12 +1,15 @@
 
 /**
- * It is a leaf: it imports nothing from this package but `scaffold-dirs.ts`, so the Region check, `ownedPaths` and B4 can name the directory without dragging the parser in.
+ * It is a leaf: it imports nothing from this package but `scaffold-directories.ts` and the code-unit order, so the Region check, `ownedPaths` and B4 can name the directory without dragging the parser in.
  * The `Closes` declaration stays in the body, because GitHub acts on it at merge, so an edit to it still runs the checks.
  */
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { ACCEPTANCE_SCAFFOLD } from "../host/scaffold-dirs.ts";
+import { ACCEPTANCE_SCAFFOLD } from "../host/scaffold-directories.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { AcceptanceSource, AcceptanceSourceInput } from "./acceptance-file.types.ts";
+export type { AcceptanceSource } from "./acceptance-file.types.ts";
 
 /** The directory every pull request's acceptance file lives in. A trailing `/` is a directory, as `region-paths.ts` reads an entry. */
 export const ACCEPTANCE_DIR = ACCEPTANCE_SCAFFOLD;
@@ -56,16 +59,6 @@ export function acceptanceFileForBranch(branch: string): string {
 export const BODY_EXEMPT_AUTHORS: readonly string[] = ["dependabot[bot]", "app/dependabot"];
 
 /**
- * The body is read only for an exempt author, who is carried so the printed line can name it, and a refused source is never read from the body.
- * A refusal has no text, and `author` is as given, or none.
- */
-export type AcceptanceSource =
-  | { kind: "file", path: string, text: string }
-  | { kind: "body", text: string, why: "no-file" | "diff-unreadable", author: string }
-  | { kind: "refused", why: "no-file" | "diff-unreadable", author: string | undefined }
-  | { kind: "duplicate", paths: string[] };
-
-/**
  * THE READER. `added` is the paths the pull request ADDS (a modified or copied file is not added); `undefined` means the diff could not be
  * read, which is not the same as "adds nothing" and is reported as such. `read` reads one path of the head's tree and its failure
  * propagates: a file the diff says exists and cannot be opened is never read as "none".
@@ -80,11 +73,11 @@ export type AcceptanceSource =
  * @param given.read reads one path of the head's tree
  * @param given.author the login of the pull request's author, if one was given
  */
-export function resolveAcceptanceSource({ body, added, read, author }: { body: string; added: readonly string[] | undefined; read: (path: string) => string; author?: string; }): AcceptanceSource {
+export function resolveAcceptanceSource({ body, added, read, author }: AcceptanceSourceInput): AcceptanceSource {
   const noFile = (why: "no-file" | "diff-unreadable"): AcceptanceSource =>
     isBodyExemptAuthor(author) ? { kind: "body", text: body, why, author } : { kind: "refused", why, author };
   if (added === undefined) return noFile("diff-unreadable");
-  const files = added.filter(isAcceptanceFile).sort();
+  const files = added.filter(isAcceptanceFile).toSorted(compareCodeUnits);
   if (files.length === 0) return noFile("no-file");
   if (files.length > 1) return { kind: "duplicate", paths: files };
   return { kind: "file", path: files[0], text: read(files[0]) };

@@ -2,6 +2,7 @@
  * The sender's declaration of an order (a decision, an FYI, or none): the flags that say it, what each means, and the note that tells the author what was recorded.
  */
 import { ANSWER_PREFIX } from "../project/project-vocabulary.ts";
+import type { Stance, StanceParse, StanceValues } from "./stance-declaration.types.ts";
 
 /**
  * THE SENDER'S DECLARATION, AND THE ONLY PLACE IT CAN COME FROM (#2222). Whether an order asks its reader
@@ -25,15 +26,13 @@ export const FYI_FLAG = "--fyi";
  * type it -- so one declaration does both jobs and there is no second way to say the same thing. */
 export const NEEDS_DECISION_FLAG = "--needs-decision";
 
-
-export type Stance = "decision" | "fyi" | "undeclared" | "order";
 /**
  * `ORDER` (#3562) IS FOR A PROGRAMMATIC CALLER ONLY, with no flag: a real order that asks for no answer. It wakes its seat as a decision does, but it is
  * not exempt from the deep-queue refusal, which `converse.ts` relies on to reroute the chairman's message when the liaison's inbox is full. A CLI
  * author who types no flag is UNDECLARED, which reads as an FYI.
  * @type {{DECISION: "decision", FYI: "fyi", UNDECLARED: "undeclared", ORDER: "order"}}
  */
-export const STANCE: { DECISION: "decision"; FYI: "fyi"; UNDECLARED: "undeclared"; ORDER: "order"; } = { DECISION: "decision", FYI: "fyi", UNDECLARED: "undeclared", ORDER: "order" };
+export const STANCE: StanceValues = { DECISION: "decision", FYI: "fyi", UNDECLARED: "undeclared", ORDER: "order" };
 
 /**
  * PURE. What the author is told the queue recorded -- the DEFAULT INCLUDED, so it is stated, never silent.
@@ -68,16 +67,16 @@ export function stanceNote(stance: Stance): string {
  * BOTH FLAGS AT ONCE IS REFUSED, not resolved: an order cannot be both, and picking one for the sender
  * would be inferring the thing this row exists to stop inferring.
  *
- * @param args the command-line arguments after the program name
+ * @param arguments_ the command-line arguments after the program name
  */
-export function parseStance(args: readonly string[]): { stance: Stance; rest: string[]; refusal?: undefined; } | { refusal: string; } {
-  const asks = args.some((a) => a === DECISION_FLAG || a === NEEDS_DECISION_FLAG);
-  const fyi = args.includes(FYI_FLAG);
-  if (asks && fyi) {
+export function parseStance(arguments_: readonly string[]): StanceParse {
+  const isAsks = arguments_.some((a) => a === DECISION_FLAG || a === NEEDS_DECISION_FLAG);
+  const isFyi = arguments_.includes(FYI_FLAG);
+  if (isAsks && isFyi) {
     return { refusal: `${DECISION_FLAG} and ${FYI_FLAG} contradict each other: this order either asks its `
       + "reader for an answer or it does not. Pick one -- nothing else can know which.\n" };
   }
-  const flags = [DECISION_FLAG, FYI_FLAG, NEEDS_DECISION_FLAG];
-  const rest = args.filter((a) => !a.startsWith("--ledger=") && !flags.includes(a));
-  return { stance: asks ? STANCE.DECISION : fyi ? STANCE.FYI : STANCE.UNDECLARED, rest };
+  const flags = new Set([DECISION_FLAG, FYI_FLAG, NEEDS_DECISION_FLAG]);
+  const rest = arguments_.filter((a) => !a.startsWith("--ledger=") && !flags.has(a));
+  return { stance: isAsks ? STANCE.DECISION : (isFyi ? STANCE.FYI : STANCE.UNDECLARED), rest };
 }

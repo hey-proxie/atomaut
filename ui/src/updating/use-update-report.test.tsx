@@ -1,13 +1,17 @@
 import { act, cleanup, render } from "@testing-library/react";
-import { HERE, queueOf, standFetch, type InstanceAnswers, type Stand } from "../../test/fixtures.ts";
-import { pageReportOf, type PageReport } from "../../../src/ticket-mode/page-reports/page-reports.ts";
-import type { Fetch } from "../api/request.ts";
+import { HERE, queueOf, standFetch } from "../../test/fixtures.ts";
+import { pageReportOf } from "../../../src/ticket-mode/page-reports/page-reports.ts";
+import type { PageReport } from "../../../src/ticket-mode/page-reports/page-reports.types.ts";
 import type { QueueView } from "../api/types.ts";
 import { ShellFrame } from "../shell/ShellFrame.tsx";
 import { ShellProvider } from "../shell/ShellProvider.tsx";
 import { KEPT_REPORT } from "./kept-report.ts";
-import { BACK_AFTER_MS, SLOW_AFTER_MS, type UpdateInfo } from "./update-model.ts";
-import type { Page } from "../shell/routes.ts";
+import { BACK_AFTER_MS, SLOW_AFTER_MS } from "./update-model.ts";
+import type { InstanceAnswers, Stand } from "../../test/fixtures.types.ts";
+import type { Fetch } from "../api/request.types.ts";
+import type { UpdateInfo } from "./update-model.types.ts";
+import type { Page } from "../shell/routes.types.ts";
+import type { Answer, AnswerBox, SentReport } from "./use-update-report.types.ts";
 
 /**
  * The page left open across an update reports what it showed (HEY-22): the shell's queue poll of a stand-in instance fails, the shell shows Updating, then Back, and the page sends one report to its own service,
@@ -27,8 +31,6 @@ afterEach(() => {
 
 const advance = (ms: number) => act(async () => { await rstest.advanceTimersByTimeAsync(ms); });
 
-/** What the service answers a report with. A `Response` is its answer, and a function that throws is a board that is down. */
-type Answer = () => Response;
 const stored: Answer = () => Response.json({ stored: true }, { status: 200, headers: { "Content-Type": "application/json" } });
 const refused = (status: number): Answer => () => Response.json({ error: "no" }, { status, headers: { "Content-Type": "application/json" } });
 const down: Answer = () => { throw new TypeError("Failed to fetch"); };
@@ -41,15 +43,20 @@ function linkOf(update: UpdateInfo) {
 
 type Link = ReturnType<typeof linkOf>;
 
-/** A fetch over the instance `link` reaches, that records each report the page sends, with how it was sent, and answers it as `answer` says; every other call goes to the stand-in instance. */
-function service(link: Link, answer: { current: Answer } = { current: stored }) {
+/**
+ * A fetch over the instance `link` reaches, that records each report the page sends, with how it was sent, and answers it as the answer box says; every other call goes to the stand-in instance.
+ * @param link the page's way to the instance, which can be taken down
+ * @param answerBox the answer the service gives to each report, which a test can change
+ */
+function service(link: Link, answerBox?: AnswerBox) {
+  const answer: AnswerBox = answerBox ?? { current: stored };
   const answers: InstanceAnswers = {
     get queue() { return { ...queueOf("running", "running"), update: link.update() } as unknown as QueueView; },
     get queueFails() { return link.failure(); },
   };
   const stand: Stand = { connections: [HERE], instances: { here: answers } };
   const instance = standFetch(stand);
-  const sent: { report: unknown; init: RequestInit; at: number }[] = [];
+  const sent: SentReport[] = [];
   const fetchWith = (async (input: RequestInfo | URL, init?: RequestInit) => {
     if (String(input) !== REPORTS) return instance(input, init);
     sent.push({ report: JSON.parse(String(init?.body)), init: init ?? {}, at: Date.now() });

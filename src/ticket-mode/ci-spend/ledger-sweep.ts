@@ -5,30 +5,29 @@
  */
 import { attempt, messageOf } from "../../lib/attempt.ts";
 import { log } from "../pool/pool-state.ts";
-import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { emptyLedger, loadLedger, recordSettled, saveLedger, type CiLedger } from "./ledger.ts";
+import { emptyLedger, loadLedger, recordSettled, saveLedger } from "./ledger.ts";
+import type { CiLedger } from "./ledger.types.ts";
 import { runsOf } from "./store.ts";
-
-/** What the sweep acts on: the ledger's file, the queue as it now is, the clock, and the log. */
-export type CiLedgerDeps = Readonly<{ path: string; queue: () => Queue; now: () => number; say?: (line: string) => void }>;
+import type { CiLedgerDependencies, LedgerSweep } from "./ledger-sweep.types.ts";
 
 /**
  * One sweep of the ledger over `deps`, as `serve` schedules it. A file that cannot be read is left as it is, and said once for each reason.
+ * @param dependencies the ledger's file, the queue as it now is, the clock, and the log.
  */
-export function ciLedgerSweep(deps: CiLedgerDeps): () => void {
-  const { path, say = log } = deps;
+export function ciLedgerSweep(dependencies: CiLedgerDependencies): LedgerSweep {
+  const { path, say = log } = dependencies;
   let said: string | null = null;
   return () => {
     const read = attempt(() => loadLedger(path));
     const why = read.ok ? null : messageOf(read.error);
     if (why !== null && why !== said) say(`the CI ledger cannot be read, so no run is counted until it can: ${why}`);
     said = why;
-    if (read.ok) fold(deps, read.value);
+    if (read.ok) fold(dependencies, read.value);
   };
 }
 
 /** Add the settled runs the `queue` holds to the ledger `held` in the file at `path`, dating by `now`. The file is written when a run is added, and once when there is none yet (`held` is null), which records the day the ledger began. */
-function fold({ path, queue, now }: CiLedgerDeps, held: CiLedger | null): void {
+function fold({ path, queue, now }: CiLedgerDependencies, held: CiLedger | null): void {
   const stored = queue();
   const runs = Object.keys(stored.ciSpend ?? {}).flatMap((key) => runsOf(stored, key));
   const next = recordSettled(held ?? emptyLedger(now()), runs, now());

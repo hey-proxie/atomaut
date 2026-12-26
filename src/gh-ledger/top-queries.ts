@@ -1,7 +1,9 @@
 // @ts-check
-import type { LedgerEntry } from "./parse-ledger.ts";
+import type { LedgerEntry } from "./index.types.ts";
 import { DEFAULT_TOP, withCall } from "./top-callers.ts";
 import { settle } from "./settle-points.ts";
+import type { QueryRow } from "./top-queries.types.ts";
+import type { QueryAsk, QueryReportOptions, QueryWindowScope } from "./top-queries.types.ts";
 
 /** What a graphql call is called when its line names no read: written by a `plugins/github/wrapper/gh` from before the name was kept, or a call whose body was not in its arguments. Never given a guess. */
 export const UNNAMED_QUERY = "(query not named)";
@@ -13,7 +15,7 @@ export const UNNAMED_QUERY = "(query not named)";
  * @param where.since the start of the window, in epoch ms
  * @param where.until the end of the window, in epoch ms
  */
-export function renderByQuery(rows: ReturnType<typeof topQueries>, where: { account?: string; since?: number; until?: number; } = {}): string {
+export function renderByQuery(rows: ReturnType<typeof topQueries>, where: QueryWindowScope = {}): string {
   const window = `${where.since === undefined || where.since === -Infinity ? "the start of the ledger" : new Date(where.since).toISOString()} .. ${where.until === undefined || where.until === Infinity ? "its end" : new Date(where.until).toISOString()}`;
   if (rows.length === 0) return `gh ledger by query: no graphql calls in ${window}${where.account ? `, account ${where.account}` : ""}\n`;
   const total = rows.reduce((sum, r) => sum + r.points, 0);
@@ -35,17 +37,15 @@ export function renderByQuery(rows: ReturnType<typeof topQueries>, where: { acco
  * @param where.since the start of the window, in epoch ms
  * @param where.until the end of the window, in epoch ms
  */
-export function topQueries(entries: LedgerEntry[], { account, resource = "graphql", limit = DEFAULT_TOP, since = -Infinity, until = Infinity }: { account?: string; resource?: string; limit?: number; since?: number; until?: number; } = {}) {
+export function topQueries(entries: LedgerEntry[], { account, resource = "graphql", limit = DEFAULT_TOP, since = -Infinity, until = Infinity }: QueryReportOptions = {}) {
   const byQuery: Map<string, QueryRow> = new Map();
   for (const entry of settle(entries)) {
     if (isAskedRead(entry, { account, resource, since, until })) countByQuery(byQuery, entry);
   }
-  return [...byQuery.values()].sort((a, b) => b.points - a.points || b.calls - a.calls || a.query.localeCompare(b.query)).slice(0, limit);
+  return byQuery.values().toArray().toSorted((a, b) => b.points - a.points || b.calls - a.calls || a.query.localeCompare(b.query)).slice(0, limit);
 }
 
-type QueryRow = { query: string; calls: number; points: number; measured: number; failed: number; };
-
-function isAskedRead(entry: LedgerEntry, { account, resource, since, until }: { account?: string; resource: string; since: number; until: number; }): boolean {
+function isAskedRead(entry: LedgerEntry, { account, resource, since, until }: QueryAsk): boolean {
   const at = Date.parse(entry.time);
   if (at < since || at > until) return false;
   if (account !== undefined && entry.account !== account) return false;

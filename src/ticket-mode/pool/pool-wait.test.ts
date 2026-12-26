@@ -9,10 +9,11 @@ import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import type { CiRun } from "../../plugins/contracts/code-host.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { herdrName } from "./pool.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { workingNote } from "../board-view/pull-status-and-notes.ts";
 import { clockOf } from "../board-view/update-banner.ts";
 import { deadlineOf } from "../board-view/wait-deadline.ts";
+import type { WaitingRunRead, WaitOptions } from "./pool-wait.types.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 
 const NAME = herdrName("NBF-1");
@@ -32,21 +33,12 @@ const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
  */
 const job = (state: string, over: Record<string, unknown> = {}): string => JSON.stringify({ id: "fj-1", state, progress: { done: 4, total: 6 }, ...over });
 
-type Options = Readonly<{
-  /** What `fleet job status fj-1 --json` prints, asked at every read with the test's clock. */
-  fleet?: (now: number) => string;
-  codeHost?: ReturnType<typeof createFakeCodeHost>;
-  types?: Map<string, string>;
-  /** The deadline the outcome gives. */
-  until?: string;
-}>;
-
 /**
  * The deadline the card ends a wait's words with, `, until 16:30`, from the working note the worker's outcome gave.
  *
  * @param run the waiting run, whose working note gives the deadline
  */
-const dueOf = (run: Readonly<{ working: () => Parameters<typeof deadlineOf>[0] | undefined }>): string => `, until ${clockOf(deadlineOf(run.working()!))}`;
+const dueOf = (run: WaitingRunRead): string => `, until ${clockOf(deadlineOf(run.working()!))}`;
 
 const ciRun = (over: Partial<CiRun> = {}): CiRun => ({ status: "in_progress", conclusion: null, url: `https://github.com/${REPO}/actions/runs/9`, name: "ci", jobs: { done: 3, total: 5 }, ...over });
 
@@ -65,10 +57,9 @@ function hostWithRun(over: Partial<CiRun> = {}) {
  * The prompts the worker has been sent once the clock has moved on `count` more minutes.
  *
  * @param run the waiting run whose prompts are read
- * @param count how many minutes the clock moves on
  */
-async function promptsAfter(run: Awaited<ReturnType<typeof waitingRun>>, count: number): Promise<string[]> {
-  await run.passes(count);
+async function promptsAfter(run: Awaited<ReturnType<typeof waitingRun>>): Promise<string[]> {
+  await run.passes(5);
   return run.prompts();
 }
 
@@ -83,23 +74,23 @@ async function promptsAfter(run: Awaited<ReturnType<typeof waitingRun>>, count: 
  * @param options.types each ticket key's state, as the tracker answers it
  * @param options.until the deadline the worker's outcome gives
  */
-async function waitingRun(waitingOn: unknown, { fleet = () => job("running"), codeHost = createFakeCodeHost(), types = new Map(), until }: Options = {}) {
+async function waitingRun(waitingOn: unknown, { fleet = () => job("running"), codeHost = createFakeCodeHost(), types = new Map(), until }: WaitOptions = {}) {
   let clock = T0;
   const fleetAsked: string[] = [];
   const made = poolFixture({ now: () => clock, source: trackerWith(types) });
   const refuse = { left: 0, tried: 0 };
-  const herdr = (args: string[]): string => {
-    if (args.includes("prompt") && args.includes(PANE) && !String(args.at(-1)).startsWith("your background work is gone")) {
+  const herdr = (arguments_: string[]): string => {
+    if (arguments_.includes("prompt") && arguments_.includes(PANE) && !String(arguments_.at(-1)).startsWith("your background work is gone")) {
       refuse.tried += 1;
       if (refuse.left > 0) { refuse.left -= 1; throw new Error("herdr exited 1: the pane is busy"); }
     }
-    return made.herdr.run(args);
+    return made.herdr.run(arguments_);
   };
   const pool = made.restart({ codeHost, herdr, waitSeams: { fleetJobStatus: async (id) => { fleetAsked.push(id); return fleet(clock); } } });
   await pool.tick();
   made.status.set(NAME, "working");
   await pool.tick();
-  const file = join(ticketDir(made.settings, "NBF-1"), "outcome.json");
+  const file = join(ticketDirectory(made.settings, "NBF-1"), "outcome.json");
   const write = async (outcome: Record<string, unknown>) => {
     writeFileSync(file, JSON.stringify(outcome));
     utimesSync(file, new Date(clock), new Date(clock));
@@ -108,7 +99,7 @@ async function waitingRun(waitingOn: unknown, { fleet = () => job("running"), co
     await flush();
   };
   await write({ kind: "working", reason: "waiting for the capture", waitingOn, ...(until === undefined ? {} : { until }) });
-  const prompts = () => made.herdr.calls.filter((args) => args.includes("prompt") && args.includes(PANE)).map((args) => String(args.at(-1)));
+  const prompts = () => made.herdr.calls.filter((arguments_) => arguments_.includes("prompt") && arguments_.includes(PANE)).map((arguments_) => String(arguments_.at(-1)));
   const pass = async (ms = MIN) => { clock += ms; await pool.tick(); await flush(); };
   const passes = async (count: number, ms = MIN) => { for (let i = 0; i < count; i += 1) await pass(ms); };
   return { ...made, pool, codeHost, fleetAsked, refuse, write, prompts, pass, passes, now: () => clock, working: () => made.entry("NBF-1").working, note: () => workingNote(made.entry("NBF-1")), file };
@@ -223,7 +214,7 @@ test("A11-245: with two items, one finished is no prompt; when the second finish
 test("A11-245: a fleet job that fails wakes the worker with its reason first, even while another item is pending", async () => {
   const codeHost = hostWithRun();
   const run = await waitingRun([{ fleetJob: "fj-1" }, { ciRun: `${REPO}#9` }], { fleet: () => job("failed", { reason: "box a11y-worker-14 went offline", results: "/srv/fleet/jobs/fj-1" }), codeHost });
-  const prompts = await promptsAfter(run, 5);
+  const prompts = await promptsAfter(run);
   assert.equal(prompts.length, 1, "once, with the CI run still running");
   assert.match(prompts[0], /^Your wait failed: fleet job fj-1 failed: box a11y-worker-14 went offline\. All of it: fleet job fj-1 failed: box a11y-worker-14 went offline; CI run a11ign\/agent-org#9 \(ci\) is running, 3 of 5 jobs done/);
   assert.equal(run.working()?.woke?.why, "failed");
@@ -231,7 +222,7 @@ test("A11-245: a fleet job that fails wakes the worker with its reason first, ev
 
 test("A11-245: a CI run that concludes failure wakes the worker with the conclusion", async () => {
   const codeHost = hostWithRun({ status: "completed", conclusion: "failure" });
-  const prompts = await promptsAfter(await waitingRun([{ ciRun: `${REPO}#9` }], { codeHost }), 5);
+  const prompts = await promptsAfter(await waitingRun([{ ciRun: `${REPO}#9` }], { codeHost }));
   assert.equal(prompts.length, 1);
   assert.match(prompts[0], /^Your wait failed: CI run a11ign\/agent-org#9 \(ci\) concluded failure: https:\/\/github\.com\/a11ign\/agent-org\/actions\/runs\/9\./);
 });
@@ -265,7 +256,7 @@ test("A11-245: a wait still pending at `until` is prompted once with each item's
   assert.deepEqual(run.prompts(), [], "at until the last reading is from before it: the board waits for one taken at or after");
   await run.pass();
   assert.equal(run.prompts().length, 1);
-  assert.match(run.prompts()[0], new RegExp(`^Your wait passed its deadline \\(${until.replace(/[.]/g, "\\.")}\\) with these still pending: fleet job fj-1 is running, 4 of 6 pages\\. Check them`));
+  assert.match(run.prompts()[0], new RegExp(String.raw`^Your wait passed its deadline \(${until.replaceAll('.', String.raw`\.`)}\) with these still pending: fleet job fj-1 is running, 4 of 6 pages\. Check them`));
   assert.deepEqual([run.working()?.woke?.why, run.working()?.stalled], ["late", undefined], "woken, not stalled yet");
   await run.passes(29);
   assert.equal(run.working()?.stalled, undefined, "inside the grace that follows the prompt");

@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { drawRows } from "../../install/doctor/doctor-draws.ts";
-import type { StoredDraw } from "../page-reports/page-draws.ts";
+import type { StoredDraw } from "../page-reports/page-draws.types.ts";
 import { doctorLineOf } from "./host-doctor.ts";
 import { parseObserve, watchWindows, type ObserveFacts } from "./observe.ts";
 import type { CheckRecord, ChecksFile } from "./checks.ts";
@@ -17,7 +17,9 @@ const theCheck = (file: ChecksFile) => file.checks["HEY-30#1"];
 
 /** The file after the window was read every ten minutes from its start to its end, over `draws`. */
 function throughTheHour(draws: readonly StoredDraw[]): ChecksFile {
-  return [1, 2, 3, 4, 5, 6].reduce((file, tens) => watchWindows(file, factsAt(BEGAN + tens * 10 * MINUTE, draws), BEGAN + tens * 10 * MINUTE), drawsCheck());
+  let file = drawsCheck();
+  for (const tens of [1, 2, 3, 4, 5, 6]) file = watchWindows(file, factsAt(BEGAN + tens * 10 * MINUTE, draws), BEGAN + tens * 10 * MINUTE);
+  return file;
 }
 
 /** The ticket's check as its plan writes it, its window begun as the change was installed. */
@@ -57,10 +59,13 @@ test("HEY-30: a draw over budget fails the check at the first read that shows it
 
 test("HEY-30: a slow draw from before the window began is no breach of it", () => {
   const before = firstLoad(1400, -20);
-  assert.equal(theCheck(watchWindows(drawsCheck(), factsAt(BEGAN + 10 * MINUTE, [before]), BEGAN + 10 * MINUTE)).state, "open");
+  const beforeFacts = factsAt(BEGAN + 10 * MINUTE, [before]);
+  const checkAfter = drawsCheck();
+  assert.equal(theCheck(watchWindows(checkAfter, beforeFacts, BEGAN + 10 * MINUTE)).state, "open");
 });
 
 test("HEY-30: the window is the last hour when it closes, so reports from the whole of it are judged", () => {
-  const check = theCheck(watchWindows(drawsCheck(), factsAt(BEGAN + HOUR, [firstLoad(900, 1)]), BEGAN + HOUR));
+  const hourFacts = factsAt(BEGAN + HOUR, [firstLoad(900, 1)]);
+  const check = theCheck(watchWindows(drawsCheck(), hourFacts, BEGAN + HOUR));
   assert.equal(check.state, "passed");
 });

@@ -9,11 +9,11 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 
 test("A11-365: startHealth serves the code host's count once the instance has a code host to ask, and none before", () => {
-  const dir = tmpDir("health-counting-");
-  const probe = join(dir, "probe.mjs");
+  const directory = temporaryDirectory("health-counting-");
+  const probe = join(directory, "probe.mjs");
   writeFileSync(probe, [
     `const { startHealth } = await import(${JSON.stringify(new URL("./health-route.ts", import.meta.url).href)});`,
     "const health = startHealth(\"probe\");",

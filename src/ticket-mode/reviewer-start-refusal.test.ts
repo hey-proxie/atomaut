@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { herdrStartRefusalReason } from "../agents/herdr-agents.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../plugins/fakes/reviewer.ts";
@@ -17,7 +17,7 @@ import type { Outcome } from "./queue/queue-entries-and-outcomes.ts";
 import { logOf } from "./queue/run-log.ts";
 import { loadReviewerGate, noReviewerMemory, REVIEWER_LOGIN, readReviewerMemory, reviewedRepositoriesOf, reviewerMemoryPath, warmOrigins, writeReviewerMemory, realOriginRun } from "./reviewer-port/reviewer-port.ts";
 import { recordReviewerRefusal } from "./queue/queue-reviewer-refusal.ts";
-import { isWatched, publishable, runActions, runStatus, workStatus } from "./board-view/pull-status-and-notes.ts";
+import { isWatched, isPublishable, runActions, runStatus, workStatus } from "./board-view/pull-status-and-notes.ts";
 import { reasonOf } from "./board-view/run-reason.ts";
 import type { ViewEntry } from "./board-view/view-types-and-filters.ts";
 
@@ -36,7 +36,7 @@ const refusedWith = (reason: string, workspace: string): string => `herdr refuse
 
 type Run = Pick<Awaited<ReturnType<typeof refusedRun>>, "reviewer" | "pool">;
 
-let workspaces = 0;
+const workspaceCount = { value: 0 };
 
 /**
  * Two sweeps in a row over which herdr refuses for the same reason: the run reads Needs you.
@@ -59,8 +59,8 @@ async function refusedTwice(run: Run & Pick<Awaited<ReturnType<typeof refusedRun
  * @param reason herdr's reason for refusing the start
  */
 async function sweepRefused({ reviewer, pool }: Run, reason: string = HERDR_SAYS): Promise<void> {
-  workspaces += 1;
-  reviewer.refuseWith(refusedWith(reason, `w${workspaces}`));
+  workspaceCount.value += 1;
+  reviewer.refuseWith(refusedWith(reason, `w${workspaceCount.value}`));
   await pool.reviewNewHeads();
 }
 
@@ -109,9 +109,9 @@ test("A11-241: the first refusal is said on the pull request's line with herdr's
 test("A11-241: the second identical refusal is Needs you, and the card says herdr's reason; the closed workspace's id, which differs each time, does not make two refusals different", async () => {
   const run = await refusedRun();
   await refusedTwice(run);
-  const { line } = reasonOf(run.view());
-  assert.match(line ?? "", /^Off the escalation list: a11ign\/nbl-ui-netbox #11: herdr refused to start "reviewer-nbl-ui-netbox-11" \(invalid_agent_name: agent name must start with a lowercase letter/);
-  assert.doesNotMatch(line ?? "", /workspace it opened/, "the changing note about the closed workspace is not what the card says");
+  const line = reasonOf(run.view()).line ?? "";
+  assert.match(line, /^Off the escalation list: a11ign\/nbl-ui-netbox #11: herdr refused to start "reviewer-nbl-ui-netbox-11" \(invalid_agent_name: agent name must start with a lowercase letter/);
+  assert.doesNotMatch(line, /workspace it opened/, "the changing note about the closed workspace is not what the card says");
   assert.equal(run.needsYouEvents(), 1);
 });
 
@@ -175,7 +175,8 @@ test("A11-241: a new head is a new review, so the old head's refusals are forgot
 
 test("A11-241: a pull request that is no longer open takes its refusal, and the Needs you, with it", async () => {
   const run = await refusedRun();
-  for (const repository of reviewedRepositoriesOf(run.fixture.settings.clones, await warmOrigins(run.fixture.settings.clones, realOriginRun))) run.host.seedRepository(repository);
+  const repositories = reviewedRepositoriesOf(run.fixture.settings.clones, await warmOrigins(run.fixture.settings.clones, realOriginRun));
+  for (const repository of repositories) run.host.seedRepository(repository);
   await sweepRefused(run);
   await sweepRefused(run);
   assert.equal(run.entry().reviewerRefused !== undefined, true);
@@ -194,7 +195,7 @@ test("A11-241: herdr's part of a refusal is what it says without the closed work
 });
 
 test("A11-241: the refusals are kept on disk, written only when there are some; a file from before them reads with none, and a bad entry is left out without forgetting the started heads", () => {
-  const path = join(tmpDirForFile("reviewer-refusals-"), "reviewers.json");
+  const path = join(temporaryDirectoryForFile("reviewer-refusals-"), "reviewers.json");
   const memory = { ...noReviewerMemory(), started: new Set(["u@h1"]), refusals: new Map([["u@h1", { reason: 'herdr refused to start "r" (no)', count: 2 }]]) };
   writeReviewerMemory(path, memory);
   assert.deepEqual(readReviewerMemory(path), { memory, unreadable: false });
@@ -239,10 +240,10 @@ test("A11-241: a refused RE-review of a head the reviewer blocked counts too, an
 
 test("A11-241: the Needs you is a note on the run, not a change of its work: the board still watches its pull requests and offers what it offered", async () => {
   const run = await refusedRun();
-  const before = { watched: isWatched(run.view()), actions: runActions(run.view()), publishable: publishable(run.view()) };
+  const before = { watched: isWatched(run.view()), actions: runActions(run.view()), isPublishable: isPublishable(run.view()) };
   await refusedTwice(run);
   assert.equal(workStatus(run.view()), "awaiting-review");
-  assert.deepEqual({ watched: isWatched(run.view()), actions: runActions(run.view()), publishable: publishable(run.view()) }, before);
+  assert.deepEqual({ watched: isWatched(run.view()), actions: runActions(run.view()), isPublishable: isPublishable(run.view()) }, before);
   assert.equal(before.watched, true, "a ready pull request waiting for its review is watched for feedback");
 });
 

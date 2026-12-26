@@ -12,6 +12,7 @@ export class StallMemory {
 
   /** A deep copy of what was written last, or `{}` before the first write. */
   read(): Record<string, unknown> {
+    // eslint-disable-next-line unicorn/prefer-structured-clone -- the state file is JSON, so the copy must drop undefined and turn dates into strings as that file does
     return JSON.parse(JSON.stringify(this.state));
   }
 

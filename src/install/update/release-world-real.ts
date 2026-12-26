@@ -1,19 +1,20 @@
 /** module: test support. The {@link ReleaseWorld} of real programs: what the end-to-end tests of the update run on, and what the stand-in is held to. */
 import { execFileSync, spawnSync } from "node:child_process";
 import { dirname } from "node:path";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { publishUiAsset, startReleaseServer } from "../fixtures/release-server.ts";
-import type { ReleaseWorld } from "./release-world.ts";
+import type { NodeScriptOptions } from "./release-world-real.types.ts";
+import type { ReleaseWorld } from "./release-world.types.ts";
 
-const ENV = sandboxGitEnv({ GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" });
+const ENV = sandboxGitEnvironment({ GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" });
 const IDENTITY = ["-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid"];
 
-const gitIn = (cwd: string) => (args: string[]): string => execFileSync("git", args, { cwd, env: ENV, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+const gitIn = (cwd: string) => (commandArguments: string[]): string => execFileSync("git", commandArguments, { cwd, env: ENV, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 
 export const realWorld = (): ReleaseWorld => ({
   exec: execFileSync, gitIn, init, commit,
   tag: (work, name) => { gitIn(work)(["tag", name]); },
-  clone: (work, dir) => { execFileSync("git", ["clone", "--quiet", work, dir], { cwd: dirname(work), env: ENV, stdio: "pipe" }); },
+  clone: (work, directory) => { execFileSync("git", ["clone", "--quiet", work, directory], { cwd: dirname(work), env: ENV, stdio: "pipe" }); },
   serve: startReleaseServer,
   publish: publishUiAsset,
 });
@@ -35,4 +36,4 @@ function commit(work: string, message: string): void {
  * @param script the program's path
  * @param options where it runs and with what environment; this process's when left out
  */
-export const runNodeScript = (script: string, options: Readonly<{ cwd?: string; env?: NodeJS.ProcessEnv }> = {}) => spawnSync(process.execPath, [script], { encoding: "utf8", ...options });
+export const runNodeScript = (script: string, options: NodeScriptOptions = {}) => spawnSync(process.execPath, [script], { encoding: "utf8", ...options });

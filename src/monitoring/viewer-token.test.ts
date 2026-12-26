@@ -4,15 +4,16 @@ import assert from "node:assert/strict";
 import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { makeViewerToken, viewerTokenFile } from "./viewer-token.ts";
+import type { AccountRequest, ClosableServer, ListeningAddress, StandInAccount } from "./viewer-token.types.ts";
 
-const servers: { close: () => void }[] = [];
-after(() => servers.forEach((server) => server.close()));
+const servers: ClosableServer[] = [];
+after(() => { for (const server of servers) server.close(); });
 
 /** A stand-in Grafana that takes the admin password `secret` and accepts the tokens it has made. */
 async function grafana() {
-  const state = { accounts: [] as { id: number; name: string; role: string }[], tokens: [] as string[] };
+  const state = { accounts: [] as StandInAccount[], tokens: [] as string[] };
   const admin = `Basic ${Buffer.from("admin:secret").toString("base64")}`;
   const server = createServer(async (request, response) => {
     let body = "";
@@ -24,7 +25,7 @@ async function grafana() {
     if (request.headers.authorization !== admin) return answer(401, {});
     if (path.startsWith("/api/serviceaccounts/search")) return answer(200, { serviceAccounts: state.accounts });
     if (path === "/api/serviceaccounts") {
-      state.accounts.push({ id: 7, ...(JSON.parse(body) as { name: string; role: string }) });
+      state.accounts.push({ id: 7, ...(JSON.parse(body) as AccountRequest) });
       return answer(201, { id: 7 });
     }
     state.tokens.push(`token-${state.tokens.length + 1}`);
@@ -32,28 +33,28 @@ async function grafana() {
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   servers.push(server);
-  return { state, url: `http://127.0.0.1:${(server.address() as { port: number }).port}` };
+  return { state, url: `http://127.0.0.1:${(server.address() as ListeningAddress).port}` };
 }
 
 test("a Viewer token is made into a private file, kept while it works, and made again when it does not", async () => {
   const { state, url } = await grafana();
-  const dir = tmpDir("viewer-token-");
-  writeFileSync(join(dir, "admin_password"), "secret");
-  await makeViewerToken(dir, url);
+  const directory = temporaryDirectory("viewer-token-");
+  writeFileSync(join(directory, "admin_password"), "secret");
+  await makeViewerToken(directory, url);
   assert.deepEqual(state.accounts.map(({ name, role }) => [name, role]), [["atomaut-board", "Viewer"]]);
-  assert.equal(readFileSync(viewerTokenFile(dir), "utf8"), "token-1");
-  assert.equal(statSync(viewerTokenFile(dir)).mode & 0o777, 0o600);
-  await makeViewerToken(dir, url);
+  assert.equal(readFileSync(viewerTokenFile(directory), "utf8"), "token-1");
+  assert.equal(statSync(viewerTokenFile(directory)).mode & 0o777, 0o600);
+  await makeViewerToken(directory, url);
   assert.equal(state.tokens.length, 1);
   state.tokens.length = 0;
-  await makeViewerToken(dir, url);
+  await makeViewerToken(directory, url);
   assert.equal(state.tokens.length, 1);
   assert.equal(state.accounts.length, 1, "the account is made once");
 });
 
 test("a password Grafana no longer takes is an error, not a silent install without the token", async () => {
   const { url } = await grafana();
-  const dir = tmpDir("viewer-token-");
-  writeFileSync(join(dir, "admin_password"), "changed");
-  await assert.rejects(makeViewerToken(dir, url), /answered 401/);
+  const directory = temporaryDirectory("viewer-token-");
+  writeFileSync(join(directory, "admin_password"), "changed");
+  await assert.rejects(makeViewerToken(directory, url), /answered 401/);
 });

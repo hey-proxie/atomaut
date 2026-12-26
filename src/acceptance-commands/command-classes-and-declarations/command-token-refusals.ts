@@ -1,7 +1,7 @@
 /**
  * The first real word of a command, and whether a command needs a GitHub credential or a fleet this job lacks, with the capabilities a body grants.
  */
-import { type JobCapabilities, type Classification } from "./result-and-capability-types.ts";
+import type { JobCapabilities, Classification } from "./result-and-capability.types.ts";
 import { HISTORY_FULL_PATTERN } from "./body-declaration-lines.ts";
 
 /**
@@ -16,7 +16,7 @@ export const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=\S*$/;
  * @param section the section the command was read from
  */
 export function tokenRefusal(command: string, capabilities: JobCapabilities, section?: "ACCEPTANCE" | "REFUTATION"): Classification | null {
-  if (capabilities.token || !needsToken(command)) return null;
+  if (capabilities.token || !doesNeedToken(command)) return null;
   return { verdict: "refused", reason: noTokenReason(command, section) };
 }
 
@@ -24,9 +24,9 @@ export function tokenRefusal(command: string, capabilities: JobCapabilities, sec
  * Does this command need a GitHub credential to be anything but an error? It judges the command string alone. It compares the first real token, never a substring, since `gh` inside a path or a branch name is not the command. A script that spawns `gh` deeper is the closure walk's question.
  * @param command the command line
  */
-export function needsToken(command: string): boolean {
+export function doesNeedToken(command: string): boolean {
   const token = firstRealToken(command);
-  return token !== undefined && token.replace(/^['"]|['"]$/g, "") === "gh";
+  return token !== undefined && token.replaceAll(/^['"]|['"]$/g, "") === "gh";
 }
 
 /**
@@ -67,6 +67,7 @@ export function jobCapabilities(body: string | null | undefined): JobCapabilitie
  * Does the PR body ask for this run's checkout to carry full history? A PR carrying the line with no historical fixture pays only time, never a wrong verdict, which is why that asymmetry is deliberate.
  * @param body the PR body, or null
  */
+// eslint-disable-next-line unicorn/prefer-default-parameters -- null is a value callers pass, and a default parameter would leave it as null rather than reading it as ""
 export function hasFullHistoryDeclaration(body: string | null | undefined): boolean {
   return HISTORY_FULL_PATTERN.test(body ?? "");
 }

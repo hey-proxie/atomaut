@@ -7,9 +7,11 @@ import { holdersOf } from "../pulls/pr-hold-state.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { isAcceptancePath } from "../specs/acceptance-file.ts";
 import { waitItemOf, declaredWaitsOf } from "../holds/wait-condition.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { labelsOf, sessionOf } from "./vocabulary.ts";
 import { ownerOfPr, DEAD_OWNER_FALLBACK } from "./pr-orders/pr-gate-readings.ts";
 import { mergeCandidates, reviewStateOf, REVIEW_STATE } from "./pr-state.ts";
+import type { Compared, Overlap, OrderSay, OwnerFlags, RecheckFlag, SharedFileOrder, SharedFileOrdersOptions, WhatItSaysOptions } from "./shared-file-orders.types.ts";
 
 /** Where an order goes when nobody can be named as the later pull request's owner (the row's ruling; `ownerOfPr`'s own last rung is `ceo`). */
 const NO_OWNER_SESSION = "product-manager";
@@ -25,21 +27,16 @@ export const RECHECK_FLAG = "holds.recheck";
 const isChangeset = (path: string) => path.startsWith(".changeset/") || isAcceptancePath(path);
 const HASH_LENGTH = 10;
 
-export type Overlap = { ahead: Compared, shared: string[] };
-export type Compared = { pr: any, files: Set<string> };
-
 /**
  * @param prs the pull requests whose changed files are compared for overlap
- * @param say the diagnostic for a pull request left out; the gate's stderr by default
- * @param options the recheck choice, handed to `ordersWithin`
+ * @param options the diagnostic sink and the recheck choice, see `SharedFileOrdersOptions`
+ * @param options.say the diagnostic for a pull request left out; the gate's stderr by default
  * @param options.recheck `RECHECK_FLAG` is on: the sequencing is read against the pull requests' current state, see `ordersWithin`
  */
-export function sharedFileOrders(prs: any[], say: (line: string) => void = (line) => process.stderr.write(line), { recheck = false }: { recheck?: boolean } = {}): {
-    session: string; fallback?: string; fallbackOnlyIfAbsent?: boolean; fallbackPrompt?: string; cause: string; subject: string;
-    discriminator: string; prompt: string; causeKey: string;
-}[] {
+// eslint-disable-next-line unicorn/prefer-default-parameters -- `prs` falls back with `??` because a null list must read as empty, which a default parameter does not do
+export function sharedFileOrders(prs: any[], { say = (line) => process.stderr.write(line), recheck = false }: SharedFileOrdersOptions = {}): SharedFileOrder[] {
   const compared = (prs ?? []).flatMap((pr) => comparedOf(pr, say));
-  return [...groupByRepo(compared).values()].flatMap((group) => ordersWithin(group, { recheck }));
+  return groupByRepository(compared).values().toArray().flatMap((group) => ordersWithin(group, { recheck }));
 }
 
 /**
@@ -49,17 +46,17 @@ export function sharedFileOrders(prs: any[], say: (line: string) => void = (line
  * @param say the diagnostic for a pull request left out
  * @returns none when the list is not the whole of the pull request's files
  */
-function comparedOf(pr: any, say: (line: string) => void): Compared[] {
-  if (!pr || !Number.isInteger(Number(pr.number)) || !Array.isArray(pr.files)) return [];
+function comparedOf(pr: any, say: OrderSay): Compared[] {
+  if (!pr || !Number.isSafeInteger(Number(pr.number)) || !Array.isArray(pr.files)) return [];
   const paths = pr.files.map((f: any) => String(f?.path ?? f));
-  if (!Number.isInteger(Number(pr.changedFiles)) || paths.length !== Number(pr.changedFiles)) {
+  if (!Number.isSafeInteger(Number(pr.changedFiles)) || paths.length !== Number(pr.changedFiles)) {
     say(`work-gate: ${subjectMention(pr)} lists ${paths.length} files, not the ${pr.changedFiles} it reports -- left out of the shared-file comparison, which is NOT a reading of "no overlap" (#3480)\n`);
     return [];
   }
   return [{ pr, files: new Set(paths.filter((p: string) => !isChangeset(p))) }];
 }
 
-function groupByRepo(compared: Compared[]) {
+function groupByRepository(compared: Compared[]) {
   const groups: Map<string, Compared[]> = new Map();
   for (const entry of compared) {
     const key = String(entry.pr.repoKey ?? "");
@@ -75,12 +72,12 @@ function groupByRepo(compared: Compared[]) {
  * @param options the one choice this pass makes
  * @param options.recheck `RECHECK_FLAG` on: the sequencing is read against the current state every tick, so it cannot go stale. (2) an approved, green pull request is ahead of an overlapping one whatever its number; (1) a hold whose overlap has gone is released; and (3) a DIRTY pull request is told to rebase, which `orderFor` says. Off: ahead is the lower number, and a hold is never looked at again.
  */
-function ordersWithin(group: Compared[], { recheck }: { recheck: boolean }) {
-  const ascending = [...group].sort((a, b) => rankOf(a, { recheck }) - rankOf(b, { recheck }) || Number(a.pr.number) - Number(b.pr.number));
+function ordersWithin(group: Compared[], { recheck }: RecheckFlag) {
+  const ascending = group.toSorted((a, b) => rankOf(a, { recheck }) - rankOf(b, { recheck }) || Number(a.pr.number) - Number(b.pr.number));
   return ascending.flatMap((later, index) => sequenceOrdersFor(later, ascending.slice(0, index), { recheck }));
 }
 
-function sequenceOrdersFor(later: Compared, earlier: Compared[], { recheck }: { recheck: boolean }) {
+function sequenceOrdersFor(later: Compared, earlier: Compared[], { recheck }: RecheckFlag) {
   const overlaps = earlier.map((ahead) => overlapOf(ahead, later)).filter((o) => o !== null);
   const unsequenced = (overlaps as Overlap[]).filter((o) => !sequencedBehind(later.pr, o.ahead.pr));
   const released = recheck ? earlier.filter((ahead) => overlapOf(ahead, later) === null && sequencedBehind(later.pr, ahead.pr)) : [];
@@ -97,7 +94,7 @@ function sequenceOrdersFor(later: Compared, earlier: Compared[], { recheck }: { 
  * @param options the one choice this pass makes
  * @param options.recheck whether `RECHECK_FLAG` is on
  */
-const rankOf = (entry: Compared, { recheck }: { recheck: boolean }) => (recheck && approvedAndGreen(entry.pr) ? 0 : 1);
+const rankOf = (entry: Compared, { recheck }: RecheckFlag) => (recheck && isApprovedAndGreen(entry.pr) ? 0 : 1);
 
 /**
  * GitHub's approval, and the gate's own "can go first" reading of this pull request (`mergeCandidates`: not a draft, not held, its checks
@@ -105,12 +102,12 @@ const rankOf = (entry: Compared, { recheck }: { recheck: boolean }) => (recheck 
  *
  * @param pr the pull request
  */
-function approvedAndGreen(pr: any): boolean {
+function isApprovedAndGreen(pr: any): boolean {
   return reviewStateOf(pr).code === REVIEW_STATE.APPROVED && mergeCandidates([pr]).length === 1;
 }
 
 function overlapOf(ahead: Compared, later: Compared): Overlap | null {
-  const shared = [...later.files].filter((path) => ahead.files.has(path)).sort();
+  const shared = [...later.files].filter((path) => ahead.files.has(path)).toSorted(compareCodeUnits);
   return shared.length === 0 ? null : { ahead, shared };
 }
 
@@ -134,7 +131,7 @@ function sequencedBehind(pr: any, ahead: any) {
  * @param options the sequencing's options
  * @param options.recheck a DIRTY pull request is told to rebase NOW, not to hold, and an approved one ahead of it is named as such
  */
-function orderFor(pr: any, overlaps: Overlap[], { recheck }: { recheck: boolean }) {
+function orderFor(pr: any, overlaps: Overlap[], { recheck }: RecheckFlag) {
   const { session: labelled, source } = ownerOfPr(pr);
   const owner = ownerFlagsOf(source);
   const session = owner.unowned ? NO_OWNER_SESSION : labelled;
@@ -198,8 +195,8 @@ const keyPart = ({ ahead, shared }: Overlap) => `${ahead.pr.number}:${shared.joi
  * @param options.recheck whether `RECHECK_FLAG` is on
  * @param options.dirty whether GitHub reports the pull request `DIRTY`
  */
-function whatItSays(pr: any, overlaps: Overlap[], { recheck, dirty }: { recheck: boolean; dirty: boolean }) {
-  const why = (ahead: any) => (recheck && approvedAndGreen(ahead) !== approvedAndGreen(pr) ? "approved and green, so it goes first" : "opened first");
+function whatItSays(pr: any, overlaps: Overlap[], { recheck, dirty }: WhatItSaysOptions) {
+  const why = (ahead: any) => (recheck && isApprovedAndGreen(ahead) !== isApprovedAndGreen(pr) ? "approved and green, so it goes first" : "opened first");
   const lines = overlaps.map(({ ahead, shared }) => `  ${subjectMention(ahead.pr)}, which is ahead of it (${why(ahead.pr)}), on ${shared.map((p) => `\`${p}\``).join(", ")}`);
   return `${subjectMention(pr)} changes files that ${overlaps.length === 1 ? "another open pull request also changes" : `${overlaps.length} open pull requests also change`}:\n${lines.join("\n")}\n`
     + (dirty ? "" : "Whichever merges second conflicts with the first, and today nothing says so until GitHub reports `DIRTY`, after the first has merged. ");
@@ -219,7 +216,7 @@ function rebaseNow(pr: any, overlaps: Overlap[]) {
     + `Resolve ${files} as you go, the files it shares with ${ahead}.`;
 }
 
-function ownerSentence(pr: any, { unowned, byBot, byChairman, ownerGone }: { unowned: boolean; byBot: boolean; byChairman: boolean; ownerGone: boolean; }) {
+function ownerSentence(pr: any, { unowned, byBot, byChairman, ownerGone }: OwnerFlags) {
   if (byBot) return "A dependency bot opened it and no session works such a pull request, so the sequencing is yours (#4624).";
   if (byChairman) return "The chairman opened it and no session works it, so the sequencing is yours (agent-org#950).";
   if (ownerGone) return `Its \`${SESSION_PREFIX}\` label names \`${sessionOf(pr)}\`, which has ENDED, and the row it closed is closed, so the sequencing is yours to route: re-lane it (\`${SESSION_PREFIX}<name>\` on the PR), or close it (#4644).`;

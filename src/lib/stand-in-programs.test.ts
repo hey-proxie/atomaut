@@ -4,16 +4,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { promisify } from "node:util";
-import { answeringPrograms, answeringProgramsSync, childProcessNow as childProcess, type StandIn } from "./stand-in-programs.test.support.ts";
+import { answeringPrograms, answeringProgramsSync, childProcessNow as childProcess } from "./stand-in-programs.test.support.ts";
+import type { StandIn } from "./stand-in-programs.test.support.types.ts";
 
 const says = (stdout: string): StandIn => () => ({ stdout });
 const asked = () => childProcess.execFileSync("gh", ["api", "x"], { encoding: "utf8" });
+const nobody: StandIn = () => undefined;
+const echo: StandIn = ({ file, args, input, cwd }) => ({ stdout: `${file} ${args.join(" ")} [${input}] ${cwd}` });
 
 test("a program nobody answered fails the run, naming what was asked, even when the code swallowed the failure", async () => {
-  const nobody: StandIn = () => undefined;
   assert.throws(() => answeringProgramsSync(nobody, () => childProcess.spawnSync("gh", ["api", "x"])), /no stand-in answered: gh api x/);
   await assert.rejects(answeringPrograms(nobody, async () => {
-    await promisify(childProcess.execFile)("herdr", ["status"]).catch(() => "swallowed");
+    await Promise.allSettled([promisify(childProcess.execFile)("herdr", ["status"])]);
   }), /no stand-in answered: herdr status/);
 });
 
@@ -27,7 +29,6 @@ test("a stand-in inside another replaces it, and the one before is back when it 
 });
 
 test("synchronous and asynchronous calls are both answered, by the program's base name, arguments, input and directory", async () => {
-  const echo: StandIn = ({ file, args, input, cwd }) => ({ stdout: `${file} ${args.join(" ")} [${input}] ${cwd}` });
   await answeringPrograms(echo, async () => {
     assert.equal(childProcess.execFileSync("/usr/bin/gh", ["a"], { encoding: "utf8", input: "in", cwd: "/tmp" }), "gh a [in] /tmp");
     assert.equal(childProcess.spawnSync("herdr", ["b"], { encoding: "utf8", cwd: "/" }).stdout, "herdr b [] /");

@@ -10,7 +10,8 @@ import { eventsOfOtlpLogs } from "../trace/otel-receiver.ts";
 import { appendToStore, costOf, eventsOfTranscript, measureCompactions, NO_USAGE_RECORD, openStore, readStore, repriceEvents, SUMMARY_MATCH_MS, withCompactionUsage } from "../trace/store.ts";
 import type { SummaryRequest, TraceEvent } from "../trace/store.ts";
 import { ingestTranscripts } from "../trace/trace.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import type { AggregateEventsOptions, CompactionEventOptions, TurnEventOptions, TurnUsageCounts } from "./trace-compaction-spend.types.ts";
 
 const ROW_REPO = "a11ign/a11ign";
 const SESSION_ID = "d932fffc-b627-42b0-bb1a-5a69060624ef";
@@ -21,7 +22,7 @@ const lines = (records: object[]) => `${records.map((record) => JSON.stringify(r
 const near = (actual: unknown, expected: number) => assert.ok(Math.abs(actual as number - expected) < 1e-9, `${actual} is not ${expected}`);
 
 const order = { type: "user", timestamp: stamp(0), message: { role: "user", content: "<pasted_content id=\"a\">You are `worker-agent-org-478`. Row #478.</pasted_content id=\"a\">" } };
-const turn = (id: string, seconds: number, usage: { input: number; output: number; read: number; write: number; }) => ({
+const turn = (id: string, seconds: number, usage: TurnUsageCounts) => ({
   type: "assistant", timestamp: stamp(seconds), isSidechain: false,
   message: { id, model: "claude-sonnet-5-5", role: "assistant", content: [{ type: "text", text: "ok" }],
     usage: { input_tokens: usage.input, output_tokens: usage.output, cache_read_input_tokens: usage.read, cache_creation_input_tokens: usage.write } },
@@ -37,7 +38,7 @@ const BEFORE = turn("m-before", 5, { input: 2, output: 70, read: 8890, write: 13
 const AFTER = turn("m-after", 40, { input: 1000, output: 100, read: 50_000, write: 0 });
 const ONE_COMPACTION = lines([order, BEFORE, boundary(21.465), summary(21.464), AFTER]);
 
-const read = (text: string) => eventsOfTranscript({ text, file: FILE, ledger: [], rowRepo: ROW_REPO }).events;
+const read = () => eventsOfTranscript({ text: ONE_COMPACTION, file: FILE, ledger: [], rowRepo: ROW_REPO }).events;
 const compactionsOf = (events: TraceEvent[]) => events.filter((event) => event.kind === "compaction");
 
 /**
@@ -53,18 +54,18 @@ const REQUEST = {
 const REQUEST_COST = (199.8 + 323 + 224.15 + 14) / 1e6;
 
 test("a compaction with a readable summary usage stores its tokens, its model and a priced costUsd", () => {
-  const [made] = measureCompactions(compactionsOf(read(ONE_COMPACTION)), [REQUEST]);
+  const [made] = measureCompactions(compactionsOf(read()), [REQUEST]);
   assert.equal(made.kind, "compaction");
   assert.deepEqual(made.tokens, { input: 1998, output: 646, cacheRead: 22415, cacheWrite5m: 0, cacheWrite1h: 70 });
   assert.equal(made.model, "claude-haiku-5-5");
   near(made.costUsd, REQUEST_COST);
   assert.equal(made.costUsd, costOf("claude-haiku-5-5", made.tokens as NonNullable<typeof made.tokens>), "priced by costOf, as a turn is");
   assert.equal(made.unmeasured, undefined, "a measured compaction carries no unmeasured marker");
-  assert.equal(made.id, compactionsOf(read(ONE_COMPACTION))[0].id, "the same event, corrected: it replaces the stored one and adds none");
+  assert.equal(made.id, compactionsOf(read())[0].id, "the same event, corrected: it replaces the stored one and adds none");
 });
 
 test("NEGATIVE CONTROL: a compaction with no usage record stores costUsd null and the unmeasured marker, not 0", () => {
-  const [bare] = compactionsOf(read(ONE_COMPACTION));
+  const [bare] = compactionsOf(read());
   assert.equal(bare.costUsd, null);
   assert.equal(bare.unmeasured, NO_USAGE_RECORD);
   assert.equal(bare.tokens, undefined, "no tokens are invented for a call nobody recorded");
@@ -79,20 +80,20 @@ test("NEGATIVE CONTROL: a compaction with no usage record stores costUsd null an
 });
 
 test("a compaction whose model has no price is costUsd null with its tokens kept, never 0", () => {
-  const [made] = measureCompactions(compactionsOf(read(ONE_COMPACTION)), [{ ...REQUEST, model: "claude-unpriced-9" } as never]);
+  const [made] = measureCompactions(compactionsOf(read()), [{ ...REQUEST, model: "claude-unpriced-9" } as never]);
   assert.equal(made.costUsd, null);
   assert.equal(made.tokens?.output, 646);
   assert.equal(made.unmeasured, undefined, "the usage was read; only the price is missing");
-  const [nameless] = measureCompactions(compactionsOf(read(ONE_COMPACTION)), [{ ...REQUEST, model: null } as never]);
+  const [nameless] = measureCompactions(compactionsOf(read()), [{ ...REQUEST, model: null } as never]);
   assert.equal(nameless.costUsd, null, "a request that names no model cannot be priced either: null, not 0");
   assert.equal(nameless.tokens?.output, 646);
   assert.equal(nameless.model, undefined, "and no model is guessed for it");
 });
 
 test("a transcript with one compaction gives one compaction event and no new turn", () => {
-  const events = read(ONE_COMPACTION);
+  const events = read();
   assert.equal(compactionsOf(events).length, 1);
-  const turnIds = events.filter((event) => event.kind === "turn").map((event) => event.id).sort();
+  const turnIds = events.filter((event) => event.kind === "turn").map((event) => event.id);
   assert.equal(turnIds.length, 2, "the two messages the transcript holds, and not a third for the summary call");
   const after = withCompactionUsage(events, [REQUEST]);
   assert.equal(after.length, events.length, "joining the request adds no event");
@@ -102,9 +103,9 @@ test("a transcript with one compaction gives one compaction event and no new tur
 });
 
 test("a compaction stored unmeasured is CORRECTED when its request arrives later, and not appended again while it has none", () => {
-  const dir = tmpDir("compaction-late-");
-  const store = openStore(join(dir, "events.ndjson"));
-  const first = read(ONE_COMPACTION);
+  const directory = temporaryDirectory("compaction-late-");
+  const store = openStore(join(directory, "events.ndjson"));
+  const first = read();
   appendToStore(store, first);
   assert.equal(compactionsOf(readStore(store.path))[0].unmeasured, NO_USAGE_RECORD);
   assert.deepEqual(withCompactionUsage([], store.events), [], "no request in the store: nothing to correct");
@@ -120,11 +121,11 @@ test("a compaction stored unmeasured is CORRECTED when its request arrives later
 });
 
 test("THE INGEST joins them: a transcript read beside a store that holds the request stores the compaction measured", () => {
-  const dir = tmpDir("compaction-ingest-");
-  const root = join(dir, "projects");
+  const directory = temporaryDirectory("compaction-ingest-");
+  const root = join(directory, "projects");
   mkdirSync(join(root, "-probe"), { recursive: true });
   writeFileSync(join(root, "-probe", `${SESSION_ID}.jsonl`), ONE_COMPACTION);
-  const storePath = join(dir, "events.ndjson");
+  const storePath = join(directory, "events.ndjson");
   writeFileSync(storePath, `${JSON.stringify(REQUEST)}\n`);
   ingestTranscripts({ root, since: 0, ledger: [], rowRepo: ROW_REPO, storePath, now: T0 + 3_600_000 });
   const stored = readStore(storePath);
@@ -136,18 +137,23 @@ test("THE INGEST joins them: a transcript read beside a store that holds the req
 });
 
 test("a measured compaction is repriced at read like a turn, and an unmeasured one stays as stored", () => {
-  const [made] = measureCompactions(compactionsOf(read(ONE_COMPACTION)), [REQUEST]);
-  const [again, bare] = repriceEvents([{ ...made, costUsd: 99 }, ...compactionsOf(read(ONE_COMPACTION))]);
+  const [made] = measureCompactions(compactionsOf(read()), [REQUEST]);
+  const [again, bare] = repriceEvents([{ ...made, costUsd: 99 }, ...compactionsOf(read())]);
   near(again.costUsd, REQUEST_COST);
   assert.equal(bare.costUsd, null);
 });
 
+/**
+ * An OTLP log record of one `claude_code.api_request`, tagged with the given `query_source`.
+ * @param querySource the query source the request is tagged with, such as `compact`
+ */
+const record = (querySource: string) => ({ resourceLogs: [{ resource: { attributes: [{ key: "org.role", value: { stringValue: "worker-agent-org-478-probe" } }] }, scopeLogs: [{ logRecords: [{
+  body: { stringValue: "claude_code.api_request" }, timeUnixNano: String(BigInt(T0 + 21_459) * 1_000_000n),
+  attributes: [{ key: "request_id", value: { stringValue: `req_${querySource}` } }, { key: "session.id", value: { stringValue: SESSION_ID } }, { key: "model", value: { stringValue: "claude-haiku-5-5" } },
+    { key: "query_source", value: { stringValue: querySource } }, { key: "input_tokens", value: { intValue: "1998" } }, { key: "output_tokens", value: { intValue: "646" } }],
+}] }] }] });
+
 test("THE RECEIVER keeps query_source, the one field that tells a compaction's call from a turn's", () => {
-  const record = (querySource: string) => ({ resourceLogs: [{ resource: { attributes: [{ key: "org.role", value: { stringValue: "worker-agent-org-478-probe" } }] }, scopeLogs: [{ logRecords: [{
-    body: { stringValue: "claude_code.api_request" }, timeUnixNano: String(BigInt(T0 + 21_459) * 1_000_000n),
-    attributes: [{ key: "request_id", value: { stringValue: `req_${querySource}` } }, { key: "session.id", value: { stringValue: SESSION_ID } }, { key: "model", value: { stringValue: "claude-haiku-5-5" } },
-      { key: "query_source", value: { stringValue: querySource } }, { key: "input_tokens", value: { intValue: "1998" } }, { key: "output_tokens", value: { intValue: "646" } }],
-  }] }] }] });
   assert.equal(eventsOfOtlpLogs(record("compact")).events[0].querySource, "compact");
   assert.equal(eventsOfOtlpLogs(record("repl_main_thread")).events[0].querySource, "repl_main_thread");
   const none = record("x");
@@ -157,11 +163,11 @@ test("THE RECEIVER keeps query_source, the one field that tells a compaction's c
 
 const WEEK = Date.parse("2026-10-05T00:00:00Z");
 const NOW = Date.parse("2026-10-11T00:00:00Z");
-const turnEvent = (id: string, at: number, { session, tokens }: { session: string; tokens: NonNullable<TraceEvent["tokens"]>; }) => ({
+const turnEvent = (id: string, at: number, { session, tokens }: TurnEventOptions) => ({
   id, kind: "turn", source: "transcript", at, session, row: null, pr: null, repo: null, cause: null, causeKey: null, wakeId: null, model: "claude-sonnet-5-5", tokens,
   costUsd: costOf("claude-sonnet-5-5", tokens), sidechain: false,
 }) as TraceEvent;
-const compactionEvent = (id: string, at: number, { session, extra = {} }: { session: string; extra?: Partial<TraceEvent>; }) => ({
+const compactionEvent = (id: string, at: number, { session, extra = {} }: CompactionEventOptions) => ({
   id, kind: "compaction", source: "transcript", at, session, row: null, pr: null, repo: null, cause: null, causeKey: null, wakeId: null, costUsd: null, unmeasured: NO_USAGE_RECORD, ...extra,
 }) as TraceEvent;
 
@@ -171,7 +177,7 @@ const AGGREGATE_AT = Date.parse("2026-10-08T12:00:00Z");
  * @param options the settings for the week's events
  * @param options.measured whether the first compaction carries the usage of its summary call
  */
-const AGGREGATE_EVENTS = ({ measured }: { measured: boolean }) => {
+const AGGREGATE_EVENTS = ({ measured }: AggregateEventsOptions) => {
   const tokens = { input: 1998, output: 646, cacheRead: 22415, cacheWrite5m: 0, cacheWrite1h: 70 };
   return [
     turnEvent("t-a", AGGREGATE_AT + 60_000, { session: "worker-1", tokens: { input: 1000, output: 100, cacheRead: 50_000, cacheWrite5m: 0, cacheWrite1h: 0 } }),

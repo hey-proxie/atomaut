@@ -21,18 +21,13 @@ import { main as record } from "./ledger/record.ts";
 import { main as reply } from "./replies/reply-cli.ts";
 import { main as queue } from "./session-queue.ts";
 import { main as watch } from "./watch/watch-list.ts";
+import type { CommandOutcome, ExitCodeError, ExitOutcome, Host, Restore, StreamedCommand, TicketHostOptions, TrapExit, Work } from "./ticket-host-commands.types.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "ticket-host-commands-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
-let made = 0;
+const directoryCounter = { count: 0 };
 
 const DECOY = { messaging: { provider: "telegram", tokenFile: "~/.config/agent-org/decoy-token", chairmanFile: "~/.config/agent-org/decoy-chairman" } };
-
-/** What one command printed and the code it returned. */
-type Ran = { code: number; out: string; err: string };
-
-/** A host on disk: the directory commands run from (holding the decoy project), the host file, and the `HOME` of the commands. */
-type Host = { cwd: string; hostPath: string; home: string; env: Record<string, string | undefined> };
 
 /** A host with a project: its host file declares a primary project, and the project's own `project.json` under `cwd` holds `messaging`. */
 function projectHost(messaging: unknown): Host {
@@ -46,14 +41,14 @@ function projectHost(messaging: unknown): Host {
  * A ticket-only host whose `tickets.messaging` is `messaging` (none when undefined), run from a directory holding the decoy. `named` puts the host file in `$ATOMAUT_HOST`; otherwise
  * the pointer file `<home>/.atomaut/host-file` names it, as onboarding records it.
  */
-function ticketHost(messaging: unknown, { named }: { named: boolean } = { named: true }): Host {
-  const dir = freshDirectory();
-  const cwd = join(dir, "cwd");
-  const home = join(dir, "home");
+function ticketHost(messaging: unknown, { named = true }: TicketHostOptions = {}): Host {
+  const directory = freshDirectory();
+  const cwd = join(directory, "cwd");
+  const home = join(directory, "home");
   mkdirSync(join(cwd, ".agent-org"), { recursive: true });
   mkdirSync(join(home, ".atomaut"), { recursive: true });
   writeFileSync(join(cwd, ".agent-org", "project.json"), JSON.stringify(DECOY));
-  const hostPath = join(dir, "host.json");
+  const hostPath = join(directory, "host.json");
   writeFileSync(hostPath, JSON.stringify({ clones: {}, tickets: { port: 4899, ...(messaging === undefined ? {} : { messaging }) } }));
   if (!named) writeFileSync(join(home, ".atomaut", "host-file"), hostPath);
   return { cwd, hostPath, home, env: named ? { ATOMAUT_HOST: hostPath } : {} };
@@ -61,17 +56,17 @@ function ticketHost(messaging: unknown, { named }: { named: boolean } = { named:
 
 /** A new directory in the scratch directory. */
 function freshDirectory(): string {
-  const dir = join(scratch, `case-${made++}`);
-  mkdirSync(dir);
-  return dir;
+  const directory = join(scratch, `case-${directoryCounter.count++}`);
+  mkdirSync(directory);
+  return directory;
 }
 
 /** Runs `command` over the streams it prints on. */
-async function ran(command: (streams: { out: (line: string) => void; err: (line: string) => void }) => Promise<number>): Promise<Ran> {
+async function ran(command: StreamedCommand): Promise<CommandOutcome> {
   const out: string[] = [];
-  const err: string[] = [];
-  const code = await command({ out: (line) => out.push(line), err: (line) => err.push(line) });
-  return { code, out: out.join("\n"), err: err.join("\n") };
+  const error: string[] = [];
+  const code = await command({ out: (line) => { out.push(line); }, err: (line) => { error.push(line); } });
+  return { code, out: out.join("\n"), err: error.join("\n") };
 }
 
 test("messagingSiteOf finds a ticket-only host through hostFilePath", () => {
@@ -144,9 +139,9 @@ test("messaging:pair with an empty --root reads the current directory's project"
   assert.match(empty.out, PROJECT_OFF);
 });
 
-/** Runs `work` with `dir` as the current directory, and puts the old one back. */
-async function inDirectory<T>(dir: string, work: () => Promise<T>): Promise<T> {
-  const leave = enter(dir);
+/** Runs `work` with `directory` as the current directory, and puts the old one back. */
+async function inDirectory<T>(directory: string, work: Work<T>): Promise<T> {
+  const leave = enter(directory);
   try {
     return await work();
   } finally {
@@ -154,10 +149,10 @@ async function inDirectory<T>(dir: string, work: () => Promise<T>): Promise<T> {
   }
 }
 
-/** Makes `dir` the current directory; returns what goes back. */
-function enter(dir: string): () => void {
+/** Makes `directory` the current directory; returns what goes back. */
+function enter(directory: string): Restore {
   const before = process.cwd();
-  process.chdir(dir);
+  process.chdir(directory);
   return () => process.chdir(before);
 }
 
@@ -205,20 +200,20 @@ test("chairman:reply finds a ticket-only host without ATOMAUT_HOST", async () =>
 });
 
 /** Runs `delivery` and says the code it exited with (undefined when it did not) and what it wrote to stderr. */
-async function exitOf(delivery: () => Promise<unknown>): Promise<{ code: number | undefined; stderr: string }> {
+async function exitOf(delivery: Work<unknown>): Promise<ExitOutcome> {
   const trap = trapExit();
   try {
     await delivery();
     return { code: undefined, stderr: trap.stderr() };
   } catch (error) {
-    return { code: (error as { code?: number }).code, stderr: trap.stderr() };
+    return { code: (error as ExitCodeError).code, stderr: trap.stderr() };
   } finally {
     trap.restore();
   }
 }
 
 /** Replaces `process.exit` with a throw of the code it was given and `process.stderr.write` with a capture; says what was captured and puts both back. */
-function trapExit(): { stderr: () => string; restore: () => void } {
+function trapExit(): TrapExit {
   const exit = process.exit;
   const write = process.stderr.write;
   let captured = "";

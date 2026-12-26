@@ -3,10 +3,9 @@
  * What a pass over the compile cache has found so far (HEY-320).
  * @module
  */
-import { NOTHING, plus, type Figure } from "./figures.ts";
-
-/** What became of an entry: taken by this run, still there, or still there until the person allows the pile to go. */
-export type Fate = "removed" | "left" | "waiting";
+import { NOTHING, plus } from "./figures.ts";
+import type { Figure } from "./figures.types.ts";
+import type { Fate } from "./tally.types.ts";
 
 export class Tally {
   readonly #figures: Record<Fate, Figure> = { removed: NOTHING, left: NOTHING, waiting: NOTHING };

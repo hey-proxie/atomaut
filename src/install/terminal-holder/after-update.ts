@@ -7,8 +7,9 @@
  * What it says goes to `warn` and is never returned: a returned line restarts the tool's services, and a port another program holds would do that at every update.
  * @module
  */
-import { restartFreedTerminal, ServiceRefusal, unitFor, type ServiceDeps, type Unit } from "../service.ts";
+import { restartFreedTerminal, ServiceRefusal, unitFor, type ServiceDependencies, type Unit } from "../service.ts";
 import { attempt } from "../../lib/attempt.ts";
+import type { WarnLine } from "../service/index.types.ts";
 
 /**
  * Ends the older copy that holds the terminal's port on `services`, and starts the unit again (`restartFreedTerminal`). A holder it does not end is said, and the unit is left as it is.
@@ -16,9 +17,9 @@ import { attempt } from "../../lib/attempt.ts";
  * @param services the machine
  * @param warn where the lines go
  */
-export function replaceOldTerminal(services: ServiceDeps, warn: (line: string) => void): void {
+export function replaceOldTerminal(services: ServiceDependencies, warn: WarnLine): void {
   const { portHost } = services;
-  if (services.platform !== "linux" || portHost === undefined) return;
+  if (portHost === undefined || services.platform !== "linux") return;
   const done = attempt(() => {
     const unit = registeredTerminal(services);
     if (unit === null || !isToRun(unit, services)) return;
@@ -28,18 +29,18 @@ export function replaceOldTerminal(services: ServiceDeps, warn: (line: string) =
 }
 
 /** The terminal's unit when `services` has it registered and it has something to run, else null. */
-function registeredTerminal(services: ServiceDeps): Unit | null {
+function registeredTerminal(services: ServiceDependencies): Unit | null {
   try {
     const unit = unitFor("terminal", services);
     return services.exists(unit.path) && unit.unrunnable === undefined ? unit : null;
-  } catch (err) {
-    if (err instanceof ServiceRefusal) return null;
-    throw err;
+  } catch (error) {
+    if (error instanceof ServiceRefusal) return null;
+    throw error;
   }
 }
 
 /** Whether `services` says `unit` is to run: enabled, and not stopped. */
-function isToRun(unit: Unit, services: ServiceDeps): boolean {
+function isToRun(unit: Unit, services: ServiceDependencies): boolean {
   const answer = (question: "is-enabled" | "is-active") => services.run("systemctl", ["--user", question, unit.id]).stdout.trim();
   return answer("is-enabled") === "enabled" && answer("is-active") !== "inactive";
 }

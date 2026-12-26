@@ -12,6 +12,7 @@ import { createLedger } from "../ledger/ledger.ts";
 import { WATCHED, runWatch } from "../watch.ts";
 import { activeWatches, createWatchList } from "../watch/watch-list.ts";
 import { observeWatched } from "./watched.ts";
+import type { Clock, LedgerOptions, NextNumber } from "./watched.types.ts";
 
 const TRACKER = "a11ign/a11ign";
 /** The ref of a message the ledger took in from the chairman. */
@@ -19,13 +20,18 @@ const MESSAGE = "45";
 
 const scratch = mkdtempSync(join(tmpdir(), "messaging-watch-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
-let nextFile = 0;
+/** Counts up from one, for the file name of each scratch ledger. */
+function countingFromOne(): NextNumber {
+  let count = 0;
+  return () => { count += 1; return count; };
+}
+const nextFile = countingFromOne();
 
-let clock = Date.parse("2026-10-04T12:00:00Z");
+const clock = { at: Date.parse("2026-10-04T12:00:00Z") };
 const MINUTE = 60_000;
-const now = () => clock;
+const now = () => clock.at;
 /** A tick is two minutes of the clock, as the unit runs. */
-const advance = () => { clock += 2 * MINUTE; };
+const advance = () => { clock.at += 2 * MINUTE; };
 
 /**
  * Watches each `[kind, id]` from the chairman's message, in order.
@@ -55,11 +61,14 @@ function setup(states: Record<string, string>) {
  * @param options the choices for the ledger
  * @param options.holdsMessage whether the ledger already holds the chairman's message, true by default
  */
-function freshLedger(now: () => number, { holdsMessage = true }: { holdsMessage?: boolean; } = {}) {
-  const ledger = createLedger({ path: join(scratch, `ledger-${nextFile += 1}.jsonl`), now });
+function freshLedger(now: Clock, { holdsMessage = true }: LedgerOptions = {}) {
+  const ledger = createLedger({ path: join(scratch, `ledger-${nextFile()}.jsonl`), now });
   if (holdsMessage) ledger.append({ direction: "in", origin: "converse", messageRef: MESSAGE, updateId: 1 });
   return ledger;
 }
+
+/** A read this test never makes: it throws if asked. */
+const unused = async () => { throw new Error("not a read this test makes"); };
 
 /**
  * The vocabulary's readers over a table of states, keyed `row:<n>`, `pr:<n>`, `run:<n>`, `unit:<name>`. A thing not in the table THROWS, as a reader that cannot
@@ -73,7 +82,6 @@ function world(states: Record<string, string>) {
     if (states[thing] === undefined) throw new Error(`HTTP 404: no ${thing}`);
     return states[thing];
   };
-  const unused = async () => { throw new Error("not a read this test makes"); };
   const readers = {
     issue: async (number: number) => ({ number, state: read(`row:${number}`), labels: ([]) }),
     pr: async (number: number) => ({ number, state: read(`pr:${number}`), review: "none" }),
@@ -87,7 +95,8 @@ function world(states: Record<string, string>) {
 describe("(1) a watched pull request changing state yields ONE event", () => {
   test("add a PR, move it, and the next tick sends one line carrying the new state and a link", async () => {
     const { fixture, provider, watches, tick } = setup({ "pr:3333": "open" });
-    assert.equal((await watches.add({ kind: "pr", id: "3333", ref: MESSAGE })).outcome, "done");
+    const added = await watches.add({ kind: "pr", id: "3333", ref: MESSAGE });
+    assert.equal(added.outcome, "done");
     fixture.states["pr:3333"] = "closed";
     const result = await tick();
     assert.deepEqual(result.decisions, [{ key: "watch:pr:3333", action: "sent" }]);
@@ -103,7 +112,7 @@ describe("(1) a watched pull request changing state yields ONE event", () => {
     const { events, cannotAsk } = await observeWatched({ lines: ledger.read(), readers: fixture.readers, now, repo: TRACKER });
     assert.deepEqual(cannotAsk, []);
     const event = normalizeEvent(events[0]);
-    assert.deepEqual([event.key, event.kind, event.state, event.text, event.resolved, event.firstSeenAt], ["watch:row:3418", "watch", "closed", "Row #3418: now closed", false, clock]);
+    assert.deepEqual([event.key, event.kind, event.state, event.text, event.resolved, event.firstSeenAt], ["watch:row:3418", "watch", "closed", "Row #3418: now closed", false, clock.at]);
   });
 
   test("each further change is its own line: open, then closed, then merged would be three, here a unit going active, failed, active is three", async () => {
@@ -122,7 +131,10 @@ describe("(2) no change yields none", () => {
     const { fixture, provider, watches, tick } = setup({ "pr:3333": "open" });
     await watches.add({ kind: "pr", id: "3333", ref: MESSAGE });
     fixture.asked.length = 0;
-    for (let i = 0; i < 3; i += 1) assert.deepEqual((await tick()).decisions, []);
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const result = await tick();
+      assert.deepEqual(result.decisions, []);
+    }
     assert.equal(provider.sent.length, 0);
     assert.deepEqual(fixture.asked, ["pr:3333", "pr:3333", "pr:3333"], "an empty answer from a source that never asked would pass; this one asked");
   });
@@ -150,7 +162,7 @@ describe("(3) reaching a final state yields one final event, and the watch is go
     assert.equal(watches.list().length, 1, "listed while it is open");
     fixture.states["pr:3333"] = "merged";
     await tick();
-    assert.deepEqual(provider.sent.map(({ text }) => text.split("\n")[0]), ["PR #3333: now merged"]);
+    assert.deepEqual(provider.sent.map(({ text }) => text.split("\n", 1)[0]), ["PR #3333: now merged"]);
     assert.deepEqual(watches.list(), [], "gone from list once its final state was told");
     fixture.asked.length = 0;
     await tick();
@@ -168,7 +180,7 @@ describe("(3) reaching a final state yields one final event, and the watch is go
     assert.equal(provider.sent.length, 0);
     assert.equal(watches.list().length, 1, "observed but not told: still watched");
     await tick();
-    assert.deepEqual(provider.sent.map(({ text }) => text.split("\n")[0]), ["Row #3418: now closed"]);
+    assert.deepEqual(provider.sent.map(({ text }) => text.split("\n", 1)[0]), ["Row #3418: now closed"]);
     assert.deepEqual(watches.list(), []);
   });
 
@@ -188,7 +200,8 @@ describe("(3) reaching a final state yields one final event, and the watch is go
     await watches.add({ kind: "pr", id: "1", ref: MESSAGE });
     fixture.states["pr:1"] = "merged";
     await tick();
-    assert.equal((await watches.add({ kind: "pr", id: "1", ref: MESSAGE })).outcome, "refused");
+    const again = await watches.add({ kind: "pr", id: "1", ref: MESSAGE });
+    assert.equal(again.outcome, "refused");
   });
 });
 
@@ -200,12 +213,12 @@ describe("a thing that cannot be read is cannot-ask: it stays watched and the ot
     delete fixture.states["pr:1"];
     fixture.states["pr:2"] = "closed";
     const logged: string[] = ([]);
-    const { events, cannotAsk } = await observeWatched({ lines: ledger.read(), readers: fixture.readers, now, repo: TRACKER, log: (line) => logged.push(line) });
+    const { events, cannotAsk } = await observeWatched({ lines: ledger.read(), readers: fixture.readers, now, repo: TRACKER, log: (line) => { logged.push(line); } });
     assert.deepEqual(events.map(({ key }) => key), ["watch:pr:2"], "the control: the readable one is told");
     assert.deepEqual(cannotAsk.map(({ source }) => source), ["watch:pr:1"]);
     assert.match(cannotAsk[0].reason, /404/);
     assert.match(logged[0], /cannot-ask watch:pr:1/);
-    assert.deepEqual(activeWatches(ledger.read()).map(({ thing }) => thing).sort(), ["pr:1", "pr:2"], "neither was dropped");
+    assert.deepEqual(activeWatches(ledger.read()).map(({ thing }) => thing).toSorted((a, b) => a.localeCompare(b)), ["pr:1", "pr:2"], "neither was dropped");
   });
 });
 

@@ -5,7 +5,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MERGED_READ_ATTEMPTS, readWithRetry, retryTransientOn } from "./close-rows-sweep.ts";
+import { MERGED_READ_ATTEMPTS, readWithRetry, isRetryTransientOn } from "./close-rows-sweep.ts";
 
 /**
  * A read that answers `answers` in order (an Error throws, anything else returns); the last answer repeats. Counts its calls.
@@ -16,7 +16,7 @@ function sequenced(answers: (unknown | Error)[]) {
   const read = () => {
     const answer = answers[Math.min(calls, answers.length - 1)];
     calls += 1;
-    if (answer instanceof Error) throw answer;
+    if (Error.isError(answer)) throw answer;
     return answer;
   };
   return { read, calls: () => calls };
@@ -25,7 +25,7 @@ function sequenced(answers: (unknown | Error)[]) {
 test("done-when 1, unit: a 502 on the first read and a list on the second returns the list, after one wait", () => {
   const { read, calls } = sequenced([new Error("Command failed: gh api graphql\ngh: HTTP 502"), ["PR 5214"]]);
   const pauses: number[] = [];
-  assert.deepEqual(readWithRetry(read, (ms) => pauses.push(ms)), ["PR 5214"]);
+  assert.deepEqual(readWithRetry(read, (ms) => { pauses.push(ms); }), ["PR 5214"]);
   assert.equal(calls(), 2, "read again once");
   assert.deepEqual(pauses, [1000], "one wait, before the second attempt");
 });
@@ -34,7 +34,7 @@ test("done-when 2, unit: a read that answers 502 on every attempt is tried MERGE
   assert.equal(MERGED_READ_ATTEMPTS, 3, "the cap the row names");
   const { read, calls } = sequenced([new Error("gh: HTTP 502")]);
   const pauses: number[] = [];
-  assert.throws(() => readWithRetry(read, (ms) => pauses.push(ms)), (error: Error) => {
+  assert.throws(() => readWithRetry(read, (ms) => { pauses.push(ms); }), (error: Error) => {
     assert.match(error.message, /^all 3 attempts failed, the last with: gh: HTTP 502$/);
     return true;
   });
@@ -46,7 +46,7 @@ test("the 4xx clause, unit: a 404 is thrown on its first attempt, unchanged, and
   const refusal = new Error("Command failed: gh api graphql\ngh: HTTP 404 (Not Found)");
   const { read, calls } = sequenced([refusal, ["never reached"]]);
   const pauses: number[] = [];
-  assert.throws(() => readWithRetry(read, (ms) => pauses.push(ms)), (error: unknown) => error === refusal);
+  assert.throws(() => readWithRetry(read, (ms) => { pauses.push(ms); }), (error: unknown) => error === refusal);
   assert.equal(calls(), 1, "one attempt");
   assert.deepEqual(pauses, [], "no wait");
 });
@@ -58,8 +58,8 @@ test("a failure that carries no HTTP status is not a transient 5xx and is not re
 });
 
 test("done-when 3, the switch: `sweep.retryTransient` is OFF unless the CI environment says `1`", () => {
-  assert.equal(retryTransientOn({}), false, "unset is OFF");
-  assert.equal(retryTransientOn({ SWEEP_RETRY_TRANSIENT: "0" }), false);
-  assert.equal(retryTransientOn({ SWEEP_RETRY_TRANSIENT: "true" }), false, "only `1` is on");
-  assert.equal(retryTransientOn({ SWEEP_RETRY_TRANSIENT: "1" }), true);
+  assert.equal(isRetryTransientOn({}), false, "unset is OFF");
+  assert.equal(isRetryTransientOn({ SWEEP_RETRY_TRANSIENT: "0" }), false);
+  assert.equal(isRetryTransientOn({ SWEEP_RETRY_TRANSIENT: "true" }), false, "only `1` is on");
+  assert.equal(isRetryTransientOn({ SWEEP_RETRY_TRANSIENT: "1" }), true);
 });

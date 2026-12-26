@@ -1,19 +1,19 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the plugin posts nothing: the registry reads its manifest, `create` builds the publisher over core's publish protocol, and its doctor rows and onboard step read settings
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import { publishingHelpers } from "../../src/plugins/publishing-helpers.ts";
 import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
-import type { OnboardStepDeps } from "../../src/plugins/manifest.ts";
-import * as plugin from "./index.ts";
+import type { RecordedStepDependencies, StepFlags } from "./index.types.ts";
 import { create, DEFAULT_EFFORT, DEFAULT_MODEL, doctorChecks, onboardSteps } from "./index.ts";
+import assert from "node:assert/strict";
+import * as plugin from "./index.ts";
 
 const SETTINGS = { run: "Post these: {prs}. Write into {dir}.", connectors: ["^mcp__chat__send"] };
-const deps = fakePluginDeps({ publishing: publishingHelpers() });
+const dependencies = fakePluginDependencies({ publishing: publishingHelpers() });
 const [step] = onboardSteps;
 
 test("the registry finds the plugin as the bundled publisher slack, from its manifest alone: the settings the page draws, and the skill its run uses", () => {
@@ -27,12 +27,12 @@ test("the registry finds the plugin as the bundled publisher slack, from its man
 });
 
 test("create builds the publisher from the block: its connectors, its model and effort (haiku and low by default), and the brief and the outcome through core's protocol", () => {
-  const publisher = create(SETTINGS, deps);
+  const publisher = create(SETTINGS, dependencies);
   assert.deepEqual(publisher.connectors(), ["^mcp__chat__send"]);
   assert.deepEqual(publisher.agent(), { model: DEFAULT_MODEL, effort: DEFAULT_EFFORT });
   assert.deepEqual([DEFAULT_MODEL, DEFAULT_EFFORT], ["haiku", "low"]);
-  assert.deepEqual(create({ ...SETTINGS, model: "sonnet", effort: "medium" }, deps).agent(), { model: "sonnet", effort: "medium" });
-  assert.deepEqual(create({ run: SETTINGS.run }, deps).connectors(), [], "a block with no connectors offers none");
+  assert.deepEqual(create({ ...SETTINGS, model: "sonnet", effort: "medium" }, dependencies).agent(), { model: "sonnet", effort: "medium" });
+  assert.deepEqual(create({ run: SETTINGS.run }, dependencies).connectors(), [], "a block with no connectors offers none");
   const brief = publisher.briefText({ dir: "/runs/p1", prs: [{ repo: "owner/one", url: "https://github.com/owner/one/pull/1" }], run: SETTINGS.run });
   assert.ok(brief.includes("https://github.com/owner/one/pull/1") && brief.includes("Write into /runs/p1."));
   assertReadsPublishedLinks(publisher);
@@ -43,24 +43,24 @@ test("create builds the publisher from the block: its connectors, its model and 
  * @param publisher the publisher under test
  */
 function assertReadsPublishedLinks(publisher: ReturnType<typeof create>): void {
-  const dir = mkdtempSync(join(tmpdir(), "slack-plugin-"));
+  const directory = mkdtempSync(join(tmpdir(), "slack-plugin-"));
   try {
-    writeFileSync(join(dir, "published.json"), JSON.stringify({ links: ["https://x.slack.com/archives/C1/p1"] }));
-    assert.deepEqual(publisher.result(JSON.stringify({ kind: "published" }), dir), { links: ["https://x.slack.com/archives/C1/p1"] });
+    writeFileSync(join(directory, "published.json"), JSON.stringify({ links: ["https://x.slack.com/archives/C1/p1"] }));
+    assert.deepEqual(publisher.result(JSON.stringify({ kind: "published" }), directory), { links: ["https://x.slack.com/archives/C1/p1"] });
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
 test("doctor: a run that names {prs} and {dir} and a list of ^mcp__ connectors are two passing rows", () => {
-  const rows = doctorChecks(SETTINGS, deps);
+  const rows = doctorChecks(SETTINGS, dependencies);
   assert.deepEqual(rows.map(({ name, ok }) => [name, ok]), [["slack run", true], ["slack connectors", true]]);
   assert.match(rows[1].detail, /one connector pattern, \^mcp__chat__send/);
 });
 
 test("doctor: a run that does not name {prs} and {dir} fails its row, with the command that sets it", () => {
   for (const run of ["Post the pull requests.", "Post {prs}.", "Write into {dir}.", undefined]) assertRunRowFails(run);
-  assert.match(doctorChecks({ connectors: SETTINGS.connectors }, deps)[0].detail, /names no run/);
+  assert.match(doctorChecks({ connectors: SETTINGS.connectors }, dependencies)[0].detail, /names no run/);
 });
 
 /**
@@ -68,14 +68,14 @@ test("doctor: a run that does not name {prs} and {dir} fails its row, with the c
  * @param run the publish run the block holds, or undefined when it holds none
  */
 function assertRunRowFails(run: string | undefined): void {
-  const [row] = doctorChecks({ ...SETTINGS, run }, deps);
+  const [row] = doctorChecks({ ...SETTINGS, run }, dependencies);
   assert.equal(row.ok, false, String(run));
   assert.match(row.fix ?? "", /^atomaut plugin config slack run='.*\{prs\} and \{dir\}.*'$/, String(run));
 }
 
 test("doctor: no connectors, or one that is not anchored at ^mcp__ or does not compile, fails its row, with the command that sets them", () => {
   for (const connectors of [undefined, [], ["mcp__chat__send"], ["^mcp__chat__("], "^mcp__chat__send", [7]]) assertConnectorsRowFails(connectors);
-  assert.match(doctorChecks({ run: SETTINGS.run }, deps)[1].detail, /names no connector, so the publish run has no tool to post with/);
+  assert.match(doctorChecks({ run: SETTINGS.run }, dependencies)[1].detail, /names no connector, so the publish run has no tool to post with/);
 });
 
 /**
@@ -83,28 +83,28 @@ test("doctor: no connectors, or one that is not anchored at ^mcp__ or does not c
  * @param connectors the connectors the block holds, in any shape
  */
 function assertConnectorsRowFails(connectors: unknown): void {
-  const row = doctorChecks({ ...SETTINGS, connectors }, deps)[1];
+  const row = doctorChecks({ ...SETTINGS, connectors }, dependencies)[1];
   assert.equal(row.ok, false, JSON.stringify(connectors));
   assert.match(row.fix ?? "", /^atomaut plugin config slack connectors='\["\^mcp__<server>__<send tool>"\]'$/);
 }
 
 test("onboard: a publish block with a run and connectors asks nothing, and says nothing", async () => {
-  const given = stepDeps([], { interactive: true, answered: false });
+  const given = stepDependencies([], { interactive: true, answered: false });
   assert.deepEqual(await step.run(SETTINGS, given), { ok: true, detail: "" });
   assert.deepEqual(given.asked, []);
 });
 
 test("onboard: with a terminal and no profile, a block that lacks the run or the connectors is asked for both, and the answers are the block's", async () => {
-  const given = stepDeps(["Post {prs} into {dir}.", "^mcp__chat__send ^mcp__chat__post"], { interactive: true, answered: false });
+  const given = stepDependencies(["Post {prs} into {dir}.", "^mcp__chat__send ^mcp__chat__post"], { interactive: true, answered: false });
   const answer = await step.run({}, given);
   assert.deepEqual(answer, { ok: true, detail: "the publish run is set", settings: { run: "Post {prs} into {dir}.", connectors: ["^mcp__chat__send", "^mcp__chat__post"] } });
   assert.equal(given.asked.length, 2, "both are asked");
-  const keeps = await step.run({ run: SETTINGS.run }, stepDeps(["", "^mcp__chat__send"], { interactive: true, answered: false }));
+  const keeps = await step.run({ run: SETTINGS.run }, stepDependencies(["", "^mcp__chat__send"], { interactive: true, answered: false }));
   assert.deepEqual(keeps.settings, { run: SETTINGS.run, connectors: ["^mcp__chat__send"] }, "an empty answer keeps the run the block holds");
 });
 
 test("onboard: answers that are still no run or no connectors answer not ok with the config command, and write nothing", async () => {
-  const answer = await step.run({}, stepDeps(["no placeholders", "^mcp__chat__send"], { interactive: true, answered: false }));
+  const answer = await step.run({}, stepDependencies(["no placeholders", "^mcp__chat__send"], { interactive: true, answered: false }));
   assert.equal(answer.ok, false);
   assert.equal(answer.settings, undefined);
   assert.match(answer.detail, /run `atomaut plugin config slack run='.*' connectors='.*'`/);
@@ -120,8 +120,8 @@ test("onboard: without a terminal, or when a profile answered, it asks nothing a
  * @param flags.interactive whether a terminal is there
  * @param flags.answered whether a profile answered
  */
-async function assertNotAsked(flags: { interactive: boolean; answered: boolean }): Promise<void> {
-  const given = stepDeps([], flags);
+async function assertNotAsked(flags: StepFlags): Promise<void> {
+  const given = stepDependencies([], flags);
   const answer = await step.run({ run: SETTINGS.run }, given);
   assert.equal(answer.ok, false, JSON.stringify(flags));
   assert.match(answer.detail, /^the Slack publisher has no run or no connectors: run `atomaut plugin config slack run=.* connectors=.*`$/);
@@ -144,8 +144,8 @@ test("the step is one, named for what it asks", () => {
  * @param flags.interactive whether a terminal is there
  * @param flags.answered whether a profile answered
  */
-function stepDeps(answers: string[], { interactive, answered }: { interactive: boolean; answered: boolean }): OnboardStepDeps & { asked: string[] } {
+function stepDependencies(answers: string[], { interactive, answered }: StepFlags): RecordedStepDependencies {
   const asked: string[] = [];
-  return { ...deps, interactive, answered, asked, ask: async (question) => { asked.push(question); return answers.shift() ?? ""; }, askSecret: async () => "", writeFile: () => undefined,
+  return { ...dependencies, interactive, answered, asked, ask: async (question) => { asked.push(question); return answers.shift() ?? ""; }, askSecret: async () => "", writeFile: () => undefined,
     platform: "linux", home: "/home/me", agentOrgHome: "/home/me/.agent-org", flags: {} };
 }

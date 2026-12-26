@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { main, protectedFiles, resolveWritePath, toolVerdict } from "../hook.ts";
 import { PROTECTED_FILE } from "../worker-files/worker-files.ts";
 
@@ -55,24 +55,24 @@ test("A11-84: a write to the host's program is refused with the file named and w
 
 test("A11-84: a write tool's path is resolved as the disk resolves it, so a link into the bin directory is the same file", () => {
   assert.equal(resolveWritePath("/some/where/link/gh", () => HOME_BIN), `${HOME_BIN}/gh`, "a symbolic link in the directory is followed");
-  assert.equal(resolveWritePath("~/x/../gh-real", (dir) => dir), join(homedir(), "gh-real"), "`~` is expanded and `..` is resolved");
+  assert.equal(resolveWritePath("~/x/../gh-real", (directory) => directory), join(homedir(), "gh-real"), "`~` is expanded and `..` is resolved");
 });
 
 test("A11-84: the pool's protected-paths file is read beside the outcome file, and one that is missing or unreadable falls back to the default bin directory, out loud", () => {
-  const dir = tmpDir("hook-protected-paths-");
-  const missing = protectedFiles(dir);
+  const directory = temporaryDirectory("hook-protected-paths-");
+  const missing = protectedFiles(directory);
   assert.deepEqual(missing.paths, PROTECTED, "no copy: the default bin directory's programs are protected");
   assert.match(missing.note ?? "", /is missing, so the default bin directory's programs are protected/);
-  writeFileSync(join(dir, PROTECTED_FILE), JSON.stringify(PROTECTED));
-  assert.deepEqual(protectedFiles(dir), { paths: PROTECTED }, "POSITIVE: the copy names the two programs, with no note");
-  writeFileSync(join(dir, PROTECTED_FILE), "{ not json");
-  assert.deepEqual(protectedFiles(dir).paths, PROTECTED, "an unreadable copy does not leave the programs open");
-  assert.match(protectedFiles(dir).note ?? "", /could not read/);
-  writeFileSync(join(dir, PROTECTED_FILE), JSON.stringify([1, 2]));
-  assert.match(protectedFiles(dir).note ?? "", /is not a list of paths/, "a copy that is not a list of paths is the same case");
-  writeFileSync(join(dir, PROTECTED_FILE), "{ not json");
+  writeFileSync(join(directory, PROTECTED_FILE), JSON.stringify(PROTECTED));
+  assert.deepEqual(protectedFiles(directory), { paths: PROTECTED }, "POSITIVE: the copy names the two programs, with no note");
+  writeFileSync(join(directory, PROTECTED_FILE), "{ not json");
+  assert.deepEqual(protectedFiles(directory).paths, PROTECTED, "an unreadable copy does not leave the programs open");
+  assert.match(protectedFiles(directory).note ?? "", /could not read/);
+  writeFileSync(join(directory, PROTECTED_FILE), JSON.stringify([1, 2]));
+  assert.match(protectedFiles(directory).note ?? "", /is not a list of paths/, "a copy that is not a list of paths is the same case");
+  writeFileSync(join(directory, PROTECTED_FILE), "{ not json");
   const payload = JSON.stringify({ tool_name: "Write", tool_input: { file_path: `${HOME_BIN}/gh` } });
-  const verdict = main(payload, ["pre-tool-use", dir]);
+  const verdict = main(payload, ["pre-tool-use", directory]);
   assert.equal(verdict.code, 2, "end to end: an unreadable copy still refuses the write to the wrapper");
   assert.match(verdict.say.join("\n"), /could not read .*so the default bin directory's programs are protected/, "and says why it fell back");
 });
@@ -84,14 +84,14 @@ test("A11-84 CONTROL: a read that names the wrapper, or a host command as an arg
 });
 
 test("A11-84: the protected list is resolved as a write is, so a write through a symbolic link into the bin directory is refused", () => {
-  const dir = tmpDir("hook-symlink-");
-  const real = join(dir, "real");
-  const link = join(dir, "link");
+  const directory = temporaryDirectory("hook-symlink-");
+  const real = join(directory, "real");
+  const link = join(directory, "link");
   mkdirSync(real);
   symlinkSync(real, link);
-  writeFileSync(join(dir, PROTECTED_FILE), JSON.stringify([join(link, "gh")]));
-  const throughRealDir = JSON.stringify({ tool_name: "Write", tool_input: { file_path: join(real, "gh") } });
-  assert.equal(main(throughRealDir, ["pre-tool-use", dir]).code, 2, "the real directory's file is the protected one");
+  writeFileSync(join(directory, PROTECTED_FILE), JSON.stringify([join(link, "gh")]));
+  const throughRealDirectory = JSON.stringify({ tool_name: "Write", tool_input: { file_path: join(real, "gh") } });
+  assert.equal(main(throughRealDirectory, ["pre-tool-use", directory]).code, 2, "the real directory's file is the protected one");
   const throughLink = JSON.stringify({ tool_name: "Write", tool_input: { file_path: join(link, "gh") } });
-  assert.equal(main(throughLink, ["pre-tool-use", dir]).code, 2, "and the same file named through the link is refused too");
+  assert.equal(main(throughLink, ["pre-tool-use", directory]).code, 2, "and the same file named through the link is refused too");
 });

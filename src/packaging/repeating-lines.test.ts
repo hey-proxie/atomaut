@@ -31,6 +31,9 @@ const HOUR_MS = 3_600_000;
 
 const ticksOf = (perTick: string[][]) => parseTicks(journal(perTick));
 const OWN_ALLOW = [{ pattern: /^SHELVED row #N: /, reason: "expected" }];
+const groups = (n: number) => repeatingLines({ ticks: ticksOf(run(n, (i) => [NOT_RELEASED(i)])) });
+const banner = (i: number) => [`atomaut v0.17.${i < 15 ? 1 : 2} (051edcc71f622bb3c2b4bbed3055fd4add32ed59)`, `atomaut v0.17.${i < 15 ? 1 : 2}`];
+const operational = (i: number) => [`github-status: operational (call ${100 + i} ms).`];
 
 test("#2848 THE POSITIVE CONTROL: the two measured lines, repeating 30 ticks with a different number each tick, are BOTH offered", () => {
   const ticks = ticksOf(run(30, (i) => [NOT_RELEASED(2600 + i), UNDELIVERED(2600 + i)]));
@@ -56,7 +59,8 @@ test("#2848: a line repeated K=30 consecutive ticks is offered ONCE with its cou
   assert.equal(orders.length, 1);
   assert.match(orders[0].prompt, /AT LEAST 30 CONSECUTIVE TICKS/);
   assert.match(orders[0].prompt, /first seen 2026-10-01T00:00:00\+01:00/);
-  assert.deepEqual(repeatingLines({ ticks: ticksOf(run(29, () => ["a fault line"])) }), [], "K-1 is the weather, not a fault");
+  const ticks29 = ticksOf(run(29, () => ["a fault line"]));
+  assert.deepEqual(repeatingLines({ ticks: ticks29 }), [], "K-1 is the weather, not a fault");
 });
 
 test("#2848: a run that began INSIDE the read has an exact count and is not marked 'at least'", () => {
@@ -82,7 +86,8 @@ test("#2848: a line that STOPS and restarts resets its count -- 29 ticks, one wi
 });
 
 test("#2848: a line that stopped BEFORE the newest tick is not offered -- a repetition is something still happening", () => {
-  assert.deepEqual(repeatingLines({ ticks: ticksOf([...run(40, () => ["a fault line"]), []]) }), []);
+  const ticks = ticksOf([...run(40, () => ["a fault line"]), []]);
+  assert.deepEqual(repeatingLines({ ticks }), []);
 });
 
 test("#2848: a NUMERIC or TIMESTAMP difference between two copies does not make them two lines (the normaliser the measurement used)", () => {
@@ -97,7 +102,6 @@ test("#2848: a NUMERIC or TIMESTAMP difference between two copies does not make 
 });
 
 test("#2848: the offer names `orchestrator`, quotes the line, and its key does NOT move with the count", () => {
-  const groups = (n: number) => repeatingLines({ ticks: ticksOf(run(n, (i) => [NOT_RELEASED(i)])) });
   const [early] = repeatingLineOrders(groups(30));
   const [later] = repeatingLineOrders(groups(300));
   assert.equal(early.session, "orchestrator");
@@ -113,7 +117,8 @@ test("#2848: several faults are several orders, each carrying the others, capped
   assert.equal(orders.length, 4);
   assert.match(orders[0].prompt, /ALSO REPEATING \(3\): "fault B"; "fault C"; "fault D"/);
   const many = run(60, (i) => Array.from({ length: 8 }, (_, f) => (i >= f ? `fault ${"ABCDEFGH"[f]}` : "")).filter(Boolean));
-  assert.equal(repeatingLineOrders(repeatingLines({ ticks: ticksOf(many) })).length, 5, "a cap on the report");
+  const capped = repeatingLineOrders(repeatingLines({ ticks: ticksOf(many) }));
+  assert.equal(capped.length, 5, "a cap on the report");
 });
 
 test("#2848: the NEWEST tick is dropped when it has not finished -- the gate runs inside it, and a half-written tick must not break a run", () => {
@@ -126,7 +131,7 @@ test("#2848: the NEWEST tick is dropped when it has not finished -- the gate run
 test("#2848: systemd's own lines and the detector's OWN output are never lines; a detector must not count its report", () => {
   const ticks = ticksOf(run(40, () => ["repeating-lines: >=40 ticks since X: a fault line", "a fault line"]));
   assert.deepEqual(repeatingLines({ ticks }).map((g) => g.lines), [["a fault line"]]);
-  assert.ok(![...ticks[0].lines.keys()].some((line) => /Starting|Finished/.test(line)), "the start and finish markers are not lines");
+  assert.ok(ticks[0].lines.keys().every((line) => !/Starting|Finished/.test(line)), "the start and finish markers are not lines");
 });
 
 test("#2848: the SHIPPED allowlist loads, every entry has a reason, and it names the row's own SHELVED example", () => {
@@ -135,27 +140,29 @@ test("#2848: the SHIPPED allowlist loads, every entry has a reason, and it names
   assert.ok(allow.every((a) => a.reason.length > 40), "a reason is a sentence, not a word");
   assert.ok(allow.some((a) => a.pattern.test(normaliseLine("SHELVED row #2705: blocked by #2701 -- declared on the row, and it clears itself"))));
   for (const fault of [NOT_RELEASED(1), UNDELIVERED(1), "2 order(s) had nowhere to go. A derived cause is NOT in the ledger"]) {
-    assert.ok(!allow.some((a) => a.pattern.test(normaliseLine(fault))), `${fault.slice(0, 40)} must not be allowlisted`);
+    assert.ok(allow.every((a) => !a.pattern.test(normaliseLine(fault))), `${fault.slice(0, 40)} must not be allowlisted`);
   }
 });
 
 test("#3497: the tick's version banner repeating 30 ticks is NOT offered, in both forms and across a release; the banner's FAULT forms still are", () => {
   const allow = loadAllowlist();
-  const banner = (i: number) => [`atomaut v0.17.${i < 15 ? 1 : 2} (051edcc71f622bb3c2b4bbed3055fd4add32ed59)`, `atomaut v0.17.${i < 15 ? 1 : 2}`];
-  assert.equal(repeatingLines({ ticks: ticksOf(run(30, banner)), allow: [] }).length, 1, "POSITIVE CONTROL: unlisted, the same 30 ticks ARE offered");
-  assert.deepEqual(repeatingLines({ ticks: ticksOf(run(30, banner)), allow }), [], "listed, they are not");
+  const bannerTicks = ticksOf(run(30, banner));
+  assert.equal(repeatingLines({ ticks: bannerTicks, allow: [] }).length, 1, "POSITIVE CONTROL: unlisted, the same 30 ticks ARE offered");
+  assert.deepEqual(repeatingLines({ ticks: bannerTicks, allow }), [], "listed, they are not");
   for (const fault of ["atomaut (version unreadable: boom)", "atomaut (at no release tag: 9f8e7d6)"]) {
-    assert.equal(repeatingLines({ ticks: ticksOf(run(30, () => [fault])), allow }).length, 1, `${fault} still offered`);
+    const ticks = ticksOf(run(30, () => [fault]));
+    assert.equal(repeatingLines({ ticks, allow }).length, 1, `${fault} still offered`);
   }
 });
 
 test("a11ign/a11ign#3723: the gate's `github-status: operational` reading repeating 30 ticks is NOT offered, whatever the call cost; its UNKNOWN and INCIDENT forms still are", () => {
   const allow = loadAllowlist();
-  const operational = (i: number) => [`github-status: operational (call ${100 + i} ms).`];
-  assert.equal(repeatingLines({ ticks: ticksOf(run(30, operational)), allow: [] }).length, 1, "POSITIVE CONTROL: unlisted, the same 30 ticks ARE offered");
-  assert.deepEqual(repeatingLines({ ticks: ticksOf(run(30, operational)), allow }), [], "listed, they are not");
+  const operationalTicks = ticksOf(run(30, operational));
+  assert.equal(repeatingLines({ ticks: operationalTicks, allow: [] }).length, 1, "POSITIVE CONTROL: unlisted, the same 30 ticks ARE offered");
+  assert.deepEqual(repeatingLines({ ticks: operationalTicks, allow }), [], "listed, they are not");
   for (const fault of ["github-status: UNKNOWN (status page unreadable; 40 ms) -- nothing is held, the gate reads as it always did.", "GITHUB INCIDENT: Actions degraded (call 90 ms); holding 1 runner-start order(s) #12."]) {
-    assert.equal(repeatingLines({ ticks: ticksOf(run(30, () => [fault])), allow }).length, 1, `${fault.slice(0, 30)} still offered`);
+    const ticks = ticksOf(run(30, () => [fault]));
+    assert.equal(repeatingLines({ ticks, allow }).length, 1, `${fault.slice(0, 30)} still offered`);
   }
 });
 
@@ -188,7 +195,7 @@ test("#3029: a busy seat that stays busy PAST THE LIMIT is a fault again -- its 
   assert.equal(groups.length, 1);
   assert.ok(groups[0].lines.some((line) => line.startsWith("UNDELIVERED handoff/ceo/")), groups[0].lines.join(" | "));
   assert.ok(allow.some((a) => a.pattern.test(normaliseLine(`DEFERRED ${BUSY_CEO} (waiting 12 min; retried next tick)`))), "the DEFERRED line IS the allowlisted one");
-  assert.ok(!allow.some((a) => a.pattern.test(normaliseLine(`UNDELIVERED ${BUSY_CEO} (deferred 16 min, over the 15-minute limit for a seat mid-turn)`))));
+  assert.ok(allow.every((a) => !a.pattern.test(normaliseLine(`UNDELIVERED ${BUSY_CEO} (deferred 16 min, over the 15-minute limit for a seat mid-turn)`))));
 });
 
 test("#2848: an allowlist entry with NO REASON, or no pattern, is refused at load: an exemption nobody explained is a silence", () => {
@@ -203,20 +210,20 @@ test("#2848: the tick reads the unit's journal, says each group on stderr, retur
   const said: string[] = [];
   const asked: string[][] = [];
   const run30 = journal(run(31, (i) => [NOT_RELEASED(i), UNDELIVERED(i)]));
-  const orders = repeatingLinesTick({ run: (args) => (asked.push(args), run30), log: (line) => said.push(line) });
+  const orders = repeatingLinesTick({ run: (arguments_) => { asked.push(arguments_); return run30; }, log: (line) => { said.push(line); } });
   assert.equal(orders.length, 1);
   assert.deepEqual(asked[0].slice(0, 3), ["--user", "-u", "a11ign-work-tick"]);
   assert.equal(said.length, 1);
   assert.match(said[0], /^repeating-lines: >=31 ticks since 2026-10-01T00:00:00\+01:00: NOT RELEASED decline of #30/);
 
   const quiet: string[] = [];
-  assert.deepEqual(repeatingLinesTick({ run: () => journal(run(5, () => ["x"])), log: (line) => quiet.push(line) }), []);
+  assert.deepEqual(repeatingLinesTick({ run: () => journal(run(5, () => ["x"])), log: (line) => { quiet.push(line); } }), []);
   assert.deepEqual(quiet, []);
 });
 
 test("#2848: a journal that cannot be read is SAID and yields no order -- and the line it says is not itself counted as a repetition", () => {
   const said: string[] = [];
-  const orders = repeatingLinesTick({ run: () => { throw new Error("journalctl: not found\nstack"); }, log: (line) => said.push(line) });
+  const orders = repeatingLinesTick({ run: () => { throw new Error("journalctl: not found\nstack"); }, log: (line) => { said.push(line); } });
   assert.deepEqual(orders, []);
   assert.match(said[0], /^repeating-lines: could not run \(journalctl: not found\) -- no order this tick\./);
   const ticks = ticksOf(run(40, () => [said[0].trim()]));
@@ -258,12 +265,12 @@ test("#2848: `decide` carries the aged question, `readPromotableRows` asks for t
   const aged = backlogRow(2701, 40);
   const waiting = backlogRow(2702, 40, { body: "Not-before: 2099-01-01" });
   const asked: string[][] = [];
-  const read = readPromotableRows((args) => (asked.push(args), connectionOfSelected([aged, waiting], args)));
+  const read = readPromotableRows((arguments_) => (asked.push(arguments_), connectionOfSelected([aged, waiting], arguments_)));
   assert.deepEqual(read?.map((r) => r.number), [2701], "the row waiting on a date is not promotable stock, so it is not aged either");
   assert.equal(asked.length, 1, "one read, and it is the backlog label's");
   assert.deepEqual(readsRowsByLabel(asked[0]), { label: "backlog", state: "OPEN" });
   assert.ok(!asked[0].includes("--search"), "and not a search");
   assert.ok(selectedFieldsOf(asked[0])?.includes("createdAt"), `the by-label connection's selection names \`createdAt\`, the date the aging needs (${JSON.stringify(selectedFieldsOf(asked[0]))})`);
   const decided = decide({ prs: [], readyRows: [], promotableRows: read ?? [] });
-  assert.deepEqual(decided.filter((o: { cause: string }) => o.cause === "backlog-aged-unpromoted").map((o: { subject: string }) => o.subject), ["row-2701"]);
+  assert.deepEqual(decided.filter((o) => o.cause === "backlog-aged-unpromoted").map((o) => o.subject), ["row-2701"]);
 });

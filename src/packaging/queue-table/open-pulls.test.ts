@@ -6,6 +6,8 @@ import type { FakeRowPull } from "../../plugins/fakes/code-host-rows.ts";
 import { prRow, renderOpenPRs, armedState, queueEntries, openPRs, requiredContexts } from "../../queue/queue-table.ts";
 import { blankComments } from "../../lib/blank-comments.ts";
 import { NOW, pr, tableWorld } from "./queue-table-fixture.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import type { ArmedRow } from "./open-pulls.types.ts";
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
@@ -32,7 +34,7 @@ const restPr = (over = {}) => ({ number: 2239, head: { ref: "agent/x-2239", sha:
 /** The observed shape (#2239 at 2026-09-23T21:03:26Z): REST `auto_merge: null`, GraphQL says position 1. */
 const queuedNode = { number: 2239, autoMergeRequest: null,
   mergeQueueEntry: { state: "AWAITING_CHECKS", position: 1 } };
-const plainNode = (number: number, over = {}) => ({ number, autoMergeRequest: null, mergeQueueEntry: null, ...over });
+const plainNode = (number: number) => ({ number, autoMergeRequest: null, mergeQueueEntry: null });
 const armedLine = (rows: unknown[]) => renderOpenPRs(rows.map((r) => prRow(r as never, 0, NOW))).lines[0];
 
 test("#2245 a pull request at the FRONT of the queue is QUEUED, never UNARMED", () => {
@@ -66,7 +68,8 @@ test("#2245 an UNREADABLE queue is `armed?` and INCOMPLETE, never UNARMED -- the
   assert.equal(incomplete, true);
   assert.equal(armedState(restPr({ auto_merge: { merge_method: "merge" } }), null).armed, true,
     "a REST auto_merge that is set is armed whatever the queue read said");
-  assert.equal(armedState(restPr({ number: 9 }), new Map([[7, plainNode(7)]])).armed, null,
+  const queueOfOtherPull = new Map([[7, plainNode(7)]]);
+  assert.equal(armedState(restPr({ number: 9 }), queueOfOtherPull).armed, null,
     "a PR absent from the queue answer is unread, not unqueued");
 });
 
@@ -98,7 +101,7 @@ test("#2245 a FAILING queue call leaves openPRs answering from REST, with armed 
   openPull(world, { number: 3, headRefName: "agent/y-3", headRefOid: "c".repeat(40), armed: true });
   world.failures.set("pullQueueStatesOf", new Error("GraphQL pool exhausted"));
   const rows = openPRs()!;
-  assert.deepEqual(rows.map((r: { armed: boolean | null }) => r.armed), [null, true]);
+  assert.deepEqual(rows.map((r: ArmedRow) => r.armed), [null, true]);
   assert.equal(queueEntries(), null, "an unreadable queue is null, never an empty map");
 });
 
@@ -115,11 +118,11 @@ test("#2245 a failing REST list is still `null` -- the queue call does not paper
  */
 const checkRuns = (...runs: [string, string][]) =>
   runs.map(([name, conclusion], id) => ({ id, name, status: "completed", conclusion, completedAt: "2026-10-02T08:00:00Z" }));
-/** `openPRs` over one PR carrying `labels` whose head has `runs`, returning its row at `behind` commits behind. */
-function tableRow(labels: string[], runs: [string, string][], behind = 5) {
+/** `openPRs` over one PR carrying `labels` whose head has `runs`, returning its row five commits behind. */
+function tableRow(labels: string[], runs: [string, string][]) {
   const world = tableWorld();
   openPull(world, { labels, checkRuns: checkRuns(...runs) });
-  return prRow(openPRs()![0], behind, NOW);
+  return prRow(openPRs()![0], 5, NOW);
 }
 
 /**
@@ -150,7 +153,8 @@ test("#2981 a HELD PR with a REAL red is still absorbed, and the table names the
 
 test("#2981 POSITIVE CONTROL: the same two jobs on an UNHELD PR are a breakage, and absorbed when behind", () => {
   const row = tableRow([], HOLD_ONLY);
-  assert.deepEqual([...row.red!].sort(), ["deliberateRefusals", "gate"]);
+  assert.deepEqual(row.red!.toSorted(compareCodeUnits), ["deliberateRefusals", "gate"]);
+
   assert.equal(row.absorbed, true);
 });
 
@@ -186,7 +190,7 @@ const queueTableSource = () => readFileSync(new URL("../../queue/queue-table.ts"
 test("#2245 no second derivation of `armed`, however spelled: the fields are read only inside armedState", () => {
   const outside = codeOutsideArmedState(queueTableSource());
   assert.doesNotMatch(outside, AUTO_MERGE_FIELDS, "a REST/GraphQL arming field is read outside armedState");
-  const inside = queueTableSource().split("export function armedState(")[1].split("\n}\n")[0];
+  const inside = queueTableSource().split("export function armedState(", 2)[1].split("\n}\n", 1)[0];
   assert.match(inside, /const armed = armedFromApi\(view\);/, "armedState asks the shared predicate");
 });
 

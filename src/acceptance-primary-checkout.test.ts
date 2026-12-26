@@ -12,6 +12,7 @@ import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { acceptancePathsReason, cdIntoCheckout, primaryCheckoutCdReason } from "./acceptance-commands/suite-and-checkout-commands.ts";
+import type { CheckoutScript, HostRun } from "./acceptance-primary-checkout.types.ts";
 
 const PRIMARY = "/home/agent/repos/a11y-witness";
 const OTHER_REPO = "/home/agent/repos/agent-org";
@@ -80,9 +81,9 @@ test("CONTROL (b): a `cd` into a DIFFERENT repository's checkout with a `Hand-ru
 test("CONTROL (c): the same row without the declaration keeps today's verdict -- the check adds nothing for another repository", () => {
   const body = rowBody([`cd ${OTHER_REPO} && node --import tsx --test src/x.test.ts`]);
   assert.equal(primaryCheckoutCdReason(body, "row-file", { primaryCheckout: PRIMARY }), null);
-  const deps = { exists: () => true, trackedDirs: ["src"], regionEntries: [] };
-  assert.equal(acceptancePathsReason(body, "row-file", { ...deps, primaryCheckout: PRIMARY }),
-    acceptancePathsReason(body, "row-file", { ...deps, primaryCheckout: null }));
+  const dependencies = { exists: () => true, trackedDirs: ["src"], regionEntries: [] };
+  assert.equal(acceptancePathsReason(body, "row-file", { ...dependencies, primaryCheckout: PRIMARY }),
+    acceptancePathsReason(body, "row-file", { ...dependencies, primaryCheckout: null }));
 });
 
 test("a `Hand-run:` declaration keeps its meaning for the primary checkout too: a human runs it, so it is not refused", () => {
@@ -95,9 +96,9 @@ test("`null` is `cannot tell` (no host declaration, as on CI): the check is skip
 });
 
 test("the seam `row-file` already calls, `acceptancePathsReason`, carries the refusal, and a clean row is untouched by it", () => {
-  const deps = { exists: () => true, trackedDirs: ["src"], regionEntries: [] };
-  assert.match(acceptancePathsReason(OPEN_ROWS[0][1], "row-file", { ...deps, primaryCheckout: PRIMARY }) ?? "", /REFUSING -- the Acceptance `cd`s into this project's own primary checkout/);
-  assert.equal(acceptancePathsReason(rowBody(["node --test src/x.test.ts"]), "row-file", { ...deps, primaryCheckout: PRIMARY }), null);
+  const dependencies = { exists: () => true, trackedDirs: ["src"], regionEntries: [] };
+  assert.match(acceptancePathsReason(OPEN_ROWS[0][1], "row-file", { ...dependencies, primaryCheckout: PRIMARY }) ?? "", /REFUSING -- the Acceptance `cd`s into this project's own primary checkout/);
+  assert.equal(acceptancePathsReason(rowBody(["node --test src/x.test.ts"]), "row-file", { ...dependencies, primaryCheckout: PRIMARY }), null);
 });
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
@@ -125,7 +126,7 @@ const DECLARATION = {
  * The host is read once per process, at import, so each declaration runs in a child.
  * @param script the code the child runs, given the checkout's path
  */
-function underHost(script: (checkout: string) => string): { status: number | null; out: string } {
+function underHost(script: CheckoutScript): HostRun {
   const checkout = mkdtempSync(join(scratch, "checkout-"));
   mkdirSync(join(checkout, ".agent-org"));
   mkdirSync(join(checkout, "roles"));
@@ -157,10 +158,10 @@ test("the path is read from the host's declaration: a project checked out ELSEWH
 const ACCEPTANCE_FILE_DIFF_SOURCE = `const ACCEPTANCE_FILE_DIFF = (body) => ({ diff: { ok: true, files: [".acceptance/agent~example-1.md"], added: [".acceptance/agent~example-1.md"] }, readFile: () => body });`;
 
 test("`pr-open`'s `checkBody` refuses an Acceptance that cds into the primary checkout before the command runs, naming the same remedy", () => {
-  const result = underHost((checkout) => `import { checkBody } from "./pulls/pr-open.ts";
+  const result = underHost((checkout) => String.raw`import { checkBody } from "./pulls/pr-open.ts";
     ${ACCEPTANCE_FILE_DIFF_SOURCE}
     let ran = 0;
-    const body = "Acceptance: cd " + ${JSON.stringify(checkout)} + " && ls\\n\\nCloses: none -- test\\n";
+    const body = "Acceptance: cd " + ${JSON.stringify(checkout)} + " && ls\n\nCloses: none -- test\n";
     const verdict = checkBody(body, { run: () => { ran++; return 0; }, ...ACCEPTANCE_FILE_DIFF(body) });
     console.log(JSON.stringify({ ok: verdict.ok, ran, line: verdict.lines.join(" ") }));`);
   assert.equal(result.status, 0, result.out);
@@ -171,10 +172,10 @@ test("`pr-open`'s `checkBody` refuses an Acceptance that cds into the primary ch
 });
 
 test("`pr-open`'s `checkBody` still lets a Hand-run-declared `cd` into the primary checkout through to the command", () => {
-  const result = underHost((checkout) => `import { checkBody } from "./pulls/pr-open.ts";
+  const result = underHost((checkout) => String.raw`import { checkBody } from "./pulls/pr-open.ts";
     ${ACCEPTANCE_FILE_DIFF_SOURCE}
     let ran = 0;
-    const body = "Acceptance: cd " + ${JSON.stringify(checkout)} + " && ls\\n\\nHand-run: the host reads the primary checkout\\n\\nCloses: none -- test\\n";
+    const body = "Acceptance: cd " + ${JSON.stringify(checkout)} + " && ls\n\nHand-run: the host reads the primary checkout\n\nCloses: none -- test\n";
     const verdict = checkBody(body, { run: () => { ran++; return 0; }, ...ACCEPTANCE_FILE_DIFF(body) });
     console.log(JSON.stringify({ ran, line: verdict.lines.join(" ") }));`);
   assert.equal(result.status, 0, result.out);

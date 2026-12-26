@@ -8,6 +8,7 @@ import { ACTION_LABELS, buttonData, requestActions, STEPS } from "./answers.ts";
 import { parseButtonData } from "./inbound.ts";
 import { NEEDS_CHAIRMAN, parseChairmanOptions } from "./sources/requests.ts";
 import { ANSWER_LABEL, REMINDER_REF, harness, harnessFailingOn, press, reply, stepsDone, lastCommentOf } from "./answers/answers-fixture.test.support.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 
 describe("a button press (done-whens 1 and 4)", () => {
   test("writes ONE provenance comment, removes needs:chairman, sets answer:ceo, in that order: the positive control", async () => {
@@ -49,7 +50,7 @@ describe("a button press (done-whens 1 and 4)", () => {
     const concurrent = harness();
     const [firstMinted, secondMinted] = [concurrent.minted(press(1)), concurrent.minted(press(2))];
     const results = await Promise.all([concurrent.answers().answer(firstMinted), concurrent.answers().answer(secondMinted)]);
-    assert.deepEqual(results.map((result) => (result).reason).sort(), ["already-answered", "answered"]);
+    assert.deepEqual(results.map((result) => (result).reason).toSorted(compareCodeUnits), ["already-answered", "answered"]);
     assert.deepEqual(concurrent.github.writes(), ["comment", "remove-label", "set-answer"]);
   });
 });

@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fallbackWindow, isWindowTooSmall, LARGE_ROW_FILES, LARGEST_ROW_FILES, recordWindowTooSmall, regionSize, routeEngineer, SMALL_ROW_FILES, windowOf, windowReadings, windowReportLines } from "../routes/engineer-route.ts";
 import { AUTOCOMPACT_WINDOW_TOKENS, HAIKU_AUTOCOMPACT_WINDOW_TOKENS, LARGE_WINDOW_TOKENS, LARGEST_WINDOW_TOKENS } from "../worker-profile.ts";
-import { Given, JEV, ON, bodyOf, outcomeOf, reply, rig, rowOf } from "./engineer-route-fixture.ts";
+import { JEV, ON, bodyOf, outcomeOf, reply, rig, rowOf } from "./engineer-route-fixture.ts";
+import type { Given } from "./engineer-route-fixture.types.ts";
 
 const WINDOW_ON = JSON.stringify({ "model-routing": true, "model-routing-window": true });
-const files = (n: number, repo = ""): string[] => Array.from({ length: n }, (_, i) => `${repo}src/f${i}.ts`);
+const files = (n: number): string[] => Array.from({ length: n }, (_, i) => `src/f${i}.ts`);
 const sizedBy = (region: string[]) => fallbackWindow(bodyOf({ region })).tokens;
 
 test("fallbackWindow, one case per cut-off: files under LARGE_ROW_FILES keep 200k, LARGE_ROW_FILES takes 400k, LARGEST_ROW_FILES takes 600k", () => {
@@ -26,12 +27,15 @@ test("fallbackWindow, one case per repository cut-off: one repository keeps its 
 
 test("provider ABSENT: a large Region still gets its window, the route's profile carries it, and the outcome line says how it was sized", async () => {
   const rigged = rig();
-  const routed = await routeEngineer(rowOf({ body: bodyOf({ region: files(LARGE_ROW_FILES) }) }), rigged.deps);
+  const largeBody = bodyOf({ region: files(LARGE_ROW_FILES) });
+  const routed = await routeEngineer(rowOf({ body: largeBody }), rigged.deps);
   assert.deepEqual([routed.route, windowOf(routed), routed.profile?.autocompactWindow, routed.profile?.model], ["sonnet/high", LARGE_WINDOW_TOKENS, LARGE_WINDOW_TOKENS, "sonnet"]);
   assert.equal(outcomeOf(rigged), `route sonnet/high window 400k (the Region names files=${LARGE_ROW_FILES} repositories=1) via fallback (no triage provider is declared)`);
-  const medium = await routeEngineer(rowOf({ body: bodyOf({ region: files(SMALL_ROW_FILES) }) }), rig().deps);
+  const smallBody = bodyOf({ region: files(SMALL_ROW_FILES) });
+  const medium = await routeEngineer(rowOf({ body: smallBody }), rig().deps);
   assert.deepEqual([medium.route, windowOf(medium)], ["sonnet/medium", AUTOCOMPACT_WINDOW_TOKENS], "the control: a small row keeps today's window");
-  const ordinaryRow = await routeEngineer(rowOf({ body: bodyOf({ region: files(SMALL_ROW_FILES + 1) }) }), rig().deps);
+  const ordinaryBody = bodyOf({ region: files(SMALL_ROW_FILES + 1) });
+  const ordinaryRow = await routeEngineer(rowOf({ body: ordinaryBody }), rig().deps);
   assert.deepEqual([ordinaryRow.route, ordinaryRow.profile], ["sonnet/high", null], "and a sonnet/high row at the ordinary window is still no profile at all");
 });
 
@@ -84,7 +88,8 @@ test("windowReadings and windowReportLines: the last route line per row, its ver
 
 test("recordWindowTooSmall appends one outcome line beside the route's, which windowReadings then reads as the verdict", async () => {
   const rigged = rig();
-  await routeEngineer(rowOf({ number: 77, body: bodyOf({ region: files(LARGE_ROW_FILES) }) }), rigged.deps);
+  const largeBody = bodyOf({ region: files(LARGE_ROW_FILES) });
+  await routeEngineer(rowOf({ number: 77, body: largeBody }), rigged.deps);
   recordWindowTooSmall(77, { window: "400k", compactions: 3 }, rigged.deps);
   assert.deepEqual(windowReadings(rigged.log()).map((x) => [x.row, x.windowK, x.tooSmall]), [[77, 400, true]]);
 });

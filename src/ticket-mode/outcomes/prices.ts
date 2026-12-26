@@ -2,18 +2,14 @@
 /**
  * It imports only the token type, so the outcome records can price their tokens without the store's row-mode imports.
  */
-import type { Tokens } from "./tokens.ts";
+import type { PriceRow, Tokens } from "./index.types.ts";
+import type { CostTurn, PriceEntry } from "./prices.types.ts";
 
 const TOKENS_PER_MILLION = 1_000_000;
 /** Claude Code reports cost_usd to 7 places; rounding only removes float noise. */
 export const COST_PRECISION = 100_000_000;
 const WRITE_5M_FACTOR = 1.25;
 const WRITE_1H_FACTOR = 2;
-
-type Rates = { input: number; output: number; cacheRead: number; verified: boolean };
-
-/** One row of a price table: dollars per million tokens for the models it matches, by `prefix` (a Claude id) or by exact `model` (any other vendor's). */
-export type PriceRow = Readonly<{ prefix?: string; model?: string; input: number; output: number; cacheRead: number; maxPrompt?: number }>;
 
 /**
  * Dollars per million tokens, `cacheRead` as the pricing page lists it (read 2026-10-08, #4057): the factor on input is not the same for every model (Fable 5.1 $0.25 on a $10 input,
@@ -24,7 +20,7 @@ export type PriceRow = Readonly<{ prefix?: string; model?: string; input: number
  * `maxPrompt` is the largest prompt (input + cached + cache writes) the listed rates are quoted for: a request above it costs `null`, because the page states a different rate there and not all of it.
  * A row stands before any row whose prefix it extends, since `costOf` takes the first prefix that matches. Without that, the older `claude-opus-5` and `claude-sonnet-5` rows would price the `-5-5` turns.
  */
-export const PRICES: (Rates & { prefix?: string; model?: string; source?: string; fetched?: string; maxPrompt?: number; })[] = [
+export const PRICES: PriceEntry[] = [
   { prefix: "claude-fable-5-1", input: 10, output: 50, cacheRead: 0.25, verified: false },
   { prefix: "claude-fable-5", input: 10, output: 50, cacheRead: 1, verified: false },
   { prefix: "claude-opus-5-5", input: 4, output: 20, cacheRead: 0.2, verified: false },
@@ -55,7 +51,7 @@ export function costOf(model: string | undefined, tokens: Tokens, cacheReadRate?
  * @param turn.tokens the turn's tokens
  * @param turn.cacheReadRate dollars per million for the cache-read tokens in place of the model's own: how `trace cost` reads a turn the way Claude Code's own display does
  */
-export function costAt(prices: readonly PriceRow[], model: string | undefined, turn: { tokens: Tokens; cacheReadRate?: number }): number | null {
+export function costAt(prices: readonly PriceRow[], model: string | undefined, turn: CostTurn): number | null {
   const { tokens, cacheReadRate } = turn;
   const price = prices.find((entry) => (entry.model === undefined ? model?.startsWith(entry.prefix ?? "") : model === entry.model));
   if (!price) return null;

@@ -1,40 +1,29 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Browser, BrowserContext, Page } from "playwright-core";
+import type { BrowserContext, Page } from "playwright-core";
 import { PERSONAL } from "../fixtures.ts";
-import { serveInstance, type Serving } from "../instance-routes.ts";
+import { serveInstance } from "../instance-routes.ts";
+import type { Serving } from "../instance-routes.types.ts";
 import { overflowProblem, SCREENS } from "../screenshots.ts";
-import { launchBrowser, startSite, UI_ROOT, type Site } from "../site.ts";
+import { launchBrowser, startSite, UI_ROOT } from "../site.ts";
 import { addressOf, detailStand, queueOf, RUNS_OF, STATES, TERMINAL, type State } from "./run-detail-stand.ts";
 import { NO_TERMINAL, RUN_ENDED, TAB_BLOCKED } from "../../src/run-detail/use-talk.ts";
+import type { SharedSite } from "../site.types.ts";
+import type { PageInContext } from "../index.types.ts";
+import type { BoardReadyCheck, CaptureTarget, HerdrCase, TicketTitle } from "./run-detail.page.types.ts";
 
-let site: Site;
-let browser: Browser;
+const shared = {} as SharedSite;
 beforeAll(async () => {
-  site = await startSite();
-  browser = await launchBrowser();
+  shared.site = await startSite();
+  shared.browser = await launchBrowser();
 });
 afterAll(async () => {
-  await browser?.close();
-  await site?.stop();
+  await shared.browser?.close();
+  await shared.site?.stop();
 });
 
 /** Where the screenshots go: this page's own folder. */
 const CAPTURES = join(UI_ROOT, "captures", "run-detail");
-
-/**
- * Run detail in a new context at `width`, its instance calls answered by `serving`.
- * @param serving the stand that answers the instance's calls
- * @param address the run's address on the site
- * @param width the viewport's width in pixels
- */
-async function open(serving: Serving, address: string, width = 1440): Promise<{ page: Page; context: BrowserContext }> {
-  const context = await browser.newContext({ viewport: { width, height: 900 } });
-  await serveInstance(context, serving);
-  const page = await context.newPage();
-  await page.goto(`${site.origin}${address}`);
-  return { page, context };
-}
 
 const widthOf = (page: Page) => page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth }));
 
@@ -45,7 +34,7 @@ const widthOf = (page: Page) => page.evaluate(() => ({ scrollWidth: document.doc
 const drawn = (page: Page) => page.getByRole("navigation", { name: "Breadcrumb" }).waitFor();
 
 /** What each board draws first, which the capture waits for. */
-const READY: Readonly<Record<State, (page: Page) => Promise<unknown>>> = {
+const READY: Readonly<Record<State, BoardReadyCheck>> = {
   loading: (page) => page.getByRole("status", { name: "Loading run", exact: true }).waitFor(),
   missing: (page) => page.getByText("This run is no longer on the board").waitFor(),
   running: drawn,
@@ -65,7 +54,7 @@ describe("Run detail in Chromium, over a stand-in instance", () => {
     const { page, context } = await open({ stand: detailStand("running", { terminal: TERMINAL }) }, addressOf("running"));
     await READY.running(page);
     expect(await page.title()).toBe("Atomaut: Run detail");
-    expect(await page.locator("h1").textContent()).toBe((RUNS_OF.running.runs[0].ticket as { title: string }).title);
+    expect(await page.locator("h1").textContent()).toBe((RUNS_OF.running.runs[0].ticket as TicketTitle).title);
     expect(await page.locator(".step").count()).toBe(5);
     await context.close();
   });
@@ -83,24 +72,38 @@ describe("Run detail in Chromium, over a stand-in instance", () => {
   });
 });
 
+async function assertBoardFitsThenCapture(state: State, screen: (typeof SCREENS)[number]): Promise<void> {
+  const { page, context } = await open({ stand: detailStand(state, { terminal: TERMINAL }) }, addressOf(state), screen.width);
+  try {
+    await showState(page, state, screen);
+    await assertPageFitsThenSave(page, { route: `${addressOf(state)} (${state})`, name: state }, screen);
+  } finally {
+    await context.close();
+  }
+}
+
+async function showState(page: Page, state: State, screen: (typeof SCREENS)[number]): Promise<void> {
+  await page.setViewportSize(screen);
+  await READY[state](page);
+}
+
+/**
+ * Run detail in a new context at `width`, its instance calls answered by `serving`.
+ * @param serving the stand that answers the instance's calls
+ * @param address the run's address on the site
+ * @param width the viewport's width in pixels
+ */
+async function open(serving: Serving, address: string, width = 1440): Promise<PageInContext> {
+  const context = await shared.browser.newContext({ viewport: { width, height: 900 } });
+  await serveInstance(context, serving);
+  const page = await context.newPage();
+  await page.goto(`${shared.site.origin}${address}`);
+  return { page, context };
+}
+
 describe("no horizontal overflow, and the captures of the twelve boards", () => {
-  async function assertFitsThenCapture(state: State, screen: (typeof SCREENS)[number]): Promise<void> {
-    const { page, context } = await open({ stand: detailStand(state, { terminal: TERMINAL }) }, addressOf(state), screen.width);
-    try {
-      await showState(page, state, screen);
-      await assertPageFitsThenSave(page, { route: `${addressOf(state)} (${state})`, name: state }, screen);
-    } finally {
-      await context.close();
-    }
-  }
-
-  async function showState(page: Page, state: State, screen: (typeof SCREENS)[number]): Promise<void> {
-    await page.setViewportSize(screen);
-    await READY[state](page);
-  }
-
   it.each(STATES)("%s fits at 1440px and at 390px", async (state) => {
-    for (const screen of SCREENS) await assertFitsThenCapture(state, screen);
+    for (const screen of SCREENS) await assertBoardFitsThenCapture(state, screen);
   });
 
   it("fits at 390px with a long unbroken title, callout, step, repository and worker", async () => {
@@ -126,9 +129,6 @@ describe("no horizontal overflow, and the captures of the twelve boards", () => 
   });
 });
 
-/** A way herdr does not open when Talk to it is pressed: the stand that makes it, what the page's banner then says, and whether the browser refuses every new tab. */
-type HerdrCase = Readonly<{ name: string; stand: () => ReturnType<typeof detailStand>; says: string; blocksTabs?: boolean }>;
-
 const READY_RUN = RUNS_OF.ready.runs[0];
 const HERDR_CASES: readonly HerdrCase[] = [
   { name: "no-terminal", stand: () => detailStand("ready", { post: () => queueOf([READY_RUN]) }), says: NO_TERMINAL },
@@ -137,30 +137,29 @@ const HERDR_CASES: readonly HerdrCase[] = [
   { name: "run-ended", stand: () => detailStand("ready", { terminal: TERMINAL, post: () => queueOf([READY_RUN]) }), says: RUN_ENDED },
 ];
 
+async function assertHerdrFitsThenCapture(herdr: HerdrCase, screen: (typeof SCREENS)[number]): Promise<void> {
+  await using context = await shared.browser.newContext({ viewport: screen, deviceScaleFactor: 1 });
+  const page = await pressTalkToIt(context, herdr);
+  await assertPageFitsThenSave(page, { route: `${addressOf("ready")} (herdr ${herdr.name})`, name: `herdr-${herdr.name}` }, screen);
+}
+
+async function pressTalkToIt(context: BrowserContext, herdr: HerdrCase): Promise<Page> {
+  if (herdr.blocksTabs === true) {
+    // eslint-disable-next-line unicorn/no-global-object-property-assignment -- the init script runs in the page, where replacing window.open is how the browser refuses every new tab
+    await context.addInitScript(() => { window.open = () => null; });
+  }
+  await serveInstance(context, { stand: herdr.stand() });
+  const page = await context.newPage();
+  await page.goto(`${shared.site.origin}${addressOf("ready")}`);
+  await READY.ready(page);
+  await page.locator(".run-buttons").getByRole("button", { name: "Talk to it" }).click();
+  await page.getByRole("alert").filter({ hasText: herdr.says }).waitFor();
+  return page;
+}
+
 describe("herdr does not open: each way Talk to it fails, in the page's failure banner, captured", () => {
-  async function assertFitsThenCapture(herdr: HerdrCase, screen: (typeof SCREENS)[number]): Promise<void> {
-    const context = await browser.newContext({ viewport: screen, deviceScaleFactor: 1 });
-    try {
-      const page = await pressTalkToIt(context, herdr);
-      await assertPageFitsThenSave(page, { route: `${addressOf("ready")} (herdr ${herdr.name})`, name: `herdr-${herdr.name}` }, screen);
-    } finally {
-      await context.close();
-    }
-  }
-
-  async function pressTalkToIt(context: BrowserContext, herdr: HerdrCase): Promise<Page> {
-    if (herdr.blocksTabs === true) await context.addInitScript(() => { window.open = () => null; });
-    await serveInstance(context, { stand: herdr.stand() });
-    const page = await context.newPage();
-    await page.goto(`${site.origin}${addressOf("ready")}`);
-    await READY.ready(page);
-    await page.locator(".run-buttons").getByRole("button", { name: "Talk to it" }).click();
-    await page.getByRole("alert").filter({ hasText: herdr.says }).waitFor();
-    return page;
-  }
-
   it.each(HERDR_CASES)("$name says why, at 1440px and at 390px", async (herdr) => {
-    for (const screen of SCREENS) await assertFitsThenCapture(herdr, screen);
+    for (const screen of SCREENS) await assertHerdrFitsThenCapture(herdr, screen);
   });
 });
 
@@ -172,8 +171,8 @@ describe("herdr does not open: each way Talk to it fails, in the page's failure 
  * @param target.name the name the capture is written under
  * @param screen the screen whose width it must fit
  */
-async function assertPageFitsThenSave(page: Page, { route, name }: Readonly<{ route: string; name: string }>, screen: (typeof SCREENS)[number]): Promise<void> {
-  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+async function assertPageFitsThenSave(page: Page, { route, name }: CaptureTarget, screen: (typeof SCREENS)[number]): Promise<void> {
+  await page.evaluate(async () => { await document.fonts.ready; });
   expect(overflowProblem({ route, width: screen.width, ...(await widthOf(page)) })).toBeNull();
   mkdirSync(CAPTURES, { recursive: true });
   writeFileSync(join(CAPTURES, `run-detail-${name}-${screen.width}x${screen.height}.png`), await page.screenshot({ fullPage: true }));

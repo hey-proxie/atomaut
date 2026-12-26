@@ -8,14 +8,14 @@ import { afterEach, test } from "node:test";
 import { boardTruthAudit, QUESTIONS } from "../board/board-truth-audit.ts";
 import { PARKED_LABEL } from "../work-gate/vocabulary.ts";
 import { MUTEX_LABELS } from "./ready-label-audit.ts";
-import { COMMENT_MARKER, NOT_PICKABLE_BESIDE_READY, PARKED, commentFor, githubIo, ineligibility, mergedClosersOf, readSatisfaction, reportUnpark, unparkSatisfied, unparkingWaits } from "./unpark-satisfied.ts";
+import { COMMENT_MARKER, NOT_PICKABLE_BESIDE_READY, PARKED, commentFor, githubIo, ineligibility, mergedClosersOf, readSatisfaction, reportUnpark, unparkSatisfied, unparkingWaits, BUDGET_DEFER_MS, BUDGET_REFUSAL, DEFERRED_FILE, fileDeferral } from "./unpark-satisfied.ts";
+import type { MemoryDeferral, PullFixtureOptions, UnparkIo, WorldFixture } from "./unpark-satisfied.types.ts";
 import { workGateSource } from "../lib/work-gate-source.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { REPO } from "../project/project-identity.ts";
 import { budgetOf, meteredRun } from "../gh/gh-conditional.ts";
-import { BUDGET_DEFER_MS, BUDGET_REFUSAL, DEFERRED_FILE, fileDeferral, type Deferral } from "./unpark-satisfied.ts";
 
 afterEach(() => forgetActivation());
 
@@ -157,7 +157,7 @@ function assertFailedReadIsNamed(call: string, body: string) {
   assert.deepEqual(github.labels[30], ["parked"], "the row whose read failed is still parked, and will be asked again");
   assert.deepEqual(result.unparked.map((u) => u.number), [31], "one row's failure does not stop the next");
   const lines: any[] = [];
-  reportUnpark(result, (line) => lines.push(line));
+  reportUnpark(result, (line) => { lines.push(line); });
   assert.ok(lines.some((line) => /COULD NOT unpark #30: HTTP 502/.test(line)), "and it is said where the tick's log is");
 }
 
@@ -193,7 +193,7 @@ test("the tick's seam: waits are read once, acted on, and returned unchanged; a 
   const rows = [tickRow(60, ["parked"], { body: `${COMPLETE}\nNot-before: ${PASSED}\n` })];
   const said: string[] = [];
   const waits = { facts: factsOf({}), stale: [], bare: [], manual: 0, umbrella: [] };
-  const wrapped = unparkingWaits(() => waits, { run: () => "", io: github.io, log: (line) => said.push(line) });
+  const wrapped = unparkingWaits(() => waits, { run: () => "", io: github.io, log: (line) => { said.push(line); } });
   assert.equal(wrapped({ prsRead: [], openRowsRead: rows, now: NOW }), waits);
   assert.deepEqual(github.labels[60], ["ready"]);
   assert.match(said[0], /DID unpark #60 -> ready/);
@@ -233,12 +233,13 @@ test("pin: the labels that block a ready row are the audit's own, one by one", (
   assert.equal(ineligibilityOf(["lane:any"]), null, "and a row with none of them passes it");
 });
 
+const pull = (number: number, { merged, closedAt = null }: PullFixtureOptions) => ({ number, body: "", headRefName: `agent/${number}`, labels: [], isDraft: false, armed: false, merged, mergedAt: merged ? "2026-10-01T00:00:00Z" : null, closedAt, createdAt: "2026-09-30T00:00:00Z", comments: [], closes: [{ number: 5, labels: [] }] });
+
 test("the merged-closer read: only MERGED pull requests count, and a refused read throws rather than reading as none (how the answer is parsed is the plugin's test)", () => {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
   world.repo = REPO;
   world.rows.set(5, fakeRow(world, 5, { labels: ["ready"] }));
-  const pull = (number: number, { merged, closedAt = null }: { merged: boolean; closedAt?: string | null }) => ({ number, body: "", headRefName: `agent/${number}`, labels: [], isDraft: false, armed: false, merged, mergedAt: merged ? "2026-10-01T00:00:00Z" : null, closedAt, createdAt: "2026-09-30T00:00:00Z", comments: [], closes: [{ number: 5, labels: [] }] });
   world.pulls.set(9, pull(9, { merged: true }));
   world.pulls.set(10, pull(10, { merged: false }));
   world.pulls.set(11, pull(11, { merged: false, closedAt: "2026-10-02T00:00:00Z" }));
@@ -253,20 +254,19 @@ test("the merged-closer read: only MERGED pull requests count, and a refused rea
 
 const DUE = `${COMPLETE}\nNot-before: ${PASSED}\n`;
 /** A deferral kept in memory, the seam `unparkSatisfied` takes; `held` is what a later tick would read. */
-const memoryDeferral = (): Deferral & { held: Map<number, number> } => {
+const memoryDeferral = (): MemoryDeferral => {
   const held = new Map<number, number>();
   return { held, until: (n) => held.get(n) ?? null, hold: (n, at) => { held.set(n, at); } };
 };
 /**
  * An io whose first read goes through the gate's real meter at `cap` points, so the refusal is the text `gh-conditional.ts` really throws; `asked` counts the reads attempted.
  * The meter is the gate's policy and rides on the `run` the un-park is handed, so the read goes through the GitHub plugin's own operation, and the meter refuses before any `gh` is run.
- * @param cap the points the meter allows, where 0 refuses every read
  */
-const meteredWorld = (cap: number) => {
+const meteredWorld = () => {
   const github = world({ rows: { 40: ["parked"] } });
-  const metered = githubIo(meteredRun(() => { throw new Error("the meter refuses before this run is reached"); }, budgetOf({ cap })));
+  const metered = githubIo(meteredRun(() => { throw new Error("the meter refuses before this run is reached"); }, budgetOf({ cap: 0 })));
   let asked = 0;
-  const io: import("./unpark-satisfied.ts").UnparkIo = { ...github.io, readLabels: (n) => { asked += 1; return metered.readLabels(n); } };
+  const io: UnparkIo = { ...github.io, readLabels: (n) => { asked += 1; return metered.readLabels(n); } };
   return { io, asked: () => asked, github };
 };
 
@@ -278,21 +278,21 @@ const meteredWorld = (cap: number) => {
  * @param given.refuse the refusal a row's promotion gets, by number
  * @param given.fail the calls that throw for each row, by call name
  */
-function world({ rows, merged = {}, refuse = {}, fail = {} }: { rows: Record<number, string[]>; merged?: Record<number, { number: number; mergedAt: string; }>; refuse?: Record<number, string>; fail?: Record<string, number[]>; }) {
+function world({ rows, merged = {}, refuse = {}, fail = {} }: WorldFixture) {
   const labels = Object.fromEntries(Object.entries(rows).map(([n, rowLabels]) => [n, [...rowLabels]]));
   const calls: string[] = [];
   const comments: Record<number, string[]> = {};
   const maybeFail = (call: string, n: number) => { if (fail[call]?.includes(n)) throw new Error(`HTTP 502 on ${call} #${n}`); };
-  const io: import("./unpark-satisfied.ts").UnparkIo = {
+  const io: UnparkIo = {
     readLabels: (n) => { calls.push(`readLabels ${n}`); maybeFail("readLabels", n); return { labels: [...labels[n]], state: "OPEN" }; },
     setLabels: (n, set) => { calls.push(`setLabels ${n} ${set.join(",")}`); maybeFail("setLabels", n); labels[n] = [...set]; },
     promote: (rowNumber) => {
       calls.push(`promote ${rowNumber}`); maybeFail("promote", rowNumber);
-      if (refuse[rowNumber]) return { ok: false, refusal: refuse[rowNumber] };
+      if (Object.hasOwn(refuse, rowNumber)) return { ok: false, refusal: refuse[rowNumber] };
       labels[rowNumber] = ["ready", ...labels[rowNumber].filter((label) => label !== "backlog")];
       return { ok: true };
     },
-    mergedClosers: (n) => { calls.push(`mergedClosers ${n}`); maybeFail("mergedClosers", n); return merged[n] ? [merged[n]] : []; },
+    mergedClosers: (n) => { calls.push(`mergedClosers ${n}`); maybeFail("mergedClosers", n); return Object.hasOwn(merged, n) ? [merged[n]] : []; },
     closedAt: () => CLOSED_AT,
     comment: (n, body) => { calls.push(`comment ${n}`); maybeFail("comment", n); (comments[n] ??= []).push(body); },
   };
@@ -307,16 +307,16 @@ test("(#1618) the refusal the meter throws is read as a budget refusal, and a fa
 
 test("(#1618) a row refused for budget is deferred, not an error, and is NOT asked again on the next tick", () => {
   const defer = memoryDeferral();
-  const { io, asked } = meteredWorld(0);
+  const { io, asked } = meteredWorld();
   const row = tickRow(40, ["parked"], { body: DUE });
   const first = unparkSatisfied({ rows: [row], facts: factsOf({}), now: NOW }, io, defer);
   assert.deepEqual([first.errors, first.unparked, asked()], [[], [], 1], "asked once, refused, and no error");
   assert.deepEqual(first.deferred?.map((d) => [d.number, d.until]), [[40, NOW + BUDGET_DEFER_MS]]);
   const lines: string[] = [];
-  reportUnpark(first, (line) => lines.push(line));
+  reportUnpark(first, (line) => { lines.push(line); });
   assert.equal(lines.length, 1, "said once");
   assert.match(lines[0], /^DEFERRED unpark #40: gate-budget: refused `gh issue view` at 0\/0 points; not asked again until 2026-10-11T00:20:00\.000Z\n$/, "with the time, and not as COULD NOT");
-  assert.ok(!lines.some((line) => /COULD NOT/.test(line)));
+  assert.ok(lines.every((line) => !/COULD NOT/.test(line)));
   const second = unparkSatisfied({ rows: [row], facts: factsOf({}), now: NOW + 150_000 }, io, defer);
   assert.deepEqual([second.errors, second.deferred, asked()], [[], undefined, 1], "the next tick asks nothing: the read count did not move");
   const later = unparkSatisfied({ rows: [row], facts: factsOf({}), now: NOW + BUDGET_DEFER_MS + 1 }, io, defer);
@@ -329,39 +329,40 @@ test("(#1618) a refusal for ANY OTHER reason is an error and is asked again on t
   const github = world({ rows: { 41: ["parked"] }, fail: { readLabels: [41] } });
   const row = tickRow(41, ["parked"], { body: DUE });
   const first = unparkSatisfied({ rows: [row], facts: factsOf({}), now: NOW }, github.io, defer);
-  assert.deepEqual([first.errors.map((e) => e.number), first.deferred, defer.held.size], [[41], undefined, 0], "an error, nothing held");
+  assert.deepEqual([first.errors.map((failure) => failure.number), first.deferred, defer.held.size], [[41], undefined, 0], "an error, nothing held");
   const second = unparkSatisfied({ rows: [row], facts: factsOf({}), now: NOW + 150_000 }, github.io, defer);
-  assert.deepEqual([second.errors.map((e) => e.number), github.calls.filter((c) => c === "readLabels 41").length], [[41], 2], "asked again, and as loud as the first time");
+  assert.deepEqual([second.errors.map((failure) => failure.number), github.calls.filter((c) => c === "readLabels 41").length], [[41], 2], "asked again, and as loud as the first time");
   const lines: string[] = [];
-  reportUnpark(second, (line) => lines.push(line));
+  reportUnpark(second, (line) => { lines.push(line); });
   assert.match(lines.join(""), /COULD NOT unpark #41: HTTP 502/);
 });
 
 test("(#1618) with no deferral given a budget refusal is the error it was", () => {
-  const { io } = meteredWorld(0);
+  const { io } = meteredWorld();
   const result = unparkSatisfied({ rows: [tickRow(40, ["parked"], { body: DUE })], facts: factsOf({}), now: NOW }, io);
   assert.deepEqual([result.errors.length, result.deferred], [1, undefined]);
   assert.match(result.errors[0].message, BUDGET_REFUSAL);
 });
 
 test("(#1618) the deferral is kept in a file a LATER TICK (another process) reads, per repository, and past entries are dropped when one is written", () => {
-  const dir = mkdtempSync(join(tmpdir(), "unpark-deferred-"));
-  const path = join(dir, DEFERRED_FILE);
+  const directory = mkdtempSync(join(tmpdir(), "unpark-deferred-"));
+  const path = join(directory, DEFERRED_FILE);
   try {
-    assertDeferralKeptInFile(dir, path);
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+    assertDeferralKeptInFile(directory, path);
+  } finally { rmSync(directory, { recursive: true, force: true }); }
 });
 
-function assertDeferralKeptInFile(dir: string, path: string) {
+function assertDeferralKeptInFile(directory: string, path: string) {
   const horizon = Date.now() + BUDGET_DEFER_MS;
-  fileDeferral(path, "a11ign/agent-org").hold(40, horizon);
-  assert.equal(fileDeferral(path, "a11ign/agent-org").until(40), horizon, "a new instance (the next tick) reads it");
-  assert.equal(fileDeferral(path, "a11ign/other").until(40), null, "another repository's row 40 is not held");
-  assert.equal(fileDeferral(path, "a11ign/agent-org").until(41), null);
-  fileDeferral(path, "a11ign/agent-org").hold(42, 1);
-  fileDeferral(path, "a11ign/agent-org").hold(43, horizon);
-  assert.deepEqual(Object.keys(JSON.parse(readFileSync(path, "utf8"))).sort(), ["a11ign/agent-org#40", "a11ign/agent-org#43"], "42 was past when 43 was written, so it is gone");
-  assert.equal(fileDeferral(join(dir, "absent.json"), "a11ign/agent-org").until(40), null, "no file is nothing held");
-  writeFileSync(join(dir, "torn.json"), "{ not json");
-  assert.equal(fileDeferral(join(dir, "torn.json"), "a11ign/agent-org").until(40), null, "a torn file is nothing held, never a throw in the tick");
+  fileDeferral({ path, repository: "a11ign/agent-org" }).hold(40, horizon);
+  assert.equal(fileDeferral({ path, repository: "a11ign/agent-org" }).until(40), horizon, "a new instance (the next tick) reads it");
+  assert.equal(fileDeferral({ path, repository: "a11ign/other" }).until(40), null, "another repository's row 40 is not held");
+  assert.equal(fileDeferral({ path, repository: "a11ign/agent-org" }).until(41), null);
+  fileDeferral({ path, repository: "a11ign/agent-org" }).hold(42, 1);
+  fileDeferral({ path, repository: "a11ign/agent-org" }).hold(43, horizon);
+  const keys = Object.keys(JSON.parse(readFileSync(path, "utf8")));
+  assert.deepEqual(keys.toSorted((a, b) => (a < b ? -1 : Number(a > b))), ["a11ign/agent-org#40", "a11ign/agent-org#43"], "42 was past when 43 was written, so it is gone");
+  assert.equal(fileDeferral({ path: join(directory, "absent.json"), repository: "a11ign/agent-org" }).until(40), null, "no file is nothing held");
+  writeFileSync(join(directory, "torn.json"), "{ not json");
+  assert.equal(fileDeferral({ path: join(directory, "torn.json"), repository: "a11ign/agent-org" }).until(40), null, "a torn file is nothing held, never a throw in the tick");
 }

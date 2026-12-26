@@ -15,10 +15,11 @@
  * PURE: what is installed is read by the caller and passed in.
  */
 import { isAbsolute, join } from "node:path";
-import type { Env } from "./paths.ts";
-import { resolveKnownProviders } from "../ticket-mode/providers/providers.ts";
+import type { Environment } from "./paths.types.ts";
+import type { TerminalFromSource, TerminalOptions, TerminalProgram, TerminalTarget } from "./terminal.types.ts";
 import { DEFAULT_HERDR_SESSION, HERDR_SESSION_NAME } from "../seat/seat-session.ts";
 import { pluginEntries } from "./herdr/herdr-plugins.ts";
+import { resolveKnownProviders } from "../ticket-mode/providers/providers.ts";
 
 /** The plugin, as `herdr plugin install` takes it: its GitHub repository. `plugins.json` is read by that source, never by the manifest id, which a release can rename (A11-287). */
 export const TERMINAL_PLUGIN = "devswha/herdr-web-ui";
@@ -26,19 +27,19 @@ export const DEFAULT_TERMINAL_PORT = 7318;
 
 /**
  * The socket of the herdr session `session`: `<herdr>/sessions/<session>/herdr.sock`.
- * @param env The process environment, where `XDG_CONFIG_HOME` is read.
+ * @param environment The process environment, where `XDG_CONFIG_HOME` is read.
  * @param home The user's home directory.
  * @param session The herdr session's name.
  */
-export const herdrSocket = (env: Env, home: string, session: string) => join(herdrConfigDir(env, home), "sessions", session, "herdr.sock");
+export const herdrSocket = (environment: Environment, home: string, session: string) => join(herdrConfigDirectory(environment, home), "sessions", session, "herdr.sock");
 
 /**
  * herdr's own directory: `$XDG_CONFIG_HOME/herdr` when that is absolute, `~/.config/herdr` otherwise, on macOS as on Linux.
- * @param env The process environment, where `XDG_CONFIG_HOME` is read.
+ * @param environment The process environment, where `XDG_CONFIG_HOME` is read.
  * @param home The user's home directory.
  */
-export function herdrConfigDir(env: Env, home: string): string {
-  const xdg = env.XDG_CONFIG_HOME;
+export function herdrConfigDirectory(environment: Environment, home: string): string {
+  const xdg = environment.XDG_CONFIG_HOME;
   return join(xdg !== undefined && isAbsolute(xdg) ? xdg : join(home, ".config"), "herdr");
 }
 
@@ -66,7 +67,7 @@ export function localTerminalPort(terminal: string | null, tailnetName: string |
 
 function defaultPortOnTailnet(terminal: string, tailnetName: string): number | null {
   try {
-    return new URL(terminal.replace(/\{[a-z]+\}/g, "x")).hostname === tailnetName ? DEFAULT_TERMINAL_PORT : null;
+    return new URL(terminal.replaceAll(/\{[a-z]+\}/g, "x")).hostname === tailnetName ? DEFAULT_TERMINAL_PORT : null;
   } catch {
     return null;
   }
@@ -78,7 +79,7 @@ function defaultPortOnTailnet(terminal: string, tailnetName: string): number | n
  */
 export function loopbackPort(template: unknown): number | null {
   if (typeof template !== "string") return null;
-  const match = /^http:\/\/(?:127\.0\.0\.1|localhost):(\d+)(?:[/?]|$)/.exec(template.replace(/\{[a-z]+\}/g, "x"));
+  const match = /^http:\/\/(?:127\.0\.0\.1|localhost):(\d+)(?:[/?]|$)/.exec(template.replaceAll(/\{[a-z]+\}/g, "x"));
   return match ? Number(match[1]) : null;
 }
 
@@ -89,8 +90,8 @@ export function loopbackPort(template: unknown): number | null {
  * @param tailnetAddress The address of the terminal on the tailnet, or null when the board is not on it.
  */
 export function effectiveTerminal(stored: string | null, tailnetAddress: string | null): string | null {
-  const keepStored = tailnetAddress === null || (stored !== null && loopbackPort(stored) === null);
-  if (keepStored) return stored;
+  const isKeepStored = tailnetAddress === null || (stored !== null && loopbackPort(stored) === null);
+  if (isKeepStored) return stored;
   return tailnetAddress;
 }
 
@@ -98,7 +99,7 @@ export function effectiveTerminal(stored: string | null, tailnetAddress: string 
  * The session and port the terminal service serves, from the host file's JSON: `tickets.herdrSession`, and the port `tickets.terminal` names.
  * @param host The host file's JSON, parsed.
  */
-export function terminalTarget(host: unknown): { session: string; port: number } {
+export function terminalTarget(host: unknown): TerminalTarget {
   const tickets = typeof host === "object" && host !== null && !Array.isArray(host) ? (host as Record<string, unknown>).tickets : undefined;
   const block = typeof tickets === "object" && tickets !== null && !Array.isArray(tickets) ? (tickets as Record<string, unknown>) : {};
   const session = typeof block.herdrSession === "string" && HERDR_SESSION_NAME.test(block.herdrSession) ? block.herdrSession : DEFAULT_HERDR_SESSION;
@@ -122,22 +123,13 @@ function exposureTerminal(host: unknown): unknown {
  * @param home The user's home directory.
  * @param session The herdr session's name.
  */
-export const pluginConfigDir = (home: string, session: string) => join(home, ".config", `herdr-web-ui-${session}`);
+export const pluginConfigDirectory = (home: string, session: string) => join(home, ".config", `herdr-web-ui-${session}`);
 
 /** How a person pairs a new device, for the board and for the worker terminal: `onboard`'s last message, `doctor`'s `pairing` check and docs/guide/ticket-mode.md say it. */
 export const PAIRING_STEPS = "to pair a new device, run `atomaut ticket:pair` for the board, and `atomaut ticket:pair --terminal` for the worker terminal; with `tickets.serve` set, `atomaut ticket:pair` prints both codes";
 
-export type TerminalProgram = Readonly<{ argv: string[]; environment: Record<string, string>; workingDirectory: string }>;
-
-/**
- * What the terminal's program is built from. `root` is the plugin's installed folder. With a `release`, the folder of the prebuilt release to run, bun only adds itself to PATH when the machine has one;
- * without one, the plugin runs from its source, under `bun`.
- */
-export type TerminalOptions = Readonly<{ env: Env; home: string; session: string; port: number; root: string; path: string }>
-  & (Readonly<{ release: string; launcher: boolean; bun: string | null }> | Readonly<{ release?: null; bun: string }>);
-
 /** Whether `options` are those of a plugin with no release, which runs from its source. */
-const hasNoRelease = (options: TerminalOptions): options is Extract<TerminalOptions, { release?: null }> => options.release === undefined || options.release === null;
+const hasNoRelease = (options: TerminalOptions): options is Extract<TerminalOptions, TerminalFromSource> => options.release === undefined || options.release === null;
 
 /**
  * The plugin's own `pair` command, run under the terminal service's environment, so the plugin reads the same directories, token and port the
@@ -165,18 +157,27 @@ export function terminalProgram(options: TerminalOptions): TerminalProgram {
 }
 
 /**
- * The environment of the terminal's program, from `env`, `home`, `session`, `port`, `root`, `path`, `release` and `bun` (`TerminalOptions`). `HERDR_SOCKET` is the name the plugin reads: with
+ * The environment of the terminal's program, from `environment`, `home`, `session`, `port`, `root`, `path`, `release` and `bun` (`TerminalOptions`). `HERDR_SOCKET` is the name the plugin reads: with
  * `HERDR_SOCKET_PATH` alone it attaches to herdr's default session. A release is given its folder as both `HERDR_PLUGIN_ROOT` and `OVIS_SOURCE_ROOT`, which its launch plan reads as a plugin's checkout,
  * and `OVIS_PLUGIN_CHECKOUT` says, as the plugin's own launcher does, that herdr updates this server, so its page does not offer to. The supervisor starts its own children with `bun`, so bun's directory
  * is first on `PATH`.
+ * @param environment the variables the program is given
+ * @param environment.env the variables the program reads its home from
+ * @param environment.home the home folder
+ * @param environment.session the herdr session
+ * @param environment.port the port the terminal serves
+ * @param environment.root the plugin's installed folder
+ * @param environment.path the search path
+ * @param environment.release the prebuilt release, when there is one
+ * @param environment.bun the bun the program runs under
  */
-function terminalEnvironment({ env, home, session, port, root, path, release, bun }: TerminalOptions): Record<string, string> {
+function terminalEnvironment({ env: environment, home, session, port, root, path, release, bun }: TerminalOptions): Record<string, string> {
   return {
     PORT: String(port),
     HOST: "127.0.0.1",
-    HERDR_SOCKET: herdrSocket(env, home, session),
+    HERDR_SOCKET: herdrSocket(environment, home, session),
     HERDR_PLUGIN_ROOT: release || root,
-    ...(release ? { HERDR_SOCKET_PATH: herdrSocket(env, home, session), OVIS_SOURCE_ROOT: release, OVIS_PLUGIN_CHECKOUT: root } : {}),
+    ...(release ? { HERDR_SOCKET_PATH: herdrSocket(environment, home, session), OVIS_SOURCE_ROOT: release, OVIS_PLUGIN_CHECKOUT: root } : {}),
     ...pluginDirectoryVariables(home, session),
     HERDR_WEB_TELEMETRY: "0",
     PATH: bun === null ? path : withBunFirst(bun, path),
@@ -186,11 +187,11 @@ function terminalEnvironment({ env, home, session, port, root, path, release, bu
 function pluginDirectoryVariables(home: string, session: string): Record<string, string> {
   return {
     HERDR_PLUGIN_STATE_DIR: join(home, ".local", "state", `herdr-web-ui-${session}`),
-    HERDR_PLUGIN_CONFIG_DIR: pluginConfigDir(home, session),
+    HERDR_PLUGIN_CONFIG_DIR: pluginConfigDirectory(home, session),
   };
 }
 
 function withBunFirst(bun: string, path: string): string {
-  const bunDir = bun.slice(0, bun.lastIndexOf("/"));
-  return path.split(":").includes(bunDir) ? path : `${bunDir}:${path}`;
+  const bunDirectory = bun.slice(0, bun.lastIndexOf("/"));
+  return path.split(":").includes(bunDirectory) ? path : `${bunDirectory}:${path}`;
 }

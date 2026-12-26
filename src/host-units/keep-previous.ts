@@ -1,6 +1,7 @@
 // @ts-check
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import type { CopyWrite, CopyWriteSeams, KeepPreviousSeams, TextChange } from "./keep-previous.types.ts";
 
 /** The longest diff said in full: a launcher or a unit is a few lines, and a runaway one must not flood the update's log. */
 const MAX_DIFF_LINES = 60;
@@ -11,19 +12,12 @@ const PRIVATE = 0o600;
 /** A line that sets a value named like a secret, to the `=`: what follows it is not said in a log. */
 const SECRET_ASSIGNMENT = /((?:token|secret|password|passwd|credential|api[_-]?key|private[_-]?key)[A-Za-z0-9_]*=).*/i;
 
-export type KeepDeps = Readonly<{
-  read?: typeof readFileSync;
-  readDir?: typeof readdirSync;
-  write?: typeof writeFileSync;
-  now?: () => Date;
-  out?: (line: string) => void;
-}>;
 
 /**
  * `20261027T211500Z`: the stamp `install-reviewer-bin.sh` puts on its copies.
  * @param when the moment the copy is kept
  */
-export const stampOf = (when: Date): string => when.toISOString().replace(/\.\d+Z$/, "Z").replace(/[-:]/g, "");
+export const stampOf = (when: Date): string => when.toISOString().replace(/\.\d+Z$/, "Z").replaceAll(/[-:]/g, "");
 
 /**
  * KEEP `previous`, the text `target` holds now, beside `target` before `next` replaces it, and say what changes. Nothing for a target that held nothing or already holds `next`.
@@ -33,22 +27,23 @@ export const stampOf = (when: Date): string => when.toISOString().replace(/\.\d+
  * @param change the text being replaced and the text replacing it
  * @param change.previous what the target holds now, read before it is written, or null when nothing is there
  * @param change.next the text that will replace it
- * @param [deps] the seams the copy is kept with; `mode` is the mode of the copy kept: the target's own, so a kept program is still one
+ * @param [dependencies] the seams the copy is kept with; `mode` is the mode of the copy kept: the target's own, so a kept program is still one
  * @returns the path of the copy kept, or null when none was needed or one is already there
  */
-export function keepPrevious(target: string, { previous, next }: { previous: string | null; next: string }, deps: KeepDeps & { mode?: number } = {}): string | null {
-  const { read = readFileSync, readDir = readdirSync, write = writeFileSync, now = () => new Date(), out = (line: string) => process.stdout.write(`${line}\n`), mode = PRIVATE } = deps;
+export function keepPrevious(target: string, { previous, next }: TextChange, dependencies: KeepPreviousSeams = {}): string | null {
+  const { read = readFileSync, readDir: readDirectory = readdirSync, write = writeFileSync, now = () => new Date(), out = (line: string) => process.stdout.write(`${line}\n`), mode = PRIVATE } = dependencies;
   if (previous === null || previous === next) return null;
   for (const line of describeChange(previous, next)) out(`  ${target}: ${line}`);
-  const taken = keptBeside(target, readDir);
+  const taken = keptBeside(target, readDirectory);
   if (taken.some((name) => textIfThere(join(dirname(target), name), read) === previous)) {
     out(`kept nothing new beside ${target}: a copy of the previous text is already there`);
     return null;
   }
-  return writeKept({ kept: uniqueName(target, stampOf(now()), taken), target, previous }, { write, out, mode });
+  const kept = uniqueName(target, stampOf(now()), taken);
+  return writeKept({ kept, target, previous }, { write, out, mode });
 }
 
-function writeKept({ kept, target, previous }: { kept: string; target: string; previous: string }, { write, out, mode }: { write: typeof writeFileSync; out: (line: string) => void; mode: number }): string {
+function writeKept({ kept, target, previous }: CopyWrite, { write, out, mode }: CopyWriteSeams): string {
   write(kept, previous, { mode });
   out(`kept the previous ${target} at ${kept}`);
   return kept;
@@ -69,11 +64,11 @@ function uniqueName(target: string, stamp: string, taken: readonly string[]): st
 /**
  * The names beside `target` that are copies kept of it, `<target>.bak-<stamp>`; none when the directory cannot be listed.
  * @param target the file the copies are kept beside
- * @param readDir the directory lister
+ * @param readDirectory the directory lister
  */
-function keptBeside(target: string, readDir: typeof readdirSync): string[] {
+function keptBeside(target: string, readDirectory: typeof readdirSync): string[] {
   try {
-    return (readDir(dirname(target)) as unknown[]).map(String).filter((name) => name.startsWith(`${basename(target)}.bak-`));
+    return (readDirectory(dirname(target)) as unknown[]).map(String).filter((name) => name.startsWith(`${basename(target)}.bak-`));
   } catch {
     return [];
   }
@@ -119,10 +114,10 @@ function walkDiff(before: readonly string[], after: readonly string[], common: U
   const width = after.length + 1;
   const lines: string[] = [];
   let [beforeIndex, afterIndex] = [0, 0];
-  const takeBefore = (): boolean => afterIndex >= after.length || (beforeIndex < before.length && common[(beforeIndex + 1) * width + afterIndex] >= common[beforeIndex * width + afterIndex + 1]);
+  const shouldTakeBefore = (): boolean => afterIndex >= after.length || (beforeIndex < before.length && common[(beforeIndex + 1) * width + afterIndex] >= common[beforeIndex * width + afterIndex + 1]);
   while (beforeIndex < before.length || afterIndex < after.length) {
     if (beforeIndex < before.length && afterIndex < after.length && before[beforeIndex] === after[afterIndex]) { [beforeIndex, afterIndex] = [beforeIndex + 1, afterIndex + 1]; continue; }
-    if (takeBefore()) lines.push(`- ${before[beforeIndex++]}`);
+    if (shouldTakeBefore()) lines.push(`- ${before[beforeIndex++]}`);
     else lines.push(`+ ${after[afterIndex++]}`);
   }
   return lines;

@@ -4,9 +4,9 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { overlapWait } from "../board-view/overlap-hold.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { followOverlaps } from "../pool-start/pool-overlap.ts";
 import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
 import { markRunning, markStarting, recordPaths, resumeQueue } from "../queue/queue-transitions.ts";
@@ -15,11 +15,12 @@ import type { Ticket } from "../ticket-source/source.ts";
 import { defaultGit } from "../worktree-ready/worktree.ts";
 import { READ_RETRY_MS } from "../queue/start-reads.ts";
 import { GENERATED_TTL_MS, generatedOf, readGenerated, takeGeneratedToRead } from "./read.ts";
+import type { InTemporaryBody } from "./read.types.ts";
 
 const REPO = "agent-org";
 const SUPPRESSIONS = `${REPO}:eslint-suppressions.json`;
 const ticket = (key: string) => ({ key, title: key, description: "", url: "", branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
-const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd, encoding: "utf8", env: sandboxGitEnv() });
+const git = (cwd: string, ...arguments_: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...arguments_], { cwd, encoding: "utf8", env: sandboxGitEnvironment() });
 
 /** A clone, under `root`, of a bare remote whose default branch holds the `declaration` as `.agent-org/generated.json` (none when null). */
 function cloneWith(root: string, declaration: string | null): string {
@@ -42,22 +43,25 @@ function cloneWith(root: string, declaration: string | null): string {
 }
 
 /** A queue of A11-1 running and A11-2 queued, both in `REPO` and both planned on the suppressions file, and a pool over the `clone`, whose time is the `clock`. */
-function pool(clone: string, clock = { at: 1_000_000 }) {
-  const planned = recordPaths(resumeQueue(enqueue(emptyQueue(2), [ticket("A11-1"), ticket("A11-2")], { choice: { model: "opus", effort: "high" }, now: 1 })), new Map([["A11-1", [SUPPRESSIONS]], ["A11-2", [SUPPRESSIONS]]]));
+function pool(clone: string) {
+  const clock = { at: 1_000_000 };
+  const tickets = [ticket("A11-1"), ticket("A11-2")];
+  const enqueued = enqueue(emptyQueue(2), tickets, { choice: { model: "opus", effort: "high" }, now: 1 });
+  const planned = recordPaths(resumeQueue(enqueued), new Map([["A11-1", [SUPPRESSIONS]], ["A11-2", [SUPPRESSIONS]]]));
   const queue = markRunning(markStarting(planned, "A11-1", { now: 2 }), "A11-1", { workspace: "w1", pane: "w1:p1" });
   let held = { ...queue, entries: queue.entries.map((entry) => ({ ...entry, projectRepo: REPO, regionPaths: [] })) };
-  const ctx = { store: { get: () => held, set: (next: typeof held) => { held = next; } }, settings: { clones: { [REPO]: clone } }, git: defaultGit, readMs: 10_000, now: () => clock.at, recordSaid: new Set<string>() } as unknown as PoolContext;
-  return { ctx, clock, entries: () => held.entries };
+  const context = { store: { get: () => held, set: (next: typeof held) => { held = next; } }, settings: { clones: { [REPO]: clone } }, git: defaultGit, readMs: 10_000, now: () => clock.at, recordSaid: new Set<string>() } as unknown as PoolContext;
+  return { ctx: context, clock, entries: () => held.entries };
 }
 
-const inTemp = (body: (root: string) => Promise<void>) => async () => {
+const inTemporary = (body: InTemporaryBody) => async () => {
   const root = mkdtempSync(join(tmpdir(), "a11-558-"));
   try { await body(root); } finally { rmSync(root, { recursive: true, force: true }); }
 };
 
 const DECLARED = JSON.stringify({ generated: [{ path: "eslint-suppressions.json", regenerate: "npx eslint --prune-suppressions src" }] });
 
-test("A11-558: the board reads the declaration from the clone's default branch, and a pass then stamps it on each run, so the two tickets no longer hold each other", inTemp(async (root) => {
+test("A11-558: the board reads the declaration from the clone's default branch, and a pass then stamps it on each run, so the two tickets no longer hold each other", inTemporary(async (root) => {
   const { ctx, entries } = pool(cloneWith(root, DECLARED));
   assert.equal(overlapWait(entries()[1], entries())?.key, "A11-1", "before the read, the shared file holds the second ticket");
   assert.deepEqual(takeGeneratedToRead(ctx), [REPO]);
@@ -68,7 +72,7 @@ test("A11-558: the board reads the declaration from the clone's default branch, 
   assert.equal(overlapWait(entries()[1], entries()), null);
 }));
 
-test("A11-558: a repository with no declaration has no generated files, and the overlap holds as before", inTemp(async (root) => {
+test("A11-558: a repository with no declaration has no generated files, and the overlap holds as before", inTemporary(async (root) => {
   const { ctx, entries } = pool(cloneWith(root, null));
   await readGenerated(ctx, [REPO]);
   followOverlaps(ctx);
@@ -77,7 +81,7 @@ test("A11-558: a repository with no declaration has no generated files, and the 
   assert.equal(overlapWait(entries()[1], entries())?.key, "A11-1");
 }));
 
-test("A11-558: a refused declaration counts as none, and is said once for its reason", inTemp(async (root) => {
+test("A11-558: a refused declaration counts as none, and is said once for its reason", inTemporary(async (root) => {
   const { ctx, entries } = pool(cloneWith(root, JSON.stringify({ generated: [{ path: "src/", regenerate: "x" }] })));
   await readGenerated(ctx, [REPO]);
   await readGenerated(ctx, [REPO]);
@@ -93,7 +97,7 @@ test("A11-558: a clone that cannot be read counts as none too", async () => {
   assert.deepEqual(generatedOf(ctx, REPO), []);
 });
 
-test("A11-558: a stamp that dropped out of the declaration is dropped from the runs, and a declaration is read again only after ten minutes", inTemp(async (root) => {
+test("A11-558: a stamp that dropped out of the declaration is dropped from the runs, and a declaration is read again only after ten minutes", inTemporary(async (root) => {
   const { ctx, clock, entries } = pool(cloneWith(root, DECLARED));
   assert.deepEqual(takeGeneratedToRead(ctx), [REPO]);
   assert.deepEqual(takeGeneratedToRead(ctx), [], "a read that is out is not asked for again");

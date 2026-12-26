@@ -2,7 +2,8 @@
  * The duplicate question of the board-truth audit: an open row that reads as a twin of another row, and an open row that a completed row supersedes.
  */
 
-import { DUPLICATE_SIMILARITY, QUESTIONS, type BoardFacts, type BoardRow, type Finding } from "./board-truth-shapes.ts";
+import { DUPLICATE_SIMILARITY, QUESTIONS } from "./board-truth-shapes.ts";
+import type { BoardFacts, BoardRow, Finding } from "./board-truth-shapes.types.ts";
 import { finding, ownerOf } from "./row-readings.ts";
 
 /** The fewest words a title needs before the similarity above can make two rows the same. */
@@ -12,37 +13,37 @@ const DUPLICATE_MIN_WORDS = 6;
  * @param title the row's title, or `undefined`
  * @returns the words of the title, lower-cased
  */
-export const wordsOf = (title: string | undefined): Set<string> => new Set(String(title ?? "").toLowerCase().match(/[a-z0-9][a-z0-9-]*/g));
+export const wordsOf = (title = ""): Set<string> => new Set(String(title).toLowerCase().match(/[a-z0-9][a-z0-9-]*/g));
 
 /**
  * Only the `a11ign/<name>` form is a repository: free prose is not read for one. A trailing `.` is the sentence's, `:` and `,` are not in a name.
  * @param title the row's title, or `undefined`
  */
-const reposNamedBy = (title: string | undefined): Set<string> => new Set([...String(title ?? "").toLowerCase().matchAll(/\ba11ign\/([a-z0-9][a-z0-9._-]*)/g)].map((m) => m[1].replace(/\.+$/, "")));
+const reposNamedBy = (title = ""): Set<string> => new Set(String(title).toLowerCase().matchAll(/\ba11ign\/([a-z0-9][a-z0-9._-]*)/g).map((m) => m[1].replace(/\.+$/, "")));
 
 /**
  * The class id of a title of the work gate's one template, `Failure class <id> repeated: ...` (`class-repeat.ts`), lower-cased; `undefined` for any other title.
  * @param title the row's title, or `undefined`
  */
-const classRepeatIdOf = (title: string | undefined): string | undefined => /^\s*failure class (\S+) repeated\b/i.exec(String(title ?? ""))?.[1].toLowerCase();
+const classRepeatIdOf = (title = ""): string | undefined => /^\s*failure class (\S+) repeated\b/i.exec(String(title))?.[1].toLowerCase();
 
 /**
  * The `<repo>#<n>` a switch row's title names after `Switch on the flag of`, lower-cased; `undefined` for any other title.
  * @param title the row's title, or `undefined`
  */
-const switchRowRefOf = (title: string | undefined): string | undefined => /^\s*switch on the flag of ([^\s()]+#\d+)/i.exec(String(title ?? ""))?.[1].toLowerCase();
+const switchRowRefOf = (title = ""): string | undefined => /^\s*switch on the flag of ([^\s()]+#\d+)/i.exec(String(title))?.[1].toLowerCase();
 
 /**
  * The `<function>` a sibling row of the `agent-org stands alone` epic names in `agent-org stands alone (<function>): ...`, lower-cased; `undefined` for any other title.
  * @param title the row's title, or `undefined`
  */
-const standsAloneFunctionOf = (title: string | undefined): string | undefined => /^\s*agent-org stands alone \(([^()]+)\):/i.exec(String(title ?? ""))?.[1].trim().toLowerCase();
+const standsAloneFunctionOf = (title = ""): string | undefined => /^\s*agent-org stands alone \(([^()]+)\):/i.exec(String(title))?.[1].trim().toLowerCase();
 
 /**
  * The build a pipeline verify row names: its `Verifies: #n` line or its `<!-- verify-row: build #n -->` marker (`verify-row.ts` writes both). A reader of the body, so a row that names no build is `[]`.
  * @param body the row's body, or `undefined`
  */
-const buildsVerifiedBy = (body: string | undefined): number[] => [...String(body ?? "").matchAll(/^\s*Verifies:\s*#(\d+)\b|<!--\s*verify-row:\s*build\s+#(\d+)\s*-->/gim)].map((m) => Number(m[1] ?? m[2]));
+const buildsVerifiedBy = (body = ""): number[] => String(body).matchAll(/^\s*Verifies:\s*#(\d+)\b|<!--\s*verify-row:\s*build\s+#(\d+)\s*-->/gim).map((m) => Number(m[1] ?? m[2])).toArray();
 
 /**
  * @param facts the board's facts
@@ -61,7 +62,7 @@ export function duplicates({ openRows, closedRows }: BoardFacts): Finding[] {
  * @param others the rows to compare it with
  */
 function duplicateOf(row: BoardRow, others: BoardRow[]): Finding[] {
-  const twin = others.find((other) => other.number < row.number && nearDuplicates(row, other));
+  const twin = others.find((other) => other.number < row.number && isNearDuplicate(row, other));
   return twin ? [finding(row, { question: QUESTIONS.DUPLICATE, field: "state (open)", detail: `title is a near-duplicate of ${twin.state === "CLOSED" ? "closed" : "open"} #${twin.number}`, route: ownerOf(row) })] : [];
 }
 
@@ -69,9 +70,9 @@ function duplicateOf(row: BoardRow, others: BoardRow[]): Finding[] {
  * @param row the open row
  * @param other the row it is compared with
  */
-function nearDuplicates(row: BoardRow, other: BoardRow): boolean {
+function isNearDuplicate(row: BoardRow, other: BoardRow): boolean {
   const [rowWords, otherWords] = [wordsOf(row.title), wordsOf(other.title)];
-  return rowWords.size >= DUPLICATE_MIN_WORDS && otherWords.size >= DUPLICATE_MIN_WORDS && similarity(rowWords, otherWords) >= DUPLICATE_SIMILARITY && !namesDifferentRepos(row, other) && !namesDifferentFailureClasses(row, other) && !namesDifferentFlags(row, other) && !namesDifferentFunctions(row, other) && !verifiesOrVerifiedBy(row, other);
+  return rowWords.size >= DUPLICATE_MIN_WORDS && otherWords.size >= DUPLICATE_MIN_WORDS && similarity(rowWords, otherWords) >= DUPLICATE_SIMILARITY && !doesNameDifferRepos(row, other) && !doesNameDifferFailureClasses(row, other) && !doesNameDifferFlags(row, other) && !doesNameDifferFunctions(row, other) && !isVerifyingOrVerifiedBy(row, other);
 }
 
 /**
@@ -80,7 +81,7 @@ function nearDuplicates(row: BoardRow, other: BoardRow): boolean {
  * @param row the open row
  * @param other the row it is compared with
  */
-function verifiesOrVerifiedBy(row: BoardRow, other: BoardRow): boolean {
+function isVerifyingOrVerifiedBy(row: BoardRow, other: BoardRow): boolean {
   return buildsVerifiedBy(row.body).includes(other.number) || buildsVerifiedBy(other.body).includes(row.number);
 }
 
@@ -91,7 +92,7 @@ function verifiesOrVerifiedBy(row: BoardRow, other: BoardRow): boolean {
  * @param row the open row
  * @param other the row it is compared with
  */
-function namesDifferentFunctions(row: BoardRow, other: BoardRow): boolean {
+function doesNameDifferFunctions(row: BoardRow, other: BoardRow): boolean {
   const [rowFunction, otherFunction] = [standsAloneFunctionOf(row.title), standsAloneFunctionOf(other.title)];
   return rowFunction !== undefined && otherFunction !== undefined && rowFunction !== otherFunction;
 }
@@ -103,7 +104,7 @@ function namesDifferentFunctions(row: BoardRow, other: BoardRow): boolean {
  * @param row the open row
  * @param other the row it is compared with
  */
-function namesDifferentFlags(row: BoardRow, other: BoardRow): boolean {
+function doesNameDifferFlags(row: BoardRow, other: BoardRow): boolean {
   const [rowFlag, otherFlag] = [switchRowRefOf(row.title), switchRowRefOf(other.title)];
   return rowFlag !== undefined && otherFlag !== undefined && rowFlag !== otherFlag;
 }
@@ -114,7 +115,7 @@ function namesDifferentFlags(row: BoardRow, other: BoardRow): boolean {
  * @param row the open row
  * @param other the row it is compared with
  */
-function namesDifferentFailureClasses(row: BoardRow, other: BoardRow): boolean {
+function doesNameDifferFailureClasses(row: BoardRow, other: BoardRow): boolean {
   const [rowClass, otherClass] = [classRepeatIdOf(row.title), classRepeatIdOf(other.title)];
   return rowClass !== undefined && otherClass !== undefined && rowClass !== otherClass;
 }
@@ -125,7 +126,7 @@ function namesDifferentFailureClasses(row: BoardRow, other: BoardRow): boolean {
  * @param row the open row
  * @param other the row it is compared with
  */
-export function namesDifferentRepos(row: BoardRow, other: BoardRow): boolean {
+export function doesNameDifferRepos(row: BoardRow, other: BoardRow): boolean {
   const [rowRepos, otherRepos] = [reposNamedBy(row.title), reposNamedBy(other.title)];
   return rowRepos.size > 0 && otherRepos.size > 0 && (rowRepos.size !== otherRepos.size || [...rowRepos].some((name) => !otherRepos.has(name)));
 }

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BLOCKERS_MAX_AGE_MS, READ_RETRY_MS, blockersFailureNote, blockersHold, blockersStale, pathsHold, startReadHold, type ReadState } from "./start-reads.ts";
+import { BLOCKERS_MAX_AGE_MS, READ_RETRY_MS, blockersFailureNote, blockersHold, isBlockersStale, pathsHold, startReadHold } from "./start-reads.ts";
+import type { ReadState } from "./start-reads.types.ts";
 import { recordBlockers, recordPaths, recordPathsFailure } from "./queue-transitions.ts";
 import { dueBlockerKeys, duePaths, recordBlockersFailure } from "./queue-start-reads.ts";
 import { enqueue } from "./queue-entries-and-outcomes.ts";
@@ -13,22 +14,22 @@ const ticket = (key: string) => ({ key, title: key, description: "", url: `https
 const queueOf = (...keys: string[]) => ({ ...enqueue(emptyQueue(3), keys.map(ticket), { choice: { model: "sonnet", effort: "high" }, now: 0 }), paused: false });
 
 test("blockers never read hold the run, with the failure when there is one", () => {
-  assert.equal(blockersHold({ phase: "queued" }, NOW), "blockers unread: not read yet");
-  assert.equal(blockersHold({ phase: "queued", blockersFailure: { error: "Linear answered 503", retryAt: NOW + READ_RETRY_MS } }, NOW), "blockers unread: Linear answered 503, retrying at 22:05Z");
+  assert.equal(blockersHold({ phase: "queued" }, { now: NOW }), "blockers unread: not read yet");
+  assert.equal(blockersHold({ phase: "queued", blockersFailure: { error: "Linear answered 503", retryAt: NOW + READ_RETRY_MS } }, { now: NOW }), "blockers unread: Linear answered 503, retrying at 22:05Z");
 });
 
 test("blockers read within the limit hold nothing, and past it hold the run until they are read again", () => {
-  assert.equal(blockersStale(queued, NOW + BLOCKERS_MAX_AGE_MS), false, "exactly the limit is still known");
-  assert.equal(blockersStale(queued, NOW + BLOCKERS_MAX_AGE_MS + 1), true);
-  assert.equal(blockersHold(queued, NOW + BLOCKERS_MAX_AGE_MS), null);
-  assert.equal(blockersHold(queued, NOW + BLOCKERS_MAX_AGE_MS + 1), "blockers last read at 22:05Z, older than 30 minutes: reading them again");
-  assert.equal(blockersHold({ ...queued, blockersFailure: { error: "timed out", retryAt: NOW + BLOCKERS_MAX_AGE_MS } }, NOW + BLOCKERS_MAX_AGE_MS + 1),
+  assert.equal(isBlockersStale(queued, NOW + BLOCKERS_MAX_AGE_MS), false, "exactly the limit is still known");
+  assert.equal(isBlockersStale(queued, NOW + BLOCKERS_MAX_AGE_MS + 1), true);
+  assert.equal(blockersHold(queued, { now: NOW + BLOCKERS_MAX_AGE_MS }), null);
+  assert.equal(blockersHold(queued, { now: NOW + BLOCKERS_MAX_AGE_MS + 1 }), "blockers last read at 22:05Z, older than 30 minutes: reading them again");
+  assert.equal(blockersHold({ ...queued, blockersFailure: { error: "timed out", retryAt: NOW + BLOCKERS_MAX_AGE_MS } }, { now: NOW + BLOCKERS_MAX_AGE_MS + 1 }),
     "blockers last read at 22:05Z, older than 30 minutes: timed out, retrying at 22:35Z");
   assert.equal(blockersHold(queued), null, "without a clock the age is not judged");
 });
 
 test("blockers read at a time nobody recorded are too old to start on", () => {
-  assert.equal(blockersStale({ phase: "queued", blockers: [] }, NOW), true);
+  assert.equal(isBlockersStale({ phase: "queued", blockers: [] }, NOW), true);
 });
 
 test("a plan never read holds the run, and a plan that failed says why and when it is asked again", () => {
@@ -39,7 +40,7 @@ test("a plan never read holds the run, and a plan that failed says why and when 
 });
 
 test("a run that is not queued is held by no read", () => {
-  assert.equal(startReadHold({ phase: "running" }, NOW), null);
+  assert.equal(startReadHold({ phase: "running" }, { now: NOW }), null);
 });
 
 test("the board's note of a failed blocker read needs no clock, and a read not made yet says nothing", () => {
@@ -59,9 +60,10 @@ test("blockers are due when unread or too old, and not while a failed read waits
   assert.deepEqual(dueBlockerKeys(read, NOW + BLOCKERS_MAX_AGE_MS), []);
   assert.deepEqual(dueBlockerKeys(read, NOW + BLOCKERS_MAX_AGE_MS + 1), ["A", "B"]);
   const planFailed = recordPathsFailure(unread, new Map([["A", "gone"]]), NOW + READ_RETRY_MS);
-  assert.deepEqual(duePaths(planFailed, NOW).map((e) => e.ticket.key), ["B"]);
-  assert.deepEqual(duePaths(planFailed, NOW + READ_RETRY_MS).map((e) => e.ticket.key), ["A", "B"]);
-  assert.deepEqual(duePaths(recordPaths(planFailed, new Map([["A", []]])), NOW + READ_RETRY_MS).map((e) => e.ticket.key), ["B"], "a read clears the retry");
+  assert.deepEqual(duePaths(planFailed, NOW).map((each) => each.ticket.key), ["B"]);
+  assert.deepEqual(duePaths(planFailed, NOW + READ_RETRY_MS).map((each) => each.ticket.key), ["A", "B"]);
+  const readAgain = recordPaths(planFailed, new Map([["A", []]]));
+  assert.deepEqual(duePaths(readAgain, NOW + READ_RETRY_MS).map((each) => each.ticket.key), ["B"], "a read clears the retry");
 });
 
 test("a read clears the failure the last one left, and a failure keeps the blockers a run has", () => {
@@ -75,9 +77,9 @@ test("a read clears the failure the last one left, and a failure keeps the block
 test("nextStarts holds a run whose blockers or plan are not known, and it takes no slot from one that can start", () => {
   const base = queueOf("A", "B", "C");
   const known = recordPaths(recordBlockers(base, new Map([["C", []]]), NOW), new Map([["C", []]]));
-  assert.deepEqual(nextStarts({ ...known, max: 1 }, { load: 0, cores: 4, now: NOW }).map((e) => e.ticket.key), ["C"], "A and B are unread and ahead of C in the queue: C takes the one slot");
-  assert.deepEqual(nextStarts({ ...known, max: 1 }, { load: 0, cores: 4, now: NOW + BLOCKERS_MAX_AGE_MS + 1 }).map((e) => e.ticket.key), [], "C's blockers are too old at that time");
-  assert.deepEqual(nextStarts({ ...known, max: 3 }, { load: 0, cores: 4 }).map((e) => e.ticket.key), ["A", "B", "C"], "without a clock nothing about what was read is judged");
+  assert.deepEqual(nextStarts({ ...known, max: 1 }, { load: 0, cores: 4, now: NOW }).map((each) => each.ticket.key), ["C"], "A and B are unread and ahead of C in the queue: C takes the one slot");
+  assert.deepEqual(nextStarts({ ...known, max: 1 }, { load: 0, cores: 4, now: NOW + BLOCKERS_MAX_AGE_MS + 1 }).map((each) => each.ticket.key), [], "C's blockers are too old at that time");
+  assert.deepEqual(nextStarts({ ...known, max: 3 }, { load: 0, cores: 4 }).map((each) => each.ticket.key), ["A", "B", "C"], "without a clock nothing about what was read is judged");
 });
 
 test("a read of blockers keeps the head last read for the same blocker on the same branch, and takes a head it is given", () => {

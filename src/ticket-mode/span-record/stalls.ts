@@ -3,8 +3,8 @@
  * record and the watchdog cannot disagree on what a stall is.
  */
 import { noStartForMs } from "../instance-health/no-start.ts";
-import type { SpanInput } from "./checks.ts";
-import type { Holding } from "./record.ts";
+import type { SpanInput } from "./checks.types.ts";
+import type { Holding } from "./record.types.ts";
 
 const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
 

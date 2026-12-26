@@ -4,17 +4,18 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { configDir, createConnections, parseConnections, readConnections, via, type Connection } from "./connections.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { configDirectory, createConnections, parseConnections, readConnections, via } from "./connections.ts";
 import type { Remotes } from "./remote.ts";
+import type { Connection, HttpsConnection } from "./connections.types.ts";
 
 const KEY = "d".repeat(48);
 const ON_THIS_MACHINE: Connection[] = [{ name: "local", kind: "local" }];
 
 test("the connections file is under XDG_CONFIG_HOME when that is an absolute path, and under ~/.config otherwise", () => {
-  assert.equal(configDir({ XDG_CONFIG_HOME: "/x/config" }, "/home/me"), "/x/config/agent-org");
-  assert.equal(configDir({ XDG_CONFIG_HOME: "relative" }, "/home/me"), "/home/me/.config/agent-org", "the XDG rule ignores a relative path");
-  assert.equal(configDir({}, "/home/me"), "/home/me/.config/agent-org");
+  assert.equal(configDirectory({ XDG_CONFIG_HOME: "/x/config" }, "/home/me"), "/x/config/agent-org");
+  assert.equal(configDirectory({ XDG_CONFIG_HOME: "relative" }, "/home/me"), "/home/me/.config/agent-org", "the XDG rule ignores a relative path");
+  assert.equal(configDirectory({}, "/home/me"), "/home/me/.config/agent-org");
 });
 
 test("a connections file names this machine's instance, others by ssh target and others by https address and key file, in its order", () => {
@@ -40,7 +41,7 @@ test("plain http to a host other than this machine's loopback is refused, so the
     assert.throws(() => parseConnections({ lab: { https: address, keyFile: "/k" } }), /plain http to .* is refused, because it would send the instance's key in the clear: use https/, address);
   }
   for (const address of ["http://127.0.0.1:4747", "http://localhost:4747", "http://[::1]:4747"]) {
-    assert.equal((parseConnections({ lab: { https: address, keyFile: "/k" } })[0] as { origin: string }).origin.startsWith("http://"), true, address);
+    assert.equal((parseConnections({ lab: { https: address, keyFile: "/k" } })[0] as HttpsConnection).origin.startsWith("http://"), true, address);
   }
 });
 
@@ -76,17 +77,17 @@ test("a connections file is refused by the rule it breaks", () => {
 });
 
 test("no connections file reads as this machine's instance alone, and no refusal", () => {
-  assert.deepEqual(readConnections(tmpDir("connections-none-")), { connections: ON_THIS_MACHINE, refusal: null, migrated: null });
+  assert.deepEqual(readConnections(temporaryDirectory("connections-none-")), { connections: ON_THIS_MACHINE, refusal: null, migrated: null });
 });
 
 test("a connections file that is not JSON, breaks a rule or cannot be read is refused naming why, and leaves this machine's instance alone", () => {
-  const dir = tmpDir("connections-bad-");
-  const path = join(dir, "connections.json");
+  const directory = temporaryDirectory("connections-bad-");
+  const path = join(directory, "connections.json");
   writeFileSync(path, "{ work: ");
-  assert.deepEqual(readConnections(dir), { connections: ON_THIS_MACHINE, refusal: `${path} is refused, so only this machine's instance is shown: it is not valid JSON`, migrated: null });
+  assert.deepEqual(readConnections(directory), { connections: ON_THIS_MACHINE, refusal: `${path} is refused, so only this machine's instance is shown: it is not valid JSON`, migrated: null });
   writeFileSync(path, JSON.stringify({ lab: { https: "http://agents.example.ts.net", keyFile: "/k" } }));
-  assert.match(String(readConnections(dir).refusal), /is refused, so only this machine's instance is shown: connection lab: plain http/);
-  const unreadable = tmpDir("connections-dir-");
+  assert.match(String(readConnections(directory).refusal), /is refused, so only this machine's instance is shown: connection lab: plain http/);
+  const unreadable = temporaryDirectory("connections-dir-");
   mkdirSync(join(unreadable, "connections.json"));
   const read = readConnections(unreadable);
   assert.deepEqual(read.connections, ON_THIS_MACHINE);
@@ -94,19 +95,19 @@ test("a connections file that is not JSON, breaks a rule or cannot be read is re
 });
 
 test("a profiles.json with no connections.json beside it is read as the connections file, and says so; a connections.json wins", () => {
-  const dir = tmpDir("connections-migrate-");
-  writeFileSync(join(dir, "profiles.json"), JSON.stringify({ work: { local: true }, personal: { ssh: "agents" } }));
-  const read = readConnections(dir);
+  const directory = temporaryDirectory("connections-migrate-");
+  writeFileSync(join(directory, "profiles.json"), JSON.stringify({ work: { local: true }, personal: { ssh: "agents" } }));
+  const read = readConnections(directory);
   assert.deepEqual(read.connections, [{ name: "work", kind: "local" }, { name: "personal", kind: "ssh", ssh: "agents", agentOrg: "atomaut" }]);
   assert.equal(read.refusal, null);
-  assert.equal(read.migrated, `read ${join(dir, "profiles.json")} as the connections file: rename it to connections.json, as profiles.json is read only until the next major version`);
-  writeFileSync(join(dir, "connections.json"), JSON.stringify({ lab: { https: "https://agents.example.ts.net", keyFile: "/k" } }));
-  assert.deepEqual(readConnections(dir), { connections: [{ name: "lab", kind: "https", origin: "https://agents.example.ts.net", keyFile: "/k" }], refusal: null, migrated: null });
+  assert.equal(read.migrated, `read ${join(directory, "profiles.json")} as the connections file: rename it to connections.json, as profiles.json is read only until the next major version`);
+  writeFileSync(join(directory, "connections.json"), JSON.stringify({ lab: { https: "https://agents.example.ts.net", keyFile: "/k" } }));
+  assert.deepEqual(readConnections(directory), { connections: [{ name: "lab", kind: "https", origin: "https://agents.example.ts.net", keyFile: "/k" }], refusal: null, migrated: null });
 });
 
 /** A key file holding `KEY` with `mode`, in a directory of its own. */
 function keyFile(mode: number): string {
-  const path = join(tmpDir("connections-key-"), "lab.key");
+  const path = join(temporaryDirectory("connections-key-"), "lab.key");
   writeFileSync(path, `${KEY}\n`);
   chmodSync(path, mode);
   return path;
@@ -137,7 +138,8 @@ test("a key file other users can read, or that is missing, makes its connection 
   const connections = createConnections([open, missing, ...ON_THIS_MACHINE], { local: { port: 4747, keyPath: keyFile(0o600) }, remotes: NO_REMOTES });
   await assert.rejects(connections.reach("open"), /can be read by other users \(mode 644\): run chmod 600 on it/);
   await assert.rejects(connections.reach("missing"), /does not exist: copy that instance's board\.key there, with mode 600/);
-  assert.equal((await connections.reach("local")).key, KEY);
+  const local = await connections.reach("local");
+  assert.equal(local.key, KEY);
 });
 
 test("an ssh connection is reached through its tunnel, as its own host on the remote's loopback, and only it is forgotten when its key is refused", async () => {

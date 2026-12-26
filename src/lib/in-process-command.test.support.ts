@@ -1,45 +1,40 @@
 /** Test support: run a command's own entry function in this process and read what a program would have shown, its two streams and its exit code, so that no program is started. */
 import { fileURLToPath } from "node:url";
 import { format } from "node:util";
-
-/** What the command showed: its exit code, and what it wrote to each stream. */
-export type Ran = { status: number; stdout: string; stderr: string };
-
-type Said = { stdout: string[]; stderr: string[] };
-type Env = Readonly<Record<string, string | undefined>>;
+import type { CommandRun, CrashingRun, Environment, Ran, ProgramRun, ProgramStart, Said, Undo } from "./in-process-command.test.support.types.ts";
 
 /**
- * Runs `run` with `env` laid over this process's environment, and puts the environment, the streams and the exit code back afterwards.
+ * Runs `run` with `environment` laid over this process's environment, and puts the environment, the streams and the exit code back afterwards.
  * @param run the command's entry; a number it returns is its exit code, else `process.exitCode` is
- * @param env variables to set for the run, where `undefined` unsets one
+ * @param environment variables to set for the run, where `undefined` unsets one
  * @param cwd the working directory of the run, else this process's
  */
-export async function inProcess(run: () => unknown, env: Env = {}, cwd: string = process.cwd()): Promise<Ran> {
+export async function inProcess(run: CommandRun, environment: Environment = {}, cwd: string = process.cwd()): Promise<Ran> {
   const said: Said = { stdout: [], stderr: [] };
-  const restore = [capture(said), overlaid(env), exitCodeKept(), exitThrown(), directory(cwd)];
+  const restore = [capture(said), overlaid(environment), exitCodeKept(), exitThrown(), directory(cwd)];
   try {
     const status = await statusOf(run);
     return { status, stdout: said.stdout.join(""), stderr: said.stderr.join("") };
   } finally {
-    restore.forEach((undo) => undo());
+    for (const undo of restore) undo();
   }
 }
 
 /**
- * `run` as the program at `entry` would be given it: `process.argv` names `entry` and `args` while it runs, so a command that reads them, or `refuseUnknownFlags`, sees what a start would.
+ * `run` as the program at `entry` would be given it: `process.argv` names `entry` and `commandArguments` while it runs, so a command that reads them, or `refuseUnknownFlags`, sees what a start would.
  * @param entry the program's URL
- * @param args the words after it
- * @param run the command's entry, handed the same `args`
+ * @param commandArguments the words after it
+ * @param run the command's entry, handed the same `commandArguments`
  */
-export function asProgram(entry: URL, args: string[], run: (args: string[]) => unknown): () => Promise<unknown> {
+export function asProgram(entry: URL, commandArguments: string[], run: ProgramRun): ProgramStart {
   return async () => {
     const before = process.argv;
-    process.argv = [process.execPath, fileURLToPath(entry), ...args];
-    return putBack(before, () => run(args));
+    process.argv = [process.execPath, fileURLToPath(entry), ...commandArguments];
+    return putBack(before, () => run(commandArguments));
   };
 }
 
-async function putBack(argv: string[], run: () => unknown): Promise<unknown> {
+async function putBack(argv: string[], run: CommandRun): Promise<unknown> {
   try {
     return await run();
   } finally {
@@ -51,7 +46,7 @@ async function putBack(argv: string[], run: () => unknown): Promise<unknown> {
  * `run`, with an error nobody catches ending it as node ends a program: printed, and exit 1.
  * @param run the command's entry
  */
-export function crashingAsNode(run: () => unknown): () => Promise<void> {
+export function crashingAsNode(run: CommandRun): CrashingRun {
   return async () => {
     try {
       await run();
@@ -76,7 +71,7 @@ class Exited {
 }
 
 /** The exit code of `run`: the one it ended the process with, the number it returned, or `process.exitCode`. */
-async function statusOf(run: () => unknown): Promise<number> {
+async function statusOf(run: CommandRun): Promise<number> {
   try {
     const returned = await run();
     return typeof returned === "number" ? returned : Number(process.exitCode ?? 0);
@@ -87,7 +82,7 @@ async function statusOf(run: () => unknown): Promise<number> {
 }
 
 /** Makes `process.exit` throw {@link Exited} and not end this process; returns what puts it back. */
-function exitThrown(): () => void {
+function exitThrown(): Undo {
   const before = process.exit;
   process.exit = ((code?: number) => {
     throw new Exited(Number(code ?? process.exitCode ?? 0));
@@ -96,41 +91,44 @@ function exitThrown(): () => void {
 }
 
 /** Moves to `cwd`, and returns what moves back. */
-function directory(cwd: string): () => void {
+function directory(cwd: string): Undo {
   const before = process.cwd();
   process.chdir(cwd);
   return () => process.chdir(before);
 }
 
 /** Sends both streams, and `console`'s writers, into `said`; returns what puts them back. */
-function capture(said: Said): () => void {
+function capture(said: Said): Undo {
   const { log, error, warn } = console;
   const out = process.stdout.write;
-  const err = process.stderr.write;
+  const stderrWrite = process.stderr.write;
   const into = (stream: keyof Said) => (chunk: unknown) => (said[stream].push(String(chunk)), true);
   const line = (stream: keyof Said) => (...words: unknown[]) => void said[stream].push(`${format(...words)}\n`);
   Object.assign(console, { log: line("stdout"), error: line("stderr"), warn: line("stderr") });
   process.stdout.write = into("stdout") as typeof process.stdout.write;
   process.stderr.write = into("stderr") as typeof process.stderr.write;
-  return () => (Object.assign(console, { log, error, warn }), (process.stdout.write = out), void (process.stderr.write = err));
+  return () => (Object.assign(console, { log, error, warn }), (process.stdout.write = out), void (process.stderr.write = stderrWrite));
 }
 
-/** Sets each variable of `env`, and returns what puts the old values back. */
-function overlaid(env: Env): () => void {
-  const before = Object.fromEntries(Object.keys(env).map((name) => [name, process.env[name]]));
-  setAll(env);
+/**
+ * Sets each variable of `environment`, and returns what puts the old values back.
+ * @param environment the variables to set, where `undefined` unsets one
+ */
+function overlaid(environment: Environment): Undo {
+  const before = Object.fromEntries(Object.keys(environment).map((name) => [name, process.env[name]]));
+  setAll(environment);
   return () => setAll(before);
 }
 
-function setAll(env: Env): void {
-  for (const [name, value] of Object.entries(env)) {
+function setAll(environment: Environment): void {
+  for (const [name, value] of Object.entries(environment)) {
     if (value === undefined) delete process.env[name];
     else process.env[name] = value;
   }
 }
 
 /** Clears the exit code for the run, and returns what puts the old one back. */
-function exitCodeKept(): () => void {
+function exitCodeKept(): Undo {
   const before = process.exitCode;
   process.exitCode = undefined;
   return () => void (process.exitCode = before);

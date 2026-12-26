@@ -95,5 +95,5 @@ test("MUTATION TARGET: the #500 heading, without the fix, would read its own tit
   const line = "## Acceptance — old read vs new, on the live queue";
   const match = preFixSingleGroupCapture.exec(line);
   assert.equal(match?.[1], "— old read vs new, on the live queue",
-    "documents the exact pre-fix capture that #446's classifier then refused as \"no executable \\u2014\"");
+    String.raw`documents the exact pre-fix capture that #446's classifier then refused as "no executable \u2014"`);
 });

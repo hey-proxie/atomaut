@@ -4,6 +4,8 @@
  * The host file is set FIRST, and the tool is imported AFTER it by the dynamic imports below: a keyed name is a member of a spare family only for a key the project declares (`familyMember`).
  */
 import { test, after, afterEach } from "node:test";
+import type { DeclarationFile } from "./index.types.ts";
+import type { CycleRecord, ReadDependencies, ReadRequest } from "./wake-teardown-keyed-rows.types.ts";
 import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -15,7 +17,7 @@ after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 const PROJECT = join(SCRATCH, "project");
 cpSync(fileURLToPath(new URL("./packaging/fixtures/row-claim-file-overlap-rule/project", import.meta.url)), PROJECT, { recursive: true });
 const DECLARATION = join(PROJECT, ".agent-org", "project.json");
-const declared = JSON.parse(readFileSync(DECLARATION, "utf8")) as { tracker: { key: string; repo: string; board: { owner: string; number: number } }[] };
+const declared = JSON.parse(readFileSync(DECLARATION, "utf8")) as DeclarationFile;
 declared.tracker.push({ key: "agent-org", repo: "a11ign/agent-org", board: { owner: "a11ign", number: 2 } });
 writeFileSync(DECLARATION, JSON.stringify(declared));
 const HOST_FILE = join(SCRATCH, "host.json");
@@ -40,29 +42,28 @@ const KEYED = "worker-agent-org-522";
 const UNKEYED = "worker-4874";
 const T0 = Date.UTC(2026, 9, 10, 20, 0, 0);
 
-type ReadDeps = { repo?: string; run?: (args: string[]) => string };
 /**
  * A reader that records what it was asked and answers `rows`; or, with `fail`, drives the runner it was handed and lets the failure through as `null`.
  * @param rows the rows the reader answers with, or null
  * @param fail the error the runner throws, when the read should fail
  */
 function reader(rows: number[] | null, fail?: Error) {
-  const asked: { session: string; exclude: number; deps: ReadDeps }[] = [];
-  const read = (session: string, exclude: number, deps: ReadDeps = {}) => {
-    asked.push({ session, exclude, deps });
+  const asked: ReadRequest[] = [];
+  const read = (session: string, exclude: number, dependencies: ReadDependencies = {}) => {
+    asked.push({ session, exclude, deps: dependencies });
     if (fail === undefined) return rows;
-    return answerOfFailingRead(rows, deps);
+    return answerOfFailingRead(rows, dependencies);
   };
   return { asked, read: read as never };
 }
 
-function answerOfFailingRead(rows: number[] | null, deps: ReadDeps) {
-  return heldRowsReadFails(deps) ? null : rows;
+function answerOfFailingRead(rows: number[] | null, dependencies: ReadDependencies) {
+  return heldRowsReadFails(dependencies) ? null : rows;
 }
 
-function heldRowsReadFails(deps: ReadDeps) {
+function heldRowsReadFails(dependencies: ReadDependencies) {
   try {
-    deps.run?.(["read-held-rows"]);
+    dependencies.run?.(["read-held-rows"]);
     return false;
   } catch {
     return true;
@@ -103,23 +104,23 @@ test("agent-org#4893 (4): the line that leaves a session running names the sessi
   const listed = [{ label: KEYED, status: "idle" }];
   endFinishedSpares(listed, { spares: [KEYED], registry: {}, now: T0, run: () => "{}", heldRows: () => null,
     unreadBecause: () => `${AGENT_ORG}: GraphQL: API rate limit already exceeded`, rowState: () => null, worktrees: () => [],
-    record: () => {}, warn: (line: string) => warned.push(line) } as never);
+    record: () => {}, warn: (line: string) => { warned.push(line); } } as never);
   assert.equal(warned.length, 1);
   assert.match(warned[0], /could not read the rows "worker-agent-org-522" holds -- leaving it running \(a11ign\/agent-org: GraphQL: API rate limit already exceeded\)\./);
 });
 
 test("agent-org#4893 (3): a keyed session whose row is CLOSED is ended and its ledger line is written", () => {
   const closed: string[] = [];
-  const cycles: { role: string; clean: boolean }[] = [];
-  const run = (args: string[]) => {
-    const said = args.join(" ");
+  const cycles: CycleRecord[] = [];
+  const run = (commandArguments: string[]) => {
+    const said = commandArguments.join(" ");
     if (said.endsWith("workspace list")) return JSON.stringify({ result: { workspaces: [{ label: KEYED, workspace_id: "wK", agent_status: "idle" }] } });
     if (said.includes("workspace close")) closed.push(said);
     return "{}";
   };
   const listed = [{ label: KEYED, status: "idle" }];
   const got = endFinishedSpares(listed, { spares: spareInstances(listed), registry: { [KEYED]: { spawnedAt: T0 - 3_600_000, rows: [522] } }, now: T0, run,
-    heldRows: () => [], rowState: () => "CLOSED", worktrees: () => [], record: (c: never) => cycles.push(c), warn: () => {} } as never);
+    heldRows: () => [], rowState: () => "CLOSED", worktrees: () => [], record: (c: never) => { cycles.push(c); }, warn: () => {} } as never);
   assert.deepEqual(closed, ["--session org workspace close wK"]);
   assert.deepEqual(got.ended.map((c) => c.role), [KEYED]);
   assert.equal(cycles[0].clean, true);

@@ -2,13 +2,11 @@ import { safeHref, terminalOpenHref } from "../../../src/ticket-mode/queue-view/
 import { terminalLink } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
 import type { Client } from "../api/client.ts";
 import type { ViewConnection } from "../api/types.ts";
+import type { LookAtTerminal, RunLinkSource, TerminalLook } from "./terminal.types.ts";
 
 /** How long a blank tab waits for the run's terminal before it is closed: a run that has no workspace by then has not started. */
 const TERMINAL_WAIT_MS = 10 * 60_000;
 const LOOK_AGAIN_MS = 1000;
-
-/** Where a run's terminal is, or null while it has none, and whether the run is over, which means it never will. */
-export type TerminalLook = Readonly<{ link: string | null; over: boolean }>;
 
 /**
  * Looks at run `id` again on the board: its terminal link while it runs, and over once it has finished or is gone.
@@ -27,7 +25,7 @@ export const lookAtWriterRun = (client: Client, template: string | null, id: str
  * @param template the terminal link template the link is made from, or null
  * @param run the run whose terminal link is wanted
  */
-export function runLink(template: string | null, run: Readonly<{ id: string; phase: string; workspace?: string; pane?: string }>): string | null {
+export function runLink(template: string | null, run: RunLinkSource): string | null {
   if (run.phase !== "running" || run.workspace === undefined) return null;
   return terminalLink(template, { ticket: { key: run.id }, phase: run.phase, workspace: run.workspace, ...(run.pane === undefined ? {} : { pane: run.pane }) });
 }
@@ -39,7 +37,7 @@ export function runLink(template: string | null, run: Readonly<{ id: string; pha
  * @param connection the connection the terminal link opens through, or null
  * @param look looks at the run and answers its terminal link and whether it is over
  */
-export function openTerminalWhenReady(tab: Window, connection: ViewConnection | null, look: () => Promise<TerminalLook>): void {
+export function openTerminalWhenReady(tab: Window, connection: ViewConnection | null, look: LookAtTerminal): void {
   void new TerminalWait(tab, connection, look).again();
 }
 
@@ -47,10 +45,10 @@ export function openTerminalWhenReady(tab: Window, connection: ViewConnection | 
 class TerminalWait {
   readonly #tab: Window;
   readonly #connection: ViewConnection | null;
-  readonly #look: () => Promise<TerminalLook>;
+  readonly #look: LookAtTerminal;
   readonly #started = Date.now();
 
-  constructor(tab: Window, connection: ViewConnection | null, look: () => Promise<TerminalLook>) {
+  constructor(tab: Window, connection: ViewConnection | null, look: LookAtTerminal) {
     this.#tab = tab;
     this.#connection = connection;
     this.#look = look;

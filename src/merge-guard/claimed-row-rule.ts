@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 /**
  * Arming a pull request closes the rows it names, and this module decides from the rows' claims whether any of them is someone else's. It reads the
  * claim predicate `decideClaim` from `row-claim.ts` and never a second copy, and it reads only plain values: argv parsing stays in `merge-guard.ts`,
@@ -6,6 +5,8 @@
  */
 import { claimStatus, decideClaim } from "../row-claim.ts";
 import { reasonKind } from "./reason-kind.ts";
+import type { ClaimReasonSplit, ClosedRow, ClosedRowLabels } from "./claimed-row-rule.types.ts";
+import type { GuardVerdict } from "./index.types.ts";
 
 /**
  * The reasons arming would close a row somebody else holds, one per row. Resuming your own claimed row is not a collision, so the caller's
@@ -14,7 +15,8 @@ import { reasonKind } from "./reason-kind.ts";
  * @param closes the rows the pull request closes, read from GitHub's `closingIssuesReferences` and never from a `Closes #N` regex over its body
  * @param session the session running the check, or null when it is not known
  */
-export function closingClaimReasons(closes: { number: number; title?: string; labels: string[]; }[], session: string | null): string[] {
+// eslint-disable-next-line unicorn/prefer-default-parameters -- a null session is a value of its own (not known), which a default parameter would not replace
+export function closingClaimReasons(closes: ClosedRow[], session: string | null): string[] {
   const reasons = [];
   for (const issue of closes) {
     const decision = decideClaim(issue.labels, session ?? "");
@@ -25,7 +27,7 @@ export function closingClaimReasons(closes: { number: number; title?: string; la
   return reasons;
 }
 
-function wouldCloseReason(issue: Readonly<{ number: number; title?: string }>, why: unknown): string {
+function wouldCloseReason(issue: Readonly<Pick<ClosedRow, "number" | "title">>, why: unknown): string {
   return `WOULD CLOSE #${issue.number}${issue.title ? ` "${issue.title}"` : ""}, but `
     + `${why}.\n`
     + "  Arming this PR closes that row whether or not you hold it. Confirm with whoever does, or\n"
@@ -42,7 +44,7 @@ function wouldCloseReason(issue: Readonly<{ number: number; title?: string }>, w
  * @param closes the rows the pull request closes
  * @param allowClaimedClose the session named by the flag, or null when the flag is not given
  */
-export function applyAllowClaimedClose(verdict: { reasons: string[]; }, closes: { number: number; labels: string[]; }[], allowClaimedClose: string | null): { overridden: string[]; remaining: string[]; } {
+export function applyAllowClaimedClose(verdict: Pick<GuardVerdict, "reasons">, closes: ClosedRowLabels[], allowClaimedClose: string | null): ClaimReasonSplit {
   const covered = allowClaimedClose ? claimedCloseCoveredBy(closes, allowClaimedClose) : new Set();
   const isCoveredCollision = (reason: string) =>
     reasonKind(reason) === "CLAIMED_BY_ANOTHER_SESSION" && covered.has(issueNumberOf(reason));
@@ -69,7 +71,7 @@ function issueNumberOf(reason: string): number | null {
  * @param closes the rows the pull request closes
  * @param confirmedWith the session the dispatcher confirmed with
  */
-export function claimedCloseCoveredBy(closes: { number: number; labels: string[]; }[], confirmedWith: string): Set<number> {
+export function claimedCloseCoveredBy(closes: ClosedRowLabels[], confirmedWith: string): Set<number> {
   const covered = new Set<number>();
   for (const issue of closes) {
     const status = claimStatus(issue.labels);

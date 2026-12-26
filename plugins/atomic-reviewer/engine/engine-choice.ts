@@ -1,13 +1,9 @@
 /**
  * Which engine a review starts on (HEY-397), and which model Claude Code reviews with. PURE: of the windows Codex has spent, the holds a limit message put on an engine, the setting and the time.
  */
-import type { SpentWindow } from "../../../src/ticket-mode/review-limits/limit-rules.ts";
-
-/** The product a review runs on. A model is what an engine runs. */
-export type Engine = "codex" | "claude";
-
-/** Until when (epoch ms) a limit message keeps an engine from starting a review. */
-export type Holds = Readonly<Partial<Record<Engine, number>>>;
+import type { CodexSpent, EngineChoice, EngineFacts } from "./engine-choice.types.ts";
+import type { Engine, Holds } from "./index.types.ts";
+import type { SpentWindow } from "../../../src/ticket-mode/review-limits/limit-rules.types.ts";
 
 export const ENGINE_NAMES: Readonly<Record<Engine, string>> = { codex: "Codex", claude: "Claude Code" };
 
@@ -28,13 +24,12 @@ export function codexHoldUntil(spent: readonly SpentWindow[], now: number): numb
  * Whether the host file's `fallbackEngine` names Claude Code, the one second engine.
  * @param value the setting as the file holds it
  */
-export const namesClaude = (value: unknown): boolean => typeof value === "string" && value.trim() === "claude";
+export function namesClaude(value: unknown): boolean {
+  return typeof value === "string" && value.trim() === "claude";
+}
 
 /** `at` (epoch ms) as `2026-12-26 22:02Z`. */
 export const utcOf = (at: number): string => `${new Date(at).toISOString().slice(0, 16).replace("T", " ")}Z`;
-
-/** What the choice is made from. */
-export type EngineFacts = Readonly<{ spent: readonly SpentWindow[]; holds: Holds; fallback: boolean; now: number }>;
 
 /**
  * The engine a review starts on at `now`, or why none does: Codex until it is spent, then Claude Code when `fallback` is set and Claude is not held by a limit of its own. A reading or hold past its
@@ -45,7 +40,7 @@ export type EngineFacts = Readonly<{ spent: readonly SpentWindow[]; holds: Holds
  * @param facts.fallback whether Claude Code is set as the second engine
  * @param facts.now the time of the choice
  */
-export function chooseEngine({ spent: windows, holds, fallback, now }: EngineFacts): Readonly<{ engine: Engine }> | Readonly<{ refusal: string }> {
+export function chooseEngine({ spent: windows, holds, fallback, now }: EngineFacts): EngineChoice {
   const codex = codexSpent(windows, holds, now);
   if (codex === null) return { engine: "codex" };
   const spent = `${codex.what} is spent until ${utcOf(codex.until)}`;
@@ -56,9 +51,9 @@ export function chooseEngine({ spent: windows, holds, fallback, now }: EngineFac
 }
 
 /** When Codex can review again by its spent `windows` and the `holds`, with what is spent, or null while it can at `now`. */
-function codexSpent(windows: readonly SpentWindow[], holds: Holds, now: number): { until: number; what: string } | null {
+function codexSpent(windows: readonly SpentWindow[], holds: Holds, now: number): CodexSpent | null {
   const held = holds.codex !== undefined && holds.codex > now ? holds.codex : null;
-  if (windows.length === 0 && held === null) return null;
+  if (held === null && windows.length === 0) return null;
   const until = Math.max(...windows.map(({ window }) => window.resetsAt), ...(held === null ? [] : [held]));
   const what = windows.length === 0 ? "Codex's usage limit" : `Codex's ${windows.map(({ name }) => name).join(" and ")} limit`;
   return { until, what };

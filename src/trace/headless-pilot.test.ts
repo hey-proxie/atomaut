@@ -6,15 +6,17 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync }
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { forgetActivation } from "../plugins/active.ts";
-import { agentArgs, profileFor } from "../worker-profile.ts";
+import { agentArguments, profileFor } from "../worker-profile.ts";
 import { addressed } from "../wake/fyi-queue.ts";
 import { REPO } from "../project/project-identity.ts";
 import { memoryClaimGit } from "../row-claim/claim-git-memory.test.support.ts";
 import {
-  MEASUREMENT_TAIL, assertGhRead, earlyRefusal, fleetAnswerOf, launchArgs, normalizeArgv, pilotRowsOf, runAcceptance, runPilot, successOf, userTurn,
+  MEASUREMENT_TAIL, assertGhRead, earlyRefusal, fleetAnswerOf, launchArguments, normalizeArgv, pilotRowsOf, runAcceptance, runPilot, isSuccessful, userTurn,
 } from "./headless-pilot.ts";
 import { CAPS, CLAUDE_VERSION, EVEN_ROW, NAMED_ON, SESSION_ID, folders, issue, options, refusedWith, rowBody, seededHost, validIssues, type Issues } from "./headless-pilot.test.support.ts";
-import { memoryProcesses, type Play } from "./headless-pilot-processes.test.support.ts";
+import type { ProfileFields } from "./headless-pilot.types.ts";
+import { memoryProcesses } from "./headless-pilot-processes.test.support.ts";
+import type { Play } from "./headless-pilot-processes.types.ts";
 
 /**
  * The pilot reads the host file named by ATOMAUT_HOST, so run this file through rstest with that variable set to the checkout's host.json.
@@ -49,29 +51,29 @@ function fixture(issues: Issues) {
   const memory = memoryClaimGit();
   memory.clone(checkout, { "README.md": "x\n" });
   const gitCalls: string[][] = [];
-  const git = (args: string[]) => { gitCalls.push(args); return memory.git(root, ...args); };
+  const git = (arguments_: string[]) => { gitCalls.push(arguments_); return memory.git(root, ...arguments_); };
   const host = seededHost(issues);
   const places = folders(root, checkout);
   let next: Play = { subtype: "success", accept: "pass", exit: 0 };
   const play = (subtype: string, accept: "pass" | "fail", exit = 0) => { next = { subtype, accept, exit }; };
   const claudeBin = join(root, "bin", "claude");
   const processes = memoryProcesses({ claudeBin, configDir: places.configDir, play: () => next });
-  const deps = { ...places, gh: host.ghStub, git, spawn: processes.spawn, claudeBin };
+  const dependencies = { ...places, gh: host.ghStub, git, spawn: processes.spawn, claudeBin };
   const worktree = join(places.scratch, `wt-${EVEN_ROW}`);
   const listed = () => memory.git(checkout, "worktree", "list", "--porcelain");
   const branches = () => memory.git(checkout, "for-each-ref", "--format=%(refname:short)", "refs/heads");
-  return { root, deps, play, gitCalls, worktree, listed, branches, ...host, ...processes };
+  return { root, deps: dependencies, play, gitCalls, worktree, listed, branches, ...host, ...processes };
 }
 
 test("the arguments claude is launched with EQUAL agentArgs(profile, { headless }) for the per-row engineer profile, with the given caps", async () => {
   const { launch } = await succeededRun();
-  const profile = profileFor("ready-row-unclaimed") as { kind: string; model: string; effort: string };
-  assert.deepEqual(launch.args, agentArgs(profile, { headless: CAPS }), "a script that built its own flags is red");
+  const profile = profileFor("ready-row-unclaimed") as ProfileFields;
+  assert.deepEqual(launch.args, agentArguments(profile, { headless: CAPS }), "a script that built its own flags is red");
   assert.equal(launch.args[launch.args.indexOf("--max-turns") + 1], "40");
   assert.equal(launch.args[launch.args.indexOf("--max-budget-usd") + 1], "2.5");
-  assert.notDeepEqual(launch.args, agentArgs(profile, { headless: { maxTurns: 41, maxBudgetUsd: 2.5 } }));
-  assert.notDeepEqual(launch.args, agentArgs(profile));
-  assert.deepEqual(launchArgs(CAPS), launch.args);
+  assert.notDeepEqual(launch.args, agentArguments(profile, { headless: { maxTurns: 41, maxBudgetUsd: 2.5 } }));
+  assert.notDeepEqual(launch.args, agentArguments(profile));
+  assert.deepEqual(launchArguments(CAPS), launch.args);
 });
 
 test("the order is the pane worker's first-contact order for the row (addressed() with the spawned facts) plus the measurement tail", async () => {
@@ -101,14 +103,15 @@ test("each refusal fires for its own input and is silent for the same input made
     ["missing-cap", options({ caps: { maxBudgetUsd: 2.5 } }), validIssues()],
     ["not-open", options(), { ...validIssues(), [EVEN_ROW]: issue(EVEN_ROW, { state: "CLOSED" }) }],
   ];
-  for (const [expected, opts, issues] of cases) await assertRefusedUnlaunched(expected, opts, issues);
+  for (const [expected, options_, issues] of cases) await assertRefusedUnlaunched(expected, options_, issues);
   const other = fixture({ ...validIssues(), [EVEN_ROW]: issue(EVEN_ROW, { labels: ["lane:any", "ready"] }) });
-  assert.equal(refusedWith(await runPilot(options({ dryRun: true }), other.deps)), null);
+  const got = await runPilot(options({ dryRun: true }), other.deps);
+  assert.equal(refusedWith(got), null);
 });
 
-async function assertRefusedUnlaunched(expected: string, opts: any, issues: Parameters<typeof fixture>[0]) {
+async function assertRefusedUnlaunched(expected: string, options_: any, issues: Parameters<typeof fixture>[0]) {
   const rig = fixture(issues);
-  const got = await runPilot({ ...opts, dryRun: true }, rig.deps);
+  const got = await runPilot({ ...options_, dryRun: true }, rig.deps);
   assert.equal(refusedWith(got), expected, `${expected} must fire`);
   assert.equal(rig.launches().length, 0);
 }
@@ -134,9 +137,9 @@ test("success is true only when the result is `success` AND the Acceptance exite
     ["error_max_budget_usd", "fail", false],
   ];
   for (const one of cases) await assertSuccessRecorded(one);
-  assert.equal(successOf("success", 0), true);
-  assert.equal(successOf("success", null), false);
-  assert.equal(successOf(null, 0), false);
+  assert.equal(isSuccessful("success", 0), true);
+  assert.equal(isSuccessful("success", null), false);
+  assert.equal(isSuccessful(null, 0), false);
 });
 
 async function assertSuccessRecorded([subtype, accept, expected]: [string, "pass" | "fail", boolean]) {
@@ -176,7 +179,8 @@ test("a second run of a row renames the first record aside rather than overwriti
   rig.play("error_max_turns", "fail", 1);
   await runPilot(options(), rig.deps);
   assert.equal(readdirSync(rig.deps.recordDir).length, 2);
-  assert.equal(JSON.parse(readFileSync(join(rig.deps.recordDir, `${EVEN_ROW}.json`), "utf8")).success, false);
+  const recordPath = join(rig.deps.recordDir, `${EVEN_ROW}.json`);
+  assert.equal(JSON.parse(readFileSync(recordPath, "utf8")).success, false);
 });
 
 test("the code host is handed a runner that refuses every write before it reaches gh", async () => {
@@ -195,8 +199,8 @@ test("the code host is handed a runner that refuses every write before it reache
 test("claude is started in the worktree, with a push address that points at nothing and a limit on how long it may hang", async () => {
   const { rig, launch } = await succeededRun();
   assert.equal(launch.options.cwd, rig.worktree);
-  const env = launch.options.env!;
-  assert.deepEqual([env.GIT_CONFIG_COUNT, env.GIT_CONFIG_KEY_0, env.GIT_CONFIG_VALUE_0], ["1", "remote.origin.pushurl", "headless-pilot-refuses-push"]);
+  const environment = launch.options.env!;
+  assert.deepEqual([environment.GIT_CONFIG_COUNT, environment.GIT_CONFIG_KEY_0, environment.GIT_CONFIG_VALUE_0], ["1", "remote.origin.pushurl", "headless-pilot-refuses-push"]);
   assert.equal(launch.options.timeout, 180 * 60_000);
 });
 
@@ -205,12 +209,13 @@ test("a run asks git for exactly these, in this order: fetch, a worktree off ori
   const branch = `pilot/headless-${EVEN_ROW}`;
   const asked = [["fetch", "--quiet", "origin", "main"], ["worktree", "add", "-B", branch, rig.worktree, "origin/main"],
     ["worktree", "remove", "--force", rig.worktree], ["worktree", "prune"], ["branch", "-D", branch]];
-  assert.deepEqual(rig.gitCalls, asked.map((args) => ["-C", rig.deps.checkout, ...args]));
+  assert.deepEqual(rig.gitCalls, asked.map((arguments_) => ["-C", rig.deps.checkout, ...arguments_]));
 });
 
+const noExitStatus = () => ({ status: null, stdout: "" });
+
 test("an Acceptance whose shell gave no exit status is not one that passed", () => {
-  const none = () => ({ status: null, stdout: "" });
-  assert.equal(runAcceptance(["test -f a"], "/nowhere", none), 1);
+  assert.equal(runAcceptance(["test -f a"], "/nowhere", noExitStatus), 1);
 });
 
 test("assertGhRead refuses a write and passes a read", () => {
@@ -250,7 +255,8 @@ async function assertNothingLeft(subtype: string, accept: "pass" | "fail", exit:
 test("a leftover worktree path is refused, not deleted", async () => {
   const rig = fixture(validIssues());
   mkdirSync(rig.worktree, { recursive: true });
-  assert.equal(refusedWith(await runPilot(options(), rig.deps)), "worktree-exists");
+  const got = await runPilot(options(), rig.deps);
+  assert.equal(refusedWith(got), "worktree-exists");
   assert.equal(existsSync(rig.worktree), true);
   assert.equal(rig.launches().length, 0);
 });
@@ -258,11 +264,11 @@ test("a leftover worktree path is refused, not deleted", async () => {
 test("--dry-run launches nothing, makes no worktree and prints the arguments and the first 20 lines of the order", async () => {
   const rig = fixture(validIssues());
   const printed: string[] = [];
-  const got: any = await runPilot(options({ dryRun: true }), { ...rig.deps, out: (line: string) => printed.push(line) });
+  const got: any = await runPilot(options({ dryRun: true }), { ...rig.deps, out: (line: string) => { printed.push(line); } });
   assert.equal(rig.launches().length, 0, "the fake claude recorded zero invocations");
   assert.equal(existsSync(rig.worktree), false);
   assert.equal(existsSync(rig.deps.recordDir), false);
-  assert.deepEqual(got.args, launchArgs(CAPS));
+  assert.deepEqual(got.args, launchArguments(CAPS));
   assert.ok(printed[0].startsWith("claude ") && printed[0].includes("--max-turns") && printed[0].includes("\"40\""));
   assert.ok(printed.length <= 22 && printed.length > 3, `${printed.length} lines`);
   assert.ok(printed.some((line) => line.includes(`Row #${EVEN_ROW}`)));

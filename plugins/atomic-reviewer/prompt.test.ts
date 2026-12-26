@@ -92,7 +92,7 @@ test("A11-156: a re-review prompt says what it is, lists each reply with its aut
   const order = ["re-review of #7", "`a1b2c3d4`", "no new commit", "- worker-bot (https://github.com/o/r/pull/7#c1):\n  Not a defect.\n  Second line.", "- DanBeckDev (https://github.com/o/r/pull/7#c2):", DONE_WHEN, POST_MERGE_RULE,
     "Review it per .agent-org/roles/reviewer.md", "Corrects review: Review of #7 at `a1b2c3d4`", "refused by the door at this patch (exit 3)"].map((part) => words.indexOf(part));
   assert.ok(order.every((at) => at >= 0), `every part is there: ${order}`);
-  assert.deepEqual(order, [...order].sort((a, b) => a - b), "and in the order the plan gives");
+  assert.deepEqual(order, [...order].toSorted((a, b) => a - b), "and in the order the plan gives");
   assert.ok(!words.includes("has settled green checks and no verdict at that head"), "the gate's first-review sentence is not true of a re-review, and is not sent");
 });
 
@@ -101,7 +101,7 @@ test("A11-235: a body-only re-review says the description changed, lists its rem
     body: [{ kind: "removed", text: "none" }, { kind: "added", text: "Outside-Region: src/a.ts — the reason" }] });
   const order = ["re-review of #7", "no new commit", "the pull request's description has been edited", "Review the whole diff again, not only the answer", "- none\n+ Outside-Region: src/a.ts — the reason", DONE_WHEN, POST_MERGE_RULE, "Corrects review: Review of #7 at `a1b2c3d4`"].map((part) => words.indexOf(part));
   assert.ok(order.every((at) => at >= 0), `every part is there: ${order}`);
-  assert.deepEqual(order, [...order].sort((a, b) => a - b), "in that order");
+  assert.deepEqual(order, [...order].toSorted((a, b) => a - b), "in that order");
   assert.ok(!words.includes("a reply has been posted") && !words.includes("The replies posted since that review"), "no reply is claimed");
 });
 
@@ -156,7 +156,7 @@ test("A11-175: a step brief quotes the section, states the ratchets' direction a
   const order = ["This pull request is step 3 of 9 of its ticket's plan", `The plan's section for step 3:\n\n${SECTION}`, RATCHET_RULE,
     `The ticket's Done-when, for the last step (step 9 of 9), as the ticket states it:\n\n${DONE_WHEN}`, "Do not block this step on a whole-ticket line that only the last step can meet, unless this step makes that line harder to meet", POST_MERGE_RULE].map((part) => words.indexOf(part));
   assert.ok(order.every((at) => at > GATE.length), `every part is there, after the gate's words: ${order}`);
-  assert.deepEqual(order, [...order].sort((a, b) => a - b), "in the order: the step, its section, the ratchets, the last step's Done-when, then the post-merge rule");
+  assert.deepEqual(order, [...order].toSorted((a, b) => a - b), "in the order: the step, its section, the ratchets, the last step's Done-when, then the post-merge rule");
   assert.ok(!words.includes("The ticket's Done-when, as the ticket states it"), "the whole-ticket heading is not used for a step");
   assert.match(RATCHET_RULE, /a baseline or allow-list it changes only shrinks, a rule or check it changes only tightens, and a change the other way is a defect/);
 });
@@ -193,18 +193,19 @@ test("A11-213: a ticket decision and a contrary general rule: the prompt quotes 
   assert.match(RATCHET_RULE, /a change the other way is a defect, unless the ticket's explicit decision says otherwise\.$/, "and the ratchet rule itself yields to it");
   const order = [GATE, "The ticket's explicit decisions", DECISION, DECISION_RULE, "This pull request is step 4 of 8", RATCHET_RULE, "for the last step", POST_MERGE_RULE].map((part) => words.indexOf(part));
   assert.ok(order.every((at) => at >= 0), `every part is there: ${order}`);
-  assert.deepEqual(order, [...order].sort((a, b) => a - b), "the decisions come after the gate's words and before the step and the Done-when");
+  assert.deepEqual(order, [...order].toSorted((a, b) => a - b), "the decisions come after the gate's words and before the step and the Done-when");
 });
 
 test("A11-213: the decision and its rule are in a re-review too, so the reply to a block that held a rule against the decision can be corrected", () => {
   const again = rereviewWords({ number: 7, head: "a1b2c3d4e5f6", pr: "https://github.com/o/r/pull/7", roleFile: "r.md", replies: REPLY, doneWhen: DONE_WHEN, decisions: DECISION, step: STEP });
   const order = ["re-review of #7", "The ticket settles this.", DECISION, DECISION_RULE, "step 4 of 8", POST_MERGE_RULE, "Corrects review: Review of #7 at `a1b2c3d4`"].map((part) => again.indexOf(part));
   assert.ok(order.every((at) => at >= 0), `every part is there: ${order}`);
-  assert.deepEqual(order, [...order].sort((a, b) => a - b), "after the replies, before the post-merge rule and the verdict instructions");
+  assert.deepEqual(order, [...order].toSorted((a, b) => a - b), "after the replies, before the post-merge rule and the verdict instructions");
 });
 
+const section = (name: string, size: number) => `## Decisions (${name}, 2026-12-22)\n\n* **Decision:** ${name} ${"x".repeat(size)}`;
+
 test("HEY-207: the decisions reach the prompt whole up to 32,000 characters; over it the oldest sections go, the newest stays and the count is said", () => {
-  const section = (name: string, size: number) => `## Decisions (${name}, 2026-12-22)\n\n* **Decision:** ${name} ${"x".repeat(size)}`;
   const three = ["first", "second", "third"].map((name) => section(name, 4000)).join("\n\n");
   assert.ok(decisionWords(three).includes(three), "all three whole");
   const over = ["first", "second", "third"].map((name) => section(name, 15_000)).join("\n\n");
@@ -298,7 +299,7 @@ test("A11-249: a first review and a reprompt with closed work in the brief carry
   assert.match(words, /`## Work from closed pull requests` section must say, for each commit and file, carried over \(where\) or dropped \(why\)\. Check each claim against the diff\./);
   assert.match(words, /Each item the section leaves out, and each `carried over` the diff does not show, is a finding\./);
   assert.ok(words.indexOf(DONE_WHEN) < words.indexOf(closedWork) && words.indexOf(closedWork) < words.indexOf(IMPOSSIBLE_BEFORE_MERGE_RULE), "after the Done-when, before the Before-merge rule");
-  assert.equal(reviewWords(GATE, { doneWhen: DONE_WHEN }), reviewWords(GATE, { doneWhen: DONE_WHEN, ...{} }), "no closed work, no change");
+  assert.equal(reviewWords(GATE, { doneWhen: DONE_WHEN }), reviewWords(GATE, { doneWhen: DONE_WHEN,  }), "no closed work, no change");
   assert.ok(!reviewWords(GATE, { doneWhen: DONE_WHEN }).includes("Work from closed pull requests"));
   assert.equal(closedWorkWords(undefined), "");
   assert.match(closedWorkWords("x".repeat(20000)), /\[cut: 4000 more characters on the pull request\]/, "a long list is cut and says so");
@@ -398,9 +399,10 @@ test("the reviewer is told a planned ticket's Region is every step's, with the c
 test("A11-375: the re-review states the diff right after saying what it is, before the rest of its brief", () => {
   const files = ["src/a.ts"];
   const again = rereviewOf(files);
-  const [opening, second] = again.split("\n\n");
+  const [opening, second] = again.split("\n\n", 2);
   assert.ok(opening.startsWith("This is a re-review of #7"));
-  assert.ok(second.startsWith("This pull request's own diff is") && again.includes(reviewDiffWords(diffOf(files))));
+  const diffWords = reviewDiffWords(diffOf(files));
+  assert.ok(second.startsWith("This pull request's own diff is") && again.includes(diffWords));
 });
 
 test("A11-375: above the limit the prompt gives the count and the command that lists exactly the files, and lists none", () => {
@@ -463,9 +465,12 @@ test("HEY-146: a re-review after a rebase that keeps the patch names the block a
   assert.ok(words.includes("re-review of #7 (u) at `a1b2c3d4`"), "the prompt still says which head it reads");
 });
 
+const review = (state: string, commit: string, at: number) => ({ author: "a11ign-reviewer", state, commit, at });
+const opening = (commit: string) => ({ body: `**Review of #7 at \`${commit}\`**` });
+const block = (author: string, commit: string, at: number) => ({ author, state: "CHANGES_REQUESTED", commit, at, body: `**Review of #7 at \`${commit}\`**` });
+const isBareAppLogin = (login: string): boolean => login.replace(/\[bot\]$/, "") === "a11ign-reviewer";
+
 test("HEY-146: the block a re-review names is the newest of the reviewer's own verdict-shaped blocks, and none when there is none", () => {
-  const review = (state: string, commit: string, at: number) => ({ author: "a11ign-reviewer", state, commit, at });
-  const opening = (commit: string) => ({ body: `**Review of #7 at \`${commit}\`**` });
   assert.equal(standingBlockCommit([{ ...review("CHANGES_REQUESTED", "old", 1), ...opening("old") }, { ...review("CHANGES_REQUESTED", "new", 2), ...opening("new") }], isReviewer), "new");
   assert.equal(standingBlockCommit([{ ...review("CHANGES_REQUESTED", "hand", 3), body: "please change this" }, { ...review("APPROVED", "ok", 4), ...opening("ok") }], isReviewer), undefined, "a hand-written block and an approval are no verdict block");
   assert.equal(standingBlockCommit([review("CHANGES_REQUESTED", "bare", 1)], isReviewer), undefined, "a review with no body read is not known to be a verdict");
@@ -473,11 +478,9 @@ test("HEY-146: the block a re-review names is the newest of the reviewer's own v
 });
 
 test("HEY-146: another account's newer verdict-shaped block is not the standing block, in either spelling of the App's account", () => {
-  const block = (author: string, commit: string, at: number) => ({ author, state: "CHANGES_REQUESTED", commit, at, body: `**Review of #7 at \`${commit}\`**` });
   assert.equal(standingBlockCommit([block("a11ign-reviewer", "mine", 1), block("someone-else", "theirs", 9)], isReviewer), "mine", "the foreign block is newer and is passed over");
   assert.equal(standingBlockCommit([block("someone-else", "theirs", 9)], isReviewer), undefined);
-  const spelled = (login: string): boolean => login.replace(/\[bot\]$/, "") === "a11ign-reviewer";
-  assert.equal(standingBlockCommit([block("a11ign-reviewer[bot]", "mine", 1), block("someone-else", "theirs", 9)], spelled), "mine");
+  assert.equal(standingBlockCommit([block("a11ign-reviewer[bot]", "mine", 1), block("someone-else", "theirs", 9)], isBareAppLogin), "mine");
 });
 
 test("HEY-375: a first review and a re-review ask a verdict that asks for changes to say whether it is paperwork or code, and keep their other rules", () => {

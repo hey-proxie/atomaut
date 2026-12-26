@@ -10,12 +10,14 @@ import assert from "node:assert/strict";
 import { connect, createServer, type Server } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
 import { stringify } from "yaml";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { binary, startStores, stopAll, vector } from "./idle-connections-fixture.ts";
 import { receiveConfig } from "./render.ts";
+import type { StderrSoFar } from "./idle-connections-fixture.types.ts";
+import type { ListeningPort } from "./idle-connections.host.types.ts";
 import { freePort, until, WAIT_MS } from "./store-fixture.ts";
 
-const skip = process.env.ATOMAUT_HOST_TESTS === "1" && binary !== undefined ? false : "set ATOMAUT_HOST_TESTS=1 and ATOMAUT_VECTOR_BIN";
+const skip = binary !== undefined && process.env.ATOMAUT_HOST_TESTS === "1" ? false : "set ATOMAUT_HOST_TESTS=1 and ATOMAUT_VECTOR_BIN";
 
 /** Longer than the 90 s Vector keeps an idle connection. */
 const IDLE_MS = 95_000;
@@ -35,7 +37,7 @@ after(() => {
 async function startReceivers(): Promise<number[]> {
   const receive = { logs: await freePort(), metrics: await freePort() };
   const nowhere = { logs: await freePort(), metrics: await freePort() };
-  vector(`data_dir: "${tmpDir("vector-receive-")}"\n${receiveConfig(nowhere, receive)}`);
+  vector(`data_dir: "${temporaryDirectory("vector-receive-")}"\n${receiveConfig({ ports: nowhere, receive })}`);
   for (const port of [receive.logs, receive.metrics]) await until("a receiver listens", () => isListening(port));
   return [receive.logs, receive.metrics];
 }
@@ -47,7 +49,7 @@ const isListening = (port: number): Promise<boolean> =>
   });
 
 /** Whether the server on `port`, asked once, still holds the connection {@link IDLE_MS} after. */
-async function holdsIdle(port: number): Promise<boolean> {
+async function isHoldingIdle(port: number): Promise<boolean> {
   const socket = connect(port, "127.0.0.1", () => socket.write("GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"));
   socket.on("error", () => socket.destroy());
   await new Promise((done, fail) => {
@@ -61,10 +63,10 @@ async function holdsIdle(port: number): Promise<boolean> {
 }
 
 /** What Vector says while it writes a line every 2 s to a stand-in that closes at each of `idleMs`, each under a sink named for it. */
-async function sendingTo(idleMs: readonly number[]): Promise<() => string> {
+async function sendingTo(idleMs: readonly number[]): Promise<StderrSoFar> {
   const sinks = await Promise.all(idleMs.map(async (ms) => [`closes_at_${ms}`, { type: "http", inputs: ["lines"], uri: `http://127.0.0.1:${await standIn(ms)}/`,
     encoding: { codec: "json" }, healthcheck: { enabled: false }, batch: { max_events: 1 } }] as const));
-  return vector(stringify({ data_dir: tmpDir("vector-send-"), sources: { lines: { type: "demo_logs", format: "json", interval: 2 } }, sinks: Object.fromEntries(sinks) }));
+  return vector(stringify({ data_dir: temporaryDirectory("vector-send-"), sources: { lines: { type: "demo_logs", format: "json", interval: 2 } }, sinks: Object.fromEntries(sinks) }));
 }
 
 /** The port of a receiver that answers each request and closes the connection once it has been idle for `idleMs`. */
@@ -80,14 +82,14 @@ async function standIn(idleMs: number): Promise<number> {
   });
   servers.push(server);
   await new Promise<void>((done) => { server.listen(0, "127.0.0.1", done); });
-  return (server.address() as { port: number }).port;
+  return (server.address() as ListeningPort).port;
 }
 
 const RETRY = /Retrying after error.*client error \(SendRequest\)|client error \(SendRequest\).*Retrying/;
 
 test("the stores and the receivers hold an idle connection past Vector's 90 s, and one closed as Vector writes on it is the retry the panels showed", { skip, timeout: WAIT_MS }, async () => {
   const receivers = [...(await startStores()), ...(await startReceivers())];
-  const held = Promise.all(receivers.map(holdsIdle));
+  const held = Promise.all(receivers.map(isHoldingIdle));
   const [racing, patient] = [await sendingTo(RACING_MS), await sendingTo([PATIENT_MS])];
   await sleep(SENDING_MS);
   assert.match(racing(), RETRY, "a receiver that closes at about 2 s");

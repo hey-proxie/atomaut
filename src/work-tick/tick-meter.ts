@@ -2,22 +2,12 @@
  * The tick's meter: times each named step of one tick, wall and CPU, and reads the totals the cost line reports.
  */
 import { childrenCpuMs, setCensusPhase } from "../lib/spawn-census.ts";
+import type { CpuReading, MeterOptions, MeterSources, PhaseReading, Step } from "./tick-meter.types.ts";
 
 export const MS_PER_SECOND = 1000;
 export const MICROSECONDS_PER_MS = 1000;
 
 export const round = (ms: number) => Math.round(ms);
-
-type PhaseReadings = Record<string, { wallMs: number; cpuMs?: number; }>;
-
-type MeterSources = {
-  clock: () => number;
-  cpu: () => { selfMs: number; childrenMs: number; };
-  uptimeMs: () => number;
-  maxRssKb: () => number;
-  begun: (name: string) => void;
-  phases: PhaseReadings;
-};
 
 /**
  * Times named steps of one tick, wall and CPU (children included), and reads the totals. Every source is a parameter so a test can run a tick of two
@@ -34,7 +24,7 @@ type MeterSources = {
  * @param sources.begun `begun` is told each phase's name as it starts, before its wall is taken, so the start marker can name the phase a killed tick sat in (agent-org#1542).
  */
 export function createMeter({ clock = () => performance.now(), cpu = readCpu, uptimeMs = () => process.uptime() * MS_PER_SECOND,
-  maxRssKb = () => process.resourceUsage().maxRSS, begun = () => {} }: { clock?: () => number; cpu?: () => { selfMs: number; childrenMs: number; }; uptimeMs?: () => number; maxRssKb?: () => number; begun?: (name: string) => void; } = {}) {
+  maxRssKb = () => process.resourceUsage().maxRSS, begun = () => {} }: MeterOptions = {}) {
   const sources: MeterSources = { clock, cpu, uptimeMs, maxRssKb, begun,
     phases: { startup: { wallMs: round(uptimeMs()), cpuMs: round(totalCpuMsOf(cpu)) } } };
   return meterWith(sources);
@@ -42,7 +32,7 @@ export function createMeter({ clock = () => performance.now(), cpu = readCpu, up
 
 function meterWith(sources: MeterSources) {
   return {
-    phase: <T>(name: string, step: () => T): T => timedStep(sources, name, step),
+    phase: <T>(name: string, step: Step<T>): T => timedStep(sources, name, step),
     note: (name: string, wallMs: number) => recordPhase(sources, name, { wallMs: round(wallMs) }),
     reading: () => readingOf(sources),
   };
@@ -53,7 +43,7 @@ function readingOf(sources: MeterSources) {
   return { wallMs: round(sources.uptimeMs()), cpuMs: { self: round(selfMs), children: round(childrenMs) }, maxRssKb: sources.maxRssKb(), phases: sources.phases };
 }
 
-function timedStep<T>(sources: MeterSources, name: string, step: () => T): T {
+function timedStep<T>(sources: MeterSources, name: string, step: Step<T>): T {
   sources.begun(name);
   const [wallFrom, cpuFrom] = [sources.clock(), totalCpuMsOf(sources.cpu)];
   setCensusPhase(name);
@@ -62,11 +52,11 @@ function timedStep<T>(sources: MeterSources, name: string, step: () => T): T {
   return result;
 }
 
-function recordPhase(sources: MeterSources, name: string, reading: PhaseReadings[string]): void {
+function recordPhase(sources: MeterSources, name: string, reading: PhaseReading): void {
   Object.assign(sources.phases, { [name]: reading });
 }
 
-function runCensusedStep<T>(step: () => T): T {
+function runCensusedStep<T>(step: Step<T>): T {
   try {
     return step();
   } finally {
@@ -79,7 +69,7 @@ function totalCpuMsOf(cpu: MeterSources["cpu"]): number {
   return selfMs + childrenMs;
 }
 
-function readCpu(): { selfMs: number; childrenMs: number; } {
+function readCpu(): CpuReading {
   const { user, system } = process.cpuUsage();
   return { selfMs: (user + system) / MICROSECONDS_PER_MS, childrenMs: childrenCpuMs() };
 }

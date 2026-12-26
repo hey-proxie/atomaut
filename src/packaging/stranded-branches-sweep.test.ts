@@ -10,11 +10,13 @@ import { fileURLToPath } from "node:url";
 import { decideForPR, staleClosureComment, sweepPullRequests, prForDecision, EXIT, main as strandedMain } from "../worktree/stranded-branches.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { resetHost, seedStale, SWEEP_NOW, world } from "./stranded-branches-fixture.ts";
+import type { ClassifiableRow, CloseAttempt, FixturePullRow, SourcedRow } from "./stranded-branches-sweep.types.ts";
 
 beforeEach(resetHost);
 afterEach(() => forgetActivation());
 
 const SCRIPT = fileURLToPath(new URL("../worktree/stranded-branches.ts", import.meta.url));
+const FIXTURE_PATH = fileURLToPath(new URL("./fixtures/open-prs-lifetime.json", import.meta.url));
 
 test("THE BOUNDARY: 3h59m is spared and 4h01m is closed — the row's own mutation", () => {
   const spared = decideForPR({ number: 1, ageHours: 3 + 59 / 60 }, { maxAgeHours: 4 });
@@ -84,11 +86,10 @@ test("checksGreen is NOT read from statusCheckRollup — that field unions super
 });
 
 test("THE FIXTURE: every decision, against recorded gh output committed beside this test", () => {
-  const fixture = JSON.parse(readFileSync(
-    fileURLToPath(new URL("./fixtures/open-prs-lifetime.json", import.meta.url)), "utf8"));
+  const fixture = JSON.parse(readFileSync(FIXTURE_PATH, "utf8"));
   const now = new Date(fixture._now);
-  const decided = new Map<number, ReturnType<typeof decideForPR>>(fixture.prs
-    .map((pr: { number: number }) => [pr.number, decideForPR(prForDecision(pr, now), { maxAgeHours: 4 })]));
+  const decisionOf = (pr: FixturePullRow) => [pr.number, decideForPR(prForDecision(pr, now), { maxAgeHours: 4 })] as const;
+  const decided = new Map<number, ReturnType<typeof decideForPR>>(fixture.prs.map(decisionOf));
 
   assert.equal(decided.size, 8, "the fixture must carry all eight rows");
 
@@ -102,19 +103,18 @@ test("THE FIXTURE: every decision, against recorded gh output committed beside t
   assert.equal(decided.get(485)?.action, "keep");
 });
 test("the fixture says which rows are RECORDED and which are CONSTRUCTED", () => {
-  const fixture = JSON.parse(readFileSync(
-    fileURLToPath(new URL("./fixtures/open-prs-lifetime.json", import.meta.url)), "utf8"));
+  const fixture = JSON.parse(readFileSync(FIXTURE_PATH, "utf8"));
   for (const pr of fixture.prs) assertRowIsClassified(pr);
-  assert.ok(fixture.prs.some((pr: { _source: string }) => pr._source === "recorded"),
+  assert.ok(fixture.prs.some((pr: SourcedRow) => pr._source === "recorded"),
     "at least one row must be real recorded output, or this is a hand-written set wearing a fixture's name");
   assert.match(fixture._recordedAt, /^\d{4}-\d{2}-\d{2}T/, "a recording without a date cannot be aged");
 });
 
-function assertRowIsClassified(pr: { number: number; _source?: unknown; }): void {
+function assertRowIsClassified(pr: ClassifiableRow): void {
   const source = String(pr._source ?? "");
-  const classified = source === "recorded"
+  const isClassified = source === "recorded"
     || (source.startsWith("constructed") && source.length > "constructed — ".length + 10);
-  assert.ok(classified,
+  assert.ok(isClassified,
     `PR ${pr.number}'s _source is ${JSON.stringify(source)} -- it must be exactly "recorded", or `
     + "\"constructed — <why this case is not in the live queue>\"");
 }
@@ -132,7 +132,7 @@ function driveClose(failAt: string | null) {
   return { ...closeOnce(errs), calls, errs };
 }
 
-function closeOnce(errs: string[]): { code: number | undefined; thrown: unknown; } {
+function closeOnce(errs: string[]): CloseAttempt {
   try {
     return { code: strandedMain(["--close"], { out: () => {}, err: (line: string) => { errs.push(line); } }), thrown: null };
   } catch (error) {
@@ -204,8 +204,8 @@ test("#1480 CONTROL: a failure before anything landed exits CANNOT_ASK; a --clos
 });
 
 test("#1480: the block above EXIT documents every exit code, each on its own line", () => {
-  const block = readFileSync(SCRIPT, "utf8").split("export const EXIT")[0].split("/**").at(-1) ?? "";
+  const block = readFileSync(SCRIPT, "utf8").split("export const EXIT", 1)[0].split("/**").at(-1) ?? "";
   for (const code of Object.values(EXIT)) {
-    assert.match(block, new RegExp(`^ \\*\\s+${code}\\s+\\S`, "m"), `exit ${code} has its own line in the block`);
+    assert.match(block, new RegExp(String.raw`^ \*\s+${code}\s+\S`, "m"), `exit ${code} has its own line in the block`);
   }
 });

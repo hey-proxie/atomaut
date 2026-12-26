@@ -1,25 +1,26 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure transitions over a queue a test writes out
 import { test } from "node:test";
-import assert from "node:assert/strict";
-import { enqueue, find, reviewRound, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { enqueue, find, reviewRound } from "../queue/queue-entries-and-outcomes.ts";
+import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue, nextStarts } from "../queue-store/queue.ts";
 import { logOf } from "../queue/run-log.ts";
 import { markRunning, markStarting, resumeQueue, MAX_FEEDBACK_ROUNDS } from "../queue/queue-transitions.ts";
-import { resumesStoppedSession } from "../queue/queue-blocker-wait.ts";
 import { waitNote } from "../board-view/pull-status-and-notes.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import { ageHolds, isCiHeld, requeueForCiHold, tellFinishedRun } from "./hold.ts";
+import { doesResumeStoppedSession } from "../queue/queue-blocker-wait.ts";
+import assert from "node:assert/strict";
 
-const ticket = (key: string) => ({ key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
+const ticket = () => ({ key: "NBF-1", title: "NBF-1", description: "", url: "https://linear.app/x/NBF-1", branch: "nbf-1", status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
 const REASON = "Held: CI ~640 min, over twice this ticket's budget of 300";
 
 /** NBF-1 running in workspace w1 with the session s1 recorded, as a live run has. */
 const running = (): Queue => {
-  const queued = resumeQueue(enqueue(emptyQueue(3), [ticket("NBF-1")], { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: null }));
+  const queued = resumeQueue(enqueue(emptyQueue(3), [ticket()], { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: null }));
   return markRunning(markStarting(queued, "NBF-1", { now: 5 }), "NBF-1", { workspace: "w1", pane: "w1:p1" });
 };
-const held = (queue = running()) => requeueForCiHold(queue, "NBF-1", { reason: REASON, now: 100, session: "s1" });
+const held = () => requeueForCiHold(running(), "NBF-1", { reason: REASON, now: 100, session: "s1" });
 
 test("A11-261: a live run is stopped and queued again with its session, the reason, and nothing its agent held", () => {
   const entry = find(held(), "NBF-1")!;
@@ -32,7 +33,7 @@ test("A11-261: a live run is stopped and queued again with its session, the reas
 });
 
 test("A11-261: a run that is not live is not stopped", () => {
-  const queued = resumeQueue(enqueue(emptyQueue(3), [ticket("NBF-1")], { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: null }));
+  const queued = resumeQueue(enqueue(emptyQueue(3), [ticket()], { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: null }));
   assert.equal(requeueForCiHold(queued, "NBF-1", { reason: REASON, now: 100 }), queued);
 });
 
@@ -51,16 +52,20 @@ test("A11-261: the queued run is held back through two passes of the board, and 
 test("A11-261: the card says why a held run waits, until it is released", () => {
   const queue = held();
   assert.equal(waitNote(find(queue, "NBF-1")!, queue.entries), REASON);
-  assert.equal(waitNote(find(ageHolds(ageHolds(queue)), "NBF-1")!, queue.entries), null);
+  const aged = ageHolds(ageHolds(queue));
+  assert.equal(waitNote(find(aged, "NBF-1")!, queue.entries), null);
 });
 
 test("A11-261: a held run resumes its session when it starts", () => {
-  assert.equal(resumesStoppedSession(find(held(), "NBF-1")!), true);
-  assert.equal(resumesStoppedSession(find(running(), "NBF-1")!), false);
+  const stopped = find(held(), "NBF-1")!;
+  const live = find(running(), "NBF-1")!;
+  assert.equal(doesResumeStoppedSession(stopped), true);
+  assert.equal(doesResumeStoppedSession(live), false);
 });
 
 test("A11-261: the round that follows a hold is logged as a ci-budget round, drops the hold, and counts toward no cap", () => {
-  const queue = markStarting(ageHolds(ageHolds(held())), "NBF-1", { now: 200 });
+  const aged = ageHolds(ageHolds(held()));
+  const queue = markStarting(aged, "NBF-1", { now: 200 });
   const entry = find(queue, "NBF-1")!;
   assert.equal(entry.ciHold, undefined);
   assert.equal(entry.rounds, undefined, `the cap of ${MAX_FEEDBACK_ROUNDS} is for review findings, and a hold is not one`);

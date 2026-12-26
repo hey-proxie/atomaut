@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import { ESCALATED, RESET, VOIDED, ledgerKeyOf } from "../seat-reset.ts";
 import { NO_CLEAR_FIELD } from "../session-endings.ts";
+import type { LedgerDelivery, LedgerLine } from "./ledger-deliveries-reading.types.ts";
 
 /**
  * Every cause delivery on the ledger, oldest first, as `{ at, key, session }` -- with a VOIDED delivery taken back. The session is the
@@ -12,25 +13,25 @@ import { NO_CLEAR_FIELD } from "../session-endings.ts";
  * @param path the ledger file.
  * @param read the reader, `readFileSync` by default.
  */
-export function readLedgerDeliveries(path: string, read: typeof readFileSync = readFileSync): { at: number; key: string; session: string; }[] {
+export function readLedgerDeliveries(path: string, read: typeof readFileSync = readFileSync): LedgerDelivery[] {
   const raw = readTextOrNull(path, read);
   if (raw === null) return [];
-  const kept: { at: number; key: string; session: string; }[] = [];
+  const kept: LedgerDelivery[] = [];
   for (const line of raw.split("\n")) {
     applyLedgerLine({ line, kept });
   }
   return kept;
 }
 
-function applyLedgerLine({ line, kept }: { line: string; kept: { at: number; key: string; session: string; }[]; }): void {
+function applyLedgerLine({ line, kept }: LedgerLine): void {
   const fields = line.trim().split("\t");
   const at = Number(fields[0]);
   const key = fields.length < 2 ? "" : ledgerKeyOf(fields.slice(1).join("\t"));
-  if (!Number.isFinite(at) || !key) return;
+  if (!key || !Number.isFinite(at)) return;
   if (key.startsWith(`${VOIDED}\t`)) removeVoided(kept, key.slice(VOIDED.length + 1), Number(fields[3]));
   else if (!key.startsWith(`${RESET}\t`) && !key.startsWith(`${ESCALATED}\t`)) {
-    const recipient = fields[2] !== undefined && fields[2] !== "" && fields[2] !== NO_CLEAR_FIELD ? fields[2] : null;
-    kept.push({ at, key, session: recipient ?? key.split("/")[0] });
+    const recipient = [undefined, "", NO_CLEAR_FIELD].includes(fields[2]) ? null : fields[2];
+    kept.push({ at, key, session: recipient ?? key.split("/", 1)[0] });
   }
 }
 
@@ -40,7 +41,7 @@ function applyLedgerLine({ line, kept }: { line: string; kept: { at: number; key
  * @param key the key of the VOIDED delivery.
  * @param at the time of the VOIDED delivery.
  */
-function removeVoided(kept: { at: number; key: string; }[], key: string, at: number) {
+function removeVoided(kept: Pick<LedgerDelivery, "at" | "key">[], key: string, at: number) {
   const index = kept.map((d) => d.key === key && d.at === at).lastIndexOf(true);
   if (index !== -1) kept.splice(index, 1);
 }
@@ -53,8 +54,8 @@ function removeVoided(kept: { at: number; key: string; }[], key: string, at: num
 export function readTextOrNull(path: string, read: typeof readFileSync) {
   try {
     return String(read(path, "utf8"));
-  } catch (err) {
-    if ((err as any)?.code === "ENOENT") return null;
-    throw err;
+  } catch (error) {
+    if ((error as any)?.code === "ENOENT") return null;
+    throw error;
   }
 }

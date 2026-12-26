@@ -1,24 +1,26 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the board is a real `createBoard` over a fake tracker and code host with a stand-in pool; the request thread is a stand-in that records what it is told; nothing is spawned
 import { requestHealthView } from "./health-route.ts";
-import type { EventSourceRow } from "./change-hints/event-source.ts";
+import type { EventSourceRow } from "./change-hints/event-source.types.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../plugins/fakes/tracker.ts";
-import { answerCall, RESTART_WINDOW_MS, RESTARTS, restartBudget, SNAPSHOT_MS, snapshotOf, startBoardThread, type RequestThread } from "./board-thread.ts";
+import { answerCall, RESTART_WINDOW_MS, RESTARTS, restartBudget, SNAPSHOT_MS, snapshotOf, startBoardThread } from "./board-thread.ts";
+import type { BudgetWaitsReader, ConfigReply, EventSourcesReader, QueueReply, RequestThread, Tick } from "./board-thread.types.ts";
 import { measuredOver } from "./instance-health/health-fixture.ts";
-import type { HealthView } from "./health-route.ts";
-import type { WaitingAsk } from "./jobserver/waiting.ts";
+import type { HealthView } from "./health-route.types.ts";
+import type { WaitingAsk } from "./jobserver/index.types.ts";
 import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { localRoute, readBoardOf } from "./request-thread.ts";
 import { createBoard } from "./server.ts";
 import { claimantOf, parseTicketSettings } from "./settings/settings.ts";
 import type { Ticket } from "./ticket-source/source.ts";
-import { copiesOf, type Known, LISTEN_FAILED, namedKeys, REQUEST_THREAD, type RequestThreadData, type ToBoard, type ToRequests } from "./thread-messages.ts";
+import { copiesOf, LISTEN_FAILED, namedKeys, REQUEST_THREAD, type RequestThreadData } from "./thread-messages.ts";
+import type { Known, ToBoard, ToRequests } from "./thread-messages.types.ts";
 
 const KEY = "a".repeat(48);
 /**
@@ -36,13 +38,13 @@ const PLUGINS = { read: async () => { throw new Error("the Plugins section is no
 test("the request thread's reads over a snapshot answer what the board's own routes answer, and the snapshot and its start data survive the structured clone", async () => {
   const { board, tracker, data } = boardOver();
   await board.api("POST", "/api/queue", { body: { keys: ["NBF-1"], model: "sonnet", effort: "high" } });
-  await board.api("POST", "/api/writer", { body: { request: "a page that says hello" } }).catch(() => undefined);
+  await sendWriter(board);
   const snapshot = structuredClone(snapshotOf(board, await board.terminalAddress(), { health: HEALTH, at: 7 }));
   const reads = readBoardOf(structuredClone({ ...data, snapshot }), { source: tracker, plugins: PLUGINS, latest: () => snapshot, health: () => null, terminalRead: () => undefined });
   for (const path of ["/api/queue", "/api/config", "/api/writer", "/api/pick", "/api/parents"]) {
     assert.deepEqual(await localRoute(reads, "GET", path, { body: {} }), await board.api("GET", path, { body: {} }), path);
   }
-  const [, queue] = await localRoute(reads, "GET", "/api/queue", { body: {} }) as [number, { entries: { ticket: { key: string } }[]; held: unknown; pulls: unknown; claimWarning: unknown; hostAlerts: unknown }];
+  const [, queue] = await localRoute(reads, "GET", "/api/queue", { body: {} }) as [number, QueueReply];
   assert.deepEqual(queue.entries.map((entry) => entry.ticket.key), ["NBF-1"], "the queue is the snapshot's");
   assert.deepEqual([queue.held, queue.pulls, queue.claimWarning], [{ name: "npm run preflight", reason: "red", since: 5 }, { "https://github.com/a11ign/agent-org/pull/1": "Reviewer approved" }, "GitHub refuses the review claims"]);
   assert.deepEqual(queue.hostAlerts, [{ id: "tmp-entries", sentence: "/tmp holds 19,960 entries", since: 5 }], "the host's alerts cross to the request thread in the snapshot (A11-279)");
@@ -60,7 +62,7 @@ test("a read that uses the terminal address asks the board thread to work it out
   const snapshot = snapshotOf(board, "https://agents.example/w/{name}", { health: HEALTH, at: 7 });
   let asked = 0;
   const reads = readBoardOf({ ...data, snapshot }, { source: tracker, plugins: PLUGINS, latest: () => snapshot, health: () => null, terminalRead: () => { asked += 1; } });
-  const [, config] = await localRoute(reads, "GET", "/api/config", { body: {} }) as [number, { terminal: string | null }];
+  const [, config] = await localRoute(reads, "GET", "/api/config", { body: {} }) as [number, ConfigReply];
   assert.equal(config.terminal, "https://agents.example/w/{name}");
   await localRoute(reads, "GET", "/api/queue", { body: {} });
   assert.equal(asked, 1, "only the read that used it asked");
@@ -181,32 +183,44 @@ class StandIn extends EventEmitter {
 const queuesTold = (thread: StandIn): readonly Queue[] => thread.told().flatMap((message) => (message.kind === "snapshot" && message.snapshot.queue !== undefined ? [message.snapshot.queue] : []));
 
 /** The board thread over `boardOver()`'s board with stand-in threads, its interval driven by the test, and with `budgetWaits` and `eventSources` when given. */
-function startedThread(budgetWaits?: () => readonly WaitingAsk[], eventSources?: () => readonly EventSourceRow[]) {
+function startedThread(budgetWaits?: BudgetWaitsReader, eventSources?: EventSourcesReader) {
   const { board: made, data } = boardOver();
   const exposure = { asked: 0 };
   const board = { ...made, terminalAddress: async () => { exposure.asked += 1; return "https://agents.example/w/{name}"; } };
   const threads: StandIn[] = [];
   const started: RequestThreadData[] = [];
-  const ticks: (() => void)[] = [];
+  const ticks: Tick[] = [];
   const said = { listening: [] as number[], err: [] as string[], exits: [] as number[] };
   const thread = startBoardThread({ board, health: () => HEALTH, data, terminal: null, ...(budgetWaits === undefined ? {} : { budgetWaits }), ...(eventSources === undefined ? {} : { eventSources }),
     start: (workerData) => { started.push(workerData); const standIn = new StandIn(); threads.push(standIn); return standIn as unknown as RequestThread; },
     every: (run, ms) => { assert.equal(ms, SNAPSHOT_MS); ticks.push(run); }, now: () => 7,
-    listening: (port) => said.listening.push(port), err: (line) => said.err.push(line), exit: (code) => said.exits.push(code) });
+    listening: (port) => { said.listening.push(port); }, err: (line) => { said.err.push(line); }, exit: (code) => { said.exits.push(code); } });
   return { board, thread, threads, started, ticks, said, exposure };
 }
 
 /** A board over a throwaway state folder and `tracker`, with a pool that holds a run and reads one pull request, as a live pool would answer. */
 function boardOver(tracker = createFakeTracker([ticket("NBF-1"), ticket("NBF-2")])) {
-  const dir = tmpDir("board-thread-");
-  const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: dir, tickets: { port: 4747 } });
+  const directory = temporaryDirectory("board-thread-");
+  const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: directory, tickets: { port: 4747 } });
   const pool = { tick: async () => {}, reviewNewHeads: () => {}, stopWriterRun: () => {}, stop: () => {}, close: async () => {}, dismiss: async () => {}, remove: async () => {}, reconcile: async () => {}, ensureSession: async () => {},
     refreshTracker: async () => {}, watchFeedback: () => {}, releaseReviewers: () => {}, retargetStacked: () => {}, rebaseStacked: async () => {}, applyEdit: async () => {}, discardEdit: () => {}, respond: async () => {},
     held: () => ({ name: "npm run preflight", reason: "red", since: 5 }), pullReviews: () => ({ "https://github.com/a11ign/agent-org/pull/1": "Reviewer approved" }), claimWarning: () => "GitHub refuses the review claims", hostAlerts: () => [{ id: "tmp-entries", sentence: "/tmp holds 19,960 entries", since: 5 }], reviewerState: () => "on" as const };
-  const paths = { queuePath: join(dir, "queue.json"), choicePath: join(dir, "choice.json") };
+  const paths = { queuePath: join(directory, "queue.json"), choicePath: join(directory, "choice.json") };
   const board = createBoard({ settings, source: tracker, codeHost: createFakeCodeHost(), key: KEY, ...paths, pool, now: () => 7, version: "v0.309.1", next: () => null });
   const data: Omit<RequestThreadData, "snapshot"> = { role: REQUEST_THREAD, settings, key: KEY, claimant: claimantOf(settings), paths, toolVersion: "v0.309.1", agentOrgVersion: "0.309.1" };
   return { board, tracker, settings, data };
+}
+
+/**
+ * Sends the writer request a board refuses when it has no page to write for; the refusal is not what a test asks about.
+ * @param board the board the request is sent to
+ */
+async function sendWriter(board: ReturnType<typeof boardOver>["board"]): Promise<void> {
+  try {
+    await board.api("POST", "/api/writer", { body: { request: "a page that says hello" } });
+  } catch {
+    return;
+  }
 }
 
 const settle = () => new Promise((done) => { setImmediate(done); });
@@ -302,11 +316,14 @@ test("a request thread that cannot listen ends the instance at once with the ref
 
 test("A11-282: stop tells the request thread to stop and answers once it has exited, and it is not started again", async () => {
   const { thread, threads, said } = startedThread();
-  let stopped = false;
-  const stopping = thread.stop().then(() => { stopped = true; });
+  let isStopped = false;
+  const stopping = (async () => {
+    await thread.stop();
+    isStopped = true;
+  })();
   assert.deepEqual(threads[0].told().at(-1), { kind: "stop" });
   await settle();
-  assert.equal(stopped, false, "it waits for the thread to end");
+  assert.equal(isStopped, false, "it waits for the thread to end");
   threads[0].emit("exit", 0);
   await stopping;
   assert.equal(threads.length, 1, "the exit it asked for does not start another thread");

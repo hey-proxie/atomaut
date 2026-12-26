@@ -9,7 +9,10 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { herdrName } from "./pool.ts";
 import { workingNote } from "../board-view/pull-status-and-notes.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import type { Release, StderrAct } from "./index.types.ts";
+import type { WaitingOutcome } from "./pool-wait-many-jobs.types.ts";
 
 const T0 = Date.UTC(2026, 9, 25, 10, 0, 0);
 const MIN = 60_000;
@@ -18,12 +21,21 @@ const DROPPED = "fleet job status failed: could not reach the fleet job service:
 const jobs = (from: number, count: number): string[] => Array.from({ length: count }, (_, index) => `fj-${from + index}`);
 
 /** What the board writes to its log while `act` runs. */
-async function loggedDuring(act: () => Promise<void>): Promise<string> {
+async function loggedDuring(act: StderrAct): Promise<string> {
   const write = process.stderr.write;
   const lines: string[] = [];
   process.stderr.write = (line: string | Uint8Array): boolean => { lines.push(String(line)); return true; };
-  await act().finally(() => { process.stderr.write = write; });
+  await restoringStderr(act, write);
   return lines.join("");
+}
+
+/** Runs `act`, then puts `write` back on stderr, whether `act` settles or throws. */
+async function restoringStderr(act: StderrAct, write: typeof process.stderr.write): Promise<void> {
+  try {
+    await act();
+  } finally {
+    process.stderr.write = write;
+  }
 }
 
 async function looks(service: ReturnType<typeof jobService>, run: Awaited<ReturnType<typeof waitingRuns>>, count: number): Promise<void> {
@@ -61,12 +73,12 @@ async function waitingRuns(service: ReturnType<typeof jobService>, waits: Readon
   for (const key of keys) writeWaiting(made, key, { jobs: waits[key], at: clock });
   await pool.tick();
   const pass = async () => { clock += MIN; service.nextLook(); await pool.tick(); await turn(); };
-  const prompts = () => made.herdr.calls.filter((args) => args.includes("prompt") && String(args.at(-1)).startsWith("What you waited on has finished")).length;
+  const prompts = () => made.herdr.calls.filter((commandArguments) => commandArguments.includes("prompt") && String(commandArguments.at(-1)).startsWith("What you waited on has finished")).length;
   return { ...made, pass, prompts };
 }
 
-function writeWaiting(made: ReturnType<typeof poolFixture>, key: string, { jobs: waited, at }: { jobs: readonly string[]; at: number }): void {
-  const file = join(ticketDir(made.settings, key), "outcome.json");
+function writeWaiting(made: ReturnType<typeof poolFixture>, key: string, { jobs: waited, at }: WaitingOutcome): void {
+  const file = join(ticketDirectory(made.settings, key), "outcome.json");
   writeFileSync(file, JSON.stringify({ kind: "working", reason: "waiting for the comparison", waitingOn: waited.map((fleetJob) => ({ fleetJob })) }));
   utimesSync(file, new Date(at), new Date(at));
   made.status.set(herdrName(key), "idle");
@@ -75,7 +87,7 @@ function writeWaiting(made: ReturnType<typeof poolFixture>, key: string, { jobs:
 /** A job service whose reads stay open until the test answers them. With `dropsFirst`, the first read of a job in each look loses its connection. */
 function jobService({ dropsFirst = false } = {}) {
   const asked: string[] = [];
-  const open: (() => void)[] = [];
+  const open: Release[] = [];
   const dropped = new Set<string>();
   const world = { state: "running", most: 0, look: 0 };
   const answer = (id: string): string => {
@@ -86,7 +98,7 @@ function jobService({ dropsFirst = false } = {}) {
   };
   const read = (id: string): Promise<string> => new Promise((resolve) => {
     asked.push(id);
-    open.push(() => resolve(Promise.resolve().then(() => answer(id))));
+    open.push(() => resolve(Promise.try(() => answer(id))));
     world.most = Math.max(world.most, open.length);
   });
   return { read, asked, world, open, nextLook: () => { world.look += 1; } };
@@ -114,7 +126,7 @@ test("HEY-401: two runs share the 3 slots, and a job both wait on is read once w
   await waitingRuns(service, { "NBF-1": jobs(0, 32), "NBF-2": jobs(16, 32) });
   await answerAll(service);
   assert.equal(service.world.most, 3);
-  assert.deepEqual([...service.asked].sort(), jobs(0, 48).sort());
+  assert.deepEqual([...service.asked].toSorted(compareCodeUnits), jobs(0, 48).toSorted(compareCodeUnits));
 });
 
 test("HEY-401: a job whose first try loses its connection on every look is never said to be unreadable", async () => {

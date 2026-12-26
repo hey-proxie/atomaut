@@ -2,7 +2,7 @@ import { delegates, rows } from "../plugins/rows.ts";
 export type { SinceRead, Page } from "../plugins/contracts/code-host-rows.ts";
 
 /** The code host's operations, delegated here so that a caller's import does not change. */
-export const { sincePageArgs, isSinceRead, parsePage, foldPage, readRowsSince, asListJson, readMergedPullRequests } = delegates("sincePageArgs", "isSinceRead", "parsePage", "foldPage", "readRowsSince", "asListJson", "readMergedPullRequests");
+export const { sincePageArguments, isSinceRead, parsePage, foldPage, readRowsSince, asListJson, readMergedPullRequests } = delegates("sincePageArguments", "isSinceRead", "parsePage", "foldPage", "readRowsSince", "asListJson", "readMergedPullRequests");
 
 export { WindowCutShort } from "./window-cut-short.ts";
 

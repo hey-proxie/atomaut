@@ -3,15 +3,18 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { DEPENDENCY_PULL_AUTHOR } from "../../../plugins/contracts/code-host.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { emptyQueue, writerEnded } from "../../queue-store/queue.ts";
 import { type Queue, type RunChoice } from "../../queue/queue-entries-and-outcomes.ts";
 import { type Ticket } from "../../ticket-source/source.ts";
-import { dependencyUpdateSweep, type DependencySweepDeps } from "../sweep.ts";
-import { type TicketRequest } from "../request.ts";
-import { type DependencyState, type Entry } from "../filed.ts";
+import { dependencyUpdateSweep } from "../sweep.ts";
+import type { DependencySweepDependencies } from "../context.types.ts";
+import type { DependencySweep } from "../sweep.types.ts";
+import type { Dependencies, FiledOptions, Host, Overrides, MajorPull, QueueAddOptions, ReadTicket, RedPullOptions, RunEndOptions } from "./board-fixture.types.ts";
+import type { TicketRequest } from "../request.types.ts";
+import type { DependencyState, Entry } from "../filed.types.ts";
 
 export const REPO = "o/r";
 const BOT = { author: DEPENDENCY_PULL_AUTHOR } as const;
@@ -25,26 +28,10 @@ export const CHANGELOG = "https://github.com/x/y/releases/tag/v2.0.0";
 /** The epic the board's settings name (`tickets.dependencyEpic`) in these tests. */
 export const DEPENDENCY_EPIC = "A11-251";
 
-export type Overrides = Partial<{ dependencyEpic: string | null; toolRepository: string | null; repositories: () => readonly string[]; writer: { model: string; effort: string } | null; clones: Record<string, string>; cloneKeyOf: (repository: string) => string | undefined; queueRefuses: boolean; sourceHas: boolean;
-  /** The add puts the ticket on the queue and then throws, as a queue whose save fails does. */
-  queueSaveFails: boolean;
-  /** What the tracker answers for the epic the requests' team is read from: its ticket (the default, in team A11), none, or a failed read. */
-  epic: Ticket | null | "throws";
-  /** The release the board runs, or null for one it cannot read. */
-  release: string | null;
-  /** Hand the sweep no `release` at all, as the board does. */
-  handsNoRelease: boolean;
-  requests: readonly TicketRequest[] }>;
 
-/** The arguments of the rig's `major`: each field defaults as the one fixed pull request does. */
-export type MajorPull = { number?: number; title?: string; body?: string; headRefName?: string };
 
-type Host = ReturnType<typeof createFakeCodeHost>;
-type Queued = { keys: string[]; choice: RunChoice; plan: boolean };
-type Store = { get: () => Queue; set: (next: Queue) => void };
-type World = ReturnType<typeof worldOf>;
-type Clock = ReturnType<typeof clockOf>;
-type Deps = { host: Host; world: World; store: Store; statePath: string; queued: Queued[]; logs: string[]; clock: Clock };
+export type World = ReturnType<typeof worldOf>;
+export type Clock = ReturnType<typeof clockOf>;
 
 /**
  * The sweep rig: a fake code host, an in-memory queue, a stub tracker and a state file in a temporary directory, with the settings `over` replaces. `again` is a restart: a new sweep over the same file and queue.
@@ -54,10 +41,10 @@ export function board(over: Overrides = {}) {
   const host = createFakeCodeHost("fake-worker");
   host.seedRepository(REPO);
   const world = worldOf(over);
-  const deps: Deps = { host, world, store: world.queue, statePath: join(tmpDir("dependency-updates-"), "dependency-tickets.json"), queued: [], logs: [], clock: clockOf() };
-  const make = () => dependencyUpdateSweep(sweepOptions(over, deps));
+  const dependencies: Dependencies = { host, world, store: world.queue, statePath: join(temporaryDirectory("dependency-updates-"), "dependency-tickets.json"), queued: [], logs: [], clock: clockOf() };
+  const make = () => dependencyUpdateSweep(sweepOptions(over, dependencies));
   const sweep = make();
-  return { ...deps, sweep, again: make, ...timeOf(deps), ...writersOf(deps), ...pullsOf(host), ...flowsOf(deps, sweep) };
+  return { ...dependencies, sweep, again: make, ...timeOf(dependencies), ...writersOf(dependencies), ...pullsOf(host), ...flowsOf(dependencies, sweep) };
 }
 
 function worldOf(over: Overrides) {
@@ -92,23 +79,23 @@ function clockOf() {
   };
 }
 
-function sweepOptions(over: Overrides, deps: Deps): DependencySweepDeps {
+function sweepOptions(over: Overrides, dependencies: Dependencies): DependencySweepDependencies {
   return {
-    ...placesOf(over, deps),
+    ...placesOf(over, dependencies),
     ...cloneKeyOf(over),
-    ...choicesOf(over, deps),
-    ...releaseOf(over, deps.world),
+    ...choicesOf(over, dependencies),
+    ...releaseOf(over, dependencies.world),
     ...requestsOf(over.requests),
-    queueTickets: queueTicketsOf(over, deps),
+    queueTickets: queueTicketsOf(over, dependencies),
   };
 }
 
-function placesOf(over: Overrides, deps: Deps) {
+function placesOf(over: Overrides, dependencies: Dependencies) {
   return {
-    codeHost: deps.host,
-    source: { read: trackerRead(over, deps.world) },
-    store: deps.store,
-    statePath: deps.statePath,
+    codeHost: dependencies.host,
+    source: { read: trackerRead(over, dependencies.world) },
+    store: dependencies.store,
+    statePath: dependencies.statePath,
     dependencyEpic: over.dependencyEpic === undefined ? DEPENDENCY_EPIC : over.dependencyEpic,
     toolRepository: over.toolRepository ?? null,
     repositories: over.repositories ?? (() => [REPO]),
@@ -116,7 +103,7 @@ function placesOf(over: Overrides, deps: Deps) {
   };
 }
 
-function trackerRead(over: Overrides, world: World): (key: string) => Promise<Ticket | null> {
+function trackerRead(over: Overrides, world: World): ReadTicket {
   return (key) => {
     if (key !== DEPENDENCY_EPIC) return Promise.resolve(over.sourceHas === false ? null : ({ key, title: key } as Ticket));
     const epic = world.epic.get();
@@ -124,30 +111,30 @@ function trackerRead(over: Overrides, world: World): (key: string) => Promise<Ti
   };
 }
 
-function cloneKeyOf(over: Overrides): Pick<DependencySweepDeps, "cloneKeyOf"> {
+function cloneKeyOf(over: Overrides): Pick<DependencySweepDependencies, "cloneKeyOf"> {
   return over.cloneKeyOf === undefined ? {} : { cloneKeyOf: over.cloneKeyOf };
 }
 
-function choicesOf(over: Overrides, deps: Deps) {
+function choicesOf(over: Overrides, dependencies: Dependencies) {
   return {
     writer: () => (over.writer === undefined ? { model: "opus", effort: "high" } : over.writer),
     runChoice: () => ({ model: "sonnet", effort: "medium" }),
     wake: () => {},
-    now: () => deps.clock.at,
-    log: (line: string) => deps.logs.push(line),
+    now: () => dependencies.clock.at,
+    log: (line: string) => { dependencies.logs.push(line); },
   };
 }
 
-function releaseOf(over: Overrides, world: World): Pick<DependencySweepDeps, "release"> {
+function releaseOf(over: Overrides, world: World): Pick<DependencySweepDependencies, "release"> {
   return over.handsNoRelease === true ? {} : { release: () => world.release.get() };
 }
 
-function requestsOf(requests: readonly TicketRequest[] | undefined): Pick<DependencySweepDeps, "requests"> {
+function requestsOf(requests: readonly TicketRequest[] | undefined): Pick<DependencySweepDependencies, "requests"> {
   return requests === undefined ? {} : { requests: () => requests };
 }
 
-function queueTicketsOf(over: Overrides, { world, store, queued }: Deps): DependencySweepDeps["queueTickets"] {
-  return (tickets: readonly Ticket[], choice: RunChoice, options: { plan: boolean }): void => {
+function queueTicketsOf(over: Overrides, { world, store, queued }: Dependencies): DependencySweepDependencies["queueTickets"] {
+  return (tickets: readonly Ticket[], choice: RunChoice, options: QueueAddOptions): void => {
     if (over.queueRefuses === true) throw new Error("A11-300 is a parent");
     if (over.queueSaveFails === true) {
       store.set({ ...world.queue.get(), entries: [...world.queue.get().entries, ...tickets.map((ticket) => ({ ticket }) as Queue["entries"][number])] });
@@ -157,7 +144,7 @@ function queueTicketsOf(over: Overrides, { world, store, queued }: Deps): Depend
   };
 }
 
-function timeOf({ clock, world }: Deps) {
+function timeOf({ clock, world }: Dependencies) {
   return {
     advance: (ms: number) => clock.advance(ms),
     moveTo: (next: string) => world.release.set(next),
@@ -165,18 +152,18 @@ function timeOf({ clock, world }: Deps) {
   };
 }
 
-function writersOf(deps: Deps) {
+function writersOf(dependencies: Dependencies) {
   return {
     holds(tickets: Record<string, Entry>, reruns: Record<string, string> = {}) {
-      writeFileSync(deps.statePath, JSON.stringify({ tickets, reruns }));
+      writeFileSync(dependencies.statePath, JSON.stringify({ tickets, reruns }));
     },
-    writers: () => deps.store.get().writers ?? [],
-    state: (): DependencyState => JSON.parse(readFileSync(deps.statePath, "utf8")),
-    finish: (index: number, keys: readonly string[], failure?: string) => finishRun(deps, { index, keys, failure }),
+    writers: () => dependencies.store.get().writers ?? [],
+    state: (): DependencyState => JSON.parse(readFileSync(dependencies.statePath, "utf8")),
+    finish: (index: number, keys: readonly string[], failure?: string) => finishRun(dependencies, { index, keys, failure }),
   };
 }
 
-function finishRun({ store, clock }: Deps, { index, keys, failure }: { index: number; keys: readonly string[]; failure?: string }): void {
+function finishRun({ store, clock }: Dependencies, { index, keys, failure }: RunEndOptions): void {
   const id = store.get().writers![index]!.id;
   store.set(writerEnded(store.get(), id, { ended: { tickets: keys.map((key) => ({ key, url: `https://linear.app/x/${key}`, inPick: true })), ...(failure === undefined ? {} : { failure }) }, now: clock.at }));
 }
@@ -185,7 +172,7 @@ function pullsOf(host: Host) {
   return {
     major: (pull: MajorPull = {}) => majorPull(host, pull),
     group: (number = 7) => groupPull(host, number),
-    red: (url: string, names: readonly string[] = ["test (ubuntu)"], over: object = {}) => redPull(host, { url, names, over }),
+    red: (options: RedPullOptions) => redPull(host, options),
   };
 }
 
@@ -197,16 +184,16 @@ function groupPull(host: Host, number = 7) {
   return host.seedPull(REPO, number, { dependency: { title: GROUP_TITLE, headRefName: GROUP_BRANCH, ...BOT } });
 }
 
-function redPull(host: Host, { url, names = ["test (ubuntu)"], over = {} }: { url: string; names?: readonly string[]; over?: object }): void {
+function redPull(host: Host, { url, names = ["test (ubuntu)"], over = {} }: RedPullOptions): void {
   Object.assign(host.pullAt(url)!, { feedback: { failing: ["gate"], failures: names.map((name) => ({ name, detailsUrl: JOB_URL })), ...over } });
   host.checksAndClaims.logs.set(JOB_URL, "2026-10-25T10:00:00Z ##[group]Run npm test\n2026-10-25T10:00:01Z Error: expected 1 to equal 2\n2026-10-25T10:00:02Z npm ERR! Test failed\n");
 }
 
-function flowsOf(deps: Deps, sweep: () => Promise<void>) {
+function flowsOf(dependencies: Dependencies, sweep: DependencySweep) {
   return {
-    redGroup: (names: readonly string[] = ["test (ubuntu)"]) => redGroupOn(deps.host, names),
-    majorAndGroup: () => majorAndGroupOn(deps, sweep),
-    filed: (keys: readonly string[], failure?: string) => filedOn(deps, sweep, { keys, failure }),
+    redGroup: (names: readonly string[] = ["test (ubuntu)"]) => redGroupOn(dependencies.host, names),
+    majorAndGroup: () => majorAndGroupOn(dependencies, sweep),
+    filed: (keys: readonly string[], failure?: string) => filedOn(dependencies, sweep, { keys, failure }),
   };
 }
 
@@ -216,17 +203,17 @@ async function redGroupOn(host: Host, names: readonly string[]): Promise<string>
   return url;
 }
 
-async function majorAndGroupOn({ host }: Deps, sweep: () => Promise<void>): Promise<void> {
+async function majorAndGroupOn({ host }: Dependencies, sweep: DependencySweep): Promise<void> {
   majorPull(host, { number: 9 });
   await redGroupOn(host, ["test (ubuntu)"]);
   await sweep();
   await sweep();
 }
 
-async function filedOn(deps: Deps, sweep: () => Promise<void>, { keys, failure }: { keys: readonly string[]; failure?: string }): Promise<void> {
-  majorPull(deps.host);
+async function filedOn(dependencies: Dependencies, sweep: DependencySweep, { keys, failure }: FiledOptions): Promise<void> {
+  majorPull(dependencies.host);
   await sweep();
-  finishRun(deps, { index: 0, keys, failure });
+  finishRun(dependencies, { index: 0, keys, failure });
   await sweep();
   await sweep();
 }

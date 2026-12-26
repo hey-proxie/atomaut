@@ -7,10 +7,10 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 
 test("run as a program, `trace.ts duplicates` exits 1 above zero", () => {
-  const store = join(tmpDir("trace-program-"), "events.ndjson");
+  const store = join(temporaryDirectory("trace-program-"), "events.ndjson");
   writeFileSync(store, `${JSON.stringify({ id: "a" })}\n${JSON.stringify({ id: "a" })}\n`);
   const ran = spawnSync(process.execPath, [fileURLToPath(new URL("../trace/trace.ts", import.meta.url)), "duplicates", "--store", store], { encoding: "utf8" });
   assert.equal(ran.status, 1, ran.stderr);

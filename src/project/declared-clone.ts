@@ -10,10 +10,9 @@
  * It lives apart from `host-config.ts` because that module resolves the project at import and a doctor must still run, and say so, on a machine where none resolves.
  */
 
-/** A code repository the project declares: its key, and its `owner/name`. */
-export type DeclaredRepository = Readonly<{ key: string; repo: string }>;
+import type { CloneLookup, CloneRepositoryReads, DeclaredRepository } from "./declared-clone.types.ts";
 
-const nameOf = (repo: string): string | undefined => repo.split("/").pop();
+const nameOf = (repository: string): string | undefined => repository.split("/").pop();
 
 /**
  * @param clones `host.json`'s `clones`, by key or by repository name
@@ -21,10 +20,10 @@ const nameOf = (repo: string): string | undefined => repo.split("/").pop();
  * @param code the project's declared code repositories
  * @returns the clone, or the names it was looked up under
  */
-export function cloneOfDeclared(clones: Readonly<Record<string, string>> | undefined, key: string, code: readonly DeclaredRepository[]): { clone: string; } | { tried: string[]; } {
+export function cloneOfDeclared(clones: Readonly<Record<string, string>> | undefined, key: string, code: readonly DeclaredRepository[]): CloneLookup {
   const name = key === "" ? undefined : nameOf(code.find((declared) => declared.key === key)?.repo ?? "");
-  const shared = name === undefined || name === "" || name === key || code.some((other) => other.key !== key && (other.key === name || nameOf(other.repo) === name));
-  const tried = shared ? [key] : [key, name];
+  const isShared = name === undefined || name === "" || name === key || code.some((other) => other.key !== key && (other.key === name || nameOf(other.repo) === name));
+  const tried = isShared ? [key] : [key, name];
   const found = tried.find((candidate) => clones !== undefined && Object.hasOwn(clones, candidate));
   return found === undefined ? { tried } : { clone: clones![found] };
 }
@@ -39,7 +38,7 @@ export function cloneOfDeclared(clones: Readonly<Record<string, string>> | undef
  * @param options.code the project's declared code repositories
  * @param options.remote reads the URL of the git remote at a path, undefined when it cannot
  */
-export function repositoryOfClone(key: string, path: string, { code, remote }: Readonly<{ code: readonly DeclaredRepository[]; remote: (path: string) => string | undefined }>): string | undefined {
+export function repositoryOfClone(key: string, path: string, { code, remote }: Readonly<CloneRepositoryReads>): string | undefined {
   const declared = code.find((repository) => repository.key === key) ?? code.find((repository) => nameOf(repository.repo) === key);
   if (declared !== undefined) return declared.repo;
   const url = remote(path);

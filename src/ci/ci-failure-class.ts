@@ -6,22 +6,24 @@
  */
 import { CLAIM_LABEL } from "../claims/claim-labels.ts";
 import { rows } from "../plugins/rows.ts";
-import type { RecentRunRead, RedCheckRead } from "../plugins/contracts/code-host-rows-classes.ts";
-import { decide, MAX_STATE_BYTES, type Decision, type DecisionDeps, type Question } from "../decisions/decision-provider.ts";
-import { CI_CLASS, ERROR_LINE, FAILING_ASSERTION, LOG_LINES_KEPT, LOG_TIMESTAMP, NOT_THE_FAILURE, rateLimitOrLostRunner, READS_OUTSIDE, withoutColour } from "./ci-log-lines.ts";
+import type { Decision, DecisionDependencies, Question } from "../decisions/decision-provider.types.ts";
+import { decide, MAX_STATE_BYTES } from "../decisions/decision-provider.ts";
+import { CI_CLASS, ERROR_LINE, FAILING_ASSERTION, LOG_LINES_KEPT, NOT_THE_FAILURE, isRateLimitOrLostRunner, READS_OUTSIDE, withoutColour } from "./ci-log-lines.ts";
 import { attempt } from "../lib/attempt.ts";
-import { MAX_LINE_CHARS, type HeldOrder, type OrderLike, type ReleasedOrder, type RedPr, type Run, type SharedGroup, type Standing } from "../ci-failure-class/shared-failure-groups.ts";
-import { HOLD_MAX_MS, markerOf, readRows, recordIncident, refreshFixed, refusedOf, standingOf, type IncidentRow } from "../ci-failure-class/shared-failure-rows.ts";
-import { holdSharedFailures, notedAs } from "../ci-failure-class/shared-failure-groups.ts";
-
-export { CI_CLASS, ERROR_LINE, LOG_TIMESTAMP, NOT_THE_FAILURE, rateLimitOrLostRunner, READS_OUTSIDE };
-export type { FailureSignature, RedCheck, RedPr, Run, SharedGroup } from "../ci-failure-class/shared-failure-groups.ts";
-export { holdSharedFailures, notedAs, readSignature, sharedFailureGroups, touchesDiff } from "../ci-failure-class/shared-failure-groups.ts";
+import { MAX_LINE_CHARS, holdSharedFailures, notedAs } from "../ci-failure-class/shared-failure-groups.ts";
+import type { OrderLike, Run, SharedGroup, StandingOf } from "../ci-failure-class/shared-failure-groups.types.ts";
+import { HOLD_MAX_MS, markerOf, readRows, recordIncident, refreshFixed, refusedOf, standingOf } from "../ci-failure-class/shared-failure-rows.ts";
+import type { LogWriter } from "../ci-failure-class/shared-failure-rows.types.ts";
+import type { CiFailure, CiFailureDecision, CiFailureFacts, CiFailureRoute, Gh, HoldNoteScope, HoldOutcome, OtherPrsScope, ReadCiFailureOptions, ReadScope, RedPullRequest, ResolvedTickDependencies, RouteFacts, RunFacts, TickDependencies, TickIncidents, TickResult, UnclaimedHeldRowInput, WorkflowRun } from "./ci-failure-class.types.ts";
+import type { RedCheckRead } from "../plugins/contracts/code-host-rows-classes.types.ts";
+export { CI_CLASS, ERROR_LINE, LOG_TIMESTAMP, NOT_THE_FAILURE, isRateLimitOrLostRunner, READS_OUTSIDE } from "./ci-log-lines.ts";
+export { holdSharedFailures, notedAs, readSignature, sharedFailureGroups, isTouchingDiff } from "../ci-failure-class/shared-failure-groups.ts";
+export type { CiFailure } from "./ci-failure-class.types.ts";
 export { recordIncident, refreshFixed, readRows, SHARED_FAILURE_LABEL, standingOf } from "../ci-failure-class/shared-failure-rows.ts";
+
 
 export const CI_FAILURE_CLASSES = Object.freeze(["own-defect", "flaky", "another-repository-changed", "infrastructure", "stale-merge-ref"] as const);
 export type CiFailureClass = (typeof CI_FAILURE_CLASSES)[number];
-type CiFailureRoute = "owner" | "rerun-once" | "cross-repo-incident" | "rerun-after-reset" | "push-or-update-branch";
 
 /** At most this many error lines are sent, so the state stays a few fields and never a log. */
 export const MAX_ERROR_LINES = 40;
@@ -29,35 +31,6 @@ export const MAX_ERROR_LINES = 40;
 const FACTS_HEADROOM_BYTES = 512;
 const QUESTION = "class";
 const INSTRUCTIONS = "A pull request's CI check is red. From the failing test's error lines and the facts, which class is the failure?";
-
-/** What is known about one red check. The four booleans are computed in code; `rerunAlready` is whether this run was already rerun once. */
-type CiFailureFacts = {
-  /** The same test is red on `main` at the same time. */
-  redOnMain: boolean;
-  /** The same test is red on other open pull requests at the same time. */
-  redOnOtherPrs: boolean;
-  /** The test reads outside its repository (another repository's checkout, the network, the host). */
-  readsOutsideRepository: boolean;
-  /** The error text is a rate limit or a runner that was lost. */
-  rateLimitOrRunnerLost: boolean;
-  rerunAlready: boolean;
-  /**
-   * agent-org#1524: the acceptance gate could not read the diff, because the merge commit the run checked out has no parents (a superseded merge). A rerun checks out that same
-   * commit, so it cannot clear it. Absent is `false`, so a caller that does not read it is today's classifier.
-   */
-  staleMergeRef?: boolean;
-};
-export type CiFailure = CiFailureFacts & { errorLines: readonly string[] };
-type CiFailureDecision = {
-  failureClass: CiFailureClass;
-  route: CiFailureRoute;
-  /** `jev` when the provider chose the class, else `none`. */
-  via: "jev" | "none";
-  /** The provider's answer was replaced by the rule (or never asked); `reason` says why. */
-  fellBack: boolean;
-  reason?: string;
-  confidence?: number;
-};
 
 /** The class of a run that checked out a superseded merge commit (agent-org#1524). Offered to the provider only when {@link CiFailureFacts.staleMergeRef} was READ true. */
 const STALE_REF = "stale-merge-ref" satisfies CiFailureClass;
@@ -103,12 +76,12 @@ const isClass = (value: unknown, failure: CiFailure): value is CiFailureClass =>
  * The provider only classifies: the gate reruns, labels or comments from the route, and the facts are read by code and never asked of the provider.
  * It is called from `wake.ts`, not the gate, because the gate is synchronous and a provider call is not.
  * @param failure the red check's facts and its error lines
- * @param deps the decision seam's dependencies
+ * @param dependencies the decision seam's dependencies
  */
-export async function classifyCiFailure(failure: CiFailure, deps: DecisionDeps): Promise<CiFailureDecision> {
+export async function classifyCiFailure(failure: CiFailure, dependencies: DecisionDependencies): Promise<CiFailureDecision> {
   const fallback = fallbackClass(failure);
   const question: Question = { type: "choice", instructions: INSTRUCTIONS, criteria: criteriaFor(failure), fallback };
-  const decision = await decide("ci-failure-class", { state: stateOf(failure, trimErrorLines(failure.errorLines)), questions: { [QUESTION]: question }, deps });
+  const decision = await decide("ci-failure-class", { state: stateOf(failure, trimErrorLines(failure.errorLines)), questions: { [QUESTION]: question }, deps: dependencies });
   return decisionOf(failure, fallback, decision);
 }
 
@@ -138,12 +111,12 @@ function decisionOf(failure: CiFailure, fallback: CiFailureClass, decision: Deci
 export function trimErrorLines(lines: readonly string[]): string[] {
   const kept: string[] = [];
   for (const raw of lines) {
-    if (!keepLine(kept, raw)) break;
+    if (!isLineKept(kept, raw)) break;
   }
   return kept;
 }
 
-function keepLine(kept: string[], raw: string): boolean {
+function isLineKept(kept: string[], raw: string): boolean {
   const line = withoutColour(raw).trim().slice(0, MAX_LINE_CHARS);
   if (line === "") return true;
   if (kept.length >= MAX_ERROR_LINES || bytesWith(kept, line) > MAX_STATE_BYTES) return false;
@@ -153,17 +126,18 @@ function keepLine(kept: string[], raw: string): boolean {
 
 /** The bytes the state would take with `line` kept after `kept`: the headroom, each kept line's JSON bytes and a separator, and the line's own. */
 function bytesWith(kept: readonly string[], line: string): number {
-  const keptBytes = kept.reduce((bytes, each) => bytes + Buffer.byteLength(JSON.stringify(each)) + 1, FACTS_HEADROOM_BYTES);
+  let keptBytes = FACTS_HEADROOM_BYTES;
+  for (const each of kept) keptBytes += Buffer.byteLength(JSON.stringify(each)) + 1;
   return keptBytes + Buffer.byteLength(JSON.stringify(line)) + 1;
 }
 
 /**
  * The class's route. A flaky failure is rerun ONCE: one already rerun goes to its owner, never a second rerun.
  * @param failureClass the failure's class
- * @param args the facts the route reads
- * @param args.rerunAlready whether this run was already rerun once
+ * @param facts the facts the route reads
+ * @param facts.rerunAlready whether this run was already rerun once
  */
-export function routeFor(failureClass: CiFailureClass, { rerunAlready }: { rerunAlready: boolean; }): CiFailureRoute {
+export function routeFor(failureClass: CiFailureClass, { rerunAlready }: RouteFacts): CiFailureRoute {
   return failureClass === "flaky" && rerunAlready ? ROUTES["own-defect"] : ROUTES[failureClass];
 }
 
@@ -185,12 +159,6 @@ export function fallbackClass(facts: Pick<CiFailureFacts, "redOnMain" | "rateLim
  */
 export const classLine = (d: CiFailureDecision): string => `CI failure class: ${d.failureClass} -> ${d.route} (${d.via === "jev" ? "provider" : "rule"}${d.reason === undefined ? "" : `: ${d.reason}`})`;
 
-
-/** The code host's program, as an injected seam: the arguments, the stdout back. The code host's operations below are run on it. */
-export type Gh = (args: string[]) => string;
-/** The pull request a red order is about: `repo` is `owner/name`, and `head8` is the head the order's cause key carries. */
-type RedPullRequest = { repo: string; number: number; head8: string };
-
 /** A run this recent counts as "at the same time". A red `main` from last week is a different failure. */
 const SAME_TIME_MS = 6 * 60 * 60 * 1000;
 const RUNS_LISTED = 50;
@@ -208,9 +176,7 @@ export function failingAssertionLines(errorLines: readonly string[]): string[] {
 /** The acceptance gate's own words for a merge commit with no parents, whose diff it cannot read. */
 const STALE_MERGE_REF = /the diff could not be read|could not read the diff/;
 
-type WorkflowRun = RecentRunRead;
-
-const recent = (run: WorkflowRun, now: number): boolean => now - Date.parse(String(run.updatedAt)) <= SAME_TIME_MS;
+const isRecent = (run: WorkflowRun, now: number): boolean => now - Date.parse(String(run.updatedAt)) <= SAME_TIME_MS;
 
 /**
  * THE FACTS OF ONE RED PULL REQUEST, or `null` when they could not be read or there is nothing red at the head the order names (the head moved, or the red check is not an Actions job).
@@ -226,14 +192,12 @@ const recent = (run: WorkflowRun, now: number): boolean => now - Date.parse(Stri
  * @param options.flags {@link CI_CLASS}: the rate-limit read of the failing assertions (#1166); the default is today's read of the whole log
  * @param options.flags.assertionsOnly whether only a named failing assertion's lines are read for the rate-limit text
  */
-export function readCiFailure({ repo, number, head8 }: RedPullRequest, gh: Gh, options: { now?: number; flags?: { assertionsOnly: boolean } } = {}): CiFailure | null {
+export function readCiFailure({ repo, number, head8 }: RedPullRequest, gh: Gh, options: ReadCiFailureOptions = {}): CiFailure | null {
   const { now = Date.now(), flags = CI_CLASS } = options;
   const red = rows().redCheckOf({ repo, number, head8, run: gh });
   if (red === null) return null;
   return failureOf(red, { repo, gh, now, flags });
 }
-
-type ReadScope = { repo: string; gh: Gh; now: number; flags: { assertionsOnly: boolean } };
 
 function failureOf(red: RedCheckRead, scope: ReadScope): CiFailure {
   return { ...recentFactsOf(red, scope), rerunAlready: red.runAttempt > 1, ...(STALE_MERGE_REF.test(withoutColour(red.log)) ? { staleMergeRef: true } : {}) };
@@ -242,25 +206,25 @@ function failureOf(red: RedCheckRead, scope: ReadScope): CiFailure {
 function recentFactsOf(red: RedCheckRead, scope: ReadScope) {
   const log = withoutColour(red.log);
   const errorLines = log.split("\n").filter((line) => ERROR_LINE.test(line)).slice(-LOG_LINES_KEPT);
-  return { errorLines, ...runFactsOf(red, scope), readsOutsideRepository: errorLines.some((line) => READS_OUTSIDE.test(line)), rateLimitOrRunnerLost: rateLimitOrLostRunner(log, scope.flags) };
+  return { errorLines, ...runFactsOf(red, scope), readsOutsideRepository: errorLines.some((line) => READS_OUTSIDE.test(line)), rateLimitOrRunnerLost: isRateLimitOrLostRunner(log, scope.flags) };
 }
 
-function runFactsOf(red: RedCheckRead, { repo, gh, now }: ReadScope): { redOnMain: boolean; redOnOtherPrs: boolean } {
+function runFactsOf(red: RedCheckRead, { repo, gh, now }: ReadScope): RunFacts {
   const onMain = rows().recentRunsOf({ repo, kind: "on-main", limit: MAIN_RUNS_LISTED, run: gh });
   const failing = rows().recentRunsOf({ repo, kind: "failing-for-pull-requests", limit: RUNS_LISTED, run: gh });
-  return { redOnMain: redOnMainNow(onMain, red.workflow, now), redOnOtherPrs: redOnOtherPrsNow(failing, { workflow: red.workflow, branch: red.branch, now }) };
+  return { redOnMain: isRedOnMainNow(onMain, red.workflow, now), redOnOtherPrs: isRedOnOtherPrsNow(failing, { workflow: red.workflow, branch: red.branch, now }) };
 }
 
 /**
  * Does another branch's recent run of `workflow` fail too? Compared by BRANCH, because a fork's run carries no pull request number.
  * @param runs the recent runs of the repository
- * @param args the workflow, the branch and the clock
- * @param args.workflow the workflow's name
- * @param args.branch the red pull request's branch
- * @param args.now the instant now, in milliseconds
+ * @param scope the workflow, the branch and the clock
+ * @param scope.workflow the workflow's name
+ * @param scope.branch the red pull request's branch
+ * @param scope.now the instant now, in milliseconds
  */
-function redOnOtherPrsNow(runs: readonly WorkflowRun[], { workflow, branch, now }: { workflow: string; branch: string; now: number }): boolean {
-  return runs.some((run) => run.name === workflow && run.conclusion === "failure" && run.headBranch !== branch && run.headBranch !== "main" && recent(run, now));
+function isRedOnOtherPrsNow(runs: readonly WorkflowRun[], { workflow, branch, now }: OtherPrsScope): boolean {
+  return runs.some((run) => run.name === workflow && run.conclusion === "failure" && run.headBranch !== branch && run.headBranch !== "main" && isRecent(run, now));
 }
 
 /**
@@ -269,9 +233,9 @@ function redOnOtherPrsNow(runs: readonly WorkflowRun[], { workflow, branch, now 
  * @param workflow the workflow's name
  * @param now the instant now, in milliseconds
  */
-function redOnMainNow(runs: readonly WorkflowRun[], workflow: string, now: number): boolean {
+function isRedOnMainNow(runs: readonly WorkflowRun[], workflow: string, now: number): boolean {
   const newest = runs.find((run) => run.name === workflow);
-  return newest !== undefined && newest.conclusion === "failure" && recent(newest, now);
+  return newest !== undefined && newest.conclusion === "failure" && isRecent(newest, now);
 }
 
 const ROUTE_WORDS: Readonly<Record<CiFailureRoute, string>> = Object.freeze({
@@ -287,21 +251,16 @@ const ROUTE_WORDS: Readonly<Record<CiFailureRoute, string>> = Object.freeze({
  * cannot clear the red (#1524). Every other rule's class is the gate's own order already ("fix it"), so a note would repeat it.
  * @param decision the classified failure
  */
-export const notesTheOrder = (decision: CiFailureDecision): boolean =>
+export const doesNoteTheOrder = (decision: CiFailureDecision): boolean =>
   decision.via === "jev" || decision.route === "push-or-update-branch";
 
 /**
- * What the order's text gains when {@link notesTheOrder}: the line, and what the route asks of its reader.
+ * What the order's text gains when {@link doesNoteTheOrder}: the line, and what the route asks of its reader.
  * @param decision the classified failure
  */
 export function classNote(decision: CiFailureDecision): string {
   return `${classLine(decision)}. ${ROUTE_WORDS[decision.route]}`;
 }
-
-
-/** The tick's dependencies: the red pull requests, the gh reader, and optionally the line writer and the clock. */
-type TickDeps = { prs: readonly RedPr[]; run: Run; log?: (line: string) => void; nowMs?: number };
-type TickResult<Order> = { orders: Order[]; held: HeldOrder[]; released: ReleasedOrder[]; refreshed: string[] };
 
 /**
  * THE TICK'S ONE CALL. Refresh what a merged fix owes, hold what a shared failure owes nobody, file or join the incident, and return what remains. Never throws: a tick that cannot
@@ -309,47 +268,48 @@ type TickResult<Order> = { orders: Order[]; held: HeldOrder[]; released: Release
  * A failure shared by many pull requests is one incident, since the four classes are per pull request and one broken setup step would wake every red pull request's worker.
  * A refreshed pull request's CI is running again, so nobody is woken for its old red.
  * @param orders the orders the tick would send
- * @param deps the pull requests, the gh reader, the log and the clock
- * @param deps.prs the red open pull requests
- * @param deps.run the gh reader
- * @param deps.log the line writer
- * @param deps.nowMs the instant now, in milliseconds
+ * @param dependencies the pull requests, the gh reader, the log and the clock
+ * @param dependencies.prs the red open pull requests
+ * @param dependencies.run the gh reader
+ * @param dependencies.log the line writer
+ * @param dependencies.nowMs the instant now, in milliseconds
  */
-export function sharedFailureTick<Order extends OrderLike>(orders: readonly Order[], deps: TickDeps): TickResult<Order> {
-  const log = deps.log ?? ((line: string) => void process.stderr.write(line));
-  const nowMs = deps.nowMs ?? Date.now();
-  const tick = attempt(() => holdTick(orders, { ...deps, log, nowMs }));
+export function sharedFailureTick<Order extends OrderLike>(orders: readonly Order[], dependencies: TickDependencies): TickResult<Order> {
+  const log = dependencies.log ?? ((line: string) => void process.stderr.write(line));
+  const nowMs = dependencies.nowMs ?? Date.now();
+  const tick = attempt(() => holdTick(orders, { ...dependencies, log, nowMs }));
   if (tick.ok) return tick.value;
-  log(`ci-shared-failure: could not run (${String((tick.error as Error).message).split("\n")[0]}); the orders go out as they were\n`);
+  log(`ci-shared-failure: could not run (${String((tick.error as Error).message).split("\n", 1)[0]}); the orders go out as they were\n`);
   return { orders: [...orders], held: [], released: [], refreshed: [] };
 }
 
-function holdTick<Order extends OrderLike>(orders: readonly Order[], deps: TickDeps & { log: (line: string) => void; nowMs: number }): TickResult<Order> {
-  const { log, nowMs } = deps;
-  const { refreshed, refused } = refreshFixed({ run: deps.run, log, nowMs, open: deps.prs });
+function holdTick<Order extends OrderLike>(orders: readonly Order[], dependencies: ResolvedTickDependencies): TickResult<Order> {
+  const { log, nowMs } = dependencies;
+  const { refreshed, refused } = refreshFixed({ run: dependencies.run, log, nowMs, open: dependencies.prs });
   for (const ref of refreshed) log(`ci-shared-failure: updated ${ref} from main (its incident's fix merged) -- no worker woken\n`);
-  const incidents = { open: readRows(deps.run, "open"), closed: readRows(deps.run, "closed"), nowMs };
-  const waiting = new Set(deps.prs.filter((pr) => refreshed.includes(notedAs(pr))).map((pr) => pr.ref));
+  const incidents: TickIncidents = { open: readRows(dependencies.run, "open"), closed: readRows(dependencies.run, "closed"), nowMs };
+  const waiting = new Set(dependencies.prs.filter((pr) => refreshed.includes(notedAs(pr))).map((pr) => pr.ref));
   const pending = orders.filter((o) => !(o.cause === "pr-checks-failing" && waiting.has(String(o.subject))));
-  const out = holdSharedFailures(pending, { prs: deps.prs, run: deps.run, refused: [...refused, ...refusedOf([...incidents.open, ...incidents.closed])], standing: standingOfGroup(deps.run, log, incidents) });
+  const out = holdSharedFailures(pending, { prs: dependencies.prs, run: dependencies.run, refused: [...refused, ...refusedOf([...incidents.open, ...incidents.closed])], standing: standingOfGroup(dependencies.run, log, incidents) });
   noteHoldTick(out, { open: incidents.open, nowMs, log });
   return { orders: out.orders, held: out.held, released: out.released, refreshed };
 }
 
-function standingOfGroup(run: Run, log: (line: string) => void, incidents: { open: readonly IncidentRow[]; closed: readonly IncidentRow[]; nowMs: number }): (group: SharedGroup) => Standing {
-  return (group) => {
+function standingOfGroup(run: Run, log: LogWriter, incidents: TickIncidents): StandingOf {
+  return (group: SharedGroup) => {
     const said = standingOf(group, incidents);
     return said.hold && recordIncident(group, { run, log }) === null ? { hold: false, why: "unrecorded" } : said;
   };
 }
 
-function noteHoldTick(out: { held: HeldOrder[]; released: ReleasedOrder[] }, scope: { open: readonly IncidentRow[]; nowMs: number; log: (line: string) => void }): void {
+function noteHoldTick(out: HoldOutcome, scope: HoldNoteScope): void {
   if (out.held.length > 0) scope.log(`ci-shared-failure: holding ${out.held.length} red order(s) of a shared failure:${out.held.map((h) => ` ${h.subject}`).join("")}\n`);
   if (out.released.length > 0) scope.log(`ci-shared-failure: released ${out.released.length} red order(s), their hold is over:${out.released.map((r) => ` ${r.subject} (${r.why})`).join("")}\n`);
-  for (const key of new Set(out.held.map((h) => h.key))) noteUnclaimedHeldRow({ key, open: scope.open, nowMs: scope.nowMs, log: scope.log });
+  const heldKeys = new Set(out.held.map((h) => h.key));
+  for (const key of heldKeys) noteUnclaimedHeldRow({ key, open: scope.open, nowMs: scope.nowMs, log: scope.log });
 }
 
-function noteUnclaimedHeldRow({ key, open, nowMs, log }: { key: string; open: readonly IncidentRow[]; nowMs: number; log: (line: string) => void }): void {
+function noteUnclaimedHeldRow({ key, open, nowMs, log }: UnclaimedHeldRowInput): void {
   const row = open.find((r) => r.body.includes(markerOf(key)));
   const isOldUnclaimedRow = row !== undefined && !(row.labels ?? []).includes(CLAIM_LABEL) && nowMs - Date.parse(String(row.createdAt)) >= HOLD_MAX_MS;
   if (isOldUnclaimedRow) {

@@ -1,5 +1,5 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- git runs on a temporary repository with sandboxGitEnv; herdr is an injected seam and gh is never reached
+// no-token: none -- git runs on a temporary repository with sandboxGitEnvironment; herdr is an injected seam and gh is never reached
 /**
  * #2401 and #2827: a reviewer instance's review checkout, prepared before its pane opens, re-pointed on a push, removed with
  * the instance, and recorded in the removal log.
@@ -12,13 +12,13 @@ import { reviewCheckoutPath } from "../wake/pull-request-spawn-orders.ts";
 import { prepareReviewCheckout, removeReviewCheckout, withReviewCheckout } from "../wake/reviewer-tokens-and-checkouts.ts";
 import { REMOVAL_LOG_ENV } from "../worktree/worktree-removal.ts";
 import { agents, ROSTER, reviewOrder, world, REVIEW_ROOT, headOf, fakeCheckout } from "./reviewer-instance-fixture.ts";
-import type { Events } from "./reviewer-instance-fixture.ts";
+import type { Events } from "./reviewer-instance-fixture.types.ts";
 
 test("#2401 (7a): the checkout is prepared BEFORE the pane opens, the pane opens IN it, and the order names that path", () => {
   const scene = world();
   deliver([reviewOrder(2398)], { agents: agents({}), roster: ROSTER }, scene.deps);
   const path = `${REVIEW_ROOT}/reviewer-2398`;
-  const at = (needle: string) => scene.events.findIndex((e) => e.includes(needle));
+  const at = (needle: string) => scene.events.findIndex((event) => event.includes(needle));
   assert.ok(at("worktree add") >= 0 && at("worktree add") < at("workspace create"), "tree first, pane second");
   assert.ok(scene.events[at("worktree add")].includes(`${path} ${headOf(2398)}`), "at PR 2398's head, detached");
   assert.ok(scene.events[at("workspace create")].includes(`--cwd ${path}`), "the workspace starts IN the tree");
@@ -37,7 +37,7 @@ test("#2401 (7b): a HEAD-CHANGING PUSH re-points the SAME tree and the same inst
   const out = deliver([{ ...reviewOrder(2398), causeKey: "reviewer-2398/draft-awaiting-verdict/pr-2398/eeee5555" }], { agents: agents({ "reviewer-2398": "idle" }), roster: ROSTER }, scene.deps);
   assert.equal(out.sent.length, 1);
   assert.equal(scene.co.trees.get(`${REVIEW_ROOT}/reviewer-2398`), headOf(2398, 2), "the tree is at the NEW head");
-  assert.equal(scene.events.filter((e) => e.includes("worktree add")).length, 1, "re-pointed, not re-created");
+  assert.equal(scene.events.filter((event) => event.includes("worktree add")).length, 1, "re-pointed, not re-created");
   assert.equal(scene.herdr.said("workspace create").length, 1, "and no second workspace");
   const typed = scene.herdr.said("agent prompt reviewer-2398").filter((c) => c.includes("Your checkout of #2398"));
   assert.equal(typed.length, 2, "one order per head, and each names its checkout");
@@ -66,7 +66,7 @@ test("#2401 (7d): `prepareReviewCheckout` and `removeReviewCheckout` are a pair 
   assert.equal(removeReviewCheckout({ pr: 7, session: "reviewer-7", ...co.seams }), null);
   assert.deepEqual([co.trees.size, co.refs.has(7)], [0, false]);
   assert.equal(removeReviewCheckout({ pr: 7, session: "reviewer-7", ...co.seams }), null, "twice is still done");
-  const stuck = fakeCheckout([], { failRemove: true });
+  const stuck = fakeCheckout({ failRemove: true });
   prepareReviewCheckout({ pr: 7, session: "reviewer-7", ...stuck.seams });
   assert.match(String(removeReviewCheckout({ pr: 7, session: "reviewer-7", ...stuck.seams })), /could not remove \/reviews-root\/reviewer-7 \(fatal: cannot remove: locked\)/);
 });
@@ -81,7 +81,7 @@ const removalLines = (file: string): Record<string, unknown>[] =>
 test("#2827 (done-when 1, 2): `removeReviewCheckout` WRITES THE REMOVAL LOG -- `removing` BEFORE the delete, `removed` after, "
   + "naming the path, the caller and the reason, and nothing when the tree is already gone", () => {
   const events: Events = [];
-  const co = fakeCheckout(events);
+  const co = fakeCheckout({ events });
   const lines: Record<string, unknown>[] = [];
   const record = (line: Record<string, unknown>) => { events.push(`record ${line.event}`); lines.push(line); };
   prepareReviewCheckout({ pr: 7, session: "reviewer-7", ...co.seams });
@@ -98,7 +98,7 @@ test("#2827 (done-when 1, 2): `removeReviewCheckout` WRITES THE REMOVAL LOG -- `
 
 test("#2827 (done-when 1): a removal git refuses is recorded `failed` with its reason, and a LOG THAT CANNOT BE WRITTEN "
   + "REFUSES THE REMOVAL -- a delete nobody can see is the defect #2782 ended", () => {
-  const stuck = fakeCheckout([], { failRemove: true });
+  const stuck = fakeCheckout({ failRemove: true });
   prepareReviewCheckout({ pr: 7, session: "reviewer-7", ...stuck.seams });
   const lines: Record<string, unknown>[] = [];
   removeReviewCheckout({ pr: 7, session: "reviewer-7", ...stuck.seams, record: (line) => { lines.push(line); } });

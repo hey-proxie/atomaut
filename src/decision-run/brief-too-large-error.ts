@@ -1,4 +1,4 @@
-import type { ItemRef } from "../ticket-port/port.ts";
+import type { ItemRef } from "../ticket-port/port.types.ts";
 import { refName } from "./item-ref-name.ts";
 
 /** What cannot be trimmed is over the cap by itself. */

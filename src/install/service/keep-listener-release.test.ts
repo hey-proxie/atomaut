@@ -2,22 +2,23 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { listenUntilReplaced, NOTE_FRESH_MS, RESTART_NOTE_FILE, restartsItself } from "../../messaging/watch/release-watch.ts";
 import type { ListenOptions } from "../../messaging/providers/provider-contract.ts";
 import type { Queue } from "../../ticket-mode/queue/queue-entries-and-outcomes.ts";
 import { pruneVersions } from "../tool-copy/tool-install.ts";
 import { versionsInUse } from "../update.ts";
+import type { PrunedTool } from "./keep-listener-release.types.ts";
 
 const EMPTY_QUEUE: Queue = { entries: [], max: 1, paused: false };
 
 /** The update's prune of `tool` at the clock `now`, with every process alive: the releases it removed. */
-const prune = (tool: Readonly<{ root: string; state: string }>, now: number): string[] =>
+const prune = (tool: PrunedTool, now: number): string[] =>
   pruneVersions({ tool: tool.root, inUse: versionsInUse(EMPTY_QUEUE, { state: tool.state, now, alive: () => true }) ?? [], self: join(tool.root, "elsewhere") });
 
 /** A tool folder with releases v1 and v2, `current` on v2: an update has just moved it off v1. Its state folder, for the listener's note. */
 function movedTool() {
-  const root = tmpDir("keep-listener-");
+  const root = temporaryDirectory("keep-listener-");
   for (const name of ["v1", "v2"]) mkdirSync(join(root, "versions", name, "src"), { recursive: true });
   symlinkSync(join(root, "versions", "v2"), join(root, "current"));
   const state = join(root, "state");

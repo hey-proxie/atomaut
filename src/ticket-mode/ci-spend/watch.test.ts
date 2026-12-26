@@ -16,7 +16,9 @@ import { FINISHED_READ_MS } from "./watch.ts";
 import { ciViewOf } from "./view.ts";
 import { HOLD_GAP_MS, holdReason, warnPrompt } from "./budget.ts";
 import { PUSH_ONCE_RULE } from "./rules.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { runsOf } from "./store.ts";
+import type { RequeuedEvent, RoundEvent } from "./watch.types.ts";
 import { board, BRANCH, job, KEY, MINUTE, REPOSITORY, run, T0 } from "./watch.test.support.ts";
 
 test("A11-261: the sweep reads the workflow runs of the ticket's branch in the clone's repository, even before a pull request exists, and keeps them on the queue", async () => {
@@ -25,7 +27,7 @@ test("A11-261: the sweep reads the workflow runs of the ticket's branch in the c
   assert.equal(rig.entry(KEY).ticket.branch, BRANCH);
   await rig.sweep();
   assert.deepEqual(rig.fake.branchCi.asked, [{ repository: REPOSITORY, branch: BRANCH, settled: [] }]);
-  assert.deepEqual(runsOf(rig.store.get(), KEY).map(({ id }) => id).sort(), [1, 2]);
+  assert.deepEqual(runsOf(rig.store.get(), KEY).map(({ id }) => id).toSorted((a, b) => a - b), [1, 2]);
   assert.deepEqual(ciViewOf(rig.store.get(), rig.entry(KEY), 10)?.ticket, { pushes: 2, jobs: 3, weighted: 15 }, "10 for the macOS minute, 2 and 3 for the Linux ones");
 });
 
@@ -37,7 +39,7 @@ test("A11-261: a completed run is settled: its jobs are kept and the host is tol
   assert.deepEqual(rig.fake.branchCi.asked.map(({ settled }) => settled), [[], [[1, 1]]], "the second read is told run 1 is settled, at attempt 1");
   assert.deepEqual(ciViewOf(rig.store.get(), rig.entry(KEY), 0)?.ticket, { pushes: 2, jobs: 2, weighted: 14 }, "run 1's jobs were kept, and run 2 finished and is counted");
   await rig.sweep();
-  assert.deepEqual(rig.fake.branchCi.asked.at(-1)?.settled.sort(), [[1, 1], [2, 1]], "both are settled now");
+  assert.deepEqual(rig.fake.branchCi.asked.at(-1)?.settled.toSorted((a, b) => compareCodeUnits(String(a), String(b))), [[1, 1], [2, 1]], "both are settled now");
 });
 
 test("HEY-198: a completed run re-run between two sweeps is read again on the sweep that lists its newer attempt, and its new jobs are counted", async () => {
@@ -75,7 +77,7 @@ test("A11-261: the run's figures count from its first start and the ticket's cou
 test("A11-261: past the budget the live worker is told in its pane, once, and the sweep records the warning", async () => {
   const rig = await board({ budget: 10, runs: [run(1, [job(["macos-14"], 1), job(["ubuntu-latest"], 3)])] });
   await rig.sweep();
-  assert.deepEqual(rig.prompts().map((args) => [args.at(-3), args.at(-2), args.at(-1)]), [["prompt", rig.entry(KEY).pane, warnPrompt(13, 10)]], "one line, naming the total and where the board holds the run, sent to the run's pane (A11-279)");
+  assert.deepEqual(rig.prompts().map((arguments_) => [arguments_.at(-3), arguments_.at(-2), arguments_.at(-1)]), [["prompt", rig.entry(KEY).pane, warnPrompt(13, 10)]], "one line, naming the total and where the board holds the run, sent to the run's pane (A11-279)");
   assert.equal(rig.record()?.warned, 13);
   assert.equal(rig.entry(KEY).phase, "running", "a warning stops nothing");
   await rig.sweep();
@@ -85,9 +87,9 @@ test("A11-261: past the budget the live worker is told in its pane, once, and th
 
 test("A11-282: the warning is asked of herdr through herdrAsync, so the sweep holds no loop for it, and the worker is told once as before", async () => {
   const asked: string[][] = [];
-  const rig = await board({ budget: 10, runs: [run(1, [job(["macos-14"], 1), job(["ubuntu-latest"], 3)])], promptAsync: async (args) => { asked.push(args); return "{}"; } });
+  const rig = await board({ budget: 10, runs: [run(1, [job(["macos-14"], 1), job(["ubuntu-latest"], 3)])], promptAsync: async (arguments_) => { asked.push(arguments_); return "{}"; } });
   await rig.sweep();
-  assert.deepEqual(asked.map((args) => [args.at(-3), args.at(-1)]), [["prompt", warnPrompt(13, 10)]], "the warning goes to the run's pane through the async seam");
+  assert.deepEqual(asked.map((arguments_) => [arguments_.at(-3), arguments_.at(-1)]), [["prompt", warnPrompt(13, 10)]], "the warning goes to the run's pane through the async seam");
   assert.equal(rig.prompts().length, 0, "and not through the synchronous call that holds the board thread");
   assert.equal(rig.record()?.warned, 13, "taken, so recorded");
 });
@@ -115,7 +117,7 @@ test("A11-261: at twice the budget a live run is stopped and queued again with i
   assert.equal(waitNote(entry, rig.store.get().entries), reason, "the card shows why");
   assert.deepEqual([rig.record()?.warned, rig.record()?.held], [25, 2]);
   assert.equal(rig.prompts().length, 0, "the hold says it all: no warning beside it");
-  assert.deepEqual(logOf(rig.store.get(), KEY).filter(({ kind }) => kind === "requeued").map((event) => (event as { why: string }).why), ["ci-budget"]);
+  assert.deepEqual(logOf(rig.store.get(), KEY).filter(({ kind }) => kind === "requeued").map((event) => (event as RequeuedEvent).why), ["ci-budget"]);
 });
 
 test("A11-261: the held run starts its next round on the board's next pass, resuming its session, with the reason and the push-once rule at the head of its brief, and no person is asked", async () => {
@@ -138,7 +140,7 @@ test("A11-261: the held run starts its next round on the board's next pass, resu
   assert.ok(text.startsWith(`# ${KEY}: ${KEY}\n\n## The board held this run\n\nHeld: CI ~25 min, over twice this ticket's budget of 10.`), text.slice(0, 200));
   assert.ok(text.includes(PUSH_ONCE_RULE));
   assert.equal(rig.entry(KEY).rounds, undefined, "a hold is not one of the review rounds the cap counts");
-  assert.deepEqual(logOf(rig.store.get(), KEY).filter(({ kind }) => kind === "round").map((event) => (event as { cause: string }).cause), ["ci-budget"]);
+  assert.deepEqual(logOf(rig.store.get(), KEY).filter(({ kind }) => kind === "round").map((event) => (event as RoundEvent).cause), ["ci-budget"]);
 });
 
 test("A11-261: a run that goes on pushing is held again at each further whole budget, and not before", async () => {
@@ -290,6 +292,6 @@ test("A11-261: a ticket whose branch keeps failing does not take the first reads
   await rig.sweep();
   await rig.sweep();
   const readBranches = new Set(rig.fake.branchCi.asked.map(({ branch }) => branch));
-  assert.deepEqual([...readBranches].sort(), ["nbf-1", "nbf-2", "nbf-3", "nbf-4", "nbf-5"], "nbf-1 failed twice, and the other four were all read in two sweeps");
+  assert.deepEqual([...readBranches].toSorted(compareCodeUnits), ["nbf-1", "nbf-2", "nbf-3", "nbf-4", "nbf-5"], "nbf-1 failed twice, and the other four were all read in two sweeps");
   assert.equal(rig.store.get().ciSpend?.["NBF-5"] !== undefined, true);
 });

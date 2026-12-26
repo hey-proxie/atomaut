@@ -25,7 +25,7 @@ const SHELL_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
  */
 export function shellSpawnsGh(text: string): boolean {
   return shellCommandWords(text)
-    .some((word) => basename(word.replace(/^['"]|['"]$/g, "")) === "gh");
+    .some((word) => basename(word.replaceAll(/^['"]|['"]$/g, "")) === "gh");
 }
 
 /**
@@ -46,8 +46,9 @@ export function shellSpawnsGh(text: string): boolean {
  * @param text the shell script to split
  * @returns the words a shell would run as commands
  */
+// eslint-disable-next-line unicorn/prefer-default-parameters -- a null from a caller must still read as an empty script, which a default parameter would not do
 export function shellCommandWords(text: string): string[] {
-  return String(text ?? "").replace(SHELL_COMMENT, "$1")
+  return (text ?? "").replaceAll(SHELL_COMMENT, "$1")
     .split(/&&|\|\||[\n;()`|&]/)
     .map((fragment) => commandWord(fragment))
     .filter((word) => word !== "");

@@ -2,11 +2,12 @@
 // no-token: none -- the code host and tracker are the fakes in memory; no network is reached
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { PullRecordCheck } from "../../plugins/contracts/code-host-pull-record.ts";
+import type { PullRecordCheck } from "../../plugins/contracts/code-host-pull-record.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { mcpRoutes } from "../board-routes/mcp-routes.ts";
-import { type CheckFailure, checkFailuresOf, MAX_LOGS } from "./read-failures.ts";
+import { checkFailuresOf, MAX_LOGS } from "./read-failures.ts";
+import type { ReadFailures } from "./read-failures.types.ts";
 
 const job = (at: number): string => `https://github.com/o/r/actions/runs/1/job/${at}`;
 const check = (name: string, conclusion: string, detailsUrl: string | null): PullRecordCheck => ({ name, status: "COMPLETED", conclusion, required: true, detailsUrl });
@@ -34,9 +35,14 @@ test("the board's record route answers failures only when asked, and reads no lo
   const host = createFakeCodeHost();
   host.seedPull("o/r", 7, { record: { checks: [check("unit", "FAILURE", job(1))] } });
   host.checksAndClaims.logs.set(job(1), "boom");
-  const deps = { source: createFakeTracker([]), now: () => 0, codeHost: host, repositories: async () => ["o/r"] };
-  const read = async (query: string) => (await mcpRoutes(deps, { method: "GET", path: "/api/pulls/record", body: {}, query: new URLSearchParams(query) }))?.[1] as { failures?: CheckFailure[] };
-  assert.equal((await read("pull=r%237")).failures, undefined);
+  const dependencies = { source: createFakeTracker([]), now: () => 0, codeHost: host, repositories: async () => ["o/r"] };
+  const read = async (query: string) => {
+    const routed = await mcpRoutes(dependencies, { method: "GET", path: "/api/pulls/record", body: {}, query: new URLSearchParams(query) });
+    return routed?.[1] as ReadFailures;
+  };
+  const plain = await read("pull=r%237");
+  assert.equal(plain.failures, undefined);
   assert.equal(host.calls.filter((made) => made.startsWith("readCheckLog")).length, 0);
-  assert.match((await read("pull=r%237&failures=1")).failures?.[0]?.excerpt ?? "", /boom/);
+  const withFailures = await read("pull=r%237&failures=1");
+  assert.match(withFailures.failures?.[0]?.excerpt ?? "", /boom/);
 });

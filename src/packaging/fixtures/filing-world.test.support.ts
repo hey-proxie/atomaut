@@ -7,10 +7,10 @@ const TRACKERS = ["a11ign/a11ign", "a11ign/agent-org"];
 
 /**
  * A `run` for a filing on the fake code host: every operation the filing asks acts on the host's world, so no program is ever run.
- * @param _cmd the program the filing names, which is never run
- * @param args the arguments the filing passes to it
+ * @param _command the program the filing names, which is never run
+ * @param commandArguments the arguments the filing passes to it
  */
-export const noProgram = (_cmd: string, args: string[]): string => { throw new Error(`the fake code host answers; no program is run (${args.join(" ")})`); };
+export const noProgram = (_command: string, commandArguments: string[]): string => { throw new Error(`the fake code host answers; no program is run (${commandArguments.join(" ")})`); };
 
 /**
  * Row #900, the one `spawnGh` answers, reads back from `world` as `body` and carries the milestone `CI reset`, which exists in every tracker a filing may land in.
@@ -21,11 +21,11 @@ export const noProgram = (_cmd: string, args: string[]): string => { throw new E
 export function seedFiledRow(world: FakeRowsWorld, body: string): void {
   const filed = fakeRow(world, 900, { body });
   world.rows.set(900, filed);
-  for (const repo of TRACKERS) seedTracker(world, repo, filed);
+  for (const repository of TRACKERS) seedTracker(world, repository, filed);
 }
 
-function seedTracker(world: FakeRowsWorld, repo: string, filed: ReturnType<typeof fakeRow>): void {
-  world.filing.milestones.set(repo, [{ title: "CI reset" }]);
-  world.filing.rowMilestones.set(`${repo}#900`, "CI reset");
-  world.foreignRows.set(`${repo}#900`, filed);
+function seedTracker(world: FakeRowsWorld, repository: string, filed: ReturnType<typeof fakeRow>): void {
+  world.filing.milestones.set(repository, [{ title: "CI reset" }]);
+  world.filing.rowMilestones.set(`${repository}#900`, "CI reset");
+  world.foreignRows.set(`${repository}#900`, filed);
 }

@@ -30,7 +30,7 @@ test("A11-261: a run that started before the board recorded its first start is c
   const entry = find(queue, "NBF-1")!;
   assert.equal(ciSinceOf({ ...entry, ciSince: undefined, startedAt: 7 }), 7);
   assert.equal(ciSinceOf({ ...entry, ciSince: 3, startedAt: 7 }), 3);
-  assert.equal(ciSinceOf({ ...entry, ciSince: undefined, startedAt: undefined }), Number.POSITIVE_INFINITY, "a run that has not started counts nothing as its own yet");
+  assert.equal(ciSinceOf({ ...entry, ciSince: undefined, startedAt: undefined }), Infinity, "a run that has not started counts nothing as its own yet");
   assert.deepEqual(ciViewOf(queue, { ...entry, ciSince: undefined, startedAt: undefined }, 300)?.run, { pushes: 0, jobs: 0, weighted: 0 });
 });
 

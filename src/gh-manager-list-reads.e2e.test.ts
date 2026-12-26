@@ -6,16 +6,17 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { tmpDir, tmpDirForFile } from "./lib/tmp-fixture.ts";
+import { temporaryDirectory, temporaryDirectoryForFile } from "./lib/temporary-fixture.ts";
 import { parseLedger } from "./gh-ledger/parse-ledger.ts";
 import { settle } from "./gh-ledger/settle-points.ts";
 import { RESET } from "./gh-manager-list-reads.test.support.ts";
+import type { HostOptions } from "./gh-manager-list-reads.types.ts";
 
 const WRAPPER_TEXT = readFileSync(fileURLToPath(new URL("../plugins/github/wrapper/gh", import.meta.url)), "utf8");
 
 const WRAPPER = (() => {
-  const rendered = join(tmpDirForFile("gh-manager-list-reads-render-"), "gh");
-  writeFileSync(rendered, WRAPPER_TEXT.replace(/@@([A-Za-z0-9]+)@@/g, "/nonexistent/$1"), { mode: 0o755 });
+  const rendered = join(temporaryDirectoryForFile("gh-manager-list-reads-render-"), "gh");
+  writeFileSync(rendered, WRAPPER_TEXT.replaceAll(/@@([A-Za-z0-9]+)@@/g, "/nonexistent/$1"), { mode: 0o755 });
   return rendered;
 })();
 
@@ -58,33 +59,33 @@ const debugHead = (used: number) => [
  * @param options.who which caller runs the wrapper
  * @param options.used the pool's counter the debug head reports
  */
-const host = ({ who = "manager", used = 54 }: { who?: "manager" | "worker" | "gate"; used?: number; } = {}) => {
-  const root = tmpDir("gh-manager-list-reads-1517-");
+const host = ({ who = "manager", used = 54 }: HostOptions = {}) => {
+  const root = temporaryDirectory("gh-manager-list-reads-1517-");
   const leads = join(root, "leads");
   const workers = join(root, "workers");
-  const cfg = who === "manager" ? join(leads, "gh") : join(workers, "gh");
-  mkdirSync(cfg, { recursive: true });
-  writeFileSync(join(cfg, "hosts.yml"), `github.com:\n    user: ${who === "manager" ? "a11ign-ai-leads" : "a11ign-ai-workers"}\n    oauth_token: not-a-token\n`);
+  const config = join(who === "manager" ? leads : workers, "gh");
+  mkdirSync(config, { recursive: true });
+  writeFileSync(join(config, "hosts.yml"), `github.com:\n    user: ${who === "manager" ? "a11ign-ai-leads" : "a11ign-ai-workers"}\n    oauth_token: not-a-token\n`);
   const calls = join(root, "calls");
   const debug = join(root, "debug");
   writeFileSync(debug, debugHead(used));
   const stub = join(root, "gh-real");
   writeFileSync(stub, ["#!/bin/sh",
-    `{ printf 'ARGS'; for a in "$@"; do printf '<%s>' "$a"; done; printf '\\nGH_DEBUG=%s\\n--\\n' "$GH_DEBUG"; } >> "${calls}"`,
+    String.raw`{ printf 'ARGS'; for a in "$@"; do printf '<%s>' "$a"; done; printf '\nGH_DEBUG=%s\n--\n' "$GH_DEBUG"; } >> "${calls}"`,
     `if [ "$GH_DEBUG" = api ]; then cat "${debug}" >&2; fi`,
-    "printf 'LIST\\n'",
+    String.raw`printf 'LIST\n'`,
     "exit 0", ""].join("\n"), { mode: 0o755 });
-  const ledger = join(cfg, "gh-calls.tsv");
-  const env: Record<string, string> = { PATH: process.env.PATH ?? "", A11Y_GH_REAL: stub, A11Y_LEADS_DIR: leads, A11Y_WORKERS_DIR: workers, GH_CONFIG_DIR: cfg,
+  const ledger = join(config, "gh-calls.tsv");
+  const environment: Record<string, string> = { PATH: process.env.PATH ?? "", A11Y_GH_REAL: stub, A11Y_LEADS_DIR: leads, A11Y_WORKERS_DIR: workers, GH_CONFIG_DIR: config,
     A11Y_GH_READ_CACHE: "off", A11Y_GH_LEDGER: ledger, A11Y_GH_LEDGER_NOW: PIN };
-  if (who === "manager") env.HERDR_WORKSPACE_ID = "w6";
-  if (who === "worker") env.HERDR_WORKSPACE_ID = "w9";
-  const runWith = (extra: Record<string, string>, ...args: string[]) => {
-    const spawned = spawnSync("sh", [WRAPPER, ...args], { encoding: "utf8", env: { ...env, ...extra }, input: "", cwd: root });
+  if (who === "manager") environment.HERDR_WORKSPACE_ID = "w6";
+  else if (who === "worker") environment.HERDR_WORKSPACE_ID = "w9";
+  const runWith = (extra: Record<string, string>, ...arguments_: string[]) => {
+    const spawned = spawnSync("sh", [WRAPPER, ...arguments_], { encoding: "utf8", env: { ...environment, ...extra }, input: "", cwd: root });
     return { status: spawned.status, stderr: spawned.stderr, stdout: spawned.stdout };
   };
   return {
-    run: (...args: string[]) => runWith({}, ...args),
+    run: (...arguments_: string[]) => runWith({}, ...arguments_),
     runWith,
     ledger,
     calls: () => (existsSync(calls) ? readFileSync(calls, "utf8") : ""),
@@ -92,11 +93,11 @@ const host = ({ who = "manager", used = 54 }: { who?: "manager" | "worker" | "ga
   };
 };
 
-const listArgs = (command: "pr" | "issue", ...flags: string[]) => [command, "list", "--repo", "a11ign/agent-org", ...flags];
+const listArguments = (command: "pr" | "issue", ...flags: string[]) => [command, "list", "--repo", "a11ign/agent-org", ...flags];
 
 const assertHeavyFieldRefused = (field: string) => {
   const rig = host();
-  const result = rig.run(...listArgs("pr", "--json", `number,${field}`, "--limit", "30"));
+  const result = rig.run(...listArguments("pr", "--json", `number,${field}`, "--limit", "30"));
   assert.notEqual(result.status, 0, `refused: ${field}`);
   assert.match(result.stderr, new RegExp(`${field}.*${SNAPSHOT} prs`), `the refusal names the field and the reader: ${field}`);
   assert.equal(rig.calls(), "", `the stub must never be reached: ${field}`);
@@ -107,7 +108,7 @@ const assertHeavyFieldRefused = (field: string) => {
 test("(a) a manager's pr list naming a heavy --json field is refused: the snapshot reader is named, no call, no ledger line", () => {
   for (const field of HEAVY.slice(1)) assertHeavyFieldRefused(field);
   const rig = host();
-  const eq = rig.run(...listArgs("pr", "--json=number,statusCheckRollup", "--limit", "30"));
+  const eq = rig.run(...listArguments("pr", "--json=number,statusCheckRollup", "--limit", "30"));
   assert.notEqual(eq.status, 0, "the --json=<fields> spelling is read too");
   assert.match(eq.stderr, new RegExp(`${HEAVY[0]}.*${SNAPSHOT} prs`), `the refusal names the field and the reader: ${HEAVY[0]}`);
   assert.deepEqual(rig.lines(), [], "a refused call writes no ledger line");
@@ -117,7 +118,7 @@ test("(a) a manager's pr list naming a heavy --json field is refused: the snapsh
 test("(b) a manager's pr list --json number,title --limit 30 reaches the stub, and its line is priced off the pool's counter", () => {
   const rig = host({ used: 103 });
   writeFileSync(rig.ledger, `${["2026-10-15T20:00:00Z", "a11ign-ai-leads", "graphql", "", "0", "api graphql", "w6", "-", "-", "-", "100", String(RESET)].join("\t")}\n`);
-  const result = rig.run(...listArgs("pr", "--json", "number,title", "--limit", "30"));
+  const result = rig.run(...listArguments("pr", "--json", "number,title", "--limit", "30"));
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout, "LIST\n", "the stdout is the stub's, unchanged");
   assert.equal(result.stderr, "", "the debug head is taken out of the caller's stderr");
@@ -127,51 +128,52 @@ test("(b) a manager's pr list --json number,title --limit 30 reaches the stub, a
   assert.equal(listing[2], "graphql", "priced as graphql, not graphql?");
   assert.equal(listing[10], "103", "the pool's counter after the call");
   assert.equal(listing[11], String(RESET));
-  const [priced] = settle(parseLedger(readFileSync(rig.ledger, "utf8"))).filter((e) => e.command === "pr list");
+  const priced = settle(parseLedger(readFileSync(rig.ledger, "utf8"))).find((entry) => entry.command === "pr list");
+  assert.ok(priced, "the pr list is priced");
   assert.equal(priced.cost, 3, "the counter moved 100 -> 103 across the call (a fixture: the live cost is measured on the PR, not here)");
   assert.equal(priced.settled, "read");
 });
 
 test("(b) a manager's allowed list keeps its own GH_DEBUG=api head on stderr, and is priced the same", () => {
   const rig = host({ used: 7 });
-  const result = rig.runWith({ GH_DEBUG: "api" }, ...listArgs("pr", "--json", "number,title", "--limit", "30"));
+  const result = rig.runWith({ GH_DEBUG: "api" }, ...listArguments("pr", "--json", "number,title", "--limit", "30"));
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stderr, debugHead(7), "the caller's own head is not taken out of its stderr");
   assert.equal(rig.lines()[0][10], "7");
 });
 
-const assertListRefusedBeforeCall = (args: string[]) => {
+const assertListRefusedBeforeCall = (arguments_: string[]) => {
   const rig = host();
-  const result = rig.run(...args);
-  assert.notEqual(result.status, 0, `refused: ${args.join(" ")}`);
-  assert.match(result.stderr, new RegExp(`refusing '${args[0]} list' for a manager.*${SNAPSHOT}`), args.join(" "));
-  assert.equal(rig.calls(), "", `no call: ${args.join(" ")}`);
-  assert.deepEqual(rig.lines(), [], `no line: ${args.join(" ")}`);
+  const result = rig.run(...arguments_);
+  assert.notEqual(result.status, 0, `refused: ${arguments_.join(" ")}`);
+  assert.match(result.stderr, new RegExp(`refusing '${arguments_[0]} list' for a manager.*${SNAPSHOT}`), arguments_.join(" "));
+  assert.equal(rig.calls(), "", `no call: ${arguments_.join(" ")}`);
+  assert.deepEqual(rig.lines(), [], `no line: ${arguments_.join(" ")}`);
 };
 
 test("(c) a manager's pr list or issue list with no --limit, or with --limit 51, is refused before any call", () => {
   const refused: string[][] = [
-    listArgs("pr", "--json", "number,title"),
-    listArgs("pr", "--json", "number,title", "--limit", "51"),
-    listArgs("issue", "--json", "number,title"),
-    listArgs("issue", "--json", "number,title", "--limit", "51"),
+    listArguments("pr", "--json", "number,title"),
+    listArguments("pr", "--json", "number,title", "--limit", "51"),
+    listArguments("issue", "--json", "number,title"),
+    listArguments("issue", "--json", "number,title", "--limit", "51"),
   ];
-  for (const args of refused) assertListRefusedBeforeCall(args);
+  for (const arguments_ of refused) assertListRefusedBeforeCall(arguments_);
   const rig = host();
-  const ok = rig.run(...listArgs("issue", "--json", "number,title", "--limit", "50"));
+  const ok = rig.run(...listArguments("issue", "--json", "number,title", "--limit", "50"));
   assert.equal(ok.status, 0, ok.stderr);
   assert.notEqual(rig.calls(), "", "a limit of 50 is allowed");
 });
 
 test("(c) a heavy issue list is refused for a manager, and a manager's GH_DEBUG other than api is refused before the call", () => {
   const heavy = host();
-  const result = heavy.run(...listArgs("issue", "--json", "number,body", "--limit", "30"));
+  const result = heavy.run(...listArguments("issue", "--json", "number,body", "--limit", "30"));
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, new RegExp(`--json body.*${SNAPSHOT}`));
   assert.equal(heavy.calls(), "");
 
   const debugged = host();
-  const debugResult = debugged.runWith({ GH_DEBUG: "http" }, ...listArgs("pr", "--json", "number,title", "--limit", "30"));
+  const debugResult = debugged.runWith({ GH_DEBUG: "http" }, ...listArguments("pr", "--json", "number,title", "--limit", "30"));
   assert.notEqual(debugResult.status, 0);
   assert.match(debugResult.stderr, /refusing 'pr list' with GH_DEBUG=http/);
   assert.equal(debugged.calls(), "", "the stub must never be reached");
@@ -180,7 +182,7 @@ test("(c) a heavy issue list is refused for a manager, and a manager's GH_DEBUG 
 
 const assertUnpricedHeavyListReaches = (who: "worker" | "gate") => {
   const rig = host({ who });
-  const result = rig.run(...listArgs("pr", "--json", "number,statusCheckRollup"));
+  const result = rig.run(...listArguments("pr", "--json", "number,statusCheckRollup"));
   assert.equal(result.status, 0, `${who} is not refused: ${result.stderr}`);
   assert.equal(result.stdout, "LIST\n", `${who} reaches the stub`);
   assert.match(rig.calls(), /ARGS<pr><list><--repo>.*<--json><number,statusCheckRollup>\nGH_DEBUG=\n/, `${who}: no GH_DEBUG is set for the call`);
@@ -193,6 +195,6 @@ test("(d) the same heavy pr list from a worker's workspace and from the gate's o
 
 test("(d) a manager's own issue list with a limit of 30 and the default fields is not priced into a second copy: the stub is reached once", () => {
   const rig = host();
-  assert.equal(rig.run(...listArgs("issue", "--json", "number,title", "--limit", "30")).status, 0);
+  assert.equal(rig.run(...listArguments("issue", "--json", "number,title", "--limit", "30")).status, 0);
   assert.equal(rig.calls().split("ARGS").length - 1, 1, "one call reached gh-real");
 });

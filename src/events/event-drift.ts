@@ -5,23 +5,13 @@
  */
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { readRows, recordIncident, type FailureSignature, type Run, type SharedGroup, standingOf } from "../ci/ci-failure-class.ts";
+import { readRows, recordIncident, standingOf } from "../ci/ci-failure-class.ts";
+import type { FailureSignature, SharedGroup } from "../ci-failure-class/shared-failure-groups.types.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { Drift, DriftInput, FileDriftOptions, MovedProbe, StandingOptions } from "./event-drift.types.ts";
 
 const MS = 1000;
 const KEEP_DAYS = 14;
-
-/** What a probe's body said besides its tag: the newest `updated_at` of the items it read (`null` when there were none) and how many there were. */
-export type Facts = { newest: string | null, count: number };
-
-/**
- * A probe that moved, as `refreshTickSnapshot` read it. `held` is the tag it was compared with (`undefined`: none held, so a baseline); `heldFacts` is the content held with that tag
- * (`undefined`: none, so a baseline); `facts` is the content this read saw (`undefined`: the body was not readable).
- * Without a held tag and content, or with an unreadable body, nothing confirms a move, so the probe is a baseline and never drift.
- */
-export type MovedProbe = { path: string; changed: boolean; held: string | undefined; heldFacts?: Facts; facts?: Facts };
-
-/** A repository that drifted in a pass: the probe that moved and the window it moved in. */
-export type Drift = { repo: string; probe: string; windowStartS: number; nowS: number };
 
 /**
  * The name the incident gives a probe path: the two endpoints `probePaths` asks.
@@ -34,14 +24,14 @@ export const probeName = (path: string): string => (path.includes("/actions/runs
  * The tag alone is not drift: one list read anonymously and authenticated carries the same items under a different tag.
  * @param p the probe whose content is compared
  */
-export const contentMoved = (p: MovedProbe): boolean =>
+export const isContentMoved = (p: MovedProbe): boolean =>
   p.heldFacts !== undefined && p.facts !== undefined && (p.facts.newest !== p.heldFacts.newest || p.facts.count !== p.heldFacts.count);
 
 /**
  * The tag moved and the content, read on both sides, did not. It is counted rather than filed, so the health signal stays visible without a row per repository per window.
  * @param p the probe whose tag moved
  */
-export const noContentChange = (p: MovedProbe): boolean => p.changed && p.held !== undefined && p.heldFacts !== undefined && p.facts !== undefined && !contentMoved(p);
+export const isNoContentChange = (p: MovedProbe): boolean => p.changed && p.held !== undefined && p.heldFacts !== undefined && p.facts !== undefined && !isContentMoved(p);
 
 /**
  * DRIFT, or `null`. A probe whose tag moved AND whose content moved, against a tag and content that were held, for a repository no event named since they were read, is a delivery the receiver did not get.
@@ -53,16 +43,13 @@ export const noContentChange = (p: MovedProbe): boolean => p.changed && p.held !
  * @param deps.windowStartS the start of the window, in seconds
  * @param deps.nowS the end of the window, in seconds
  */
-export function driftOf({ repo, probes, namedSince, windowStartS, nowS }: { repo: string; probes: readonly MovedProbe[]; namedSince: boolean; windowStartS: number; nowS: number }): Drift | null {
+export function driftOf({ repo, probes, namedSince, windowStartS, nowS }: DriftInput): Drift | null {
   if (namedSince) return null;
-  const moved = probes.find((p) => p.changed && p.held !== undefined && contentMoved(p));
+  const moved = probes.find((p) => p.changed && p.held !== undefined && isContentMoved(p));
   return moved === undefined ? null : { repo, probe: probeName(moved.path), windowStartS, nowS };
 }
 
 const iso = (seconds: number): string => new Date(seconds * MS).toISOString().replace(/\.\d+Z$/, "Z");
-
-/** One pass's drifts, filed as one incident. `true` when a row exists, `false` when the filing was refused. */
-export type FileDrift = (drifts: readonly Drift[]) => boolean;
 
 /**
  * File one incident for the pass's `drifts` through `recordIncident` (its label, dedupe and refusal handling are reused, not copied). `run` is handed in: this file spawns nothing (`gh-call-ratchet.test.ts`), the caller's one `gh` spawn serves. Returns `true` when a row exists, `false` when `gh` refused:
@@ -75,7 +62,7 @@ export type FileDrift = (drifts: readonly Drift[]) => boolean;
  * @param deps.log where the lines about the filing are said
  * @param deps.record the recorder that files the incident
  */
-export function fileDrift(drifts: readonly Drift[], { run, log = (line: string) => process.stderr.write(line), record = recordIncident }: { run: Run; log?: (line: string) => void; record?: typeof recordIncident }): boolean {
+export function fileDrift(drifts: readonly Drift[], { run, log = (line: string) => process.stderr.write(line), record = recordIncident }: FileDriftOptions): boolean {
   const group = groupOf(drifts);
   const nowMs = Math.max(...drifts.map((d) => d.nowS)) * MS;
   const said = standingOrNull(group, { run, log, nowMs });
@@ -87,11 +74,11 @@ export function fileDrift(drifts: readonly Drift[], { run, log = (line: string) 
   return record(group, { run, log }) !== null;
 }
 
-function standingOrNull(group: SharedGroup, { run, log, nowMs }: { run: Run; log: (line: string) => void; nowMs: number }) {
+function standingOrNull(group: SharedGroup, { run, log, nowMs }: StandingOptions) {
   try {
     return standingOf(group, { open: readRows(run, "open"), closed: readRows(run, "closed"), nowMs });
   } catch (error) {
-    log(`event-drift: could not read the incident rows (${String((error as Error).message).split("\n")[0]}); the next tick retries\n`);
+    log(`event-drift: could not read the incident rows (${String((error as Error).message).split("\n", 1)[0]}); the next tick retries\n`);
     return null;
   }
 }
@@ -107,7 +94,7 @@ export function groupOf(drifts: readonly Drift[]): SharedGroup {
   const window = `${iso(windowStartS)} to ${iso(nowS)}`;
   const moved = drifts.map((d) => `${d.repo}: ${d.probe}`).join("; ");
   return {
-    key: `event-drift:${drifts.map((d) => d.repo).sort().join(",")}`,
+    key: `event-drift:${drifts.map((d) => d.repo).toSorted(compareCodeUnits).join(",")}`,
     signature: driftSignature(window, moved), prs: [], noted: [],
   };
 }
@@ -140,10 +127,10 @@ export function countSuppressed(path: string, nowMs: number, count: number): voi
   const day = new Date(nowMs).toISOString().slice(0, 10);
   const tally = readSuppressed(path);
   tally[day] = (tally[day] ?? 0) + count;
-  const kept = Object.fromEntries(Object.entries(tally).sort(([a], [b]) => (a < b ? 1 : -1)).slice(0, KEEP_DAYS));
-  const tmp = `${path}.${process.pid}`;
-  writeFileSync(tmp, JSON.stringify(kept));
-  renameSync(tmp, path);
+  const kept = Object.fromEntries(Object.entries(tally).toSorted(([a], [b]) => (a < b ? 1 : -1)).slice(0, KEEP_DAYS));
+  const temporary = `${path}.${process.pid}`;
+  writeFileSync(temporary, JSON.stringify(kept));
+  renameSync(temporary, path);
 }
 
 /**

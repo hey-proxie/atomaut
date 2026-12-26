@@ -1,9 +1,12 @@
-import type { RunEvent } from "../../../src/ticket-mode/queue/run-log.ts";
-import { detailStand, RUNS_OF, STATES, type RunFields, type State } from "../../test/run-detail/run-detail-stand.ts";
+import type { RunEvent } from "../../../src/ticket-mode/queue/run-log.types.ts";
+import { detailStand, RUNS_OF, STATES } from "../../test/run-detail/run-detail-stand.ts";
+import type { State } from "../../test/run-detail/run-detail-stand.ts";
 import { pageFor, screen, textOf, within } from "./run-detail-harness.tsx";
 import { timelineOf } from "./run-timeline-model.ts";
-import type { RunEntry } from "../runs/runs-model.ts";
-
+import type { TicketProcessStep } from "../../../src/ticket-mode/queue/run-log.types.ts";
+import type { RunFields } from "../../test/run-detail/run-detail-stand.types.ts";
+import type { RunEntry } from "../runs/index.types.ts";
+import type { WakeEvent } from "./run-timeline-model.types.ts";
 const MINUTE = 60_000;
 const NOW = 1_000 * MINUTE;
 const PULL = "https://github.com/a11ign/lab/pull/150";
@@ -11,6 +14,20 @@ const PULL = "https://github.com/a11ign/lab/pull/150";
 const entry = (more: Record<string, unknown> = {}): RunEntry =>
   ({ ticket: { key: "A11-1", title: "t", url: "" }, phase: "running", model: "sonnet", effort: "high", queuedAt: NOW - 60 * MINUTE, ...more }) as unknown as RunEntry;
 const rowsOf = (events: readonly RunEvent[], more: Record<string, unknown> = {}) => timelineOf(entry(more), events, NOW);
+
+const refused = (verdict: "not-convinced" | "convinced" | "needs-decision"): RunEvent => ({ at: NOW - MINUTE, kind: "rereview", url: "https://github.com/o/r/pull/7", head: "a1b2c3d4", verdict, reasons: "why" });
+
+const wake = (more: Partial<WakeEvent>): RunEvent => ({ at: NOW - MINUTE, kind: "wake", why: "finished", wait: "fleetJob job-4471", accepted: true, ...more });
+
+const rowOfStep = (step: TicketProcessStep, detail = "") => {
+  const [row] = rowsOf([{ at: NOW - MINUTE, kind: "ticket-process", name: "pages", step, detail }]);
+  return [row?.text, row?.when, row?.tone];
+};
+
+const rowOfWake = (more: Partial<WakeEvent>) => {
+  const [row] = rowsOf([wake(more)]);
+  return [row?.text, row?.when, row?.tone];
+};
 
 describe("the Timeline's rows", () => {
   it("are newest first, each worded from its own event", () => {
@@ -78,7 +95,6 @@ describe("the Timeline's rows", () => {
   });
 
   it("HEY-82: a refused re-review that asks for a decision reads as one, not as an approval the door refused", () => {
-    const refused = (verdict: "not-convinced" | "convinced" | "needs-decision"): RunEvent => ({ at: NOW - MINUTE, kind: "rereview", url: "https://github.com/o/r/pull/7", head: "a1b2c3d4", verdict, reasons: "why" });
     expect((["needs-decision", "convinced", "not-convinced"] as const).map((verdict) => rowsOf([refused(verdict)])[0]?.text)).toEqual(["rereview: needs a decision", "rereview: convinced, but the door refused it", "rereview: still not convinced"]);
   });
 
@@ -277,11 +293,6 @@ describe("the Timeline's push-check rows", () => {
 });
 
 describe("the Timeline's wake rows", () => {
-  const wake = (more: Partial<Extract<RunEvent, { kind: "wake" }>>): RunEvent => ({ at: NOW - MINUTE, kind: "wake", why: "finished", wait: "fleetJob job-4471", accepted: true, ...more });
-  const rowOfWake = (more: Partial<Extract<RunEvent, { kind: "wake" }>>) => {
-    const [row] = rowsOf([wake(more)]);
-    return [row?.text, row?.when, row?.tone];
-  };
 
   it("say the board woke the worker and why: what it waited on finished or failed, or its wait passed its deadline (HEY-43)", () => {
     expect(rowOfWake({})).toEqual(["The board woke the worker because fleet job job-4471 finished", "1 min ago", "grey"]);
@@ -338,10 +349,6 @@ describe("the Timeline's command-stopped rows", () => {
 });
 
 describe("the Timeline's ticket process rows", () => {
-  const rowOfStep = (step: Extract<RunEvent, { kind: "ticket-process" }>["step"], detail = "") => {
-    const [row] = rowsOf([{ at: NOW - MINUTE, kind: "ticket-process", name: "pages", step, detail }]);
-    return [row?.text, row?.when, row?.tone];
-  };
 
   it.each([
     ["started", "Process pages started", "grey"],

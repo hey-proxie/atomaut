@@ -10,7 +10,7 @@ import { pathToFileURL } from "node:url";
 import { writeJsonObject } from "../claims/claim-stall.ts";
 import { BOARD_TRUTH_PAIR_FLAG } from "../org-health/board-truth-and-access-readings.ts";
 import { CANARY_STATE_FILE } from "../org-health/claim-and-tick-readings.ts";
-import { STANDARD_MACHINERY_SIGNALS, emptyCanaryState, machineryFlagOn, parseCanaryState, type CanaryState, type FlagRecord } from "../org-health/fleet-build-readings.ts";
+import { STANDARD_MACHINERY_SIGNALS, emptyCanaryState, machineryFlagOn, parseCanaryState, type CanaryState } from "../org-health/fleet-build-readings.ts";
 import { withMachineryFlag } from "../org-health.ts";
 import { CHAIN_WAIT_FLAG } from "../work-gate/causes/org-health-chain-wait.ts";
 import { REENQUEUE_EJECTED_FLAG, REENQUEUE_INFRA_FLAG } from "../work-gate/causes/pr-ejected.ts";
@@ -29,6 +29,7 @@ import { SESSION_PR_OUTSIDE_FLAG } from "../work-gate/outside-session-pr.ts";
 import { ACCOUNT_LIMIT_FLAG } from "../accounts/account-limit.ts";
 import { REFUSE_AUTHOR_FALLBACK_FLAG } from "../gh/gh-author-fallback.ts";
 import { VERDICT_DELIVERY_FLAG } from "../review/review-trust.ts";
+import type { AuditedFlagRecord, FlagOutcome, FlagSwitch, MachineryFlagSeams, StateReading, SwitchArguments, SwitchedFlagRecord, TextWriter } from "./machinery-flag.types.ts";
 
 const REFUSED = 2;
 
@@ -44,8 +45,6 @@ export const USAGE = [
   `  signals: ${STANDARD_MACHINERY_SIGNALS.join(", ")}`,
 ].join("\n");
 
-export type FlagOutcome = { ok: true; state: CanaryState; line: string } | { ok: false; refusal: string };
-
 /**
  * The command. Returns the exit code: 0 for a switch or a list, 2 for a refusal, with the reason on `err`.
  * The file is written only when it parses: a malformed `machinery-canary.json` is refused and left as it is, since a state read wrong would forget a flag that is on.
@@ -56,36 +55,36 @@ export type FlagOutcome = { ok: true; state: CanaryState; line: string } | { ok:
  * @param seams.out where output goes, stdout by default
  * @param seams.err where refusals are written, stderr by default
  */
-export function main(argv: readonly string[] = process.argv.slice(2), { dir = REVIEWER_STATE_DIR, now = Date.now(), out = (text: string) => process.stdout.write(text), err = (text: string) => process.stderr.write(text) }: { dir?: string; now?: number; out?: (text: string) => void; err?: (text: string) => void; } = {}): number {
+export function main(argv: readonly string[], { dir: directory = REVIEWER_STATE_DIR, now = Date.now(), out = (text: string) => process.stdout.write(text), err: writeError = (text: string) => process.stderr.write(text) }: MachineryFlagSeams = {}): number {
   const [verb, ...rest] = argv;
-  const unknown = rest.filter((arg) => arg.startsWith("--") && !/^--(signals|session)=/.test(arg));
-  if (unknown.length > 0) return refuse(`REFUSED unknown-flag: ${unknown.join(" ")}\n${USAGE}\n`, err);
-  const path = join(dir, CANARY_STATE_FILE);
+  const unknown = rest.filter((argument) => argument.startsWith("--") && !/^--(signals|session)=/.test(argument));
+  if (unknown.length > 0) return refuse(`REFUSED unknown-flag: ${unknown.join(" ")}\n${USAGE}\n`, writeError);
+  const path = join(directory, CANARY_STATE_FILE);
   const read = readStateOrRefusal(path);
-  if ("refusal" in read) return refuse(read.refusal, err);
+  if ("refusal" in read) return refuse(read.refusal, writeError);
   if (verb === "list") return printFlagList(read.state, out);
-  return switchFromArgs({ verb, rest, path, state: read.state, now, out, err });
+  return switchFromArguments({ verb, rest, path, state: read.state, now, out, err: writeError });
 }
 
-function readStateOrRefusal(path: string): { state: CanaryState } | { refusal: string } {
+function readStateOrRefusal(path: string): StateReading {
   try {
     return { state: readCanaryStateFile(path) };
   } catch (error) {
-    return { refusal: `REFUSED: ${path} is unreadable (${String((error as Error).message).split("\n")[0]}); nothing was written\n` };
+    return { refusal: `REFUSED: ${path} is unreadable (${String((error as Error).message).split("\n", 1)[0]}); nothing was written\n` };
   }
 }
 
-function printFlagList(state: CanaryState, out: (text: string) => void): number {
+function printFlagList(state: CanaryState, out: TextWriter): number {
   out(`${listFlags(state).join("\n")}\n`);
   return 0;
 }
 
-function switchFromArgs({ verb, rest, path, state, now, out, err }: { verb: string | undefined; rest: readonly string[]; path: string; state: CanaryState; now: number; out: (text: string) => void; err: (text: string) => void }): number {
-  const [name] = rest.filter((arg) => !arg.startsWith("--"));
+function switchFromArguments({ verb, rest, path, state, now, out, err }: SwitchArguments): number {
+  const name = rest.find((argument) => !argument.startsWith("--"));
   const session = flagValueOf(rest, "session") ?? "";
-  if (isUsageError(verb, name, session)) return refuse(`${USAGE}\n`, err);
+  if (name === undefined || isUsageError(verb, name, session)) return refuse(`${USAGE}\n`, err);
   const signals = namedSignals(flagValueOf(rest, "signals"));
-  if (namesNoSignal(signals)) return refuse(`REFUSED: --signals names no signal; a flag that watches nothing passes its hour by default\n`, err);
+  if (doesNameNoSignal(signals)) return refuse(`REFUSED: --signals names no signal; a flag that watches nothing passes its hour by default\n`, err);
   const outcome = switchFlag(state, { on: verb === "on", name, signals, session, now });
   if (!outcome.ok) return refuse(`REFUSED: ${outcome.refusal}\n`, err);
   writeJsonObject(path, outcome.state);
@@ -93,8 +92,8 @@ function switchFromArgs({ verb, rest, path, state, now, out, err }: { verb: stri
   return 0;
 }
 
-function flagValueOf(args: readonly string[], name: string): string | undefined {
-  return args.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
+function flagValueOf(arguments_: readonly string[], name: string): string | undefined {
+  return arguments_.find((argument) => argument.startsWith(`--${name}=`))?.slice(name.length + 3);
 }
 
 /**
@@ -125,7 +124,7 @@ function isUsageError(verb: string | undefined, name: string | undefined, sessio
  * @param signals the parsed signals, or undefined when the flag is absent
  * @returns whether it names no signal
  */
-function namesNoSignal(signals: string[] | undefined): boolean {
+function doesNameNoSignal(signals: string[] | undefined): boolean {
   return signals !== undefined && signals.length === 0;
 }
 
@@ -145,7 +144,7 @@ function namedSignals(signalText: string | undefined): string[] | undefined {
 export function listFlags(state: CanaryState): string[] {
   const names = [...new Set([...FLAG_REGISTRY, ...Object.keys(state.flags)])];
   return names.map((name) => {
-    const record = state.flags[name] as (FlagRecord & { setBy?: string; setAt?: number }) | undefined;
+    const record = state.flags[name] as AuditedFlagRecord | undefined;
     const detail = record === undefined ? "" : [record.verdict === null ? null : `verdict ${record.verdict}`, record.setBy === undefined ? null : `set by ${record.setBy} at ${new Date(record.setAt as number).toISOString()}`].filter(Boolean).join(", ");
     const reader = FLAG_REGISTRY.includes(name) ? "" : " (no module reads it)";
     return `${name}  ${machineryFlagOn(state, name) ? "ON " : "OFF"}${detail === "" ? "" : `  ${detail}`}${reader}`;
@@ -163,19 +162,19 @@ export function listFlags(state: CanaryState): string[] {
  * @param switch.session who makes the switch
  * @param switch.now the moment of the switch, recorded with who made it
  */
-export function switchFlag(state: CanaryState, { on, name, signals, session, now }: { on: boolean; name: string; signals?: readonly string[]; session: string; now: number; }): FlagOutcome {
+export function switchFlag(state: CanaryState, { on, name, signals, session, now }: FlagSwitch): FlagOutcome {
   if (!FLAG_REGISTRY.includes(name)) return { ok: false, refusal: `${name} is not a flag any module reads (${FLAG_REGISTRY.join(", ")}); nothing was written` };
   const unknown = (signals ?? []).filter((signal) => !STANDARD_MACHINERY_SIGNALS.includes(signal));
   if (unknown.length > 0) return { ok: false, refusal: `${unknown.join(", ")} is not a signal the tick records (${STANDARD_MACHINERY_SIGNALS.join(", ")}); nothing was written` };
   const next = withMachineryFlag(state, { name, on, signals: signals ?? STANDARD_MACHINERY_SIGNALS });
-  const record: FlagRecord & { setBy: string; setAt: number } = { ...next.flags[name], setBy: session, setAt: now };
+  const record: SwitchedFlagRecord = { ...next.flags[name], setBy: session, setAt: now };
   const when = new Date(now).toISOString();
   return { ok: true, state: { ...next, flags: { ...next.flags, [name]: record } }, line: `${name} ${on ? "ON" : "OFF"}, set by ${session} at ${when}` };
 }
 
-function refuse(text: string, err: (text: string) => void): number {
-  err(text);
+function refuse(text: string, writeError: TextWriter): number {
+  writeError(text);
   return REFUSED;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) process.exitCode = main();
+if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) process.exitCode = main(process.argv.slice(2));

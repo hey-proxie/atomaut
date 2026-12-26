@@ -5,24 +5,26 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { type BoardSignal, loadSignals, setSignals } from "../board-signals/store.ts";
 import { saveUpkeep } from "../tracker-upkeep/state.ts";
 import type { Connection } from "../remote-access/connections.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
-import type { Queue, RepoHold } from "../queue/queue-entries-and-outcomes.ts";
-import type { OwningBoardDeps } from "../repo-holds/owning-board.ts";
-import type { ForwardAnswer, ForwardRequest } from "../remote-access/remote-proxy.ts";
+import type { Queue, RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
+import type { OwningBoardDependencies } from "../repo-holds/owning-board.ts";
+import type { ForwardRequest } from "../remote-access/remote-proxy.ts";
 import { loadHeld } from "./held.ts";
 import { loadLedger } from "./ledger.ts";
 import { syncBoardFiling } from "./sweep.ts";
+import type { Options, FiledBody } from "./detector-moved.types.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 
 const T0 = Date.UTC(2026, 11, 16, 8);
 const HOUR = 60 * 60 * 1000;
 const MOVED_TO = "hey-proxie/atomaut";
-const TRANSFER: RepoHold = { kind: "transfer", reason: "moved", since: T0, configured: "a11ign/agent-org", movedTo: MOVED_TO };
-const PUSH: RepoHold = { kind: "push", reason: "denied", since: T0 };
+const TRANSFER: RepositoryHold = { kind: "transfer", reason: "moved", since: T0, configured: "a11ign/agent-org", movedTo: MOVED_TO };
+const PUSH: RepositoryHold = { kind: "push", reason: "denied", since: T0 };
 const OWNER: Connection = { name: "atomaut", kind: "https", origin: "https://atomaut.example", keyFile: "/k", repos: ["Hey-Proxie/Atomaut"] };
 const FILED = { status: 200, body: JSON.stringify({ key: "B-9", url: "https://tracker.example.invalid/B-9" }) };
 
@@ -31,8 +33,6 @@ const NEW_NAME_PULL = "https://github.com/hey-proxie/atomaut/pull/7";
 const WORKFLOW = "a11ign/agent-org:.github/workflows/ci.yml";
 const signalOf = (kind: BoardSignal["kind"], target: string): BoardSignal => ({ kind, key: null, target, reason: `${kind} about ${target}`, since: T0, act: "nothing acts on it" });
 const TICKETLESS = signalOf("ticketless-pull", PULL);
-
-type Options = Readonly<{ connections?: readonly Connection[]; answer?: () => Promise<ForwardAnswer>; holds?: Queue["repoHolds"]; dailyCap?: number; full?: boolean }>;
 
 /**
  * How many items a board with `holds` sent to the owner and filed here, two passes on.
@@ -53,15 +53,15 @@ async function sentAndFiled(holds: Queue["repoHolds"]): Promise<number[]> {
  * @param options what the test changes
  */
 function boardOf(signals: readonly BoardSignal[], options: Options = {}) {
-  const stateDir = tmpDir("detector-moved-");
+  const stateDirectory = temporaryDirectory("detector-moved-");
   const tracker = createFakeTracker([fakeTicket("X-1", { team: "X", title: "A ticket" })]);
   tracker.setFiling({ teams: ["X"], labels: { X: ["Ticket mode"] } });
   const queue = { entries: [], repoHolds: "holds" in options ? options.holds : { "agent-org": TRANSFER } };
-  const settings = { stateDir, filing: { afterHours: 6, dailyCap: options.dailyCap ?? 10 } };
+  const settings = { stateDir: stateDirectory, filing: { afterHours: 6, dailyCap: options.dailyCap ?? 10 } };
   const clock = { ms: T0 };
-  const ctx = { source: tracker, store: { get: () => queue }, settings, now: () => clock.ms } as unknown as PoolContext;
+  const context = { source: tracker, store: { get: () => queue }, settings, now: () => clock.ms } as unknown as PoolContext;
   const sent: ForwardRequest[] = [];
-  const owning: OwningBoardDeps = {
+  const owning: OwningBoardDependencies = {
     read: () => ({ connections: options.connections ?? [], refusal: null, migrated: null }),
     connect: () => ({ reach: async () => ({ key: "k", host: "h", address: { origin: "https://atomaut.example" }, terminal: (template) => template }), close: () => {} }),
     forward: async (_target, request) => {
@@ -69,20 +69,20 @@ function boardOf(signals: readonly BoardSignal[], options: Options = {}) {
       return (options.answer ?? (async () => FILED))();
     },
   };
-  const detect = (each: readonly BoardSignal[]): void => setSignals(stateDir, "stalls", each);
+  const detect = (each: readonly BoardSignal[]): void => setSignals(stateDirectory, "stalls", each);
   detect(signals);
-  if (options.full === true) saveUpkeep(stateDir, { countedAt: null, active: 249, limit: 250, archivedAt: null });
+  if (options.full === true) saveUpkeep(stateDirectory, { countedAt: null, active: 249, limit: 250, archivedAt: null });
   return {
     sent, tracker, detect,
-    pass: async (waited = 0) => { clock.ms += waited; await syncBoardFiling(ctx, () => {}, owning); },
-    ledger: () => loadLedger(stateDir),
-    held: () => loadSignals(stateDir).filter(({ kind }) => kind === "filing-held"),
-    heldFilings: () => loadHeld(stateDir),
+    pass: async (waited = 0) => { clock.ms += waited; await syncBoardFiling(context, () => {}, owning); },
+    ledger: () => loadLedger(stateDirectory),
+    held: () => loadSignals(stateDirectory).filter(({ kind }) => kind === "filing-held"),
+    heldFilings: () => loadHeld(stateDirectory),
     filedHere: () => [tracker.ticketOf("FAKE-1")].filter(Boolean),
   };
 }
 
-const bodyOf = (request: ForwardRequest): { title: string; description: string; who: string } => JSON.parse(request.body ?? "");
+const bodyOf = (request: ForwardRequest): FiledBody => JSON.parse(request.body ?? "");
 
 test("HEY-217: a ticketless-pull item about a repository held for a transfer is filed on the board that owns it, once, counted against no cap here", async () => {
   const board = boardOf([TICKETLESS], { connections: [OWNER] });
@@ -110,7 +110,7 @@ test("HEY-217: a stalled item with no key and a workflow-not-starting item are e
   const board = boardOf([signalOf("stalled", PULL), signalOf("workflow-not-starting", WORKFLOW)], { connections: [OWNER] });
   await board.pass();
   await board.pass(7 * HOUR);
-  assert.deepEqual(board.sent.map((request) => bodyOf(request).title).sort(), [`stalled: ${PULL}`, `workflow-not-starting: ${WORKFLOW}`]);
+  assert.deepEqual(board.sent.map((request) => bodyOf(request).title).toSorted(compareCodeUnits), [`stalled: ${PULL}`, `workflow-not-starting: ${WORKFLOW}`]);
   assert.deepEqual(board.filedHere(), []);
 });
 
@@ -142,11 +142,11 @@ test("HEY-217: a send that got no answer is never sent again and is held, and it
   await board.pass(7 * HOUR);
   await board.pass(HOUR);
   assert.equal(board.sent.length, 1);
-  assert.ok(id in (board.ledger().unconfirmed ?? {}));
+  assert.ok(Object.hasOwn(board.ledger().unconfirmed ?? {}, id));
   assert.ok(board.held()[0].act.includes("dismiss it here with filing_dismiss"));
   board.detect([]);
   await board.pass(HOUR);
-  assert.equal(id in (board.ledger().unconfirmed ?? {}), false);
+  assert.equal(Object.hasOwn(board.ledger().unconfirmed ?? {}, id), false);
 });
 
 test("HEY-217: a push hold, or no hold at all, files the item on this board as before", async () => {

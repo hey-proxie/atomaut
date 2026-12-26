@@ -30,8 +30,9 @@ test("A11-533: an ask the session does now, or a watch of an hour or less, is no
   assert.equal(longObservation("read the overnight build's log"), null);
 });
 
+const outcome = (ask: string) => JSON.stringify({ kind: "working", reason: "r", waitingOn: [{ session: ask, escalation: "access" }], until: "2026-12-06T12:00:00Z" });
+
 test("A11-533: the Stop hook's outcome check refuses a working outcome whose session ask watches for a day, naming the phrase and After-merge checks, and accepts an ask done now", () => {
-  const outcome = (ask: string) => JSON.stringify({ kind: "working", reason: "r", waitingOn: [{ session: ask, escalation: "access" }], until: "2026-12-06T12:00:00Z" });
   const refused = checkOutcome(outcome("watch the board hourly for the next 24 hours"));
   assert.equal(refused.ok, false);
   assert.match(refused.ok ? "" : refused.problem, /session asks the person's session to watch for hourly: a session ask is for something the session does now\. An observation over time is an After-merge check/);

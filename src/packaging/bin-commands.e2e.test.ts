@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assertRefusesAndListsCommands, declareVoice, REFUSED } from "./bin-commands.test.support.ts";
+import type { DirectoryPreparation } from "./bin-commands.types.ts";
 
 const BIN = fileURLToPath(new URL("../bin.ts", import.meta.url));
 
@@ -17,13 +18,13 @@ const BIN = fileURLToPath(new URL("../bin.ts", import.meta.url));
  * @param argv what follows `atomaut`
  * @param prepare fills the directory before the start
  */
-function started(argv: readonly string[], prepare: (dir: string) => void = () => {}) {
-  const dir = mkdtempSync(join(tmpdir(), "bin-commands-"));
+function started(argv: readonly string[], prepare: DirectoryPreparation = () => {}) {
+  const directory = mkdtempSync(join(tmpdir(), "bin-commands-"));
   try {
-    prepare(dir);
-    return spawnSync(process.execPath, [BIN, ...argv], { cwd: dir, encoding: "utf8", env: { ...process.env, ATOMAUT_HOST: "" } });
+    prepare(directory);
+    return spawnSync(process.execPath, [BIN, ...argv], { cwd: directory, encoding: "utf8", env: { ...process.env, ATOMAUT_HOST: "" } });
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 

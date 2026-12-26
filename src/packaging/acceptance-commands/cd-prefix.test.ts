@@ -17,18 +17,18 @@ after(fixtureProject.restore);
 
 /**
  * Assembled here, so that no literal `cd <dir>` in this file reads as a second spelling of the checkout.
- * @param dir the directory the command changes into
+ * @param directory the directory the command changes into
  * @param command the command that runs after it
  */
-const afterCd = (dir: string, command: string) => ["cd", dir, "&&", command].join(" ");
+const afterCd = (directory: string, command: string) => ["cd", directory, "&&", command].join(" ");
 
-function assertCdPrefixDoesNotThrow(dir: string): void {
+function assertCdPrefixDoesNotThrow(directory: string): void {
   const file = "packages/lab/src/packaging/host-units.test.ts";
   for (const command of [
-    afterCd(dir, `pnpm exec tsx --test ${file}`),
+    afterCd(directory, `pnpm exec tsx --test ${file}`),
     afterCd(process.cwd(), `pnpm exec tsx --test ${file}`),
     afterCd(tmpdir(), `pnpm exec tsx --test ${file}`),
-    afterCd(`"${dir}"`, `npx rstest run --include ${file}`),
+    afterCd(`"${directory}"`, `npx rstest run --include ${file}`),
     `pnpm exec tsx --test ${file}`,
   ]) {
     assert.doesNotThrow(() => classifyCommand(command), command);
@@ -37,37 +37,37 @@ function assertCdPrefixDoesNotThrow(dir: string): void {
 
 test("#3026: classifyCommand does not throw on `cd <dir> && tsx --test <file>` -- the `cd` target was read as a "
   + "test file, and a directory that exists reached readFileSync (EISDIR)", () => {
-  const dir = mkdtempSync(join(tmpdir(), "acceptance-3026-"));
+  const directory = mkdtempSync(join(tmpdir(), "acceptance-3026-"));
   try {
-    assertCdPrefixDoesNotThrow(dir);
+    assertCdPrefixDoesNotThrow(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
-function assertDirectoryIsNoEntry(dir: string): void {
-  assert.deepEqual(deriveClosureRequirements(dir), []);
-  assert.deepEqual(deriveClosureRequirements(join(dir, "missing.test.ts")), []);
-  assert.deepEqual(unmetClosureRequirements(dir, NO_CAPABILITIES), []);
-  assert.deepEqual(unmetCommandRequirements(`npx rstest run --include ${dir}/x.test.ts`, NO_CAPABILITIES), []);
+function assertDirectoryIsNoEntry(directory: string): void {
+  assert.deepEqual(deriveClosureRequirements(directory), []);
+  assert.deepEqual(deriveClosureRequirements(join(directory, "missing.test.ts")), []);
+  assert.deepEqual(unmetClosureRequirements(directory, NO_CAPABILITIES), []);
+  assert.deepEqual(unmetCommandRequirements(`npx rstest run --include ${directory}/x.test.ts`, NO_CAPABILITIES), []);
 }
 
 test("#3026: a directory is no entry to walk -- deriveClosureRequirements and the requirement readers return "
   + "nothing for one, where a missing path and a directory used to differ by a throw", () => {
-  const dir = mkdtempSync(join(tmpdir(), "acceptance-3026-"));
+  const directory = mkdtempSync(join(tmpdir(), "acceptance-3026-"));
   try {
-    assertDirectoryIsNoEntry(dir);
+    assertDirectoryIsNoEntry(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
-function assertFileAfterCdIsCharged(dir: string): void {
-  writeFileSync(join(dir, "needs-history.test.mjs"), "// requires: history\nexport {};\n");
-  const absolute = join(dir, "needs-history.test.mjs");
+function assertFileAfterCdIsCharged(directory: string): void {
+  writeFileSync(join(directory, "needs-history.test.mjs"), "// requires: history\nexport {};\n");
+  const absolute = join(directory, "needs-history.test.mjs");
   for (const command of [
-    afterCd(dir, "npx tsx --test needs-history.test.mjs"),
-    afterCd(`"${dir}"`, "npx rstest run --include needs-history.test.mjs"),
+    afterCd(directory, "npx tsx --test needs-history.test.mjs"),
+    afterCd(`"${directory}"`, "npx rstest run --include needs-history.test.mjs"),
     `npx tsx --test ${absolute}`,
   ]) {
     assert.deepEqual(unmetCommandRequirements(command, NO_CAPABILITIES),
@@ -79,16 +79,16 @@ function assertFileAfterCdIsCharged(dir: string): void {
 
 test("#3026 positive control: the file after a `cd` is the file the command runs -- resolved against the `cd` "
   + "target and still charged its declared and derived requirements, so `returns nothing` is not `finds nothing`", () => {
-  const dir = mkdtempSync(join(tmpdir(), "acceptance-3026-"));
+  const directory = mkdtempSync(join(tmpdir(), "acceptance-3026-"));
   try {
-    assertFileAfterCdIsCharged(dir);
+    assertFileAfterCdIsCharged(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
-function assertCdTargetIsNotTestFile(dir: string): void {
-  const decoy = join(dir, "decoy.test.mjs");
+function assertCdTargetIsNotTestFile(directory: string): void {
+  const decoy = join(directory, "decoy.test.mjs");
   writeFileSync(decoy, "// requires: history\nexport {};\n");
   assert.deepEqual(unmetCommandRequirements(afterCd(decoy, "npx tsx --test missing.test.mjs"), NO_CAPABILITIES), []);
   assert.deepEqual(unmetCommandRequirements(`npx tsx --test ${decoy}`, NO_CAPABILITIES),
@@ -97,11 +97,11 @@ function assertCdTargetIsNotTestFile(dir: string): void {
 
 test("#3026: the `cd` target is an argument to `cd`, never a test file -- even when it names a file that would "
   + "be charged, so the strip is pinned by itself and not only by the isFile backstop", () => {
-  const dir = mkdtempSync(join(tmpdir(), "acceptance-3026-"));
+  const directory = mkdtempSync(join(tmpdir(), "acceptance-3026-"));
   try {
-    assertCdTargetIsNotTestFile(dir);
+    assertCdTargetIsNotTestFile(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
@@ -117,16 +117,16 @@ test("#3026: the runner's own prefix is no file argument -- `pnpm exec tsx --tes
 
 const knownTools = new Set(["node", "npm", "echo"]);
 
-const exists = (token: string) => knownTools.has(token);
+const isKnownTool = (token: string) => knownTools.has(token);
 
 /**
  * The command after the `&&` is the one that runs, since `cd`'s own exit code proves nothing.
  * @param tail the command after the leading `cd <dir> &&`
- * @param deps the extra inputs `classifyCommand` takes, such as the job's capabilities
+ * @param dependencies the extra inputs `classifyCommand` takes, such as the job's capabilities
  */
-const classifyBehindCd = (tail: string, deps: Parameters<typeof classifyCommand>[1] = {}) => ({
-  bare: classifyCommand(tail, { commandExists: exists, ...deps }),
-  behindCd: classifyCommand(afterCd(tmpdir(), tail), { commandExists: exists, ...deps }),
+const classifyBehindCd = (tail: string, dependencies: Parameters<typeof classifyCommand>[1] = {}) => ({
+  bare: classifyCommand(tail, { commandExists: isKnownTool, ...dependencies }),
+  behindCd: classifyCommand(afterCd(tmpdir(), tail), { commandExists: isKnownTool, ...dependencies }),
 });
 
 function assertRunnableTailRunsBehindCd(tail: string): void {
@@ -139,24 +139,25 @@ test("#3058: a runnable tail is runnable behind a `cd`, exactly as the bare line
   for (const tail of ["node --test x.test.ts", "npm run lint", "FOO=1 node --test x.test.ts"]) {
     assertRunnableTailRunsBehindCd(tail);
   }
-  assert.deepEqual(classifyCommand(afterCd(`"${tmpdir()}"`, "node --test x.test.ts"), { commandExists: exists }),
+  const quoted = afterCd(`"${tmpdir()}"`, "node --test x.test.ts");
+  assert.deepEqual(classifyCommand(quoted, { commandExists: isKnownTool }),
     { verdict: "runnable" }, "a quoted directory is the same leading `cd`");
 });
 
-function assertRefusedTailKeepsRefusal(tail: string, deps: Parameters<typeof classifyBehindCd>[1]): void {
-  const { bare, behindCd } = classifyBehindCd(tail, deps);
+function assertRefusedTailKeepsRefusal(tail: string, dependencies: Parameters<typeof classifyBehindCd>[1]): void {
+  const { bare, behindCd } = classifyBehindCd(tail, dependencies);
   assert.equal(bare.verdict, "refused", `positive control, the bare line: ${tail}`);
   assert.deepEqual(behindCd, bare, tail);
 }
 
 test("#3058: a refused tail keeps its refusal behind a `cd` -- the fleet, the corpus and the missing credential", { skip: SKIP_FIXTURE }, () => {
   const noToken = { capabilities: NO_CAPABILITIES };
-  for (const [tail, deps] of [
+  for (const [tail, dependencies] of [
     ["npm run fleet:status", {}],
     ["npm run gate:stability", {}],
     ["gh pr view 1", noToken],
   ] as const) {
-    assertRefusedTailKeepsRefusal(tail, deps);
+    assertRefusedTailKeepsRefusal(tail, dependencies);
   }
 });
 
@@ -177,22 +178,22 @@ test("#3058: a prose tail is prose behind a `cd`, and the reason names the TAIL'
 });
 
 function assertOnlyLeadingCdIsSkipped(line: string, token: string): void {
-  const got = classifyCommand(line, { commandExists: exists });
+  const got = classifyCommand(line, { commandExists: isKnownTool });
   assert.equal(got.verdict, "prose", line);
   assert.match(got.verdict === "prose" ? got.reason : "", new RegExp(`\`?"?${token}"?\`?`), line);
 }
 
 test("#3058: only a LEADING `cd <dir> &&` is skipped -- a mid-line `cd`, a `;`, and a `cd` with no `&&` are unchanged", () => {
-  const dir = tmpdir();
+  const directory = tmpdir();
   for (const [line, token] of [
-    [`true; cd ${dir}`, "true"],
-    [`cd ${dir} ; node --test x.test.ts`, "cd"],
-    [`cd ${dir}`, "cd"],
-    [`cd ${dir} || node --test x.test.ts`, "cd"],
+    [`true; cd ${directory}`, "true"],
+    [`cd ${directory} ; node --test x.test.ts`, "cd"],
+    [`cd ${directory}`, "cd"],
+    [`cd ${directory} || node --test x.test.ts`, "cd"],
   ]) {
     assertOnlyLeadingCdIsSkipped(line, token);
   }
-  const twice = classifyCommand(afterCd(dir, afterCd(dir, "node --test x.test.ts")), { commandExists: exists });
+  const twice = classifyCommand(afterCd(directory, afterCd(directory, "node --test x.test.ts")), { commandExists: isKnownTool });
   assert.equal(twice.verdict, "prose");
   assert.match(twice.verdict === "prose" ? twice.reason : "", /"cd"/);
 });

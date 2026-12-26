@@ -6,18 +6,10 @@
  *
  * @module
  */
-import type { ReviewState } from "../../plugins/contracts/code-host.ts";
+import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import { newestPerName, withoutSupersededRuns } from "../../ci/newest-check-run.ts";
 import { brokenChecks } from "../../pulls/red-pr.ts";
-
-/** Settled green, or not, with why. */
-export type CheckVerdict = Readonly<{ green: true }> | Readonly<{ green: false; reason: string }>;
-
-/** One check of the view's rollup, by the name it goes by, with its conclusion (a commit status's state). */
-type NamedCheck = Readonly<{ name: string; conclusion: string; status: string }>;
-
-/** What a check that is not a pass is doing, as the reason words it. */
-type Unsettled = "red" | "cancelled" | "running" | "not reported";
+import type { CheckVerdict, NamedCheck, Unsettled } from "./check-verdict.types.ts";
 
 const RUNNING: ReadonlySet<string> = new Set(["IN_PROGRESS", "QUEUED", "PENDING", "EXPECTED"]);
 
@@ -39,7 +31,7 @@ function unsettledReason(state: ReviewState): string {
   const required: readonly string[] = Array.isArray(state.view.requiredChecks) ? state.view.requiredChecks : [];
   const checks = waitedOn(state, required);
   const named = (is: Unsettled): string[] => checks.filter((check) => unsettledAs(check) === is).map(({ name }) => name);
-  const unreported = required.filter((name) => !checks.some((check) => check.name === name));
+  const unreported = required.filter((name) => checks.every((check) => check.name !== name));
   const parts = [...told(named("red"), "red"), ...told(named("cancelled"), "cancelled"), ...told(named("running"), "running"), ...told(unreported, "not reported")];
   if (parts.length > 0) return parts.join("; ");
   return checks.length === 0 ? "no check has reported" : "the checks read do not settle it";
@@ -48,9 +40,9 @@ function unsettledReason(state: ReviewState): string {
 /** The newest run of each check of `state` that holds it: those `required` names, or, when it names none, every one but the unrequired red ones. */
 function waitedOn(state: ReviewState, required: readonly string[]): NamedCheck[] {
   const excused = state.unrequiredRed ?? [];
-  const holds = (name: string): boolean => (required.length === 0 ? !excused.includes(name) : required.includes(name));
+  const isHeld = (name: string): boolean => (required.length === 0 ? !excused.includes(name) : required.includes(name));
   const checks = (Array.isArray(state.view.statusCheckRollup) ? state.view.statusCheckRollup : []).map(namedCheck);
-  return (newestPerName(withoutSupersededRuns(checks)) as NamedCheck[]).filter(({ name }) => holds(name));
+  return (newestPerName(withoutSupersededRuns(checks)) as NamedCheck[]).filter(({ name }) => isHeld(name));
 }
 
 /** `check` of the rollup, a check run or a commit status, as one shape. */
@@ -70,7 +62,7 @@ function unsettledAs(check: NamedCheck): Unsettled | null {
 function told(names: readonly string[], is: Unsettled): string[] {
   if (names.length === 0) return [];
   const listed = names.join(", ");
-  const one = names.length === 1;
-  if (is === "not reported") return [`${listed} ${one ? "has" : "have"} not reported`];
-  return [`${listed} ${one ? "is" : "are"} ${is}`];
+  const isOne = names.length === 1;
+  if (is === "not reported") return [`${listed} ${isOne ? "has" : "have"} not reported`];
+  return [`${listed} ${isOne ? "is" : "are"} ${is}`];
 }

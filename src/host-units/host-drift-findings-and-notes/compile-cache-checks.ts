@@ -1,9 +1,10 @@
 /**
  * Where the shipped units and the interactive shell keep the Node compile cache: the drift finding for each unit, and the notes on `~/.zshenv`.
  */
-import { readdirSync, readFileSync } from "node:fs";
-import { environmentDeclarations, shippedUnitNames, shippedUnitText, type ShippedDeps } from "../shipped-unit-texts-and-declarations.ts";
-import type { Finding } from "./finding-types.ts";
+import { readFileSync } from "node:fs";
+import { environmentDeclarations, shippedUnitNames, shippedUnitText } from "../shipped-unit-texts-and-declarations.ts";
+import type { Finding } from "./index.types.ts";
+import type { CompileCacheDriftDependencies, CompileCacheNotesDependencies, ZshenvReading } from "./compile-cache-checks.types.ts";
 
 /**
  * WHERE A UNIT'S NODE PROCESSES KEEP V8'S COMPILE CACHE (#2458). `tsc`, `eslint`, `rstest` and `changeset`
@@ -21,13 +22,13 @@ const HOME_CACHE_DIRECTORY = /^(?:%h|\/home\/[A-Za-z0-9._-]+)\/\.cache\/[^/\s]+/
 /**
  * EVERY SHIPPED `.service` whose compile cache is not under a home's `.cache`, the unit that says nothing
  * included: it gets the default, which is the system temp directory.
- * @param deps the shipped units and their unit texts
+ * @param dependencies the shipped units and their unit texts
  */
-export function compileCacheDrift(deps: ShippedDeps & { shippedDir?: string; readDir?: typeof readdirSync; read?: typeof readFileSync; } = {}): Finding[] {
-  return shippedUnitNames(deps)
+export function compileCacheDrift(dependencies: CompileCacheDriftDependencies = {}): Finding[] {
+  return shippedUnitNames(dependencies)
     .filter((unit) => unit.endsWith(".service"))
     .flatMap((unit) => {
-      const directory = declaredCompileCache(String(shippedUnitText(unit, deps)));
+      const directory = declaredCompileCache(String(shippedUnitText(unit, dependencies)));
       if (directory !== null && HOME_CACHE_DIRECTORY.test(directory)) return [];
       return [compileCacheFinding(unit, directory)];
     });
@@ -48,7 +49,7 @@ function compileCacheFinding(unit: string, directory: string | null): Finding {
  */
 export function declaredCompileCache(unitText: string | null): string | null {
   const declared = environmentDeclarations(unitText, COMPILE_CACHE_ENV);
-  return declared.length === 0 ? null : declared[declared.length - 1].value;
+  return declared.at(-1)?.value ?? null;
 }
 
 /** The file every interactive agent shell reads first, and so the one place its `NODE_COMPILE_CACHE` can come from (#2552). */
@@ -61,14 +62,14 @@ export const GLOBAL_ZSHENV = `${process.env.HOME ?? ""}/.zshenv`;
  * RAM-backed tmpfs: 895 files from one `pnpm run lint`) and nothing said so. Not a failure for
  * `hostIdentityNotes`'s reason: the remedy is an edit to a person's dotfile that `host:install` must not make.
  * A file that cannot be read is a finding here too, since its absence is exactly the regression.
- * @param [deps]
- * @param deps.zshenvPath the string
- * @param deps.home the string
- * @param deps.read the read
+ * @param [dependencies]
+ * @param dependencies.zshenvPath the string
+ * @param dependencies.home the string
+ * @param dependencies.read the read
  * @returns
  */
 export function compileCacheNotes({ zshenvPath = GLOBAL_ZSHENV, home = process.env.HOME ?? "",
-  read = readFileSync }: { zshenvPath?: string; home?: string; read?: typeof readFileSync; } = {}): Finding[] {
+  read = readFileSync }: CompileCacheNotesDependencies = {}): Finding[] {
   const zshenv = readZshenv(zshenvPath, read);
   if ("unreadable" in zshenv) return [zshenvNote(zshenvPath, zshenv.unreadable)];
   return exportNotes(zshenvPath, zshenvCompileCache(zshenv.text), home);
@@ -88,11 +89,11 @@ function isUnderHomeCache(value: string, home: string): boolean {
   return ["$HOME/.cache/", "${HOME}/.cache/", ...(home === "" ? [] : [`${home}/.cache/`])].some((prefix) => value.startsWith(prefix));
 }
 
-function readZshenv(zshenvPath: string, read: typeof readFileSync): { text: string } | { unreadable: string } {
+function readZshenv(zshenvPath: string, read: typeof readFileSync): ZshenvReading {
   try {
     return { text: String(read(zshenvPath, "utf8")) };
-  } catch (cause) {
-    return { unreadable: `it could not be read (${cause instanceof Error ? cause.message : cause})` };
+  } catch (error) {
+    return { unreadable: `it could not be read (${Error.isError(error) ? error.message : error})` };
   }
 }
 

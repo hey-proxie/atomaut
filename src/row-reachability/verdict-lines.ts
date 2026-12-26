@@ -3,6 +3,7 @@
  * The wording of the verdicts `row-reachability` prints, one function per case it answers, and the exit codes they carry.
  */
 import { BLOCKED_LABEL } from "../project/project-vocabulary.ts";
+import type { Examined, HeldRegion, HeldPath, NoCommitDeclaration, ObstructionOptions, SubjectMissing, Verdict } from "./verdict-lines.types.ts";
 
 /**
  * The exit codes. BLOCKED names what blocks the row, because "wait" and "wait for X" are different instructions. CANNOT_ASK is INCONCLUSIVE and never startable: reporting an unaskable question as clear is how a worker loses an evening at step 1.
@@ -32,15 +33,14 @@ export const EXIT = { STARTABLE: 0, BLOCKED: 1, CANNOT_ASK: 2 };
  * @param examined.declaredNoCommit whether the row declared that it has no files
  * @returns null when there IS something to check.
  */
-export function examinedNothing(row: number, examined: { paths: number; symbols: number; prose?: number; refs?: number; region?: number | null; declaredNoCommit?: boolean; }): { code: number; lines: string[]; } | null {
+export function examinedNothing(row: number, examined: Examined): Verdict | null {
   const isExamined = examined.paths > 0 || examined.symbols > 0 || (examined.region ?? 0) > 0;
-  if (isExamined) return null;
-  if (examined.declaredNoCommit) return null;
+  if (isExamined || examined.declaredNoCommit) return null;
   if ((examined.prose ?? 0) > 0) return proseOnlyVerdict(row, examined.prose);
   return noSourceVerdict(row);
 }
 
-function proseOnlyVerdict(row: number, prose: number | undefined): { code: number; lines: string[]; } {
+function proseOnlyVerdict(row: number, prose: number | undefined): Verdict {
   return { code: EXIT.CANNOT_ASK, lines: [
     `CANNOT SAY whether #${row} is startable: it names ${prose} document(s) and no source `
     + "path or symbol.",
@@ -50,7 +50,7 @@ function proseOnlyVerdict(row: number, prose: number | undefined): { code: numbe
   ] };
 }
 
-function noSourceVerdict(row: number): { code: number; lines: string[]; } {
+function noSourceVerdict(row: number): Verdict {
   return { code: EXIT.CANNOT_ASK, lines: [
     `CANNOT SAY whether #${row} is startable: it names no source path and no symbol this can check.`,
     "  A row with no Region and no backticked identifier gives this nothing to examine, and reporting",
@@ -71,8 +71,8 @@ function noSourceVerdict(row: number): { code: number; lines: string[]; } {
  * @param row the issue number
  * @param heldRegions the declared paths held by unmerged branches, with the refs that hold them and their open PRs
  */
-export function contendedVerdict(row: number, heldRegions: { path: string; refs: string[]; openPrs?: string[]; }[]): string[] {
-  const contested = heldRegions.filter(({ openPrs }) => (openPrs ?? []).length > 0);
+export function contendedVerdict(row: number, heldRegions: HeldRegion[]): string[] {
+  const contested = heldRegions.filter(({ openPrs = [] }) => openPrs.length > 0);
   if (contested.length === 0) {
     return [`#${row} is STARTABLE -- its subject is on \`main\`.`,
       "  The contention above is a merge cost, not a blocker: no OPEN pull request is in its region."];
@@ -80,7 +80,7 @@ export function contendedVerdict(row: number, heldRegions: { path: string; refs:
   return openPrContentionLines(row, contested);
 }
 
-function openPrContentionLines(row: number, contested: { path: string; refs: string[]; openPrs?: string[]; }[]): string[] {
+function openPrContentionLines(row: number, contested: HeldRegion[]): string[] {
   const paths = contested.map(({ path }) => `\`${path}\``).join(", ");
   return [`#${row}'s subject is on \`main\`, but ${paths} ${contested.length === 1 ? "is" : "are"} held `
     + "by an OPEN pull request.",
@@ -112,7 +112,7 @@ function openPrContentionLines(row: number, contested: { path: string; refs: str
  * @param examined.region the count of declared region entries, or null when there is no Region
  * @param examined.declaredNoCommit whether the row declared that it has no files
  */
-export function startableLines(row: number, examined: { paths: number; symbols: number; prose?: number; refs?: number; region?: number | null; declaredNoCommit?: boolean; }): string[] {
+export function startableLines(row: number, examined: Examined): string[] {
   const counted = `${examined.paths} path(s), ${examined.symbols} symbol(s), `
     + `${examined.region ?? 0} declared region entr(ies), ${examined.refs ?? 0} unmerged ref(s) examined`;
   return [
@@ -123,7 +123,7 @@ export function startableLines(row: number, examined: { paths: number; symbols: 
   ];
 }
 
-function regionClauseOf(examined: { region?: number | null; declaredNoCommit?: boolean; }): string {
+function regionClauseOf(examined: Pick<Examined, "region" | "declaredNoCommit">): string {
   if ((examined.region ?? 0) > 0) return "and no unmerged branch is in its region";
   return examined.declaredNoCommit
     ? "and it declares no files, so no branch can be in its region"
@@ -171,7 +171,7 @@ const EMPTY_REGION_NOTE = "  NOTE: this row's `## Region` section yielded NO pat
  * @param opts the options
  * @param opts.declaredNoCommit whether the row declared that it has no files
  */
-function unreadRegionNote(region: number | null | undefined, { declaredNoCommit = false }: { declaredNoCommit?: boolean; } = {}): string[] {
+function unreadRegionNote(region: number | null | undefined, { declaredNoCommit = false }: NoCommitDeclaration = {}): string[] {
   if (region === null || region === undefined) return [NO_REGION_SECTION_NOTE];
   if (region > 0) return [];
   return [declaredNoCommit ? NO_COMMIT_REGION_NOTE : EMPTY_REGION_NOTE];
@@ -198,7 +198,7 @@ function unsearchedPopulationNote(refs: number): string[] {
  * @param state the issue state
  * @param closedAt when the issue closed
  */
-export function finishedRowVerdict(row: number, state: string, closedAt: string | null | undefined): { code: number; lines: string[]; } {
+export function finishedRowVerdict(row: number, state: string, closedAt: string | null | undefined): Verdict {
   return { code: EXIT.BLOCKED, lines: [
     `#${row} IS ${state}${closedAt ? ` (${closedAt})` : ""} — there is nothing to start.`,
     "  Region and symbol checks say nothing here: a finished row's region is clear and its symbols are",
@@ -207,7 +207,7 @@ export function finishedRowVerdict(row: number, state: string, closedAt: string 
   ] };
 }
 
-export function lookupFailedVerdict(row: number): { code: number; lines: string[]; } {
+export function lookupFailedVerdict(row: number): Verdict {
   return { code: EXIT.CANNOT_ASK, lines: [
     `CANNOT SAY whether #${row} is startable: a lookup failed.`,
     "  INCONCLUSIVE, not clear. Reporting an unaskable question as startable is how somebody loses an",
@@ -215,9 +215,7 @@ export function lookupFailedVerdict(row: number): { code: number; lines: string[
   ] };
 }
 
-export function obstructionLines({ blockedLabel, subjectsMissing, heldRegions }: {
-  blockedLabel?: boolean; subjectsMissing: { name: string; refs: string[]; }[]; heldRegions: { path: string; refs: string[]; }[];
-}): string[] {
+export function obstructionLines({ blockedLabel, subjectsMissing, heldRegions }: ObstructionOptions): string[] {
   return [...(blockedLabel ? blockedLabelLines() : []), ...subjectsMissingLines(subjectsMissing), ...heldRegionLines(heldRegions)];
 }
 
@@ -227,7 +225,7 @@ function blockedLabelLines(): string[] {
     "  why the label is read rather than inferred from the prose that states it."];
 }
 
-function subjectsMissingLines(subjectsMissing: { name: string; refs: string[]; }[]): string[] {
+function subjectsMissingLines(subjectsMissing: SubjectMissing[]): string[] {
   const lines: string[] = [];
   for (const { name, refs } of subjectsMissing) {
     lines.push(`SUBJECT NOT ON main: \`${name}\` exists only on ${refs.join(", ")}.`,
@@ -237,7 +235,7 @@ function subjectsMissingLines(subjectsMissing: { name: string; refs: string[]; }
   return lines;
 }
 
-function heldRegionLines(heldRegions: { path: string; refs: string[]; }[]): string[] {
+function heldRegionLines(heldRegions: HeldPath[]): string[] {
   const lines: string[] = [];
   for (const { path, refs } of heldRegions) {
     lines.push(`REGION HELD: \`${path}\` has unmerged changes on ${refs.join(", ")}.`,

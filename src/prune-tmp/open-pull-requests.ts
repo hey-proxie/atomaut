@@ -3,12 +3,13 @@
  */
 import { rows } from "../plugins/rows.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
+import type { OpenPullsReader, PullRequestRow } from "./open-pull-requests.types.ts";
 
 /**
  * The code host's own runner (A11-160, step 8): the one read of this file that reaches it is the list of open pull requests below.
- * @param args the arguments for the code host's runner
+ * @param commandArguments the arguments for the code host's runner
  */
-export const defaultRun: RowsRun = (args) => rows().runnerWith({})(args);
+export const defaultRun: RowsRun = (commandArguments) => rows().runnerWith({})(commandArguments);
 
 /**
  * How many pull requests `openPullRequests` will ask for. A listing that comes back AT the limit has been
@@ -21,9 +22,9 @@ const OPEN_PR_LIMIT = 300;
 /**
  * The read of one run's open pull requests, made the first time it is asked for and answered from memory after that.
  * @param run the runner that asks the code host, `defaultRun` when absent
- * @returns () => Set<number> | "unknown"
+ * @returns OpenPullsReader
  */
-export function openPullRequestsOnce(run: typeof defaultRun | undefined): () => Set<number> | "unknown" {
+export function openPullRequestsOnce(run: typeof defaultRun | undefined): OpenPullsReader {
   let openPrs: Set<number> | "unknown" | undefined;
   return () => (openPrs ??= openPullRequests({ run }));
 }
@@ -47,7 +48,7 @@ export function openPullRequestsOnce(run: typeof defaultRun | undefined): () => 
 export function openPullRequests({ run = defaultRun }: { run?: typeof defaultRun; } = {}): Set<number> | "unknown" {
   const parsed = parseOpenListing(run);
   if (!Array.isArray(parsed) || parsed.length >= OPEN_PR_LIMIT) return "unknown";
-  const numbers = parsed.map((row) => (row as { number?: unknown })?.number);
+  const numbers = parsed.map((row) => (row as PullRequestRow)?.number);
   return numberSetOrUnknown(numbers);
 }
 
@@ -65,5 +66,5 @@ function parseOpenListing(run: typeof defaultRun): unknown {
 }
 
 function numberSetOrUnknown(numbers: unknown[]): Set<number> | "unknown" {
-  return numbers.every((n) => typeof n === "number" && Number.isInteger(n)) ? new Set((numbers as number[])) : "unknown";
+  return numbers.every((n) => typeof n === "number" && Number.isSafeInteger(n)) ? new Set((numbers as number[])) : "unknown";
 }

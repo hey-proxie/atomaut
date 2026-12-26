@@ -10,14 +10,10 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
 import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
+import type { Roots, Turn, TurnKey, TurnReader, TurnsOfText, TurnTotals } from "./token-audit.types.ts";
 
 /** `0` a report was produced; `2` nothing could be read, which is NOT an org that spent nothing. */
 export const EXIT = { REPORTED: 0, CANNOT_ASK: 2 };
-
-/**
- * One turn's spend, in the shape both products can be read into. `cacheRead` AND `cacheWrite` STAY SEPARATE because they bill differently and in opposite directions: a read is the discount, a write is the premium paid to get it. Summing them into one "cache" number would hide exactly the trade the two-minute tick is making. `at` IS THE FULL INSTANT, `day` ITS OWN FIRST TEN CHARACTERS -- kept apart because a day string is all `main`'s reporting ever needed until #2710 asked a finer question: whether a call fell inside a row's own claim window, which a same-day session claiming two rows cannot answer from `day` alone.
- */
-export type Turn = { session: string, model: string, day: string, at: number, fresh: number, cacheRead: number, cacheWrite: number, output: number, thinking: number };
 
 /**
  * Prints the spend by day, model and session. Cache reads bill at a fraction of fresh input, so a figure that sums `input_tokens` and ignores `cache_read_input_tokens` is wrong by more than an order of magnitude, in the flattering direction.
@@ -36,9 +32,6 @@ function main() {
   process.exit(EXIT.REPORTED);
 }
 
-/** Where the transcripts are read from: the Claude projects folder and the Codex sessions folder. */
-type Roots = Readonly<{ claudeRoot: string; codexRoot: string }>;
-
 function rootsOf(argv: string[]): Roots {
   const home = process.env.HOME ?? "";
   return {
@@ -54,11 +47,11 @@ function turnsOfRoots(roots: Roots): Turn[] {
   ];
 }
 
-function turnsUnder(root: string, turnsOfText: (text: string) => Turn[]): Turn[] {
+function turnsUnder(root: string, turnsOfText: TurnsOfText): Turn[] {
   return transcriptFiles(root).flatMap((file) => turnsIn(file, turnsOfText));
 }
 
-function turnsIn(file: string, turnsOfText: (text: string) => Turn[]): Turn[] {
+function turnsIn(file: string, turnsOfText: TurnsOfText): Turn[] {
   try {
     return turnsOfText(readFileSync(file, "utf8"));
   } catch {
@@ -115,10 +108,10 @@ export function human(count: number) {
  * @param rows the totals of each key
  * @param label the name of the first column
  */
-export function table(rows: Map<string, { turns: number; fresh: number; cacheRead: number; cacheWrite: number; output: number; thinking: number; }>, label: string) {
+export function table(rows: Map<string, TurnTotals>, label: string) {
   const lines = [`| ${label} | turns | fresh in | cache read | cache write | output | thinking |`,
     "|---|---:|---:|---:|---:|---:|---:|"];
-  const sorted = [...rows].sort((a, b) => (b[1].fresh + b[1].output) - (a[1].fresh + a[1].output));
+  const sorted = [...rows].toSorted((a, b) => (b[1].fresh + b[1].output) - (a[1].fresh + a[1].output));
   for (const [key, row] of sorted) {
     lines.push(`| ${key} | ${row.turns} | ${human(row.fresh)} | ${human(row.cacheRead)} | `
       + `${human(row.cacheWrite)} | ${human(row.output)} | ${human(row.thinking)} |`);
@@ -136,13 +129,13 @@ export function table(rows: Map<string, { turns: number; fresh: number; cacheRea
  * @param turns the turns to group
  * @param by the key a turn is grouped under
  */
-export function summarise(turns: Turn[], by: (t: Turn) => string) {
-  const rows: Map<string, { turns: number; fresh: number; cacheRead: number; cacheWrite: number; output: number; thinking: number; }> = new Map();
+export function summarise(turns: Turn[], by: TurnKey) {
+  const rows: Map<string, TurnTotals> = new Map();
   for (const turn of turns) addTurnTo(rows, by(turn), turn);
   return rows;
 }
 
-function addTurnTo(rows: Map<string, { turns: number; fresh: number; cacheRead: number; cacheWrite: number; output: number; thinking: number; }>, key: string, turn: Turn) {
+function addTurnTo(rows: Map<string, TurnTotals>, key: string, turn: Turn) {
   const row = rows.get(key)
     ?? { turns: 0, fresh: 0, cacheRead: 0, cacheWrite: 0, output: 0, thinking: 0 };
   row.turns += 1;
@@ -186,7 +179,7 @@ function entriesOf(root: string) {
  * @param session the session name the turns are reported under
  */
 export function codexTurns(text: string, session: string): Turn[] {
-  return turnsOf(text, (d, seen) => codexTurn(d, session, seen));
+  return turnsOf(text, (record, seen) => codexTurn(record, session, seen));
 }
 
 /**
@@ -203,11 +196,11 @@ function codexTurn(record: any, session: string, seen: Set<string>): Turn | null
   const payload = record.payload ?? {};
   if (alreadyCounted(seen, String(payload.response_id ?? payload.turn_id ?? ""))) return null;
   const usage = payload.usage ?? {};
-  const cached = num(usage, "cached_input_tokens");
+  const cached = numberField(usage, "cached_input_tokens");
   return {
     session, model: "codex", day: String(record.timestamp ?? "").slice(0, 10) || "unknown", at: instantOf(record.timestamp),
-    fresh: Math.max(0, num(usage, "input_tokens") - cached), cacheRead: cached, cacheWrite: num(usage, "cache_write_input_tokens"),
-    output: num(usage, "output_tokens"), thinking: num(usage, "reasoning_output_tokens"),
+    fresh: Math.max(0, numberField(usage, "input_tokens") - cached), cacheRead: cached, cacheWrite: numberField(usage, "cache_write_input_tokens"),
+    output: numberField(usage, "output_tokens"), thinking: numberField(usage, "reasoning_output_tokens"),
   };
 }
 
@@ -235,11 +228,11 @@ function alreadyCounted(seen: Set<string>, id: string) {
  * past `complexity` 15 -- a rule measuring branches, and `??` is a branch. One place to read a field is
  * also one place to be wrong about a field name.
  *
- * @param obj the usage object a record carries
+ * @param usage the usage object a record carries
  * @param key the field's name in it
  */
-function num(obj: any, key: string) {
-  const value = obj?.[key];
+function numberField(usage: any, key: string) {
+  const value = usage?.[key];
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
 
@@ -248,8 +241,8 @@ function num(obj: any, key: string) {
  * would make every `>=` comparison against it false and silently drop the turn from every window.
  * @param timestamp the record's timestamp, as written
  */
-function instantOf(timestamp: unknown) {
-  const at = Date.parse(String(timestamp ?? ""));
+function instantOf(timestamp: unknown = "") {
+  const at = Date.parse(String(timestamp));
   return Number.isFinite(at) ? at : 0;
 }
 
@@ -260,7 +253,7 @@ function instantOf(timestamp: unknown) {
  * @param text the transcript's JSONL text
  * @param turnOf reads one record as a Turn, or `null` when it is not one
  */
-function turnsOf(text: string, turnOf: (d: any, seen: Set<string>) => Turn | null): Turn[] {
+function turnsOf(text: string, turnOf: TurnReader): Turn[] {
   const turns: Turn[] = [];
   const seen: Set<string> = new Set();
   for (const record of records(text)) {
@@ -303,7 +296,7 @@ function* records(text: string) {
  */
 export function claudeTurns(text: string, fallbackSession: string = "unattributed"): Turn[] {
   const session = sessionOf(text) ?? fallbackSession;
-  return turnsOf(text, (d, seen) => claudeTurn(d, session, seen));
+  return turnsOf(text, (record, seen) => claudeTurn(record, session, seen));
 }
 
 /**
@@ -318,13 +311,12 @@ export function claudeTurns(text: string, fallbackSession: string = "unattribute
 function claudeTurn(record: any, session: string, seen: Set<string>): Turn | null {
   const message = record?.message;
   const usage = message?.usage;
-  if (!usage || typeof usage !== "object") return null;
-  if (alreadyCounted(seen, String(message?.id ?? record?.requestId ?? ""))) return null;
+  if (!usage || typeof usage !== "object" || alreadyCounted(seen, String(message?.id ?? record?.requestId ?? ""))) return null;
   const timestamp = record?.timestamp;
   return {
     session, model: String(message?.model ?? "unknown"), day: String(timestamp ?? "").slice(0, 10) || "unknown", at: instantOf(timestamp),
-    fresh: num(usage, "input_tokens"), cacheRead: num(usage, "cache_read_input_tokens"), cacheWrite: num(usage, "cache_creation_input_tokens"),
-    output: num(usage, "output_tokens"), thinking: num(usage.output_tokens_details, "thinking_tokens"),
+    fresh: numberField(usage, "input_tokens"), cacheRead: numberField(usage, "cache_read_input_tokens"), cacheWrite: numberField(usage, "cache_creation_input_tokens"),
+    output: numberField(usage, "output_tokens"), thinking: numberField(usage.output_tokens_details, "thinking_tokens"),
   };
 }
 
@@ -340,7 +332,7 @@ export function sessionOf(text: string) {
   const found = [/You are `([a-z0-9-]+)`/, /\[(?:order:\S+ )?session:([a-z0-9-]+)[ \]]/]
     .map((pattern) => pattern.exec(text))
     .filter((m) => m !== null)
-    .sort((a, b) => a.index - b.index);
+    .toSorted((a, b) => a.index - b.index);
   return found.length > 0 ? found[0][1] : null;
 }
 

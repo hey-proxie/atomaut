@@ -5,9 +5,11 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { blankComments } from "./blank-comments.ts";
-import { sandboxGitEnv } from "./git-env.ts";
+import { sandboxGitEnvironment } from "./git-environment.ts";
 import { pnpmCliInvocation } from "./npm-cli-executable.ts";
 import { isBrokenRed } from "../pulls/red-pr.ts";
+import { compareCodeUnits } from "./code-unit-order.ts";
+import type { CheckRollupEntry, EnvironmentRecord, GuardCommand, GuardExitAsk, GuardInvocationAsk, GuardListingSeams, GuardReading, GuardRun, GuardRunOutcome, GuardRunSeams, GuardRunnerOutput, GuardSpawn, ShadowGuards, ShadowGuardsOptions } from "./tree-wide-guard-org-side.types.ts";
 
 /** The marker's specifiers: the toolchain's, and the tool's own declared export a travelling guard may still import. Read off COMMENT-STRIPPED source, so a
  *  specifier spelled in a comment is not a declaration. */
@@ -24,9 +26,9 @@ const MARKER_CALL = /\bdeclareTreeWideGuard\(/;
  * @param given.lsFiles the tracked `*.test.ts` paths, one per line, from `git ls-files` by default
  * @param given.readFile how a path's text is read from the checkout by default
  */
-export function treeWideGuardFilesIn(cwd: string, { lsFiles = () => execFileSync("git", ["ls-files", "*.test.ts"], { cwd, encoding: "utf8", env: sandboxGitEnv() }),
-  readFile = (path: string) => readFileSync(join(cwd, path), "utf8") }: { lsFiles?: () => string; readFile?: (path: string) => string; } = {}): string[] {
-  return lsFiles().split("\n").filter(Boolean).filter((path) => declaresTreeWideGuard(readFile(path))).sort();
+export function treeWideGuardFilesIn(cwd: string, { lsFiles = () => execFileSync("git", ["ls-files", "*.test.ts"], { cwd, encoding: "utf8", env: sandboxGitEnvironment() }),
+  readFile = (path: string) => readFileSync(join(cwd, path), "utf8") }: GuardListingSeams = {}): string[] {
+  return lsFiles().split("\n").filter(Boolean).filter((path) => doesDeclareTreeWideGuard(readFile(path))).toSorted(compareCodeUnits);
 }
 
 /**
@@ -34,7 +36,7 @@ export function treeWideGuardFilesIn(cwd: string, { lsFiles = () => execFileSync
  * Comments are blanked by `./blank-comments.ts`, which reads strings and regex literals, so a `/*` inside one does not hide the marker's call.
  * @param source the test file's text
  */
-export function declaresTreeWideGuard(source: string): boolean {
+export function doesDeclareTreeWideGuard(source: string): boolean {
   const code = blankComments(source);
   return MARKER_SPECIFIER.test(code) && MARKER_CALL.test(code);
 }
@@ -42,14 +44,10 @@ export function declaresTreeWideGuard(source: string): boolean {
 /** How long the guards of one pull request may run. A run that hits it says nothing about the pull request, so it is `not-run`, never `fail`. */
 export const GUARD_RUN_TIMEOUT_MS = 10 * 60 * 1000;
 
-export type GuardRun = { ok: boolean; lines: string[]; ran: number; timedOut: boolean; };
-
 /** The runner config a project of this family keeps (the toolchain's `./rstest-config`, which the tool's own tree uses too). Present, the guards run under THE
  *  PROJECT'S runner: measured on a11ign `a73817378`, `node --test` alone fails `criteria-counts-are-not-spelled-out.test.ts` on a `./coverage.js` import that
  *  only the runner's resolver maps to `coverage.ts`, where the same five guards pass 48 tests under rstest. Absent, plain `node --test`. */
 export const RSTEST_CONFIG = "scripts/rstest/rstest.config.ts";
-
-type Spawn = (command: string, args: string[], options: object) => { status: number | null; stdout?: string; stderr?: string; error?: Error; };
 
 /**
  * Run `files` in `cwd` and read the verdict off the runner, not off the files, and refuse the run that ran nothing, which exits 0 and is the vacuity this
@@ -69,46 +67,45 @@ type Spawn = (command: string, args: string[], options: object) => { status: num
  * @param given.spawn runs the command and answers its status and output
  * @param given.exists whether a path exists, to choose the runner
  */
-export function runTreeWideGuards(files: string[], cwd: string, { env = process.env, timeoutMs = GUARD_RUN_TIMEOUT_MS, spawn = spawnSync as unknown as Spawn,
-  exists = existsSync }: { env?: Record<string, string | undefined>; timeoutMs?: number; spawn?: Spawn; exists?: (path: string) => boolean; } = {}): GuardRun {
-  const clean = cleanEnv(env);
+export function runTreeWideGuards(files: string[], cwd: string, { env: environment = process.env, timeoutMs = GUARD_RUN_TIMEOUT_MS, spawn = spawnSync as unknown as GuardSpawn,
+  exists = existsSync }: GuardRunSeams = {}): GuardRun {
+  const clean = cleanEnvironment(environment);
   const rstest = exists(join(cwd, RSTEST_CONFIG));
   const invocation = guardInvocation({ rstest, files });
   const result = spawn(invocation.command, invocation.args, { cwd, env: clean, encoding: "utf8", timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024 });
-  const timedOut = (result.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT";
-  const output = runnerOutputOf({ result, timedOut, files });
+  const isTimedOut = (result.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT";
+  const output = runnerOutputOf({ result, timedOut: isTimedOut, files });
   const { ok, ran, lines } = rstest ? rstestReading(output) : nodeTestReading(output);
-  if (!ok && lines.length === 0) lines.push(exitLine({ result, timedOut }));
-  return { ok, lines, ran, timedOut };
+  if (!ok && lines.length === 0) lines.push(exitLine({ result, timedOut: isTimedOut }));
+  return { ok, lines, ran, timedOut: isTimedOut };
 }
 
-function runnerOutputOf({ result, timedOut, files }: { result: ReturnType<Spawn>; timedOut: boolean; files: string[] }): RunnerOutput {
+function runnerOutputOf({ result, timedOut, files }: GuardRunOutcome): GuardRunnerOutput {
   const text = `${result.stdout ?? ""}\n${result.stderr ?? ""}`;
   const all = text.split("\n");
-  const settled = !timedOut && result.error === undefined && result.status === 0;
-  return { text, all, settled, files };
+  const isSettled = !timedOut && result.error === undefined && result.status === 0;
+  return { text, all, settled: isSettled, files };
 }
 
-/** The environment `env` with the host's tokens filtered out: this is a pull request's own test code, and no token of the host's is passed on, nor `NODE_TEST_CONTEXT`. */
-function cleanEnv(env: Record<string, string | undefined>) {
-  return Object.fromEntries(Object.entries(env).filter(([name]) => !/TOKEN|SECRET|PASSWORD|PAT$|_KEY$|^NODE_TEST_CONTEXT$/i.test(name)));
+/**
+ * The environment `env` with the host's tokens filtered out: this is a pull request's own test code, and no token of the host's is passed on, nor `NODE_TEST_CONTEXT`.
+ * @param environment the environment the run is given, before the filter
+ */
+function cleanEnvironment(environment: EnvironmentRecord) {
+  return Object.fromEntries(Object.entries(environment).filter(([name]) => !/TOKEN|SECRET|PASSWORD|PAT$|_KEY$|^NODE_TEST_CONTEXT$/i.test(name)));
 }
 
 /** How the guards run, per `ask`: under rstest, `pnpm exec rstest run`; under bare `node --test`, the test runner itself over `files`. */
-function guardInvocation(ask: { rstest: boolean; files: string[] }): { command: string; args: string[] } {
+function guardInvocation(ask: GuardInvocationAsk): GuardCommand {
   return ask.rstest ? pnpmCliInvocation(["exec", "rstest", "run", "--config", RSTEST_CONFIG, ...ask.files]) : { command: process.execPath, args: ["--test", ...ask.files] };
 }
 
 /** The line said when the runner's output had nothing to read, per `ask`: the exit status, the timing out, and the error's first 160 characters. */
-function exitLine(ask: { result: ReturnType<Spawn>; timedOut: boolean }): string {
+function exitLine(ask: GuardExitAsk): string {
   return `exit ${String(ask.result.status)}${ask.timedOut ? " (timed out)" : ""}${ask.result.error === undefined ? "" : `: ${ask.result.error.message.slice(0, 160)}`}`;
 }
 
-/** What the runner printed (`text`, and `all` its lines), whether the process `settled` with exit 0, and the guard `files` it was given. */
-type RunnerOutput = { text: string; all: string[]; settled: boolean; files: string[] };
-type Reading = Pick<GuardRun, "ok" | "ran" | "lines">;
-
-function rstestReading({ text, all, settled, files }: RunnerOutput): Reading {
+function rstestReading({ text, all, settled, files }: GuardRunnerOutput): GuardReading {
   const verdict = /^VERDICT (\w+): (\d+) tests? in (\d+) files?/m.exec(text);
   const ran = Number(verdict?.[2] ?? 0);
   const ok = settled && verdict?.[1] === "pass" && ran >= 1 && Number(verdict?.[3]) === files.length;
@@ -118,7 +115,7 @@ function rstestReading({ text, all, settled, files }: RunnerOutput): Reading {
   return { ok, ran, lines };
 }
 
-function nodeTestReading({ text, all, settled, files }: RunnerOutput): Reading {
+function nodeTestReading({ text, all, settled, files }: GuardRunnerOutput): GuardReading {
   const ran = Number(/^ℹ tests (\d+)$/m.exec(text)?.[1] ?? 0);
   const failed = Number(/^ℹ fail (\d+)$/m.exec(text)?.[1] ?? 0);
   const fileLevel = new Set(all.filter((line) => /^✔ \S+\.[cm]?[jt]s( \(|$)/.test(line)).map((line) => line.slice(2).replace(/ \([\d.]+m?s\)$/, "")));
@@ -142,13 +139,13 @@ function nodeTestReading({ text, all, settled, files }: RunnerOutput): Reading {
  * into org-only, product and dead is the project's to do on the guards it marks (a11ign#5615 is the switch row); a guard it unmarks is no longer in this population.
  */
 export const OUTSIDE_GUARDS_FLAG = "outside.guards";
-export const outsideGuardsOn = (switches: Readonly<Record<string, unknown>> | null | undefined): boolean => switches?.[OUTSIDE_GUARDS_FLAG] === true;
+export const isOutsideGuardsOn = (switches: Readonly<Record<string, unknown>> | null | undefined): boolean => switches?.[OUTSIDE_GUARDS_FLAG] === true;
 
 /**
  * The a11ign `guardSweep` job's verdict on a head (see `namedJobOf`).
  * @param rollup the head's check rollup, narrowed to the newest run per name
  */
-export const guardSweepJobOf = (rollup: { name?: string; conclusion?: string | null; }[] | null | undefined): "pass" | "fail" | null => namedJobOf(rollup, "guardSweep");
+export const guardSweepJobOf = (rollup: CheckRollupEntry[] | null | undefined): "pass" | "fail" | null => namedJobOf(rollup, "guardSweep");
 
 /** A named a11ign job's verdict on a head, read off the pull request's check rollup already narrowed to the newest run per name: `pass` on SUCCESS, `fail` when `isBrokenRed` says the check is red,
  *  and `null` for everything else (absent, still running, skipped, cancelled), which the comparison reads as not-compared, never as agreement. agent-org#1579: the one reader of a job's verdict, shared by the shadows.
@@ -156,25 +153,16 @@ export const guardSweepJobOf = (rollup: { name?: string; conclusion?: string | n
  * @param rollup the head's check rollup, narrowed to the newest run per name
  * @param job the name of the job to read, matched as the last part of a check's name
  */
-export function namedJobOf(rollup: { name?: string; conclusion?: string | null; }[] | null | undefined, job: string): "pass" | "fail" | null {
-  const run = (rollup ?? []).find((check) => new RegExp(`(^|[\\s/])${job}$`).test(String(check?.name ?? "")));
+export function namedJobOf(rollup: CheckRollupEntry[] | null | undefined, job: string): "pass" | "fail" | null {
+  const run = (rollup ?? []).find((check) => new RegExp(String.raw`(^|[\s/])${job}$`).test(String(check?.name ?? "")));
   if (run === undefined) return null;
   if (isBrokenRed({ statusCheckRollup: [run] })) return "fail";
   return String(run.conclusion ?? "").toUpperCase() === "SUCCESS" ? "pass" : null;
 }
 
-type GuardVerdict = import("../specs/acceptance-commands.ts").OrgSideVerdict;
-
-/** `agree`: the same pass or fail as the job. `disagree`: the two differ, which the canary counts. `not-compared`: the home did not run to an end, or the job's verdict was not read. */
-export type ShadowGuards =
-  | { on: false; }
-  | { on: true; blocks: false; verdict: GuardVerdict; job: "pass" | "fail" | null; agreement: "agree" | "disagree" | "not-compared"; };
-
-export function shadowGuardsVerdict<PR>(pr: PR, { switches, job = null, verdictOf }: {
-  switches: Readonly<Record<string, unknown>> | null | undefined; job?: "pass" | "fail" | null; verdictOf: (pr: PR) => GuardVerdict;
-}): ShadowGuards {
-  if (!outsideGuardsOn(switches)) return { on: false };
+export function shadowGuardsVerdict<PR>(pr: PR, { switches, job = null, verdictOf }: ShadowGuardsOptions<PR>): ShadowGuards {
+  if (!isOutsideGuardsOn(switches)) return { on: false };
   const verdict = verdictOf(pr);
-  const agreement = verdict.kind === "not-run" || job === null ? "not-compared" : verdict.kind === job ? "agree" : "disagree";
+  const agreement = job === null || verdict.kind === "not-run" ? "not-compared" : (verdict.kind === job ? "agree" : "disagree");
   return { on: true, blocks: false, verdict, job, agreement };
 }

@@ -2,12 +2,12 @@
 import { ownerOf, RUNNER_PREFIX } from "../brief-text/done-when.ts";
 import { escalationItem } from "../decisions/escalation.ts";
 import { isBoardMoved, isMovedLine } from "../pool-ticket-text/after-merge-move.ts";
-import type { AfterMergeLine } from "../board-view/view-types-and-filters.ts";
-import { windowEnd, type ObserveSpec } from "./observe.ts";
+import { windowEnd } from "./observe.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
-import type { CheckRecord, ChecksFile, CheckResult, Closer, RecordedRunner, Runner } from "./check-record.ts";
+import type { CheckRecord, ChecksFile, Closer, RecordedRunner, Runner } from "./check-record.types.ts";
+import type { CheckAudit, CloseOptions, ListedRun, OrgCounts, PlannedCheck, PlannedSeeding, Seeding, Transition } from "./checks.types.ts";
 
-export type { CheckRecord, ChecksFile, CheckResult, CheckState, Closer, RecordedRunner, Runner } from "./check-record.ts";
+export type { CheckRecord, ChecksFile, CheckResult, CheckState, Closer, RecordedRunner, Runner } from "./check-record.types.ts";
 
 const RUNNER_PHRASE: Readonly<Record<RecordedRunner, string>> = { board: "run by the board", agent: "run by an agent", person: "run by the person", session: "run by the session (retired)" };
 /**
@@ -20,7 +20,10 @@ export const runnerPhrase = (runner: RecordedRunner): string => RUNNER_PHRASE[ru
  * The owner a row may print: `owner` unless it is absent or the word "Runner", which older records hold for a `Runner: agent.` line and which names nobody. Null when it names no one. PURE.
  * @param owner the owner the line names, or null when it names none
  */
-export const namedOwner = (owner: string | null | undefined): string | null => (owner === null || owner === undefined || owner === RUNNER_PREFIX ? null : owner);
+export const namedOwner = (owner: string | null | undefined): string | null => {
+  if ([null, undefined, RUNNER_PREFIX].includes(owner)) return null;
+  return owner ?? null;
+};
 
 export const emptyChecks = (): ChecksFile => ({ checks: {} });
 
@@ -53,10 +56,7 @@ const PERSON_OWNER = /^(?:the\s+)?(?:chairman|person)$/i;
  * ("The release manager") runs as an agent unless the plan says otherwise. PURE.
  * @param owner the owner the line names, or null when it names none
  */
-export const needsPlannedRunner = (owner: string | null): boolean => owner === null || SESSION_OWNER.test(owner) || PERSON_OWNER.test(owner);
-
-/** A run as the seeding reads it: its ticket, when it finished, and the After-merge lines the board listed for it. */
-export type ListedRun = Readonly<{ ticket: Readonly<{ key: string; url?: string | null }>; finishedAt?: number; afterMerge?: readonly AfterMergeLine[] }>;
+export const isPlannedRunnerNeeded = (owner: string | null): boolean => owner === null || SESSION_OWNER.test(owner) || PERSON_OWNER.test(owner);
 
 /**
  * Each line a run listed, with the id of the check it is.
@@ -64,36 +64,33 @@ export type ListedRun = Readonly<{ ticket: Readonly<{ key: string; url?: string 
  */
 const listedLines = (run: ListedRun) => (run.afterMerge ?? []).map(({ line }, index) => ({ id: checkIdOf(run.ticket.key, index + 1), line }));
 
-/** One After-merge line as a plan's `## After-merge checks` section names it (`plan-section.ts`): the line quoted, who runs it, the escalation item of a person's, what the board watches for, and what would close it. */
-export type PlannedCheck = Readonly<{ line: string; runner: Runner; escalation?: string; observe?: ObserveSpec; evidence: string; window?: number }>;
-
 /**
  * A line as it is compared: a backslash before a quote or a backtick is dropped, typographic double quotes, straight double quotes and backticks are removed, typographic single quotes become `'`, and each run of white space
  * is one space. A ticket line with inner quotes or backticks, and a plan's copy of it in any of those spellings, are therefore the same line. A record keeps the words as written; only the comparison is normalised. PURE.
  * @param text the line as the run or the plan writes it
  */
-export const lineKey = (text: string): string => text.replace(/\\(["`])/g, "$1").replace(/[\u201C\u201D\u201E"`]/g, "").replace(/[\u2018\u2019]/g, "'").replace(/\s+/g, " ").trim();
+export const lineKey = (text: string): string => text.replaceAll(/\\(["`])/g, "$1").replaceAll(/[\u{201C}\u{201D}\u{201E}"`]/gu, "").replaceAll(/[\u{2018}\u{2019}]/gu, "'").replaceAll(/\s+/g, " ").trim();
 
 /**
  * Whether the After-merge `line` is the Before-merge `quoted` line as the board moved it, compared by {@link lineKey} so a copy with other quotes still names it. PURE.
  * @param line the After-merge line
  * @param quoted the Before-merge line the plan quotes
  */
-const movedLoosely = (line: string, quoted: string): boolean => isBoardMoved(line) && lineKey(line).startsWith(`${lineKey(quoted).replace(/\.$/, "")}. `);
+const isMovedLoosely = (line: string, quoted: string): boolean => isBoardMoved(line) && lineKey(line).startsWith(`${lineKey(quoted).replace(/\.$/, "")}. `);
 
 /**
  * Whether a plan's `quoted` line names the After-merge `line`: it is the line, in the spelling {@link lineKey} compares, or the Before-merge line the board moved to it. PURE.
  * @param quoted the line the plan quotes
  * @param line the After-merge line
  */
-export const namesLine = (quoted: string, line: string): boolean => lineKey(quoted) === lineKey(line) || isMovedLine(line, quoted) || movedLoosely(line, quoted);
+export const doesNameLine = (quoted: string, line: string): boolean => lineKey(quoted) === lineKey(line) || isMovedLine(line, quoted) || isMovedLoosely(line, quoted);
 
 /**
  * The plan's word on a listed line: the last bullet that names it. Undefined for a line the plan does not name. PURE.
  * @param line the listed line
  * @param planned the planned checks of the ticket
  */
-const plannedFor = (line: string, planned: readonly PlannedCheck[]): PlannedCheck | undefined => planned.findLast((check) => namesLine(check.line, line));
+const plannedFor = (line: string, planned: readonly PlannedCheck[]): PlannedCheck | undefined => planned.findLast((check) => doesNameLine(check.line, line));
 
 /**
  * What a planned line gives its record: the plan's runner, its escalation item, what the board watches for from `now`, and what would close it. PURE.
@@ -113,7 +110,7 @@ const plannedFields = ({ runner, escalation, observe, evidence, window }: Planne
  * @param existing the check on record
  * @param run the run that lists the line
  */
-const closedBeforeRun = (existing: CheckRecord, run: ListedRun): boolean => existing.closedAt !== undefined && run.finishedAt !== undefined && run.finishedAt > existing.closedAt;
+const isClosedBeforeRun = (existing: CheckRecord, run: ListedRun): boolean => existing.closedAt !== undefined && run.finishedAt !== undefined && run.finishedAt > existing.closedAt;
 
 /**
  * The record in `file` of each line `run` lists, in the run's order, or null while one of them has none of this run's: it is not copied yet. PURE.
@@ -122,7 +119,7 @@ const closedBeforeRun = (existing: CheckRecord, run: ListedRun): boolean => exis
  */
 export function recordsOfListed(file: ChecksFile, run: ListedRun): CheckRecord[] | null {
   const records = listedLines(run).map((listed) => file.checks[idOfListed(file.checks, run, listed)]);
-  return records.every((record) => record !== undefined && !closedBeforeRun(record, run)) ? records : null;
+  return records.every((record) => record !== undefined && !isClosedBeforeRun(record, run)) ? records : null;
 }
 
 /**
@@ -131,7 +128,7 @@ export function recordsOfListed(file: ChecksFile, run: ListedRun): CheckRecord[]
  * @param existing the check on record
  * @param run the run that lists the line
  */
-const listsAnew = (existing: CheckRecord, run: ListedRun): boolean => existing.posted !== undefined && closedBeforeRun(existing, run);
+const isListedAnew = (existing: CheckRecord, run: ListedRun): boolean => existing.posted !== undefined && isClosedBeforeRun(existing, run);
 
 /** A line as a run listed it, at the id of its place in the run's list. */
 type ListedLine = ReturnType<typeof listedLines>[number];
@@ -151,9 +148,9 @@ function idOfListed(checks: ChecksFile["checks"], run: ListedRun, { id, line }: 
   const there = checks[id];
   if (there === undefined || lineKey(there.line) === lineKey(line)) return id;
   const own = Object.values(checks).filter((check) => check.key === run.ticket.key);
-  const held = own.find((check) => lineKey(check.line) === lineKey(line) && !closedBeforeRun(check, run));
+  const held = own.find((check) => lineKey(check.line) === lineKey(line) && !isClosedBeforeRun(check, run));
   if (held !== undefined) return held.id;
-  if (listsAnew(there, run)) return id;
+  if (isListedAnew(there, run)) return id;
   return checkIdOf(run.ticket.key, Math.max((run.afterMerge ?? []).length, ...own.map((check) => placeOf(check.id))) + 1);
 }
 
@@ -181,7 +178,7 @@ export const ticketsToSeed = (file: ChecksFile, runs: readonly ListedRun[]): Set
  */
 function isUnseeded(checks: ChecksFile["checks"], run: ListedRun, listed: ListedLine): boolean {
   const held = checks[idOfListed(checks, run, listed)];
-  return held === undefined || listsAnew(held, run);
+  return held === undefined || isListedAnew(held, run);
 }
 
 /**
@@ -195,11 +192,12 @@ function isUnseeded(checks: ChecksFile["checks"], run: ListedRun, listed: Listed
  * @param seeding.now the time of the seeding
  * @param seeding.planned the planned checks of each ticket, by ticket key
  */
-export function seedChecks(file: ChecksFile, runs: readonly ListedRun[], seeding: { now: number; planned?: ReadonlyMap<string, readonly PlannedCheck[]> }): ChecksFile {
+export function seedChecks(file: ChecksFile, runs: readonly ListedRun[], seeding: Seeding): ChecksFile {
   const { now, planned = new Map() } = seeding;
   const checks: Record<string, CheckRecord> = { ...file.checks };
   for (const run of runs) {
-    for (const listed of listedLines(run).filter((each) => isUnseeded(checks, run, each))) {
+    const unseeded = listedLines(run).filter((each) => isUnseeded(checks, run, each));
+    for (const listed of unseeded) {
       const id = idOfListed(checks, run, listed);
       checks[id] = recordOf({ id, line: listed.line }, run, { now, planned });
     }
@@ -217,7 +215,7 @@ export function seedChecks(file: ChecksFile, runs: readonly ListedRun[], seeding
  * @param options.now the time of the seeding
  * @param options.planned the planned checks of each ticket, by ticket key
  */
-function recordOf({ id, line }: ListedLine, run: ListedRun, { now, planned }: Readonly<{ now: number; planned: ReadonlyMap<string, readonly PlannedCheck[]> }>): CheckRecord {
+function recordOf({ id, line }: ListedLine, run: ListedRun, { now, planned }: PlannedSeeding): CheckRecord {
   const plan = plannedFor(line, planned.get(run.ticket.key) ?? []);
   return { id, key: run.ticket.key, url: run.ticket.url ?? null, line, owner: ownerOf(line), runner: UNPLANNED_RUNNER, ...(plan === undefined ? {} : plannedFields(plan, now)), listedAt: run.finishedAt ?? now, state: "open" };
 }
@@ -233,12 +231,6 @@ export function pruneChecks(file: ChecksFile, now: number, listed: ReadonlySet<s
   return kept.length === Object.keys(file.checks).length ? file : { checks: Object.fromEntries(kept.map((check) => [check.id, check])) };
 }
 
-/** A close a runner asks for: the result, its one line of evidence (or the reason, when superseded), and who closes it. */
-export type CloseRequest = Readonly<{ result: CheckResult; evidence: string; by: Runner }>;
-
-/** What a close or a follow-up comes to: the file with the check changed, or a refusal with the HTTP status it is answered with. */
-export type Transition = Readonly<{ ok: true; file: ChecksFile; check: CheckRecord }> | Readonly<{ ok: false; status: 400 | 404 | 409; error: string }>;
-
 const refused = (status: 400 | 404 | 409, error: string): Transition => ({ ok: false, status, error });
 
 /** The words of who closed a check, as the ticket's comment and a refusal say them. */
@@ -252,7 +244,7 @@ const CLOSER_WORDS: Readonly<Record<Closer, string>> = { board: "the board", age
  * @param options.request the close the runner asks for: the result the check closes with, the one line of evidence (or the reason when superseded), and who closes the check
  * @param options.now the time of the close
  */
-export function closeCheck(file: ChecksFile, id: string, options: { request: CloseRequest; now: number }): Transition {
+export function closeCheck(file: ChecksFile, id: string, options: CloseOptions): Transition {
   const { request: { result, evidence, by }, now } = options;
   const check = file.checks[id];
   if (check === undefined) return refused(404, `no After-merge check ${id}`);
@@ -391,14 +383,14 @@ const orgSince = (check: CheckRecord): number => Math.max(check.listedAt, check.
  * @param check a check record, as the file holds it
  * @param now the time it is read at
  */
-const insideWindow = (check: CheckRecord, now: number): boolean =>
+const isInsideWindow = (check: CheckRecord, now: number): boolean =>
   (check.observe !== undefined && check.runner === "board" && windowEnd(check.observe) > now) || (check.runner === "agent" && check.dueAt !== undefined && check.dueAt > now);
 
 /**
  * Whether a check cannot run on this host and the ticket for what it lacks is filed: it waits on that ticket, which no sweep can hurry, so the pool bar does not count it stale. PURE.
  * @param check a check record, as the file holds it
  */
-const awaitsFiledTicket = (check: CheckRecord): boolean => typeof check.needs?.request === "string";
+const isAwaitingFiledTicket = (check: CheckRecord): boolean => typeof check.needs?.request === "string";
 
 /**
  * The open org checks older than {@link ORG_STALE_MS} and not inside their watched window, which the pool bar counts. PURE.
@@ -406,18 +398,15 @@ const awaitsFiledTicket = (check: CheckRecord): boolean => typeof check.needs?.r
  * @param now the time the staleness is read at
  */
 export const staleOrgChecks = (file: ChecksFile, now: number): CheckRecord[] =>
-  Object.values(file.checks).filter((check) => check.state === "open" && isOrgCheck(check) && now - orgSince(check) > ORG_STALE_MS && !insideWindow(check, now) && !awaitsFiledTicket(check));
+  Object.values(file.checks).filter((check) => check.state === "open" && isOrgCheck(check) && now - orgSince(check) > ORG_STALE_MS && !isInsideWindow(check, now) && !isAwaitingFiledTicket(check));
 
 /**
  * How many org checks are open, and how many of them the pool bar counts as stale. PURE.
  * @param file the checks on record
  * @param now the time the counts are read at
  */
-export const orgCounts = (file: ChecksFile, now: number): Readonly<{ open: number; stale: number }> =>
+export const orgCounts = (file: ChecksFile, now: number): OrgCounts =>
   ({ open: Object.values(file.checks).filter((check) => check.state === "open" && isOrgCheck(check)).length, stale: staleOrgChecks(file, now).length });
-
-/** What stands against "no open check names the chairman's session or no owner, and every open org check is at most 3 days old or inside its week-long window" (A11-302): the ids of the open checks still on the retired runner, and of those past three days and outside their window. */
-export type CheckAudit = Readonly<{ ok: boolean; unmigrated: readonly string[]; stale: readonly string[] }>;
 
 /**
  * The audit of a file of checks at `now`. It holds when every open check has a runner of the org's (or the person's, on an item of the list) and none of the org's is overdue. PURE.

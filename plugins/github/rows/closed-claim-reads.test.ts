@@ -10,13 +10,14 @@ import assert from "node:assert/strict";
 import type { RowsHelpers } from "../../../src/plugins/contracts/code-host-rows.ts";
 import { rowsReadHelpers } from "../../../src/plugins/rows-light-helpers.ts";
 import { createRows } from "./index.ts";
+import type { IssueFixtureOptions, RefusedRunError, SeamCall, SeamRunner } from "./closed-claim-reads.types.ts";
 
 const rows = () => createRows(() => rowsReadHelpers() as unknown as RowsHelpers);
 const REPO = "a11ign/agent-org";
 const CLAIM = [{ name: "in-progress" }, { name: "started" }, { name: "session:worker-5011" }];
-const issue = (number: number, state: "open" | "closed", { labels, comments = 0 }: { labels: { name: string }[]; comments?: number }) => ({ number, state, labels, comments });
-const comment = (body: string, login = "a11ign-ai-workers") => ({ body, created_at: "2026-10-12T19:30:00Z", user: { login } });
-const pathOf = (args: string[]) => args[args.length - 1].replace(/^repos\/[^/]+\/[^/]+\//, "");
+const issue = (number: number, state: "open" | "closed", { labels, comments = 0 }: IssueFixtureOptions) => ({ number, state, labels, comments });
+const comment = (body: string) => ({ body, created_at: "2026-10-12T19:30:00Z", user: { login: "a11ign-ai-workers" } });
+const pathOf = (arguments_: string[]) => (arguments_.at(-1) as string).replace(/^repos\/[^/]+\/[^/]+\//, "");
 
 /**
  * A `gh` seam answering the REST paths in `answers` (keyed by the path after `repos/<owner>/<name>/`, query included). Any other path is a 404, and a `graphql` argument is refused as a 403, so a read that still
@@ -25,19 +26,19 @@ const pathOf = (args: string[]) => args[args.length - 1].replace(/^repos\/[^/]+\
  * @param refuse the stderr text of each REST path that is refused
  */
 function seam(answers: Record<string, unknown>, refuse: Record<string, string> = {}) {
-  const calls: { args: string[]; aimed: string | undefined }[] = [];
-  const run = (args: string[], aimed?: string) => {
-    calls.push({ args, aimed });
-    if (args.includes("graphql")) throw Object.assign(new Error("Command failed: gh api graphql"), { status: 1, stderr: "HTTP 403: graphql is refused in this test" });
-    const path = pathOf(args);
-    if (path in refuse) throw Object.assign(new Error("Command failed: gh api"), { status: 1, stderr: refuse[path] });
-    if (!(path in answers)) throw Object.assign(new Error("Command failed: gh api"), { status: 1, stderr: "gh: Not Found (HTTP 404)" });
+  const calls: SeamCall[] = [];
+  const run = (arguments_: string[], aimed?: string) => {
+    calls.push({ args: arguments_, aimed });
+    if (arguments_.includes("graphql")) throw Object.assign(new Error("Command failed: gh api graphql"), { status: 1, stderr: "HTTP 403: graphql is refused in this test" });
+    const path = pathOf(arguments_);
+    if (Object.hasOwn(refuse, path)) throw Object.assign(new Error("Command failed: gh api"), { status: 1, stderr: refuse[path] });
+    if (!Object.hasOwn(answers, path)) throw Object.assign(new Error("Command failed: gh api"), { status: 1, stderr: "gh: Not Found (HTTP 404)" });
     return JSON.stringify(answers[path]);
   };
   return { calls, run };
 }
 
-const read = (numbers: number[], run: (args: string[], repo?: string) => string, aim?: string) => rows().closedClaimedRowsOf({ repo: REPO, aim, numbers, claimLabel: "in-progress", run });
+const read = (numbers: number[], run: SeamRunner, aim?: string) => rows().closedClaimedRowsOf({ repo: REPO, aim, numbers, claimLabel: "in-progress", run });
 
 test("#1113 (1) a closed claimed row comes back with its labels, its last comments and the pull request that cross-referenced it, over REST only", () => {
   const { calls, run } = seam({
@@ -59,9 +60,9 @@ test("#1113 (2) an open row, a closed row without the claim and an absent row ar
 });
 
 test("#1113 (3, 4) a refused issue read, and a refused comments read, THROW: a closed claimed row whose record cannot be read is not returned without it", () => {
-  assert.throws(() => read([5011], seam({}, { "issues/5011": "HTTP 502: Bad Gateway" }).run), (error: { stderr?: string }) => error.stderr === "HTTP 502: Bad Gateway");
+  assert.throws(() => read([5011], seam({}, { "issues/5011": "HTTP 502: Bad Gateway" }).run), (error: RefusedRunError) => error.stderr === "HTTP 502: Bad Gateway");
   const comments = seam({ "issues/5011": issue(5011, "closed", { labels: CLAIM, comments: 1 }) }, { "issues/5011/comments?per_page=100&page=1": "HTTP 502: Bad Gateway" });
-  assert.throws(() => read([5011], comments.run), (error: { stderr?: string }) => error.stderr === "HTTP 502: Bad Gateway");
+  assert.throws(() => read([5011], comments.run), (error: RefusedRunError) => error.stderr === "HTTP 502: Bad Gateway");
 });
 
 test("#1113 (6) a keyed tracker's rows are read in that tracker's repository, every call aimed at it", () => {
@@ -94,20 +95,20 @@ test("#1113 (8) a timeline on two pages is read whole: `gh api --paginate` print
   const secondPage = [{ event: "cross-referenced", source: { issue: { number: 412, title: "the fix", pull_request: {} } } }];
   const answers: Record<string, unknown> = { "issues/5011": issue(5011, "closed", { labels: CLAIM, comments: 1 }), "issues/5011/comments?per_page=100&page=1": [comment("the claim record")], "pulls/412": { head: { ref: "agent/a-fix-5011" } } };
   const calls: string[][] = [];
-  const run = (args: string[]) => {
-    calls.push(args);
-    const path = pathOf(args);
-    if (path === "issues/5011/timeline" && args.includes("--slurp")) return JSON.stringify([firstPage, secondPage]);
-    if (path === "issues/5011/timeline" && args.includes("--paginate")) return `${JSON.stringify(firstPage)}\n${JSON.stringify(secondPage)}`;
-    if (path in answers) return JSON.stringify(answers[path]);
+  const run = (arguments_: string[]) => {
+    calls.push(arguments_);
+    const path = pathOf(arguments_);
+    if (path === "issues/5011/timeline" && arguments_.includes("--slurp")) return JSON.stringify([firstPage, secondPage]);
+    if (path === "issues/5011/timeline" && arguments_.includes("--paginate")) return `${JSON.stringify(firstPage)}\n${JSON.stringify(secondPage)}`;
+    if (Object.hasOwn(answers, path)) return JSON.stringify(answers[path]);
     throw Object.assign(new Error("Command failed: gh api"), { status: 1, stderr: "gh: Not Found (HTTP 404)" });
   };
   assert.deepEqual(read([5011], run)[0]?.closedByPullRequestsReferences, [{ number: 412, headRefName: "agent/a-fix-5011", title: "the fix" }], "the cross-reference on the second page is found, not refused as invalid JSON");
-  assert.ok(calls.some((args) => args.includes("--slurp")), "the timeline is asked for with --slurp");
+  assert.ok(calls.some((arguments_) => arguments_.includes("--slurp")), "the timeline is asked for with --slurp");
 });
 
 test("#948 (2, 3) an answer that is not JSON THROWS, saying so, on the issue read and on the timeline read", () => {
   assert.throws(() => read([5011], () => "garbage"), /^Error: its answer was not JSON/);
   const answers = { "issues/5011": JSON.stringify(issue(5011, "closed", { labels: CLAIM })), "issues/5011/comments?per_page=100&page=1": "[]", "issues/5011/timeline": "<html>bad gateway</html>" } as Record<string, string>;
-  assert.throws(() => read([5011], (args) => answers[pathOf(args)]), /^Error: its answer was not JSON/);
+  assert.throws(() => read([5011], (arguments_) => answers[pathOf(arguments_)]), /^Error: its answer was not JSON/);
 });

@@ -8,23 +8,25 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { endFinishedReviewers } from "../wake/seat-reset.ts";
 import { agents } from "./reviewer-instance-fixture.ts";
+import type { TeardownRecord, TeardownSetup } from "./teardown.types.ts";
 
 const T0 = Date.UTC(2026, 8, 24, 12, 0, 0);
+const DEFAULT_LIVE: Record<string, string> = { "reviewer-9001": "idle" };
 
 /**
  * Runs the teardown over a fake herdr and registry: an instance ends when its pull request merges or closes.
  * A label that names a pull request is an instance, so its workspace is ended when that pull request is no longer open, and the standing panes are never ended.
  * A registry entry whose name is a standing pane's is refused, since it names no pull request an instance could own.
- * @param over the dependencies to replace, such as `prState` or `removeCheckout`
- * @param live the herdr workspaces, by label and agent status
+ * @param setup the dependencies to replace, such as `prState` or `removeCheckout`
+ * @param setup.live the herdr workspaces by label and agent status
  */
-function teardown(over: Record<string, unknown> = {}, live = { "reviewer-9001": "idle" } as Record<string, string>) {
+function teardown({ live = DEFAULT_LIVE, ...over }: TeardownSetup = {}) {
   const closed: string[] = [];
   const removed: string[] = [];
-  const records: { session: string; pr: number; state: string; workspace: string; checkout: string }[] = [];
+  const records: TeardownRecord[] = [];
   const warned: string[] = [];
-  const run = (args: string[]) => {
-    const said = args.join(" ");
+  const run = (arguments_: string[]) => {
+    const said = arguments_.join(" ");
     if (said.endsWith("workspace list")) {
       return JSON.stringify({ result: { workspaces: Object.entries(live).map(([label, agent_status], i) =>
         ({ label, agent_status, workspace_id: `wR${i}` })) } });
@@ -32,12 +34,12 @@ function teardown(over: Record<string, unknown> = {}, live = { "reviewer-9001": 
     if (said.includes("workspace close")) closed.push(said);
     return "{}";
   };
-  const deps = { registry: { "reviewer-9001": { spawnedAt: T0 } }, now: T0 + 3_600_000, run,
+  const dependencies = { registry: { "reviewer-9001": { spawnedAt: T0 } }, now: T0 + 3_600_000, run,
     prState: () => "closed" as string | null,
     removeCheckout: (session: string, pr: number) => { removed.push(`${session}:${pr}`); return null as string | null; },
-    record: (record: object) => records.push(record as (typeof records)[number]),
-    warn: (message: string) => warned.push(message), ...over };
-  const got = endFinishedReviewers(agents(live), deps as never);
+    record: (record: object) => { records.push(record as TeardownRecord); },
+    warn: (message: string) => { warned.push(message); }, ...over };
+  const got = endFinishedReviewers(agents(live), dependencies as never);
   return { got, closed, removed, records, warned };
 }
 
@@ -71,12 +73,12 @@ test("#2401 (7h): a tree that will NOT be removed leaves the instance REGISTERED
   assert.deepEqual([stuck.got.ended, stuck.records], [[], []]);
   assert.deepEqual(Object.keys(stuck.got.registry), ["reviewer-9001"]);
   assert.match(stuck.warned[0], /its checkout was not removed \(could not remove \/reviews\/reviewer-9001 \(locked\)\) -- retried next tick/);
-  const retry = teardown({}, {});
+  const retry = teardown({ live: {} });
   assert.deepEqual([retry.closed, retry.removed, retry.records[0].workspace], [[], ["reviewer-9001:9001"], "already gone"]);
 });
 
 test("#2401: a WORKING instance is left until it is between turns, and an unreadable state ends nothing, said", () => {
-  assert.deepEqual(teardown({}, { "reviewer-9001": "working" }).closed, []);
+  assert.deepEqual(teardown({ live: { "reviewer-9001": "working" } }).closed, []);
   const unread = teardown({ prState: () => null });
   assert.deepEqual([unread.got.ended, unread.closed], [[], []]);
   assert.match(unread.warned[0], /could not read PR #9001's state -- leaving "reviewer-9001" running/);
@@ -84,8 +86,8 @@ test("#2401: a WORKING instance is left until it is between turns, and an unread
 
 test("#2401: a workspace that will not close is left, said and retried -- no ledger line for an ending that did not happen", () => {
   const { got, records, warned } = teardown({
-    run: (args: string[]) => {
-      if (args.join(" ").endsWith("workspace list")) {
+    run: (arguments_: string[]) => {
+      if (arguments_.join(" ").endsWith("workspace list")) {
         return JSON.stringify({ result: { workspaces: [{ label: "reviewer-9001", workspace_id: "wR0", agent_status: "idle" }] } });
       }
       throw new Error("herdr: refused\nstack");
@@ -97,9 +99,8 @@ test("#2401: a workspace that will not close is left, said and retried -- no led
 
 test("#2401 (6): THE STANDING PANES ARE NEVER ENDED -- a merged PR 2, a merged PR 1 and a `reviewer` label "
   + "close nothing (cutover is `ceo`'s)", () => {
-  const { got, closed } = teardown({ registry: {} },
-    { reviewer: "idle", "reviewer-1": "idle", "reviewer-2": "idle" });
+  const { got, closed } = teardown({ registry: {}, live: { reviewer: "idle", "reviewer-1": "idle", "reviewer-2": "idle" } });
   assert.deepEqual([got.ended, closed], [[], []], "a standing pane's name is not an instance's");
-  const stray = teardown({ registry: { "reviewer-2": { spawnedAt: T0 } } }, { "reviewer-2": "idle" });
+  const stray = teardown({ registry: { "reviewer-2": { spawnedAt: T0 } }, live: { "reviewer-2": "idle" } });
   assert.deepEqual([stray.got.ended, stray.closed], [[], []]);
 });

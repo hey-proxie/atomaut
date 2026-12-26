@@ -5,10 +5,11 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { CHANGES_MAX, type RunChangesRead, runChangesRoute } from "./run-changes-route.ts";
+import { CHANGES_MAX, runChangesRoute } from "./run-changes-route.ts";
+import type { RunChangesRead } from "./run-changes-route.types.ts";
 
 const NOW = Date.UTC(2026, 11, 4, 18);
 const MINUTE = 60_000;
@@ -29,6 +30,8 @@ const ask = (since: string | null, { method = "GET", path = "/api/run-changes", 
   runChangesRoute({ now: () => NOW, queue: () => queue }, { method, path, query: new URLSearchParams(since === null ? {} : { since }) });
 
 const readSince = (minutes: number, queue: Queue = QUEUE): RunChangesRead => ask(String(NOW - minutes * MINUTE), { queue })![1] as RunChangesRead;
+
+const blocked = (at: number, misses?: string[]) => ({ attempts: 0, blocked: { fault: "acceptance", command: "c", reason: "r", at, ...(misses === undefined ? {} : { misses, body: "d" }) } });
 
 test("the news after since is answered oldest first with each run's key, a dismissed run's too, and nothing else of the log", () => {
   assert.deepEqual(readSince(20).changes.map(({ key, kind }) => `${key} ${kind}`), ["K-9 finished", "K-9 merged"]);
@@ -73,23 +76,22 @@ test("a board that serves no queue serves no changes", () => {
 });
 
 test("HEY-375: the send-backs since `since` are counted by kind, with the heads held back beside them, whether or not a run holds the pull request", () => {
-  const stateDir = tmpDir("run-changes-send-backs-");
-  mkdirSync(join(stateDir, "tickets"), { recursive: true });
-  const record = (kind: string, minutes: number, unnamed?: true) => JSON.stringify({ at: NOW - minutes * MINUTE, url: `https://github.com/o/r/pull/${minutes}`, head: "h", kind, unnamed });
-  writeFileSync(join(stateDir, "tickets", "send-backs.jsonl"), `${[record("code", 1), record("code", 2, true), record("paperwork", 3), record("held", 4), record("held", 90), "half a li"].join("\n")}\n`);
-  const [, read] = runChangesRoute({ now: () => NOW, queue: () => QUEUE, stateDir }, { method: "GET", path: "/api/run-changes", query: new URLSearchParams({ since: String(NOW - 30 * MINUTE) }) })!;
+  const stateDirectory = temporaryDirectory("run-changes-send-backs-");
+  mkdirSync(join(stateDirectory, "tickets"), { recursive: true });
+  const record = (kind: string, minutes: number, isUnnamed?: true) => JSON.stringify({ at: NOW - minutes * MINUTE, url: `https://github.com/o/r/pull/${minutes}`, head: "h", kind, unnamed: isUnnamed });
+  writeFileSync(join(stateDirectory, "tickets", "send-backs.jsonl"), `${[record("code", 1), record("code", 2, true), record("paperwork", 3), record("held", 4), record("held", 90), "half a li"].join("\n")}\n`);
+  const [, read] = runChangesRoute({ now: () => NOW, queue: () => QUEUE, stateDir: stateDirectory }, { method: "GET", path: "/api/run-changes", query: new URLSearchParams({ since: String(NOW - 30 * MINUTE) }) })!;
   assert.deepEqual((read as RunChangesRead).sendBacks, { code: 2, paperwork: 1, unnamed: 1, held: 1 });
 });
 
 test("HEY-393: the pull requests held for paperwork now are answered whatever `since` is, none for no record and null for one that cannot be read", () => {
-  const stateDir = tmpDir("run-changes-holds-");
-  mkdirSync(join(stateDir, "tickets"), { recursive: true });
-  const holds = () => (runChangesRoute({ now: () => NOW, queue: () => QUEUE, stateDir }, { method: "GET", path: "/api/run-changes", query: new URLSearchParams({ since: String(NOW) }) })![1] as RunChangesRead).paperworkHolds;
+  const stateDirectory = temporaryDirectory("run-changes-holds-");
+  mkdirSync(join(stateDirectory, "tickets"), { recursive: true });
+  const holds = () => (runChangesRoute({ now: () => NOW, queue: () => QUEUE, stateDir: stateDirectory }, { method: "GET", path: "/api/run-changes", query: new URLSearchParams({ since: String(NOW) }) })![1] as RunChangesRead).paperworkHolds;
   assert.deepEqual(holds(), []);
-  const blocked = (at: number, misses?: string[]) => ({ attempts: 0, blocked: { fault: "acceptance", command: "c", reason: "r", at, ...(misses === undefined ? {} : { misses, body: "d" }) } });
   const url = "https://github.com/o/r/pull/1";
   const reposts = { [`${url}@old`]: blocked(NOW - 9 * MINUTE, ["a"]), [`${url}@new`]: blocked(NOW - MINUTE, ["b"]), "https://github.com/o/r/pull/2@h": blocked(NOW) };
-  const file = join(stateDir, "tickets", "reviewers.json");
+  const file = join(stateDirectory, "tickets", "reviewers.json");
   writeFileSync(file, JSON.stringify({ heads: {}, started: [], resumed: [], reposts }));
   assert.deepEqual(holds(), [{ url, head: "new", misses: ["b"], since: NOW - MINUTE, body: "d" }]);
   writeFileSync(file, "{ half");

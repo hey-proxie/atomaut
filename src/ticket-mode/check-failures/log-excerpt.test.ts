@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { logExcerpt } from "./log-excerpt.ts";
 
+/** The escape character that colours a log line. */
+const ESCAPE = "\u{1B}";
 const stamped = (...lines: string[]): string => lines.map((line) => `2026-12-24T11:05:16.249Z ${line}`).join("\n");
 const excerpt = (log: string, chars = 2000): string => logExcerpt(log, { chars, patterns: [] });
 
@@ -20,15 +22,15 @@ test("a full report's headings give the test names, each with its error message'
 });
 
 test("rstest's FAIL lines give the file and test, with the lines that follow as the message", () => {
-  const said = excerpt(stamped("\u001b[31m FAIL \u001b[0m src/c.test.ts > outer > inner", "AssertionError: expected 1 to be 2", "    at src/c.test.ts:4:1", "the last reason", " FAIL  src/d.test.ts > other", "Error: nope"));
+  const said = excerpt(stamped(`${ESCAPE}[31m FAIL ${ESCAPE}[0m src/c.test.ts > outer > inner`, "AssertionError: expected 1 to be 2", "    at src/c.test.ts:4:1", "the last reason", " FAIL  src/d.test.ts > other", "Error: nope"));
   assert.match(said, /- src\/c\.test\.ts > outer > inner\n- src\/d\.test\.ts > other\n/);
   assert.match(said, /AssertionError: expected 1 to be 2\n {2}the last reason/);
-  assert.doesNotMatch(said, /\bat src|\u001b/);
+  assert.doesNotMatch(said, /\bat src|\u{1b}/u);
 });
 
 test("a run whose tests all passed, red for what a test file left behind, names that file before anything else", () => {
   const said = excerpt(stamped("private-tmp: 1 test file(s) left something in their private TMPDIR (removed with the run):", "  src/a.test.ts left 1 in its TMPDIR: made-aLgV23; made-aLgV23: directory of 1 entry",
-    "Error during global teardown: Error: private-tmp: 1 test file(s) left something in their private TMPDIR", "    at finishRun (src/test-host/private-tmp.ts:116:51)", "##[error]Process completed with exit code 1."));
+    "Error during global teardown: Error: private-tmp: 1 test file(s) left something in their private TMPDIR", "    at finishRun (src/test-host/private-temporary.ts:116:51)", "##[error]Process completed with exit code 1."));
   assert.match(said, /^private-tmp: 1 test file\(s\) left something.*\n {2}src\/a\.test\.ts left 1 in its TMPDIR: made-aLgV23/);
 });
 

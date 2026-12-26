@@ -5,19 +5,17 @@
  * No session may keep its own cron that wakes a model: a session that can wake itself will, and nothing in the repository would see it.
  */
 import { homeHostConfig } from "./host/host-config.ts";
-import { carriedKeys, digestDue, digestPathFrom, flushOrders, namesRedMain, readDigest, ridingDigest, routeOrders, settleRidden } from "./routes/triage-route.ts";
+import { carriedKeys, isDigestDue, digestPathFrom, flushOrders, isRedMainOrder, readDigest, ridingDigest, routeOrders, settleRidden } from "./routes/triage-route.ts";
 import { pathToFileURL } from "node:url";
 import { readFileSync, writeFileSync, mkdirSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { refuseUnknownFlags, flagValue } from "./lib/cli-flags.ts";
-import { haikuDefaultOn, type Routed } from "./routes/engineer-route.ts";
 import { decisionLogPathFrom, decisionSwitchesPath } from "./decisions/decision-provider.ts";
 import { JUDGMENT_CAUSES } from "./failures/cause-declaration.ts";
 import { readReviewerRegistry } from "./work-gate/causes/org-health-reviewer-auth.ts";
 import { REPO } from "./project/project-identity.ts";
 import { roleBriefPath } from "./project/project-roles.ts";
 import { serveOrdersByRun } from "./readings/serve-by-run.ts";
-import type { AccountLimit } from "./accounts/account-limit.ts";
 import { createOrchestratorOneShot } from "./sessions/orchestrator-one-shot.ts";
 import { createCeoOneShot } from "./sessions/ceo-one-shot.ts";
 import { spawnMemoryGate } from "./host/spawn-memory-floor.ts";
@@ -25,19 +23,22 @@ import { readAgents, firstLine } from "./agents/herdr-agents.ts";
 import { drainNow, escalationMemory, exitCannotAsk, keptClaimsPath, memoised, performReleases, poolEligibility, poolEngineerReason, printCycles, pruneGoneKeptClaims, readKeptClaims, settleEndedOrders, withCiFailureClass, withReviewDepth, writeKeptClaims } from "./wake/ci-class-and-spares.ts";
 import { MAX_DELIVERIES, registerSpawn, settleAbsentInstance } from "./wake/fyi-delivery-and-limits.ts";
 import { claimOrdersIn, claimOrdersPath, deferralAges, escalateStuck, orderClockIn, readDeferralHistory, readHostLoad, readLedgerDeliveries, readTextOrNull, refusalReport, startBudgetDeferrals } from "./wake/merge-queue-wait.ts";
-import { START_BUDGET_MS, reviewerAppOf, rosterFrom, type ReviewerEntry } from "./wake/pull-request-spawn-orders.ts";
+import { START_BUDGET_MS, reviewerAppOf, rosterFrom } from "./wake/pull-request-spawn-orders.ts";
 import { EXIT, defaultGh, defaultRun, guardedGh, limitMenuTick, allowanceRefusal } from "./wake/exit-and-limits.ts";
 import { HOME_SETTINGS } from "./project/project-config.ts";
 import { HOST_REPOS, backlogReport, deliver, dropExpiredFyis, foldFyis, handoffBacklog, retireRiddenFyis, ridingGateOrders, staleReport, trackerRepositoryOf } from "./wake/fyi-queue.ts";
-import { layoutUnder, readRowForTier, rebuildCheckOn, routesForStarts, sayClaimRefusal, sayToolchainRefusal, spawnClaimability, spawnClaimer, type RouteKey, withOneShotLanes, worktreeToolchainReason } from "./wake/release-line-and-seats.ts";
+import { layoutUnder, readRowForTier, routesForStarts, sayClaimRefusal, sayToolchainRefusal, spawnClaimability, spawnClaimer, withOneShotLanes, worktreeToolchainReason, isRebuildCheckOn } from "./wake/release-line-and-seats.ts";
 import { RESET, VOIDED, deliveryCounts, handoffQueuePath, isLeadSeat, ledgerPathFrom, nothingToDeliver, parseOrders, readHandoffs, undelivered } from "./wake/seat-reset.ts";
 import { WAKE_TTL_MS, deliverHandoffs, dropUnknownHandoffs, endedRuns, holderOf, ledgerLine, readLedger, sparePathsFrom } from "./wake/session-endings.ts";
 import { refreshLiveReviewerTokens, registerReviewer, reviewerPathsFrom, reviewerTokenMinter } from "./wake/reviewer-tokens-and-checkouts.ts";
-import { claimOrdersText, escalatedRoutes, instanceRefused, performEscalations } from "./wake/haiku-escalation.ts";
+import { claimOrdersText, escalatedRoutes, performEscalations, isInstanceRefused } from "./wake/haiku-escalation.ts";
 import { orderStallOrdersNow, panePromptOrdersNow } from "./wake/org-health-tick-readings.ts";
-export { escalatedRoutes, escalationsNow, instanceRefused, performEscalations } from "./wake/haiku-escalation.ts";
-export type { EscalationDeps, HaikuDefaultEvidence } from "./wake/haiku-escalation.ts";
+import type { DeliverOptions, DeliverNowInput, DeliverySpawningWiring, ClaimerInput, EscalationInput, FinishTickInput, LogLine, OrderSendOptions, QueuedWorkScope, ReadyOrdersInput, ReadStdin, RelaneFacts, RoutedTodoInput, RouteTickInput, TickFiles, TickWiring } from "./wake.types.ts";
+import { isHaikuDefaultOn } from "./routes/engineer-route.ts";
+import type { ReviewerEntry } from "./ticket-mode/reviewer-gate/reviewer-invocation.types.ts";
+export { escalatedRoutes, escalationsNow, performEscalations, isInstanceRefused } from "./wake/haiku-escalation.ts";
 export { orderStallOrdersNow, panePromptOrdersNow, PROMPT_SCREENS, promptOnScreen, readPromptPanes } from "./wake/org-health-tick-readings.ts";
+export type { EscalationDependencies, HaikuDefaultEvidence } from "./wake/haiku-escalation.types.ts";
 
 /**
  * The tick is a script, not a model turn, so a model is woken only with its answer already in its prompt.
@@ -62,7 +63,7 @@ export { orderStallOrdersNow, panePromptOrdersNow, PROMPT_SCREENS, promptOnScree
  * What the provider is told about an order beside its cause is asked of every gate order, not of the candidates, so a red main whose order went out minutes ago still reads red.
  * `stdin` reads the orders the gate printed.
  */
-export async function main(stdin: () => string = () => readFileSync(0, "utf8")) {
+export async function main(stdin: ReadStdin = () => readFileSync(0, "utf8")) {
   const paths = startTick(process.argv);
   const input = readTickInput(paths, stdin);
   const gate = performGateActions(paths, input);
@@ -74,17 +75,14 @@ export async function main(stdin: () => string = () => readFileSync(0, "utf8")) 
   deliverAndFinish({ paths, gate, handoffs, routed, ready });
 }
 
-type TickPaths = ReturnType<typeof startTick>;
-type GateTick = ReturnType<typeof performGateActions>;
-type QueuedTick = ReturnType<typeof queuedWorkOf>;
-type WithStalls = ReturnType<typeof withStallOrders>;
-type HandoffsTick = ReturnType<typeof deliverHandoffsNow>;
-type RoutedTick = Awaited<ReturnType<typeof routeTick>>;
-type ReadyTick = Awaited<ReturnType<typeof readyOrders>>;
-type ReviewerTick = ReturnType<typeof reviewerTokensOf>;
-type EscalationSeams = { run: (args: string[]) => string; ask: NonNullable<Parameters<typeof escalateStuck>[2]>["ask"]; };
-type DeliverOptions = NonNullable<Parameters<typeof deliver>[2]>;
-type TickWiring = { paths: TickPaths; gate: GateTick; handoffs: HandoffsTick; routed: RoutedTick; ready: ReadyTick; reviewer: ReviewerTick; };
+export type TickPaths = ReturnType<typeof startTick>;
+export type GateTick = ReturnType<typeof performGateActions>;
+export type QueuedTick = ReturnType<typeof queuedWorkOf>;
+export type WithStalls = ReturnType<typeof withStallOrders>;
+export type HandoffsTick = ReturnType<typeof deliverHandoffsNow>;
+export type RoutedTick = Awaited<ReturnType<typeof routeTick>>;
+export type ReadyTick = Awaited<ReturnType<typeof readyOrders>>;
+export type ReviewerTick = ReturnType<typeof reviewerTokensOf>;
 
 function startTick(argv: string[]) {
   refuseUnknownTickFlags();
@@ -102,8 +100,9 @@ function refuseUnknownTickFlags(): void {
   });
 }
 
-function readTickInput({ ledgerPath, queuePath, hostLayout }: TickPaths, stdin: () => string) {
-  for (const line of pruneGoneKeptClaims(keptClaimsPath(ledgerPath), { primary: hostLayout.primary })) process.stdout.write(`${line}\n`);
+function readTickInput({ ledgerPath, queuePath, hostLayout }: TickPaths, stdin: ReadStdin) {
+  const pruned = pruneGoneKeptClaims(keptClaimsPath(ledgerPath), { primary: hostLayout.primary });
+  for (const line of pruned) process.stdout.write(`${line}\n`);
   const gateOrders = parseOrders(stdin());
   const handoffs = readHandoffs(queuePath);
   const early = foldFyis(handoffs);
@@ -118,7 +117,7 @@ function performGateActions({ ledgerPath, hostLayout }: TickPaths, { gateOrders,
   const { orders, failed: releasesNotDone, goneSeats: released } = performReleases(gateOrders, agents, { ledgerPath, hostLayout });
   const accountPause = limitMenuTick(agents);
   const escalated = performEscalations(agents.map((a) => a.label), { run: defaultRun, gh: defaultGh, post: guardedGh, ledgerPath, worktreesDir: hostLayout.worktreesDir, launch: hostLayout,
-    haikuDefault: { on: haikuDefaultOn({ switchesPath: decisionSwitchesPath(HOME_SETTINGS) }), refused: (label) => instanceRefused(label) }, accountPause });
+    haikuDefault: { on: isHaikuDefaultOn({ switchesPath: decisionSwitchesPath(HOME_SETTINGS) }), refused: (label) => isInstanceRefused(label) }, accountPause });
   for (const line of escalated.lines) process.stdout.write(`${line}\n`);
   return { agents, orders, releasesNotDone, released, accountPause, escalated };
 }
@@ -127,7 +126,7 @@ function withStallOrders({ ledgerPath }: TickPaths, { orders }: GateTick, { back
   return [...orders, ...orderStallOrdersNow({ ledgerPath, emitted: new Set(orders.map((o) => o.causeKey)), backlog }), ...panePromptOrdersNow({ ledgerPath })];
 }
 
-function deliverHandoffsNow({ paths, agents, queued, gate }: { paths: TickPaths; agents: GateTick["agents"]; queued: QueuedTick; gate: GateTick; }) {
+function deliverHandoffsNow({ paths, agents, queued, gate }: DeliverNowInput) {
   const unavailable = memoised(allowanceRefusal(gate.accountPause));
   const clock = orderClockIn(join(dirname(paths.ledgerPath), "last-order"));
   const handed = deliverHandoffs(queued.waiting, { agents, roster: paths.roster }, { queuePath: paths.queuePath, unavailable, clock, goneSeats: gate.released });
@@ -136,20 +135,20 @@ function deliverHandoffsNow({ paths, agents, queued, gate }: { paths: TickPaths;
   return { handed, free, unavailable, clock };
 }
 
-async function routeTick({ paths, digestFile, fyis, withStalls, ordersCount }: { paths: TickPaths; digestFile: string; fyis: QueuedTick["fyis"]; withStalls: WithStalls; ordersCount: number; }) {
+async function routeTick({ paths, digestFile, fyis, withStalls, ordersCount }: RouteTickInput) {
   const delivered = readLedger(paths.ledgerPath, { read: readFileSync, now: Date.now(), judgment: new Set(JUDGMENT_CAUSES) });
   const voided = recentlyVoidedKeys(paths.ledgerPath, Date.now() - WAKE_TTL_MS);
   mkdirSync(dirname(paths.ledgerPath), { recursive: true });
   const routed = await routedTodo({
     candidates: undelivered(withStalls, delivered).map((o) => (voided.has(o.causeKey) ? { ...o, resume: true } : o)),
     own: new Set(withStalls.slice(ordersCount).map((o) => o.causeKey)), heldFyis: fyis.held, digestFile,
-    facts: { mainRed: withStalls.some(namesRedMain), deliveries: readLedgerDeliveries(paths.ledgerPath) },
+    facts: { mainRed: withStalls.some(isRedMainOrder), deliveries: readLedgerDeliveries(paths.ledgerPath) },
   });
   markEndedRuns(withStalls.map((o) => o.causeKey), paths.emittedPath, paths.ledgerPath);
   return { todo: routed.todo, record: deliveryRecorder({ ...paths, digestFile, rides: routed.rides, digestRides: routed.digestRides }) };
 }
 
-async function readyOrders({ paths, todo, accountPause }: { paths: TickPaths; todo: RoutedTick["todo"]; accountPause: GateTick["accountPause"]; }) {
+async function readyOrders({ paths, todo, accountPause }: ReadyOrdersInput) {
   const { ledgerPath } = paths;
   const spares = sparePathsFrom(ledgerPath);
   const drained = drainNow(spares.cycles);
@@ -193,9 +192,7 @@ function deliveryTools(wiring: TickWiring): Partial<DeliverOptions> {
   };
 }
 
-export function deliverySpawning(wiring: {
-  paths: Pick<TickPaths, "ledgerPath">; ready: Pick<ReadyTick, "spares" | "drained">; handoffs: Pick<HandoffsTick, "unavailable">;
-}): Partial<DeliverOptions> {
+export function deliverySpawning(wiring: DeliverySpawningWiring): Partial<DeliverOptions> {
   return {
     claimOrders: claimOrdersIn(claimOrdersPath(wiring.paths.ledgerPath)), counts: deliveryCounts(wiring.paths.ledgerPath),
     ineligibleReason: poolEngineerReason(poolEligibility(wiring.ready.spares, wiring.ready.drained), wiring.handoffs.unavailable),
@@ -206,7 +203,7 @@ export function deliverySpawning(wiring: {
 
 function deliveryRuntime(): Partial<DeliverOptions> {
   return {
-    toolchain: rebuildCheckOn() ? { reason: (tree, install) => worktreeToolchainReason(tree, { install }), refused: sayToolchainRefusal() } : undefined,
+    toolchain: isRebuildCheckOn() ? { reason: (tree, install) => worktreeToolchainReason(tree, { install }), refused: sayToolchainRefusal() } : undefined,
     oneShot: createOrchestratorOneShot({ readRow: readRowForTier }), ceoOneShot: createCeoOneShot({ readRow: readRowForTier }),
     memory: spawnMemoryGate(), hostLoad: readHostLoad,
   };
@@ -238,7 +235,7 @@ function deliveryRecorder({ ledgerPath, queuePath, digestFile, rides, digestRide
   ledgerPath: string; queuePath: string; digestFile: string;
   rides: Awaited<ReturnType<typeof routedTodo>>["rides"]; digestRides: Awaited<ReturnType<typeof routedTodo>>["digestRides"];
 }) {
-  return (key: string, { recipient, noClear = false, at = Date.now() }: { recipient?: string; noClear?: boolean; at?: number; } = {}) => {
+  return (key: string, { recipient, noClear = false, at = Date.now() }: OrderSendOptions = {}) => {
     writeFileSync(ledgerPath, ledgerLine(at, key, { recipient, noClear }), { flag: "a" });
     retireRiddenFyis(rides.get(key), recipient, { queuePath });
     if (recipient === undefined) {
@@ -261,7 +258,7 @@ function deliveryRecorder({ ledgerPath, queuePath, digestFile, rides, digestRide
  * @param given.accountPause the account's pause, or null when none holds
  */
 function queuedWorkOf(handoffs: ReturnType<typeof readHandoffs>, agents: NonNullable<ReturnType<typeof readAgents>>,
-  { roster, ledgerPath, queuePath, accountPause }: { roster: string[]; ledgerPath: string; queuePath: string; accountPause: AccountLimit | null; }) {
+  { roster, ledgerPath, queuePath, accountPause }: QueuedWorkScope) {
   const endedSettled = settleEndedOrders(handoffs, agents, { queuePath, ledgerPath });
   const unknownDropped = dropUnknownHandoffs(endedSettled, { agents, roster, isLead: isLeadSeat, holder: holderOf, post: guardedGh, queuePath, paused: accountPause !== null });
   for (const line of unknownDropped.lines) process.stderr.write(line);
@@ -283,11 +280,13 @@ function queuedWorkOf(handoffs: ReturnType<typeof readHandoffs>, agents: NonNull
  * @param paths.ledgerPath the delivery ledger's path
  * @param paths.digestFile the held digest's path
  */
-function exitIfNothingToDeliver(gateOrders: ReturnType<typeof parseOrders>, early: ReturnType<typeof foldFyis>, { ledgerPath, digestFile }: { ledgerPath: string; digestFile: string; }) {
-  if (nothingToDeliver(gateOrders, [...early.deliver, ...early.expired]) && !digestDue(readDigest(digestFile), Date.now())) {
-    deferralAges(`${dirname(ledgerPath)}/wake-deferred`, { keys: [], now: Date.now() }, { ledgerPath });
-    process.exit(EXIT.QUIET);
+function exitIfNothingToDeliver(gateOrders: ReturnType<typeof parseOrders>, early: ReturnType<typeof foldFyis>, { ledgerPath, digestFile }: TickFiles) {
+  if (!nothingToDeliver(gateOrders, [...early.deliver, ...early.expired]) || isDigestDue(readDigest(digestFile), Date.now())) {
+    return;
   }
+
+  deferralAges(`${dirname(ledgerPath)}/wake-deferred`, { keys: [], now: Date.now() }, { ledgerPath });
+  process.exit(EXIT.QUIET);
 }
 
 /**
@@ -334,10 +333,7 @@ function readRoleBrief(session: string): string | null {
  * @param tick.settled the orders settled as their seat ended
  * @param tick.seams how an escalation reaches `gh` and asks the session; the real ones when not given
  */
-export function finishTick({ handed, sent, gateRefused, stuck, outaged, ledgerPath, unavailable, settled = [], seams }: {
-        handed: ReturnType<typeof deliverHandoffs>; sent: string[]; gateRefused: string[]; stuck: string[];
-        outaged: string[]; ledgerPath: string; unavailable: (label: string) => string | null; settled?: string[]; seams?: EscalationSeams;
-    }): never {
+export function finishTick({ handed, sent, gateRefused, stuck, outaged, ledgerPath, unavailable, settled = [], seams }: FinishTickInput): never {
   reportWoken(handed, sent, settled);
   escalateStuckCauses(stuck, { ledgerPath, unavailable, seams });
   exitIfStuck(stuck);
@@ -350,27 +346,31 @@ function reportWoken(handed: ReturnType<typeof deliverHandoffs>, sent: string[],
   for (const line of [...(handed.settled ?? []), ...settled]) process.stderr.write(`${line}\n`);
 }
 
-function escalateStuckCauses(stuck: string[], { ledgerPath, unavailable, seams }: { ledgerPath: string; unavailable: (label: string) => string | null; seams?: EscalationSeams }): void {
+function escalateStuckCauses(stuck: string[], { ledgerPath, unavailable, seams }: EscalationInput): void {
   for (const line of stuck) process.stderr.write(`STUCK ${line}\n`);
-  escalateStuck(stuck, seams?.run, { ...escalationMemory(ledgerPath, unavailable), ...(seams && { ask: seams.ask }) });
+  escalateStuck(stuck, { run: seams?.run, ...escalationMemory(ledgerPath, unavailable), ...(seams && { ask: seams.ask }) });
 }
 
 function exitIfStuck(stuck: string[]): void {
-  if (stuck.length > 0) {
-    process.stderr.write(`${stuck.length} cause(s) have been offered ${MAX_DELIVERIES}+ times and are `
-      + "still true. They are NOT being retried: something about the row, the prompt or the session is "
-      + "wrong, and another delivery would only make the log busier.\n");
-    process.exit(EXIT.ATTENTION);
+  if (stuck.length === 0) {
+    return;
   }
+
+  process.stderr.write(`${stuck.length} cause(s) have been offered ${MAX_DELIVERIES}+ times and are `
+    + "still true. They are NOT being retried: something about the row, the prompt or the session is "
+    + "wrong, and another delivery would only make the log busier.\n");
+  process.exit(EXIT.ATTENTION);
 }
 
 function exitIfOutaged(outaged: string[]): void {
-  if (outaged.length > 0) {
-    process.stderr.write(`OUTAGE: ${outaged.length} cause(s) reached the delivery cap while this tick's `
-      + `own GitHub reads were refused -- ONE shared outage, not ${outaged.length} stuck rows: `
-      + `${outaged.join(", ")}.\n`);
-    process.exit(EXIT.ATTENTION);
+  if (outaged.length === 0) {
+    return;
   }
+
+  process.stderr.write(`OUTAGE: ${outaged.length} cause(s) reached the delivery cap while this tick's `
+    + `own GitHub reads were refused -- ONE shared outage, not ${outaged.length} stuck rows: `
+    + `${outaged.join(", ")}.\n`);
+  process.exit(EXIT.ATTENTION);
 }
 
 function exitWithRefusals(refused: string[], ledgerPath: string): never {
@@ -397,11 +397,11 @@ function reportRefusals(refused: string[], ledgerPath: string) {
  * @param ledgerPath the delivery ledger's path
  * @param log writes the line that says the record is unreadable
  */
-export function relaneFacts(ledgerPath: string, log: (line: string) => void = (line) => process.stderr.write(line)): { deferredSince: Map<string, number>; now: number; } | undefined {
+export function relaneFacts(ledgerPath: string, log: LogLine = (line) => process.stderr.write(line)): RelaneFacts | undefined {
   try {
     return { deferredSince: readDeferralHistory(`${dirname(ledgerPath)}/wake-deferred`), now: Date.now() };
-  } catch (err) {
-    log(`wake: re-laning UNKNOWN -- ${String((err as any)?.message ?? err).split("\n")[0].slice(0, 160)}; nothing is re-laned this tick.\n`);
+  } catch (error) {
+    log(`wake: re-laning UNKNOWN -- ${String((error as any)?.message ?? error).split("\n", 1)[0].slice(0, 160)}; nothing is re-laned this tick.\n`);
     return undefined;
   }
 }
@@ -415,7 +415,7 @@ export function relaneFacts(ledgerPath: string, log: (line: string) => void = (l
  * @param given.routes the route each row starts on
  * @param given.exec how the claim runs `git` and `row-claim`; the real one when not given
  */
-export function claimerFor({ spares, ledgerPath, hostLayout, routes, exec }: { spares: ReturnType<typeof sparePathsFrom>; ledgerPath: string; hostLayout: TickPaths["hostLayout"]; routes: ReadonlyMap<RouteKey, Routed>; exec?: NonNullable<Parameters<typeof spawnClaimer>[0]>["exec"]; }) {
+export function claimerFor({ spares, ledgerPath, hostLayout, routes, exec }: ClaimerInput) {
   const keptPath = keptClaimsPath(ledgerPath);
   return spawnClaimer({ ...hostLayout, routes, ...(exec && { exec }), settle: (role) => { settleAbsentInstance(spares, role); },
     kept: (row) => readKeptClaims(keptPath)[row] ?? null,
@@ -442,8 +442,8 @@ export function recentlyVoidedKeys(ledgerPath: string, since: number): Set<strin
 function hostOrEmpty(): Parameters<typeof routeOrders>[1]["host"] {
   try {
     return homeHostConfig();
-  } catch (err) {
-    process.stderr.write(`triage: the host declaration could not be read, so no provider is asked and every order is delivered as before (${firstLine(err)})\n`);
+  } catch (error) {
+    process.stderr.write(`triage: the host declaration could not be read, so no provider is asked and every order is delivered as before (${firstLine(error)})\n`);
     return {};
   }
 }
@@ -459,10 +459,7 @@ function hostOrEmpty(): Parameters<typeof routeOrders>[1]["host"] {
  * @param given.digestFile the held digest's path
  * @param given.facts what the provider is told about each order
  */
-async function routedTodo({ candidates, own, heldFyis, digestFile, facts }: {
-  candidates: { session: string; causeKey: string; prompt: string; resume?: boolean }[]; own: ReadonlySet<string>; heldFyis: Parameters<typeof ridingGateOrders>[1]; digestFile: string;
-  facts: Parameters<typeof routeOrders>[1]["facts"];
-}) {
+async function routedTodo({ candidates, own, heldFyis, digestFile, facts }: RoutedTodoInput) {
   const routed = await routeOrders(candidates, { host: hostOrEmpty(), digestPath: digestFile, exclude: own, facts });
   const { orders, rides } = ridingGateOrders(routed.deliver, heldFyis);
   const now = Date.now();

@@ -16,7 +16,9 @@ import { fileURLToPath } from "node:url";
 import { main } from "../../scripts/check-changed.ts";
 import { lintCacheFile, lintCacheKey } from "../../scripts/lint-cache.ts";
 import { KEPT_LINT_SEEDS, publishCaches, seedCaches, standInGitCommonDirectory, TSC_CACHE } from "../../scripts/warm-caches.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { compareCodeUnits } from "../work-gate/code-unit-order.ts";
+import type { CloneProject, PackageManifestScripts } from "./check-changed-warm-caches.types.ts";
 
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
 const SEEDS = join("node_modules", ".cache", "check-seed");
@@ -63,21 +65,29 @@ test("the lint seeds of the newest keys are kept, another run's half-written one
   };
   write(seeds, { "eslint-0123.99.tmp": "half" });
   const published = Array.from({ length: KEPT_LINT_SEEDS + 2 }, (_, version) => publish(version + 1));
-  assert.deepEqual(readdirSync(seeds).sort(), ["eslint-0123.99.tmp", ...published.slice(-KEPT_LINT_SEEDS)].sort());
+  assert.deepEqual(readdirSync(seeds).toSorted(compareCodeUnits), ["eslint-0123.99.tmp", ...published.slice(-KEPT_LINT_SEEDS)].toSorted(compareCodeUnits));
   const linked = project.worktree();
   write(linked, { "pnpm-lock.yaml": "another\n" });
   seedCaches(linked, () => {});
-  assert.equal(existsSync(lintCacheFile(linked, lintCacheKey(linked))), false);
+  const cacheFile = lintCacheFile(linked, lintCacheKey(linked));
+  assert.equal(existsSync(cacheFile), false);
 });
+
+/**
+ * A typecheck stage that fails, after it has written the build info it would publish.
+ * @param root the checkout the stage runs in
+ */
+const failingExecute = async (root: string) => {
+  write(root, { [TSC_CACHE]: "broken" });
+  return { stages: [{ name: "typecheck", status: 1, ms: 0 }], wallMs: 0 };
+};
+
+/** A plan for a change that selects no test and lints no file. */
+const emptyPlan = () => ({ base: "0".repeat(40), changed: [], lint: { kind: "files" as const, files: [] }, tests: { kind: "selected" as const, tests: [], unreached: [] }, suite: 0 });
 
 test("check:changed publishes nothing from a typecheck that failed", async () => {
   const project = clone({ "package.json": "{}" });
-  const execute = async (root: string) => {
-    write(root, { [TSC_CACHE]: "broken" });
-    return { stages: [{ name: "typecheck", status: 1, ms: 0 }], wallMs: 0 };
-  };
-  const plan = () => ({ base: "0".repeat(40), changed: [], lint: { kind: "files" as const, files: [] }, tests: { kind: "selected" as const, tests: [], unreached: [] }, suite: 0 });
-  assert.equal(await main([], project.main, { acts: { plan, tree: () => "a-tree", execute, seed: seedCaches, publish: publishCaches } }), 1);
+  assert.equal(await main([], project.main, { acts: { plan: emptyPlan, tree: () => "a-tree", execute: failingExecute, seed: seedCaches, publish: publishCaches } }), 1);
   assert.equal(existsSync(join(project.main, SEEDS, "typecheck.tsbuildinfo")), false);
 });
 
@@ -88,11 +98,12 @@ test("a seeded lint cache names the files of the checkout that takes it, not of 
   publishCaches(project.main, { typecheck: false, wholeTreeLint: true }, () => {});
   const linked = project.worktree();
   seedCaches(linked, () => {});
-  assert.deepEqual(JSON.parse(readFileSync(lintCacheFile(linked, lintCacheKey(linked)), "utf8")), { [join(linked, "src", "a.js")]: 1 });
+  const cacheFile = lintCacheFile(linked, lintCacheKey(linked));
+  assert.deepEqual(JSON.parse(readFileSync(cacheFile, "utf8")), { [join(linked, "src", "a.js")]: 1 });
 });
 
 test("the seeded build info is the one `npm run typecheck` writes", () => {
-  const scripts = (JSON.parse(readFileSync(join(REPO, "package.json"), "utf8")) as { scripts: Record<string, string> }).scripts;
+  const scripts = (JSON.parse(readFileSync(join(REPO, "package.json"), "utf8")) as PackageManifestScripts).scripts;
   assert.ok(scripts.typecheck.endsWith(`--tsBuildInfoFile ${TSC_CACHE}`), scripts.typecheck);
 });
 
@@ -111,8 +122,8 @@ function assertNoMainClone(answer: string | null): void {
 /**
  * A clone holding `files`, and a function that adds a linked worktree of it, each with `installed` under its own `node_modules`. No repository is made: git's one answer is stood in for.
  */
-function clone(files: Record<string, string>, installed: Record<string, string> = {}): { main: string; worktree: () => string } {
-  const scratch = realpathSync(tmpDir("warm-caches-"));
+function clone(files: Record<string, string>, installed: Record<string, string> = {}): CloneProject {
+  const scratch = realpathSync(temporaryDirectory("warm-caches-"));
   const root = join(scratch, "main");
   write(root, { ...files, ...installed });
   const linked = join(scratch, "linked");

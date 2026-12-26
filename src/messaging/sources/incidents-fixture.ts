@@ -16,14 +16,21 @@ export const HOUR = 60 * MINUTE;
 export const NOW = Date.parse("2026-10-02T12:00:00Z");
 export const iso = (ms: number) => new Date(ms).toISOString();
 
+import type { NextNumber } from "./incidents-fixture.types.ts";
+
 const scratch = mkdtempSync(join(tmpdir(), "messaging-incidents-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
-let ledgers = 0;
+/** Counts up from one, for the file name of each scratch ledger. */
+function countingFromOne(): NextNumber {
+  let count = 0;
+  return () => { count += 1; return count; };
+}
+const nextLedgerNumber = countingFromOne();
 
 export function messenger() {
   let at = NOW;
   const provider = createFakeProvider();
-  const ledger = createLedger({ path: join(scratch, `ledger-${ledgers += 1}.jsonl`), now: () => at });
+  const ledger = createLedger({ path: join(scratch, `ledger-${nextLedgerNumber()}.jsonl`), now: () => at });
   const core = createMessenger({ provider, ledger, now: () => at });
   return { provider, set: (ms: number) => { at = ms; }, tick: (events: unknown[]) => core.tick(events) };
 }

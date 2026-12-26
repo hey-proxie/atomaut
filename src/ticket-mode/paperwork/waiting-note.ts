@@ -13,19 +13,13 @@ import type { PoolContext } from "../pool/pool-context.ts";
 import { log, messageOf, runPlace } from "../pool/pool-state.ts";
 import { paperworkHoldOf, rememberReviewers } from "../pool-reviewers/reviewer-start-attempts.ts";
 import { sendToAgentAsync } from "../pool-resume/pool-resume.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { Blocked } from "../reviewer-port/reviewer-port.ts";
 import { acceptanceRoundLine } from "../review-blocks/block.ts";
-import { readTold, recordTold, setDigest, takeBackTold, type Told, type ToldSet, wasToldSet } from "./told.ts";
+import { readTold, recordTold, setDigest, takeBackTold, wasToldSet } from "./told.ts";
+import type { Told, ToldSet } from "./told.types.ts";
+import type { Due, PullHeadQuery, RecordWrite, TellOutcome, UntoldHoldQuery, WaitingRead } from "./waiting-note.types.ts";
 
 /** How long the board waits for herdr's listing of the agents, in ms. */
 const HERDR_LIST_MS = 30_000;
-
-/** A set of gaps the worker is still to be told. */
-type Due = ToldSet & Readonly<{ blocked: Blocked }>;
-
-/** The read of one waiting run's pull requests. `isStillWaiting` answers whether the run that was read still waits. */
-export type WaitingRead = Readonly<{ ctx: PoolContext; entry: Entry; reads: ReadonlyMap<string, PullFeedback>; isStillWaiting: () => boolean }>;
 
 /**
  * Tells the worker, with one prompt, of every gap set on the run's own open pull requests that it was not yet told, when its session is still idle.
@@ -37,34 +31,36 @@ export async function tellPaperworkHold(read: WaitingRead): Promise<void> {
   await tell(read, due);
 }
 
-async function dueHolds({ ctx, entry, reads }: WaitingRead): Promise<Due[]> {
-  const told = toldOrSay(ctx);
+async function dueHolds({ context, entry, reads }: WaitingRead): Promise<Due[]> {
+  const told = toldOrSay(context);
   if (told === null) return [];
   const due: Due[] = [];
   for (const { url } of openPulls(entry)) {
-    due.push(...(await dueAt({ ctx, told, url, head: await headOf(ctx, url, reads.get(url)) })));
+    const head = await headOf(context, url, reads.get(url));
+    due.push(...(await dueAt({ context, told, url, head })));
   }
   return due;
 }
 
 /**
  * The head of an open pull request of the run's own: as this pass read it, or, for one the watch does not read, such as the pull request of a review round that the run did not open, asked of the host when a hold is recorded for it.
- * @param ctx the pool
+ * @param context the pool
  * @param url the pull request
  * @param read what this pass read of it, if it did
  */
-async function headOf(ctx: PoolContext, url: string, read: PullFeedback | undefined): Promise<string | undefined> {
+async function headOf(context: PoolContext, url: string, read: PullFeedback | undefined): Promise<string | undefined> {
   if (read !== undefined) return openHead(read);
-  if (!isHeldAtSomeHead(ctx, url) || (await ctx.codeHost.readPullState(url)) !== "OPEN") return undefined;
-  return (await ctx.codeHost.readReviewState(url))?.head;
+  if (!isHeldAtSomeHead(context, url) || (await context.codeHost.readPullState(url)) !== "OPEN") return undefined;
+  const state = await context.codeHost.readReviewState(url);
+  return state?.head;
 }
 
 /**
  * Whether any head of the pull request is recorded as held for paperwork.
- * @param ctx the pool
+ * @param context the pool
  * @param url the pull request
  */
-const isHeldAtSomeHead = (ctx: PoolContext, url: string): boolean => [...ctx.reviewerReposts].some(([key, repost]) => key.startsWith(`${url}@`) && isHeld(repost));
+const isHeldAtSomeHead = (context: PoolContext, url: string): boolean => [...context.reviewerReposts].some(([key, repost]) => key.startsWith(`${url}@`) && isHeld(repost));
 
 /**
  * The head of a pull request this pass read as open. A merged or closed one has no review left to hold back.
@@ -74,10 +70,10 @@ const openHead = (read: PullFeedback | undefined): string | undefined => (read?.
 
 /**
  * The record of the sets told, or null, said on the log, when it cannot be read: then nothing is told, so a broken file never causes a note on every read.
- * @param ctx the pool
+ * @param context the pool
  */
-function toldOrSay(ctx: PoolContext): Told | null {
-  const read = attempt(() => readTold(ctx.settings.stateDir));
+function toldOrSay(context: PoolContext): Told | null {
+  const read = attempt(() => readTold(context.settings.stateDir));
   if (read.ok) return read.value;
   log(`the record of the paperwork told could not be read, so no waiting run is told of its paperwork: ${messageOf(read.error)}`);
   return null;
@@ -86,28 +82,28 @@ function toldOrSay(ctx: PoolContext): Told | null {
 /**
  * The pull request's due set at `head`. A hold not yet told is checked again first, since its worker may have mended it since the last sweep.
  * @param at where to look
- * @param at.ctx the pool
+ * @param at.context the pool
  * @param at.told the sets told
  * @param at.url the pull request
  * @param at.head the head this pass read, if the host named one
  */
-async function dueAt({ ctx, told, url, head }: Readonly<{ ctx: PoolContext; told: Told; url: string; head: string | undefined }>): Promise<Due[]> {
-  if (head === undefined || untold({ ctx, told, url, head }).length === 0) return [];
-  const state = await ctx.codeHost.readReviewState(url);
-  if (state?.head !== head || await paperworkHoldOf(ctx, url, state) === null) return [];
-  return untold({ ctx, told, url, head });
+async function dueAt({ context, told, url, head }: PullHeadQuery): Promise<Due[]> {
+  if (head === undefined || untold({ context, told, url, head }).length === 0) return [];
+  const state = await context.codeHost.readReviewState(url);
+  if (state?.head !== head || await paperworkHoldOf(context, url, state) === null) return [];
+  return untold({ context, told, url, head });
 }
 
 /**
  * The set of the hold recorded at `head`, unless there is none or it was told.
  * @param at where to look
- * @param at.ctx the pool
+ * @param at.context the pool
  * @param at.told the sets told
  * @param at.url the pull request
  * @param at.head the head
  */
-function untold({ ctx, told, url, head }: Readonly<{ ctx: PoolContext; told: Told; url: string; head: string }>): Due[] {
-  const blocked = ctx.reviewerReposts.get(`${url}@${head}`)?.blocked;
+function untold({ context, told, url, head }: UntoldHoldQuery): Due[] {
+  const blocked = context.reviewerReposts.get(`${url}@${head}`)?.blocked;
   if (blocked?.misses === undefined) return [];
   const due = { url, head, digest: setDigest(blocked.misses), blocked };
   return wasToldSet(told, due) ? [] : [due];
@@ -116,12 +112,12 @@ function untold({ ctx, told, url, head }: Readonly<{ ctx: PoolContext; told: Tol
 /**
  * Whether herdr says the run's session is idle now: the reads took a while, and a session that has gone to work is not typed into.
  * @param read the read of the run
- * @param read.ctx the pool
+ * @param read.context the pool
  * @param read.entry the run
  */
-async function isIdle({ ctx, entry }: WaitingRead): Promise<boolean> {
-  const agents = await readAgentsAsync((args) => ctx.herdrCall(args, HERDR_LIST_MS), ctx.session);
-  const { name } = runPlace(ctx, entry);
+async function isIdle({ context, entry }: WaitingRead): Promise<boolean> {
+  const agents = await readAgentsAsync({ run: (commandArguments) => context.herdrCall(commandArguments, HERDR_LIST_MS), ...context.session });
+  const { name } = runPlace(context, entry);
   const status = agents?.find((agent) => agent.label === name)?.status;
   return status === "idle" || status === "done";
 }
@@ -129,15 +125,15 @@ async function isIdle({ ctx, entry }: WaitingRead): Promise<boolean> {
 /**
  * Records the sets before sending, and takes them back if herdr refuses, so a refused note is sent on the next read.
  * @param read the read of the run
- * @param read.ctx the pool
+ * @param read.context the pool
  * @param read.entry the run
  * @param due the sets to tell
  */
-async function tell({ ctx, entry }: WaitingRead, due: readonly Due[]): Promise<void> {
-  if (!wroteRecord(ctx, () => recordTold(ctx.settings.stateDir, due))) return;
-  const refusal = await sendToAgentAsync(ctx, runPlace(ctx, entry), noteOf(due));
-  if (refusal === null) markAsked(ctx, due);
-  else wroteRecord(ctx, () => takeBackTold(ctx.settings.stateDir, due));
+async function tell({ context, entry }: WaitingRead, due: readonly Due[]): Promise<void> {
+  if (!wroteRecord(context, () => recordTold(context.settings.stateDir, due))) return;
+  const refusal = await sendToAgentAsync(context, runPlace(context, entry), noteOf(due));
+  if (refusal === null) markAsked(context, due);
+  else wroteRecord(context, () => takeBackTold(context.settings.stateDir, due));
   say({ entry, due, refusal });
 }
 
@@ -148,7 +144,7 @@ async function tell({ ctx, entry }: WaitingRead, due: readonly Due[]): Promise<v
  * @param sent.due the sets
  * @param sent.refusal herdr's refusal, or null
  */
-function say({ entry, due, refusal }: Readonly<{ entry: Entry; due: readonly Due[]; refusal: string | null }>): void {
+function say({ entry, due, refusal }: TellOutcome): void {
   const who = entry.batch ?? entry.ticket.key;
   const named = due.map(({ url }) => pullLabel(url)).join(", ");
   log(refusal === null ? levelLine(`${who} was told what paperwork holds back ${named}`, "info") : `${who} could not be told what paperwork holds back ${named}: ${refusal}`);
@@ -156,12 +152,12 @@ function say({ entry, due, refusal }: Readonly<{ entry: Entry; due: readonly Due
 
 /**
  * Whether `write` of the record went through; a failure is logged.
- * @param ctx the pool
+ * @param context the pool
  * @param write adds to the record or takes back from it
  */
-function wroteRecord(ctx: PoolContext, write: () => void): boolean {
+function wroteRecord(context: PoolContext, write: RecordWrite): boolean {
   const written = attempt(write);
-  if (!written.ok) log(`the record of the paperwork told could not be written under ${ctx.settings.stateDir}: ${messageOf(written.error)}`);
+  if (!written.ok) log(`the record of the paperwork told could not be written under ${context.settings.stateDir}: ${messageOf(written.error)}`);
   return written.ok;
 }
 
@@ -177,23 +173,23 @@ function noteOf(due: readonly Due[]): string {
 
 /**
  * The hour a block may stand before it is an item counts from this note, and the finished run is not asked for the same head again.
- * @param ctx the pool
+ * @param context the pool
  * @param due the sets told
  */
-function markAsked(ctx: PoolContext, due: readonly Due[]): void {
-  for (const set of due) markOne(ctx, set);
-  rememberReviewers(ctx);
+function markAsked(context: PoolContext, due: readonly Due[]): void {
+  for (const set of due) markOne(context, set);
+  rememberReviewers(context);
 }
 
 /**
  * Sets when the worker was asked on the block of one head, if it still stands.
- * @param ctx the pool
+ * @param context the pool
  * @param set the set told
  * @param set.url the pull request
  * @param set.head the head whose block it is
  */
-function markOne(ctx: PoolContext, { url, head }: ToldSet): void {
+function markOne(context: PoolContext, { url, head }: ToldSet): void {
   const key = `${url}@${head}`;
-  const repost = ctx.reviewerReposts.get(key);
-  if (repost?.blocked?.misses !== undefined) ctx.reviewerReposts.set(key, { ...repost, blocked: { ...repost.blocked, asked: ctx.now() } });
+  const repost = context.reviewerReposts.get(key);
+  if (repost?.blocked?.misses !== undefined) context.reviewerReposts.set(key, { ...repost, blocked: { ...repost.blocked, asked: context.now() } });
 }

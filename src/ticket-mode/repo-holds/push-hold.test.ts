@@ -5,12 +5,11 @@
  * the access reason now holds the repository: its queued runs stay queued, with the reason on their cards, until a push works or a person releases it.
  */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runStatus, waitNote } from "../board-view/pull-status-and-notes.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { herdrName } from "../pool/pool.ts";
@@ -20,11 +19,14 @@ import { queueView } from "../queue-view/queue-view.ts";
 import { logOf } from "../queue/run-log.ts";
 import { loadQueue, saveQueue } from "../queue-store/queue.ts";
 import { createBoard } from "../server.ts";
-import { ticketDir, ticketFolder } from "../ticket-source/ticket-paths.ts";
+import { ticketFolder, ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { Git } from "../worktree-ready/worktree.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { Git } from "../worktree-ready/index.types.ts";
 import { releaseSettledHolds, recordPushCheck } from "./push-hold.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import type { ErrorAnswer } from "../remote-access/remote-proxy.types.ts";
+import type { PoolSetup, PushReply, RepositoryHoldsAnswer, RunCard, StderrCapture, WhileLogged } from "./push-hold.types.ts";
+import assert from "node:assert/strict";
 
 const CLONE = "nbl-ui-netbox";
 const OTHER = "other-repo";
@@ -34,7 +36,6 @@ const REMOTE = `${FIRST_LINE}\nfatal: unable to access 'https://github.com/a11ig
 const SENTENCE = `${CLONE} is held: a run's push was refused twice (${FIRST_LINE}); a passing push check or release_repo clears it, and so does NBF-1 being Done or its pull request merging`;
 const settled = async () => { for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
 
-type Setup = Readonly<{ keys: readonly string[]; repos: Readonly<Record<string, string>>; push: (n: number, cwd: string) => string | undefined; max?: number; started?: number }>;
 type Run = Awaited<ReturnType<typeof pool>>;
 
 /**
@@ -42,7 +43,7 @@ type Run = Awaited<ReturnType<typeof pool>>;
  *
  * @param setup the keys, their repositories, how git answers, and how many run at once
  */
-async function pool(setup: Setup) {
+async function pool(setup: PoolSetup) {
   const { keys, repos, push, max = 1, started = 1 } = setup;
   const made = poolFixture({ keys, max, clones: { [CLONE]: `/repos/${CLONE}`, [OTHER]: `/repos/${OTHER}` } });
   const fake = refusingGit(push);
@@ -60,12 +61,12 @@ async function pool(setup: Setup) {
  *
  * @param push how each push is answered
  */
-function refusingGit(push: (n: number, cwd: string) => string | undefined) {
+function refusingGit(push: PushReply) {
   const head = { branch: "" };
   let pushes = 0;
-  const git: Git = async (cwd, args) => {
-    if (args[0] === "rev-parse") return `${head.branch}\n`;
-    if (args[0] !== "push") return "";
+  const git: Git = async (cwd, gitArguments) => {
+    if (gitArguments[0] === "rev-parse") return `${head.branch}\n`;
+    if (gitArguments[0] !== "push") return "";
     pushes += 1;
     const refusal = push(pushes, cwd);
     if (refusal !== undefined) throw Object.assign(new Error("Command failed"), { stderr: refusal });
@@ -83,10 +84,11 @@ function refusingGit(push: (n: number, cwd: string) => string | undefined) {
  */
 async function handsBack(run: Run, key: string): Promise<void> {
   run.fake.setBranch(run.entry(key).ticket.branch);
-  for (const other of run.keys.filter((candidate) => candidate !== key)) run.status.set(herdrName(other), "working");
+  const others = run.keys.filter((candidate) => candidate !== key);
+  for (const other of others) run.status.set(herdrName(other), "working");
   mkdirSync(join(ticketFolder(run.settings, key), CLONE), { recursive: true });
   writeFileSync(join(ticketFolder(run.settings, key), CLONE, ".git"), "gitdir: elsewhere\n");
-  writeFileSync(join(ticketDir(run.settings, key), "outcome.json"), JSON.stringify(CLAIM));
+  writeFileSync(join(ticketDirectory(run.settings, key), "outcome.json"), JSON.stringify(CLAIM));
   run.status.set(herdrName(key), "idle");
   await passes(run);
   if (run.entry(key)?.phase === "finished") await run.pool.dismiss(key);
@@ -111,23 +113,21 @@ async function passes(run: Run): Promise<void> {
  * @param run the pool and its fakes
  * @param key the ticket whose card is read
  */
-function cardOf(run: Run, key: string): { entry: ViewEntry; entries: readonly ViewEntry[] } {
+function cardOf(run: Run, key: string): RunCard {
   const sent = queueView({ store: run.store, pool: {}, update: () => ({ version: null, note: null, next: null }), settings: run.settings } as unknown as Parameters<typeof queueView>[0]);
   const entries = sent.entries as unknown as readonly ViewEntry[];
   return { entry: entries.find((candidate) => candidate.ticket.key === key)!, entries };
 }
 
 /**
- * The board's own routes over a queue file that holds `queue`, as `pool-remove-refusal.test.ts` makes them.
- *
- * @param queue what the queue file holds
+ * The board's own routes over a queue file that holds {@link HELD}, as `pool-remove-refusal.test.ts` makes them.
  */
-function boardHolding(queue: Queue) {
+function boardHolding() {
   const made = poolFixture({ keys: ["NBF-1"], clones: { [CLONE]: `/repos/${CLONE}` } });
-  const dir = tmpDir("repo-hold-route-");
-  const queuePath = join(dir, "queue.json");
-  saveQueue(queuePath, queue);
-  return createBoard({ settings: made.settings, source: createFakeTracker(), codeHost: createFakeCodeHost(), key: "a".repeat(48), queuePath, choicePath: join(dir, "choice.json"), pool: made.pool, now: () => 100 });
+  const directory = temporaryDirectory("repo-hold-route-");
+  const queuePath = join(directory, "queue.json");
+  saveQueue(queuePath, HELD);
+  return createBoard({ settings: made.settings, source: createFakeTracker(), codeHost: createFakeCodeHost(), key: "a".repeat(48), queuePath, choicePath: join(directory, "choice.json"), pool: made.pool, now: () => 100 });
 }
 
 const HELD: Queue = { entries: [], max: 3, paused: false, repoHolds: { [CLONE]: { kind: "push", reason: FIRST_LINE, since: 50, by: "NBF-1" }, [OTHER]: { kind: "push", reason: FIRST_LINE, since: 60, by: "NBF-9" } } };
@@ -176,48 +176,54 @@ test("HEY-109: a later passing push check releases the hold, and the queued run 
 test("HEY-109: a hold is kept on the queue file, so a restart still holds the repository", async () => {
   const run = await pool({ keys: ["NBF-1", "NBF-2"], repos: { "NBF-1": CLONE, "NBF-2": CLONE }, push: () => REMOTE });
   await handsBack(run, "NBF-1");
-  const path = join(tmpDir("repo-hold-file-"), "queue.json");
+  const path = join(temporaryDirectory("repo-hold-file-"), "queue.json");
   saveQueue(path, run.store.get());
   assert.deepEqual(loadQueue(path, 3).repoHolds, run.store.get().repoHolds);
 });
 
 test("HEY-109: POST /api/repo-holds/<clone>/release releases a push hold, and only that repository's", async () => {
-  const [status, answer] = await boardHolding(HELD).api("POST", `/api/repo-holds/${CLONE}/release`, { body: {} }) as [number, { repoHolds?: Record<string, unknown> }];
+  const [status, answer] = await boardHolding().api("POST", `/api/repo-holds/${CLONE}/release`, { body: {} }) as [number, RepositoryHoldsAnswer];
   await settled();
   assert.equal(status, 200);
   assert.deepEqual(Object.keys(answer.repoHolds ?? {}), [OTHER], "the other repository stays held");
 });
 
 test("HEY-109: releasing a repository the board does not hold is a 404 that says so", async () => {
-  const [status, answer] = await boardHolding(HELD).api("POST", "/api/repo-holds/never-held/release", { body: {} }) as [number, { error: string }];
+  const [status, answer] = await boardHolding().api("POST", "/api/repo-holds/never-held/release", { body: {} }) as [number, ErrorAnswer];
   assert.deepEqual([status, answer.error], [404, "never-held is not held"]);
 });
+
 
 /**
  * The lines the board writes to stderr while `act` runs.
  *
  * @param act what is run
  */
-async function loggedBy(act: () => Promise<void>): Promise<string[]> {
+async function loggedBy(act: WhileLogged): Promise<string[]> {
+  await using captured = capturingStderr();
+  await act();
+  return captured.lines;
+}
+
+/**
+ * Send what is written to stderr into the returned lines, until the returned disposable is disposed.
+ */
+function capturingStderr(): StderrCapture {
   const lines: string[] = [];
   const write = process.stderr.write;
-  try {
-    process.stderr.write = ((chunk: string | Uint8Array) => { lines.push(String(chunk)); return true; }) as typeof process.stderr.write;
-    return await act().then(() => lines);
-  } finally {
-    process.stderr.write = write;
-  }
+  process.stderr.write = ((chunk: string | Uint8Array) => { lines.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  return { lines, [Symbol.asyncDispose]: async () => { process.stderr.write = write; } };
 }
 
 test("HEY-188: a push hold clears when its ticket is Done: releaseSettledHolds logs the release", async () => {
   const run = await pool({ keys: ["NBF-1", "NBF-2"], repos: { "NBF-1": CLONE, "NBF-2": CLONE }, push: () => undefined });
   run.store.set({ ...run.store.get(), repoHolds: { [CLONE]: { kind: "push", reason: "remote: denied", since: 100, by: "NBF-1" } } });
-  const ctx = { store: run.store } as unknown as PoolContext;
-  releaseSettledHolds(ctx);
+  const context = { store: run.store } as unknown as PoolContext;
+  releaseSettledHolds(context);
   assert.deepEqual(Object.keys(run.store.get().repoHolds ?? {}), [CLONE], "an open ticket keeps its hold");
   const queue = run.store.get();
   run.store.set({ ...queue, entries: queue.entries.map((entry) => (entry.ticket.key === "NBF-1" ? { ...entry, trackerState: "completed" } : entry)) });
-  const lines = await loggedBy(async () => releaseSettledHolds(ctx));
+  const lines = await loggedBy(async () => releaseSettledHolds(context));
   assert.equal(run.store.get().repoHolds, undefined, "the hold is released");
   assert.ok(lines.some((line) => line.includes(`${CLONE} is no longer held: NBF-1 is Done`)), "and the log says so");
 });

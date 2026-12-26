@@ -6,7 +6,7 @@ import type { ReadCheck } from "../pool-checks/pool-checks.ts";
 const TEST_CHARS = 160;
 
 /** The line of a failing test's log that names the test: a TAP `not ok N - name`, or a runner's `FAIL <file> > <name>`. */
-const FAILED_TEST_LINE = /^(?:not ok\s+\d+\s+-\s+(.+)|(?:FAIL|\u2716|\u2717|\u00d7)\s+(.+))$/;
+const FAILED_TEST_LINE = /^(?:not ok\s+\d+\s+-\s+(.+)|(?:FAIL|✖|✗|×)\s+(.+))$/;
 
 /** A test file's path in a log line. */
 const TEST_FILE = /[\w@./-]+\.(?:test|spec)\.[cm]?[jt]sx?/;
@@ -35,17 +35,17 @@ const DENIED = /\b(?:not|isn'?t|aren'?t|wasn'?t|n't) (?:an? |the |really |just )
  * Whether a worker's reply says the failure is not its change's. PURE.
  * @param text the worker's reply, as written
  */
-export const saysUnrelated = (text: string): boolean => UNRELATED.test(text) && !DENIED.test(text);
+export const hasSaidUnrelated = (text: string): boolean => UNRELATED.test(text) && !DENIED.test(text);
 
 /** The words of a ticket's Decision that call a failure another change's, not this pull request's to fix: "does not fix", "is not fixed by". */
 const NOT_FIXED_HERE = /\bdo(?:es)?(?:n'?t| not) fix\b|\bnot fixed by\b|\bwill not be fixed\b|\bis fixed (?:by|in) (?!this)/i;
 
 /**
- * Whether a line of the ticket's Decisions calls the check unrelated to the change: it names the check, and says so in the words of {@link saysUnrelated} or "does not fix". PURE.
+ * Whether a line of the ticket's Decisions calls the check unrelated to the change: it names the check, and says so in the words of {@link hasSaidUnrelated} or "does not fix". PURE.
  * @param line a line of the ticket's Decisions
  * @param name the check's name, matched as plain text
  */
-export function callsUnrelated(line: string, name: string): boolean {
-  const named = new RegExp(`(?<![\\w-])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w-])`, "i");
-  return named.test(line) && (saysUnrelated(line) || NOT_FIXED_HERE.test(line));
+export function isCallingUnrelated(line: string, name: string): boolean {
+  const named = new RegExp(String.raw`(?<![\w-])${RegExp.escape(name)}(?![\w-])`, "i");
+  return named.test(line) && (hasSaidUnrelated(line) || NOT_FIXED_HERE.test(line));
 }

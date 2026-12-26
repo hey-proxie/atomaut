@@ -4,7 +4,8 @@
 import { CLAIM_LABEL } from "../../../claims/claim-labels.ts";
 import { todayIso, ANSWER_PREFIX } from "../../../holds/waiting-condition.ts";
 import { subjectMention, subjectRef } from "../../../review/review-attribution.ts";
-import { type BlockerClearedDrop, clearingAskWindow, holderWaitingOn, staleClearing } from "../../causes/rows-blocker-cleared.ts";
+import { clearingAskWindow, holderWaitingOn, staleClearing } from "../../causes/rows-blocker-cleared.ts";
+import type { BlockerClearedOptions, BlockerClearedOrder, BlockerClearedOrderInput, BlockerClearedReadingResult, ClearedOutcome, ClearedSeams } from "./blocker-cleared-reading.types.ts";
 import { rowsWithOpenPr } from "../../../work-gate.ts";
 import { MAX_ROW_ORDERS_PER_TICK, declaredBlockers, labelsOf, sessionOf } from "../../vocabulary.ts";
 
@@ -81,25 +82,19 @@ import { MAX_ROW_ORDERS_PER_TICK, declaredBlockers, labelsOf, sessionOf } from "
  * @param [options.claimFacts] (#3451) the claim-stall tick's reading of every claimed row (`onFacts`). OMITTED MEANS NOT ASKED (no drop, no line); `null` is a tick that read no claim, which keeps every order and says so
  * @returns `drops` are the orders NOT emitted and why; `log` is every line the tick prints about them
  */
+// eslint-disable-next-line unicorn/prefer-default-parameters -- `rows` arrives as null from a refused read, which a default parameter would not replace
 export function blockerClearedReading(rows: any[], { today = todayIso(), nowMs = Date.now(), openPrs = [], closings = null, claimFacts }: BlockerClearedOptions = {}): BlockerClearedReadingResult {
   const reading: BlockerClearedReadingResult = { orders: [], drops: [], log: [] };
   const seams: ClearedSeams = { resumed: rowsWithOpenPr(openPrs), today, nowMs, closings, claimFacts };
-  for (const row of rows ?? []) {
-    if (addClearedRow(reading, row, seams)) break;
+  const candidates = rows ?? [];
+  for (const row of candidates) {
+    if (isTickFullAfter(reading, row, seams)) break;
   }
   return reading;
 }
 
-type BlockerClearedSeams = { openPrs?: any[]; closings?: Map<number, number> | null; claimFacts?: import("../../claim-stall-tick.ts").ClaimFactsOfTick | null; };
 
-type BlockerClearedOptions = BlockerClearedSeams & { today?: string; nowMs?: number; };
-
-type BlockerClearedReadingResult = {
-  orders: { session: string; cause: string; subject: string; discriminator: string; prompt: string; causeKey: string; }[];
-  drops: BlockerClearedDrop[]; log: string[];
-};
-
-function addClearedRow(reading: BlockerClearedReadingResult, row: any, seams: ClearedSeams): boolean {
+function isTickFullAfter(reading: BlockerClearedReadingResult, row: any, seams: ClearedSeams): boolean {
   const outcome = clearedOutcomeFor(row, seams);
   if (outcome === null) return false;
   reading.log.push(...outcome.log);
@@ -111,21 +106,6 @@ function addClearedRow(reading: BlockerClearedReadingResult, row: any, seams: Cl
   return reading.orders.length >= MAX_ROW_ORDERS_PER_TICK;
 }
 
-/** The per-row readings `blockerClearedReading` hands to `clearedOutcomeFor`. */
-type ClearedSeams = {
-  resumed: (row: any) => boolean;
-  today: string;
-  nowMs: number;
-  closings: Map<number, number> | null;
-  claimFacts?: import("../../claim-stall-tick.ts").ClaimFactsOfTick | null;
-};
-
-/** What ONE row gives `blockerClearedReading`: the lines to print, the drop when the clearing is stale, the order when it is not. */
-type ClearedOutcome = {
-  log: string[];
-  drop: BlockerClearedDrop | null;
-  order: ReturnType<typeof blockerClearedReading>["orders"][number] | null;
-};
 
 /**
  * What ONE row gives `blockerClearedReading`, or `null` when the row is not a claim holder this cause may
@@ -143,14 +123,21 @@ type ClearedOutcome = {
 function clearedOutcomeFor(row: any, seams: ClearedSeams): ClearedOutcome | null {
   const session = sessionOf(row);
   const cleared = declaredBlockers(row);
-  if (!session || !labelsOf(row).includes(CLAIM_LABEL) || cleared === null) return null;
-  if (seams.resumed(row)) return null;
-  if (holderWaitingOn(row, seams.today, seams.nowMs)) return null;
+  if (!session || cleared === null || isNotClearable(row, seams)) return null;
   const window = clearingAskWindow(cleared, seams.nowMs, seams.closings);
   if (!window) return null;
   const causeKey = `${session}/blocker-cleared/row-${subjectRef(row.repoKey, row.number)}/${cleared.join(".")}${window.suffix}`;
   const verdict = staleClearing({ row, cleared, causeKey, closings: seams.closings, claimFacts: seams.claimFacts, nowMs: seams.nowMs });
   return verdict.drop === null ? { log: verdict.log, drop: null, order: blockerClearedOrderOf({ row, session, cleared, causeKey }) } : { log: verdict.log, drop: verdict.drop, order: null };
+}
+
+/**
+ * Whether the row is not a claim the clearing reads may act on: it has no claim label, a holder is resumed, or a holder is still waiting.
+ * @param row the open row
+ * @param seams the row's claim-holder readings
+ */
+function isNotClearable(row: any, seams: ClearedSeams): boolean {
+  return !labelsOf(row).includes(CLAIM_LABEL) || seams.resumed(row) || holderWaitingOn(row, seams.today, seams.nowMs);
 }
 
 /**
@@ -164,7 +151,7 @@ function clearedOutcomeFor(row: any, seams: ClearedSeams): ClearedOutcome | null
  * @param seams.causeKey the dedup key `wake`'s ledger sees
  * @returns the order
  */
-function blockerClearedOrderOf({ row, session, cleared, causeKey }: { row: any; session: string; cleared: number[]; causeKey: string; }): ReturnType<typeof blockerClearedReading>["orders"][number] {
+function blockerClearedOrderOf({ row, session, cleared, causeKey }: BlockerClearedOrderInput): BlockerClearedOrder {
   return {
     session,
     cause: "blocker-cleared",

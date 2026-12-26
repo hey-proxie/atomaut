@@ -1,7 +1,7 @@
 // @ts-check
 
 import { defaultCatalog, trackerRenamedTools } from "../../plugins/registry.ts";
-import type { RenamedTools } from "../../plugins/renamed-tools.ts";
+import type { RenamedTools } from "../../plugins/renamed-tools.types.ts";
 
 /** What a worker does when a skill its brief names is missing: a copy of the skill's files, read by hand, is not the skill and its helpers. */
 export const MISSING_SKILL = "If a skill this brief names is not available in this session, write a `needs-human` outcome naming it, rather than following a copy of its files.";
@@ -53,8 +53,8 @@ function renamedText(connectors: readonly string[], renamed: RenamedTools): stri
   const patterns = connectors.map((pattern) => new RegExp(pattern));
   const filing = defaultCatalog().plugins.flatMap(({ tooling }) => (tooling.writer === undefined ? [] : [new RegExp(tooling.writer.filingTools)]));
   const names = Object.entries(renamed)
-    .filter(([, { as }]) => patterns.some((pattern) => pattern.test(as)) && !filing.some((pattern) => pattern.test(as)))
-    .map(([name, { only }]) => `\`${name}\`${Object.entries(only ?? {}).map(([path, values]) => ` (only with \`${path}\` ${values.join(" or ")})`).join("")}`);
+    .filter(([, { as }]) => patterns.some((pattern) => pattern.test(as)) && filing.every((pattern) => !pattern.test(as)))
+    .map(([name, { only = {} }]) => `\`${name}\`${Object.entries(only).map(([path, values]) => ` (only with \`${path}\` ${values.join(" or ")})`).join("")}`);
   return names.length === 0 ? "" : ` The tracker's server renamed some of these tools, and the new names are let through too: ${names.join(", ")}.`;
 }
 

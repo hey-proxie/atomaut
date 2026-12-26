@@ -3,6 +3,9 @@
  */
 import { HANDOFF_STALE_MS, staleHandoffs } from "../seat-reset.ts";
 import { waitedFor } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
+import type { AgentLabel } from "../session-endings.types.ts";
+import type { QueuedItem } from "./index.types.ts";
+import type { SessionBacklog } from "./backlog-reports.types.ts";
 
 /**
  * The stale-order lines a tick prints -- OVER WHAT IS STILL WAITING, not over what it read.
@@ -16,7 +19,7 @@ import { waitedFor } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
  * @param retired the ids this tick's deliveries carried
  * @param now the time, in milliseconds
  */
-export function staleReport(handoffs: readonly { id: string; session: string; queuedAt?: number; }[], retired: readonly string[], now: number = Date.now()): string[] {
+export function staleReport(handoffs: readonly QueuedItem[], retired: readonly string[], now: number = Date.now()): string[] {
   const gone = new Set(retired);
   return staleHandoffs(handoffs.filter((h) => !gone.has(h.id)), now)
     .map((h) => `STALE QUEUED ORDER ${h.id} -- written for "${h.session}" over `
@@ -40,10 +43,7 @@ export function staleReport(handoffs: readonly { id: string; session: string; qu
  * @param backlog the backlog of each session, the worst first
  * @param agents the live agents, or null when herdr did not answer
  */
-export function backlogReport(backlog: readonly {
-        session: string; waiting: number; oldestMs: number; stale: number;
-        decisions?: number;
-    }[], agents: readonly { label: string; }[] | null = null): string[] {
+export function backlogReport(backlog: readonly SessionBacklog[], agents: readonly AgentLabel[] | null = null): string[] {
   if (backlog.length === 0) return [];
   const lines = backlog.map((sessionBacklog) => backlogLine(sessionBacklog, agents));
   const worst = backlog[0];
@@ -52,7 +52,7 @@ export function backlogReport(backlog: readonly {
   return lines;
 }
 
-function backlogLine(sessionBacklog: { session: string; waiting: number; oldestMs: number; stale: number; decisions?: number; }, agents: readonly { label: string; }[] | null): string {
+function backlogLine(sessionBacklog: SessionBacklog, agents: readonly AgentLabel[] | null): string {
   return `QUEUE BACKLOG ${sessionBacklog.session}: ${sessionBacklog.waiting} authored order(s) waiting, `
     + `oldest ${waitedFor(sessionBacklog.oldestMs)}`
     + (sessionBacklog.stale > 0 ? `, ${sessionBacklog.stale} over ${Math.round(HANDOFF_STALE_MS / 3_600_000)}h` : "")
@@ -71,7 +71,7 @@ function backlogLine(sessionBacklog: { session: string; waiting: number; oldestM
  * @param worst.session the session
  * @param worst.oldestMs how long its oldest order has waited, in milliseconds
  */
-function stalledInboxAdvice(worst: { session: string; oldestMs: number; }): string {
+function stalledInboxAdvice(worst: Pick<SessionBacklog, "session" | "oldestMs">): string {
   return `QUEUE BACKLOG: "${worst.session}" has held an order for ${waitedFor(worst.oldestMs)}. `
     + "An authored order is delivered only when the gate judges its target BETWEEN TASKS, so a session "
     + "that is never idle never receives one, and nothing here overrides that -- forcing a delivery into "
@@ -86,7 +86,7 @@ function stalledInboxAdvice(worst: { session: string; oldestMs: number; }): stri
  * @param worst.session the session
  * @param worst.oldestMs how long its order has waited, in milliseconds
  */
-function absentAdvice(worst: { session: string; oldestMs: number; }): string {
+function absentAdvice(worst: Pick<SessionBacklog, "session" | "oldestMs">): string {
   return `QUEUE BACKLOG: no session is labelled "${worst.session}", so its order (waiting ${waitedFor(worst.oldestMs)}) `
     + "has no addressee -- this is NOT a busy session's unread inbox. It is KEPT rather than dropped, because "
     + "the tick has no record that this session ended: it may be an instance the gate has not started yet "
@@ -94,6 +94,6 @@ function absentAdvice(worst: { session: string; oldestMs: number; }): string {
     + "a teardown. If it is neither, re-send the order to whoever holds the row it names.\n";
 }
 
-export function isAbsent(session: string, agents: readonly { label: string; }[]): boolean {
-  return session !== "engineers" && !agents.some((a) => a.label === session);
+export function isAbsent(session: string, agents: readonly AgentLabel[]): boolean {
+  return session !== "engineers" && agents.every((a) => a.label !== session);
 }

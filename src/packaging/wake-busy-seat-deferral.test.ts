@@ -18,10 +18,11 @@ import { splitRefusals, refusalReport, deferralAges } from "../wake/merge-queue-
 import { BUSY_SEAT_DEFERRAL_MS } from "../wake/exit-and-limits.ts";
 import { finishTick } from "../wake.ts";
 import { inProcess } from "../lib/in-process-command.test.support.ts";
+import type { OverDirectory } from "./wake-busy-seat-deferral.test.types.ts";
 
 const MINUTE = 60_000;
 
-const BUSY = (key = "handoff/ceo/07ed9f53", seat = "ceo") => `${key}: "${seat}" is working`;
+const BUSY = (key = "handoff/ceo/07ed9f53") => `${key}: "ceo" is working`;
 const REFUSED_TO_START = "reviewer-agent-org-16/pr-review-due/pr-16/0a1b2c3d: herdr refused to start \"reviewer-agent-org-16\" (the workspace it opened was closed)";
 const NO_TAKER = "handoff/reviewer-3013/0f2761c3: \"reviewer-3013\" reviews PR #3013 and nothing else, and this order is about no pull request";
 const at = (minutes: number) => (keys: string[]) => new Map(keys.map((k) => [k, minutes * MINUTE]));
@@ -77,14 +78,14 @@ test("#3029: no refusals at all is no report", () => {
   assert.deepEqual(refusalReport([], at(0)), { deferred: [], undelivered: [], summary: null });
 });
 
-function inTmp<T>(body: (dir: string) => T): T {
-  const dir = mkdtempSync(join(tmpdir(), "wake-deferral-"));
-  try { return body(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
+function inTemporary<T>(body: OverDirectory<T>): T {
+  const directory = mkdtempSync(join(tmpdir(), "wake-deferral-"));
+  try { return body(directory); } finally { rmSync(directory, { recursive: true, force: true }); }
 }
 
 test("#3029: a key is aged from the tick that FIRST deferred it, survives across ticks, and is forgotten once it is no longer deferred", () => {
-  inTmp((dir) => {
-    const path = join(dir, "state", "wake-deferred");
+  inTemporary((directory) => {
+    const path = join(directory, "state", "wake-deferred");
     const T0 = 1_000_000_000_000;
     assert.deepEqual([...deferralAges(path, { keys: ["a", "b"], now: T0 })], [["a", 0], ["b", 0]], "no file is no history, not an error");
     assert.deepEqual([...deferralAges(path, { keys: ["a", "b"], now: T0 + 2 * MINUTE })], [["a", 2 * MINUTE], ["b", 2 * MINUTE]]);
@@ -96,45 +97,45 @@ test("#3029: a key is aged from the tick that FIRST deferred it, survives across
 });
 
 test("#3029: a malformed state file is an error, never a quiet reset to age 0 that would hide a stuck order", () => {
-  inTmp((dir) => {
-    const path = join(dir, "wake-deferred");
+  inTemporary((directory) => {
+    const path = join(directory, "wake-deferred");
     writeFileSync(path, "a\tyesterday\n");
     assert.throws(() => deferralAges(path, { keys: ["a"], now: Date.now() }), /not "<causeKey>\\t<ms>"/);
   });
 });
 
 /**
- * `finishTick` over the given refusals, against a ledger in `dir`, in this process: the `process.exit` it ends with is caught and read as its status.
- * @param dir the temporary directory that holds the ledger
+ * `finishTick` over the given refusals, against a ledger in `directory`, in this process: the `process.exit` it ends with is caught and read as its status.
+ * @param directory the temporary directory that holds the ledger
  * @param given the refusals the tick is given
  * @param given.handedRefused the orders the seat handoff refused
  * @param given.gateRefused the orders the work gate refused
  */
-function tick(dir: string, { handedRefused = [] as string[], gateRefused = [] as string[] }) {
+function tick(directory: string, { handedRefused = [] as string[], gateRefused = [] as string[] }) {
   return inProcess(() => finishTick({ handed: { sent: [], refused: handedRefused, settled: [], goneSeats: new Map(), ids: [], busied: new Set() }, sent: [],
-    gateRefused, stuck: [], outaged: [], ledgerPath: join(dir, "wake-ledger"), unavailable: () => null }));
+    gateRefused, stuck: [], outaged: [], ledgerPath: join(directory, "wake-ledger"), unavailable: () => null }));
 }
 
 /**
- * `inTmp` for a body that answers a promise: the directory is removed once it has settled.
+ * `inTemporaryUntilDone` for a body that answers a promise: the directory is removed once it has settled.
  * @param body what runs over the directory
  */
-async function inTmpUntilDone(body: (dir: string) => Promise<void>): Promise<void> {
-  const dir = mkdtempSync(join(tmpdir(), "wake-deferral-"));
+async function inTemporaryUntilDone(body: OverDirectory<Promise<void>>): Promise<void> {
+  const directory = mkdtempSync(join(tmpdir(), "wake-deferral-"));
   try {
-    await body(dir);
+    await body(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
 test("#3029: a tick whose only refusals are busy seats writes DEFERRED, no `nowhere to go`, and exits 0", () =>
-  inTmpUntilDone(async (dir) => {
-    const got = await tick(dir, { handedRefused: [BUSY()], gateRefused: [BUSY("ceo/blocker-cleared/row-2974/1931.1959")] });
+  inTemporaryUntilDone(async (directory) => {
+    const got = await tick(directory, { handedRefused: [BUSY()], gateRefused: [BUSY("ceo/blocker-cleared/row-2974/1931.1959")] });
     assert.equal(got.status, 0, got.stderr);
     assert.equal(got.stderr.split("\n").filter((line) => line.startsWith("DEFERRED ")).length, 2, got.stderr);
     assert.doesNotMatch(got.stderr, /nowhere to go|UNDELIVERED/);
-    assert.ok(existsSync(join(dir, "wake-deferred")), "the age is remembered beside the ledger for the next tick");
+    assert.ok(existsSync(join(directory, "wake-deferred")), "the age is remembered beside the ledger for the next tick");
   }));
 
 testEach("#3029: the mixed tick exits 1 and its summary counts the one refused-to-start order", [
@@ -158,11 +159,11 @@ testEach("#3029: the mixed tick exits 1 and its summary counts the one refused-t
     notSays: [/^DEFERRED /m],
   },
 ], (scenario) =>
-  inTmpUntilDone(async (dir) => {
+  inTemporaryUntilDone(async (directory) => {
     if (scenario.deferredMinutesAgo !== undefined) {
-      writeFileSync(join(dir, "wake-deferred"), `handoff/ceo/07ed9f53\t${Date.now() - scenario.deferredMinutesAgo * MINUTE}\n`);
+      writeFileSync(join(directory, "wake-deferred"), `handoff/ceo/07ed9f53\t${Date.now() - scenario.deferredMinutesAgo * MINUTE}\n`);
     }
-    const got = await tick(dir, scenario.args);
+    const got = await tick(directory, scenario.args);
     assert.equal(got.status, 1, got.stderr);
     for (const re of scenario.says) assert.match(got.stderr, re);
     for (const re of scenario.notSays) assert.doesNotMatch(got.stderr, re);

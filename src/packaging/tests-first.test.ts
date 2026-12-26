@@ -7,7 +7,8 @@ import {
 } from "../pulls/merge-guard.ts";
 import { claimRow, testsFirstClaimReason } from "../row-claim.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
-import type { CodeHostRows, TestsFirstFacts } from "../plugins/contracts/code-host-rows.ts";
+import type { TestsFirstFacts } from "../plugins/contracts/code-host-rows.ts";
+import type { ClaimRefusal, TestsFirstRequest, TestsFirstSetting } from "./tests-first.types.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { REPO } from "../project/project-identity.ts";
@@ -56,17 +57,17 @@ test("DONE-WHEN 1a POSITIVE CONTROLS: the same row is claimed when it names a te
 
 const BODY_NAMING_NO_TEST = "## Region\nsrc/row-claim.ts\n\n## Acceptance\nnpx rstest run src/packaging/tests-first.test.ts\n\n"
   + "## Open-check\ngit grep -c Tests-first origin/main -- src/row-claim.ts\n\nTests-first: TBD\n";
-const BODY_NAMING_A_TEST = BODY_NAMING_NO_TEST.replace("Tests-first: TBD", `Tests-first: ${TEST_PATH}`);
+const BODY_NAMING_A_TEST = BODY_NAMING_NO_TEST.replace("Tests-first: TBD", () => `Tests-first: ${TEST_PATH}`);
 
 /**
  * A claim has no `run` for GitHub: the code host is the fake's, holding one `ready` row with this body.
- * @param cmd the command the claim tried to run through `run`
+ * @param command the command the claim tried to run through `run`
  */
-const noGh = (cmd: string): string => {
-  throw new Error(`a claim reached \`${cmd}\` through its run: GitHub is the code host's`);
+const noGh = (command: string): string => {
+  throw new Error(`a claim reached \`${command}\` through its run: GitHub is the code host's`);
 };
 
-const claim = (body: string, { testsFirst }: { testsFirst: boolean }) => {
+const claim = (body: string, { testsFirst }: TestsFirstSetting) => {
   const row = readyRow(body);
   return { result: claimRow(ROW, "worker-5109", { run: noGh as never, moveStatus: () => ({ moved: true }), testsFirst }), row };
 };
@@ -83,7 +84,7 @@ function readyRow(body: string) {
 test("DONE-WHEN 1a THROUGH `claimRow`: a marked row with no test path is NOT CLAIMED and nothing is written", () => {
   const { result, row } = claim(BODY_NAMING_NO_TEST, { testsFirst: true });
   assert.equal(result.claimed, false);
-  assert.match((result as { reason: string }).reason, /Tests-first/);
+  assert.match((result as ClaimRefusal).reason, /Tests-first/);
   assert.deepEqual([row.labels, row.comments], [["ready"], []], "a refused claim leaves the row exactly as it found it");
 });
 
@@ -105,7 +106,7 @@ test("DONE-WHEN 1b: a PR that edits a named test after its first commit is refus
   const reasons = testsFirstEditReasons(7, facts({ changedSinceFirst: ["src/row-claim.ts", TEST_PATH] }));
   assert.equal(reasons.length, 1);
   assert.match(reasons[0], /TESTS-FIRST/);
-  assert.match(reasons[0], new RegExp(TEST_PATH.replace(/[.]/g, "\\.")));
+  assert.match(reasons[0], new RegExp(TEST_PATH.replaceAll('.', String.raw`\.`)));
   assert.match(reasons[0], /#7/);
   assert.match(reasons[0], /Tests-first: change approved/, "the refusal names the line a reviewer posts to let it through");
 });
@@ -119,7 +120,7 @@ test("a PR whose first commit does not carry the named tests is refused: they ar
   const reasons = testsFirstEditReasons(7, facts({ firstCommitFiles: ["src/row-claim.ts"], changedSinceFirst: [TEST_PATH] }));
   assert.equal(reasons.length, 1);
   assert.match(reasons[0], /FIRST commit/);
-  assert.match(reasons[0], new RegExp(TEST_PATH.replace(/[.]/g, "\\.")));
+  assert.match(reasons[0], new RegExp(TEST_PATH.replaceAll('.', String.raw`\.`)));
 });
 
 test("DONE-WHEN 1c: an explicit reviewer approval lets the edit through, and only for what that reviewer read", () => {
@@ -130,16 +131,14 @@ test("DONE-WHEN 1c: an explicit reviewer approval lets the edit through, and onl
 
 const HEAD = "b".repeat(40);
 
-type Request = Parameters<CodeHostRows["testsFirstReadsOf"]>[0];
-
 /**
  * The fake code host whose Tests-first read answers `answer` (or throws it), recording the requests it was handed.
  * @param answer the facts the read returns, or an error it throws
  */
 function codeHostReading(answer: TestsFirstFacts | undefined | Error) {
   const host = createFakeCodeHost();
-  const requests: Request[] = [];
-  Object.assign(host.rows!, { testsFirstReadsOf: (request: Request) => { requests.push(request); if (answer instanceof Error) throw answer; return answer; } });
+  const requests: TestsFirstRequest[] = [];
+  Object.assign(host.rows!, { testsFirstReadsOf: (request: TestsFirstRequest) => { requests.push(request); if (Error.isError(answer)) throw answer; return answer; } });
   substituteCodeHost(host);
   return requests;
 }

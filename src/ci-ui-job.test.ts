@@ -6,11 +6,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { LINT_TARGETS } from "../scripts/lint-cache.ts";
-
-interface Step { name?: string; uses?: string; run?: string; if?: string; with?: Record<string, unknown> }
-interface Job { if?: string; needs?: string[] | string; env?: Record<string, string>; steps?: Step[] }
-interface Workflow { jobs: Record<string, Job> }
-interface Pins { scripts?: Record<string, string>; files?: string[] }
+import type { Job, Pins, UiPackage, Workflow, WorkspaceFile, WorkspaceOptions } from "./ci-ui-job.types.ts";
 
 const REPO = fileURLToPath(new URL("../", import.meta.url));
 const read = (path: string) => readFileSync(`${REPO}${path}`, "utf8");
@@ -76,14 +72,14 @@ function gateProblems(ci: Workflow): string[] {
  */
 function scriptProblems(pins: Pins): string[] {
   const wanted = { "ui:dev": "pnpm --dir ui dev", "ui:build": "pnpm --dir ui build", "ui:test": "pnpm --dir ui test", "ui:typecheck": "pnpm --dir ui typecheck" };
-  const problems = Object.entries(wanted).flatMap(([name, command]) => (pins.scripts?.[name] === command ? [] : [`the ${name} script is ${JSON.stringify(pins.scripts?.[name])}, not \`${command}\``]));
+  const problems = Object.entries(wanted).flatMap(([name, command]) => (pins.scripts?.[name] === command ? [] : `the ${name} script is ${JSON.stringify(pins.scripts?.[name])}, not \`${command}\``));
   if (pins.scripts?.lint !== "node scripts/lint.ts" || !LINT_TARGETS.includes("ui")) problems.push("the lint script does not lint ui/");
   return problems;
 }
 
 /** The `packages` the root `pnpm-workspace.yaml` lists, or none when the repository has no such file. */
 function workspacePackagesOf(): unknown {
-  return existsSync(`${REPO}pnpm-workspace.yaml`) ? ((parse(read("pnpm-workspace.yaml")) as { packages?: unknown } | null)?.packages ?? []) : [];
+  return existsSync(`${REPO}pnpm-workspace.yaml`) ? ((parse(read("pnpm-workspace.yaml")) as WorkspaceFile | null)?.packages ?? []) : [];
 }
 
 /**
@@ -95,7 +91,7 @@ function workspacePackagesOf(): unknown {
  * @param options the values the checks read beside the two files
  * @param options.workspacePackages the `packages` the root `pnpm-workspace.yaml` lists
  */
-function standaloneProblems(pins: Pins, ui: { private?: boolean }, { workspacePackages }: { workspacePackages: unknown }): string[] {
+function standaloneProblems(pins: Pins, ui: UiPackage, { workspacePackages }: WorkspaceOptions): string[] {
   return [
     ...(Array.isArray(workspacePackages) && workspacePackages.every((entry) => entry === ".") ? [] : ["the repository's pnpm-workspace.yaml lists packages beyond the root (or has no list), which makes ui/ or a plugin a member and which the layout check refuses"]),
     ...(ui.private === true ? [] : ["ui/package.json is not private"]),
@@ -105,7 +101,7 @@ function standaloneProblems(pins: Pins, ui: { private?: boolean }, { workspacePa
 
 const ci = parse(read(".github/workflows/ci.yml")) as Workflow;
 const pins = JSON.parse(read("package.json")) as Pins;
-const uiPackage = JSON.parse(read("ui/package.json")) as { private?: boolean };
+const uiPackage = JSON.parse(read("ui/package.json")) as UiPackage;
 const clone = <T>(value: T): T => structuredClone(value);
 
 test("the real files pass every UI check: the ui job, gate, the root scripts and the standalone package", () => {
@@ -131,7 +127,7 @@ test("the ui job check sees each thing it checks, broken on a copy", () => {
   for (const wanted of ORDER) assertMissingStepSeen(wanted);
 
   const reordered = clone(ci);
-  reordered.jobs.ui.steps = [...(reordered.jobs.ui.steps ?? [])].reverse();
+  reordered.jobs.ui.steps = [...(reordered.jobs.ui.steps ?? [])].toReversed();
   assert.notDeepEqual(uiJobProblems(reordered), []);
 });
 

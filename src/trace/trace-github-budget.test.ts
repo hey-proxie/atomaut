@@ -3,9 +3,7 @@ import { test } from "node:test";
 import { budgetedGh, budgetLine, githubEventsOfMerged, githubSummary, httpStatusOf, listMergedPulls, listOpenRows, readListings, resolveSubject, splitHttp } from "./trace.ts";
 import { ROW_REPO, at } from "./trace-fixture.ts";
 import type { TraceEvent } from "./store.ts";
-
-type PullItem = { number: number; created_at: string; updated_at: string; merged_at: string | null; body: string; };
-type OpenItem = { number: number; pull_request?: object; };
+import type { CodedError, FakeGhTables, FlakyFakeCounts, FlakyFakeOptions, ListingTables, MergedItemOptions, MeteredFakeCounts, MeteredFakeOptions, PullItem, PullRecordOptions, RatePool, UnnamedPool } from "./trace-github-budget.types.ts";
 
 /**
  * A `gh api` that answers from a table and fails like gh does for anything else: a pull request, or the timeline of a row (the cross-references a pull request naming it leaves there).
@@ -13,19 +11,19 @@ type OpenItem = { number: number; pull_request?: object; };
  * @param tables.pulls pull requests by number, each returned as the API returns it
  * @param tables.timelines timeline events by issue number
  */
-const fakeGh = ({ pulls, timelines }: { pulls: Record<string, unknown>; timelines: Record<string, unknown[]>; }) => (args: string[]) => {
-  const path = args[0] === "-X" ? args[2] : args[0];
+const fakeGh = ({ pulls, timelines }: FakeGhTables) => (arguments_: string[]) => {
+  const path = arguments_[0] === "-X" ? arguments_[2] : arguments_[0];
   const pull = /pulls\/(\d+)$/.exec(path);
   if (pull) {
-    if (pulls[pull[1]]) return pulls[pull[1]];
+    if (Object.hasOwn(pulls, pull[1])) return pulls[pull[1]];
     throw Object.assign(new Error("gh: Not Found (HTTP 404)"), { stderr: "gh: Not Found (HTTP 404)" });
   }
   const timeline = /issues\/(\d+)\/timeline$/.exec(path);
   if (timeline) return timelines[timeline[1]] ?? [];
-  throw new Error(`unexpected gh call ${args.join(" ")}`);
+  throw new Error(`unexpected gh call ${arguments_.join(" ")}`);
 };
 
-const mention = (number: number, body: string, { repo = ROW_REPO, pull = true } = {}) => ({ event: "cross-referenced", source: { type: "issue", issue: { number, body, repository_url: `https://api.github.com/repos/${repo}`, ...(pull ? { pull_request: {} } : {}) } } });
+const mention = (number: number, body: string, { repo: repository = ROW_REPO, pull = true } = {}) => ({ event: "cross-referenced", source: { type: "issue", issue: { number, body, repository_url: `https://api.github.com/repos/${repository}`, ...(pull ? { pull_request: {} } : {}) } } });
 
 test("SUBJECT OF A NUMBER: a pull request resolves to the rows it closes, a row to the pull requests that close it", () => {
   const timelines = { 9001: [mention(9100, "Closes #9001\n"), mention(9200, "Closes: none -- 9001 mentioned"), mention(9300, "Closes a11ign/other#9001"), mention(9400, "Closes #9001", { repo: "a11ign/agent-org" }), mention(9500, "Closes #9001", { pull: false }), { event: "labeled" }] };
@@ -37,19 +35,18 @@ test("SUBJECT OF A NUMBER: a pull request resolves to the rows it closes, a row 
 test("SUBJECT OF A NUMBER (#3644): a row's pull requests are read from its timeline, page by page, and no call is a search", () => {
   const seen: string[] = [];
   const full = Array.from({ length: 100 }, () => ({ event: "labeled" }));
-  const timeline = (args: string[]) => {
-    seen.push(args.join(" "));
-    return /page=1$/.test(args.join(" ")) ? full : [mention(9100, "Closes #9001")];
+  const timeline = (arguments_: string[]) => {
+    seen.push(arguments_.join(" "));
+    return arguments_.join(" ").endsWith('page=1') ? full : [mention(9100, "Closes #9001")];
   };
-  const found = resolveSubject(9001, ROW_REPO, (args) => (/pulls\//.test(args[0]) ? (() => { throw Object.assign(new Error("Not Found"), { stderr: "HTTP 404" }); })() : timeline(args)));
+  const found = resolveSubject(9001, ROW_REPO, (arguments_) => (/pulls\//.test(arguments_[0]) ? (() => { throw Object.assign(new Error("Not Found"), { stderr: "HTTP 404" }); })() : timeline(arguments_)));
   assert.deepEqual(found, { rows: [9001], prs: [9100] }, "the pull request is on page 2 of the timeline");
   assert.equal(seen.length, 2);
   assert.ok(seen.every((call) => !/search/.test(call)), seen.join("\n"));
 });
 
 test("SUBJECT OF A NUMBER: only a 404 means 'this is a row'; any other failure throws rather than printing a trace without the leads' turns", () => {
-  const broken = (args: string[]) => { if (/pulls\//.test(args[0])) throw Object.assign(new Error("HTTP 403 rate limit"), { stderr: "HTTP 403 rate limit" }); return []; };
-  assert.throws(() => resolveSubject(9001, ROW_REPO, broken), /403/);
+  assert.throws(() => resolveSubject(9001, ROW_REPO, rateLimitedGh), /403/);
 });
 
 /**
@@ -59,23 +56,53 @@ test("SUBJECT OF A NUMBER: only a 404 means 'this is a row'; any other failure t
  * @param options.merged the merged pull requests, newest update first
  * @param options.open the open issues
  */
-function listingGh({ merged = [], open = [] }: { merged?: PullItem[]; open?: OpenItem[]; } = {}) {
+function listingGh({ merged = [], open = [] }: ListingTables = {}) {
   const seen: string[] = [];
-  const gh = (args: string[]) => {
-    seen.push(args.join(" "));
-    assert.ok(!args.some((arg: string) => /search/.test(arg)), `the search API is not read: ${args.join(" ")}`);
-    const field = (name: string) => args.find((arg: string) => arg.startsWith(`${name}=`))?.slice(name.length + 1);
+  const gh = (arguments_: string[]) => {
+    seen.push(arguments_.join(" "));
+    assert.ok(arguments_.every((argument: string) => !/search/.test(argument)), `the search API is not read: ${arguments_.join(" ")}`);
+    const field = (name: string) => arguments_.find((argument: string) => argument.startsWith(`${name}=`))?.slice(name.length + 1);
     const page = Number(field("page") ?? 1);
     const slice = <T>(list: T[]) => list.slice((page - 1) * 100, page * 100);
-    if (args.some((arg: string) => /\/pulls$/.test(arg))) return slice([...merged].sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at)));
-    if (args.some((arg: string) => /\/issues$/.test(arg))) return slice(open);
-    if (/\/timeline\?/.test(args[0])) return [];
+    if (arguments_.some((argument: string) => /\/pulls$/.test(argument))) return slice([...merged].toSorted((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at)));
+    if (arguments_.some((argument: string) => /\/issues$/.test(argument))) return slice(open);
+    if (/\/timeline\?/.test(arguments_[0])) return [];
     return { created_at: "2026-09-29T10:00:00Z", user: { login: "someone" } };
   };
   return Object.assign(gh, { seen, rate: { remaining: 4000, resource: "core" } });
 }
 
-const mergedItem = (number: number, body = "", { mergedAt = "2026-09-29T11:00:00Z", updatedAt = mergedAt }: { mergedAt?: string; updatedAt?: string; } = {}): PullItem => ({ number, created_at: "2026-09-29T09:00:00Z", updated_at: updatedAt, merged_at: mergedAt, body });
+const mergedItem = (number: number, { body = "", mergedAt = "2026-09-29T11:00:00Z", updatedAt = mergedAt }: MergedItemOptions = {}): PullItem => ({ number, created_at: "2026-09-29T09:00:00Z", updated_at: updatedAt, merged_at: mergedAt, body });
+
+/**
+ * A rate-limited `gh api`: every pull request read is refused with a 403.
+ * @param arguments_ the arguments of the call
+ */
+const rateLimitedGh = (arguments_: string[]) => { if (/pulls\//.test(arguments_[0])) throw Object.assign(new Error("HTTP 403 rate limit"), { stderr: "HTTP 403 rate limit" }); return []; };
+
+/**
+ * A pull request record of a closed row, as the API returns it in a listing.
+ * @param options the repository, number, row and merge time of the pull request
+ * @param options.repo the repository it is in
+ * @param options.number its number
+ * @param options.row the row it closes
+ * @param options.mergedAt when it merged
+ */
+const pullRecord = ({ repo, number, row, mergedAt }: PullRecordOptions) => ({ repo, number, createdAt: "2026-09-29T09:00:00Z", mergedAt, body: `Closes a11ign/a11ign#${row}` });
+
+/**
+ * A pull request record that closes `row`, in the a11ign/a11ign repository.
+ * @param number the pull request's number
+ * @param row the row it closes
+ * @param mergedAt when it merged
+ */
+const closingPull = (number: number, row: number, mergedAt: string) => ({ repo: "a11ign/a11ign", number, createdAt: "2026-09-29T09:00:00Z", mergedAt, body: `Closes a11ign/a11ign#${row}` });
+
+/**
+ * A budgeted `gh` whose replies name no pool: the budget refuses them.
+ * @param rate the rate-limit pool the replies report, or none
+ */
+const unnamedPool = (rate: UnnamedPool) => budgetedGh({ gh: Object.assign(() => ({}), { rate }), budget: 5 });
 
 test("BUDGET: the (budget+1)th call is refused BEFORE it is made, every call is counted, and the refusal says why", () => {
   const underlying = listingGh();
@@ -94,12 +121,12 @@ test("BUDGET: --calls 0 makes NO gh call at all, and says the list of merged pul
   const underlying = listingGh({ merged: [mergedItem(1)] });
   const gh = budgetedGh({ gh: underlying, budget: 0 });
   assert.throws(() => readListings({ repos: ["a11ign/a11ign"], rowRepo: "a11ign/a11ign", window: { from: at("2026-09-28T00:00:00Z"), to: at("2026-10-05T00:00:00Z") }, gh, budget: 0 }),
-    (error: unknown) => error instanceof Error && /--calls 0 is too small to list the merged pull requests \(0 made\)/.test(error.message) && (error.cause as { code: string; }).code === "GH_CALLS_SPENT");
+    (error: unknown) => Error.isError(error) && /--calls 0 is too small to list the merged pull requests \(0 made\)/.test(error.message) && (error.cause as CodedError).code === "GH_CALLS_SPENT");
   assert.deepEqual(underlying.seen, [], "not the merged-PR list, not the open-row list");
 });
 
 test("BUDGET: the merged-PR list and the open-row list are COUNTED, page by page; a budget spent before the open rows leaves them unknown, not empty", () => {
-  const merged = Array.from({ length: 150 }, (_, index) => mergedItem(index + 1, `Closes a11ign/a11ign#${1000 + index}`));
+  const merged = Array.from({ length: 150 }, (_, index) => mergedItem(index + 1, { body: `Closes a11ign/a11ign#${1000 + index}` }));
   const open = [{ number: 7 }, { number: 8, pull_request: {} }, { number: 9 }];
   const window = { from: at("2026-09-28T00:00:00Z"), to: at("2026-10-05T00:00:00Z") };
   const whole = listingGh({ merged, open });
@@ -118,18 +145,18 @@ test("BUDGET: the merged-PR list and the open-row list are COUNTED, page by page
 
 test("BUDGET (#3644): the merged list reads newest update first and STOPS at the window; an unmerged or out-of-window pull request is not a merge; a list too long to finish is REFUSED, not cut short", () => {
   const window = { from: at("2026-09-14T00:00:00Z"), to: at("2026-10-05T00:00:00Z") };
-  const inside = Array.from({ length: 120 }, (_, index) => mergedItem(index + 1, "", { mergedAt: "2026-09-29T11:00:00Z" }));
+  const inside = Array.from({ length: 120 }, (_, index) => mergedItem(index + 1, { mergedAt: "2026-09-29T11:00:00Z" }));
   const closedUnmerged = { ...mergedItem(500), merged_at: null };
-  const touchedLater = mergedItem(501, "", { mergedAt: "2026-09-01T11:00:00Z", updatedAt: "2026-09-30T00:00:00Z" });
-  const old = Array.from({ length: 300 }, (_, index) => mergedItem(1000 + index, "", { mergedAt: "2026-08-01T00:00:00Z" }));
+  const touchedLater = mergedItem(501, { mergedAt: "2026-09-01T11:00:00Z", updatedAt: "2026-09-30T00:00:00Z" });
+  const old = Array.from({ length: 300 }, (_, index) => mergedItem(1000 + index, { mergedAt: "2026-08-01T00:00:00Z" }));
   const world = listingGh({ merged: [...inside, closedUnmerged, touchedLater, ...old] });
   const pulls = listMergedPulls({ repo: "a11ign/a11ign", window, gh: world });
-  assert.deepEqual(pulls.map((pull) => pull.number).sort((a, b) => a - b), inside.map((pull) => pull.number), "the merges in the window, and neither the unmerged one nor the one merged before it");
+  assert.deepEqual(pulls.map((pull) => pull.number).toSorted((a, b) => a - b), inside.map((pull) => pull.number), "the merges in the window, and neither the unmerged one nor the one merged before it");
   assert.deepEqual(pulls[0], { repo: "a11ign/a11ign", number: pulls[0].number, createdAt: "2026-09-29T09:00:00Z", mergedAt: "2026-09-29T11:00:00Z", body: "" });
-  const shuffled = [mergedItem(7, "", { mergedAt: "2026-09-30T00:00:00Z" }), mergedItem(9, "", { mergedAt: "2026-09-29T00:00:00Z" }), mergedItem(8, "", { mergedAt: "2026-09-29T00:00:00Z", updatedAt: "2026-10-01T00:00:00Z" })];
+  const shuffled = [mergedItem(7, { mergedAt: "2026-09-30T00:00:00Z" }), mergedItem(9, { mergedAt: "2026-09-29T00:00:00Z" }), mergedItem(8, { mergedAt: "2026-09-29T00:00:00Z", updatedAt: "2026-10-01T00:00:00Z" })];
   assert.deepEqual(listMergedPulls({ repo: "a11ign/a11ign", window, gh: listingGh({ merged: shuffled }) }).map((pull) => pull.number), [8, 9, 7], "in order of merge, then number, whatever order of update the list came in");
   assert.equal(world.seen.length, 2, "the second page reaches the first pull request updated before the window and the list stops there: 422 closed pull requests, three pages never read");
-  const endless = (args: any[]) => (args.some((arg: string) => /per_page/.test(arg)) ? Array.from({ length: 100 }, (_, index) => mergedItem(index + 1)) : []);
+  const endless = (arguments_: any[]) => (arguments_.some((argument: string) => /per_page/.test(argument)) ? Array.from({ length: 100 }, (_, index) => mergedItem(index + 1)) : []);
   assert.throws(() => listMergedPulls({ repo: "a11ign/a11ign", window, gh: endless }), /more than 3000 closed pull requests updated since 2026-09-14T00:00:00.000Z.*narrow --since/);
   const one = listingGh({ open: [{ number: 3 }] });
   assert.deepEqual(listOpenRows({ rowRepo: "a11ign/a11ign", gh: one }), [3]);
@@ -137,8 +164,7 @@ test("BUDGET (#3644): the merged list reads newest update first and STOPS at the
 });
 
 test("BUDGET: a pull request costs several calls, and the budget is checked per CALL: it is never overshot, and what it cut off is named unread", () => {
-  const pull = ({ repo, number, row, mergedAt }: { repo: string; number: number; row: number; mergedAt: string; }) => ({ repo, number, createdAt: "2026-09-29T09:00:00Z", mergedAt, body: `Closes a11ign/a11ign#${row}` });
-  const pulls = [pull({ repo: "a11ign/a11ign", number: 30, row: 3, mergedAt: "2026-09-29T13:00:00Z" }), pull({ repo: "a11ign/agent-org", number: 10, row: 1, mergedAt: "2026-09-29T11:00:00Z" }), pull({ repo: "a11ign/a11ign", number: 20, row: 2, mergedAt: "2026-09-29T12:00:00Z" })];
+  const pulls = [pullRecord({ repo: "a11ign/a11ign", number: 30, row: 3, mergedAt: "2026-09-29T13:00:00Z" }), pullRecord({ repo: "a11ign/agent-org", number: 10, row: 1, mergedAt: "2026-09-29T11:00:00Z" }), pullRecord({ repo: "a11ign/a11ign", number: 20, row: 2, mergedAt: "2026-09-29T12:00:00Z" })];
   const underlying = listingGh();
   const gh = budgetedGh({ gh: underlying, budget: 5 });
   const { events, unreadRows } = githubEventsOfMerged({ pulls, rowRepo: "a11ign/a11ign", held: [], gh });
@@ -166,14 +192,14 @@ test("BUDGET: a failure that is not the budget is not swallowed, and a pull requ
  * @param options.start the remaining calls before the first reply
  * @param options.resource the rate-limit pool the replies name
  */
-function meteredFake({ start, resource = "core" }: { start: number; resource?: string; }) {
-  const state = { made: 0, rate: null as { remaining: number; resource: string; } | null };
+function meteredFake({ start, resource = "core" }: MeteredFakeOptions) {
+  const state = { made: 0, rate: null as RatePool | null };
   const gh = () => {
     state.made += 1;
     state.rate = { remaining: start - state.made, resource };
     return {};
   };
-  return Object.defineProperties(gh, { made: { get: () => state.made }, rate: { get: () => state.rate } }) as typeof gh & { made: number; rate: RatePool | null; };
+  return Object.defineProperties(gh, { made: { get: () => state.made }, rate: { get: () => state.rate } }) as typeof gh & MeteredFakeCounts;
 }
 
 /**
@@ -187,14 +213,15 @@ test("RETRY (#3700): the status of a failed gh call is read off its stderr, its 
   assert.equal(httpStatusOf(ghFailure(500, "Internal Server Error")), 500);
   assert.equal(httpStatusOf({ stderr: "", message: "x", stdout: "HTTP/2.0 502 Bad Gateway\r\nretry-after: 1" }), 502);
   assert.equal(httpStatusOf(new Error("HTTP 503")), 503);
-  assert.equal(httpStatusOf(Object.assign(new Error("spawn gh ENOENT"), { code: "ENOENT" })), null);
+  const spawnError = Object.assign(new Error("spawn gh ENOENT"), { code: "ENOENT" });
+  assert.equal(httpStatusOf(spawnError), null);
   assert.equal(httpStatusOf(undefined), null);
 });
 
 test("RETRY (#3700): a 500 that the next call clears is survived, every try is a COUNTED call, and the pause before each grows", () => {
   const waits: number[] = [];
   const underlying = flakyGh([ghFailure(500), ghFailure(500)]);
-  const bounded = budgetedGh({ gh: underlying, budget: 10, pause: (ms) => waits.push(ms) });
+  const bounded = budgetedGh({ gh: underlying, budget: 10, pause: (ms) => { waits.push(ms); } });
   assert.deepEqual(bounded(["repos/a11ign/a11ign/pulls"]), { ok: true });
   assert.equal(underlying.made, 3, "the third try answered");
   assert.equal(bounded.calls, 3, "the budget line's total counts all three tries, not the one the reader asked for");
@@ -213,7 +240,6 @@ function assertTriedAgain(status: number) {
   assert.equal(underlying.made, 2, `HTTP ${status} was tried again`);
 }
 
-type RatePool = { remaining: number; resource: string; };
 const FULL_POOL: RatePool = { remaining: 4000, resource: "core" };
 
 /**
@@ -222,14 +248,14 @@ const FULL_POOL: RatePool = { remaining: 4000, resource: "core" };
  * @param options the rate limit the answers report
  * @param options.rate the remaining calls and the pool they come from
  */
-function flakyGh(failures: unknown[], { rate = FULL_POOL }: { rate?: RatePool; } = {}) {
+function flakyGh(failures: unknown[], { rate = FULL_POOL }: FlakyFakeOptions = {}) {
   const state = { made: 0 };
   const gh = () => {
     state.made += 1;
     if (state.made <= failures.length) throw failures[state.made - 1];
     return { ok: true };
   };
-  return Object.defineProperties(gh, { made: { get: () => state.made }, rate: { value: rate } }) as typeof gh & { made: number; rate: RatePool; };
+  return Object.defineProperties(gh, { made: { get: () => state.made }, rate: { value: rate } }) as typeof gh & FlakyFakeCounts;
 }
 
 test("RETRY (#3700): a 4xx is an ANSWER and is NOT retried: 404, 403 and 422 each reach the caller as they came, after one call and no pause", () => {
@@ -243,7 +269,7 @@ function assertAnsweredAtOnce(status: number) {
   const waits: number[] = [];
   const failure = ghFailure(status);
   const underlying = flakyGh([failure, failure, failure]);
-  const bounded = budgetedGh({ gh: underlying, budget: 10, pause: (ms) => waits.push(ms) });
+  const bounded = budgetedGh({ gh: underlying, budget: 10, pause: (ms) => { waits.push(ms); } });
   assert.throws(() => bounded(["x"]), (error) => error === failure, `HTTP ${status} is the error itself, not a stop`);
   assert.equal(underlying.made, 1, `HTTP ${status} was asked once`);
   assert.deepEqual(waits, [], `HTTP ${status} waited for nothing`);
@@ -278,12 +304,11 @@ test("RETRY (#3700): the tries are the BUDGET's and the PACE's: a budget that en
 });
 
 test("RETRY (#3700): a pull request whose reading a 500 stopped is unread, what was read before it is kept, and the summary says the run stopped at the url", () => {
-  const pull = (number: number, row: number, mergedAt: string) => ({ repo: "a11ign/a11ign", number, createdAt: "2026-09-29T09:00:00Z", mergedAt, body: `Closes a11ign/a11ign#${row}` });
-  const pulls = [pull(20, 2, "2026-09-29T12:00:00Z"), pull(10, 1, "2026-09-29T11:00:00Z")];
+  const pulls = [closingPull(20, 2, "2026-09-29T12:00:00Z"), closingPull(10, 1, "2026-09-29T11:00:00Z")];
   const underlying = listingGh();
-  const failing = (args: string[]) => {
-    if (args.join(" ").includes("pulls/20")) throw ghFailure(500);
-    return underlying(args);
+  const failing = (arguments_: string[]) => {
+    if (arguments_.join(" ").includes("pulls/20")) throw ghFailure(500);
+    return underlying(arguments_);
   };
   const gh = budgetedGh({ gh: Object.assign(failing, { rate: underlying.rate }), budget: 50, pause: () => {} });
   const { events, unreadRows } = githubEventsOfMerged({ pulls, rowRepo: "a11ign/a11ign", held: [], gh });
@@ -340,7 +365,7 @@ test("FLOOR (#3644): at the floor the listings are an ERROR that says so, and a 
   assert.throws(() => readListings({ repos: ["a11ign/a11ign"], rowRepo: "a11ign/a11ign", window, gh: empty, budget: 50 }), /stopped at the floor: X-Ratelimit-Remaining is 3, under the floor of 10 to list the merged pull requests \(0 made\).*wait for the pool to refill/);
   const pulls = ["2026-09-29T11:00:00Z", "2026-09-29T12:00:00Z"].map((mergedAt, index) => ({ repo: "a11ign/a11ign", number: 20 + index, createdAt: "2026-09-29T09:00:00Z", mergedAt, body: `Closes a11ign/a11ign#${2 + index}` }));
   const reads = listingGh();
-  const falling = Object.assign((args: string[]) => { const reply = reads(args); falling.rate = { remaining: 12 - reads.seen.length, resource: "core" }; return reply; }, { rate: null as RatePool | null });
+  const falling = Object.assign((arguments_: string[]) => { const reply = reads(arguments_); falling.rate = { remaining: 12 - reads.seen.length, resource: "core" }; return reply; }, { rate: null as RatePool | null });
   const gh = budgetedGh({ gh: falling, budget: 100, floor: 10 });
   const { unreadRows } = githubEventsOfMerged({ pulls, rowRepo: "a11ign/a11ign", held: [], gh });
   assert.equal(gh.calls, 3, "the reply that left 10 (AT the floor) is allowed its next call; the one that left 9 (under it) is not");
@@ -355,15 +380,14 @@ test("POOL (#3644): a reply from any pool but core is refused, so a search that 
 });
 
 test("POOL (#3644): a reply that names NO pool is refused too: a pool that is not named cannot be known not to be the search API", () => {
-  const unnamed = (rate: { remaining: number; resource: string|null; }|null) => budgetedGh({ gh: Object.assign(() => ({}), { rate }), budget: 5 });
-  assert.throws(() => unnamed({ remaining: 4000, resource: null })(["x"]), /no named pool \(X-Ratelimit-Resource is absent\), not "core"/, "the remaining header came back and the resource header did not");
-  assert.throws(() => unnamed(null)(["x"]), /no named pool/, "no rate-limit header at all");
+  assert.throws(() => unnamedPool({ remaining: 4000, resource: null })(["x"]), /no named pool \(X-Ratelimit-Resource is absent\), not "core"/, "the remaining header came back and the resource header did not");
+  assert.throws(() => unnamedPool(null)(["x"]), /no named pool/, "no rate-limit header at all");
   assert.throws(() => budgetedGh({ gh: () => ({}), budget: 5 })(["x"]), /no named pool/, "a gh that reports no rate at all");
   for (const head of ["x-ratelimit-remaining: 4000\n", ""]) {
     const { rate } = splitHttp(`HTTP/2.0 200 OK\n${head}\n{}`);
-    assert.throws(() => unnamed(rate)(["x"]), /no named pool/, `what splitHttp makes of a reply with ${head ? "no resource header" : "no rate headers"} is refused`);
+    assert.throws(() => unnamedPool(rate)(["x"]), /no named pool/, `what splitHttp makes of a reply with ${head ? "no resource header" : "no rate headers"} is refused`);
   }
-  assert.equal(unnamed({ remaining: 4000, resource: "core" })(["x"]) !== undefined, true, "POSITIVE CONTROL: the same wrapper passes a reply that names core");
+  assert.equal(unnamedPool({ remaining: 4000, resource: "core" })(["x"]) !== undefined, true, "POSITIVE CONTROL: the same wrapper passes a reply that names core");
 });
 
 test("RATE HEADERS (#3644): `gh api -i` is split into its rate limit and its body; an absent header is NO reading, never a reading of zero", () => {

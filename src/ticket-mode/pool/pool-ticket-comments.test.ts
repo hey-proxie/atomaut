@@ -8,12 +8,12 @@ import { poolFixture } from "./pool-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { batchPlanBriefText } from "../worker-files/worker-files.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 
 const KEY = "ABC-7";
 const THEORY = "Maybe the two services share one database.";
 const CAUSE = "This supersedes the description: the cause is the cache key, and the fix is one line in `cache.ts`.";
-const PLANNER = { plan: "-plan-[^/]*\\.md$", planner: { run: "Run the planner with: unattended: plan {key} into {dir}", state: "Planned" } };
+const PLANNER = { plan: String.raw`-plan-[^/]*\.md$`, planner: { run: "Run the planner with: unattended: plan {key} into {dir}", state: "Planned" } };
 
 /** A tracker holding ABC-7, whose description floats a theory and whose later comment gives the cause, beside one of the board's own After-merge comments. */
 function discussed() {
@@ -33,7 +33,7 @@ function discussed() {
 async function briefOf(source: TicketSource, over: Partial<Parameters<typeof poolFixture>[0]> = {}): Promise<string> {
   const made = poolFixture({ keys: [KEY], max: 1, source, ...over });
   await made.pool.tick();
-  return readFileSync(join(ticketDir(made.settings, KEY), "brief.md"), "utf8");
+  return readFileSync(join(ticketDirectory(made.settings, KEY), "brief.md"), "utf8");
 }
 
 /**

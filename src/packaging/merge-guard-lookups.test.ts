@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { lookupBranchTip, lookup, lookupRequiredContexts } from "../merge-guard/lookups.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import type { ActivationBody } from "./merge-guard-lookups.types.ts";
 
 test("lookupBranchTip reads the real tip of a real branch in this repo", () => {
   const tip = lookupBranchTip("main");
@@ -47,7 +48,7 @@ test("lookupRequiredContexts hands the rule the contexts the code host answered,
   });
 });
 
-function forgettingActivationAfter(use: () => void) {
+function forgettingActivationAfter(use: ActivationBody) {
   try {
     use();
   } finally {

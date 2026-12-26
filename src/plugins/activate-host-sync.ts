@@ -2,22 +2,22 @@
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { messageOf } from "../lib/attempt.ts";
-import { type BlockReport, providersOfText } from "../ticket-mode/providers/providers.ts";
-import type { CodeHost } from "./contracts/code-host.ts";
+import { providersOfText } from "../ticket-mode/providers/providers.ts";
+import type { CodeHost } from "./contracts/code-host.types.ts";
 import { isPluginModule, refusalOf, settingsOfBlock } from "./loader.ts";
-import type { Catalog, CatalogPlugin, PluginDeps, PluginModule } from "./manifest.ts";
+import type { PluginModule, CatalogPlugin, Catalog } from "./manifest.types.ts";
+import type { CodeHostLoadOptions, HostPlugin, PluginDependenciesSource } from "./activate-host-sync.types.ts";
 import { defaultCatalog, pluginNamed } from "./registry.ts";
+import type { BlockReport } from "../ticket-mode/providers/setting-reads.types.ts";
 
 /** A code host that cannot be loaded here: the reason, naming the plugin. */
 export class CodeHostLoadRefusal extends Error {}
-
-type HostPlugin = CatalogPlugin & Readonly<{ dir: string; entry: string }>;
 
 /**
  * Whether a plugin has code to run on a host: it is a bundled package with an entry module, and not a fake or a built-in.
  * @param plugin the catalog entry to test
  */
-const runsOnAHost = (plugin: CatalogPlugin): plugin is HostPlugin => plugin.where === "bundled" && plugin.dir !== null && plugin.entry !== null;
+const isRunnableOnAHost = (plugin: CatalogPlugin): plugin is HostPlugin => plugin.where === "bundled" && plugin.dir !== null && plugin.entry !== null;
 
 /**
  * The enabled code host plugin, loaded and built. `depsFor` makes the plugin's deps (core's, so this file imports none of the activation). REFUSES, naming the plugin, a code host that is a fake or
@@ -30,12 +30,12 @@ const runsOnAHost = (plugin: CatalogPlugin): plugin is HostPlugin => plugin.wher
  * @param options.depsFor makes the plugin's deps from the environment
  * @param options.catalog the plugins this checkout holds, read once per process by default
  */
-export function loadCodeHostSync(hostFileText: string | null, options: { env: NodeJS.ProcessEnv; depsFor: (env: NodeJS.ProcessEnv) => PluginDeps; catalog?: Catalog }): CodeHost {
+export function loadCodeHostSync(hostFileText: string | null, options: CodeHostLoadOptions): CodeHost {
   const { env, depsFor, catalog = defaultCatalog() } = options;
   const providers = providersOfText(hostFileText, catalog);
   const report = providers.blocks.codeHost;
   const plugin = pluginNamed(catalog, report.provider);
-  if (plugin === undefined || !runsOnAHost(plugin)) throw unloadableCodeHostError(report, catalog);
+  if (plugin === undefined || !isRunnableOnAHost(plugin)) throw unloadableCodeHostError(report, catalog);
   const refusal = refusalOf(plugin);
   if (refusal !== null) throw new CodeHostLoadRefusal(`the code host plugin ${plugin.name} was refused: ${refusal}`);
   return createCodeHost(plugin, report, () => depsFor(env));
@@ -52,11 +52,11 @@ function unloadableCodeHostError(report: BlockReport, catalog: Catalog): CodeHos
  * `plugin`, required and built with the settings of `report` and the deps `deps` makes. REFUSES, naming the plugin, whatever any of that throws.
  * @param plugin the code host plugin to require and build
  * @param report the code host block's report, whose settings the plugin gets
- * @param deps makes the deps the plugin is built with
+ * @param dependencies makes the deps the plugin is built with
  */
-function createCodeHost(plugin: HostPlugin, report: BlockReport, deps: () => PluginDeps): CodeHost {
+function createCodeHost(plugin: HostPlugin, report: BlockReport, dependencies: PluginDependenciesSource): CodeHost {
   try {
-    return requirePluginModule(plugin).create(settingsOfBlock(report), deps()) as CodeHost;
+    return requirePluginModule(plugin).create(settingsOfBlock(report), dependencies()) as CodeHost;
   } catch (error) {
     throw new CodeHostLoadRefusal(`the code host plugin ${plugin.name} was refused: ${messageOf(error)}`);
   }

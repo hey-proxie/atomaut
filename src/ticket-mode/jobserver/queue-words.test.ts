@@ -5,16 +5,18 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
 import { GB, hostSample } from "../host-pressure/samples.test.support.ts";
-import type { Look } from "./budget.ts";
+import type { Look } from "./index.types.ts";
 import { UNIT_A } from "./desk.test.support.ts";
-import type { Ledger } from "./ledger.ts";
-import { type QueuedAsk, queueWords } from "./queue-words.ts";
+import type { Ledger } from "./index.types.ts";
+import { queueWords } from "./queue-words.ts";
+import type { QueuedAsk } from "./queue-words.types.ts";
+import type { LookOptions } from "./queue-words.types.ts";
 
 const ASKER = { unit: UNIT_A, pid: 1 };
 const HEAVY = [{ service: "a", bytes: 2 * GB, recentBytes: 2 * GB }, { service: "b", bytes: 2 * GB, recentBytes: 2 * GB }];
 
 /** 16 cores with `runs` live runs, one lease of `leased` jobs when that is above 0, and two heavy services when `services` says so. */
-function lookOf({ runs, leased = 0, services = false }: Readonly<{ runs: number; leased?: number; services?: boolean }>): Look {
+function lookOf({ runs, leased = 0, services = false }: LookOptions): Look {
   const ledger: Ledger = leased === 0 ? [] : [{ id: "l", unit: "other", name: "other", jobs: leased, memoryBytes: GB, pid: 9, at: 0, baselineBytes: 0 }];
   return { sample: hostSample({ services: services ? HEAVY : [] }), state: null, ledger, runs };
 }

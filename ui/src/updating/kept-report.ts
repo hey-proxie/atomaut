@@ -1,4 +1,5 @@
-import { pageReportOf, type PageReport } from "../../../src/ticket-mode/page-reports/page-reports.ts";
+import { pageReportOf } from "../../../src/ticket-mode/page-reports/page-reports.ts";
+import type { PageReport } from "../../../src/ticket-mode/page-reports/page-reports.types.ts";
 import { tabStorage } from "../api/session-cache.ts";
 
 /** Where the tab keeps a report until the service has answered it: a report sent as the page reloads may never be answered to this page, so the next page sends it again. */

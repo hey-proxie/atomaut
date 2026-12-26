@@ -3,7 +3,8 @@ import { CHECK_CHANGED_RULE, PUSH_ONCE_RULE } from "../../ticket-mode/ci-spend/r
 import { escalationList } from "../../ticket-mode/decisions/escalation.ts";
 import { END_AT_PUSH } from "../../ticket-mode/hook/ci-wait.ts";
 import { LIVE_HOST_RULE } from "../../ticket-mode/brief-text/live-host-rule.ts";
-import { agentOrgHome, type Env } from "../paths.ts";
+import { agentOrgHome } from "../paths.ts";
+import type { HouseNotes, HouseNotesInput, NoteDone } from "./house-notes.types.ts";
 
 /**
  * The shipped worker text names no organisation, because atomaut is public; an organisation's own rules travel in its profile as `notes.worker`. It claims no GitHub App identity, because on a laptop the workers act as the person.
@@ -63,9 +64,6 @@ const NOTES = [
 
 export type NoteKey = (typeof NOTES)[number]["key"];
 
-/** What the house notes do: each file to write, the `tickets` keys to set, and one line per note saying what was done. */
-export type HouseNotes = Readonly<{ writes: readonly Readonly<{ path: string; text: string }>[]; keys: Readonly<Partial<Record<NoteKey, string>>>; lines: readonly string[] }>;
-
 /**
  * The notes to write for a host whose `tickets` hold `keys`, and whose files exist where `exists` says. A note whose key is named, or whose file exists, is left
  * as it is and said. A profile's `notes` file is copied instead of the shipped text, when it is written. PURE: the reads and the existence check are injected.
@@ -77,20 +75,14 @@ export type HouseNotes = Readonly<{ writes: readonly Readonly<{ path: string; te
  * @param options.read reads the text of a file
  * @param options.profile the profile's own notes files, by profile name
  */
-export function houseNotes({ env, home, keys, exists, read, profile = {} }: Readonly<{
-  env: Env; home: string; keys: Readonly<Record<string, unknown>>; exists: (path: string) => boolean; read: (path: string) => string;
-  profile?: Readonly<Partial<Record<"worker" | "review", string>>>;
-}>): HouseNotes {
+export function houseNotes({ env, home, keys, exists, read, profile = {} }: HouseNotesInput): HouseNotes {
   const done = NOTES.map((note) => noteDone(note, join(agentOrgHome(env, home), note.file), { keys, exists, read, profile }));
   return {
-    writes: done.flatMap(({ write }) => write ?? []),
+    writes: done.flatMap(({ write = [] }) => write),
     keys: Object.fromEntries(done.flatMap(({ key, write }) => (write === undefined ? [] : [[key, write.path]]))),
     lines: done.map(({ line }) => line),
   };
 }
-
-/** What is done about one note: the line that says it, and the file to write when it is written. */
-type NoteDone = Readonly<{ key: NoteKey; line: string; write?: Readonly<{ path: string; text: string }> }>;
 
 /**
  * A file that exists is never overwritten, because a person edits these, so a difference from the shipped text is not an error.
@@ -102,7 +94,7 @@ type NoteDone = Readonly<{ key: NoteKey; line: string; write?: Readonly<{ path: 
  * @param options.read reads the text of a file
  * @param options.profile the profile's own notes files, by profile name
  */
-function noteDone(note: (typeof NOTES)[number], path: string, { keys, exists, read, profile = {} }: Omit<Parameters<typeof houseNotes>[0], "env" | "home">): NoteDone {
+function noteDone(note: (typeof NOTES)[number], path: string, { keys, exists, read, profile = {} }: Omit<HouseNotesInput, "env" | "home">): NoteDone {
   const { key } = note;
   if (keys[key] !== undefined) return { key, line: `tickets.${key} is named already: its notes are left as they are` };
   if (exists(path)) return { key, line: `${path} exists, so it is kept and not overwritten, and tickets.${key} is not set` };

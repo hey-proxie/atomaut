@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runReviewerConformance } from "../conformance/reviewer.ts";
 import { ContractError } from "../conformance/suite.ts";
-import type { Reviewer } from "../contracts/reviewer.ts";
+import type { Reviewer } from "../contracts/reviewer.types.ts";
 import { createFakeReviewer } from "./reviewer.ts";
 
 const probe = { ref: { pr: "https://github.com/owner/repo/pull/7", head: "abc123" } };

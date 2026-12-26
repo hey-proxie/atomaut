@@ -6,41 +6,46 @@
  *
  * A RUN NEVER REACHES IT: the server refuses to start under `ATOMAUT_TICKET`, the hook refuses every tool of the `agent-org` server, and the route's path.
  */
-import type { AlreadyDisarmed, Disarmed, RecordedWhy } from "../ticket-mode/pull-routes/pull-disarm-route.ts";
+import type { AlreadyDisarmed, Disarmed, RecordedWhy } from "../ticket-mode/pull-routes/pull-disarm-route.types.ts";
 import { actionTool } from "./action-tools.ts";
-import { type Args, CONFIRM_SCHEMA, confirmRefusal, objectSchema, optionalText, textArg, WHO_SCHEMA } from "./args.ts";
-import type { BoardClient } from "./board-client.ts";
+import { CONFIRM_SCHEMA, confirmRefusal, objectSchema, optionalText, textArgument, WHO_SCHEMA } from "./tool-arguments.ts";
+import type { Arguments } from "./tool-arguments.types.ts";
+import type { DisarmToolDependencies } from "./disarm-tool.types.ts";
 import { oneLine } from "./cap.ts";
-import type { Tool, ToolAnswer } from "./protocol.ts";
+import type { Tool, ToolAnswer } from "./protocol.types.ts";
 import { checksLine, PULL_SCHEMA } from "./pull-tools.ts";
-
-/** What `disarm` needs: the board. */
-export type DisarmToolDeps = Readonly<{ board: BoardClient }>;
 
 const DISARMS_ON_HOST = { readOnlyHint: false, destructiveHint: true, openWorldHint: true } as const;
 
 const HELD = "Auto-merge is off and hold:board is on until it is armed again with arm";
 
-/** The disarm tool, over `deps`. */
-export function disarmTools(deps: DisarmToolDeps): Tool[] {
+/**
+ * The disarm tool, over `dependencies`.
+ * @param dependencies the board the tool calls
+ */
+export function disarmTools(dependencies: DisarmToolDependencies): Tool[] {
   return [
     actionTool({ name: "disarm", title: "Take a pull request out of the merge queue", annotations: DISARMS_ON_HOST,
       inputSchema: objectSchema({ pull: PULL_SCHEMA, why: { type: "string", description: "why it is taken out; required for a pull request of a run, and recorded in that ticket's Decisions" },
         who: WHO_SCHEMA, confirm: CONFIRM_SCHEMA }, ["pull", "confirm"]),
       description: "Take a pull request out of the merge queue, for example to push a correction to its branch: auto-merge is turned off and the hold:board label put on, so nothing arms it again until arm does. "
         + "Says its place in the queue and the checks at its head before. Refused for one that is merged, closed, or neither queued nor armed, and, without why, for one that belongs to a run. Needs confirm: true." },
-    (args) => disarmPull(deps, args)),
+    (toolArguments) => disarmPull(dependencies, toolArguments)),
   ];
 }
 
-/** `disarm(pull, why?, who?, confirm)` with `args`, over `deps`. */
-async function disarmPull(deps: DisarmToolDeps, args: Args): Promise<ToolAnswer> {
-  const pull = textArg(args, "pull").trim();
-  const why = optionalText(args, "why");
-  const who = optionalText(args, "who");
-  const unconfirmed = confirmRefusal(args, `taking ${oneLine(pull, 80)} out of the merge queue`);
+/**
+ * `disarm(pull, why?, who?, confirm)` with `toolArguments`, over `dependencies`.
+ * @param dependencies the board the tool calls
+ * @param toolArguments the tool arguments: pull, why, who and confirm
+ */
+async function disarmPull(dependencies: DisarmToolDependencies, toolArguments: Arguments): Promise<ToolAnswer> {
+  const pull = textArgument(toolArguments, "pull").trim();
+  const why = optionalText(toolArguments, "why");
+  const who = optionalText(toolArguments, "who");
+  const unconfirmed = confirmRefusal(toolArguments, `taking ${oneLine(pull, 80)} out of the merge queue`);
   if (unconfirmed !== null) return unconfirmed;
-  const answer = (await deps.board.send("/api/pulls/disarm", { pull, ...(why === undefined ? {} : { why }), ...(who === undefined ? {} : { who }), confirm: true }, { accepts: true })) as Disarmed | AlreadyDisarmed;
+  const answer = (await dependencies.board.send("/api/pulls/disarm", { pull, ...(why === undefined ? {} : { why }), ...(who === undefined ? {} : { who }), confirm: true }, { accepts: true })) as Disarmed | AlreadyDisarmed;
   if ("already" in answer) return { text: `${answer.url} is already out of the merge queue and held by disarm: nothing was changed` };
   return { text: disarmedText(answer, why) };
 }

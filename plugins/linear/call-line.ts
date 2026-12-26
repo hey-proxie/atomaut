@@ -7,29 +7,41 @@
  */
 
 import { loopDelay } from "./loop-delay.ts";
+import type { FetchFailure, GraphQLBody, LineEnder, LoggedCall } from "./call-line.types.ts";
 
 /** The response headers Linear states its limits and a query's cost in. */
 const LIMIT_HEADERS = /^(x-ratelimit-|x-complexity$|retry-after$)/;
 
-/** A call to Linear: where, with what, the `request` that makes it, and the `log` its line goes to. */
-export type LoggedCall = Readonly<{ url: string; init: RequestInit; request: typeof fetch; log: (line: string) => void }>;
-
 /** Make the `call`, and say its line when it is answered or fails. */
 export async function logged(call: LoggedCall): Promise<Response> {
   const say = lineOf(call);
-  const answered = async (response: Response): Promise<Response> => {
-    say(`status ${response.status}, received ${(await response.clone().arrayBuffer()).byteLength} B${limitsOf(response.headers)}`);
-    return response;
-  };
-  const unanswered = (err: unknown): never => {
-    say(`no answer (${failureOf(err)})`);
-    throw err;
-  };
-  return call.request(call.url, call.init).then(answered, unanswered);
+  const response = await requested(call, say);
+  return answered(response, say);
+}
+
+/** The answer to `call`, or the throw of a call that got none, which `say` tells first. */
+async function requested(call: LoggedCall, say: LineEnder): Promise<Response> {
+  try {
+    return await call.request(call.url, call.init);
+  } catch (error) {
+    say(`no answer (${failureOf(error)})`);
+    throw error;
+  }
+}
+
+/**
+ * `response`, said as answered with its status, the size of its body and Linear's limits.
+ * @param response the answer of the call
+ * @param say sends the line of the call
+ */
+async function answered(response: Response, say: LineEnder): Promise<Response> {
+  const body = await response.clone().arrayBuffer();
+  say(`status ${response.status}, received ${body.byteLength} B${limitsOf(response.headers)}`);
+  return response;
 }
 
 /** The line of the call to `url` with `init`, timed from now and sent to `log`: what `came` of it ends it. */
-function lineOf({ url, init, log }: LoggedCall): (came: string) => void {
+function lineOf({ url, init, log }: LoggedCall): LineEnder {
   const started = performance.now();
   const held = loopDelay();
   const sent = typeof init.body === "string" || init.body instanceof Uint8Array ? Buffer.byteLength(init.body) : 0;
@@ -39,16 +51,18 @@ function lineOf({ url, init, log }: LoggedCall): (came: string) => void {
 /** The code `freshFetch` gives a call that ran past its time, whose message says which phase it waited in. */
 const TIMED_OUT = "UND_ERR_HEADERS_TIMEOUT";
 
-/** Why no answer came, of `err`: a timeout's sentence, else its code or name. NEVER another error's message: the one for a bad header value quotes it, and the key is one. PURE. */
-export function failureOf(err: unknown): string {
-  const { name, cause } = (err ?? {}) as { name?: string; cause?: { code?: unknown; message?: string } };
+/** Why no answer came, of `error`: a timeout's sentence, else its code or name. NEVER another error's message: the one for a bad header value quotes it, and the key is one. PURE.
+ * @param error the error the call failed with
+ */
+export function failureOf(error: unknown): string {
+  const { name, cause } = new Object(error) as FetchFailure;
   if (cause?.code === TIMED_OUT) return String(cause.message);
   return typeof cause?.code === "string" ? cause.code : String(name);
 }
 
 /** What a call to `url` asked for in `init`: the kind and first field of a GraphQL operation, with how many times a batch asks it, or else the method and the host. PURE. */
 export function operationOf(url: string, init: RequestInit): string {
-  const query = typeof init.body === "string" && init.body.startsWith("{") ? (JSON.parse(init.body) as { query?: unknown }).query : undefined;
+  const query = typeof init.body === "string" && init.body.startsWith("{") ? (JSON.parse(init.body) as GraphQLBody).query : undefined;
   if (typeof query !== "string") return `${init.method ?? "GET"} ${new URL(url).host}`;
   const [, field, viewerField] = /\{\s*(?:\w+:\s*)?(\w+)(?:\s*\{\s*(\w+)\s*\()?/.exec(query) ?? [];
   const named = field === "viewer" && viewerField !== undefined ? `viewer.${viewerField}` : field;

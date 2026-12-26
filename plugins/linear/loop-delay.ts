@@ -5,6 +5,8 @@
  * call has a timer of its own.
  */
 
+import type { LoopHeldReader } from "./loop-delay.types.ts";
+
 /** How often the loop is looked at, in ms: a hold shorter than this can pass unseen. */
 const SAMPLE_MS = 20;
 
@@ -28,7 +30,7 @@ class Watch {
 }
 
 /** Starts watching the loop, and answers the function that stops and says how long it was held: at longest at once, and in all. The timer never keeps the process alive. */
-export function loopDelay(): () => string {
+export function loopDelay(): LoopHeldReader {
   const watch = new Watch();
   const timer = setInterval(() => watch.sample(), SAMPLE_MS);
   timer.unref();

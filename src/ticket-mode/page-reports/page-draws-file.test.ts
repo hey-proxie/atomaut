@@ -6,8 +6,9 @@ import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { drawRows } from "../../install/doctor/doctor-draws.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { parseDraws, type PageDraw } from "./page-draws.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { parseDraws } from "./page-draws.ts";
+import type { PageDraw } from "./page-draws.types.ts";
 import { KEPT_LINES, KEPT_MS, TRIM_ABOVE_LINES, pageDrawsFile, pageDrawsPath } from "./page-draws-file.ts";
 
 const MINUTE = 60_000;
@@ -16,7 +17,7 @@ const draw: PageDraw = { page: "Plugins", kind: "first-load", ms: 640, skeleton:
 const linesOf = (path: string): string[] => readFileSync(path, "utf8").split("\n").filter((line) => line !== "");
 
 test("HEY-30: 40 minutes of reports are still counted after a restart of the board", async () => {
-  const path = pageDrawsPath(tmpDir("page-draws-"));
+  const path = pageDrawsPath(temporaryDirectory("page-draws-"));
   let clock = NOW - 40 * MINUTE;
   const before = pageDrawsFile(path, { now: () => clock });
   for (let minute = 0; minute < 20; minute += 1, clock += MINUTE) await before.save(draw);
@@ -27,7 +28,7 @@ test("HEY-30: 40 minutes of reports are still counted after a restart of the boa
 });
 
 test("HEY-30: reports saved at once each have a line of their own, stamped with when they arrived", async () => {
-  const path = pageDrawsPath(tmpDir("page-draws-"));
+  const path = pageDrawsPath(temporaryDirectory("page-draws-"));
   const file = pageDrawsFile(path, { now: () => NOW });
   assert.deepEqual(await Promise.all([1, 2, 3].map((ms) => file.save({ ...draw, ms }))), [true, true, true]);
   assert.deepEqual(parseDraws(readFileSync(path, "utf8")), [1, 2, 3].map((ms) => ({ ...draw, ms, at: NOW })));
@@ -35,7 +36,7 @@ test("HEY-30: reports saved at once each have a line of their own, stamped with 
 
 /** A draws file holding `count` lines that arrived at `at`, their `ms` counting up from 0. */
 function filled(count: number, at: number): string {
-  const path = pageDrawsPath(tmpDir("page-draws-"));
+  const path = pageDrawsPath(temporaryDirectory("page-draws-"));
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, Array.from({ length: count }, (_, ms) => `${JSON.stringify({ ...draw, ms, at })}\n`).join(""));
   return path;
@@ -62,7 +63,7 @@ test("HEY-30: a cut that fails keeps the report, says so, and is tried again wit
   const path = filled(TRIM_ABOVE_LINES, NOW - MINUTE);
   mkdirSync(`${path}.${process.pid}.tmp`);
   const said: string[] = [];
-  const file = pageDrawsFile(path, { now: () => NOW, log: (line) => said.push(line) });
+  const file = pageDrawsFile(path, { now: () => NOW, log: (line) => { said.push(line); } });
   assert.deepEqual([await file.save(draw), await file.save(draw)], [true, true]);
   assert.equal(linesOf(path).length, TRIM_ABOVE_LINES + 2);
   assert.equal(said.length, 2);
@@ -77,10 +78,10 @@ test("HEY-30: a line a crash left unfinished does not take the next report with 
 });
 
 test("HEY-30: a write that fails is answered false and said once, and the next one is tried again", async () => {
-  const path = pageDrawsPath(tmpDir("page-draws-"));
+  const path = pageDrawsPath(temporaryDirectory("page-draws-"));
   writeFileSync(dirname(path), "a file where the directory belongs");
   const said: string[] = [];
-  const file = pageDrawsFile(path, { log: (line) => said.push(line) });
+  const file = pageDrawsFile(path, { log: (line) => { said.push(line); } });
   assert.equal(await file.save(draw), false);
   assert.equal(said.length, 1);
   assert.match(said[0], /^the draw report was not written to .*page-draws\.jsonl: /);

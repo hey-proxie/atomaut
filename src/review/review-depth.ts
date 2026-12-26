@@ -11,18 +11,18 @@
  * THE CALLER IS `wake.ts` (#4888), where a reviewer's order is delivered and its instance started: {@link readDepthState} reads the diff there (REST, the core pool), and {@link depthEffort}
  * is the effort the reviewer is started with. The gate is synchronous and a provider call is not, so the gate cannot be the caller.
  */
-import { decide, recordOutcome, type DecisionDeps, type Question } from "../decisions/decision-provider.ts";
+import type { DecisionDependencies, Question } from "../decisions/decision-provider.types.ts";
+import { decide, recordOutcome } from "../decisions/decision-provider.ts";
 import { regionEntries } from "../routes/engineer-route.ts";
 import { splitRegionEntry } from "../specs/region-paths.ts";
-import type { Gh } from "../ci/ci-failure-class.ts";
+import type { Gh } from "../ci/ci-failure-class.types.ts";
 import { rows } from "../plugins/rows.ts";
+import type { DepthState, PullRef, ReviewDepth } from "./review-depth.types.ts";
 export { depthEffort } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
+export type { DepthState } from "./review-depth.types.ts";
 
 export const DEPTHS = Object.freeze(["light", "normal", "full"] as const);
 export type Depth = (typeof DEPTHS)[number];
-/** What the diff is, trimmed: `closesPaths` is the Region of each row the PR closes, so a `Closes:` that names a gate-bearing path reads as one. */
-export type DepthState = { paths: readonly string[]; added: number; removed: number; title: string; closesPaths?: readonly string[] };
-export type ReviewDepth = { depth: Depth; by: "code" | "jev" | "none"; reason: string };
 
 const MAX_PATHS = 40;
 const MAX_TEXT = 120;
@@ -37,8 +37,8 @@ const FULL_BY_CODE: readonly RegExp[] = [
 ];
 const DOC_OR_TEST: readonly RegExp[] = [/\.test\.(ts|mjs)$/, /(^|\/)(tests?|__tests__|fixtures?)\//, /\.md$/, /^docs\//];
 
-export const gateBearing = (path: string): boolean => FULL_BY_CODE.some((re) => re.test(path));
-const docOrTest = (path: string): boolean => DOC_OR_TEST.some((re) => re.test(path));
+export const isGateBearing = (path: string): boolean => FULL_BY_CODE.some((re) => re.test(path));
+const isDocumentOrTest = (path: string): boolean => DOC_OR_TEST.some((re) => re.test(path));
 const rank = (depth: Depth): number => DEPTHS.indexOf(depth);
 
 /** The deeper of `given` and `requested`: what a reviewer's own reading may do to the order's, and the only thing it may do. */
@@ -62,24 +62,28 @@ const trimmed = (state: DepthState) => ({
   title: state.title.slice(0, MAX_TEXT),
 });
 
-/** A claim the provider cannot make about `state`: it says `docsOrTestsOnly` of a diff that holds a path code knows is not. The answer is dropped, so the depth falls to `normal`. */
-const contradicted = (state: DepthState, docsOrTestsOnly: unknown): boolean => docsOrTestsOnly === "yes" && !state.paths.every(docOrTest);
+/**
+ * A claim the provider cannot make about `state`: it says `docsOrTestsOnly` of a diff that holds a path code knows is not. The answer is dropped, so the depth falls to `normal`.
+ * @param state the diff
+ * @param documentationOrTestsOnly the provider's answer to the docs-or-tests question
+ */
+const isContradicted = (state: DepthState, documentationOrTestsOnly: unknown): boolean => documentationOrTestsOnly === "yes" && !state.paths.every(isDocumentOrTest);
 
 /**
- * HOW HARD SHOULD THE REVIEWER LOOK? Never throws; asks nobody for a path code already made `full`. `state` is the diff and `deps`
+ * HOW HARD SHOULD THE REVIEWER LOOK? Never throws; asks nobody for a path code already made `full`. `state` is the diff and `dependencies`
  * the provider's wiring. A low confidence, a refusal or a missing provider on ANY question is `normal`: a router that is unsure must not
  * lighten a review.
  */
-export async function reviewDepth(state: DepthState, deps: DecisionDeps): Promise<ReviewDepth> {
+export async function reviewDepth(state: DepthState, dependencies: DecisionDependencies): Promise<ReviewDepth> {
   const risky = fullByCode(state);
   if (risky !== undefined) {
-    if (deps.id !== undefined) recordOutcome(USE, deps.id, { outcome: "full-by-code", deps });
+    if (dependencies.id !== undefined) recordOutcome(USE, dependencies.id, { outcome: "full-by-code", deps: dependencies });
     return { depth: "full", by: "code", reason: `${risky} is a gate-bearing path` };
   }
-  const decision = await decide(USE, { state: trimmed(state), questions: QUESTIONS, deps });
+  const decision = await decide(USE, { state: trimmed(state), questions: QUESTIONS, deps: dependencies });
   const answers = Object.fromEntries(Object.entries(decision.answers).map(([name, a]) => [name, a.value])) as Parameters<typeof compose>[0];
   if (decision.via === "none" || decision.fellBack) return { depth: "normal", by: "none", reason: decision.reason ?? "a question fell back, so the depth is normal" };
-  if (contradicted(state, answers.docsOrTestsOnly)) return { depth: "normal", by: "none", reason: "the provider said docs or tests only of a diff that holds other paths" };
+  if (isContradicted(state, answers.docsOrTestsOnly)) return { depth: "normal", by: "none", reason: "the provider said docs or tests only of a diff that holds other paths" };
   return { depth: compose(answers), by: "jev", reason: "answered by the provider" };
 }
 
@@ -92,7 +96,7 @@ function compose(answers: Record<"docsOrTestsOnly" | "changesBehaviour" | "delet
 
 /** The first of `paths` or `closesPaths` that sends this diff to `full`, or `undefined`. */
 export function fullByCode({ paths, closesPaths = [] }: Pick<DepthState, "paths" | "closesPaths">): string | undefined {
-  return [...paths, ...closesPaths].find(gateBearing);
+  return [...paths, ...closesPaths].find(isGateBearing);
 }
 
 /** `gh pr`'s `files` endpoint pages at 100; a diff past that has paths this read did not see, so it is not read at all. */
@@ -108,12 +112,12 @@ const regionPaths = (body: string): string[] => regionEntries(body).map((entry) 
  * were not all read could hide the one gate-bearing path that makes it `full`, and the provider must never be asked to lighten a review it has seen part of.
  * `repo` and `number` name the pull request, and `gh` reads it.
  */
-export function readDepthState({ repo, number }: { repo: string; number: number }, gh: Gh): DepthState | null {
+export function readDepthState({ repo, number }: PullRef, gh: Gh): DepthState | null {
   const code = rows();
   const pull = code.pullDepthFactsOf({ repo, number, run: gh });
   if (pull.changedFiles > FILES_PAGE) return null;
   const files = code.pullFilenamesPageOf({ repo, number, perPage: FILES_PAGE, run: gh });
-  const closed = new Map([...pull.body.matchAll(CLOSES)].map((match) => [`${match[1] ?? repo}/issues/${match[2]}`, { repo: match[1] ?? repo, number: match[2] }]));
-  const closesPaths = [...closed.values()].flatMap((row) => regionPaths(code.restRowBodyOf({ repo: row.repo, number: row.number, run: gh })));
+  const closed = new Map(pull.body.matchAll(CLOSES).map((match) => [`${match[1] ?? repo}/issues/${match[2]}`, { repo: match[1] ?? repo, number: match[2] }]));
+  const closesPaths = closed.values().flatMap((row) => regionPaths(code.restRowBodyOf({ repo: row.repo, number: row.number, run: gh }))).toArray();
   return { paths: files, added: pull.additions, removed: pull.deletions, title: pull.title, closesPaths };
 }

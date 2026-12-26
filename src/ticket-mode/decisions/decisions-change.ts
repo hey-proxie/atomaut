@@ -3,13 +3,7 @@ import { diffLines } from "../board-view/ticket-change.ts";
 import { diffText } from "../brief-text/brief-ticket-text.ts";
 import { decisionsOf } from "./ticket-decisions.ts";
 
-/**
- * The lines of a ticket's Decisions that changed: the new ones (`added`, which the pull requests must meet), the old ones that are gone, and the change as a `diff` block with the lines around it. The Decisions are the sections headed Decisions or Behaviour, and the lines that mark themselves as the chairman's.
- */
-export type DecisionsChange = Readonly<{ added: readonly string[]; removed: readonly string[]; diff: string }>;
-
-/** The new and the gone lines of a change, which is all that says what kind of entries it adds. */
-type ChangedLines = Pick<DecisionsChange, "added" | "removed">;
+import type { ChangedLines, DecisionsChange } from "./decisions-change.types.ts";
 
 /** The words a brief opens with when the Decisions changed (A11-305): make the pull requests meet them, or reply quoting why they already do. */
 export const DECISIONS_CHANGED = "The ticket's Decisions changed: make the pull requests meet them, or reply quoting why they already do.";
@@ -35,10 +29,10 @@ export function decisionsChange(before: string | null | undefined, after: string
 }
 
 /**
- * Whether the change asks for work: it adds a line that is not the board's own record of a link ({@link recordsLinksOnly}). A decision taken out leaves nothing for a pull request to meet. PURE. A decision added to a ticket is work for its open pull requests, since a round that is not told of it finds no new feedback; the board starts a round for such lines, and the first-merge-flow card waits while one is unanswered.
+ * Whether the change asks for work: it adds a line that is not the board's own record of a link ({@link isLinksOnly}). A decision taken out leaves nothing for a pull request to meet. PURE. A decision added to a ticket is work for its open pull requests, since a round that is not told of it finds no new feedback; the board starts a round for such lines, and the first-merge-flow card waits while one is unanswered.
  * @param change the change to the Decisions, or null when none was made
  */
-export const asksForWork = (change: DecisionsChange | null): change is DecisionsChange => change !== null && change.added.length > 0 && !recordsLinksOnly(change);
+export const isAskingForWork = (change: DecisionsChange | null): change is DecisionsChange => change !== null && change.added.length > 0 && !isLinksOnly(change);
 
 /** A decision's own words, after its list mark and its bold label (`* **Decision:** `): a decision asks for a re-plan when they start with `Re-plan`, in any case and with or without the hyphen. */
 const REPLAN_ASK = /^\s*(?:(?:[-*+]|\d+[.)])\s+)?(?:\*\*(?:[^*\n]+:\*\*\s*)?)?re-?plan\b/i;
@@ -47,7 +41,7 @@ const REPLAN_ASK = /^\s*(?:(?:[-*+]|\d+[.)])\s+)?(?:\*\*(?:[^*\n]+:\*\*\s*)?)?re
  * Whether any of the `added` lines of a Decisions change asks for the plan to be written again (HEY-248): it starts with `Re-plan`. The board cannot judge from other wording whether a decision changes a plan step. PURE.
  * @param added the new lines of the Decisions
  */
-export const asksForReplan = (added: readonly string[]): boolean => added.some((line) => REPLAN_ASK.test(line));
+export const isAskingForReplan = (added: readonly string[]): boolean => added.some((line) => REPLAN_ASK.test(line));
 
 /** The words the board opens a decision with when it records why a run was started past its overlap (HEY-297). */
 export const START_ANYWAY_MARK = "Start anyway:";
@@ -73,20 +67,20 @@ const DECISIONS_ENTRY_HEADING = /^#{1,6}\s+Decisions\b/;
  * @param change the change to the Decisions, or null when none was made
  * @param mergedSteps how many of the run's plan steps are merged
  */
-export const keepsPlan = (change: DecisionsChange | null, mergedSteps: number): boolean => recordsStartAnywayOnly(change) || recordsLinksOnly(change) || (mergedSteps > 0 && !asksForReplan(change?.added ?? []));
+export const isPlanKept = (change: DecisionsChange | null, mergedSteps: number): boolean => isStartAnywayOnly(change) || isLinksOnly(change) || (mergedSteps > 0 && !isAskingForReplan(change?.added ?? []));
 
 /**
  * Whether the `change` only records why the run was started past its overlap (HEY-297), every new entry opening with {@link START_ANYWAY_MARK}. Such a decision changes nothing the plan says, so it plans no run again. PURE.
  * @param change the change to the Decisions, or null when none was made
  */
-export const recordsStartAnywayOnly = (change: DecisionsChange | null): boolean => addsOnly(change, START_ANYWAY_ENTRY);
+export const isStartAnywayOnly = (change: DecisionsChange | null): boolean => isAddingOnly(change, START_ANYWAY_ENTRY);
 
 /**
  * Whether the `change` only adds entries of one kind: nothing was taken out, and every new line but an entry's own `## Decisions (...)` heading is an `entry`. PURE.
  * @param change the change to the Decisions, or null when none was made
  * @param entry what each new line must match
  */
-function addsOnly(change: ChangedLines | null, entry: RegExp): boolean {
+function isAddingOnly(change: ChangedLines | null, entry: RegExp): boolean {
   if (change === null || change.removed.length > 0) return false;
   const entries = change.added.filter((line) => !DECISIONS_ENTRY_HEADING.test(line));
   return entries.length > 0 && entries.every((line) => entry.test(line));
@@ -96,7 +90,7 @@ function addsOnly(change: ChangedLines | null, entry: RegExp): boolean {
  * Whether the `change` only records links the board made or removed (HEY-365), every new entry opening with {@link LINK_MARK} or {@link UNLINK_MARK}. A link asks the run's worker for nothing: the ticket it blocks waits through the tracker's relation. PURE.
  * @param change the change to the Decisions, or null when none was made
  */
-export const recordsLinksOnly = (change: ChangedLines | null): boolean => addsOnly(change, LINK_ENTRY);
+export const isLinksOnly = (change: ChangedLines | null): boolean => isAddingOnly(change, LINK_ENTRY);
 
 /**
  * The brief's first section when the Decisions changed (A11-305): the instruction, the lines that differ, and what a reply that disputes the change must hold. PURE.
@@ -119,7 +113,7 @@ ${change.added.length === 0 ? "A decision was taken out; nothing is added for th
  * The text of a line as it is compared when a reply quotes it: its list, quote and heading marks off, its spacing and case ignored. PURE.
  * @param text the line as written
  */
-const plain = (text: string): string => text.replace(/^\s*(?:>\s*)*(?:[-*+]\s+|\d+[.)]\s+|#{1,6}\s+)?/, "").replace(/[`*_]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+const plain = (text: string): string => text.replace(/^\s*(?:>\s*)*(?:[-*+]\s+|\d+[.)]\s+|#{1,6}\s+)?/, "").replaceAll(/[`*_]/g, "").replaceAll(/\s+/g, " ").trim().toLowerCase();
 
 /**
  * The new lines `reply` does not quote, each as written in the ticket. A reply is searched with its quote marks, backticks and spacing ignored. PURE.
@@ -158,9 +152,10 @@ const REASON_CHARS = 40;
  * @param added the new lines of the Decisions
  * @param reply the reply to check
  */
-export function saysWhy(added: readonly string[], reply: string): boolean {
-  const rest = linesToQuote(added).reduce((left, line) => left.split(plain(line)).join(" "), plain(reply.split("\n").map((line) => line.replace(/^\s*(?:>\s*)+/, "")).join(" ")));
-  return rest.replace(/[^\p{L}\p{N}]+/gu, " ").trim().length >= REASON_CHARS;
+export function hasReason(added: readonly string[], reply: string): boolean {
+  let rest = plain(reply.split("\n").map((line) => line.replace(/^\s*(?:>\s*)+/, "")).join(" "));
+  for (const line of linesToQuote(added)) rest = rest.split(plain(line)).join(" ");
+  return rest.replaceAll(/[^\p{L}\p{N}]+/gu, " ").trim().length >= REASON_CHARS;
 }
 
 /** The refusal of a reply that quotes the new lines and gives no reason for them. PURE. */

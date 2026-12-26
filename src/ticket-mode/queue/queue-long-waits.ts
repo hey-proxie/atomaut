@@ -10,13 +10,13 @@ import { withoutKeys } from "../../lib/without-keys.ts";
  * @param now the current time, in milliseconds
  */
 export function recordWaits(queue: Queue, now: number): Queue {
-  let changed = false;
+  let isChanged = false;
   const entries = queue.entries.map((entry) => {
     const on = waitTarget(entry, queue.entries)?.key;
     if (on === entry.waitSince?.on) return entry;
-    changed = true;
+    isChanged = true;
     const rest = withoutKeys(entry, "waitSince");
     return on === undefined ? rest : { ...rest, waitSince: { on, since: now } };
   });
-  return changed ? { ...queue, entries } : queue;
+  return isChanged ? { ...queue, entries } : queue;
 }

@@ -228,7 +228,8 @@ const owner = process.getuid?.() ?? 0;
 describe("reading the file, and messaging:check", () => {
   test("readMessagingConfig reads a project root, off and on", () => {
     assert.deepEqual(readMessagingConfig(projectRoot("off", { schema: 1 }), { home: HOME }), { enabled: false });
-    assert.equal(readMessagingConfig(projectRoot("on", documentWith(VALID)), { home: HOME }).enabled, true);
+    const projectDirectory = projectRoot("on", documentWith(VALID));
+    assert.equal(readMessagingConfig(projectDirectory, { home: HOME }).enabled, true);
   });
 
   test("an unreadable or unparseable file is a refusal, not off", () => {
@@ -251,7 +252,8 @@ describe("reading the file, and messaging:check", () => {
   test("check, on with a 0600 token file owned by this user: exit 0 (positive control), unpaired chairman is not a failure", () => {
     writeFileSync(tokenPath, "123456:SECRET-TOKEN-VALUE\n", { mode: 0o600 });
     chmodSync(tokenPath, 0o600);
-    const verdict = runMessagingCheck({ root: projectRoot("check-on", documentWith(VALID)), home: HOME });
+    const projectDirectory = projectRoot("check-on", documentWith(VALID));
+    const verdict = runMessagingCheck({ root: projectDirectory, home: HOME });
     assert.equal(verdict.exitCode, 0, verdict.lines.join("\n"));
     assert.match(verdict.lines.join("\n"), /token file: ok/);
     assert.match(verdict.lines.join("\n"), /NOT YET PAIRED/);
@@ -267,7 +269,8 @@ describe("reading the file, and messaging:check", () => {
 
   test("check, token file 0644: exit 1, naming the mode, never the content", () => {
     chmodSync(tokenPath, 0o644);
-    const verdict = runMessagingCheck({ root: projectRoot("check-0644", documentWith(VALID)), home: HOME });
+    const projectDirectory = projectRoot("check-0644", documentWith(VALID));
+    const verdict = runMessagingCheck({ root: projectDirectory, home: HOME });
     const text = verdict.lines.join("\n");
     assert.equal(verdict.exitCode, 1);
     assert.match(text, /0644/);
@@ -286,25 +289,31 @@ describe("reading the file, and messaging:check", () => {
   test("check, a chairman file that EXISTS is held to the same rule as the token's", () => {
     writeFileSync(chairmanPath, "{}", { mode: 0o600 });
     chmodSync(chairmanPath, 0o640);
-    const verdict = runMessagingCheck({ root: projectRoot("check-chairman", documentWith(VALID)), home: HOME });
+    const projectDirectory = projectRoot("check-chairman", documentWith(VALID));
+    const verdict = runMessagingCheck({ root: projectDirectory, home: HOME });
     assert.equal(verdict.exitCode, 1);
     assert.match(verdict.lines.join("\n"), /chairman file: REFUSED.*0640/);
     chmodSync(chairmanPath, 0o600);
-    assert.equal(runMessagingCheck({ root: projectRoot("check-chairman-ok", documentWith(VALID)), home: HOME }).exitCode, 0);
+    const projectDirectoryOk = projectRoot("check-chairman-ok", documentWith(VALID));
+    assert.equal(runMessagingCheck({ root: projectDirectoryOk, home: HOME }).exitCode, 0);
   });
 
   test("check, a token file owned by someone else: exit 1, naming the owner", () => {
-    const verdict = runMessagingCheck({ root: projectRoot("check-owner", documentWith(VALID)), home: HOME, uid: owner + 1 });
+    const projectDirectory = projectRoot("check-owner", documentWith(VALID));
+    const verdict = runMessagingCheck({ root: projectDirectory, home: HOME, uid: owner + 1 });
     assert.equal(verdict.exitCode, 1);
     assert.match(verdict.lines.join("\n"), new RegExp(`owned by uid ${owner}`));
   });
 
   test("check makes no network call", () => {
     const real = globalThis.fetch;
+    const projectDirectory = projectRoot("check-net", documentWith(VALID));
     try {
+      // eslint-disable-next-line unicorn/no-global-object-property-assignment -- the check must be shown to make no request, so the global fetch is swapped for this test and put back after
       globalThis.fetch = (() => { throw new Error("messaging:check reached the network"); }) as typeof fetch;
-      assert.equal(runMessagingCheck({ root: projectRoot("check-net", documentWith(VALID)), home: HOME }).exitCode, 0);
+      assert.equal(runMessagingCheck({ root: projectDirectory, home: HOME }).exitCode, 0);
     } finally {
+      // eslint-disable-next-line unicorn/no-global-object-property-assignment -- the check must be shown to make no request, so the global fetch is swapped for this test and put back after
       globalThis.fetch = real;
     }
   });
@@ -332,6 +341,7 @@ describe("reading the file, and messaging:check", () => {
   test("check, no `milestones` key: no milestones line at all", () => {
     writeFileSync(tokenPath, "123456:SECRET-TOKEN-VALUE\n", { mode: 0o600 });
     chmodSync(tokenPath, 0o600);
-    assert.doesNotMatch(runMessagingCheck({ root: projectRoot("check-no-milestones", documentWith(VALID)), home: HOME }).lines.join("\n"), /milestones/);
+    const projectDirectory = projectRoot("check-no-milestones", documentWith(VALID));
+    assert.doesNotMatch(runMessagingCheck({ root: projectDirectory, home: HOME }).lines.join("\n"), /milestones/);
   });
 });

@@ -9,6 +9,7 @@ import { createMessenger } from "../core.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import { createLedger } from "../ledger/ledger.ts";
 import { SUMMARY_LIST_LIMIT, localClock, observeSummary, summaryDue, summaryKey } from "./summary.ts";
+import type { CallRecord, NextNumber, ReadOverrides } from "./summary.types.ts";
 
 const REPO = "a11ign/a11ign";
 /**
@@ -21,21 +22,37 @@ const MINUTE = 60_000;
 
 const scratch = mkdtempSync(join(tmpdir(), "messaging-summary-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
-let nextLedger = 0;
+/** Counts up from one, for the file name of each scratch ledger. */
+function countingFromOne(): NextNumber {
+  let count = 0;
+  return () => { count += 1; return count; };
+}
+const nextLedger = countingFromOne();
 
 const at = (iso: string) => Date.parse(iso);
 
+/**
+ * Reads the due flag of a summary at the given instant, in London's 01:30 slot.
+ * @param iso the instant to read, as an ISO time
+ */
+const due = (iso: string) => summaryDue({ nowMs: at(iso), at: "01:30", timeZone: "Europe/London" }).due;
+
+/** A read that always fails, as GitHub does when it is down. */
+const down = async () => { throw new Error("GitHub is down"); };
+
 async function assertBuiltOnlyFrom(early: string, onTime: string) {
   const rig = world(at(early));
-  assert.deepEqual((await rig.tick(at(early))).events, [], `${early}: before the time`);
+  const before = await rig.tick(at(early));
+  assert.deepEqual(before.events, [], `${early}: before the time`);
   assert.equal(rig.provider.sent.length, 0);
-  assert.equal((await rig.tick(at(onTime))).events.length, 1, `${onTime}: at the time`);
+  const onset = await rig.tick(at(onTime));
+  assert.equal(onset.events.length, 1, `${onTime}: at the time`);
   assert.equal(rig.provider.sent.length, 1);
 }
 
 function world(startMs: number) {
   let now = startMs;
-  const path = join(scratch, `ledger-${nextLedger += 1}.jsonl`);
+  const path = join(scratch, `ledger-${nextLedger()}.jsonl`);
   const provider = createFakeProvider();
   const messenger = createMessenger({ provider, ledger: createLedger({ path, now: () => now }), now: () => now });
   return {
@@ -56,10 +73,10 @@ function world(startMs: number) {
  * @param overrides replaces any read of the fixture, by its name
  * @param nowMs the time the fixture's rows are dated from
  */
-function reader(overrides: Partial<Record<"issuesLabelled" | "mergedPullsSince" | "redPulls", (query: any) => Promise<any>>> = {}, nowMs = at("2026-10-02T07:00:00Z")) {
+function reader(overrides: ReadOverrides = {}, nowMs = at("2026-10-02T07:00:00Z")) {
   const stale = new Date(nowMs - 30 * HOUR).toISOString();
   const fresh = new Date(nowMs - 2 * HOUR).toISOString();
-  const calls: { name: string; query: any; }[] = ([]);
+  const calls: CallRecord[] = ([]);
   const base = {
     issuesLabelled: async (query: any) => {
       if (query.label === "needs:chairman") return rows(2);
@@ -70,7 +87,7 @@ function reader(overrides: Partial<Record<"issuesLabelled" | "mergedPullsSince" 
     redPulls: async () => rows(1),
   };
   const merged: Record<string, any> = { ...base, ...overrides };
-  const wrapped = Object.fromEntries(Object.entries(merged).map(([name, fn]) => [name, async (query: any) => { calls.push({ name, query }); return fn(query); }]));
+  const wrapped = Object.fromEntries(Object.entries(merged).map(([name, function_]) => [name, async (query: any) => { calls.push({ name, query }); return function_(query); }]));
   return { github: (wrapped), calls };
 }
 
@@ -109,7 +126,6 @@ describe("the clock reads the zone's own rules (done-when 3)", () => {
   });
 
   test("a time the zone skips (01:30 on the spring-forward day) is reached at the first minute after the gap", () => {
-    const due = (iso: string) => summaryDue({ nowMs: at(iso), at: "01:30", timeZone: "Europe/London" }).due;
     assert.equal(due("2026-03-29T00:59:00Z"), false);
     assert.equal(due("2026-03-29T01:00:00Z"), true, "02:00 BST is the first reading after the gap");
   });
@@ -154,7 +170,10 @@ describe("once per local date, and silent (done-when 3)", () => {
     let now = at("2026-10-02T07:00:00Z");
     const start = () => createMessenger({ provider, ledger: createLedger({ path, now: () => now }), now: () => now });
     const github = reader().github;
-    const observe = async () => (await observeSummary({ github, repo: REPO, now, summary: LONDON })).events;
+    const observe = async () => {
+      const observed = await observeSummary({ github, repo: REPO, now, summary: LONDON });
+      return observed.events;
+    };
     await start().tick(await observe());
     now += 10 * MINUTE;
     await start().tick(await observe());
@@ -202,7 +221,7 @@ describe("every number is read, not typed (done-when 4)", () => {
     await observeSummary({ github: github.github, repo: REPO, now, summary: LONDON });
     const asked = (name: string) => github.calls.filter((call) => call.name === name).map((call) => call.query);
     assert.deepEqual(asked("mergedPullsSince").map((query) => [query.repo, query.sinceMs]), [[REPO, now - 24 * HOUR]]);
-    assert.deepEqual(asked("issuesLabelled").map((query) => query.label).sort(), ["in-progress", "needs:chairman", "ready"]);
+    assert.deepEqual(asked("issuesLabelled").map((query) => query.label).toSorted((a, b) => a.localeCompare(b)), ["in-progress", "needs:chairman", "ready"]);
     assert.ok(asked("issuesLabelled").every((query) => query.repo === REPO));
   });
 
@@ -223,7 +242,6 @@ describe("every number is read, not typed (done-when 4)", () => {
   });
 
   test("when EVERY read fails nothing is emitted, and the next tick tries again", async () => {
-    const down = async () => { throw new Error("GitHub is down"); };
     const rig = world(at("2026-10-02T07:00:00Z"));
     const failed = await rig.tick(at("2026-10-02T07:00:00Z"), reader({ issuesLabelled: down, mergedPullsSince: down, redPulls: down }));
     assert.deepEqual(failed.events, []);

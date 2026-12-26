@@ -7,15 +7,16 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { existsSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import { healthOf, queueOf } from "../../mcp/board-cases.test.support.ts";
-import type { BlockedRead, ReviewBlock } from "../../plugins/contracts/reviewer.ts";
+import type { BlockedRead, ReviewBlock } from "../../plugins/contracts/reviewer.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { boardSignalsPath, loadSignals } from "../board-signals/store.ts";
 import { SOURCES } from "../board-signals/sweep.ts";
-import { newPoolContext, type PoolContext } from "../pool/pool-context.ts";
+import { newPoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { settled } from "../pool/standoff/pool-standoff-fixture.ts";
 import { reviewByHand } from "../pool-reviewers/pool-review-by-hand.ts";
@@ -26,10 +27,12 @@ import { loadReviewerGate, REVIEWER_LOGIN } from "../reviewer-port/reviewer-port
 import { recordAsks } from "./ask-worker.ts";
 import { blockedLine } from "./block.ts";
 import { syncReviewBlocks, UNMENDED_MS } from "./sweep.ts";
+import type { BoardWork, StderrRestore } from "./review-blocks.types.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
 const [HEAD, NEXT_HEAD] = ["a".repeat(40), "b".repeat(40)];
 const MINUTE = 60_000;
+const ESCAPE = "\u{1B}";
 const START = 100 * MINUTE;
 
 const ACCEPTANCE = { fault: "acceptance", command: "pnpm test:live", reason: "It needs a server no clean checkout has." } as const;
@@ -86,7 +89,8 @@ test("a reported reason reaches the run's card and the pull request's line, and 
   assert.equal(run.entry().verdictRetryAt, undefined, "no retry is announced");
   assert.equal(pullReviewsOf(run.live.ctx)[run.url], "not reviewed: review blocked: It needs a server no clean checkout has");
   assert.deepEqual(run.reviewer.closed, [run.ref]);
-  assert.equal((await blockedBoard(ENVIRONMENT)).entry().verdictNotPosted, ENVIRONMENT_LINE);
+  const environmentRun = await blockedBoard(ENVIRONMENT);
+  assert.equal(environmentRun.entry().verdictNotPosted, ENVIRONMENT_LINE);
 });
 
 test("a blocked head whose earlier commit had changes requested says it is blocked, not that it is yet to be reviewed", async () => {
@@ -103,14 +107,18 @@ test("a block that is the acceptance's asks the worker once, and one that is the
   assert.deepEqual(await run.look(), []);
   run.reload();
   assert.deepEqual(await run.look(), [], "nor after the board restarted");
-  assert.deepEqual((await blockedBoard(ENVIRONMENT)).asked, []);
+  const { asked } = await blockedBoard(ENVIRONMENT);
+  assert.deepEqual(asked, []);
 });
 
 test("reading the word marks nothing: two reads with no round queued between them give the same lines (HEY-417)", async () => {
   const run = await board();
   run.reviewer.wroteBlock(run.ref, { ...ACCEPTANCE, at: START });
   await reviewNewHeads(run.live.ctx);
-  const read = async () => (await reviewerWordOn(run.live.ctx, run.entry(), [run.url])).lines;
+  const read = async () => {
+    const { lines } = await reviewerWordOn(run.live.ctx, run.entry(), [run.url]);
+    return lines;
+  };
   const first = await read();
   assert.equal(first.length, 1);
   assert.deepEqual(await read(), first);
@@ -132,7 +140,7 @@ test("a block that is the environment's is one item for the session, naming how 
   assert.deepEqual([item.kind, item.key, item.target, item.since], ["unread-pull", "NBF-1", run.url, START + MINUTE]);
   assert.equal(item.reason, `a11ign/nbl-ui-netbox #1 is not reviewed at aaaaaaaa: the reviewer could not run \`pnpm test\`: The sandbox cannot write to node_modules (the checkout, its sandbox or the host is at fault)`);
   assert.equal(item.act, `mend what the reason names, then call review(pull: "${run.url}", restart: true, confirm: true); a new commit starts a review by itself`);
-  const listed = attentionItems({ asks: [], queue: queueOf([]), health: healthOf(), signals: [item] }, run.clock.ms);
+  const listed = attentionItems({ asks: [], queue: queueOf([]), health: healthOf({}), signals: [item] }, run.clock.ms);
   assert.deepEqual(listed.map(({ kind, lane }) => [kind, lane]), [["unread-pull", "watching"]]);
   run.pull.head = NEXT_HEAD;
   await run.look();
@@ -221,8 +229,10 @@ test("a new head starts a reviewer, whose ending with nothing written goes on as
 
 test("restart: true starts a reviewer for the blocked head, and the card and the item go", async () => {
   const run = await blockedBoard(ENVIRONMENT);
-  assert.match((await reviewByHand(run.live.ctx, run.url, { restart: false })).said, /already started/);
-  assert.match((await reviewByHand(run.live.ctx, run.url, { restart: true })).said, /^restarted: /);
+  const { said: notRestarted } = await reviewByHand(run.live.ctx, run.url, { restart: false });
+  assert.match(notRestarted, /already started/);
+  const { said: restarted } = await reviewByHand(run.live.ctx, run.url, { restart: true });
+  assert.match(restarted, /^restarted: /);
   assert.deepEqual(tried(run), { starts: 2, prompts: 0 });
   await run.look();
   assert.equal(run.entry().verdictNotPosted, undefined);
@@ -252,7 +262,8 @@ test("a blocked re-review is not repeated either, and restart: true starts it ag
   assert.deepEqual(tried(run), { starts: 2, prompts: 0 });
   assert.equal(run.entry().verdictNotPosted, ENVIRONMENT_LINE);
   assert.equal(run.signals().length, 1);
-  assert.match((await reviewByHand(run.live.ctx, run.url, { restart: true })).said, /^restarted: re-review of the block: /);
+  const { said: restartedAgain } = await reviewByHand(run.live.ctx, run.url, { restart: true });
+  assert.match(restartedAgain, /^restarted: re-review of the block: /);
   assert.deepEqual(run.reviewer.briefs.at(-1)?.rereview?.replies.map(({ text }) => text), ["It was that big before."]);
   await run.look();
   assert.deepEqual([run.entry().verdictNotPosted, run.signals()], [undefined, []]);
@@ -267,7 +278,7 @@ test("a review posted at the blocked head ends the block", async () => {
 
 test("a verdict file wins over word of a block", async () => {
   const run = await board();
-  const file = join(tmpDir("blocked-and-verdict-"), "verdict.md");
+  const file = join(temporaryDirectory("blocked-and-verdict-"), "verdict.md");
   writeFileSync(file, "a verdict\n");
   run.reviewer.wroteBlock(run.ref, { ...ENVIRONMENT, at: START });
   run.reviewer.wrote(run.ref, file);
@@ -278,7 +289,7 @@ test("a verdict file wins over word of a block", async () => {
 
 test("a verdict file an earlier reviewer left in the reused checkout does not hide the block", async () => {
   const run = await board();
-  const file = join(tmpDir("blocked-and-stale-"), "verdict.md");
+  const file = join(temporaryDirectory("blocked-and-stale-"), "verdict.md");
   writeFileSync(file, "a refused verdict\n");
   utimesSync(file, new Date(START - MINUTE), new Date(START - MINUTE));
   run.reviewer.wroteBlock(run.ref, { ...ENVIRONMENT, at: START });
@@ -315,12 +326,22 @@ async function logOfPrompted(word: BlockedRead): Promise<string> {
 }
 
 /** The board's log lines while `work` runs. */
-async function loggedBy(work: () => Promise<unknown>): Promise<string> {
+async function loggedBy(work: BoardWork): Promise<string> {
   const written: string[] = [];
+  const restore = captureStderrInto(written);
+  try {
+    await work();
+    return written.join("");
+  } finally {
+    restore();
+  }
+}
+
+/** Sends the standard error's writes into `written` until the function it returns is called. */
+function captureStderrInto(written: string[]): StderrRestore {
   const write = process.stderr.write;
-  process.stderr.write = ((chunk: string) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
-  await work().finally(() => { process.stderr.write = write; });
-  return written.join("");
+  process.stderr.write = ((chunk: string) => { written.push(chunk); return true; }) as typeof process.stderr.write;
+  return () => { process.stderr.write = write; };
 }
 
 test("word the board cannot use, or written before the reviewer started, is as nothing written: the reviewer is prompted, and the unusable is said once", async () => {
@@ -343,7 +364,7 @@ test("a reviewer plugin without blockedOf is prompted as before", async () => {
 const PRIVATE_ADDRESS = ["192", "168", "1", "20"].join(".");
 
 test("the reviewer's words are put on one line, redacted and cut", async () => {
-  const run = await blockedBoard({ fault: "environment", command: "c".repeat(300), reason: `\u001b[31mtwo\nlines\u001b[0m at ${PRIVATE_ADDRESS} ${"r".repeat(600)}` });
+  const run = await blockedBoard({ fault: "environment", command: "c".repeat(300), reason: `${ESCAPE}[31mtwo\nlines${ESCAPE}[0m at ${PRIVATE_ADDRESS} ${"r".repeat(600)}` });
   const blocked = run.live.ctx.reviewerReposts.get(`${run.url}@${HEAD}`)!.blocked!;
   assert.deepEqual([blocked.command.length, blocked.reason.length], [200, 500]);
   assert.match(blocked.reason, /^two lines at \[redacted: [^\]]+\] r+…$/);

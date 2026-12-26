@@ -4,10 +4,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
-import type { PluginModule } from "../../plugins/manifest.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { PluginModule } from "../../plugins/manifest.types.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
-import { claudePluginsOf, FRESH_MS, pluginsApi, type PluginsSeam } from "./plugins-api.ts";
+import { claudePluginsOf, FRESH_MS, pluginsApi } from "./plugins-api.ts";
+import type { ApiParts, Clock, ClaudeFacts, Gate, GatedSeam } from "./plugins-api.types.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 
 const RECORD = "/record.json";
@@ -19,8 +20,9 @@ const declared = (needs: object = {}) => JSON.stringify({ name: "a11ign", metada
 const USER_INSTALL = { version: 2, plugins: { "a11ign@m": [{ scope: "user", installPath: CACHE }] } };
 
 test("A11-201: the answer carries the Claude plugins the host file lists, each with its install, its contract and its fix", async () => {
-  const { api, write } = apiOver({}, { record: USER_INSTALL, manifest: declared() });
-  assert.deepEqual((await api.read()).claude, { readable: true, plugins: [] }, "a host file that lists none has none");
+  const { api, write } = apiOver({}, { record: USER_INSTALL, manifest: declared() }, {});
+  const none = await api.read();
+  assert.deepEqual(none.claude, { readable: true, plugins: [] }, "a host file that lists none has none");
   write({ plugins: ["a11ign@m", "absent@m"] });
   const { claude } = await api.read();
   assert.equal(claude.readable, true);
@@ -32,37 +34,42 @@ test("A11-201: the answer carries the Claude plugins the host file lists, each w
 });
 
 test("A11-201: the Claude plugins are read from the host file as it is now, not as the board started", async () => {
-  const { api, write } = apiOver({}, { record: USER_INSTALL, manifest: declared() });
-  assert.equal((await api.read()).claude.plugins.length, 0);
+  const { api, write } = apiOver({}, { record: USER_INSTALL, manifest: declared() }, {});
+  const first = await api.read();
+  assert.equal(first.claude.plugins.length, 0);
   write({ plugins: ["a11ign@m"] });
-  assert.deepEqual((await api.read()).claude.plugins.map(({ entry }) => entry), ["a11ign@m"]);
+  const second = await api.read();
+  assert.deepEqual(second.claude.plugins.map(({ entry }) => entry), ["a11ign@m"]);
 });
 
 test("A11-201: a contract row of a Claude plugin is in the answer with the plugin it is about", async () => {
-  const { api, write } = apiOver({}, { record: USER_INSTALL, manifest: declared({ commands: ["gh"] }), onPath: false });
+  const { api, write } = apiOver({}, { record: USER_INSTALL, manifest: declared({ commands: ["gh"] }), onPath: false }, {});
   write({ plugins: ["a11ign@m"] });
   const { claude } = await api.read();
   assert.deepEqual(claude.plugins[0].rows.map(({ plugin, kind }) => [plugin, kind]), [["a11ign@m", "command-need"]]);
 });
 
 test("A11-201: attention is 0 when every plugin is whole, and counts a Claude plugin that is not installed, one whose health is unknown, and one with a contract row", async () => {
-  const whole = apiOver({}, { record: USER_INSTALL, manifest: declared() });
+  const whole = apiOver({}, { record: USER_INSTALL, manifest: declared() }, {});
   whole.write({ plugins: ["a11ign@m"] });
-  assert.equal((await whole.api.read()).attention, 0);
+  const wholeAnswer = await whole.api.read();
+  assert.equal(wholeAnswer.attention, 0);
 
-  const missing = apiOver({}, { record: USER_INSTALL, manifest: declared() });
+  const missing = apiOver({}, { record: USER_INSTALL, manifest: declared() }, {});
   missing.write({ plugins: ["a11ign@m", "absent@m"] });
-  assert.equal((await missing.api.read()).attention, 1, "absent@m is not installed");
+  const missingAnswer = await missing.api.read();
+  assert.equal(missingAnswer.attention, 1, "absent@m is not installed");
 
-  const unreadable = apiOver({}, {});
+  const unreadable = apiOver({}, {}, {});
   unreadable.files[RECORD] = "not json";
   unreadable.write({ plugins: ["a11ign@m", "other@m"] });
   const unknown = await unreadable.api.read();
   assert.deepEqual([unknown.claude.readable, unknown.claude.plugins.map(({ loads }) => loads), unknown.attention], [false, [null, null], 2], "health unknown counts, one each");
 
-  const mismatch = apiOver({}, { record: USER_INSTALL, manifest: declared({ commands: ["gh"] }), onPath: false });
+  const mismatch = apiOver({}, { record: USER_INSTALL, manifest: declared({ commands: ["gh"] }), onPath: false }, {});
   mismatch.write({ plugins: ["a11ign@m"] });
-  assert.equal((await mismatch.api.read()).attention, 1);
+  const mismatchAnswer = await mismatch.api.read();
+  assert.equal(mismatchAnswer.attention, 1);
 });
 
 test("A11-201: attention counts an atomaut plugin whose doctor check fails together with the Claude plugins, from the one read", async () => {
@@ -96,14 +103,12 @@ test("A11-201: claudePluginsOf keeps a plugin without a readable contract, named
 });
 
 const LINEAR = defaultCatalog().plugins.find(({ name }) => name === "linear")!;
-type Gate = { runs: number; release: () => void };
-
 /**
  * A seam whose linear plugin's checks wait until the test releases them, counting each run, on a clock the test moves.
  * @param clock the clock the seam reads the time from, which the test moves
  * @param clock.at the time the seam reports, in milliseconds
  */
-function gatedSeam(clock: { at: number }): { seam: PluginsSeam; gate: Gate } {
+function gatedSeam(clock: Clock): GatedSeam {
   const gate: Gate = { runs: 0, release: () => undefined };
   const doctorChecks = () => {
     gate.runs += 1;
@@ -174,13 +179,15 @@ test("A11-270: the checks run again behind the page when they are older than FRE
   await api.read();
   await finish(gate);
   clock.at += FRESH_MS - 1;
-  assert.equal((await api.read()).checking, false);
+  const idle = await api.read();
+  assert.equal(idle.checking, false);
   clock.at += 1;
   const stale = await api.read();
   await settle();
   assert.deepEqual([gate.runs, stale.checking, stale.checkedAt, linearChecks(stale).length], [2, true, "2026-10-25T14:00:00.000Z", 1], "the last checks are answered while the new ones run");
   await finish(gate);
-  assert.equal((await api.read()).checkedAt, "2026-10-25T14:01:00.000Z");
+  const done = await api.read();
+  assert.equal(done.checkedAt, "2026-10-25T14:01:00.000Z");
 });
 
 test("A11-270: a change to the host file runs the checks again, and the plugins themselves are read from the file as it is now", async () => {
@@ -217,7 +224,8 @@ test("A11-270: a read that asks for fresh checks runs them again though the last
   const { api } = apiOver({}, {}, { seam });
   await api.read();
   await finish(gate);
-  assert.equal((await api.read()).checking, false, "fresh checks are answered from memory");
+  const fresh = await api.read();
+  assert.equal(fresh.checking, false, "fresh checks are answered from memory");
   const asked = await api.read({ check: true });
   await settle();
   assert.deepEqual([asked.checking, gate.runs], [true, 2]);
@@ -226,13 +234,15 @@ test("A11-270: a read that asks for fresh checks runs them again though the last
   await settle();
   assert.equal(gate.runs, 3, "the run under way started before the second ask, so the checks run once more after it");
   await finish(gate);
-  assert.equal((await api.read()).checking, false);
+  const idle = await api.read();
+  assert.equal(idle.checking, false);
 });
 
 test("A11-270: checks that never finish are one failing row after the time limit, and the read answers at once all the while", async () => {
   const module = { doctorChecks: () => new Promise(() => undefined) } as unknown as PluginModule;
   const { api } = apiOver({}, {}, { seam: { load: async () => ({ loaded: [], unbuilt: [{ plugin: LINEAR, module }], refusals: [] }), limitMs: 100 } });
-  assert.equal((await api.read()).checkedAt, null);
+  const unread = await api.read();
+  assert.equal(unread.checkedAt, null);
   await api.check();
   const answer = await api.read();
   assert.deepEqual(linearChecks(answer), [{ name: "plugin linear", ok: false, detail: "its checks did not finish within 0.1 seconds", fix: "run atomaut doctor to see them" }]);
@@ -246,7 +256,7 @@ const SECRET_TOKEN = "lin_api_0a1b2c3d4e5fWRITEONLY";
  * the store must scrub what the check says. Everything the board would log is kept in `logged`.
  */
 function secretApi() {
-  const home = tmpDir("plugins-api-home-");
+  const home = temporaryDirectory("plugins-api-home-");
   const agentOrgHome = join(home, ".agent-org");
   const keyFile = join(agentOrgHome, "linear.key");
   const logged: string[] = [];
@@ -273,21 +283,21 @@ function secretApi() {
  * @param parts.seam the injected parts of the API, over the stand-ins
  * @param parts.options whether the API starts warm, and the dependency epic it is given
  */
-function apiOver(host: Record<string, unknown>, claude: Readonly<{ record?: unknown; manifest?: string; onPath?: boolean }> = {}, parts: Readonly<{ seam?: PluginsSeam; options?: Readonly<{ warm?: boolean; dependencyEpic?: string }> }> = {}) {
+function apiOver(host: Record<string, unknown>, claude: ClaudeFacts, parts: ApiParts) {
   const { seam = {}, options = {} } = parts;
-  const dir = tmpDir("plugins-api-");
-  const hostPath = join(dir, "host.json");
-  const write = (over: Record<string, unknown>) => writeFileSync(hostPath, JSON.stringify({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: dir, tickets: { providers: BLOCKS, ...over } }));
+  const directory = temporaryDirectory("plugins-api-");
+  const hostPath = join(directory, "host.json");
+  const write = (over: Record<string, unknown>) => writeFileSync(hostPath, JSON.stringify({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: directory, tickets: { providers: BLOCKS, ...over } }));
   write(host);
   const files: Record<string, string> = { [RECORD]: JSON.stringify(claude.record ?? { version: 2, plugins: {} }), ...(claude.manifest === undefined ? {} : { [MANIFEST]: claude.manifest }) };
-  const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: dir, tickets: { providers: BLOCKS, ...(options.dependencyEpic === undefined ? {} : { dependencyEpic: options.dependencyEpic }) } });
+  const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: directory, tickets: { providers: BLOCKS, ...(options.dependencyEpic === undefined ? {} : { dependencyEpic: options.dependencyEpic }) } });
   const released: string[] = [];
   const api = pluginsApi({ hostPath, settings, warm: options.warm, seam: {
     outgoing: async (plugin) => ({ machineName: null, release: () => { released.push(plugin.name); return { ok: true, detail: "" }; } }),
     load: async () => ({ loaded: [], unbuilt: [], refusals: [] }),
     messaging: { state: async () => ({ provider: null, why: "off" }) as const, checks: async () => [] },
     version: "v1.2.3",
-    claude: { record: RECORD, read: (path) => { if (path in files) return files[path]; throw new Error(`ENOENT: ${path}`); }, exists: (path) => path === CACHE, onPath: () => claude.onPath ?? true, agentOrgVersion: () => "0.300.0" },
+    claude: { record: RECORD, read: (path) => { if (Object.hasOwn(files, path)) return files[path]; throw new Error(`ENOENT: ${path}`); }, exists: (path) => path === CACHE, onPath: () => claude.onPath ?? true, agentOrgVersion: () => "0.300.0" },
     ...seam,
   } });
   return { api, write, hostPath, files, released };
@@ -311,7 +321,8 @@ test("A11-445: a refusal from storing is said without the secret, even when what
   const { api } = secretApi();
   await assert.rejects(api.secret({ name: "linear", setting: "key.path", value: "has space" }), /one line with no space/);
   const echoing = apiOver({}, {}, { seam: { secrets: { platform: "darwin", security: async (input) => ({ status: 1, stdout: "", stderr: `bad item ${input}` }) } } });
-  const base = (await echoing.api.read()).bases["host.json"];
+  const echoed = await echoing.api.read();
+  const base = echoed.bases["host.json"];
   await assert.rejects(echoing.api.secret({ name: "linear", setting: "key.keychain", value: SECRET_TOKEN, base }), (error: Error) => {
     assert.match(error.message, /the macOS Keychain did not take it/);
     assert.equal(error.message.includes(SECRET_TOKEN), false);
@@ -321,7 +332,7 @@ test("A11-445: a refusal from storing is said without the secret, even when what
 
 test("HEY-8: the board's plugin checks are handed the dependency epic it started with, so the page does not report a set one as unset", async () => {
   const handed: unknown[] = [];
-  const { api } = apiOver({}, {}, { seam: { load: async (_providers, _catalog, deps) => { handed.push(deps.dependencyEpic); return { loaded: [], unbuilt: [], refusals: [] }; } }, options: { dependencyEpic: "ENG-7" } });
+  const { api } = apiOver({}, {}, { seam: { load: async (_providers, _catalog, dependencies) => { handed.push(dependencies.dependencyEpic); return { loaded: [], unbuilt: [], refusals: [] }; } }, options: { dependencyEpic: "ENG-7" } });
   await api.read();
   assert.equal(handed[0], "ENG-7");
 });
@@ -341,7 +352,7 @@ test("HEY-374: a listener that does not start is refused after the save, and the
 });
 
 test("HEY-399: a host file with a setting this version does not know is read as the board runs on it, with no refusal note", async () => {
-  const { api, write } = apiOver({}, { record: USER_INSTALL, manifest: declared() });
+  const { api, write } = apiOver({}, { record: USER_INSTALL, manifest: declared() }, {});
   write({ plugins: ["a11ign@m"], providers: { ...BLOCKS, codeHost: { ...BLOCKS.codeHost, newSetting: 1 } } });
   const answer = await api.read();
   assert.equal(answer.note, null);

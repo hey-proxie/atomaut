@@ -21,17 +21,17 @@ import { join } from "node:path";
 import "../packaging/host-units-project.ts";
 import { SHIPPED_DIR, TOOL_UPDATE_EXEC, shippedScriptText, shippedUnitText, withoutWorkTickUpdate } from "./shipped-unit-texts-and-declarations.ts";
 import { HostConfigRefusal, parseHostConfig, renderTemplate, templateValues } from "../host/host-config.ts";
-import { unitsWithoutHostEnv, workingDirectoryOf } from "../host-units.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { unitsWithoutHostEnvironment, workingDirectoryOf } from "../host-units.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 
 const UNITS = { prefix: "acme-", boardReportWorkflow: "board.yml", own: [] as string[] };
 const CHECKOUT_TOOL = "/srv/acme/tools/agent-org";
 
 /** A temporary root and a host whose `tool` is `tool` (none for null), the agent-org home under the root (named by `ATOMAUT_HOME`), and `installTool` to give that home an installed tool. */
 function rig(tool: string | null = CHECKOUT_TOOL) {
-  const root = realpathSync(tmpDir("units-run-installed-tool-"));
+  const root = realpathSync(temporaryDirectory("units-run-installed-tool-"));
   const agentOrgHome = join(root, "agent-org-home");
-  const env = { ...process.env, ATOMAUT_HOME: agentOrgHome };
+  const environment = { ...process.env, ATOMAUT_HOME: agentOrgHome };
   const current = join(agentOrgHome, "tool", "current");
   const installTool = () => {
     const version = join(agentOrgHome, "tool", "versions", "v0.392.8");
@@ -40,17 +40,17 @@ function rig(tool: string | null = CHECKOUT_TOOL) {
     symlinkSync("versions/v0.392.8", current);
   };
   const host = acmeHost(root, tool);
-  const unit = (name: string) => shippedUnitText(`acme-${name}`, { host, units: UNITS, env }) ?? "";
-  const launcher = () => shippedScriptText("atomaut", { host, units: UNITS, env }) ?? "";
-  return { root, host, env, current, installTool, unit, launcher };
+  const unit = (name: string) => shippedUnitText(`acme-${name}`, { host, units: UNITS, env: environment }) ?? "";
+  const launcher = () => shippedScriptText("atomaut", { host, units: UNITS, env: environment }) ?? "";
+  return { root, host, env: environment, current, installTool, unit, launcher };
 }
 
 /** An org host that is nothing like a11ign's, with two projects whose checkouts are under `root`, and `tool` as given (none for null). */
 function acmeHost(root: string, tool: string | null) {
   const [widgets, gadgets] = [join(root, "repos/widgets"), join(root, "repos/gadgets")];
-  for (const [dir, beforeTick] of [[widgets, "npm run widgets:update"], [gadgets, undefined]] as const) {
-    mkdirSync(join(dir, ".agent-org"), { recursive: true });
-    writeFileSync(join(dir, ".agent-org/project.json"), JSON.stringify({ schema: 1, ...(beforeTick ? { beforeTick } : {}) }));
+  for (const [directory, beforeTick] of [[widgets, "npm run widgets:update"], [gadgets, undefined]] as const) {
+    mkdirSync(join(directory, ".agent-org"), { recursive: true });
+    writeFileSync(join(directory, ".agent-org/project.json"), JSON.stringify({ schema: 1, ...(beforeTick ? { beforeTick } : {}) }));
   }
   return parseHostConfig(JSON.stringify({
     schema: 1, home: join(root, "home"), binDir: join(root, "bin"), primary: "widgets",
@@ -120,29 +120,29 @@ test("HEY-110: a work-tick unit whose update step cannot be placed exactly once 
 test("HEY-110: a unit that runs current with no ATOMAUT_HOST is a finding, and one that names it is not", () => {
   const { host, env, current, installTool, root } = rig();
   installTool();
-  const installedDir = join(root, "installed");
-  mkdirSync(installedDir);
+  const installedDirectory = join(root, "installed");
+  mkdirSync(installedDirectory);
   const unit = (extra: string) => `[Service]\nWorkingDirectory=${current}\n${extra}ExecStart=/bin/true\n`;
-  writeFileSync(join(installedDir, "acme-bare.service"), unit(""));
-  writeFileSync(join(installedDir, "acme-told.service"), unit("Environment=ATOMAUT_HOST=/x/.agent-org/host.json\n"));
-  const findings = unitsWithoutHostEnv({ host, units: UNITS, env, installedDir });
+  writeFileSync(join(installedDirectory, "acme-bare.service"), unit(""));
+  writeFileSync(join(installedDirectory, "acme-told.service"), unit("Environment=ATOMAUT_HOST=/x/.agent-org/host.json\n"));
+  const findings = unitsWithoutHostEnvironment({ host, units: UNITS, env, installedDir: installedDirectory });
   assert.deepEqual(findings.map((finding) => [finding.unit, finding.problem]), [["acme-bare.service", "WOULD NOT START: ATOMAUT_HOST IS UNSET"]]);
 });
 
 test("HEY-110: a unit installed before this change, which still runs host.json's tool with no ATOMAUT_HOST, is still a finding", () => {
   const { host, env, installTool, root } = rig();
   installTool();
-  const installedDir = join(root, "installed");
-  mkdirSync(installedDir);
-  writeFileSync(join(installedDir, "acme-old.service"), `[Service]\nWorkingDirectory=${CHECKOUT_TOOL}\nExecStart=/bin/true\n`);
-  assert.deepEqual(unitsWithoutHostEnv({ host, units: UNITS, env, installedDir }).map((finding) => finding.unit), ["acme-old.service"]);
+  const installedDirectory = join(root, "installed");
+  mkdirSync(installedDirectory);
+  writeFileSync(join(installedDirectory, "acme-old.service"), `[Service]\nWorkingDirectory=${CHECKOUT_TOOL}\nExecStart=/bin/true\n`);
+  assert.deepEqual(unitsWithoutHostEnvironment({ host, units: UNITS, env, installedDir: installedDirectory }).map((finding) => finding.unit), ["acme-old.service"]);
 });
 
 test("HEY-110: a unit on a host that names no tool is never a finding of this check", () => {
   const { host, env, current, installTool, root } = rig(null);
   installTool();
-  const installedDir = join(root, "installed");
-  mkdirSync(installedDir);
-  writeFileSync(join(installedDir, "acme-bare.service"), `[Service]\nWorkingDirectory=${current}\nExecStart=/bin/true\n`);
-  assert.deepEqual(unitsWithoutHostEnv({ host, units: UNITS, env, installedDir }), []);
+  const installedDirectory = join(root, "installed");
+  mkdirSync(installedDirectory);
+  writeFileSync(join(installedDirectory, "acme-bare.service"), `[Service]\nWorkingDirectory=${current}\nExecStart=/bin/true\n`);
+  assert.deepEqual(unitsWithoutHostEnvironment({ host, units: UNITS, env, installedDir: installedDirectory }), []);
 });

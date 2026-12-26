@@ -8,16 +8,17 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "n
 import { dirname, join, resolve } from "node:path";
 import { refusalCause, PROJECT_UNREADABLE } from "../settle-closed-status.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
-import { PROJECT_OWNER, PROJECT_NUMBER, readTouchedItems, type BoardItem, type GhRequest } from "../board-snapshot/touched-item-reading.ts";
+import { PROJECT_OWNER, PROJECT_NUMBER, readTouchedItems } from "../board-snapshot/touched-item-reading.ts";
+import type { BoardItem } from "../board-snapshot/touched-item-reading.types.ts";
+import type { GitFs, ProjectRefusalState, HeldScopedSnapshot, LaunchCheckOptions, LaunchCheckTarget, LaunchDecision, LaunchDecisionOptions, LaunchGateOptions, Mutation, ReadAction, ScopedSnapshotDependencies, ScopedSnapshotRecordInput, ScopedWriteDependencies, SnapshotHandle, SnapshotRouteInput, SnapshotTouchedDependencies, SnapshotWriters, TouchedSnapshot } from "./board-snapshot-scope.types.ts";
 export { PROJECT_OWNER, PROJECT_NUMBER, readTouchedItems } from "../board-snapshot/touched-item-reading.ts";
-export type { BoardItem, GhRequest } from "../board-snapshot/touched-item-reading.ts";
-export type { GraphqlError } from "../board-snapshot/graphql-error-reading.ts";
+export type { BoardItem, GhRequest } from "../board-snapshot/touched-item-reading.types.ts";
+export type { GraphqlError } from "../board-snapshot/graphql-error-reading.types.ts";
 export { graphqlErrorFromFailedRun, describeGraphqlErrors, graphqlErrors } from "../board-snapshot/graphql-error-reading.ts";
 
 /**
- * #1352: the filesystem reads `commonGitDirOf` and `primaryLaunchRefusal` make, injectable so a test drives them with the shapes git writes. No spawn: git's worktree files are plain text, and reading them keeps this module free of every command, not only `gh`.
+ * #1352: the filesystem reads `commonGitDirectoryOf` and `primaryLaunchRefusal` make, injectable so a test drives them with the shapes git writes. No spawn: git's worktree files are plain text, and reading them keeps this module free of every command, not only `gh`.
  */
-export type GitFs = { exists: (path: string) => boolean, isDirectory: (path: string) => boolean, read: (path: string) => string };
 const LIVE_FS: GitFs = {
   exists: existsSync,
   isDirectory: (path) => lstatSync(path).isDirectory(),
@@ -30,8 +31,8 @@ const LIVE_FS: GitFs = {
  * @param root the checkout's directory
  * @param fs the filesystem reads, live unless a test passes its own
  */
-export function snapshotDirFor(root: string, fs: GitFs = LIVE_FS): string {
-  const common = commonGitDirOf(root, fs);
+export function snapshotDirectoryFor(root: string, fs: GitFs = LIVE_FS): string {
+  const common = commonGitDirectoryOf(root, fs);
   return join(common === null ? root : dirname(common), "runs", "board-snapshots");
 }
 
@@ -41,19 +42,19 @@ export function snapshotDirFor(root: string, fs: GitFs = LIVE_FS): string {
  * @param root the checkout's directory
  * @param fs the filesystem reads, live unless a test passes its own
  */
-export function commonGitDirOf(root: string, fs: GitFs = LIVE_FS): string | null {
+export function commonGitDirectoryOf(root: string, fs: GitFs = LIVE_FS): string | null {
   const dotGit = join(root, ".git");
   if (!fs.exists(dotGit)) return null;
   if (fs.isDirectory(dotGit)) return dotGit;
   const match = /^gitdir:\s*(.+)$/m.exec(fs.read(dotGit));
   if (!match) return null;
-  const gitDir = resolve(root, match[1].trim());
-  const commondir = join(gitDir, "commondir");
-  return fs.exists(commondir) ? resolve(gitDir, fs.read(commondir).trim()) : gitDir;
+  const gitDirectory = resolve(root, match[1].trim());
+  const commondir = join(gitDirectory, "commondir");
+  return fs.exists(commondir) ? resolve(gitDirectory, fs.read(commondir).trim()) : gitDirectory;
 }
 
 /** Resolved once, from the PROJECT's checkout (`HOME_CHECKOUT`) -- never from the directory a caller happened to launch in. */
-export const SNAPSHOT_DIR = snapshotDirFor(HOME_CHECKOUT);
+export const SNAPSHOT_DIR = snapshotDirectoryFor(HOME_CHECKOUT);
 
 /** #1352: the local git config key `pnpm run primary:mark` sets on the fleet-driving checkout. */
 export const PRIMARY_MARK_KEY = "a11y.primaryCheckout";
@@ -70,7 +71,7 @@ export const PRIMARY_MARK_KEY = "a11y.primaryCheckout";
  * @param deps.fs the GitFs
  * @returns the refusal, or null to go ahead
  */
-export function primaryLaunchRefusal(command: string, { cwd = process.cwd(), fs = LIVE_FS }: { cwd?: string; fs?: GitFs; } = {}): string | null {
+export function primaryLaunchRefusal(command: string, { cwd = process.cwd(), fs = LIVE_FS }: LaunchCheckOptions = {}): string | null {
   return launchCheckRefusal(command, { cwd, fs });
 }
 
@@ -87,8 +88,8 @@ export const POLICY_LAUNCH_REASON_ENV = "A11Y_POLICY_LAUNCH_REASON";
  * @param given.env the environment the override reason is read from
  * @returns true when the launch was refused and the caller must exit
  */
-export function launchGate(command: string, { write = (text) => { process.stderr.write(text); }, ...deps }: { write?: (text: string) => void; cwd?: string; fs?: GitFs; env?: Record<string, string | undefined>; } = {}): boolean {
-  const { refusal, notice } = primaryLaunchDecision(command, deps);
+export function launchGate(command: string, { write = (text) => { process.stderr.write(text); }, ...dependencies }: LaunchGateOptions = {}): boolean {
+  const { refusal, notice } = primaryLaunchDecision(command, dependencies);
   if (notice) write(`${notice}\n`);
   if (refusal) write(`${refusal}\n`);
   return refusal !== null;
@@ -103,9 +104,9 @@ export function launchGate(command: string, { write = (text) => { process.stderr
  * @param deps.fs the filesystem reads, live unless a test passes its own
  * @param deps.env the environment the override reason is read from
  */
-export function primaryLaunchDecision(command: string, { cwd = process.cwd(), fs = LIVE_FS, env = process.env }: { cwd?: string; fs?: GitFs; env?: Record<string, string | undefined>; } = {}): { refusal: string | null; notice: string | null; } {
+export function primaryLaunchDecision(command: string, { cwd = process.cwd(), fs = LIVE_FS, env: environment = process.env }: LaunchDecisionOptions = {}): LaunchDecision {
   const refusal = launchCheckRefusal(command, { cwd, fs });
-  const reason = (env[POLICY_LAUNCH_REASON_ENV] ?? "").trim();
+  const reason = (environment[POLICY_LAUNCH_REASON_ENV] ?? "").trim();
   if (refusal === null || reason === "") return { refusal, notice: null };
   return { refusal: null, notice: `${command}: launched outside a linked worktree, proceeding anyway -- `
     + `${POLICY_LAUNCH_REASON_ENV}="${reason}"` };
@@ -118,13 +119,13 @@ export function primaryLaunchDecision(command: string, { cwd = process.cwd(), fs
  * @param deps.cwd the directory the launch is from
  * @param deps.fs the filesystem reads, live unless a test passes its own
  */
-function launchCheckRefusal(command: string, { cwd, fs }: { cwd: string; fs: GitFs; }): string | null {
+function launchCheckRefusal(command: string, { cwd, fs }: LaunchCheckTarget): string | null {
   const top = launchCheckoutOf(cwd, fs);
   if (top === null) return null;
   const dotGit = join(top, ".git");
   if (!fs.isDirectory(dotGit)) return null;
   const config = join(dotGit, "config");
-  const markClause = fs.exists(config) && primaryMarkSet(fs.read(config))
+  const markClause = fs.exists(config) && isPrimaryMarkSet(fs.read(config))
     ? `, and it carries ${PRIMARY_MARK_KEY}=true, the fleet-driving primary checkout` : "";
   return refusedLaunchText(command, top, markClause);
 }
@@ -141,13 +142,13 @@ function refusedLaunchText(command: string, top: string, markClause: string): st
  * Pure: whether git config text sets `a11y.primaryCheckout` true -- section and key case-insensitive, as git reads them.
  * @param configText the text of a git config file
  */
-function primaryMarkSet(configText: string): boolean {
-  let inA11y = false;
+function isPrimaryMarkSet(configText: string): boolean {
+  let isInA11y = false;
   for (const line of configText.split("\n")) {
     const section = sectionNameOf(line);
     if (section !== null) {
-      inA11y = section.toLowerCase() === "a11y";
-    } else if (inA11y && /^\s*primarycheckout\s*=\s*true\s*$/i.test(line)) {
+      isInA11y = section.toLowerCase() === "a11y";
+    } else if (isInA11y && /^\s*primarycheckout\s*=\s*true\s*$/i.test(line)) {
       return true;
     }
   }
@@ -165,9 +166,9 @@ function sectionNameOf(line: string): string | null {
  * @param fs the filesystem reads, live unless a test passes its own
  */
 export function launchCheckoutOf(cwd: string, fs: GitFs = LIVE_FS): string | null {
-  for (let dir = resolve(cwd); ; dir = dirname(dir)) {
-    if (fs.exists(join(dir, ".git"))) return dir;
-    if (dirname(dir) === dir) return null;
+  for (let directory = resolve(cwd); ; directory = dirname(directory)) {
+    if (fs.exists(join(directory, ".git"))) return directory;
+    if (dirname(directory) === directory) return null;
   }
 }
 
@@ -178,7 +179,7 @@ export function launchCheckoutOf(cwd: string, fs: GitFs = LIVE_FS): string | nul
  * needed reads the same snapshot the move then reuses.
  * @type {Map<number, { path: string, takenAt: Date, status: string | null }>}
  */
-const scopedSnapshots: Map<number, { path: string; takenAt: Date; status: string | null; }> = new Map();
+const scopedSnapshots: Map<number, HeldScopedSnapshot> = new Map();
 
 /**
  * #1425: THE ONE READ FAILURE THAT ANSWERS EVERY LATER READ IN THIS PROCESS, or `null`. A read refused because the
@@ -188,9 +189,8 @@ const scopedSnapshots: Map<number, { path: string; takenAt: Date; status: string
  * ONLY THAT REFUSAL IS RECORDED. Any other failure, a transient exit or a bad answer about one item, is read again,
  * because it says nothing about the next read. Both routes share it: `board-snapshot.ts` reads through
  * `readUnlessProjectUnreadable` too.
- * @type {Error | null}
  */
-let projectUnreadable: Error | null = null;
+const projectRefusal: ProjectRefusalState = { unreadable: null };
 
 /**
  * #1275: the items `issueNumbers` name, written to `runs/board-snapshots/<stamp>-issue-<n>.json` -- the issue in the
@@ -211,10 +211,7 @@ export function writeScopedSnapshot(issueNumbers: number[], {
   writeFile = (path, data) => writeFileSync(path, data, "utf8"),
   mkdir = (path) => mkdirSync(path, { recursive: true }),
   now = () => new Date(),
-}: {
-        request: GhRequest; maxAgeMs: number; writeFile?: (path: string, data: string) => void;
-        mkdir?: (path: string) => void; now?: () => Date;
-    }): string {
+}: ScopedWriteDependencies): string {
   return snapshotTouched(issueNumbers, { request, maxAgeMs, writeFile, mkdir, now }).path;
 }
 
@@ -229,10 +226,7 @@ export function writeScopedSnapshot(issueNumbers: number[], {
  * @param deps.mkdir the make of the snapshot directory
  * @param deps.now the clock the snapshot's takenAt is read from
  */
-function snapshotTouched(issueNumbers: number[], { request, maxAgeMs, writeFile, mkdir, now }: {
-        request: GhRequest; maxAgeMs: number; writeFile: (path: string, data: string) => void;
-        mkdir: (path: string) => void; now: () => Date;
-    }): { path: string; items: BoardItem[]; } {
+function snapshotTouched(issueNumbers: number[], { request, maxAgeMs, writeFile, mkdir, now }: SnapshotTouchedDependencies): TouchedSnapshot {
   const { items, notOnBoard } = readUnlessProjectUnreadable(() => readTouchedItems(issueNumbers, { request }),
     `#${issueNumbers.join(", #")}`);
   const takenAt = now();
@@ -241,9 +235,7 @@ function snapshotTouched(issueNumbers: number[], { request, maxAgeMs, writeFile,
   return { path, items };
 }
 
-function scopedSnapshotRecord({ issueNumbers, maxAgeMs, takenAt, items, notOnBoard }: {
-        issueNumbers: number[]; maxAgeMs: number; takenAt: Date; items: BoardItem[]; notOnBoard: number[];
-    }) {
+function scopedSnapshotRecord({ issueNumbers, maxAgeMs, takenAt, items, notOnBoard }: ScopedSnapshotRecordInput) {
   return {
     takenAt: takenAt.toISOString(),
     takenBefore: takenBeforeText(issueNumbers, maxAgeMs),
@@ -268,21 +260,21 @@ function takenBeforeText(issueNumbers: number[], maxAgeMs: number): string {
  * @param read the read to run when the Project is not known to be unreadable
  * @param subject what the read was for, in the refusal's words
  */
-export function readUnlessProjectUnreadable<T>(read: () => T, subject: string): T {
-  if (projectUnreadable !== null) {
+export function readUnlessProjectUnreadable<T>(read: ReadAction<T>, subject: string): T {
+  if (projectRefusal.unreadable !== null) {
     throw new Error(`board-snapshot: not reading Project ${PROJECT_NUMBER} again for ${subject} -- an earlier read in `
       + "this process was refused because this token cannot read the Project, so no request was made (#1425). "
-      + `The earlier refusal: ${projectUnreadable.message}`, { cause: projectUnreadable });
+      + `The earlier refusal: ${projectRefusal.unreadable.message}`, { cause: projectRefusal.unreadable });
   }
   return readRecordingProjectRefusal(read);
 }
 
-function readRecordingProjectRefusal<T>(read: () => T): T {
+function readRecordingProjectRefusal<T>(read: ReadAction<T>): T {
   try {
     return read();
   } catch (error) {
     if (refusalCause((error as Error).message) === PROJECT_UNREADABLE) {
-      projectUnreadable = (error as Error);
+      projectRefusal.unreadable = (error as Error);
     }
     throw error;
   }
@@ -296,13 +288,13 @@ function readRecordingProjectRefusal<T>(read: () => T): T {
  * @param io.writeFile the write of the snapshot file
  * @param io.mkdir the make of the snapshot directory
  */
-export function persistSnapshot(path: string, snapshot: object, { writeFile, mkdir }: { writeFile: (path: string, data: string) => void; mkdir: (path: string) => void; }) {
+export function persistSnapshot(path: string, snapshot: object, { writeFile, mkdir }: SnapshotWriters) {
   try {
     mkdir(SNAPSHOT_DIR);
     writeFile(path, JSON.stringify(snapshot, null, 2));
-  } catch (cause) {
+  } catch (error) {
     throw new Error(`board-snapshot: could not write the snapshot to ${path} -- refusing to proceed with `
-      + `an unsnapshotted board mutation. ${(cause as Error).message}`, { cause });
+      + `an unsnapshotted board mutation. ${(error as Error).message}`, { cause: error });
   }
 }
 
@@ -312,7 +304,7 @@ export function persistSnapshot(path: string, snapshot: object, { writeFile, mkd
  * @param date the instant to stamp
  */
 export function snapshotStamp(date: Date): string {
-  return date.toISOString().replace(/[:.]/g, "-");
+  return date.toISOString().replaceAll(/[:.]/g, "-");
 }
 
 /**
@@ -323,16 +315,10 @@ export function snapshotStamp(date: Date): string {
  * @param deps.touchedIssues the issues the mutation names, or null when it names none
  * @param deps.fullSnapshotValid whether this process still holds a valid full snapshot
  */
-export function snapshotRoute({ touchedIssues: issues, fullSnapshotValid }: { touchedIssues: number[] | null; fullSnapshotValid: boolean; }): "reuse-full" | "scoped" | "full" {
+export function snapshotRoute({ touchedIssues: issues, fullSnapshotValid }: SnapshotRouteInput): "reuse-full" | "scoped" | "full" {
   if (fullSnapshotValid) return "reuse-full";
   return issues === null ? "full" : "scoped";
 }
-
-type ScopedSnapshotDeps = {
-  request: GhRequest; log: (line: string) => void; at: Date; now: () => Date; maxAgeMs: number;
-  stillValid: (snapshot: { path: string; takenAt: Date; } | undefined) => boolean;
-  writeFile?: (path: string, data: string) => void; mkdir?: (path: string) => void;
-};
 
 /**
  * #1275: THE SCOPED SNAPSHOT, THEN THE MUTATION. Reuses this process's snapshot of EVERY touched issue while each is
@@ -351,7 +337,7 @@ type ScopedSnapshotDeps = {
  * @param [context.writeFile] the write of the snapshot file, the default unless given
  * @param [context.mkdir] the make of the snapshot directory, the default unless given
  */
-export function withScopedSnapshot<T>(mutate: () => T, issues: number[], { request, log, at, now, maxAgeMs, stillValid, writeFile, mkdir }: ScopedSnapshotDeps): T {
+export function withScopedSnapshot<T>(mutate: Mutation<T>, issues: number[], { request, log, at, now, maxAgeMs, stillValid, writeFile, mkdir }: ScopedSnapshotDependencies): T {
   const touched = (touchedIssues(issues) as number[]);
   const held = touched.map((issue) => scopedSnapshots.get(issue));
   if (held.every((snapshot) => stillValid(snapshot))) {
@@ -368,15 +354,14 @@ function writtenSnapshotLine(path: string, touched: number[]): string {
     + "mutation touches, not the whole board (#1275)";
 }
 
-function reusedSnapshotLine(held: ({ path: string; } | undefined)[], touched: number[]): string {
-  const paths = [...new Set(held.map((snapshot) => (snapshot as { path: string }).path))];
+function reusedSnapshotLine(held: (SnapshotHandle | undefined)[], touched: number[]): string {
+  const paths = [...new Set(held.map((snapshot) => (snapshot as SnapshotHandle).path))];
   return `board-snapshot: reusing ${paths.join(", ")} for #${touched.join(", #")}, taken before an earlier `
     + "mutation of the same item(s) in this process (#1275)";
 }
 
-function takeScopedSnapshot(touched: number[], { request, maxAgeMs, at, now, writeFile, mkdir }: Omit<ScopedSnapshotDeps, "log" | "stillValid">): string {
-  const { path, items } = snapshotTouched(touched, { request, maxAgeMs, writeFile: writeFile ?? defaultWriteFile,
-    mkdir: mkdir ?? defaultMkdir, now });
+function takeScopedSnapshot(touched: number[], { request, maxAgeMs, at, now, writeFile = defaultWriteFile, mkdir = defaultMkdir }: Omit<ScopedSnapshotDependencies, "log" | "stillValid">): string {
+  const { path, items } = snapshotTouched(touched, { request, maxAgeMs, writeFile, mkdir, now });
   for (const issue of touched) scopedSnapshots.set(issue, { path, takenAt: at, status: statusIn(items, issue) });
   return path;
 }
@@ -390,7 +375,7 @@ function takeScopedSnapshot(touched: number[], { request, maxAgeMs, at, now, wri
 export function touchedIssues(touches: unknown): number[] | null {
   if (touches === undefined) return null;
   const issues = [touches].flat();
-  if (issues.length === 0 || !issues.every((issue) => Number.isInteger(issue))) {
+  if (issues.length === 0 || issues.some((issue) => !Number.isSafeInteger(issue))) {
     throw new Error("board-snapshot: `touches` must name the issue(s) this mutation changes, got "
       + `${JSON.stringify(touches)} -- refusing to guess what it touches. Nothing was mutated.`);
   }
@@ -421,7 +406,7 @@ function statusIn(items: BoardItem[], issue: number): string | null {
  * @param deps.mkdir the make of the snapshot directory
  * @returns the item's Status, or null when it is not on the board or has none set
  */
-export function scopedStatusOf(issue: number, { request, log, at, now, maxAgeMs, stillValid, writeFile, mkdir }: ScopedSnapshotDeps): string | null {
+export function scopedStatusOf(issue: number, { request, log, at, now, maxAgeMs, stillValid, writeFile, mkdir }: ScopedSnapshotDependencies): string | null {
   const held = scopedSnapshots.get(issue);
   if (held !== undefined && stillValid(held)) return held.status;
   const path = takeScopedSnapshot([issue], { request, maxAgeMs, at, now, writeFile, mkdir });
@@ -444,5 +429,5 @@ function defaultMkdir(path: string) { mkdirSync(path, { recursive: true }); }
  */
 export function forgetScopedSnapshots() {
   scopedSnapshots.clear();
-  projectUnreadable = null;
+  projectRefusal.unreadable = null;
 }

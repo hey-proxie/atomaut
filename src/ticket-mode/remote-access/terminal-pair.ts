@@ -1,31 +1,23 @@
 // @ts-check
 import { join } from "node:path";
-import { pluginConfigDir } from "../../install/terminal.ts";
+import { pluginConfigDirectory } from "../../install/terminal.ts";
 import { escapeRegExp } from "../../lib/escape-regexp.ts";
 import { type Queue, writerStatus } from "../queue/queue-entries-and-outcomes.ts";
-import type { TicketSettings } from "../settings/settings.ts";
-
-
-/** The values a worker terminal's link carries: the workspace, pane and key of the run it opens, as `terminalLink` wrote them into the template. */
-export type TerminalValues = Readonly<{ workspace?: string; pane?: string; key?: string }>;
-
-/** What the board holds for a worker terminal's link: `live` while a run's agent is in it, `ended` with the run it was, or `unknown` for none. */
-export type TerminalRun = Readonly<{ state: "live" | "unknown" }>
-  | Readonly<{ state: "ended"; outcome: "failed" | "finished"; run: string; kind: "ticket" | "writer" | "publish"; reason?: string }>;
-
+import type { TicketSettings } from "../settings/index.types.ts";
+import type { CodeAnswer, EndedRun, FileReader, Located, MintDependencies, ParsedAnswer, Place, RunningAt, TerminalMint, TerminalRun, TerminalValues } from "./terminal-pair.types.ts";
 /**
  * The workspace and pane a link names, when it names both, else null. PURE.
  * @param values the values a link carries, or null when it carries none
  */
-const placeOf = (values: TerminalValues | null): Readonly<{ workspace: string; pane: string }> | null =>
+const placeOf = (values: TerminalValues | null): Place | null =>
   values?.workspace === undefined || values.pane === undefined ? null : { workspace: values.workspace, pane: values.pane };
 
 /**
  * A run that has ended, with its reason when it has one.
- * @param args the run that ended: how it ended (outcome), its id or a ticket's key (run), which kind of run it was (kind), and why it failed or finished, when it says (reason)
+ * @param arguments_ the run that ended: how it ended (outcome), its id or a ticket's key (run), which kind of run it was (kind), and why it failed or finished, when it says (reason)
  */
-const ended = (args: Readonly<{ outcome: "failed" | "finished"; run: string; kind: "ticket" | "writer" | "publish"; reason: string | undefined }>): TerminalRun =>
-  ({ state: "ended", outcome: args.outcome, run: args.run, kind: args.kind, ...(args.reason === undefined ? {} : { reason: args.reason }) });
+const ended = (arguments_: EndedRun): TerminalRun =>
+  ({ state: "ended", outcome: arguments_.outcome, run: arguments_.run, kind: arguments_.kind, ...(arguments_.reason === undefined ? {} : { reason: arguments_.reason }) });
 
 /**
  * The run that holds the terminal a link names: `live` when a run's agent is in it now (a ticket run, parked or running; a new-ticket run or a publish run
@@ -39,22 +31,22 @@ export function terminalRunOf(queue: Queue, template: string, link: string): Ter
   const place = placeOf(runOfTerminalLink(template, link));
   if (place === null) return { state: "unknown" };
   const writers = queue.writers ?? [];
-  const runningHere = (run: Readonly<{ phase: string; workspace?: string; pane?: string }> | undefined): boolean => run?.phase === "running" && holdsPlace(place, run);
-  if (queue.entries.some((entry) => holdsPlace(place, entry)) || [...writers, queue.publish].some(runningHere)) return { state: "live" };
+  const isRunningHere = (run: RunningAt | undefined): boolean => run?.phase === "running" && hasPlace(place, run);
+  if (queue.entries.some((entry) => hasPlace(place, entry)) || [...writers, queue.publish].some(isRunningHere)) return { state: "live" };
   return endedRunOf(queue, place) ?? { state: "unknown" };
 }
 
-function endedRunOf(queue: Queue, place: Readonly<{ workspace: string; pane: string }>): TerminalRun | undefined {
+function endedRunOf(queue: Queue, place: Place): TerminalRun | undefined {
   const writers = queue.writers ?? [];
-  const writer = writers.find((run) => run.phase !== "running" && holdsPlace(place, run));
+  const writer = writers.find((run) => run.phase !== "running" && hasPlace(place, run));
   if (writer !== undefined) return ended({ outcome: writerStatus(writer) === "failed" ? "failed" : "finished", run: writer.id, kind: "writer", reason: writer.failure });
-  const entry = queue.entries.find((e) => holdsPlace(place, e.lastTerminal));
+  const entry = queue.entries.find((candidate) => hasPlace(place, candidate.lastTerminal));
   if (entry !== undefined) return ended({ outcome: entry.outcome?.kind === "crashed" ? "failed" : "finished", run: entry.ticket.key, kind: "ticket", reason: entry.outcome && "reason" in entry.outcome ? entry.outcome.reason : undefined });
-  if (queue.publish !== undefined && holdsPlace(place, queue.publish.lastTerminal)) return ended({ outcome: queue.publish.failure === undefined ? "finished" : "failed", run: queue.publish.id, kind: "publish", reason: queue.publish.failure });
+  if (queue.publish !== undefined && hasPlace(place, queue.publish.lastTerminal)) return ended({ outcome: queue.publish.failure === undefined ? "finished" : "failed", run: queue.publish.id, kind: "publish", reason: queue.publish.failure });
   return undefined;
 }
 
-function holdsPlace(place: Readonly<{ workspace: string; pane: string }>, other: Readonly<{ workspace?: string; pane?: string }> | undefined): boolean {
+function hasPlace(place: Place, other: Located | undefined): boolean {
   return other?.workspace === place.workspace && other?.pane === place.pane;
 }
 
@@ -81,18 +73,6 @@ function decodedValuesOf(names: string[], matched: RegExpExecArray): TerminalVal
   }
 }
 
-/** A terminal pairing code, or the reason there is none. */
-export type TerminalMint = Readonly<{ code: string; note?: undefined }> | Readonly<{ code: null; note: string }>;
-
-export type MintDeps = Readonly<{
-  home: string;
-  /** The text of a file in the plugin's config directory, or null when it is absent. */
-  read: (path: string) => string | null;
-  request: typeof fetch;
-  /** How long herdr web ui may take to answer before the link goes out plain. */
-  timeoutMs: number;
-}>;
-
 /** A pairing code is six digits, as herdr web ui's `pair` prints it. Anything else is refused, so the link goes out plain. */
 const CODE = /^\d{6}$/;
 
@@ -103,37 +83,37 @@ const CODE = /^\d{6}$/;
  * logged, returned or put in a thrown message, and a failure leaves the link plain, since the mint is an optimisation.
  * @param settings the board's settings, which name the terminal and its session
  * @param port this machine's port for the worker terminal, or null when it has none
- * @param deps the home folder, the file reader, the request function and the time the call may take
+ * @param dependencies the home folder, the file reader, the request function and the time the call may take
  */
-export async function mintTerminalCode(settings: TicketSettings, port: number | null, deps: MintDeps): Promise<TerminalMint> {
+export async function mintTerminalCode(settings: TicketSettings, port: number | null, dependencies: MintDependencies): Promise<TerminalMint> {
   if (port === null) return { code: null, note: settings.terminal === null ? "tickets.terminal is not set" : "tickets.terminal is served by another machine" };
-  const answer = await pairStartAnswer(port, pairingHeaders(settings, deps), deps);
+  const answer = await pairStartAnswer(port, pairingHeaders(settings, dependencies), dependencies);
   if (answer === null) return { code: null, note: `the worker terminal did not answer on 127.0.0.1:${port}` };
   if (!answer.ok) return { code: null, note: `the worker terminal refused a pairing code (${answer.status})` };
   const parsed = await parsedAnswerOf(answer);
   if (parsed === null) return { code: null, note: "the worker terminal answered with something that is not JSON" };
   const body = parsed.body;
-  const code = typeof body === "object" && body !== null ? (body as { code?: unknown }).code : undefined;
+  const code = typeof body === "object" && body !== null ? (body as CodeAnswer).code : undefined;
   return typeof code === "string" && CODE.test(code) ? { code } : { code: null, note: "the worker terminal's answer names no pairing code" };
 }
 
-function pairingHeaders(settings: TicketSettings, deps: MintDeps): Record<string, string> {
-  const token = pluginToken(pluginConfigDir(deps.home, settings.herdrSession), deps.read);
+function pairingHeaders(settings: TicketSettings, dependencies: MintDependencies): Record<string, string> {
+  const token = pluginToken(pluginConfigDirectory(dependencies.home, settings.herdrSession), dependencies.read);
   const headers: Record<string, string> = { "content-type": "application/json", "x-herdr-machine": "1" };
   if (token !== null) headers.authorization = `Bearer ${token}`;
   return headers;
 }
 
-async function pairStartAnswer(port: number, headers: Record<string, string>, deps: MintDeps): Promise<Response | null> {
+async function pairStartAnswer(port: number, headers: Record<string, string>, dependencies: MintDependencies): Promise<Response | null> {
   try {
-    const answer = await deps.request(`http://127.0.0.1:${port}/api/devices/pair/start`, { method: "POST", headers, body: "{}", signal: AbortSignal.timeout(deps.timeoutMs) });
+    const answer = await dependencies.request(`http://127.0.0.1:${port}/api/devices/pair/start`, { method: "POST", headers, body: "{}", signal: AbortSignal.timeout(dependencies.timeoutMs) });
     return answer;
   } catch {
     return null;
   }
 }
 
-async function parsedAnswerOf(answer: Response): Promise<Readonly<{ body: unknown }> | null> {
+async function parsedAnswerOf(answer: Response): Promise<ParsedAnswer | null> {
   try {
     return { body: await answer.json() };
   } catch {
@@ -144,13 +124,13 @@ async function parsedAnswerOf(answer: Response): Promise<Readonly<{ body: unknow
 /**
  * The bearer token herdr web ui's `pair` reads: `HERDR_WEB_TOKEN` from `env`, then from `.env`, where a later file wins, as the plugin merges them.
  * An empty value means no token. PURE over `read`.
- * @param configDir the plugin's config folder, where its env files are
+ * @param configDirectory the plugin's config folder, where its env files are
  * @param read the text of the file at a path, or null when there is none
  */
-export function pluginToken(configDir: string, read: (path: string) => string | null): string | null {
+export function pluginToken(configDirectory: string, read: FileReader): string | null {
   let token: string | undefined;
   for (const name of ["env", ".env"]) {
-    token = tokenSetIn(read(join(configDir, name))) ?? token;
+    token = tokenSetIn(read(join(configDirectory, name))) ?? token;
   }
   return token === undefined || token === "" ? null : token;
 }
@@ -158,11 +138,21 @@ export function pluginToken(configDir: string, read: (path: string) => string | 
 function tokenSetIn(text: string | null): string | undefined {
   if (text === null) return undefined;
   let token: string | undefined;
-  text.split("\n").forEach((line) => {
-    const trimmed = line.trim();
-    const eq = trimmed.indexOf("=");
-    if (trimmed.length === 0 || trimmed.startsWith("#") || eq <= 0) return;
-    if (trimmed.slice(0, eq).trim() === "HERDR_WEB_TOKEN") token = trimmed.slice(eq + 1).trim().replace(/^["']|["']$/g, "");
-  });
+  for (const line of text.split("\n")) {
+    const assigned = tokenOfLine(line);
+    if (assigned !== undefined) token = assigned;
+  }
   return token;
+}
+
+/**
+ * The token a line of an env file sets, or undefined when the line sets none.
+ * @param line one line of the env file
+ */
+function tokenOfLine(line: string): string | undefined {
+  const trimmed = line.trim();
+  const eq = trimmed.indexOf("=");
+  if (trimmed.length === 0 || trimmed.startsWith("#") || eq <= 0) return undefined;
+  if (trimmed.slice(0, eq).trim() !== "HERDR_WEB_TOKEN") return undefined;
+  return trimmed.slice(eq + 1).trim().replaceAll(/^["']|["']$/g, "");
 }

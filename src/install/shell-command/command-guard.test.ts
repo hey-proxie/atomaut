@@ -9,7 +9,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { planGuardedInvocation } from "../../bin.ts";
 import { GUARDED, guardCopy, isGuarded, OVERRIDE_FLAG } from "./command-guard.ts";
-import type { CopyComparison } from "../tool-copy/tool-copy.ts";
+import type { CopyComparison } from "../tool-copy/index.types.ts";
 
 const COPY = "/home/me/Documents/repos/work/agent-org";
 const SHIM_DIR = "/home/me/.local/bin";
@@ -28,7 +28,7 @@ for (const command of ["host:install", "start"]) {
   test(`\`${command}\` from an older copy refuses, with its own arguments in the command to run`, () => {
     const result = guard(OLD, command, ["--now"]);
     assert.ok("refusal" in result);
-    assert.match(result.refusal, new RegExp(`^atomaut ${command}: refused: this ran ${COPY} \\(v0\\.276\\.0\\)`));
+    assert.match(result.refusal, new RegExp(String.raw`^atomaut ${command}: refused: this ran ${COPY} \(v0\.276\.0\)`));
     assert.ok(result.refusal.includes(`Run \`${SHIM_DIR}/atomaut ${command} --now\``));
   });
 }

@@ -9,23 +9,26 @@
  * not a command yields none; the tier question with no provider configured answers Haiku, and with a low-confidence pick Sonnet.
  */
 import { after, test } from "node:test";
-import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import readyRows, {
-  ALLOWED, ESCALATE, ROLE_EXCERPT, ROLE_EXCERPT_CAP_BYTES, SONNET_LINE, TIER_DEFAULT, TIER_LARGER, acceptanceIsCommand, actionsFor, buildQuestion, itemOf, reasonOf, tierQuestion,
-} from "./ready-rows-untiered.ts";
-import { loadClasses, whyNotClass, type DecisionOrder } from "../registry.ts";
-import { serveByRun, type ServeOrder } from "../../readings/serve-by-run.ts";
+import { loadClasses, whyNotClass } from "../registry.ts";
+import { serveByRun } from "../../readings/serve-by-run.ts";
+import type { ServeOrder } from "../../readings/serve-by-run.types.ts";
 import { homeProjectDeclaration } from "../../project/project-config.ts";
 import { hasTierDecision } from "../../untiered-ready-rows.ts";
-import type { ItemRef, TicketItem, TicketPort } from "../../ticket-port/port.ts";
+import type { DecisionOrder } from "../registry.types.ts";
+import type { PostedDecision } from "./ready-rows-untiered.types.ts";
+import type { ItemRef, TicketItem, TicketPort } from "../../ticket-port/port.types.ts";
+import assert from "node:assert/strict";
+import readyRows, {
+  ALLOWED, ESCALATE, ROLE_EXCERPT, ROLE_EXCERPT_CAP_BYTES, SONNET_LINE, TIER_DEFAULT, TIER_LARGER, isAcceptanceCommand, actionsFor, buildQuestion, itemOf, reasonOf, tierQuestion,
+} from "./ready-rows-untiered.ts";
 
 const ROOT = mkdtempSync(join(tmpdir(), "ready-rows-untiered-909-"));
 after(() => rmSync(ROOT, { recursive: true, force: true }));
-let made = 0;
-const fresh = (): string => { const dir = join(ROOT, `case-${made += 1}`); mkdirSync(dir, { recursive: true }); return dir; };
+const made = { count: 0 };
+const fresh = (): string => { const directory = join(ROOT, `case-${(made.count += 1)}`); mkdirSync(directory, { recursive: true }); return directory; };
 
 const TRACKERS = homeProjectDeclaration().tracker;
 const OTHER = TRACKERS[1] ?? TRACKERS[0]!;
@@ -45,10 +48,10 @@ const itemWith = (over: Partial<TicketItem> = {}): TicketItem => ({
 });
 const portOf = (item: TicketItem | null) => ({ readItem: () => item });
 const stubPort = (item: TicketItem | null) => {
-  const log = { posts: [] as { kind: string; text: string }[], changes: [] as unknown[] };
+  const log = { posts: [] as PostedDecision[], changes: [] as unknown[] };
   const port = {
     readItem: () => item,
-    postDecision: (_ref: ItemRef, d: { kind: string; text: string }) => { log.posts.push(d); return "c-1"; },
+    postDecision: (_ref: ItemRef, d: PostedDecision) => { log.posts.push(d); return "c-1"; },
     changeState: (_ref: ItemRef, c: unknown) => { log.changes.push(c); return true; },
   } as unknown as TicketPort;
   return { port, log };
@@ -75,7 +78,8 @@ test("POSITIVE CONTROL: the posted line is counted as a decision by the sweep's 
   assert.equal(hasTierDecision({ number: 909, body: "", comments: [post.text] }), true);
   assert.equal(post.text.includes("\n"), false);
   assert.equal(whyNotClass(readyRows), null);
-  assert.equal((await loadClasses(join(import.meta.dirname))).get("ready-rows-untiered")?.cause, "ready-rows-untiered");
+  const classes = await loadClasses(join(import.meta.dirname));
+  assert.equal(classes.get("ready-rows-untiered")?.cause, "ready-rows-untiered");
   assert.ok(Buffer.byteLength(ROLE_EXCERPT, "utf8") <= ROLE_EXCERPT_CAP_BYTES, "under the named cap");
   assert.deepEqual(tierQuestion(), { text: tierQuestion().text, default: TIER_DEFAULT, allowed: [TIER_DEFAULT, TIER_LARGER] });
   assert.deepEqual(itemOf(ORDER), REF);
@@ -110,11 +114,11 @@ function assertOnlyEscalate(item: TicketItem): void {
 
 test("NEGATIVE CONTROL: `haiku-label` on a row whose Acceptance is not a command is refused by code, and the Sonnet line is still allowed", () => {
   for (const body of ["## Acceptance\n\nIt looks right.\n", "## Acceptance\n\n```bash\n# nothing yet\n```\n", "no section", "```bash\nnpx x\n```\n"]) assertHaikuRefused(body);
-  assert.equal(acceptanceIsCommand(COMMAND_BODY), true);
+  assert.equal(isAcceptanceCommand(COMMAND_BODY), true);
 });
 
 function assertHaikuRefused(body: string): void {
-  assert.equal(acceptanceIsCommand(body), false, body);
+  assert.equal(isAcceptanceCommand(body), false, body);
   const question = buildQuestion(ORDER, portOf(itemWith({ body })));
   assert.deepEqual(question.allowed, [SONNET_LINE, ESCALATE]);
   assert.deepEqual(actionsFor({ answer: "haiku-label", text: "mechanical" }, ORDER), [], body);
@@ -122,13 +126,13 @@ function assertHaikuRefused(body: string): void {
 }
 
 const serve = async (structured: unknown, item: TicketItem, decide?: NonNullable<Parameters<typeof serveByRun>[1]["decide"]>) => {
-  const dir = fresh();
-  writeFileSync(join(dir, "seats.json"), JSON.stringify({ "ready-rows-untiered": "run" }));
+  const directory = fresh();
+  writeFileSync(join(directory, "seats.json"), JSON.stringify({ "ready-rows-untiered": "run" }));
   const { port, log } = stubPort(item);
   const result = await serveByRun(ORDER, {
-    classes: new Map([["ready-rows-untiered", readyRows]]), seats: { path: join(dir, "seats.json") }, itemOf: () => REF, port: () => port, stateDir: fresh(),
+    classes: new Map([["ready-rows-untiered", readyRows]]), seats: { path: join(directory, "seats.json") }, itemOf: () => REF, port: () => port, stateDir: fresh(),
     roleExcerpt: () => ROLE_EXCERPT, now: () => NOW, decisionDeps: { host: {} }, ...(decide === undefined ? {} : { decide }),
-    run: { cwd: dir, exec: async () => ({ exitCode: 0, stdout: JSON.stringify({ structured_output: structured, session_id: "run-1" }), timedOut: false }) },
+    run: { cwd: directory, exec: async () => ({ exitCode: 0, stdout: JSON.stringify({ structured_output: structured, session_id: "run-1" }), timedOut: false }) },
   });
   return { result, log };
 };

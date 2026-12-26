@@ -4,11 +4,15 @@
  * one `needs-you` signal for each box the record lists: off the network (the action is power/network) or ready but off the fleet's build (the action is converge). Each good read replaces the whole list, so a box the record no longer
  * lists is no longer listed. A read that fails writes nothing, so the last good list stands; reads that keep failing for {@link FAILING_FOR_MS} add one signal about the read itself, since a silent failed read is the silence this ends.
  */
-import { type BoardSignal, loadSignals, setSignals } from "../board-signals/store.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { loadSignals, setSignals } from "../board-signals/store.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
-import { type BoxAlert, boxRecordOf } from "./record.ts";
+import { boxRecordOf } from "./record.ts";
 import { FleetClientAbsent } from "./read.ts";
+import type { Answer, FleetBoxReads, Read } from "./sweep.types.ts";
+import type { BoxAlert } from "./record.types.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 
 const MS_PER_HOUR = 60 * 60 * 1000;
 /** How often the record is read. */
@@ -21,11 +25,8 @@ export const RECORD_TARGET = "fleet-box:record";
 const HOURS_AS_DAYS_FROM = 48;
 const HOURS_PER_DAY = 24;
 
-/** What the sweep reads through: the text `fleet status --json` prints (it THROWS when the client fails, and with {@link FleetClientAbsent} when this host has none), and where a line is said. A test gives its own. */
-export type FleetBoxReads = Readonly<{ fleetStatus: () => Promise<string>; say: (line: string) => void }>;
-
 /** What a board remembers between refreshes, in memory (a restarted board reads at its first refresh): when its record was last read, since when reads have failed, whether a read is under way, and whether the absence of a client was said. */
-class BoardMemory {
+export class BoardMemory {
   private lastRead: number | undefined;
   private lastGood: number | undefined;
   private running = false;
@@ -38,8 +39,8 @@ class BoardMemory {
 
   /** Whether a read starts at `at`: none is under way and the last one began an hour ago or more. A read that starts is marked as under way. */
   begin(at: number): boolean {
-    const due = this.lastRead === undefined || at - this.lastRead >= READ_EVERY_MS;
-    if (this.running || !due) return false;
+    const isDue = this.lastRead === undefined || at - this.lastRead >= READ_EVERY_MS;
+    if (!isDue || this.running) return false;
     this.running = true;
     return true;
   }
@@ -62,32 +63,36 @@ class BoardMemory {
 
   /** Whether the absence of a client is yet to be said; it is said once per board start. */
   firstAbsence(): boolean {
-    const first = !this.absentSaid;
+    const isFirst = !this.absentSaid;
     this.absentSaid = true;
-    return first;
+    return isFirst;
   }
 }
 
 const memories = new WeakMap<PoolContext, BoardMemory>();
 
-/** The memory of `ctx`'s board, begun at `at` when it has none. */
-const memoryOf = (ctx: PoolContext, at: number): BoardMemory => {
-  const held = memories.get(ctx) ?? new BoardMemory(at);
-  memories.set(ctx, held);
+/** The memory of `context`'s board, begun at `at` when it has none. */
+const memoryOf = (context: PoolContext, at: number): BoardMemory => {
+  const held = memories.get(context) ?? new BoardMemory(at);
+  memories.set(context, held);
   return held;
 };
 
-/** What one read is made with: the board, the reads, the board's memory, and the time the read began. */
-type Read = Readonly<{ ctx: PoolContext; reads: FleetBoxReads; memory: BoardMemory; at: number }>;
+/** Write the fleet-boxes signals of `context`'s board when a read is due and none is under way, from the client and the log `reads` gives (the pool's by default). */
+// eslint-disable-next-line unicorn/no-object-as-default-parameter -- the default client is the board's own, read from `context`, so it cannot be a fixed object
+export async function syncFleetBoxes(context: PoolContext, reads: FleetBoxReads = { fleetStatus: context.deps.fleetStatus, say: log }): Promise<void> {
+  const at = context.now();
+  const memory = memoryOf(context, at);
+  if (memory.begin(at)) await readOnce({ context, reads, memory, at });
+}
 
-/** What the client answered: the text it printed, that this host has no client, or why the read failed. */
-type Answer = Readonly<{ text: string } | { absent: true } | { why: string }>;
-
-/** Write the fleet-boxes signals of `ctx`'s board when a read is due and none is under way, from the client and the log `reads` gives (the pool's by default). */
-export async function syncFleetBoxes(ctx: PoolContext, reads: FleetBoxReads = { fleetStatus: ctx.deps.fleetStatus, say: log }): Promise<void> {
-  const at = ctx.now();
-  const memory = memoryOf(ctx, at);
-  if (memory.begin(at)) await apply({ ctx, reads, memory, at }).finally(() => memory.end(at));
+/** One read of `read`, which ends the read under way on its board however the read ends. */
+async function readOnce(read: Read): Promise<void> {
+  try {
+    await apply(read);
+  } finally {
+    read.memory.end(read.at);
+  }
 }
 
 /** One read of the record for `read`: what the client answered is listed, or said as a failure, or as the absence of a client. */
@@ -107,9 +112,9 @@ async function answerOf(reads: FleetBoxReads): Promise<Answer> {
   }
 }
 
-/** Clear what `ctx`'s board listed of the fleet, if anything, since a host with no client has no fleet, and say through `reads`, the first time since the board of `memory` started, that it has none; it fails nothing. */
-function sayAbsence({ ctx, reads, memory }: Read): void {
-  const { stateDir } = ctx.settings;
+/** Clear what `context`'s board listed of the fleet, if anything, since a host with no client has no fleet, and say through `reads`, the first time since the board of `memory` started, that it has none; it fails nothing. */
+function sayAbsence({ context, reads, memory }: Read): void {
+  const { stateDir } = context.settings;
   if (loadSignals(stateDir).some(({ target }) => target?.startsWith("fleet-box:") === true)) setSignals(stateDir, "fleet-boxes", []);
   if (memory.firstAbsence()) reads.say("fleet boxes: this host has no fleet client, so no box is listed");
 }
@@ -121,7 +126,7 @@ function listed(read: Read, text: string): void {
   if (record === "no-box-alerts") return failed(read, "the fleet's status has no boxAlerts list");
   if (record.skipped.length > 0) read.reads.say(`fleet boxes: left out ${record.skipped.length} malformed entries of the record: ${record.skipped.join(", ")}`);
   read.memory.succeeded(read.at);
-  setSignals(read.ctx.settings.stateDir, "fleet-boxes", signalsOf(record.alerts, read.at));
+  setSignals(read.context.settings.stateDir, "fleet-boxes", signalsOf(record.alerts, read.at));
 }
 
 /** A read of `read` that failed for `why`: the last good list stands, said in the log, and once reads have failed for {@link FAILING_FOR_MS} the list holds one more signal about the read itself. */
@@ -129,7 +134,7 @@ function failed(read: Read, why: string): void {
   read.reads.say(`fleet boxes: ${why}; what was listed stands until the next read`);
   const since = read.memory.failingSince();
   if (read.at - since < FAILING_FOR_MS) return;
-  const { stateDir } = read.ctx.settings;
+  const { stateDir } = read.context.settings;
   const boxes = loadSignals(stateDir).filter(({ target }) => target?.startsWith("fleet-box:") === true && target !== RECORD_TARGET);
   setSignals(stateDir, "fleet-boxes", [...boxes, recordSignal(since, read.at, why)]);
 }
@@ -151,13 +156,13 @@ export function signalsOf(alerts: readonly BoxAlert[], at: number): BoardSignal[
   const byBox = new Map<string, BoxAlert>();
   for (const alert of alerts) {
     const held = byBox.get(alert.box);
-    if (held === undefined || outranks(alert, held)) byBox.set(alert.box, alert);
+    if (held === undefined || isOutranking(alert, held)) byBox.set(alert.box, alert);
   }
-  return [...byBox.values()].sort((a, b) => (a.box < b.box ? -1 : a.box > b.box ? 1 : 0)).map((alert) => signalOf(alert, at));
+  return byBox.values().toArray().toSorted((a, b) => compareCodeUnits(a.box, b.box)).map((alert) => signalOf(alert, at));
 }
 
 /** Whether `alert` is the one to keep over `held`, both of one box: the network condition first, then the earlier start. PURE. */
-const outranks = (alert: BoxAlert, held: BoxAlert): boolean =>
+const isOutranking = (alert: BoxAlert, held: BoxAlert): boolean =>
   alert.condition === held.condition ? alert.since < held.since : alert.condition === "unreachable";
 
 /** The signal of `alert`'s box as of `at`. A box another check than the build sweep listed is said in that check's words, since converging the build does not clear it. */

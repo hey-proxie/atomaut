@@ -6,8 +6,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { testEach } from "../../../src/lib/test-each.ts";
-import type { ExecOptions, ExecResult } from "../../../src/plugins/manifest.ts";
+import type { ExecResult } from "../../../src/plugins/manifest.types.ts";
+import type { ExecOptions } from "../../../src/plugins/manifest.types.ts";
 import { canPushTo } from "./push-access.ts";
+import type { PushCall } from "./push-access.types.ts";
 
 const FROM = { checkout: "/repos/atomaut", origin: "https://github.com/a11ign/agent-org.git" };
 const OK: ExecResult = { status: 0, stdout: "", stderr: "" };
@@ -15,9 +17,9 @@ const refused = (stderr: string): ExecResult => ({ status: 128, stdout: "", stde
 const DENIED = refused("remote: Permission to hey-proxie/atomaut.git denied to a-bot[bot].\nfatal: unable to access 'https://github.com/hey-proxie/atomaut.git/': The requested URL returned error: 403");
 
 const git = (...answers: ExecResult[]) => {
-  const calls: { args: readonly string[]; options?: ExecOptions }[] = [];
-  const run = async (file: string, args: readonly string[], options?: ExecOptions): Promise<ExecResult> => {
-    calls.push({ args: [file, ...args], options });
+  const calls: PushCall[] = [];
+  const run = async (file: string, arguments_: readonly string[], options?: ExecOptions): Promise<ExecResult> => {
+    calls.push({ args: [file, ...arguments_], options });
     return answers[calls.length - 1] ?? OK;
   };
   return { run, calls };

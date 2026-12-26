@@ -3,6 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { checkRegion } from "./pr-open.ts";
+import type { CheckOptions } from "./pr-open-bare-closes.types.ts";
 
 const TRACKER = "a11ign/a11ign";
 const LAB = "a11ign/lab";
@@ -15,19 +16,19 @@ const body = (closes: string) => `## Acceptance\n\nnode -e "process.exit(0)"\n\n
  * `git` answering the diff and `origin`; an `origin` of null throws, as a checkout with no remote does.
  * @param origin the remote's URL, or `null` for a checkout with no remote
  */
-const gitFor = (origin: string | null) => (args: string[]) => {
-  if (args[0] === "remote") { if (origin === null) throw new Error("no origin"); return origin; }
+const gitFor = (origin: string | null) => (arguments_: string[]) => {
+  if (arguments_[0] === "remote") { if (origin === null) throw new Error("no origin"); return origin; }
   return IN_REGION.join("\0");
 };
 
-const check = (closes: string, { origin, rest = [] }: { origin: string | null; rest?: string[] }) =>
+const check = (closes: string, { origin, rest = [] }: CheckOptions) =>
   checkRegion(body(closes), rest, { git: gitFor(origin), rowBody: () => ROW, rootFiles: new Set<string>(), code: CODE });
 
 test("#4469: a bare `Closes: #4372` with no --repo, in a checkout whose origin is a11ign/lab, is refused and names the full form", () => {
   const { refusal } = check("Closes: #4372", { origin: `https://github.com/${LAB}.git` });
-  assert.match(refusal ?? "", /`Closes #4372` names an issue of a11ign\/lab, not a row of a11ign\/a11ign/);
-  assert.match(refusal ?? "", /a11ign\/a11ign#4372/);
-  assert.match(refusal ?? "", /Nothing was sent/);
+  assert.match(String(refusal), /`Closes #4372` names an issue of a11ign\/lab, not a row of a11ign\/a11ign/);
+  assert.match(String(refusal), /a11ign\/a11ign#4372/);
+  assert.match(String(refusal), /Nothing was sent/);
 });
 
 test("#4469 control: the same body in a checkout whose origin is the tracker is not refused", () => {
@@ -53,5 +54,5 @@ test("#4469 control: an origin that cannot be read, or is no declared repository
 
 test("#4469: every bare number is found, not the first, and a full-form reference beside it does not hide it", () => {
   const { refusal } = check("Closes: a11ign/a11ign#4305, #4372", { origin: `https://github.com/${LAB}` });
-  assert.match(refusal ?? "", /`Closes #4372`/);
+  assert.match(String(refusal), /`Closes #4372`/);
 });

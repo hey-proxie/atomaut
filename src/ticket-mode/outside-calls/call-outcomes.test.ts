@@ -2,7 +2,8 @@
 // no-token: gh -- the clock and the fetch are injected; nothing is spawned or sent
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addCallFigures, CALL_WINDOW_MS, countedFetch, createCallLedger, networkUpSince, per100, serviceOfUrl, statusFailed, totalOf } from "./call-outcomes.ts";
+import { addCallFigures, CALL_WINDOW_MS, countedFetch, createCallLedger, isNetworkUpSince, per100, serviceOfUrl, isFailedStatus, totalOf } from "./call-outcomes.ts";
+import type { FailedCall } from "./call-outcomes.types.ts";
 
 test("failures per 100 calls is rounded to one decimal place, and 0 when there were no calls", () => {
   assert.deepEqual([per100(0, 0), per100(1, 3), per100(3, 200), per100(5, 5)], [0, 33.3, 1.5, 100]);
@@ -25,7 +26,7 @@ test("a request to api.github.com is GitHub's, and any other address is neither:
 });
 
 test("a 429 and a 5xx are the service failing the call, and a 404 or a 401 is it answering", () => {
-  assert.deepEqual([200, 404, 401, 429, 500, 502].map(statusFailed), [false, false, false, true, true, true]);
+  assert.deepEqual([200, 404, 401, 429, 500, 502].map(isFailedStatus), [false, false, false, true, true, true]);
 });
 
 test("a fetch counted as the tracker counts every request, as failed when it throws or answers 5xx, passes the answer or the throw on unchanged, and counts no other address", async () => {
@@ -37,8 +38,10 @@ test("a fetch counted as the tracker counts every request, as failed when it thr
     if (answer === "reset") throw new TypeError("fetch failed");
     return answer;
   }) as typeof fetch, ledger, "linear");
-  assert.equal((await counted("https://api.linear.app/graphql")).status, 200);
-  assert.equal((await counted("https://api.linear.app/graphql")).status, 503);
+  const first = await counted("https://api.linear.app/graphql");
+  assert.equal(first.status, 200);
+  const second = await counted("https://api.linear.app/graphql");
+  assert.equal(second.status, 503);
   await assert.rejects(counted("https://api.linear.app/graphql"), /fetch failed/);
   assert.deepEqual(ledger.figures().linear, { calls: 3, failures: 2, failuresPer100: 66.7 });
   const elsewhere = countedFetch((async () => new Response("", { status: 500 })) as typeof fetch, ledger);
@@ -75,20 +78,23 @@ test("A11-399: the network is up since a crash only when a call succeeded after 
   let clock = 10 * CALL_WINDOW_MS;
   const ledger = createCallLedger(() => clock);
   const crashedAt = clock;
-  const upAfter = (service: "linear" | "github", { failed }: { failed: boolean }): boolean => {
+  const recordCall = (service: "linear" | "github", { failed: didFail }: FailedCall): void => {
     clock += 1;
-    ledger.record(service, failed);
-    return networkUpSince(ledger, crashedAt);
+    ledger.record(service, didFail);
   };
-  assert.equal(networkUpSince(ledger, crashedAt), false, "no call at all");
+  assert.equal(isNetworkUpSince(ledger, crashedAt), false, "no call at all");
   ledger.record("linear", false);
-  assert.equal(networkUpSince(ledger, crashedAt), false, "a good call at the moment of the crash is not after it");
-  assert.equal(upAfter("linear", { failed: false }), true, "a good Linear call, and GitHub not called");
-  assert.equal(upAfter("github", { failed: true }), false, "GitHub's latest call failed");
-  assert.equal(upAfter("github", { failed: false }), true, "and answers again");
-  assert.equal(upAfter("linear", { failed: true }), false, "Linear's latest call failed");
+  assert.equal(isNetworkUpSince(ledger, crashedAt), false, "a good call at the moment of the crash is not after it");
+  recordCall("linear", { failed: false });
+  assert.equal(isNetworkUpSince(ledger, crashedAt), true, "a good Linear call, and GitHub not called");
+  recordCall("github", { failed: true });
+  assert.equal(isNetworkUpSince(ledger, crashedAt), false, "GitHub's latest call failed");
+  recordCall("github", { failed: false });
+  assert.equal(isNetworkUpSince(ledger, crashedAt), true, "and answers again");
+  recordCall("linear", { failed: true });
+  assert.equal(isNetworkUpSince(ledger, crashedAt), false, "Linear's latest call failed");
   clock += CALL_WINDOW_MS;
-  assert.equal(networkUpSince(ledger, crashedAt), false, "calls of an hour ago are no evidence");
+  assert.equal(isNetworkUpSince(ledger, crashedAt), false, "calls of an hour ago are no evidence");
 });
 
 test("A11-436: a run that crashed on herdr not answering is not started again while herdr's latest call still fails, though Linear answers", () => {
@@ -98,10 +104,10 @@ test("A11-436: a run that crashed on herdr not answering is not started again wh
   clock += 1;
   ledger.record("linear", false);
   ledger.record("herdr", true);
-  assert.equal(networkUpSince(ledger, crashedAt), false, "herdr's latest call failed");
+  assert.equal(isNetworkUpSince(ledger, crashedAt), false, "herdr's latest call failed");
   clock += 1;
   ledger.record("herdr", false);
-  assert.equal(networkUpSince(ledger, crashedAt), true, "and herdr answers again");
+  assert.equal(isNetworkUpSince(ledger, crashedAt), true, "and herdr answers again");
 });
 
 test("A11-436: every service's calls are one failure figure, the failures per 100 worked out from the sums", () => {

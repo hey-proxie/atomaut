@@ -9,18 +9,19 @@ import { CLAIM_LABEL } from "../claims/claim-labels.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { INTERACTIVE_SESSION } from "../worktree/worktree-owner.ts";
 import { ownerOfPr } from "./pr-orders/pr-gate-readings.ts";
+import type { ClosingRowsNamed, EndedLabelsRead, EndedLabelsSeams, HeldRow, ResolverDefect, ResolverDefectText, RowNaming, StampOf } from "./pr-owners.types.ts";
 
 /**
  * #4386: THE SAME LADDER FOR A PULL REQUEST OF ANOTHER REPOSITORY than its rows (agent-org's, whose rows are the product repository's).
  * The stamp rung is not asked: `git worktree list` reads THIS checkout, and a keyed scope's trees are not in it.
  * @param prs the pull requests the ladder runs over
- * @param openRows the rows of `rowsRepo`
+ * @param openRows the rows of `rowsRepository`
  * @param scope the scope's wiring: the repository its rows live in and the `io` the sweep reads
  * @param scope.rowsRepo the repository the `openRows` live in
  * @param scope.io `io` as `withPrOwners` reads it
  */
-export function withScopedPrOwners(prs: any[], openRows: any[], { rowsRepo, io = null }: { rowsRepo: string; io?: Parameters<typeof withEndedLabels>[1] | null; }) {
-  return withNamedOwners(withClosingRowOwners(io ? withEndedLabels(prs, io) : prs, openRows, rowsRepo), openRows);
+export function withScopedPrOwners(prs: any[], openRows: any[], { rowsRepo: rowsRepository, io = null }: { rowsRepo: string; io?: Parameters<typeof withEndedLabels>[1] | null; }) {
+  return withNamedOwners(withClosingRowOwners(io ? withEndedLabels(prs, io) : prs, openRows, rowsRepository), openRows);
 }
 
 /**
@@ -37,10 +38,10 @@ export function withScopedPrOwners(prs: any[], openRows: any[], { rowsRepo, io =
  * @param openRows the open rows the session rung reads
  * @param stampOf reads the session that stamped the branch's worktree, or null
  */
-export function withNamedOwners(prs: any[], openRows: any[], stampOf: (branch: string) => string | null = () => null) {
+export function withNamedOwners(prs: any[], openRows: any[], stampOf: StampOf = () => null) {
   const live = new Set(openRows.filter((row) => labelsOf(row).includes(CLAIM_LABEL) && sessionOf(row)).map((row) => String(sessionOf(row))));
   return prs.map((pr) => {
-    if (labelStands(pr) || pr.rowOwner) return pr;
+    if (isLabelStanding(pr) || pr.rowOwner) return pr;
     const named = sessionNamedByBranch(pr.headRefName, live);
     if (named) return { ...pr, branchOwner: { session: named } };
     const stamped = stampOf(String(pr.headRefName ?? ""));
@@ -64,27 +65,27 @@ export function withNamedOwners(prs: any[], openRows: any[], stampOf: (branch: s
  * touched: the row never outranks it. #2928: when the closing rows name NOBODY, the row its branch `agent/<slug>-<n>` was
  * claimed for is asked (`branchRowOwner`); a closing-row split stays a split, because the suffix does not break that tie.
  * An empty `openRows` means the rows read was refused, not that nothing is open, so the pull request is marked unread rather than unowned: `unresolvedOwnerEvents` must not record it as the ladder failing.
- * #4386: WIRED FOR EVERY SCOPE THE GATE WATCHES, and what makes that safe is `rowsRepo`, the repository the `openRows` live in. Without
+ * #4386: WIRED FOR EVERY SCOPE THE GATE WATCHES, and what makes that safe is `rowsRepository`, the repository the `openRows` live in. Without
  * it (the default scope, whose pull requests and rows share a repository) a PR's `Closes #n` is read as it always was. With it, a
- * pull request of ANOTHER repository (`pr.repo`, which the scope's reader stamps) is read only by what names `rowsRepo` out loud: a
+ * pull request of ANOTHER repository (`pr.repo`, which the scope's reader stamps) is read only by what names `rowsRepository` out loud: a
  * `closingIssuesReferences` entry whose repository it is, and the `Closes`/`Fixes`/`Resolves`/`Row:` lines of its body written
  * `<owner/repo>#<n>`. A bare `#n` there is that pull request's OWN repository's issue and matches nothing, which is the
  * wrong-tracker match the header used to name as the reason for not wiring it.
  *
  *   @param prs the pull requests whose owner the rows name
  *   @param openRows the open rows, or empty when the read was refused
- *   @param [rowsRepo] the repository `openRows` are rows of; absent means the pull requests' own
+ *   @param [rowsRepository] the repository `openRows` are rows of; absent means the pull requests' own
  */
-export function withClosingRowOwners(prs: any[], openRows: any[], rowsRepo?: string) {
+export function withClosingRowOwners(prs: any[], openRows: any[], rowsRepository?: string) {
   const held = heldRows(openRows);
   return prs.map((pr) => {
-    if (labelStands(pr)) return pr;
-    const closing = closingRowOwner(pr, held, rowsRepo);
+    if (isLabelStanding(pr)) return pr;
+    const closing = closingRowOwner(pr, held, rowsRepository);
     if (closing === "split") return pr;
     const owner = closing ?? branchRowOwner(pr, held);
     if (owner) return { ...pr, rowOwner: owner };
     if (openRows.length === 0) return { ...pr, ownerRowsUnread: true };
-    return { ...pr, ...rowsNobodyHolds(pr, openRows, rowsRepo) };
+    return { ...pr, ...rowsNobodyHolds(pr, openRows, rowsRepository) };
   });
 }
 
@@ -106,12 +107,12 @@ export function withClosingRowOwners(prs: any[], openRows: any[], rowsRepo?: str
  * it was, and not "unclaimed"), which is `{}`.
  * @param pr the pull request no row rung answered
  * @param openRows the open rows, empty when the read was refused
- * @param rowsRepo the repository `openRows` are rows of, as `withClosingRowOwners`
+ * @param rowsRepository the repository `openRows` are rows of, as `withClosingRowOwners`
  */
-function rowsNobodyHolds(pr: any, openRows: any[], rowsRepo?: string): { closingRowsClosed?: true; closingRowsUnheld?: true; closingRowsNone?: true; } {
+function rowsNobodyHolds(pr: any, openRows: any[], rowsRepository?: string): ClosingRowsNamed {
   if (openRows.length === 0) return {};
   const open = new Set(openRows.map((row) => Number(row.number)));
-  const named = rowsNamedBy(pr, rowsRepo);
+  const named = rowsNamedBy(pr, rowsRepository);
   if (named.length === 0) return pr.labelEnded ? { closingRowsNone: true } : {};
   return named.every(({ row }) => !open.has(row)) ? { closingRowsClosed: true } : { closingRowsUnheld: true };
 }
@@ -135,7 +136,7 @@ export function withPrOwners(prs: any[], openRows: any[], { stampOf, io = null }
  * Whether the PR's own `session:` label is one the ladder must honour: it carries one and `withEndedLabels` did not find it dead.
  * @param pr the pull request whose label is read
  */
-function labelStands(pr: any) {
+function isLabelStanding(pr: any) {
   return Boolean(sessionOf(pr)) && !pr.labelEnded;
 }
 
@@ -156,8 +157,8 @@ function labelStands(pr: any) {
  * @param options.say writes a note to the operator
  */
 export function withEndedLabels(prs: any[], { agents = liveWorkspaceLabels, ended = endedSessionLabels,
-  say = (line) => process.stderr.write(line) }: { agents?: () => string[] | null; ended?: () => Map<string, number>; say?: (line: string) => void; } = {}): any[] {
-  if (!prs.some((pr) => sessionOf(pr))) return prs;
+  say = (line) => process.stderr.write(line) }: EndedLabelsSeams = {}): any[] {
+  if (prs.every((pr) => !sessionOf(pr))) return prs;
   const live = agents();
   if (live === null) {
     say(`NOTE: herdr did not answer, so no pull request's \`${SESSION_PREFIX}\` label was classed as ended this tick -- every one still orders (#3093).\n`);
@@ -167,11 +168,11 @@ export function withEndedLabels(prs: any[], { agents = liveWorkspaceLabels, ende
   return read === null ? prs : classifyEndedLabels(prs, live, read.gone);
 }
 
-function endedLabelsOrNote({ ended, say }: { ended: () => Map<string, number>; say: (line: string) => void; }): { gone: Map<string, number>; } | null {
+function endedLabelsOrNote({ ended, say }: Required<Pick<EndedLabelsSeams, "ended" | "say">>): EndedLabelsRead | null {
   try {
     return { gone: ended() };
-  } catch (err) {
-    say(`NOTE: the ended-session ledgers could not be read (${String((err as any)?.message ?? err).split("\n")[0]}) -- no pull request's \`${SESSION_PREFIX}\` label was classed as ended this tick (#3093).\n`);
+  } catch (error) {
+    say(`NOTE: the ended-session ledgers could not be read (${String((error as any)?.message ?? error).split("\n", 1)[0]}) -- no pull request's \`${SESSION_PREFIX}\` label was classed as ended this tick (#3093).\n`);
     return null;
   }
 }
@@ -203,10 +204,10 @@ function sessionNamedByBranch(headRef: unknown, live: Set<string>) {
  * claimants across them are a split, never a pick.
  * @param pr the pull request whose rows are named
  * @param held the rows that hold a claim, by number
- * @param rowsRepo the repository the rows are of, as `withClosingRowOwners`
+ * @param rowsRepository the repository the rows are of, as `withClosingRowOwners`
  */
-function closingRowOwner(pr: any, held: Map<number, { session: string; row: number; }>, rowsRepo?: string) {
-  const owners = rowsNamedBy(pr, rowsRepo).filter(({ via }) => via !== "branch")
+function closingRowOwner(pr: any, held: Map<number, HeldRow>, rowsRepository?: string) {
+  const owners = rowsNamedBy(pr, rowsRepository).filter(({ via }) => via !== "branch")
     .map(({ row }) => held.get(row)).filter((owner: any) => owner !== undefined);
   const sessions = new Set(owners.map((owner: any) => owner.session));
   if (sessions.size > 1) return "split";
@@ -228,18 +229,18 @@ const REFERENCE = /(?:([\w.-]+\/[\w.-]+))?#(\d+)/g;
 /**
  * EVERY ROW A PULL REQUEST NAMES, once each, and how: GitHub's resolution (`closing`), a stated line of the body (`stated`),
  * and, last, the number its branch `agent/<slug>-<n>` ends in (`branch`) -- which names a row of the DEFAULT tracker by the
- * claim's own convention, whatever repository the pull request is in. With `rowsRepo`, a reference counts only when it names that
+ * claim's own convention, whatever repository the pull request is in. With `rowsRepository`, a reference counts only when it names that
  * repository; a bare one counts only for a pull request of that repository itself (see `withClosingRowOwners`).
  * @param pr the pull request whose rows are named
- * @param rowsRepo the repository the rows are of, as `withClosingRowOwners`
+ * @param rowsRepository the repository the rows are of, as `withClosingRowOwners`
  */
-export function rowsNamedBy(pr: any, rowsRepo?: string): { row: number; via: "closing" | "stated" | "branch"; }[] {
+export function rowsNamedBy(pr: any, rowsRepository?: string): RowNaming[] {
   const closing = (Array.isArray(pr?.closingIssuesReferences) ? pr.closingIssuesReferences : [])
-    .filter((ref: any) => rowsRepo === undefined || (repoOfReference(ref) ?? pr?.repo) === rowsRepo)
+    .filter((ref: any) => rowsRepository === undefined || (repositoryOfReference(ref) ?? pr?.repo) === rowsRepository)
     .map((ref: any) => ({ row: Number(ref?.number), via: ("closing" as const) }));
-  const stated = rowsRepo === undefined ? [] : String(pr?.body ?? "").match(STATED_ROW_LINE)?.flatMap((line) =>
-    [...line.matchAll(REFERENCE)].filter((m) => (m[1] === undefined ? pr?.repo === rowsRepo : m[1] === rowsRepo))
-      .map((m) => ({ row: Number(m[2]), via: ("stated" as const) }))) ?? [];
+  const stated = rowsRepository === undefined ? [] : String(pr?.body ?? "").match(STATED_ROW_LINE)?.flatMap((line) =>
+    line.matchAll(REFERENCE).filter((m) => ((m[1] === undefined ? pr?.repo : m[1]) === rowsRepository))
+      .map((m) => ({ row: Number(m[2]), via: ("stated" as const) })).toArray()) ?? [];
   const suffix = /^agent\/.+-(\d+)$/.exec(String(pr?.headRefName ?? ""));
   return [...closing, ...stated, ...(suffix ? [{ row: Number(suffix[1]), via: ("branch" as const) }] : [])];
 }
@@ -248,7 +249,7 @@ export function rowsNamedBy(pr: any, rowsRepo?: string): { row: number; via: "cl
  * The repository a `closingIssuesReferences` entry belongs to, as `owner/name`, or `undefined` when the entry does not say.
  * @param ref the closing-issue reference to read
  */
-function repoOfReference(ref: any) {
+function repositoryOfReference(ref: any) {
   const repository = ref?.repository;
   if (typeof repository?.nameWithOwner === "string") return repository.nameWithOwner;
   return repository?.owner?.login && repository?.name ? `${repository.owner.login}/${repository.name}` : undefined;
@@ -261,22 +262,20 @@ function repoOfReference(ref: any) {
  * @param pr the pull request whose branch is read
  * @param held the rows that hold a claim, by number
  */
-function branchRowOwner(pr: any, held: Map<number, { session: string; row: number; }>) {
+function branchRowOwner(pr: any, held: Map<number, HeldRow>) {
   const suffix = /^agent\/.+-(\d+)$/.exec(String(pr.headRefName ?? ""));
   const owner = suffix ? held.get(Number(suffix[1])) : undefined;
   return owner ? { ...owner, source: "branch" } : null;
 }
 
-export type ResolverDefect = { repo: string, number: number, session: string, row: number, via: "closing" | "stated" | "branch" };
-
 /**
  * The defects of a whole list, one per pull request.
  * @param prs the pull requests after the ladder has run
  * @param openRows the open rows the claims are read from
- * @param rowsRepo the repository the rows are of, as `withClosingRowOwners`
+ * @param rowsRepository the repository the rows are of, as `withClosingRowOwners`
  */
-export function resolverDefectsOf(prs: any[], openRows: any[], rowsRepo?: string): ResolverDefect[] {
-  return prs.flatMap((pr) => resolverDefectOf(pr, openRows, rowsRepo) ?? []);
+export function resolverDefectsOf(prs: any[], openRows: any[], rowsRepository?: string): ResolverDefect[] {
+  return prs.flatMap((pr) => resolverDefectOf(pr, openRows, rowsRepository) ?? []);
 }
 
 /**
@@ -291,14 +290,14 @@ export function resolverDefectsOf(prs: any[], openRows: any[], rowsRepo?: string
  *
  * @param pr a pull request AFTER `withPrOwners`/`withScopedPrOwners`
  * @param openRows the open rows the claims are read from
- * @param rowsRepo the repository the rows are of, as `withClosingRowOwners`
+ * @param rowsRepository the repository the rows are of, as `withClosingRowOwners`
  */
-export function resolverDefectOf(pr: any, openRows: any[], rowsRepo?: string): ResolverDefect | null {
+export function resolverDefectOf(pr: any, openRows: any[], rowsRepository?: string): ResolverDefect | null {
   if (ownerOfPr(pr).source !== "ceo") return null;
   const held = heldRows(openRows);
-  const claimants = rowsNamedBy(pr, rowsRepo).flatMap(({ row, via }) => {
+  const claimants = rowsNamedBy(pr, rowsRepository).flatMap(({ row, via }) => {
     const claim = held.get(row);
-    return claim ? [{ ...claim, via }] : [];
+    return claim ? { ...claim, via } : [];
   });
   if (new Set(claimants.map((claimant) => claimant.session)).size !== 1) return null;
   const [{ session, row, via }] = claimants;
@@ -313,7 +312,7 @@ export const resolverDefectKey = ({ repo, number }: ResolverDefect) => `${repo =
  * What the gate writes on the class row for ONE defect: the title of a row it has to file, and the comment for every PR after the first.
  * @param defect the defect to write the title and comment for
  */
-export function resolverDefectText(defect: ResolverDefect): { title: string; comment: string; } {
+export function resolverDefectText(defect: ResolverDefect): ResolverDefectText {
   const via = { closing: "a row it closes", stated: "a `Closes`/`Row:` line of its body", branch: "the row number its branch ends in" }[defect.via];
   const fixture = resolverDefectKey(defect);
   return {

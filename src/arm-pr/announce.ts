@@ -1,12 +1,13 @@
 import { createHash } from "node:crypto";
-import { crossRepoRedMarker } from "../pulls/cross-repo-red.ts";
-import { reads, type Run } from "./code-host-reads.ts";
+import { crossRepositoryRedMarker } from "../pulls/cross-repository-red.ts";
+import { reads } from "./code-host-reads.ts";
+import type { AnnounceBlockedOptions, PostRefusalOptions, RefusalPosting, RefusalVerdict } from "./announce.types.ts";
 
 /**
  * The line that makes a once-only comment findable again; the blocker numbers are in it, so a CHANGED set is said afresh.
  * @param blockers the open blocker numbers of the row
  */
-const blockedMarker = (blockers: number[]) => `<!-- arm-refused: open-blocker ${[...blockers].sort((a, b) => a - b).join(",")} -->`;
+const blockedMarker = (blockers: number[]) => `<!-- arm-refused: open-blocker ${[...blockers].toSorted((a, b) => a - b).join(",")} -->`;
 
 /**
  * The same for a deliberate refusal, keyed on the reason's own text, which names the heads and numbers it is about: a changed reason is said afresh.
@@ -32,23 +33,19 @@ export const deliberateMarker = (why: string) => `<!-- arm-refused: deliberate $
  * @param args.error the seam a failure is said through
  * @param args.lead the line above the refusal, if any
  */
-export function announceBlocked({ number, repo, verdict, run, error, lead }: {
-        number: string | number; repo: string; verdict: { why: string; blockers: number[]; } | { why: string; files: string[]; } | { why: string; deliberate: true; }; run?: (ghArgs: string[]) => string; error: (line: string) => void; lead?: string;
-    }): { posted: boolean; } {
+export function announceBlocked({ number, repo, verdict, run, error, lead }: AnnounceBlockedOptions): RefusalPosting {
   const marker = markerOf(verdict);
   const tail = tailOf(verdict);
   try {
     return postRefusalComment({ number, repo, run, marker, lead, why: verdict.why, tail });
-  } catch (cause) {
-    error(`arm-pr: could not tell #${number} why it is not armed: ${(cause as Error).message}`);
+  } catch (error_) {
+    error(`arm-pr: could not tell #${number} why it is not armed: ${(error_ as Error).message}`);
     return { posted: false };
   }
 }
 
-type RefusalVerdict = { why: string; blockers: number[]; } | { why: string; files: string[]; } | { why: string; deliberate: true; };
-
 function markerOf(verdict: RefusalVerdict): string {
-  if ("files" in verdict) return crossRepoRedMarker(verdict.files);
+  if ("files" in verdict) return crossRepositoryRedMarker(verdict.files);
   if ("deliberate" in verdict) return deliberateMarker(verdict.why);
   return blockedMarker(verdict.blockers);
 }
@@ -59,7 +56,7 @@ function tailOf(verdict: RefusalVerdict): string {
   return "This comment is posted once; nothing needs doing here.";
 }
 
-function postRefusalComment({ number, repo, run, marker, lead, why, tail }: { number: string | number; repo: string; run?: Run; marker: string; lead?: string; why: string; tail: string; }): { posted: boolean; } {
+function postRefusalComment({ number, repo, run, marker, lead, why, tail }: PostRefusalOptions): RefusalPosting {
   const existing = reads.readPullComments({ repo, number, run });
   const hasMarkerComment = existing.some(({ body }) => body.includes(marker) && (!lead || body.includes(lead)));
   if (hasMarkerComment) return { posted: false };

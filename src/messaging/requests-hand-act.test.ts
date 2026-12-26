@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { requestEvent } from "./sources/requests.ts";
+import type { RowComment } from "./requests-hand-act.types.ts";
 
 const REPO = "a11ign/agent-org";
 const NOW = Date.parse("2026-10-16T09:00:00Z");
@@ -33,7 +34,7 @@ function decide(...lines: string[]) {
  * The row a brief sits on, numbered 1566 so the test reads like the row it proves.
  * @param comments the comments on the row, the brief among them
  */
-function row(comments: { body: string; createdAt: string; authorAssociation: string; }[]) {
+function row(comments: RowComment[]) {
   return { number: 1566, title: "a brief", url: `https://github.com/${REPO}/issues/1566`, comments };
 }
 

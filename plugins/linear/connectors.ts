@@ -1,7 +1,6 @@
 // @ts-check
 import { readFileSync } from "node:fs";
-
-type Manifest = { agentOrg: { tooling: { mcpServers: string[]; connectors: string[] } } };
+import type { Manifest } from "./connectors.types.ts";
 
 const { agentOrg } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as Manifest;
 

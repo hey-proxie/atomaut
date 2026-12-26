@@ -2,7 +2,7 @@
 /**
  * HEY-392: the open pull requests the code host named for each run the board cannot push for, as `away-moves.ts` last read them, so `moved-signals.ts` can say why the run was not moved.
  */
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 
 /** The pull requests' addresses, by the pool's queue and the ticket's key. */
 const found = new WeakMap<PoolContext["store"], Map<string, string>>();

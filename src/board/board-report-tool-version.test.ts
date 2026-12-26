@@ -53,8 +53,8 @@ test("#3468 (3): the line is the reader's, not package.json's, which names anoth
 });
 
 test("#3468: the default reader names the newest release tag at HEAD, and refuses when none points there", () => {
-  const git = (tags: string) => (args: string[]) => {
-    assert.deepEqual(args, ["tag", "--points-at", "HEAD"]);
+  const git = (tags: string) => (commandArguments: string[]) => {
+    assert.deepEqual(commandArguments, ["tag", "--points-at", "HEAD"]);
     return tags;
   };
   assert.equal(readToolVersionLine(git("v0.8.4\nv0.8.5\nnot-a-release\n")), "atomaut v0.8.5");

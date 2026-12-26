@@ -6,11 +6,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { logged } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
-import { endLeftProcesses, KILL_AFTER_MS, type ProcInfo, type ProcessSeams, strays } from "./end-left-processes.ts";
-import type { OpenPanes } from "./end-left-scopes.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import { endLeftProcesses, KILL_AFTER_MS, strays } from "./end-left-processes.ts";
 import { fakeHost } from "./scope-fixture.ts";
-import type { ScopeSeams } from "./scope.ts";
+import type { LaterRun, ProcessBoardSetup, ProcInfo, ProcessSeams } from "./end-left-processes.types.ts";
+import type { OpenPanes } from "./end-left-scopes.types.ts";
+import type { ScopeSeams } from "./scope.types.ts";
 
 const ROOT = "/w";
 const OWN_PID = 100;
@@ -28,6 +29,8 @@ const proc = (pid: number, cwd: string | null, over: Partial<ProcInfo> = {}): Pr
 const none: OpenPanes = { scopes: new Set(), unscopedUnits: new Set() };
 const world = (over: Partial<Parameters<typeof strays>[1]> = {}) => ({ root: ROOT, live: new Set<string>(), panes: none, ownPid: OWN_PID, ...over });
 const pidsOf = (found: ReturnType<typeof strays>): number[] => found.map(({ proc: { pid } }) => pid);
+/** The pids of the strays of `procs` in `over`'s world. PURE. */
+const strayPids = (procs: ProcInfo[], over: Partial<Parameters<typeof strays>[1]> = {}): number[] => pidsOf(strays(procs, world(over)));
 
 test("HEY-246: a finished run's process with its directory deleted is a stray whatever its cgroup, and even for a run this board has no folder for", () => {
   const found = strays([proc(1, `${ROOT}/HEY-1/atomaut (deleted)`, { group: OTHER, orphan: false, tty: true }), proc(2, `${ROOT}/HEY-77/x/y (deleted)`, { group: "" })], world());
@@ -35,11 +38,11 @@ test("HEY-246: a finished run's process with its directory deleted is a stray wh
 });
 
 test("HEY-246: a finished run's process in a directory that is still there is a stray only when it is an orphan with no terminal in a run scope or herdr's unit", () => {
-  const dir = `${ROOT}/HEY-1/atomaut`;
+  const directory = `${ROOT}/HEY-1/atomaut`;
   const procs = [
-    proc(1, dir), proc(2, dir, { group: HERDR }), proc(3, dir, { tty: true }), proc(4, dir, { orphan: false }), proc(5, dir, { group: OTHER }), proc(6, dir, { group: "" }),
+    proc(1, directory), proc(2, directory, { group: HERDR }), proc(3, directory, { tty: true }), proc(4, directory, { orphan: false }), proc(5, directory, { group: OTHER }), proc(6, directory, { group: "" }),
   ];
-  assert.deepEqual(pidsOf(strays(procs, world())), [1, 2]);
+  assert.deepEqual(strayPids(procs), [1, 2]);
 });
 
 test("HEY-246: a live or parked run's process is a stray only when its directory is deleted, it is in no scope of the run and it began before the run's current scope", () => {
@@ -54,8 +57,8 @@ test("HEY-246: a live or parked run's process is a stray only when its directory
     proc(4, deleted, { startedMs: 1_797_800_000_001, group: OTHER }),
     proc(5, `${ROOT}/HEY-2/atomaut`, { ...early, group: OTHER }),
   ];
-  assert.deepEqual(pidsOf(strays(procs, world({ live, panes }))), [2], "the run's other scopes are its own, and a newer or intact process is its worker's");
-  assert.deepEqual(pidsOf(strays(procs, world({ live, panes: none }))), [], "with no current scope known nothing is told apart");
+  assert.deepEqual(strayPids(procs, { live, panes }), [2], "the run's other scopes are its own, and a newer or intact process is its worker's");
+  assert.deepEqual(strayPids(procs, { live, panes: none }), [], "with no current scope known nothing is told apart");
 });
 
 test("HEY-246: the writer and publish folders, a directory outside the worktree root, and a process with no readable directory are left alone", () => {
@@ -67,14 +70,14 @@ test("HEY-246: the instance, its ancestors and any process in a scope that holds
   const deleted = `${ROOT}/HEY-1/x (deleted)`;
   const panes: OpenPanes = { scopes: new Set([FIRST_RUN]), unscopedUnits: new Set() };
   const procs = [proc(OWN_PID, deleted, { ppid: 50 }), proc(50, deleted, { ppid: 40 }), proc(40, deleted, { ppid: 1 }), proc(7, deleted, { group: FIRST_RUN }), proc(8, deleted, { group: OTHER })];
-  assert.deepEqual(pidsOf(strays(procs, world({ panes }))), [8]);
+  assert.deepEqual(strayPids(procs, { panes }), [8]);
 });
 
 /** A board over a made-up host, as `setup` describes it: its processes (which the test changes), whether the pane list fails, the runs its queue holds as live, and what was signalled and scheduled. */
-function board(setup: Readonly<{ procs: ProcInfo[]; live?: string[]; listFails?: boolean; panes?: Record<string, string> }>) {
+function board(setup: ProcessBoardSetup) {
   const { procs, live = [], listFails = false } = setup;
   const signals: string[] = [];
-  const later: (() => Promise<void>)[] = [];
+  const later: LaterRun[] = [];
   const seams: ProcessSeams = {
     list: async () => procs,
     signal: (pid, signal) => void signals.push(`${signal} ${pid}`),
@@ -89,8 +92,8 @@ function board(setup: Readonly<{ procs: ProcInfo[]; live?: string[]; listFails?:
     return JSON.stringify({ result: { panes: [] } });
   };
   const store = { get: () => ({ entries: live.map((key) => ({ ticket: { key }, phase: "running" })) }) };
-  const ctx = { deps: { runScopes: scopes, strayProcesses: seams }, settings: { stateDir: "/nonexistent-state", worktreeRoot: ROOT, herdrSession: "s" }, herdrCall, store } as unknown as PoolContext;
-  return { ctx, signals, later, procs };
+  const context = { deps: { runScopes: scopes, strayProcesses: seams }, settings: { stateDir: "/nonexistent-state", worktreeRoot: ROOT, herdrSession: "s" }, herdrCall, store } as unknown as PoolContext;
+  return { ctx: context, signals, later, procs };
 }
 
 test("HEY-246: a stray must be seen on two passes in a row, and is then ended with SIGTERM and one line for the run", async () => {

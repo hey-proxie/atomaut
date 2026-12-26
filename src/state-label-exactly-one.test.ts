@@ -15,6 +15,8 @@ import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
 import { watchedRows } from "./plugins/fakes/watched-rows.test.support.ts";
 import { REPO } from "./project/project-identity.ts";
+import { compareCodeUnits } from "./lib/code-unit-order.ts";
+import type { BoardOptions, NumberedRow, Restore, Thunk } from "./state-label-exactly-one.types.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "state-label-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
@@ -41,7 +43,7 @@ afterEach(() => forgetActivation());
 const row = (number: number, labels: string[], state?: string) => ({ number, labels, ...(state ? { state } : {}) });
 
 test("STATE_LABELS is the six names, and the spellings the vocabulary and the gate declare agree with them", () => {
-  assert.deepEqual([...STATE_LABELS].sort(), ["backlog", "blocked", "epic", "in-progress", "parked", "ready"]);
+  assert.deepEqual([...STATE_LABELS].toSorted(compareCodeUnits), ["backlog", "blocked", "epic", "in-progress", "parked", "ready"]);
   assert.ok(STATE_LABELS.includes(BACKLOG_LABEL) && STATE_LABELS.includes(BLOCKED_LABEL) && STATE_LABELS.includes(PARKED_LABEL),
     "the leaf cannot read `.agent-org/project.json`, so it is pinned here that its literals are the declared ones");
 });
@@ -80,52 +82,53 @@ test("a CLOSED row carrying none is NOT a finding (it has no lane to be in), and
 const NOW = Date.parse("2026-10-08T06:03:46Z");
 const created = (secondsAgo: number) => new Date(NOW - secondsAgo * 1000).toISOString();
 const dated = (number: number, labels: string[], createdAt?: string) => ({ number, labels, ...(createdAt === undefined ? {} : { createdAt }) });
+const aged = (number: number, labels: string[], secondsAgo: number) => dated(number, labels, created(secondsAgo));
 
 test("a row with no state label created 13 seconds ago is not a finding; the same row 10 minutes old is NONE", () => {
-  assert.deepEqual(stateLabelFindings([dated(4043, ["meta"], created(13))], { now: NOW }), []);
-  assert.deepEqual(stateLabelFindings([dated(4043, ["meta"], created(600))], { now: NOW }), [{ number: 4043, labels: [], kind: "NONE" }], "CONTROL: only the age differs");
+  assert.deepEqual(stateLabelFindings([aged(4043, ["meta"], 13)], { now: NOW }), []);
+  assert.deepEqual(stateLabelFindings([aged(4043, ["meta"], 600)], { now: NOW }), [{ number: 4043, labels: [], kind: "NONE" }], "CONTROL: only the age differs");
 });
 
 test("the grace is five minutes: just inside excuses, just outside judges", () => {
   assert.equal(FILING_GRACE_MS, 5 * 60 * 1000);
-  assert.deepEqual(stateLabelFindings([dated(1, [], created(FILING_GRACE_MS / 1000 - 1))], { now: NOW }), []);
-  assert.equal(stateLabelFindings([dated(1, [], created(FILING_GRACE_MS / 1000))], { now: NOW }).length, 1);
+  assert.deepEqual(stateLabelFindings([aged(1, [], FILING_GRACE_MS / 1000 - 1)], { now: NOW }), []);
+  assert.equal(stateLabelFindings([aged(1, [], FILING_GRACE_MS / 1000)], { now: NOW }).length, 1);
 });
 
 test("a row with two state labels created 13 seconds ago is still MANY", () => {
-  assert.deepEqual(stateLabelFindings([dated(9, ["backlog", "parked"], created(13))], { now: NOW }), [{ number: 9, labels: ["backlog", "parked"], kind: "MANY" }]);
+  assert.deepEqual(stateLabelFindings([aged(9, ["backlog", "parked"], 13)], { now: NOW }), [{ number: 9, labels: ["backlog", "parked"], kind: "MANY" }]);
 });
 
 test("a row with no `createdAt`, or one that does not parse, is judged and never excused", () => {
   assert.equal(stateLabelFindings([dated(2, ["meta"])], { now: NOW }).length, 1, "absent");
   assert.equal(stateLabelFindings([dated(3, ["meta"], "yesterday-ish")], { now: NOW }).length, 1, "unparseable");
   assert.equal(stateLabelFindings([dated(4, ["meta"], "")], { now: NOW }).length, 1, "empty");
-  assert.equal(stateLabelFindings([dated(5, ["meta"], created(13))], { now: NOW }).length, 0, "CONTROL: the same row with a good date is excused");
+  assert.equal(stateLabelFindings([aged(5, ["meta"], 13)], { now: NOW }).length, 0, "CONTROL: the same row with a good date is excused");
 });
 
 test("a caller that gives no `now` excuses nothing (row-claim's one-row re-read), and a clock a few seconds behind GitHub's still excuses a filing", () => {
-  assert.equal(stateLabelFindings([dated(6, ["meta"], created(13))]).length, 1);
-  assert.deepEqual(stateLabelFindings([dated(7, ["meta"], created(-8))], { now: NOW }), [], "createdAt 8 s AFTER now");
-  assert.equal(stateLabelFindings([dated(8, ["meta"], created(-3600))], { now: NOW }).length, 1, "CONTROL: an hour in the future is a bad read, judged");
+  assert.equal(stateLabelFindings([aged(6, ["meta"], 13)]).length, 1);
+  assert.deepEqual(stateLabelFindings([aged(7, ["meta"], -8)], { now: NOW }), [], "createdAt 8 s AFTER now");
+  assert.equal(stateLabelFindings([aged(8, ["meta"], -3600)], { now: NOW }).length, 1, "CONTROL: an hour in the future is a bad read, judged");
 });
 
 test("the tick's signal: a stateless row filed 13 s ago is clear, the same row 10 minutes old trips, and a tick that gives no `now` excuses nothing", () => {
-  const young = [dated(4047, ["meta"], created(13))];
+  const young = [aged(4047, ["meta"], 13)];
   assert.equal(stateLabelReading({ rows: young, now: NOW }).status, "clear");
-  assert.equal(stateLabelReading({ rows: [dated(4047, ["meta"], created(600))], now: NOW }).status, "tripped");
+  assert.equal(stateLabelReading({ rows: [aged(4047, ["meta"], 600)], now: NOW }).status, "tripped");
   assert.equal(stateLabelReading({ rows: young }).status, "tripped", "CONTROL: no `now`, no grace");
   const readings = orgHealthReadings({ now: NOW, lastMergedAt: NOW, work: null, redPrs: [], refusals: {}, drift: null, primarySince: null, stateRows: young } as never);
   assert.equal(readings.find((r) => r.signal === SIGNALS.STATE_LABEL)?.status, "clear", "and `orgHealthReadings` passes the tick's own `now` through");
 });
 
 test("`rowsBeingFiled` names exactly the rows the grace excused, so a reader can count them", () => {
-  const rows = [dated(10, ["meta"], created(13)), dated(11, ["meta"], created(600)), dated(12, ["ready"], created(13)), dated(13, ["backlog", "epic"], created(13)),
-    { ...dated(14, ["meta"], created(13)), state: "CLOSED" }, dated(15, ["meta"])];
+  const rows = [aged(10, ["meta"], 13), aged(11, ["meta"], 600), aged(12, ["ready"], 13), aged(13, ["backlog", "epic"], 13),
+    { ...aged(14, ["meta"], 13), state: "CLOSED" }, dated(15, ["meta"])];
   assert.deepEqual(rowsBeingFiled(rows, { now: NOW }), [10], "no state AND young AND open: the old, the stated, the two-state, the closed and the undated are not");
   assert.deepEqual(stateLabelFindings(rows, { now: NOW }).map((f) => f.number), [11, 13, 15], "and the findings are the complement");
 });
 
-const noGh = (cmd: string): string => { throw new Error(`a decline reached \`${cmd}\` through its run: GitHub is the code host's`); };
+const noGh = (command: string): string => { throw new Error(`a decline reached \`${command}\` through its run: GitHub is the code host's`); };
 const CLAIMED = ["in-progress", "started", "was-ready", "session:worker-7", "out-of-release", "lane:any"];
 const RECORD = [claimRecordComment({ session: "worker-7", nothing: "the claim named no branch and no worktree" })];
 /**
@@ -143,7 +146,7 @@ const decline = (b: ReturnType<typeof board>, options: Record<string, unknown> =
  * @param options.state whether the row starts `OPEN` or `CLOSED`
  * @param options.dropAdds when set, an edit adds nothing
  */
-function board(labels: string[], { state = "OPEN", dropAdds = false }: { state?: "OPEN" | "CLOSED"; dropAdds?: boolean } = {}) {
+function board(labels: string[], { state = "OPEN", dropAdds = false }: BoardOptions = {}) {
   const host = createFakeCodeHost();
   host.rowsWorld.repo = REPO;
   host.rowsWorld.rows.set(3643, fakeRow(host.rowsWorld, 3643, { title: "A row", labels: [...labels], state }));
@@ -197,16 +200,16 @@ test("the re-read REFUSES to report DECLINED over an open row left with no state
   assert.equal(decline(board([...stateless, "backlog"])).declined, true, "CONTROL: with a state beside the claim the same decline lands");
 });
 
-function runCapturingOutput<T>(sink: string[], run: () => T): T {
+function runCapturingOutput<T>(sink: string[], run: Thunk<T>): T {
   const restore = redirectOutput(sink);
   try { return run(); } finally { restore(); }
 }
 
-function redirectOutput(sink: string[]): () => void {
-  const out = process.stdout.write, err = process.stderr.write;
+function redirectOutput(sink: string[]): Restore {
+  const out = process.stdout.write, error = process.stderr.write;
   process.stdout.write = ((chunk: string) => { sink.push(chunk); return true; }) as never;
   process.stderr.write = (() => true) as never;
-  return () => { process.stdout.write = out; process.stderr.write = err; };
+  return () => { process.stdout.write = out; process.stderr.write = error; };
 }
 
 test("`ready:audit` prints NO STATE LABEL / TWO STATE LABELS by number, with the count examined against the count reported", () => {
@@ -224,7 +227,7 @@ test("`ready:audit` prints NO STATE LABEL / TWO STATE LABELS by number, with the
   assert.match(text, /NO STATE LABEL {2}#3643/);
   assert.match(text, /TWO STATE LABELS {2}#1520 {2}backlog, parked/);
   assert.doesNotMatch(text, /#7\b/, "the row in one state is not named");
-  assert.ok(CHECKS.some(([name, fn]) => name === "state labels" && fn === reportStateLabels as unknown), "and it is one of the audit's checks");
+  assert.ok(CHECKS.some(([name, function_]) => name === "state labels" && function_ === reportStateLabels as unknown), "and it is one of the audit's checks");
 
   world.rows.delete(3643);
   world.rows.delete(1520);
@@ -257,7 +260,7 @@ test("the TICK trips the signal for rows in none or in two, naming each number, 
 
 test("a row in `parked` alone is reached (a state of its own, so migrating `backlog`+`parked` to `parked` is not UNREACHABLE); one with no cause label still is", () => {
   assert.deepEqual(invisibleRows([{ number: 1520, title: "parked", labels: ["parked", "lane:any"] }]), []);
-  assert.deepEqual(invisibleRows([{ number: 1521, title: "none", labels: ["lane:any"] }]).map((r: { number: number }) => r.number), [1521], "CONTROL: a row with no cause label is found");
+  assert.deepEqual(invisibleRows([{ number: 1521, title: "none", labels: ["lane:any"] }]).map((r: NumberedRow) => r.number), [1521], "CONTROL: a row with no cause label is found");
 });
 
 test("`row-file` refuses a `--label` that would give the row a second state label, and a plain filing still gets exactly one", () => {

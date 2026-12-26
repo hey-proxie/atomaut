@@ -6,6 +6,7 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { assertServiceManagerAllowed } from "../plugins/service-manager-under-tests.ts";
 import { SHADOW_WINDOW_MARKER } from "../readings/shadow-reads.ts";
+import type { WindowStop, WindowEndSeams } from "./window-end.types.ts";
 
 /** The live tick's cadence. A tick id is its UTC milliseconds, so ticks are counted by it. */
 export const TICK_INTERVAL_MS = 120_000;
@@ -28,7 +29,7 @@ export const HARD_STOP_MS = HARD_STOP_HOURS * HOUR_MS;
  * @param facts.now the time to check the window against
  * @returns "count", "wall-clock", or null while it runs
  */
-export function stopReason({ ticks, t0Ms, now }: { ticks: number; t0Ms: number; now: Date; }): "count" | "wall-clock" | null {
+export function stopReason({ ticks, t0Ms, now }: WindowStop): "count" | "wall-clock" | null {
   if (ticks >= WINDOW_TICKS) return "count";
   return now.getTime() >= t0Ms + HARD_STOP_MS ? "wall-clock" : null;
 }
@@ -50,7 +51,7 @@ export function disableTimerNow(unit: string) {
  * @param given.timerUnit the systemd unit to disable
  * @param given.disableTimer how the timer is stopped
  */
-export function endWindow({ liveDir, timerUnit, disableTimer }: { liveDir: string; timerUnit: string; disableTimer: (unit: string) => void; }) {
+export function endWindow({ liveDir, timerUnit, disableTimer }: WindowEndSeams) {
   disableTimer(timerUnit);
   rmSync(join(liveDir, SHADOW_WINDOW_MARKER), { force: true });
 }

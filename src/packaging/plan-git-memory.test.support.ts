@@ -3,9 +3,8 @@
  */
 import { differing, filesOfTree, type MemoryRepository } from "../lib/memory-repository.test.support.ts";
 import type { BenchGit } from "../../scripts/plan-git.ts";
-
-/** The repository each folder is, the first and every clone of it. */
-type Repositories = Map<string, MemoryRepository>;
+import type { HistoryQuestion, RepositoryAt, RepositoryQuestion, Repositories } from "./plan-git-memory.test.support.types.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 
 /**
  * The stand-in over `repository`. A folder that is neither it nor a clone of it is refused.
@@ -13,23 +12,23 @@ type Repositories = Map<string, MemoryRepository>;
  */
 export function memoryPlanGit(repository: MemoryRepository): BenchGit {
   const repositories: Repositories = new Map([[repository.dir, repository]]);
-  const at = (dir: string): MemoryRepository => repositoryAt(repositories, dir);
+  const at = (directory: string): MemoryRepository => repositoryAt(repositories, directory);
   return { ...treeQuestions(at), ...historyQuestions(at), cloneInto: (root, clone) => void repositories.set(clone, at(root).cloneTo(clone)), checkoutDetached: (clone, head) => at(clone).detach(head) };
 }
 
-function repositoryAt(repositories: Repositories, dir: string): MemoryRepository {
-  const found = repositories.get(dir);
-  if (found === undefined) throw new Error(`git failed: fatal: not a git repository: ${dir}`);
+function repositoryAt(repositories: Repositories, directory: string): MemoryRepository {
+  const found = repositories.get(directory);
+  if (found === undefined) throw new Error(`git failed: fatal: not a git repository: ${directory}`);
   return found;
 }
 
-function treeQuestions(at: (dir: string) => MemoryRepository): Pick<BenchGit, "listedFiles" | "changedNames" | "untracked" | "pathsAt" | "textAt"> {
+function treeQuestions(at: RepositoryAt): Pick<BenchGit, "listedFiles" | "changedNames" | "untracked" | "pathsAt" | "textAt"> {
   const held = (root: string) => at(root).files("HEAD");
-  const live = (root: string) => [...filesOfTree(at(root).dir).keys()];
+  const live = (root: string) => filesOfTree(at(root).dir).keys().toArray();
   return {
-    listedFiles: (root) => [...new Set([...held(root).keys(), ...live(root)])].sort(),
+    listedFiles: (root) => [...new Set([...held(root).keys(), ...live(root)])].toSorted(compareCodeUnits),
     changedNames: (root, base) => changedNames(at(root), base),
-    untracked: (root) => live(root).filter((path) => !held(root).has(path)).sort(),
+    untracked: (root) => live(root).filter((path) => !held(root).has(path)).toSorted(compareCodeUnits),
     pathsAt: (root, { rev, paths }) => paths.filter((path) => at(root).files(rev).has(path)),
     textAt: (root, rev, path) => textAt(at(root), rev, path),
   };
@@ -48,9 +47,7 @@ function textAt(repository: MemoryRepository, rev: string, path: string): string
   return text;
 }
 
-type History = "mergeBase" | "commitOf" | "isCommit" | "firstParentLine" | "mergesSince" | "merges" | "namesBetween";
-
-function historyQuestions(at: (dir: string) => MemoryRepository): Pick<BenchGit, History> {
+function historyQuestions(at: RepositoryAt): Pick<BenchGit, HistoryQuestion> {
   return {
     mergeBase: (root, { head, other }) => answered(() => at(root).mergeBase(head, other)),
     commitOf: (root, ref) => at(root).resolve(ref),
@@ -62,7 +59,7 @@ function historyQuestions(at: (dir: string) => MemoryRepository): Pick<BenchGit,
   };
 }
 
-function answered(ask: () => string): string | null {
+function answered(ask: RepositoryQuestion): string | null {
   try {
     return ask();
   } catch {
@@ -81,5 +78,5 @@ const mergesOn = (repository: MemoryRepository, base: string): string[] => first
 
 function mergesSince(repository: MemoryRepository, commit: string, base: string): string[] {
   const before = repository.ancestors(repository.resolve(commit));
-  return mergesOn(repository, base).filter((sha) => !before.has(sha)).reverse();
+  return mergesOn(repository, base).filter((sha) => !before.has(sha)).toReversed();
 }

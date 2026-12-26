@@ -1,40 +1,10 @@
 // @ts-check
-import { rollingCount, type RollingCount } from "./rolling-count.ts";
+import { rollingCount } from "./rolling-count.ts";
+import type { CallFigure, CallFigures, CallLedger, CallService, Clock, CountCall, LastCalls, LastTimes, RecordCall, ServiceCounts, Attempt } from "./call-outcomes.types.ts";
 
-/**
- * `linear` counts the tracker plugin's calls, whichever plugin that is, and `github` the code host's `gh` calls that loop runners make, by the outside client the loader hands each.
- * `github` also counts every other `gh` program and `herdr` every other `herdr` program, however they run. Counting sits at the seams, so no call site changes, and a call that no seam sees is not counted.
- */
-export type CallService = "linear" | "github" | "herdr";
 export const CALL_SERVICES: readonly CallService[] = ["linear", "github", "herdr"];
 /** How far back the figure looks, in ms. */
 export const CALL_WINDOW_MS = 3_600_000;
-
-/**
- * One service's calls over the window: how many, how many failed, and the failures per 100 calls to one decimal place (0 when there were no calls).
- * A failure is a call that did not reach the service, or the service failed it: a `fetch` that threw, a 429 or a 5xx, or a `gh` that could not start, was cut at its limit, or exited non-zero with stderr naming the network or the service failing, as `programKindOf` in `outside-client.ts` reads it.
- * A `gh` that exits non-zero for plenty the service answered (a pending check, a 404) is not a sick board.
- */
-export type CallFigure = Readonly<{ calls: number; failures: number; failuresPer100: number }>;
-export type CallFigures = Readonly<Record<CallService, CallFigure>>;
-
-/** When the last call to a service succeeded and when the last failed, in the ledger's clock: undefined for a kind that has not happened in the window (A11-399). */
-export type LastCalls = Readonly<{ ok?: number; failed?: number }>;
-
-/**
- * A ledger of calls. A call is counted once however often it is tried, as failed only when it failed for good, and each retry is only observed.
- */
-export type CallLedger = Readonly<{
-  /** Counts one call to `service`, and whether it failed. */
-  record: (service: CallService, failed: boolean) => void;
-  /** Notes that a call to `service` just succeeded or failed without counting it: an attempt that is tried again, or one inside an outage already counted. It moves {@link CallLedger.lastCalls} and nothing else (A11-345). */
-  observe: (service: CallService, failed: boolean) => void;
-  /** Counts one call to `service`, and whether it failed, without moving {@link CallLedger.lastCalls}: a call that ended with no attempt of its own, refused by the breaker after its last attempt was observed (A11-345). */
-  count: (service: CallService, failed: boolean) => void;
-  figures: () => CallFigures;
-  /** When the last good and the last failed call to `service` were made, within the window. */
-  lastCalls: (service: CallService) => LastCalls;
-}>;
 
 /**
  * The failures per 100 calls, to one decimal place. PURE.
@@ -44,44 +14,42 @@ export type CallLedger = Readonly<{
 export const per100 = (failures: number, calls: number): number => (calls === 0 ? 0 : Math.round((failures / calls) * 1000) / 10);
 
 /** A ledger of calls over the last CALL_WINDOW_MS as `now` says. */
-export function createCallLedger(now: () => number = Date.now): CallLedger {
+export function createCallLedger(now: Clock = Date.now): CallLedger {
   const counts = countsByService(now);
   const last = lastByService();
   const ledger: CallLedger = {
-    record: (service, failed) => recordCall({ ledger, service, failed }),
-    observe: (service, failed) => (last[service][failed ? "failed" : "ok"] = now()),
-    count: (service, failed) => countCall({ counts, service, failed }),
+    record: (service, didFail) => recordCall({ ledger, service, didFail }),
+    observe: (service, didFail) => (last[service][didFail ? "failed" : "ok"] = now()),
+    count: (service, didFail) => countCall({ counts, service, didFail }),
     lastCalls: (service) => lastCallsWithin(last[service], now),
     figures: () => figuresOf(counts),
   };
   return ledger;
 }
 
-function recordCall({ ledger, service, failed }: { ledger: CallLedger; service: CallService; failed: boolean }): void {
-  ledger.count(service, failed);
-  ledger.observe(service, failed);
+function recordCall({ ledger, service, didFail }: RecordCall): void {
+  ledger.count(service, didFail);
+  ledger.observe(service, didFail);
 }
 
-function countCall({ counts, service, failed }: { counts: ServiceCounts; service: CallService; failed: boolean }): void {
+function countCall({ counts, service, didFail }: CountCall): void {
   counts[service].calls.add();
-  if (failed) counts[service].failures.add();
+  if (didFail) counts[service].failures.add();
 }
 
-type ServiceCounts = Record<CallService, { calls: RollingCount; failures: RollingCount }>;
-
-function countsByService(now: () => number): ServiceCounts {
+function countsByService(now: Clock): ServiceCounts {
   return Object.fromEntries(CALL_SERVICES.map((service) => [service, { calls: rollingCount(CALL_WINDOW_MS, now), failures: rollingCount(CALL_WINDOW_MS, now) }])) as ServiceCounts;
 }
 
-function lastByService(): Record<CallService, { ok?: number; failed?: number }> {
-  return Object.fromEntries(CALL_SERVICES.map((service) => [service, {} as { ok?: number; failed?: number }])) as Record<CallService, { ok?: number; failed?: number }>;
+function lastByService(): Record<CallService, LastTimes> {
+  return Object.fromEntries(CALL_SERVICES.map((service) => [service, {} as LastTimes])) as Record<CallService, LastTimes>;
 }
 
-function lastCallsWithin(last: { ok?: number; failed?: number }, now: () => number): LastCalls {
+function lastCallsWithin(last: LastTimes, now: Clock): LastCalls {
   return { ok: inWindowAt(last.ok, now), failed: inWindowAt(last.failed, now) };
 }
 
-function inWindowAt(at: number | undefined, now: () => number): number | undefined {
+function inWindowAt(at: number | undefined, now: Clock): number | undefined {
   return at !== undefined && at > now() - CALL_WINDOW_MS ? at : undefined;
 }
 
@@ -102,7 +70,7 @@ export const callOutcomes: CallLedger = createCallLedger();
  * Whether an HTTP status is the service failing the call: too many requests, or its own error. PURE.
  * @param status the HTTP status of the response
  */
-export const statusFailed = (status: number): boolean => status === 429 || status >= 500;
+export const isFailedStatus = (status: number): boolean => status === 429 || status >= 500;
 
 /**
  * `fetchImpl` counting requests into `ledger`: every request as `as` when it is given, else each request to GitHub's API. A throw and a failing status are failures, and the answer, or the throw, is passed on
@@ -116,17 +84,17 @@ export function countedFetch<F extends typeof fetch>(fetchImpl: F, ledger: CallL
   }) as F;
 }
 
-async function countAttempt(ledger: CallLedger, service: CallService, attempt: () => Promise<Response>): Promise<Response> {
+async function countAttempt(ledger: CallLedger, service: CallService, attempt: Attempt): Promise<Response> {
   try {
     return recordStatus(ledger, service, await attempt());
-  } catch (err) {
+  } catch (error) {
     ledger.record(service, true);
-    throw err;
+    throw error;
   }
 }
 
 function recordStatus(ledger: CallLedger, service: CallService, response: Response): Response {
-  ledger.record(service, statusFailed(response.status));
+  ledger.record(service, isFailedStatus(response.status));
   return response;
 }
 
@@ -176,7 +144,7 @@ export function addCallFigures(first: CallFigures, second: CallFigures): CallFig
  * @param last.ok the time of the last good call, undefined when there is none in the window
  * @param last.failed the time of the last failed call, undefined when there is none in the window
  */
-const lastFailed = ({ ok, failed }: LastCalls): boolean => failed !== undefined && (ok === undefined || failed >= ok);
+const isLastFailed = ({ ok, failed }: LastCalls): boolean => failed !== undefined && (ok === undefined || failed >= ok);
 
 /**
  * Whether the board's own network calls work again after `crashedAt` (A11-399): some call to a service succeeded after it, and no service's latest call failed: herdr's too, since a start
@@ -185,7 +153,7 @@ const lastFailed = ({ ok, failed }: LastCalls): boolean => failed !== undefined 
  * @param ledger the ledger the calls are read from
  * @param crashedAt the time the board crashed, in the ledger's clock
  */
-export function networkUpSince(ledger: CallLedger, crashedAt: number): boolean {
+export function isNetworkUpSince(ledger: CallLedger, crashedAt: number): boolean {
   const calls = CALL_SERVICES.map((service) => ledger.lastCalls(service));
-  return calls.some(({ ok }) => ok !== undefined && ok > crashedAt) && !calls.some(lastFailed);
+  return calls.some(({ ok }) => ok !== undefined && ok > crashedAt) && !calls.some(isLastFailed);
 }

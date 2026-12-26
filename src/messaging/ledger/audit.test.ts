@@ -8,10 +8,11 @@ import { after, describe, test } from "node:test";
 
 import { MESSAGING_AUDIENCE_MISUSE_KIND, parseFailureLedger } from "../../failures/failure-ledger.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
-import { EXCERPT_LENGTH, HALF, REQUEST_MARKERS, announcementAsks, asksSomething, auditLines, auditMessaging, misuseOf } from "./audit.ts";
+import { EXCERPT_LENGTH, HALF, REQUEST_MARKERS, isAnnouncementAsking, isAskingSomething, auditLines, auditMessaging, misuseOf } from "./audit.ts";
 import { createMessenger } from "../core.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import { createLedger } from "./ledger.ts";
+import type { Line } from "./audit.types.ts";
 
 const START = Date.parse("2026-10-10T09:00:00Z");
 const MINUTE = 60_000;
@@ -19,9 +20,7 @@ const TS = new Date(START).toISOString();
 
 const scratch = mkdtempSync(join(tmpdir(), "messaging-audit-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
-let nextDir = 0;
-
-type Line = Record<string, any>;
+const runCounter = { next: 0 };
 
 /**
  * An announcement line as the core writes it; `over` is what a case changes.
@@ -39,15 +38,6 @@ const ask = (over: Line = {}): Line => ({
   text: "Ask: switch worker 4 on", askId: "request:a11ign/a11ign#7:1", row: "a11ign/a11ign#7", rowLess: null, ts: TS, ...over,
 });
 
-function paths() {
-  const dir = join(scratch, `run-${nextDir += 1}`);
-  return { dir, ledgerPath: join(dir, "ledger.jsonl"), failureLogPath: join(dir, "failure-ledger"), cursorPath: join(dir, "audit-cursor") };
-}
-
-function appendTo(path: string, lines: Line[]) {
-  const ledger = createLedger({ path, now: () => START });
-  for (const line of lines) ledger.append(withoutKeys(line, "ts"));
-}
 
 const halvesOf = (line: Line) => misuseOf(line).map((misuse) => misuse.half);
 const entriesOf = (path: string) => (existsSync(path) ? parseFailureLedger(readFileSync(path, "utf8"), path) : []);
@@ -78,13 +68,13 @@ describe("an announcement that asks the chairman something is flagged", () => {
     assert.deepEqual(halvesOf(announcement({ key: "release:a11ign/agent-org@v0.156.13", text: "Shipped. Reply with yes to tell the fleet" })), [], "a release's word 'reply' asks nothing");
     assert.deepEqual(halvesOf(announcement({ key: "incident:rota", text: "Shipped. Shall I tell the fleet?" })), [HALF.question], "positive control: the same `?` in a non-release is still a question");
     assert.deepEqual(halvesOf(announcement({ key: "milestone:a11ign/agent-org#9", text: "Shipped. Reply with yes to tell the fleet" })), [HALF.question], "positive control: the same word 'reply' in a non-release is still a question");
-    assert.equal(announcementAsks("release:a11ign/agent-org@v0.156.13", "once its answer:ceo is removed"), false, "a release's label name asks nothing");
-    assert.equal(announcementAsks("incident:trunk-red", "once its answer:ceo is removed"), true, "positive control: a label marker outside a release asks");
+    assert.equal(isAnnouncementAsking("release:a11ign/agent-org@v0.156.13", "once its answer:ceo is removed"), false, "a release's label name asks nothing");
+    assert.equal(isAnnouncementAsking("incident:trunk-red", "once its answer:ceo is removed"), true, "positive control: a label marker outside a release asks");
   });
 
   test("the SAME question in an ask is not this half's: an ask may ask", () => {
     assert.deepEqual(halvesOf(ask({ text: "Switch worker 4 on?" })), []);
-    assert.equal(asksSomething("Switch worker 4 on?"), true, "positive control: the text IS a question");
+    assert.equal(isAskingSomething("Switch worker 4 on?"), true, "positive control: the text IS a question");
   });
 
   test("a line from before `audience` existed is classified by its kind", () => {
@@ -160,7 +150,7 @@ describe("the cursor: a pass writes only what it has not seen, and says how many
     const files = paths();
     appendTo(files.ledgerPath, [ask({ row: undefined, askId: undefined, rowLess: undefined })]);
     const said: string[] = [];
-    const result = auditMessaging({ ...files, now: START, report: () => {}, print: (line) => said.push(line) });
+    const result = auditMessaging({ ...files, now: START, report: () => {}, print: (line) => { said.push(line); } });
     assert.equal(result.flagged, 0);
     assert.deepEqual(entriesOf(files.failureLogPath), []);
     assert.deepEqual(said, [], "a baseline pass found nothing and says nothing (agent-org#699)");
@@ -174,9 +164,9 @@ describe("the cursor: a pass writes only what it has not seen, and says how many
     auditMessaging({ ...files, now: START, report: () => {}, print: () => {} });
     appendTo(files.ledgerPath, [announcement({ text: "Ready?", providerMessageId: "m-5" }), ask({ providerMessageId: "m-6" })]);
     const said: string[] = [];
-    const first = auditMessaging({ ...files, now: START + MINUTE, report: () => {}, print: (line) => said.push(line) });
+    const first = auditMessaging({ ...files, now: START + MINUTE, report: () => {}, print: (line) => { said.push(line); } });
     assert.deepEqual({ checked: first.checked, flagged: first.flagged, appended: first.appended }, { checked: 2, flagged: 1, appended: 1 });
-    const second = auditMessaging({ ...files, now: START + 2 * MINUTE, report: () => {}, print: (line) => said.push(line) });
+    const second = auditMessaging({ ...files, now: START + 2 * MINUTE, report: () => {}, print: (line) => { said.push(line); } });
     assert.deepEqual({ checked: second.checked, flagged: second.flagged, appended: second.appended }, { checked: 0, flagged: 0, appended: 0 });
     assert.equal(entriesOf(files.failureLogPath).length, 1, "100 ticks would still be one entry");
     assert.deepEqual(said, ["messaging audit: 2 checked, 1 flagged"], "the pass that flagged says so; the clean one after it says nothing");
@@ -189,7 +179,7 @@ describe("the cursor: a pass writes only what it has not seen, and says how many
     auditMessaging({ ...files, now: START, report: () => {}, print: () => {} });
     appendTo(files.ledgerPath, [announcement({ text: "Ready?", providerMessageId: "m-5" })]);
     const reported: string[] = [];
-    const blocked = auditMessaging({ ...files, failureLogPath: join(files.dir, "no-such", "\0bad"), now: START, report: (line) => reported.push(line), print: () => {} });
+    const blocked = auditMessaging({ ...files, failureLogPath: join(files.dir, "no-such", "\0bad"), now: START, report: (line) => { reported.push(line); }, print: () => {} });
     assert.notEqual(blocked.refused, null);
     assert.ok(reported.some((line) => line.includes("NOT RECORDED")), "the refusal is reported, never swallowed");
     assert.equal(readFileSync(files.cursorPath, "utf8").trim(), "1", "the cursor did not move past the unwritten line");
@@ -203,27 +193,41 @@ describe("the cursor: a pass writes only what it has not seen, and says how many
     appendTo(files.ledgerPath, [announcement({ text: "Ready?" })]);
     writeFileSync(files.cursorPath, "not a count");
     const reported: string[] = [];
-    const result = auditMessaging({ ...files, now: START, report: (line) => reported.push(line), print: () => {} });
+    const result = auditMessaging({ ...files, now: START, report: (line) => { reported.push(line); }, print: () => {} });
     assert.notEqual(result.refused, null);
     assert.ok(reported[0].startsWith("messaging audit: NOT RUN"));
     assert.deepEqual(entriesOf(files.failureLogPath), []);
   });
 });
 
-describe("the count line is printed only when something was flagged (agent-org#699)", () => {
-  function baselined() {
-    const files = paths();
-    appendTo(files.ledgerPath, [announcement({ key: "release:earlier", providerMessageId: "m-0" })]);
-    pass(files, START);
-    return files;
-  }
-  function pass(files: ReturnType<typeof paths>, now: number) {
-    const said: string[] = [];
-    const reported: string[] = [];
-    const result = auditMessaging({ ...files, now, report: (line) => reported.push(line), print: (line) => said.push(line) });
-    return { result, said, reported };
-  }
 
+/** A ledger with one announcement already audited, so a later pass reads only what follows it. */
+function baselined() {
+  const files = paths();
+  appendTo(files.ledgerPath, [announcement({ key: "release:earlier", providerMessageId: "m-0" })]);
+  pass(files, START);
+  return files;
+}
+
+function appendTo(path: string, lines: Line[]) {
+  const ledger = createLedger({ path, now: () => START });
+  for (const line of lines) ledger.append(withoutKeys(line, "ts"));
+}
+
+function pass(files: ReturnType<typeof paths>, now: number) {
+  const said: string[] = [];
+  const reported: string[] = [];
+  const result = auditMessaging({ ...files, now, report: (line) => { reported.push(line); }, print: (line) => { said.push(line); } });
+  return { result, said, reported };
+}
+
+function paths() {
+  const directory = join(scratch, `run-${runCounter.next += 1}`);
+  return { dir: directory, ledgerPath: join(directory, "ledger.jsonl"), failureLogPath: join(directory, "failure-ledger"), cursorPath: join(directory, "audit-cursor") };
+}
+
+
+describe("the count line is printed only when something was flagged (agent-org#699)", () => {
   test("a clean pass prints nothing: lines were checked, none flagged, and the result still carries the count", () => {
     const files = baselined();
     appendTo(files.ledgerPath, [announcement({ text: "Worker 4 is off. I switched it on.", providerMessageId: "m-1" })]);
@@ -304,8 +308,8 @@ describe("against the real core: the lines the messenger writes are the lines th
     at += MINUTE;
     await messenger.tick([event({ key: "incident:trunk-red", kind: "incident", text: "main is green again", resolved: true })]);
     const said: string[] = [];
-    const result = auditMessaging({ ...files, now: at, report: () => {}, print: (line) => said.push(line) });
-    const written = JSON.parse(`[${readFileSync(files.ledgerPath, "utf8").trim().split("\n").join(",")}]`);
+    const result = auditMessaging({ ...files, now: at, report: () => {}, print: (line) => { said.push(line); } });
+    const written = JSON.parse(`[${readFileSync(files.ledgerPath, "utf8").trim().replaceAll('\n', ',')}]`);
     assert.ok(written.some((line: Line) => line.edited === true), "positive control: the row-less ask WAS ticked in place, so the skip is exercised");
     assert.equal(result.checked, 4, said.join(','));
     assert.equal(result.flagged, 1);

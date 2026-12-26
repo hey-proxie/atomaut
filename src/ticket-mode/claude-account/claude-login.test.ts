@@ -6,19 +6,19 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { emptyQueue, loadQueue, nextStarts, saveQueue, writerToStart } from "../queue-store/queue.ts";
 import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { join } from "node:path";
 import type { Ticket } from "../ticket-source/source.ts";
-import { dropLoginHeld, holdLogin, holdRunOnLogin, loginAct, loginFromStatus, loginHolds, loginSentence, paneLoginState, releaseLogin, releaseRunOnLogin } from "./claude-login.ts";
+import { dropLoginHeld, holdLogin, holdRunOnLogin, loginAct, loginFromStatus, hasLoginHold, loginSentence, paneLoginState, releaseLogin, releaseRunOnLogin } from "./claude-login.ts";
 import { reasonOf } from "../board-view/run-reason.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { requeueStopped } from "../queue/queue-pins.ts";
-import { resumesStoppedSession } from "../queue/queue-blocker-wait.ts";
+import { doesResumeStoppedSession } from "../queue/queue-blocker-wait.ts";
 import { markStarting } from "../queue/queue-transitions.ts";
 import { LIST_FIELDS } from "../queue-view/queue-view.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import { healthOf, MINUTE, NOW as ATTENTION_NOW, queueOf } from "../../mcp/board-cases.test.support.ts";
-import type { BoardSignal } from "../board-signals/store.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
 
 const fixture = (name: string): string => readFileSync(new URL(`../fixtures/claude-login/${name}`, import.meta.url), "utf8");
@@ -47,10 +47,12 @@ test("HEY-120: loginFromStatus reads ok, expired by flag, expired by date, and u
   assert.equal(loginFromStatus(JSON.stringify({ loggedIn: false }), NOW).state, "expired", "expired by flag");
   const byDate = loginFromStatus(JSON.stringify({ loggedIn: true, loginExpiresAt: new Date(NOW - 1000).toISOString() }), NOW);
   assert.equal(byDate.state, "expired", "expired by date");
-  assert.equal(loginFromStatus(JSON.stringify({ loggedIn: true, loginExpiresAt: new Date(NOW).toISOString() }), NOW).state, "expired", "a time limit equal to now has passed");
-  assert.equal(loginFromStatus(JSON.stringify({ loggedIn: true, loginExpiresAt: NOW + 5_000_000 }), NOW).state, "ok", "a number of milliseconds");
-  assert.equal(loginFromStatus(JSON.stringify({ loggedIn: true, loginExpiresAt: Math.floor((NOW + 5_000_000) / 1000) }), NOW).state, "ok", "a number of seconds");
-  for (const text of ["", "not json", "[]", "null", JSON.stringify({ authMethod: "claude.ai" }), JSON.stringify({ loggedIn: "yes" })]) assert.equal(loginFromStatus(text, NOW).state, "unknown", JSON.stringify(text));
+  const stateAt = (loginExpiresAt: unknown) => loginFromStatus(JSON.stringify({ loggedIn: true, loginExpiresAt }), NOW).state;
+  assert.equal(stateAt(new Date(NOW).toISOString()), "expired", "a time limit equal to now has passed");
+  assert.equal(stateAt(NOW + 5_000_000), "ok", "a number of milliseconds");
+  assert.equal(stateAt(Math.floor((NOW + 5_000_000) / 1000)), "ok", "a number of seconds");
+  const unreadable = ["", "not json", "[]", "null", JSON.stringify({ authMethod: "claude.ai" }), JSON.stringify({ loggedIn: "yes" })];
+  for (const text of unreadable) assert.equal(loginFromStatus(text, NOW).state, "unknown", JSON.stringify(text));
 });
 
 test("HEY-120: the reading copies only loggedIn, authMethod and loginExpiresAt: the email, the organisation and a token never reach it", () => {
@@ -70,14 +72,14 @@ test("HEY-120: a login hold holds every start but a talk session's, and a check 
   const free = queued("NBF-1", "NBF-2");
   assert.equal(nextStarts(free, { load: 0, cores: 8 }).length, 2);
   const held = holdLogin(free, { since: NOW, via: "check", host: "agents" });
-  assert.equal(loginHolds(held), true);
+  assert.equal(hasLoginHold(held), true);
   assert.deepEqual(nextStarts(held, { load: 0, cores: 8 }), [], "no run starts while the login is expired");
   assert.deepEqual(nextStarts(held, { load: 0, cores: 8, now: NOW + 30 * 86_400_000 }), [], "a month later too: the login does not lapse by itself, as the allowance does");
   const talk = { ...held, entries: held.entries.map((entry) => (entry.ticket.key === "NBF-1" ? { ...entry, talk: true } : entry)) };
   assert.deepEqual(nextStarts(talk, { load: 0, cores: 8 }).map((entry) => entry.ticket.key), ["NBF-1"], "a person is at a talk session's terminal and sees the login screen");
-  assert.equal(loginHolds(releaseLogin(held)), false);
+  assert.equal(hasLoginHold(releaseLogin(held)), false);
   assert.equal(nextStarts(releaseLogin(held), { load: 0, cores: 8 }).length, 2, "dropping the hold starts them");
-  const path = join(tmpDir("claude-login-queue-"), "queue.json");
+  const path = join(temporaryDirectory("claude-login-queue-"), "queue.json");
   saveQueue(path, held);
   assert.deepEqual(loadQueue(path, 3).claudeLogin, { since: NOW, via: "check", host: "agents" });
 });
@@ -86,9 +88,12 @@ const writer = (id: string, over: object) => ({ id, request: "r", mode: "ticket"
 const withWriters = (...writers: object[]): Queue => ({ ...holdLogin(queued("NBF-1"), { since: NOW, via: "check", host: "agents" }), writers: writers as unknown as Queue["writers"] });
 
 test("HEY-120: a check run or a retry of a failed request waits for the login, as it waits for the allowance, and a person's own request is not held", () => {
-  assert.equal(writerToStart(withWriters(writer("check", { mode: "verify" })), NOW), undefined, "a check run waits");
-  assert.equal(writerToStart(withWriters(writer("retry", { retryOf: { id: "w0", failure: "x" } })), NOW), undefined, "a retry waits");
-  assert.equal(writerToStart(withWriters(writer("check", { mode: "verify" }), writer("mine", {})), NOW)?.id, "mine", "a person's request is not held");
+  const verifying = writer("check", { mode: "verify" });
+  const retrying = writer("retry", { retryOf: { id: "w0", failure: "x" } });
+  const mine = writer("mine", {});
+  assert.equal(writerToStart(withWriters(verifying), NOW), undefined, "a check run waits");
+  assert.equal(writerToStart(withWriters(retrying), NOW), undefined, "a retry waits");
+  assert.equal(writerToStart(withWriters(verifying, mine), NOW)?.id, "mine", "a person's request is not held");
 });
 
 test("HEY-120: a hold keeps the time it began, and a pane seen at the login screen makes it a pane hold that a check never lowers", () => {
@@ -117,7 +122,7 @@ test("HEY-120: a run held at the login screen reads Waiting: Claude login, never
   assert.equal(back.workspace, undefined);
   assert.equal(back.session, "session-1", "a session that did start is resumed with its context");
   assert.equal(back.fallbacks, undefined, "not a fallback: the run did no work and was not at fault");
-  assert.equal(resumesStoppedSession(back), true, "its next round resumes the session, as after an update or a blocker wait");
+  assert.equal(doesResumeStoppedSession(back), true, "its next round resumes the session, as after an update or a blocker wait");
   assert.equal(markStarting(resumed, "NBF-1", { now: NOW + 700_000 }).entries[0].stoppedForLogin, undefined, "and the mark goes once the round starts");
   assert.deepEqual(resumed.runLog?.["NBF-1"]?.at(-1), { at: NOW + 600_000, kind: "requeued", why: "login-restored" });
   assert.equal(requeueStopped(held, "NBF-1", { now: NOW, why: "update", record: {} }).entries[0].loginHeld, undefined);

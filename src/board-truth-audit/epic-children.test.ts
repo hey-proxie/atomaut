@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { CHILD_QUESTIONS, boardTruthAudit, boardTruthTable, type Finding, readBoardFacts } from "../board/board-truth-audit.ts";
 import { forgetActivation } from "../plugins/active.ts";
+import type { EpicTrackerOptions } from "./epic-children.types.ts";
 import { DAY, HOME_TRACKER, NOW, ORG_SEATS, facts, held, requestsOf, row, tracker } from "./board-truth.test.support.ts";
 
 afterEach(() => forgetActivation());
@@ -27,12 +28,18 @@ const COMMENT_881 = (id: number) => `https://github.com/a/b/issues/${id}#issueco
  *
  * @param children the epic's child rows
  * @param rulings the author of each ruling comment, keyed by its URL, or `null` when it could not be read
- * @param epic the open epic, EPIC_881 by default
  */
-const childFacts881 = (children: any[], rulings: Record<string, string | null> = {}, epic = EPIC_881) =>
-  facts({ openRows: [epic], epicChildren: { byEpic: { [epic.number]: children }, rulings } });
+const childFacts881 = (children: any[], rulings: Record<string, string | null> = {}) =>
+  facts({ openRows: [EPIC_881], epicChildren: { byEpic: { [EPIC_881.number]: children }, rulings } });
 
 const outcomesOf881 = (over: Partial<import("../board/board-truth-audit.ts").BoardFacts>) => boardTruthAudit(facts(over)).findings.filter((f) => f.question === CHILD_QUESTIONS.OUTCOME_CLOSED);
+
+/**
+ * The numbers of the findings an epic's children and rulings yield.
+ * @param children the epic's child rows
+ * @param rulings the author of each ruling comment, keyed by its URL
+ */
+const numbersOf = (children: any[], rulings: Record<string, string | null>) => outcomesOf881(childFacts881(children, rulings)).map((f) => f.number);
 
 test("#881 (1) POSITIVE CONTROL: a SPIKE child and a docs-Region child, each with no ruling line, yield one finding each, on the epic, with the brief for the chairman", () => {
   const found = outcomesOf881(childFacts881([SPIKE_881, DOCS_881]));
@@ -42,30 +49,34 @@ test("#881 (1) POSITIVE CONTROL: a SPIKE child and a docs-Region child, each wit
   for (const finding of found) {
     assertBriefForChairman(finding);
   }
-  assert.match(boardTruthTable(boardTruthAudit(childFacts881([SPIKE_881])), DAY), /\| #900 \| outcome-closed-by-non-build-row \| `Chairman-ruling:` line on #901 \|/);
+  const table = boardTruthTable(boardTruthAudit(childFacts881([SPIKE_881])), DAY);
+  assert.match(table, /\| #900 \| outcome-closed-by-non-build-row \| `Chairman-ruling:` line on #901 \|/);
 });
 
 test("#881 (2a) NEGATIVE CONTROL: a ruling line whose comment DanBeckDev posted reports none, for a spike", () => {
   const ruled = [{ ...SPIKE_881, body: `Chairman-ruling: ${COMMENT_881(901)}` }];
-  assert.deepEqual(outcomesOf881(childFacts881(ruled, { [COMMENT_881(901)]: "DanBeckDev" })), []);
+  const rulings = { [COMMENT_881(901)]: "DanBeckDev" };
+  assert.deepEqual(outcomesOf881(childFacts881(ruled, rulings)), []);
 });
 
 test("#881 (2b) NEGATIVE CONTROL: a ruling line whose comment DanBeckDev posted reports none, for a docs-Region child", () => {
   const ruled = [{ ...DOCS_881, body: `Chairman-ruling: ${COMMENT_881(902)}\n\n${DOCS_881.body}` }];
-  assert.deepEqual(outcomesOf881(childFacts881(ruled, { [COMMENT_881(902)]: "DanBeckDev" })), []);
+  const rulings = { [COMMENT_881(902)]: "DanBeckDev" };
+  assert.deepEqual(outcomesOf881(childFacts881(ruled, rulings)), []);
 });
 
 test("#881 (3) NEGATIVE CONTROL: an epic whose children are all build rows reports none", () => {
   assert.deepEqual(outcomesOf881(childFacts881([BUILD_881])), []);
-  assert.deepEqual(outcomesOf881(childFacts881([BUILD_881, row(904, [], { title: "Build the rest", state: "CLOSED", body: "Region: atomaut:src/rest.ts" })])), []);
+  const withRest = [BUILD_881, row(904, [], { title: "Build the rest", state: "CLOSED", body: "Region: atomaut:src/rest.ts" })];
+  assert.deepEqual(outcomesOf881(childFacts881(withRest)), []);
 });
 
 test("#881 (4) NEGATIVE CONTROL: a ruling URL not posted by DanBeckDev does not count, nor one that could not be verified", () => {
   const ruled = [{ ...SPIKE_881, body: `Chairman-ruling: ${COMMENT_881(901)}` }];
-  assert.deepEqual(outcomesOf881(childFacts881(ruled, { [COMMENT_881(901)]: "someone-else" })).map((f) => f.number), [900], "another login's ruling is a finding");
-  assert.deepEqual(outcomesOf881(childFacts881(ruled, { [COMMENT_881(901)]: null })).map((f) => f.number), [900], "a comment that could not be read is a finding");
+  assert.deepEqual(numbersOf(ruled, { [COMMENT_881(901)]: "someone-else" }), [900], "another login's ruling is a finding");
+  assert.deepEqual(numbersOf(ruled, { [COMMENT_881(901)]: null }), [900], "a comment that could not be read is a finding");
   const issueUrl = [{ ...SPIKE_881, body: "Chairman-ruling: https://github.com/a/b/issues/901" }];
-  assert.deepEqual(outcomesOf881(childFacts881(issueUrl, { "https://github.com/a/b/issues/901": null })).map((f) => f.number), [900], "an issue URL is not a comment's own");
+  assert.deepEqual(numbersOf(issueUrl, { "https://github.com/a/b/issues/901": null }), [900], "an issue URL is not a comment's own");
 });
 
 test("#881 (5) an epic not asked is not judged, and a failed read is UNREAD, never a clean reading", () => {
@@ -92,7 +103,7 @@ const readEpics881 = (children: any[], authors: Record<string, string> = {}, ope
  * @param options.scopeOf the repository each child is in, by number; `a/b` when none is given
  * @param options.refused the children the port answers `null` for
  */
-function epicTracker881(options: { children: any[]; authors?: Record<string, string>; scopeOf?: Record<number, string>; refused?: number[] }) {
+function epicTracker881(options: EpicTrackerOptions) {
   const { children, authors = {}, scopeOf = {}, refused = [] } = options;
   const seeded = tracker("a/b");
   held({ world: seeded.world, number: EPIC_881.number, labels: ["epic", "out-of-release", "lane:any"], over: { title: EPIC_881.title, body: EPIC_881.body } });
@@ -151,7 +162,7 @@ test("#1564 (1) POSITIVE CONTROL: an all-closed epic in a/b whose children are i
   assert.deepEqual(seeded.scopes.filter((scope) => scope === "a/c"), ["a/c", "a/c"], "each child is asked of its own repository");
   const audit = boardTruthAudit(board);
   assert.deepEqual(audit.findings.filter((f) => f.question === CHILD_QUESTIONS.OUTCOME_CLOSED).map((f) => f.field), ["`Chairman-ruling:` line on #901", "`Chairman-ruling:` line on #902"]);
-  assert.ok(!audit.unread.some((u) => u.startsWith(CHILD_QUESTIONS.OUTCOME_CLOSED)), "the question is asked, so it is not unread");
+  assert.ok(audit.unread.every((u) => !u.startsWith(CHILD_QUESTIONS.OUTCOME_CLOSED)), "the question is asked, so it is not unread");
 });
 
 test("#1564 (2) NEGATIVE CONTROL: a child whose read is refused still leaves the epic UNREAD, and the question names that child", () => {

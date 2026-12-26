@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * The jobserver's Unix socket at `<stateDir>/jobserver.sock`, mode 0600 (HEY-143), with the ops `budget`, `acquire`, `share`, `hold`, `release` and `heartbeat`.
+ * The jobserver's Unix socket at `<stateDirectory>/jobserver.sock`, mode 0600 (HEY-143), with the ops `budget`, `acquire`, `share`, `hold`, `release` and `heartbeat`.
  *
  * A SOCKET AND NOT THE HTTP API, because a run never holds the person's board key, and because a lease then ends when its holder's connection closes, as a token of `make`'s jobserver does.
  *
@@ -10,21 +10,18 @@ import { chmodSync, rmSync } from "node:fs";
 import { createConnection, createServer, type Server, type Socket } from "node:net";
 import { join } from "node:path";
 import { attempt, messageOf } from "../../lib/attempt.ts";
-import type { Ask, Desk, HoldAsk, Pending, ShareAsk } from "./desk.ts";
-import { type Message, readLines, sendLine } from "./lines.ts";
+import type { Desk } from "./desk.ts";
+import type { Ask, HoldAsk, Message, ShareAsk } from "./index.types.ts";
+import { readLines, sendLine } from "./lines.ts";
+import type { Call, CallHandler, Held, JobserverSocket, KeptAnswer, Serving, ValueTest } from "./socket.types.ts";
 
-/** The socket of the instance whose state is at `stateDir`. */
-export const jobserverSocket = (stateDir: string): string => join(stateDir, "jobserver.sock");
+/** The socket of the instance whose state is at `stateDirectory`. */
+export const jobserverSocket = (stateDirectory: string): string => join(stateDirectory, "jobserver.sock");
 
 /** The longest name of a command or of its scope. */
 const NAME_LIMIT = 200;
 
 const UNKNOWN_REQUEST = "a request is one JSON object a line, with an op of budget, acquire, share, hold, release or heartbeat";
-
-export type JobserverSocket = Readonly<{ listener: Server; close: () => Promise<void> }>;
-
-/** Where errors of the listening socket go, and how long after it starts to listen no `acquire` is answered. */
-type Serving = Readonly<{ onError?: (err: Error) => void; settleMs?: number }>;
 
 /**
  * Serve `desk` on the socket at `path`, over one a stopped instance left there, telling `onError` of an error of the listening socket, such as a connection it cannot accept. REJECTS when it cannot listen there, or when
@@ -52,9 +49,9 @@ function servedSocket(listener: Server, open: ReadonlySet<Socket>, gate: Gate): 
 }
 
 /** The requests kept until the jobserver has settled, in the order they came. It keeps none when it takes no time to settle. */
-class Gate {
+export class Gate {
   readonly #settleMs: number;
-  #kept: (() => void)[] | null;
+  #kept: KeptAnswer[] | null;
   #timer: NodeJS.Timeout | null = null;
 
   constructor(settleMs: number) {
@@ -68,7 +65,7 @@ class Gate {
   }
 
   /** Keep `answer` for when the jobserver has settled; false when it already has, and `answer` is not kept. */
-  keep(answer: () => void): boolean {
+  keep(answer: KeptAnswer): boolean {
     this.#kept?.push(answer);
     return this.#kept !== null;
   }
@@ -116,11 +113,6 @@ const closing = (server: Server, open: ReadonlySet<Socket>): Promise<void> => ne
   for (const socket of open) socket.destroy();
 });
 
-/** What one connection holds: its leases, but for detached ones, and its requests that wait. */
-type Held = Readonly<{ leases: Set<string>; pending: Pending[] }>;
-
-type Call = Readonly<{ desk: Desk; gate: Gate; socket: Socket; held: Held; message: Message }>;
-
 /** Answer the requests of one connection to `desk` over `socket`, keeping at `gate` those that must wait, and give back what it holds when it closes. */
 function serveConnection({ desk, gate }: Pick<Call, "desk" | "gate">, socket: Socket): void {
   const held: Held = { leases: new Set(), pending: [] };
@@ -144,7 +136,7 @@ function answerKept(to: Omit<Call, "message">, message: Message): void {
 }
 
 /** The op `name` names, or null: only an op's own name, never one every object has, such as `constructor`. PURE. */
-const opOf = (name: unknown): ((call: Call) => void) | null => (typeof name === "string" && Object.hasOwn(OPS, name) ? OPS[name]! : null);
+const opOf = (name: unknown): CallHandler | null => (typeof name === "string" && Object.hasOwn(OPS, name) ? OPS[name]! : null);
 
 /** `value` when it is a text, else empty. PURE. */
 const textOf = (value: unknown): string => (typeof value === "string" ? value : "");
@@ -157,7 +149,7 @@ function giveBack(desk: Desk, held: Held): void {
 }
 
 /** Each op, answered over its connection. */
-const OPS: Readonly<Record<string, (call: Call) => void>> = {
+const OPS: Readonly<Record<string, CallHandler>> = {
   budget: (call) => budget(call),
   acquire: (call) => acquire(call),
   share: (call) => share(call),
@@ -202,14 +194,14 @@ function acquire({ desk, socket, held, message }: Call): void {
   }));
 }
 
-const isPid = (value: unknown): value is number => Number.isInteger(value) && (value as number) > 0;
+const isPid = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0;
 
 const isName = (value: unknown): boolean => typeof value === "string" && value !== "" && value.length <= NAME_LIMIT;
 
 /** The parts of an `acquire` a caller may leave out, each with the test it passes when given. */
-const OPTIONAL: Readonly<Record<string, (value: unknown) => boolean>> = {
-  jobs: (value) => Number.isInteger(value) && (value as number) >= 1,
-  minJobs: (value) => Number.isInteger(value) && (value as number) >= 1,
+const OPTIONAL: Readonly<Record<string, ValueTest>> = {
+  jobs: (value) => Number.isSafeInteger(value) && (value as number) >= 1,
+  minJobs: (value) => Number.isSafeInteger(value) && (value as number) >= 1,
   memoryBytes: (value) => Number.isFinite(value) && (value as number) >= 0,
   scope: isName,
   wait: (value) => typeof value === "boolean",
@@ -218,10 +210,10 @@ const OPTIONAL: Readonly<Record<string, (value: unknown) => boolean>> = {
   elastic: (value) => typeof value === "boolean",
 };
 
-const isCount = (value: unknown): boolean => Number.isInteger(value) && (value as number) >= 1;
+const isCount = (value: unknown): boolean => Number.isSafeInteger(value) && (value as number) >= 1;
 
 /** The parts of a `share`, each with the test it passes: those a caller may leave out pass when not given. */
-const SHARE_PARTS: Readonly<Record<string, (value: unknown) => boolean>> = {
+const SHARE_PARTS: Readonly<Record<string, ValueTest>> = {
   pid: isCount,
   name: isName,
   scope: (value) => value === undefined || isName(value),
@@ -229,14 +221,14 @@ const SHARE_PARTS: Readonly<Record<string, (value: unknown) => boolean>> = {
   startedJobs: isCount,
   most: (value) => value === undefined || isCount(value),
   perJobBytes: (value) => Number.isFinite(value) && (value as number) > 0,
-  running: (value) => Number.isInteger(value) && (value as number) >= 0,
+  running: (value) => Number.isSafeInteger(value) && (value as number) >= 0,
   jobs: (value) => value === undefined || isCount(value),
 };
 
 const isBytes = (value: unknown): boolean => Number.isFinite(value) && (value as number) >= 0;
 
-/** Whether `value` is left out, or passes `holds`. PURE. */
-const optional = (holds: (value: unknown) => boolean) => (value: unknown): boolean => value === undefined || holds(value);
+/** Whether `value` is left out, or passes `isPart`. PURE. */
+const optional = (isPart: ValueTest) => (value: unknown): boolean => value === undefined || isPart(value);
 
 /** The longest reason a local estimate is said to have been used for. */
 export const REASON_LIMIT = 500;
@@ -249,7 +241,7 @@ function isElasticPart(value: unknown): boolean {
 }
 
 /** The parts of a `hold`, as {@link SHARE_PARTS} are those of a `share`. */
-const HOLD_PARTS: Readonly<Record<string, (value: unknown) => boolean>> = {
+const HOLD_PARTS: Readonly<Record<string, ValueTest>> = {
   pid: isCount,
   name: isName,
   scope: optional(isName),
@@ -264,7 +256,7 @@ const HOLD_PARTS: Readonly<Record<string, (value: unknown) => boolean>> = {
 };
 
 /** The parts of `message` that `parts` names, or why they are not those. PURE. */
-function partsOf<T>(message: Message, parts: Readonly<Record<string, (value: unknown) => boolean>>): T | string {
+function partsOf<T>(message: Message, parts: Readonly<Record<string, ValueTest>>): T | string {
   const wrong = Object.entries(parts).find(([key, holds]) => !holds(message[key]));
   if (wrong !== undefined) return `${wrong[0]} is not of its kind`;
   return Object.fromEntries(Object.keys(parts).flatMap((key) => (message[key] === undefined ? [] : [[key, message[key]]]))) as T;

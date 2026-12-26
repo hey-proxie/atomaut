@@ -4,13 +4,15 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { liveRunCount } from "../queue/live-runs.ts";
 import { toolRootsInUse } from "../queue/queue-pins.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue, loadQueue, queueWriter, saveQueue } from "./queue.ts";
 import { QueueDatabase } from "./database.ts";
-import { openQueueFiles, type QueueFiles } from "./files.ts";
+import { openQueueFiles } from "./files.ts";
+import type { QueueFiles, SavedByOlderCase } from "./files.types.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { outsideText } from "./outside-file.ts";
 import { queueOf, withFields } from "./queue-fixture.ts";
 import { readQueueAt } from "./read.ts";
@@ -25,26 +27,42 @@ const QUEUE: Queue = {
 
 /** A board's folder, with how to open its files as a starting board does; `said` is what the opens logged. */
 function folder() {
-  const dir = tmpDir("queue-files-");
-  const path = join(dir, "queue.json");
+  const directory = temporaryDirectory("queue-files-");
+  const path = join(directory, "queue.json");
   const said: string[] = [];
-  return { dir, path, said, database: join(dir, "board.db"), open: (): QueueFiles => openQueueFiles({ path, max: MAX, log: (line) => void said.push(line) }) };
+  return { directory, path, said, database: join(directory, "board.db"), open: (): QueueFiles => openQueueFiles({ path, max: MAX, log: (line) => void said.push(line) }) };
 }
+
+/** The queries that read the keys of each table, in order. */
+const KEY_QUERIES: readonly [string, string][] = [
+  ["live_tickets", "SELECT key FROM live_tickets ORDER BY key"],
+  ["finished_tickets", "SELECT key FROM finished_tickets ORDER BY key"],
+  ["run_log", "SELECT key FROM run_log ORDER BY key"],
+  ["ci_spend", "SELECT key FROM ci_spend ORDER BY key"],
+];
 
 /** The rows of each table of the database at `path`, by key. */
 function tablesOf(path: string): Record<string, string[]> {
-  const db = new DatabaseSync(path, { readOnly: true });
-  const keys = (table: string) => db.prepare(`SELECT key FROM ${table} ORDER BY key`).all().map((row) => String(row.key));
-  const tables = Object.fromEntries(["live_tickets", "finished_tickets", "run_log", "ci_spend"].map((table) => [table, keys(table)]));
-  db.close();
+  const database = new DatabaseSync(path, { readOnly: true });
+  const tables = Object.fromEntries(KEY_QUERIES.map(([table, query]) => [table, database.prepare(query).all().map((row) => String(row.key))]));
+  database.close();
   return tables;
 }
 
+/** The queries that read every row of each table, in order. */
+const ROW_QUERIES: readonly [string, string][] = [
+  ["live_tickets", "SELECT key, value FROM live_tickets"],
+  ["finished_tickets", "SELECT key, value FROM finished_tickets"],
+  ["run_log", "SELECT key, value FROM run_log"],
+  ["ci_spend", "SELECT key, value FROM ci_spend"],
+  ["board", "SELECT key, value FROM board"],
+];
+
 /** Every row of the database at `path` as `<table> <key> <value>`. */
 function rowsOf(path: string): string[] {
-  const db = new DatabaseSync(path, { readOnly: true });
-  const rows = ["live_tickets", "finished_tickets", "run_log", "ci_spend", "board"].flatMap((table) => db.prepare(`SELECT key, value FROM ${table}`).all().map((row) => `${table} ${String(row.key)} ${String(row.value)}`));
-  db.close();
+  const database = new DatabaseSync(path, { readOnly: true });
+  const rows = ROW_QUERIES.flatMap(([table, query]) => database.prepare(query).all().map((row) => `${table} ${String(row.key)} ${String(row.value)}`));
+  database.close();
   return rows;
 }
 
@@ -73,7 +91,7 @@ test("HEY-274: a save makes JSON of the runs that changed alone, so its time on 
   const counted = (entry: Entry): Entry => Object.defineProperty({ ...entry }, "toJSON", { value: () => { made.push(entry.ticket.key); return entry; } });
   const queue: Queue = { ...QUEUE, entries: QUEUE.entries.map(counted) };
   files.save(queue);
-  assert.deepEqual(made.splice(0).sort(), ["NBF-1", "NBF-2", "NBF-3"]);
+  assert.deepEqual(made.splice(0).toSorted(compareCodeUnits), ["NBF-1", "NBF-2", "NBF-3"]);
   files.save({ ...queue, entries: queue.entries.map((entry) => (entry.ticket.key === "NBF-1" ? counted({ ...entry, trackerState: "started" }) : entry)) });
   assert.deepEqual(made, ["NBF-1"]);
 });
@@ -136,24 +154,24 @@ test("HEY-274: a `queue.json` that says the same is not written again", () => {
 });
 
 test("HEY-274: an old `queue.json` is moved once, read back equal, and kept byte for byte", () => {
-  const { open, path, dir, said } = folder();
+  const { open, path, directory, said } = folder();
   saveQueue(path, QUEUE);
   const old = readFileSync(path, "utf8");
   assert.deepEqual(open().queue, QUEUE);
-  assert.equal(readFileSync(join(dir, "queue.v1.json"), "utf8"), old);
+  assert.equal(readFileSync(join(directory, "queue.v1.json"), "utf8"), old);
   assert.match(said.join("\n"), /: 3 runs, 2 run logs and 1 CI records, read back and equal; the old file is kept as .*queue\.v1\.json$/);
   assert.deepEqual(open().queue, QUEUE);
   assert.equal(said.length, 1, "the second start moves nothing");
 });
 
 test("HEY-274: a move stopped after the database was made, before `queue.json` was replaced, holds the same queue and leaves no copy", () => {
-  const { open, path, dir, said } = folder();
+  const { open, path, directory, said } = folder();
   saveQueue(path, QUEUE);
   const old = readFileSync(path);
   open();
   writeFileSync(path, old);
   assert.deepEqual(open().queue, QUEUE);
-  assert.deepEqual(readdirSync(dir).filter((name) => /queue|board\..+\./.test(name)).sort(), ["queue.json", "queue.v1.json"]);
+  assert.deepEqual(readdirSync(directory).filter((name) => /queue|board\..+\./.test(name)).toSorted(compareCodeUnits), ["queue.json", "queue.v1.json"]);
   assert.equal(said.length, 1);
 });
 
@@ -197,21 +215,22 @@ test("HEY-274: what does not read back as it was written makes no database, and 
   assert.deepEqual(open().queue, QUEUE);
 });
 
-const SAVED_BY_OLDER: readonly (readonly [string, (small: Queue) => Queue])[] = [
+const SAVED_BY_OLDER: readonly SavedByOlderCase[] = [
   ["it saved the short runs", (small) => small],
   ["its user took every run off", (small) => ({ ...small, entries: [] })],
   ["its user took the runs off and queued another", (small) => ({ ...small, entries: queueOf("NBF-7").entries })],
 ];
 for (const [what, change] of SAVED_BY_OLDER) {
   test(`HEY-274: an older release that ran without the export does not replace the state, and what it saved is kept: ${what}`, () => {
-    const { open, path, dir, said } = folder();
+    const { open, path, directory, said } = folder();
     open().save(QUEUE);
     const saved = change(loadQueue(path, MAX));
     saveQueue(path, saved);
     assert.deepEqual(open().queue, QUEUE);
     assert.match(said.join("\n"), /no `atomaut ticket:queue-export` before it/);
-    const [aside] = readdirSync(dir).filter((name) => name.includes("older-release"));
-    assert.deepEqual(loadQueue(join(dir, aside!), MAX), JSON.parse(JSON.stringify(saved)));
+    const aside = readdirSync(directory).find((name) => name.includes("older-release"));
+    // eslint-disable-next-line unicorn/prefer-structured-clone -- structuredClone would keep undefined fields that the file does not hold
+    assert.deepEqual(loadQueue(join(directory, aside!), MAX), JSON.parse(JSON.stringify(saved)));
   });
 }
 
@@ -238,9 +257,9 @@ test("HEY-274: a database that is gone refuses the start and every read, and a `
 });
 
 test("HEY-274: a board that never ran is an empty queue, and opening it writes no file", () => {
-  const { open, path, dir } = folder();
+  const { open, path, directory } = folder();
   assert.deepEqual([open().queue, readQueueAt(path, MAX)], [emptyQueue(MAX), emptyQueue(MAX)]);
-  assert.deepEqual(readdirSync(dir), []);
+  assert.deepEqual(readdirSync(directory), []);
 });
 
 test("HEY-274: of two runs an old file holds of one ticket the newest is moved, and it is said", () => {

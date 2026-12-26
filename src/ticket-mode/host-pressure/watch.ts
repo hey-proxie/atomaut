@@ -17,15 +17,19 @@
  * THE WATCH KEEPS NO FILE: a restarted instance starts the clocks again, so at worst it waits 10 min more. A stopped command leaves nothing to undo, unlike a freeze.
  */
 import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
-import { type BoardSignal, setSignals } from "../board-signals/store.ts";
+import { setSignals } from "../board-signals/store.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 import { ticketKeyOf } from "../host-memory/words.ts";
 import { gigabytes } from "../jobserver/budget.ts";
-import { CAUSE_SHARE, clip, Hold, type HoldResource, nameOf, type Tally } from "./hold.ts";
-import type { DiskBytes } from "./host-disk.ts";
+import { CAUSE_SHARE, clip, Hold, nameOf } from "./hold.ts";
+import type { HoldResource, Tally } from "./hold.types.ts";
 import { NOTICE_AFTER_MS, ReadNotice } from "./read-notice.ts";
-import type { RunProcess } from "./run-processes.ts";
-import type { HostSample, Sample } from "./sample.ts";
-import { CPU_SOME_MARK, IO_FULL_MARK, memoryPressed, type SetAside } from "./state.ts";
+import type { RunProcess } from "./run-processes.types.ts";
+import type { HostSample, Sample } from "./sample.types.ts";
+import { CPU_SOME_MARK, IO_FULL_MARK, isMemoryPressed } from "./state.ts";
+import type { SetAside } from "./state.types.ts";
+import type { CommandStopped, WatchSeams, WatchOptions } from "./watch.types.ts";
+import type { KillTarget, Part } from "./watch.types.ts";
 
 /** The looks without pressure in a row that end a hold (15 s at one look in 5 s): the rule `state.ts` leaves `pressure` by. */
 export const QUIET_LOOKS = 3;
@@ -38,25 +42,8 @@ export const KILL_AFTER_MS = 10_000;
 /** The kernel's clock ticks per second, which `/proc/<pid>/stat` counts CPU time in. */
 const TICKS_PER_SECOND = 100;
 
-/** What the board logs to a run when it stops its command: the command (cut), the pid, what was held, for how long, and the figure the command had reached. */
-export type CommandStopped = Readonly<{ kind: "command-stopped"; command: string; pid: number; resource: HoldResource; heldMs: number; figure: string }>;
 
-/** What the watch reads and does. `startOf` is a process's start time now, or null when it is gone; `hostDisk` is what the host's physical disks have moved since boot, or null. */
-export type WatchSeams = Readonly<{
-  stateDir: string;
-  processes: (scopes: readonly string[]) => Promise<readonly RunProcess[]>;
-  startOf: (pid: number) => Promise<number | null>;
-  hostDisk: () => Promise<DiskBytes | null>;
-  held: () => number;
-  frozen: () => readonly string[];
-  signal: (pid: number, signal: "SIGTERM" | "SIGKILL") => void;
-  stopped: (unit: string, body: CommandStopped) => void;
-  tell: (unit: string, text: string) => void;
-  log: (line: string) => void;
-}>;
 
-/** The windows and marks, which a test shortens. They are not a host setting. */
-export type WatchOptions = Readonly<{ noticeAfterMs: number; nameAfterMs: number; stopAfterMs: number; killAfterMs: number; ioFullAtLeast: number; cpuSomeAtLeast: number; quietLooks: number }>;
 
 const DEFAULT_OPTIONS: WatchOptions = { noticeAfterMs: NOTICE_AFTER_MS, nameAfterMs: NAME_AFTER_MS, stopAfterMs: STOP_AFTER_MS, killAfterMs: KILL_AFTER_MS, ioFullAtLeast: IO_FULL_MARK, cpuSomeAtLeast: CPU_SOME_MARK, quietLooks: QUIET_LOOKS };
 
@@ -65,7 +52,7 @@ export class PressureWatch {
   readonly #options: WatchOptions;
   readonly #notice: ReadNotice;
   #hold: Hold | null = null;
-  #kill: Readonly<{ pid: number; started: number; at: number }> | null = null;
+  #kill: Readonly<KillTarget> | null = null;
   #signalled: string | null = null;
   readonly #said = new Set<string>();
 
@@ -94,22 +81,22 @@ export class PressureWatch {
   }
 
   /** Do one `part` of a look, and say its failure once: the other part is done whatever it comes to. */
-  async #guarded(part: () => Promise<void>): Promise<void> {
+  async #guarded(part: Part): Promise<void> {
     const done = await attemptAsync(part);
-    if (!done.ok) this.#sayOnce(`the pressure watch could not read the runs' processes: ${messageOf(done.error).split("\n")[0]}`);
+    if (!done.ok) this.#sayOnce(`the pressure watch could not read the runs' processes: ${messageOf(done.error).split("\n", 1)[0]}`);
   }
 
   async #look(sample: Sample, setAside: readonly SetAside[]): Promise<void> {
     await this.#finishKill(sample.at);
     const resource = this.#resourceOf(sample, setAside);
-    const heldByBoard = this.#hold !== null && setAside.includes(this.#hold.resource);
-    if (resource === null || heldByBoard || "unavailable" in sample) return this.#quietLook();
+    const isHeldByBoard = this.#hold !== null && setAside.includes(this.#hold.resource);
+    if (resource === null || isHeldByBoard || "unavailable" in sample) return this.#quietLook();
     await this.#holdLook(sample, resource);
   }
 
   /** The resource that holds starts at `sample`, or null: the sample is unread, no start waits, memory presses, or neither mark is reached by more than what is `setAside`. */
   #resourceOf(sample: Sample, setAside: readonly SetAside[]): HoldResource | null {
-    if ("unavailable" in sample || this.#seams.held() === 0 || memoryPressed(sample)) return null;
+    if ("unavailable" in sample || this.#seams.held() === 0 || isMemoryPressed(sample)) return null;
     if (!setAside.includes("io") && sample.psi.io.full.avg10 >= this.#options.ioFullAtLeast) return "io";
     return !setAside.includes("cpu") && sample.psi.cpu.some.avg10 >= this.#options.cpuSomeAtLeast ? "cpu" : null;
   }
@@ -152,8 +139,7 @@ export class PressureWatch {
   /** Stop the command of the cause of `hold` at `now`, if it has one and it is the process that was named, then tell its run and start the clocks again. */
   async #stop(hold: Hold, now: number): Promise<void> {
     const command = hold.cause?.command ?? null;
-    if (command === null) return;
-    if ((await this.#seams.startOf(command.process.pid)) !== command.process.started) return;
+    if ((command === null) || ((await this.#seams.startOf(command.process.pid)) !== command.process.started)) return;
     this.#seams.signal(command.process.pid, "SIGTERM");
     this.#kill = { pid: command.process.pid, started: command.process.started, at: now + this.#options.killAfterMs };
     this.#tellOfStop(command.process.unit, stoppedOf(hold, command, now - hold.since));
@@ -182,7 +168,7 @@ export class PressureWatch {
     if (this.#unchanged(text)) return;
     const written = attempt(() => setSignals(this.#seams.stateDir, "pressure-watch", signals));
     if (written.ok) this.#signalled = text;
-    else this.#sayOnce(`the pressure cause cannot be written: ${messageOf(written.error).split("\n")[0]}`);
+    else this.#sayOnce(`the pressure cause cannot be written: ${messageOf(written.error).split("\n", 1)[0]}`);
   }
 
   /** Whether writing the signals that are `text` would change nothing: they are what was last written. The first look writes none, so a list an instance that died left is emptied. */
@@ -217,9 +203,9 @@ function stoppedSignal(hold: Hold, now: number, stopAfterMs: number): BoardSigna
  */
 function signalOf(hold: Hold, now: number, stopAfterMs: number): BoardSignal {
   const { cause } = hold;
-  const named = cause !== null && cause.share >= CAUSE_SHARE;
-  const act = named && cause.command !== null ? `the board stops the command at ${Math.round(stopAfterMs / MINUTE_MS)} min; to end it now, stop the run's command in its pane` : "the board stops nothing; look at what runs on the host";
-  return { kind: "pressure-cause", key: named ? ticketKeyOf({ unit: cause.unit }) : null, since: hold.since, reason: reasonOf(hold, now, stopAfterMs), act };
+  const isNamed = cause !== null && cause.share >= CAUSE_SHARE;
+  const act = isNamed && cause.command !== null ? `the board stops the command at ${Math.round(stopAfterMs / MINUTE_MS)} min; to end it now, stop the run's command in its pane` : "the board stops nothing; look at what runs on the host";
+  return { kind: "pressure-cause", key: isNamed ? ticketKeyOf({ unit: cause.unit }) : null, since: hold.since, reason: reasonOf(hold, now, stopAfterMs), act };
 }
 
 /**

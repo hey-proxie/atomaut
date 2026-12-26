@@ -1,20 +1,21 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: defaultGh -- `wake.ts`'s only `execFileSync("gh", ...)` (the escalation half's runner, `escalateStuck`'s default `run`) lives at a private, unexported binding this file never calls: every herdr seam here is handed an injected `run`, including the whole tick at the foot of this file, whose stuck array is always empty so `escalateStuck` never iterates into it. What row mode asks of GitHub (the escalation's label, the drop's comment, the rows an engineer holds) is the fake code host's world (A11-160, step 9).
 import { afterEach, test } from "node:test";
-import assert from "node:assert/strict";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterGate, GATE, EXIT as TICK_EXIT } from "../../work-tick.ts";
 import { SETTLE_TEST_CLOCK_ENV } from "../../wake/fyi-delivery-and-limits.ts";
 import { sparePathsFrom } from "../../wake/session-endings.ts";
 import { forgetActivation } from "../../plugins/active.ts";
-import { hostFileWithoutStateDir } from "../../lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDirectory } from "../../lib/undeclared-host-fixture.ts";
 import { ROW_ORDER, WAKE_ENTRY } from "./stand-ins-fixture.ts";
-import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { answeringPrograms, type StandIn } from "../../lib/stand-in-programs.test.support.ts";
+import { answeringPrograms } from "../../lib/stand-in-programs.test.support.ts";
+import type { StandIn } from "../../lib/stand-in-programs.test.support.types.ts";
 import { asProgram, inProcess } from "../../lib/in-process-command.test.support.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { main } from "../../wake.ts";
+import assert from "node:assert/strict";
 
 test("work-tick: a gate that COULD NOT ASK stops the tick -- its silence is never fed forward as quiet", () => {
   const got = afterGate(GATE.CANNOT_ASK);
@@ -67,17 +68,18 @@ function readLedgerOrEmpty(ledger: string): string {
   }
 }
 
+const idleJudgePrograms: StandIn = ({ file, args }) => {
+  if (file === "gh") return { status: 1 };
+  return file === "herdr" ? { stdout: args.join(" ").endsWith("workspace list") ? IDLE_JUDGE : "" } : undefined;
+};
+
 test("#2226 (4): THE TICK with a `gh` that cannot answer still offers the order", async () => {
-  const dir = tmpDir("wake-pool-");
-  const ledger = join(dir, "wake-ledger");
+  const directory = temporaryDirectory("wake-pool-");
+  const ledger = join(directory, "wake-ledger");
   writeFileSync(sparePathsFrom(ledger).cycles, FAILED_CYCLE);
   const order = `${JSON.stringify({ ...ROW_ORDER, session: "engineers" })}\n`;
-  const programs: StandIn = ({ file, args }) => {
-    if (file === "gh") return { status: 1 };
-    return file === "herdr" ? { stdout: args.join(" ").endsWith("workspace list") ? IDLE_JUDGE : "" } : undefined;
-  };
-  const env = { ATOMAUT_HOST: hostFileWithoutStateDir(), HOME: dir, [SETTLE_TEST_CLOCK_ENV]: "0" };
-  const ran = await answeringPrograms(programs, () => inProcess(asProgram(pathToFileURL(WAKE_ENTRY), [`--ledger=${ledger}`, "--roster=worker-judge"], () => main(() => order)), env));
+  const environment = { ATOMAUT_HOST: hostFileWithoutStateDirectory(), HOME: directory, [SETTLE_TEST_CLOCK_ENV]: "0" };
+  const ran = await answeringPrograms(idleJudgePrograms, () => inProcess(asProgram(pathToFileURL(WAKE_ENTRY), [`--ledger=${ledger}`, "--roster=worker-judge"], () => main(() => order)), environment));
   const written = readLedgerOrEmpty(ledger);
   assert.match(ran.stderr, /could not read the rows "worker-judge" holds/);
   assert.match(ran.stdout, /WOKE worker-judge <- engineers\/ready-row-unclaimed\/2131/,

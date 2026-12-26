@@ -5,18 +5,13 @@
 import { linkSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import type { Player, Ticket } from "./queue-files.types.ts";
+
 const TICKET_NAME = /^\d{12}$/;
 const NUMBER_WIDTH = 12;
 export const PLAYER_FILE = "player.json";
 export const PRIVATE_FILE = 0o600;
 const PRIVATE_DIRECTORY = 0o700;
-
-/**
- * What a playing program is known by: the ticket it plays for, its pid and, for a player of a file, that file. A sound the voice helper plays (HEY-72) has `helper: true` and the pid of the process
- * that sent it: that pid is the sender's and not a player to kill, and an interrupt tells the helper to stop.
- */
-export type Player = Readonly<{ ticket: string; pid: number; file?: string; helper?: true }>;
-export type Ticket = Readonly<{ id: string; pid: number; at: number }>;
 
 /** Writes `ticket` into `directory` under the first free number after the last. It is linked into place whole, so nobody reads half of it. */
 export function enqueue(directory: string, ticket: Ticket): string {
@@ -39,12 +34,12 @@ function linkThenRemove(temporary: string, directory: string): string {
 function linkAtNextNumber(temporary: string, directory: string): string {
   for (let number = Number(namesIn(directory).at(-1) ?? 0) + 1; ; number += 1) {
     const name = String(number).padStart(NUMBER_WIDTH, "0");
-    if (linkedAs(temporary, join(directory, name))) return name;
+    if (isLinkedTo(temporary, join(directory, name))) return name;
   }
 }
 
 /** True when `temporary` is now `path` too; false when the name was taken. */
-function linkedAs(temporary: string, path: string): boolean {
+function isLinkedTo(temporary: string, path: string): boolean {
   try {
     linkSync(temporary, path);
     return true;
@@ -63,7 +58,7 @@ export function recordPlayer(directory: string, player: Player): void {
 /** The ticket names in `directory`, oldest first; none when there is no directory yet. */
 export function namesIn(directory: string): string[] {
   try {
-    return readdirSync(directory).filter((name) => TICKET_NAME.test(name)).sort();
+    return readdirSync(directory).filter((name) => TICKET_NAME.test(name)).toSorted((first, second) => (first < second ? -1 : Number(first > second)));
   } catch (error) {
     return rethrowUnless("ENOENT", error, []);
   }

@@ -29,12 +29,12 @@ const JOURNALCTL = "#!/bin/sh\ni=0\nwhile [ $i -lt " + JOURNAL_TICKS + " ]; do\n
 
 /**
  * Writes the preload and the stub `journalctl` into `dir`, and returns the preload's path.
- * @param dir the folder that goes first on `PATH`
+ * @param directory the folder that goes first on `PATH`
  */
-export function fullDiskIn(dir: string): string {
-  writeFileSync(join(dir, "journalctl"), JOURNALCTL);
-  chmodSync(join(dir, "journalctl"), STUB_MODE);
-  const preload = join(dir, "preload.cjs");
+export function fullDiskIn(directory: string): string {
+  writeFileSync(join(directory, "journalctl"), JOURNALCTL);
+  chmodSync(join(directory, "journalctl"), STUB_MODE);
+  const preload = join(directory, "preload.cjs");
   writeFileSync(preload, PRELOAD);
   return preload;
 }

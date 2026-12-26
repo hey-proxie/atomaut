@@ -1,5 +1,5 @@
-import type { QueueView } from "../api/types.ts";
 import { StatusBanner } from "../tickets/Banners.tsx";
+import type { HostAlertsProps } from "./HostAlerts.types.ts";
 
 /**
  * The time an alert began, as the board words every time: UTC, to the minute.
@@ -13,10 +13,10 @@ const sinceText = (since: number): string => `${new Date(since).toISOString().sl
  * @param props the host's inputs.
  * @param props.alerts the alerts the queue holds, or undefined from an instance older than the alerts.
  */
-export function HostAlerts({ alerts }: Readonly<{ alerts: QueueView["hostAlerts"] | undefined }>) {
+export function HostAlerts({ alerts = [] }: HostAlertsProps) {
   return (
     <>
-      {(alerts ?? []).map(({ id, sentence, since }) => <StatusBanner key={id}>{sentence} Since {sinceText(since)}.</StatusBanner>)}
+      {alerts.map(({ id, sentence, since }) => <StatusBanner key={id}>{sentence} Since {sinceText(since)}.</StatusBanner>)}
     </>
   );
 }

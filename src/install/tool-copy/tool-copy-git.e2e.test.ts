@@ -8,7 +8,9 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { copyGitCli } from "./tool-copy-git.ts";
 import { memoryHistory } from "./tool-copy-history.test.support.ts";
-import { real, type World } from "./tool-copy-real.test.support.ts";
+import { real } from "./tool-copy-real.test.support.ts";
+import type { World } from "./index.types.ts";
+import type { WorldMaker } from "./tool-copy-git.e2e.types.ts";
 
 function memory(): World {
   const { tool, old, source, ahead, checkout, repositories, seams } = memoryHistory();
@@ -18,11 +20,11 @@ function memory(): World {
   return { tool, git: seams.git, old, source, ahead, behind, front, tagged, plain: join(tool, "..", "plain"), stranger: join(tool, "..", "stranger") };
 }
 
-const worlds: [string, () => World][] = [["git", () => ({ ...real(), git: copyGitCli })], ["memory", memory]];
+const worlds: [string, WorldMaker][] = [["git", () => ({ ...real(), git: copyGitCli })], ["memory", memory]];
 
 for (const [name, world] of worlds) contractCases(name, world);
 
-function contractCases(name: string, world: () => World): void {
+function contractCases(name: string, world: WorldMaker): void {
   test(`${name}: a checkout is named by its exact tag, or by none, and by its short sha`, () => {
     const { git, tagged, front, ahead, plain } = world();
     assert.deepEqual([git.exactTag(tagged), git.exactTag(front), git.exactTag(plain)], ["v0.304.1", null, null]);
@@ -41,6 +43,6 @@ function contractCases(name: string, world: () => World): void {
 
 function assertAncestry({ git, front, old, source, ahead, stranger, plain }: World): void {
   const asked = [[front, source, ahead], [front, source, source], [front, ahead, old], [front, source.slice(0, 7), ahead.slice(0, 7)], [stranger, source, "HEAD"], [plain, source, ahead]];
-  const answers = asked.map(([repo, ancestor, commit]) => git.ancestry(repo, { ancestor, commit: commit === "HEAD" ? git.commitOf(repo, "HEAD")! : commit }));
+  const answers = asked.map(([repository, ancestor, commit]) => git.ancestry(repository, { ancestor, commit: commit === "HEAD" ? git.commitOf(repository, "HEAD")! : commit }));
   assert.deepEqual(answers, ["ancestor", "ancestor", "not-ancestor", "ancestor", "unknown", "unknown"]);
 }

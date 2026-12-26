@@ -13,10 +13,13 @@
  */
 import { Readable } from "node:stream";
 
-import type { HelperClient } from "./helper-client.ts";
+import type { RefusalMark } from "./index.types.ts";
+import type { HelperStatus } from "./helper-client.types.ts";
 import { FRAME_SAMPLES, SAMPLE_RATE } from "./levels.ts";
 import { reasonOf } from "./reason.ts";
-import { type Child, exitOf, killOnAbort, type Processes, type Sleep } from "./seams.ts";
+import { exitOf, killOnAbort } from "./seams.ts";
+import type { Child } from "./seams.types.ts";
+import type { Capture, CaptureHelper, EndReporter, Ended, HelperRecordLimits, LastLineReader, Recorder, StallHandler } from "./capture.types.ts";
 
 const BYTES_PER_SAMPLE = 2;
 const FRAME_BYTES = FRAME_SAMPLES * BYTES_PER_SAMPLE;
@@ -39,31 +42,9 @@ export const NO_SOUND_DEVICE = "that device sends no sound (a Continuity iPhone 
 const REST_PIECE_MS = 1000;
 
 /** The arguments that record from `device` as 16-bit mono PCM on standard output, until it is stopped or for as long as `limit` says. */
-export const captureArgs = (device: string, limit: readonly string[] = []): string[] => [
+export const captureArguments = (device: string, limit: readonly string[] = []): string[] => [
   "-hide_banner", "-loglevel", "error", "-f", "avfoundation", "-i", `:${device}`, ...limit, "-ar", String(SAMPLE_RATE), "-ac", "1", "-f", "s16le", "-",
 ];
-
-/** What the capture asks of the voice helper: its microphone, and, when it can, what it says of its grant and its input. */
-export type CaptureHelper = Pick<HelperClient, "capture"> & Partial<Pick<HelperClient, "running">>;
-
-export type Capture = Readonly<{
-  device: string; processes: Processes; sleep: Sleep; log: (line: string) => void; signal?: AbortSignal;
-  /** The program macOS gives the microphone to, as the log names it when the microphone gives silence. */
-  binary?: string;
-  /** The voice helper that records instead of ffmpeg, when the project's `capture` is `"helper"`. */
-  helper?: CaptureHelper;
-  /** Told when the microphone turns to digital silence, and when it hears again after that or for the first time. */
-  onSilence?: () => void;
-  onHearing?: () => void;
-  /** How long the helper may send nothing before its stream is asked for again: {@link HELPER_STALL_MS} unless a test says otherwise. */
-  stallMs?: number;
-}>;
-
-/** How a run of ffmpeg ended: in words, and whether it was ended for digital silence. */
-type Ended = Readonly<{ text: string; silent: boolean }>;
-
-/** One run of whatever records: its chunks of PCM, how it ended once they stop, and the release that ends it. */
-type Recorder = Readonly<{ chunks: AsyncIterable<Buffer>; ending: () => Promise<string>; release: () => void }>;
 
 /** Frames of 30 ms from the microphone of `capture` until its signal aborts. THROWS a refusal when there is no ffmpeg, or the voice helper is not built or speaks another protocol. */
 export async function* captureFrames(capture: Capture): AsyncGenerator<Int16Array> {
@@ -123,9 +104,21 @@ const grantLine = (capture: Capture): string => `macOS has not granted the micro
  * from (seen live: granted, and zeros, on a Mac whose first input is a Continuity iPhone microphone), so the line names that input and the setting. A helper that cannot say is blamed as before.
  */
 async function helperSilenceLine(capture: Capture, helper: CaptureHelper): Promise<string> {
-  const status = await helper.running?.().catch(() => null) ?? null;
+  const status = await statusOrNull(helper);
   if (status?.microphone !== "granted") return `voice: the microphone gives digital silence: ${grantLine(capture)}`;
   return `voice: the voice helper's input ${status.input ?? "(the system's default input)"} gives digital silence, though macOS has granted it the microphone: ${HELPER_NO_SOUND}`;
+}
+
+/**
+ * What a running helper says of itself, or null when it cannot say.
+ * @param helper The voice helper to ask.
+ */
+async function statusOrNull(helper: CaptureHelper): Promise<HelperStatus | null> {
+  try {
+    return (await helper.running?.()) ?? null;
+  } catch {
+    return null;
+  }
 }
 
 const isAborted = (signal: AbortSignal | undefined): boolean => signal?.aborted === true;
@@ -171,7 +164,7 @@ async function* framesUntilSilent(chunks: AsyncIterable<Buffer>, microphone: Mic
 
 /** Starts ffmpeg on the device of `capture`, to be killed when its signal aborts. */
 function ffmpegRecorder(capture: Capture): Recorder {
-  const child = capture.processes.spawn("ffmpeg", captureArgs(capture.device), { stdio: ["ignore", "pipe", "pipe"] });
+  const child = capture.processes.spawn("ffmpeg", captureArguments(capture.device), { stdio: ["ignore", "pipe", "pipe"] });
   const exit = exitTextOf(child);
   const lastSaid = lastLineOf(child.stderr);
   const ending = async () => [await exit, lastSaid()].filter((part) => part !== "").join(": ");
@@ -179,7 +172,7 @@ function ffmpegRecorder(capture: Capture): Recorder {
 }
 
 /** Records from the voice `helper`, until `signal` aborts, the run is released, or the helper sends nothing for `stallMs`. */
-function helperRecorder(helper: CaptureHelper, { signal, stallMs }: Readonly<{ signal: AbortSignal | undefined; stallMs: number }>): Recorder {
+function helperRecorder(helper: CaptureHelper, { signal, stallMs }: HelperRecordLimits): Recorder {
   const released = new AbortController();
   let ended = "the voice helper stopped sending audio";
   const cut = signal === undefined ? released.signal : AbortSignal.any([signal, released.signal]);
@@ -188,7 +181,7 @@ function helperRecorder(helper: CaptureHelper, { signal, stallMs }: Readonly<{ s
 }
 
 /** The chunks of `chunks` until one takes longer than `stallMs` to come: then `stalled` is told, which ends the stream under them, and nothing more is read. */
-async function* untilStalled(chunks: AsyncIterable<Buffer>, stallMs: number, stalled: () => void): AsyncGenerator<Buffer> {
+async function* untilStalled(chunks: AsyncIterable<Buffer>, stallMs: number, stalled: StallHandler): AsyncGenerator<Buffer> {
   const iterator = chunks[Symbol.asyncIterator]();
   let next = await nextWithin(iterator, stallMs);
   while (next !== null && next.done !== true) {
@@ -210,18 +203,20 @@ async function nextWithin(iterator: AsyncIterator<Buffer>, ms: number): Promise<
 }
 
 /** The chunks of the voice `helper` until `cut` aborts. A helper that cannot be reached ends them, and `ended` is told why; one that refuses (`refusal: true`: not built, another protocol) is thrown. */
-async function* recordedBy(helper: CaptureHelper, cut: AbortSignal, ended: (why: string) => void): AsyncGenerator<Buffer> {
+async function* recordedBy(helper: CaptureHelper, cut: AbortSignal, ended: EndReporter): AsyncGenerator<Buffer> {
   try {
     yield* helper.capture(cut);
   } catch (error) {
-    if ((error as { refusal?: boolean }).refusal === true) throw error;
+    if ((error as RefusalMark).refusal === true) throw error;
     ended(`the voice helper could not record: ${reasonOf(error)}`);
   }
 }
 
 /** How `child` ended, in words. It is read once the frames stop, so its rejection is marked as handled until then. */
 function exitTextOf(child: Child): Promise<string> {
+  // eslint-disable-next-line unicorn/prefer-await -- the rejection must be handled at once: an await runs only when the frames stop, and a failed ffmpeg before then would be an unhandled rejection
   const exit = exitOf(child).then((status) => `ffmpeg exited with ${status}`, textOfFailureOrRefuse);
+  // eslint-disable-next-line unicorn/prefer-await -- the same handler as above, attached at once so an early failure is not unhandled
   exit.catch(() => undefined);
   return exit;
 }
@@ -233,7 +228,7 @@ function textOfFailureOrRefuse(error: unknown): string {
 }
 
 /** Reads `stream` as it comes; the returned function answers the last line it has said. */
-function lastLineOf(stream: Child["stderr"]): () => string {
+function lastLineOf(stream: Child["stderr"]): LastLineReader {
   let said = "";
   stream?.on("data", (chunk: Buffer) => { said = chunk.toString("utf8").trim().split("\n").at(-1) ?? said; });
   return () => said;

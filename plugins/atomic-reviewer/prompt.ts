@@ -1,9 +1,10 @@
 // @ts-check
-import type { AfterMergeNaming } from "../../src/plugins/contracts/after-merge-naming.ts";
-import type { Review } from "../../src/plugins/contracts/code-host.ts";
+import type { AfterMergeNaming } from "../../src/plugins/contracts/after-merge-naming.types.ts";
+import type { Review } from "../../src/plugins/contracts/code-host.types.ts";
 import type { ReviewDiff } from "../../src/plugins/manifest.ts";
-import type { ReviewBodyLine, ReviewBrief, ReviewClosing, ReviewerReply, ReviewStep } from "../../src/plugins/contracts/reviewer.ts";
+import type { ReviewBodyLine, ReviewBrief, ReviewClosing, ReviewerReply, ReviewStep } from "../../src/plugins/contracts/reviewer.types.ts";
 import { BLOCKED_FILE } from "./blocked-file.ts";
+import type { AnsweredSince, AnsweredSinceOptions, ChangedWordsOptions, GateSparesOptions, RereviewWordsOptions, ReviewerAuthorTest } from "./prompt.types.ts";
 import { CI_COST_RULE } from "./ci-rule.ts";
 import { DECLARED_GAP_RULE } from "./declared-gap-rule.ts";
 import { TESTS_KEPT_RULE } from "./tests-kept-rule.ts";
@@ -402,14 +403,14 @@ const answeredAskWords = (roleFile: string): string => `Review it per ${roleFile
  * @param review a review the pull request has
  * @param review.body the review's body
  */
-const opensAsVerdict = ({ body }: Review): boolean => body?.startsWith("**Review of #") === true;
+const isOpeningVerdict = ({ body }: Review): boolean => body?.startsWith("**Review of #") === true;
 
 /**
  * The commit of the newest block among `reviews` that the reviewer's own account posted (`isReviewerAuthor`) and that opens as a verdict, or undefined when there is none (HEY-146). After a rebase that keeps the patch the block that stands is at the head's earlier commit, and the door looks for the approval to name it by that commit, not by the head's. PURE.
  * @param reviews the pull request's reviews
  * @param isReviewerAuthor whether a login is the reviewer's own account
  */
-export const standingBlockCommit = (reviews: readonly Review[], isReviewerAuthor: (login: string) => boolean): string | undefined => reviews.filter((review) => isReviewerAuthor(review.author) && review.state === "CHANGES_REQUESTED" && opensAsVerdict(review)).sort((a, b) => b.at - a.at)[0]?.commit;
+export const standingBlockCommit = (reviews: readonly Review[], isReviewerAuthor: ReviewerAuthorTest): string | undefined => reviews.filter((review) => isReviewerAuthor(review.author) && review.state === "CHANGES_REQUESTED" && isOpeningVerdict(review)).toSorted((a, b) => b.at - a.at)[0]?.commit;
 
 /**
  * The prompt of a re-review of a head that has this reviewer's `not convinced` review, or its `needs a decision` comment (`askedDecision`), and no new commit (A11-156, A11-235), in this order: what this is and what changed since the review (the description, the ticket's Decisions, a reply, any of them, or nothing when a person asked by hand) with the
@@ -437,7 +438,7 @@ export const standingBlockCommit = (reviews: readonly Review[], isReviewerAuthor
  * @param given.diff the pull request's own diff
  * @param given.checkoutNote the board's note on the checkout's packages
  */
-export function rereviewWords({ number, head, standingAt, pr, roleFile, replies, body, decided, planChanged, unsupported, askedDecision, doneWhen, decisions, planDecisions, escalation, step, closing, unrequiredRed, diff, checkoutNote }: { number: number; head: string; standingAt?: string; pr: string; roleFile: string; replies: readonly ReviewerReply[]; body?: readonly ReviewBodyLine[]; decided?: readonly ReviewBodyLine[]; planChanged?: readonly ReviewBodyLine[]; unsupported?: readonly string[]; askedDecision?: true; doneWhen: string | null; decisions?: string; planDecisions?: string; escalation?: string; step?: ReviewStep; closing?: ReviewClosing; unrequiredRed?: readonly string[]; diff?: ReviewDiff; checkoutNote?: string }): string {
+export function rereviewWords({ number, head, standingAt, pr, roleFile, replies, body, decided, planChanged, unsupported, askedDecision, doneWhen, decisions, planDecisions, escalation, step, closing, unrequiredRed, diff, checkoutNote }: RereviewWordsOptions): string {
   const { since, check, standing } = answeredSince({ number, head, standingAt, body, decided, planChanged, replies });
   return [
     `This is a re-review of #${number} (${pr}) at \`${head.slice(0, 8)}\`. The head has no new commit since your \`${askedDecision ? "needs a decision" : "not convinced"}\` review, "${standing}"; ${since}. Review the whole diff again${check}, and that the rest of the diff still meets the contract below.`,
@@ -460,19 +461,19 @@ export function rereviewWords({ number, head, standingAt, pr, roleFile, replies,
  * @param given.planChanged the plan's decision lines the planner amended since the review
  * @param given.replies the replies posted since the review
  */
-function answeredSince({ number, head, standingAt, body, decided, planChanged, replies }: Readonly<{ number: number; head: string; standingAt?: string; body?: readonly ReviewBodyLine[]; decided?: readonly ReviewBodyLine[]; planChanged?: readonly ReviewBodyLine[]; replies: readonly ReviewerReply[] }>): { since: string; check: string; standing: string } {
-  const standing = `Review of #${number} at \`${(standingAt ?? head).slice(0, 8)}\``;
-  const edited = body !== undefined && body.length > 0;
-  const decisionsChanged = decided !== undefined && decided.length > 0;
-  const planAmended = planChanged !== undefined && planChanged.length > 0;
-  const answers = [...(edited ? ["the pull request's description has been edited"] : []), ...(decisionsChanged ? ["the ticket's Decisions have changed"] : []), ...(planAmended ? ["the planner amended a decision of the plan"] : []), ...(replies.length > 0 ? ["a reply has been posted to it"] : [])];
+function answeredSince({ number, head, standingAt = head, body, decided, planChanged, replies }: AnsweredSinceOptions): AnsweredSince {
+  const standing = `Review of #${number} at \`${standingAt.slice(0, 8)}\``;
+  const isEdited = body !== undefined && body.length > 0;
+  const isDecisionsChanged = decided !== undefined && decided.length > 0;
+  const isPlanAmended = planChanged !== undefined && planChanged.length > 0;
+  const answers = [...(isEdited ? ["the pull request's description has been edited"] : []), ...(isDecisionsChanged ? ["the ticket's Decisions have changed"] : []), ...(isPlanAmended ? ["the planner amended a decision of the plan"] : []), ...(replies.length > 0 ? ["a reply has been posted to it"] : [])];
   const [since, check] = answers.length === 0
     ? ["nothing new has been written since that review, and a person asked for the head to be read again. Read the ticket's Decisions below as they stand now", ": check whether your finding still holds"]
     : [`since that review ${answers.join(" and ")}, and the head is yours to read once more with the answer`, ", not only the answer: check that the answer settles your finding"];
   return { since, check, standing };
 }
 
-function changedWords({ body, decided, planChanged, replies }: Readonly<{ body?: readonly ReviewBodyLine[]; decided?: readonly ReviewBodyLine[]; planChanged?: readonly ReviewBodyLine[]; replies: readonly ReviewerReply[] }>): string[] {
+function changedWords({ body, decided, planChanged, replies }: ChangedWordsOptions): string[] {
   return [
     ...(body !== undefined && body.length > 0 ? [`The description's lines that changed since your last review ("-" is a line it no longer has, "+" a line it now has):\n\n${bodyLines(body)}`] : []),
     ...(decided !== undefined && decided.length > 0 ? [`The ticket's Decisions changed since your review ("-" is a line it no longer has, "+" a line it now has):\n\n${bodyLines(decided)}`] : []),
@@ -481,6 +482,6 @@ function changedWords({ body, decided, planChanged, replies }: Readonly<{ body?:
   ];
 }
 
-function gateSpares({ decisions, planDecisions, escalation, step, closing }: Readonly<{ decisions?: string; planDecisions?: string; escalation?: string; step?: ReviewStep; closing?: ReviewClosing }>): Partial<Pick<ReviewBrief, "decisions" | "planDecisions" | "escalation" | "step" | "closing">> {
+function gateSpares({ decisions, planDecisions, escalation, step, closing }: GateSparesOptions): Partial<Pick<ReviewBrief, "decisions" | "planDecisions" | "escalation" | "step" | "closing">> {
   return { ...(decisions === undefined ? {} : { decisions }), ...(planDecisions === undefined ? {} : { planDecisions }), ...(escalation === undefined ? {} : { escalation }), ...(step === undefined ? {} : { step }), ...(closing === undefined ? {} : { closing }) };
 }

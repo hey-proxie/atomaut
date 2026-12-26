@@ -12,11 +12,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { KEEP_TICKS, SHADOW_READS_DIR, SHADOW_WINDOW_MARKER, encodeShadowValue, parseShadowRecord, pruneShadowReads, reviveShadowValue, tapShadowReads }
   from "../readings/shadow-reads.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { SessionOrder } from "./shadow-reads.types.ts";
 
 const FIRST_TICK = 1_790_000_000_000;
 const TWO_MINUTES = 120_000;
 
-const recordsIn = (dir: string) => readdirSync(join(dir, SHADOW_READS_DIR)).sort();
+const recordsIn = (directory: string) => readdirSync(join(directory, SHADOW_READS_DIR)).toSorted(compareCodeUnits);
 const quiet = () => undefined;
 
 /** A tick shaped like the gate's: plain arrays and objects, one open draft PR and one Ready row. */
@@ -38,57 +40,58 @@ function assertMarkerGatesWrites(closed: string, open: string) {
   assert.deepEqual(recordsIn(open), [`${FIRST_TICK}.json`]);
 }
 
-function assertFirstCallWritesRecord(dir: string, args: ReturnType<typeof FIXTURE_ARGS>, orders: Array<{ cause: string; session: string }>) {
-  tapShadowReads({ args, orders, tick: FIRST_TICK, stateDir: dir, log: quiet });
-  const firstFile = join(dir, SHADOW_READS_DIR, `${FIRST_TICK}.json`);
+function assertFirstCallWritesRecord(directory: string, arguments_: ReturnType<typeof FIXTURE_ARGS>, orders: SessionOrder[]) {
+  tapShadowReads({ args: arguments_, orders, tick: FIRST_TICK, stateDir: directory, log: quiet });
+  const firstFile = join(directory, SHADOW_READS_DIR, `${FIRST_TICK}.json`);
   const firstBytes = readFileSync(firstFile, "utf8");
-  assert.deepEqual(JSON.parse(firstBytes), { tick: FIRST_TICK, args, orders });
+  assert.deepEqual(JSON.parse(firstBytes), { tick: FIRST_TICK, args: arguments_, orders });
 }
 
-function assertSecondCallAddsRecord(dir: string, args: ReturnType<typeof FIXTURE_ARGS>) {
-  const firstFile = join(dir, SHADOW_READS_DIR, `${FIRST_TICK}.json`);
+function assertSecondCallAddsRecord(directory: string, arguments_: ReturnType<typeof FIXTURE_ARGS>) {
+  const firstFile = join(directory, SHADOW_READS_DIR, `${FIRST_TICK}.json`);
   const firstBytes = readFileSync(firstFile, "utf8");
   const second = FIRST_TICK + TWO_MINUTES;
-  tapShadowReads({ args, orders: [], tick: second, stateDir: dir, log: quiet });
-  assert.deepEqual(recordsIn(dir), [`${FIRST_TICK}.json`, `${second}.json`]);
+  tapShadowReads({ args: arguments_, orders: [], tick: second, stateDir: directory, log: quiet });
+  assert.deepEqual(recordsIn(directory), [`${FIRST_TICK}.json`, `${second}.json`]);
   assert.equal(readFileSync(firstFile, "utf8"), firstBytes, "the first record is byte-identical after the second call");
-  assert.deepEqual(JSON.parse(readFileSync(join(dir, SHADOW_READS_DIR, `${second}.json`), "utf8")).orders, []);
+  const secondBytes = readFileSync(join(directory, SHADOW_READS_DIR, `${second}.json`), "utf8");
+  assert.deepEqual(JSON.parse(secondBytes).orders, []);
 }
 
-function assertBoundedAtKeepTicks(dir: string) {
+function assertBoundedAtKeepTicks(directory: string) {
   const ticks = Array.from({ length: KEEP_TICKS + 1 }, (_, i) => FIRST_TICK + i * TWO_MINUTES);
-  for (const tick of ticks.slice(0, KEEP_TICKS)) tapShadowReads({ args: {}, orders: [], tick, stateDir: dir, log: quiet });
-  assert.equal(recordsIn(dir).length, KEEP_TICKS, "thirty calls keep all thirty -- the bound has not fired early");
-  tapShadowReads({ args: {}, orders: [], tick: ticks[KEEP_TICKS], stateDir: dir, log: quiet });
-  const names = recordsIn(dir);
+  for (const tick of ticks.slice(0, KEEP_TICKS)) tapShadowReads({ args: {}, orders: [], tick, stateDir: directory, log: quiet });
+  assert.equal(recordsIn(directory).length, KEEP_TICKS, "thirty calls keep all thirty -- the bound has not fired early");
+  tapShadowReads({ args: {}, orders: [], tick: ticks[KEEP_TICKS], stateDir: directory, log: quiet });
+  const names = recordsIn(directory);
   assert.equal(names.length, KEEP_TICKS);
   assert.ok(!names.includes(`${ticks[0]}.json`), "the oldest went");
   assert.ok(names.includes(`${ticks[1]}.json`) && names.includes(`${ticks[KEEP_TICKS]}.json`), "the second-oldest and the newest stayed");
   assert.deepEqual(names.filter((name) => name.endsWith(".tmp")), [], "no temp name survives a successful write");
 }
 
-function assertPrunerRemovesOnlyOldest(dir: string) {
+function assertPrunerRemovesOnlyOldest(directory: string) {
   const ticks = [999_999_999, ...Array.from({ length: KEEP_TICKS }, (_, i) => 1_000_000_000 + i)];
-  for (const tick of ticks) writeFileSync(join(dir, `${tick}.json`), "{}");
-  const { removed, diagnostics } = pruneShadowReads(dir);
+  for (const tick of ticks) writeFileSync(join(directory, `${tick}.json`), "{}");
+  const { removed, diagnostics } = pruneShadowReads(directory);
   assert.deepEqual(removed, ["999999999.json"]);
   assert.deepEqual(diagnostics, []);
-  assert.equal(readdirSync(dir).length, KEEP_TICKS);
+  assert.equal(readdirSync(directory).length, KEEP_TICKS);
 }
 
-function assertTempDebrisSwept(dir: string) {
-  writeFileSync(join(dir, ".123.json.tmp"), "half");
-  writeFileSync(join(dir, "README"), "not ours");
-  writeFileSync(join(dir, "456.json"), "{}");
-  const { removed } = pruneShadowReads(dir);
+function assertTemporaryDebrisSwept(directory: string) {
+  writeFileSync(join(directory, ".123.json.tmp"), "half");
+  writeFileSync(join(directory, "README"), "not ours");
+  writeFileSync(join(directory, "456.json"), "{}");
+  const { removed } = pruneShadowReads(directory);
   assert.deepEqual(removed, [".123.json.tmp"]);
-  assert.deepEqual(readdirSync(dir).sort(), ["456.json", "README"]);
+  assert.deepEqual(readdirSync(directory).toSorted(compareCodeUnits), ["456.json", "README"]);
 }
 
-function assertUnwritableRecordDiagnosed(dir: string) {
-  writeFileSync(join(dir, SHADOW_READS_DIR), "in the way");
+function assertUnwritableRecordDiagnosed(directory: string) {
+  writeFileSync(join(directory, SHADOW_READS_DIR), "in the way");
   const lines: string[] = [];
-  const result = tapShadowReads({ args: FIXTURE_ARGS(), orders: [], tick: FIRST_TICK, stateDir: dir, log: (line) => lines.push(line) });
+  const result = tapShadowReads({ args: FIXTURE_ARGS(), orders: [], tick: FIRST_TICK, stateDir: directory, log: (line) => { lines.push(line); } });
   assert.equal(result.recorded, false);
   assert.match(result.diagnostic ?? "", /could not record tick 1790000000000/);
   assert.match(result.diagnostic ?? "", /EEXIST|ENOTDIR/, "it names the cause, not just the failure");
@@ -96,41 +99,41 @@ function assertUnwritableRecordDiagnosed(dir: string) {
   assert.match(lines[0], /^shadow-reads: .*EEXIST|ENOTDIR/);
 }
 
-function assertFailedPruneReported(dir: string) {
-  mkdirSync(join(dir, SHADOW_READS_DIR, "1.json"), { recursive: true });
+function assertFailedPruneReported(directory: string) {
+  mkdirSync(join(directory, SHADOW_READS_DIR, "1.json"), { recursive: true });
   const lines: string[] = [];
-  const result = tapShadowReads({ args: FIXTURE_ARGS(), orders: [], tick: FIRST_TICK, stateDir: dir, keep: 1, log: (line) => lines.push(line) });
+  const result = tapShadowReads({ args: FIXTURE_ARGS(), orders: [], tick: FIRST_TICK, stateDir: directory, keep: 1, log: (line) => { lines.push(line); } });
   assert.equal(result.recorded, true, "the record is on disk, so the tap succeeded");
-  assert.equal(result.path, join(dir, SHADOW_READS_DIR, `${FIRST_TICK}.json`));
+  assert.equal(result.path, join(directory, SHADOW_READS_DIR, `${FIRST_TICK}.json`));
   assert.match(result.diagnostic ?? "", /could not remove .*1\.json/, "the pruning failure reaches the caller, not only stderr");
   assert.match(result.diagnostic ?? "", /EISDIR|EPERM/, "and names its cause");
   assert.equal(lines.length, 1);
   assert.match(lines[0], /^shadow-reads: could not remove .*1\.json/);
-  assert.ok(existsSync(join(dir, SHADOW_READS_DIR, `${FIRST_TICK}.json`)), "the newest record stayed");
+  assert.ok(existsSync(join(directory, SHADOW_READS_DIR, `${FIRST_TICK}.json`)), "the newest record stayed");
 }
 
-function assertCircularArgsDiagnosed(dir: string) {
+function assertCircularArgumentsDiagnosed(directory: string) {
   const circular: Record<string, unknown> = {};
   circular.self = circular;
-  const result = tapShadowReads({ args: circular, orders: [], tick: FIRST_TICK, stateDir: dir, log: quiet });
+  const result = tapShadowReads({ args: circular, orders: [], tick: FIRST_TICK, stateDir: directory, log: quiet });
   assert.equal(result.recorded, false);
   assert.match(result.diagnostic ?? "", /circular/i);
-  assert.equal(existsSync(join(dir, SHADOW_READS_DIR, `${FIRST_TICK}.json`)), false, "and no record was left behind");
-  assert.deepEqual(readdirSync(join(dir, SHADOW_READS_DIR)).filter((name) => name.endsWith(".json")), []);
+  assert.equal(existsSync(join(directory, SHADOW_READS_DIR, `${FIRST_TICK}.json`)), false, "and no record was left behind");
+  assert.deepEqual(readdirSync(join(directory, SHADOW_READS_DIR)).filter((name) => name.endsWith(".json")), []);
 }
 
-function assertUnwritableStateDirRefused(dir: string, context: TestContext) {
-  mkdirSync(join(dir, SHADOW_READS_DIR));
-  chmodSync(join(dir, SHADOW_READS_DIR), 0o500);
+function assertUnwritableStateDirectoryRefused(directory: string, context: TestContext) {
+  mkdirSync(join(directory, SHADOW_READS_DIR));
+  chmodSync(join(directory, SHADOW_READS_DIR), 0o500);
   if (process.getuid?.() === 0) return context.skip("running as root: mode bits do not bind, the file-in-the-way test above covers the failure");
-  const result = tapShadowReads({ args: {}, orders: [], tick: FIRST_TICK, stateDir: dir, log: quiet });
+  const result = tapShadowReads({ args: {}, orders: [], tick: FIRST_TICK, stateDir: directory, log: quiet });
   assert.equal(result.recorded, false);
   assert.match(result.diagnostic ?? "", /EACCES/);
 }
 
 test("marker ABSENT: a tap writes nothing and creates no directory -- and the same call with the marker present writes (the control)", () => {
-  const closed = closedStateDir();
-  const open = openStateDir();
+  const closed = closedStateDirectory();
+  const open = openStateDirectory();
   try {
     assertMarkerGatesWrites(closed, open);
   } finally {
@@ -140,107 +143,107 @@ test("marker ABSENT: a tap writes nothing and creates no directory -- and the sa
 });
 
 test("marker present: one call writes one `<tick>.json` carrying `args` and `orders`, and a second writes a second and rewrites neither", () => {
-  const dir = openStateDir();
-  const args = FIXTURE_ARGS();
+  const directory = openStateDirectory();
+  const arguments_ = FIXTURE_ARGS();
   const orders = [{ cause: "ready-row-unclaimed", session: "worker-4" }];
   try {
-    assertFirstCallWritesRecord(dir, args, orders);
-    assertSecondCallAddsRecord(dir, args);
+    assertFirstCallWritesRecord(directory, arguments_, orders);
+    assertSecondCallAddsRecord(directory, arguments_);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
 test("bounded: the thirty-first call leaves 30 files and removes the OLDEST; no `.tmp` name survives", () => {
-  const dir = openStateDir();
+  const directory = openStateDirectory();
   try {
-    assertBoundedAtKeepTicks(dir);
+    assertBoundedAtKeepTicks(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
 test("the pruner, given 31 files, removes exactly one -- the oldest, by NUMBER and not by name (positive control)", () => {
-  const dir = closedStateDir();
+  const directory = closedStateDirectory();
   try {
-    assertPrunerRemovesOnlyOldest(dir);
+    assertPrunerRemovesOnlyOldest(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
 test("the pruner sweeps temp debris an interrupted write left, and leaves files that are not ticks alone", () => {
-  const dir = closedStateDir();
+  const directory = closedStateDirectory();
   try {
-    assertTempDebrisSwept(dir);
+    assertTemporaryDebrisSwept(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
 test("a write that cannot happen returns a diagnostic naming the cause, writes it to the log, and does not throw", () => {
-  const dir = openStateDir();
+  const directory = openStateDirectory();
   try {
-    assertUnwritableRecordDiagnosed(dir);
+    assertUnwritableRecordDiagnosed(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
 test("a record written but a prune that fails: recorded true, the path, AND the diagnostic returned, and the log line (not stderr alone)", () => {
-  const dir = openStateDir();
+  const directory = openStateDirectory();
   try {
-    assertFailedPruneReported(dir);
+    assertFailedPruneReported(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
 test("an `args` that cannot be serialised is a diagnostic too, not a thrown error out of the tick", () => {
-  const dir = openStateDir();
+  const directory = openStateDirectory();
   try {
-    assertCircularArgsDiagnosed(dir);
+    assertCircularArgumentsDiagnosed(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
 test("an unwritable state directory is a diagnostic as well (skipped honestly when the process may write anyway)", (context) => {
-  const dir = openStateDir();
+  const directory = openStateDirectory();
   try {
-    assertUnwritableStateDirRefused(dir, context);
+    assertUnwritableStateDirectoryRefused(directory, context);
   } finally {
-    chmodSync(join(dir, SHADOW_READS_DIR), 0o700);
-    rmSync(dir, { recursive: true, force: true });
+    chmodSync(join(directory, SHADOW_READS_DIR), 0o700);
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
 /**
  * Write `args` through the real tap into a fresh open window, and read the file back the way the runner does.
- * @param args the tick's arguments to write
+ * @param arguments_ the tick's arguments to write
  * @param lines the log lines the tap writes, collected here
  */
-function tapAndRead(args: unknown, lines: string[] = []) {
-  const dir = openStateDir();
+function tapAndRead(arguments_: unknown, lines: string[] = []) {
+  const directory = openStateDirectory();
   try {
-    return tapIntoStateDir(dir, args, lines);
+    return tapIntoStateDirectory(directory, arguments_, lines);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
-function tapIntoStateDir(dir: string, args: unknown, lines: string[]) {
-  const result = tapShadowReads({ args, orders: [], tick: FIRST_TICK, stateDir: dir, log: (line) => lines.push(line) });
-  const file = join(dir, SHADOW_READS_DIR, `${FIRST_TICK}.json`);
+function tapIntoStateDirectory(directory: string, arguments_: unknown, lines: string[]) {
+  const result = tapShadowReads({ args: arguments_, orders: [], tick: FIRST_TICK, stateDir: directory, log: (line) => { lines.push(line); } });
+  const file = join(directory, SHADOW_READS_DIR, `${FIRST_TICK}.json`);
   return { result, text: existsSync(file) ? readFileSync(file, "utf8") : null };
 }
 /** A fresh state directory with the marker that opens the window. */
-function openStateDir(): string {
-  const dir = closedStateDir();
-  writeFileSync(join(dir, SHADOW_WINDOW_MARKER), "");
-  return dir;
+function openStateDirectory(): string {
+  const directory = closedStateDirectory();
+  writeFileSync(join(directory, SHADOW_WINDOW_MARKER), "");
+  return directory;
 }
 /** A fresh state directory without the marker that opens the window. */
-function closedStateDir(): string {
+function closedStateDirectory(): string {
   return mkdtempSync(join(tmpdir(), "shadow-reads-"));
 }
 
@@ -254,21 +257,22 @@ const TYPED_ARGS = () => ({
 });
 
 test("a Map (numeric key and value), a Set, a Date and a Map inside an array come back EQUAL by type and content", () => {
-  const args = TYPED_ARGS();
-  const { result, text } = tapAndRead(args);
+  const arguments_ = TYPED_ARGS();
+  const { result, text } = tapAndRead(arguments_);
   assert.equal(result.recorded, true);
   assert.equal(result.diagnostic, undefined, "nothing here is a type the tap cannot encode");
-  const back = parseShadowRecord(text ?? "").args;
-  assert.deepEqual(back, args, "equal by type and content (`deepEqual` is strict about a Map against `{}` and a Date against a string)");
+  assert.ok(text !== null, "the tick was written to a file to read back");
+  const back = parseShadowRecord(text).args;
+  assert.deepEqual(back, arguments_, "equal by type and content (`deepEqual` is strict about a Map against `{}` and a Date against a string)");
   assert.ok(back.closings instanceof Map && back.seen instanceof Set && back.when instanceof Date && back.nested[0] instanceof Map);
   assert.equal(back.closings.get(2846), 1_790_000_000_000, "the key is still the NUMBER 2846, which an object's string key would not be");
   assert.ok(back.nested[0].get("inner")?.get(1) instanceof Set, "and a Map inside a Map inside an array survives");
 });
 
 test("POSITIVE CONTROL: the same arguments written with a bare JSON.stringify do NOT come back equal, so the check above can fail", () => {
-  const args = TYPED_ARGS();
-  const bare = JSON.parse(JSON.stringify({ tick: FIRST_TICK, args, orders: [] }), reviveShadowValue).args;
-  assert.throws(() => assert.deepEqual(bare, args), "the reviver cannot rebuild what was never tagged");
+  const arguments_ = TYPED_ARGS();
+  const bare = JSON.parse(JSON.stringify({ tick: FIRST_TICK, args: arguments_, orders: [] }), reviveShadowValue).args;
+  assert.throws(() => assert.deepEqual(bare, arguments_), "the reviver cannot rebuild what was never tagged");
   assert.deepEqual(bare.closings, {}, "the defect itself: a Map written as `{}`");
   assert.equal(typeof bare.when, "string", "and a Date written as a string");
 });
@@ -281,7 +285,8 @@ test("a record with no tags at all reads unchanged, and so does an object whose 
 });
 
 test("an invalid Date survives as an invalid Date, and an empty Map and Set as empty ones", () => {
-  const back = parseShadowRecord(JSON.stringify(encodeShadowValue({ d: new Date(Number.NaN), m: new Map(), s: new Set() }).encoded));
+  const { encoded } = encodeShadowValue({ d: new Date(NaN), m: new Map(), s: new Set() });
+  const back = parseShadowRecord(JSON.stringify(encoded));
   assert.ok(back.d instanceof Date && Number.isNaN(back.d.getTime()));
   assert.deepEqual([back.m, back.s], [new Map(), new Set()]);
 });

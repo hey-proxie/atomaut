@@ -2,17 +2,11 @@
 import { projectOf, RUN_STATUSES } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import { shownStatus } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
 import { ownerName } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
-import type { QueueListEntry, QueueView, TicketView } from "../api/types.ts";
+import type { QueueListEntry, QueueView } from "../api/types.ts";
 import { STATUS_TONE } from "../runs/icons.tsx";
+import type { CountState, MatchesInput, MatchSpan, Match, OpenTicket, Part, StatusLine } from "./search-model.types.ts";
 
-/** What a row needs of an open ticket, and all a remembered one keeps: enough to draw it again and to open it on the Tickets page. */
-export type OpenTicket = Pick<TicketView, "key" | "title" | "project" | "assignee" | "labels" | "status" | "statusType" | "statusOrder" | "priority">;
-
-/** One row of the palette: a ticket by its key and title, the open ticket when one is known (it can be opened on Tickets), and its run in the queue when it has one. */
-export type Match = Readonly<{ key: string; title: string; ticket: OpenTicket | null; run: QueueListEntry | null }>;
-
-
-const holds = (text: string, query: string): boolean => text.toLowerCase().includes(query);
+const hasText = (text: string, query: string): boolean => text.toLowerCase().includes(query);
 
 /**
  * The goals a ticket carries, by the Goal label group, as the Tickets rows show them.
@@ -35,15 +29,16 @@ const RANK = { key: 3, title: 2, meta: 1, tracker: 0 } as const;
  * @param props.known the tickets the shell has read
  * @param props.text the text the person typed
  */
-export function matchesOf({ found, queue, known, text }: Readonly<{ found: readonly TicketView[]; queue: QueueView | null; known: readonly TicketView[]; text: string }>): Match[] {
+export function matchesOf({ found, queue, known, text }: MatchesInput): Match[] {
   const query = text.trim().toLowerCase();
   const runs = runsByKey(queue);
   const tracker = found.map((ticket): Match => ({ key: ticket.key, title: ticket.title, ticket, run: runs.get(ticket.key) ?? null }));
   const listed = new Set(found.map(({ key }) => key));
-  const runOnly = [...runs.values()]
-    .filter(({ ticket }) => !listed.has(ticket.key) && (holds(ticket.key, query) || holds(ticket.title, query)))
-    .map((run): Match => ({ key: run.ticket.key, title: run.ticket.title, ticket: known.find(({ key }) => key === run.ticket.key) ?? null, run }));
-  return [...tracker, ...runOnly].map((match) => ({ match, rank: rankOf(match, query) })).sort((a, b) => b.rank - a.rank).map(({ match }) => match);
+  const runOnly = runs.values()
+    .filter(({ ticket }) => !listed.has(ticket.key) && (hasText(ticket.key, query) || hasText(ticket.title, query)))
+    .map((run): Match => ({ key: run.ticket.key, title: run.ticket.title, ticket: known.find(({ key }) => key === run.ticket.key) ?? null, run }))
+    .toArray();
+  return [...tracker, ...runOnly].map((match) => ({ match, rank: rankOf(match, query) })).toSorted((a, b) => b.rank - a.rank).map(({ match }) => match);
 }
 
 /**
@@ -52,14 +47,15 @@ export function matchesOf({ found, queue, known, text }: Readonly<{ found: reado
  */
 function runsByKey(queue: QueueView | null): ReadonlyMap<string, QueueListEntry> {
   const runs = new Map<string, QueueListEntry>();
-  for (const entry of queue?.entries ?? []) if (!runs.has(entry.ticket.key)) runs.set(entry.ticket.key, entry);
+  const entries = queue?.entries ?? [];
+  for (const entry of entries) if (!runs.has(entry.ticket.key)) runs.set(entry.ticket.key, entry);
   return runs;
 }
 
 function rankOf(match: Match, query: string): number {
-  if (holds(match.key, query)) return RANK.key;
-  if (holds(match.title, query)) return RANK.title;
-  return holds(metaOf(match.ticket) ?? "", query) ? RANK.meta : RANK.tracker;
+  if (hasText(match.key, query)) return RANK.key;
+  if (hasText(match.title, query)) return RANK.title;
+  return hasText(metaOf(match.ticket) ?? "", query) ? RANK.meta : RANK.tracker;
 }
 
 /**
@@ -78,9 +74,6 @@ export function metaOf(ticket: OpenTicket | null): string | null {
  * @param queue the queue the run is read from now, or null before it is read
  */
 export const withRun = (match: Match, queue: QueueView | null): Match => ({ ...match, run: runsByKey(queue).get(match.key) ?? null });
-
-/** One stretch of a text, and whether it is the part the query matched. */
-export type Part = Readonly<{ text: string; hit: boolean }>;
 
 /** `text` cut where `query` occurs, ignoring case, so the matched stretches can be highlighted. */
 export function partsOf(text: string, query: string): Part[] {
@@ -102,7 +95,7 @@ function partsAround(text: string, wanted: string): Part[] {
 }
 
 /** The match of `text` between `at` and `end`, after the unmatched stretch since `from` when there is one. */
-function throughMatch(text: string, { from, at, end }: Readonly<{ from: number; at: number; end: number }>): Part[] {
+function throughMatch(text: string, { from, at, end }: MatchSpan): Part[] {
   const match = { text: text.slice(at, end), hit: true };
   return at > from ? [{ text: text.slice(from, at), hit: false }, match] : [match];
 }
@@ -115,7 +108,7 @@ const TRACKER_TONE: Readonly<Record<string, string>> = { started: "tone-warn", c
  * @param match the row whose status is wanted
  * @param queue the queue the run's status is read from, or null before it is read
  */
-export function statusOf(match: Match, queue: QueueView | null): Readonly<{ label: string; tone: string }> {
+export function statusOf(match: Match, queue: QueueView | null): StatusLine {
   if (match.run !== null) {
     const status = shownStatus(match.run, queue?.publish, queue?.entries ?? []);
     return { label: RUN_STATUSES.find((known) => known.status === status)?.label ?? status, tone: STATUS_TONE[status] };
@@ -132,7 +125,7 @@ export function statusOf(match: Match, queue: QueueView | null): Readonly<{ labe
  * @param state.count how many matches there are
  * @param state.minChars the fewest characters a query needs before it searches
  */
-export function countText(state: Readonly<{ query: string; searching: boolean; refused: boolean; count: number; minChars: number }>): string {
+export function countText(state: CountState): string {
   const { query, searching, refused, count, minChars } = state;
   if (query === "") return "Press a key to search";
   if (query.length < minChars) return "Keep typing to search";

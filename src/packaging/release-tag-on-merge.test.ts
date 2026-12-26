@@ -31,9 +31,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { withFieldAt, withoutFieldAt } from "./fixtures/document-edits.ts";
-
-interface Job { uses?: string; with?: Record<string, unknown>; secrets?: unknown; steps?: unknown[]; needs?: unknown }
-interface Workflow { jobs: Record<string, Job> }
+import type { Job, LockfileMutation, PackageJson, Workflow, WorkflowCheck, WorkflowEdit } from "./release-tag-on-merge.types.ts";
 
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
 const read = (path: string): string => readFileSync(`${REPO}${path}`, "utf8");
@@ -43,7 +41,6 @@ const PACKAGE = JSON.parse(read("package.json")) as PackageJson;
 
 const SHARED = /^hey-proxie\/toolchain\/\.github\/workflows\/release-per-merge\.yml@[0-9a-f]{40}$/;
 
-const clone = (w: Workflow): Workflow => structuredClone(w);
 const callJob = (w: Workflow): Job => Object.values(w.jobs).find((j) => j.uses !== undefined) ?? (Object.values(w.jobs)[0] as Job);
 const inputsOf = (w: Workflow): Record<string, unknown> => callJob(w).with ?? {};
 /** The path, in the real workflow, of `callJob`'s job: where a mutant below breaks the call. */
@@ -61,8 +58,8 @@ const scriptChangesets = (): string | undefined => /@changesets\/cli@(\d+\.\d+\.
  */
 function callProblems(workflow: Workflow): string[] {
   const names = Object.keys(workflow.jobs);
-  const job = callJob(workflow);
   if (names.join(',') !== "consumer-check,release,ui-build,ui-attach") return [`jobs are [${names}], not exactly consumer-check, the call named release, and the UI build's two jobs`];
+  const job = callJob(workflow);
   const problems: string[] = [];
   if (!SHARED.test(job.uses ?? "")) problems.push(`uses is '${job.uses}', not the shared per-merge workflow pinned by a full sha`);
   if (job.steps !== undefined) problems.push("the call job has steps of its own: a called job runs none, so they would not run, and a reader would think they did");
@@ -93,9 +90,7 @@ function inputProblems(workflow: Workflow): string[] {
  *
  * @param w the parsed workflow file whose gate input is checked
  */
-const gateProblems = (w: Workflow): string[] => (CI.jobs[String(inputsOf(w)["gate-check"])] ? [] : [`ci.yml has no job named '${inputsOf(w)["gate-check"]}', and the called workflow would wait out its time for a check that never comes`]);
-
-interface PackageJson { packageManager?: string; scripts: Record<string, string>; dependencies?: Record<string, string>; devDependencies?: Record<string, string> }
+const gateProblems = (w: Workflow): string[] => (Object.hasOwn(CI.jobs, String(inputsOf(w)["gate-check"])) ? [] : [`ci.yml has no job named '${inputsOf(w)["gate-check"]}', and the called workflow would wait out its time for a check that never comes`]);
 
 /**
  * What the shared workflow does with the pins depends on the repository, read at the pinned toolchain sha (`release-per-merge.yml` lines 33-36, `scripts/release-per-merge.mjs` `pnpmSetup` and `changesetVersionInCi`):
@@ -103,17 +98,16 @@ interface PackageJson { packageManager?: string; scripts: Record<string, string>
  *   - `changesets-version` is read ONLY where there is no lockfile (`pnpm dlx @changesets/cli@<it>`). With a lockfile the workflow runs `pnpm install --frozen-lockfile` and the repository's own `pnpm exec changeset`, so
  *     the input is a fallback that does nothing today, and what must be true instead is that the CLI it would fetch is the one the repository installs: a dependency, at that version, in the lockfile.
  *
- * @param workflow the parsed workflow file whose call's inputs are checked
- * @param pkg the parsed package.json
+ * @param packageJson the parsed package.json
  * @param lockfile the text of pnpm-lock.yaml, or undefined where there is none
  */
-function lockfileProblems(workflow: Workflow, pkg: PackageJson, lockfile: string | undefined): string[] {
-  const inputs = inputsOf(workflow);
+function lockfileProblems(packageJson: PackageJson, lockfile: string | undefined): string[] {
+  const inputs = inputsOf(REAL);
   const problems: string[] = [];
-  if (pkg.packageManager !== undefined) problems.push("package.json now has a packageManager: the shared workflow reads that and ignores the pnpm-version input, so drop the input");
+  if (packageJson.packageManager !== undefined) problems.push("package.json now has a packageManager: the shared workflow reads that and ignores the pnpm-version input, so drop the input");
   if (lockfile === undefined) return problems;
   const version = String(inputs["changesets-version"] ?? "");
-  const declared = pkg.devDependencies?.["@changesets/cli"] ?? pkg.dependencies?.["@changesets/cli"];
+  const declared = packageJson.devDependencies?.["@changesets/cli"] ?? packageJson.dependencies?.["@changesets/cli"];
   if (declared !== version) problems.push(`there is a pnpm-lock.yaml, so the shared workflow runs the repository's own changeset and ignores changesets-version '${version}', and package.json declares @changesets/cli '${declared}', not that version`);
   if (!lockfile.includes(`'@changesets/cli@${version}'`)) problems.push(`there is a pnpm-lock.yaml and it does not lock @changesets/cli@${version}, the CLI the repository's own changeset would run`);
   return problems;
@@ -121,7 +115,7 @@ function lockfileProblems(workflow: Workflow, pkg: PackageJson, lockfile: string
 
 const readLockfile = (): string | undefined => (existsSync(`${REPO}pnpm-lock.yaml`) ? read("pnpm-lock.yaml") : undefined);
 
-const PROPERTIES: Array<[string, (w: Workflow) => string[]]> = [["call", callProblems], ["inputs", inputProblems], ["gate", gateProblems]];
+const PROPERTIES: Array<[string, WorkflowCheck]> = [["call", callProblems], ["inputs", inputProblems], ["gate", gateProblems]];
 const problemsOf = (w: Workflow): string[] => PROPERTIES.flatMap(([name, check]) => check(w).map((p) => `${name}: ${p}`));
 
 test("the real release.yml is a tag-only call of the shared workflow, and has no pin, input or gate problem", () => {
@@ -129,18 +123,18 @@ test("the real release.yml is a tag-only call of the shared workflow, and has no
 });
 
 test("the call names pnpm because package.json has no packageManager, and the changesets it names is the one the lockfile installs; it says when either stops being true", () => {
-  assert.deepEqual(lockfileProblems(REAL, PACKAGE, readLockfile()), []);
+  assert.deepEqual(lockfileProblems(PACKAGE, readLockfile()), []);
 });
 
 test("positive control: the premise test above runs on this tree (a tracked lockfile, no packageManager) and each broken premise is refused", () => {
   const lockfile = readLockfile();
   assert.ok(lockfile !== undefined, "pnpm-lock.yaml is tracked, so the lockfile branch of the premise test is the one that runs");
   assert.equal(PACKAGE.packageManager, undefined);
-  const broken = (mutate: (pkg: PackageJson, lock: string | undefined) => [PackageJson, string | undefined]): string[] => lockfileProblems(REAL, ...mutate(structuredClone(PACKAGE), lockfile));
-  assert.ok(broken((pkg, lock) => [{ ...pkg, packageManager: "pnpm@10.34.5" }, lock]).some((p) => p.includes("packageManager")), "a packageManager is not refused");
-  assert.ok(broken((pkg, lock) => [{ ...pkg, devDependencies: {} }, lock]).some((p) => p.includes("declares @changesets/cli")), "a package.json without @changesets/cli is not refused");
-  assert.ok(broken((pkg) => [pkg, "lockfileVersion: '9.0'\n"]).some((p) => p.includes("does not lock @changesets/cli")), "a lockfile without the CLI is not refused");
-  assert.deepEqual(broken((pkg) => [{ ...pkg, devDependencies: {} }, undefined]), [], "with no lockfile the changeset comes from dlx, and the inputs property owns the version");
+  const broken = (mutate: LockfileMutation): string[] => lockfileProblems(...mutate(structuredClone(PACKAGE), lockfile));
+  assert.ok(broken((packageJson, lock) => [{ ...packageJson, packageManager: "pnpm@10.34.5" }, lock]).some((p) => p.includes("packageManager")), "a packageManager is not refused");
+  assert.ok(broken((packageJson, lock) => [{ ...packageJson, devDependencies: {} }, lock]).some((p) => p.includes("declares @changesets/cli")), "a package.json without @changesets/cli is not refused");
+  assert.ok(broken((packageJson) => [packageJson, "lockfileVersion: '9.0'\n"]).some((p) => p.includes("does not lock @changesets/cli")), "a lockfile without the CLI is not refused");
+  assert.deepEqual(broken((packageJson) => [{ ...packageJson, devDependencies: {} }, undefined]), [], "with no lockfile the changeset comes from dlx, and the inputs property owns the version");
 });
 
 test("positive control: the properties are about something (a pinned call, a changesets version the script names, and a gate job that exists)", () => {
@@ -150,7 +144,7 @@ test("positive control: the properties are about something (a pinned call, a cha
 });
 
 test("positive control: each copy with ONE thing broken is refused by the property that owns it, naming it", () => {
-  const mutants: Array<[string, string, (w: Workflow) => Workflow]> = [
+  const mutants: Array<[string, string, WorkflowEdit]> = [
     ["call", "a branch name instead of a sha", (w) => withFieldAt(w, `${CALL}.uses`, "hey-proxie/toolchain/.github/workflows/release-per-merge.yml@main")],
     ["call", "a short sha", (w) => withFieldAt(w, `${CALL}.uses`, "hey-proxie/toolchain/.github/workflows/release-per-merge.yml@ab856fdd")],
     ["call", "a 39-character sha, the typo that has already happened once", (w) => withFieldAt(w, `${CALL}.uses`, `hey-proxie/toolchain/.github/workflows/release-per-merge.yml@${"a".repeat(39)}`)],
@@ -170,7 +164,7 @@ test("positive control: each copy with ONE thing broken is refused by the proper
     ["inputs", "a dist-tag", (w) => withFieldAt(w, `${CALL}.with.dist-tag`, "next")],
   ];
   for (const [owner, what, mutate] of mutants) {
-    assertRefusedBy(owner, what, mutate(clone(REAL)));
+    assertRefusedBy(owner, what, mutate(structuredClone(REAL)));
   }
 });
 
@@ -181,7 +175,7 @@ function assertRefusedBy(owner: string, what: string, broken: Workflow): void {
 }
 
 test("positive control: a gate check ci.yml has no job for is refused by the gate property alone", () => {
-  const broken = clone(REAL);
+  const broken = structuredClone(REAL);
   inputsOf(broken)["gate-check"] = "no-such-job";
   const found = problemsOf(broken);
   assert.ok(found.some((p) => p.startsWith("gate:")), JSON.stringify(found));

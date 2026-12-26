@@ -3,7 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { conditionalReads, parseReply } from "./conditional-reads.ts";
-import { type AsyncGh, GhFailure } from "../gh.ts";
+import { GhFailure } from "../gh.ts";
+import type { AsyncGh } from "../index.types.ts";
 
 const PATH = "repos/a/b/actions/runs?branch=x&per_page=100&page=1";
 
@@ -11,15 +12,14 @@ const reply = (status: string, headers: string[], body: string) => `HTTP/2.0 ${s
 
 /**
  * A GitHub that holds `body` under `etag`, answers a request carrying that ETag with a 304 as `gh` does (exit 1, the status on stdout), and records each call.
- * @param initial the etag and the body the GitHub starts with
  */
-function github(initial = { etag: "\"v1\"", body: "{\"runs\":1}" }) {
+function github() {
   const calls: string[][] = [];
-  const state = { ...initial };
-  const gh: AsyncGh = async (args) => {
-    calls.push([...args]);
-    const sent = args.find((arg) => arg.startsWith("If-None-Match: "))?.slice("If-None-Match: ".length);
-    if (sent === state.etag) throw new GhFailure(args, { status: 1, stdout: reply("304 Not Modified", [`Etag: ${state.etag}`], ""), stderr: "gh: HTTP 304\n" });
+  const state = { etag: "\"v1\"", body: "{\"runs\":1}" };
+  const gh: AsyncGh = async (arguments_) => {
+    calls.push([...arguments_]);
+    const sent = arguments_.find((argument) => argument.startsWith("If-None-Match: "))?.slice("If-None-Match: ".length);
+    if (sent === state.etag) throw new GhFailure(arguments_, { status: 1, stdout: reply("304 Not Modified", [`Etag: ${state.etag}`], ""), stderr: "gh: HTTP 304\n" });
     return reply("200 OK", [`Etag: ${state.etag}`, "Content-Type: application/json"], state.body);
   };
   return { gh, calls, state };
@@ -52,27 +52,28 @@ test("each path, and each set of headers, keeps its own ETag", async () => {
   await read(["api", PATH]);
   await read(["api", "repos/a/b/other"]);
   await read(["api", "-H", "Accept: application/vnd.github.v3.diff", PATH]);
-  assert.deepEqual(calls.map((args) => args.some((arg) => arg.startsWith("If-None-Match"))), [false, false, false]);
+  assert.deepEqual(calls.map((arguments_) => arguments_.some((argument) => argument.startsWith("If-None-Match"))), [false, false, false]);
 });
 
 test("a call that is more than a GET of a path is passed on as it was: a jq, a pagination, a method, a field, a graphql query", async () => {
   const seen: string[][] = [];
-  const read = conditionalReads(async (args) => { seen.push([...args]); return "{}"; });
+  const read = conditionalReads(async (arguments_) => { seen.push([...arguments_]); return "{}"; });
   const calls = [["api", "--paginate", PATH], ["api", PATH, "--jq", ".x"], ["api", "-X", "POST", PATH, "-f", "a=b"], ["api", "graphql", "-f", "query=q"], ["pr", "view", "3"]];
-  for (const args of calls) await read(args);
+  for (const arguments_ of calls) await read(arguments_);
   assert.deepEqual(seen, calls);
 });
 
+const refused: AsyncGh = async (arguments_) => { throw new GhFailure(arguments_, { status: 1, stdout: reply("404 Not Found", [], ""), stderr: "gh: Not Found (HTTP 404)\n" }); };
+const strange: AsyncGh = async (arguments_) => { throw new GhFailure(arguments_, { status: 1, stdout: reply("304 Not Modified", [], ""), stderr: "gh: HTTP 304\n" }); };
+
 test("a failure that is not a 304 is the failure it was, and so is a 304 for a read no ETag was kept for", async () => {
-  const refused: AsyncGh = async (args) => { throw new GhFailure(args, { status: 1, stdout: reply("404 Not Found", [], ""), stderr: "gh: Not Found (HTTP 404)\n" }); };
   await assert.rejects(() => conditionalReads(refused)(["api", PATH]), /HTTP 404/);
-  const strange: AsyncGh = async (args) => { throw new GhFailure(args, { status: 1, stdout: reply("304 Not Modified", [], ""), stderr: "gh: HTTP 304\n" }); };
   await assert.rejects(() => conditionalReads(strange)(["api", PATH]), /HTTP 304/);
 });
 
 test("an answer that prints no status line is read again as the call was written", async () => {
   const calls: string[][] = [];
-  const read = conditionalReads(async (args) => { calls.push([...args]); return args.includes("-i") ? "[]" : "{\"plain\":true}"; });
+  const read = conditionalReads(async (arguments_) => { calls.push([...arguments_]); return arguments_.includes("-i") ? "[]" : "{\"plain\":true}"; });
   assert.equal(await read(["api", PATH]), "{\"plain\":true}");
   assert.deepEqual(calls, [["api", "-i", PATH], ["api", PATH]]);
 });

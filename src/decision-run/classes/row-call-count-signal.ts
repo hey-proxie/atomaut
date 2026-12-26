@@ -1,16 +1,16 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure functions of the order and the item the port reads; nothing here spawns a process or writes anything.
 import { CLAIM_LABEL } from "../../claims/claim-labels.ts";
-import { homeProjectDeclaration, toolRepoIn } from "../../project/project-config.ts";
+import { homeProjectDeclaration, toolRepositoryIn } from "../../project/project-config.ts";
 import { formatRowCallCountAssessment } from "../../work-gate/row-call-count-assessment.ts";
-import type { ItemRef, TicketFlag, TicketItem, TicketPort } from "../../ticket-port/port.ts";
-import type { BriefQuestion } from "../brief.ts";
-import type { DecisionAction, DecisionClass, DecisionOrder } from "../registry.ts";
+import type { BriefQuestion } from "../brief.types.ts";
+import type { DecisionAction, DecisionClass, DecisionOrder } from "../registry.types.ts";
+import type { ItemRef, TicketFlag, TicketItem, TicketPort } from "../../ticket-port/port.types.ts";
 
 export const CAUSE = "row-call-count-signal";
 export const ROW_TRACKER = "github";
 /** Null on a project that declares no tool repository: no order then names a row of it, and every one is the standing seat's. */
-export const ROW_SCOPE = toolRepoIn(homeProjectDeclaration().code);
+export const ROW_SCOPE = toolRepositoryIn(homeProjectDeclaration().code);
 
 /** The answers, and the one given when the run has nothing to add: the seat's own default. */
 export const ONE_UNIT = "one-unit";
@@ -96,15 +96,15 @@ export function callsNamedIn(order: Pick<DecisionOrder, "prompt">): number | nul
 }
 
 /**
- * The tier question: Haiku unless the provider picks Sonnet or answers under its floor (`serve-by-run`'s `tierFor`).
+ * The tier question: Haiku unless the provider picks Sonnet or answers under its floor (`serve-by-run`'s `isSonnetTier`).
  *
  * @param order the order whose prompt names the call count
  */
 function tierQuestion(order: DecisionOrder): BriefQuestion {
   const calls = callsNamedIn(order);
-  const long = calls !== null && calls >= CALLS_FOR_LARGER_TIER;
+  const isLong = calls !== null && calls >= CALLS_FOR_LARGER_TIER;
   return {
-    text: `Does deciding split-or-not for this row need the larger model? A wrong \`one-unit\` leaves a long claim alone${long ? `, and this one is at ${calls} calls (${CALLS_FOR_LARGER_TIER} or more)` : ""}. `
+    text: `Does deciding split-or-not for this row need the larger model? A wrong \`one-unit\` leaves a long claim alone${isLong ? `, and this one is at ${calls} calls (${CALLS_FOR_LARGER_TIER} or more)` : ""}. `
       + `Answer ${TIER_LARGER} only when the row's body is long or its Region unclear; otherwise ${TIER_DEFAULT}.`,
     default: TIER_DEFAULT,
     allowed: [TIER_DEFAULT, TIER_LARGER],
@@ -112,7 +112,7 @@ function tierQuestion(order: DecisionOrder): BriefQuestion {
 }
 
 const reasonOf = (answer: Record<string, unknown>): string => {
-  const raw = typeof answer.text === "string" ? answer.text : typeof answer.reason === "string" ? answer.reason : "";
+  const raw = typeof answer.text === "string" ? answer.text : (typeof answer.reason === "string" ? answer.reason : "");
   return raw.trim().slice(0, REASON_CAP_CHARS);
 };
 

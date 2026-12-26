@@ -1,4 +1,4 @@
-import type { Fetch } from "../api/request.ts";
+import type { AppProps } from "./App.types.ts";
 import { TicketsPage } from "../tickets/TicketsPage.tsx";
 import { ShellFrame } from "./ShellFrame.tsx";
 import { ShellProvider } from "./ShellProvider.tsx";
@@ -9,7 +9,7 @@ import { ShellProvider } from "./ShellProvider.tsx";
  * @param props an optional fetch
  * @param props.fetchWith the fetch the page reads through, instead of the browser's
  */
-export function App({ fetchWith }: Readonly<{ fetchWith?: Fetch }>) {
+export function App({ fetchWith }: AppProps) {
   return (
     <ShellProvider {...(fetchWith === undefined ? {} : { fetchWith })}>
       <ShellFrame page="tickets">

@@ -1,12 +1,12 @@
 // @ts-check
 
-import { type Entry, type Queue, replace } from "../queue/queue-entries-and-outcomes.ts";
-import { type OutcomeRecord, outcomeRecordOf, type OutcomeReview, type OutcomeRun } from "./outcome-record.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { replace } from "../queue/queue-entries-and-outcomes.ts";
+import { outcomeRecordOf } from "./outcome-record.ts";
+import type { OutcomeReview, OutcomeRun } from "./index.types.ts";
 import { outcomeSubjectOf } from "./round-end.ts";
-import { roundTokens, type TranscriptRead } from "./round-tokens.ts";
-
-/** The review the board saw: the pull request and head, its verdict and when GitHub says it was posted. */
-export type SeenReview = Readonly<{ pr: string; head: string; verdict: string; posted: number }>;
+import { roundTokens } from "./round-tokens.ts";
+import type { ReviewEnd, ReviewRecording, SeenReview } from "./review-end.types.ts";
 
 /**
  * Whether `run` already holds the review `seen` names: the same pull request and posting time. The head is not compared: GitHub can move a posted review's commit (HEY-407). PURE.
@@ -15,7 +15,7 @@ export type SeenReview = Readonly<{ pr: string; head: string; verdict: string; p
  * @param seen.pr the pull request it is on
  * @param seen.posted when GitHub says it was posted
  */
-export const holdsReview = (run: OutcomeRun, { pr, posted }: SeenReview): boolean =>
+export const hasReview = (run: OutcomeRun, { pr, posted }: SeenReview): boolean =>
   (run.reviews ?? []).some((review) => review.pr === pr && review.posted === posted);
 
 /**
@@ -23,7 +23,7 @@ export const holdsReview = (run: OutcomeRun, { pr, posted }: SeenReview): boolea
  * @param run the run whose reviews are searched
  * @param pr the pull request the next review is of
  */
-export const reviewTurnsAfter = (run: OutcomeRun, pr: string): number => (run.reviews ?? []).filter((review) => review.pr === pr).at(-1)?.at ?? run.since;
+export const reviewTurnsAfter = (run: OutcomeRun, pr: string): number => (run.reviews ?? []).findLast((review) => review.pr === pr)?.at ?? run.since;
 
 /**
  * `entry`'s run with the review `seen` added, and its outcome record as it stands after it, or null when the run has no record yet (no round of it has ended) or holds this review already.
@@ -37,10 +37,10 @@ export const reviewTurnsAfter = (run: OutcomeRun, pr: string): number => (run.re
  * @param recording.read the reviewer's transcript as it was read, or why it could not be
  * @param recording.now the time the review is recorded
  */
-export function reviewEndOf(entry: Entry, seen: SeenReview, recording: { read: TranscriptRead; now: number }): Readonly<{ outcomeRun: OutcomeRun; record: OutcomeRecord }> | null {
+export function reviewEndOf(entry: Entry, seen: SeenReview, recording: ReviewRecording): ReviewEnd | null {
   const { read, now } = recording;
   const run = entry.outcomeRun;
-  if (run === undefined || holdsReview(run, seen)) return null;
+  if (run === undefined || hasReview(run, seen)) return null;
   const spent = "turns" in read ? { tokens: roundTokens(read.turns, reviewTurnsAfter(run, seen.pr)) } : { unread: read.unreadable };
   const review: OutcomeReview = { ...seen, at: now, ...spent };
   const outcomeRun: OutcomeRun = { ...run, reviews: [...(run.reviews ?? []), review] };

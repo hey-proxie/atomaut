@@ -3,10 +3,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MAX_ATTEMPTS, RETRY_MS, SLOW_RETRY_MS } from "../sweep.ts";
-import { type TicketRequest } from "../request.ts";
+import type { TicketRequest } from "../request.types.ts";
 import { runningToolVersion } from "../../../install/tool-copy/tool-versions.ts";
-import { type Entry } from "../filed.ts";
-import { board, REPO, type Overrides } from "./board-fixture.ts";
+import type { Entry } from "../filed.types.ts";
+import { board, REPO } from "./board-fixture.ts";
+import type { Overrides } from "./board-fixture.types.ts";
+import type { FailedEntryOptions } from "./retirement-and-releases.types.ts";
+import { compareCodeUnits } from "../../../lib/code-unit-order.ts";
 
 /**
  * A request whose runs made no ticket: `attempts` of them, the last `ago` ms before the rig's first sweep, recorded by `release` (none: an entry with no release).
@@ -15,7 +18,7 @@ import { board, REPO, type Overrides } from "./board-fixture.ts";
  * @param given.ago how long before the rig's first sweep the last run ended, in ms
  * @param given.release the release the runs failed in, when one is recorded
  */
-const failedEntry = ({ attempts = MAX_ATTEMPTS, ago = 0, release }: Readonly<{ attempts?: number; ago?: number; release?: string }> = {}): Entry =>
+const failedEntry = ({ attempts = MAX_ATTEMPTS, ago = 0, release }: FailedEntryOptions = {}): Entry =>
   ({ state: "failed", attempts, at: 1_700_000_000_000 - ago, reason: "No team is known", ...(release === undefined ? {} : { release }) });
 const TEN_MINUTES = 10 * 60 * 1000;
 const retiredLine = (key: string): string => `dependency updates: ${key} retired: its pull request is no longer open`;
@@ -97,7 +100,7 @@ test("a filed entry stays when its pull request closes", async () => {
  */
 function exhaustedGroup(over: Overrides = {}) {
   const rig = board({ release: "v2.0.0", ...over });
-  rig.red(rig.group(147).url);
+  rig.red({ url: rig.group(147).url });
   rig.holds({ "o/r#147@head-147": failedEntry({ ago: TEN_MINUTES }) }, { "o/r#147": "head-147" });
   return rig;
 }
@@ -186,7 +189,7 @@ test("HEY-27: a re-ask whose run is no longer on the board records the release i
 test("no ticket is filed twice", async () => {
   const rig = board({ release: "v2.0.0" });
   rig.major({ number: 9 });
-  rig.red(rig.group(147).url);
+  rig.red({ url: rig.group(147).url });
   rig.holds({
     "o/r:eslint@10": failedEntry({ attempts: 1 }),
     "o/r#5725@80fe2530": failedEntry(),
@@ -204,7 +207,7 @@ test("no ticket is filed twice", async () => {
   rig.advance(SLOW_RETRY_MS);
   await rig.sweep();
   const filed = Object.values(rig.state().tickets).flatMap((entry) => (entry.state === "filed" ? [entry.ticket] : []));
-  assert.deepEqual([...filed].sort(), ["A11-262", "A11-269", "A11-300", "A11-301"], "each ticket under one key, and nothing but filed entries is left");
+  assert.deepEqual([...filed].toSorted(compareCodeUnits), ["A11-262", "A11-269", "A11-300", "A11-301"], "each ticket under one key, and nothing but filed entries is left");
   assert.equal(Object.keys(rig.state().tickets).length, filed.length);
   assert.equal(rig.writers().length, 2, "no filed key is asked for again");
 });

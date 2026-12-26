@@ -1,6 +1,6 @@
-import type { ReactNode } from "react";
 import { ErrorState } from "../lifecycle/ErrorState.tsx";
-import { isSettingsPage, type Page } from "./routes.ts";
+import { isSettingsPage } from "./routes.ts";
+import type { Page } from "./routes.types.ts";
 import { ProjectsAndGoals } from "./ProjectsAndGoals.tsx";
 import { SettingsNav } from "./SettingsNav.tsx";
 import { Sidebar } from "./Sidebar.tsx";
@@ -9,9 +9,8 @@ import { DrainBanner } from "../updating/DrainBanner.tsx";
 import { UpdatingScreen } from "../updating/UpdatingScreen.tsx";
 import { useUpdateReport } from "../updating/use-update-report.ts";
 import { useDrawReport } from "./use-draw-report.ts";
-
-/** The padding and spacing of a page's main column: a list page, the run's, or Settings', as the boards have them. */
-export type Layout = "list" | "detail" | "settings";
+import type { PageProps } from "./index.types.ts";
+import type { Layout, ShellFrameProps, ShellMainProps, ShellSidebarProps } from "./ShellFrame.types.ts";
 
 /**
  * The pages that carry the drain banner: the two the Draining boards draw.
@@ -28,7 +27,7 @@ const hasDrainBanner = (page: Page): boolean => page === "tickets" || page === "
  * @param props.middle the sidebar's middle section, when the page gives one
  * @param props.children the page
  */
-export function ShellFrame({ page, middle, children }: Readonly<{ page: Page; middle?: ReactNode; children: ReactNode }>) {
+export function ShellFrame({ page, middle, children }: ShellFrameProps) {
   const { update, connection, client } = useShell();
   useUpdateReport({ page, update, connection, client });
   useDrawReport(page, client);
@@ -40,7 +39,7 @@ export function ShellFrame({ page, middle, children }: Readonly<{ page: Page; mi
   );
 }
 
-function ShellSidebar({ page, middle }: Readonly<{ page: Page; middle?: ReactNode }>) {
+function ShellSidebar({ page, middle }: ShellSidebarProps) {
   return (
     <Sidebar page={page}>
       <div className="sidebar-middle">{middle ?? <MiddleSection page={page} />}</div>
@@ -48,15 +47,15 @@ function ShellSidebar({ page, middle }: Readonly<{ page: Page; middle?: ReactNod
   );
 }
 
-function ShellMain({ page, children }: Readonly<{ page: Page; children: ReactNode }>) {
+function ShellMain({ page, children }: ShellMainProps) {
   const { update } = useShell();
-  const updating = update.kind !== "none";
+  const isUpdating = update.kind !== "none";
   return (
-    <main className={`shell-main shell-main-${layoutOf(page)}${updating ? " shell-main-updating" : ""}`}>
+    <main className={`shell-main shell-main-${layoutOf(page)}${isUpdating ? " shell-main-updating" : ""}`}>
       {update.kind === "none" ? null : <UpdatingScreen view={update} />}
-      {updating || !hasDrainBanner(page) ? null : <DrainBanner />}
-      {updating ? null : <ConnectionsRefusal />}
-      <div className="shell-page" hidden={updating}>{children}</div>
+      {isUpdating || !hasDrainBanner(page) ? null : <DrainBanner />}
+      {isUpdating ? null : <ConnectionsRefusal />}
+      <div className="shell-page" hidden={isUpdating}>{children}</div>
     </main>
   );
 }
@@ -72,7 +71,7 @@ function ConnectionsRefusal() {
  * @param props the middle section's props
  * @param props.page the page shown
  */
-function MiddleSection({ page }: Readonly<{ page: Page }>) {
+function MiddleSection({ page }: PageProps) {
   if (page === "tickets") return <ProjectsAndGoals />;
   if (isSettingsPage(page)) return <SettingsNav page={page} />;
   return null;

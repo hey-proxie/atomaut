@@ -1,20 +1,13 @@
 import { useEffect, useState } from "react";
 import { clearCached, tabStorage } from "../api/session-cache.ts";
-import type { Drafts } from "./settings-model.ts";
+import type { Drafts } from "./settings-model.types.ts";
+import type { DraftState } from "./use-drafts.types.ts";
 
 /**
  * What a tab remembers of the changes staged for one instance, so moving between Models, Workers and Machine (a page load each) does not lose them.
  * @param connection the name of the instance the changes are staged for
  */
 export const draftsKey = (connection: string): string => `ticket-mode.settings-drafts.${connection}`;
-
-export type DraftState = Readonly<{
-  drafts: Drafts;
-  /** Sets what a row's input says. */
-  type: (id: string, text: string) => void;
-  /** Takes the drafts of `ids` back, so those rows show what the file holds. */
-  discard: (ids: readonly string[]) => void;
-}>;
 
 /**
  * What has been typed into the rows of the instance `connection`, kept for the tab. The page is keyed by the connection, so another instance never shows these.

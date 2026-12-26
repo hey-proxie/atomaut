@@ -5,10 +5,14 @@
  * going on. A kept write is on disk before that 202 is sent.
  */
 import { isTransient } from "../outside-calls/outside-client.ts";
-import { type Answer, type Body, Entry, type Tried } from "./entry.ts";
-import { loadWrites, type SavedWrite, saveWrites } from "./record.ts";
+import { Entry } from "./entry.ts";
+import type { Tried } from "./entry.types.ts";
+import type { Answer, Body, Write } from "./index.types.ts";
+import { loadWrites, saveWrites } from "./record.ts";
+import type { SavedWrite } from "./record.types.ts";
+import type { KeeperDependencies, Keeper, OptionalErrorBody, QueueEntryBody, QueueViewBody, KeyedChoice } from "./keeper.types.ts";
 import { type Watch, watched } from "./scope.ts";
-import { signatureOf, type Write, writeOf } from "./writes.ts";
+import { signatureOf, writeOf } from "./writes.ts";
 
 /** The waits before the first, second and third try again, in ms; every later one waits the last. */
 export const TRY_WAITS_MS: readonly number[] = [5_000, 30_000, 120_000, 300_000];
@@ -24,38 +28,18 @@ const MS_PER_HOUR = 3_600_000;
 const FAILED = 400;
 const SERVICE_FAILED = 500;
 
-export type KeeperDeps = Readonly<{
-  /** Where the kept writes are saved. */
-  path: string;
-  /** Run the route a POST to `path` names. */
-  run: (path: string, body: Body) => Promise<Answer>;
-  now?: () => number;
-  log?: (line: string) => void;
-  waitsMs?: readonly number[];
-  giveUpMs?: number;
-  heldMs?: number;
-  searchPauseMs?: number;
-}>;
-
-export type Keeper = Readonly<{
-  /** Answer a POST to `path` within `withinMs`; undefined for a route that is not a write this keeps to a time. */
-  answer: (path: string, body: Body, withinMs: number) => Promise<Answer> | undefined;
-  /** Take up again the writes a stopped board had accepted and not finished. */
-  resume: () => void;
-}>;
-
 /** Resolves after `ms`, holding no process open. */
 const pause = (ms: number): Promise<void> => new Promise((done) => { setTimeout(done, ms).unref(); });
 
 /** What `answer` says went wrong. */
-const errorOf = (answer: Answer): string => String((answer[1] as { error?: unknown })?.error ?? `the board answered ${answer[0]}`);
+const errorOf = (answer: Answer): string => String((answer[1] as OptionalErrorBody)?.error ?? `the board answered ${answer[0]}`);
 
 /** The part of the queue's view that a queue's `answer` is read from, for the tickets `keys` and those it recorded a choice for (a parent's sub-issues): the whole view is too large to keep. */
 function slimmed(answer: Answer, keys: readonly string[]): Answer {
-  const { entries, choices } = (answer[1] ?? {}) as { entries?: unknown; choices?: unknown };
+  const { entries, choices } = (answer[1] ?? {}) as QueueViewBody;
   if (!Array.isArray(entries)) return answer;
-  const wanted = new Set([...keys, ...(Array.isArray(choices) ? choices.map((each: { key?: string }) => String(each.key).toUpperCase()) : [])]);
-  const named = entries.filter((each: { ticket?: { key?: string } }) => wanted.has(String(each.ticket?.key).toUpperCase()));
+  const wanted = new Set([...keys, ...(Array.isArray(choices) ? choices.map((each: KeyedChoice) => String(each.key).toUpperCase()) : [])]);
+  const named = entries.filter((each: QueueEntryBody) => wanted.has(String(each.ticket?.key).toUpperCase()));
   return [answer[0], { entries: named, ...(choices === undefined ? {} : { choices }) }];
 }
 
@@ -63,19 +47,19 @@ function slimmed(answer: Answer, keys: readonly string[]): Answer {
 const isTrackerFailure = (watch: Watch, thrown: unknown): boolean => (watch.last !== null && isTransient(watch.last.failure)) || (thrown !== null && isTransient(thrown));
 
 class Writes implements Keeper {
-  readonly #deps: Required<KeeperDeps>;
+  readonly #deps: Required<KeeperDependencies>;
   readonly #entries = new Map<string, Entry>();
   /** The last write on each ticket, which the next one waits for. */
   readonly #lanes = new Map<string, Entry>();
   #unfinished: Entry[] = [];
 
-  constructor(deps: KeeperDeps) {
-    this.#deps = { now: Date.now, log: (line) => void process.stderr.write(`ticket:serve: ${line}\n`), waitsMs: TRY_WAITS_MS, giveUpMs: GIVE_UP_MS, heldMs: HELD_MS, searchPauseMs: SEARCH_PAUSE_MS, ...deps };
+  constructor(dependencies: KeeperDependencies) {
+    this.#deps = { now: Date.now, log: (line) => void process.stderr.write(`ticket:serve: ${line}\n`), waitsMs: TRY_WAITS_MS, giveUpMs: GIVE_UP_MS, heldMs: HELD_MS, searchPauseMs: SEARCH_PAUSE_MS, ...dependencies };
     for (const saved of loadWrites(this.#deps.path, this.#deps.log)) this.#restore(saved);
   }
 
   resume(): void {
-    const waiting = this.#unfinished.sort((a, b) => (a.acceptedAt as number) - (b.acceptedAt as number));
+    const waiting = this.#unfinished.toSorted((a, b) => (a.acceptedAt as number) - (b.acceptedAt as number));
     this.#unfinished = [];
     for (const entry of waiting) void this.#drive(entry, this.#waitBefore(entry, 0));
   }
@@ -133,14 +117,14 @@ class Writes implements Keeper {
   #keep(entry: Entry): void {
     try {
       this.#save();
-    } catch (err) {
-      this.#refuseToKeep(entry, err);
+    } catch (error) {
+      this.#refuseToKeep(entry, error);
     }
   }
 
-  #refuseToKeep(entry: Entry, err: unknown): never {
+  #refuseToKeep(entry: Entry, error: unknown): never {
     entry.withdraw();
-    throw new Error(`${entry.write.label} is under way, but the board could not keep it (${String((err as Error)?.message ?? err)}): read the ticket before you send it again`);
+    throw new Error(`${entry.write.label} is under way, but the board could not keep it (${String((error as Error)?.message ?? error)}): read the ticket before you send it again`);
   }
 
   /** Run `entry` to its end, after `delayMs` and after the writes on its tickets that were asked for before it. */
@@ -176,8 +160,8 @@ class Writes implements Keeper {
   #acceptOrSay(entry: Entry): void {
     try {
       this.#accept(entry);
-    } catch (err) {
-      this.#deps.log(String((err as Error).message));
+    } catch (error) {
+      this.#deps.log(String((error as Error).message));
     }
   }
 
@@ -229,28 +213,29 @@ class Writes implements Keeper {
   #saveOrSay(): void {
     try {
       this.#save();
-    } catch (err) {
-      this.#deps.log(`${this.#deps.path} could not be saved: ${String((err as Error)?.message ?? err)}`);
+    } catch (error) {
+      this.#deps.log(`${this.#deps.path} could not be saved: ${String((error as Error)?.message ?? error)}`);
     }
   }
 
   #forgetOld(): void {
     const { now, heldMs } = this.#deps;
-    for (const entry of [...this.#entries.values()]) {
+    const entries = this.#entries.values().toArray();
+    for (const entry of entries) {
       if (entry.finishedAt !== null && now() - entry.finishedAt >= heldMs) this.#entries.delete(entry.signature);
     }
   }
 
   #save(): void {
-    const kept = [...this.#entries.values()].filter((entry) => entry.write.kept && entry.acceptedAt !== null);
+    const kept = this.#entries.values().filter((entry) => entry.write.kept && entry.acceptedAt !== null).toArray();
     saveWrites(this.#deps.path, kept.map(({ signature, path, body, startedAt, acceptedAt, finishedAt, end }) => ({
       signature, path, body, startedAt, acceptedAt: acceptedAt as number, ...(end === null ? {} : { finishedAt: finishedAt as number, answer: end.answer }),
     })));
   }
 }
 
-/** The keeper over `deps`, holding the writes saved there. */
-export const createKeeper = (deps: KeeperDeps): Keeper => {
-  const writes = new Writes(deps);
+/** The keeper over `dependencies`, holding the writes saved there. */
+export const createKeeper = (dependencies: KeeperDependencies): Keeper => {
+  const writes = new Writes(dependencies);
   return { answer: (path, body, withinMs) => writes.answer(path, body, withinMs), resume: () => writes.resume() };
 };

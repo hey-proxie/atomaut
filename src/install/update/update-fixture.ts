@@ -3,18 +3,21 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { COMMANDS } from "../../commands.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { clearDrain, drainPath, readDrain, writeDrain, type Drain } from "./update-drain.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { clearDrain, drainPath, readDrain, writeDrain } from "./update-drain.ts";
 import { migrateInstall } from "../tool-copy/tool-migrate.ts";
-import type { RunResult, ServiceDeps, ServiceName, ServiceState } from "../service.ts";
+import type { RunResult, ServiceName, ServiceState, ServiceDependencies } from "../service.ts";
 import { toolVersionAt, versionNameOf } from "../tool-copy/tool-versions.ts";
-import { buildVersion, completeUiBuild, currentVersionName, fetchMirror, mainVersionName, mirrorGit, pruneVersions, seedMirror, swapCurrent, uiBuildReleased } from "../tool-copy/tool-install.ts";
-import type { UpdateDeps } from "../update.ts";
-import type { UpdateStatus } from "./update-safety.ts";
-import type { UiSource } from "./ui-asset.ts";
-import type { ReleaseWorld } from "./release-world.ts";
+import { buildVersion, completeUiBuild, currentVersionName, fetchMirror, mainVersionName, mirrorGit, pruneVersions, swapCurrent, uiBuildReleased, didSeedMirror } from "../tool-copy/tool-install.ts";
+import type { UpdateDependencies } from "../update.ts";
 import { memoryWorld } from "./release-world-memory.ts";
-import type { Exec } from "../tool-copy/tool-install.ts";
+import type { UiSource } from "./ui-asset.types.ts";
+import type { ReleaseWorld } from "./release-world.types.ts";
+import type { Exec } from "../tool-copy/tool-install.types.ts";
+import type { UpdateStatus } from "./update-safety.types.ts";
+import type { Drain } from "./update-drain.types.ts";
+import type { RunDirectory } from "./index.types.ts";
+import type { ChangelogEntry, FixtureState, FixtureUi, ReleaseOptions, ReleaseWriting, UpdateFixtureOptions } from "./update-fixture.types.ts";
 
 /** Where UI builds are fetched from unless a test says: nowhere. A release that declares a build fails on it, and one that does not never asks. */
 const OFFLINE: UiSource = { releases: () => null, exec: () => { throw new Error("the update tests reach no network"); } };
@@ -22,18 +25,6 @@ const OFFLINE: UiSource = { releases: () => null, exec: () => { throw new Error(
 export const NOW = Date.parse("2026-10-21T10:00:00.000Z");
 export const HOUR = 3600e3;
 
-interface FixtureState {
-  ui: UiSource;
-  failBuild: boolean;
-  pauses: number[];
-  startingAfter: ((pauses: number) => number | null) | undefined;
-  live: number;
-  restartsItself: string[];
-  starting: number | null;
-  inUse: readonly string[] | null;
-  now: number;
-  root: string;
-}
 
 interface FixtureScene {
   world: ReleaseWorld;
@@ -55,7 +46,7 @@ interface FixtureScene {
   installs: string[];
 }
 
-const uiSource = (state: FixtureState): { ui: UiSource } => ({ ui: state.ui });
+const uiSource = (state: FixtureState): FixtureUi => ({ ui: state.ui });
 
 /**
  * Everything `update` is given, real where it touches files, with the programs and the machine-wide parts stood in for.
@@ -66,7 +57,7 @@ const uiSource = (state: FixtureState): { ui: UiSource } => ({ ui: state.ui });
  * @param options.platform the platform whose service units are written
  * @param options.world where the releases are built: in memory unless an end-to-end test gives the real one
  */
-export function updateFixture(options: { states?: Partial<Record<ServiceName, ServiceState>>; live?: number | null; inUse?: readonly string[] | null; platform?: "linux" | "darwin"; world?: ReleaseWorld } = {}) {
+export function updateFixture(options: UpdateFixtureOptions = {}) {
   const scene = fixtureScene(options);
   return { ...scene.remote, ...scene.stub, ...fixtureViews(scene) };
 }
@@ -79,9 +70,9 @@ function fixtureScene(options: NonNullable<Parameters<typeof updateFixture>[0]>)
   mkdirSync(join(home, ".atomaut"), { recursive: true });
   const stub = stubServices(home, options.states, options.platform);
   const checkout = join(remote.root, "atomaut");
-  const env = { ATOMAUT_HOME: join(home, ".atomaut"), HOME: home } as NodeJS.ProcessEnv;
+  const environment = { ATOMAUT_HOME: join(home, ".atomaut"), HOME: home } as NodeJS.ProcessEnv;
   const state = fixtureState(options, checkout);
-  return { world, remote, stub, git: mirrorGit(tool, world.exec), home, tool, checkout, env, state, drainFile: drainPath(env, home), hostPath: join(home, ".atomaut", "host.json"), binDir: join(home, ".local", "bin"), restarted: [], said: [], errors: [], statuses: [], installs: [] };
+  return { world, remote, stub, git: mirrorGit(tool, world.exec), home, tool, checkout, env: environment, state, drainFile: drainPath(environment, home), hostPath: join(home, ".atomaut", "host.json"), binDir: join(home, ".local", "bin"), restarted: [], said: [], errors: [], statuses: [], installs: [] };
 }
 
 function fixtureState(options: NonNullable<Parameters<typeof updateFixture>[0]>, root: string): FixtureState {
@@ -101,17 +92,17 @@ function fixtureViews(scene: FixtureScene) {
 function fixtureMethods(scene: FixtureScene) {
   const { state } = scene;
   return {
-    deps: (over: Partial<UpdateDeps> = {}): UpdateDeps => fixtureDeps(scene, over),
+    deps: (over: Partial<UpdateDependencies> = {}): UpdateDependencies => fixtureDependencies(scene, over),
     runFromVersion: (name: string) => { state.root = join(scene.tool, "versions", name); },
     fetchUiFrom: (releases: string, exec: UiSource["exec"] = scene.world.exec) => { state.ui = { releases: () => releases, exec }; },
   };
 }
 
-function fixtureDeps(scene: FixtureScene, over: Partial<UpdateDeps>): UpdateDeps {
-  return { ...repoDeps(scene), ...ownDeps(scene), ...storeDeps(scene), ...reportDeps(scene), ...over };
+function fixtureDependencies(scene: FixtureScene, over: Partial<UpdateDependencies>): UpdateDependencies {
+  return { ...repositoryDependencies(scene), ...ownDependencies(scene), ...storeDependencies(scene), ...reportDependencies(scene), ...over };
 }
 
-function repoDeps(scene: FixtureScene): Pick<UpdateDeps, "root" | "git" | "fetch" | "build" | "completeUi" | "released" | "swap" | "current" | "pinned"> {
+function repositoryDependencies(scene: FixtureScene): Pick<UpdateDependencies, "root" | "git" | "fetch" | "build" | "completeUi" | "released" | "swap" | "current" | "pinned"> {
   return {
     root: scene.state.root, git: scene.git,
     fetch: (channel) => fetchChannel(scene, channel),
@@ -129,17 +120,17 @@ function repoDeps(scene: FixtureScene): Pick<UpdateDeps, "root" | "git" | "fetch
  * @param scene the fixture, which keeps the note
  * @param name the release installed
  */
-const standInInstall = (scene: FixtureScene, name: string): Exec => (_file, _args, run) => {
+const standInInstall = (scene: FixtureScene, name: string): Exec => (_file, _arguments, run) => {
   scene.installs.push(name);
-  mkdirSync(join((run as { cwd: string }).cwd, "node_modules"), { recursive: true });
+  mkdirSync(join((run as RunDirectory).cwd, "node_modules"), { recursive: true });
 };
 
-function fetchChannel(scene: FixtureScene, channel: Parameters<UpdateDeps["fetch"]>[0]): void {
-  if (!existsSync(join(scene.tool, "repo.git", "HEAD"))) seedMirror(scene.tool, scene.remote.work, scene.world.exec);
+function fetchChannel(scene: FixtureScene, channel: Parameters<UpdateDependencies["fetch"]>[0]): void {
+  if (!existsSync(join(scene.tool, "repo.git", "HEAD"))) didSeedMirror(scene.tool, scene.remote.work, scene.world.exec);
   fetchMirror(scene.git, channel);
 }
 
-function ownDeps(scene: FixtureScene): Pick<UpdateDeps, "state" | "restart" | "liveRuns" | "startingRuns" | "restartsItself" | "pause" | "inUse" | "prune" | "migrate"> {
+function ownDependencies(scene: FixtureScene): Pick<UpdateDependencies, "state" | "restart" | "liveRuns" | "startingRuns" | "restartsItself" | "pause" | "inUse" | "prune" | "migrate"> {
   return {
     state: (name) => scene.stub.states[name] ?? "not-registered",
     restart: (name) => { scene.restarted.push(name); },
@@ -157,7 +148,7 @@ function notePause(state: FixtureState, ms: number): void {
   if (state.startingAfter !== undefined) Object.assign(state, { starting: state.startingAfter(state.pauses.length) });
 }
 
-function storeDeps(scene: FixtureScene): Pick<UpdateDeps, "drain" | "maxDeferHours" | "now" | "status" | "repair"> {
+function storeDependencies(scene: FixtureScene): Pick<UpdateDependencies, "drain" | "maxDeferHours" | "now" | "status" | "repair"> {
   return {
     drain: { read: (): Drain => readDrain(scene.drainFile), write: (record) => writeDrain(scene.drainFile, record), clear: () => clearDrain(scene.drainFile) },
     maxDeferHours: 2,
@@ -167,7 +158,7 @@ function storeDeps(scene: FixtureScene): Pick<UpdateDeps, "drain" | "maxDeferHou
   };
 }
 
-function reportDeps(scene: FixtureScene): Pick<UpdateDeps, "upkeep" | "conventions" | "herdr" | "hostInstall" | "hostCheckHistory" | "runsSlice" | "watchdog" | "listener" | "restarts" | "out"> {
+function reportDependencies(scene: FixtureScene): Pick<UpdateDependencies, "upkeep" | "conventions" | "herdr" | "hostInstall" | "hostCheckHistory" | "runsSlice" | "watchdog" | "listener" | "restarts" | "out"> {
   return {
     upkeep: () => [],
     conventions: () => ({ said: [], failed: [] }),
@@ -189,10 +180,10 @@ function reportDeps(scene: FixtureScene): Pick<UpdateDeps, "upkeep" | "conventio
 export function stubServices(home: string, states: Partial<Record<ServiceName, ServiceState>> = {}, platform: "linux" | "darwin" = "linux") {
   const files = new Map<string, string>([[join(home, ".atomaut", "host.json"), "{}"], ["/opt/bin/herdr", ""]]);
   const calls: string[] = [];
-  const services: ServiceDeps = {
+  const services: ServiceDependencies = {
     platform, env: { PATH: "/opt/bin:/usr/bin" }, home, uid: 1000, node: "/opt/node/bin/node", toolRoot: "/unset", commands: COMMANDS, user: "alice",
     exists: (path) => files.has(path), read: (path) => files.get(path) ?? null, write: (path, text) => { files.set(path, text); },
-    run: (file, args): RunResult => { calls.push([file, ...args].join(" ")); return { status: 0, stdout: "", stderr: "" }; },
+    run: (file, commandArguments): RunResult => { calls.push([file, ...commandArguments].join(" ")); return { status: 0, stdout: "", stderr: "" }; },
   };
   return { services, files, calls, states };
 }
@@ -203,7 +194,7 @@ export function stubServices(home: string, states: Partial<Record<ServiceName, S
 export function releaseRemote(world: ReleaseWorld) {
   const { root, work } = newRemote(world);
   let changelog = "# atomaut\n";
-  const release = (version: string, summary = "a fix", { shipsUiBuild = false, files = {} }: { shipsUiBuild?: boolean; files?: Readonly<Record<string, string>> } = {}) => {
+  const release = (version: string, { summary = "a fix", shipsUiBuild = false, files = {} }: ReleaseOptions = {}) => {
     writeRelease({ work, version, files, shipsUiBuild });
     changelog = nextChangelog({ work, previous: changelog, version, summary });
     world.commit(work, `v${version}`);
@@ -214,14 +205,14 @@ export function releaseRemote(world: ReleaseWorld) {
 }
 
 function newRemote(world: ReleaseWorld) {
-  const root = tmpDir("update-");
+  const root = temporaryDirectory("update-");
   const work = join(root, "remote");
   mkdirSync(work);
   world.init(work);
   return { root, work };
 }
 
-function writeRelease({ work, version, files, shipsUiBuild }: { work: string; version: string; files: Readonly<Record<string, string>>; shipsUiBuild: boolean }) {
+function writeRelease({ work, version, files, shipsUiBuild }: ReleaseWriting) {
   mkdirSync(join(work, "src"), { recursive: true });
   writeFiles(work, files);
   writeFileSync(join(work, "src", "bin.ts"), `// atomaut ${version}\n`);
@@ -235,8 +226,8 @@ function writeFiles(work: string, files: Readonly<Record<string, string>>) {
   }
 }
 
-function nextChangelog({ work, previous, version, summary }: { work: string; previous: string; version: string; summary: string }): string {
-  const text = previous.replace("# atomaut\n", `# atomaut\n\n## ${version}\n\n### Minor Changes\n\n- 1a2b3c4: ${summary}\n`);
+function nextChangelog({ work, previous, version, summary }: ChangelogEntry): string {
+  const text = previous.replace("# atomaut\n", () => `# atomaut\n\n## ${version}\n\n### Minor Changes\n\n- 1a2b3c4: ${summary}\n`);
   writeFileSync(join(work, "CHANGELOG.md"), text);
   return text;
 }

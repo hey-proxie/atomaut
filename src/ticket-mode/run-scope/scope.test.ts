@@ -3,7 +3,7 @@
 /** HEY-141: a run's pane is moved into a scope of its own, with what already runs under it; HEY-143: no scope has a memory cap */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { liftCapsArgs, paneIdsOf, raiseTree, runUnitName, scopeShell, shellPidOf, startScopeArgs } from "./scope.ts";
+import { liftCapsArguments, paneIdsOf, raiseTree, runUnitName, scopeShell, shellPidOf, startScopeArguments } from "./scope.ts";
 import { fakeHost, inHerdr, HERDR_CGROUP } from "./scope-fixture.ts";
 
 const RUN = { unit: "agent-org-run-HEY_141", at: 100, shellPid: 10 };
@@ -15,7 +15,7 @@ test("HEY-141: a run's unit name keeps its id in one part, with every other char
 });
 
 test("HEY-143: the scope is in the runs slice with no memory limit, outlives a killed process, and ends with herdr", () => {
-  assert.deepEqual(startScopeArgs(SCOPE, 10), [
+  assert.deepEqual(startScopeArguments(SCOPE, 10), [
     "--user", "call", "org.freedesktop.systemd1", "/org/freedesktop/systemd1", "org.freedesktop.systemd1.Manager", "StartTransientUnit", "ssa(sv)a(sa(sv))", SCOPE, "fail", "6",
     "PIDs", "au", "1", "10",
     "Slice", "s", "agent-org-runs.slice",
@@ -37,7 +37,7 @@ test("HEY-141: herdr's process-info names the pane's shell; anything else names 
 test("HEY-141: a shell is moved into its scope, and its score raised to 500", async () => {
   const host = fakeHost({ 10: inHerdr() });
   assert.equal(await scopeShell(host.seams, RUN), null);
-  assert.deepEqual(host.calls, [startScopeArgs(SCOPE, 10)]);
+  assert.deepEqual(host.calls, [startScopeArguments(SCOPE, 10)]);
   assert.ok(host.processes[10]!.cgroup.endsWith(`/agent-org-runs.slice/${SCOPE}`));
   assert.equal(host.processes[10]!.score, 500);
 });
@@ -62,16 +62,16 @@ test("HEY-141: a shell already in a run's scope gets no second one, and nothing 
   const cgroup = "/user.slice/agent-org-runs.slice/agent-org-run-HEY_141-7.scope";
   const host = fakeHost({ 10: { cgroup, score: 500, children: [11] }, 11: { cgroup, score: 500, children: [] } });
   assert.equal(await scopeShell(host.seams, RUN), null);
-  assert.deepEqual(host.calls, [liftCapsArgs("agent-org-run-HEY_141-7.scope")]);
+  assert.deepEqual(host.calls, [liftCapsArguments("agent-org-run-HEY_141-7.scope")]);
 });
 
 test("HEY-143: the lift takes both memory limits off the scope until the next boot", () => {
-  assert.deepEqual(liftCapsArgs(SCOPE).slice(5), ["SetUnitProperties", "sba(sv)", SCOPE, "true", "2", "MemoryMax", "t", "18446744073709551615", "MemorySwapMax", "t", "18446744073709551615"]);
+  assert.deepEqual(liftCapsArguments(SCOPE).slice(5), ["SetUnitProperties", "sba(sv)", SCOPE, "true", "2", "MemoryMax", "t", "18446744073709551615", "MemorySwapMax", "t", "18446744073709551615"]);
 });
 
 test("HEY-143: a cap that cannot be lifted is said, and what was left outside still joins the scope", async () => {
   const cgroup = "/user.slice/agent-org-runs.slice/agent-org-run-HEY_141-7.scope";
-  const host = fakeHost({ 10: { cgroup, score: 500, children: [11] }, 11: inHerdr() }, { refuse: (args) => (args.includes("SetUnitProperties") ? "Access denied" : undefined) });
+  const host = fakeHost({ 10: { cgroup, score: 500, children: [11] }, 11: inHerdr() }, { refuse: (commandArguments) => (commandArguments.includes("SetUnitProperties") ? "Access denied" : undefined) });
   assert.equal(await scopeShell(host.seams, RUN), "a memory cap of an earlier release may still be on the run's scope (Access denied)");
   assert.equal(host.processes[11]!.cgroup.endsWith("/agent-org-run-HEY_141-7.scope"), true);
 });
@@ -80,7 +80,7 @@ test("HEY-141: a capping cut short is finished: what still runs in herdr's cgrou
   const cgroup = "/user.slice/agent-org-runs.slice/agent-org-run-HEY_141-7.scope";
   const host = fakeHost({ 10: { cgroup, score: 500, children: [11] }, 11: inHerdr(12), 12: inHerdr() });
   assert.equal(await scopeShell(host.seams, RUN), null);
-  assert.deepEqual(host.calls.slice(1).map((args) => [args[5], args[7], args.at(-1)]), [["AttachProcessesToUnit", "agent-org-run-HEY_141-7.scope", "11"], ["AttachProcessesToUnit", "agent-org-run-HEY_141-7.scope", "12"]]);
+  assert.deepEqual(host.calls.slice(1).map((commandArguments) => [commandArguments[5], commandArguments[7], commandArguments.at(-1)]), [["AttachProcessesToUnit", "agent-org-run-HEY_141-7.scope", "11"], ["AttachProcessesToUnit", "agent-org-run-HEY_141-7.scope", "12"]]);
   assert.deepEqual([host.processes[11]!.score, host.processes[12]!.score], [500, 500]);
 });
 
@@ -111,11 +111,11 @@ test("HEY-141: a shell the manager never moves is not taken for scoped", async (
 });
 
 test("HEY-141: a process that cannot be attached is said; one that ended meanwhile is not", async () => {
-  const stuck = fakeHost({ 10: inHerdr(11), 11: inHerdr() }, { refuse: (args) => (args.includes("AttachProcessesToUnit") ? "Permission denied" : undefined) });
+  const stuck = fakeHost({ 10: inHerdr(11), 11: inHerdr() }, { refuse: (commandArguments) => (commandArguments.includes("AttachProcessesToUnit") ? "Permission denied" : undefined) });
   assert.equal(await scopeShell(stuck.seams, RUN), "a process of the run stayed outside its run scope (Permission denied), so it is not in a scope");
   const gone = fakeHost({ 10: inHerdr(11), 11: inHerdr() }, {
-    refuse: (args) => {
-      if (!args.includes("AttachProcessesToUnit")) return undefined;
+    refuse: (commandArguments) => {
+      if (!commandArguments.includes("AttachProcessesToUnit")) return undefined;
       delete gone.processes[11];
       return "No such process";
     },

@@ -8,14 +8,16 @@ import { test } from "node:test";
 import { B4_PR, B4_ROW, behind, MINUTE, resolve, T0 } from "./blocking-impact/blocking-impact-fixture.ts";
 import { buildReport } from "./org-retro/journal-stats-and-verdicts.ts";
 import { renderReport } from "./org-retro.ts";
-import { advance, BLOCKING_MIN_MINUTES, BLOCKING_MIN_ROWS, type BlockingRecord, heldRefOf, type Holding, holdingsOf, type Incident, MAX_TICK_GAP_MS, resolverOf, rowComment, type Shelved, topBlocker, wakeOrder, wakeText } from "./blocking-impact.ts";
+import { advance, BLOCKING_MIN_MINUTES, BLOCKING_MIN_ROWS, heldRefOf, holdingsOf, type Incident, MAX_TICK_GAP_MS, resolverOf, rowComment, type Shelved, topBlocker, wakeOrder, wakeText } from "./blocking-impact.ts";
+import type { BlockingRecord } from "./index.types.ts";
+import type { ClosingPr, RunOutcome, SessionHolder, TickHoldings } from "./blocking-impact.types.ts";
 
 /**
  * Run one tick a minute for `minutes` minutes from `T0` over the same blocked list, collecting every incident.
  * @param blocked the shelved rows, the same at every tick
  * @param minutes how many minutes of ticks to run
  */
-function runFor(blocked: Shelved[], minutes: number): { record: BlockingRecord | null; incidents: Incident[] } {
+function runFor(blocked: Shelved[], minutes: number): RunOutcome {
   let record: BlockingRecord | null = null;
   const incidents: Incident[] = [];
   const { holdings } = holdingsOf(blocked, resolve);
@@ -25,7 +27,7 @@ function runFor(blocked: Shelved[], minutes: number): { record: BlockingRecord |
   return { record, incidents };
 }
 
-function advanceCollectingIncidents(record: BlockingRecord | null, tick: { now: number; holdings: Map<string, Holding> }, incidents: Incident[]): BlockingRecord {
+function advanceCollectingIncidents(record: BlockingRecord | null, tick: TickHoldings, incidents: Incident[]): BlockingRecord {
   const step = advance(record, tick);
   incidents.push(...step.incidents);
   return step.record;
@@ -59,11 +61,7 @@ test("an episode that ended and began again is a second incident", () => {
   let record: BlockingRecord | null = null;
   const incidents: Incident[] = [];
   const ticks = [...Array.from({ length: 36 }, () => holdings), quiet, ...Array.from({ length: 36 }, () => holdings)];
-  ticks.forEach((held, index) => {
-    const step = advance(record, { now: T0 + index * MINUTE, holdings: held });
-    record = step.record;
-    incidents.push(...step.incidents);
-  });
+  for (const [index, held] of ticks.entries()) record = advanceCollectingIncidents(record, { now: T0 + index * MINUTE, holdings: held }, incidents);
   assert.equal(incidents.length, 2);
   assert.notEqual(incidents[0].since, incidents[1].since, "the second episode has its own start");
 });
@@ -88,13 +86,14 @@ test("holdings are per holder, and a pull request is resolved to its holder too"
 test("a shelving that names no holder is not counted, and one naming a holder nobody knows is counted as unattributed", () => {
   const blocked: Shelved[] = [{ number: 1, reason: "has no `## Open-check` -- `row-claim` refuses it" }, { number: 2, reason: B4_ROW(999) }, { number: 3, reason: B4_ROW(100) }];
   const { holdings, unattributed } = holdingsOf(blocked, resolve);
-  assert.deepEqual([...holdings.keys()], ["worker-a"]);
+  assert.deepEqual(holdings.keys().toArray(), ["worker-a"]);
   assert.equal(unattributed, 1, "the template gap is nobody's; the unknown holder is shown, not dropped");
 });
 
+const sessionOf = (item: SessionHolder): string | null => item.session ?? null;
+const closesOf = (pr: ClosingPr): number[] => pr.closes ?? [];
+
 test("the resolver places a claimed row by its own label, a pull request by its label and Closes, and nothing else", () => {
-  const sessionOf = (item: { session?: string }) => item.session ?? null;
-  const closesOf = (pr: { closes?: number[] }) => pr.closes ?? [];
   const resolveOpen = resolverOf({
     rows: [{ number: 100, session: "worker-a" }, { number: 101 }] as any, sessionOf, closesOf,
     prs: [{ number: 300, session: "worker-a", closes: [100] }, { number: 301, session: "worker-c" }, { number: 12, repo: "a11ign/agent-org", session: "worker-d", closes: [4602] }] as any,

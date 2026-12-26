@@ -7,6 +7,7 @@ import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { homeProjectDeclaration } from "../../project/project-config.ts";
 import { ENV_ASSIGNMENT, SUITE_SCRIPTS } from "../command-classes-and-declarations.ts";
+import type { CommandTable, ErrorWithCode } from "./script-entries-and-command-table.types.ts";
 
 /**
  * Every `pnpm run <script>` named, whatever the script, unlike `SUITE_COMMAND` which knows only the four suite names. A script
@@ -16,11 +17,6 @@ import { ENV_ASSIGNMENT, SUITE_SCRIPTS } from "../command-classes-and-declaratio
 const PACKAGE_SCRIPT_RUN = /(?:^|&&|\|\||;)\s*p?npm\s+run\s+([\w:-]+)(?![:\w-])/g;
 
 const SCRIPT_FILE = /\.[cm]?[jt]sx?$/;
-
-/**
- * A command name -> the program under the tool's `src/` that runs it: `src/commands.ts`'s `COMMANDS` (#3068).
- */
-export type CommandTable = Record<string, string>;
 
 /**
  * The tool's own `src/`, where the table's programs live. It is taken from where this module runs, not read from any declaration.
@@ -41,8 +37,8 @@ export function operationalScriptEntries(command: string, commands: CommandTable
   const manifest = readableScripts();
   if (manifest === null) return [];
   const { scripts } = manifest;
-  const names = [...command.trim().matchAll(PACKAGE_SCRIPT_RUN)].map((match) => match[1])
-    .filter((name) => !SUITE_SCRIPTS.includes(name));
+  const names = command.trim().matchAll(PACKAGE_SCRIPT_RUN).map((match) => match[1])
+    .filter((name) => !SUITE_SCRIPTS.includes(name)).toArray();
   return [...new Set(names)]
     .map((name) => (typeof scripts[name] === "string" ? singleNodeInvocation(scripts[name], commands) : null))
     .filter((entry) => entry !== null);
@@ -83,8 +79,8 @@ export function singleNodeInvocation(scriptBody: string, commands: CommandTable 
 function programFile(program: unknown): string | null {
   if (typeof program !== "string" || !SCRIPT_FILE.test(program)) return null;
   const file = resolve(TOOL_SRC, program);
-  const fromSrc = relative(TOOL_SRC, file);
-  return fromSrc === ".." || fromSrc.startsWith(`..${sep}`) || isAbsolute(fromSrc) ? null : file;
+  const fromSource = relative(TOOL_SRC, file);
+  return fromSource === ".." || fromSource.startsWith(`..${sep}`) || isAbsolute(fromSource) ? null : file;
 }
 
 /**
@@ -108,14 +104,14 @@ export function commandTable(): CommandTable | null {
 function requireCommandsModule() {
   try {
     return { loaded: createRequire(import.meta.url)("../../commands.ts") };
-  } catch (cause) {
-    if (isCommandsModuleAbsent(cause)) return null;
-    throw cause;
+  } catch (error) {
+    if (isCommandsModuleAbsent(error)) return null;
+    throw error;
   }
 }
 
 function isCommandsModuleAbsent(cause: unknown): boolean {
-  return (cause as { code?: string; }).code === "MODULE_NOT_FOUND" && String((cause as Error).message).includes("commands.ts");
+  return (cause as ErrorWithCode).code === "MODULE_NOT_FOUND" && String((cause as Error).message).includes("commands.ts");
 }
 
 /**
@@ -123,9 +119,14 @@ function isCommandsModuleAbsent(cause: unknown): boolean {
  * else null. A flag where the command should be is no command.
  */
 export function agentOrgCommand(tokens: string[]): string | null {
-  const at = tokens[0] === "atomaut" ? 0
-    : tokens[0] === "npx" && tokens[1] === "atomaut" ? 1
-      : tokens[0] === "pnpm" && tokens[1] === "exec" && tokens[2] === "atomaut" ? 2 : -1;
+  const at = commandPositionOf(tokens);
   const command = tokens[at + 1];
   return at === -1 || command === undefined || command.startsWith("-") ? null : command;
+}
+
+/** Where the tool's own name sits in `tokens`: 0 for `atomaut`, 1 after the runner word, 2 after the runner's `exec`, and -1 when it is not run. */
+function commandPositionOf(tokens: string[]): number {
+  if (tokens[0] === "atomaut") return 0;
+  if (tokens[0] === "npx" && tokens[1] === "atomaut") return 1;
+  return tokens[0] === "pnpm" && tokens[1] === "exec" && tokens[2] === "atomaut" ? 2 : -1;
 }

@@ -26,8 +26,9 @@ test("A11-397: a pull request that only the reviewer approved at its head, remov
   noRound(run);
 });
 
+const read = (over: Partial<PullFeedback>) => feedback(removedFrom(removal(0)), { approvedAtHead: false, verdictAtHead: "approved", reviewDecision: "approved", ...over });
+
 test("A11-397: a pull request the queue removed is armed again on the reviewer's verdict only while GitHub's decision does not ask for changes", async () => {
-  const read = (over: Partial<PullFeedback>) => feedback(removedFrom(removal(0)), { approvedAtHead: false, verdictAtHead: "approved", reviewDecision: "approved", ...over });
   const lostRun = { logs: { [MIDDLEWARE]: ETARGET }, runs: [lost()] };
   const approved = world(lostRun);
   const answer = await answerQueue(approved.ctx, entryWith(), [{ url: URL, read: read({}) }]);
@@ -37,7 +38,8 @@ test("A11-397: a pull request the queue removed is armed again on the reviewer's
   assert.deepEqual([refused.heads[URL]?.step, changes.host.stackMerges.requests], ["named", []], "GitHub asks for changes, whatever the verdict says");
   assert.match(refused.heads[URL]?.note ?? "", /not armed again: it is not approved at this head$/);
   const none = world(lostRun);
-  assert.deepEqual([(await answerQueue(none.ctx, entryWith(), [{ url: URL, read: read({ verdictAtHead: null }) }])).heads[URL]?.step, none.host.stackMerges.requests], ["named", []], "no verdict at the head, and no approval by anyone else");
+  const noneAnswer = await answerQueue(none.ctx, entryWith(), [{ url: URL, read: read({ verdictAtHead: null }) }]);
+  assert.deepEqual([noneAnswer.heads[URL]?.step, none.host.stackMerges.requests], ["named", []], "no verdict at the head, and no approval by anyone else");
   const older = world(lostRun);
   const person = await answerQueue(older.ctx, entryWith(), [{ url: URL, read: read({ approvedAtHead: true, verdictAtHead: undefined }) }]);
   assert.deepEqual([person.heads[URL]?.step, older.host.stackMerges.requests], ["rearmed", [ARMED]], "a host that says no verdict still has a person's approval counted");

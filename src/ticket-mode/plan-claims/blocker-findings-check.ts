@@ -1,9 +1,7 @@
 // @ts-check
 /** This file reads no file: texts in, texts out. */
 import { FINDINGS_HEADING, findingsSection, unnamedIn } from "./plan-stamp.ts";
-
-/** What a plan misses of the pull requests it was given: those it does not name, and whether it has the section at all. */
-export type FindingsMiss = Readonly<{ missing: readonly string[]; noSection: boolean }>;
+import type { FindingsGiven, FindingsMiss, GivenRowCandidate, MissedTicket, RetriedFile } from "./blocker-findings-check.types.ts";
 
 /**
  * What the plan files (the texts of every `.md` file in the plan's folder) miss of `given`, the pull requests whose findings the planner was given, or null when nothing is missing. A plan given none is
@@ -14,7 +12,7 @@ export type FindingsMiss = Readonly<{ missing: readonly string[]; noSection: boo
  */
 export function findingsMiss(plans: readonly string[], given: readonly string[]): FindingsMiss | null {
   if (given.length === 0) return null;
-  if (!plans.some((plan) => findingsSection(plan) !== null)) return { missing: given, noSection: true };
+  if (plans.every((plan) => findingsSection(plan) === null)) return { missing: given, noSection: true };
   const missing = given.filter((url) => plans.every((plan) => unnamedIn(plan, [url]).length > 0));
   return missing.length === 0 ? null : { missing, noSection: false };
 }
@@ -44,7 +42,7 @@ const bullet = (url: string): string => `- ${url}: <how this pull request's find
  * @param misses the tickets that missed, each with its key, its plan's folder and the addresses it misses
  * @param outcome the path of the outcome file the planner writes again
  */
-export function retryAsk(misses: readonly Readonly<{ key: string; planDir: string; missing: readonly string[] }>[], outcome: string): string {
+export function retryAsk(misses: readonly MissedTicket[], outcome: string): string {
   const where = misses.map(({ key, planDir, missing }) => `${key} (plan in ${planDir}) misses ${missing.join(", ")}`).join("; ");
   const forms = misses.map(({ key, missing }) => `${misses.length === 1 ? "" : `For ${key}:\n`}${lineForm(missing)}`).join("\n\n");
   return `the plan's "${FINDINGS_HEADING}" section is missing a blocker pull request: ${where}. Add one line for each, written exactly as shown (the address as given, then how its findings apply to the ticket or why they do not), under a `
@@ -56,17 +54,11 @@ export function lineForm(urls: readonly string[]): string {
   return `\`\`\`markdown\n${FINDINGS_HEADING}\n\n${urls.map(bullet).join("\n")}\n\`\`\``;
 }
 
-/** The pull requests of each ticket a planning run was given the findings of, as `findings-given.json` holds them: the ticket, the folder its plan files go in, and the addresses. */
-export type FindingsGiven = readonly Readonly<{ key: string; planDir: string; urls: readonly string[] }>[];
-
-/** What the hook recorded when it asked for the one automatic retry (`findings-retried.json`): when, and the addresses each ticket was asked for. */
-export type FindingsRetried = Readonly<{ at: number; missing: Readonly<Record<string, readonly string[]>> }>;
-
 const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === "string");
 
 const givenRowsOf = (parsed: unknown): FindingsGiven | null => {
   if (!Array.isArray(parsed)) return null;
-  const rows = parsed.map((row: { key?: unknown; planDir?: unknown; urls?: unknown } | null) => (typeof row?.key === "string" && typeof row.planDir === "string" && isStrings(row.urls)
+  const rows = parsed.map((row: GivenRowCandidate) => (typeof row?.key === "string" && typeof row.planDir === "string" && isStrings(row.urls)
     ? { key: row.key, planDir: row.planDir, urls: row.urls } : null));
   return rows.every((row) => row !== null) ? rows : null;
 };
@@ -89,7 +81,7 @@ export function parseFindingsGiven(text: string): FindingsGiven | null {
  */
 export function retriedUrls(text: string): Readonly<Record<string, readonly string[]>> {
   try {
-    const { missing } = JSON.parse(text) as { missing?: Record<string, unknown> | null };
+    const { missing = {} } = JSON.parse(text) as RetriedFile;
     return Object.fromEntries(Object.entries(missing ?? {}).filter((pair): pair is [string, string[]] => isStrings(pair[1])));
   } catch {
     return {};

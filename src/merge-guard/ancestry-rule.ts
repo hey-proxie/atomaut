@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // @ts-check
 /**
  * Says the head lacks main's tip when the count of commits main has that it does not is above zero.

@@ -15,17 +15,20 @@ import { host, HIT, storedThenAged, verdictOf, writeGeneration, type Host } from
 const DIGEST_ARGV = 1;
 const DIGEST_KEY = 2;
 
+const stored = async (sandbox: Host) => {
+  writeGeneration({ rc: sandbox.rc, slug: "a11ign_agent-org", counter: 1, verifiedSecondsAgo: 5 });
+  await sandbox.call({ A11Y_TICK_SNAPSHOT: "1", GH_REPO: "a11ign/agent-org" }, "pr", "list", "--json", "number");
+  sandbox.age(120);
+};
+
 test("#4148: the TICK's snapshot: an old entry is served to a tick process while the generation holds, and never to a session", async () => {
-  const stored = async (sandbox: Host) => {
-    writeGeneration({ rc: sandbox.rc, slug: "a11ign_agent-org", counter: 1, verifiedSecondsAgo: 5 });
-    await sandbox.call({ A11Y_TICK_SNAPSHOT: "1", GH_REPO: "a11ign/agent-org" }, "pr", "list", "--json", "number");
-    sandbox.age(120);
-  };
   const session = host();
   const tick = host();
   await Promise.all([stored(session), stored(tick)]);
-  assert.equal((await session.call({ GH_REPO: "a11ign/agent-org" }, "pr", "list", "--json", "number")).stdout, `${HIT}2\n`, "a SESSION (no A11Y_TICK_SNAPSHOT) is read afresh");
-  assert.equal((await tick.call({ A11Y_TICK_SNAPSHOT: "1", GH_REPO: "a11ign/agent-org" }, "pr", "list", "--json", "number")).stdout, `${HIT}1\n`, "the tick's own process is served the 120 s old entry");
+  const sessionRead = await session.call({ GH_REPO: "a11ign/agent-org" }, "pr", "list", "--json", "number");
+  assert.equal(sessionRead.stdout, `${HIT}2\n`, "a SESSION (no A11Y_TICK_SNAPSHOT) is read afresh");
+  const tickRead = await tick.call({ A11Y_TICK_SNAPSHOT: "1", GH_REPO: "a11ign/agent-org" }, "pr", "list", "--json", "number");
+  assert.equal(tickRead.stdout, `${HIT}1\n`, "the tick's own process is served the 120 s old entry");
   assert.equal(tick.calls().length, 1);
 });
 
@@ -33,18 +36,22 @@ test("#4148: the generation decides: unchanged is served, moved is read again, a
   const sandbox = host();
   const tick = { A11Y_TICK_SNAPSHOT: "1", GH_REPO: "a11ign/agent-org" };
   await storedThenAged(sandbox, tick, 1);
-  assert.equal((await sandbox.call(tick, "pr", "list")).stdout, `${HIT}1\n`, "generation 1 still, verified 5 s ago: the entry from 200 s ago is served");
+  const stillStored = await sandbox.call(tick, "pr", "list");
+  assert.equal(stillStored.stdout, `${HIT}1\n`, "generation 1 still, verified 5 s ago: the entry from 200 s ago is served");
   assert.equal(sandbox.calls().length, 1);
   sandbox.age(200);
   writeGeneration({ rc: sandbox.rc, slug: "a11ign_agent-org", counter: 2, verifiedSecondsAgo: 5 });
-  assert.equal((await sandbox.call(tick, "pr", "list")).stdout, `${HIT}2\n`, "the repository CHANGED (generation 2): read again");
+  const changed = await sandbox.call(tick, "pr", "list");
+  assert.equal(changed.stdout, `${HIT}2\n`, "the repository CHANGED (generation 2): read again");
   sandbox.age(200);
   writeGeneration({ rc: sandbox.rc, slug: "a11ign_agent-org", counter: 2, verifiedSecondsAgo: 400 });
-  assert.equal((await sandbox.call(tick, "pr", "list")).stdout, `${HIT}3\n`, "generation 2 but last verified 400 s ago: a tick that stopped refreshing is not believed");
+  const unverified = await sandbox.call(tick, "pr", "list");
+  assert.equal(unverified.stdout, `${HIT}3\n`, "generation 2 but last verified 400 s ago: a tick that stopped refreshing is not believed");
   const other = host();
   await other.call({ ...tick, GH_REPO: "a11ign/lab" }, "pr", "list");
   other.age(200);
-  assert.equal((await other.call({ ...tick, GH_REPO: "a11ign/lab" }, "pr", "list")).stdout, `${HIT}2\n`, "no generation file for the repository: no snapshot, only the 20 s");
+  const otherRead = await other.call({ ...tick, GH_REPO: "a11ign/lab" }, "pr", "list");
+  assert.equal(otherRead.stdout, `${HIT}2\n`, "no generation file for the repository: no snapshot, only the 20 s");
 });
 
 test("agent-org#742: the ledger's last field is the cache verdict: miss-absent, hit-ttl, then miss-generation-moved, and `-` for a call the cache never looked at", async () => {
@@ -56,7 +63,7 @@ test("agent-org#742: the ledger's last field is the cache verdict: miss-absent, 
   const [first, second, write] = verdictOf(sandbox);
   assert.match(first, /^miss-absent:[0-9a-f]{8}:[0-9a-f]{8}:default$/, "POSITIVE CONTROL: a read the cache looked at carries a verdict");
   assert.match(second, /^hit-ttl:/, "the identical read inside N seconds is a hit, and says which kind");
-  assert.equal(second.split(":")[DIGEST_ARGV], first.split(":")[DIGEST_ARGV], "the same question has the same argument digest");
+  assert.equal(second.split(":", 2)[DIGEST_ARGV], first.split(":", 2)[DIGEST_ARGV], "the same question has the same argument digest");
   assert.equal(write, "-", "a write is not a read the cache looked at");
   const movedSandbox = host();
   await storedThenAged(movedSandbox, tick, 2);

@@ -6,21 +6,28 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { appendEvents, appendToStore, costOf, eventsForRow, eventsOfTranscript, openStore, readStore, readStoreLight, subjectOf } from "./store.ts";
 import { NOT_HELD, render, waterfallsOf } from "./trace.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { LEDGER, ROW_REPO, WORKER, at, block, orchestrator, read, readPm, turns, usage, wake } from "./trace-fixture.ts";
+import type { GithubExtra, IdentifiedEvent, LeadTurn, WakeTurn } from "./trace.types.ts";
 
 const worker = () => read(WORKER, "w.jsonl");
 
-const followUp = (timestamp: string, session: string, body = "a follow-up order.") => JSON.stringify({
-  type: "user", timestamp, message: { role: "user", content: `\n\n<pasted_content id="2">\n[order:wake:${session}:${at(timestamp)} session:${session} cause:blocker-cleared]\n\n${body}\n</pasted_content>` },
+const followUp = (timestamp: string, session: string) => JSON.stringify({
+  type: "user", timestamp, message: { role: "user", content: `\n\n<pasted_content id="2">\n[order:wake:${session}:${at(timestamp)} session:${session} cause:blocker-cleared]\n\na follow-up order.\n</pasted_content>` },
 });
 
 const nameless = (timestamp: string) => JSON.stringify({ type: "user", timestamp, message: { role: "user", content: '\n\n<pasted_content id="3">\nan order that names nobody.\n</pasted_content>' } });
 
 const NAMING_BLOCK = block({ timestamp: "2026-10-04T10:00:04.000Z", id: "msg_n", model: "claude-sonnet-5-5", tokens: usage({ input: 2, output: 20, read: 6448, write1h: 20554 }) });
 
+/**
+ * The session a transcript is named for, as the reader names it.
+ * @param text the transcript's text
+ * @param file the transcript's file name
+ */
+const sessionOfText = (text: string, file: string) => read(text, file).session;
+
 test("#4083 NAMING: a transcript whose only wake is a follow-up header belongs to that session, as one on the old phrase does; one with neither is unnamed", () => {
-  const sessionOfText = (text: string, file: string) => read(text, file).session;
   assert.equal(sessionOfText([followUp("2026-10-04T10:00:00.000Z", "worker-9001"), NAMING_BLOCK].join("\n"), "f.jsonl"), "worker-9001", "the new header");
   assert.equal(sessionOfText([wake("2026-10-04T10:00:00.000Z", "worker-9001"), NAMING_BLOCK].join("\n"), "o.jsonl"), "worker-9001", "CONTROL: the old phrase");
   assert.equal(sessionOfText([nameless("2026-10-04T10:00:00.000Z"), NAMING_BLOCK].join("\n"), "n.jsonl"), "unnamed:n.jsonl", "CONTROL: neither form");
@@ -40,12 +47,12 @@ test("TRANSCRIPT ID (#3589): a turn carries the file name of its transcript with
 test("TURNS: one per message id, from its LAST block (a transcript writes a message once per block)", () => {
   const found = turns(worker().events);
   assert.equal(found.length, 3, "3 message ids, not 6 assistant records");
-  const first = found.find((turn: { id: string; }) => turn.id === "turn:msg_1");
+  const first = found.find((turn: IdentifiedEvent) => turn.id === "turn:msg_1");
   assert.equal(first?.tokens?.output, 246, "the final block's output_tokens, not the first's 20");
   assert.equal(first?.wallClockMs, 8000, "from the order at :00 to the last block at :08");
-  assert.equal(found.find((turn: { id: string; }) => turn.id === "turn:msg_2")?.wallClockMs, 10000, "from the tool result at :20 to the block at :30");
+  assert.equal(found.find((turn: IdentifiedEvent) => turn.id === "turn:msg_2")?.wallClockMs, 10000, "from the tool result at :20 to the block at :30");
   assert.equal(first?.costUsd, costOf("claude-sonnet-5-5", first.tokens));
-  assert.equal(found.find((turn: { id: string; }) => turn.id === "turn:msg_3")?.costUsd, null);
+  assert.equal(found.find((turn: IdentifiedEvent) => turn.id === "turn:msg_3")?.costUsd, null);
 });
 
 /**
@@ -74,10 +81,10 @@ const LONG_TOOL = [
 test("TOOL TIME (#3669): a message that follows a 6-minute tool call carries it as `toolMs`, and its `wallClockMs` is only the model's own seconds", () => {
   const found = turns(read(LONG_TOOL.join("\n"), "t.jsonl").events);
   assert.equal(found.length, 2, "POSITIVE CONTROL: both messages are turns");
-  const after = found.find((turn: { id: string; }) => turn.id === "turn:msg_t2");
+  const after = found.find((turn: IdentifiedEvent) => turn.id === "turn:msg_t2");
   assert.equal(after?.toolMs, 6 * 60 * 1000, "from the call's last block at 10:00:05 to its result at 10:06:05");
   assert.equal(after?.wallClockMs, 5000, "from the attachment at 10:06:07 to the block at 10:06:12: `store.ts` once said this included the tool, and it does not");
-  assert.equal(found.find((turn: { id: string; }) => turn.id === "turn:msg_t1")?.toolMs, null, "it follows an order, not a tool call: null, never 0");
+  assert.equal(found.find((turn: IdentifiedEvent) => turn.id === "turn:msg_t1")?.toolMs, null, "it follows an order, not a tool call: null, never 0");
 });
 
 test("TOOL TIME (#3669): a read that resumes between the call and its result still measures it, from the carried time of the last record", () => {
@@ -86,7 +93,7 @@ test("TOOL TIME (#3669): a read that resumes between the call and its result sti
   const first = eventsOfTranscript({ text: head, file: "t.jsonl", ledger: LEDGER, rowRepo: ROW_REPO });
   const resumed = eventsOfTranscript({ text: LONG_TOOL.slice(2).join("\n"), file: "t.jsonl", ledger: LEDGER, rowRepo: ROW_REPO, carry: first.carry });
   assert.equal(turns(resumed.events).length, 1, "POSITIVE CONTROL: the second read holds the message after the call");
-  assert.equal(whole.find((turn: { id: string; }) => turn.id === "turn:msg_t2")?.toolMs, 6 * 60 * 1000, "POSITIVE CONTROL: a whole read measures it, so equality below is not null equal to null");
+  assert.equal(whole.find((turn: IdentifiedEvent) => turn.id === "turn:msg_t2")?.toolMs, 6 * 60 * 1000, "POSITIVE CONTROL: a whole read measures it, so equality below is not null equal to null");
   assert.equal(turns(resumed.events)[0].toolMs, 6 * 60 * 1000);
   const cold = eventsOfTranscript({ text: LONG_TOOL.slice(2).join("\n"), file: "t.jsonl", ledger: LEDGER, rowRepo: ROW_REPO });
   assert.equal(turns(cold.events)[0].toolMs, null, "with nothing carried nobody can say when the call began: null, never a guess");
@@ -94,9 +101,11 @@ test("TOOL TIME (#3669): a read that resumes between the call and its result sti
 
 test("TOOL TIME (#3669): an order or a prompt between two messages means no tool ran before the second, whatever the gap", () => {
   const afterOrder = [LONG_TOOL[1], wake("2026-10-04T10:30:00.000Z", "worker-9001", "a second order."), block({ timestamp: "2026-10-04T10:30:09.000Z", id: "msg_t3", model: "claude-sonnet-5-5", tokens: usage({ input: 2, output: 40, read: 200, write1h: 0 }) })];
-  assert.equal(turns(read(afterOrder.join("\n"), "t2.jsonl").events).find((turn: { id: string; }) => turn.id === "turn:msg_t3")?.toolMs, null);
+  const afterReading = read(afterOrder.join("\n"), "t2.jsonl");
+  assert.equal(turns(afterReading.events).find((turn: IdentifiedEvent) => turn.id === "turn:msg_t3")?.toolMs, null);
   const promptAfterResult = [...LONG_TOOL.slice(0, 3), wake("2026-10-04T10:30:00.000Z", "worker-9001", "typed after the result."), block({ timestamp: "2026-10-04T10:30:09.000Z", id: "msg_t3", model: "claude-sonnet-5-5", tokens: usage({ input: 2, output: 40, read: 200, write1h: 0 }) })];
-  assert.equal(turns(read(promptAfterResult.join("\n"), "t3.jsonl").events).find((turn: { id: string; }) => turn.id === "turn:msg_t3")?.toolMs, null, "the gap before the message is the prompt's wait, not the tool's, even with a result before it");
+  const promptReading = read(promptAfterResult.join("\n"), "t3.jsonl");
+  assert.equal(turns(promptReading.events).find((turn: IdentifiedEvent) => turn.id === "turn:msg_t3")?.toolMs, null, "the gap before the message is the prompt's wait, not the tool's, even with a result before it");
 });
 
 test("WAKES: the ledger line pairs with the delivery, names the row, and its typing lag is measured", () => {
@@ -111,12 +120,12 @@ test("WAKES: the ledger line pairs with the delivery, names the row, and its typ
 
 test("ATTRIBUTION: a turn belongs to the wake before it; the compaction too; a standing lead's turn is keyed by the order's pull request", () => {
   const events = worker().events;
-  assert.deepEqual(turns(events).map((turn: { id: any; wakeId: string; }) => [turn.id, turn.wakeId === `wake:worker-9001:${at("2026-10-04T11:00:00Z")}` ? "second" : "first"]),
+  assert.deepEqual(turns(events).map((turn: WakeTurn) => [turn.id, turn.wakeId === `wake:worker-9001:${at("2026-10-04T11:00:00Z")}` ? "second" : "first"]),
     [["turn:msg_1", "first"], ["turn:msg_2", "first"], ["turn:msg_3", "second"]]);
   const compaction = events.find((event) => event.kind === "compaction");
   assert.equal(compaction?.row, 9001);
   const lead = turns(orchestrator().events);
-  assert.deepEqual(lead.map((turn: { row: any; pr: any; cause: any; }) => [turn.row, turn.pr, turn.cause]), [[null, 9100, "draft-convinced-not-ready"], [9050, null, "ready-row-unclaimed"]]);
+  assert.deepEqual(lead.map((turn: LeadTurn) => [turn.row, turn.pr, turn.cause]), [[null, 9100, "draft-convinced-not-ready"], [9050, null, "ready-row-unclaimed"]]);
 });
 
 test("SUBJECT: what a cause key names, and the cases it must NOT guess", () => {
@@ -134,7 +143,7 @@ test("SUBJECT: what a cause key names, and the cases it must NOT guess", () => {
 });
 
 test("STORE: append-only and idempotent; a second ingest adds nothing and rewrites nothing", () => {
-  const path = join(tmpDir("trace-"), "events.ndjson");
+  const path = join(temporaryDirectory("trace-"), "events.ndjson");
   const all = [...worker().events, ...orchestrator().events];
   const first = appendEvents(path, all);
   assert.deepEqual(first, { added: all.length, superseded: 0, skipped: 0 });
@@ -153,7 +162,7 @@ test("ROW: a row's trace holds its own events and those of the pull requests tha
   const withPull = eventsForRow(all, { rows: [9001], prs: [9100] });
   assert.ok(withPull.some((event) => event.session === "orchestrator" && event.pr === 9100));
   assert.equal(withPull.some((event) => event.row === 9050), false, "the other order of the same seat is another row's");
-  assert.deepEqual(withPull.map((event) => event.at), [...withPull.map((event) => event.at)].sort((a, b) => a - b));
+  assert.deepEqual(withPull.map((event) => event.at), [...withPull.map((event) => event.at)].toSorted((a, b) => a - b));
   const keyed = { id: "wake:reviewer-agent-org-9100:1", kind: "wake", source: "wake-ledger", at: 1, session: "reviewer-agent-org-9100", row: null, pr: 9100, repo: "agent-org" };
   assert.equal(eventsForRow([...all, keyed], { rows: [9001], prs: [9100] }).includes(keyed), false, "agent-org#9100 is not a11ign#9100");
 });
@@ -169,13 +178,20 @@ test("REPORT: events in order with tokens and wall-clock, a priced total that ex
   assert.ok(text.includes(NOT_HELD));
 });
 
+/**
+ * A GitHub event of a test on pull request 9100, at `iso`, with the fields it adds.
+ * @param kind the event's kind
+ * @param iso when it happened
+ * @param extra the fields it adds
+ */
+const ghEvent = (kind: string, iso: string, extra: GithubExtra | undefined) => ({ id: `gh:${kind}:${iso}`, kind, source: "github", session: "github", at: at(iso), row: null, pr: 9100, repo: null, cause: null, causeKey: null,
+  wakeId: null, actor: "a11ign-bot", ...extra });
+
 test("REPORT: GitHub events print between the turns, the footer says how many calls were made, and NOT_HELD no longer lists GitHub", () => {
-  const github = (kind: string, iso: string, extra: { state?: string; headSha?: string; outcome?: string; }|undefined) => ({ id: `gh:${kind}:${iso}`, kind, source: "github", session: "github", at: at(iso), row: null, pr: 9100, repo: null, cause: null, causeKey: null,
-    wakeId: null, actor: "a11ign-bot", ...extra });
   const events = [...eventsForRow([...worker().events, ...orchestrator().events], { rows: [9001], prs: [9100] }),
-    github("reviewed", "2026-10-04T10:35:00Z", { state: "APPROVED", headSha: "0fde4737ea065e2d794cfab07b39373e715fede4" }),
-    github("added_to_merge_queue", "2026-10-04T10:36:00Z"), github("removed_from_merge_queue", "2026-10-04T10:46:00Z", { outcome: "unmerged" })]
-    .sort((a, b) => a.at - b.at);
+    ghEvent("reviewed", "2026-10-04T10:35:00Z", { state: "APPROVED", headSha: "0fde4737ea065e2d794cfab07b39373e715fede4" }),
+    ghEvent("added_to_merge_queue", "2026-10-04T10:36:00Z"), ghEvent("removed_from_merge_queue", "2026-10-04T10:46:00Z", { outcome: "unmerged" })]
+    .toSorted((a, b) => a.at - b.at);
   const text = render({ number: 9001, rows: [9001], prs: [9100], events, github: { calls: 6, read: 3, added: 3 } });
   assert.match(text, /10:35:00 +github +REVIEW +APPROVED by a11ign-bot at head 0fde473/);
   assert.match(text, /QUEUED +by a11ign-bot/);
@@ -212,7 +228,7 @@ test("WATERFALL (#3511): the report prints the eight phases above the events, on
 });
 
 test("STORE: a corrected copy of an event REPLACES the stored one on disk; an identical copy adds nothing; readStore returns the corrected one (agent-org#475)", () => {
-  const path = join(tmpDir("trace-supersede-"), "events.ndjson");
+  const path = join(temporaryDirectory("trace-supersede-"), "events.ndjson");
   const before = readPm().events.find((event) => event.id === "turn:pm_1");
   const stale = { ...before, rows: undefined, touchedRows: undefined, row: null };
   const store = openStore(path);
@@ -228,7 +244,7 @@ test("STORE: a corrected copy of an event REPLACES the stored one on disk; an id
 });
 
 test("STORE: the light read parses every line but the `gh_call` ones, which it holds by id only (A11-514)", () => {
-  const path = join(tmpDir("trace-light-"), "events.ndjson");
+  const path = join(temporaryDirectory("trace-light-"), "events.ndjson");
   const call = { id: "gh-call:aa:0", kind: "gh_call", source: "gh-ledger", at: 1, account: "app:workers", keyedBy: null };
   const reordered = { kind: "gh_call", id: "gh-call:aa:1", source: "gh-ledger", at: 2 };
   const turn = { id: "turn:x", kind: "turn", source: "claude", at: 3 };

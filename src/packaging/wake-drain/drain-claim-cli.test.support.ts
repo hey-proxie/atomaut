@@ -9,8 +9,9 @@ import { spawn, spawnSync, execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
+import type { ClosureCopy } from "./drain-claim-cli.test.support.types.ts";
 import { stateEntryPath } from "../../host/host-config.ts";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { copyToolAndProject, importClosure, toolFile, sparePathsFrom, SESSIONS_JSON, DRAINED_SESSIONS_TEXT } from "./drain-roster-fixture.ts";
 
 const ROW_CLAIM_ENTRY = fileURLToPath(new URL("../../row-claim.ts", import.meta.url));
@@ -31,39 +32,39 @@ const TEARDOWN_PAUSE_MS = 100;
  * @param session the session that claims the row
  */
 export function claimProcess(session: string) {
-  const dir = mkdtempSync(join(tmpdir(), "row-claim-drain-"));
+  const directory = mkdtempSync(join(tmpdir(), "row-claim-drain-"));
   try {
-    return runClaimCli(dir, session);
+    return runClaimCli(directory, session);
   } finally {
-    removeFixture(dir);
+    removeFixture(directory);
   }
 }
 
-function runClaimCli(dir: string, session: string) {
-  writeStubGh(dir);
-  const { entry, env } = copyClosureAsRepo(join(dir, "checkout"));
+function runClaimCli(directory: string, session: string) {
+  writeStubGh(directory);
+  const { entry, env } = copyClosureAsRepository(join(directory, "checkout"));
   return spawnSync(process.execPath, [entry, "claim", "2324", `--session=${session}`], {
     encoding: "utf8",
-    env: { ...sandboxGitEnv(), ...env, HOME: dir, PATH: `${dir}:${process.env.PATH ?? ""}`, A11Y_POLICY_LAUNCH_REASON: "#2324 drives the CLI" },
+    env: { ...sandboxGitEnvironment(), ...env, HOME: directory, PATH: `${directory}:${process.env.PATH ?? ""}`, A11Y_POLICY_LAUNCH_REASON: "#2324 drives the CLI" },
   });
 }
 
 /**
  * A `gh` that answers the row's read and refuses every other call.
- * @param dir the directory the stub is written into
+ * @param directory the directory the stub is written into
  */
-export function writeStubGh(dir: string): void {
-  writeFileSync(join(dir, "gh"), GH_READY_ROW);
-  chmodSync(join(dir, "gh"), 0o755);
+export function writeStubGh(directory: string): void {
+  writeFileSync(join(directory, "gh"), GH_READY_ROW);
+  chmodSync(join(directory, "gh"), 0o755);
 }
 
 /**
- * The cycle ledger of the host whose `HOME` is `dir`.
- * @param dir the host's home
+ * The cycle ledger of the host whose `HOME` is `directory`.
+ * @param directory the host's home
  * @param ledger the ledger's text
  */
-export function writeCycleLedger(dir: string, ledger: string): void {
-  const host = { home: dir, host: {}, env: {} };
+export function writeCycleLedger(directory: string, ledger: string): void {
+  const host = { home: directory, host: {}, env: {} };
   mkdirSync(stateEntryPath("", host), { recursive: true });
   writeFileSync(sparePathsFrom(stateEntryPath("wake-ledger", host)).cycles, ledger);
 }
@@ -75,7 +76,7 @@ export function writeCycleLedger(dir: string, ledger: string): void {
  * `git commit` forks a detached maintenance child once a repo holds 100 loose objects, so the copy's repo never auto-maintains.
  * @param copyRoot the directory to copy into
  */
-export function copyClosureAsRepo(copyRoot: string): { entry: string; env: Record<string, string> } {
+export function copyClosureAsRepository(copyRoot: string): ClosureCopy {
   const rules = readdirSync(toolFile("src/row-claim")).map((name) => toolFile(`src/row-claim/${name}`));
   const copy = copyToolAndProject(ROW_CLAIM_ENTRY, importClosure(ROW_CLAIM_ENTRY, rules), copyRoot);
   commitAsUpToDate(copyRoot);
@@ -87,8 +88,8 @@ export function copyClosureAsRepo(copyRoot: string): { entry: string; env: Recor
  * @param copyRoot the copy's directory
  */
 function commitAsUpToDate(copyRoot: string): void {
-  const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args],
-    { cwd: copyRoot, env: sandboxGitEnv(), stdio: "pipe" });
+  const git = (...commandArguments: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...commandArguments],
+    { cwd: copyRoot, env: sandboxGitEnvironment(), stdio: "pipe" });
   mkdirSync(join(copyRoot, dirname(SESSIONS_JSON)), { recursive: true });
   writeFileSync(join(copyRoot, SESSIONS_JSON), DRAINED_SESSIONS_TEXT);
   git("init", "--quiet");
@@ -101,21 +102,21 @@ function commitAsUpToDate(copyRoot: string): void {
 
 /**
  * Retries the whole removal while something is still writing: `rmSync`'s own `maxRetries` re-runs the `rmdir` without emptying the directory, so only a new removal sees an entry created after the scan. Without that retry a bare `rmSync` throws ENOTEMPTY while a writer is inside.
- * @param dir the fixture directory to remove
+ * @param directory the fixture directory to remove
  */
-export function removeFixture(dir: string): void {
+export function removeFixture(directory: string): void {
   for (let attempt = 1; ; attempt++) {
-    if (removeOnce(dir, attempt)) return;
+    if (removeOnce(directory, attempt)) return;
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, TEARDOWN_PAUSE_MS);
   }
 }
 
-function removeOnce(dir: string, attempt: number): boolean {
+function removeOnce(directory: string, attempt: number): boolean {
   try {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
     return true;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOTEMPTY" || attempt === TEARDOWN_ATTEMPTS) throw error;
+    if (attempt === TEARDOWN_ATTEMPTS || (error as NodeJS.ErrnoException).code !== "ENOTEMPTY") throw error;
     return false;
   }
 }
@@ -125,12 +126,12 @@ export function startObjectWriter(objects: string) {
   return spawn(process.execPath, ["-e", GIT_WRITER, objects], { stdio: "ignore" });
 }
 
-export function assertTeardownCompletes(dir: string, objects: string): void {
+export function assertTeardownCompletes(directory: string, objects: string): void {
   for (const deadline = Date.now() + 5000; readdirSync(objects).length === 0; ) {
     assert.ok(Date.now() < deadline, "the writer never started, so this control would prove nothing");
   }
-  removeFixture(dir);
-  assert.equal(existsSync(dir), false, "the fixture is gone although a writer was inside it when removal began");
+  removeFixture(directory);
+  assert.equal(existsSync(directory), false, "the fixture is gone although a writer was inside it when removal began");
 }
 
 /**
@@ -139,12 +140,12 @@ export function assertTeardownCompletes(dir: string, objects: string): void {
  */
 const GIT_WRITER = `
   const { writeFileSync, mkdirSync } = require("node:fs");
-  const dir = process.argv[1];
+  const directory = process.argv[1];
   const until = Date.now() + 600;
   for (let i = 0; Date.now() < until; i++) {
     try {
-      try { mkdirSync(dir + "/d" + (i % 7)); } catch (error) { if (error.code !== "EEXIST") throw error; }
-      writeFileSync(dir + "/d" + (i % 7) + "/w" + i, "x");
+      try { mkdirSync(directory + "/d" + (i % 7)); } catch (error) { if (error.code !== "EEXIST") throw error; }
+      writeFileSync(directory + "/d" + (i % 7) + "/w" + i, "x");
     } catch (error) { process.exit(0); }
   }
 `;
@@ -155,5 +156,5 @@ const GIT_WRITER = `
  * @param key the setting's name
  */
 export function gitConfigOf(cwd: string, key: string): string {
-  return execFileSync("git", ["config", "--get", key], { cwd, env: sandboxGitEnv(), encoding: "utf8" }).trim();
+  return execFileSync("git", ["config", "--get", key], { cwd, env: sandboxGitEnvironment(), encoding: "utf8" }).trim();
 }

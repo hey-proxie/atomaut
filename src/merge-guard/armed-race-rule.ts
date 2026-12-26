@@ -1,9 +1,9 @@
-#!/usr/bin/env node
 // @ts-check
 import { REPO } from "../project/project-identity.ts";
 import { checkReasons } from "./checks-rule.ts";
 import { delegates } from "../plugins/rows.ts";
 import { lookup, lookupRequiredContexts, lookupCheckRuns } from "./lookups.ts";
+import type { ArmedPrReaders, ArmedPrStanding, ArmedPrStatus } from "./armed-race-rule.types.ts";
 
 const reads = delegates("openPullsOfBranch", "behindByOf");
 
@@ -21,11 +21,9 @@ const reads = delegates("openPullsOfBranch", "behindByOf");
  * @param deps.checkRuns #1408: `run`, `requiredContexts` and `checkRuns` are the real lookups unless a caller injects them -- the test does, so a local suite never asks GitHub, and an ARMED PR's path is driven rather than assumed.
  */
 export function lookupArmedPrStatus(branchName: string,
-  { run, requiredContexts = lookupRequiredContexts, checkRuns = lookupCheckRuns }: { run?: (args: string[]) => string; requiredContexts?: typeof lookupRequiredContexts; checkRuns?: typeof lookupCheckRuns; } = {}): { number: number | null; armed: boolean; green: boolean | null; behindBy: number | null; reviewDecision?: string | null; } | null {
+  { run, requiredContexts = lookupRequiredContexts, checkRuns = lookupCheckRuns }: Partial<ArmedPrReaders> = {}): ArmedPrStatus | null {
   return lookup(() => armedPrStatusOf(branchName, { run, requiredContexts, checkRuns }));
 }
-
-type ArmedPrReaders = { run?: (args: string[]) => string; requiredContexts: typeof lookupRequiredContexts; checkRuns: typeof lookupCheckRuns; };
 
 function armedPrStatusOf(branchName: string, readers: ArmedPrReaders) {
   const prs = reads.openPullsOfBranch({ repo: REPO, branch: branchName, run: readers.run });
@@ -39,9 +37,9 @@ function armedPrReading(pr: ReturnType<typeof reads.openPullsOfBranch>[number], 
   const required = requiredContexts();
   const runs = checkRuns(pr.headRefOid);
   if (required === null || runs === null) return { number: pr.number, armed: true, green: null, behindBy: null };
-  const green = checkReasons({ headRefOid: pr.headRefOid }, required, runs).length === 0;
-  const behindBy = green ? lookup(() => reads.behindByOf({ repo: REPO, head: pr.headRefOid, run })) : null;
-  return { number: pr.number, armed: true, green, behindBy, reviewDecision: pr.reviewDecision };
+  const isGreen = checkReasons({ headRefOid: pr.headRefOid }, required, runs).length === 0;
+  const behindBy = isGreen ? lookup(() => reads.behindByOf({ repo: REPO, head: pr.headRefOid, run })) : null;
+  return { number: pr.number, armed: true, green: isGreen, behindBy, reviewDecision: pr.reviewDecision };
 }
 
 /**
@@ -76,7 +74,7 @@ function armedPrReading(pr: ReturnType<typeof reads.openPullsOfBranch>[number], 
  *
  * @param status the branch's armed PR reading, or null when none was found
  */
-export function racesAnArmedMerge(status: { armed: boolean; green: boolean | null; behindBy?: number | null; reviewDecision?: string | null; } | null): boolean {
+export function racesAnArmedMerge(status: ArmedPrStanding | null): boolean {
   if (!status) return false;
   if (!(status.armed && status.green === true)) return false;
   if (status.behindBy !== 0) return false;

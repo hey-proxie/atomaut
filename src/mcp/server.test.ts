@@ -1,65 +1,66 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- runs `atomaut mcp` in this process against a fake board on 127.0.0.1; no real instance, key or network is reached
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { Readable } from "node:stream";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { asProgram, inProcess } from "../lib/in-process-command.test.support.ts";
 import { COMMANDS } from "../commands.ts";
 import { boardKey, boardKeyPath } from "../ticket-mode/remote-access/board-key.ts";
 import { NOW } from "./board-cases.test.support.ts";
-import { serveFakeBoard } from "./fake-board.test.support.ts";
+import { serveFakeBoard, fakeBoard } from "./fake-board.test.support.ts";
+import type { InputSchemaRequired } from "./fake-board.test.support.types.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { repoPathKey } from "../plugins/fakes/code-host-repo-path.ts";
+import { repositoryPathKey } from "../plugins/fakes/code-host-repository-path.ts";
 import { mcpRoutes } from "../ticket-mode/board-routes/mcp-routes.ts";
 import { replyTo } from "./protocol.ts";
 import { boardTools, serveFromCommandLine, startRefusal } from "./server.ts";
 import { closingAfter, hostFileOn, rpc } from "./server.test.support.ts";
-import { fakeBoard } from "./fake-board.test.support.ts";
+import type { HostAndKey, RpcToolResult, ToolReply } from "./server.types.ts";
 import { MCP_TOOL_NAMES, OWN_TOOL_NAMES } from "./tool-names.ts";
+import assert from "node:assert/strict";
 
 const SERVER = new URL("./server.ts", import.meta.url);
 
 /** A host file naming a board on `port`, with its key made in the state directory as the instance makes it. */
-function hostOn(port: number): Readonly<{ host: string; key: string }> {
-  const stateDir = tmpDir("mcp-server-");
-  return { host: hostFileOn(port, stateDir), key: boardKey(boardKeyPath(stateDir)) };
+function hostOn(): HostAndKey {
+  const stateDirectory = temporaryDirectory("mcp-server-");
+  return { host: hostFileOn(1, stateDirectory), key: boardKey(boardKeyPath(stateDirectory)) };
 }
 
 /**
  * One tool called through `atomaut mcp` against the board `host` names: its result, from a server that exited 0.
  * @param host the ATOMAUT_HOST value that names the board
  * @param name the tool to call
- * @param args the tool arguments
+ * @param arguments_ the tool arguments
  */
-async function callTool(host: string, name: string, args: Record<string, unknown> = {}): Promise<Readonly<{ isError: boolean; content: readonly { text: string }[] }>> {
-  const { status, stdout, stderr } = await runMcp(serverEnv(host), [rpc(1, "tools/call", { name, arguments: args })]);
+async function callTool(host: string, name: string, arguments_: Record<string, unknown> = {}): Promise<ToolReply> {
+  const { status, stdout, stderr } = await runMcp(serverEnvironment(host), [rpc(1, "tools/call", { name, arguments: arguments_ })]);
   assert.equal(status, 0, stderr);
-  return (JSON.parse(stdout.trim()) as { result: { isError: boolean; content: { text: string }[] } }).result;
+  return (JSON.parse(stdout.trim()) as RpcToolResult).result;
 }
 
 /**
  * `atomaut mcp` in this process: `lines` as its stdin, and what it printed and how it ended. The real program is started once, in `server.e2e.test.ts`.
- * @param env the variables the server runs with, laid over this process's
+ * @param environment the variables the server runs with, laid over this process's
  * @param lines the JSON-RPC messages it reads, one per line
  */
-function runMcp(env: Record<string, string | undefined>, lines: readonly unknown[]) {
+function runMcp(environment: Record<string, string | undefined>, lines: readonly unknown[]) {
   const input = Readable.from(lines.map((line) => `${JSON.stringify(line)}\n`));
-  return inProcess(asProgram(SERVER, [], () => serveFromCommandLine(input)), env);
+  return inProcess(asProgram(SERVER, [], () => serveFromCommandLine(input)), environment);
 }
 
 /** The variables the server runs with: no ticket run's mark unless `ticket` names one, and `ATOMAUT_HOST` naming `host`. */
-const serverEnv = (host: string, ticket?: string): Record<string, string | undefined> => ({ ATOMAUT_HOST: host, ATOMAUT_TICKET: ticket });
+const serverEnvironment = (host: string, ticket?: string): Record<string, string | undefined> => ({ ATOMAUT_HOST: host, ATOMAUT_TICKET: ticket });
 
 test("A11-480: atomaut mcp's pair_code reads the page's address from the board and mints the code on the page's own port, both with the key", async () => {
-  const stateDir = tmpDir("mcp-pair-");
-  const key = boardKey(boardKeyPath(stateDir));
+  const stateDirectory = temporaryDirectory("mcp-pair-");
+  const key = boardKey(boardKeyPath(stateDirectory));
   const board = await serveFakeBoard({ "GET /api/page-address": { page: "https://agents.tail1234.ts.net:9443/", reach: "tailnet" } }, key);
   const page = await serveFakeBoard({ "POST /api/pair-code": { code: "483920", minutes: 10 } }, key);
   const bothServers = { close: async () => { await Promise.all([board.close(), page.close()]); } };
-  const result = await closingAfter(bothServers, () => callTool(hostFileOn(board.port, stateDir, page.port), "pair_code"));
+  const result = await closingAfter(bothServers, () => callTool(hostFileOn(board.port, stateDirectory, page.port), "pair_code"));
   assert.equal(result.isError, false);
   assert.match(result.content[0].text, /^483920\nType it into https:\/\/agents\.tail1234\.ts\.net:9443\/ within 10 minutes\./);
   assert.deepEqual(board.calls.map(({ method, path }) => `${method} ${path}`), ["GET /api/page-address"]);
@@ -67,26 +68,26 @@ test("A11-480: atomaut mcp's pair_code reads the page's address from the board a
 });
 
 test("atomaut mcp refuses to start in a ticket run, saying why, and answers nothing", async () => {
-  const { host } = hostOn(1);
-  const { status, stdout, stderr } = await runMcp(serverEnv(host, "A11-467"), [rpc(1, "initialize")]);
+  const { host } = hostOn();
+  const { status, stdout, stderr } = await runMcp(serverEnvironment(host, "A11-467"), [rpc(1, "initialize")]);
   assert.equal(status, 1);
   assert.equal(stdout, "");
   assert.match(stderr, /^atomaut mcp: refused: atomaut mcp acts with the person's board key, and this is the run of ticket A11-467 \(ATOMAUT_TICKET is set\): a run never drives the board\n$/);
 });
 
 test("atomaut mcp refuses to start without a board key, with the key reader's own sentence", async () => {
-  const stateDir = tmpDir("mcp-nokey-");
-  const host = join(stateDir, "host.json");
-  writeFileSync(host, JSON.stringify({ clones: { "agent-org": "/r/agent-org" }, stateDir, tickets: { port: 1 } }));
-  const { status, stderr } = await runMcp(serverEnv(host), []);
+  const stateDirectory = temporaryDirectory("mcp-nokey-");
+  const host = join(stateDirectory, "host.json");
+  writeFileSync(host, JSON.stringify({ clones: { "agent-org": "/r/agent-org" }, stateDir: stateDirectory, tickets: { port: 1 } }));
+  const { status, stderr } = await runMcp(serverEnvironment(host), []);
   assert.equal(status, 1);
   assert.match(stderr, /does not exist: start the instance once with atomaut ticket:serve, which makes it/);
 });
 
 test("a tool called on a board that is not running answers why, through the server", async () => {
-  const { host } = hostOn(1);
-  const { stdout } = await runMcp(serverEnv(host), [rpc(1, "tools/call", { name: "needs_attention", arguments: {} })]);
-  const reply = JSON.parse(stdout.trim()) as { result: { isError: boolean; content: { text: string }[] } };
+  const { host } = hostOn();
+  const { stdout } = await runMcp(serverEnvironment(host), [rpc(1, "tools/call", { name: "needs_attention", arguments: {} })]);
+  const reply = JSON.parse(stdout.trim()) as RpcToolResult;
   assert.equal(reply.result.isError, true);
   assert.match(reply.result.content[0].text, /^the board at http:\/\/127\.0\.0\.1:1 is not answering \(.+\): is atomaut ticket:serve running\?$/);
 });
@@ -106,7 +107,7 @@ test("HEY-5: the only tool that types into a pane is pane_input, which needs con
   const tools = boardTools(fakeBoard({}));
   const writers = tools.filter(({ name }) => /send|type|keys|press|pane_input|answer_prompt|trust/.test(name));
   assert.deepEqual(writers.map(({ name }) => name), ["pane_input"]);
-  assert.ok((writers[0].inputSchema as { required: string[] }).required.includes("confirm"));
+  assert.ok((writers[0].inputSchema as InputSchemaRequired).required.includes("confirm"));
   assert.ok(OWN_TOOL_NAMES.includes("pane_input") && !OWN_TOOL_NAMES.includes("close"));
   assert.ok(tools.some(({ name }) => name === "close"));
 });
@@ -121,11 +122,11 @@ test("A11-504: config and doctor are offered among the read tools and restart_bo
 });
 
 test("A11-504: atomaut mcp's config reads a setting from the board with the key, and its answer names restart_board", async () => {
-  const stateDir = tmpDir("mcp-config-");
-  const key = boardKey(boardKeyPath(stateDir));
+  const stateDirectory = temporaryDirectory("mcp-config-");
+  const key = boardKey(boardKeyPath(stateDirectory));
   const row = { key: "tickets.providers.tracker.ticketLabel", file: "host.json", value: "Ticket mode", source: "host.json", state: "enabled", masked: false, applies: "board", inForce: null, why: null };
   const board = await serveFakeBoard({ "GET /api/settings/keys?path=tickets.providers.tracker.ticketLabel": { path: row.key, near: [], rows: [row] } }, key);
-  const result = await closingAfter(board, () => callTool(hostFileOn(board.port, stateDir), "config", { path: row.key }));
+  const result = await closingAfter(board, () => callTool(hostFileOn(board.port, stateDirectory), "config", { path: row.key }));
   assert.equal(result.isError, false);
   assert.equal(result.content[0].text, "1 setting at tickets.providers.tracker.ticketLabel:\ntickets.providers.tracker.ticketLabel = Ticket mode (host.json)\nread only when the board starts: restart_board puts a change in force");
 });
@@ -138,7 +139,7 @@ test("A11-505: repo_file is offered after the pull request tools and is this ser
 
 test("HEY-5: review needs confirm, is offered and listed, and, a generic name, is refused to a run only under atomaut", () => {
   const review = boardTools(fakeBoard({})).find(({ name }) => name === "review");
-  assert.ok((review?.inputSchema as { required: string[] }).required.includes("confirm"));
+  assert.ok((review?.inputSchema as InputSchemaRequired).required.includes("confirm"));
   assert.ok(MCP_TOOL_NAMES.includes("review"));
   assert.ok(!OWN_TOOL_NAMES.includes("review"));
 });
@@ -175,7 +176,7 @@ test("HEY-109: release_repo is offered, is listed, needs confirm, and, a name no
   assert.equal(tools.at(-5), release);
   assert.equal(MCP_TOOL_NAMES.at(-5), "release_repo");
   assert.ok(OWN_TOOL_NAMES.includes("release_repo"));
-  assert.ok((release?.inputSchema as { required: string[] }).required.includes("confirm"));
+  assert.ok((release?.inputSchema as InputSchemaRequired).required.includes("confirm"));
 });
 
 test("HEY-160: the four held-filing tools are offered last, are listed, and all but the generic `filings` are refused to a run under any server name", () => {
@@ -187,14 +188,14 @@ test("HEY-160: the four held-filing tools are offered last, are listed, and all 
 });
 
 test("A11-505: the Done-when's call, repo_file {repo: \"agent-org\", path: \"docs/human-waits.md\"}, through atomaut mcp returns the file from the board's route over the code host", async () => {
-  const stateDir = tmpDir("mcp-repo-file-");
+  const stateDirectory = temporaryDirectory("mcp-repo-file-");
   const text = "# Human waits\n\nA11-462's follow-ups.\n";
   const codeHost = createFakeCodeHost();
-  codeHost.repoPaths.answers.set(repoPathKey("a11ign/agent-org", "docs/human-waits.md"), { repository: "a11ign/agent-org", path: "docs/human-waits.md", ref: null, kind: "file", sha: "f".repeat(40), size: Buffer.byteLength(text), text });
-  const deps = { source: {} as never, now: () => NOW, codeHost, repositories: async () => ["a11ign/agent-org", "a11ign/lab"] };
+  codeHost.repoPaths.answers.set(repositoryPathKey("a11ign/agent-org", "docs/human-waits.md"), { repository: "a11ign/agent-org", path: "docs/human-waits.md", ref: null, kind: "file", sha: "f".repeat(40), size: Buffer.byteLength(text), text });
+  const dependencies = { source: {} as never, now: () => NOW, codeHost, repositories: async () => ["a11ign/agent-org", "a11ign/lab"] };
   const query = new URLSearchParams({ repo: "agent-org", path: "docs/human-waits.md" });
-  const board = await serveFakeBoard({ [`GET /api/repo-file?${query.toString()}`]: async () => (await mcpRoutes(deps, { method: "GET", path: "/api/repo-file", body: {}, query }))! }, boardKey(boardKeyPath(stateDir)));
-  const result = await closingAfter(board, () => callTool(hostFileOn(board.port, stateDir), "repo_file", { repo: "agent-org", path: "docs/human-waits.md" }));
+  const board = await serveFakeBoard({ [`GET /api/repo-file?${query.toString()}`]: async () => (await mcpRoutes(dependencies, { method: "GET", path: "/api/repo-file", body: {}, query }))! }, boardKey(boardKeyPath(stateDirectory)));
+  const result = await closingAfter(board, () => callTool(hostFileOn(board.port, stateDirectory), "repo_file", { repo: "agent-org", path: "docs/human-waits.md" }));
   assert.equal(result.isError, false);
   assert.equal(result.content[0].text, `a11ign/agent-org:docs/human-waits.md at the default branch (fffffff): lines 1-3 of 3, ${Buffer.byteLength(text)} bytes\n# Human waits\n\nA11-462's follow-ups.`);
   assert.deepEqual(codeHost.repoPaths.asked, [{ repository: "a11ign/agent-org", path: "docs/human-waits.md", ref: undefined }]);
@@ -206,7 +207,7 @@ test("HEY-161: write_tickets is offered after the tracker's tools, needs confirm
   assert.equal(names[names.indexOf("unlink") + 1], "write_tickets");
   assert.equal(MCP_TOOL_NAMES[MCP_TOOL_NAMES.indexOf("unlink") + 1], "write_tickets");
   assert.ok(OWN_TOOL_NAMES.includes("write_tickets"));
-  assert.ok((tools.find(({ name }) => name === "write_tickets")?.inputSchema as { required: string[] }).required.includes("confirm"));
+  assert.ok((tools.find(({ name }) => name === "write_tickets")?.inputSchema as InputSchemaRequired).required.includes("confirm"));
 });
 
 test("HEY-297: every tool refuses an argument it does not know, and sends the board nothing", async () => {

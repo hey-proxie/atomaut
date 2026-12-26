@@ -1,29 +1,32 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Browser, BrowserContext, Page } from "playwright-core";
+import type { Page } from "playwright-core";
 import { captureName } from "../../src/ticket-mode/ui-server/capture.ts";
-import { HERE, PERSONAL, ticketsBoardStand, type InstanceAnswers, type Stand } from "./fixtures.ts";
+import { HERE, PERSONAL, ticketsBoardStand } from "./fixtures.ts";
+import type { InstanceAnswers, Stand } from "./fixtures.types.ts";
 import { serveInstance } from "./instance-routes.ts";
 import { withWriter } from "./new-ticket/new-ticket-stand.ts";
 import { overflowProblem, SCREENS, SCREENSHOT_DIR } from "./screenshots.ts";
-import { launchBrowser, startSite, type Site } from "./site.ts";
+import { launchBrowser, startSite } from "./site.ts";
+import type { SharedSite } from "./site.types.ts";
+import type { PageInContext } from "./index.types.ts";
+import type { DroppingStand } from "./tickets-unreachable.page.types.ts";
 
-let site: Site;
-let browser: Browser;
+const shared = {} as SharedSite;
 beforeAll(async () => {
-  site = await startSite();
-  browser = await launchBrowser();
+  shared.site = await startSite();
+  shared.browser = await launchBrowser();
 });
 afterAll(async () => {
-  await browser?.close();
-  await site?.stop();
+  await shared.browser?.close();
+  await shared.site?.stop();
 });
 
 const ROUTE = "/tickets";
 const REFUSAL = "cannot reach personal over SSH: agents: Permission denied (publickey).";
 
 /** The Tickets board's instance as an SSH connection that can be taken down, beside this machine's. */
-function droppingStand(): { stand: Stand; link: { down: boolean } } {
+function droppingStand(): DroppingStand {
   const base = ticketsBoardStand();
   const link = { down: false };
   const personal: InstanceAnswers = { ...base.instances!.personal, get queueFails() { return link.down ? { status: 502, error: REFUSAL } : undefined; } };
@@ -35,12 +38,12 @@ function droppingStand(): { stand: Stand; link: { down: boolean } } {
  * @param stand the stand the instance answers from
  * @param width the viewport's width in pixels
  */
-async function opened(stand: Stand, width: number): Promise<{ page: Page; context: BrowserContext }> {
-  const context = await browser.newContext({ viewport: { width, height: 900 } });
+async function opened(stand: Stand, width: number): Promise<PageInContext> {
+  const context = await shared.browser.newContext({ viewport: { width, height: 900 } });
   await context.addInitScript(() => localStorage.setItem("ticket-mode.open", '["Backlog"]'));
   await serveInstance(context, withWriter({ stand }));
   const page = await context.newPage();
-  await page.goto(`${site.origin}${ROUTE}?connection=personal`);
+  await page.goto(`${shared.site.origin}${ROUTE}?connection=personal`);
   await page.locator(".row").first().waitFor();
   return { page, context };
 }
@@ -55,7 +58,9 @@ const countOfLastKnown = (page: Page) => page.getByText("Last known", { exact: t
 const refocus = (page: Page) => page.evaluate(() => globalThis.dispatchEvent(new Event("focus")));
 
 async function capture(page: Page, name: string, screen: (typeof SCREENS)[number]): Promise<void> {
-  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
   const { scrollWidth, clientWidth } = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth }));
   expect(overflowProblem({ route: `${ROUTE}-${name}`, width: screen.width, scrollWidth, clientWidth })).toBeNull();
   mkdirSync(SCREENSHOT_DIR, { recursive: true });

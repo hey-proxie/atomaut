@@ -1,7 +1,11 @@
-import type { StackMergeFacts, StackMergeRequest } from "../../../src/plugins/contracts/code-host.ts";
-import { GhFailure, type AsyncGh, type Gh } from "../gh.ts";
+import { GhFailure } from "../gh.ts";
+import type { AsyncGh, Gh } from "../index.types.ts";
 import { pullOf } from "../pulls/pull-feedback.ts";
-import { armedNodeOf, armedQueryArgs, type ArmedNode } from "../rows/pulls/armed-state.ts";
+import { armedNodeOf, armedQueryArguments } from "../rows/pulls/armed-state.ts";
+import type { ArmedNode } from "../rows/pulls/armed-state.types.ts";
+import type { PullAddress } from "./index.types.ts";
+import type { PullAnswer, PullOpening, Reading, AsyncReading, StackMergeRefusal } from "./stack-merge.types.ts";
+import type { StackMergeFacts, StackMergeRequest } from "../../../src/plugins/contracts/code-host.types.ts";
 
 /** The API version the `stack` field of a pull request is sent under (GitHub's stacked-pull-request docs). */
 export const STACK_API_VERSION = "2026-03-10";
@@ -16,18 +20,20 @@ const ARM_REF = "main";
 /** The words before GitHub's reason in the refusal comment. */
 const REFUSAL_LEAD = /^GitHub refused the stack merge of #\d+:\s*/;
 
-/** The `gh` arguments that read the arm bot's refusal comments on pull request `number` of `repo`. */
-const refusalsArgs = (repo: string, number: number): string[] =>
-  ["api", "--paginate", `repos/${repo}/issues/${number}/comments`, "--jq", `.[] | select(.body | startswith(${JSON.stringify(REFUSAL_MARKER)})) | .body | tojson`];
+/**
+ * The `gh` arguments that read the arm bot's refusal comments on pull request `number` of `repository`.
+ * @param repository the repository, as `owner/name`
+ * @param number the pull request number
+ */
+const refusalsArguments = (repository: string, number: number): string[] =>
+  ["api", "--paginate", `repos/${repository}/issues/${number}/comments`, "--jq", `.[] | select(.body | startswith(${JSON.stringify(REFUSAL_MARKER)})) | .body | tojson`];
 
-/** The `gh` arguments that read the stack merge's view of pull request `number` of `repo`. */
-const pullArgs = (repo: string, number: number): string[] => ["api", "-H", `X-GitHub-Api-Version: ${STACK_API_VERSION}`, `repos/${repo}/pulls/${number}`];
-
-/** The pull request as GitHub's REST answer gives it, narrowed to what is read here. */
-type PullAnswer = { stack?: { number?: unknown } | null; base?: { ref?: unknown; repo?: { default_branch?: unknown } | null }; head?: { sha?: unknown } };
-
-/** What the pull request's own answer settles: `facts` is the answer when nothing more is asked of it (merged, or not in a stack) and null otherwise; `open` is what a stacked, open pull request leaves to read (its queue seat and comments), and null otherwise. Both are null for an answer that names no base, default branch or head. */
-type Opening = Readonly<{ facts: StackMergeFacts | null; open: Omit<StackMergeFacts, "settled" | "refusal"> | null }>;
+/**
+ * The `gh` arguments that read the stack merge's view of pull request `number` of `repository`.
+ * @param repository the repository, as `owner/name`
+ * @param number the pull request number
+ */
+const pullArguments = (repository: string, number: number): string[] => ["api", "-H", `X-GitHub-Api-Version: ${STACK_API_VERSION}`, `repos/${repository}/pulls/${number}`];
 
 /**
  * What the queue's node says of a stacked, open pull request: merged, queued, or neither.
@@ -35,8 +41,8 @@ type Opening = Readonly<{ facts: StackMergeFacts | null; open: Omit<StackMergeFa
  */
 const settledBy = (queued: NonNullable<ArmedNode>): StackMergeFacts["settled"] => {
   if (queued.merged === true) return "merged";
-  const waiting = [queued.mergeQueueEntry, queued.autoMergeRequest].some((entry) => entry !== null && entry !== undefined);
-  return waiting ? "queued" : null;
+  const isWaiting = [queued.mergeQueueEntry, queued.autoMergeRequest].some((entry) => entry !== null && entry !== undefined);
+  return isWaiting ? "queued" : null;
 };
 
 /**
@@ -50,22 +56,19 @@ export function stackMergeFactsOf(url: string, gh: Gh): StackMergeFacts | null {
   return pull === null ? null : orCouldNotAsk(() => stackMergeFactsOfPull(pull, gh));
 }
 
-/** The pull request's address, as `pullOf` reads it. */
-type PullAddress = NonNullable<ReturnType<typeof pullOf>>;
-
 /** What the pull request `pull` is, as {@link stackMergeFactsOf} answers it through `gh`. THROWS when a read is refused or an answer is not JSON. */
 function stackMergeFactsOfPull(pull: PullAddress, gh: Gh): StackMergeFacts | null {
-  const repo = `${pull.owner}/${pull.repo}`;
-  const { facts, open } = openingOf(gh(pullArgs(repo, pull.number)));
+  const repository = `${pull.owner}/${pull.repo}`;
+  const { facts, open } = openingOf(gh(pullArguments(repository, pull.number)));
   if (open === null) return facts;
-  const queued = armedNodeOf({ number: pull.number, repo, run: gh });
+  const queued = armedNodeOf({ number: pull.number, repo: repository, run: gh });
   if (queued === null) return null;
   const settled = settledBy(queued);
-  return { ...open, settled, refusal: settled === "merged" ? null : newestRefusalIn(gh(refusalsArgs(repo, pull.number))) };
+  return { ...open, settled, refusal: settled === "merged" ? null : newestRefusalIn(gh(refusalsArguments(repository, pull.number))) };
 }
 
 /** What `read` answers, or `null` for "could not ask" when it throws: an unreadable pull request, which the board asks about again on its next sweep. */
-function orCouldNotAsk<T>(read: () => T | null): T | null {
+function orCouldNotAsk<T>(read: Reading<T>): T | null {
   try {
     return read();
   } catch (error) {
@@ -74,17 +77,17 @@ function orCouldNotAsk<T>(read: () => T | null): T | null {
   }
 }
 
-/** The pull request's own answer `text`, read as an {@link Opening}. */
-function openingOf(text: string): Opening {
-  const answer: PullAnswer & { merged?: unknown } = JSON.parse(text);
+/** The pull request's own answer `text`, read as a {@link PullOpening}. */
+function openingOf(text: string): PullOpening {
+  const answer: PullAnswer = JSON.parse(text);
   const base = answer.base?.ref;
   const defaultBranch = answer.base?.repo?.default_branch;
   const head = answer.head?.sha;
   if (typeof base !== "string" || typeof defaultBranch !== "string" || typeof head !== "string") return { facts: null, open: null };
-  const stacked = answer.stack?.number !== null && answer.stack?.number !== undefined;
-  const facts = { stacked, base, defaultBranch, head };
+  const isStacked = answer.stack?.number !== null && answer.stack?.number !== undefined;
+  const facts = { stacked: isStacked, base, defaultBranch, head };
   if (answer.merged === true) return { facts: { ...facts, settled: "merged", refusal: null }, open: null };
-  if (!stacked) return { facts: { ...facts, settled: null, refusal: null }, open: null };
+  if (!isStacked) return { facts: { ...facts, settled: null, refusal: null }, open: null };
   return { facts: null, open: facts };
 }
 
@@ -92,16 +95,16 @@ function openingOf(text: string): Opening {
  * The newest refusal in the comments `printed` lists, or null when the arm bot left none. The comments come oldest first, and the arm bot edits its own in place, so the last marker is the one that stands; one that does not parse is no refusal.
  * @param printed the comments as `gh` printed them, one JSON line each
  */
-function newestRefusalIn(printed: string): { head: string; reason: string } | null {
+function newestRefusalIn(printed: string): StackMergeRefusal | null {
   const lines = printed.split("\n").filter((line) => line.trim() !== "");
-  return lines.length === 0 ? null : refusalOf(JSON.parse(lines[lines.length - 1]));
+  return lines.length === 0 ? null : refusalOf(JSON.parse(lines.at(-1) ?? ""));
 }
 
 /**
  * The head and the reason of one refusal comment, as `auto-arm.yml` writes it: the marker line with the head, then the sentence with GitHub's reason. Null for a comment that carries no head. PURE.
  * @param body the comment's text: its marker line, then the sentence with GitHub's reason
  */
-export function refusalOf(body: string): { head: string; reason: string } | null {
+export function refusalOf(body: string): StackMergeRefusal | null {
   const [marker, ...rest] = body.split("\n");
   const head = /^<!-- agent-org:stack-merge head=([0-9a-f]+) -->\s*$/.exec(marker)?.[1];
   if (head === undefined) return null;
@@ -121,17 +124,17 @@ export async function stackMergeFactsOfAsync(url: string, gh: AsyncGh): Promise<
 
 /** {@link stackMergeFactsOfPull} for the `pull`, through an async `gh`. */
 async function stackMergeFactsOfPullAsync(pull: PullAddress, gh: AsyncGh): Promise<StackMergeFacts | null> {
-  const repo = `${pull.owner}/${pull.repo}`;
-  const { facts, open } = openingOf(await gh(pullArgs(repo, pull.number)));
+  const repository = `${pull.owner}/${pull.repo}`;
+  const { facts, open } = openingOf(await gh(pullArguments(repository, pull.number)));
   if (open === null) return facts;
-  const queued: ArmedNode = JSON.parse(await gh(armedQueryArgs({ number: pull.number, repo })));
+  const queued: ArmedNode = JSON.parse(await gh(armedQueryArguments({ number: pull.number, repo: repository })));
   if (queued === null) return null;
   const settled = settledBy(queued);
-  return { ...open, settled, refusal: settled === "merged" ? null : newestRefusalIn(await gh(refusalsArgs(repo, pull.number))) };
+  return { ...open, settled, refusal: settled === "merged" ? null : newestRefusalIn(await gh(refusalsArguments(repository, pull.number))) };
 }
 
 /** {@link orCouldNotAsk} for a `read` that is awaited here, so a rejection is "could not ask" as a throw is. */
-async function orCouldNotAskAsync<T>(read: () => Promise<T | null>): Promise<T | null> {
+async function orCouldNotAskAsync<T>(read: AsyncReading<T>): Promise<T | null> {
   try {
     return await read();
   } catch (error) {
@@ -141,7 +144,7 @@ async function orCouldNotAskAsync<T>(read: () => Promise<T | null>): Promise<T |
 }
 
 /** The `gh` arguments that dispatch the arm bot's job for pull request `number` of `repo`. That job re-reads the pull request and trusts nothing the dispatch says. */
-const dispatchArgs = ({ repo, number }: StackMergeRequest): string[] => ["workflow", "run", ARM_WORKFLOW, "--repo", repo, "--ref", ARM_REF, "-f", `pr=${number}`];
+const dispatchArguments = ({ repo, number }: StackMergeRequest): string[] => ["workflow", "run", ARM_WORKFLOW, "--repo", repo, "--ref", ARM_REF, "-f", `pr=${number}`];
 
 /**
  * Asks the arm bot to merge the pull request: a dispatch of `arm-approved`, which merges nothing itself. THROWS, with GitHub's first line, when the dispatch is refused. GitHub refuses auto-merge and a plain merge for a pull request in a stack, so the arm bot merges it instead, with its own minted token: the board never merges.
@@ -150,18 +153,18 @@ const dispatchArgs = ({ repo, number }: StackMergeRequest): string[] => ["workfl
  */
 export function requestStackMerge(request: StackMergeRequest, gh: Gh): void {
   try {
-    gh(dispatchArgs(request));
-  } catch (err) {
-    throw new Error(reasonOf(err));
+    gh(dispatchArguments(request));
+  } catch (error) {
+    throw new Error(reasonOf(error));
   }
 }
 
 /**
  * The first line `gh` printed on stderr, which is GitHub's reason, or the error's own message when it printed none.
- * @param err the error a failed `gh` threw, or any other error
+ * @param error the error a failed `gh` threw, or any other error
  */
-function reasonOf(err: unknown): string {
-  const printed = err instanceof GhFailure ? err.stderr : String((err as Error)?.message ?? err);
+function reasonOf(error: unknown): string {
+  const printed = error instanceof GhFailure ? error.stderr : String((error as Error)?.message ?? error);
   return printed.split("\n").map((line) => line.trim()).find((line) => line !== "") ?? "GitHub gave no reason";
 }
 
@@ -172,8 +175,8 @@ function reasonOf(err: unknown): string {
  */
 export async function requestStackMergeAsync(request: StackMergeRequest, gh: AsyncGh): Promise<void> {
   try {
-    await gh(dispatchArgs(request));
-  } catch (err) {
-    throw new Error(reasonOf(err));
+    await gh(dispatchArguments(request));
+  } catch (error) {
+    throw new Error(reasonOf(error));
   }
 }

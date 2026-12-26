@@ -6,15 +6,11 @@
  * `isInstalled` (`../after-merge/installed.ts`) is not proof here: it answers true for a ticket with no known merges, and an hour after a merge into any other repository. This asks for the pull request's own ticket in the run log, and
  * for that ticket's change in this tool's installed release.
  */
-import { holdsChange, mergesIn, ownRepositoryOf } from "../after-merge/installed.ts";
+import { mergesIn, ownRepositoryOf, hasAcceptanceFile } from "../after-merge/installed.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
-import { repositorySlugOf, samePull } from "../board-view/pull-url.ts";
-import type { CodeHost } from "../../plugins/contracts/code-host.ts";
-import type { RunEvent } from "../queue/run-log.ts";
-import type { Finding, Step } from "./found.ts";
-
-/** What the reads need: the run log by ticket key, the code host, and the folder of the installed release. */
-export type StepReads = Readonly<{ runLog: Readonly<Record<string, readonly RunEvent[]>>; codeHost: Pick<CodeHost, "readPullMerge">; toolRoot: () => string }>;
+import { repositorySlugOf, isSamePull } from "../board-view/pull-url.ts";
+import type { Finding, Step } from "./found.types.ts";
+import type { StepReads } from "./happened-step.types.ts";
 
 /** What an install asks for, as the narrow pattern reads it: the thing itself or the host it goes on, and never a longer phrase such as "update the host docs". */
 const INSTALLED_THING = String.raw`(?:it|them|(?:(?:the|this|that|every|each)\s+)?(?:new\s+)?(?:release|version|tool|board|host|agents host|atomaut|agent-org))`;
@@ -61,7 +57,7 @@ function stepInTitle(reads: Pick<StepReads, "runLog">, found: Pick<Finding, "tit
  */
 function isInOneOf(url: string, repos: readonly string[]): boolean {
   const slug = repositorySlugOf(url)?.toLowerCase();
-  return slug !== undefined && repos.some((repo) => slug === repo.toLowerCase() || slug.endsWith(`/${repo.toLowerCase()}`));
+  return slug !== undefined && repos.some((repository) => slug === repository.toLowerCase() || slug.endsWith(`/${repository.toLowerCase()}`));
 }
 
 /**
@@ -80,7 +76,8 @@ async function isMergedPull(reads: StepReads, url: string): Promise<boolean> {
  */
 async function isMergedOnHost(reads: StepReads, url: string): Promise<boolean> {
   try {
-    return (await reads.codeHost.readPullMerge?.(url))?.state === "merged";
+    const merge = await reads.codeHost.readPullMerge?.(url);
+    return merge?.state === "merged";
   } catch {
     return false;
   }
@@ -99,7 +96,7 @@ function isInInstalledRelease(reads: StepReads, url: string): boolean {
   const [key, ...others] = ticketsMerging(reads, url);
   if (key === undefined || others.length > 0) return false;
   const mergedThere = new Set(mergesIn(reads.runLog[key]).map((merge) => merge.url.toLowerCase()).filter((each) => repositorySlugOf(each) === own));
-  return mergedThere.size === 1 && holdsChange(root, key);
+  return mergedThere.size === 1 && hasAcceptanceFile(root, key);
 }
 
 /**
@@ -108,4 +105,4 @@ function isInInstalledRelease(reads: StepReads, url: string): boolean {
  * @param url the pull request's address
  */
 const ticketsMerging = (reads: Pick<StepReads, "runLog">, url: string): string[] =>
-  Object.entries(reads.runLog).filter(([, events]) => mergesIn(events).some((merge) => samePull(merge.url, url))).map(([key]) => key);
+  Object.entries(reads.runLog).filter(([, events]) => mergesIn(events).some((merge) => isSamePull(merge.url, url))).map(([key]) => key);

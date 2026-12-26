@@ -34,7 +34,7 @@ test("HEY-201: a workflow run that started in the quiet time before the merge is
   rig.push(2, [job(["ubuntu-latest"], 3)]);
   rig.merged();
   await rig.sweep();
-  assert.deepEqual(runsOf(rig.store.get(), KEY).map(({ id }) => id).sort(), [1, 2], "read within the quiet time, with no wait for it");
+  assert.deepEqual(runsOf(rig.store.get(), KEY).map(({ id }) => id).toSorted((a, b) => a - b), [1, 2], "read within the quiet time, with no wait for it");
   assert.equal(ciViewOf(rig.store.get(), rig.entry(KEY), 0)?.ticket.weighted, 4);
 });
 

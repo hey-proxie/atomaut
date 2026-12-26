@@ -8,14 +8,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
-import { RUN_ROOT_ENV } from "../test-host/private-tmp.ts";
+import { RUN_ROOT_ENV } from "../test-host/private-temporary.ts";
 import { TEST_GH_GUARD_ENV } from "../test-host/test-run-gh.ts";
 
-const UNDER_CONFIG = process.env[RUN_ROOT_ENV] ? false : "not run by scripts/rstest/rstest.config.ts (no private TMPDIR run root), which is what lays the guard";
+const runRoot = process.env[RUN_ROOT_ENV];
+const UNDER_CONFIG = runRoot ? false : "not run by scripts/rstest/rstest.config.ts (no private TMPDIR run root), which is what lays the guard";
 
 test("in this run, `command -v gh` in a child process is the shim of the directory the guard names", { skip: UNDER_CONFIG }, () => {
-  const dir = process.env[TEST_GH_GUARD_ENV];
-  assert.ok(dir, `${TEST_GH_GUARD_ENV} is not set: scripts/rstest/rstest.config.ts lays the guard, and a run that skips it has none`);
+  const directory = process.env[TEST_GH_GUARD_ENV];
+  assert.ok(directory, `${TEST_GH_GUARD_ENV} is not set: scripts/rstest/rstest.config.ts lays the guard, and a run that skips it has none`);
   const result = spawnSync("/bin/sh", ["-c", "command -v gh"], { env: process.env, encoding: "utf8" });
-  assert.equal(result.stdout.trim(), join(dir, "gh"));
+  assert.equal(result.stdout.trim(), join(directory, "gh"));
 });

@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost } from "./code-host.ts";
 import type { FakeRowPull } from "./code-host-rows.ts";
+import type { MergedWindowNode } from "./code-host-approved-unqueued.types.ts";
 
 const refused = (): string => {
   throw new Error("the fake acts on its own state: no run is made");
@@ -27,7 +28,7 @@ test("the merged window holds merged pull requests only, most recently updated f
   pulls.set(2, pull(2, { merged: true, mergedAt: "2026-10-11T07:00:00Z", updatedAt: "2026-10-11T10:00:00Z" }));
   pulls.set(3, pull(3));
   pulls.set(4, pull(4, { merged: true, mergedAt: "2026-10-10T07:00:00Z" }));
-  const window = host.rows!.mergedWindowOf({ repo: "o/r", window: 2, run: refused }) as { number: number; mergedAt: string; reviews: unknown[]; queuedAt: string[] }[];
+  const window = host.rows!.mergedWindowOf({ repo: "o/r", window: 2, run: refused }) as MergedWindowNode[];
   assert.deepEqual(window.map((node) => node.number), [2, 1], "an update after the merge puts it first; an open pull request is not in it; the window cuts the oldest");
   assert.deepEqual(window[1], { number: 1, mergedAt: "2026-10-11T09:00:00Z", reviews: [review], queuedAt: ["2026-10-11T08:43:00Z"] });
   assert.deepEqual([window[0].reviews, window[0].queuedAt], [[], []]);

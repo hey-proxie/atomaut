@@ -5,6 +5,7 @@ import { foundByChairmanLine } from "../decisions/found-by-chairman.ts";
 import { MILESTONE, realPageCaptureAge, worstVerdict, outOfRelease, unclassified } from "../board/board-data.ts";
 import { inBody, longDate } from "./edition-body-sections.ts";
 import { throughputBackground } from "./appendix-background.ts";
+import type { GateHeadlineOptions } from "./appendix-sections.types.ts";
 
 /**
  * The appendix does not filter, because a retired achievement is still a thing the product can do, so the heading carries the total.
@@ -47,10 +48,9 @@ function generatedNote() {
  * @param achievements the achievements on the record
  */
 function evidenceLines(achievements: any[]) {
-  const lines = [`### Evidence for every achievement to date: ${achievements.length}.`, ""];
-  lines.push(`The ${inBody(achievements).length} listed in section 3 are the most recent; the rest were `
-    + "carried in earlier editions and are kept here.");
-  lines.push("");
+  const lines = [`### Evidence for every achievement to date: ${achievements.length}.`, "",
+    `The ${inBody(achievements).length} listed in section 3 are the most recent; the rest were `
+    + "carried in earlier editions and are kept here.", ""];
   for (const achievement of achievements) {
     lines.push(`**${achievement.boardClaim ?? achievement.claim}**`, "", `> ${achievement.evidence}`, "");
   }
@@ -196,10 +196,10 @@ function conformanceRow(factSet: any) {
  * @param factSet the facts the edition is built from
  */
 function fleetRow(factSet: any) {
-  const notInstrumented = factSet.fleetHours?.status === "not instrumented";
+  const isNotInstrumented = factSet.fleetHours?.status === "not instrumented";
   return sourceRow("Machine time consumed by the capture fleet",
-    notInstrumented ? "**not instrumented**" : String(factSet.fleetHours.total),
-    notInstrumented
+    isNotInstrumented ? "**not instrumented**" : String(factSet.fleetHours.total),
+    isNotInstrumented
       ? "printed rather than estimated. The report refuses a total that cannot name the finished run it "
         + "came from, so no figure appears until one does"
       : `measured from ${factSet.fleetHours.run}`);
@@ -265,7 +265,7 @@ function disagreementOf(sum: number, total: number) {
  * @param given the options
  * @param given.fresh whether the gate result is inside this report's window
  */
-function gateHeadline(gate: any, worst: any, { fresh }: { fresh: boolean; }) {
+function gateHeadline(gate: any, worst: any, { fresh }: GateHeadlineOptions) {
   const explained = worst && worst.verdict !== "PASS" && gate.note ? ", explained below" : "";
   const verdict = worst ? `**${worst.verdict}**${explained} — ` : "";
   return `${verdict}${gate.command}${fresh ? "" : " — older than this report's window"}`;
@@ -287,9 +287,9 @@ function gateSource(gate: any, captureAge: string | null, worst: any) {
   const spread = captureAge ? `; the gate's own capture spread: ${captureAge}` : "";
   const said = worst ? `; the gate's own words: "${worst.line}"` : "; the gate printed no verdict line";
   const meaning = !worst || worst.verdict === "PASS" ? ""
-    : gate.note ? `**What it means:** ${gate.note}`
+    : (gate.note ? `**What it means:** ${gate.note}`
       : "**No explanation has been recorded for this result**, so this document cannot say whether it "
-        + "blocks anything.";
+        + "blocks anything.");
   return (meaning ? `${meaning} ` : "")
     + `Run by the engineer who owns the machines at ${gate.at}, output recorded word for word`
     + spread + said;

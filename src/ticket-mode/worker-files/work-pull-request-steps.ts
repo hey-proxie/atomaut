@@ -5,11 +5,8 @@
  */
 
 import { AFTER_MERGE_BRIEF_RULE } from "../after-merge/body-part.ts";
-import type { Keywords, Ticket } from "../ticket-source/source.ts";
-import type { TicketRead } from "../ticket-source/ticket-read.ts";
 import { closingWordsOf } from "../ticket-source/ticket-references.ts";
-
-export type PullRequestStepInputs = { ticket: Ticket; prOpenCommand: string; prReview: string | null; keywords: Keywords; read: TicketRead | undefined };
+import type { PullRequestStepInputs, OpeningStepInput } from "./work-pull-request-steps.types.ts";
 
 /**
  * Step 6 of the brief for a worker that opens its pull requests ready for review (`tickets.drafts: false`).
@@ -36,7 +33,7 @@ export function readyPullRequestStep({ ticket, prOpenCommand, prReview, keywords
  * @param given.keywords the two words the tracker reads a pull request's body by
  * @param given.read the ticket as it was read, when it was read
  */
-function openPullRequestStep({ opening, ticket, prReview, keywords, read }: { opening: string; ticket: Ticket; prReview: string | null; keywords: Keywords; read: TicketRead | undefined }): string {
+function openPullRequestStep({ opening, ticket, prReview, keywords, read }: OpeningStepInput): string {
   const { closing, nonClosing } = keywords;
   const updatedAt = read?.updatedAt ?? null;
   const workedAgainst = updatedAt === null ? "" : ` It carries the line \`Worked against the ticket as updated ${updatedAt}\`, so a reviewer can tell which text the work was done against.`;
@@ -61,10 +58,10 @@ export function draftPullRequestStep({ ticket, prOpenCommand, prReview, keywords
  * Step 5a of the brief on a machine with `tickets.capture: true`, before step 6 opens the pull request: a change that alters a page of the board is captured, and the
  * image is shown there, so the worker does not end `needs-human` to ask a person to look (A11-151). The image is committed under `.acceptance/`, which the
  * board ignores, and linked by its commit's sha, which exists once it is committed.
- * @param ticketDir the ticket's own folder, where the captures go
+ * @param ticketDirectory the ticket's own folder, where the captures go
  */
-export function captureStep(ticketDir: string): string {
-  return `5a. If your change alters what a page of the board looks like, capture each such page before you open the pull request in step 6: from the root of your atomaut worktree, run \`pnpm --dir ui install --frozen-lockfile --ignore-scripts && pnpm ui:build && node src/bin.ts ticket:capture <route> --size 1280x800 --out ${ticketDir}/captures/\`, where <route> is the board's route to the page, such as \`/settings/models\` for the Settings page or \`/tickets\` for the board. The command prints the PNG's path, or names what stopped it: fix what it names and run it again. Commit each PNG as \`.acceptance/captures/<name>.png\` on your branch, and link it in the pull request body as \`![<name>](https://github.com/<owner>/<repo>/blob/<head sha>/.acceptance/captures/<name>.png?raw=true)\`, with the sha of the commit that adds it. If step 5 names a review skill, run it again after this commit, as step 5 says of any commit. Do not end \`needs-human\` to ask a person to look at the page: the capture is that check.`;
+export function captureStep(ticketDirectory: string): string {
+  return `5a. If your change alters what a page of the board looks like, capture each such page before you open the pull request in step 6: from the root of your atomaut worktree, run \`pnpm --dir ui install --frozen-lockfile --ignore-scripts && pnpm ui:build && node src/bin.ts ticket:capture <route> --size 1280x800 --out ${ticketDirectory}/captures/\`, where <route> is the board's route to the page, such as \`/settings/models\` for the Settings page or \`/tickets\` for the board. The command prints the PNG's path, or names what stopped it: fix what it names and run it again. Commit each PNG as \`.acceptance/captures/<name>.png\` on your branch, and link it in the pull request body as \`![<name>](https://github.com/<owner>/<repo>/blob/<head sha>/.acceptance/captures/<name>.png?raw=true)\`, with the sha of the commit that adds it. If step 5 names a review skill, run it again after this commit, as step 5 says of any commit. Do not end \`needs-human\` to ask a person to look at the page: the capture is that check.`;
 }
 
 /**

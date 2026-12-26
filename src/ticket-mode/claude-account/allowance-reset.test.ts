@@ -1,23 +1,22 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker, the clock and the transcripts are fakes in a temporary folder; the pool is driven over them and nothing is spawned
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { ALLOWANCE_BACK_PROMPT, ALLOWANCE_RETRY_MS } from "./allowance.ts";
-import { ALLOWANCE_GRACE_MS, allowanceHolds, holdStarts, loadQueue, nextStarts, saveQueue, writerToStart } from "../queue-store/queue.ts";
-import { RESUME_PROMPT } from "../pool-resume/pool-resume.ts";
+import { ALLOWANCE_GRACE_MS, holdStarts, loadQueue, nextStarts, saveQueue, writerToStart, isAllowanceHolding } from "../queue-store/queue.ts";
+import { RESUME_PROMPT } from "../pool-resume/resume-prompt.ts";
 import { whyNothingStarts } from "../pool-start/pool-start.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { liveRuns, MENU, MIN, RESET, SAID, T0 } from "./allowance-fixture.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import type { Runs } from "./allowance-reset.types.ts";
+import assert from "node:assert/strict";
 
 /** When the board treats the 14:00 allowance as back: a margin after the reset the message names. */
 const DUE = RESET + ALLOWANCE_GRACE_MS;
-
-type Runs = Awaited<ReturnType<typeof liveRuns>>;
 
 /** NBF-1 and NBF-2 running, both refused at 13:00. */
 const twoRefused = async (): Promise<Runs> => refuse(await liveRuns(["NBF-1", "NBF-2"], 2), ["NBF-1", "NBF-2"]);
@@ -51,28 +50,29 @@ async function onLimitMenu(): Promise<Runs> {
 /**
  * `key` writes a final outcome and goes idle at `at`, and the board's next pass, a minute later, settles it: its slot is free.
  * @param runs the live runs
- * @param key the ticket that finishes
  * @param at the time it goes idle
  */
-async function finishAt(runs: Runs, key: string, at: number): Promise<void> {
+async function finishAt(runs: Runs, at: number): Promise<void> {
+  const key = "NBF-2";
   runs.set(at);
-  writeFileSync(join(ticketDir(runs.settings, key), "outcome.json"), JSON.stringify({ kind: "checked", reason: "nothing to change" }));
+  writeFileSync(join(ticketDirectory(runs.settings, key), "outcome.json"), JSON.stringify({ kind: "checked", reason: "nothing to change" }));
   runs.status(key, "idle");
   await runs.advance(MIN);
 }
 
 const sentTo = (runs: Runs, key: string): readonly string[][] =>
-  runs.prompts().filter((args) => args[4] === runs.entry(key).pane);
+  runs.prompts().filter((arguments_) => arguments_[4] === runs.entry(key).pane);
 
 test("A11-434 AC2: with the allowance spent until 14:00 and two tickets queued, a slot that frees at 13:10 starts no run before 14:00, and one starts after it", async () => {
   const runs = await refuse(await liveRuns(["NBF-1", "NBF-2", "NBF-3", "NBF-4"], 2), ["NBF-1"]);
   assert.equal(runs.store.get().allowance?.until, RESET, "the hold is the account's, recorded on the queue");
-  await finishAt(runs, "NBF-2", T0 + 9 * MIN);
+  await finishAt(runs, T0 + 9 * MIN);
   assert.equal(runs.entry("NBF-2").phase, "finished");
   for (let at = 0; at < 49; at += 1) await runs.advance(MIN);
   assert.ok(runs.now() < RESET);
   assert.deepEqual(["NBF-3", "NBF-4"].map((key) => runs.entry(key).phase), ["queued", "queued"], "before this NBF-3 started at 13:10, into a refusal");
-  assert.match(String(whyNothingStarts(runs.store.get(), { load: 1, cores: 14, now: runs.now() })), /the Claude allowance is spent until 2026-11-13T14:00:00\.000Z/);
+  const why = whyNothingStarts(runs.store.get(), { load: 1, cores: 14, now: runs.now() });
+  assert.match(String(why), /the Claude allowance is spent until 2026-11-13T14:00:00\.000Z/);
   await runs.advance(2 * MIN);
   assert.equal(runs.entry("NBF-3").phase, "queued", "14:01: inside the margin after the reset, still held");
   await runs.advance(DUE - runs.now());
@@ -85,7 +85,7 @@ test("A11-434 AC3: two runs parked on the allowance are both resumed after 14:00
   assert.deepEqual(runs.prompts(), [], "nothing is typed into a pane before the reset");
   await runs.advance(DUE - runs.now());
   for (const key of ["NBF-1", "NBF-2"]) {
-    assert.deepEqual(sentTo(runs, key).map((args) => args[5]), [ALLOWANCE_BACK_PROMPT], `${key} is told to carry on, once`);
+    assert.deepEqual(sentTo(runs, key).map((arguments_) => arguments_[5]), [ALLOWANCE_BACK_PROMPT], `${key} is told to carry on, once`);
     assert.equal(runs.entry(key).phase, "running");
   }
   for (const key of ["NBF-1", "NBF-2"]) {
@@ -101,7 +101,7 @@ test("A11-434: a run on the limit menu at the reset has the menu cancelled with 
   const pane = String(runs.entry("NBF-1").pane);
   assert.deepEqual(runs.prompts(), []);
   await runs.advance(DUE - runs.now());
-  assert.deepEqual(runs.prompts().map((args) => args.slice(3)), [["send-keys", pane, "esc"], ["prompt", pane, ALLOWANCE_BACK_PROMPT]]);
+  assert.deepEqual(runs.prompts().map((arguments_) => arguments_.slice(3)), [["send-keys", pane, "esc"], ["prompt", pane, ALLOWANCE_BACK_PROMPT]]);
 });
 
 test("A11-434: a run told to carry on whose agent has not taken it is not told again on every pass, only after the retry wait", async () => {
@@ -118,10 +118,10 @@ test("A11-434: a run told to carry on whose agent has not taken it is not told a
 test("A11-434: the queue's hold on starts lapses at its reset, is never shortened by an earlier one, survives a restart, and holds check runs as a pause does", () => {
   const base = { entries: [], max: 2, paused: false } as Queue;
   const held = holdStarts(base, { text: SAID, until: RESET });
-  assert.deepEqual([allowanceHolds(held, DUE - 1), allowanceHolds(held, DUE), allowanceHolds(held)], [true, false, false]);
+  assert.deepEqual([isAllowanceHolding(held, DUE - 1), isAllowanceHolding(held, DUE), isAllowanceHolding(held)], [true, false, false]);
   assert.equal(holdStarts(held, { text: "earlier", until: RESET - 30 * MIN }), held, "an earlier reset leaves the later one");
   assert.equal(holdStarts(held, { text: "later", until: RESET + 30 * MIN }).allowance?.until, RESET + 30 * MIN);
-  const path = join(tmpDir("allowance-queue-"), "queue.json");
+  const path = join(temporaryDirectory("allowance-queue-"), "queue.json");
   saveQueue(path, held);
   assert.deepEqual(loadQueue(path, 2).allowance, { text: SAID, until: RESET });
   const writers = [{ id: "v1", phase: "queued", mode: "verify" }, { id: "q1", phase: "queued", mode: "quick" }];
@@ -135,16 +135,16 @@ test("A11-434: a held run stopped while the board reads its pane at the reset is
   const shown = runs.herdr.screens;
   const read = shown.get.bind(shown);
   shown.get = (target: string) => {
-    if (runs.now() >= RESET) runs.store.set({ ...runs.store.get(), entries: runs.store.get().entries.map((e) => ({ ...e, phase: "finished" as const })) });
+    if (runs.now() >= RESET) runs.store.set({ ...runs.store.get(), entries: runs.store.get().entries.map((queued) => ({ ...queued, phase: "finished" as const })) });
     return read(target);
   };
   await runs.advance(DUE - runs.now());
-  assert.deepEqual(runs.prompts().filter((args) => args[3] === "prompt"), [], "before this the stopped run was prompted");
+  assert.deepEqual(runs.prompts().filter((arguments_) => arguments_[3] === "prompt"), [], "before this the stopped run was prompted");
 });
 
 test("A11-434: a held run that answers again before the reset drops the hold on starts with its own, so a queued run starts then and not at the reset", async () => {
   const runs = await refuse(await liveRuns(["NBF-1", "NBF-2", "NBF-3"], 2), ["NBF-1"]);
-  await finishAt(runs, "NBF-2", T0 + 9 * MIN);
+  await finishAt(runs, T0 + 9 * MIN);
   assert.equal(runs.entry("NBF-3").phase, "queued");
   runs.say("NBF-1", "user", { text: "3", at: T0 + 20 * MIN });
   runs.status("NBF-1", "working");
@@ -167,7 +167,7 @@ test("A11-434: a board restart neither prompts a held run before its reset nor p
   await restartAt(T0 + 30 * MIN, "boot-2");
   assert.deepEqual(runs.prompts(), [], "before this the restart's resume prompt went to a run whose allowance was still spent");
   await restartAt(DUE + MIN, "boot-3");
-  assert.deepEqual(runs.prompts().map((args) => args[5]), [ALLOWANCE_BACK_PROMPT], `before this ${RESUME_PROMPT.slice(0, 20)}… went first, in the same pass`);
+  assert.deepEqual(runs.prompts().map((arguments_) => arguments_[5]), [ALLOWANCE_BACK_PROMPT], `before this ${RESUME_PROMPT.slice(0, 20)}… went first, in the same pass`);
 });
 
 test("A11-434: a talk session starts while the allowance is spent, since a person is at its terminal; a ticket run beside it does not", () => {
@@ -192,5 +192,5 @@ test("A11-434: after the reset, a held run whose transcript still ends on the li
   assert.equal(runStatus(runs.entry("NBF-1")), "needs-you");
   await runs.advance(MIN);
   assert.deepEqual([runs.entry("NBF-1").allowance, runStatus(runs.entry("NBF-1"))], [undefined, "needs-you"], "the same message does not hold it again");
-  assert.deepEqual(runs.prompts().filter((args) => args[3] === "prompt"), [], "no carry-on prompt is typed into another dialog");
+  assert.deepEqual(runs.prompts().filter((arguments_) => arguments_[3] === "prompt"), [], "no carry-on prompt is typed into another dialog");
 });

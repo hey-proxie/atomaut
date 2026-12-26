@@ -9,14 +9,15 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse, stringify } from "yaml";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { secretPatterns } from "./journal.ts";
 import { EVENT_CASES, NOT_ERRORS, STILL_ERRORS, TERMINAL_FAILED, TERMINAL_RECOVERED, WARNINGS } from "./line-cases.test.support.ts";
 import { vectorConfig } from "./render.ts";
+import type { ConsoleLine, RenderedConfig, SourcedTransform } from "./vector.host.types.ts";
 import { lineWith, MADE_UP_SECRETS, MORE_SECRET_LINES, ORDINARY_LINES } from "./secrets.test.support.ts";
 
 const binary = process.env.ATOMAUT_VECTOR_BIN;
-const skip = process.env.ATOMAUT_HOST_TESTS === "1" && binary !== undefined ? false : "set ATOMAUT_HOST_TESTS=1 and ATOMAUT_VECTOR_BIN";
+const skip = binary !== undefined && process.env.ATOMAUT_HOST_TESTS === "1" ? false : "set ATOMAUT_HOST_TESTS=1 and ATOMAUT_VECTOR_BIN";
 
 const logInput = (fields: Record<string, string>) => [{ insert_at: "drop_secrets", type: "log", log_fields: fields }];
 
@@ -28,7 +29,7 @@ function outputOf(name: string, fields: Record<string, string>, assertion: strin
 }
 
 test("vector test: a line with a secret of each pattern reaches no output, and ordinary lines and units' events do", { skip }, () => {
-  const directory = tmpDir("vector-test-");
+  const directory = temporaryDirectory("vector-test-");
   const secretLines = [...Object.entries(MADE_UP_SECRETS).map(([name, secret]) => [name, lineWith(name, secret)]), ...MORE_SECRET_LINES.map((line, index) => [`another shape ${index}`, line])];
   const dropped = secretLines.map(([name, message]) => ({ name, inputs: logInput({ message }), no_outputs_from: ["drop_secrets", "shape"] }));
   const kept = ORDINARY_LINES.map((line, index) => outputOf(`ordinary ${index}`, { message: line, _SYSTEMD_USER_UNIT: "a.service" }, `.message == ${JSON.stringify(line)} && .unit == "a.service"`));
@@ -36,15 +37,17 @@ test("vector test: a line with a secret of each pattern reaches no output, and o
     outputOf(name, fields, `.event == "${event}" && .level == "${level}" && .unit == "${unit}" && !exists(._CMDLINE)`));
   const unchanged = [NOT_ERRORS, STILL_ERRORS, WARNINGS].flat().map(([unit, line], index) =>
     outputOf(`unchanged ${index}`, { message: line, _SYSTEMD_USER_UNIT: unit }, `.message == ${JSON.stringify(line)} && .unit == ${JSON.stringify(unit)}`));
+  const cases = [...unchanged, ...dropped, ...kept, ...events, ...NOT_ERRORS.map(levelOf("info")), ...STILL_ERRORS.map(levelOf("error")), ...WARNINGS.map(levelOf("warn"))];
   const config = join(directory, "vector.yaml");
-  writeFileSync(config, `${vectorConfig(directory, secretPatterns())}\n${stringify({ tests: [...unchanged, ...dropped, ...kept, ...events, ...NOT_ERRORS.map(levelOf("info")), ...STILL_ERRORS.map(levelOf("error")), ...WARNINGS.map(levelOf("warn"))] })}`);
+  writeFileSync(config, `${vectorConfig(directory, secretPatterns())}\n${stringify({ tests: cases })}`);
   const run = spawnSync(binary ?? "", ["test", config], { encoding: "utf8" });
   assert.equal(run.status, 0, `${run.stdout}\n${run.stderr}`);
 });
 
+const failed = (episode: string) => TERMINAL_FAILED.replace(/739d1fe5[0-9a-f-]+/, () => episode);
+
 test("a terminal failure is an error of its own only when no recovery of its episode follows within the window", { skip }, () => {
   const windowMs = 3000;
-  const failed = (episode: string) => TERMINAL_FAILED.replace(/739d1fe5[0-9a-f-]+/, episode);
   const recovered = TERMINAL_RECOVERED.replace(/739d1fe5[0-9a-f-]+/, "recovers");
   const said = linesOfTerminal([failed("recovers"), recovered, failed("lost"), "a later line"], windowMs);
   const added = said.filter((line) => line.level === "error");
@@ -55,12 +58,12 @@ test("a terminal failure is an error of its own only when no recovery of its epi
 });
 
 /** What the rendered transforms make of the terminal's `lines`, with the minute of an episode cut to `windowMs`, its input held open for `openMs`. */
-function linesOfTerminal(lines: readonly string[], windowMs: number, openMs = windowMs + 3000): { message: string; level: string }[] {
-  const directory = tmpDir("vector-terminal-");
+function linesOfTerminal(lines: readonly string[], windowMs: number, openMs = windowMs + 3000): ConsoleLine[] {
+  const directory = temporaryDirectory("vector-terminal-");
   const { transforms } = numbersConfig(directory);
   const episodes = { ...(transforms.terminal_episodes as object), expire_after_ms: windowMs, end_every_period_ms: windowMs };
-  const judged = transforms.terminal_unrecovered as { source: string };
-  const unrecovered = { ...judged, source: judged.source.replace("< 60000", `< ${windowMs}`) };
+  const judged = transforms.terminal_unrecovered as SourcedTransform;
+  const unrecovered = { ...judged, source: judged.source.replace("< 60000", () => `< ${windowMs}`) };
   const source = { type: "remap", inputs: ["stand_in"], source: '._SYSTEMD_USER_UNIT = "atomaut-terminal.service"' };
   const shape = { ...(transforms.shape as object), inputs: ["as_journal"] };
   const config = join(directory, "vector.yaml");
@@ -70,28 +73,27 @@ function linesOfTerminal(lines: readonly string[], windowMs: number, openMs = wi
   const input = `${lines.join("\n")}\n`;
   const run = spawnSync("sh", ["-c", `(cat; sleep ${Math.ceil(openMs / 1000)}) | "$1" --quiet --config "$2"`, "sh", binary ?? "", config], { input, encoding: "utf8", timeout: 60_000 });
   assert.equal(run.status, 0, run.stderr);
-  return run.stdout.split("\n").filter((line) => line !== "").map((line) => JSON.parse(line) as { message: string; level: string });
+  return run.stdout.split("\n").filter((line) => line !== "").map((line) => JSON.parse(line) as ConsoleLine);
 }
 
 test("vector validate: the configuration is accepted where journalctl is of systemd 255", { skip }, () => {
-  const directory = tmpDir("vector-validate-");
+  const directory = temporaryDirectory("vector-validate-");
   const journalctl = join(directory, "journalctl");
   writeFileSync(journalctl, '#!/bin/sh\necho "systemd 255 (255.4)"\n');
   chmodSync(journalctl, 0o755);
   const config = join(directory, "vector.yaml");
   writeFileSync(config, vectorConfig(directory, secretPatterns()));
-  const env = { ...process.env, PATH: `${directory}:${process.env.PATH}` };
-  const run = spawnSync(binary ?? "", ["validate", "--skip-healthchecks", config], { encoding: "utf8", env });
+  const environment = { ...process.env, PATH: `${directory}:${process.env.PATH}` };
+  const run = spawnSync(binary ?? "", ["validate", "--skip-healthchecks", config], { encoding: "utf8", env: environment });
   assert.equal(run.status, 0, `${run.stdout}\n${run.stderr}`);
 });
 
-type Config = { sources: Record<string, Record<string, unknown>>; transforms: Record<string, unknown>; sinks: unknown; tests?: unknown };
+const numbersConfig = (directory: string): RenderedConfig => parse(vectorConfig(directory, secretPatterns())) as RenderedConfig;
 
-const numbersConfig = (directory: string): Config => parse(vectorConfig(directory, secretPatterns())) as Config;
+const sensor = (component: string) => ({ insert_at: "processor_sensor", type: "metric", metric: { name: "temperature_celsius", namespace: "host", kind: "absolute", tags: { component }, gauge: { value: 40 } } });
 
 test("vector test: a processor's sensor is kept, a drive's is dropped, and a pressure line becomes seconds", { skip }, () => {
-  const directory = tmpDir("vector-numbers-");
-  const sensor = (component: string) => ({ insert_at: "processor_sensor", type: "metric", metric: { name: "temperature_celsius", namespace: "host", kind: "absolute", tags: { component }, gauge: { value: 40 } } });
+  const directory = temporaryDirectory("vector-numbers-");
   const kept = ["k10temp Tctl", "zenpower Tdie", "coretemp Package id 0", "cpu_thermal temp1"].map((component) =>
     ({ name: component, inputs: [sensor(component)], outputs: [{ extract_from: "processor_sensor", conditions: [{ type: "vrl", source: `.tags.component == "${component}"` }] }] }));
   const dropped = ["nvme Composite", "coretemp Core 0"].map((component) => ({ name: component, inputs: [sensor(component)], no_outputs_from: ["processor_sensor"] }));
@@ -105,7 +107,7 @@ test("vector test: a processor's sensor is kept, a drive's is dropped, and a pre
 });
 
 test("a host with no temperature sensor sends processor figures, no temperature and no error", { skip }, () => {
-  const directory = tmpDir("vector-no-sensor-");
+  const directory = temporaryDirectory("vector-no-sensor-");
   const full = numbersConfig(directory);
   const { host, pressure } = full.sources;
   const transforms = Object.fromEntries(["processor_sensor", "pressure_lines", "pressure_metrics"].map((name) => [name, full.transforms[name]]));

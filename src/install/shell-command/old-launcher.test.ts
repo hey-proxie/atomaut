@@ -5,23 +5,23 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { launcherText } from "./launcher.ts";
 import { removeOldLauncher } from "./old-launcher.ts";
 
 /** A bin directory with `atomaut` and an `agent-org` that runs the tool, and a version folder that shipped the old command. */
 function binWithOldLauncher() {
-  const home = tmpDir("old-launcher-");
-  const binDir = join(home, "bin");
+  const home = temporaryDirectory("old-launcher-");
+  const binDirectory = join(home, "bin");
   const toolHome = join(home, ".agent-org");
   const shippedIt = join(toolHome, "tool", "versions", "v0.423.0");
-  mkdirSync(binDir);
+  mkdirSync(binDirectory);
   mkdirSync(join(shippedIt, "host"), { recursive: true });
   writeFileSync(join(shippedIt, "host", "agent-org"), "");
-  const [path, replacement] = [join(binDir, "agent-org"), join(binDir, "atomaut")];
+  const [path, replacement] = [join(binDirectory, "agent-org"), join(binDirectory, "atomaut")];
   writeFileSync(path, launcherText({ agentOrgHome: toolHome, current: join(toolHome, "tool", "current") }));
   writeFileSync(replacement, "");
-  const remove = (inUse: readonly string[] | null = []) => removeOldLauncher({ binDir, toolHomes: [toolHome], toolRootsInUse: () => inUse }, assert.fail);
+  const remove = (inUse: readonly string[] | null = []) => removeOldLauncher({ binDir: binDirectory, toolHomes: [toolHome], toolRootsInUse: () => inUse }, assert.fail);
   return { home, path, replacement, shippedIt, remove };
 }
 

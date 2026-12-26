@@ -1,13 +1,14 @@
 import { test } from "node:test";
-import assert from "node:assert/strict";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { GOOD } from "./reading.test.support.ts";
 import { parseReadingText } from "./reading.ts";
-import { putReading, type PutFiles } from "./put-command.ts";
+import { putReading, main } from "./put-command.ts";
+import type { MemoryFiles } from "./put-command.types.ts";
 import { asProgram, inProcess } from "../../lib/in-process-command.test.support.ts";
-import { main } from "./put-command.ts";
+import assert from "node:assert/strict";
 
 const STATE = "/state";
 
@@ -22,11 +23,11 @@ function assertRefused(text: string, reason: RegExp): void {
 }
 
 /** Files held in memory, `held` by path: what `reading:put` read from and wrote to. */
-function memory(held: Record<string, string>): PutFiles & { written: Record<string, string> } {
+function memory(held: Record<string, string>): MemoryFiles {
   const written: Record<string, string> = {};
   return {
     written,
-    read: (path) => { if (path in held) return held[path]; throw new Error(`ENOENT: no such file ${path}`); },
+    read: (path) => { if (Object.hasOwn(held, path)) return held[path]; throw new Error(`ENOENT: no such file ${path}`); },
     writeAtomically: (path, text) => { written[path] = text; },
   };
 }
@@ -58,30 +59,33 @@ test("A11-548: no --file, an empty one, and a file that cannot be read are exit 
 test("A11-548: a newer reading of the same name replaces the older, and a reading of another name is a file of its own", () => {
   const files = memory({ "/a": JSON.stringify(GOOD), "/b": JSON.stringify({ ...GOOD, period: "2026-12-07" }), "/c": JSON.stringify({ ...GOOD, name: "token-cost" }) });
   for (const file of ["/a", "/b", "/c"]) putReading(file, STATE, files);
-  assert.deepEqual(Object.keys(files.written).sort(), ["/state/readings/ci-health.json", "/state/readings/token-cost.json"]);
+  assert.deepEqual(Object.keys(files.written).toSorted(compareCodeUnits), ["/state/readings/ci-health.json", "/state/readings/token-cost.json"]);
   assert.match(files.written["/state/readings/ci-health.json"], /2026-12-07/);
 });
 
 
 test("A11-548: run as `atomaut reading:put`, a good file lands in the host's state directory, and a bad one exits 2 naming the reason", async () => {
-  const home = tmpDir("reading-put-home-");
-  const stateDir = join(home, "state");
+  const home = temporaryDirectory("reading-put-home-");
+  const stateDirectory = join(home, "state");
   const hostFile = join(home, "host.json");
-  writeFileSync(hostFile, JSON.stringify({ clones: { "a11ign": home }, stateDir }));
+  writeFileSync(hostFile, JSON.stringify({ clones: { "a11ign": home }, stateDir: stateDirectory }));
   const file = join(home, "reading.json");
   writeFileSync(file, JSON.stringify(GOOD));
   const command = new URL("./put-command.ts", import.meta.url);
-  const run = (...args: string[]) => inProcess(asProgram(command, args, () => main()), { ATOMAUT_HOST: hostFile, ATOMAUT_TICKET_HOST: hostFile });
+  const run = (...arguments_: string[]) => inProcess(asProgram(command, arguments_, () => main()), { ATOMAUT_HOST: hostFile, ATOMAUT_TICKET_HOST: hostFile });
   const good = await run(`--file=${file}`);
   assert.equal(good.status, 0, good.stderr);
   assert.equal(good.stdout, "reading ci-health 2026-11-30 queued for the board\n");
-  assert.deepEqual(JSON.parse(readFileSync(join(stateDir, "readings", "ci-health.json"), "utf8")).period, "2026-11-30");
+  const landed = readFileSync(join(stateDirectory, "readings", "ci-health.json"), "utf8");
+  assert.deepEqual(JSON.parse(landed).period, "2026-11-30");
   writeFileSync(file, JSON.stringify({ ...GOOD, name: "Bad Name" }));
   const bad = await run(`--file=${file}`);
   assert.equal(bad.status, 2);
   assert.match(bad.stderr, /name must be lower-case words/);
-  assert.equal(existsSync(join(stateDir, "readings", "Bad Name.json")), false);
+  assert.equal(existsSync(join(stateDirectory, "readings", "Bad Name.json")), false);
   mkdirSync(join(home, "unused"), { recursive: true });
-  assert.equal((await run()).status, 2, "no --file");
-  assert.equal((await run("--fiel=x")).status !== 0, true, "a flag the command does not read is refused");
+  const withoutFile = await run();
+  assert.equal(withoutFile.status, 2, "no --file");
+  const unknownFlag = await run("--fiel=x");
+  assert.equal(unknownFlag.status !== 0, true, "a flag the command does not read is refused");
 });

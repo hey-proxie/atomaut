@@ -6,22 +6,21 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { programEnv } from "../../bin.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { withoutStateDir } from "../../lib/undeclared-host-fixture.ts";
+import { programEnvironment } from "../../bin.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { withoutStateDirectory } from "../../lib/undeclared-host-fixture.ts";
 import { boardKey, boardKeyPath } from "../../ticket-mode/remote-access/board-key.ts";
 import { TOOL_ROOT } from "../paths.ts";
 import { launcherText } from "../shell-command/launcher.ts";
+import type { LauncherSite, LeftoverChoice, RunAtomaut, TestHostSettings } from "./host-file.e2e.types.ts";
 
 const RUN_LIMIT_MS = 60_000;
 const UNIT_PORT = 4999;
 const LEFTOVER_PORT = 4998;
 
-type Atomaut = (home: string, args: string[]) => string;
-
-const WAYS: Readonly<Record<string, Atomaut>> = {
-  "bin.ts": (home, args) => shell(home, ["-c", 'exec node "$@"', "sh", join(TOOL_ROOT, "src", "bin.ts"), ...args]),
-  "the launcher": (home, args) => shell(home, [launcher(home, TOOL_ROOT), ...args]),
+const WAYS: Readonly<Record<string, RunAtomaut>> = {
+  "bin.ts": (home, arguments_) => shell(home, ["-c", 'exec node "$@"', "sh", join(TOOL_ROOT, "src", "bin.ts"), ...arguments_]),
+  "the launcher": (home, arguments_) => shell(home, [launcher(home, TOOL_ROOT), ...arguments_]),
 };
 
 for (const [way, atomaut] of Object.entries(WAYS)) {
@@ -32,7 +31,7 @@ for (const [way, atomaut] of Object.entries(WAYS)) {
 }
 
 test("HEY-383: the launcher exports <home>/host.json for every command but the ones programEnv resolves a host file for", () => {
-  const home = tmpDir("host-file-launcher-");
+  const home = temporaryDirectory("host-file-launcher-");
   const current = join(home, "current");
   write(join(current, "src", "bin.ts"), 'process.stdout.write(process.env.ATOMAUT_HOST ?? "unset");\n');
   write(join(home, ".atomaut", "host.json"), "{}");
@@ -43,15 +42,15 @@ test("HEY-383: the launcher exports <home>/host.json for every command but the o
 });
 
 /** `atomaut`, run on a home with or without a `leftover` host.json, prints the unit's state folder and port. */
-function assertUnitsHostFileRead(atomaut: Atomaut, { leftover }: { leftover: boolean }): void {
+function assertUnitsHostFileRead(atomaut: RunAtomaut, { leftover }: LeftoverChoice): void {
   const home = installedHome({ leftover });
   assert.equal(atomaut(home, ["state:path", "lab-jobs"]), join(home, "unit-state", "lab-jobs"));
   assert.equal(JSON.parse(atomaut(home, ["ticket:remote-info"])).port, UNIT_PORT);
 }
 
 /** A home where only a `host:install` unit names the project's host file, beside the `<home>/.atomaut/host.json` of an earlier setup when `leftover`. */
-function installedHome({ leftover }: { leftover: boolean }) {
-  const home = tmpDir("host-file-units-");
+function installedHome({ leftover }: LeftoverChoice) {
+  const home = temporaryDirectory("host-file-units-");
   const project = join(home, "project", ".agent-org", "host.json");
   writeHostFile(project, { stateDir: join(home, "unit-state"), port: UNIT_PORT });
   write(join(home, ".config", "systemd", "user", "acme-work-tick.service"), `[Service]\nEnvironment=ATOMAUT_HOST=${project}\n`);
@@ -60,16 +59,16 @@ function installedHome({ leftover }: { leftover: boolean }) {
 }
 
 /** A host file at `path` that declares its own state folder, `stateDir`, and board `port`, with the key `ticket:remote-info` prints. */
-function writeHostFile(path: string, { stateDir, port }: { stateDir: string; port: number }): void {
-  const laid = withoutStateDir(readFileSync(process.env.ATOMAUT_HOST ?? "", "utf8"));
+function writeHostFile(path: string, { stateDir, port }: TestHostSettings): void {
+  const laid = withoutStateDirectory(readFileSync(process.env.ATOMAUT_HOST ?? "", "utf8"));
   write(path, JSON.stringify({ ...laid, clones: { a: dirname(stateDir) }, stateDir, tickets: { port } }));
   boardKey(boardKeyPath(stateDir));
 }
 
 /** The launcher at `path`, run under `home` with the command `name`, leaves the variable as `value`, and `programEnv` resolves a host file for `name` exactly when that is unset. */
-function assertHostFileExported({ home, path }: { home: string; path: string }, name: string, value: string): void {
+function assertHostFileExported({ home, path }: LauncherSite, name: string, value: string): void {
   assert.equal(shell(home, [path, ...(name === "" ? [] : [name])]), value, name);
-  const resolved = programEnv(name, {}, { hostFile: () => "/resolved.json" }).ATOMAUT_HOST;
+  const resolved = programEnvironment(name, {}, { hostFile: () => "/resolved.json" }).ATOMAUT_HOST;
   assert.equal(resolved === "/resolved.json", value === "unset", `programEnv on ${name}`);
 }
 
@@ -85,10 +84,14 @@ function write(path: string, text: string): void {
   writeFileSync(path, text);
 }
 
-/** `/bin/sh` with `args`, as a shell that names no host file runs it: `home` as HOME, and a PATH that finds this `node`. */
-function shell(home: string, args: string[]): string {
-  const env = { HOME: home, PATH: `${dirname(process.execPath)}:/usr/bin:/bin` };
-  const { status, stdout, stderr } = spawnSync("/bin/sh", args, { cwd: home, env, encoding: "utf8", timeout: RUN_LIMIT_MS });
+/**
+ * `/bin/sh` with `arguments_`, as a shell that names no host file runs it: `home` as HOME, and a PATH that finds this `node`.
+ * @param home the home the shell runs under
+ * @param arguments_ the arguments to `/bin/sh`
+ */
+function shell(home: string, arguments_: string[]): string {
+  const environment = { HOME: home, PATH: `${dirname(process.execPath)}:/usr/bin:/bin` };
+  const { status, stdout, stderr } = spawnSync("/bin/sh", arguments_, { cwd: home, env: environment, encoding: "utf8", timeout: RUN_LIMIT_MS });
   assert.equal(status, 0, stderr);
   return stdout.trim();
 }

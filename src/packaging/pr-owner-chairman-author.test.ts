@@ -18,13 +18,15 @@ import { CHAIRMAN_LOGINS } from "../work-gate/vocabulary.ts";
 import { ownerOfPr, isChairmanAuthoredPr, stalledPrOrders } from "../work-gate/pr-orders/pr-gate-readings.ts";
 import { sharedFileOrders } from "../work-gate/shared-file-orders.ts";
 import { unresolvedOwnerEvents } from "../pulls/pr-ownership.ts";
+import type { OwnedOptions, OwnerSessions } from "./index.types.ts";
+import type { PrAuthor } from "./pr-owner-chairman-author.types.ts";
 
 const CHAIRMAN = CHAIRMAN_LOGINS[0];
 const WORKER_ACCOUNT = "a11ign-ai-workers";
-const row = (number: number, ...labels: string[]) => ({ number, labels: labels.map((name) => ({ name })) });
+const row = (...labels: string[]) => ({ number: 4437, labels: labels.map((name) => ({ name })) });
 /** Open rows the gate read: an unrelated one a live session holds, and none the fixture's branch or body names. */
-const OPEN = [row(4437, "in-progress", "session:worker-4437")];
-const LIVE = { agents: () => ["worker-4437"], ended: () => new Map<string, number>(), say: () => {} };
+const OPEN = [row("in-progress", "session:worker-4437")];
+const LIVE: OwnerSessions = { agents: () => ["worker-4437"], ended: () => new Map<string, number>(), say: () => {} };
 const RED = [{ name: "gate", status: "COMPLETED", conclusion: "FAILURE", startedAt: "2026-10-11T12:00:00Z" }];
 const NOW = Date.parse("2026-10-11T12:40:00Z");
 
@@ -32,7 +34,7 @@ const pr5041 = (over: Record<string, unknown> = {}) => ({
   number: 5041, headRefOid: "5041cafe1234abcd", isDraft: false, statusCheckRollup: RED, headRefName: "agent/scheduler-search-mitigation",
   author: { login: CHAIRMAN }, labels: [], closingIssuesReferences: [], ...over,
 });
-const owned = (pr: Record<string, unknown>, rows: unknown[] = OPEN, io: typeof LIVE = LIVE) => withPrOwners([pr], rows as never, { stampOf: () => null, io })[0];
+const owned = (pr: Record<string, unknown>, { rows = OPEN, io = LIVE }: OwnedOptions = {}) => withPrOwners([pr], rows as never, { stampOf: () => null, io })[0];
 
 test("a chairman-authored pull request with no label and a branch naming no row is named ceo by the chairman-author rung, and is not recorded", () => {
   const pr = owned(pr5041());
@@ -50,10 +52,11 @@ test("CONTROL: a person who is not the chairman, a lookalike login and a pull re
   for (const author of [{ login: "someone-else" }, { login: `${CHAIRMAN}-fan` }, undefined]) {
     assertNotChairmanAuthored(author);
   }
-  assert.equal(isChairmanAuthoredPr(owned(pr5041())), true, "POSITIVE CONTROL: the chairman's own login is read");
+  const chairmanPr = owned(pr5041());
+  assert.equal(isChairmanAuthoredPr(chairmanPr), true, "POSITIVE CONTROL: the chairman's own login is read");
 });
 
-function assertNotChairmanAuthored(author: { login: string } | undefined) {
+function assertNotChairmanAuthored(author: PrAuthor | undefined) {
   const pr = owned(pr5041({ author }));
   assert.equal(isChairmanAuthoredPr(pr), false, JSON.stringify(author));
   assert.equal(ownerOfPr(pr).source, "ceo", JSON.stringify(author));
@@ -66,14 +69,14 @@ test("CONTROL: a chairman's pull request carrying a live session label still nam
 });
 
 test("CONTROL: a row its body closes and a live session holds still names that session, ahead of the author", () => {
-  const rows = [row(4437, "in-progress", "session:worker-4437")];
-  const pr = owned(pr5041({ closingIssuesReferences: [{ number: 4437 }] }), rows);
+  const rows = [row("in-progress", "session:worker-4437")];
+  const pr = owned(pr5041({ closingIssuesReferences: [{ number: 4437 }] }), { rows });
   assert.deepEqual(ownerOfPr(pr), { session: "worker-4437", source: "closing-row" });
 });
 
 test("CONTROL: a chairman's pull request whose label names an ended session and whose rows are closed is still owner-gone", () => {
   const ended = { ...LIVE, ended: () => new Map([["worker-4624", 1]]) };
-  const pr = owned(pr5041({ labels: [{ name: "session:worker-4624" }], closingIssuesReferences: [{ number: 4624 }] }), OPEN, ended);
+  const pr = owned(pr5041({ labels: [{ name: "session:worker-4624" }], closingIssuesReferences: [{ number: 4624 }] }), { io: ended });
   assert.deepEqual(ownerOfPr(pr), { session: "product-manager", source: "owner-gone" });
 });
 
@@ -91,10 +94,10 @@ test("a shared-file order for a chairman's pull request says the chairman opened
   const ahead = { number: 5000, repoKey: "a11ign/a11ign", labels: [{ name: "session:worker-4437" }], closingIssuesReferences: [], headRefName: "agent/x-4437",
     author: { login: WORKER_ACCOUNT }, files: [{ path: "src/a.ts" }], changedFiles: 1 };
   const later = { ...owned(pr5041()), repoKey: "a11ign/a11ign", files: [{ path: "src/a.ts" }], changedFiles: 1 };
-  const [order] = sharedFileOrders([owned(ahead), later], () => {});
+  const [order] = sharedFileOrders([owned(ahead), later], { say: () => {} });
   assert.equal(order.session, "ceo");
   assert.match(order.prompt, /The chairman opened it and no session works it/);
   assert.doesNotMatch(order.prompt, /IT HAS NO OWNER/);
-  const [workerOrder] = sharedFileOrders([owned(ahead), { ...later, author: { login: WORKER_ACCOUNT } }], () => {});
+  const [workerOrder] = sharedFileOrders([owned(ahead), { ...later, author: { login: WORKER_ACCOUNT } }], { say: () => {} });
   assert.match(workerOrder.prompt, /IT HAS NO OWNER/, "CONTROL: the same overlap by the worker account is still ownerless");
 });

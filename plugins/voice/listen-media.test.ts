@@ -48,8 +48,10 @@ for (const awake of [false, true]) {
   });
 }
 
+/** Whether `words` are the enrolled person's: anything but a video's voice. */
+const isEnrolledVoice = (words: string | null): boolean => words !== null && !words.startsWith("video:");
+
 test("HEY-230 with a voiceprint on, the same speech neither forwards nor cuts a reply, and nothing is logged", async () => {
-  const isEnrolledVoice = (words: string | null): boolean => words !== null && !words.startsWith("video:");
   const heard = await listen(async (room, did) => {
     await room.say("hey claude");
     await room.say("video: and then the story goes on");

@@ -17,27 +17,28 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
-import { herdrName, parseOutcome, ticketDir } from "./pool.ts";
+import { herdrName, parseOutcome, ticketDirectory } from "./pool.ts";
 import { REVIEWER_LOGIN, readReviewerMemory, reviewerMemoryPath, type ReviewerPort, type ReviewerRef } from "../reviewer-port/reviewer-port.ts";
 import { fakeReviewer, feedbackPull, ghFor, readyRun, REVIEWING, roundStarted, idleTeardown, idleVerdict, finishRound, reviewedRun } from "./pull-and-reviewer-fixture.test.support.ts";
 import { approvedPr, captureStderr, at, endedOn, closes, settled, setup, PLANNER } from "./run-setup-fixture.test.support.ts";
 import { doneTracker, doneRun } from "./tracker-and-writer-fixture.test.support.ts";
 import { finishRunning } from "./plan-and-ci-fixture.test.support.ts";
 import { eachCaseAsync } from "./each-case.test.support.ts";
+import type { ReasonedOutcome } from "./reviewer-starts-and-verdicts.types.ts";
 
 test("a restarted pool starts no second reviewer on a head it already reviewed", async () => {
   const { port, starts } = fakeReviewer();
   const pulls = { 1: feedbackPull() };
   const gh = ghFor(pulls);
-  const ctx = await readyRun(gh, { tickets: REVIEWING, reviewerPort: port });
-  await ctx.pool.watchFeedback();
+  const context = await readyRun(gh, { tickets: REVIEWING, reviewerPort: port });
+  await context.pool.watchFeedback();
   await roundStarted();
   assert.deepEqual(starts.map((ref) => ref.head), ["h1"], "the reviewer starts once for h1");
-  await ctx.restart().watchFeedback();
+  await context.restart().watchFeedback();
   await roundStarted();
   assert.deepEqual(starts.map((ref) => ref.head), ["h1"], "a restarted pool does not start a second reviewer on h1");
   pulls[1] = feedbackPull({ head: "h2" });
-  await ctx.restart().watchFeedback();
+  await context.restart().watchFeedback();
   await roundStarted();
   assert.deepEqual(starts.map((ref) => ref.head), ["h1", "h2"], "a head it has not reviewed is still reviewed after the restart");
 });
@@ -45,38 +46,38 @@ test("a restarted pool starts no second reviewer on a head it already reviewed",
 test("a reviewer is recorded before it starts: an instance stopped while it started one starts no second one after the restart", async () => {
   const starts: ReviewerRef[] = [];
   const port: ReviewerPort = { async start(ref) { starts.push(ref); throw new Error("SIGTERM"); }, live: async () => false, ...idleTeardown, ...idleVerdict };
-  const ctx = await readyRun(ghFor({ 1: feedbackPull() }), { tickets: REVIEWING, reviewerPort: port });
-  await assert.rejects(() => ctx.pool.watchFeedback(), /SIGTERM/);
-  assert.ok(readReviewerMemory(reviewerMemoryPath(ctx.settings.stateDir)).memory.started.has(`${approvedPr.url}@h1`), "on disk before the start");
-  await ctx.restart().watchFeedback();
+  const context = await readyRun(ghFor({ 1: feedbackPull() }), { tickets: REVIEWING, reviewerPort: port });
+  await assert.rejects(() => context.pool.watchFeedback(), /SIGTERM/);
+  assert.ok(readReviewerMemory(reviewerMemoryPath(context.settings.stateDir)).memory.started.has(`${approvedPr.url}@h1`), "on disk before the start");
+  await context.restart().watchFeedback();
   await roundStarted();
   assert.deepEqual(starts.map((ref) => ref.head), ["h1"], "the reviewer for h1 is started once");
 });
 
 test("a reviewer herdr still lists for the head is adopted, not started, and stays adopted across a restart", async () => {
   const starts: ReviewerRef[] = [];
-  let listed = true;
-  const port: ReviewerPort = { async start(ref) { starts.push(ref); return { label: "reviewer-7" }; }, live: async ({ head }) => listed && head === "h1", ...idleTeardown, ...idleVerdict };
-  const ctx = await readyRun(ghFor({ 1: feedbackPull() }), { tickets: REVIEWING, reviewerPort: port });
-  await ctx.pool.watchFeedback();
+  let isListed = true;
+  const port: ReviewerPort = { async start(ref) { starts.push(ref); return { label: "reviewer-7" }; }, live: async ({ head }) => isListed && head === "h1", ...idleTeardown, ...idleVerdict };
+  const context = await readyRun(ghFor({ 1: feedbackPull() }), { tickets: REVIEWING, reviewerPort: port });
+  await context.pool.watchFeedback();
   await roundStarted();
   assert.deepEqual(starts, [], "the reviewer already running for h1 is adopted");
-  assert.ok(readReviewerMemory(reviewerMemoryPath(ctx.settings.stateDir)).memory.started.has(`${approvedPr.url}@h1`), "and remembered as started");
-  listed = false;
-  await ctx.restart().watchFeedback();
+  assert.ok(readReviewerMemory(reviewerMemoryPath(context.settings.stateDir)).memory.started.has(`${approvedPr.url}@h1`), "and remembered as started");
+  isListed = false;
+  await context.restart().watchFeedback();
   await roundStarted();
   assert.deepEqual(starts, [], "a restart after it finished starts none for h1");
 });
 
 test("a reviewer start the port refuses is not remembered, so the next watch tries again", async () => {
   const starts: ReviewerRef[] = [];
-  let refuse = true;
-  const port: ReviewerPort = { async start(ref) { starts.push(ref); return refuse ? { refusal: "herdr did not list the session" } : { label: "reviewer-7" }; }, live: async () => false, ...idleTeardown, ...idleVerdict };
-  const ctx = await readyRun(ghFor({ 1: feedbackPull() }), { tickets: REVIEWING, reviewerPort: port });
-  await captureStderr(async () => { await ctx.pool.watchFeedback(); await roundStarted(); });
-  assert.equal(readReviewerMemory(reviewerMemoryPath(ctx.settings.stateDir)).memory.started.size, 0);
-  refuse = false;
-  await ctx.restart().watchFeedback();
+  let isRefuse = true;
+  const port: ReviewerPort = { async start(ref) { starts.push(ref); return isRefuse ? { refusal: "herdr did not list the session" } : { label: "reviewer-7" }; }, live: async () => false, ...idleTeardown, ...idleVerdict };
+  const context = await readyRun(ghFor({ 1: feedbackPull() }), { tickets: REVIEWING, reviewerPort: port });
+  await captureStderr(async () => { await context.pool.watchFeedback(); await roundStarted(); });
+  assert.equal(readReviewerMemory(reviewerMemoryPath(context.settings.stateDir)).memory.started.size, 0);
+  isRefuse = false;
+  await context.restart().watchFeedback();
   await roundStarted();
   assert.equal(starts.length, 2, "refused once, then started");
 });
@@ -84,24 +85,24 @@ test("a reviewer start the port refuses is not remembered, so the next watch tri
 test("a restarted pool asks for no second round for a verdict it already answered", async () => {
   const { port } = fakeReviewer();
   const gh = ghFor({ 1: feedbackPull({ reviews: [{ state: "CHANGES_REQUESTED", submittedAt: at(200), author: { login: REVIEWER_LOGIN }, commit: { oid: "h1" } }] }) });
-  const ctx = await readyRun(gh, { tickets: REVIEWING, reviewerPort: port });
-  await ctx.pool.watchFeedback();
+  const context = await readyRun(gh, { tickets: REVIEWING, reviewerPort: port });
+  await context.pool.watchFeedback();
   await roundStarted();
-  assert.deepEqual([ctx.entry("NBF-1").phase, ctx.entry("NBF-1").rounds], ["running", 1], "the reviewer's changes are asked for once");
-  await finishRound(ctx);
-  assert.equal(ctx.entry("NBF-1").outcome?.kind, "reviewed", "the round ends reviewed again");
-  await ctx.restart().watchFeedback();
+  assert.deepEqual([context.entry("NBF-1").phase, context.entry("NBF-1").rounds], ["running", 1], "the reviewer's changes are asked for once");
+  await finishRound(context);
+  assert.equal(context.entry("NBF-1").outcome?.kind, "reviewed", "the round ends reviewed again");
+  await context.restart().watchFeedback();
   await roundStarted();
-  assert.deepEqual([ctx.entry("NBF-1").phase, ctx.entry("NBF-1").rounds], ["finished", 1], "a restarted pool asks no second round for the verdict it already answered");
+  assert.deepEqual([context.entry("NBF-1").phase, context.entry("NBF-1").rounds], ["finished", 1], "a restarted pool asks no second round for the verdict it already answered");
 });
 
 test("a machine with tickets.drafts true starts no reviewer, and one with tickets.drafts false does", async () => {
   await eachCaseAsync(([true, false]), async (drafts) => {
     const { port, starts } = fakeReviewer();
     const gh = ghFor({ 1: feedbackPull() });
-    const ctx = await readyRun(gh, { tickets: { reviewer: "atomic", drafts }, reviewerPort: port });
+    const context = await readyRun(gh, { tickets: { reviewer: "atomic", drafts }, reviewerPort: port });
     gh.host.calls.length = 0;
-    await ctx.pool.watchFeedback();
+    await context.pool.watchFeedback();
     await roundStarted();
     assert.equal(starts.length, drafts ? 0 : 1, `drafts ${drafts}: the reviewer starts`);
     assert.equal(gh.host.calls.some((call) => call.startsWith("readReviewState")), !drafts, `drafts ${drafts}: the pull request is read for a reviewer only when drafts is off`);
@@ -114,32 +115,32 @@ test("the reviewer's own review never moves feedbackAt: its comment after the ro
       reviews: [{ state: "COMMENTED", submittedAt: at(300), author: { login: REVIEWER_LOGIN }, commit: { oid: "h1" } }],
       comments: [{ createdAt: at(commentAt), author: { login: "alice" } }],
     }) });
-    const ctx = await readyRun(gh, { tickets: REVIEWING, reviewerPort: fakeReviewer().port });
-    await ctx.pool.watchFeedback();
+    const context = await readyRun(gh, { tickets: REVIEWING, reviewerPort: fakeReviewer().port });
+    await context.pool.watchFeedback();
     await roundStarted();
-    assert.equal(ctx.entry("NBF-1").rounds, rounds, why);
+    assert.equal(context.entry("NBF-1").rounds, rounds, why);
   });
 });
 
 test("the reviewer's verdict on the head reaches the worker: changes requested starts a round that names the reviewer, and an approval starts none", async () => {
   await eachCaseAsync(([["CHANGES_REQUESTED", 1], ["APPROVED", undefined]] as const), async ([state, rounds]) => {
-    const ctx = await reviewedRun(fakeReviewer().port, { 1: feedbackPull({ reviews: [{ state, submittedAt: at(200), author: { login: REVIEWER_LOGIN }, commit: { oid: "h1" } }] }) });
-    assert.equal(ctx.entry("NBF-1").rounds, rounds, state);
-    if (rounds !== undefined) assert.ok(ctx.entry("NBF-1").feedback?.includes(`${REVIEWER_LOGIN} requested changes on ${approvedPr.url} at h1`), state);
+    const context = await reviewedRun(fakeReviewer().port, { 1: feedbackPull({ reviews: [{ state, submittedAt: at(200), author: { login: REVIEWER_LOGIN }, commit: { oid: "h1" } }] }) });
+    assert.equal(context.entry("NBF-1").rounds, rounds, state);
+    if (rounds !== undefined) assert.ok(context.entry("NBF-1").feedback?.includes(`${REVIEWER_LOGIN} requested changes on ${approvedPr.url} at h1`), state);
   });
 });
 
 test("a reviewer memory file that cannot be read is said once in the board's log, nothing is remembered from it, and a valid one is written over it", async () => {
   const { port, starts } = fakeReviewer();
-  const ctx = await readyRun(ghFor({ 1: feedbackPull() }), { tickets: REVIEWING, reviewerPort: port });
-  await ctx.pool.watchFeedback();
+  const context = await readyRun(ghFor({ 1: feedbackPull() }), { tickets: REVIEWING, reviewerPort: port });
+  await context.pool.watchFeedback();
   await roundStarted();
   assert.equal(starts.length, 1, "the reviewer starts once");
-  writeFileSync(reviewerMemoryPath(ctx.settings.stateDir), "{ not json");
+  writeFileSync(reviewerMemoryPath(context.settings.stateDir), "{ not json");
   const logged = await captureStderr(async () => {
-    await ctx.restart().watchFeedback();
+    await context.restart().watchFeedback();
     await roundStarted();
-    await ctx.restart().watchFeedback();
+    await context.restart().watchFeedback();
     await roundStarted();
   });
   assert.equal(starts.length, 2, "nothing is remembered from the unreadable file, so the restarted pool starts once more; the next restart remembers it");
@@ -163,7 +164,7 @@ test("a parked run whose worker then writes checked or planned has its workspace
   assert.equal(closes(fakeHerdr, "w1"), 0, "POSITIVE CONTROL: a needs-human run stays open for the person's answer");
   status.set(herdrName("NBF-1"), "working");
   await pool.tick();
-  writeFileSync(join(ticketDir(settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "checked", reason: "the person said it is fixed already" }));
+  writeFileSync(join(ticketDirectory(settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "checked", reason: "the person said it is fixed already" }));
   status.set(herdrName("NBF-1"), "idle");
   await pool.tick();
   assert.deepEqual([entry("NBF-1").outcome?.kind, entry("NBF-1").workspace], ["checked", undefined]);
@@ -173,11 +174,10 @@ test("a parked run whose worker then writes checked or planned has its workspace
 test("A11-91: a done outcome is read with its reason and evidence, and a bare or evidence-less done is needs-human naming what it lacks", () => {
   const evidence = ["npm test: 12 pass", "the toast shows on refresh (read src/toast.ts:40)"];
   assert.deepEqual(parseOutcome(JSON.stringify({ kind: "done", reason: "every Done-when holds", evidence })), { kind: "done", reason: "every Done-when holds", evidence });
-  ([{ kind: "done", reason: "verified" }, { kind: "done", reason: "verified", evidence: [] }, { kind: "done", reason: "verified", evidence: ["  "] }]).forEach((bad) => {
+  for (const bad of [{ kind: "done", reason: "verified" }, { kind: "done", reason: "verified", evidence: [] }, { kind: "done", reason: "verified", evidence: ["  "] }]) {
     const read = parseOutcome(JSON.stringify(bad));
-    assert.equal(read.kind, "needs-human", JSON.stringify(bad));
-    assert.match(read.kind === "needs-human" ? read.reason : "", /^the worker's outcome file is not valid: done (needs evidence|evidence\[0\] needs)/, "the reason names the evidence it lacks");
-  });
+    assert.match(read.kind === "needs-human" ? read.reason : read.kind, /^the worker's outcome file is not valid: done (needs evidence|evidence\[0\] needs)/, "the reason names the evidence it lacks");
+  }
   const bare = parseOutcome(JSON.stringify({ kind: "done", evidence: ["e"] }));
   assert.match(bare.kind === "needs-human" ? bare.reason : "", /done needs reason: a string, you wrote no reason/);
 });
@@ -217,24 +217,24 @@ test("A11-91: a checked outcome leaves its ticket open: the tracker is not asked
  */
 const withOpenChildren = (made: ReturnType<typeof setup>, children: string[]) => {
   const queue = made.store.get();
-  made.store.set({ ...queue, entries: queue.entries.map((e) => (e.ticket.key === "NBF-1" ? { ...e, ticket: { ...e.ticket, children } } : e)) });
+  made.store.set({ ...queue, entries: queue.entries.map((entry) => (entry.ticket.key === "NBF-1" ? { ...entry, ticket: { ...entry.ticket, children } } : entry)) });
 };
 
 test("A11-91: a done is refused as needs-human, and the ticket left alone, for a parent with open sub-issues and a planning run", async () => {
   const parent = doneTracker();
-  const made = setup(1, ["NBF-1"], { tickets: { workingState: "In Progress" }, source: parent.tracker });
+  const made = setup({ max: 1, keys: ["NBF-1"], tickets: { workingState: "In Progress" }, source: parent.tracker });
   await made.pool.tick();
   withOpenChildren(made, ["NBF-2", "NBF-3"]);
   await finishRunning(made, { kind: "done", reason: "all verified", evidence: ["e"] }, { spent: true });
   assert.deepEqual(parent.calls, [], "the children complete it, not its own done");
   assert.equal(made.entry("NBF-1").outcome?.kind, "needs-human");
-  assert.match((made.entry("NBF-1").outcome as { reason: string }).reason, /NBF-1 has open sub-issues \(NBF-2, NBF-3\), which complete it, not its own done: all verified/);
+  assert.match((made.entry("NBF-1").outcome as ReasonedOutcome).reason, /NBF-1 has open sub-issues \(NBF-2, NBF-3\), which complete it, not its own done: all verified/);
 
   const planning = doneTracker();
-  const plan = setup(1, ["NBF-1"], { tickets: PLANNER, source: planning.tracker, planFirst: ["NBF-1"] });
+  const plan = setup({ max: 1, keys: ["NBF-1"], tickets: PLANNER, source: planning.tracker, planFirst: ["NBF-1"] });
   await finishRunning(plan, { kind: "done", reason: "verified", evidence: ["e"] }, { spent: true });
   assert.deepEqual(planning.calls, [], "a planning run completes no ticket");
-  assert.match((plan.entry("NBF-1").outcome as { reason: string }).reason, /planning run, which completes no ticket/);
+  assert.match((plan.entry("NBF-1").outcome as ReasonedOutcome).reason, /planning run, which completes no ticket/);
 });
 
 test("A11-91: a done that the tracker cannot complete hands the run to a person with the worker's reason and the tracker's, and the ticket is left where it is", async () => {
@@ -244,27 +244,27 @@ test("A11-91: a done that the tracker cannot complete hands the run to a person 
   await settled();
   assert.equal(entry("NBF-1").outcome?.kind, "needs-human");
   assert.equal(noState.current.get("NBF-1"), "In Progress", "the ticket is untouched");
-  assert.match((entry("NBF-1").outcome as { reason: string }).reason, /NBF-1 was not completed \(NBF-1's team has no completed state.*\): verified/);
+  assert.match((entry("NBF-1").outcome as ReasonedOutcome).reason, /NBF-1 was not completed \(NBF-1's team has no completed state.*\): verified/);
 
   const refused = doneTracker();
   refused.control.refuse = "Linear did not move NBF-1 to Done";
   const again = await doneRun({ kind: "done", reason: "verified", evidence: ["e"] }, refused);
   await settled();
   assert.equal(again.entry("NBF-1").outcome?.kind, "needs-human");
-  assert.match((again.entry("NBF-1").outcome as { reason: string }).reason, /could not be completed \(Linear did not move NBF-1 to Done\): verified/);
+  assert.match((again.entry("NBF-1").outcome as ReasonedOutcome).reason, /could not be completed \(Linear did not move NBF-1 to Done\): verified/);
   assert.equal(refused.current.get("NBF-1"), "In Progress");
   assert.equal(runStatus(again.entry("NBF-1")), "needs-you", "a person answers it");
 });
 
 test("A11-91: a done that another tick sees while the tracker is still completing it completes once", async () => {
   const made = doneTracker();
-  let release = () => {};
-  made.control.hold = new Promise<void>((resolve) => { release = resolve; });
+  const held = Promise.withResolvers<void>();
+  made.control.hold = held.promise;
   const { pool, entry } = await doneRun({ kind: "done", reason: "verified", evidence: ["e"] }, made);
   await pool.tick();
   await pool.tick();
   assert.equal(made.calls.length, 1, "the second tick does not complete it again");
-  release();
+  held.resolve();
   await settled();
   assert.equal(entry("NBF-1").outcome?.kind, "done");
   assert.equal(made.calls.length, 1);

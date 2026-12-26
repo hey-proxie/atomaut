@@ -23,6 +23,7 @@ import assert from "node:assert/strict";
 import { closedAnswerRows, readClosedAnswerRows } from "./work-gate/causes/rows-answers.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
+import type { SaidResult, SaidRun } from "./closed-answer-rows-reason.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -30,7 +31,7 @@ afterEach(() => forgetActivation());
  * What `closedAnswerRows` writes to stderr while it runs; the real `write` is put back whatever happens.
  * @param run the call whose answer and stderr lines are captured
  */
-function said(run: () => unknown): { lines: string[]; answer: unknown } {
+function said(run: SaidRun): SaidResult {
   const write = process.stderr.write;
   const lines: string[] = [];
   try {
@@ -55,12 +56,12 @@ const runWith = (...answers: (string | Error)[]) => {
   const host = createFakeCodeHost();
   const { rowsWorld: world, rows } = host;
   world.labelsCreated.push("answer:ceo");
-  (["issues", "pullRequests"] as const).forEach((kind, at) => {
+  for (const [at, kind] of (["issues", "pullRequests"] as const).entries()) {
     const answer = answers[at] ?? NOBODY;
-    if (answer instanceof Error) world.failures.set(`closedRowsCarryingLabels ${kind}`, answer);
+    if (Error.isError(answer)) world.failures.set(`closedRowsCarryingLabels ${kind}`, answer);
     else if (answer === NOT_A_LIST) world.gate.closedRowsNotWhole.add(kind);
     else if (answer === GARBLED) world.failures.set(`closedRowsCarryingLabels ${kind}`, new SyntaxError("Unexpected token 'o', \"not json\" is not valid JSON"));
-  });
+  }
   const calls: string[] = [];
   const labels = rows!.labelNamesWithPrefix;
   rows!.labelNamesWithPrefix = (request) => { calls.push("label list"); return labels(request); };
@@ -116,7 +117,8 @@ test("#483: a gh failure's own `Command failed:` line is not the reason; its std
   const { lines } = said(() => closedAnswerRows(readClosedAnswerRows(runWith(failed).run)));
   assert.match(lines[0], /issue list: HTTP 403: Resource not accessible by personal access token/);
   assert.doesNotMatch(lines[0], /Command failed/);
-  const cut = said(() => closedAnswerRows(readClosedAnswerRows(runWith(new Error(long)).run)));
+  const { run: cutRun } = runWith(new Error(long));
+  const cut = said(() => closedAnswerRows(readClosedAnswerRows(cutRun)));
   assert.ok(!cut.lines[0].includes("x".repeat(161)), "cut to the length of the other class-repeat lines (160)");
 });
 

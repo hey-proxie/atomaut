@@ -1,8 +1,10 @@
 // @ts-check
-import { SCHEMA, type SchemaEntry } from "../ticket-mode/config-schema/config-schema.ts";
+import { SCHEMA } from "../ticket-mode/config-schema/config-schema.ts";
+import type { SchemaEntry } from "../ticket-mode/config-schema/config-schema.types.ts";
 import { blockOf, type ProviderBlock } from "./concerns.ts";
-import type { Catalog } from "./manifest.ts";
+import type { Catalog } from "./manifest.types.ts";
 import { defaultCatalog } from "./registry.ts";
+import type { DefaultSchemaCache } from "./schema.types.ts";
 
 /**
  * An entry's identity: a key is described once per file (`schema` is a key of both the host file and a project's).
@@ -25,14 +27,14 @@ export function keysOfOtherPlugins(block: ProviderBlock, provider: string, catal
   return new Set(ofBlock.filter(({ name }) => name !== provider).flatMap((plugin) => Object.values(plugin.settings).map(({ key }) => key)).filter((key) => !named.has(key)));
 }
 
-let memo: readonly SchemaEntry[] | null = null;
+const memo: DefaultSchemaCache = { entries: null };
 
 /**
  * The schema of this checkout's catalog, built once per process. Every reader of the schema uses this, rather than `SCHEMA`.
  */
 export function defaultSchema(): readonly SchemaEntry[] {
-  memo ??= schemaOf(defaultCatalog());
-  return memo;
+  memo.entries ??= schemaOf(defaultCatalog());
+  return memo.entries;
 }
 
 /**

@@ -1,10 +1,11 @@
 // @ts-check
 
+import type { Flake, FlakeRead, FlakesView, FlakyTest } from "./flakes.types.ts";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-/** One pass on rerun: the test or step that failed (`test`), the check it failed in, the run's address, the head it failed at and the pull request, and when the rerun passed (epoch milliseconds). */
-export type Flake = Readonly<{ test: string; check: string; run: string; head: string; pull: string; at: number }>;
+/** The flake type a held test still imports from here: kept so its import line stands. */
+export type { Flake } from "./flakes.types.ts";
 
 /** How many times a test flakes in the window before it needs a fix. */
 export const FLAKE_LIMIT = 3;
@@ -17,21 +18,11 @@ const DAY_MS = 86_400_000;
 /** How long the log keeps a flake: a flake older than this is dropped as the log is written, so the file stays small. */
 const KEPT_DAYS = 30;
 
-/** A test that needs a fix: how many times it flaked in the window, when it last did, and the runs that did. */
-export type FlakyTest = Readonly<{ test: string; check: string; count: number; last: number; runs: readonly string[] }>;
-
-/**
- * What `/api/flakes` and `doctor` read: the tests that need a fix, the worst first. `unreadable` says why the log could not be read (and `tests` is then empty): that is not "nothing flaked", and the board and `doctor` say so
- * rather than show an empty list.
- * Workers never file the tickets: the chairman's session files them from this list.
- */
-export type FlakesView = Readonly<{ limit: number; days: number; tests: readonly FlakyTest[]; unreadable?: string }>;
-
 /**
  * Where the log is: `flakes.json`, in the board's state beside the reviewers' memory.
- * @param stateDir the board's state folder, under which the log sits
+ * @param stateDirectory the board's state folder, under which the log sits
  */
-export const flakesPath = (stateDir: string): string => join(stateDir, "tickets", "flakes.json");
+export const flakesPath = (stateDirectory: string): string => join(stateDirectory, "tickets", "flakes.json");
 
 const isFlake = (value: unknown): value is Flake => {
   const flake = value as Partial<Record<keyof Flake, unknown>> | null;
@@ -39,17 +30,14 @@ const isFlake = (value: unknown): value is Flake => {
     && typeof flake.head === "string" && typeof flake.pull === "string" && typeof flake.at === "number" && Number.isFinite(flake.at);
 };
 
-/** What the log at a path holds: its flakes (none when there is no file yet), or why it cannot be read. A file that is there and cannot be read is not an empty log: nothing is written over it. */
-export type FlakeRead = Readonly<{ flakes: readonly Flake[] }> | Readonly<{ unreadable: string }>;
-
-const firstLine = (err: unknown): string => String((err as Error)?.message ?? err).split("\n")[0];
+const firstLine = (error: unknown): string => String((error as Error)?.message ?? error).split("\n", 1)[0];
 
 /**
  * The same flake: a rerun of one run at one head passed once for each test.
  * @param a the flake to compare
  * @param b the flake it is compared with
  */
-const sameFlake = (a: Flake, b: Flake): boolean => a.run === b.run && a.head === b.head && a.test === b.test;
+const isSameFlake = (a: Flake, b: Flake): boolean => a.run === b.run && a.head === b.head && a.test === b.test;
 
 /**
  * Add `found` to the log at `path`, written whole through a temporary file renamed over the last one, so a write that stops midway leaves that last one. A flake already in the log (the same run, head and test) is
@@ -63,7 +51,7 @@ export function recordFlakes(path: string, found: readonly Flake[], now: number)
   const read = readFlakes(path);
   if ("unreadable" in read) throw new Error(read.unreadable);
   const held = read.flakes;
-  const added = found.filter((flake, index) => !held.some((each) => sameFlake(each, flake)) && found.findIndex((each) => sameFlake(each, flake)) === index);
+  const added = found.filter((flake, index) => held.every((each) => !isSameFlake(each, flake)) && found.findIndex((each) => isSameFlake(each, flake)) === index);
   if (added.length === 0) return;
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(`${path}.tmp`, JSON.stringify([...held, ...added].filter(({ at }) => at >= oldest), null, 1));
@@ -79,8 +67,8 @@ export function readFlakes(path: string): FlakeRead {
 function readLogText(path: string): string | FlakeRead {
   try {
     return readFileSync(path, "utf8");
-  } catch (err) {
-    return (err as NodeJS.ErrnoException)?.code === "ENOENT" ? { flakes: [] } : { unreadable: `${path} cannot be read (${firstLine(err)})` };
+  } catch (error) {
+    return (error as NodeJS.ErrnoException)?.code === "ENOENT" ? { flakes: [] } : { unreadable: `${path} cannot be read (${firstLine(error)})` };
   }
 }
 
@@ -88,8 +76,8 @@ function parseFlakeLog(path: string, text: string): FlakeRead {
   try {
     const parsed: unknown = JSON.parse(text);
     return Array.isArray(parsed) && parsed.every(isFlake) ? { flakes: parsed } : { unreadable: `${path} does not hold a list of flakes` };
-  } catch (err) {
-    return { unreadable: `${path} is not JSON (${firstLine(err)})` };
+  } catch (error) {
+    return { unreadable: `${path} is not JSON (${firstLine(error)})` };
   }
 }
 
@@ -107,11 +95,9 @@ export function flakesViewOf(path: string, now: number): FlakesView {
 export function flakesView(flakes: readonly Flake[], now: number): FlakesView {
   const since = now - FLAKE_WINDOW_DAYS * DAY_MS;
   const byTest = new Map<string, Flake[]>();
-  for (const flake of flakes.filter(({ at }) => at > since && at <= now)) byTest.set(flake.test, [...(byTest.get(flake.test) ?? []), flake]);
+  const inWindow = flakes.filter(({ at }) => at > since && at <= now);
+  for (const flake of inWindow) byTest.set(flake.test, [...(byTest.get(flake.test) ?? []), flake]);
   const tests = [...byTest].filter(([, each]) => each.length >= FLAKE_LIMIT).map(([test, each]): FlakyTest =>
     ({ test, check: each.at(-1)!.check, count: each.length, last: Math.max(...each.map(({ at }) => at)), runs: [...new Set(each.map(({ run }) => run))] }));
-  return { limit: FLAKE_LIMIT, days: FLAKE_WINDOW_DAYS, tests: tests.sort((a, b) => b.count - a.count || b.last - a.last) };
+  return { limit: FLAKE_LIMIT, days: FLAKE_WINDOW_DAYS, tests: tests.toSorted((a, b) => b.count - a.count || b.last - a.last) };
 }
-
-/** The flakes the pool records and the board and `doctor` list. */
-export type FlakeLog = Readonly<{ record: (found: readonly Flake[]) => void; view: () => FlakesView }>;

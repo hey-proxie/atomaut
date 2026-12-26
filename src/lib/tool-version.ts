@@ -4,10 +4,11 @@
 import { execFileSync } from "node:child_process";
 import { basename, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnv } from "./git-env.ts";
+import { sandboxGitEnvironment } from "./git-environment.ts";
 import { compareReleaseTags, isReleaseTag } from "./release-tag.ts";
+import type { GitCall } from "./tool-version.types.ts";
 
-export const gitIn = (cwd: string): (args: string[]) => string => (args) => execFileSync("git", args, { cwd, env: sandboxGitEnv(), encoding: "utf8" });
+export const gitIn = (cwd: string): GitCall => (arguments_) => execFileSync("git", arguments_, { cwd, env: sandboxGitEnvironment(), encoding: "utf8" });
 
 /** The tool's own `src` directory, which is inside whatever checkout it was run from. */
 const TOOL_SRC = fileURLToPath(new URL("..", import.meta.url));
@@ -17,19 +18,19 @@ const TOOL_SRC = fileURLToPath(new URL("..", import.meta.url));
  * names its commit, and one whose version cannot be read says that; it never throws, because a tick must not fail on the line that reports on it.
  * @param run git, in the checkout asked about; the tool's own checkout when left out
  */
-export function toolVersionLine(run?: (args: string[]) => string): string {
+export function toolVersionLine(run?: GitCall): string {
   const folder = run === undefined ? versionFolderOf(TOOL_SRC) : null;
   if (folder !== null) return `atomaut ${folder}`;
   return gitVersionLine(run ?? gitIn(TOOL_SRC));
 }
 
 /** The line `toolVersionLine` prints for a checkout, asked of `run` (git in that checkout). */
-function gitVersionLine(run: (args: string[]) => string): string {
+function gitVersionLine(run: GitCall): string {
   try {
     const tag = liveToolVersion(run);
     return tag === null ? `atomaut (at no release tag: ${run(["rev-parse", "--short", "HEAD"]).trim()})` : `atomaut ${tag}`;
-  } catch (err) {
-    return `atomaut (version unreadable: ${String((err as Error | null | undefined)?.message ?? err).split("\n")[0]})`;
+  } catch (error) {
+    return `atomaut (version unreadable: ${String((error as Error | null | undefined)?.message ?? error).split("\n", 1)[0]})`;
   }
 }
 
@@ -41,7 +42,7 @@ function gitVersionLine(run: (args: string[]) => string): string {
  * @param [run] git, in the directory whose version is asked (this tool's own when left to default)
  * @returns `vX.Y.Z`
  */
-export function liveToolVersion(run?: (args: string[]) => string): string | null {
+export function liveToolVersion(run?: GitCall): string | null {
   const folder = run === undefined ? versionFolderOf(TOOL_SRC) : null;
   if (folder !== null) return isReleaseTag(folder) ? folder : null;
   return (run ?? gitIn(TOOL_SRC))(["tag", "--points-at", "HEAD"]).split("\n").filter(isReleaseTag).toSorted(compareReleaseTags).at(-1) ?? null;
@@ -51,8 +52,9 @@ export function liveToolVersion(run?: (args: string[]) => string): string | null
  * THE RELEASE A VERSION FOLDER IS NAMED FOR, when the tool at `src` (a `src` directory) runs from `<tool>/versions/<name>/src`, as every unit does through `<tool>/current` (HEY-110). That folder is
  * not a git checkout, so `git tag --points-at HEAD` there fails; its name is the version. Null for a checkout. Spelled out here, and not read through `versionNameOf`, because `install/tool-copy/tool-versions.ts`
  * would put the install paths in the closure of every tick (see the head of this file).
+ * @param source the tool's `src` directory
  */
-export function versionFolderOf(src: string): string | null {
-  const root = dirname(src);
+export function versionFolderOf(source: string): string | null {
+  const root = dirname(source);
   return basename(dirname(root)) === "versions" ? basename(root) : null;
 }

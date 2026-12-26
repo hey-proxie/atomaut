@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { reasonOf } from "../board-view/run-reason.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
-import type { WaitingAsk } from "../jobserver/waiting.ts";
+import type { WaitingAsk } from "../jobserver/index.types.ts";
 import type { Entry, Queue, WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
 import { budgetCard } from "./card.ts";
 
@@ -16,8 +16,8 @@ const PARKED: WorkingNote = { reason: "still doing the two re-reads", at: 0, wai
 
 const ask = (over: Partial<WaitingAsk> = {}): WaitingAsk => ({ name: "replay", unit: UNIT, jobs: 6, freeJobs: 4, since: 0, waitedMs: 30 * MINUTE, reason: "waits for CPU: asks for 6 jobs, 4 free", ...over });
 
-const running = (working?: WorkingNote, over: Partial<Entry> = {}): Entry =>
-  ({ ticket: { key: "A11-865" }, phase: "running", ...(working === undefined ? {} : { working }), ...over }) as Entry;
+const running = (working?: WorkingNote): Entry =>
+  ({ ticket: { key: "A11-865" }, phase: "running", ...(working === undefined ? {} : { working }) }) as Entry;
 
 const queueOf = (...entries: Entry[]): Queue => ({ entries }) as unknown as Queue;
 
@@ -50,7 +50,7 @@ test("HEY-306: with several commands of one run waiting, the line is for the fir
 });
 
 test("HEY-306: every ticket of a batch shows its run's line", () => {
-  assert.match(card(running(PARKED, { batch: "b1" }), ask({ unit: "agent-org-run-b1" })).line!, /replay has not started/);
+  assert.match(card({ ...running(PARKED), batch: "b1" } as Entry, ask({ unit: "agent-org-run-b1" })).line!, /replay has not started/);
 });
 
 test("HEY-306: a declared wait, a stalled note and a note that is not waiting are left as they are, as is a run that is not running", () => {
@@ -59,7 +59,7 @@ test("HEY-306: a declared wait, a stalled note and a note that is not waiting ar
     const queue = queueOf(running(note));
     assert.equal(budgetCard(() => [ask()])(queue).entries[0], queue.entries[0]);
   }
-  const queued = queueOf(running(undefined, { phase: "queued" }));
+  const queued = queueOf({ ...running(), phase: "queued" } as Entry);
   assert.equal(budgetCard(() => [ask()])(queued).entries[0], queued.entries[0]);
 });
 

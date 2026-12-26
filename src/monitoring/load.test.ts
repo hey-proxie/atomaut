@@ -2,9 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { Worker } from "node:worker_threads";
-import { childrenOf, heldMemory, loadBetween, loadReport, writtenIn, type Part } from "./load.ts";
+import { childrenOf, heldMemory, loadBetween, loadReport, writtenIn } from "./load.ts";
+import type { Part } from "./load.types.ts";
 
-const part = (name: string, written: number, memory = 10_000_000): Part => ({ name, written, memory });
+const part = (name: string, written: number): Part => ({ name, written, memory: 10_000_000 });
 
 test("a write on a stacked device is counted once, on the disk under it", () => {
   const ioStat = "252:0 rbytes=5 wbytes=1000 rios=1 wios=1\n259:0 rbytes=5 wbytes=1000 rios=1 wios=1\n";

@@ -3,8 +3,8 @@
 /** HEY-246: a run drives the fleet by a fleet script, the fleet client or a declared job wait, is told by whole arguments, and stays protected for ten minutes */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { drivesFleet, fleetWatch, LOOK_MS, PROTECTED_MS } from "./fleet-drivers.ts";
-import type { RunProcess } from "./run-processes.ts";
+import { doesDriveFleet, fleetWatch, LOOK_MS, PROTECTED_MS } from "./fleet-drivers.ts";
+import type { RunProcess } from "./run-processes.types.ts";
 import { hostSample, scopeSample } from "./samples.test.support.ts";
 
 const UNIT = "agent-org-run-HEY_1";
@@ -12,23 +12,23 @@ const OTHER = "agent-org-run-HEY_2";
 const FLEET = ["fleet"];
 
 test("HEY-246: an argument that is exactly a fleet script name drives the fleet, and a mention inside a longer argument does not", () => {
-  assert.equal(drivesFleet(["pnpm", "run", "fleet:patch", "--all"], FLEET), true);
-  assert.equal(drivesFleet(["node", "scripts/run.ts", "fleet:roll-out"], FLEET), true);
-  assert.equal(drivesFleet(["claude", "-p", "please run fleet:patch on the hosts"], FLEET), false);
-  assert.equal(drivesFleet(["grep", "-r", "fleet:patch", "."], FLEET), true, "an exact argument is a fleet script, whatever runs it");
-  assert.equal(drivesFleet(["grep", "-r", "xfleet:patch", "fleet:", "."], FLEET), false);
+  assert.equal(doesDriveFleet(["pnpm", "run", "fleet:patch", "--all"], FLEET), true);
+  assert.equal(doesDriveFleet(["node", "scripts/run.ts", "fleet:roll-out"], FLEET), true);
+  assert.equal(doesDriveFleet(["claude", "-p", "please run fleet:patch on the hosts"], FLEET), false);
+  assert.equal(doesDriveFleet(["grep", "-r", "fleet:patch", "."], FLEET), true, "an exact argument is a fleet script, whatever runs it");
+  assert.equal(doesDriveFleet(["grep", "-r", "xfleet:patch", "fleet:", "."], FLEET), false);
 });
 
 test("HEY-246: the fleet client drives the fleet as the whole argv prefix, directly or as an interpreter's script", () => {
-  assert.equal(drivesFleet(["fleet", "job", "status", "fj-1"], FLEET), true);
-  assert.equal(drivesFleet(["/home/me/bin/fleet", "status"], FLEET), true);
-  assert.equal(drivesFleet(["node", "/home/me/bin/fleet", "status"], FLEET), true);
-  assert.equal(drivesFleet(["fleet-tool", "status"], FLEET), false);
-  assert.equal(drivesFleet(["less", "fleet"], FLEET), false, "a program that is not an interpreter and only has it as an argument");
-  assert.equal(drivesFleet(["node", "/x/fleet.ts", "job", "status"], ["node", "/x/fleet.ts"]), true);
-  assert.equal(drivesFleet(["node", "/x/other.ts", "job", "status"], ["node", "/x/fleet.ts"]), false);
-  assert.equal(drivesFleet(["node", "/x/fleet.ts"], ["node", "/x/fleet.ts", "job"]), false, "the whole prefix must be there");
-  assert.equal(drivesFleet(["fleet"], []), false);
+  assert.equal(doesDriveFleet(["fleet", "job", "status", "fj-1"], FLEET), true);
+  assert.equal(doesDriveFleet(["/home/me/bin/fleet", "status"], FLEET), true);
+  assert.equal(doesDriveFleet(["node", "/home/me/bin/fleet", "status"], FLEET), true);
+  assert.equal(doesDriveFleet(["fleet-tool", "status"], FLEET), false);
+  assert.equal(doesDriveFleet(["less", "fleet"], FLEET), false, "a program that is not an interpreter and only has it as an argument");
+  assert.equal(doesDriveFleet(["node", "/x/fleet.ts", "job", "status"], ["node", "/x/fleet.ts"]), true);
+  assert.equal(doesDriveFleet(["node", "/x/other.ts", "job", "status"], ["node", "/x/fleet.ts"]), false);
+  assert.equal(doesDriveFleet(["node", "/x/fleet.ts"], ["node", "/x/fleet.ts", "job"]), false, "the whole prefix must be there");
+  assert.equal(doesDriveFleet(["fleet"], []), false);
 });
 
 /** A guard over the `processes` made up for each unit, a clock the test moves, and the units whose outcome declares a job wait. */

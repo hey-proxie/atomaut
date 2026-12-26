@@ -1,7 +1,7 @@
 import { safeHref } from "../../../src/ticket-mode/queue-view/board-view.ts";
-import type { Disclosures, Proposal, TicketChange } from "./run-detail-model.ts";
-
-const saysNothing = ({ changed, learns, proposal, noted }: Disclosures): boolean => changed === null && learns.length === 0 && proposal === null && noted.length === 0;
+import type { Disclosures } from "./run-detail-model.types.ts";
+import type { RunDisclosuresProps, NotedProps, ProposedEditProps, EditTextProps, LearnsProps, LearnsLinkProps, ChangedProps, DiffLineProps } from "./RunDisclosures.types.ts";
+const isSayingNothing = ({ changed, learns, proposal, noted }: Disclosures): boolean => changed === null && learns.length === 0 && proposal === null && noted.length === 0;
 
 /**
  * What `ui.html` shows of a run that the callout does not: what changed in its ticket, what it learns from, the proposed edit's text and the whole of its note, each a disclosure in the boards'
@@ -9,9 +9,9 @@ const saysNothing = ({ changed, learns, proposal, noted }: Disclosures): boolean
  * @param props the component's inputs
  * @param props.disclosures what the run shows beyond its callout: the ticket's change, what it learns from, the proposed edit and the note
  */
-export function RunDisclosures({ disclosures }: Readonly<{ disclosures: Disclosures }>) {
+export function RunDisclosures({ disclosures }: RunDisclosuresProps) {
   const { changed, learns, proposal, noted } = disclosures;
-  if (saysNothing(disclosures)) return null;
+  if (isSayingNothing(disclosures)) return null;
   return (
     <section aria-label="More about this run" className="disclosures">
       {changed === null ? null : <Changed change={changed} />}
@@ -27,7 +27,7 @@ export function RunDisclosures({ disclosures }: Readonly<{ disclosures: Disclosu
  * @param props the component's inputs
  * @param props.lines the run's note, one entry per line
  */
-function Noted({ lines }: Readonly<{ lines: readonly string[] }>) {
+function Noted({ lines }: NotedProps) {
   return (
     <details className="disclosure">
       <summary className="disclosure-summary"><span className="disclosure-title">Everything this run noted</span></summary>
@@ -42,7 +42,7 @@ function Noted({ lines }: Readonly<{ lines: readonly string[] }>) {
  * @param props the component's inputs
  * @param props.proposal the proposed edit: its summary, the text now and the text proposed
  */
-function ProposedEdit({ proposal }: Readonly<{ proposal: Proposal }>) {
+function ProposedEdit({ proposal }: ProposedEditProps) {
   return (
     <details className="disclosure">
       <summary className="disclosure-summary"><span className="disclosure-title">{proposal.summary}</span></summary>
@@ -60,7 +60,7 @@ function ProposedEdit({ proposal }: Readonly<{ proposal: Proposal }>) {
  * @param props.label the side's name, as the disclosure shows it
  * @param props.text the ticket text of that side
  */
-function EditText({ label, text }: Readonly<{ label: string; text: string }>) {
+function EditText({ label, text }: EditTextProps) {
   return (
     <>
       <div className="disclosure-label">{label}</div>
@@ -74,7 +74,7 @@ function EditText({ label, text }: Readonly<{ label: string; text: string }>) {
  * @param props the component's inputs
  * @param props.links the pull requests, each with its text and its address
  */
-function Learns({ links }: Readonly<{ links: Disclosures["learns"] }>) {
+function Learns({ links }: LearnsProps) {
   return (
     <p className="disclosure-line">
       learns from{" "}
@@ -89,7 +89,7 @@ function Learns({ links }: Readonly<{ links: Disclosures["learns"] }>) {
  * @param props.link the pull request, with its text and its address
  * @param props.index the link's place in the line; the first has no separator before it
  */
-function LearnsLink({ link, index }: Readonly<{ link: Disclosures["learns"][number]; index: number }>) {
+function LearnsLink({ link, index }: LearnsLinkProps) {
   const { text, url } = link;
   const href = safeHref(url);
   return (
@@ -104,7 +104,7 @@ function LearnsLink({ link, index }: Readonly<{ link: Disclosures["learns"][numb
  * @param props the component's inputs
  * @param props.change the ticket's change: its heading, its summary and its diff lines
  */
-function Changed({ change }: Readonly<{ change: TicketChange }>) {
+function Changed({ change }: ChangedProps) {
   return (
     <details className="disclosure">
       <summary className="disclosure-summary"><span className="disclosure-title">{change.heading}</span><span className="disclosure-note">{change.summary}</span></summary>
@@ -120,7 +120,7 @@ function Changed({ change }: Readonly<{ change: TicketChange }>) {
  * @param props the component's inputs
  * @param props.line the diff line, its kind and its text
  */
-function DiffLine({ line }: Readonly<{ line: TicketChange["lines"][number] }>) {
+function DiffLine({ line }: DiffLineProps) {
   const { kind, text } = line;
   const shown = text === "" ? " " : text;
   if (kind === "removed") return <del>{shown}</del>;

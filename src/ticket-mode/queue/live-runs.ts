@@ -1,8 +1,6 @@
 // @ts-check
-import { type Entry, isLive, LIVE, type Phase, type Queue, writerLive, type WriterPhase } from "./queue-entries-and-outcomes.ts";
-
-/** A live run, named for a person: a ticket's key (a batch by its tickets' keys), the publish run, or a writer run by its id, with its phase. */
-export type LiveRun = Readonly<{ run: string; phase: Phase | WriterPhase }>;
+import { type Entry, isLive, LIVE, type Queue, isWriterLive } from "./queue-entries-and-outcomes.ts";
+import type { LiveRun } from "./live-runs.types.ts";
 
 /**
  * How many runs are live, by {@link liveRunsOf}'s rule. `atomaut update` reads it to leave the instance alone while a worker is mid-turn. PURE.
@@ -20,13 +18,13 @@ export const liveRunCount = (queue: Queue): number => liveRunsOf(queue).length;
 export function liveRunsOf(queue: Queue): LiveRun[] {
   const tickets = liveTicketRunsOf(queue);
   const publish = queue.publish !== undefined && LIVE.has(queue.publish.phase) ? [{ run: `publish ${queue.publish.id}`, phase: queue.publish.phase }] : [];
-  const writers = (queue.writers ?? []).filter(writerLive).map((writer) => ({ run: `writer ${writer.id}`, phase: writer.phase }));
+  const writers = (queue.writers ?? []).filter(isWriterLive).map((writer) => ({ run: `writer ${writer.id}`, phase: writer.phase }));
   return [...tickets.values(), ...publish, ...writers];
 }
 
 function liveTicketRunsOf(queue: Queue): Map<string, LiveRun> {
   const tickets = new Map<string, LiveRun>();
-  for (const entry of queue.entries.filter(isLive)) addTicketRun(tickets, entry);
+  for (const entry of queue.entries) if (isLive(entry)) addTicketRun(tickets, entry);
   return tickets;
 }
 

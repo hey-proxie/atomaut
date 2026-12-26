@@ -1,20 +1,26 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { defectClassReport } from "../failures/defect-class-line.ts";
-import { resolveAcceptanceSource, sectionsTextOf, sourceLine, type AcceptanceSource } from "../specs/acceptance-file.ts";
-import { deriveClosureRequirements, handRunDeclaration, handRunEvidence, hasFullHistoryDeclaration, isFile, jobCapabilities, needsToken, testFileRequirements, type Classification, type ClosesReference, type JobCapabilities, type Section } from "./command-classes-and-declarations.ts";
+import { resolveAcceptanceSource, sectionsTextOf, sourceLine } from "../specs/acceptance-file.ts";
+import { deriveClosureRequirements, handRunDeclaration, handRunEvidence, hasFullHistoryDeclaration, isFile, jobCapabilities, doesNeedToken, testFileRequirements } from "./command-classes-and-declarations.ts";
+import type { Classification, ClosesListDeclaration, ClosesReference, Section } from "./command-classes-and-declarations.ts";
 import { extractAcceptanceSection, extractSection, namedTestFiles, primaryCheckoutCdReason, runAcceptanceCommand, runsTheWholeSuite, stripTrailingCommentary, tsxAcceptanceReason } from "./suite-and-checkout-commands.ts";
 import { classifyCommand, testFileArgumentsResolve } from "./acceptance-report-and-closure/command-line-checks.ts";
-import { type DiffReading, mutationRecordReport, measuredSectionReport, firstMergeFlowReport } from "./acceptance-report-and-closure/mutation-measured-and-first-flow-records.ts";
+import { mutationRecordReport, measuredSectionReport, firstMergeFlowReport } from "./acceptance-report-and-closure/mutation-measured-and-first-flow-records.ts";
+import type { CommandRunner, CommandResult, BodyReport, BodyReportInput, ClosedRow, HandRunReportOptions, LineRunOptions, MissingOrDuplicateSection, ReportDependencies, RowLabelReader, SectionOccurrences, SectionReport, SectionRunOptions } from "./acceptance-report-and-closure.types.ts";
+import type { RecordVerdict } from "./acceptance-report-and-closure/mutation-measured-and-first-flow-records.types.ts";
+import type { FileArgumentRefusal } from "./acceptance-report-and-closure/command-line-checks.types.ts";
 import { ciClosesReport, extractClosesDeclaration } from "./acceptance-report-and-closure/closes-declaration-reading.ts";
 import { changedFilesOfThisPullRequest } from "./acceptance-report-and-closure/pull-request-changed-files.ts";
+import type { AcceptanceSource } from "../specs/acceptance-file.types.ts";
 export { testFileArgumentsResolve, classifyCommand, unmetCommandClosureRequirements } from "./acceptance-report-and-closure/command-line-checks.ts";
 export { ciClosesReport, closesDeclarationReport, extractClosesDeclaration } from "./acceptance-report-and-closure/closes-declaration-reading.ts";
 export { mutationRecordReport, testFilesAmong, extractMutationSection, measuredSectionReport, FIRST_FLOW_FILE, FIRST_FLOW_FILES, firstMergeFlowReport } from "./acceptance-report-and-closure/mutation-measured-and-first-flow-records.ts";
-export type { DiffReading } from "./acceptance-report-and-closure/mutation-measured-and-first-flow-records.ts";
+export type { DiffReading } from "./acceptance-report-and-closure/mutation-measured-and-first-flow-records.types.ts";
+export type { BodyReport, BodyReportInput } from "./acceptance-report-and-closure.types.ts";
 export { changedFilesOfThisPullRequest } from "./acceptance-report-and-closure/pull-request-changed-files.ts";
 
-function acceptanceBodyReport(input: BodyReportInput): { ok: boolean; lines: string[]; } {
+function acceptanceBodyReport(input: BodyReportInput): SectionReport {
   const source = acceptanceSourceOf(input);
   const named = sourceLine(source);
   const text = sectionsTextOf(source);
@@ -22,7 +28,7 @@ function acceptanceBodyReport(input: BodyReportInput): { ok: boolean; lines: str
   return acceptanceTextReport(named, text, input.run);
 }
 
-function acceptanceTextReport(named: string, text: string, run: (command: string) => number): { ok: boolean; lines: string[]; } {
+function acceptanceTextReport(named: string, text: string, run: CommandRunner): SectionReport {
   const primary = primaryCheckoutCdReason(text, "ACCEPTANCE");
   if (primary) return { ok: false, lines: [named, primary] };
   const tsx = tsxAcceptanceReason(text, "ACCEPTANCE");
@@ -51,7 +57,7 @@ function acceptanceTextReport(named: string, text: string, run: (command: string
  * @returns zero or one note line
  */
 export function wholeSuiteNote(commands: string[]): string[] {
-  const offenders = commands.filter((command) => duplicatesTheTsJob(command));
+  const offenders = commands.filter((command) => doesDuplicateTheTsJob(command));
   if (offenders.length === 0) return [];
   return [`NOTE: Acceptance re-runs a suite ci.yml's \`ts\` job is already running in parallel on this `
     + `same tree (${offenders.join("; ")}) -- about 190s paid twice. Name what proves THIS row instead, `
@@ -71,38 +77,38 @@ export function wholeSuiteNote(commands: string[]): string[] {
  * serve this would break the gate it exists for.
  * @param command the Acceptance command line
  */
-function duplicatesTheTsJob(command: string) {
+function doesDuplicateTheTsJob(command: string) {
   return /(?:^|&&|\|\||;)\s*p?npm\s+(?:run\s+)?(?:test|test:ts|test:org|test:all)(?![:\w-])/
     .test(command.trim());
 }
 
 /**
  * Refutation is optional, so its absence means there is nothing more to run, never a failure. A duplicate of either fails like a missing one, since an ambiguous body is not one to guess at.
- * `handRun` and `handRunEvidence` are read from the body and never taken from `deps`: a caller that could pass them could report a run as evidenced by text no body carries.
+ * `handRun` and `handRunEvidence` are read from the body and never taken from `dependencies`: a caller that could pass them could report a run as evidenced by text no body carries.
  * @param body the pull request's body text, or null or undefined when it was not read
  * @param run runs one acceptance command and returns its exit code; it is never asked to interpret one
- * @param deps forwarded to `classifyCommand`
- * @param deps.commandExists whether a token is an executable, defaulting to the real `$PATH` check
- * @param deps.capabilities the job's capabilities, defaulting to `jobCapabilities(body)`
+ * @param dependencies forwarded to `classifyCommand`
+ * @param dependencies.commandExists whether a token is an executable, defaulting to the real `$PATH` check
+ * @param dependencies.capabilities the job's capabilities, defaulting to `jobCapabilities(body)`
  */
-export function acceptanceReport(body: string | null | undefined, run: (command: string) => number, deps: { commandExists?: (token: string) => boolean; capabilities?: JobCapabilities; } = {}): { ok: boolean; lines: string[]; } {
-  const resolvedDeps = resolvedDepsOf(body, deps);
+export function acceptanceReport(body: string | null | undefined, run: CommandRunner, dependencies: ReportDependencies = {}): SectionReport {
+  const resolvedDependencies = resolvedDependenciesOf(body, dependencies);
   const section = extractAcceptanceSection(body);
   if (section.kind === "missing" || section.kind === "duplicate") return acceptanceSectionProblem(section);
   const acceptance = section.kind === "none"
     ? { ok: true, lines: [`ACCEPTANCE: NONE -> ${section.reason}`] }
-    : runSectionCommands(section.commands, run, { prefix: "ACCEPTANCE", isPass: (code) => code === 0, ...resolvedDeps });
+    : runSectionCommands(section.commands, run, { prefix: "ACCEPTANCE", isPass: (code) => code === 0, ...resolvedDependencies });
   const refutation = extractRefutationSection(body);
-  const refuted = refutationReport(refutation, run, resolvedDeps);
+  const refuted = refutationReport(refutation, run, resolvedDependencies);
   const lines = [...acceptance.lines, ...refuted.lines, ...historyWarningOf(body, section, refutation)];
   return { ok: acceptance.ok && refuted.ok, lines };
 }
 
-function resolvedDepsOf(body: string | null | undefined, deps: { commandExists?: (token: string) => boolean; capabilities?: JobCapabilities; }) {
-  return { capabilities: jobCapabilities(body), ...deps, handRun: handRunDeclaration(body), handRunEvidence: handRunEvidence(body) };
+function resolvedDependenciesOf(body: string | null | undefined, dependencies: ReportDependencies) {
+  return { capabilities: jobCapabilities(body), ...dependencies, handRun: handRunDeclaration(body), handRunEvidence: handRunEvidence(body) };
 }
 
-function acceptanceSectionProblem(section: Extract<Section, { kind: "missing" | "duplicate" }>): { ok: boolean; lines: string[]; } {
+function acceptanceSectionProblem(section: MissingOrDuplicateSection): SectionReport {
   if (section.kind === "missing") return { ok: false, lines: ["ACCEPTANCE: MISSING"] };
   return { ok: false, lines: [duplicateSectionLine("ACCEPTANCE", section)] };
 }
@@ -113,17 +119,17 @@ function historyWarningOf(body: string | null | undefined, section: Section, ref
     ...(section.kind === "commands" ? section.commands : []),
     ...(refutation.kind === "commands" ? refutation.commands : []),
   ];
-  if (anyCommandUsesHistory(allCommands)) return [];
+  if (doesAnyCommandUseHistory(allCommands)) return [];
   return ["WARNING: `History: full` is declared, but no named test file declares "
     + "`// requires: history` -- this checkout is being deepened for nothing this PR uses."];
 }
 
-function refutationReport(refutation: ReturnType<typeof extractRefutationSection>, run: (command: string) => number,
-  deps: Omit<Parameters<typeof runSectionCommands>[2], "prefix" | "isPass">): { ok: boolean; lines: string[]; } {
+function refutationReport(refutation: ReturnType<typeof extractRefutationSection>, run: CommandRunner,
+  dependencies: Omit<Parameters<typeof runSectionCommands>[2], "prefix" | "isPass">): SectionReport {
   if (refutation.kind === "duplicate") return { ok: false, lines: [duplicateSectionLine("REFUTATION", refutation)] };
   if (refutation.kind === "none") return { ok: true, lines: [`REFUTATION: NONE -> ${refutation.reason}`] };
   if (refutation.kind !== "commands") return { ok: true, lines: [] };
-  return runSectionCommands(refutation.commands, run, { prefix: "REFUTATION", isPass: (code) => code !== 0, ...deps });
+  return runSectionCommands(refutation.commands, run, { prefix: "REFUTATION", isPass: (code) => code !== 0, ...dependencies });
 }
 
 /**
@@ -144,7 +150,7 @@ function refutationReport(refutation: ReturnType<typeof extractRefutationSection
  * @param options.handRun the body's `Hand-run:` declaration, or null
  * @param options.handRunEvidence the body's pasted hand-run output, or null
  */
-function runSectionCommands(commands: string[], run: (command: string) => number, options: SectionRunOptions): { lines: string[]; ok: boolean; } {
+function runSectionCommands(commands: string[], run: CommandRunner, options: SectionRunOptions): SectionReport {
   const results = commands.map((command) => runOneCommand(command, run, options));
   const lines = results.map((result) => result.line);
   const ran = results.filter((result) => result.executed).length;
@@ -152,7 +158,7 @@ function runSectionCommands(commands: string[], run: (command: string) => number
   const ok = results.every((result) => result.ok);
   const isAllHandRun = options.prefix === "ACCEPTANCE" && commands.length > 0 && ran === 0 && handRun === commands.length;
   if (isAllHandRun) return allHandRunReport({ lines, ok }, options);
-  if (options.prefix === "ACCEPTANCE" && commands.length > 0 && ran === 0) return { lines: [...lines, executedNothingLine(options.prefix)], ok: false };
+  if (ran === 0 && options.prefix === "ACCEPTANCE" && commands.length > 0) return { lines: [...lines, executedNothingLine(options.prefix)], ok: false };
   return { lines, ok };
 }
 
@@ -164,14 +170,8 @@ function executedNothingLine(prefix: "ACCEPTANCE" | "REFUTATION"): string {
     + "all is the absence of one.";
 }
 
-type SectionRunOptions = {
-  prefix: "ACCEPTANCE" | "REFUTATION"; isPass: (code: number) => boolean;
-  commandExists?: (token: string) => boolean; capabilities?: JobCapabilities;
-  handRun?: string | null; handRunEvidence?: string | null;
-};
-
-function allHandRunReport({ lines, ok }: { lines: string[]; ok: boolean; },
-  { prefix, handRunEvidence }: { prefix: "ACCEPTANCE" | "REFUTATION"; handRunEvidence?: string | null; }): { lines: string[]; ok: boolean; } {
+function allHandRunReport({ lines, ok }: SectionReport,
+  { prefix, handRunEvidence }: HandRunReportOptions): SectionReport {
   const loud = [...lines, `${prefix}: NOTHING RAN HERE -- every command above is a declared hand-run, so `
     + "this job verified NOTHING and is not claiming otherwise. The verdict is the output pasted into "
     + "the PR body by whoever holds the credential, read by a human; this line is not a pass."];
@@ -197,7 +197,7 @@ function allHandRunReport({ lines, ok }: { lines: string[]; ok: boolean; },
  * @param options.capabilities the job's capabilities
  * @param options.handRun the body's `Hand-run:` declaration for the section, or null
  */
-function runOneCommand(command: string, run: (command: string) => number, options: LineRunOptions): CommandResult {
+function runOneCommand(command: string, run: CommandRunner, options: LineRunOptions): CommandResult {
   const executable = stripTrailingCommentary(command);
   const classification = classifyCommand(executable, { commandExists: options.commandExists, capabilities: options.capabilities, section: options.prefix });
   if (options.handRun && isRefusedHandRun(options, executable, classification)) return refusedHandRunResult(options.prefix, command, options.handRun);
@@ -207,7 +207,7 @@ function runOneCommand(command: string, run: (command: string) => number, option
 }
 
 function isRefusedHandRun(options: LineRunOptions, executable: string, classification: Classification): boolean {
-  return options.prefix === "ACCEPTANCE" && classification.verdict === "refused" && !options.capabilities?.token && needsToken(executable);
+  return options.prefix === "ACCEPTANCE" && classification.verdict === "refused" && !options.capabilities?.token && doesNeedToken(executable);
 }
 
 function refusedHandRunResult(prefix: "ACCEPTANCE" | "REFUTATION", command: string, handRun: string): CommandResult {
@@ -229,7 +229,7 @@ function refusedLine(prefix: "ACCEPTANCE" | "REFUTATION", command: string, reaso
   return { executed: false, line: `${prefix}: REFUSED ${command} -> ${reason}`, ok: true };
 }
 
-function runAllowedCommand(command: string, run: (command: string) => number, options: LineRunOptions): CommandResult {
+function runAllowedCommand(command: string, run: CommandRunner, options: LineRunOptions): CommandResult {
   const executable = stripTrailingCommentary(command);
   const fileCheck = testFileArgumentsResolve(executable);
   if (!fileCheck.ok) return unresolvedFileResult(options.prefix, command, fileCheck);
@@ -239,7 +239,7 @@ function runAllowedCommand(command: string, run: (command: string) => number, op
   return { executed: true, line: `${options.prefix}: RAN ${command} -> ${verb} (exit ${code})`, ok: passed };
 }
 
-function unresolvedFileResult(prefix: "ACCEPTANCE" | "REFUTATION", command: string, fileCheck: { ok: false; missing: string[]; } | { ok: false; unparseable: string; }): CommandResult {
+function unresolvedFileResult(prefix: "ACCEPTANCE" | "REFUTATION", command: string, fileCheck: FileArgumentRefusal): CommandResult {
   if ("unparseable" in fileCheck) {
     return { executed: false, ok: true,
       line: `${prefix}: REFUSED ${command} -> cannot check this line: it contains ${fileCheck.unparseable}, `
@@ -247,14 +247,6 @@ function unresolvedFileResult(prefix: "ACCEPTANCE" | "REFUTATION", command: stri
   }
   return { executed: true, line: `${prefix}: RAN ${command} -> fail (matched no file: ${fileCheck.missing.join(", ")})`, ok: false };
 }
-
-type LineRunOptions = {
-  prefix: "ACCEPTANCE" | "REFUTATION"; isPass: (code: number) => boolean;
-  commandExists?: (token: string) => boolean; capabilities?: JobCapabilities;
-  handRun?: string | null;
-};
-
-type CommandResult = { line: string; ok: boolean; executed: boolean; handRun?: boolean; };
 
 /**
  * The refusal for a hand-run with no pasted output. It says what it checked and what it did not, since a reader who takes only the first sentence must not think more was verified. It names the heading to add, since a refusal whose remedy must be inferred gets routed around, by deleting the `Hand-run:` line that made the row honest.
@@ -276,7 +268,7 @@ function missingHandRunOutputLine(prefix: "ACCEPTANCE" | "REFUTATION"): string {
  * @param section the duplicated section and where each occurrence sits
  * @param section.occurrences each occurrence, with its line number and raw text
  */
-function duplicateSectionLine(prefix: "ACCEPTANCE" | "REFUTATION", section: { occurrences: { line: number; text: string; }[]; }): string {
+function duplicateSectionLine(prefix: "ACCEPTANCE" | "REFUTATION", section: SectionOccurrences): string {
   const named = section.occurrences.map((o) => `line ${o.line}: "${o.text}"`).join(", ");
   return `${prefix}: DUPLICATE -- ${section.occurrences.length} sections found (${named}) -- consolidate `
     + "into one; this parser refuses to guess whether you meant to run every one of them (see this file's "
@@ -296,12 +288,12 @@ export function extractRefutationSection(body: string | null | undefined): Secti
  * A file naming `requires: history` counts as using it whether or not the job has it, and so does a file whose closure reaches `history` with no header, since a header that omits a real dependency must not read as unused.
  * @param commands the command lines the section runs
  */
-function anyCommandUsesHistory(commands: string[]): boolean {
+function doesAnyCommandUseHistory(commands: string[]): boolean {
   return commands.some((command) => {
-    return namedTestFiles(command).some((fileArg) => {
-      if (/[*?[{]/.test(fileArg) || !isFile(fileArg)) return false;
-      if (testFileRequirements(readFileSync(fileArg, "utf8")).includes("history")) return true;
-      return deriveClosureRequirements(fileArg).some((hit) => hit.requirement === "history");
+    return namedTestFiles(command).some((fileArgument) => {
+      if (/[*?[{]/.test(fileArgument) || !isFile(fileArgument)) return false;
+      if (testFileRequirements(readFileSync(fileArgument, "utf8")).includes("history")) return true;
+      return deriveClosureRequirements(fileArgument).some((hit) => hit.requirement === "history");
     });
   });
 }
@@ -309,16 +301,6 @@ function anyCommandUsesHistory(commands: string[]): boolean {
 /**
  * `rowLabels` is the caller's reader of a row's labels (#4123); it throws when the read is refused and is absent where the caller cannot ask, which `defect-class-line.ts` prints as NOT CHECKED
  */
-export type BodyReportInput = { body: string, run: (command: string) => number, diff: DiffReading, rowLabels?: (row: { repo: string | null, number: number }) => string[],
-  /** ADR 0044: where the `Acceptance:` family is read from. Absent, it is resolved from `diff.added` and `readFile`, so no caller has to. */
-  acceptance?: AcceptanceSource, readFile?: (path: string) => string,
-  /** The pull request's author (`PR_AUTHOR`), handed to the acceptance reader and used for nothing yet (agent-org#666). Absent when unknown, never `""`. */
-  author?: string,
-  /** The reader `acceptanceSourceOf` calls. A seam, so a test can see WHAT it was handed (the reader ignores `author`, so no verdict shows it). */
-  resolveSource?: typeof resolveAcceptanceSource };
-
-export type BodyReport = { name: string, report: (input: BodyReportInput) => { ok: boolean, lines: string[] } };
-
 /**
  * `main` and `pr-open.ts`'s `checkBody` both iterate this one list, so a new body check reaches `pr:open` and `pr:edit` with no second edit. The order is the order CI prints them in, and `acceptance` is first because it is the one that runs something.
  * The acceptance report refuses a file that is a duplicate, and refuses a primary-checkout `cd` before it runs, since running it would read the primary checkout on the host. It also refuses a `tsx` line before it runs, since `pr:open` and CI run the line and cannot load `tsx` there.
@@ -327,7 +309,7 @@ export const CI_BODY_REPORTS: BodyReport[] = [
   { name: "acceptance", report: acceptanceBodyReport },
   { name: "closes", report: ({ body }) => oneLine(ciClosesReport(body)) },
   { name: "class", report: ({ body, rowLabels }) => oneLine(defectClassReport({ body, rows: closedRowsOf(body), rowLabels })) },
-  { name: "mutation", report: (input) => oneLine(mutationRecordReport({ body: sectionsTextOf(acceptanceSourceOf(input)) ?? input.body, diff: input.diff })) },
+  { name: "mutation", report: (input) => mutationReport(input) },
   { name: "measured", report: ({ body }) => oneLine(measuredSectionReport(body)) },
   { name: "first-flow", report: ({ body, diff }) => oneLine(firstMergeFlowReport({ body, diff })) },
 ];
@@ -338,6 +320,7 @@ export const CI_BODY_REPORTS: BodyReport[] = [
  * @param cwd the checkout the diff and the files are read from
  * @param given the pull request's author, when known, and any other field laid over the input built from the checkout
  */
+// eslint-disable-next-line unicorn/prefer-options-parameter -- package.json publishes this function as `./acceptance-commands`, and another project's call with these arguments in this order must keep working
 export function acceptanceSourceOfThisPullRequest(body: string, cwd: string = process.cwd(), given: Partial<BodyReportInput> = {}): AcceptanceSource {
   return acceptanceSourceOf(thisPullRequestInput(body, cwd, given));
 }
@@ -368,11 +351,11 @@ export function thisPullRequestInput(body: string, cwd: string, given: Partial<B
 }
 
 /**
- * What the CLI entry hands the reports: the body from `PR_BODY` and the author from `PR_AUTHOR` (`prAuthorFromEnv`), the rest from `env` and the
+ * What the CLI entry hands the reports: the body from `PR_BODY` and the author from `PR_AUTHOR` (`pullRequestAuthorFromEnvironment`), the rest from `environment` and the
  * checkout at `cwd`. `main` is this and a print, so a test reads the whole wiring without spawning it.
  */
-export function ciInputOf(env: NodeJS.ProcessEnv, cwd: string = process.cwd()): BodyReportInput {
-  return thisPullRequestInput(env.PR_BODY ?? "", cwd, { author: prAuthorFromEnv(env), run: runForReal, rowLabels: rowLabelsFromEnv(env) });
+export function ciInputOf(environment: NodeJS.ProcessEnv, cwd: string = process.cwd()): BodyReportInput {
+  return thisPullRequestInput(environment.PR_BODY ?? "", cwd, { author: pullRequestAuthorFromEnvironment(environment), run: runForReal, rowLabels: rowLabelsFromEnvironment(environment) });
 }
 
 /**
@@ -385,17 +368,17 @@ function runForReal(command: string): number {
 
 /**
  * The pull request's author, from `PR_AUTHOR` alone: one opaque string from the environment, never argv and never read from the body, a label or a branch name, which the author controls. Unset or empty is `undefined`, so "no author given" and "an author" are never one value.
- * @param env the process environment
+ * @param environment the process environment
  */
-export function prAuthorFromEnv(env: NodeJS.ProcessEnv): string | undefined {
-  return env.PR_AUTHOR ? env.PR_AUTHOR : undefined;
+export function pullRequestAuthorFromEnvironment(environment: NodeJS.ProcessEnv): string | undefined {
+  return environment.PR_AUTHOR || undefined;
 }
 
 /**
  * The rows the body's `Closes` names: none for `Closes: none`, missing or malformed, since the `closes` report refuses those itself.
  * @param body the pull request's body text
  */
-function closedRowsOf(body: string): { repo: string | null; number: number; }[] {
+function closedRowsOf(body: string): ClosedRow[] {
   const declaration = extractClosesDeclaration(body);
   return declaration.kind === "closes" ? closesReferences(declaration) : [];
 }
@@ -407,26 +390,31 @@ function closedRowsOf(body: string): { repo: string | null; number: number; }[] 
  * @param declaration.numbers the bare row numbers the declaration names
  * @param declaration.references the rows with their repositories, when a repository was named
  */
-export function closesReferences(declaration: { kind: "closes"; numbers: number[]; references?: ClosesReference[]; }): ClosesReference[] {
+export function closesReferences(declaration: ClosesListDeclaration): ClosesReference[] {
   return declaration.references ?? declaration.numbers.map((number) => ({ repo: null, number }));
 }
 
 /**
  * The labels are the ones the CI acceptance step is given, not ones it fetches: that step runs the author's own command and has no `GH_TOKEN`, so it cannot ask GitHub. With none set there is no reader, and the class report says NOT CHECKED rather than pass.
  * A row the map does not name throws, so a half-filled map is unknown for that row and not "no defect label".
- * @param env the process environment, which may carry `ACCEPTANCE_ROW_LABELS`
+ * @param environment the process environment, which may carry `ACCEPTANCE_ROW_LABELS`
  */
-export function rowLabelsFromEnv(env: NodeJS.ProcessEnv): ((row: { repo: string | null; number: number; }) => string[]) | undefined {
-  if (!env.ACCEPTANCE_ROW_LABELS) return undefined;
-  const supplied = JSON.parse(env.ACCEPTANCE_ROW_LABELS);
+export function rowLabelsFromEnvironment(environment: NodeJS.ProcessEnv): RowLabelReader | undefined {
+  if (!environment.ACCEPTANCE_ROW_LABELS) return undefined;
+  const supplied = JSON.parse(environment.ACCEPTANCE_ROW_LABELS);
   return (row) => {
-    const key = `${row.repo ?? env.GITHUB_REPOSITORY ?? ""}#${row.number}`;
-    if (!Array.isArray(supplied[key])) throw new Error(`ACCEPTANCE_ROW_LABELS names no labels for ${key}`);
+    const key = `${row.repo ?? environment.GITHUB_REPOSITORY ?? ""}#${row.number}`;
+    if (!Array.isArray(supplied[key])) throw new TypeError(`ACCEPTANCE_ROW_LABELS names no labels for ${key}`);
     return supplied[key];
   };
 }
 
-function oneLine({ ok, line }: { ok: boolean; line: string; }) {
+function mutationReport(input: BodyReportInput): SectionReport {
+  const body = sectionsTextOf(acceptanceSourceOf(input)) ?? input.body;
+  return oneLine(mutationRecordReport({ body, diff: input.diff }));
+}
+
+function oneLine({ ok, line }: RecordVerdict) {
   return { ok, lines: [line] };
 }
 
@@ -435,7 +423,7 @@ function oneLine({ ok, line }: { ok: boolean; line: string; }) {
  * @param input the body, diff and checkout the reports read
  * @param reports the reports to run, `CI_BODY_REPORTS` by default
  */
-export function runCiBodyReports(input: BodyReportInput, reports: BodyReport[] = CI_BODY_REPORTS): { ok: boolean; lines: string[]; } {
+export function runCiBodyReports(input: BodyReportInput, reports: BodyReport[] = CI_BODY_REPORTS): SectionReport {
   const resolved = { ...input, acceptance: acceptanceSourceOf(input) };
   const results = reports.map(({ report }) => report(resolved));
   return { ok: results.every((result) => result.ok), lines: results.flatMap((result) => result.lines) };

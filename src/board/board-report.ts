@@ -9,10 +9,7 @@
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import {
-  REPO, MILESTONE, HOURS_MS, READ_SET,
-  gh, git, issues, milestone, mergeState, misAuthored, reported, daysUntil, readSetIsNotMain, countable,
-  conflictMetrics, readyRows} from "./board-data.ts";
+import { REPO, MILESTONE, HOURS_MS, READ_SET, gh, git, issues, milestone, mergeState, misAuthored, reported, daysUntil, readSetIsNotMain, countable, conflictMetrics, readyRows } from "./board-data.ts";
 import { editionDay, editionTitle, outsideBoardOn, scheduledRunFindsWorkDone } from "./board-discussion.ts";
 import { liveToolVersion } from "../lib/tool-version.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
@@ -20,10 +17,12 @@ import { rows } from "../plugins/rows.ts";
 import { flow } from "../board-report/queue-flow-section.ts";
 import { lastGate, fleetHoursSection, conflictMetricsSection } from "../board-report/recorded-figure-sections.ts";
 import { readFlow } from "../board-report/queue-flow-readings.ts";
-
+import type { GhRun } from "./board-data.types.ts";
+import type { EditionPostedOptions, OtherTrackersOptions, ToolVersionReader, TrackerReadRequest, TrackerReading } from "./board-report.types.ts";
 export { FLOW_DAYS, FLOW_LIST_LIMIT, filedAndClosedPerDay, flowReadings, mergeFlowRows, openRowAges, readyToClaimWaits } from "../board-report/queue-flow-readings.ts";
 export { flow, flowAges, flowLatency, flowPerDay } from "../board-report/queue-flow-section.ts";
 export { lastGate, fleetHoursSection, conflictMetricsSection } from "../board-report/recorded-figure-sections.ts";
+
 
 const flag = (argv: string[], name: string): string | undefined => argv.find((a) => a.startsWith(`${name}=`))?.split("=").slice(1).join("=");
 
@@ -52,20 +51,20 @@ const POSTED_LOOKBACK_MS = 48 * HOURS_MS;
 export function main(argv: string[] = process.argv.slice(2)) {
   refuseUnknownFlags(["--post", "--issue", "--since", "--allow-dirty-read-set"],
     { entry: import.meta.url, command: "pnpm run board:report" });
-  const post = argv.includes("--post");
-  if (reportAlreadyPosted(argv)) return;
+  const isPost = argv.includes("--post");
+  if (isReportAlreadyPosted(argv)) return;
 
   const since = flag(argv, "--since") ?? new Date(Date.now() - 24 * HOURS_MS).toISOString();
   const body = render(facts(since, `commits and closures since ${since}`));
 
-  if (post) postEdition(argv, body);
+  if (isPost) postEdition(argv, body);
   else process.stdout.write(body + "\n");
 }
 
-function reportAlreadyPosted(argv: string[]): boolean {
-  const post = argv.includes("--post");
+function isReportAlreadyPosted(argv: string[]): boolean {
+  const isPost = argv.includes("--post");
   const issueToPost = flag(argv, "--issue");
-  const isEditionAlreadyPosted = post && issueToPost && scheduledRunFindsWorkDone({ on: outsideBoardOn() }) && editionPosted({ day: editionDay(), issue: issueToPost });
+  const isEditionAlreadyPosted = isPost && issueToPost && scheduledRunFindsWorkDone({ on: outsideBoardOn() }) && editionPosted({ day: editionDay(), issue: issueToPost });
   if (isEditionAlreadyPosted) process.stdout.write(`outside.board: the ${editionDay()} edition is already on issue ${issueToPost}; nothing posted\n`);
   return Boolean(isEditionAlreadyPosted);
 }
@@ -111,7 +110,7 @@ function postedText(argv: string[], body: string): string {
  * @param given.now the instant the lookback counts back from
  * @param given.run how the GitHub CLI is called
  */
-export function editionPosted({ day, issue, now = new Date(), run = gh }: { day: string; issue: string; now?: Date; run?: (args: string[]) => string; }): boolean {
+export function editionPosted({ day, issue, now = new Date(), run = gh }: EditionPostedOptions): boolean {
   const since = new Date(now.getTime() - POSTED_LOOKBACK_MS).toISOString();
   const title = `# ${editionTitle(day)}`;
   try {
@@ -128,14 +127,14 @@ export function editionPosted({ day, issue, now = new Date(), run = gh }: { day:
  * @param now the instant the edition is titled for; its day is London's, from `editionDay`
  * @param readVersion answers the tool version line; injected so a test reads no git
  */
-export function render(factSet: any, now: Date = new Date(), readVersion: () => string = () => readToolVersionLine()) {
+export function render(factSet: any, now: Date = new Date(), readVersion: ToolVersionReader = () => readToolVersionLine()) {
   const lines = introduction(factSet.sinceLabel, now, readVersion);
   earlierSections(factSet, lines);
   laterSections(factSet, lines);
   return lines.join("\n");
 }
 
-function introduction(sinceLabel: string, now: Date, readVersion: () => string): string[] {
+function introduction(sinceLabel: string, now: Date, readVersion: ToolVersionReader): string[] {
   return [`# Board report — ${editionDay(now)}`, "", generatedLine(sinceLabel), "", toolVersionParagraph(readVersion), ""];
 }
 
@@ -182,9 +181,7 @@ function milestoneLines(ms: NonNullable<ReturnType<typeof milestone>>, lines: st
   const daysOut = ms.due_on ? daysUntil(ms.due_on) : null;
   lines.push(`**${ms.title}** — due ${ms.due_on ? ms.due_on.slice(0, 10) : "no date set"}`
     + `${daysOut === null ? "" : ` (${daysOut} day${daysOut === 1 ? "" : "s"} out)`}, `
-    + `**${ms.open_issues} open**, ${ms.closed_issues} closed.`);
-  lines.push("");
-  lines.push("Every move of that date is recorded on the milestone itself, naming what moved it and which "
+    + `**${ms.open_issues} open**, ${ms.closed_issues} closed.`, "", "Every move of that date is recorded on the milestone itself, naming what moved it and which "
     + "gate found it. If the date below has changed since the last report and the milestone carries no "
     + "reason, that is the defect — not the slip.");
 }
@@ -208,7 +205,7 @@ function blockerTableLines(blockers: Facts["blockers"]): string[] {
   const lines = ["| # | blocker | found by |", "|---|---|---|"];
   for (const blocker of blockers) {
     const by = blocker.labelNames.includes("gate-found") ? "a gate" : "inspection";
-    lines.push(`| [#${blocker.number}](${blocker.url}) | ${blocker.title.replace(/\|/g, "\\|")} | ${by} |`);
+    lines.push(`| [#${blocker.number}](${blocker.url}) | ${blocker.title.replaceAll("|", String.raw`\|`)} | ${by} |`);
   }
   return lines;
 }
@@ -237,14 +234,11 @@ export function issuesClosed(factSet: any, lines: string[]) {
  */
 export function whatMerged(factSet: any, lines: string[]) {
   const { merges, unpushed, since } = factSet;
-  lines.push("## What merged");
-  lines.push(`**${merges.length}** merge${merges.length === 1 ? "" : "s"} to \`main\` since \`${since}\`, read `
+  lines.push("## What merged", `**${merges.length}** merge${merges.length === 1 ? "" : "s"} to \`main\` since \`${since}\`, read `
     + "from `git log main --merges`, not from GitHub. **The window is stated because two correct counts "
     + "over different windows read as a disagreement** — measured on this report's first edition, where a "
-    + "peer's 17 (since 09:00) and this script's 42 (since midnight) were both right.");
-  lines.push("");
-  lines.push(unpushedStatement(unpushed));
-  lines.push("");
+    + "peer's 17 (since 09:00) and this script's 42 (since midnight) were both right.",
+    "", unpushedStatement(unpushed), "");
 }
 
 function unpushedStatement(unpushed: number | null): string {
@@ -299,13 +293,13 @@ const AUTHORSHIP_CAUSE = "Cause, measured: a test spawned git with `cwd: tmpdir`
  */
 export function queue(factSet: any, lines: string[]) {
   const { open, ready, awaiting } = factSet;
-  lines.push("## Queue");
-  lines.push(`**Ready ${ready.length}** · **Awaiting merge ${awaiting.length}** · **Open ${open.length}**`);
-  if (ready.length === 0) {
-    lines.push("");
-    lines.push("An empty Ready column is a legitimate end state, not a broken filter — the other columns "
-      + `still hold ${open.length - ready.length} row(s), which is what tells the two apart.`);
+  lines.push("## Queue", `**Ready ${ready.length}** · **Awaiting merge ${awaiting.length}** · **Open ${open.length}**`);
+  if (ready.length > 0) {
+    return;
   }
+
+  lines.push("", "An empty Ready column is a legitimate end state, not a broken filter — the other columns "
+    + `still hold ${open.length - ready.length} row(s), which is what tells the two apart.`);
 }
 
 
@@ -316,16 +310,16 @@ export function queue(factSet: any, lines: string[]) {
  * @param lines the report's lines, appended to in place
  */
 export function otherTrackerSections(factSet: any, lines: string[]) {
-  for (const tracker of factSet.otherTrackers ?? []) trackerSection(tracker, lines);
+  const trackers = factSet.otherTrackers ?? [];
+  for (const tracker of trackers) trackerSection(tracker, lines);
 }
 
 function trackerSection(tracker: ReturnType<typeof readOtherTrackers>[number], lines: string[]): void {
-  lines.push("");
-  lines.push(`## Tracker${tracker.key === "" ? "" : ` \`${tracker.key}\``} (${tracker.repo})`);
-  if (tracker.unread !== undefined) {
-    lines.push(`**NOT READ** — ${tracker.unread}. The rows of \`${tracker.repo}\` are absent from this edition, which is not the same as there being none.`);
-  } else {
+  lines.push("", `## Tracker${tracker.key === "" ? "" : ` \`${tracker.key}\``} (${tracker.repo})`);
+  if (tracker.unread === undefined) {
     trackerRows(tracker, lines);
+  } else {
+    lines.push(`**NOT READ** — ${tracker.unread}. The rows of \`${tracker.repo}\` are absent from this edition, which is not the same as there being none.`);
   }
 }
 
@@ -343,7 +337,7 @@ function trackerRows(tracker: ReturnType<typeof readOtherTrackers>[number], line
  * @param run the git call in the tool checkout; `liveToolVersion` supplies its own when left out, and the test injects one
  * @returns `atomaut vX.Y.Z`
  */
-export function readToolVersionLine(run?: (args: string[]) => string): string {
+export function readToolVersionLine(run?: GhRun): string {
   const tag = liveToolVersion(run);
   if (tag === null) throw new Error("no release tag points at the tool checkout's HEAD");
   return `atomaut ${tag}`;
@@ -353,15 +347,15 @@ export function readToolVersionLine(run?: (args: string[]) => string): string {
  * @param readVersion answers the version line, or throws, or answers nothing, when it cannot
  * @returns the version line, or a line saying why it was not read
  */
-function toolVersionParagraph(readVersion: () => string): string {
+function toolVersionParagraph(readVersion: ToolVersionReader): string {
   try {
     return versionLineOf(readVersion);
-  } catch (err) {
-    return `atomaut version not read: ${String((err as any)?.message ?? err).split("\n")[0]}`;
+  } catch (error) {
+    return `atomaut version not read: ${String((error as any)?.message ?? error).split("\n", 1)[0]}`;
   }
 }
 
-function versionLineOf(readVersion: () => string): string {
+function versionLineOf(readVersion: ToolVersionReader): string {
   const line = readVersion()?.trim();
   if (line) return line;
   throw new Error("the version reader answered nothing");
@@ -406,17 +400,17 @@ function openRowSets(all: ReturnType<typeof issues>) {
  * @param given.since the ISO time closed rows must be at or after
  * @param given.run how the GitHub CLI is run; the default calls `gh`
  */
-export function readOtherTrackers({ trackers, since, run = gh }:{ trackers: readonly { key: string; repo: string; }[]; since: string; run?: (args: string[]) => string; }): { key: string; repo: string; open?: any[]; ready?: any[]; closed?: any[]; unread?: string; }[] {
+export function readOtherTrackers({ trackers, since, run = gh }: OtherTrackersOptions): TrackerReading[] {
   return trackers.filter((tracker) => tracker.repo !== REPO).map(({ key, repo }) => {
     try {
       return readTracker({ key, repo, since, run });
-    } catch (cause) {
-      return { key, repo, unread: (cause as Error).message.split("\n")[0] };
+    } catch (error) {
+      return { key, repo, unread: (error as Error).message.split("\n", 1)[0] };
     }
   });
 }
 
-function readTracker({ key, repo, since, run }: { key: string; repo: string; since: string; run: (args: string[]) => string; }) {
+function readTracker({ key, repo, since, run }: TrackerReadRequest) {
   const all = issues({ run, repo });
   const open = countable(all.filter((i: any) => i.state === "OPEN"));
   return { key, repo, open, ready: readyRows(open), closed: closedSince(all, since) };

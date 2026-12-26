@@ -5,11 +5,9 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { copiedRepository } from "../../lib/copied-repository-fixture.ts";
 import { fixtureGit } from "../../lib/git-fixture.ts";
-import type { CopyGit } from "./tool-copy-git.ts";
 import { buildHistory, installAt } from "./tool-copy-history.test.support.ts";
-
-/** The history with its install, a checkout at each of `old` and `ahead`, one at the tag, a folder that is no checkout, and a checkout of another history. */
-export type World = { tool: string; git: CopyGit; old: string; source: string; ahead: string; behind: string; front: string; tagged: string; plain: string; stranger: string };
+import type { UnrelatedFolders } from "./tool-copy-real.test.support.types.ts";
+import type { HistoryCommits } from "./index.types.ts";
 
 export const real = copiedRepository("tool-copy-contract-", (root) => {
   const { tool } = installAt(join(root, "tool"), "v0.304.1");
@@ -23,9 +21,9 @@ export const real = copiedRepository("tool-copy-contract-", (root) => {
 });
 
 /** The history, made with git in the new folder `work`. */
-function gitHistory(work: string): { old: string; source: string; ahead: string } {
+function gitHistory(work: string): HistoryCommits {
   mkdirSync(work);
-  const git = (...args: string[]) => fixtureGit(work, ...args).trim();
+  const git = (...arguments_: string[]) => fixtureGit(work, ...arguments_).trim();
   git("init", "--quiet", "--initial-branch=main");
   return buildHistory(work, {
     commit: (message) => (git("add", "-A"), git("commit", "--quiet", "-m", message), git("rev-parse", "HEAD")),
@@ -44,7 +42,7 @@ const cloneAt = (root: string, work: string) => (name: string, at: string): stri
 };
 
 /** Under `root`, a folder that is no checkout, and a checkout of another history. */
-function unrelated(root: string): { plain: string; stranger: string } {
+function unrelated(root: string): UnrelatedFolders {
   const [plain, stranger] = [join(root, "plain"), join(root, "stranger")];
   mkdirSync(plain);
   mkdirSync(stranger);

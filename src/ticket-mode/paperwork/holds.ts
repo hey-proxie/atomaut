@@ -1,7 +1,7 @@
 /**
  * How a paperwork block (HEY-375) lives in a head's repost record, beside the attempts at its verdict: whoever rewrites or drops the attempts keeps the block, and only a block the reviewer wrote itself stops its verdict being posted.
  */
-import type { Repost } from "../reviewer-port/reviewer-memory-file.ts";
+import type { Repost } from "../reviewer-port/reviewer-memory-file.types.ts";
 
 /** Whether `repost` holds its head back for paperwork. PURE. */
 export const isHeld = (repost: Repost | undefined): boolean => repost?.blocked?.misses !== undefined;

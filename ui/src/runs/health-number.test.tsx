@@ -1,5 +1,6 @@
+import type { FlakesUnreadable } from "./health-number.types.ts";
 import { render, screen, waitFor } from "@testing-library/react";
-import type { Fetch } from "../api/request.ts";
+import type { Fetch } from "../api/request.types.ts";
 import { standFetch } from "../../test/fixtures.ts";
 import { runsStand } from "../../test/runs/runs-stand.ts";
 import { RunsApp } from "./RunsApp.tsx";
@@ -49,7 +50,7 @@ describe("the health number", () => {
 
   it("says after the number how many stand-offs the board settled with no person today, and names the days in the title (A11-290)", async () => {
     const view = viewOf([0, 0, 0, 0, 0, 0, 0]);
-    pageWith({ ...view, days: view.days.map((day, index) => ({ ...day, standoffs: index === 5 ? 1 : index === 6 ? 2 : 0 })) });
+    pageWith({ ...view, days: view.days.map((day, index) => ({ ...day, standoffs: index === 5 ? 1 : (index === 6 ? 2 : 0) })) });
     const number = await screen.findByText("Person interventions today: 0, stand-offs settled with no person: 2");
     expect(number.getAttribute("title")).toContain("2026-10-25: 0 (1 stand-offs settled with no person)");
     expect(number.getAttribute("title")).toContain("2026-10-24: 0\n");
@@ -96,7 +97,7 @@ describe("the health number", () => {
 const flakyView = (counts: readonly number[]) => ({ limit: 3, days: 7, tests: counts.map((count, index) => ({ test: `src/a${index}.test.ts > flakes`, check: "suite (2)", count, last: 0, runs: [] })) });
 
 /** The Runs page with `/api/flakes` answered by `answer`. */
-const pageWithFlakes = (answer: ReturnType<typeof flakyView> | (ReturnType<typeof flakyView> & { unreadable: string }) | number | "held") => pageAnswering("/api/flakes", answer);
+const pageWithFlakes = (answer: ReturnType<typeof flakyView> | (ReturnType<typeof flakyView> & FlakesUnreadable) | number | "held") => pageAnswering("/api/flakes", answer);
 
 /** The flaky tests' note on the pool bar of a page whose `/api/flakes` answers `answer`, once it is drawn. */
 async function flakesNoteWhen(answer: Parameters<typeof pageWithFlakes>[0]): Promise<HTMLElement> {
@@ -107,6 +108,14 @@ async function flakesNoteWhen(answer: Parameters<typeof pageWithFlakes>[0]): Pro
     expect(found).not.toBeNull();
     return found!;
   });
+}
+
+async function expectNoFlakesNote(answer: Parameters<typeof pageWithFlakes>[0]): Promise<void> {
+  const page = pageWithFlakes(answer);
+  const bar = await poolBar();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(bar.querySelector(".pool-flakes")).toBeNull();
+  page.unmount();
 }
 
 describe("the flaky tests", () => {
@@ -126,11 +135,4 @@ describe("the flaky tests", () => {
     for (const answer of [flakyView([]), "held", 500] as const) await expectNoFlakesNote(answer);
   });
 
-  async function expectNoFlakesNote(answer: Parameters<typeof pageWithFlakes>[0]): Promise<void> {
-    const page = pageWithFlakes(answer);
-    const bar = await poolBar();
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(bar.querySelector(".pool-flakes")).toBeNull();
-    page.unmount();
-  }
 });

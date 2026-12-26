@@ -7,17 +7,19 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
-import type { PullRecordComment, PullRecordReview } from "../../plugins/contracts/code-host-pull-record.ts";
-import { createFakeCodeHost, fakePullUrl, type FakePull } from "../../plugins/fakes/code-host.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { PullRecordComment, PullRecordReview } from "../../plugins/contracts/code-host-pull-record.types.ts";
+import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import { boardSignalItems } from "../../mcp/attention/board-signal-items.ts";
 import { detectorId } from "../board-filing/ledger.ts";
 import { loadMarks, saveMarks } from "../board-filing/marks.ts";
 import { filingsRoute } from "../board-filing/route.ts";
 import { loadSignals } from "../board-signals/store.ts";
-import type { RoundCause, RunEvent } from "../queue/run-log.ts";
 import { takeWorkersLogin } from "../reviewer-port/reviewer-port.ts";
 import { syncDroppedRounds } from "./sweep.ts";
+import type { Case, Dismissed, Said } from "./settled.types.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
 
 const REPOSITORY = "example/app";
 const SELF = "atomaut-scheduler[bot]";
@@ -28,22 +30,15 @@ const iso = (time: string): string => new Date(at(time)).toISOString();
 
 const review = (state: string, time: string, commit = HEAD): PullRecordReview => ({ author: REVIEWER, state, at: iso(time), commit, body: "", url: "u" });
 const approved = (time: string): PullRecordReview => review("APPROVED", time);
-type Said = Readonly<{ author: string; time: string; body: string }>;
 const inline = ({ author, time, body }: Said): PullRecordComment => ({ author, at: iso(time), body, path: "README.md", line: 3, url: "u", resolved: false });
 const resolvedInline = (said: Said): PullRecordComment => ({ ...inline(said), resolved: true });
 const carolAsks = (body: string): Said => ({ author: "carol", time: "18:59:00", body });
 const comment = ({ author, time, body }: Said) => ({ author, at: at(time), text: body, url: "u" });
 
-/** One dropped round: its pull request's number, the round as the run log has it, and what the pull request holds. */
-type Case = Readonly<{
-  number: number; cause?: RoundCause; reason?: string | null; round: string; finished?: string;
-  feedback?: readonly [string, string]; replies?: FakePull["replies"]; reviews?: readonly PullRecordReview[]; inline?: readonly PullRecordComment[]; record?: null;
-}>;
 
 const urlOf = (number: number): string => fakePullUrl(REPOSITORY, number);
 const newFeedback = (number: number, author: string): string => `New review feedback on ${urlOf(number)}, the newest from ${author}.`;
 
-type Dismissed = Readonly<{ number: number; cause: RoundCause; droppedAt: string }>;
 const dismissalOf = ({ number, cause, droppedAt }: Dismissed) =>
   ({ [detectorId("round-not-done", `${urlOf(number)} ${cause} ${new Date(at(droppedAt) + 60_000).toISOString()}`)]: { reason: "met", at: 1 } });
 
@@ -76,16 +71,17 @@ const EIGHT: Readonly<Record<string, Case>> = {
 };
 
 test("HEY-327: of the 8 first items only A11-838's stays", async () => {
-  const { stateDir, listed } = board(EIGHT);
+  const { stateDirectory, listed } = board(EIGHT);
   assert.deepEqual(await listed(), ["A11-744", "A11-838", "HEY-299"], "what no rule settles");
-  for (const { key, act } of boardSignalItems(loadSignals(stateDir))) if (key !== "A11-838") dismissAsActSays(stateDir, act);
+  const items = boardSignalItems(loadSignals(stateDirectory));
+  for (const { key, act } of items) if (key !== "A11-838") dismissAsActSays(stateDirectory, act);
   assert.deepEqual(await listed(), ["A11-838"]);
 });
 
-/** Dismiss through the route of the board in `stateDir` the item whose id `act` gives. */
-function dismissAsActSays(stateDir: string, act: string): void {
+/** Dismiss through the route of the board in `stateDirectory` the item whose id `act` gives. */
+function dismissAsActSays(stateDirectory: string, act: string): void {
   const id = /filing_dismiss\(id: "([^"]+)"/.exec(act)?.[1];
-  const [status] = filingsRoute({ stateDir, now: () => at("23:59:00") }, { method: "POST", path: "/api/filings/dismiss", body: { id, reason: "met by later work" } })!;
+  const [status] = filingsRoute({ stateDir: stateDirectory, now: () => at("23:59:00") }, { method: "POST", path: "/api/filings/dismiss", body: { id, reason: "met by later work" } })!;
   assert.equal(status, 200, act);
 }
 
@@ -99,15 +95,18 @@ const listedWith = (change: Partial<Case>): Promise<string[]> => board({ "NBF-1"
 
 test("HEY-327: an approval of the merged head after the feedback settles it", async () => {
   assert.deepEqual(await listedWith({}), []);
-  assert.deepEqual(await listedWith({ inline: [resolvedInline(carolAsks("Rename this."))] }), [], "a resolved thread");
-  assert.deepEqual(await listedWith({ inline: [inline(carolAsks("nit (non-blocking): spacing"))] }), [], "an open notice");
+  const resolved = await listedWith({ inline: [resolvedInline(carolAsks("Rename this."))] });
+  assert.deepEqual(resolved, [], "a resolved thread");
+  const notice = await listedWith({ inline: [inline(carolAsks("nit (non-blocking): spacing"))] });
+  assert.deepEqual(notice, [], "an open notice");
 });
 
 test("HEY-327: an approval before the feedback or on an older head, a later block and an open comment keep it", async () => {
   assert.deepEqual(await listedWith({ reviews: [approved("18:50:00")] }), ["NBF-1"], "approved before the feedback");
   assert.deepEqual(await listedWith({ reviews: [review("APPROVED", "19:05:00", "old-head")] }), ["NBF-1"], "an older head");
   assert.deepEqual(await listedWith({ reviews: [approved("19:05:00"), review("CHANGES_REQUESTED", "19:10:00")] }), ["NBF-1"], "a later block");
-  assert.deepEqual(await listedWith({ inline: [inline(carolAsks("Rename this."))] }), ["NBF-1"], "an open comment");
+  const open = await listedWith({ inline: [inline(carolAsks("Rename this."))] });
+  assert.deepEqual(open, ["NBF-1"], "an open comment");
 });
 
 test("HEY-327: an asked round needs an approval after it was asked", async () => {
@@ -150,14 +149,16 @@ test("HEY-327: a failed read, an unmerged pull request and a host without readPu
 test("HEY-327: every merged pull request of the round has to be settled", async () => {
   const two = board({ "NBF-1": ASKED });
   two.host.seedPull(REPOSITORY, 8, { state: "merged", head: HEAD, record: { inlineComments: [inline(carolAsks("Rename this."))] } });
-  two.runLog["NBF-1"].splice(-1, 1, { at: at("19:01:00"), kind: "round-dropped", cause: "feedback", reason: ASKED.reason!, merged: [urlOf(7), urlOf(8)] });
+  const twoRuns = two.runLog["NBF-1"];
+  two.runLog["NBF-1"] = [...twoRuns.slice(0, -1), { at: at("19:01:00"), kind: "round-dropped", cause: "feedback", reason: ASKED.reason!, merged: [urlOf(7), urlOf(8)] }];
   assert.deepEqual(await two.listed(), ["NBF-1"]);
 });
 
 test("HEY-327: a pull request of the round that could not be read as the ticket ended is judged too", async () => {
   const unread = board({ "NBF-1": ASKED });
   unread.host.seedPull(REPOSITORY, 8, { state: "open", head: HEAD });
-  unread.runLog["NBF-1"].splice(-1, 1, { at: at("19:01:00"), kind: "round-dropped", cause: "feedback", reason: ASKED.reason!, merged: [urlOf(7)], unread: [urlOf(8)] });
+  const unreadRuns = unread.runLog["NBF-1"];
+  unread.runLog["NBF-1"] = [...unreadRuns.slice(0, -1), { at: at("19:01:00"), kind: "round-dropped", cause: "feedback", reason: ASKED.reason!, merged: [urlOf(7)], unread: [urlOf(8)] }];
   assert.deepEqual(await unread.listed(), ["NBF-1"]);
 });
 
@@ -165,7 +166,7 @@ test("HEY-327: a dismissal made while the pull requests are read is kept", async
   const slow = board({ "NBF-1": { ...ASKED, reviews: [] } });
   const read = slow.host.readPullRecord!;
   slow.host.readPullRecord = async (url) => {
-    saveMarks(slow.stateDir, { ...loadMarks(slow.stateDir), dismissed: dismissalOf({ number: 7, cause: "feedback", droppedAt: "19:00:00" }) });
+    saveMarks(slow.stateDirectory, { ...loadMarks(slow.stateDirectory), dismissed: dismissalOf({ number: 7, cause: "feedback", droppedAt: "19:00:00" }) });
     return read(url);
   };
   assert.deepEqual(await slow.listed(), []);
@@ -183,14 +184,14 @@ function board(cases: Readonly<Record<string, Case>>) {
       record: each.record === null ? null : { reviews: each.reviews ?? [], inlineComments: each.inline ?? [] },
     });
   }
-  const stateDir = join(tmpDir("settled-rounds-"), "state");
+  const stateDirectory = join(temporaryDirectory("settled-rounds-"), "state");
   const runLog = Object.fromEntries(Object.entries(cases).map(([key, each]) => [key, eventsOf(each)]));
-  const ctx = { codeHost: host, feedbackIgnores: [REVIEWER], settings: { stateDir }, store: { get: () => ({ runLog }) }, now: () => at("23:59:00") } as unknown as Parameters<typeof syncDroppedRounds>[0];
+  const context = { codeHost: host, feedbackIgnores: [REVIEWER], settings: { stateDir: stateDirectory }, store: { get: () => ({ runLog }) }, now: () => at("23:59:00") } as unknown as Parameters<typeof syncDroppedRounds>[0];
   const listed = async (): Promise<string[]> => {
-    await syncDroppedRounds(ctx);
-    return loadSignals(stateDir).map(({ key }) => key!).sort();
+    await syncDroppedRounds(context);
+    return loadSignals(stateDirectory).map(({ key }) => key!).toSorted(compareCodeUnits);
   };
-  return { host, stateDir, runLog, ctx, listed };
+  return { host, stateDirectory, runLog, ctx: context, listed };
 }
 
 function eventsOf({ number, cause = "feedback", reason = null, round, finished = "18:00:00" }: Case): RunEvent[] {

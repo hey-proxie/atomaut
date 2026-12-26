@@ -27,15 +27,16 @@ function writeShellTranscript(project: string) {
 
 async function assertFlagsGuarded(root: string) {
   const entry = new URL("./growth.ts", import.meta.url);
-  const argsOf = (flags: string[]) => [`--from=${stamp(0)}`, `--to=${stamp(100)}`, `--root=${root}`, ...flags];
-  const run = (...flags: string[]) => inProcess(asProgram(entry, argsOf(flags), () => main()));
+  const argumentsOf = (flags: string[]) => [`--from=${stamp(0)}`, `--to=${stamp(100)}`, `--root=${root}`, ...flags];
+  const run = (...flags: string[]) => inProcess(asProgram(entry, argumentsOf(flags), () => main()));
   const split = await run("--by-command");
   assert.equal(split.status, 0, split.stderr);
   assert.match(split.stdout, /\| git status \| 2 \|/);
   assert.match(split.stdout, /: EQUAL\./);
-  const typo = spawnSync(process.execPath, [entry.pathname, ...argsOf(["--by-comand"])], { encoding: "utf8" });
+  const typo = spawnSync(process.execPath, [entry.pathname, ...argumentsOf(["--by-comand"])], { encoding: "utf8" });
   assert.notEqual(typo.status, 0);
   assert.match(typo.stderr, /--by-comand/);
   assert.match(typo.stderr, /--by-command/);
-  assert.doesNotMatch((await run()).stdout, /Bash by command/);
+  const plain = await run();
+  assert.doesNotMatch(plain.stdout, /Bash by command/);
 }

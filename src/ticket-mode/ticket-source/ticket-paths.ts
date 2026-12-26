@@ -2,14 +2,14 @@
  * Kept apart from `pool.ts` so `pr-open` can name a ticket's folder without importing the whole pool.
  */
 import { join } from "node:path";
-import type { TicketSettings } from "../settings/settings.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
 
 /**
  * The folder of a ticket's files, beside its worker's brief and outcome: `<stateDir>/tickets/<key>`.
  * @param settings the settings whose state folder holds the tickets
  * @param key the ticket's key
  */
-export const ticketDir = (settings: TicketSettings, key: string): string => join(settings.stateDir, "tickets", key);
+export const ticketDirectory = (settings: TicketSettings, key: string): string => join(settings.stateDir, "tickets", key);
 
 /**
  * The folder a ticket's worker starts in, and makes its worktrees in: `<worktreeRoot>/<key>`.
@@ -23,7 +23,7 @@ export const ticketFolder = (settings: TicketSettings, key: string): string => j
  * @param settings the settings whose state folder holds the tickets
  * @param id the new-ticket request's id
  */
-export const writerDir = (settings: TicketSettings, id: string): string => join(settings.stateDir, "tickets", "writer", id);
+export const writerDirectory = (settings: TicketSettings, id: string): string => join(settings.stateDir, "tickets", "writer", id);
 
 /**
  * The folder a new-ticket run starts in, one per run: it reads the repositories and changes none, but its settings file names its own hooks, so runs

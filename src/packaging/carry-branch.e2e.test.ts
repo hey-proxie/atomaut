@@ -3,7 +3,7 @@
 /**
  * #656 demonstrated against a REAL held branch: a bare `origin`, a `primary` checkout and an `owner` linked worktree that holds the branch, with the carry's
  * own defaults. `carry-branch.test.ts` holds every decision of the carry over the in-memory git.
- * `sandboxGitEnv` scrubs `GIT_*` throughout, since `cwd` is not isolation for a spawned git process, `GIT_DIR` is.
+ * `sandboxGitEnvironment` scrubs `GIT_*` throughout, since `cwd` is not isolation for a spawned git process, `GIT_DIR` is.
  */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
@@ -11,13 +11,15 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fixtureGit } from "../lib/git-fixture.ts";
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { carryBranch } from "../worktree/carry-branch.ts";
 import { REMOVAL_LOG_ENV } from "../worktree/worktree-removal.ts";
+import type { CarriedDiffstat } from "./carry-branch.types.ts";
 
-process.env[REMOVAL_LOG_ENV] = join(tmpDirForFile("carry-removal-log-"), "worktree-removals");
+process.env[REMOVAL_LOG_ENV] = join(temporaryDirectoryForFile("carry-removal-log-"), "worktree-removals");
 
-const root = realpathSync(mkdtempSync(join(tmpdir(), "carry-branch-e2e-")));
+const parent = tmpdir();
+const root = realpathSync(mkdtempSync(join(parent, "carry-branch-e2e-")));
 after(() => rmSync(root, { recursive: true, force: true }));
 const origin = join(root, "origin.git");
 const primary = join(root, "primary");
@@ -57,7 +59,7 @@ test("real git: the carry merges origin/main into the held branch and pushes it,
   const held = fixtureGit(join(root, "owner"), "rev-parse", "HEAD");
   const result = carryBranch(primary, branch);
   assert.equal(result.carried, true, JSON.stringify(result));
-  assert.match((result as { diffstat: string }).diffstat, /main-moved-on\.txt/);
+  assert.match((result as CarriedDiffstat).diffstat, /main-moved-on\.txt/);
   assert.match(fixtureGit(origin, "ls-tree", "-r", "--name-only", branch), /main-moved-on\.txt[\s\S]*owner-work\.txt/);
   assert.equal(fixtureGit(join(root, "owner"), "rev-parse", "HEAD"), held);
   assert.equal(fixtureGit(primary, "worktree", "list", "--porcelain").split("worktree ").length, 3, "the scratch tree is gone");

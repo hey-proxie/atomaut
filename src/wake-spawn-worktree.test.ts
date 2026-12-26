@@ -16,6 +16,8 @@
  * A spawn is refused before its claim unless the engineer brief is at an absolute path, and the fixture is shared with suites that never spawn, so the brief is written here.
  */
 import { test, after, afterEach } from "node:test";
+import type { ExecContext, FakeCall, FakeHostOptions, RefusalReply, SpawnExtras } from "./wake-spawn-worktree.types.ts";
+import type { DeclarationFile, LabelledAgent } from "./index.types.ts";
 import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, readFileSync, rmSync, existsSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -28,7 +30,7 @@ const PROJECT = join(SCRATCH, "project");
 cpSync(fileURLToPath(new URL("./packaging/fixtures/row-claim-file-overlap-rule/project", import.meta.url)), PROJECT, { recursive: true });
 const DECLARATION = join(PROJECT, ".agent-org", "project.json");
 writeFileSync(join(PROJECT, ".agent-org", "roles", "engineer.md"), "# engineer brief (a fixture's one line)\n");
-const declared = JSON.parse(readFileSync(DECLARATION, "utf8")) as { tracker: { key: string; repo: string; board: { owner: string; number: number } }[] };
+const declared = JSON.parse(readFileSync(DECLARATION, "utf8")) as DeclarationFile;
 declared.tracker.push({ key: "agent-org", repo: "a11ign/agent-org", board: { owner: "a11ign", number: 2 } });
 writeFileSync(DECLARATION, JSON.stringify(declared));
 const HOST_FILE = join(SCRATCH, "host.json");
@@ -67,9 +69,7 @@ const ORDER = {
 const ROLE = "worker-4";
 const ROLE_DIR = `${HOST_REPOS}/role-${ROLE}`;
 const ROW_DIR = `${HOST_REPOS}/wt-${ROW}`;
-const NOBODY: { label: string; status: string }[] = [];
-
-type Call = { command: string; args: string[]; cwd: string; env: Record<string, string> };
+const NOBODY: LabelledAgent[] = [];
 
 function assertRefusedClaimIsAnAnswer({ host, herdr, paths, recorded, got }: ReturnType<typeof spawnRefusedClaim>) {
   assert.deepEqual(got.sent, []);
@@ -79,13 +79,13 @@ function assertRefusedClaimIsAnAnswer({ host, herdr, paths, recorded, got }: Ret
   assert.deepEqual(recorded, [], "nothing is recorded delivered, so the next tick offers the next row");
   assert.equal(existsSync(paths.registry), false, "no instance exists");
   assert.deepEqual(readSpareCycles(paths.cycles), [], "and no spare-cycles line is written");
-  assert.equal(host.events.some((e) => e.startsWith("row-claim decline")), false, "a claim that never landed has nothing to release");
+  assert.equal(host.events.some((event) => event.startsWith("row-claim decline")), false, "a claim that never landed has nothing to release");
 }
 
-function spawnRefusedClaim(dir: string) {
+function spawnRefusedClaim(directory: string) {
   const host = fakeHost({ claimExit: 1 });
   const herdr = fakeHerdr(host.events);
-  const paths = sparePathsFrom(join(dir, "wake-ledger"));
+  const paths = sparePathsFrom(join(directory, "wake-ledger"));
   const recorded: string[] = [];
   const got = deliver([ORDER], { agents: NOBODY, roster: [ROLE] }, { run: herdr.run, claimer: spawnClaimer({ exec: host.exec, exists: host.exists, readRow: ORDINARY_ROW }),
     registerSpawn: (role: string) => registerSpawn(paths, role), record: (k: string) => { recorded.push(k); } });
@@ -95,7 +95,7 @@ function spawnRefusedClaim(dir: string) {
 function assertExitLeavesNothingToRelease(claimExit: number) {
   const clean = fakeHost({ claimExit, claimOutput: "row-claim: REFUSED -- launched from x\n" });
   spawn(clean, fakeHerdr(clean.events));
-  assert.equal(clean.events.some((e) => e.startsWith("row-claim decline")), false, `exit ${claimExit} landed nothing`);
+  assert.equal(clean.events.some((event) => event.startsWith("row-claim decline")), false, `exit ${claimExit} landed nothing`);
 }
 
 function assertFailedGitOpensNoPane(gitFails: string) {
@@ -105,19 +105,19 @@ function assertFailedGitOpensNoPane(gitFails: string) {
   assert.deepEqual(got.sent, []);
   assert.match(got.refused.join("\n"), /git fetch origin failed|could not create/);
   assert.deepEqual(herdr.calls, []);
-  assert.equal(host.events.some((e) => e.startsWith("row-claim")), false);
+  assert.equal(host.events.some((event) => event.startsWith("row-claim")), false);
 }
 
 function assertReusedTree({ name, over, moved }: { name: string; over: Parameters<typeof fakeHost>[0]; moved: boolean; }) {
   const host = fakeHost({ existing: [ROLE_DIR], ...over });
   spawn(host, fakeHerdr(host.events));
-  assert.equal(host.events.some((e) => e.startsWith("git worktree add")), false, `${name}: not created again`);
+  assert.equal(host.events.some((event) => event.startsWith("git worktree add")), false, `${name}: not created again`);
   assert.equal(host.events.includes("git checkout --quiet --detach origin/main"), moved, name);
   assert.ok(host.calls.find((c) => c.args[1] === "claim")?.cwd === ROLE_DIR, `${name}: the claim launches from it`);
 }
 
 function spawn(host: ReturnType<typeof fakeHost>, herdr: ReturnType<typeof fakeHerdr>,
-  extra: { registered?: string[]; recorded?: string[] } = {}) {
+  extra: SpawnExtras = {}) {
   return deliver([ORDER], { agents: NOBODY, roster: [ROLE] }, {
     run: herdr.run,
     claimer: spawnClaimer({ exec: host.exec, exists: host.exists, readRow: ORDINARY_ROW }),
@@ -134,12 +134,12 @@ function spawn(host: ReturnType<typeof fakeHost>, herdr: ReturnType<typeof fakeH
 function fakeHerdr(events: string[], failing?: string) {
   const calls: string[][] = [];
   const pane = startedPanes();
-  const run = (args: string[]) => {
-    calls.push(args);
-    const line = args.join(" ");
+  const run = (commandArguments: string[]) => {
+    calls.push(commandArguments);
+    const line = commandArguments.join(" ");
     events.push(`herdr ${line}`);
     if (failing && line.includes(failing)) throw new Error(`herdr: ${failing} refused`);
-    const answered = pane(args);
+    const answered = pane(commandArguments);
     if (answered !== null) return answered;
     if (line.includes("workspace create")) {
       return JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" }, workspace: { workspace_id: "wB" } } });
@@ -161,46 +161,44 @@ function fakeHerdr(events: string[], failing?: string) {
  * @param over.branchOf the directories that are on a branch
  * @param over.dirty whether the trees have uncommitted changes
  * @param over.makeRowDir whether the claim creates the row's worktree
- * @param over.rowDir the row's worktree directory
+ * @param over.rowDirectory the row's worktree directory
  */
-function fakeHost(over: { claimExit?: number; claimOutput?: string; existing?: string[]; declineExit?: number;
-  gitFails?: string; branchOf?: Record<string, boolean>; dirty?: boolean; makeRowDir?: boolean; rowDir?: string } = {}) {
-  const rowDir = over.rowDir ?? ROW_DIR;
+function fakeHost(over: FakeHostOptions = {}) {
+  const rowDirectory = over.rowDirectory ?? ROW_DIR;
   const events: string[] = [];
-  const calls: Call[] = [];
+  const calls: FakeCall[] = [];
   const fs = new Set<string>(over.existing);
   const board = { held: false };
-  const git = (args: string[], cwd: string) => {
-    const first = args[0] ?? "";
+  const git = (commandArguments: string[], cwd: string) => {
+    const first = commandArguments[0] ?? "";
     if (over.gitFails === first) return { status: 1, output: `fatal: ${first} failed` };
-    if (first === "worktree") fs.add(args[3]);
-    if (first === "symbolic-ref") return { status: over.branchOf?.[cwd] ? 0 : 1, output: "" };
-    if (first === "status") return { status: 0, output: over.dirty ? " M x\n" : "" };
-    return { status: 0, output: "" };
+    if (first === "worktree") fs.add(commandArguments[3]);
+    else if (first === "symbolic-ref") return { status: over.branchOf?.[cwd] === true ? 0 : 1, output: "" };
+    return { status: 0, output: first === "status" && over.dirty ? " M x\n" : "" };
   };
   const claim = () => {
     const exit = over.claimExit ?? 0;
-    const held = exit === 0 || exit === 3;
-    if (held || exit === 4) board.held = true;
-    if (held && over.makeRowDir !== false) fs.add(rowDir);
+    const isHeld = exit === 0 || exit === 3;
+    if (isHeld || exit === 4) board.held = true;
+    if (isHeld && over.makeRowDir !== false) fs.add(rowDirectory);
     const refused = `board-snapshot: wrote x\nNOT CLAIMED: #${ROW} is held by worker-5\n`;
     return { status: exit, output: over.claimOutput ?? (exit === 0 ? `STARTED -- #${ROW} is now in-progress\n` : refused) };
   };
   const decline = () => {
     if (over.declineExit) return { status: over.declineExit, output: "NOT DECLINED: the row is dirty\n" };
     board.held = false;
-    fs.delete(rowDir);
+    fs.delete(rowDirectory);
     return { status: 0, output: `DECLINED -- #${ROW} is unclaimed again\n` };
   };
-  const exec = (command: string, rawArgs: string[], { cwd, env }: { cwd: string; env: Record<string, string> }) => {
-    const args = rawArgs;
-    calls.push({ command, args, cwd, env });
+  const exec = (command: string, rawArguments: string[], { cwd, env }: ExecContext) => {
+    const commandArguments = rawArguments;
+    calls.push({ command, args: commandArguments, cwd, env });
     if (command === "git") {
-      events.push(`git ${args.join(" ")}`);
-      return git(args, cwd);
+      events.push(`git ${commandArguments.join(" ")}`);
+      return git(commandArguments, cwd);
     }
-    events.push(`row-claim ${args[1]} ${args.slice(2).join(" ")}`);
-    return args[1] === "claim" ? claim() : decline();
+    events.push(`row-claim ${commandArguments[1]} ${commandArguments.slice(2).join(" ")}`);
+    return commandArguments[1] === "claim" ? claim() : decline();
   };
   return { exec, calls, events, fs, board, exists: (path: string) => fs.has(path) };
 }
@@ -212,8 +210,8 @@ test("#2405 SUCCESS: the claim is run BEFORE the pane opens, as the role, from t
   const got = spawn(host, herdr, { registered });
 
   assert.deepEqual(got.sent, [`${ROLE} <- ${ORDER.causeKey} (STARTED sonnet/high)`], JSON.stringify(got));
-  const claimAt = host.events.findIndex((e) => e.startsWith("row-claim claim"));
-  const createAt = host.events.findIndex((e) => e.startsWith("herdr --session org workspace create"));
+  const claimAt = host.events.findIndex((event) => event.startsWith("row-claim claim"));
+  const createAt = host.events.findIndex((event) => event.startsWith("herdr --session org workspace create"));
   assert.ok(claimAt !== -1 && createAt > claimAt, `the claim must precede the pane: ${host.events.join(" | ")}`);
   const claim = host.calls.find((c) => c.command === "node" && c.args[1] === "claim");
   assert.ok(claim !== undefined);
@@ -251,10 +249,10 @@ test("#2405 the prompt delivered to a spawn: in the worktree, claimed already, n
 });
 
 test("#2405 REFUSED CLAIM: an answer, not a failure -- no pane, nothing registered, no spare-cycles line", () => {
-  const dir = mkdtempSync(join(tmpdir(), "wake-refused-claim-"));
+  const directory = mkdtempSync(join(tmpdir(), "wake-refused-claim-"));
   try {
-    assertRefusedClaimIsAnAnswer(spawnRefusedClaim(dir));
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+    assertRefusedClaimIsAnAnswer(spawnRefusedClaim(directory));
+  } finally { rmSync(directory, { recursive: true, force: true }); }
 });
 
 test("#2405 WORKSPACE WILL NOT OPEN: the claim is released and the row is UNCLAIMED again", () => {
@@ -412,7 +410,8 @@ test("#4685 (d) ACCEPTANCE: a keyed row is checked against ITS tracker's blocked
   mine.blockedBy = [600];
   assert.equal(check({ causeKey: KEYED.causeKey }), null);
   assert.deepEqual(calls.filter((call) => call.includes(FIRST)), [], "and still, the keyed order read only agent-org's row");
-  assert.match(String(check({ causeKey: PRIMARY_ORDER.causeKey.replace("4568", "481") })), /#481 would be refused at the claim by the `blockedBy` check/,
+  const twinCauseKey = PRIMARY_ORDER.causeKey.replace("4568", "481");
+  assert.match(String(check({ causeKey: twinCauseKey })), /#481 would be refused at the claim by the `blockedBy` check/,
     "and the same twin DOES refuse the first tracker's own order, so the reading above was not a check that never fires");
 });
 
@@ -424,7 +423,7 @@ test("#4685 an order naming a key the project does not declare is refused by nam
   assert.match(String(why), /declares no tracker with that key/);
   assert.deepEqual(host.rowsWorld.calls, [], "nothing was asked of any repository");
   const named = spawnableRole({ ...KEYED, causeKey: "engineers/ready-row-unclaimed/nowhere#481" }, heldBy(STANDING), { roster: STANDING });
-  assert.match((named as { refusal: string }).refusal, /names no row a spare could be named for/);
+  assert.match((named as RefusalReply).refusal, /names no row a spare could be named for/);
 });
 
 test("#4685 (e) ACCEPTANCE: withSpareInstances offers a RUNNING keyed spare, after the roster and the first tracker's spares", () => {
@@ -439,7 +438,7 @@ test("#4685 (e) ACCEPTANCE: withSpareInstances offers a RUNNING keyed spare, aft
 });
 
 test("#4685 SPAWN: a keyed row is claimed from ITS clone with --tracker, in a keyed worktree, and the engineer is told which repository it is in", () => {
-  const host = fakeHost({ rowDir: KEYED_DIR });
+  const host = fakeHost({ rowDirectory: KEYED_DIR });
   const herdr = fakeHerdr(host.events);
   const registered: string[] = [];
   const got = deliver([KEYED], { agents: heldBy([ROLE]), roster: [ROLE] }, { run: herdr.run,
@@ -466,7 +465,7 @@ test("#4685 SPAWN: a keyed row is claimed from ITS clone with --tracker, in a ke
 });
 
 test("#4685 SPAWN: a keyed row with no clone on the host is refused by name, before any claim is made", () => {
-  const host = fakeHost({ rowDir: KEYED_DIR });
+  const host = fakeHost({ rowDirectory: KEYED_DIR });
   const herdr = fakeHerdr(host.events);
   const got = deliver([KEYED], { agents: heldBy([ROLE]), roster: [ROLE] }, { run: herdr.run,
     claimer: spawnClaimer({ exec: host.exec, exists: host.exists, readRow: ORDINARY_ROW, cloneOf: () => ({ refusal: "host.json names no clone for agent-org" }) }),
@@ -482,8 +481,8 @@ test("#4685 TEARDOWN: a keyed spare is a spare, and it is ended when its row clo
   assert.deepEqual(spareInstances(listed), [KEYED_ROLE], "the keyed spare is a candidate; the undeclared key's look-alike is not");
   const asked: string[] = [];
   const closed: string[] = [];
-  const run = (args: string[]) => {
-    const said = args.join(" ");
+  const run = (commandArguments: string[]) => {
+    const said = commandArguments.join(" ");
     if (said.endsWith("workspace list")) return JSON.stringify({ result: { workspaces: [{ label: KEYED_ROLE, workspace_id: "wK", agent_status: "idle" }] } });
     if (said.includes("workspace close")) closed.push(said);
     return "{}";

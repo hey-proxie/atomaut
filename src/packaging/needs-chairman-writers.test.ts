@@ -20,7 +20,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const SCANNED = ["src", "plugins"];
-const CONTRACT = ["plugins/github/rows/", "src/plugins/fakes/", "src/plugins/conformance/", "src/plugins/contracts/code-host-rows.ts"];
+const CONTRACT = ["plugins/github/rows/", "src/plugins/fakes/", "src/plugins/conformance/", "src/plugins/contracts/code-host-rows.ts", "src/plugins/contracts/code-host-rows.types.ts"];
 
 /** The label, by its value or by the names the source imports it as (`NEEDS_CHAIRMAN_LABEL`, `CHAIRMAN_LABEL`, `NEEDS_CHAIRMAN`). */
 const NAMES_LABEL = /needs:chairman|\bNEEDS_CHAIRMAN(?:_LABEL)?\b|\bCHAIRMAN_LABEL\b/;
@@ -45,7 +45,8 @@ const isComment = (line: string): boolean => /^\s*(\/\/|\/\*|\*)/.test(line);
 /** Each scanned file with the lines `chairmanLabelWriters` finds in it. */
 function writersInTree(): Map<string, string[]> {
   const found = new Map<string, string[]>();
-  for (const file of SCANNED.flatMap((dir) => sourcesUnder(join(ROOT, dir)))) {
+  const scanned = SCANNED.flatMap((directory) => sourcesUnder(join(ROOT, directory)));
+  for (const file of scanned) {
     if (CONTRACT.some((prefix) => file.startsWith(prefix))) continue;
     recordWriters(found, file);
   }
@@ -68,10 +69,10 @@ function chairmanLabelWriters(text: string): string[] {
   });
 }
 
-/** Every non-test TypeScript or JavaScript module source under `dir`, as a path relative to the root. */
-function sourcesUnder(dir: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name);
+/** Every non-test TypeScript or JavaScript module source under `directory`, as a path relative to the root. */
+function sourcesUnder(directory: string): string[] {
+  return readdirSync(directory).flatMap((name) => {
+    const path = join(directory, name);
     if (statSync(path).isDirectory()) return name === "node_modules" || name === "fixtures" ? [] : sourcesUnder(path);
     return /\.(ts|mjs)$/.test(name) && !name.includes(".test.") ? [relative(ROOT, path)] : [];
   });
@@ -79,7 +80,7 @@ function sourcesUnder(dir: string): string[] {
 
 test("A11-499: nothing outside the rows contract adds needs:chairman", () => {
   const found = writersInTree();
-  const unknown = [...found].filter(([file]) => !(file in KNOWN)).map(([file, lines]) => `${file}: ${lines.map((line) => line.trim()).join(" | ")}`);
+  const unknown = [...found].filter(([file]) => !Object.hasOwn(KNOWN, file)).map(([file, lines]) => `${file}: ${lines.map((line) => line.trim()).join(" | ")}`);
   assert.deepEqual(unknown, [], "a writer of the chairman's label, or an order to add it, outside the rows contract");
   assert.deepEqual(Object.keys(KNOWN).filter((file) => !found.has(file)), [], "a KNOWN site that no longer matches: remove its entry");
 });

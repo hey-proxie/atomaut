@@ -6,6 +6,7 @@ import { REPO } from "../../../project/project-identity.ts";
 import { reviewerSeat, subjectMention, subjectRef } from "../../../review/review-attribution.ts";
 import { REVIEW_STATE } from "../../pr-state.ts";
 import { SESSION_PREFIX } from "../../../project/project-vocabulary.ts";
+import type { BlockedOwner, OwnedBlockedRow, RefusalLift, RefusedPull, ReviewBlockedOrder, ReviewBlockedRow, ReviewBlockedSetRow } from "./review-blocked-orders.types.ts";
 
 /**
  * #2084: ONE ORDER PER GREEN, UNHELD PULL REQUEST THAT GITHUB'S REVIEW REQUIREMENT IS HOLDING.
@@ -51,7 +52,7 @@ import { SESSION_PREFIX } from "../../../project/project-vocabulary.ts";
  * the one state it routes to a session is the author's to act on: a REFUSED pull request, whose rework the author owes.
  * (#3592: AWAITING_REVIEW is not routed here at all -- `draftOrder` starts its reviewer.)
  *
- * `UNRECOGNISED` STAYS AT `product-manager` WHOEVER OWNS THE PR (`ownedBy`). It is a value of GitHub's this gate
+ * `UNRECOGNISED` STAYS AT `product-manager` WHOEVER OWNS THE PR (`isOwnedBy`). It is a value of GitHub's this gate
  * has never seen -- a fact about the gate's vocabulary, which the author can neither read nor fix.
  *
  * KEYED ON THE STATE AND NEVER THE HEAD, for the set order and the per-PR ones alike (#2084): the per-PR key is
@@ -59,15 +60,9 @@ import { SESSION_PREFIX } from "../../../project/project-vocabulary.ts";
  * is in the PROMPT of a refusal instead, as its first fact, where it informs without re-waking.
  * @param blocked the pull requests GitHub's review decision holds, each with its code and why
  */
-export function reviewBlockedOrders(blocked: {
-        number: number; code: string; why: string; session?: string | null; head?: string;
-        refusedAt?: string | null;
-    }[]): {
-    session: string; cause: string; subject: string; discriminator: string;
-    prompt: string; causeKey: string;
-}[] {
-  const owned = blocked.filter(ownedBy);
-  const unowned = blocked.filter((b) => !ownedBy(b));
+export function reviewBlockedOrders(blocked: ReviewBlockedRow[]): ReviewBlockedOrder[] {
+  const owned = blocked.filter(isOwnedBy);
+  const unowned = blocked.filter((b) => !isOwnedBy(b));
   return [...reviewBlockedSetOrder(unowned), ...owned.map(ownedReviewBlockedOrder)];
 }
 
@@ -77,7 +72,7 @@ export function reviewBlockedOrders(blocked: {
  * @param b.code the review state's code
  * @param b.session the session on the pull request's label, or null
  */
-function ownedBy(b: { code: string; session?: string | null; }) {
+function isOwnedBy(b: BlockedOwner) {
   return Boolean(b.session) && b.code === REVIEW_STATE.REFUSED;
 }
 
@@ -85,7 +80,7 @@ function ownedBy(b: { code: string; session?: string | null; }) {
  * The unlabelled set, and every UNRECOGNISED one: ONE order for `product-manager`.
  * @param blocked the pull requests in the set
  */
-function reviewBlockedSetOrder(blocked: { number: number; repoKey?: string; code: string; why: string; refusalLifted?: boolean; }[]) {
+function reviewBlockedSetOrder(blocked: ReviewBlockedSetRow[]) {
   if (blocked.length === 0) return [];
   const key = blocked.map((b) => `${subjectRef(b.repoKey, b.number)}:${b.code}`).join(".");
   return [{
@@ -98,7 +93,7 @@ function reviewBlockedSetOrder(blocked: { number: number; repoKey?: string; code
   }];
 }
 
-function reviewBlockedSetPrompt(blocked: { number: number; repoKey?: string; code: string; why: string; refusalLifted?: boolean; }[]): string {
+function reviewBlockedSetPrompt(blocked: ReviewBlockedSetRow[]): string {
   return `${blocked.length} pull request(s) are green on every required check and NOT held, and `
     + "GitHub's own `reviewDecision` is holding them:\n"
     + blocked.map((b) => `  ${subjectMention(b)}  ${b.code} -- ${b.why}${liftedNote(b)}`).join("\n") + "\n"
@@ -128,7 +123,7 @@ function reviewBlockedSetNotes(): string {
  * @param refused the refused pull request
  * @param refused.refusalLifted whether the refusal was lifted
  */
-function liftedNote(refused: { refusalLifted?: boolean; }) {
+function liftedNote(refused: RefusalLift) {
   return refused.refusalLifted === true
     ? " [LIFTED: posted while a check failed, and none fails at this head with the same patch; no rework is owed -- a fresh review from its reviewer seat is the remedy]"
     : "";
@@ -146,7 +141,7 @@ function liftedNote(refused: { refusalLifted?: boolean; }) {
  * @param blocked.refusedAt the head the refusing review was posted at, or null
  * @param blocked.patchUnchanged whether the patch is the same as when it was refused
  */
-function ownedReviewBlockedOrder(blocked: { number: number; repoKey?: string; code: string; session?: string | null; head?: string; refusedAt?: string | null; patchUnchanged?: boolean | null; }) {
+function ownedReviewBlockedOrder(blocked: OwnedBlockedRow) {
   const session = String(blocked.session);
   return {
     session,
@@ -159,11 +154,6 @@ function ownedReviewBlockedOrder(blocked: { number: number; repoKey?: string; co
 }
 
 /** The facts of one refused pull request that its prompt is built from. */
-type RefusedPull = {
-  number: number; repo?: string; repoKey?: string; head?: string; refusedAt?: string | null; patchUnchanged?: boolean | null;
-  refusalLifted?: boolean;
-};
-
 /**
  * THE FIRST FACT IS THE COMPARISON, and it decides what the rest means (#2084: #2049 sat seven hours on a
  * refusal posted at a head the author had already fixed). Three readings, and the third is not the first:

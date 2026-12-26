@@ -7,10 +7,11 @@
  */
 import { execFileSync } from "node:child_process";
 
-import { sandboxGitEnv } from "./git-env.ts";
+import { sandboxGitEnvironment } from "./git-environment.ts";
+import type { Cleanliness, ErrorWithStderr, ExitStatusCarrier, GitRunner, IgnoreCheck, MergeStatus, StatusEntry, WorktreeEntry, WorktreeRegistration } from "./worktree-git.types.ts";
 
-export const defaultRun: (cmd: string, args: string[], opts: { cwd: string; }) => string = (cmd, args, opts): string =>
-  execFileSync(cmd, args, { ...opts, env: sandboxGitEnv(), encoding: "utf8" });
+export const defaultRun: GitRunner = (command, arguments_, options): string =>
+  execFileSync(command, arguments_, { ...options, env: sandboxGitEnvironment(), encoding: "utf8" });
 
 /**
  * Whether `directory` is in a git repository. Any other failure of git is thrown: a repository that cannot be read must not pass for none.
@@ -18,23 +19,13 @@ export const defaultRun: (cmd: string, args: string[], opts: { cwd: string; }) =
  */
 export function isInRepository(directory: string): boolean {
   try {
-    execFileSync("git", ["rev-parse", "--git-dir"], { cwd: directory, env: sandboxGitEnv(), encoding: "utf8", stdio: "pipe" });
+    execFileSync("git", ["rev-parse", "--git-dir"], { cwd: directory, env: sandboxGitEnvironment(), encoding: "utf8", stdio: "pipe" });
     return true;
   } catch (error) {
-    if (String((error as { stderr?: unknown }).stderr).includes("not a git repository")) return false;
+    if (String((error as ErrorWithStderr).stderr).includes("not a git repository")) return false;
     throw error;
   }
 }
-
-export type WorktreeEntry = { path: string, branch: string | null, detached: boolean };
-
-/** Whether a tree is clean, and the untracked paths a removal must clear first. */
-type Cleanliness = { clean: boolean | "unknown"; ignorable: string[]; };
-
-export type MergeStatus = "merged" | "not-merged" | "unknown";
-
-/** One entry of `git status`: its path, whether git does not track it, and whether it is only an intent to add (`git add -N`). */
-export type StatusEntry = { path: string; untracked: boolean; intentToAdd: boolean; };
 
 /**
  * The primary checkout of the repository `worktreePath` belongs to -- `git worktree list` always names it
@@ -74,7 +65,7 @@ function entryIn(block: string): WorktreeEntry[] {
  * The same listing with what git's register says of each tree: its commit, its lock and whether git would prune it.
  * @param porcelain `git worktree list --porcelain`
  */
-export function parseRegistrations(porcelain: string): { path: string; branch: string | null; head: string; locked: string | null; prunable: boolean; }[] {
+export function parseRegistrations(porcelain: string): WorktreeRegistration[] {
   return porcelain.split(/\n\n+/).flatMap((block) => entryIn(block).map(({ path, branch }) => ({
     path, branch,
     head: /^HEAD (.+)$/m.exec(block)?.[1] ?? "",
@@ -99,15 +90,15 @@ export function parseRegistrations(porcelain: string): { path: string; branch: s
  * #696: this takes no branch name. `git status` answers the same for a detached tree, which was once asserted dirty without being asked.
  *
  * @param worktreePath the tree
- * @param deps what to run git with
- * @param deps.run runs one command
+ * @param dependencies what to run git with
+ * @param dependencies.run runs one command
  */
-export function isWorkingTreeClean(worktreePath: string, deps: { run?: typeof defaultRun; } = {}): boolean | "unknown" {
-  return cleanliness(worktreePath, deps).clean;
+export function workingTreeCleanOf(worktreePath: string, dependencies: { run?: typeof defaultRun; } = {}): boolean | "unknown" {
+  return cleanliness(worktreePath, dependencies).clean;
 }
 
 /**
- * `isWorkingTreeClean`'s answer PLUS the untracked paths that produced it -- because a verdict of
+ * `workingTreeCleanOf`'s answer PLUS the untracked paths that produced it -- because a verdict of
  * "removable" is worth nothing here unless the removal can then happen. `git worktree remove` runs its
  * OWN `git status` inside the tree and refuses on `?? node_modules` exactly as this predicate used to
  * (verified: `fatal: ... contains modified or untracked files, use --force to delete it`). `ignorable`
@@ -141,11 +132,11 @@ export function cleanliness(worktreePath: string, { run = defaultRun, ignoreAuth
  * @param entries the entries of `git status` in the tree, or `"unknown"`
  * @param ignored whether the authority ignores one untracked path, or null when there is no authority
  */
-export function cleanlinessFrom(entries: StatusEntry[] | "unknown", ignored: ((path: string) => boolean | "unknown") | null): Cleanliness {
+export function cleanlinessFrom(entries: StatusEntry[] | "unknown", ignored: IgnoreCheck | null): Cleanliness {
   if (entries === "unknown") return { clean: "unknown", ignorable: [] };
   if (entries.length === 0) return { clean: true, ignorable: [] };
   const untracked = entries.filter((entry) => entry.untracked).map((entry) => entry.path);
-  if (untracked.length !== entries.length || ignored === null) return { clean: false, ignorable: [] };
+  if (ignored === null || untracked.length !== entries.length) return { clean: false, ignorable: [] };
   return askedOfAuthority(ignored, untracked);
 }
 
@@ -171,7 +162,7 @@ const statusEntry = (line: string): StatusEntry => ({ path: line.slice(3), untra
  * @param ignored whether the authority ignores one path
  * @param untracked the tree's untracked paths
  */
-function askedOfAuthority(ignored: (path: string) => boolean | "unknown", untracked: string[]): Cleanliness {
+function askedOfAuthority(ignored: IgnoreCheck, untracked: string[]): Cleanliness {
   for (const path of untracked) {
     const answer = ignored(path);
     if (answer !== true) return { clean: answer === "unknown" ? "unknown" : false, ignorable: [] };
@@ -229,19 +220,19 @@ export function ignoredByAuthority(authorityPath: string, path: string, { run = 
  *
  * A branch that is itself gone has nothing left to merge or lose.
  *
- * @param repoRoot the repository
+ * @param repositoryRoot the repository
  * @param branch the branch asked about
  * @param deps what to run git with
  * @param deps.run runs one command
  */
-export function mergeStatus(repoRoot: string, branch: string, { run = defaultRun }: { run?: typeof defaultRun; } = {}): MergeStatus {
-  if (!branchExists(repoRoot, branch, run)) return "merged";
-  return ancestryOfMain(branch, repoRoot, run);
+export function mergeStatus(repositoryRoot: string, branch: string, { run = defaultRun }: { run?: typeof defaultRun; } = {}): MergeStatus {
+  if (!doesBranchExist(repositoryRoot, branch, run)) return "merged";
+  return ancestryOfMain(branch, repositoryRoot, run);
 }
 
-function branchExists(repoRoot: string, branch: string, run: typeof defaultRun): boolean {
+function doesBranchExist(repositoryRoot: string, branch: string, run: typeof defaultRun): boolean {
   try {
-    run("git", ["rev-parse", "--verify", `refs/heads/${branch}`], { cwd: repoRoot });
+    run("git", ["rev-parse", "--verify", `refs/heads/${branch}`], { cwd: repositoryRoot });
     return true;
   } catch {
     return false;
@@ -266,13 +257,13 @@ export function detachedMergeStatus(worktreePath: string, { run = defaultRun }: 
 /**
  * The merge status of one commit, asked of the repository: for a tree whose folder cannot be asked.
  *
- * @param repoRoot the repository
+ * @param repositoryRoot the repository
  * @param commit the commit asked about
  * @param deps what to run git with
  * @param deps.run runs one command
  */
-export function commitMergeStatus(repoRoot: string, commit: string, { run = defaultRun }: { run?: typeof defaultRun; } = {}): MergeStatus {
-  return ancestryOfMain(commit, repoRoot, run);
+export function commitMergeStatus(repositoryRoot: string, commit: string, { run = defaultRun }: { run?: typeof defaultRun; } = {}): MergeStatus {
+  return ancestryOfMain(commit, repositoryRoot, run);
 }
 
 /**
@@ -291,4 +282,4 @@ function ancestryOfMain(rev: string, cwd: string, run: typeof defaultRun): Merge
   }
 }
 
-const exitStatus = (error: unknown): number | undefined => (error as { status?: number; }).status;
+const exitStatus = (error: unknown): number | undefined => (error as ExitStatusCarrier).status;

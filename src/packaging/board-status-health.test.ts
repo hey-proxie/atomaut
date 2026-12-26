@@ -30,6 +30,7 @@ import { statusContradictions, statusCensus, vocabularyDrift, RESTING_STATUS, WR
 import { readFileSync } from "node:fs";
 import { moduleSource } from "../lib/source-text-reads.ts";
 import { blankComments } from "../lib/blank-comments.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 
 /** The shape the real query returns, with the numbers this row measured. */
 const REAL_SHAPE = [
@@ -110,11 +111,12 @@ test("#1228: the third list is EMPTY rather than absent when there is nothing to
     + "clean board, which is the failure mode this row exists to end");
 });
 
+const readSource = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
+const codeLines = (s: string) => s.split("\n").filter((line) => !/^\s*(\*|\/\/)/.test(line));
+
 test("#1996: the resting status has exactly one copy, and the settle path spells no second one", () => {
-  const src = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
-  const health = src("../board/board-status-health.ts");
-  const settle = src("../settle-closed-status.ts");
-  const codeLines = (s: string) => s.split("\n").filter((line) => !/^\s*(\*|\/\/)/.test(line));
+  const health = readSource("../board/board-status-health.ts");
+  const settle = readSource("../settle-closed-status.ts");
   assert.equal(codeLines(health).filter((line) => line.includes('"Done"')).length, 1,
     'board-status-health.ts must spell "Done" exactly once -- the RESTING_STATUS declaration. A second '
     + "copy is how the settle path and the classifier came to agree about a name the board did not have");
@@ -128,13 +130,13 @@ test("#1996: WRITTEN_STATUSES is the set the writers actually send, derived from
   const writers = ["row-claim.ts", "row-file.ts", "settle-closed-status.ts"];
   const sent = new Set<string>();
   for (const writer of writers) {
-    const src = readFileSync(new URL(`../${writer}`, import.meta.url), "utf8");
-    for (const m of src.matchAll(/moveStatus\(\s*\w+\s*,\s*"([^"]+)"/g)) sent.add(m[1]);
+    const source = readFileSync(new URL(`../${writer}`, import.meta.url), "utf8");
+    for (const m of source.matchAll(/moveStatus\(\s*\w+\s*,\s*"([^"]+)"/g)) sent.add(m[1]);
   }
   const rowFile = moduleSource("row-file.ts");
   for (const m of rowFile.matchAll(/status:\s*"(Backlog|Ready)"/g)) sent.add(m[1]);
   sent.add(RESTING_STATUS);
-  assert.deepEqual([...sent].sort(), [...WRITTEN_STATUSES].sort(),
+  assert.deepEqual([...sent].toSorted(compareCodeUnits), [...WRITTEN_STATUSES].toSorted(compareCodeUnits),
     "every Status name some writer sends must be in WRITTEN_STATUSES, and nothing else -- the drift "
     + "check is only as wide as this list, so a name missing here is a write nobody is watching");
   assert.ok(sent.size >= 4, "POSITIVE CONTROL: the derivation found writers, rather than matching nothing");

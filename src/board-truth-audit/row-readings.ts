@@ -4,7 +4,8 @@
 
 import { LANE_ANY_LABEL, LANE_PREFIX, SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { declaredRegionFiles } from "../specs/region-paths.ts";
-import type { BoardRow, Finding } from "./board-truth-shapes.ts";
+import type { BoardRow, Finding } from "./board-truth-shapes.types.ts";
+import type { ClosedRef, FindingDetails } from "./row-readings.types.ts";
 
 const PRODUCT_MANAGER = "product-manager";
 
@@ -22,13 +23,13 @@ export const labelsOf = (row: BoardRow): string[] => (row.labels ?? []).map((lab
  * @param given.detail what disagrees, in words
  * @param given.route the session that must act, `product-manager` when none is given
  */
-export const finding = (row: BoardRow, { question, field, detail, route = PRODUCT_MANAGER }: { question: string; field: string; detail: string; route?: string; }): Finding => ({ question, number: row.number, field, detail, route });
+export const finding = (row: BoardRow, { question, field, detail, route = PRODUCT_MANAGER }: FindingDetails): Finding => ({ question, number: row.number, field, detail, route });
 
 /**
  * An `epic` with children, every one of them closed.
  * @param row the open row
  */
-export const epicAllClosed = (row: BoardRow): boolean => labelsOf(row).includes("epic") && (row.subIssuesSummary?.total ?? 0) > 0
+export const isEpicAllClosed = (row: BoardRow): boolean => labelsOf(row).includes("epic") && (row.subIssuesSummary?.total ?? 0) > 0
   && row.subIssuesSummary?.completed === row.subIssuesSummary?.total;
 
 /** A title that makes a child a non-build row: the spike, decision and measurement kinds. */
@@ -54,8 +55,8 @@ const CHAIRMAN_RULING_LINE = /^[ \t]*Chairman-ruling:[ \t]*(\S+)/gim;
  * The URLs on a row's `Chairman-ruling:` lines.
  * @param body the row's body, or `undefined`
  */
-export function rulingUrlsOf(body: string | undefined): string[] {
-  return [...String(body ?? "").matchAll(CHAIRMAN_RULING_LINE)].map((m) => m[1]);
+export function rulingUrlsOf(body: string | undefined = ""): string[] {
+  return String(body).matchAll(CHAIRMAN_RULING_LINE).map((m) => m[1]).toArray();
 }
 
 /**
@@ -64,11 +65,12 @@ export function rulingUrlsOf(body: string | undefined): string[] {
  * two equal on the same fixtures. It stays unqualified-only for that reason: `closedRefsOf` reads the qualified form too.
  * @param body the pull request's body
  */
+// eslint-disable-next-line unicorn/prefer-default-parameters -- a pull request's body is null when it has none, and a default parameter takes only undefined
 export function closesOf(body: string | null | undefined): number[] {
   const numbers = (body ?? "").split(/\r?\n/).flatMap((line) => {
     const match = /^\s*closes:?\s*(#\d+(?:\s*(?:,|and)\s*#\d+)*)(.*)$/i.exec(line);
     if (!match || /^\s*(?:,|and)\s*[A-Za-z0-9_./-]*#/i.test(match[2])) return [];
-    return [...match[1].matchAll(/#(\d+)/g)].map((m) => Number(m[1]));
+    return match[1].matchAll(/#(\d+)/g).map((m) => Number(m[1])).toArray();
   });
   return [...new Set(numbers)];
 }
@@ -78,11 +80,12 @@ export function closesOf(body: string | null | undefined): number[] {
  * `Closes owner/name#n` names that repository. A line may mix the two in one list, as `closesOf`'s grammar does for the unqualified form. The name is lower-cased, since GitHub reads it so.
  * @param body the pull request's body
  */
-export function closedRefsOf(body: string | null | undefined): { repo: string | null; number: number; }[] {
+// eslint-disable-next-line unicorn/prefer-default-parameters -- a pull request's body is null when it has none, and a default parameter takes only undefined
+export function closedRefsOf(body: string | null | undefined): ClosedRef[] {
   return (body ?? "").split(/\r?\n/).flatMap((line) => {
     const match = /^\s*closes:?\s*((?:[\w.-]+\/[\w.-]+)?#\d+(?:\s*(?:,|and)\s*(?:[\w.-]+\/[\w.-]+)?#\d+)*)(.*)$/i.exec(line);
     if (!match || /^\s*(?:,|and)\s*[A-Za-z0-9_./-]*#/i.test(match[2])) return [];
-    return [...match[1].matchAll(/([\w.-]+\/[\w.-]+)?#(\d+)/g)].map((m) => ({ repo: m[1]?.toLowerCase() ?? null, number: Number(m[2]) }));
+    return match[1].matchAll(/([\w.-]+\/[\w.-]+)?#(\d+)/g).map((m) => ({ repo: m[1]?.toLowerCase() ?? null, number: Number(m[2]) })).toArray();
   });
 }
 

@@ -6,8 +6,11 @@ import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { HOME_SETTINGS } from "../../../project/project-config.ts";
 import { decisionSwitchesPath } from "../../../decisions/decision-provider.ts";
-import { outsideArmPass, type OutsideArmPr, type OutsideArmResult } from "../../../pulls/auto-arm-sweep.ts";
+import { outsideArmPass, type OutsideArmPr } from "../../../pulls/auto-arm-sweep.ts";
+import type { OutsideArmResult } from "../../../pulls/auto-arm-sweep.types.ts";
 import { deliberateRefusalVerdict, outsideRefusalsOn, type DeliberateRefusal } from "../../../decisions/deliberate-refusal.ts";
+import type { LineSink } from "../../index.types.ts";
+import type { Asking, CodedError, HeadAuthor, OutsideArmSeams, OutsideRefusalsSeams, RecordedShadows, RefusalsShadow, ShadowSeams, VerdictWords } from "./outside-home-passes.types.ts";
 import { ORG_LOGINS } from "../../../messaging/sources/readers.ts";
 import { refusalsJobVerdict } from "./pr-check-readings.ts";
 
@@ -15,15 +18,6 @@ import { refusalsJobVerdict } from "./pr-check-readings.ts";
 export const MAX_REFUSAL_SHADOWS_PER_TICK = 3;
 /** The record file, in the gate's state directory: one JSON line per pull request head, which is what the canary counts. */
 export const REFUSALS_SHADOW_FILE = "outside-refusals-shadow.jsonl";
-
-export type RefusalsShadow = {
-  repo: string; number: number; head: string; at: string;
-  /** What the home says, and the reason line it would give (`clear` when it passes). */
-  home: "pass" | "refuse"; reason: string;
-  /** What the project's job said at this head. */
-  job: "pass" | "refuse";
-  agreement: "agree" | "disagree";
-};
 
 /**
  * agent-org#1573: THE HOST GATE'S HALF OF THE OUTSIDE HOME OF ARMING -- the PR event and the approval, behind `outside.arm` in the project's `decisions.json` (shipped OFF).
@@ -43,9 +37,7 @@ export type RefusalsShadow = {
  * @param seams.switchesPath the project's `decisions.json` the `outside.arm` switch is read from
  * @param seams.on the `outside.arm` switch, when the caller states one
  */
-export function settleOutsideArm(openPrs: any[], { scope, run, log, switchesPath = decisionSwitchesPath(HOME_SETTINGS), on }: {
-  scope: string; run: (args: string[]) => string; log: (line: string) => void; switchesPath?: string; on?: boolean;
-}): OutsideArmResult {
+export function settleOutsideArm(openPrs: any[], { scope, run, log, switchesPath = decisionSwitchesPath(HOME_SETTINGS), on }: OutsideArmSeams): OutsideArmResult {
   const prs: OutsideArmPr[] = openPrs.map((pr) => ({ number: pr.number, isDraft: pr.isDraft, baseRefName: pr.baseRefName, isCrossRepository: pr.isCrossRepository, reviewDecision: pr.reviewDecision, labels: pr.labels }));
   return outsideArmPass({ repo: scope, switchesPath, prs, run, log: (line) => log(`${line}\n`), ...(on === undefined ? {} : { on }) });
 }
@@ -68,10 +60,8 @@ export function settleOutsideArm(openPrs: any[], { scope, run, log, switchesPath
  * @param seams.now the timestamp for each record
  * @param seams.verdictOf the verdict the arming doors give
  */
-export function settleOutsideRefusals(openPrs: any[], { scope, run, log, switchesPath = decisionSwitchesPath(HOME_SETTINGS), on, stateDir, now = () => new Date().toISOString(), verdictOf = deliberateRefusalVerdict }: {
-  scope: string; run: (args: string[]) => string; log: (line: string) => void; stateDir: string; switchesPath?: string; on?: boolean; now?: () => string; verdictOf?: typeof deliberateRefusalVerdict;
-}): { recorded: RefusalsShadow[]; } {
-  const result: { recorded: RefusalsShadow[]; } = { recorded: [] };
+export function settleOutsideRefusals(openPrs: any[], { scope, run, log, switchesPath = decisionSwitchesPath(HOME_SETTINGS), on, stateDir, now = () => new Date().toISOString(), verdictOf = deliberateRefusalVerdict }: OutsideRefusalsSeams): RecordedShadows {
+  const result: RecordedShadows = { recorded: [] };
   if (!(on ?? outsideRefusalsOn(switchesPath))) return result;
   const seen = readSeenHeads(join(stateDir, REFUSALS_SHADOW_FILE), log);
   if (seen === null) return result;
@@ -81,14 +71,12 @@ export function settleOutsideRefusals(openPrs: any[], { scope, run, log, switche
   return result;
 }
 
-/** A pull request the home asks about this tick: its head and author, and the job's verdict at that head. */
-type Asking = { pr: any; head: string; author: string | undefined; job: "pass" | "refuse"; };
-
-/** The steps one shadow record is built from and written with. */
-type ShadowSeams = {
-  scope: string; run: (args: string[]) => string; log: (line: string) => void; stateDir: string; now: () => string; verdictOf: typeof deliberateRefusalVerdict;
-};
-
+/**
+ * A pull request the home asks about this tick: its head and author, and the job's verdict at that head.
+ * @param openPrs the open pull requests
+ * @param scope the repository the asks are scoped to
+ * @param seen the heads already in the refusals shadow file
+ */
 function askingsOf(openPrs: any[], scope: string, seen: Set<string>): Asking[] {
   const askings: Asking[] = [];
   for (const pr of openPrs) {
@@ -105,10 +93,10 @@ function askingOf(pr: any, scope: string, seen: Set<string>): Asking | null {
   return job === null ? null : { pr, head, author, job };
 }
 
-function keepShadow(asking: Asking, seams: ShadowSeams, result: { recorded: RefusalsShadow[]; }): void {
+function keepShadow(asking: Asking, seams: ShadowSeams, result: RecordedShadows): void {
   const { log } = seams;
   const record = shadowRecordOf(asking, seams);
-  if (!writeShadow(record, asking.pr.number, seams)) return;
+  if (!didWriteShadow(record, asking.pr.number, seams)) return;
   result.recorded.push(record);
   log(`OUTSIDE-REFUSALS: #${asking.pr.number}@${asking.head.slice(0, 8)} home=${record.home} job=${record.job} ${record.agreement.toUpperCase()}${refusalDetail(record.home, record.reason)}\n`);
 }
@@ -118,34 +106,43 @@ function shadowRecordOf({ pr, head, author, job }: Asking, { scope, run, now, ve
   return { repo: scope, number: Number(pr.number), head, at: now(), home, reason, job, agreement: home === job ? "agree" : "disagree" };
 }
 
-function writeShadow(record: RefusalsShadow, number: unknown, { stateDir, log }: ShadowSeams): boolean {
+function didWriteShadow(record: RefusalsShadow, number: unknown, { stateDir, log }: ShadowSeams): boolean {
   try {
     appendShadowRecord(stateDir, record);
     return true;
-  } catch (cause) {
-    log(`OUTSIDE-REFUSALS: COULD NOT RECORD #${number} (${errorLine(cause)}).\n`);
+  } catch (error) {
+    log(`OUTSIDE-REFUSALS: COULD NOT RECORD #${number} (${errorLine(error)}).\n`);
     return false;
   }
 }
 
-function appendShadowRecord(stateDir: string, record: RefusalsShadow): void {
-  mkdirSync(stateDir, { recursive: true });
-  appendFileSync(join(stateDir, REFUSALS_SHADOW_FILE), `${JSON.stringify(record)}\n`);
+function appendShadowRecord(stateDirectory: string, record: RefusalsShadow): void {
+  mkdirSync(stateDirectory, { recursive: true });
+  appendFileSync(join(stateDirectory, REFUSALS_SHADOW_FILE), `${JSON.stringify(record)}\n`);
 }
 
 /**
  * The heads already in the refusals shadow file `file`, as `repo#number@head` keys, so a head is not asked again. Null when the file could not be read
  * for a reason other than its absence -- the line is `log`ged and nothing is recorded. `file` is the shadow file's path and `log` where a read failure is said.
  */
-function readSeenHeads(file: string, log: (line: string) => void): Set<string> | null {
-  const seen = new Set<string>();
+function readSeenHeads(file: string, log: LineSink): Set<string> | null {
   try {
-    readFileSync(file, "utf8").split("\n").forEach((line) => { if (line !== "") seen.add(seenKeyOf(line)); });
-    return seen;
-  } catch (cause) {
-    if ((cause as { code?: string; })?.code !== "ENOENT") { log(`OUTSIDE-REFUSALS: COULD NOT READ ${file} (${errorLine(cause)}), so nothing was recorded this tick.\n`); return null; }
-    return seen;
+    return new Set(readFileSync(file, "utf8").split("\n").filter((line) => line !== "").map((line) => seenKeyOf(line)));
+  } catch (error) {
+    if ((error as CodedError)?.code === "ENOENT") return new Set();
+    return refusedShadowRead(file, error, log);
   }
+}
+
+/**
+ * Says the shadow file could not be read, and returns `null` so nothing is recorded this tick.
+ * @param file the shadow file's path
+ * @param error the error the read threw
+ * @param log where the failure is said
+ */
+function refusedShadowRead(file: string, error: unknown, log: LineSink): null {
+  log(`OUTSIDE-REFUSALS: COULD NOT READ ${file} (${errorLine(error)}), so nothing was recorded this tick.\n`);
+  return null;
 }
 
 /** The `repo#number@head` key one line of the refusals shadow file records. `line` is the JSON line. */
@@ -155,7 +152,7 @@ function seenKeyOf(line: string): string {
 }
 
 /** The pull request `pr`'s head oid and its author's login, each empty or undefined when the pull request does not say them. `pr` is the open pull request. */
-function headAuthorOf(pr: any): { head: string; author: string | undefined } {
+function headAuthorOf(pr: any): HeadAuthor {
   return { head: String(pr?.headRefOid ?? ""), author: pr?.author?.login };
 }
 
@@ -171,7 +168,7 @@ function isExternalPull(pr: any, head: string, author: string | undefined): bool
  * The home verdict's words for the shadow record: `home` is "pass" when the verdict is clear and "refuse" otherwise, and `reason` the verdict's why,
  * marked "CANNOT ASK" when it could not be asked. `verdict` is what the arming doors said.
  */
-function verdictWords(verdict: DeliberateRefusal): { home: "pass" | "refuse"; reason: string } {
+function verdictWords(verdict: DeliberateRefusal): VerdictWords {
   const home = verdict.kind === "clear" ? "pass" : "refuse";
   const reason = verdict.kind === "clear" ? "clear" : `${verdict.kind === "cannot-ask" ? "CANNOT ASK: " : ""}${verdict.why}`;
   return { home, reason };
@@ -179,7 +176,7 @@ function verdictWords(verdict: DeliberateRefusal): { home: "pass" | "refuse"; re
 
 /** The first line of `cause`'s message, cut to 120 characters, for a log line. `cause` is whatever a read or a write threw. */
 function errorLine(cause: unknown): string {
-  return String((cause as Error)?.message ?? cause).split("\n")[0].slice(0, 120);
+  return String((cause as Error)?.message ?? cause).split("\n", 1)[0].slice(0, 120);
 }
 
 /**
@@ -187,5 +184,5 @@ function errorLine(cause: unknown): string {
  * `reason` its why.
  */
 function refusalDetail(home: "pass" | "refuse", reason: string): string {
-  return home === "refuse" ? ` -- ${reason.split("\n")[0].slice(0, 200)}` : "";
+  return home === "refuse" ? ` -- ${reason.split("\n", 1)[0].slice(0, 200)}` : "";
 }

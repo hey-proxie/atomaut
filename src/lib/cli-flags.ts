@@ -12,6 +12,8 @@
 import { basename } from "node:path";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import type { DistanceStep, RefuseUnknownFlagsOptions } from "./cli-flags.types.ts";
+import { compareCodeUnits } from "./code-unit-order.ts";
 
 /** How far apart two flags may be and still be worth suggesting. One typo, or one word. */
 const NEAR = 4;
@@ -38,7 +40,7 @@ export function flagValue(argv: readonly string[], name: string): string | undef
  * @param options.argv the arguments to check; the process's own by default
  * @param options.command the npm script's name, not the file's, since that is what a human retypes; it defaults to the script's basename
  */
-export function refuseUnknownFlags(known: string[], { entry, argv = process.argv.slice(2), command }: { entry: string; argv?: string[]; command?: string; }) {
+export function refuseUnknownFlags(known: string[], { entry, argv = process.argv.slice(2), command }: RefuseUnknownFlagsOptions) {
   if (!entry) {
     throw new TypeError("refuseUnknownFlags needs { entry: import.meta.url } — without it the guard runs "
       + "on import and inspects the importing process's flags");
@@ -65,7 +67,7 @@ function printUnknownFlags(unknown: string[], known: string[], command: string |
  * @param known every flag this command reads, `--name` or `--name=`
  */
 function acceptedFlagsLine(known: string[]): string {
-  const accepted = [...known].map(nameOf).sort();
+  const accepted = known.map(nameOf).toSorted(compareCodeUnits);
   return accepted.length === 0
     ? "  It takes no flags at all."
     : `  It takes: ${accepted.join(" ")}`;
@@ -97,10 +99,11 @@ export function nameOf(argument: string): string {
  * @param flag the flag as the user typed it
  * @param known every flag this command reads, `--name` or `--name=`
  */
+// eslint-disable-next-line unicorn/consistent-boolean-name -- the name is compared by name with the toolchain copy in bootstrap-copies-match-toolchain.test.ts
 export function didYouMean(flag: string, known: string[]): string | undefined {
   const ranked = known.map(nameOf)
     .map((candidate) => ({ candidate, gap: distance(flag, candidate) }))
-    .sort((left, right) => left.gap - right.gap);
+    .toSorted((left, right) => left.gap - right.gap);
   return ranked[0] && ranked[0].gap <= NEAR ? ranked[0].candidate : undefined;
 }
 
@@ -117,7 +120,7 @@ function distance(typed: string, known: string): number {
   return previous[known.length];
 }
 
-function nextRow(previous: number[], typed: string, { known, typedIndex }: { known: string; typedIndex: number }): number[] {
+function nextRow(previous: number[], typed: string, { known, typedIndex }: DistanceStep): number[] {
   const row = [typedIndex];
   for (let knownIndex = 1; knownIndex <= known.length; knownIndex += 1) {
     row[knownIndex] = Math.min(row[knownIndex - 1] + 1, previous[knownIndex] + 1,

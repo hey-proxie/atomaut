@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 
 import { ASKS_LIST_KIND, STATUS, describeError } from "../ledger/ledger.ts";
 import { AUDIENCE } from "../providers/provider-contract.ts";
+import type { Ask, AskFieldsOptions, AskKeyOptions, AsksDependencies, AsksEffects, AsksState, AudienceOf, Decision, Line, ListEdit, ListRewrite, ListSend, Message, OverflowOptions, RenderListOptions, ResolvedCall, TickedTextOptions, TickEdits } from "./asks.types.ts";
 
 /** The key the pinned list's lines are written under: not a kind of event, so no watcher can ever emit it. */
 export const LIST_KEY = "asks:list";
@@ -26,24 +27,6 @@ const NO_OPEN_ASKS = "No open asks.";
  */
 const RETIRED_ASK_KEY = /^stall:/;
 
-export type Message = { ref: string; firstLine: string };
-/** `rowLess` is the reason a kind with no row declared (a stall's, on a ledger from before that kind was retired), `null` for an ask that belongs to a row. */
-export type Ask = {
-  askId: string; key: string; row: string | null; rowLess: string | null; state: "open" | "resolved"; outcome: string | null;
-  /** In the order sent: the first is the ask's own, the rest are changed briefs. Empty for an ask told only by a digest. */
-  messages: Message[]; openedAt: number;
-};
-export type AsksState = {
-  /** The CURRENT episode of each key: a resolved one stays until the key asks again. */
-  asks: Map<string, Ask>;
-  /** How many episodes each key has opened, so a new one is numbered without reading the lines again. */
-  episodes: Map<string, number>;
-  list: { messageRef: string | null; pinnedRef: string | null; fingerprint: string | null };
-};
-type Line = Record<string, any>;
-/** What a key's kind says its audience is: what a line written before `audience` existed is classified by. */
-export type AudienceOf = (key: string) => string | undefined;
-
 /**
  * The fields an ask's lines carry: the record `foldAsks` reads and the audit checks. Absent for a line that is not an ask's.
  * @param state the asks folded so far
@@ -52,7 +35,7 @@ export type AudienceOf = (key: string) => string | undefined;
  * @param options.kind the kind of the line
  * @param options.rowLess the reason the key names no row, or null
  */
-export function askFields(state: AsksState, { key, kind, rowLess }: { key: string; kind: string; rowLess: string | null; }): Record<string, unknown> {
+export function askFields(state: AsksState, { key, kind, rowLess }: AskFieldsOptions): Record<string, unknown> {
   const current = state.asks.get(key);
   const episode = (state.episodes.get(key) ?? 0) + 1;
   const askId = kind === "first" || current === undefined ? `${key}:${episode}` : current.askId;
@@ -74,27 +57,10 @@ export function rowOf(key: string): string | null {
  * @param options.key the ask's key
  * @param options.rowLess the reason the key names no row, or null
  */
-export function refusalFor({ key, rowLess }: { key: string; rowLess: string | null; }): string | null {
-  if (rowOf(key) !== null || rowLess !== null) return null;
+export function refusalFor({ key, rowLess }: AskKeyOptions): string | null {
+  if (rowLess !== null || rowOf(key) !== null) return null;
   return `ask not sent: key ${JSON.stringify(key)} names no row and its kind declares no row-less reason, so it could not be ticked or listed against anything`;
 }
-
-type Provider = {
-  capabilities: Record<string, any>;
-  send: (message: Record<string, unknown>) => Promise<any>;
-  edit?: (message: { messageRef: string; text: string; audience?: string }) => Promise<any>;
-  pin?: (message: { messageRef: string; audience?: string }) => Promise<any>;
-};
-type Decision = { key: string; action: string };
-/** The state and ports the effects of `createAsks` close over, handed to the effects that need them. */
-type AsksEffects = {
-  provider: Provider; state: AsksState; kept: boolean; maxText: number; append: (fields: Record<string, unknown>) => Line;
-  now: () => number; noteDelivered: () => void;
-};
-type AsksDeps = {
-  provider: Provider; history: Line[]; now: () => number; append: (fields: Record<string, unknown>) => Line;
-  noteDelivered: () => void; audienceOf: AudienceOf;
-};
 
 /**
  * The effects, over an injected provider. `append` is the messenger's ledger writer (it applies the line to the messenger's own fold and to
@@ -109,23 +75,23 @@ type AsksDeps = {
  * @param options.noteDelivered tells the hourly cap about a sent message
  * @param options.audienceOf says which audience a key's kind addresses
  */
-export function createAsks(options: AsksDeps) {
+export function createAsks(options: AsksDependencies) {
   const effects = asksEffects(options);
   const { kept, state } = effects;
   return {
     kept,
     state,
     apply: (line: Line) => applyAskLine(state, line, options.audienceOf),
-    tickResolved: (call: { key: string; outcome: string; }) => tickResolved(effects, call),
+    tickResolved: (call: ResolvedCall) => didTickResolved(effects, call),
     syncList: () => syncList(effects),
   };
 }
 
-function asksEffects({ provider, history, now, append, noteDelivered, audienceOf }: AsksDeps): AsksEffects {
+function asksEffects({ provider, history, now, append, noteDelivered, audienceOf }: AsksDependencies): AsksEffects {
   const state = foldAsks(history, audienceOf);
   const maxText = provider.capabilities.maxText;
-  const kept = provider.capabilities.edit === true && provider.capabilities.pin === true && provider.capabilities.spoken !== true;
-  return { provider, state, kept, maxText, append, now, noteDelivered };
+  const isKept = provider.capabilities.edit === true && provider.capabilities.pin === true && provider.capabilities.spoken !== true;
+  return { provider, state, kept: isKept, maxText, append, now, noteDelivered };
 }
 
 async function syncList(effects: AsksEffects): Promise<Decision[]> {
@@ -150,7 +116,7 @@ async function pinList(effects: AsksEffects, messageRef: string): Promise<Decisi
   }
 }
 
-async function rewriteList(effects: AsksEffects, { open, fingerprint }: { open: Ask[]; fingerprint: string; }): Promise<Decision> {
+async function rewriteList(effects: AsksEffects, { open, fingerprint }: ListRewrite): Promise<Decision> {
   const { now, maxText, state } = effects;
   const text = renderList({ open, nowMs: now(), maxText });
   const messageRef = state.list.messageRef;
@@ -158,7 +124,7 @@ async function rewriteList(effects: AsksEffects, { open, fingerprint }: { open: 
   return editList(effects, { messageRef, text, fingerprint });
 }
 
-async function editList(effects: AsksEffects, { messageRef, text, fingerprint }: { messageRef: string; text: string; fingerprint: string; }): Promise<Decision> {
+async function editList(effects: AsksEffects, { messageRef, text, fingerprint }: ListEdit): Promise<Decision> {
   const base = { key: LIST_KEY, kind: ASKS_LIST_KIND, audience: AUDIENCE.ask, text, fingerprint, providerMessageId: messageRef };
   try {
     await effects.provider.edit?.({ messageRef, text, audience: AUDIENCE.ask });
@@ -169,7 +135,7 @@ async function editList(effects: AsksEffects, { messageRef, text, fingerprint }:
   }
 }
 
-async function sendList(effects: AsksEffects, { text, fingerprint }: { text: string; fingerprint: string; }): Promise<Decision> {
+async function sendList(effects: AsksEffects, { text, fingerprint }: ListSend): Promise<Decision> {
   const base = { key: LIST_KEY, kind: ASKS_LIST_KIND, audience: AUDIENCE.ask, text, fingerprint };
   try {
     const messageRef = await sendSilently(effects, text);
@@ -199,19 +165,17 @@ function recordList({ append }: AsksEffects, line: Record<string, unknown>, acti
  * @param call.key the ask's key
  * @param call.outcome how the ask was resolved
  */
-async function tickResolved(effects: AsksEffects, { key, outcome }: { key: string; outcome: string; }): Promise<boolean> {
+async function didTickResolved(effects: AsksEffects, { key, outcome }: ResolvedCall): Promise<boolean> {
   const { state, kept, maxText, append } = effects;
   const ask = state.asks.get(key);
   const isUnusableAsk = !kept || ask === undefined || ask.state !== "open" || ask.messages.length === 0;
   if (isUnusableAsk) return false;
   const shown = (message: Message) => tickedText({ outcome, firstLine: message.firstLine, maxText });
   const record = { key, kind: "cleared", edited: true, audience: AUDIENCE.ask, askId: ask.askId, row: ask.row, outcome };
-  if (!await editEveryMessage(effects, { messages: ask.messages, shown, record })) return false;
+  if (!await didEditEveryMessage(effects, { messages: ask.messages, shown, record })) return false;
   append({ ...record, status: STATUS.sent, providerMessageId: ask.messages[0].ref, editedRefs: ask.messages.map((message) => message.ref), text: shown(ask.messages[0]) });
   return true;
 }
-
-type Edits = { messages: Message[]; shown: (message: Message) => string; record: Record<string, unknown> };
 
 /**
  * Edits every message of the ask, in order. An edit to what already reads so is a success (`unchanged`), so a retry after a partial failure is safe.
@@ -223,7 +187,7 @@ type Edits = { messages: Message[]; shown: (message: Message) => string; record:
  * @param edits.shown renders the text a message is edited to
  * @param edits.record the fields of the line written on failure
  */
-async function editEveryMessage({ provider, append }: AsksEffects, { messages, shown, record }: Edits): Promise<boolean> {
+async function didEditEveryMessage({ provider, append }: AsksEffects, { messages, shown, record }: TickEdits): Promise<boolean> {
   try {
     for (const message of messages) await provider.edit?.({ messageRef: message.ref, text: shown(message), audience: AUDIENCE.ask });
     return true;
@@ -240,7 +204,7 @@ async function editEveryMessage({ provider, append }: AsksEffects, { messages, s
  * @param options.firstLine the first line of the ask's message
  * @param options.maxText the most characters the message may hold
  */
-export function tickedText({ outcome, firstLine, maxText }: { outcome: string; firstLine: string; maxText: number; }): string {
+export function tickedText({ outcome, firstLine, maxText }: TickedTextOptions): string {
   const head = `${TICK} ${fit(outcome, maxText - TICK.length - 1)}`;
   const room = maxText - head.length - OUTCOME_SEPARATOR.length;
   return room > 0 ? `${head}${OUTCOME_SEPARATOR}${fit(firstLine, room)}` : head;
@@ -258,18 +222,19 @@ function fit(text: string, max: number): string {
  * @param options.nowMs the time the list is written, in epoch milliseconds
  * @param options.maxText the most characters the list may hold
  */
-export function renderList({ open, nowMs, maxText }: { open: Ask[]; nowMs: number; maxText: number; }): string {
+export function renderList({ open, nowMs, maxText }: RenderListOptions): string {
   if (open.length === 0) return NO_OPEN_ASKS;
   const asOf = new Date(nowMs).toISOString().slice(0, ISO_MINUTE_END).replace("T", " ");
   const lines = [`Open asks (${open.length}), as of ${asOf}Z:`];
-  for (const [index, line] of open.map((ask) => listLine(ask, nowMs)).entries()) {
-    if (overflows([...lines, line], { after: open.length - index - 1, maxText })) return fit([...lines, andMore(open.length - index)].join("\n"), maxText);
+  const listLines = open.map((ask) => listLine(ask, nowMs));
+  for (const [index, line] of listLines.entries()) {
+    if (isOverflowing([...lines, line], { after: open.length - index - 1, maxText })) return fit([...lines, andMore(open.length - index)].join("\n"), maxText);
     lines.push(line);
   }
   return fit(lines.join("\n"), maxText);
 }
 
-function overflows(lines: string[], { after, maxText }: { after: number; maxText: number; }): boolean {
+function isOverflowing(lines: string[], { after, maxText }: OverflowOptions): boolean {
   const closing = after > 0 ? [andMore(after)] : [];
   return [...lines, ...closing].join("\n").length > maxText;
 }
@@ -304,7 +269,7 @@ export function listFingerprint(open: Ask[]): string {
  * @param state the folded asks
  */
 export function openAsks(state: AsksState): Ask[] {
-  return [...state.asks.values()].filter((ask) => ask.state === "open").sort((left, right) => left.openedAt - right.openedAt);
+  return state.asks.values().filter((ask) => ask.state === "open").toArray().toSorted((left, right) => left.openedAt - right.openedAt);
 }
 
 /**
@@ -347,7 +312,7 @@ function addMessage(state: AsksState, line: Line): void {
 }
 
 export function firstLineOf(text: string): string {
-  return text.split("\n")[0];
+  return text.split("\n", 1)[0];
 }
 
 function resolveEpisode(state: AsksState, line: Line, outcome: string | null): void {
@@ -363,11 +328,11 @@ function resolveEpisode(state: AsksState, line: Line, outcome: string | null): v
 function openEpisode(state: AsksState, line: Line): void {
   const episode = (state.episodes.get(line.key) ?? 0) + 1;
   state.episodes.set(line.key, episode);
-  const told = line.status === STATUS.sent && typeof line.providerMessageId === "string";
+  const isTold = line.status === STATUS.sent && typeof line.providerMessageId === "string";
   state.asks.set(line.key, {
     askId: line.askId ?? `${line.key}:${episode}`, key: line.key, row: line.row ?? rowOf(line.key), rowLess: line.rowLess ?? null,
     state: "open", outcome: null, openedAt: Date.parse(line.ts),
-    messages: told ? [{ ref: line.providerMessageId, firstLine: firstLineOf(String(line.text ?? line.key)) }] : [],
+    messages: isTold ? [{ ref: line.providerMessageId, firstLine: firstLineOf(String(line.text ?? line.key)) }] : [],
   });
 }
 

@@ -29,11 +29,13 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { browsersPath, namedFolder } from "../lib/playwright-browsers-path.ts";
 import { DECLARATION_IN_SETTINGS, SETTINGS_FOLDER, settingsRootsIn } from "../lib/settings-root.ts";
 import { TEST_RUN_HOME_ENV, TEST_STATE_DIR_ENV } from "../lib/test-run-state.ts";
-import { cloneProjectTree, type Git, namedTreeIn, PROJECT_TREE_ENV, ProjectTreeRefusal } from "./test-host-project-tree.ts";
+import { cloneProjectTree, namedTreeIn, PROJECT_TREE_ENV, ProjectTreeRefusal } from "./test-host-project-tree.ts";
+import type { Git } from "./test-host-project-tree.types.ts";
+import type { AmendLaidHost, BrowsersEnvironment, ChangedFiles, LayStep, LaidHost, NamedTreeTarget, RemoveLaid } from "./test-host.types.ts";
 
 /** The host file the run laid. A process whose `ATOMAUT_HOST` is this one already has its fixture, so it lays nothing and watches nothing of it. */
 export const TEST_HOST_LAID_ENV = "ATOMAUT_TEST_HOST_LAID";
@@ -57,7 +59,7 @@ const REVIEWER_SEAT_ENV = ["ATOMAUT_INSTANCE"] as const;
  * caller names none. They are caches the run reads, and a `HOME` of the run's own would hide them: `pnpm --offline` finds neither its corepack copy nor its
  * store, which fails `installed-layout.e2e.test.ts` and `release-dry-run.e2e.test.ts`. pnpm 12 reads `pnpm_config_*` and ignores `npm_config_*` (HEY-111), so both are named. PLAYWRIGHT'S BROWSERS (HEY-111) are the same: it looks for them under `HOME`, so
  * the `ui` page tests found no Chromium in the run's empty home (`Executable doesn't exist at .../user-home/.cache/ms-playwright`). `giveRunHome` names where
- * they are under the machine's home, from `browsersPath`, as the one answer to where that is. `A11Y_PRIVATE_TMP_BASE` is where `private-tmp.ts` makes the run's
+ * they are under the machine's home, from `browsersPath`, as the one answer to where that is. `A11Y_PRIVATE_TMP_BASE` is where `private-temporary.ts` makes the run's
  * temporary directories, which #3849's tmpfiles rule ages out from there only.
  */
 const KEPT_UNDER_MACHINE_HOME: ReadonlyArray<readonly [string, readonly string[]]> = [
@@ -71,14 +73,11 @@ const KEPT_UNDER_MACHINE_HOME: ReadonlyArray<readonly [string, readonly string[]
 const TOOL_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const FIXTURE_PROJECT = "src/packaging/fixtures/project-tree";
 
-/** What this file changes of a laid host file; every other field is carried as it is. */
-type LaidHost = { projects: Array<{ checkout: string }>; stateDir?: string };
-
 /**
  * rstest's globalSetup entry: it runs before any test file loads, and returns the teardown. It LAYS ITS OWN HOST WHATEVER IT INHERITS. The teardown
  * THROWS on a changed watched file, which is what fails the run: rstest runs it in a process of its own, whose exit code is not the run's.
  */
-export default async function setup(): Promise<() => void> {
+export default async function setup(): Promise<RemoveLaid> {
   const changed = await watchRun(process.env);
   const remove = layTestHost(process.env);
   return () => {
@@ -88,24 +87,39 @@ export default async function setup(): Promise<() => void> {
   };
 }
 
-/** The `node --import` entry: unless `env` already names the laid host, watch the live one, lay a fixture, and check and remove it when the process exits. */
-export async function preloadTestHost(env: NodeJS.ProcessEnv = process.env): Promise<void> {
-  if (env[TEST_HOST_LAID_ENV] && env[TEST_HOST_LAID_ENV] === env.ATOMAUT_HOST) {
-    dropAgentRunVariables(env);
+/**
+ * The `node --import` entry: unless `env` already names the laid host, watch the live one, lay a fixture, and check and remove it when the process exits.
+ * @param environment the environment the run is laid in, which the preload reads and changes
+ */
+export async function preloadTestHost(environment: NodeJS.ProcessEnv = process.env): Promise<void> {
+  if (isLaidAlready(environment)) {
+    dropAgentRunVariables(environment);
     return;
   }
-  const changed = await watchRun(env);
-  const remove = layOrExit(env);
+  const changed = await watchRun(environment);
+  const remove = layOrExit(environment);
   process.once("exit", () => {
     remove();
     failOn(changed());
   });
 }
 
-/** `layTestHost` of `env` for the preload: a refused checkout is said in its one line, not as a stack, and ends the process before any test loads. */
-function layOrExit(env: NodeJS.ProcessEnv): () => void {
+/**
+ * Whether the environment names the laid host already, so this process is a run that was laid before.
+ * @param environment the environment the run is laid in
+ */
+function isLaidAlready(environment: NodeJS.ProcessEnv): boolean {
+  const laidHost = environment[TEST_HOST_LAID_ENV];
+  return laidHost !== undefined && laidHost !== "" && laidHost === environment.ATOMAUT_HOST;
+}
+
+/**
+ * `layTestHost` of `env` for the preload: a refused checkout is said in its one line, not as a stack, and ends the process before any test loads.
+ * @param environment the environment the run is laid in
+ */
+function layOrExit(environment: NodeJS.ProcessEnv): RemoveLaid {
   try {
-    return layTestHost(env);
+    return layTestHost(environment);
   } catch (error) {
     return exitOnRefusal(error);
   }
@@ -118,10 +132,13 @@ function exitOnRefusal(error: unknown): never {
   process.exit(1);
 }
 
-/** Watch the live host and the named checkout `env` leads to. Returns what names the files that differ now, each once. */
-async function watchRun(env: NodeJS.ProcessEnv): Promise<() => string[]> {
-  const live = await watchLiveHost(env);
-  const named = watchNamedTree(env);
+/**
+ * Watch the live host and the named checkout `env` leads to. Returns what names the files that differ now, each once.
+ * @param environment the environment the run is watched under
+ */
+async function watchRun(environment: NodeJS.ProcessEnv): Promise<ChangedFiles> {
+  const live = await watchLiveHost(environment);
+  const named = watchNamedTree(environment);
   return () => [...new Set([...live(), ...named()])];
 }
 
@@ -138,25 +155,27 @@ function failOn(paths: readonly string[]): void {
  * not live and is not watched. With `ATOMAUT_HOST` unset the instance's host file is watched too: the launcher may export `<home>/host.json`
  * while the fallbacks answer with the file a `host:install` unit names. `install/paths.ts` is imported here and not above: it reaches the plugin
  * registry, which a worker that is already laid must not load ahead of its test file.
+ * @param environment the environment whose live host is watched
  */
-export async function watchLiveHost(env: NodeJS.ProcessEnv, home: string = homedir()): Promise<() => string[]> {
+export async function watchLiveHost(environment: NodeJS.ProcessEnv, home: string = homedir()): Promise<ChangedFiles> {
   const { hostFilePath, instanceHostFilePath } = await import("../install/paths.ts");
-  const instance = env.ATOMAUT_HOST ? undefined : instanceHostFilePath(env, home);
-  const hosts = [hostFilePath(env, home), instance, env[TICKET_HOST_ENV]].filter((host): host is string => Boolean(host) && host !== env[TEST_HOST_LAID_ENV]);
+  const instance = environment.ATOMAUT_HOST ? undefined : instanceHostFilePath(environment, home);
+  const hosts = [hostFilePath(environment, home), instance, environment[TICKET_HOST_ENV]].filter((host): host is string => Boolean(host) && host !== environment[TEST_HOST_LAID_ENV]);
   return watchFiles(new Set(hosts.flatMap((host) => [host, ...declarationsOf(host)])));
 }
 
 /**
  * Fingerprint the declarations of the checkout `env` names on purpose, which may be a live project's own. The run is given a clone, so a change here
  * came past it. Returns what names the files that differ now.
+ * @param environment the environment that names the checkout to watch
  */
-export function watchNamedTree(env: NodeJS.ProcessEnv): () => string[] {
-  const tree = namedTreeIn(env);
+export function watchNamedTree(environment: NodeJS.ProcessEnv): ChangedFiles {
+  const tree = namedTreeIn(environment);
   return watchFiles(tree === null ? [] : [join(tree, DECLARATION_IN_SETTINGS), join(tree, SETTINGS_FOLDER, "host.json")]);
 }
 
 /** Fingerprint `paths` as they are now, and return what names those that differ when it is called. */
-function watchFiles(paths: Iterable<string>): () => string[] {
+function watchFiles(paths: Iterable<string>): ChangedFiles {
   const before = [...paths].map((path) => ({ path, was: fingerprintOf(path) }));
   return () => before.filter(({ path, was }) => fingerprintOf(path) !== was).map(({ path }) => path);
 }
@@ -182,16 +201,17 @@ function fingerprintOf(path: string): string {
 /**
  * Point `env` at a fixture host laid in a new temporary directory, and away from the live one. When `env` names a checkout, the host's project is a
  * clone of it. `git` commits the fixture and clones, the machine's when absent. Returns what removes the directory.
+ * @param environment the environment the fixture host is laid into
  */
-export function layTestHost(env: NodeJS.ProcessEnv, git?: Git): () => void {
+export function layTestHost(environment: NodeJS.ProcessEnv, git?: Git): RemoveLaid {
   const scratch = mkdtempSync(join(tmpdir(), "agent-org-test-host-"));
   const remove = () => rmSync(scratch, { recursive: true, force: true });
-  removingOnThrow(remove, () => layTestHostIn(scratch, env, git));
+  removingOnThrow(remove, () => layTestHostIn(scratch, environment, git));
   return remove;
 }
 
 /** Do `lay`, and call `remove` when it throws. */
-function removingOnThrow(remove: () => void, lay: () => void): void {
+function removingOnThrow(remove: RemoveLaid, lay: LayStep): void {
   try {
     lay();
   } catch (error) {
@@ -200,55 +220,66 @@ function removingOnThrow(remove: () => void, lay: () => void): void {
   }
 }
 
-/** Lay the run's host and home under `scratch` with `git`, and name them in `env`. */
-function layTestHostIn(scratch: string, env: NodeJS.ProcessEnv, git: Git | undefined): void {
+/**
+ * Lay the run's host and home under `scratch` with `git`, and name them in `env`.
+ * @param scratch the folder the run's host and home are laid under
+ * @param environment the environment the fixture host is laid into
+ * @param git the git the checkout is made with, when there is one
+ */
+function layTestHostIn(scratch: string, environment: NodeJS.ProcessEnv, git: Git | undefined): void {
   const hostFile = layFixtureProject(TOOL_ROOT, join(scratch, "project"), git);
-  serveNamedTree(env, { hostFile, into: join(scratch, "project-tree") }, git);
+  serveNamedTree(environment, { hostFile, into: join(scratch, "project-tree") }, git);
   const home = join(scratch, "home");
   mkdirSync(home);
   writeFileSync(join(home, "host-file"), `${hostFile}\n`);
-  Object.assign(env, { ATOMAUT_HOST: hostFile, ATOMAUT_HOME: home, [TEST_HOST_LAID_ENV]: hostFile, ATOMAUT_UNDER_TEST: "1" });
-  giveRunHome(env, join(scratch, "user-home"));
-  giveRunStateDir(env, hostFile, join(scratch, "state"));
-  dropAgentRunVariables(env);
+  Object.assign(environment, { ATOMAUT_HOST: hostFile, ATOMAUT_HOME: home, [TEST_HOST_LAID_ENV]: hostFile, ATOMAUT_UNDER_TEST: "1" });
+  giveRunHome(environment, join(scratch, "user-home"));
+  giveRunStateDirectory(environment, hostFile, join(scratch, "state"));
+  dropAgentRunVariables(environment);
 }
 
-/** Take out of `env` what an agent's run carries and no test may see: a ticket run's variables, the ones `gh` is routed by, and a reviewer seat's. */
-function dropAgentRunVariables(env: NodeJS.ProcessEnv): void {
-  for (const name of [...TICKET_RUN_ENV, ...GH_ROUTING_ENV, ...REVIEWER_SEAT_ENV]) Reflect.deleteProperty(env, name);
+/**
+ * Take out of `env` what an agent's run carries and no test may see: a ticket run's variables, the ones `gh` is routed by, and a reviewer seat's.
+ * @param environment the environment to take the agent's run variables out of
+ */
+function dropAgentRunVariables(environment: NodeJS.ProcessEnv): void {
+  for (const name of [...TICKET_RUN_ENV, ...GH_ROUTING_ENV, ...REVIEWER_SEAT_ENV]) Reflect.deleteProperty(environment, name);
 }
 
 /**
  * Make `home`, a new empty directory, the `HOME` of `env`'s run, as CI's runner home holds no a11ign state: the `stateEntryPath` fallback, the readers of
  * `~/.cache/atomaut` and `~/.config/systemd/user` then find nothing of the machine's. What the run reads from the machine's own home stays where it was
  * (`KEPT_UNDER_MACHINE_HOME`, and Playwright's browsers), unless the caller named it.
+ * @param environment the environment whose run is given its own home
  */
-function giveRunHome(env: NodeJS.ProcessEnv, home: string): void {
-  const machine = env.HOME ?? homedir();
-  const kept = KEPT_UNDER_MACHINE_HOME.filter(([name]) => !env[name]).map(([name, path]) => [name, join(machine, ...path)] as const);
+function giveRunHome(environment: NodeJS.ProcessEnv, home: string): void {
+  const machine = environment.HOME ?? homedir();
+  const kept = KEPT_UNDER_MACHINE_HOME.filter(([name]) => environment[name] === undefined || environment[name] === "").map(([name, path]) => [name, join(machine, ...path)] as const);
   mkdirSync(home);
-  Object.assign(env, Object.fromEntries(kept), browsersUnderMachineHome(env, machine), { HOME: home });
+  Object.assign(environment, Object.fromEntries(kept), browsersUnderMachineHome(environment, machine), { HOME: home });
 }
 
 /**
  * `PLAYWRIGHT_BROWSERS_PATH` for a run whose `HOME` is not the machine's (HEY-111): the default folder under `machine`, the machine's home, so the page tests find the Chromium
  * installed there. Nothing, when `env` already says where Playwright looks and the run's `HOME` does not change that: a named folder (`0` is its folder inside
  * its own package) by the first of the three variables that is set, as `browsersPath` reads them, so an empty `PLAYWRIGHT_BROWSERS_PATH` is not replaced by an npm one, or, on Linux, `XDG_CACHE_HOME`.
+ * @param environment the environment that names where the browsers are, if anywhere
  */
-function browsersUnderMachineHome(env: NodeJS.ProcessEnv, machine: string): { PLAYWRIGHT_BROWSERS_PATH?: string } {
-  const decided = namedFolder(env) || (process.platform === "linux" && env.XDG_CACHE_HOME);
-  return decided ? {} : { PLAYWRIGHT_BROWSERS_PATH: browsersPath(env, { home: machine, platform: process.platform, playwrightCore: join(TOOL_ROOT, "node_modules", "playwright-core") }) };
+function browsersUnderMachineHome(environment: NodeJS.ProcessEnv, machine: string): BrowsersEnvironment {
+  const decided = namedFolder(environment) || (process.platform === "linux" && environment.XDG_CACHE_HOME);
+  return decided ? {} : { PLAYWRIGHT_BROWSERS_PATH: browsersPath(environment, { home: machine, platform: process.platform, playwrightCore: join(TOOL_ROOT, "node_modules", "playwright-core") }) };
 }
 
 /**
  * When `env` names a checkout, make the project of `hostFile` a clone of it, laid `into`. `env` then names the clone, so that no test is told where the
  * checkout is, and a child of the run that starts in another directory still finds what it was named. `git` clones it.
+ * @param environment the environment that names the checkout to serve
  */
-function serveNamedTree(env: NodeJS.ProcessEnv, { hostFile, into }: { hostFile: string; into: string }, git: Git | undefined): void {
-  const tree = namedTreeIn(env);
+function serveNamedTree(environment: NodeJS.ProcessEnv, { hostFile, into }: NamedTreeTarget, git: Git | undefined): void {
+  const tree = namedTreeIn(environment);
   if (tree === null) return;
   nameCheckout(hostFile, cloneProjectTree(tree, into, git));
-  Object.assign(env, { [PROJECT_TREE_ENV]: into });
+  Object.assign(environment, { [PROJECT_TREE_ENV]: into });
 }
 
 /** Make `checkout` the one the first project of `hostFile` names. */
@@ -256,15 +287,20 @@ function nameCheckout(hostFile: string, checkout: string): void {
   amendHost(hostFile, (host) => ({ ...host, projects: host.projects.map((project, index) => (index === 0 ? { ...project, checkout } : project)) }));
 }
 
-/** Make `stateDir` the run's state directory: the one the host of `hostFile` declares, and the one `env` names for a host that declares none. */
-function giveRunStateDir(env: NodeJS.ProcessEnv, hostFile: string, stateDir: string): void {
-  mkdirSync(stateDir);
-  amendHost(hostFile, (host) => ({ ...host, stateDir }));
-  Object.assign(env, { [TEST_STATE_DIR_ENV]: stateDir, [TEST_RUN_HOME_ENV]: env.HOME ?? homedir() });
+/**
+ * Make `stateDir` the run's state directory: the one the host of `hostFile` declares, and the one `env` names for a host that declares none.
+ * @param environment the environment the run's state directory is given to
+ * @param hostFile the host file whose state folder is named
+ * @param stateDirectory the folder the run's state is kept in
+ */
+function giveRunStateDirectory(environment: NodeJS.ProcessEnv, hostFile: string, stateDirectory: string): void {
+  mkdirSync(stateDirectory);
+  amendHost(hostFile, (host) => ({ ...host, stateDir: stateDirectory }));
+  Object.assign(environment, { [TEST_STATE_DIR_ENV]: stateDirectory, [TEST_RUN_HOME_ENV]: environment.HOME ?? homedir() });
 }
 
 /** Rewrite the host file at `hostFile` as `amend` of what it declares. */
-function amendHost(hostFile: string, amend: (host: LaidHost) => LaidHost): void {
+function amendHost(hostFile: string, amend: AmendLaidHost): void {
   const host = JSON.parse(readFileSync(hostFile, "utf8")) as LaidHost;
   writeFileSync(hostFile, `${JSON.stringify(amend(host), null, 2)}\n`);
 }
@@ -278,7 +314,7 @@ function amendHost(hostFile: string, amend: (host: LaidHost) => LaidHost): void 
 export function layFixtureProject(root: string, into: string, git: Git = machineGit): string {
   cpSync(join(root, FIXTURE_PROJECT), into, { recursive: true });
   const hostFile = join(into, ".agent-org", "host.json");
-  writeFileSync(hostFile, readFileSync(hostFile, "utf8").replaceAll("@@PROJECT@@", into));
+  writeFileSync(hostFile, readFileSync(hostFile, "utf8").split("@@PROJECT@@").join(into));
   git(into, ["init", "-q"]);
   git(into, ["config", "maintenance.auto", "false"]);
   git(into, ["config", "gc.auto", "0"]);
@@ -288,10 +324,14 @@ export function layFixtureProject(root: string, into: string, git: Git = machine
   return hostFile;
 }
 
-/** Run `git` with `args` in `root`, and throw what it said when it fails. */
-function machineGit(root: string, args: readonly string[]): string {
-  const result = spawnSync("git", args, { cwd: root, env: sandboxGitEnv(), encoding: "utf8" });
-  if (result.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${result.stderr.trim()}`);
+/**
+ * Run `git` with `args` in `root`, and throw what it said when it fails.
+ * @param root the folder git runs in
+ * @param commandArguments the arguments to run git with
+ */
+function machineGit(root: string, commandArguments: readonly string[]): string {
+  const result = spawnSync("git", commandArguments, { cwd: root, env: sandboxGitEnvironment(), encoding: "utf8" });
+  if (result.status !== 0) throw new Error(`git ${commandArguments.join(" ")} failed: ${result.stderr.trim()}`);
   return result.stdout;
 }
 

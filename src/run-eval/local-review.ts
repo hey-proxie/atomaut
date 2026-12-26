@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { attemptAsync } from "../lib/attempt.ts";
 import { HOST_ENV } from "../project/project-config.ts";
-import { type CountedReview, type ReviewAsk } from "./codex-reviewer.ts";
+import type { CountedReviewer, LocalReviews, TextReviewer } from "./local-review.types.ts";
 
 /** The program the stand-in runs: `scripts/eval-review-local.ts`. */
 export const EVAL_REVIEW_LOCAL_SCRIPT = fileURLToPath(new URL("../../scripts/eval-review-local.ts", import.meta.url));
@@ -29,7 +29,7 @@ const STARTED = "started";
  * @param record the eval's record folder, which holds the tokens log
  * @param review the real reviewer, whose tokens are counted
  */
-export function countingReview(record: string, review: (ask: ReviewAsk) => Promise<CountedReview>): (ask: ReviewAsk) => Promise<string> {
+export function countingReview(record: string, review: CountedReviewer): TextReviewer {
   const log = join(record, LOCAL_REVIEW_TOKENS_FILE);
   return async (ask) => {
     appendFileSync(log, `${STARTED}\n`);
@@ -39,9 +39,6 @@ export function countingReview(record: string, review: (ask: ReviewAsk) => Promi
     return counted.value.text;
   };
 }
-
-/** The pre-PR reviews of one ticket: how many ran, and their tokens added up, null when any one's is unknown. */
-export type LocalReviews = Readonly<{ count: number; tokens: number | null }>;
 
 /**
  * The pre-PR reviews the record holds: none when the worker ran none (or the key was off). The tokens are unknown when one review's are, or one never answered.

@@ -7,12 +7,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { EMPTY_LEDGER, saveLedger, withDescent } from "../board-filing/ledger.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import { deadBlockersPath } from "../dead-blockers/store.ts";
 import { DEAD_AFTER_MS } from "../dead-blockers/sweep.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { logged } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
 import { enqueue, find, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { logEvent, logOf } from "../queue/run-log.ts";
@@ -21,12 +21,14 @@ import type { Blocker, Ticket } from "../ticket-source/source.ts";
 import { unblockedPath } from "./store.ts";
 import { READ_EVERY_MS, UNBLOCKED_IDLE_MS } from "./detect.ts";
 import { syncUnblocked } from "./sweep.ts";
+import type { BoardOver, Parking, QueueCall, SourceSlot, TicketOptions, WantedCheck } from "./sweep.types.ts";
 
 const T0 = Date.parse("2026-12-17T13:00:00Z");
 const MINUTE = 60_000;
 const LABEL = "Ticket mode";
-const ticketOf = (key: string, labels: string[] = [LABEL], over: Partial<Ticket> = {}): Ticket => ({ key, title: key, description: "", url: "", branch: key, status: "Backlog", statusType: "backlog", statusOrder: 0, team: "T", project: null, priority: 0, parent: null, labels: labels.map((name) => ({ name, group: null })), ...over }) as Ticket;
+const ticketOf = (key: string, { labels = [LABEL], over = {} }: TicketOptions = {}): Ticket => ({ key, title: key, description: "", url: "", branch: key, status: "Backlog", statusType: "backlog", statusOrder: 0, team: "T", project: null, priority: 0, parent: null, labels: labels.map((name) => ({ name, group: null })), ...over }) as Ticket;
 const blocker = (key: string, state: string): Blocker => ({ key, state, status: state, pulls: {} });
+const said = (lines: string[]) => lines.filter((line) => line.includes("could not queue it"));
 
 type Board = ReturnType<typeof board>;
 const sync = (made: Board): Promise<string[]> => logged(() => syncUnblocked(made.ctx));
@@ -78,14 +80,11 @@ test("HEY-171: a ticket the sweep never saw blocked is not queued, and is listed
   assert.deepEqual(loadSignals(made.stateDir), [{ kind: "unblocked-idle", key: "A-9", since: T0, target: "A-9", reason: "its blockers A-1 are all done and it has sat unqueued since 13:00Z", act: 'queue(keys: ["A-9"]) starts it; leave it if it was parked on purpose' }]);
 });
 
-/** How a person parks a ticket, as what changes in the world, and the words the signal says of it. */
-type Parking = Readonly<{ tickets?: Ticket[]; queue?: (queue: Queue) => Queue; why: RegExp }>;
-
 const PARKED: Readonly<Record<string, Parking>> = {
-  "do not queue": { tickets: [ticketOf("A-9", [LABEL, "do not queue"])], why: /it carries the label do not queue/ },
+  "do not queue": { tickets: [ticketOf("A-9", { labels: [LABEL, "do not queue"] })], why: /it carries the label do not queue/ },
   removed: { queue: (queue) => logEvent(logEvent(queue, "A-9", { at: T0 - MINUTE, body: { kind: "queued", model: "m", effort: "e", planFirst: false } }), "A-9", { at: T0 - 1, body: { kind: "removed" } }), why: /a person took it off the queue/ },
   "needs-human": { queue: (queue) => logEvent(logEvent(queue, "A-9", { at: T0 - MINUTE, body: { kind: "started", model: "m", effort: "e", instance: null } }), "A-9", { at: T0 - 1, body: { kind: "finished", outcome: "needs-human" } }), why: /ended needs-human/ },
-  claimed: { tickets: [ticketOf("A-9", [LABEL], { status: "In Progress", statusType: "unstarted" })], why: /holds it/ },
+  claimed: { tickets: [ticketOf("A-9", { labels: [LABEL], over: { status: "In Progress", statusType: "unstarted" } })], why: /holds it/ },
 };
 
 /**
@@ -124,7 +123,6 @@ test("HEY-171: a refused queue add is logged once, and the ticket is listed afte
   const first = await sync(made);
   later(made);
   const second = await sync(made);
-  const said = (lines: string[]) => lines.filter((line) => line.includes("could not queue it"));
   assert.deepEqual([said(first).length, said(second).length], [1, 0]);
   made.advance(UNBLOCKED_IDLE_MS);
   await sync(made);
@@ -153,11 +151,11 @@ test("HEY-171: a ticket already on the board is not queued again, and is no sign
 });
 
 test("HEY-171: what the sweep saw survives a new sweep, as a restart does: a ticket seen blocked before is queued after", async () => {
-  const stateDir = tmpDir("unblocked-restart-");
-  const before = board({}, stateDir);
+  const stateDirectory = temporaryDirectory("unblocked-restart-");
+  const before = board({}, stateDirectory);
   await sync(before);
-  assert.ok(unblockedPath(stateDir).endsWith("unblocked.json"));
-  const after = board({}, stateDir);
+  assert.ok(unblockedPath(stateDirectory).endsWith("unblocked.json"));
+  const after = board({}, stateDirectory);
   after.finish("A-1");
   await sync(after);
   assert.equal(after.calls.length, 1);
@@ -190,7 +188,7 @@ test("HEY-171: a tracker that cannot be read is said once, queues nothing, and k
   const made = board();
   await sync(made);
   const failing = { ...made.ctx.source, labelled: async () => { throw new Error("tracker down"); } };
-  (made.ctx as { source: unknown }).source = failing;
+  (made.ctx as SourceSlot).source = failing;
   made.finish("A-1");
   later(made);
   const lines = await sync(made);
@@ -234,24 +232,24 @@ test("HEY-263: a failure of the dead-blocker half leaves the unblocked half queu
  * @param over.claims who holds a ticket, by key
  * @param over.add the queue add
  * @param over.label the instance's ticket label, or null for none
- * @param stateDir the board's state directory, a new one unless a test restarts the board in one
+ * @param stateDirectory the board's state directory, a new one unless a test restarts the board in one
  */
-function board(over: { claims?: Map<string, string>; add?: (keys: readonly string[]) => Promise<{ queued: number } | { refused: string }>; label?: string | null } = {}, stateDir = tmpDir("unblocked-")) {
+function board(over: BoardOver = {}, stateDirectory = temporaryDirectory("unblocked-")) {
   const world = { tickets: [ticketOf("A-9")], blockers: new Map<string, Blocker[]>([["A-9", [blocker("A-1", "started")]]]), reads: 0, now: T0 };
   let queue: Queue = emptyQueue(3);
   const queueWritten = over.add ?? (async (keys: readonly string[]) => {
     for (const key of keys) queue = enqueue(queue, [ticketOf(key)], { choice: { model: "sonnet", effort: "high" }, now: world.now });
     return { queued: keys.length };
   });
-  const calls: { keys: readonly string[]; after: unknown }[] = [];
-  const ctx = {
-    settings: { stateDir, takenStates: [], instance: "inst", providers: { blocks: { tracker: { settings: { ticketLabel: { value: over.label === undefined ? LABEL : over.label } } } } } },
+  const calls: QueueCall[] = [];
+  const context = {
+    settings: { stateDir: stateDirectory, takenStates: [], instance: "inst", providers: { blocks: { tracker: { settings: { ticketLabel: { value: over.label === undefined ? LABEL : over.label } } } } } },
     source: { read: async (key: string) => ticketOf(key), labelled: async () => { world.reads += 1; return world.tickets; }, blockers: async (keys: readonly string[]) => new Map(keys.flatMap((key) => (world.blockers.has(key) ? [[key, world.blockers.get(key)!] as const] : []))), claims: async () => over.claims ?? new Map() },
     store: { get: () => queue, set: (next: Queue) => { queue = next; } },
     now: () => world.now,
-    deps: { runChoice: () => ({ model: "opus", effort: "max" }), queueWritten: async (keys: readonly string[], after: unknown, wanted: () => boolean) => { calls.push({ keys, after }); void wanted; return queueWritten(keys); } },
+    deps: { runChoice: () => ({ model: "opus", effort: "max" }), queueWritten: async (keys: readonly string[], after: unknown, isWanted: WantedCheck) => { calls.push({ keys, after }); void isWanted; return queueWritten(keys); } },
   } as unknown as PoolContext;
-  return { ctx, world, calls, stateDir, store: ctx.store, advance: (ms: number) => { world.now += ms; }, finish: (...keys: string[]) => { for (const key of keys) world.blockers.set("A-9", (world.blockers.get("A-9") ?? []).map((each) => (each.key === key ? blocker(key, "completed") : each))); } };
+  return { ctx: context, world, calls, stateDir: stateDirectory, store: context.store, advance: (ms: number) => { world.now += ms; }, finish: (...keys: string[]) => { for (const key of keys) world.blockers.set("A-9", (world.blockers.get("A-9") ?? []).map((each) => (each.key === key ? blocker(key, "completed") : each))); } };
 }
 
 test("HEY-324: a parked finding whose blockers are done is neither queued nor listed", async () => {

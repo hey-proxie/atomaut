@@ -1,7 +1,6 @@
 /** Test support: what `growth.test.ts` and its end-to-end file both use. */
 
-/** Test support: what `growth.test.ts` and its end-to-end file both use. */
-
+import type { ResultOptions, Spec } from "./growth.test.support.types.ts";
 
 /** The fixtures' clock. */
 export const T0 = Date.parse("2026-10-05T00:00:00Z");
@@ -9,7 +8,7 @@ export const stamp = (n: number) => new Date(T0 + n * 1000).toISOString();
 export const lines = (records: any[]) => `${records.map((record: any) => JSON.stringify(record)).join("\n")}\n`;
 
 export const order = (n: number, session = "worker-9") => ({ type: "user", timestamp: stamp(n), message: { role: "user", content: `<pasted_content id="a">You are \`${session}\`. Row #9.</pasted_content id="a">` } });
-export const results = (n: number, { sidechain = false }: { sidechain?: boolean } = {}) => ({ type: "user", timestamp: stamp(n), isSidechain: sidechain, message: { role: "user", content: [{ type: "tool_result", tool_use_id: "t", content: "ok" }] } });
+export const results = (n: number, { sidechain = false }: ResultOptions = {}) => ({ type: "user", timestamp: stamp(n), isSidechain: sidechain, message: { role: "user", content: [{ type: "tool_result", tool_use_id: "t", content: "ok" }] } });
 
 /**
  * The by-command fixture `SHELL` is built from these. Every request's writer is a Bash call with a command of its own, so request k is blamed on the command of request k-2.
@@ -18,8 +17,6 @@ export const results = (n: number, { sidechain = false }: { sidechain?: boolean 
  */
 export const COMMANDS = ["git status", "gh issue view 12 --json title", "gh pr list --state open", "grep -rn foo src | head -20", "cd /tmp/x && git log -3", "S=/tmp/y; sed -n '1,5p' f", "echo \"unclosed", "git status", "git diff", "ls", "ls"];
 
-/** One message's fields, as `message` takes them. */
-export type Spec = { id: string; read: number; tools?: string[]; commands?: string[]; output?: number; sidechain?: boolean; blocks?: number };
 /**
  * One API message; `blocks` > 1 writes it once per content block, as the harness does. `usage.cache_read_input_tokens` is what the fixture is about.
  * @param second the second the message is written at

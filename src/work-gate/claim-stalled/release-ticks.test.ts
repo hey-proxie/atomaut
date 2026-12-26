@@ -27,7 +27,9 @@ import { forgetActivation } from "../../plugins/active.ts";
 
 
 
-import { BRANCH, type Facts, MIN, NOW, N_MIN, ago, claim, iso, nudgeDelivered, row, said, tickWith } from "./claim-stalled-fixture.ts";
+import { BRANCH, MIN, NOW, N_MIN, ago, claim, iso, nudgeDelivered, row, said, tickWith } from "./claim-stalled-fixture.ts";
+import type { Facts } from "./claim-stalled-fixture.types.ts";
+import type { NudgeMemoryEntry } from "./release-ticks.types.ts";
 
 
 
@@ -40,7 +42,7 @@ test("#2470 a second reading with nothing moved RELEASES -- N after the nudge wa
   const { memory } = first;
   assert.equal(first.orders.length, 1, "first reading: the nudge");
   assert.deepEqual(Object.keys(memory), ["2407"], "and it is WRITTEN DOWN, or a released row would carry no memory of it");
-  const nudgedAt = (memory["2407"] as { nudgedAt: number }).nudgedAt;
+  const nudgedAt = (memory["2407"] as NudgeMemoryEntry).nudgedAt;
 
   for (const minutes of [5, 30, 90]) {
     const offered = tickWith({ commit: null }, comments, { memory: { ...memory }, now: NOW + minutes * MIN });
@@ -114,16 +116,17 @@ test("#2470 a stall release that was not PERFORMED is emitted again as a release
   assert.deepEqual([gone.orders, Object.keys(memory.read())], [[], []]);
 });
 
+const factsOfRow = (n: number) => ({ row: n, session: "worker-7" }) as unknown as Facts;
+
 test("#2470 the nudge memory is dropped for a row that is no longer claimed, released or moving -- and only a NUDGE writes it", () => {
-  const facts = (n: number) => ({ row: n, session: "worker-7" }) as unknown as Facts;
   const before = { "1": { session: "worker-7", nudgedAt: 5 }, "2": { session: "worker-7", nudgedAt: 6 } };
   const after = nextStallState(before, [
-    { facts: facts(1), reading: { kind: "moving", lastMoveAt: 1 } },
-    { facts: facts(2), reading: { kind: "nudged", nudgedAt: 6, deliveredAt: null, lastMoveAt: 1 } },
-    { facts: facts(3), reading: { kind: "nudge", lastMoveAt: 1, idleMs: 1 } },
+    { facts: factsOfRow(1), reading: { kind: "moving", lastMoveAt: 1 } },
+    { facts: factsOfRow(2), reading: { kind: "nudged", nudgedAt: 6, deliveredAt: null, lastMoveAt: 1 } },
+    { facts: factsOfRow(3), reading: { kind: "nudge", lastMoveAt: 1, idleMs: 1 } },
   ], 99);
   assert.deepEqual(after, { "2": { session: "worker-7", nudgedAt: 6 }, "3": { session: "worker-7", nudgedAt: 99 } });
-  assert.equal(nextStallState({}, [{ facts: facts(1), reading: { kind: "moving", lastMoveAt: 1 } }], 9).constructor, Object);
+  assert.equal(nextStallState({}, [{ facts: factsOfRow(1), reading: { kind: "moving", lastMoveAt: 1 } }], 9).constructor, Object);
 });
 
 test("#2470 (11f) the no-progress clock starts no earlier than the restart: a session the outage silenced is not nudged, and not released", () => {
@@ -148,17 +151,17 @@ test("#2470 (8) a claim whose row has an OPEN blockedBy edge and whose holder ho
 });
 
 test("#2470 (8) POSITIVE CONTROLS: the same row with UNPUSHED work, with a DIRTY tree, or with an unreadable one is NOT released", () => {
-  const args = { blockedBy: [2258] };
-  assert.equal(tickWith({ unpushed: 2 }, [claim(20)], args).orders.length, 0, "unpushed commits");
-  assert.equal(tickWith({ dirty: [{ file: "a.mjs", ago: 3000 }] }, [claim(20)], args).orders.length, 0, "a dirty file");
-  assert.equal(tickWith({ broken: 128 }, [claim(20)], args).orders.length, 0, "git that will not answer");
-  assert.equal(tickWith({}, [claim(20)], args).orders.length, 1, "control: a clean, pushed tree IS released");
+  const rowFields = { blockedBy: [2258] };
+  assert.equal(tickWith({ unpushed: 2 }, [claim(20)], rowFields).orders.length, 0, "unpushed commits");
+  assert.equal(tickWith({ dirty: [{ file: "a.mjs", ago: 3000 }] }, [claim(20)], rowFields).orders.length, 0, "a dirty file");
+  assert.equal(tickWith({ broken: 128 }, [claim(20)], rowFields).orders.length, 0, "git that will not answer");
+  assert.equal(tickWith({}, [claim(20)], rowFields).orders.length, 1, "control: a clean, pushed tree IS released");
 });
 
 test("#2470 (8) a row whose edge has CLEARED is not a candidate, and a holder BUSY elsewhere is still released from THIS row", () => {
-  const closed = row(2407, ["in-progress", "session:worker-7"], { blockedBy: { nodes: [{ number: 2258, state: "CLOSED" }] } });
+  const closed = row(2407, { labels: ["in-progress", "session:worker-7"], extra: { blockedBy: { nodes: [{ number: 2258, state: "CLOSED" }] } } });
   assert.deepEqual(tickWith({}, [claim(20)], { rows: [closed] }).orders, [], "a closed edge is no edge, and the row is 20 minutes old");
-  const busy = tickWith({}, [claim(20)], { blockedBy: [2258], rows: [row(2407), row(2600, ["in-progress", "session:worker-7"])] });
+  const busy = tickWith({}, [claim(20)], { blockedBy: [2258], rows: [row(2407), row(2600, { labels: ["in-progress", "session:worker-7"] })] });
   assert.equal(busy.orders.filter((o) => o.release?.row === 2407).length, 1, "the signal is the row, as everywhere in this row");
 });
 
@@ -175,7 +178,8 @@ test("#2470 (10) POSITIVE CONTROLS: a second open PR, unpushed work, a PR merged
   const merged = [{ number: 2497, headRefName: BRANCH, mergedAt: iso(ago(30)) }];
   assert.equal(tickWith({}, [claim(600)], { merged, prs: [{ number: 9, headRefName: `${BRANCH}b-2407` }] }).orders.length, 0, "a second open PR for the row");
   assert.equal(tickWith({ unpushed: 1 }, [claim(600)], { merged }).orders.filter((o) => o.release).length, 0, "unpushed work");
-  assert.equal(tickWith({}, [claim(600)], { merged: [{ ...merged[0], mergedAt: iso(ago(700)) }] }).orders.filter((o) => o.release).length, 0, "merged before this claim");
+  const mergedBeforeClaim = [{ ...merged[0], mergedAt: iso(ago(700)) }];
+  assert.equal(tickWith({}, [claim(600)], { merged: mergedBeforeClaim }).orders.filter((o) => o.release).length, 0, "merged before this claim");
   assert.equal(tickWith({}, [claim(600)], { merged: [{ ...merged[0], headRefName: "agent/other-1" }] }).orders.filter((o) => o.release).length, 0, "another branch's PR");
   assert.equal(tickWith({}, [claim(600)], { merged }).orders.filter((o) => o.release).length, 1, "control: the same fixture, clean, IS released");
 });

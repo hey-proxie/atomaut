@@ -7,9 +7,10 @@
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { firstLine } from "../../agents/herdr-agents.ts";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { realExecAsync } from "../../plugins/real-seams.ts";
-import { defaultTrustDirs } from "../run-environment/claude-trust.ts";
+import { defaultTrustDirectories } from "../run-environment/claude-trust.ts";
+import type { ClaudeReviewerEnvironmentOptions, ClaudeReviewerOptions, PrepareSeams, ReviewerEnvironment, TrustWrite } from "./claude-reviewer.types.ts";
 
 /** A wrong approval merges bad code, and these reviews are few. */
 export const CLAUDE_REVIEWER_EFFORT = "high";
@@ -28,22 +29,22 @@ const SANDBOX_PROBE = ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"
  * @param reviewer the reviewer to start
  * @param reviewer.model the model it runs
  * @param reviewer.hidden the tickets' state folder, which it may not read
- * @param reviewer.env the environment it starts from
+ * @param reviewer.environment the environment it starts from
  */
-export function claudeReviewerArgs({ model, hidden, env = process.env }: { model: string; hidden?: string; env?: Readonly<Record<string, string | undefined>> }): string[] {
+export function claudeReviewerArguments({ model, hidden, environment = process.env }: ClaudeReviewerOptions): string[] {
   return ["--model", model, "--effort", CLAUDE_REVIEWER_EFFORT, "--setting-sources", "", "--strict-mcp-config", "--tools", "Bash,Read,Grep,Glob",
-    "--dangerously-skip-permissions", "--settings", settingsOf(hidden, env)];
+    "--dangerously-skip-permissions", "--settings", settingsOf(hidden, environment)];
 }
 
 /**
  * The settings a Claude reviewer is given in place of every settings file. `/proc` is denied since it holds the program's own environment, and `Read` runs outside the sandbox that takes the keys off. There is no auto memory, no warning about bypassed permissions, which nobody would answer, and no read of the engines' folders
  * or of the tickets' state folder.
  * @param hidden the tickets' state folder, when the board names it
- * @param env the environment that may move an engine's folder
+ * @param environment the environment that may move an engine's folder
  */
-function settingsOf(hidden: string | undefined, env: Readonly<Record<string, string | undefined>>): string {
-  const folders = [hidden, env.CLAUDE_CONFIG_DIR, env.CODEX_HOME].filter((dir): dir is string => dir !== undefined && dir !== "");
-  const deny = ["Read(~/.claude/**)", "Read(~/.claude.json*)", "Read(~/.codex/**)", "Read(~/.ssh/**)", "Read(//proc/**)", ...folders.map((dir) => `Read(/${resolve(dir)}/**)`)];
+function settingsOf(hidden: string | undefined, environment: ReviewerEnvironment): string {
+  const folders = [hidden, environment.CLAUDE_CONFIG_DIR, environment.CODEX_HOME].filter((directory): directory is string => directory !== undefined && directory !== "");
+  const deny = ["Read(~/.claude/**)", "Read(~/.claude.json*)", "Read(~/.codex/**)", "Read(~/.ssh/**)", "Read(//proc/**)", ...folders.map((directory) => `Read(/${resolve(directory)}/**)`)];
   return JSON.stringify({ autoMemoryEnabled: false, skipDangerousModePermissionPrompt: true, permissions: { deny } });
 }
 
@@ -53,12 +54,9 @@ function settingsOf(hidden: string | undefined, env: Readonly<Record<string, str
  * @param reviewer.checkout the review checkout, which its commands may write
  * @param reviewer.hidden the tickets' state folder, which its commands may not read
  */
-export const claudeReviewerEnvironment = ({ checkout, hidden }: { checkout: string; hidden?: string }): Record<string, string> => ({
+export const claudeReviewerEnvironment = ({ checkout, hidden }: ClaudeReviewerEnvironmentOptions): Record<string, string> => ({
   CLAUDE_CODE_SHELL_PREFIX: CLAUDE_REVIEWER_SHELL, ATOMAUT_REVIEW_CHECKOUT: checkout, ...(hidden === undefined ? {} : { ATOMAUT_REVIEW_HIDDEN: hidden }),
 });
-
-/** What {@link prepareClaudeReviewer} runs through, each defaulting to the real one. */
-export type PrepareSeams = Readonly<{ exec?: typeof realExecAsync; trust?: (dirs: readonly string[]) => void }>;
 
 /**
  * Checks that the sandbox works and has Claude Code trust the checkout and its clone, before a Claude reviewer starts in `checkout`: null, or why none does. A test process writes no trust.
@@ -67,7 +65,7 @@ export type PrepareSeams = Readonly<{ exec?: typeof realExecAsync; trust?: (dirs
  * @param seams.exec runs `bwrap` and `git`
  * @param seams.trust has Claude Code trust folders
  */
-export async function prepareClaudeReviewer(checkout: string, { exec = realExecAsync, trust = defaultTrustDirs(process.env, []) }: PrepareSeams = {}): Promise<string | null> {
+export async function prepareClaudeReviewer(checkout: string, { exec = realExecAsync, trust = defaultTrustDirectories(process.env, []) }: PrepareSeams = {}): Promise<string | null> {
   const sandbox = await exec("bwrap", SANDBOX_PROBE, { timeoutMs: PREPARE_MS });
   if (sandbox.status !== 0) return `bwrap cannot make a sandbox on this host (${firstLine(sandbox.stderr || sandbox.spawnError || "it did not run")}), so no Claude reviewer starts`;
   const common = await exec("git", ["-C", checkout, "rev-parse", "--path-format=absolute", "--git-common-dir"], { timeoutMs: PREPARE_MS, withoutEnv: gitVariables() });
@@ -77,16 +75,16 @@ export async function prepareClaudeReviewer(checkout: string, { exec = realExecA
 
 /** The `GIT_*` variables of this process, which would point a git call at another repository. */
 function gitVariables(): string[] {
-  const scrubbed = sandboxGitEnv();
-  return Object.keys(process.env).filter((name) => !(name in scrubbed));
+  const scrubbed = sandboxGitEnvironment();
+  return Object.keys(process.env).filter((name) => !Object.hasOwn(scrubbed, name));
 }
 
 /** Runs `write`, which has Claude Code trust `checkout`: null, or why it could not. */
-function trustRefusal(checkout: string, write: () => void): string | null {
+function trustRefusal(checkout: string, write: TrustWrite): string | null {
   try {
     write();
     return null;
-  } catch (err) {
-    return `Claude Code could not be told to trust ${checkout}: ${firstLine(err)}`;
+  } catch (error) {
+    return `Claude Code could not be told to trust ${checkout}: ${firstLine(error)}`;
   }
 }

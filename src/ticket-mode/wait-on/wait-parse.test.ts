@@ -1,8 +1,10 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the shape check is pure
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { MAX_WAITS, parseUntil, parseWaits } from "./wait-parse.ts";
+import assert from "node:assert/strict";
+
+const fleetJobItems = (count: number) => Array.from({ length: count }, (_, index) => ({ fleetJob: `j${index}` }));
 
 const PULL = "https://github.com/a11ign/agent-org/pull/1872";
 
@@ -28,8 +30,9 @@ test("A11-245: a pull request is one item per thing waited for, so merged and re
 test("A11-245: a list of 1 to 40 items is accepted, and nothing else is", () => {
   assert.equal(typeof parseWaits([]), "string");
   assert.match(parseWaits([]) as string, /at least one/);
-  assert.equal(Array.isArray(parseWaits(Array.from({ length: MAX_WAITS }, (_, index) => ({ fleetJob: `j${index}` })))), true);
-  assert.match(parseWaits(Array.from({ length: MAX_WAITS + 1 }, (_, index) => ({ fleetJob: `j${index}` }))) as string, /up to 40/);
+  const accepted = parseWaits(fleetJobItems(MAX_WAITS));
+  assert.equal(Array.isArray(accepted), true);
+  assert.match(parseWaits(fleetJobItems(MAX_WAITS + 1)) as string, /up to 40/);
   assert.equal((parseWaits(Array.from({ length: 32 }, (_, index) => ({ fleetJob: `j${index}` }))) as unknown[]).length, 32, "the jobs of one comparison (HEY-401)");
   assert.match(parseWaits("two capture shells") as string, /needs a list of events.*you wrote "two capture shells"/);
   assert.match(parseWaits({ fleetJob: "a" }) as string, /you wrote an object/);

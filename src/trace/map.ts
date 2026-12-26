@@ -12,9 +12,11 @@
  */
 import { mergedRows, rowsClosedBy } from "../readings/wakes-per-row.ts";
 import { nearestRank, weekStart } from "./aggregate.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { costOf } from "./store.ts";
 import type { TraceEvent } from "./store.ts";
 import type { PullRequest } from "../readings/wakes-per-row.ts";
+import type { ClosedMaps, CloseRowsInput, CommitTimes, Edge, EdgeOpening, EntryTimesInput, EventIndex, Keys, Loop, LoopFigures, LoopInput, MapFilter, MapInput, MapModel, MapPageInput, MergedEntry, ModelParts, MoneyOptions, NeighbourEdge, NodeBox, Phase, Point, Positions, RenderOptions, RowPath, RowPathInput, RowRef, Spend, Step, Tally, TimeOf, ValueLabel } from "./map.types.ts";
 
 export const MAP_DEFINITIONS = [
   "PHASES are the chairman's ten (#3494). A row's STEPS are the phases the store has an event for, in the order of those events' times: the graph is DIRECTLY-FOLLOWS, an edge from each step to the next one the same row took, so the map shows the order rows really went in, not the order the process says.",
@@ -34,13 +36,6 @@ const MS_PER_SECOND = 1000;
 const MEDIAN = 50;
 const SMALL_DOLLARS = 0.01;
 
-type Phase = { id: string; label: string };
-type Step = { phase: string; at: number };
-type Spend = { dollars: number; floor: boolean };
-export type MapFilter = { repo?: string; week?: number; cause?: string };
-type Keys = { rowRepo: string; org: string; prRows: Map<string, number[]>; rowPrs: Map<number, string[]> };
-type Loop = { count: number; dollars: number; floor: boolean };
-
 export const PHASES: Phase[] = [
   { id: "filed", label: "filed" }, { id: "boarded", label: "boarded" }, { id: "claimed", label: "claimed" }, { id: "build", label: "build" }, { id: "verify", label: "verify" },
   { id: "pr", label: "PR" }, { id: "review", label: "review" }, { id: "ci", label: "CI" }, { id: "queue", label: "queue" }, { id: "merged", label: "merged" },
@@ -56,8 +51,11 @@ export const LOOPS = [
 
 /**
  * The key of pull request `number` in `repo`, or in the row's own repository when `repo` is null (`keys` names it). This repeats `aggregate.ts`'s placement, which is not exported; the test pins the two to the same dollars per row.
+ * @param keys the row repository and the pull requests' keys
+ * @param repository the pull request's repository, or null for the row's own
+ * @param number the pull request's number
  */
-const prKey = (keys: Keys, repo: string | null, number: number) => `${repo === null ? keys.rowRepo : `${keys.org}/${repo}`}#${number}`;
+const prKey = (keys: Keys, repository: string | null, number: number) => `${repository === null ? keys.rowRepo : `${keys.org}/${repository}`}#${number}`;
 
 const isNumber = (value: unknown): value is number => typeof value === "number";
 
@@ -66,12 +64,13 @@ const spendOf = (turns: TraceEvent[]): Spend => spendBetween(turns, -Infinity, I
 /** The priced dollars of `turns` at or after `from` and before `to`. */
 function spendBetween(turns: TraceEvent[], from: number, to: number): Spend {
   let dollars = 0;
-  let floor = false;
-  for (const turn of turns.filter((candidate) => candidate.at >= from && candidate.at < to)) {
+  let isFloor = false;
+  const inWindow = turns.filter((candidate) => candidate.at >= from && candidate.at < to);
+  for (const turn of inWindow) {
     if (typeof turn.costUsd === "number") dollars += turn.costUsd;
-    else floor = true;
+    else isFloor = true;
   }
-  return { dollars, floor };
+  return { dollars, floor: isFloor };
 }
 
 const loopOf = (spends: Spend[]): Loop => ({ count: spends.length, dollars: spends.reduce((sum, spend) => sum + spend.dollars, 0), floor: spends.some((spend) => spend.floor) });
@@ -81,14 +80,12 @@ const day = (ms: number) => new Date(ms).toISOString().slice(0, "YYYY-MM-DD".len
 
 const median = (values: number[]): number | null => nearestRank(values, MEDIAN);
 
-type RowPath = ReturnType<typeof rowPath>;
+const esc = (text: unknown) => String(text).replaceAll('&', "&amp;").replaceAll('<', "&lt;").replaceAll('>', "&gt;").replaceAll('"', "&quot;").replaceAll('\'', "&#39;");
 
-const esc = (text: unknown) => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-
-const money = (value: number | null, { floor = false }: { floor?: boolean; } = {}) => (value === null ? "n/a" : `${floor ? ">= " : ""}$${value.toFixed(value >= SMALL_DOLLARS ? 2 : 4)}`);
+const money = (value: number | null, { floor = false }: MoneyOptions = {}) => (value === null ? "n/a" : `${floor ? ">= " : ""}$${value.toFixed(value >= SMALL_DOLLARS ? 2 : 4)}`);
 
 /** The dollars of `loop`: `n/a` when no row of it had a priced turn. */
-const loopMoney = (loop: { count: number; priced: number; dollars: number; floor: boolean; }) => (loop.count === 0 ? "$0.00" : loop.priced === 0 ? "n/a" : money(loop.dollars, { floor: loop.floor }));
+const loopMoney = (loop: LoopFigures) => (loop.count === 0 ? "$0.00" : (loop.priced === 0 ? "n/a" : money(loop.dollars, { floor: loop.floor })));
 
 const LAYOUT = { left: 80, gap: 150, width: 104, height: 76, steps: 230, loops: 410, pad: 70, canvas: 480 };
 const SHADES = ["s0", "s1", "s2", "s3", "s4"];
@@ -112,27 +109,25 @@ td.loop-row { color: #b3261e; font-weight: 700; }
 .note { color: #444; max-width: 70rem; }
 `;
 
-const options = (entries: { value: unknown; rows: number; }[], show: (value: any) => string) => (entries.length === 0 ? "none held" : entries.map((entry) => `${esc(show(entry.value))} (${entry.rows})`).join(", "));
+const options = (entries: Tally<unknown>[], show: ValueLabel) => (entries.length === 0 ? "none held" : entries.map((entry) => `${esc(show(entry.value))} (${entry.rows})`).join(", "));
 
 const EDGE_LEGEND = `<p class="note">Edge width and the number on an edge: rows that took the step. Node colour (darker is dearer), and its dollars: the median spent there. Node wait: the median time there. <strong>Red dashed loops are the waste</strong>, with their counts and dollars. Boarding is not held.</p>`;
 
 /** The page of `input` (the store's events and what `processMap` reads), as of `generatedAt`. */
-export function buildMap({ generatedAt, ...input }: Parameters<typeof processMap>[0] & { generatedAt: number; }) {
+export function buildMap({ generatedAt, ...input }: MapPageInput) {
   return renderMap(processMap(input), { generatedAt });
 }
 
 /**
  * The model of the map: nodes, edges and loops over the rows the filters keep. `events`, `pulls` and `rowRepo` are the store's; `window` bounds the merged rows, and `filter` keeps some of them.
  */
-export function processMap({ events, pulls, rowRepo, window, filter = {} }: { events: TraceEvent[]; pulls: PullRequest[]; rowRepo: string; window: { from: number; to: number; }; filter?: MapFilter; }) {
+export function processMap({ events, pulls, rowRepo, window, filter = {} }: MapInput) {
   const keys = keysOf(pulls, rowRepo);
   const index = indexEvents(events, keys);
   const population = mergedRows(pulls, window, rowRepo);
   const chosen = population.filter((entry) => kept(entry, filter, index.wakes));
   return modelOf({ window, filter, population, chosen, index, rows: chosen.map((entry) => rowPath({ entry, keys, index })) });
 }
-
-type ModelParts = { window: { from: number; to: number; }; filter: MapFilter; population: ReturnType<typeof mergedRows>; chosen: ReturnType<typeof mergedRows>; index: ReturnType<typeof indexEvents>; rows: RowPath[] };
 
 function modelOf({ window, filter, population, chosen, index, rows }: ModelParts) {
   return {
@@ -164,7 +159,7 @@ function foldLoops(rows: RowPath[]) {
 /**
  * The steps between phases over `rows`, each counted once per row that took it: a row enters a phase once, so its consecutive pairs are all different.
  */
-function edgesOf(rows: RowPath[]): { from: string; to: string; rows: number; }[] {
+function edgesOf(rows: RowPath[]): Edge[] {
   const counts: Map<string, number> = new Map();
   for (const row of rows) {
     for (const [at, step] of row.steps.slice(1).entries()) {
@@ -172,7 +167,7 @@ function edgesOf(rows: RowPath[]): { from: string; to: string; rows: number; }[]
       counts.set(key, (counts.get(key) ?? 0) + 1);
     }
   }
-  return [...counts].map(([key, count]) => ({ from: key.split(">")[0], to: key.split(">")[1], rows: count })).sort((a, b) => b.rows - a.rows || a.from.localeCompare(b.from) || a.to.localeCompare(b.to));
+  return [...counts].map(([key, count]) => ({ from: key.split(">", 1)[0], to: key.split(">", 2)[1], rows: count })).toSorted((a, b) => b.rows - a.rows || a.from.localeCompare(b.from) || a.to.localeCompare(b.to));
 }
 
 function nodesOf(rows: RowPath[]) {
@@ -191,13 +186,11 @@ function nodesOf(rows: RowPath[]) {
  * Every index the map reads, in one pass over `events`, each list in time order, with the rows of each event placed by `keys`.
  */
 function indexEvents(events: TraceEvent[], keys: Keys) {
-  const sorted = [...events].sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
+  const sorted = events.toSorted((a, b) => a.at - b.at || a.id.localeCompare(b.id));
   const index: EventIndex = { turns: new Map(), wakes: new Map(), compactions: new Map(), ofPr: new Map(), ofRow: new Map(), bySession: new Map() };
   for (const event of sorted) indexEvent(index, event, keys);
   return index;
 }
-
-type EventIndex = { turns: Map<number, TraceEvent[]>; wakes: Map<number, TraceEvent[]>; compactions: Map<number, TraceEvent[]>; ofPr: Map<string, TraceEvent[]>; ofRow: Map<number, TraceEvent[]>; bySession: Map<string, TraceEvent[]> };
 
 function indexEvent(index: EventIndex, event: TraceEvent, keys: Keys) {
   if (event.kind === "turn") pushTo(index.bySession, event.session, event);
@@ -214,7 +207,10 @@ function rowsOf(event: TraceEvent, keys: Keys): number[] {
   const rows = new Set([event.row, ...(event.rows ?? []), ...(event.touchedRows ?? [])].filter(isNumber));
   const named = [event.pr, ...(event.prs ?? [])].filter(isNumber).map((pr) => prKey(keys, event.repo, pr));
   named.push(...(event.touchedPrs ?? []).map((pr) => prKey(keys, null, pr)));
-  for (const key of named) for (const row of keys.prRows.get(key) ?? []) rows.add(row);
+  for (const key of named) {
+    const closedRows = keys.prRows.get(key) ?? [];
+    for (const row of closedRows) rows.add(row);
+  }
   return [...rows];
 }
 
@@ -225,29 +221,29 @@ function pushTo<T>(map: Map<number | string, T[]>, key: number | string, value: 
 /**
  * One row, from `entry`, `keys` and `index`: its steps, the dollars and wait in each, and the loops it went round.
  */
-function rowPath({ entry, keys, index }: { entry: { row: number; repo: string; mergedAt: number; }; keys: Keys; index: ReturnType<typeof indexEvents>; }) {
-  const prEvents = (keys.rowPrs.get(entry.row) ?? []).flatMap((key) => index.ofPr.get(key) ?? []).sort((a, b) => a.at - b.at);
+function rowPath({ entry, keys, index }: RowPathInput): RowPath {
+  const prEvents = (keys.rowPrs.get(entry.row) ?? []).flatMap((key) => index.ofPr.get(key) ?? []).toSorted((a, b) => a.at - b.at);
   const own = index.ofRow.get(entry.row) ?? [];
   const turns = index.turns.get(entry.row) ?? [];
   const steps = stepsOf(entryTimes({ entry, own, prEvents }));
-  const held = turns.length > 0;
+  const isHeld = turns.length > 0;
   const visits = visitsOf(steps, turns);
   const total = spendOf(turns);
-  return { ...entry, steps, visits, held, totalDollars: held ? total.dollars : null, totalFloor: total.floor,
+  return { ...entry, steps, visits, held: isHeld, totalDollars: isHeld ? total.dollars : null, totalFloor: total.floor,
     loops: loopsOf({ prEvents, turns, compactions: index.compactions.get(entry.row) ?? [], bySession: index.bySession }) };
 }
 
 function visitsOf(steps: Step[], turns: TraceEvent[]) {
   return steps.map((step, at) => {
     const next = steps[at + 1];
-    return { phase: step.phase, waitMs: next ? next.at - step.at : null, spend: turns.length > 0 && next ? spendBetween(turns, step.at, next.at) : null };
+    return { phase: step.phase, waitMs: next ? next.at - step.at : null, spend: next && turns.length > 0 ? spendBetween(turns, step.at, next.at) : null };
   });
 }
 
 /**
  * The time each phase the store holds an event for was first entered, from `entry` (its merge), `own` and `prEvents`.
  */
-function entryTimes({ entry, own, prEvents }: { entry: { row: number; mergedAt: number; }; own: TraceEvent[]; prEvents: TraceEvent[]; }): Record<string, number | undefined> {
+function entryTimes({ entry, own, prEvents }: EntryTimesInput): Record<string, number | undefined> {
   const opened = earliest(prEvents, "opened");
   return {
     filed: earliest(own, "filed"), claimed: earliest(own, "claimed"), ...commitTimes(prEvents, opened), pr: opened, review: earliest(prEvents, "reviewed"),
@@ -255,13 +251,13 @@ function entryTimes({ entry, own, prEvents }: { entry: { row: number; mergedAt: 
   };
 }
 
-function commitTimes(prEvents: TraceEvent[], opened: number | undefined): { build?: number; verify?: number; } {
+function commitTimes(prEvents: TraceEvent[], opened: number | undefined): CommitTimes {
   if (opened === undefined) return {};
   const before = prEvents.filter((event) => event.kind === "head_moved" && event.at <= opened).map((event) => event.at);
   return before.length === 0 ? {} : { build: Math.min(...before), verify: Math.max(...before) };
 }
 
-function earliest(events: TraceEvent[], kind: string, timeOf: (event: TraceEvent) => number = (event) => event.at): number | undefined {
+function earliest(events: TraceEvent[], kind: string, timeOf: TimeOf = (event) => event.at): number | undefined {
   const times = events.filter((event) => event.kind === kind).map(timeOf);
   return times.length === 0 ? undefined : Math.min(...times);
 }
@@ -269,15 +265,15 @@ function earliest(events: TraceEvent[], kind: string, timeOf: (event: TraceEvent
 /** The steps of `times` in the order of their times; a tie keeps the order of the ten. */
 function stepsOf(times: Record<string, number | undefined>): Step[] {
   const held = PHASES.filter((phase) => !NOT_HELD_PHASES.has(phase.id) && times[phase.id] !== undefined);
-  return held.map((phase) => ({ phase: phase.id, at: times[phase.id] as number })).sort((a, b) => a.at - b.at);
+  return held.map((phase) => ({ phase: phase.id, at: times[phase.id] as number })).toSorted((a, b) => a.at - b.at);
 }
 
 /**
  * Each loop the row went round, from `prEvents`, `turns`, `compactions` and `bySession`, with its dollars from the row's turns. A row with no turn in the store has loops that are counted and not priced.
  */
-function loopsOf({ prEvents, turns, compactions, bySession }: { prEvents: TraceEvent[]; turns: TraceEvent[]; compactions: TraceEvent[]; bySession: Map<string, TraceEvent[]>; }): Record<string, Loop> {
-  const held = turns.length > 0;
-  const priced = (windows: [number, number][]) => loopOf(windows.map(([from, to]) => (held ? spendBetween(turns, from, to) : { dollars: 0, floor: true })));
+function loopsOf({ prEvents, turns, compactions, bySession }: LoopInput): Record<string, Loop> {
+  const isHeld = turns.length > 0;
+  const priced = (windows: [number, number][]) => loopOf(windows.map(([from, to]) => (isHeld ? spendBetween(turns, from, to) : { dollars: 0, floor: true })));
   return {
     review: priced(reviewLoops(prEvents)), queue: priced(queueLoops(prEvents)),
     compaction: loopOf(compactions.map((compaction) => compactionSpend(compaction, bySession.get(compaction.session) ?? []))),
@@ -303,38 +299,49 @@ function queueLoops(prEvents: TraceEvent[]): [number, number][] {
 
 /** The windows in `prEvents` between a review and the next one. */
 function reviewLoops(prEvents: TraceEvent[]): [number, number][] {
-  const times = prEvents.filter((event) => event.kind === "reviewed").map((event) => event.at).sort((a, b) => a - b);
+  const times = prEvents.filter((event) => event.kind === "reviewed").map((event) => event.at).toSorted((a, b) => a - b);
   return times.slice(1).map((time, index) => [times[index], time]);
 }
 
 /** What `values` holds across the unfiltered window, so a reader knows what to ask for. */
-function tally<T>(values: T[]): { value: T; rows: number; }[] {
-  const counts = new Map();
+function tally<T extends string | number>(values: T[]): Tally<T>[] {
+  const counts = new Map<T, number>();
   for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
-  return [...counts].map(([value, rows]) => ({ value, rows })).sort((a, b) => (a.value < b.value ? -1 : a.value > b.value ? 1 : 0));
+  const sizes = (left: Tally<T>, right: Tally<T>) => (typeof left.value === "number" && typeof right.value === "number" ? left.value - right.value : compareCodeUnits(String(left.value), String(right.value)));
+  return [...counts].map(([value, rows]) => ({ value, rows })).toSorted(sizes);
 }
 
 /** The causes the window's rows were woken by, from `population` and `wakes`, each counted once per row. A wake with no cause cannot be asked for with `--cause`, so it is not listed. */
-function causesOf(population: { row: number; }[], wakes: Map<number, TraceEvent[]>) {
+function causesOf(population: RowRef[], wakes: Map<number, TraceEvent[]>) {
   const causes = population.flatMap((entry) => [...new Set((wakes.get(entry.row) ?? []).flatMap((wake) => (typeof wake.cause === "string" ? [wake.cause] : [])))]);
   return tally(causes);
 }
 
-function keysOf(pulls: PullRequest[], rowRepo: string): Keys {
-  const prRows: Map<string, number[]> = new Map();
-  const rowPrs: Map<number, string[]> = new Map();
+function keysOf(pulls: PullRequest[], rowRepository: string): Keys {
+  const maps: ClosedMaps = { prRows: new Map(), rowPrs: new Map() };
   for (const pull of pulls) {
-    const key = `${pull.repo}#${pull.number}`;
-    for (const row of rowsClosedBy(pull.body ?? "", rowRepo)) {
-      prRows.set(key, [...(prRows.get(key) ?? []), row]);
-      rowPrs.set(row, [...(rowPrs.get(row) ?? []), key]);
-    }
+    const closedRows = rowsClosedBy(pull.body ?? "", rowRepository);
+    closeRows({ maps, key: `${pull.repo}#${pull.number}`, rows: closedRows });
   }
-  return { rowRepo, org: rowRepo.split("/")[0], prRows, rowPrs };
+  return { rowRepo: rowRepository, org: rowRepository.split("/", 1)[0], prRows: maps.prRows, rowPrs: maps.rowPrs };
 }
 
-function kept(entry: { mergedAt: number; repo: string; row: number; }, filter: MapFilter, wakes: Map<number, TraceEvent[]>) {
-  if (filter.repo !== undefined && entry.repo !== filter.repo && entry.repo.split("/")[1] !== filter.repo) return false;
+/**
+ * Records that the pull request `key` closes each of `rows`, both ways: from the pull request to its rows, and from each row to its pull requests.
+ * @param options the two maps, the pull request key and the rows it closes
+ * @param options.maps the rows of each pull request, and the pull requests of each row
+ * @param options.key the pull request key
+ * @param options.rows the rows the pull request closes
+ */
+function closeRows({ maps, key, rows }: CloseRowsInput) {
+  for (const row of rows) {
+    maps.prRows.set(key, [...(maps.prRows.get(key) ?? []), row]);
+    maps.rowPrs.set(row, [...(maps.rowPrs.get(row) ?? []), key]);
+  }
+}
+
+function kept(entry: MergedEntry, filter: MapFilter, wakes: Map<number, TraceEvent[]>) {
+  if (filter.repo !== undefined && entry.repo !== filter.repo && entry.repo.split("/", 2)[1] !== filter.repo) return false;
   if (filter.week !== undefined && weekStart(entry.mergedAt) !== filter.week) return false;
   return filter.cause === undefined || (wakes.get(entry.row) ?? []).some((wake) => wake.cause === filter.cause);
 }
@@ -342,7 +349,7 @@ function kept(entry: { mergedAt: number; repo: string; row: number; }, filter: M
 /**
  * The page of `model`. `generatedAt` is printed, so the same model prints the same page.
  */
-export function renderMap(model: ReturnType<typeof processMap>, { generatedAt }: { generatedAt: number; }) {
+export function renderMap(model: MapModel, { generatedAt }: RenderOptions) {
   return `${pageHead()}
 <h1>Across-rows process map</h1>
 ${rowsNote(model, generatedAt)}
@@ -389,18 +396,18 @@ function svgOf(model: ReturnType<typeof processMap>) {
     + `${model.edges.map((edge) => stepEdge(edge, widest, where)).join("")}${model.loops.map((loop) => loopEdges(loop, where)).join("")}${boxes}</svg>`;
 }
 
-function nodeBoxesOf(model: ReturnType<typeof processMap>, where: Map<string, { x: number; y: number; }>): string {
+function nodeBoxesOf(model: ReturnType<typeof processMap>, where: Positions): string {
   const shade = shadeOf(model.nodes);
   const boxes = model.nodes.map((node) => nodeBox({
-    spot: where.get(node.id) as { x: number; y: number }, lines: node.held ? [node.label, `${node.rows} rows`, node.id === "merged" ? "end" : `wait ${span(node.medianWaitMs)}`, money(node.medianDollars, { floor: node.floor })] : [node.label, "not held", "no event", "in the store"],
+    spot: where.get(node.id) as Point, lines: node.held ? [node.label, `${node.rows} rows`, node.id === "merged" ? "end" : `wait ${span(node.medianWaitMs)}`, money(node.medianDollars, { floor: node.floor })] : [node.label, "not held", "no event", "in the store"],
     classes: node.held ? shade(node.medianDollars) : "unheld", id: node.id,
   }));
-  const loopBoxes = model.loops.map((loop) => nodeBox({ spot: where.get(loop.via) as { x: number; y: number }, lines: [loop.via, `${loop.count}×`, loopMoney(loop)], classes: "loopnode", id: loop.via }));
-  const wakeBox = nodeBox({ spot: where.get("wake") as { x: number; y: number }, lines: ["wake", `${model.wakes} wakes`], classes: "loopnode", id: "wake" });
+  const loopBoxes = model.loops.map((loop) => nodeBox({ spot: where.get(loop.via) as Point, lines: [loop.via, `${loop.count}×`, loopMoney(loop)], classes: "loopnode", id: loop.via }));
+  const wakeBox = nodeBox({ spot: where.get("wake") as Point, lines: ["wake", `${model.wakes} wakes`], classes: "loopnode", id: "wake" });
   return `${boxes.join("")}${loopBoxes.join("")}${wakeBox}`;
 }
 
-function nodeBox({ spot, lines, classes, id }: { spot: { x: number; y: number; }; lines: string[]; classes: string; id: string; }) {
+function nodeBox({ spot, lines, classes, id }: NodeBox) {
   const left = spot.x - LAYOUT.width / 2;
   const top = spot.y - LAYOUT.height / 2;
   const text = lines.map((line, at) => `<text x="${spot.x}" y="${top + 17 + at * 15}" text-anchor="middle"${at === 0 ? ' class="name"' : ""}>${esc(line)}</text>`).join("");
@@ -410,9 +417,9 @@ function nodeBox({ spot, lines, classes, id }: { spot: { x: number; y: number; }
 /**
  * The two red edges of `loop`, one each way, beside each other, and the single one of the loop that has no way back, drawn between the positions in `where`.
  */
-function loopEdges(loop: ReturnType<typeof foldLoops>[number], where: Map<string, { x: number; y: number; }>) {
-  const from = where.get(loop.from) as { x: number; y: number };
-  const via = where.get(loop.via) as { x: number; y: number };
+function loopEdges(loop: ReturnType<typeof foldLoops>[number], where: Positions) {
+  const from = where.get(loop.from) as Point;
+  const via = where.get(loop.via) as Point;
   const title = `<title>loop ${esc(loop.label)}: ${loop.count} times, ${esc(loopMoney(loop))}</title>`;
   const data = `class="loop" data-loop="${loop.id}" data-count="${loop.count}"`;
   const back = loop.id === "compaction" ? "" : `<line x1="${via.x + 22}" y1="${via.y - LAYOUT.height / 2}" x2="${from.x + 22}" y2="${from.y + LAYOUT.height / 2}" marker-end="url(#arrow-red)"/>`;
@@ -423,9 +430,9 @@ function loopEdges(loop: ReturnType<typeof foldLoops>[number], where: Map<string
   return `<g ${data}>${title}${out}${back}<text x="${labelAt.x}" y="${labelAt.y}" ${loop.id === "compaction" ? 'text-anchor="middle"' : ""}>${loop.count}× ${esc(loopMoney(loop))}</text></g>`;
 }
 
-function stepEdge(edge: { from: string; to: string; rows: number; }, widest: number, where: Map<string, { x: number; y: number; }>) {
-  const from = where.get(edge.from) as { x: number; y: number };
-  const to = where.get(edge.to) as { x: number; y: number };
+function stepEdge(edge: Edge, widest: number, where: Positions) {
+  const from = where.get(edge.from) as Point;
+  const to = where.get(edge.to) as Point;
   const stroke = (1.5 + (6.5 * edge.rows) / widest).toFixed(1);
   const columns = Math.round((to.x - from.x) / LAYOUT.gap);
   const title = `<title>${esc(edge.from)} to ${esc(edge.to)}: ${edge.rows} rows</title>`;
@@ -436,7 +443,7 @@ function stepEdge(edge: { from: string; to: string; rows: number; }, widest: num
     + `<text x="${curve.labelX}" y="${curve.labelY}" text-anchor="middle">${edge.rows}</text></g>`;
 }
 
-function neighbourEdge({ from, to, columns }: { from: { x: number; y: number; }; to: { x: number; y: number; }; columns: number; }, { opening, stroke, label }: { opening: string; stroke: string; label: string; }) {
+function neighbourEdge({ from, to, columns }: NeighbourEdge, { opening, stroke, label }: EdgeOpening) {
   const sign = Math.sign(columns);
   const x1 = from.x + sign * (LAYOUT.width / 2);
   const x2 = to.x - sign * (LAYOUT.width / 2);
@@ -445,7 +452,7 @@ function neighbourEdge({ from, to, columns }: { from: { x: number; y: number; };
 }
 
 /** A step from `from` to `to` that skips columns: an arc over the row (forward) or under it (back), higher the further it goes, by `span`, its columns apart, signed. */
-function arc(from: { x: number; y: number; }, to: { x: number; y: number; }, span: number) {
+function arc(from: Point, to: Point, span: number) {
   const height = (span > 0 ? 24 : 20) + 14 * Math.abs(span);
   const lift = span > 0 ? -1 : 1;
   const edgeY = from.y + (LAYOUT.height / 2) * lift;
@@ -454,7 +461,7 @@ function arc(from: { x: number; y: number; }, to: { x: number; y: number; }, spa
 }
 
 /** The page's position of each node: the ten in a row, the loop nodes under the phase the loop leaves, and `wake` beside `compaction`. */
-function positions(): Map<string, { x: number; y: number; }> {
+function positions(): Positions {
   const at = new Map(PHASES.map((phase, column) => [phase.id, { x: centreX(column), y: LAYOUT.steps }]));
   at.set("rework", { x: centreX(PHASES.findIndex((phase) => phase.id === "review")), y: LAYOUT.loops });
   at.set("eject", { x: centreX(PHASES.findIndex((phase) => phase.id === "queue")), y: LAYOUT.loops });

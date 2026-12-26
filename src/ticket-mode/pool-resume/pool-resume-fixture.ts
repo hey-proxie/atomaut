@@ -5,9 +5,11 @@ import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { herdrName } from "../pool/pool.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
-import { RESUME_PROMPT, type RestartReads } from "./pool-resume.ts";
-import { PoolDeps } from "../pool/pool-context.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
+import { RESUME_PROMPT } from "./resume-prompt.ts";
+import type { RestartReads } from "./restart-reading.types.ts";
+import type { PoolDependencies } from "../pool/pool-seams.types.ts";
+import type { Clock, Fixture, HerdrSetup, MoveClock, Pool, Refusing, StartLiveGiven } from "./pool-resume-fixture.types.ts";
 
 export const MIN = 60_000;
 
@@ -21,14 +23,14 @@ export const PANES = { "NBF-1": "w1:p1", "NBF-2": "w2:p1", "NBF-3": "w3:p1", "NB
  * The calls that opened a workspace, with the `--env` pairs each carried, in order.
  * @param calls the herdr calls made, each as its arguments
  */
-export const createdWith = (calls: readonly string[][]) => calls.filter((args) => args.includes("workspace") && args.includes("create"))
-  .map((args) => Object.fromEntries(args.flatMap((arg, at) => (args[at - 1] === "--env" ? [[arg.slice(0, arg.indexOf("=")), arg.slice(arg.indexOf("=") + 1)]] : []))));
+export const createdWith = (calls: readonly string[][]) => calls.filter((arguments_) => arguments_.includes("workspace") && arguments_.includes("create"))
+  .map((arguments_) => Object.fromEntries(arguments_.flatMap((argument, at) => (arguments_[at - 1] === "--env" ? [[argument.slice(0, argument.indexOf("=")), argument.slice(argument.indexOf("=") + 1)]] : []))));
 
 /** Write `lines` as the transcript of the run `key`, where the pool of the fixture at `root` looks for its session. */
 export function writeTranscript(root: string, key: string, lines: readonly string[]): void {
-  const dir = join(root, "transcripts", "-ticket-folder");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, `session-${herdrName(key)}.jsonl`), `${lines.join("\n")}\n`);
+  const directory = join(root, "transcripts", "-ticket-folder");
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(join(directory, `session-${herdrName(key)}.jsonl`), `${lines.join("\n")}\n`);
 }
 
 /**
@@ -46,38 +48,32 @@ export async function restartIdle(run: Awaited<ReturnType<typeof liveRuns>>): Pr
 export function stopOnIdleWatchRead(run: Awaited<ReturnType<typeof liveRuns>>): void {
   const { herdr, pool } = run;
   const answer = herdr.run;
-  herdr.run = (args: string[]) => {
-    const isIdleWatchRead = args[3] === "read" && !args.includes("--lines");
+  herdr.run = (arguments_: string[]) => {
+    const isIdleWatchRead = arguments_[3] === "read" && !arguments_.includes("--lines");
     if (isIdleWatchRead) void pool.stop("NBF-1");
-    return answer(args);
+    return answer(arguments_);
   };
 }
-
-type Fixture = ReturnType<typeof poolFixture>;
-
-type Pool = ReturnType<Fixture["restart"]>;
-
-type Refusing = { reason: string | null; tried: number };
 
 /**
  * `keys` started and seen working, each with a `working` note written at T0, on a clock a test moves, by one pool over `deps`.
  * @param keys the keys of the runs to start
- * @param deps what the pool is built with, over the fixture's fakes
+ * @param dependencies what the pool is built with, over the fixture's fakes
  * @param beforeStart is given the fixture's herdr before the first pass, to set its screens or sessions
  */
-export async function liveRuns(keys: readonly string[] = ["NBF-1", "NBF-2"], deps: Partial<PoolDeps> = {}, beforeStart: (herdr: Fixture["herdr"]) => void = () => {}) {
-  const run = await startLive({ keys, deps, beforeStart });
+export async function liveRuns(keys: readonly string[] = ["NBF-1", "NBF-2"], dependencies: Partial<PoolDependencies> = {}, beforeStart: HerdrSetup = () => {}) {
+  const run = await startLive({ keys, deps: dependencies, beforeStart });
   const write = outcomeWriter(run.made.settings, run.now);
   await seeWorking({ run, keys, write });
   return { ...run.made, pool: run.pool, reads: run.reads, held: run.held, refusing: run.refusing, write, ...paneReadersOf(run.made), advance: run.advance, restartHerdrAt: run.restartHerdrAt, now: run.now };
 }
 
-async function startLive({ keys, deps, beforeStart }: { keys: readonly string[]; deps: Partial<PoolDeps>; beforeStart: (herdr: Fixture["herdr"]) => void }) {
+async function startLive({ keys, deps: dependencies, beforeStart }: StartLiveGiven) {
   const clock = movableClock();
   const { held, reads, setHerdr } = movableReads();
   const made = poolFixture({ keys, max: Math.max(3, keys.length), now: clock.now, restartReads: reads });
   const { herdr, refusing } = refusingHerdr(made);
-  const pool = made.restart({ restartReads: reads, herdr, ...deps });
+  const pool = made.restart({ restartReads: reads, herdr, ...dependencies });
   beforeStart(made.herdr);
   await pool.tick();
   return { made, pool, reads, held, refusing, advance: advancerOf(pool, clock.move), restartHerdrAt: setHerdr, now: clock.now };
@@ -85,10 +81,10 @@ async function startLive({ keys, deps, beforeStart }: { keys: readonly string[];
 
 function refusingHerdr(made: Fixture) {
   const refusing: Refusing = { reason: null, tried: 0 };
-  const herdr = (args: string[]): string => {
-    if (refusing.reason !== null && args[3] === "prompt") refusing.tried += 1;
-    if (refusing.reason !== null && args[3] === "prompt") throw Object.assign(new Error("herdr exited 1"), { stderr: `${refusing.reason}\n` });
-    return made.herdr.run(args);
+  const herdr = (arguments_: string[]): string => {
+    if (refusing.reason !== null && arguments_[3] === "prompt") refusing.tried += 1;
+    if (refusing.reason !== null && arguments_[3] === "prompt") throw Object.assign(new Error("herdr exited 1"), { stderr: `${refusing.reason}\n` });
+    return made.herdr.run(arguments_);
   };
   return { herdr, refusing };
 }
@@ -100,22 +96,22 @@ async function seeWorking({ run, keys, write }: { run: Awaited<ReturnType<typeof
   await run.pool.tick();
 }
 
-function outcomeWriter(settings: Fixture["settings"], now: () => number) {
+function outcomeWriter(settings: Fixture["settings"], now: Clock) {
   return (key: string, outcome: Record<string, unknown>): void => {
-    const file = join(ticketDir(settings, key), "outcome.json");
+    const file = join(ticketDirectory(settings, key), "outcome.json");
     writeFileSync(file, JSON.stringify(outcome));
     utimesSync(file, new Date(now()), new Date(now()));
   };
 }
 
 function paneReadersOf(made: Fixture) {
-  const agentCalls = () => made.herdr.calls.filter((args) => args[2] === "agent" && ["prompt", "read", "send-keys", "get"].includes(args[3] ?? ""));
-  const prompts = (pane: string) => made.herdr.calls.filter((args) => args[3] === "prompt" && args[4] === pane).map((args) => String(args[5]));
+  const agentCalls = () => made.herdr.calls.filter((arguments_) => arguments_[2] === "agent" && ["prompt", "read", "send-keys", "get"].includes(arguments_[3] ?? ""));
+  const prompts = (pane: string) => made.herdr.calls.filter((arguments_) => arguments_[3] === "prompt" && arguments_[4] === pane).map((arguments_) => String(arguments_[5]));
   const resumes = (pane: string) => prompts(pane).filter((text) => text.startsWith(RESUME_PROMPT));
   return { agentCalls, prompts, resumes };
 }
 
-function advancerOf(pool: Pool, move: (ms: number) => void) {
+function advancerOf(pool: Pool, move: MoveClock) {
   return async (ms: number) => {
     move(ms);
     await pool.tick();

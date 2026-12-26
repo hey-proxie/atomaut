@@ -1,34 +1,37 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Browser, BrowserContext, Page } from "playwright-core";
+import type { BrowserContext, Page } from "playwright-core";
 import { captureName } from "../../src/ticket-mode/ui-server/capture.ts";
-import { HERE, OTHER, queueingConfig, queueOf, ticket, ticketsBoardStand, type Stand } from "./fixtures.ts";
-import { serveInstance, type Serving } from "./instance-routes.ts";
+import { HERE, OTHER, queueingConfig, queueOf, ticket, ticketsBoardStand } from "./fixtures.ts";
+import type { Stand } from "./fixtures.types.ts";
+import { serveInstance } from "./instance-routes.ts";
+import type { Serving } from "./instance-routes.types.ts";
 import { withWriter } from "./new-ticket/new-ticket-stand.ts";
 import { overflowProblem, SCREENS, SCREENSHOT_DIR } from "./screenshots.ts";
-import { launchBrowser, startSite, type Site } from "./site.ts";
+import { launchBrowser, startSite } from "./site.ts";
+import type { SharedSite } from "./site.types.ts";
+import type { PageAskedInstance, State } from "./tickets.page.types.ts";
 
-let site: Site;
-let browser: Browser;
+const shared = {} as SharedSite;
 beforeAll(async () => {
-  site = await startSite();
-  browser = await launchBrowser();
+  shared.site = await startSite();
+  shared.browser = await launchBrowser();
 });
 afterAll(async () => {
-  await browser?.close();
-  await site?.stop();
+  await shared.browser?.close();
+  await shared.site?.stop();
 });
 
 const TICKETS = "/tickets";
 const OPEN_BACKLOG = (context: BrowserContext) => context.addInitScript(() => localStorage.setItem("ticket-mode.open", '["Backlog"]'));
 
 /** The Tickets page in a new context at `width`, its instance calls answered by `serving`, with the Backlog section open as the board draws it. */
-async function open(serving: Serving, width = 1440): Promise<{ page: Page; asked: Awaited<ReturnType<typeof serveInstance>>; context: BrowserContext }> {
-  const context = await browser.newContext({ viewport: { width, height: 900 } });
+async function open(serving: Serving, width = 1440): Promise<PageAskedInstance> {
+  const context = await shared.browser.newContext({ viewport: { width, height: 900 } });
   await OPEN_BACKLOG(context);
   const asked = await serveInstance(context, withWriter(serving));
   const page = await context.newPage();
-  await page.goto(`${site.origin}${TICKETS}`);
+  await page.goto(`${shared.site.origin}${TICKETS}`);
   return { page, asked, context };
 }
 
@@ -140,7 +143,6 @@ describe("queueing from the Run options popover, end to end", () => {
 });
 
 describe("no horizontal overflow, and the captures of the four boards", () => {
-  type State = Readonly<{ name: string; serving: Serving; ready: (page: Page) => Promise<void>; ticked?: readonly string[] }>;
   const STATES: readonly State[] = [
     { name: "ready", serving: { stand: ticketsBoardStand() }, ready: (page) => page.locator(".row").first().waitFor(), ticked: ["A11-65", "A11-32"] },
     { name: "loading", serving: { stand: { ...ticketsBoardStand(), holdInstance: true } }, ready: (page) => page.getByRole("status", { name: "Loading tickets" }).waitFor() },
@@ -149,27 +151,25 @@ describe("no horizontal overflow, and the captures of the four boards", () => {
   ];
 
   async function assertFitsThenCapture({ name, serving, ready, ticked = [] }: State, screen: (typeof SCREENS)[number]): Promise<void> {
-    const context = await browser.newContext({ viewport: screen, deviceScaleFactor: 1 });
-    try {
-      const page = await openState(context, { serving, ready, ticked });
-      await assertFitsThenCaptureState(page, name, screen);
-    } finally {
-      await context.close();
-    }
+    await using context = await shared.browser.newContext({ viewport: screen, deviceScaleFactor: 1 });
+    const page = await openState(context, { serving, ready, ticked });
+    await assertFitsThenCaptureState(page, name, screen);
   }
 
   async function openState(context: BrowserContext, { serving, ready, ticked = [] }: Omit<State, "name">): Promise<Page> {
     await OPEN_BACKLOG(context);
     await serveInstance(context, withWriter(serving));
     const page = await context.newPage();
-    await page.goto(`${site.origin}${TICKETS}`);
+    await page.goto(`${shared.site.origin}${TICKETS}`);
     await ready(page);
     for (const key of ticked) await page.getByLabel(`Select ${key}`).check();
     return page;
   }
 
   async function assertFitsThenCaptureState(page: Page, name: string, screen: (typeof SCREENS)[number]): Promise<void> {
-    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+    });
     const { scrollWidth, clientWidth } = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth }));
     expect(overflowProblem({ route: `${TICKETS}-${name}`, width: screen.width, scrollWidth, clientWidth })).toBeNull();
     mkdirSync(SCREENSHOT_DIR, { recursive: true });

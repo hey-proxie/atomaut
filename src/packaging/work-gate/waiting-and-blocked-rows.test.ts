@@ -15,8 +15,11 @@ import { NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL } from "../../project/project-vo
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { workGateSource } from "../../lib/work-gate-source.ts";
-import { connectionOf, type FakeRow } from "../rows-by-label-fixtures.ts";
+import { connectionOf } from "../rows-by-label-fixtures.ts";
+import type { FakeRow } from "../rows-by-label-fixtures.types.ts";
 import { readyRow, COMPLETE_BODY, decide } from "./gate-builders-fixture.ts";
+import type { DecidedOrder, NumberedRow, OrderPrompt } from "./index.types.ts";
+import type { CauseAndDiscriminator, NowClock, SessionAndCauseKey } from "./waiting-and-blocked-rows.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -29,10 +32,10 @@ test("the gate's read count is counted, not remembered", () => {
     "nothing is conditional on silence any more -- the second open-rows read was deleted");
   assert.ok(!("conditionalOnEmptyShelf" in GH_READS), "no read is conditional on the shelf any more -- the epics ride the all-open read");
   const openRead: string[][] = [];
-  readOpenRows((args: string[]) => {
-    openRead.push(args);
+  readOpenRows({ run: (commandArguments: string[]) => {
+    openRead.push(commandArguments);
     return "[]";
-  });
+  } });
   assert.match(openRead[0][openRead[0].indexOf("--json") + 1], /subIssuesSummary/, "or epicRowsOf would find no epic to be finished");
   assert.match(openRead[0][openRead[0].indexOf("--json") + 1], /createdAt/, "or the tick cannot tell a filing from a stateless row");
   assert.ok(GH_READS.conditionalOnRed.includes("requiredCheckNames"));
@@ -75,8 +78,7 @@ test("a row waiting on an OPEN blocker leaves its owner's backlog, and returns w
   assert.equal(read(closed)?.length, 1, "and the moment it closes the row is back -- nobody un-hid it");
 
   assert.deepEqual(decide({ prs: [], readyRows: [], promotableRows: read(open) }), []);
-  const [order] = decide({ prs: [], readyRows: [], promotableRows: read(closed) }) as
-    { session: string, causeKey: string }[];
+  const [order] = decide({ prs: [], readyRows: [], promotableRows: read(closed) }) as SessionAndCauseKey[];
   assert.equal(order.session, "ceo");
   assert.match(order.causeKey, /lane-backlog-unpromoted\/row-5/,
     "keyed on the ROW (#1799), so one row's judgment is not reopened when another row moves");
@@ -93,7 +95,7 @@ test("a row waiting on a DATE stops re-prompting its owner until that date", () 
   assert.equal(read("2026-09-21")?.length, 1, "and back on the day itself, with no human involved");
 });
 
-function readRestoringClock(row: Parameters<typeof connectionOf>[0], orig: () => number) {
+function readRestoringClock(row: Parameters<typeof connectionOf>[0], orig: NowClock) {
   try {
     return readShelfNotRefused(row);
   } finally {
@@ -151,20 +153,19 @@ test("a REFUSED open-rows read reaches the switch as null, and the switch says i
     log: (line: string) => { empty.push(line); } }), []);
   assert.deepEqual(empty, [], "an empty tracker is the org being finished, not the gate being blind");
 
-  const [order] = deadMansSwitch({ orders: [], drain: false, openRows: [{ number: 3 }], log }) as
-    { cause: string, discriminator: string }[];
+  const [order] = deadMansSwitch({ orders: [], drain: false, openRows: [{ number: 3 }], log }) as CauseAndDiscriminator[];
   assert.equal(order?.cause, "org-stalled");
   assert.equal(order?.discriminator, "1", "the reachable count is the discriminator, derived not re-read");
 });
 
 test("main hands the switch the UN-COALESCED read, not the `?? []` one", () => {
   const source = workGateSource();
-  const calls = [...source.matchAll(/deadMansSwitch\(\{[^}]*\}\)/g)].map(([text]) => text);
+  const calls = source.matchAll(/deadMansSwitch\(\{[^}]*\}\)/g).map(([text]) => text).toArray();
   const name = calls.map((c) => c.match(/openRows:\s*(\w+)/)?.[1]).find(Boolean) ?? "";
   assert.ok(name, `main must pass openRows into the switch; found ${JSON.stringify(calls)}`);
-  assert.match(source, new RegExp(`const \\{[^}]*\\b${name}\\b[^}]*\\} = readLanesAfterOutageCheck\\(\\);`),
+  assert.match(source, new RegExp(String.raw`const \{[^}]*\b${name}\b[^}]*\} = readLanesAfterOutageCheck\(\);`),
     `${name} must be the raw read -- a \`?? []\` here reads a gh outage as a healthy silent org (#1286)`);
-  assert.match(source, /openRowsRead: readOpenRows\(read\),/,
+  assert.match(source, /openRowsRead: readOpenRows\(\{ run: read \}\),/,
     "the wave hands back readOpenRows' own answer, `null` for a refusal, never coalesced inside it");
   assert.equal(source.match(/rows\(\)\.openRowsOf\(\{ limit: OPEN_ROWS_LIMIT,/g)?.length, 1,
     "the gate asked for the same 500 open rows twice; the second was a strict subset of the first");
@@ -267,8 +268,7 @@ test("a `blocked` row naming nothing is reported; one naming something is not", 
 });
 
 test("it fires on the PROPERTY, so it catches new rows as well as today's pile", () => {
-  const [order] = blockedReferentOrders([staleBlocked(1731)], [], "2026-09-20") as
-    { session: string, cause: string, causeKey: string, prompt: string }[];
+  const [order] = blockedReferentOrders([staleBlocked(1731)], [], "2026-09-20") as DecidedOrder[];
   assert.deepEqual([order.session, order.cause, order.causeKey],
     ["product-manager", "blocked-unexaminable", "product-manager/blocked-unexaminable/row-1731"]);
   assert.match(order.prompt, /--add-blocked-by/);
@@ -277,7 +277,7 @@ test("it fires on the PROPERTY, so it catches new rows as well as today's pile",
 });
 
 test("`blocked` is NOT banned -- a wait neither mechanism can express is real", () => {
-  const [order] = blockedReferentOrders([staleBlocked(1520)], [], "2026-09-20") as { prompt: string }[];
+  const [order] = blockedReferentOrders([staleBlocked(1520)], [], "2026-09-20") as OrderPrompt[];
   assert.match(order.prompt, /if the wait is real and neither of those two can express it/);
   assert.match(order.prompt, /what\s+would clear it and who would notice/);
 });
@@ -299,7 +299,7 @@ test("an epic with a recorded blocker is not reported as unfiled", () => {
     body: "Not-before: 2099-01-01" };
   const plain = { number: 34, title: "captures", subIssuesSummary: { total: 0 } };
 
-  assert.deepEqual(unfiledEpics([blocked, dated, plain], "2026-09-20").map((e) => e.number), [34],
+  assert.deepEqual(unfiledEpics([blocked, dated, plain], "2026-09-20").map((epic) => epic.number), [34],
     "only the epic that is genuinely unfiled AND not waiting");
   assert.deepEqual(epicOrders([blocked, dated], []), [],
     "and an epic waiting on a recorded condition produces no order at all");
@@ -308,15 +308,15 @@ test("an epic with a recorded blocker is not reported as unfiled", () => {
 test("a CLEARED blocker makes the epic unfiled again, with no human involved", () => {
   const cleared = { number: 57, subIssuesSummary: { total: 0 },
     blockedBy: { nodes: [{ number: 9, state: "CLOSED" }] } };
-  assert.deepEqual(unfiledEpics([cleared], "2026-09-20").map((e) => e.number), [57]);
+  assert.deepEqual(unfiledEpics([cleared], "2026-09-20").map((epic) => epic.number), [57]);
 });
 
 test("readOpenRows fetches the fields an epic cause lives in", () => {
   const calls: string[][] = [];
-  readOpenRows((args: string[]) => {
-    calls.push(args);
+  readOpenRows({ run: (commandArguments: string[]) => {
+    calls.push(commandArguments);
     return "[]";
-  });
+  } });
   const json = calls[0][calls[0].indexOf("--json") + 1];
   assert.match(json, /body/);
   assert.match(json, /blockedBy/);
@@ -334,19 +334,19 @@ test("`needs:chairman` satisfies the cause, because it names a person a machine 
 
 test("A11-499: the prompt offers no person-shaped answer, and its comment-only one carries a horizon", () => {
   const [order] = blockedReferentOrders([{ number: 72, title: "npm",
-    labels: [{ name: "blocked" }] }], [], "2026-09-20") as { prompt: string }[];
+    labels: [{ name: "blocked" }] }], [], "2026-09-20") as OrderPrompt[];
   assert.match(order.prompt, /ONE of three things/);
   assert.doesNotMatch(order.prompt, /needs:chairman/);
   assert.match(order.prompt, /AND ADD A `Not-before:` FOR WHEN IT SHOULD NEXT BE\s+RE-CHECKED/,
     "an explained wait must carry a horizon, or it is a loop rather than an answer");
 });
 
+const clock = (iso: string) => ({ today: "2026-09-23", nowMs: Date.parse(iso) });
+
 test("#2113: a Ready row waiting on an HOUR is shelved before it and offered after, on one date", () => {
   const dated = readyRow(2002, { body: `${COMPLETE_BODY}\n## Not-before: 2026-09-23T06:10:00Z` });
-  const clock = (iso: string) => ({ today: "2026-09-23", nowMs: Date.parse(iso) });
-
   const early = partitionUnclaimed([dated, readyRow(2003)], [], { clock: clock("2026-09-23T00:20:00Z") });
-  assert.deepEqual(early.offerable.map((r: { number: number }) => r.number), [2003],
+  assert.deepEqual(early.offerable.map((r: NumberedRow) => r.number), [2003],
     "#2003 declares nothing and is still offered -- without it a gate that shelved everything would pass");
   assert.equal(early.blocked.length, 1, "shelved with a reason, never silently dropped");
   assert.equal(early.blocked[0].number, 2002);
@@ -354,7 +354,7 @@ test("#2113: a Ready row waiting on an HOUR is shelved before it and offered aft
     "the shelf line names the HOUR: a reader deciding whether to wait cannot use the day it falls in");
 
   const late = partitionUnclaimed([dated, readyRow(2003)], [], { clock: clock("2026-09-23T07:14:00Z") });
-  assert.deepEqual(late.offerable.map((r: { number: number }) => r.number), [2002, 2003],
+  assert.deepEqual(late.offerable.map((r: NumberedRow) => r.number), [2002, 2003],
     "the ONLY thing that changed is the clock, so nothing else can be what released it");
   assert.deepEqual(late.blocked, []);
 });
@@ -364,7 +364,7 @@ test("#2113: a date-only Ready row is offered and shelved exactly as it was befo
   for (const at of ["2026-09-23T00:00:00Z", "2026-09-23T23:59:59Z"]) assertShelvedUntilItsDate(dated, at);
   const arrived = partitionUnclaimed([dated], [],
     { clock: { today: "2026-09-24", nowMs: Date.parse("2026-09-24T00:00:00Z") } });
-  assert.deepEqual(arrived.offerable.map((r: { number: number }) => r.number), [2002],
+  assert.deepEqual(arrived.offerable.map((r: NumberedRow) => r.number), [2002],
     "and the day itself is not 'before' it -- the rule this field has always had");
 });
 

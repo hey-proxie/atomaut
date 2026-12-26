@@ -30,14 +30,16 @@ test("A11-347: a ticket with open work and no run that holds a queued run back i
 });
 
 test("A11-347: the bodies of its merged pull requests are read before the board acts", () => {
-  assert.equal(idleBlockerOf("A11-253", [waiter({ blockersDeclared: { [PULL(1)]: { kind: "closes" } } })])?.action, "read");
+  const closedOnly = [waiter({ blockersDeclared: { [PULL(1)]: { kind: "closes" } } })];
+  assert.equal(idleBlockerOf("A11-253", closedOnly)?.action, "read");
   assert.equal(idleBlockerOf("A11-253", [waiter()])?.action, "read");
 });
 
 test("A11-347: a ticket the board takes no action on: it has a run, it is not In Progress, or no queued run is sequenced behind it", () => {
   const board = [waiter({ blockersDeclared: declared("none", "closes") })];
   assert.equal(idleBlockerOf("A11-253", [...board, entry("A11-253", { phase: "finished" })]) === null, true, "a finished run is a run");
-  assert.equal(idleBlockerOf("A11-253", [waiter({ blockers: [blocker({ state: "unstarted", status: "Todo" })] })]) === null, true, "a ticket nobody started is not taken up on a dependent's word");
+  const unstarted = [waiter({ blockers: [blocker({ state: "unstarted", status: "Todo" })] })];
+  assert.equal(idleBlockerOf("A11-253", unstarted) === null, true, "a ticket nobody started is not taken up on a dependent's word");
   assert.equal(idleBlockerOf("A11-253", [{ ...board[0]!, phase: "running" } as ViewEntry]) === null, true, "a run that has started waits on nothing");
   assert.equal(idleBlockerOf("A11-253", [entry("A11-254")]) === null, true);
 });

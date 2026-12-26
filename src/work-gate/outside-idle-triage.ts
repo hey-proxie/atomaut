@@ -3,7 +3,8 @@
  */
 import { subjectRef } from "../review/review-attribution.ts";
 import { REPO } from "../project/project-identity.ts";
-import { reviewTrustOf, OUTSIDE, type DeclaredIdentities } from "../review/review-trust.ts";
+import { reviewTrustOf, OUTSIDE } from "../review/review-trust.ts";
+import type { DeclaredIdentities } from "../review/review-trust.types.ts";
 import { PROJECT_NUMBER, PROJECT_OWNER } from "../board/board-snapshot-scope.ts";
 import { createRow } from "../ticket-port/approved-unqueued-reads.ts";
 import { readRowsByLabel } from "../ticket-port/rows-by-label.ts";
@@ -11,6 +12,8 @@ import { ensureTriageLabel } from "../ticket-port/outside-idle-writes.ts";
 import { boardFiledRow } from "../ticket-port/board-filed-row.ts";
 import { BACKLOG_LABEL, OUT_OF_RELEASE_LABEL } from "../project/project-vocabulary.ts";
 import { attempt } from "../lib/attempt.ts";
+import type { RunCommand } from "../org-health/index.types.ts";
+import type { FileOutsideIdleOptions, FiledRowsAndLog, IdleTriageRow, ReadFiledRows, RunAndLog } from "./outside-idle-triage.types.ts";
 
 /**
  * An outside pull request idle this long files one triage row and wakes no session. Ordering such a pull request for its review only means nothing else would
@@ -19,8 +22,6 @@ import { attempt } from "../lib/attempt.ts";
 export const OUTSIDE_IDLE_MS = 7 * 24 * 60 * 60 * 1000;
 /** The label a triage row carries. A row is found again by the marker in its body, which is what makes the second tick file nothing. */
 export const OUTSIDE_IDLE_LABEL = "outside-pr-idle";
-
-type GhRun = (args: string[]) => string;
 
 /**
  * Files one triage row for each outside pull request idle at `nowMs` whose episode has no row yet, and returns how many it filed. OFF files nothing and
@@ -34,9 +35,7 @@ type GhRun = (args: string[]) => string;
  * @param options.enabled whether the triage is on at all
  * @param options.readFiled reads the bodies of the triage rows already filed; the open and closed ones by default
  */
-export function fileOutsideIdleTriage(prs: any[], { declared, nowMs, run, log, enabled, readFiled = readOutsideIdleBodies }: {
-  declared: DeclaredIdentities; nowMs: number; run: GhRun; log: (line: string) => void; enabled: boolean; readFiled?: (run: GhRun) => string[];
-}): number {
+export function fileOutsideIdleTriage(prs: any[], { declared, nowMs, run, log, enabled, readFiled = readOutsideIdleBodies }: FileOutsideIdleOptions): number {
   if (!enabled) return 0;
   const idle = outsideIdlePrs(prs, declared, nowMs);
   if (idle.length === 0) return 0;
@@ -49,7 +48,7 @@ export function fileOutsideIdleTriage(prs: any[], { declared, nowMs, run, log, e
  * The bodies of the triage rows, open and closed: a closed row still says its episode was filed, so it is not filed again. Throws when `gh` refuses.
  * @param run runs `gh` with the given arguments and returns its output
  */
-export function readOutsideIdleBodies(run: GhRun): string[] {
+export function readOutsideIdleBodies(run: RunCommand): string[] {
   return (["OPEN", "CLOSED"] as const).flatMap((state) =>
     readRowsByLabel({ label: OUTSIDE_IDLE_LABEL, state, select: "number body", run }).map((row) => String(row.body ?? "")));
 }
@@ -68,16 +67,16 @@ export function outsideIdlePrs(prs: any[], declared: DeclaredIdentities, nowMs: 
   });
 }
 
-function readFiledBodies(readFiled: (run: GhRun) => string[], { run, log }: { run: GhRun; log: (line: string) => void }): string[] | null {
+function readFiledBodies(readFiled: ReadFiledRows, { run, log }: RunAndLog): string[] | null {
   try {
     return readFiled(run);
   } catch (error) {
-    log(`outside-pr-idle: could not read the triage rows (${String((error as Error).message).split("\n")[0]}); the next tick retries\n`);
+    log(`outside-pr-idle: could not read the triage rows (${String((error as Error).message).split("\n", 1)[0]}); the next tick retries\n`);
     return null;
   }
 }
 
-function fileIdleEpisodeRows(idle: any[], { filed, run, log }: { filed: string[]; run: GhRun; log: (line: string) => void }): number {
+function fileIdleEpisodeRows(idle: any[], { filed, run, log }: FiledRowsAndLog): number {
   let count = 0;
   for (const pr of idle) {
     if (fileIdlePullRequestRow(pr, { filed, run, log })) count++;
@@ -85,7 +84,7 @@ function fileIdleEpisodeRows(idle: any[], { filed, run, log }: { filed: string[]
   return count;
 }
 
-function fileIdlePullRequestRow(pr: any, { filed, run, log }: { filed: string[]; run: GhRun; log: (line: string) => void }): boolean {
+function fileIdlePullRequestRow(pr: any, { filed, run, log }: FiledRowsAndLog): boolean {
   const row = outsideIdleTriage(pr);
   if (filed.some((body) => body.includes(row.marker))) return false;
   const number = createTriageRow(row, { run, log });
@@ -99,7 +98,7 @@ function fileIdlePullRequestRow(pr: any, { filed, run, log }: { filed: string[];
  * the row, while a touch followed by another idle week is a new episode and a new row.
  * @param pr the idle outside pull request
  */
-export function outsideIdleTriage(pr: any): { marker: string; title: string; body: string } {
+export function outsideIdleTriage(pr: any): IdleTriageRow {
   const ref = subjectRef(pr.repoKey, pr.number);
   const marker = `<!-- ${OUTSIDE_IDLE_LABEL}:${ref}@${pr.updatedAt} -->`;
   return { marker, title: `Outside PR ${ref} idle for 7 days: triage`, body: triageRowBody(pr, ref, marker) };
@@ -116,17 +115,17 @@ function triageRowBody(pr: any, ref: string, marker: string): string {
   ].join("\n");
 }
 
-function createTriageRow(row: ReturnType<typeof outsideIdleTriage>, { run, log }: { run: GhRun; log: (line: string) => void }): number | null {
+function createTriageRow(row: ReturnType<typeof outsideIdleTriage>, { run, log }: RunAndLog): number | null {
   try {
     ensureTriageLabel({ repo: REPO, label: OUTSIDE_IDLE_LABEL, description: "An outside pull request idle for 7 days", run });
     return createRow({ repo: REPO, title: row.title, labels: [OUTSIDE_IDLE_LABEL], body: row.body, run });
   } catch (error) {
-    log(`outside-pr-idle: could not file the row for ${row.marker} (${String((error as Error).message).split("\n")[0]}); the next tick retries\n`);
+    log(`outside-pr-idle: could not file the row for ${row.marker} (${String((error as Error).message).split("\n", 1)[0]}); the next tick retries\n`);
     return null;
   }
 }
 
-function boardTriageRow(number: number, { run, log }: { run: GhRun; log: (line: string) => void }): void {
+function boardTriageRow(number: number, { run, log }: RunAndLog): void {
   const boarded = attempt(() => boardFiledRow({ repo: REPO, number, owner: PROJECT_OWNER, projectNumber: PROJECT_NUMBER, status: "Backlog", labels: [BACKLOG_LABEL, OUT_OF_RELEASE_LABEL], run }));
-  if (!boarded.ok) log(`outside-pr-idle: filed #${number} but could not board it (${String((boarded.error as Error).message).split("\n")[0]})\n`);
+  if (!boarded.ok) log(`outside-pr-idle: filed #${number} but could not board it (${String((boarded.error as Error).message).split("\n", 1)[0]})\n`);
 }

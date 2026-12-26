@@ -1,8 +1,10 @@
 /**
  * The `gh api` calls a trace run makes: the call budget, the pace between calls, the rate-limit floor, the retries of a server failure, and the rate-limit reading of each reply.
  */
-import { type Ask, type Validators, conditionalReader } from "./publish.ts";
-import { type Gh, countingGh } from "./github-events.ts";
+import { conditionalReader } from "./publish.ts";
+import type { Ask } from "./conditional-github-reads.types.ts";
+import { countingGh } from "./github-events.ts";
+import type { AskOptions, BudgetCall, BudgetedGh, BudgetedGhCounters, BudgetedOptions, BudgetLineInput, BudgetState, FailedCall, GithubSummaryInput, KeepRate, MeteredGh, MeteredOptions, RateReading, ReplyOptions, RetryAttempt } from "./github-budget.types.ts";
 import { rows } from "../plugins/rows.ts";
 import { MS_PER_SECOND } from "./trace-time.ts";
 
@@ -53,12 +55,12 @@ export const isSpent = (error: any) => error?.code === BUDGET_SPENT;
 
 const STOP_LABEL: Record<string, string> = { floor: "FLOOR", budget: "BUDGET", failure: "GITHUB ERROR" };
 
-export function ghApi(args: string[]) {
-  return JSON.parse(runGhApi(args));
+export function ghApi(commandArguments: string[]) {
+  return JSON.parse(runGhApi(commandArguments));
 }
 
-function runGhApi(args: string[]) {
-  return rows().apiTextOf({ args, run: rows().runnerWith({ maxBuffer: GH_MAX_BUFFER, echo: false }) });
+function runGhApi(commandArguments: string[]) {
+  return rows().apiTextOf({ args: commandArguments, run: rows().runnerWith({ maxBuffer: GH_MAX_BUFFER, echo: false }) });
 }
 
 /**
@@ -72,35 +74,33 @@ function runGhApi(args: string[]) {
  * @param options.now the time of the run
  * @param options.run the function that runs gh api and returns its text
  */
-export function meteredGhApi({ held = new Map(), now = Date.now(), run = runGhApiAnswering }: { held?: Validators; now?: number; run?: (args: string[]) => string; } = {}): ((args: string[]) => any) & { rate: { remaining: number; resource: string | null; } | null; first: { remaining: number; resource: string | null; } | null; validators: { unchanged: (path: string) => boolean; forget: (path: string) => void; }; } {
+export function meteredGhApi({ held = new Map(), now = Date.now(), run = runGhApiAnswering }: MeteredOptions = {}): MeteredGh {
   const answered304: Set<string> = new Set();
-  const keep = (rate: RateReading) => {
+  const keep: KeepRate = (rate) => {
     metered.rate = rate;
     metered.first ??= rate;
   };
   const reader = conditionalReader({ held, ask: askConditionally({ run, answered304, keep }), now });
-  const metered = Object.assign((args: string[]) => replyOf(args, { reader, run, keep }), { rate: null as RateReading, first: null as RateReading, validators: { unchanged: (path: string) => answered304.has(path), forget: (path: string) => { held.delete(path); } } });
+  const metered = Object.assign((commandArguments: string[]) => replyOf(commandArguments, { reader, run, keep }), { rate: null as RateReading, first: null as RateReading, validators: { unchanged: (path: string) => answered304.has(path), forget: (path: string) => { held.delete(path); } } });
   return metered;
 }
 
-type RateReading = { remaining: number; resource: string | null; } | null;
-
 /**
  * The answer to one `gh api` call: a validated read goes through the kept validators, any other is read whole.
- * @param args the gh api arguments
+ * @param commandArguments the gh api arguments
  * @param reply the reader of validated reads, the runner, and the keeper of the rate reading
  * @param reply.reader the conditional reader
  * @param reply.run the function that runs gh api and returns its text
  * @param reply.keep the function that keeps the rate reading of a reply
  */
-function replyOf(args: string[], { reader, run, keep }: { reader: ReturnType<typeof conditionalReader>; run: (args: string[]) => string; keep: (rate: RateReading) => void; }) {
-  if (args.length === 1 && VALIDATED_READS.some((pattern) => pattern.test(args[0]))) return reader.read(args[0], (body) => body);
-  const { rate, body } = splitHttp(run(["-i", ...args]));
+function replyOf(commandArguments: string[], { reader, run, keep }: ReplyOptions) {
+  if (commandArguments.length === 1 && VALIDATED_READS.some((pattern) => pattern.test(commandArguments[0]))) return reader.read(commandArguments[0], (body) => body);
+  const { rate, body } = splitHttp(run(["-i", ...commandArguments]));
   keep(rate);
   return JSON.parse(body);
 }
 
-function askConditionally({ run, answered304, keep }: { run: (args: string[]) => string; answered304: Set<string>; keep: (rate: RateReading) => void; }): Ask {
+function askConditionally({ run, answered304, keep }: AskOptions): Ask {
   return (path, etag) => {
     const text = run([...(etag === null ? [] : ["-H", `If-None-Match: ${etag}`]), "-i", path]);
     const { rate, body } = splitHttp(text);
@@ -109,20 +109,20 @@ function askConditionally({ run, answered304, keep }: { run: (args: string[]) =>
       answered304.add(path);
       return { status: 304, etag, body: null };
     }
-    return { status: 200, etag: /^etag:\s*(.+?)\s*$/im.exec(text.split(/\r?\n\r?\n/)[0])?.[1] ?? null, body: JSON.parse(body) };
+    return { status: 200, etag: /^etag:\s*(.+?)\s*$/im.exec(text.split(/\r?\n\r?\n/, 1)[0])?.[1] ?? null, body: JSON.parse(body) };
   };
 }
 
 /**
  * `gh api`, whose exit code is 1 on a 304 as on a failure: the status line is what says which, so a 304 comes back as text and any other failure is thrown as it came.
- * @param args the gh api arguments
+ * @param commandArguments the gh api arguments
  */
-function runGhApiAnswering(args: string[]) {
+function runGhApiAnswering(commandArguments: string[]) {
   try {
-    return runGhApi(args);
+    return runGhApi(commandArguments);
   } catch (error) {
-    if (NOT_MODIFIED.test(String((error as { stdout?: string }).stdout ?? ""))) return (error as { stdout: string }).stdout;
-    throw error;
+    if (!NOT_MODIFIED.test(String((error as FailedCall).stdout ?? ""))) throw error;
+    return String((error as FailedCall).stdout);
   }
 }
 
@@ -132,7 +132,7 @@ function runGhApiAnswering(args: string[]) {
  */
 export function splitHttp(text: string) {
   const [head, ...rest] = text.split(/\r?\n\r?\n/);
-  const header = (name: string) => new RegExp(`^${name}:\\s*(.+?)\\s*$`, "im").exec(head)?.[1];
+  const header = (name: string) => new RegExp(String.raw`^${name}:\s*(.+?)\s*$`, "im").exec(head)?.[1];
   const remaining = Number(header("x-ratelimit-remaining"));
   return { rate: Number.isNaN(remaining) ? null : { remaining, resource: header("x-ratelimit-resource") ?? null }, body: rest.join("\n\n") };
 }
@@ -154,68 +154,59 @@ export function splitHttp(text: string) {
  * @param options.pause the function that waits a number of milliseconds
  * @param options.clock the function that gives the time in milliseconds
  */
-export function budgetedGh({ gh, budget, floor = 0, gapMs = 0, pause = pauseMs, clock = Date.now }: { gh: ((args: string[]) => any) & { rate?: { remaining: number; resource: string | null; } | null; }; budget: number; floor?: number; gapMs?: number; pause?: (ms: number) => void; clock?: () => number; }): ((args: string[]) => any) & { calls: number; stopped: { reason: "budget" | "floor" | "failure"; message: string; } | null; } {
+export function budgetedGh({ gh, budget, floor = 0, gapMs = 0, pause = pauseMs, clock = Date.now }: BudgetedOptions): BudgetedGh {
   const counted = countingGh(gh);
   const state: BudgetState = { lastEnd: null, stopped: null };
   const call: BudgetCall = { gh, counted, state, limits: { budget, floor, gapMs, pause, clock } };
-  const bounded = (args: string[]) => replyFrom(args, call);
-  return Object.defineProperties(bounded, { calls: { get: () => counted.calls }, stopped: { get: () => state.stopped } }) as typeof bounded & { calls: number; stopped: { reason: "budget" | "floor" | "failure"; message: string; } | null; };
+  const bounded = (commandArguments: string[]) => replyFrom(commandArguments, call);
+  return Object.defineProperties(bounded, { calls: { get: () => counted.calls }, stopped: { get: () => state.stopped } }) as typeof bounded & BudgetedGhCounters;
 }
 
-type BudgetStop = { reason: "budget" | "floor" | "failure"; message: string; } | null;
-type BudgetState = { lastEnd: number | null; stopped: BudgetStop; };
-type BudgetCall = {
-  gh: Gh & { rate?: RateReading; };
-  counted: Gh & { calls: number; };
-  state: BudgetState;
-  limits: { budget: number; floor: number; gapMs: number; pause: (ms: number) => void; clock: () => number; };
-};
-
-function replyFrom(args: string[], call: BudgetCall) {
-  const reply = replyAfterRetries(args, call);
-  requireRestPool(call.gh.rate?.resource ?? null, args);
+function replyFrom(commandArguments: string[], call: BudgetCall) {
+  const reply = replyAfterRetries(commandArguments, call);
+  requireRestPool(call.gh.rate?.resource ?? null, commandArguments);
   return reply;
 }
 
-function replyAfterRetries(args: string[], call: BudgetCall) {
+function replyAfterRetries(commandArguments: string[], call: BudgetCall) {
   let reply: any;
   for (let tried = 1; reply === undefined; tried += 1) {
     try {
-      reply = attemptCall(args, call);
+      reply = attemptCall(commandArguments, call);
     } catch (error) {
-      pauseForRetry(error, { args, tried, call });
+      pauseForRetry(error, { commandArguments, tried, call });
     }
   }
   return reply;
 }
 
-function attemptCall(args: string[], call: BudgetCall) {
+function attemptCall(commandArguments: string[], call: BudgetCall) {
   const { counted, gh, state, limits } = call;
   if (counted.calls >= limits.budget) throw stopWith(state, `--calls ${limits.budget} is spent`, "budget");
   const left = gh.rate?.remaining;
   if (left !== undefined && left < limits.floor) throw stopWith(state, `X-Ratelimit-Remaining is ${left}, under the floor of ${limits.floor}`, "floor");
   const lastEnd = state.lastEnd;
   if (lastEnd !== null && limits.clock() - lastEnd < limits.gapMs) limits.pause(limits.gapMs - (limits.clock() - lastEnd));
-  return countedAndTimed(args, call);
+  return countedAndTimed(commandArguments, call);
 }
 
-function countedAndTimed(args: string[], { counted, state, limits }: BudgetCall) {
+function countedAndTimed(commandArguments: string[], { counted, state, limits }: BudgetCall) {
   try {
-    return counted(args);
+    return counted(commandArguments);
   } finally {
     Object.assign(state, { lastEnd: limits.clock() });
   }
 }
 
-function pauseForRetry(error: unknown, { args, tried, call }: { args: string[]; tried: number; call: BudgetCall; }) {
+function pauseForRetry(error: unknown, { commandArguments, tried, call }: RetryAttempt) {
   const status = httpStatusOf(error);
   if (status === null || !RETRYABLE_STATUSES.has(status)) throw error;
-  if (tried >= GH_ATTEMPTS) throw stopWith(call.state, `stopped at gh api ${args.join(" ")}: HTTP ${status} after ${tried} attempts`, "failure");
+  if (tried >= GH_ATTEMPTS) throw stopWith(call.state, `stopped at gh api ${commandArguments.join(" ")}: HTTP ${status} after ${tried} attempts`, "failure");
   call.limits.pause(RETRY_PAUSE_MS * tried);
 }
 
-function requireRestPool(pool: string | null, args: string[]) {
-  if (pool !== REST_POOL) throw new Error(`a reply came from ${pool === null ? "no named pool (X-Ratelimit-Resource is absent)" : `the "${pool}" pool`}, not "${REST_POOL}": ${args.join(" ")} must not be read by this report, because a pool that is not named cannot be known not to be the search API (30 calls a minute per user)`);
+function requireRestPool(pool: string | null, commandArguments: string[]) {
+  if (pool !== REST_POOL) throw new Error(`a reply came from ${pool === null ? "no named pool (X-Ratelimit-Resource is absent)" : `the "${pool}" pool`}, not "${REST_POOL}": ${commandArguments.join(" ")} must not be read by this report, because a pool that is not named cannot be known not to be the search API (30 calls a minute per user)`);
 }
 
 function stopWith(state: BudgetState, message: string, reason: "budget" | "floor" | "failure") {
@@ -241,7 +232,7 @@ export function httpStatusOf(error: any): number | null {
  * @param limits.floor the X-Ratelimit-Remaining under which the run stops
  * @param limits.gapMs the least milliseconds between two calls
  */
-export function budgetLine({ budget, floor = RATE_FLOOR, gapMs = PACE_GAP_MS }: { budget: number; floor?: number; gapMs?: number; }) {
+export function budgetLine({ budget, floor = RATE_FLOOR, gapMs = PACE_GAP_MS }: BudgetLineInput) {
   const longest = Math.ceil((budget * gapMs) / MS_PER_SECOND);
   return `GitHub budget: at most ${budget} gh api calls, all on the REST "${REST_POOL}" pool (X-Ratelimit-Resource, checked on every reply; the search API is never called), at least ${gapMs} ms apart (${longest} s if all are spent), and it stops, saying so, when X-Ratelimit-Remaining falls under ${floor}`;
 }
@@ -250,21 +241,12 @@ export function budgetLine({ budget, floor = RATE_FLOOR, gapMs = PACE_GAP_MS }: 
  * What the GitHub reading cost and how it ended, for the footer. A stop is NAMED, because a run that stopped at the floor has not read the weeks it left PARTIAL.
  * `github.named`, when the run read the subjects the wakes name (`githubEventsOfNamed`), adds how many of them it did not reach and which it could not read: their repeats stay `unexplained`.
  * @param summary the GitHub reading and its budget
- * @param summary.github what the reading made, read and stopped at
- * @param summary.github.calls the REST calls made
- * @param summary.github.read the events read
- * @param summary.github.added the events new to the store
- * @param summary.github.remaining the rate-limit readings at the first and last reply
- * @param summary.github.remaining.first the remaining at the first reply
- * @param summary.github.remaining.last the remaining at the last reply
- * @param summary.github.stopped the stop that ended the run, or null
- * @param summary.github.named the subjects the wakes name that were read
- * @param summary.github.named.unread how many were not reached
- * @param summary.github.named.failed the subjects that could not be read
+ * @param summary.github what the reading made, read and stopped at: its REST calls, the events read and added, the rate-limit readings at the first and last reply, the stop that ended it, and the subjects the wakes name that it did not reach or could not read
  * @param summary.budget the most calls the reading could make
  * @param summary.unread how many rows were not read
  */
-export function githubSummary({ github, budget, unread }: { github: { calls: number; read: number; added: number; remaining: { first: number | null; last: number | null; }; stopped: { reason: string; message: string; } | null; named?: { unread: number; failed: { subject: string; message: string; }[]; }; }; budget: number; unread: number; }) {
+export function githubSummary({ github, budget, unread }: GithubSummaryInput) {
+  // eslint-disable-next-line unicorn/prefer-default-parameters -- first and last are null when no reply carried the header, and a parameter default would replace only undefined
   const { first, last } = github.remaining;
   const stop = github.stopped ? `; STOPPED AT THE ${STOP_LABEL[github.stopped.reason] ?? github.stopped.reason.toUpperCase()}: ${github.stopped.message}` : "";
   const { named } = github;

@@ -6,14 +6,14 @@
  * directory is a real linked worktree of a throwaway repository, because the working directory is the thing under test and an in-process
  * call would only ever see this test's own. A sibling directory that only starts with the primary's name is not inside the primary checkout, so a leading `cd` into it runs as written.
  */
-import { after, before, test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { sandboxGitEnv } from "./lib/git-env.ts";
+import { sandboxGitEnvironment } from "./lib/git-environment.ts";
 import { fixtureGit } from "./lib/git-fixture.ts";
 
 const SRC = new URL(".", import.meta.url);
@@ -21,30 +21,25 @@ const ACCEPTANCE_COMMANDS = new URL("acceptance-commands/suite-and-checkout-comm
 const ACCEPTANCE_CLOSURE = new URL("acceptance-commands/acceptance-report-and-closure.ts", SRC).href;
 const PR_OPEN = new URL("pulls/pr-open.ts", SRC).href;
 
-let root: string;
-let primary: string;
-let worktree: string;
-let elsewhere: string;
-let runner: string;
-
-function initRepository(dir: string): void {
-  mkdirSync(join(dir, "sub"), { recursive: true });
-  writeFileSync(join(dir, "sub", "kept.txt"), "x\n");
-  fixtureGit(dir, "init", "-q", "-b", "main");
-  fixtureGit(dir, "add", ".");
-  fixtureGit(dir, "commit", "-q", "-m", "init");
+function initRepository(directory: string): void {
+  mkdirSync(join(directory, "sub"), { recursive: true });
+  writeFileSync(join(directory, "sub", "kept.txt"), "x\n");
+  fixtureGit(directory, "init", "-q", "-b", "main");
+  fixtureGit(directory, "add", ".");
+  fixtureGit(directory, "commit", "-q", "-m", "init");
 }
 
-before(() => {
-  root = realpathSync(mkdtempSync(join(tmpdir(), "acceptance-worktree-")));
-  primary = join(root, "primary");
-  worktree = join(root, "wt");
-  elsewhere = join(root, "elsewhere");
+const { root, primary, worktree, elsewhere, runner } = (() => {
+  const systemTemporary = tmpdir();
+  const root = realpathSync(mkdtempSync(join(systemTemporary, "acceptance-worktree-")));
+  const primary = join(root, "primary");
+  const worktree = join(root, "wt");
+  const elsewhere = join(root, "elsewhere");
   initRepository(primary);
   cpSync(primary, elsewhere, { recursive: true });
   fixtureGit(primary, "worktree", "add", "-q", "-b", "agent/x-1", worktree);
   writeFileSync(join(worktree, "only-in-worktree.test.ts"), "");
-  runner = join(root, "runner.mjs");
+  const runner = join(root, "runner.mjs");
   writeFileSync(runner, `import { runAcceptanceCommand } from ${JSON.stringify(ACCEPTANCE_COMMANDS)};
 import { testFileArgumentsResolve } from ${JSON.stringify(ACCEPTANCE_CLOSURE)};
 import { checkBody } from ${JSON.stringify(PR_OPEN)};
@@ -57,12 +52,13 @@ else if (mode === "pr-open") {
   for (const line of checkBody("Closes: none -- a fixture", { diff: { ok: true, files: [file], added: [file] }, readFile: () => arg }).lines) console.log(line);
 }
 `);
-});
+  return { root, primary, worktree, elsewhere, runner };
+})();
 
 after(() => rmSync(root, { recursive: true, force: true }));
 
-function inDir(cwd: string, mode: "run" | "resolve" | "pr-open", arg: string) {
-  const child = spawnSync(process.execPath, [runner, mode, arg], { cwd, encoding: "utf8", env: sandboxGitEnv() });
+function inDirectory(cwd: string, mode: "run" | "resolve" | "pr-open", argument: string) {
+  const child = spawnSync(process.execPath, [runner, mode, argument], { cwd, encoding: "utf8", env: sandboxGitEnvironment() });
   return { status: child.status, lines: child.stdout.split("\n").filter(Boolean), stderr: child.stderr };
 }
 
@@ -71,15 +67,15 @@ test("git started by the fixture helper has its own upkeep off, so nothing chang
 });
 
 test("an Acceptance that prints its own cwd prints the worktree's top level, from the top and from a subdirectory", () => {
-  const top = inDir(worktree, "run", "pwd");
+  const top = inDirectory(worktree, "run", "pwd");
   assert.deepEqual([top.status, top.lines], [0, [worktree]], top.stderr);
   mkdirSync(join(worktree, "sub"), { recursive: true });
-  const sub = inDir(join(worktree, "sub"), "run", "pwd");
+  const sub = inDirectory(join(worktree, "sub"), "run", "pwd");
   assert.deepEqual([sub.status, sub.lines], [0, [worktree]], sub.stderr);
 });
 
 test("POSITIVE CONTROL: a leading `cd` into the primary checkout is run in the worktree, and the first line says so", () => {
-  const ran = inDir(worktree, "run", `cd ${primary} && pwd`);
+  const ran = inDirectory(worktree, "run", `cd ${primary} && pwd`);
   assert.equal(ran.status, 0, ran.stderr);
   assert.match(ran.lines[0], /^RUN-IN-WORKTREE: a leading `cd .*primary` is into the primary checkout .*run in this worktree .*`cd \.`$/);
   assert.ok(ran.lines[0].includes(primary) && ran.lines[0].includes(worktree), ran.lines[0]);
@@ -87,45 +83,45 @@ test("POSITIVE CONTROL: a leading `cd` into the primary checkout is run in the w
 });
 
 test("started in the primary checkout itself, the `cd` is the run's own directory and there is no line", () => {
-  const ran = inDir(primary, "run", `cd ${primary} && pwd`);
+  const ran = inDirectory(primary, "run", `cd ${primary} && pwd`);
   assert.deepEqual([ran.status, ran.lines], [0, [primary]], ran.stderr);
 });
 
 test("a subdirectory of the primary checkout, quoted, and the `bash -c '...'` spelling, each land in the worktree's", () => {
-  const quoted = inDir(worktree, "run", `cd "${primary}/sub" && ls`);
+  const quoted = inDirectory(worktree, "run", `cd "${primary}/sub" && ls`);
   assert.deepEqual(quoted.lines.slice(1), ["kept.txt"], quoted.stderr);
-  const wrapped = inDir(worktree, "run", `bash -c 'cd ${primary}/sub && pwd'`);
+  const wrapped = inDirectory(worktree, "run", `bash -c 'cd ${primary}/sub && pwd'`);
   assert.deepEqual(wrapped.lines.slice(1), [join(worktree, "sub")], wrapped.stderr);
   assert.match(wrapped.lines[0], /^RUN-IN-WORKTREE: .*`cd \.\/sub`$/);
 });
 
 test("the exit code of the command is the runner's, rewritten or not", () => {
-  assert.equal(inDir(worktree, "run", `cd ${primary} && exit 7`).status, 7);
-  assert.equal(inDir(worktree, "run", "exit 3").status, 3);
+  assert.equal(inDirectory(worktree, "run", `cd ${primary} && exit 7`).status, 7);
+  assert.equal(inDirectory(worktree, "run", "exit 3").status, 3);
 });
 
 test("REFUTATION: what is not a leading cd into this repository's primary checkout runs exactly as written", () => {
-  const other = inDir(worktree, "run", `cd ${elsewhere} && pwd`);
+  const other = inDirectory(worktree, "run", `cd ${elsewhere} && pwd`);
   assert.deepEqual(other.lines, [elsewhere], other.stderr);
-  const later = inDir(worktree, "run", `true && cd ${primary} && pwd`);
+  const later = inDirectory(worktree, "run", `true && cd ${primary} && pwd`);
   assert.deepEqual(later.lines, [primary], later.stderr);
-  const prose = inDir(worktree, "run", `echo "cd ${primary} && pwd"`);
+  const prose = inDirectory(worktree, "run", `echo "cd ${primary} && pwd"`);
   assert.deepEqual(prose.lines, [`cd ${primary} && pwd`], prose.stderr);
   const sibling = `${primary}-2`;
   mkdirSync(sibling);
-  const lookalike = inDir(worktree, "run", `cd ${sibling} && pwd`);
+  const lookalike = inDirectory(worktree, "run", `cd ${sibling} && pwd`);
   assert.deepEqual(lookalike.lines, [sibling], lookalike.stderr);
 });
 
 test("the file check before the run looks a named test file up in the worktree, where the command will run", () => {
   const command = `cd ${primary} && tsx --test only-in-worktree.test.ts`;
-  assert.deepEqual(JSON.parse(inDir(worktree, "resolve", command).lines[0]), { ok: true });
-  assert.deepEqual(JSON.parse(inDir(primary, "resolve", command).lines[0]), { ok: false, missing: ["only-in-worktree.test.ts"] });
+  assert.deepEqual(JSON.parse(inDirectory(worktree, "resolve", command).lines[0]), { ok: true });
+  assert.deepEqual(JSON.parse(inDirectory(primary, "resolve", command).lines[0]), { ok: false, missing: ["only-in-worktree.test.ts"] });
 });
 
 test("`pr:open`'s own check runs the Acceptance in the worktree, with the line, through the same runner", () => {
   const file = `Acceptance:\n\n\`\`\`bash\ncd ${primary} && node -p 'process.cwd()'\n\`\`\`\n`;
-  const checked = inDir(worktree, "pr-open", file);
+  const checked = inDirectory(worktree, "pr-open", file);
   const at = checked.lines.findIndex((line) => line.startsWith("RUN-IN-WORKTREE: "));
   assert.ok(at !== -1, `no rewrite line in:\n${checked.lines.join("\n")}\n${checked.stderr}`);
   assert.equal(checked.lines[at + 1], worktree, checked.lines.join("\n"));

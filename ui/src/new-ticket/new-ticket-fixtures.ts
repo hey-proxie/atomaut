@@ -1,8 +1,8 @@
-import { queueingConfig, ticket, type InstanceAnswers } from "../../test/fixtures.ts";
-import type { ConfigView, TicketView, WritersView } from "../api/types.ts";
+import { queueingConfig, ticket } from "../../test/fixtures.ts";
+import type { ConfigView, TicketView } from "../api/types.ts";
 import { answers, BACKLOG } from "../tickets/tickets-harness.tsx";
-
-export type Run = WritersView["runs"][number];
+import type { WriterBoard, WriterMore, WriterView } from "./new-ticket-fixtures.types.ts";
+import type { Run } from "./use-writer-runs.types.ts";
 
 /** The request the boards quote. */
 export const REQUEST = "Add a retry button to the unreachable banner, and have it re-check every 10 seconds while the page is open.";
@@ -39,19 +39,13 @@ export const TICKETS: readonly TicketView[] = [
   ticket({ key: "A11-4", title: "In another project", project: "agent-org", goals: ["Capture quality"] }),
 ];
 
-/** The runs `/api/writer` lists; `show` replaces them, so the next read lists those. */
-export type WriterView = { runs: Run[]; show: (runs: readonly Run[]) => void };
-
-/** The runs `/api/writer` lists, which a check changes between reads, and the answers of an instance that writes tickets. */
-export type WriterBoard = Readonly<{ view: WriterView; instance: InstanceAnswers }>;
-
 /**
  * `more` is what else the instance answers; a function of the runs, for a `post` that adds to them.
  * @param runs the runs `/api/writer` lists at the start
  * @param more what else the instance answers, or a function of the view for a `post` that adds to the runs
  * @param config the config the instance answers with
  */
-export function writerBoard(runs: readonly Run[] = [], more: InstanceAnswers | ((view: WriterBoard["view"]) => InstanceAnswers) = {}, config: ConfigView = writingConfig()): WriterBoard {
+export function writerBoard(runs: readonly Run[] = [], more: WriterMore = {}, config: ConfigView = writingConfig()): WriterBoard {
   const view: WriterView = { runs: [...runs], show: (next) => { view.runs = [...next]; } };
-  return { view, instance: answers(TICKETS, { config, writer: view as never, ...(typeof more === "function" ? more(view) : more) }) };
+  return { view, instance: answers({ tickets: TICKETS, config, writer: view as never, ...(typeof more === "function" ? more(view) : more) }) };
 }

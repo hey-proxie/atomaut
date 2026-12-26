@@ -9,11 +9,12 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { classifyEntry, heldEntries, processStrings } from "../prune-tmp.ts";
 import { REMOVAL_LOG_ENV } from "../worktree/worktree-removal.ts";
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
-import { age, DEAD_SESSION, makeRoot, scratchpad } from "./fixtures/prune-tmp-fixture.ts";
-import { NOTHING_LIVE, leftover } from "./prune-tmp.test.support.ts";
+import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
+import { age, DEAD_SESSION, makeRoot, scratchpad } from "./fixtures/prune-temporary-fixture.ts";
+import { NOTHING_LIVE, leftover } from "./prune-temporary.test.support.ts";
+import type { ReadyCheck } from "./prune-tmp.e2e.test.types.ts";
 
-process.env[REMOVAL_LOG_ENV] = join(tmpDirForFile("removal-log-"), "worktree-removals");
+process.env[REMOVAL_LOG_ENV] = join(temporaryDirectoryForFile("removal-log-"), "worktree-removals");
 
 const CLI = fileURLToPath(new URL("../prune-tmp.ts", import.meta.url));
 
@@ -62,9 +63,9 @@ test("the CLI defaults to the listing, and only --apply removes -- the argv path
   const dead = scratchpad(root, DEAD_SESSION);
   const open = leftover(root, "rv-2049-y");
   for (const path of [dead, open]) age(path, 100);
-  const env = { ...process.env, PATH: `${fakeGh(root, '[{"number":2049}]')}:${process.env.PATH}` };
+  const environment = { ...process.env, PATH: `${fakeGh(root, '[{"number":2049}]')}:${process.env.PATH}` };
 
-  const removed = spawnSync(process.execPath, [CLI, `--tmp=${root}`, "--apply"], { encoding: "utf8", env });
+  const removed = spawnSync(process.execPath, [CLI, `--tmp=${root}`, "--apply"], { encoding: "utf8", env: environment });
   assert.equal(removed.status, 0, removed.stderr);
   assert.match(removed.stdout, /removed 1 of 2 classified path\(s\)/);
   assert.equal(existsSync(dead), false);
@@ -72,14 +73,14 @@ test("the CLI defaults to the listing, and only --apply removes -- the argv path
 });
 
 /**
- * Spins until `ready` holds or the deadline passes, since the child process needs a moment to open its fd.
- * @param ready the check that the child's fd is visible in `/proc`
+ * Spins until `isReady` holds or the deadline passes, since the child process needs a moment to open its fd.
+ * @param isReady the check that the child's fd is visible in `/proc`
  * @param timeoutMs how long to wait, in milliseconds
  */
-function waitFor(ready: () => boolean, timeoutMs = 10_000): void {
+function waitFor(isReady: ReadyCheck, timeoutMs = 10_000): void {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    if (ready()) return;
+    if (isReady()) return;
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
   }
   assert.fail("the child process never appeared in /proc holding its fd");

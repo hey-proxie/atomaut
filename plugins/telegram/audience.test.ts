@@ -14,6 +14,8 @@ import { createLedger } from "../../src/messaging/ledger/ledger.ts";
 import { AUDIENCE, runProviderConformance } from "../../src/messaging/providers/provider-contract.ts";
 import { createSecret, redactingFetch } from "../../src/messaging/providers/secret.ts";
 import { createTelegramProvider as create } from "./send.ts";
+import type { RecordedRequest, TelegramWireOptions, TextMessage } from "./audience.types.ts";
+import type { FakeFetchInit } from "./index.types.ts";
 
 /**
  * The provider, with the core's `redactingFetch` that a plugin is given in `deps.messaging`.
@@ -28,23 +30,30 @@ const CHANNEL_CHAT = -1009876543210;
 
 const scratch = mkdtempSync(join(tmpdir(), "telegram-audience-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
-let nextLedger = 0;
-
-type Wire = { url: string; body: Record<string, any> };
+/** A fresh ledger file name for each messenger, so no test reads another's entries. */
+const freshLedgerName = (() => {
+  let nextLedger = 0;
+  return (): string => `ledger-${nextLedger += 1}.jsonl`;
+})();
 
 /**
  * The chat ids the requests went to, in order.
  * @param requests the requests the fake Telegram received
  */
-const chatsOf = (requests: Wire[]) => requests.map((request) => request.body.chat_id);
+const chatsOf = (requests: RecordedRequest[]) => requests.map((request) => request.body.chat_id);
+
+/**
+ * Sends one ask and one announcement through `provider`, and returns the chat ids the wire received.
+ * @param provider the provider both are sent through
+ * @param requests the requests the fake Telegram received
+ */
+async function routedTo(provider: any, requests: RecordedRequest[]) {
+  const decisions = await messengerOver(provider).tick([event("request"), event("release")]);
+  assert.deepEqual(decisions.map((decision) => decision.action), ["sent", "sent"], "the positive control: both were sent");
+  return chatsOf(requests);
+}
 
 describe("routing over the wire: with one destination both audiences reach the same chat, with two each reaches its own", () => {
-  async function routedTo(provider: any, requests: Wire[]) {
-    const decisions = await messengerOver(provider).tick([event("request"), event("release")]);
-    assert.deepEqual(decisions.map((decision) => decision.action), ["sent", "sent"], "the positive control: both were sent");
-    return chatsOf(requests);
-  }
-
   test("only chairmanFile (no announcements chat): both audiences go to the chairman chat, exactly as today", async () => {
     const { provider, requests } = telegram();
     assert.equal(provider.capabilities.destinations, 1, "a provider with one destination says so");
@@ -59,7 +68,7 @@ describe("routing over the wire: with one destination both audiences reach the s
 
   test("CONTROL: the routing assertion goes red when the audience is ignored", async () => {
     const { provider, requests } = telegram({ announcementsChatId: CHANNEL_CHAT });
-    const deaf = { ...provider, send: (message: { text: string }) => provider.send({ ...message, audience: undefined }) };
+    const deaf = { ...provider, send: (message: TextMessage) => provider.send({ ...message, audience: undefined }) };
     const chats = await routedTo(deaf, requests);
     assert.notDeepEqual(chats, [ASK_CHAT, CHANNEL_CHAT], "an ignored audience sends the announcement to the ask chat, and the test above would have failed");
     assert.deepEqual(chats, [ASK_CHAT, ASK_CHAT]);
@@ -95,7 +104,7 @@ async function assertClearedGoesWhereRaised(announcementsChatId: number | undefi
   await run.tick([event("incident")]);
   const [cleared] = await run.tick([event("incident", { resolved: true, firstSeenAt: START + 1 })]);
   assert.equal(cleared.action, "cleared", "the positive control: the clear was delivered, not failed");
-  const [original, clear] = requests as [Wire, Wire];
+  const [original, clear] = requests as [RecordedRequest, RecordedRequest];
   const expected = announcementsChatId ?? ASK_CHAT;
   assert.deepEqual([original.body.chat_id, clear.body.chat_id], [expected, expected]);
   assert.equal(clear.body.reply_parameters !== undefined, announcementsChatId === undefined);
@@ -130,7 +139,7 @@ describe("the contract holds the Telegram provider to the audience", () => {
  * @param given the provider's settings
  * @param given.announcementsChatId the announcements chat, or undefined for one chat
  */
-function telegram({ announcementsChatId }: { announcementsChatId?: number } = {}) {
+function telegram({ announcementsChatId }: TelegramWireOptions = {}) {
   const wire = fakeTelegram();
   const real = createTelegramProvider({ token: createSecret(TOKEN), chatId: ASK_CHAT, announcementsChatId, fetch: wire.fetch, sleep: async () => {}, log: () => {} });
   const provider = { ...real, capabilities: { ...real.capabilities, edit: false, pin: false } };
@@ -143,7 +152,7 @@ function telegram({ announcementsChatId }: { announcementsChatId?: number } = {}
  * @param config the messenger's kinds and settings, or the defaults when omitted
  */
 function messengerOver(provider: any, config?: Parameters<typeof createMessenger>[0]["config"]) {
-  const ledger = createLedger({ path: join(scratch, `ledger-${nextLedger += 1}.jsonl`), now: () => START });
+  const ledger = createLedger({ path: join(scratch, freshLedgerName()), now: () => START });
   return createMessenger({ provider, ledger, now: () => START, config });
 }
 
@@ -159,9 +168,9 @@ function event(kind: string, more: Record<string, unknown> = {}) {
 
 /** A fetch that records each request and answers every one with a fresh message id. */
 function fakeTelegram() {
-  const requests: Wire[] = [];
+  const requests: RecordedRequest[] = [];
   let nextMessageId = 100;
-  const fetchImpl = (async (url: string, init: { body: string }) => {
+  const fetchImpl = (async (url: string, init: FakeFetchInit) => {
     requests.push({ url, body: JSON.parse(init.body) });
     return { ok: true, status: 200, json: async () => ({ ok: true, result: { message_id: nextMessageId += 1 } }), headers: { get: () => null } };
   }) as unknown as typeof fetch;

@@ -7,15 +7,19 @@ import { withinTime } from "../../install/time-limit.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { toolPinOf } from "../pool-prepare/pool-pin.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { dismiss, enqueue, find, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
-import { heldBySweep, isInstalled, mergesIn, type Merge } from "../after-merge/installed.ts";
+import { heldBySweep, isInstalled, mergesIn } from "../after-merge/installed.ts";
+import type { Merge } from "../after-merge/installed.types.ts";
 import { BACKFILLED, figureOfDescription, readFigure, RELIABILITY_LABEL } from "./figures.ts";
 import { reopenComment, readingsOf } from "./text.ts";
-import { changeWatches, loadWatches, reliabilityWatchesPath, type WatchesFile } from "./store.ts";
-import { advance, newWatch, owesReopen, reopened, reopenStepDone, type Facts, type Watch } from "./watch.ts";
+import { changeWatches, loadWatches, reliabilityWatchesPath } from "./store.ts";
+import { advance, newWatch, doesOweReopen, reopened, reopenStepDone } from "./watch.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
+import type { Facts, Watch } from "./watch.types.ts";
+import type { DoStepJob, ParsedPackage, Step, SweepRead } from "./sweep.types.ts";
+import type { WatchesFile } from "./store.types.ts";
 
 /** The state a reopened ticket is put in when the board's settings name no working state: the one a team starts its work in. */
 const REOPEN_STATE = "Todo";
@@ -29,12 +33,12 @@ const sayOnce = (key: string, line: string): void => {
 };
 
 /**
- * `ask`, given the time the board's other tracker reads are (`ctx.readMs`): a call that never answers is a failure of the step, not a sweep that never ends.
- * @param ctx the pool whose read time bounds the call
+ * `ask`, given the time the board's other tracker reads are (`context.readMs`): a call that never answers is a failure of the step, not a sweep that never ends.
+ * @param context the pool whose read time bounds the call
  * @param what what the call is for, in the failure's message
  * @param ask the tracker call to bound
  */
-const within = <T>(ctx: PoolContext, what: string, ask: Promise<T>): Promise<T> => withinTime(ctx.readMs, `the tracker's ${what}`, ask);
+const within = <T>(context: PoolContext, what: string, ask: Promise<T>): Promise<T> => withinTime(context.readMs, `the tracker's ${what}`, ask);
 
 const isReliability = (ticket: Pick<Ticket, "labels">): boolean => (ticket.labels ?? []).some(({ name }) => name.toLowerCase() === RELIABILITY_LABEL);
 
@@ -46,52 +50,49 @@ export const HAND_FIX_AFTER_MS = 30 * 60_000;
 
 /**
  * Whether `watch`'s ticket has been completed again for {@link HAND_FIX_AFTER_MS}.
- * @param ctx the pool whose clock is read
+ * @param context the pool whose clock is read
  * @param watch the watch to check
  */
-const closedLongEnough = (ctx: PoolContext, watch: Watch): boolean => watch.state === "watching" && watch.closedAt !== undefined && ctx.now() - watch.closedAt >= HAND_FIX_AFTER_MS;
+const isClosedLongEnough = (context: PoolContext, watch: Watch): boolean => watch.state === "watching" && watch.closedAt !== undefined && context.now() - watch.closedAt >= HAND_FIX_AFTER_MS;
 
 /**
  * Whether a watch the board reopened has no window yet, so it waits for a fix merged since and a release after it.
  * @param watch the watch to check
  */
-const awaitsReleaseAfterReopen = (watch: Watch): boolean => watch.reopenedAt !== undefined && watch.began === undefined;
-
-/** One step of a reopen: what it is called in the log, the work (true when it is done), and how the watch records it. */
-type Step = Readonly<{ name: string; owed: (watch: Watch) => boolean; run: (watch: Watch) => Promise<boolean>; record: (watch: Watch) => Watch }>;
+const isAwaitingReleaseAfterReopen = (watch: Watch): boolean => watch.reopenedAt !== undefined && watch.began === undefined;
 
 /**
  * The steps of a reopen, in order: move the ticket, post the readings on it, queue it. Each is owed until its watch records it.
- * @param ctx the pool the steps act on
+ * @param context the pool the steps act on
  */
-const stepsOf = (ctx: PoolContext): readonly Step[] => [
-  { name: "reopen the ticket", owed: ({ state }) => state === "breached", run: (watch) => moveOut(ctx, watch), record: (watch) => reopened(watch, ctx.now()) },
-  { name: "post the readings", owed: ({ state, commented }) => state === "reopened" && commented !== true, run: (watch) => postReadings(ctx, watch), record: (watch) => reopenStepDone(watch, "commented") },
-  { name: "queue the ticket", owed: ({ state, queued }) => state === "reopened" && queued !== true, run: (watch) => queueReopened(ctx, watch), record: (watch) => reopenStepDone(watch, "queued") },
+const stepsOf = (context: PoolContext): readonly Step[] => [
+  { name: "reopen the ticket", owed: ({ state }) => state === "breached", run: (watch) => moveOut(context, watch), record: (watch) => reopened(watch, context.now()) },
+  { name: "post the readings", owed: ({ state, commented }) => state === "reopened" && commented !== true, run: (watch) => postReadings(context, watch), record: (watch) => reopenStepDone(watch, "commented") },
+  { name: "queue the ticket", owed: ({ state, queued }) => state === "reopened" && queued !== true, run: (watch) => queueReopened(context, watch), record: (watch) => reopenStepDone(watch, "queued") },
 ];
 
 /**
  * Post the comment with the readings. A tracker that cannot comment has not posted them, so the step stays owed (the watch never reads "readings posted"), and the log says so once.
- * @param ctx the pool whose tracker gets the comment
+ * @param context the pool whose tracker gets the comment
  * @param watch the reopened watch whose readings are posted
  */
-async function postReadings(ctx: PoolContext, watch: Watch): Promise<boolean> {
-  if (ctx.source.comment === undefined) {
+async function postReadings(context: PoolContext, watch: Watch): Promise<boolean> {
+  if (context.source.comment === undefined) {
     sayOnce(watch.key, `${watch.key}: this tracker cannot post the readings of its reopen as a comment, so the reopen stays owed its readings`);
     return false;
   }
-  const comment = () => within(ctx, `comment on ${watch.key}`, ctx.source.comment!(watch.key, reopenComment(watch)));
-  return (await postOnTicket(boardGuard(ctx.settings.stateDir, ctx.now), watch.key, comment)) !== GONE || givesUpReadings(ctx, watch);
+  const comment = () => within(context, `comment on ${watch.key}`, context.source.comment!(watch.key, reopenComment(watch)));
+  return (await postOnTicket(boardGuard(context.settings.stateDir, context.now), watch.key, comment)) !== GONE || doesGiveUpReadings(context, watch);
 }
 
 /**
  * Whether the readings that cannot be posted are owed no longer (A11-345): the ticket counts as gone for comments and has been completed again, so the fix they asked for is made. A watch that still owed them
  * would never be advanced, and its figure never watched from this close.
- * @param ctx the pool whose tracker reads the ticket
+ * @param context the pool whose tracker reads the ticket
  * @param watch the reopened watch whose readings were not posted
  */
-async function givesUpReadings(ctx: PoolContext, watch: Watch): Promise<boolean> {
-  const ticket = await within(ctx, `read of ${watch.key}`, ctx.source.read(watch.key));
+async function doesGiveUpReadings(context: PoolContext, watch: Watch): Promise<boolean> {
+  const ticket = await within(context, `read of ${watch.key}`, context.source.read(watch.key));
   if (ticket?.statusType !== "completed") return false;
   sayOnce(watch.key, `${watch.key}: completed again, and the tracker takes no comment on it, so the readings of its reopen are not posted and its figure is watched from this close`);
   return true;
@@ -99,37 +100,37 @@ async function givesUpReadings(ctx: PoolContext, watch: Watch): Promise<boolean>
 
 /**
  * Queue a reopened ticket on the saved default model and effort. A ticket already queued is left; a finished run of it is cleared first. True when the ticket is on the queue afterwards.
- * @param ctx the pool whose queue takes the ticket
+ * @param context the pool whose queue takes the ticket
  * @param watch the reopened watch whose ticket is queued
  */
-async function queueReopened(ctx: PoolContext, watch: Watch): Promise<boolean> {
-  const refuse = (why: string): false => { sayOnce(watch.key, `${watch.key}: the board could not queue the reopened ticket: ${why}`); return false; };
-  const choice = ctx.deps.runChoice?.();
-  if (choice === undefined) return refuse("it has no saved model to queue it on");
-  const ticket = await within(ctx, `read of ${watch.key}`, ctx.source.read(watch.key));
-  if (ticket === null) return refuse("the tracker has no such ticket");
-  update(ctx, (queue) => enqueue(dismiss(queue, ticket.key, ctx.now()), [ticket], { choice, now: ctx.now() }));
-  const entry = find(ctx.store.get(), ticket.key);
-  return entry !== undefined && entry.phase !== "finished" ? true : refuse("a finished run of it is still on the queue");
+async function queueReopened(context: PoolContext, watch: Watch): Promise<boolean> {
+  const isRefusal = (why: string): false => { sayOnce(watch.key, `${watch.key}: the board could not queue the reopened ticket: ${why}`); return false; };
+  const choice = context.deps.runChoice?.();
+  if (choice === undefined) return isRefusal("it has no saved model to queue it on");
+  const ticket = await within(context, `read of ${watch.key}`, context.source.read(watch.key));
+  if (ticket === null) return isRefusal("the tracker has no such ticket");
+  update(context, (queue) => enqueue(dismiss(queue, ticket.key, context.now()), [ticket], { choice, now: context.now() }));
+  const entry = find(context.store.get(), ticket.key);
+  return (entry !== undefined && entry.phase !== "finished") || isRefusal("a finished run of it is still on the queue");
 }
 
 /**
  * Move a breached ticket out of its completed state. True when it was moved, which is read back from the tracker; false, with the reason said, when it was not.
  * It moves only a ticket still in the state it names, so a person's move is never undone. A ticket just read and moved is not gone, so its mark is dropped: comments refused while it was archived may have left one,
  * which would keep the readings off it (A11-345).
- * @param ctx the pool whose tracker moves the ticket
+ * @param context the pool whose tracker moves the ticket
  * @param watch the breached watch whose ticket is moved
  */
-async function moveOut(ctx: PoolContext, watch: Watch): Promise<boolean> {
-  const { source, settings } = ctx;
-  const refuse = (why: string): false => { sayOnce(watch.key, `${watch.key}: its figure breached and the board could not reopen it: ${why}`); return false; };
-  if (source.restoreState === undefined) return refuse("this tracker cannot move a ticket out of its completed state");
-  const ticket = await within(ctx, `read of ${watch.key}`, source.read(watch.key));
-  if (ticket === null) return refuse("the tracker has no such ticket");
-  const note = await within(ctx, `move of ${watch.key}`, source.restoreState(watch.key, { from: settings.workingState ?? REOPEN_STATE, to: ticket.status }));
-  const after = await within(ctx, `read of ${watch.key}`, source.read(watch.key));
-  if (after === null || after.status === ticket.status) return refuse(note ?? `it is still ${ticket.status}`);
-  forgetMissing(boardGuard(settings.stateDir, ctx.now), watch.key);
+async function moveOut(context: PoolContext, watch: Watch): Promise<boolean> {
+  const { source, settings } = context;
+  const isRefusal = (why: string): false => { sayOnce(watch.key, `${watch.key}: its figure breached and the board could not reopen it: ${why}`); return false; };
+  if (source.restoreState === undefined) return isRefusal("this tracker cannot move a ticket out of its completed state");
+  const ticket = await within(context, `read of ${watch.key}`, source.read(watch.key));
+  if (ticket === null) return isRefusal("the tracker has no such ticket");
+  const note = await within(context, `move of ${watch.key}`, source.restoreState(watch.key, { from: settings.workingState ?? REOPEN_STATE, to: ticket.status }));
+  const after = await within(context, `read of ${watch.key}`, source.read(watch.key));
+  if (after === null || after.status === ticket.status) return isRefusal(note ?? `it is still ${ticket.status}`);
+  forgetMissing(boardGuard(settings.stateDir, context.now), watch.key);
   return true;
 }
 
@@ -140,58 +141,56 @@ const sweeping = new WeakSet<PoolContext>();
  * One sweep, run at the end of each tracker refresh: the tickets labelled `board-reliability` on the queue, and the tickets the epic closed before there was a watch, are watched; each watch is advanced by what the tracker says of its ticket, whether
  * its fix is installed and the figure `/api/health` serves; and a ticket whose figure breached is reopened once, with the readings, and queued. A file that cannot be read changes nothing, and is logged.
  * A ticket reopened and closed again is watched again from that close.
- * @param ctx the pool whose queue and tracker the sweep reads
+ * @param context the pool whose queue and tracker the sweep reads
  */
-export async function syncReliabilityWatches(ctx: PoolContext): Promise<void> {
-  if (ctx.deps.healthFigures === undefined || sweeping.has(ctx)) return;
-  sweeping.add(ctx);
-  await sweepOnce(ctx);
+export async function syncReliabilityWatches(context: PoolContext): Promise<void> {
+  if (context.deps.healthFigures === undefined || sweeping.has(context)) return;
+  sweeping.add(context);
+  await sweepOnce(context);
 }
 
-async function sweepOnce(ctx: PoolContext): Promise<void> {
-  const path = reliabilityWatchesPath(ctx.settings.stateDir);
+async function sweepOnce(context: PoolContext): Promise<void> {
+  const path = reliabilityWatchesPath(context.settings.stateDir);
   try {
-    const swept = await attemptAsync(() => sweepWatches(ctx, path));
+    const swept = await attemptAsync(() => sweepWatches(context, path));
     if (!swept.ok) log(`the reliability watches in ${path} could not be swept: ${messageOf(swept.error)}`);
   } finally {
-    sweeping.delete(ctx);
+    sweeping.delete(context);
   }
 }
 
 /**
- * Enrol the tickets of `ctx`'s queue in the watches at `path`, advance each watch by what the tracker and `/api/health` say, and finish the reopens they owe.
- * @param ctx the pool whose queue is enrolled and whose tracker is read
+ * Enrol the tickets of `context`'s queue in the watches at `path`, advance each watch by what the tracker and `/api/health` say, and finish the reopens they owe.
+ * @param context the pool whose queue is enrolled and whose tracker is read
  * @param path the watches file the sweep reads and changes
  */
-async function sweepWatches(ctx: PoolContext, path: string): Promise<void> {
-  const enrolment = changeWatches(path, (file) => enrolled(file, ctx.store.get(), ctx.now()));
+async function sweepWatches(context: PoolContext, path: string): Promise<void> {
+  const enrolment = changeWatches(path, (file) => enrolled(file, context.store.get(), context.now()));
   const keys = Object.values(enrolment.watches).filter(({ state }) => state !== "held").map(({ key }) => key);
-  const completed = await completedAmong(ctx, keys);
-  const held = await heldBySweep({ toolRoot: toolPinOf(ctx).toolRoot, merges: (key) => mergesIn(ctx.store.get().runLog?.[key]) }, keys);
-  changeWatches(path, (file) => advancedWatches(ctx, file, { completed, held }));
-  await reopenOwed(ctx, path);
+  const completed = await completedAmong(context, keys);
+  const held = await heldBySweep({ toolRoot: toolPinOf(context).toolRoot, merges: (key) => mergesIn(context.store.get().runLog?.[key]) }, keys);
+  changeWatches(path, (file) => advancedWatches(context, file, { completed, held }));
+  await reopenOwed(context, path);
 }
 
-/** What a sweep reads before it decides: the tracker's completed flags (null when it could not say), and the merge commits the running version holds. */
-type SweepRead = Readonly<{ completed: ReadonlyMap<string, boolean> | null; held: ReadonlySet<string> }>;
-
-function advancedWatches(ctx: PoolContext, file: WatchesFile, read: SweepRead): WatchesFile {
+function advancedWatches(context: PoolContext, file: WatchesFile, read: SweepRead): WatchesFile {
   const watches = Object.fromEntries(Object.entries(file.watches).map(([key, was]) => {
-    const merged = notingFixRelease(ctx, was);
-    const watch = read.completed?.get(key) === true ? notingHandFix(ctx, merged) : merged;
-    return [key, advance(watch, factsOf(ctx, watch, read))];
+    const merged = notingFixRelease(context, was);
+    const watch = read.completed?.get(key) === true ? notingHandFix(context, merged) : merged;
+    return [key, advance(watch, factsOf(context, watch, read))];
   }));
   return JSON.stringify(watches) === JSON.stringify(file.watches) ? file : { watches };
 }
 
 /**
  * Finish the reopen each watch of `path` owes.
- * @param ctx the pool the reopen steps act on
+ * @param context the pool the reopen steps act on
  * @param path the watches file the owed reopens are read from
  */
-async function reopenOwed(ctx: PoolContext, path: string): Promise<void> {
-  for (const { key } of Object.values(loadWatches(path).watches).filter(owesReopen)) {
-    for (const step of stepsOf(ctx)) await doStep({ path, key, step });
+async function reopenOwed(context: PoolContext, path: string): Promise<void> {
+  const owed = Object.values(loadWatches(path).watches).filter(doesOweReopen);
+  for (const { key } of owed) {
+    for (const step of stepsOf(context)) await doStep({ path, key, step });
   }
 }
 
@@ -203,7 +202,7 @@ async function reopenOwed(ctx: PoolContext, path: string): Promise<void> {
  * @param job.key the key of the watch's ticket
  * @param job.step the step of the reopen to do
  */
-async function doStep(job: { path: string; key: string; step: Step }): Promise<void> {
+async function doStep(job: DoStepJob): Promise<void> {
   const { path, key, step } = job;
   const watch = loadWatches(path).watches[key];
   if (watch === undefined || !step.owed(watch)) return;
@@ -215,48 +214,48 @@ async function doStep(job: { path: string; key: string; step: Step }): Promise<v
 
 /**
  * The facts of one sweep for `watch`: the clock, whether its ticket is completed and its fix installed, and the figure it names as `/api/health` serves it now.
- * @param ctx the pool whose clock and figures are read
+ * @param context the pool whose clock and figures are read
  * @param watch the watch the facts are for
  * @param read what the sweep read before it decides
  * @param read.completed the tracker's completed flags for the watches' tickets, or null when it could not say
  * @param read.held the merge commits the running version holds
  */
-function factsOf(ctx: PoolContext, watch: Watch, { completed, held }: SweepRead): Facts {
-  const now = ctx.now();
-  const figures = ctx.deps.healthFigures?.() ?? null;
-  const value = watch.spec === null || figures === null ? null : readFigure(watch.spec.figure, figures);
-  const installed = fixInstalled(ctx, watch, held);
+function factsOf(context: PoolContext, watch: Watch, { completed, held }: SweepRead): Facts {
+  const now = context.now();
+  const figures = context.deps.healthFigures?.() ?? null;
+  const value = figures === null || watch.spec === null ? null : readFigure(watch.spec.figure, figures);
+  const isInstalledHere = isFixInstalled(context, watch, held);
   const isCompleted = completed?.get(watch.key) ?? null;
-  if (isCompleted === true && !installed && awaitsReleaseAfterReopen(watch)) {
+  if (!isInstalledHere && isCompleted === true && isAwaitingReleaseAfterReopen(watch)) {
     sayOnce(`${watch.key}:unwatched`, `${watch.key}: completed again after the board reopened it, but its figure is not watched yet: it waits for a fix merged since the reopen (none is on its run log) and a release installed after it, or, if none merges within ${HAND_FIX_AFTER_MS / 60_000} minutes of the close, for the next release after that`);
   }
-  return { now, completed: isCompleted, installed, read: figures === null || value === null ? null : { value, readings: readingsOf(figures, now) } };
+  return { now, completed: isCompleted, installed: isInstalledHere, read: figures === null || value === null ? null : { value, readings: readingsOf(figures, now) } };
 }
 
 /**
  * Whether `watch`'s fix is on this host. A ticket the board reopened counts only the fixes merged since, and those only once a release other than the one it ran when it first saw them is installed: the
  * first fix's acceptance file is still in the tool folder, so `isInstalled` alone would begin the window before the second fix is released. A backfilled ticket's first window needs no release (its fix was installed long before there was a watch), but once the board has reopened it, its next fix is a new one and is held to the same rule.
- * @param ctx the pool whose tool folder is checked
+ * @param context the pool whose tool folder is checked
  * @param watch the watch whose fix is checked
  * @param held the merge commits the running version holds
  */
-function fixInstalled(ctx: PoolContext, watch: Watch, held: ReadonlySet<string>): boolean {
+function isFixInstalled(context: PoolContext, watch: Watch, held: ReadonlySet<string>): boolean {
   if (watch.origin === "backfill" && watch.reopenedAt === undefined) return true;
-  const toolRoot = toolPinOf(ctx).toolRoot;
-  const merges = fixMerges(ctx, watch);
-  if (watch.reopenedAt === undefined) return isInstalled({ toolRoot, now: ctx.now, merges: () => merges, held }, watch.key);
+  const toolRoot = toolPinOf(context).toolRoot;
+  const merges = fixMerges(context, watch);
+  if (watch.reopenedAt === undefined) return isInstalled({ toolRoot, now: context.now, merges: () => merges, held }, watch.key);
   if (watch.releaseAtFix === undefined) return false;
-  const released = watch.releaseAtFix === null || releaseOf(toolRoot) !== watch.releaseAtFix;
-  return released && isInstalled({ toolRoot, now: ctx.now, merges: () => merges, held }, watch.key);
+  const isReleased = watch.releaseAtFix === null || releaseOf(toolRoot) !== watch.releaseAtFix;
+  return isReleased && isInstalled({ toolRoot, now: context.now, merges: () => merges, held }, watch.key);
 }
 
 /**
  * The merges of `watch`'s ticket that count for its window: after the board's last reopen, only the fixes merged since.
- * @param ctx the pool whose run log holds the merges
+ * @param context the pool whose run log holds the merges
  * @param watch the watch whose ticket's merges are listed
  */
-function fixMerges(ctx: PoolContext, watch: Watch): readonly Merge[] {
-  const merges = mergesIn(ctx.store.get().runLog?.[watch.key]);
+function fixMerges(context: PoolContext, watch: Watch): readonly Merge[] {
+  const merges = mergesIn(context.store.get().runLog?.[watch.key]);
   return watch.reopenedAt === undefined ? merges : merges.filter(({ at }) => at > watch.reopenedAt!);
 }
 
@@ -271,7 +270,7 @@ function releaseOf(toolRoot: string | undefined): string | null {
 
 function releaseInFolder(toolRoot: string): string | null {
   try {
-    const { version } = JSON.parse(readFileSync(join(toolRoot, "package.json"), "utf8")) as { version?: unknown };
+    const { version } = JSON.parse(readFileSync(join(toolRoot, "package.json"), "utf8")) as ParsedPackage;
     return typeof version === "string" ? version : null;
   } catch {
     return null;
@@ -280,44 +279,44 @@ function releaseInFolder(toolRoot: string): string | null {
 
 /**
  * `watch`, whose ticket the tracker has completed, with the release this host runs noted when its close has gone {@link HAND_FIX_AFTER_MS} with no fix merged on its run log: the close is taken for a fix made by hand.
- * @param ctx the pool whose tool folder names the release
+ * @param context the pool whose tool folder names the release
  * @param watch the completed watch
  */
-function notingHandFix(ctx: PoolContext, watch: Watch): Watch {
+function notingHandFix(context: PoolContext, watch: Watch): Watch {
   if (watch.reopenedAt === undefined || watch.releaseAtFix !== undefined) return watch;
-  if (!closedLongEnough(ctx, watch) || fixMerges(ctx, watch).length > 0) return watch;
-  return { ...watch, releaseAtFix: releaseOf(toolPinOf(ctx).toolRoot), closeTakenForFix: true };
+  if (!isClosedLongEnough(context, watch) || fixMerges(context, watch).length > 0) return watch;
+  return { ...watch, releaseAtFix: releaseOf(toolPinOf(context).toolRoot), closeTakenForFix: true };
 }
 
 /**
  * `watch` with the release this host runs noted, the first sweep that sees a fix merged after its reopen. A merge recorded after the close was taken for the fix ({@link notingHandFix}) is the fix: the release is noted
  * again, so a release installed between the two does not begin the window.
- * @param ctx the pool whose tool folder names the release
+ * @param context the pool whose tool folder names the release
  * @param watch the watch the release is noted on
  */
-function notingFixRelease(ctx: PoolContext, watch: Watch): Watch {
-  if (watch.reopenedAt === undefined || fixMerges(ctx, watch).length === 0) return watch;
+function notingFixRelease(context: PoolContext, watch: Watch): Watch {
+  if (watch.reopenedAt === undefined || fixMerges(context, watch).length === 0) return watch;
   if (watch.releaseAtFix !== undefined && watch.closeTakenForFix !== true) return watch;
   const rest = withoutKeys(watch, "closeTakenForFix");
-  return { ...rest, releaseAtFix: releaseOf(toolPinOf(ctx).toolRoot) };
+  return { ...rest, releaseAtFix: releaseOf(toolPinOf(context).toolRoot) };
 }
 
 /**
  * Which of `keys` the tracker has completed, or null when it could not say (a tracker without `stateTypes`, or one that failed).
- * @param ctx the pool whose tracker reads the states
+ * @param context the pool whose tracker reads the states
  * @param keys the keys of the tickets whose states are read
  */
-async function completedAmong(ctx: PoolContext, keys: readonly string[]): Promise<ReadonlyMap<string, boolean> | null> {
+async function completedAmong(context: PoolContext, keys: readonly string[]): Promise<ReadonlyMap<string, boolean> | null> {
   if (keys.length === 0) return new Map();
-  if (ctx.source.stateTypes === undefined) return null;
-  return completedRead(ctx, ctx.source, keys);
+  if (context.source.stateTypes === undefined) return null;
+  return completedRead(context, context.source, keys);
 }
 
-async function completedRead(ctx: PoolContext, source: TicketSource, keys: readonly string[]): Promise<ReadonlyMap<string, boolean> | null> {
+async function completedRead(context: PoolContext, source: TicketSource, keys: readonly string[]): Promise<ReadonlyMap<string, boolean> | null> {
   try {
-    return new Map([...(await within(ctx, "read of the states of the reliability tickets", source.stateTypes!(keys)))].map(([key, type]) => [key, type === "completed"]));
-  } catch (err) {
-    sayOnce("states", `the reliability watches could not read their tickets' states: ${messageOf(err)}`);
+    return new Map([...(await within(context, "read of the states of the reliability tickets", source.stateTypes!(keys)))].map(([key, type]) => [key, type === "completed"]));
+  } catch (error) {
+    sayOnce("states", `the reliability watches could not read their tickets' states: ${messageOf(error)}`);
     return null;
   }
 }
@@ -348,7 +347,7 @@ function enrolled(file: WatchesFile, queue: Queue, now: number): WatchesFile {
 function withTicketsFigure(watch: Watch | undefined, ticket: Ticket): Watch {
   const parsed = figureOfDescription(ticket.description);
   const spec = parsed.kind === "figure" ? parsed.spec : null;
-  const why = parsed.kind === "refused" ? parsed.why : parsed.kind === "none" ? "its Done-when has no `Figure:` line" : undefined;
+  const why = parsed.kind === "refused" ? parsed.why : (parsed.kind === "none" ? "its Done-when has no `Figure:` line" : undefined);
   if (watch === undefined) return newWatch({ key: ticket.key, title: ticket.title, url: ticket.url, origin: "ticket" }, spec, why);
   if (watch.origin === "backfill" || watch.state === "held") return watch;
   const rest = withoutKeys(watch, "why");

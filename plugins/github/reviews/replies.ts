@@ -1,15 +1,15 @@
-import type { RepliesRequest, Reply } from "../../../src/plugins/contracts/code-host.ts";
-import { writtenByNamed } from "../account-match.ts";
+import { isWrittenByNamed } from "../account-match.ts";
 import { pullOf } from "../pulls/pull-feedback.ts";
-import type { PullNode, PullSnapshots } from "../pulls/pull-snapshot.ts";
-
-type Node = { author?: { login?: string; __typename?: string } | null; body?: unknown; url?: unknown; createdAt?: string; submittedAt?: string; state?: string };
+import type { PullAddressParts } from "../index.types.ts";
+import type { PullNode, PullSnapshots } from "../pulls/pull-snapshot.types.ts";
+import type { ReplyNode, ReviewThreadNode } from "./replies.types.ts";
+import type { RepliesRequest, Reply } from "../../../src/plugins/contracts/code-host.types.ts";
 
 /**
  * The text of a node, or null when it has none a reviewer could read: not a string, or only whitespace.
  * @param node the node GitHub answered with, whose body is read
  */
-const textOf = (node: Node): string | null => (typeof node.body === "string" && node.body.trim() !== "" ? node.body.trim() : null);
+const textOf = (node: ReplyNode): string | null => (typeof node.body === "string" && node.body.trim() !== "" ? node.body.trim() : null);
 
 /**
  * THE REPLIES ON THE PULL REQUEST AT `url` that `request` names, oldest first, or null for "could not ask": an address that is not a GitHub pull request, a repository `snapshots` cannot read, and a
@@ -23,7 +23,7 @@ export async function readReplies(url: string, request: RepliesRequest, snapshot
 }
 
 /** The replies on `pull` that `request` names, read from `snapshots`, or null when the read fails or the answer is of an unexpected shape. */
-async function repliesOrNull(pull: { owner: string; repo: string; number: number }, request: RepliesRequest, snapshots: PullSnapshots): Promise<readonly Reply[] | null> {
+async function repliesOrNull(pull: PullAddressParts, request: RepliesRequest, snapshots: PullSnapshots): Promise<readonly Reply[] | null> {
   try {
     return await repliesFromSnapshot(pull, request, snapshots);
   } catch {
@@ -32,21 +32,22 @@ async function repliesOrNull(pull: { owner: string; repo: string; number: number
 }
 
 /** The replies on `pull` that `request` names, read from `snapshots`, or null when the snapshot has no such pull request. THROWS for an answer of an unexpected shape. */
-async function repliesFromSnapshot(pull: { owner: string; repo: string; number: number }, request: RepliesRequest, snapshots: PullSnapshots): Promise<readonly Reply[] | null> {
-  const pr = (await snapshots.pull(`${pull.owner}/${pull.repo}`, pull.number))?.node;
+async function repliesFromSnapshot(pull: PullAddressParts, request: RepliesRequest, snapshots: PullSnapshots): Promise<readonly Reply[] | null> {
+  const found = await snapshots.pull(`${pull.owner}/${pull.repo}`, pull.number);
+  const pr = found?.node;
   if (pr === undefined) return null;
-  return candidatesOf(pr).filter(([node]) => writtenByNamed(node, request.authors))
+  return candidatesOf(pr).filter(([node]) => isWrittenByNamed(node, request.authors))
     .flatMap(([node, at]) => replyOf(node, at) ?? [])
     .filter((reply) => reply.at > request.since)
-    .sort((a, b) => a.at - b.at);
+    .toSorted((a, b) => a.at - b.at);
 }
 
 /** Every node of `pr` a reply could be: its commented reviews, its conversation comments and the comments of its review threads, each with the time it was posted. */
-function candidatesOf(pr: PullNode): [Node, string | undefined][] {
-  const threaded: Node[] = (pr.reviewThreads?.nodes ?? []).flatMap((thread: { comments?: { nodes?: Node[] } }) => thread.comments?.nodes ?? []);
+function candidatesOf(pr: PullNode): [ReplyNode, string | undefined][] {
+  const threaded: ReplyNode[] = (pr.reviewThreads?.nodes ?? []).flatMap((thread: ReviewThreadNode) => thread.comments?.nodes ?? []);
   return [
-    ...(pr.reviews?.nodes ?? []).filter((review: Node) => review.state === "COMMENTED").map((review: Node): [Node, string | undefined] => [review, review.submittedAt]),
-    ...[...(pr.comments?.nodes ?? []), ...threaded].map((node: Node): [Node, string | undefined] => [node, node.createdAt]),
+    ...(pr.reviews?.nodes ?? []).filter((review: ReplyNode) => review.state === "COMMENTED").map((review: ReplyNode): [ReplyNode, string | undefined] => [review, review.submittedAt]),
+    ...[...(pr.comments?.nodes ?? []), ...threaded].map((node: ReplyNode): [ReplyNode, string | undefined] => [node, node.createdAt]),
   ];
 }
 
@@ -55,10 +56,10 @@ function candidatesOf(pr: PullNode): [Node, string | undefined][] {
  * @param node one node of GitHub's answer
  * @param at when the node was posted, as GitHub spells it, or none
  */
-function replyOf(node: Node, at: string | undefined): Reply | null {
-  const posted = Date.parse(at ?? "");
+function replyOf(node: ReplyNode, at = ""): Reply | null {
+  const posted = Date.parse(at);
   const author = node.author?.login;
   const text = textOf(node);
-  if (Number.isNaN(posted) || typeof author !== "string" || typeof node.url !== "string") return null;
+  if (typeof author !== "string" || typeof node.url !== "string" || Number.isNaN(posted)) return null;
   return text === null ? null : { author, at: posted, url: node.url, text };
 }

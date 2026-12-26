@@ -6,13 +6,19 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname } from "node:path";
 import { RESTART_STATE_FILE, RESTART_RESEND_WINDOW_MS, readJsonObject, INTERRUPTED_TEXT, INTERRUPTED_SETTLE_MS, THRASH_TEXT } from "../../claim-stall/stall-causes-and-claim-readings.ts";
-import { readHerdrRestart, paneInterrupted, paneThrashed, killedDeliveries, writeJsonObject } from "../../claims/claim-stall.ts";
+import { readHerdrRestart, isPaneInterrupted, isPaneThrashed, killedDeliveries, writeJsonObject } from "../../claims/claim-stall.ts";
 import { firstLine, herdrAgentName } from "../../agents/herdr-agents.ts";
 import { SESSION_ID, WAKEABLE, paneReader, transcriptOf } from "../exit-and-limits.ts";
 import { VOIDED, declaresDecision, deliveredId, handoffQueuePath, queueHandoff } from "../seat-reset.ts";
 import { readLedgerDeliveries, readTextOrNull } from "../merge-queue-wait.ts";
 import { WAKE_TTL_MS } from "../session-endings.ts";
 import { defaultRun } from "../../reviewer/reviewer-gate-sync.ts";
+import type { LiveAgent } from "../index.types.ts";
+import type {
+  SessionAt, ActOnKilledInput, ActOnKilledWorkInput, ArgumentAsk, AssistantTimestampsOptions, CollectDeliveryInput, DeliveredHandoff, KilledOfInput,
+  MovedTest, Pauses, PausesInput, RecoverableWork, RecoverableWorkInput, RecoverInterruptedWorkInput, RecoverOnceInput, RequeueInput,
+  SessionOrderInput, TimestampsOf, TranscriptTimesInput, VoidCauseInput, WakeableInput,
+} from "./interrupted-work-recovery.types.ts";
 
 /**
  * How old a restart may be and still be an outage to recover from. NOT MEASURED, and said so: a day is long enough that a tick which was
@@ -29,7 +35,7 @@ export const RESTART_ACT_HORIZON_MS = 24 * 60 * 60 * 1000;
  * @param agents the workspace's agents, by label and status
  * @param ledgerPath the delivery ledger
  */
-export function recoverNow(agents: { label: string; status: string; }[], ledgerPath: string) {
+export function recoverNow(agents: LiveAgent[], ledgerPath: string) {
   const timestamps = memoisedByArgument((label: string) => assistantTimestamps(label));
   const lastActive = (label: string) => {
     const times = timestamps(label);
@@ -62,32 +68,29 @@ export function recoverNow(agents: { label: string; status: string; }[], ledgerP
  * @returns what was done, one line each
  */
 export function recoverInterruptedWork({ agents, ledgerPath, now = Date.now(), restartAt, run = defaultRun,
-  log = (line) => { process.stderr.write(line); }, moved, lastActive }: {
-        agents: { label: string; status: string; }[]; ledgerPath: string; now?: number; restartAt: number | null;
-        run?: (args: string[]) => string; log?: (line: string) => void; moved: (label: string, from: number, to: number) => boolean; lastActive: (label: string) => number | null;
-    }): string[] {
+  log = (line) => { process.stderr.write(line); }, moved, lastActive }: RecoverInterruptedWorkInput): string[] {
   try {
     return recoverOnce({ agents, ledgerPath, now, restartAt, run, log, moved, lastActive });
-  } catch (err) {
-    log(`recovery FAILED (${firstLine(err)}): no killed delivery was re-sent and no pane was resumed this tick.\n`);
+  } catch (error) {
+    log(`recovery FAILED (${firstLine(error)}): no killed delivery was re-sent and no pane was resumed this tick.\n`);
     return [];
   }
 }
 
-function recoverOnce({ agents, ledgerPath, now, restartAt, run, log, moved, lastActive }: { agents: { label: string; status: string; }[]; ledgerPath: string; now: number; restartAt: number | null; run: (args: string[]) => string; log: (line: string) => void; moved: (label: string, from: number, to: number) => boolean; lastActive: (label: string) => number | null; }): string[] {
+function recoverOnce({ agents, ledgerPath, now, restartAt, run, log, moved, lastActive }: RecoverOnceInput): string[] {
   const statePath = `${dirname(ledgerPath)}/${RESTART_STATE_FILE}`;
   const state = readJsonObject(statePath);
   const queuePath = handoffQueuePath(ledgerPath);
   const found = recoverableWork({ now, agents, actedRestart: state.restartAt ?? null, restartAt, moved, lastActive,
     paneText: paneReader(run), resentAt: state.resent ?? {}, deliveries: () => deliveriesOf(ledgerPath, queuePath) });
-  if (nothingFound(found)) return [];
+  if (isNothingFound(found)) return [];
   const lines = actOnKilledWork({ found, now, ledgerPath, queuePath });
   writeJsonObject(statePath, { restartAt: found.restartActed ?? state.restartAt ?? null, resent: resentAfter(state.resent ?? {}, found, now) });
   for (const line of lines) log(`${line}\n`);
   return lines;
 }
 
-function nothingFound(found: ReturnType<typeof recoverableWork>): boolean {
+function isNothingFound(found: ReturnType<typeof recoverableWork>): boolean {
   return found.killed.length === 0 && found.interrupted.length === 0 && found.thrashed.length === 0 && found.restartActed === null;
 }
 
@@ -113,36 +116,33 @@ function nothingFound(found: ReturnType<typeof recoverableWork>): boolean {
  * @param given.moved whether a session moved between two instants
  * @param given.resentAt when each session was last re-sent to, in ms
  */
-export function recoverableWork<D extends { session: string, at: number }>({ now, restartAt, actedRestart, agents, paneText, lastActive, deliveries, moved, resentAt }: {
-        now: number; restartAt: number | null; actedRestart: number | null; agents: { label: string; status: string; }[];
-        paneText: (label: string) => string | null; lastActive: (label: string) => number | null; deliveries: () => D[];
-        moved: (session: string, from: number, to: number) => boolean; resentAt: Record<string, number>;
-    }): { interrupted: string[]; thrashed: string[]; killed: D[]; restartActed: number | null; } {
-  const recent = restartAt !== null && restartAt > (actedRestart ?? 0) && now - restartAt <= RESTART_ACT_HORIZON_MS;
+// eslint-disable-next-line unicorn/prefer-default-parameters -- the restart acted on is null when none was, and a default would only cover undefined, so the fallback stays
+export function recoverableWork<D extends SessionAt>({ now, restartAt, actedRestart, agents, paneText, lastActive, deliveries, moved, resentAt }: RecoverableWorkInput<D>): RecoverableWork<D> {
+  const isRecent = restartAt !== null && restartAt > (actedRestart ?? 0) && now - restartAt <= RESTART_ACT_HORIZON_MS;
   const { interrupted, thrashed } = pausesOf({ agents, now, resentAt, lastActive, paneText });
-  if (!recent && interrupted.length === 0 && thrashed.length === 0) return { interrupted, thrashed, killed: [], restartActed: null };
-  const killed = killedOf({ recent, restartAt, interrupted, deliveries, moved, now });
-  return { interrupted, thrashed, killed, restartActed: recent ? restartAt : null };
+  if (!isRecent && interrupted.length === 0 && thrashed.length === 0) return { interrupted, thrashed, killed: [], restartActed: null };
+  const killed = killedOf({ recent: isRecent, restartAt, interrupted, deliveries, moved, now });
+  return { interrupted, thrashed, killed, restartActed: isRecent ? restartAt : null };
 }
 
-function pausesOf({ agents, now, resentAt, lastActive, paneText }: { agents: { label: string; status: string; }[]; now: number; resentAt: Record<string, number>; lastActive: (label: string) => number | null; paneText: (label: string) => string | null; }): { interrupted: string[]; thrashed: string[]; } {
+function pausesOf({ agents, now, resentAt, lastActive, paneText }: PausesInput): Pauses {
   const wakeable = wakeableSessions({ agents, now, resentAt, lastActive });
   const texts = new Map(wakeable.map((a) => ([a.label, paneText(a.label)] as [string, string | null])));
-  const interrupted = wakeable.filter((a) => paneInterrupted(texts.get(a.label))).map((a) => a.label);
-  const thrashed = wakeable.filter((a) => paneThrashed(texts.get(a.label))).map((a) => a.label);
+  const interrupted = wakeable.filter((a) => isPaneInterrupted(texts.get(a.label))).map((a) => a.label);
+  const thrashed = wakeable.filter((a) => isPaneThrashed(texts.get(a.label))).map((a) => a.label);
   return { interrupted, thrashed };
 }
 
-function wakeableSessions({ agents, now, resentAt, lastActive }: { agents: { label: string; status: string; }[]; now: number; resentAt: Record<string, number>; lastActive: (label: string) => number | null; }): { label: string; status: string; }[] {
-  const quiet = (session: string) => now - (resentAt[session] ?? -Infinity) < WAKE_TTL_MS;
+function wakeableSessions({ agents, now, resentAt, lastActive }: WakeableInput): LiveAgent[] {
+  const isQuiet = (session: string) => now - (resentAt[session] ?? -Infinity) < WAKE_TTL_MS;
   const settled = (label: string) => {
     const at = lastActive(label);
     return at !== null && now - at >= INTERRUPTED_SETTLE_MS;
   };
-  return agents.filter((a) => WAKEABLE.includes(a.status) && !quiet(a.label) && settled(a.label));
+  return agents.filter((a) => WAKEABLE.includes(a.status) && !isQuiet(a.label) && settled(a.label));
 }
 
-function killedOf<D extends { session: string, at: number }>({ recent, restartAt, interrupted, deliveries, moved, now }: { recent: boolean; restartAt: number | null; interrupted: string[]; deliveries: () => D[]; moved: (session: string, from: number, to: number) => boolean; now: number; }): D[] {
+function killedOf<D extends SessionAt>({ recent, restartAt, interrupted, deliveries, moved, now }: KilledOfInput<D>): D[] {
   const all = deliveries();
   const byRestart = recent ? killedDeliveries({ deliveries: all, at: (restartAt as number), until: now, moved }) : [];
   const byPane = killedDeliveries({ deliveries: all.filter((d) => interrupted.includes(d.session)), at: now, moved });
@@ -155,7 +155,7 @@ function killedOf<D extends { session: string, at: number }>({ recent, restartAt
  * something small is left alone. `true` for anything unestablishable: absence of evidence is not evidence a delivery was killed.
  * @param timestamps asked once per session by the caller (`assistantTimestamps`, memoised)
  */
-export function sessionMoved(timestamps: (label: string) => number[] | null): (label: string, from: number, to: number) => boolean {
+export function sessionMoved(timestamps: TimestampsOf): MovedTest {
   return (label, from, to) => {
     const times = timestamps(label);
     return times === null || times.some((at) => at > from && at < to);
@@ -172,7 +172,7 @@ export function sessionMoved(timestamps: (label: string) => number[] | null): (l
  * @param given.home the home directory the transcript is found under
  * @param given.read the file reader for the transcript
  */
-export function assistantTimestamps(label: string, { run = defaultRun, home = homedir(), read = readFileSync }: { run?: (args: string[]) => string; home?: string; read?: typeof readFileSync; } = {}): number[] | null {
+export function assistantTimestamps(label: string, { run = defaultRun, home = homedir(), read = readFileSync }: AssistantTimestampsOptions = {}): number[] | null {
   try {
     return transcriptTimesOf({ label, run, home, read });
   } catch {
@@ -180,8 +180,9 @@ export function assistantTimestamps(label: string, { run = defaultRun, home = ho
   }
 }
 
-function transcriptTimesOf({ label, run, home, read }: { label: string; run: (args: string[]) => string; home: string; read: typeof readFileSync; }): number[] | null {
-  const id = String(JSON.parse(run(["--session", "org", "agent", "get", herdrAgentName(label)]))?.result?.agent?.agent_session?.value ?? "");
+function transcriptTimesOf({ label, run, home, read }: TranscriptTimesInput): number[] | null {
+  const agentName = herdrAgentName(label);
+  const id = String(JSON.parse(run(["--session", "org", "agent", "get", agentName]))?.result?.agent?.agent_session?.value ?? "");
   const path = SESSION_ID.test(id) ? transcriptOf(id, home) : null;
   return path === null ? null : assistantTimesIn(String(read(path, "utf8")));
 }
@@ -223,24 +224,23 @@ function deliveriesOf(ledgerPath: string, queuePath: string) {
  * @param path the handoff queue file
  * @param read the file reader, `readFileSync` unless given
  */
-export function readDeliveredHandoffs(path: string, read: typeof readFileSync = readFileSync): { id: string; session: string; prompt: string; decision: boolean; at: number; }[] {
+export function readDeliveredHandoffs(path: string, read: typeof readFileSync = readFileSync): DeliveredHandoff[] {
   const raw = readTextOrNull(path, read);
   if (raw === null) return [];
   const latest: Map<string, any> = new Map();
-  const delivered: { id: string; session: string; prompt: string; decision: boolean; at: number; }[] = [];
+  const delivered: DeliveredHandoff[] = [];
   for (const line of raw.split("\n")) collectDelivery({ line, latest, delivered });
   return delivered;
 }
 
-function collectDelivery({ line, latest, delivered }: { line: string; latest: Map<string, any>; delivered: { id: string; session: string; prompt: string; decision: boolean; at: number; }[]; }): void {
+function collectDelivery({ line, latest, delivered }: CollectDeliveryInput): void {
   if (line.trim() === "") return;
   const entry = JSON.parse(line);
   const id = deliveredId(entry);
   if (id === null && typeof entry.id === "string") latest.set(entry.id, entry);
-  if (id !== null && latest.has(id)) {
-    const text = latest.get(id);
-    delivered.push({ id, session: text.session, prompt: text.prompt, decision: declaresDecision(text), at: Number(entry.at) });
-  }
+  if (id === null || !latest.has(id)) return;
+  const text = latest.get(id);
+  delivered.push({ id, session: text.session, prompt: text.prompt, decision: declaresDecision(text), at: Number(entry.at) });
 }
 
 /**
@@ -261,7 +261,7 @@ function resentAfter(before: Record<string, number>, found: ReturnType<typeof re
  * A function asked once per argument for the length of a tick.
  * @param ask the function to remember the answers of
  */
-function memoisedByArgument<A, R>(ask: (a: A) => R): (a: A) => R {
+function memoisedByArgument<A, R>(ask: ArgumentAsk<A, R>): ArgumentAsk<A, R> {
   const answers: Map<A, R> = new Map();
   return (argument) => {
     if (!answers.has(argument)) answers.set(argument, ask(argument));
@@ -269,7 +269,7 @@ function memoisedByArgument<A, R>(ask: (a: A) => R): (a: A) => R {
   };
 }
 
-const systemctlShow = (args: string[]) => execFileSync("systemctl", args, { encoding: "utf8", timeout: 10_000 });
+const systemctlShow = (arguments_: string[]) => execFileSync("systemctl", arguments_, { encoding: "utf8", timeout: 10_000 });
 
 /**
  * Perform what {@link recoverableWork} found: a VOIDED line per cause delivery, a fresh queue line per authored one.
@@ -279,33 +279,33 @@ const systemctlShow = (args: string[]) => execFileSync("systemctl", args, { enco
  * @param given.ledgerPath the delivery ledger
  * @param given.queuePath the handoff queue
  */
-function actOnKilledWork({ found, now, ledgerPath, queuePath }: { found: ReturnType<typeof recoverableWork>; now: number; ledgerPath: string; queuePath: string; }): string[] {
+function actOnKilledWork({ found, now, ledgerPath, queuePath }: ActOnKilledWorkInput): string[] {
   const lines = (found.killed as any[]).map((killed) => actOnKilled({ killed, now, ledgerPath, queuePath }));
   for (const label of found.interrupted) lines.push(resumeInterrupted({ label, now, queuePath }));
   for (const label of found.thrashed) lines.push(escalateThrashed({ label, now, queuePath }));
   return lines;
 }
 
-function actOnKilled({ killed, now, ledgerPath, queuePath }: { killed: { kind: string; key: string; session: string; at: number; id: string; prompt: string; decision: boolean; }; now: number; ledgerPath: string; queuePath: string; }): string {
+function actOnKilled({ killed, now, ledgerPath, queuePath }: ActOnKilledInput): string {
   return killed.kind === "cause" ? voidCauseDelivery({ killed, now, ledgerPath }) : requeueDelivery({ killed, now, queuePath });
 }
 
-function voidCauseDelivery({ killed, now, ledgerPath }: { killed: { key: string; session: string; at: number; }; now: number; ledgerPath: string; }): string {
+function voidCauseDelivery({ killed, now, ledgerPath }: VoidCauseInput): string {
   writeFileSync(ledgerPath, `${now}\t${VOIDED}\t${killed.key}\t${killed.at}\n`, { flag: "a" });
   return `RE-SENDING ${killed.key} to ${killed.session}: delivered ${new Date(killed.at).toISOString()} and the target made no move before the interruption (VOIDED on the ledger)`;
 }
 
-function requeueDelivery({ killed, now, queuePath }: { killed: { id: string; session: string; prompt: string; decision: boolean; at: number; }; now: number; queuePath: string; }): string {
+function requeueDelivery({ killed, now, queuePath }: RequeueInput): string {
   queueHandoff(queuePath, { session: killed.session, prompt: killed.prompt, decision: killed.decision, now, resume: true });
   return `RE-QUEUED ${killed.id} for ${killed.session}: delivered ${new Date(killed.at).toISOString()} and the target made no move before the interruption`;
 }
 
-function resumeInterrupted({ label, now, queuePath }: { label: string; now: number; queuePath: string; }): string {
+function resumeInterrupted({ label, now, queuePath }: SessionOrderInput): string {
   queueHandoff(queuePath, { session: label, prompt: resumePrompt(), now, resume: true });
   return `RESUMING ${label}: its pane's last line reads Interrupted`;
 }
 
-function escalateThrashed({ label, now, queuePath }: { label: string; now: number; queuePath: string; }): string {
+function escalateThrashed({ label, now, queuePath }: SessionOrderInput): string {
   queueHandoff(queuePath, { session: "product-manager", prompt: thrashEscalationPrompt(label), now });
   return `ESCALATING ${label} to product-manager: its last turn ended in the autocompact thrash guard`;
 }

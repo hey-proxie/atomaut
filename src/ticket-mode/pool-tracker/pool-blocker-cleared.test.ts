@@ -12,7 +12,7 @@ test("A11-258: a needs-human run whose pull request merged with Partial is relea
   parkedNeedsHuman(made);
   assert.equal(runStatus(run(made)), "needs-you", "the incident: a merged pull request, and the card still asks");
   const lines = await logged(() => made.pool.refreshTracker());
-  assert.deepEqual(closed(made).map((args) => args.at(-1)), ["w1"], "its workspace was closed, once");
+  assert.deepEqual(closed(made).map((commandArguments) => commandArguments.at(-1)), ["w1"], "its workspace was closed, once");
   assert.ok(lines.some((line) => line.includes("NBF-1: the blocker cleared: a11ign/agent-org #1885 merged; its workspace was closed")), lines.join(""));
   const queued = run(made);
   assert.deepEqual([queued.phase, queued.workspace, queued.steps], ["queued", undefined, [{ step: 1, of: 2, prs: [PR], cleared: true }]], "step 2 stands in the old run's place");
@@ -24,7 +24,7 @@ test("A11-258: a needs-human run whose pull request merged with Closes is releas
   const made = world();
   parkedNeedsHuman(made, { body: "Closes NBF-1" });
   await made.pool.refreshTracker();
-  assert.deepEqual(closed(made).map((args) => args.at(-1)), ["w1"], "its workspace was closed");
+  assert.deepEqual(closed(made).map((commandArguments) => commandArguments.at(-1)), ["w1"], "its workspace was closed");
   assert.equal(made.tracker.ticketOf("NBF-1")?.statusType, "completed", "the ticket was completed through the tracker");
   const done = run(made);
   assert.deepEqual([done.phase, done.workspace, done.closedByBoard, runStatus(done)], ["finished", undefined, true, "completed"]);
@@ -37,9 +37,9 @@ test("A11-274: a parked run that stopped without an outcome is released once its
   parkedNeedsHuman(made);
   made.store.set({ ...made.store.get(), entries: [{ ...run(made), outcome: { kind: "no-outcome" } }] });
   const lines = await logged(() => made.pool.refreshTracker());
-  assert.deepEqual(closed(made).map((args) => args.at(-1)), ["w1"], "its workspace was closed, once");
+  assert.deepEqual(closed(made).map((commandArguments) => commandArguments.at(-1)), ["w1"], "its workspace was closed, once");
   assert.ok(lines.some((line) => line.includes("NBF-1: a11ign/agent-org #1885 merged; its workspace was closed")), lines.join(""));
-  assert.ok(!lines.some((line) => line.includes("blocker cleared")), lines.join(""));
+  assert.ok(lines.every((line) => !line.includes("blocker cleared")), lines.join(""));
   const queued = run(made);
   assert.deepEqual([queued.phase, queued.workspace, queued.steps?.map(({ step, of }) => `${step} of ${of}`)], ["queued", undefined, ["1 of 2"]], "step 2 stands in the old run's place");
   assert.doesNotMatch(reasonOf(queued).line ?? "", /blocker cleared/);
@@ -91,7 +91,7 @@ test("A11-258: a cancelled ticket's parked needs-human run, whose merged bodies 
   parkedNeedsHuman(made, { body: "Closes NBF-1" });
   made.store.set({ ...made.store.get(), entries: [{ ...run(made), declared: { kind: "closes", urls: [PR] } }] });
   await made.pool.refreshTracker();
-  assert.deepEqual([closed(made).map((args) => args.at(-1)), run(made).workspace, runStatus(run(made)), made.tracker.ticketOf("NBF-1")?.statusType], [["w1"], undefined, "cancelled", "canceled"]);
+  assert.deepEqual([closed(made).map((commandArguments) => commandArguments.at(-1)), run(made).workspace, runStatus(run(made)), made.tracker.ticketOf("NBF-1")?.statusType], [["w1"], undefined, "cancelled", "canceled"]);
   assert.equal(reasonOf(run(made)).line, QUESTION);
 });
 

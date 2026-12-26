@@ -1,3 +1,4 @@
+import type { Size, CaptureHostOptions, HostPorts } from "./capture.types.ts";
 // @ts-check
 /**
  * Nothing is started or written here: `capture-command.ts` does that, and calls these to decide what it does.
@@ -5,10 +6,6 @@
 
 /** The size a capture is taken at when `--size` is not given: the size the worker brief asks for. */
 export const DEFAULT_SIZE = "1280x800";
-
-/** A capture's width and height in CSS pixels, both whole and at least 1. */
-export type Size = Readonly<{ width: number; height: number }>;
-
 /** Why a capture was refused, named, so the person sees what to change and nothing started. */
 export class CaptureRefusal extends Error {}
 
@@ -49,7 +46,7 @@ export function captureName(route: string, size: Size): string {
  * @param route the board route
  */
 export function routeSlug(route: string): string {
-  return route.replace(/^\/+|\/+$/g, "").replace(/[^A-Za-z0-9]+/g, "-") || "board";
+  return route.replaceAll(/^\/+|\/+$/g, "").replaceAll(/[^A-Za-z0-9]+/g, "-") || "board";
 }
 
 /**
@@ -92,9 +89,7 @@ export const READY_SELECTOR = "main .shell-page h1";
  * @param given.uiPort the board's port
  * @param given.keyPath the file the tracker's key is read from
  */
-export function captureHost({ checkout, stateDir, binDir, port, uiPort, keyPath }: Readonly<{
-  checkout: string; stateDir: string; binDir: string; port: number; uiPort: number; keyPath: string;
-}>): Record<string, unknown> {
+export function captureHost({ checkout, stateDir, binDir, port, uiPort, keyPath }: Readonly<CaptureHostOptions>): Record<string, unknown> {
   return {
     schema: 1,
     binDir,
@@ -104,7 +99,7 @@ export function captureHost({ checkout, stateDir, binDir, port, uiPort, keyPath 
   };
 }
 
-function hostTickets({ port, uiPort, keyPath }: Readonly<{ port: number; uiPort: number; keyPath: string }>): Record<string, unknown> {
+function hostTickets({ port, uiPort, keyPath }: Readonly<HostPorts>): Record<string, unknown> {
   return {
     providers: {
       exposure: { provider: "local", port, uiPort },
@@ -130,8 +125,7 @@ export const HERDR_STUB = [
  */
 export function pngSize(bytes: Uint8Array): Size | null {
   const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-  if (bytes.length < 24 || signature.some((byte, index) => bytes[index] !== byte)) return null;
-  if (String.fromCodePoint(...bytes.subarray(12, 16)) !== "IHDR") return null;
+  if (bytes.length < 24 || signature.some((byte, index) => bytes[index] !== byte) || (String.fromCodePoint(...bytes.subarray(12, 16)) !== "IHDR")) return null;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   return { width: view.getUint32(16), height: view.getUint32(20) };
 }

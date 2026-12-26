@@ -7,9 +7,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDirForFile } from "./../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "./../lib/temporary-fixture.ts";
 
-const SETUP = tmpDirForFile("github-identity-declaration-setup-");
+const SETUP = temporaryDirectoryForFile("github-identity-declaration-setup-");
 writeFileSync(join(SETUP, "host.json"), JSON.stringify({ projects: [{ id: "p", checkout: SETUP }], primary: "p" }));
 process.env.ATOMAUT_HOST ??= join(SETUP, "host.json");
 const { GITHUB_ROLES, HostConfigRefusal, parseHostConfig, roleIdentity } = await import("../host/host-config.ts");
@@ -27,6 +27,7 @@ const refusalField = (extra: Record<string, unknown>) => {
   } catch (error) { return error instanceof HostConfigRefusal ? error.field : `not a refusal: ${error}`; }
 };
 const SCHEDULER_APP = { mode: "github-apps", appId: "123456", keyPath: "/home/h/.config/agent-org/apps/a11ign-scheduler.pem" };
+const role = (value: unknown, name = "scheduler") => ({ github: { identity: { [name]: value } } });
 
 test("#4900: a host that says nothing about `github` is `user-accounts` for every role, and an app on one role leaves the others there", () => {
   const roles = GITHUB_ROLES;
@@ -43,7 +44,6 @@ test("#4900: an app id written as the integer a hand-written file holds is read 
 });
 
 test("#4900: the declaration is refused by FIELD NAME: a role that is not one, a missing id or key, a relative key, a half-flipped role", () => {
-  const role = (value: unknown, name = "scheduler") => ({ github: { identity: { [name]: value } } });
   assert.equal(refusalField(role(SCHEDULER_APP, "worker")), "github.identity.worker", "a typo would leave a role on the shared account looking migrated");
   assert.equal(refusalField(role({ mode: "github-app" })), "github.identity.scheduler.mode");
   assert.equal(refusalField(role({ mode: "github-apps", keyPath: SCHEDULER_APP.keyPath })), "github.identity.scheduler.appId");

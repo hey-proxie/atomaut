@@ -11,14 +11,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fixtureGit } from "../lib/git-fixture.ts";
 import { memoryClaimGit } from "./claim-git-memory.test.support.ts";
+import type { Asked, GitFailure, Git, Step } from "./claim-git-history.e2e.types.ts";
 
-const SCRATCH = realpathSync(mkdtempSync(join(tmpdir(), "claim-git-history-")));
+const TEMP = tmpdir();
+const SCRATCH = realpathSync(mkdtempSync(join(TEMP, "claim-git-history-")));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
-
-type Git = (cwd: string, ...args: string[]) => string;
-
-/** A step is a command asked in the clone, or a file written in it. `OTHER` is a commit pushed to origin's `main` from elsewhere. */
-type Step = string[] | { write: string; text: string };
 
 const STEPS: Step[] = [
   ["checkout", "-q", "-b", "side"], { write: "f.txt", text: "side\n" }, ["add", "f.txt"], ["commit", "-q", "-m", "side"],
@@ -52,50 +49,48 @@ const STEPS: Step[] = [
   ["fetch", "--quiet", "origin"],
 ];
 
-type Asked = { git: Git; dir: string; named: (sha: string) => string };
-
 /** Of these only success is compared: git says them to a person. */
 const TALKS = new Set(["merge", "worktree", "checkout", "commit", "reset"]);
 
-function answersOf(git: Git, dir: string): string[] {
+function answersOf(git: Git, directory: string): string[] {
   const names = new Map<string, string>();
   const named = (sha: string) => names.get(sha) ?? names.set(sha, `commit-${names.size}`).get(sha)!;
-  return STEPS.map((step) => answerOf({ git, dir, named }, step));
+  return STEPS.map((step) => answerOf({ git, directory, named }, step));
 }
 
-function answerOf({ git, dir, named }: Asked, step: Step): string {
-  if (!Array.isArray(step)) return (writeFileSync(join(dir, step.write), step.text), "");
-  return saidBy({ git, dir, named }, step);
+function answerOf({ git, directory, named }: Asked, step: Step): string {
+  if (!Array.isArray(step)) return (writeFileSync(join(directory, step.write), step.text), "");
+  return saidBy({ git, directory, named }, step);
 }
 
-function saidBy({ git, dir, named }: Asked, step: string[]): string {
+function saidBy({ git, directory, named }: Asked, step: string[]): string {
   try {
-    const out = git(dir, ...step).trim();
-    return TALKS.has(step[0]!) ? "" : out.replace(/\b[0-9a-f]{40}\b/g, named);
+    const out = git(directory, ...step).trim();
+    return TALKS.has(step[0]!) ? "" : out.replaceAll(/\b[0-9a-f]{40}\b/g, (sha) => named(sha));
   } catch (error) {
-    return `exit ${(error as { status?: number }).status}`;
+    return `exit ${(error as GitFailure).status}`;
   }
 }
 
-function realClone(dir: string): void {
-  const origin = `${dir}-origin.git`;
+function realClone(directory: string): void {
+  const origin = `${directory}-origin.git`;
   fixtureGit(SCRATCH, "init", "--quiet", "--bare", "--initial-branch=main", origin);
-  fixtureGit(SCRATCH, "clone", "--quiet", origin, dir);
-  writeFileSync(join(dir, "f.txt"), "one\n");
-  fixtureGit(dir, "add", "f.txt");
-  fixtureGit(dir, "commit", "--quiet", "-m", "one");
-  fixtureGit(dir, "push", "--quiet", "origin", "main");
+  fixtureGit(SCRATCH, "clone", "--quiet", origin, directory);
+  writeFileSync(join(directory, "f.txt"), "one\n");
+  fixtureGit(directory, "add", "f.txt");
+  fixtureGit(directory, "commit", "--quiet", "-m", "one");
+  fixtureGit(directory, "push", "--quiet", "origin", "main");
 }
 
 test("the in-memory git answers every command of a merge and a carry as git does", () => {
-  const realDir = join(SCRATCH, "real", "checkout");
-  const memoryDir = join(SCRATCH, "memory", "checkout");
+  const realDirectory = join(SCRATCH, "real", "checkout");
+  const memoryDirectory = join(SCRATCH, "memory", "checkout");
   mkdirSync(join(SCRATCH, "real"));
-  realClone(realDir);
+  realClone(realDirectory);
   const memory = memoryClaimGit();
-  memory.clone(memoryDir, { "f.txt": "one\n" });
+  memory.clone(memoryDirectory, { "f.txt": "one\n" });
 
-  const want = answersOf(fixtureGit as Git, realDir);
-  const got = answersOf(memory.git, memoryDir);
+  const want = answersOf(fixtureGit as Git, realDirectory);
+  const got = answersOf(memory.git, memoryDirectory);
   for (const [index, step] of STEPS.entries()) assert.equal(got[index], want[index], `${index} ${JSON.stringify(step)}`);
 });

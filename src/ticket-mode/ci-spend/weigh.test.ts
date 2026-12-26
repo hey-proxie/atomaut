@@ -4,11 +4,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
 import { minutesOf, osOf, runsSince, spendByHead, totalsOf, weightOf } from "./weigh.ts";
+import type { RunFields } from "./weigh.types.ts";
 
 const STARTED_AT = "2026-10-25T10:00:00Z";
 /** A job that started at 10:00:00 and ran for `seconds` on a runner with `labels`; null for one still going. */
 const job = (labels: string[], seconds: number | null) => ({ labels, startedAt: STARTED_AT, completedAt: seconds === null ? null : new Date(Date.parse(STARTED_AT) + seconds * 1000).toISOString() });
-const run = (id: number, headSha: string, { jobs, ...over }: { jobs: BranchCiRun["jobs"] } & Partial<BranchCiRun>): BranchCiRun => ({ id, headSha, createdAt: STARTED_AT, status: "completed", jobs, ...over });
+const run = (id: number, headSha: string, { jobs, ...over }: RunFields): BranchCiRun => ({ id, headSha, createdAt: STARTED_AT, status: "completed", jobs, ...over });
 
 test("A11-261: a job's weight comes from its runner's labels: macOS ten, Windows two, other hosted one, self-hosted none", () => {
   assert.deepEqual([["macos-14"], ["macos-latest"], ["macOS-13-xlarge"]].map(weightOf), [10, 10, 10]);

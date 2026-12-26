@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync, symlinkSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { presentScopes } from "../worktree/worktree-scopes.ts";
 import { asProgram, inProcess } from "../lib/in-process-command.test.support.ts";
 import { main } from "../worktree/worktree-owner.ts";
@@ -19,7 +19,8 @@ afterEach(() => {
  * @returns the paths; `afterEach` removes the base
  */
 function consumerTrees() {
-  const base = realpathSync(mkdtempSync(join(tmpdir(), "owner-scope-")));
+  const created = mkdtempSync(join(tmpdir(), "owner-scope-"));
+  const base = realpathSync(created);
   scratch.push(base);
   const primary = join(base, "primary", "packages", "agent-org");
   const tree = join(base, "wt");
@@ -31,7 +32,7 @@ function consumerTrees() {
 test("HEY-212 presentScopes: every @ dir without a root scope, .pnpm skipped, @hey-proxie when none", () => {
   const { tree } = consumerTrees();
   assert.deepEqual(presentScopes(tree), ["@hey-proxie"]);
-  for (const dir of [".pnpm", ".bin", "left-pad", "@b", "@a"]) mkdirSync(join(tree, "node_modules", dir), { recursive: true });
+  for (const directory of [".pnpm", ".bin", "left-pad", "@b", "@a"]) mkdirSync(join(tree, "node_modules", directory), { recursive: true });
   assert.deepEqual(presentScopes(tree), ["@a", "@b"]);
 });
 
@@ -68,7 +69,7 @@ function link(tree: string, packageName: string, target: string) {
  */
 async function whose(tree: string) {
   const command = asProgram(new URL("../worktree/worktree-owner.ts", import.meta.url), [tree], () => main());
-  const result = await inProcess(command, { ...sandboxGitEnv(), A11Y_SESSION: "worker-capture" });
+  const result = await inProcess(command, { ...sandboxGitEnvironment(), A11Y_SESSION: "worker-capture" });
   return { status: result.status, out: result.stdout, err: result.stderr, lines: result.stdout.split("\n").filter((line) => line.includes("resolve")) };
 }
 
@@ -96,7 +97,8 @@ test("HEY-212: a root package.json's scope is the only one classified", async ()
 
 test("HEY-212: a tree showing no scope still prints the @hey-proxie line", async () => {
   const { tree } = consumerTrees();
-  assert.match((await whose(tree)).out, /no @hey-proxie\/\* resolve here/);
+  const { out } = await whose(tree);
+  assert.match(out, /no @hey-proxie\/\* resolve here/);
 });
 
 test("HEY-212: registry installs of third-party scopes are summed up in one line, never told to delete node_modules", async () => {
@@ -114,13 +116,15 @@ test("HEY-212: registry installs of third-party scopes are summed up in one line
 test("HEY-212: a frozen copy of a third-party scope that is NOT in the pnpm store still gets the full stale-copy line", async () => {
   const { tree } = consumerTrees();
   mkdirSync(join(tree, "node_modules", "@acme", "x"), { recursive: true });
-  assert.match((await whose(tree)).out, /@acme\/\* resolve to a COPY/);
+  const { out } = await whose(tree);
+  assert.match(out, /@acme\/\* resolve to a COPY/);
 });
 
 test("HEY-212: an advisory command never throws on odd trees: node_modules a file, an @scope a file, package.json a directory", async () => {
   const { tree } = consumerTrees();
   writeFileSync(join(tree, "node_modules"), "not a directory");
-  assert.equal((await whose(tree)).status, 0);
+  const bare = await whose(tree);
+  assert.equal(bare.status, 0, bare.err);
   rmSync(join(tree, "node_modules"));
   mkdirSync(join(tree, "node_modules"));
   writeFileSync(join(tree, "node_modules", "@types"), "not a directory");
@@ -129,5 +133,6 @@ test("HEY-212: an advisory command never throws on odd trees: node_modules a fil
   assert.equal(scoped.status, 0, scoped.err);
   assert.match(scoped.out, /@ok\/\* resolve here/);
   mkdirSync(join(tree, "package.json"));
-  assert.equal((await whose(tree)).status, 0, "an unreadable package.json is no root scope");
+  const withDirectory = await whose(tree);
+  assert.equal(withDirectory.status, 0, "an unreadable package.json is no root scope");
 });

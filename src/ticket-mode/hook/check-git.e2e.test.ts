@@ -6,15 +6,14 @@ import assert from "node:assert/strict";
 import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { gitOutput, writeStamp } from "../../lib/check-stamp.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { main } from "../hook.ts";
-import { cliCheckGit, type CheckGit } from "./check-gate.ts";
+import { cliCheckGit } from "./check-gate.ts";
 import { memoryCheckGit } from "./check-git-memory.test.support.ts";
-
-type World = Readonly<{ git: CheckGit; repository: () => string; commit: (root: string) => void }>;
+import type { World, WorldMaker, WorldCase } from "./check-git.e2e.types.ts";
 
 /** A folder whose name starts with `prefix`, by its real path, which is what git answers with. */
-const folder = (prefix: string): string => realpathSync(tmpDir(prefix));
+const folder = (prefix: string): string => realpathSync(temporaryDirectory(prefix));
 
 function realRepository(): string {
   const root = folder("check-git-repo-");
@@ -40,10 +39,10 @@ function memoryWorld(): World {
   return { git, repository, commit };
 }
 
-const WORLDS: Record<string, () => World> = { "real git": () => ({ git: cliCheckGit, repository: realRepository, commit: realCommit }), "the stand-in": memoryWorld };
+const WORLDS: Record<string, WorldMaker> = { "real git": () => ({ git: cliCheckGit, repository: realRepository, commit: realCommit }), "the stand-in": memoryWorld };
 
 /** The one list of cases, each run on both. */
-const CASES: Record<string, (world: World) => void> = {
+const CASES: Record<string, WorldCase> = {
   "the root of a repository is the same from the root and from a folder inside it": ({ git, repository }) => {
     const root = repository();
     mkdirSync(join(root, "a", "b"), { recursive: true });
@@ -78,7 +77,7 @@ test("the hook over real git: a push is held with no stamp, let through once the
   writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: { "check:changed": "true" } }));
   writeFileSync(join(root, ".gitignore"), "node_modules/\n");
   realCommit(root);
-  const push = () => main(JSON.stringify({ tool_name: "Bash", tool_input: { command: "git push -u origin b" }, cwd: root }), ["pre-tool-use", tmpDir("check-git-ticket-")]);
+  const push = () => main(JSON.stringify({ tool_name: "Bash", tool_input: { command: "git push -u origin b" }, cwd: root }), ["pre-tool-use", temporaryDirectory("check-git-ticket-")]);
   assert.match(push().say.join("\n"), /\(no stamp\)/);
   writeStamp(root, cliCheckGit.headTreeOf(root));
   assert.equal(push().code, 0);

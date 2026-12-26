@@ -1,16 +1,7 @@
 // @ts-check
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-
-/** A good answer and when it was read, as an ISO time. The page keeps the time and draws none (the boards show no age). */
-export type Remembered = Readonly<{ value: unknown; readAt: string }>;
-
-export type LastKnown = Readonly<{
-  /** Keep `answer.value` as the last good answer of `connection`, reached as `identity`, to `answer.path` (its `/api` path with any query). */
-  remember: (connection: string, identity: string, answer: { path: string; value: unknown }) => void;
-  /** The last good answer of `connection` reached as `identity` to `path`, or undefined when none was read. */
-  recall: (connection: string, identity: string, path: string) => Remembered | undefined;
-}>;
+import type { Entries, Held, LastKnown, LastKnownOptions, Remembered } from "./last-known.types.ts";
 
 /** The most paths kept for one connection, oldest dropped first. */
 export const MOST_PATHS = 16;
@@ -23,28 +14,23 @@ const CONNECTION_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 
 /**
  * Where the last known answers live under the host's state directory.
- * @param stateDir the host's state directory
+ * @param stateDirectory the host's state directory
  */
-export function lastKnownDir(stateDir: string): string {
-  return join(stateDir, "tickets", "last-known");
+export function lastKnownDirectory(stateDirectory: string): string {
+  return join(stateDirectory, "tickets", "last-known");
 }
 
-type Held = Remembered & Readonly<{ identity: string }>;
-type Entries = Map<string, Held>;
-
-export type LastKnownOptions = Readonly<{ now?: () => number; writeGapMs?: number }>;
-
 /**
- * The last known answers kept in the directory `dir`, loaded from a connection's file on its first use. `now` and `writeGapMs` are for a test.
+ * The last known answers kept in the directory `directory`, loaded from a connection's file on its first use. `now` and `writeGapMs` are for a test.
  * A remote that cannot be reached still has something to show: the page draws the Last known view of it, beside its cannot reach answer (`remote-proxy.ts`).
  * An answer belongs to the machine it was read from, not to the connection's name: `recall` gives none read from another ssh target, so a connection pointed at a different host does not show the old host's tickets as its own.
- * @param dir the directory the connections' files are in
+ * @param directory the directory the connections' files are in
  * @param options the clock and the write gap, which a test sets
  * @param options.now the clock, in milliseconds, that stamps each answer
  * @param options.writeGapMs the fewest milliseconds between two writes of one connection's file
  */
-export function createLastKnown(dir: string, { now = Date.now, writeGapMs = WRITE_GAP_MS }: LastKnownOptions = {}): LastKnown {
-  const connectionOf = connectionLookup(dir, { now, writeGapMs });
+export function createLastKnown(directory: string, { now = Date.now, writeGapMs = WRITE_GAP_MS }: LastKnownOptions = {}): LastKnown {
+  const connectionOf = connectionLookup(directory, { now, writeGapMs });
   return {
     remember(name, identity, { path, value }) {
       connectionOf(name).remember(path, { value, readAt: new Date(now()).toISOString(), identity });
@@ -55,21 +41,21 @@ export function createLastKnown(dir: string, { now = Date.now, writeGapMs = WRIT
   };
 }
 
-function connectionLookup(dir: string, clock: Required<LastKnownOptions>): (name: string) => Connection {
+function connectionLookup(directory: string, clock: Required<LastKnownOptions>) {
   const connections = new Map<string, Connection>();
-  return (name) => {
+  return (name: string) => {
     let held = connections.get(name);
     if (held === undefined) {
-      held = openConnection(dir, name, clock);
+      held = openConnection(directory, name, clock);
       connections.set(name, held);
     }
     return held;
   };
 }
 
-function openConnection(dir: string, name: string, clock: Required<LastKnownOptions>): Connection {
+function openConnection(directory: string, name: string, clock: Required<LastKnownOptions>): Connection {
   if (!CONNECTION_NAME.test(name)) throw new Error(`${name} is not a connection name`);
-  return new Connection(dir, join(dir, `${name}.json`), clock);
+  return new Connection(directory, join(directory, `${name}.json`), clock);
 }
 
 function answerRecalledFrom(held: Held | undefined, identity: string): Remembered | undefined {
@@ -86,17 +72,17 @@ class Connection {
   readonly #clock: Required<LastKnownOptions>;
   readonly #entries: Entries;
   #onDisk: Entries;
-  #wroteAt = Number.NEGATIVE_INFINITY;
+  #wroteAt = -Infinity;
   #pending: ReturnType<typeof setTimeout> | undefined = undefined;
 
   /**
- * The connection whose file is `path` in `dir`, holding what that file holds.
- * @param dir the directory the file is in
+ * The connection whose file is `path` in `directory`, holding what that file holds.
+ * @param directory the directory the file is in
  * @param path the connection's file
  * @param clock the clock and the gap between two writes
  */
-  constructor(dir: string, path: string, clock: Required<LastKnownOptions>) {
-    this.#dir = dir;
+  constructor(directory: string, path: string, clock: Required<LastKnownOptions>) {
+    this.#dir = directory;
     this.#path = path;
     this.#clock = clock;
     this.#entries = readEntries(path);
@@ -113,7 +99,8 @@ class Connection {
     const entries = this.#entries;
     entries.delete(path);
     entries.set(path, entry);
-    for (const oldest of [...entries.keys()].slice(0, Math.max(0, entries.size - MOST_PATHS))) entries.delete(oldest);
+    const dropped = entries.keys().take(Math.max(0, entries.size - MOST_PATHS)).toArray();
+    for (const oldest of dropped) entries.delete(oldest);
     if (this.#differsFromFile(path, entry)) this.#schedule();
   }
 

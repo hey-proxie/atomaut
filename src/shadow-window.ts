@@ -8,18 +8,20 @@
  */
 import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync }
   from "node:fs";
-import { execFileSync, spawnSync, type SpawnSyncOptionsWithStringEncoding, type SpawnSyncReturns } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { diffOrders, LIVE_STATE_DIR } from "./readings/shadow-gate.ts";
 import { SHADOW_WINDOW_MARKER } from "./readings/shadow-reads.ts";
 import { localImports } from "./lib/local-import-closure.ts";
-import { sandboxGitEnv } from "./lib/git-env.ts";
+import { sandboxGitEnvironment } from "./lib/git-environment.ts";
+import { compareCodeUnits } from "./lib/code-unit-order.ts";
 import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "./host/host-config.ts";
 import { flagValue, refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { lastRecorded, readRecordRows, ticksRecorded } from "./shadow-window/diff-record.ts";
 import { HARD_STOP_MS, TICK_INTERVAL_MS, WINDOW_TICKS, disableTimerNow, endWindow, stopReason } from "./shadow-window/window-end.ts";
 import { gapBetween, gapRow } from "./shadow-window/gap-reading.ts";
+import type { ArmChecked, ArmCheck, ArmWindowInput, CandidateAnswer, CandidateRun, ClosureCheck, ClosureReport, CommitPair, CommitsCheck, CopyRefresh, EndedOutcome, EndedWindow, InvokeJob, MarkerInput, MarkerWrite, NextTickInput, RecordedJob, RecordedOutcome, RecordTickInput, RefusableTick, RefusalRow, RunTickInput, StopWindowInput, StoppedOutcome, TickFile, TickInput, TickOutcome, TickRun, TickUnlessStopped, WindowOutcome, WindowPaths, WindowTickInput, BuildRecordInput } from "./shadow-window.types.ts";
 export { HARD_STOP_HOURS, HARD_STOP_MS, TICK_INTERVAL_MS, WINDOW_TICKS, disableTimerNow, endWindow, stopReason } from "./shadow-window/window-end.ts";
 export { gapBetween, gapRow } from "./shadow-window/gap-reading.ts";
 import { readWindowMarker, refuseBeforeReading } from "./shadow-window/window-marker.ts";
@@ -44,14 +46,11 @@ const CANDIDATE_TIMEOUT_MS = 120_000;
 const CANDIDATE_MAX_BUFFER = 32 * 1024 * 1024;
 const STDERR_TAIL_CHARS = 2000;
 
-/** What the runner asks of `spawnSync` to run the candidate's child: a test hands one that answers in its own process. */
-export type CandidateSpawn = (file: string, args: string[], options: SpawnSyncOptionsWithStringEncoding) => Pick<SpawnSyncReturns<string>, "status" | "stdout" | "stderr" | "signal" | "error">;
-
 /**
  * @param orders the orders a tick produced
  * @returns the distinct causes that fired, for the window's seven-day coverage rule
  */
-const causesOf = (orders: any[]): string[] => [...new Set(orders.map((o) => String(o?.cause ?? "")))].sort();
+const causesOf = (orders: any[]): string[] => [...new Set(orders.map((o) => String(o?.cause ?? "")))].toSorted(compareCodeUnits);
 
 const KNOWN_FLAGS = ["--live-dir=", "--copy-dir=", "--record=", "--candidate=", "--candidate-child", "--module=", "--window-timer=", "--arm"];
 
@@ -62,9 +61,9 @@ export async function main() {
   refuseUnknownFlags(KNOWN_FLAGS, { entry: import.meta.url, command: "node packages/agent-org/src/shadow-window.ts" });
   const argv = process.argv.slice(2);
   if (argv.includes("--candidate-child")) return runAsCandidateChild(String(flagValue(argv, "module")));
-  const copyDir = flagValue(argv, "copy-dir"), recordPath = flagValue(argv, "record"), candidate = flagValue(argv, "candidate");
-  if (!copyDir || !recordPath || !candidate) refuseUsage();
-  return runOnce(argv, { copyDir, recordPath, candidate });
+  const copyDirectory = flagValue(argv, "copy-dir"), recordPath = flagValue(argv, "record"), candidate = flagValue(argv, "candidate");
+  if (!copyDirectory || !recordPath || !candidate) refuseUsage();
+  return runOnce(argv, { copyDir: copyDirectory, recordPath, candidate });
 }
 
 function refuseUsage(): never {
@@ -72,17 +71,17 @@ function refuseUsage(): never {
   process.exit(EXIT.REFUSED);
 }
 
-function runOnce(argv: string[], given: { copyDir: string; recordPath: string; candidate: string; }): void {
-  const liveDir = flagValue(argv, "live-dir"), timerUnit = flagValue(argv, "window-timer");
+function runOnce(argv: string[], given: RecordedJob): void {
+  const liveDirectory = flagValue(argv, "live-dir"), timerUnit = flagValue(argv, "window-timer");
   try {
-    invoke(argv, { ...given, liveDir, timerUnit });
+    invoke(argv, { ...given, liveDir: liveDirectory, timerUnit });
   } catch (error) {
     process.stderr.write(`${(error as Error).message}\n`);
     process.exit(EXIT.REFUSED);
   }
 }
 
-function invoke(argv: string[], { timerUnit, ...job }: { liveDir?: string; copyDir: string; recordPath: string; candidate: string; timerUnit?: string; }): void {
+function invoke(argv: string[], { timerUnit, ...job }: InvokeJob): void {
   if (argv.includes("--arm")) return void process.stdout.write(armReport(armWindow(job), timerUnit));
   if (timerUnit) return void process.stdout.write(windowReport(windowTick({ ...job, timerUnit })));
   const { status, record } = shadowTick(job);
@@ -103,15 +102,15 @@ function invoke(argv: string[], { timerUnit, ...job }: { liveDir?: string; copyD
  * @param given.now the time T0 is taken from
  * @param given.headOf reads a checkout's HEAD commit, or null
  */
-export function armWindow({ liveDir = LIVE_STATE_DIR, copyDir, recordPath, candidate, toolRoot = TOOL_ROOT, now = new Date(), headOf: head = headOf }: { liveDir?: string; copyDir: string; recordPath: string; candidate: string; toolRoot?: string; now?: Date; headOf?: (root: string) => string | null; }) {
-  const { files, commits } = checkedForArming({ liveDir, copyDir, recordPath, candidate, toolRoot, head });
+export function armWindow({ liveDir: liveDirectory = LIVE_STATE_DIR, copyDir, recordPath, candidate, toolRoot = TOOL_ROOT, now = new Date(), headOf: head = headOf }: ArmWindowInput) {
+  const { files, commits } = checkedForArming({ liveDir: liveDirectory, copyDir, recordPath, candidate, toolRoot, head });
   const marker = markerOf({ now, candidate, toolRoot, commits });
-  writeWindowMarker({ liveDir, marker });
+  writeWindowMarker({ liveDir: liveDirectory, marker });
   return { ...marker, files };
 }
 
-function checkedForArming({ liveDir, copyDir, recordPath, candidate, toolRoot, head }: { liveDir: string; copyDir: string; recordPath: string; candidate: string; toolRoot: string; head: (root: string) => string | null; }): { files: number; commits: { candidate: string; tool: string; }; } {
-  refuseUnarmed({ liveDir, copyDir, recordPath });
+function checkedForArming({ liveDir: liveDirectory, copyDir: copyDirectory, recordPath, candidate, toolRoot, head }: ArmCheck): ArmChecked {
+  refuseUnarmed({ liveDir: liveDirectory, copyDir: copyDirectory, recordPath });
   const { files, differing } = closureCorrespondence({ candidate, toolRoot });
   if (differing.length > 0) {
     throw new Error(`REFUSING: the candidate does not correspond to this checkout; ${differing.length} of ${files} files in its import closure differ or are absent: ${differing.join(", ")}`);
@@ -119,32 +118,33 @@ function checkedForArming({ liveDir, copyDir, recordPath, candidate, toolRoot, h
   return { files, commits: commitsOf({ candidate, toolRoot, head }) };
 }
 
-function refuseUnarmed({ liveDir, copyDir, recordPath }: { liveDir: string; copyDir: string; recordPath: string; }): void {
-  refuseBeforeReading({ liveDir, copyDir, recordPath });
-  const armed = readWindowMarker(liveDir);
+function refuseUnarmed({ liveDir: liveDirectory, copyDir: copyDirectory, recordPath }: WindowPaths): void {
+  refuseBeforeReading({ liveDir: liveDirectory, copyDir: copyDirectory, recordPath });
+  const armed = readWindowMarker(liveDirectory);
   if (armed !== null) throw new Error(`REFUSING: the window is already armed (T0 ${armed.t0}); it is armed once, and a stop declares it not-started before a new T0.`);
   if (readRecordRows(recordPath).length > 0) throw new Error(`REFUSING: the diff record ${recordPath} already holds rows; a stopped window's record is evidence, so move it aside before a new T0.`);
 }
 
-function commitsOf({ candidate, toolRoot, head }: { candidate: string; toolRoot: string; head: (root: string) => string | null; }): { candidate: string; tool: string; } {
-  const commits = { candidate: head(dirname(dirname(resolve(candidate)))), tool: head(toolRoot) };
+function commitsOf({ candidate, toolRoot, head }: CommitsCheck): CommitPair {
+  const candidateRoot = dirname(dirname(resolve(candidate)));
+  const commits = { candidate: head(candidateRoot), tool: head(toolRoot) };
   if (commits.candidate === null || commits.tool === null) {
     throw new Error(`REFUSING: the ${commits.candidate === null ? "candidate checkout" : "tool checkout"} has no readable HEAD, and the arming comment names the pair of commits.`);
   }
   return { candidate: commits.candidate, tool: commits.tool };
 }
 
-function markerOf({ now, candidate, toolRoot, commits }: { now: Date; candidate: string; toolRoot: string; commits: { candidate: string; tool: string; }; }) {
+function markerOf({ now, candidate, toolRoot, commits }: MarkerInput) {
   const t0 = now.toISOString();
   return { schema: 1, t0, tEnd: new Date(now.getTime() + WINDOW_TICKS * TICK_INTERVAL_MS).toISOString(),
     hardStop: new Date(now.getTime() + HARD_STOP_MS).toISOString(), tickLimit: WINDOW_TICKS,
     candidate: { module: resolve(candidate), commit: commits.candidate }, tool: { root: toolRoot, commit: commits.tool } };
 }
 
-function writeWindowMarker({ liveDir, marker }: { liveDir: string; marker: object; }): void {
-  const temp = join(liveDir, `.${SHADOW_WINDOW_MARKER}.tmp`);
-  writeFileSync(temp, `${JSON.stringify(marker, null, 2)}\n`);
-  renameSync(temp, join(liveDir, SHADOW_WINDOW_MARKER));
+function writeWindowMarker({ liveDir: liveDirectory, marker }: MarkerWrite): void {
+  const temporary = join(liveDirectory, `.${SHADOW_WINDOW_MARKER}.tmp`);
+  writeFileSync(temporary, `${JSON.stringify(marker, null, 2)}\n`);
+  renameSync(temporary, join(liveDirectory, SHADOW_WINDOW_MARKER));
 }
 
 /**
@@ -156,7 +156,7 @@ function writeWindowMarker({ liveDir, marker }: { liveDir: string; marker: objec
  * @param where.toolRoot the tool checkout's package root to compare against
  * @returns the file count, and the files that differ
  */
-export function closureCorrespondence({ candidate, toolRoot }: { candidate: string; toolRoot: string; }): { files: number; differing: string[]; } {
+export function closureCorrespondence({ candidate, toolRoot }: ClosureCheck): ClosureReport {
   const candidateRoot = dirname(dirname(resolve(candidate)));
   const files = candidateClosure(candidate);
   const differing = files.filter((file) => {
@@ -175,11 +175,21 @@ export function candidateClosure(entry: string): string[] {
   const seen = new Set([resolve(entry)]);
   const queue = [resolve(entry)];
   for (let file = queue.pop(); file !== undefined; file = queue.pop()) {
-    localImports(file).forEach((next) => {
-      if (!seen.has(next)) { seen.add(next); queue.push(next); }
-    });
+    for (const next of localImports(file)) enqueueUnseen(next, seen, queue);
   }
-  return [...seen].sort();
+  return [...seen].toSorted(compareCodeUnits);
+}
+
+/**
+ * Adds one import to the queue, unless it has been reached before.
+ * @param next the import reached
+ * @param seen every file reached so far, grown in place
+ * @param queue the files still to read their imports, grown in place
+ */
+function enqueueUnseen(next: string, seen: Set<string>, queue: string[]): void {
+  if (seen.has(next)) return;
+  seen.add(next);
+  queue.push(next);
 }
 
 /**
@@ -188,7 +198,7 @@ export function candidateClosure(entry: string): string[] {
  */
 function headOf(root: string): string | null {
   try {
-    return execFileSync("git", ["-C", root, "rev-parse", "HEAD"], { encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "ignore"] }).trim();
+    return execFileSync("git", ["-C", root, "rev-parse", "HEAD"], { encoding: "utf8", env: sandboxGitEnvironment(), stdio: ["ignore", "pipe", "ignore"] }).trim();
   } catch {
     return null;
   }
@@ -223,21 +233,19 @@ function armReport({ t0, tEnd, hardStop, candidate, tool, files }: ReturnType<ty
  * @param given.candidate the candidate's module, exporting decide
  * @param given.now the time the row is stamped with
  * @param given.windowed the unit's run, absent for a plain tick
- * @param given.windowed.bootId the host's boot id
- * @param given.windowed.t0Ms the window's T0 in UTC milliseconds
  * @param given.spawn starts the candidate's child, the real `spawnSync` unless a test hands another
  */
-export function shadowTick({ liveDir = LIVE_STATE_DIR, copyDir, recordPath, candidate, now = new Date(), windowed, spawn = spawnSync }: { liveDir?: string; copyDir: string; recordPath: string; candidate: string; now?: Date; windowed?: { bootId: string | null; t0Ms: number; }; spawn?: CandidateSpawn; }): { status: "QUIET" | "RECORDED"; record?: ReturnType<typeof buildRecord>; } {
-  refuseBeforeReading({ liveDir, copyDir, recordPath });
+export function shadowTick({ liveDir: liveDirectory = LIVE_STATE_DIR, copyDir, recordPath, candidate, now = new Date(), windowed, spawn = spawnSync }: TickInput): TickOutcome {
+  refuseBeforeReading({ liveDir: liveDirectory, copyDir, recordPath });
   const last = lastRecorded(recordPath, windowed?.t0Ms);
-  const next = nextTickFile({ liveDir, after: last?.tickMs ?? null, notBefore: windowed?.t0Ms });
+  const next = nextTickFile({ liveDir: liveDirectory, after: last?.tickMs ?? null, notBefore: windowed?.t0Ms });
   if (next === null) return { status: "QUIET" };
-  return recordTick({ liveDir, copyDir, recordPath, candidate, now, windowed, last, next, spawn });
+  return recordTick({ liveDir: liveDirectory, copyDir, recordPath, candidate, now, windowed, last, next, spawn });
 }
 
-function recordTick({ liveDir, copyDir, recordPath, candidate, now, windowed, last, next, spawn }: { spawn: CandidateSpawn; liveDir: string; copyDir: string; recordPath: string; candidate: string; now: Date; windowed: { bootId: string | null; t0Ms: number; } | undefined; last: { tickMs: number; bootId: string | null; } | null; next: { tickMs: number; path: string; }; }): { status: "RECORDED"; record: ReturnType<typeof buildRecord>; } {
-  refreshCopy({ liveDir, copyDir });
-  const { record, gapBefore } = runTick({ next, candidate, copyDir, last, now, windowed, spawn });
+function recordTick({ liveDir: liveDirectory, copyDir: copyDirectory, recordPath, candidate, now, windowed, last, next, spawn }: RecordTickInput): RecordedOutcome {
+  refreshCopy({ liveDir: liveDirectory, copyDir: copyDirectory });
+  const { record, gapBefore } = runTick({ next, candidate, copyDir: copyDirectory, last, now, windowed, spawn });
   mkdirSync(dirname(recordPath), { recursive: true });
   if (windowed !== undefined && gapBefore !== null && last !== null) {
     appendRow(recordPath, gapRow({ gap: gapBefore, tickMs: next.tickMs, last, rows: readRecordRows(recordPath), now, bootId: windowed.bootId }));
@@ -246,11 +254,11 @@ function recordTick({ liveDir, copyDir, recordPath, candidate, now, windowed, la
   return { status: "RECORDED", record };
 }
 
-function runTick({ next, candidate, copyDir, last, now, windowed, spawn }: { spawn: CandidateSpawn; next: { tickMs: number; path: string; }; candidate: string; copyDir: string; last: { tickMs: number; bootId: string | null; } | null; now: Date; windowed: { bootId: string | null; t0Ms: number; } | undefined; }): { record: ReturnType<typeof buildRecord>; gapBefore: ReturnType<typeof gapBetween>; } {
+function runTick({ next, candidate, copyDir: copyDirectory, last, now, windowed, spawn }: RunTickInput): TickRun {
   const { tick, args, orders } = JSON.parse(readFileSync(next.path, "utf8"));
-  const answer = runCandidate({ module: candidate, args, copyDir, spawn });
+  const answer = runCandidate({ module: candidate, args, copyDir: copyDirectory, spawn });
   const gapBefore = gapBetween(last?.tickMs ?? null, next.tickMs);
-  const record = buildRecord({ tickMs: next.tickMs, tick: Number.isInteger(tick) ? tick : null, live: orders, candidate: answer, gapBefore, now,
+  const record = buildRecord({ tickMs: next.tickMs, tick: Number.isSafeInteger(tick) ? tick : null, live: orders, candidate: answer, gapBefore, now,
     ...(windowed === undefined ? {} : { bootId: windowed.bootId }) });
   return { record, gapBefore };
 }
@@ -277,17 +285,17 @@ const isCopied = (source: string): boolean => !lstatSync(source).isSocket();
  * @param given.liveDir the live state directory, read only
  * @param given.copyDir the copy to empty and refill
  */
-export function refreshCopy({ liveDir, copyDir }: { liveDir: string; copyDir: string; }) {
-  mkdirSync(copyDir, { recursive: true });
-  const held = readdirSync(copyDir);
+export function refreshCopy({ liveDir: liveDirectory, copyDir: copyDirectory }: CopyRefresh) {
+  mkdirSync(copyDirectory, { recursive: true });
+  const held = readdirSync(copyDirectory);
   if (held.length > 0 && !held.includes(COPY_MARKER)) {
-    throw new Error(`REFUSING: ${copyDir} is not empty and was not made by this runner (no ${COPY_MARKER}); it will not be emptied.`);
+    throw new Error(`REFUSING: ${copyDirectory} is not empty and was not made by this runner (no ${COPY_MARKER}); it will not be emptied.`);
   }
-  for (const name of held) rmSync(join(copyDir, name), { recursive: true, force: true });
-  for (const name of readdirSync(liveDir)) {
-    if (name !== READS_DIR) cpSync(join(liveDir, name), join(copyDir, name), { recursive: true, dereference: true, filter: isCopied });
+  for (const name of held) rmSync(join(copyDirectory, name), { recursive: true, force: true });
+  for (const name of readdirSync(liveDirectory)) {
+    if (name !== READS_DIR) cpSync(join(liveDirectory, name), join(copyDirectory, name), { recursive: true, dereference: true, filter: isCopied });
   }
-  writeFileSync(join(copyDir, COPY_MARKER), "made by shadow-window.ts; emptied and refilled from the live directory every tick\n");
+  writeFileSync(join(copyDirectory, COPY_MARKER), "made by shadow-window.ts; emptied and refilled from the live directory every tick\n");
 }
 
 /**
@@ -301,13 +309,13 @@ export function refreshCopy({ liveDir, copyDir }: { liveDir: string; copyDir: st
  * @param where.notBefore the window's T0 in UTC milliseconds, 0 for none
  * @returns the tick's UTC milliseconds and file path, or null
  */
-export function nextTickFile({ liveDir, after, notBefore = 0 }: { liveDir: string; after: number | null; notBefore?: number; }): { tickMs: number; path: string; } | null {
-  const dir = join(liveDir, READS_DIR);
-  if (!existsSync(dir)) return null;
-  const found = readdirSync(dir).map((name) => ({ name, tickMs: Number(name.replace(/\.json$/, "")) }))
+export function nextTickFile({ liveDir: liveDirectory, after, notBefore = 0 }: NextTickInput): TickFile | null {
+  const directory = join(liveDirectory, READS_DIR);
+  if (!existsSync(directory)) return null;
+  const found = readdirSync(directory).map((name) => ({ name, tickMs: Number(name.replace(/\.json$/, "")) }))
     .filter(({ name, tickMs }) => name.endsWith(".json") && Number.isSafeInteger(tickMs) && tickMs >= notBefore && (after === null || tickMs > after))
-    .sort((a, b) => a.tickMs - b.tickMs);
-  return found.length === 0 ? null : { tickMs: found[0].tickMs, path: join(dir, found[0].name) };
+    .toSorted((a, b) => a.tickMs - b.tickMs);
+  return found.length === 0 ? null : { tickMs: found[0].tickMs, path: join(directory, found[0].name) };
 }
 
 /**
@@ -319,9 +327,9 @@ export function nextTickFile({ liveDir, after, notBefore = 0 }: { liveDir: strin
  * @param given.copyDir the copy the candidate may read
  * @param given.spawn starts the child, the real `spawnSync` unless a test hands another
  */
-export function runCandidate({ module, args, copyDir, spawn = spawnSync }: { module: string; args: unknown; copyDir: string; spawn?: CandidateSpawn; }): { exit: number | null; orders: any[] | null; error: string | null; } {
+export function runCandidate({ module, args, copyDir: copyDirectory, spawn = spawnSync }: CandidateRun): CandidateAnswer {
   const run = spawn(process.execPath, [SELF, "--candidate-child", `--module=${module}`], {
-    input: JSON.stringify(args), encoding: "utf8", timeout: CANDIDATE_TIMEOUT_MS, maxBuffer: CANDIDATE_MAX_BUFFER, env: { ...process.env, [STATE_DIR_ENV]: copyDir } });
+    input: JSON.stringify(args), encoding: "utf8", timeout: CANDIDATE_TIMEOUT_MS, maxBuffer: CANDIDATE_MAX_BUFFER, env: { ...process.env, [STATE_DIR_ENV]: copyDirectory } });
   if (run.status !== 0) {
     const how = run.error?.message ?? (run.signal ? `killed by ${run.signal}` : "");
     return { exit: run.status, orders: null, error: `${how} ${(run.stderr ?? "").slice(-STDERR_TAIL_CHARS)}`.trim() };
@@ -329,7 +337,7 @@ export function runCandidate({ module, args, copyDir, spawn = spawnSync }: { mod
   return answerOf(run.stdout);
 }
 
-function answerOf(stdout: string): { exit: number | null; orders: any[] | null; error: string | null; } {
+function answerOf(stdout: string): CandidateAnswer {
   const failure = { exit: 0, orders: null, error: "exit 0 but stdout was not a JSON array of orders" };
   try {
     const orders = JSON.parse(stdout);
@@ -352,14 +360,14 @@ function answerOf(stdout: string): { exit: number | null; orders: any[] | null; 
  * @param given.now the time the row is stamped with
  * @param given.bootId the host's boot id, absent for a plain tick
  */
-export function buildRecord({ tickMs, tick, live, candidate, gapBefore, now, bootId }: { tickMs: number; tick: number | null; live: any[]; candidate: ReturnType<typeof runCandidate>; gapBefore: ReturnType<typeof gapBetween>; now: Date; bootId?: string | null; }) {
-  const answered = candidate.orders !== null;
+export function buildRecord({ tickMs, tick, live, candidate, gapBefore, now, bootId }: BuildRecordInput) {
+  const isAnswered = candidate.orders !== null;
   return {
     tick, tickMs, utc: new Date(tickMs).toISOString(), recordedAt: now.toISOString(), gapBefore,
     ...(bootId === undefined ? {} : { bootId }),
     live, candidate: candidate.orders, candidateExit: candidate.exit,
-    differences: answered ? diffOrders(live, (candidate.orders as any[])) : [candidateFailure(candidate)],
-    causes: { live: causesOf(live), candidate: answered ? causesOf((candidate.orders as any[])) : null },
+    differences: isAnswered ? diffOrders(live, (candidate.orders as any[])) : [candidateFailure(candidate)],
+    causes: { live: causesOf(live), candidate: isAnswered ? causesOf((candidate.orders as any[])) : null },
   };
 }
 
@@ -368,10 +376,9 @@ export function buildRecord({ tickMs, tick, live, candidate, gapBefore, now, boo
  * there is nothing to line up against.
  * @param given how the candidate ended
  * @param given.exit the candidate's exit code, or null
- * @param given.orders the orders it answered with, or null when it did not answer
  * @param given.error what went wrong, from its stderr or the runner
  */
-function candidateFailure({ exit, error }: { exit: number | null; orders: any[] | null; error: string | null; }) {
+function candidateFailure({ exit, error }: CandidateAnswer) {
   return { causeKey: `candidate-exit:${exit ?? "none"}`, live: null, candidate: null, exit, error };
 }
 
@@ -390,28 +397,28 @@ function candidateFailure({ exit, error }: { exit: number | null; orders: any[] 
  * @param given.bootId the host's boot id, or null when unknown
  * @param given.disableTimer how the timer is stopped
  */
-export function windowTick({ liveDir = LIVE_STATE_DIR, copyDir, recordPath, candidate, timerUnit, now = new Date(), bootId = currentBootId(), disableTimer = disableTimerNow }: { liveDir?: string; copyDir: string; recordPath: string; candidate: string; timerUnit: string; now?: Date; bootId?: string | null; disableTimer?: (unit: string) => void; }): { status: "NOT-OPEN" | "ENDED" | "STOPPED" | "QUIET" | "RECORDED"; cause?: string; record?: ReturnType<typeof buildRecord>; ticks?: number; } {
-  refuseBeforeReading({ liveDir, copyDir, recordPath });
-  const marker = readWindowMarker(liveDir);
+export function windowTick({ liveDir: liveDirectory = LIVE_STATE_DIR, copyDir: copyDirectory, recordPath, candidate, timerUnit, now = new Date(), bootId = currentBootId(), disableTimer = disableTimerNow }: WindowTickInput): WindowOutcome {
+  refuseBeforeReading({ liveDir: liveDirectory, copyDir: copyDirectory, recordPath });
+  const marker = readWindowMarker(liveDirectory);
   if (marker === null) return { status: "NOT-OPEN" };
   const ended = readRecordRows(recordPath).find((row) => row.kind === "stop");
-  if (ended !== undefined) return endedWindow({ liveDir, timerUnit, disableTimer, ended });
-  return tickUnlessStopped({ liveDir, copyDir, recordPath, candidate, now, bootId, timerUnit, disableTimer, t0Ms: Date.parse(marker.t0) });
+  if (ended !== undefined) return endedWindow({ liveDir: liveDirectory, timerUnit, disableTimer, ended });
+  return tickUnlessStopped({ liveDir: liveDirectory, copyDir: copyDirectory, recordPath, candidate, now, bootId, timerUnit, disableTimer, t0Ms: Date.parse(marker.t0) });
 }
 
-function endedWindow({ liveDir, timerUnit, disableTimer, ended }: { liveDir: string; timerUnit: string; disableTimer: (unit: string) => void; ended: { cause: string; ticks: number; }; }): { status: "ENDED"; cause: string; ticks: number; } {
-  endWindow({ liveDir, timerUnit, disableTimer });
+function endedWindow({ liveDir: liveDirectory, timerUnit, disableTimer, ended }: EndedWindow): EndedOutcome {
+  endWindow({ liveDir: liveDirectory, timerUnit, disableTimer });
   return { status: "ENDED", cause: ended.cause, ticks: ended.ticks };
 }
 
-function tickUnlessStopped({ liveDir, copyDir, recordPath, candidate, now, bootId, timerUnit, disableTimer, t0Ms }: { liveDir: string; copyDir: string; recordPath: string; candidate: string; now: Date; bootId: string | null; timerUnit: string; disableTimer: (unit: string) => void; t0Ms: number; }): ReturnType<typeof windowTick> {
+function tickUnlessStopped({ liveDir: liveDirectory, copyDir: copyDirectory, recordPath, candidate, now, bootId, timerUnit, disableTimer, t0Ms }: TickUnlessStopped): WindowOutcome {
   const ticks = ticksRecorded(readRecordRows(recordPath), t0Ms);
   const before = stopReason({ ticks, t0Ms, now });
-  if (before !== null) return stopWindow({ cause: before, ticks, recordPath, liveDir, timerUnit, now, disableTimer });
-  const result = tickOrRecordRefusal({ liveDir, copyDir, recordPath, candidate, now, bootId, t0Ms });
+  if (before !== null) return stopWindow({ cause: before, ticks, recordPath, liveDir: liveDirectory, timerUnit, now, disableTimer });
+  const result = tickOrRecordRefusal({ liveDir: liveDirectory, copyDir: copyDirectory, recordPath, candidate, now, bootId, t0Ms });
   const after = ticksRecorded(readRecordRows(recordPath), t0Ms);
   const reason = stopReason({ ticks: after, t0Ms, now });
-  if (reason !== null && result.status === "RECORDED") return { ...stopWindow({ cause: reason, ticks: after, recordPath, liveDir, timerUnit, now, disableTimer }), record: result.record };
+  if (reason !== null && result.status === "RECORDED") return { ...stopWindow({ cause: reason, ticks: after, recordPath, liveDir: liveDirectory, timerUnit, now, disableTimer }), record: result.record };
   return { ...result, ticks: after };
 }
 
@@ -424,7 +431,7 @@ export function currentBootId() {
   }
 }
 
-function tickOrRecordRefusal({ bootId, t0Ms, ...job }: Parameters<typeof shadowTick>[0] & { bootId: string | null; t0Ms: number; }) {
+function tickOrRecordRefusal({ bootId, t0Ms, ...job }: RefusableTick): TickOutcome {
   try {
     return shadowTick({ ...job, windowed: { bootId, t0Ms } });
   } catch (error) {
@@ -433,7 +440,7 @@ function tickOrRecordRefusal({ bootId, t0Ms, ...job }: Parameters<typeof shadowT
   }
 }
 
-function recordRefusal({ recordPath, now, cause }: { recordPath: string; now: Date | undefined; cause: string; }): void {
+function recordRefusal({ recordPath, now, cause }: RefusalRow): void {
   try {
     mkdirSync(dirname(recordPath), { recursive: true });
     appendRow(recordPath, { kind: "refused", at: (now ?? new Date()).toISOString(), cause });
@@ -453,13 +460,13 @@ function recordRefusal({ recordPath, now, cause }: { recordPath: string; now: Da
  * @param given.now the time the stop is stamped with
  * @param given.disableTimer how the timer is stopped
  */
-function stopWindow({ cause, ticks, recordPath, liveDir, timerUnit, now, disableTimer }: { cause: "count" | "wall-clock"; ticks: number; recordPath: string; liveDir: string; timerUnit: string; now: Date; disableTimer: (unit: string) => void; }): { status: "STOPPED"; cause: string; ticks: number; } {
+function stopWindow({ cause, ticks, recordPath, liveDir: liveDirectory, timerUnit, now, disableTimer }: StopWindowInput): StoppedOutcome {
   appendRow(recordPath, { kind: "stop", cause, ticks, at: now.toISOString() });
-  endWindow({ liveDir, timerUnit, disableTimer });
+  endWindow({ liveDir: liveDirectory, timerUnit, disableTimer });
   return { status: "STOPPED", cause, ticks };
 }
 
-function windowReport({ status, cause, record, ticks }: ReturnType<typeof windowTick>) {
+function windowReport({ status, cause, record, ticks }: WindowOutcome) {
   if (status === "NOT-OPEN") return "NOT-OPEN: no window marker, so nothing is recorded\n";
   if (status === "ENDED" || status === "STOPPED") return `${status}: the window ended (${cause}) at ${ticks} recorded tick(s); the timer is disabled and the marker removed\n`;
   return status === "QUIET" ? "QUIET: no tick newer than the record\n" : `RECORDED tick ${record?.tick} (${record?.utc}): ${record?.differences.length} difference(s); ${ticks} of ${WINDOW_TICKS}\n`;

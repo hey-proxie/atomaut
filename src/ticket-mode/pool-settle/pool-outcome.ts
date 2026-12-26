@@ -6,7 +6,7 @@ import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { isStale, rereadOutcome } from "../ticket-source/outcome.ts";
 import { escalationReason } from "../decisions/escalation.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
-import type { BaseMergeStep } from "../queue/run-log.ts";
+import type { BaseMerges, OutcomeReadOptions, PullRead, WorkerResult } from "./pool-outcome.types.ts";
 
 /** How a publish run ended. It lives in `publish-protocol.ts`, a leaf a publisher plugin's helpers reach without this file (HEY-92). */
 export { publishResult } from "../brief-text/publish-protocol.ts";
@@ -22,7 +22,7 @@ export const QUESTION_CHARS = 500;
  * completion is. PURE.
  * @param outcome the worker's reason and the evidence for it
  */
-export const doneComment = (outcome: Readonly<{ reason: string; evidence: readonly string[] }>): string => resultComment(outcome, "Completed by the ticket board on the worker's verified outcome.");
+export const doneComment = (outcome: WorkerResult): string => resultComment(outcome, "Completed by the ticket board on the worker's verified outcome.");
 
 /**
  * The worker's reason and evidence as a list, then `signOff`: what the board did with the result. PURE.
@@ -31,7 +31,7 @@ export const doneComment = (outcome: Readonly<{ reason: string; evidence: readon
  * @param outcome.evidence the lines that show it
  * @param signOff what the board did with the result
  */
-export const resultComment = ({ reason, evidence }: Readonly<{ reason: string; evidence: readonly string[] }>, signOff: string): string =>
+export const resultComment = ({ reason, evidence }: WorkerResult, signOff: string): string =>
   [reason, `Evidence:\n${evidence.map((line) => `- ${line}`).join("\n")}`, signOff].join("\n\n");
 
 /**
@@ -43,21 +43,21 @@ export const resultComment = ({ reason, evidence }: Readonly<{ reason: string; e
 /**
  * Marks a run's outcome stale, beside the file: the stop hook judges an outcome written at or before `since` (ms) as no outcome, so its worker writes a
  * new one. Nothing is moved, so the worker's own file is never taken from it.
- * @param dir the run's folder
+ * @param directory the run's folder
  * @param since the time, in milliseconds, from which the outcome is stale
  */
-export function markOutcomeStale(dir: string, since: number): void {
-  writeFileSync(join(dir, STALE_OUTCOME_FILE), `${since}\n`);
+export function markOutcomeStale(directory: string, since: number): void {
+  writeFileSync(join(directory, STALE_OUTCOME_FILE), `${since}\n`);
 }
 
 /**
- * Whether the worker wrote the outcome file beside `dir` since its run was marked stale. A file the run parked on is no outcome for the board either, so a
+ * Whether the worker wrote the outcome file beside `directory` since its run was marked stale. A file the run parked on is no outcome for the board either, so a
  * worker that ends with none ends the run with none, as the stop hook judges it (A11-152).
  */
-export function outcomeWritten(dir: string): boolean {
-  const path = join(dir, OUTCOME_FILE);
+export function isOutcomeWritten(directory: string): boolean {
+  const path = join(directory, OUTCOME_FILE);
   if (!existsSync(path)) return false;
-  const mark = join(dir, STALE_OUTCOME_FILE);
+  const mark = join(directory, STALE_OUTCOME_FILE);
   return !isStale(statSync(path).mtimeMs, existsSync(mark) ? readFileSync(mark, "utf8") : undefined);
 }
 
@@ -67,7 +67,7 @@ export function outcomeWritten(dir: string): boolean {
  * @param options how the file is read
  * @param options.talk whether the run is a talk session
  */
-export function parseOutcome(text: string, { talk = false }: Readonly<{ talk?: boolean }> = {}): WrittenOutcome {
+export function parseOutcome(text: string, { talk = false }: OutcomeReadOptions = {}): WrittenOutcome {
   const checked = rereadOutcome(text);
   if (!checked.ok) return { kind: "needs-human", reason: `the worker's outcome file is not valid: ${checked.problem}`, unreadable: true };
   const { outcome } = checked;
@@ -75,21 +75,11 @@ export function parseOutcome(text: string, { talk = false }: Readonly<{ talk?: b
     const refused = `the worker wrote ${outcome.kind}, which this run cannot end on`;
     return { kind: "needs-human", reason: refused, refused };
   }
-  return outcome.kind === "needs-human" && !talk ? { ...outcome, reason: escalationReason(outcome.escalation, outcome.reason) } : outcome;
+  return !talk && outcome.kind === "needs-human" ? { ...outcome, reason: escalationReason(outcome.escalation, outcome.reason) } : outcome;
 }
 
-/**
- * What the board did about a pull request that conflicts with its base or is behind it, at one head (A11-286), as the pool keeps it in memory by the pull request's address: `head` is the commit it was done at, and `step` is
- * what was done ({@link BaseMergeStep}), or `listing` while the files of a real conflict are being read, or `refused` when the host would not update the branch (`reason`, GitHub's first line), which is asked again on the next sweep.
- * `files` are the files a real conflict touches: null when they could not be listed, absent before they were. `baseSha` is the commit the base was at when they were listed, null when it could not be read (A11-374). `at` is when the step was recorded (the pool's clock), which tells a merge the host accepted that never moved the head.
- */
-export type BaseMerge = Readonly<{ head: string; step: BaseMergeStep | "listing" | "refused"; files?: readonly string[] | null; baseSha?: string | null; reason?: string; at?: number }>;
-
-/** What the board has done about each pull request's base, by the pull request's address. */
-export type BaseMerges = ReadonlyMap<string, BaseMerge>;
-
 /** The `git` command that merges `base` into a branch, as a conflict round's brief gives it. */
-export const mergeCommand = (base: string | null): string => `git fetch origin ${base ?? "<base>"} && git merge origin/${base ?? "<base>"}`;
+export const mergeCommand = (base: string | null = null): string => `git fetch origin ${base ?? "<base>"} && git merge origin/${base ?? "<base>"}`;
 
 /**
  * What new feedback, if any, reached a run's pull requests after `since`, the end of its last round, as the round's brief names it: the newest
@@ -100,7 +90,7 @@ export const mergeCommand = (base: string | null): string => `git fetch origin $
  * @param since the time the run's last round ended
  * @param merges what the board did about each pull request's base, if anything
  */
-export function feedbackSince(reads: readonly Readonly<{ url: string; read: PullFeedback }>[], since: number, merges?: BaseMerges): string | null {
+export function feedbackSince(reads: readonly PullRead[], since: number, merges?: BaseMerges): string | null {
   const lines = reads.filter(({ read }) => read.state === "open").flatMap(({ url, read }) => [
     ...(read.conflicting ? conflictOf(url, read, merges) : []),
     ...(read.feedbackAt !== null && read.feedbackAt > since ? [`New review feedback on ${url}, the newest from ${read.authors[0] ?? "someone"}.`] : []),
@@ -140,7 +130,7 @@ export function baseMergeLines(base: string | null, files: readonly string[] | n
  * @param reads each of the run's pull requests with the feedback read on it
  * @param merges what the board did about each pull request's base, if anything
  */
-export function conflictLines(reads: readonly Readonly<{ url: string; read: PullFeedback }>[], merges?: BaseMerges): string | null {
+export function conflictLines(reads: readonly PullRead[], merges?: BaseMerges): string | null {
   const lines = reads.filter(({ read }) => read.state === "open" && read.conflicting).flatMap(({ url, read }) => conflictOf(url, read, merges));
   return lines.length === 0 ? null : lines.join("\n");
 }

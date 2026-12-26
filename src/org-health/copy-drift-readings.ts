@@ -4,12 +4,13 @@
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { attempt } from "../lib/attempt.ts";
-import { COPY_COMPARED_IN, isInstalledOriginal, type CopyPair } from "./board-truth-and-access-readings.ts";
+import { COPY_COMPARED_IN, isInstalledOriginal } from "./board-truth-and-access-readings.ts";
+import type { CopyPair } from "./board-truth-and-access-readings.types.ts";
 import { readOrNull } from "./overdue-readings.ts";
-import { COPIES_DIR, COPY_HEADER_CHANGES, COPY_HEADER_END, COPY_HEADER_START, DEFAULT_ROOT, MAX_NAMED, SIGNALS, TOOL_ROOT, clear, type Reading, unknown } from "./thresholds.ts";
-
-type PairVerdict = { verdict: "same" | "drifted" | "unknown"; why: string; };
-type JudgedCopy = PairVerdict & { pair: CopyPair; };
+import { COPIES_DIR, COPY_HEADER_CHANGES, COPY_HEADER_END, COPY_HEADER_START, DEFAULT_ROOT, MAX_NAMED, SIGNALS, TOOL_ROOT, clear, unknown } from "./thresholds.ts";
+import type { Reading, ReadText } from "./index.types.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { CopyBodySplit, CopyComparerInput, CopyDriftInput, CopyFile, CopyRoots, DeclaredCopiesInput, JudgedCopy, PairVerdict } from "./copy-drift-readings.types.ts";
 
 /**
  * SIGNAL 6: A DECLARED COPY NO LONGER MATCHES ITS ORIGINAL (#2937). `packages/guards/src/isolation-gate.ts` and
@@ -17,7 +18,7 @@ type JudgedCopy = PairVerdict & { pair: CopyPair; };
  * reads it. `pairs` is `null` for a read that could not run; an EMPTY list is stated as unknown too, because a discovery that finds
  * no copy in a tree that holds nineteen has not found a clean tree.
  */
-export function copyDriftReading({ pairs }: { pairs: CopyPair[] | null; }): Reading {
+export function copyDriftReading({ pairs }: CopyDriftInput): Reading {
   if (pairs === null) return unknown(SIGNALS.COPIES, "the declared copies could not be read");
   if (pairs.length === 0) return unknown(SIGNALS.COPIES, "no declared copy was found, so none was compared");
   const judged = pairs.map((pair) => ({ pair, ...judgePair(pair) }));
@@ -35,7 +36,7 @@ function driftedCopiesReading(drifted: JudgedCopy[]): Reading {
   const named = drifted.slice(0, MAX_NAMED).map(({ pair, why }) => `${pair.copy} against ${pair.original}: ${why}`);
   const more = drifted.length > MAX_NAMED ? `, and ${drifted.length - MAX_NAMED} more` : "";
   return { signal: SIGNALS.COPIES, status: "tripped", firstTrippedAt: null,
-    discriminator: `${SIGNALS.COPIES}@${drifted.map(({ pair }) => pair.copy).sort().join(",")}`,
+    discriminator: `${SIGNALS.COPIES}@${drifted.map(({ pair }) => pair.copy).toSorted(compareCodeUnits).join(",")}`,
     detail: `${drifted.length} declared cop${drifted.length === 1 ? "y" : "ies"} drifted from the original: ${named.join("; ")}${more}` };
 }
 
@@ -67,8 +68,8 @@ function linesPairVerdict(copyBody: string, originalText: string, allowedLines: 
   const originalLines = originalText.split("\n");
   const extra = linesWithoutCounterpart(copyLines, originalLines);
   const missing = linesWithoutCounterpart(originalLines, copyLines);
-  const sameCopy = missing <= allowedLines && (extra === 0 || allowedLines > 0);
-  if (sameCopy) return { verdict: "same", why: "" };
+  const isSameCopy = missing <= allowedLines && (extra === 0 || allowedLines > 0);
+  if (isSameCopy) return { verdict: "same", why: "" };
   return { verdict: "drifted", why: `${extra} line(s) only in the copy, ${missing} only in the original, and its header names ${allowedLines}` };
 }
 
@@ -76,7 +77,7 @@ function linesPairVerdict(copyBody: string, originalText: string, allowedLines: 
  * @param text the copy's text, header included
  * @returns the text with the copy header block removed, wherever it sits
  */
-function withoutCopyHeader(text: string): { body: string; complete: boolean; } {
+function withoutCopyHeader(text: string): CopyBodySplit {
   const lines = text.split("\n");
   const start = lines.findIndex((line) => COPY_HEADER_START.test(line));
   const end = lines.findIndex((line) => COPY_HEADER_END.test(line));
@@ -111,14 +112,11 @@ function linesWithoutCounterpart(lines: string[], against: string[]): number {
  * @param given.list lists the copies directory, `readdirSync` by default
  * @param given.read how a file's text is read, from disk by default
  */
-export function readDeclaredCopies({ root = DEFAULT_ROOT, toolRoot = TOOL_ROOT, list = (dir) => readdirSync(dir), read = (path) => readFileSync(path, "utf8") }: { root?: string; toolRoot?: string; list?: (dir: string) => string[]; read?: (path: string) => string; } = {}): CopyPair[] | null {
-  const names = attempt(() => list(`${toolRoot}/${COPIES_DIR}`).sort());
+export function readDeclaredCopies({ root = DEFAULT_ROOT, toolRoot = TOOL_ROOT, list = (directory) => readdirSync(directory), read = (path) => readFileSync(path, "utf8") }: DeclaredCopiesInput = {}): CopyPair[] | null {
+  const names = attempt(() => list(`${toolRoot}/${COPIES_DIR}`).toSorted(compareCodeUnits));
   if (!names.ok) return null;
   return names.value.flatMap((name) => declaredCopiesNamed(name, { root, toolRoot, read }));
 }
-
-/** Where a copy and its original are read from. */
-type CopyRoots = { root: string; toolRoot: string; read: (path: string) => string; };
 
 /**
  * The pair for the file `name` of `COPIES_DIR`, read through `roots`, or none when it is not a declared copy.
@@ -135,7 +133,7 @@ function declaredCopiesNamed(name: string, roots: CopyRoots): CopyPair[] {
   return original === undefined ? [] : [copyPairOf({ original, copy, copyText: copyText.value }, roots)];
 }
 
-function copyPairOf({ original, copy, copyText }: { original: string; copy: string; copyText: string; }, { root, toolRoot, read }: CopyRoots): CopyPair {
+function copyPairOf({ original, copy, copyText }: CopyFile, { root, toolRoot, read }: CopyRoots): CopyPair {
   const changed = COPY_HEADER_CHANGES.exec(copyText);
   const installed = isInstalledOriginal(original);
   return { original, copy, originalText: installed ? readInstalledOriginal(read, root, original) : readOrNull(read, `${root}/${original}`), copyText,
@@ -151,7 +149,7 @@ function copyPairOf({ original, copy, copyText }: { original: string; copy: stri
  * @param given.copy the copy's path within the tree
  * @param given.copyText the copy's text, header included
  */
-function comparerOf({ read, toolRoot, copy, copyText }: { read: (path: string) => string; toolRoot: string; copy: string; copyText: string; }): string | null {
+function comparerOf({ read, toolRoot, copy, copyText }: CopyComparerInput): string | null {
   const lines = copyText.split("\n");
   const named = lines.slice(0, Math.max(lines.findIndex((line) => COPY_HEADER_END.test(line)), 0)).map((line) => COPY_COMPARED_IN.exec(line)?.[1]).find(Boolean);
   if (named === undefined) return null;
@@ -168,14 +166,14 @@ function comparerOf({ read, toolRoot, copy, copyText }: { read: (path: string) =
  * @param root the project, under which the package is installed
  * @param specifier the original's package specifier, such as `@scope/name/subpath`
  */
-function readInstalledOriginal(read: (path: string) => string, root: string, specifier: string): string | null {
+function readInstalledOriginal(read: ReadText, root: string, specifier: string): string | null {
   const [scope, name, ...subpath] = specifier.split("/");
   if (name === undefined) return null;
-  const dir = `${root}/node_modules/${scope}/${name}`;
-  const manifest = readOrNull(read, `${dir}/package.json`);
+  const directory = `${root}/node_modules/${scope}/${name}`;
+  const manifest = readOrNull(read, `${directory}/package.json`);
   if (manifest === null) return null;
   const target = attempt(() => exportTargetOf(manifest, `./${subpath.join("/")}`));
-  return target.ok && typeof target.value === "string" ? readOrNull(read, `${dir}/${target.value.replace(/^\.\//, "")}`) : null;
+  return target.ok && typeof target.value === "string" ? readOrNull(read, `${directory}/${target.value.replace(/^\.\//, "")}`) : null;
 }
 
 /** What the `exports` map of the package.json text `manifest` gives for `subpath`; throws when `manifest` is not JSON. */

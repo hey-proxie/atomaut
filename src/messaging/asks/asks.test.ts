@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
 import { TICK, firstLineOf, foldAsks, listFingerprint, openAsks, renderList, rowOf, tickedText } from "./asks.ts";
+import type { EditCall, KindDeclaration, WorldOptions } from "./asks.types.ts";
 import { DEFAULT_CONFIG, createMessenger } from "../core.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import { ASKS_LIST_KIND, createLedger, deliveredTimestamps, foldLedger, readLedgerLines } from "../ledger/ledger.ts";
@@ -20,9 +21,9 @@ const NO_OPEN_ASKS = "No open asks.";
 
 const scratch = mkdtempSync(join(tmpdir(), "messaging-asks-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
-let nextLedger = 0;
+const ledgerIds = { next: 0 };
 
-const audienceOf = (key: string) => (DEFAULT_CONFIG.kinds as Record<string, { audience?: string }>)[key.split(":")[0]]?.audience;
+const audienceOf = (key: string) => (DEFAULT_CONFIG.kinds as Record<string, KindDeclaration>)[key.split(":", 1)[0]]?.audience;
 
 /** The required lines of a brief (`sources/requests.ts`): without them the source emits no event, and a row with no event is not what this file is about. */
 const BRIEF_LINES = [
@@ -49,9 +50,9 @@ async function restartAnHourLaterAndTick(run: ReturnType<typeof world>) {
  * @param options.capabilities what the fake provider can do, such as edit and pin
  * @param options.config the messenger's configuration, for a test that declares kinds
  */
-function world({ capabilities = {}, config }: { capabilities?: Record<string, unknown>; config?: Parameters<typeof createMessenger>[0]["config"]; } = {}) {
+function world({ capabilities = {}, config }: WorldOptions = {}) {
   let at = START;
-  const path = join(scratch, `ledger-${nextLedger += 1}.jsonl`);
+  const path = join(scratch, `ledger-${ledgerIds.next += 1}.jsonl`);
   const provider = createFakeProvider({ capabilities });
   const ledger = () => createLedger({ path, now: () => at });
   let messenger = createMessenger({ provider, ledger: ledger(), now: () => at, config });
@@ -105,7 +106,7 @@ describe("an ask keeps a record, written when it is first sent, keyed by its row
     const [first] = run.provider.sent;
     assert.equal(first.messageRef, "fake-1");
     assert.match(first.text, /^What is happening: worker 4 is switched off/);
-    const asks = [...run.asks().asks.values()];
+    const asks = run.asks().asks.values().toArray();
     assert.equal(asks.length, 1, "one record");
     assert.deepEqual(
       { askId: asks[0].askId, messageRef: asks[0].messages[0].ref, row: asks[0].row, state: asks[0].state, outcome: asks[0].outcome },
@@ -143,9 +144,9 @@ describe("an ask keeps a record, written when it is first sent, keyed by its row
   });
 
   test("rowOf agrees with the key the request source writes, for every shape it parses (the leaf may not import it)", () => {
-    for (const [repo, number] of [["a11ign/a11ign", 4745], ["a11ign/agent-org", 1], ["x/y-z.w", 99999]] as [string, number][]) {
-      assert.equal(rowOf(requestKey(repo, number)), `${repo}#${number}`);
-      assert.deepEqual(parseRequestKey(requestKey(repo, number)), { repo, number });
+    for (const [repository, number] of [["a11ign/a11ign", 4745], ["a11ign/agent-org", 1], ["x/y-z.w", 99999]] as [string, number][]) {
+      assert.equal(rowOf(requestKey(repository, number)), `${repository}#${number}`);
+      assert.deepEqual(parseRequestKey(requestKey(repository, number)), { repo: repository, number });
     }
     assert.equal(rowOf("stall:all-idle"), null);
     assert.equal(rowOf("incident:trunk-red"), null);
@@ -166,7 +167,7 @@ describe("an ask keeps a record, written when it is first sent, keyed by its row
       { ts: "2026-10-01T09:00:00.000Z", key, status: "sent", kind: "first", providerMessageId: "old-1", text: "row 12 needs the chairman\nhttps://x", audience: "ask" },
       { ts: "2026-10-02T09:00:00.000Z", key, status: "sent", kind: "reminder", providerMessageId: "old-2", text: "Reminder 1 of 3: row 12 needs the chairman" },
     ];
-    const [ask] = [...foldAsks(legacy, audienceOf).asks.values()];
+    const [ask] = foldAsks(legacy, audienceOf).asks.values().toArray();
     assert.deepEqual({ askId: ask.askId, row: ask.row, state: ask.state }, { askId: `${key}:1`, row: `${REPO}#12`, state: "open" });
     assert.equal(ask.messages[0].ref, "old-1");
     assert.equal(ask.messages[0].firstLine, "row 12 needs the chairman", "the first line is the original's, not the reminder's");
@@ -188,10 +189,11 @@ describe("the message is ticked in place when the row's state changes, and nothi
     const [cleared] = await run.tick([]);
     assert.equal(cleared.action, "cleared");
     assert.equal(run.provider.sent.length, sentBefore, "no second message");
-    const [tick] = run.provider.edits.filter((edit) => edit.messageRef === "fake-1");
+    const tick = run.provider.edits.find((edit) => edit.messageRef === "fake-1");
+    assert.ok(tick, "the tick was edited");
     assert.equal(tick.from, original);
     assert.equal(tick.to, `${TICK} ${REPO}#3 no longer needs you — ${firstLineOf(original)}`);
-    const [ask] = [...run.asks().asks.values()];
+    const [ask] = run.asks().asks.values().toArray();
     assert.equal(ask.state, "resolved");
     assert.equal(ask.outcome, `${REPO}#3 no longer needs you`);
   });
@@ -298,7 +300,7 @@ describe("the pinned list is rewritten only when the SET changes, pinned once, a
     await run.tick([4]);
     const goneRef = run.provider.sent[1].messageRef;
     const realEdit = run.provider.edit;
-    run.provider.edit = async (message: { messageRef: string; text: string; audience?: string }) => {
+    run.provider.edit = async (message: EditCall) => {
       if (message.messageRef === goneRef) throw new Error("message to edit not found");
       return realEdit(message);
     };
@@ -324,15 +326,15 @@ describe("the pinned list is rewritten only when the SET changes, pinned once, a
   });
 });
 
-describe("the old lifecycle's reminders stop for asks that are kept, and only for those", () => {
-  async function remindedOver(run: World) {
-    for (let hour = 0; hour <= 6 * 24; hour += 1) {
-      await run.tick([9]);
-      run.advance(HOUR);
-    }
-    return run.lines().filter((line) => line.kind === "reminder").length;
+async function remindedOver(run: World) {
+  for (let hour = 0; hour <= 6 * 24; hour += 1) {
+    await run.tick([9]);
+    run.advance(HOUR);
   }
+  return run.lines().filter((line) => line.kind === "reminder").length;
+}
 
+describe("the old lifecycle's reminders stop for asks that are kept, and only for those", () => {
   test("a provider that can edit and pin sends NO reminder message; one that cannot still sends the three (the positive control)", async () => {
     assert.equal(await remindedOver(world({ capabilities: { edit: false, pin: false } })), 3, "the legacy lifecycle is unchanged");
     const kept = world();
@@ -355,7 +357,7 @@ describe("an edit that fails does not leave a resolved ask unticked AND unannoun
     const run = world();
     await run.tick([2]);
     const realEdit = run.provider.edit;
-    run.provider.edit = async (message: { messageRef: string; text: string; audience?: string }) => {
+    run.provider.edit = async (message: EditCall) => {
       if (message.messageRef === "fake-1") throw new Error("message can't be edited");
       return realEdit(message);
     };
@@ -370,22 +372,25 @@ describe("an edit that fails does not leave a resolved ask unticked AND unannoun
   });
 });
 
-describe("CONTROL: the resolve assertion goes red when the edit is replaced by a send", () => {
-  async function assertResolvesInPlace(run: World) {
-    await run.tick([3]);
-    const sentBefore = run.provider.sent.length;
-    await run.tick([]);
-    assert.equal(run.provider.sent.length, sentBefore, "no second message");
-    assert.ok(run.provider.sent[0].text.startsWith(TICK), "the original reads ticked");
-  }
+async function assertResolvesInPlace(run: World) {
+  await run.tick([3]);
+  const sentBefore = run.provider.sent.length;
+  await run.tick([]);
+  assert.equal(run.provider.sent.length, sentBefore, "no second message");
+  assert.ok(run.provider.sent[0].text.startsWith(TICK), "the original reads ticked");
+}
 
+describe("CONTROL: the resolve assertion goes red when the edit is replaced by a send", () => {
   test("the honest provider satisfies it", async () => {
     await assertResolvesInPlace(world());
   });
 
   test("a provider whose edit SENDS a new message instead does not", async () => {
     const run = world();
-    run.provider.edit = async ({ text }: { messageRef: string; text: string }) => ({ messageRef: (await run.provider.send({ text })).messageRef, unchanged: false });
+    run.provider.edit = async ({ text }: EditCall) => {
+      const sent = await run.provider.send({ text });
+      return { messageRef: sent.messageRef, unchanged: false };
+    };
     await assert.rejects(assertResolvesInPlace(run), /no second message/);
   });
 });

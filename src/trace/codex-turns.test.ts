@@ -6,16 +6,17 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { eventsOfCodexSession } from "./codex-turns.ts";
 import { eventsForRow, readStore } from "./store.ts";
+import type { CodexRecord, RequestCounts } from "./codex-turns.types.ts";
 import { ingestTranscripts } from "./trace.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 
 /** Fixtures only, in the record shapes Codex writes, with made-up ids: nothing here reads the home directory. */
 const ROW_REPO = "a11ign/a11ign";
 
-const record = (timestamp: string, { ordinal, type, payload }: { ordinal: number; type: string; payload: { id?: string; cwd?: any; originator?: string; type?: string; turn_id?: string; model?: any; role?: string; content?: { type: string; text: string; }[]; call_id?: string; output?: string; summary?: never[]; thread_id?: string; response_id?: any; usage?: { input_tokens: any; cached_input_tokens: any; cache_write_input_tokens: number; output_tokens: any; reasoning_output_tokens: number; total_tokens: any; }; turn_token_usage?: { input_tokens: any; cached_input_tokens: any; cache_write_input_tokens: number; output_tokens: any; reasoning_output_tokens: number; total_tokens: any; }; info?: { total_token_usage: { input_tokens: any; output_tokens: any; }; }; } }) => JSON.stringify({ timestamp, ordinal, type, payload });
+const record = (timestamp: string, { ordinal, type, payload }: CodexRecord) => JSON.stringify({ timestamp, ordinal, type, payload });
 const meta = (cwd: string) => record("2026-10-04T20:09:10.032Z", { ordinal: 0, type: "session_meta", payload: { id: "sess-1", cwd, originator: "codex-tui" } });
 const started = (timestamp: string) => record(timestamp, { ordinal: 1, type: "event_msg", payload: { type: "task_started", turn_id: "turn-1" } });
-const context = (timestamp: string, model: string) => record(timestamp, { ordinal: 2, type: "turn_context", payload: { turn_id: "turn-1", cwd: "/x", model } });
+const context = (timestamp: string) => record(timestamp, { ordinal: 2, type: "turn_context", payload: { turn_id: "turn-1", cwd: "/x", model: "gpt-5.6-luna" } });
 const order = (timestamp: string, role = "user") => record(timestamp, { ordinal: 3, type: "response_item", payload: { type: "message", role, content: [{ type: "input_text", text: "review it" }] } });
 const toolOutput = (timestamp: string) => record(timestamp, { ordinal: 4, type: "response_item", payload: { type: "custom_tool_call_output", call_id: "c", output: "ok" } });
 const reasoning = (timestamp: string) => record(timestamp, { ordinal: 5, type: "response_item", payload: { type: "reasoning", summary: [] } });
@@ -29,7 +30,7 @@ const reasoning = (timestamp: string) => record(timestamp, { ordinal: 5, type: "
  * @param counts.output the output tokens, reasoning included
  * @param counts.reasoningTokens the reasoning tokens, within the output
  */
-const request = (timestamp: string, response: string, { input, cached, output, reasoningTokens = 0 }: { input: number; cached: number; output: number; reasoningTokens?: number; }) => {
+const request = (timestamp: string, response: string, { input, cached, output, reasoningTokens = 0 }: RequestCounts) => {
   const usage = { input_tokens: input, cached_input_tokens: cached, cache_write_input_tokens: 0, output_tokens: output, reasoning_output_tokens: reasoningTokens, total_tokens: input + output };
   return record(timestamp, { ordinal: 6, type: "token_usage_record", payload: { thread_id: "sess-1", turn_id: "turn-1", response_id: response, usage, turn_token_usage: usage } });
 };
@@ -45,7 +46,7 @@ const running = (timestamp: string, input: number, output: number) => record(tim
 const REVIEWER = [
   meta("/home/agent/reviews/reviewer-9100"),
   started("2026-10-04T20:09:10.100Z"),
-  context("2026-10-04T20:09:10.355Z", "gpt-5.6-luna"),
+  context("2026-10-04T20:09:10.355Z"),
   order("2026-10-04T20:09:10.339Z", "developer"),
   order("2026-10-04T20:09:10.400Z"),
   reasoning("2026-10-04T20:09:12.900Z"),
@@ -56,12 +57,12 @@ const REVIEWER = [
   running("2026-10-04T20:09:17.473Z", 31221, 398),
 ];
 
-const read = (lines: any[], file = "rollout-a.jsonl", extra = {}) => eventsOfCodexSession({ text: `${lines.join("\n")}\n`, file, rowRepo: ROW_REPO, ...extra });
+const read = (lines: any[], { file = "rollout-a.jsonl" } = {}) => eventsOfCodexSession({ text: `${lines.join("\n")}\n`, file, rowRepo: ROW_REPO });
 
 test("TRANSCRIPT ID (#3589): a turn carries the uuid ending its rollout's file name, which `CODEX_THREAD_ID` holds in the shell that session started; a file with no uuid carries none", () => {
   const id = "01a109e5-898a-7183-9545-94bb9ea0c2b3";
-  assert.equal(read(REVIEWER, `/h/.codex/sessions/2026/10/05/rollout-2026-10-05T03-30-00-${id}.jsonl`).events[0].transcript, id);
-  assert.equal("transcript" in read(REVIEWER, "rollout-a.jsonl").events[0], false, "no uuid, no key: never a guessed one");
+  assert.equal(read(REVIEWER, { file: `/h/.codex/sessions/2026/10/05/rollout-2026-10-05T03-30-00-${id}.jsonl` }).events[0].transcript, id);
+  assert.equal("transcript" in read(REVIEWER).events[0], false, "no uuid, no key: never a guessed one");
 });
 
 test("TURNS: one per model request (not per running total), keyed to the pull request the reviewer was reviewing, with tokens, model and the sourced cost", () => {
@@ -80,12 +81,12 @@ test("TURNS: one per model request (not per running total), keyed to the pull re
 });
 
 test("KEY: a keyed repository's reviewer is that repository's pull request; a session in another directory is named for it and has no subject", () => {
-  const keyed = read([meta("/home/agent/reviews/reviewer-agent-org-165"), context("2026-10-04T20:00:00Z", "gpt-5.6-luna"), order("2026-10-04T20:00:01Z"),
+  const keyed = read([meta("/home/agent/reviews/reviewer-agent-org-165"), context("2026-10-04T20:00:00Z"), order("2026-10-04T20:00:01Z"),
     request("2026-10-04T20:00:05Z", "resp_k", { input: 10, cached: 0, output: 1 })]);
   assert.deepEqual([keyed.session, keyed.events[0].pr, keyed.events[0].repo], ["reviewer-agent-org-165", 165, "agent-org"]);
   const other = read([meta("/home/agent/repos/a11y-witness"), order("2026-10-04T20:00:01Z"), request("2026-10-04T20:00:05Z", "resp_o", { input: 10, cached: 0, output: 1 })]);
   assert.deepEqual([other.session, other.events[0].pr, other.events[0].row], ["codex:a11y-witness", null, null]);
-  const nameless = read([order("2026-10-04T20:00:01Z"), request("2026-10-04T20:00:05Z", "resp_n", { input: 10, cached: 0, output: 1 })], "rollout-zz.jsonl");
+  const nameless = read([order("2026-10-04T20:00:01Z"), request("2026-10-04T20:00:05Z", "resp_n", { input: 10, cached: 0, output: 1 })], { file: "rollout-zz.jsonl" });
   assert.equal(nameless.session, "unnamed:rollout-zz.jsonl");
 });
 
@@ -102,20 +103,19 @@ test("RESUME: a read from the offset, with the carry, gives the events of one re
 });
 
 /**
- * A tree in the shape Codex keeps: `<root>/<year>/<month>/<day>/rollout-*.jsonl`.
- * @param lines the records of the session, one JSON object per line
+ * A tree in the shape Codex keeps: `<root>/<year>/<month>/<day>/rollout-*.jsonl`, holding the reviewer session.
  */
-function sessionsTree(lines: any[]) {
-  const dir = tmpDir("codex-turns-");
-  const day = join(dir, "sessions", "2026", "10", "04");
+function sessionsTree() {
+  const directory = temporaryDirectory("codex-turns-");
+  const day = join(directory, "sessions", "2026", "10", "04");
   mkdirSync(day, { recursive: true });
-  writeFileSync(join(day, "rollout-2026-10-04T20-09-06-sess-1.jsonl"), `${lines.join("\n")}\n`);
-  mkdirSync(join(dir, "projects", "-proj"), { recursive: true });
-  return { dir, codex: join(dir, "sessions"), claude: join(dir, "projects"), store: join(dir, "events.ndjson") };
+  writeFileSync(join(day, "rollout-2026-10-04T20-09-06-sess-1.jsonl"), `${REVIEWER.join("\n")}\n`);
+  mkdirSync(join(directory, "projects", "-proj"), { recursive: true });
+  return { dir: directory, codex: join(directory, "sessions"), claude: join(directory, "projects"), store: join(directory, "events.ndjson") };
 }
 
 test("INGEST: the Codex directory is walked, its turns reach the store and the pull request's trace; skipping the directory loses them (positive control)", () => {
-  const tree = sessionsTree(REVIEWER);
+  const tree = sessionsTree();
   const run = (codexRoot: string|null) => ingestTranscripts({ root: tree.claude, codexRoot, since: 0, ledger: [], rowRepo: ROW_REPO, storePath: tree.store, now: Date.parse("2026-10-05T00:00:00Z") });
   const withoutCodex = run(null);
   assert.equal(withoutCodex.report.codexRead, 0);
@@ -131,7 +131,7 @@ test("INGEST: the Codex directory is walked, its turns reach the store and the p
 });
 
 test("INGEST: a Codex directory that is absent is no error and no Codex read", () => {
-  const tree = sessionsTree(REVIEWER);
+  const tree = sessionsTree();
   const { report } = ingestTranscripts({ root: tree.claude, codexRoot: join(tree.dir, "no-such"), since: 0, ledger: [], rowRepo: ROW_REPO, storePath: tree.store });
   assert.deepEqual([report.read, report.codexRead, report.failed], [0, 0, []]);
 });

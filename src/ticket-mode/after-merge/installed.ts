@@ -2,17 +2,15 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { log } from "../pool/pool-state.ts";
-import { holdsChange } from "./acceptance-file.ts";
-import type { RunEvent } from "../queue/run-log.ts";
+import { hasAcceptanceFile } from "./acceptance-file.ts";
 import { commitsHeld } from "../unrouted-waits/running.ts";
+import type { InstalledReads, Merge, MergedRunEvent, PackageManifestRepository } from "./installed.types.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
+export { hasAcceptanceFile } from "./acceptance-file.ts";
 
-export { holdsChange };
 
 /** How long a change merged into a repository other than the tool's has to be released and installed before it reads as installed. */
 export const OTHER_REPOSITORY_GRACE_MS = 60 * 60_000;
-
-/** A pull request of a ticket that merged: its address, when, and the commit that merged it when the run log holds it. */
-export type Merge = Readonly<{ url: string; at: number; commit?: string }>;
 
 const PULL = /^https:\/\/[^/\s]+\/([^/\s]+\/[^/\s]+)\/pull\/\d+$/;
 
@@ -20,10 +18,9 @@ const PULL = /^https:\/\/[^/\s]+\/([^/\s]+\/[^/\s]+)\/pull\/\d+$/;
  * The merges a ticket's run log records. PURE.
  * @param events the ticket's run-log events, when it has any
  */
-export const mergesIn = (events: readonly RunEvent[] | undefined): Merge[] => (events ?? []).flatMap((event) => (event.kind === "merged" ? [{ url: event.url, at: event.at, ...(event.commit ? { commit: event.commit } : {}) }] : []));
-
-/** What the reader knows: the tool folder this instance runs from (undefined when it has none), the clock, the merges of a ticket, and which of their commits the running version holds ({@link heldBySweep}). */
-export type InstalledReads = Readonly<{ toolRoot: string | undefined; now: () => number; merges: (key: string) => readonly Merge[]; held: ReadonlySet<string> }>;
+export const mergesIn = (events: readonly RunEvent[] = []): Merge[] => events
+  .filter((event): event is MergedRunEvent => event.kind === "merged")
+  .map((event) => ({ url: event.url, at: event.at, ...(event.commit ? { commit: event.commit } : {}) }));
 
 /**
  * Whether ticket `key`'s change is in a release installed on this host. A verifier run sent at merge would look at the old build.
@@ -39,7 +36,7 @@ export function isInstalled(reads: InstalledReads, key: string): boolean {
   const { toolRoot } = reads;
   const own = toolRoot === undefined ? null : ownRepositoryOf(toolRoot);
   return merges.every((merge) => {
-    if (toolRoot !== undefined && isOwn(merge, own)) return holdsChange(toolRoot, key) || (merge.commit !== undefined && reads.held.has(merge.commit));
+    if (toolRoot !== undefined && isOwn(merge, own)) return hasAcceptanceFile(toolRoot, key) || (merge.commit !== undefined && reads.held.has(merge.commit));
     return reads.now() - merge.at >= OTHER_REPOSITORY_GRACE_MS;
   });
 }
@@ -78,7 +75,7 @@ function unnamedCommits(toolRoot: string, merges: InstalledReads["merges"], keys
   const commitsOf = (key: string): string[] => merges(key).flatMap((merge) => (isOwn(merge, own) && merge.commit !== undefined ? [merge.commit] : []));
   const unnamedOf = (key: string): string[] => {
     const commits = commitsOf(key);
-    return commits.length === 0 || holdsChange(toolRoot, key) ? [] : commits;
+    return commits.length === 0 || hasAcceptanceFile(toolRoot, key) ? [] : commits;
   };
   return [...new Set([...keys].flatMap(unnamedOf))];
 }
@@ -97,7 +94,7 @@ function sayHistoryOnce(why: string): void {
  * @param manifest the text of the `package.json`
  */
 const repositoryNameIn = (manifest: string): string | null => {
-  const { repository } = JSON.parse(manifest) as { repository?: { url?: unknown } | string };
+  const { repository } = JSON.parse(manifest) as PackageManifestRepository;
   const url = typeof repository === "string" ? repository : repository?.url;
   return typeof url === "string" ? /github\.com[/:]([^/\s]+\/[^/\s]+?)(?:\.git)?$/.exec(url)?.[1] ?? null : null;
 };

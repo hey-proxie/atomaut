@@ -13,6 +13,7 @@ import { createFakeProvider } from "../providers/fake-provider.ts";
 import { githubOverWorld } from "../github-over-world.test.support.ts";
 import { createLedger } from "../ledger/ledger.ts";
 import { MILESTONES, assertReadOnlyGh, runWatch } from "../watch.ts";
+import type { NextNumber, NumberQuery, ReadersWorld, RepositoryQuery } from "./milestones.types.ts";
 import { BASELINE_KEY, MilestonesRefusal, milestoneKey, observeMilestones, parseMilestones, readMilestonesFile, seenMilestoneKeys } from "./milestones.ts";
 
 const TRACKER = "a11ign/a11ign";
@@ -25,11 +26,16 @@ const TOLD_BEFORE = new Set([BASELINE_KEY]);
 const scratch = mkdtempSync(join(tmpdir(), "messaging-milestones-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 afterEach(() => forgetActivation());
-let nextFile = 0;
+/** Counts up from one, for the file name of each declaration. */
+function countingFromOne(): NextNumber {
+  let count = 0;
+  return () => { count += 1; return count; };
+}
+const nextFile = countingFromOne();
 
 /** @param contents @returns {string} a declaration file's path */
 function declaration(contents: unknown): string {
-  const path = join(scratch, `milestones-${nextFile += 1}.json`);
+  const path = join(scratch, `milestones-${nextFile()}.json`);
   writeFileSync(path, typeof contents === "string" ? contents : JSON.stringify(contents));
   return path;
 }
@@ -51,21 +57,21 @@ const observe = (milestones: Parameters<typeof observeMilestones>[0]["milestones
  * @param world.pulls the Record
  * @param world.releases the list of Record
  */
-function readers({ issues = {}, pulls = {}, releases = [] }: { issues?: Record<number, Record<string, any>>; pulls?: Record<number, Record<string, any>>; releases?: Record<string, any>[]; } = {}) {
+function readers({ issues = {}, pulls = {}, releases = [] }: ReadersWorld = {}) {
   const asked: string[] = ([]);
   return {
     asked,
-    readIssue: async ({ repo, number }: { repo: string; number: number; }) => {
+    readIssue: async ({ repo, number }: NumberQuery) => {
       asked.push(`${repo}#${number}`);
       if (issues[number] === undefined) throw new Error(`HTTP 404: no row ${number}`);
       return issues[number];
     },
-    readPull: async ({ repo, number }: { repo: string; number: number; }) => {
+    readPull: async ({ repo, number }: NumberQuery) => {
       asked.push(`${repo}!${number}`);
       if (pulls[number] === undefined) throw new Error(`HTTP 404: no pull request ${number}`);
       return pulls[number];
     },
-    readReleases: async ({ repo }: { repo: string; }) => {
+    readReleases: async ({ repo }: RepositoryQuery) => {
       asked.push(`${repo} releases`);
       return releases;
     },
@@ -122,7 +128,8 @@ describe("a declared moment whose condition holds is told once, with its sentenc
     const milestones = parseMilestones({ milestones: [SPLIT] });
     const withMarker = () => seenMilestoneKeys([...ledger.read(), { key: BASELINE_KEY, kind: "source-note", status: "invalid" }]);
     provider.failNext(new Error("telegram is down"));
-    await messenger.tick((await observe(milestones, readers({ issues: CLOSED }), withMarker())).events);
+    const observed = await observe(milestones, readers({ issues: CLOSED }), withMarker());
+    await messenger.tick(observed.events);
     assert.equal(provider.sent.length, 0);
     const again = await observe(milestones, readers({ issues: CLOSED }), withMarker());
     assert.equal(again.events.length, 1, "not told, so not seen");
@@ -195,7 +202,7 @@ describe("the first run records what is already true and tells none of it (accep
     assert.equal(provider.sent.length, 0, "and not on the next tick either");
     writeFileSync(file, JSON.stringify({ milestones: [SPLIT, { key: "next", what: "the next move is done", when: { row: 2702, closed: true } }] }));
     await run({ ...CLOSED, 2702: { state: "closed", closed_at: CLOSED_AT, html_url: "https://example.test/2702" } });
-    assert.deepEqual(provider.sent.map(({ text }) => text.split("\n")[0]), ["the next move is done"], "ONE line, for the moment that was not there at the first run");
+    assert.deepEqual(provider.sent.map(({ text }) => text.split("\n", 1)[0]), ["the next move is done"], "ONE line, for the moment that was not there at the first run");
     await run({ ...CLOSED, 2702: { state: "closed", closed_at: CLOSED_AT } });
     assert.equal(provider.sent.length, 1, "told once");
     assert.ok(readMilestonesFile(file).length === 2);
@@ -206,7 +213,7 @@ describe("a condition that cannot be read is cannot-ask (acceptance 5)", () => {
   test("a thrown read is named, logged, tells nothing, and does not stop the others being read", async () => {
     const milestones = parseMilestones({ milestones: [{ key: "ghost", what: "never read", when: { row: 9999, closed: true } }, SPLIT] });
     const logged = ([]);
-    const result = await observeMilestones({ milestones, readers: readers({ issues: CLOSED }), seen: TOLD_BEFORE, defaultRepo: TRACKER, log: (line) => logged.push(line) });
+    const result = await observeMilestones({ milestones, readers: readers({ issues: CLOSED }), seen: TOLD_BEFORE, defaultRepo: TRACKER, log: (line) => { logged.push(line); } });
     assert.deepEqual(result.events.map(({ key }) => key), ["milestone:split-move-1"], "the readable one is told: the control that the other was not just a dead run");
     assert.equal(result.cannotAsk.length, 1);
     assert.equal(result.cannotAsk[0].source, milestoneKey("ghost"));
@@ -241,11 +248,18 @@ describe("a condition that cannot be read is cannot-ask (acceptance 5)", () => {
   });
 });
 
+/**
+ * Asserts that a declaration with the entry given is refused at the field named.
+ * @param entry the entry as the file holds it
+ * @param entryName the name the refusal should name
+ * @param field the field the refusal should name
+ */
+function assertRefused(entry: unknown, entryName: RegExp, field: string) {
+  assert.throws(() => parseMilestones({ milestones: [entry] }, "f.json"),
+    (error) => error instanceof MilestonesRefusal && entryName.test(error.entry) && error.field === field && error.message.startsWith("f.json: "), `${JSON.stringify(entry)} should be refused at ${field}`);
+}
+
 describe("an entry with a missing or malformed field is refused by name (acceptance 6)", () => {
-  function assertRefused(entry: unknown, entryName: RegExp, field: string) {
-    assert.throws(() => parseMilestones({ milestones: [entry] }, "f.json"),
-      (error) => error instanceof MilestonesRefusal && entryName.test(error.entry) && error.field === field && error.message.startsWith("f.json: "), `${JSON.stringify(entry)} should be refused at ${field}`);
-  }
 
   test("POSITIVE CONTROL: a file with all three condition forms parses", () => {
     const parsed = parseMilestones({ _what: "prose", milestones: [SPLIT, { key: "pr", what: "w", when: { pr: 3, merged: true } }, { key: "rel", what: "w", when: { release: "v1", repo: "a11ign/agent-org" } }] });
@@ -300,7 +314,7 @@ describe("the ledger's memory of a moment", () => {
       { key: "release:x@v1", kind: "source-note", status: "invalid" },
       { key: BASELINE_KEY, kind: "source-note", status: "invalid" },
     ]);
-    assert.deepEqual([...seen].sort(), ["milestone-baseline", "milestone:a", "milestone:b", "milestone:c"]);
+    assert.deepEqual([...seen].toSorted((a, b) => a.localeCompare(b)), ["milestone-baseline", "milestone:a", "milestone:b", "milestone:c"]);
   });
 });
 

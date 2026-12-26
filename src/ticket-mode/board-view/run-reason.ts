@@ -1,19 +1,23 @@
 // @ts-check
-import { pullAnswer, type PullAnswer } from "./pull-answer.ts";
-import { awaitsNextPass, partLine, passLine, repeatedAfterMerge, stalledAfterMerge, stepQueuedLine, stepRunningLine } from "./plan-steps.ts";
+import { pullAnswer } from "./pull-answer.ts";
+import type { PullAnswer } from "./pull-answer.types.ts";
+import type { NeedsYouLine, ReasonFrame, ReasonResult } from "./run-reason.types.ts";
+import { isAwaitingNextPass, partLine, passLine, repeatedAfterMerge, stalledAfterMerge, stepQueuedLine, stepRunningLine } from "./plan-steps.ts";
 import { stackDepthLine, stepPausedLine } from "./step-stack.ts";
-import { completedEarly, settledByPulls } from "./pull-settled.ts";
-import { hasOwnReason, isDeclarationUnread } from "./declaration-wait.ts";
+import { isCompletedEarly, settledByPulls } from "./pull-settled.ts";
 import { mergeWaitLine } from "./pull-readiness.ts";
 import { notMergingLine } from "./not-merging.ts";
 import { rebaseNote, retargetNote, runStatus, verdictNote, workingNote } from "./pull-status-and-notes.ts";
-import { openPulls, pullsOf, type ViewEntry } from "./view-types-and-filters.ts";
+import { openPulls, pullsOf } from "./view-types-and-filters.ts";
+import type { ViewEntry } from "./view-types-and-filters.ts";
 import { pullLabel } from "./pull-label.ts";
-import { clockOf, shortVersion, versionLine, type UpdateView } from "./update-banner.ts";
+import { clockOf, shortVersion, versionLine } from "./update-banner.ts";
+import type { UpdateView } from "./update-banner.types.ts";
 import { ticketChangeLine } from "./ticket-change.ts";
 import { blockerClearedLine, liftedBlockLine } from "./blocker-cleared.ts";
 import { rereviewingLine } from "./rereviewing.ts";
 import { boardStopReason, itemAsked } from "../decisions/escalation.ts";
+import { hasOwnReason, isDeclarationUnread } from "./declaration-wait.ts";
 
 /** The words a card's reason line says for an answered run, in place of its question. */
 const ANSWER_LINE: Readonly<Record<Exclude<PullAnswer, "cleared">, string>> = { approved: "Approved", answered: "Answered: awaiting review" };
@@ -65,11 +69,10 @@ const ENVIRONMENT_LINES = {
 const QUOTED_CHARS = 80;
 
 /**
- * `text` cut to `max` characters with an ellipsis, so a worker's long list does not fill a card's line.
+ * `text` cut to `QUOTED_CHARS` characters with an ellipsis, so a worker's long list does not fill a card's line.
  * @param text the words to cut
- * @param max how many characters may stay
  */
-const cutAt = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max).trimEnd()} …` : text);
+const cutAt = (text: string): string => (text.length > QUOTED_CHARS ? `${text.slice(0, QUOTED_CHARS).trimEnd()} …` : text);
 
 /**
  * The merged pull requests of a run, as the board names them. PURE.
@@ -84,16 +87,16 @@ const mergedLabels = (entry: ViewEntry): string[] => pullsOf(entry).filter(({ ur
  * @param entry the run's card entry
  * @param now the time the card is drawn at, in milliseconds, when given
  */
-export function reasonOf(entry: ViewEntry, now?: number): Readonly<{ line: string | null; question: string | null }> {
-  const shown = [rebaseNote(entry), retargetNote(entry), verdictNote(entry), checkNote(entry), queueNote(entry)];
-  const once = (text: string | null): string | null => (text === null || shown.includes(text) ? null : text);
+export function reasonOf(entry: ViewEntry, now?: number): ReasonResult {
+  const shown = new Set([rebaseNote(entry), retargetNote(entry), verdictNote(entry), checkNote(entry), queueNote(entry)]);
+  const once = (text: string | null): string | null => (text === null || shown.has(text) ? null : text);
   const waiting = declarationLine(entry) ?? waitingLine(entry);
   if (waiting !== null) return { line: waiting, question: null };
   const asked = namedWhenStop(entry, once(askedReason(entry, now)));
   return reasonOfAsked({ entry, asked, once });
 }
 
-function reasonOfAsked({ entry, asked, once }: { entry: ViewEntry; asked: string | null; once: (text: string | null) => string | null }): Readonly<{ line: string | null; question: string | null }> {
+function reasonOfAsked({ entry, asked, once }: ReasonFrame): ReasonResult {
   const rereviewing = rereviewingLine(entry);
   if (rereviewing !== null) return { line: rereviewing, question: asked };
   const first = needsYouFirstLine(entry, asked);
@@ -103,7 +106,7 @@ function reasonOfAsked({ entry, asked, once }: { entry: ViewEntry; asked: string
   return reasonOfRest({ entry, asked, once });
 }
 
-function reasonOfRest({ entry, asked, once }: { entry: ViewEntry; asked: string | null; once: (text: string | null) => string | null }): Readonly<{ line: string | null; question: string | null }> {
+function reasonOfRest({ entry, asked, once }: ReasonFrame): ReasonResult {
   const asking = entry.handedBack !== undefined && entry.outcome?.kind === "needs-human" ? namedWhenStop(entry, once(entry.outcome.reason ?? null)) : null;
   const completed = completedLine(entry);
   if (completed !== null) return { line: ticketChangeLine(entry) ?? completed, question: asking ?? asked };
@@ -118,7 +121,7 @@ function reasonOfRest({ entry, asked, once }: { entry: ViewEntry; asked: string 
  * @param entry the run's card entry
  * @param asked the worker's question, named as a stop when the run says it
  */
-function needsYouFirstLine(entry: ViewEntry, asked: string | null): { line: string; question: string | null; } | null {
+function needsYouFirstLine(entry: ViewEntry, asked: string | null): NeedsYouLine | null {
   if (entry.reviewerRefused !== undefined && runStatus(entry) === "needs-you") return { line: namingItsStop(entry, entry.reviewerRefused), question: asked };
   if (entry.mergeNote !== undefined && runStatus(entry) === "needs-you") return { line: entry.mergeNote, question: asked };
   return null;
@@ -142,8 +145,8 @@ function lastReasonLine(entry: ViewEntry, asked: string | null): string | null {
  */
 function namedWhenStop(entry: ViewEntry, text: string | null): string | null {
   if (text === null || runStatus(entry) !== "needs-you") return text;
-  const stop = text === entry.handedBack || (entry.outcome?.kind === "needs-human" && text === entry.outcome.reason);
-  return stop ? namingItsStop(entry, text) : text;
+  const isStop = text === entry.handedBack || (entry.outcome?.kind === "needs-human" && text === entry.outcome.reason);
+  return isStop ? namingItsStop(entry, text) : text;
 }
 
 /**
@@ -152,7 +155,7 @@ function namedWhenStop(entry: ViewEntry, text: string | null): string | null {
  * @param line the card's line, or null when it has none
  */
 function namedWhenStuckOnItsPlan(entry: ViewEntry, line: string | null): string | null {
-  const stuck = runStatus(entry) === "needs-you" && (completedEarly(entry) || (entry.partial !== undefined && settledByPulls(entry) === "completed"));
+  const stuck = runStatus(entry) === "needs-you" && (isCompletedEarly(entry) || (entry.partial !== undefined && settledByPulls(entry) === "completed"));
   return line !== null && stuck ? namingItsStop(entry, line) : line;
 }
 
@@ -162,7 +165,7 @@ function namedWhenStuckOnItsPlan(entry: ViewEntry, line: string | null): string 
  */
 export function waitingLine(entry: ViewEntry): string | null {
   const wait = entry.waitingOnTicket;
-  return entry.phase !== "finished" || wait === undefined || awaitsNextPass(entry) ? null : `Waiting on ${wait.key}: ${wait.reason.trim()}; the board starts a round when its pull request merges`;
+  return wait === undefined || entry.phase !== "finished" || isAwaitingNextPass(entry) ? null : `Waiting on ${wait.key}: ${wait.reason.trim()}; the board starts a round when its pull request merges`;
 }
 
 /**
@@ -171,8 +174,8 @@ export function waitingLine(entry: ViewEntry): string | null {
  * @param entry the run's card entry
  */
 function mergeWait(entry: ViewEntry): string | null {
-  const waitsOnReview = entry.phase === "finished" && entry.outcome?.kind !== "draft-pr" && runStatus(entry) === "awaiting-review";
-  return waitsOnReview ? mergeWaitLine(entry) : null;
+  const isWaitsOnReview = entry.phase === "finished" && entry.outcome?.kind !== "draft-pr" && runStatus(entry) === "awaiting-review";
+  return isWaitsOnReview ? mergeWaitLine(entry) : null;
 }
 
 /**
@@ -198,8 +201,8 @@ export function completedLine(entry: ViewEntry): string | null {
 function overruledNote(entry: ViewEntry): string | null {
   const overruled = entry.partialOverruled;
   if (overruled === undefined) return null;
-  const said = overruled.outcome === null ? "nothing remains" : `Partial: "${cutAt(overruled.outcome, QUOTED_CHARS)}"`;
-  return `its outcome said ${said}, but ${overruled.urls.map(pullLabel).join(", ")} said ${cutAt(overruled.pull, QUOTED_CHARS)}, so the board followed the pull request`;
+  const said = overruled.outcome === null ? "nothing remains" : `Partial: "${cutAt(overruled.outcome)}"`;
+  return `its outcome said ${said}, but ${overruled.urls.map(pullLabel).join(", ")} said ${cutAt(overruled.pull)}, so the board followed the pull request`;
 }
 
 /** What the card says of a run `entry` that stays on a step, in its `state`: a pass of a repeating step, or a further part of one; null for any other run. PURE. */
@@ -215,9 +218,9 @@ function stepNote(entry: ViewEntry): string | null {
   const merged = entry.steps ?? [];
   if (entry.phase === "queued") return stepPausedLine(entry) ?? continuedLine(entry, "queued") ?? stepQueuedLine(merged);
   if (entry.phase !== "finished") return continuedLine(entry, "running") ?? stepRunningLine(merged);
-  if (completedEarly(entry)) return completedEarlyLine(entry);
-  const settled = entry.trackerState === "completed" || entry.trackerState === "canceled" || entry.trackerState === "duplicate";
-  if (entry.partial === undefined || settled || settledByPulls(entry) !== "completed") return stepPausedLine(entry) ?? stackDepthLine(entry);
+  if (isCompletedEarly(entry)) return completedEarlyLine(entry);
+  const isSettled = ["completed", "canceled", "duplicate"].includes(entry.trackerState ?? "");
+  if (isSettled || entry.partial === undefined || settledByPulls(entry) !== "completed") return stepPausedLine(entry) ?? stackDepthLine(entry);
   if (entry.declared === undefined) return readingLine(entry);
   return mergedNote(entry);
 }
@@ -255,8 +258,8 @@ function mergedNote(entry: ViewEntry): string | null {
 function completedEarlyLine(entry: ViewEntry): string {
   const open = openPulls(entry).map(({ url }) => pullLabel(url));
   const last = (entry.steps ?? []).at(-1);
-  const cause = entry.partial !== undefined ? `its last merged pull request declared Partial: ${entry.partial}`
-    : `${last === undefined ? "its" : `step ${last.step + 1}'s`} pull request${open.length === 1 ? " is" : "s are"} not merged (${open.join(", ")})`;
+  const cause = entry.partial === undefined ? `${last === undefined ? "its" : `step ${last.step + 1}'s`} pull request${open.length === 1 ? " is" : "s are"} not merged (${open.join(", ")})`
+    : `its last merged pull request declared Partial: ${entry.partial}`;
   return `Done in the tracker, but ${cause}; the board could not put it back (${entry.reopenFailure ?? "it has not been asked yet"})`;
 }
 
@@ -299,7 +302,7 @@ export const loginLine = (entry: ViewEntry): string | null => (entry.phase === "
  */
 export function allowanceLine(entry: ViewEntry, now?: number): string | null {
   const held = entry.allowance;
-  if (entry.phase !== "running" || held === undefined) return null;
+  if (held === undefined || entry.phase !== "running") return null;
   const at = `${dayOf(held.until, now ?? held.since)}${clockOf(held.until)}`;
   return now !== undefined && now >= held.until ? `Waiting: allowance, due back at ${at}` : `Waiting: allowance until ${at}`;
 }
@@ -311,7 +314,7 @@ export function allowanceLine(entry: ViewEntry, now?: number): string | null {
  */
 export function resumeLine(entry: ViewEntry): string | null {
   const { resume } = entry;
-  if (entry.phase !== "running" || resume === undefined) return null;
+  if (resume === undefined || entry.phase !== "running") return null;
   if (resume.refused !== undefined) return `could not be prompted: ${resume.refused}${resume.environment === "missing" ? `; ${ENVIRONMENT_LINES.missing}` : ""}`;
   const what = resume.after === "restart" ? `Resumed after a restart at ${clockOf(resume.at)}` : `Idle since ${clockOf(resume.idleSince ?? resume.at)}, resumed at ${clockOf(resume.at)}`;
   return resume.environment === undefined ? what : `${what}; ${ENVIRONMENT_LINES[resume.environment]}`;
@@ -356,8 +359,8 @@ export function checkNote(entry: ViewEntry): string | null {
  * @param instanceVersion the version the instance runs on, or null
  */
 const isOffInstanceVersion = (entry: ViewEntry, instanceVersion: string | null): boolean => {
-  const holdsVersion = entry.phase === "starting" || entry.phase === "running" || entry.workspace !== undefined;
-  return holdsVersion && instanceVersion !== null && entry.toolVersion !== instanceVersion;
+  const isHoldsVersion = entry.phase === "starting" || entry.phase === "running" || entry.workspace !== undefined;
+  return isHoldsVersion && instanceVersion !== null && entry.toolVersion !== instanceVersion;
 };
 
 /**

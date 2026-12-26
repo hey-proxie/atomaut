@@ -1,7 +1,6 @@
 /**
  * Shared setup for the claim-stall tests: the clock and ids, the claim and comment writers, the fake tick and host, and the release and spawn fixtures.
  */
-import { decide } from "../tick/tick-decisions-and-flags.ts";
 
 
 
@@ -22,7 +21,6 @@ import { ledgerLine } from "../../wake/session-endings.ts";
 
 
 
-import { performRelease } from "../../wake/ci-class-and-spares.ts";
 
 
 
@@ -43,7 +41,7 @@ import { claimRecordComment } from "../../row-claim.ts";
 
 
 
-import { STALL_INTERVAL_MS, claimReading, type StallState } from "../../claim-stall/stall-causes-and-claim-readings.ts";
+import { STALL_INTERVAL_MS, type StallState } from "../../claim-stall/stall-causes-and-claim-readings.ts";
 
 
 
@@ -85,7 +83,8 @@ import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 
 
 
-import { REPO as TRACKER_REPO } from "../../project/project-identity.ts";import { INTERRUPTED_TEXT } from "../../claim-stall/stall-causes-and-claim-readings.ts";
+import { REPO as TRACKER_REPO } from "../../project/project-identity.ts";
+import type { Agent, Comment, CommentWriter, ExecCall, ExecOptions, Facts, GitAnswer, HostMember, LabelEdit, LabelEditRequest, Order, ReleaseDependencies, ReleaseHostOptions, ReleaseRequest, ReleaseSeen, SaidOptions, SpawnExecCall, SpawnHostOptions, World, FixtureRowOptions } from "./claim-stalled-fixture.types.ts";import { INTERRUPTED_TEXT } from "../../claim-stall/stall-causes-and-claim-readings.ts";
 
 
 
@@ -116,12 +115,6 @@ export const WORKTREE = "../wt-2407";
 export const REPO = "/home/agent/repos/a11y-witness";
 export const WT = "/home/agent/repos/wt-2407";
 
-export type Comment = { body: string; createdAt: string; author: { login: string } };
-export type Release = { row: number; session: string; why: string; idleMinutes?: number | null; edges?: number[]; answer?: string; mergedPr?: number;
-  openPrs?: number[] };
-export type Order = { session: string; cause: string; causeKey: string; prompt: string; release?: Release; resume?: boolean };
-export type Facts = Parameters<typeof claimReading>[0];
-export type Stalls = NonNullable<Parameters<typeof decide>[0]["claimStalls"]>;
 
 /**
  * The claim record exactly as `row-claim.ts` writes it -- the REAL writer, so a change to its format breaks these.
@@ -133,23 +126,19 @@ export type Stalls = NonNullable<Parameters<typeof decide>[0]["claimStalls"]>;
 export const claim = (minutesAgo: number, { session = "worker-7", author = "a11ign-ai-workers" } = {}): Comment => ({
   body: claimRecordComment({ session, branch: BRANCH, worktree: WORKTREE }), createdAt: iso(ago(minutesAgo)), author: { login: author },
 });
-export const said = ({ minutesAgo, author = "a11ign-ai-workers", body = "built the first half", ref = NOW }: {
-  minutesAgo: number; author?: string; body?: string; ref?: number }): Comment => ({
+export const said = ({ minutesAgo, author = "a11ign-ai-workers", body = "built the first half", ref = NOW }: SaidOptions): Comment => ({
   body, createdAt: iso(ref - minutesAgo * MIN), author: { login: author } });
 
-export const row = (number: number, labels: string[] = ["in-progress", "session:worker-7"], extra: object = {}) => ({
+/**
+ * A row as the code host holds it.
+ * @param number the row's number
+ * @param options the row's labels, and the fields it adds
+ * @param options.labels the labels the row carries
+ * @param options.extra fields spread over the row last
+ */
+export const row = (number: number, { labels = ["in-progress", "session:worker-7"], extra = {} }: FixtureRowOptions = {}) => ({
   number, title: `row ${number}`, labels: labels.map((name) => ({ name })), body: "", blockedBy: { nodes: [] }, ...extra });
 
-export interface World {
-  /** Minutes ago of the newest own commit on the branch / on origin's copy, or `null` for none. */
-  commit?: number | null; push?: number | null;
-  /** `git status` lines (each `" M file"`) and the mtime of each file, in minutes ago. */
-  dirty?: { file: string; ago: number }[]; unpushed?: number; worktreeExists?: boolean; refExists?: boolean;
-  /** Whether `refs/remotes/origin/<branch>` exists (a pushed branch), as opposed to the local one. */
-  originRef?: boolean;
-  /** A git command that exits with this status, whatever it is asked. */
-  broken?: number | null;
-}
 
 /**
  * The wake ledger's line for the nudge `worker-7` was sent at `nudgedAt`, recorded as delivered at `deliveredAt` -- the REAL writer's format.
@@ -161,7 +150,6 @@ export interface World {
 export const nudgeDelivered = (nudgedAt: number, deliveredAt: number, session = "worker-7") =>
   ledgerLine(deliveredAt, nudgeKey(session, 2407, nudgedAt));
 
-export type Agent = { label: string; status: string };
 
 /**
  * A claim that names no git object (a host act, a hand-claim), exactly as `postClaimRecord` writes it -- the REAL writer.
@@ -178,7 +166,7 @@ export const released = (minutesAgo: number): Comment => ({ body: claimRecordCom
  * A holder past the interval, at its first tick: the memory that tick wrote, the comments it read, and the tick's reading.
  * @param claimComment writes the holder's claim comment, given how many minutes before NOW it was posted
  */
-export function firstTickOf(claimComment: (minutesAgo: number) => Comment) {
+export function firstTickOf(claimComment: CommentWriter) {
   const comments = [claimComment(N_MIN * 3)];
   const first = tickWith({ commit: null }, comments);
   return { memory: first.memory, comments, first };
@@ -205,13 +193,13 @@ export function firstTickOf(claimComment: (minutesAgo: number) => Comment) {
 export function tickWith(world: World, comments: Comment[], { rows = [row(2407)], memory = {} as Record<string, unknown> | StallMemory, prs = [] as object[],
   merged = null as object[] | null, restartAt = null as number | null, now = NOW, blockedBy = [] as number[], ledger = "",
   elsewhere = undefined as import("../../claim-stall/stall-causes-and-claim-readings.ts").ElsewherePrs | undefined, agents = null as Agent[] | null,
-  stateDir = "/state" } = {}) {
+  stateDir: stateDirectory = "/state" } = {}) {
   const fakeHost = host(world, now);
   const log: string[] = [];
   const kept = asStallMemory(memory);
   const orders = claimStallTick({ rows: rowsBlockedBy(rows, blockedBy), claimedComments: claimedCommentsOf(rows, comments), openPrs: prs,
-    mergedPrs: merged, ...(elsewhere === undefined ? {} : { elsewhere }), io: fakeHost.io, repo: REPO, now, restartAt, agents, stateDir, ledger: () => ledger,
-    log: (line: string) => log.push(line), ...stallStoreOf(kept) });
+    mergedPrs: merged, ...(elsewhere === undefined ? {} : { elsewhere }), io: fakeHost.io, repo: REPO, now, restartAt, agents, stateDir: stateDirectory, ledger: () => ledger,
+    log: (line: string) => { log.push(line); }, ...stallStoreOf(kept) });
   return { orders: orders as Order[], log, memory: kept.read(), fakeHost };
 }
 
@@ -242,38 +230,38 @@ export function host(world: World = {}, ref = NOW) {
   const dirty = world.dirty ?? [];
   const ago = (minutes: number) => ref - minutes * MIN;
   const calls: string[] = [];
-  const git = (dir: string, args: string[]) => {
-    calls.push(`${dir}: ${args.join(" ")}`);
-    return gitAnswer(world, args, ref);
+  const git = (directory: string, arguments_: string[]) => {
+    calls.push(`${directory}: ${arguments_.join(" ")}`);
+    return gitAnswer(world, arguments_, ref);
   };
   const mtimes = new Map(dirty.map((d) => [`${WT}/${d.file}`, ago(d.ago)]));
   return { calls, io: { git, exists: (p: string) => p === WT && world.worktreeExists !== false, mtime: (p: string) => mtimes.get(p) ?? null,
     cloneOf: (key: string) => ({ clone: `/home/agent/repos/${key}` }) } };
 }
 
-function gitAnswer(world: World, args: string[], ref: number): { status: number; out: string } {
+function gitAnswer(world: World, arguments_: string[], ref: number): GitAnswer {
   if (world.broken !== undefined && world.broken !== null) return { status: world.broken, out: "" };
-  if (args[0] === "rev-parse") return revParseAnswer(world, args);
-  if (args[0] === "log") return logAnswer(world, args, ref);
-  if (args[0] === "status") return statusAnswer(world, args);
-  if (args[0] === "rev-list") return { status: 0, out: `${world.unpushed ?? 0}\n` };
-  if (args[0] === "worktree") return { status: 0, out: "" };
-  throw new Error(`unexpected git ${args.join(" ")}`);
+  if (arguments_[0] === "rev-parse") return revParseAnswer(world, arguments_);
+  if (arguments_[0] === "log") return logAnswer(world, arguments_, ref);
+  if (arguments_[0] === "status") return statusAnswer(world, arguments_);
+  if (arguments_[0] === "rev-list") return { status: 0, out: `${world.unpushed ?? 0}\n` };
+  if (arguments_[0] === "worktree") return { status: 0, out: "" };
+  throw new Error(`unexpected git ${arguments_.join(" ")}`);
 }
 
-function revParseAnswer(world: World, args: string[]) {
-  const remote = String(args.at(-1)).startsWith("refs/remotes/");
-  return { status: (remote ? world.originRef === true : world.refExists !== false) ? 0 : 1, out: "" };
+function revParseAnswer(world: World, arguments_: string[]) {
+  const isRemote = String(arguments_.at(-1)).startsWith("refs/remotes/");
+  return { status: (isRemote ? world.originRef === true : world.refExists !== false) ? 0 : 1, out: "" };
 }
 
-function logAnswer(world: World, args: string[], ref: number) {
-  const minutes = args.at(-1)!.includes("origin/main..origin/") ? world.push : world.commit;
+function logAnswer(world: World, arguments_: string[], ref: number) {
+  const minutes = arguments_.at(-1)!.includes("origin/main..origin/") ? world.push : world.commit;
   return { status: 0, out: minutes === null || minutes === undefined ? "" : `${Math.floor((ref - minutes * MIN) / 1000)}\n` };
 }
 
-function statusAnswer(world: World, args: string[]) {
+function statusAnswer(world: World, arguments_: string[]) {
   const dirty = world.dirty ?? [];
-  return { status: 0, out: args.includes("-z") ? dirty.map((d) => ` M ${d.file}\0`).join("") : dirty.map((d) => ` M ${d.file}\n`).join("") };
+  return { status: 0, out: arguments_.includes("-z") ? dirty.map((d) => ` M ${d.file}\0`).join("") : dirty.map((d) => ` M ${d.file}\n`).join("") };
 }
 
 export const CEO_ORCH = [{ label: "ceo", status: "idle" }, { label: "orchestrator", status: "idle" }];
@@ -295,27 +283,26 @@ export function releaseBoard(labels: string[] = ["in-progress", "session:worker-
   host.rowsWorld.repo = TRACKER_REPO;
   const row = fakeRow(host.rowsWorld, 2416, { title: "A row", labels: [...labels], onBoard: true });
   host.rowsWorld.rows.set(2416, row);
-  const asked: { removed: string[]; added: string[] }[] = [];
+  const asked: LabelEdit[] = [];
   substituteCodeHost({ ...host, rows: editWatchedRows(host, asked) as unknown as typeof host.rows });
   const run = declineRun(calls);
   return { run, calls, edits: () => asked, comments: () => row.comments.map((comment) => comment.body), row };
 }
 
 function declineRun(calls: string[][]) {
-  return (cmd: string, args: string[]) => {
-    if (cmd === "gh") throw new Error("a decline reached `gh` through its run: GitHub is the code host's");
-    calls.push(args);
+  return (command: string, arguments_: string[]) => {
+    if (command === "gh") throw new Error("a decline reached `gh` through its run: GitHub is the code host's");
+    calls.push(arguments_);
     return "";
   };
 }
 
-function editWatchedRows(host: ReturnType<typeof createFakeCodeHost>, asked: { removed: string[]; added: string[] }[]) {
-  const watchedCall = (name: string, member: (...given: unknown[]) => unknown) => (...args: unknown[]) => {
-    if (name === "editRowLabels") asked.push({ removed: [...(args[0] as { remove: string[] }).remove], added: [...(args[0] as { add: string[] }).add] });
-    return member.apply(host.rows, args);
+function editWatchedRows(host: ReturnType<typeof createFakeCodeHost>, asked: LabelEdit[]) {
+  const watchedCall = (name: string, member: HostMember) => (...arguments_: unknown[]) => {
+    if (name === "editRowLabels") asked.push({ removed: [...(arguments_[0] as LabelEditRequest).remove], added: [...(arguments_[0] as LabelEditRequest).add] });
+    return member.apply(host.rows, arguments_);
   };
-  return Object.fromEntries(Object.entries(host.rows!).map(([name, member]) => typeof member !== "function" ? [name, member]
-    : [name, watchedCall(name, member as (...given: unknown[]) => unknown)]));
+  return Object.fromEntries(Object.entries(host.rows!).map(([name, member]) => [name, typeof member === "function" ? watchedCall(name, member as HostMember) : member]));
 }
 export const RECORD = [claimRecordComment({ session: "worker-7", branch: BRANCH, worktree: WT })];
 export const NO_STATUS = () => ({ moved: true }) as const;
@@ -324,8 +311,6 @@ export const NO_STATUS = () => ({ moved: true }) as const;
  */
 export const NOOP_RECORD_GONE = () => {};
 
-export type ReleaseRequest = Parameters<typeof performRelease>[0];
-export type ReleaseDeps = Parameters<typeof performRelease>[1];
 export const STALL: ReleaseRequest = { row: 2407, session: "worker-7", why: "stalled", branch: BRANCH, worktree: WT, idleMinutes: 250, nudgedAt: ago(130) };
 /**
  * Matches the exec calls that run row-claim: `performRelease` (decline), `spawnClaimer.claim` (claim, fresh and `--adopt=`) and `releaseClaim`'s undo. These are every spawn of it in wake.ts, and no other src/ file spawns it.
@@ -350,24 +335,19 @@ export function releaseHost(options: ReleaseHostOptions = {}) {
   const agents = options.agents ?? [{ label: "worker-7", status: "idle" }];
   const run = herdrRunner(options, agents, seen.runs);
   const exec = declineExec(options, seen.execs);
-  const deps: ReleaseDeps = releaseDepsOf({ run, exec, fakeHost, agents, options, seen });
-  const decline = () => seen.execs.find((e) => ROW_CLAIM_MJS.test(e.args[0] ?? "") && e.args[1] === "decline");
+  const dependencies: ReleaseDependencies = releaseDependenciesOf({ run, exec, fakeHost, agents, options, seen });
+  const decline = () => seen.execs.find((entry) => ROW_CLAIM_MJS.test(entry.args[0] ?? "") && entry.args[1] === "decline");
   const comments = () => seen.gh.filter((a) => a[1] === "comment");
   const comment = () => comments()[0]?.join(" ") ?? "";
-  return { deps, ...seen, fakeHost, comments, comment, decline };
+  return { deps: dependencies, ...seen, fakeHost, comments, comment, decline };
 }
 
-export type ReleaseHostOptions = { world?: World; spare?: boolean; agents?: Agent[]; closeFails?: boolean;
-  declineStatus?: number; labels?: string[] | null; wasNotReady?: boolean };
-export type ExecCall = { cmd: string; args: string[]; cwd: string };
-export type ReleaseSeen = { runs: string[][]; execs: ExecCall[]; gh: string[][]; warns: string[]; cycles: Parameters<ReleaseDeps["cycle"]>[0][];
-  kept: Record<number, unknown>; dropped: string[] };
 
-function releaseDepsOf(parts: { run: ReturnType<typeof herdrRunner>; exec: ReturnType<typeof declineExec>; fakeHost: ReturnType<typeof host>; agents: Agent[]; options: ReleaseHostOptions; seen: ReleaseSeen }): ReleaseDeps {
+function releaseDependenciesOf(parts: { run: ReturnType<typeof herdrRunner>; exec: ReturnType<typeof declineExec>; fakeHost: ReturnType<typeof host>; agents: Agent[]; options: ReleaseHostOptions; seen: ReleaseSeen }): ReleaseDependencies {
   const { kept } = parts.seen;
   return {
     run: parts.run, exec: parts.exec, io: parts.fakeHost.io, now: NOW, agents: parts.agents, isSpare: () => parts.options.spare ?? true,
-    host: { worktreesDir: "/home/agent/repos", primary: REPO, exists: (p: string) => (p === WT ? parts.options.world?.worktreeExists !== false : true) },
+    host: { worktreesDir: "/home/agent/repos", primary: REPO, exists: (p: string) => p !== WT || parts.options.world?.worktreeExists !== false },
     env: {}, warn: (message: string) => { parts.seen.warns.push(message); },
     gh: ghReader(parts.options, parts.seen.gh),
     cycle: (c) => { parts.seen.cycles.push(c); }, dropInstance: (r: string) => { parts.seen.dropped.push(r); return { spawnedAt: 1, rows: [2407] }; },
@@ -377,36 +357,36 @@ function releaseDepsOf(parts: { run: ReturnType<typeof herdrRunner>; exec: Retur
 }
 
 function herdrRunner(options: ReleaseHostOptions, agents: Agent[], runs: string[][]) {
-  return (args: string[]) => {
-    runs.push(args);
-    if (args.includes("list")) return JSON.stringify({ result: { workspaces: agents.map((a, i) => ({ label: a.label, workspace_id: `w${i}`, agent_status: a.status })) } });
-    if (options.closeFails && args.includes("close")) throw new Error("herdr: refused");
+  return (arguments_: string[]) => {
+    runs.push(arguments_);
+    if (arguments_.includes("list")) return JSON.stringify({ result: { workspaces: agents.map((a, i) => ({ label: a.label, workspace_id: `w${i}`, agent_status: a.status })) } });
+    if (options.closeFails && arguments_.includes("close")) throw new Error("herdr: refused");
     return "";
   };
 }
 
 function declineExec(options: ReleaseHostOptions, execs: ExecCall[]) {
-  return (cmd: string, rawArgs: string[], opts: { cwd: string }) => {
-    const args = rawArgs;
-    execs.push({ cmd, args, cwd: opts.cwd });
-    if (ROW_CLAIM_MJS.test(args[0] ?? "") && args[1] === "decline") return declineOutput(options, args);
+  return (command: string, rawArguments: string[], options_: ExecOptions) => {
+    const arguments_ = rawArguments;
+    execs.push({ cmd: command, args: arguments_, cwd: options_.cwd });
+    if (ROW_CLAIM_MJS.test(arguments_[0] ?? "") && arguments_[1] === "decline") return declineOutput(options, arguments_);
     return { status: 0, output: "" };
   };
 }
 
-function declineOutput(options: ReleaseHostOptions, args: string[]) {
+function declineOutput(options: ReleaseHostOptions, arguments_: string[]) {
   const status = options.declineStatus ?? 0;
-  const answer = args.find((a) => a.startsWith("--answer="))?.slice("--answer=".length);
+  const answer = arguments_.find((a) => a.startsWith("--answer="))?.slice("--answer=".length);
   return { status, output: status === 0
     ? `DECLINED -- #2407 is unclaimed again ${answer ? `and labelled \`answer:${answer}\` (NOT returned to \`ready\`)`
-      : options.wasNotReady ? "(was not `ready` before the claim -- not restored)" : "and restored to `ready`"}\n`
+      : (options.wasNotReady ? "(was not `ready` before the claim -- not restored)" : "and restored to `ready`")}\n`
     : "NOT DECLINED: the row is held by someone else\n" };
 }
 
 function ghReader(options: ReleaseHostOptions, gh: string[][]) {
-  return (args: string[]) => {
-    gh.push(args);
-    if (args[1] !== "view") return "";
+  return (arguments_: string[]) => {
+    gh.push(arguments_);
+    if (arguments_[1] !== "view") return "";
     if (options.labels === null) throw new Error("gh: refused");
     return JSON.stringify({ labels: (options.labels ?? ["in-progress", "session:worker-7"]).map((name) => ({ name })) });
   };
@@ -425,29 +405,28 @@ export const SPAWN_ORDER = { session: "engineers", cause: "ready-row-unclaimed",
  * @param options.vanish whether the tree disappears as the claim lands
  */
 export function spawnHost(options: SpawnHostOptions = {}) {
-  const execs: { args: string[]; cwd: string }[] = [];
+  const execs: SpawnExecCall[] = [];
   const fs = new Set<string>(options.kept && !options.treeGone ? [options.kept.worktree] : []);
   const forgotten: number[] = [];
   const exec = spawnExec(options, execs, fs);
   const claimer = spawnClaimer({ exec, exists: (p: string) => fs.has(p), kept: () => options.kept ?? null, forget: (r: number) => { forgotten.push(r); } });
-  return { execs, forgotten, claimer, claimArgs: () => execs.find((e) => e.args[1] === "claim")!.args.slice(1) };
+  return { execs, forgotten, claimer, claimArgs: () => execs.find((entry) => entry.args[1] === "claim")!.args.slice(1) };
 }
 
-export type SpawnHostOptions = { kept?: typeof KEPT | null; claimStatus?: number; treeGone?: boolean; vanish?: boolean };
 
-function spawnExec(options: SpawnHostOptions, execs: { args: string[]; cwd: string }[], fs: Set<string>) {
-  return (cmd: string, rawArgs: string[], { cwd }: { cwd: string }) => {
-    const args = rawArgs;
-    execs.push({ args: cmd === "git" ? ["git", ...args] : args, cwd });
-    if (cmd === "git" && args[0] === "worktree") fs.add(args[3]);
-    if (cmd === "node" && args[1] === "claim") return claimOutcome(options, args, fs);
+function spawnExec(options: SpawnHostOptions, execs: SpawnExecCall[], fs: Set<string>) {
+  return (command: string, rawArguments: string[], { cwd }: ExecOptions) => {
+    const arguments_ = rawArguments;
+    execs.push({ args: command === "git" ? ["git", ...arguments_] : arguments_, cwd });
+    if (command === "git" && arguments_[0] === "worktree") fs.add(arguments_[3]);
+    if (command === "node" && arguments_[1] === "claim") return claimOutcome(options, arguments_, fs);
     return { status: 0, output: "" };
   };
 }
 
-function claimOutcome(options: SpawnHostOptions, args: string[], fs: Set<string>) {
+function claimOutcome(options: SpawnHostOptions, arguments_: string[], fs: Set<string>) {
   const status = options.claimStatus ?? 0;
-  if (status === 0 && !args.some((a) => a.startsWith("--adopt="))) fs.add(`/home/agent/repos/wt-2407`);
+  if (status === 0 && arguments_.every((a) => !a.startsWith("--adopt="))) fs.add(`/home/agent/repos/wt-2407`);
   if (options.vanish) { fs.delete(WT); fs.delete("/home/agent/repos/wt-2407"); }
   return { status, output: status === 0 ? "STARTED -- #2407 is now in-progress\n" : "NOT CLAIMED: refused\n" };
 }

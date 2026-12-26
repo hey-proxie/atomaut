@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.ts";
+import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.types.ts";
 import { mcpRoutes } from "../board-routes/mcp-routes.ts";
 import { recordDecision } from "../decisions/decision-route.ts";
 import { DECISIONS_ROUND_FILE } from "../decisions/decisions-files.ts";
@@ -15,11 +15,12 @@ import { wokenPassFinished } from "../pool-settle/pool-settled-fixture.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { settleDecision } from "../pool/standoff/pool-deciding.ts";
+import type { DecisionsRoundFile, RoundReadout } from "./board-records-ask-nothing.types.ts";
 import { reviewRound, talkRound, type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../queue/run-log.ts";
-import type { Board } from "../server/board-types.ts";
-import { mcpDepsOf } from "../server/route-deps.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import type { Board } from "../server/board-types.types.ts";
+import { mcpDependenciesOf } from "../server/route-dependencies.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { descriptionHash, ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { BRIEF_FILE } from "../worker-files/worker-files.ts";
 
@@ -41,13 +42,16 @@ async function approvedRun() {
   run.fixture.store.set({ ...queue, max: 0, entries: [{ ...queue.entries[0], briefedAgainst: ticketReadOf({ description: DESCRIPTION }, clock.ms) }] });
   run.pull.record = greenRecord();
   const board = { deps: { codeHost: run.host, settings: run.fixture.settings, repositories: async () => [REPO] }, paths: {}, source: tracker, now: () => clock.ms, store: run.fixture.store, settings: run.fixture.settings, pool: {}, wake: () => {} };
-  const deps = mcpDepsOf(board as unknown as Board);
+  const dependencies = mcpDependenciesOf(board as unknown as Board);
   const send = async (operation: "arm" | "disarm", body: Record<string, unknown>): Promise<void> => {
     const path = `/api/pulls/${operation}`;
-    const [status, answer] = (await mcpRoutes(deps, { method: "POST", path, body: { pull: run.url, confirm: true, ...body } }))!;
+    const [status, answer] = (await mcpRoutes(dependencies, { method: "POST", path, body: { pull: run.url, confirm: true, ...body } }))!;
     assert.equal(status, 200, JSON.stringify(answer));
   };
-  const description = async (): Promise<string> => (await tracker.read(KEY))!.description;
+  const description = async (): Promise<string> => {
+    const ticket = await tracker.read(KEY);
+    return ticket!.description;
+  };
   return { ...run, tracker, description, arm: () => send("arm", { key: KEY }), disarm: (why: string) => send("disarm", { why }) };
 }
 
@@ -89,13 +93,13 @@ async function personDecides(run: Run, text: string): Promise<void> {
 }
 
 /** Starts the queued round of `run` and reads the brief and the mark its worker is given. */
-async function startRound(run: Run): Promise<Readonly<{ brief: string; added: string[] }>> {
+async function startRound(run: Run): Promise<RoundReadout> {
   run.fixture.store.set({ ...run.fixture.store.get(), max: 1 });
   await run.pool.tick();
   await settled();
-  const dir = ticketDir(run.fixture.settings, KEY);
-  const { added } = JSON.parse(readFileSync(join(dir, DECISIONS_ROUND_FILE), "utf8")) as { added: string[] };
-  return { brief: readFileSync(join(dir, BRIEF_FILE), "utf8"), added };
+  const directory = ticketDirectory(run.fixture.settings, KEY);
+  const { added } = JSON.parse(readFileSync(join(directory, DECISIONS_ROUND_FILE), "utf8")) as DecisionsRoundFile;
+  return { brief: readFileSync(join(directory, BRIEF_FILE), "utf8"), added };
 }
 
 test("HEY-406: an approved, green pull request that is armed stays queued, and no round starts", async () => {
@@ -109,7 +113,8 @@ test("HEY-406: an approved, green pull request that is armed stays queued, and n
 test("HEY-406: the line is still the board's when the tracker writes its address back as a link", async () => {
   const run = await approvedRun();
   await run.arm();
-  await run.tracker.updateTicketText!(KEY, { description: (await run.description()).replace(run.url, `[${run.url}](<${run.url}>)`) });
+  const description = await run.description();
+  await run.tracker.updateTicketText!(KEY, { description: description.replace(run.url, () => `[${run.url}](<${run.url}>)`) });
   await sweeps(run);
   assertLeftAlone(run);
 });
@@ -172,14 +177,14 @@ test("HEY-406: the record stays with the run through a review round and a talk s
 test("HEY-406: a live worker is not prompted for the board's own entry, and the change it is told of for a person's leaves that entry out", async () => {
   const run = await approvedRun();
   await armedAs(run, { phase: "running", workspace: "w1", pane: "w1:p1" });
-  const dir = ticketDir(run.fixture.settings, KEY);
-  mkdirSync(dir, { recursive: true });
+  const directory = ticketDirectory(run.fixture.settings, KEY);
+  mkdirSync(directory, { recursive: true });
   await run.pool.refreshTracker();
   assert.equal(run.entry().ticketChanges, undefined);
   await personDecides(run, "Rename the flag.");
   await run.pool.refreshTracker();
   await settled();
-  const [told] = readFileSync(join(dir, "ticket-changed-1.md"), "utf8").split("## The description now");
+  const [told] = readFileSync(join(directory, "ticket-changed-1.md"), "utf8").split("## The description now", 1);
   assert.match(told, /Rename the flag\./);
   assert.doesNotMatch(told, /Arm https/);
 });
@@ -194,8 +199,8 @@ test("HEY-406: a queued run held on another ticket is not let go for the board's
 test("HEY-406: the deciding agent's decision starts no round when the only text the run was not briefed with is the board's own entry", async () => {
   const run = await approvedRun();
   await armedAs(run, { standoff: { url: run.url, head: HEAD, review: "blocked", reasons: "blocked", reply: "no", decisions: null, stage: "planner" } });
-  const ctx = { source: run.tracker, now: () => clock.ms, store: run.fixture.store, pullReads: new Map() } as unknown as PoolContext;
-  await settleDecision(ctx, run.entry(), { decision: "upheld", reason: "the worker is right" });
+  const context = { source: run.tracker, now: () => clock.ms, store: run.fixture.store, pullReads: new Map() } as unknown as PoolContext;
+  await settleDecision(context, run.entry(), { decision: "upheld", reason: "the worker is right" });
   assert.equal(run.entry().briefedAgainst?.description, await run.description(), "the run's briefing moved on to the decision");
 });
 

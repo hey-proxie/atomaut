@@ -10,9 +10,18 @@ import { orgHealthOrders, orgHealthReadings } from "../org-health/fleet-build-re
 import { SIGNALS } from "../org-health/thresholds.ts";
 import { STALL_UNTOLD_RELEASE_MS } from "../claim-stall/stall-causes-and-claim-readings.ts";
 import { forgetActivation } from "../plugins/active.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { BOARD, DAY, MINUTE, NOW, claimRecord, edged, facts, found, held, mergedPull, requestsOf, row, tracker } from "../board-truth-audit/board-truth.test.support.ts";
 
 afterEach(() => forgetActivation());
+
+const tableFor = (over: Parameters<typeof facts>[0]) => boardTruthTable(boardTruthAudit(facts(over)), DAY);
+const minutesAgoAt = (minutesAgo: any) => new Date(NOW - minutesAgo * MINUTE).toISOString();
+const secondsAgoAt = (secondsAgo: any) => new Date(NOW - secondsAgo * 1000).toISOString();
+const waitOn = (state: string): any => ({ items: { "#50": { state, labels: [], resolvedAt: NOW, changedAt: NOW } } });
+const epic = (body: string) => row(4425, ["epic", "out-of-release", "lane:any"], { subIssuesSummary: { total: 18, completed: 18 }, body });
+const merged = (body: string) => facts({ repo: "a11ign/agent-org", openRows: [row(10, ["ready"]), row(1204, ["backlog"])], mergedPrs: [{ number: 579, body }] });
+const flipped = (flag: number) => `Flip the flag of agent-org#${flag} (class a11ign#928)`;
 
 function assertRowJudgedWhenMergeDateUnread(audit: ReturnType<typeof boardTruthAudit>, unreadable: unknown): void {
   assert.deepEqual(audit.findings.map((f) => f.number), [10], `mergedAt ${String(unreadable)} is judged`);
@@ -24,7 +33,7 @@ test("emptiness control: the seeded board is found on all eight questions, so th
   const roadmaps: Record<number, any> = Object.fromEntries([...BOARD.openRows, roadmapped].map((r) => [r.number, { ref: `a/b#${r.number}`, items: [], parent: null }]));
   roadmaps[517] = { ref: "a/b#517", items: [{ project: "a11ign/2", value: null }], parent: { ref: "a/epic#4437", items: [{ project: "a11ign/2", value: "Self-healing org" }], parent: null } };
   const audit = boardTruthAudit(facts(({ ...BOARD, openRows: [...BOARD.openRows, roadmapped], roadmaps, liveSessions: ["ceo"] } as any)));
-  assert.deepEqual([...new Set(audit.findings.map((f) => f.question))].sort(), Object.values(QUESTIONS).sort());
+  assert.deepEqual([...new Set(audit.findings.map((f) => f.question))].toSorted(compareCodeUnits), Object.values(QUESTIONS).toSorted(compareCodeUnits));
   assert.deepEqual(audit.unread, []);
 });
 
@@ -36,8 +45,6 @@ test("(1) an epic whose children are all closed is found (#2899, 13 of 13); one 
 });
 
 test("(1b) an epic left open by a wait that is not yet true is not found (a11ign/agent-org#840, a11ign#4425); an already-true wait, a passed date, no line and an unread condition still are", () => {
-  const epic = (body: string) => row(4425, ["epic", "out-of-release", "lane:any"], { subIssuesSummary: { total: 18, completed: 18 }, body });
-  const waitOn = (state: string): any => ({ items: { "#50": { state, labels: [], resolvedAt: NOW, changedAt: NOW } } });
   assert.deepEqual(found({ openRows: [epic("Waiting-for: closed #50")], waitFacts: waitOn("open") }, QUESTIONS.EPIC_DONE), [], "the wait still stands");
   assert.deepEqual(found({ openRows: [epic("Not-before: 2026-10-15")] }, QUESTIONS.EPIC_DONE), [], "the date is still ahead");
   assert.deepEqual(found({ openRows: [epic("Waiting-for: closed #50")], waitFacts: waitOn("closed") }, QUESTIONS.EPIC_DONE), [4425], "the wait came true, so the epic is flagged again");
@@ -55,7 +62,6 @@ test("(2) an open row a merged PR closes is found; one a PR names with `Closes: 
 });
 
 test("(2) a merged PR that names its row by repository closes that row of this tracker, and no row of another repository (a11ign/agent-org#1280)", () => {
-  const merged = (body: string) => facts({ repo: "a11ign/agent-org", openRows: [row(10, ["ready"]), row(1204, ["backlog"])], mergedPrs: [{ number: 579, body }] });
   assert.deepEqual(found(merged("Closes a11ign/agent-org#1204"), QUESTIONS.CLOSER_MERGED), [1204], "agent-org#1204 is open and its PR merged: the qualified line names it");
   assert.deepEqual(found(merged("Closes A11IGN/agent-org#1204"), QUESTIONS.CLOSER_MERGED), [1204], "GitHub reads the owner and name case-insensitively");
   assert.deepEqual(found(merged("Closes #10, a11ign/agent-org#1204 and #1205"), QUESTIONS.CLOSER_MERGED), [10, 1204], "a list may mix the two forms; #1205 is open nowhere here");
@@ -90,11 +96,10 @@ test("(3) the freshness bound is the claim-stall's untold-release bound", () => 
 });
 
 test("(4) a parked row whose `Waiting-for:` is already true is found; one still waiting, and a `ready` row with the same line, are not", () => {
-  const waitFacts = (state: string): any => ({ items: { "#50": { state, labels: [], resolvedAt: NOW, changedAt: NOW } } });
   const parked = row(12, ["parked"], { body: "Waiting-for: closed #50" });
-  assert.deepEqual(found({ openRows: [parked], waitFacts: waitFacts("closed") }, QUESTIONS.WAIT_TRUE), [12]);
-  assert.deepEqual(found({ openRows: [parked], waitFacts: waitFacts("open") }, QUESTIONS.WAIT_TRUE), []);
-  assert.deepEqual(found({ openRows: [row(12, ["ready"], { body: "Waiting-for: closed #50" })], waitFacts: waitFacts("closed") }, QUESTIONS.WAIT_TRUE), []);
+  assert.deepEqual(found({ openRows: [parked], waitFacts: waitOn("closed") }, QUESTIONS.WAIT_TRUE), [12]);
+  assert.deepEqual(found({ openRows: [parked], waitFacts: waitOn("open") }, QUESTIONS.WAIT_TRUE), []);
+  assert.deepEqual(found({ openRows: [row(12, ["ready"], { body: "Waiting-for: closed #50" })], waitFacts: waitOn("closed") }, QUESTIONS.WAIT_TRUE), []);
 });
 
 test("(4) a `Not-before:` that has passed on a backlog row is found; a future one is not", () => {
@@ -111,18 +116,17 @@ test("(5) a row with no state label and one with two are found; one with exactly
 });
 
 test("#4116: an open row whose closing PR merged 1 minute ago is NOT found and is counted `merging`; merged 10 minutes ago it IS found (the control), and an unreadable merge time never hides it", () => {
-  const at = (minutesAgo: any) => new Date(NOW - minutesAgo * MINUTE).toISOString();
   const withPr = (pr: Record<string, any>) => boardTruthAudit(facts({ openRows: [row(10, ["ready"])], mergedPrs: [{ number: 900, body: "Closes #10", ...pr }] }));
-  const young = withPr({ mergedAt: at(1) });
+  const young = withPr({ mergedAt: minutesAgoAt(1) });
   assert.deepEqual(young.findings, []);
   assert.equal(young.merging, 1);
-  const old = withPr({ mergedAt: at(10) });
+  const old = withPr({ mergedAt: minutesAgoAt(10) });
   assert.deepEqual(old.findings.map((f) => f.number), [10], "CONTROL: with the grace gone the first case is red");
   assert.equal(old.merging, 0);
   for (const unreadable of [undefined, null, "not a date"]) {
     assertRowJudgedWhenMergeDateUnread(withPr({ mergedAt: unreadable }), unreadable);
   }
-  const both = boardTruthAudit(facts({ openRows: [row(10, ["ready"])], mergedPrs: [{ number: 900, body: "Closes #10", mergedAt: at(1) }, { number: 901, body: "Closes #10", mergedAt: at(30) }] }));
+  const both = boardTruthAudit(facts({ openRows: [row(10, ["ready"])], mergedPrs: [{ number: 900, body: "Closes #10", mergedAt: minutesAgoAt(1) }, { number: 901, body: "Closes #10", mergedAt: minutesAgoAt(30) }] }));
   assert.deepEqual(both.findings.map((f) => f.number), [10], "a row an older merge also closes is raised, not withheld");
   assert.equal(both.merging, 0);
 });
@@ -139,13 +143,13 @@ test("#4116: the grace applies to a keyed tracker's code-repository merges too, 
 
 test("#4116: the table says `N merging, not judged` beside the count only when N is above 0, and with 0 the output is today's", () => {
   const mergedAt = new Date(NOW - MINUTE).toISOString();
-  const withMerge = boardTruthTable(boardTruthAudit(facts({ openRows: [row(10, ["ready"])], mergedPrs: [{ number: 900, body: "Closes #10", mergedAt }] })), DAY);
+  const withMerge = tableFor({ openRows: [row(10, ["ready"])], mergedPrs: [{ number: 900, body: "Closes #10", mergedAt }] });
   assert.match(withMerge, /\*\*0 disagree\*\*, 1 merging, not judged$/);
   assert.doesNotMatch(withMerge, /\| #10 \|/, "the withheld row has no line");
-  const bothNotes = boardTruthTable(boardTruthAudit(facts({ openRows: [row(10, ["ready"]), row(4047, [], { createdAt: new Date(NOW - 13_000).toISOString() })],
-    mergedPrs: [{ number: 900, body: "Closes #10", mergedAt }] })), DAY);
+  const bothNotes = tableFor({ openRows: [row(10, ["ready"]), row(4047, [], { createdAt: new Date(NOW - 13_000).toISOString() })],
+    mergedPrs: [{ number: 900, body: "Closes #10", mergedAt }] });
   assert.match(bothNotes, /\*\*0 disagree\*\*, 1 filing, not judged, 1 merging, not judged$/);
-  const none = boardTruthTable(boardTruthAudit(facts({ openRows: [row(10, ["ready"])], mergedPrs: [{ number: 900, body: "Closes #10" }] })), DAY);
+  const none = tableFor({ openRows: [row(10, ["ready"])], mergedPrs: [{ number: 900, body: "Closes #10" }] });
   assert.doesNotMatch(none, /merging/, "CONTROL: none withheld, nothing said");
   assert.equal(boardTruthTable({ findings: [], unread: [] }, DAY), `### Board against reality, ${DAY}\n\n**0 disagree**`, "an audit without the field prints as it did");
 });
@@ -164,27 +168,29 @@ test("#4116: every merged-PR read asks for `mergedAt`, the first tracker's and t
 });
 
 test("(5) #4048: a row with no state label created 13 s ago is NOT found and is counted as filing; the same row 10 minutes old IS found and is not", () => {
-  const at = (secondsAgo: any) => new Date(NOW - secondsAgo * 1000).toISOString();
-  const young = boardTruthAudit(facts({ openRows: [row(4047, ["meta"], { createdAt: at(13) })] }));
+  const youngRow = row(4047, ["meta"], { createdAt: secondsAgoAt(13) });
+  const young = boardTruthAudit(facts({ openRows: [youngRow] }));
   assert.deepEqual(young.findings, []);
   assert.equal(young.filing, 1);
-  const old = boardTruthAudit(facts({ openRows: [row(4047, ["meta"], { createdAt: at(600) })] }));
+  const oldRow = row(4047, ["meta"], { createdAt: secondsAgoAt(600) });
+  const old = boardTruthAudit(facts({ openRows: [oldRow] }));
   assert.deepEqual(old.findings.map((f) => f.number), [4047]);
   assert.equal(old.filing, 0);
-  assert.deepEqual(found({ openRows: [row(9, ["backlog", "parked"], { createdAt: at(13) })] }, QUESTIONS.STATE_LABEL), [9], "two states are found at any age");
+  const parkedRow = row(9, ["backlog", "parked"], { createdAt: secondsAgoAt(13) });
+  assert.deepEqual(found({ openRows: [parkedRow] }, QUESTIONS.STATE_LABEL), [9], "two states are found at any age");
   assert.deepEqual(found({ openRows: [row(10, ["meta"])] }, QUESTIONS.STATE_LABEL), [10], "no createdAt is judged");
   assert.deepEqual(found({ openRows: [row(11, ["meta"], { createdAt: "not a date" })] }, QUESTIONS.STATE_LABEL), [11], "an unparseable one is judged");
 });
 
 test("#4048: the table says `N filing, not judged` for the excused rows, does not count them as disagreeing, and says `0 disagree` when that is all there is", () => {
   const createdAt = new Date(NOW - 13_000).toISOString();
-  const only = boardTruthTable(boardTruthAudit(facts({ openRows: [row(4047, [], { createdAt }), row(4048, ["meta"], { createdAt })] })), DAY);
+  const only = tableFor({ openRows: [row(4047, [], { createdAt }), row(4048, ["meta"], { createdAt })] });
   assert.match(only, /\*\*0 disagree\*\*, 2 filing, not judged$/);
-  const mixed = boardTruthTable(boardTruthAudit(facts({ openRows: [row(4047, [], { createdAt }), row(13, [])] })), DAY);
+  const mixed = tableFor({ openRows: [row(4047, [], { createdAt }), row(13, [])] });
   assert.match(mixed, /\*\*1 disagree\*\*, 1 filing, not judged/);
   assert.doesNotMatch(mixed, /\| #4047 \|/, "the excused row has no line");
-  assert.doesNotMatch(boardTruthTable(boardTruthAudit(facts({ openRows: [row(10, ["ready"], { createdAt })] })), DAY), /filing/, "CONTROL: none excused, nothing said");
-  assert.match(boardTruthTable(boardTruthAudit(facts({ openRows: [row(4047, [], { createdAt })], closedRows: null })), DAY), /0 disagree\*\*, 1 filing, not judged -- NOT READ/);
+  assert.doesNotMatch(tableFor({ openRows: [row(10, ["ready"], { createdAt })] }), /filing/, "CONTROL: none excused, nothing said");
+  assert.match(tableFor({ openRows: [row(4047, [], { createdAt })], closedRows: null }), /0 disagree\*\*, 1 filing, not judged -- NOT READ/);
 });
 
 test("(6) a near-duplicate of a closed row, a near-duplicate of an older open row, and `Superseded by` a completed row are found; their negatives are not", () => {
@@ -205,25 +211,29 @@ test("(6) a near-duplicate of a closed row, a near-duplicate of an older open ro
 /**
  * The adoption rows' title: one template, naming the repository each row adopts the check in. Two rows naming the same repository are twins even when one title has a word more. A title naming a repository against one naming none is compared as before. Against a closed row, only the same repository makes a twin.
  *
- * @param repo the repository the row adopts the check in
+ * @param repository the repository the row adopts the check in
  */
-const adoptionTitle = (repo: string) => `Adopt the shared changeset-required check in a11ign/${repo}: a pull request changing its releasable paths with no changeset and no no-release: line fails its gate (adoption of #4127, class fix for #4084)`;
+const adoptionTitle = (repository: string) => `Adopt the shared changeset-required check in a11ign/${repository}: a pull request changing its releasable paths with no changeset and no no-release: line fails its gate (adoption of #4127, class fix for #4084)`;
 
 const ADOPTION_ROWS = [[4129, "agent-org"], [4130, "screenreader-worker"], [4132, "screenreader-fleet"], [4133, "documents"], [4134, "lab"], [4135, "control"]];
 
 test("sibling adoption rows naming different repositories are not near-duplicates (#4137)", () => {
-  const siblings = ADOPTION_ROWS.map(([number, repo]) => row((number as any), ["ready"], { title: adoptionTitle((repo as any)) }));
+  const siblings = ADOPTION_ROWS.map(([number, repository]) => row((number as any), ["ready"], { title: adoptionTitle((repository as any)) }));
   assert.deepEqual(found({ openRows: siblings }, QUESTIONS.DUPLICATE), [], "the real titles of #4129-#4135 are six rows, not one");
   const unnamed = ADOPTION_ROWS.map(([number]) => row((number as any), ["ready"], { title: adoptionTitle("x").replace("a11ign/x", "the repository") }));
   assert.deepEqual(found({ openRows: unnamed }, QUESTIONS.DUPLICATE), [4130, 4132, 4133, 4134, 4135]);
   const twin = row(4136, ["ready"], { title: `${adoptionTitle("screenreader-worker")} again` });
   assert.deepEqual(found({ openRows: [siblings[1], twin] }, QUESTIONS.DUPLICATE), [4136]);
-  assert.deepEqual(found({ openRows: [siblings[1], row(4136, ["ready"], { title: adoptionTitle("Screenreader-Worker") })] }, QUESTIONS.DUPLICATE), [4136], "a repository name is compared lower-cased");
-  assert.deepEqual(found({ openRows: [siblings[1], row(4136, ["ready"], { title: adoptionTitle("screenreader-worker").replace("a11ign/screenreader-worker:", "a11ign/screenreader-worker,") })] }, QUESTIONS.DUPLICATE), [4136], "a trailing `:` or `,` is not part of the name");
-  assert.deepEqual(found({ openRows: [siblings[4], row(4136, ["ready"], { title: adoptionTitle("lab").replace("a11ign/lab:", "a11ign/lab.") })] }, QUESTIONS.DUPLICATE), [4136], "a trailing `.` is not part of the name");
+  const screenreaderWorker = row(4136, ["ready"], { title: adoptionTitle("Screenreader-Worker") });
+  assert.deepEqual(found({ openRows: [siblings[1], screenreaderWorker] }, QUESTIONS.DUPLICATE), [4136], "a repository name is compared lower-cased");
+  const commaTitled = row(4136, ["ready"], { title: adoptionTitle("screenreader-worker").replace("a11ign/screenreader-worker:", "a11ign/screenreader-worker,") });
+  assert.deepEqual(found({ openRows: [siblings[1], commaTitled] }, QUESTIONS.DUPLICATE), [4136], "a trailing `:` or `,` is not part of the name");
+  const dotTitled = row(4136, ["ready"], { title: adoptionTitle("lab").replace("a11ign/lab:", "a11ign/lab.") });
+  assert.deepEqual(found({ openRows: [siblings[4], dotTitled] }, QUESTIONS.DUPLICATE), [4136], "a trailing `.` is not part of the name");
   const prose = row(4137, ["ready"], { title: adoptionTitle("x").replace("a11ign/x", "the repository") });
-  assert.deepEqual(found({ openRows: [prose, row(4138, ["ready"], { title: adoptionTitle("lab") })] }, QUESTIONS.DUPLICATE), [4138]);
-  const lab = (number: number, repo: string) => row(number, ["ready"], { title: `Repair the ${repo} stability gate reading in a11ign/${repo} so that every corpus run is read once` });
+  const labRow = row(4138, ["ready"], { title: adoptionTitle("lab") });
+  assert.deepEqual(found({ openRows: [prose, labRow] }, QUESTIONS.DUPLICATE), [4138]);
+  const lab = (number: number, repository: string) => row(number, ["ready"], { title: `Repair the ${repository} stability gate reading in a11ign/${repository} so that every corpus run is read once` });
   const closed = { ...lab(50, "lab"), state: "CLOSED", stateReason: "COMPLETED" };
   assert.deepEqual(found({ openRows: [lab(51, "lab")], closedRows: [closed] }, QUESTIONS.DUPLICATE), [51]);
   assert.deepEqual(found({ openRows: [lab(51, "control")], closedRows: [{ ...closed, title: lab(50, "lab").title.replace("lab stability", "control stability") }] }, QUESTIONS.DUPLICATE), [], "a11ign/lab against a11ign/control");
@@ -241,8 +251,10 @@ test("class-repeat titles of different failure classes are not near-duplicates (
   assert.ok(similarity(wordsOf(mainRed.title), wordsOf(handReroute.title)) >= DUPLICATE_SIMILARITY, "the two real titles clear the word threshold on their own");
   assert.deepEqual(found({ openRows: [mainRed, handReroute] }, QUESTIONS.DUPLICATE), [], "#4833 and #4623 are two rows for two classes");
   assert.deepEqual(found({ openRows: [handReroute], closedRows: [{ ...mainRed, state: "CLOSED", stateReason: "COMPLETED" }] }, QUESTIONS.DUPLICATE), [], "against a closed row of another class");
-  assert.deepEqual(found({ openRows: [mainRed, row(4834, ["ready"], { title: classRepeatTitle("main-red") })] }, QUESTIONS.DUPLICATE), [4834]);
-  assert.deepEqual(found({ openRows: [mainRed, row(4834, ["ready"], { title: classRepeatTitle("Main-Red") })] }, QUESTIONS.DUPLICATE), [4834], "a class id is compared lower-cased");
+  const mainRedRow = row(4834, ["ready"], { title: classRepeatTitle("main-red") });
+  assert.deepEqual(found({ openRows: [mainRed, mainRedRow] }, QUESTIONS.DUPLICATE), [4834]);
+  const mainRedUpper = row(4834, ["ready"], { title: classRepeatTitle("Main-Red") });
+  assert.deepEqual(found({ openRows: [mainRed, mainRedUpper] }, QUESTIONS.DUPLICATE), [4834], "a class id is compared lower-cased");
   const notOfTheForm = (number: number, title: string) => row(number, ["ready"], { title });
   assert.deepEqual(found({ openRows: [mainRed, notOfTheForm(4835, "Failure class main-red has repeated: make its guard stop it everywhere")] }, QUESTIONS.DUPLICATE), [4835], "only one title carries an id: words decide");
   const plain = "Make the failure class guard stop it everywhere once the row repeated";
@@ -262,20 +274,23 @@ test("switch-row titles naming different flags are not near-duplicates (agent-or
   assert.deepEqual(found({ openRows: [switchRow, otherSwitchRow] }, QUESTIONS.DUPLICATE), [], "#5216 and #5217 are two rows for two flags");
   assert.deepEqual(found({ openRows: [row(5230, ["ready"], { title: "Switch on the flag of agent-org#1180 (class main-red, a11ign#928)" }), otherSwitchRow] }, QUESTIONS.DUPLICATE), [], "a different flag under another class is still a different flag");
   assert.deepEqual(found({ openRows: [otherSwitchRow], closedRows: [{ ...switchRow, state: "CLOSED", stateReason: "COMPLETED" }] }, QUESTIONS.DUPLICATE), [], "against a closed row of another flag");
-  assert.deepEqual(found({ openRows: [switchRow, row(5220, ["ready"], { title: switchRowTitle(1166) })] }, QUESTIONS.DUPLICATE), [5220]);
-  assert.deepEqual(found({ openRows: [switchRow, row(5220, ["ready"], { title: switchRowTitle(1166).replace("agent-org", "Agent-Org") })] }, QUESTIONS.DUPLICATE), [5220], "a flag reference is compared lower-cased");
+  const flagRow = row(5220, ["ready"], { title: switchRowTitle(1166) });
+  assert.deepEqual(found({ openRows: [switchRow, flagRow] }, QUESTIONS.DUPLICATE), [5220]);
+  const flagRowUpper = row(5220, ["ready"], { title: switchRowTitle(1166).replace("agent-org", "Agent-Org") });
+  assert.deepEqual(found({ openRows: [switchRow, flagRowUpper] }, QUESTIONS.DUPLICATE), [5220], "a flag reference is compared lower-cased");
   const notOfTheForm = (number: number, title: string) => row(number, ["ready"], { title });
-  const flipped = (flag: number) => `Flip the flag of agent-org#${flag} (class a11ign#928)`;
-  assert.deepEqual(found({ openRows: [notOfTheForm(5240, flipped(1166)), notOfTheForm(5241, flipped(1167))] }, QUESTIONS.DUPLICATE), [5241], "neither title is of the form: words decide");
+  const firstFlip = notOfTheForm(5240, flipped(1166));
+  const secondFlip = notOfTheForm(5241, flipped(1167));
+  assert.deepEqual(found({ openRows: [firstFlip, secondFlip] }, QUESTIONS.DUPLICATE), [5241], "neither title is of the form: words decide");
   assert.deepEqual(found({ openRows: [switchRow, notOfTheForm(5242, "Switch on the flag of agent-org #1167 (class a11ign#928)")] }, QUESTIONS.DUPLICATE), [5242], "only one title is of the form (its reference is not written `<repo>#<n>`): words decide");
 });
 
 /**
  * The sibling rows' titles of the agent-org stands-alone epic: one template, one function each. Of two rows naming the same function, the later is the duplicate.
  *
- * @param fn the function the row is about, e.g. `trunk`
+ * @param functionName the function the row is about, e.g. `trunk`
  */
-const standsAloneTitle = (fn: string) => `agent-org stands alone (${fn}): the a11ign half is deleted after a clean canary`;
+const standsAloneTitle = (functionName: string) => `agent-org stands alone (${functionName}): the a11ign half is deleted after a clean canary`;
 
 test("sibling rows of the agent-org stands-alone epic naming different functions are not near-duplicates (agent-org#1583)", () => {
   const trunk = row(5606, ["ready"], { title: standsAloneTitle("trunk") });
@@ -287,15 +302,20 @@ test("sibling rows of the agent-org stands-alone epic naming different functions
 
 test("sibling rows naming the same function are still one row, whatever the case of the name (agent-org#1583)", () => {
   const trunk = row(5606, ["ready"], { title: standsAloneTitle("trunk") });
-  assert.deepEqual(found({ openRows: [trunk, row(5610, ["ready"], { title: standsAloneTitle("trunk") })] }, QUESTIONS.DUPLICATE), [5610]);
-  assert.deepEqual(found({ openRows: [trunk, row(5610, ["ready"], { title: standsAloneTitle("Trunk") })] }, QUESTIONS.DUPLICATE), [5610], "a function name is compared lower-cased");
+  const trunkRow = row(5610, ["ready"], { title: standsAloneTitle("trunk") });
+  assert.deepEqual(found({ openRows: [trunk, trunkRow] }, QUESTIONS.DUPLICATE), [5610]);
+  const trunkUpper = row(5610, ["ready"], { title: standsAloneTitle("Trunk") });
+  assert.deepEqual(found({ openRows: [trunk, trunkUpper] }, QUESTIONS.DUPLICATE), [5610], "a function name is compared lower-cased");
 });
 
 test("a sibling title not of the form is compared by words alone, whether or not the other title is of it (agent-org#1583)", () => {
   const board = row(5608, ["ready"], { title: standsAloneTitle("board report") });
   const notOfTheForm = (number: number, title: string) => row(number, ["ready"], { title });
-  assert.deepEqual(found({ openRows: [board, notOfTheForm(5611, standsAloneTitle("trunk").replace("agent-org stands alone (trunk):", "agent-org stands alone trunk:"))] }, QUESTIONS.DUPLICATE), [5611], "only one title is of the form: words decide");
-  assert.deepEqual(found({ openRows: [notOfTheForm(5612, standsAloneTitle("trunk").replace("(trunk):", "trunk:")), notOfTheForm(5613, standsAloneTitle("board report").replace("(board report):", "board report:"))] }, QUESTIONS.DUPLICATE), [5613], "neither title is of the form: words decide");
+  const renamedTrunk = notOfTheForm(5611, standsAloneTitle("trunk").replace("agent-org stands alone (trunk):", "agent-org stands alone trunk:"));
+  assert.deepEqual(found({ openRows: [board, renamedTrunk] }, QUESTIONS.DUPLICATE), [5611], "only one title is of the form: words decide");
+  const colonTrunk = notOfTheForm(5612, standsAloneTitle("trunk").replace("(trunk):", "trunk:"));
+  const colonBoard = notOfTheForm(5613, standsAloneTitle("board report").replace("(board report):", "board report:"));
+  assert.deepEqual(found({ openRows: [colonTrunk, colonBoard] }, QUESTIONS.DUPLICATE), [5613], "neither title is of the form: words decide");
 });
 
 /**
@@ -322,42 +342,47 @@ test("a verify row is not a near-duplicate of the build it verifies, and an unre
 
 test("a fact that could not be read is UNREAD and never counted as agreeing", () => {
   const audit = boardTruthAudit(facts({ closedRows: null, mergedPrs: null, liveSessions: null, waitFacts: null }));
-  assert.deepEqual(audit.unread.sort(), [QUESTIONS.CLOSER_MERGED, QUESTIONS.DUPLICATE, QUESTIONS.NO_CLAIMANT, QUESTIONS.WAIT_TRUE].sort());
-  assert.deepEqual(boardTruthAudit(facts({ openRows: [row(11, ["in-progress", "session:worker-11"])], liveSessions: null })).findings, [], "no listing is not a dead holder");
+  assert.deepEqual(audit.unread.toSorted(compareCodeUnits), [QUESTIONS.CLOSER_MERGED, QUESTIONS.DUPLICATE, QUESTIONS.NO_CLAIMANT, QUESTIONS.WAIT_TRUE].toSorted(compareCodeUnits));
+  const unlisted = boardTruthAudit(facts({ openRows: [row(11, ["in-progress", "session:worker-11"])], liveSessions: null }));
+  assert.deepEqual(unlisted.findings, [], "no listing is not a dead holder");
 });
 
 test("the table puts the count first, names the field and the reader, and an all-agreeing board prints `0 disagree`", () => {
-  const table = boardTruthTable(boardTruthAudit(facts(({ ...BOARD, liveSessions: ["ceo"] } as any))), DAY);
+  const table = tableFor(({ ...BOARD, liveSessions: ["ceo"] } as any));
   const lines = table.split("\n");
   assert.match(lines[0], /2026-10-08/);
   assert.match(lines[2], /^\*\*\d+ disagree\*\*$/);
   assert.match(table, /\| #2899 \| epic-all-closed \| state \(open\) \|.*\| product-manager \|/);
   assert.match(table, /\| #3425 \| no-live-claimant \| label `no-code-left` \|/);
-  const agreeing = boardTruthTable(boardTruthAudit(facts({ openRows: [row(10, ["ready"]), row(11, ["parked"], { body: "Not-before: 2099-01-01", blockedBy: { nodes: [] } })] })), DAY);
+  const agreeing = tableFor({ openRows: [row(10, ["ready"]), row(11, ["parked"], { body: "Not-before: 2099-01-01", blockedBy: { nodes: [] } })] });
   assert.match(agreeing, /\*\*0 disagree\*\*/);
   assert.doesNotMatch(agreeing, /NOT READ/);
-  const unread = boardTruthTable(boardTruthAudit(facts({ closedRows: null })), DAY);
+  const unread = tableFor({ closedRows: null });
   assert.match(unread, /0 disagree\*\* -- NOT READ, so not counted as agreeing: duplicate-or-superseded/);
 });
 
 test("org-health: a disagreeing board trips, keyed on its rows; an agreeing one is clear; an unread one is unknown; a refused one is unknown", () => {
-  const tripped = boardTruthReading({ audit: boardTruthAudit(facts({ openRows: [row(13, [])] })), day: DAY });
+  const thirteen = boardTruthAudit(facts({ openRows: [row(13, [])] }));
+  const tripped = boardTruthReading({ audit: thirteen, day: DAY });
   assert.equal(tripped.status, "tripped");
   assert.match(tripped.discriminator ?? "", /13state-label/);
   assert.match(tripped.detail, /\*\*1 disagree\*\*/);
-  assert.equal(boardTruthReading({ audit: boardTruthAudit(facts({ openRows: [row(10, ["ready"])] })) }).status, "clear");
-  assert.equal(boardTruthReading({ audit: boardTruthAudit(facts({ closedRows: null })) }).status, "unknown");
+  const readyTen = boardTruthAudit(facts({ openRows: [row(10, ["ready"])] }));
+  assert.equal(boardTruthReading({ audit: readyTen }).status, "clear");
+  const noClosedRows = boardTruthAudit(facts({ closedRows: null }));
+  assert.equal(boardTruthReading({ audit: noClosedRows }).status, "unknown");
   assert.equal(boardTruthReading({ audit: null }).status, "unknown");
 });
 
 test("org-health: the reading is in the tick only when asked for, and its order goes to product-manager and ceo", () => {
   const base = { now: NOW, lastMergedAt: NOW, work: null, redPrs: [], refusals: [], drift: null, since: null };
   const without = orgHealthReadings((base as any));
-  assert.ok(!without.some((r) => r.signal === SIGNALS.BOARD_TRUTH));
-  const asked = orgHealthReadings(({ ...base, boardTruth: boardTruthAudit(facts({ openRows: [row(13, [])] })) } as any));
+  assert.ok(without.every((r) => r.signal !== SIGNALS.BOARD_TRUTH));
+  const thirteenAudit = boardTruthAudit(facts({ openRows: [row(13, [])] }));
+  const asked = orgHealthReadings(({ ...base, boardTruth: thirteenAudit } as any));
   assert.equal(asked.find((r) => r.signal === SIGNALS.BOARD_TRUTH)?.status, "tripped");
   const orders = orgHealthOrders(asked).filter((o) => o.subject === SIGNALS.BOARD_TRUTH);
-  assert.deepEqual(orders.map((o) => o.session).sort(), ["ceo", "product-manager"]);
+  assert.deepEqual(orders.map((o) => o.session).toSorted(compareCodeUnits), ["ceo", "product-manager"]);
   assert.match(orders[0].prompt, /#13/);
 });
 

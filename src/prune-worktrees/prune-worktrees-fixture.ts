@@ -6,11 +6,13 @@
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { memoryRepository, type MemoryRepository } from "./worktree-git-memory.ts";
+import { memoryRepository } from "./worktree-git-memory.ts";
+import type { Primary } from "./prune-worktrees-fixture.types.ts";
 
-export const BASE = realpathSync(mkdtempSync(join(tmpdir(), "prune-commits-only-")));
+const base = mkdtempSync(join(tmpdir(), "prune-commits-only-"));
+export const BASE = realpathSync(base);
 
-/** The smallest declaration the tool's modules read at import: a project of nobody's, so nothing here is a11ign's (`prune-tmp-janitor.test.ts`'s). */
+/** The smallest declaration the tool's modules read at import: a project of nobody's, so nothing here is a11ign's (`prune-temporary-janitor.test.ts`'s). */
 const DECLARATION = {
   schema: 1,
   tracker: [{ key: "", repo: "acme/widgets", board: { owner: "acme", number: 1 } }],
@@ -52,11 +54,14 @@ export const UNWRITABLE_LOG = () => { throw new Error("ENOSPC (simulated)"); };
 export const QUIET = () => Date.now() + ACTIVITY_WINDOW_MS + 60_000;
 export const REMOVE_BY_REF = { removeByRef: true, claim: NOBODY_CLAIMS, rowsClosed: OPEN, pause: () => {} };
 
-export type Primary = { root: string, tip: string, repo: MemoryRepository };
 
-/** The prune of `primary` with `deps`, asked of its stand-in. */
-export const pruneWorktrees = (primary: Primary, deps: NonNullable<Parameters<typeof prune.pruneWorktrees>[1]> = {}) =>
-  prune.pruneWorktrees(primary.root, { git: primary.repo.git, ...deps });
+/**
+ * The prune of `primary` with `dependencies`, asked of its stand-in.
+ * @param primary the primary checkout to prune
+ * @param dependencies the options the prune runs with
+ */
+export const pruneWorktrees = (primary: Primary, dependencies: NonNullable<Parameters<typeof prune.pruneWorktrees>[1]> = {}) =>
+  prune.pruneWorktrees(primary.root, { git: primary.repo.git, ...dependencies });
 
 /**
  * A tree with one commit `origin/main` lacks: tracked-clean, unmerged, on a branch that stays.
@@ -106,6 +111,6 @@ export function editedTree(name: string, content: string) {
 
 /** A primary with `origin/main` at its one commit, a tracked file to edit, and the real `.gitignore`'s rules so a stamp does not read dirty. */
 export function buildPrimary(): Primary {
-  const repo = memoryRepository();
-  return { root: repo.root, tip: repo.sha("refs/remotes/origin/main"), repo };
+  const repository = memoryRepository();
+  return { root: repository.root, tip: repository.sha("refs/remotes/origin/main"), repo: repository };
 }

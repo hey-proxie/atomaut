@@ -7,6 +7,7 @@ import { createServer } from "node:net";
 import type { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { chromium, type Browser } from "playwright-core";
+import type { Site, TextReader } from "./site.types.ts";
 
 /** The package's directory, `ui/`. */
 export const UI_ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -17,9 +18,6 @@ const PAGE_WAIT_MS = 20_000;
 const POLL_MS = 100;
 const STOP_MS = 5_000;
 const MS_PER_SECOND = 1000;
-
-/** A running site: its origin, and how to stop it. */
-export type Site = Readonly<{ origin: string; stop: () => Promise<void> }>;
 
 /** Serves `dist/` with `astro preview` on a free port. REFUSES, before it starts anything, when there is no build. */
 export async function startSite(): Promise<Site> {
@@ -37,7 +35,7 @@ async function servePreview(port: number): Promise<Site> {
 }
 
 /** What `stream` has said so far, read each time it is called. */
-function collectText(stream: Readable): () => string {
+function collectText(stream: Readable): TextReader {
   let text = "";
   stream.on("data", (chunk: Buffer) => { text += chunk.toString("utf8"); });
   return () => text;
@@ -54,29 +52,30 @@ function stopProcess(child: ChildProcess): Promise<void> {
 }
 
 /** Waits for `origin` to answer; when it never does, calls `stop` before passing on the failure, which quotes `stderr`. */
-async function awaitAnswerOrStop(origin: string, stderr: () => string, stop: Site["stop"]): Promise<void> {
+async function awaitAnswerOrStop(origin: string, stderr: TextReader, stop: Site["stop"]): Promise<void> {
   try {
     await waitUntilAnswering(origin, stderr);
-  } catch (err) {
+  } catch (error) {
     await stop();
-    throw err;
+    throw error;
   }
 }
 
 /** Polls `origin` for at most `limitMs`. REFUSES after that, quoting `stderr`, also when a server took the connection and never answered. */
-export async function waitUntilAnswering(origin: string, stderr: () => string, limitMs: number = STARTUP_MS): Promise<void> {
+export async function waitUntilAnswering(origin: string, stderr: TextReader, limitMs: number = STARTUP_MS): Promise<void> {
   const deadline = Date.now() + limitMs;
   while (Date.now() < deadline) {
-    if (await ticketsAnswering(origin, deadline - Date.now())) return;
+    if (await isTicketsAnswering(origin, deadline - Date.now())) return;
     await new Promise((done) => setTimeout(done, POLL_MS));
   }
   throw new Error(`astro preview did not answer at ${origin} within ${limitMs / MS_PER_SECOND} seconds: ${stderr().trim()}`);
 }
 
 /** True once `origin` answers on `/tickets`; false while it is not listening yet, and when it gives no answer in `limitMs`. */
-async function ticketsAnswering(origin: string, limitMs: number): Promise<boolean> {
+async function isTicketsAnswering(origin: string, limitMs: number): Promise<boolean> {
   try {
-    return (await fetch(`${origin}/tickets`, { signal: AbortSignal.timeout(Math.max(1, limitMs)) })).ok;
+    const answer = await fetch(`${origin}/tickets`, { signal: AbortSignal.timeout(Math.max(1, limitMs)) });
+    return answer.ok;
   } catch {
     return false;
   }
@@ -94,9 +93,12 @@ export function freePort(): Promise<number> {
   });
 }
 
-/** REFUSES, naming the command that makes it, when `dist` does not hold a build. */
-export function requireBuild(dist: string = `${UI_ROOT}dist`): void {
-  if (!existsSync(`${dist}/index.html`)) throw new Error(`${dist} holds no build: run \`pnpm ui:build\` first`);
+/**
+ * REFUSES, naming the command that makes it, when `distribution` does not hold a build.
+ * @param distribution the folder the build is in
+ */
+export function requireBuild(distribution: string = `${UI_ROOT}dist`): void {
+  if (!existsSync(`${distribution}/index.html`)) throw new Error(`${distribution} holds no build: run \`pnpm ui:build\` first`);
 }
 
 /**

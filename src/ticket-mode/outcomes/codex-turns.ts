@@ -2,13 +2,12 @@
  * This module opens no file and reads no home directory; the Codex session files are read, never written.
  */
 import { basename } from "node:path";
-import { type Rec, readRecords } from "./jsonl-records.ts";
+import { readRecords } from "./jsonl-records.ts";
+import type { Rec } from "./jsonl-records.types.ts";
+import type { CodexCarry, CodexRecordAt, CodexRequest, CodexRequests, CodexSessionInput, CodexSessionRead, CodexSource, TurnEventsInput } from "./codex-turns.types.ts";
 import { costOf } from "./prices.ts";
 import { subjectOfSession } from "./session-subject.ts";
 import type { TraceEvent } from "../../trace/store.ts";
-
-/** what a read leaves for the one that resumes after it */
-export type CodexCarry = { session: string | null; model: string | null; inputAt: number | null };
 
 /**
  * A rollout's id: the uuid ending its file name (`rollout-<time>-<uuid>.jsonl`), which is what `CODEX_THREAD_ID` holds in a shell that session started, so `plugins/github/wrapper/gh`'s id on a call names it.
@@ -27,7 +26,7 @@ export const rolloutId = (file: string) => basename(file).match(/([0-9a-f]{8}(?:
  * @param given.rowRepo the repository the session's rows belong to
  * @param given.carry what the read before this one left for this one, or `null` for a read from byte 0
  */
-export function eventsOfCodexSession({ text, file, rowRepo, carry = null }: { text: string; file: string; rowRepo: string; carry?: CodexCarry | null; }): { session: string; events: TraceEvent[]; unreadable: number; consumed: number; carry: CodexCarry; } {
+export function eventsOfCodexSession({ text, file, rowRepo, carry = null }: CodexSessionInput): CodexSessionRead {
   const { records, unreadable, end } = readRecords(text);
   const { carried, requests } = requestsOf(records, carry, { file, rowRepo });
   const named = carried.session ?? `unnamed:${basename(file)}`;
@@ -36,9 +35,7 @@ export function eventsOfCodexSession({ text, file, rowRepo, carry = null }: { te
   return { session: named, events, unreadable: unreadable.length, consumed: end, carry: carried };
 }
 
-type CodexRequest = { at: number; response: string; usage: { input_tokens?: number; cached_input_tokens?: number; output_tokens?: number }; model: string | null; since: number | null; };
-
-function requestsOf(records: Rec[], carry: CodexCarry | null, { file, rowRepo }: { file: string; rowRepo: string }): { carried: CodexCarry; requests: CodexRequest[] } {
+function requestsOf(records: Rec[], carry: CodexCarry | null, { file, rowRepo }: CodexSource): CodexRequests {
   let carried: CodexCarry = { session: carry?.session ?? null, model: carry?.model ?? null, inputAt: carry?.inputAt ?? null };
   const requests: CodexRequest[] = [];
   for (const { record, at } of records) {
@@ -48,7 +45,7 @@ function requestsOf(records: Rec[], carry: CodexCarry | null, { file, rowRepo }:
   return { carried, requests };
 }
 
-function turnEventsOf(requests: CodexRequest[], { file, named, subject }: { file: string; named: string; subject: ReturnType<typeof subjectOfSession> }): TraceEvent[] {
+function turnEventsOf(requests: CodexRequest[], { file, named, subject }: TurnEventsInput): TraceEvent[] {
   return requests.map(({ at, response, usage, model: used, since }) => {
     const cached = usage.cached_input_tokens ?? 0;
     const tokens = { input: Math.max(0, (usage.input_tokens ?? 0) - cached), output: usage.output_tokens ?? 0, cacheRead: cached, cacheWrite5m: 0, cacheWrite1h: 0 };
@@ -60,9 +57,9 @@ function turnEventsOf(requests: CodexRequest[], { file, named, subject }: { file
   });
 }
 
-function carriedPast({ session, model, inputAt }: CodexCarry, { record, at }: { record: any; at: number }, { file, rowRepo }: { file: string; rowRepo: string }): CodexCarry {
+function carriedPast({ session, model, inputAt }: CodexCarry, { record, at }: CodexRecordAt, { file, rowRepo }: CodexSource): CodexCarry {
   return {
-    session: record.type === "session_meta" && session === null ? sessionNamed(record.payload?.cwd, file, rowRepo) : session,
+    session: session === null && record.type === "session_meta" ? sessionNamed(record.payload?.cwd, file, rowRepo) : session,
     model: record.type === "turn_context" && typeof record.payload?.model === "string" ? record.payload.model : model,
     inputAt: isModelInput(record) && !Number.isNaN(at) ? at : inputAt,
   };
@@ -81,11 +78,11 @@ function isTokenUsage(record: any, at: number) {
  * The session's name from the directory it ran in. A reviewer's session runs in `/home/agent/reviews/reviewer-<n>` (or `reviewer-<repo>-<n>`), and the last part of that directory is its name, the same name `reviewerTarget` reads for a Claude reviewer. A session in any other directory is kept as `codex:<directory>` with no row.
  * @param cwd the directory the session ran in
  * @param file the session file's path
- * @param rowRepo the repository the session's rows belong to
+ * @param rowRepository the repository the session's rows belong to
  */
-function sessionNamed(cwd: string | undefined, file: string, rowRepo: string) {
+function sessionNamed(cwd: string | undefined, file: string, rowRepository: string) {
   const name = cwd ? basename(cwd) : "";
-  if (/^reviewer-/.test(name) && subjectOfSession(name, rowRepo).pr !== null) return name;
+  if (name.startsWith("reviewer-") && subjectOfSession(name, rowRepository).pr !== null) return name;
   return name ? `codex:${name}` : `unnamed:${basename(file)}`;
 }
 

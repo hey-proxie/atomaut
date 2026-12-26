@@ -4,22 +4,14 @@
  */
 import { posix } from "node:path";
 import ts from "typescript";
+import type { Import, Names, Title } from "./read-titles.types.ts";
 
 /** The names whose call registers a test. */
 export const TITLE_CALLS: readonly string[] = ["test", "it", "testEach", "testEachWith", "testInProject"];
 
-const MODIFIABLE: readonly string[] = ["test", "it"];
+const MODIFIABLE: ReadonlySet<string> = new Set(["test", "it"]);
 const MODIFIERS: readonly string[] = ["skip", "only", "todo", "concurrent", "fails"];
 const FACTORIES: readonly string[] = ["each", "skipIf", "runIf"];
-
-/** One registered test: `text` is its title when `plain`, and otherwise the source text that makes the title, with whitespace collapsed. */
-export type Title = Readonly<{ path: string; text: string; plain: boolean }>;
-
-/** The names of one file: every name that registers a test, and those of them that take a modifier such as `.skip`. */
-type Names = Readonly<{ calls: ReadonlySet<string>; modifiable: ReadonlySet<string> }>;
-
-/** A name a file imports from a relative path: the file it names (`target`), the name it has there, and the name it takes here. */
-export type Import = Readonly<{ target: string; name: string; local: string }>;
 
 /**
  * One file, parsed once for everything that is read from it. Doc comments are not parsed: nothing here reads them. PURE.
@@ -97,7 +89,7 @@ function nodesOf(root: ts.Node): ts.Node[] {
  */
 function importedNamesOf(file: ts.SourceFile): Names {
   const imports = file.statements.filter(ts.isImportDeclaration);
-  const named = imports.flatMap(importedElementsOf).filter((element) => element.propertyName !== undefined && MODIFIABLE.includes(element.propertyName.text));
+  const named = imports.flatMap(importedElementsOf).filter((element) => element.propertyName !== undefined && MODIFIABLE.has(element.propertyName.text));
   const defaults = imports.filter((declaration) => specifierOf(declaration) === "node:test").flatMap((declaration) => declaration.importClause?.name ?? []);
   const aliases = [...named.map((element) => element.name), ...defaults].map((name) => name.text);
   return { calls: new Set([...TITLE_CALLS, ...aliases]), modifiable: new Set([...MODIFIABLE, ...aliases]) };
@@ -113,7 +105,7 @@ function wrapperNameOf(node: ts.Node, names: Names): string | undefined {
   const [name, declared] = ts.isVariableDeclaration(node) ? [node.name, node.initializer] : [ts.isFunctionDeclaration(node) ? node.name : undefined, node];
   if (name === undefined || !ts.isIdentifier(name)) return undefined;
   const parameter = firstParameterOf(declared);
-  return declared !== undefined && parameter !== undefined && usesInTitle(declared, parameter, names) ? name.text : undefined;
+  return declared !== undefined && parameter !== undefined && isUsedInTitle(declared, parameter, names) ? name.text : undefined;
 }
 
 function firstParameterOf(declared: ts.Node | undefined): string | undefined {
@@ -128,7 +120,7 @@ function firstParameterOf(declared: ts.Node | undefined): string | undefined {
  * @param names the file's registering names
  * @returns true when one does
  */
-function usesInTitle(body: ts.Node, parameter: string, names: Names): boolean {
+function isUsedInTitle(body: ts.Node, parameter: string, names: Names): boolean {
   return nodesOf(body).some((node) => {
     const argument = titleArgumentOf(node, names);
     return argument !== undefined && nodesOf(argument).some((part) => ts.isIdentifier(part) && part.text === parameter);
@@ -219,7 +211,7 @@ const isNamedTitle = (property: ts.ObjectLiteralElementLike): boolean => propert
 function titleOf(argument: ts.Expression, file: ts.SourceFile): Title {
   const path = file.fileName;
   const plain = plainTextOf(argument);
-  return plain === undefined ? { path, text: argument.getText(file).replace(/\s+/g, " "), plain: false } : { path, text: plain, plain: true };
+  return plain === undefined ? { path, text: argument.getText(file).replaceAll(/\s+/g, " "), plain: false } : { path, text: plain, plain: true };
 }
 
 /**
@@ -228,10 +220,11 @@ function titleOf(argument: ts.Expression, file: ts.SourceFile): Title {
  * @returns the string, or `undefined` when only a run would know it
  */
 function plainTextOf(expression: ts.Expression): string | undefined {
-  if (ts.isStringLiteralLike(expression)) return expression.text;
-  if (ts.isParenthesizedExpression(expression)) return plainTextOf(expression.expression);
-  if (!ts.isBinaryExpression(expression) || expression.operatorToken.kind !== ts.SyntaxKind.PlusToken) return undefined;
-  const left = plainTextOf(expression.left);
-  const right = plainTextOf(expression.right);
+  let inner: ts.Expression = expression;
+  while (ts.isParenthesizedExpression(inner)) inner = inner.expression;
+  if (ts.isStringLiteralLike(inner)) return inner.text;
+  if (!ts.isBinaryExpression(inner) || inner.operatorToken.kind !== ts.SyntaxKind.PlusToken) return undefined;
+  const left = plainTextOf(inner.left);
+  const right = plainTextOf(inner.right);
   return left === undefined || right === undefined ? undefined : left + right;
 }

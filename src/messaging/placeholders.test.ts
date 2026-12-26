@@ -9,6 +9,8 @@ import { COMPLETION_FILE, writeCompletion } from "../lib/tick-completion.ts";
 import { createFakeProvider } from "./providers/fake-provider.ts";
 import { createLedger } from "./ledger/ledger.ts";
 import { PLACEHOLDER_NAMES, createGhReaders, parsePlaceholders } from "./placeholders.ts";
+import type { Readers, RunStatus, WorldRefusal } from "./placeholders.types.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { createReply } from "./replies/reply.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { fakeRow, fakeRowPull, messagingHost, noGh } from "../plugins/fakes/messaging-world.test.support.ts";
@@ -26,8 +28,11 @@ afterEach(() => forgetActivation());
 /** The fake code host in place, its tracker the repository the placeholders are about, and its `rows` watched: `calls` is every operation the readers asked, with the request. */
 const codeHost = () => messagingHost("a11ign/a11ign");
 
-let directories = 0;
-const freshDirectory = () => mkdtempSync(join(scratch, `d${(directories += 1)}-`));
+const directories = { next: 0 };
+const freshDirectory = () => {
+  directories.next += 1;
+  return mkdtempSync(join(scratch, `d${directories.next}-`));
+};
 
 /**
  * @param name the reader that could not be read
@@ -40,7 +45,7 @@ function unreadable(name: string): never {
  * Fixture readers for the kinds this row is not about, so only the new ones vary.
  * @param overrides the readers that replace the fixture ones, by kind
  */
-function fixtureReaders(overrides: Partial<import("./placeholders.ts").Readers>): import("./placeholders.ts").Readers {
+function fixtureReaders(overrides: Partial<Readers>): Readers {
   return {
     issue: async (number) => ({ number, state: "open", labels: [] }),
     pr: async (number) => ({ number, state: "open", review: "none" }),
@@ -62,22 +67,42 @@ function fixtureReaders(overrides: Partial<import("./placeholders.ts").Readers>)
  * @param readers the readers that resolve placeholders
  * @param text the text to send
  */
-async function sendOver(readers: import("./placeholders.ts").Readers, text: string) {
+async function sendOver(readers: Readers, text: string) {
   const { reply, provider } = replyOver(readers);
   const result = (await reply.send(text));
   return { result, provider };
 }
 
-function replyOver(readers: import("./placeholders.ts").Readers) {
+function replyOver(readers: Readers) {
   const provider = createFakeProvider();
   const ledger = createLedger({ path: join(freshDirectory(), "ledger.jsonl"), now: () => NOW });
   return { provider, reply: createReply({ send: (message) => provider.send(message), ledger, readers, now: () => NOW }) };
 }
 
+/** The readers of a run on the fake tracker: the run is numbered 7 and reads as `run`. */
+function runReaderOver(run: RunStatus) {
+  const { world, calls } = codeHost();
+  world.reports.messaging.runs.set(7, run);
+  return { ...replyOver(createGhReaders({ gh: noGh, systemctl: async () => "", repo: "a11ign/a11ign", now: () => NOW })), calls };
+}
+
+/**
+ * The readers of the fake tracker with rows and pull requests numbered as given, and the requests they make.
+ * @param rows the numbers of the rows the fake tracker holds
+ * @param pulls the numbers of the pull requests it holds
+ */
+function rowsReaderOver(rows: number[], pulls: number[]) {
+  const { world, calls } = codeHost();
+  for (const number of rows) world.rows.set(number, fakeRow(world, number));
+  for (const number of pulls) world.pulls.set(number, fakeRowPull(number));
+  return { ...replyOver(createGhReaders({ gh: noGh, systemctl: async () => "", repo: "a11ign/a11ign", now: () => NOW })), world, asked: () => calls.map(({ request }) => request.path as string) };
+}
+
 describe("(1) each new placeholder resolves from a reader, and the message is stamped as of the send", () => {
   test("all four in one message: what the fixture readers say, then the stamp as the last line", async () => {
     const { reply, provider } = replyOver(fixtureReaders({}));
-    assert.equal((await reply.send(NAMED_FACTS)).outcome, "sent");
+    const named = await reply.send(NAMED_FACTS);
+    assert.equal(named.outcome, "sent");
     assert.deepEqual(provider.sent.map((message) => message.text), [
       `Up: worker-a, worker-c (fleet-watch poll 10m ago). Down: worker-b (fleet-watch poll 10m ago). Gate: 4m. Newest: v1.4.0.\n\n${STAMP}`,
     ]);
@@ -94,9 +119,9 @@ describe("(1) each new placeholder resolves from a reader, and the message is st
 
   test("the release is asked for the repository NAMED, once however many fields are used", async () => {
     const asked: string[] = [];
-    const { reply } = replyOver(fixtureReaders({ release: async (repo) => { asked.push(repo); return { tag: "v1.0.0" }; } }));
+    const { reply } = replyOver(fixtureReaders({ release: async (repository) => { asked.push(repository); return { tag: "v1.0.0" }; } }));
     await reply.send("{{release:a11ign/agent-org.latest}} and {{release:a11ign/agent-org.latest}}, {{release:a11ign/a11ign.latest}}");
-    assert.deepEqual(asked.sort(), ["a11ign/a11ign", "a11ign/agent-org"]);
+    assert.deepEqual(asked.toSorted(compareCodeUnits), ["a11ign/a11ign", "a11ign/agent-org"]);
   });
 });
 
@@ -118,7 +143,8 @@ describe("(2) a reader that fails REFUSES the send and names which", () => {
     const { reply, provider } = replyOver(fixtureReaders({ fleet: () => unreadable("fleet") }));
     const refusal = (await reply.send("{{fleet.workers-up}}"));
     assert.match(refusal.sendable, /\{\{unchecked:fleet\.workers-up\}\}/);
-    assert.equal((await reply.send(refusal.sendable)).outcome, "sent");
+    const retried = await reply.send(refusal.sendable);
+    assert.equal(retried.outcome, "sent");
     assert.match(provider.sent[0].text, /not stated: \[fleet\.workers-up\]\./);
   });
 
@@ -194,7 +220,8 @@ describe("(4) through the REAL readers: the worker's NAME and never its address,
     const ledgerPath = join(freshDirectory(), "ledger.jsonl");
     const provider = createFakeProvider();
     const reply = createReply({ send: (message) => provider.send(message), ledger: createLedger({ path: ledgerPath, now: () => NOW }), readers, now: () => NOW });
-    assert.equal((await reply.send(NAMED_FACTS)).outcome, "sent");
+    const named = await reply.send(NAMED_FACTS);
+    assert.equal(named.outcome, "sent");
     assert.equal(provider.sent[0].text, `Up: worker-a, worker-c (fleet-watch poll 10m ago). Down: worker-b, worker-d (fleet-watch poll 10m ago). Gate: 4m. Newest: v1.4.0.\n\n${STAMP}`);
     assert.doesNotMatch(provider.sent[0].text, /host-z|8765/);
     assert.deepEqual(calls.map(({ op, request }) => [op, request.path]), [["restGetAsync", `repos/${RELEASE_REPO}/releases/latest`]], "the one read the release makes: a GET of the repository's latest release");
@@ -223,7 +250,8 @@ describe("(4) through the REAL readers: the worker's NAME and never its address,
     assert.equal(result.outcome, "refused");
     assert.match(result.problems[0].reason, /404/);
     assert.deepEqual(provider.sent, []);
-    assert.equal((await sendOver(readers, "{{release:a11ign/a11ign.latest}}")).result.outcome, "sent", "CONTROL: a repository that has one reads");
+    const control = await sendOver(readers, "{{release:a11ign/a11ign.latest}}");
+    assert.equal(control.result.outcome, "sent", "CONTROL: a repository that has one reads");
   });
 });
 
@@ -245,41 +273,37 @@ describe("(5) the list of placeholder names is pinned, because the liaison's bri
   });
 
   test("every name in it PARSES once its id is filled in, and the four new ones are in it (the list is the table, not a second copy of it)", () => {
-    const filled = [...PLACEHOLDER_NAMES].map((name) => `{{${name.replace("<number>", "7").replace("<id>", "7").replace("<unit>", "a.service").replace("<repo>", RELEASE_REPO)}}}`);
+    const filled = [...PLACEHOLDER_NAMES].map((name) => `{{${name.replace("<number>", "7").replace("<id>", "7").replace("<unit>", "a.service").replace("<repo>", () => RELEASE_REPO)}}}`);
     assert.deepEqual(parsePlaceholders(filled.join(" ")).problems, []);
     for (const added of ["fleet.workers-up", "fleet.workers-down", "gate.last-tick.age", "release:<repo>.latest", "open.count"]) assert.ok(PLACEHOLDER_NAMES.includes(added), added);
   });
 });
 
 describe("(6) a run is read by `.status` while it runs and by its conclusion once it has one", () => {
-  function readerOver(run: { status: string; conclusion: string | null; }) {
-    const { world, calls } = codeHost();
-    world.reports.messaging.runs.set(7, run);
-    return { ...replyOver(createGhReaders({ gh: noGh, systemctl: async () => "", repo: "a11ign/a11ign", now: () => NOW })), calls };
-  }
-
   test("`.status` of a run in progress says where it is; once concluded it says the conclusion, and the same field serves both", async () => {
     for (const [run, said] of ([
       [{ status: "queued", conclusion: null }, "queued"],
       [{ status: "in_progress", conclusion: null }, "in_progress"],
       [{ status: "completed", conclusion: "failure" }, "failure"],
       [{ status: "completed", conclusion: "success" }, "success"],
-    ])) await assertRunStatusSaid(readerOver(run), said);
+    ])) await assertRunStatusSaid(runReaderOver(run), said);
   });
 
   test("`.conclusion` still refuses a run that has not concluded, and says what its status is; `.status` of the same run does not refuse", async () => {
-    const running = readerOver({ status: "in_progress", conclusion: null });
-    const refused = (await running.reply.send("{{run:7.conclusion}}"));
+    const running = runReaderOver({ status: "in_progress", conclusion: null });
+    const refused = await running.reply.send("{{run:7.conclusion}}");
     assert.equal(refused.outcome, "refused");
     assert.match(refused.problems[0].reason, /has not concluded \(status in_progress\)/);
     assert.deepEqual(running.provider.sent, []);
-    assert.equal((await readerOver({ status: "in_progress", conclusion: null }).reply.send("{{run:7.status}}")).outcome, "sent", "the control: the same run through the other field");
-    assert.equal((await readerOver({ status: "completed", conclusion: "success" }).reply.send("{{run:7.conclusion}}")).outcome, "sent", "the control: a concluded run through `.conclusion`");
+    const sameRun = await runReaderOver({ status: "in_progress", conclusion: null }).reply.send("{{run:7.status}}");
+    assert.equal(sameRun.outcome, "sent", "the control: the same run through the other field");
+    const concluded = await runReaderOver({ status: "completed", conclusion: "success" }).reply.send("{{run:7.conclusion}}");
+    assert.equal(concluded.outcome, "sent", "the control: a concluded run through `.conclusion`");
   });
 
   test("a run GitHub calls `completed` with no conclusion refuses and does not say \"completed\", which is a status and never a final state", async () => {
-    const { reply, provider } = readerOver({ status: "completed", conclusion: null });
-    const refused = (await reply.send("{{run:7.status}}"));
+    const { reply, provider } = runReaderOver({ status: "completed", conclusion: null });
+    const refused = await reply.send("{{run:7.status}}");
     assert.equal(refused.outcome, "refused");
     assert.match(refused.problems[0].reason, /the run's status came back empty/);
     assert.deepEqual(provider.sent, []);
@@ -287,36 +311,33 @@ describe("(6) a run is read by `.status` while it runs and by its conclusion onc
 });
 
 async function assertRunStatusSaid({ reply, provider, calls }: ReturnType<typeof replyOver> & { calls: ReturnType<typeof codeHost>["calls"]; }, said: string) {
-  assert.equal((await reply.send("{{run:7.status}}")).outcome, "sent", said);
-  assert.match(provider.sent[0].text, new RegExp(`^${said}\\n`));
+  const sent = await reply.send("{{run:7.status}}");
+  assert.equal(sent.outcome, "sent", said);
+  assert.match(provider.sent[0].text, new RegExp(String.raw`^${said}\n`));
   assert.deepEqual(calls.map(({ op, request }) => [op, request.path]), [["restGetAsync", "repos/a11ign/a11ign/actions/runs/7"]], "the one read a run makes: a GET of the run");
 }
 
 describe("(7) how many rows are open is a placeholder, so the figure is read and never typed (a11ign/a11ign#3909)", () => {
-  function readerOver(rows: number[], pulls: number[]) {
-    const { world, calls } = codeHost();
-    for (const number of rows) world.rows.set(number, fakeRow(world, number));
-    for (const number of pulls) world.pulls.set(number, fakeRowPull(number));
-    return { ...replyOver(createGhReaders({ gh: noGh, systemctl: async () => "", repo: "a11ign/a11ign", now: () => NOW })), world, asked: () => calls.map(({ request }) => request.path as string) };
-  }
-
   test("`{{open.count}}` is the number of open ROWS: pull requests the issues endpoint lists are not counted", async () => {
-    const { reply, provider } = readerOver([1, 3, 5], [2, 4]);
-    assert.equal((await reply.send("{{open.count}} rows are open")).outcome, "sent");
+    const { reply, provider } = rowsReaderOver([1, 3, 5], [2, 4]);
+    const sent = await reply.send("{{open.count}} rows are open");
+    assert.equal(sent.outcome, "sent");
     assert.match(provider.sent[0].text, /^3 rows are open\n/);
   });
 
   test("a list longer than a page is counted to its end, and the read stops at the first short page", async () => {
     const numbers = Array.from({ length: 202 }, (_, index) => index + 1);
-    const { reply, provider, asked } = readerOver(numbers.filter((number) => number > 200 || number % 2 === 1), numbers.filter((number) => number <= 200 && number % 2 === 0));
-    assert.equal((await reply.send("{{open.count}} rows are open")).outcome, "sent");
+    const { reply, provider, asked } = rowsReaderOver(numbers.filter((number) => number > 200 || number % 2 === 1), numbers.filter((number) => number <= 200 && number % 2 === 0));
+    const sent = await reply.send("{{open.count}} rows are open");
+    assert.equal(sent.outcome, "sent");
     assert.match(provider.sent[0].text, /^102 rows are open\n/);
     assert.deepEqual(asked(), [1, 2, 3].map((page) => `repos/a11ign/a11ign/issues?state=open&per_page=100&page=${page}`), "three pages read, and no fourth after the short one");
   });
 
   test("the count is read ONCE however often the text uses it", async () => {
-    const { reply, asked } = readerOver([1, 2], []);
-    assert.equal((await reply.send("{{open.count}} and {{open.count}}")).outcome, "sent");
+    const { reply, asked } = rowsReaderOver([1, 2], []);
+    const sent = await reply.send("{{open.count}} and {{open.count}}");
+    assert.equal(sent.outcome, "sent");
     assert.equal(asked().length, 1);
   });
 
@@ -324,7 +345,8 @@ describe("(7) how many rows are open is a placeholder, so the figure is read and
     const readers = fixtureReaders({ open: async () => ({ count: 55 }) });
     for (const text of ["56 rows are open", "55 rows are open"]) await assertFigureRefused(readers, text);
     const { reply, provider } = replyOver(readers);
-    assert.equal((await reply.send("{{open.count}} rows are open")).outcome, "sent", "the control: the same sentence built from the placeholder");
+    const sent = await reply.send("{{open.count}} rows are open");
+    assert.equal(sent.outcome, "sent", "the control: the same sentence built from the placeholder");
     assert.match(provider.sent[0].text, /^55 rows are open\n/);
   });
 
@@ -352,7 +374,7 @@ async function assertFigureRefused(readers: Parameters<typeof replyOver>[0], tex
   assert.deepEqual(provider.sent, [], text);
 }
 
-function installBrokenCodeHost(refuse: (world: any) => unknown) {
+function installBrokenCodeHost(refuse: WorldRefusal) {
   const { world } = codeHost();
   refuse(world);
 }

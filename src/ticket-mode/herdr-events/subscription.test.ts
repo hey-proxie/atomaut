@@ -4,10 +4,12 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { closedLine, createdLine, exitedLine, fakeSocket, statusLine, within } from "./fake-socket.ts";
-import { herdrEvents, type Timing } from "./subscription.ts";
+import type { AfterTest } from "./index.types.ts";
+import { herdrEvents } from "./subscription.ts";
+import type { Timing } from "./subscription.types.ts";
 
 /** What the running test started, stopped after it. */
-const stops: (() => unknown)[] = [];
+const stops: AfterTest[] = [];
 afterEach(async () => {
   for (const stop of stops.splice(0)) await stop();
 });

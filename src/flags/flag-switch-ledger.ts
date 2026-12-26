@@ -6,14 +6,16 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { hostConfigPath, stateEntryPath } from "../host/host-config.ts";
 import { HOME_SETTINGS } from "../project/project-config.ts";
 import { CLAIM_LABEL, READY_LABEL } from "../claims/claim-labels.ts";
 import { CANARY_STATE_FILE } from "../org-health/claim-and-tick-readings.ts";
-import { emptyCanaryState, parseCanaryState, type CanaryState } from "../org-health/fleet-build-readings.ts";
+import { emptyCanaryState, parseCanaryState } from "../org-health/fleet-build-readings.ts";
 import { readRowsByLabel } from "../ticket-port/rows-by-label.ts";
 import { defaultRun } from "../work-gate/reads/read-memo-and-exit.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { CanaryAbsentFlag, CanaryAbsentInput, CanaryLedgerInput, CollectDeclarationInput, DeclarationDocuments, DeclarationDocumentsNeed, DeclarationRead, DirectoryEntry, DirectoryLister, DiscoverFlagsInput, DocumentReading, FileReader, FlagGitFacts, FlagLedger, FlagLedgerReader, GitRunner, MergeOfSeams, NamelessPastInput, OpenRow, OwedLabelInput, OwedLabelsInput, OwedRowNode, OwedRowsReader, OwedRowsRefusal, ParsedDocument, PastWindowInput, ReadFlagLedgerInput, ShippedFlag, TextReading, TrackerDocument, TrackerEntry, UnreadRefusal, UnsetFlagsInput, CanaryStateReading } from "./flag-switch-ledger.types.ts";
 
 /** The tool's root by this file's own location (`org-health.ts`'s `TOOL_ROOT`): the registry is read from the code that is running, not from the project's tree. */
 const TOOL_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -53,52 +55,35 @@ export const FLAGS_WITH_ANOTHER_HOME: Readonly<Record<string, string>> = Object.
 /** `export const AUTO_UNPARK_FLAG = "rows.autoUnpark"`: the shape the row's open-check greps, with a digit allowed after the first letter so `queue.reenqueue2` is not skipped. */
 const FLAG_DECLARATION = /^export const ([A-Z][A-Z0-9_]*_FLAG)(?::\s*string)?\s*=\s*"([a-z][A-Za-z0-9]*\.[A-Za-z][A-Za-z0-9]*)"/gm;
 
-export type ShippedFlag = { name: string; key: string; file: string; };
-export type UnsetFlag = ShippedFlag & {
-  /** The date of the merge commit on the first-parent line that added the key, or `null` when git could not say (no history, or the file moved). */
-  mergedAt: string | null;
-  /** That merge's pull request number, or `null` under the same conditions. */
-  pr: number | null;
-};
-/** An open row as `readOpenRows` returns it: the title, the body and the labels by name. */
-export type OpenRow = { title: string; body?: string | null; labels?: { name: string; }[]; };
-/** A flag that is absent from the canary state, merged more than two hours before the read, and named by no open row. */
-export type CanaryAbsentFlag = UnsetFlag;
-/**
- * What the tick reads: `unset` is the declaration violation, `canaryAbsent` the canary violation, and `unknown` is a read that could not be made (never an empty list in its place).
- * `canaryAbsent` is optional so a caller that built a ledger by hand, with no canary half, still type-checks.
- */
-export type FlagLedger = { shipped: number; unset: UnsetFlag[]; canaryAbsent?: CanaryAbsentFlag[]; } | { unknown: string; };
-
 /** Two hours: the window a merged flag may sit absent from the canary state before the switch row is owed (the row's "2 h"). */
 export const CANARY_ABSENT_MS = 2 * 60 * 60 * 1000;
 /** The labels of an open row that is still owed its switch: `ready` (not yet claimed) and `in-progress` (claimed). */
 const OWED_LABELS: readonly string[] = Object.freeze([READY_LABEL, CLAIM_LABEL]);
 
-const listDirectory = (dir: string) => readdirSync(dir, { withFileTypes: true }).map((entry) => ({ name: entry.name, directory: entry.isDirectory() }));
+const listDirectory: DirectoryLister = (directory) => readdirSync(directory, { withFileTypes: true }).map((entry): DirectoryEntry => ({ name: entry.name, directory: entry.isDirectory() }));
 
 /**
  * @param key the flag's dotted key
  * @param anotherHome the flags that have another home, by key
  * @returns whether a flag's other home is the canary state, by the reason `FLAGS_WITH_ANOTHER_HOME` gives for it (every entry says so today).
  */
-const canaryHomed = (key: string, anotherHome: Readonly<Record<string, string>>): boolean => Object.hasOwn(anotherHome, key) && /writes the canary state/.test(anotherHome[key]);
+const isCanaryHomed = (key: string, anotherHome: Readonly<Record<string, string>>): boolean => Object.hasOwn(anotherHome, key) && /writes the canary state/.test(anotherHome[key]);
 
 /**
  * @param row the open row to read
  * @param key the flag's dotted key
  * @returns whether an open row names `key` in its title or body and is still owed its switch (`ready` or `in-progress`); the key is matched whole, so `rows.autoUnpark` is not `rows.autoUnparkX`
  */
-const namesOwedKey = (row: OpenRow, key: string): boolean => (row.labels ?? []).some(({ name }) => OWED_LABELS.includes(name))
-  && new RegExp(`(^|[^\\w.])${key.replace(/\./g, "\\.")}(?![\\w.])`).test(`${row.title}\n${row.body ?? ""}`);
+const doesOwedRowNameKey = (row: OpenRow, key: string): boolean => (row.labels ?? []).some(({ name }) => OWED_LABELS.includes(name))
+  && new RegExp(String.raw`(^|[^\w.])${key.replaceAll(".", String.raw`\.`)}(?![\w.])`).test(`${row.title}\n${row.body ?? ""}`);
 
 /**
  * THE GATE'S READ OF THE LEDGER, named so a test can run it: the gate hands `orgHealthNow` this thunk with the open rows it read, so the canary half can
  * tell an owed row from a missing one. The gate passes no `deps`; a test passes the reads `readFlagLedger` takes, and the thunk runs them the way the gate does.
  * @param openRows the open rows the gate read, or `null` when the read was refused
- * @param deps the reads `readFlagLedger` takes, for a test; none for the gate
+ * @param dependencies the reads `readFlagLedger` takes, for a test; none for the gate
  */
-export const readFlagSwitchesFor = (openRows: readonly OpenRow[] | null, deps: Omit<Parameters<typeof readFlagLedger>[0] & object, "openRows"> = {}): (() => FlagLedger) => () => readFlagLedger({ ...deps, openRows });
+export const readFlagSwitchesFor = (openRows: readonly OpenRow[] | null, dependencies: Omit<Parameters<typeof readFlagLedger>[0] & object, "openRows"> = {}): FlagLedgerReader => () => readFlagLedger({ ...dependencies, openRows });
 
 /**
  * THE COUNT: the tool's shipped flags read against the declarations, and the canary-homed ones against the canary state. `unknown` names the file that could not be parsed, or that
@@ -116,15 +101,13 @@ export const readFlagSwitchesFor = (openRows: readonly OpenRow[] | null, deps: O
  * @param seams.now the time of the read, in epoch milliseconds
  */
 export function readFlagLedger({ toolRoot = TOOL_ROOT, projectRoot = HOME_SETTINGS, hostPath = hostConfigPath(), read = (path) => readFileSync(path, "utf8"), list = listDirectory, merge = (flag) => mergeOf(flag, { toolRoot }),
-  canary = () => readCanaryState(stateEntryPath(CANARY_STATE_FILE)), openRows = null, listOwed = liveOwedRows, now = Date.now() }:
-  { toolRoot?: string; projectRoot?: string; hostPath?: string; read?: (path: string) => string; list?: (dir: string) => { name: string; directory: boolean; }[]; merge?: (flag: ShippedFlag) => { mergedAt: string | null; pr: number | null; };
-    canary?: () => CanaryState | { unknown: string; }; openRows?: readonly OpenRow[] | null; listOwed?: (repo: string, label: string) => OpenRow[] | { refused: string; }; now?: number; } = {}): FlagLedger {
+  canary = () => readCanaryState(stateEntryPath(CANARY_STATE_FILE)), openRows = null, listOwed = liveOwedRows, now = Date.now() }: ReadFlagLedgerInput = {}): FlagLedger {
   const shipped = discoverFlags({ toolRoot, read, list });
   if (shipped === null) return { unknown: `${join(toolRoot, "src")} could not be listed, so no flag was found` };
   if (shipped.length === 0) return { unknown: `no \`*_FLAG\` constant was found under ${join(toolRoot, "src")}, so none was compared` };
-  const docs = declarationDocs({ projectRoot, hostPath, read });
-  if ("unknown" in docs) return docs;
-  return canaryLedger({ shipped, docs: docs.docs, state: canary(), openRows, listOwed, now, merge });
+  const documents = declarationDocuments({ projectRoot, hostPath, read });
+  if ("unknown" in documents) return documents;
+  return canaryLedger({ shipped, docs: documents.docs, state: canary(), openRows, listOwed, now, merge });
 }
 
 /**
@@ -136,7 +119,7 @@ export function readFlagLedger({ toolRoot = TOOL_ROOT, projectRoot = HOME_SETTIN
  * @param need.read reads a file's text
  * @returns the documents, or the file that could not be read or parsed
  */
-function declarationDocs({ projectRoot, hostPath, read }: { projectRoot: string; hostPath: string; read: (path: string) => string; }): { docs: unknown[] } | { unknown: string } {
+function declarationDocuments({ projectRoot, hostPath, read }: DeclarationDocumentsNeed): DeclarationDocuments {
   const paths = [...PROJECT_DECLARATIONS.map((file) => ({ path: join(projectRoot, ".agent-org", file), optional: OPTIONAL_DECLARATIONS.includes(file) })), { path: hostPath, optional: false }];
   const declarations: unknown[] = [];
   for (const { path, optional } of paths) {
@@ -146,10 +129,10 @@ function declarationDocs({ projectRoot, hostPath, read }: { projectRoot: string;
   return { docs: declarations };
 }
 
-function collectDeclaration({ path, optional, read, declarations }: { path: string; optional: boolean; read: (path: string) => string; declarations: unknown[]; }): { unknown: string } | null {
-  const doc = docOf(path, { optional, read });
-  if ("unknown" in doc) return doc;
-  if (!("absent" in doc)) declarations.push(doc.doc);
+function collectDeclaration({ path, optional, read, declarations }: CollectDeclarationInput): UnreadRefusal | null {
+  const document = documentOf(path, { optional, read });
+  if ("unknown" in document) return document;
+  if (!("absent" in document)) declarations.push(document.doc);
   return null;
 }
 
@@ -161,7 +144,7 @@ function collectDeclaration({ path, optional, read, declarations }: { path: stri
  * @param need.read reads a file's text
  * @returns the document, its absence, or the refusal
  */
-function docOf(path: string, need: { optional: boolean; read: (path: string) => string; }): { doc: unknown } | { absent: true } | { unknown: string } {
+function documentOf(path: string, need: DeclarationRead): DocumentReading {
   const text = readText(path, need);
   if ("text" in text) return parsedOf(path, text.text);
   return text;
@@ -176,12 +159,12 @@ function docOf(path: string, need: { optional: boolean; read: (path: string) => 
  * @param need.read reads a file's text
  * @returns the text, its absence, or the refusal
  */
-function readText(path: string, need: { optional: boolean; read: (path: string) => string; }): { text: string } | { absent: true } | { unknown: string } {
+function readText(path: string, need: DeclarationRead): TextReading {
   try {
     return { text: need.read(path) };
-  } catch (cause) {
-    if (need.optional && (cause as NodeJS.ErrnoException)?.code === "ENOENT") return { absent: true };
-    return { unknown: `${path} could not be read (${String((cause as Error)?.message ?? cause).split("\n")[0].slice(0, 160)}), so no flag is known unset` };
+  } catch (error) {
+    if (need.optional && (error as NodeJS.ErrnoException)?.code === "ENOENT") return { absent: true };
+    return { unknown: `${path} could not be read (${String((error as Error)?.message ?? error).split("\n", 1)[0].slice(0, 160)}), so no flag is known unset` };
   }
 }
 
@@ -192,11 +175,11 @@ function readText(path: string, need: { optional: boolean; read: (path: string) 
  * @param text the file's text
  * @returns the document, or the refusal
  */
-function parsedOf(path: string, text: string): { doc: unknown } | { unknown: string } {
+function parsedOf(path: string, text: string): ParsedDocument | UnreadRefusal {
   try {
     return { doc: JSON.parse(text) };
-  } catch (cause) {
-    return { unknown: `${path} is not valid JSON (${String((cause as Error)?.message ?? cause).split("\n")[0].slice(0, 160)}), so no flag is known unset` };
+  } catch (error) {
+    return { unknown: `${path} is not valid JSON (${String((error as Error)?.message ?? error).split("\n", 1)[0].slice(0, 160)}), so no flag is known unset` };
   }
 }
 
@@ -213,7 +196,7 @@ function parsedOf(path: string, text: string): { doc: unknown } | { unknown: str
  * @param need.merge the flag's two git facts (when its key merged, and which pull request)
  * @returns the ledger, or the read that could not be made
  */
-function canaryLedger({ shipped, docs, state, openRows, listOwed, now, merge }: { shipped: ShippedFlag[]; docs: unknown[]; state: CanaryState | { unknown: string; }; openRows: readonly OpenRow[] | null; listOwed: (repo: string, label: string) => OpenRow[] | { refused: string; }; now: number; merge: (flag: ShippedFlag) => { mergedAt: string | null; pr: number | null; }; }): FlagLedger {
+function canaryLedger({ shipped, docs, state, openRows, listOwed, now, merge }: CanaryLedgerInput): FlagLedger {
   if ("unknown" in state) return state;
   const otherRepos = otherTrackerRepos(docs[0]);
   const canaryAbsent = canaryAbsentFlags({ shipped, state, openRows, otherOwedRows: () => owedRowsOf(otherRepos, listOwed), now, merge });
@@ -230,7 +213,7 @@ function canaryLedger({ shipped, docs, state, openRows, listOwed, now, merge }: 
  * @param seams.list lists a directory's entries; `listDirectory` by default
  * @returns the flags, or `null` when `src/` cannot be listed
  */
-export function discoverFlags({ toolRoot = TOOL_ROOT, read = (path) => readFileSync(path, "utf8"), list = listDirectory }: { toolRoot?: string; read?: (path: string) => string; list?: (dir: string) => { name: string; directory: boolean; }[]; } = {}): ShippedFlag[] | null {
+export function discoverFlags({ toolRoot = TOOL_ROOT, read = (path) => readFileSync(path, "utf8"), list = listDirectory }: DiscoverFlagsInput = {}): ShippedFlag[] | null {
   const files = sourcesOrNull(toolRoot, list);
   if (files === null) return null;
   const byKey = new Map<string, ShippedFlag>();
@@ -238,18 +221,18 @@ export function discoverFlags({ toolRoot = TOOL_ROOT, read = (path) => readFileS
     const text = readSourceOrNull(toolRoot, file, read);
     if (text !== null) recordFlags(byKey, text, file);
   }
-  return [...byKey.values()].sort((a, b) => a.key.localeCompare(b.key));
+  return byKey.values().toArray().toSorted((a, b) => a.key.localeCompare(b.key));
 }
 
-function sourcesOrNull(toolRoot: string, list: (dir: string) => { name: string; directory: boolean; }[]): string[] | null {
+function sourcesOrNull(toolRoot: string, list: DirectoryLister): string[] | null {
   try {
-    return sourcesUnder(join(toolRoot, "src"), toolRoot, list).sort();
+    return sourcesUnder(join(toolRoot, "src"), toolRoot, list).toSorted(compareCodeUnits);
   } catch {
     return null;
   }
 }
 
-function readSourceOrNull(toolRoot: string, file: string, read: (path: string) => string): string | null {
+function readSourceOrNull(toolRoot: string, file: string, read: FileReader): string | null {
   try {
     return read(join(toolRoot, file));
   } catch {
@@ -258,19 +241,19 @@ function readSourceOrNull(toolRoot: string, file: string, read: (path: string) =
 }
 
 function recordFlags(byKey: Map<string, ShippedFlag>, text: string, file: string): void {
-  [...text.matchAll(FLAG_DECLARATION)].forEach((match) => { if (!byKey.has(match[2])) byKey.set(match[2], { name: match[1], key: match[2], file }); });
+  for (const match of text.matchAll(FLAG_DECLARATION)) { if (!byKey.has(match[2])) byKey.set(match[2], { name: match[1], key: match[2], file }); }
 }
 
 /**
- * @param dir the directory to walk
+ * @param directory the directory to walk
  * @param root the directory the returned paths are relative to
  * @param list lists a directory's entries
- * @returns every non-test `.ts` or `.mjs` under `dir`, as paths relative to `root`; `node_modules` and `fixtures` are not source
+ * @returns every non-test `.ts` or `.mjs` under `directory`, as paths relative to `root`; `node_modules` and `fixtures` are not source
  */
-function sourcesUnder(dir: string, root: string, list: (dir: string) => { name: string; directory: boolean; }[]): string[] {
-  return list(dir).flatMap(({ name, directory }) => {
-    const path = join(dir, name);
-    if (directory) return name === "node_modules" || name === "fixtures" ? [] : sourcesUnder(path, root, list);
+function sourcesUnder(directory: string, root: string, list: DirectoryLister): string[] {
+  return list(directory).flatMap(({ name, directory: isDirectory }) => {
+    const path = join(directory, name);
+    if (isDirectory) return name === "node_modules" || name === "fixtures" ? [] : sourcesUnder(path, root, list);
     return /\.(ts|mjs)$/.test(name) && !name.includes(".test.") ? [relative(root, path)] : [];
   });
 }
@@ -284,16 +267,21 @@ function sourcesUnder(dir: string, root: string, list: (dir: string) => { name: 
  * @param seams.declarations each declaration file's parsed document
  * @param seams.anotherHome the flags that have another home, by key; `FLAGS_WITH_ANOTHER_HOME` by default
  */
-export function unsetFlags({ shipped, declarations, anotherHome = FLAGS_WITH_ANOTHER_HOME }: { shipped: readonly ShippedFlag[]; declarations: readonly unknown[]; anotherHome?: Readonly<Record<string, string>>; }): ShippedFlag[] {
-  return shipped.filter(({ key }) => !Object.hasOwn(anotherHome, key) && !declarations.some((doc) => declaresKey(doc, key)));
+export function unsetFlags({ shipped, declarations, anotherHome = FLAGS_WITH_ANOTHER_HOME }: UnsetFlagsInput): ShippedFlag[] {
+  return shipped.filter(({ key }) => !Object.hasOwn(anotherHome, key) && declarations.every((document) => !declaresKey(document, key)));
 }
 
-/** @returns whether `doc` carries `key` as a boolean, nested (`workers` then `haikuBrief`) or flat (`"routing.haikuDefault"`) */
-export function declaresKey(doc: unknown, key: string): boolean {
-  if (typeof doc !== "object" || doc === null || Array.isArray(doc)) return false;
-  const top = doc as Record<string, unknown>;
+/**
+ * Whether a declaration document carries `key` as a boolean, nested (`workers` then `haikuBrief`) or flat (`"routing.haikuDefault"`).
+ * @param document the parsed declaration document
+ * @param key the flag's dotted key
+ * @returns whether the document carries the key as a boolean
+ */
+export function declaresKey(document: unknown, key: string): boolean {
+  if (typeof document !== "object" || document === null || Array.isArray(document)) return false;
+  const top = document as Record<string, unknown>;
   if (typeof top[key] === "boolean") return true;
-  const [group, name] = key.split(".");
+  const [group, name] = key.split(".", 2);
   const nested = top[group];
   return typeof nested === "object" && nested !== null && !Array.isArray(nested) && typeof (nested as Record<string, unknown>)[name] === "boolean";
 }
@@ -306,14 +294,14 @@ export function declaresKey(doc: unknown, key: string): boolean {
  * @param seams.toolRoot the repository root git runs in
  * @param seams.run runs a git command and returns its output
  */
-export function mergeOf(flag: ShippedFlag, { toolRoot = TOOL_ROOT, run = (args: string[]) => execFileSync("git", args, { cwd: toolRoot, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 10_000 }) }: { toolRoot?: string; run?: (args: string[]) => string; } = {}): { mergedAt: string | null; pr: number | null; } {
+export function mergeOf(flag: ShippedFlag, { toolRoot = TOOL_ROOT, run = (arguments_: string[]) => execFileSync("git", arguments_, { cwd: toolRoot, env: sandboxGitEnvironment(), encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 10_000 }) }: MergeOfSeams = {}): FlagGitFacts {
   const out = flagLogOrNull(flag, run);
   const [first] = out === null ? [] : out.split("\n").filter(Boolean);
   if (first === undefined) return { mergedAt: null, pr: null };
   return mergeFromLogLine(first);
 }
 
-function flagLogOrNull(flag: ShippedFlag, run: (args: string[]) => string): string | null {
+function flagLogOrNull(flag: ShippedFlag, run: GitRunner): string | null {
   try {
     return run(["log", "--first-parent", "--reverse", "-S", `"${flag.key}"`, "--format=%cI%x09%s", "--", flag.file]);
   } catch {
@@ -321,8 +309,8 @@ function flagLogOrNull(flag: ShippedFlag, run: (args: string[]) => string): stri
   }
 }
 
-function mergeFromLogLine(line: string): { mergedAt: string | null; pr: number | null; } {
-  const [date, subject = ""] = line.split("\t");
+function mergeFromLogLine(line: string): FlagGitFacts {
+  const [date, subject = ""] = line.split("\t", 2);
   const pr = /#(\d+)/.exec(subject)?.[1];
   return { mergedAt: /^\d{4}-\d{2}-\d{2}T/.test(date) ? date : null, pr: pr === undefined ? null : Number(pr) };
 }
@@ -332,22 +320,22 @@ function mergeFromLogLine(line: string): { mergedAt: string | null; pr: number |
  * wrong would forget a flag that is on and report it absent.
  * @param path the canary state's path, `stateEntryPath(CANARY_STATE_FILE)` by default
  */
-export function readCanaryState(path: string): CanaryState | { unknown: string; } {
+export function readCanaryState(path: string): CanaryStateReading {
   try {
     return existsSync(path) ? parseCanaryState(readFileSync(path, "utf8")) : emptyCanaryState();
-  } catch (cause) {
-    return { unknown: `${path} could not be read (${String((cause as Error)?.message ?? cause).split("\n")[0].slice(0, 160)}), so no canary switch is known` };
+  } catch (error) {
+    return { unknown: `${path} could not be read (${String((error as Error)?.message ?? error).split("\n", 1)[0].slice(0, 160)}), so no canary switch is known` };
   }
 }
 
 /**
  * THE OTHER TRACKERS, from a project declaration: each `tracker` entry's repository except the project's own, which is the one keyed `""`. A document with no list names none.
- * @param doc the parsed `project.json`
+ * @param document the parsed `project.json`
  */
-export function otherTrackerRepos(doc: unknown): string[] {
-  const trackers: unknown = (doc as { tracker?: unknown } | null)?.tracker;
+export function otherTrackerRepos(document: unknown): string[] {
+  const trackers: unknown = (document as TrackerDocument | null)?.tracker;
   if (!Array.isArray(trackers)) return [];
-  return trackers.flatMap((entry: { key?: unknown; repo?: unknown; } | null) => entry?.key !== "" && typeof entry?.repo === "string" ? [entry.repo] : []);
+  return trackers.flatMap((entry: TrackerEntry | null) => entry?.key !== "" && typeof entry?.repo === "string" ? [entry.repo] : []);
 }
 
 /**
@@ -356,10 +344,10 @@ export function otherTrackerRepos(doc: unknown): string[] {
  * @param repos the repositories of the other declared trackers, each read a `label` at a time
  * @param list the open rows of `repo` that carry `label`, or `{ refused }` with the first line of why they could not be read (`liveOwedRows` by default)
  */
-export function owedRowsOf(repos: readonly string[], list: (repo: string, label: string) => OpenRow[] | { refused: string; }): OpenRow[] | { unknown: string; } {
+export function owedRowsOf(repos: readonly string[], list: OwedRowsReader): OpenRow[] | UnreadRefusal {
   const rows: OpenRow[] = [];
-  for (const repo of repos) {
-    const unknown = noteOwedLabels({ repo, list, rows });
+  for (const repository of repos) {
+    const unknown = noteOwedLabels({ repo: repository, list, rows });
     if (unknown !== null) return unknown;
   }
   return rows;
@@ -372,7 +360,7 @@ export function owedRowsOf(repos: readonly string[], list: (repo: string, label:
  * @param given.list the open rows of `repo` that carry a label, or the refusal
  * @param given.rows the rows read so far, added to in place
  */
-function noteOwedLabels({ repo, list, rows }: { repo: string; list: (repo: string, label: string) => OpenRow[] | { refused: string; }; rows: OpenRow[]; }): { unknown: string; } | null {
+function noteOwedLabels({ repo, list, rows }: OwedLabelsInput): UnreadRefusal | null {
   for (const label of OWED_LABELS) {
     const refusal = addRowsOfLabel({ repo, label, list, rows });
     if (refusal !== null) return refusal;
@@ -380,7 +368,7 @@ function noteOwedLabels({ repo, list, rows }: { repo: string; list: (repo: strin
   return null;
 }
 
-function addRowsOfLabel({ repo, label, list, rows }: { repo: string; label: string; list: (repo: string, label: string) => OpenRow[] | { refused: string; }; rows: OpenRow[]; }): { unknown: string; } | null {
+function addRowsOfLabel({ repo, label, list, rows }: OwedLabelInput): UnreadRefusal | null {
   const listed = list(repo, label);
   if (!Array.isArray(listed)) return { unknown: `the open \`${label}\` rows of ${repo} could not be read (${listed.refused}), so no row there is known to be absent` };
   rows.push(...listed);
@@ -391,13 +379,16 @@ function addRowsOfLabel({ repo, label, list, rows }: { repo: string; label: stri
  * The open rows of `repo` that carry `label`, read through the ticket port, which is a connection and not a search. `null` when the read was refused or failed, or when the
  * population is longer than the port holds whole: a list that may be cut is not the whole set. A refused read returns `{ refused }` with the first line of the thrown error, never a bare
  * `null`: the error is the only record of why the read failed (agent-org#1700). `run` is the gate's runner unless a test hands its own, so the refusal is pinned through this read.
+ * @param repository the repository whose open rows are read
+ * @param label the label the rows carry
+ * @param run runs a command and returns its output; the gate's runner by default
  */
-export function liveOwedRows(repo: string, label: string, run: (args: string[]) => string = defaultRun): OpenRow[] | { refused: string; } {
+export function liveOwedRows(repository: string, label: string, run: GitRunner = defaultRun): OpenRow[] | OwedRowsRefusal {
   try {
-    const nodes: { title: string; body: string | null; labels: { nodes: { name: string; }[]; }; }[] = readRowsByLabel({ label, state: "OPEN", select: "title body labels(first:100){nodes{name}}", run, repo });
+    const nodes: OwedRowNode[] = readRowsByLabel({ label, state: "OPEN", select: "title body labels(first:100){nodes{name}}", run, repo: repository });
     return nodes.map((node) => ({ title: node.title, body: node.body, labels: node.labels.nodes }));
-  } catch (cause) {
-    return { refused: String((cause as Error)?.message ?? cause).split("\n")[0].slice(0, 160) };
+  } catch (error) {
+    return { refused: String((error as Error)?.message ?? error).split("\n", 1)[0].slice(0, 160) };
   }
 }
 
@@ -414,10 +405,7 @@ export function liveOwedRows(repo: string, label: string, run: (args: string[]) 
  * @param seams.merge the flag's two git facts (when its key merged, and which pull request)
  * @param seams.anotherHome the flags that have another home, by key; `FLAGS_WITH_ANOTHER_HOME` by default
  */
-export function canaryAbsentFlags({ shipped, state, openRows, otherOwedRows = () => [], now, merge, anotherHome = FLAGS_WITH_ANOTHER_HOME }: {
-  shipped: readonly ShippedFlag[]; state: CanaryState; openRows: readonly OpenRow[] | null; otherOwedRows?: () => readonly OpenRow[] | { unknown: string; }; now: number;
-  merge: (flag: ShippedFlag) => { mergedAt: string | null; pr: number | null; }; anotherHome?: Readonly<Record<string, string>>;
-}): CanaryAbsentFlag[] | { unknown: string; } {
+export function canaryAbsentFlags({ shipped, state, openRows, otherOwedRows = () => [], now, merge, anotherHome = FLAGS_WITH_ANOTHER_HOME }: CanaryAbsentInput): CanaryAbsentFlag[] | UnreadRefusal {
   const past: CanaryAbsentFlag[] = [];
   for (const flag of shipped) {
     const refusal = recordIfPastWindow({ flag, state, anotherHome, now, merge, past });
@@ -426,25 +414,20 @@ export function canaryAbsentFlags({ shipped, state, openRows, otherOwedRows = ()
   return namelessPastWindow({ past, openRows, otherOwedRows });
 }
 
-function recordIfPastWindow({ flag, state, anotherHome, now, merge, past }: {
-  flag: ShippedFlag; state: CanaryState; anotherHome: Readonly<Record<string, string>>; now: number;
-  merge: (flag: ShippedFlag) => { mergedAt: string | null; pr: number | null; }; past: CanaryAbsentFlag[];
-}): { unknown: string; } | null {
-  if (!canaryHomed(flag.key, anotherHome) || Object.hasOwn(state.flags, flag.key)) return null;
+function recordIfPastWindow({ flag, state, anotherHome, now, merge, past }: PastWindowInput): UnreadRefusal | null {
+  if (!isCanaryHomed(flag.key, anotherHome) || Object.hasOwn(state.flags, flag.key)) return null;
   const merged = merge(flag);
   if (merged.mergedAt === null) return { unknown: `${flag.key} is absent from ${CANARY_STATE_FILE} and git did not say when it merged, so its two hours cannot be counted` };
   if (now - Date.parse(merged.mergedAt) > CANARY_ABSENT_MS) past.push({ ...flag, ...merged });
   return null;
 }
 
-function namelessPastWindow({ past, openRows, otherOwedRows }: {
-  past: CanaryAbsentFlag[]; openRows: readonly OpenRow[] | null; otherOwedRows: () => readonly OpenRow[] | { unknown: string; };
-}): CanaryAbsentFlag[] | { unknown: string; } {
+function namelessPastWindow({ past, openRows, otherOwedRows }: NamelessPastInput): CanaryAbsentFlag[] | UnreadRefusal {
   if (past.length === 0) return [];
   if (openRows === null) return { unknown: `the open rows could not be read, so the rows that name ${past.map((flag) => `\`${flag.key}\``).join(", ")} are not known` };
-  const unnamed = past.filter((flag) => !openRows.some((row) => namesOwedKey(row, flag.key)));
+  const unnamed = past.filter((flag) => openRows.every((row) => !doesOwedRowNameKey(row, flag.key)));
   if (unnamed.length === 0) return [];
   const others = otherOwedRows();
   if ("unknown" in others) return others;
-  return unnamed.filter((flag) => !others.some((row) => namesOwedKey(row, flag.key)));
+  return unnamed.filter((flag) => others.every((row) => !doesOwedRowNameKey(row, flag.key)));
 }

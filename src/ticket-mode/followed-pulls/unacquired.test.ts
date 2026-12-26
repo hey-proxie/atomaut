@@ -5,7 +5,10 @@ import assert from "node:assert/strict";
 import { ciRun, ENDED, gateJob, HEAD, macJob, MINUTE, redFeedback, RUN_ID } from "../unacquired-jobs/fixture.ts";
 import { followBoard } from "./fixture.ts";
 
-const lines = async (board: Awaited<ReturnType<typeof followed>>): Promise<string> => (await board.list()).map(({ state }) => state).join(',');
+const lines = async (board: Awaited<ReturnType<typeof followed>>): Promise<string> => {
+  const pulls = await board.list();
+  return pulls.map(({ state }) => state).join(',');
+};
 
 /** A followed pull request, red behind a Mac job no runner took, at the time the job ended. */
 async function followed() {

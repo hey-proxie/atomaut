@@ -1,13 +1,10 @@
 // @ts-check
 /** A fake host for a run's scope (HEY-141): a process tree in `/proc`, and a `busctl` that moves its processes as the manager does */
-import type { ScopeSeams } from "./scope.ts";
+import type { ScopeSeams } from "./scope.types.ts";
+import type { FakeProcess, Refusing } from "./scope-fixture.types.ts";
 
 export const HERDR_CGROUP = "/user.slice/app.slice/atomaut-herdr.service";
 const SLICE_CGROUP = "/user.slice/agent.slice/agent-org.slice/agent-org-runs.slice";
-
-export type FakeProcess = { cgroup: string; score: number; children: number[] };
-
-type Refusing = Readonly<{ refuse?: (args: readonly string[]) => string | undefined }>;
 
 /** A process of a pane that is still in herdr's cgroup, at the score every process of a user unit has, with these `children`. */
 export const inHerdr = (...children: number[]): FakeProcess => ({ cgroup: HERDR_CGROUP, score: 200, children });
@@ -15,22 +12,22 @@ export const inHerdr = (...children: number[]): FakeProcess => ({ cgroup: HERDR_
 /** A host of `processes`, whose `busctl` refuses a call when `refuse` gives a reason. */
 export function fakeHost(processes: Record<number, FakeProcess>, { refuse }: Refusing = {}) {
   const calls: (readonly string[])[] = [];
-  const busctl = async (args: readonly string[]) => {
-    calls.push(args);
-    const why = refuse?.(args);
+  const busctl = async (commandArguments: readonly string[]) => {
+    calls.push(commandArguments);
+    const why = refuse?.(commandArguments);
     if (why !== undefined) throw new Error(why);
-    move(processes, args);
+    move(processes, commandArguments);
   };
   const seams: ScopeSeams = { busctl, ...procOf(processes), wait: async () => {} };
   return { seams, calls, processes };
 }
 
-/** Move the process of `processes` that the call `args` names into the scope it names. */
-function move(processes: Record<number, FakeProcess>, args: readonly string[]): void {
-  if (args.includes("SetUnitProperties")) return;
-  const start = args.indexOf("StartTransientUnit");
-  const scope = args[start === -1 ? args.indexOf("AttachProcessesToUnit") + 2 : start + 2]!;
-  const pid = start === -1 ? args.at(-1)! : args[args.indexOf("PIDs") + 3]!;
+/** Move the process of `processes` that the call `commandArguments` names into the scope it names. */
+function move(processes: Record<number, FakeProcess>, commandArguments: readonly string[]): void {
+  if (commandArguments.includes("SetUnitProperties")) return;
+  const start = commandArguments.indexOf("StartTransientUnit");
+  const scope = commandArguments[(start === -1 ? commandArguments.indexOf("AttachProcessesToUnit") : start) + 2]!;
+  const pid = start === -1 ? commandArguments.at(-1)! : commandArguments[commandArguments.indexOf("PIDs") + 3]!;
   processAt(processes, pid).cgroup = `${SLICE_CGROUP}/${scope}`;
 }
 

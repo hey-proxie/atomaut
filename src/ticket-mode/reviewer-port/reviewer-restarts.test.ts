@@ -7,9 +7,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { noReviewerMemory, readReviewerMemory, writeReviewerMemory } from "./reviewer-port.ts";
-import { recordStart, RESTART_WINDOW_MS, reviewerRestartFigures, type ReviewerStart } from "./reviewer-restarts.ts";
+import { recordStart, RESTART_WINDOW_MS, reviewerRestartFigures } from "./reviewer-restarts.ts";
+import type { ReviewerStart } from "./reviewer-restarts.types.ts";
 
 const HOUR = RESTART_WINDOW_MS;
 const FIRST_HEAD = "https://github.com/a11ign/agent-org/pull/1@aaaa";
@@ -34,7 +35,7 @@ test("recording a start drops, in place, the starts the window has passed, so th
 });
 
 test("the starts round-trip through the reviewer memory file, a file with none reads as none, and a malformed start is left out", () => {
-  const path = join(tmpDir("reviewer-restarts-"), "reviewers.json");
+  const path = join(temporaryDirectory("reviewer-restarts-"), "reviewers.json");
   const starts: ReviewerStart[] = [{ key: FIRST_HEAD, at: 5, restart: false }, { key: FIRST_HEAD, at: 6, restart: true }];
   writeReviewerMemory(path, { ...noReviewerMemory(), starts });
   assert.deepEqual(readReviewerMemory(path), { memory: { ...noReviewerMemory(), starts }, unreadable: false });

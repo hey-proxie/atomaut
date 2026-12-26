@@ -3,19 +3,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runTrackerConformance } from "../../src/plugins/conformance/tracker.ts";
-import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
 import { create } from "./index.ts";
-
-type Held = {
-  id: string; identifier: string; title: string; description: string; state: string; blockedBy: string[]; comments: { body: string; createdAt: string }[]; relations?: { type: string; other: string }[];
-  /** When the ticket was archived: Linear's `archivedAt`, absent while it is not. */
-  archivedAt?: string;
-};
+import type { SentOperation } from "./index.types.ts";
+import type { HeldTicket, MadeSetup, MutationHandler, SetupQuery, StateOrLabelInput, TicketCreation, TicketEdit } from "./conformance.types.ts";
 
 const STATES = [{ id: "s-todo", name: "Todo", type: "unstarted", position: 1 }, { id: "s-done", name: "Done", type: "completed", position: 5 }];
-/** What `setup` made in the workspace. */
-type Made = { states: { name: string; type: string }[]; labels: string[] };
 const TYPE_OF: Record<string, string> = { Todo: "unstarted", Done: "completed" };
 
 /**
@@ -23,21 +17,21 @@ const TYPE_OF: Record<string, string> = { Todo: "unstarted", Done: "completed" }
  * @param identifiers the identifiers of the tickets the workspace starts with
  */
 function workspace(...identifiers: string[]) {
-  const held = new Map<string, Held>(identifiers.map((identifier, index) => [identifier, { id: `uuid-${index + 1}`, identifier, title: `Title ${identifier}`, description: `About ${identifier}`, state: "Todo", blockedBy: [], comments: [] }]));
-  const byId = (id: string) => [...held.values()].find((entry) => entry.id === id);
-  const made: Made = { states: [], labels: [] };
-  const relationId = (entry: Held, type: string, other: string) => `${entry.id}|${type}|${other}`;
-  const node = (entry: Held) => ({
+  const held = new Map<string, HeldTicket>(identifiers.map((identifier, index) => [identifier, { id: `uuid-${index + 1}`, identifier, title: `Title ${identifier}`, description: `About ${identifier}`, state: "Todo", blockedBy: [], comments: [] }]));
+  const byId = (id: string) => held.values().find((entry) => entry.id === id);
+  const made: MadeSetup = { states: [], labels: [] };
+  const relationId = (entry: HeldTicket, type: string, other: string) => `${entry.id}|${type}|${other}`;
+  const node = (entry: HeldTicket) => ({
     id: entry.id, identifier: entry.identifier, title: entry.title, description: entry.description, updatedAt: "2026-10-21T12:00:00.000Z", url: `https://linear.app/x/issue/${entry.identifier}`, branchName: entry.identifier.toLowerCase(), priority: 2,
-    state: { name: entry.state, position: entry.state === "Done" ? 5 : 1, type: TYPE_OF[entry.state] }, team: { id: `team-${entry.identifier.split("-")[0]}`, key: entry.identifier.split("-")[0], states: { nodes: STATES } },
+    state: { name: entry.state, position: entry.state === "Done" ? 5 : 1, type: TYPE_OF[entry.state] }, team: { id: `team-${entry.identifier.split("-", 1)[0]}`, key: entry.identifier.split("-", 1)[0], states: { nodes: STATES } },
     relations: { nodes: (entry.relations ?? []).map(({ type, other }) => ({ id: relationId(entry, type, other), type, relatedIssue: { identifier: other, archivedAt: null, state: { type: TYPE_OF[held.get(other)?.state ?? "Todo"] } } })), pageInfo: { hasNextPage: false } },
     project: null, assignee: { id: "u-1", name: "Dan Beck" }, parent: null, children: { nodes: [] }, labels: { nodes: [] }, attachments: { nodes: [] },
     archivedAt: entry.archivedAt ?? null, completedAt: entry.state === "Done" ? "2026-10-20T12:00:00.000Z" : null, canceledAt: null,
     comments: { nodes: entry.comments.map((comment) => ({ ...comment, user: { name: "Dan Beck" }, externalUser: null, botActor: null })), pageInfo: { hasNextPage: false, endCursor: null } },
     inverseRelations: { nodes: entry.blockedBy.map((blocker) => ({ type: "blocks", issue: { identifier: blocker, branchName: blocker.toLowerCase(), state: { type: TYPE_OF[held.get(blocker)?.state ?? "Todo"], name: held.get(blocker)?.state ?? "Todo" }, attachments: { nodes: [] } } })), pageInfo: { hasNextPage: false } },
   });
-  const open = () => [...held.values()].filter((entry) => TYPE_OF[entry.state] !== "completed");
-  const page = (entries: Held[]) => ({ nodes: entries.map(node), pageInfo: { hasNextPage: false, endCursor: null } });
+  const open = () => held.values().filter((entry) => TYPE_OF[entry.state] !== "completed").toArray();
+  const page = (entries: HeldTicket[]) => ({ nodes: entries.map(node), pageInfo: { hasNextPage: false, endCursor: null } });
   const lookup = (team: string, number: number) => held.get(`${team}-${number}`);
   const answer = (text: string, variables: Record<string, unknown>): unknown => {
     if (text.startsWith("mutation")) return mutate(text, variables);
@@ -45,10 +39,10 @@ function workspace(...identifiers: string[]) {
     if (text.includes("viewer { assignedIssues")) return { viewer: { assignedIssues: page(open()) } };
     if (text.includes("projects(first:")) return { projects: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } } };
     if (text.includes("searchIssues(")) return { searchIssues: { nodes: open().map(node) } };
-    const setupRead = setupReadOf({ text, title: variables.title }, made, [...held.values()]);
+    const setupRead = setupReadOf({ text, title: variables.title }, made, held.values().toArray());
     if (setupRead !== undefined) return setupRead;
     if (text.includes("issueLabels(")) return { issueLabels: { nodes: [{ id: "label-ticket-mode", team: null }] } };
-    const kept = () => [...held.values()].filter((entry) => entry.archivedAt === undefined);
+    const kept = () => held.values().filter((entry) => entry.archivedAt === undefined).toArray();
     if (text.includes("updatedAt: { gte: $since }")) return { issues: page(kept().filter((entry) => node(entry).updatedAt >= String(variables.since))) };
     if (text.includes("nodes { id } pageInfo")) return { issues: page(kept()) };
     if (text.includes('type: { in: ["completed", "canceled", "duplicate"]')) return { issues: page(kept().filter((entry) => TYPE_OF[entry.state] === "completed")) };
@@ -58,14 +52,14 @@ function workspace(...identifiers: string[]) {
       const found = lookup(String(variables.team), Number(variables.number));
       return { issues: { nodes: found === undefined ? [] : [node(found)] } };
     }
-    const aliases = [...text.matchAll(/k(\d+): issues/g)].map((match) => Number(match[1]));
+    const aliases = text.matchAll(/k(\d+): issues/g).map((match) => Number(match[1])).toArray();
     return Object.fromEntries(aliases.map((index) => {
       const found = lookup(String(variables[`t${index}`]), Number(variables[`n${index}`]));
       return [`k${index}`, { nodes: found === undefined ? [] : [node(found)] }];
     }));
   };
   const mutate = (text: string, variables: Record<string, unknown>): unknown => {
-    if (text.includes("workflowStateCreate") || text.includes("issueLabelCreate")) return setupWrite(variables.input as Made["states"][number], made);
+    if (text.includes("workflowStateCreate") || text.includes("issueLabelCreate")) return setupWrite(variables.input as MadeSetup["states"][number], made);
     if (text.includes("issueUpdate")) return updateIssue(variables);
     if (text.includes("commentCreate")) {
       byId(String(variables.issueId))!.comments.push({ body: String(variables.body), createdAt: new Date(Date.UTC(2026, 9, 21, 12, 0, comments += 1)).toISOString() });
@@ -81,12 +75,12 @@ function workspace(...identifiers: string[]) {
     }
     throw new Error(`the workspace does not answer: ${text}`);
   };
-  const deletions: Record<string, (variables: Record<string, unknown>) => unknown> = {
+  const deletions: Record<string, MutationHandler> = {
     attachmentDelete: () => ({ attachmentDelete: { success: true } }),
     issueRelationDelete: (variables) => deleteRelation(String(variables.id)),
   };
   const deleteRelation = (id: string) => {
-    const [fromId, type, other] = id.split("|");
+    const [fromId, type, other] = id.split("|", 3);
     const from = byId(fromId)!;
     from.relations = (from.relations ?? []).filter((relation) => relationId(from, relation.type, relation.other) !== id);
     held.get(other)!.blockedBy = held.get(other)!.blockedBy.filter((blocker) => type !== "blocks" || blocker !== from.identifier);
@@ -94,7 +88,7 @@ function workspace(...identifiers: string[]) {
   };
   const updateIssue = (variables: Record<string, unknown>) => {
     const entry = byId(String(variables.id))!;
-    const input = (variables.input ?? {}) as { title?: string; description?: string };
+    const input = (variables.input ?? {}) as TicketEdit;
     if (variables.stateId !== undefined) entry.state = STATES.find(({ id }) => id === variables.stateId)!.name;
     if (input.title !== undefined) entry.title = input.title;
     if (input.description !== undefined) entry.description = input.description;
@@ -107,15 +101,15 @@ function workspace(...identifiers: string[]) {
     return { issueRelationCreate: { success: true } };
   };
   const createIssue = (variables: Record<string, unknown>) => {
-    const input = variables.input as { teamId: string; title: string; description: string };
+    const input = variables.input as TicketCreation;
     const identifier = `${input.teamId.replace(/^team-/, "")}-${held.size + 1}`;
     held.set(identifier, { id: `uuid-${held.size + 1}`, identifier, title: input.title, description: input.description, state: "Todo", blockedBy: [], comments: [] });
     return { issueCreate: { success: true, issue: { identifier, url: `https://linear.app/x/issue/${identifier}` } } };
   };
   let comments = 0;
-  const requests: { query: string; variables: Record<string, unknown> }[] = [];
+  const requests: SentOperation[] = [];
   const fetch = (async (_url: string, init: RequestInit = {}) => {
-    const { query, variables } = JSON.parse(String(init.body)) as { query: string; variables: Record<string, unknown> };
+    const { query, variables } = JSON.parse(String(init.body)) as SentOperation;
     requests.push({ query, variables });
     return Response.json({ data: answer(query, variables) }, { status: 200 });
   }) as typeof globalThis.fetch;
@@ -123,7 +117,7 @@ function workspace(...identifiers: string[]) {
 }
 
 const KEY_FILE = "/k/linear.key";
-const depsOver = (fetch: typeof globalThis.fetch) => fakePluginDeps({ fetch, readFile: (path) => (path === KEY_FILE ? "lin_api_x\n" : (() => { throw new Error("ENOENT"); })()) });
+const dependenciesOver = (fetch: typeof globalThis.fetch) => fakePluginDependencies({ fetch, readFile: (path) => (path === KEY_FILE ? "lin_api_x\n" : (() => { throw new Error("ENOENT"); })()) });
 
 /**
  * What `setup` reads of the team TST for the query and the title it asks for, over what was `made` and the tickets `held`, or undefined for any other query.
@@ -133,7 +127,7 @@ const depsOver = (fetch: typeof globalThis.fetch) => fakePluginDeps({ fetch, rea
  * @param made what setup made in the workspace
  * @param held the tickets in the workspace
  */
-function setupReadOf({ text, title }: Readonly<{ text: string; title: unknown }>, made: Made, held: readonly Held[]): unknown {
+function setupReadOf({ text, title }: SetupQuery, made: MadeSetup, held: readonly HeldTicket[]): unknown {
   if (text.includes("title: { eq: $title }")) return { issues: { nodes: held.filter((entry) => entry.title === title).map(({ identifier }) => ({ identifier })) } };
   if (text.includes("teams(first:")) return { teams: { nodes: [{ id: "team-TST", key: "TST" }] } };
   if (text.includes("workflowStates(")) return { workflowStates: { nodes: [...STATES, ...made.states] } };
@@ -146,7 +140,7 @@ function setupReadOf({ text, title }: Readonly<{ text: string; title: unknown }>
  * @param input the state or label to create
  * @param made what setup made in the workspace
  */
-function setupWrite(input: Readonly<{ name: string; type?: string }>, made: Made): unknown {
+function setupWrite(input: StateOrLabelInput, made: MadeSetup): unknown {
   if (input.type === undefined) {
     made.labels.push(input.name);
     return { issueLabelCreate: { success: true } };
@@ -158,7 +152,7 @@ function setupWrite(input: Readonly<{ name: string; type?: string }>, made: Made
 test("the Linear plugin passes the tracker contract suite, every check of it that its operations take part in", async () => {
   const world = workspace("TST-1", "TST-2", "TST-3");
   world.held.get("TST-3")!.state = "Done";
-  const source = create({ key: { path: KEY_FILE }, ticketLabel: "Ticket mode" }, depsOver(world.fetch));
+  const source = create({ key: { path: KEY_FILE }, ticketLabel: "Ticket mode" }, dependenciesOver(world.fetch));
   const writing = pluginNamed(defaultCatalog(), "linear")?.tooling.writer;
   assert.ok(writing !== undefined, "the manifest declares the writer tooling");
   const result = await runTrackerConformance(source, { known: "TST-1", missing: "TST-404", other: "TST-2", closed: "TST-3", team: "TST" }, writing);

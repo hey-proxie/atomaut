@@ -7,8 +7,10 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { formatAppliedReport, isWorkingTreeClean, pruneWorktrees } from "../prune-worktrees.ts";
+import { formatAppliedReport, workingTreeCleanOf, pruneWorktrees } from "../prune-worktrees.ts";
 import { buildPinnedIgnore, git, QUIET } from "./prune-worktrees-e2e-fixture.ts";
+
+const compareText = (a: string, b: string): number => (a < b ? -1 : (a > b ? 1 : 0));
 
 test("#2012 REPRODUCE: the pinned tree's OWN `.gitignore` lacks the rule, and that is why it read dirty", () => {
   const { root, pinned } = buildPinnedIgnore();
@@ -17,7 +19,7 @@ test("#2012 REPRODUCE: the pinned tree's OWN `.gitignore` lacks the rule, and th
   assert.equal(git(root, "show", "HEAD:.gitignore"), "node_modules\n", "while today's main has it");
   assert.equal(git(pinned, "status", "--porcelain"), "?? node_modules\n",
     "the exact string the first scheduled firing read in 84 worktrees");
-  assert.equal(isWorkingTreeClean(pinned), false,
+  assert.equal(workingTreeCleanOf(pinned), false,
     "and with no ignore authority the answer is unchanged -- so nothing below can pass by the status "
     + "read having quietly changed");
 });
@@ -29,7 +31,7 @@ test("#2012 END TO END: the prune removes the pinned tree, refuses the other two
     "REMOVED, not merely reclassified -- `git worktree remove` refuses `?? node_modules` on its own "
     + "reading, so a verdict the removal cannot act on would be no fix at all");
   assert.equal(existsSync(pinned), false, "and the directory is gone");
-  assert.deepEqual(report.dirty.map((r) => r.path).sort(), [genuine, alsoModified].sort(),
+  assert.deepEqual(report.dirty.map((r) => r.path).toSorted(compareText), [genuine, alsoModified].toSorted(compareText),
     "the two that carry real work are still refused, by the same run");
   assert.equal(existsSync(genuine), true);
   assert.equal(existsSync(alsoModified), true);

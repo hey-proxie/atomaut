@@ -2,7 +2,7 @@ import { CodeWords } from "../lifecycle/CodeWords.tsx";
 import { AlertIcon } from "../lifecycle/icons.tsx";
 import { sentenceOf } from "../settings/settings-model.ts";
 import { fileWords } from "./plugins-model.ts";
-import type { Notice, SecretChecks } from "./use-changes.ts";
+import type { AppliedNoticeProps, ConflictNoticeProps, FailedNoticeProps, HostNoteProps, NoticeBannerProps, RefusedNoticeProps, SecretCheckWordsProps, UnknownBannerProps } from "./PluginBanners.types.ts";
 
 /**
  * The Unknown board's banner: nothing could be checked because the instance cannot be reached, and what is drawn is the last it sent. Retry reads again.
@@ -10,7 +10,7 @@ import type { Notice, SecretChecks } from "./use-changes.ts";
  * @param props.instance the instance that cannot be reached
  * @param props.onRetry reads the instance again when Retry is pressed
  */
-export function UnknownBanner({ instance, onRetry }: Readonly<{ instance: string; onRetry: () => void }>) {
+export function UnknownBanner({ instance, onRetry }: UnknownBannerProps) {
   return (
     <div role="alert" className="alert-banner">
       <AlertIcon />
@@ -27,7 +27,7 @@ export function UnknownBanner({ instance, onRetry }: Readonly<{ instance: string
  * @param props the banner's settings
  * @param props.note the note's text
  */
-export function HostNote({ note }: Readonly<{ note: string }>) {
+export function HostNote({ note }: HostNoteProps) {
   return (
     <div role="status" className="status-banner">
       <div className="status-banner-text">{note}</div>
@@ -43,7 +43,7 @@ export function HostNote({ note }: Readonly<{ note: string }>) {
  * @param props.busy whether a read is already under way, which disables the read-again button
  * @param props.onReadAgain reads the plugins again
  */
-export function NoticeBanner({ notice, busy, onReadAgain }: Readonly<{ notice: Notice | null; busy: boolean; onReadAgain: () => void }>) {
+export function NoticeBanner({ notice, busy, onReadAgain }: NoticeBannerProps) {
   if (notice === null) return null;
   switch (notice.kind) {
     case "applied": return <AppliedNotice notice={notice} />;
@@ -53,7 +53,7 @@ export function NoticeBanner({ notice, busy, onReadAgain }: Readonly<{ notice: N
   }
 }
 
-function AppliedNotice({ notice }: Readonly<{ notice: Extract<Notice, { kind: "applied" }> }>) {
+function AppliedNotice({ notice }: AppliedNoticeProps) {
   return (
     <div role="status" className="notice notice-success">
       <strong className="banner-heading banner-heading-success"><CodeWords text={sentenceOf(notice.said).replace(/\.?$/, ".")} /></strong>{" "}
@@ -64,7 +64,7 @@ function AppliedNotice({ notice }: Readonly<{ notice: Extract<Notice, { kind: "a
   );
 }
 
-function RefusedNotice({ notice }: Readonly<{ notice: Extract<Notice, { kind: "refused" }> }>) {
+function RefusedNotice({ notice }: RefusedNoticeProps) {
   return (
     <div role="alert" className="notice notice-danger">
       <strong className="banner-heading banner-heading-danger">Nothing was changed.</strong> <CodeWords text={notice.sentence} />
@@ -72,7 +72,7 @@ function RefusedNotice({ notice }: Readonly<{ notice: Extract<Notice, { kind: "r
   );
 }
 
-function ConflictNotice({ busy, onReadAgain }: Readonly<{ busy: boolean; onReadAgain: () => void }>) {
+function ConflictNotice({ busy, onReadAgain }: ConflictNoticeProps) {
   return (
     <div role="alert" className="notice notice-warn">
       <div className="notice-text">
@@ -83,7 +83,7 @@ function ConflictNotice({ busy, onReadAgain }: Readonly<{ busy: boolean; onReadA
   );
 }
 
-function FailedNotice({ notice }: Readonly<{ notice: Extract<Notice, { kind: "failed" }> }>) {
+function FailedNotice({ notice }: FailedNoticeProps) {
   return <div role="alert" className="notice notice-danger"><CodeWords text={notice.sentence} /></div>;
 }
 
@@ -92,7 +92,7 @@ function FailedNotice({ notice }: Readonly<{ notice: Extract<Notice, { kind: "fa
  * @param props the check's words
  * @param props.checks the plugin the check ran for and its rows, which are empty or null when none ran
  */
-function SecretCheckWords({ checks }: Readonly<{ checks: SecretChecks }>) {
+function SecretCheckWords({ checks }: SecretCheckWordsProps) {
   if (checks.rows === null || checks.rows.length === 0) return <> No check of {checks.plugin} ran: it runs once {checks.plugin} is enabled.</>;
   return <>{checks.rows.map((row) => <span key={`${row.name}|${row.detail}`}> {checks.plugin}'s check {row.name} {row.ok ? "passes" : "fails"}: <CodeWords text={row.detail} /></span>)}</>;
 }

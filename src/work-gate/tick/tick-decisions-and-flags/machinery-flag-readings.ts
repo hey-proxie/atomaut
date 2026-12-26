@@ -2,7 +2,8 @@
  * The machinery flags the gate reads where its orders are decided, one reader per flag. Each reader returns the reading a caller already
  * holds, else the flag from the canary state, where absent, unreadable or malformed is OFF.
  */
-import { machineryFlagOn, type CanaryState } from "../../../org-health/fleet-build-readings.ts";
+import { machineryFlagOn } from "../../../org-health/fleet-build-readings.ts";
+import type { CanaryStateReader, FlagReadingOptions } from "./machinery-flag-readings.types.ts";
 import { RECHECK_FLAG } from "../../shared-file-orders.ts";
 import { ROW_REVIEW_SKILL_FLAG, PR_OWNER_ROUTING_FLAG, SAME_HEAD_REFAIL_FLAG } from "../../pr-orders/pr-gate-readings.ts";
 import { OWNERLESS_ASK_FLAG } from "../../pr-orders.ts";
@@ -11,12 +12,12 @@ import { readReenqueueState } from "../../causes/pr-ejected.ts";
 import { REVIEWER_STATE_DIR } from "../../vocabulary.ts";
 
 /**
- * agent-org#1648: `OWNERLESS_ASK_FLAG` (`prs.ownerlessAsk`), read where the orders are decided, as `prOwnerRoutingFlagOn` is. Absent, unreadable or malformed is OFF: a chairman's red pull request is withheld as it was.
+ * agent-org#1648: `OWNERLESS_ASK_FLAG` (`prs.ownerlessAsk`), read where the orders are decided, as `isPrOwnerRoutingFlagOn` is. Absent, unreadable or malformed is OFF: a chairman's red pull request is withheld as it was.
  * @param [asked] the reading a caller already has; a test passes it so the answer does not move with the host's state directory
  * @param [asked.asked] the flag's reading itself, when the caller already has one
- * @param [read] the flag's state, as `prOwnerRoutingFlagOn` reads it
+ * @param [read] the flag's state, as `isPrOwnerRoutingFlagOn` reads it
  */
-export function ownerlessAskFlagOn({ asked }: { asked?: boolean; } = {}, read: () => CanaryState = () => readReenqueueState(REVIEWER_STATE_DIR, () => undefined)): boolean {
+export function ownerlessAskFlagOn({ asked }: FlagReadingOptions = {}, read: CanaryStateReader = () => readReenqueueState(REVIEWER_STATE_DIR, () => undefined)): boolean {
   return asked ?? machineryFlagOn(read(), OWNERLESS_ASK_FLAG);
 }
 
@@ -26,7 +27,7 @@ export function ownerlessAskFlagOn({ asked }: { asked?: boolean; } = {}, read: (
  * @param [asked.asked] the flag's reading itself, when the caller already has one
  * @param [read] the flag's state, as `recheckFlagOn` reads it
  */
-export function prOwnerRoutingFlagOn({ asked }: { asked?: boolean; } = {}, read: () => CanaryState = () => readReenqueueState(REVIEWER_STATE_DIR, () => undefined)): boolean {
+export function isPrOwnerRoutingFlagOn({ asked }: FlagReadingOptions = {}, read: CanaryStateReader = () => readReenqueueState(REVIEWER_STATE_DIR, () => undefined)): boolean {
   return asked ?? machineryFlagOn(read(), PR_OWNER_ROUTING_FLAG);
 }
 
@@ -39,7 +40,7 @@ export function prOwnerRoutingFlagOn({ asked }: { asked?: boolean; } = {}, read:
  * @param [read] the flag's state; absent, unreadable or malformed is OFF (`readReenqueueState`). Its line about an unreadable file names `queue.reenqueueEjected`, which the
  *   gate's own read of the same file already said once this tick, so it is dropped here rather than repeated per scope under another flag's name.
  */
-export function recheckFlagOn({ asked }: { asked?: boolean; } = {}, read: () => CanaryState = () => readReenqueueState(REVIEWER_STATE_DIR, () => undefined)): boolean {
+export function recheckFlagOn({ asked }: FlagReadingOptions = {}, read: CanaryStateReader = () => readReenqueueState(REVIEWER_STATE_DIR, () => undefined)): boolean {
   return asked ?? machineryFlagOn(read(), RECHECK_FLAG);
 }
 
@@ -49,7 +50,7 @@ export function recheckFlagOn({ asked }: { asked?: boolean; } = {}, read: () => 
  * @param [asked.asked] the flag's reading itself, when the caller already has one
  * @param [read] the flag's state, as `ownerlessAskFlagOn` reads it
  */
-export function outsideSessionPrFlagOn({ asked }: { asked?: boolean; } = {}, read: () => CanaryState = () => readReenqueueState(REVIEWER_STATE_DIR, () => undefined)): boolean {
+export function outsideSessionPrFlagOn({ asked }: FlagReadingOptions = {}, read: CanaryStateReader = () => readReenqueueState(REVIEWER_STATE_DIR, () => undefined)): boolean {
   return asked ?? machineryFlagOn(read(), SESSION_PR_OUTSIDE_FLAG);
 }
 
@@ -60,7 +61,7 @@ export function outsideSessionPrFlagOn({ asked }: { asked?: boolean; } = {}, rea
  * @param [asked.asked] the flag's reading itself, when the caller already has one
  * @param [read] the flag's state, as `recheckFlagOn` reads it
  */
-export function rowReviewSkillFlagOn({ asked }: { asked?: boolean; } = {}, read: () => CanaryState = () => readReenqueueState(REVIEWER_STATE_DIR, () => undefined)): boolean {
+export function rowReviewSkillFlagOn({ asked }: FlagReadingOptions = {}, read: CanaryStateReader = () => readReenqueueState(REVIEWER_STATE_DIR, () => undefined)): boolean {
   return asked ?? machineryFlagOn(read(), ROW_REVIEW_SKILL_FLAG);
 }
 
@@ -71,6 +72,6 @@ export function rowReviewSkillFlagOn({ asked }: { asked?: boolean; } = {}, read:
  * @param [asked.asked] the flag's reading itself, when the caller already has one
  * @param [read] the flag's state, as `recheckFlagOn` reads it
  */
-export function sameHeadRefailFlagOn({ asked }: { asked?: boolean; } = {}, read: () => CanaryState = () => readReenqueueState(REVIEWER_STATE_DIR, () => undefined)): boolean {
+export function sameHeadRefailFlagOn({ asked }: FlagReadingOptions = {}, read: CanaryStateReader = () => readReenqueueState(REVIEWER_STATE_DIR, () => undefined)): boolean {
   return asked ?? machineryFlagOn(read(), SAME_HEAD_REFAIL_FLAG);
 }

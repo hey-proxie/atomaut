@@ -1,21 +1,26 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure functions over a job log's text, and the fake code host that answers each read
 import { test } from "node:test";
-import assert from "node:assert/strict";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { errorLinesOfLog } from "../../ci/ci-log-lines.ts";
 import { answerChecks, infrastructureCause } from "./pool-checks.ts";
-import { foreignRedsOf, type ForeignReds } from "./pool-foreign-checks.ts";
+import { foreignRedsOf } from "./pool-foreign-checks.ts";
+import type { ForeignReds } from "./pool-foreign-checks.types.ts";
+import type { HeldAnswerOptions, RerunGiven } from "./pool-checks.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { type Flake, flakesView } from "../pull-reading/flakes.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import { flakesView } from "../pull-reading/flakes.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import type { Flake } from "../pull-reading/flakes.types.ts";
+import assert from "node:assert/strict";
+
+const ESCAPE = "\u{1B}";
 
 const stamped = (lines: string[]) => lines.map((line) => `2026-10-20T10:00:00.1234567Z ${line}`).join("\n");
 
 test("A11-154: the lines of a job log that name its failure have no colour, no timestamp, no warning, no echoed command and no exit-code line", () => {
-  const log = stamped(["##[group]Run npm test", "\u001b[33mnpm warn deprecated left-pad\u001b[0m", "\u001b[31mnot ok 3 - git spawn classification\u001b[0m", "  AssertionError: expected 1 to equal 2",
+  const log = stamped(["##[group]Run npm test", `${ESCAPE}[33mnpm warn deprecated left-pad${ESCAPE}[0m`, `${ESCAPE}[31mnot ok 3 - git spawn classification${ESCAPE}[0m`, "  AssertionError: expected 1 to equal 2",
     "##[command]npm run failing", "##[error]Process completed with exit code 1.", "all fine"]);
   assert.deepEqual(errorLinesOfLog(log), ["not ok 3 - git spawn classification", "AssertionError: expected 1 to equal 2"]);
 });
@@ -49,10 +54,10 @@ const job = (id: number) => `https://github.com/a11ign/agent-org/actions/runs/${
 /**
  * A pull request's feedback at `HEAD`, failing `names` (each with its job's page, none of them required, so all are answered), and the files it changes.
  * @param names the checks that fail, each one a name
- * @param files the files the pull request changes
- * @param over the fields that differ from the defaults
+ * @param options the fields that differ from the defaults
+ * @param options.files the files the pull request changes (by default one file of the pool)
  */
-const feedback = (names: readonly string[], files: readonly string[] = ["src/ticket-mode/pool/pool.ts"], over: Partial<PullFeedback> = {}): PullFeedback => ({
+const feedback = (names: readonly string[], { files = ["src/ticket-mode/pool/pool.ts"], ...over }: Partial<PullFeedback> = {}): PullFeedback => ({
   state: "open", feedbackAt: null, authors: [], failing: names, failures: names.map((name, i) => ({ name, detailsUrl: job(i + 1) })), failedAt: null, conflicting: false,
   mergeable: true, head: HEAD, approvedAtHead: false, base: "main", files, filesComplete: true, ...over,
 });
@@ -73,15 +78,15 @@ const WORKERS = "a11ign-workers";
 
 const REFUSAL = stamped(["refusalOwners: REFUSED -- A11-127 retires this check", "##[error]Process completed with exit code 1."]);
 const TEST_FAILED = stamped(["not ok 3 - git spawn classification", "AssertionError: expected 1 to equal 2"]);
+const onMain = () => redOn(["refusalOwners"]);
 
 test("A11-179: a check that fails on the default branch too starts no round and is named red on main / not this run's, and a check main does not fail is still the run's", async () => {
-  const { ctx, host } = world({ [job(1)]: REFUSAL, [job(2)]: TEST_FAILED });
-  const onMain = () => redOn(["refusalOwners"]);
-  const mixed = await answerAfterRerun(ctx, own(), { open: [{ url: OWN_URL, read: feedback(["refusalOwners", "suite"]) }], reds: onMain() });
+  const { ctx: context, host } = world({ [job(1)]: REFUSAL, [job(2)]: TEST_FAILED });
+  const mixed = await answerAfterRerun(context, own(), { open: [{ url: OWN_URL, read: feedback(["refusalOwners", "suite"]) }], reds: onMain() });
   assert.match(mixed.feedback ?? "", /^suite failed on the head commit of /m, "the run's own check gets its round");
   assert.match(mixed.feedback ?? "", /refusalOwners also failed on the head commit of .* fails on the default branch or on pull requests that touch none of your files: that is not a fault in your change, so leave it\.$/, "and the brief says the other is not its");
   assert.deepEqual(mixed.heads, { [OWN_URL]: { head: HEAD, step: "round" } });
-  const only = await answerChecks(ctx, own(), { open: [{ url: OWN_URL, read: feedback(["refusalOwners"]) }], foreign: onMain() });
+  const only = await answerChecks(context, own(), { open: [{ url: OWN_URL, read: feedback(["refusalOwners"]) }], foreign: onMain() });
   assert.equal(only.feedback, null, "nothing is red that the run can mend: no round");
   assert.deepEqual(only.heads, { [OWN_URL]: { head: HEAD, step: "not-ours", note: "refusalOwners is red on main / not this run's; owned by A11-127", notOurs: { refusalOwners: "A11-127" }, waitingOnMain: ["refusalOwners"] } });
   assert.deepEqual(only.withoutRound, only.heads, "and the record is kept without a round, so the card names it");
@@ -89,42 +94,52 @@ test("A11-179: a check that fails on the default branch too starts no round and 
 });
 
 test("A11-179: a check red on another run's pull request in the same repository that changes none of this run's plan paths is not this run's, and one that touches them is", async () => {
-  const { ctx } = world({ [job(1)]: TEST_FAILED });
+  const { ctx: context } = world({ [job(1)]: TEST_FAILED });
   const mine = own();
-  const other = (files: readonly string[], over: Partial<PullFeedback> = {}) => ({ entry: own("A11-150", ["agent-org:src/other/"], OTHER_URL), open: [{ url: OTHER_URL, read: feedback(["suite"], files, over) }] });
+  const other = (files: readonly string[], over: Partial<PullFeedback> = {}) => ({ entry: own("A11-150", ["agent-org:src/other/"], OTHER_URL), open: [{ url: OTHER_URL, read: feedback(["suite"], { files, ...over }) }] });
   const answer = (outside: ReturnType<typeof other>) =>
-    answerAfterRerun(ctx, mine, { open: [{ url: OWN_URL, read: feedback(["suite"]) }], reds: foreignRedsOf(ctx, [{ entry: mine, open: [{ url: OWN_URL, read: feedback(["suite"]) }] }, outside]) });
-  assert.deepEqual((await answer(other(["src/other/thing.ts"]))).heads[OWN_URL]?.step, "not-ours", "the same check is red where this run's files are not");
-  assert.deepEqual((await answer(other(["src/ticket-mode/pool-checks/pool-checks.ts"]))).heads[OWN_URL]?.step, "round", "a pull request that touches the run's region says nothing of it");
-  assert.deepEqual((await answer(other(["src/other/thing.ts"], { filesComplete: false }))).heads[OWN_URL]?.step, "round", "a list of files cut short may touch it");
+    answerAfterRerun(context, mine, { open: [{ url: OWN_URL, read: feedback(["suite"]) }], reds: foreignRedsOf(context, [{ entry: mine, open: [{ url: OWN_URL, read: feedback(["suite"]) }] }, outside]) });
+  const stepOf = async (outside: ReturnType<typeof other>) => {
+    const { heads } = await answer(outside);
+    return heads[OWN_URL]?.step;
+  };
+  assert.deepEqual(await stepOf(other(["src/other/thing.ts"])), "not-ours", "the same check is red where this run's files are not");
+  assert.deepEqual(await stepOf(other(["src/ticket-mode/pool-checks/pool-checks.ts"])), "round", "a pull request that touches the run's region says nothing of it");
+  assert.deepEqual(await stepOf(other(["src/other/thing.ts"], { filesComplete: false })), "round", "a list of files cut short may touch it");
   const noPaths = own("A11-177", []);
-  const free = await answerAfterRerun(ctx, noPaths, { open: [{ url: OWN_URL, read: feedback(["suite"]) }], reds: foreignRedsOf(ctx, [{ entry: noPaths, open: [{ url: OWN_URL, read: feedback(["suite"]) }] }, other(["src/other/thing.ts"])]) });
+  const free = await answerAfterRerun(context, noPaths, { open: [{ url: OWN_URL, read: feedback(["suite"]) }], reds: foreignRedsOf(context, [{ entry: noPaths, open: [{ url: OWN_URL, read: feedback(["suite"]) }] }, other(["src/other/thing.ts"])]) });
   assert.equal(free.heads[OWN_URL]?.step, "round", "a run whose plan declares no paths has no region to compare with");
-  const elsewhere = { entry: own("A11-150", ["agent-org:src/other/"], "https://github.com/a11ign/control/pull/9"), open: [{ url: "https://github.com/a11ign/control/pull/9", read: feedback(["suite"], ["src/other/thing.ts"]) }] };
-  assert.equal((await answer(elsewhere)).heads[OWN_URL]?.step, "round", "a pull request of another repository says nothing of it");
-  const mineAgain = foreignRedsOf(ctx, [{ entry: mine, open: [{ url: OWN_URL, read: feedback(["suite"]) }] }]);
-  assert.deepEqual([...(await mineAgain(mine, OWN_URL)).names], [], "a run's own pull request is not another's");
+  const elsewhere = { entry: own("A11-150", ["agent-org:src/other/"], "https://github.com/a11ign/control/pull/9"), open: [{ url: "https://github.com/a11ign/control/pull/9", read: feedback(["suite"], { files: ["src/other/thing.ts"] }) }] };
+  assert.equal(await stepOf(elsewhere), "round", "a pull request of another repository says nothing of it");
+  const mineAgain = foreignRedsOf(context, [{ entry: mine, open: [{ url: OWN_URL, read: feedback(["suite"]) }] }]);
+  const { names } = await mineAgain(mine, OWN_URL);
+  assert.deepEqual([...names], [], "a run's own pull request is not another's");
 });
 
 test("A11-429: a check main reports passing is the run's own even when other runs' pull requests fail it too, so a batch that failed one check together does not hold itself for ever", async () => {
-  const { ctx, host } = world({ [job(1)]: TEST_FAILED });
+  const { ctx: context, host } = world({ [job(1)]: TEST_FAILED });
   const mine = own();
-  const other = { entry: own("A11-150", ["agent-org:src/other/"], OTHER_URL), open: [{ url: OTHER_URL, read: feedback(["ui"], ["src/other/thing.ts"]) }] };
-  const answer = () => answerAfterRerun(ctx, mine, { open: [{ url: OWN_URL, read: feedback(["ui"]) }], reds: foreignRedsOf(ctx, [{ entry: mine, open: [{ url: OWN_URL, read: feedback(["ui"]) }] }, other]) });
+  const other = { entry: own("A11-150", ["agent-org:src/other/"], OTHER_URL), open: [{ url: OTHER_URL, read: feedback(["ui"], { files: ["src/other/thing.ts"] }) }] };
+  const answer = () => answerAfterRerun(context, mine, { open: [{ url: OWN_URL, read: feedback(["ui"]) }], reds: foreignRedsOf(context, [{ entry: mine, open: [{ url: OWN_URL, read: feedback(["ui"]) }] }, other]) });
+  const stepOf = async () => {
+    const { heads } = await answer();
+    return heads[OWN_URL]?.step;
+  };
   host.seedDefaultBranch("a11ign/agent-org", [], { passing: ["ui"] });
-  assert.equal((await answer()).heads[OWN_URL]?.step, "round", "main passes ui: the other pull request's failure is no evidence, and the run gets its round");
+  assert.equal(await stepOf(), "round", "main passes ui: the other pull request's failure is no evidence, and the run gets its round");
   host.seedDefaultBranch("a11ign/agent-org", []);
-  assert.equal((await answer()).heads[OWN_URL]?.step, "not-ours", "POSITIVE CONTROL: a host that cannot say main passes it holds it, as before");
+  assert.equal(await stepOf(), "not-ours", "POSITIVE CONTROL: a host that cannot say main passes it holds it, as before");
   host.seedDefaultBranch("a11ign/agent-org", ["ui"], { passing: [] });
-  assert.equal((await answer()).heads[OWN_URL]?.step, "not-ours", "and so does main failing it");
+  assert.equal(await stepOf(), "not-ours", "and so does main failing it");
 });
 
 test("A11-429: a ticket the error lines name is no owner once the board holds it as settled, so the check gets the board's fix ticket and is not held under a ticket that will never merge again", async () => {
   const owned = async (trackerState: string | undefined) => {
-    const { ctx } = world({ [job(1)]: REFUSAL });
+    const { ctx: context } = world({ [job(1)]: REFUSAL });
     const settled = { ticket: { key: "A11-127" }, phase: "finished", ...(trackerState === undefined ? {} : { trackerState }) };
-    const withStore = { ...ctx, store: { get: () => ({ entries: [settled] }) } } as unknown as PoolContext;
-    return (await answerChecks(withStore, own(), { open: [{ url: OWN_URL, read: feedback(["refusalOwners"]) }], foreign: redOn(["refusalOwners"]) })).heads[OWN_URL]?.notOurs;
+    const withStore = { ...context, store: { get: () => ({ entries: [settled] }) } } as unknown as PoolContext;
+    const { heads } = await answerChecks(withStore, own(), { open: [{ url: OWN_URL, read: feedback(["refusalOwners"]) }], foreign: redOn(["refusalOwners"]) });
+    return heads[OWN_URL]?.notOurs;
   };
   assert.deepEqual(await owned("completed"), { refusalOwners: null }, "A11-127 is done on the board: no owner");
   assert.deepEqual(await owned("canceled"), { refusalOwners: null }, "and so is a canceled one");
@@ -133,9 +148,10 @@ test("A11-429: a ticket the error lines name is no owner once the board holds it
 
 test("A11-179: the ticket that owns a red check is the one a Blocked-by line names, else one the check's refusal names, never the run's own, and none when none is named", async () => {
   const owned = async (log: string, body: string | undefined, key = "A11-177") => {
-    const { ctx } = world({ [job(1)]: log });
-    const read = feedback(["refusalOwners"], ["src/ticket-mode/pool/pool.ts"], body === undefined ? {} : { body });
-    return (await answerChecks(ctx, own(key), { open: [{ url: OWN_URL, read }], foreign: redOn(["refusalOwners"]) })).heads[OWN_URL]?.note;
+    const { ctx: context } = world({ [job(1)]: log });
+    const read = feedback(["refusalOwners"], body === undefined ? {} : { body });
+    const { heads } = await answerChecks(context, own(key), { open: [{ url: OWN_URL, read }], foreign: redOn(["refusalOwners"]) });
+    return heads[OWN_URL]?.note;
   };
   assert.equal(await owned(REFUSAL, undefined), "refusalOwners is red on main / not this run's; owned by A11-127", "the check's refusal text names it");
   assert.equal(await owned(REFUSAL, "Refs A11-177\n\nBlocked-by: A11-130"), "refusalOwners is red on main / not this run's; owned by A11-130", "a Blocked-by line comes first");
@@ -145,43 +161,48 @@ test("A11-179: the ticket that owns a red check is the one a Blocked-by line nam
 });
 
 test("A11-179: a check red elsewhere is looked at again on every watch: the log that named its owner is not read again, and the record goes once the check is the run's or green", async () => {
-  const { ctx, host } = world({ [job(1)]: REFUSAL });
+  const { ctx: context, host } = world({ [job(1)]: REFUSAL });
   const entry = own();
-  const first = await answerChecks(ctx, entry, { open: [{ url: OWN_URL, read: feedback(["refusalOwners"]) }], foreign: redOn(["refusalOwners"]) });
+  const first = await answerChecks(context, entry, { open: [{ url: OWN_URL, read: feedback(["refusalOwners"]) }], foreign: redOn(["refusalOwners"]) });
   const reads = () => host.calls.filter((call) => call.startsWith("readCheckLog")).length;
   assert.equal(reads(), 1);
-  const again = await answerChecks(ctx, { ...entry, checkHeads: first.heads } as Entry, { open: [{ url: OWN_URL, read: feedback(["refusalOwners"]) }], foreign: redOn(["refusalOwners"]) });
+  const again = await answerChecks(context, { ...entry, checkHeads: first.heads } as Entry, { open: [{ url: OWN_URL, read: feedback(["refusalOwners"]) }], foreign: redOn(["refusalOwners"]) });
   assert.deepEqual([again.heads, reads()], [first.heads, 1], "the same answer, with no second read of the log");
-  const ours = await answerAfterRerun(ctx, { ...entry, checkHeads: first.heads } as Entry, { open: [{ url: OWN_URL, read: feedback(["refusalOwners"]) }], reds: redOn([]) });
+  const ours = await answerAfterRerun(context, { ...entry, checkHeads: first.heads } as Entry, { open: [{ url: OWN_URL, read: feedback(["refusalOwners"]) }], reds: redOn([]) });
   assert.deepEqual([ours.heads[OWN_URL]?.step, ours.feedback !== null], ["round", true], "main is green: the check is the run's, and gets its round");
-  const green = await answerChecks(ctx, { ...entry, checkHeads: first.heads } as Entry, { open: [{ url: OWN_URL, read: feedback([]) }], foreign: redOn([]) });
+  const green = await answerChecks(context, { ...entry, checkHeads: first.heads } as Entry, { open: [{ url: OWN_URL, read: feedback([]) }], foreign: redOn([]) });
   assert.deepEqual([green.heads, green.feedback], [{}, null], "nothing is red: the record is dropped");
   const answered = { [OWN_URL]: { head: HEAD, step: "round" as const } };
-  const kept = await answerChecks(ctx, { ...entry, checkHeads: answered } as Entry, { open: [{ url: OWN_URL, read: feedback(["refusalOwners"]) }], foreign: redOn(["refusalOwners"]) });
+  const kept = await answerChecks(context, { ...entry, checkHeads: answered } as Entry, { open: [{ url: OWN_URL, read: feedback(["refusalOwners"]) }], foreign: redOn(["refusalOwners"]) });
   assert.deepEqual([kept.heads, kept.feedback], [answered, null], "a head the board already answered with a round is answered: it is not looked at again");
 });
 
 test("A11-179: a run sequenced with another on purpose, as its blocker or its dependent, is not told a failure is not its own because the other's pull request fails it too", async () => {
-  const { ctx } = world({ [job(1)]: TEST_FAILED });
+  const { ctx: context } = world({ [job(1)]: TEST_FAILED });
   const mine = { ...own(), blockers: [{ key: "A11-150" }] } as unknown as Entry;
-  const stacked = { entry: own("A11-150", ["agent-org:src/other/"], OTHER_URL), open: [{ url: OTHER_URL, read: feedback(["suite"], ["src/other/thing.ts"]) }] };
-  const answer = (self: Entry, other: typeof stacked) => answerAfterRerun(ctx, self, { open: [{ url: OWN_URL, read: feedback(["suite"]) }], reds: foreignRedsOf(ctx, [{ entry: self, open: [{ url: OWN_URL, read: feedback(["suite"]) }] }, other]) });
-  assert.equal((await answer(own(), stacked)).heads[OWN_URL]?.step, "not-ours", "an independent run's failure of the same check is read as not this run's");
-  assert.equal((await answer(mine, stacked)).heads[OWN_URL]?.step, "round", "a run stacked on the other runs its checks over its code: the other's failure is its own");
+  const stacked = { entry: own("A11-150", ["agent-org:src/other/"], OTHER_URL), open: [{ url: OTHER_URL, read: feedback(["suite"], { files: ["src/other/thing.ts"] }) }] };
+  const answer = (self: Entry, other: typeof stacked) => answerAfterRerun(context, self, { open: [{ url: OWN_URL, read: feedback(["suite"]) }], reds: foreignRedsOf(context, [{ entry: self, open: [{ url: OWN_URL, read: feedback(["suite"]) }] }, other]) });
+  const stepOf = async (self: Entry, other: typeof stacked) => {
+    const { heads } = await answer(self, other);
+    return heads[OWN_URL]?.step;
+  };
+  assert.equal(await stepOf(own(), stacked), "not-ours", "an independent run's failure of the same check is read as not this run's");
+  assert.equal(await stepOf(mine, stacked), "round", "a run stacked on the other runs its checks over its code: the other's failure is its own");
   const dependent = { ...stacked, entry: { ...stacked.entry, blockers: [{ key: "A11-177" }] } as unknown as Entry };
-  assert.equal((await answer(own(), dependent)).heads[OWN_URL]?.step, "round", "and so does the run the other is stacked on");
+  assert.equal(await stepOf(own(), dependent), "round", "and so does the run the other is stacked on");
 });
 
 test("A11-179: the owner is never read from a failing test's title, which names tickets as well: only a line that says the check refused names one", async () => {
   const titled = stamped(["not ok 3 - A11-154: a red check starts a round", "AssertionError: expected 1 to equal 2"]);
-  const { ctx } = world({ [job(1)]: titled });
-  const note = (await answerChecks(ctx, own(), { open: [{ url: OWN_URL, read: feedback(["suite"]) }], foreign: redOn(["suite"]) })).heads[OWN_URL]?.note;
+  const { ctx: context } = world({ [job(1)]: titled });
+  const { heads } = await answerChecks(context, own(), { open: [{ url: OWN_URL, read: feedback(["suite"]) }], foreign: redOn(["suite"]) });
+  const note = heads[OWN_URL]?.note;
   assert.equal(note, "suite is red on main / not this run's", "no owner is named");
 });
 
 const HELD_UI = { [OWN_URL]: { head: HEAD, step: "not-ours" as const, note: "ui is red on main / not this run's", notOurs: { ui: null }, waitingOnMain: ["ui"] } };
 const heldEntry = (): Entry => ({ ...own(), checkHeads: HELD_UI }) as Entry;
-const answerHeld = (made: ReturnType<typeof heldWorld>, read: PullFeedback, { reds, entry = heldEntry() }: { reds: ForeignReds; entry?: Entry }) => answerAfterRerun(made.ctx, entry, { open: [{ url: OWN_URL, read }], reds });
+const answerHeld = (made: ReturnType<typeof heldWorld>, read: PullFeedback, { reds, entry = heldEntry() }: HeldAnswerOptions) => answerAfterRerun(made.ctx, entry, { open: [{ url: OWN_URL, read }], reds });
 /** A world whose fake holds the pull requests at `OWN_URL` and `OTHER_URL`, so that an update of either is asked of something. */
 function heldWorld() {
   const made = world({ [job(1)]: TEST_FAILED, [job(2)]: TEST_FAILED });
@@ -194,8 +215,8 @@ function world(logs: Record<string, string> = {}) {
   for (const [url, text] of Object.entries(logs)) host.checksAndClaims.logs.set(url, text);
   const flakes = memoryFlakes();
   const clock = { at: NOW };
-  const ctx = { codeHost: host, now: () => clock.at, flakes: flakes.log, repliesRead: new Set<string>(), ownLogin: { value: WORKERS }, settings: { stateDir: tmpDir("pool-checks-") } } as unknown as PoolContext;
-  return { host, ctx, flakes: flakes.recorded, clock };
+  const context = { codeHost: host, now: () => clock.at, flakes: flakes.log, repliesRead: new Set<string>(), ownLogin: { value: WORKERS }, settings: { stateDir: temporaryDirectory("pool-checks-") } } as unknown as PoolContext;
+  return { host, ctx: context, flakes: flakes.recorded, clock };
 }
 
 /** The flake log in memory: what the pool records to `flakes.json`, kept in a list a test reads. */
@@ -205,28 +226,29 @@ function memoryFlakes() {
 }
 /**
  * The answer a watch gives once the board's rerun of the code's own red checks (A11-300) has come out red again: the watch that reran them, then the one that reads the same head red. Any other first answer is the answer.
- * @param ctx the pool's context
+ * @param context the pool's context
  * @param entry the run whose pull requests are answered
  * @param given the pull requests the pass read, and what the pass knows of the checks red where the run cannot mend them
  * @param given.open the pull requests the pass read, each with its URL
  * @param given.reds what the pass knows of the checks red where the run cannot mend them, when it knows any
  */
-async function answerAfterRerun(ctx: PoolContext, entry: Entry, given: { open: Parameters<typeof answerChecks>[2]["open"]; reds?: ForeignReds }): ReturnType<typeof answerChecks> {
+async function answerAfterRerun(context: PoolContext, entry: Entry, given: RerunGiven): ReturnType<typeof answerChecks> {
   const { open, reds } = given;
-  const first = await answerChecks(ctx, entry, { open, foreign: reds });
-  return open.some(({ url }) => first.heads[url]?.step === "rerun") ? answerChecks(ctx, { ...entry, checkHeads: first.withoutRound } as Entry, { open, foreign: reds }) : first;
+  const first = await answerChecks(context, entry, { open, foreign: reds });
+  return open.some(({ url }) => first.heads[url]?.step === "rerun") ? answerChecks(context, { ...entry, checkHeads: first.withoutRound } as Entry, { open, foreign: reds }) : first;
 }
 const updatesAsked = (made: ReturnType<typeof heldWorld>) => made.host.branchUpdates.asked.map(({ url, expectedHead }) => [url, expectedHead]);
 
 test("A11-215: a check red on main is recorded as waited on main; one red only on another run's pull request is not", async () => {
-  const { ctx, host } = world({ [job(1)]: TEST_FAILED, [job(2)]: TEST_FAILED });
+  const { ctx: context, host } = world({ [job(1)]: TEST_FAILED, [job(2)]: TEST_FAILED });
   host.seedDefaultBranch("a11ign/agent-org", ["ui"], { passing: ["typecheck"] });
   const mine = own();
   const read = feedback(["ui", "lint"]);
-  const elsewhere = { entry: own("A11-150", ["agent-org:src/other/"], OTHER_URL), open: [{ url: OTHER_URL, read: feedback(["lint"], ["src/other/thing.ts"]) }] };
-  const reds = foreignRedsOf(ctx, [{ entry: mine, open: [{ url: OWN_URL, read }] }, elsewhere]);
-  assert.deepEqual([[...(await reds(mine, OWN_URL)).names], [...(await reds(mine, OWN_URL)).onMain], [...(await reds(mine, OWN_URL)).mainPassing!]], [["ui", "lint"], ["ui"], ["typecheck"]], "main's reading is kept apart from the other run's red check");
-  const answer = await answerChecks(ctx, mine, { open: [{ url: OWN_URL, read }], foreign: reds });
+  const elsewhere = { entry: own("A11-150", ["agent-org:src/other/"], OTHER_URL), open: [{ url: OTHER_URL, read: feedback(["lint"], { files: ["src/other/thing.ts"] }) }] };
+  const reds = foreignRedsOf(context, [{ entry: mine, open: [{ url: OWN_URL, read }] }, elsewhere]);
+  const found = await reds(mine, OWN_URL);
+  assert.deepEqual([[...found.names], [...found.onMain], [...found.mainPassing!]], [["ui", "lint"], ["ui"], ["typecheck"]], "main's reading is kept apart from the other run's red check");
+  const answer = await answerChecks(context, mine, { open: [{ url: OWN_URL, read }], foreign: reds });
   assert.deepEqual(Object.keys(answer.heads[OWN_URL]?.notOurs ?? {}), ["ui", "lint"], "both are held as not this run's");
   assert.deepEqual(answer.heads[OWN_URL]?.waitingOnMain, ["ui"], "but only the one red on main is waited on main");
 });
@@ -245,11 +267,11 @@ test("A11-215: the record of an update stays on the card while the new head's ch
   const made = heldWorld();
   const updated = { ...own(), checkHeads: { [OWN_URL]: { head: HEAD, step: "updated" as const, note: "main is green again: updated from main" } } } as Entry;
   const NEW_HEAD = "9f8e7d6c".padEnd(40, "0");
-  const running = await answerHeld(made, feedback([], ["src/ticket-mode/pool/pool.ts"], { head: NEW_HEAD, pendingRequired: ["ui"] }), { reds: redOn([], ["ui"]), entry: updated });
+  const running = await answerHeld(made, feedback([], { head: NEW_HEAD, pendingRequired: ["ui"] }), { reds: redOn([], ["ui"]), entry: updated });
   assert.equal(running.heads[OWN_URL]?.step, "updated", "the new head's checks are running: the card goes on saying why");
-  const red = await answerHeld(made, feedback(["lint"], ["src/ticket-mode/pool/pool.ts"], { head: NEW_HEAD }), { reds: redOn([], ["ui"]), entry: updated });
+  const red = await answerHeld(made, feedback(["lint"], { head: NEW_HEAD }), { reds: redOn([], ["ui"]), entry: updated });
   assert.deepEqual([red.heads[OWN_URL]?.step, red.heads[OWN_URL]?.head], ["round", NEW_HEAD], "the new head's own red check is answered, and replaces the record");
-  const done = await answerHeld(made, feedback([], ["src/ticket-mode/pool/pool.ts"], { head: NEW_HEAD, pendingRequired: [] }), { reds: redOn([], ["ui"]), entry: updated });
+  const done = await answerHeld(made, feedback([], { head: NEW_HEAD, pendingRequired: [] }), { reds: redOn([], ["ui"]), entry: updated });
   assert.deepEqual(done.heads, {}, "and once nothing runs or fails there it is dropped");
   assert.deepEqual(updatesAsked(made), [], "none of it asks for an update");
 });
@@ -306,7 +328,7 @@ test("A11-215: no positive reading from main, no update: a failed read, a check 
 
 test("A11-215: a pull request that conflicts is not sent to update-branch, a host without it ends the hold as before, and a hold recorded before this rule is not updated", async () => {
   const made = heldWorld();
-  const conflicting = await answerHeld(made, feedback(["ui"], ["src/ticket-mode/pool/pool.ts"], { conflicting: true }), { reds: redOn([], ["ui"]) });
+  const conflicting = await answerHeld(made, feedback(["ui"], { conflicting: true }), { reds: redOn([], ["ui"]) });
   assert.deepEqual([conflicting.heads, conflicting.feedback, updatesAsked(made)], [HELD_UI, null, []], "the conflict round that the watch starts for it is the answer");
   const without = heldWorld();
   const bare = { ...without.ctx, codeHost: { ...without.host, updateBranch: undefined } } as unknown as PoolContext;
@@ -319,7 +341,7 @@ test("A11-215: a pull request that conflicts is not sent to update-branch, a hos
 
 test("A11-215: a pull request stacked on another branch, and a run whose worker holds its workspace, are not updated from main", async () => {
   const made = heldWorld();
-  const stacked = await answerHeld(made, feedback(["ui"], ["src/ticket-mode/pool/pool.ts"], { base: "A11-150" }), { reds: redOn([], ["ui"]) });
+  const stacked = await answerHeld(made, feedback(["ui"], { base: "A11-150" }), { reds: redOn([], ["ui"]) });
   assert.deepEqual([stacked.heads[OWN_URL]?.step, updatesAsked(made)], ["round", []], "update-branch would merge the stack's base and not main: answered as it was");
   const parked = { ...heldEntry(), workspace: "w2" } as Entry;
   const waits = await answerHeld(made, feedback(["ui"]), { reds: redOn([], ["ui"]), entry: parked });

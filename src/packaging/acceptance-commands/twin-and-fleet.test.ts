@@ -9,7 +9,7 @@ import { existsSync } from "node:fs";
 import { basename } from "node:path";
 import { acceptancePathsReason, declaredNewFiles, unresolvedAcceptancePaths } from "../../acceptance-commands/suite-and-checkout-commands.ts";
 import { declaredFleetAnswer } from "../../acceptance-commands/command-classes-and-declarations.ts";
-import { sandboxGitEnv } from "../../lib/git-sandbox.ts";
+import { sandboxGitEnvironment } from "../../lib/git-sandbox.ts";
 import { startFixtureProject, SKIP_FIXTURE, REAL_FILE, FENCE } from "./acceptance-commands-fixture.ts";
 
 const fixtureProject = startFixtureProject();
@@ -97,7 +97,7 @@ test("#2192: a path that EXISTS is never refused for having a twin", () => {
  * It is found rather than named, since a named path goes stale when the project moves a test.
  */
 function trackedTestFileWithAbsentTypo() {
-  const tracked = execFileSync("git", ["ls-files"], { encoding: "utf8", env: sandboxGitEnv() }).split("\n");
+  const tracked = execFileSync("git", ["ls-files"], { encoding: "utf8", env: sandboxGitEnvironment() }).split("\n");
   const twin = tracked.find((file) => /^packages\/(lab|guards|control)\/.*\.test\.ts$/.test(file)
     && existsSync(file) && !existsSync(`packages/agent-org/src/${basename(file)}`));
   assert.ok(twin, "POSITIVE CONTROL: the project tracks at least one test file under lab, guards or control");

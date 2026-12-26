@@ -9,19 +9,23 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { copiedRepository } from "../lib/copied-repository-fixture.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { fixtureGit } from "../lib/git-fixture.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
-import { restoreTruncated, type Git } from "./git-repair.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { restoreTruncated } from "./git-repair.ts";
+import type { Git } from "./git-repair.types.ts";
+import type { CheckoutWorld, CheckoutWorldMaker } from "./repair-git.types.ts";
 import { layCheckout, memoryRepairGit } from "./repair-git-memory.test.support.ts";
+
+const compareCodeUnits = (a: string, b: string): number => (a < b ? -1 : (a > b ? 1 : 0));
 
 const FILES = { "project.json": "{}\n", "empty-by-design.txt": "" };
 
-const real: Git = (cwd, args) => {
+const real: Git = (cwd, commandArguments) => {
   try {
-    return { ok: true, out: execFileSync("git", args, { cwd, encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] }) };
-  } catch (cause) {
-    return { ok: false, out: String(cause) };
+    return { ok: true, out: execFileSync("git", commandArguments, { cwd, encoding: "utf8", env: sandboxGitEnvironment(), stdio: ["ignore", "pipe", "pipe"] }) };
+  } catch (error) {
+    return { ok: false, out: String(error) };
   }
 };
 
@@ -35,10 +39,10 @@ const clones = copiedRepository("repair-git-contract-", (root) => {
   return { clone };
 });
 
-const worlds: [string, () => { git: Git; clone: string }][] = [
+const worlds: [string, CheckoutWorldMaker][] = [
   ["git", () => ({ git: real, clone: clones().clone })],
   ["memory", () => {
-    const clone = tmpDir("repair-git-memory-");
+    const clone = temporaryDirectory("repair-git-memory-");
     layCheckout(clone, FILES);
     return { git: memoryRepairGit({ [clone]: FILES }).git, clone };
   }],
@@ -46,7 +50,7 @@ const worlds: [string, () => { git: Git; clone: string }][] = [
 
 for (const [name, world] of worlds) casesFor(name, world);
 
-function casesFor(name: string, world: () => { git: Git; clone: string }): void {
+function casesFor(name: string, world: CheckoutWorldMaker): void {
   test(`${name}: the tracked files are listed, each with its size at HEAD, and a path HEAD lacks has none`, () => assertListing(world()));
 
   test(`${name}: checkout HEAD -- writes a truncated file back`, () => {
@@ -59,12 +63,12 @@ function casesFor(name: string, world: () => { git: Git; clone: string }): void 
   test(`${name}: a sound clone fetches and passes fsck, and a folder that is no checkout does not list`, () => {
     const { git, clone } = world();
     assert.deepEqual([git(clone, ["fetch", "--quiet", "--refetch", "--tags", "--force", "origin"]).ok, git(clone, ["fsck", "--connectivity-only", "--no-progress"]).ok], [true, true]);
-    assert.equal(git(tmpDir("repair-git-plain-"), ["ls-files", "-z"]).ok, false);
+    assert.equal(git(temporaryDirectory("repair-git-plain-"), ["ls-files", "-z"]).ok, false);
   });
 }
 
-function assertListing({ git, clone }: { git: Git; clone: string }): void {
-  assert.deepEqual(git(clone, ["ls-files", "-z"]).out.split("\0").filter(Boolean).toSorted(), Object.keys(FILES).toSorted());
+function assertListing({ git, clone }: CheckoutWorld): void {
+  assert.deepEqual(git(clone, ["ls-files", "-z"]).out.split("\0").filter(Boolean).toSorted(compareCodeUnits), Object.keys(FILES).toSorted(compareCodeUnits));
   assert.equal(git(clone, ["cat-file", "-s", "HEAD:project.json"]).out.trim(), "3");
   assert.equal(git(clone, ["cat-file", "-s", "HEAD:absent"]).ok, false);
 }

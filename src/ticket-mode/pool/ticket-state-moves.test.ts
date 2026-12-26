@@ -13,18 +13,19 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, git, Linear and the clock are all injected; nothing is spawned
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { latestOutcomes, outcomesPath, readOutcomes } from "../outcomes/outcome-record.ts";
 import { isParked, runStatus } from "../board-view/pull-status-and-notes.ts";
-import { batchDir, batchFolder, herdrName, ticketDir } from "./pool.ts";
+import { batchDirectory, batchFolder, herdrName, ticketDirectory } from "./pool.ts";
 import { replace, retry } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { endedOn, withStderrCaptured, setup, settled, source, PLANNER, closes, BATCH_PLANNER, BATCH, spendFreshPlanner, put, plannedBatch, writeTranscript, turnLine } from "./run-setup-fixture.test.support.ts";
 import { stateTracker } from "./tracker-and-writer-fixture.test.support.ts";
+import type { DenyRule } from "./index.types.ts";
 import { batchTracker } from "./plan-and-ci-fixture.test.support.ts";
 import { eachCaseAsync } from "./each-case.test.support.ts";
+import assert from "node:assert/strict";
 
 /**
  * A run that asked a person a question and parked, on a machine that moves its ticket to In Progress; its workspace is closed and a retry is queued.
@@ -40,7 +41,7 @@ async function retriedParked(tracker: TicketSource) {
 /** Starts NBF-1 on a machine whose working state is In Progress, on `tracker`, with the board's log captured and the move settled. */
 async function startingOn(tracker: TicketSource) {
   const { value: made, written } = await withStderrCaptured(async () => {
-    const run = setup(1, ["NBF-1"], { tickets: { workingState: "In Progress" }, source: tracker });
+    const run = setup({ max: 1, keys: ["NBF-1"], tickets: { workingState: "In Progress" }, source: tracker });
     await run.pool.tick();
     await settled();
     return run;
@@ -61,7 +62,7 @@ function startTracker(note: string | null = null, failure: string | null = null)
 
 test("a ticket moves to the working state as its worker starts, and a planning run moves nothing", async () => {
   const { tracker, moved } = startTracker();
-  const { pool } = setup(2, ["NBF-1", "NBF-2"], { tickets: { ...PLANNER, workingState: "In Progress" }, source: tracker, planFirst: ["NBF-2"] });
+  const { pool } = setup({ max: 2, keys: ["NBF-1", "NBF-2"], tickets: { ...PLANNER, workingState: "In Progress" }, source: tracker, planFirst: ["NBF-2"] });
   await pool.tick();
   await settled();
   assert.deepEqual(moved, ["NBF-1 In Progress"]);
@@ -69,7 +70,7 @@ test("a ticket moves to the working state as its worker starts, and a planning r
 
 test("a machine that names no working state moves nothing", async () => {
   const { tracker, moved } = startTracker();
-  const { pool } = setup(1, ["NBF-1"], { tickets: {}, source: tracker });
+  const { pool } = setup({ max: 1, keys: ["NBF-1"], tickets: {}, source: tracker });
   await pool.tick();
   await settled();
   assert.deepEqual(moved, []);
@@ -92,14 +93,14 @@ test("a tracker that throws before it answers the move cannot stop the run, and 
   const { entry, written } = await startingOn(throwing);
   assert.equal(entry("NBF-1").phase, "running");
   assert.ok(written.includes("ticket:serve: NBF-1 could not be moved to In Progress: not ready error=tracker-write-failed ticket=NBF-1\n"));
-  const plain = setup(1, ["NBF-1"], { tickets: { workingState: "In Progress" } });
+  const plain = setup({ max: 1, keys: ["NBF-1"], tickets: { workingState: "In Progress" } });
   await plain.pool.tick();
   assert.equal(plain.entry("NBF-1").phase, "running", "a source without the move starts the run as before");
 });
 
 test("a run that is stopped puts its ticket back in the state the board moved it out of", async () => {
   const { tracker, current } = stateTracker();
-  const { pool, entry } = setup(1, ["NBF-1"], { tickets: { workingState: "In Progress" }, source: tracker });
+  const { pool, entry } = setup({ max: 1, keys: ["NBF-1"], tickets: { workingState: "In Progress" }, source: tracker });
   await pool.tick();
   await settled();
   assert.equal(current.get("NBF-1"), "In Progress");
@@ -110,10 +111,10 @@ test("a run that is stopped puts its ticket back in the state the board moved it
 
 test("a run a restart crashes puts its ticket back at the next tracker refresh, not before", async () => {
   const { tracker, current } = stateTracker();
-  const { pool, status, entry, restart, store } = setup(1, ["NBF-1"], { tickets: { workingState: "In Progress" }, source: tracker });
+  const { pool, status, entry, restart, store } = setup({ max: 1, keys: ["NBF-1"], tickets: { workingState: "In Progress" }, source: tracker });
   await pool.tick();
   await settled();
-  store.set(replace(store.get(), "NBF-1", (e) => ({ ...e, lostInRestart: { at: 1 }, fallbacks: ["failed-retry"] })));
+  store.set(replace(store.get(), "NBF-1", (entry) => ({ ...entry, lostInRestart: { at: 1 }, fallbacks: ["failed-retry"] })));
   status.delete(herdrName("NBF-1"));
   const restarted = restart();
   await restarted.reconcile();
@@ -178,7 +179,7 @@ test("a run that opened a pull request keeps its ticket where it is when it is d
 
 test("a person who moved the ticket since the run started keeps it where they put it: the board leaves it alone and clears its record", async () => {
   const stopped = stateTracker();
-  const run = setup(1, ["NBF-1"], { tickets: { workingState: "In Progress" }, source: stopped.tracker });
+  const run = setup({ max: 1, keys: ["NBF-1"], tickets: { workingState: "In Progress" }, source: stopped.tracker });
   await run.pool.tick();
   await settled();
   stopped.current.set("NBF-1", "Done");
@@ -229,16 +230,16 @@ test("Remove of a queued retry whose ticket the tracker refuses to put back thro
 test("no tick starts a queued run while Remove puts its ticket back, so the run Remove takes off is the one that was queued", async () => {
   const { tracker, current, control } = stateTracker();
   const parked = await retriedParked(tracker);
-  const starts = () => parked.fakeHerdr.calls.filter((args) => args.includes("start")).length;
+  const starts = () => parked.fakeHerdr.calls.filter((arguments_) => arguments_.includes("start")).length;
   const before = starts();
-  let release: () => void = () => { throw new Error("released before the hold was made"); };
-  control.hold = new Promise<void>((resolve) => { release = resolve; });
+  const held = Promise.withResolvers<void>();
+  control.hold = held.promise;
   const removing = parked.pool.remove("NBF-1");
   await settled();
   await parked.pool.tick();
   assert.equal(starts(), before, "the queued run is not started while its ticket is being put back");
   control.hold = null;
-  release();
+  held.resolve();
   await removing;
   assert.deepEqual([current.get("NBF-1"), parked.store.get().entries], ["Todo", []]);
 });
@@ -254,11 +255,10 @@ test("a retried run that finds its ticket already started keeps the record its f
 test("a restore that comes before the move has resolved waits for it, and puts the ticket back only after it", async () => {
   const calls: string[] = [];
   const states = new Map([["NBF-1", "Todo"]]);
-  let release: () => void = () => { throw new Error("released before the hold was made"); };
-  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const gate = Promise.withResolvers<void>();
   const tracker: TicketSource = { ...source,
     moveToWorkingState: async (key, state) => {
-      await gate;
+      await gate.promise;
       calls.push(`move ${state}`);
       states.set(key, state);
       return { moved: { from: "Todo", to: state }, note: null };
@@ -268,19 +268,19 @@ test("a restore that comes before the move has resolved waits for it, and puts t
       if (states.get(key) === move.to) states.set(key, move.from);
       return null;
     } };
-  const { pool, entry } = setup(1, ["NBF-1"], { tickets: { workingState: "In Progress" }, source: tracker });
+  const { pool, entry } = setup({ max: 1, keys: ["NBF-1"], tickets: { workingState: "In Progress" }, source: tracker });
   await pool.tick();
   pool.stop("NBF-1");
   await settled();
   assert.deepEqual(calls, [], "the restore waits while the move is still on its way");
-  release();
+  gate.resolve();
   await settled();
   assert.deepEqual([calls, states.get("NBF-1"), entry("NBF-1").movedFrom], [["move In Progress", "restore Todo"], "Todo", undefined]);
 });
 
 test("the tickets queued together are planned by one run in one slot: each shows Planning on the run's workspace and pane, and one agent starts", async () => {
-  const { tracker } = batchTracker({ ...source, download: async (t, dir) => [join(dir, `attachment-1-${t.key}.png`)] });
-  const { pool, fakeHerdr, entry, settings, store } = setup(2, ["NBF-1", "NBF-2", "NBF-3", "NBF-4"], { tickets: BATCH_PLANNER, source: tracker, planFirst: ["NBF-1", "NBF-2", "NBF-3"], batch: true });
+  const { tracker } = batchTracker({ ...source, download: async (t, directory) => [join(directory, `attachment-1-${t.key}.png`)] });
+  const { pool, fakeHerdr, entry, settings, store } = setup({ max: 2, keys: ["NBF-1", "NBF-2", "NBF-3", "NBF-4"], tickets: BATCH_PLANNER, source: tracker, planFirst: ["NBF-1", "NBF-2", "NBF-3"], batch: true });
   await pool.tick();
   const shared = entry("NBF-1").workspace;
   for (const key of ["NBF-1", "NBF-2", "NBF-3"]) {
@@ -288,46 +288,48 @@ test("the tickets queued together are planned by one run in one slot: each shows
   }
   assert.equal(entry("NBF-4").phase, "running", "the batch held one of the two slots, so NBF-4 took the other");
   assert.ok(entry("NBF-4").workspace !== undefined && entry("NBF-4").workspace !== shared, "in a workspace of its own");
-  const starts = fakeHerdr.calls.filter((args) => args.includes("start"));
+  const starts = fakeHerdr.calls.filter((arguments_) => arguments_.includes("start"));
   assert.equal(starts.length, 2);
-  const batchStart = starts.find((args) => args.includes(herdrName(BATCH)));
+  const batchStart = starts.find((arguments_) => arguments_.includes(herdrName(BATCH)));
   assert.ok(batchStart !== undefined, "the batch's run is named after the batch, not one of its tickets");
-  const dir = batchDir(settings, BATCH);
-  const brief = readFileSync(join(dir, "brief.md"), "utf8");
+  const directory = batchDirectory(settings, BATCH);
+  const brief = readFileSync(join(directory, "brief.md"), "utf8");
   assert.match(brief, /^# Plan 3 tickets together: NBF-1, NBF-2, NBF-3\n/);
-  assert.ok(brief.includes(`Run the planner with: unattended: plan NBF-1, NBF-2, NBF-3 into ${join(dir, "plan")}`));
-  assert.ok(brief.includes(join(ticketDir(settings, "NBF-2"), "attachment-1-NBF-2.png")), "each ticket's files are downloaded into its own folder, as a run of its own has them");
+  assert.ok(brief.includes(`Run the planner with: unattended: plan NBF-1, NBF-2, NBF-3 into ${join(directory, "plan")}`));
+  const attachment = join(ticketDirectory(settings, "NBF-2"), "attachment-1-NBF-2.png");
+  assert.ok(brief.includes(attachment), "each ticket's files are downloaded into its own folder, as a run of its own has them");
   const tail = batchStart.slice(batchStart.indexOf("--") + 1);
-  assert.equal(tail[0], `Read ${dir}/brief.md and follow it.`);
+  assert.equal(tail[0], `Read ${directory}/brief.md and follow it.`);
   assert.deepEqual([tail[tail.indexOf("--model") + 1], tail[tail.indexOf("--effort") + 1]], ["opus", "max"], "the planning model and effort");
-  const written = JSON.parse(readFileSync(join(batchFolder(settings, BATCH), ".claude", "settings.local.json"), "utf8"));
-  assert.ok(written.hooks.Stop[0].hooks[0].args.includes(dir), "the stop hook reads the run's outcome file, in the batch's folder");
-  const deny = JSON.parse(readFileSync(join(dir, "deny.json"), "utf8")) as { pattern: string }[];
+  const settingsFile = readFileSync(join(batchFolder(settings, BATCH), ".claude", "settings.local.json"), "utf8");
+  const written = JSON.parse(settingsFile);
+  assert.ok(written.hooks.Stop[0].hooks[0].args.includes(directory), "the stop hook reads the run's outcome file, in the batch's folder");
+  const deny = JSON.parse(readFileSync(join(directory, "deny.json"), "utf8")) as DenyRule[];
   assert.ok(deny.some(({ pattern }) => new RegExp(pattern).test("git commit -m plan")), "the planning refusals hold for a batch too");
-  const create = fakeHerdr.calls.find((args) => args.includes("create") && args.includes(herdrName(BATCH)))!;
-  assert.equal(create.some((arg) => arg.startsWith("ATOMAUT_TICKET=")), false, "a batch's run has no one ticket to make a worktree for");
+  const create = fakeHerdr.calls.find((arguments_) => arguments_.includes("create") && arguments_.includes(herdrName(BATCH)))!;
+  assert.equal(create.some((argument) => argument.startsWith("ATOMAUT_TICKET=")), false, "a batch's run has no one ticket to make a worktree for");
 });
 
 test("a batch's planned outcome attaches each ticket's plan, hands back the one it asked about and the one it wrote nothing for, and records the order as blockers", async () => {
   const { tracker, attached, relations } = batchTracker();
   const keys = ["NBF-1", "NBF-2", "NBF-3", "NBF-4", "NBF-5"];
-  const { pool, fakeHerdr, status, entry, settings, store } = setup(1, keys, { tickets: BATCH_PLANNER, source: tracker, planFirst: keys, batch: true, now: Date.now });
+  const { pool, fakeHerdr, status, entry, settings, store } = setup({ max: 1, keys, tickets: BATCH_PLANNER, source: tracker, planFirst: keys, batch: true, now: Date.now });
   await pool.tick();
   spendFreshPlanner(store);
-  const plan = join(batchDir(settings, BATCH), "plan");
+  const plan = join(batchDirectory(settings, BATCH), "plan");
   put(join(plan, "NBF-1", "NBF-1-0001-plan-libs.md"), "# Libs\n");
   put(join(plan, "NBF-2", "NBF-2-0001-plan-netbox.md"), "# Netbox\n");
   put(join(plan, "NBF-3", "QUESTION.md"), `\nWhich of the two layouts does the design mean? ${"x".repeat(600)}`);
   mkdirSync(join(plan, "NBF-4"));
   put(join(plan, "order.json"), JSON.stringify({ "NBF-1": { repo: "nbl-ui-platform-libs", after: [] }, "NBF-2": { repo: "nbl-ui-netbox", after: ["NBF-1"] },
     "NBF-3": { repo: null, after: [] }, "NBF-4": { repo: null, after: [] } }));
-  writeFileSync(join(batchDir(settings, BATCH), "outcome.json"), JSON.stringify({ kind: "planned" }));
+  writeFileSync(join(batchDirectory(settings, BATCH), "outcome.json"), JSON.stringify({ kind: "planned" }));
   status.set(herdrName(BATCH), "idle");
   await pool.tick();
   await settled();
   assert.deepEqual(attached, ["NBF-1", "NBF-2"]);
   assert.deepEqual([...relations], [["NBF-2", ["NBF-1"]]], "NBF-1 blocks NBF-2, as the order said");
-  assert.equal(fakeHerdr.calls.some((args) => args.includes("close") && args.includes("w1")), false, "the run's workspace stays open: it asked a person, who answers it there (A11-171)");
+  assert.equal(fakeHerdr.calls.some((arguments_) => arguments_.includes("close") && arguments_.includes("w1")), false, "the run's workspace stays open: it asked a person, who answers it there (A11-171)");
   assert.deepEqual(["NBF-3", "NBF-4", "NBF-5"].map((key) => [entry(key).phase, entry(key).workspace, entry(key).pane, entry(key).batch, isParked(entry(key))]),
     [3, 4, 5].map(() => ["finished", "w1", "w1:p1", BATCH, true]), "the tickets it handed back are parked on the run's one pane");
   const asked = entry("NBF-3").outcome;
@@ -337,7 +339,7 @@ test("a batch's planned outcome attaches each ticket's plan, hands back the one 
   assert.equal(reason.length, "Off the escalation list: the planner needs a person: ".length + 500, "the question's first 500 characters");
   for (const key of ["NBF-4", "NBF-5"]) {
     const empty = entry(key).outcome;
-    assert.match(empty?.kind === "needs-human" ? empty.reason : "", new RegExp(`the planning run wrote nothing for ${key}: no plan and no QUESTION\\.md`), "an empty folder, or none");
+    assert.match(empty?.kind === "needs-human" ? empty.reason : "", new RegExp(String.raw`the planning run wrote nothing for ${key}: no plan and no QUESTION\.md`), "an empty folder, or none");
   }
   assert.deepEqual(["NBF-1", "NBF-2"].map((key) => [entry(key).phase, entry(key).plan, entry(key).planned, entry(key).plannedRepo, entry(key).batch]),
     [["running", undefined, true, "nbl-ui-platform-libs", undefined], ["queued", undefined, true, "nbl-ui-netbox", undefined]]);

@@ -2,10 +2,11 @@
 // no-token: none -- a pure judge over readings in memory
 /** HEY-42: the verdict of one hour of the board's event loop and the sidebar pages' reads. */
 import { test } from "node:test";
-import assert from "node:assert/strict";
-import type { LoopMinute } from "../instance-health/loop-minutes.ts";
-import { loopHourVerdict, verdictEvidence, verdictLines, type LoopHourVerdict } from "./loop-hour.ts";
+import { loopHourVerdict, verdictEvidence, verdictLines } from "./loop-hour.ts";
+import type { LoopHourVerdict } from "./loop-hour.types.ts";
 import { hourOf, MINUTE, NOW, PAGES, readAt } from "./loop-hour-fixture.ts";
+import type { LoopMinute } from "../instance-health/loop-minute.types.ts";
+import assert from "node:assert/strict";
 
 const judge = (shape: Parameters<typeof hourOf>[0] = {}, now = NOW): LoopHourVerdict => loopHourVerdict(hourOf(shape), now);
 
@@ -34,8 +35,10 @@ test("an hour with 12 minutes with no run live is not decided, never a pass", ()
   assert.deepEqual([verdict.result, verdict.why, verdict.loop.result, verdict.navigation.result], ["undecided", "no live run for 12 minutes", "undecided", "undecided"]);
 });
 
+const slow = (ago: number, line: LoopMinute): LoopMinute => figureAt(3, 140)(ago, readAt(5, "/api/outcomes", 900)(ago, line));
+const without = (...paths: string[]) => (_ago: number, line: LoopMinute): LoopMinute => ({ ...line, reads: Object.fromEntries(Object.entries(line.reads).filter(([path]) => !paths.includes(path))) });
+
 test("a gap outranks a fail: a slow page and a slow loop inside an hour with one are not decided", () => {
-  const slow = (ago: number, line: LoopMinute): LoopMinute => figureAt(3, 140)(ago, readAt(5, "/api/outcomes", 900)(ago, line));
   assert.equal(judge({ minute: slow }).result, "failed", "the same readings fail an hour without a gap");
   const verdict = judge({ minute: (ago, line) => (ago >= 10 && ago < 22 ? { ...line, live: 0 } : slow(ago, line)) });
   assert.deepEqual([verdict.result, verdict.why, verdict.loop.result, verdict.navigation.result], ["undecided", "no live run for 12 minutes", "undecided", "undecided"]);
@@ -97,9 +100,8 @@ test("a page whose draw is older than the hour is unmeasured, and so is one with
 });
 
 test("a page drawn with only the shell's reads timed is unmeasured; any one of its own reads measures it, and Tickets has none of its own", () => {
-  const without = (...paths: string[]) => judge({ minute: (_ago, line) => ({ ...line, reads: Object.fromEntries(Object.entries(line.reads).filter(([path]) => !paths.includes(path))) }) });
-  assert.deepEqual(without("/api/outcomes").navigation, { result: "undecided", words: "unmeasured: Outcomes" });
-  assert.equal(without("/api/flakes", "/api/ci-weeks", "/api/pick").navigation.result, "passed");
+  assert.deepEqual(judge({ minute: without("/api/outcomes") }).navigation, { result: "undecided", words: "unmeasured: Outcomes" });
+  assert.equal(judge({ minute: without("/api/flakes", "/api/ci-weeks", "/api/pick") }).navigation.result, "passed");
 });
 
 test("a failed half fails the check, whatever the other half could not decide: a slow page over an unopened one, a slow loop over both", () => {

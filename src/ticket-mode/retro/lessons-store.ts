@@ -1,6 +1,8 @@
 // @ts-check
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import type { Lesson, LessonEdit, LessonsFile, Proposal, LessonChange, RetroClock } from "./lessons-store.types.ts";
 
 /** The most lessons one repository's file keeps: the most recently confirmed. */
 export const LESSONS_MAX = 15;
@@ -12,44 +14,33 @@ export const LESSON_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 export const LESSON_RUNS_MAX = 10;
 
 /**
- * One lesson: its id, its one-line text, the runs it cites, when it was first written and when a retro last found it again. Each run is written `<key>@<ms>`, the outcome record's `run`, so a person can check the lesson against them.
- */
-export type Lesson = Readonly<{ id: string; text: string; runs: readonly string[]; since: number; confirmedAt: number }>;
-
-/** A repository's lessons file. */
-export type LessonsFile = Readonly<{ v: 1; repo: string; lessons: readonly Lesson[] }>;
-
-/** What one retro proposes for a repository: a lesson it found again (`id` names an existing one), or a new one (no `id`), with the runs it read it in. */
-export type Proposal = Readonly<{ id?: string; text: string; runs: readonly string[] }>;
-
-/**
  * The folder of every repository's lessons.
- * @param stateDir the board's state directory, which holds the tickets' folder
+ * @param stateDirectory the board's state directory, which holds the tickets' folder
  */
-export const lessonsDir = (stateDir: string): string => join(stateDir, "tickets", "lessons");
+export const lessonsDirectory = (stateDirectory: string): string => join(stateDirectory, "tickets", "lessons");
 
 /**
  * The lessons file of `repo`: its name kept readable, and a `/` (an `owner/name`) made safe for one file name. A repository's lessons are only ever in its own file.
- * @param stateDir the board's state directory
- * @param repo the repository, as `owner/name`
+ * @param stateDirectory the board's state directory
+ * @param repository the repository, as `owner/name`
  */
-export const lessonsPath = (stateDir: string, repo: string): string => join(lessonsDir(stateDir), `${encodeURIComponent(repo)}.json`);
+export const lessonsPath = (stateDirectory: string, repository: string): string => join(lessonsDirectory(stateDirectory), `${encodeURIComponent(repository)}.json`);
 
 /**
  * The repositories that have a lessons file, sorted. A file whose name is not one {@link lessonsPath} writes is no repository's.
- * @param stateDir the board's state directory
+ * @param stateDirectory the board's state directory
  */
-export function reposWithLessons(stateDir: string): string[] {
-  const dir = lessonsDir(stateDir);
-  if (!existsSync(dir)) return [];
-  return readdirSync(dir).filter((name) => name.endsWith(".json")).flatMap((name) => repoOfFile(name.slice(0, -".json".length))).sort();
+export function reposWithLessons(stateDirectory: string): string[] {
+  const directory = lessonsDirectory(stateDirectory);
+  if (!existsSync(directory)) return [];
+  return readdirSync(directory).filter((name) => name.endsWith(".json")).flatMap((name) => repositoryOfFile(name.slice(0, -".json".length))).toSorted(compareCodeUnits);
 }
 
 /**
  * The repository a lessons file's name stands for, or none for a name that is not one `lessonsPath` writes: a stray file stops no repository's retro. PURE.
  * @param name the file's name without its `.json` ending
  */
-function repoOfFile(name: string): string[] {
+function repositoryOfFile(name: string): string[] {
   try {
     return [decodeURIComponent(name)];
   } catch {
@@ -65,21 +56,17 @@ export class LessonRefusal extends Error {}
 
 /**
  * A person's edit of lesson `id` of `repo`: its text becomes `text`, made one line; its runs and dates are kept. Answers the repository's lessons after it.
- * @param stateDir the board's state directory
- * @param repo the repository, as `owner/name`
+ * @param stateDirectory the board's state directory
+ * @param repository the repository, as `owner/name`
  * @param edit the lesson's id, and its new text
  * @param edit.id the lesson's id
  * @param edit.text the lesson's new text, as the person typed it
  */
-export function editLesson(stateDir: string, repo: string, edit: { id: string; text: string }): readonly Lesson[] {
+export function editLesson(stateDirectory: string, repository: string, edit: LessonEdit): readonly Lesson[] {
   const { id, text } = edit;
   const line = lessonTextOf(text);
-  return changeLesson({ stateDir, repo, id, change: (lesson) => ({ ...lesson, text: line }) });
+  return changeLesson({ stateDir: stateDirectory, repo: repository, id, change: (lesson) => ({ ...lesson, text: line }) });
 }
-
-/** A change of one lesson: the board, the repository, the lesson, and what it becomes (null drops it). */
-type LessonChange = Readonly<{ stateDir: string; repo: string; id: string; change: (lesson: Lesson) => Lesson | null }>;
-
 /**
  * `repo`'s lessons with lesson `id` changed by `change`, written. Throws a {@link LessonRefusal} when the repository has no such lesson.
  * @param target the board's state directory, the repository, the lesson to change, and what it becomes
@@ -93,45 +80,45 @@ function changeLesson({ stateDir, repo, id, change }: LessonChange): readonly Le
   const found = lessons.find((lesson) => lesson.id === id);
   if (found === undefined) throw new LessonRefusal(`${repo} has no lesson ${id}: it may have expired, or been deleted`);
   const changed = change(found);
-  const next = lessons.flatMap((lesson) => (lesson.id !== id ? [lesson] : changed === null ? [] : [changed]));
+  const next = lessons.flatMap((lesson) => (lesson.id === id ? (changed === null ? [] : [changed]) : [lesson]));
   writeLessons(stateDir, repo, next);
   return next;
 }
 
 /**
  * Write `repo`'s lessons, whole, through a temporary file, so a reader never sees half of one.
- * @param stateDir the board's state directory
- * @param repo the repository, as `owner/name`
+ * @param stateDirectory the board's state directory
+ * @param repository the repository, as `owner/name`
  * @param lessons the lessons the file will hold
  */
-export function writeLessons(stateDir: string, repo: string, lessons: readonly Lesson[]): void {
-  mkdirSync(lessonsDir(stateDir), { recursive: true });
-  const path = lessonsPath(stateDir, repo);
-  const file: LessonsFile = { v: 1, repo, lessons };
+export function writeLessons(stateDirectory: string, repository: string, lessons: readonly Lesson[]): void {
+  mkdirSync(lessonsDirectory(stateDirectory), { recursive: true });
+  const path = lessonsPath(stateDirectory, repository);
+  const file: LessonsFile = { v: 1, repo: repository, lessons };
   writeFileSync(`${path}.tmp`, `${JSON.stringify(file, null, 2)}\n`);
   renameSync(`${path}.tmp`, path);
 }
 
 /**
  * `repo`'s lessons for a change, or a {@link LessonRefusal} naming why its file cannot be read: a person's edit is never written over a file the board cannot read.
- * @param stateDir the board's state directory
- * @param repo the repository, as `owner/name`
+ * @param stateDirectory the board's state directory
+ * @param repository the repository, as `owner/name`
  */
-function readableLessons(stateDir: string, repo: string): readonly Lesson[] {
+function readableLessons(stateDirectory: string, repository: string): readonly Lesson[] {
   try {
-    return readLessons(stateDir, repo);
+    return readLessons(stateDirectory, repository);
   } catch (error) {
-    throw new LessonRefusal(`${repo}'s lessons cannot be changed: ${(error as Error).message}`);
+    throw new LessonRefusal(`${repository}'s lessons cannot be changed: ${(error as Error).message}`);
   }
 }
 
 /**
  * `repo`'s lessons, or none when it has no file yet. Throws naming the file when it is not a lessons file. An unreadable file is an error, never empty, since the retro would otherwise overwrite a person's lessons with none.
- * @param stateDir the board's state directory
- * @param repo the repository, as `owner/name`
+ * @param stateDirectory the board's state directory
+ * @param repository the repository, as `owner/name`
  */
-export function readLessons(stateDir: string, repo: string): readonly Lesson[] {
-  const path = lessonsPath(stateDir, repo);
+export function readLessons(stateDirectory: string, repository: string): readonly Lesson[] {
+  const path = lessonsPath(stateDirectory, repository);
   if (!existsSync(path)) return [];
   const value = parsedLessonsFile(path);
   if (!isLessonsFile(value)) throw new Error(`${path} is not a lessons file`);
@@ -148,7 +135,7 @@ function parsedLessonsFile(path: string): unknown {
 
 /** `text` as a lesson holds it: one line, trimmed. Throws a {@link LessonRefusal} for an empty text or one over {@link LESSON_TEXT_MAX}. PURE. */
 function lessonTextOf(text: string): string {
-  const line = text.replace(/\s+/g, " ").trim();
+  const line = text.replaceAll(/\s+/g, " ").trim();
   if (line === "") throw new LessonRefusal("a lesson needs some text; delete it to drop it");
   if (line.length > LESSON_TEXT_MAX) throw new LessonRefusal(`a lesson is one line of at most ${LESSON_TEXT_MAX} characters, not ${line.length}`);
   return line;
@@ -156,12 +143,12 @@ function lessonTextOf(text: string): string {
 
 /**
  * A person's delete of lesson `id` of `repo`. Answers the repository's lessons after it.
- * @param stateDir the board's state directory
- * @param repo the repository, as `owner/name`
+ * @param stateDirectory the board's state directory
+ * @param repository the repository, as `owner/name`
  * @param id the lesson to drop
  */
-export function deleteLesson(stateDir: string, repo: string, id: string): readonly Lesson[] {
-  return changeLesson({ stateDir, repo, id, change: () => null });
+export function deleteLesson(stateDirectory: string, repository: string, id: string): readonly Lesson[] {
+  return changeLesson({ stateDir: stateDirectory, repo: repository, id, change: () => null });
 }
 
 /**
@@ -174,7 +161,7 @@ export function deleteLesson(stateDir: string, repo: string, id: string): readon
  * @param retro.now the time of the retro
  * @param retro.newId the id of the nth new lesson
  */
-export function mergeLessons(existing: readonly Lesson[], proposals: readonly Proposal[], retro: { now: number; newId: (n: number) => string }): Lesson[] {
+export function mergeLessons(existing: readonly Lesson[], proposals: readonly Proposal[], retro: RetroClock): Lesson[] {
   const { now, newId } = retro;
   const byId = new Map(existing.map((lesson) => [lesson.id, lesson]));
   const added: Lesson[] = [];
@@ -189,7 +176,7 @@ export function mergeLessons(existing: readonly Lesson[], proposals: readonly Pr
 function keptLessons(lessons: readonly Lesson[], now: number): Lesson[] {
   return lessons
     .filter((lesson) => now - lesson.confirmedAt < LESSON_TTL_MS)
-    .sort((a, b) => b.confirmedAt - a.confirmedAt || b.runs.length - a.runs.length)
+    .toSorted((a, b) => b.confirmedAt - a.confirmedAt || b.runs.length - a.runs.length)
     .slice(0, LESSONS_MAX);
 }
 
@@ -210,3 +197,5 @@ function isLesson(value: unknown): value is Lesson {
   return typeof lesson.id === "string" && typeof lesson.text === "string" && Array.isArray(lesson.runs) && lesson.runs.every((run) => typeof run === "string")
     && typeof lesson.since === "number" && typeof lesson.confirmedAt === "number";
 }
+
+export type { Lesson } from "./lessons-store.types.ts";

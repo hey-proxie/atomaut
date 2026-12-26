@@ -25,7 +25,9 @@ const BACKLOG_ROW = Object.freeze({
 const labeled = (label: any, at: any) => ({ event: "labeled", created_at: at, label: { name: label } });
 
 const BACKLOG_TIMELINE = [{ event: "created", created_at: ago(30) }, labeled("backlog", ago(26)), labeled("lane:ceo", ago(26))];
-const reading = (rows: any, timelines: Record<number, any> = { 4122: BACKLOG_TIMELINE }) => unwaitedStockRows({ reader: readerOf(rows, timelines), now: NOW });
+const BACKLOG_TIMELINES: Record<number, any> = { 4122: BACKLOG_TIMELINE };
+const agedTimeline = (hours: any) => ({ 4122: [labeled("backlog", ago(hours))] });
+const reading = (rows: any, timelines: Record<number, any> = BACKLOG_TIMELINES) => unwaitedStockRows({ reader: readerOf(rows, timelines), now: NOW });
 
 /**
  * A reader over `rows`, with `timelines` keyed by row number; a row with no entry throws, so a timeline read nobody expected is loud.
@@ -39,16 +41,16 @@ function readerOf(rows: any, timelines: any) {
     listRows: () => rows,
     timeline: (number: any) => {
       timelineReads.push(number);
-      if (!(number in timelines)) throw new Error(`no timeline for #${number}`);
+      if (!Object.hasOwn(timelines, number)) throw new Error(`no timeline for #${number}`);
       const timeline = timelines[number];
-      if (timeline instanceof Error) throw timeline;
+      if (Error.isError(timeline)) throw timeline;
       return timeline;
     },
   };
 }
 const numbersOf = (stock: any) => (stock.status === "read" ? stock.rows.map((r: any) => r.number) : stock);
 const withBody = (extra: any) => ({ ...BACKLOG_ROW, body: `${BACKLOG_ROW.body}\n${extra}\n` });
-const withLabel = (name: any) => ({ ...BACKLOG_ROW, labels: [...BACKLOG_ROW.labels, { name }] });
+const withAnswerLabel = { ...BACKLOG_ROW, labels: [...BACKLOG_ROW.labels, { name: "answer:ceo" }] };
 
 test("positive control: #4122's shape is NAMED and the number counts it, and the population is not empty", () => {
   const rows = [BACKLOG_ROW];
@@ -64,7 +66,7 @@ test("positive control: #4122's shape is NAMED and the number counts it, and the
 
 test("each of the four waits, added to the same fixture, takes it out of the number", () => {
   const waits = {
-    "an answer:* label": withLabel("answer:ceo"),
+    "an answer:* label": withAnswerLabel,
     "an OPEN blocked-by edge": { ...BACKLOG_ROW, blockedBy: { nodes: [{ number: 4081, state: "OPEN" }] } },
     "a Waiting-for: line": withBody("Waiting-for: closed #4081"),
     "a Waits-on-done-when: line": withBody("Waits-on-done-when: 3778.1"),
@@ -129,26 +131,30 @@ test("#4237: a Waiting-for: sentence inside a code fence is not a line, so that 
 });
 
 test("#4237: Waits-on-done-when: stays counted as a wait beside a sentence", () => {
-  assert.deepEqual(numbersOf(reading([withSentence("Waits-on-done-when: 3778.1")], (PARKED_TIMELINE as any))), []);
+  const stock = reading([withSentence("Waits-on-done-when: 3778.1")], (PARKED_TIMELINE as any));
+  assert.deepEqual(numbersOf(stock), []);
 });
 
 test("a CLOSED edge and a PAST Not-before are waits that ended, so they count as none", () => {
   const closedEdge = { ...BACKLOG_ROW, blockedBy: { nodes: [{ number: 4081, state: "CLOSED" }] } };
   assert.deepEqual(numbersOf(reading([closedEdge])), [4122]);
   for (const past of ["Not-before: 2026-10-01", "Not-before: 2026-10-08", "Not-before: 2026-10-08T17:00:00Z"]) {
-    assert.deepEqual(numbersOf(reading([withBody(past)])), [4122], `${past} has passed at ${new Date(NOW).toISOString()}`);
+    const stock = reading([withBody(past)]);
+    assert.deepEqual(numbersOf(stock), [4122], `${past} has passed at ${new Date(NOW).toISOString()}`);
   }
 });
 
 test("a wait line quoted inside a code fence is an example, not a wait", () => {
-  assert.deepEqual(numbersOf(reading([withBody("```\nWaiting-for: closed #4081\nWaits-on-done-when: 3778.1\n```")])), [4122]);
+  const stock = reading([withBody("```\nWaiting-for: closed #4081\nWaits-on-done-when: 3778.1\n```")]);
+  assert.deepEqual(numbersOf(stock), [4122]);
 });
 
 test("labelled 23 hours before the reading is not counted, 25 hours before is", () => {
-  const at = (hours: any) => ({ 4122: [labeled("backlog", ago(hours))] });
   assert.equal(UNWAITED_AFTER_MS, 24 * HOUR);
-  assert.deepEqual(numbersOf(reading([BACKLOG_ROW], at(23))), []);
-  assert.deepEqual(numbersOf(reading([BACKLOG_ROW], at(25))), [4122]);
+  const twentyThreeHours = reading([BACKLOG_ROW], agedTimeline(23));
+  assert.deepEqual(numbersOf(twentyThreeHours), []);
+  const twentyFiveHours = reading([BACKLOG_ROW], agedTimeline(25));
+  assert.deepEqual(numbersOf(twentyFiveHours), [4122]);
 });
 
 test("a comment added to the fixture does not reset its age, and neither does createdAt", () => {
@@ -161,12 +167,13 @@ test("the age is the NEWEST stock label the row still carries: a row that left p
   const parked = { ...BACKLOG_ROW, labels: [{ name: "parked" }] };
   const timeline = [labeled("parked", ago(100)), labeled("backlog", ago(50)), labeled("parked", ago(2))];
   assert.deepEqual(numbersOf(reading([parked], { 4122: timeline })), [], "returned to parked 2h ago");
-  assert.deepEqual(numbersOf(reading([parked], { 4122: timeline.slice(0, 2) })), [4122], "a backlog label it no longer carries does not age it");
+  const beforeReturn = reading([parked], { 4122: timeline.slice(0, 2) });
+  assert.deepEqual(numbersOf(beforeReturn), [4122], "a backlog label it no longer carries does not age it");
 });
 
 test("only open backlog or parked rows are read: a ready row is not stock, and a waited row never costs a timeline read", () => {
   const ready = { ...BACKLOG_ROW, number: 1, labels: [{ name: "ready" }] };
-  const waited = { ...withLabel("answer:ceo"), number: 2 };
+  const waited = { ...withAnswerLabel, number: 2 };
   const reader = readerOf([ready, waited, BACKLOG_ROW], { 4122: BACKLOG_TIMELINE });
   assert.deepEqual(numbersOf(unwaitedStockRows({ reader, now: NOW })), [4122]);
   assert.deepEqual(reader.timelineReads, [4122]);

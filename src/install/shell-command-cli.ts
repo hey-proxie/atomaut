@@ -5,9 +5,14 @@ import { closeSync, openSync, readSync, realpathSync, writeSync } from "node:fs"
 import { homedir } from "node:os";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
-import { fixShellCommand, type FixDeps } from "./shell-command/shell-command-fix.ts";
-import { judgeShellCommand, readShellCommand, realShellDeps, shellContext, syntaxOk, type CommandCheck, type ShellContext, type ShellDeps } from "./shell-command/shell-command.ts";
-import { hostFilePath, readOrNull, type Env } from "./paths.ts";
+import { fixShellCommand } from "./shell-command/shell-command-fix.ts";
+import type { FixDependencies } from "./shell-command/shell-command-fix.types.ts";
+import { judgeShellCommand, readShellCommand, shellContext, isSyntaxOk } from "./shell-command/shell-command.ts";
+import { realShellDependencies } from "./shell-command/shell-command.ts";
+import type { CommandCheck, ShellContext } from "./shell-command/shell-command.types.ts";
+import { hostFilePath, readOrNull } from "./paths.ts";
+import type { CheckIo, CheckOptions, CheckOutcome, Clock, FixProgress } from "./shell-command-cli.types.ts";
+import type { Environment } from "./paths.types.ts";
 
 const OK = 0;
 const NOT_OK = 1;
@@ -25,7 +30,7 @@ async function checkFromCommandLine(): Promise<number> {
   const { values } = parseArgs({ args: process.argv.slice(2), strict: true, options: { fix: { type: "boolean" }, ask: { type: "boolean" } } });
   const home = homedir();
   const context = shellContext(process.env, home, readOrNull(hostFilePath(process.env, home, readOrNull)));
-  const io: CheckIo = { shell: realShellDeps(process.env, home, context.tool), context, fix: fixDepsFor(context, process.env, () => new Date()), confirm: confirmOnTerminal };
+  const io: CheckIo = { shell: realShellDependencies(process.env, home, context.tool), context, fix: fixDependenciesFor(context, process.env, () => new Date()), confirm: confirmOnTerminal };
   const outcome = await checkCommand({ fix: values.fix === true, ask: values.ask === true }, io);
   console.log(outcomeLines(outcome).join("\n"));
   return outcome.after.ok ? OK : NOT_OK;
@@ -34,39 +39,17 @@ async function checkFromCommandLine(): Promise<number> {
 /**
  * What the fix needs of this machine: the context's folders, the clock, and the person's shell to accept an edited start-up file.
  * @param context this machine's folders, installed tool and org host
- * @param env the environment, whose `SHELL` names the person's shell
+ * @param environment the environment, whose `SHELL` names the person's shell
  * @param now the clock the fix uses
  */
-export const fixDepsFor = (context: ShellContext, env: Env, now: () => Date): FixDeps => ({
-  home: context.home, binDir: context.binDir, tool: context.tool, now, orgHost: context.orgHost, accepts: (file) => syntaxOk(env.SHELL ?? "", file),
+export const fixDependenciesFor = (context: ShellContext, environment: Environment, now: Clock): FixDependencies => ({
+  home: context.home, binDir: context.binDir, tool: context.tool, now, orgHost: context.orgHost, accepts: (file) => isSyntaxOk(environment.SHELL ?? "", file),
 });
-
-export type CheckIo = Readonly<{
-  shell: ShellDeps;
-  context: ShellContext;
-  fix: FixDeps;
-  /** Asks the person; true to go on, false to stop, null when there is nobody to ask. */
-  confirm: () => boolean | null | Promise<boolean | null>;
-}>;
-
-/** What a run found and did. `before` is the row as the shell showed it, `after` the row once the fix was tried (the same row when nothing was fixed). */
-export type CheckOutcome = Readonly<{
-  before: CommandCheck;
-  after: CommandCheck;
-  /** One line for each change made. */
-  fixed: string[];
-  /** Why the fix stopped, or null. */
-  refused: string | null;
-  /** The person was asked and said no. */
-  declined: boolean;
-  /** `--ask` was given and there was nobody to ask, so the fix went ahead without asking. */
-  unasked: boolean;
-}>;
 
 /** Asks on the terminal itself (not stdin, which `curl | bash` has taken). Null when there is no terminal. */
 export function confirmOnTerminal(): boolean | null {
   const tty = openTerminal();
-  return tty === null ? null : askOn(tty);
+  return tty === null ? null : isYesOn(tty);
 }
 
 function openTerminal(): number | null {
@@ -78,7 +61,7 @@ function openTerminal(): number | null {
 }
 
 /** Prompts on the open terminal `tty` and closes it; anything but an answer that starts with `n` is a yes. */
-function askOn(tty: number): boolean {
+function isYesOn(tty: number): boolean {
   try {
     writeSync(tty, PROMPT);
     return !ANSWERED_NO.test(readAnswer(tty));
@@ -101,10 +84,10 @@ const judged = (io: CheckIo): CommandCheck => judgeShellCommand(readShellCommand
  * @param options.ask whether to ask the person before replacing it
  * @param io the shell to read, its context, the fix's dependencies and the way to ask
  */
-export async function checkCommand({ fix, ask }: Readonly<{ fix: boolean; ask: boolean }>, io: CheckIo): Promise<CheckOutcome> {
+export async function checkCommand({ fix, ask }: CheckOptions, io: CheckIo): Promise<CheckOutcome> {
   const before = judged(io);
   const none = { after: before, fixed: [], refused: null, declined: false, unasked: false };
-  if (before.ok || !fix) return { before, ...none };
+  if (!fix || before.ok) return { before, ...none };
   const answer = ask ? await io.confirm() : true;
   if (answer === false) return { before, ...none, declined: true };
   return { before, ...fixUntilOk(io, before), declined: false, unasked: ask && answer === null };
@@ -123,8 +106,6 @@ function fixUntilOk(io: CheckIo, first: CommandCheck): FixProgress {
   }
   return progress;
 }
-
-type FixProgress = Pick<CheckOutcome, "after" | "fixed" | "refused">;
 
 /** One fix of what the shell runs now, added to `progress`; the row is read again through `io` unless the fix was refused. */
 function fixPass(io: CheckIo, progress: FixProgress): FixProgress {
@@ -166,8 +147,8 @@ function rowLines(row: CommandCheck): string[] {
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
   try {
     process.exitCode = await checkFromCommandLine();
-  } catch (cause) {
-    console.error(`command:check: ${(cause as Error).message}`);
+  } catch (error) {
+    console.error(`command:check: ${(error as Error).message}`);
     process.exitCode = REFUSED;
   }
 }

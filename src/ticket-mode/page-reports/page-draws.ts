@@ -8,19 +8,11 @@
  *
  * A REPORT HOLDS VIEWS, NOT DATA. `pageDrawOf` refuses any key outside the shape, so a page name, the kind of view, a time and a flag are all it can carry.
  */
-import { PAGE_NAMES, isPageName, isRecord, otherKeyRefusal, type PageName } from "./page-reports.ts";
-
-/** A page drawn with something on it the tab had not kept (`first-load`), or one drawn after another in the same tab from what the tab kept (`navigation`). */
-export type DrawKind = "first-load" | "navigation";
+import { PAGE_NAMES, isPageName, isRecord, otherKeyRefusal } from "./page-reports.ts";
+import type { DrawKind, PageDraw, StoredDraw } from "./page-draws.types.ts";
 
 /** The longest draw a report states: a page still loading this long after its navigation began reports this. */
 export const DRAW_CAP_MS = 30_000;
-
-/** What one page reports of one load: the time from its navigation's start to the first frame with nothing loading, and whether any frame before it showed a skeleton. */
-export type PageDraw = Readonly<{ page: PageName; kind: DrawKind; ms: number; skeleton: boolean }>;
-
-/** A report as the file keeps it: with `at`, when `ticket:ui` received it, in milliseconds since the epoch. */
-export type StoredDraw = PageDraw & Readonly<{ at: number }>;
 
 const DRAW_KEYS: readonly string[] = ["page", "kind", "ms", "skeleton"];
 const KINDS: readonly unknown[] = ["first-load", "navigation"] satisfies readonly DrawKind[];
@@ -64,5 +56,8 @@ function valueRefusal(json: Readonly<Record<string, unknown>>): string | null {
 
 /** Whether `value` is a whole number from 0 to `most`. PURE. */
 function isWholeUpTo(value: unknown, most: number): boolean {
-  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= most;
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= most;
 }
+
+/** The draw types moved to page-draws.types.ts; re-exported for the held doctor test that imports them. */
+export type { PageDraw, StoredDraw } from "./page-draws.types.ts";

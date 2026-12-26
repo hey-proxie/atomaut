@@ -1,10 +1,5 @@
+import type { CiView } from "./ci-note.types.ts";
 /** Like the rest of `board-view/`, this file is sent to the browser as one script with its relative imports dropped. */
-
-/** The jobs, pushes and weighted minutes of some CI work: macOS minutes counted ten times, Windows two, as GitHub bills. */
-type CiFigures = Readonly<{ pushes: number; jobs: number; weighted: number }>;
-
-/** A run's CI as the card words it: the run's figures and its ticket's, the ticket's budget in weighted minutes (0 for none), and where the ticket stands against it: `over` the budget, or `held` at twice it. */
-export type CiView = Readonly<{ run: CiFigures; ticket: CiFigures; budget: number; state: "ok" | "over" | "held" }>;
 
 /**
  * "1 push", "3 pushes": the word is given the way it ends in the plural, `push` taking `es`.
@@ -20,8 +15,8 @@ const counted = (count: number, word: string, plural = `${word}s`): string => `$
  * @param ci the run's CI as the card words it, or undefined when the board has read none
  */
 export function ciNote(ci: CiView | undefined): string | null {
-  const noPushes = ci === undefined || (ci.run.pushes === 0 && ci.ticket.pushes === 0);
-  if (noPushes) return null;
+  const isNoPushes = ci === undefined || (ci.run.pushes === 0 && ci.ticket.pushes === 0);
+  if (isNoPushes) return null;
   const line = `CI: ${counted(ci.run.pushes, "push", "pushes")}, ${counted(ci.run.jobs, "job")}, ~${ci.run.weighted} min`;
   return `${line}${ci.ticket.weighted === ci.run.weighted ? "" : ` (ticket ~${ci.ticket.weighted} min)`}${budgetWords(ci)}`;
 }

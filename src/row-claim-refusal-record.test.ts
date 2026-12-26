@@ -25,6 +25,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
+import type { ClaimHomeUse } from "./row-claim-refusal-record.types.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "row-claim-refusal-record-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
@@ -52,7 +53,7 @@ const CLAIM = ["claim", "972", "--session=worker-agent-org-972", "--tracker=nope
  * Runs `use` in a home of its own, and removes the home after it.
  * @param use what is asked of the home
  */
-function inClaimHome(use: (home: string) => void): void {
+function inClaimHome(use: ClaimHomeUse): void {
   const { home, close } = openClaimHome();
   try {
     use(home);
@@ -79,7 +80,7 @@ test("a refused claim leaves exactly one claim-refused line, whose reason is the
   inClaimHome((home) => {
     const run = runRowClaim(CLAIM);
     assert.equal(run.status, 1, `a refused claim exits 1: ${run.stderr}`);
-    const printed = run.stdout.split("\n")[0]!;
+    const printed = run.stdout.split("\n", 1)[0]!;
     assert.equal(printed, `${PRINTED_PREFIX}${REFUSAL}`, "the verdict the tool printed is the refusal, unchanged");
     const lines = readFileSync(ledgerUnder(home), "utf8").split("\n").filter((line) => line !== "");
     assert.equal(lines.length, 1, "one refusal, one line");
@@ -111,15 +112,16 @@ test("an unwritable ledger is said on stderr, and the verdict and exit code are 
     mkdirSync(ledgerUnder(home));
     const run = runRowClaim(CLAIM);
     assert.equal(run.status, 1, "the claim's exit code is the refusal's, not the ledger's");
-    assert.equal(run.stdout.split("\n")[0], `${PRINTED_PREFIX}${REFUSAL}`, "the verdict is the refusal, unchanged");
+    assert.equal(run.stdout.split("\n", 1)[0], `${PRINTED_PREFIX}${REFUSAL}`, "the verdict is the refusal, unchanged");
     assert.match(run.stderr, /failure-ledger: NOT RECORDED claim-refused/, "the refused append is said on stderr");
   });
 });
 
 /** A code host every call of which fails, as `gh` does in an outage. */
-const hostDown = () => new Proxy(createFakeCodeHost(), { get: () => () => {
+const outage = () => {
   throw new Error("gh: simulated outage");
-} });
+};
+const hostDown = () => new Proxy(createFakeCodeHost(), { get: () => outage });
 
 test("a decline that cannot read its row says COULD NOT DETERMINE, exits 2, and leaves one claim-refused line", () => {
   inClaimHome((home) => {
@@ -141,7 +143,7 @@ test("a status that cannot be read says COULD NOT DETERMINE, exits 2, and leaves
   inClaimHome((home) => {
     const run = runRowClaim(["check", "972", "--tracker=nope"]);
     assert.equal(run.status, 2, `an unreadable status exits 2: ${run.stdout}`);
-    assert.equal(run.stderr.split("\n")[0], `COULD NOT DETERMINE: ${REFUSAL}`);
+    assert.equal(run.stderr.split("\n", 1)[0], `COULD NOT DETERMINE: ${REFUSAL}`);
     assert.deepEqual(ledgerEntriesUnder(home).map((entry) => [entry.classKey, entry.ref]), [[CLAIM_REFUSED_KIND, REFUSAL]]);
   });
 });

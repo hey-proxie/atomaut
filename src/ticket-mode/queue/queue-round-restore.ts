@@ -3,7 +3,7 @@ import { find, replace, SETTLED, type Entry, type Queue } from "./queue-entries-
 import { isRoundBelow } from "./queue-stacked-step.ts";
 import { logEvent } from "./run-log.ts";
 import { isParked } from "../board-view/pull-status-and-notes.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 
 /**
  * Queues again the step a conflict round held back, once that round has pushed: the stashed step replaces the round's entry, keeping the rounds the board started since.
@@ -20,13 +20,13 @@ const hasPushed = (entry: Entry): boolean => entry.phase === "finished" && !isPa
 
 /**
  * Queue the step a finished round held back again, when the round has pushed. Written only when it changes the queue.
- * @param ctx the pool's context
+ * @param context the pool's context
  * @param key the ticket's key
  */
-export function restoreStep(ctx: PoolContext, key: string): void {
-  const held = ctx.store.get();
-  const restored = restoreAfterRound(held, key, ctx.now());
-  if (restored !== held) ctx.store.set(restored);
+export function restoreStep(context: PoolContext, key: string): void {
+  const held = context.store.get();
+  const restored = restoreAfterRound(held, key, context.now());
+  if (restored !== held) context.store.set(restored);
 }
 
 /**

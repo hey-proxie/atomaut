@@ -5,6 +5,7 @@ import { globSync, readFileSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 import { isFile, LEADING_CD, stripLeadingCd, SUITE_COMMAND, testFileRequirements, type JobCapabilities, unmetRequirements } from "../command-classes-and-declarations.ts";
 import { acceptanceTree, insidePrimary } from "./acceptance-command-runner.ts";
+import type { UnmetRequirement } from "./suite-test-file-population.types.ts";
 
 /**
  * A COMMAND THAT RUNS THE WHOLE SUITE, which the capability gate could not see until 2026-09-09.
@@ -62,7 +63,7 @@ export function runsTheWholeSuite(command: string): boolean {
  * @param command the command line whose scripts are named
  */
 export function suiteScriptsFor(command: string): string[] {
-  return [...new Set([...command.trim().matchAll(SUITE_COMMAND)].map((match) => match[1]))];
+  return [...new Set(command.trim().matchAll(SUITE_COMMAND).map((match) => match[1]))];
 }
 
 const suiteFilesCache: Map<string, string[]> = new Map();
@@ -89,16 +90,26 @@ const NAMED_TEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
  * @param command the command line whose test files are read
  * @param capabilities what this job can satisfy
  */
-export function unmetCommandRequirements(command: string, capabilities: JobCapabilities): { requirement: string; files: string[]; }[] {
+export function unmetCommandRequirements(command: string, capabilities: JobCapabilities): UnmetRequirement[] {
   const byRequirement: Map<string, string[]> = new Map();
-  for (const fileArg of testFilesRunBy(command).filter((arg) => !/[*?[{]/.test(arg) && isFile(arg))) {
-    const text = readFileSync(fileArg, "utf8");
-    unmetRequirements(testFileRequirements(text), capabilities).forEach((req) => {
-      if (!byRequirement.has(req)) byRequirement.set(req, []);
-      (byRequirement.get(req) as string[]).push(fileArg);
-    });
-  }
+  const namedFiles = testFilesRunBy(command).filter((argument) => !/[*?[{]/.test(argument) && isFile(argument));
+  for (const fileArgument of namedFiles) recordUnmetRequirements(byRequirement, fileArgument, capabilities);
   return [...byRequirement].map(([requirement, files]) => ({ requirement, files }));
+}
+
+/**
+ * Adds each requirement the file declares that `capabilities` do not satisfy to `byRequirement`, under the file.
+ * @param byRequirement the files declaring each unmet requirement, updated in place
+ * @param fileArgument the test file that is read
+ * @param capabilities what this job can satisfy
+ */
+function recordUnmetRequirements(byRequirement: Map<string, string[]>, fileArgument: string, capabilities: JobCapabilities): void {
+  const text = readFileSync(fileArgument, "utf8");
+  const requests = unmetRequirements(testFileRequirements(text), capabilities);
+  for (const request of requests) {
+    if (!byRequirement.has(request)) byRequirement.set(request, []);
+    (byRequirement.get(request) as string[]).push(fileArgument);
+  }
 }
 
 /**
@@ -135,7 +146,7 @@ export function testFilesRunBy(command: string): string[] {
  */
 export function namedTestFiles(command: string): string[] {
   const base = leadingCdTarget(command);
-  const files = /\btsx\s+--test\b/.test(command) ? tsxTestFileArgs(command) : otherRunnerTestFiles(command);
+  const files = /\btsx\s+--test\b/.test(command) ? tsxTestFileArguments(command) : otherRunnerTestFiles(command);
   return base === null ? files : files.map((file) => (isAbsolute(file) ? file : resolve(base, file)));
 }
 
@@ -150,13 +161,13 @@ export function namedTestFiles(command: string): string[] {
  *
  * @param command the `tsx --test` command line
  */
-export function tsxTestFileArgs(command: string): string[] {
+export function tsxTestFileArguments(command: string): string[] {
   const withoutTrailingComment = stripLeadingCd(command).replace(/(?:^|\s)#.*$/, "");
   const tokens = withoutTrailingComment.split(/\s+/).filter(Boolean);
   const afterRunner = tokens.slice(tokens.indexOf("--test") + 1);
   return afterRunner
     .filter((token) => !token.startsWith("-"))
-    .map((token) => token.replace(/^['"]|['"]$/g, ""));
+    .map((token) => token.replaceAll(/^['"]|['"]$/g, ""));
 }
 
 /**
@@ -183,7 +194,7 @@ export function leadingCdTarget(command: string): string | null {
 function otherRunnerTestFiles(command: string): string[] {
   const withoutTrailingComment = stripLeadingCd(command).replace(/(?:^|\s)#.*$/, "");
   return withoutTrailingComment.split(/\s+/).filter(Boolean)
-    .map((token) => token.replace(/^--?[\w-]+=/, "").replace(/^['"]|['"]$/g, ""))
+    .map((token) => token.replace(/^--?[\w-]+=/, "").replaceAll(/^['"]|['"]$/g, ""))
     .filter((token) => NAMED_TEST_FILE.test(token));
 }
 
@@ -227,9 +238,9 @@ function unknownSuitePopulation(script: string): Error {
 function suiteScripts(script: string) {
   try {
     return JSON.parse(readFileSync("package.json", "utf8")).scripts;
-  } catch (cause) {
+  } catch (error) {
     throw new Error("acceptance-commands: could not read package.json to find what `pnpm run " + script
-      + "` runs -- refusing to report a whole-suite command as needing nothing.", { cause });
+      + "` runs -- refusing to report a whole-suite command as needing nothing.", { cause: error });
   }
 }
 
@@ -254,8 +265,8 @@ function suiteGlobsOf(scripts: Record<string, unknown> | undefined, name: string
   seen.add(name);
   const script = scripts?.[name];
   if (typeof script !== "string") return [];
-  const own = [...script.matchAll(/"([^"]*\*[^"]*\.test\.ts)"/g)].map((match) => match[1]);
-  const delegated = [...script.matchAll(SCRIPT_DELEGATION)]
-    .flatMap((match) => suiteGlobsOf(scripts, match[1], seen));
+  const own = script.matchAll(/"([^"]*\*[^"]*\.test\.ts)"/g).map((match) => match[1]).toArray();
+  const delegated = script.matchAll(SCRIPT_DELEGATION)
+    .flatMap((match) => suiteGlobsOf(scripts, match[1], seen)).toArray();
   return [...own, ...delegated];
 }

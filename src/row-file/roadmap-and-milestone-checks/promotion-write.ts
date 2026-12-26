@@ -8,40 +8,32 @@ import { fetchLabels as fetchIssueLabels } from "../../row-claim.ts";
 import { CLAIM_LABEL, READY_LABEL } from "../../claims/claim-labels.ts";
 import { BACKLOG_LABEL } from "../../project/project-vocabulary.ts";
 import { defaultRun, sessionFromArgv } from "../issue-body-and-region-checks.ts";
-import { READY_STATUS, fetchIssueBoardStatus, sameLabel } from "../title-kind-and-label-refusals.ts";
+import { READY_STATUS, fetchIssueBoardStatus, isSameLabel } from "../title-kind-and-label-refusals.ts";
 import { ensureLabelsOn, moveTrackerStatus, writeLabelSet } from "./board-writes.ts";
 import { printRefusal } from "./refusal-printing.ts";
-import { promoteGate, type SpecLintAtPromotion } from "./promotion-gate.ts";
+import { promoteGate } from "./promotion-gate.ts";
+import type { LabelReadSeams } from "./promotion-gate.types.ts";
+import type { ActOutcome, ActRefusal, FreshLabels, PromoteAndVerifyDependencies, PromoteDependencies, PromotedRowFacts, PromotionSeams } from "./promotion-write.types.ts";
 
 /** #2111: the one flag that makes this invocation a PROMOTE rather than a FILE. */
 export const PROMOTE_FLAG = "--promote=";
-
-export type ActOutcome = { ok: true; message: string; } | { ok: false; code: number; message: string; };
-
-type PromotionSeams = {
-  run: typeof defaultRun; fetchBoardStatus: typeof fetchIssueBoardStatus;
-  fetchLabels: typeof fetchIssueLabels; moveStatus: typeof moveTrackerStatus;
-  ensureLabels: typeof ensureLabelsOn;
-};
-
-export type PromoteDeps = Partial<PromotionSeams> & { specLint?: SpecLintAtPromotion; };
 
 /**
  * #2111: the CLI's promote path. Exit 1 means REFUSED and nothing was changed; exit 2 means something was
  * written and could not be confirmed -- `createIssue`'s own two codes, meaning the same two things.
  * @param argv the list of string
- * @param [deps]
- * @param deps.run the run
- * @param deps.fetchBoardStatus the fetchBoardStatus
- * @param deps.fetchLabels the fetchLabels
- * @param deps.moveStatus the moveStatus
- * @param deps.ensureLabels the ensureLabels
- * @param deps.specLint the SpecLintAtPromotion
+ * @param [dependencies]
+ * @param dependencies.run the run
+ * @param dependencies.fetchBoardStatus the fetchBoardStatus
+ * @param dependencies.fetchLabels the fetchLabels
+ * @param dependencies.moveStatus the moveStatus
+ * @param dependencies.ensureLabels the ensureLabels
+ * @param dependencies.specLint the SpecLintAtPromotion
  * @returns the process exit code
  */
-export function promoteRow(argv: string[], deps: PromoteDeps = {}): number {
+export function promoteRow(argv: string[], dependencies: PromoteDependencies = {}): number {
   const merged = { run: defaultRun, fetchBoardStatus: fetchIssueBoardStatus, fetchLabels: fetchIssueLabels,
-    moveStatus: moveTrackerStatus, ensureLabels: ensureLabelsOn, ...deps };
+    moveStatus: moveTrackerStatus, ensureLabels: ensureLabelsOn, ...dependencies };
   const stray = promoteArgvRefusal(argv);
   if (stray) return printRefusal(stray);
   const issueNumber = promoteFromArgv(argv);
@@ -97,19 +89,19 @@ export function promoteArgvRefusal(argv: string[]): string | null {
  * need, so exporting this as well would be a second front door onto one act.
  * @param issueNumber the row's issue number
  * @param session the session named by `--session=`, echoed in the success line when there is one
- * @param deps the reads and writes this act injects
- * @param deps.run the `gh` call, the real one unless a test hands it another
- * @param deps.fetchBoardStatus the reader of the row's board Status
- * @param deps.fetchLabels the reader of the row's labels
- * @param deps.moveStatus the Status move, as `moveTrackerStatus` says it
- * @param deps.ensureLabels the label ensurement on the tracker
- * @param [deps.specLint] the spec lint's settings at promotion, when the caller has one
+ * @param dependencies the reads and writes this act injects
+ * @param dependencies.run the `gh` call, the real one unless a test hands it another
+ * @param dependencies.fetchBoardStatus the reader of the row's board Status
+ * @param dependencies.fetchLabels the reader of the row's labels
+ * @param dependencies.moveStatus the Status move, as `moveTrackerStatus` says it
+ * @param dependencies.ensureLabels the label ensurement on the tracker
+ * @param [dependencies.specLint] the spec lint's settings at promotion, when the caller has one
  * @returns
  */
-function promoteAndVerify(issueNumber: number, session: string | null, deps: PromotionSeams & { specLint?: SpecLintAtPromotion; }): ActOutcome {
-  const gate = promoteGate(issueNumber, deps);
+function promoteAndVerify(issueNumber: number, session: string | null, dependencies: PromoteAndVerifyDependencies): ActOutcome {
+  const gate = promoteGate(issueNumber, dependencies);
   if (gate.refusal !== null) return { ok: false, code: 1, message: gate.refusal };
-  return writePromotion(issueNumber, session, deps);
+  return writePromotion(issueNumber, session, dependencies);
 }
 
 /**
@@ -129,21 +121,21 @@ function promoteAndVerify(issueNumber: number, session: string | null, deps: Pro
  * run that lands.
  * @param issueNumber the row's issue number
  * @param session the session named by `--session=`, echoed in the success line when there is one
- * @param deps the reads and writes this act injects
- * @param deps.run the `gh` call, the real one unless a test hands it another
- * @param deps.fetchBoardStatus the reader of the row's board Status
- * @param deps.fetchLabels the reader of the row's labels
- * @param deps.moveStatus the Status move, as `moveTrackerStatus` says it
- * @param deps.ensureLabels the label ensurement on the tracker
+ * @param dependencies the reads and writes this act injects
+ * @param dependencies.run the `gh` call, the real one unless a test hands it another
+ * @param dependencies.fetchBoardStatus the reader of the row's board Status
+ * @param dependencies.fetchLabels the reader of the row's labels
+ * @param dependencies.moveStatus the Status move, as `moveTrackerStatus` says it
+ * @param dependencies.ensureLabels the label ensurement on the tracker
  * @returns
  */
-function writePromotion(issueNumber: number, session: string | null, deps: PromotionSeams): ActOutcome {
-  const { run, moveStatus } = deps;
+function writePromotion(issueNumber: number, session: string | null, dependencies: PromotionSeams): ActOutcome {
+  const { run, moveStatus } = dependencies;
   const statusResult = moveStatus(issueNumber, READY_STATUS, { run });
   if (!statusResult.moved) return refusedStatusMove(issueNumber, statusResult.reason);
-  const failed = writePromotionLabels(issueNumber, deps);
+  const failed = writePromotionLabels(issueNumber, dependencies);
   if (failed) return failed;
-  return verifyPromotion(issueNumber, session, deps);
+  return verifyPromotion(issueNumber, session, dependencies);
 }
 
 function refusedStatusMove(issueNumber: number, reason: string): ActOutcome {
@@ -160,10 +152,10 @@ function refusedStatusMove(issueNumber: number, reason: string): ActOutcome {
  * without confirming the board is the drift it exists to close.
  * @param issueNumber the row's issue number
  * @param session the session named by `--session=`, echoed in the success line when there is one
- * @param deps the reads this read-back injects
- * @param deps.run the `gh` call, the real one unless a test hands it another
- * @param deps.fetchBoardStatus the reader of the row's board Status
- * @param deps.fetchLabels the reader of the row's labels
+ * @param dependencies the reads this read-back injects
+ * @param dependencies.run the `gh` call, the real one unless a test hands it another
+ * @param dependencies.fetchBoardStatus the reader of the row's board Status
+ * @param dependencies.fetchLabels the reader of the row's labels
  * @returns
  */
 function verifyPromotion(issueNumber: number, session: string | null, { run, fetchBoardStatus, fetchLabels }: Pick<PromotionSeams, "run" | "fetchBoardStatus" | "fetchLabels">): ActOutcome {
@@ -195,10 +187,10 @@ function promotionVerdict(issueNumber: number, session: string | null, after: Pa
  * @param after.boardStatus the Status on the board, or `null` when the row is not on it
  * @returns empty when the promotion is confirmed
  */
-export function unverifiedPromotionFields(after: { labels: string[]; boardStatus: string | null; }): string[] {
+export function unverifiedPromotionFields(after: PromotedRowFacts): string[] {
   const missing = [];
-  if (!after.labels.some((label) => sameLabel(label, READY_LABEL))) missing.push(`the \`${READY_LABEL}\` label`);
-  if (after.labels.some((label) => sameLabel(label, BACKLOG_LABEL))) missing.push(backlogStillOnRow());
+  if (after.labels.every((label) => !isSameLabel(label, READY_LABEL))) missing.push(`the \`${READY_LABEL}\` label`);
+  if (after.labels.some((label) => isSameLabel(label, BACKLOG_LABEL))) missing.push(backlogStillOnRow());
   if (after.boardStatus !== READY_STATUS) missing.push(boardStatusMissing(after.boardStatus));
   return missing;
 }
@@ -217,18 +209,18 @@ function boardStatusMissing(boardStatus: string | null): string {
 /**
  * The label half of a promotion: read, decide, and write once. `null` when there is nothing left to report, which is both "written" and "there was nothing to write".
  * @param issueNumber the row's issue number
- * @param deps the reads and writes the label half makes
- * @param deps.run the `gh` call
- * @param deps.fetchLabels the reader of the row's labels
- * @param deps.ensureLabels the label ensurement
+ * @param dependencies the reads and writes the label half makes
+ * @param dependencies.run the `gh` call
+ * @param dependencies.fetchLabels the reader of the row's labels
+ * @param dependencies.ensureLabels the label ensurement
  * @returns the refusal to print, or `null`
  */
-function writePromotionLabels(issueNumber: number, deps: Pick<PromotionSeams, "run" | "fetchLabels" | "ensureLabels">): { ok: false; code: number; message: string; } | null {
-  const fresh = freshLabelsForWrite(issueNumber, deps);
+function writePromotionLabels(issueNumber: number, dependencies: Pick<PromotionSeams, "run" | "fetchLabels" | "ensureLabels">): ActRefusal | null {
+  const fresh = freshLabelsForWrite(issueNumber, dependencies);
   if (fresh.refusal !== null) return { ok: false, code: 2, message: fresh.refusal };
   if (promotionLabelsSettled(fresh.labels)) return null;
   const wanted = labelSetForPromotion(fresh.labels);
-  const written = attempt(() => setPromotedLabels(issueNumber, wanted, deps));
+  const written = attempt(() => setPromotedLabels(issueNumber, wanted, dependencies));
   return written.ok ? null : { ok: false, code: 2, message: failedLabelWrite(issueNumber, written.error) };
 }
 
@@ -239,7 +231,7 @@ function writePromotionLabels(issueNumber: number, deps: Pick<PromotionSeams, "r
  * @returns true when there is nothing to write
  */
 export function promotionLabelsSettled(labels: string[]) {
-  return labels.some((label) => sameLabel(label, READY_LABEL)) && !labels.some((label) => sameLabel(label, BACKLOG_LABEL));
+  return labels.some((label) => isSameLabel(label, READY_LABEL)) && labels.every((label) => !isSameLabel(label, BACKLOG_LABEL));
 }
 
 /**
@@ -279,7 +271,7 @@ export function promotionLabelsSettled(labels: string[]) {
  * @returns the whole list the row must carry after it: `ready` in, `backlog` out, all else kept
  */
 export function labelSetForPromotion(labels: string[]): string[] {
-  const kept = labels.filter((label) => !sameLabel(label, BACKLOG_LABEL) && !sameLabel(label, READY_LABEL));
+  const kept = labels.filter((label) => !isSameLabel(label, BACKLOG_LABEL) && !isSameLabel(label, READY_LABEL));
   return [READY_LABEL, ...kept];
 }
 
@@ -287,9 +279,9 @@ export function labelSetForPromotion(labels: string[]): string[] {
  * Ensures the label exists before the set write, because it is not known whether this endpoint mints a missing name, and that is not a question to answer live.
  * @param issueNumber the row's issue number
  * @param wanted the whole label list the row must carry
- * @param deps the seams the label half got
- * @param deps.run the `gh` call
- * @param deps.ensureLabels the label ensurement
+ * @param dependencies the seams the label half got
+ * @param dependencies.run the `gh` call
+ * @param dependencies.ensureLabels the label ensurement
  */
 function setPromotedLabels(issueNumber: number, wanted: string[], { run, ensureLabels }: Parameters<typeof writePromotionLabels>[1]): void {
   ensureLabels([READY_LABEL], { run });
@@ -311,11 +303,11 @@ function failedLabelWrite(issueNumber: number, error: unknown): string {
  * Reads the labels again immediately before the set write, and asks the claim question a second time. A set write carries every label the row holds, so it must be computed from the newest read: a claim landing in between, written over by a set from an older read, would erase the claim's own labels.
  * The refusals carry code 2, not 1, because the Status is already Ready by the time this is asked, so something has been written.
  * @param issueNumber the row's issue number
- * @param deps the label reader
- * @param deps.fetchLabels the reader of the row's labels
+ * @param dependencies the label reader
+ * @param dependencies.fetchLabels the reader of the row's labels
  * @returns the labels to write from, or the refusal
  */
-function freshLabelsForWrite(issueNumber: number, { fetchLabels }: { fetchLabels: typeof fetchIssueLabels; }): { refusal: string; } | { refusal: null; labels: string[]; } {
+function freshLabelsForWrite(issueNumber: number, { fetchLabels }: LabelReadSeams): FreshLabels {
   const read = attempt(() => fetchLabels(issueNumber).labels);
   if (!read.ok) return { refusal: unreadLabelsRefusal(issueNumber, read.error) };
   if (read.value.includes(CLAIM_LABEL)) return { refusal: claimedBetweenReads(issueNumber) };

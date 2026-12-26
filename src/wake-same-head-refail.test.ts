@@ -9,7 +9,8 @@ import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { standInForFile, type StandIn } from "./lib/stand-in-programs.test.support.ts";
+import { standInForFile } from "./lib/stand-in-programs.test.support.ts";
+import type { StandIn } from "./lib/stand-in-programs.test.support.types.ts";
 import type { CiFailure } from "./ci/ci-failure-class.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "wake-same-head-refail-"));
@@ -33,7 +34,7 @@ const AGAIN = { ...FIRST, causeKey: `${FIRST.causeKey}/refail-1`, prompt: "PR 77
 const ASSERTION = "AssertionError [ERR_ASSERTION]: expected 'quiet', got 'backlog'";
 const FACTS: CiFailure = { errorLines: ["ok 1 - the backoff", "# API rate limit exceeded", "not ok 2 - A REAL TICK OVER A QUIET QUEUE", `  ${ASSERTION}`],
   redOnMain: false, redOnOtherPrs: false, readsOutsideRepository: false, rateLimitOrRunnerLost: false, rerunAlready: true };
-const classify = (failure: CiFailure, deps: Parameters<typeof classifyCiFailure>[1]) => classifyCiFailure(failure, deps);
+const classify = (failure: CiFailure, dependencies: Parameters<typeof classifyCiFailure>[1]) => classifyCiFailure(failure, dependencies);
 const enrich = (orders: typeof FIRST[], facts: CiFailure | null = FACTS) =>
   withCiFailureClass(orders, { host: {}, ledgerPath: "/nonexistent/ledger", read: () => facts, classify });
 
@@ -61,7 +62,7 @@ test("a re-fail beyond the per-tick classification cap still carries the failing
   const beyond = { ...FIRST, causeKey: "worker-7/pr-checks-failing/pr-200/abcdef20", prompt: "PR 200 has FAILING checks." };
   const refail = { ...AGAIN, causeKey: "worker-7/pr-checks-failing/pr-201/abcdef21/refail-1", prompt: "PR 201 FAILED AGAIN at this same head." };
   const classified: string[] = [];
-  const counting = (failure: CiFailure, deps: Parameters<typeof classifyCiFailure>[1]) => { classified.push(deps.id ?? ""); return classifyCiFailure(failure, deps); };
+  const counting = (failure: CiFailure, dependencies: Parameters<typeof classifyCiFailure>[1]) => { classified.push(dependencies.id ?? ""); return classifyCiFailure(failure, dependencies); };
   const out = await withCiFailureClass([...plain, beyond, refail], { host: {}, ledgerPath: "/nonexistent/ledger", read: () => FACTS, classify: counting });
   assert.equal(classified.length, ENRICH_AHEAD, "POSITIVE CONTROL: only the first ENRICH_AHEAD orders were classified, a first failure past the cap is not");
   assert.ok(!classified.includes(refail.causeKey), "the re-fail past the cap was read, not classified");

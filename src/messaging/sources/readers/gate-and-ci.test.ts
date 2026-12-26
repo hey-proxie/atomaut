@@ -5,20 +5,39 @@ import { describe, test } from "node:test";
 import { COMPLETION_FILE, writeCompletion } from "../../../lib/tick-completion.ts";
 import { ciPermissionEvents, observeIncidents } from "../incidents.ts";
 import { readLastTick, readGateUnit, readCiRuns, SYSTEMD_PROPERTIES } from "../readers.ts";
+import type { AskOptions, CiNote } from "./gate-and-ci.types.ts";
 import { REPO, MINUTE, NOW, iso, freshDirectory, fakeGithub, failingGithub, CI_RUNS, jobsPath, annotationsPath, DOWN, trunkRun, systemdShow, seconds, observeHost, healthy, readersFor } from "./readers-fixture.test.support.ts";
 
+/** A failed `deploy` run, numbered `id`, last updated the given number of minutes before now. */
+const failedRun = (id: number) => ({ ...trunkRun({ id, name: "deploy", conclusion: "failure", updated_at: iso(NOW - id * MINUTE) }) });
+
+/**
+ * The GitHub answers for a list of runs: the list, each run's jobs, and the annotations of the failed job.
+ * @param runs the runs listed
+ * @param message the annotation the failed job carries
+ */
+const routes = (runs: ReturnType<typeof trunkRun>[], message: string = "Error: Resource not accessible by integration") => ({
+  [CI_RUNS]: { workflow_runs: runs },
+  ...Object.fromEntries(runs.map((run) => [jobsPath(run.id), { jobs: [{ id: 5001, conclusion: "success" }, { id: 5002, conclusion: "failure" }] }])),
+  [annotationsPath(5002)]: [{ message, annotation_level: "failure" }],
+});
+
+/**
+ * How many permission incidents a failed run with one annotation raises.
+ * @param message the annotation the failed job carries
+ */
+async function permissionEventsRaisedBy(message: string) {
+  const answers = routes([failedRun(3)], message);
+  const runs = await readCiRuns({ github: fakeGithub(answers), repo: REPO, stateDir: freshDirectory() });
+  return ciPermissionEvents(runs, NOW).filter((event) => event.resolved === false).length;
+}
+
 describe("readCiRuns", () => {
-  const failedRun = (id: number, name: string) => ({ ...trunkRun({ id, name, conclusion: "failure", updated_at: iso(NOW - id * MINUTE) }) });
-  const routes = (runs: ReturnType<typeof trunkRun>[], message: string = "Error: Resource not accessible by integration") => ({
-    [CI_RUNS]: { workflow_runs: runs },
-    ...Object.fromEntries(runs.map((run) => [jobsPath(run.id), { jobs: [{ id: 5001, conclusion: "success" }, { id: 5002, conclusion: "failure" }] }])),
-    [annotationsPath(5002)]: [{ message, annotation_level: "failure" }],
-  });
 
   test("gives every completed run its annotations, read only for a FAILED run and only from its FAILED jobs", async () => {
-    const github = fakeGithub(routes([failedRun(3, "deploy"), trunkRun({ id: 2, name: "auto-arm" })]));
+    const github = fakeGithub(routes([failedRun(3), trunkRun({ id: 2, name: "auto-arm" })]));
     const runs = await readCiRuns({ github, repo: REPO, stateDir: freshDirectory() });
-    assert.deepEqual(runs.map((run) => run.annotations.map((note: { message: string; }) => note.message)), [["Error: Resource not accessible by integration"], []]);
+    assert.deepEqual(runs.map((run) => run.annotations.map((note: CiNote) => note.message)), [["Error: Resource not accessible by integration"], []]);
     assert.deepEqual(github.calls.map((path) => path.replace(/^repos\/example\/project\//, "")), [
       "actions/runs?status=completed&per_page=20", "actions/runs/3/jobs?per_page=100", "check-runs/5002/annotations?per_page=100",
     ]);
@@ -26,53 +45,64 @@ describe("readCiRuns", () => {
 
   test("through the source: a permission annotation is one incident:ci-permission event, and the same run with a different annotation is none", async () => {
     const cases: [string, number][] = [["Error: Resource not accessible by integration", 1], ["Error: process exited with code 1", 0]];
-    for (const [message, expected] of cases) {
-      const runs = await readCiRuns({ github: fakeGithub(routes([failedRun(3, "deploy")], message)), repo: REPO, stateDir: freshDirectory() });
-      assert.equal(ciPermissionEvents(runs, NOW).filter((event) => event.resolved === false).length, expected, message);
-    }
+    for (const [message, expected] of cases) assert.equal(await permissionEventsRaisedBy(message), expected, message);
   });
 
   test("a completed run's annotations are read ONCE: the second pass costs the list and nothing else", async () => {
-    const stateDir = freshDirectory();
-    await readCiRuns({ github: fakeGithub(routes([failedRun(3, "deploy")])), repo: REPO, stateDir });
-    const second = fakeGithub(routes([failedRun(3, "deploy")]));
-    const runs = await readCiRuns({ github: second, repo: REPO, stateDir });
+    const stateDirectory = freshDirectory();
+    const first = fakeGithub(routes([failedRun(3)]));
+    await readCiRuns({ github: first, repo: REPO, stateDir: stateDirectory });
+    const second = fakeGithub(routes([failedRun(3)]));
+    const runs = await readCiRuns({ github: second, repo: REPO, stateDir: stateDirectory });
     assert.equal(second.calls.length, 1);
     assert.equal(runs[0].annotations.length, 1, "the kept annotations are still handed to the source");
   });
 
   test("a backlog of failed runs is read six at a time, and a run not yet read THROWS rather than reading as clean", async () => {
-    const stateDir = freshDirectory();
-    const failures = Array.from({ length: 8 }, (_, index) => failedRun(10 + index, "deploy"));
-    await assert.rejects(readCiRuns({ github: fakeGithub(routes(failures)), repo: REPO, stateDir }), /2 failed run\(s\) have no annotations read yet/);
-    const next = fakeGithub(routes(failures));
-    const runs = await readCiRuns({ github: next, repo: REPO, stateDir });
+    const stateDirectory = freshDirectory();
+    const failures = Array.from({ length: 8 }, (_, index) => failedRun(10 + index));
+    const backlog = routes(failures);
+    await assert.rejects(readCiRuns({ github: fakeGithub(backlog), repo: REPO, stateDir: stateDirectory }), /2 failed run\(s\) have no annotations read yet/);
+    const next = fakeGithub(backlog);
+    const runs = await readCiRuns({ github: next, repo: REPO, stateDir: stateDirectory });
     assert.equal(runs.length, 8);
     assert.equal(next.calls.filter((path) => /\/jobs/.test(path)).length, 2, "the six already read are not read again");
   });
 
   test("a failing list or jobs call throws", async () => {
     await assert.rejects(readCiRuns({ github: failingGithub(), repo: REPO, stateDir: freshDirectory() }), /502/);
-    await assert.rejects(readCiRuns({ github: fakeGithub({ ...routes([failedRun(3, "deploy")]), [jobsPath(3)]: DOWN }), repo: REPO, stateDir: freshDirectory() }), /502/);
+    const jobsDown = { ...routes([failedRun(3)]), [jobsPath(3)]: DOWN };
+    await assert.rejects(readCiRuns({ github: fakeGithub(jobsDown), repo: REPO, stateDir: freshDirectory() }), /502/);
   });
 });
+
+/**
+ * A completion record that holds the given text, whatever it is; returns its path.
+ * @param content the text the record file holds
+ */
+function recordHolding(content: string) {
+  const path = recordIn(null);
+  writeFileSync(path, content);
+  return path;
+}
+
+/**
+ * A completion record at the given time (and exit code), in a folder of its own; returns its path.
+ * @param at the time the record holds, or null for none
+ * @param exit the exit code the record holds
+ */
+function recordIn(at: number | null, exit = 0) {
+  const path = join(freshDirectory(), COMPLETION_FILE);
+  if (at !== null) writeCompletion(path, { at, exit });
+  return path;
+}
 
 describe("readGateUnit", () => {
   const RAN = 1790950909;
   const COMPLETED = (RAN - 120) * 1000;
-  const recordIn = (at: number | null, exit = 0) => {
-    const path = join(freshDirectory(), COMPLETION_FILE);
-    if (at !== null) writeCompletion(path, { at, exit });
-    return path;
-  };
-  const recordHolding = (content: string) => {
-    const path = recordIn(null);
-    writeFileSync(path, content);
-    return path;
-  };
-  const ask = (text: string | Error, { unit = "example-work-tick.service", recordPath = recordIn(COMPLETED) } = {}) => {
+  const ask = (text: string | Error, { recordPath = recordIn(COMPLETED) }: AskOptions = {}) => {
     const calls: string[][] = ([]);
-    const read = readGateUnit({ unit, recordPath, systemctl: async (argv) => { calls.push(argv); if (text instanceof Error) throw text; return text; } });
+    const read = readGateUnit({ unit: "example-work-tick.service", recordPath, systemctl: async (argv) => { calls.push(argv); if (Error.isError(text)) throw text; return text; } });
     return { read, calls };
   };
 
@@ -89,7 +119,8 @@ describe("readGateUnit", () => {
 
   test("the record's time is what a tick that exited ATTENTION left, so the organisation waiting is not the gate crashing", async () => {
     const { read } = ask(systemdShow({ ActiveState: "inactive", StateChangeTimestamp: `@${RAN}`, InactiveEnterTimestamp: `@${RAN}` }), { recordPath: recordIn(COMPLETED, 1) });
-    assert.equal((await read).lastRecordAt, COMPLETED);
+    const reading = await read;
+    assert.equal(reading.lastRecordAt, COMPLETED);
   });
 
   test("a failing systemctl, a unit it knows no run of, no unit name and unparseable output all throw", async () => {
@@ -121,7 +152,8 @@ describe("readGateUnit", () => {
     const unitText = systemdShow({ ActiveState: "inactive", StateChangeTimestamp: seconds(NOW - MINUTE), InactiveEnterTimestamp: seconds(NOW - MINUTE) });
     const { readers } = readersFor({ github: healthy(), unitText, completedAt: NOW - 2 * 60 * MINUTE });
     const { events } = await observeIncidents({ now: () => NOW, readers, log: () => {} });
-    const [down] = events.filter((event) => event.key === "incident:gate-crash");
+    const down = events.find((event) => event.key === "incident:gate-crash");
+    assert.ok(down, "the gate-crash event is sent");
     assert.equal(down.resolved, false);
     assert.match(String(down.text), /last tick that COMPLETED was at 2026-10-02T10:00:00\.000Z \(2h 00m ago\), and ticks are still starting/);
   });
@@ -129,7 +161,7 @@ describe("readGateUnit", () => {
   test("through the source: no record at all is cannot-ask for that kind and NO event, not an all-clear", async () => {
     const lines = ([]);
     const { readers } = readersFor({ github: healthy(), completedAt: null });
-    const { events, cannotAsk } = await observeIncidents({ now: () => NOW, readers, log: (line) => lines.push(line) });
+    const { events, cannotAsk } = await observeIncidents({ now: () => NOW, readers, log: (line) => { lines.push(line); } });
     assert.equal(events.filter((event) => event.key === "incident:gate-crash").length, 0);
     assert.deepEqual(cannotAsk.map(({ source }) => source), ["incident:gate-crash"]);
     assert.match(cannotAsk[0].reason, /no work-tick completion record/);

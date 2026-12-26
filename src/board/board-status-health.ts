@@ -1,11 +1,7 @@
 /**
  * Pure: no `gh`, no network and no `execFileSync`, because a token requirement here would reach every test that imports this file.
  */
-
-/**
- * A board item, typed to what the PRODUCER actually emits rather than to what this file finds convenient. `tsc` caught the narrower version: `board-snapshot.ts` can return `number: null` and `state: null` for a draft item, and a type here that forbade them would have made the two modules' `BoardItem`s structurally incompatible -- two copies of one type, disagreeing. The nulls are real and the classifier already handles them: a row with no state is an offender in neither direction, which is what the third clause of the test asserts.
- */
-export type BoardItem = { number: number | null, state: string | null, status: string | null };
+import type { BoardItem, StatusContradictionOptions, StatusContradictions, VocabularyDriftOptions, VocabularyDriftReading } from "./board-status-health.types.ts";
 
 /**
  * #1996: THE RESTING STATUS, NAMED ONCE.
@@ -56,7 +52,7 @@ export const WRITTEN_STATUSES = Object.freeze([
  * @param vocabulary.written the readonly list of string
  * @returns the written names the board cannot accept, in `written` order
  */
-export function vocabularyDrift(offered: string[], { written = WRITTEN_STATUSES }: { written?: readonly string[]; } = {}): { missing: string[]; } {
+export function vocabularyDrift(offered: string[], { written = WRITTEN_STATUSES }: VocabularyDriftOptions = {}): VocabularyDriftReading {
   if (!Array.isArray(offered)) {
     throw new TypeError("board-status-health: vocabularyDrift needs the live option names as an array -- "
       + `got ${offered === null ? "null" : typeof offered}. A read that failed is not a board that drifted (#1996).`);
@@ -88,7 +84,7 @@ export function vocabularyDrift(offered: string[], { written = WRITTEN_STATUSES 
  * @param vocabulary.live the list of string
  * @returns
  */
-export function statusContradictions(items: BoardItem[], { done = RESTING_STATUS, live = undefined }: { done?: string; live?: string[]; } = {}): { closedButLive: BoardItem[]; openButDone: BoardItem[]; closedUnboarded: BoardItem[]; } {
+export function statusContradictions(items: BoardItem[], { done = RESTING_STATUS, live = undefined }: StatusContradictionOptions = {}): StatusContradictions {
   const closedButLive = items.filter((i) =>
     i.state === "CLOSED" && i.status !== null && i.status !== done
     && (live === undefined || live.includes(i.status)));
@@ -113,7 +109,7 @@ export function statusCensus(items: BoardItem[]): string {
     const key = `${item.status ?? "(none)"} / ${item.state}`;
     byPair.set(key, (byPair.get(key) ?? 0) + 1);
   }
-  const rows = [...byPair].sort((a, b) => b[1] - a[1])
+  const rows = [...byPair].toSorted((a, b) => b[1] - a[1])
     .map(([k, n]) => `  ${String(n).padStart(4)}  ${k}`);
   return `board census: ${items.length} item(s) examined\n${rows.join("\n")}`;
 }

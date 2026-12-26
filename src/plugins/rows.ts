@@ -1,14 +1,14 @@
 // @ts-check
 import { providersOfText } from "../ticket-mode/providers/providers.ts";
 import { loadedCodeHost, hostFileTextForRows, PluginActivationRefusal, registerRowsReadHelpers } from "./code-host-slot.ts";
-import type { CodeHostRows, RowsRun } from "./contracts/code-host-rows.ts";
+import type { RowsRun } from "./contracts/code-host-rows.ts";
+import type { CodeHostRows } from "./contracts/code-host-rows.types.ts";
 import { defaultCatalog } from "./registry.ts";
 import { rowsReadHelpers } from "./rows-light-helpers.ts";
+import type { RowOperation, OperationCall } from "./rows.types.ts";
 
 registerRowsReadHelpers(rowsReadHelpers);
 
-/** The members of the rows that are operations, and not values. */
-type RowOperation = { [Name in keyof CodeHostRows]: CodeHostRows[Name] extends (...args: never[]) => unknown ? Name : never }[keyof CodeHostRows];
 
 /**
  * {@link delegate} for several operations at once: the object a file destructures its exports from.
@@ -24,9 +24,9 @@ export function delegates<Name extends RowOperation>(...names: readonly Name[]):
  * made before any caller of it runs.
  */
 export function delegate<Name extends RowOperation>(name: Name): CodeHostRows[Name] {
-  const call = (...args: unknown[]): unknown => {
+  const call = (...commandArguments: unknown[]): unknown => {
     const operations = rows();
-    return (operations[name] as (...given: unknown[]) => unknown).apply(operations, args);
+    return (operations[name] as OperationCall).apply(operations, commandArguments);
   };
   return call as CodeHostRows[Name];
 }
@@ -52,13 +52,13 @@ function codeHostNamed(): string {
  */
 export function trimmedRunOrOwn(run?: RowsRun): RowsRun {
   const given = runOrOwn(run);
-  return (args) => given(args).trim();
+  return (commandArguments) => given(commandArguments).trim();
 }
 
 /**
- * `run`, or the code host's own runner when the caller hands none. For a moved caller that passes a runner on to a verdict that has not moved yet and so needs one (`authorshipVerdict`, `crossRepoRedVerdict`,
+ * `run`, or the code host's own runner when the caller hands none. For a moved caller that passes a runner on to a verdict that has not moved yet and so needs one (`authorshipVerdict`, `crossRepositoryRedVerdict`,
  * `deliberateRefusalVerdict`): the code host's `ownRun` is TRANSITIONAL, and goes with the last of them (A11-160). It asks the code host when it is CALLED, not when it is made.
  */
 export function runOrOwn(run?: RowsRun): RowsRun {
-  return run ?? ((args) => rows().ownRun(args));
+  return run ?? ((commandArguments) => rows().ownRun(commandArguments));
 }

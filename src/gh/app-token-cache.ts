@@ -3,16 +3,17 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import type { TokenRefreshRequest } from "./app-token-cache.types.ts";
 
 /** A token with less than this left is replaced: the minter's own margin (`REFRESH_MARGIN_SECONDS` there). */
 export const REFRESH_MARGIN_SECONDS = 300;
 
 /**
  * The cache path for a role: beside the other roles', one file each, so a role's refresh never races another's.
- * @param cacheDir the directory the minter writes the role files into
+ * @param cacheDirectory the directory the minter writes the role files into
  * @param role the role whose token file this is
  */
-export const tokenPath = (cacheDir: string, role: string): string => join(cacheDir, `${role}.token`);
+export const tokenPath = (cacheDirectory: string, role: string): string => join(cacheDirectory, `${role}.token`);
 
 /**
  * Is the role's cached token missing, or with no more than `marginSeconds` left at `now` (epoch seconds)? The cache file is read here with the rest of the cache, so no other module reads it
@@ -23,14 +24,14 @@ export const tokenPath = (cacheDir: string, role: string): string => join(cacheD
  * @param request.now the time now, in epoch seconds
  * @param request.marginSeconds how many seconds must remain for a token to be kept
  */
-export function tokenNeedsRefresh({ cacheDir, role, now, marginSeconds = REFRESH_MARGIN_SECONDS }: { cacheDir: string; role: string; now: number; marginSeconds?: number }): boolean {
+export function isTokenRefreshNeeded({ cacheDir, role, now, marginSeconds = REFRESH_MARGIN_SECONDS }: TokenRefreshRequest): boolean {
   const expiresAt = cachedExpiry(cacheDir, role);
   return expiresAt === null || expiresAt - now <= marginSeconds;
 }
 
-function cachedExpiry(cacheDir: string, role: string): number | null {
+function cachedExpiry(cacheDirectory: string, role: string): number | null {
   try {
-    return expiryOf(readFileSync(tokenPath(cacheDir, role), "utf8"));
+    return expiryOf(readFileSync(tokenPath(cacheDirectory, role), "utf8"));
   } catch {
     return null;
   }

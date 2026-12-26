@@ -3,9 +3,9 @@
  * and it changes only as keys of the host file.
  */
 import type { Change, PluginsAnswer, SettingsView } from "../api/types.ts";
-import { notChecked, type Status, type Tone } from "./plugins-model.ts";
-
-export type ClaudePlugin = PluginsAnswer["claude"]["plugins"][number];
+import { notChecked } from "./plugins-model.ts";
+import type { ClaudePlugin, HealthLine, InstallRecord, Need, SkillChoice } from "./claude-model.types.ts";
+import type { Status } from "./plugins-model.types.ts";
 
 /**
  * The health of a Claude plugin in one word, the way a card's header says it.
@@ -19,9 +19,6 @@ export function claudeStatusOf(plugin: ClaudePlugin, instance: string | null): S
   return { tone: "ok", text: "Loads" };
 }
 
-/** One line of a Claude plugin's health: what is found, how it reads, and, when a fix is to be run, the sentence that names it. */
-export type HealthLine = Readonly<{ tone: Tone; text: string; fix: string | null }>;
-
 const installWords = (plugin: ClaudePlugin): string => plugin.installs.map((install) => (install.scope === "user" ? "user scope" : `project ${install.projectPath ?? ""}`.trim())).join(", ");
 
 /**
@@ -30,7 +27,7 @@ const installWords = (plugin: ClaudePlugin): string => plugin.installs.map((inst
  * @param instance the instance the answer came from, or null for this machine
  * @param record whether Claude Code's install record can be read
  */
-export function healthLinesOf(plugin: ClaudePlugin, instance: string | null, record: Readonly<{ readable: boolean }>): HealthLine[] {
+export function healthLinesOf(plugin: ClaudePlugin, instance: string | null, record: InstallRecord): HealthLine[] {
   if (instance !== null) return [{ tone: "unknown", text: `${notChecked(instance)} Whether the plugin loads is unknown.`, fix: null }];
   if (plugin.loads === null) {
     const why = record.readable ? "Whether the plugin loads cannot be told from Claude Code's install record." : "Claude Code's install record cannot be read, so whether the plugin loads is unknown.";
@@ -41,9 +38,6 @@ export function healthLinesOf(plugin: ClaudePlugin, instance: string | null, rec
     : { tone: "warn", text: "Workers do not get this plugin.", fix: plugin.why };
   return [loads, ...plugin.rows.map((row): HealthLine => ({ tone: "warn", text: row.why, fix: null }))];
 }
-
-/** A need of a Claude plugin's contract, and whether this machine meets it. */
-export type Need = Readonly<{ label: string; value: string; tone: Tone; text: string }>;
 
 /**
  * The connectors and commands the plugin's contract needs from this machine, each with its state from the contract's mismatch rows.
@@ -104,10 +98,10 @@ export function heldText(view: SettingsView | null, key: string): string | null 
  * @param options.plugin the Claude plugin the skill comes from
  * @param options.skill the skill the job should use
  */
-export function skillChange(job: SkillJob, text: string | null, { plugin, skill }: { plugin: ClaudePlugin; skill: string }): Change {
+export function skillChange(job: SkillJob, text: string | null, { plugin, skill }: SkillChoice): Change {
   if (job.point === "prReview") return { key: job.key, value: skill };
   const current = chosenSkill(job, text, plugin);
-  return { key: job.key, value: current === null || text === null ? skill : text.replaceAll(current, skill) };
+  return { key: job.key, value: current === null || text === null ? skill : text.replaceAll(current, () => skill) };
 }
 
 /**

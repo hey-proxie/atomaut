@@ -2,17 +2,17 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { appendOutcome, type OutcomeRecord, outcomeRecordOf, outcomesPath } from "../outcomes/outcome-record.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { appendOutcome, outcomeRecordOf, outcomesPath } from "../outcomes/outcome-record.ts";
+import type { OutcomeRecord } from "../outcomes/index.types.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import { kindOf, suggestionOf, suggestionView } from "./suggest-model.ts";
+import type { RunCounts, RunOf } from "./suggest-model.types.ts";
 
 const AT = Date.UTC(2026, 10, 14, 12);
 const DEPS = { repo: "agent-org", labels: ["dependency-update"] };
 const APPROVED = ["convinced"];
 const SENT_BACK = ["not-convinced", "convinced"];
-
-type RunOf = Readonly<{ pullNumber: number; model: string; effort: string; verdicts: readonly string[]; repos?: readonly string[]; labels?: readonly string[] }>;
 
 /**
  * `passed` runs approved at their first review and `failed` runs sent back by it, on `model`/`effort`, numbered from `from`.
@@ -23,7 +23,7 @@ type RunOf = Readonly<{ pullNumber: number; model: string; effort: string; verdi
  * @param options.failed how many runs are sent back at their first review
  * @param options.from the number of the first run's pull request
  */
-function runs(model: string, effort: string, { passed, failed, from = 0, ...extra }: Readonly<{ passed: number; failed: number; from?: number } & Partial<RunOf>>): OutcomeRecord[] {
+function runs(model: string, effort: string, { passed, failed, from = 0, ...extra }: Readonly<RunCounts & Partial<RunOf>>): OutcomeRecord[] {
   return Array.from({ length: passed + failed }, (_, at) => runOf({ pullNumber: from + at, model, effort, verdicts: at < passed ? APPROVED : SENT_BACK, ...extra }));
 }
 
@@ -101,34 +101,35 @@ test("a ticket's repository is its project's, else its description's Repository 
   assert.deepEqual(kindOf(ticket({ labels: [{ name: "dependency-update", group: null }] }), clones).labels, ["dependency-update"]);
 });
 
-const fullTicket = (key: string, labels: readonly string[]): Ticket => ({
-  key, title: key, description: "**Repository:** agent-org", url: "", branch: "", status: "Todo", statusOrder: 0, team: "A11", project: null, priority: 0, parent: null,
+const fullTicket = (labels: readonly string[]): Ticket => ({
+  key: "A11-9", title: "A11-9", description: "**Repository:** agent-org", url: "", branch: "", status: "Todo", statusOrder: 0, team: "A11", project: null, priority: 0, parent: null,
   labels: labels.map((name) => ({ name, group: null })),
 });
 
 test("the route's answer reads the outcome log in the state dir, and an unreadable log is an error, not no suggestion", () => {
-  const stateDir = tmpDir("suggest-");
-  for (const record of runs("sonnet", "medium", { passed: 2, failed: 0 })) appendOutcome(outcomesPath(stateDir), record);
-  const input = { stateDir, clones: ["agent-org"], minSample: 2 };
-  assert.equal(suggestionView({ ...input, tickets: [fullTicket("A11-9", ["dependency-update"])] }).suggestion?.reason, "100% first-pass, n=2, on dependency-update tickets in agent-org");
+  const stateDirectory = temporaryDirectory("suggest-");
+  const records = runs("sonnet", "medium", { passed: 2, failed: 0 });
+  for (const record of records) appendOutcome(outcomesPath(stateDirectory), record);
+  const input = { stateDir: stateDirectory, clones: ["agent-org"], minSample: 2 };
+  assert.equal(suggestionView({ ...input, tickets: [fullTicket(["dependency-update"])] }).suggestion?.reason, "100% first-pass, n=2, on dependency-update tickets in agent-org");
   assert.deepEqual(suggestionView({ ...input, tickets: [] }), { suggestion: null });
-  appendFileSync(outcomesPath(stateDir), "not json\n");
-  assert.throws(() => suggestionView({ ...input, tickets: [fullTicket("A11-9", ["dependency-update"])] }), /line 3 of the outcome log .* is not JSON/);
-  assert.deepEqual(suggestionView({ ...input, tickets: [fullTicket("A11-9", [])] }), { suggestion: null }, "a ticket with no label has no kind, so the log is not read");
+  appendFileSync(outcomesPath(stateDirectory), "not json\n");
+  assert.throws(() => suggestionView({ ...input, tickets: [fullTicket(["dependency-update"])] }), /line 3 of the outcome log .* is not JSON/);
+  assert.deepEqual(suggestionView({ ...input, tickets: [fullTicket([])] }), { suggestion: null }, "a ticket with no label has no kind, so the log is not read");
 });
 
 test("no outcome log yet suggests nothing", () => {
-  const stateDir = tmpDir("suggest-");
-  mkdirSync(dirname(outcomesPath(stateDir)), { recursive: true });
-  assert.deepEqual(suggestionView({ stateDir, tickets: [fullTicket("A11-9", ["dependency-update"])], clones: ["agent-org"], minSample: 1 }), { suggestion: null });
+  const stateDirectory = temporaryDirectory("suggest-");
+  mkdirSync(dirname(outcomesPath(stateDirectory)), { recursive: true });
+  assert.deepEqual(suggestionView({ stateDir: stateDirectory, tickets: [fullTicket(["dependency-update"])], clones: ["agent-org"], minSample: 1 }), { suggestion: null });
 });
 
 test("the log is parsed again once it grows, so a run that ended since the last ask is counted", () => {
-  const stateDir = tmpDir("suggest-");
+  const stateDirectory = temporaryDirectory("suggest-");
   const [first, second] = runs("sonnet", "medium", { passed: 2, failed: 0 });
-  appendOutcome(outcomesPath(stateDir), first!);
-  const input = { stateDir, tickets: [fullTicket("A11-9", ["dependency-update"])], clones: ["agent-org"], minSample: 1 };
+  appendOutcome(outcomesPath(stateDirectory), first!);
+  const input = { stateDir: stateDirectory, tickets: [fullTicket(["dependency-update"])], clones: ["agent-org"], minSample: 1 };
   assert.equal(suggestionView(input).suggestion?.n, 1);
-  appendOutcome(outcomesPath(stateDir), second!);
+  appendOutcome(outcomesPath(stateDirectory), second!);
   assert.equal(suggestionView(input).suggestion?.n, 2);
 });

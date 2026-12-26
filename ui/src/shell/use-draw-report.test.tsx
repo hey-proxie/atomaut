@@ -3,10 +3,10 @@
  * (`test/draws/draw-report.page.test.ts`). The clock is the test's.
  */
 import { act, cleanup, renderHook } from "@testing-library/react";
-import type { PageDraw } from "../../../src/ticket-mode/page-reports/page-draws.ts";
+import type { PageDraw } from "../../../src/ticket-mode/page-reports/page-draws.types.ts";
 import type { Client } from "../api/client.ts";
 import { forgetMisses, readCached } from "../api/session-cache.ts";
-import type { DrawWatch } from "./draw-report.ts";
+import type { DrawWatch } from "./draw-report.types.ts";
 import { useDrawReport } from "./use-draw-report.ts";
 
 beforeEach(() => {
@@ -14,6 +14,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  // eslint-disable-next-line unicorn/no-global-object-property-assignment -- the page's draw watch is a global that Shell.astro sets, and this test stands in for it
   globalThis.__atomautDraw = undefined;
   rstest.useRealTimers();
 });
@@ -24,8 +25,9 @@ const frames = (ms: number) => act(async () => { await rstest.advanceTimersByTim
 /** A watch on `window` of a first load that is loading until `loading.now` is false, with whatever `over` says of it. */
 function watching(over: Partial<DrawWatch> = {}) {
   const loading = { now: true };
-  let sent = false;
-  const watch: DrawWatch = { kind: "first-load", skeleton: true, hidden: false, get sent() { return sent; }, stop: () => { sent = true; }, busy: () => loading.now, ...over };
+  let isSent = false;
+  const watch: DrawWatch = { kind: "first-load", skeleton: true, hidden: false, get sent() { return isSent; }, stop: () => { isSent = true; }, busy: () => loading.now, ...over };
+  // eslint-disable-next-line unicorn/no-global-object-property-assignment -- the page's draw watch is a global that Shell.astro sets, and this test stands in for it
   globalThis.__atomautDraw = watch;
   return { watch, loading };
 }

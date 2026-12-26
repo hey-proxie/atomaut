@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 /**
  * A leaf module: it imports `node:` builtins and the local leaves named below, nothing from a package. A package specifier here would die with ERR_MODULE_NOT_FOUND before `pnpm install`, because `row-claim.ts` is reachable from a pre-install entry; `pre-install-import-graph.test.ts` proves it.
  */
@@ -7,18 +6,20 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { localImports } from "../lib/local-import-closure.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { LATEST, chooseReleaseTag } from "../lib/release-tag.ts";
+import type { BehindTextPr, CheckoutPr, CommitsBehindOptions, GitRunner, ImportsReader, InstalledLayout, InstalledStaleInputs, MovedFilesOptions, MovedRuleInputs, RepositoryFilesOptions, RepositoryRootOptions, ReleasePr, RuleClosureOptions, StaleRuleOptions, UnreleasedNoteInputs, UnreleasedOptions, WithoutReleaseInputs } from "./stale-rule-guard.types.ts";
 
 /**
  * Every git spawn here scrubs `GIT_*`. A hook or a parent process exports `GIT_DIR`/`GIT_INDEX_FILE`, and
  * a `cwd` is NOT isolation for a git subprocess -- `rev-list` would then answer about the inherited
  * repository while this function believes it asked about `repoRoot`, which is a verdict about the wrong
  * tree wearing the right one's name.
+ * @param repositoryRoot the checkout the git command runs in
  */
-const gitIn = (repoRoot: string): (args: string[]) => string => (args) =>
-  execFileSync("git", args,
-    { cwd: repoRoot, encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] });
+const gitIn = (repositoryRoot: string): GitRunner => (arguments_) =>
+  execFileSync("git", arguments_,
+    { cwd: repositoryRoot, encoding: "utf8", env: sandboxGitEnvironment(), stdio: ["ignore", "pipe", "pipe"] });
 
 /** The ref a checkout is compared with when it holds no release tag, and the one the unreleased files are read off. */
 const MAIN_REF = "origin/main";
@@ -34,12 +35,12 @@ const COMPARE_FILE_CAP = 300;
  * @param file a changed path, repo-relative
  * @param spec the rule pathspec
  */
-const underPathspec = (file: string, spec: string[]) => spec.some((entry) => (entry.endsWith("/") ? file.startsWith(entry) : file === entry));
+const isUnderPathspec = (file: string, spec: string[]) => spec.some((entry) => (entry.endsWith("/") ? file.startsWith(entry) : file === entry));
 
 const cannotAskInstalled = (entry: string, why: string) => `CANNOT ASK whether the INSTALLED copy of the rule (${entry}) is current: ${why}\n`
   + "  This refuses rather than assuming it is up to date.";
 
-const cannotAskNoTree = (dir: string) => `CANNOT ASK whether this checkout's copy of the rule is current: ${dir} is not inside a git work tree, so there is\n`
+const cannotAskNoTree = (directory: string) => `CANNOT ASK whether this checkout's copy of the rule is current: ${directory} is not inside a git work tree, so there is\n`
   + "  no repository to compare against `origin/main`. This refuses rather than assuming it is up to date.";
 
 const cannotAskNothingTracked = (root: string, spec: string[]) => `CANNOT ASK whether this checkout's copy of the rule is current: the rule pathspec `
@@ -59,14 +60,11 @@ const cannotAskNothingTracked = (root: string, spec: string[]) => `CANNOT ASK wh
  * @param given.compare the installed layout's question for GitHub, supplied by the caller since this guard is a leaf and spawns no `gh`
  * @param given.log where a claim let through on unreleased rule files says so
  */
-export function staleRuleReason({ repoRoot, entry, run, files, compare, log = logToStderr }: {
-    repoRoot?: string; entry?: string; run?: (args: string[]) => string;
-    files?: string[]; compare?: (sha: string) => { status: string; files: string[]; } | null; log?: (line: string) => void;
-} = {}): string | null {
+export function staleRuleReason({ repoRoot, entry, run, files, compare, log = logToStderr }: StaleRuleOptions = {}): string | null {
   const here = dirname(fileURLToPath(import.meta.url));
   const ruleEntry = ruleEntryOf(entry, here);
   const installed = installedLayoutOf(ruleEntry);
-  if (installed.installed && repoRoot === undefined && files === undefined) {
+  if (repoRoot === undefined && files === undefined && installed.installed) {
     return installedStaleReason({ entry: ruleEntry, sha: installed.sha, packageRoot: (installed.packageRoot as string), compare });
   }
   return checkoutRefusal({ here, repoRoot, ruleEntry, run, files, log });
@@ -82,8 +80,6 @@ function ruleEntryOf(entry: string | undefined, here: string): string {
 }
 
 /** What `staleRuleReason` read of the caller, and where this module lives, for the checkout's own comparison. */
-type CheckoutPr = Readonly<{ here: string; repoRoot: string | undefined; ruleEntry: string; run: ((args: string[]) => string) | undefined; files: string[] | undefined; log: (line: string) => void; }>;
-
 /**
  * THE CHECKOUT'S OWN REASON, compared with the release the host can run. A pathspec that matches no tracked file cannot say up to date, since the count it gives is zero and that zero reads nothing.
  * @param pr what the guard read of the caller, and this module's directory
@@ -99,8 +95,6 @@ function checkoutRefusal(pr: CheckoutPr): string | null {
 }
 
 /** What the comparison with a held release runs over: the root, the pathspec, the caller's reader and logger, and the release. */
-type ReleasePr = Readonly<{ root: string; spec: string[]; run: ((args: string[]) => string) | undefined; log: (line: string) => void; release: string; }>;
-
 /**
  * The reason a checkout that holds a release tag gets: how many commits behind the release it is, by name; the release's own words when it cannot be resolved here;
  * or `null`, after logging what main holds that the release does not, when the checkout is up to date.
@@ -126,7 +120,7 @@ function behindOnRelease(pr: ReleasePr): string | null {
  * @param given.log where the unreleased files are logged
  * @param release the newest release, spelled `refs/tags/<tag>`
  */
-function noteUnreleased({ root, spec, run, log }: { root: string; spec: string[]; run?: (args: string[]) => string; log: (line: string) => void; }, release: string): void {
+function noteUnreleased({ root, spec, run, log }: UnreleasedNoteInputs, release: string): void {
   const unreleased = unreleasedFiles({ repoRoot: root, files: spec, release, run });
   if (unreleased.length > 0) log(`stale-rule-guard: origin/main holds ${unreleased.length} rule file(s) that ${release.replace("refs/tags/", "")} does not (${unreleased.join(", ")}); not refusing, the host cannot run them yet.`);
 }
@@ -143,8 +137,6 @@ function unresolvableRelease(release: string): string {
 }
 
 /** What a behind-the-release refusal names: the count, the files that moved or the whole pathspec, and the release. */
-type BehindTextPr = Readonly<{ behind: number; moved: string[]; spec: string[]; release: string; }>;
-
 /**
  * It names what moved, not what was searched, since a refusal listing the whole pathspec makes the reader compare two lists to find the one file that matters.
  * @param pr the count, the moved files or the whole pathspec, and the release
@@ -160,21 +152,21 @@ function behindRefusalText(pr: BehindTextPr): string {
 /**
  * The derivation reads this checkout's closure walker, and a stale checkout's walker is stale too, so the rule directory is unioned in: it is derived from the entry's path and cannot go stale with the tree. Neither alone holds: a rule module outside the directory is invisible to the prefix and obvious to the closure.
  * @param entry absolute path to `row-claim.ts`
- * @param repoRoot the repository root the pathspec is made relative to
- * @param deps the closure's reader, injectable for a test
- * @param deps.imports a file's local imports, as the closure walks them
+ * @param repositoryRoot the repository root the pathspec is made relative to
+ * @param dependencies the closure's reader, injectable for a test
+ * @param dependencies.imports a file's local imports, as the closure walks them
  */
-export function rulePathspec(entry: string, repoRoot: string, deps?: { imports?: (file: string) => string[]; }): string[] {
-  return [...new Set([...ruleFiles(entry, repoRoot, deps), ruleDirOf(entry, repoRoot)])].sort();
+export function rulePathspec(entry: string, repositoryRoot: string, dependencies?: RuleClosureOptions): string[] {
+  return [...new Set([...ruleFiles(entry, repositoryRoot, dependencies), ruleDirectoryOf(entry, repositoryRoot)])].toSorted((a, b) => (a < b ? -1 : Number(a > b)));
 }
 
 /**
  * Where the rule modules live, repo-relative with a trailing slash: the `row-claim/` directory BESIDE `entry`. It is derived from the entry's own path, never typed, because a typed layout names a directory that does not exist in the standalone checkout, and a pathspec that matches nothing reads as zero commits behind.
  * @param entry absolute path to `row-claim.ts`
- * @param repoRoot the repository root the path is made relative to
+ * @param repositoryRoot the repository root the path is made relative to
  */
-export function ruleDirOf(entry: string, repoRoot: string): string {
-  return `${relative(repoRoot, join(dirname(entry), "row-claim")).split(sep).join("/")}/`;
+export function ruleDirectoryOf(entry: string, repositoryRoot: string): string {
+  return `${relative(repositoryRoot, join(dirname(entry), "row-claim")).split(sep).join("/")}/`;
 }
 
 /**
@@ -183,19 +175,19 @@ export function ruleDirOf(entry: string, repoRoot: string): string {
  * Derived from `entry`'s own local-import closure and narrowed to the `row-claim/` directory beside it plus the entry
  * itself. Narrowed, because the closure also reaches the tool's own dependencies, whose movement says nothing about whether the rule changed.
  * @param entry absolute path to `row-claim.ts`
- * @param repoRoot the repository root the verdict's files are made relative to
- * @param deps the closure's reader, injectable for a test that drives the stale walker case
- * @param deps.imports a file's local imports, as the closure walks them
+ * @param repositoryRoot the repository root the verdict's files are made relative to
+ * @param dependencies the closure's reader, injectable for a test that drives the stale walker case
+ * @param dependencies.imports a file's local imports, as the closure walks them
  */
-export function ruleFiles(entry: string, repoRoot: string, deps?: { imports?: (file: string) => string[]; }): string[] {
-  const imports = deps?.imports ?? localImports;
+export function ruleFiles(entry: string, repositoryRoot: string, dependencies?: RuleClosureOptions): string[] {
+  const imports = dependencies?.imports ?? localImports;
   return [...walkLocalImports(entry, imports)]
-    .map((file) => relative(repoRoot, file))
-    .filter((rel) => rel.startsWith(ruleDirOf(entry, repoRoot)) || rel === relative(repoRoot, entry))
-    .sort();
+    .map((file) => relative(repositoryRoot, file))
+    .filter((relativePath) => relativePath.startsWith(ruleDirectoryOf(entry, repositoryRoot)) || relativePath === relative(repositoryRoot, entry))
+    .toSorted((a, b) => (a < b ? -1 : Number(a > b)));
 }
 
-function walkLocalImports(entry: string, imports: (file: string) => string[]): Set<string> {
+function walkLocalImports(entry: string, imports: ImportsReader): Set<string> {
   const seen = new Set<string>();
   const visit = (file: string) => {
     if (seen.has(file)) return;
@@ -214,7 +206,7 @@ function walkLocalImports(entry: string, imports: (file: string) => string[]): S
  * @param given.packageRoot the installed package's root
  * @param given.compare asks GitHub how `sha` compares with `main`, or `null` when it cannot; the guard spawns no `gh`, so the caller supplies it
  */
-export function installedStaleReason({ entry, sha, packageRoot, compare }: { entry: string; sha: string | null; packageRoot: string; compare?: (sha: string) => { status: string; files: string[]; } | null; }): string | null {
+export function installedStaleReason({ entry, sha, packageRoot, compare }: InstalledStaleInputs): string | null {
   if (sha === null) return cannotAskInstalled(entry, "the install directory names no commit, so there is nothing to compare with `main`.");
   if (compare === undefined) return cannotAskInstalled(entry, "nothing was given to ask GitHub with, so there is nothing to compare with `main`.");
   const result = compare(sha);
@@ -223,9 +215,9 @@ export function installedStaleReason({ entry, sha, packageRoot, compare }: { ent
   return movedRuleReason({ entry, sha, packageRoot, result });
 }
 
-function movedRuleReason({ entry, sha, packageRoot, result }: { entry: string; sha: string; packageRoot: string; result: { status: string; files: string[]; }; }): string | null {
+function movedRuleReason({ entry, sha, packageRoot, result }: MovedRuleInputs): string | null {
   const spec = rulePathspec(entry, packageRoot);
-  const moved = result.files.filter((file) => underPathspec(file, spec));
+  const moved = result.files.filter((file) => isUnderPathspec(file, spec));
   if (moved.length === 0 && result.files.length < COMPARE_FILE_CAP) return null;
   return `THE INSTALLED COPY OF THE RULE (${REPOSITORY}@${sha.slice(0, 12)}) IS BEHIND \`main\`.\n`
     + `  Moved: ${moved.length > 0 ? moved.join(", ") : `${COMPARE_FILE_CAP}+ files, too many to tell which are rule files`}\n`
@@ -238,7 +230,7 @@ function movedRuleReason({ entry, sha, packageRoot, result }: { entry: string; s
  * @param entry absolute real path to `row-claim.ts`
  * @returns the commit an installed copy of this tool was built from, or `null` when `entry` is not in an installed layout or names no commit
  */
-export function installedLayoutOf(entry: string): { installed: boolean; sha: string | null; packageRoot: string | null; } {
+export function installedLayoutOf(entry: string): InstalledLayout {
   const parts = entry.split(sep);
   const at = parts.lastIndexOf("node_modules");
   if (at === -1) return { installed: false, sha: null, packageRoot: null };
@@ -254,7 +246,7 @@ export function installedLayoutOf(entry: string): { installed: boolean; sha: str
  * @param given.files the pathspec
  * @param given.run reads git's output, for tests
  */
-export function trackedFileCount({ repoRoot, files, run }: { repoRoot: string; files: string[]; run?: (args: string[]) => string; }): number | null {
+export function trackedFileCount({ repoRoot, files, run }: RepositoryFilesOptions): number | null {
   const git = run ?? gitIn(repoRoot);
   try {
     return git(["ls-files", "--", ...files]).split("\n").filter(Boolean).length;
@@ -273,7 +265,7 @@ export function trackedFileCount({ repoRoot, files, run }: { repoRoot: string; f
  * @param given.release the newest release, spelled `refs/tags/<tag>`
  * @param given.run reads git's output, for tests
  */
-export function unreleasedFiles({ repoRoot, files, release, run }: { repoRoot: string; files: string[]; release: string; run?: (args: string[]) => string; }): string[] {
+export function unreleasedFiles({ repoRoot, files, release, run }: UnreleasedOptions): string[] {
   const git = run ?? gitIn(repoRoot);
   try {
     return git(["diff", "--no-renames", "--name-only", `${release}...${MAIN_REF}`, "--", ...files]).split("\n").filter(Boolean);
@@ -289,7 +281,7 @@ export function unreleasedFiles({ repoRoot, files, release, run }: { repoRoot: s
  * @param given.repoRoot the checkout
  * @param given.run reads git's output, for tests
  */
-export function releaseRefOf({ repoRoot, run }: { repoRoot: string; run?: (args: string[]) => string; }): string | null {
+export function releaseRefOf({ repoRoot, run }: RepositoryRootOptions): string | null {
   const git = run ?? gitIn(repoRoot);
   try {
     const tag = chooseReleaseTag(git(["tag", "--list"]).split("\n").map((line) => line.trim()).filter(Boolean), LATEST);
@@ -311,11 +303,11 @@ export function releaseRefOf({ repoRoot, run }: { repoRoot: string; run?: (args:
  * @param given.run reads git's output, for tests
  * @param given.against the ref to count against, `origin/main` by default
  */
-export function commitsBehindOn({ repoRoot, files, run, against = MAIN_REF }: { repoRoot: string; files: string[]; run?: (args: string[]) => string; against?: string; }): number | null {
+export function commitsBehindOn({ repoRoot, files, run, against = MAIN_REF }: CommitsBehindOptions): number | null {
   const git = run ?? gitIn(repoRoot);
   try {
     const count = Number(git(["rev-list", "--count", `HEAD..${against}`, "--", ...files]).trim());
-    return Number.isInteger(count) ? count : null;
+    return Number.isSafeInteger(count) ? count : null;
   } catch (error) {
     void error;
     return null;
@@ -324,11 +316,11 @@ export function commitsBehindOn({ repoRoot, files, run, against = MAIN_REF }: { 
 
 /**
  * The work tree this module lives in, by asking git from the module's own directory, not by counting directories up, since that is a statement about one layout. `null` when the module is not inside a git work tree.
- * @param dir the directory to ask git from
+ * @param directory the directory to ask git from
  */
-export function workTreeOf(dir: string): string | null {
+export function workTreeOf(directory: string): string | null {
   try {
-    return gitIn(dir)(["rev-parse", "--show-toplevel"]).trim() || null;
+    return gitIn(directory)(["rev-parse", "--show-toplevel"]).trim() || null;
   } catch (error) {
     void error;
     return null;
@@ -345,7 +337,7 @@ const logToStderr = (line: string) => { process.stderr.write(`${line}\n`); };
  * @param given.run reads git's output, for tests
  * @param given.log where the let-through is logged
  */
-function withoutRelease({ root, spec, run, log }: { root: string; spec: string[]; run?: (args: string[]) => string; log: (line: string) => void; }): string | null {
+function withoutRelease({ root, spec, run, log }: WithoutReleaseInputs): string | null {
   const behind = commitsBehindOn({ repoRoot: root, files: spec, run });
   if (behind === null) return cannotAskWithoutRelease();
   if (behind === 0) return null;
@@ -373,7 +365,7 @@ function cannotAskWithoutRelease(): string {
  * @param given.run reads git's output, for tests
  * @param given.against the ref to compare against, `origin/main` by default
  */
-export function movedFiles({ repoRoot, files, run, against = MAIN_REF }: { repoRoot: string; files: string[]; run?: (args: string[]) => string; against?: string; }): string[] {
+export function movedFiles({ repoRoot, files, run, against = MAIN_REF }: MovedFilesOptions): string[] {
   const git = run ?? gitIn(repoRoot);
   try {
     return git(["diff", "--no-renames", "--name-only", `HEAD...${against}`, "--", ...files])

@@ -1,26 +1,8 @@
 // @ts-check
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { type AnswersFile, loadAnswers, sessionAnswersPath, unansweredRuns, waitingRuns } from "./session-answers.ts";
-
-/**
- * A run that waits on something only the session can do (A11-275): its ticket and the ticket's address, the run's pull requests, the ask in the worker's words (the exact command, where it runs and what a pass looks
- * like), when the worker declared it, and the route the result is posted to (`POST`, with `{ ask, result }`).
- */
-export type WaitingRunAsk = Readonly<{
-  kind: "waiting-run";
-  key: string;
-  url: string;
-  pullRequests: readonly string[];
-  ask: string;
-  sentAt: number;
-  answer: string;
-}>;
-
-/** One thing the board asks the session to do: a run that waits on something only the session can do. */
-export type SessionAsk = WaitingRunAsk;
-
-/** What `GET /api/session-asks` answers: the board's clock as it listed them, which a session's next read passes as `since`, and the asks, oldest first. */
-export type SessionAsksView = Readonly<{ at: number; asks: readonly SessionAsk[] }>;
+import { loadAnswers, sessionAnswersPath, unansweredRuns, waitingRuns } from "./session-answers.ts";
+import type { AnswersFile } from "./session-answers.types.ts";
+import type { SessionAsksBoard, SessionAsksRequest, SessionAsksView, WaitingRunAsk } from "./session-asks.types.ts";
 
 /**
  * The route a waiting run's result is posted to: `/api/session-asks/<KEY>/answer`. PURE.
@@ -28,9 +10,6 @@ export type SessionAsksView = Readonly<{ at: number; asks: readonly SessionAsk[]
  * @param key the ticket key of the waiting run whose result the route takes
  */
 export const answerRouteOf = (key: string): string => `/api/session-asks/${key}/answer`;
-
-/** What the route needs of the board: where its state is, and its clock. */
-export type SessionAsksBoard = Readonly<{ stateDir: string; now: () => number; queue: () => Queue }>;
 
 /**
  * `GET /api/session-asks`: every ask a run waits on the session for that is not answered, sent when its worker declared it (listing it writes nothing, and `since` does not filter it). Undefined when the request names another route.
@@ -43,7 +22,7 @@ export type SessionAsksBoard = Readonly<{ stateDir: string; now: () => number; q
  * @param request.path the request's path, without its query
  * @param request.query the request's query string, whose `since` is checked
  */
-export function sessionAsksRoute(board: SessionAsksBoard, { method, path, query }: Readonly<{ method: string; path: string; query: URLSearchParams }>): [number, SessionAsksView] | undefined {
+export function sessionAsksRoute(board: SessionAsksBoard, { method, path, query }: SessionAsksRequest): [number, SessionAsksView] | undefined {
   if (method !== "GET" || path !== "/api/session-asks") return undefined;
   sinceOf(query);
   const at = board.now();
@@ -71,6 +50,6 @@ function sinceOf(query: URLSearchParams): number | undefined {
  * @param answers what the session has already answered, which takes an ask off the list
  */
 export function waitingRunAsks(queue: Queue, answers: AnswersFile): WaitingRunAsk[] {
-  return unansweredRuns(queue, answers).sort((a, b) => a.at - b.at)
+  return unansweredRuns(queue, answers).toSorted((a, b) => a.at - b.at)
     .map((run) => ({ kind: "waiting-run", key: run.key, url: run.url, pullRequests: run.pullRequests, ask: run.ask, sentAt: run.at, answer: answerRouteOf(run.key) }));
 }

@@ -1,7 +1,7 @@
 /**
  * The remedy line `host:check` prints after its findings, and the warnings for the findings that remedy line does not fix.
  */
-import type { Finding } from "./finding-types.ts";
+import type { Finding } from "./index.types.ts";
 
 /**
  * THE REMEDY IS SHARED, AND THAT IS THE TRAP (#1974).
@@ -29,10 +29,10 @@ export function remedy(drift: Finding[]): string {
       + "`host:install` cannot be judged safe. Make it readable, then run `pnpm run host:check` again.\n";
   }
   const line = `${uncovered(drift)}  Remedy for all of them: pnpm run host:install\n`;
-  return needsWarning(drift) ? changedRemedy(drift, line) : line;
+  return isWarningNeeded(drift) ? changedRemedy(drift, line) : line;
 }
 
-function needsWarning(drift: Finding[]): boolean {
+function isWarningNeeded(drift: Finding[]): boolean {
   const reverts = drift.filter((d) => d.revertsIdentity);
   const removes = drift.filter((d) => d.removesUnit);
   const pending = drift.filter((d) => d.shippedOnRef);

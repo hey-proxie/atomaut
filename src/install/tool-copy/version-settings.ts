@@ -7,11 +7,10 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { compareReleaseTags, isReleaseTag } from "../../lib/release-tag.ts";
-import { type KnownTree, knownTreeOf } from "../../ticket-mode/settings/unknown-settings.ts";
-import { versionFolder, versionsDir } from "./tool-versions.ts";
-
-/** How a version's folder is read. */
-export type VersionFiles = Readonly<{ load: (path: string) => Promise<Record<string, unknown>>; list: (path: string) => readonly string[]; text: (path: string) => string | null }>;
+import { knownTreeOf } from "../../ticket-mode/settings/unknown-settings.ts";
+import type { KnownTree } from "../../ticket-mode/settings/unknown-settings.types.ts";
+import { versionFolder, versionsDirectory } from "./tool-versions.ts";
+import type { InstalledSettings, PluginManifest, Row, VersionFiles } from "./version-settings.types.ts";
 
 const DISK: VersionFiles = {
   load: (path) => import(pathToFileURL(path).href) as Promise<Record<string, unknown>>,
@@ -19,12 +18,7 @@ const DISK: VersionFiles = {
   text: (path) => (existsSync(path) ? readFileSync(path, "utf8") : null),
 };
 
-type Row = Readonly<{ key: string; file: string; also?: readonly string[] }>;
-
-const keysOfRows = (rows: readonly Row[]): string[] => rows.filter(({ file }) => file === "host.json").flatMap(({ key, also }) => [key, ...(also ?? [])]);
-
-/** An installed version and what it knows. */
-export type InstalledSettings = Readonly<{ version: string; settings: KnownTree | null }>;
+const keysOfRows = (rows: readonly Row[]): string[] => rows.filter(({ file }) => file === "host.json").flatMap(({ key, also = [] }) => [key, ...also]);
 
 /**
  * The release versions under `<tool>/versions` newer than `running`, newest first, each with what it knows. None when `running` is not a release.
@@ -34,7 +28,7 @@ export type InstalledSettings = Readonly<{ version: string; settings: KnownTree 
  */
 export async function newerVersionSettings(tool: string, running: string | null, files: VersionFiles = DISK): Promise<readonly InstalledSettings[]> {
   if (running === null || !isReleaseTag(running)) return [];
-  const newer = files.list(versionsDir(tool)).filter((name) => isReleaseTag(name) && compareReleaseTags(name, running) > 0).toSorted(compareReleaseTags).toReversed();
+  const newer = files.list(versionsDirectory(tool)).filter((name) => isReleaseTag(name) && compareReleaseTags(name, running) > 0).toSorted(compareReleaseTags).toReversed();
   return Promise.all(newer.map(async (version) => ({ version, settings: await versionSettingsOf(versionFolder(tool, version), files) })));
 }
 
@@ -55,7 +49,7 @@ export async function versionSettingsOf(root: string, files: VersionFiles = DISK
 function pluginKeys(root: string, files: VersionFiles): string[] {
   return files.list(join(root, "plugins")).flatMap((name) => {
     const text = files.text(join(root, "plugins", name, "package.json"));
-    const manifest = text === null ? {} : (JSON.parse(text) as { agentOrg?: { settings?: Record<string, Row> } });
+    const manifest = text === null ? {} : (JSON.parse(text) as PluginManifest);
     return keysOfRows(Object.values(manifest.agentOrg?.settings ?? {}));
   });
 }
@@ -63,8 +57,8 @@ function pluginKeys(root: string, files: VersionFiles): string[] {
 /** The parts of `tickets.monitoring` the version in `root` names, read with `files`. A version that names none holds the block whole, so every name inside it counts as known. */
 async function monitoringKeys(root: string, files: VersionFiles): Promise<string[]> {
   try {
-    const { KEYS } = await files.load(join(root, "src", "ticket-mode", "settings", "monitoring-settings.ts"));
-    return ((KEYS ?? []) as readonly string[]).map((key) => `tickets.monitoring.${key}`);
+    const { KEYS = [] } = await files.load(join(root, "src", "ticket-mode", "settings", "monitoring-settings.ts"));
+    return (KEYS as readonly string[]).map((key) => `tickets.monitoring.${key}`);
   } catch {
     return [];
   }

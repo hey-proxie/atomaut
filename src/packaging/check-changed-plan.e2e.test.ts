@@ -13,6 +13,7 @@ import { testEach } from "../lib/test-each.ts";
 import { main, planInChild } from "../../scripts/check-changed.ts";
 import { mergeBaseOf, planWithReuse, readTree } from "../../scripts/check-plan.ts";
 import { hashFiles, RECORD_FORMAT, writeRecord } from "../../scripts/test-reuse.ts";
+import type { NodeFlagCheck } from "./check-changed-plan.e2e.types.ts";
 
 const TREE: Record<string, string> = {
   ".gitignore": "node_modules/\n",
@@ -43,7 +44,7 @@ testEach("the plan a child process makes is the one made in this process (HEY-38
   const { root } = built();
   write(root, "src/asset.json", '{"a":1}\n');
   if (record) writeRecord(root, { format: RECORD_FORMAT, node: process.version, hashes: hashFiles(root, readTree(root).present), passed: SUITE });
-  const here = planWithReuse(root, mergeBaseOf(root, "main"), { fresh });
+  const here = planWithReuse(root, mergeBaseOf(root, { base: "main" }), { fresh });
   assert.deepStrictEqual(planInChild(root, { base: "main", ...(fresh ? { fresh: true as const } : {}) }), here);
 });
 
@@ -63,7 +64,7 @@ test("the planner runs with the Node flags the run was started with (HEY-389)", 
 });
 
 /** Run `check` as in a process that Node was started for with `flag`. */
-function withNodeFlag(flag: string, check: () => void): void {
+function withNodeFlag(flag: string, check: NodeFlagCheck): void {
   const flags = process.execArgv;
   try {
     process.execArgv = [...flags, flag];

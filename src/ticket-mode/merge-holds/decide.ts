@@ -7,31 +7,11 @@
  *
  * @module
  */
-import type { PersonHold } from "../../holds/person-hold.ts";
 import { openPulls, pullsOf } from "../board-view/view-types-and-filters.ts";
-import type { AnswersFile } from "../session-asks/session-answers.ts";
-import { LIFTING_OUTCOMES, parksClearOfMerge, withAsks, type AskHold } from "./ask.ts";
+import type { AnswersFile } from "../session-asks/session-answers.types.ts";
+import { LIFTING_OUTCOMES, parksClearOfMerge, withAsks } from "./ask.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-
-/**
- * A hold the board asked for, or is to ask for: the ticket it is for, and when. `refused` marks one that is not known to be on the code host whole, whose label may be on: it is asked for again, and lifted like any other, and `why` is what the
- * code host said when it refused. `person` is the person's hold on the pull request, and `forPerson` marks a record no round wanted, which goes once the person's hold does.
- * `byHand` (HEY-368) is a hold `disarm` placed: only `arm` ends it, or the pull request merging or closing, so no round, commit or review lifts it.
- * `review` (HEY-371) is a review's reason to hold it, which `review.ts` records and ends. `ask` (HEY-404) is a parked run's, which `ask.ts` records and ends.
- */
-export type Hold = Readonly<{ key: string; since: number; refused?: true; why?: string; person?: PersonHold; forPerson?: true; byHand?: HandHold; review?: ReviewHold; ask?: AskHold }>;
-
-/** Why a review holds a pull request: who asked for changes at `head`, or `by` null while `head` is being reviewed again. */
-export type ReviewHold = Readonly<{ head: string; by: string | null }>;
-
-/** A hold `disarm` placed: who it was named for (null when nobody was named), and when (ISO). */
-export type HandHold = Readonly<{ who: string | null; at: string }>;
-
-/** The holds, by the pull request's address. */
-export type Holds = Readonly<Record<string, Hold>>;
-
-/** What a pass changes: the holds to place, those to lift on the code host, those to drop from the record with no call, those a round now wants that were a person's alone, and those whose `ask` is to be recorded or ended. */
-export type HoldChanges = Readonly<{ place: readonly { url: string; key: string }[]; lift: readonly string[]; forget: readonly string[]; claim: readonly string[]; asks: readonly string[] }>;
+import type { Hold, HoldChanges, Holds, ReviewHold } from "./decide.types.ts";
 
 /** The difference between the holds the `queue`, the people and the asks the session has not answered by `answers` want and those the board has `recorded`. */
 export function holdChanges(queue: Queue, recorded: Holds, answers: AnswersFile): HoldChanges {
@@ -42,7 +22,7 @@ export function holdChanges(queue: Queue, recorded: Holds, answers: AnswersFile)
   const rest = Object.entries(held).filter(([url]) => !wanted.has(url)).map(([url, hold]) => ({ url, act: unwanted(queue, url, hold) }));
   const urlsTo = (act: "lift" | "forget"): string[] => rest.filter((each) => each.act === act).map(({ url }) => url);
   const place = [...wanted].filter(([url]) => recorded[url] === undefined || held[url]?.refused === true).map(([url, key]) => ({ url, key }));
-  return { place, lift: urlsTo("lift"), forget: urlsTo("forget"), claim: [...forRounds.keys()].filter((url) => recorded[url]?.forPerson === true), asks };
+  return { place, lift: urlsTo("lift"), forget: urlsTo("forget"), claim: forRounds.keys().filter((url) => recorded[url]?.forPerson === true).toArray(), asks };
 }
 
 /** The pull requests of the `queue` that are to be held for a round, each with its ticket's key. */
@@ -78,8 +58,8 @@ function unwanted(queue: Queue, url: string, { key, forPerson }: Hold): "lift" |
   const entry = queue.entries.find((each) => each.ticket.key === key);
   if (entry === undefined) return "lift";
   if (hasMerged(entry, url)) return "forget";
-  const roundUnanswered = !parksClearOfMerge(entry) && (entry.phase !== "finished" || !LIFTING_OUTCOMES.has(entry.outcome?.kind ?? ""));
-  if (forPerson !== true && roundUnanswered) return "keep";
+  const isRoundUnanswered = !parksClearOfMerge(entry) && (entry.phase !== "finished" || !LIFTING_OUTCOMES.has(entry.outcome?.kind ?? ""));
+  if (forPerson !== true && isRoundUnanswered) return "keep";
   const card = entry.queueHeads?.[url];
   return (card?.holding?.before ?? card)?.step === "held" ? "forget" : "lift";
 }

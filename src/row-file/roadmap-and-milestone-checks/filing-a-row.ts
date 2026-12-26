@@ -14,11 +14,13 @@ import { unsplitDoneWhenRefusal } from "../../specs/unsplit-done-when.ts";
 import { sweepFilingAtFiling } from "../../readings/sweep-window.ts";
 import { appendDistinctFrom } from "../../duplicate-row.ts";
 import { OUT_OF_RELEASE_LABEL as OUT_OF_RELEASE } from "../../project/project-vocabulary.ts";
-import { absentRegionTopDirReason, blockedByNumbers, blockedByRefusal, bodyFromArgv, defaultRun, fileRefusalReason, filingWarnings, readBlocker, ROADMAP_FIELD, sessionFromArgv, TRACKER_FLAG, type Tracker, withFiledBy } from "../issue-body-and-region-checks.ts";
+import { absentRegionTopDirectoryReason, blockedByNumbers, blockedByRefusal, bodyFromArgv, defaultRun, fileRefusalReason, filingWarnings, readBlocker, ROADMAP_FIELD, sessionFromArgv, TRACKER_FLAG, withFiledBy } from "../issue-body-and-region-checks.ts";
+import type { Tracker } from "../issue-body-and-region-checks.types.ts";
+import type { BlastCheck, CheckedFiling, CreatedIssue, CreateIssueSeams, FailedCreate, FilingFacts, LabelledFiling, PlanParts, ReleaseLabelArguments, RoadmapSetArguments, TrackerChoice } from "./filing-a-row.types.ts";
+import type { TrackerDeclaration } from "./index.types.ts";
 import { BOARD_LABELS, boardingFor, declaresRelease, duplicateTitleRefusal, fetchIssueBoardStatus, issueNumberFromUrl, kindLabelOf, kindRefusal, labelValuesFromArgv, labelsOutOfRelease, openMilestones, outOfReleaseArgv, releaseExpectation, roadmapFieldOf, roadmapItemsOf, withKindLabel, withoutLabels } from "../title-kind-and-label-refusals.ts";
-import type { BlastVerdict } from "../../trunk/blast-radius.ts";
-import { blastRadiusOf, laneLabelsOrRefusal, primaryMilestoneRefusal, primaryMilestoneTitles, undeclaredReleaseRefusal, usesMilestones } from "./filing-refusals.ts";
-import { roadmapPlan, roadmapWithoutParentRefusal, setRoadmapValue, type RoadmapSet } from "./roadmap-value.ts";
+import { blastRadiusOf, laneLabelsOrRefusal, primaryMilestoneRefusal, primaryMilestoneTitles, undeclaredReleaseRefusal, hasMilestones } from "./filing-refusals.ts";
+import { roadmapPlan, roadmapWithoutParentRefusal, setRoadmapValue } from "./roadmap-value.ts";
 import { ensureLabelsOn, moveTrackerStatus } from "./board-writes.ts";
 import { boardAndVerify } from "./board-and-verify.ts";
 import { printRefusal } from "./refusal-printing.ts";
@@ -34,7 +36,7 @@ const FILE_ROW_CALL_MS = 600_000;
  * @param declaration.tracker the declared trackers, the home tracker first
  * @returns the arguments the create call gets
  */
-const releaseArgvFor = (argv: string[], tracker: Tracker, declaration: { tracker: Tracker[]; }): string[] => (usesMilestones(tracker, declaration) ? outOfReleaseArgv(argv) : argv);
+const releaseArgvFor = (argv: string[], tracker: Tracker, declaration: TrackerDeclaration): string[] => (hasMilestones(tracker, declaration) ? outOfReleaseArgv(argv) : argv);
 
 /**
  * The home tracker runs `gh` as it always did. Any other tracker gets its own `--repo` appended last, because `gh` takes the last `--repo`, so a filer's own `--repo` cannot send the row somewhere its labels and board are not.
@@ -44,15 +46,7 @@ const releaseArgvFor = (argv: string[], tracker: Tracker, declaration: { tracker
  * @param declaration.tracker the declared trackers, the home tracker first
  * @returns the arguments the create call gets
  */
-const filedInTracker = (argv: string[], tracker: Tracker, declaration: { tracker: Tracker[]; }): string[] => (usesMilestones(tracker, declaration) ? argv : [...argv, "--repo", tracker.repo]);
-
-type CreateIssueSeams = {
-  spawnGh?: (argv: string[]) => string; run?: typeof defaultRun;
-  fetchBoardStatus?: typeof fetchIssueBoardStatus; fetchLabels?: typeof fetchIssueLabels;
-  moveStatus?: typeof moveTrackerStatus; ensureLabels?: typeof ensureLabelsOn;
-  loadLanesConfig?: typeof loadLanes; declaration?: Parameters<typeof rowTracker>[1] & { tracker: Tracker[]; };
-  roadmapItems?: typeof roadmapItemsOf; roadmapField?: typeof roadmapFieldOf;
-};
+const filedInTracker = (argv: string[], tracker: Tracker, declaration: TrackerDeclaration): string[] => (hasMilestones(tracker, declaration) ? argv : [...argv, "--repo", tracker.repo]);
 
 /**
  * Checks, then (only if it passes) files, with `Filed-by:` and a board label appended into the body/argv
@@ -70,33 +64,33 @@ type CreateIssueSeams = {
  * label composed into argv, the lane derivation, the board-add call, the Status move, and the read-back
  * -- without spawning a real `gh`, reaching GitHub, or reading a real `docs/lane-ownership.json`.
  * @param argv the list of string
- * @param deps
+ * @param dependencies
  *   `declaration` (#4078) is the project's `tracker`, `code` and `dora` lists, which `rowTracker` reads; the home project's by default
- * @param deps.spawnGh Injectable `spawnGh`/`run`/`fetchBoardStatus`/`loadLanesConfig` so a test can prove every step -- the label composed into argv, the lane derivation, the board-add call, the Status move, and the read-back -- without spawning a real `gh`, reaching GitHub, or reading a real `docs/lane-ownership.json`.
- * @param deps.run Injectable `spawnGh`/`run`/`fetchBoardStatus`/`loadLanesConfig` so a test can prove every step -- the label composed into argv, the lane derivation, the board-add call, the Status move, and the read-back -- without spawning a real `gh`, reaching GitHub, or reading a real `docs/lane-ownership.json`.
- * @param deps.fetchBoardStatus Injectable `spawnGh`/`run`/`fetchBoardStatus`/`loadLanesConfig` so a test can prove every step -- the label composed into argv, the lane derivation, the board-add call, the Status move, and the read-back -- without spawning a real `gh`, reaching GitHub, or reading a real `docs/lane-ownership.json`.
- * @param deps.fetchLabels the fetchLabels
- * @param deps.moveStatus the moveStatus
- * @param deps.ensureLabels the ensureLabels
- * @param deps.loadLanesConfig Injectable `spawnGh`/`run`/`fetchBoardStatus`/`loadLanesConfig` so a test can prove every step -- the label composed into argv, the lane derivation, the board-add call, the Status move, and the read-back -- without spawning a real `gh`, reaching GitHub, or reading a real `docs/lane-ownership.json`.
- * @param deps.declaration `declaration` (#4078) is the project's `tracker`, `code` and `dora` lists, which `rowTracker` reads
- * @param deps.roadmapItems the roadmapItems
- * @param deps.roadmapField the roadmapField
+ * @param dependencies.spawnGh Injectable `spawnGh`/`run`/`fetchBoardStatus`/`loadLanesConfig` so a test can prove every step -- the label composed into argv, the lane derivation, the board-add call, the Status move, and the read-back -- without spawning a real `gh`, reaching GitHub, or reading a real `docs/lane-ownership.json`.
+ * @param dependencies.run Injectable `spawnGh`/`run`/`fetchBoardStatus`/`loadLanesConfig` so a test can prove every step -- the label composed into argv, the lane derivation, the board-add call, the Status move, and the read-back -- without spawning a real `gh`, reaching GitHub, or reading a real `docs/lane-ownership.json`.
+ * @param dependencies.fetchBoardStatus Injectable `spawnGh`/`run`/`fetchBoardStatus`/`loadLanesConfig` so a test can prove every step -- the label composed into argv, the lane derivation, the board-add call, the Status move, and the read-back -- without spawning a real `gh`, reaching GitHub, or reading a real `docs/lane-ownership.json`.
+ * @param dependencies.fetchLabels the fetchLabels
+ * @param dependencies.moveStatus the moveStatus
+ * @param dependencies.ensureLabels the ensureLabels
+ * @param dependencies.loadLanesConfig Injectable `spawnGh`/`run`/`fetchBoardStatus`/`loadLanesConfig` so a test can prove every step -- the label composed into argv, the lane derivation, the board-add call, the Status move, and the read-back -- without spawning a real `gh`, reaching GitHub, or reading a real `docs/lane-ownership.json`.
+ * @param dependencies.declaration `declaration` (#4078) is the project's `tracker`, `code` and `dora` lists, which `rowTracker` reads
+ * @param dependencies.roadmapItems the roadmapItems
+ * @param dependencies.roadmapField the roadmapField
  * @returns the process exit code
  */
-export function createIssue(argv: string[], deps: CreateIssueSeams = {}): number {
-  const ctx = mergeIssueDeps(deps);
+export function createIssue(argv: string[], dependencies: CreateIssueSeams = {}): number {
+  const context = mergeIssueDependencies(dependencies);
   const checked = checkFilingArguments(argv, sessionFromArgv(argv));
   if ("refusal" in checked) return printRefusal(checked.refusal);
-  const chosen = trackerForFiling(argv, checked.body, ctx.declaration);
+  const chosen = trackerForFiling(argv, checked.body, context.declaration);
   if ("refusal" in chosen) return printRefusal(chosen.refusal);
   if (chosen.note !== null) process.stderr.write(`${chosen.note}\n`);
-  const planned = planIssue(argv, ctx, { body: checked.body, session: checked.session, tracker: chosen.tracker });
+  const planned = planIssue(argv, context, { body: checked.body, session: checked.session, tracker: chosen.tracker });
   if (typeof planned === "number") return planned;
-  return fileIssue(planned, ctx);
+  return fileIssue(planned, context);
 }
 
-function checkFilingArguments(argv: string[], session: string | null): { refusal: string; } | { body: string; session: string; } {
+function checkFilingArguments(argv: string[], session: string | null): CheckedFiling {
   const unknownKind = kindRefusal(argv);
   if (unknownKind) return { refusal: unknownKind };
   if (!session) return { refusal: "row-file: --session=<name> is required -- Filed-by: is taken from the session "
@@ -107,10 +101,10 @@ function checkFilingArguments(argv: string[], session: string | null): { refusal
   return { body: body as string, session };
 }
 
-function trackerForFiling(argv: string[], body: string, declaration: Parameters<typeof chooseTracker>[2]): { tracker: Tracker; note: string | null; } | { refusal: string; } {
+function trackerForFiling(argv: string[], body: string, declaration: Parameters<typeof chooseTracker>[2]): TrackerChoice {
   const chosen = chooseTracker(argv, body, declaration);
   if ("refusal" in chosen || boardingFor(argv).status !== "Ready") return chosen;
-  const absent = absentRegionTopDirReason(body, { code: declaration.code, trackerRepo: chosen.tracker.repo });
+  const absent = absentRegionTopDirectoryReason(body, { code: declaration.code, trackerRepo: chosen.tracker.repo });
   return absent ? { refusal: absent } : chosen;
 }
 
@@ -122,7 +116,7 @@ function trackerForFiling(argv: string[], body: string, declaration: Parameters<
  * @param declaration the project's declaration, whose trackers are the choices
  * @returns the tracker with the note to print, or the refusal
  */
-export function chooseTracker(argv: string[], body: string, declaration: Parameters<typeof rowTracker>[1] & { tracker: Tracker[]; }): { tracker: Tracker; note: string | null; } | { refusal: string; } {
+export function chooseTracker(argv: string[], body: string, declaration: Parameters<typeof rowTracker>[1] & TrackerDeclaration): TrackerChoice {
   const key = flagValue(argv, "tracker");
   if (key !== undefined) {
     const named = trackerNamed(declaration.tracker, key);
@@ -132,7 +126,7 @@ export function chooseTracker(argv: string[], body: string, declaration: Paramet
   return { tracker, note: unreadable ? unreadRegionNote(tracker, declaration) : null };
 }
 
-function unreadRegionNote(tracker: Tracker, declaration: { tracker: Tracker[]; }): string | null {
+function unreadRegionNote(tracker: Tracker, declaration: TrackerDeclaration): string | null {
   if (declaration.tracker.length <= 1) return null;
   return `row-file: the Region could not be read (it names no path), so the row went to the org tracker, ${tracker.repo}. `
     + `Name the tracker with \`${TRACKER_FLAG}<key>\` if that is wrong.`;
@@ -140,14 +134,14 @@ function unreadRegionNote(tracker: Tracker, declaration: { tracker: Tracker[]; }
 
 /**
  * The seams `createIssue` takes, each defaulted to its real one: a test replaces any of them, and nothing else reads them. The defaults are one spread, not a default per property, because each default is its own branch for the complexity gate.
- * @param deps the seams a test replaces, merged over the real ones
+ * @param dependencies the seams a test replaces, merged over the real ones
  */
-function mergeIssueDeps(deps: NonNullable<Parameters<typeof createIssue>[1]>) {
+function mergeIssueDependencies(dependencies: NonNullable<Parameters<typeof createIssue>[1]>) {
   return {
     spawnGh: spawnGhIssueCreate, run: defaultRun, fetchBoardStatus: fetchIssueBoardStatus,
     fetchLabels: fetchIssueLabels, moveStatus: moveTrackerStatus, ensureLabels: ensureLabelsOn,
     loadLanesConfig: loadLanes, milestones: openMilestones, primaryMilestones: primaryMilestoneTitles, declaration: homeProjectDeclaration(),
-    roadmapItems: roadmapItemsOf, roadmapField: roadmapFieldOf, ...deps,
+    roadmapItems: roadmapItemsOf, roadmapField: roadmapFieldOf, ...dependencies,
   };
 }
 
@@ -161,32 +155,30 @@ function spawnGhIssueCreate(argv: string[]): string {
   return code.fileRowFromArguments({ argv, run: code.ownRunWithin(FILE_ROW_CALL_MS) });
 }
 
-type FilingFacts = { body: string; session: string; tracker: Tracker; };
-
 /**
  * The refusals after the tracker is chosen, and the plan the filing is made from. Nothing is filed here, so a refusal leaves nothing behind. The warnings are printed before anything is filed, while the author still has the body in front of them, and none of them stops the filing.
  * The sweep check is here because only this filing path can read both the session and the sweep. A filer's own board or lane label is dropped from the create call, because a `ready` label with no Status is refused, and the labels are applied after the Status move.
  * @param argv the filing's arguments
- * @param ctx the seams `mergeIssueDeps` made
+ * @param context the seams `mergeIssueDeps` made
  * @param filing the body, session and tracker chosen so far
  * @param filing.body the row's body
  * @param filing.session the session filing the row
  * @param filing.tracker the tracker the row is filed into
  */
-function planIssue(argv: string[], ctx: ReturnType<typeof mergeIssueDeps>, filing: FilingFacts) {
-  const checked = checkBeforeLanes(argv, ctx, filing);
+function planIssue(argv: string[], context: ReturnType<typeof mergeIssueDependencies>, filing: FilingFacts) {
+  const checked = checkBeforeLanes(argv, context, filing);
   if ("refusal" in checked) return printRefusal(checked.refusal);
-  const lanes = laneLabelsOrRefusal(filing.body, ctx.loadLanesConfig, argv);
+  const lanes = laneLabelsOrRefusal(filing.body, context.loadLanesConfig, argv);
   if (!lanes.ok) return printRefusal(lanes.message);
-  const refused = refusalAfterLanes(argv, ctx, filing);
+  const refused = refusalAfterLanes(argv, context, filing);
   if (refused) return printRefusal(refused);
-  return planRoadmapAndArgv(argv, ctx, { ...filing, blast: checked.blast, laneLabels: lanes.laneLabels });
+  return planRoadmapAndArgv(argv, context, { ...filing, blast: checked.blast, laneLabels: lanes.laneLabels });
 }
 
-function checkBeforeLanes(argv: string[], ctx: ReturnType<typeof mergeIssueDeps>, filing: FilingFacts): { refusal: string; } | { blast: BlastVerdict; } {
-  const umbrella = umbrellaRefusalOf(argv, ctx.run, filing);
+function checkBeforeLanes(argv: string[], context: ReturnType<typeof mergeIssueDependencies>, filing: FilingFacts): BlastCheck {
+  const umbrella = umbrellaRefusalOf(argv, context.run, filing);
   if (umbrella) return { refusal: umbrella };
-  const blast = blastRadiusOf(filing.body, ctx.run, ctx.declaration);
+  const blast = blastRadiusOf(filing.body, context.run, context.declaration);
   if (blast.refusal) return { refusal: blast.refusal };
   if (blast.warning) process.stderr.write(`${blast.warning}\n`);
   for (const warning of filingWarnings(filing.body, argv)) {
@@ -200,51 +192,53 @@ function umbrellaRefusalOf(argv: string[], run: typeof defaultRun, { body, track
     ?? unsplitDoneWhenRefusal(body, { declared: { blockedBy: blockedByNumbers(argv), labels: labelValuesFromArgv(argv) } });
 }
 
-function refusalAfterLanes(argv: string[], ctx: ReturnType<typeof mergeIssueDeps>, filing: FilingFacts): string | null {
+function refusalAfterLanes(argv: string[], context: ReturnType<typeof mergeIssueDependencies>, filing: FilingFacts): string | null {
   const { body, session, tracker } = filing;
-  const releaseRefusal = releaseRefusalOf(argv, ctx, filing);
+  const releaseRefusal = releaseRefusalOf(argv, context, filing);
   if (releaseRefusal) return releaseRefusal;
-  const duplicate = duplicateTitleRefusal(argv, tracker, ctx.run);
+  const duplicate = duplicateTitleRefusal(argv, tracker, context.run);
   if (duplicate) return duplicate;
-  return sweepFilingAtFiling({ session, body, reads: { run: rows().argumentsRunOf(ctx.run), repo: tracker.repo, repos: ctx.declaration.code } });
+  return sweepFilingAtFiling({ session, body, reads: { run: rows().argumentsRunOf(context.run), repo: tracker.repo, repos: context.declaration.code } });
 }
 
-function releaseRefusalOf(argv: string[], ctx: ReturnType<typeof mergeIssueDeps>, { body, tracker }: FilingFacts): string | null {
-  const { run, milestones, primaryMilestones, declaration } = ctx;
+function releaseRefusalOf(argv: string[], context: ReturnType<typeof mergeIssueDependencies>, { body, tracker }: FilingFacts): string | null {
+  const { run, milestones, primaryMilestones, declaration } = context;
   return declaresRelease(argv)
     ? primaryMilestoneRefusal(argv, body, { tracker, declaration, primaryMilestones, run })
     : undeclaredReleaseRefusal(tracker, declaration, { run, milestones });
 }
 
-function planRoadmapAndArgv(argv: string[], ctx: ReturnType<typeof mergeIssueDeps>, parts: FilingFacts & { blast: BlastVerdict; laneLabels: string[]; }) {
+function planRoadmapAndArgv(argv: string[], context: ReturnType<typeof mergeIssueDependencies>, parts: PlanParts) {
   const { session, tracker, blast, laneLabels } = parts;
-  const roadmap = roadmapPlan(argv, tracker, { run: ctx.run, roadmapItems: ctx.roadmapItems, roadmapField: ctx.roadmapField });
+  const roadmap = roadmapPlan(argv, tracker, { run: context.run, roadmapItems: context.roadmapItems, roadmapField: context.roadmapField });
   if ("refusal" in roadmap) return printRefusal(roadmap.refusal);
   if (roadmap.warning !== null) process.stderr.write(`${roadmap.warning}\n`);
   const boarding = boardingFor(argv);
-  const filedArgv = filedArgvOf(argv, parts, ctx.declaration);
-  return { session, tracker, declaration: ctx.declaration, blast, laneLabels, roadmap, boarding, filedArgv };
+  const filedArgv = filedArgvOf(argv, parts, context.declaration);
+  return { session, tracker, declaration: context.declaration, blast, laneLabels, roadmap, boarding, filedArgv };
 }
 
-function filedArgvOf(argv: string[], { body, session, tracker, laneLabels }: FilingFacts & { laneLabels: string[]; }, declaration: { tracker: Tracker[]; }): string[] {
-  return filedInTracker(withFiledBy(withoutLabels(releaseArgvFor(withKindLabel(argv), tracker, declaration), [...BOARD_LABELS, ...laneLabels]), session,
-    appendDistinctFrom(body, argv)), tracker, declaration);
+function filedArgvOf(argv: string[], { body, session, tracker, laneLabels }: LabelledFiling, declaration: TrackerDeclaration): string[] {
+  const kindArgv = releaseArgvFor(withKindLabel(argv), tracker, declaration);
+  const unlabelled = withoutLabels(kindArgv, [...BOARD_LABELS, ...laneLabels]);
+  const filed = withFiledBy(unlabelled, session, appendDistinctFrom(body, argv));
+  return filedInTracker(filed, tracker, declaration);
 }
 
 /**
  * Files the planned row: the create call, then the read-back that confirms the board, the labels and the roadmap value landed.
  * @param planned the row planned by `planIssue`
- * @param ctx the seams `mergeIssueDeps` made
+ * @param context the seams `mergeIssueDeps` made
  * @returns the process exit code
  */
-function fileIssue(planned: PlannedRow, ctx: ReturnType<typeof mergeIssueDeps>): number {
-  const created = attempt(() => createPlannedIssue(planned, ctx));
+function fileIssue(planned: PlannedRow, context: ReturnType<typeof mergeIssueDependencies>): number {
+  const created = attempt(() => createPlannedIssue(planned, context));
   if (!created.ok) return reportNothingFiled(created.error);
   const url = created.value;
   const issueNumber = issueNumberFromUrl(url);
   if (issueNumber === null) return reportUnreadNumber(url);
-  const problem = boardOrExplain({ issueNumber, url }, planned, ctx)
-    ?? setRoadmapOrExplain({ issueNumber, tracker: planned.tracker, set: planned.roadmap.set, run: ctx.run, roadmapItems: ctx.roadmapItems });
+  const problem = boardOrExplain({ issueNumber, url }, planned, context)
+    ?? setRoadmapOrExplain({ issueNumber, tracker: planned.tracker, set: planned.roadmap.set, run: context.run, roadmapItems: context.roadmapItems });
   if (problem !== null) return reportUnfinished(problem);
   return announceFiled(issueNumber, planned);
 }
@@ -257,13 +251,13 @@ type PlannedRow = Exclude<ReturnType<typeof planIssue>, number>;
  * @param planned.tracker the tracker the row is filed into
  * @param planned.declaration the declaration
  * @param planned.filedArgv the arguments the create call carries
- * @param ctx the create seams
- * @param ctx.spawnGh the `gh` call that creates the issue
- * @param ctx.run the `gh` call
- * @param ctx.ensureLabels the label ensurement
+ * @param context the create seams
+ * @param context.spawnGh the `gh` call that creates the issue
+ * @param context.run the `gh` call
+ * @param context.ensureLabels the label ensurement
  * @returns the create call's stdout
  */
-function createPlannedIssue({ tracker, declaration, filedArgv }: PlannedRow, { spawnGh, run, ensureLabels }: ReturnType<typeof mergeIssueDeps>): string {
+function createPlannedIssue({ tracker, declaration, filedArgv }: PlannedRow, { spawnGh, run, ensureLabels }: ReturnType<typeof mergeIssueDependencies>): string {
   ensureReleaseLabel({ filedArgv, tracker, declaration, run, ensureLabels });
   if (kindLabelOf(filedArgv) !== null) ensureLabels([DEFECT_LABEL], { run, repo: tracker.repo });
   return spawnGh(filedArgv);
@@ -273,23 +267,22 @@ function createPlannedIssue({ tracker, declaration, filedArgv }: PlannedRow, { s
  * #4078: THE LABEL THE CREATE ITSELF CARRIES MUST EXIST IN THE TARGET before `gh issue create` names it, which refuses an unknown one. The
  * board and lane labels are made later by `boardAndVerify`; this is the one this tool writes at creation. Only for another tracker: the
  * home tracker has it, and creating the filer's OTHER labels would turn a typo into a new label.
- * @param args the arguments the create itself carries, the tracker it is filed into, the declaration and the seams
- * @param args.filedArgv the arguments the create itself carries
- * @param args.tracker the tracker the row was filed into
- * @param args.declaration the declaration, whose `tracker` list says whether this tracker uses milestones
- * @param args.declaration.tracker the declared trackers, of which this tracker is the first when the row uses milestones
- * @param args.run the `gh` call, the real one unless a test hands it another
- * @param args.ensureLabels the label ensurement, as `ensureLabelsOn` says it
+ * @param releaseArguments the arguments the create itself carries, the tracker it is filed into, the declaration and the seams
+ * @param releaseArguments.filedArgv the arguments the create itself carries
+ * @param releaseArguments.tracker the tracker the row was filed into
+ * @param releaseArguments.declaration the declaration, whose `tracker` list says whether this tracker uses milestones
+ * @param releaseArguments.run the `gh` call, the real one unless a test hands it another
+ * @param releaseArguments.ensureLabels the label ensurement, as `ensureLabelsOn` says it
  */
-function ensureReleaseLabel({ filedArgv, tracker, declaration, run, ensureLabels }: { filedArgv: string[]; tracker: Tracker; declaration: { tracker: Tracker[]; }; run: typeof defaultRun; ensureLabels: typeof ensureLabelsOn; }) {
-  if (usesMilestones(tracker, declaration) || !labelsOutOfRelease(filedArgv)) return;
+function ensureReleaseLabel({ filedArgv, tracker, declaration, run, ensureLabels }: ReleaseLabelArguments) {
+  if (hasMilestones(tracker, declaration) || !labelsOutOfRelease(filedArgv)) return;
   ensureLabels([OUT_OF_RELEASE], { run, repo: tracker.repo });
 }
 
 function reportNothingFiled(error: unknown): number {
   process.stderr.write(`row-file: gh issue create failed -- nothing was filed. `
     + `${(error as Error).message}\n`);
-  return (error as { status?: number }).status ?? 1;
+  return (error as FailedCreate).status ?? 1;
 }
 
 function reportUnreadNumber(url: string): number {
@@ -302,9 +295,9 @@ function reportUnfinished(problem: string): number {
   return 2;
 }
 
-function boardOrExplain(created: { issueNumber: number; url: string }, planned: PlannedRow, ctx: ReturnType<typeof mergeIssueDeps>): string | null {
+function boardOrExplain(created: CreatedIssue, planned: PlannedRow, context: ReturnType<typeof mergeIssueDependencies>): string | null {
   const { session, tracker, laneLabels, boarding, filedArgv } = planned;
-  const { run, fetchBoardStatus, fetchLabels, moveStatus, ensureLabels } = ctx;
+  const { run, fetchBoardStatus, fetchLabels, moveStatus, ensureLabels } = context;
   const result = boardAndVerify({ ...created, boarding, session, laneLabels, tracker,
     ...releaseExpectation(filedArgv) }, { run, fetchBoardStatus, fetchLabels, moveStatus, ensureLabels });
   return result.ok ? null : `row-file: ${result.message}\n`;
@@ -312,16 +305,16 @@ function boardOrExplain(created: { issueNumber: number; url: string }, planned: 
 
 /**
  * A failed set of the Roadmap value is a failure, not a warning, so the caller exits non-zero on it.
- * @param args the filed row, its tracker and Roadmap value, and the seams the set uses
- * @param args.issueNumber the filed row's issue number
- * @param args.tracker the tracker the row was filed into
- * @param args.set the Roadmap value to set, or `null` when the row owes none
- * @param args.run the `gh` call, the real one unless a test hands it another
- * @param args.roadmapItems the reader of a row's board items
+ * @param roadmapArguments the filed row, its tracker and Roadmap value, and the seams the set uses
+ * @param roadmapArguments.issueNumber the filed row's issue number
+ * @param roadmapArguments.tracker the tracker the row was filed into
+ * @param roadmapArguments.set the Roadmap value to set, or `null` when the row owes none
+ * @param roadmapArguments.run the `gh` call, the real one unless a test hands it another
+ * @param roadmapArguments.roadmapItems the reader of a row's board items
  * @returns the message to print, or `null` when the value is set
  */
-function setRoadmapOrExplain(args: { issueNumber: number; tracker: Tracker; set: RoadmapSet | null; run: typeof defaultRun; roadmapItems: typeof roadmapItemsOf }): string | null {
-  const { issueNumber, tracker, set, run, roadmapItems } = args;
+function setRoadmapOrExplain(roadmapArguments: RoadmapSetArguments): string | null {
+  const { issueNumber, tracker, set, run, roadmapItems } = roadmapArguments;
   if (set === null) return null;
   const failed = setRoadmapValue({ issueNumber, tracker, set, run, roadmapItems });
   if (failed === null) return null;

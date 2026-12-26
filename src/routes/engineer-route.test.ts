@@ -10,36 +10,36 @@ import { composeRoute, HAIKU_MAX_P_DEBUGGING, HAIKU_MAX_P_SUBSYSTEMS, HAIKU_MIN_
 import { SCORE_LEVELS, SECRET_BODY_TEXT, bodyOf, rowOf } from "../engineer-route/engineer-route-fixture.ts";
 
 /** A distribution over the five levels with `level` holding `p` and the rest spread evenly: a score of that level, as sure as `p`. */
-const atLevel = (level: number, p: number): Record<string, number> =>
-  Object.fromEntries(SCORE_LEVELS.map((at) => [String(at), at === level ? p : (1 - p) / (SCORE_LEVELS.length - 1)]));
+const atLevel = (level: number): Record<string, number> =>
+  Object.fromEntries(SCORE_LEVELS.map((at) => [String(at), at === level ? 0.9 : (1 - 0.9) / (SCORE_LEVELS.length - 1)]));
 /**
  * P(level) for the levels given; the rest of the distribution is the remainder spread over the levels not named, so the total is 1.
  * @param given the probability of each level named, keyed by level
  */
 const levelsOf = (given: Record<number, number>): Record<string, number> => {
-  const unnamed = SCORE_LEVELS.filter((at) => !(at in given));
+  const unnamed = SCORE_LEVELS.filter((at) => !Object.hasOwn(given, at));
   const rest = (1 - Object.values(given).reduce((a, b) => a + b, 0)) / unnamed.length;
-  return Object.fromEntries(SCORE_LEVELS.map((at) => [String(at), at in given ? given[at] : rest]));
+  return Object.fromEntries(SCORE_LEVELS.map((at) => [String(at), Object.hasOwn(given, at) ? given[at] : rest]));
 };
-const CLEAN: Readings = { mechanical: 0.95, subsystems: 0.05, debugging: 0.05, score: atLevel(2, 0.9) };
+const CLEAN: Readings = { mechanical: 0.95, subsystems: 0.05, debugging: 0.05, score: atLevel(2) };
 const SMALL = { regionFiles: 2 };
 const MANY = { regionFiles: 4 };
+const at = (over: Partial<Readings>) => composeRoute({ ...CLEAN, mechanical: 0.05, ...over }, SMALL);
 
 test("composeRoute: mechanical and a score probably at most 3 is Haiku/high (a11ign#4877); the readings one step away are not, and each lands where its own rule says", () => {
   assert.equal(composeRoute(CLEAN, SMALL), "haiku/high");
-  assert.equal(composeRoute({ ...CLEAN, score: atLevel(1, 0.9) }, SMALL), "haiku/high");
-  assert.equal(composeRoute({ ...CLEAN, score: atLevel(3, 0.9) }, SMALL), "haiku/high", "score 3 IS a Haiku row now (HAIKU_MAX_SCORE, #4877); it routed sonnet/medium at 2");
-  assert.equal(composeRoute({ ...CLEAN, score: atLevel(4, 0.9) }, SMALL), "sonnet/high", "one level above the limit stays off Haiku, mechanical or not");
+  assert.equal(composeRoute({ ...CLEAN, score: atLevel(1) }, SMALL), "haiku/high");
+  assert.equal(composeRoute({ ...CLEAN, score: atLevel(3) }, SMALL), "haiku/high", "score 3 IS a Haiku row now (HAIKU_MAX_SCORE, #4877); it routed sonnet/medium at 2");
+  assert.equal(composeRoute({ ...CLEAN, score: atLevel(4) }, SMALL), "sonnet/high", "one level above the limit stays off Haiku, mechanical or not");
   assert.equal(composeRoute({ ...CLEAN, mechanical: 0.05 }, SMALL), "haiku/high", "a non-mechanical score 2 IS Haiku's on size (#4902): mechanical is a logged signal, not a gate");
   assert.equal(composeRoute({ ...CLEAN, mechanical: null }, SMALL), "haiku/high", "mechanical not given changes nothing for a scored row");
-  assert.equal(composeRoute({ ...CLEAN, mechanical: 0.05, score: atLevel(4, 0.9) }, SMALL), "sonnet/high", "the control: size is the gate, so a non-mechanical score 4 is not lowered");
+  assert.equal(composeRoute({ ...CLEAN, mechanical: 0.05, score: atLevel(4) }, SMALL), "sonnet/high", "the control: size is the gate, so a non-mechanical score 4 is not lowered");
   assert.equal(composeRoute({ ...CLEAN, debugging: 0.95 }, SMALL), "sonnet/high", "debugging an unknown failure holds every rung");
 });
 
 test("composeRoute DONE-WHEN 1 (#4902): each threshold is a boundary, held to its own side, and none is the old confidence floor (a yes/no at 0.65 has a confidence of 0.3)", () => {
   assert.deepEqual([HAIKU_MIN_P_SMALL, HAIKU_MIN_P_SCORE, HAIKU_MAX_P_SUBSYSTEMS, HAIKU_MAX_P_DEBUGGING, MEDIUM_MIN_P_SCORE, MEDIUM_MAX_P_SUBSYSTEMS], [0.6, 0.9, 0.1, 0.25, 0.6, 0.5], "the chairman's values (#4902)");
   assert.equal(HAIKU_MIN_P_MECHANICAL, 0.65, "the one place mechanical still decides: an unscored row in a small Region");
-  const at = (over: Partial<Readings>) => composeRoute({ ...CLEAN, mechanical: 0.05, ...over }, SMALL);
   const contained = levelsOf({ 1: 0.025, 2: 0.025, 3: 0.85 });
   assert.equal(at({ score: levelsOf({ 1: 0.3, 2: 0.3 }) }), "haiku/high", "P(score <= 2) of exactly 0.6, summed over TWO levels, qualifies on size");
   assert.equal(at({ score: levelsOf({ 1: 0.3, 2: 0.29 }) }), "sonnet/medium", "0.59 does not, and falls to the medium rule");
@@ -76,12 +76,12 @@ test("composeRoute: mechanical with the score NOT GIVEN is Haiku/high only when 
 });
 
 test("composeRoute: a score probably at most 3 with subsystems NOT probably yes is Sonnet/medium; a probable yes, a higher score and no score are Sonnet/high", () => {
-  const medium: Readings = { mechanical: 0.05, subsystems: 0.3, debugging: 0.05, score: atLevel(3, 0.9) };
+  const medium: Readings = { mechanical: 0.05, subsystems: 0.3, debugging: 0.05, score: atLevel(3) };
   assert.equal(composeRoute(medium, SMALL), "sonnet/medium");
   assert.equal(composeRoute({ ...medium, subsystems: null }, SMALL), "sonnet/medium", "subsystems not given passes");
   assert.equal(composeRoute({ ...medium, debugging: null }, SMALL), "sonnet/medium", "only a probable debugging YES holds a row");
-  assert.equal(composeRoute({ ...medium, score: atLevel(1, 0.9) }, MANY), "haiku/high", "a scored row is Haiku's on size, whatever the Region names (the Region only gates an unscored one)");
-  for (const flipped of [{ subsystems: 0.9 }, { debugging: 0.9 }, { score: atLevel(4, 0.9) }, { score: atLevel(5, 0.9) }, { score: null }]) {
+  assert.equal(composeRoute({ ...medium, score: atLevel(1) }, MANY), "haiku/high", "a scored row is Haiku's on size, whatever the Region names (the Region only gates an unscored one)");
+  for (const flipped of [{ subsystems: 0.9 }, { debugging: 0.9 }, { score: atLevel(4) }, { score: atLevel(5) }, { score: null }]) {
     assert.equal(composeRoute({ ...medium, ...flipped }, SMALL), "sonnet/high", JSON.stringify(flipped));
   }
 });
@@ -89,20 +89,30 @@ test("composeRoute: a score probably at most 3 with subsystems NOT probably yes 
 test("routeState: title, Region entries, Acceptance text and Done-when items -- never the body -- and under the byte limit", () => {
   const row = rowOf({ body: bodyOf({ extra: `${SECRET_BODY_TEXT}\n\n`, region: ["atomaut:src/a.ts", "- `src/b.ts`"], doneWhen: ["1. First.", "- Second."] }) });
   const state = routeState(row);
-  assert.deepEqual(Object.keys(state).sort(), ["acceptance", "doneWhen", "region", "title"]);
+  assert.deepEqual(Object.keys(state).toSorted((a, b) => a.localeCompare(b)), ["acceptance", "doneWhen", "region", "title"]);
   assert.deepEqual(state.region, ["atomaut:src/a.ts", "src/b.ts"]);
   assert.deepEqual(state.doneWhen, ["First.", "Second."]);
   assert.equal(state.acceptance, "pnpm test");
   assert.ok(!JSON.stringify(state).includes(SECRET_BODY_TEXT));
-  const huge = routeState(rowOf({ title: "t".repeat(5000), body: bodyOf({ region: Array.from({ length: 50 }, (_, i) => `src/${"x".repeat(400)}${i}.ts`), acceptance: "pnpm test ".repeat(500), doneWhen: Array.from({ length: 40 }, () => "d".repeat(900)) }) }));
+  const region = Array.from({ length: 50 }, (_unused, i) => `src/${"x".repeat(400)}${i}.ts`);
+  const acceptance = "pnpm test ".repeat(500);
+  const doneWhen = Array.from({ length: 40 }, () => "d".repeat(900));
+  const huge = routeState(rowOf({ title: "t".repeat(5000), body: bodyOf({ region, acceptance, doneWhen }) }));
   assert.ok(Buffer.byteLength(JSON.stringify(huge)) <= MAX_STATE_BYTES, "a worst-case row is trimmed to what decide will send");
 });
 
+/**
+ * The fallback route of a row whose body is the given text.
+ * @param body the row's body
+ */
+const fallbackOf = (body: string) => fallbackRoute(rowOf({ body }));
+
 test("fallbackRoute: at most 3 files and a command Acceptance is Sonnet/medium; a fourth file, a directory, or no command is Sonnet/high; never Haiku", () => {
-  assert.equal(fallbackRoute(rowOf({ body: bodyOf({ region: ["a.ts", "b.ts", "c.ts"] }) })), "sonnet/medium");
-  assert.equal(fallbackRoute(rowOf({ body: bodyOf({ region: ["a.ts", "b.ts", "c.ts", "d.ts"] }) })), "sonnet/high");
-  assert.equal(fallbackRoute(rowOf({ body: bodyOf({ region: ["src/"] }) })), "sonnet/high", "a directory names every file under it");
-  assert.equal(fallbackRoute(rowOf({ body: bodyOf({ acceptance: null }) })), "sonnet/high");
-  assert.equal(fallbackRoute(rowOf({ body: "no sections at all" })), "sonnet/high", "an unreadable row is the ordinary profile, not medium");
-  assert.notEqual(fallbackRoute(rowOf({ title: "rename one thing", body: bodyOf({ region: ["a.ts"], doneWhen: ["1. Renamed."] }) })), "haiku/high");
+  assert.equal(fallbackOf(bodyOf({ region: ["a.ts", "b.ts", "c.ts"] })), "sonnet/medium");
+  assert.equal(fallbackOf(bodyOf({ region: ["a.ts", "b.ts", "c.ts", "d.ts"] })), "sonnet/high");
+  assert.equal(fallbackOf(bodyOf({ region: ["src/"] })), "sonnet/high", "a directory names every file under it");
+  assert.equal(fallbackOf(bodyOf({ acceptance: null })), "sonnet/high");
+  assert.equal(fallbackOf("no sections at all"), "sonnet/high", "an unreadable row is the ordinary profile, not medium");
+  const renamed = rowOf({ title: "rename one thing", body: bodyOf({ region: ["a.ts"], doneWhen: ["1. Renamed."] }) });
+  assert.notEqual(fallbackRoute(renamed), "haiku/high");
 });

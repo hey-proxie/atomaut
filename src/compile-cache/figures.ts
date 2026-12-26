@@ -4,9 +4,7 @@
  * @module
  */
 import { statOrNull } from "./cache-root.ts";
-
-/** Entries, and the blocks they hold on disk. */
-export type Figure = Readonly<{ entries: number; bytes: number }>;
+import type { EntryBlocks, Figure } from "./figures.types.ts";
 
 /** What `lstat` counts `blocks` in. */
 const BLOCK_BYTES = 512;
@@ -19,7 +17,7 @@ export const NOTHING: Figure = { entries: 0, bytes: 0 };
 export const plus = (one: Figure, other: Figure): Figure => ({ entries: one.entries + other.entries, bytes: one.bytes + other.bytes });
 
 /** One entry, by the `blocks` its `lstat` answered. PURE. */
-export const oneEntry = ({ blocks }: Readonly<{ blocks: number }>): Figure => ({ entries: 1, bytes: blocks * BLOCK_BYTES });
+export const oneEntry = ({ blocks }: EntryBlocks): Figure => ({ entries: 1, bytes: blocks * BLOCK_BYTES });
 
 /** The size of the entries of a folder that is counted or removed whole, read from a sample of them. */
 export class SizeSample {

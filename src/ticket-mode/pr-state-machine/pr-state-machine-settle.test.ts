@@ -6,6 +6,9 @@ import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
 import type { PullState } from "../ticket-source/source.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import type { Random } from "./index.types.ts";
+import type { PlayInputs, StartOptions, World, WorldMaker } from "./pr-state-machine-settle.types.ts";
 
 const SEQUENCES = 400;
 const EVENTS_PER_SEQUENCE = 40;
@@ -13,9 +16,6 @@ const EVENTS_PER_SEQUENCE = 40;
 /** What can happen to one of the run's pull requests between two reads of the tracker: the check and queue events leave its state open, `unread` is a read the tracker could not make. */
 const EVENTS = ["red", "cancelled", "rerun", "ejected", "push", "approval", "unread", "read", "merged", "closed"] as const;
 type Event = (typeof EVENTS)[number];
-
-/** The run, the state the tracker reads of each of its pull requests (absent: unread), and the ends the settle reached. */
-type World = { entry: ViewEntry; states: Record<string, PullState>; ends: Set<"merged" | "closed" | "needs-a-person"> };
 
 /** The number of the pull request a run opened while it ran, which no outcome lists. */
 const OPENED = 99;
@@ -31,7 +31,7 @@ const urlOf = (n: number): string => `https://github.com/a11ign/agent-org/pull/$
  * @param options.opened whether it also opened one while it ran
  * @param options.states the state of each pull request by URL, over the open default
  */
-function start(count: number, { opened = false, states = {} }: { opened?: boolean; states?: Record<string, PullState> } = {}): World {
+function start(count: number, { opened = false, states = {} }: StartOptions = {}): World {
   const review = Array.from({ length: count }, (_, n) => ({ repo: "a11ign/agent-org", url: urlOf(n + 1) }));
   const entry = { ticket: { key: "A11-1" }, phase: "finished", review, ...(opened ? { opened: [{ repo: "a11ign/agent-org", url: urlOf(OPENED) }] } : {}) } as unknown as ViewEntry;
   const all = [...review, ...(opened ? [{ url: urlOf(OPENED) }] : [])];
@@ -40,9 +40,9 @@ function start(count: number, { opened = false, states = {} }: { opened?: boolea
 
 const pullsOfWorld = (world: World): string[] => [...(world.entry.review ?? []), ...(world.entry.opened ?? [])].map(({ url }) => url);
 
-function endsReached(make: () => World, want: readonly string[]): Set<string> {
+function endsReached(make: WorldMaker, want: readonly string[]): Set<string> {
   const reached = new Set<string>();
-  for (let seed = 1; seed <= SEQUENCES && reached.size < want.length; seed += 1) assertSequenceSettles(seed, make()).forEach((end) => reached.add(end));
+  for (let seed = 1; seed <= SEQUENCES && reached.size < want.length; seed += 1) for (const end of assertSequenceSettles(seed, make())) reached.add(end);
   return reached;
 }
 
@@ -57,7 +57,7 @@ function assertSequenceSettles(seed: number, from: World): World["ends"] {
   return world.ends;
 }
 
-function playRandomEvent({ world, random, pulls, where }: { world: World; random: () => number; pulls: string[]; where: string }): Record<string, PullState> {
+function playRandomEvent({ world, random, pulls, where }: PlayInputs): Record<string, PullState> {
   const event = EVENTS[Math.floor(random() * EVENTS.length)];
   const states = happened(world.states, event, pulls[Math.floor(random() * pulls.length)]);
   assertSettlesOnce({ ...world, states }, `${where} (${event})`);
@@ -73,9 +73,10 @@ function assertSettlesOnce(world: World, where: string): void {
   const step = settleStep(world.entry, { ...world.states });
   assert.equal(step.do, expected(world), `${where}: settled ${step.do} on ${JSON.stringify(world.states)}`);
   if (step.do !== "complete") assert.ok(step.reason !== "", `${where}: the run ${step.do}s with no reason shown`);
-  if (step.do === "wait") for (const url of pullsOfWorld(world).filter((each) => world.states[each] !== "merged" && world.states[each] !== "closed")) assert.ok(step.reason.includes(url), `${where}: the wait does not name ${url}`);
-  if (step.do === "complete") world.ends.add("merged");
-  if (step.do === "ask") world.ends.add("needs-a-person");
+  const unsettled = pullsOfWorld(world).filter((each) => world.states[each] !== "merged" && world.states[each] !== "closed");
+  if (step.do === "wait") for (const url of unsettled) assert.ok(step.reason.includes(url), `${where}: the wait does not name ${url}`);
+  else if (step.do === "complete") world.ends.add("merged");
+  else if (step.do === "ask") world.ends.add("needs-a-person");
   if (pullsOfWorld(world).every((url) => world.states[url] === "closed")) world.ends.add("closed");
 }
 
@@ -85,7 +86,7 @@ function assertSettlesOnce(world: World, where: string): void {
  */
 function expected(world: World): SettleStep["do"] {
   const states = pullsOfWorld(world).map((url) => world.states[url]);
-  if (!states.every((state) => state === "merged" || state === "closed")) return "wait";
+  if (states.some((state) => !(state === "merged" || state === "closed"))) return "wait";
   return states.includes("merged") ? "complete" : "ask";
 }
 
@@ -103,7 +104,7 @@ function happened(states: Record<string, PullState>, event: Event, url: string):
  * A seeded generator (mulberry32): a failing sequence is found again from its seed.
  * @param seed the number the generator starts from
  */
-function generator(seed: number): () => number {
+function generator(seed: number): Random {
   let state = seed >>> 0;
   return () => {
     state = (state + 0x6d2b79f5) >>> 0;
@@ -114,7 +115,7 @@ function generator(seed: number): () => number {
 }
 
 /** The start states of a run's settle the property enumerates: how many pull requests it has, whether one is only in what it opened, and any already merged, closed or unread. */
-const START_STATES: Readonly<Record<string, () => World>> = {
+const START_STATES: Readonly<Record<string, WorldMaker>> = {
   "one pull request, open": () => start(1),
   "two pull requests, open": () => start(2),
   "three pull requests, one merged": () => start(3, { states: { [urlOf(1)]: "merged" } }),
@@ -136,7 +137,7 @@ const reachable = (world: World): readonly string[] => (Object.values(world.stat
 test("A11-437: from every start state of the settle, merged, closed and needs-a-person are each reachable", () => {
   for (const [name, make] of Object.entries(START_STATES)) {
     const want = reachable(make());
-    assert.deepEqual([...endsReached(make, want)].sort(), [...want], `from ${name}`);
+    assert.deepEqual([...endsReached(make, want)].toSorted(compareCodeUnits), [...want], `from ${name}`);
   }
 });
 

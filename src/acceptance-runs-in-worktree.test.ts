@@ -5,6 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { acceptanceTree, rewriteLeadingCd, runAcceptanceCommand } from "./acceptance-commands/suite-and-checkout-commands.ts";
+import type { Directories, RanCommand } from "./acceptance-runs-in-worktree.types.ts";
 
 const PRIMARY = "/r/agent-org";
 const WORKTREE = "/r/wt-1";
@@ -22,10 +23,15 @@ test("rewriteLeadingCd is a pure function of the command and the two checkouts",
   assert.equal(rewriteLeadingCd("cd /r/agent-org && x", primaryRoot, primaryRoot), null);
 });
 
-/** What the runner did with `command`, started in `cwd` of a checkout git answers `dirs` for. */
-function ran(command: string, dirs: () => readonly string[], cwd = `${WORKTREE}/sub`): { status: number; runs: [string, string][] } {
+/**
+ * What the runner did with `command`, started in `cwd` of a checkout git answers `directories` for.
+ * @param command the command the runner is given
+ * @param directories what git answers for the trees of the checkout
+ * @param cwd the folder the command is started in
+ */
+function ran(command: string, directories: Directories, cwd = `${WORKTREE}/sub`): RanCommand {
   const runs: [string, string][] = [];
-  const status = runAcceptanceCommand(command, { cwd, acts: { dirsOf: dirs, exitStatus: (run, { cwd: where }) => { runs.push([run, where]); return 7; } } });
+  const status = runAcceptanceCommand(command, { cwd, acts: { dirsOf: directories, exitStatus: (run, { cwd: where }) => { runs.push([run, where]); return 7; } } });
   return { status, runs };
 }
 
@@ -36,8 +42,9 @@ test("the command runs at the worktree's top level, a leading `cd` into the prim
   assert.deepEqual(ran("pwd", linked), { status: 7, runs: [["pwd", WORKTREE]] });
 });
 
+const unknown = (): never => { throw new Error("fatal: not a git repository"); };
+
 test("where git cannot name a tree, the command runs as written, where the process was started", () => {
-  const unknown = () => { throw new Error("fatal: not a git repository"); };
   assert.deepEqual(ran(`cd ${PRIMARY} && pwd`, unknown, "/anywhere"), { status: 7, runs: [[`cd ${PRIMARY} && pwd`, "/anywhere"]] });
 });
 

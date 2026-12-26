@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { cliWorktreeGit } from "./worktree-git-cli.ts";
 import { fakeRunner } from "./git-run-fixture.ts";
-import type { WorktreeGit } from "./worktree-git.ts";
+import type { WorktreeGit } from "./index.types.ts";
 
 test("every question and act runs git with the same arguments, in the directory it asks about", () => {
   const { run, asked } = fakeRunner();

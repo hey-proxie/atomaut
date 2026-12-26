@@ -6,46 +6,60 @@
  * @module
  */
 import { withoutKeys } from "../../lib/without-keys.ts";
-import { personHoldLine, personHoldWords, type PersonHold } from "../../holds/person-hold.ts";
+import { personHoldLine, personHoldWords } from "../../holds/person-hold.ts";
+import type { PersonHold } from "../../holds/person-hold.types.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { readEach } from "../pool-settle/pool-reads.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { askHoldLine } from "./ask.ts";
-import { isForSomeone, reviewHoldLine, type Hold, type Holds } from "./decide.ts";
-import { readPersonHold, type PersonHoldRead } from "./person-read.ts";
+import { isForSomeone, reviewHoldLine } from "./decide.ts";
+import type { Hold, Holds } from "./decide.types.ts";
+import type { PullAsked, Seen, Watched } from "./person.types.ts";
+import { readPersonHold } from "./person-read.ts";
+import type { PersonHoldRead } from "./person-read.types.ts";
 import { amendHolds, mergeHoldsPath, readHolds, recordedHolds } from "./store.ts";
+import { askHoldLine } from "./ask.ts";
 
-/** A pull request to ask about, and the ticket it is for. */
-type Watched = Readonly<{ url: string; key: string }>;
-
-/** A watched pull request, and when it was read. */
-type Seen = Watched & Readonly<{ now: number }>;
-
-/** Read through `ctx` the person's hold on each open pull request of the `finished` runs, and on each already held for a person that `isAsked` names (all by default), and record what was read. A pull request that cannot be read keeps what was last known. */
-export async function watchPersonHolds(ctx: PoolContext, finished: readonly Entry[], isAsked: (url: string) => boolean = () => true): Promise<void> {
-  const held = recordedHolds(ctx.settings.stateDir);
+/**
+ * Read through `context` the person's hold on each open pull request of the `finished` runs, and on each already held for a person that `isAsked` names (all by default), and record what was read. A pull request that cannot be read keeps what was last known.
+ * @param context the board's pool context
+ * @param finished the runs that finished
+ * @param isAsked whether a pull request is one to ask about
+ */
+export async function watchPersonHolds(context: PoolContext, finished: readonly Entry[], isAsked: PullAsked = () => true): Promise<void> {
+  const held = recordedHolds(context.settings.stateDir);
   if (held === null) return;
   const watched = watchedPulls(finished, held, isAsked);
   if (watched.length === 0) return;
-  const reads = await readEach(watched, ({ url }) => readPersonHold(ctx, url));
-  const before = recordedHolds(ctx.settings.stateDir);
-  if (before === null) return;
-  const now = ctx.now();
-  const after = watched.reduce((holds, pull, at) => noted(holds, { ...pull, now }, reads[at]), before);
-  if (JSON.stringify(after) !== JSON.stringify(before)) amendHolds(ctx.settings.stateDir, () => after);
+  const reads = await readEach(watched, ({ url }) => readPersonHold(context, url));
+  recordReads(context, watched, reads);
 }
 
-/** The line a run's card shows of the person's or review's hold on the pull request at `url`, by the record in `stateDir`, or null when there is none: who holds it, and that the code host would not. */
-export function holdNoteOf(stateDir: string, url: string): string | null {
-  const hold = recordedHolds(stateDir)?.[url];
+/**
+ * Note what was read of each watched pull request on the record as it stands now, and write it when it changed. A record that cannot be read is left as it is.
+ * @param context the board's pool context
+ * @param watched the pull requests that were read, in order
+ * @param reads what was read of each, at the same place
+ */
+function recordReads(context: PoolContext, watched: readonly Watched[], reads: readonly PersonHoldRead[]): void {
+  const before = recordedHolds(context.settings.stateDir);
+  if (before === null) return;
+  const now = context.now();
+  let after = before;
+  for (const [at, pull] of watched.entries()) after = noted(after, { ...pull, now }, reads[at]);
+  if (JSON.stringify(after) !== JSON.stringify(before)) amendHolds(context.settings.stateDir, () => after);
+}
+
+/** The line a run's card shows of the person's or review's hold on the pull request at `url`, by the record in `stateDirectory`, or null when there is none: who holds it, and that the code host would not. */
+export function holdNoteOf(stateDirectory: string, url: string): string | null {
+  const hold = recordedHolds(stateDirectory)?.[url];
   return hold === undefined ? null : noteOf(hold, lineOf(hold));
 }
 
-/** {@link holdNoteOf} of a review's hold alone (HEY-371) on the pull request at `url`, by the record in `stateDir`, whatever else holds it. */
-export function reviewNoteOf(stateDir: string, url: string): string | null {
-  const hold = recordedHolds(stateDir)?.[url];
+/** {@link holdNoteOf} of a review's hold alone (HEY-371) on the pull request at `url`, by the record in `stateDirectory`, whatever else holds it. */
+export function reviewNoteOf(stateDirectory: string, url: string): string | null {
+  const hold = recordedHolds(stateDirectory)?.[url];
   return hold?.review === undefined ? null : noteOf(hold, reviewHoldLine(hold.review));
 }
 
@@ -55,9 +69,9 @@ export function noteOf({ why }: Hold, line: string | null): string | null {
   return why === undefined ? line : `${line}; could not be held from the queue (${why})`;
 }
 
-/** Why the arm bot is not to be asked about the pull request at `url`, by the record in `stateDir`, or null when nothing there says a person holds it. A record that cannot be read refuses. */
-export function askRefusal(stateDir: string, url: string): string | null {
-  const held = recordedHolds(stateDir);
+/** Why the arm bot is not to be asked about the pull request at `url`, by the record in `stateDirectory`, or null when nothing there says a person holds it. A record that cannot be read refuses. */
+export function askRefusal(stateDirectory: string, url: string): string | null {
+  const held = recordedHolds(stateDirectory);
   if (held === null) return "the record of held pull requests cannot be read";
   const hold = held[url];
   return hold === undefined ? null : wordsOf(hold);
@@ -80,37 +94,37 @@ export function wordsOf({ byHand, person, review, ask, key }: Hold): string | nu
 }
 
 /**
- * Why the board is not to push to the pull request at `url`, or null when nobody holds it: a commit of the board's own, once reviewed, would lift the person's hold. It is read through `ctx` here, as the watch does not read every pull request
+ * Why the board is not to push to the pull request at `url`, or null when nobody holds it: a commit of the board's own, once reviewed, would lift the person's hold. It is read through `context` here, as the watch does not read every pull request
  * the board updates. One whose hold cannot be read is not pushed to.
  */
-export async function updateRefusal(ctx: PoolContext, url: string): Promise<string | null> {
-  const byHand = handHoldWords(ctx.settings.stateDir, url);
+export async function updateRefusal(context: PoolContext, url: string): Promise<string | null> {
+  const byHand = handHoldWords(context.settings.stateDir, url);
   if (byHand !== null) return byHand;
-  ctx.codeHost.refreshPull?.(url);
-  const read = await readPersonHold(ctx, url);
+  context.codeHost.refreshPull?.(url);
+  const read = await readPersonHold(context, url);
   if (read === "unread") return "whether a person holds it could not be read";
   if (read === "untold" || read.hold === null) return null;
   return personHoldWords(read.hold);
 }
 
-/** The hold `disarm` placed on the pull request at `url` in words, by the record in `stateDir`, or null when there is none. A record that cannot be read is a hold not known: the words name the file and the error. */
-export function handHoldWords(stateDir: string, url: string): string | null {
+/** The hold `disarm` placed on the pull request at `url` in words, by the record in `stateDirectory`, or null when there is none. A record that cannot be read is a hold not known: the words name the file and the error. */
+export function handHoldWords(stateDirectory: string, url: string): string | null {
   try {
-    const hold = readHolds(stateDir)[url];
+    const hold = readHolds(stateDirectory)[url];
     return hold?.byHand === undefined ? null : wordsOf(hold);
-  } catch (err) {
-    return `the record of held pull requests, ${mergeHoldsPath(stateDir)}, cannot be read (${messageOf(err)})`;
+  } catch (error) {
+    return `the record of held pull requests, ${mergeHoldsPath(stateDirectory)}, cannot be read (${messageOf(error)})`;
   }
 }
 
-/** Whether a person holds the pull request at `url`, by the record in `stateDir`. */
-export const isPersonHeld = (stateDir: string, url: string): boolean => {
-  const hold = recordedHolds(stateDir)?.[url];
+/** Whether a person holds the pull request at `url`, by the record in `stateDirectory`. */
+export const isPersonHeld = (stateDirectory: string, url: string): boolean => {
+  const hold = recordedHolds(stateDirectory)?.[url];
   return hold !== undefined && isForSomeone(hold);
 };
 
 /** The open pull requests of the `finished` runs, and those `held` for a person that `isAsked` names, whose runs may be gone. */
-function watchedPulls(finished: readonly Entry[], held: Holds, isAsked: (url: string) => boolean): Watched[] {
+function watchedPulls(finished: readonly Entry[], held: Holds, isAsked: PullAsked): Watched[] {
   const ofRuns = finished.flatMap((entry) => openPulls(entry).map(({ url }) => [url, entry.ticket.key] as const));
   const ofPeople = Object.entries(held).filter(([url, hold]) => isForSomeone(hold) && isAsked(url)).map(([url, { key }]) => [url, key] as const);
   return [...new Map([...ofPeople, ...ofRuns])].map(([url, key]) => ({ url, key }));

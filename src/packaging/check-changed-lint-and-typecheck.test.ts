@@ -16,7 +16,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { isEntryScript, lintCacheKey } from "../../scripts/lint-cache.ts";
 import { lintProject, configWith, write } from "./check-changed-lint-and-typecheck.test.support.ts";
 
@@ -47,7 +47,7 @@ test("A11-433: the key moves with blocking-calls.baseline.json, which eslint.con
 });
 
 function assertEntryOnlyWhenStartedOn(): void {
-  const directory = tmpDir("check-changed-entry-");
+  const directory = temporaryDirectory("check-changed-entry-");
   const spaced = join(directory, "a b#c.ts");
   writeFileSync(spaced, "");
   process.argv[1] = spaced;

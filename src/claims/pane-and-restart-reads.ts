@@ -4,6 +4,7 @@
  */
 import { existsSync, statSync } from "node:fs";
 import { DONE_FOOTER, INTERRUPTED_TEXT, RESTART_RESEND_WINDOW_MS, THRASH_TEXT } from "../claim-stall/stall-causes-and-claim-readings.ts";
+import type { KilledDeliveriesInput, SystemctlRun, TimedDelivery } from "./pane-and-restart-reads.types.ts";
 
 /**
  * When `herdr.service` last STARTED, as epoch ms -- or `null` for anything that is not a time (the unit is not active, the
@@ -14,7 +15,7 @@ import { DONE_FOOTER, INTERRUPTED_TEXT, RESTART_RESEND_WINDOW_MS, THRASH_TEXT } 
  * @param run `systemctl`'s stdout
  * @returns
  */
-export function readHerdrRestart(run: (args: string[]) => string): number | null {
+export function readHerdrRestart(run: SystemctlRun): number | null {
   try {
     return herdrRestartIn(run(["--user", "show", "herdr.service", "-p", "ActiveEnterTimestamp", "--timestamp=utc"]));
   } catch {
@@ -38,28 +39,30 @@ const INPUT_BOX_RULE = /^─{8,}$/;
  * LAST line so a session merely QUOTING the sentence earlier in its output is not resumed.
  * @param text @returns {boolean}
  */
-export function paneInterrupted(text: string | null | undefined): boolean {
+// eslint-disable-next-line unicorn/prefer-default-parameters -- null means the pane could not be read, and a default parameter would only cover undefined
+export function isPaneInterrupted(text: string | null | undefined): boolean {
   const lines = String(text ?? "").split("\n").map((line) => line.trimEnd());
   const rules = lines.flatMap((line, i) => (INPUT_BOX_RULE.test(line.trim()) ? [i] : []));
-  const content = rules.length >= 2 ? lines.slice(0, rules[rules.length - 2]) : lines;
+  const content = rules.length >= 2 ? lines.slice(0, rules.at(-2)) : lines;
   const last = content.findLast((line) => line.trim() !== "");
   return last !== undefined && last.includes(INTERRUPTED_TEXT);
 }
 
 /**
- * Did this pane's LAST TURN end in the autocompact thrash guard? Above the input box exactly as {@link paneInterrupted}
+ * Did this pane's LAST TURN end in the autocompact thrash guard? Above the input box exactly as {@link isPaneInterrupted}
  * reads it, but over the last PARAGRAPH (the trailing run of non-empty lines), not the last line: {@link THRASH_TEXT}'s
  * message wraps, so one line is not enough. A trailing {@link DONE_FOOTER} line is Claude Code's own completion chrome,
  * never the message, and is dropped first so the paragraph it belongs to is not mistaken for the one before it.
  *
- * Anchored to the last paragraph for the same reason `paneInterrupted` anchors to the last line: a session merely
+ * Anchored to the last paragraph for the same reason `isPaneInterrupted` anchors to the last line: a session merely
  * DISCUSSING this string (this very row, read into its own pane) is not this turn's.
  * @param text @returns {boolean}
  */
-export function paneThrashed(text: string | null | undefined): boolean {
+// eslint-disable-next-line unicorn/prefer-default-parameters -- null means the pane could not be read, and a default parameter would only cover undefined
+export function isPaneThrashed(text: string | null | undefined): boolean {
   const lines = String(text ?? "").split("\n").map((line) => line.trimEnd());
   const rules = lines.flatMap((line, i) => (INPUT_BOX_RULE.test(line.trim()) ? [i] : []));
-  const content = rules.length >= 2 ? lines.slice(0, rules[rules.length - 2]) : lines;
+  const content = rules.length >= 2 ? lines.slice(0, rules.at(-2)) : lines;
   return lastParagraphOf(content).includes(THRASH_TEXT);
 }
 
@@ -79,7 +82,7 @@ function lastParagraphOf(content: string[]): string {
  * down, or this shipped after it) must not re-send what the session has since answered, so "no move before the restart" is read through to the
  * moment of asking. `moved` is asked only of a delivery inside the window.
  *
- * @template {{ session: string, at: number }} D
+ * @template D a delivery, with its session and its time
  * @param given the deliveries and the moments they are read at
  * @param given.deliveries the deliveries to test
  * @param given.at the restart or interruption moment, epoch ms
@@ -87,10 +90,7 @@ function lastParagraphOf(content: string[]): string {
  * @param given.moved whether the session moved between two moments
  * @param given.windowMs how far before `at` a delivery counts
  */
-export function killedDeliveries<D extends { at: number; session: string }>({ deliveries, at, until = at, moved, windowMs = RESTART_RESEND_WINDOW_MS }: {
-        deliveries: D[]; at: number; until?: number; moved: (session: string, from: number, to: number) => boolean;
-        windowMs?: number;
-    }): D[] {
+export function killedDeliveries<D extends TimedDelivery>({ deliveries, at, until = at, moved, windowMs = RESTART_RESEND_WINDOW_MS }: KilledDeliveriesInput<D>): D[] {
   return deliveries.filter((d) => d.at >= at - windowMs && d.at < at && !moved(d.session, d.at, until));
 }
 
@@ -98,11 +98,11 @@ export function killedDeliveries<D extends { at: number; session: string }>({ de
 export function statMtime(path: string): number | null {
   try {
     return statSync(path).mtimeMs;
-  } catch (err) {
-    if ((err as any)?.code === "ENOENT" || (err as any)?.code === "ENOTDIR") return null;
-    throw err;
+  } catch (error) {
+    if ((error as any)?.code === "ENOENT" || (error as any)?.code === "ENOTDIR") return null;
+    throw error;
   }
 }
 
 /** @param path @returns {boolean} */
-export const pathExists = (path: string): boolean => existsSync(path);
+export const doesPathExist = (path: string): boolean => existsSync(path);

@@ -5,6 +5,7 @@
 import type { Declaration, Gh, RowComment, RowLook } from "../agents/worker-state.ts";
 import { WORKER_STATE_DIR, applyBlocked, ghRowLook, resolveBlockedRow, rulingOn, writeDeclaration } from "../agents/worker-state.ts";
 import { githubTicketAdapter } from "../ticket-port/github-adapter.ts";
+import type { AnsweredBlock, AnsweredBlockArguments, AnsweredReason, BoundBlock, BoundSeams, OwedBlock, RowReads } from "./worker-stop-hook-bound.types.ts";
 
 /** Refusals in a row for one claimed row before the stop is allowed. The chairman's number (a11ign#4957): two. */
 export const MAX_REFUSALS = 2;
@@ -13,13 +14,10 @@ export const MAX_REFUSALS = 2;
  * The reason the bound declares: today's text, or, after a block that was answered, that block's first line named.
  * @param answered the block that was answered, or null when none was
  */
-const boundReason = (answered: { reason: string } | null): string =>
+const boundReason = (answered: AnsweredReason | null): string =>
   answered === null
     ? `ended its turn after ${MAX_REFUSALS} refusals of worker:stop-hook with no pull request and no declaration; nothing says what it was waiting for`
     : `second bound after an answered block (${answered.reason}); the turn ended again with no pull request and no declaration`;
-
-/** The seams the bound reads and writes through: the `gh` runner, the trackers, the clock, the state directory and the two label prefixes. */
-type BoundSeams = { gh: Gh; trackers: readonly { key: string; repo: string }[]; now: number; stateDir: string; answerPrefix: string; sessionPrefix: string };
 
 /**
  * The `blocked` declaration the bound makes for the worker, through the path `worker:state blocked` takes: the row is read (refused when it is closed or cannot be
@@ -31,8 +29,8 @@ type BoundSeams = { gh: Gh; trackers: readonly { key: string; repo: string }[]; 
 export function declareAtBound(declaration: Declaration, seams: BoundSeams): string | null {
   try {
     return declareBlocked(declaration, seams);
-  } catch (err: any) {
-    return String(err?.stderr ?? err?.message ?? err).split("\n")[0];
+  } catch (error: any) {
+    return String(error?.stderr ?? error?.message ?? error).split("\n", 1)[0];
   }
 }
 
@@ -44,18 +42,15 @@ function declareBlocked(declaration: Declaration, seams: BoundSeams): string | n
   return writeBoundBlock({ resolved, answered, seams });
 }
 
-/** The row reads of one declaration: `look` reads a row through `gh`, and `labels` are the labels of the row it read last. */
-function recordingRowLook(gh: Gh): { look: RowLook; labels: () => string[] } {
+function recordingRowLook(gh: Gh): RowReads {
   let labels: string[] = [];
-  const look: RowLook = (repo, number) => {
-    const fact = ghRowLook(gh)(repo, number);
+  const look: RowLook = (repository, number) => {
+    const fact = ghRowLook(gh)(repository, number);
     labels = fact?.labels ?? [];
     return fact;
   };
   return { look, labels: () => labels };
 }
-
-type BoundBlock = { resolved: { declaration: Declaration; comments: RowComment[] }; answered: { reason: string; to: string } | null; seams: BoundSeams };
 
 function writeBoundBlock({ resolved, answered, seams }: BoundBlock): string | null {
   const written: Declaration = { ...resolved.declaration, reason: boundReason(answered) };
@@ -81,7 +76,7 @@ function writeBoundBlock({ resolved, answered, seams }: BoundBlock): string | nu
  * @param args.labels the row's labels
  * @param args.answerPrefix the prefix of the answer labels
  */
-export function answeredBlockOf({ comments, session, labels, answerPrefix }: { comments: RowComment[]; session: string; labels: string[]; answerPrefix: string }): { reason: string; to: string } | null {
+export function answeredBlockOf({ comments, session, labels, answerPrefix }: AnsweredBlockArguments): AnsweredBlock | null {
   const header = `BLOCKED (\`${session}\`, declared with \`worker:state\`): `;
   let newest: OwedBlock | null = null;
   for (const comment of comments) {
@@ -92,8 +87,6 @@ export function answeredBlockOf({ comments, session, labels, answerPrefix }: { c
   return { reason: newest.reason, to: newest.to };
 }
 
-type OwedBlock = { at: number; reason: string; to: string };
-
 /**
  * The block a comment is, when it is a block the session left and owes an answer to; its `at` is NaN when its time cannot be read.
  * @param comment the row's comment
@@ -101,7 +94,7 @@ type OwedBlock = { at: number; reason: string; to: string };
  */
 function blockOfComment(comment: RowComment, header: string): OwedBlock | null {
   const owed = /\n\nOwed by `([^`]+)`; the row carries `/.exec(comment.body);
-  const first = comment.body.split("\n")[0];
+  const first = comment.body.split("\n", 1)[0];
   if (owed === null || !first.startsWith(header)) return null;
   return { at: Date.parse(comment.createdAt), reason: first.slice(header.length), to: owed[1] };
 }

@@ -17,6 +17,8 @@ import assert from "node:assert/strict";
 import { decide } from "./work-gate/tick/tick-decisions-and-flags.ts";
 import { withPrOwners } from "./work-gate/pr-owners.ts";
 import { waitTickFacts, orgHealthNow } from "./work-gate/org-health.ts";
+import { compareCodeUnits } from "./lib/code-unit-order.ts";
+import type { ProductManagerOrder, Readers, SubjectOf } from "./work-gate-held-on-satisfied.types.ts";
 
 const NOW = Date.parse("2026-10-07T17:20:00Z");
 const ISO = (ms: number) => new Date(ms).toISOString();
@@ -36,20 +38,19 @@ const held = (number: number, body = "", blocker = 3778) => ({
   blockedBy: { nodes: [{ number: blocker, state: "OPEN" }] },
 });
 
-type Readers = { distTags: (pkg: string) => Record<string, string> | null; tagExists: (tag: string) => boolean | null };
 const readers = (over: Partial<Readers> = {}): Readers => ({ distTags: () => REGISTRY, tagExists: () => false, ...over });
 
 function tick(rows: unknown[], via: Readers) {
   const prs = withPrOwners([] as never, rows as never, { stampOf: () => null });
-  const decideArgs = { prs, required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: rows, primaryDrift: null, claimRefusals: [] };
+  const decideArguments = { prs, required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: rows, primaryDrift: null, claimRefusals: [] };
   const decided = decide({ prs, readyRows: [], openRows: rows } as never);
-  const orders = orgHealthNow({ prsRead: [], readyRead: [], openRowsRead: rows, decideArgs, decided } as never,
+  const orders = orgHealthNow({ prsRead: [], readyRead: [], openRowsRead: rows, decideArgs: decideArguments, decided } as never,
     { now: NOW, lastMergedAt: () => NOW - 3_600_000, log: () => {}, readCaptures: (() => undefined) as never,
-      readWaits: ((args: never) => waitTickFacts({ ...(args as Parameters<typeof waitTickFacts>[0]), run: () => { throw new Error("refused"); }, readers: via })) as never,
+      readWaits: ((arguments_: never) => waitTickFacts({ ...(arguments_ as Parameters<typeof waitTickFacts>[0]), run: () => { throw new Error("refused"); }, readers: via })) as never,
       release: (() => false) as never, teamAccess: () => undefined });
-  return (orders as { session: string; subject: string; prompt: string }[]).filter((o) => o.session === "product-manager");
+  return (orders as ProductManagerOrder[]).filter((o) => o.session === "product-manager");
 }
-const subjects = (orders: { subject: string }[]) => orders.map((o) => o.subject).sort();
+const subjects = (orders: SubjectOf[]) => orders.map((o) => o.subject).toSorted(compareCodeUnits);
 
 const FOUR = [2568, 3202, 3361, 3950];
 
@@ -74,7 +75,8 @@ test("CONTROL: #3224, #3298 and #3299 with `Waiting-for: tagged v0` and NO tag o
 
 test("the same rows once the tag exists ARE held on a satisfied condition (the control is not vacuous)", () => {
   const rows = [umbrella, ...[3224, 3298, 3299].map((n) => held(n, "Waiting-for: tagged v0"))];
-  assert.deepEqual(subjects(tick(rows, readers({ tagExists: () => true }))), [3224, 3298, 3299].map((n) => `held-on-satisfied-${n}`));
+  const ticked = tick(rows, readers({ tagExists: () => true }));
+  assert.deepEqual(subjects(ticked), [3224, 3298, 3299].map((n) => `held-on-satisfied-${n}`));
 });
 
 test("CONTROL: a registry read that FAILS raises nothing for a published wait -- unknown, never true", () => {
@@ -102,7 +104,8 @@ test("a row that is not `ready` is not reported: the umbrella edge is a ready ro
 test("`a11ign latest = next` is held-on-satisfied only once the two dist-tags name the same version", () => {
   const row = held(2568, "Waiting-for: a11ign latest = next");
   assert.deepEqual(tick([umbrella, row], readers()), [], "next is ahead of latest");
-  assert.deepEqual(subjects(tick([umbrella, row], readers({ distTags: () => ({ latest: "0.3.0", next: "0.3.0" }) }))), ["held-on-satisfied-2568"]);
+  const ticked = tick([umbrella, row], readers({ distTags: () => ({ latest: "0.3.0", next: "0.3.0" }) }));
+  assert.deepEqual(subjects(ticked), ["held-on-satisfied-2568"]);
 });
 
 test("the registry is read ONCE for four waits naming the same package (the read is per distinct fact)", () => {

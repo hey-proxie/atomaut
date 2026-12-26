@@ -11,6 +11,7 @@ import { EXIT, main, NONE_SEEN } from "./chats.ts";
 import { createInbound } from "./inbound.ts";
 import { createLedger } from "./ledger/ledger.ts";
 import { defaultLedgerPath } from "./ledger/state.ts";
+import type { ChatsRun } from "./chats.types.ts";
 
 const CHAIRMAN = Object.freeze({ userId: 4242, chatId: 4242 });
 const CHANNEL_ID = -1005678;
@@ -23,11 +24,11 @@ const TOKEN = ["123456789", ":", "AAFk3x9Q-test_token_value_ZZ"].join("");
 
 const scratch = mkdtempSync(join(tmpdir(), "messaging-chats-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
-let nextHome = 0;
+const homeCounter = { next: 0 };
 
 /** @returns a HOME of its own, so no test reads another's ledger */
 function freshHome(): string {
-  const home = join(scratch, `home-${nextHome += 1}`);
+  const home = join(scratch, `home-${(homeCounter.next += 1)}`);
   mkdirSync(home, { recursive: true });
   return home;
 }
@@ -59,12 +60,14 @@ function assertArgumentRefused(home: string, argv: string[]) {
  * @param home the HOME the command reads its ledger from
  * @param argv the command's arguments, none by default
  */
-function run(home: string, argv: string[] = []): { code: number; out: string[]; err: string[]; } {
+function run(home: string, argv: string[] = []): ChatsRun {
   const out: string[] = [];
-  const err: string[] = [];
-  const code = main(argv, { home, out: (line) => out.push(line), err: (line) => err.push(line) });
-  return { code, out, err };
+  const error: string[] = [];
+  const code = main(argv, { home, out: (line) => { out.push(line); }, err: (line) => { error.push(line); } });
+  return { code, out, err: error };
 }
+
+const importsOf = (source: string): string[] => source.matchAll(/^import\s[^;]*?from\s+"([^"]+)";/gm).map((match) => match[1]).toArray();
 
 describe("messaging:chats prints what the listener recorded", () => {
   test("the id and the type of each chat, in the order first seen, and nothing else", () => {
@@ -120,7 +123,6 @@ describe("its output holds no token", () => {
 
 describe("it has no route to the secret", () => {
   const SOURCE = readFileSync(fileURLToPath(new URL("./chats.ts", import.meta.url)), "utf8");
-  const importsOf = (source: string): string[] => [...source.matchAll(/^import\s[^;]*?from\s+"([^"]+)";/gm)].map((match) => match[1]);
 
   test("the scan finds the imports it is looking for: the control for the absence below", () => {
     assert.ok(importsOf(SOURCE).includes("./ledger/ledger.ts"));

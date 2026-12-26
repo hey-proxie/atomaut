@@ -8,16 +8,15 @@ import { reviewBlocked } from "./work-gate/causes/pr-reviews.ts";
 import { reviewStateOf, REVIEW_STATE } from "./work-gate/pr-state.ts";
 import { deliver } from "./wake/fyi-queue.ts";
 import { startedPanes } from "./packaging/started-pane.ts";
+import type { GateOrder, PullRequest, ReviewerPopulationEntry } from "./wake-awaiting-review-reviewer.types.ts";
 
-type Order = { session: string, cause: string, causeKey: string };
-type Pr = Record<string, unknown>;
 
 const NOW = Date.parse("2026-10-05T00:00:00Z");
 const GREEN = [{ name: "gate", status: "COMPLETED", conclusion: "SUCCESS", startedAt: "2026-10-04T23:00:00Z" }];
 const HEAD = "41d131af00000000";
 const KEYS = { primary: {}, "agent-org": { repoKey: "agent-org", repo: "a11ign/agent-org" }, "screenreader-worker": { repoKey: "screenreader-worker", repo: "a11ign/screenreader-worker" } };
 
-const prOf = (number: number, over: Pr = {}): Pr => ({
+const prOf = (number: number, over: PullRequest = {}): PullRequest => ({
   number, headRefOid: HEAD, isDraft: false, statusCheckRollup: GREEN, updatedAt: "2026-10-04T23:59:00Z", mergeable: "MERGEABLE", mergeStateStatus: "CLEAN",
   headRefName: `agent/some-slug-${number}`, labels: [], closingIssuesReferences: [], comments: [], reviews: [], author: { login: "worker-1" },
   reviewDecision: "REVIEW_REQUIRED", ...over,
@@ -33,15 +32,15 @@ function assertOneReviewerOrder({ name, pr, seat }: ReturnType<typeof population
  * Every order the gate raises for these pull requests: the per-PR ones, then `pr-review-blocked`, in the order `decide` pushes them.
  * @param prs the pull requests the gate reads
  */
-function gateOrders(prs: Pr[]): Order[] {
-  return [...perPullRequestOrders(prs, null, { baseTip: null, now: NOW }), ...reviewBlockedOrders(reviewBlocked(prs, null))] as Order[];
+function gateOrders(prs: PullRequest[]): GateOrder[] {
+  return [...perPullRequestOrders(prs, null, { baseTip: null, now: NOW }), ...reviewBlockedOrders(reviewBlocked(prs, null))] as GateOrder[];
 }
 
 /**
  * The cross product of what varies, kept when the gate's own reader says AWAITING_REVIEW.
  * The set is derived, not named: a pull request is in it because `reviewStateOf` reads it as AWAITING_REVIEW.
  */
-function population(): { name: string, pr: Pr, seat: string }[] {
+function population(): ReviewerPopulationEntry[] {
   const seats = { primary: (n: number) => `reviewer-${n}`, "agent-org": (n: number) => `reviewer-agent-org-${n}`, "screenreader-worker": (n: number) => `reviewer-screenreader-worker-${n}` };
   const out = Object.entries(KEYS).flatMap(([key, keyed], index) => [false, true].map((isDraft) => {
     const number = 100 * (index + 1) + (isDraft ? 1 : 2);
@@ -84,15 +83,15 @@ const agents = (spec: Record<string, string>) => Object.entries(spec).map(([labe
 const checkout = { git: (_c: string, a: string[]) => (a.join(" ").includes("rev-parse") ? `${"d".repeat(40)}\n` : ""), link: () => null, exists: () => true, root: "/reviews-root", repoRoot: "/primary" };
 
 test("the start is a reviewer start: delivered at load 98 on 16 cores (#3560's pause gates a NEW ENGINEER only) while the seat the old order went to is busy", () => {
-  const [{ pr, seat }] = population().filter(({ pr }) => pr.isDraft === false && pr.repoKey === undefined);
+  const { pr, seat } = population().find(({ pr }) => pr.isDraft === false && pr.repoKey === undefined)!;
   const orders = gateOrders([pr]);
   const pane = startedPanes();
   const calls: string[] = [];
-  const run = (args: string[]) => {
-    calls.push(args.join(" "));
-    const answered = pane(args);
+  const run = (arguments_: string[]) => {
+    calls.push(arguments_.join(" "));
+    const answered = pane(arguments_);
     if (answered !== null) return answered;
-    return args.includes("workspace") && args.includes("create")
+    return arguments_.includes("workspace") && arguments_.includes("create")
       ? JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" }, workspace: { workspace_id: "wB" } } }) : "{}";
   };
   const got = deliver(orders as never, { agents: agents({ "product-manager": "working" }), roster: [] }, { run, checkout, hostLoad: () => ({ load: 98, cores: 16 }) } as never);

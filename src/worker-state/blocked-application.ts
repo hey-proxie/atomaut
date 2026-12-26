@@ -1,12 +1,13 @@
 /**
  * Writes what a `blocked` declaration asks of its row: the native `blockedBy` edge when it names the row it waits on, else the answer label, and the reason posted on the row. Also the ruling check that stops a repeat from undoing a manager's answer.
  */
-import type { BlockerWriter } from "../ticket-port/port.ts";
 import { TRACKER } from "../ticket-port/github-adapter.ts";
 import { rows } from "../plugins/rows.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 import { DEFAULT_ANSWERER, MANAGER_SEATS, decidedBy } from "../decisions/decided-by.ts";
-import type { Declaration, Gh, RowComment } from "./declaration-shapes.ts";
+import type { Declaration, RowComment } from "./index.types.ts";
+import type { BlockedApplyDependencies, BlockedOutcome, BlockerEdgeDependencies, BlockerEdgeTarget, LabelDependencies, ReasonComment } from "./blocked-application.types.ts";
+import type { BlockerWriter } from "../ticket-port/port.types.ts";
 
 /**
  * `blocked` APPLIES THE LABEL ITSELF, AND POSTS THE REASON: the worker never has to remember the `answer:` spelling, the label is created where a
@@ -27,38 +28,38 @@ import type { Declaration, Gh, RowComment } from "./declaration-shapes.ts";
  * @param deps.writer writes the native blockedBy edge
  * @param deps.comments the held row's comments, for the ruling check
  */
-export function applyBlocked(declaration: Declaration, { gh, tracker, answerPrefix, writer, comments = [] }: { gh: Gh; tracker: string; answerPrefix: string; writer: BlockerWriter; comments?: RowComment[] }): { lines: string[]; declaration: Declaration } {
+export function applyBlocked(declaration: Declaration, { gh, tracker, answerPrefix, writer, comments = [] }: BlockedApplyDependencies): BlockedOutcome {
   if (declaration.on === undefined) return applyLabel(declaration, { gh, tracker, answerPrefix, comments });
   return applyBlockerEdge(declaration, { gh, tracker, answerPrefix, writer, comments });
 }
 
-function applyBlockerEdge(declaration: Declaration, { gh, tracker, answerPrefix, writer, comments }: { gh: Gh; tracker: string; answerPrefix: string; writer: BlockerWriter; comments: RowComment[] }): { lines: string[]; declaration: Declaration } {
+function applyBlockerEdge(declaration: Declaration, { gh, tracker, answerPrefix, writer, comments }: BlockerEdgeDependencies): BlockedOutcome {
   const row = String(declaration.row);
   const waitsOn = String(declaration.on);
-  const onRepo = declaration.onRepo as string;
-  const cause = tryBlockerEdge(writer, { scope: tracker, row, onRepo, waitsOn });
+  const onRepository = declaration.onRepo as string;
+  const cause = tryBlockerEdge(writer, { scope: tracker, row, onRepository, waitsOn });
   if (cause !== null) return labelWithoutEdge(declaration, cause, { gh, tracker, answerPrefix, comments });
-  postReason({ gh, tracker, row, body: `BLOCKED (\`${declaration.session}\`, declared with \`worker:state\`): ${declaration.reason}\n\nWaits on ${onRepo}#${waitsOn}, a native \`blockedBy\` edge: no answer is owed, so the row carries no \`${answerPrefix}\` label.` });
-  return { lines: [`blocked #${row} of ${tracker} by #${waitsOn} of ${onRepo} (native edge, no label) and posted the reason`], declaration };
+  postReason({ gh, tracker, row, body: `BLOCKED (\`${declaration.session}\`, declared with \`worker:state\`): ${declaration.reason}\n\nWaits on ${onRepository}#${waitsOn}, a native \`blockedBy\` edge: no answer is owed, so the row carries no \`${answerPrefix}\` label.` });
+  return { lines: [`blocked #${row} of ${tracker} by #${waitsOn} of ${onRepository} (native edge, no label) and posted the reason`], declaration };
 }
 
-function tryBlockerEdge(writer: BlockerWriter, { scope, row, onRepo, waitsOn }: { scope: string; row: string; onRepo: string; waitsOn: string }): string | null {
+function tryBlockerEdge(writer: BlockerWriter, { scope, row, onRepository, waitsOn }: BlockerEdgeTarget): string | null {
   try {
-    writer.addBlocker({ tracker: TRACKER, scope, id: Number(row) }, { tracker: TRACKER, scope: onRepo, id: Number(waitsOn) });
+    writer.addBlocker({ tracker: TRACKER, scope, id: Number(row) }, { tracker: TRACKER, scope: onRepository, id: Number(waitsOn) });
     return null;
-  } catch (err: any) {
-    return String(err?.stderr ?? err?.message ?? err).split("\n")[0];
+  } catch (error: any) {
+    return String(error?.stderr ?? error?.message ?? error).split("\n", 1)[0];
   }
 }
 
-function labelWithoutEdge(declaration: Declaration, cause: string, deps: { gh: Gh; tracker: string; answerPrefix: string; comments: RowComment[] }): { lines: string[]; declaration: Declaration } {
+function labelWithoutEdge(declaration: Declaration, cause: string, dependencies: LabelDependencies): BlockedOutcome {
   const row = String(declaration.row);
   const waitsOn = String(declaration.on);
-  const onRepo = declaration.onRepo as string;
+  const onRepository = declaration.onRepo as string;
   const labelled = withoutKeys(declaration, "on", "onRepo");
   const fallback = { ...labelled, to: DEFAULT_ANSWERER };
-  const applied = applyLabel(fallback, deps);
-  return { lines: [`could not write the blockedBy edge on #${waitsOn} of ${onRepo} (${cause}), so #${row} is labelled instead`, ...applied.lines], declaration: fallback };
+  const applied = applyLabel(fallback, dependencies);
+  return { lines: [`could not write the blockedBy edge on #${waitsOn} of ${onRepository} (${cause}), so #${row} is labelled instead`, ...applied.lines], declaration: fallback };
 }
 
 /**
@@ -69,7 +70,7 @@ function labelWithoutEdge(declaration: Declaration, cause: string, deps: { gh: G
  * @param deps.row the row's number, as text
  * @param deps.body the comment's text
  */
-function postReason({ gh, tracker, row, body }: { gh: Gh; tracker: string; row: string; body: string }): void {
+function postReason({ gh, tracker, row, body }: ReasonComment): void {
   rows().commentOnIssue({ repo: tracker, issue: row, body, run: gh });
 }
 
@@ -82,7 +83,7 @@ function postReason({ gh, tracker, row, body }: { gh: Gh; tracker: string; row: 
  * @param deps.answerPrefix the prefix of the answer label
  * @param deps.comments the row's comments, for the ruling check
  */
-function applyLabel(declaration: Declaration, { gh, tracker, answerPrefix, comments }: { gh: Gh; tracker: string; answerPrefix: string; comments: RowComment[] }): { lines: string[]; declaration: Declaration } {
+function applyLabel(declaration: Declaration, { gh, tracker, answerPrefix, comments }: LabelDependencies): BlockedOutcome {
   const row = String(declaration.row);
   const ruling = rulingOn(comments, declaration);
   if (ruling !== null) {
@@ -107,11 +108,27 @@ function applyLabel(declaration: Declaration, { gh, tracker, answerPrefix, comme
  */
 export function rulingOn(comments: RowComment[], declaration: Declaration): RowComment | null {
   const header = `BLOCKED (\`${declaration.session}\`, declared with \`worker:state\`): ${declaration.reason}`;
-  const at = (comment: RowComment): number => Date.parse(comment.createdAt);
-  const own = comments.filter((comment) => comment.body.split("\n")[0] === header);
+  const own = comments.filter((comment) => comment.body.split("\n", 1)[0] === header);
   if (own.length === 0) return null;
-  const since = Math.max(...own.map(at));
-  const seated = comments.filter((comment) => MANAGER_SEATS.includes(decidedBy(comment.body) ?? ""));
-  const newest = seated.reduce<RowComment | null>((latest, comment) => (latest === null || at(comment) > at(latest) ? comment : latest), null);
-  return newest !== null && at(newest) > since ? newest : null;
+  const since = Math.max(...own.map(postedAt));
+  const newest = newestOf(comments.filter((comment) => MANAGER_SEATS.includes(decidedBy(comment.body) ?? "")));
+  return newest !== null && postedAt(newest) > since ? newest : null;
+}
+
+/**
+ * When a comment was posted, in epoch milliseconds.
+ * @param comment the row's comment
+ */
+const postedAt = (comment: RowComment): number => Date.parse(comment.createdAt);
+
+/**
+ * The comment posted last, or `null` for none; of two posted at the same time the earlier one in the list is kept.
+ * @param comments the comments to choose from
+ */
+function newestOf(comments: RowComment[]): RowComment | null {
+  let newest: RowComment | null = null;
+  for (const comment of comments) {
+    if (newest === null || postedAt(comment) > postedAt(newest)) newest = comment;
+  }
+  return newest;
 }

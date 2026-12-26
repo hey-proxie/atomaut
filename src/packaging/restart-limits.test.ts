@@ -18,7 +18,7 @@ test("every unit template that restarts has a limit it can reach, or says why it
   const restarting = templates.filter(({ text }) => restarts(text));
   const names = restarting.map(({ name }) => name);
   assert.ok(names.includes("event-tunnel.service.in") && names.some((name) => name.startsWith("monitoring/")), "POSITIVE CONTROL: the walk reaches both folders");
-  assert.deepEqual(restarting.flatMap(({ name, text }) => { const fault = limitFault(text); return fault === null ? [] : [`${name}: ${fault}`]; }), []);
+  assert.deepEqual(restarting.flatMap(({ name, text }) => { const fault = limitFault(text); return fault === null ? [] : `${name}: ${fault}`; }), []);
 });
 
 test("the check fails a unit with no limit, an endless one with no reason and a limit that is never reached", () => {

@@ -46,7 +46,8 @@ describe("a secret typed on the page", () => {
     await pageOn({ plugins: pluginsOf({ secret: () => ({ said: "stored key.path of linear in the file /x/linear.key", inForce: [], backup: null, checks: null, checkedAt: null }) }) });
     fireEvent.change(field(), { target: { value: TOKEN } });
     fireEvent.click(within(card("Tracker")).getByRole("button", { name: "Save key.path" }));
-    expect((await screen.findByText(/Stored key\.path of linear/)).parentElement!.textContent).toContain("No check of linear ran: it runs once linear is enabled.");
+    const stored = await screen.findByText(/Stored key\.path of linear/);
+    expect(stored.parentElement!.textContent).toContain("No check of linear ran: it runs once linear is enabled.");
   });
 
   it("offers Install for a plugin whose secrets the page takes, and draws its field only once it is installed, with the command alone before", async () => {

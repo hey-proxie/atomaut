@@ -1,7 +1,8 @@
 /**
  * Who owns a pull request `pr-open` opens: the session the tree is stamped with, or else the session the row the body names carries.
  */
-import { messageOf, flagAfter } from "./invocation-args.ts";
+import { messageOf, flagAfter } from "./invocation-arguments.ts";
+import type { OwnerCall, OwnerSeams, RowLabelsReader, RowOwnerDependencies, RowRef, OwnerRead } from "./pr-owner.types.ts";
 import { closesReferences, extractClosesDeclaration } from "../acceptance-commands/acceptance-report-and-closure.ts";
 import { REPO } from "../project/project-identity.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
@@ -20,7 +21,7 @@ import { worktreeOwner } from "../worktree/worktree-owner.ts";
  * @param call.rest the args handed to `gh pr <mode>`
  * @param call.err prints a line
  */
-export function ownerOfPr({ owner = ownerOfTree, rowLabels }: { owner?: () => string | null; rowLabels?: (number: number, repo: string) => string[]; }, { mode, body, rest, err }: { mode: string; body: string; rest: string[]; err: (line: string) => void; }): () => string | null {
+export function ownerOfPr({ owner = ownerOfTree, rowLabels }: OwnerSeams, { mode, body, rest, err }: OwnerCall): OwnerRead {
   return () => {
     const stamped = owner();
     if (stamped !== null || mode !== "create" || rowLabels === undefined) return stamped;
@@ -30,17 +31,17 @@ export function ownerOfPr({ owner = ownerOfTree, rowLabels }: { owner?: () => st
 
 /**
  * The owner the named row carries, or null -- and the refusal to say why the owner is unknown, printed, when the row could not be read.
- * @param deps the pull request body, its args, the row labels reader, and the printer
- * @param deps.body the pull request body
- * @param deps.rest the args handed to `gh pr create`
- * @param deps.rowLabels reads one row's labels
- * @param deps.err prints a line
+ * @param dependencies the pull request body, its args, the row labels reader, and the printer
+ * @param dependencies.body the pull request body
+ * @param dependencies.rest the args handed to `gh pr create`
+ * @param dependencies.rowLabels reads one row's labels
+ * @param dependencies.err prints a line
  */
-function rowOwnerOrNull(deps: { body: string; rest: string[]; rowLabels: (number: number, repo: string) => string[]; err: (line: string) => void; }): string | null {
+function rowOwnerOrNull(dependencies: RowOwnerDependencies): string | null {
   try {
-    return rowOwnerLabel(deps.body, deps.rest, deps.rowLabels);
+    return rowOwnerLabel(dependencies.body, dependencies.rest, dependencies.rowLabels);
   } catch (error) {
-    deps.err(`pr-open: the tree has no ${SESSION_PREFIX}* stamp and the row it names could not be read -- ${messageOf(error)}\n`);
+    dependencies.err(`pr-open: the tree has no ${SESSION_PREFIX}* stamp and the row it names could not be read -- ${messageOf(error)}\n`);
     return null;
   }
 }
@@ -73,13 +74,10 @@ export function ownerOfTree(): string | null {
  * @param rest the args handed to `gh pr create`; `--title` is read
  * @param rowLabels the labels of one row; a throw is the caller's
  */
-export function rowOwnerLabel(body: string, rest: string[], rowLabels: (number: number, repo: string) => string[]): string | null {
-  const owners = new Set<string>();
-  for (const { repo, number } of rowsNamed(body, rest)) {
-    rowLabels(number, repo).forEach((label) => {
-      if (label.startsWith(SESSION_PREFIX)) owners.add(label.slice(SESSION_PREFIX.length));
-    });
-  }
+export function rowOwnerLabel(body: string, rest: string[], rowLabels: RowLabelsReader): string | null {
+  const owners = new Set<string>(rowsNamed(body, rest).flatMap(({ repo, number }) => rowLabels(number, repo))
+    .filter((label) => label.startsWith(SESSION_PREFIX))
+    .map((label) => label.slice(SESSION_PREFIX.length)));
   return owners.size === 1 ? [...owners][0] : null;
 }
 
@@ -89,11 +87,11 @@ export function rowOwnerLabel(body: string, rest: string[], rowLabels: (number: 
  * @param body the pull request body
  * @param rest the args handed to `gh pr <mode>`
  */
-function rowsNamed(body: string, rest: string[]): { repo: string; number: number; }[] {
+function rowsNamed(body: string, rest: string[]): RowRef[] {
   const declaration = extractClosesDeclaration(body);
   const closed = declaration.kind === "closes" ? closesReferences(declaration) : [];
   const title = flagAfter(rest, "--title") ?? flagAfter(rest, "-t") ?? "";
-  const titled = [...title.matchAll(/([\w.-]+\/[\w.-]+)#(\d+)/g)].map((m) => ({ repo: m[1], number: Number(m[2]) }));
+  const titled = title.matchAll(/([\w.-]+\/[\w.-]+)#(\d+)/g).map((m) => ({ repo: m[1], number: Number(m[2]) })).toArray();
   const all = [...closed.map((r) => ({ repo: r.repo ?? REPO, number: r.number })), ...titled];
   return all.filter((row, i) => all.findIndex((o) => o.repo === row.repo && o.number === row.number) === i);
 }

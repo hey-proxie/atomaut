@@ -3,7 +3,7 @@
  * The settings rows of the states and tickets the board uses in the tracker, in the order `config-schema.ts` lists them: the state a started ticket moves to, and (HEY-8) the epic the board's own tickets are filed by and
  * the repository the tool's own defects are filed against.
  */
-import type { SchemaEntry } from "./config-schema.ts";
+import type { SchemaEntry } from "./config-schema.types.ts";
 
 const HOST = "host.json" as const;
 

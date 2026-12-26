@@ -27,9 +27,9 @@ const NEXT_STEP: Partial<Entry> = { steps: [{ step: 1, prs: [PULL.url] }] as unk
 
 const queueOf = (entries: readonly Entry[], max = 1): Queue => ({ ...emptyQueue(max), paused: false, entries });
 /** The keys of `entries` in the order they start at `now`, as each takes the one slot in turn. */
-function startOrder(entries: readonly Entry[], now = NOW): string[] {
-  const [first] = nextStarts(queueOf(entries), { load: 0, cores: 4, now });
-  return first === undefined ? [] : [first.ticket.key, ...startOrder(entries.filter((entry) => entry.ticket.key !== first.ticket.key), now)];
+function startOrder(entries: readonly Entry[]): string[] {
+  const [first] = nextStarts(queueOf(entries), { load: 0, cores: 4, now: NOW });
+  return first === undefined ? [] : [first.ticket.key, ...startOrder(entries.filter((entry) => entry.ticket.key !== first.ticket.key))];
 }
 
 test("HEY-276: an urgent run takes the free slot before a lower-priority next step and a feedback round", () => {
@@ -126,7 +126,7 @@ test("HEY-276: a run with a pull request stacked on it goes first within its lev
 test("HEY-276: the places served are the order the pool starts runs in, each with its reason", () => {
   const entries = [queued("RAISED", [LOW, DAY]), queued("ROUND", [HIGH, 9 * MINUTE], FEEDBACK_ROUND), queued("FIRST", [URGENT, 28 * MINUTE]), queued("HELD", [URGENT, MINUTE], { blockers: undefined })];
   const places = startPlaces(queueOf(entries), NOW);
-  assert.deepEqual([...places].sort(([, one], [, two]) => one.place - two.place).map(([key]) => key), startOrder(entries));
+  assert.deepEqual([...places].toSorted(([, one], [, two]) => one.place - two.place).map(([key]) => key), startOrder(entries));
   assert.deepEqual(Object.fromEntries(places), {
     FIRST: { place: 1, reason: "urgent, queued 14:42Z" },
     ROUND: { place: 2, reason: "high, a feedback round" },
@@ -173,7 +173,7 @@ test("HEY-325: a new ticket that cannot start moves no approved round ahead of a
 test("HEY-325: an approved round of no priority does not ride a finding the board queued past a higher priority", () => {
   const entries = [queued("FINDING", [NONE, 4 * DAY]), queued("HIGH", [HIGH, MINUTE]), queued("ROUND", [NONE, MINUTE], APPROVED)];
   const queue = logEvent(queueOf(entries), "FINDING", { at: NOW, body: { kind: "queued", model: "opus", effort: "high", planFirst: false, by: "board", finding: true } });
-  assert.deepEqual([...startPlaces(queue, NOW)].sort(([, first], [, second]) => first.place - second.place).map(([key]) => key), ["HIGH", "ROUND", "FINDING"]);
+  assert.deepEqual([...startPlaces(queue, NOW)].toSorted(([, first], [, second]) => first.place - second.place).map(([key]) => key), ["HIGH", "ROUND", "FINDING"]);
 });
 
 test("HEY-325: approved rounds that pass the same new ticket keep their order", () => {
@@ -181,8 +181,10 @@ test("HEY-325: approved rounds that pass the same new ticket keep their order", 
   assert.deepEqual(startOrder(entries), ["FIRST", "SECOND", "AGED"]);
 });
 
+/** The reason of the place of a round `over` describes, among the queue of HIGH and a round of MINUTE. */
+const reason = (over: Partial<Entry>): string | undefined => startPlaces(queueOf([queued("ROUND", [HIGH, MINUTE], over)]), NOW).get("ROUND")?.reason;
+
 test("HEY-325: the place of an approved round says what it is", () => {
-  const reason = (over: Partial<Entry>): string | undefined => startPlaces(queueOf([queued("ROUND", [HIGH, MINUTE], over)]), NOW).get("ROUND")?.reason;
   assert.equal(reason(APPROVED), "high, a Decisions round for an approved pull request");
   assert.equal(reason({ ...FEEDBACK_ROUND, approvedPulls: true }), "high, a feedback round for an approved pull request");
 });

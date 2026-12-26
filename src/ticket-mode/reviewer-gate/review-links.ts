@@ -7,25 +7,15 @@
 import { existsSync, readFileSync, mkdirSync, readdirSync, lstatSync, readlinkSync, symlinkSync, rmSync } from "node:fs";
 import { join, relative, dirname } from "node:path";
 import { firstLine } from "../../agents/herdr-agents.ts";
-import { type LinkFs, declaredLinks, declaredPackages, manifestName, workspacePackages } from "./review-links/tree-package-manifests.ts";
-import { PNPM_STORE, isLinkableEntry, ensureRealDir, linkTarget, pointsIntoPackages, relink } from "./review-links/tree-symlinks.ts";
+import { declaredLinks, declaredPackages, manifestName, workspacePackages } from "./review-links/tree-package-manifests.ts";
+import { PNPM_STORE, isLinkableEntry, ensureRealDirectory, linkTarget, isPointingIntoPackages, relink } from "./review-links/tree-symlinks.ts";
+import type { LinkFs, LinkResult, TreeAndClone } from "./index.types.ts";
+import type { CloneEntriesRequest, DependencyStep, IsLinkedChild, KeyedPlan, LinkReviewRequest, OwnSourceLink, PackageModulesEntry, PackageModulesRequest, PackageModulesWhere, StaleLinksKept, StaleLinksWhere, StalePackageEntry, ThirdPartyLinks, TickPackage, TreeModules, TreePackageLink, TreeRootLinks, UngivenModules } from "./review-links.types.ts";
 export { PNPM_STORE, unlinkIfLink } from "./review-links/tree-symlinks.ts";
 import { unlinkIfLink } from "./review-links/tree-symlinks.ts";
-export type { LinkFs } from "./review-links/tree-package-manifests.ts";
 export { declaredPackages } from "./review-links/tree-package-manifests.ts";
 
-/**
- * What a dependency step answers: `null` (linked), a refusal string, or `{ note }` (#4321) -- the tree STARTS, and the note is put in the reviewer's order because what is in its `node_modules` is partial (a declared package no registry holds).
- */
-export type LinkResult = string | null | {note: string};
-
 export const REAL_LINK_FS: LinkFs = { existsSync, readFileSync, mkdirSync, readdirSync, lstatSync, readlinkSync, symlinkSync, rmSync };
-
-/** Which of the two dependency steps a review tree takes: `hybrid` is {@link linkReviewDependencies}, and `keyed` is `linkKeyedDependencies` in `reviewer-gate-sync.ts`. */
-export type DependencyStep = "hybrid" | "keyed";
-
-/** A review tree and the clone it takes its dependencies from. */
-export type TreeAndClone = { path: string; repoRoot: string; };
 
 /**
  * Every `node_modules` of the tree at `path` is a directory of its own: a link in its place (a pull request can commit one, and a `.gitignore` of
@@ -37,7 +27,7 @@ export function unlinkModules(fs: LinkFs, path: string): void {
 
 /** Where the tree at `path`, read through `fs`, may have a `node_modules`: its root, its `ui/` and each package of its `packages/`. */
 export function moduleDirectories(fs: LinkFs, path: string): string[] {
-  return ["", "ui/", ...[...workspacePackages(fs, path).values()].map((dir) => `packages/${dir}/`)].map((dir) => `${path}/${dir}node_modules`);
+  return ["", "ui/", ...workspacePackages(fs, path).values().map((directory) => `packages/${directory}/`)].map((directory) => `${path}/${directory}node_modules`);
 }
 
 /**
@@ -52,13 +42,18 @@ export function reviewDependencyStep(fs: LinkFs, { path, repoRoot }: TreeAndClon
   if (packages.size === 0) return "keyed";
   const plan = keyedPlan(fs, path, repoRoot);
   if ("answer" in plan || plan.missing.length > 0) return "keyed";
-  return fs.existsSync(plan.modules) || anyDeclaresDependencies(fs, path, [...packages.values()]) ? "hybrid" : "keyed";
+  return fs.existsSync(plan.modules) || hasDeclaredDependencies(fs, path, packages.values().toArray()) ? "hybrid" : "keyed";
 }
 
-/** Whether any of the packages in `dirs` under the tree at `path`, read through `fs`, declares a dependency. */
-function anyDeclaresDependencies(fs: LinkFs, path: string, dirs: string[]): boolean {
-  return dirs.some((dir) => {
-    const declared = declaredPackages(fs, `${path}/packages/${dir}`);
+/**
+ * Whether any of the packages in `directories` under the tree at `path`, read through `fs`, declares a dependency.
+ * @param fs the filesystem the manifests are read through
+ * @param path the tree's path
+ * @param directories the package directories under the tree's `packages/`
+ */
+function hasDeclaredDependencies(fs: LinkFs, path: string, directories: string[]): boolean {
+  return directories.some((directory) => {
+    const declared = declaredPackages(fs, `${path}/packages/${directory}`);
     return "packages" in declared && Object.keys(declared.packages).length > 0;
   });
 }
@@ -68,10 +63,10 @@ function anyDeclaresDependencies(fs: LinkFs, path: string, dirs: string[]): bool
  *
  * @param fs the filesystem the manifests are read through
  * @param path the tree's path
- * @param repoRoot the clone the tree is a checkout beside
+ * @param repositoryRoot the clone the tree is a checkout beside
  */
-export function keyedPlan(fs: LinkFs, path: string, repoRoot: string): { answer: LinkResult; } | { names: string[]; missing: string[]; modules: string; } {
-  const modules = `${repoRoot}/node_modules`;
+export function keyedPlan(fs: LinkFs, path: string, repositoryRoot: string): KeyedPlan {
+  const modules = `${repositoryRoot}/node_modules`;
   const declared = declaredPackages(fs, path);
   if ("unreadable" in declared) return { answer: declared.unreadable };
   const names = Object.keys(declared.packages);
@@ -112,7 +107,7 @@ export function linkCloneVenv(fs: LinkFs, { path, repoRoot }: TreeAndClone): voi
  */
 function ownSources(fs: LinkFs, { path, repoRoot }: TreeAndClone, packages: Map<string, string>): Map<string, string | null> {
   const fromClone = cloneSourceLinks(fs, repoRoot).map((link) => treeSource(fs, { path, repoRoot }, link));
-  const declared = [...packages].map(([name, dir]): [string, string] => [name, `${path}/packages/${dir}`]);
+  const declared = [...packages].map(([name, directory]): [string, string] => [name, `${path}/packages/${directory}`]);
   return new Map<string, string | null>([...fromClone, ...declared]);
 }
 
@@ -122,17 +117,21 @@ function ownSources(fs: LinkFs, { path, repoRoot }: TreeAndClone, packages: Map<
  */
 function treeSource(fs: LinkFs, { path, repoRoot }: TreeAndClone, [name, source]: [string, string]): [string, string | null] {
   const target = join(path, source);
-  const packageIn = (dir: string) => manifestName(fs, `${dir}/package.json`);
+  const packageIn = (directory: string) => manifestName(fs, `${directory}/package.json`);
   return [name, fs.existsSync(target) && packageIn(target) === packageIn(join(repoRoot, source)) ? target : null];
 }
 
-/** The entries of the clone's `node_modules` that lead into its own source, as `name -> directory` under `repoRoot`, read through `fs`. */
-function cloneSourceLinks(fs: LinkFs, repoRoot: string): [string, string][] {
-  const modules = `${repoRoot}/node_modules`;
+/**
+ * The entries of the clone's `node_modules` that lead into its own source, as `name -> directory` under `repositoryRoot`, read through `fs`.
+ * @param fs the filesystem the links are read through
+ * @param repositoryRoot the clone whose `node_modules` is read
+ */
+function cloneSourceLinks(fs: LinkFs, repositoryRoot: string): [string, string][] {
+  const modules = `${repositoryRoot}/node_modules`;
   if (!fs.existsSync(modules)) return [];
   return installedNames(fs, modules).flatMap((name): [string, string][] => {
     const target = linkTarget(fs, `${modules}/${name}`);
-    const source = target === null ? "" : relative(repoRoot, target);
+    const source = target === null ? "" : relative(repositoryRoot, target);
     return isSourceDirectory(source) ? [[name, source]] : [];
   });
 }
@@ -154,7 +153,7 @@ function installedNames(fs: LinkFs, modules: string): string[] {
  * Link `name` under `modules` to the tree's own `target`; where the tree has none (`null`), a link there is removed, unless an install put it there
  * (the pull request moved the package to the registry). Over `fs`.
  */
-function linkOwnSource(fs: LinkFs, { target, modules, name }: { target: string | null; modules: string; name: string; }): void {
+function linkOwnSource(fs: LinkFs, { target, modules, name }: OwnSourceLink): void {
   if (target !== null) linkTreePackage(fs, { target, modules, name });
   else if (!isFromOwnStore(fs, modules, name)) unlinkIfLink(fs, ownLinkPath(fs, modules, name));
 }
@@ -186,24 +185,24 @@ function linkVenv(fs: LinkFs, { path, repoRoot }: TreeAndClone): void {
  *
  * Reads the names of the clone's `node_modules` (`modules`) and links them into the tree at `path`, all through `fs`.
  */
-export function linkCloneEntries({ fs, path, modules }: { fs: LinkFs; path: string; modules: string; }): string | null {
+export function linkCloneEntries({ fs, path, modules }: CloneEntriesRequest): string | null {
   return fs.existsSync(modules) ? linkEntriesOrRefusal(fs, { path, modules }) : null;
 }
 
-function linkEntriesOrRefusal(fs: LinkFs, { path, modules }: { path: string; modules: string; }): string | null {
+function linkEntriesOrRefusal(fs: LinkFs, { path, modules }: TreeModules): string | null {
   try {
     linkEntries(fs, { path, modules });
     return null;
-  } catch (err) {
-    return `could not link dependencies into ${path}/node_modules: ${firstLine(err)}`;
+  } catch (error) {
+    return `could not link dependencies into ${path}/node_modules: ${firstLine(error)}`;
   }
 }
 
-function linkEntries(fs: LinkFs, { path, modules }: { path: string; modules: string; }): void {
+function linkEntries(fs: LinkFs, { path, modules }: TreeModules): void {
   fs.mkdirSync(`${path}/node_modules`, { recursive: true });
-  fs.readdirSync(modules).forEach((entry) => {
+  for (const entry of fs.readdirSync(modules)) {
     if (isLinkableEntry(entry)) relink(fs, `${modules}/${entry}`, `${path}/node_modules/${entry}`);
-  });
+  }
 }
 
 /**
@@ -230,19 +229,19 @@ function linkEntries(fs: LinkFs, { path, modules }: { path: string; modules: str
  *
  * `path` is the tree, `repoRoot` the clone it is a checkout beside, and `fs` the filesystem the links are made through (the real one by default).
  */
-export function linkReviewDependencies({ path, repoRoot, fs = REAL_LINK_FS }: { path: string; repoRoot: string; fs?: LinkFs; }): string | null {
+export function linkReviewDependencies({ path, repoRoot, fs = REAL_LINK_FS }: LinkReviewRequest): string | null {
   const primary = `${repoRoot}/node_modules`;
-  const modules = `${path}/node_modules`;
   if (!fs.existsSync(primary)) return `${primary} does not exist: the tick's own checkout has no dependencies to link`;
+  const modules = `${path}/node_modules`;
   return linkTreeOrRefusal(fs, { path, repoRoot, modules });
 }
 
-function linkTreeOrRefusal(fs: LinkFs, { path, repoRoot, modules }: { path: string; repoRoot: string; modules: string; }): string | null {
+function linkTreeOrRefusal(fs: LinkFs, { path, repoRoot, modules }: TreeRootLinks): string | null {
   try {
     linkTreeRoot(fs, { path, repoRoot, modules });
     return null;
-  } catch (err) {
-    return `could not link dependencies into ${modules}: ${firstLine(err)}`;
+  } catch (error) {
+    return `could not link dependencies into ${modules}: ${firstLine(error)}`;
   }
 }
 
@@ -256,20 +255,20 @@ function linkTreeOrRefusal(fs: LinkFs, { path, repoRoot, modules }: { path: stri
  * @param tree.repoRoot the clone the tree is a checkout beside
  * @param tree.modules the tree's `node_modules`
  */
-function linkTreeRoot(fs: LinkFs, tree: { path: string; repoRoot: string; modules: string; }): void {
+function linkTreeRoot(fs: LinkFs, tree: TreeRootLinks): void {
   const { path, repoRoot, modules } = tree;
   const where = { primary: `${repoRoot}/node_modules`, modules, packagesDirs: [`${repoRoot}/packages`, `${path}/packages`] };
   fs.mkdirSync(modules, { recursive: true });
   const registry = linkThirdParty(fs, where);
   const wanted = declaredLinks(fs, path);
-  for (const [name, dir] of wanted) linkTreePackage(fs, { target: `${path}/packages/${dir}`, modules, name });
+  for (const [name, directory] of wanted) linkTreePackage(fs, { target: `${path}/packages/${directory}`, modules, name });
   removeStaleLinks(fs, where, { wanted, kept: registry });
   linkPackageModules(fs, { path, repoRoot, packagesDirs: where.packagesDirs });
   linkVenv(fs, { path, repoRoot });
 }
 
 /** Link the tree's own package `name` at `target` under `modules`, over `fs`, making its scope directory the tree's own first. */
-function linkTreePackage(fs: LinkFs, { target, modules, name }: { target: string; modules: string; name: string; }): void {
+function linkTreePackage(fs: LinkFs, { target, modules, name }: TreePackageLink): void {
   relink(fs, target, ownLinkPath(fs, modules, name));
 }
 
@@ -279,7 +278,7 @@ function linkTreePackage(fs: LinkFs, { target, modules, name }: { target: string
  */
 function ownScope(fs: LinkFs, scope: string): void {
   const shared = linkTarget(fs, scope);
-  ensureRealDir(fs, scope);
+  ensureRealDirectory(fs, scope);
   if (shared === null || !fs.existsSync(shared)) return;
   for (const child of fs.readdirSync(shared)) relink(fs, `${shared}/${child}`, `${scope}/${child}`);
 }
@@ -292,20 +291,21 @@ function ownScope(fs: LinkFs, scope: string): void {
  *
  * Works through `fs`, for the tree at `path` and the clone at `repoRoot`, with the workspace links that lead into `packagesDirs`.
  */
-function linkPackageModules(fs: LinkFs, { path, repoRoot, packagesDirs }: { path: string; repoRoot: string; packagesDirs: string[]; }) {
+function linkPackageModules(fs: LinkFs, { path, repoRoot, packagesDirs }: PackageModulesRequest) {
   if (!fs.existsSync(`${repoRoot}/packages`)) return;
   const treePackages = declaredLinks(fs, path);
   const given = new Set<string>();
-  for (const dir of fs.readdirSync(`${repoRoot}/packages`)) {
-    const treeDir = linkTickPackage(fs, { path, repoRoot, packagesDirs, treePackages, dir });
-    if (treeDir !== undefined) given.add(treeDir);
+  for (const directory of fs.readdirSync(`${repoRoot}/packages`)) {
+    const treeDirectory = linkTickPackage(fs, { path, repoRoot, packagesDirs, treePackages, dir: directory });
+    if (treeDirectory !== undefined) given.add(treeDirectory);
   }
   removeUngivenModules(fs, { path, treePackages, given });
 }
 
-function removeUngivenModules(fs: LinkFs, { path, treePackages, given }: { path: string; treePackages: Map<string, string>; given: Set<string>; }): void {
-  for (const dir of [...treePackages.values()].filter((treeDir) => !given.has(treeDir))) {
-    const left = `${path}/packages/${dir}/node_modules`;
+function removeUngivenModules(fs: LinkFs, { path, treePackages, given }: UngivenModules): void {
+  const ungiven = treePackages.values().filter((treeDirectory) => !given.has(treeDirectory)).toArray();
+  for (const directory of ungiven) {
+    const left = `${path}/packages/${directory}/node_modules`;
     if (fs.lstatSync(left, { throwIfNoEntry: false }) !== undefined) fs.rmSync(left, { recursive: true, force: true });
   }
 }
@@ -321,13 +321,13 @@ function removeUngivenModules(fs: LinkFs, { path, treePackages, given }: { path:
  * @param tick.treePackages the tree's packages, by name (`name -> directory`)
  * @param tick.dir the tick's package's directory under `packages/`
  */
-function linkTickPackage(fs: LinkFs, tick: { path: string; repoRoot: string; packagesDirs: string[]; treePackages: Map<string, string>; dir: string; }): string | undefined {
+function linkTickPackage(fs: LinkFs, tick: TickPackage): string | undefined {
   const { path, repoRoot, packagesDirs, treePackages, dir } = tick;
   const from = `${repoRoot}/packages/${dir}/node_modules`;
-  const treeDir = treePackages.get(manifestName(fs, `${repoRoot}/packages/${dir}/package.json`) ?? "");
-  if (treeDir === undefined || !fs.existsSync(from)) return undefined;
-  linkOnePackageModules(fs, { from, to: `${path}/packages/${treeDir}/node_modules`, path, packagesDirs, treePackages });
-  return treeDir;
+  const treeDirectory = treePackages.get(manifestName(fs, `${repoRoot}/packages/${dir}/package.json`) ?? "");
+  if (treeDirectory === undefined || !fs.existsSync(from)) return undefined;
+  linkOnePackageModules(fs, { from, to: `${path}/packages/${treeDirectory}/node_modules`, path, packagesDirs, treePackages });
+  return treeDirectory;
 }
 
 /**
@@ -339,23 +339,24 @@ function linkTickPackage(fs: LinkFs, tick: { path: string; repoRoot: string; pac
  *
  * `fs` makes the links, and `where` says what to link: the package's `node_modules` (`from`) into the tree's (`to`).
  */
-function linkOnePackageModules(fs: LinkFs, where: { from: string; to: string; path: string; packagesDirs: string[]; treePackages: Map<string, string>; }) {
-  ensureRealDir(fs, where.to);
+function linkOnePackageModules(fs: LinkFs, where: PackageModulesWhere) {
+  ensureRealDirectory(fs, where.to);
   const wanted = new Set<string>();
-  for (const entry of fs.readdirSync(where.from).filter((name) => !name.startsWith("."))) {
+  const entries = fs.readdirSync(where.from).filter((name) => !name.startsWith("."));
+  for (const entry of entries) {
     linkModulesEntry({ fs, where, entry, wanted });
   }
   removeStalePackageLinks(fs, where.to, wanted);
 }
 
-function linkModulesEntry({ fs, where, entry, wanted }: { fs: LinkFs; where: { from: string; to: string; path: string; packagesDirs: string[]; treePackages: Map<string, string>; }; entry: string; wanted: Set<string>; }): void {
+function linkModulesEntry({ fs, where, entry, wanted }: PackageModulesEntry): void {
   if (!entry.startsWith("@")) {
-    if (linkPackageEntry(fs, where, entry)) wanted.add(entry);
+    if (didLinkPackageEntry(fs, where, entry)) wanted.add(entry);
     return;
   }
-  ensureRealDir(fs, `${where.to}/${entry}`);
+  ensureRealDirectory(fs, `${where.to}/${entry}`);
   for (const child of fs.readdirSync(`${where.from}/${entry}`)) {
-    if (linkPackageEntry(fs, where, `${entry}/${child}`)) wanted.add(`${entry}/${child}`);
+    if (didLinkPackageEntry(fs, where, `${entry}/${child}`)) wanted.add(`${entry}/${child}`);
   }
 }
 
@@ -363,47 +364,45 @@ function linkModulesEntry({ fs, where, entry, wanted }: { fs: LinkFs; where: { f
  * Remove what an earlier head linked into a package's `node_modules` and `wanted` no longer names (#3558): a dependency the pull request dropped
  * from the tick's package, a workspace package it removed or renamed. WITHOUT IT a re-pointed tree resolves a dependency the reviewed head does not declare.
  * A scope nothing wanted is removed whole (`rmSync` removes a link and never follows it, so a scope that is somebody's symlink is unlinked, not emptied);
- * only a scope that is still wanted, and so was made real by {@link ensureRealDir}, is swept child by child. Dot-entries are never ours.
+ * only a scope that is still wanted, and so was made real by {@link ensureRealDirectory}, is swept child by child. Dot-entries are never ours.
  *
  * @param fs the filesystem the links are made through
  * @param to the tree package's `node_modules`
  * @param wanted the names that stay
  */
 function removeStalePackageLinks(fs: LinkFs, to: string, wanted: Set<string>) {
-  for (const entry of fs.readdirSync(to).filter((name) => !name.startsWith("."))) {
+  const entries = fs.readdirSync(to).filter((name) => !name.startsWith("."));
+  for (const entry of entries) {
     removeStaleEntry({ fs, to, entry, wanted });
   }
 }
 
-function removeStaleEntry({ fs, to, entry, wanted }: { fs: LinkFs; to: string; entry: string; wanted: Set<string>; }): void {
+function removeStaleEntry({ fs, to, entry, wanted }: StalePackageEntry): void {
   const drop = (name: string) => fs.rmSync(`${to}/${name}`, { recursive: true, force: true });
   if (!entry.startsWith("@")) {
     if (!wanted.has(entry)) drop(entry);
-    return;
-  }
-  if ([...wanted].some((name) => name.startsWith(`${entry}/`))) {
-    for (const child of fs.readdirSync(`${to}/${entry}`).filter((name) => !wanted.has(`${entry}/${name}`))) drop(`${entry}/${child}`);
-    return;
-  }
-  drop(entry);
+  } else if ([...wanted].some((name) => name.startsWith(`${entry}/`))) {
+    const children = fs.readdirSync(`${to}/${entry}`).filter((name) => !wanted.has(`${entry}/${name}`));
+    for (const child of children) drop(`${entry}/${child}`);
+  } else drop(entry);
 }
 
 /**
  * ONE entry of a package's `node_modules`, `name` being `x` or `@scope/x`. Where the tick's entry leads into its `packages/` it is a WORKSPACE
  * dependency, and the tree's own package of that name is linked instead (nothing, when the tree has none: the PR removed it); anything else,
- * a registry package of the workspace's own scope included, is the store's and is linked to the tick's entry. {@link pointsIntoPackages} is the same test the root uses.
+ * a registry package of the workspace's own scope included, is the store's and is linked to the tick's entry. {@link isPointingIntoPackages} is the same test the root uses.
  * Answers whether it linked, so the caller knows what to keep ({@link removeStalePackageLinks}).
  *
  * `fs` makes the link. `from` and `to` are the package's `node_modules` in the tick's checkout and in the tree, `path` is the tree, `packagesDirs` is where a workspace link leads, and `treePackages` its packages by name.
  */
-function linkPackageEntry(fs: LinkFs, { from, to, path, packagesDirs, treePackages }: { from: string; to: string; path: string; packagesDirs: string[]; treePackages: Map<string, string>; }, name: string): boolean {
-  if (!pointsIntoPackages(fs, `${from}/${name}`, packagesDirs)) {
+function didLinkPackageEntry(fs: LinkFs, { from, to, path, packagesDirs, treePackages }: PackageModulesWhere, name: string): boolean {
+  if (!isPointingIntoPackages(fs, `${from}/${name}`, packagesDirs)) {
     relink(fs, `${from}/${name}`, `${to}/${name}`);
     return true;
   }
-  const dir = treePackages.get(name);
-  if (dir !== undefined) relink(fs, `${path}/packages/${dir}`, `${to}/${name}`);
-  return dir !== undefined;
+  const directory = treePackages.get(name);
+  if (directory !== undefined) relink(fs, `${path}/packages/${directory}`, `${to}/${name}`);
+  return directory !== undefined;
 }
 
 /**
@@ -412,11 +411,11 @@ function linkPackageEntry(fs: LinkFs, { from, to, path, packagesDirs, treePackag
  * is a real directory is the tree's own, so what neither names is removed from it, and the whole of it when neither names anything under it. `fs`
  * works on `modules`, and `packagesDirs` are where a workspace link leads.
  */
-function removeStaleLinks(fs: LinkFs, { modules, packagesDirs }: { modules: string; packagesDirs: string[]; }, { wanted, kept }: { wanted: Map<string, string>; kept: string[]; }) {
+function removeStaleLinks(fs: LinkFs, { modules, packagesDirs }: StaleLinksWhere, { wanted, kept }: StaleLinksKept) {
   const linked = new Set([...wanted.keys(), ...kept]);
   for (const entry of fs.readdirSync(modules)) {
     if (isOwnScope(fs, modules, entry)) removeStaleScoped(fs, `${modules}/${entry}`, (child) => linked.has(`${entry}/${child}`));
-    else if (!wanted.has(entry) && pointsIntoPackages(fs, `${modules}/${entry}`, packagesDirs)) fs.rmSync(`${modules}/${entry}`, { force: true });
+    else if (!wanted.has(entry) && isPointingIntoPackages(fs, `${modules}/${entry}`, packagesDirs)) fs.rmSync(`${modules}/${entry}`, { force: true });
   }
 }
 
@@ -426,7 +425,7 @@ function isOwnScope(fs: LinkFs, modules: string, entry: string): boolean {
 }
 
 /** {@link removeStaleLinks} for one scope directory `scope` of the tree's own, over `fs`: what `isLinked` does not know goes. */
-function removeStaleScoped(fs: LinkFs, scope: string, isLinked: (child: string) => boolean): void {
+function removeStaleScoped(fs: LinkFs, scope: string, isLinked: IsLinkedChild): void {
   const children = fs.readdirSync(scope);
   const stale = children.filter((child) => !isLinked(child));
   if (stale.length === children.length) fs.rmSync(scope, { recursive: true, force: true });
@@ -438,11 +437,11 @@ function removeStaleScoped(fs: LinkFs, scope: string, isLinked: (child: string) 
  * those are the tree's to link, by name, under `modules`. A scope is linked child by child ({@link linkScope}); answers the scoped names it linked,
  * so {@link removeStaleLinks} keeps them. Over `fs`.
  */
-function linkThirdParty(fs: LinkFs, { primary, modules, packagesDirs }: { primary: string; modules: string; packagesDirs: string[]; }): string[] {
+function linkThirdParty(fs: LinkFs, { primary, modules, packagesDirs }: ThirdPartyLinks): string[] {
   const scoped: string[] = [];
   for (const entry of fs.readdirSync(primary)) {
     if (entry.startsWith("@")) scoped.push(...linkScope(fs, { primary, modules, packagesDirs }, entry));
-    else if (isLinkableEntry(entry) && !pointsIntoPackages(fs, `${primary}/${entry}`, packagesDirs)) relink(fs, `${primary}/${entry}`, `${modules}/${entry}`);
+    else if (isLinkableEntry(entry) && !isPointingIntoPackages(fs, `${primary}/${entry}`, packagesDirs)) relink(fs, `${primary}/${entry}`, `${modules}/${entry}`);
   }
   return scoped;
 }
@@ -453,10 +452,10 @@ function linkThirdParty(fs: LinkFs, { primary, modules, packagesDirs }: { primar
  * leads into `packagesDirs` is a workspace package and is the tree's to link by declared name ({@link declaredLinks}), so it is skipped here.
  * The scope under `modules` is never left as a link to the tick's: the workspace links under it would read the PRIMARY's source. Over `fs`.
  */
-function linkScope(fs: LinkFs, { primary, modules, packagesDirs }: { primary: string; modules: string; packagesDirs: string[]; }, scope: string): string[] {
+function linkScope(fs: LinkFs, { primary, modules, packagesDirs }: ThirdPartyLinks, scope: string): string[] {
   unlinkIfLink(fs, `${modules}/${scope}`);
-  const registry = fs.readdirSync(`${primary}/${scope}`).filter((child) => !child.startsWith(".") && !pointsIntoPackages(fs, `${primary}/${scope}/${child}`, packagesDirs));
-  if (registry.length > 0) ensureRealDir(fs, `${modules}/${scope}`);
+  const registry = fs.readdirSync(`${primary}/${scope}`).filter((child) => !child.startsWith(".") && !isPointingIntoPackages(fs, `${primary}/${scope}/${child}`, packagesDirs));
+  if (registry.length > 0) ensureRealDirectory(fs, `${modules}/${scope}`);
   for (const child of registry) relink(fs, `${primary}/${scope}/${child}`, `${modules}/${scope}/${child}`);
   return registry.map((child) => `${scope}/${child}`);
 }

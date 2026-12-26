@@ -9,6 +9,7 @@ import { fakeRow, fakeRowPull, messagingHost, noGh, type FakeRowsWorld } from ".
 import { readLedgerLines } from "../ledger/ledger.ts";
 import { assertReadOnlySystemctl, main } from "./reply-cli.ts";
 import { defaultLedgerPath } from "../ledger/state.ts";
+import type { ProjectOptions, RunOptions, WorldSeed } from "./reply-cli-fixture.types.ts";
 
 export const NOW = Date.parse("2026-10-02T14:05:30Z");
 export const STAMP = "as of 14:05Z";
@@ -18,7 +19,10 @@ export const CHAT_ID = 4242;
 const PRIVATE_MODE = 0o600;
 
 export const scratch = mkdtempSync(join(tmpdir(), "messaging-reply-cli-"));
-let nextCase = 0;
+const caseNumbers = (function* countFrom() {
+  let count = 1;
+  while (true) yield count++;
+})();
 
 /**
  * Row #3542 is closed, and there is no pull request of that number: the pull request read of it is a 404, as GitHub answers for an issue.
@@ -57,25 +61,21 @@ export function seedWorld(world: FakeRowsWorld): void {
  * @param options.inbound the refs of messages from the chairman the ledger starts with, which is what `--to` is checked against (`ledger` in the result is what the command wrote AFTER those)
  * @param options.spoken whether the provider is spoken
  */
-type RunOptions = {
-  messaging?: boolean; env?: Record<string, string | undefined>; stdin?: string; seed?: (world: FakeRowsWorld) => void; provider?: ReturnType<typeof createFakeProvider>;
-  providers?: Record<string, any>; fetch?: typeof fetch; home?: string; root?: string; wakeLedgerPath?: () => Promise<string>; inbound?: string[]; spoken?: boolean;
-};
 
-export async function run(argv: string[], { messaging = true, env = { GH_CONFIG_DIR: "/workers/gh" }, stdin = "", seed = seedWorld, provider = createFakeProvider(), providers, fetch, inbound = [], spoken, ...where }: RunOptions = {}) {
+export async function run(argv: string[], { messaging = true, env: environment = { GH_CONFIG_DIR: "/workers/gh" }, stdin = "", seed = seedWorld, provider = createFakeProvider(), providers, fetch, inbound = [], spoken, ...where }: RunOptions = {}) {
   const fixture = project({ messaging });
   seedRun(fixture.ledgerPath, seed, inbound);
   const [root, home] = [where.root ?? fixture.root, where.home ?? fixture.home];
-  const out: string[] = [], err: string[] = [];
+  const out: string[] = [], error: string[] = [];
   const code = await main(argv, {
-    root, home, env, now: () => NOW, gh: noGh, systemctl: fixtureSystemctl, readStdin: async () => stdin, ...(where.wakeLedgerPath === undefined ? {} : { wakeLedgerPath: where.wakeLedgerPath }),
+    root, home, env: environment, now: () => NOW, gh: noGh, systemctl: fixtureSystemctl, readStdin: async () => stdin, ...(where.wakeLedgerPath === undefined ? {} : { wakeLedgerPath: where.wakeLedgerPath }),
     ...(fetch === undefined ? { providers: providers ?? { telegram: () => provider } } : { fetch }),
-    out: (line) => out.push(line), err: (line) => err.push(line), ...(spoken === undefined ? {} : { isSpoken: () => spoken }),
+    out: (line) => { out.push(line); }, err: (line) => { error.push(line); }, ...(spoken === undefined ? {} : { isSpoken: () => spoken }),
   });
-  return { code, out: out.join("\n"), err: err.join("\n"), provider, ledger: readLedgerLines(defaultLedgerPath(home)).slice(inbound.length), ledgerPath: defaultLedgerPath(home) };
+  return { code, out: out.join("\n"), err: error.join("\n"), provider, ledger: readLedgerLines(defaultLedgerPath(home)).slice(inbound.length), ledgerPath: defaultLedgerPath(home) };
 }
 
-function seedRun(ledgerPath: string, seed: (world: FakeRowsWorld) => void, inbound: string[]): void {
+function seedRun(ledgerPath: string, seed: WorldSeed, inbound: string[]): void {
   messagingHost(REPO, seed);
   if (inbound.length > 0) writePrivate(ledgerPath, inbound.map((messageRef) => `${JSON.stringify({ direction: "in", origin: "converse", messageRef, ackRef: "0", ts: "2026-10-02T14:00:00.000Z" })}\n`).join(""));
 }
@@ -103,8 +103,8 @@ function writePrivate(path: string, content: string) {
  * @param options the project's settings
  * @param options.messaging `false` is a project that declares none
  */
-export function project({ messaging = true }: { messaging?: boolean; } = {}) {
-  const base = join(scratch, `case-${nextCase += 1}`);
+export function project({ messaging = true }: ProjectOptions = {}) {
+  const base = join(scratch, `case-${caseNumbers.next().value}`);
   const [root, home] = [join(base, "root"), join(base, "home")];
   const declaration = { tracker: [{ key: "", repo: REPO }], ...(messaging ? { messaging: { provider: "telegram", tokenFile: "~/.config/agent-org/token", chairmanFile: "~/.config/agent-org/chairman.json" } } : {}) };
   writePrivate(join(root, ".agent-org", "project.json"), JSON.stringify(declaration));

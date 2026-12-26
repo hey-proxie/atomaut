@@ -6,9 +6,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { callerScript, SESSION_SHELL, renderReport, topCallers } from "../gh-ledger/top-callers.ts";
 import { parseLedger, parseLine } from "../gh-ledger/parse-ledger.ts";
+import type { LedgerLine } from "./gh-call-ledger.types.ts";
 
 const NOW = "2026-10-04T14:00:00Z";
 const WORKERS = "a11ign-ai-workers";
+
+const line = ({ caller, command, resource, cost, status = 0, account = "leads" }: LedgerLine) =>
+  [NOW, account, resource, cost, status, command, "w6", `node /x/src/${caller} --json`].join("\t");
 
 test("#3589: a line written BEFORE the id was added (8 fields) still parses, to the same entry it always did, and a 9-field line is the same entry plus the id", () => {
   const OLD = ["2026-10-04T14:00:00Z", WORKERS, "graphql", "3", "0", "api graphql", "w3", "/usr/bin/zsh -c source /home/agent/.claude/shell-snapshots/snapshot-zsh-1-a.sh"].join("\t");
@@ -21,8 +25,6 @@ test("#3589: a line written BEFORE the id was added (8 fields) still parses, to 
 });
 
 test("#3466: the report ranks callers by points, floors an unread graphql call at one, and counts what was READ", () => {
-  const line = ({ caller, command, resource, cost, status = 0, account = "leads" }: { caller: string; command: string; resource: string; cost: string; status?: number; account?: string }) =>
-    [NOW, account, resource, cost, status, command, "w6", `node /x/src/${caller} --json`].join("\t");
   const entries = parseLedger([
     line({ caller: "board-snapshot.ts", command: "api graphql", resource: "graphql", cost: "1" }), line({ caller: "board-snapshot.ts", command: "api graphql", resource: "graphql", cost: "1" }),
     line({ caller: "work-gate.ts", command: "pr list", resource: "graphql?", cost: "", status: 1 }), line({ caller: "work-gate.ts", command: "pr list", resource: "graphql?", cost: "" }),
@@ -46,6 +48,6 @@ test("#3590: callerScript names the UNIT behind a preload, and a session's shell
     ["no preload, the unchanged case", "node /x/src/work-gate.ts --json", "work-gate.ts"],
     ["no script at all", "herdr agent prompt", "herdr"],
   ];
-  assert.deepEqual(cases.map(([, caller]) => callerScript(caller)), cases.map(([, , want]) => want), cases.map(([name]) => name).join(" / "));
+  assert.deepEqual(cases.map(([, caller]) => callerScript(caller)), cases.map((testCase) => testCase[2]), cases.map(([name]) => name).join(" / "));
   assert.equal(new Set(["snapshot-zsh-1-a.sh", "snapshot-zsh-2-b.sh"].map((f) => callerScript(`/usr/bin/zsh -c source /h/.claude/shell-snapshots/${f}`))).size, 1, "two session processes are ONE caller, not a name each");
 });

@@ -9,11 +9,12 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { escalationLogLine } from "../routes/engineer-escalation.ts";
 import { routeEngineer, type RouteRow } from "../routes/engineer-route.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { ROUTE_OUTCOMES } from "../routes/route-outcome.ts";
-import type { ClosedRow } from "../trace/haiku-tier-report.ts";
+import type { ClosedRow } from "../trace/haiku-tier-report.types.ts";
 import { readStore, type TraceEvent } from "../trace/store.ts";
-import { GRACE_MS, HORIZON_MS, ROWS_PER_TICK, readStoreFor, routeOutcomePass, type RouteOutcomePassInput } from "./route-outcome-pass.ts";
+import { GRACE_MS, HORIZON_MS, ROWS_PER_TICK, readStoreFor, routeOutcomePass } from "./route-outcome-pass.ts";
+import type { PullEventsOptions, RigBreak, RigOptions, RigToggles, RouteOutcomePassInput, RouteOutcomeRecord } from "./route-outcome-pass.types.ts";
 import { workGateSource } from "../lib/work-gate-source.ts";
 
 const BODY = "## Region\n\n```\nsrc/a.ts\nsrc/a.test.ts\n```\n\n## Acceptance\n\n```bash\npnpm test\n```\n\n## Done-when\n\n1. The Acceptance passes.\n";
@@ -22,7 +23,7 @@ const REPO = "a11ign/a11ign";
 const NOW = 9_000;
 const closedWith = (number: number, pr: number | null = number + 100_000, closedAt = 5_000): ClosedRow => ({ number, haiku: false, closedAt, pr: pr === null ? null : { repo: REPO, number: pr } });
 
-async function assertFaultWritesNothing(name: string, breakRead: (r: Rig) => void, said: RegExp) {
+async function assertFaultWritesNothing(name: string, breakRead: RigBreak<Rig>, said: RegExp) {
   const pass = await rig({ routed: [7], closed: [closedWith(7, 107)], store: pullEvents(107, { merged: true }) });
   breakRead(pass);
   const before = pass.text();
@@ -33,7 +34,7 @@ async function assertFaultWritesNothing(name: string, breakRead: (r: Rig) => voi
   assert.deepEqual(control.run().written, [{ row: 7, outcome: "merged-first-pass" }], `${name}: the control rig, unbroken`);
 }
 
-async function assertNothingWrittenWhen(name: string, options: { listed?: boolean; on?: boolean }) {
+async function assertNothingWrittenWhen(name: string, options: RigToggles) {
   const pass = await rig({ routed: [41], closed: [closedWith(41, 141)], store: pullEvents(141, { merged: true }), ...options });
   const before = pass.text();
   assert.deepEqual(pass.run().written, [], name);
@@ -51,7 +52,7 @@ async function assertNothingWrittenWhen(name: string, options: { listed?: boolea
  * @param options.approvals how many `APPROVED` reviews it has
  * @param options.closed whether it was closed, and by default the same as `merged`
  */
-function pullEvents(pr: number, { merged = false, rejections = 0, approvals = 0, closed = merged }: { merged?: boolean; rejections?: number; approvals?: number; closed?: boolean }): TraceEvent[] {
+function pullEvents(pr: number, { merged = false, rejections = 0, approvals = 0, closed = merged }: PullEventsOptions): TraceEvent[] {
   const event = (kind: string, key: string, extra: object = {}) => ({ id: `gh:${REPO}#${pr}:${kind}:${key}`, kind, source: "github", at: 1, session: "", pr, repo: REPO, ...extra }) as unknown as TraceEvent;
   return [
     ...Array.from({ length: rejections }, (_, i) => event("reviewed", `r${i}`, { state: "CHANGES_REQUESTED" })),
@@ -60,7 +61,7 @@ function pullEvents(pr: number, { merged = false, rejections = 0, approvals = 0,
     ...(closed ? [event("closed", "c")] : []),
   ];
 }
-const compaction = (row: number, n: number): TraceEvent => ({ id: `compaction-${row}-${n}`, kind: "compaction", source: "transcript", at: 1, session: `s${row}`, row, pr: null, repo: null }) as unknown as TraceEvent;
+const compaction = (row: number): TraceEvent => ({ id: `compaction-${row}-1`, kind: "compaction", source: "transcript", at: 1, session: `s${row}`, row, pr: null, repo: null }) as unknown as TraceEvent;
 
 type Rig = Awaited<ReturnType<typeof rig>>;
 
@@ -74,9 +75,9 @@ type Rig = Awaited<ReturnType<typeof rig>>;
  * @param options.listed whether the herdr is listed on the host
  * @param options.on whether the model-routing switch is on
  */
-async function rig({ routed, closed = [], store = [], listed = true, on = true }: { routed: readonly number[]; closed?: ClosedRow[]; store?: TraceEvent[]; listed?: boolean; on?: boolean }) {
-  const dir = tmpDir("route-outcome-pass-");
-  const logPath = join(dir, "decisions");
+async function rig({ routed, closed = [], store = [], listed = true, on = true }: RigOptions) {
+  const directory = temporaryDirectory("route-outcome-pass-");
+  const logPath = join(directory, "decisions");
   const said: string[] = [];
   const switches = on ? ({ "model-routing": true } as const) : {};
   const base = { logPath, switches: { "model-routing": true } as const, now: () => 1_000, diagnostic: (line: string) => { said.push(line); } };
@@ -88,7 +89,7 @@ async function rig({ routed, closed = [], store = [], listed = true, on = true }
     record: { logPath, switches, now: () => NOW, diagnostic: base.diagnostic },
     closedRows: (from, to) => {
       calls.closedRows.push([from, to]);
-      if (state.closed instanceof Error) throw state.closed;
+      if (Error.isError(state.closed)) throw state.closed;
       return state.closed;
     },
     events: (prefixes) => {
@@ -97,16 +98,16 @@ async function rig({ routed, closed = [], store = [], listed = true, on = true }
     },
   });
   const text = () => (existsSync(logPath) ? readFileSync(logPath, "utf8") : "");
-  const outcomesOf = (row: number) => text().split("\n").filter(Boolean).map((line) => JSON.parse(line) as { id?: string; outcome?: string })
+  const outcomesOf = (row: number) => text().split("\n").filter(Boolean).map((line) => JSON.parse(line) as RouteOutcomeRecord)
     .filter((record) => record.id === `row-${row}` && (ROUTE_OUTCOMES as readonly unknown[]).includes(record.outcome)).map((record) => record.outcome);
   const asked = () => [calls.closedRows.length, calls.events.length];
   const answerClosed = (next: ClosedRow[] | Error) => { state.closed = next; };
   const answerStore = (next: TraceEvent[] | null) => { state.store = next; };
-  return { dir, logPath, said, calls, input, run: () => routeOutcomePass(input()), text, outcomesOf, asked, answerClosed, answerStore };
+  return { dir: directory, logPath, said, calls, input, run: () => routeOutcomePass(input()), text, outcomesOf, asked, answerClosed, answerStore };
 }
 
 test("a closed routed row with a merged first-pass pull request writes `merged-first-pass` (positive control)", async () => {
-  const pass = await rig({ routed: [4999], closed: [closedWith(4999, 7)], store: [...pullEvents(7, { merged: true, approvals: 2 }), compaction(4999, 1)] });
+  const pass = await rig({ routed: [4999], closed: [closedWith(4999, 7)], store: [...pullEvents(7, { merged: true, approvals: 2 }), compaction(4999)] });
   const result = pass.run();
   assert.deepEqual(result.written, [{ row: 4999, outcome: "merged-first-pass" }]);
   assert.deepEqual(pass.outcomesOf(4999), ["merged-first-pass"]);
@@ -119,7 +120,7 @@ test("each other outcome comes from its own fact, and the row beside it is untou
   const pass = await rig({
     routed: [10, 11, 12, 13],
     closed: [closedWith(10, 110), closedWith(11, 111), closedWith(12, null), closedWith(13, 113)],
-    store: [...pullEvents(110, { merged: true, rejections: 1, approvals: 1 }), ...pullEvents(111, { closed: true }), ...pullEvents(113, { merged: true }), compaction(13, 1)],
+    store: [...pullEvents(110, { merged: true, rejections: 1, approvals: 1 }), ...pullEvents(111, { closed: true }), ...pullEvents(113, { merged: true }), compaction(13)],
   });
   appendFileSync(pass.logPath, `${JSON.stringify(escalationLogLine({ row: 13, reason: "it has compacted 10 times", at: 2_000 }))}\n`);
   pass.run();
@@ -164,7 +165,7 @@ test("a closing pull request the store has not reached is HELD, not written as u
 });
 
 test("a failed read writes nothing and says so, and the row is still owed on the next tick (control: the same rig with the read healthy writes)", async () => {
-  const faults: [string, (r: Rig) => void, RegExp][] = [
+  const faults: [string, RigBreak<Rig>, RegExp][] = [
     ["the closed rows' read refused", (r) => { r.answerClosed(new Error("HTTP 403 rate limited\nsecond line")); }, /the closed rows could not be read \(HTTP 403 rate limited\), so no outcome was written this tick/],
     ["the trace store could not be read", (r) => { r.answerStore(null); }, /the trace store could not be read, so the 1 closed row\(s\) owed an outcome got none this tick/],
     ["the closing pull request's repository could not be read", (r) => { r.answerClosed([{ ...closedWith(7, null), unresolved: true }]); }, /row 7 has no outcome written this tick: its closing pull request names no repository/],
@@ -242,14 +243,14 @@ test("a routing older than HORIZON_MS is not looked for a closing (control: a re
 });
 
 test("readStoreFor returns the events of the named pull requests and every compaction, as `readStore` would, and holds nothing else (positive control)", () => {
-  const dir = tmpDir("route-outcome-store-");
-  const path = join(dir, "events.ndjson");
+  const directory = temporaryDirectory("route-outcome-store-");
+  const path = join(directory, "events.ndjson");
   const turn = { id: "turn-1", kind: "turn", source: "transcript", at: 1, session: "s", row: 7, pr: null, repo: null };
   const events = [
     turn,
     ...pullEvents(7, { merged: true, rejections: 1 }),
     ...pullEvents(8, { merged: true }),
-    compaction(7, 1),
+    compaction(7),
     { ...pullEvents(7, { closed: true })[0], at: 99 },
     { ...pullEvents(7, { merged: true })[0], id: pullEvents(7, { merged: true })[0].id, at: 2 },
   ];
@@ -261,12 +262,12 @@ test("readStoreFor returns the events of the named pull requests and every compa
     assert.deepEqual(got, expected, `chunk ${chunk ?? "default"}: the same events in the same order, the last copy of an id winning`);
   }
   assert.ok(expected.length >= 3 && expected.every((event) => event.id !== "turn-1" && !event.id.includes("#8:")), "the control holds something and not the other pull request or the turn");
-  assert.deepEqual(readStoreFor(join(dir, "absent.ndjson"), [`gh:${REPO}#7:`]), [], "an absent store is no events");
+  assert.deepEqual(readStoreFor(join(directory, "absent.ndjson"), [`gh:${REPO}#7:`]), [], "an absent store is no events");
 });
 
 test("readStoreFor reads around a damaged line it does not need, and refuses one it does (control: both are in the same file)", () => {
-  const dir = tmpDir("route-outcome-store-");
-  const path = join(dir, "events.ndjson");
+  const directory = temporaryDirectory("route-outcome-store-");
+  const path = join(directory, "events.ndjson");
   const good = JSON.stringify(pullEvents(7, { merged: true })[0]);
   writeFileSync(path, `{"id":"turn-2","kind":"tu\n${good}\n`);
   assert.equal(readStoreFor(path, [`gh:${REPO}#7:`]).length, 1, "the damaged line names nothing wanted, and is not read");

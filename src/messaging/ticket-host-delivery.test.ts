@@ -43,10 +43,10 @@ test("on a project host `project.json` is read as before: the reply reads the pr
   const root = freshDirectory();
   mkdirSync(join(root, ".agent-org"));
   writeFileSync(join(root, ".agent-org", "project.json"), JSON.stringify({ tracker: [{ key: "", repo: "a/b" }] }));
-  const [out, err]: string[][] = [[], []];
-  const code = await reply(["hello"], { root, home: freshDirectory(), env: { GH_CONFIG_DIR: "/workers/gh" }, out: (line) => out.push(line), err: (line) => err.push(line) });
+  const [out, error]: string[][] = [[], []];
+  const code = await reply(["hello"], { root, home: freshDirectory(), env: { GH_CONFIG_DIR: "/workers/gh" }, out: (line) => { out.push(line); }, err: (line) => { error.push(line); } });
   assert.equal(code, 2);
-  assert.match(err.join("\n"), /messaging is OFF \(no `messaging` key in \.agent-org\/project\.json\); nothing was sent/);
+  assert.match(error.join("\n"), /messaging is OFF \(no `messaging` key in \.agent-org\/project\.json\); nothing was sent/);
 });
 
 test("`hostMessagingConfig` reads `tickets.messaging` for the blank root and the project's key for any other", () => {

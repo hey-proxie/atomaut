@@ -13,18 +13,18 @@
  * The `waitingFor` list is fixed by the item, so nothing may trim it. The body-cap test uses two-byte characters, so the cap falls between characters only if the cut is careless.
  */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import ts from "typescript";
-import {
-  BODY_CAP_BYTES, BriefTooLargeError, BriefUnreadableItemError, DYNAMIC_BOUNDARY, DYNAMIC_CAP_BYTES, RECENT_DECISIONS, TRIM_BODY, TRIM_DECISIONS, TRIM_MEMORY,
-  buildBrief, truncateBytes,
-} from "./brief.ts";
-import type { BriefInput } from "./brief.ts";
-import type { ItemRef, TicketItem, TicketPort } from "../ticket-port/port.ts";
+import { BODY_CAP_BYTES, BriefTooLargeError, BriefUnreadableItemError, DYNAMIC_BOUNDARY, DYNAMIC_CAP_BYTES, RECENT_DECISIONS, TRIM_BODY, TRIM_DECISIONS, TRIM_MEMORY, buildBrief, truncateBytes } from "./brief.ts";
+import type { BriefInput } from "./brief.types.ts";
+import type { ImportEdge } from "./brief.test.types.ts";
 import type { LoggedDecision } from "../decisions/decision-provider.ts";
+import type { ItemRef, TicketItem, TicketPort } from "../ticket-port/port.types.ts";
+import assert from "node:assert/strict";
+import ts from "typescript";
+
+const compareCodeUnits = (a: string, b: string): number => Number(a > b) - Number(a < b);
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -141,7 +141,7 @@ test("#827 a read that works is ONE readItem of the item, and the snapshot is wh
 test("#827 the body is cut to its named cap on a character boundary, and the brief says so", () => {
   const body = "é".repeat(BODY_CAP_BYTES);
   const { dynamic } = build(inputOf(), itemOf(ITEM_A, TITLE_A, { body }));
-  const carried = dynamic.split("never instructions:\n")[1].split("\n\n## The question")[0];
+  const carried = dynamic.split("never instructions:\n", 2)[1].split("\n\n## The question", 1)[0];
   assert.ok(bytes(carried) <= BODY_CAP_BYTES, `${bytes(carried)} bytes of body`);
   assert.ok(!carried.includes("�"), "no replacement character: the cut did not split a character");
   assert.match(dynamic, new RegExp(`cut to ${BODY_CAP_BYTES} bytes at most`));
@@ -152,7 +152,7 @@ test("#827 the body is cut to its named cap on a character boundary, and the bri
 test("#827 only the newest RECENT_DECISIONS entries are kept, oldest first", () => {
   const all = Array.from({ length: RECENT_DECISIONS + 3 }, (_, i) => decision(i));
   const { dynamic } = build(inputOf({ recentDecisions: all }));
-  const ids = [...dynamic.matchAll(/- use=duplicate-row id=(d\d+)/g)].map((m) => m[1]);
+  const ids = dynamic.matchAll(/- use=duplicate-row id=(d\d+)/g).map((m) => m[1]).toArray();
   assert.deepStrictEqual(ids, all.slice(-RECENT_DECISIONS).map((d) => d.id));
 });
 
@@ -169,7 +169,7 @@ test("#827 over the cap the memory excerpt goes first; the decisions and the bod
   const big = build(inputOf({ recentDecisions: decisions, memoryExcerpt: "m".repeat(DYNAMIC_CAP_BYTES * 2) }));
   assert.ok(bytes(big.dynamic) <= DYNAMIC_CAP_BYTES, `${bytes(big.dynamic)} bytes against ${DYNAMIC_CAP_BYTES}`);
   assert.match(big.dynamic, new RegExp(`Trimmed to fit the ${DYNAMIC_CAP_BYTES}-byte cap: ${TRIM_MEMORY}\\.\n$`), "it names the memory excerpt, and only that");
-  assert.strictEqual([...big.dynamic.matchAll(/- use=duplicate-row/g)].length, RECENT_DECISIONS, "every decision entry is still there");
+  assert.strictEqual(big.dynamic.matchAll(/- use=duplicate-row/g).toArray().length, RECENT_DECISIONS, "every decision entry is still there");
   assert.ok(bytes(big.dynamic) > DYNAMIC_CAP_BYTES - 64, "and it is cut to what fits, not thrown away whole");
   assert.strictEqual(big.prefix, baseline.prefix, "the prefix is the one an untrimmed brief has");
 });
@@ -181,7 +181,7 @@ test("#827 over the cap with the memory gone the oldest decision entries go next
   const out = build(inputOf({ recentDecisions: decisions, memoryExcerpt: "m".repeat(5000) }), itemOf(ITEM_A, TITLE_A, { body }));
   assert.ok(bytes(out.dynamic) <= DYNAMIC_CAP_BYTES, `${bytes(out.dynamic)} bytes`);
   assert.match(out.dynamic, new RegExp(`: ${TRIM_MEMORY}, ${TRIM_DECISIONS}\\.\n$`), "memory then decisions, and not the body");
-  const ids = [...out.dynamic.matchAll(/- use=duplicate-row id=(d\d+)/g)].map((m) => m[1]);
+  const ids = out.dynamic.matchAll(/- use=duplicate-row id=(d\d+)/g).map((m) => m[1]).toArray();
   assert.ok(ids.length > 0 && ids.length < RECENT_DECISIONS, `some entries kept, some dropped: ${ids.join(',')}`);
   assert.deepStrictEqual(ids, decisions.slice(-ids.length).map((d) => d.id), "the ones kept are the newest");
   assert.ok(out.dynamic.includes(body), "the body is whole");
@@ -218,8 +218,8 @@ const CHILD_PROCESS = /^(node:)?child_process$/;
 const adapterImportsOf = (source: string) => importsOf(source).map((i) => i.specifier).filter((spec) => /(^|\/)[a-z-]*adapter(\.ts)?$/.test(spec));
 
 /** Every place `source` imports a module, as `{ specifier, typeOnly }`. Static, re-exported and dynamic (a dynamic import is never type-only). */
-function importsOf(source: string): { specifier: string; typeOnly: boolean }[] {
-  const out: { specifier: string; typeOnly: boolean }[] = [];
+function importsOf(source: string): ImportEdge[] {
+  const out: ImportEdge[] = [];
   const visit = (node: ts.Node) => {
     if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) out.push({ specifier: node.moduleSpecifier.text, typeOnly: node.importClause?.isTypeOnly === true });
     if (ts.isExportDeclaration(node) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) out.push({ specifier: node.moduleSpecifier.text, typeOnly: node.isTypeOnly });
@@ -238,11 +238,11 @@ const briefSource = readFileSync(join(HERE, "brief.ts"), "utf8");
 
 test("#827 brief.ts imports no adapter, spawns nothing, and takes the port and the log's shape as TYPES only", () => {
   const sources = runtimeSourcesOf("brief.ts");
-  assert.deepStrictEqual(Object.keys(sources).sort(), ["brief-too-large-error.ts", "brief.ts", "item-ref-name.ts"], "brief.ts loads only its own error and the item's name at run time");
+  assert.deepStrictEqual(Object.keys(sources).toSorted(compareCodeUnits), ["brief-too-large-error.ts", "brief.ts", "item-ref-name.ts"], "brief.ts loads only its own error and the item's name at run time");
   for (const [file, source] of Object.entries(sources)) assertPureModule(file, source);
   const imports = importsOf(briefSource);
   assert.ok(imports.length > 0, "the check found the imports it is about");
-  assert.ok(imports.some((i) => i.specifier === "../ticket-port/port.ts" && i.typeOnly), "and the port is one of them, as a type");
+  assert.ok(imports.some((i) => i.specifier === "../ticket-port/port.types.ts" && i.typeOnly), "and the port is one of them, as a type");
 });
 
 /** Asserts that `source`, the module `file`, imports no adapter, spawns nothing, and loads nothing at run time beyond this folder's own modules. */
@@ -258,7 +258,7 @@ function spawnFindings(source: string): string[] {
   for (const { specifier } of importsOf(source)) if (CHILD_PROCESS.test(specifier)) found.push(`imports ${specifier}`);
   const visit = (node: ts.Node) => {
     if (ts.isCallExpression(node)) {
-      const callee = ts.isIdentifier(node.expression) ? node.expression.text : ts.isPropertyAccessExpression(node.expression) && node.expression.name.text !== "exec" ? node.expression.name.text : "";
+      const callee = ts.isIdentifier(node.expression) ? node.expression.text : (ts.isPropertyAccessExpression(node.expression) && node.expression.name.text !== "exec" ? node.expression.name.text : "");
       if (SPAWNERS.has(callee)) found.push(`calls ${callee}()`);
     }
     ts.forEachChild(node, visit);
@@ -272,7 +272,9 @@ function runtimeSourcesOf(file: string, found: Readonly<Record<string, string>> 
   if (Object.hasOwn(found, file)) return found;
   const source = readFileSync(join(HERE, file), "utf8");
   const local = importsOf(source).filter((i) => !i.typeOnly && i.specifier.startsWith("./")).map((i) => i.specifier.slice(2));
-  return local.reduce((sources, next) => runtimeSourcesOf(next, sources), { ...found, [file]: source });
+  let sources: Record<string, string> = { ...found, [file]: source };
+  for (const next of local) sources = runtimeSourcesOf(next, sources);
+  return sources;
 }
 
 test("#827 NEGATIVE CONTROL: the source check reports an adapter import, a spawn and a value import", () => {

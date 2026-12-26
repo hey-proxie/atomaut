@@ -7,17 +7,21 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { SPAWN_COUNTS_FILE, SPAWN_WAIT_MARGIN_PERCENT, lightLimit, LIGHT_SPAWN_ROOM, spawnProblems, TEST_SPAWN_LIMIT, withMargin, type FileSpawns, type SpawnList } from "./test-spawn-limit.ts";
+import { SPAWN_COUNTS_FILE, SPAWN_WAIT_MARGIN_PERCENT, lightLimit, LIGHT_SPAWN_ROOM, spawnProblems, TEST_SPAWN_LIMIT, withMargin } from "./test-spawn-limit.ts";
+import type { FileSpawns, SpawnList } from "./test-spawn-limit.types.ts";
 
 const UNIT = "src/a.test.ts";
 const E2E = "src/a.e2e.test.ts";
 const spawned = (programs: number, command = "git rev-parse", file = UNIT): FileSpawns => ({ file, programs, commands: [[command, programs]] });
 const endToEnd = (programs: number): FileSpawns => spawned(programs, "git rev-parse", E2E);
 const LISTED = 100;
+const ONE_PROGRAM_LIST: SpawnList = { files: {}, light: { [UNIT]: 1 } };
 
 test("a file within the limit, or within its listed number and the margin, is not reported", () => {
-  assert.deepEqual(spawnProblems([endToEnd(TEST_SPAWN_LIMIT)], { files: {} }), []);
-  assert.deepEqual(spawnProblems([spawned(withMargin(LISTED))], { files: { "src/a.test.ts": LISTED } }), []);
+  const endToEndLimit = spawnProblems([endToEnd(TEST_SPAWN_LIMIT)], { files: {} });
+  assert.deepEqual(endToEndLimit, []);
+  const listedWithMargin = spawnProblems([spawned(withMargin(LISTED))], { files: { "src/a.test.ts": LISTED } });
+  assert.deepEqual(listedWithMargin, []);
 });
 
 test("a listed file that waits by asking again has more room, and still a limit", () => {
@@ -54,11 +58,12 @@ test("ACCEPTANCE: the same one program passes in a file named `*.e2e.test.ts`, w
 });
 
 test("ACCEPTANCE: a number in `light` allows itself and a retry's room, and no more", () => {
-  const list = (programs: number): SpawnList => ({ files: {}, light: { [UNIT]: programs } });
   assert.equal(lightLimit(1), 1 + LIGHT_SPAWN_ROOM);
   assert.equal(lightLimit(40), withMargin(40), "ten percent, where that is more");
-  assert.deepEqual(spawnProblems([spawned(lightLimit(1))], list(1)), []);
-  assert.match(spawnProblems([spawned(lightLimit(1) + 1)], list(1))[0]!, /started 4 programs, and its limit is 3 /);
+  const allowed = spawned(lightLimit(1));
+  assert.deepEqual(spawnProblems([allowed], ONE_PROGRAM_LIST), []);
+  const over = spawned(lightLimit(1) + 1);
+  assert.match(spawnProblems([over], ONE_PROGRAM_LIST)[0]!, /started 4 programs, and its limit is 3 /);
 });
 
 test("NEGATIVE CONTROL: a `light` entry of a file that starts nothing is reported, and so is a heavy entry that has become light", () => {

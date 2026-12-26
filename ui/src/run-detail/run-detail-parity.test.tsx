@@ -1,10 +1,12 @@
 import { fireEvent, renderHook } from "@testing-library/react";
 import type { QueueView } from "../api/types.ts";
 import { useQueueReadAt } from "./use-stale-terminal.ts";
-import { PERSONAL, queueingConfig, standInTab, type InstanceAnswers } from "../../test/fixtures.ts";
-import { detailStand, queueOf, RUNS_OF, TERMINAL, type RunFields } from "../../test/run-detail/run-detail-stand.ts";
+import { PERSONAL, queueingConfig, standInTab } from "../../test/fixtures.ts";
+import type { InstanceAnswers } from "../../test/fixtures.types.ts";
+import { detailStand, queueOf, RUNS_OF, TERMINAL } from "../../test/run-detail/run-detail-stand.ts";
+import type { RunFields } from "../../test/run-detail/run-detail-stand.types.ts";
 import { pageFor, screen, textOf, waitFor, within } from "./run-detail-harness.tsx";
-
+import type { TicketKeyHolder } from "./index.types.ts";
 const MINUTE = 60_000;
 const ticketOf = (key: string) => ({ key, title: `Title of ${key}`, url: `https://linear.app/a11ign/issue/${key}` });
 
@@ -34,7 +36,7 @@ const EDIT = { why: "the ticket names a file that moved", base: { title: "Old ti
  * Run detail for a single run, opened at its address.
  * @param run what the run holds, its ticket included
  */
-const open = (run: RunFields) => pageFor("queued", detailStand("queued", { runs: [run] }), `/runs/${(run.ticket as { key: string }).key}`);
+const open = (run: RunFields) => pageFor("queued", detailStand("queued", { runs: [run] }), `/runs/${(run.ticket as TicketKeyHolder).key}`);
 
 const disclosure = (name: string): HTMLElement => {
   const found = [...document.querySelectorAll<HTMLElement>("details.disclosure")].find((node) => textOf(node.querySelector("summary")).includes(name));
@@ -43,6 +45,12 @@ const disclosure = (name: string): HTMLElement => {
 };
 const learnsLine = (): HTMLElement => document.querySelector(".disclosure-line") as HTMLElement;
 const disclosures = (): string[] => [...document.querySelectorAll<HTMLElement>("details.disclosure > summary")].map(textOf);
+
+const blankTab = () => standInTab("about:blank");
+
+const withEdit = (edit: Record<string, unknown>) => finished("A11-84", { outcome: { kind: "needs-human", reason: "I would change the ticket", edit } });
+
+const link = (): HTMLAnchorElement => screen.getByRole("link", { name: "Talk to it" }) as HTMLAnchorElement;
 
 describe("What changed in the ticket", () => {
   it("is a closed disclosure named for the ticket, with the board's line beside it", async () => {
@@ -97,7 +105,6 @@ describe("what a queued run learns from", () => {
 });
 
 describe("the proposed edit to the ticket", () => {
-  const withEdit = (edit: Record<string, unknown>) => finished("A11-84", { outcome: { kind: "needs-human", reason: "I would change the ticket", edit } });
 
   it("is a closed disclosure named for why, with the ticket's text now and as it would be", async () => {
     await open(withEdit(EDIT));
@@ -156,10 +163,8 @@ describe("everything this run noted", () => {
 describe("the run's terminal link read afresh when its queue is older than one poll", () => {
   const holder = RUNS_OF.running.runs[0];
   const FRESH = `/terminal?link=${encodeURIComponent("https://worker.example/ws-11/p-1")}`;
-  const blankTab = () => standInTab("about:blank");
-  const link = (): HTMLAnchorElement => screen.getByRole("link", { name: "Talk to it" }) as HTMLAnchorElement;
-  async function aged(ms: number, runs: readonly RunFields[] = [holder]) {
-    const instance: InstanceAnswers = { config: queueingConfig({ terminal: TERMINAL } as never), get queue() { return queueOf(runs); } };
+  async function aged(ms: number) {
+    const instance: InstanceAnswers = { config: queueingConfig({ terminal: TERMINAL } as never), get queue() { return queueOf([holder]); } };
     await pageFor("running", { connections: [PERSONAL], instances: { personal: instance } });
     const now = Date.now();
     rstest.spyOn(Date, "now").mockReturnValue(now + ms);

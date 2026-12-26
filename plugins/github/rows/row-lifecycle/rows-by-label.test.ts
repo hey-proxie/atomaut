@@ -21,6 +21,8 @@ import type { RowsHelpers } from "../../../../src/plugins/contracts/code-host-ro
 import { rowsReadHelpers } from "../../../../src/plugins/rows-light-helpers.ts";
 import { closedAnswerConnection, connectionOf, readsClosedAnswerRows, readsRecentlyClosed, readsRowsByLabel, recentlyClosedConnection } from "../../../../src/packaging/rows-by-label-fixtures.ts";
 import { createRows } from "../index.ts";
+import type { CommandRunner } from "../index.types.ts";
+import type { Cleanup, NamedReadStub } from "./rows-by-label.types.ts";
 
 const rows = () => createRows(() => rowsReadHelpers() as unknown as RowsHelpers);
 const TRACKER = "a11ign/a11ign";
@@ -39,11 +41,11 @@ const claimed = (number: number, file: string, labels: string[] = ["in-progress"
  */
 function searchRefusingRun(held: ReturnType<typeof claimed>[]) {
   const calls: string[][] = [];
-  const run = (args: string[]): string => {
-    calls.push(args);
-    if (args.includes("--label") || args.includes("--search")) throw new Error(LIMIT_TEXT);
-    if (readsRowsByLabel(args)?.label === "in-progress") return connectionOf(held);
-    throw new Error(`unexpected call: ${args.join(" ")}`);
+  const run = (arguments_: string[]): string => {
+    calls.push(arguments_);
+    if (arguments_.includes("--label") || arguments_.includes("--search")) throw new Error(LIMIT_TEXT);
+    if (readsRowsByLabel(arguments_)?.label === "in-progress") return connectionOf(held);
+    throw new Error(`unexpected call: ${arguments_.join(" ")}`);
   };
   return { run, calls };
 }
@@ -60,7 +62,7 @@ test("POSITIVE CONTROL: with every `--label` and `--search` argv refused, the cl
 });
 
 test("NEGATIVE CONTROL: a read that fails THROWS, never `[]` -- a refusal, a bad payload, and a list that is not the whole population", () => {
-  const read = (run: (args: string[]) => string) => () => rows().readClaimedRows({ run, repo: TRACKER, log: () => undefined });
+  const read = (run: CommandRunner) => () => rows().readClaimedRows({ run, repo: TRACKER, log: () => undefined });
   assert.throws(read(() => { throw new Error(LIMIT_TEXT); }), /rate limit already exceeded/);
   rows().forgetRefusedReads();
   assert.throws(read(() => { throw new Error("gh: 502"); }), /502/);
@@ -81,16 +83,16 @@ test("the rows come back in the shape `gh issue list --json` gave, across pages,
 test("a read refused for a limit is asked ONCE in a tick, and the line names the resource it came from", () => {
   const calls: string[][] = [];
   const lines: string[] = [];
-  const run = (args: string[]): string => {
-    calls.push(args);
-    if (readsRowsByLabel(args) !== null) throw new Error(LIMIT_TEXT);
+  const run = (arguments_: string[]): string => {
+    calls.push(arguments_);
+    if (readsRowsByLabel(arguments_) !== null) throw new Error(LIMIT_TEXT);
     return PROBE;
   };
-  const first = () => rows().readClaimedRows({ run, repo: TRACKER, log: (line: string) => lines.push(line) });
+  const first = () => rows().readClaimedRows({ run, repo: TRACKER, log: (line: string) => { lines.push(line); } });
   assert.throws(first, /rate limit already exceeded/);
   assert.throws(first, /not asked again this tick/);
   assert.throws(first, /not asked again this tick/);
-  assert.equal(calls.filter((args) => readsRowsByLabel(args) !== null).length, 1, "the refused read went to GitHub once; the second and third asks did not");
+  assert.equal(calls.filter((arguments_) => readsRowsByLabel(arguments_) !== null).length, 1, "the refused read went to GitHub once; the second and third asks did not");
   assert.equal(lines.length, 1, "and said so once");
   assert.match(lines[0], /3948 of 5000 left/, "it names the pool it read, with the count");
   assert.match(lines[0], /a secondary limit: the installation was refused while its pool reads 3948 of 5000 left/, "and that an installation refused while its pool reads healthy is a secondary limit (#1523)");
@@ -108,21 +110,21 @@ test("a refusal that is not a limit is not remembered: the next ask goes to GitH
 /** What a gate list read gets from a GitHub whose SEARCH allowance is spent: every `--label`/`--search` argv is refused in the incident's words, a connection answers. */
 function gateGitHub() {
   const calls: string[][] = [];
-  const run = (args: string[]): string => {
-    calls.push(args);
-    const searchAsked = args.includes("--label") || (args.includes("--search") && args[0] !== "label");
-    if (searchAsked) throw new Error(LIMIT_TEXT);
-    if (args[0] === "label") return JSON.stringify([{ name: "answer:ceo" }]);
-    if (readsRowsByLabel(args) !== null) return connectionOf([claimed(7, "src/a.ts", ["ready", "backlog", "needs:chairman", "in-progress"])]);
-    if (readsClosedAnswerRows(args) !== null) return closedAnswerConnection([]);
-    if (readsRecentlyClosed(args)) return recentlyClosedConnection([{ number: 3, closedAt: "2026-10-11T10:00:00Z", updatedAt: "2026-10-11T10:00:00Z" }]);
-    throw new Error(`unexpected call: ${args.join(" ")}`);
+  const run = (arguments_: string[]): string => {
+    calls.push(arguments_);
+    const isSearchAsked = arguments_.includes("--label") || (arguments_.includes("--search") && arguments_[0] !== "label");
+    if (isSearchAsked) throw new Error(LIMIT_TEXT);
+    if (arguments_[0] === "label") return JSON.stringify([{ name: "answer:ceo" }]);
+    if (readsRowsByLabel(arguments_) !== null) return connectionOf([claimed(7, "src/a.ts", ["ready", "backlog", "needs:chairman", "in-progress"])]);
+    if (readsClosedAnswerRows(arguments_) !== null) return closedAnswerConnection([]);
+    if (readsRecentlyClosed(arguments_)) return recentlyClosedConnection([{ number: 3, closedAt: "2026-10-11T10:00:00Z", updatedAt: "2026-10-11T10:00:00Z" }]);
+    throw new Error(`unexpected call: ${arguments_.join(" ")}`);
   };
   return { run, calls };
 }
 
 /** The gate's list reads, each as the one operation of the code host it makes. */
-const GATE_LISTS: { name: string; read: (run: (args: string[]) => string) => unknown; }[] = [
+const GATE_LISTS: NamedReadStub[] = [
   { name: "rows labelled chairman-blocked", read: (run) => rows().readRowsByLabel({ label: "needs:chairman", state: "OPEN", select: "number", run }) },
   { name: "rows labelled backlog", read: (run) => rows().readRowsByLabel({ label: "backlog", state: "OPEN", select: "number", newest: 200, run }) },
   { name: "rows labelled ready", read: (run) => rows().readRowsByLabel({ label: "ready", state: "OPEN", select: "number", newest: 100, run }) },
@@ -141,7 +143,7 @@ test("POSITIVE CONTROL: every list the gate reads answers while every `--label` 
     assert.notEqual(read(run), null, `${name} answered through connections`);
   }
   assert.ok(calls.length >= GATE_LISTS.length, "each read asked");
-  assert.deepEqual(calls.filter((args) => args.includes("--label") || (args.includes("--search") && args[0] !== "label")), [], "and none of them was a search");
+  assert.deepEqual(calls.filter((arguments_) => arguments_.includes("--label") || (arguments_.includes("--search") && arguments_[0] !== "label")), [], "and none of them was a search");
 });
 
 test("NEGATIVE CONTROL: a gate list read that FAILS throws, never answers `[]` -- for every list", () => {
@@ -154,14 +156,15 @@ test("NEGATIVE CONTROL: a gate list read that FAILS throws, never answers `[]` -
 test("a read refused for a LIMIT is asked ONCE in the tick: no other gate list read -- by label, closed answers or recently closed -- is sent, and the line names the resource", () => {
   const lines: string[] = [];
   const calls: string[][] = [];
-  const run = (args: string[]): string => {
-    calls.push(args);
-    if (args[0] === "api" && args.includes("-i")) return PROBE;
+  const run = (arguments_: string[]): string => {
+    calls.push(arguments_);
+    if (arguments_[0] === "api" && arguments_.includes("-i")) return PROBE;
     throw new Error(LIMIT_TEXT);
   };
-  assert.throws(() => rows().readRowsByLabel({ label: "ready", state: "OPEN", select: "number", run, log: (line) => lines.push(line) }), /rate limit already exceeded/, "the first read is refused");
+  assert.throws(() => rows().readRowsByLabel({ label: "ready", state: "OPEN", select: "number", run, log: (line) => { lines.push(line); } }), /rate limit already exceeded/, "the first read is refused");
   const asked = calls.length;
-  for (const { name, read } of GATE_LISTS.filter(({ name }) => name !== "rows labelled ready" && name !== "the answer label names")) {
+  const gateLists = GATE_LISTS.filter(({ name }) => name !== "rows labelled ready" && name !== "the answer label names");
+  for (const { name, read } of gateLists) {
     assert.throws(() => read(run), /not asked again this tick/, `${name} is not sent after the refusal`);
   }
   assert.equal(calls.length, asked, "and not one more call was sent by the other readers");
@@ -171,11 +174,11 @@ test("a read refused for a LIMIT is asked ONCE in the tick: no other gate list r
 });
 
 test("the closed answer reads are under the SAME memory as the by-label ones: a refused closed read stops the next by-label read of the tick", () => {
-  let refused = false;
+  let isRefused = false;
   const calls: string[][] = [];
-  const run = (args: string[]): string => {
-    calls.push(args);
-    if (readsClosedAnswerRows(args) !== null) { refused = true; throw new Error(LIMIT_TEXT); }
+  const run = (arguments_: string[]): string => {
+    calls.push(arguments_);
+    if (readsClosedAnswerRows(arguments_) !== null) { isRefused = true; throw new Error(LIMIT_TEXT); }
     throw new Error("unexpected call after the refusal");
   };
   withSilencedStderr(() => {
@@ -184,11 +187,11 @@ test("the closed answer reads are under the SAME memory as the by-label ones: a 
     assert.throws(() => rows().readRowsByLabel({ label: "needs:chairman", state: "OPEN", select: "number", run }), /not asked again this tick/, "and the by-label read, which would have thrown `unexpected call`, was never sent");
     assert.equal(calls.length, asked);
   });
-  assert.ok(refused, "control: the closed read was the one that was refused");
+  assert.ok(isRefused, "control: the closed read was the one that was refused");
 });
 
 /** Runs `body` with nothing written to standard error, and standard error as it was after it. */
-function withSilencedStderr(body: () => void): void {
+function withSilencedStderr(body: Cleanup): void {
   const quiet = process.stderr.write.bind(process.stderr);
   try {
     process.stderr.write = (() => true) as typeof process.stderr.write;

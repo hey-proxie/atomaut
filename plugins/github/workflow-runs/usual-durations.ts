@@ -4,19 +4,14 @@
  * ABOUT 23 CALLS: the job for its name, its run for its workflow, one page of the workflow's successful runs, and the jobs of each. The caller asks only about a check that is late already, and keeps the answer.
  */
 import { jobOfDetails } from "../checks/check-runs.ts";
-import type { AsyncGh } from "../gh.ts";
+import type { AsyncGh } from "../index.types.ts";
+import type { ActionsRead, Job, JobAddress } from "./usual-durations.types.ts";
 
 /** How many of the workflow's newest successful runs are read. */
 export const RUNS_READ = 20;
 
 /** The most jobs GitHub answers in one page, which is all that is read of a run. */
 const JOBS_PER_PAGE = 100;
-
-/** A job of a run, as far as its duration is read from it. */
-type Job = Readonly<{ name?: unknown; conclusion?: unknown; started_at?: unknown; completed_at?: unknown }>;
-
-/** A read of the Actions API of one repository: the answer to a path under `repos/<owner>/<name>/actions/`. */
-type ActionsRead = (path: string) => Promise<any>;
 
 /**
  * The durations, in milliseconds and newest first, of the job named as the one at `detailsUrl` is, in the newest {@link RUNS_READ} successful runs of the same workflow, read through `gh`, or null for "could not ask": an address that names no
@@ -32,13 +27,16 @@ export async function readUsualDurations(detailsUrl: string, gh: AsyncGh): Promi
 }
 
 /** The durations of the jobs named as `job` is in the newest successful runs of its workflow, through `read`. THROWS what a read throws, and for an answer of another shape. */
-async function durationsLike(job: Readonly<{ runId: number; jobId: number }>, read: ActionsRead): Promise<readonly number[]> {
+async function durationsLike(job: JobAddress, read: ActionsRead): Promise<readonly number[]> {
   const { name } = await read(`jobs/${job.jobId}`);
   const { workflow_id: workflow } = await read(`runs/${job.runId}`);
-  if (typeof name !== "string" || !Number.isInteger(workflow)) throw new Error("the job names no workflow");
+  if (typeof name !== "string" || !Number.isSafeInteger(workflow)) throw new TypeError("the job names no workflow");
   const { workflow_runs: runs } = await read(`workflows/${workflow}/runs?status=success&per_page=${RUNS_READ}`);
   const durations: number[] = [];
-  for (const { id } of runs) durations.push(...durationsIn((await read(`runs/${id}/jobs?per_page=${JOBS_PER_PAGE}`)).jobs, name));
+  for (const { id } of runs) {
+    const page = await read(`runs/${id}/jobs?per_page=${JOBS_PER_PAGE}`);
+    durations.push(...durationsIn(page.jobs, name));
+  }
   return durations;
 }
 

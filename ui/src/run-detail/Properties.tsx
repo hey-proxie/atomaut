@@ -1,14 +1,14 @@
 import { safeHref } from "../../../src/ticket-mode/queue-view/board-view.ts";
-import type { RunEntry } from "../runs/runs-model.ts";
-import type { Properties as PropertiesView } from "./run-detail-model.ts";
-
+import type { RunEntry } from "../runs/index.types.ts";
+import type { Properties as PropertiesView } from "./run-detail-model.types.ts";
+import type { PropertiesProps, TicketLinkProps } from "./Properties.types.ts";
 /**
  * "Properties": the ticket, repositories, model and plan, then the worker, tokens and version, each only when the run has one.
  * @param props the run and the values to show
  * @param props.entry the run the panel describes
  * @param props.values the values the panel shows
  */
-export function Properties({ entry, values }: Readonly<{ entry: RunEntry; values: PropertiesView }>) {
+export function Properties({ entry, values }: PropertiesProps) {
   return (
     <aside aria-label="Run properties" className="props">
       <div className="props-head">Properties</div>
@@ -86,7 +86,7 @@ function versionRowOf(version: PropertiesView["version"]) {
  * @param props the run whose ticket is linked
  * @param props.entry the run, with its ticket
  */
-function TicketLink({ entry }: Readonly<{ entry: RunEntry }>) {
+function TicketLink({ entry }: TicketLinkProps) {
   const href = safeHref(entry.ticket.url);
   return href === "" ? <span className="mono prop-key">{entry.ticket.key}</span> : <a className="link mono prop-key" href={href} target="_blank" rel="noreferrer">{entry.ticket.key}</a>;
 }

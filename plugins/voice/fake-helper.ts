@@ -13,22 +13,13 @@ import { dirname, join } from "node:path";
 
 import { Sound } from "./fake-helper-sound.ts";
 import { FakeProcesses } from "./fake-processes.ts";
-import { HELPER_PROTOCOL_VERSION, HelperClient, helperSocketAt, type Microphone } from "./helper-client.ts";
+import { HELPER_PROTOCOL_VERSION, HelperClient, helperSocketAt } from "./helper-client.ts";
+import type { FakeHelperOptions, Request } from "./fake-helper.types.ts";
 import { realSleep } from "./seams.ts";
-
-export type FakeHelperOptions = Readonly<{
-  version?: number; microphone?: Microphone;
-  /** The input `status` names once a capture has been opened: the device the helper last recorded from. */
-  input?: string;
-  /** How long a play lasts before it ends by itself; `Infinity` until it is stopped. */
-  playMs?: number;
-}>;
-
-type Request = Readonly<Record<string, unknown>>;
 
 /** The helpers started and not yet quit: the hook below quits them after each test, since an `after` registered inside a test never runs under rstest. */
 const running = new Set<FakeHelper>();
-/** The directories `shortDirectory` made and the removal has not yet taken. A plugin may not import core's `tmp-fixture.ts` at run time, so this is its own small copy of that registry. */
+/** The directories `shortDirectory` made and the removal has not yet taken. A plugin may not import core's `temporary-fixture.ts` at run time, so this is its own small copy of that registry. */
 const directories = new Set<string>();
 /** `rmSync`'s own retries, which wait out a late writer in the tree. */
 const RETRIES = { maxRetries: 5, retryDelay: 100 };
@@ -48,7 +39,7 @@ function removeDirectories(): void {
 }
 
 afterEach(() => {
-  for (const helper of [...running]) helper.quit();
+  for (const helper of running) helper.quit();
   removeDirectories();
 });
 
@@ -101,7 +92,7 @@ export class FakeHelper {
 
   /** Ends the helper as it ends when idle: its connections close and its socket goes. */
   quit(): void {
-    for (const sound of [...this.#playing]) sound.end("stopped");
+    for (const sound of this.#playing) sound.end("stopped");
     for (const connection of this.#connections) connection.destroy();
     this.#capturing.clear();
     this.#server?.close();
@@ -143,7 +134,7 @@ export class FakeHelper {
   }
 
   #stop(connection: Socket): void {
-    for (const sound of [...this.#playing]) sound.end("stopped");
+    for (const sound of this.#playing) sound.end("stopped");
     connection.end(`${JSON.stringify({ ok: true })}\n`);
   }
 
@@ -164,12 +155,12 @@ export const FAKE_APP = "/Users/me/Library/Application Support/agent-org/VoiceHe
  * that nothing but `open` was ever started: no ffmpeg, no ffplay, no afplay.
  */
 export function helperWorld(options: FakeHelperOptions = {}) {
-  const stateDir = shortDirectory("vhw-");
-  const socket = helperSocketAt(stateDir);
+  const stateDirectory = shortDirectory("vhw-");
+  const socket = helperSocketAt(stateDirectory);
   const helper = new FakeHelper(socket, options);
   const processes = new FakeProcesses({ onStart: (child) => { if (child.program === "open") helper.start(); } });
   const client = new HelperClient({ app: FAKE_APP, socket, processes, sleep: () => realSleep(2), exists: () => true });
-  return { stateDir, helper, processes, client };
+  return { stateDir: stateDirectory, helper, processes, client };
 }
 
 /** The longest temporary directory a socket's path can still fit under: macOS allows 103 bytes in all, and the test runner's own temporary directory can be deeper than that. */

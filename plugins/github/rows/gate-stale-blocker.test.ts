@@ -20,10 +20,10 @@ test("#3706 (a), #5050: the read is ONE call, a connection ordered by the update
   const read = recording({ data: { repository: { issues: { nodes: NODES } } } });
   assert.deepEqual(rows().recentlyClosedRowsOf({ limit: 100, run: read.run }), NODES);
   assert.equal(read.asked.length, 1);
-  const [args] = read.asked;
-  assert.deepEqual(args.slice(0, 2), ["api", "graphql"]);
-  assert.equal(args.some((arg) => arg === "--search" || arg.includes("sort:updated")), false, "a connection read, never a search");
-  assert.match(String(args.find((arg) => arg.startsWith("query="))), /issues\(states:CLOSED,first:\$first,orderBy:\{field:UPDATED_AT,direction:DESC\}\)\{nodes\{number closedAt updatedAt\}\}/, "newest UPDATE first, closedAt and updatedAt");
+  const [arguments_] = read.asked;
+  assert.deepEqual(arguments_.slice(0, 2), ["api", "graphql"]);
+  assert.equal(arguments_.some((argument) => argument === "--search" || argument.includes("sort:updated")), false, "a connection read, never a search");
+  assert.match(String(arguments_.find((argument) => argument.startsWith("query="))), /issues\(states:CLOSED,first:\$first,orderBy:\{field:UPDATED_AT,direction:DESC\}\)\{nodes\{number closedAt updatedAt\}\}/, "newest UPDATE first, closedAt and updatedAt");
   forgetRefusedReads();
 });
 

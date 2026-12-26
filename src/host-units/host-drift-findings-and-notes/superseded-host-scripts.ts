@@ -3,8 +3,9 @@
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { binDirectory, PLUGIN_HOST_DIR, SHIPPED_DIR, shippedHostScripts, shippedScriptDir, textOf, type ShippedDeps } from "../shipped-unit-texts-and-declarations.ts";
-import type { Finding } from "./finding-types.ts";
+import { binDirectory, PLUGIN_HOST_DIR, SHIPPED_DIR, shippedHostScripts, shippedScriptDirectory, textOf } from "../shipped-unit-texts-and-declarations.ts";
+import type { Finding } from "./index.types.ts";
+import type { SupersededComparisonInput, SupersededScriptsDependencies, SupersededWhere } from "./superseded-host-scripts.types.ts";
 
 /**
  * A HAND-PLACED COPY OF A SCRIPT THIS REPOSITORY NOW SHIPS -- #1998.
@@ -28,32 +29,45 @@ import type { Finding } from "./finding-types.ts";
  * repository owns `~/.config/systemd/user`'s `a11ign-*`; it owns nothing in `~/.local/bin`, which also
  * holds `gh`, `gh-real` and `herdr`. A remedy that reached in there would be this file's own
  * conservative doctrine pointed the wrong way, so the report says to read it and remove it by hand.
- * @param deps the shipped units, and the folders and readers the leftover copies are found through
+ * @param dependencies the shipped units, and the folders and readers the leftover copies are found through
  */
-export function supersededHostScripts(deps: ShippedDeps & {
-    shippedDir?: string; scriptDir?: string; readDir?: typeof readdirSync;
-    read?: typeof readFileSync; exists?: typeof existsSync;
-} = {}): Finding[] {
-  const { shippedDir = SHIPPED_DIR, scriptDir = binDirectory(deps), readDir = readdirSync, read = readFileSync,
-    exists = existsSync } = deps;
-  return shippedHostScripts(shippedDir, { read: readDir })
-    .filter((name) => exists(join(scriptDir, name)))
-    .map((name) => supersededFinding(name, scriptDir,
-      { same: textOf(join(shippedScriptDir(shippedDir, name), name), read) === textOf(join(scriptDir, name), read), shipped: shippedScriptDir(shippedDir, name) === PLUGIN_HOST_DIR ? "plugins/github/host" : "host" }));
+export function supersededHostScripts(dependencies: SupersededScriptsDependencies = {}): Finding[] {
+  const { shippedDir: shippedDirectory = SHIPPED_DIR, scriptDir: scriptDirectory = binDirectory(dependencies), readDir: readDirectory = readdirSync, read = readFileSync,
+    exists = existsSync } = dependencies;
+  return shippedHostScripts({ directory: shippedDirectory, read: readDirectory })
+    .filter((name) => exists(join(scriptDirectory, name)))
+    .map((name) => supersededFinding(name, scriptDirectory, comparisonOf(name, { shippedDirectory, scriptDirectory, read })));
+}
+
+/**
+ * How a leftover copy compares with the shipped one of the same name, and the tool directory that holds the shipped one.
+ * @param name the leftover script's file name
+ * @param input the folders and the reader the two copies are read through
+ * @param input.shippedDirectory the folder the shipped units are in
+ * @param input.scriptDirectory the folder the leftover copy sits in
+ * @param input.read the reader of the two copies
+ */
+function comparisonOf(name: string, { shippedDirectory, scriptDirectory, read }: SupersededComparisonInput): SupersededWhere {
+  const shippedFolder = shippedScriptDirectory(shippedDirectory, name);
+  return {
+    same: textOf(join(shippedFolder, name), read) === textOf(join(scriptDirectory, name), read),
+    shipped: shippedFolder === PLUGIN_HOST_DIR ? "plugins/github/host" : "host",
+  };
 }
 
 /**
  * IDENTICAL AND DIVERGED ARE DIFFERENT FINDINGS, because only one of them can be removed without
  * reading it. An identical leftover is a second copy with no check on it; a diverged one means somebody
  * edited one of the two, and which one holds the change is a question this file cannot answer.
- * @param name the script's file name
- * @param scriptDir the folder the leftover copy sits in
+ * @param name the leftover's file name
+ * @param scriptDirectory the folder the leftover copy sits in
  * @param where the leftover's comparison with the shipped copy
  * @param where.same whether the leftover is identical to the shipped copy
  * @param where.shipped the tool's directory that holds the script, `host` or `plugins/github/host`
  */
-function supersededFinding(name: string, scriptDir: string, { same, shipped }: { same: boolean; shipped: string; }): Finding {
-  const path = `${scriptDir}/${name}`;
+function supersededFinding(name: string, scriptDirectory: string, where: SupersededWhere): Finding {
+  const { same, shipped } = where;
+  const path = `${scriptDirectory}/${name}`;
   return { unit: path, supersededScript: path,
     problem: same ? "SUPERSEDED COPY -- IDENTICAL FOR NOW" : "SUPERSEDED COPY -- ALREADY DIVERGED",
     detail: `packages/agent-org/${shipped}/${name} is the copy the unit starts; this one is left over from `

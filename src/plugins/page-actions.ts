@@ -1,26 +1,21 @@
 // @ts-check
-import type { PluginCliDeps } from "./cli.ts";
+import type { PluginCliDependencies } from "./cli.types.ts";
 import { planContextOf, writePlan } from "./cli.ts";
-import { type GivenSettings, type Plan, planDisable, planEnable, planInstallOrSwitch, type PlanContext, PluginCommandRefusal, planUninstall, replacementOf } from "./manage.ts";
+import { planDisable, planEnable, planInstallOrSwitch, PluginCommandRefusal, planUninstall, replacementOf } from "./manage.ts";
+import type { GivenSettings, PlanContext } from "./manage.types.ts";
 import { pluginNamed } from "./registry.ts";
+import type { ActionDone, ActionPlanner } from "./page-actions.types.ts";
+import type { ActionRequest } from "./page-actions.types.ts";
 
 export const PAGE_ACTIONS = ["install", "enable", "disable", "uninstall"] as const;
 export type PageAction = (typeof PAGE_ACTIONS)[number];
 
-/**
- * What a request to act on a plugin asks: the action, the plugin, the `base` of the file it changes as the page last read it, and the confirmation of the actions that need one. `settings` is
- * what an install was given for the settings its manifest asks at install (`atInstall`, HEY-239), trimmed, or undefined when the request carried none. The page asks the person to confirm a
- * replacing install first, and the request that names the replaced plugin carries that confirmation as `confirmed`.
- */
-export type ActionRequest = Readonly<{ action: PageAction; name: string; base: string; confirmed: boolean; settings?: GivenSettings }>;
 
-/** What a request did: the sentence that says it, when it is in force, and the file the save kept (null when nothing was changed, so nothing was saved). */
-export type ActionDone = Readonly<{ said: string; changed: boolean; inForce: readonly string[]; backup: string | null }>;
 
 /**
  * What each action plans. The page's Install differs from the CLI's in one way: a plugin that takes a block another plugin holds replaces it through the switch (`enable`), which keeps the settings both declare, where `install --replace` drops them.
  */
-const PLANS: Readonly<Record<PageAction, (name: string, context: PlanContext, given: GivenSettings) => Plan>> = {
+const PLANS: Readonly<Record<PageAction, ActionPlanner>> = {
   install: planInstallOrSwitch, enable: (name, context) => planEnable(name, context), disable: planDisable, uninstall: planUninstall,
 };
 
@@ -43,7 +38,7 @@ export function actionRequestOf(body: Readonly<Record<string, unknown>>): Action
 function givenOf(settings: unknown): GivenSettings {
   const isMap = typeof settings === "object" && settings !== null && !Array.isArray(settings);
   const entries = isMap ? Object.entries(settings) : [];
-  if (!isMap || !entries.every(([, value]) => typeof value === "string")) throw new PluginCommandRefusal("settings must be a map of setting name to text");
+  if (!isMap || entries.some(([, value]) => typeof value !== "string")) throw new PluginCommandRefusal("settings must be a map of setting name to text");
   return Object.fromEntries(entries.map(([name, value]) => [name, (value as string).trim()]));
 }
 
@@ -51,16 +46,16 @@ function givenOf(settings: unknown): GivenSettings {
  * Does what the request asks. REFUSES, with the CLI's sentence and nothing written, what the CLI refuses, an action not confirmed that needs it, and a file that changed since the page read it.
  * The page's writes are the CLI's plans, written through the one writer, so the readers' verdict, the person's layout, the backup, the release of the plugin a change leaves and the `base` check all hold.
  * @param request the action asked, with the plugin, the base and the confirmation
- * @param deps the CLI's seams the plan is made and written with
+ * @param dependencies the CLI's seams the plan is made and written with
  */
-export async function runAction(request: ActionRequest, deps: PluginCliDeps): Promise<ActionDone> {
-  const context = await planContextOf(deps);
+export async function runAction(request: ActionRequest, dependencies: PluginCliDependencies): Promise<ActionDone> {
+  const context = await planContextOf(dependencies);
   refuseUnlessGiven(request, context);
   const plan = PLANS[request.action](request.name, context, request.settings ?? {});
-  if (plan.changes.length > 0 && !request.confirmed && needsConfirmation(request, context)) {
+  if (plan.changes.length > 0 && !request.confirmed && isConfirmationNeeded(request, context)) {
     throw new PluginCommandRefusal(`${request.action} ${request.name} needs the person's confirmation first: ask again with it`);
   }
-  const { inForce, backup } = await writePlan(plan, { ...deps, log: () => undefined }, { confirmed: [], base: request.base });
+  const { inForce, backup } = await writePlan(plan, { ...dependencies, log: () => undefined }, { confirmed: [], base: request.base });
   return { said: plan.said, changed: plan.changes.length > 0, inForce, backup };
 }
 
@@ -90,6 +85,6 @@ function refuseUnlessGiven(request: ActionRequest, context: PlanContext): void {
  * @param request.name the plugin's name
  * @param context the plan context the plugin's replacement is read from
  */
-function needsConfirmation({ action, name }: ActionRequest, context: PlanContext): boolean {
+function isConfirmationNeeded({ action, name }: ActionRequest, context: PlanContext): boolean {
   return action === "uninstall" || (action === "install" && replacementOf(name, context) !== null);
 }

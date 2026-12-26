@@ -24,7 +24,9 @@ import {
   ALLOWED_UPDATES, BACKOFF_CEILING_MS, BACKOFF_INITIAL_MS, createTelegramPollingProvider as create, LONG_POLL_SECONDS, nextBackoff,
   nextCursor, PollConflictError, runListener,
 } from "./poll.ts";
-import { CHAIRMAN, fakeTelegram, freshDirectory, reply, TOKEN, update, type Reply, type Request } from "./poll-fixture.ts";
+import { CHAIRMAN, fakeTelegram, freshDirectory, reply, TOKEN, update } from "./poll-fixture.ts";
+import type { Request } from "./poll-fixture.types.ts";
+import type { HarnessFiles, ListenerSetup, MainHarnessOptions, MainRunnerSetup, PressOptions, RunEnvironment, RunOptions, SignalInit } from "./poll.types.ts";
 
 /**
  * The polling provider, given the core's `redactingFetch` that a plugin receives in `deps.messaging`.
@@ -44,7 +46,7 @@ const PASSWORD_LINE = "password: hunter2";
  * @param options.from the Telegram user who pressed, the chairman by default
  * @param options.queryId the callback query id, `q` and the update id by default
  */
-function press(id: number, { from = CHAIRMAN.userId, queryId = `q${id}` }: { from?: number; queryId?: string; } = {}) {
+function press(id: number, { from = CHAIRMAN.userId, queryId = `q${id}` }: PressOptions = {}) {
   return { update_id: id, callback_query: { id: queryId, from: { id: from }, data: "ans:A", message: { message_id: 5, chat: { id: CHAIRMAN.chatId, type: "private" } } } };
 }
 
@@ -56,14 +58,13 @@ async function firstRun(id: number) {
   await before.run();
   return { telegram, directory, before };
 }
-
 /**
  * One listener over a state directory. `restart` is a NEW process over the SAME files: a fresh inbound, a fresh offset store.
  * @param options the listener's state directory and fake Telegram
  * @param options.directory the directory holding the ledger and the offset file
  * @param options.telegram the fake Telegram it polls
  */
-function listener({ directory, telegram }: { directory: string; telegram: ReturnType<typeof fakeTelegram>; }) {
+function listener({ directory, telegram }: ListenerSetup) {
   const ledgerPath = join(directory, "ledger.jsonl");
   const offsetPath = join(directory, "offset.json");
   let clock = Date.parse("2026-10-02T10:00:00Z");
@@ -72,12 +73,12 @@ function listener({ directory, telegram }: { directory: string; telegram: Return
   const forwarded: any[] = [];
   return {
     ledgerPath, offsetPath, sleeps, logs, forwarded,
-    run({ signal = telegram.signal }: { signal?: AbortSignal; } = {}) {
-      const provider = createTelegramPollingProvider({ token: createSecret(TOKEN), chatId: CHAIRMAN.chatId, fetch: telegram.fetch, sleep: async () => {}, log: (line) => logs.push(line) });
+    run({ signal = telegram.signal }: RunOptions = {}) {
+      const provider = createTelegramPollingProvider({ token: createSecret(TOKEN), chatId: CHAIRMAN.chatId, fetch: telegram.fetch, sleep: async () => {}, log: (line) => { logs.push(line); } });
       const inbound = createInbound({ ledger: createLedger({ path: ledgerPath, now: () => clock += MS }), chairman: CHAIRMAN });
       return runListener({
-        provider, inbound, offsets: createOffsetStore(offsetPath, { log: (line) => logs.push(line) }), chairman: CHAIRMAN,
-        onForward: (accepted) => { forwarded.push(accepted); }, sleep: async (ms) => { sleeps.push(ms); }, signal, log: (line) => logs.push(line),
+        provider, inbound, offsets: createOffsetStore(offsetPath, { log: (line) => { logs.push(line); } }), chairman: CHAIRMAN,
+        onForward: (accepted) => { forwarded.push(accepted); }, sleep: async (ms) => { sleeps.push(ms); }, signal, log: (line) => { logs.push(line); },
       });
     },
   };
@@ -89,6 +90,14 @@ function listener({ directory, telegram }: { directory: string; telegram: Return
  */
 const offsetsAsked = (telegram: any): (number | undefined)[] => telegram.calls("getUpdates").map((call: Request) => call.body.offset);
 
+/**
+ * A fetch that never answers: it rejects only when the request's signal aborts.
+ * @param _url the address, unused
+ * @param init the request's signal
+ */
+const hanging = (((_url: string, init: SignalInit) => new Promise((_resolve, reject) => {
+  init.signal.addEventListener("abort", () => reject(new Error("aborted")));
+})));
 describe("the offset (done-when 1)", () => {
   test("after a batch of three is accepted the offset is persisted at the last id plus one, and a restart asks from there", async () => {
     const telegram = fakeTelegram({ updates: [update(10), update(11), update(12)] });
@@ -120,7 +129,7 @@ describe("the offset (done-when 1)", () => {
     const path = join(freshDirectory(), "offset.json");
     writeFileSync(path, "{not json");
     const logs: string[] = [];
-    assert.equal(createOffsetStore(path, { log: (line) => logs.push(line) }).read(), undefined);
+    assert.equal(createOffsetStore(path, { log: (line) => { logs.push(line); } }).read(), undefined);
     assert.match(logs.join("\n"), /unreadable/);
   });
 
@@ -133,7 +142,7 @@ describe("the offset (done-when 1)", () => {
     const broken = { handle: () => { throw new Error("ledger: disk full"); } };
     await runListener({
       provider, inbound: broken, offsets: createOffsetStore(join(directory, "offset.json")), chairman: CHAIRMAN,
-      sleep: async (ms) => { sleeps.push(ms); }, signal: telegram.signal, log: (line) => logs.push(line),
+      sleep: async (ms) => { sleeps.push(ms); }, signal: telegram.signal, log: (line) => { logs.push(line); },
     });
     assert.ok(!existsSync(join(directory, "offset.json")), "nothing was confirmed that was not recorded");
     assert.deepEqual(sleeps, [MS, 2 * MS], "a poll that answered but whose batch could not be recorded is not a success, so the wait keeps growing");
@@ -200,7 +209,7 @@ describe("the 409 and the lock (done-when 2)", () => {
   test("processStart reads field 22 of the real /proc/<pid>/stat: this process started moments ago, by the kernel's own clock", { skip: !existsSync("/proc/self/stat") }, () => {
     const start = Number(processStart(process.pid));
     const ticksPerSecond = Number(execFileSync("getconf", ["CLK_TCK"], { encoding: "utf8" }));
-    const uptimeSeconds = Number(readFileSync("/proc/uptime", "utf8").split(" ")[0]);
+    const uptimeSeconds = Number(readFileSync("/proc/uptime", "utf8").split(" ", 1)[0]);
     assert.ok(start > 0, `a start time is a positive count of ticks, not ${start}`);
     const ageSeconds = uptimeSeconds - start / ticksPerSecond;
     assert.ok(ageSeconds >= 0 && ageSeconds < 3600, `this test process is minutes old at most, by the clock the kernel keeps; got ${ageSeconds}s (a neighbouring field would not give that)`);
@@ -262,7 +271,7 @@ describe("every button press is answered (done-when 4)", () => {
     await runListener({
       provider, inbound: createInbound({ ledger: createLedger({ path: run.ledgerPath, now: Date.now }), chairman: CHAIRMAN }),
       offsets: createOffsetStore(run.offsetPath), chairman: CHAIRMAN, onForward: () => { throw new Error("the consumer broke"); },
-      sleep: async () => {}, signal: telegram.signal, log: (line) => run.logs.push(line),
+      sleep: async () => {}, signal: telegram.signal, log: (line) => { run.logs.push(line); },
     });
     assert.equal(telegram.calls("answerCallbackQuery").length, 1);
     assert.match(run.logs.join("\n"), /forward failed: the consumer broke/);
@@ -341,7 +350,7 @@ describe("the provider", () => {
     const provider = createTelegramPollingProvider({ token: createSecret(TOKEN), chatId: CHAIRMAN.chatId, fetch: telegram.fetch, sleep: async () => {}, log: () => {} });
     const { passed, skipped } = await runProviderConformance(provider);
     assert.ok(passed.includes("poll-returns-updates-and-honours-abort"));
-    assert.ok(!skipped.some((each) => each.check.startsWith("poll")));
+    assert.ok(skipped.every((each) => !each.check.startsWith("poll")));
     assert.equal(telegram.calls("getUpdates").length, 0, "the already-aborted poll reached no network");
   });
 
@@ -355,9 +364,6 @@ describe("the provider", () => {
 
   test("an abort while the long poll is open returns at once with nothing, and the cursor it was given", async () => {
     const stop = new AbortController();
-    const hanging = (((_url: string, init: { signal: AbortSignal; }) => new Promise((_resolve, reject) => {
-      init.signal.addEventListener("abort", () => reject(new Error("aborted")));
-    })));
     const provider = createTelegramPollingProvider({ token: createSecret(TOKEN), chatId: CHAIRMAN.chatId, fetch: hanging, sleep: async () => {}, log: () => {} });
     const pending = provider.poll(77, stop.signal);
     stop.abort();
@@ -375,7 +381,7 @@ describe("the provider", () => {
  * @param options.paired whether the chairman is paired, so a chairman file exists
  * @param options.withKey whether the project declares a messaging key
  */
-export function mainHarness({ script, stopAfter = 1, updates = [], paired = true, withKey = true }: { script?: Reply[]; stopAfter?: number; updates?: any[]; paired?: boolean; withKey?: boolean; } = {}) {
+export function mainHarness({ script, stopAfter = 1, updates = [], paired = true, withKey = true }: MainHarnessOptions = {}) {
   const home = freshDirectory();
   const root = freshDirectory();
   writeHarnessFiles({ home, root, paired, withKey });
@@ -386,7 +392,7 @@ export function mainHarness({ script, stopAfter = 1, updates = [], paired = true
   };
 }
 
-function writeHarnessFiles({ home, root, paired, withKey }: { home: string; root: string; paired: boolean; withKey: boolean; }) {
+function writeHarnessFiles({ home, root, paired, withKey }: HarnessFiles) {
   const secrets = join(home, ".config", "agent-org");
   mkdirSync(secrets, { recursive: true, mode: 0o700 });
   mkdirSync(join(root, ".agent-org"), { recursive: true });
@@ -396,24 +402,24 @@ function writeHarnessFiles({ home, root, paired, withKey }: { home: string; root
   if (paired) writeFileSync(join(secrets, "chairman.json"), `${JSON.stringify(CHAIRMAN)}\n`, { mode: 0o600 });
 }
 
-function mainRunnerOf({ root, home, telegram }: { root: string; home: string; telegram: ReturnType<typeof fakeTelegram>; }) {
+function mainRunnerOf({ root, home, telegram }: MainRunnerSetup) {
   const errors: string[] = [];
   const outputs: string[] = [];
   const consumed: number[] = [];
   return {
     errors, outputs, consumed,
-    run: ({ env = { GH_CONFIG_DIR: "/the/unit/gh" } }: { env?: Record<string, string | undefined>; } = {}) => main({
-      root, home, env, converse: (accepted) => { consumed.push(accepted.updateId); }, fetch: telegram.fetch, signal: telegram.signal, sleep: async () => {}, out: (line) => outputs.push(line), err: (line) => errors.push(line),
+    run: ({ env: environment = { GH_CONFIG_DIR: "/the/unit/gh" } }: RunEnvironment = {}) => main({
+      root, home, env: environment, converse: (accepted) => { consumed.push(accepted.updateId); }, fetch: telegram.fetch, signal: telegram.signal, sleep: async () => {}, out: (line) => { outputs.push(line); }, err: (line) => { errors.push(line); },
     }),
   };
 }
-
 
 describe("main", () => {
   test("it polls, keeps the offset and the ledger under the state directory, releases the lock, and exits 0 when told to stop", async () => {
     const harness = mainHarness({ updates: [update(70), update(71)] });
     assert.equal(await harness.run(), EXIT.ok);
-    assert.deepEqual(JSON.parse(readFileSync(join(harness.state, "offset.json"), "utf8")), { offset: 72 });
+    const offsetFile = join(harness.state, "offset.json");
+    assert.deepEqual(JSON.parse(readFileSync(offsetFile, "utf8")), { offset: 72 });
     assert.deepEqual(readLedgerLines(join(harness.state, "ledger.jsonl")).map((line) => line.updateId), [70, 71]);
     assert.ok(!existsSync(join(harness.state, "listener.lock")), "the lock was released");
     assert.deepEqual(harness.consumed, [70, 71], "what is not an answer to a request is handed to `converse`, in order");
@@ -449,22 +455,23 @@ describe("main", () => {
   });
 });
 
+const LOST = () => new TypeError("fetch failed");
+async function saidOver(lost: number, apartMs: number): Promise<string[]> {
+  const telegram = fakeTelegram({ script: Array.from({ length: lost }, LOST), stopAfter: lost + 2 });
+  const logs: string[] = [];
+  let now = 0;
+  const provider = createTelegramPollingProvider({ token: createSecret(TOKEN), chatId: CHAIRMAN.chatId, fetch: telegram.fetch, sleep: async () => {} });
+  const directory = freshDirectory();
+  const ledgerPath = join(directory, "ledger.jsonl");
+  await runListener({
+    provider, inbound: createInbound({ ledger: createLedger({ path: ledgerPath, now: Date.now }), chairman: CHAIRMAN }),
+    offsets: createOffsetStore(join(directory, "offset.json")), chairman: CHAIRMAN, sleep: async () => { now += apartMs; }, signal: telegram.signal, log: (line) => { logs.push(line); }, now: () => now,
+  });
+  return logs;
+}
+
+
 describe("polls that fail (HEY-364)", () => {
-  const LOST = () => new TypeError("fetch failed");
-
-  async function saidOver(lost: number, apartMs: number): Promise<string[]> {
-    const telegram = fakeTelegram({ script: Array.from({ length: lost }, LOST), stopAfter: lost + 2 });
-    const logs: string[] = [];
-    let now = 0;
-    const provider = createTelegramPollingProvider({ token: createSecret(TOKEN), chatId: CHAIRMAN.chatId, fetch: telegram.fetch, sleep: async () => {} });
-    const directory = freshDirectory();
-    await runListener({
-      provider, inbound: createInbound({ ledger: createLedger({ path: join(directory, "ledger.jsonl"), now: Date.now }), chairman: CHAIRMAN }),
-      offsets: createOffsetStore(join(directory, "offset.json")), chairman: CHAIRMAN, sleep: async () => { now += apartMs; }, signal: telegram.signal, log: (line) => logs.push(line), now: () => now,
-    });
-    return logs;
-  }
-
   test("one lost poll that the next one makes good is info", async () => {
     assert.deepEqual(await saidOver(1, 1000), ["poll failed (TypeError: fetch failed); retrying in 1s level=info"]);
   });
@@ -472,10 +479,11 @@ describe("polls that fail (HEY-364)", () => {
   test("a batch that cannot be handled after the poll answered states no level, so it stays an error", async () => {
     const telegram = fakeTelegram({ updates: [update(1)], stopAfter: 3 });
     const logs: string[] = [];
+    const offsetPath = join(freshDirectory(), "offset.json");
     const provider = createTelegramPollingProvider({ token: createSecret(TOKEN), chatId: CHAIRMAN.chatId, fetch: telegram.fetch, sleep: async () => {} });
     await runListener({
       provider, inbound: { handle: () => { throw new Error("the ledger cannot be written"); } } as never,
-      offsets: createOffsetStore(join(freshDirectory(), "offset.json")), chairman: CHAIRMAN, sleep: async () => {}, signal: telegram.signal, log: (line) => logs.push(line),
+      offsets: createOffsetStore(offsetPath), chairman: CHAIRMAN, sleep: async () => {}, signal: telegram.signal, log: (line) => { logs.push(line); },
     });
     assert.equal(logs[0], "poll failed (the ledger cannot be written); retrying in 1s");
   });

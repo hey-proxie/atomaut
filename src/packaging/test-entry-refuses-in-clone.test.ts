@@ -7,6 +7,7 @@ import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { ScratchCheck } from "./test-entry-refuses-in-clone.types.ts";
 
 const TOOL_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const ENTRY = join(TOOL_ROOT, "scripts", "test-entry.ts");
@@ -32,10 +33,10 @@ function entryAt(root: string): string {
 }
 
 function runEntry(entry: string, scratch: string, extra: Record<string, string> = {}) {
-  const env: Record<string, string> = { ...process.env, PATH: `${stubDir(scratch)}${delimiter}${process.env.PATH ?? ""}`, ...extra } as Record<string, string>;
-  if (!("ATOMAUT_TOOL_REPO" in extra)) delete env.ATOMAUT_TOOL_REPO;
-  if (!("ATOMAUT_HOST" in extra)) delete env.ATOMAUT_HOST;
-  const child = spawnSync(process.execPath, [entry], { env, encoding: "utf8" });
+  const environment: Record<string, string> = { ...process.env, PATH: `${stubDirectory(scratch)}${delimiter}${process.env.PATH ?? ""}`, ...extra } as Record<string, string>;
+  if (!("ATOMAUT_TOOL_REPO" in extra)) delete environment.ATOMAUT_TOOL_REPO;
+  if (!("ATOMAUT_HOST" in extra)) delete environment.ATOMAUT_HOST;
+  const child = spawnSync(process.execPath, [entry], { env: environment, encoding: "utf8" });
   return { status: child.status, output: `${child.stdout}${child.stderr}` };
 }
 
@@ -43,15 +44,15 @@ function runEntry(entry: string, scratch: string, extra: Record<string, string> 
  * A stub `rstest` on PATH: it prints the arguments it was given and exits with `STUB_EXIT`.
  * @param scratch the temporary directory the stub is written under
  */
-function stubDir(scratch: string): string {
-  const dir = join(scratch, "bin");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "rstest"), `#!/bin/sh\necho STUB rstest "$@"\nexit ${STUB_EXIT}\n`);
-  chmodSync(join(dir, "rstest"), 0o755);
-  return dir;
+function stubDirectory(scratch: string): string {
+  const directory = join(scratch, "bin");
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(join(directory, "rstest"), `#!/bin/sh\necho STUB rstest "$@"\nexit ${STUB_EXIT}\n`);
+  chmodSync(join(directory, "rstest"), 0o755);
+  return directory;
 }
 
-function withScratchDir(prefix: string, check: (scratch: string) => void): void {
+function withScratchDirectory(prefix: string, check: ScratchCheck): void {
   const scratch = mkdtempSync(join(tmpdir(), prefix));
   try {
     check(scratch);
@@ -61,13 +62,13 @@ function withScratchDir(prefix: string, check: (scratch: string) => void): void 
 }
 
 test("pnpm test is the entry, not the suite's command", () => {
-  const pkg = JSON.parse(readFileSync(join(TOOL_ROOT, "package.json"), "utf8"));
-  assert.equal(pkg.scripts.test, "node scripts/test-entry.ts");
+  const package_ = JSON.parse(readFileSync(join(TOOL_ROOT, "package.json"), "utf8"));
+  assert.equal(package_.scripts.test, "node scripts/test-entry.ts");
 });
 
 test("outside a laid project the entry refuses: non-zero, names CI's command and the narrow form, and never starts the suite", () => {
   assert.ok(ciCommand, "ci.yml no longer carries the laid-out suite command this test reads");
-  withScratchDir("test-entry-clone-", (scratch) => {
+  withScratchDirectory("test-entry-clone-", (scratch) => {
     const entry = entryAt(join(scratch, "clone"));
     const { status, output } = runEntry(entry, scratch);
     assert.notEqual(status, 0, output);
@@ -78,7 +79,7 @@ test("outside a laid project the entry refuses: non-zero, names CI's command and
 });
 
 test("a laid project by ATOMAUT_TOOL_REPO starts the suite as before, with the same arguments, and passes its exit status through", () => {
-  withScratchDir("test-entry-env-", (scratch) => {
+  withScratchDirectory("test-entry-env-", (scratch) => {
     const entry = entryAt(join(scratch, "clone"));
     const { status, output } = runEntry(entry, scratch, { ATOMAUT_TOOL_REPO: join(scratch, "checkout") });
     assert.equal(status, STUB_EXIT, output);
@@ -87,7 +88,7 @@ test("a laid project by ATOMAUT_TOOL_REPO starts the suite as before, with the s
 });
 
 test("a host declaration by ATOMAUT_HOST (the fixture project CI names) is laid, and starts the suite", () => {
-  withScratchDir("test-entry-host-", (scratch) => {
+  withScratchDirectory("test-entry-host-", (scratch) => {
     const entry = entryAt(join(scratch, "clone"));
     const { status, output } = runEntry(entry, scratch, { ATOMAUT_HOST: join(scratch, "project", ".agent-org", "host.json") });
     assert.equal(status, STUB_EXIT, output);
@@ -96,7 +97,7 @@ test("a host declaration by ATOMAUT_HOST (the fixture project CI names) is laid,
 });
 
 test("a tool at packages/agent-org under a project is laid even without ATOMAUT_TOOL_REPO, and starts the suite", () => {
-  withScratchDir("test-entry-path-", (scratch) => {
+  withScratchDirectory("test-entry-path-", (scratch) => {
     const entry = entryAt(join(scratch, "project", "packages", "agent-org"));
     const { status, output } = runEntry(entry, scratch);
     assert.equal(status, STUB_EXIT, output);

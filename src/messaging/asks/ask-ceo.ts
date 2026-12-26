@@ -2,9 +2,10 @@ import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
 import { pnpmCliInvocation } from "../../lib/npm-cli-executable.ts";
-import type { RowRef } from "../answers.ts";
+import type { RowRef } from "../answers.types.ts";
 import { checkMessage, runCommand } from "../ledger/record.ts";
-import type { Ledger, Outcome } from "../ledger/record.ts";
+import type { Outcome } from "../ledger/record.types.ts";
+import type { AskCeoMainDependencies, AskerDependencies, AskRequest, Invocation, OrderTextFields, ParseWaits, Ran, WaitCondition } from "./ask-ceo.types.ts";
 
 /** The only session a ruling is asked of: no flag, field of the text or configuration names another. Changing it is changing what the liaison may ask, and the test pins it. */
 export const RECIPIENT = "ceo";
@@ -15,30 +16,25 @@ const PROMPT_EXIT = Object.freeze({ delivered: 0, refused: 1, queued: 2 });
 /** The kinds of wait whose condition is about a row and can be read: `manual` and `unreadable` say nothing that would end. */
 const READABLE_WAITS = Object.freeze(["closed", "merged", "labelled", "unlabelled"]);
 
-/** One run of `pnpm run prompt:session`. */
-type Invocation = { args: string[]; input: string; cwd: string; env: Record<string, string | undefined> };
-type Ran = { status: number | null; stdout: string; stderr: string; error?: Error };
-/** `wait-condition.ts`'s `parseWaits`. */
-type ParseWaits = (text: string) => { state: string }[];
-
 /**
  * Returns the exit code. `parseArgs` is strict, so an argument this file does not declare is refused before anything is queued. Exit codes are `chairman:record`'s: 0 sent or queued, 2 refused (nothing was sent), 1 `prompt:session` could not be run or died.
  * @param argv the command-line arguments after the script name
- * @param deps the collaborators, each optional
+ * @param dependencies the collaborators, each optional
  */
-export function main(argv: string[], deps: Partial<Parameters<typeof runCommand>[0]["deps"]> & { parseWaits?: ParseWaits; run?: (invocation: Invocation) => Ran; } = {}): Promise<number> {
+export function main(argv: string[], dependencies: AskCeoMainDependencies = {}): Promise<number> {
   return runCommand({
-    name: "chairman:ask-ceo", argv, deps,
+    name: "chairman:ask-ceo", argv, deps: dependencies,
     perform: async ({ row, ref, text, ledger }) => createAsker({
-      ledger, parseWaits: deps.parseWaits ?? await gateParser(), run: deps.run ?? runPnpm,
-      cwd: deps.root ?? process.cwd(), env: deps.env ?? process.env,
+      ledger, parseWaits: dependencies.parseWaits ?? await gateParser(), run: dependencies.run ?? runPnpm,
+      cwd: dependencies.root ?? process.cwd(), env: dependencies.env ?? process.env,
     }).ask({ row, ref, text }),
   });
 }
 
 /** The gate's own parser: imported when asked, as `correct.mjs` does the vocabulary, so this file loads outside a configured host */
 async function gateParser(): Promise<ParseWaits> {
-  return (await import("../../holds/wait-condition.ts")).parseWaits;
+  const waitCondition = await import("../../holds/wait-condition.ts");
+  return waitCondition.parseWaits;
 }
 
 /**
@@ -50,8 +46,8 @@ async function gateParser(): Promise<ParseWaits> {
 function runPnpm(invocation: Invocation): Ran {
   try {
     return spawnPnpm(invocation);
-  } catch (cause) {
-    return { status: null, stdout: "", stderr: "", error: cause instanceof Error ? cause : new Error(String(cause)) };
+  } catch (error) {
+    return { status: null, stdout: "", stderr: "", error: Error.isError(error) ? error : new Error(String(error)) };
   }
 }
 
@@ -71,15 +67,15 @@ function spawnPnpm({ args, input, cwd, env }: Invocation): Ran {
  * @param need.cwd the checkout the command runs in
  * @param need.env the environment the command runs with
  */
-export function createAsker({ ledger, parseWaits, run, cwd, env }: { ledger: Ledger; parseWaits: ParseWaits; run: (invocation: Invocation) => Ran; cwd: string; env: Record<string, string | undefined>; }) {
+export function createAsker({ ledger, parseWaits, run, cwd, env }: AskerDependencies) {
   return {
-    async ask({ row, ref, text }: { row: RowRef; ref: string; text: string; }): Promise<Outcome> {
+    async ask({ row, ref, text }: AskRequest): Promise<Outcome> {
       const checked = checkMessage(ledger.read(), { ref, text: null, unverified: "accept" });
       if (!checked.ok) return { outcome: "refused", say: checked.why };
       if (text.trim() === "") return { outcome: "refused", say: "no question was given on stdin; nothing was sent" };
-      if (!namesWhatClearsIt(text, parseWaits)) return namesNothingThatClears(row);
-      const args = ["run", "prompt:session", "--", RECIPIENT, DECISION_FLAG];
-      return outcomeOf(run({ args, input: orderText({ ref, row, text, from: checked.from }), cwd, env }));
+      if (!isWhatClearsItNamed(text, parseWaits)) return namesNothingThatClears(row);
+      const commandArguments = ["run", "prompt:session", "--", RECIPIENT, DECISION_FLAG];
+      return outcomeOf(run({ args: commandArguments, input: orderText({ ref, row, text, from: checked.from }), cwd, env }));
     },
   };
 }
@@ -93,8 +89,8 @@ function namesNothingThatClears(row: RowRef): Outcome {
  * @param text the question as the liaison wrote it
  * @param parseWaits the gate's own parser of waits
  */
-export function namesWhatClearsIt(text: string, parseWaits: ParseWaits): boolean {
-  return parseWaits(text).some((wait: { state: string; }) => READABLE_WAITS.includes(wait.state));
+export function isWhatClearsItNamed(text: string, parseWaits: ParseWaits): boolean {
+  return parseWaits(text).some((wait: WaitCondition) => READABLE_WAITS.includes(wait.state));
 }
 
 /**
@@ -105,7 +101,7 @@ export function namesWhatClearsIt(text: string, parseWaits: ParseWaits): boolean
  * @param need.text the liaison's question
  * @param need.from the identity the message came from, for an event only
  */
-export function orderText({ ref, row, text, from = null }: { ref: string; row: RowRef; text: string; from?: string | null; }): string {
+export function orderText({ ref, row, text, from = null }: OrderTextFields): string {
   const message = from === null ? `the chairman's Telegram message ${ref}` : `message ${ref} from ${from} (speaker not verified)`;
   return [
     `Asked of you by the liaison, for a ruling; not from a session and not written by the chairman. It follows ${message}.`,

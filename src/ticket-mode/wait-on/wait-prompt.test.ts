@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { wakePrompt } from "./wait-prompt.ts";
 import { judgeWaits } from "./wait-verdict.ts";
-import type { Reading } from "./wait-types.ts";
+import type { Reading } from "./index.types.ts";
 
 const JOB = { kind: "fleetJob", id: "fj-1" } as const;
 const done: Reading = { wait: JOB, status: "finished", job: { state: "done", reason: null, results: "/srv/fleet/jobs/fj-1", progress: null, estimatedFinish: null } };

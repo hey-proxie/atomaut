@@ -1,19 +1,8 @@
 // @ts-check
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { UNROUTED_WAIT_SIGNAL, WAIT_KINDS, WAIT_LIMIT_MS, type FiringWait, type WaitKind } from "./detect.ts";
-
-/**
- * One kind's record: the generation of its ticket, the ids of the cases its ticket's text or comments name, and in `told` those the closed tickets of earlier generations named, which this generation's ticket never names
- * again, however long it waits to be asked for (HEY-8). `told` is empty or absent for a first generation, and absent in a file written before it was kept.
- * The writer's request is keyed by kind and generation, so a kind whose ticket was closed is filed again as the next generation.
- */
-export type KindRecord = Readonly<{ generation: number; reported: readonly string[]; told?: readonly string[] }>;
-
-/**
- * The file's three parts: `seen` is when the sweep first saw each case that the board records no start for, `kinds` is for each kind of wait its ticket's generation and the cases already reported to it, so one case is told once, and `firing` is the signal's last reading, which `GET /api/unrouted-waits` serves and the board's pool bar and health page show.
- */
-export type WaitsState = Readonly<{ seen: Readonly<Record<string, number>>; kinds: Readonly<Partial<Record<WaitKind, KindRecord>>>; firing: readonly FiringWait[] }>;
+import { UNROUTED_WAIT_SIGNAL, WAIT_KINDS, WAIT_LIMIT_MS, type WaitKind } from "./detect.ts";
+import type { WaitsState, WaitsStateParts, UnroutedWaitsView } from "./state.types.ts";
 
 export const emptyWaitsState = (): WaitsState => ({ seen: {}, kinds: {}, firing: [] });
 
@@ -21,7 +10,7 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> => type
 
 const isIds = (value: unknown): boolean => Array.isArray(value) && value.every((id) => typeof id === "string");
 
-const isKindRecord = (value: unknown): boolean => isPlainObject(value) && Number.isInteger(value.generation) && isIds(value.reported) && (value.told === undefined || isIds(value.told));
+const isKindRecord = (value: unknown): boolean => isPlainObject(value) && Number.isSafeInteger(value.generation) && isIds(value.reported) && (value.told === undefined || isIds(value.told));
 
 const isFiring = (value: unknown): boolean => isPlainObject(value) && typeof value.id === "string" && typeof value.since === "number" && WAIT_KINDS.includes(value.kind as WaitKind);
 
@@ -29,7 +18,7 @@ const isFiring = (value: unknown): boolean => isPlainObject(value) && typeof val
  * Whether the parsed file has the three parts of the file, each of its own shape.
  * @param value the parsed file, not yet known to have that shape
  */
-const hasParts = (value: unknown): value is Record<"seen" | "kinds", Record<string, unknown>> & { firing: unknown[] } =>
+const hasParts = (value: unknown): value is WaitsStateParts =>
   isPlainObject(value) && [value.seen, value.kinds].every(isPlainObject) && Array.isArray(value.firing);
 
 /**
@@ -44,14 +33,11 @@ export function saveWaitsState(path: string, state: WaitsState): void {
   renameSync(next, path);
 }
 
-/** What `GET /api/unrouted-waits` answers: the signal's name, its limit in minutes, and each wait that has lasted past it, longest first. */
-export type UnroutedWaitsView = Readonly<{ signal: typeof UNROUTED_WAIT_SIGNAL; limitMinutes: number; firing: readonly FiringWait[] }>;
-
 /**
  * The view of a state. PURE.
  * @param state the state to view
  */
-export const waitsViewOf = (state: WaitsState): UnroutedWaitsView => ({ signal: UNROUTED_WAIT_SIGNAL, limitMinutes: WAIT_LIMIT_MS / 60_000, firing: [...state.firing].sort((a, b) => a.since - b.since || (a.id < b.id ? -1 : 1)) });
+export const waitsViewOf = (state: WaitsState): UnroutedWaitsView => ({ signal: UNROUTED_WAIT_SIGNAL, limitMinutes: WAIT_LIMIT_MS / 60_000, firing: state.firing.toSorted((a, b) => a.since - b.since || (a.id < b.id ? -1 : 1)) });
 
 /**
  * `GET /api/unrouted-waits`: the signal's last reading, from the sweep's file. Undefined when the request names another route. A file that cannot be read THROWS, which the board answers with a 500 and the sentence: an empty

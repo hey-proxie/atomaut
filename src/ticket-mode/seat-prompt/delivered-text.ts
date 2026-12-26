@@ -2,7 +2,6 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { familyMember, SPARE_FAMILIES } from "../../pulls/arm-pr.ts";
 import { blastTail } from "../../trunk/blast-tail.ts";
-import type { BlockingRecord } from "../../blocking-impact.ts";
 import { escalationNote } from "../../routes/engineer-escalation.ts";
 import { haikuBriefTail } from "../../sessions/haiku-brief.ts";
 import { HOME_CHECKOUT, homeProjectDeclaration } from "../../project/project-config.ts";
@@ -14,29 +13,15 @@ import { isReviewerOrder } from "../reviewer-gate/reviewer-invocation.ts";
 import { CONTEXT_ACTION, isPerRowInstance } from "./context-window.ts";
 import { sessionsFile } from "./handoff-queue.ts";
 import { LAUNCH_PLACEHOLDER } from "./launch-placeholder.ts";
-
-/**
- * A row claimed for a spawn, and where. `adopted` says the worktree was a RELEASED holder's, with its work still in it.
- */
-export type ClaimedRow = { row: number, branch: string, worktree: string, launchDir: string,
-  /** The tracker the row is in, absent for the first's. `row` alone is then the WRONG row's number, so a reader that acts on it asks this. */
-  key?: string, adopted?: { from: string, dirty: number, unpushed: number, replaces?: boolean },
-  /** This start REPLACES a Haiku worker that was ended for `reason`; its brief says so. The claim is the existing one. */
-  restart?: { from: string, reason: string },
-  /** What the claim reported doing to the tree's install (`installed`, `install failed: <line>` or `not ready: <what>`); absent when it ran none. */
-  install?: string };
+import type { SpareFamily } from "../../pulls/arm-pr.ts";
+import type { AddressedOptions, AddressedOrder, ClaimedRow, ClosedPullRequestWorktree, FollowUpFields, LaunchFacts, OrderCause, OrderPromptArguments, OrderTitle, RowRef } from "./delivered-text.types.ts";
+import type { RosterFile } from "./handoff-queue.types.ts";
 
 /**
  * The same brief by its ABSOLUTE path in the home project, which is what a spawned seat is sent to read.
  * It is a function, not a constant: the path comes from the project's declaration, which a ticket-only host does not have, so a constant threw when this module was imported.
  */
 export const engineerBriefAbsolute = (): string => roleBriefPath("engineer.md").absolute;
-
-/** A row and the tracker it lives in: `key` is the tracker's (`""` for the first, the project's own). */
-export type RowRef = { key: string; number: number; };
-
-/** What `addressed` asks about the host, so a test can hand it a fixture instead of the real directory. */
-export type LaunchFacts = { exists?: (path: string) => boolean, worktreesDir?: string, primary?: string };
 
 /** Where {@link addressed} writes what THIS delivery did to the window into an order whose text was composed before the delivery. */
 export const CONTEXT_PLACEHOLDER = "@@CONTEXT@@";
@@ -48,7 +33,7 @@ export const engineerBriefSentenceOfHome = (): string => engineerBriefSentence(e
  * A header field is one token: a cause with a space or a bracket in it would end the header early for `sessionOf`.
  * @param value the field's text, or nothing
  */
-export const headerToken = (value: string | undefined) => (value ?? "").replace(/[\s\]]+/g, "-") || "none";
+export const headerToken = (value: string = "") => value.replaceAll(/[\s\]]+/g, "-") || "none";
 
 /**
  * A follow-up carries this one line in place of the first-contact preamble, which is already in the window, since a repeat is a copy that stays.
@@ -59,7 +44,7 @@ export const headerToken = (value: string | undefined) => (value ?? "").replace(
  * @param given.orderId the wake id the ledger line for this delivery records, when the caller has one
  * @param given.cause the cause, when the order names one
  */
-export const FOLLOW_UP_HEADER = (label: string, { orderId, cause }: { orderId?: string; cause?: string; } = {}) => {
+export const FOLLOW_UP_HEADER = (label: string, { orderId, cause }: FollowUpFields = {}) => {
   const fields = [...(orderId ? [["order", orderId]] : []), ["session", label], ["cause", headerToken(cause)]];
   return `[${fields.map(([name, value]) => `${name}:${value}`).join(" ")}]`;
 };
@@ -80,11 +65,6 @@ export const REFUSED_CLAIM_IS_AN_ANSWER = "If you cannot claim the row (already 
  * A reviewer claims no row, so the sentence above is the opposite of its job: the author's claim on the row is not a blocker.
  */
 export const REVIEWER_CLAIMS_NO_ROW = "You claim no row, and the author's claim on it is not a blocker: review the pull request.";
-
-type AddressedOptions = LaunchFacts & {
-  spawned?: ClaimedRow; followUp?: boolean; context?: string; orderId?: string; engineers?: string[]; blocking?: BlockingRecord | null; now?: number; model?: string;
-  families?: readonly import("../../pulls/arm-pr.ts").SpareFamily[]; briefRole?: string;
-};
 
 /**
  * The prompt as the woken session receives it: the order's text, prefixed with who it is. A woken session knows the work but not its own name, so `<you>` is substituted rather than explained, and it is told who to escalate to, since an agent that blocks on a human it cannot reach has stopped.
@@ -112,7 +92,7 @@ type AddressedOptions = LaunchFacts & {
  * @param given.model the model a spawned seat was started on
  * @param given.launch the host's facts for the launch advice, for a test to replace
  */
-export function addressed(order: { session: string; prompt: string; title?: string; causeKey?: string; cause?: string; }, label: string,
+export function addressed(order: AddressedOrder, label: string,
   { spawned, followUp = false, context, orderId, blocking = null, now = Date.now(), engineers = engineerRoles(), families = SPARE_FAMILIES,
     briefRole = "engineer", model, ...launch }: AddressedOptions = {}) {
   const prompt = spawned ? spawnedPrompt(order, spawned) : orderPrompt({ order, label, context, launch });
@@ -120,14 +100,14 @@ export function addressed(order: { session: string; prompt: string; title?: stri
   const identity = identityLine(label);
   if (spawned) {
     const brief = briefRole === "engineer" ? engineerBriefSentenceOfHome() : briefRoleSentence(briefRole);
-    return `${identity}${prompt}\n\n${brief}${calmTail(spawned.row)}${tripsTail(spawned.row)}${blastTail(spawned.row, blocking, now)}${haikuBriefTail(model)}`;
+    return `${identity}${prompt}\n\n${brief}${calmTail(spawned.row)}${tripsTail(spawned.row)}${blastTail(spawned.row, blocking, now)}${haikuBriefTail({ model })}`;
   }
   return `${identity}${prompt}\n\n${engineerBriefLine(label, engineers, families)}${autonomyParagraphs(order, label)}`;
 }
 
-function orderPrompt({ order, label, context, launch }: { order: { prompt: string; }; label: string; context: string | undefined; launch: LaunchFacts; }) {
-  return order.prompt.replaceAll("<you>", label).replaceAll(LAUNCH_PLACEHOLDER, launchAdvice(label, launch))
-    .replaceAll(CONTEXT_PLACEHOLDER, contextSentence(context));
+function orderPrompt({ order, label, context, launch }: OrderPromptArguments) {
+  return order.prompt.replaceAll("<you>", () => label).replaceAll(LAUNCH_PLACEHOLDER, () => launchAdvice(label, launch))
+    .replaceAll(CONTEXT_PLACEHOLDER, () => contextSentence(context));
 }
 
 function identityLine(label: string) {
@@ -143,7 +123,7 @@ function identityLine(label: string) {
  */
 export function engineerRoles(path: string | URL = sessionsFile()): string[] {
   const { live } = (
-    JSON.parse(readFileSync(path, "utf8")) as { live: { name: string, role: string, family?: object }[] });
+    JSON.parse(readFileSync(path, "utf8")) as RosterFile);
   return live.filter((s) => s.role === "engineer" && s.family === undefined).map((s) => s.name);
 }
 
@@ -154,10 +134,10 @@ export function engineerRoles(path: string | URL = sessionsFile()): string[] {
  * @param order.title the row's title, when the order carries one
  * @param claimed the row the engineer was given, with its worktree and branch
  */
-export function spawnedPrompt(order: { title?: string; }, claimed: ClaimedRow): string {
+export function spawnedPrompt(order: OrderTitle, claimed: ClaimedRow): string {
   const key = claimed.key ?? "";
-  const repo = key === "" ? null : trackerRepositoryOf(key);
-  const where = key === "" ? "" : ` It is a row of the \`${key}\` tracker${repo === null ? "" : ` (\`${repo}\`)`}, not of this repository's: read it with \`gh issue view ${claimed.row} --repo ${repo ?? `<${key}'s repository>`}\`, and the worktree is of that repository's clone.`;
+  const repository = key === "" ? null : trackerRepositoryOf(key);
+  const where = key === "" ? "" : ` It is a row of the \`${key}\` tracker${repository === null ? "" : ` (\`${repository}\`)`}, not of this repository's: read it with \`gh issue view ${claimed.row} --repo ${repository ?? `<${key}'s repository>`}\`, and the worktree is of that repository's clone.`;
   return `Row ${rowMention({ key, number: claimed.row })}${order.title ? `: ${order.title}` : ""} has been claimed for you, and you are in its `
     + `worktree \`${claimed.worktree}\` on branch \`${claimed.branch}\`. Build it here: read the row, then do the work `
     + "in this directory. The claim was made before your process started, as your own session, so there is nothing "
@@ -189,7 +169,7 @@ export function adoptedNote(claimed: ClaimedRow): string {
     + "worth keeping before you change direction.";
 }
 
-function closedPullRequestNote({ branch, from, dirty, unpushed }: { branch: string; from: string; dirty: number; unpushed: number; }) {
+function closedPullRequestNote({ branch, from, dirty, unpushed }: ClosedPullRequestWorktree) {
   return `\n\nTHIS WORKTREE IS NOT EMPTY, AND ITS PULL REQUEST WAS CLOSED UNMERGED (#3892). It is \`${from}\`'s, on \`${branch}\`, which \`origin\` already holds; it has ${dirty} changed `
     + `file(s) and ${unpushed} unpushed commit(s). READ THE ROW FIRST for why the pull request was closed, then \`git log origin/main..HEAD\`: the replacement is this work, `
     + "brought up to date and opened with `atomaut pr:open` from this workspace. Do not delete or rename the branch.";
@@ -202,7 +182,7 @@ function closedPullRequestNote({ branch, from, dirty, unpushed }: { branch: stri
  * @param order.cause the cause the order names, which isReviewerOrder reads
  * @param label the session the order is for
  */
-export function autonomyParagraphs(order: { session: string; cause?: string; }, label: string) {
+export function autonomyParagraphs(order: OrderCause, label: string) {
   return "Work autonomously to the end: nobody is at this terminal to answer you. If something genuinely "
     + `blocks you, say so on the row and message \`${escalationFor(label)}\` -- never stop and wait on a `
     + `human. ${isReviewerOrder(order) ? REVIEWER_CLAIMS_NO_ROW : REFUSED_CLAIM_IS_AN_ANSWER}\n\n`
@@ -246,7 +226,7 @@ export function contextSentence(context: string | undefined) {
  * @param engineers the engineer roles
  * @param families the spare-instance families
  */
-export function engineerBriefLine(label: string, engineers: string[], families: readonly import("../../pulls/arm-pr.ts").SpareFamily[]) {
+export function engineerBriefLine(label: string, engineers: string[], families: readonly SpareFamily[]) {
   if (!engineers.includes(label) && familyMember(label, families) === null) return "";
   return `${engineerBriefSentenceOfHome()}\n\n`;
 }
@@ -269,15 +249,15 @@ export function escalationFor(label: string) {
  * @param given.worktreesDir the directory the linked worktrees sit in
  * @param given.primary the primary checkout
  */
-export function launchAdvice(label: string, { exists = existsSync, worktreesDir = HOST_REPOS, primary = PRIMARY_CHECKOUT }: LaunchFacts = {}): string {
-  const dir = join(worktreesDir, `role-${label}`);
+export function launchAdvice(label: string, { exists = existsSync, worktreesDir: worktreesDirectory = HOST_REPOS, primary = PRIMARY_CHECKOUT }: LaunchFacts = {}): string {
+  const directory = join(worktreesDirectory, `role-${label}`);
   const refused = `NOT the primary checkout at \`${primary}\`, which the tooling refuses`;
-  if (exists(dir)) {
-    return `Run the command from your own linked worktree \`${dir}\` -- ${refused} -- then do all the work inside `
+  if (exists(directory)) {
+    return `Run the command from your own linked worktree \`${directory}\` -- ${refused} -- then do all the work inside `
       + "the new worktree.";
   }
-  return `You have no linked worktree yet (\`${dir}\` does not exist), so create it and run the command from there: `
-    + `\`git -C ${primary} fetch --quiet origin && git -C ${primary} worktree add --detach ${dir} origin/main\` `
+  return `You have no linked worktree yet (\`${directory}\` does not exist), so create it and run the command from there: `
+    + `\`git -C ${primary} fetch --quiet origin && git -C ${primary} worktree add --detach ${directory} origin/main\` `
     + `-- ${refused} -- then do all the work inside the new worktree.`;
 }
 
@@ -287,8 +267,8 @@ export function launchAdvice(label: string, { exists = existsSync, worktreesDir 
  * @param context what the delivery did to the window
  */
 export function staleReadingsClause(label: string, context: string | undefined) {
-  const kept = context === CONTEXT_ACTION.KEPT || context === CONTEXT_ACTION.COMPACTED;
-  if (!kept || isPerRowInstance(label)) return "";
+  const isKept = context === CONTEXT_ACTION.KEPT || context === CONTEXT_ACTION.COMPACTED;
+  if (!isKept || isPerRowInstance(label)) return "";
   return " Your window was NOT cleared, so what it holds from earlier turns is a reading at a moment: re-read the row, the PR and the API before acting on it.";
 }
 

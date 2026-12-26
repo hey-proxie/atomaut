@@ -8,6 +8,7 @@ import { REPO } from "../../src/project/project-identity.ts";
 import { loadReviewerGate } from "../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { atomicReviewerPort, REVIEWER_ENDED_CONFIRM_MS } from "./port.ts";
 import { answeredReviewDiff } from "./review-diff.test.support.ts";
+import type { SeatState } from "./settled.types.ts";
 
 const PR = `https://github.com/${REPO}/pull/7`;
 const LABEL = "reviewer-7";
@@ -18,16 +19,16 @@ const REF = { pr: PR, head: HEAD };
  * A port over a herdr that lists `seat.status` for the reviewer's workspace `w7`, whose pane `w7:p1` is gone while `seat.paneGone` is set, and a clock the test moves (`clock.at`). The pull request is seeded open, so a
  * reprompt can read it, unless `seeded` is false. Each herdr call is recorded, and the test changes `seat` as it goes. herdr shows `idle` between the steps of a turn, so a reviewer ends only once `idle` or `done` has held for the confirm time.
  */
-function portFor(seat: { status: string | null; paneGone?: boolean }, { seeded = true } = {}) {
+function portFor(seat: SeatState, { seeded = true } = {}) {
   const clock = { at: 1_000_000 };
   const calls: string[][] = [];
-  const run = async (args: string[]): Promise<string> => {
-    calls.push(args);
-    if (args.includes("workspace") && args.includes("list")) {
+  const run = async (arguments_: string[]): Promise<string> => {
+    calls.push(arguments_);
+    if (arguments_.includes("workspace") && arguments_.includes("list")) {
       const workspaces = seat.status === null ? [] : [{ label: LABEL, workspace_id: "w7", agent_status: seat.status }];
       return JSON.stringify({ result: { workspaces } });
     }
-    if (args.includes("pane") && args.includes("read") && seat.paneGone === true) throw Object.assign(new Error("pane_not_found"), { stderr: "pane_not_found" });
+    if (arguments_.includes("pane") && arguments_.includes("read") && seat.paneGone === true) throw Object.assign(new Error("pane_not_found"), { stderr: "pane_not_found" });
     return JSON.stringify({ type: "ok" });
   };
   const codeHost = createFakeCodeHost("worker-bot");
@@ -118,7 +119,7 @@ test("a reprompt begins a new turn: the idle time read before it is forgotten", 
   assert.equal(await port.settled(REF), "working");
   clock.at += REVIEWER_ENDED_CONFIRM_MS;
   assert.deepEqual(await port.reprompt(REF), { prompted: true });
-  assert.ok(calls.some((args) => args.includes("prompt")), "the prompt was sent");
+  assert.ok(calls.some((arguments_) => arguments_.includes("prompt")), "the prompt was sent");
   assert.equal(await port.settled(REF), "working", "idle since the prompt only, so not yet ended");
   clock.at += REVIEWER_ENDED_CONFIRM_MS;
   assert.equal(await port.settled(REF), "ended");

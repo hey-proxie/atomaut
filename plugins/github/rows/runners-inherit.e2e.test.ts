@@ -6,20 +6,21 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
 import { realExec } from "../../../src/plugins/real-seams.ts";
 import { runnerWith } from "./runners.ts";
+import type { RestoreEnvironmentOptions } from "./runners-inherit.types.ts";
+import type { ExitStatusError } from "../../../src/crash-recover.types.ts";
 
 test("#4898 AND #4397 THROUGH THE REAL PROCESS: the child carries the variable and this process does not; the wrapper's exit 75 comes back as a failure with that status", () => {
-  const root = mkdtempSync(join(tmpdir(), "runners-inherit-"));
+  const root = temporaryDirectory("runners-inherit-");
   const { PATH, A11Y_PR_OPEN: before } = process.env;
   try {
     assertChildCarriesVariable(root);
   } finally {
     restoreEnvironment({ PATH, before });
-    rmSync(root, { recursive: true, force: true });
   }
 });
 
@@ -33,14 +34,14 @@ function assertChildCarriesVariable(root: string): void {
   process.env.PATH = `${root}:${process.env.PATH ?? ""}`;
   const run = runnerWith({ exec: realExec, execAsync: () => Promise.reject(new Error("not asked")), log: (line) => { logged.push(line); }, env: process.env },
     { inherit: true, env: { A11Y_PR_OPEN: "1", A11Y_GH_QUEUED_TO: "/tmp/entry" } });
-  assert.throws(() => run(["pr", "create", "--draft"]), (error: Error & { status?: number }) => error.status === 75);
+  assert.throws(() => run(["pr", "create", "--draft"]), (error: ExitStatusError) => error.status === 75);
   assert.equal(readFileSync(seen, "utf8").trim(), "1 /tmp/entry pr create --draft");
   assert.equal(process.env.A11Y_PR_OPEN, undefined, "the variable is on the child only, so the row's Acceptance command never inherits it");
   assert.deepEqual(logged, [], "the terminal is the child's own: nothing is re-printed");
 }
 
 /** Puts `PATH` back, and `A11Y_PR_OPEN` as it was `before` when it was set. */
-function restoreEnvironment({ PATH, before }: { PATH: string | undefined; before: string | undefined }): void {
+function restoreEnvironment({ PATH, before }: RestoreEnvironmentOptions): void {
   process.env.PATH = PATH;
   if (before !== undefined) process.env.A11Y_PR_OPEN = before;
 }

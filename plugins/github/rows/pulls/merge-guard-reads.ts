@@ -1,4 +1,8 @@
-import type { BranchPull, ClosingIssue, GuardCheckRun, GuardPullRead, OutcomeRead, QueuePull, RecentClosesPull, RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { BranchPull, ClosingIssue, GuardCheckRun, GuardPullRead, OutcomeRead, QueuePull, RecentClosesPull } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { OptionalLabelName, RepositoryArguments, RepositoryRowArguments, RunCarrying } from "../index.types.ts";
+import type { RepositoryBranchArguments } from "../misc-rows.types.ts";
+import type { PullNumberArguments } from "./gate-pull-reads.types.ts";
+import type { BranchComparison, RawCheckRun, RawClosesPull, RawClosingIssue, RawOpenPull, RepositoryCommitArguments, RepositoryHeadArguments } from "./merge-guard-reads.types.ts";
 
 /**
  * The contexts branch protection requires of `main`, or `null` when the answer carries none (an unprotected branch is not "no required checks"). A refused read throws, and core reads that as "could not ask", never "none".
@@ -6,7 +10,7 @@ import type { BranchPull, ClosingIssue, GuardCheckRun, GuardPullRead, OutcomeRea
  * @param args.repo the repository as `owner/name`
  * @param args.run runs `gh` with an argument list and returns what it printed
  */
-export function requiredContextsOf({ repo, run }: { repo: string; run: RowsRun }): string[] | null {
+export function requiredContextsOf({ repo, run }: RepositoryArguments): string[] | null {
   const contexts = JSON.parse(run(["api", `repos/${repo}/branches/main`])).protection?.required_status_checks?.contexts;
   return Array.isArray(contexts) ? contexts : null;
 }
@@ -18,9 +22,9 @@ export function requiredContextsOf({ repo, run }: { repo: string; run: RowsRun }
  * @param args.sha the commit's full id
  * @param args.run runs `gh` with an argument list and returns what it printed
  */
-export function checkRunsOfCommit({ repo, sha, run }: { repo: string; sha: string; run: RowsRun }): GuardCheckRun[] {
+export function checkRunsOfCommit({ repo, sha, run }: RepositoryCommitArguments): GuardCheckRun[] {
   return JSON.parse(run(["api", `repos/${repo}/commits/${sha}/check-runs`, "--paginate"])).check_runs
-    .map((checkRun: { id: number; name: string; status: string; conclusion: string | null; completed_at: string | null }) => (
+    .map((checkRun: RawCheckRun) => (
       { id: checkRun.id, name: checkRun.name, status: checkRun.status, conclusion: checkRun.conclusion, completedAt: checkRun.completed_at }));
 }
 
@@ -30,7 +34,7 @@ export function checkRunsOfCommit({ repo, sha, run }: { repo: string; sha: strin
  * @param args.repo the repository as `owner/name`
  * @param args.run runs `gh` with an argument list and returns what it printed
  */
-export function mainTipDateOf({ repo, run }: { repo: string; run: RowsRun }): string | null {
+export function mainTipDateOf({ repo, run }: RepositoryArguments): string | null {
   return run(["api", `repos/${repo}/commits/main`, "--jq", ".commit.committer.date"]).trim() || null;
 }
 
@@ -41,7 +45,7 @@ export function mainTipDateOf({ repo, run }: { repo: string; run: RowsRun }): st
  * @param args.head the head commit to compare with `main`
  * @param args.run runs `gh` with an argument list and returns what it printed
  */
-export function behindByOf({ repo, head, run }: { repo: string; head: string; run: RowsRun }): number | null {
+export function behindByOf({ repo, head, run }: RepositoryHeadArguments): number | null {
   const value = JSON.parse(run(["api", `repos/${repo}/compare/main...${head}`])).behind_by;
   return typeof value === "number" ? value : null;
 }
@@ -53,14 +57,14 @@ export function behindByOf({ repo, head, run }: { repo: string; head: string; ru
  * @param args.number the pull request's number
  * @param args.run runs `gh` with an argument list and returns what it printed
  */
-export function closingIssuesOf({ repo, number, run }: { repo: string; number: number; run: RowsRun }): ClosingIssue[] {
-  const [owner, name] = repo.split("/");
+export function closingIssuesOf({ repo, number, run }: RepositoryRowArguments): ClosingIssue[] {
+  const [owner, name] = repo.split("/", 2);
   const query = "query($owner:String!,$name:String!,$number:Int!){"
     + "repository(owner:$owner,name:$name){pullRequest(number:$number){"
     + "closingIssuesReferences(first:20){nodes{number title repository{nameWithOwner} labels(first:20){nodes{name}}}}}}}";
   const data = JSON.parse(run(["api", "graphql", "-f", `query=${query}`, "-F", `owner=${owner}`, "-F", `name=${name}`, "-F", `number=${number}`]));
   return data.data.repository.pullRequest.closingIssuesReferences.nodes.map(
-    (issue: { number: number; title: string; repository?: { nameWithOwner: string }; labels: { nodes: { name: string }[] } }) => ({
+    (issue: RawClosingIssue) => ({
       number: issue.number, repo: issue.repository?.nameWithOwner, title: issue.title, labels: issue.labels.nodes.map((label) => label.name),
     }));
 }
@@ -74,15 +78,15 @@ const RECENT_CLOSES_PRS = 30;
  * @param args.repo the repository as `owner/name`
  * @param args.run runs `gh` with an argument list and returns what it printed
  */
-export function recentClosesPrsOf({ repo, run }: { repo: string; run: RowsRun }): RecentClosesPull[] {
-  const [owner, name] = repo.split("/");
+export function recentClosesPrsOf({ repo, run }: RepositoryArguments): RecentClosesPull[] {
+  const [owner, name] = repo.split("/", 2);
   const query = "query($owner:String!,$name:String!,$count:Int!){"
     + "repository(owner:$owner,name:$name){pullRequests(states:[OPEN,MERGED],first:$count,"
     + "orderBy:{field:CREATED_AT,direction:DESC}){nodes{number body "
     + "closingIssuesReferences(first:20){nodes{number}}}}}}";
   const data = JSON.parse(run(["api", "graphql", "-f", `query=${query}`, "-F", `owner=${owner}`, "-F", `name=${name}`, "-F", `count=${RECENT_CLOSES_PRS}`]));
   return data.data.repository.pullRequests.nodes.map(
-    (pull: { number: number; body: string | null; closingIssuesReferences: { nodes: { number: number }[] } }) => ({
+    (pull: RawClosesPull) => ({
       number: pull.number, body: pull.body ?? "", resolved: pull.closingIssuesReferences.nodes.map((issue) => issue.number),
     }));
 }
@@ -92,7 +96,7 @@ export function recentClosesPrsOf({ repo, run }: { repo: string; run: RowsRun })
  * @param labels the `labels` field of the answer, as it was parsed
  */
 const labelNamesOf = (labels: unknown): string[] | null => (Array.isArray(labels)
-  ? labels.map((label: { name?: unknown }) => label?.name).filter((name: unknown): name is string => typeof name === "string")
+  ? labels.map((label: OptionalLabelName) => label?.name).filter((name: unknown): name is string => typeof name === "string")
   : null);
 
 /**
@@ -101,7 +105,7 @@ const labelNamesOf = (labels: unknown): string[] | null => (Array.isArray(labels
  */
 const wholeLabelNamesOf = (labels: unknown): string[] | null => {
   if (!Array.isArray(labels)) return null;
-  const names = labels.map((label: { name?: unknown }) => label?.name);
+  const names = labels.map((label: OptionalLabelName) => label?.name);
   return names.every((name: unknown) => typeof name === "string") ? (names as string[]) : null;
 };
 
@@ -113,7 +117,7 @@ const wholeLabelNamesOf = (labels: unknown): string[] | null => {
  * @param args.number the pull request's number
  * @param args.run runs `gh` with an argument list and returns what it printed
  */
-export function pullForGuard({ repo, number, run }: { repo: string; number: number; run: RowsRun }): GuardPullRead {
+export function pullForGuard({ repo, number, run }: RepositoryRowArguments): GuardPullRead {
   const pr = JSON.parse(run(["pr", "view", String(number), "--repo", repo, "--json", "number,state,baseRefName,headRefOid,headRefName,labels,body,author"]));
   return { pr: { number: pr.number, state: pr.state, baseRefName: pr.baseRefName, headRefOid: pr.headRefOid, headRefName: pr.headRefName },
     prLabels: labelNamesOf(pr.labels), body: pr.body ?? "", author: pr.author?.login ?? null };
@@ -127,7 +131,7 @@ export function pullForGuard({ repo, number, run }: { repo: string; number: numb
  * @param args.number the pull request's number
  * @param args.run runs `gh` with an argument list and returns what it printed
  */
-export function pullForCiGate({ repo, number, run }: { repo: string; number: number; run: RowsRun }): GuardPullRead {
+export function pullForCiGate({ repo, number, run }: RepositoryRowArguments): GuardPullRead {
   const raw = JSON.parse(run(["api", `repos/${repo}/pulls/${number}`]));
   return { pr: { number: raw.number, state: raw.state, baseRefName: raw.base?.ref, headRefOid: raw.head?.sha, headRefName: raw.head?.ref },
     prLabels: wholeLabelNamesOf(raw.labels), body: raw.body ?? "", author: raw.user?.login ?? null };
@@ -140,7 +144,7 @@ export function pullForCiGate({ repo, number, run }: { repo: string; number: num
  * @param args.number the pull request's number
  * @param args.run runs `gh` with an argument list and returns what it printed
  */
-export function pullOutcomeOf({ repo, number, run }: { repo: string; number: number; run: RowsRun }): OutcomeRead {
+export function pullOutcomeOf({ repo, number, run }: RepositoryRowArguments): OutcomeRead {
   const pr = JSON.parse(run(["pr", "view", String(number), "--repo", repo, "--json", "state,mergedAt,closedAt"]));
   return { state: pr.state, mergedAt: pr.mergedAt ?? null, closedAt: pr.closedAt ?? null };
 }
@@ -152,9 +156,9 @@ export function pullOutcomeOf({ repo, number, run }: { repo: string; number: num
  * @param args.branch the head branch to look for
  * @param args.run runs `gh` with an argument list and returns what it printed
  */
-export function openPullsOfBranch({ repo, branch, run }: { repo: string; branch: string; run: RowsRun }): BranchPull[] {
+export function openPullsOfBranch({ repo, branch, run }: RepositoryBranchArguments): BranchPull[] {
   const pulls = JSON.parse(run(["pr", "list", "--repo", repo, "--head", branch, "--state", "open", "--json", "number,autoMergeRequest,headRefOid,reviewDecision"]));
-  return pulls.map((pull: { number: number; autoMergeRequest?: unknown; headRefOid: string; reviewDecision?: string | null }) => (
+  return pulls.map((pull: RawOpenPull) => (
     { number: pull.number, armed: pull.autoMergeRequest !== null && pull.autoMergeRequest !== undefined, headRefOid: pull.headRefOid, reviewDecision: "reviewDecision" in pull ? (pull.reviewDecision ?? "") : null }));
 }
 
@@ -165,7 +169,7 @@ const QUEUE_FIELDS = "number,title,headRefName,mergeable,mergeStateStatus,isDraf
  * @param args the `run` that reads GitHub
  * @param args.run runs `gh` with an argument list and returns what it printed
  */
-export function openPullsForQueue({ run }: { run: RowsRun }): QueuePull[] {
+export function openPullsForQueue({ run }: RunCarrying): QueuePull[] {
   return JSON.parse(run(["pr", "list", "--state", "open", "--json", QUEUE_FIELDS]));
 }
 
@@ -175,7 +179,7 @@ export function openPullsForQueue({ run }: { run: RowsRun }): QueuePull[] {
  * @param args.number the pull request's number
  * @param args.run runs `gh` with an argument list and returns what it printed
  */
-export function mergeQueuedPull({ number, run }: { number: number; run: RowsRun }): string {
+export function mergeQueuedPull({ number, run }: PullNumberArguments): string {
   return run(["pr", "merge", String(number), "--merge"]);
 }
 
@@ -186,7 +190,7 @@ export function mergeQueuedPull({ number, run }: { number: number; run: RowsRun 
  * @param args.branch the branch to compare with `main`
  * @param args.run runs `gh` with an argument list and returns what it printed
  */
-export function compareWithMain({ repo, branch, run }: { repo: string; branch: string; run: RowsRun }): { ahead_by?: number; commits?: { sha: string; commit?: { message?: string } }[] } {
+export function compareWithMain({ repo, branch, run }: RepositoryBranchArguments): BranchComparison {
   return JSON.parse(run(["api", `repos/${repo}/compare/main...${branch}`]));
 }
 
@@ -197,6 +201,7 @@ export function compareWithMain({ repo, branch, run }: { repo: string; branch: s
  * @param args.branch the branch to delete
  * @param args.run runs `gh` with an argument list and returns what it printed
  */
-export function deleteBranchOf({ repo, branch, run }: { repo: string; branch: string; run: RowsRun }): void {
+export function deleteBranchOf({ repo, branch, run }: RepositoryBranchArguments): void {
+
   run(["api", "-X", "DELETE", `repos/${repo}/git/refs/heads/${branch}`]);
 }

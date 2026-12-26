@@ -14,6 +14,7 @@ import { addressed } from "../wake/fyi-queue.ts";
 import { CLEAR_TIMEOUT_MS } from "../wake/fyi-delivery-and-limits.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { deliver, agents, ROSTER, refusalText } from "./wake/stand-ins-fixture.ts";
+import type { RouteRefusal } from "./index.types.ts";
 
 test("the exit codes match work-gate's polarity -- a refused read is never a quiet org", () => {
   assert.deepEqual({ ...EXIT }, { QUIET: 0, ATTENTION: 1, CANNOT_ASK: 2 });
@@ -51,7 +52,7 @@ test("the engineers pool takes the first FREE engineer in roster order, determin
 
 test("a fully busy pool is refused WITH the states that made it busy", () => {
   const got = route("engineers", agents({ "worker-capture": "working", "worker-judge": "blocked", "worker-tooling": "unknown" }), { roster: ROSTER });
-  const { refusal } = got as { refusal: string };
+  const { refusal } = got as RouteRefusal;
   assert.match(refusal, /no engineer is idle/);
   for (const seen of ["worker-capture=working", "worker-judge=blocked", "worker-tooling=unknown"]) {
     assert.ok(refusal.includes(seen), `the refusal must show ${seen}, or nobody can tell why nothing woke`);
@@ -97,17 +98,17 @@ test("an order missing session, causeKey or prompt is REFUSED, never skipped", (
 });
 
 test("readAgents: herdr not answering is null, and an empty org is [] -- they are different answers", () => {
-  assert.equal(readAgents(() => { throw new Error("no socket"); }), null);
-  assert.equal(readAgents(() => "not json"), null);
-  assert.deepEqual(readAgents(() => JSON.stringify({ result: { workspaces: [] } })), []);
-  assert.deepEqual(readAgents(() => JSON.stringify({ result: { workspaces: [{ label: "ceo" }] } })),
+  assert.equal(readAgents({ run: () => { throw new Error("no socket"); } }), null);
+  assert.equal(readAgents({ run: () => "not json" }), null);
+  assert.deepEqual(readAgents({ run: () => JSON.stringify({ result: { workspaces: [] } }) }), []);
+  assert.deepEqual(readAgents({ run: () => JSON.stringify({ result: { workspaces: [{ label: "ceo" }] } }) }),
     [{ label: "ceo", status: "unknown" }], "a workspace with no agent_status reads as unknown, not as idle");
 });
 
 test("deliver sends the prompt to the routed agent and records only what herdr accepted", () => {
   const calls: string[][] = [];
   const recorded: string[] = [];
-  const { sent, refused } = deliver([{ session: "reviewer", causeKey: "k1", prompt: "review pr 7" }], { agents: agents({ reviewer: "idle" }), roster: ROSTER }, { run: (args: string[]) => { calls.push(args); return ""; }, record: (k: string) => recorded.push(k) });
+  const { sent, refused } = deliver([{ session: "reviewer", causeKey: "k1", prompt: "review pr 7" }], { agents: agents({ reviewer: "idle" }), roster: ROSTER }, { run: (arguments_: string[]) => { calls.push(arguments_); return ""; }, record: (k: string) => { recorded.push(k); } });
   assert.deepEqual(refused, []);
   assert.deepEqual(sent, ["reviewer <- k1"]);
   assert.deepEqual(recorded, ["k1"]);
@@ -123,7 +124,7 @@ test("deliver sends the prompt to the routed agent and records only what herdr a
 
 test("a prompt herdr REFUSES is not recorded, so the next tick retries it", () => {
   const recorded: string[] = [];
-  const { sent, refused } = deliver([{ session: "reviewer", causeKey: "k1", prompt: "p" }], { agents: agents({ reviewer: "idle" }), roster: ROSTER }, { run: () => { throw new Error("agent_blocked"); }, record: (k: string) => recorded.push(k) });
+  const { sent, refused } = deliver([{ session: "reviewer", causeKey: "k1", prompt: "p" }], { agents: agents({ reviewer: "idle" }), roster: ROSTER }, { run: () => { throw new Error("agent_blocked"); }, record: (k: string) => { recorded.push(k); } });
   assert.deepEqual(sent, []);
   assert.deepEqual(recorded, [], "recording a wake that never landed loses it for good");
   assert.ok(refused.some((r: string) => /k1: herdr refused the prompt to "reviewer" \(agent_blocked/.test(r)),

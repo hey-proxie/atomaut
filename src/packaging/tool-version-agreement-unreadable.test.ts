@@ -8,14 +8,15 @@
  */
 import { test, after, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync, cpSync, readFileSync } from "node:fs";
+import { rmSync, writeFileSync, cpSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import type { ResolvedCiRun, RunnerReading, RunnerVersionReading, UnreadableReading } from "./tool-version-agreement-unreadable.types.ts";
 
-const SCRATCH = mkdtempSync(join(tmpdir(), "tool-version-unreadable-"));
+const SCRATCH = temporaryDirectory("tool-version-unreadable-");
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 const PROJECT = join(SCRATCH, "project");
 cpSync(fileURLToPath(new URL("./fixtures/org-health/project", import.meta.url)), PROJECT, { recursive: true });
@@ -55,14 +56,14 @@ function seededHost(run: ReturnType<typeof gating> | null, logs: Record<number, 
   const host = createFakeCodeHost();
   host.rowsWorld.tail.plumbing.ciRuns.set(WHERE.repo, run);
   for (const [id, log] of Object.entries(logs)) host.rowsWorld.tail.plumbing.runLogs.set(Number(id), log);
-  if (run !== null && !(run.id in logs)) host.rowsWorld.tail.plumbing.runLogs.set(run.id, "a log that never names the tool");
+  if (run !== null && !Object.hasOwn(logs, run.id)) host.rowsWorld.tail.plumbing.runLogs.set(run.id, "a log that never names the tool");
   substituteCodeHost(host);
   return host;
 }
 const logReadsOf = (host: ReturnType<typeof createFakeCodeHost>) => host.rowsWorld.calls.filter((call) => call.startsWith("ciRunLogOf")).length;
 
 function assertNewestRead(memo: ReturnType<typeof memoFile>): void {
-  const fact = readLastCiRun(WHERE, io({ memo })) as { version: string; resolvesNewest?: boolean };
+  const fact = readLastCiRun(WHERE, io({ memo })) as ResolvedCiRun;
   assert.equal(fact.version, "v0.54.2");
   assert.equal(fact.resolvesNewest, true);
 }
@@ -71,7 +72,7 @@ afterEach(() => forgetActivation());
 
 test("the reader reads the run the code host names as the one that gates `main` today -- the merge_group run -- and the version its resolver printed", () => {
   seededHost(GATING, LOGS);
-  const fact = readLastCiRun(WHERE, io()) as { runner: string; version: string | null; resolvesNewest?: boolean; unreadable?: string };
+  const fact = readLastCiRun(WHERE, io()) as RunnerReading;
   assert.equal(fact.unreadable, undefined);
   assert.match(fact.runner, /#37389463315/, "the merge_group run, as the code host named it");
   assert.match(fact.runner, /merge_group run/);
@@ -92,7 +93,7 @@ test("a CI that clones the newest tag on every run is current by construction, n
 
 test("a repository with no merge queue is still read: the run the code host names is a push run, and its older resolver line names a tag", () => {
   seededHost(gating(5, "push", "2026-10-05T10:00:00Z"), { 5: "agent-org resolved v0.22.0" });
-  const fact = readLastCiRun(WHERE, io()) as { runner: string; version: string | null; resolvesNewest?: boolean };
+  const fact = readLastCiRun(WHERE, io()) as RunnerVersionReading;
   assert.match(fact.runner, /push run \(#5/);
   assert.equal(fact.version, "v0.22.0");
   assert.notEqual(fact.resolvesNewest, true, "the older resolver line names a tag, not the newest-at-run-time");
@@ -101,7 +102,7 @@ test("a repository with no merge queue is still read: the run the code host name
 test("THE UNREADABLE CASE IS NOT HIDDEN: no run on any event is still not agreement, and org-health says UNKNOWN rather than clear", () => {
   seededHost(null, {});
   const none = readLastCiRun(WHERE, io()) as Parameters<typeof agreement>[0]["runners"][number];
-  assert.match((none as { unreadable?: string }).unreadable ?? "", /no completed run/);
+  assert.match((none as UnreadableReading).unreadable ?? "", /no completed run/);
   const result = agreement({ now: NOW, tags: ["v0.54.4"], newestCutAt: NOW - HOUR, runners: [none], cycleMs: CYCLE });
   assert.equal(result.readings[0].verdict, "unread");
   assert.equal(toolVersionReading({ agreement: { result } }).status, "unknown");
@@ -131,7 +132,7 @@ test("a finished run's log is read once, and the memo keeps what the notice mean
   assert.equal(logReadsOf(host), 1);
   assert.match(readFileSync(memoPath, "utf8"), /"37389463315":"v0\.54\.2 newest"/);
   writeFileSync(memoPath, JSON.stringify({ 37389463315: "v0.54.2" }));
-  const old = readLastCiRun(WHERE, io({ memo: memoFile(memoPath) })) as { version: string; resolvesNewest?: boolean };
+  const old = readLastCiRun(WHERE, io({ memo: memoFile(memoPath) })) as ResolvedCiRun;
   assert.equal(old.version, "v0.54.2");
   assert.notEqual(old.resolvesNewest, true);
 });

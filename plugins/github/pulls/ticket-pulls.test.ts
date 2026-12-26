@@ -3,7 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { TICKET_PULLS_FIELDS, TICKET_PULLS_LIMIT, pullsNaming } from "./ticket-pulls.ts";
-import { GhFailure, type Gh } from "../gh.ts";
+import { GhFailure } from "../gh.ts";
+import type { Gh } from "../index.types.ts";
 
 const control = { name: "control", nameWithOwner: "a11ign/control" };
 const agentOrg = { name: "agent-org", nameWithOwner: "a11ign/agent-org" };
@@ -18,7 +19,7 @@ const answering = (answer: unknown): Gh => () => JSON.stringify(answer);
 
 test("A11-240: the pull requests of the repositories asked are searched by the key, in title and body, for the fields the reader needs", () => {
   const calls: string[][] = [];
-  pullsNaming("A11-240", ["a11ign/control", "a11ign/agent-org"], (args) => { calls.push(args); return "[]"; });
+  pullsNaming("A11-240", ["a11ign/control", "a11ign/agent-org"], (arguments_) => { calls.push(arguments_); return "[]"; });
   assert.deepEqual(calls, [["search", "prs", '"A11-240"', "--repo", "a11ign/control", "--repo", "a11ign/agent-org", "--match", "title,body", "--limit", String(TICKET_PULLS_LIMIT), "--json", TICKET_PULLS_FIELDS]]);
   assert.equal(TICKET_PULLS_FIELDS, "url,repository,state,body,title");
 });
@@ -39,18 +40,24 @@ test("A11-240: GitHub's loose match is narrowed to a pull request that holds the
 
 test("A11-240: no repository is nothing to ask, and asks GitHub nothing", () => {
   const calls: string[][] = [];
-  assert.deepEqual(pullsNaming("A11-240", [], (args) => { calls.push(args); return "[]"; }), []);
+  assert.deepEqual(pullsNaming("A11-240", [], (arguments_) => { calls.push(arguments_); return "[]"; }), []);
   assert.deepEqual(calls, []);
 });
 
+const namingInRepository = (gh: Gh) => pullsNaming("A11-240", ["a11ign/control"], gh);
+
+const refusing: Gh = (arguments_) => { throw new GhFailure(arguments_, { status: 1, stdout: "", stderr: "gh: Could not resolve to a Repository (HTTP 404)\n" }); };
+
 test("A11-240: a search GitHub refuses, answers in a shape this cannot read, or fills to its limit is null and never none", () => {
-  const refusing: Gh = (args) => { throw new GhFailure(args, { status: 1, stdout: "", stderr: "gh: Could not resolve to a Repository (HTTP 404)\n" }); };
-  assert.equal(pullsNaming("A11-240", ["a11ign/control"], refusing), null);
-  assert.equal(pullsNaming("A11-240", ["a11ign/control"], () => "not json"), null);
-  assert.equal(pullsNaming("A11-240", ["a11ign/control"], answering({ items: [] })), null);
-  assert.equal(pullsNaming("A11-240", ["a11ign/control"], answering([pull(1), pull(2, { state: "draft" })])), null, "a state this does not know fails the read");
-  assert.equal(pullsNaming("A11-240", ["a11ign/control"], answering([pull(1), pull(2, { repository: null })])), null, "a pull request with no repository fails the read");
+  assert.equal(namingInRepository(refusing), null);
+  assert.equal(namingInRepository(() => "not json"), null);
+  assert.equal(namingInRepository(answering({ items: [] })), null);
+  const withDraft = answering([pull(1), pull(2, { state: "draft" })]);
+  assert.equal(namingInRepository(withDraft), null, "a state this does not know fails the read");
+  const withoutRepository = answering([pull(1), pull(2, { repository: null })]);
+  assert.equal(namingInRepository(withoutRepository), null, "a pull request with no repository fails the read");
   const full = Array.from({ length: TICKET_PULLS_LIMIT }, (_, at) => pull(at + 1));
-  assert.equal(pullsNaming("A11-240", ["a11ign/control"], answering(full)), null, "a list at the limit may be cut short");
-  assert.equal(pullsNaming("A11-240", ["a11ign/control"], answering(full.slice(1)))?.length, TICKET_PULLS_LIMIT - 1, "one under the limit is a whole list");
+  assert.equal(namingInRepository(answering(full)), null, "a list at the limit may be cut short");
+  const underTheLimit = answering(full.slice(1));
+  assert.equal(namingInRepository(underTheLimit)?.length, TICKET_PULLS_LIMIT - 1, "one under the limit is a whole list");
 });

@@ -10,32 +10,27 @@
  * the whole time since it last ran is charged: the hold may have begun at any moment of it, so a hold is never read as shorter than it was.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
+import type { CallEnd, TimedWork, TimerRun, TimerStop, Timing, WaitSeams, WaitsScopeHolder } from "./tracker-wait.types.ts";
 
 /** How often the loop is looked at while a call is out, in ms. */
 const SAMPLE_MS = 20;
 /** A look at the loop later than this, in ms, saw a hold: a free loop's delays stay under it. So a hold shorter than this is never seen, and one under SAMPLE_MS more than it may not be. */
 const HOLD_LATE_MS = 20;
 
-/** How long a piece of work took, how much of it was the board's own time, and the wait on the tracker that is the rest, in ms. */
-export type Timing = Readonly<{ ms: number; ownMs: number; waitedMs: number }>;
-
-/** The clock and the timer, which a test drives. `every` calls `run` every `ms` and answers how to stop it. */
-export type WaitSeams = Readonly<{ now?: () => number; every?: (run: () => void, ms: number) => () => void }>;
-
-const unrefInterval = (run: () => void, ms: number): (() => void) => {
+const unrefInterval = (run: TimerRun, ms: number): TimerStop => {
   const timer = setInterval(run, ms);
   timer.unref();
   return () => clearInterval(timer);
 };
 
 /** The waits of one piece of work: the calls out, and of the stretch with one out, when it began, when the loop was last looked at and how long it was held. */
-class Waits {
+export class Waits {
   readonly #seams: Required<WaitSeams>;
   #out = 0;
   #from = 0;
   #last = 0;
   #heldMs = 0;
-  #stop: (() => void) | null = null;
+  #stop: TimerStop | null = null;
   #waitedMs = 0;
   #over = false;
 
@@ -44,7 +39,7 @@ class Waits {
   }
 
   /** Notes a call as out, and answers how to note it as ended. Work that is over notes nothing more: what it started and did not await is no wait of its own. */
-  call(): () => void {
+  call(): CallEnd {
     if (this.#over) return () => {};
     if (this.#stop === null) this.#openSpan();
     this.#out += 1;
@@ -67,7 +62,7 @@ class Waits {
     this.#from = this.#seams.now();
     this.#last = this.#from;
     this.#heldMs = 0;
-    this.#stop = this.#seams.every(() => this.#sample(), SAMPLE_MS);
+    this.#stop = this.#seams.schedule(() => this.#sample(), SAMPLE_MS);
   }
 
   /** Ends the stretch under way, if any: it was a wait for its length less the time the loop was held in it. */
@@ -88,7 +83,7 @@ class Waits {
 }
 
 /** Made on first use: the pages' bundle loads this module with the outside client, and a browser has no `node:async_hooks`. */
-let scope: AsyncLocalStorage<Waits> | undefined;
+const held: WaitsScopeHolder = {};
 
 /**
  * Runs `work`, and answers how long it took and how much of that was a wait on the tracker. What `work` throws is thrown on, with its timer stopped.
@@ -96,19 +91,28 @@ let scope: AsyncLocalStorage<Waits> | undefined;
  * @param work what is timed
  * @param seams the clock and the timer: the process's own unless a test drives them
  * @param seams.now the clock, in ms
- * @param seams.every the timer that looks at the loop while a call is out
+ * @param seams.schedule the timer that looks at the loop while a call is out
  */
-export async function timedApartFromTracker(work: () => Promise<unknown>, { now = () => performance.now(), every = unrefInterval }: WaitSeams = {}): Promise<Timing> {
-  const waits = new Waits({ now, every });
+export async function timedApartFromTracker(work: TimedWork, { now = () => performance.now(), schedule = unrefInterval }: WaitSeams = {}): Promise<Timing> {
+  const waits = new Waits({ now, schedule });
   const started = now();
-  await (scope ??= new AsyncLocalStorage()).run(waits, work).finally(() => waits.over());
+  await runIn(waits, work);
   const ms = now() - started;
   const { waitedMs } = waits;
   return { ms, ownMs: ms - waitedMs, waitedMs };
 }
 
+/** Runs `work` in the scope of `waits`, so the tracker calls it makes are noted there, and ends `waits` when it is over, a throw included. */
+async function runIn(waits: Waits, work: TimedWork): Promise<void> {
+  try {
+    await (held.scope ??= new AsyncLocalStorage()).run(waits, work);
+  } finally {
+    waits.over();
+  }
+}
+
 /** Notes a call to the tracker as out, in the timed work of the code running, if any, and answers how to note it as ended. */
-export const trackerCall = (): (() => void) => scope?.getStore()?.call() ?? (() => {});
+export const trackerCall = (): CallEnd => held.scope?.getStore()?.call() ?? (() => {});
 
 /** Waits for `reading`, a call to the tracker that other work began and this one joins, as a wait on the tracker of its own. */
 export async function joinedReading<T>(reading: Promise<T>): Promise<T> {

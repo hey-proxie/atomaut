@@ -1,21 +1,10 @@
-import type { BoardLoadView } from "../../../src/ticket-mode/board-load/board-load.ts";
 import { delayText, minuteText } from "../../../src/ticket-mode/board-load/words.ts";
-import type { HealthFigures } from "../../../src/ticket-mode/instance-health/health-figures.ts";
+import type { HealthFigures } from "../../../src/ticket-mode/instance-health/health-figures.types.ts";
 import { healthFlags, SERVICE_WORDS } from "../../../src/ticket-mode/instance-health/health-flags.ts";
-import type { LoopReading } from "../../../src/ticket-mode/instance-health/loop-delay.ts";
-import type { WatchdogView } from "../../../src/ticket-mode/instance-health/watchdog-record.ts";
+import type { LoopHealth, LoopLine } from "./loop-line.types.ts";
 
 /** At this p99, in ms, the line warns: the after-merge target of A11-282. */
 export const WARN_MS = 100;
-
-/** What the two `/api/health` reads gave: the instance's request thread and board loop, and the page service's own loop, each only when it was read. */
-export type LoopHealth = Readonly<{ requests?: LoopReading; board?: LoopReading; page?: LoopReading; figures?: HealthFigures; watchdog?: WatchdogView; load?: BoardLoadView }>;
-
-/**
- * The lines under the connection pill: the loop's words, whether they warn, and the tooltip; then the rolling figures (A11-363) and the board's own load (HEY-274) as `details`, one short line each, and `flags`, a sentence for each
- * figure over its limit (a loop p99 over 100 ms, call failures over 1%, a watchdog restart in the last day).
- */
-export type LoopLine = Readonly<{ text: string; warn: boolean; title: string; details: readonly string[]; flags: readonly string[] }>;
 
 const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
 
@@ -30,13 +19,13 @@ export function loopLine(health: LoopHealth): LoopLine | null {
   const shown = health.requests ?? health.board;
   if (shown === undefined) return null;
   const flags = healthFlags(health.figures, health.watchdog).map((flag) => flag.text);
-  const warn = shown.p99Ms >= WARN_MS;
-  const text = `Loop p99 ${delayText(shown.p99Ms)}${warn ? ": background work is holding the board" : ""}`;
-  const title = PARTS.flatMap(([label, part]) => {
+  const isWarn = shown.p99Ms >= WARN_MS;
+  const text = `Loop p99 ${delayText(shown.p99Ms)}${isWarn ? ": background work is holding the board" : ""}`;
+  const title = PARTS.map(([label, part]) => {
     const reading = health[part];
-    return reading === undefined ? [] : [`${label} p50 ${delayText(reading.p50Ms)} / p99 ${delayText(reading.p99Ms)} / max ${delayText(reading.maxMs)}`];
-  }).join(", ");
-  return { text, warn, title, details: [...(health.figures === undefined ? [] : figureDetails(health.figures)), ...(health.load === undefined ? [] : [minuteText(health.load)])], flags };
+    return reading === undefined ? null : `${label} p50 ${delayText(reading.p50Ms)} / p99 ${delayText(reading.p99Ms)} / max ${delayText(reading.maxMs)}`;
+  }).filter((part) => part !== null).join(", ");
+  return { text, warn: isWarn, title, details: [...(health.figures === undefined ? [] : figureDetails(health.figures)), ...(health.load === undefined ? [] : [minuteText(health.load)])], flags };
 }
 
 /**

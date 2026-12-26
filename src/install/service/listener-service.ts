@@ -1,3 +1,4 @@
+import type { PathCheck } from "./listener-service.types.ts";
 /**
  * module: what the macOS `listener` service needs that `service.ts` does not -- the node path a microphone grant keeps (HEY-71)
  *
@@ -10,11 +11,11 @@ const CELLAR_NODE = /^(.*)\/Cellar\/(node(?:@[0-9]+)?)\/[^/]+\/bin\/node$/;
 
 /**
  * The path to run `execPath` by: Homebrew's `<prefix>/opt/<formula>/bin/node` for a node in the Cellar, when that file exists, and `execPath` itself otherwise (nvm, a node.org install and a Linux node keep
- * a path that names their version, and the doctor row and the README say what that costs). PURE over `exists`.
+ * a path that names their version, and the doctor row and the README say what that costs). PURE over `isPresent`.
  */
-export function stableNode(execPath: string, exists: (path: string) => boolean): string {
+export function stableNode(execPath: string, isPresent: PathCheck): string {
   const match = CELLAR_NODE.exec(execPath);
   if (match === null) return execPath;
   const stable = `${match[1]}/opt/${match[2]}/bin/node`;
-  return exists(stable) ? stable : execPath;
+  return isPresent(stable) ? stable : execPath;
 }

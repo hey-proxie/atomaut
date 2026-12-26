@@ -3,10 +3,11 @@
  * a plugin it may not, or sets a setting its plugin does not declare.
  */
 import { CONCERN_OF_BLOCK, type ProviderBlock } from "../../plugins/concerns.ts";
-import type { Catalog } from "../../plugins/manifest.ts";
+import type { Catalog } from "../../plugins/manifest.types.ts";
 import { blockSettings, pluginNamed, pluginsOfConcern } from "../../plugins/registry.ts";
 import { enableRefusal, onlyOneSentence, quoted } from "../../plugins/rules.ts";
 import { TicketSettingsRefusal } from "../settings/settings-refusal.ts";
+import type { Named, PluginEnablement, UndeclaredKeys } from "./provider-naming.types.ts";
 
 /** The provider a block with no block of its own, and no alias, is: what a machine with no `tickets.providers` runs today. */
 export const DEFAULT_PROVIDER: Readonly<Record<ProviderBlock, string>> = {
@@ -32,9 +33,6 @@ export const concernSettingsOf = (block: ProviderBlock): readonly string[] => CO
 
 export const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** The plugin a block names, and whether it is enabled. */
-export type Named = Readonly<{ provider: string; enabled: boolean }>;
-
 /**
  * A block's plugin, refused by name unless the block is an object that names a plugin of its concern (or `none`, for a publisher or reviewer), that a refused package
  * is not, that this atomaut may enable (its contract major is read, and core is not pinned to another), and takes no setting it does not declare. Absent is
@@ -47,10 +45,10 @@ export function providerOf(block: ProviderBlock, value: unknown, catalog: Catalo
   if (value === undefined) return undefined;
   if (!isObject(value)) throw notAnObject(`tickets.providers.${block}`, block, value);
   const provider = providerNameOf(block, value, catalog);
-  const enabled = enabledOf(block, value, provider);
-  refuseEnabledPlugin({ block, provider, enabled, catalog });
+  const isEnabled = isEnabledOf(block, value, provider);
+  refuseEnabledPlugin({ block, provider, enabled: isEnabled, catalog });
   refuseUndeclaredKeys({ block, value, provider, allowed: declaredSettings(block, provider, catalog), at: `tickets.providers.${block}` });
-  return { provider, enabled };
+  return { provider, enabled: isEnabled };
 }
 
 /**
@@ -77,7 +75,7 @@ function providerNameOf(block: ProviderBlock, value: Record<string, unknown>, ca
  * @param options.enabled whether the block is enabled
  * @param options.catalog the registry the plugin is named in
  */
-function refuseEnabledPlugin({ block, provider, enabled, catalog }: { block: ProviderBlock; provider: string; enabled: boolean; catalog: Catalog }): void {
+function refuseEnabledPlugin({ block, provider, enabled, catalog }: PluginEnablement): void {
   const plugin = pluginNamed(catalog, provider);
   const refusal = enabled && plugin !== undefined ? enableRefusal(plugin) : null;
   if (refusal !== null) throw new TicketSettingsRefusal(`tickets.providers.${block}.provider`, `is refused: ${refusal}`);
@@ -111,13 +109,8 @@ function missingProvider(at: string, names: string[]): TicketSettingsRefusal {
 function unusableProvider(block: ProviderBlock, provider: unknown, catalog: Catalog): TicketSettingsRefusal {
   const at = `tickets.providers.${block}.provider`;
   const refused = catalog.refusals.find(({ plugin: refusedName }) => refusedName === provider);
-  return refused === undefined
-    ? new TicketSettingsRefusal(at, `must be one of ${quoted(choosable(block, catalog))}, not ${JSON.stringify(provider)}`)
-    : new TicketSettingsRefusal(at, `names a plugin that was refused: ${refused.why}`);
+  return new TicketSettingsRefusal(at, refused === undefined ? `must be one of ${quoted(choosable(block, catalog))}, not ${JSON.stringify(provider)}` : `names a plugin that was refused: ${refused.why}`);
 }
-
-/** Where a block's keys are checked against the plugin's declared settings: the block, its object, the plugin it names, the settings it declares, and where the block is named. */
-type UndeclaredKeys = Readonly<{ block: ProviderBlock; value: Record<string, unknown>; provider: string; allowed: string[]; at: string }>;
 
 /**
  * Refuse by name each key of the block that is neither `provider`, `enabled` nor a setting the plugin declares.
@@ -142,9 +135,9 @@ function refuseUndeclaredKeys({ block, value, provider, allowed, at }: Undeclare
  * @param value the block's object
  * @param provider the plugin the block names
  */
-function enabledOf(block: ProviderBlock, value: Record<string, unknown>, provider: string): boolean {
-  const at = `tickets.providers.${block}.enabled`;
+function isEnabledOf(block: ProviderBlock, value: Record<string, unknown>, provider: string): boolean {
   if (value.enabled === undefined) return true;
+  const at = `tickets.providers.${block}.enabled`;
   if (typeof value.enabled !== "boolean") throw new TicketSettingsRefusal(at, `must be true or false, not ${JSON.stringify(value.enabled)}`);
   const only = value.enabled ? null : onlyOneSentence(CONCERN_OF_BLOCK[block], provider);
   if (only !== null) throw new TicketSettingsRefusal(at, `is false, but ${only}: leave it enabled`);
@@ -158,8 +151,8 @@ function enabledOf(block: ProviderBlock, value: Record<string, unknown>, provide
  * @param catalog the registry the plugin is looked up in
  */
 function declaredSettings(block: ProviderBlock, provider: string, catalog: Catalog): string[] {
-  const own = provider !== "none" ? blockSettings(pluginNamed(catalog, provider) ?? { settings: {} })
-    : [...new Set(pluginsOfConcern(catalog, CONCERN_OF_BLOCK[block]).flatMap((plugin) => blockSettings(plugin)))];
+  const own = provider === "none" ? [...new Set(pluginsOfConcern(catalog, CONCERN_OF_BLOCK[block]).flatMap((plugin) => blockSettings(plugin)))]
+    : blockSettings(pluginNamed(catalog, provider) ?? { settings: {} });
   return [...own, ...concernSettingsOf(block)];
 }
 

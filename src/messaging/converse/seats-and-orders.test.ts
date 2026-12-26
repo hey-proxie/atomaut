@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { describe } from "node:test";
 import { ACKNOWLEDGEMENT, CHAIRMAN_SENDER, FALLBACK_RECIPIENT, notReached, PASSED_REFUSED, PASSED_SEAT_ABSENT, RECIPIENT, SOURCE_LINE } from "../converse.ts";
-import { converseLineOf, DEEP, delivered, fakeQueue, fillQueue, harness, IDLE_ROSTER, kitFor, chairmanUpdate, NOT_QUEUED_PREFIX, plain, PromptOrder, realQueue, ROSTER, skipReason, WITHOUT_LIAISON, CaseKit } from "./converse-fixture.test.support.ts";
+import { converseLineOf, DEEP, delivered, fakeQueue, fillQueue, harness, IDLE_ROSTER, kitFor, chairmanUpdate, NOT_QUEUED_PREFIX, plain, realQueue, ROSTER, skipReason, WITHOUT_LIAISON } from "./converse-fixture.test.support.ts";
+import type { PromptOrder, CaseKit } from "./converse-fixture.test.support.types.ts";
 
 /**
  * Orders that went with a caution, a dispatch that throws, and a button's order to an idle seat.

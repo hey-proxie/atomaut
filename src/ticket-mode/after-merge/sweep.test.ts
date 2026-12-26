@@ -2,10 +2,9 @@
 // no-token: none -- the tracker is a stub, the queue is in memory and the state directory is temporary
 import { refusingWrite } from "../missing-tickets/refusing-fixture.ts";
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { BOARD_LINES_2026_10_25 } from "./board-lines-fixture.ts";
 import { closeCheck } from "./checks.ts";
@@ -13,11 +12,12 @@ import { afterMergeChecksPath, loadChecks, saveChecks } from "./store.ts";
 import { OVERDUE_MS } from "./dispatch.ts";
 import { syncAfterMergeChecks } from "./sweep.ts";
 import { AFTER_MERGE_CHECKS_HEADING } from "./plan-section.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
-import type { CodeHost, ReviewState } from "../../plugins/contracts/code-host.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
+import type { CodeHost, ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import { TOOL_REPOSITORY, toolRelease } from "./tool-release-fixture.ts";
+import type { CommentSource, Entries, PostedComment, RunLogHolder, WorkStep } from "./sweep.test.types.ts";
+import assert from "node:assert/strict";
 
-type Entries = Queue["entries"];
 
 /**
  * A board running from `toolRoot` whose ticket `A11-605` listed one agent check, and whose run log holds merges of the commits `commits` in the tool's repository.
@@ -38,29 +38,29 @@ const mergedBoard = (toolRoot: string, commits: readonly string[]) =>
  * @param options.runLog the run log of the queue
  */
 function world(entries: Entries, { comments = true, reviews = new Map<string, ReviewState>(), toolRoot = "/tool", runLog = {} as NonNullable<Queue["runLog"]> } = {}) {
-  const stateDir = tmpDir("after-merge-sweep-");
+  const stateDirectory = temporaryDirectory("after-merge-sweep-");
   const queue = { entries, runLog };
-  const posted: { key: string; body: string }[] = [];
+  const posted: PostedComment[] = [];
   const refuse = { on: false };
   const comment = async (key: string, body: string) => {
     if (refuse.on) throw new Error("Linear is down");
     posted.push({ key, body });
   };
-  const source: { comment?: (key: string, body: string) => Promise<void> } = comments ? { comment } : {};
+  const source: CommentSource = comments ? { comment } : {};
   const codeHost: Pick<CodeHost, "readReviewState"> = { readReviewState: async (url) => reviews.get(url) ?? null };
   const clock = { at: 50_000 };
   const store = { get: () => queue as unknown as Queue, set: (next: Queue) => { Object.assign(queue, next); } };
-  const ctx = { settings: { stateDir, plan: PLAN, writer: null }, store, source, codeHost, now: () => clock.at, hook: { bin: join(toolRoot, "src", "bin.ts") } } as never;
-  const path = afterMergeChecksPath(stateDir);
+  const context = { settings: { stateDir: stateDirectory, plan: PLAN, writer: null }, store, source, codeHost, now: () => clock.at, hook: { bin: join(toolRoot, "src", "bin.ts") } } as never;
+  const path = afterMergeChecksPath(stateDirectory);
   const plan = (key: string, text: string) => {
-    const dir = join(ticketDir({ stateDir } as never, key), "paths");
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, `${key}-0001-plan-fit.md`), text);
+    const directory = join(ticketDirectory({ stateDir: stateDirectory } as never, key), "paths");
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(join(directory, `${key}-0001-plan-fit.md`), text);
   };
-  return { queue, source, posted, refuse, path, plan, clock, sweep: () => syncAfterMergeChecks(ctx), checks: () => loadChecks(path).checks };
+  return { queue, source, posted, refuse, path, plan, clock, sweep: () => syncAfterMergeChecks(context), checks: () => loadChecks(path).checks };
 }
 
-const PLAN = "-plan-[^/]*\\.md$";
+const PLAN = String.raw`-plan-[^/]*\.md$`;
 
 const merged = (key: string, lines: readonly string[]) => ({ ticket: { key, url: `https://linear.app/a11ign/issue/${key}` }, phase: "finished", finishedAt: 1_000, afterMerge: lines.map((line) => ({ line, owner: null })) });
 
@@ -210,9 +210,9 @@ test("A11-302: the sweep hands a board check nobody saw pass for 7 days to an ag
 
 test("A11-302: the sweep passes a windowed board check when its window closes clean and fails it on the first breach, citing the event, and a failure with no ticket writer stays undecided", async () => {
   const window = { spec: { kind: "run-log" as const, event: "finished" as const, match: "lost in a restart", pass: "absent" as const, windowMs: 7 * 24 * 60 * 60_000 }, from: 1_000, began: 1_000 };
-  const watched = (id: string) => ({ id, key: id.split("#")[0], url: null, line: "No run is lost in a restart for a week.", owner: null, runner: "board" as const, observe: window, evidence: "the run log", listedAt: 1_000, state: "open" as const });
+  const watched = () => ({ id: "A11-294#1", key: "A11-294", url: null, line: "No run is lost in a restart for a week.", owner: null, runner: "board" as const, observe: window, evidence: "the run log", listedAt: 1_000, state: "open" as const });
   const clean = world([] as unknown as Entries);
-  saveChecks(clean.path, { checks: { "A11-294#1": watched("A11-294#1") } });
+  saveChecks(clean.path, { checks: { "A11-294#1": watched() } });
   clean.clock.at = 1_000 + 3 * 24 * 60 * 60_000;
   await clean.sweep();
   assert.equal(clean.checks()["A11-294#1"].state, "open", "inside its window");
@@ -221,8 +221,8 @@ test("A11-302: the sweep passes a windowed board check when its window closes cl
   assert.deepEqual([clean.checks()["A11-294#1"].state, clean.checks()["A11-294#1"].closedBy], ["passed", "board"]);
   assert.equal(clean.posted.length, 1, "the pass is posted on its ticket");
   const breached = world([{ ticket: { key: "A11-310" }, phase: "running", startedAt: 5 }] as unknown as Entries);
-  (breached.queue as Queue & { runLog?: unknown }).runLog = { "A11-310": [{ kind: "finished", outcome: "needs-human", reason: "lost in a restart", at: 20_000 }] } as unknown as Queue["runLog"];
-  saveChecks(breached.path, { checks: { "A11-294#1": watched("A11-294#1") } });
+  (breached.queue as RunLogHolder).runLog = { "A11-310": [{ kind: "finished", outcome: "needs-human", reason: "lost in a restart", at: 20_000 }] } as unknown as Queue["runLog"];
+  saveChecks(breached.path, { checks: { "A11-294#1": watched() } });
   breached.clock.at = 50_000;
   await breached.sweep();
   const failed = breached.checks()["A11-294#1"];
@@ -253,12 +253,24 @@ test("HEY-272: a close on a ticket the tracker does not have is tried three time
 });
 
 /** What `work` writes to stderr, where the board's log goes, one entry a write. */
-async function stderrOf(work: () => Promise<void>): Promise<string[]> {
-  const real = process.stderr.write;
+async function stderrOf(work: WorkStep): Promise<string[]> {
   const written: string[] = [];
-  process.stderr.write = (chunk: unknown) => written.push(String(chunk)) > 0;
-  await work().finally(() => { process.stderr.write = real; });
+  await captureStderr(written, work);
   return written;
+}
+
+/** Runs `work` with what it writes to stderr kept in `written`, and the stream put back after. */
+async function captureStderr(written: string[], work: WorkStep): Promise<void> {
+  const real = process.stderr.write;
+  try {
+    process.stderr.write = (chunk: unknown) => {
+      written.push(String(chunk));
+      return true;
+    };
+    await work();
+  } finally {
+    process.stderr.write = real;
+  }
 }
 
 test("HEY-355: a check whose merge commit the running version holds is queued a verifier run, though no acceptance file names its ticket", async () => {

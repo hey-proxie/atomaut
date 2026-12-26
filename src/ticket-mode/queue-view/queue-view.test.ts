@@ -4,6 +4,7 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { request } from "node:http";
 import { gunzipSync } from "node:zlib";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { currentStepOf } from "../board-view/plan-steps.ts";
 import { unlistedPulls } from "./board-view.ts";
 import { cutListNote, footprintOf, overlapWait } from "../board-view/overlap-hold.ts";
@@ -12,23 +13,23 @@ import { reasonOf } from "../board-view/run-reason.ts";
 import { shownStatus, stackedOn, waitNote, waitsOn } from "../board-view/pull-status-and-notes.ts";
 import { learnsLine, ticketChangeLine } from "../board-view/ticket-change.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { hostShapedQueue, serveBoard, type Served } from "./queue-view-fixture.ts";
-import { listEntry, LIST_FIELDS, queueView, shownEntry, type QueueEntryView, type QueueView } from "./queue-view.ts";
+import { hostShapedQueue, serveBoard } from "./queue-view-fixture.ts";
+import { listEntry, LIST_FIELDS, queueView, shownEntry, type QueueView } from "./queue-view.ts";
+import type { HoldsPathsEntry, PackedOptions, QueueEntryView, ReadResult } from "./queue-view.types.ts";
 
 /**
  * What a client sends the instance: the key and the host the instance answers to, as the page's service does, and `Accept-Encoding: gzip` unless `packed` is false.
  *
- * @param served the instance the board serves, with its socket, host and key
  * @param path the request path, such as `/api/queue`
  * @param options how the client asks for the answer
  * @param options.packed whether the client takes gzip, true unless the test says it does not
  */
-function read(served: Served, path: string, { packed = true }: { packed?: boolean } = {}) {
-  return new Promise<{ status: number; encoding: string | undefined; wireBytes: number; body: string }>((done, fail) => {
+function read(path: string, { packed = true }: PackedOptions = {}) {
+  return new Promise<ReadResult>((done, fail) => {
     const headers = { host: served.host, "x-ticket-token": served.key, ...(packed ? { "accept-encoding": "gzip" } : {}) };
     request({ socketPath: served.socket, path, headers }, (response) => {
       const chunks: Buffer[] = [];
-      response.on("data", (chunk: Buffer) => chunks.push(chunk));
+      response.on("data", (chunk: Buffer) => { chunks.push(chunk); });
       response.on("end", () => {
         const wire = Buffer.concat(chunks);
         done({ status: response.statusCode ?? 0, encoding: response.headers["content-encoding"], wireBytes: wire.length, body: (response.headers["content-encoding"] === "gzip" ? gunzipSync(wire) : wire).toString("utf8") });
@@ -42,38 +43,41 @@ const served = await serveBoard({ queue });
 const fullView = JSON.stringify({ ...queue, entries: queue.entries.map(shownEntry) });
 
 test("A11-270: the queue read is the runs' list fields, a third of the full queue or less, and under 200 KB on the wire", async () => {
-  const answer = await read(served, "/api/queue");
+  const answer = await read("/api/queue");
   assert.equal(answer.status, 200);
   assert.equal(answer.encoding, "gzip", "the instance packs an answer this size for a client that takes gzip");
   assert.ok(answer.wireBytes < 200 * 1024, `the read is ${answer.wireBytes} bytes on the wire`);
   assert.ok(answer.body.length < fullView.length / 3, `the list is ${answer.body.length} bytes of JSON, the full queue ${fullView.length}`);
-  const plain = await read(served, "/api/queue", { packed: false });
+  const plain = await read("/api/queue", { packed: false });
   assert.equal(plain.encoding, undefined, "a client that does not take gzip is sent the text as it was");
   assert.equal(plain.body, answer.body, "and the same text");
 });
 
 test("A11-270: a run in the list has its ticket's key, title and address and no log; its description and the rest are in its full read", async () => {
-  const view = JSON.parse((await read(served, "/api/queue")).body) as QueueView;
+  const listed = await read("/api/queue");
+  const view = JSON.parse(listed.body) as QueueView;
   assert.equal(view.entries.length, queue.entries.length, "every run is listed");
   assert.equal("runLog" in view, false);
   assert.deepEqual(view.openedPullLog, Object.fromEntries(Object.entries(queue.runLog ?? {}).flatMap(([key, events]) => { const opened = events.filter(({ kind }) => kind === "pr-opened"); return opened.length === 0 ? [] : [[key, opened]]; })), "the log is sent as far as the Runs page reads it: the events that opened a pull request");
   assert.ok(Object.keys(view.openedPullLog).length > 0 && Object.values(view.openedPullLog).every((events) => events.every(({ kind }) => kind === "pr-opened")));
   const first = view.entries[0];
-  assert.deepEqual(Object.keys(first.ticket).sort(), ["branch", "key", "title", "url"]);
+  assert.deepEqual(Object.keys(first.ticket).toSorted(compareCodeUnits), ["branch", "key", "title", "url"]);
   for (const entry of view.entries) for (const field of Object.keys(entry)) assert.ok(([...LIST_FIELDS, "ci"] as string[]).includes(field), `${entry.ticket.key} sends ${field}`);
   assert.equal(view.entries.some((entry) => "feedback" in entry || "plannedSteps" in entry || "session" in entry), false, "what only a run's own page draws is not listed");
 });
 
 test("A11-270: a run's full read is its whole entry with its log, a ticket the queue holds no run of is a 404, and a write to the path is no route", async () => {
   const key = queue.entries[3].ticket.key;
-  const answer = await read(served, `/api/queue/${key}`);
+  const answer = await read(`/api/queue/${key}`);
   assert.equal(answer.status, 200);
   const full = JSON.parse(answer.body) as QueueEntryView;
-  assert.deepEqual(full.entry, JSON.parse(JSON.stringify(shownEntry(queue.entries[3]))), "the entry is the one the queue holds, without the copies of its ticket the board keeps to tell a change by");
+  assert.deepEqual(full.entry, structuredClone(shownEntry(queue.entries[3])), "the entry is the one the queue holds, without the copies of its ticket the board keeps to tell a change by");
   assert.equal(full.entry.ticket.description, queue.entries[3].ticket.description);
   assert.deepEqual(full.runLog, queue.runLog?.[key]);
-  assert.equal((await read(served, "/api/queue/A11-99999")).status, 404);
-  assert.equal((await read(served, "/api/queue/A11-1%2Fextra")).status, 404, "an encoded slash is no key");
+  const missing = await read("/api/queue/A11-99999");
+  assert.equal(missing.status, 404);
+  const extra = await read("/api/queue/A11-1%2Fextra");
+  assert.equal(extra.status, 404, "an encoded slash is no key");
 });
 
 test("HEY-15: a run's merge note is sent in the list, so its card reads Needs you with the note, as the board means it to", () => {
@@ -119,13 +123,13 @@ test("A11-270: what a queued run learns from is sent for a queued run alone, and
  * @param entry.phase where the run is: queued, running or finished
  * @param entry.trackerState the state of the run's ticket in the tracker
  */
-const holdsPaths = (entry: { phase: string; trackerState?: string }): boolean => entry.phase !== "finished" || entry.trackerState !== "completed";
+const isHoldingPaths = (entry: HoldsPathsEntry): boolean => entry.phase !== "finished" || entry.trackerState !== "completed";
 
 test("A11-270: the rows the pages word are the same from the list as from the full queue", () => {
   const view = queueView({ store: { get: () => queue }, pool: {}, update: () => ({ version: null, note: null, next: null }), settings: { ciBudgetMinutes: 0, stateDir: served.dir } } as unknown as Parameters<typeof queueView>[0]);
   const wordings = (entries: readonly Parameters<typeof shownStatus>[0][]) => entries.map((entry) => ({
     status: shownStatus(entry, undefined, entries), waits: waitsOn(entry, entries), stacked: stackedOn(entry, entries), wait: waitNote(entry, entries), overlap: overlapWait(entry, entries), cut: cutListNote(entry, entries),
-    footprint: holdsPaths(entry) ? footprintOf(entry) : null, reason: reasonOf(entry, queue.entries[0].queuedAt + 1e9).line, learns: learnsLine(entry), change: ticketChangeLine(entry), readopted: readoptNote(entry), step: currentStepOf(entry),
+    footprint: isHoldingPaths(entry) ? footprintOf(entry) : null, reason: reasonOf(entry, queue.entries[0].queuedAt + 1e9).line, learns: learnsLine(entry), change: ticketChangeLine(entry), readopted: readoptNote(entry), step: currentStepOf(entry),
   }));
   const fromList = wordings(view.entries);
   assert.deepEqual(fromList, wordings(queue.entries.map(shownEntry)));

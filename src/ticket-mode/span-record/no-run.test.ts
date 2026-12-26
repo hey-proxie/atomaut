@@ -33,8 +33,10 @@ for (const [form, queued, words] of FORMS) {
 
 test("HEY-48: a ticket with a run on the board, of any phase, opens no span", () => {
   const closing = waiter({ blockersDeclared: closes });
-  assert.deepEqual(noRunHolders({ queue: queueOf(closing, entry("A11-253", { phase: "finished" })) }), []);
-  assert.deepEqual(noRunHolders({ queue: queueOf(closing, entry("A11-253", { phase: "running" })) }), []);
+  const finished = entry("A11-253", { phase: "finished" });
+  const running = entry("A11-253", { phase: "running" });
+  assert.deepEqual(noRunHolders({ queue: queueOf(closing, finished) }), []);
+  assert.deepEqual(noRunHolders({ queue: queueOf(closing, running) }), []);
 });
 
 test("HEY-48: one ticket holding back two runs is one span, and names both", () => {
@@ -43,5 +45,6 @@ test("HEY-48: one ticket holding back two runs is one span, and names both", () 
 });
 
 test("HEY-48: a run that waits on another run's files is not a ticket with no run", () => {
-  assert.deepEqual(noRunHolders({ queue: queueOf(entry("A11-254")) }), []);
+  const waitingRun = entry("A11-254");
+  assert.deepEqual(noRunHolders({ queue: queueOf(waitingRun) }), []);
 });

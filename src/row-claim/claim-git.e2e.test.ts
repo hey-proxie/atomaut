@@ -10,25 +10,25 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { memoryClaimGit } from "./claim-git-memory.test.support.ts";
+import type { Git, GitFailure } from "./claim-git.e2e.types.ts";
 
-const SCRATCH = realpathSync(mkdtempSync(join(tmpdir(), "claim-git-contract-")));
+const TEMP = tmpdir();
+const SCRATCH = realpathSync(mkdtempSync(join(TEMP, "claim-git-contract-")));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 
-type Git = (cwd: string, ...args: string[]) => string;
+const real: Git = (cwd, ...commandArguments) => execFileSync("git", commandArguments, { cwd, encoding: "utf8", env: sandboxGitEnvironment(), stdio: ["ignore", "pipe", "pipe"] });
 
-const real: Git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] });
-
-function realClone(dir: string): void {
-  const origin = `${dir}-origin.git`;
+function realClone(directory: string): void {
+  const origin = `${directory}-origin.git`;
   real(SCRATCH, "init", "--quiet", "--bare", "--initial-branch=main", origin);
-  real(SCRATCH, "clone", "--quiet", origin, dir);
-  for (const [key, value] of [["user.name", "t"], ["user.email", "t@t"]]) real(dir, "config", key!, value!);
-  writeFileSync(join(dir, "f.txt"), "one\n");
-  real(dir, "add", "f.txt");
-  real(dir, "commit", "--quiet", "-m", "one");
-  real(dir, "push", "--quiet", "origin", "main");
+  real(SCRATCH, "clone", "--quiet", origin, directory);
+  for (const [key, value] of [["user.name", "t"], ["user.email", "t@t"]]) real(directory, "config", key!, value!);
+  writeFileSync(join(directory, "f.txt"), "one\n");
+  real(directory, "add", "f.txt");
+  real(directory, "commit", "--quiet", "-m", "one");
+  real(directory, "push", "--quiet", "origin", "main");
 }
 
 /** A step is asked in the clone (`.`) or in the tree the steps make (`tree`). The last ones are the headless pilot's: `-B` over a branch that is there, a forced removal and the prune after it. */
@@ -67,42 +67,45 @@ const STEPS: [where: "." | "tree", ...args: string[]][] = [
   [".", "worktree", "list", "--porcelain"],
 ];
 
-/** `worktree add` and `branch -D` talk to a person, and nothing of a claim reads what they say: of `args` like these only success is compared. */
-const TALKS_TO_A_PERSON = (args: string[]) => (args[0] === "worktree" && args[1] === "add") || args[1] === "-D";
+/**
+ * `worktree add` and `branch -D` talk to a person, and nothing of a claim reads what they say: of `commandArguments` like these only success is compared.
+ * @param commandArguments the command's arguments
+ */
+const doesTalkToAPerson = (commandArguments: string[]) => (commandArguments[0] === "worktree" && commandArguments[1] === "add") || commandArguments[1] === "-D";
 
 /**
  * What the steps answer: the output, or the exit status, with the parts that differ between two repositories (object names and the root) named apart.
  * @param git the git that is asked
- * @param dir the clone
+ * @param directory the clone
  */
-function answersOf(git: Git, dir: string): string[] {
+function answersOf(git: Git, directory: string): string[] {
   const names = new Map<string, string>();
   const named = (sha: string) => names.get(sha) ?? names.set(sha, `commit-${names.size}`).get(sha)!;
-  return STEPS.map(([where, ...args]) => {
-    const said = asked(git, where === "." ? dir : join(dir, "..", "tree"), args);
-    return said.replaceAll(join(dir, ".."), "<root>").replace(/\b[0-9a-f]{40}\b/g, named);
+  return STEPS.map(([where, ...commandArguments]) => {
+    const said = asked(git, where === "." ? directory : join(directory, "..", "tree"), commandArguments);
+    return said.replaceAll(join(directory, ".."), "<root>").replaceAll(/\b[0-9a-f]{40}\b/g, named);
   });
 }
 
-function asked(git: Git, cwd: string, args: string[]): string {
+function asked(git: Git, cwd: string, commandArguments: string[]): string {
   try {
-    const out = git(cwd, ...args).trim();
-    return TALKS_TO_A_PERSON(args) ? "" : out;
+    const out = git(cwd, ...commandArguments).trim();
+    return doesTalkToAPerson(commandArguments) ? "" : out;
   } catch (error) {
-    return `exit ${(error as { status?: number }).status}`;
+    return `exit ${(error as GitFailure).status}`;
   }
 }
 
 test("the in-memory git answers every command of a claim as git does", () => {
-  const realDir = join(SCRATCH, "real", "checkout");
-  const memoryDir = join(SCRATCH, "memory", "checkout");
+  const realDirectory = join(SCRATCH, "real", "checkout");
+  const memoryDirectory = join(SCRATCH, "memory", "checkout");
   mkdirSync(join(SCRATCH, "real"));
-  realClone(realDir);
+  realClone(realDirectory);
   const memory = memoryClaimGit();
-  memory.clone(memoryDir, { "f.txt": "one\n" });
+  memory.clone(memoryDirectory, { "f.txt": "one\n" });
 
-  const want = answersOf(real, realDir);
-  const got = answersOf(memory.git, memoryDir);
+  const want = answersOf(real, realDirectory);
+  const got = answersOf(memory.git, memoryDirectory);
   for (const [index, step] of STEPS.entries()) assert.equal(got[index], want[index], step.join(" "));
 });
 

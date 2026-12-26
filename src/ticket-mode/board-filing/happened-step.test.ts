@@ -8,9 +8,10 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { RunEvent } from "../queue/run-log.ts";
-import { happenedWords, type StepReads } from "./happened-step.ts";
+import { happenedWords } from "./happened-step.ts";
+import type { StepReads } from "./happened-step.types.ts";
 
 const PULL = "https://github.com/hey-proxie/atomaut/pull/2561";
 const OTHER_PULL = "https://github.com/hey-proxie/plugin/pull/2561";
@@ -23,7 +24,7 @@ const readsOf = (over: Partial<StepReads> = {}, holding: readonly string[] = ["H
 };
 /** A release of hey-proxie/atomaut that holds the changes of the tickets `keys`. */
 function releaseWith(keys: readonly string[]): string {
-  const root = tmpDir("release-");
+  const root = temporaryDirectory("release-");
   mkdirSync(join(root, ".acceptance"));
   writeFileSync(join(root, "package.json"), JSON.stringify({ repository: { url: "git+https://github.com/hey-proxie/atomaut.git" } }));
   for (const key of keys) writeFileSync(join(root, ".acceptance", `${key.toLowerCase()}-a-change.md`), "");

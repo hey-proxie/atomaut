@@ -57,6 +57,7 @@ import { REPO as TRACKER_REPO } from "../../project/project-identity.ts";
 
 
 import { BRANCH, GONE_LISTING, MIN, NOW, N_MIN, WORKTREE, ago, claim, claimNothing, firstTickOf, iso, nudgeDelivered, released, said, tickWith } from "./claim-stalled-fixture.ts";
+import type { ClaimTargets, NudgedMemory } from "./nothing-claim.types.ts";
 
 
 
@@ -65,6 +66,8 @@ import { BRANCH, GONE_LISTING, MIN, NOW, N_MIN, WORKTREE, ago, claim, claimNothi
 
 
 afterEach(() => forgetActivation());
+
+const noGh = (command: string): string => { throw new Error(`a claim reached \`${command}\` through its run: GitHub is the code host's`); };
 
 test("#3407 (1) a nothing-claim round-trips through the REAL writer as a CLAIM with a null branch and worktree; a release is still `null`", () => {
   const record = claimRecordOf([claimNothing(300)]);
@@ -75,22 +78,23 @@ test("#3407 (1) a nothing-claim round-trips through the REAL writer as a CLAIM w
 });
 
 test("#3407 (1) `claimRow` with no branch and no worktree POSTS the nothing-claim, and a claim naming a branch posts the one it always did", () => {
-  const post = (opts: { branch?: string; worktree?: string }) => {
+
+  const post = (options: ClaimTargets) => {
     const host = createFakeCodeHost();
     host.rowsWorld.repo = TRACKER_REPO;
     const row = fakeRow(host.rowsWorld, 3407, { title: "A row", labels: ["ready"], onBoard: true,
       body: "## Region\n\nNo file declared here.\n\n## Acceptance\n\n```bash\ntrue\n```\n\n## Open-check\n\nTRUE ALREADY\n" });
     host.rowsWorld.rows.set(3407, row);
     substituteCodeHost(host);
-    const noGh = (cmd: string): string => { throw new Error(`a claim reached \`${cmd}\` through its run: GitHub is the code host's`); };
-    const got = claimRow(3407, "worker-3407", { run: noGh as never, moveStatus: () => ({ moved: true }), instance: { spare: false, rows: [] }, ...opts });
+    const got = claimRow(3407, "worker-3407", { run: noGh as never, moveStatus: () => ({ moved: true }), instance: { spare: false, rows: [] }, ...options });
     assert.equal(got.claimed, true);
     return row.comments.map((comment) => comment.body).filter((body) => body.includes(CLAIM_RECORD_MARKER));
   };
   const [none] = post({});
   assert.match(none, /claimed by `worker-3407`/);
   assert.match(none, /^Claimed-nothing: .+$/m);
-  assert.equal(claimRecordOf([{ body: none, createdAt: iso(ago(5)) }])?.nothing, true, "what the writer posts, the reader reads as a nothing-claim");
+  const recorded = claimRecordOf([{ body: none, createdAt: iso(ago(5)) }]);
+  assert.equal(recorded?.nothing, true, "what the writer posts, the reader reads as a nothing-claim");
   const [named] = post({ branch: BRANCH, worktree: WORKTREE });
   assert.doesNotMatch(named, /Claimed-nothing/);
   assert.match(named, new RegExp(`^Claimed-branch: ${BRANCH}$`, "m"));
@@ -111,7 +115,7 @@ test("#3407 (3) an evaluated nothing-claim past the interval gets the NUDGE and 
   assert.equal(first.orders.length, 1);
   assert.equal(first.orders[0].cause, "claim-stalled");
   assert.equal(first.orders[0].release, undefined, "the first reading is the nudge");
-  const nudgedAt = (memory["2407"] as { nudgedAt: number }).nudgedAt;
+  const nudgedAt = (memory["2407"] as NudgedMemory).nudgedAt;
   const delivered = nudgeDelivered(nudgedAt, NOW + 5 * MIN);
   function assertNudgeStaysUnreleased(minutes: number, ledger: string) {
     const later = tickWith({ commit: null }, comments, { memory: { ...memory }, now: NOW + minutes * MIN, ledger });
@@ -123,7 +127,7 @@ test("#3407 (3) an evaluated nothing-claim past the interval gets the NUDGE and 
     assertNudgeStaysUnreleased(minutes, ledger);
   }
   const branchMemory = tickWith({ commit: null }, [claim(N_MIN * 3)]).memory;
-  const branchNudgedAt = (branchMemory["2407"] as { nudgedAt: number }).nudgedAt;
+  const branchNudgedAt = (branchMemory["2407"] as NudgedMemory).nudgedAt;
   const branchRelease = tickWith({ commit: null }, [claim(N_MIN * 3)], { memory: { ...branchMemory }, now: NOW + (5 + N_MIN) * MIN,
     ledger: nudgeDelivered(branchNudgedAt, NOW + 5 * MIN) });
   assert.equal(branchRelease.orders[0]?.release?.why, "stalled", "CONTROL: a claim naming a branch releases on exactly this clock");

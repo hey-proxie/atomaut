@@ -4,15 +4,16 @@ import assert from "node:assert/strict";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
-import type { KeyRow, KeysRead } from "../ticket-mode/settings-view/settings-key-route.ts";
+import type { KeyRow, KeysRead } from "../ticket-mode/settings-view/settings-key-route.types.ts";
 import { settingsKeyRoute } from "../ticket-mode/settings-view/settings-key-route.ts";
 import type { TicketSource } from "../ticket-mode/ticket-source/source.ts";
 import { decisionsOf } from "../ticket-mode/decisions/ticket-decisions.ts";
 import { CONCISE_BYTES } from "./cap.ts";
 import { BOARD_START, configTools } from "./config-tools.ts";
-import { fakeBoard, type Routes } from "./fake-board.test.support.ts";
+import { fakeBoard } from "./fake-board.test.support.ts";
+import type { Routes } from "./fake-board.test.support.types.ts";
 
 const LABEL = "tickets.providers.tracker.ticketLabel";
 const row = (over: Partial<KeyRow> & Pick<KeyRow, "key">): KeyRow =>
@@ -20,13 +21,13 @@ const row = (over: Partial<KeyRow> & Pick<KeyRow, "key">): KeyRow =>
 
 /**
  * `config` over a board whose keys route answers `read` for any path, and the calls it was sent.
- * @param args the arguments given to `config`
+ * @param toolArguments the arguments given to `config`
  * @param read the keys route's answer
  */
-async function readWith(args: Record<string, unknown>, read: KeysRead) {
-  const board = fakeBoard({ [`GET /api/settings/keys${args.path === undefined ? "" : `?path=${encodeURIComponent(String(args.path))}`}`]: read as unknown as Routes[string] });
+async function readWith(toolArguments: Record<string, unknown>, read: KeysRead) {
+  const board = fakeBoard({ [`GET /api/settings/keys${toolArguments.path === undefined ? "" : `?path=${encodeURIComponent(String(toolArguments.path))}`}`]: read as unknown as Routes[string] });
   const [tool] = configTools({ board });
-  return { ...(await tool.call(args)), calls: board.calls };
+  return { ...(await tool.call(toolArguments)), calls: board.calls };
 }
 
 test("answers the masked row: a key path reads as set and masked, as the route answered it, one line per row", async () => {
@@ -52,18 +53,19 @@ test("a path that names nothing says so, with the keys that start alike; detail 
   const { text } = await readWith({ path: "tickets.nope" }, { path: "tickets.nope", near: ["tickets.drafts", "tickets.max"], rows: [] });
   assert.equal(text, "no setting at tickets.nope; keys that start alike: tickets.drafts, tickets.max");
   const read: KeysRead = { path: LABEL, near: [], rows: [row({ key: LABEL })] };
-  assert.deepEqual(JSON.parse((await readWith({ path: LABEL, detail: true }, read)).text), read);
+  const answer = await readWith({ path: LABEL, detail: true }, read);
+  assert.deepEqual(JSON.parse(answer.text), read);
 });
 
 /** `config` over the board's own set route, served as it is over a host file in a folder and the fake tracker holding A11-504. */
 function overSetRoute() {
-  const dir = tmpDir("config-tools-");
-  const hostPath = join(dir, "host.json");
-  writeFileSync(hostPath, `${JSON.stringify({ clones: { "agent-org": "/r/agent-org" }, stateDir: join(dir, "state"), tickets: { port: 4747, uiPort: 4748, providers: { tracker: { provider: "linear" } } } }, null, 2)}\n`, { mode: 0o600 });
+  const directory = temporaryDirectory("config-tools-");
+  const hostPath = join(directory, "host.json");
+  writeFileSync(hostPath, `${JSON.stringify({ clones: { "agent-org": "/r/agent-org" }, stateDir: join(directory, "state"), tickets: { port: 4747, uiPort: 4748, providers: { tracker: { provider: "linear" } } } }, null, 2)}\n`, { mode: 0o600 });
   chmodSync(hostPath, 0o600);
   const tracker = createFakeTracker([fakeTicket("A11-504", { team: "A11" })]);
-  const deps = { hostPath, exists: existsSync, decision: { source: tracker as TicketSource, now: () => new Date(2026, 11, 5).getTime() }, view: async () => { throw new Error("not read"); } };
-  const board = fakeBoard({ "POST /api/settings/set": async (body) => (await settingsKeyRoute(deps, { method: "POST", path: "/api/settings/set", body, query: new URLSearchParams() }))! });
+  const dependencies = { hostPath, exists: existsSync, decision: { source: tracker as TicketSource, now: () => new Date(2026, 11, 5).getTime() }, view: async () => { throw new Error("not read"); } };
+  const board = fakeBoard({ "POST /api/settings/set": async (body) => (await settingsKeyRoute(dependencies, { method: "POST", path: "/api/settings/set", body, query: new URLSearchParams() }))! });
   const [tool] = configTools({ board });
   return { hostPath, tracker, tool, board };
 }
@@ -105,13 +107,19 @@ test("a set needs a path and a ticket, refused before the board is called", asyn
   assert.deepEqual(board.calls, []);
 });
 
+const textOfSetWith = async (routes: Routes, call: Record<string, unknown>): Promise<string> => {
+  const [tool] = configTools({ board: fakeBoard(routes) });
+  const answer = await tool.call(call);
+  return answer.text;
+};
+
 test("a set names each list of runs on its own line, in the preview and in the written answer", async () => {
   const set = { key: LABEL, old: "not set", new: "x", changed: true, applies: "now", inForce: "in force now.", dangerous: null, ticket: "A11-504",
     runsWithoutIt: [{ run: "HEY-1", version: "v0.467.5" }, { run: "HEY-2", version: "v0.464.0" }], runsNotRead: [{ run: "HEY-3", version: "v0.459.5" }] };
   const lines = ["not known to the version of these live runs: HEY-1 (v0.467.5), HEY-2 (v0.464.0). A version from before unknown settings were ignored may refuse the whole host file in the run's ticket:* and pr:* commands",
     "could not tell whether these live runs know it: HEY-3 (v0.459.5)"].join("\n");
   for (const written of [false, true]) {
-    const [tool] = configTools({ board: fakeBoard({ "POST /api/settings/set": { ...set, written } as unknown as Routes[string] }) });
-    assert.ok((await tool.call({ path: LABEL, set: "x", ticket: "A11-504", confirm: written })).text.includes(lines), `written: ${written}`);
+    const text = await textOfSetWith({ "POST /api/settings/set": { ...set, written } as unknown as Routes[string] }, { path: LABEL, set: "x", ticket: "A11-504", confirm: written });
+    assert.ok(text.includes(lines), `written: ${written}`);
   }
 });

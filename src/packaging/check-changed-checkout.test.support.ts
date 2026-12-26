@@ -4,13 +4,10 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { MemoryRepository } from "../lib/memory-repository.test.support.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { changedSince, mergeBaseOf, planChecksIn, readTree, type CheckPlan } from "../../scripts/check-plan.ts";
-import type { PlanGit } from "../../scripts/plan-git.ts";
 import { memoryPlanGit } from "./plan-git-memory.test.support.ts";
-
-export type Tree = Record<string, string>;
-export type Checkout = { root: string; git: PlanGit };
+import type { Checkout, Tree } from "./check-changed-checkout.test.support.types.ts";
 
 /** A repository in memory holding `files` on `main`, with a `feature` branch checked out. */
 export function repository(files: Tree): Checkout {
@@ -23,7 +20,7 @@ export function repository(files: Tree): Checkout {
 
 /** Write `files` under a new temporary directory and return it. */
 export function writeTree(files: Tree): string {
-  const root = tmpDir("check-changed-tree-");
+  const root = temporaryDirectory("check-changed-tree-");
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), text);
@@ -33,6 +30,6 @@ export function writeTree(files: Tree): string {
 
 /** The plan for the change since `main` in the checkout at `root`, asking `git`. */
 export function planSinceMain({ root, git }: Checkout): CheckPlan {
-  const base = mergeBaseOf(root, "main", { git });
+  const base = mergeBaseOf(root, { base: "main", git });
   return planChecksIn(readTree(root, git), base, changedSince(root, base, git));
 }

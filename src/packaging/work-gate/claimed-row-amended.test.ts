@@ -10,6 +10,7 @@ import { readClaimedRowComments } from "../../work-gate/reads.ts";
 import { CAUSES, START_CAUSES, JUDGMENT_CAUSES } from "../../failures/cause-declaration.ts";
 import { claimedRowAmendedOrders, constraintsAfterClaim, amendmentsOn, CONSTRAINT_COMMENT_MARKER, CONSTRAINT_BODY_PREFIX } from "../../work-gate/causes/rows-amended.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
+import type { ClaimedRowComment } from "./claimed-row-amended.types.ts";
 import { readLedger, WAKE_TTL_MS } from "../../wake/session-endings.ts";
 import { JUDGMENT_TTL_MS } from "../../wake/seat-reset.ts";
 import { workGateSource } from "../../lib/work-gate-source.ts";
@@ -33,7 +34,7 @@ const BUILD_REPORT = { id: "IC_build", body: "Built as draft #2105. The Acceptan
  * @param n the row's issue number
  * @param comments the comments the page returns for it
  */
-const withComments = (n: number, comments: { id: string; body: string }[]) => [{ number: n, comments }];
+const withComments = (n: number, comments: ClaimedRowComment[]) => [{ number: n, comments }];
 
 test("#2110: a `## CONSTRAINT` comment posted after the claim wakes the SESSION THAT HOLDS THE ROW", () => {
   const [order] = claimedRowAmendedOrders([heldRow(2099, "worker-capture")],
@@ -86,9 +87,11 @@ test("#2110: a `Constraint:` line in the ROW BODY is the other declared spelling
     "the `Acceptance:`/`Closes:`/`Not-before:` family's shape -- a declared, parsed body field");
 });
 
+/** The dedupe key the amendment order gets for a holder whose row body carries `line`. */
+const keyFor = (line: string) => claimedRowAmendedOrders(
+  [heldRow(1234, "orchestrator", { body: `${line}\n` })], withComments(1234, [CLAIM_RECORD]))[0]?.causeKey;
+
 test("#2110: a REPLACED body constraint is a new question, because the key is the LINE and not its presence", () => {
-  const keyFor = (line: string) => claimedRowAmendedOrders(
-    [heldRow(1234, "orchestrator", { body: `${line}\n` })], withComments(1234, [CLAIM_RECORD]))[0]?.causeKey;
   const first = keyFor("Constraint: no new unconditional read.");
   const second = keyFor("Constraint: no new unconditional read, and no per-row call.");
   assert.ok(first && second, "both must produce an order at all, or this compares two silences");
@@ -221,8 +224,8 @@ test("#2110: a caller that could not read the comments still sees the body and e
 
 test("#2110: the claimed-row read is ONE call, filtered server-side, and refuses to `null`", () => {
   const calls: string[][] = [];
-  const rows = readClaimedRowComments((args: string[]) => {
-    calls.push(args);
+  const rows = readClaimedRowComments((commandArguments: string[]) => {
+    calls.push(commandArguments);
     return connectionOf([{ number: 2099, comments: [CLAIM_RECORD] }]);
   });
   assert.equal(calls.length, 1, "one call for the whole claimed population -- never one per row");
@@ -239,7 +242,7 @@ test("#2110: main pays for it only when something is actually claimed", () => {
   const gate = workGateSource();
   assert.equal(gate.match(/(?<!`)readClaimedRowComments\(run\)/g)?.length, 1,
     "exactly one call site, and it is inside the condition below -- a second is a second price");
-  assert.match(gate, /const held = openRows\.some\(\(r\) => labelsOf\(r\)\.includes\(CLAIM_LABEL\)\);\s*\n\s*return held \? readClaimedRowComments\(run\) : null;/,
+  assert.match(gate, /const isHeld = openRows\.some\(\(r\) => labelsOf\(r\)\.includes\(CLAIM_LABEL\)\);\s*\n\s*return isHeld \? readClaimedRowComments\(run\) : null;/,
     "the condition is answered from rows already in hand, so asking it costs no call of its own");
   assert.equal(GH_READS.unconditional.length, 14,
     "#2110 adds no UNCONDITIONAL read -- the comment page is conditional on a claim existing");

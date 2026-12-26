@@ -1,19 +1,25 @@
+import type { RowRef } from "../ticket-mode/seat-prompt/delivered-text.types.ts";
+import type { LiveAgent, RefusalOutcome, SeatLabel } from "./index.types.ts";
+import type { PilotOrder } from "./pull-request-spawn-orders.types.ts";
+import type { OptionalCauseOrder, PromptedSession, RegisterOptions, RegistryPath, ReviewCheckout, ReviewerDependencies, ReviewerOrder, ReviewerPaths, ReviewerRefusalOrder, ReviewerTarget, TokenRefreshFailureInput, TokenRefreshOptions, TrustedPrompt, TrustedSession } from "./reviewer-tokens-and-checkouts.types.ts";
 import { writeFileSync, existsSync } from "node:fs";
 import { dirname } from "node:path";
-import type { Depth } from "../review/review-depth.ts";
 import { readReviewerRegistry } from "../work-gate/causes/org-health-reviewer-auth.ts";
 import { reviewerInstance, subjectMention } from "../review/review-attribution.ts";
-import { INSIDE, OUTSIDE, type ReviewTrust } from "../review/review-trust.ts";
+import { INSIDE, OUTSIDE } from "../review/review-trust.ts";
 import { route } from "./exit-and-limits.ts";
-import { type ReviewerEntry, spawnableReviewer, REVIEWER_REGISTRY_FILE } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
+import { spawnableReviewer, REVIEWER_REGISTRY_FILE } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
 import { reviewCheckoutPath, reviewedRepositoryOf } from "../ticket-mode/reviewer-gate/reviewer-environment.ts";
-import { type CheckoutDeps, reviewRepoRootOf } from "../ticket-mode/reviewer-gate/review-checkout.ts";
+import { reviewRepositoryRootOf } from "../ticket-mode/reviewer-gate/review-checkout.ts";
 import { prepareReviewCheckout, spawnReviewer } from "../reviewer/reviewer-gate-sync.ts";
 import { OUTSIDE_CHECKOUT_NOTE } from "../ticket-mode/reviewer-gate/reviewer-start-steps.ts";
+import type { ReviewerEntry } from "../ticket-mode/reviewer-gate/reviewer-invocation.types.ts";
 export { reviewerTokenMinter, ensureReviewerToken, removeReviewCheckout, prepareReviewCheckout, repointedForReviewer, linkKeyedDependencies, spawnReviewer, defaultGit } from "../reviewer/reviewer-gate-sync.ts";
-export { REPO_ROOT, type CheckoutDeps, reviewCloneOf } from "../ticket-mode/reviewer-gate/review-checkout.ts";
+export { REPO_ROOT, reviewCloneOf } from "../ticket-mode/reviewer-gate/review-checkout.ts";
 export { linkReviewDependencies } from "../ticket-mode/reviewer-gate/review-links.ts";
 export { spawnableReviewer, hasNoAgent, isReviewerOrder, REVIEWER_DEAD_AFTER_TICKS } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
+export type { CheckoutDependencies as CheckoutDeps } from "../ticket-mode/reviewer-gate/review-checkout.types.ts";
+
 
 /**
  * Every live INSIDE reviewer that has a checkout gets its token kept past the margin
@@ -28,8 +34,8 @@ export { spawnableReviewer, hasNoAgent, isReviewerOrder, REVIEWER_DEAD_AFTER_TIC
  * @returns one line per failed refresh, labelled, for the caller to say; empty when every token is good.
  */
 export function refreshLiveReviewerTokens(
-  agents: { label: string; }[], registry: Record<string, ReviewerEntry>,
-  { mint, seams: { tree = reviewCheckoutPath, exists = existsSync } = {} }: { mint: (tree: string) => string | null; seams?: { tree?: (label: string) => string, exists?: (path: string) => boolean }; },
+  agents: SeatLabel[], registry: Record<string, ReviewerEntry>,
+  { mint, seams: { tree = reviewCheckoutPath, exists = existsSync } = {} }: TokenRefreshOptions,
 ): string[] {
   const failures: string[] = [];
   for (const label of liveReviewers(agents)) {
@@ -39,10 +45,7 @@ export function refreshLiveReviewerTokens(
   return failures;
 }
 
-function tokenRefreshFailure({ label, registry, mint, tree, exists }: {
-  label: string; registry: Record<string, ReviewerEntry>; mint: (tree: string) => string | null;
-  tree: (label: string) => string; exists: (path: string) => boolean;
-}): string | null {
+function tokenRefreshFailure({ label, registry, mint, tree, exists }: TokenRefreshFailureInput): string | null {
   if (registry[label]?.trust === OUTSIDE || !exists(tree(label))) return null;
   const why = mint(tree(label));
   return why === null ? null : `${label}: ${why}`;
@@ -52,7 +55,7 @@ function tokenRefreshFailure({ label, registry, mint, tree, exists }: {
  * The live reviewer instances -- workspaces labelled `reviewer-<n>`, the retired standing pane excluded.
  * @param agents the agents to pick from, each with its label
  */
-export function liveReviewers(agents: { label: string; }[]): string[] {
+export function liveReviewers(agents: SeatLabel[]): string[] {
   return agents.filter((a) => reviewerInstance(a.label) !== null).map((a) => a.label);
 }
 
@@ -62,7 +65,7 @@ export function liveReviewers(agents: { label: string; }[]): string[] {
  * @param order the order whose pull request is named by its cause key
  * @param order.causeKey the cause key that names the pull request
  */
-export function orderPullRequest(order: { causeKey?: string; }): number | null {
+export function orderPullRequest(order: OptionalCauseOrder): number | null {
   const ref = orderPullRequestRef(order);
   return ref === null || ref.key !== "" ? null : ref.number;
 }
@@ -75,7 +78,7 @@ export function orderPullRequest(order: { causeKey?: string; }): number | null {
  * @param order the order whose pull request is named by its cause key
  * @param order.causeKey the cause key that names the pull request
  */
-export function orderPullRequestRef(order: { causeKey?: string; }): { key: string; number: number; } | null {
+export function orderPullRequestRef(order: OptionalCauseOrder): RowRef | null {
   const match = /(?:^|\/)pr-(?:([a-z0-9][a-z0-9-]*)#)?([1-9][0-9]*)(?:\/|$)/.exec(String(order.causeKey ?? ""));
   return match === null ? null : { key: match[1] ?? "", number: Number(match[2]) };
 }
@@ -85,9 +88,6 @@ export function orderPullRequestRef(order: { causeKey?: string; }): { key: strin
  * writes to by default, which `reviewer-door-install.test.ts` reads out of the script. The shell expands `$HOME`.
  */
 export const REVIEWER_DOOR = "$HOME/reviewer/bin/pr-review-verdict";
-
-/** `codexConfig` reads the reviewer's codex config, a seam so a test can hold either answer */
-export type ReviewerDeps = {run: (args: string[]) => string, reviewerEnv?: Record<string, string>, reviewerToken?: (tree: string) => string | null, checkout?: CheckoutDeps, registry?: () => Record<string, ReviewerEntry>, registerReviewer?: (session: string, trust?: ReviewTrust) => void, memory?: () => string | null, codexConfig?: () => string | null, startHold?: () => string | null};
 
 /**
  * WHERE A REVIEWER ORDER GOES, and what it carries: the instance for its pull request, started when none exists,
@@ -107,70 +107,67 @@ export type ReviewerDeps = {run: (args: string[]) => string, reviewerEnv?: Recor
  * @param order.reviewDepth how deep the review goes
  * @param order.trust whether the pull request is inside the org or outside
  * @param live the running agents, each with its label and status
- * @param deps the seams the order runs through: the command runner, the reviewer's environment and token, the checkout, the registry, and the holds on a spawn
+ * @param dependencies the seams the order runs through: the command runner, the reviewer's environment and token, the checkout, the registry, and the holds on a spawn
  */
-export function reviewerTarget(order: { session: string; cause?: string; causeKey?: string; prompt: string; reviewDepth?: Depth; trust?: ReviewTrust; }, live: { label: string; status: string; }[], deps: ReviewerDeps): {
-    label: string; profile?: { kind: string; model: string; effort: string; }; reviewer: true;
-    order: { prompt: string; }; workspace?: string;
-} | { refusal: string; } {
+export function reviewerTarget(order: ReviewerOrder, live: LiveAgent[], dependencies: ReviewerDependencies): ReviewerTarget | RefusalOutcome {
   const early = reviewerRefusalBeforeRoute(order);
   if (early !== null) return { refusal: early };
   const routed = route(order.session, live, { roster: [] });
-  const refusal = routeRefusal({ order, live, routed, deps });
+  const refusal = routeRefusal({ order, live, routed, dependencies });
   if (refusal !== null) return { refusal };
-  return placeReviewer({ order, live, routed, deps });
+  return placeReviewer({ order, live, routed, dependencies });
 }
 
-function reviewerRefusalBeforeRoute(order: { session: string; trust?: ReviewTrust; causeKey?: string; }): string | null {
+function reviewerRefusalBeforeRoute(order: ReviewerRefusalOrder): string | null {
   if (order.trust !== INSIDE && order.trust !== OUTSIDE) return `no reviewer for "${order.session}": the order does not say whether its pull request is inside the org`;
   const wrong = reviewerMismatch(order, order.session);
   if (wrong !== null) return wrong;
   return noReviewCheckoutFor(order.session);
 }
 
-type ReviewerPlacement = { order: Parameters<typeof reviewerTarget>[0]; live: Parameters<typeof reviewerTarget>[1]; routed: ReturnType<typeof route>; deps: ReviewerDeps; };
+type ReviewerPlacement = { order: Parameters<typeof reviewerTarget>[0]; live: Parameters<typeof reviewerTarget>[1]; routed: ReturnType<typeof route>; dependencies: ReviewerDependencies; };
 
-function routeRefusal({ order, live, routed, deps }: ReviewerPlacement): string | null {
-  const mismatch = trustMismatchRefusal(order, routed, deps);
+function routeRefusal({ order, live, routed, dependencies }: ReviewerPlacement): string | null {
+  const mismatch = trustMismatchRefusal(order, routed, dependencies);
   if (mismatch !== null) return mismatch;
   if (!("refusal" in routed)) return null;
-  const block = spawnBlockSuffix(order, live, deps);
+  const block = spawnBlockSuffix(order, live, dependencies);
   return block === null ? null : `${routed.refusal}; ${block}`;
 }
 
-function placeReviewer({ order, live, routed, deps }: ReviewerPlacement): ReturnType<typeof reviewerTarget> {
+function placeReviewer({ order, live, routed, dependencies }: ReviewerPlacement): ReturnType<typeof reviewerTarget> {
   const pr = Number(orderPullRequestRef(order)?.number);
-  const checkout = prepareReviewCheckout({ pr, session: order.session, trust: order.trust, ...deps.checkout });
+  const checkout = prepareReviewCheckout({ pr, session: order.session, trust: order.trust, ...dependencies.checkout });
   if ("refusal" in checkout) return checkout;
   const carried = withReviewCheckout(order, checkout, pr);
   if (!("refusal" in routed)) return { label: routed.label, reviewer: true, order: carried };
-  return startReviewer({ order, live, refusal: routed.refusal, carried, cwd: checkout.path, deps });
+  return startReviewer({ order, live, refusal: routed.refusal, carried, cwd: checkout.path, dependencies });
 }
 
-function startReviewer({ order, live, refusal, carried, cwd, deps }: {
+function startReviewer({ order, live, refusal, carried, cwd, dependencies }: {
   order: Parameters<typeof reviewerTarget>[0]; live: Parameters<typeof reviewerTarget>[1]; refusal: string;
-  carried: ReturnType<typeof withReviewCheckout>; cwd: string; deps: ReviewerDeps;
+  carried: ReturnType<typeof withReviewCheckout>; cwd: string; dependencies: ReviewerDependencies;
 }): ReturnType<typeof reviewerTarget> {
-  const spawn = spawnReviewer(order, live, { run: deps.run, env: deps.reviewerEnv, cwd,
-    registry: deps.registry?.(), codexConfig: deps.codexConfig, token: deps.reviewerToken });
+  const spawn = spawnReviewer(order, live, { run: dependencies.run, env: dependencies.reviewerEnv, cwd,
+    registry: dependencies.registry?.(), codexConfig: dependencies.codexConfig, token: dependencies.reviewerToken });
   if ("refusal" in spawn) return { refusal: `${refusal}; ${spawn.refusal}` };
-  deps.registerReviewer?.(spawn.label, order.trust);
+  dependencies.registerReviewer?.(spawn.label, order.trust);
   return { label: spawn.label, profile: spawn.profile, reviewer: true, order: carried, workspace: spawn.workspace };
 }
 
 /**
  * WHY the live reviewer's trust and this pull request's trust disagree, or `null` when they agree or `routed` already refused: the reviewer that is
- * there keeps the trust `order` was started with, and a mismatch is refused by name rather than sent. `deps` answers for the registry.
+ * there keeps the trust `order` was started with, and a mismatch is refused by name rather than sent. `dependencies` answers for the registry.
  * A prompt sent to an inside reviewer would carry an outside pull request to a pane with the reviewer's credentials, and the reverse would leave an
  * outside reviewer answering a pull request that was never its to read. An entry with no trust is inside, as every entry written before trust was recorded is.
  * @param order the order whose trust is judged
  * @param order.session the reviewer's session
  * @param order.trust whether the pull request is inside the org or outside
  * @param routed where the order routes to, or the refusal it got
- * @param deps the seams that answer for the registry
+ * @param dependencies the seams that answer for the registry
  */
-function trustMismatchRefusal(order: { session: string; trust?: ReviewTrust; }, routed: { label: string; } | { refusal: string; }, deps: ReviewerDeps): string | null {
-  const started = deps.registry?.()[order.session]?.trust ?? INSIDE;
+function trustMismatchRefusal(order: TrustedSession, routed: SeatLabel | RefusalOutcome, dependencies: ReviewerDependencies): string | null {
+  const started = dependencies.registry?.()[order.session]?.trust ?? INSIDE;
   if ("refusal" in routed || started === order.trust) return null;
   return `reviewer "${order.session}" was started ${started === OUTSIDE ? "outside" : "inside"} the org, and this pull request is ${order.trust === OUTSIDE ? "outside" : "inside"}: not sent`;
 }
@@ -178,7 +175,7 @@ function trustMismatchRefusal(order: { session: string; trust?: ReviewTrust; }, 
 /**
  * WHY a spawned reviewer's order is blocked before its checkout, as the suffix after the route's own refusal, or `null` when nothing blocks it: a
  * reviewer `order` is not spawnable among the `live` ones, a memory hold, or a spent start budget each stop the spawn before it costs a fetch.
- * `deps` answers for the registry, the memory hold and the start budget.
+ * `dependencies` answers for the registry, the memory hold and the start budget.
  * A new reviewer is held for memory before its checkout, since the fetch and the worktree are the first things it would cost. A held spawn costs one
  * tick of merge latency, as the order is offered again, while a `claude`-sized process added to a host whose kernel is choosing victims can take
  * `herdr.service` and every agent with it.
@@ -188,14 +185,14 @@ function trustMismatchRefusal(order: { session: string; trust?: ReviewTrust; }, 
  * @param order.cause what the order is about
  * @param order.causeKey the key that names its pull request
  * @param live the running agents, each with its label and status
- * @param deps the seams that answer for the registry, the memory hold and the start budget
+ * @param dependencies the seams that answer for the registry, the memory hold and the start budget
  */
-function spawnBlockSuffix(order: { session: string; cause?: string; causeKey?: string; }, live: { label: string; status: string; }[], deps: ReviewerDeps): string | null {
-  const may = spawnableReviewer(order, live, deps.registry?.());
+function spawnBlockSuffix(order: PilotOrder, live: LiveAgent[], dependencies: ReviewerDependencies): string | null {
+  const may = spawnableReviewer(order, live, dependencies.registry?.());
   if ("refusal" in may) return may.refusal;
-  const held = deps.memory?.() ?? null;
+  const held = dependencies.memory?.() ?? null;
   if (held !== null) return `no spawn: ${held}`;
-  const spent = deps.startHold?.() ?? null;
+  const spent = dependencies.startHold?.() ?? null;
   if (spent !== null) return spent;
   return null;
 }
@@ -205,11 +202,11 @@ function spawnBlockSuffix(order: { session: string; cause?: string; causeKey?: s
  * made by fetching `refs/pull/<n>/head` from `origin` of a repository root, and the tick's own checkout's `origin` is the primary
  * project's repository: for `reviewer-<key>-<n>` that fetch would put the primary's pull request `<n>` in front of a reviewer of
  * another repository's -- the wrong review, presented as the right one. So the root of a keyed instance is its DECLARED CLONE
- * ({@link reviewRepoRootOf}); a key the project does not declare, or one the host gives no clone, is still REFUSED, by name, and not sent.
+ * ({@link reviewRepositoryRootOf}); a key the project does not declare, or one the host gives no clone, is still REFUSED, by name, and not sent.
  * @param session the reviewer's session, `reviewer-<n>` or a keyed one
  */
 export function noReviewCheckoutFor(session: string): string | null {
-  const where = reviewRepoRootOf(session);
+  const where = reviewRepositoryRootOf(session);
   return "refusal" in where ? where.refusal : null;
 }
 
@@ -227,14 +224,14 @@ export function noReviewCheckoutFor(session: string): string | null {
  * @param checkout.note the note for the reviewer, when there is one
  * @param pr the number of the pull request the checkout is of
  */
-export function withReviewCheckout(order: { prompt: string; session: string; trust?: ReviewTrust; }, checkout: { path: string; head: string; note?: string; }, pr: number) {
+export function withReviewCheckout(order: TrustedPrompt, checkout: ReviewCheckout, pr: number) {
   if (order.trust === OUTSIDE) return { ...order, prompt: `${order.prompt}\n\nYour checkout of #${pr} is \`${checkout.path}\`, detached at the pull `
     + `request's head \`${checkout.head.slice(0, 8)}\`. Your sandbox is read-only: review from this path and do not make another checkout. `
     + `${checkout.note ?? OUTSIDE_CHECKOUT_NOTE}` };
   return { ...order, prompt: insideCheckoutPrompt(order, checkout, pr) };
 }
 
-function insideCheckoutPrompt(order: { prompt: string; session: string; }, checkout: { path: string; head: string; note?: string; }, pr: number): string {
+function insideCheckoutPrompt(order: PromptedSession, checkout: ReviewCheckout, pr: number): string {
   return `${order.prompt}\n\nYour checkout of #${pr} is \`${checkout.path}\`, detached at the pull `
     + `request's current head \`${checkout.head.slice(0, 8)}\`. It was prepared for you and is re-pointed on every push. Your `
     + "sandbox cannot write `.git`, so `git checkout`, `git fetch` and `git worktree` are refused there: review from "
@@ -252,15 +249,15 @@ function insideCheckoutPrompt(order: { prompt: string; session: string; }, check
  * @param session the reviewer's session
  */
 function doorRepositoryNote(session: string) {
-  const repo = reviewedRepositoryOf(session);
-  return repo === null ? "" : `\n\nThis pull request is in \`${repo}\`, not the primary's repository: every \`gh\` call and the door itself `
-    + `need \`GH_REPO=${repo}\`, or they act on the primary's pull request of the same number.`;
+  const repository = reviewedRepositoryOf(session);
+  return repository === null ? "" : `\n\nThis pull request is in \`${repository}\`, not the primary's repository: every \`gh\` call and the door itself `
+    + `need \`GH_REPO=${repository}\`, or they act on the primary's pull request of the same number.`;
 }
 
 /** The variables the verdict door is run with for `session`: its signature, and for a keyed instance the repository too (#2969). */
 function doorEnvironment(session: string) {
-  const repo = reviewedRepositoryOf(session);
-  return `${repo === null ? "" : `GH_REPO=${repo} `}A11Y_REVIEWER_SESSION=${session}`;
+  const repository = reviewedRepositoryOf(session);
+  return `${repository === null ? "" : `GH_REPO=${repository} `}A11Y_REVIEWER_SESSION=${session}`;
 }
 
 /**
@@ -284,10 +281,9 @@ function doorEnvironment(session: string) {
  * @param order.causeKey the key that names the pull request it is about
  * @param label the session the order would reach
  */
-export function reviewerMismatch(order: { causeKey?: string; }, label: string): string | null {
+export function reviewerMismatch(order: OptionalCauseOrder, label: string): string | null {
   const owned = reviewerInstance(label);
-  if (owned === null) return null;
-  if (isHandoffTo(order, label)) return null;
+  if ((owned === null) || isHandoffTo(order, label)) return null;
   const pr = orderPullRequestRef(order);
   if (pr !== null && pr.key === owned.key && pr.number === owned.number) return null;
   return `"${label}" reviews PR ${subjectMention({ repoKey: owned.key, number: owned.number })} and nothing else, and this order is ${pr === null
@@ -303,11 +299,11 @@ export function reviewerMismatch(order: { causeKey?: string; }, label: string): 
  * @param order.causeKey the key the handoff is addressed by
  * @param label the session the handoff must be addressed to
  */
-function isHandoffTo(order: { causeKey?: string; }, label: string): boolean {
+function isHandoffTo(order: OptionalCauseOrder, label: string): boolean {
   return String(order.causeKey ?? "").startsWith(`handoff/${label}/`);
 }
 
-export function reviewerPathsFrom(ledgerPath: string): { registry: string; endings: string; absences: string; } {
+export function reviewerPathsFrom(ledgerPath: string): ReviewerPaths {
   return { registry: `${dirname(ledgerPath)}/${REVIEWER_REGISTRY_FILE}`,
     endings: `${dirname(ledgerPath)}/reviewer-endings`, absences: `${dirname(ledgerPath)}/reviewer-absences` };
 }
@@ -323,7 +319,7 @@ export function reviewerPathsFrom(ledgerPath: string): { registry: string; endin
  * @param options.now when the instance started, in milliseconds
  * @param options.trust the trust the instance was started with
  */
-export function registerReviewer(paths: { registry: string; }, session: string, { now = Date.now(), trust = INSIDE }: { now?: number; trust?: ReviewTrust; } = {}) {
+export function registerReviewer(paths: RegistryPath, session: string, { now = Date.now(), trust = INSIDE }: RegisterOptions = {}) {
   const registry: Record<string, ReviewerEntry> = readReviewerRegistry(paths.registry);
   registry[session] = trust === OUTSIDE ? { spawnedAt: now, trust } : { spawnedAt: now };
   writeFileSync(paths.registry, `${JSON.stringify(registry)}\n`);

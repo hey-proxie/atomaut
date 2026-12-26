@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { HOME_CHECKOUT, HOST_ENV, resolveHomeCheckout } from "../project/project-config.ts";
 import { HOST_CONFIG_ENV } from "../host/host-config.ts";
 import { linkToolchain } from "./copied-tool-fixture.ts";
+import type { Reading, Refusal } from "./standalone-candidate.types.ts";
 
 /** The project's checkout, whose declaration the labels are read from. */
 const REPO = HOME_CHECKOUT;
@@ -29,11 +30,9 @@ const PRINT_LABELS = `
 /** Labels no project but this fixture would choose. */
 const FIXTURE_LABELS = { backlog: "icebox", lane: "area:", session: "owner:", acceptance: "Proof" };
 
-type Reading = { status: number | null; stdout: string; stderr: string };
-
-const scratchDirs: string[] = [];
+const scratchDirectories: string[] = [];
 test.after(() => {
-  for (const dir of scratchDirs) rmSync(dir, { recursive: true, force: true });
+  for (const directory of scratchDirectories) rmSync(directory, { recursive: true, force: true });
 });
 
 /**
@@ -42,25 +41,25 @@ test.after(() => {
  * The standalone repository's own `package.json` is written, since without it tsx loads the `.ts` files as CommonJS.
  */
 function standaloneTree(): string {
-  const src = join(scratch(), "tool", "src");
-  cpSync(TOOL_SRC, src, { recursive: true, filter: (from) => !/\.test\.[mc]?[jt]s$/.test(from) });
-  linkToolchain(join(src, ".."));
-  writeFileSync(join(src, "..", "package.json"), '{"type":"module"}');
-  return src;
+  const source = join(scratch(), "tool", "src");
+  cpSync(TOOL_SRC, source, { recursive: true, filter: (from) => !/\.test\.[mc]?[jt]s$/.test(from) });
+  linkToolchain(join(source, ".."));
+  writeFileSync(join(source, "..", "package.json"), '{"type":"module"}');
+  return source;
 }
 function scratch(): string {
-  const dir = mkdtempSync(join(tmpdir(), "standalone-candidate-"));
-  scratchDirs.push(dir);
-  return dir;
+  const directory = mkdtempSync(join(tmpdir(), "standalone-candidate-"));
+  scratchDirectories.push(directory);
+  return directory;
 }
 
 /**
  * A host file naming one project `id` at `checkout`, as the real one's `primary` and `projects` do.
- * @param dir the directory the host file is written into
+ * @param directory the directory the host file is written into
  * @param hostFields the fields written beside `schema`
  */
-function writeHost(dir: string, hostFields: Record<string, unknown>): string {
-  const path = join(dir, "host.json");
+function writeHost(directory: string, hostFields: Record<string, unknown>): string {
+  const path = join(directory, "host.json");
   writeFileSync(path, JSON.stringify({ schema: 1, ...hostFields }));
   return path;
 }
@@ -81,14 +80,14 @@ function fixtureProject(): string {
 /**
  * Imports `<src>/project/project-vocabulary.ts` in a child with `$ATOMAUT_HOST` as given (`undefined` removes it, whatever this process holds).
  * The child runs in a scratch directory in no repository, because a standalone tool answers the repository it runs in when that holds a declaration.
- * @param src the `src` tree the child imports from
+ * @param source the `src` tree the child imports from
  * @param host the host file to set `$ATOMAUT_HOST` to, or `undefined` to unset it
  */
-function readIn(src: string, host: string | undefined): Reading {
-  const env = { ...process.env };
-  delete env[HOST_ENV];
-  if (host !== undefined) env[HOST_ENV] = host;
-  const child = spawnSync(process.execPath, ["--input-type=module", "-e", PRINT_LABELS, src], { env, cwd: scratch(), encoding: "utf8", timeout: CHILD_TIMEOUT_MS });
+function readIn(source: string, host: string | undefined): Reading {
+  const environment = { ...process.env };
+  delete environment[HOST_ENV];
+  if (host !== undefined) environment[HOST_ENV] = host;
+  const child = spawnSync(process.execPath, ["--input-type=module", "-e", PRINT_LABELS, source],{ env: environment, cwd: scratch(), encoding: "utf8", timeout: CHILD_TIMEOUT_MS });
   return { status: child.status, stdout: child.stdout, stderr: child.stderr };
 }
 
@@ -114,13 +113,14 @@ test("the fixture's words are not a11ign's, so 'the fixture's labels' cannot be 
 });
 
 test("the scratch tree really is the standalone layout: nothing within three levels of src declares a project", () => {
-  const src = standaloneTree();
-  let level = src;
+  const source = standaloneTree();
+  let level = source;
   for (let up = 0; up <= UP_THREE; up += 1) {
     assert.equal(existsSync(join(level, ".agent-org")), false, `${level} holds .agent-org`);
     level = dirname(level);
   }
-  assert.equal(resolve(src, "../../.."), dirname(dirname(dirname(src))));
+  const threeUp = dirname(dirname(dirname(source)));
+  assert.equal(resolve(source, "../../.."), threeUp);
 });
 
 test("POSITIVE CONTROL: the same tree with $ATOMAUT_HOST unset REFUSES naming the variable, not an ENOENT on a file nobody wrote (#3039)", () => {
@@ -144,12 +144,14 @@ test("`primary` picks the project: a second declared project is not the one read
     primary: "acme",
     projects: [{ id: "other", checkout: REPO }, { id: "acme", checkout }],
   });
-  assert.deepEqual(labelsOf(readIn(standaloneTree(), host)), FIXTURE_LABELS);
+  const reading = readIn(standaloneTree(), host);
+  assert.deepEqual(labelsOf(reading), FIXTURE_LABELS);
 });
 
 test("POSITIVE CONTROL: a host file whose primary is a11ign's checkout gives a11ign's labels from the standalone tree", () => {
   const host = writeHost(scratch(), { primary: "a11ign", projects: [{ id: "a11ign", checkout: REPO }] });
-  assert.deepEqual(labelsOf(readIn(standaloneTree(), host)), A11IGN_LABELS);
+  const reading = readIn(standaloneTree(), host);
+  assert.deepEqual(labelsOf(reading), A11IGN_LABELS);
 });
 
 /**
@@ -158,20 +160,20 @@ test("POSITIVE CONTROL: a host file whose primary is a11ign's checkout gives a11
  */
 function productTree(): string {
   const root = scratch();
-  const src = join(root, "packages/agent-org/src");
-  cpSync(TOOL_SRC, src, { recursive: true, filter: (from) => !/\.test\.[mc]?[jt]s$/.test(from) });
+  const source = join(root, "packages/agent-org/src");
+  cpSync(TOOL_SRC, source, { recursive: true, filter: (from) => !/\.test\.[mc]?[jt]s$/.test(from) });
   linkToolchain(join(root, "packages/agent-org"));
   mkdirSync(join(root, ".agent-org"), { recursive: true });
   cpSync(join(REPO, ".agent-org/project.json"), join(root, ".agent-org/project.json"));
   writeFileSync(join(root, "packages/agent-org/package.json"), '{"type":"module"}');
-  return src;
+  return source;
 }
 
 test("$ATOMAUT_HOST unset, in the product tree, still gives a11ign's own labels", () => {
-  assert.deepEqual(labelsOf(readIn(productTree(), undefined)), A11IGN_LABELS);
+  const reading = readIn(productTree(), undefined);
+  assert.deepEqual(labelsOf(reading), A11IGN_LABELS);
 });
 
-type Refusal = { name: string; make: () => string; reason: RegExp };
 const REFUSALS: Refusal[] = [
   { name: "a path that does not exist", make: () => join(scratch(), "no-such-host.json"), reason: /cannot be read/ },
   {

@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DIGEST_FLUSH_MS } from "../routes/triage-route.ts";
-import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDirectory } from "../lib/undeclared-host-fixture.ts";
 
 const WAKE = fileURLToPath(new URL("../wake.ts", import.meta.url));
 const STUB_MODE = 0o755;
@@ -20,40 +20,41 @@ const HELD_PROMPT = "the held org-health reading";
 
 /** One tick on an empty gate, with `held` already in the digest log `ageMs` old; returns what herdr was asked and what the state files hold afterwards. */
 function tick(ageMs: number) {
-  const dir = mkdtempSync(join(tmpdir(), "triage-tick-"));
+  const directory = mkdtempSync(join(tmpdir(), "triage-tick-"));
   try {
-    return runTickIn(dir, ageMs);
+    return runTickIn(directory, ageMs);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
-function runTickIn(dir: string, ageMs: number) {
-  const state = join(dir, "state");
+const read = (path: string) => (existsSync(path) ? readFileSync(path, "utf8") : "");
+
+function runTickIn(directory: string, ageMs: number) {
+  const state = join(directory, "state");
   mkdirSync(state);
   const ledger = join(state, "ledger");
   const at = Date.now() - ageMs;
   const asked = { at, causeKey: "product-manager/org-health/1", session: "product-manager", triage: { route: "digest", via: "jev", confidence: 0.97 }, held: true };
   writeFileSync(join(state, "triage-digest"), `${JSON.stringify({ asked, prompt: HELD_PROMPT })}\n`);
-  const log = join(dir, "calls");
-  const herdr = join(dir, "herdr");
+  const log = join(directory, "calls");
+  const herdr = join(directory, "herdr");
   const workspaces = JSON.stringify({ result: { workspaces: [{ label: "product-manager", agent_status: "idle" }] } });
   writeFileSync(herdr, `#!/bin/sh\necho "$*" >> '${log}'\ncase "$*" in *"workspace list"*) echo '${workspaces}';; esac\n`);
   chmodSync(herdr, STUB_MODE);
-  const git = join(dir, "git");
+  const git = join(directory, "git");
   writeFileSync(git, "#!/bin/sh\nexit 1\n");
   chmodSync(git, STUB_MODE);
-  const res = spawnSync(process.execPath, [WAKE, `--ledger=${ledger}`], {
-    input: "", encoding: "utf8", env: { PATH: `${dir}:${process.env.PATH}`, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir() },
+  const result = spawnSync(process.execPath, [WAKE, `--ledger=${ledger}`], {
+    input: "", encoding: "utf8", env: { PATH: `${directory}:${process.env.PATH}`, HOME: directory, ATOMAUT_HOST: hostFileWithoutStateDirectory() },
   });
-  const read = (path: string) => (existsSync(path) ? readFileSync(path, "utf8") : "");
-  return { status: res.status, err: res.stderr, calls: read(log), ledger: read(ledger), digest: read(join(state, "triage-digest")) };
+  return { status: result.status, err: result.stderr, calls: read(log), ledger: read(ledger), digest: read(join(state, "triage-digest")) };
 }
 
 test("#4385 a quiet tick flushes an item held an hour: the seat is prompted with it, the ledger and the log retire it", () => {
   const got = tick(DIGEST_FLUSH_MS + 1000);
   assert.equal(got.status, 0, got.err);
-  assert.match(got.calls, new RegExp(`agent prompt product-manager [\\s\\S]*${HELD_PROMPT}`), "the held reading was typed to its seat");
+  assert.match(got.calls, new RegExp(String.raw`agent prompt product-manager [\s\S]*${HELD_PROMPT}`), "the held reading was typed to its seat");
   assert.match(got.ledger, /product-manager\/org-health\/1/, "its cause is in the wake ledger now that it was delivered");
   assert.match(got.digest, /"delivered":\["product-manager\/org-health\/1"\]/, "and the digest log retires it");
 });

@@ -6,6 +6,7 @@ import { boardTruthNow } from "../work-gate/org-health.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
+import type { TickOptions } from "./prose-flag-sends-an-order.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -23,7 +24,9 @@ const COMMENT_4090 = [
 ].join("\n");
 const READING_4100 = "**ceo, reading 1 of 3 on #4100.** The run finished. Does `ceo` close it?";
 
-const posted = (number: number, body: string, login = AUTHOR) => ({ number, author: { login }, body, createdAt: new Date(AT).toISOString(), url: `https://github.com/a11ign/a11ign/issues/${number}#issuecomment-1` });
+const posted = (number: number, body: string) => ({ number, author: { login: AUTHOR }, body, createdAt: new Date(AT).toISOString(), url: `https://github.com/a11ign/a11ign/issues/${number}#issuecomment-1` });
+
+const agents = () => [{ label: "ceo", status: "idle" }, { label: "orchestrator", status: "idle" }];
 
 /** One tick of the real `boardTruthNow` over the fake code host's rows: each row holds the comments given for it (the newest of a row is the last one given), `table` is the day's table already on #928 (or not), `events` the labels the author already added, `closed` the rows GitHub reports closed and `refuse` makes the label a refused write. Each label asks `answerLabelRefusal` first, so a flagged comment must end in a question naming its route.
  * @param options the tick's inputs
@@ -33,7 +36,7 @@ const posted = (number: number, body: string, login = AUTHOR) => ({ number, auth
  * @param options.refuse any entry makes every label write fail with HTTP 403
  * @param options.closed the row numbers GitHub reports closed
  */
-function tick({ comments, table = "", events = [], refuse = [], closed = [] }: { comments: any[]; table?: string; events?: any[]; refuse?: string[]; closed?: number[] }) {
+function tick({ comments, table = "", events = [], refuse = [], closed = [] }: TickOptions) {
   const logged: string[] = [];
   const host = createFakeCodeHost();
   const code = host.rowsWorld;
@@ -41,16 +44,17 @@ function tick({ comments, table = "", events = [], refuse = [], closed = [] }: {
   code.now = () => NOW;
   code.rows.set(928, fakeRow(code, 928, { title: "The record", labels: ["meta"], createdAt: "2026-09-01T00:00:00Z", updatedAt: "2026-09-01T00:00:00Z",
     comments: table === "" ? [] : [{ id: 12345, body: `### Board against reality, 2026-10-08\n\n**0 disagree**`, createdAt: new Date(NOW - 60 * 60_000).toISOString() }] }));
-  for (const number of new Set<number>(comments.map((c) => c.number))) {
+  const commentedRows = new Set<number>(comments.map((c) => c.number));
+  for (const number of commentedRows) {
     code.rows.set(number, fakeRow(code, number, { state: closed.includes(number) ? "CLOSED" : "OPEN", createdAt: "2026-10-01T00:00:00Z", updatedAt: "2026-10-01T00:00:00Z", openedBy: "a11ign-ai-workers", closedAt: closed.includes(number) ? "2026-10-08T11:00:00Z" : null,
       comments: comments.filter((c) => c.number === number).map((c, id) => ({ id: id + 1, body: c.body, createdAt: c.createdAt, author: c.author.login })) }));
   }
-  for (const number of new Set<number>(events.map((e) => e.number))) code.gate.events.set(number, events.filter((e) => e.number === number).map((e) => ({ event: "labeled" as const, label: e.label, actor: e.actor, at: e.createdAt })));
+  const eventRows = new Set<number>(events.map((event) => event.number));
+  for (const number of eventRows) code.gate.events.set(number, events.filter((event) => event.number === number).map((event) => ({ event: "labeled" as const, label: event.label, actor: event.actor, at: event.createdAt })));
   if (refuse.length > 0) code.failures.set("addLabelToRowByApi", new Error("HTTP 403\nforbidden"));
   substituteCodeHost(host);
-  const agents = () => [{ label: "ceo", status: "idle" }, { label: "orchestrator", status: "idle" }];
-  boardTruthNow({ openRowsRead: [], claimedComments: [], waitFacts: { items: {} }, now: NOW }, { repo: "a11ign/a11ign", agents, log: (line: string) => logged.push(line) } as any);
-  const labels = [...code.rows.values()].flatMap((row) => row.labels.filter((label) => label.startsWith("answer:")).map((label) => `${row.number} ${label}`));
+  boardTruthNow({ openRowsRead: [], claimedComments: [], waitFacts: { items: {} }, now: NOW }, { repo: "a11ign/a11ign", agents, log: (line: string) => { logged.push(line); } } as any);
+  const labels = code.rows.values().flatMap((row) => row.labels.filter((label) => label.startsWith("answer:")).map((label) => `${row.number} ${label}`)).toArray();
   const tables = code.rows.get(928)!.comments.slice(table === "" ? 0 : 1).map((c) => c.body);
   return { labels, tables, logged };
 }

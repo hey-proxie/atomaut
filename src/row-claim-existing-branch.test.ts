@@ -25,6 +25,8 @@ import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
 import { claimWithWorktree } from "./row-claim.ts";
 import { memoryClaimGit } from "./row-claim/claim-git-memory.test.support.ts";
+import type { ClaimTreeDependencies } from "./row-claim.types.ts";
+import type { BranchSeed, ClaimInOptions, ClaimReason, Refusal, ScratchAct } from "./row-claim-existing-branch.types.ts";
 
 const ROW = 1285;
 const SESSION = "worker-agent-org-1285";
@@ -34,8 +36,6 @@ const OTHER_ROW = "agent/a-branch-of-another-row-agent-org-999";
 const memory = memoryClaimGit();
 const git = memory.git;
 
-type Repository = ReturnType<typeof repository>;
-
 /**
  * A local branch one commit ahead of origin/main, pushed to origin when `push` says so; the checkout is left on main.
  * @param fx the scratch repository from `repository()`
@@ -43,7 +43,7 @@ type Repository = ReturnType<typeof repository>;
  * @param options what the branch is made with
  * @param options.push whether the branch is pushed to origin
  */
-function seedBranch(fx: ReturnType<typeof repository>, name: string, { push }: { push: boolean }): string {
+function seedBranch(fx: ReturnType<typeof repository>, name: string, { push }: BranchSeed): string {
   git(fx.checkout, "checkout", "--quiet", "-b", name);
   writeFileSync(resolve(fx.checkout, "work.txt"), `work on ${name}\n`);
   git(fx.checkout, "add", "work.txt");
@@ -56,10 +56,10 @@ function seedBranch(fx: ReturnType<typeof repository>, name: string, { push }: {
 
 /** A checkout with an origin holding `main`, and a tree path beside it that the claim may create. */
 function repository() {
-  const dir = mkdtempSync(resolve(tmpdir(), "row-claim-existing-"));
-  const checkout = resolve(dir, "checkout");
+  const directory = mkdtempSync(resolve(tmpdir(), "row-claim-existing-"));
+  const checkout = resolve(directory, "checkout");
   memory.clone(checkout, { "package.json": "{\"name\":\"probe\",\"version\":\"0.0.0\"}\n" });
-  return { dir, checkout, tree: resolve(dir, "wt-1285") };
+  return { dir: directory, checkout, tree: resolve(directory, "wt-1285") };
 }
 
 afterEach(() => forgetActivation());
@@ -73,10 +73,10 @@ afterEach(() => forgetActivation());
  * @param options.order collects `claim` each time the claim is asked
  * @param options.lose makes the claim lose, so the tree is removed and the branch kept
  */
-function claimIn(fx: ReturnType<typeof repository>, { branch, records, order = [] as string[], lose = false }: { branch: string; records: string[]; order?: string[]; lose?: boolean }) {
-  const claim = ((_n: number, _s: string, deps: { worktree?: string }) => {
+function claimIn(fx: ReturnType<typeof repository>, { branch, records, order = [] as string[], lose = false }: ClaimInOptions) {
+  const claim = ((_n: number, _s: string, dependencies: ClaimTreeDependencies) => {
     order.push("claim");
-    return lose ? { claimed: false, reason: "another session took the row" } : { claimed: true, statusMoved: true, seen: deps.worktree };
+    return lose ? { claimed: false, reason: "another session took the row" } : { claimed: true, statusMoved: true, seen: dependencies.worktree };
   }) as never;
   return claimWithWorktree(ROW, SESSION, {
     branch, worktree: fx.tree, clone: fx.checkout, claim, run: runWith(records),
@@ -95,24 +95,28 @@ function runWith(records: string[]) {
     host.rowsWorld.rows.set(number, fakeRow(host.rowsWorld, number, { comments: records.map((body, id) => ({ id: id + 1, body, createdAt: "2026-10-04T10:00:00Z" })) }));
   }
   substituteCodeHost(host);
-  return (cmd: string, args: string[]): string => {
-    if (cmd === "gh") throw new Error("a claim reached `gh` through its run: GitHub is the code host's");
-    return memory.run(process.cwd())(cmd, args);
-  };
+  return guardedRun;
 }
 
-const claimedRecord = (branch: string) => claimRecordComment({ session: "worker-agent-org-1285", branch, worktree: "../wt-1285" });
-const releasedRecord = () => claimRecordComment({ session: "worker-agent-org-1285", released: true });
+/**
+ * The run a claim makes in the scratch checkout, which refuses `gh`, since GitHub is the code host's.
+ * @param command the program the claim runs
+ * @param arguments_ the arguments it runs the program with
+ */
+function guardedRun(command: string, arguments_: string[]): string {
+  if (command === "gh") throw new Error("a claim reached `gh` through its run: GitHub is the code host's");
+  return memory.run(process.cwd())(command, arguments_);
+}
 
-/** A claim that is refused: the branch it asks for, the records it reads, and the reason patterns it must match, each with its message. */
-type Refusal = { name: string, seed: (fx: Repository) => void, branch: string, records: string[], reasons: { pattern: RegExp, message?: string }[] };
+const claimedRecord = () => claimRecordComment({ session: "worker-agent-org-1285", branch: OWN, worktree: "../wt-1285" });
+const releasedRecord = () => claimRecordComment({ session: "worker-agent-org-1285", released: true });
 
 const REFUSALS: Refusal[] = [
   {
     name: "another row's branch, which no record names",
     seed: (fx) => seedBranch(fx, OTHER_ROW, { push: true }),
     branch: OTHER_ROW,
-    records: [claimedRecord(OWN), releasedRecord()],
+    records: [claimedRecord(), releasedRecord()],
     reasons: [{ pattern: /ALREADY EXISTS locally/ }, { pattern: /row #999's newest claim record does not name this branch/, message: "the refusal names the other row" }],
   },
   {
@@ -129,7 +133,7 @@ const REFUSALS: Refusal[] = [
       git(fx.checkout, "worktree", "add", "--quiet", resolve(fx.dir, "wt-standing"), OWN);
     },
     branch: OWN,
-    records: [claimedRecord(OWN), releasedRecord()],
+    records: [claimedRecord(), releasedRecord()],
     reasons: [{ pattern: /held by the worktree/ }],
   },
 ];
@@ -138,7 +142,7 @@ const REFUSALS: Refusal[] = [
  * Runs `act` in a fresh scratch repository, which is removed afterwards even when `act` throws.
  * @param act the steps of one test, given the repository
  */
-function inScratchRepository(act: (fx: Repository) => void): void {
+function inScratchRepository(act: ScratchAct): void {
   const fx = repository();
   try { act(fx); } finally { rmSync(fx.dir, { recursive: true, force: true }); }
 }
@@ -146,7 +150,7 @@ function inScratchRepository(act: (fx: Repository) => void): void {
 test("ADOPTION: a branch an earlier record names, after the gate released the claim, is checked out in the new tree with its commits", () => inScratchRepository((fx) => {
   const tip = seedBranch(fx, OWN, { push: false });
   const order: string[] = [];
-  const result = claimIn(fx, { branch: OWN, records: [claimedRecord(OWN), releasedRecord()], order });
+  const result = claimIn(fx, { branch: OWN, records: [claimedRecord(), releasedRecord()], order });
   assert.equal(result.claimed, true, `the row's own branch is adopted, not refused: ${JSON.stringify(result)}`);
   assert.deepEqual(order, ["claim"], "the claim is asked");
   assert.equal(git(fx.tree, "rev-parse", "--abbrev-ref", "HEAD").trim(), OWN, "the new tree is on the row's own branch");
@@ -173,7 +177,7 @@ testEach("REFUSAL: another row's branch is refused by name, with the remedy for 
 
 test("a claim that LOSES after an adoption removes its tree and KEEPS the branch: its commits are not deleted", () => inScratchRepository((fx) => {
   const tip = seedBranch(fx, OWN, { push: false });
-  const result = claimIn(fx, { branch: OWN, records: [claimedRecord(OWN), releasedRecord()], lose: true });
+  const result = claimIn(fx, { branch: OWN, records: [claimedRecord(), releasedRecord()], lose: true });
   assert.equal(result.claimed, false);
   if (result.claimed) return;
   assert.match(result.reason, /branch .* was KEPT/);
@@ -195,7 +199,7 @@ test("an adoption that LOSES leaves the tree and stamps it back to the session i
 
 test("a branch is not adopted when the row's claim record cannot be read: an unknown owner keeps the refusal", () => inScratchRepository((fx) => {
   seedBranch(fx, OWN, { push: false });
-  const run = runWith([claimedRecord(OWN)]);
+  const run = runWith([claimedRecord()]);
   failCommentReads();
   const order: string[] = [];
   const result = claimWithWorktree(ROW, SESSION, {
@@ -203,7 +207,7 @@ test("a branch is not adopted when the row's claim record cannot be read: an unk
     claim: (() => { order.push("claim"); return { claimed: true, statusMoved: true }; }) as never,
   });
   assert.equal(result.claimed, false, JSON.stringify(result));
-  assert.match((result as { reason: string }).reason, /ALREADY EXISTS locally/);
+  assert.match((result as ClaimReason).reason, /ALREADY EXISTS locally/);
   assert.equal(existsSync(fx.tree), false, "no tree is made");
   assert.deepEqual(order, [], "the claim is never asked");
 }));

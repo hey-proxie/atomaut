@@ -1,4 +1,5 @@
 import { PRIORITY_NAMES } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
+import type { FoldChevronProps, NoPlanMarkProps, PriorityMarkProps, StatusIconProps } from "./icons.types.ts";
 
 export function SearchIcon() {
   return (
@@ -23,7 +24,7 @@ export function MenuChevron() {
  * @param props whether the section is open
  * @param props.open true while the section is open
  */
-export function FoldChevron({ open }: Readonly<{ open: boolean }>) {
+export function FoldChevron({ open }: FoldChevronProps) {
   return (
     <svg className={open ? "fold-chevron" : "fold-chevron fold-chevron-closed"} width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
       <path d="M2.5 4.5L6 8l3.5-3.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
@@ -56,11 +57,11 @@ export function OptionsIcon() {
  * @param props the section's status
  * @param props.status the status name; Backlog is the dashed one
  */
-export function StatusIcon({ status }: Readonly<{ status: string }>) {
-  const dashed = status === "Backlog";
+export function StatusIcon({ status }: StatusIconProps) {
+  const isDashed = status === "Backlog";
   return (
     <svg className="status-icon" width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
-      <circle cx="7" cy="7" r="5.5" stroke="currentColor" strokeWidth="1.3" {...(dashed ? { strokeDasharray: "2.2 2.2" } : {})} />
+      <circle cx="7" cy="7" r="5.5" stroke="currentColor" strokeWidth="1.3" {...(isDashed ? { strokeDasharray: "2.2 2.2" } : {})} />
     </svg>
   );
 }
@@ -76,7 +77,7 @@ const URGENT = 1;
  * @param props the ticket's priority
  * @param props.priority the priority number, 0 for none up to 4 for Urgent
  */
-export function PriorityMark({ priority }: Readonly<{ priority: number }>) {
+export function PriorityMark({ priority }: PriorityMarkProps) {
   const lit = LIT[priority] ?? 0;
   const tone = priority === URGENT ? "priority-urgent" : "priority-lit";
   return (
@@ -94,7 +95,7 @@ export function PriorityMark({ priority }: Readonly<{ priority: number }>) {
  * @param props.note the words the mark is labelled and titled with
  * @param props.covered true when the parent's plan covers the ticket
  */
-export function NoPlanMark({ note, covered }: Readonly<{ note: string; covered: boolean }>) {
+export function NoPlanMark({ note, covered }: NoPlanMarkProps) {
   return (
     <span className={covered ? "no-plan no-plan-covered" : "no-plan"} role="img" aria-label={note} title={note}>
       <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">

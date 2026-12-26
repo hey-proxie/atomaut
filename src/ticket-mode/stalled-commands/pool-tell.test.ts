@@ -9,7 +9,8 @@ import { liveRuns } from "../claude-account/allowance-fixture.ts";
 import { agentStarted, shellEnded, shellStarted } from "../background-work/background-transcript-fixture.ts";
 import { logOf } from "../queue/run-log.ts";
 import { runUnitName } from "../run-scope/scope.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import type { WaitingRunOptions } from "./pool-tell.types.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 
 const KEY = "NBF-1";
 const UNIT = runUnitName(KEY);
@@ -20,16 +21,16 @@ const NOTICE = { task: TASK, text: `Your background command \`node hang.js\` (ba
 const waitSeams = { fleetJobStatus: async () => JSON.stringify({ id: "fj-2026-1025-a", state: "running" }) };
 
 /** NBF-1 idle on a `working` note with `transcript` on disk, as the pass of a board that reads jobs from {@link waitSeams} leaves it. `note` is what else the note holds. */
-async function waitingRun(transcript: readonly string[] = shellStarted, note: Readonly<Record<string, unknown>> = {}) {
+async function waitingRun({ transcript = shellStarted, note = {} }: WaitingRunOptions = {}) {
   const run = await liveRuns([KEY], 1);
   run.write(KEY, `${transcript.join("\n")}\n`);
   run.status(KEY, "idle");
-  const outcome = join(ticketDir(run.settings, KEY), "outcome.json");
+  const outcome = join(ticketDirectory(run.settings, KEY), "outcome.json");
   writeFileSync(outcome, JSON.stringify({ kind: "working", reason: "the tests run", ...note }));
   utimesSync(outcome, new Date(run.now()), new Date(run.now()));
   const pool = run.restart({ waitSeams });
   await pool.tick();
-  const typed = () => run.prompts().filter((args) => args.includes(NOTICE.text)).length;
+  const typed = () => run.prompts().filter((prompt) => prompt.includes(NOTICE.text)).length;
   const advance = () => pool.tick();
   return { ...run, pool, advance, typed };
 }
@@ -53,7 +54,7 @@ test("HEY-367: a second call, and a call on a pool made again from the same queu
 });
 
 test("HEY-367: a run whose note declares a fleet job is told nothing", async () => {
-  const run = await waitingRun(shellStarted, { waitingOn: [{ fleetJob: "fj-2026-1025-a" }] });
+  const run = await waitingRun({ note: { waitingOn: [{ fleetJob: "fj-2026-1025-a" }] } });
   assert.equal(await run.pool.tellStalledCommand(UNIT, NOTICE), "later");
   assert.equal(run.typed(), 0);
 });
@@ -67,7 +68,7 @@ test("HEY-367: a run whose agent is at work is asked again later", async () => {
 });
 
 test("HEY-367: a task that is no live background shell, a Monitor or an ended shell, is never told", async () => {
-  const run = await waitingRun(agentStarted);
+  const run = await waitingRun({ transcript: agentStarted });
   assert.equal(await run.pool.tellStalledCommand(UNIT, NOTICE), "never");
   run.write(KEY, `${shellEnded.join("\n")}\n`);
   assert.equal(await run.pool.tellStalledCommand(UNIT, NOTICE), "never");

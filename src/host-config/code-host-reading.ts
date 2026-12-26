@@ -2,14 +2,14 @@
  * How the code host's block is read: its directories (`gh`: where the workers' and the leads' checkouts are, and the leads' header and workspaces), and any setting of it through the provider blocks (A11-144).
  * A leaf: it imports the field readers of `declaration-fields.ts` and the provider blocks of `ticket-mode/`.
  */
-import { resolveProviders, type Setting } from "../ticket-mode/providers/providers.ts";
+import { resolveProviders } from "../ticket-mode/providers/providers.ts";
+import type { Setting } from "../ticket-mode/providers/setting-reads.types.ts";
 import { TicketSettingsRefusal } from "../ticket-mode/settings/settings-refusal.ts";
-import { type SayUnknown, sayUnknownSettings } from "../ticket-mode/settings/unknown-setting-notice.ts";
-import { knownHostFile } from "../ticket-mode/settings/unknown-settings.ts";
+import type { GhDirectories, LeadsWorkspace, LeadsWorkspaceEntry, SettingOfKnownOptions } from "./code-host-reading.types.ts";
 import { HostConfigRefusal, describe, isObject, requiredList, requiredObject, requiredPath, requiredString } from "./declaration-fields.ts";
-
-export type LeadsWorkspace = { id: string, role: string };
-export type GhDirectories = { workers: string, leads: string, leadsHeader: string[], leadsWorkspaces: LeadsWorkspace[] };
+import type { SayUnknown } from "../ticket-mode/settings/unknown-setting-notice.types.ts";
+import { sayUnknownSettings } from "../ticket-mode/settings/unknown-setting-notice.ts";
+import { knownHostFile } from "../ticket-mode/settings/unknown-settings.ts";
 
 /**
  * @param host the declaration's parsed object
@@ -60,7 +60,7 @@ function readLeadsWorkspaces(gh: Record<string, unknown>, at: string, source: st
  * @param field.source the file the value came from
  * @returns the workspace
  */
-function readLeadsWorkspace({ entry, index, at, source }: { entry: unknown; index: number; at: string; source: string; }): LeadsWorkspace {
+function readLeadsWorkspace({ entry, index, at, source }: LeadsWorkspaceEntry): LeadsWorkspace {
   const entryAt = `${at}.leadsWorkspaces[${index}].`;
   const workspace = requiredObject(entry, `${at}.leadsWorkspaces[${index}]`, source);
   const id = requiredString({ from: workspace, name: "id", at: entryAt, source });
@@ -89,12 +89,12 @@ export const codeHostSettingSaying = (say: SayUnknown) => (host: Record<string, 
 export const codeHostSetting = codeHostSettingSaying(sayUnknownSettings);
 
 /** The setting `name` of the known part of `host`, with a refusal raised as the declaration's of `source`, and the ignored settings said with `say`. */
-function settingOfKnown(host: unknown, { name, source, say }: Readonly<{ name: "gh" | "identity"; source: string; say: SayUnknown }>): Setting {
+function settingOfKnown(host: unknown, { name, source, say }: SettingOfKnownOptions): Setting {
   try {
     return codeHostSettingIn(saidKnown(host, say), name);
-  } catch (cause) {
-    if (cause instanceof TicketSettingsRefusal) throw new HostConfigRefusal(cause.field, cause.reason, { source });
-    throw cause;
+  } catch (error) {
+    if (error instanceof TicketSettingsRefusal) throw new HostConfigRefusal(error.field, error.reason, { source });
+    throw error;
   }
 }
 

@@ -2,7 +2,7 @@
  * The one file of the DORA reading that runs git: every question `CloneGit` asks of a clone, under the repository's read limits (`runGit`).
  */
 import { runGit } from "./read-budget.ts";
-import type { CloneGit } from "./clone-git.ts";
+import type { CloneGit } from "./clone-git.types.ts";
 
 const TAG_REF_PREFIX = "refs/tags/";
 
@@ -12,8 +12,8 @@ const TAG_REF_PREFIX = "refs/tags/";
  */
 export function cloneGitCli(path: string): CloneGit {
   return {
-    holds: (commit) => gitHolds(path, ["rev-parse", "--verify", "--quiet", `${commit}^{commit}`]),
-    isAncestor: (older, newer) => gitHolds(path, ["merge-base", "--is-ancestor", older, newer]),
+    holds: (commit) => isGitExitZero(path, ["rev-parse", "--verify", "--quiet", `${commit}^{commit}`]),
+    isAncestor: (older, newer) => isGitExitZero(path, ["merge-base", "--is-ancestor", older, newer]),
     commitsBetween: (base, head) => lines(runGit(path, ["rev-list", "--reverse", "--topo-order", `${base}..${head}`])),
     parentsOf: (commit) => runGit(path, ["rev-list", "--parents", "-n", "1", commit]).trim().split(" ").slice(1),
     tagCommits: () => tagCommits(path),
@@ -34,21 +34,21 @@ function tagCommits(path: string): Map<string, string> {
 
 /** @param line one `for-each-ref` line @returns {[string, string]} the tag and its commit */
 function tagOfLine(line: string): [string, string] {
-  const [name, peeled, object] = line.split(" ");
+  const [name, peeled, object] = line.split(" ", 3);
   return [name.slice(TAG_REF_PREFIX.length), peeled === "" ? object : peeled];
 }
 
 /**
  * @param clone the clone to run git in
- * @param args the git arguments
- * @returns whether `git -C clone <args>` exits 0; exit 1 is the answer "no", any other failure throws
+ * @param arguments_ the git arguments
+ * @returns whether `git -C clone <arguments_>` exits 0; exit 1 is the answer "no", any other failure throws
  */
-function gitHolds(clone: string, args: string[]): boolean {
+function isGitExitZero(clone: string, arguments_: string[]): boolean {
   try {
-    runGit(clone, args);
+    runGit(clone, arguments_);
     return true;
-  } catch (err: any) {
-    if (err?.status === 1) return false;
-    throw err;
+  } catch (error: any) {
+    if (error?.status === 1) return false;
+    throw error;
   }
 }

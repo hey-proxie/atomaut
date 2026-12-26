@@ -12,6 +12,7 @@
  * starts, and `cadenceDays` how many days one period lasts. `text` is plain text of at most {@link MAX_TEXT} characters, with no markdown table (Telegram shows the pipes as pipes). `misses` lists only the targets MISSED in this
  * period, never one that could not be read or was not read here: a target that was not measured is not a miss, and must not start or continue a run.
  */
+import type { Fields, Miss, ReadingParse } from "./reading.types.ts";
 
 /** The only `schema` this reads: a reading of another is refused, and a project's newer reading is then not announced until the board is updated. */
 export const READING_SCHEMA = 1;
@@ -37,9 +38,6 @@ const PERIOD = /^(\d{4})-(\d{2})-(\d{2})$/;
 const TABLE_ROW = /^\s*\|.*\|\s*$/m;
 const MISS_FIELDS = ["id", "label", "value", "target"] as const;
 
-/** One target missed in a reading's period. `id` names the target for good, so the same target in two periods is found by it; `label`, `value` and `target` are the words the chairman reads. */
-export type Miss = Readonly<{ id: string; label: string; value: string; target: string }>;
-
 export type Reading = Readonly<{
   schema: typeof READING_SCHEMA;
   name: string;
@@ -50,11 +48,6 @@ export type Reading = Readonly<{
   misses: readonly Miss[];
 }>;
 
-/** A reading that was read, or why it was not: one sentence, naming the field, which the board logs beside the reading's source. */
-export type ReadingParse = Readonly<{ ok: true; reading: Reading }> | Readonly<{ ok: false; reason: string }>;
-
-type Fields = Readonly<Record<string, unknown>>;
-
 const refuse = (reason: string): ReadingParse => ({ ok: false, reason });
 const isObject = (value: unknown): value is Fields => typeof value === "object" && value !== null && !Array.isArray(value);
 const isWord = (value: unknown): value is string => typeof value === "string" && value.trim() !== "" && value.length <= MAX_WORD;
@@ -64,7 +57,7 @@ export function parseReadingText(text: string): ReadingParse {
   try {
     return parseReading(JSON.parse(text));
   } catch (error) {
-    return refuse(`it is not valid JSON (${error instanceof Error ? error.message : "unreadable"})`);
+    return refuse(`it is not valid JSON (${Error.isError(error) ? error.message : "unreadable"})`);
   }
 }
 
@@ -102,8 +95,8 @@ function problemWithPeriod(period: unknown): string | null {
 }
 
 function problemWithCadence(cadenceDays: unknown): string | null {
-  const whole = Number.isInteger(cadenceDays) && (cadenceDays as number) >= 1 && (cadenceDays as number) <= MAX_CADENCE_DAYS;
-  return whole ? null : `cadenceDays must be a whole number of days from 1 to ${MAX_CADENCE_DAYS}`;
+  const isWhole = Number.isSafeInteger(cadenceDays) && (cadenceDays as number) >= 1 && (cadenceDays as number) <= MAX_CADENCE_DAYS;
+  return isWhole ? null : `cadenceDays must be a whole number of days from 1 to ${MAX_CADENCE_DAYS}`;
 }
 
 /** What is wrong with `text`, or null when it is a reading's text. PURE. */

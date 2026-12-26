@@ -1,8 +1,9 @@
 /** No React and no browser. The words of a refusal, of what is in force and of a dangerous key are the backend's: this file only chooses between them. */
-import type { Change, EditFile, SettingsPreview, SettingsRestored, SettingsSaved, SettingsView } from "../api/types.ts";
+import type { EditFile, SettingsPreview, SettingsRestored, SettingsSaved, SettingsView } from "../api/types.ts";
 import { searchGroups } from "../../../src/ticket-mode/settings-view/settings-search.ts";
-import { settingsPageOf, type Row, type SettingsPage } from "../../../src/ticket-mode/settings-view/settings-view.ts";
-
+import { settingsPageOf } from "../../../src/ticket-mode/settings-view/settings-view.ts";
+import type { Row, SettingsPage } from "../../../src/ticket-mode/settings-view/settings-view.types.ts";
+import type { DraftReading, Drafts, DraftsAndSettled, RowFilter, RowGroup, Staged, Staging, StagingCollector } from "./settings-model.types.ts";
 /** The subtitle each page of the split has under its h1, as the boards word it. */
 export const PAGE_WORDS: Readonly<Record<SettingsPage, string>> = {
   models: "Which model and effort each kind of work runs on.",
@@ -40,9 +41,6 @@ export const editableRows = (view: SettingsView): Row[] => view.groups.flatMap((
  */
 export const pageOf = (row: Row): SettingsPage => (row.page as SettingsPage | undefined) ?? settingsPageOf(row);
 
-/** One group of rows as a page draws it. */
-export type RowGroup = Readonly<{ group: string; rows: readonly Row[] }>;
-
 /**
  * A setting is set when the file holds it, or it is a provider's line, which every group shows. A default is what the page shows only when asked.
  * @param row the setting to test
@@ -57,11 +55,11 @@ const isSet = (row: Row): boolean => row.state === "enabled" || row.state === "d
  * @param props.query the words typed in the search line
  * @param props.showDefaults whether the defaults are shown
  */
-export function visibleGroups(groups: readonly RowGroup[], { query, showDefaults }: Readonly<{ query: string; showDefaults: boolean }>): RowGroup[] {
-  const searching = query !== "";
+export function visibleGroups(groups: readonly RowGroup[], { query, showDefaults }: RowFilter): RowGroup[] {
+  const isSearching = query !== "";
   const matching = new Set(searchGroups(groups, query).flatMap((group) => group.rows.map((row) => row.key)));
-  const shown = (row: Row): boolean => matching.has(row.key) && (searching || (row.inUse && (showDefaults || isSet(row))));
-  const visible = groups.map(({ group, rows }) => ({ group, rows: rows.filter(shown) }));
+  const isShown = (row: Row): boolean => matching.has(row.key) && (isSearching || (row.inUse && (showDefaults || isSet(row))));
+  const visible = groups.map(({ group, rows }) => ({ group, rows: rows.filter(isShown) }));
   const holders = new Set(visible.flatMap(({ rows }) => rows.map((row) => row.nest)));
   return visible
     .map(({ group, rows: found }, index) => ({ group, rows: groups[index].rows.filter((row) => found.includes(row) || holders.has(row.key)) }))
@@ -104,17 +102,6 @@ export function pageGroups(view: SettingsView, page: SettingsPage): RowGroup[] {
  */
 export const idOf = (row: Pick<Row, "file" | "key">): string => `${row.file}|${row.key}`;
 
-/** What a person has typed, by row id. A row with no entry shows what the file holds. */
-export type Drafts = Readonly<Record<string, string>>;
-
-/** A change staged on a row: the row it is on, and the request that would make it. */
-export type Staged = Readonly<{ id: string; file: EditFile; row: Row; change: Change; draft: string }>;
-
-/** The staged changes of the typed drafts, and, for a draft that does not read, what is wrong with it (said on its row, and not staged). */
-export type Staging = Readonly<{ staged: readonly Staged[]; problems: Readonly<Record<string, string>> }>;
-
-type Read = Readonly<{ change: Change }> | Readonly<{ problem: string }>;
-
 /**
  * The staged changes: every row whose draft differs from what the file holds. `settled` are the drafts a save has just sent, by id: while a row's draft is still that text it is not staged, though
  * the page has not yet read the file it was saved to. Typing in the row again stages it as any other.
@@ -129,10 +116,10 @@ export function stagingOf(rows: readonly Row[], drafts: Drafts, settled: Drafts)
   return { staged, problems: Object.fromEntries(problems) };
 }
 
-function stageRow(row: Row, { drafts, settled }: Readonly<{ drafts: Drafts; settled: Drafts }>, { staged, problems }: Readonly<{ staged: Staged[]; problems: Map<string, string> }>): void {
+function stageRow(row: Row, { drafts, settled }: DraftsAndSettled, { staged, problems }: StagingCollector): void {
   const id = idOf(row);
   const draft = drafts[id];
-  if (draft === undefined || sameAsFile(row, draft) || settled[id] === draft) return;
+  if (draft === undefined || isSameAsFile(row, draft) || settled[id] === draft) return;
   const read = readDraft(row, draft);
   if ("problem" in read) problems.set(id, read.problem);
   else if (row.file !== "choice.json") staged.push({ id, file: row.file, row, change: read.change, draft });
@@ -143,19 +130,19 @@ function stageRow(row: Row, { drafts, settled }: Readonly<{ drafts: Drafts; sett
  * @param row the row the draft is for
  * @param draft the text typed in the row
  */
-function readDraft(row: Row, draft: string): Read {
-  if (row.input === "boolean") return draft === "" ? { change: { key: row.key, remove: true } } : { change: { key: row.key, value: draft === "true" } };
+function readDraft(row: Row, draft: string): DraftReading {
+  if (row.input === "boolean") return { change: draft === "" ? { key: row.key, remove: true } : { key: row.key, value: draft === "true" } };
   if (draft.trim() === "" && row.input !== "text") return { change: { key: row.key, remove: true } };
   if (row.input === "number") return Number.isNaN(Number(draft)) ? { problem: `${row.key} needs a number` } : { change: { key: row.key, value: Number(draft) } };
   if (row.input === "json") return readJsonDraft(row, draft);
-  return draft === "" ? { change: { key: row.key, remove: true } } : { change: { key: row.key, value: draft } };
+  return { change: draft === "" ? { key: row.key, remove: true } : { key: row.key, value: draft } };
 }
 
-function readJsonDraft(row: Row, draft: string): Read {
+function readJsonDraft(row: Row, draft: string): DraftReading {
   try {
     return { change: { key: row.key, value: JSON.parse(draft) as unknown } };
   } catch (error) {
-    return { problem: `${row.key} needs JSON, such as a list or an object: ${error instanceof Error ? error.message : String(error)}` };
+    return { problem: `${row.key} needs JSON, such as a list or an object: ${Error.isError(error) ? error.message : String(error)}` };
   }
 }
 
@@ -165,8 +152,8 @@ function readJsonDraft(row: Row, draft: string): Read {
  * @param row the row the text is for
  * @param text the text typed in the row
  */
-export function sameAsFile(row: Row, text: string): boolean {
-  if (row.input === "boolean" && text === "") return row.raw === null;
+export function isSameAsFile(row: Row, text: string): boolean {
+  if (text === "" && row.input === "boolean") return row.raw === null;
   const file = baselineOf(row);
   return text === file || JSON.stringify(readDraft(row, text)) === JSON.stringify(readDraft(row, file));
 }

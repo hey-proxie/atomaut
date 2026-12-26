@@ -1,4 +1,5 @@
 import { Skeleton, SkeletonBlock } from "../lifecycle/Skeleton.tsx";
+import type { SkeletonRowProps } from "./TicketsSkeleton.types.ts";
 
 /** The widths of the eight skeleton rows, as the Tickets loading board draws them. */
 export const ROW_WIDTHS: readonly string[] = ["60%", "72%", "45%", "80%", "55%", "68%", "50%", "76%"];
@@ -22,7 +23,7 @@ function SkeletonHead() {
   );
 }
 
-function SkeletonRow({ width }: Readonly<{ width: string }>) {
+function SkeletonRow({ width }: SkeletonRowProps) {
   return (
     <div className="skeleton-panel-row">
       <SkeletonBlock shape="box" />

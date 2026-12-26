@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { saveChecks } from "../after-merge/store.ts";
 import { isParked, runStatus } from "../board-view/pull-status-and-notes.ts";
 import { reasonOf } from "../board-view/run-reason.ts";
-import { herdrName, ticketDir } from "./pool.ts";
+import { herdrName, ticketDirectory } from "./pool.ts";
 import { finish, markResumed, park } from "../queue/queue-transitions.ts";
 import { enqueue, talkRound, type Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
@@ -27,6 +27,9 @@ import type { PullState, TicketSource } from "../ticket-source/source.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { endWith, draftOfNbf1, doneTracker } from "./tracker-and-writer-fixture.test.support.ts";
 import { endedOn, BATCH_PLANNER, agentIs, approvedPr, ticket, BATCH, put, setup, completing, MERGED_PR, captureStderr } from "./run-setup-fixture.test.support.ts";
+import type { PostedComment } from "./run-setup-fixture.types.ts";
+import type { ReasonedOutcome } from "./reviewer-starts-and-verdicts.types.ts";
+import type { WhileRunning } from "./talk-and-after-merge.types.ts";
 import { batchToTalkTo, batchWithQuestions, answerNbf3, finishRunning, stepsTracker, STEP_2_PR, mergedWith } from "./plan-and-ci-fixture.test.support.ts";
 
 /**
@@ -34,11 +37,11 @@ import { batchToTalkTo, batchWithQuestions, answerNbf3, finishRunning, stepsTrac
  * @param made the planner's setup, from `plannerToTalkTo`
  * @param whileRunning the check run once its session runs
  */
-async function talkUntilWaiting(made: Awaited<ReturnType<typeof plannerToTalkTo>>, whileRunning: () => void = () => {}) {
+async function talkUntilWaiting(made: Awaited<ReturnType<typeof plannerToTalkTo>>, whileRunning: WhileRunning = () => {}) {
   made.pool.talk("NBF-1");
   await made.pool.tick();
   whileRunning();
-  await endWith(made, { dir: ticketDir(made.settings, "NBF-1"), name: herdrName("NBF-1"), outcome: { kind: "needs-human", reason: "waiting for the person in the terminal" } });
+  await endWith(made, { dir: ticketDirectory(made.settings, "NBF-1"), name: herdrName("NBF-1"), outcome: { kind: "needs-human", reason: "waiting for the person in the terminal" } });
 }
 
 /** A planner whose question parked it, its pane then closed by the person, with its saved session on disk: a run Talk can open. */
@@ -49,7 +52,7 @@ async function plannerToTalkTo() {
   made.status.delete(herdrName("NBF-1"));
   mkdirSync(join(made.root, "transcripts", "-Users-me-work"), { recursive: true });
   writeFileSync(join(made.root, "transcripts", "-Users-me-work", "session-t-nbf-1.jsonl"), "{}\n");
-  made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((e) => ({ ...e, session: "session-t-nbf-1" })) });
+  made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry) => ({ ...entry, session: "session-t-nbf-1" })) });
   return made;
 }
 
@@ -97,7 +100,7 @@ test("Talk on a batch starts every ticket's session in the one pane even when a 
   fakeHerdr.calls.length = 0;
   pool.talk("NBF-3");
   await pool.tick();
-  assert.equal(fakeHerdr.calls.filter((args) => args.includes("create") && args.includes(herdrName(BATCH))).length, 1, "one pane");
+  assert.equal(fakeHerdr.calls.filter((arguments_) => arguments_.includes("create") && arguments_.includes(herdrName(BATCH))).length, 1, "one pane");
   assert.deepEqual(["NBF-3", "NBF-4"].map((key) => [entry(key).phase, entry(key).workspace]), [["running", "w3"], ["running", "w3"]], "both on it, though NBF-4 waits on NBF-3");
 });
 
@@ -117,22 +120,22 @@ const REVIEWED_PR = "https://github.com/a11ign/agent-org/pull/1804";
  * NBF-1's review round, running over the pull request `states` says (the object is read on every ask, so a test moves a pull request by writing to it), with the first round's `partial`
  * declaration kept, as a round keeps it. Its worker then writes `outcome`, with the run's one send-back of a refused outcome spent first when `spent` (A11-489). The tracker holds NBF-1 In Progress and completes it, recording each call.
  */
-async function reviewRoundDone(states: Record<string, PullState>, outcome: Record<string, unknown>, { partial = "a live check the chairman runs after merge", spent = false } = {}) {
+async function reviewRoundDone(states: Record<string, PullState>, { partial = "a live check the chairman runs after merge", spent = false } = {}) {
   const made = doneTracker();
   const tracker: TicketSource = { ...made.tracker, pullStates: async () => new Map([["NBF-1", states]]),
     stateTypes: async (keys) => new Map(keys.map((key) => [key, made.current.get(key) === "Done" ? "completed" : "started"])) };
-  const run = setup(1, ["NBF-1"], { tickets: { workingState: "In Progress" }, source: tracker });
+  const run = setup({ max: 1, keys: ["NBF-1"], tickets: { workingState: "In Progress" }, source: tracker });
   await run.pool.tick();
   const queue = run.store.get();
-  run.store.set({ ...queue, entries: queue.entries.map((e) => ({ ...e, review: [{ repo: "agent-org", url: REVIEWED_PR }], partial })) });
-  await finishRunning(run, outcome, { spent });
+  run.store.set({ ...queue, entries: queue.entries.map((entry) => ({ ...entry, review: [{ repo: "agent-org", url: REVIEWED_PR }], partial })) });
+  await finishRunning(run, WORKER_DONE, { spent });
   return { ...made, run };
 }
 
 const WORKER_DONE = { kind: "done", reason: "PR #1804 is merged", evidence: ["gh pr view 1804: MERGED"] };
 
 test("A11-173: a review round's done on merged pull requests completes the ticket and the run reads Completed", async () => {
-  const { run, calls } = await reviewRoundDone({ [REVIEWED_PR]: "merged" }, WORKER_DONE);
+  const { run, calls } = await reviewRoundDone({ [REVIEWED_PR]: "merged" });
   const entry = run.entry("NBF-1");
   assert.deepEqual(calls.map(({ op, args }) => [op, args[0]]), [["complete", "NBF-1"]], "the ticket was completed through the tracker, once");
   assert.deepEqual([entry.outcome?.kind, entry.partial, runStatus(entry), entry.pullStates], ["done", undefined, "completed", { [REVIEWED_PR]: "merged" }], "an earlier round's partial is cleared, and the run reads Completed (A11-150)");
@@ -142,7 +145,7 @@ test("A11-173: a review round's done on merged pull requests completes the ticke
 
 test("A11-173: a review round's done with a pull request still open is recorded as reviewed, and the ticket completes when it merges", async () => {
   const states: Record<string, PullState> = { [REVIEWED_PR]: "open" };
-  const { run, calls } = await reviewRoundDone(states, WORKER_DONE);
+  const { run, calls } = await reviewRoundDone(states);
   const entry = run.entry("NBF-1");
   assert.deepEqual(calls, [], "nothing is completed while the pull request is open");
   assert.deepEqual([entry.outcome?.kind, entry.partial, runStatus(entry)], ["reviewed", undefined, "awaiting-review"], "the round's ordinary result, with the declaration the worker's done took back");
@@ -153,38 +156,38 @@ test("A11-173: a review round's done with a pull request still open is recorded 
 });
 
 test("A11-173: a review round's done whose pull requests were all closed unmerged hands the run to a person and completes nothing", async () => {
-  const { run, calls } = await reviewRoundDone({ [REVIEWED_PR]: "closed" }, WORKER_DONE);
+  const { run, calls } = await reviewRoundDone({ [REVIEWED_PR]: "closed" });
   assert.deepEqual(calls, []);
   assert.equal(run.entry("NBF-1").outcome?.kind, "needs-human");
-  assert.match((run.entry("NBF-1").outcome as { reason: string }).reason, /pull requests were closed without merging: PR #1804 is merged/);
+  assert.match((run.entry("NBF-1").outcome as ReasonedOutcome).reason, /pull requests were closed without merging: PR #1804 is merged/);
 });
 
 test("A11-173: a review round's done on a plan step with steps after it is refused: nothing is completed and the partial stays", async () => {
-  const { run, calls } = await reviewRoundDone({ [REVIEWED_PR]: "merged" }, WORKER_DONE, { partial: "step 1 of 3: the rest", spent: true });
+  const { run, calls } = await reviewRoundDone({ [REVIEWED_PR]: "merged" }, { partial: "step 1 of 3: the rest", spent: true });
   assert.deepEqual(calls, [], "the later steps are still to do");
   assert.equal(run.entry("NBF-1").outcome?.kind, "needs-human");
-  assert.match((run.entry("NBF-1").outcome as { reason: string }).reason, /done in a review round of step 1 of 3, which leaves the steps after it to do: PR #1804 is merged/);
+  assert.match((run.entry("NBF-1").outcome as ReasonedOutcome).reason, /done in a review round of step 1 of 3, which leaves the steps after it to do: PR #1804 is merged/);
   assert.equal(run.entry("NBF-1").partial, "step 1 of 3: the rest");
-  const last = await reviewRoundDone({ [REVIEWED_PR]: "merged" }, WORKER_DONE, { partial: "step 3 of 3" });
+  const last = await reviewRoundDone({ [REVIEWED_PR]: "merged" }, { partial: "step 3 of 3" });
   assert.equal(last.calls.length, 1, "the last step's done completes the ticket");
 });
 
 test("HEY-140: a review round's done on a pass of a repeating step is refused: no pass ends the step, so nothing is completed", async () => {
   const partial = "pass 2 of step 3 (repeats): the loop goes on";
-  const { run, calls } = await reviewRoundDone({ [REVIEWED_PR]: "merged" }, WORKER_DONE, { partial, spent: true });
+  const { run, calls } = await reviewRoundDone({ [REVIEWED_PR]: "merged" }, { partial, spent: true });
   assert.deepEqual(calls, []);
   assert.equal(run.entry("NBF-1").outcome?.kind, "needs-human");
-  assert.match((run.entry("NBF-1").outcome as { reason: string }).reason, /done in a review round of repeating step 3, which no pass ends: PR #1804 is merged/);
+  assert.match((run.entry("NBF-1").outcome as ReasonedOutcome).reason, /done in a review round of repeating step 3, which no pass ends: PR #1804 is merged/);
   assert.equal(run.entry("NBF-1").partial, partial);
 });
 
 test("A11-173: a review round's done from a tracker that cannot read pull request states keeps the ticket open: the round is reviewed", async () => {
   const made = doneTracker();
   const tracker = withoutKeys(made.tracker, "pullStates");
-  const run = setup(1, ["NBF-1"], { tickets: { workingState: "In Progress" }, source: tracker });
+  const run = setup({ max: 1, keys: ["NBF-1"], tickets: { workingState: "In Progress" }, source: tracker });
   await run.pool.tick();
   const queue = run.store.get();
-  run.store.set({ ...queue, entries: queue.entries.map((e) => ({ ...e, review: [{ repo: "agent-org", url: REVIEWED_PR }] })) });
+  run.store.set({ ...queue, entries: queue.entries.map((entry) => ({ ...entry, review: [{ repo: "agent-org", url: REVIEWED_PR }] })) });
   await finishRunning(run, WORKER_DONE);
   assert.deepEqual([made.calls, run.entry("NBF-1").outcome?.kind], [[], "reviewed"]);
 });
@@ -192,7 +195,7 @@ test("A11-173: a review round's done from a tracker that cannot read pull reques
 test("A11-173: two pull requests in two repositories that both say Refs, with no partial, complete the ticket once both have merged, not after the first", async () => {
   const [AGENT_ORG, PLUGIN] = ["https://github.com/a11ign/agent-org/pull/1815", "https://github.com/a11ign/plugin/pull/9"];
   const pulls: Record<string, PullState> = { [AGENT_ORG]: "merged", [PLUGIN]: "open" };
-  const comments: { key: string; body: string }[] = [];
+  const comments: PostedComment[] = [];
   const { pool, calls, entry } = completing({ kind: "ready-pr", prs: [{ repo: "agent-org", url: AGENT_ORG }, { repo: "plugin", url: PLUGIN }] }, { pulls, comments });
   await pool.refreshTracker();
   assert.deepEqual([calls.length, runStatus(entry())], [0, "awaiting-review"], "the first has merged and the second has not: the ticket is not completed on the first merge");
@@ -208,7 +211,7 @@ const WITH_CHECKS = "## Done-when\n\n### Before merge\n\n- the test passes\n\n##
 test("A11-173: a merged run whose ticket has After-merge lines completes, posts them once as a comment and records them, on Closes and on Refs", async () => {
   const lines = [{ line: "The laptop run shows 3 of 3 captures. The chairman, after merge, with `pnpm run laptop`.", owner: "The chairman" }];
   const body = "After-merge checks for NBF-1, now that netboxlabs/nbl-ui-platform-libs #801 merged:\n- The laptop run shows 3 of 3 captures. The chairman, after merge, with `pnpm run laptop`. (The chairman)";
-  const refs = { comments: [] as { key: string; body: string }[] };
+  const refs = { comments: [] as PostedComment[] };
   const refsRun = completing({ kind: "ready-pr", prs: [{ repo: "r", url: MERGED_PR }] }, { description: WITH_CHECKS, ...refs });
   await refsRun.pool.refreshTracker();
   assert.equal(refsRun.calls.length, 1, "the ticket was completed by the board");
@@ -216,18 +219,18 @@ test("A11-173: a merged run whose ticket has After-merge lines completes, posts 
   assert.deepEqual([refsRun.entry().afterMerge, runStatus(refsRun.entry()), reasonOf(refsRun.entry()).line], [lines, "completed", "completed: netboxlabs/nbl-ui-platform-libs #801 merged; 1 after-merge check listed"], "recorded on the run, which reads Completed and not Needs you");
   await refsRun.pool.refreshTracker();
   assert.equal(refs.comments.length, 1, "posted once, not at the next refresh");
-  const closes = { comments: [] as { key: string; body: string }[] };
+  const closes = { comments: [] as PostedComment[] };
   const closesRun = completing({ kind: "ready-pr", prs: [{ repo: "r", url: MERGED_PR }] }, { description: WITH_CHECKS, state: "completed", ...closes });
   await closesRun.pool.refreshTracker();
   assert.deepEqual([closesRun.calls.length, closes.comments, closesRun.entry().afterMerge], [0, [{ key: "NBF-1", body }], lines]);
 });
 
 test("A11-173: After-merge lines are left unlisted for a ticket with none, a partial run and an open pull request; a tracker that cannot comment still has them on the board, saying so", async () => {
-  const none = { comments: [] as { key: string; body: string }[] };
+  const none = { comments: [] as PostedComment[] };
   await completing({ kind: "ready-pr", prs: [{ repo: "r", url: MERGED_PR }] }, { description: "## Done-when\n\n### After merge (who runs it)\n\n* None.\n", ...none }).pool.refreshTracker();
-  const partial = { comments: [] as { key: string; body: string }[] };
+  const partial = { comments: [] as PostedComment[] };
   await completing({ kind: "ready-pr", prs: [{ repo: "r", url: MERGED_PR }], partial: "the settings page" }, { description: WITH_CHECKS, ...partial }).pool.refreshTracker();
-  const open = { comments: [] as { key: string; body: string }[] };
+  const open = { comments: [] as PostedComment[] };
   await completing({ kind: "ready-pr", prs: [{ repo: "r", url: MERGED_PR }] }, { description: WITH_CHECKS, pull: "open", ...open }).pool.refreshTracker();
   assert.deepEqual([none.comments, partial.comments, open.comments], [[], [], []]);
   const uncommentable = completing({ kind: "ready-pr", prs: [{ repo: "r", url: MERGED_PR }] }, { description: WITH_CHECKS });
@@ -237,7 +240,7 @@ test("A11-173: After-merge lines are left unlisted for a ticket with none, a par
 });
 
 test("A11-173: an After-merge comment the tracker refuses is tried again at the next refresh, and never posted twice", async () => {
-  const comments: { key: string; body: string }[] = [];
+  const comments: PostedComment[] = [];
   const { pool, entry } = completing({ kind: "ready-pr", prs: [{ repo: "r", url: MERGED_PR }] }, { description: WITH_CHECKS, comments, refuseComments: 1 });
   const logged = await captureStderr(() => pool.refreshTracker());
   assert.deepEqual([comments, entry().afterMergePosted, entry().afterMerge?.length], [[], undefined, 1], "refused: not posted, still listed on the board");
@@ -250,13 +253,13 @@ test("A11-173: an After-merge comment the tracker refuses is tried again at the 
 const NO_OWNER_CHECK = "## Done-when\n\n### After merge (who runs it)\n\n- The card draws.\n";
 
 test("HEY-25: the After-merge comment names who runs a line with no owner, on the refresh that lists it", async () => {
-  const comments: { key: string; body: string }[] = [];
+  const comments: PostedComment[] = [];
   await completing({ kind: "ready-pr", prs: [{ repo: "r", url: MERGED_PR }] }, { description: NO_OWNER_CHECK, comments }).pool.refreshTracker();
   assert.deepEqual(comments.map(({ body }) => body.split("\n").slice(1)), [["- The card draws. (run by an agent)"]]);
 });
 
 test("HEY-25: with the checks file unreadable no After-merge comment is posted, and the log says why; it is posted once the file reads", async () => {
-  const comments: { key: string; body: string }[] = [];
+  const comments: PostedComment[] = [];
   const { pool, entry, checksPath } = completing({ kind: "ready-pr", prs: [{ repo: "r", url: MERGED_PR }] }, { description: NO_OWNER_CHECK, comments });
   mkdirSync(dirname(checksPath), { recursive: true });
   writeFileSync(checksPath, "not json");
@@ -269,7 +272,7 @@ test("HEY-25: with the checks file unreadable no After-merge comment is posted, 
 });
 
 test("HEY-25: the After-merge list comment is posted before the sweep posts any close", async () => {
-  const comments: { key: string; body: string }[] = [];
+  const comments: PostedComment[] = [];
   const { pool, checksPath } = completing({ kind: "ready-pr", prs: [{ repo: "r", url: MERGED_PR }] }, { description: NO_OWNER_CHECK, comments });
   saveChecks(checksPath, { checks: { "NBF-9#1": { id: "NBF-9#1", key: "NBF-9", url: null, line: "x", owner: null, runner: "agent", listedAt: 1, state: "passed", result: "seen", closedBy: "agent", closedAt: 2 } } });
   await pool.refreshTracker();
@@ -281,13 +284,13 @@ const NINE_STEPS = ["# Plan", "", "### The steps", "", "| Step | What |", "| ---
 /** NBF-1's step 2 of a nine-step plan ended on a ready pull request whose `Partial:` line is `partial`, over a tracker whose plan file is `plan`: the run before the board kept a record of steps. */
 async function stepTwoMerged(partial: string, plan = NINE_STEPS) {
   const { tracker, source: tracked } = stepsTracker();
-  const withPlan: TicketSource = { ...tracked, download: async (_ticket, dir) => {
-    const file = join(dir, "NBF-1-plan-x.md");
+  const withPlan: TicketSource = { ...tracked, download: async (_ticket, directory) => {
+    const file = join(directory, "NBF-1-plan-x.md");
     writeFileSync(file, plan);
     return [file];
   } };
   const outcome = { kind: "ready-pr", prs: [{ repo: "nbl-ui-platform-libs", url: STEP_2_PR }], partial };
-  const made = await endedOn(outcome, { max: 1, keys: ["NBF-1"], tickets: { plan: "-plan-[^/]*\\.md$" }, options: { source: withPlan, codeHost: mergedWith(outcome) } });
+  const made = await endedOn(outcome, { max: 1, keys: ["NBF-1"], tickets: { plan: String.raw`-plan-[^/]*\.md$` }, options: { source: withPlan, codeHost: mergedWith(outcome) } });
   tracker.linkPull("NBF-1", STEP_2_PR, "merged");
   return { ...made, tracker };
 }
@@ -301,7 +304,7 @@ test("A11-173: step 2 of a nine-step plan merges as Partial: step 2 of the plan,
   assert.ok(logged.some((line) => line.includes("NBF-1: the Partial line named no step; counted as step 2 of 9; step 3 queued")), logged.join("\n"));
   await pool.tick();
   assert.equal(entry("NBF-1").phase, "running", "the next pass starts it with no person");
-  const brief = readFileSync(join(ticketDir(settings, "NBF-1"), "brief.md"), "utf8");
+  const brief = readFileSync(join(ticketDirectory(settings, "NBF-1"), "brief.md"), "utf8");
   assert.ok(brief.includes("This run does step 3 of 9") && brief.includes(`- step 2 of 9: ${STEP_2_PR} (counted by the board: the Partial line named no step)`), "its brief names the step it does and the one the board counted");
   assert.match(brief, /named no step, so the board counted it as step 2 of 9\. Check the merged pull requests above against the plan before you start, do the first step none of them did, and name it `step <N> of <M>`/);
   assert.equal(tracker.ticketOf("NBF-1")?.status, "Backlog", "and no one moved the ticket in the tracker");
@@ -324,7 +327,7 @@ test("A11-173: the next step after an unnumbered Partial starts with no dismissa
   await pool.refreshTracker();
   await pool.tick();
   assert.equal(entry("NBF-1").phase, "running", "queued and started by the board alone");
-  assert.equal(fakeHerdr.calls.some((args) => args.includes("dismiss")), false, "nobody dismissed it");
+  assert.equal(fakeHerdr.calls.some((arguments_) => arguments_.includes("dismiss")), false, "nobody dismissed it");
   assert.deepEqual(tracker.ticketOf("NBF-1"), before, "and the ticket is where it was in the tracker");
   assert.deepEqual(tracker.claimed.length, 1, "this instance's claim is the one it already holds");
 });

@@ -1,21 +1,14 @@
 // @ts-check
-import type { LedgerEntry } from "./parse-ledger.ts";
+import type { LedgerEntry, LedgerScope } from "./index.types.ts";
+import type { GroupCount, ReadGroup, ReadGroupsOptions, ReadLine, ReadReport, Verdict } from "./read-groups.types.ts";
 import { DEFAULT_TOP, callerScript } from "./top-callers.ts";
 
 /** The 10th field: the verdict's grammar. A tab inside it, or any other shape, is refused rather than read. */
 const VERDICT = /^(hit|miss)-([a-z-]+):([0-9a-f]+):([0-9a-f]+):([A-Za-z0-9._-]+)$/;
 
-/** What the cache said about one read: a hit, or a miss and the `why` `read_cache_fresh` gave. */
-type Verdict = { outcome: "hit" | "miss"; why: string; argv: string; repository: string };
-
 /** The group of a line with no verdict to read: a line from before the 10th field, or one whose field is not the grammar. */
 export const NO_VERDICT = "(no verdict)";
 const NO_DIGEST = "-";
-
-type ReadLine = { key: string; caller: string; command: string; repository: string; digest: string; resource: string; time: string; outcome: "hit" | "miss" | "unknown"; why: string };
-
-type ReadGroup = { caller: string; command: string; repository: string; digest: string; calls: number; hits: number; unknown: number; misses: Record<string, number>; };
-type ReadReport = { from: string; to: string; groups: ReadGroup[]; calls: number; hits: number; misses: number; unknown: number; uncached: number; };
 
 const missesOf = (g: ReadGroup) => Object.values(g.misses).reduce((n, c) => n + c, 0);
 
@@ -30,35 +23,35 @@ const missesOf = (g: ReadGroup) => Object.values(g.misses).reduce((n, c) => n + 
  * @param where.resource only the reads of this pool
  * @param where.limit how many groups to return
  */
-export function readGroups(entries: LedgerEntry[], { account, resource, limit = DEFAULT_TOP }: { account?: string; resource?: string; limit?: number; } = {}): ReadReport {
-  const own = entries.filter((e) => account === undefined || e.account === account);
+export function readGroups(entries: LedgerEntry[], { account, resource, limit = DEFAULT_TOP }: ReadGroupsOptions = {}): ReadReport {
+  const own = entries.filter((entry) => account === undefined || entry.account === account);
   const uncached = uncachedCount(own, resource);
   const scoped = scopedReads(own, resource);
   const all = busiestGroups(scoped);
-  const sum = (f: (g: ReadGroup) => number) => all.reduce((n, g) => n + f(g), 0);
-  const times = scoped.map((r) => r.time).sort();
-  return { from: times[0] ?? "", to: times[times.length - 1] ?? "", groups: all.slice(0, limit), calls: sum((g) => g.calls), hits: sum((g) => g.hits),
+  const sum = (f: GroupCount) => all.reduce((n, g) => n + f(g), 0);
+  const times = scoped.map((r) => r.time).toSorted((a, b) => a.localeCompare(b));
+  return { from: times[0] ?? "", to: times.at(-1) ?? "", groups: all.slice(0, limit), calls: sum((g) => g.calls), hits: sum((g) => g.hits),
     misses: sum(missesOf), unknown: sum((g) => g.unknown), uncached };
 }
 
 function uncachedCount(own: LedgerEntry[], resource: string | undefined): number {
-  return own.filter((e) => e.cache === "-" && onPoolNamed(e.resource.replace(/\?$/, ""), resource)).length;
+  return own.filter((entry) => entry.cache === "-" && isOnPoolNamed(entry.resource.replace(/\?$/, ""), resource)).length;
 }
 
-function onPoolNamed(name: string, resource: string | undefined): boolean {
+function isOnPoolNamed(name: string, resource: string | undefined): boolean {
   return resource === undefined || name === resource;
 }
 
 function scopedReads(own: LedgerEntry[], resource: string | undefined): ReadLine[] {
   const lines = own.map(readLineOf).filter((r): r is ReadLine => r !== null);
-  const spent = new Set(lines.filter((r) => r.outcome !== "hit" && onPoolNamed(r.resource, resource)).map((r) => r.key));
-  return lines.filter((r) => (r.outcome === "hit" ? resource === undefined || spent.has(r.key) : onPoolNamed(r.resource, resource)));
+  const spent = new Set(lines.filter((r) => r.outcome !== "hit" && isOnPoolNamed(r.resource, resource)).map((r) => r.key));
+  return lines.filter((r) => (r.outcome === "hit" ? resource === undefined || spent.has(r.key) : isOnPoolNamed(r.resource, resource)));
 }
 
 function busiestGroups(scoped: ReadLine[]): ReadGroup[] {
   const byKey: Map<string, ReadGroup> = new Map();
   for (const readLine of scoped) addReadToGroup(byKey, readLine);
-  return [...byKey.values()].sort((a, b) => b.calls - a.calls || a.caller.localeCompare(b.caller) || a.command.localeCompare(b.command)
+  return byKey.values().toArray().toSorted((a, b) => b.calls - a.calls || a.caller.localeCompare(b.caller) || a.command.localeCompare(b.command)
     || a.repository.localeCompare(b.repository) || a.digest.localeCompare(b.digest));
 }
 
@@ -103,7 +96,7 @@ export function verdictOf(cache: string): Verdict | null {
  * @param where.account only the reads of this account, named in the header
  * @param where.resource only the reads of this pool, named in the header
  */
-export function renderByRead(report: ReadReport, where: { account?: string; resource?: string; } = {}): string {
+export function renderByRead(report: ReadReport, where: LedgerScope = {}): string {
   const scope = `${where.account ? `, account ${where.account}` : ""}${where.resource ? `, resource ${where.resource}` : ""}`;
   const uncached = `${report.uncached} calls the cache did not look at`;
   if (report.calls === 0) return `gh ledger: no reads recorded${scope}; ${uncached}\n`;
@@ -114,7 +107,7 @@ export function renderByRead(report: ReadReport, where: { account?: string; reso
 }
 
 function renderReadGroup(group: ReadGroup): string {
-  const why = Object.entries(group.misses).sort(([a, x], [b, y]) => y - x || a.localeCompare(b)).map(([w, n]) => `${w} ${n}`);
+  const why = Object.entries(group.misses).toSorted(([a, x], [b, y]) => y - x || a.localeCompare(b)).map(([w, n]) => `${w} ${n}`);
   if (group.unknown > 0) why.push(`${NO_VERDICT} ${group.unknown}`);
   return `${String(group.calls).padStart(6)} calls  ${String(group.hits).padStart(6)} hits  ${group.caller}  [${group.command}]  ${group.repository}  ${group.digest}  ` +
     (why.length === 0 ? "no miss" : `misses: ${why.join(", ")}`);

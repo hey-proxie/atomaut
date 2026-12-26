@@ -1,3 +1,3 @@
 import { delegates } from "../plugins/rows.ts";
 
-export const { conditionalGetArgs, pullViewArgs } = delegates("conditionalGetArgs", "pullViewArgs");
+export const { conditionalGetArgs: conditionalGetArguments, pullViewArgs: pullViewArguments } = delegates("conditionalGetArgs", "pullViewArgs");

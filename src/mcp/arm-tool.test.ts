@@ -7,21 +7,23 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { testEach } from "../lib/test-each.ts";
-import type { PullRecord } from "../plugins/contracts/code-host-pull-record.ts";
+import type { PullRecord } from "../plugins/contracts/code-host-pull-record.types.ts";
 import { createFakeCodeHost, type FakePull } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { mcpRoutes } from "../ticket-mode/board-routes/mcp-routes.ts";
 import { REVIEWER_LOGIN } from "../ticket-mode/reviewer-port/reviewer-port.ts";
 import { armTools, POLL_EVERY_MS, POLLS } from "./arm-tool.ts";
 import { boardClientOf } from "./board-client.ts";
-import { type Call, fakeBoard, type Routes, serveFakeBoard } from "./fake-board.test.support.ts";
+import { fakeBoard, serveFakeBoard } from "./fake-board.test.support.ts";
+import type { Routes } from "./fake-board.test.support.types.ts";
 import { boardTools } from "./server.ts";
+import type { ArmRun, Closable, RequiredSchema, Run, SchemaCarrier } from "./arm-tool.test.types.ts";
 
 const KEY = "k".repeat(48);
 const NOW = new Date(2026, 11, 5, 12).getTime();
 const URL = "https://github.com/a11ign/lab/pull/7";
 const RECORD_PATH = `GET /api/pulls/record?pull=${encodeURIComponent(URL)}`;
-const ARM_ROUTE = "POST /api/pulls/" + "arm";
+const ARM_ROUTE = 'POST /api/pulls/arm';
 const HEAD = "2".repeat(40);
 const HEADING = "## Decisions (the chairman, 2026-12-05)";
 const ARMED = { url: URL, key: "A11-1", heading: HEADING, head: HEAD, stacked: false, approval: "head" };
@@ -30,24 +32,30 @@ const ASKED = `The arm bot was asked to arm it with auto-merge; the decision is 
 /** A record as the board reads it after the ask: in `state`, with `merge` over a merge state that is neither armed nor queued. */
 const at = (merge: Partial<PullRecord["merge"]>, state: PullRecord["state"] = "open") => ({ state, merge: { armed: false, queued: false, ...merge } });
 
-/** `arm` over a fake board whose record route answers `reads` in turn (the last one again after them), with `routes` over its own, called with `args`: its answer, the calls it sent and the waits it made. */
-async function arm(args: Record<string, unknown>, reads: readonly unknown[] = [at({})], routes: Routes = {}): Promise<Readonly<{ text: string; isError?: boolean; calls: Call[]; waits: number[] }>> {
+/**
+ * The arguments a tool requires, as its input schema names them.
+ * @param tool the registered tool, whose schema is read
+ */
+const requiredOf = (tool: SchemaCarrier): string[] => (tool.inputSchema as RequiredSchema).required;
+
+/** `arm` over a fake board whose record route answers `reads` in turn (the last one again after them), with `routes` over its own, called with `toolArguments`: its answer, the calls it sent and the waits it made. */
+async function arm(toolArguments: Record<string, unknown>, reads: readonly unknown[], routes: Routes): Promise<ArmRun> {
   let read = 0;
   const board = fakeBoard({ [ARM_ROUTE]: ARMED, [RECORD_PATH]: () => [200, reads[Math.min(read++, reads.length - 1)]], ...routes });
   const waits: number[] = [];
   const tool = armTools({ board, sleep: async (ms) => { waits.push(ms); } }).find(({ name }) => name === "arm")!;
-  return { ...(await tool.call(args)), calls: board.calls, waits };
+  return { ...(await tool.call(toolArguments)), calls: board.calls, waits };
 }
 
 const CONFIRMED = { pull: "lab#7", key: "A11-1", who: "the chairman", confirm: true };
 
 testEach("arm refuses without confirm: true, or with a malformed argument, sending nothing", [
-  { name: "no confirm", args: { pull: "lab#7", key: "A11-1" }, said: /^refused: arming lab#7 needs confirm: true, so it is never done by a default or a guess$/ },
-  { name: "confirm false", args: { pull: "lab#7", key: "A11-1", confirm: false }, said: /^refused: arming lab#7 needs confirm: true/ },
-  { name: "no key", args: { pull: "lab#7", confirm: true }, said: /^key must be a ticket's key/ },
-  { name: "no pull", args: { key: "A11-1", confirm: true }, said: /^pull must be a non-empty string$/ },
-], async ({ args, said }) => {
-  const answer = await arm(args);
+  { name: "no confirm", toolArguments: { pull: "lab#7", key: "A11-1" }, said: /^refused: arming lab#7 needs confirm: true, so it is never done by a default or a guess$/ },
+  { name: "confirm false", toolArguments: { pull: "lab#7", key: "A11-1", confirm: false }, said: /^refused: arming lab#7 needs confirm: true/ },
+  { name: "no key", toolArguments: { pull: "lab#7", confirm: true }, said: /^key must be a ticket's key/ },
+  { name: "no pull", toolArguments: { key: "A11-1", confirm: true }, said: /^pull must be a non-empty string$/ },
+], async ({ toolArguments, said }) => {
+  const answer = await arm(toolArguments, [at({})], {});
   assert.equal(answer.isError, true);
   assert.match(answer.text, said);
   assert.deepEqual(answer.calls, []);
@@ -61,7 +69,7 @@ test("A11-506: the route's refusal is answered unchanged, and the pull request i
 });
 
 test("A11-506: arm sends the ask with confirm and who, and stops reading once the pull request is in the merge queue", async () => {
-  const answer = await arm(CONFIRMED, [at({}), at({ armed: true, queued: true })]);
+  const answer = await arm(CONFIRMED, [at({}), at({ armed: true, queued: true })], {});
   assert.deepEqual(answer.calls[0], { method: "POST", path: "/api/pulls/arm", body: { pull: "lab#7", key: "A11-1", who: "the chairman", confirm: true } });
   assert.deepEqual(answer.calls.slice(1).map(({ path }) => path), Array.from({ length: 2 }, () => RECORD_PATH.slice(4)), "two reads: the second found it queued");
   assert.deepEqual(answer.waits, [POLL_EVERY_MS, POLL_EVERY_MS], "a wait of 10 s before each read");
@@ -73,7 +81,7 @@ testEach("A11-506: arm says where the pull request stood after the bounded wait"
   { name: "armed, waiting for its checks", reads: [at({ armed: true })], polls: POLLS, said: "armed: auto-merge is on, and it joins the merge queue once its required checks are green there" },
   { name: "neither after 9 reads", reads: [at({})], polls: POLLS, said: "not yet armed or queued after 90 s: the arm bot's run may still be going; read it with pr, or the repository's auto-arm runs" },
 ], async ({ reads, polls, said }) => {
-  const answer = await arm(CONFIRMED, reads);
+  const answer = await arm(CONFIRMED, reads, {});
   assert.equal(answer.calls.length, 1 + polls, "the ask, then at most 9 reads");
   assert.deepEqual(answer.waits, Array.from({ length: polls }, () => POLL_EVERY_MS));
   assert.equal(answer.text, `${URL} at 2222222, approved at its head: ${said}. ${ASKED}`);
@@ -104,7 +112,7 @@ test("HEY-368: arm on a queued pull request under a hand hold says the hold is e
 test("A11-506: arm changes state outside the board but destroys nothing, and requires pull, key and confirm", () => {
   const [tool] = armTools({ board: fakeBoard({}), sleep: async () => {} });
   assert.deepEqual([tool.name, tool.annotations?.readOnlyHint, tool.annotations?.destructiveHint, tool.annotations?.openWorldHint], ["arm", false, false, true]);
-  assert.deepEqual((tool.inputSchema as { required: string[] }).required, ["pull", "key", "confirm"]);
+  assert.deepEqual(requiredOf(tool), ["pull", "key", "confirm"]);
 });
 
 /** A tracker holding A11-9, and a code host holding pull request 7 approved and green at `HEAD`, whose arm bot, once asked, puts it in the merge queue as its run would. */
@@ -130,16 +138,16 @@ function queueIt(host: ReturnType<typeof createFakeCodeHost>): void {
 
 /** The board's own routes over `tracker` and `host`, served on 127.0.0.1 as the instance serves them. */
 async function servedBoard(tracker: ReturnType<typeof createFakeTracker>, host: ReturnType<typeof createFakeCodeHost>) {
-  const deps = { source: tracker, now: () => NOW, codeHost: host, repositories: async () => ["a11ign/lab"] };
+  const dependencies = { source: tracker, now: () => NOW, codeHost: host, repositories: async () => ["a11ign/lab"] };
   const route = async (method: string, path: string, body: Record<string, unknown>) => {
-    const [bare, query = ""] = path.split("?");
-    return (await mcpRoutes(deps, { method, path: bare, body, query: new URLSearchParams(query) })) ?? [404, { error: "no route" }] as const;
+    const [bare, query = ""] = path.split("?", 2);
+    return (await mcpRoutes(dependencies, { method, path: bare, body, query: new URLSearchParams(query) })) ?? [404, { error: "no route" }] as const;
   };
   return serveFakeBoard({ [ARM_ROUTE]: (body) => route("POST", ARM_ROUTE.slice(5), body), [RECORD_PATH]: () => route("GET", RECORD_PATH.slice(4), {}) }, KEY);
 }
 
 /** What `run` answers, with `board` closed after it. */
-async function closingAfter<T>(board: Readonly<{ close: () => Promise<void> }>, run: () => Promise<T>): Promise<T> {
+async function closingAfter<T>(board: Closable, run: Run<T>): Promise<T> {
   try {
     return await run();
   } finally {
@@ -153,7 +161,8 @@ test("A11-506 acceptance: arm goes MCP to HTTP to the board's route to the fake 
   const tool = armTools({ board: boardClientOf(served.port, KEY), sleep: async () => {} })[0];
   const answer = await closingAfter(served, () => tool.call({ pull: "lab#7", key: "A11-9", confirm: true }));
   assert.deepEqual(answer, { text: `${URL} at 2222222, approved at its head: in the merge queue. The arm bot was asked to arm it with auto-merge; the decision is recorded in A11-9's Decisions under "## Decisions (Fake Person, 2026-12-05)"` });
-  assert.match((await tracker.read("A11-9"))?.description ?? "", /\* \*\*Decision:\*\* Arm https:\/\/github\.com\/a11ign\/lab\/pull\/7 at 2222222: approved \(at its head\), required checks green \(gate\), no hold: label\./);
+  const tracked = await tracker.read("A11-9");
+  assert.match(tracked?.description ?? "", /\* \*\*Decision:\*\* Arm https:\/\/github\.com\/a11ign\/lab\/pull\/7 at 2222222: approved \(at its head\), required checks green \(gate\), no hold: label\./);
   assert.deepEqual(host.stackMerges.requests, [{ repo: "a11ign/lab", number: 7 }]);
   assert.deepEqual(host.armed, [], "the board armed nothing itself: only the arm bot was asked");
 });

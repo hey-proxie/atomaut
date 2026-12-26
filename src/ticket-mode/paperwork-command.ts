@@ -9,23 +9,27 @@ import { execFile } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
-import { sandboxGitEnv } from "../lib/git-env.ts";
-import { activatePlugins, realPluginDeps } from "../plugins/active.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+import { activatePlugins, realPluginDependencies } from "../plugins/active.ts";
 import { gateHelpers } from "../plugins/reviewing-gate.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import { readSides } from "../test-titles/test-titles-cli.ts";
-import { readPaperwork, type ReadSeams } from "./paperwork/read.ts";
+import { readPaperwork } from "./paperwork/read.ts";
+import type { ReadSeams } from "./paperwork/read.types.ts";
 import { gateReviewJudge, loadReviewerGate } from "./reviewer-port/reviewer-port.ts";
-import type { TicketSettings } from "./settings/settings.ts";
+import type { TicketSettings } from "./settings/index.types.ts";
 import { ticketPaperworkOf } from "./pull-opening/pr-open-ticket.ts";
 import { hostSettingsOf, TICKET_ENV } from "./worktree-command.ts";
+import type { PaperworkAsk } from "./paperwork-command.types.ts";
 
 const PULL_URL = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/;
 const GIT_MS = 60_000;
 const USAGE = "usage: ticket:paperwork https://github.com/<owner>/<repo>/pull/<number> [--ticket <KEY>]\n";
 
-const git: ReadSeams["git"] = async (clone, args) =>
-  (await promisify(execFile)("git", ["-C", clone, ...args], { encoding: "utf8", env: sandboxGitEnv(), timeout: GIT_MS, maxBuffer: 64 * 1024 * 1024 })).stdout;
+const git: ReadSeams["git"] = async (clone, arguments_) => {
+  const { stdout } = await promisify(execFile)("git", ["-C", clone, ...arguments_], { encoding: "utf8", env: sandboxGitEnvironment(), timeout: GIT_MS, maxBuffer: 64 * 1024 * 1024 });
+  return stdout;
+};
 
 async function main(argv: readonly string[]): Promise<number> {
   const asked = askedOf(argv, process.env);
@@ -34,28 +38,37 @@ async function main(argv: readonly string[]): Promise<number> {
   return 2;
 }
 
-/** The arguments `argv` as a pull request and a ticket key ("" for none, `env` naming the run's), or null when they are wrong. PURE. */
-function askedOf(argv: readonly string[], env: NodeJS.ProcessEnv): Readonly<{ url: string; ticket: string }> | null {
+/**
+ * The arguments `argv` as a pull request and a ticket key ("" for none, `environment` naming the run's), or null when they are wrong. PURE.
+ * @param argv the command's arguments
+ * @param environment the variables the run's ticket key is read from
+ */
+function askedOf(argv: readonly string[], environment: NodeJS.ProcessEnv): PaperworkAsk | null {
   const [url = "", flag, key, ...rest] = argv;
   const isKeyed = flag === "--ticket" && key !== undefined && rest.length === 0;
   const isUnderstood = PULL_URL.test(url) && (flag === undefined || isKeyed);
-  return isUnderstood ? { url, ticket: key ?? env[TICKET_ENV.key] ?? "" } : null;
+  return isUnderstood ? { url, ticket: key ?? environment[TICKET_ENV.key] ?? "" } : null;
 }
 
-async function printPaperwork({ url, ticket }: Readonly<{ url: string; ticket: string }>): Promise<number> {
+async function printPaperwork({ url, ticket }: PaperworkAsk): Promise<number> {
   try {
-    process.stdout.write(`${JSON.stringify(await readPaperwork(url, await seamsOf(ticket, hostSettingsOf(process.env))))}\n`);
+    process.stdout.write(`${JSON.stringify(await paperworkOf(url, ticket))}\n`);
     return 0;
   } catch (error) {
-    process.stderr.write(`ticket:paperwork: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}\n`);
+    process.stderr.write(`ticket:paperwork: ${Error.isError(error) ? error.message.split("\n", 1)[0] : String(error)}\n`);
     return 1;
   }
 }
 
+/** The paperwork of the pull request `url`, read for the ticket `ticket` through the run's host settings. */
+async function paperworkOf(url: string, ticket: string) {
+  return readPaperwork(url, await seamsOf(ticket, hostSettingsOf(process.env)));
+}
+
 async function seamsOf(ticket: string, settings: TicketSettings): Promise<ReadSeams> {
   await loadReviewerGate();
-  const deps = realPluginDeps({ reviewing: gateHelpers(), env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones, review: gateReviewJudge });
-  const active = await activatePlugins(settings.providers, defaultCatalog(), { deps, blocks: ticket === "" ? ["codeHost"] : ["codeHost", "tracker"] });
+  const dependencies = realPluginDependencies({ reviewing: gateHelpers(), env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones, review: gateReviewJudge });
+  const active = await activatePlugins(settings.providers, defaultCatalog(), { deps: dependencies, blocks: ticket === "" ? ["codeHost"] : ["codeHost", "tracker"] });
   const host = active.codeHost();
   return {
     git, clones: settings.clones, titles: readSides,

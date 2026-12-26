@@ -5,14 +5,9 @@
 import { readFileSync } from "node:fs";
 import type { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
+import type { SecretPattern } from "./journal.types.ts";
 
 export const MONITORING_DIR = fileURLToPath(new URL("../../host/monitoring", import.meta.url));
-
-export interface SecretPattern {
-  name: string;
-  regex: string;
-  ignoreCase?: boolean;
-}
 
 export function secretPatterns(): SecretPattern[] {
   return JSON.parse(readFileSync(`${MONITORING_DIR}/vector/secret-patterns.json`, "utf8")) as SecretPattern[];

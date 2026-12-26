@@ -9,6 +9,7 @@ import { parseProjectDeclaration } from "../project/project-config.ts";
 import { REPO } from "../project/project-identity.ts";
 import { PROJECT_NUMBER, PROJECT_OWNER } from "../board/board-snapshot.ts";
 import { claimRecordComment, type Tracker } from "../row-claim.ts";
+import type { CommentStamp, FakeSeed, FakeWorld, NextCommentId, RepositoryRequest, RowCallSeen, StatusMove, WatchedMember, WatchedRows } from "./two-tracker-fake.types.ts";
 
 export const FIRST_REPO = REPO;
 export const SECOND_REPO = "a11ign/agent-org";
@@ -27,13 +28,6 @@ export const ROW = 575;
 export const SESSION = "worker-agent-org-575";
 export const BODY = "## Region\n\nNo file declared here.\n\n## Acceptance\n\n```bash\ntrue\n```\n\n## Open-check\n\nTRUE ALREADY\n";
 
-type Seen = { op: string; repo: string | null };
-type Host = ReturnType<typeof createFakeCodeHost>;
-type World = Host["rowsWorld"];
-type Move = { owner: string; projectNumber: number; url: string; status: string };
-type Watch = { world: World; moves: Move[]; seen: Seen[]; rows: NonNullable<Host["rows"]> };
-export type FakeSeed = { first?: string[], second?: string[], bodies?: { first?: string, second?: string }, referenced?: "open" | "closed" };
-
 /** The code host operations that WRITE a row, and so whose repository a keyed claim must get right. */
 export const ROW_WRITES = ["setRowLabels", "editRowLabels", "ensureLabelIn", "postRowComment"];
 /** The operations that READ a row: whose repository a keyed claim must get right too. */
@@ -41,10 +35,10 @@ export const ROW_READS = ["readRestRow", "readRestComments", "blockedByOf", "bod
 
 /**
  * `run` for a claim whose `gh` is the code host's: it is for `git` and the board snapshot only, so a `gh` through it is a loud mistake, and a claim handed it makes no batch of its own.
- * @param cmd the program the claim tried to run through `run`
+ * @param command the program the claim tried to run through `run`
  */
-export const noGh = (cmd: string): string => {
-  throw new Error(`a claim reached \`${cmd}\` through its run: GitHub is the code host's`);
+export const noGh = (command: string): string => {
+  throw new Error(`a claim reached \`${command}\` through its run: GitHub is the code host's`);
 };
 
 export const CLAIM_DEPS = { run: noGh as never, drained: [], instance: { spare: false, rows: [] }, persistent: false };
@@ -78,57 +72,56 @@ export function fakeGithub(seed: FakeSeed = {}) {
   const world = host.rowsWorld;
   world.repo = FIRST_REPO;
   seedRows(world, seed);
-  const record: Watch = { world, moves: [], seen: [], rows: host.rows! };
+  const record: WatchedRows = { world, moves: [], seen: [], rows: host.rows! };
   substituteCodeHost({ ...host, rows: watchedRows(record) as unknown as typeof host.rows });
   return handleFor(record);
 }
 
-function seedRows(world: World, seed: FakeSeed): void {
+function seedRows(world: FakeWorld, seed: FakeSeed): void {
   const row = (labels: string[], body: string) => fakeRow(world, ROW, { title: "A row", labels, body, onBoard: true });
   world.rows.set(ROW, row(seed.first ?? ["ready"], seed.bodies?.first ?? BODY));
   world.foreignRows.set(`${SECOND_REPO}#${ROW}`, row(seed.second ?? ["ready"], seed.bodies?.second ?? BODY));
-  if (seed.referenced !== undefined) {
-    const merged = seed.referenced === "closed";
-    world.rules.otherRepos.set(SECOND_REPO, new Map([[1055, { number: 1055, body: "", headRefName: "agent/x-1055", labels: [], isDraft: false, armed: false, merged, mergedAt: merged ? "2026-10-09T00:00:00Z" : null,
-      createdAt: "2026-10-08T00:00:00Z", comments: [] }]]));
-  }
+  if (seed.referenced === undefined) return;
+  const isMerged = seed.referenced === "closed";
+  world.rules.otherRepos.set(SECOND_REPO, new Map([[1055, { number: 1055, body: "", headRefName: "agent/x-1055", labels: [], isDraft: false, armed: false, merged: isMerged, mergedAt: isMerged ? "2026-10-09T00:00:00Z" : null,
+    createdAt: "2026-10-08T00:00:00Z", comments: [] }]]));
 }
 
-function watchedRows(record: Watch) {
+function watchedRows(record: WatchedRows) {
   return Object.fromEntries(Object.entries(record.rows).map(([name, member]) => [name, watchMember(name, member, record)]));
 }
 
-function watchMember(name: string, member: unknown, record: Watch): unknown {
+function watchMember(name: string, member: unknown, record: WatchedRows): unknown {
   if (typeof member !== "function") return member;
-  return (...args: unknown[]) => {
-    const request = (args[0] ?? {}) as { repo?: string };
-    if (name === "setProjectStatus") return moveStatus(name, record, args[0] as any);
+  return (...arguments_: unknown[]) => {
+    if (name === "setProjectStatus") return moveStatus(name, record, arguments_[0] as any);
+    const request = (arguments_[0] ?? {}) as RepositoryRequest;
     if (ROW_WRITES.includes(name) || ROW_READS.includes(name)) record.seen.push({ op: name, repo: request.repo ?? null });
-    return (member as (...given: unknown[]) => unknown).apply(record.rows, args);
+    return (member as WatchedMember).apply(record.rows, arguments_);
   };
 }
 
-function moveStatus(name: string, record: Watch, request: Move): undefined {
+function moveStatus(name: string, record: WatchedRows, request: StatusMove): undefined {
   const refusal = record.world.failures.get(name);
   if (refusal !== undefined) throw refusal;
   record.moves.push({ owner: request.owner, projectNumber: request.projectNumber, url: request.url, status: request.status });
   return;
 }
 
-function handleFor(record: Watch) {
+function handleFor(record: WatchedRows) {
   const { world, moves, seen } = record;
   const view = (held: FakeRow) => viewOf(held, () => world.nextCommentId++, () => new Date(world.now()).toISOString());
   return {
     world, moves,
     first: () => view(world.rows.get(ROW)!),
     second: () => view(world.foreignRows.get(`${SECOND_REPO}#${ROW}`)!),
-    get writes(): Seen[] { return seen.filter((call) => ROW_WRITES.includes(call.op)); },
-    get reads(): Seen[] { return seen.filter((call) => ROW_READS.includes(call.op)); },
+    get writes(): RowCallSeen[] { return seen.filter((call) => ROW_WRITES.includes(call.op)); },
+    get reads(): RowCallSeen[] { return seen.filter((call) => ROW_READS.includes(call.op)); },
     forget: (key: string) => world.foreignRows.delete(key),
   };
 }
 
-function viewOf(held: FakeRow, nextId: () => number, stamp: () => string) {
+function viewOf(held: FakeRow, nextId: NextCommentId, stamp: CommentStamp) {
   return {
     get labels() { return held.labels; },
     get state() { return held.state; },

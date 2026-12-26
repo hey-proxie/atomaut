@@ -6,30 +6,53 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { COMMANDS } from "../../commands.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { migrateRenamedUnits, startService, type RunResult, type ServiceDeps } from "../service.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { migrateRenamedUnits, startService, type ServiceDependencies } from "../service.ts";
 import { migrateInstall } from "../tool-copy/tool-migrate.ts";
 import { updatesOffPath } from "../update/update-safety.ts";
 import { herdrServiceOf } from "../../ticket-mode/pool/pool-herdr.ts";
+import type { Answer } from "./service-rename-migration.types.ts";
 
-/** The machine's stand-in answers: every call succeeds unless the test says otherwise. */
-type Answer = (file: string, args: readonly string[]) => RunResult;
 
 const SUCCEEDED: Answer = () => ({ status: 0, stdout: "", stderr: "" });
+
+/**
+ * A manager that says the service is not active: `is-active` answers inactive, and everything else succeeds.
+ * @param file the program that was run
+ * @param arguments_ the arguments it was run with
+ */
+const stopped: Answer = (file, arguments_) => (arguments_.includes("is-active") ? { status: 3, stdout: "inactive\n", stderr: "" } : SUCCEEDED(file, arguments_));
+/**
+ * A host whose process list cannot be read, with a launchd domain beside it.
+ * @param file the program that was run
+ * @param arguments_ the arguments it was run with
+ */
+const unreadable: Answer = (file, arguments_) => (file === "ps" ? { status: 1, stdout: "", stderr: "" } : launchdDomain()(file, arguments_));
+/**
+ * A herdr server outside this install's folder, with a launchd domain beside it.
+ * @param file the program that was run
+ * @param arguments_ the arguments it was run with
+ */
+const outside: Answer = (file, arguments_) => {
+  if (file !== "ps") return launchdDomain()(file, arguments_);
+  return { status: 0, stdout: arguments_.includes("pgid=") ? "4242\n" : "4242 herdr --session hey-280-fixture server\n", stderr: "" };
+};
 
 /**
  * A launchd domain stand-in: `print` answers whether a label is loaded, `bootout` unloads it and `bootstrap` loads it, so the migration's
  * register step sees what a manager that answers would.
  */
+/** The label a unit file at `path` is named for: its file name without `.plist`, or the path itself. */
+const labelOf = (path: string) => path.split("/").pop()?.replace(/\.plist$/, "") ?? path;
+
 function launchdDomain(): Answer {
   const loaded = new Set<string>();
-  const labelOf = (path: string) => path.split("/").pop()?.replace(/\.plist$/, "") ?? path;
-  return (file, args) => {
-    if (file !== "launchctl") return SUCCEEDED(file, args);
-    if (args[0] === "print") return loaded.has(labelOf(String(args[1]))) ? SUCCEEDED(file, args) : { status: 3, stdout: "", stderr: "Could not find service" };
-    if (args[0] === "bootout") { loaded.delete(labelOf(String(args[1]))); return SUCCEEDED(file, args); }
-    if (args[0] === "bootstrap") { loaded.add(labelOf(String(args[2]))); return SUCCEEDED(file, args); }
-    return SUCCEEDED(file, args);
+  return (file, arguments_) => {
+    if (file !== "launchctl") return SUCCEEDED(file, arguments_);
+    if (arguments_[0] === "print") return loaded.has(labelOf(String(arguments_[1]))) ? SUCCEEDED(file, arguments_) : { status: 3, stdout: "", stderr: "Could not find service" };
+    if (arguments_[0] === "bootout") { loaded.delete(labelOf(String(arguments_[1]))); return SUCCEEDED(file, arguments_); }
+    if (arguments_[0] === "bootstrap") { loaded.add(labelOf(String(arguments_[2]))); return SUCCEEDED(file, arguments_); }
+    return SUCCEEDED(file, arguments_);
   };
 }
 
@@ -40,22 +63,22 @@ function launchdDomain(): Answer {
  * @param answer how the service manager answers
  */
 function machine(platform: "linux" | "darwin" = "linux", answer: Answer = SUCCEEDED) {
-  const home = tmpDir("rename-migration-");
-  const binDir = join(home, "bin");
+  const home = temporaryDirectory("rename-migration-");
+  const binDirectory = join(home, "bin");
   const hostFile = join(home, ".atomaut", "host.json");
-  mkdirSync(binDir, { recursive: true });
+  mkdirSync(binDirectory, { recursive: true });
   mkdirSync(dirname(hostFile), { recursive: true });
   mkdirSync(join(home, ".config", "systemd", "user"), { recursive: true });
   mkdirSync(join(home, "Library", "LaunchAgents"), { recursive: true });
   writeFileSync(hostFile, "{}\n");
   const calls: string[] = [];
-  const services: ServiceDeps = {
-    platform, env: { PATH: `${binDir}:/usr/bin`, ATOMAUT_HOST: hostFile }, home, uid: 1000, node: "/opt/node/bin/node",
+  const services: ServiceDependencies = {
+    platform, env: { PATH: `${binDirectory}:/usr/bin`, ATOMAUT_HOST: hostFile }, home, uid: 1000, node: "/opt/node/bin/node",
     toolRoot: join(home, ".atomaut", "tool", "current"), commands: COMMANDS, user: "alice",
     exists: existsSync,
     read: (path) => (existsSync(path) ? readFileSync(path, "utf8") : null),
     write: (path, text) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, text); },
-    run: (file, args) => { calls.push([file, ...args].join(" ")); return answer(file, args); },
+    run: (file, arguments_) => { calls.push([file, ...arguments_].join(" ")); return answer(file, arguments_); },
   };
   const unitFile = (name: string) => join(home, ".config", "systemd", "user", name);
   const plistFile = (label: string) => join(home, "Library", "LaunchAgents", `${label}.plist`);
@@ -107,11 +130,11 @@ test("herdr waits while runs are live, saying so on each pass, and migrates when
   writeFileSync(join(host.home, "bin", "herdr"), "");
   writeFileSync(host.unitFile("agent-org-herdr.service"), "[Service]\n");
   const warned: string[] = [];
-  assert.deepEqual(migrateRenamedUnits(host.services, { liveRuns: () => 2, warn: (line) => warned.push(line) }), []);
+  assert.deepEqual(migrateRenamedUnits(host.services, { liveRuns: () => 2, warn: (line) => { warned.push(line); } }), []);
   assert.match(warned[0] ?? "", /the herdr unit keeps its old name while 2 runs are live; it migrates on the next quiet update/);
   assert.equal(existsSync(host.unitFile("agent-org-herdr.service")), true, "the old unit stands while runs are live");
   assert.equal(existsSync(host.unitFile("atomaut-herdr.service")), false, "no second server beside it");
-  assert.deepEqual(migrateRenamedUnits(host.services, { liveRuns: () => 1, warn: (line) => warned.push(line) }), []);
+  assert.deepEqual(migrateRenamedUnits(host.services, { liveRuns: () => 1, warn: (line) => { warned.push(line); } }), []);
   assert.match(warned[1] ?? "", /while 1 run is live/);
   const moved = migrateRenamedUnits(host.services, { liveRuns: () => null });
   assert.deepEqual(moved, ["moved herdr from its old unit (agent-org-herdr.service, io.github.agent-org.herdr) to the new name, enabled and started"]);
@@ -124,7 +147,7 @@ test("on launchd, the old-named plist is booted out and deleted, and the new-nam
   const host = machine("darwin", launchdDomain());
   writeFileSync(host.plistFile("io.github.agent-org.instance"), "<plist/>\n");
   const warned: string[] = [];
-  const lines = migrateRenamedUnits(host.services, { warn: (line) => warned.push(line) });
+  const lines = migrateRenamedUnits(host.services, { warn: (line) => { warned.push(line); } });
   assert.deepEqual(warned, []);
   assert.equal(lines.length, 1);
   assert.ok(host.calls.includes("launchctl bootout gui/1000/io.github.agent-org.instance"));
@@ -137,7 +160,7 @@ test("HEY-280: on launchd, the old job that runs the update is not booted out, a
   const old = "io.github.agent-org.auto-update";
   writeFileSync(host.plistFile(old), "<plist/>\n");
   const warned: string[] = [];
-  const runIn = (job: string) => migrateRenamedUnits({ ...host.services, env: { ...host.services.env, XPC_SERVICE_NAME: job } }, { warn: (line) => warned.push(line) });
+  const runIn = (job: string) => migrateRenamedUnits({ ...host.services, env: { ...host.services.env, XPC_SERVICE_NAME: job } }, { warn: (line) => { warned.push(line); } });
   runIn(old);
   assert.equal(host.calls.includes(`launchctl bootout gui/1000/${old}`), false);
   assert.ok(existsSync(host.plistFile(old)));
@@ -156,8 +179,8 @@ test("HEY-280: on launchd, the old job that runs the update is not booted out, a
 
 test("a bootout the manager answers not-loaded goes on, and any other refusal is said and leaves the old plist standing", () => {
   const domain = launchdDomain();
-  const notLoaded: Answer = (file, args) => (file === "launchctl" && args[0] === "bootout" && String(args[1]).includes("agent-org")
-    ? { status: 3, stdout: "", stderr: "Could not find service" } : domain(file, args));
+  const notLoaded: Answer = (file, arguments_) => (file === "launchctl" && arguments_[0] === "bootout" && String(arguments_[1]).includes("agent-org")
+    ? { status: 3, stdout: "", stderr: "Could not find service" } : domain(file, arguments_));
   const host = machine("darwin", notLoaded);
   writeFileSync(host.plistFile("io.github.agent-org.ui"), "<plist/>\n");
   assert.equal(migrateRenamedUnits(host.services).length, 1, "the job that was never running is not a refusal");
@@ -165,7 +188,7 @@ test("a bootout the manager answers not-loaded goes on, and any other refusal is
   const refused = machine("darwin", (file) => (file === "launchctl" ? { status: 5, stdout: "", stderr: "Boot-out failed: 5" } : SUCCEEDED(file, [])));
   writeFileSync(refused.plistFile("io.github.agent-org.ui"), "<plist/>\n");
   const warned: string[] = [];
-  assert.deepEqual(migrateRenamedUnits(refused.services, { warn: (line) => warned.push(line) }), []);
+  assert.deepEqual(migrateRenamedUnits(refused.services, { warn: (line) => { warned.push(line); } }), []);
   assert.match(warned[0] ?? "", /the unit rename for ui was not finished: launchctl bootout gui\/1000\/io\.github\.agent-org\.ui failed/);
   assert.equal(existsSync(refused.plistFile("io.github.agent-org.ui")), true, "nothing is deleted under a refusal");
   assert.equal(existsSync(refused.plistFile("io.github.atomaut.ui")), false, "and no new plist stands beside it");
@@ -182,7 +205,7 @@ test("the new unit carries the old unit's PATH and GH_CONFIG_DIR, so what `atoma
 });
 
 test("HEY-280: a new unit that will not start leaves the old one disabled, so a reboot does not start both, and its file for the next run", () => {
-  const host = machine("linux", (file, args) => (args.includes("restart") ? { status: 1, stdout: "", stderr: "refused" } : SUCCEEDED(file, args)));
+  const host = machine("linux", (file, arguments_) => (arguments_.includes("restart") ? { status: 1, stdout: "", stderr: "refused" } : SUCCEEDED(file, arguments_)));
   writeFileSync(host.unitFile("agent-org-instance.service"), "[Service]\n");
   assert.deepEqual(migrateRenamedUnits(host.services, { warn: () => undefined }), []);
   assert.ok(host.calls.includes("systemctl --user disable agent-org-instance.service"));
@@ -195,7 +218,7 @@ test("HEY-280: an update run inside an old unit, as in a herdr pane, does not st
   const cgroup = "0::/user.slice/user@1000.service/app.slice/agent-org-instance.service\n";
   const warned: string[] = [];
   const inside = { ...host.services, read: (path: string) => (path === "/proc/self/cgroup" ? cgroup : host.services.read(path)) };
-  assert.deepEqual(migrateRenamedUnits(inside, { warn: (line) => warned.push(line) }), []);
+  assert.deepEqual(migrateRenamedUnits(inside, { warn: (line) => { warned.push(line); } }), []);
   assert.deepEqual(host.calls, []);
   assert.match(warned.join(','), /runs inside the old instance unit/);
   const mac = machine("darwin", launchdDomain());
@@ -216,12 +239,6 @@ test("HEY-280: on launchd, a start from a shell that inherited the service's job
 });
 
 test("HEY-280: herdr waits for live runs when its old unit is stopped and its server runs outside it, or where it runs cannot be told", () => {
-  const stopped: Answer = (file, args) => (args.includes("is-active") ? { status: 3, stdout: "inactive\n", stderr: "" } : SUCCEEDED(file, args));
-  const unreadable: Answer = (file, args) => (file === "ps" ? { status: 1, stdout: "", stderr: "" } : launchdDomain()(file, args));
-  const outside: Answer = (file, args) => {
-    if (file !== "ps") return launchdDomain()(file, args);
-    return { status: 0, stdout: args.includes("pgid=") ? "4242\n" : "4242 herdr --session hey-280-fixture server\n", stderr: "" };
-  };
   const [none, unknown, elsewhere] = [machine("linux", stopped), machine("darwin", unreadable), machine("darwin", outside)];
   for (const { home, services } of [none, unknown, elsewhere]) {
     writeFileSync(join(home, "bin", "herdr"), "");
@@ -229,11 +246,11 @@ test("HEY-280: herdr waits for live runs when its old unit is stopped and its se
   }
   writeFileSync(none.unitFile("agent-org-herdr.service"), "[Service]\n");
   for (const held of [unknown, elsewhere]) writeFileSync(held.plistFile("io.github.agent-org.herdr"), "<plist/>\n");
-  const opts = { liveRuns: () => 1, warn: () => undefined };
-  assert.equal(migrateRenamedUnits(none.services, opts).length, process.platform === "linux" ? 1 : 0, "no server at all: nothing to hold");
-  assert.deepEqual(migrateRenamedUnits(unknown.services, opts), []);
-  assert.deepEqual(migrateRenamedUnits(elsewhere.services, opts), []);
-  assert.equal(migrateRenamedUnits(elsewhere.services, { ...opts, liveRuns: () => 0 }).length, 1, "with no run live it is renamed");
+  const options = { liveRuns: () => 1, warn: () => undefined };
+  assert.equal(migrateRenamedUnits(none.services, options).length, process.platform === "linux" ? 1 : 0, "no server at all: nothing to hold");
+  assert.deepEqual(migrateRenamedUnits(unknown.services, options), []);
+  assert.deepEqual(migrateRenamedUnits(elsewhere.services, options), []);
+  assert.equal(migrateRenamedUnits(elsewhere.services, { ...options, liveRuns: () => 0 }).length, 1, "with no run live it is renamed");
 });
 
 test("HEY-280: while herdr is held in its old unit, the instance starts that unit and spawns no server of its own", () => {
@@ -251,10 +268,10 @@ test("HEY-280: while herdr is held in its old unit, the instance starts that uni
 });
 
 test("a stop that fails is a refusal: the old unit is not deleted under it, and no new unit stands beside it", () => {
-  const host = machine("linux", (file, args) => (args.includes("stop") ? { status: 1, stdout: "", stderr: "Failed to stop agent-org-instance.service" } : SUCCEEDED(file, args)));
+  const host = machine("linux", (file, arguments_) => (arguments_.includes("stop") ? { status: 1, stdout: "", stderr: "Failed to stop agent-org-instance.service" } : SUCCEEDED(file, arguments_)));
   writeFileSync(host.unitFile("agent-org-instance.service"), "[Service]\n");
   const warned: string[] = [];
-  assert.deepEqual(migrateRenamedUnits(host.services, { warn: (line) => warned.push(line) }), []);
+  assert.deepEqual(migrateRenamedUnits(host.services, { warn: (line) => { warned.push(line); } }), []);
   assert.match(warned[0] ?? "", /the unit rename for instance was not finished: systemctl --user stop agent-org-instance\.service failed/);
   assert.equal(existsSync(host.unitFile("agent-org-instance.service")), true, "the old unit keeps running");
   assert.equal(existsSync(host.unitFile("atomaut-instance.service")), false);
@@ -301,7 +318,7 @@ test("HEY-280: the rename leaves an auto-update that a person turned off, so an 
 });
 
 test("HEY-280: an auto-update marked as off whose old timer still runs is renamed", () => {
-  const host = machine("linux", (_file, args) => ({ status: 0, stdout: args[1] === "is-active" ? "active\n" : "", stderr: "" }));
+  const host = machine("linux", (_file, arguments_) => ({ status: 0, stdout: arguments_[1] === "is-active" ? "active\n" : "", stderr: "" }));
   writeFileSync(host.unitFile("agent-org-auto-update.timer"), "[Timer]\n");
   writeFileSync(updatesOffPath(host.services.env, host.home), "off\n");
   assert.equal(migrateRenamedUnits(host.services).length, 1);

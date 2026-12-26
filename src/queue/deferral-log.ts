@@ -1,14 +1,10 @@
 // @ts-check
 import { appendFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
+import type { EndedDeferral, EndedDeferralsInput, RecordEndedDeferralsInput } from "./deferral-log.types.ts";
 
 /** The log's file name, beside `wake-deferred`. */
 export const DEFERRAL_LOG_FILE = "wake-deferral-log";
-
-/**
- * A deferral that ended. `endMs` is the tick that noticed the end, at most one tick late, because the gate has no clock between ticks. `delivered` means the ledger holds the key at or after the start; `gone` means it left `wake-deferred` with no delivery (the order stopped being true).
- */
-export type EndedDeferral = { key: string, startMs: number, endMs: number, how: "delivered" | "gone" };
 
 /**
  * The text for these spans: one tab-separated line each, ending in a newline.
@@ -26,7 +22,7 @@ export const deferralLogText = (ended: EndedDeferral[]): string => ended.map(({ 
  * @param options.now the tick's time in ms, the end of every span it ends
  * @param options.append the function that writes the text, appendFileSync by default
  */
-export function recordEndedDeferrals({ logPath, previous, current, deliveries, now, append = appendFileSync }: { logPath: string; previous: Map<string, number>; current: Map<string, number>; deliveries: () => { at: number; key: string; }[]; now: number; append?: typeof appendFileSync; }): EndedDeferral[] {
+export function recordEndedDeferrals({ logPath, previous, current, deliveries, now, append = appendFileSync }: RecordEndedDeferralsInput): EndedDeferral[] {
   const ended = endedDeferrals({ previous, current, deliveries, now });
   if (ended.length === 0) return ended;
   mkdirSync(dirname(logPath), { recursive: true });
@@ -42,7 +38,7 @@ export function recordEndedDeferrals({ logPath, previous, current, deliveries, n
  * @param readings.deliveries the ledger's deliveries, read only when something ended
  * @param readings.now the tick's time in ms, the end of every span it ends
  */
-export function endedDeferrals({ previous, current, deliveries, now }: { previous: Map<string, number>; current: Map<string, number>; deliveries: () => { at: number; key: string; }[]; now: number; }): EndedDeferral[] {
+export function endedDeferrals({ previous, current, deliveries, now }: EndedDeferralsInput): EndedDeferral[] {
   const ended = [...previous].filter(([key]) => !current.has(key));
   if (ended.length === 0) return [];
   const delivered = deliveries();
@@ -59,7 +55,7 @@ export function parseDeferralLog(text: string, source: string = DEFERRAL_LOG_FIL
     const [key, start, end, how, ...extra] = line.split("\t");
     const isMalformedLine = !key || !/^\d+$/.test(start ?? "") || !/^\d+$/.test(end ?? "") || (how !== "delivered" && how !== "gone") || extra.length > 0 || Number(end) < Number(start);
     if (isMalformedLine) {
-      throw new Error(`${source} has a line that is not "<causeKey>\\t<startMs>\\t<endMs>\\t<delivered|gone>": ${line.slice(0, 120)}`);
+      throw new Error(String.raw`${source} has a line that is not "<causeKey>\t<startMs>\t<endMs>\t<delivered|gone>": ${line.slice(0, 120)}`);
     }
     return { key, startMs: Number(start), endMs: Number(end), how };
   });

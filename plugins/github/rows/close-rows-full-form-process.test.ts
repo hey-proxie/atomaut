@@ -11,10 +11,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { answeringPrograms, type Said, type StandIn } from "../../../src/lib/stand-in-programs.test.support.ts";
+import { answeringPrograms } from "../../../src/lib/stand-in-programs.test.support.ts";
+import type { Said, StandIn } from "../../../src/lib/stand-in-programs.test.support.types.ts";
 import { main } from "../../../src/close-rows-for-merged-pr.ts";
 import { asProgram, inProcess } from "../../../src/lib/in-process-command.test.support.ts";
-import { tmpDir } from "../../../src/lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
+import type { CloserRowState } from "./close-rows-full-form-process.types.ts";
 
 const PROJECT = process.env.A11IGN_CHECKOUT ?? "/home/agent/repos/a11y-witness";
 /**
@@ -30,11 +32,18 @@ const TRACKER = "a11ign/a11ign";
 const LAYER = "a11ign/agent-org";
 
 /**
+ * Orders two strings by their code units, as the default `sort` does, which the lint rule asks to be spelled with a compare function.
+ * @param a the first string
+ * @param b the second string
+ */
+const byCodeUnit = (a: string, b: string): number => Number(a > b) - Number(a < b);
+
+/**
  * The closer over PR 17 with a `gh` that answers its one pull-request read and records every other call.
  * @param options the settings of the fake row
  * @param options.rowState the state of the tracker's row, `OPEN` or `CLOSED`
  */
-async function runCloser({ rowState }: { rowState: string }) {
+async function runCloser({ rowState }: CloserRowState) {
   const pr = { merged: true, baseRefName: "main", mergedAt: "2026-10-02T14:00:00Z", headRefName: "agent/x-2995", body: "Closes a11ign/a11ign#2995",
     mergeCommit: { oid: "abc1234" }, closingIssuesReferences: { nodes: [
       { number: 2995, state: rowState, repository: { nameWithOwner: TRACKER }, labels: { nodes: [{ name: "in-progress" }, { name: "session:worker-2995" }] }, timelineItems: { nodes: [] } },
@@ -45,37 +54,37 @@ async function runCloser({ rowState }: { rowState: string }) {
     log.push(args);
     return closerAnswer(args, pr);
   };
-  const run = await answeringPrograms(gh, () => inProcess(asProgram(CLOSER, ["17"], () => main()), { GITHUB_REPOSITORY: LAYER }, tmpDir("close-rows-full-form-")));
-  return { run, issueCalls: log.filter((args) => args[0] === "issue") };
+  const run = await answeringPrograms(gh, () => inProcess(asProgram(CLOSER, ["17"], () => main()), { GITHUB_REPOSITORY: LAYER }, temporaryDirectory("close-rows-full-form-")));
+  return { run, issueCalls: log.filter((commandArguments) => commandArguments[0] === "issue") };
 }
 
-function closerAnswer(args: string[], pr: object): Said {
-  const query = args.find((a) => a.startsWith("query=")) ?? "";
+function closerAnswer(commandArguments: string[], pr: object): Said {
+  const query = commandArguments.find((a) => a.startsWith("query=")) ?? "";
   if (query.includes("pullRequest(number:")) return { stdout: JSON.stringify(pr) };
   if (query.includes("rateLimit")) return { stdout: "HTTP/2 200\nx-ratelimit-used: 1\n\n{}" };
-  if (args[0] === "issue") return {};
+  if (commandArguments[0] === "issue") return {};
   return { status: 1, stderr: "NOT_FOUND (a11ign.projectV2): Could not resolve to a ProjectV2 with the number 1" };
 }
 
 test("done-when 3, POSITIVE CONTROL: a row still open is closed by the closer, in the TRACKER, naming the other repository's pull request", async () => {
   const { run, issueCalls } = await runCloser({ rowState: "OPEN" });
   assert.equal(run.status, 0, run.stderr + run.stdout);
-  assert.deepEqual(issueCalls.map((args) => args[1]).sort(), ["close", "edit"], "one close and one strip, neither asked twice");
-  const close = issueCalls.find((args) => args[1] === "close");
+  assert.deepEqual(issueCalls.map((commandArguments) => commandArguments[1]).toSorted(byCodeUnit), ["close", "edit"], "one close and one strip, neither asked twice");
+  const close = issueCalls.find((commandArguments) => commandArguments[1] === "close");
   assert.deepEqual([close?.[2], close?.[close.indexOf("--repo") + 1]], ["2995", TRACKER]);
   assert.match(close?.[close.indexOf("--comment") + 1] ?? "", /PR a11ign\/agent-org#17 merged as `abc1234` and declared `Closes a11ign\/a11ign#2995`/);
-  const strip = issueCalls.find((args) => args[1] === "edit");
+  const strip = issueCalls.find((commandArguments) => commandArguments[1] === "edit");
   assert.deepEqual([strip?.[2], strip?.[strip.indexOf("--repo") + 1]], ["2995", TRACKER]);
-  assert.ok(issueCalls.every((args) => args[args.indexOf("--repo") + 1] === TRACKER && args[2] !== "4"), "nothing was aimed at the layer's own #4, which this merge never named");
+  assert.ok(issueCalls.every((commandArguments) => commandArguments[commandArguments.indexOf("--repo") + 1] === TRACKER && commandArguments[2] !== "4"), "nothing was aimed at the layer's own #4, which this merge never named");
 });
 
 test("done-when 3: a row GitHub already closed natively is not closed again -- only its labels and Status are settled", async () => {
   const { run, issueCalls } = await runCloser({ rowState: "CLOSED" });
   assert.match(run.stdout, /#2995 ALREADY CLOSED -- left alone/);
-  assert.equal(issueCalls.some((args) => args[1] === "close"), false);
-  const strip = issueCalls.find((args) => args[1] === "edit");
+  assert.equal(issueCalls.some((commandArguments) => commandArguments[1] === "close"), false);
+  const strip = issueCalls.find((commandArguments) => commandArguments[1] === "edit");
   assert.deepEqual([strip?.[2], strip?.[strip.indexOf("--repo") + 1]], ["2995", TRACKER]);
-  assert.deepEqual(strip?.filter((a: any, i: any) => strip[i - 1] === "--remove-label").sort(), ["in-progress", "session:worker-2995"]);
+  assert.deepEqual(strip?.filter((a: any, i: any) => strip[i - 1] === "--remove-label").toSorted(byCodeUnit), ["in-progress", "session:worker-2995"]);
   assert.match(run.stdout + run.stderr, /DEGRADED|Status/, "and the Status move was ASKED for (the shim's board is unreadable, which the closer reports rather than hides)");
 });
 
@@ -90,7 +99,7 @@ test("#2822: a row the body declares and GitHub did not resolve is read once, an
     log.push(said);
     return said.includes("issue(number:2995){number state labels") ? { stdout: JSON.stringify(declared) } : closerAnswer(args, unresolved);
   };
-  const run = await answeringPrograms(gh, () => inProcess(asProgram(CLOSER, ["17"], () => main()), { GITHUB_REPOSITORY: TRACKER }, tmpDir("close-rows-declared-")));
+  const run = await answeringPrograms(gh, () => inProcess(asProgram(CLOSER, ["17"], () => main()), { GITHUB_REPOSITORY: TRACKER }, temporaryDirectory("close-rows-declared-")));
   assert.equal(log.filter((said) => said.includes("issue(number:2995){number state labels")).length, 1, run.stderr + run.stdout);
   assert.equal(log.filter((said) => said.startsWith("issue close 2995")).length, 1, run.stderr + run.stdout);
 });

@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // @ts-check
 /**
  * One list, not one pattern per rule module: the reasons look alike but are different bugs that `merge-guard.ts`'s reconciliation log must tell apart,

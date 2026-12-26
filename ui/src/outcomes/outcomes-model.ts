@@ -1,4 +1,5 @@
 import type { Dollars, OutcomeGroup, OutcomeRunView, OutcomesView, OutcomeWindow } from "../api/types.ts";
+import type { Choice, Column, Figure } from "./outcomes-model.types.ts";
 
 /**
  * The tables of the page, in order: each names the field of the answer it draws and its heading. The model and effort groups split the runs, while a run is in each of its repositories' and labels' groups, so those rows do not add up to the window.
@@ -9,29 +10,13 @@ export const TABLES = [
   { field: "byLabel", heading: "By label", groupHeading: "Label", overlaps: true },
 ] as const;
 
-/** One table of the page. */
-export type Table = (typeof TABLES)[number];
-
-export type TableField = (typeof TABLES)[number]["field"];
-
 /** The columns of a table, after the group's name. */
 export const COLUMNS = ["runs", "cost", "reviewerCost", "roundsPerPr", "firstPass", "needsYou"] as const;
-
-export type Column = (typeof COLUMNS)[number];
 
 /** Each column's heading. */
 export const COLUMN_HEADINGS: Readonly<Record<Column, string>> = {
   runs: "Runs", cost: "Cost", reviewerCost: "Reviewer", roundsPerPr: "Rounds per PR", firstPass: "First-pass approval", needsYou: "Needs you",
 };
-
-/**
- * One figure: what it says, what it says in full (its tooltip and accessible name), and the runs behind it (empty for a dash, which links to none).
- * A rate's runs are the runs it is out of, so a person sees the runs that met it beside those that did not.
- */
-export type Figure = Readonly<{ text: string; full: string; runs: readonly string[] }>;
-
-/** Which figure a person chose: the table, the group's key and the column. */
-export type Choice = Readonly<{ table: TableField; key: string; column: Column }>;
 
 const DASH = "—";
 
@@ -64,7 +49,7 @@ const plural = (count: number, one: string): string => `${count} ${one}${count =
  * @param a the choice made, or null for none
  * @param b the choice to compare with it
  */
-export const sameChoice = (a: Choice | null, b: Choice): boolean => a !== null && a.table === b.table && a.key === b.key && a.column === b.column;
+export const isSameChoice = (a: Choice | null, b: Choice): boolean => a !== null && a.table === b.table && a.key === b.key && a.column === b.column;
 
 /**
  * The group a choice names in `view`, or undefined when the view has none by that key (a newer read dropped it). PURE.
@@ -190,7 +175,7 @@ export function outcomesQueryOf(search: string): string {
  * A run's first-pass result in words. PURE.
  * @param firstPass whether the run was approved at the first review, or null when it was not reviewed
  */
-export const firstPassText = (firstPass: boolean | null): string => (firstPass === null ? DASH : firstPass ? "Yes" : "No");
+export const firstPassText = (firstPass: boolean | null): string => (firstPass === null ? DASH : (firstPass ? "Yes" : "No"));
 
 /**
  * The count line under the heading: how many runs ended in the window. PURE.

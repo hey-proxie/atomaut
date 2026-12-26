@@ -1,10 +1,11 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `fetch` and `security` are injected; nothing reaches Linear or the Keychain
 import { test } from "node:test";
-import assert from "node:assert/strict";
-import type { PickScope } from "../../src/ticket-mode/settings/settings.ts";
+import type { ScopeQuery, SentQuery, SourceAt } from "./linear.test.types.ts";
 import { labelledQuery, linearSource, pickQuery, scopedQuery, searchQuery } from "./linear.ts";
 import { node, queried, linear } from "./linear/linear-fixture.ts";
+import type { PickScope } from "../../src/ticket-mode/settings/index.types.ts";
+import assert from "node:assert/strict";
 
 test("assigned() reads every page of the key's own open tickets, each with its assignee, sending the key and nothing else", async () => {
   const { fetch, requests } = linear([
@@ -66,7 +67,8 @@ test("A11-76: each ticket carries its open sub-issues, read with the list in the
   assert.ok(query.includes('children(first: 50, filter: { state: { type: { nin: ["completed", "canceled", "duplicate"] } } }) { nodes { identifier } }'),
     "Linear filters the sub-issues by their state's type, as the list itself is filtered");
   const read = linear([{ data: { issues: { nodes: [node("A11-24", { children: { nodes: [{ identifier: "A11-25" }] } })] } } }]);
-  assert.deepEqual((await linearSource({ key: "k", fetch: read.fetch }).read("A11-24"))?.children, ["A11-25"], "a ticket read by key carries them too");
+  const fetched = await linearSource({ key: "k", fetch: read.fetch }).read("A11-24");
+  assert.deepEqual(fetched?.children, ["A11-25"], "a ticket read by key carries them too");
 });
 
 test("each ticket carries its labels, each with its label group, read with the list in the same request; a label with no group has a null group", async () => {
@@ -82,12 +84,14 @@ test("each ticket carries its labels, each with its label group, read with the l
   assert.equal(requests.length, 1, "read with the list, not one request per ticket");
   assert.ok(JSON.parse(String(requests[0].init.body)).query.includes("labels(first: 50) { nodes { name parent { name } } }"), "each label's group is its parent label");
   const read = linear([{ data: { issues: { nodes: [node("A11-40", { labels: { nodes: [{ name: "Ticket mode", parent: { name: "Goal" } }] } })] } } }]);
-  assert.deepEqual((await linearSource({ key: "k", fetch: read.fetch }).read("A11-40"))?.labels, [{ name: "Ticket mode", group: "Goal" }], "a ticket read by key carries them too");
+  const fetchedLabels = await linearSource({ key: "k", fetch: read.fetch }).read("A11-40");
+  assert.deepEqual(fetchedLabels?.labels, [{ name: "Ticket mode", group: "Goal" }], "a ticket read by key carries them too");
 });
 
 test("read() finds a ticket by its team and number, returns null for a key Linear has no ticket for, and throws when Linear cannot be asked", async () => {
   const found = linear([{ data: { issues: { nodes: [node("NBF-1270")] } } }]);
-  assert.equal((await linearSource({ key: "k", fetch: found.fetch }).read("NBF-1270"))?.title, "Title NBF-1270");
+  const fetchedTitle = await linearSource({ key: "k", fetch: found.fetch }).read("NBF-1270");
+  assert.equal(fetchedTitle?.title, "Title NBF-1270");
   assert.deepEqual(JSON.parse(String(found.requests[0].init.body)).variables, { team: "NBF", number: 1270 });
   assert.equal(await linearSource({ key: "k", fetch: linear([{ data: { issues: { nodes: [] } } }]).fetch }).read("NBF-0"), null);
   const unasked = linear([]);
@@ -99,8 +103,10 @@ test("read() finds a ticket by its team and number, returns null for a key Linea
 test("a ticket carries its parent's key, and null when it has none", async () => {
   const { fetch } = linear([{ data: { issues: { nodes: [node("VE-65", { parent: { identifier: "NBF-1917" } })] } } }, { data: { issues: { nodes: [node("NBF-1917")] } } }]);
   const tracker = linearSource({ key: "k", fetch });
-  assert.equal((await tracker.read("VE-65"))?.parent, "NBF-1917");
-  assert.equal((await tracker.read("NBF-1917"))?.parent, null);
+  const fetchedVe = await tracker.read("VE-65");
+  assert.equal(fetchedVe?.parent, "NBF-1917");
+  const fetchedNbf = await tracker.read("NBF-1917");
+  assert.equal(fetchedNbf?.parent, null);
 });
 
 test("the Linear source reads updatedAt with a ticket and texts in one request", async () => {
@@ -130,7 +136,7 @@ test("HEY-288: changedSince() asks for the tickets updated at or after the time,
   const { fetch, requests } = linear([changedPage(["HEY-1"], "c1"), changedPage(["HEY-2"], null)]);
   const changed = await linearSource({ key: "k", fetch }).changedSince!(Date.parse("2026-12-23T16:00:00.000Z"));
   assert.deepEqual(changed, [{ key: "HEY-1", updatedAt: "2026-12-23T16:14:25.062Z" }, { key: "HEY-2", updatedAt: "2026-12-23T16:14:25.062Z" }]);
-  const [first, second] = requests.map(({ init }) => JSON.parse(String(init.body)) as { query: string; variables: unknown });
+  const [first, second] = requests.map(({ init }) => JSON.parse(String(init.body)) as SentQuery);
   assert.match(first.query, /\$since: DateTimeOrDuration!.*includeArchived: true, filter: \{ updatedAt: \{ gte: \$since \} \}/);
   assert.deepEqual([first.variables, second.variables], [{ since: "2026-12-23T16:00:00.000Z", after: null }, { since: "2026-12-23T16:00:00.000Z", after: "c1" }]);
 });
@@ -156,9 +162,10 @@ test("with no tickets.pick, the Pick view reads the key's own open tickets, the 
 });
 
 /** Checks that the Pick view's list of the `source` is asked for with the query `before`. */
-async function assertAsksForOwnTickets(source: (fetch: typeof globalThis.fetch) => ReturnType<typeof linearSource>, before: string): Promise<void> {
+async function assertAsksForOwnTickets(source: SourceAt, before: string): Promise<void> {
   const { fetch, requests } = linear([{ data: { viewer: { assignedIssues: { nodes: [node("NBF-1")], pageInfo: { hasNextPage: false, endCursor: null } } } } }]);
-  assert.deepEqual((await source(fetch).assigned()).map((t) => t.key), ["NBF-1"]);
+  const assigned = await source(fetch).assigned();
+  assert.deepEqual(assigned.map((t) => t.key), ["NBF-1"]);
   assert.equal(String(requests[0].init.body), JSON.stringify({ query: before, variables: { after: null } }), "the same request, byte for byte");
 }
 
@@ -173,7 +180,7 @@ test("A11-69: a team or a project lists every open ticket of it, whoever it is a
 });
 
 /** Checks that `pick` lists both pages of its open tickets, asked with `filter` and its name sent in `variables`. */
-async function assertListsWholeScope(pick: PickScope, { filter, variables }: { filter: string; variables: Record<string, string> }): Promise<void> {
+async function assertListsWholeScope(pick: PickScope, { filter, variables }: ScopeQuery): Promise<void> {
   const { fetch, requests } = linear([
     { data: { issues: { nodes: [node("A11-1"), node("A11-2")], pageInfo: { hasNextPage: true, endCursor: "c1" } } } },
     { data: { issues: { nodes: [node("A11-3")], pageInfo: { hasNextPage: false, endCursor: null } } } },
@@ -264,9 +271,11 @@ test("people() counts each person's open tickets and the unassigned ones across 
 
 test("A11-116: a ticket carries its project's summary, where its repository is written, and a read of the projects names each one's summary by key", async () => {
   const found = linear([{ data: { issues: { nodes: [node("NBF-1", { project: { name: "agent-org", summary: "github.com/a11ign/agent-org" } })] } } }]);
-  assert.equal((await linearSource({ key: "k", fetch: found.fetch }).read("NBF-1"))?.projectSummary, "github.com/a11ign/agent-org");
+  const fetchedSummary = await linearSource({ key: "k", fetch: found.fetch }).read("NBF-1");
+  assert.equal(fetchedSummary?.projectSummary, "github.com/a11ign/agent-org");
   const listed = linear([{ data: { viewer: { assignedIssues: { nodes: [node("NBF-2")], pageInfo: { hasNextPage: false, endCursor: null } } } } }]);
-  assert.equal((await linearSource({ key: "k", fetch: listed.fetch }).assigned())[0].projectSummary, null, "a project with no summary names none");
+  const listedNow = await linearSource({ key: "k", fetch: listed.fetch }).assigned();
+  assert.equal(listedNow[0].projectSummary, null, "a project with no summary names none");
   const read = linear([{ data: { k0: { nodes: [{ project: { summary: "github.com/a11ign/agent-org" } }] }, k1: { nodes: [{ project: null }] } } }]);
   const summaries = await linearSource({ key: "k", fetch: read.fetch }).projectSummaries!(["NBF-1", "NBF-2"]);
   assert.deepEqual([...summaries], [["NBF-1", "github.com/a11ign/agent-org"]], "a ticket with no project is left out");
@@ -321,9 +330,10 @@ test("A11-378: projectPage() reads one page of a project's open tickets, the pro
 test("A11-378: search() asks Linear's search for open tickets with the words as a variable, and empty words ask nothing", async () => {
   const { fetch, requests } = linear([{ data: { searchIssues: { nodes: [node("NBF-4"), node("NBF-9")] } } }]);
   const source = linearSource({ key: "k", fetch });
-  assert.deepEqual(await source.search!("   "), []);
+  assert.deepEqual(await source.search!(" ".repeat(3)), []);
   assert.equal(requests.length, 0);
-  assert.deepEqual((await source.search!(" queue the ticket ")).map((t) => t.key), ["NBF-4", "NBF-9"]);
+  const hits = await source.search!(" queue the ticket ");
+  assert.deepEqual(hits.map((t) => t.key), ["NBF-4", "NBF-9"]);
   const { query, variables } = queried(requests);
   assert.equal(variables.term, "queue the ticket");
   assert.ok(query.includes("searchIssues(term: $term") && query.includes('state: { type: { nin: ["completed", "canceled", "duplicate"] } }'), "only open tickets are searched");
@@ -331,9 +341,11 @@ test("A11-378: search() asks Linear's search for open tickets with the words as 
 
 test("A11-378: a search for a key puts the open ticket of that key first, once, and leaves a closed one out", async () => {
   const open = linear([{ data: { searchIssues: { nodes: [node("NBF-9"), node("NBF-12")] } } }, { data: { issues: { nodes: [node("NBF-12")] } } }]);
-  assert.deepEqual((await linearSource({ key: "k", fetch: open.fetch }).search!("nbf-12")).map((t) => t.key), ["NBF-12", "NBF-9"]);
+  const nbfHits = await linearSource({ key: "k", fetch: open.fetch }).search!("nbf-12");
+  assert.deepEqual(nbfHits.map((t) => t.key), ["NBF-12", "NBF-9"]);
   const closed = linear([{ data: { searchIssues: { nodes: [node("NBF-9")] } } }, { data: { issues: { nodes: [node("NBF-12", { state: { name: "Done", position: 5, type: "completed" } })] } } }]);
-  assert.deepEqual((await linearSource({ key: "k", fetch: closed.fetch }).search!("NBF-12")).map((t) => t.key), ["NBF-9"]);
+  const closedHits = await linearSource({ key: "k", fetch: closed.fetch }).search!("NBF-12");
+  assert.deepEqual(closedHits.map((t) => t.key), ["NBF-9"]);
 });
 
 test("HEY-272: a search gives each ticket's creation time, which a repeated filing is told apart by", () => {

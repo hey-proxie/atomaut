@@ -3,6 +3,8 @@ import { type Budget, meteredRun } from "../../../gh/gh-conditional.ts";
 import { rows } from "../../../plugins/rows.ts";
 import { REPO } from "../../../project/project-identity.ts";
 import { projectRepositoryOrRefuse } from "../../../lib/settings-root.ts";
+import type { GhRunInRepository } from "../../index.types.ts";
+import type { HeldBudgetScope, RepositoryRead, AimedRepository, CodedError, CutCall, GhWithinOptions, StartedRunner } from "./gh-spawn.types.ts";
 
 /**
  * THE REPOSITORY THE READS ARE ABOUT, when it is not the checkout's own (#2618, child 3c of #69). `undefined` -- the primary
@@ -14,28 +16,30 @@ import { projectRepositoryOrRefuse } from "../../../lib/settings-root.ts";
  * Synchronous (`execFileSync`) and restored in a `finally`, which is what makes an ambient safe: no read of one repository
  * can run while another's is set.
  */
-let activeRepo: string | undefined;
+const activeScope: AimedRepository = { repository: undefined };
 
 /**
  * Run `read` with every `gh` call it makes aimed at `repo` (`undefined` is the checkout's own).
+ * @param repository the repository to aim at, or `undefined` for the checkout's own
+ * @param read the reads to make, aimed at that repository while they run
  */
-export function inRepo<T>(repo: string | undefined, read: () => T): T {
-  const outer = aimAt(repo);
+export function inRepository<T>(repository: string | undefined, read: RepositoryRead<T>): T {
+  const outer = aimAt(repository);
   try {
     return read();
   } finally {
-    activeRepo = outer;
+    activeScope.repository = outer;
   }
 }
 
-function aimAt(repo: string | undefined): string | undefined {
-  const outer = activeRepo;
-  activeRepo = repo;
+function aimAt(repository: string | undefined): string | undefined {
+  const outer = activeScope.repository;
+  activeScope.repository = repository;
   return outer;
 }
 
 /** The repository a literal-path read (`repos/<repo>/...`) asks about: the scoped one, else the checkout's own. */
-export const repoNow = () => activeRepo ?? REPO;
+export const repositoryNow = () => activeScope.repository ?? REPO;
 
 /**
  * THE MOST ONE `gh` MAY TAKE before the gate cuts it (#3737). Without a bound a `gh` that never returned held the whole tick until `TimeoutStartSec=600`
@@ -51,9 +55,9 @@ export const GH_READ_TIMEOUT_MS = 30_000;
 
 /**
  * The two words a `gh` call is named by in the ledger and in a line: `pr list`, `api repos/o/r/issues`. A body, a query or a token is never among them.
- * @param args the call's arguments, as `gh` is given them
+ * @param commandArguments the call's arguments, as `gh` is given them
  */
-export const ghCallName = (args: string[]) => args.slice(0, 2).join(" ");
+export const ghCallName = (commandArguments: string[]) => commandArguments.slice(0, 2).join(" ");
 
 /**
  * `gh`, run to completion or cut at `timeoutMs`. A call that hits the bound is TOLD (naming the subcommand) and then thrown as `execFileSync` throws it
@@ -67,31 +71,31 @@ export const ghCallName = (args: string[]) => args.slice(0, 2).join(" ");
  * @param how.stdio whether `gh`'s stderr is captured on the error instead of inherited
  * @param how.log where the cut is told
  */
-export const ghWithin = (timeoutMs: number, { stdio, log = (line) => process.stderr.write(line) }: { stdio?: "pipe"; log?: (line: string) => void; } = {}) => {
+export const ghWithin = (timeoutMs: number, { stdio, log = (line) => process.stderr.write(line) }: GhWithinOptions = {}) => {
   const launch = launcherWithin(timeoutMs, stdio);
-  return (args: string[], repo = activeRepo) => {
+  return (commandArguments: string[], repository = activeScope.repository) => {
     try {
-      return launch(args, repo);
+      return launch(commandArguments, repository);
     } catch (error) {
-      noteCut({ error, args, timeoutMs, log });
+      noteCut({ error, commandArguments, timeoutMs, log });
       throw error;
     }
   };
 };
 
 function launcherWithin(timeoutMs: number, stdio: "pipe" | undefined) {
-  let started: { host: ReturnType<typeof rows>; run: (args: string[], repo?: string) => string } | undefined;
-  return (args: string[], repo: string | undefined) => {
-    projectRepositoryOrRefuse(repo, REPO);
+  let started: StartedRunner | undefined;
+  return (commandArguments: string[], repository: string | undefined) => {
+    projectRepositoryOrRefuse(repository, REPO);
     const host = rows();
     if (started?.host !== host) started = { host, run: rows().gateRun({ timeoutMs, capture: stdio === "pipe" }) };
-    return started.run(args, repo);
+    return started.run(commandArguments, repository);
   };
 }
 
-function noteCut({ error, args, timeoutMs, log }: { error: unknown; args: string[]; timeoutMs: number; log: (line: string) => void; }): void {
-  if ((error as { code?: string })?.code === "ETIMEDOUT") {
-    log(`GH CUT in ${repoNow()}: \`gh ${ghCallName(args)}\` ran past ${timeoutMs / 1000} s and was killed. That read is refused (null); the other reads go on.\n`);
+function noteCut({ error, commandArguments, timeoutMs, log }: CutCall): void {
+  if ((error as CodedError)?.code === "ETIMEDOUT") {
+    log(`GH CUT in ${repositoryNow()}: \`gh ${ghCallName(commandArguments)}\` ran past ${timeoutMs / 1000} s and was killed. That read is refused (null); the other reads go on.\n`);
   }
 }
 
@@ -100,16 +104,16 @@ function noteCut({ error, args, timeoutMs, log }: { error: unknown; args: string
  * `gate.restConditional` is on) and charged by every GraphQL read made through `defaultRun`, `capturedRun` and `runBatch`. `null` is the flag off, or a
  * process that is not the gate (a live run, a CLI that imports this file): nothing is charged and `gh` runs as it always has.
  */
-let heldBudget: Budget | null = null;
+const heldBudgetScope: HeldBudgetScope = { budget: null };
 
 export function holdTickBudget(budget: Budget | null): void {
-  heldBudget = budget;
+  heldBudgetScope.budget = budget;
 }
 
 /** `run`, charged to whatever budget is held WHEN IT IS CALLED, so the order in which modules load never decides whether a read is metered. */
-export const metered = (run: (args: string[], repo?: string) => string) => (args: string[], repo?: string) =>
-  (heldBudget === null ? run(args, repo) : meteredRun(run, heldBudget)(args, repo));
+export const metered = (run: GhRunInRepository): GhRunInRepository => (commandArguments: string[], repository?: string) =>
+  (heldBudgetScope.budget === null ? run(commandArguments, repository) : meteredRun(run, heldBudgetScope.budget)(commandArguments, repository));
 
-export const heldBudgetNow = (): Budget | null => heldBudget;
+export const heldBudgetNow = (): Budget | null => heldBudgetScope.budget;
 
-export const aimedRepo = (): string | undefined => activeRepo;
+export const aimedRepository = (): string | undefined => activeScope.repository;

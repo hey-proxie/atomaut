@@ -6,21 +6,25 @@ import { rows } from "../../plugins/rows.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { declaredRegionFiles } from "../../specs/region-paths.ts";
 import { PRIMARY_MILESTONE_LINE } from "../../org-health/thresholds.ts";
-import { adopterFacingDeclared, adopterRowKind } from "../../work-gate/org-health.ts";
+import { isAdopterFacingDeclared, adopterRowKind } from "../../work-gate/org-health.ts";
 import { loadLanes } from "../../ownership/lane-ownership.ts";
-import { blastRadiusGate, ghBlastReads, type BlastVerdict } from "../../trunk/blast-radius.ts";
+import { blastRadiusGate, ghBlastReads } from "../../trunk/blast-radius.ts";
+import type { BlastVerdict } from "../../trunk/blast-radius.types.ts";
 import { FLEET_QUESTION, LANE_ANY_LABEL, LANE_PREFIX, LANES_FILE_PATH, OUT_OF_RELEASE_LABEL as OUT_OF_RELEASE, OUT_OF_RELEASE_MILESTONE } from "../../project/project-vocabulary.ts";
-import { defaultRun, type Tracker } from "../issue-body-and-region-checks.ts";
-import { type AdopterDeclaration, labelRefusal, laneLabelsFor, milestoneFromArgv, milestoneRefusal, openMilestones, sameLabel, sameTracker } from "../title-kind-and-label-refusals.ts";
+import { defaultRun } from "../issue-body-and-region-checks.ts";
+import type { Tracker } from "../issue-body-and-region-checks.types.ts";
+import type { TrackerDeclaration } from "./index.types.ts";
+import type { LaneLabelsResult, PrimaryMilestoneReads, PrimaryMilestoneTitlesOptions, RoutingDisagreement, UndeclaredReleaseReads, UntrimmedPattern } from "./filing-refusals.types.ts";
+import { labelRefusal, laneLabelsFor, milestoneFromArgv, milestoneRefusal, isSameLabel, isSameTracker } from "../title-kind-and-label-refusals.ts";
 
 /**
  * Only the home tracker has milestones: another tracker has no "Out of release" milestone, so asking its `gh` for one would fail the filing.
  * @param tracker the tracker the row is filed into
  * @param declaration the declaration, whose first tracker is the home one
- * @param declaration.tracker the declared trackers, the home tracker first
+ * @param declaration.tracker the declared trackers, the home one first
  * @returns whether the row uses the home tracker's milestone rule
  */
-export const usesMilestones = (tracker: Tracker, { tracker: trackers }: { tracker: Tracker[]; }): boolean => sameTracker(tracker, trackers[0]);
+export const hasMilestones = (tracker: Tracker, { tracker: trackers }: TrackerDeclaration): boolean => isSameTracker(tracker, trackers[0]);
 
 /**
  * #4378: AN ORG ROW IS NOT FILED INTO THE PRIMARY MILESTONE. The milestone's open-row count was read as progress, and org rows filed into it hid a product stall (the chairman, 2026-10-09). The row is judged by
@@ -35,19 +39,19 @@ export const usesMilestones = (tracker: Tracker, { tracker: trackers }: { tracke
  * @param options.primaryMilestones the reader of the tracker's primary milestone titles
  * @param options.run the `gh` call, the real one unless a test hands it another
  */
-export function primaryMilestoneRefusal(argv: string[], body: string, { tracker, declaration, primaryMilestones, run }: { tracker: Tracker; declaration: AdopterDeclaration; primaryMilestones: typeof primaryMilestoneTitles; run: typeof defaultRun; }): string | null {
+export function primaryMilestoneRefusal(argv: string[], body: string, { tracker, declaration, primaryMilestones, run }: PrimaryMilestoneReads): string | null {
   const milestone = milestoneFromArgv(argv);
-  if (milestone === null || !usesMilestones(tracker, declaration) || !adopterFacingDeclared(declaration)) return null;
+  if (milestone === null || !hasMilestones(tracker, declaration) || !isAdopterFacingDeclared(declaration)) return null;
   const primaries = primaryMilestones({ run, repo: tracker.repo });
   if (primaries === null) return warnUnreadMilestones(tracker.repo, milestone);
-  if (!primaries.some((title) => sameLabel(title, milestone))) return null;
+  if (primaries.every((title) => !isSameLabel(title, milestone))) return null;
   const { kind, because } = adopterRowKind(declaredRegionFiles(body), declaration);
   if (kind === "adopter") return null;
   return orgRowInPrimaryRefusal(milestone, because);
 }
 
-function warnUnreadMilestones(repo: string, milestone: string): null {
-  process.stderr.write(`row-file: warning: could not read ${repo}'s milestones, so whether "${milestone}" is the primary one was not checked.\n`);
+function warnUnreadMilestones(repository: string, milestone: string): null {
+  process.stderr.write(`row-file: warning: could not read ${repository}'s milestones, so whether "${milestone}" is the primary one was not checked.\n`);
   return null;
 }
 
@@ -65,10 +69,10 @@ function orgRowInPrimaryRefusal(milestone: string, because: string | null): stri
  * @param deps.run the run
  * @param deps.repo the string
  */
-export function primaryMilestoneTitles({ run = defaultRun, repo = REPO }: { run?: typeof defaultRun; repo?: string; } = {}): string[] | null {
+export function primaryMilestoneTitles({ run = defaultRun, repo: repository = REPO }: PrimaryMilestoneTitlesOptions = {}): string[] | null {
   try {
     const code = rows();
-    return primaryTitlesAmong(code.milestonesOf({ repo, run: code.argumentsRunOf(run) }));
+    return primaryTitlesAmong(code.milestonesOf({ repo: repository, run: code.argumentsRunOf(run) }));
   } catch {
     return null;
   }
@@ -88,8 +92,8 @@ function primaryTitlesAmong(listed: ReturnType<ReturnType<typeof rows>["mileston
  * @param deps.milestones the reader of the tracker's open milestones
  * @returns the refusal message
  */
-export function undeclaredReleaseRefusal(tracker: Tracker, declaration: { tracker: Tracker[]; }, { run, milestones }: { run: typeof defaultRun; milestones: typeof openMilestones; }): string {
-  if (usesMilestones(tracker, declaration)) return milestoneRefusal(milestones({ run, repo: tracker.repo }), tracker.repo);
+export function undeclaredReleaseRefusal(tracker: Tracker, declaration: TrackerDeclaration, { run, milestones }: UndeclaredReleaseReads): string {
+  if (hasMilestones(tracker, declaration)) return milestoneRefusal(milestones({ run, repo: tracker.repo }), tracker.repo);
   return `row-file: REFUSING to file a row that declares no release -- nothing was sent to GitHub.\n`
     + `  ${tracker.repo} has no release milestone: an org row says it is outside the release with \`--label ${OUT_OF_RELEASE}\`.`;
 }
@@ -103,7 +107,7 @@ export function undeclaredReleaseRefusal(tracker: Tracker, declaration: { tracke
  * @param argv the filing's arguments, whose `--label` values are read
  * @returns the lane labels, or the refusal
  */
-export function laneLabelsOrRefusal(body: string, loadLanesConfig: typeof loadLanes, argv: string[]): { ok: true; laneLabels: string[]; } | { ok: false; message: string; } {
+export function laneLabelsOrRefusal(body: string, loadLanesConfig: typeof loadLanes, argv: string[]): LaneLabelsResult {
   const lanes = loadLanesConfig();
   if (lanes === null) return { ok: false, message: unreadLanesRefusal() };
   const regionFiles = (declaredRegionFiles(body) as string[]);
@@ -127,7 +131,7 @@ function unreadLanesRefusal(): string {
  * @param untrimmed the pattern a trim swallowed, or `null`
  * @param disagreement the row's declared answer where it disagrees with the patterns, or `null`
  */
-function reportAcceptanceRouting(fleetReason: string | null, untrimmed: { reason: string; form: "bullet" | "scope disclaimer"; } | null, disagreement: { declared: "no" | "yes"; routed: boolean; reason: string | null; } | null) {
+function reportAcceptanceRouting(fleetReason: string | null, untrimmed: UntrimmedPattern | null, disagreement: RoutingDisagreement | null) {
   if (disagreement) {
     process.stderr.write(`${disagreementLine(disagreement)}\n`);
     return;
@@ -139,7 +143,7 @@ function reportAcceptanceRouting(fleetReason: string | null, untrimmed: { reason
   }
 }
 
-function untrimmedRoutingLine(untrimmed: { reason: string; form: "bullet" | "scope disclaimer"; }): string {
+function untrimmedRoutingLine(untrimmed: UntrimmedPattern): string {
   const remedy = untrimmed.form === "bullet"
     ? "bullets are read as describing a test (#1912). If the row DOES it, write that step as a numbered clause"
     : "a paragraph declaring work OUT is read as disclaiming it (#1988). If the row DOES it, say so outside "
@@ -156,7 +160,7 @@ function untrimmedRoutingLine(untrimmed: { reason: string; form: "bullet" | "sco
  * @param disagreement.reason the pattern's reason, or `null`
  * @returns the line to print
  */
-function disagreementLine({ declared, routed, reason }: { declared: "no" | "yes"; routed: boolean; reason: string | null; }): string {
+function disagreementLine({ declared, routed, reason }: RoutingDisagreement): string {
   const question = `"${FLEET_QUESTION}?"`;
   if (declared === "yes") return yesDeclaredLine(question);
   if (routed) return noDeclaredRoutedLine(question, reason);

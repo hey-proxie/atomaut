@@ -9,9 +9,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
 import { FAILURE_LEDGER_FILE, parseFailureLedger, recordFailures } from "./failure-ledger.ts";
-import {
-  CLOSED_ON_MERGE_NOT_OUTCOME, INERT_OPTION_MINUTES, inertOptionEvents, inertOptionIncidents, inertOptionSummary, type ConsumerFileReader, type MergedOptionPr,
-} from "./inert-option-incident.ts";
+import { CLOSED_ON_MERGE_NOT_OUTCOME, INERT_OPTION_MINUTES, inertOptionEvents, inertOptionIncidents, inertOptionSummary } from "./inert-option-incident.ts";
+import type { AcceptanceRead, ConsumerFileReader, MergedFixturePull, MergedOptionPr } from "./inert-option-incident.types.ts";
 import { buildReport } from "../org-retro/journal-stats-and-verdicts.ts";
 import { readInertOptions } from "../org-retro/retro-window-and-journal-patterns.ts";
 import { renderReport } from "../org-retro.ts";
@@ -31,10 +30,14 @@ const LINE = `Consumer-declaration: ${CONSUMER}:${FILE} routing.question=choice`
  * @param over the fields that differ from the default pull request
  */
 const pr = (over: Partial<MergedOptionPr> = {}): MergedOptionPr => ({ repo: "a11ign/agent-org", number: 782, mergedAt: ago(121), acceptanceText: `Acceptance:\n${LINE}\n`, body: "Closes: none -- the switch is a11ign/a11ign#4904", ...over });
-const consumer = (json: unknown): ConsumerFileReader => (repo, path) => (repo === CONSUMER && path === FILE ? JSON.stringify(json) : null);
+const consumer = (json: unknown): ConsumerFileReader => (repository, path) => (repository === CONSUMER && path === FILE ? JSON.stringify(json) : null);
 const SET = consumer({ routing: { question: "choice" } });
 const UNSET = consumer({ routing: {} });
+const UNREADABLE: ConsumerFileReader = () => null;
+const readFile = (repository: string, path: string) => (repository === CONSUMER && path === FILE ? JSON.stringify({ traits: [] }) : "Acceptance:\nnothing now\n");
 const run = (prs: MergedOptionPr[], readConsumerFile: ConsumerFileReader, recorded: string[] = []) => inertOptionIncidents({ mergedPrs: prs, readConsumerFile, now: NOW, recorded });
+/** The incidents of a pull request merged `minutes` ago whose consumer file does not set the option. */
+const unsetAfter = (minutes: number) => run([pr({ mergedAt: ago(minutes) })], UNSET).incidents;
 
 test("the named constant is 120", () => {
   assert.equal(INERT_OPTION_MINUTES, 120);
@@ -62,14 +65,13 @@ test("a key that holds ANOTHER value is an incident that says what it holds", ()
 });
 
 test("not set at 119 minutes is none, at 121 is an incident, and exactly 120 is none", () => {
-  assert.deepEqual(run([pr({ mergedAt: ago(119) })], UNSET).incidents, []);
-  assert.deepEqual(run([pr({ mergedAt: ago(120) })], UNSET).incidents, []);
-  assert.equal(run([pr({ mergedAt: ago(121) })], UNSET).incidents.length, 1);
+  assert.deepEqual(unsetAfter(119), []);
+  assert.deepEqual(unsetAfter(120), []);
+  assert.equal(unsetAfter(121).length, 1);
 });
 
 test("a consumer file that cannot be read is UNKNOWN: not an incident and not 'present' (twin: readable, it is an incident)", () => {
-  const unreadable: ConsumerFileReader = () => null;
-  const got = run([pr()], unreadable);
+  const got = run([pr()], UNREADABLE);
   assert.deepEqual(got.incidents, []);
   assert.equal(got.unknown.length, 1);
   assert.match(got.unknown[0].reason, /could not be read/);
@@ -105,17 +107,17 @@ test("a pull request with no declaration, or a line that is prose and not a line
 
 test("each consumer file is read once, and the switch row is the one a `Closes: none` reason names", () => {
   let reads = 0;
-  const counting: ConsumerFileReader = (repo, path) => { reads += 1; return UNSET(repo, path); };
+  const counting: ConsumerFileReader = (repository, path) => { reads += 1; return UNSET(repository, path); };
   const got = run([pr(), pr({ number: 791 })], counting);
   assert.equal(reads, 1);
   assert.equal(got.incidents[0].switchRow, "a11ign/a11ign#4904");
   assert.equal(run([pr({ body: "Closes #5" })], UNSET).incidents[0].switchRow, null);
 });
 
-function assertRecordedOnce(dir: string): void {
+function assertRecordedOnce(directory: string): void {
   const events = inertOptionEvents(run([pr()], UNSET).incidents);
   assert.deepEqual(events, [{ classKey: CLOSED_ON_MERGE_NOT_OUTCOME, ref: "a11ign/agent-org#782:routing.question" }]);
-  const logPath = join(dir, FAILURE_LEDGER_FILE);
+  const logPath = join(directory, FAILURE_LEDGER_FILE);
   recordFailures({ logPath, events, now: NOW, report: () => {} });
   recordFailures({ logPath, events, now: NOW + MIN, report: () => {} });
   const entries = parseFailureLedger(readFileSync(logPath, "utf8"));
@@ -124,11 +126,11 @@ function assertRecordedOnce(dir: string): void {
 }
 
 test("the ledger event is the EXISTING class's kind with the ref, and recording it twice is one line", () => {
-  const dir = mkdtempSync(join(tmpdir(), "inert-option-"));
+  const directory = mkdtempSync(join(tmpdir(), "inert-option-"));
   try {
-    assertRecordedOnce(dir);
+    assertRecordedOnce(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
@@ -140,9 +142,8 @@ test("the summary is null for a read nobody made, and names the file, key, wante
 });
 
 const declaration = { code: [{ repo: "a11ign/agent-org" }] } as any;
-type Merged = { number: number; body?: string; mergedAt: string; mergeCommit?: { oid: string } | null; files?: { path: string }[] };
 afterEach(() => forgetActivation());
-function codeHost(prs?: Merged[]) {
+function codeHost(prs?: MergedFixturePull[]) {
   const host = withRepositoryReads(createFakeCodeHost());
   substituteCodeHost(host);
   if (prs !== undefined) {
@@ -155,11 +156,10 @@ function codeHost(prs?: Merged[]) {
 test("the live read reads the acceptance file AT THE MERGE COMMIT, never the default branch's current one, and reports through the retro", () => {
   const OID = "a".repeat(40);
   const asked: string[] = [];
-  const readAcceptance = ({ repo, path, oid }: { repo: string, path: string, oid: unknown, readFile: unknown }) => {
+  const readAcceptance = ({ repo, path, oid }: AcceptanceRead) => {
     asked.push(`${repo}:${path}@${oid}`);
     return oid === OID ? `Acceptance:\n${LINE}\n` : null;
   };
-  const readFile = (repo: string, path: string) => (repo === CONSUMER && path === FILE ? JSON.stringify({ traits: [] }) : "Acceptance:\nnothing now\n");
   const prs = [
     { number: 782, body: "Closes: none -- the switch is #4904", mergedAt: ago(200), mergeCommit: { oid: OID }, files: [{ path: "src/a.ts" }, { path: ".acceptance/agent~x-1.md" }] },
     { number: 783, body: "", mergedAt: ago(200), mergeCommit: { oid: "b".repeat(40) }, files: [{ path: "src/b.ts" }] },
@@ -176,8 +176,8 @@ test("the live read reads the acceptance file AT THE MERGE COMMIT, never the def
 test("the default acceptance reader asks for the file at the merge commit, and a missing or malformed commit is unknown (null) without asking", () => {
   const OID = "c".repeat(40);
   const asked: string[] = [];
-  const readFile = (repo: string, path: string, ref?: string) => {
-    asked.push(`${repo}:${path}@${ref}`);
+  const readFile = (repository: string, path: string, ref?: string) => {
+    asked.push(`${repository}:${path}@${ref}`);
     return path.startsWith(".acceptance/") ? `Acceptance:\n${LINE}\n` : JSON.stringify({ traits: [] });
   };
   const prs = [{ number: 5, mergedAt: ago(200), mergeCommit: { oid: OID }, files: [{ path: ".acceptance/agent~x-1.md" }] },

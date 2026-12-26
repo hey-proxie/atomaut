@@ -13,15 +13,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { hostInstallUpkeep } from "./host-install.ts";
+import type { RunnerAnswer, RunnerCall } from "./host-install.types.ts";
 
 const TOOL = "/home/agent/.agent-org/tool";
 const BIN = `${TOOL}/current/src/bin.ts`;
 
-type Call = { file: string; args: string[]; env: Record<string, string | undefined> | undefined };
 
-function runner(result: { status: number | null; stdout?: string; stderr?: string }) {
-  const calls: Call[] = [];
-  const run = (file: string, args: string[], env?: Record<string, string | undefined>) => { calls.push({ file, args, env }); return { status: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "" }; };
+function runner(result: RunnerAnswer) {
+  const calls: RunnerCall[] = [];
+  const run = (file: string, arguments_: string[], environment?: Record<string, string | undefined>) => { calls.push({ file, args: arguments_, env: environment }); return { status: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "" }; };
   return { calls, run };
 }
 
@@ -30,7 +30,7 @@ test("A11-354: the install is the installed release's own command, run with the 
   const upkeep = hostInstallUpkeep(TOOL, { run, exists: (path) => path === BIN, node: "/opt/node/bin/node", env: { ATOMAUT_HOST: "/home/agent/.agent-org/host.json" } });
   assert.deepEqual(calls, [{ file: "/opt/node/bin/node", args: [BIN, "host:install", "--unattended"], env: { ATOMAUT_HOST: "/home/agent/.agent-org/host.json" } }]);
   assert.deepEqual(upkeep, { said: ["installed a11ign-tmp-prune.service", "restarted a11ign-tmp-prune.timer if it was running"], failed: [] });
-  assert.ok(calls.every(({ args }) => args.every((arg) => !arg.includes("/repos/"))), "no checkout is named");
+  assert.ok(calls.every(({ args }) => args.every((argument) => !argument.includes("/repos/"))), "no checkout is named");
 });
 
 test("A11-354: a failed install is an error with the install's own words, whether it exited or could not start", () => {

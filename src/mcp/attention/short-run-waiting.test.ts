@@ -3,7 +3,7 @@
 /** HEY-284: needs_attention lists a short run that has waited over 20 minutes */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { ShortRunTurn } from "../../ticket-mode/short-run-turn/turn.ts";
+import type { ShortRunTurn } from "../../ticket-mode/short-run-turn/turn.types.ts";
 import { healthOf, MINUTE, NOW, queueOf } from "../board-cases.test.support.ts";
 import { attentionItems } from "../needs-attention.ts";
 

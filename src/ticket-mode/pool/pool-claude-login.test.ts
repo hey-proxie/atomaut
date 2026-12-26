@@ -7,14 +7,16 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { poolFixture } from "./pool-fixture.ts";
 import { herdrName } from "./pool.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { loadSignals, boardSignalsPath, setSignals } from "../board-signals/store.ts";
 import { deliberateHold } from "../pool-start/pool-start.ts";
-import { loginAct, loginSentence, LOGIN_CHECK_EVERY_MS, LOGIN_PROBE_EVERY_MS, type ClaudeLoginReads } from "../claude-account/claude-login.ts";
+import { loginAct, loginSentence, LOGIN_CHECK_EVERY_MS, LOGIN_PROBE_EVERY_MS } from "../claude-account/claude-login.ts";
+import type { ClaudeLoginReads } from "../claude-account/claude-login.types.ts";
 import { reasonOf } from "../board-view/run-reason.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { IDLE_RESUME_MS } from "../pool-resume/pool-resume.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { Login, RequeueEvent } from "./pool-claude-login.types.ts";
 
 const T0 = Date.UTC(2026, 11, 15, 18, 20, 0);
 const MIN = 60_000;
@@ -26,14 +28,13 @@ const IDLE_PANE = readFileSync(new URL("../fixtures/claude-login/idle-prompt.pan
 const WORKS = JSON.stringify({ loggedIn: true, authMethod: "claude.ai", loginExpiresAt: "2027-01-15T00:00:00.000Z", email: "someone@example.com", orgName: "Secret Org" });
 const EXPIRED = JSON.stringify({ loggedIn: false, authMethod: "claude.ai", email: "someone@example.com", orgName: "Secret Org" });
 
-type Login = { status: string | Error; probe: boolean; statusAsked: number; probeAsked: number };
 
 async function board(keys: readonly string[], max: number, login: Partial<Login> = {}) {
   let clock = T0;
   const state: Login = { status: WORKS, probe: true, statusAsked: 0, probeAsked: 0, ...login };
   const reads: ClaudeLoginReads = {
     host: HOST,
-    status: async () => { state.statusAsked += 1; if (state.status instanceof Error) throw state.status; return state.status; },
+    status: async () => { state.statusAsked += 1; if (Error.isError(state.status)) throw state.status; return state.status; },
     probe: async () => { state.probeAsked += 1; return state.probe; },
   };
   const made = poolFixture({ keys, max, now: () => clock });
@@ -41,13 +42,15 @@ async function board(keys: readonly string[], max: number, login: Partial<Login>
   const advance = async (ms: number) => { clock += ms; await pool.tick(); await pool.claudeLoginSettled(); await new Promise<void>((resolve) => { setImmediate(resolve); }); };
   const entries = (): readonly Entry[] => made.store.get().entries;
   const phases = (): string[] => entries().map((entry) => `${entry.ticket.key}:${entry.phase}`);
-  const requeues = (key: string) => (made.store.get().runLog?.[key] ?? []).filter((event) => event.kind === "requeued") as { kind: "requeued"; why: string }[];
-  const prompts = () => made.herdr.calls.filter((args) => args[3] === "prompt" || args[3] === "send-keys");
+  const requeues = (key: string) => (made.store.get().runLog?.[key] ?? []).filter((event) => event.kind === "requeued") as RequeueEvent[];
+  const prompts = () => made.herdr.calls.filter((arguments_) => arguments_[3] === "prompt" || arguments_[3] === "send-keys");
   const openAtLogin = async (pane: string) => {
     await advance(0);
-    for (const key of keys.filter((k) => made.entry(k).phase === "running")) made.status.set(herdrName(key), "working");
+    const working = keys.filter((k) => made.entry(k).phase === "running");
+    for (const key of working) made.status.set(herdrName(key), "working");
     await advance(MIN);
-    for (const key of keys.filter((k) => made.entry(k).phase === "running")) {
+    const running = keys.filter((k) => made.entry(k).phase === "running");
+    for (const key of running) {
       made.herdr.screens.set(String(made.entry(key).pane), pane);
       made.status.set(herdrName(key), "idle");
     }
@@ -78,7 +81,7 @@ test("HEY-120: two workers at the login screen are held as Waiting: Claude login
   await run.advance(MIN);
   await run.advance(3 * IDLE_RESUME_MS);
   assert.deepEqual(run.phases(), ["NBF-1:running", "NBF-2:running"], "not ended, and not queued again");
-  ["NBF-1", "NBF-2"].forEach((key) => assertHeldNotRestarted(run, key));
+  for (const key of ["NBF-1", "NBF-2"]) assertHeldNotRestarted(run, key);
   assert.deepEqual(run.prompts(), [], "nothing is typed into a pane at the login screen");
   const signals = loadSignals(run.settings.stateDir);
   assert.equal(signals.length, 1, "one item for the host, however many runs it holds");
@@ -147,7 +150,7 @@ test("HEY-120: a pane hold clears only when the status works AND a probe passes,
   assert.equal(run.login.probeAsked, 2, "asked again after five minutes");
   assert.equal(run.store.get().claudeLogin, undefined, "the hold is dropped");
   assert.deepEqual(loadSignals(run.settings.stateDir), [], "and the item with it");
-  ["NBF-1", "NBF-2"].forEach((key) => assertResumedWithoutFallback(run, key));
+  for (const key of ["NBF-1", "NBF-2"]) assertResumedWithoutFallback(run, key);
   run.herdr.screens.clear();
   await run.advance(0);
   assert.deepEqual(run.phases().filter((phase) => phase.endsWith(":running")).length, 2);
@@ -183,7 +186,7 @@ test("HEY-120: a worker that wrote its outcome and went idle settles, whatever i
   await run.advance(0);
   run.status.set(herdrName("NBF-1"), "working");
   await run.advance(MIN);
-  writeFileSync(join(ticketDir(run.settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "done", reason: "every Done-when line holds on main", evidence: ["npm test: 12 pass"] }));
+  writeFileSync(join(ticketDirectory(run.settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "done", reason: "every Done-when line holds on main", evidence: ["npm test: 12 pass"] }));
   run.herdr.screens.set(String(run.entry("NBF-1").pane), LOGIN_PANE);
   run.status.set(herdrName("NBF-1"), "idle");
   await run.advance(MIN);

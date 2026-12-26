@@ -27,6 +27,8 @@ import { startedPanes } from "./started-pane.ts";
 import { claimerFor, deliverySpawning } from "../wake.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import type { CommandOptions, ListedSeat, RouteRefusal } from "./index.types.ts";
+import type { FinishedCycleLine, PoolRouterOverrides, RowsByInstance } from "./wake-one-row.test.types.ts";
 
 const T0 = Date.UTC(2026, 8, 25, 0, 0, 0);
 const agents = (spec: Record<string, string>) => Object.entries(spec).map(([label, status]) => ({ label, status }));
@@ -45,8 +47,7 @@ const ROW_ORDER = {
  * @param over.warn the sink for a warning line
  * @param over.label the label of the idle engineer, worker-4 by default
  */
-function poolRouter(over: { instances?: Record<string, { spawnedAt: number; rows: number[] }>;
-  lookup?: (label: string) => unknown; warn?: (line: string) => void; label?: string } = {}) {
+function poolRouter(over: PoolRouterOverrides = {}) {
   const label = over.label ?? "worker-4";
   const live = agents({ [label]: "idle" });
   const asked: string[] = [];
@@ -61,7 +62,7 @@ function poolRouter(over: { instances?: Record<string, { spawnedAt: number; rows
 test("#2407 (2) ACCEPTANCE: an idle spare that has held a row is skipped by the pool, and the refusal names why", () => {
   const skipped = poolRouter({ instances: { "worker-4": { spawnedAt: T0, rows: [2378] } } });
   assert.ok("refusal" in skipped.routed, "the only idle engineer is spent, so nobody takes the order");
-  const said = (skipped.routed as { refusal: string }).refusal;
+  const said = (skipped.routed as RouteRefusal).refusal;
   assert.ok(said.includes(`worker-4=${spentSeen([2378])}`), `the seen list says WHY, not "idle"; got ${said}`);
   assert.match(said, /one instance, one row \(#2407\)/);
   assert.match(said, /allowed to claim/);
@@ -77,13 +78,13 @@ test("#2407 (2) CONTROL: the same idle spare with nothing recorded and nothing h
 test("#2407 (2): a row the registry has not recorded yet still counts when the LABELS say the instance holds it", () => {
   const held = poolRouter({ lookup: () => [{ number: 2402 }] });
   assert.ok("refusal" in held.routed);
-  assert.match((held.routed as { refusal: string }).refusal, /worker-4=has held #2402: one instance, one row/);
+  assert.match((held.routed as RouteRefusal).refusal, /worker-4=has held #2402: one instance, one row/);
   assert.deepEqual(poolRouter({ lookup: () => [] }).routed, { label: "worker-4" });
 });
 
 test("#2407 (2): a lookup that CANNOT ask offers the row and says so -- an outage must not stop every delivery", () => {
   const said: string[] = [];
-  const blind = poolRouter({ lookup: () => null, warn: (line) => said.push(line) });
+  const blind = poolRouter({ lookup: () => null, warn: (line) => { said.push(line); } });
   assert.deepEqual(blind.routed, { label: "worker-4" });
   assert.match(said[0], /could not read the rows "worker-4" holds/);
 });
@@ -109,11 +110,11 @@ test("#2407 (2) an order that NAMES the spent spare is still delivered; the pool
     prompt: "Your PR has a refusal to answer." };
   const calls: string[][] = [];
   const pane = startedPanes();
-  const run = (args: string[]) => {
-    calls.push(args);
-    const answered = pane(args);
+  const run = (arguments_: string[]) => {
+    calls.push(arguments_);
+    const answered = pane(arguments_);
     if (answered !== null) return answered;
-    if (args.join(" ").includes("workspace create")) {
+    if (arguments_.join(" ").includes("workspace create")) {
       return JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" }, workspace: { workspace_id: "wB" } } });
     }
     return "{}";
@@ -126,7 +127,7 @@ test("#2407 (2) an order that NAMES the spent spare is still delivered; the pool
   assert.equal(pool.sent.length, 1);
   assert.match(pool.sent[0], /^worker-2407 <- engineers\/ready-row-unclaimed\/2407 \(STARTED/,
     "the spent instance is skipped and the ROW's own address is started (#2469): a new row always gets a new instance");
-  assert.ok(!pool.sent.some((line) => line.startsWith("worker-4")));
+  assert.ok(pool.sent.every((line) => !line.startsWith("worker-4")));
 });
 
 const tree = { path: "/x/wt-1", clean: true as const, merge: "merged" as const };
@@ -144,17 +145,17 @@ test("#2407 (4): the teardown writes the line with `rows` on it, oldest first, a
   const written: unknown[] = [];
   const listed = agents({ "worker-4": "idle" });
   const closes: string[] = [];
-  const run = (args: string[]) => {
-    closes.push(args.join(" "));
-    return args.includes("list")
+  const run = (arguments_: string[]) => {
+    closes.push(arguments_.join(" "));
+    return arguments_.includes("list")
       ? JSON.stringify({ result: { workspaces: [{ label: "worker-4", workspace_id: "wD", agent_status: "idle" }] } }) : "{}";
   };
   const finish = (rows: number[]) => {
     written.length = 0;
     endFinishedSpares(listed, { spares: spareInstances(listed), registry: { "worker-4": { spawnedAt: T0, rows } }, now: T0 + 1,
-      run, heldRows: () => [], rowState: () => "CLOSED", worktrees: () => [], record: (c: unknown) => written.push(c),
+      run, heldRows: () => [], rowState: () => "CLOSED", worktrees: () => [], record: (c: unknown) => { written.push(c); },
       warn: () => undefined } as never);
-    return written[0] as { rows: number[]; clean: boolean; why: string; row: number };
+    return written[0] as FinishedCycleLine;
   };
   const single = finish([2407]);
   assert.deepEqual([single.rows, single.clean, single.row], [[2407], true, 2407]);
@@ -201,8 +202,8 @@ test("#2407 (4): `spawn:cycles` says how many legacy lines were counted for noth
   assert.match(cyclesReport([legacy, legacy], STANDING).stdout, /clean cycles in the current run: 0 of 20\n/);
 });
 
-function assertSettleOfAbsentInstance(dir: string) {
-  const paths = sparePathsFrom(join(dir, "wake-ledger"));
+function assertSettleOfAbsentInstance(directory: string) {
+  const paths = sparePathsFrom(join(directory, "wake-ledger"));
   writeFileSync(paths.registry, `${JSON.stringify({ "worker-4": { spawnedAt: T0, rows: [2378] }, "worker-5": { spawnedAt: T0, rows: [] } })}\n`);
   const left = settleAbsentInstance(paths, "worker-4", T0 + 1);
   assert.deepEqual(Object.keys(left), ["worker-5"], "only the settled role's entry goes");
@@ -217,27 +218,27 @@ function assertSettleOfAbsentInstance(dir: string) {
 }
 
 test("#2407: settling an absent instance writes ONE failed line carrying its rows, drops the entry, and is idempotent", () => {
-  const dir = mkdtempSync(join(tmpdir(), "wake-settle-"));
+  const directory = mkdtempSync(join(tmpdir(), "wake-settle-"));
   try {
-    assertSettleOfAbsentInstance(dir);
+    assertSettleOfAbsentInstance(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
 test("#2407: the spawner settles the role BEFORE its claim runs, and a claimer with no settle claims as before", () => {
   const events: string[] = [];
-  const exec = (command: string, rawArgs: string[]) => {
-    const args = rawArgs;
-    events.push(`${command} ${args.filter((a) => !a.startsWith("--")).slice(0, 2).join(" ")}`);
-    return { status: 0, output: args[1] === "claim" ? "STARTED -- #2407\n" : "" };
+  const exec = (command: string, rawArguments: string[]) => {
+    const arguments_ = rawArguments;
+    events.push(`${command} ${arguments_.filter((a) => !a.startsWith("--")).slice(0, 2).join(" ")}`);
+    return { status: 0, output: arguments_[1] === "claim" ? "STARTED -- #2407\n" : "" };
   };
   const order = { ...ROW_ORDER, title: "One instance, one row" };
-  const claimer = spawnClaimer({ exec, exists: () => true, settle: (role) => events.push(`settle ${role}`) });
+  const claimer = spawnClaimer({ exec, exists: () => true, settle: (role) => { events.push(`settle ${role}`); } });
   const got = claimer.claim(order, "worker-4", {});
   assert.ok(!("refusal" in got), JSON.stringify(got));
   const settled = events.indexOf("settle worker-4");
-  const claimed = events.findIndex((e) => e.includes("row-claim") || e.includes(" claim"));
+  const claimed = events.findIndex((event) => event.includes("row-claim") || event.includes(" claim"));
   assert.ok(settled !== -1 && claimed > settled, `settle precedes the claim; got ${events.join(" | ")}`);
   assert.ok(!("refusal" in spawnClaimer({ exec, exists: () => true }).claim(order, "worker-4", {})), "the seam defaults to none");
 });
@@ -279,36 +280,43 @@ test("#2407 THE WAKE ENTRY (spent row spare): an idle instance under the row's o
  * @param registry the registry file to write before the delivery, or null to write none
  * @param listed the live agents
  */
-function tickWith(registry: Record<string, unknown> | null, listed: { label: string; status: string }[]) {
-  const dir = mkdtempSync(join(tmpdir(), "wake-one-row-"));
+function tickWith(registry: Record<string, unknown> | null, listed: ListedSeat[]) {
+  const directory = mkdtempSync(join(tmpdir(), "wake-one-row-"));
   try {
     substituteCodeHost(createFakeCodeHost());
-    return deliveredIn(dir, registry, listed);
+    return deliveredIn(directory, registry, listed);
   } finally {
     forgetActivation();
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
-function deliveredIn(dir: string, registry: Record<string, unknown> | null, listed: { label: string; status: string }[]) {
-  const ledger = join(dir, "wake-ledger");
+function deliveredIn(directory: string, registry: Record<string, unknown> | null, listed: ListedSeat[]) {
+  const ledger = join(directory, "wake-ledger");
   const spares = sparePathsFrom(ledger);
   if (registry !== null) writeFileSync(spares.registry, `${JSON.stringify(registry)}\n`);
   const seen: string[] = [];
-  const claimer = claimerFor({ spares, ledgerPath: ledger, hostLayout: layoutIn(dir), routes: new Map(), exec: claimingExec(spares.registry, seen) });
+  const claimer = claimerFor({ spares, ledgerPath: ledger, hostLayout: layoutIn(directory), routes: new Map(), exec: claimingExec(spares.registry, seen) });
   const spawning = deliverySpawning({ paths: { ledgerPath: ledger }, ready: { spares, drained: [] }, handoffs: { unavailable: () => null } });
   const got = deliver([ROW_ORDER], { agents: listed, roster: withSpareInstances(engineerRoles(), listed) },
     { ...spawning, claimer, claimable: () => null, run: herdrRun(), record: () => undefined });
-  const read = (path: string) => (existsSync(path) ? readFileSync(path, "utf8") : "");
   return { sent: got.sent.join("\n"), why: JSON.stringify(got), atClaim: seen.join(""), cycles: readSpareCycles(spares.cycles),
-    registry: JSON.parse(read(spares.registry) || "{}") as Record<string, { rows: number[] }> };
+    registry: JSON.parse(readIfExists(spares.registry) || "{}") as RowsByInstance };
 }
 
-function layoutIn(dir: string) {
-  const worktreesDir = join(dir, "repos");
-  const primary = join(worktreesDir, "primary");
+/**
+ * Reads a file as text, or gives "" when it does not exist.
+ * @param path the file to read
+ */
+function readIfExists(path: string): string {
+  return existsSync(path) ? readFileSync(path, "utf8") : "";
+}
+
+function layoutIn(directory: string) {
+  const worktreesDirectory = join(directory, "repos");
+  const primary = join(worktreesDirectory, "primary");
   mkdirSync(primary, { recursive: true });
-  return { worktreesDir, primary, cloneOf: () => ({ clone: primary }) };
+  return { worktreesDir: worktreesDirectory, primary, cloneOf: () => ({ clone: primary }) };
 }
 
 /**
@@ -317,8 +325,8 @@ function layoutIn(dir: string) {
  * @param seen where each reading of it goes
  */
 function claimingExec(registry: string, seen: string[]) {
-  return (command: string, args: string[], options?: { cwd?: string }) => {
-    if (command === "git" && args[0] === "worktree") mkdirSync(args[3]!, { recursive: true });
+  return (command: string, arguments_: string[], options?: CommandOptions) => {
+    if (command === "git" && arguments_[0] === "worktree") mkdirSync(arguments_[3]!, { recursive: true });
     if (command !== "node") return { status: 0, output: "" };
     seen.push(existsSync(registry) ? readFileSync(registry, "utf8") : "");
     mkdirSync(join(options!.cwd!, "..", "wt-2407"), { recursive: true });
@@ -328,7 +336,7 @@ function claimingExec(registry: string, seen: string[]) {
 
 function herdrRun() {
   const pane = startedPanes();
-  return (args: string[]) => pane(args) ?? (args.join(" ").includes("workspace create")
+  return (arguments_: string[]) => pane(arguments_) ?? (arguments_.join(" ").includes("workspace create")
     ? JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" }, workspace: { workspace_id: "wB" } } })
     : "{}");
 }

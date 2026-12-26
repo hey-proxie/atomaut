@@ -7,6 +7,7 @@
  */
 import { appendFileSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import type { AcquiredRun, Holder, LiveProcess, Overrun, UnslottedRun, WaitRecord, Waiting } from "./suite-slot-record.types.ts";
 
 /** Set in the environment of a command that is running in a slot, to the slot's number: how a script that re-runs itself under a slot knows it already is. */
 export const SLOT_ENV = "ATOMAUT_SUITE_SLOT";
@@ -33,17 +34,14 @@ const FLOCK_LINE = /\bFLOCK\b.*\s[0-9a-f]+:[0-9a-f]+:(\d+)\s/;
 const RSTEST_SCRIPT = /\/rstest(\.js)?$/;
 const TSC_SCRIPT = /\/tsc$/;
 
-/** The lock file of slot `index` in `dir`. */
-export const lockFileOf = (dir: string, index: number): string => join(dir, `slot-${index}.lock`);
+/** The lock file of slot `index` in `directory`. */
+export const lockFileOf = (directory: string, index: number): string => join(directory, `slot-${index}.lock`);
 
-/** `label` with the ticket of the run in front of it (`ATOMAUT_TICKET` of `env`), so that a waiter reads who holds the slot. */
-export function labelWithTicket(label: string, env: Record<string, string | undefined>): string {
-  const ticket = env.ATOMAUT_TICKET;
+/** `label` with the ticket of the run in front of it (`ATOMAUT_TICKET` of `environment`), so that a waiter reads who holds the slot. */
+export function labelWithTicket(label: string, environment: Record<string, string | undefined>): string {
+  const ticket = environment.ATOMAUT_TICKET;
   return `${ticket ? `ticket ${ticket}` : "no ticket"} · ${label}`;
 }
-
-/** The run that has just taken slot `slot` of the `slots` in `slotDir`. */
-export interface AcquiredRun { slotDir: string; slot: number; slots: number; pid: number; label: string; at: number; write: (text: string) => void }
 
 /**
  * Append the line that says `run` took a slot, with how many slots were held and how many suites ran outside one at that moment. A record that cannot be written is said on the
@@ -54,29 +52,20 @@ export function recordRun(run: AcquiredRun): void {
   const fields = [new Date(run.at).toISOString(), run.slot, run.pid, slotsHeldWith(run), outside, run.label];
   try {
     appendFileSync(join(run.slotDir, RUNS_LOG), `${fields.join("\t")}\n`);
-  } catch (cause) {
-    run.write(`suite-slots: could not record this run in ${join(run.slotDir, RUNS_LOG)}: ${(cause as Error).message}\n`);
+  } catch (error) {
+    run.write(`suite-slots: could not record this run in ${join(run.slotDir, RUNS_LOG)}: ${(error as Error).message}\n`);
   }
 }
-
-/** A run that has held slot `slot` in `slotDir` for `heldMs`, which is too long. */
-export interface Overrun { slotDir: string; slot: number; pid: number; label: string; heldMs: number; at: number; write: (text: string) => void }
 
 /** Append the line that says `run` is being ended. A record that cannot be written is said on the run's `write`, and the run is still ended. */
 export function recordOverrun(run: Overrun): void {
   const fields = [new Date(run.at).toISOString(), run.pid, run.heldMs, run.slot, run.label];
   try {
     appendFileSync(join(run.slotDir, OVERRUNS_LOG), `${fields.join("\t")}\n`);
-  } catch (cause) {
-    run.write(`suite-slots: could not record this run in ${join(run.slotDir, OVERRUNS_LOG)}: ${(cause as Error).message}\n`);
+  } catch (error) {
+    run.write(`suite-slots: could not record this run in ${join(run.slotDir, OVERRUNS_LOG)}: ${(error as Error).message}\n`);
   }
 }
-
-/** A run that waits for a slot: its process, when it began waiting (ms), the process's start time as `/proc` counts it (to tell it from a later process with the same pid), and its label. */
-export interface Waiting { pid: number; began: number; startTime: string; label: string }
-
-/** A wait to record: the slot directory it is in, the waiting process, when it began, its label, and where a failure to record it is said. */
-export interface WaitRecord { dir: string; pid: number; began: number; label: string; write: (text: string) => void }
 
 /**
  * Record that the process of `wait` waits for a slot, and delete the records of waiters that are gone. A record that cannot be written is said once on its `write`, and the run goes on: the record is how
@@ -87,9 +76,10 @@ export function recordWaiting(wait: WaitRecord): void {
   writeWaiting(wait);
 }
 
-/** Delete each record in `dir` of a waiter whose process is gone. */
-function deleteGoneWaiting(dir: string): void {
-  for (const gone of recordsIn(dir).filter((waiting) => !isLive(waiting))) clearWaiting(dir, gone.pid);
+/** Delete each record in `directory` of a waiter whose process is gone. */
+function deleteGoneWaiting(directory: string): void {
+  const goneWaiters = recordsIn(directory).filter((waiting) => !isLive(waiting));
+  for (const gone of goneWaiters) clearWaiting(directory, gone.pid);
 }
 
 /** Write the record of `wait`. */
@@ -97,66 +87,63 @@ function writeWaiting(wait: WaitRecord): void {
   const file = waitingFileOf(wait.dir, wait.pid);
   try {
     writeFileSync(file, `${[wait.began, startTimeOf(wait.pid) ?? "", wait.label].join("\t")}\n`);
-  } catch (cause) {
-    wait.write(`suite-slots: could not record this wait in ${file}: ${(cause as Error).message}\n`);
+  } catch (error) {
+    wait.write(`suite-slots: could not record this wait in ${file}: ${(error as Error).message}\n`);
   }
 }
 
-/** The wait of `pid` in `dir` is over: its record is deleted. */
-export function clearWaiting(dir: string, pid: number): void {
-  rmSync(waitingFileOf(dir, pid), { force: true });
+/** The wait of `pid` in `directory` is over: its record is deleted. */
+export function clearWaiting(directory: string, pid: number): void {
+  rmSync(waitingFileOf(directory, pid), { force: true });
 }
 
-/** The runs that wait for a slot in `dir`, read from their records under `procDir`; a record whose process is gone is skipped, and the next waiter deletes it. */
-export function waitersIn(dir: string, procDir = "/proc"): Waiting[] {
-  return recordsIn(dir).filter((waiting) => isLive(waiting, procDir));
+/** The runs that wait for a slot in `directory`, read from their records under `procDirectory`; a record whose process is gone is skipped, and the next waiter deletes it. */
+export function waitersIn(directory: string, procDirectory = "/proc"): Waiting[] {
+  return recordsIn(directory).filter((waiting) => isLive(waiting, procDirectory));
 }
 
-/** Every record of a waiter in `dir`, whether its process is there or not. */
-function recordsIn(dir: string): Waiting[] {
-  return entriesOf(dir).filter((name) => name.startsWith(WAITING_PREFIX)).flatMap((name) => waitingOf(name, textOf(join(dir, name))));
+/** Every record of a waiter in `directory`, whether its process is there or not. */
+function recordsIn(directory: string): Waiting[] {
+  return entriesOf(directory).filter((name) => name.startsWith(WAITING_PREFIX)).flatMap((name) => waitingOf(name, textOf(join(directory, name))));
 }
 
 /** The waiter that the record `name`, holding `text`, says: none for a record that does not read. */
 function waitingOf(name: string, text: string): Waiting[] {
   const pid = Number(name.slice(WAITING_PREFIX.length));
   const [began, startTime, ...label] = text.replace(/\n$/, "").split("\t");
-  return Number.isInteger(pid) && Number.isFinite(Number(began)) && startTime !== undefined ? [{ pid, began: Number(began), startTime, label: label.join("\t") }] : [];
+  return startTime !== undefined && Number.isSafeInteger(pid) && Number.isFinite(Number(began)) ? [{ pid, began: Number(began), startTime, label: label.join("\t") }] : [];
 }
 
-/** Whether the process of `waiting` is still the one that wrote it: its pid is there under `procDir` with the start time it recorded. */
-function isLive(waiting: Waiting, procDir = "/proc"): boolean {
-  return startTimeOf(waiting.pid, procDir) === waiting.startTime;
+/** Whether the process of `waiting` is still the one that wrote it: its pid is there under `procDirectory` with the start time it recorded. */
+function isLive(waiting: Waiting, procDirectory = "/proc"): boolean {
+  return startTimeOf(waiting.pid, procDirectory) === waiting.startTime;
 }
 
-/** The start time of process `pid` under `procDir` in clock ticks since boot, `stat`'s 22nd field; null for a process that is gone. */
-export function startTimeOf(pid: number, procDir = "/proc"): string | null {
-  const stat = textOf(join(procDir, String(pid), "stat"));
+/** The start time of process `pid` under `procDirectory` in clock ticks since boot, `stat`'s 22nd field; null for a process that is gone. */
+export function startTimeOf(pid: number, procDirectory = "/proc"): string | null {
+  const stat = textOf(join(procDirectory, String(pid), "stat"));
   const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
   return stat === "" ? null : (fields[STAT_START] ?? null);
 }
 
-/** The record of the waiter `pid` in `dir`. */
-function waitingFileOf(dir: string, pid: number): string {
-  return join(dir, `${WAITING_PREFIX}${pid}`);
+/** The record of the waiter `pid` in `directory`. */
+function waitingFileOf(directory: string, pid: number): string {
+  return join(directory, `${WAITING_PREFIX}${pid}`);
 }
 
-/** A slot that is locked now, and what its holder recorded: its process, when it took it (ms) and its label. */
-export interface Holder { slot: number; pid: number | null; since: number | null; label: string }
-
-/** Each of the first `slots` slots of `dir` that is locked now (`/proc/locks`), with what its holder recorded; a record of a holder that has gone, with the lock free, is no holder. */
-export function holdersIn(dir: string, slots: number): Holder[] {
-  return Array.from({ length: slots }, (_, slot) => slot).filter((slot) => lockedSlots(dir, [slot]) === 1).map((slot) => {
-    const [pid, since, ...label] = textOf(lockFileOf(dir, slot)).trim().split("\t");
+/** Each of the first `slots` slots of `directory` that is locked now (`/proc/locks`), with what its holder recorded; a record of a holder that has gone, with the lock free, is no holder. */
+export function holdersIn(directory: string, slots: number): Holder[] {
+  return Array.from({ length: slots }, (_, slot) => slot).filter((slot) => lockedSlots(directory, [slot]) === 1).map((slot) => {
+    const [pid, since, ...label] = textOf(lockFileOf(directory, slot)).trim().split("\t");
     return { slot, pid: pid ? Number(pid) : null, since: since ? Number(since) : null, label: label.join("\t") };
   });
 }
 
-/** The pid of every process `pid` has started, and theirs, as `procDir` shows them now. */
-export function descendantsOf(pid: number, procDir = "/proc"): number[] {
-  const tasks = join(procDir, String(pid), "task");
+/** The pid of every process `pid` has started, and theirs, as `procDirectory` shows them now. */
+export function descendantsOf(pid: number, procDirectory = "/proc"): number[] {
+  const tasks = join(procDirectory, String(pid), "task");
   const children = entriesOf(tasks).flatMap((task) => textOf(join(tasks, task, "children")).split(" ").filter(Boolean).map(Number));
-  return children.flatMap((child) => [child, ...descendantsOf(child, procDir)]);
+  return children.flatMap((child) => [child, ...descendantsOf(child, procDirectory)]);
 }
 
 /**
@@ -168,10 +155,10 @@ function slotsHeldWith(run: AcquiredRun): number {
   return 1 + lockedSlots(run.slotDir, others);
 }
 
-/** How many of the slots numbered `indexes` in `dir` are locked now, as `/proc/locks` shows them. */
-export function lockedSlots(dir: string, indexes: number[]): number {
+/** How many of the slots numbered `indexes` in `directory` are locked now, as `/proc/locks` shows them. */
+export function lockedSlots(directory: string, indexes: number[]): number {
   const locked = new Set(textOf("/proc/locks").split("\n").map((line) => FLOCK_LINE.exec(line)?.[1]));
-  const inodes = indexes.map((index) => inodeOf(lockFileOf(dir, index)));
+  const inodes = indexes.map((index) => inodeOf(lockFileOf(directory, index)));
   return inodes.filter((inode) => inode !== undefined && locked.has(inode)).length;
 }
 
@@ -179,23 +166,17 @@ function inodeOf(path: string): string | undefined {
   return statSync(path, { throwIfNoEntry: false })?.ino.toString();
 }
 
-/** A test run or a typecheck that is running and holds no slot. */
-export interface UnslottedRun { pid: number; nice: number; kind: "rstest" | "tsc"; command: string }
-
-/** One live process, as `/proc` shows it. */
-interface LiveProcess { pid: number; ppid: number; nice: number; argv: string[] }
-
 /**
- * The test runs and typechecks that are running now and hold no slot, read from `procDir`. An rstest run counts once it has started a worker: before that it may be waiting for a
+ * The test runs and typechecks that are running now and hold no slot, read from `procDirectory`. An rstest run counts once it has started a worker: before that it may be waiting for a
  * slot.
  */
-export function runsOutsideSlot(procDir = "/proc"): UnslottedRun[] {
-  const table = liveProcesses(procDir);
+export function runsOutsideSlot(procDirectory = "/proc"): UnslottedRun[] {
+  const table = liveProcesses(procDirectory);
   const childrenOf = byParent(table);
-  return [...table.values()].flatMap((live) => {
-    const run = unslottedRun(live, childrenOf.get(live.pid) ?? [], procDir);
-    return run === null || insideAnotherSuite(live, table) ? [] : [run];
-  });
+  return table.values().flatMap((live) => {
+    const run = unslottedRun(live, childrenOf.get(live.pid) ?? [], procDirectory);
+    return run === null || isInsideAnotherSuite(live, table) ? [] : [run];
+  }).toArray();
 }
 
 /** The processes of `table` by their parent's pid. */
@@ -205,16 +186,16 @@ function byParent(table: Map<number, LiveProcess>): Map<number, LiveProcess[]> {
   return children;
 }
 
-/** `live` of `procDir`, with its `children`, as a run that holds no slot; null when it is none. */
-function unslottedRun(live: LiveProcess, children: LiveProcess[], procDir: string): UnslottedRun | null {
+/** `live` of `procDirectory`, with its `children`, as a run that holds no slot; null when it is none. */
+function unslottedRun(live: LiveProcess, children: LiveProcess[], procDirectory: string): UnslottedRun | null {
   const kind = kindOf(live);
-  if (kind === null || inSlot(live, children, procDir)) return null;
+  if (kind === null || isInSlot(live, children, procDirectory)) return null;
   if (kind === "rstest" && !children.some(isNode)) return null;
   return { pid: live.pid, nice: live.nice, kind, command: live.argv.join(" ") };
 }
 
 /** Whether a process above `live` in `table` is itself a test run, whose count this one is part of. */
-function insideAnotherSuite(live: LiveProcess, table: Map<number, LiveProcess>): boolean {
+function isInsideAnotherSuite(live: LiveProcess, table: Map<number, LiveProcess>): boolean {
   for (let above = table.get(live.ppid); above !== undefined; above = table.get(above.ppid)) {
     if (kindOf(above) === "rstest") return true;
   }
@@ -224,19 +205,19 @@ function insideAnotherSuite(live: LiveProcess, table: Map<number, LiveProcess>):
 /** What `live` runs, when it is a test run or a typecheck. `rstest list` runs no test. */
 function kindOf(live: LiveProcess): UnslottedRun["kind"] | null {
   if (!isNode(live)) return null;
-  const at = live.argv.findIndex((arg) => RSTEST_SCRIPT.test(arg) || TSC_SCRIPT.test(arg));
+  const at = live.argv.findIndex((argument) => RSTEST_SCRIPT.test(argument) || TSC_SCRIPT.test(argument));
   if (at < 1) return null;
   if (TSC_SCRIPT.test(live.argv[at])) return "tsc";
   return live.argv[at + 1] === "list" ? null : "rstest";
 }
 
 /**
- * Whether `live` was started inside a slot, or has a holder among its `children` that took one for it. An environment in `procDir` that cannot be read (another user's) is not
+ * Whether `live` was started inside a slot, or has a holder among its `children` that took one for it. An environment in `procDirectory` that cannot be read (another user's) is not
  * evidence that it has none.
  */
-function inSlot(live: LiveProcess, children: LiveProcess[], procDir: string): boolean {
+function isInSlot(live: LiveProcess, children: LiveProcess[], procDirectory: string): boolean {
   if (children.some((child) => child.argv[HOLDER_ARGV_INDEX] === HOLDER_NAME)) return true;
-  const environ = textOf(join(procDir, String(live.pid), "environ"));
+  const environ = textOf(join(procDirectory, String(live.pid), "environ"));
   return environ === "" || environ.split("\0").some((entry) => entry.startsWith(`${SLOT_ENV}=`));
 }
 
@@ -244,13 +225,13 @@ function isNode(live: LiveProcess): boolean {
   return basename(live.argv[0] ?? "") === "node";
 }
 
-/** Every live process in `procDir`, by pid. */
-function liveProcesses(procDir: string): Map<number, LiveProcess> {
-  return new Map(processIds(procDir).map((pid) => [pid, readProcess(pid, join(procDir, String(pid)))]));
+/** Every live process in `procDirectory`, by pid. */
+function liveProcesses(procDirectory: string): Map<number, LiveProcess> {
+  return new Map(processIds(procDirectory).map((pid) => [pid, readProcess(pid, join(procDirectory, String(pid)))]));
 }
 
-function processIds(procDir: string): number[] {
-  return entriesOf(procDir).filter((name) => /^\d+$/.test(name)).map(Number);
+function processIds(procDirectory: string): number[] {
+  return entriesOf(procDirectory).filter((name) => /^\d+$/.test(name)).map(Number);
 }
 
 /** The names in the directory at `path` under `/proc`: empty for a process that has ended, or where there is no `/proc`. */
@@ -262,10 +243,10 @@ function entriesOf(path: string): string[] {
   }
 }
 
-function readProcess(pid: number, dir: string): LiveProcess {
-  const stat = textOf(join(dir, "stat"));
+function readProcess(pid: number, directory: string): LiveProcess {
+  const stat = textOf(join(directory, "stat"));
   const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
-  return { pid, ppid: Number(fields[STAT_PPID]), nice: Number(fields[STAT_NICE]), argv: textOf(join(dir, "cmdline")).split("\0").filter(Boolean) };
+  return { pid, ppid: Number(fields[STAT_PPID]), nice: Number(fields[STAT_NICE]), argv: textOf(join(directory, "cmdline")).split("\0").filter(Boolean) };
 }
 
 /** The text of the file at `path` under `/proc`, or nothing: the process has ended, is another user's, or this is not Linux. */

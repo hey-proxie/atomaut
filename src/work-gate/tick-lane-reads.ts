@@ -1,19 +1,22 @@
 /**
  * The gate's lane reads for the other repositories and the primary's tracker, asked in one wave and paced by one pool per process.
  */
-import { type Pacing, pacingNow, pacingOn, unpacedNow } from "./pacing.ts";
+import type { Pacing } from "./pacing.types.ts";
+import { pacingNow, pacingOn, unpacedNow } from "./pacing.ts";
 import { defaultRun, readWithFirstWaveTogether, runBatch } from "./reads/read-memo-and-exit.ts";
 import { otherScopesForTick, primaryLanes } from "./reads.ts";
 import { readTrackerLanes } from "./tick.ts";
 import { readLanes } from "./tick/tick-decisions-and-flags.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { type Scope, scopesOf } from "./vocabulary.ts";
+import type { GhRunInRepository } from "./index.types.ts";
+import type { ScopeLanesRead, TickPoolState } from "./tick-lane-reads.types.ts";
 
 /**
  * (agent-org#1240) THE POOL THIS TICK LEFT, read ONCE PER PROCESS: `readOtherScopes` (inside the first wave, which asks it twice) and `main` both
  * ask it, so the probe is one call. Flag off, it reads nothing and paces nothing.
  */
-let tickPool: Pacing | undefined;
+const tickPool: TickPoolState = {};
 
 /**
  * (#3566, slice 6) THE TRACKER LANES AND THE OTHER REPOSITORIES' LISTS, ONE WAVE. `readTrackerLanes` and `readOtherScopes` each made their first reads
@@ -25,7 +28,7 @@ let tickPool: Pacing | undefined;
  * @param run how commands run, `defaultRun` by default
  * @param batch the batch runner, `runBatch` for `gh` itself and none for a `run` handed in
  */
-export function readLanesAfterOutageCheck(run: (args: string[], repo?: string) => string = defaultRun, batch: typeof runBatch | undefined = run === defaultRun ? runBatch : undefined) {
+export function readLanesAfterOutageCheck(run: GhRunInRepository = defaultRun, batch: typeof runBatch | undefined = run === defaultRun ? runBatch : undefined) {
   return readWithFirstWaveTogether((read) => ({ ...primaryLanes(read, homeScopeOf(), { read: () => readTrackerLanes(read), skipped: { promotableRows: null, chairmanBlocked: null, openRowsRead: null } }), otherScopes: readOtherScopes(read) }), { run, batch });
 }
 
@@ -37,15 +40,15 @@ export function readLanesAfterOutageCheck(run: (args: string[], repo?: string) =
  * @param run how commands run, `defaultRun` by default
  *  @param batch the batch runner: `runBatch` for `gh` itself, none for a `run` handed in
  */
-export function readOtherScopes(run: (args: string[], repo?: string) => string = defaultRun, batch: typeof runBatch | undefined = run === defaultRun ? runBatch : undefined): { scope: Scope; read: ReturnType<typeof readLanes>; }[] {
+export function readOtherScopes(run: GhRunInRepository = defaultRun, batch: typeof runBatch | undefined = run === defaultRun ? runBatch : undefined): ScopeLanesRead[] {
   const scopes = scopesOf([homeProjectDeclaration()]).filter((scope) => scope.key !== "");
   const wanted = otherScopesForTick(run, { scopes, pacing: tickPacing() });
   return readWithFirstWaveTogether((aimed) => wanted.map((scope) => ({ scope, read: readLanes(scope, aimed) })), { run, batch });
 }
 
 export function tickPacing(): Pacing {
-  tickPool ??= pacingOn() ? pacingNow(defaultRun) : unpacedNow();
-  return tickPool;
+  tickPool.pacing ??= pacingOn() ? pacingNow(defaultRun) : unpacedNow();
+  return tickPool.pacing;
 }
 
 /** The primary's own scope: the declaration's key `""`, which `scopesOf` gives first. `undefined` if the declaration names none, and the primary is then always read. */

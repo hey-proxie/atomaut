@@ -4,7 +4,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } 
 import { join } from "node:path";
 import { isReleaseTag } from "../../lib/release-tag.ts";
 import { UI_BUILD_DIR } from "../../ticket-mode/ui-server/ui-build.ts";
-import type { Exec } from "../tool-copy/tool-install.ts";
+import type { ProgramFailure } from "./index.types.ts";
+import type { Answer, AssetDownload, BuildPlacement, FailedProgram, FetchJob, FetchStep, FileDownload, ManifestMarker, TarballUnpack, UiAttached, UiBuildRequest, UiSource, UiStep } from "./ui-asset.types.ts";
 
 /** The tarball a release carries for `tag`, and the name `scripts/ui-asset.ts` writes it under (a test holds the two together). */
 export const uiAssetName = (tag: string): string => `atomaut-ui-${tag}.tar.gz`;
@@ -18,31 +19,19 @@ export const hasUiBuild = (folder: string): boolean => existsSync(join(folder, U
 /**
  * The address releases' downloads start at: `ATOMAUT_RELEASES_URL` when it is set, else the one GitHub gives a repository (`https://github.com/<owner>/<repo>[.git]`, `git@github.com:<owner>/<repo>.git` or
  * `ssh://git@github.com/<owner>/<repo>.git`). Null for any other repository. `install.sh`'s `releases_url` is the same rule.
- * @param repoUrl the repository's URL as git records it, or null when there is none
- * @param env the environment, where `ATOMAUT_RELEASES_URL` may name the address instead
+ * @param repositoryUrl the repository's URL as git records it, or null when there is none
+ * @param environment the environment, where `ATOMAUT_RELEASES_URL` may name the address instead
  */
-export function releasesUrl(repoUrl: string | null, env: Readonly<Record<string, string | undefined>>): string | null {
-  const override = env.ATOMAUT_RELEASES_URL?.replace(/\/+$/, "") ?? "";
+export function releasesUrl(repositoryUrl: string | null, environment: Readonly<Record<string, string | undefined>>): string | null {
+  const override = environment.ATOMAUT_RELEASES_URL?.replace(/\/+$/, "") ?? "";
   if (override !== "") return override;
-  const match = /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([^/]+\/[^/]+?)(?:\.git)?\/?$/.exec((repoUrl ?? "").trim());
+  const match = /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([^/]+\/[^/]+?)(?:\.git)?\/?$/.exec((repositoryUrl ?? "").trim());
   return match === null ? null : `https://github.com/${match[1]}/releases/download`;
 }
 
-/** Where releases are fetched from, and how a program is run: `exec` runs `curl` and `tar`, and a test passes its own. */
-export type UiSource = Readonly<{ releases: () => string | null; exec: Exec }>;
-
-/** What fetching a build did: nothing to say, a line to say, or the reason the version must not become current. */
-export type UiStep = Readonly<{ state: "ok"; said?: string }> | Readonly<{ state: "failed"; reason: string }>;
-
-/** A download's answer: the HTTP status, or why there is none. */
-type Answer = Readonly<{ status: number }> | Readonly<{ status: null; why: string }>;
-
-const lastLine = (text: string): string => text.split("\n").map((line) => line.trim()).filter((line) => line !== "").at(-1) ?? "no output";
+const lastLine = (text: string): string => text.split("\n").map((line) => line.trim()).findLast((line) => line !== "") ?? "no output";
 
 const sha256 = (file: string): string => createHash("sha256").update(readFileSync(file)).digest("hex");
-
-/** Whether a release has its UI build attached: it has (`attached`), CI has not got to it (`not-yet`, an HTTP 404), or the answer is not known (no releases address, no network, any other status). */
-export type UiAttached = "attached" | "not-yet" | "unknown";
 
 /**
  * Whether `tag`'s UI build is attached (A11-284). The probe is a GET of the `.sha256`, which `release.yml` uploads after the tarball, so a checksum that answers 200 has its tarball. It is fetched to
@@ -69,14 +58,11 @@ function download(source: UiSource, url: string, file: string): Answer {
   try {
     const printed = source.exec("curl", ["-sSL", "--retry", "3", "-o", file, "-w", "%{http_code}", url], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: DOWNLOAD_TIMEOUT_MS });
     return { status: Number(String(printed).trim()) };
-  } catch (err) {
-    const failure = err as { stderr?: unknown; message?: string };
-    return { status: null, why: lastLine(String(failure.stderr || failure.message || err)) };
+  } catch (error) {
+    const failure = error as FailedProgram;
+    return { status: null, why: lastLine(String(failure.stderr || failure.message || error)) };
   }
 }
-
-/** The steps of fetching a build, which a failure names (A11-266): a person reads which one broke, and the error that broke it. */
-type FetchStep = "stage" | "download" | "checksum" | "unpack" | "rename";
 
 const failedAt = (step: FetchStep, error: string): UiStep => ({ state: "failed", reason: `UI build ${step} failed: ${error}` });
 
@@ -92,8 +78,8 @@ const countFiles = (directory: string): number => readdirSync(directory, { recur
  * @param version.name the release tag the folder is named for
  * @param version.source where releases are fetched from, and how they are run
  */
-export function ensureUiBuild({ folder, name, source }: { folder: string; name: string; source: UiSource }): UiStep {
-  if (!declaresUiBuild(folder)) return { state: "ok" };
+export function ensureUiBuild({ folder, name, source }: UiBuildRequest): UiStep {
+  if (!doesDeclareUiBuild(folder)) return { state: "ok" };
   if (hasUiBuild(folder)) return { state: "ok", said: `the UI build of ${name} is in place` };
   if (!isReleaseTag(name)) return { state: "ok", said: `${name} is not a release, so it has no UI build to fetch; / shows the missing-build page until a release is installed` };
   return fetchUiBuild(source, folder, name);
@@ -113,20 +99,14 @@ function fetchUiBuild(source: UiSource, folder: string, tag: string): UiStep {
   return fetchStaged(source, { releases, folder, tag });
 }
 
-/**
- * One fetch of `tag`'s build into `folder`, and its two places of its own: `staging` for the download, `unpacked` for the build before it is renamed into place.
- * Each fetch has its own two places, so one fetch's cleanup cannot remove another's half-unpacked build.
- */
-type FetchJob = { releases: string; folder: string; tag: string; id: string; staging: string; unpacked: string };
-
 function fetchStaged(source: UiSource, wanted: Pick<FetchJob, "releases" | "folder" | "tag">): UiStep {
   const id = `${process.pid}-${randomBytes(4).toString("hex")}`;
   const job: FetchJob = { ...wanted, id, staging: `${wanted.folder}.ui.${id}.partial`, unpacked: join(wanted.folder, `${UI_BUILD_DIR}.${id}.partial`) };
   try {
     removeLeftovers(job);
     return installFetched(source, job);
-  } catch (err) {
-    return failedAt("stage", lastLine(String((err as Error).message)));
+  } catch (error) {
+    return failedAt("stage", lastLine(String((error as Error).message)));
   } finally {
     removeLeftovers(job);
   }
@@ -158,7 +138,7 @@ function stageBuild(source: UiSource, { releases, tag, staging, unpacked }: Fetc
   const missing = downloadAsset(source, { releases, tag, staging });
   if (missing !== null) return failedAt("download", missing);
   const tarball = join(staging, uiAssetName(tag));
-  if (!matches(tarball, `${tarball}.sha256`)) return failedAt("checksum", `${uiAssetName(tag)} did not match its checksum, so it was not installed`);
+  if (!isMatchingChecksum(tarball, `${tarball}.sha256`)) return failedAt("checksum", `${uiAssetName(tag)} did not match its checksum, so it was not installed`);
   const unusable = unpack(source, { tarball, unpacked });
   return unusable === null ? null : failedAt("unpack", unusable);
 }
@@ -175,8 +155,8 @@ function placeBuild({ folder, tag, unpacked, id }: FetchJob): UiStep {
  * @param tarball the downloaded tarball to hash
  * @param checksum the `.sha256` file that holds the expected digest
  */
-function matches(tarball: string, checksum: string): boolean {
-  const want = readFileSync(checksum, "utf8").trim().split(/\s+/)[0]?.toLowerCase() ?? "";
+function isMatchingChecksum(tarball: string, checksum: string): boolean {
+  const want = readFileSync(checksum, "utf8").trim().split(/\s+/, 1)[0]?.toLowerCase() ?? "";
   return /^[0-9a-f]{64}$/.test(want) && want === sha256(tarball);
 }
 
@@ -188,7 +168,7 @@ function matches(tarball: string, checksum: string): boolean {
  * @param request.tag the release tag whose files are downloaded
  * @param request.staging the folder the files are downloaded into
  */
-function downloadAsset(source: UiSource, { releases, tag, staging }: { releases: string; tag: string; staging: string }): string | null {
+function downloadAsset(source: UiSource, { releases, tag, staging }: AssetDownload): string | null {
   for (const file of [`${uiAssetName(tag)}.sha256`, uiAssetName(tag)]) {
     const missing = downloadFile(source, tag, { url: `${releases}/${tag}/${file}`, to: join(staging, file) });
     if (missing !== null) return missing;
@@ -196,7 +176,7 @@ function downloadAsset(source: UiSource, { releases, tag, staging }: { releases:
   return null;
 }
 
-function downloadFile(source: UiSource, tag: string, { url, to }: { url: string; to: string }): string | null {
+function downloadFile(source: UiSource, tag: string, { url, to }: FileDownload): string | null {
   const answer = download(source, url, to);
   return answer.status === 200 ? null : unavailable(tag, url, answer);
 }
@@ -219,18 +199,18 @@ function unavailable(tag: string, url: string, answer: Answer): string {
  * @param paths.tarball the downloaded tarball
  * @param paths.unpacked the folder the build is unpacked into
  */
-function unpack(source: UiSource, { tarball, unpacked }: { tarball: string; unpacked: string }): string | null {
+function unpack(source: UiSource, { tarball, unpacked }: TarballUnpack): string | null {
   const refused = untar(source, { tarball, unpacked });
   if (refused !== null) return refused;
   return existsSync(join(unpacked, "index.html")) ? null : "the tarball holds no index.html, so it is not a build of the board UI";
 }
 
-function untar(source: UiSource, { tarball, unpacked }: { tarball: string; unpacked: string }): string | null {
+function untar(source: UiSource, { tarball, unpacked }: TarballUnpack): string | null {
   try {
     extractInto(source, { tarball, unpacked });
     return null;
-  } catch (err) {
-    return `tar could not unpack it (${lastLine(String((err as { stderr?: unknown }).stderr || (err as Error).message))})`;
+  } catch (error) {
+    return `tar could not unpack it (${lastLine(String((error as ProgramFailure).stderr || (error as Error).message))})`;
   }
 }
 
@@ -241,7 +221,7 @@ function untar(source: UiSource, { tarball, unpacked }: { tarball: string; unpac
  * @param paths.tarball the downloaded tarball
  * @param paths.unpacked the folder the build is unpacked into
  */
-function extractInto(source: UiSource, { tarball, unpacked }: { tarball: string; unpacked: string }): void {
+function extractInto(source: UiSource, { tarball, unpacked }: TarballUnpack): void {
   mkdirSync(unpacked, { recursive: true });
   source.exec("tar", ["-xzf", tarball, "-C", unpacked], { stdio: ["ignore", "pipe", "pipe"] });
 }
@@ -264,17 +244,17 @@ function place(folder: string, unpacked: string, id: string): string | null {
   return null;
 }
 
-function renameIntoPlace(unpacked: string, { target, aside }: { target: string; aside: string }): string | null {
+function renameIntoPlace(unpacked: string, placement: BuildPlacement): string | null {
   try {
-    moveAsideAndRename(unpacked, { target, aside });
+    moveAsideAndRename(unpacked, placement);
     return null;
-  } catch (err) {
-    if (!existsSync(target) && existsSync(aside)) renameSync(aside, target);
-    return `it could not be moved into ${target} (${lastLine(String((err as Error).message))})`;
+  } catch (error) {
+    if (!existsSync(placement.target) && existsSync(placement.aside)) renameSync(placement.aside, placement.target);
+    return `it could not be moved into ${placement.target} (${lastLine(String((error as Error).message))})`;
   }
 }
 
-function moveAsideAndRename(unpacked: string, { target, aside }: { target: string; aside: string }): void {
+function moveAsideAndRename(unpacked: string, { target, aside }: BuildPlacement): void {
   if (existsSync(target)) renameSync(target, aside);
   renameSync(unpacked, target);
 }
@@ -283,18 +263,18 @@ function moveAsideAndRename(unpacked: string, { target, aside }: { target: strin
  * Whether the release unpacked in `folder` ships a UI build: its `package.json` says `atomaut.shipsUiBuild` is true. A release before the marker has none and makes no network call, and `doctor` reads the same marker to know whether a build is missing.
  * @param folder the version folder whose `package.json` is read
  */
-export function declaresUiBuild(folder: string): boolean {
+export function doesDeclareUiBuild(folder: string): boolean {
   try {
-    return declaresUiBuildIn(readFileSync(join(folder, "package.json"), "utf8"));
+    return doesDeclareUiBuildIn(readFileSync(join(folder, "package.json"), "utf8"));
   } catch {
     return false;
   }
 }
 
 /** Whether the `package.json` text `manifest` says `atomaut.shipsUiBuild` is true. Text that is not a manifest declares nothing. */
-export function declaresUiBuildIn(manifest: string): boolean {
+export function doesDeclareUiBuildIn(manifest: string): boolean {
   try {
-    return (JSON.parse(manifest) as { atomaut?: { shipsUiBuild?: unknown } }).atomaut?.shipsUiBuild === true;
+    return (JSON.parse(manifest) as ManifestMarker).atomaut?.shipsUiBuild === true;
   } catch {
     return false;
   }

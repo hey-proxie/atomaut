@@ -43,8 +43,10 @@ describe("a card's status, in words", () => {
   });
 
   it("shows the plugin that runs the concern, else the one a block names", () => {
-    expect(shownPlugin(concernOf(answerOf(), "exposure"))?.name).toBe("tailscale");
-    expect(shownPlugin(concernOf(answerOf({ host: {} }), "reviewer"))).toBeNull();
+    const exposure = concernOf(answerOf(), "exposure");
+    const reviewer = concernOf(answerOf({ host: {} }), "reviewer");
+    expect(shownPlugin(exposure)?.name).toBe("tailscale");
+    expect(shownPlugin(reviewer)).toBeNull();
   });
 });
 
@@ -122,7 +124,7 @@ describe("how old the checks are, under the header (A11-270)", () => {
     expect(checkedWords({ checkedAt: "2026-10-25T14:00:00.000Z", checking: true }, at + 120_000)).toBe("Checked 2 min ago · checking again…");
   });
   it("says nothing of an instance from before A11-270, which answers no age", () => {
-    const older = JSON.parse(JSON.stringify({ checkedAt: undefined, checking: undefined })) as Parameters<typeof checkedWords>[0];
+    const older = {} as Parameters<typeof checkedWords>[0];
     expect(checkedWords(older, at)).toBeNull();
   });
 });

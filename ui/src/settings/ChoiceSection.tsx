@@ -1,20 +1,15 @@
-import type { ConfigView } from "../api/types.ts";
 import { SaveStateText } from "./SaveStateText.tsx";
-import type { ChoicePart, Choices } from "./use-choices.ts";
+import type { ChoiceControlProps, ChoiceGroupProps, ChoiceKind, ChoiceOptionsProps, ChoiceSectionProps, ChoiceSelectProps, DefaultsGroup, GroupHeadingProps } from "./ChoiceSection.types.ts";
 
-type Kind = "model" | "effort";
-
-type Group = Readonly<{ id: string; title: string; words: string; model: ChoicePart; effort: ChoicePart }>;
-
-const NEW_RUNS: Group = {
+const NEW_RUNS: DefaultsGroup = {
   id: "new-runs", title: "New runs", model: "model", effort: "effort",
   words: "The default for tickets you queue. The Tickets queue bar can choose otherwise for one batch.",
 };
-const PLANNING: Group = {
+const PLANNING: DefaultsGroup = {
   id: "planning", title: "Planning", model: "planModel", effort: "planEffort",
   words: "A ticket queued with Plan first is planned on these before it runs. Planning decides for you, so it usually wants the most capable model.",
 };
-const WRITER: Group = {
+const WRITER: DefaultsGroup = {
   id: "writer", title: "Ticket writer", model: "writerModel", effort: "writerEffort",
   words: "A new-ticket request is written on these. Until one is chosen here, the host file's is used, and a choice here wins until it is set back to the host default.",
 };
@@ -27,7 +22,7 @@ const WRITER: Group = {
  * @param props.choices the saved choices and how to change them
  * @param props.disabled whether the selects wait, false by default
  */
-export function ChoiceSection({ config, choices, disabled = false }: Readonly<{ config: ConfigView; choices: Choices; disabled?: boolean }>) {
+export function ChoiceSection({ config, choices, disabled = false }: ChoiceSectionProps) {
   return (
     <>
       <DefaultsHeading />
@@ -47,8 +42,8 @@ function DefaultsHeading() {
   );
 }
 
-function ChoiceGroup({ group, config, choices, writer, disabled }: Readonly<{ group: Group; config: ConfigView; choices: Choices; writer: boolean; disabled: boolean }>) {
-  const hostDefault = (kind: Kind): string | null => (writer ? (config.writerDefault?.[kind] ?? "") : null);
+function ChoiceGroup({ group, config, choices, writer, disabled }: ChoiceGroupProps) {
+  const hostDefault = (kind: ChoiceKind): string | null => (writer ? (config.writerDefault?.[kind] ?? "") : null);
   return (
     <section aria-labelledby={`h-${group.id}`} className="settings-section">
       <GroupHeading group={group} />
@@ -60,7 +55,7 @@ function ChoiceGroup({ group, config, choices, writer, disabled }: Readonly<{ gr
   );
 }
 
-function GroupHeading({ group }: Readonly<{ group: Group }>) {
+function GroupHeading({ group }: GroupHeadingProps) {
   return (
     <div>
       <h3 id={`h-${group.id}`} className="settings-section-title">{group.title}</h3>
@@ -80,7 +75,7 @@ function GroupHeading({ group }: Readonly<{ group: Group }>) {
  * @param props.choices the saved choices and how to change them
  * @param props.disabled whether the select waits
  */
-function ChoiceSelect({ id, kind, part, options, hostDefault, choices, disabled }: Readonly<{ id: string; kind: Kind; part: ChoicePart; options: readonly string[]; hostDefault: string | null; choices: Choices; disabled: boolean }>) {
+function ChoiceSelect({ id, kind, part, options, hostDefault, choices, disabled }: ChoiceSelectProps) {
   return (
     <div className="settings-card-row">
       <label htmlFor={id} className="settings-label">{kind === "model" ? "Model" : "Effort"}</label>
@@ -89,7 +84,7 @@ function ChoiceSelect({ id, kind, part, options, hostDefault, choices, disabled 
   );
 }
 
-function ChoiceControl({ id, part, options, hostDefault, choices, disabled }: Readonly<{ id: string; part: ChoicePart; options: readonly string[]; hostDefault: string | null; choices: Choices; disabled: boolean }>) {
+function ChoiceControl({ id, part, options, hostDefault, choices, disabled }: ChoiceControlProps) {
   return (
     <span className="settings-control">
       <SaveStateText state={choices.state(part)} />
@@ -100,7 +95,7 @@ function ChoiceControl({ id, part, options, hostDefault, choices, disabled }: Re
   );
 }
 
-function ChoiceOptions({ hostDefault, options }: Readonly<{ hostDefault: string | null; options: readonly string[] }>) {
+function ChoiceOptions({ hostDefault, options }: ChoiceOptionsProps) {
   return (
     <>
       {hostDefault === null ? null : <option value="">Host default: {hostDefault}</option>}

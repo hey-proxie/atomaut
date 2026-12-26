@@ -54,7 +54,8 @@ test("A11-293: a conflict on a run that asked a person, at the board's cap and a
   await until(() => events().includes("capped"), "the conflict is decided");
   assert.equal(entry().phase, "finished", "no round is left to queue");
   assert.equal(conflictNote(entry()), "a11ign/agent-org #7 conflicts with main");
-  assert.equal(find(respond(fixture.store.get(), KEY, { now: NOW + 1 }), KEY)!.conflict, `${URL} conflicts with its base branch main.`);
+  const responded = respond(fixture.store.get(), KEY, { now: NOW + 1 });
+  assert.equal(find(responded, KEY)!.conflict, `${URL} conflicts with its base branch main.`);
 });
 
 test("A11-293: a run the tracker completed or a person stopped is left alone, and so is one whose pull request needs nothing", async () => {
@@ -85,7 +86,7 @@ test("A11-293: a conflict held for a person is decided again, with its files, on
   const { pool, fixture, entry, events, asked } = await heldConflict();
   await pool.watchFeedback();
   assert.equal(asked(), 1, "held for the same head, nothing is asked again");
-  fixture.store.set(replace(fixture.store.get(), KEY, (e) => ({ ...e, handedBack: undefined })));
+  fixture.store.set(replace(fixture.store.get(), KEY, (run) => ({ ...run, handedBack: undefined })));
   await pool.watchFeedback();
   await until(() => entry().phase === "queued", "a watched run gets its round");
   assert.deepEqual([asked(), events()], [2, ["held", "round"]]);

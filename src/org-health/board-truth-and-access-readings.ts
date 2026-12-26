@@ -1,4 +1,4 @@
-import { canStrip, describeBad, type NodeStripFact } from "../host/node-strips-types.ts";
+import { canStrip, describeBad } from "../host/node-strips-types.ts";
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 import { STATE_LABELS, stateLabelFindings } from "../claims/claim-labels.ts";
@@ -9,7 +9,14 @@ import { declaredClosedRows } from "../row-claim/file-overlap-rule.ts";
 import { extractClosesDeclaration, closesReferences } from "../acceptance-commands/acceptance-report-and-closure.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { IDLE_REASONS, idleLine } from "../idle-with-open-rows.ts";
-import { AGREEMENT_READ_MS, MAX_NAMED, MS_PER_MINUTE, SIGNALS, TOOL_ROOT, clear, type Reading, type ToolAgreement, unknown } from "./thresholds.ts";
+import { AGREEMENT_READ_MS, MAX_NAMED, MS_PER_MINUTE, SIGNALS, TOOL_ROOT, clear, unknown } from "./thresholds.ts";
+import type { Reading, RunCommand, ToolAgreement } from "./index.types.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type {
+  BoardTruthOffer, BoardTruthPairStepInput, BoardTruthPairStepResult, BoardTruthPairs, BoardTruthReadingInput, BoardTruthReadingsInput, CirclePr,
+  CirclesAgainstInput, ClosedRouteInput, IdleSignalInput, NodeStripReadingInput, NotOwnPrInput, RouteBackInput, ShelvedCircle, ShelvedCircleReadingInput, ShelvedCirclesInput,
+  StateLabelFinding, StateLabelReadingInput, TeamAccess, TeamAccessReadingInput, TeamAdminInput, TeamFinding, ToolAgreementRead, ToolVersionReadingInput,
+} from "./board-truth-and-access-readings.types.ts";
 import { redSinceOf } from "./overdue-readings.ts";
 
 /**
@@ -24,9 +31,9 @@ import { redSinceOf } from "./overdue-readings.ts";
  * @param given.rows the open rows, or null when they could not be read
  * @param given.now the time the grace is measured from, in epoch ms, when given
  */
-export function stateLabelReading({ rows, now }: { rows: { number: number; state?: string; createdAt?: string; labels?: (string | { name?: string; })[]; }[] | null; now?: number; }): Reading {
+export function stateLabelReading({ rows, now }: StateLabelReadingInput): Reading {
   if (rows === null) return unknown(SIGNALS.STATE_LABEL, "the open rows could not be read, so no row is known to be in exactly one state");
-  const found = stateLabelFindings(rows, { now }).sort((a, b) => a.number - b.number);
+  const found = stateLabelFindings(rows, { now }).toSorted((a, b) => a.number - b.number);
   if (found.length === 0) return clear(SIGNALS.STATE_LABEL);
   const parts = stateLabelParts(found);
   return { signal: SIGNALS.STATE_LABEL, status: "tripped", firstTrippedAt: null,
@@ -34,7 +41,7 @@ export function stateLabelReading({ rows, now }: { rows: { number: number; state
     detail: `${found.length} open row(s) are not in exactly one of ${STATE_LABELS.join(", ")}; ${parts.join("; ")}` };
 }
 
-function stateLabelParts(found: { number: number; labels: string[]; kind: "NONE" | "MANY" }[]): string[] {
+function stateLabelParts(found: StateLabelFinding[]): string[] {
   const none = found.filter((f) => f.kind === "NONE");
   const many = found.filter((f) => f.kind === "MANY");
   return [
@@ -53,7 +60,7 @@ function stateLabelParts(found: { number: number; labels: string[]; kind: "NONE"
  * @param given.day the day the table is for, today by default
  * @param given.offers the pairs offered this tick, absent when the pair flag is off
  */
-export function boardTruthReadings({ audit, day = "today", offers }: { audit: Parameters<typeof boardTruthTable>[0] | null; day?: string; offers?: BoardTruthOffer[] | null; }): Reading[] {
+export function boardTruthReadings({ audit, day = "today", offers }: BoardTruthReadingsInput): Reading[] {
   const isWithoutFindings = offers === undefined || offers === null || audit === null || audit.findings.length === 0;
   if (isWithoutFindings) return [boardTruthReading({ audit, day })];
   if (offers.length === 0) return [clear(SIGNALS.BOARD_TRUTH)];
@@ -72,7 +79,7 @@ export function boardTruthReadings({ audit, day = "today", offers }: { audit: Pa
  * @param given.audit the board audit, or null when the board could not be read
  * @param given.day the day the table is for, today by default
  */
-export function boardTruthReading({ audit, day = "today" }: { audit: { findings: { question: string; number: number; }[]; unread: string[]; } | null; day?: string; }): Reading {
+export function boardTruthReading({ audit, day = "today" }: BoardTruthReadingInput): Reading {
   if (audit === null) return unknown(SIGNALS.BOARD_TRUTH, "the board could not be read, so no row is known to agree with reality");
   if (audit.findings.length === 0) {
     return audit.unread.length === 0 ? clear(SIGNALS.BOARD_TRUTH)
@@ -90,11 +97,6 @@ export const BOARD_TRUTH_PAIRS_FILE = "board-truth-pairs.json";
 /** agent-org#1670: a pair the board does not disagree on for this long is CLEARED, so its next disagreement is offered again. A judgment call: two hours, the hold the org-health orders keep. */
 export const BOARD_TRUTH_CLEAR_MINUTES = 120;
 
-/** One pair the board disagreed on: how many times it has been offered, and the last tick it was on the board (epoch ms). */
-export type BoardTruthPairs = Record<string, { offers: number; lastSeen: number; }>;
-/** One offer the pair step makes: the `(row, question)` pair, and the discriminator it is keyed on (`board-disagrees-with-reality@<pair>`, with `:<n>` from its second offer). */
-export type BoardTruthOffer = { pair: string; discriminator: string; };
-
 /**
  * agent-org#1670: THE PAIR STEP, PURE. A pair on the board is OFFERED when it is first seen, or when it returns after `BOARD_TRUTH_CLEAR_MINUTES` off the board; a pair that
  * stands is not offered again, however many ticks it lasts, and a pair that leaves the board costs nothing but its clock. @returns the pairs with this tick's sightings
@@ -104,7 +106,7 @@ export type BoardTruthOffer = { pair: string; discriminator: string; };
  * @param seams.present the `<number><question>` keys of the disagreeing pairs this tick
  * @param seams.now the tick's time, epoch ms
  */
-export function boardTruthPairStep({ pairs, present, now }: { pairs: BoardTruthPairs; present: string[]; now: number; }): { pairs: BoardTruthPairs; offers: BoardTruthOffer[]; } {
+export function boardTruthPairStep({ pairs, present, now }: BoardTruthPairStepInput): BoardTruthPairStepResult {
   const next: BoardTruthPairs = { ...pairs };
   const sighted = [...new Set(present)];
   const due = new Set(sighted.filter((pair) => isDueForOffer(pairs[pair], now)));
@@ -120,7 +122,6 @@ function offerOf(pair: string, count: number): BoardTruthOffer {
   return { pair, discriminator: count === 1 ? `${SIGNALS.BOARD_TRUTH}@${pair}` : `${SIGNALS.BOARD_TRUTH}@${pair}:${count}` };
 }
 
-
 /**
  * SIGNAL: THE ORG IS IDLE WHILE ROWS ARE OPEN (#3943). `idle` is `idleWithOpenRowsReading`'s answer over the open rows the tick already read, so it costs no call:
  * `null` is an engineer holding a row (clear); `{ kind: "unread" }` is a read that did not return, which is unknown and NEVER an idle org; an idle org
@@ -128,23 +129,16 @@ function offerOf(pair: string, count: number): BoardTruthOffer {
  * engineer holds a row. KEYED ON THE KINDS OF REASON (and the `READY_UNOFFERED` numbers, the one defect), not on every row, so a backlog row filed while idle is not a
  * second order; a new KIND of reason is.
  */
-export function idleWithOpenRowsSignal({ idle }: { idle: import("../idle-with-open-rows.ts").IdleRows; }): Reading {
+export function idleWithOpenRowsSignal({ idle }: IdleSignalInput): Reading {
   if (idle === null) return clear(SIGNALS.IDLE_WITH_OPEN_ROWS);
   if (idle.kind === "unread") return unknown(SIGNALS.IDLE_WITH_OPEN_ROWS, idle.why);
   if (idle.findings.length === 0) return clear(SIGNALS.IDLE_WITH_OPEN_ROWS);
-  const kinds = [...new Set(idle.findings.map((f) => f.kind))].sort();
+  const kinds = [...new Set(idle.findings.map((f) => f.kind))].toSorted(compareCodeUnits);
   const defects = idle.findings.filter((f) => f.kind === IDLE_REASONS.READY_UNOFFERED).map((f) => f.number);
   return { signal: SIGNALS.IDLE_WITH_OPEN_ROWS, status: "tripped", firstTrippedAt: null,
     discriminator: `${SIGNALS.IDLE_WITH_OPEN_ROWS}@${kinds.join(",")}${defects.length > 0 ? `:${defects.join(",")}` : ""}`,
     detail: `no engineer holds a row, and ${idleLine(idle.findings, idle.dateHeld)}` };
 }
-
-/**
- * A pull request as the circle reading needs it: the fields the gate's `prsRead` already carries (`repo` is on a PR of any repository but the first).
- */
-export type CirclePr = { number: number, repo?: string, labels?: (string | { name?: string })[], body?: string, statusCheckRollup?: any[] };
-export type CircleRow = { number: number, body?: string, blockedBy?: { nodes?: { number?: number }[] } };
-export type ShelvedCircle = { row: number, pr: string, waits: string, declared: string };
 
 const nameOf = (pr: CirclePr) => (pr.repo === undefined ? `#${pr.number}` : `#${pr.number} in ${pr.repo}`);
 const labelNames = (pr: CirclePr) => (pr.labels ?? []).map((label) => (typeof label === "string" ? label : String(label?.name)));
@@ -164,8 +158,8 @@ const labelNames = (pr: CirclePr) => (pr.labels ?? []).map((label) => (typeof la
  * @param given.rows the open rows as read
  * @param given.trackerRepo the tracker's repository, the project's own by default
  */
-export function shelvedCircles({ shelved, prs, rows, trackerRepo = homeProjectDeclaration().tracker[0].repo }: { shelved: ReadonlyMap<number, string>; prs: CirclePr[]; rows: CircleRow[]; trackerRepo?: string; }): ShelvedCircle[] {
-  return prs.filter(isStalled).flatMap((pr) => circlesAgainst({ pr, shelved, rows, trackerRepo }));
+export function shelvedCircles({ shelved, prs, rows, trackerRepo: trackerRepository = homeProjectDeclaration().tracker[0].repo }: ShelvedCirclesInput): ShelvedCircle[] {
+  return prs.filter(isStalled).flatMap((pr) => circlesAgainst({ pr, shelved, rows, trackerRepo: trackerRepository }));
 }
 
 /** Whether `pr` is held, parked or red: an unheld, green pull request on the same file is a real collision. */
@@ -174,13 +168,15 @@ function isStalled(pr: CirclePr): boolean {
   return holdersOf(names).length > 0 || names.includes(PARKED_LABEL) || redSinceOf(pr) !== null;
 }
 
-function circlesAgainst({ pr, shelved, rows, trackerRepo }: { pr: CirclePr; shelved: ReadonlyMap<number, string>; rows: CircleRow[]; trackerRepo: string; }): ShelvedCircle[] {
-  const closed = declaredClosedRows(pr.body, { ...(pr.repo === undefined ? {} : { prRepo: pr.repo }), trackerRepo });
+function circlesAgainst({ pr, shelved, rows, trackerRepo: trackerRepository }: CirclesAgainstInput): ShelvedCircle[] {
+  const closed = declaredClosedRows(pr.body, { ...(pr.repo === undefined ? {} : { prRepo: pr.repo }), trackerRepo: trackerRepository });
   const against = [...shelved].filter(([row, reason]) => reason.includes(`overlaps ${nameOf(pr)},`) && !closed.includes(row));
-  return against.flatMap(([row]) => {
-    const waits = routeBack({ pr, closed, rows, row, trackerRepo });
-    return waits === null ? [] : [{ row, pr: nameOf(pr), waits, declared: whyNotOwnPr({ pr, row, trackerRepo }) }];
-  });
+  const circles: ShelvedCircle[] = [];
+  for (const [row] of against) {
+    const waits = routeBack({ pr, closed, rows, row, trackerRepo: trackerRepository });
+    if (waits !== null) circles.push({ row, pr: nameOf(pr), waits, declared: whyNotOwnPr({ pr, row, trackerRepo: trackerRepository }) });
+  }
+  return circles;
 }
 
 /** The route from the PR back to the row -- a `Waiting-for`, a closed row's `blockedBy` edge, or its `Waits-on-done-when` -- or `null` when none leads there. *
@@ -191,8 +187,8 @@ function circlesAgainst({ pr, shelved, rows, trackerRepo }: { pr: CirclePr; shel
  * @param given.row the shelved row the route must lead to
  * @param given.trackerRepo the tracker's repository
  */
-function routeBack({ pr, closed, rows, row, trackerRepo }: { pr: CirclePr; closed: number[]; rows: CircleRow[]; row: number; trackerRepo: string; }): string | null {
-  const wait = parseWaits(pr.body).find((w) => isItemWait(w) && w.number === row && (w.repo ?? trackerRepo) === trackerRepo);
+function routeBack({ pr, closed, rows, row, trackerRepo: trackerRepository }: RouteBackInput): string | null {
+  const wait = parseWaits(pr.body).find((w) => isItemWait(w) && w.number === row && (w.repo ?? trackerRepository) === trackerRepository);
   if (wait) return `\`Waiting-for: ${wait.text}\``;
   for (const number of closed) {
     const route = routeThroughClosedRow({ number, rows, row });
@@ -201,7 +197,7 @@ function routeBack({ pr, closed, rows, row, trackerRepo }: { pr: CirclePr; close
   return null;
 }
 
-function routeThroughClosedRow({ number, rows, row }: { number: number; rows: CircleRow[]; row: number; }): string | null {
+function routeThroughClosedRow({ number, rows, row }: ClosedRouteInput): string | null {
   const closing = rows.find((r) => r.number === number);
   if ((closing?.blockedBy?.nodes ?? []).some((n) => Number(n.number) === row)) return `the row it closes, #${number}, is blockedBy #${row}`;
   if (namedDoneWhens(String(closing?.body ?? "")).some((n) => n.row === row)) return `the row it closes, #${number}, \`Waits-on-done-when: ${row}.*\``;
@@ -214,13 +210,13 @@ function routeThroughClosedRow({ number, rows, row }: { number: number; rows: Ci
  * @param given.row the shelved row
  * @param given.trackerRepo the tracker's repository
  */
-function whyNotOwnPr({ pr, row, trackerRepo }: { pr: CirclePr; row: number; trackerRepo: string; }): string {
+function whyNotOwnPr({ pr, row, trackerRepo: trackerRepository }: NotOwnPrInput): string {
   const declaration = extractClosesDeclaration(pr.body);
   if (declaration.kind === "none") return "it declares `Closes: none`, which closes nothing";
   if (declaration.kind !== "closes") return `its \`Closes\` is ${declaration.kind}`;
   const bare = closesReferences(declaration).some((ref) => ref.repo === null && ref.number === row);
-  if (bare && pr.repo !== undefined && pr.repo !== trackerRepo) {
-    return `its bare \`#${row}\` names ${pr.repo}'s own issue, not the tracker's row (write \`${trackerRepo}#${row}\`)`;
+  if (bare && pr.repo !== undefined && pr.repo !== trackerRepository) {
+    return `its bare \`#${row}\` names ${pr.repo}'s own issue, not the tracker's row (write \`${trackerRepository}#${row}\`)`;
   }
   return `its \`Closes\` names other rows than #${row}`;
 }
@@ -228,18 +224,13 @@ function whyNotOwnPr({ pr, row, trackerRepo }: { pr: CirclePr; row: number; trac
 /**
  * SIGNAL: A ROW SHELVED AGAINST THE PR THAT WAITS ON IT (#4401). `circles` is {@link shelvedCircles}' answer; `null` is a tick whose pull-request or Ready read was refused, which is unknown and NEVER clear.
  */
-export function shelvedCircleReading({ circles }: { circles: ShelvedCircle[] | null; }): Reading {
+export function shelvedCircleReading({ circles }: ShelvedCircleReadingInput): Reading {
   if (circles === null) return unknown(SIGNALS.SHELVED_CIRCLE, "the pull requests or the gate's own shelving list could not be read");
   if (circles.length === 0) return clear(SIGNALS.SHELVED_CIRCLE);
-  const key = circles.map((c) => `${c.row}:${c.pr}`).sort().join(",");
+  const key = circles.map((c) => `${c.row}:${c.pr}`).toSorted(compareCodeUnits).join(",");
   return { signal: SIGNALS.SHELVED_CIRCLE, status: "tripped", firstTrippedAt: null, discriminator: `${SIGNALS.SHELVED_CIRCLE}@${key}`,
     detail: circles.map((c) => `row #${c.row} is shelved by B4 against ${c.pr}, which waits on it (${c.waits}) and is not its own PR because ${c.declared}`).join("; ") };
 }
-
-/**
- * One declared copy: where it came from and where it sits (both relative to the checkout), how many lines its own header says it changed (`null` when the header says none), the original's text (`null` when it could not be read) and the copy's text.
- */
-export type CopyPair = { original: string, copy: string, allowedLines: number | null, originalText: string | null, copyText: string, comparedIn?: string | null };
 
 /**
  * An original that moved into an installed package is named by its specifier (`@hey-proxie/toolchain/lib/<stem>`), never by a path of the
@@ -257,7 +248,7 @@ export const COPY_COMPARED_IN = /^(?:\/\/| \*) COMPARED IN `([^`]+)`/;
  * when the caller does not ask (a host that declares no tool), `null` when the read was refused, else what the child read returned (`{ result }`). Keyed on the newest tag: one release, one signal,
  * and the next release is a new one. A runner the read could not say anything about is an `unknown` and never a clear.
  */
-export function toolVersionReading({ agreement }: { agreement: { result: ToolAgreement; } | null; }): Reading {
+export function toolVersionReading({ agreement }: ToolVersionReadingInput): Reading {
   if (agreement === null) return unknown(SIGNALS.TOOL_VERSION, "the read of which `agent-org` version every runner runs did not return");
   const { result } = agreement;
   if (result.unreadable !== null) return unknown(SIGNALS.TOOL_VERSION, result.unreadable);
@@ -282,7 +273,7 @@ function noRunnerBehindReading(result: ToolAgreement): Reading {
  *
  * @param run runs a command with its arguments and returns its output; by default it runs node under a timeout
  */
-export function readToolAgreement(run: (args: string[]) => string = (args) => execFileSync(process.execPath, [...args], { encoding: "utf8", timeout: AGREEMENT_READ_MS, stdio: ["ignore", "pipe", "pipe"], env: process.env })): { now: number; result: ToolAgreement; } | null | undefined {
+export function readToolAgreement(run: RunCommand = (commandArguments) => execFileSync(process.execPath, [...commandArguments], { encoding: "utf8", timeout: AGREEMENT_READ_MS, stdio: ["ignore", "pipe", "pipe"], env: process.env })): ToolAgreementRead | null | undefined {
   try {
     const parsed = JSON.parse(run([resolve(TOOL_ROOT, "src/lib/tool-version-agreement.ts"), "--json"]));
     return parsed.asked === false ? undefined : parsed;
@@ -296,7 +287,7 @@ export function readToolAgreement(run: (args: string[]) => string = (args) => ex
  * rendered unit names, asked once per run); THIS turns them into a reading. `fact` is `undefined` when the caller does not ask and `null` when the read was refused. A binary that could not be run is
  * tripped, never clear: absence is not a pass. Keyed on the bad binaries, so the same breakage is one signal however many ticks see it and a different binary is a new one.
  */
-export function nodeCannotStripReading({ fact }: { fact: NodeStripFact | null; }): Reading {
+export function nodeCannotStripReading({ fact }: NodeStripReadingInput): Reading {
   if (fact === null) return unknown(SIGNALS.NODE_CANNOT_STRIP, "the read of what each `node` prints for `process.features.typescript` did not return");
   const bad = fact.readings.filter((reading) => !canStrip(reading));
   if (bad.length === 0) {
@@ -305,20 +296,12 @@ export function nodeCannotStripReading({ fact }: { fact: NodeStripFact | null; }
   }
   const named = bad.slice(0, MAX_NAMED).map(describeBad).join("; ");
   const more = bad.length > MAX_NAMED ? `; and ${bad.length - MAX_NAMED} more` : "";
-  return { signal: SIGNALS.NODE_CANNOT_STRIP, status: "tripped", firstTrippedAt: null, discriminator: `${SIGNALS.NODE_CANNOT_STRIP}@${bad.map((reading) => reading.binary).sort().join(",")}`,
+  return { signal: SIGNALS.NODE_CANNOT_STRIP, status: "tripped", firstTrippedAt: null, discriminator: `${SIGNALS.NODE_CANNOT_STRIP}@${bad.map((reading) => reading.binary).toSorted(compareCodeUnits).join(",")}`,
     detail: `${bad.length} of ${fact.readings.length} \`node\` binaries cannot strip types: ${named}${more}` };
 }
 
 /** GitHub's `permissions` booleans on a team's repository, highest first: the team's level there is the first one that is true. */
 export const TEAM_LEVELS = Object.freeze(["admin", "maintain", "push", "triage", "pull"]);
-
-/**
- * The code host's listing of what a team reaches (`teamRepositoriesTextOf`) is one `full_name<TAB>admin<TAB>maintain<TAB>push<TAB>triage<TAB>pull` line per repository.
- */
-export type TeamRepository = { repo: string, level: string };
-/** `reached` is `null` for a read that could not run, and `why` then says what GitHub answered */
-export type TeamAccess = { team: string, layer: string, exceptions?: Record<string, string>, declared: string[], reached: TeamRepository[] | null, why: string };
-export type TeamAccessFact = { teams: TeamAccess[] } | { unreadable: string };
 
 /**
  * SIGNAL 14: AN ORG TEAM HOLDS A LEVEL THE PROJECT'S DECLARATION DOES NOT GIVE (a11ign/a11ign#3634, a class gap of #3587: `bots` held `admin` on
@@ -333,7 +316,7 @@ export type TeamAccessFact = { teams: TeamAccess[] } | { unreadable: string };
  * @param input `access` is `readTeamAccess`'s answer; `undefined` (not asked) never reaches here
  * @param input.access the teams' levels as read, or the reason the declaration could not be read
  */
-export function teamAccessReading({ access }: { access: TeamAccessFact; }): Reading {
+export function teamAccessReading({ access }: TeamAccessReadingInput): Reading {
   if ("unreadable" in access) return unknown(SIGNALS.TEAM_ACCESS, access.unreadable);
   if (access.teams.length === 0) return unknown(SIGNALS.TEAM_ACCESS, "the declaration names no team, so no team's level was compared");
   const unread = unreadTeams(access.teams);
@@ -346,20 +329,22 @@ export function teamAccessReading({ access }: { access: TeamAccessFact; }): Read
 }
 
 function unreadTeams(teams: TeamAccess[]): string[] {
-  return teams.flatMap((t) => (t.reached === null ? [`${t.team} (${t.why})`]
-    : t.reached.length === 0 ? [`${t.team} (it reaches no repository, which is a read that saw nothing: CANNOT_TELL)`] : []));
+  return teams.map(unreadReasonOf).filter((reason): reason is string => reason !== null);
 }
 
-function teamAccessTrip(found: { key: string; text: string; }[]): Reading {
+function unreadReasonOf(team: TeamAccess): string | null {
+  if (team.reached === null) return `${team.team} (${team.why})`;
+  if (team.reached.length === 0) return `${team.team} (it reaches no repository, which is a read that saw nothing: CANNOT_TELL)`;
+  return null;
+}
+
+function teamAccessTrip(found: TeamFinding[]): Reading {
   const named = found.slice(0, MAX_NAMED).map((f) => f.text).join("; ");
   const more = found.length > MAX_NAMED ? `, and ${found.length - MAX_NAMED} more` : "";
   return { signal: SIGNALS.TEAM_ACCESS, status: "tripped", firstTrippedAt: null,
-    discriminator: `${SIGNALS.TEAM_ACCESS}@${found.map((f) => f.key).sort().join(",")}`,
+    discriminator: `${SIGNALS.TEAM_ACCESS}@${found.map((f) => f.key).toSorted(compareCodeUnits).join(",")}`,
     detail: `${found.length} team level(s) differ from the declaration: ${named}${more}` };
 }
-
-/** One declared repository's last WHOLE read, as the webhook gate stamps it in `other-scopes-memory.json`. `readAtMs` is OMITTED when nothing is stamped for it. */
-export type SweepRead = { name: string, readAtMs?: number };
 
 /**
  * One entry per repository, `team:repo` keyed so a second repository is a new trip.
@@ -372,21 +357,21 @@ export type SweepRead = { name: string, readAtMs?: number };
  * @param given.reached the repositories the team reaches, or null when the read could not run
  * @returns the differences found, one entry per repository
  */
-function teamDifferences({ team, layer, exceptions = {}, declared, reached }: TeamAccess): { key: string; text: string; }[] {
+function teamDifferences({ team, layer, exceptions = {}, declared, reached }: TeamAccess): TeamFinding[] {
   if (reached === null || reached.length === 0) return [];
-  const held = new Map(reached.map(({ repo, level }) => [repo, level]));
+  const held = new Map(reached.map(({ repo: repository, level }) => [repository, level]));
   const found = new Map();
-  const levelOn = (repo: string) => held.get(repo) ?? "none";
-  for (const repo of declared) {
-    const expected = exceptions[repo] ?? layer;
-    if (levelOn(repo) !== expected) found.set(repo, `${repo}: the ${team} team holds ${levelOn(repo)}, declared ${expected}`);
+  const levelOn = (repository: string) => held.get(repository) ?? "none";
+  for (const repository of declared) {
+    const expected = exceptions[repository] ?? layer;
+    if (levelOn(repository) !== expected) found.set(repository, `${repository}: the ${team} team holds ${levelOn(repository)}, declared ${expected}`);
   }
   addAdminFindings({ found, held, team, declared });
-  return [...found].map(([repo, text]) => ({ key: `${team}:${repo}`, text }));
+  return [...found].map(([repository, text]) => ({ key: `${team}:${repository}`, text }));
 }
 
-function addAdminFindings({ found, held, team, declared }: { found: Map<string, string>; held: Map<string, string>; team: string; declared: string[] }): void {
-  for (const [repo, level] of held) {
-    if (level === "admin" && !found.has(repo)) found.set(repo, `${repo}: the ${team} team holds admin${declared.includes(repo) ? "" : " and is not declared"}`);
+function addAdminFindings({ found, held, team, declared }: TeamAdminInput): void {
+  for (const [repository, level] of held) {
+    if (level === "admin" && !found.has(repository)) found.set(repository, `${repository}: the ${team} team holds admin${declared.includes(repository) ? "" : " and is not declared"}`);
   }
 }

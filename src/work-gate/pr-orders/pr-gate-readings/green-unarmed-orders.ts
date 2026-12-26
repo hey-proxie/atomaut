@@ -5,16 +5,10 @@
 import { REPO } from "../../../project/project-identity.ts";
 import { subjectMention, subjectRef } from "../../../review/review-attribution.ts";
 import { SESSION_PREFIX } from "../../../project/project-vocabulary.ts";
+import type { GreenUnarmedOrder, ScopeRef, UnarmedCountInput, UnarmedFacts, UnarmedRef } from "./green-unarmed-orders.types.ts";
 
-/**
- * agent-org#488: WHAT THE GATE KNOWS OF THE QUEUE WHEN IT SENDS `pr-green-unarmed`, which is the fork the order's own reasoning turns on.
- * `numbers` are the pull requests still unarmed; `of` is how many CANDIDATES (green, unheld, not conflicting) the tick had and `armed` how many of them
- * the API says ARE armed; `tried` are the ones the gate ran the arming command on and which it could not arm, each with why. A bare list is "the gate
- * did not look": today's order, unchanged.
- */
-export type UnarmedFacts = { numbers: number[]; of?: number; armed?: number; tried?: { number: number; why: string; }[];
-  /** agent-org#1502: the ones the gate did NOT try to arm because the org-side acceptance verdict is not a pass at their head, each with why. A subset of `numbers`. */
-  withheld?: { number: number; why: string; }[]; };
+/** The home repository, which the order names when the caller gives no scope. */
+const HOME_SCOPE: ScopeRef = { key: "", repo: REPO };
 
 /**
  * ONE ORDER NAMING EVERY GREEN, UNHELD, UNARMED PULL REQUEST -- #1969, and the report that did not exist.
@@ -56,16 +50,13 @@ export type UnarmedFacts = { numbers: number[]; of?: number; armed?: number; tri
  * @param scope.key the repository's key, for the order's subject refs
  * @param scope.repo the repository, for the hand-arm command
  */
-export function greenUnarmedOrders(facts: number[] | UnarmedFacts | null, scope: { key: string; repo: string; } = { key: "", repo: REPO }): {
-    session: string; cause: string; subject: string; discriminator: string;
-    prompt: string; causeKey: string;
-}[] {
+export function greenUnarmedOrders(facts: number[] | UnarmedFacts | null, scope: ScopeRef = HOME_SCOPE): GreenUnarmedOrder[] {
   const normalized: UnarmedFacts = Array.isArray(facts) ? { numbers: facts } : facts ?? { numbers: [] };
   if (normalized.numbers.length === 0) return [];
   return [unarmedOrderOf(normalized, scope)];
 }
 
-function unarmedOrderOf(facts: UnarmedFacts, scope: { key: string; repo: string; }) {
+function unarmedOrderOf(facts: UnarmedFacts, scope: ScopeRef) {
   const key = facts.numbers.map((n) => subjectRef(scope.key, n)).join(".");
   return {
     session: "product-manager",
@@ -77,7 +68,7 @@ function unarmedOrderOf(facts: UnarmedFacts, scope: { key: string; repo: string;
   };
 }
 
-function unarmedPromptOf(facts: UnarmedFacts, scope: { key: string; repo: string; }): string {
+function unarmedPromptOf(facts: UnarmedFacts, scope: ScopeRef): string {
   const { numbers: unarmed, of, armed, tried = [], withheld = [] } = facts;
   return `${unarmed.length} pull request(s) are green on every required check, NOT held, and NOTHING `
     + `HAS ARMED THEM: ${unarmed.map((n) => subjectMention({ repoKey: scope.key, number: n })).join(", ")}.\n`
@@ -98,9 +89,9 @@ function unarmedDiagnosisText(): string {
     + "minute the pool returns.\n";
 }
 
-function unarmedRemedyText(repo: string): string {
+function unarmedRemedyText(repository: string): string {
   return "REPOSITORY-WIDE: nothing will arm anything until that minute. Arm these by hand with "
-    + "`node packages/agent-org/src/pulls/arm-pr.ts --pr=<n> --repo=" + repo + "` under an identity whose "
+    + "`node packages/agent-org/src/pulls/arm-pr.ts --pr=<n> --repo=" + repository + "` under an identity whose "
     + "pool is alive -- the workflow's own documented exception for a PR auto-arm never armed -- and "
     + "say on #1969 that it recurred, with the window.\n"
     + "ONE PR ONLY: it is likelier that PR never got an arming event (opened while conflicting, or "
@@ -123,7 +114,7 @@ function unarmedHoldText(): string {
  * @param counts.key the repository's key, for the subject refs
  * @param counts.withheld the pull requests the acceptance verdict held back, each with why
  */
-function unarmedCountText({ unarmed, of, armed, tried, key, withheld = [] }: { unarmed: number; of: number | undefined; armed: number | undefined; tried: { number: number; why: string; }[]; key: string; withheld?: { number: number; why: string; }[]; }): string {
+function unarmedCountText({ unarmed, of, armed, tried, key, withheld = [] }: UnarmedCountInput): string {
   const held = acceptanceHoldText(withheld, key);
   if (of === undefined || armed === undefined) return held;
   return `THE GATE'S COUNT: ${unarmed} of ${of} candidate(s) are unarmed and ${armed} are armed. `
@@ -132,7 +123,7 @@ function unarmedCountText({ unarmed, of, armed, tried, key, withheld = [] }: { u
     + held;
 }
 
-function acceptanceHoldText(withheld: { number: number; why: string; }[], key: string): string {
+function acceptanceHoldText(withheld: UnarmedRef[], key: string): string {
   if (withheld.length === 0) return "";
   return `ACCEPTANCE HOLDS ${withheld.map((t) => `${subjectMention({ repoKey: key, number: t.number })}: ${t.why}`).join("; ")}. `
     + "THESE ARE NOT UNARMED BY AN OUTAGE and are NOT to be armed by hand: the org's own check refused them, and arming by hand merges past it. "
@@ -145,7 +136,7 @@ function armingOutageText(armed: number, triedCount: number): string {
     + (triedCount > 0 ? ". " : ", so the gate armed nothing: that fork is yours. ");
 }
 
-function triedText(tried: { number: number; why: string; }[], key: string): string {
+function triedText(tried: UnarmedRef[], key: string): string {
   if (tried.length === 0) return "\n";
   return `It RAN THE ARMING COMMAND on ${tried.map((t) => subjectMention({ repoKey: key, number: t.number })).join(", ")} and it did not arm: `
     + `${tried.map((t) => `${subjectMention({ repoKey: key, number: t.number })}: ${t.why}`).join("; ")}.\n`;

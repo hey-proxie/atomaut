@@ -18,7 +18,8 @@ test("uninstall removes the block, the concern falls back to its default, and th
   assert.match(out, /uninstalled slack: the publisher falls back to its default, none/);
   assert.equal(JSON.parse(host.text()).tickets.providers.publish, undefined);
   assert.equal(settingsOf(host.text()).publish, null);
-  assert.equal((await host.run("uninstall", "slack")).err, `atomaut plugin: slack is not installed: run \`${SLACK_INSTALL}\``);
+  const again = await host.run("uninstall", "slack");
+  assert.equal(again.err, `atomaut plugin: slack is not installed: run \`${SLACK_INSTALL}\``);
 });
 
 const hostOf = (providers: Record<string, unknown>) => JSON.stringify({ clones: { app: "/tmp/app" }, tickets: { providers } });
@@ -58,7 +59,7 @@ async function assertAccepted(installCommand: string, hostText: string, projectT
 }
 
 /** A `word` of a printed command, with the person's own value where its placeholder stood (HEY-268). */
-const filledIn = (word: string): string => word.replace(`run=${PLACEHOLDER}`, `run=${RUN}`);
+const filledIn = (word: string): string => word.replace(`run=${PLACEHOLDER}`, () => `run=${RUN}`);
 
 for (const [label, providers, messaging] of STARTING_POINTS) {
   test(`HEY-255: every install command the Plugins page shows is accepted by the CLI, with ${label}`, async () => {
@@ -70,7 +71,8 @@ test("HEY-255: telegram's printed command over voice writes both paths with `~` 
   const core = { summary: { at: "08:00" }, milestones: "docs/milestones.json", liveDelivery: ["liaison"] };
   const project = scratch(projectOf({ provider: "voice", ...core }));
   const host = scratch(HOST, project.hostPath);
-  const telegram = (await entriesOf(host, project)).find(({ name }) => name === "telegram")!;
+  const entries = await entriesOf(host, project);
+  const telegram = entries.find(({ name }) => name === "telegram")!;
   const result = await host.run(...shellWords(telegram.installCommand).slice(2));
   assert.equal(result.status, 0, result.err);
   assert.deepEqual(JSON.parse(project.text()).messaging, { provider: "telegram", enabled: true, ...core, tokenFile: "~/.config/agent-org/telegram-token", chairmanFile: "~/.config/agent-org/telegram-chairman.json" });

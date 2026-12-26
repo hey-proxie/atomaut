@@ -3,20 +3,20 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { heldClaims, holderClaimOf, overlapWait } from "../board-view/overlap-hold.ts";
-import { waitsOnPerson } from "../board-view/person-wait.ts";
+import { isWaitingOnPerson } from "../board-view/person-wait.ts";
 import { runStatus, waitNote } from "../board-view/pull-status-and-notes.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
 
 const REPO = "agent-org";
 const ASK = "check needs_attention hourly for the next 24 hours";
 const queuedRun = (key: string, over: Record<string, unknown> = {}) => ({ ticket: { key }, phase: "queued", projectRepo: REPO, ...over }) as unknown as ViewEntry;
-const working = (key: string, over: Record<string, unknown> = {}) => ({ ticket: { key }, phase: "running", projectRepo: REPO, ...over }) as unknown as ViewEntry;
+const working = (over: Record<string, unknown> = {}) => ({ ticket: { key: "A11-508" }, phase: "running", projectRepo: REPO, ...over }) as unknown as ViewEntry;
 const sessionWait = { reason: "waits on the chairman's session", at: 1, waiting: true, waits: [{ kind: "session" }] };
 /**
  * A run at work in a declared session wait, with no plan, no Region, a worktree read with no commit, no branch, no pull request, and `over` laid on it.
  * @param over the fields laid on the run
  */
-const personWaiting = (over: Record<string, unknown> = {}) => working("A11-508", { working: sessionWait, committedFiles: [], ...over });
+const personWaiting = (over: Record<string, unknown> = {}) => working({ working: sessionWait, committedFiles: [], ...over });
 
 test("A11-533: a queued ticket with plan paths beside a run waiting on a person with no file known is startable", () => {
   const waiting = queuedRun("A11-600", { paths: [`${REPO}:src/a.ts`] });
@@ -50,7 +50,7 @@ test("A11-533: a run waiting on a person whose worktree is unread, or could not 
 
 test("A11-533: the control: the same run at work, not waiting on a person, still holds its repository", () => {
   const waiting = queuedRun("A11-600", { paths: [`${REPO}:src/a.ts`] });
-  const entries = [working("A11-508", { committedFiles: [] }), waiting];
+  const entries = [working({ committedFiles: [] }), waiting];
   assert.equal(overlapWait(waiting, entries)?.repoWide, REPO);
   assert.equal(waitNote(waiting, entries), "Waits on A11-508: same repository, files not known");
 });
@@ -58,19 +58,19 @@ test("A11-533: the control: the same run at work, not waiting on a person, still
 test("A11-533: only a declared session wait is a wait on a person: a dialog, a fleet job, a CI run, a pull request and a ticket keep the repository hold", () => {
   const waiting = queuedRun("A11-600", { paths: [`${REPO}:src/a.ts`] });
   const holders = [
-    working("A11-508", { waiting: true, committedFiles: [] }),
-    working("A11-508", { committedFiles: [], working: { ...sessionWait, waits: [{ kind: "fleetJob" }] } }),
-    working("A11-508", { committedFiles: [], working: { ...sessionWait, waits: [{ kind: "ciRun" }] } }),
-    working("A11-508", { committedFiles: [], working: { ...sessionWait, waits: [{ kind: "pullRequest", url: "https://github.com/a11ign/agent-org/pull/1" }] } }),
-    working("A11-508", { committedFiles: [], working: { ...sessionWait, waits: [{ kind: "ticket", key: "A11-1" }] } }),
-    working("A11-508", { committedFiles: [], working: { ...sessionWait, waiting: false } }),
+    working({ waiting: true, committedFiles: [] }),
+    working({ committedFiles: [], working: { ...sessionWait, waits: [{ kind: "fleetJob" }] } }),
+    working({ committedFiles: [], working: { ...sessionWait, waits: [{ kind: "ciRun" }] } }),
+    working({ committedFiles: [], working: { ...sessionWait, waits: [{ kind: "pullRequest", url: "https://github.com/a11ign/agent-org/pull/1" }] } }),
+    working({ committedFiles: [], working: { ...sessionWait, waits: [{ kind: "ticket", key: "A11-1" }] } }),
+    working({ committedFiles: [], working: { ...sessionWait, waiting: false } }),
   ];
   for (const holder of holders) {
-    assert.equal(waitsOnPerson(holder), false);
+    assert.equal(isWaitingOnPerson(holder), false);
     assert.equal(overlapWait(waiting, [holder, waiting])?.repoWide, REPO);
   }
-  assert.equal(waitsOnPerson(personWaiting({ phase: "starting" })), false, "a run not yet running waits on nobody");
-  assert.equal(waitsOnPerson(personWaiting({ working: { ...sessionWait, waits: [{ kind: "ciRun" }, { kind: "session" }] } })), true, "a session item among others is a wait on a person");
+  assert.equal(isWaitingOnPerson(personWaiting({ phase: "starting" })), false, "a run not yet running waits on nobody");
+  assert.equal(isWaitingOnPerson(personWaiting({ working: { ...sessionWait, waits: [{ kind: "ciRun" }, { kind: "session" }] } })), true, "a session item among others is a wait on a person");
 });
 
 test("A11-533: a run waiting on a person still holds the files it named: its plan's paths, its Region and its commits", () => {

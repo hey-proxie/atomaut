@@ -1,11 +1,13 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { compareCodeUnits } from "../../../src/lib/code-unit-order.ts";
 import { OTHER, queueingConfig, queueOf, ticket } from "../../test/fixtures.ts";
 import type { QueueView } from "../api/types.ts";
 import { answers, BACKLOG, bar, keysShown, openPage, pageOn, rowOf, standOf, textOf, tick } from "./tickets-harness.tsx";
 
 describe("the list", () => {
   it("is one section per status with its count, closed at first so a first visit sees every status", async () => {
-    await pageOn(standOf(answers([...BACKLOG, ticket({ key: "A11-4", status: "In Progress", statusOrder: 2 })])));
+    const instance = answers({ tickets: [...BACKLOG, ticket({ key: "A11-4", status: "In Progress", statusOrder: 2 })] });
+    await pageOn(standOf(instance));
     const sections = screen.getAllByRole("region").filter((region) => region.classList.contains("ticket-section"));
     expect(sections.map((section) => textOf(section))).toEqual(["Backlog3", "In Progress1"]);
     expect(keysShown()).toEqual([]);
@@ -40,7 +42,8 @@ describe("the list", () => {
   });
 
   it("draws a title as text when the tracker gave no address, or one that is not http", async () => {
-    await openPage(standOf(answers([ticket({ key: "A11-1", title: "No link", url: "" }), ticket({ key: "A11-2", title: "Script", url: "javascript:alert(1)" })])));
+    const instance = answers({ tickets: [ticket({ key: "A11-1", title: "No link", url: "" }), ticket({ key: "A11-2", title: "Script", url: "javascript:alert(1)" })] });
+    await openPage(standOf(instance));
     expect(within(rowOf("A11-1")).queryByRole("link")).toBeNull();
     expect(within(rowOf("A11-2")).queryByRole("link")).toBeNull();
   });
@@ -65,10 +68,11 @@ describe("filtering and folding the list", () => {
   });
 
   it("collapses a section again, and Expand all and Collapse all open and close every section", async () => {
-    await pageOn(standOf(answers([...BACKLOG, ticket({ key: "A11-4", status: "In Progress", statusOrder: 2 })])));
+    const instance = answers({ tickets: [...BACKLOG, ticket({ key: "A11-4", status: "In Progress", statusOrder: 2 })] });
+    await pageOn(standOf(instance));
     fireEvent.click(screen.getByRole("button", { name: "Expand all" }));
     expect(keysShown()).toHaveLength(4);
-    expect(JSON.parse(localStorage.getItem("ticket-mode.open") ?? "[]").sort()).toEqual(["Backlog", "In Progress"]);
+    expect(JSON.parse(localStorage.getItem("ticket-mode.open") ?? "[]").toSorted(compareCodeUnits)).toEqual(["Backlog", "In Progress"]);
     fireEvent.click(screen.getByRole("button", { name: "Collapse all" }));
     expect(keysShown()).toEqual([]);
     expect(JSON.parse(localStorage.getItem("ticket-mode.open") ?? "[]")).toEqual([]);
@@ -89,7 +93,8 @@ describe("filtering and folding the list", () => {
     fireEvent.click(button);
     expect(screen.getByRole("dialog", { name: "New ticket" })).toBeTruthy();
     unmount();
-    await pageOn(standOf(answers(BACKLOG, { config: queueingConfig({ writer: false }) })));
+    const instance = answers({ tickets: BACKLOG, config: queueingConfig({ writer: false }) });
+    await pageOn(standOf(instance));
     expect(screen.queryByRole("button", { name: "New ticket" })).toBeNull();
   });
 });
@@ -105,7 +110,8 @@ describe("the row variants", () => {
   const queue = { ...queueOf("finished"), paused: false, entries: [{ ticket: { key: "A11-3" }, phase: "finished" }] } as unknown as QueueView;
 
   it("shows an open decision as a pill with its reason and a Grill button in place of the goal", async () => {
-    await openPage(standOf(answers(tickets, { queue })));
+    const instance = answers({ tickets, queue });
+    await openPage(standOf(instance));
     const row = rowOf("A11-2");
     expect(within(row).getByText("Needs a decision").getAttribute("title")).toBe("Two readings of the ticket");
     expect(within(row).getByRole("button", { name: "Grill" })).toBeTruthy();
@@ -114,7 +120,8 @@ describe("the row variants", () => {
   });
 
   it("dims a ticket on the queue, says which phase, and does not let it be picked", async () => {
-    await openPage(standOf(answers(tickets, { queue })));
+    const instance = answers({ tickets, queue });
+    await openPage(standOf(instance));
     const row = rowOf("A11-3");
     expect(row.classList.contains("row-dim")).toBe(true);
     expect(within(row).getByText("On the queue: finished")).toBeTruthy();
@@ -122,7 +129,8 @@ describe("the row variants", () => {
   });
 
   it("says which instance holds a ticket another instance took, without dimming it", async () => {
-    await openPage(standOf(answers(tickets, { queue })));
+    const instance = answers({ tickets, queue });
+    await openPage(standOf(instance));
     const row = rowOf("A11-4");
     expect(within(row).getByText("Taken: work")).toBeTruthy();
     expect(row.classList.contains("row-dim")).toBe(false);
@@ -130,7 +138,8 @@ describe("the row variants", () => {
   });
 
   it("offers an epic's children with Queue its children, and no checkbox to queue the epic itself", async () => {
-    await openPage(standOf(answers(tickets, { queue })));
+    const instance = answers({ tickets, queue });
+    await openPage(standOf(instance));
     const row = rowOf("A11-5");
     expect(within(row).getByText("Parent · 2 open sub-issues")).toBeTruthy();
     expect(within(row).getByRole("button", { name: "Queue its children" })).toBeTruthy();
@@ -138,7 +147,8 @@ describe("the row variants", () => {
   });
 
   it("names the owner on every row once the scope is not the signed-in person's own", async () => {
-    await openPage(standOf(answers([ticket({ key: "A11-1" }), ticket({ key: "A11-2", assignee: OTHER }), ticket({ key: "A11-3", assignee: null })])));
+    const instance = answers({ tickets: [ticket({ key: "A11-1" }), ticket({ key: "A11-2", assignee: OTHER }), ticket({ key: "A11-3", assignee: null })] });
+    await openPage(standOf(instance));
     expect(within(rowOf("A11-1")).queryByText("Me")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /^Anyone/ }));
     expect(within(rowOf("A11-1")).getByText("Me")).toBeTruthy();
@@ -152,7 +162,8 @@ describe("a parent with tickets under it", () => {
   const tickets = [epic, ticket({ key: "A11-11", title: "First part", parent: "A11-10" }), ticket({ key: "A11-12", title: "Second part", parent: "A11-10", status: "In Progress", statusOrder: 2 })];
 
   it("folds its tickets away, opens them indented with their own status, and remembers the fold under ticket-mode.open-parents", async () => {
-    await openPage(standOf(answers(tickets)));
+    const instance = answers({ tickets });
+    await openPage(standOf(instance));
     expect(keysShown()).toEqual(["A11-10"]);
     fireEvent.click(screen.getByRole("button", { name: "Expand A11-10" }));
     expect(keysShown()).toEqual(["A11-10", "A11-11", "A11-12"]);
@@ -162,7 +173,8 @@ describe("a parent with tickets under it", () => {
   });
 
   it("picks the tickets under it with its own checkbox, part ticked when only some are", async () => {
-    await openPage(standOf(answers(tickets)));
+    const instance = answers({ tickets });
+    await openPage(standOf(instance));
     fireEvent.click(screen.getByRole("button", { name: "Expand A11-10" }));
     const box = screen.getByLabelText("Select the tickets under A11-10") as HTMLInputElement;
     fireEvent.click(box);
@@ -176,12 +188,13 @@ describe("a parent with tickets under it", () => {
 
   it("says a parent outside the person's tickets is not in this view", async () => {
     const outside = ticket({ key: "A11-10", title: "Someone's epic", assignee: OTHER, children: ["A11-11"] } as never);
-    await openPage(standOf(answers([outside, ticket({ key: "A11-11", title: "My part", parent: "A11-10" })])));
+    const instance = answers({ tickets: [outside, ticket({ key: "A11-11", title: "My part", parent: "A11-10" })] });
+    await openPage(standOf(instance));
     expect(within(rowOf("A11-10")).getByText("Not in this view")).toBeTruthy();
   });
 
   it("reads the parents the instance names after the first list, so a child keeps its epic whatever the scope", async () => {
-    const stand = standOf(answers([ticket({ key: "A11-11", title: "My part", parent: "A11-10" })], { parents: [ticket({ key: "A11-10", title: "Elsewhere", assignee: OTHER, children: ["A11-11"] } as never)] }));
+    const stand = standOf(answers({ tickets: [ticket({ key: "A11-11", title: "My part", parent: "A11-10" })], parents: [ticket({ key: "A11-10", title: "Elsewhere", assignee: OTHER, children: ["A11-11"] } as never)] }));
     const { fetchWith } = await pageOn(stand);
     await waitFor(() => expect(fetchWith.paths).toContain("/c/here/api/parents"));
     fireEvent.click(await screen.findByRole("button", { name: "Expand Backlog" }));
@@ -208,7 +221,8 @@ describe("selecting", () => {
   });
 
   it("picks every ticket a section can pick with Select all shown, and none again", async () => {
-    await openPage(standOf(answers([...BACKLOG, ticket({ key: "A11-4", title: "Epic", children: ["A11-5"] } as never)])));
+    const instance = answers({ tickets: [...BACKLOG, ticket({ key: "A11-4", title: "Epic", children: ["A11-5"] } as never)] });
+    await openPage(standOf(instance));
     const all = screen.getByLabelText("Select all shown in Backlog") as HTMLInputElement;
     fireEvent.click(all);
     expect(textOf(bar())).toContain("3 selected");

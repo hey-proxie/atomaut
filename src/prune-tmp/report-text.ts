@@ -2,12 +2,9 @@
  * What one run reports and the text the janitor prints for it: the dry run's list of what it would remove, and the applied run's list of what it removed, each with every refusal and its reason.
  */
 import { MAX_EXAMINED_PER_RUN, MAX_REMOVALS_PER_RUN, MAX_RUN_MS } from "./run-options.ts";
-import type { Verdict } from "./verdicts.ts";
+import type { Verdict, PruneReport, FailedRemoval } from "./index.types.ts";
+import type { RefusalSplit, RefusalPrint, RefusalOutcome } from "./report-text.types.ts";
 
-/**
- * `tmpEntries` is how many entries the root held when the run began, read before any removal. `candidates` is every path the walk found and `examined` the ones this run looked at, so the difference is what the run's budget left for the next one. `partial` is a tree whose removal began and was stopped at a leaf by the budget: it is neither removed nor failed.
- */
-export type PruneReport = { tmpEntries: number | "unknown", examined: number, candidates: number, removable: Verdict[], refused: Verdict[], removed: string[], partial: string[], failed: { path: string, reason: string }[] };
 
 /** How many refusals of the fixture family are printed one by one; the rest are tallied by reason (a run can refuse thousands). */
 const FIXTURE_REFUSALS_PRINTED = 10;
@@ -40,10 +37,7 @@ function appliedBody(report: PruneReport): string {
 function reportLines(report: PruneReport, header: string): string[] {
   const lines = [header];
   for (const entry of report.removable) lines.push(`  ${entry.path}  [${entry.family}] -- ${entry.reason}`);
-  lines.push(...partialLines(report.partial), ...failedLines(report.failed));
-  lines.push(`refused ${report.refused.length} path(s), each with its reason -- nothing here was removed:`);
-  lines.push(...refusalLines(report.refused));
-  lines.push(...deferredLines(report));
+  lines.push(...partialLines(report.partial), ...failedLines(report.failed), `refused ${report.refused.length} path(s), each with its reason -- nothing here was removed:`, ...refusalLines(report.refused), ...deferredLines(report));
   return lines;
 }
 
@@ -56,7 +50,7 @@ function partialLines(partial: string[]): string[] {
   return lines;
 }
 
-function failedLines(failed: { path: string, reason: string }[]): string[] {
+function failedLines(failed: FailedRemoval[]): string[] {
   const lines: string[] = [];
   if (failed.length > 0) {
     lines.push(`${failed.length} path(s) could NOT be removed and are still there:`);
@@ -79,13 +73,13 @@ function deferredLines(report: PruneReport): string[] {
 function refusalLines(refused: Verdict[]): string[] {
   const { lines, tally } = splitRefusals(refused);
   for (const [key, count] of tally) {
-    const [family, reason] = key.split("\0");
+    const [family, reason] = key.split("\0", 2);
     lines.push(`  ...and ${count} more [${family}] -- ${reason}`);
   }
   return lines;
 }
 
-function splitRefusals(refused: Verdict[]): { lines: string[]; tally: Map<string, number>; } {
+function splitRefusals(refused: Verdict[]): RefusalSplit {
   const lines: string[] = [];
   const tally: Map<string, number> = new Map();
   const printed: Map<string, number> = new Map();
@@ -97,7 +91,7 @@ function splitRefusals(refused: Verdict[]): { lines: string[]; tally: Map<string
   return { lines, tally };
 }
 
-function refusalOutcome({ entry, printed }: { entry: Verdict; printed: Map<string, number>; }): { counted: true; key: string; } | { line: string; } {
+function refusalOutcome({ entry, printed }: RefusalPrint): RefusalOutcome {
   if (isOverPrintLimit(entry, printed)) return { counted: true, key: `${entry.family}\0${entry.reason}` };
   return { line: `  ${entry.path}  [${entry.family}] -- ${entry.reason}` };
 }

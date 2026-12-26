@@ -13,6 +13,7 @@ import { actionData, createInbound } from "../inbound.ts";
 import { createForwarder } from "../listen.ts";
 import { createLedger, readLedgerLines } from "../ledger/ledger.ts";
 import { walkPosition } from "./walk.ts";
+import type { HarnessOptions, OutgoingMessage, SentMessage } from "./walk.types.ts";
 import { NEEDS_CHAIRMAN, parseSteps, readWalk, requestEvent } from "../sources/requests.ts";
 import { runWatch } from "../watch.ts";
 import { briefSource } from "../brief-source.test.support.ts";
@@ -48,7 +49,7 @@ const BRIEF = [...BRIEF_HEAD, ...THREE_STEPS].join("\n");
 
 const scratch = mkdtempSync(join(tmpdir(), "messaging-walk-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
-let nextLedger = 0;
+const ledgerNumbers = { next: 0 };
 
 /**
  * The listener as it stands: a ledger, a provider that records what the chairman would have received, the real inbound, answers and forwarder. The first message is sent by the REAL watcher over a
@@ -58,19 +59,20 @@ let nextLedger = 0;
  * @param options.body the string
  * @param options.readers the readers
  */
-async function harness({ body = BRIEF, readers }: { body?: string; readers?: any; } = {}) {
-  const path = join(scratch, `ledger-${nextLedger += 1}.jsonl`);
+async function harness({ body = BRIEF, readers }: HarnessOptions = {}) {
+  ledgerNumbers.next += 1;
+  const path = join(scratch, `ledger-${ledgerNumbers.next}.jsonl`);
   let at = Date.parse("2026-10-05T10:00:00Z");
   const now = () => at += 1000;
   const fixture = fixtureReaders();
   const github = fixtureGithub(body);
-  const sent: { messageRef: string; text: string; actions: any[] | undefined; }[] = [];
+  const sent: SentMessage[] = [];
   let refs = Number(FIRST_REF) - 1;
-  let failing = false;
+  let isFailing = false;
   const provider = {
     id: "fake", capabilities: { silent: true, buttons: true, replies: true, conversation: true, maxText: 4096 },
-    async send(message: { text: string; actions?: any[]; }) {
-      if (failing) { failing = false; throw new Error("telegram is down"); }
+    async send(message: OutgoingMessage) {
+      if (isFailing) { isFailing = false; throw new Error("telegram is down"); }
       refs += 1;
       sent.push({ messageRef: String(refs), text: message.text, actions: message.actions });
       return { messageRef: String(refs), silent: false };
@@ -80,12 +82,12 @@ async function harness({ body = BRIEF, readers }: { body?: string; readers?: any
   const cleared: string[] = [];
   const conversation: string[] = [];
   const ledger = () => createLedger({ path, now });
+  const send = (message: any) => provider.send(message);
   const build = () => {
     const answers = createAnswers({
       ledger: ledger(), github, chairman: CHAIRMAN, answerLabel: "answer:ceo", now, readers: readers === null ? undefined : (readers ?? fixture.readers),
       orders: { liaison: async ({ text }) => { orders.push(text); return { queued: true, say: "queued", handoff: "h-1" }; } },
     });
-    const send = (message: any) => provider.send(message);
     return {
       inbound: createInbound({ ledger: ledger(), chairman: CHAIRMAN }),
       forward: createForwarder({ answers, send, converse: (accepted) => { conversation.push(String(accepted.text)); }, log: () => {}, clearKeyboard: async (ref) => { cleared.push(ref); } }),
@@ -103,8 +105,8 @@ async function harness({ body = BRIEF, readers }: { body?: string; readers?: any
     walkLines: () => readLedgerLines(path).filter((line) => line.direction === "walk"),
     confirmed: () => readLedgerLines(path).filter((line) => line.direction === "walk" && line.event === "confirmed").map((line) => line.step),
     restart() { listener = build(); },
-    failSendOnce() { failing = true; },
-    async push(name: string, messageId: number, id: number) {
+    failSendOnce() { isFailing = true; },
+    async pressButton(name: string, messageId: number, id: number) {
       const handled = listener.inbound.handle(press(id, actionData(name), messageId));
       assert.equal(handled.action, "forward", `the press was not forwarded: ${JSON.stringify(handled)}`);
       await listener.forward(handled.accepted);
@@ -145,15 +147,16 @@ function fixtureGithub(body: string) {
   };
 }
 
+const refuse = (kind: string) => async () => { throw new Error(`the fixture has no reader for ${kind}`); };
+
 /** The readers: each fact is what the test says it is NOW, and every other kind of read throws, so a verify that read something it did not name fails loudly. */
 function fixtureReaders() {
   const facts = { unit: ("active"), up: ["worker-6", "worker-2"] };
-  const refuse = (kind: string) => async () => { throw new Error(`the fixture has no reader for ${kind}`); };
   return {
     facts,
     readers: ({
       issue: refuse("issue"), pr: refuse("pr"), run: refuse("run"), ready: refuse("ready"), lastMerge: refuse("last-merge"), comment: refuse("comment"), gate: refuse("gate"), release: refuse("release"),
-      async unit() { if (facts.unit instanceof Error) throw facts.unit; return { state: facts.unit }; },
+      async unit() { if (Error.isError(facts.unit)) throw facts.unit; return { state: facts.unit }; },
       async fleet() { return { up: facts.up, down: [], polledAt: Date.parse("2026-10-05T09:55:00Z") }; },
     }),
   };
@@ -170,7 +173,7 @@ function press(id: number, data: string, messageId: number) {
 }
 
 /** @param actions @returns {string[]} the words of a keyboard, in order */
-const wordsOf = (actions: any[] | undefined): string[] => (actions ?? []).map((action) => action.data.replace(/^act:/, ""));
+const wordsOf = (actions: any[] = []): string[] => actions.map((action) => action.data.replace(/^act:/, ""));
 
 describe("the brief's steps are read (the walk's input)", () => {
   test("a Steps: list yields its steps, each with the Verify that follows it, and the Unblocks line", () => {
@@ -236,7 +239,7 @@ describe("(1) a three-step procedure sends step 1 only; Done sends step 2", () =
 
   test("Done reads the step, says what it read with the time, then sends step 2 under the same three buttons", async () => {
     const rig = await harness();
-    await rig.push("done", Number(FIRST_REF), FIRST_UPDATE);
+    await rig.pressButton("done", Number(FIRST_REF), FIRST_UPDATE);
     assert.equal(rig.sent.length, 2);
     assert.match(rig.last().text, /^That shows, thanks\.\nI read: active\n\nas of \d\d:\d\dZ\n\nStep 2 of 3: Plug the cable into the blue port\.$/);
     assert.deepEqual(wordsOf(rig.last().actions), ["done", "stuck", "explain"]);
@@ -253,14 +256,14 @@ describe("(2) verification is a read, and not an echo of Done", () => {
   test("a Done whose read shows something else says it cannot see it and does NOT advance; Done, Stuck and Later are offered", async () => {
     const rig = await harness();
     rig.facts.unit = "inactive";
-    await rig.push("done", Number(FIRST_REF), FIRST_UPDATE);
+    await rig.pressButton("done", Number(FIRST_REF), FIRST_UPDATE);
     assert.match(rig.last().text, /^I can't see it yet\.\nI read: inactive\n\nas of \d\d:\d\dZ$/);
     assert.deepEqual(wordsOf(rig.last().actions), ["done", "stuck", "later"]);
     assert.deepEqual(rig.confirmed(), [], "the walk did not move");
     assert.equal(walkPosition(rig.lines(), KEY), 1);
     assert.deepEqual(rig.walkLines().map((line) => [line.event, line.step]), [["unseen", 1], ["shown", 1]]);
     rig.facts.unit = "active";
-    await rig.push("done", Number(rig.last().messageRef), FIRST_UPDATE + 1);
+    await rig.pressButton("done", Number(rig.last().messageRef), FIRST_UPDATE + 1);
     assert.match(rig.last().text, /^That shows, thanks\.\nI read: active\n\nas of \d\d:\d\dZ\n\nStep 2 of 3:/);
     assert.deepEqual(rig.confirmed(), [1]);
   });
@@ -268,7 +271,7 @@ describe("(2) verification is a read, and not an echo of Done", () => {
   test("a read that cannot be made does not advance either, and states nothing about it", async () => {
     const rig = await harness();
     rig.facts.unit = new Error("systemd did not answer");
-    await rig.push("done", Number(FIRST_REF), FIRST_UPDATE);
+    await rig.pressButton("done", Number(FIRST_REF), FIRST_UPDATE);
     assert.match(rig.last().text, /^I can't see it: I couldn't read it just now\.\nCould not check, so not stated: \[unit:worker-6\.state\]\.\n\nas of \d\d:\d\dZ$/);
     assert.deepEqual(rig.confirmed(), []);
     assert.deepEqual(wordsOf(rig.last().actions), ["done", "stuck", "later"]);
@@ -276,13 +279,13 @@ describe("(2) verification is a read, and not an echo of Done", () => {
 
   test("a read that shows it advances and states the checked fact with its `as of`; `contains` reads a list", async () => {
     const rig = await harness();
-    await rig.push("done", Number(FIRST_REF), FIRST_UPDATE);
-    await rig.push("done", Number(rig.last().messageRef), FIRST_UPDATE + 1);
+    await rig.pressButton("done", Number(FIRST_REF), FIRST_UPDATE);
+    await rig.pressButton("done", Number(rig.last().messageRef), FIRST_UPDATE + 1);
     rig.facts.up = ["worker-2"];
-    await rig.push("done", Number(rig.last().messageRef), FIRST_UPDATE + 2);
+    await rig.pressButton("done", Number(rig.last().messageRef), FIRST_UPDATE + 2);
     assert.match(rig.last().text, /^I can't see it yet\.\nI read: worker-2 \(fleet-watch poll \d+m ago\)\n\nas of /, "worker-6 is not in the list, so the step 3 read does not show it");
     rig.facts.up = ["worker-6", "worker-2"];
-    await rig.push("done", Number(rig.last().messageRef), FIRST_UPDATE + 3);
+    await rig.pressButton("done", Number(rig.last().messageRef), FIRST_UPDATE + 3);
     assert.match(rig.last().text, /^That shows, thanks\.\nI read: worker-6, worker-2 \(fleet-watch poll \d+m ago\)\n\nas of /);
   });
 });
@@ -290,12 +293,12 @@ describe("(2) verification is a read, and not an echo of Done", () => {
 describe("(3) Stuck orders the liaison once and holds the step", () => {
   test("one order naming the step, a second press is told it already has it, and the walk has not moved", async () => {
     const rig = await harness();
-    await rig.push("stuck", Number(FIRST_REF), FIRST_UPDATE);
+    await rig.pressButton("stuck", Number(FIRST_REF), FIRST_UPDATE);
     assert.equal(rig.orders.length, 1);
     assert.match(rig.orders[0], /^the chairman is stuck at step 1 of 3 of a11ign\/a11ign#3601:\n\n> /);
     assert.match(rig.orders[0], /Step 1 of 3: Press the power button on worker-6\./);
     assert.match(rig.last().text, /^Told the liaison you are stuck at a11ign\/a11ign#3601\.$/);
-    await rig.push("stuck", Number(FIRST_REF), FIRST_UPDATE + 1);
+    await rig.pressButton("stuck", Number(FIRST_REF), FIRST_UPDATE + 1);
     assert.equal(rig.orders.length, 1, "the second press ordered nothing");
     assert.match(rig.last().text, /^The liaison already has that/);
     assert.deepEqual(rig.confirmed(), [], "stuck holds the step");
@@ -305,18 +308,18 @@ describe("(3) Stuck orders the liaison once and holds the step", () => {
   test("once per STEP, not per message: a step re-sent after a read that did not show it is not ordered a second time", async () => {
     const rig = await harness();
     rig.facts.unit = "inactive";
-    await rig.push("done", Number(FIRST_REF), FIRST_UPDATE);
+    await rig.pressButton("done", Number(FIRST_REF), FIRST_UPDATE);
     const resent = Number(rig.last().messageRef);
-    await rig.push("stuck", Number(FIRST_REF), FIRST_UPDATE + 1);
-    await rig.push("stuck", resent, FIRST_UPDATE + 2);
+    await rig.pressButton("stuck", Number(FIRST_REF), FIRST_UPDATE + 1);
+    await rig.pressButton("stuck", resent, FIRST_UPDATE + 2);
     assert.equal(rig.orders.length, 1);
   });
 
   test("the positive control: Stuck on the NEXT step is a new order, and it names that step", async () => {
     const rig = await harness();
-    await rig.push("stuck", Number(FIRST_REF), FIRST_UPDATE);
-    await rig.push("done", Number(FIRST_REF), FIRST_UPDATE + 1);
-    await rig.push("stuck", Number(rig.last().messageRef), FIRST_UPDATE + 2);
+    await rig.pressButton("stuck", Number(FIRST_REF), FIRST_UPDATE);
+    await rig.pressButton("done", Number(FIRST_REF), FIRST_UPDATE + 1);
+    await rig.pressButton("stuck", Number(rig.last().messageRef), FIRST_UPDATE + 2);
     assert.equal(rig.orders.length, 2);
     assert.match(rig.orders[1], /stuck at step 2 of 3 /);
     assert.match(rig.orders[1], /Plug the cable into the blue port\./);
@@ -326,10 +329,10 @@ describe("(3) Stuck orders the liaison once and holds the step", () => {
 describe("(4) the last verified step answers the row and sends the Unblocks line", () => {
   test("the three writes in the answers path's order, then the closing message; the label is NOT removed before", async () => {
     const rig = await harness();
-    await rig.push("done", Number(FIRST_REF), FIRST_UPDATE);
-    await rig.push("done", Number(rig.last().messageRef), FIRST_UPDATE + 1);
+    await rig.pressButton("done", Number(FIRST_REF), FIRST_UPDATE);
+    await rig.pressButton("done", Number(rig.last().messageRef), FIRST_UPDATE + 1);
     assert.ok(rig.github.labels.includes(NEEDS_CHAIRMAN), "two steps confirmed and the row is still asking");
-    await rig.push("done", Number(rig.last().messageRef), FIRST_UPDATE + 2);
+    await rig.pressButton("done", Number(rig.last().messageRef), FIRST_UPDATE + 2);
     assert.deepEqual(rig.github.writes, ["comment", "remove-label", "set-answer"]);
     assert.ok(!rig.github.labels.includes(NEEDS_CHAIRMAN));
     assert.ok(rig.github.labels.includes("answer:ceo"));
@@ -340,14 +343,14 @@ describe("(4) the last verified step answers the row and sends the Unblocks line
 
   test("a failed label write leaves the walk on its last step, and the next Done finishes it without writing twice", async () => {
     const rig = await harness();
-    await rig.push("done", Number(FIRST_REF), FIRST_UPDATE);
-    await rig.push("done", Number(rig.last().messageRef), FIRST_UPDATE + 1);
+    await rig.pressButton("done", Number(FIRST_REF), FIRST_UPDATE);
+    await rig.pressButton("done", Number(rig.last().messageRef), FIRST_UPDATE + 1);
     const lastStep = Number(rig.last().messageRef);
     rig.github.failOnce.add("remove-label");
-    await rig.push("done", lastStep, FIRST_UPDATE + 2);
+    await rig.pressButton("done", lastStep, FIRST_UPDATE + 2);
     assert.match(rig.last().text, /Could not finish writing to a11ign\/a11ign#3601 \(at remove-label\)\. Press Done again to retry/);
     assert.deepEqual(rig.confirmed(), [1, 2], "the last step is confirmed only once the row is answered");
-    await rig.push("done", lastStep, FIRST_UPDATE + 3);
+    await rig.pressButton("done", lastStep, FIRST_UPDATE + 3);
     assert.deepEqual(rig.github.writes, ["comment", "remove-label", "set-answer"], "the comment was not written a second time");
     assert.deepEqual(rig.confirmed(), [1, 2, 3]);
   });
@@ -356,10 +359,10 @@ describe("(4) the last verified step answers the row and sends the Unblocks line
 describe("(5) the ledger is the state: a restart resumes, and a double Done writes once", () => {
   test("a new process over the same ledger carries on from the step the ledger holds", async () => {
     const rig = await harness();
-    await rig.push("done", Number(FIRST_REF), FIRST_UPDATE);
+    await rig.pressButton("done", Number(FIRST_REF), FIRST_UPDATE);
     const step2 = Number(rig.last().messageRef);
     rig.restart();
-    await rig.push("done", step2, FIRST_UPDATE + 1);
+    await rig.pressButton("done", step2, FIRST_UPDATE + 1);
     assert.match(rig.last().text, /^Thanks\. I can't check that one from here, so I'm taking your word for it\.\n\nStep 3 of 3:/);
     assert.deepEqual(rig.confirmed(), [1, 2]);
     assert.equal(walkPosition(rig.lines(), KEY), 3);
@@ -367,12 +370,12 @@ describe("(5) the ledger is the state: a restart resumes, and a double Done writ
 
   test("a double Done, in sequence, at once, and across a restart, writes ONE confirmed line", async () => {
     const rig = await harness();
-    await rig.push("done", Number(FIRST_REF), FIRST_UPDATE);
-    await rig.push("done", Number(FIRST_REF), FIRST_UPDATE + 1);
+    await rig.pressButton("done", Number(FIRST_REF), FIRST_UPDATE);
+    await rig.pressButton("done", Number(FIRST_REF), FIRST_UPDATE + 1);
     assert.match(rig.last().text, /^That step was already confirmed\. Nothing was written again\.$/);
     rig.restart();
-    await rig.push("done", Number(FIRST_REF), FIRST_UPDATE + 2);
-    await Promise.all([rig.push("done", Number(FIRST_REF), FIRST_UPDATE + 3), rig.push("done", Number(FIRST_REF), FIRST_UPDATE + 4)]);
+    await rig.pressButton("done", Number(FIRST_REF), FIRST_UPDATE + 2);
+    await Promise.all([rig.pressButton("done", Number(FIRST_REF), FIRST_UPDATE + 3), rig.pressButton("done", Number(FIRST_REF), FIRST_UPDATE + 4)]);
     assert.deepEqual(rig.confirmed(), [1], "one line however many presses");
     assert.equal(rig.sent.filter((message) => message.text.includes("Step 2 of 3")).length, 1, "step 2 was sent once; every other press was told it was already confirmed");
     assert.equal(rig.sent.filter((message) => message.text.startsWith("That step was already confirmed")).length, 4);
@@ -381,14 +384,14 @@ describe("(5) the ledger is the state: a restart resumes, and a double Done writ
   test("a send that failed after the step was confirmed is made again by the next Done on the old message", async () => {
     const rig = await harness();
     rig.failSendOnce();
-    await assert.rejects(() => rig.push("done", Number(FIRST_REF), FIRST_UPDATE), /telegram is down/);
+    await assert.rejects(() => rig.pressButton("done", Number(FIRST_REF), FIRST_UPDATE), /telegram is down/);
     assert.deepEqual(rig.confirmed(), [1]);
     assert.equal(rig.sent.length, 1, "step 2 never reached the chairman");
-    await rig.push("done", Number(FIRST_REF), FIRST_UPDATE + 1);
+    await rig.pressButton("done", Number(FIRST_REF), FIRST_UPDATE + 1);
     assert.match(rig.last().text, /^That step was already confirmed\. Nothing was written again\.\n\nStep 2 of 3: Plug the cable into the blue port\.$/);
     assert.deepEqual(wordsOf(rig.last().actions), ["done", "stuck", "explain"]);
     assert.deepEqual(rig.confirmed(), [1], "the walk was not confirmed twice");
-    await rig.push("done", Number(rig.last().messageRef), FIRST_UPDATE + 2);
+    await rig.pressButton("done", Number(rig.last().messageRef), FIRST_UPDATE + 2);
     assert.deepEqual(rig.confirmed(), [1, 2], "the re-sent message is a step message like any other");
   });
 });
@@ -396,11 +399,11 @@ describe("(5) the ledger is the state: a restart resumes, and a double Done writ
 describe("(6) a step with no Verify says it cannot check", () => {
   test("it is confirmed on Done alone, and says so; the line records that no read decided it", async () => {
     const rig = await harness();
-    await rig.push("done", Number(FIRST_REF), FIRST_UPDATE);
-    await rig.push("done", Number(rig.last().messageRef), FIRST_UPDATE + 1);
+    await rig.pressButton("done", Number(FIRST_REF), FIRST_UPDATE);
+    await rig.pressButton("done", Number(rig.last().messageRef), FIRST_UPDATE + 1);
     assert.match(rig.last().text, /I can't check that one from here/);
     assert.doesNotMatch(rig.last().text, /as of|I read:/, "no fact is stated for a step nothing read");
-    const [confirmedTwo] = rig.walkLines().filter((line) => line.event === "confirmed" && line.step === 2);
+    const confirmedTwo = rig.walkLines().find((line) => line.event === "confirmed" && line.step === 2);
     assert.equal(confirmedTwo.verified, false);
     assert.equal(rig.walkLines().find((line) => line.event === "confirmed" && line.step === 1)?.verified, true);
   });
@@ -418,7 +421,7 @@ describe("what a walk is not", () => {
 
   test("a listener with no readers refuses a procedure, and writes nothing: Done is never taken unread", async () => {
     const rig = await harness({ readers: null });
-    await rig.push("done", Number(FIRST_REF), FIRST_UPDATE);
+    await rig.pressButton("done", Number(FIRST_REF), FIRST_UPDATE);
     assert.match(rig.last().text, /^I cannot read a step back from here, so I cannot walk you through this\. Nothing was written\.$/);
     assert.deepEqual(rig.github.writes, []);
     assert.deepEqual(rig.walkLines(), []);
@@ -426,14 +429,14 @@ describe("what a walk is not", () => {
 
   test("a button that is not part of a walk writes nothing", async () => {
     const rig = await harness();
-    await rig.push("approve", Number(FIRST_REF), FIRST_UPDATE);
+    await rig.pressButton("approve", Number(FIRST_REF), FIRST_UPDATE);
     assert.match(rig.last().text, /^That is not one of the buttons of this walk-through\. Nothing was written\.$/);
     assert.deepEqual(rig.github.writes, []);
   });
 
   test("a brief with no Steps is answered as it always was: Done resolves it, and the positive control for every refusal above", async () => {
     const rig = await harness({ body: BRIEF_HEAD.join("\n") });
-    await rig.push("done", Number(FIRST_REF), FIRST_UPDATE);
+    await rig.pressButton("done", Number(FIRST_REF), FIRST_UPDATE);
     assert.deepEqual(rig.github.writes, ["comment", "remove-label", "set-answer"]);
     assert.deepEqual(rig.walkLines(), []);
   });

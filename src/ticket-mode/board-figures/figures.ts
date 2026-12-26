@@ -3,18 +3,20 @@
  * The board's figures for "what holds us back" (HEY-338): the slots in use, the runs by state, and the queued tickets by the one reason that holds each. PURE. No ticket key, title or other text is in them: the
  * only labels are `host`, `state` and `reason`, the last two from the lists here.
  */
-import { loginHolds } from "../claude-account/claude-login.ts";
-import type { Sample } from "../failure-alerts/remote-write.ts";
+import { hasLoginHold } from "../claude-account/claude-login.ts";
+import type { Sample } from "../failure-alerts/remote-write.types.ts";
 import { isCiHeld } from "../ci-spend/hold.ts";
-import { stepPaused } from "../board-view/step-stack.ts";
+import { isStepPaused } from "../board-view/step-stack.ts";
 import { liveRunCount } from "../queue/live-runs.ts";
 import { isCyclePlanner } from "../queue/queue-cycle.ts";
-import { type Entry, isLive, type Queue, writerLive } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { isLive, isWriterLive } from "../queue/queue-entries-and-outcomes.ts";
 import { runOf, slotsHeld } from "../queue/queue-transitions.ts";
 import { startReadHold } from "../queue/start-reads.ts";
-import { allowanceHolds, keptSlots, nextStarts } from "../queue-store/queue.ts";
-import { heldRepoOf } from "../repo-holds/holds.ts";
+import { keptSlots, nextStarts, isAllowanceHolding } from "../queue-store/queue.ts";
+import { heldRepositoryOf } from "../repo-holds/holds.ts";
 import { isHeldByWait } from "../stalls/detect.ts";
+import type { FigureReads, MakeSample, NextPass } from "./figures.types.ts";
 
 export const RUN_STATES = ["working", "waiting", "reviewing"] as const;
 export type RunState = (typeof RUN_STATES)[number];
@@ -26,18 +28,12 @@ export type HoldReason = (typeof HOLD_REASONS)[number];
 /** The ninth value of `reason`: 1 while no ticket is queued, else 0. */
 export const NOTHING_QUEUED = "nothing_queued";
 
-/** What the figures are read from: the board's queue and what it knows of this moment, all held by the board already. */
-export type FigureReads = Readonly<{ queue: Queue; now: number; load: number; cores: number; reviewing: number; isStartShut: boolean }>;
-
 /** The figures of the board on `host` from `reads`, every state and reason included at zero, so a line falls to 0 rather than ending. PURE. */
 export function boardFigures(host: string, reads: FigureReads): Sample[] {
   const sample = (name: string, value: number, labels: Readonly<Record<string, string>> = {}): Sample => ({ labels: { __name__: name, host, ...labels }, value });
   const { queue } = reads;
   return [sample("atomaut_slots_used", slotsHeld(queue)), sample("atomaut_slots_total", queue.max), ...runSamples(sample, reads), ...queueSamples(sample, reads)];
 }
-
-/** How a figure of one host is made. */
-type MakeSample = (name: string, value: number, labels?: Readonly<Record<string, string>>) => Sample;
 
 /** The runs of each state in `reads`, made with `sample`. PURE. */
 function runSamples(sample: MakeSample, reads: FigureReads): Sample[] {
@@ -51,11 +47,13 @@ function runStates(reads: FigureReads): Readonly<Record<RunState, number>> {
   return { working: liveRunCount(reads.queue) - waiting, waiting, reviewing: reads.reviewing };
 }
 
+/** Whether a queued or live `entry` sits on a question or in a declared wait. PURE. */
+const isWaiting = (entry: Entry): boolean => entry.waiting === true || entry.working?.waiting === true;
+
 /** How many live runs of `queue` wait: a run does when any of its members sits on a question or in a declared wait. PURE. */
 function waitingRuns(queue: Queue): number {
-  const waits = (entry: Entry): boolean => entry.waiting === true || entry.working?.waiting === true;
-  const entries = new Set(queue.entries.filter((entry) => isLive(entry) && waits(entry)).map(runOf)).size;
-  return entries + (queue.writers ?? []).filter((writer) => writerLive(writer) && writer.waiting !== undefined).length;
+  const entries = new Set(queue.entries.filter((entry) => isLive(entry) && isWaiting(entry)).map(runOf)).size;
+  return entries + (queue.writers ?? []).filter((writer) => isWriterLive(writer) && writer.waiting !== undefined).length;
 }
 
 /** The queued tickets of `reads`, and how many each reason holds, made with `sample`. PURE. */
@@ -69,9 +67,6 @@ function queueSamples(sample: MakeSample, reads: FigureReads): Sample[] {
     sample("atomaut_tickets_held", queued.length === 0 ? 1 : 0, { reason: NOTHING_QUEUED }),
   ];
 }
-
-/** What the next pass would do with the free slots: the tickets it starts, and whether it leaves none free. */
-type NextPass = Readonly<{ starting: ReadonlySet<string>; isFull: boolean }>;
 
 /** The next pass over the `queue` of the reads at `now`, under `load` on `cores`, asked of the pool's own choice of starts, with what the last pass did not fit left out. PURE. */
 function nextPass({ queue, load, cores, now }: FigureReads): NextPass {
@@ -96,14 +91,14 @@ function turnReason(entry: Entry, pass: NextPass): HoldReason {
 }
 
 /** Whether another ticket holds the queued `entry` of `queue`: a blocker, shared files or a paused step below it. PURE. */
-const isBlocked = (entry: Entry, queue: Queue): boolean => !isCyclePlanner(entry) && (isHeldByWait(entry, queue) || (entry.talk !== true && stepPaused(entry)));
+const isBlocked = (entry: Entry, queue: Queue): boolean => !isCyclePlanner(entry) && (isHeldByWait(entry, queue) || (entry.talk !== true && isStepPaused(entry)));
 
 /** Whether something of the board's or the run's own, in `reads`, holds the queued `entry`, which is no other ticket and no figure of the host. PURE. */
 function isHeldOtherwise(entry: Entry, reads: FigureReads): boolean {
   const { queue, now } = reads;
-  const unread = !isCyclePlanner(entry) && (entry.pathsFailure !== undefined || startReadHold(entry, now) !== null);
-  const boardShut = entry.talk !== true && (allowanceHolds(queue, now) || loginHolds(queue));
-  return unread || boardShut || reads.isStartShut || entry.sessionWait !== undefined || isCiHeld(entry) || heldRepoOf(entry, queue) !== undefined;
+  const isUnread = !isCyclePlanner(entry) && (entry.pathsFailure !== undefined || startReadHold(entry, { now }) !== null);
+  const boardShut = entry.talk !== true && (isAllowanceHolding(queue, now) || hasLoginHold(queue));
+  return isUnread || boardShut || reads.isStartShut || entry.sessionWait !== undefined || isCiHeld(entry) || heldRepositoryOf(entry, queue) !== undefined;
 }
 
 /** What the host holds the queued `entry` back for: the load of `reads`, or what its last pass recorded that it did not fit, or null. A wait saved with no kind counts as `other`. PURE. */

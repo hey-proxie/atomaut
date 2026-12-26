@@ -31,7 +31,7 @@ export function pathsAsRegion(markdown: string): string | null {
  * @param name the heading's name, without its `## `
  */
 function sectionLines(lines: string[], name: string): string[] | null {
-  const start = lines.findIndex((line) => new RegExp(`^##\\s+${name}\\s*$`).test(line));
+  const start = lines.findIndex((line) => new RegExp(String.raw`^##\s+${name}\s*$`).test(line));
   if (start === -1) return null;
   const rest = lines.slice(start + 1);
   const end = rest.findIndex((line) => /^#{1,6}\s/.test(line));
@@ -67,10 +67,10 @@ function isPathText(text: string): boolean {
  */
 function fencedRegionPaths(lines: string[]): string[] {
   const paths: string[] = [];
-  let inFence = false;
+  let isInFence = false;
   for (const line of lines) {
-    if (/^\s*```/.test(line)) { inFence = !inFence; continue; }
-    if (inFence) noteFenced(paths, line);
+    if (/^\s*```/.test(line)) { isInFence = !isInFence; continue; }
+    if (isInFence) noteFenced(paths, line);
   }
   return paths;
 }

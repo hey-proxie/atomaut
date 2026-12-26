@@ -2,6 +2,7 @@
  * The `History:` and `Hand-run:` declarations a body makes, the pasted `Hand-run output` evidence under its heading, and the section header lines that end a block.
  */
 import { ACCEPTANCE_FIELD } from "../../project/project-vocabulary.ts";
+import type { EvidenceState, EvidenceStep, HandRunOutputHeader } from "./body-declaration-lines.types.ts";
 
 /**
  * A bare line that tells this PR's checkout to deepen before anything else runs. Bold is accepted, as it is for the other field markers, since a bold `**History: full**` would otherwise be taken as a command. It is anchored at both ends, so a command such as `node scripts/x.mjs --History: full-run` stays a command.
@@ -52,6 +53,7 @@ function isHistoryDeclarationLine(trimmed: string): boolean {
  * The capture is greedy and a trailing marker is trimmed, since a lazy capture would eat a reason that ends in emphasis. The emptiness test is on the normalized reason, since `**Hand-run: **` matches and the strip empties it; two readers would otherwise disagree about one body, so an empty reason counts as no declaration.
  * @param body the row or PR body
  */
+// eslint-disable-next-line unicorn/prefer-default-parameters -- null is a value callers pass, and a default parameter would leave it as null rather than reading it as ""
 export function handRunDeclaration(body: string | null | undefined): string | null {
   const match = HAND_RUN_PATTERN.exec(body ?? "");
   if (!match) return null;
@@ -65,10 +67,11 @@ export function handRunDeclaration(body: string | null | undefined): string | nu
  * Every heading is read, not only the first, because two pasted runs are not a question of which one to run. A section ends at the next markdown heading or another field's bare header.
  * @param body the row or PR body
  */
+// eslint-disable-next-line unicorn/prefer-default-parameters -- null is a value callers pass, and a default parameter would read it as the text "null" rather than as ""
 export function handRunEvidence(body: string | null | undefined): string | null {
   const collected = evidenceLinesOf(String(body ?? "").split(/\r\n|\r|\n/));
   const text = collected.join("\n");
-  return pastedSomething(text) ? text.trim() : null;
+  return isSomethingPasted(text) ? text.trim() : null;
 }
 
 function evidenceLinesOf(lines: string[]): string[] {
@@ -80,9 +83,7 @@ function evidenceLinesOf(lines: string[]): string[] {
   });
 }
 
-type EvidenceState = { inside: boolean; };
-
-function evidenceStep(line: string, state: EvidenceState): { lines: string[]; state: EvidenceState; } {
+function evidenceStep(line: string, state: EvidenceState): EvidenceStep {
   const trimmed = line.trim();
   const header = handRunOutputHeader(trimmed);
   if (header.matched) return { lines: header.inline === "" ? [] : [header.inline], state: { inside: true } };
@@ -101,7 +102,7 @@ const HAND_RUN_OUTPUT_PLAIN = /^(?:\*\*|__)?Hand-run\s+output:(?:\*\*|__)?/i;
  * Is this line the evidence section's header, and does it carry evidence on its own line? A heading's trailing text is a title, not content, so a dated heading is not its own evidence. The plain form's colon is required, so anything after it is content.
  * @param trimmed the line, trimmed
  */
-function handRunOutputHeader(trimmed: string): { matched: boolean; inline: string; } {
+function handRunOutputHeader(trimmed: string): HandRunOutputHeader {
   if (HAND_RUN_OUTPUT_HEADING.test(trimmed)) return { matched: true, inline: "" };
   const plain = HAND_RUN_OUTPUT_PLAIN.exec(trimmed);
   if (!plain) return { matched: false, inline: "" };
@@ -112,8 +113,8 @@ function handRunOutputHeader(trimmed: string): { matched: boolean; inline: strin
  * Is there anything under the heading that a human typed? Fences and HTML comments are not content: a heading over an empty fence, or over a template's hidden guidance, has pasted nothing.
  * @param text the text under the heading
  */
-function pastedSomething(text: string): boolean {
-  return text.replace(/<!--[\s\S]*?-->/g, "").split(/\r\n|\r|\n/)
+function isSomethingPasted(text: string): boolean {
+  return text.replaceAll(/<!--[\s\S]*?-->/g, "").split(/\r\n|\r|\n/)
     .some((line) => line.trim() !== "" && !line.trimStart().startsWith("```"));
 }
 
@@ -128,5 +129,5 @@ const SECTION_FIELD_NAMES = [ACCEPTANCE_FIELD, "Refutation", "Mutation"];
  */
 export function isSectionHeaderLine(trimmed: string): boolean {
   return handRunOutputHeader(trimmed).matched
-    || SECTION_FIELD_NAMES.some((name) => new RegExp(`^(?:\\*\\*|__)?${name}:(?:\\*\\*|__)?`, "i").test(trimmed));
+    || SECTION_FIELD_NAMES.some((name) => new RegExp(String.raw`^(?:\*\*|__)?${name}:(?:\*\*|__)?`, "i").test(trimmed));
 }

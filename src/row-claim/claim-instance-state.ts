@@ -11,9 +11,10 @@ import { isSpareRole } from "../wake/merge-queue-wait.ts";
 import { isPersistentRole, readSpareRegistry } from "../wake/fyi-delivery-and-limits.ts";
 import { lookupOtherHeldIssues } from "./own-pr-health-rule.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
-import { type Tracker } from "./claim-runners-and-vocabulary.ts";
 import { recordClaimRefusal } from "./claim-refusal-and-check-logs.ts";
 import { trackerFor } from "./claim-status-report.ts";
+import type { ClaimSessionInputs, ClaimWorktreeInputs, ClaimNames, InstanceHold, TrackerClaimInputs } from "./claim-instance-state.types.ts";
+import type { ClaimIdentity, TrackerDeclaration } from "./index.types.ts";
 
 /**
  * The roles the drain holds back at the moment of this claim, the same `activeDrain` the router reads, so the offer and the refusal cannot disagree. It is read at the CLI and not inside the library functions, so a caller handing `claimRow` a session gets the claim's other rules and not a fact about this host's ledger.
@@ -25,7 +26,7 @@ export function drainedNow(): string[] {
     return activeDrain({ cycles: sparePathsFrom(ledgerPathFrom([])).cycles });
   } catch (error) {
     process.stderr.write(`row-claim: could not read the drain (${String((error as any)?.message ?? error)
-      .split("\n")[0]}) -- claiming as though it were lifted (#2324).\n`);
+      .split("\n", 1)[0]}) -- claiming as though it were lifted (#2324).\n`);
     return [];
   }
 }
@@ -35,12 +36,12 @@ export function drainedNow(): string[] {
  * @param mySession the session asking
  * @returns whether the session is a persistent seat
  */
-export function persistentNow(mySession: string): boolean {
+export function isPersistentNow(mySession: string): boolean {
   try {
     return isPersistentRole(mySession);
   } catch (error) {
     process.stderr.write(`row-claim: could not read the roster's persistent seats (${String((error as any)?.message ?? error)
-      .split("\n")[0]}) -- claiming as though ${mySession} were not one (#3415).\n`);
+      .split("\n", 1)[0]}) -- claiming as though ${mySession} were not one (#3415).\n`);
     return false;
   }
 }
@@ -52,13 +53,13 @@ export function persistentNow(mySession: string): boolean {
  * @param issueNumber the row being claimed
  * @returns what the instance holds: whether it is a spare, and its rows
  */
-export function instanceNow(mySession: string, issueNumber: number): { spare: boolean; rows: number[]; } {
+export function instanceNow(mySession: string, issueNumber: number): InstanceHold {
   try {
     if (!isSpareRole(mySession)) return { spare: false, rows: [] };
     return { spare: true, rows: spareRows(mySession, issueNumber) };
   } catch (error) {
     process.stderr.write(`row-claim: could not read the instance's rows (${String((error as any)?.message ?? error)
-      .split("\n")[0]}) -- claiming as though it held none (#2407).\n`);
+      .split("\n", 1)[0]}) -- claiming as though it held none (#2407).\n`);
     return { spare: false, rows: [] };
   }
 }
@@ -85,7 +86,7 @@ export function recordHeldRow(mySession: string, issueNumber: number): void {
     addToSpareRegistry(mySession, issueNumber);
   } catch (error) {
     process.stderr.write(`row-claim: could not record #${issueNumber} as a row ${mySession} holds (${String((error as any)?.message ?? error)
-      .split("\n")[0]}) -- the claim stands, but a release before the next tick will not count it (#4387).\n`);
+      .split("\n", 1)[0]}) -- the claim stands, but a release before the next tick will not count it (#4387).\n`);
   }
 }
 
@@ -104,7 +105,6 @@ function addToSpareRegistry(mySession: string, issueNumber: number) {
  * A keyed tracker's claim, dispatch and decline write that tracker's repository and board, and `conflict` logs under its key, so no mode is refused for being in a second tracker; without that threading a `null` here would claim the first tracker's same-numbered issue.
  * Only the one colliding session shape is refused, `worker-<n>` for a row that is not the first tracker's: a standing seat is named by its seat and claims whatever row it is handed, so the row's number is never the only thing telling two trackers' workers apart.
  * @param given the claim's inputs
- * @param given.mode the command's mode, which needs no rule of its own today
  * @param given.key the tracker key the command named
  * @param given.number the row
  * @param given.session the session named, when one is
@@ -113,21 +113,21 @@ function addToSpareRegistry(mySession: string, issueNumber: number) {
  * @param declaration.tracker the trackers the project declares
  * @returns the first thing wrong, or `null`
  */
-export function trackerClaimRefusal({ key, number, session, worktree }: { mode: "dispatch" | "claim" | "decline" | "conflict"; key: string; number: number; session?: string; worktree?: string; }, declaration: { tracker: readonly Tracker[]; } = homeProjectDeclaration()): string | null {
+export function trackerClaimRefusal({ key, number, session, worktree }: TrackerClaimInputs, declaration: TrackerDeclaration = homeProjectDeclaration()): string | null {
   if (key === "") return null;
   const found = trackerFor(key, declaration);
   if (!found.ok) return found.reason;
   return worktreeNameRefusal({ key, number, worktree }) ?? sessionNameRefusal({ key, number, session });
 }
 
-function worktreeNameRefusal({ key, number, worktree }: { key: string; number: number; worktree?: string; }): string | null {
+function worktreeNameRefusal({ key, number, worktree }: ClaimWorktreeInputs): string | null {
   const names = claimNames({ key, number });
   if (worktree === undefined || basename(worktree.replace(/\/+$/, "")) === names.worktree) return null;
   return `a claim in tracker \`${key}\` names its worktree \`${names.worktree}\`, not \`${worktree}\`: \`wt-${number}\` is the FIRST tracker's row ${number}'s directory, `
     + "and two trackers both have a row of that number (ADR 0040, decision 2)";
 }
 
-function sessionNameRefusal({ key, number, session }: { key: string; number: number; session?: string; }): string | null {
+function sessionNameRefusal({ key, number, session }: ClaimSessionInputs): string | null {
   if (session !== claimNames({ key: "", number }).session) return null;
   return `\`${session}\` is the name of the session that holds the FIRST tracker's row ${number}; a worker on tracker \`${key}\`'s row ${number} is `
     + `\`${claimNames({ key, number }).session}\` (ADR 0040, decision 2), or its \`${SESSION_PREFIX}\` label would name two rows`;
@@ -138,7 +138,7 @@ function sessionNameRefusal({ key, number, session }: { key: string; number: num
  * `wt-<n>` and `worker-<n>` for the empty key, byte for byte what the tool has always used, and `wt-<key>-<n>` and `worker-<key>-<n>` otherwise.
  * @returns
  */
-export function claimNames({ key, number }: { key: string; number: number; }): { worktree: string; session: string; } {
+export function claimNames({ key, number }: ClaimIdentity): ClaimNames {
   const qualified = key === "" ? "" : `${key}-`;
   return { worktree: `wt-${qualified}${number}`, session: `worker-${qualified}${number}` };
 }

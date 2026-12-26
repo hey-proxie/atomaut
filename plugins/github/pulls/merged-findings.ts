@@ -1,8 +1,10 @@
-import type { MergedDescription, MergedFindings, FindingsSection } from "../../../src/plugins/contracts/code-host.ts";
+import type { FindingsSection, MergedDescription, MergedFindings } from "../../../src/plugins/contracts/code-host.types.ts";
 import { parseReply } from "../calls/conditional-reads.ts";
-import { type AsyncGh, GhFailure } from "../gh.ts";
+import { GhFailure } from "../gh.ts";
+import type { AsyncGh } from "../index.types.ts";
 import { pullOf } from "../reviews/reviews.ts";
-import type { PullSnapshots } from "./pull-snapshot.ts";
+import type { PullSnapshots } from "./pull-snapshot.types.ts";
+import type { Address, MergedPull, MergedPullRead, MergedReads, OpenSection, PullFields, PullFile, PullFileListing, RefusalBody, Sections } from "./merged-findings.types.ts";
 
 /** The most characters one section's text keeps: a write-up's section is a few paragraphs, and a section past this is cut, with the cut said. */
 export const SECTION_CHARS = 20_000;
@@ -36,17 +38,8 @@ const fileOfHeader = (line: string): string | null => /^diff --git a\/(.+) b\/(.
 const cut = (text: string): string => (text.length > SECTION_CHARS ? `${text.slice(0, SECTION_CHARS)}\n(cut at ${SECTION_CHARS} characters)` : text);
 
 /** Whether `pull` is a merged pull request with a title and a number. */
-const isMerged = (pull: { number: number; title: string; state: string } | undefined): pull is { number: number; title: string; body: string | null; state: string } =>
-  pull?.state === "MERGED" && typeof pull.title === "string" && Number.isInteger(pull.number);
-
-/** The number of a pull request and the `owner/name` of its repository. */
-type Address = Readonly<{ repository: string; number: number }>;
-
-/** What the reads of one merged pull request are made over: its snapshots, the runner, and the pull requests whose diff GitHub has refused as too large. */
-type MergedReads = Readonly<{ snapshots: PullSnapshots; gh: AsyncGh; tooLarge: Set<string> }>;
-
-/** What the pull request's added write-ups hold, and the ones GitHub left out. */
-type Sections = Pick<MergedFindings, "sections" | "unread">;
+const isMerged = (pull: PullFields | undefined): pull is MergedPull =>
+  pull?.state === "MERGED" && typeof pull.title === "string" && Number.isSafeInteger(pull.number);
 
 /**
  * The reads of a merged pull request. Make ONE for a code host: it remembers which diffs GitHub refused as too large, a refusal that never changes, so that such a diff is asked for once while the process lives.
@@ -64,7 +57,10 @@ type Sections = Pick<MergedFindings, "sections" | "unread">;
 export function mergedPullReads(snapshots: PullSnapshots, gh: AsyncGh) {
   const reads: MergedReads = { snapshots, gh, tooLarge: new Set() };
   return {
-    readMergedDescription: async (url: string): Promise<MergedDescription | null> => (await mergedPullAt(url, snapshots))?.description ?? null,
+    readMergedDescription: async (url: string): Promise<MergedDescription | null> => {
+      const merged = await mergedPullAt(url, snapshots);
+      return merged?.description ?? null;
+    },
     readMergedFindings: (url: string): Promise<MergedFindings | null> => findingsAt(url, reads),
   };
 }
@@ -75,7 +71,7 @@ async function findingsAt(url: string, reads: MergedReads): Promise<MergedFindin
 }
 
 /** The address and description of the merged pull request at `url`, read from `snapshots`, or null when it is none, cannot be read or has not merged. */
-async function mergedPullAt(url: string, snapshots: PullSnapshots): Promise<{ address: Address; description: MergedDescription } | null> {
+async function mergedPullAt(url: string, snapshots: PullSnapshots): Promise<MergedPullRead | null> {
   const address = pullOf(url);
   if (address === null) return null;
   const pull = await mergedPull(address, snapshots);
@@ -114,15 +110,12 @@ function isTooLarge(error: unknown): boolean {
 /** The codes of the errors in `body`, the body of GitHub's refusal, none when it is not that JSON. PURE. */
 function errorCodesOf(body: string): (string | undefined)[] {
   try {
-    return (JSON.parse(body) as { errors?: { code?: string }[] }).errors?.map(({ code }) => code) ?? [];
-  } catch (unreadable) {
-    void unreadable;
+    return (JSON.parse(body) as RefusalBody).errors?.map(({ code }) => code) ?? [];
+  } catch (error) {
+    void error;
     return [];
   }
 }
-
-/** One file of GitHub's list of a pull request's files. GitHub leaves `patch` out of one too large to show, and then counts its changes as 0, the same as an empty file's. */
-type PullFile = Readonly<{ filename: string; status: string; patch?: string }>;
 
 /** The sections of the write-ups in the list of files of `pull`, which `gh` reads, as the diff would be from their patches, and the write-ups whose patch GitHub left out. */
 async function sectionsOfFiles(pull: string, gh: AsyncGh): Promise<Sections> {
@@ -134,7 +127,7 @@ async function sectionsOfFiles(pull: string, gh: AsyncGh): Promise<Sections> {
 }
 
 /** Every file GitHub lists of `pull` from page `page` on, read with `gh`, and whether that is all of them. A plain GET a page, which is conditional. A refused page rejects the whole read: part of the list is never answered. */
-async function listedFiles(pull: string, gh: AsyncGh, page = 1): Promise<{ files: PullFile[]; complete: boolean }> {
+async function listedFiles(pull: string, gh: AsyncGh, page = 1): Promise<PullFileListing> {
   const files = JSON.parse(await gh(["api", `${pull}/files?per_page=${FILES_PER_PAGE}&page=${page}`])) as PullFile[];
   if (files.length < FILES_PER_PAGE) return { files, complete: true };
   if (page === FILE_PAGES) return { files, complete: false };
@@ -142,14 +135,24 @@ async function listedFiles(pull: string, gh: AsyncGh, page = 1): Promise<{ files
   return { files: [...files, ...rest.files], complete: rest.complete };
 }
 
-/** The merged pull request `number` of `repository` as `snapshots` hold it, or null when they cannot be read or it has not merged. */
-async function mergedPull({ repository, number }: Address, snapshots: PullSnapshots): Promise<{ number: number; title: string; body: string | null } | null> {
+/**
+ * The merged pull request `number` of `repository` as `snapshots` hold it, or null when they cannot be read or it has not merged.
+ * @param address the pull request's number and repository
+ * @param snapshots the snapshots the pull request is read from
+ */
+async function mergedPull(address: Address, snapshots: PullSnapshots): Promise<MergedPull | null> {
+  const pull = await snapshotPull(address, snapshots);
+  return isMerged(pull) ? pull : null;
+}
+
+/** The node of the pull request `number` of `repository` as `snapshots` hold it, or undefined when they cannot be read. */
+async function snapshotPull({ repository, number }: Address, snapshots: PullSnapshots): Promise<MergedPull | undefined> {
   try {
-    const pull = (await snapshots.pull(repository, number))?.node as { number: number; title: string; body: string | null; state: string } | undefined;
-    return isMerged(pull) ? pull : null;
+    const found = await snapshots.pull(repository, number);
+    return found?.node as MergedPull | undefined;
   } catch (error) {
     void error;
-    return null;
+    return undefined;
   }
 }
 
@@ -170,7 +173,7 @@ export function addedSections(diff: string): FindingsSection[] {
 class SectionReader {
   private readonly sections: FindingsSection[] = [];
   private file: string | null = null;
-  private open: { file: string; heading: string; lines: string[] } | null = null;
+  private open: OpenSection | null = null;
   private fenced = false;
 
   /** Reads one `line` of the diff. */

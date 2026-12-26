@@ -1,7 +1,9 @@
 /**
  * The words the blocking gate writes: the row comments on held rows, what a woken holder and the product-manager are told, and the deadlock wording. Pure text, with no I/O.
  */
-import { deadlockKey, pathText, type Sighting } from "../readings/b4-cycle.ts";
+import { deadlockKey, pathText } from "../readings/b4-cycle.ts";
+import type { Sighting } from "../readings/b4-cycle.types.ts";
+import type { DeadlockOutcome, DeadlockRowInput, Incident, PullRequestState } from "./gate-messages.types.ts";
 
 export const BLOCKING_MIN_MINUTES = 30;
 
@@ -12,11 +14,6 @@ export const DEADLOCK_ESCALATION_SESSION = "orchestrator";
 export const BLOCKING_ESCALATION_SESSION = "product-manager";
 
 const NAMED_ROWS = 12;
-
-export type Incident = { holder: string; since: number; minutes: number; rows: number[]; heldRows: number[]; heldIn?: string | null };
-
-/** A holder's pull request among the shelvings: its name, and its `reviewDecision` (`null` when none is recorded). */
-export type PullRequestState = { pr: string; review: string | null };
 
 /**
  * The row write on each held row of an escalated episode. The marker keeps a later tick from reading it as new.
@@ -92,7 +89,7 @@ export function deadlockWakeText({ pr, shelved, path, files }: Sighting): string
  * @param given.minutes how long the cycle has stood
  * @param given.since when the cycle was first read, in ms
  */
-export function deadlockRowComment(deadlock: Sighting, { woke, minutes, since }: { woke: string | null; minutes: number; since: number }): string {
+export function deadlockRowComment(deadlock: Sighting, { woke, minutes, since }: DeadlockRowInput): string {
   return `<!-- b4-deadlock: ${deadlockKey(deadlock)} since ${new Date(since).toISOString()} -->\n**${deadlockEscalationText(deadlock, { woke, minutes })}**`;
 }
 
@@ -106,7 +103,7 @@ export function deadlockRowComment(deadlock: Sighting, { woke, minutes, since }:
  * @param outcome.woke the session woken once, or `null` when none was known
  * @param outcome.minutes how long the cycle has stood
  */
-export function deadlockEscalationText({ pr, shelved, path }: Sighting, { woke, minutes }: { woke: string | null; minutes: number }): string {
+export function deadlockEscalationText({ pr, shelved, path }: Sighting, { woke, minutes }: DeadlockOutcome): string {
   const before = woke === null
     ? `No session is known to hold ${pr}, so nobody was woken before this.`
     : `${woke} was woken once with the instruction to narrow ${pr} or take #${shelved}'s change in, and the cycle was still standing on the next tick.`;

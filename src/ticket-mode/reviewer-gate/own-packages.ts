@@ -10,8 +10,10 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync } from "
 import { rm } from "node:fs/promises";
 import { dirname, join, sep } from "node:path";
 import { firstLine, herdrReason } from "../../agents/herdr-agents.ts";
-import { installArgs, startWithoutThem, type TreeInstallAsync, unpublishedDeclared } from "./review-install.ts";
-import { declaredPackages, linkCloneVenv, moduleDirectories, REAL_LINK_FS, type LinkResult, type TreeAndClone, unlinkIfLink, withOwnSources } from "./review-links.ts";
+import { installArguments, startWithoutThem, unpublishedDeclared } from "./review-install.ts";
+import { declaredPackages, linkCloneVenv, moduleDirectories, REAL_LINK_FS, unlinkIfLink, withOwnSources } from "./review-links.ts";
+import type { LinkResult, TreeAndClone } from "./index.types.ts";
+import type { PackageSteps, InstallFailure } from "./own-packages.types.ts";
 
 const LOCKFILE = "pnpm-lock.yaml";
 const UI_LOCKFILE = `ui/${LOCKFILE}`;
@@ -28,13 +30,13 @@ const cacheOf = (tree: string): string => `${tree}/node_modules/${CACHE_ENTRY}`;
 const ownStoreOf = (tree: string): string => `${cacheOf(tree)}/pnpm-store`;
 
 /** Where pnpm 12 keeps the lock of the store of `tree`, which no store setting moves. */
-const ownRuntimeDirOf = (tree: string): string => `${cacheOf(tree)}/run`;
+const ownRuntimeDirectoryOf = (tree: string): string => `${cacheOf(tree)}/run`;
 
 /** Whether the tree at `path` was given packages of its own. */
 export const hasOwnPackages = (path: string): boolean => existsSync(ownStoreOf(path));
 
 /** What an install in the tree at `path` is told so that it uses the tree's own store; nothing for a tree that has none. */
-export const ownStoreArgs = (path: string): string[] => (hasOwnPackages(path) ? ["--store-dir", ownStoreOf(path)] : []);
+export const ownStoreArguments = (path: string): string[] => (hasOwnPackages(path) ? ["--store-dir", ownStoreOf(path)] : []);
 
 /**
  * What a reviewer's environment adds in the tree at `path`, so that a `pnpm install` of the acceptance writes inside the checkout, which is all its sandbox may write: the store, in the spellings pnpm 10 and pnpm 12 read, and the
@@ -42,48 +44,44 @@ export const ownStoreArgs = (path: string): string[] => (hasOwnPackages(path) ? 
  */
 export function ownPackagesEnvironment(path: string): Record<string, string> {
   if (!hasOwnPackages(path)) return {};
-  return { npm_config_store_dir: ownStoreOf(path), pnpm_config_store_dir: ownStoreOf(path), XDG_RUNTIME_DIR: ownRuntimeDirOf(path) };
+  return { npm_config_store_dir: ownStoreOf(path), pnpm_config_store_dir: ownStoreOf(path), XDG_RUNTIME_DIR: ownRuntimeDirectoryOf(path) };
 }
-
-/** A tree and its clone, what installs into the tree, and the step that links the tree to the clone instead. */
-type PackageSteps = TreeAndClone & { install: TreeInstallAsync; linkFromClone: () => Promise<LinkResult>; };
-
-/** The packages of the root of a tree, by `steps`: its own when it needs them ({@link needsOwnPackages}), else links to the clone. A file that cannot be read or removed on the way is a refusal. */
+/** The packages of the root of a tree, by `steps`: its own when it needs them ({@link isOwnPackagesNeeded}), else links to the clone. A file that cannot be read or removed on the way is a refusal. */
 export async function giveRootPackages(steps: PackageSteps): Promise<LinkResult> {
   try {
     return await ownPackagesOrLinks(steps);
-  } catch (err) {
-    return `could not make ${steps.path}/node_modules ready: ${firstLine(err)}`;
+  } catch (error) {
+    return `could not make ${steps.path}/node_modules ready: ${firstLine(error)}`;
   }
 }
 
 async function ownPackagesOrLinks(steps: PackageSteps): Promise<LinkResult> {
   const { path, linkFromClone } = steps;
   unlinkCaches(path);
-  if (needsOwnPackages(steps)) return await installOwnPackages(steps);
+  if (isOwnPackagesNeeded(steps)) return await installOwnPackages(steps);
   if (hasOwnPackages(path)) await removeOwnPackages(path);
   return await linkFromClone();
 }
 
 /** Removes a cache of the tree at `path` that is a link: a pull request can commit one that leads into the clone, and the board's install, which no sandbox holds, would write its store through it. */
 function unlinkCaches(path: string): void {
-  for (const dir of [cacheOf(path), ownStoreOf(path), ownRuntimeDirOf(path)]) unlinkIfLink(REAL_LINK_FS, dir);
+  for (const directory of [cacheOf(path), ownStoreOf(path), ownRuntimeDirectoryOf(path)]) unlinkIfLink(REAL_LINK_FS, directory);
 }
 
 /**
  * Whether the tree at `path` needs packages of its own and not links into the clone at `repoRoot`: its lockfile is not the one the clone's packages were installed from, its `ui/` lockfile is not the clone's, or an earlier head was given
  * its own (a tree does not go back to links while its installs work). A tree with no lockfile pins nothing, so it is linked.
  */
-export function needsOwnPackages({ path, repoRoot }: TreeAndClone): boolean {
+export function isOwnPackagesNeeded({ path, repoRoot }: TreeAndClone): boolean {
   const pinned = contentOf(`${path}/${LOCKFILE}`);
   if (pinned === null) return false;
-  return hasOwnPackages(path) || pinned !== contentOf(`${repoRoot}/${INSTALLED_LOCKFILE}`) || changesUiLockfile({ path, repoRoot });
+  return hasOwnPackages(path) || pinned !== contentOf(`${repoRoot}/${INSTALLED_LOCKFILE}`) || doesChangeUiLockfile({ path, repoRoot });
 }
 
 /** The text of `file`, or `null` when there is none. */
 const contentOf = (file: string): string | null => (existsSync(file) ? readFileSync(file, "utf8") : null);
 
-function changesUiLockfile({ path, repoRoot }: TreeAndClone): boolean {
+function doesChangeUiLockfile({ path, repoRoot }: TreeAndClone): boolean {
   const pinned = contentOf(`${path}/${UI_LOCKFILE}`);
   return pinned !== null && pinned !== contentOf(`${repoRoot}/${UI_LOCKFILE}`);
 }
@@ -92,12 +90,27 @@ function changesUiLockfile({ path, repoRoot }: TreeAndClone): boolean {
 async function installOwnPackages(steps: PackageSteps): Promise<LinkResult> {
   const { path, repoRoot, install } = steps;
   await clearPackages(path);
-  for (const dir of [ownStoreOf(path), ownRuntimeDirOf(path)]) mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const args = [...installArgs(REAL_LINK_FS, path), ...ownStoreArgs(path)];
-  const failed = await install({ cwd: path, args }).then(() => null, (failure: unknown) => ({ failure }));
+  for (const directory of [ownStoreOf(path), ownRuntimeDirectoryOf(path)]) mkdirSync(directory, { recursive: true, mode: 0o700 });
+  const arguments_ = [...installArguments(REAL_LINK_FS, path), ...ownStoreArguments(path)];
+  const failed = await installFailure(install, path, arguments_);
   if (failed !== null) return await startAfterFailedInstall(steps, failed.failure);
   linkCloneVenv(REAL_LINK_FS, { path, repoRoot });
   return null;
+}
+
+/**
+ * Runs the own install of the tree at `path` with `arguments_`, and answers the failure it ended with, or null when it succeeded.
+ * @param install the install to run
+ * @param path the tree
+ * @param arguments_ the arguments of the install
+ */
+async function installFailure(install: PackageSteps["install"], path: string, arguments_: string[]): Promise<InstallFailure | null> {
+  try {
+    await install({ cwd: path, args: arguments_ });
+    return null;
+  } catch (error: unknown) {
+    return { failure: error };
+  }
 }
 
 /**
@@ -107,7 +120,7 @@ async function installOwnPackages(steps: PackageSteps): Promise<LinkResult> {
 async function startAfterFailedInstall(steps: PackageSteps, failure: unknown): Promise<LinkResult> {
   const { path, repoRoot, linkFromClone } = steps;
   const where = { path, repoRoot };
-  if (pinsWhatTheCloneDoes(where)) {
+  if (isPinnedAsTheCloneDoes(where)) {
     await removeOwnPackages(path);
     return withCloneBehindNote(path, await linkFromClone(), failure);
   }
@@ -118,7 +131,7 @@ async function startAfterFailedInstall(steps: PackageSteps, failure: unknown): P
 }
 
 /** Whether the lockfiles of the tree at `path` are those of the clone's checkout at `repoRoot`, so that only the clone's install is behind. */
-const pinsWhatTheCloneDoes = ({ path, repoRoot }: TreeAndClone): boolean =>
+const isPinnedAsTheCloneDoes = ({ path, repoRoot }: TreeAndClone): boolean =>
   [LOCKFILE, UI_LOCKFILE].every((file) => contentOf(`${path}/${file}`) === contentOf(`${repoRoot}/${file}`));
 
 /** The packages the root manifest of the tree at `path` declares, and none for a manifest that cannot be read. */
@@ -138,7 +151,7 @@ function withCloneBehindNote(path: string, linked: LinkResult, failure: unknown)
 /** Leaves the tree at `path` as one that never had packages of its own. */
 async function removeOwnPackages(path: string): Promise<void> {
   await clearPackages(path);
-  await Promise.all([ownStoreOf(path), ownRuntimeDirOf(path)].map(removed));
+  await Promise.all([ownStoreOf(path), ownRuntimeDirectoryOf(path)].map(removed));
 }
 
 /**
@@ -147,7 +160,7 @@ async function removeOwnPackages(path: string): Promise<void> {
  */
 async function clearPackages(path: string): Promise<void> {
   const root = join(path, "node_modules");
-  const workspace = [...moduleDirectories(REAL_LINK_FS, path), ...importers(path).map((dir) => `${path}/${dir}/node_modules`)].map((modules) => join(modules));
+  const workspace = [...moduleDirectories(REAL_LINK_FS, path), ...importers(path).map((directory) => `${path}/${directory}/node_modules`)].map((modules) => join(modules));
   const inPackages = workspace.filter((modules) => modules !== root && isInTree(path, dirname(modules)));
   const inRoot = existsSync(root) ? readdirSync(root).filter((entry) => entry !== CACHE_ENTRY).map((entry) => join(root, entry)) : [];
   await Promise.all([...new Set([...inPackages, ...inRoot])].map(removed));
@@ -162,8 +175,12 @@ const removed = (entry: string): Promise<void> => rm(entry, { recursive: true, f
  */
 function importers(path: string): string[] {
   const sections = (contentOf(`${path}/${LOCKFILE}`) ?? "").split(/^(?=\S)/m).filter((section) => section.startsWith("importers:"));
-  return sections.flatMap((section) => [...section.matchAll(/^ {2}(\S.*?):(?: \{\})?$/gm)].map(([, key]) => key.replace(/^'(.*)'$/, "$1")));
+  return sections.flatMap((section) => section.matchAll(/^ {2}(\S.*?):(?: \{\})?$/gm).map(([, key]) => key.replace(/^'(.*)'$/, "$1")).toArray());
 }
 
-/** Whether `dir` is in the tree at `path` once every link on the way is followed: a package directory committed as a link may lead into the clone. */
-const isInTree = (path: string, dir: string): boolean => existsSync(dir) && `${realpathSync(dir)}${sep}`.startsWith(`${realpathSync(path)}${sep}`);
+/**
+ * Whether `dir` is in the tree at `path` once every link on the way is followed: a package directory committed as a link may lead into the clone.
+ * @param path the tree's root, whose links are followed
+ * @param directory the directory asked about
+ */
+const isInTree = (path: string, directory: string): boolean => existsSync(directory) && `${realpathSync(directory)}${sep}`.startsWith(`${realpathSync(path)}${sep}`);

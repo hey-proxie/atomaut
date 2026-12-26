@@ -20,8 +20,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { clockFeedOf, openMsOf } from "./clock-feed.ts";
+import type { ClaimFlags, FixtureItem, NumberedFixture, StatedReading } from "./clock-feed.types.ts";
 import { readGithubEvents } from "./github-events.ts";
 
 /**
@@ -36,7 +37,7 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: PROJECT_SCRATCH, binD
   projects: [{ id: "fixture", checkout: PROJECT }],
   gh: { workers: join(PROJECT_SCRATCH, "workers"), leads: join(PROJECT_SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
 process.env.ATOMAUT_HOST = HOST_FILE;
-execFileSync("git", ["init", "--quiet"], { cwd: PROJECT, env: sandboxGitEnv() });
+execFileSync("git", ["init", "--quiet"], { cwd: PROJECT, env: sandboxGitEnvironment() });
 process.chdir(PROJECT);
 
 const { overdueReading } = await import("../org-health/overdue-readings.ts");
@@ -60,7 +61,7 @@ const label = (...names: string[]) => names.map((name) => ({ name }));
  * @param options the record's flags
  * @param options.released true for the release a holder writes on its way out, false for a claim
  */
-const claim = (session: string, at: number, { released = false }: { released?: boolean } = {}) => ({ at, released, session });
+const claim = (session: string, at: number, { released = false }: ClaimFlags = {}) => ({ at, released, session });
 
 /**
  * Every item, once. `claims` oldest first; `closedAt` is a merge for a pull request and a close for a row. The open ones are past the clock's bound (100 min a pull
@@ -77,7 +78,7 @@ const ITEMS = [
   { kind: "row", number: 9103, createdAt: ago(30 * 60), claims: [claim("worker-9103", ago(200)), claim("worker-9103", ago(150), { released: true })] },
   { kind: "row", number: 9104, createdAt: ago(30 * 60), claims: [claim("worker-9104", ago(100))], closedAt: ago(10) },
 ];
-const open = (item: { kind: string; number: number; createdAt: number; closedAt?: undefined; claims?: undefined; }|{ kind: string; number: number; createdAt: number; closedAt: number; claims?: undefined; }|{ kind: string; number: number; createdAt: number; claims: { at: any; released: boolean; session: any; }[]; closedAt?: undefined; }|{ kind: string; number: number; createdAt: number; claims: { at: any; released: boolean; session: any; }[]; closedAt: number; }) => item.closedAt === undefined;
+const isOpen = (item: FixtureItem) => item.closedAt === undefined;
 
 const bodyOf = ({ session, released }) => claimRecordComment({ session, branch: `agent/x-${session}`, worktree: `../wt-${session}`, nothing: null, released });
 
@@ -86,11 +87,11 @@ const bodyOf = ({ session, released }) => claimRecordComment({ session, branch: 
  * @param items the fixture items, each with its kind, number, creation and close times, and claims
  */
 function ghFor(items: any[]) {
-  return (args: (string|string[])[]) => {
-    const [, number, rest] = /^repos\/[^/]+\/[^/]+\/(?:issues|pulls)\/(\d+)(\/timeline)?/.exec(args[0]) ?? [];
-    const item = items.find((candidate: { number: any; }) => String(candidate.number) === number);
-    assert.ok(item, `a fixture read for an item this test does not hold: ${args[0]}`);
-    const lateIssueRecord = item.kind === "pr" && args[0].includes("/issues/") ? 1000 : 0;
+  return (commandArguments: (string|string[])[]) => {
+    const [, number, rest] = /^repos\/[^/]+\/[^/]+\/(?:issues|pulls)\/(\d+)(\/timeline)?/.exec(commandArguments[0]) ?? [];
+    const item = items.find((candidate: NumberedFixture) => String(candidate.number) === number);
+    assert.ok(item, `a fixture read for an item this test does not hold: ${commandArguments[0]}`);
+    const lateIssueRecord = item.kind === "pr" && commandArguments[0].includes("/issues/") ? 1000 : 0;
     if (!rest) return { created_at: iso(item.createdAt + lateIssueRecord), user: { login: WORKER } };
     const comments = (item.claims ?? []).map((record: string|any[], index: number) => ({ id: item.number * 100 + index, event: "commented", created_at: iso(record.at), body: bodyOf(record),
       user: { login: WORKER } }));
@@ -103,13 +104,13 @@ function ghFor(items: any[]) {
 /** What the store holds for every item: the real reader, over the REST fixtures. */
 const STORE = readGithubEvents({ rows: ITEMS.filter((i) => i.kind === "row").map((i) => i.number), prs: ITEMS.filter((i) => i.kind === "pr").map((i) => i.number),
   repo: REPO, gh: ghFor(ITEMS) });
-const storeClock = (item: { kind: string; number: number; createdAt: number; closedAt?: undefined; claims?: undefined; }|{ kind: string; number: number; createdAt: number; closedAt: number; claims?: undefined; }|{ kind: string; number: number; createdAt: number; claims: { at: any; released: boolean; session: any; }[]; closedAt?: undefined; }|{ kind: string; number: number; createdAt: number; claims: { at: any; released: boolean; session: any; }[]; closedAt: number; }|undefined) => clockFeedOf(STORE, { repo: REPO, kind: item.kind, number: item.number });
+const storeClock = (item: FixtureItem | undefined) => clockFeedOf(STORE, { repo: REPO, kind: item.kind, number: item.number });
 
 /** What the gate hands the clock for the open items, in `gh pr list` / `gh issue list --json` shape. */
 function gateFacts() {
-  const prsRead = ITEMS.filter((i) => i.kind === "pr" && open(i)).map((i) => ({ number: i.number, createdAt: iso(i.createdAt), isDraft: false, statusCheckRollup: [],
+  const prsRead = ITEMS.filter((i) => i.kind === "pr" && isOpen(i)).map((i) => ({ number: i.number, createdAt: iso(i.createdAt), isDraft: false, statusCheckRollup: [],
     headRefOid: "0123456789abcdef0123456789abcdef01234567", labels: label("session:worker-9"), reviews: [], comments: [] }));
-  const rows = ITEMS.filter((i) => i.kind === "row" && open(i));
+  const rows = ITEMS.filter((i) => i.kind === "row" && isOpen(i));
   const openRowsRead = rows.map((i) => ({ number: i.number, labels: label("in-progress", `session:worker-${i.number}`) }));
   const claimedComments = rows.map((i) => ({ number: i.number, comments: i.claims.map((record) => ({ body: bodyOf(record), createdAt: iso(record.at),
     author: { login: WORKER } })) }));
@@ -138,15 +139,15 @@ function same(clockMs: number|null, storeMs: number|null, what: string) {
  * @param number the item number whose figure is wanted
  * @returns the figure as written, or undefined when the item is not named
  */
-const statedOpen = (reading: { signal?: string; status?: "tripped"|"clear"|"unknown"; detail: any; firstTrippedAt?: number|null|undefined; discriminator?: string|undefined; prompt?: string|undefined; }, number: number): string | undefined => new RegExp(`#${number} \\((?:PR|row), [^,]+, open ([^,]+),`).exec(reading.detail ?? "")?.[1];
+const statedOpen = (reading: StatedReading, number: number): string | undefined => new RegExp(String.raw`#${number} \((?:PR|row), [^,]+, open ([^,]+),`).exec(reading.detail ?? "")?.[1];
 
 test("the clock's `since` is the store's, for every item on the clock -- a pull request's opening and a row's NEWEST claim -- and an unknown is unknown in both", () => {
   const facts = gateFacts();
-  const named = facts.items.map((item) => item.number).sort();
+  const named = facts.items.map((item) => item.number).toSorted((a, b) => a - b);
   assert.deepEqual(named, [9001, 9002, 9101, 9102, 9103], "POSITIVE CONTROL: the clock is on the five open items, a release-ended claim included, so the loop below has something to compare");
   for (const item of facts.items) {
     const fromStore = storeClock(ITEMS.find((candidate) => candidate.number === item.number)).since;
-    if (item.since === null || fromStore === null) assert.equal(item.since, fromStore, `#${item.number}: unknown on one side and a time on the other`);
+    if (fromStore === null || item.since === null) assert.equal(item.since, fromStore, `#${item.number}: unknown on one side and a time on the other`);
     else same(item.since, fromStore, `#${item.number} since`);
   }
   assert.equal(facts.items.find((item) => item.number === 9103).since, null, "a row whose newest record is a RELEASE has no age on the clock");
@@ -177,7 +178,8 @@ test("a merged pull request and a closed row have the store's wall-clock, which 
   const running = storeClock(ITEMS.find((i) => i.number === 9001));
   assert.equal(running.stoppedAt, null);
   assert.equal(openMsOf(running, NOW), 110 * MINUTE_MS, "a running one is the time since it opened");
-  assert.equal(openMsOf(storeClock(ITEMS.find((i) => i.number === 9103)), NOW), null, "no age is null, never zero");
+  const noAge = storeClock(ITEMS.find((i) => i.number === 9103));
+  assert.equal(openMsOf(noAge, NOW), null, "no age is null, never zero");
 });
 
 test("RED: a clock figure that differs from the store's fails with BOTH numbers named", () => {
@@ -202,7 +204,7 @@ test("a record of another repository with the same number dates nothing here, an
 });
 
 test("#928's `median open-to-merge` (`org-retro.ts` `mergedStats`) is the median of the store's wall-clock for the same pull requests", () => {
-  const mergedPrs = ITEMS.filter((i) => i.kind === "pr" && !open(i));
+  const mergedPrs = ITEMS.filter((i) => i.kind === "pr" && !isOpen(i));
   const read = mergedStats(mergedPrs.map((i) => ({ number: i.number, createdAt: iso(i.createdAt), mergedAt: iso(i.closedAt) })), { since: ago(1000), until: NOW });
   assert.equal(read.count, 3, "POSITIVE CONTROL: three merged pull requests, so there is a median to compare");
   const fromStore = median(mergedPrs.map((i) => openMsOf(storeClock(i), NOW) / MINUTE_MS));

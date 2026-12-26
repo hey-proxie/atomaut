@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow, type FakeRowPull } from "../plugins/fakes/code-host-rows.ts";
+import type { RefusedClaim } from "./row-claim-blocked-by-rule.types.ts";
 import {
   MEASUREMENT_MARKER, parseBlockedByFlag, findMeasurementComment, lookupOwnPrComments,
   lookupIssueOpenState, resolveBlockedByOverride, blockedByExceptionNote,
@@ -121,18 +122,18 @@ test("#741's own acceptance shape: without the comment, refused, naming what the
   const { deps } = fakeHost({ comments: ["nothing relevant"] });
   const result = resolveBlockedByOverride(OWN_PR, "#731", deps);
   assert.equal(result.ok, false);
-  assert.match((result as { reason: string }).reason, /measurement comment/);
-  assert.match((result as { reason: string }).reason, new RegExp(MEASUREMENT_MARKER.replace(":", "")));
-  assert.match((result as { reason: string }).reason, /outside the PR's diff/);
+  assert.match((result as RefusedClaim).reason, /measurement comment/);
+  assert.match((result as RefusedClaim).reason, new RegExp(MEASUREMENT_MARKER.replace(":", "")));
+  assert.match((result as RefusedClaim).reason, /outside the PR's diff/);
 });
 
 test("#741's own acceptance shape: with #N closed, refused", () => {
   const { deps } = fakeHost({ comments: [QUALIFYING_COMMENT], state: "CLOSED" });
   const result = resolveBlockedByOverride(OWN_PR, "#731", deps);
   assert.equal(result.ok, false);
-  assert.match((result as { reason: string }).reason, /#731/);
-  assert.match((result as { reason: string }).reason, /closed/);
-  assert.match((result as { reason: string }).reason, /not a blocker/);
+  assert.match((result as RefusedClaim).reason, /#731/);
+  assert.match((result as RefusedClaim).reason, /closed/);
+  assert.match((result as RefusedClaim).reason, /not a blocker/);
 });
 
 test("an invalid --blocked-by value is refused before any lookup runs", () => {
@@ -141,8 +142,8 @@ test("an invalid --blocked-by value is refused before any lookup runs", () => {
   world.failures.set("stateOfRow", new Error("LOOKED UP the state"));
   const result = resolveBlockedByOverride(OWN_PR, "not-an-issue", deps);
   assert.equal(result.ok, false);
-  assert.match((result as { reason: string }).reason, /not a valid issue reference/);
-  assert.doesNotMatch((result as { reason: string }).reason, /LOOKED UP/, "a malformed flag value is a local, pure refusal -- it must never spend "
+  assert.match((result as RefusedClaim).reason, /not a valid issue reference/);
+  assert.doesNotMatch((result as RefusedClaim).reason, /LOOKED UP/, "a malformed flag value is a local, pure refusal -- it must never spend "
     + "a round trip finding out (a lookup would have been refused by name, and the reason would say so)");
 });
 
@@ -166,7 +167,7 @@ test("no own PR at all is refused rather than crashing -- and the refusal is FOL
   const { deps } = fakeHost();
   const result = resolveBlockedByOverride(null, "#731", deps);
   assert.equal(result.ok, false);
-  const reason = (result as { reason: string }).reason;
+  const reason = (result as RefusedClaim).reason;
   assert.match(reason, /no PR of this session's own to attach a measurement comment to/);
   assert.match(reason, /decline/, "following a refusal exactly must pass; this one must name how");
 });

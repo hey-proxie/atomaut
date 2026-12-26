@@ -9,6 +9,7 @@ import { PROMOTION_ASK_WINDOW_MS } from "./work-gate/vocabulary.ts";
 import { JUDGMENT_TTL_MS } from "./wake/seat-reset.ts";
 import { MAX_DELIVERIES } from "./wake/fyi-delivery-and-limits.ts";
 import { stuckRowOf } from "./wake/merge-queue-wait.ts";
+import type { OrderCause } from "./work-gate.types.ts";
 
 const DAY = CHAIRMAN_REMINDER_PERIOD_MS;
 const MIN = 60_000;
@@ -30,7 +31,7 @@ const rows = (touchedAt: number) => NUMBERS.map((number) =>
  */
 const orderAt = (nowMs: number, chairmanBlocked: unknown[]) =>
   decide({ prs: [], readyRows: [], chairmanBlocked, nowMs })
-    .filter((order: { cause: string }) => order.cause === "chairman-blocked");
+    .filter((order: OrderCause) => order.cause === "chairman-blocked");
 
 test("the window is exactly the judgment TTL, so one delivery per window and no state (the coupling is the mechanism)", () => {
   assert.equal(PROMOTION_ASK_WINDOW_MS, JUDGMENT_TTL_MS,
@@ -81,7 +82,7 @@ test("between windows the order is ABSENT, so the ledger sees the cause stop and
 });
 
 function assertOneTtlWindowPerKey(key: string, at: number[]) {
-  const span = at[at.length - 1] - at[0];
+  const span = (at.at(-1) ?? 0) - at[0];
   assert.ok(span < JUDGMENT_TTL_MS, `${key} is emitted over ${span / MIN} min, inside one TTL, so wake delivers it ONCE`);
   const deliveries = Math.floor(span / JUDGMENT_TTL_MS) + 1;
   assert.ok(deliveries < MAX_DELIVERIES, `${key}: ${deliveries} delivery(ies) against a cap of ${MAX_DELIVERIES}`);
@@ -91,7 +92,8 @@ test("six consecutive days of ticks never reach MAX_DELIVERIES: one key a day, e
   const tickEvery = 2 * MIN;
   const emissions = new Map<string, number[]>();
   for (let now = MIDNIGHT; now < MIDNIGHT + 6 * DAY; now += tickEvery) {
-    for (const order of orderAt(now, rows(now))) emissions.set(order.causeKey, [...(emissions.get(order.causeKey) ?? []), now]);
+    const orders = orderAt(now, rows(now));
+    for (const order of orders) emissions.set(order.causeKey, [...(emissions.get(order.causeKey) ?? []), now]);
   }
   assert.equal(emissions.size, 6, "six days, six keys: the positive control that ticks DID emit, so the bounds below are not vacuous");
   for (const [key, at] of emissions) assertOneTtlWindowPerKey(key, at);

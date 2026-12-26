@@ -7,7 +7,8 @@ import assert from "node:assert/strict";
 import { existsSync, rmSync } from "node:fs";
 import { after, test } from "node:test";
 import { testEach } from "./lib/test-each.ts";
-import { BASE, type Primary, NOBODY_CLAIMS, OPEN, QUIET, REMOVE_BY_REF, SALVAGE_REF_PREFIX, buildPrimary, committedTree, editedTree, formatAppliedReport, pruneWorktrees, salvageRefs, sha } from "./prune-worktrees/prune-worktrees-fixture.ts";
+import { BASE, NOBODY_CLAIMS, OPEN, QUIET, REMOVE_BY_REF, SALVAGE_REF_PREFIX, buildPrimary, committedTree, editedTree, formatAppliedReport, pruneWorktrees, salvageRefs, sha } from "./prune-worktrees/prune-worktrees-fixture.ts";
+import type { Primary } from "./prune-worktrees/prune-worktrees-fixture.types.ts";
 
 after(() => { rmSync(BASE, { recursive: true, force: true }); });
 

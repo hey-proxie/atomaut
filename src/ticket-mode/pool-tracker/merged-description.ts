@@ -1,14 +1,6 @@
 /** How a merged pull request is read from a code host of any contract: what it says of itself (HEY-409), and the readers of one pass over blockers. */
-import type { CodeHost, MergedDescription, MergedFindings } from "../../plugins/contracts/code-host.ts";
-
-/** Reads a merged pull request's description by its web address, or null for "could not ask". */
-export type DescriptionRead = (url: string) => Promise<MergedDescription | null>;
-
-/** Reads a merged pull request, at most once in a pass: the answer is kept, a `null` among them, and so is a refusal, which is thrown again to whoever asks next in the pass. */
-export type PassReader<T> = (url: string) => Promise<T | null>;
-
-/** A pass's readers of merged pull requests, each null when the code host has none: the findings a planner is given, and the description that says what was declared, which needs no diff. */
-export type PassReaders = Readonly<{ findings: PassReader<MergedFindings> | null; description: PassReader<MergedDescription> | null }>;
+import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
+import type { Ask, DescriptionRead, PassReader, PassReaders } from "./merged-description.types.ts";
 
 /**
  * The readers of merged pull requests for one pass.
@@ -31,7 +23,7 @@ export function descriptionReadOf(codeHost: CodeHost): DescriptionRead | null {
 
 /** `ask`, asked once for each address. */
 function oncePerUrl<T>(ask: PassReader<T>): PassReader<T> {
-  const read = new Map<string, () => Promise<T | null>>();
+  const read = new Map<string, Ask<T | null>>();
   return (url) => {
     if (!read.has(url)) read.set(url, answerOf(() => ask(url)));
     return read.get(url)!();
@@ -39,8 +31,11 @@ function oncePerUrl<T>(ask: PassReader<T>): PassReader<T> {
 }
 
 /** The answer of `ask`, asked once: what it returned, or what it threw, again on each call. */
-function answerOf<T>(ask: () => Promise<T>): () => Promise<T> {
-  const answer = ask().then((found) => ({ found }), (refusal: unknown) => ({ refusal }));
+function answerOf<T>(ask: Ask<T>): Ask<T> {
+  const attempt = ask();
+  const answer = (async () => {
+    try { return { found: await attempt }; } catch (error: unknown) { return { refusal: error }; }
+  })();
   return async () => {
     const settled = await answer;
     if ("refusal" in settled) throw settled.refusal;

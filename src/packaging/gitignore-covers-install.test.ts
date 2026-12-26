@@ -19,7 +19,8 @@ import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+import type { ScratchProjectCase } from "./gitignore-covers-install.types.ts";
 
 const TOOL_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 /** The two paths every case uses: the installed dependency a release must not carry, and the source it must. */
@@ -32,55 +33,55 @@ const GIT = ["-c", "core.excludesFile=/dev/null"];
  * A scratch project holding the repository's `.gitignore`, one installed file and one source file, under `git init`. `run` receives its path and
  * the directory is removed afterwards whatever the case does.
  */
-function withScratchProject(run: (dir: string) => void): void {
-  const dir = mkdtempSync(join(tmpdir(), "gitignore-covers-install-"));
+function withScratchProject(run: ScratchProjectCase): void {
+  const directory = mkdtempSync(join(tmpdir(), "gitignore-covers-install-"));
   try {
-    fillScratchProject(dir);
-    run(dir);
+    fillScratchProject(directory);
+    run(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
-function fillScratchProject(dir: string): void {
-  copyFileSync(join(TOOL_ROOT, ".gitignore"), join(dir, ".gitignore"));
-  mkdirSync(join(dir, "node_modules", "left-pad"), { recursive: true });
-  writeFileSync(join(dir, INSTALLED), "module.exports = () => {};\n");
-  mkdirSync(join(dir, "src"));
-  writeFileSync(join(dir, SOURCE), "export const x = 1;\n");
-  execFileSync("git", [...GIT, "init", "-q"], { cwd: dir, env: sandboxGitEnv() });
+function fillScratchProject(directory: string): void {
+  copyFileSync(join(TOOL_ROOT, ".gitignore"), join(directory, ".gitignore"));
+  mkdirSync(join(directory, "node_modules", "left-pad"), { recursive: true });
+  writeFileSync(join(directory, INSTALLED), "module.exports = () => {};\n");
+  mkdirSync(join(directory, "src"));
+  writeFileSync(join(directory, SOURCE), "export const x = 1;\n");
+  execFileSync("git", [...GIT, "init", "-q"], { cwd: directory, env: sandboxGitEnvironment() });
 }
 
 /**
  * `git check-ignore` status for `path` in the scratch project: 0 ignored, 1 not ignored. Anything else is an error, and an error is not an answer.
- * @param dir the scratch project's directory
- * @param path the path to ask about, relative to `dir`
+ * @param directory the scratch project's directory
+ * @param path the path to ask about, relative to `directory`
  */
-function ignoreStatus(dir: string, path: string): number {
-  const result = spawnSync("git", [...GIT, "check-ignore", "-q", path], { cwd: dir, env: sandboxGitEnv() });
+function ignoreStatus(directory: string, path: string): number {
+  const result = spawnSync("git", [...GIT, "check-ignore", "-q", path], { cwd: directory, env: sandboxGitEnvironment() });
   assert.ok(result.status === 0 || result.status === 1, `git check-ignore ${path} failed: ${result.stderr?.toString()}`);
   return result.status;
 }
 
 test("POSITIVE CONTROL: the repository's .gitignore ignores an installed node_modules/ file", () => {
-  withScratchProject((dir) => {
-    assert.equal(ignoreStatus(dir, INSTALLED), 0, `${INSTALLED} is not ignored by the copied .gitignore`);
+  withScratchProject((directory) => {
+    assert.equal(ignoreStatus(directory, INSTALLED), 0, `${INSTALLED} is not ignored by the copied .gitignore`);
   });
 });
 
 test("NEGATIVE CONTROL: the same .gitignore does not ignore a source file under src/", () => {
-  withScratchProject((dir) => {
-    assert.equal(ignoreStatus(dir, SOURCE), 1, `${SOURCE} is ignored by the copied .gitignore`);
+  withScratchProject((directory) => {
+    assert.equal(ignoreStatus(directory, SOURCE), 1, `${SOURCE} is ignored by the copied .gitignore`);
   });
 });
 
 test("a release-style `git add -A` in the scratch project stages the source and not node_modules/", () => {
-  withScratchProject((dir) => {
-    execFileSync("git", [...GIT, "add", "-A"], { cwd: dir, env: sandboxGitEnv() });
-    const staged = execFileSync("git", [...GIT, "ls-files"], { cwd: dir, encoding: "utf8", env: sandboxGitEnv() })
+  withScratchProject((directory) => {
+    execFileSync("git", [...GIT, "add", "-A"], { cwd: directory, env: sandboxGitEnvironment() });
+    const staged = execFileSync("git", [...GIT, "ls-files"], { cwd: directory, encoding: "utf8", env: sandboxGitEnvironment() })
       .split("\n")
       .filter(Boolean)
-      .sort();
+      .toSorted((left, right) => (left < right ? -1 : Number(left > right)));
     assert.deepEqual(staged, [".gitignore", SOURCE]);
   });
 });

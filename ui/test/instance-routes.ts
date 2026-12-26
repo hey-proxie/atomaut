@@ -1,7 +1,9 @@
 import { join } from "node:path";
 import type { BrowserContext, Page, Response, Route } from "playwright-core";
 import { locate } from "../../src/ticket-mode/ui-server/ui-build.ts";
-import { answerFor, type Request, type Stand } from "./fixtures.ts";
+import { answerFor } from "./fixtures.ts";
+import type { Request } from "./fixtures.types.ts";
+import type { Act, Asked, InstanceCallInputs, Serving } from "./instance-routes.types.ts";
 import { UI_ROOT } from "./site.ts";
 
 const DIST = join(UI_ROOT, "dist");
@@ -13,13 +15,7 @@ const RUNS = "/runs/";
  */
 export const PAGE_CSP = "default-src 'self'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:";
 
-/** What the stand-in does with an instance call: answers it, or `hold`s it, which leaves every read loading. */
-export type Serving = Readonly<{ stand?: Stand; hold?: boolean }>;
-
 const isInstanceCall = (pathname: string): boolean => pathname === "/api/connections" || /^\/(c\/[^/]+\/)?api\//.test(pathname);
-
-/** The paths of the calls a stand-in was asked, in order, and each with its method and body in `requests`. */
-export type Asked = string[] & { requests: Request[] };
 
 const ANSWER_MS = 10_000;
 
@@ -30,7 +26,7 @@ const ANSWER_MS = 10_000;
  * @param suffix the end of the call's path, such as `/api/search`
  * @param act the action that makes the call, such as a click
  */
-export async function answeredAfter(page: Page, suffix: string, act: () => Promise<void>): Promise<Response> {
+export async function answeredAfter(page: Page, suffix: string, act: Act): Promise<Response> {
   const [response] = await Promise.all([page.waitForResponse((answer) => new URL(answer.url()).pathname.endsWith(suffix), { timeout: ANSWER_MS }), act()]);
   return response;
 }
@@ -54,7 +50,7 @@ export async function serveInstance(context: BrowserContext, { stand = {}, hold 
   return asked;
 }
 
-async function answerInstanceCall(route: Route, url: URL, { asked, stand, hold }: Required<Serving> & { asked: Asked }): Promise<void> {
+async function answerInstanceCall(route: Route, url: URL, { asked, stand, hold }: InstanceCallInputs): Promise<void> {
   const path = `${url.pathname}${url.search}`;
   asked.push(path);
   const request = { method: route.request().method(), body: route.request().postData() === null ? undefined : route.request().postDataJSON() };

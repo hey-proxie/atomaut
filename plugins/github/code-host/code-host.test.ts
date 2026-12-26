@@ -1,19 +1,22 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `exec` answers from a recorded table: no GitHub CLI runs
 import { test } from "node:test";
-import assert from "node:assert/strict";
-import { fakePluginDeps } from "../../../src/plugins/fakes/deps.ts";
-import type { PluginDeps } from "../../../src/plugins/manifest.ts";
+import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
+import type { PluginDependencies } from "../../../src/plugins/manifest.ts";
 import { corePolicy } from "../../../src/plugins/policy.ts";
-import { REVIEW_PULL_FIELDS, settledGreenOf, unrequiredRedOf } from "../../../src/ticket-mode/reviewer-gate/verdict-orders.ts";
+import { REVIEW_PULL_FIELDS, isSettledGreenOf, unrequiredRedOf } from "../../../src/ticket-mode/reviewer-gate/verdict-orders.ts";
 import { createCodeHost } from "./code-host.ts";
+import type { GhAnswerer, GhReplying, HeadBotAnswer, MergeFlowOptions, RepositoryFlags, RepositoryMergeFlow } from "./code-host.types.ts";
 import { VIEW_FIELDS } from "../reviews/reviews.ts";
+import assert from "node:assert/strict";
+
+const ok = (stdout: string): GhReplying => () => ({ status: 0, stdout, stderr: "" });
 
 /**
  * Plugin deps whose scripted `exec` also answers `execAsync`, which the reads the board's sweeps make run through (A11-356).
  * @param over the deps to override, with the scripted `exec`
  */
-const fake = (over: Partial<PluginDeps> = {}) => fakePluginDeps({ ...over, ...(over.exec === undefined ? {} : { execAsync: async (file: string, args: readonly string[], options?: Parameters<PluginDeps["exec"]>[2]) => over.exec!(file, args, options) }) });
+const fake = (over: Partial<PluginDependencies> = {}) => fakePluginDependencies({ ...over, ...(over.exec === undefined ? {} : { execAsync: async (file: string, arguments_: readonly string[], options?: Parameters<PluginDependencies["exec"]>[2]) => over.exec!(file, arguments_, options) }) });
 
 const URL = "https://github.com/netboxlabs/nbl-ui-netbox/pull/806";
 const HEAD = "b".repeat(40);
@@ -36,7 +39,7 @@ const pullNode = (over: Record<string, unknown> = {}) => ({
  * @param repository.isPrivate whether the repository is private
  * @param repository.bot the repository's bot, or null
  */
-const listAnswer = (nodes: unknown[], repository: { isPrivate?: boolean; bot?: unknown } = {}) => JSON.stringify({ data: { repository: { isPrivate: false, bot: null, ...repository, pullRequests: { pageInfo: { hasNextPage: false, endCursor: null }, nodes } } } });
+const listAnswer = (nodes: unknown[], repository: RepositoryFlags = {}) => JSON.stringify({ data: { repository: { isPrivate: false, bot: null, ...repository, pullRequests: { pageInfo: { hasNextPage: false, endCursor: null }, nodes } } } });
 
 /**
  * The answer of GitHub's snapshot query for a pull request at `HEAD` with these reviews and comments.
@@ -58,8 +61,10 @@ test("a read of feedback leaves out the accounts the board is told to ignore, as
   assert.deepEqual([without?.feedbackAt, without?.authors, without?.approvedAtHead], [Date.parse(at(10)), ["alice"], false],
     "with it, only alice's is feedback, and the reviewer's approval does not approve the head");
   const approved = createCodeHost(fake({ exec: () => ({ status: 0, stdout: feedbackAnswer([review("APPROVED", 20, "a11ign-reviewer"), review("APPROVED", 25, "alice")]), stderr: "" }) }));
-  assert.equal((await approved.readPullFeedback(URL, "worker-bot", { alsoIgnore: ["alice"] }))?.approvedAtHead, true, "the ignored accounts are the caller's to name: here the reviewer approved and alice is ignored");
-  assert.equal((await approved.readPullFeedback(URL, "worker-bot", { alsoIgnore: ["a11ign-reviewer", "alice"] }))?.approvedAtHead, false);
+  const withAliceIgnored = await approved.readPullFeedback(URL, "worker-bot", { alsoIgnore: ["alice"] });
+  assert.equal(withAliceIgnored?.approvedAtHead, true, "the ignored accounts are the caller's to name: here the reviewer approved and alice is ignored");
+  const bothIgnored = await approved.readPullFeedback(URL, "worker-bot", { alsoIgnore: ["a11ign-reviewer", "alice"] });
+  assert.equal(bothIgnored?.approvedAtHead, false);
 });
 
 test("a read of a pull request's review state is judged by the policy from the pull request in the snapshot, in the shape `gh pr view` gave it", async () => {
@@ -67,7 +72,7 @@ test("a read of a pull request's review state is judged by the policy from the p
   const node = pullNode({ author: { login: "dependabot", __typename: "Bot" }, isCrossRepository: true, reviews: { nodes: [{ author: { login: "a11ign-reviewer" }, state: "APPROVED", body: "ok", commit: { oid: HEAD }, submittedAt: at(5) }] } });
   const judged: Record<string, any>[] = [];
   const policy = corePolicy(() => ({ fields: "headRefOid,reviews,author", trustOf: (pr) => { judged.push(pr); return pr.isCrossRepository === true ? "outside" : "inside"; }, settledOf: (pr) => pr.statusCheckRollup.length === 0, unrequiredRedOf: () => [] }));
-  const host = createCodeHost(fake({ policy, exec: (_file, args) => { asked.push([...args]); return { status: 0, stdout: listAnswer([node]), stderr: "" }; } }));
+  const host = createCodeHost(fake({ policy, exec: (_file, arguments_) => { asked.push([...arguments_]); return { status: 0, stdout: listAnswer([node]), stderr: "" }; } }));
   const state = await host.readReviewState(URL);
   assert.equal(asked.length, 1, "one call: the repository's snapshot");
   assert.deepEqual(asked[0].slice(0, 2), ["api", "graphql"]);
@@ -111,14 +116,18 @@ test("a host whose reviewer gate does not load refuses the read by the gate's ow
 test("a pull request GitHub does not say is null, never a reading: no head, an address that is none, and a refused gh", async () => {
   const policy = corePolicy(() => ({ fields: "headRefOid", trustOf: () => "inside", settledOf: () => true, unrequiredRedOf: () => [] }));
   const answering = (stdout: string, status = 0) => createCodeHost(fake({ policy, exec: () => ({ status, stdout, stderr: status === 0 ? "" : "gh: boom" }) }));
-  assert.equal(await answering(listAnswer([pullNode({ headRefOid: undefined })])).readReviewState(URL), null, "no head is no reading");
+  const headless = listAnswer([pullNode({ headRefOid: undefined })]);
+  assert.equal(await answering(headless).readReviewState(URL), null, "no head is no reading");
   assert.equal(await answering("{}", 1).readReviewState(URL), null);
   assert.equal(await answering("{}").readReviewState("https://linear.app/x/issue/NBF-1"), null);
-  assert.equal(await answering(listAnswer([pullNode({ state: "REOPENED" })])).readPullState(URL), null, "a state that is none of OPEN, MERGED, CLOSED is unread");
+  const reopened = listAnswer([pullNode({ state: "REOPENED" })]);
+  assert.equal(await answering(reopened).readPullState(URL), null, "a state that is none of OPEN, MERGED, CLOSED is unread");
   assert.equal(await answering("[]", 1).openPullUrlsOf("a/b"), null);
   assert.equal(await answering("not json").openPullUrlsOf("a/b"), null);
-  assert.deepEqual(await answering(listAnswer([pullNode({ number: 3, url: "https://github.com/a/b/pull/3" })])).openPullUrlsOf("a/b"), ["https://github.com/a/b/pull/3"]);
-  assert.deepEqual(await answering(listAnswer([pullNode({ number: 2311, url: "https://github.com/hey-proxie/atomaut/pull/2311" })])).openPullUrlsOf("a11ign/agent-org"), ["https://github.com/hey-proxie/atomaut/pull/2311"],
+  const numbered = listAnswer([pullNode({ number: 3, url: "https://github.com/a/b/pull/3" })]);
+  assert.deepEqual(await answering(numbered).openPullUrlsOf("a/b"), ["https://github.com/a/b/pull/3"]);
+  const transferred = listAnswer([pullNode({ number: 2311, url: "https://github.com/hey-proxie/atomaut/pull/2311" })]);
+  assert.deepEqual(await answering(transferred).openPullUrlsOf("a11ign/agent-org"), ["https://github.com/hey-proxie/atomaut/pull/2311"],
     "HEY-108: GitHub's own address for a transferred repository's pull request, not the clone's configured name");
 });
 
@@ -133,21 +142,21 @@ test("the port's operations that ticket mode does not call are honest: no change
 });
 
 /** A code host over a scripted `gh`: `answer` gets the arguments of each call and answers its stdout, or throws as `gh` fails. */
-function hostAnswering(answer: (args: readonly string[]) => string) {
+function hostAnswering(answer: GhAnswerer) {
   const asked: string[][] = [];
-  const host = createCodeHost(fake({ exec: (_file, args) => {
-    asked.push([...args]);
-    return ranAsGh(answer, args);
+  const host = createCodeHost(fake({ exec: (_file, arguments_) => {
+    asked.push([...arguments_]);
+    return ranAsGh(answer, arguments_);
   } }), { sleep: () => undefined, error: () => undefined });
   return { host, asked };
 }
 
-/** What `gh` run with `args` leaves when `answer` answers its stdout, or fails with its message as stderr. */
-function ranAsGh(answer: (args: readonly string[]) => string, args: readonly string[]) {
+/** What `gh` run with `arguments_` leaves when `answer` answers its stdout, or fails with its message as stderr. */
+function ranAsGh(answer: GhAnswerer, arguments_: readonly string[]) {
   try {
-    return { status: 0, stdout: answer(args), stderr: "" };
-  } catch (cause) {
-    return { status: 1, stdout: "", stderr: (cause as Error).message };
+    return { status: 0, stdout: answer(arguments_), stderr: "" };
+  } catch (error) {
+    return { status: 1, stdout: "", stderr: (error as Error).message };
   }
 }
 
@@ -155,27 +164,27 @@ const ARM_REF = { host: "github", id: "a11ign/agent-org#7" };
 const armedNode = (over: object = {}) => JSON.stringify({ merged: false, autoMergeRequest: null, mergeQueueEntry: null, ...over });
 
 test("armMerge arms the merge and reads the pull request back: true once it is armed", async () => {
-  const { host, asked } = hostAnswering((args) => (args[0] === "pr" ? "" : armedNode({ autoMergeRequest: { enabledAt: "2026-10-23T10:00:00Z" } })));
+  const { host, asked } = hostAnswering((arguments_) => (arguments_[0] === "pr" ? "" : armedNode({ autoMergeRequest: { enabledAt: "2026-10-23T10:00:00Z" } })));
   assert.equal(host.armMerge(ARM_REF), true);
   assert.deepEqual(asked[0], ["pr", "merge", "--auto", "--merge", "7", "--repo", "a11ign/agent-org"], "the arm is auto-merge with a merge commit, aimed at the repository the change names");
   assert.deepEqual(asked[1].slice(0, 2), ["api", "graphql"], "and the pull request is read back, because the exit of the arm is not the evidence that it took");
 });
 
 test("armMerge says false for an arm that exited well and did not take, and true for a pull request that merged or queued meanwhile", async () => {
-  const exitedWell = hostAnswering((args) => (args[0] === "pr" ? "" : armedNode()));
+  const exitedWell = hostAnswering((arguments_) => (arguments_[0] === "pr" ? "" : armedNode()));
   assert.equal(exitedWell.host.armMerge(ARM_REF), false, "an arm that took nothing is not armed (#1022)");
-  const refusedThenMerged = hostAnswering((args) => {
-    if (args[0] === "pr" && args[1] === "merge") throw new Error("GraphQL: Merge already in progress");
-    if (args[0] === "pr" && args[1] === "view") return JSON.stringify({ state: "MERGED" });
+  const refusedThenMerged = hostAnswering((arguments_) => {
+    if (arguments_[0] === "pr" && arguments_[1] === "merge") throw new Error("GraphQL: Merge already in progress");
+    if (arguments_[0] === "pr" && arguments_[1] === "view") return JSON.stringify({ state: "MERGED" });
     return armedNode({ merged: true });
   });
   assert.equal(refusedThenMerged.host.armMerge(ARM_REF), true, "a refused arm on a pull request that merged meanwhile has nothing left to arm, and reads as armed");
 });
 
 test("armMerge throws a refusal nothing explains, and an address that is no change", async () => {
-  const unexplained = hostAnswering((args) => {
-    if (args[0] === "pr" && args[1] === "merge") throw new Error("GraphQL: Pull request is not mergeable");
-    if (args[0] === "pr") return JSON.stringify({ state: "OPEN" });
+  const unexplained = hostAnswering((arguments_) => {
+    if (arguments_[0] === "pr" && arguments_[1] === "merge") throw new Error("GraphQL: Pull request is not mergeable");
+    if (arguments_[0] === "pr") return JSON.stringify({ state: "OPEN" });
     return armedNode();
   });
   assert.throws(() => unexplained.host.armMerge(ARM_REF), /not mergeable/, "open, not armed and refused is a refusal to name, not to swallow");
@@ -192,24 +201,27 @@ const agentOrgPull = (state = "OPEN") => pullNode({ number: 7, state, url: PR_UR
 
 test("readPullState reads a pull request's state as GitHub names it, and null for one it cannot read", async () => {
   const stateOf = (stdout: string, status = 0) => createCodeHost(fake({ exec: () => ({ status, stdout, stderr: status === 0 ? "" : "gh exited 1" }) })).readPullState(PR_URL);
-  assert.equal(await stateOf(listAnswer([agentOrgPull("OPEN")])), "OPEN");
-  const byNumber = (state: string) => createCodeHost(fake({ exec: (_file, args) => ({ status: 0, stdout: args.some((arg) => arg.includes("pullRequests(states: OPEN")) ? listAnswer([]) : JSON.stringify({ data: { repository: { isPrivate: false, bot: null, pullRequest: agentOrgPull(state) } } }), stderr: "" }) })).readPullState(PR_URL);
+  const openAnswer = listAnswer([agentOrgPull("OPEN")]);
+  assert.equal(await stateOf(openAnswer), "OPEN");
+  const byNumber = (state: string) => createCodeHost(fake({ exec: (_file, arguments_) => ({ status: 0, stdout: arguments_.some((argument) => argument.includes("pullRequests(states: OPEN")) ? listAnswer([]) : JSON.stringify({ data: { repository: { isPrivate: false, bot: null, pullRequest: agentOrgPull(state) } } }), stderr: "" }) })).readPullState(PR_URL);
   assert.equal(await byNumber("MERGED"), "MERGED", "a pull request that is not open is read by its number");
   assert.equal(await byNumber("CLOSED"), "CLOSED");
-  assert.equal(await stateOf(listAnswer([pullNode({ number: 7, state: undefined })])), null, "an answer with no state is unread");
+  const stateless = listAnswer([pullNode({ number: 7, state: undefined })]);
+  assert.equal(await stateOf(stateless), null, "an answer with no state is unread");
   assert.equal(await stateOf("", 1), null, "a refused read is unread");
   assert.equal(await createCodeHost(fake()).readPullState("https://example.com/not-a-pull"), null, "a url that is no pull request is unread");
 });
 
 test("A11-119: a repository's open pull request urls are listed, and an unanswered or cut-short list is no reading", async () => {
-  const listed = (answer: () => { status: number; stdout: string; stderr: string }) => createCodeHost(fake({ exec: (_file, args) => {
-    assert.deepEqual(args.slice(0, 2), ["api", "graphql"]);
-    assert.ok(args.includes("owner=a11ign") && args.includes("repo=control"));
+  const listed = (answer: GhReplying) => createCodeHost(fake({ exec: (_file, arguments_) => {
+    assert.deepEqual(arguments_.slice(0, 2), ["api", "graphql"]);
+    assert.ok(arguments_.includes("owner=a11ign") && arguments_.includes("repo=control"));
     return answer();
   } })).openPullUrlsOf("a11ign/control");
-  const ok = (stdout: string) => () => ({ status: 0, stdout, stderr: "" });
-  assert.deepEqual(await listed(ok(listAnswer([pullNode({ number: 119, url: "https://github.com/a11ign/control/pull/119" })]))), ["https://github.com/a11ign/control/pull/119"]);
-  assert.deepEqual(await listed(ok(listAnswer([]))), [], "none open is a reading");
+  const listedOne = listAnswer([pullNode({ number: 119, url: "https://github.com/a11ign/control/pull/119" })]);
+  assert.deepEqual(await listed(ok(listedOne)), ["https://github.com/a11ign/control/pull/119"]);
+  const noneOpen = listAnswer([]);
+  assert.deepEqual(await listed(ok(noneOpen)), [], "none open is a reading");
   assert.equal(await listed(() => ({ status: 1, stdout: "", stderr: "gh exited 1" })), null, "a refused gh is no reading");
   assert.equal(await listed(ok("not json")), null);
   const cut = JSON.stringify({ data: { repository: { isPrivate: false, bot: null, pullRequests: { pageInfo: { hasNextPage: true, endCursor: "next" }, nodes: [pullNode({ number: 1 })] } } } });
@@ -231,10 +243,8 @@ const baseRefRequiring = (required: string[]) => ({ rules: { nodes: required.len
  * @param answer what the query found
  * @param answer.headBot whether the pull request's head holds the merge bot
  */
-const headBotAnswer = ({ headBot }: { headBot: boolean }) => JSON.stringify({ data: { r0: { headBot: headBot ? { __typename: "Blob" } : null } } });
+const headBotAnswer = ({ headBot }: HeadBotAnswer) => JSON.stringify({ data: { r0: { headBot: headBot ? { __typename: "Blob" } : null } } });
 
-/** What the repository holds of the merge flow: whether it is `private`, whether its default branch holds the merge bot (`mergeBot`), and whether the pull request's head does (`headBot`). */
-type RepositoryMergeFlow = { private: boolean; mergeBot: boolean; headBot?: boolean };
 const PLAIN_FLOW: RepositoryMergeFlow = { private: false, mergeBot: false };
 
 /**
@@ -246,13 +256,13 @@ const PLAIN_FLOW: RepositoryMergeFlow = { private: false, mergeBot: false };
  * @param options.flow what the repository holds of the merge flow
  * @param options.hasNextPage whether the list runs past the page read
  */
-function hostWithChecks(rollup: unknown[], required: string[], { flow = PLAIN_FLOW, hasNextPage = false }: { flow?: RepositoryMergeFlow; hasNextPage?: boolean } = {}) {
+function hostWithChecks(rollup: unknown[], required: string[], { flow = PLAIN_FLOW, hasNextPage = false }: MergeFlowOptions = {}) {
   const asked: string[][] = [];
-  const policy = corePolicy(() => ({ fields: "headRefOid,reviews,author,statusCheckRollup", trustOf: () => "inside", settledOf: settledGreenOf, unrequiredRedOf }));
+  const policy = corePolicy(() => ({ fields: "headRefOid,reviews,author,statusCheckRollup", trustOf: () => "inside", settledOf: isSettledGreenOf, unrequiredRedOf }));
   const node = pullNode({ baseRef: baseRefRequiring(required), commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { pageInfo: { hasNextPage }, nodes: rollup } } } }] } });
-  const exec = (_file: string, args: readonly string[]) => {
-    asked.push([...args]);
-    if (args.some((arg) => arg.includes("refs/pull/") && arg.includes(".github/workflows/merge-bot.yml"))) return { status: 0, stdout: headBotAnswer({ headBot: flow.headBot === true }), stderr: "" };
+  const exec = (_file: string, arguments_: readonly string[]) => {
+    asked.push([...arguments_]);
+    if (arguments_.some((argument) => argument.includes("refs/pull/") && argument.includes(".github/workflows/merge-bot.yml"))) return { status: 0, stdout: headBotAnswer({ headBot: flow.headBot === true }), stderr: "" };
     return { status: 0, stdout: listAnswer([node], { isPrivate: flow.private, bot: flow.mergeBot ? { __typename: "Blob" } : null }), stderr: "" };
   };
   return { host: createCodeHost(fake({ policy, exec })), asked };
@@ -315,10 +325,10 @@ test("A11-344: the pull request that adds the merge bot is read as a merge-bot p
   const { host, asked } = hostWithChecks(rollup, [], { flow: { private: true, mergeBot: false, headBot: true } });
   const state = await host.readReviewState(URL);
   assert.deepEqual([state?.settled, state?.unrequiredRed], [true, ["capture"]], "gate is green: the reviewer starts, and capture is reported as unrequired red");
-  const headRead = asked.find((args) => args.some((arg) => arg.includes("refs/pull/806/head:.github/workflows/merge-bot.yml")));
+  const headRead = asked.find((arguments_) => arguments_.some((argument) => argument.includes("refs/pull/806/head:.github/workflows/merge-bot.yml")));
   assert.ok(headRead !== undefined, "the head is read by the pull request's own ref");
   await host.readReviewState(URL);
-  assert.equal(asked.filter((args) => args.some((arg) => arg.includes("refs/pull/"))).length, 1, "and once for the head: a head that holds the bot always does");
+  assert.equal(asked.filter((arguments_) => arguments_.some((argument) => argument.includes("refs/pull/"))).length, 1, "and once for the head: a head that holds the bot always does");
 
   const gateRed = (await hostWithChecks([lab("gate", "FAILURE"), lab("capture", "SUCCESS")], [], { flow: { private: true, mergeBot: false, headBot: true } }).host.readReviewState(URL));
   assert.deepEqual([gateRed?.settled, gateRed?.unrequiredRed], [false, undefined], "a red gate holds the start on the pull request that adds the bot too");
@@ -331,8 +341,10 @@ test("A11-344: a private repository with no merge bot on its default branch or i
   const publicHead = (await hostWithChecks(rollup, [], { flow: { private: false, mergeBot: false, headBot: true } }).host.readReviewState(URL));
   assert.deepEqual([publicHead?.settled, publicHead?.unrequiredRed], [false, undefined], "a public repository has a ruleset's way: the bot on a head changes nothing");
   const onDefault = hostWithChecks(rollup, [], { flow: { private: true, mergeBot: true, headBot: false } });
-  assert.deepEqual([(await onDefault.host.readReviewState(URL))?.settled], [true], "the bot on the default branch still covers a pull request whose head is read without it");
-  assert.equal(onDefault.asked.some((args) => args.some((arg) => arg.includes("refs/pull/"))), false, "the head is not asked where the default branch already holds the bot");
+  const onDefaultState = await onDefault.host.readReviewState(URL);
+  assert.deepEqual([onDefaultState?.settled], [true], "the bot on the default branch still covers a pull request whose head is read without it");
+  assert.equal(onDefault.asked.some((arguments_) => arguments_.some((argument) => argument.includes("refs/pull/"))), false, "the head is not asked where the default branch already holds the bot");
   const ruleset = hostWithChecks(rollup, ["capture"], { flow: { private: true, mergeBot: false, headBot: true } });
-  assert.deepEqual([(await ruleset.host.readReviewState(URL))?.settled], [false], "a ruleset's required checks win over the bot a head adds");
+  const rulesetState = await ruleset.host.readReviewState(URL);
+  assert.deepEqual([rulesetState?.settled], [false], "a ruleset's required checks win over the bot a head adds");
 });

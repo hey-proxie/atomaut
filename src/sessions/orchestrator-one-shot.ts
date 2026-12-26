@@ -3,7 +3,9 @@
  * It does not edit `ROUTED_TO`, `FLEET_LAB_PATTERNS` or `fleetOrLabAcceptance`.
  */
 import { fleetOrLabAcceptance } from "../acceptance-commands/command-classes-and-declarations.ts";
-import { isPathRow, oneShotFactory, type OneShot, type OneShotRow } from "./ceo-one-shot.ts";
+import { isPathRow, oneShotFactory } from "./ceo-one-shot.ts";
+import type { ClaimerOptions, OneShotRow, OrderLike } from "./ceo-one-shot.types.ts";
+import type { OrchestratorOneShot, RowAdmissionSeams, RowReaderWithLabels, WithOrchestratorOneShotOptions, OrchestratorOneShotFactory } from "./orchestrator-one-shot.types.ts";
 
 const orchestrator = oneShotFactory({
   tag: "orchestrator-one-shot",
@@ -45,30 +47,21 @@ export const isOneShotOrder = orchestrator.isOrder;
  * @param seams.readRow the row's labels and body, one read; THROWS when it cannot (that order then keeps the gate's session)
  * @param seams.rootFiles the tree's root files, as {@link isPathRow} takes them; a parameter so a test names its own, and the default is the project's `origin/main`
  */
-export function withOrchestratorOneShot<T extends { session: string; cause?: string; }>(orders: readonly T[], { enabled, rowOf, readRow, rootFiles }: {
-  enabled?: () => boolean;
-  rowOf?: (order: T) => OneShotRow | null;
-  readRow?: (row: number, key?: string) => { body: string; labels?: readonly string[]; };
-  rootFiles?: Set<string>;
-} = {}): readonly T[] {
+export function withOrchestratorOneShot<T extends OrderLike>(orders: readonly T[], { enabled = orchestratorOneShotEnabled, rowOf, readRow, rootFiles }: WithOrchestratorOneShotOptions<T> = {}): readonly T[] {
   return orchestrator.withOneShot(orders, {
-    enabled: enabled ?? orchestratorOneShotEnabled,
-    admits: (order) => rowAdmittedAsOneShot(order, { rowOf, readRow, rootFiles }),
+    enabled,
+    admits: (order) => isRowAdmittedAsOneShot(order, { rowOf, readRow, rootFiles }),
   });
 }
 
-function rowAdmittedAsOneShot<T>(order: T, { rowOf, readRow, rootFiles }: {
-  rowOf?: (order: T) => OneShotRow | null;
-  readRow?: (row: number, key?: string) => { body: string; labels?: readonly string[]; };
-  rootFiles?: Set<string>;
-}): boolean {
+function isRowAdmittedAsOneShot<T>(order: T, { rowOf, readRow, rootFiles }: RowAdmissionSeams<T>): boolean {
   if (rowOf === undefined || readRow === undefined) return false;
   const row = rowOf(order);
   if (row === null) return false;
-  return readRowAdmitted(row, readRow, rootFiles);
+  return isRowAdmitted(row, readRow, rootFiles);
 }
 
-function readRowAdmitted(row: OneShotRow, readRow: (row: number, key?: string) => { body: string; labels?: readonly string[]; }, rootFiles?: Set<string>): boolean {
+function isRowAdmitted(row: OneShotRow, readRow: RowReaderWithLabels, rootFiles?: Set<string>): boolean {
   try {
     const { body, labels = [] } = readRow(row.number, row.key);
     return !labels.includes("fleet-gated") && fleetOrLabAcceptance(body) === null && isPathRow(body, { rootFiles });
@@ -77,21 +70,9 @@ function readRowAdmitted(row: OneShotRow, readRow: (row: number, key?: string) =
   }
 }
 
-/** A row and the tracker it is in, as `wake.ts`'s `RowRef`: `key` is `""` for the first tracker. */
-export type { OneShotRow };
 
-/** What the spawn path asks of a one-shot run. */
-export type OrchestratorOneShot = OneShot;
 
-/**
- * @param readRow the row's body, one read; THROWS when it cannot (the order is then held: whether its Acceptance reaches the hardware is not known)
- * @param path where the records live; the host's by default, a parameter so a test hands it a temp file
- * @param write the writer of #947 (`lane-stand-in.ts`); a parameter so a test can count its calls
- */
-export const createOrchestratorOneShot: (opts: {
-  readRow: (row: number, key?: string) => { body: string; };
-  path?: string; now?: () => number; write?: Parameters<typeof orchestrator.create>[0]["write"];
-}) => OrchestratorOneShot = orchestrator.create;
+export const createOrchestratorOneShot: OrchestratorOneShotFactory = orchestrator.create;
 
 /**
  * THE CLAIMER A ONE-SHOT RUN'S SPAWN USES: `inner`'s, preceded by {@link OneShot.hold} and {@link OneShot.stand}, and followed by {@link OneShot.forget} when the claim is refused or
@@ -101,6 +82,4 @@ export const createOrchestratorOneShot: (opts: {
  * @param rowOf the row an order is about (`wake.ts`'s `rowRefOfOrder`); a parameter, so this module does not import the file that imports it
  * @param live the labels present now, which {@link OneShot.hold} reads for a run that is live
  */
-export const standInClaimer: (inner: Parameters<typeof orchestrator.claimer>[0], oneShot: OrchestratorOneShot | undefined, opts: {
-  rowOf: (order: { causeKey: string; }) => OneShotRow | null; live: readonly { label: string; }[];
-}) => ReturnType<typeof orchestrator.claimer> = orchestrator.claimer;
+export const standInClaimer: (inner: Parameters<typeof orchestrator.claimer>[0], oneShot: OrchestratorOneShot | undefined, options: ClaimerOptions) => ReturnType<typeof orchestrator.claimer> = orchestrator.claimer;

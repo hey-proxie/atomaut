@@ -2,15 +2,16 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
+import type { Calls, Options, Passes, RunPass } from "./sweep.types.ts";
 import { loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
 import { saveUpkeep } from "../tracker-upkeep/state.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { FOUND_FILE, findingHash } from "./found.ts";
 import { logAgentRequest } from "./agent-requests.ts";
 import { QUIET_MS, syncBoardFiling } from "./sweep.ts";
@@ -21,19 +22,11 @@ const T0 = Date.UTC(2026, 11, 6, 8);
 const REPOSITORY = "a11ign/agent-org";
 const WORKFLOW = ".github/workflows/dependabot-auto.yml";
 const TARGET = `${REPOSITORY}:${WORKFLOW}`;
+const TARGET_PATTERN = TARGET.replaceAll(".", String.raw`\.`);
 const PULL = "https://github.com/a11ign/a11ign/pull/5755";
 
 const workflowSignal = (target = TARGET): BoardSignal => ({ kind: "workflow-not-starting", key: null, reason: `${REPOSITORY} dependabot-auto (${WORKFLOW}, on pull_request_target): the last 3 runs ended startup_failure`, since: T0 - 30 * 60_000, act: "no board action: fix the workflow's trigger", target });
 const stalledSignal = (target: string): BoardSignal => ({ kind: "stalled", key: null, reason: `${target} has had no new event for 4 h 0 min (stall timeout 3 h)`, since: T0 - 4 * HOUR, act: "comment on the pull request", target });
-
-/** A calls log of the writes the filer made to the tracker, beside the fake's own record. */
-type Calls = { created: string[]; moved: string[]; links: string[] };
-
-/** What a test needs of a board to run its passes. */
-type Passes = Readonly<{ pass: () => Promise<void>; advance: (ms: number) => void }>;
-
-/** What a test changes of its board: the filing settings, the keys of the runs on the queue, and the tracker's source. */
-type Options = Readonly<{ filing?: Partial<{ afterHours: number; dailyCap: number }>; entries?: readonly string[]; over?: (tracker: ReturnType<typeof createFakeTracker>) => Partial<TicketSource> }>;
 
 /**
  * A pass at the time the item is first seen, then one `hours` later: the pass a detector item is filed at.
@@ -51,7 +44,7 @@ async function seenThenAfter(board: Passes, hours: number): Promise<void> {
  * @param options the filing settings, the keys of the runs on the queue, and a change to the tracker's source
  */
 function boardOf(options: Options = {}) {
-  const stateDir = tmpDir("board-filing-");
+  const stateDirectory = temporaryDirectory("board-filing-");
   const tracker = createFakeTracker([fakeTicket("A11-9", { team: "A11", title: "The run's own ticket" }), fakeTicket("A11-8", { team: "A11", title: "An open defect" })]);
   tracker.setFiling({ teams: ["A11"], labels: { A11: ["Ticket mode"] } });
   const calls: Calls = { created: [], moved: [], links: [] };
@@ -63,22 +56,22 @@ function boardOf(options: Options = {}) {
   };
   const wrapped: TicketSource = { ...source, ...(source.createTicket === undefined ? { ...recorded, createTicket: undefined } : recorded) };
   const clock = { ms: T0 };
-  const queueFile = join(stateDir, "queue.json");
+  const queueFile = join(stateDirectory, "queue.json");
   const entries = (options.entries ?? []).map((key) => ({ ticket: { key }, phase: "finished" }) as unknown as Entry);
   writeFileSync(queueFile, JSON.stringify({ entries: entries.map(({ ticket }) => ticket.key) }));
   const sets: unknown[] = [];
   const unreadable = { queue: false };
   const store = { get: () => { if (unreadable.queue) throw new Error("queue unreadable"); return { entries }; }, set: (queue: unknown) => { sets.push(queue); } };
-  const settings = { stateDir, filing: { afterHours: 6, dailyCap: 10, ...options.filing } };
+  const settings = { stateDir: stateDirectory, filing: { afterHours: 6, dailyCap: 10, ...options.filing } };
   const said: string[] = [];
-  const ctx = { source: wrapped, store, settings, now: () => clock.ms } as unknown as PoolContext;
-  const pass = (): Promise<void> => syncBoardFiling(ctx, (line) => { said.push(line); });
-  const signal = (...signals: BoardSignal[]): void => setSignals(stateDir, "stalls", signals);
+  const context = { source: wrapped, store, settings, now: () => clock.ms } as unknown as PoolContext;
+  const pass = (): Promise<void> => syncBoardFiling(context, (line) => { said.push(line); });
+  const signal = (...signals: BoardSignal[]): void => setSignals(stateDirectory, "stalls", signals);
   const found = (key: string, findings: unknown): void => {
-    mkdirSync(ticketDir(settings as never, key), { recursive: true });
-    writeFileSync(join(ticketDir(settings as never, key), FOUND_FILE), JSON.stringify(findings));
+    mkdirSync(ticketDirectory(settings as never, key), { recursive: true });
+    writeFileSync(join(ticketDirectory(settings as never, key), FOUND_FILE), JSON.stringify(findings));
   };
-  return { stateDir, tracker, calls, unreadable, advance: (ms: number): void => { clock.ms += ms; }, now: () => clock.ms, pass, signal, found, said, sets, queueFile, filed: () => calls.created, held: () => loadSignals(stateDir).filter(({ kind }) => kind === "filing-held") };
+  return { stateDir: stateDirectory, tracker, calls, unreadable, advance: (ms: number): void => { clock.ms += ms; }, now: () => clock.ms, pass, signal, found, said, sets, queueFile, filed: () => calls.created, held: () => loadSignals(stateDirectory).filter(({ kind }) => kind === "filing-held") };
 }
 
 test("A11-554: a workflow-not-starting item first seen 7 h ago with no ticket naming its target is filed once, with the label, the evidence line and a Decisions line naming the board", async () => {
@@ -90,7 +83,7 @@ test("A11-554: a workflow-not-starting item first seen 7 h ago with no ticket na
   assert.deepEqual(ticket?.labels, [{ name: "Ticket mode", group: null }]);
   assert.equal(ticket?.priority, 0, "priority none");
   assert.equal(ticket?.parent, null);
-  assert.match(ticket?.description ?? "", new RegExp(`^${REPOSITORY} dependabot-auto \\(.*startup_failure\n\nWhat acts on it: no board action: fix the workflow's trigger\n\nDetector target: workflow-not-starting ${TARGET.replace(/[.]/g, "\\.")}\n\n## Decisions \\(the board, 2026-12-06\\)\n\n\\* \\*\\*Decision:\\*\\* filed by the board from detector workflow-not-starting\n$`));
+  assert.match(ticket?.description ?? "", new RegExp(String.raw`^${REPOSITORY} dependabot-auto \(.*startup_failure\n\nWhat acts on it: no board action: fix the workflow's trigger\n\nDetector target: workflow-not-starting ${TARGET_PATTERN}\n\n## Decisions \(the board, 2026-12-06\)\n\n\* \*\*Decision:\*\* filed by the board from detector workflow-not-starting\n$`));
 });
 
 test("A11-554: an item held for less than N hours is not filed, and N is the setting's", async () => {
@@ -201,13 +194,13 @@ test("A11-554: a tracker that cannot date its closed tickets has none cover an i
 });
 
 test("A11-554: a search that fails files nothing for that item, and the next pass asks again", async () => {
-  let fails = true;
-  const board = boardOf({ over: (tracker) => ({ search: async (text, options) => { if (fails) throw new Error("Linear answered 503"); return tracker.search!(text, options); } }) });
+  let isFails = true;
+  const board = boardOf({ over: (tracker) => ({ search: async (text, options) => { if (isFails) throw new Error("Linear answered 503"); return tracker.search!(text, options); } }) });
   board.signal(workflowSignal());
   await seenThenAfter(board, 7);
   assert.deepEqual(board.filed(), []);
   assert.match(board.said.join("\n"), /could not be searched for .*nothing is filed for it this pass: Linear answered 503/);
-  fails = false;
+  isFails = false;
   await board.pass();
   assert.equal(board.filed().length, 1);
 });
@@ -301,10 +294,11 @@ test("A11-554: a finding in an escalation item's area is held and listed, never 
   assert.deepEqual(stalled.map(({ kind, lane }) => `${lane}:${kind}`), ["needs-you:filing-held", "watching:stalled"], "the held finding does not hide the run's stall, and waits on a person");
 });
 
+const ok = (title: string) => ({ title, description: "d", existing: null, escalation: null });
+
 test("A11-554: a worker's file is read strictly: a file that is no array, an entry over the limits and the fourth finding are dropped and said", async () => {
   const board = boardOf({ entries: ["A11-9", "A11-8", "A11-7"] });
   board.found("A11-9", { title: "not an array" });
-  const ok = (title: string) => ({ title, description: "d", existing: null, escalation: null });
   board.found("A11-8", [ok("one"), { ...ok("two"), title: "two\nlines" }, { ...ok("three"), escalation: "nonsense" }, ok("four"), ok("five"), ok("six")]);
   board.found("A11-7", [{ ...ok("seven"), existing: "A11-7" }, { ...ok("eight"), description: "" }]);
   await board.pass();
@@ -319,22 +313,23 @@ test("A11-554: a worker's file is read strictly: a file that is no array, an ent
 });
 
 /**
- * Run `pass` while the folder `dir` cannot be entered, and leave the folder as it was.
+ * Run `pass` while the folder `directory` cannot be entered, and leave the folder as it was.
  * @param pass the board's pass
- * @param dir the folder that is shut for the pass
+ * @param directory the folder that is shut for the pass
  */
-async function passWhileShut(pass: () => Promise<void>, dir: string): Promise<void> {
+async function passWhileShut(pass: RunPass, directory: string): Promise<void> {
   try {
-    chmodSync(dir, 0o000);
+    chmodSync(directory, 0o000);
     await pass();
   } finally {
-    chmodSync(dir, 0o755);
+    chmodSync(directory, 0o755);
   }
 }
 
+const finding = (title: string) => [{ title, description: "d", existing: null, escalation: null }];
+
 test("A11-554: a findings file that exists but cannot be read is said and not filed, and a run with no file or no folder is not said, and the next pass files it once it can be read", async () => {
   const board = boardOf({ entries: ["A11-9", "A11-8", "A11-7"] });
-  const finding = (title: string) => [{ title, description: "d", existing: null, escalation: null }];
   board.found("A11-9", finding("Unreadable"));
   board.found("A11-8", finding("Readable"));
   await passWhileShut(board.pass, join(board.stateDir, "tickets", "A11-9"));
@@ -369,9 +364,10 @@ test("A11-554: a pass never queues or moves anything: the queue is unread-only a
   assert.ok(board.tracker.ticketOf("FAKE-1")?.status === "Todo", "a filed ticket is in the default state");
 });
 
+const other = (kind: BoardSignal["kind"]): BoardSignal => ({ kind, key: "A11-9", reason: `${kind} of A11-9`, since: T0 - 9 * HOUR, act: "act" });
+
 test("A11-554: the items the board files are the detector kinds, and tracker-full, a run's kinds and held items are never filed, and a held item that no longer holds is cleared", async () => {
   const board = boardOf();
-  const other = (kind: BoardSignal["kind"]): BoardSignal => ({ kind, key: "A11-9", reason: `${kind} of A11-9`, since: T0 - 9 * HOUR, act: "act" });
   board.signal(other("approval-not-covering-head"), other("unread-pull"), other("filing-held"));
   setSignals(board.stateDir, "tracker-upkeep", [{ ...other("tracker-full"), key: null }]);
   setSignals(board.stateDir, "board-filing", [other("filing-held")]);

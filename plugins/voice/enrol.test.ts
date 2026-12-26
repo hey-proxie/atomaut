@@ -1,10 +1,10 @@
 // @ts-check
 /** Enrolment: the recording cut into lines, and the voiceprint made of the sentences among them. The embedder is a stand-in that tells two voices by their loudness. */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { ENROL_SECONDS, enrolSourceOf, enrolmentOf, framesFor, recordingOf, segmentsOf } from "./enrol.ts";
 import { SAMPLE_RATE } from "./levels.ts";
-import type { Embed } from "./voiceprint.ts";
+import type { Embed } from "./voiceprint.types.ts";
+import assert from "node:assert/strict";
 
 const OWNER = 8000;
 const OTHER = 3000;
@@ -17,7 +17,14 @@ function recording(lines: readonly (readonly [number, number])[]): Int16Array {
 
 const tone = (loudness: number, seconds: number): Int16Array => Int16Array.from({ length: Math.round(seconds * SAMPLE_RATE) }, (_, at) => (at % 2 === 0 ? loudness : -loudness));
 /** The embedding of `samples`: the owner's loudness is one voice, anything else another. */
-const embed: Embed = (samples) => (samples.reduce((most, sample) => Math.max(most, sample), 0) > 0.2 ? [1, 0] : [0, 1]);
+const embed: Embed = (samples) => (peakOf(samples) > 0.2 ? [1, 0] : [0, 1]);
+
+/** The largest sample of `samples`, or 0 when there are none. */
+function peakOf(samples: Float32Array | readonly number[]): number {
+  let most = 0;
+  for (const sample of samples) most = Math.max(most, sample);
+  return most;
+}
 
 test("the recording is cut into one utterance per line read", () => {
   assert.equal(segmentsOf(recording([[OWNER, 0.5], [OWNER, 2], [OWNER, 3]])).length, 3);
@@ -35,7 +42,8 @@ test("too few sentences are refused, saying how many were heard", () => {
 });
 
 test("a line of one second counts as a sentence, and one just under does not: five one-second lines enrol", () => {
-  const enrolment = enrolmentOf(segmentsOf(recording(Array.from({ length: 5 }, () => [OWNER, 1] as const))), embed);
+  const lines = Array.from({ length: 5 }, () => [OWNER, 1] as const);
+  const enrolment = enrolmentOf(segmentsOf(recording(lines)), embed);
   assert.equal(enrolment.sentences, 5);
 });
 
@@ -51,18 +59,24 @@ test("--helper enrols from the voice helper in the state directory, and its fram
   const asked: string[] = [];
   const recorders = {
     device: async (device: string) => { asked.push(`device ${device}`); return new Int16Array(3); },
-    helper: async function* (stateDir: string) { asked.push(`helper ${stateDir}`); for (;;) yield tone(OWNER, 1); },
+    helper: async function* (stateDirectory: string) { asked.push(`helper ${stateDirectory}`); for (;;) yield tone(OWNER, 1); },
   };
   const helped = await recordingOf({ helper: "/state" }, recorders);
   assert.equal(helped.length, ENROL_SECONDS * SAMPLE_RATE);
   assert.equal(helped[0], OWNER);
-  assert.equal((await recordingOf({ device: "default" }, recorders)).length, 3);
+  const device = await recordingOf({ device: "default" }, recorders);
+  assert.equal(device.length, 3);
   assert.deepEqual(asked, ["helper /state", "device default"]);
 });
 
+/** Ten frames of two samples each, the frame's number in both. */
+async function* countedFrames(): AsyncIterable<Int16Array> {
+  for (let sent = 0; sent < 10; sent += 1) yield Int16Array.from([sent, sent]);
+}
+
 test("the helper's frames are kept until there are enough, and then the recording is ended", async () => {
   const controller = new AbortController();
-  async function* frames() { for (let sent = 0; sent < 10; sent += 1) yield Int16Array.from([sent, sent]); }
-  assert.deepEqual([...(await framesFor(frames(), 5, controller))], [0, 0, 1, 1, 2]);
+  const kept = await framesFor(countedFrames(), 5, controller);
+  assert.deepEqual([...kept], [0, 0, 1, 1, 2]);
   assert.equal(controller.signal.aborted, true);
 });

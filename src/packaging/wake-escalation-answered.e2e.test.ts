@@ -12,7 +12,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ESCALATED } from "../wake/seat-reset.ts";
 import { MAX_DELIVERIES } from "../wake/fyi-delivery-and-limits.ts";
-import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDirectory } from "../lib/undeclared-host-fixture.ts";
+import type { DirectoryBody } from "../claims/idle-claimant-stopped.types.ts";
 
 const WAKE_ENTRY = fileURLToPath(new URL("../wake.ts", import.meta.url));
 const STUB_MODE = 0o755;
@@ -22,7 +23,7 @@ const ESCALATION_LABEL_EDIT = "issue edit 2451 --add-label answer:ceo";
 /** The date is days before the tick, so the deliveries are past every TTL. */
 const LONG_AGO = Date.UTC(2026, 8, 22, 0, 0, 0);
 const KEY = "worker-5/blocker-cleared/row-2451/2340";
-const order = (causeKey: string) => JSON.stringify({ session: "worker-5", cause: "blocker-cleared", causeKey,
+const order = () => JSON.stringify({ session: "worker-5", cause: "blocker-cleared", causeKey: KEY,
   prompt: "the blocker on this row cleared" });
 /**
  * Six deliveries twenty minutes apart: the cap, reached the way the org reaches it.
@@ -36,42 +37,42 @@ const sixDeliveries = (key: string, from = LONG_AGO) =>
  * One tick of the real entry over `ledger`, and every `gh` argument line it issued.
  * The entry runs with PATH stubs over a real ledger file, because a test that handed `escalateStuck` its memory would pass with the writer deleted.
  * Removing the label leaves the state the gate saw before it escalated, so the ledger mark is the only record that it did.
- * @param dir the temporary folder holding the ledger and the `gh` and `herdr` stubs
+ * @param directory the temporary folder holding the ledger and the `gh` and `herdr` stubs
  * @param orders the order lines piped into the entry
  */
-function tick(dir: string, orders: string[]) {
-  const ghLog = join(dir, "gh-calls");
+function tick(directory: string, orders: string[]) {
+  const ghLog = join(directory, "gh-calls");
   writeFileSync(ghLog, "");
-  writeFileSync(join(dir, "herdr"), `#!/bin/sh\nprintf '%s' '{"result":{"workspaces":[]}}'\n`);
-  writeFileSync(join(dir, "gh"), `#!/bin/sh\necho "$*" >> '${ghLog}'\n`);
-  for (const name of ["herdr", "gh"]) chmodSync(join(dir, name), STUB_MODE);
-  const ran = spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${join(dir, "wake-ledger")}`], {
+  writeFileSync(join(directory, "herdr"), `#!/bin/sh\nprintf '%s' '{"result":{"workspaces":[]}}'\n`);
+  writeFileSync(join(directory, "gh"), `#!/bin/sh\necho "$*" >> '${ghLog}'\n`);
+  for (const name of ["herdr", "gh"]) chmodSync(join(directory, name), STUB_MODE);
+  const ran = spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${join(directory, "wake-ledger")}`], {
     input: `${orders.join("\n")}\n`, encoding: "utf8",
-    env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}` } });
+    env: { ...process.env, HOME: directory, ATOMAUT_HOST: hostFileWithoutStateDirectory(), PATH: `${directory}:${process.env.PATH ?? ""}` } });
   const labels = readFileSync(ghLog, "utf8").split("\n").filter((line) => line.includes("--add-label"));
-  return { ran, labels, ledger: readFileSync(join(dir, "wake-ledger"), "utf8") };
+  return { ran, labels, ledger: readFileSync(join(directory, "wake-ledger"), "utf8") };
 }
 
-function withLedger<T>(seed: string, body: (dir: string) => T): T {
-  const dir = mkdtempSync(join(tmpdir(), "wake-escalation-"));
+function withLedger<T>(seed: string, body: DirectoryBody<T>): T {
+  const directory = mkdtempSync(join(tmpdir(), "wake-escalation-"));
   try {
-    writeFileSync(join(dir, "wake-ledger"), seed);
-    return body(dir);
+    writeFileSync(join(directory, "wake-ledger"), seed);
+    return body(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
 test("#2462 THE NEGATIVE: a key escalated on tick 1 and unchanged on tick 2 is NOT labelled again", () => {
-  withLedger(sixDeliveries(KEY), (dir) => {
-    const first = tick(dir, [order(KEY)]);
+  withLedger(sixDeliveries(KEY), (directory) => {
+    const first = tick(directory, [order()]);
     assert.deepEqual(first.labels, [ESCALATION_LABEL_EDIT], first.ran.stderr);
-    assert.match(first.ledger, new RegExp(`\\t${ESCALATED}\\t${KEY.replaceAll("/", "\\/")}\\n`),
+    assert.match(first.ledger, new RegExp(String.raw`\t${ESCALATED}\t${KEY.replaceAll("/", String.raw`\/`)}\n`),
       "the escalation is written down where the next tick reads it");
-    const second = tick(dir, [order(KEY)]);
+    const second = tick(directory, [order()]);
     assert.deepEqual(second.labels, [], `the removal was an answer, and the gate re-labelled: ${second.ran.stderr}`);
     assert.match(second.ran.stderr, /ALREADY ESCALATED #2451/, "the skip is said, not silent");
-    const third = tick(dir, [order(KEY)]);
+    const third = tick(directory, [order()]);
     assert.deepEqual(third.labels, [], "and it stays off tick after tick, not merely once");
   });
 });

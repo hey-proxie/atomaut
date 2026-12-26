@@ -20,20 +20,13 @@ import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
 import { herdrRows } from "../doctor/rows/herdr-rows.ts";
 import { report } from "../doctor/report.ts";
-import type { Check } from "../doctor/rows/check-row.ts";
-import { herdrInstallDir, installHerdr, realHerdrInstallDeps, TOOL_HERDR_VERSION, type HerdrInstallDeps } from "./herdr-install.ts";
+import type { Check } from "../doctor/rows/check-row.types.ts";
+import { herdrInstallDirectory, installHerdr, realHerdrInstallDependencies, TOOL_HERDR_VERSION } from "./herdr-install.ts";
 import { herdrVersionOf } from "./herdr-program.ts";
 import { herdrStep, whichOn } from "../onboard.ts";
 import { runProgram } from "../programs/plugin-install.ts";
-
-/** What a run says: the exit code, the text for standard output, and, for a failure, the one line for standard error. */
-export type ScratchResult = Readonly<{ code: 0 | 1 | 2; out: string; err?: string }>;
-
-/** What a test replaces: the download the install reads the manifest and the binary with (the real one reaches herdr.dev and GitHub). */
-export type ScratchSeams = Readonly<{ download?: HerdrInstallDeps["download"] }>;
-
-/** The scratch machine under `<dir>`: its home, its PATH and the program environment of a child run on it. */
-type Machine = Readonly<{ home: string; path: string; env: Readonly<{ PATH: string }> }>;
+import type { HerdrInstall, Machine, ScratchResult, ScratchSeams, StepDependencies, StepThrow } from "./herdr-scratch.types.ts";
+import type { HerdrInstallDependencies } from "./herdr-install.types.ts";
 
 const USAGE = "usage: atomaut onboard:herdr-check <dir>  (a directory that is absent or empty)";
 
@@ -48,23 +41,23 @@ const isOneDirectory = (argv: readonly string[]): boolean => argv.length === 1 &
  */
 export async function main(argv: readonly string[], seams: ScratchSeams = {}): Promise<ScratchResult> {
   if (!isOneDirectory(argv)) return { code: 2, out: "", err: USAGE };
-  const dir = resolve(argv[0]);
-  const occupied = occupiedReason(dir);
+  const directory = resolve(argv[0]);
+  const occupied = occupiedReason(directory);
   if (occupied !== null) return { code: 2, out: "", err: `onboard:herdr-check: ${occupied}` };
-  return await checkedOn(machineIn(dir), seams);
+  return await checkedOn(machineIn(directory), seams);
 }
 
-/** Why `dir` cannot be the scratch machine's directory, or null when it is absent or an empty directory without the PATH separator in its name. */
-function occupiedReason(dir: string): string | null {
-  if (dir.includes(delimiter)) return `${dir} holds the PATH separator "${delimiter}", which would split the scratch machine's PATH: name another directory`;
-  if (!existsSync(dir)) return null;
-  if (!statSync(dir).isDirectory()) return `${dir} is not a directory`;
-  return readdirSync(dir).length === 0 ? null : `${dir} is not empty: a herdr left in it would make the install a no-op, so name an absent or empty directory`;
+/** Why `directory` cannot be the scratch machine's directory, or null when it is absent or an empty directory without the PATH separator in its name. */
+function occupiedReason(directory: string): string | null {
+  if (directory.includes(delimiter)) return `${directory} holds the PATH separator "${delimiter}", which would split the scratch machine's PATH: name another directory`;
+  if (!existsSync(directory)) return null;
+  if (!statSync(directory).isDirectory()) return `${directory} is not a directory`;
+  return readdirSync(directory).length === 0 ? null : `${directory} is not empty: a herdr left in it would make the install a no-op, so name an absent or empty directory`;
 }
 
-/** The machine inside `dir`: HOME at `<dir>/machine`, and a PATH of its `bin` (which holds nothing) and `.local/bin` (where herdr's install dir is, with `HERDR_INSTALL_DIR` unset). */
-function machineIn(dir: string): Machine {
-  const home = join(dir, "machine");
+/** The machine inside `directory`: HOME at `<dir>/machine`, and a PATH of its `bin` (which holds nothing) and `.local/bin` (where herdr's install dir is, with `HERDR_INSTALL_DIR` unset). */
+function machineIn(directory: string): Machine {
+  const home = join(directory, "machine");
   const path = [join(home, "bin"), join(home, ".local", "bin")].join(delimiter);
   return { home, path, env: { PATH: path } };
 }
@@ -78,23 +71,20 @@ async function checkedOn(machine: Machine, seams: ScratchSeams): Promise<Scratch
   mkdirSync(machine.home, { recursive: true });
   const lines: string[] = [];
   const installs: string[] = [];
-  const stopped = await stoppedBy(stepDeps(machine, installOn(machine, seams, installs), lines));
+  const stopped = await stoppedBy(stepDependencies(machine, installOn(machine, seams, installs), lines));
   if (stopped !== null) return failedStep(stopped.error, lines);
   return installs.length === 0 ? { code: 1, out: lines.join("\n"), err: "onboard:herdr-check: onboard's herdr step installed nothing, so there is no install to read" } : readInstall(machine, lines);
 }
 
-/** Runs onboard's herdr step over `deps`. @returns what it threw, or null when it ended */
-async function stoppedBy(deps: StepDeps): Promise<{ error: unknown } | null> {
+/** Runs onboard's herdr step over `dependencies`. @returns what it threw, or null when it ended */
+async function stoppedBy(dependencies: StepDependencies): Promise<StepThrow | null> {
   try {
-    await herdrStep(deps, { color: false, verbose: true });
+    await herdrStep(dependencies, { color: false, verbose: true });
     return null;
   } catch (error) {
     return { error };
   }
 }
-
-/** The deps of onboard's herdr step. */
-type StepDeps = Parameters<typeof herdrStep>[0];
 
 /** Stands in for `putOnPath`, which edits shell files: the scratch install dir is on PATH from the start, so the step never gets here. */
 const putOnPathRefused = (): never => { throw new Error("putOnPath must not be reached: the scratch install dir is on PATH from the start"); };
@@ -105,7 +95,7 @@ const putOnPathRefused = (): never => { throw new Error("putOnPath must not be r
  * @param install puts the pinned herdr into the machine
  * @param lines where each line the step says is collected
  */
-function stepDeps(machine: Machine, install: StepDeps["installHerdr"], lines: string[]): StepDeps {
+function stepDependencies(machine: Machine, install: StepDependencies["installHerdr"], lines: string[]): StepDependencies {
   return {
     which: (name) => whichOn(name, machine.env), exists: existsSync, env: machine.env, home: machine.home, platform: process.platform, arch: process.arch,
     installHerdr: install, putOnPath: putOnPathRefused, out: { log: (text: string) => { lines.push(text); } },
@@ -118,11 +108,11 @@ function stepDeps(machine: Machine, install: StepDeps["installHerdr"], lines: st
  * @param seams what a test replaces
  * @param installs the paths the install placed, each added as it is placed
  */
-function installOn(machine: Machine, seams: ScratchSeams, installs: string[]): () => Promise<{ path: string; version: string }> {
-  const real = realHerdrInstallDeps({ home: machine.home, env: machine.env, platform: process.platform, arch: process.arch });
-  const deps: HerdrInstallDeps = { ...real, download: seams.download ?? real.download, versionOf: (path) => versionOn(machine, path) };
+function installOn(machine: Machine, seams: ScratchSeams, installs: string[]): HerdrInstall {
+  const real = realHerdrInstallDependencies({ home: machine.home, env: machine.env, platform: process.platform, arch: process.arch });
+  const dependencies: HerdrInstallDependencies = { ...real, download: seams.download ?? real.download, versionOf: (path) => versionOn(machine, path) };
   return async () => {
-    const placed = await installHerdr(deps);
+    const placed = await installHerdr(dependencies);
     installs.push(placed.path);
     return placed;
   };
@@ -148,7 +138,7 @@ function versionOn(machine: Machine, path: string): string | null {
  * @param lines what the step said before it stopped
  */
 function failedStep(error: unknown, lines: readonly string[]): ScratchResult {
-  return { code: 1, out: lines.join("\n"), err: `onboard:herdr-check: ${error instanceof Error ? error.message : String(error)}` };
+  return { code: 1, out: lines.join("\n"), err: `onboard:herdr-check: ${Error.isError(error) ? error.message : String(error)}` };
 }
 
 /**
@@ -157,7 +147,7 @@ function failedStep(error: unknown, lines: readonly string[]): ScratchResult {
  * @param lines what onboard's step said
  */
 function readInstall(machine: Machine, lines: readonly string[]): ScratchResult {
-  const binary = join(herdrInstallDir(machine.env, machine.home), "herdr");
+  const binary = join(herdrInstallDirectory(machine.env, machine.home), "herdr");
   const ran = versionOn(machine, binary);
   const printed = (ran ?? "").trim();
   const rows = herdrRows({ which: (name) => whichOn(name, machine.env), herdrVersion: () => ran, platform: process.platform, arch: process.arch, env: machine.env });

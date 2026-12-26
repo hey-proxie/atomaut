@@ -1,19 +1,21 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: declaredGhAccount -- every code host here is a fake injected through the pool context; no case asks which GitHub account the host declares
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
-import type { PullFeedback, ReviewState } from "../../plugins/contracts/code-host.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
+import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import { saveUpkeep } from "../tracker-upkeep/state.ts";
 import { EMPTY_LEDGER, saveLedger, withFiled } from "../board-filing/ledger.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
-import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { handOffLine } from "./hand-off.ts";
 import { HAND_OFF_FILE, loadHandOffs } from "./hand-off-ledger.ts";
 import { syncTicketlessPulls } from "./sweep.ts";
+import type { World, TestBoard, TrackerSearchHit, SignalCard, OwnLoginHost } from "./hand-off-sweep.types.ts";
+import assert from "node:assert/strict";
 
 const MIN = 60_000;
 const NOW = 1_764_950_000_000;
@@ -23,27 +25,21 @@ const HEAD = "abcdef1234567890";
 const NEXT_HEAD = "fedcba0987654321";
 const REVIEWER = "a11ign-reviewer[bot]";
 
-/** The pull request at `head`, with `over` for what differs (by default changes requested 21 minutes ago) and `view` for what GitHub says of it besides. */
-const stateOf = (over: Partial<ReviewState> = {}, view: ReviewState["view"] = {}): ReviewState => ({
+/**
+ * The pull request at `head`, with `over` for what differs (by default changes requested 21 minutes ago) and `view` for what GitHub says of it besides.
+ * @param over what differs from the default state
+ * @param over.view what GitHub says of the pull request besides, merged into the view
+ */
+const stateOf = ({ view = {}, ...over }: Partial<ReviewState> = {}): ReviewState => ({
   head: HEAD, trust: "inside", settled: true,
   reviews: [{ author: REVIEWER, state: "CHANGES_REQUESTED", commit: HEAD, at: NOW - 21 * MIN }],
   view: { title: "feat: sweep", headRefName: "feat/sweep", baseRefName: "main", reviews: [{ body: "Missing tests.", commit: { oid: HEAD }, submittedAt: new Date(NOW - 21 * MIN).toISOString() }], ...view },
   ...over,
 });
 
-const approved = (ago: number, head = HEAD): ReviewState => stateOf({ head, reviews: [{ author: "dana", state: "APPROVED", commit: head, at: NOW - ago }] });
+const approved = (ago: number): ReviewState => stateOf({ head: HEAD, reviews: [{ author: "dana", state: "APPROVED", commit: HEAD, at: NOW - ago }] });
 const feedbackOf = (over: Partial<Record<string, unknown>> = {}): PullFeedback => ({ head: HEAD, failing: [], failedAt: null, conflicting: false, approvedAtHead: false, base: "main", ...over }) as unknown as PullFeedback;
-const CONFLICT = feedbackOf({ conflicting: true, approvedAtHead: true });
-
-type Refusals = { create: string | null; queue: string | null; queueThrows: boolean; search: "none" | "fails" | "finds"; found: string | null };
-
-/** The board's world: what GitHub says of the pull request, what the tracker and the queue do, and what they were asked. */
-type World = Refusals & {
-  states: Record<string, ReviewState>; feedback: Record<string, PullFeedback>; entries: Entry[]; now: number; hasCreate: boolean; hasQueue: boolean; dailyCap: number; holds: Queue["repoHolds"];
-  filed: { title: string; description: string }[]; queued: { keys: readonly string[]; after: unknown }[]; searched: string[];
-};
-
-const world = (over: Partial<World> = {}): World => ({
+const CONFLICT = feedbackOf({ conflicting: true, approvedAtHead: true });const world = (over: Partial<World> = {}): World => ({
   states: { [PULL]: stateOf() }, feedback: { [PULL]: feedbackOf() }, entries: [], now: NOW, hasCreate: true, hasQueue: true, dailyCap: 10, holds: undefined,
   create: null, queue: null, queueThrows: false, search: "none", found: null, filed: [], queued: [], searched: [], ...over,
 });
@@ -59,10 +55,10 @@ async function assertNothingFiled(name: string, over: Partial<World>): Promise<v
 
 /** A sweep of the world `over` raises the card, whose act matches `act`; `name` says which case it is. */
 async function assertCard(name: string, over: Partial<World>, act: RegExp): Promise<void> {
-  const { ctx, stateDir } = boardOf(world(over));
+  const { ctx, stateDir: stateDirectory } = boardOf(world(over));
   await sync(ctx);
-  assert.match(cardOf(stateDir).act, act, name);
-  assert.match(cardOf(stateDir).reason, /^a11ign\/a11ign #5782 \(no ticket holds it\): changes requested by /, name);
+  assert.match(cardOf(stateDirectory).act, act, name);
+  assert.match(cardOf(stateDirectory).reason, /^a11ign\/a11ign #5782 \(no ticket holds it\): changes requested by /, name);
 }
 
 /** Four sweeps of the world `over`, the last three after the case is due, file and queue exactly one ticket. */
@@ -75,11 +71,11 @@ async function assertOneTicket(over: Partial<World>): Promise<void> {
   assert.deepEqual([scene.filed.length, scene.queued.length], [1, 1]);
 }
 
-/** A board over `scene`; `stateDir` is its own. A second board over the same `stateDir` is a restart. */
-function boardOf(scene: World, stateDir = tmpDir("hand-off-sweep-")): { ctx: PoolContext; stateDir: string } {
+/** A board over `scene`; `stateDirectory` is its own. A second board over the same `stateDirectory` is a restart. */
+function boardOf(scene: World, stateDirectory = temporaryDirectory("hand-off-sweep-")): TestBoard {
   const source = {
     ...(scene.hasCreate ? {
-      createTicket: async (ticket: { title: string; description: string }) => {
+      createTicket: async (ticket: TrackerSearchHit) => {
         if (scene.create !== null) throw new Error(scene.create);
         scene.filed.push(ticket);
         const key = `HEY-${900 + scene.filed.length}`;
@@ -94,7 +90,7 @@ function boardOf(scene: World, stateDir = tmpDir("hand-off-sweep-")): { ctx: Poo
       },
     }),
   };
-  const deps = {
+  const dependencies = {
     runChoice: () => ({ model: "sonnet", effort: "high" }),
     queueWritten: async (keys: readonly string[], after: unknown) => {
       scene.queued.push({ keys, after });
@@ -110,20 +106,20 @@ function boardOf(scene: World, stateDir = tmpDir("hand-off-sweep-")): { ctx: Poo
     readReviewState: async (url: string) => scene.states[url] ?? null,
     readPullFeedback: async (url: string) => scene.feedback[url] ?? null,
   };
-  const ctx = {
-    settings: { stateDir, filing: { dailyCap: scene.dailyCap } }, source, deps: { ...deps, ...(scene.hasQueue ? {} : { queueWritten: undefined }) }, codeHost,
+  const context = {
+    settings: { stateDir: stateDirectory, filing: { dailyCap: scene.dailyCap } }, source, deps: { ...dependencies, ...(scene.hasQueue ? {} : { queueWritten: undefined }) }, codeHost,
     get reviewer() { return {}; }, store: { get: () => ({ entries: scene.entries, repoHolds: scene.holds }) }, now: () => scene.now,
   } as unknown as PoolContext;
-  return { ctx, stateDir };
+  return { ctx: context, stateDir: stateDirectory };
 }
 
-const sync = (ctx: PoolContext): Promise<void> => syncTicketlessPulls(ctx, async () => [REPOSITORY]);
-const kinds = (stateDir: string): string[] => loadSignals(stateDir).map(({ kind }) => kind);
-const cardOf = (stateDir: string): { reason: string; act: string } => loadSignals(stateDir).find(({ kind }) => kind === "ticketless-pull")!;
+const sync = (context: PoolContext): Promise<void> => syncTicketlessPulls(context, async () => [REPOSITORY]);
+const kinds = (stateDirectory: string): string[] => loadSignals(stateDirectory).map(({ kind }) => kind);
+const cardOf = (stateDirectory: string): SignalCard => loadSignals(stateDirectory).find(({ kind }) => kind === "ticketless-pull")!;
 
 test("HEY-157: a ticketless pull request with changes requested for 21 minutes gets one ticket that names it, quotes the review and gives 45 minutes, queued unplanned on the saved choice, and no card", async () => {
   const scene = world();
-  const { ctx, stateDir } = boardOf(scene);
+  const { ctx, stateDir: stateDirectory } = boardOf(scene);
   await sync(ctx);
   assert.equal(scene.filed.length, 1);
   assert.equal(scene.filed[0]!.title, "fix(a11ign): answer the changes requested on a11ign/a11ign #5782");
@@ -131,13 +127,13 @@ test("HEY-157: a ticketless pull request with changes requested for 21 minutes g
   assert.match(scene.filed[0]!.description, /## Time budget\n\n45 minutes\./);
   assert.match(scene.filed[0]!.description, /Ticketless hand-off: https:\/\/github\.com\/a11ign\/a11ign\/pull\/5782@abcdef1234567890/);
   assert.deepEqual(scene.queued, [{ keys: ["HEY-901"], after: { model: "sonnet", effort: "high", plan: false } }]);
-  assert.deepEqual(kinds(stateDir), [], "no card while the hand-off stands");
-  assert.equal(loadHandOffs(stateDir)[`${PULL}@${HEAD}`]?.queued, true);
+  assert.deepEqual(kinds(stateDirectory), [], "no card while the hand-off stands");
+  assert.equal(loadHandOffs(stateDirectory)[`${PULL}@${HEAD}`]?.queued, true);
 });
 
 test("HEY-157: an approved pull request that conflicts at its head gets one ticket that names the base and the approver, and neither a ticketless-pull nor a stalled card", async () => {
   const scene = world({ states: { [PULL]: approved(60 * MIN) }, feedback: { [PULL]: CONFLICT } });
-  const { ctx, stateDir } = boardOf(scene);
+  const { ctx, stateDir: stateDirectory } = boardOf(scene);
   await sync(ctx);
   assert.equal(scene.filed.length, 0, "a conflict is due 20 minutes after the board first saw it");
   scene.now += 21 * MIN;
@@ -146,7 +142,7 @@ test("HEY-157: an approved pull request that conflicts at its head gets one tick
   assert.equal(scene.filed[0]!.title, "fix(a11ign): resolve the merge conflict on a11ign/a11ign #5782");
   assert.match(scene.filed[0]!.description, /Approved by dana at abcdef1, and it conflicts with `main`/);
   assert.equal(scene.queued.length, 1);
-  assert.deepEqual(kinds(stateDir), []);
+  assert.deepEqual(kinds(stateDirectory), []);
 });
 
 test("HEY-157: nothing is filed at 19 minutes, for an outside author, a draft, a pull request a run holds, a red-only one, or an approved one with no conflict", async () => {
@@ -154,7 +150,7 @@ test("HEY-157: nothing is filed at 19 minutes, for an outside author, a draft, a
   const cases: [string, Partial<World>][] = [
     ["19 minutes", { states: { [PULL]: stateOf({ reviews: [{ author: REVIEWER, state: "CHANGES_REQUESTED", commit: HEAD, at: NOW - 19 * MIN }] }) } }],
     ["an outside author", { states: { [PULL]: stateOf({ trust: "outside" }) } }],
-    ["a draft", { states: { [PULL]: stateOf({}, { isDraft: true }) } }],
+    ["a draft", { states: { [PULL]: stateOf({ view: { isDraft: true } }) } }],
     ["a pull request a run holds", { states: { [held]: stateOf() }, feedback: { [held]: feedbackOf() }, entries: [{ ticket: { key: "A11-9" }, phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: "a11ign", url: held }] } } as unknown as Entry] }],
     ["a red-only pull request", { states: { [PULL]: stateOf({ reviews: [] }) }, feedback: { [PULL]: feedbackOf({ failing: ["gate"], failedAt: NOW - 30 * MIN }) } }],
     ["approved with no conflict", { states: { [PULL]: approved(60 * MIN) }, feedback: { [PULL]: feedbackOf({ approvedAtHead: true }) } }],
@@ -176,50 +172,50 @@ test("HEY-157: when the board cannot file or queue, the card is raised with the 
 
 test("HEY-157: a tracker that is near its issue limit holds the hand-off and raises the card; a conflict card names the conflict", async () => {
   const scene = world({ states: { [PULL]: approved(60 * MIN) }, feedback: { [PULL]: CONFLICT }, hasCreate: false });
-  const { ctx, stateDir } = boardOf(scene);
+  const { ctx, stateDir: stateDirectory } = boardOf(scene);
   await sync(ctx);
-  assert.deepEqual(kinds(stateDir), [], "not due until 20 minutes after the first sighting");
+  assert.deepEqual(kinds(stateDirectory), [], "not due until 20 minutes after the first sighting");
   scene.now += 21 * MIN;
-  saveUpkeep(stateDir, { countedAt: NOW, active: 240, limit: 250, archivedAt: null });
+  saveUpkeep(stateDirectory, { countedAt: NOW, active: 240, limit: 250, archivedAt: null });
   scene.hasCreate = true;
-  const { ctx: later } = boardOf(scene, stateDir);
+  const { ctx: later } = boardOf(scene, stateDirectory);
   await sync(later);
-  assert.match(cardOf(stateDir).act, /^the board could not file a ticket for it: the tracker is near or at its issue limit: /);
-  assert.match(cardOf(stateDir).reason, /conflicts with main at abcdef1, approved$/);
+  assert.match(cardOf(stateDirectory).act, /^the board could not file a ticket for it: the tracker is near or at its issue limit: /);
+  assert.match(cardOf(stateDirectory).reason, /conflicts with main at abcdef1, approved$/);
   assert.equal(scene.filed.length, 0);
 });
 
 test("HEY-157: the daily cap counts the tickets the board filed today and the hand-offs together", async () => {
   const scene = world({ dailyCap: 1 });
-  const { ctx, stateDir } = boardOf(scene);
-  saveLedger(stateDir, withFiled(EMPTY_LEDGER, "stalled:x", { key: "A11-1", now: NOW, counted: true }));
+  const { ctx, stateDir: stateDirectory } = boardOf(scene);
+  saveLedger(stateDirectory, withFiled(EMPTY_LEDGER, "stalled:x", { key: "A11-1", now: NOW, counted: true }));
   await sync(ctx);
   assert.equal(scene.filed.length, 0);
-  assert.match(cardOf(stateDir).act, /held by the daily cap of 1 agent-filed tickets/);
+  assert.match(cardOf(stateDirectory).act, /held by the daily cap of 1 agent-filed tickets/);
 });
 
 test("HEY-157: after a queue refusal the next sweep queues the same key and files nothing", async () => {
   const scene = world({ queue: "the queue is paused" });
-  const { ctx, stateDir } = boardOf(scene);
+  const { ctx, stateDir: stateDirectory } = boardOf(scene);
   await sync(ctx);
   assert.equal(scene.filed.length, 1);
-  assert.match(cardOf(stateDir).act, /filed HEY-901 but could not queue it/);
+  assert.match(cardOf(stateDirectory).act, /filed HEY-901 but could not queue it/);
   scene.queue = null;
   await sync(ctx);
   assert.equal(scene.filed.length, 1, "no second ticket");
   assert.deepEqual(scene.queued.map(({ keys }) => keys), [["HEY-901"], ["HEY-901"]]);
-  assert.deepEqual(kinds(stateDir), []);
+  assert.deepEqual(kinds(stateDirectory), []);
 });
 
 test("HEY-157: after a refusal to file the board tries again only after 30 minutes", async () => {
   const scene = world({ create: "HTTP 502" });
-  const { ctx, stateDir } = boardOf(scene);
+  const { ctx, stateDir: stateDirectory } = boardOf(scene);
   await sync(ctx);
   scene.now += 10 * MIN;
   scene.create = null;
   await sync(ctx);
   assert.equal(scene.filed.length, 0, "held off, and the card stays");
-  assert.match(cardOf(stateDir).act, /HTTP 502/);
+  assert.match(cardOf(stateDirectory).act, /HTTP 502/);
   scene.now += 21 * MIN;
   await sync(ctx);
   assert.equal(scene.filed.length, 1);
@@ -232,13 +228,13 @@ test("HEY-157: three sweeps at one head file exactly one ticket for each case", 
 
 test("HEY-157: a ledger file removed between sweeps, with the tracker search finding the hand-off line, files none and queues the found key", async () => {
   const scene = world({ search: "finds", found: "HEY-777" });
-  const { ctx, stateDir } = boardOf(scene);
+  const { ctx, stateDir: stateDirectory } = boardOf(scene);
   await sync(ctx);
   assert.equal(scene.filed.length, 0, "the search found the ticket from the first sweep");
   assert.deepEqual(scene.searched, [handOffLine(PULL, HEAD)]);
   assert.deepEqual(scene.queued.map(({ keys }) => keys), [["HEY-777"]]);
   scene.entries.length = 0;
-  unlinkSync(join(stateDir, HAND_OFF_FILE));
+  unlinkSync(join(stateDirectory, HAND_OFF_FILE));
   await sync(ctx);
   assert.equal(scene.filed.length, 0);
   assert.deepEqual(scene.queued.map(({ keys }) => keys), [["HEY-777"], ["HEY-777"]]);
@@ -246,9 +242,9 @@ test("HEY-157: a ledger file removed between sweeps, with the tracker search fin
 
 test("HEY-157: a search that fails files nothing, raises no card and asks again at the next sweep", async () => {
   const scene = world({ search: "fails" });
-  const { ctx, stateDir } = boardOf(scene);
+  const { ctx, stateDir: stateDirectory } = boardOf(scene);
   await sync(ctx);
-  assert.deepEqual([scene.filed.length, kinds(stateDir)], [0, []]);
+  assert.deepEqual([scene.filed.length, kinds(stateDirectory)], [0, []]);
   scene.search = "none";
   await sync(ctx);
   assert.equal(scene.filed.length, 1);
@@ -256,13 +252,13 @@ test("HEY-157: a search that fails files nothing, raises no card and asks again 
 
 test("HEY-157: a new head while the ticket is on the queue files none; after the ticket left the queue, a case that holds at the new head files one more", async () => {
   const scene = world();
-  const { ctx, stateDir } = boardOf(scene);
+  const { ctx, stateDir: stateDirectory } = boardOf(scene);
   await sync(ctx);
   assert.equal(scene.filed.length, 1);
-  scene.states[PULL] = stateOf({ head: NEXT_HEAD, reviews: [{ author: REVIEWER, state: "CHANGES_REQUESTED", commit: NEXT_HEAD, at: NOW - 21 * MIN }] }, { reviews: [] });
+  scene.states[PULL] = stateOf({ head: NEXT_HEAD, reviews: [{ author: REVIEWER, state: "CHANGES_REQUESTED", commit: NEXT_HEAD, at: NOW - 21 * MIN }], view: { reviews: [] } });
   scene.feedback[PULL] = feedbackOf({ head: NEXT_HEAD });
   await sync(ctx);
-  assert.deepEqual([scene.filed.length, kinds(stateDir)], [1, []], "the run already works on the branch");
+  assert.deepEqual([scene.filed.length, kinds(stateDirectory)], [1, []], "the run already works on the branch");
   scene.entries.length = 0;
   await sync(ctx);
   assert.equal(scene.filed.length, 2);
@@ -271,50 +267,50 @@ test("HEY-157: a new head while the ticket is on the queue files none; after the
 
 test("HEY-157: once the run finished without naming the pull request, the card names the ticket and nothing is filed again at that head; a ready-pr that names it holds it", async () => {
   const scene = world();
-  const { ctx, stateDir } = boardOf(scene);
+  const { ctx, stateDir: stateDirectory } = boardOf(scene);
   await sync(ctx);
   scene.entries[0] = { ticket: { key: "HEY-901" }, phase: "finished", outcome: { kind: "checked", reason: "nothing" } } as unknown as Entry;
   await sync(ctx);
   assert.equal(scene.filed.length, 1);
-  assert.match(cardOf(stateDir).act, /^the board handed it to HEY-901 at this head, and that run is over without a change: /);
+  assert.match(cardOf(stateDirectory).act, /^the board handed it to HEY-901 at this head, and that run is over without a change: /);
   scene.entries[0] = { ticket: { key: "HEY-901" }, phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: "a11ign", url: PULL }] } } as unknown as Entry;
   await sync(ctx);
-  assert.deepEqual(kinds(stateDir), [], "a ticket's own pull request has no card here");
+  assert.deepEqual(kinds(stateDirectory), [], "a ticket's own pull request has no card here");
 });
 
 test("HEY-157: a ledger that cannot be read hands off nothing and the card is raised as before", async () => {
   const scene = world();
-  const { ctx, stateDir } = boardOf(scene);
-  writeFileSync(join(stateDir, HAND_OFF_FILE), "{ not json");
+  const { ctx, stateDir: stateDirectory } = boardOf(scene);
+  writeFileSync(join(stateDirectory, HAND_OFF_FILE), "{ not json");
   await sync(ctx);
-  assert.deepEqual([scene.filed.length, kinds(stateDir)], [0, ["ticketless-pull"]]);
-  assert.match(cardOf(stateDir).act, /^no board action: /);
-  assert.equal(readFileSync(join(stateDir, HAND_OFF_FILE), "utf8"), "{ not json", "the file is left as it was");
-  assert.equal(existsSync(join(stateDir, `${HAND_OFF_FILE}.next`)), false);
+  assert.deepEqual([scene.filed.length, kinds(stateDirectory)], [0, ["ticketless-pull"]]);
+  assert.match(cardOf(stateDirectory).act, /^no board action: /);
+  assert.equal(readFileSync(join(stateDirectory, HAND_OFF_FILE), "utf8"), "{ not json", "the file is left as it was");
+  assert.equal(existsSync(join(stateDirectory, `${HAND_OFF_FILE}.next`)), false);
 });
 
 test("HEY-157: a refusal to file is kept while a pull request cannot be read, so the board does not retry at once", async () => {
   const scene = world({ create: "HTTP 502" });
-  const { ctx, stateDir } = boardOf(scene);
+  const { ctx, stateDir: stateDirectory } = boardOf(scene);
   await sync(ctx);
-  const refused = loadHandOffs(stateDir)[`${PULL}@${HEAD}`];
+  const refused = loadHandOffs(stateDirectory)[`${PULL}@${HEAD}`];
   assert.equal(refused?.refused, "the tracker did not file the ticket: HTTP 502");
   const unread = { ...scene, states: { [PULL]: null } as unknown as World["states"] };
-  const { ctx: blind } = boardOf(unread, stateDir);
+  const { ctx: blind } = boardOf(unread, stateDirectory);
   await sync(blind);
-  assert.deepEqual(loadHandOffs(stateDir)[`${PULL}@${HEAD}`], refused, "the entry and its time to retry survive a sweep that could not read the pull request");
+  assert.deepEqual(loadHandOffs(stateDirectory)[`${PULL}@${HEAD}`], refused, "the entry and its time to retry survive a sweep that could not read the pull request");
 });
 
 test("HEY-157: a sweep that never ends does not hold back the next one for good", async () => {
   const scene = world();
-  const { ctx, stateDir } = boardOf(scene);
+  const { ctx, stateDir: stateDirectory } = boardOf(scene);
   const hung = new Promise<null>(() => undefined);
-  const codeHost = (ctx as unknown as { codeHost: { readOwnLogin: () => Promise<unknown> } }).codeHost;
+  const codeHost = (ctx as unknown as OwnLoginHost).codeHost;
   const readOwnLogin = codeHost.readOwnLogin;
   codeHost.readOwnLogin = () => hung as Promise<unknown>;
   void sync(ctx);
   await sync(ctx);
-  assert.deepEqual(kinds(stateDir), [], "the second sweep is skipped while the first runs");
+  assert.deepEqual(kinds(stateDirectory), [], "the second sweep is skipped while the first runs");
   scene.now += 16 * MIN;
   codeHost.readOwnLogin = readOwnLogin;
   await sync(ctx);
@@ -323,10 +319,10 @@ test("HEY-157: a sweep that never ends does not hold back the next one for good"
 
 test("HEY-217: a pull request in a repository held for a transfer is not handed off here: nothing is filed or queued, and its ticketless-pull card stays", async () => {
   const scene = world({ holds: { a11ign: { kind: "transfer", reason: "moved", since: NOW, configured: REPOSITORY, movedTo: "hey-proxie/atomaut" } } });
-  const { ctx, stateDir } = boardOf(scene);
+  const { ctx, stateDir: stateDirectory } = boardOf(scene);
   await sync(ctx);
   await sync(ctx);
-  assert.deepEqual([scene.filed.length, scene.queued.length, kinds(stateDir)], [0, 0, ["ticketless-pull"]]);
+  assert.deepEqual([scene.filed.length, scene.queued.length, kinds(stateDirectory)], [0, 0, ["ticketless-pull"]]);
 });
 
 test("HEY-217: a push hold on the repository does not stop the hand-off", async () => {
@@ -338,11 +334,11 @@ test("HEY-217: a push hold on the repository does not stop the hand-off", async 
 
 test("HEY-217: a hand-off already begun for a pull request carries on when its repository becomes held for a transfer", async () => {
   const scene = world({ queue: "A11-9 is taken" });
-  const { ctx, stateDir } = boardOf(scene);
+  const { ctx, stateDir: stateDirectory } = boardOf(scene);
   await sync(ctx);
   const attempts = scene.queued.length;
   scene.queue = null;
   scene.holds = { a11ign: { kind: "transfer", reason: "moved", since: NOW, configured: REPOSITORY, movedTo: "hey-proxie/atomaut" } };
-  await sync(boardOf(scene, stateDir).ctx);
+  await sync(boardOf(scene, stateDirectory).ctx);
   assert.deepEqual([scene.queued.length, scene.entries.length], [attempts + 1, 1]);
 });

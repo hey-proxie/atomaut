@@ -1,39 +1,40 @@
 /**
  * The findings for an installed unit whose program, or the node it starts, is not there: each state of the installed copy has its own wording, because the remedy for each is not the same.
  */
-import type { UnitReadDeps } from "./unit-install-types.ts";
+import type { UnitReadDependencies } from "./unit-install-types.types.ts";
 import { installedOrgUnits, installedUnitTexts, workingDirectoryOf } from "./unit-host-variable.ts";
 import { readdirSync, readFileSync, existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { homeHostConfig } from "../host/host-config.ts";
-import { INSTALLED_DIR, execCommands, packageScripts, programCandidates, shippedUnitText, textOf, type ShippedDeps, unitPrefix } from "./shipped-unit-texts-and-declarations.ts";
-import { runnable, unitNodePaths } from "./unit-node.ts";
+import { INSTALLED_DIR, execCommands, packageScripts, programCandidates, shippedUnitText, textOf, unitPrefix } from "./shipped-unit-texts-and-declarations.ts";
+import { isRunnable, unitNodePaths } from "./unit-node.ts";
 import { unitNodeBinaries } from "../host/node-strips-types.ts";
 import { type Finding, type InstalledCopyState } from "./host-drift-findings-and-notes.ts";
+import type { MissingForUnitSeams, MissingProgramDetail, MissingProgramFact, MissingProgramUnitsSeams, ProgramSeams } from "./missing-program-findings.types.ts";
 
 /**
  * Where `ExecStart` resolved, said the same way in all three sentences.
  * @param path the program the unit's `ExecStart` names
- * @param dir the `WorkingDirectory` the program is resolved against
+ * @param directory the `WorkingDirectory` the program is resolved against
  */
-const resolvedAgainst = (path: string, dir: string) =>
+const resolvedAgainst = (path: string, directory: string) =>
   `the program it starts is not there: ${path}. \`ExecStart\` is resolved against this unit's own `
-  + `\`WorkingDirectory=${dir}\``;
+  + `\`WorkingDirectory=${directory}\``;
 
-const MISSING_PROGRAM_DETAIL: Record<InstalledCopyState, (path: string, dir: string) => string> = {
-  current: (path, dir) => `the unit is installed and matches the repository, and `
-    + `${resolvedAgainst(path, dir)}, which is `
+const MISSING_PROGRAM_DETAIL: Record<InstalledCopyState, MissingProgramDetail> = {
+  current: (path, directory) => `the unit is installed and matches the repository, and `
+    + `${resolvedAgainst(path, directory)}, which is `
     + "a different tree from the one it was installed from -- so the unit text can be perfectly current "
     + "while the file it names is absent, renamed, or simply older than the merge. THE SHARED REMEDY "
     + "DOES NOT FIX THIS: re-installing copies the same correct unit again. Bring that checkout up to "
     + "date, or correct the path, and this clears.",
-  stale: (path, dir) => `${capitalised(resolvedAgainst(path, dir))}. This is read off the INSTALLED `
+  stale: (path, directory) => `${capitalised(resolvedAgainst(path, directory))}. This is read off the INSTALLED `
     + "text, which is what the service manager will run -- and that text ALSO differs from the "
     + "repository's, reported separately as STALE. So unlike a current unit, this one MAY be fixed by "
     + "the shared remedy: re-installing replaces this text with the repository's, which can name a "
     + "different program. Run the remedy, then read this again.",
-  unshipped: (path, dir) => `${capitalised(resolvedAgainst(path, dir))}. This repository does not ship `
+  unshipped: (path, directory) => `${capitalised(resolvedAgainst(path, directory))}. This repository does not ship `
     + "this unit at all, so there is no repository copy for it to match or differ from -- that is "
     + "`orphanedUnits`'s finding, and the shared remedy would DELETE the unit rather than repair this "
     + "path. Settle what the unit is first; only then is a missing program a fault of ours.",
@@ -43,13 +44,14 @@ const capitalised = (sentence: string) => sentence.charAt(0).toUpperCase() + sen
 
 /**
  * THE `node` THE INSTALLED UNITS START, WHICH `missingUnitPrograms` DOES NOT ASK ABOUT: it follows the script, and a unit whose interpreter is absent never gets that far (HEY-35: eleven units,
- * each installed and current, each `203/EXEC`, and no finding). One finding for each binary that cannot be run, naming its units, since they share one repair. `deps` places the units and the home.
+ * each installed and current, each `203/EXEC`, and no finding). One finding for each binary that cannot be run, naming its units, since they share one repair. `dependencies` places the units and the home.
+ * @param dependencies the units and the home they are read with
  */
-export function missingUnitNodes(deps: UnitReadDeps = {}): Finding[] {
-  const { home = homedir() } = deps;
-  const linked = unitNodePaths(deps.host ?? homeHostConfig());
-  return unitNodeBinaries(installedUnitTexts(deps), home)
-    .filter(({ binary }) => isAbsolute(binary) && !runnable(binary))
+export function missingUnitNodes(dependencies: UnitReadDependencies = {}): Finding[] {
+  const { home = homedir() } = dependencies;
+  const linked = unitNodePaths(dependencies.host ?? homeHostConfig());
+  return unitNodeBinaries(installedUnitTexts(dependencies), home)
+    .filter(({ binary }) => isAbsolute(binary) && !isRunnable(binary))
     .map(({ binary, callers }) => {
       const finding = linked.includes(binary) ? linkedNodeFinding : unlinkedNodeFinding;
       return finding(callers.join(", "), binary);
@@ -107,16 +109,13 @@ const unlinkedNodeFinding = (units: string, binary: string): Finding => ({ unit:
  * again"*) is false too: re-installing REPLACES a stale text, and the repository's copy may name a
  * program that is there. The state is measured here and rendered by `missingProgramFinding`, so no
  * sentence in this file asserts a comparison that was never made.
- * @param deps the host's directories, and the seams the units and programs are read with
+ * @param dependencies the host's directories, and the seams the units and programs are read with
  */
-export function missingUnitPrograms(deps: ShippedDeps & {
-    shippedDir?: string; installedDir?: string; readDir?: typeof readdirSync;
-    read?: typeof readFileSync; exists?: typeof existsSync; home?: string;
-} = {}): Finding[] {
-  const { installedDir = INSTALLED_DIR, readDir = readdirSync, read = readFileSync, exists = existsSync, home = homedir() } = deps;
-  return installedOrgUnits(installedDir, readDir, unitPrefix(deps)).flatMap((unit) => {
-    const text = textOf(join(installedDir, unit), read);
-    const installedCopy = installedCopyState(shippedUnitText(unit, deps), text);
+export function missingUnitPrograms(dependencies: MissingProgramUnitsSeams = {}): Finding[] {
+  const { installedDir: installedDirectory = INSTALLED_DIR, readDir: readDirectory = readdirSync, read = readFileSync, exists = existsSync, home = homedir() } = dependencies;
+  return installedOrgUnits(installedDirectory, readDirectory, unitPrefix(dependencies)).flatMap((unit) => {
+    const text = textOf(join(installedDirectory, unit), read);
+    const installedCopy = installedCopyState(shippedUnitText(unit, dependencies), text);
     return missingForUnit(unit, text, { installedCopy, read, exists, home });
   });
 }
@@ -134,29 +133,26 @@ export function missingUnitPrograms(deps: ShippedDeps & {
  * @param deps.exists the exists
  * @param deps.home the string
  */
-function missingForUnit(unit: string, text: string | null, { installedCopy, read = readFileSync, exists = existsSync, home = homedir() }: {
-        installedCopy: InstalledCopyState; read?: typeof readFileSync;
-        exists?: typeof existsSync; home?: string;
-    }): Finding[] {
+function missingForUnit(unit: string, text: string | null, { installedCopy, read = readFileSync, exists = existsSync, home = homedir() }: MissingForUnitSeams): Finding[] {
   if (text === null) return [];
-  const dir = workingDirectoryOf(text);
-  if (dir === null) return [];
-  return missingPrograms(text, dir, { read, exists, home }).map((path) => missingProgramFinding({ unit, path, dir, installedCopy }));
+  const directory = workingDirectoryOf(text);
+  if (directory === null) return [];
+  return missingPrograms(text, directory, { read, exists, home }).map((path) => missingProgramFinding({ unit, path, dir: directory, installedCopy }));
 }
 
 /**
  * The programs the unit's commands start that are not there, as the paths they resolve to.
  * @param text the installed unit's text
- * @param dir the unit's working directory
+ * @param directory the unit's working directory
  * @param seams the seams the scripts are read and the paths checked with
  * @param seams.read reads the package scripts
  * @param seams.exists says whether a path is there
  * @param seams.home the home directory the candidates resolve against
  */
-function missingPrograms(text: string, dir: string, seams: { read: typeof readFileSync; exists: typeof existsSync; home: string; }): string[] {
-  const scripts = packageScripts(dir, seams.read);
+function missingPrograms(text: string, directory: string, seams: ProgramSeams): string[] {
+  const scripts = packageScripts(directory, seams.read);
   return [...new Set(execCommands(text)
-    .flatMap((command) => programCandidates(command, { repoRoot: dir, scripts, home: seams.home })))]
+    .flatMap((command) => programCandidates(command, { repoRoot: directory, scripts, home: seams.home })))]
     .filter((path) => !seams.exists(path));
 }
 
@@ -170,7 +166,7 @@ function missingPrograms(text: string, dir: string, seams: { read: typeof readFi
  * @param given.dir the working directory the path resolves against
  * @param given.installedCopy how the installed copy compares with the repository's
  */
-function missingProgramFinding({ unit, path, dir, installedCopy }: { unit: string; path: string; dir: string; installedCopy: InstalledCopyState; }): Finding {
+function missingProgramFinding({ unit, path, dir, installedCopy }: MissingProgramFact): Finding {
   return { unit, problem: "PROGRAM MISSING", missingProgram: path, installedCopy,
     detail: MISSING_PROGRAM_DETAIL[installedCopy](path, dir) };
 }

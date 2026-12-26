@@ -15,25 +15,32 @@
  */
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { capturingStderr, defaultRun, holdReadMemo, releaseReadMemo, inRepo, readMemoReading, readOnlyGh, runBatch } from "./work-gate/reads/read-memo-and-exit.ts";
+import { capturingStderr, defaultRun, holdReadMemo, releaseReadMemo, inRepository, readMemoReading, readOnlyGh, runBatch } from "./work-gate/reads/read-memo-and-exit.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
+import type { RefusalPlan, StdoutAnswer } from "./work-gate-read-memo.types.ts";
 
 /** What the runner was asked, as `<repository>|<argv>` (the repository is the ambient one's when none is aimed), and what it refuses: its first call, or every call whose first word is `refusing`. */
-let asked: string[];
-let refusing: { first: boolean; head: string | null };
+const asked: string[] = [];
+const refusing: RefusalPlan = { first: false, head: null };
 
-const isRefused = (args: string[]): boolean => (refusing.first && asked.length <= 1) || args[0] === refusing.head;
+const isRefused = (arguments_: string[]): boolean => (refusing.first && asked.length <= 1) || arguments_[0] === refusing.head;
+
+/**
+ * One call as the counting runner answers it: logged in `asked` under its repository (none aimed is the ambient one), and refused when `refusing` names it.
+ * @param arguments_ the `gh` arguments of the call
+ * @param repository the repository the call is aimed at, or none for the ambient one
+ */
+const answer = (arguments_: string[], repository = ""): string => {
+  asked.push(`${repository}|${arguments_.join(" ")}`);
+  if (isRefused(arguments_)) throw new Error("refused");
+  return `answer-${asked.length}\n`;
+};
 
 /** The code host the gate's executor asks for its `gh`: its runner answers `answer-<n>` (its own call count), as the stub script does for the process cases, and refuses what `refusing` names. */
 function hostWithCountingRunner() {
   const host = createFakeCodeHost();
-  const answer = (args: string[], repo: string | undefined): string => {
-    asked.push(`${repo ?? ""}|${args.join(" ")}`);
-    if (isRefused(args)) throw new Error("refused");
-    return `answer-${asked.length}\n`;
-  };
-  host.rows!.gateRun = () => (args, repo) => answer(args, repo);
+  host.rows!.gateRun = () => answer;
   host.rows!.runTogether = ({ calls: sent }) => sent.map(({ args, repo }) => {
     try { return { stdout: answer(args, repo) }; } catch { return { failed: true as const, stdout: "", stderr: "refused", status: 1 }; }
   });
@@ -41,8 +48,9 @@ function hostWithCountingRunner() {
 }
 
 beforeEach(() => {
-  asked = [];
-  refusing = { first: false, head: null };
+  asked.length = 0;
+  refusing.first = false;
+  refusing.head = null;
   substituteCodeHost(hostWithCountingRunner());
 });
 
@@ -87,8 +95,8 @@ test("a different argv makes two calls", () => {
 test("the same argv aimed at another repository is another read", () => {
   holdReadMemo();
   const here = defaultRun(LIST);
-  const there = inRepo("a11ign/other", () => defaultRun(LIST));
-  const thereAgain = inRepo("a11ign/other", () => defaultRun(LIST));
+  const there = inRepository("a11ign/other", () => defaultRun(LIST));
+  const thereAgain = inRepository("a11ign/other", () => defaultRun(LIST));
   assert.equal(calls().length, 2);
   assert.notEqual(there, here);
   assert.equal(thereAgain, there);
@@ -140,7 +148,7 @@ test("runBatch answers a read the memo holds without sending it, and a read aske
   assert.equal(calls().length, 2, "one for the held read's first ask, one for `open`, none for its repeat");
   assert.deepEqual(answers[0], { stdout: held });
   assert.deepEqual(answers[1], answers[2]);
-  assert.equal(defaultRun(open), (answers[1] as { stdout: string }).stdout, "a batch's answer is held for `defaultRun` too");
+  assert.equal(defaultRun(open), (answers[1] as StdoutAnswer).stdout, "a batch's answer is held for `defaultRun` too");
   assert.equal(calls().length, 2);
 });
 
@@ -181,6 +189,6 @@ test("readOnlyGh: the reads the gate makes are reads, and everything it cannot s
     ["something", "new"],
     [],
   ];
-  for (const args of reads) assert.equal(readOnlyGh(args), true, `read: gh ${args.join(" ")}`);
-  for (const args of writes) assert.equal(readOnlyGh(args), false, `write: gh ${args.join(" ")}`);
+  for (const arguments_ of reads) assert.equal(readOnlyGh(arguments_), true, `read: gh ${arguments_.join(" ")}`);
+  for (const arguments_ of writes) assert.equal(readOnlyGh(arguments_), false, `write: gh ${arguments_.join(" ")}`);
 });

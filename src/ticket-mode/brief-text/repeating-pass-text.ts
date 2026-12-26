@@ -2,10 +2,8 @@
 /**
  * The brief's section for a pass of a repeating step that the board queued (HEY-301) -- PURE
  */
-import type { RunPass } from "../board-view/plan-steps.ts";
-
-/** The ticket's key and the word that completes it. */
-type TicketWords = Readonly<{ key: string; closing: string }>;
+import type { RunPass } from "../board-view/plan-steps.types.ts";
+import type { TicketWords } from "./repeating-pass-text.types.ts";
 
 /**
  * What a pass's worker is told: the `pass` of the `step` it is, what the earlier passes merged (`merged`) and what the last one left (`words`), how to start from the default branch, and the four ways to end. `ticket` is the ticket's `key` and the word that completes it (`closing`).

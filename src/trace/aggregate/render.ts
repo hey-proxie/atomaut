@@ -2,16 +2,16 @@
 import { DEFINITIONS } from "./definitions.ts";
 import { COMPACTION_SUMMARY_ESTIMATE_USD } from "./repeat-classes.ts";
 import { compareWeeks, type aggregate, type unmerged } from "./report.ts";
-import type { cutFigures } from "./row-figures.ts";
 import type { dearestPhase } from "./phases.ts";
-import type { WakeDifference } from "./wake-counts.ts";
-import type { RepeatClass, Share, Split, Tally } from "./report-types.ts";
+import type { WakeDifference } from "./wake-counts.types.ts";
+import type { RepeatClass, Share, Split, Tally } from "./index.types.ts";
+import type { CauseFigures, CutFigures, DollarsOptions, RenderFooter } from "./render.types.ts";
 import { DEAREST, DIFFERENCES_LISTED, DOLLAR_DECIMALS, GITHUB_CLASSES, NOT_HELD, PERCENT, SHARE_DECIMALS, WEEK_MS } from "./constants.ts";
 import { weekStart } from "./tallies.ts";
 
 const day = (ms: number) => new Date(ms).toISOString().slice(0, "YYYY-MM-DD".length);
 const hours = (ms: number) => `${(ms / (60 * 60 * 1000)).toFixed(1)}h`;
-const dollars = (value: number | null, { floor = false }: { floor?: boolean; } = {}) => (value === null ? "n/a" : `${floor ? ">= " : ""}$${value.toFixed(DOLLAR_DECIMALS)}`);
+const dollars = (value: number | null, { floor = false }: DollarsOptions = {}) => (value === null ? "n/a" : `${floor ? ">= " : ""}$${value.toFixed(DOLLAR_DECIMALS)}`);
 const percent = (value: number | null) => (value === null ? "n/a" : `${(value * PERCENT).toFixed(SHARE_DECIMALS)}%`);
 const count = (value: number | null) => (value === null ? "n/a" : Math.round(value).toLocaleString("en-US"));
 
@@ -20,7 +20,7 @@ const MINUTE_MS = 60 * 1000;
  * A gap between two deliveries: minutes under an hour (a nag every 22 minutes is not "0.4h"), hours above.
  * @param ms the time between the two deliveries, or `null` when there is none
  */
-const gap = (ms: number | null) => (ms === null ? "n/a" : ms < 60 * MINUTE_MS ? `${Math.round(ms / MINUTE_MS)} min` : hours(ms));
+const gap = (ms: number | null) => (ms === null ? "n/a" : (ms < 60 * MINUTE_MS ? `${Math.round(ms / MINUTE_MS)} min` : hours(ms)));
 
 /**
  * One part of a split as a table cell: how many repeats and what they cost.
@@ -36,11 +36,11 @@ const SPLIT_WIDTH = 16;
  */
 const splitCells = (split: Split) => SPLIT_COLUMNS.map(([change]) => shareCell(split[(change as keyof Split)]).padStart(SPLIT_WIDTH)).join(" ");
 
-type Cut = ReturnType<typeof cutFigures>;
+const CUT_INDENT = " ".repeat(6);
 
 const placedText = (entry: ReturnType<typeof aggregate>["weeks"][number]["moves"][number]) => (entry.placed === null ? "" : ` placed by paths: ${entry.placed.package} on the package, MIXED ${entry.placed.mixed} (on neither side), other ${entry.placed.other}, paths not read ${entry.placed.unread}.`);
 
-export function renderAggregate(report: ReturnType<typeof aggregate>, footer: { ingestFooter?: string[]; } = {}) {
+export function renderAggregate(report: ReturnType<typeof aggregate>, footer: RenderFooter = {}) {
   const lines = ["TRACE --AGGREGATE (a reading at a moment: re-run it, do not quote it)", "", "DEFINITIONS", ...DEFINITIONS.map((line) => `- ${line}`), "",
     `reading taken ${new Date(report.now).toISOString()}; weeks from ${day(report.since)}; the store holds transcripts from ${report.held.from === null ? "an unknown time" : new Date(report.held.from).toISOString()} (${report.held.basis})`, ""];
   for (const week of report.weeks) lines.push(...weekLines(week), "");
@@ -80,21 +80,21 @@ function moveWeekLines(week: ReturnType<typeof aggregate>["weeks"][number], inde
   const flag = week.partial === null ? "" : "  PARTIAL, not compared";
   if (entry.side === "move-week") return [`  ${day(week.start)}  MOVE WEEK: on neither side${flag}`];
   if (entry.cut === null) return [`  ${day(week.start)}  ${NOT_HELD}`];
-  return [`  ${day(week.start)}  ${entry.side.toUpperCase()}${flag}${placedText(entry)}`, ...(entry.cut.rows === 0 ? ["      no merged row on this side this week: no figure"] : cutLines(entry.cut, "      "))];
+  return [`  ${day(week.start)}  ${entry.side.toUpperCase()}${flag}${placedText(entry)}`, ...(entry.cut.rows === 0 ? [`${CUT_INDENT}no merged row on this side this week: no figure`] : cutLines(entry.cut))];
 }
 
-function cutLines(cut: Cut, pad: string) {
+function cutLines(cut: CutFigures) {
   const rowsLine = `rows ${cut.rows} (no turn in the store: ${cut.noTurns}; dollars a floor: ${cut.floors})  dollars p50 ${dollars(cut.dollars.p50)}  p90 ${dollars(cut.dollars.p90)} (n=${cut.dollars.n})  tokens p50 ${count(cut.tokens.p50)}  p90 ${count(cut.tokens.p90)} (n=${cut.tokens.n})`;
-  return [`${pad}${rowsLine}`, `${pad}${firstTurnText(cut)}`, `${pad}${toolReadText(cut)}`];
+  return [`${CUT_INDENT}${rowsLine}`, `${CUT_INDENT}${firstTurnText(cut)}`, `${CUT_INDENT}${toolReadText(cut)}`];
 }
 
-function firstTurnText(cut: Cut) {
+function firstTurnText(cut: CutFigures) {
   const { firstTurn } = cut;
   if (firstTurn.n === 0) return `FIRST-TURN SIZE: ${NOT_HELD} (no first turn of a worker or reviewer session of these rows is in the store)`;
   return `FIRST-TURN SIZE: p50 ${count(firstTurn.p50)}  p90 ${count(firstTurn.p90)} tokens  (n=${firstTurn.n} first turns)`;
 }
 
-function toolReadText(cut: Cut) {
+function toolReadText(cut: CutFigures) {
   const read = cut.toolRead;
   if (read.rows === 0) return `TOOL-READ TOKENS: ${NOT_HELD} (${read.notHeldRows} of these rows' turns were stored before the reader; they are read again when their transcripts are)`;
   const floor = read.floorRows > 0 ? ">= " : "";
@@ -107,39 +107,34 @@ function weekLines(week: ReturnType<typeof aggregate>["weeks"][number]) {
   const head = `WEEK ${day(week.start)} .. ${day(week.end)}  ${week.partial === null ? "complete" : `PARTIAL, not compared: ${week.partial}`}`;
   return [
     head, ...perRowLines(week), ...spendLines(week), ...trackerLines(week), ...unmeasuredLines(week),
-    ...byRepoLines(week), ...phaseLines(week), ...dearestLines(week), ...wakeLines(week),
+    ...byRepositoryLines(week), ...phaseLines(week), ...dearestLines(week), ...wakeLines(week),
   ];
 }
 
 function perRowLines(week: ReturnType<typeof aggregate>["weeks"][number]) {
   const { perRow } = week;
-  const lines = [`  merged rows: ${perRow.rows} (no turn in the store: ${perRow.noTurns}; turns but no priced one: ${perRow.noPrice}; dollars a floor: ${perRow.floors})`];
-  lines.push(`  per merged row  dollars   p50 ${dollars(perRow.dollars.p50)}  p90 ${dollars(perRow.dollars.p90)}  (n=${perRow.dollars.n})`,
+  return [`  merged rows: ${perRow.rows} (no turn in the store: ${perRow.noTurns}; turns but no priced one: ${perRow.noPrice}; dollars a floor: ${perRow.floors})`,
+    `  per merged row  dollars   p50 ${dollars(perRow.dollars.p50)}  p90 ${dollars(perRow.dollars.p90)}  (n=${perRow.dollars.n})`,
     `                  tokens    p50 ${count(perRow.tokens.p50)}  p90 ${count(perRow.tokens.p90)}  (n=${perRow.tokens.n})`,
-    `                  wall-clock p50 ${perRow.wallClock.p50 === null ? "n/a" : hours(perRow.wallClock.p50)}  p90 ${perRow.wallClock.p90 === null ? "n/a" : hours(perRow.wallClock.p90)}  (n=${perRow.wallClock.n}; no claim record: ${perRow.noClaim})`);
-  return lines;
+    `                  wall-clock p50 ${perRow.wallClock.p50 === null ? "n/a" : hours(perRow.wallClock.p50)}  p90 ${perRow.wallClock.p90 === null ? "n/a" : hours(perRow.wallClock.p90)}  (n=${perRow.wallClock.n}; no claim record: ${perRow.noClaim})`];
 }
 
 function spendLines(week: ReturnType<typeof aggregate>["weeks"][number]) {
   const { spend } = week;
-  const lines: string[] = [];
-  lines.push(`  the week's spend by turn time: ${dollars(spend.dollars, { floor: spend.unpriced > 0 })} over ${spend.turns - spend.unpriced} priced turns; ${spend.unpriced} turns have a model with no price and are NOT in it (${percent(spend.turns > 0 ? spend.unpriced / spend.turns : null)}), ${count(spend.tokens)} tokens`,
+  return [`  the week's spend by turn time: ${dollars(spend.dollars, { floor: spend.unpriced > 0 })} over ${spend.turns - spend.unpriced} priced turns; ${spend.unpriced} turns have a model with no price and are NOT in it (${percent(spend.turns > 0 ? spend.unpriced / spend.turns : null)}), ${count(spend.tokens)} tokens`,
     `    models with no price, by turns: ${spend.unpricedModels.map(([model, turns]) => `${model} ${turns}`).join(", ") || "none"}`,
     `    CODEX turns priced (OpenAI's list rate, sourced in store.ts; INSIDE the dollars above, Claude = the rest): ${spend.pricedCodex.turns} turns, ${count(spend.pricedCodex.tokens)} tokens, ${dollars(spend.pricedCodex.dollars)}`,
     `    CODEX turns not priced (no rate sourced; in no dollar figure above): ${spend.unpricedCodex.turns} turns, ${count(spend.unpricedCodex.tokens)} tokens`,
-    `  overhead (no row): ${dollars(spend.overhead.dollars, { floor: spend.overhead.unpriced > 0 })} = ${percent(spend.overhead.share.dollars)} of the priced dollars (${spend.overhead.unpriced} of its ${spend.overhead.turns} turns unpriced), ${count(spend.overhead.tokens)} tokens = ${percent(spend.overhead.share.tokens)} of tokens`);
-  for (const own of spend.overhead.bySession) lines.push(`    ${own.session.padEnd(24)} ${String(own.turns).padStart(5)} turns  ${dollars(own.dollars, { floor: own.unpriced > 0 })}  ${count(own.tokens)} tokens  (${own.unpriced} unpriced; on a row: ${own.onRows.turns} turns ${dollars(own.onRows.dollars, { floor: own.onRows.unpriced > 0 })})`);
-  return lines;
+    `  overhead (no row): ${dollars(spend.overhead.dollars, { floor: spend.overhead.unpriced > 0 })} = ${percent(spend.overhead.share.dollars)} of the priced dollars (${spend.overhead.unpriced} of its ${spend.overhead.turns} turns unpriced), ${count(spend.overhead.tokens)} tokens = ${percent(spend.overhead.share.tokens)} of tokens`,
+    ...spend.overhead.bySession.map((own) => `    ${own.session.padEnd(24)} ${String(own.turns).padStart(5)} turns  ${dollars(own.dollars, { floor: own.unpriced > 0 })}  ${count(own.tokens)} tokens  (${own.unpriced} unpriced; on a row: ${own.onRows.turns} turns ${dollars(own.onRows.dollars, { floor: own.onRows.unpriced > 0 })})`)];
 }
 
 function unmeasuredLines(week: ReturnType<typeof aggregate>["weeks"][number]) {
   const { spend } = week;
-  const lines: string[] = [];
-  lines.push(`  UNMEASURED (not overhead): ${spend.unmeasured.turns} turns, ${dollars(spend.unmeasured.dollars)}; transcripts the ingest could not read: ${spend.unmeasured.unreadableTranscripts.length}${spend.unmeasured.unreadableTranscripts.map((file) => `\n    ${file}`).join("")}`,
+  return [`  UNMEASURED (not overhead): ${spend.unmeasured.turns} turns, ${dollars(spend.unmeasured.dollars)}; transcripts the ingest could not read: ${spend.unmeasured.unreadableTranscripts.length}${spend.unmeasured.unreadableTranscripts.map((file) => `\n    ${file}`).join("")}`,
     `  UNPLACED (a pull request closing no merged row): ${spend.unplaced.turns} turns, ${dollars(spend.unplaced.dollars)}`,
     `  cache-read share of input: ${percent(spend.cacheRead.share)} (${count(spend.cacheRead.cacheRead)} of ${count(spend.cacheRead.inputSide)} input-side tokens)`,
-    `  REPEAT WASTE ${dollars(week.repeats.total.dollars, { floor: week.repeats.total.floor })} (${count(week.repeats.total.tokens)} tokens), by class:`, ...week.repeats.classes.flatMap((entry) => [classLine(entry, week.githubUnread), ...causeLines(entry)]));
-  return lines;
+    `  REPEAT WASTE ${dollars(week.repeats.total.dollars, { floor: week.repeats.total.floor })} (${count(week.repeats.total.tokens)} tokens), by class:`, ...week.repeats.classes.flatMap((entry) => [classLine(entry, week.githubUnread), ...causeLines(entry)])];
 }
 
 /**
@@ -159,9 +154,9 @@ function trackerLines(week: ReturnType<typeof aggregate>["weeks"][number]) {
   ];
 }
 
-function byRepoLines(week: ReturnType<typeof aggregate>["weeks"][number]) {
+function byRepositoryLines(week: ReturnType<typeof aggregate>["weeks"][number]) {
   if (week.byRepo.length === 0) return ["  BY REPOSITORY: no merged row this week, so no figure"];
-  return ["  BY REPOSITORY (the repository of each row's last merged pull request):", ...week.byRepo.flatMap((cut) => [`    ${cut.repo}`, ...cutLines(cut, "      ")])];
+  return ["  BY REPOSITORY (the repository of each row's last merged pull request):", ...week.byRepo.flatMap((cut) => [`    ${cut.repo}`, ...cutLines(cut)])];
 }
 
 function wakeLines(week: ReturnType<typeof aggregate>["weeks"][number]) {
@@ -214,7 +209,7 @@ function causeLines(entry: RepeatClass) {
     ...(entry.split ? [causeRow("all causes", entry, entry.split)] : [])];
 }
 
-function causeRow(name: string, own: { count: number; dollars: number | string; floor: boolean; unpriced?: number; keys?: number; medianGapMs?: number | null; }, split: Split | undefined) {
+function causeRow(name: string, own: CauseFigures, split: Split | undefined) {
   const money = typeof own.dollars === "number" ? dollars(own.dollars, { floor: own.floor }) : `dollars: ${own.dollars}`;
   const keys = own.keys === undefined ? "" : String(own.keys);
   const median = own.medianGapMs === undefined ? "" : gap(own.medianGapMs);
@@ -235,7 +230,7 @@ function groupByReason(differ: WakeDifference[]) {
     const reason = entry.reason.replace(/\d+ wakes and wakes-per-row \d+$/, "N wakes and wakes-per-row M");
     groups.set(reason, [...(groups.get(reason) ?? []), entry]);
   }
-  return [...groups].sort(([, a], [, b]) => b.length - a.length).map(([reason, entries]) => {
+  return [...groups].toSorted(([, a], [, b]) => b.length - a.length).map(([reason, entries]) => {
     const shown = entries.slice(0, DIFFERENCES_LISTED).map((entry) => `#${entry.row} (${entry.store} v ${entry.wakesPerRow ?? "n/a"})`).join(", ");
     return `    ${entries.length} rows -- ${reason}: ${shown}${entries.length > DIFFERENCES_LISTED ? `, and ${entries.length - DIFFERENCES_LISTED} more` : ""}`;
   });

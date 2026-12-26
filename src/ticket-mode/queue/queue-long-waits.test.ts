@@ -12,7 +12,8 @@ const FILES = ["lab:middleware/package.json"];
 
 /** A11-196 running on the middleware files and A11-200 queued behind them. */
 function holderAndWaiter(): Queue {
-  const queued = recordPaths(resumeQueue(enqueue(emptyQueue(3), [ticketOf("A11-196"), ticketOf("A11-200")], { choice: { model: "sonnet", effort: "high" }, now: 1 })), new Map([["A11-196", FILES], ["A11-200", FILES]]));
+  const enqueued = enqueue(emptyQueue(3), [ticketOf("A11-196"), ticketOf("A11-200")], { choice: { model: "sonnet", effort: "high" }, now: 1 });
+  const queued = recordPaths(resumeQueue(enqueued), new Map([["A11-196", FILES], ["A11-200", FILES]]));
   return markRunning(markStarting(queued, "A11-196", { now: 2 }), "A11-196", { workspace: "w1", pane: "w1:p1" });
 }
 

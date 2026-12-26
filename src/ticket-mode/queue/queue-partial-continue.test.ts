@@ -9,6 +9,7 @@ import { respondRefusal } from "./queue-respond-refusal.ts";
 import { retryRefusal } from "./queue-retry-refusal.ts";
 import { planDone } from "./queue-transitions.ts";
 import { startedWorkOf } from "../repo-holds/owning-board.ts";
+import type { RefusedContinuation } from "./queue-next-pass.types.ts";
 
 const PR = fakePullUrl("a11ign/agent-org", 172);
 const ENDED_STEP_2 = "steps 3-5 remain";
@@ -37,7 +38,7 @@ test("HEY-225: a merged partial run with no countable step continues with what r
 });
 
 test("HEY-225: Queue refuses a Closes merge, a canceled ticket, a duplicate and a parked run, each with its sentence, and continues a repeating pass as its next one (HEY-301)", () => {
-  const refused = (over: Record<string, unknown>) => (continuationOf(merged(over)) as { refused: string }).refused;
+  const refused = (over: Record<string, unknown>) => (continuationOf(merged(over)) as RefusedContinuation).refused;
   assert.equal(refused({ declared: { kind: "closes", urls: [PR] } }), "A11-761's merged pull requests declared Closes, so they were reviewed as the whole ticket: file what remains as its own ticket");
   assert.equal(refused({ trackerState: "canceled" }), "A11-761's ticket is canceled in the tracker: reopen it first, then queue it");
   assert.equal(refused({ trackerState: "duplicate" }), "A11-761's ticket is closed as a duplicate in the tracker: reopen it first, then queue it");

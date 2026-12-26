@@ -9,6 +9,7 @@ import { SIGNALS } from "./org-health/thresholds.ts";
 import { manualRerunsReading, readRerunsOn5xx, requiredRedOn5xxReading, rerunsPerDay } from "./org-health/claim-and-tick-readings.ts";
 import { orgHealthReadings } from "./org-health/fleet-build-readings.ts";
 import { CI_RERUN_LEDGER_FILE, rerunLedgerLine } from "./ci/ci-rerun-on-5xx.ts";
+import { compareCodeUnits } from "./lib/code-unit-order.ts";
 
 const NOON = Date.parse("2026-10-15T12:00:00Z");
 const YESTERDAY = Date.parse("2026-10-14T12:00:00Z");
@@ -25,7 +26,7 @@ test("required-red-on-5xx counts today's reruns with their run ids, and not anot
   assert.equal(reading.signal, SIGNALS.REQUIRED_RED_ON_5XX);
   assert.equal(reading.status, "tripped");
   assert.match(reading.detail, /^2 required checks were rerun on a GitHub 5xx on 2026-10-15: run 10, run 20$/);
-  assert.deepEqual([...rerunsPerDay(reruns!)].sort(), [["2026-10-14", [5]], ["2026-10-15", [10, 20]]]);
+  assert.deepEqual([...rerunsPerDay(reruns!)].toSorted(([day], [other]) => compareCodeUnits(day, other)), [["2026-10-14", [5]], ["2026-10-15", [10, 20]]]);
 });
 
 test("a day with no rerun is a zero, not an absent reading", () => {
@@ -34,8 +35,9 @@ test("a day with no rerun is a zero, not an absent reading", () => {
   assert.match(reading.detail, /^0 required checks were rerun on a GitHub 5xx on 2026-10-15$/);
 });
 
+const enoent = () => { throw Object.assign(new Error("gone"), { code: "ENOENT" }); };
+
 test("a missing ledger is zero reruns, and an unreadable or malformed one is unknown", () => {
-  const enoent = () => { throw Object.assign(new Error("gone"), { code: "ENOENT" }); };
   assert.deepEqual(readRerunsOn5xx({ path: "x", read: enoent }), []);
   assert.equal(readRerunsOn5xx({ path: "x", read: () => { throw new Error("EACCES"); } }), null);
   assert.equal(readRerunsOn5xx({ path: "x", read: () => "not a ledger line\n" }), null);
@@ -65,9 +67,10 @@ test("manual-reruns on a day with none is a zero, and an unread input is unknown
   assert.equal(manualRerunsReading({ now: NOON, seen: [], ledger: null }).status, "unknown");
 });
 
+const names = (facts: Parameters<typeof orgHealthReadings>[0]) => orgHealthReadings(facts).map((r) => r.signal);
+
 test("orgHealthReadings carries both signals when asked and neither when not", () => {
   const base = { now: NOON, lastMergedAt: null, work: null, redPrs: null, refusals: null, drift: null, primarySince: null };
-  const names = (facts: Parameters<typeof orgHealthReadings>[0]) => orgHealthReadings(facts).map((r) => r.signal);
   assert.ok(!names(base).includes(SIGNALS.REQUIRED_RED_ON_5XX));
   assert.ok(!names(base).includes(SIGNALS.MANUAL_RERUNS));
   const asked = names({ ...base, rerunsOn5xx: [], rerunsSeen: [] });

@@ -3,14 +3,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { poolFixture } from "./pool-fixture.ts";
-import { dismissedLast, idleBlockerSweep } from "../ticket-picking/idle-blockers.ts";
+import { isDismissedLast, idleBlockerSweep } from "../ticket-picking/idle-blockers.ts";
 import { logEvent } from "../queue/run-log.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { holderMove } from "../board-view/long-waits.ts";
 import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import type { PullState, TicketSource } from "../ticket-source/source.ts";
+import type { TicketSource } from "../ticket-source/source.ts";
+import type { PullBody } from "./pool-idle-blockers.types.ts";
 
 const IDLE = "NBF-1";
 const DEPENDENT = "NBF-2";
@@ -22,11 +23,13 @@ const pull = (n: number): string => `https://github.com/a11ign/agent-org/pull/${
  */
 const refreshed = async (made: ReturnType<typeof world>): Promise<void> => { await made.pool.refreshTracker(); };
 
+const complete: NonNullable<TicketSource["complete"]> = async () => { throw new Error("Linear answered 500"); };
+
 /**
  * NBF-1 In Progress in the tracker with no run, NBF-2 queued behind it, and the sweep the board runs over them, with the saved choice a test can change.
  * @param pulls the pull requests of NBF-1, by number, with each one's state and body
  */
-function world(pulls: Readonly<Record<number, { state: PullState; body: string }>>) {
+function world(pulls: Readonly<Record<number, PullBody>>) {
   const tracker = createFakeTracker([fakeTicket(IDLE, { status: "In Progress", statusType: "started" }), fakeTicket(DEPENDENT)]);
   void tracker.addBlockers?.(DEPENDENT, [IDLE]);
   tracker.setClaimant(IDLE, "me");
@@ -41,7 +44,7 @@ function world(pulls: Readonly<Record<number, { state: PullState; body: string }
   const lines: string[] = [];
   const { read, claims, complete, stateTypes } = tracker;
   const sweep = idleBlockerSweep({
-    source: { read, claims, complete, stateTypes }, store: made.store, takenStates: [], claimant: () => "me", log: (line) => lines.push(line), runChoice: () => choice,
+    source: { read, claims, complete, stateTypes }, store: made.store, takenStates: [], claimant: () => "me", log: (line) => { lines.push(line); }, runChoice: () => choice,
     queueTickets: (tickets, picked, options) => { made.store.set(enqueue(made.store.get(), tickets, { choice: picked, now: 1_000, planFirst: null })); assert.deepEqual(options, { plan: false }); },
   });
   return { ...made, tracker, pool, sweep, lines, choice };
@@ -49,7 +52,7 @@ function world(pulls: Readonly<Record<number, { state: PullState; body: string }
 
 test("A11-347: a ticket In Progress with no run and every pull request merged, one of them closing it, is completed, and the queued run it held back starts", async () => {
   const made = world({ 1: { state: "merged", body: `Refs ${IDLE}\n\nPartial: step 1 of 2: the first half` }, 2: { state: "merged", body: `Closes ${IDLE}` } });
-  made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((e) => ({ ...e, stoppedForBlocker: { at: 1, keys: [IDLE], others: [] } })) });
+  made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((item) => ({ ...item, stoppedForBlocker: { at: 1, keys: [IDLE], others: [] } })) });
   await refreshed(made);
   await made.pool.tick();
   assert.equal(made.entry(DEPENDENT).phase, "queued", "the incident: a run stopped for the ticket waits until the tracker completes it, whatever its pull requests did");
@@ -72,7 +75,7 @@ test("A11-347: a ticket In Progress with no run and work left is queued on the s
   assert.deepEqual([queued.phase, queued.model, queued.effort, queued.plan], ["queued", "opus", "max", undefined]);
   assert.deepEqual(made.lines, [`${IDLE}: it has open work and no run and blocks ${DEPENDENT}, so the board queued it on opus at max`]);
   await made.sweep();
-  assert.equal(made.store.get().entries.filter((e) => e.ticket.key === IDLE).length, 1);
+  assert.equal(made.store.get().entries.filter((item) => item.ticket.key === IDLE).length, 1);
   assert.equal(made.tracker.ticketOf(IDLE)?.statusType, "started", "and it is not completed: work remains");
 });
 
@@ -80,19 +83,18 @@ test("A11-347: a ticket another instance holds is left to it, and said once", as
   const made = world({ 1: { state: "merged", body: `Refs ${IDLE}\n\nPartial: step 1 of 2: the first half` } });
   made.tracker.setClaimant(IDLE, "other.1234");
   const takenStates = ["In Progress"];
-  const sweep = idleBlockerSweep({ source: made.tracker, store: made.store, takenStates, claimant: () => "me", log: (line) => made.lines.push(line), runChoice: () => made.choice, queueTickets: () => assert.fail("it is another instance's") });
+  const sweep = idleBlockerSweep({ source: made.tracker, store: made.store, takenStates, claimant: () => "me", log: (line) => { made.lines.push(line); }, runChoice: () => made.choice, queueTickets: () => assert.fail("it is another instance's") });
   await refreshed(made);
   await sweep();
   await sweep();
-  assert.equal(made.store.get().entries.some((e) => e.ticket.key === IDLE), false);
+  assert.equal(made.store.get().entries.some((item) => item.ticket.key === IDLE), false);
   assert.deepEqual(made.lines, [`${IDLE}: it has no run here and blocks ${DEPENDENT}, but other.1234 claimed it and it is In Progress, so another instance holds it and the board leaves it`]);
 });
 
 test("A11-347: a tracker that refuses the completion is said once, and the next sweep tries again", async () => {
   const made = world({ 1: { state: "merged", body: `Closes ${IDLE}` } });
-  const complete: NonNullable<TicketSource["complete"]> = async () => { throw new Error("Linear answered 500"); };
-  const sweep = idleBlockerSweep({ source: { read: made.tracker.read, claims: made.tracker.claims, complete, stateTypes: made.tracker.stateTypes }, store: made.store, takenStates: [], claimant: () => "me", log: (line) => made.lines.push(line), runChoice: () => made.choice, queueTickets: () => {} });
-  made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((e) => ({ ...e, stoppedForBlocker: { at: 1, keys: [IDLE], others: [] } })) });
+  const sweep = idleBlockerSweep({ source: { read: made.tracker.read, claims: made.tracker.claims, complete, stateTypes: made.tracker.stateTypes }, store: made.store, takenStates: [], claimant: () => "me", log: (line) => { made.lines.push(line); }, runChoice: () => made.choice, queueTickets: () => {} });
+  made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((item) => ({ ...item, stoppedForBlocker: { at: 1, keys: [IDLE], others: [] } })) });
   await refreshed(made);
   await sweep();
   await sweep();
@@ -107,7 +109,7 @@ test("A11-347: a ticket no instance claimed (moved to In Progress by hand, or it
   await refreshed(made);
   await made.sweep();
   await made.sweep();
-  assert.equal(made.store.get().entries.some((e) => e.ticket.key === IDLE), false);
+  assert.equal(made.store.get().entries.some((item) => item.ticket.key === IDLE), false);
   assert.deepEqual(made.lines, [`${IDLE}: it has no run here and blocks ${DEPENDENT}, but no instance claimed it (it was moved to In Progress by hand, or its run was dismissed), so the board leaves it to a person`]);
 });
 
@@ -122,7 +124,7 @@ test("A11-347: a ticket a person has moved out of In Progress since the blockers
   open.tracker.seed(fakeTicket(IDLE, { status: "Todo", statusType: "unstarted" }));
   open.tracker.setClaimant(IDLE, "me");
   await open.sweep();
-  assert.equal(open.store.get().entries.some((e) => e.ticket.key === IDLE), false, "not queued");
+  assert.equal(open.store.get().entries.some((item) => item.ticket.key === IDLE), false, "not queued");
 });
 
 test("HEY-158: a ticket whose run a person dismissed is not queued by the sweep, and said once; the same ticket with no dismissal is queued", async () => {
@@ -137,18 +139,18 @@ test("HEY-158: a ticket whose run a person dismissed is not queued by the sweep,
   await refreshed(made);
   await made.sweep();
   await made.sweep();
-  assert.equal(made.store.get().entries.some((e) => e.ticket.key === IDLE), false, "not queued");
+  assert.equal(made.store.get().entries.some((item) => item.ticket.key === IDLE), false, "not queued");
   assert.deepEqual(made.lines, [`${IDLE}: it has no run here and blocks ${DEPENDENT}, but a person dismissed its run, so the board leaves it to a person`]);
 });
 
 test("HEY-158: a ticket a person queued again after dismissing it is treated as before", () => {
   const dismissed = logEvent(emptyQueue(1), IDLE, { at: 900, body: { kind: "dismissed" } });
-  assert.equal(dismissedLast(dismissed, IDLE), true);
-  assert.equal(dismissedLast(logEvent(dismissed, IDLE, { at: 950, body: { kind: "queued" } as never }), IDLE), false);
-  assert.equal(dismissedLast(emptyQueue(1), IDLE), false, "no log reads false");
+  assert.equal(isDismissedLast(dismissed, IDLE), true);
+  assert.equal(isDismissedLast(logEvent(dismissed, IDLE, { at: 950, body: { kind: "queued" } as never }), IDLE), false);
+  assert.equal(isDismissedLast(emptyQueue(1), IDLE), false, "no log reads false");
 });
 
 test("HEY-261: a ticket whose process the board stopped after a person dismissed its run still reads as dismissed", () => {
   const dismissed = logEvent(emptyQueue(1), IDLE, { at: 900, body: { kind: "dismissed" } });
-  assert.equal(dismissedLast(logEvent(dismissed, IDLE, { at: 950, body: { kind: "ticket-process", name: "web", step: "ticket-ended", detail: "" } }), IDLE), true);
+  assert.equal(isDismissedLast(logEvent(dismissed, IDLE, { at: 950, body: { kind: "ticket-process", name: "web", step: "ticket-ended", detail: "" } }), IDLE), true);
 });

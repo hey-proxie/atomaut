@@ -7,6 +7,7 @@ import { SettingsSkeleton } from "./SettingsSkeleton.tsx";
 import { useChoices } from "./use-choices.ts";
 import { usePool } from "./use-pool.ts";
 import { WorkerPool } from "./WorkerPool.tsx";
+import type { ChoicesProps } from "./PageControls.types.ts";
 
 /** The model and effort selects of Models, over the config the instance answers: loading, the failure, or the selects. */
 export function Models() {
@@ -26,7 +27,7 @@ export function Models() {
  * @param props.refresh reads the config again from the instance
  * @param props.cached whether the config is the tab's kept copy
  */
-function Choices({ config, refresh, cached }: Readonly<{ config: ConfigView; refresh: () => void; cached: boolean }>) {
+function Choices({ config, refresh, cached }: ChoicesProps) {
   const { client } = useShell();
   return <ChoiceSection config={config} choices={useChoices(client, config, refresh)} disabled={cached} />;
 }

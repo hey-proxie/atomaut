@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { OVERRUNS_LOG } from "../suite-slots/suite-slot-record.ts";
 import { SLOT_DIR_ENV, SLOT_ENV } from "../suite-slots/suite-slots.ts";
 import { lockFreedWithin } from "./slot-lock.test.support.ts";
+import type { Condition, FreshDirectory } from "./slot-ceiling.test.support.types.ts";
 
 /** How long a case waits for what should happen. */
 export const LIMIT_MS = 10_000;
@@ -46,25 +47,25 @@ function killIfThere(pid: number): void {
 }
 
 /** Makes a new empty directory called `name` under `root`, a different one at each call. */
-export function freshIn(root: string): (name: string) => string {
+export function freshIn(root: string): FreshDirectory {
   let counter = 0;
   return (name) => {
     counter += 1;
-    const dir = join(root, `${name}-${counter}`);
-    mkdirSync(dir, { recursive: true });
-    return dir;
+    const directory = join(root, `${name}-${counter}`);
+    mkdirSync(directory, { recursive: true });
+    return directory;
   };
 }
 
-/** The environment of a ticket's run on this host that shares the slot directory `dir`: no `CI`, and not already inside a slot. */
-export const env = (dir: string): NodeJS.ProcessEnv => ({ ...process.env, CI: undefined, [SLOT_ENV]: undefined, ATOMAUT_TICKET: "HEY-TEST", [SLOT_DIR_ENV]: dir });
+/** The environment of a ticket's run on this host that shares the slot directory `directory`: no `CI`, and not already inside a slot. */
+export const environment = (directory: string): NodeJS.ProcessEnv => ({ ...process.env, CI: undefined, [SLOT_ENV]: undefined, ATOMAUT_TICKET: "HEY-TEST", [SLOT_DIR_ENV]: directory });
 
 export const pause = (ms: number): Promise<unknown> => new Promise((done) => setTimeout(done, ms));
 
-/** Wait until `holds`, and fail naming `what` when it has not after {@link LIMIT_MS}. */
-export const until = async (what: string, holds: () => boolean): Promise<void> => {
+/** Wait until `isSatisfied`, and fail naming `what` when it has not after {@link LIMIT_MS}. */
+export const until = async (what: string, isSatisfied: Condition): Promise<void> => {
   const stop = Date.now() + LIMIT_MS;
-  while (!holds()) {
+  while (!isSatisfied()) {
     assert.ok(Date.now() < stop, `timed out waiting for ${what}`);
     await pause(10);
   }
@@ -79,14 +80,14 @@ export const procText = (pid: number | string, file: string): string => {
   }
 };
 
-export const gone = (pid: number): boolean => /^$|\) Z /.test(procText(pid, "stat"));
-export const slotLock = (dir: string): string => join(dir, "slot-0.lock");
-/** Wait until slot 0 of `dir` is free, and fail when it is not after {@link LIMIT_MS}. */
-export const freed = async (dir: string): Promise<void> => assert.ok(await lockFreedWithin(slotLock(dir), LIMIT_MS / 1000), "timed out waiting for the slot to be free");
+export const isGone = (pid: number): boolean => /^$|\) Z /.test(procText(pid, "stat"));
+export const slotLock = (directory: string): string => join(directory, "slot-0.lock");
+/** Wait until slot 0 of `directory` is free, and fail when it is not after {@link LIMIT_MS}. */
+export const freed = async (directory: string): Promise<void> => assert.ok(await lockFreedWithin(slotLock(directory), LIMIT_MS / 1000), "timed out waiting for the slot to be free");
 export const pidIn = (file: string): number => Number(readFileSync(file, "utf8"));
 
-/** The lines of `overruns.log` in `dir`, one array of fields each. */
-export function overruns(dir: string): string[][] {
-  const log = join(dir, OVERRUNS_LOG);
+/** The lines of `overruns.log` in `directory`, one array of fields each. */
+export function overruns(directory: string): string[][] {
+  const log = join(directory, OVERRUNS_LOG);
   return existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").map((line) => line.split("\t")) : [];
 }

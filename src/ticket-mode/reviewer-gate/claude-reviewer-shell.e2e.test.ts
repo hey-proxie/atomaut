@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { CLAUDE_REVIEWER_SHELL } from "./claude-reviewer.ts";
 
 const hasSandbox = spawnSync("bwrap", ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--unshare-pid", "true"]).status === 0;
@@ -14,11 +14,11 @@ const skip = hasSandbox ? false : "bwrap cannot make a sandbox here";
 
 /** A home with a login and transcripts, a checkout and a tickets folder. It is made beside this file, since the sandbox writes the whole of `/tmp`. */
 function laid() {
-  const base = tmpDir("claude-shell-", process.cwd());
+  const base = temporaryDirectory("claude-shell-", process.cwd());
   const home = join(base, "home");
   const checkout = join(base, "checkout");
   const hidden = join(base, "tickets");
-  for (const dir of [join(home, ".claude", "projects"), join(home, ".codex"), checkout, hidden]) mkdirSync(dir, { recursive: true });
+  for (const directory of [join(home, ".claude", "projects"), join(home, ".codex"), checkout, hidden]) mkdirSync(directory, { recursive: true });
   writeFileSync(join(home, ".claude", ".credentials.json"), "claude-login");
   writeFileSync(join(home, ".codex", "auth.json"), "codex-login");
   writeFileSync(join(home, ".claude", "projects", "transcript"), "notes");
@@ -27,8 +27,8 @@ function laid() {
   writeFileSync(join(home, ".ssh", "id"), "ssh-login");
   writeFileSync(join(home, ".claude.json.backup"), "config-login");
   writeFileSync(join(checkout, ".git"), "gitdir: elsewhere");
-  const run = (command: string, env: Record<string, string> = {}) => spawnSync(CLAUDE_REVIEWER_SHELL, [command], { cwd: checkout, encoding: "utf8",
-    env: { PATH: process.env.PATH ?? "", HOME: home, ATOMAUT_REVIEW_CHECKOUT: checkout, ATOMAUT_REVIEW_HIDDEN: hidden, ANTHROPIC_API_KEY: "key", ...env } });
+  const run = (command: string, environment: Record<string, string> = {}) => spawnSync(CLAUDE_REVIEWER_SHELL, [command], { cwd: checkout, encoding: "utf8",
+    env: { PATH: process.env.PATH ?? "", HOME: home, ATOMAUT_REVIEW_CHECKOUT: checkout, ATOMAUT_REVIEW_HIDDEN: hidden, ANTHROPIC_API_KEY: "key", ...environment } });
   return { base, home, checkout, hidden, run };
 }
 

@@ -8,15 +8,9 @@
 
 import { attempt } from "../../lib/attempt.ts";
 import { messageOf } from "../pool/pool-state.ts";
-import { type AnswerRecord, isUntold, loadAnswers, saveAnswers } from "./session-answers.ts";
-
-/**
- * A run being woken: its answers file, its tickets, when it first started, the time of the wake, the asks whose answers the wait's own words already carry, and where a failure is said.
- */
-export type WakingRun = Readonly<{ path: string; keys: readonly string[]; since: number; now: number; worded: readonly string[]; say: (line: string) => void }>;
-
-/** The answers a wake hands over, each marked told, or why it must not be sent. */
-export type HandOver = Readonly<{ answers: readonly AnswerRecord[] }> | Readonly<{ refusal: string }>;
+import { isUntold, loadAnswers, saveAnswers } from "./session-answers.ts";
+import type { AnswerRecord } from "./session-answers.types.ts";
+import type { HandOver, WakingRun } from "./told-answers.types.ts";
 
 /**
  * Marks the answers the worker of `run` has not been told as handed over now. A record that cannot be read or written refuses a wake that carries an answer, which could otherwise be handed over twice;
@@ -55,7 +49,7 @@ export function takeBack(run: WakingRun, answers: readonly AnswerRecord[]): void
  * @param since when the run first started
  */
 export const untoldAnswers = (answers: readonly AnswerRecord[], keys: readonly string[], since: number): AnswerRecord[] =>
-  answers.filter((answer) => keys.includes(answer.key) && isUntold(answer, since)).sort((a, b) => a.answeredAt - b.answeredAt);
+  answers.filter((answer) => keys.includes(answer.key) && isUntold(answer, since)).toSorted((a, b) => a.answeredAt - b.answeredAt);
 
 const recordId = ({ key, ask, at }: AnswerRecord): string => JSON.stringify([key, ask, at]);
 

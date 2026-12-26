@@ -5,13 +5,13 @@
  */
 import { test } from "node:test";
 import { testEach } from "../lib/test-each.ts";
-import assert from "node:assert/strict";
-import { answeringProgramsSync } from "../lib/stand-in-programs.test.support.ts";
-import { readMemoLineOf } from "../work-gate/reads.ts";
-import { defaultRun, holdReadMemo, readMemoReading, releaseReadMemo } from "../work-gate/reads/read-memo-and-exit.ts";
 import { budgetOf } from "../gh/gh-conditional.ts";
 import { loadAllowlist, normaliseLine, parseTicks, repeatingLines } from "./repeating-lines.ts";
 import { tickReadingLines } from "../work-gate/tick/tick-decisions-and-flags.ts";
+import { answeringProgramsSync } from "../lib/stand-in-programs.test.support.ts";
+import { readMemoLineOf } from "../work-gate/reads.ts";
+import { defaultRun, holdReadMemo, readMemoReading, releaseReadMemo } from "../work-gate/reads/read-memo-and-exit.ts";
+import assert from "node:assert/strict";
 
 const TICKS = 40;
 const TICK_MINUTES = 2;
@@ -59,8 +59,8 @@ testEach("the shipped allowlist allows a counter line, with a reason that names 
   {
     name: "the read memo line is the gate's own line, and the shipped allowlist allows it with a reason that names its writer",
     line: () => readMemoLine(),
-    lineCheck: (line: string | undefined) => {
-      assert.match(line ?? "", /^read memo: 1 identical read\(s\) answered from memory, 1 distinct answer\(s\) held at the end of the tick\.$/, "the gate's own line");
+    lineCheck: (line: string | undefined = "") => {
+      assert.match(line, /^read memo: 1 identical read\(s\) answered from memory, 1 distinct answer\(s\) held at the end of the tick\.$/, "the gate's own line");
     },
     writer: /src\/work-gate\/reads\/read-memo-and-exit\.ts/,
   },

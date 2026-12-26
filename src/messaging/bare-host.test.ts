@@ -16,6 +16,7 @@ import { readTicketSettings } from "../ticket-mode/settings/host-file-reading.ts
 import { attempt } from "../lib/attempt.ts";
 import { main as listen } from "./listen.ts";
 import { main as watch } from "./watch.ts";
+import type { HostFile } from "./bare-host.types.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "bare-host-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -26,15 +27,15 @@ const TICKET_ONLY = { clones: { app: "/tmp/app" }, tickets: { port: 4899 } };
 async function run(program: typeof listen | typeof watch, host: unknown) {
   const { path, home } = hostFile(host);
   const out: string[] = [];
-  const err: string[] = [];
-  const env = { ATOMAUT_HOST: path };
-  const status = await program({ root: resolveHomeProject({ env }).checkout, home, env, out: (line) => out.push(line), err: (line) => err.push(line) });
-  return { status, out, err, path };
+  const error: string[] = [];
+  const environment = { ATOMAUT_HOST: path };
+  const status = await program({ root: resolveHomeProject({ env: environment }).checkout, home, env: environment, out: (line) => { out.push(line); }, err: (line) => { error.push(line); } });
+  return { status, out, err: error, path };
 }
 
-let made = 0;
-function hostFile(host: unknown): { path: string; home: string } {
-  const home = join(scratch, `case-${made++}`);
+const casesMade = { count: 0 };
+function hostFile(host: unknown): HostFile {
+  const home = join(scratch, `case-${casesMade.count++}`);
   mkdirSync(home);
   const path = join(home, "host.json");
   writeFileSync(path, JSON.stringify(host));

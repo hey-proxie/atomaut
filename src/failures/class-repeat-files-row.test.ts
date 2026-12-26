@@ -11,6 +11,8 @@ import {
   type ClassRepeatFact,
 } from "./class-repeat.ts";
 import { orgHealthOrders, classRepeatReadings } from "../org-health/fleet-build-readings.ts";
+import type { CommandFailure, FilerOptions, RefusedFiling, TickInput, TrackerOptions } from "./class-repeat-files-row.types.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { bodyFromArgv, fileRefusalReason } from "../row-file/issue-body-and-region-checks.ts";
 import { kindRefusal } from "../row-file/title-kind-and-label-refusals.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
@@ -40,15 +42,14 @@ const NO_GH = (): string => { throw new Error("the fake code host runs nothing")
  * A filer that records what it was given and answers like `row-file` (the new row's URL on its last line), or throws what a refusal throws.
  * @param options the refusal and the row it answers with
  * @param options.refuse the refusal `row-file` gives, or empty for none
- * @param options.number the number of the row it files
  * @param options.notice a line `row-file` writes before its refusal, or empty for none
  */
-function filer({ refuse = "", number = 4500, notice = "" }: { refuse?: string; number?: number; notice?: string } = {}) {
+function filer({ refuse = "", notice = "" }: FilerOptions = {}) {
   const argvs: string[][] = [];
   const fileRow = (argv: string[]) => {
     argvs.push(argv);
     if (refuse || notice) throw Object.assign(new Error(`Command failed: row-file\n${notice}${refuse}\nsecond line`), { stderr: `${notice}${refuse}\nsecond line\n` });
-    return `warning: a line before the url\nhttps://github.com/${REPO}/issues/${number}\n`;
+    return `warning: a line before the url\nhttps://github.com/${REPO}/issues/4500\n`;
   };
   return { fileRow, argvs };
 }
@@ -57,29 +58,25 @@ const ledgerText = (...lines: [string, number, string][]): string => lines.map((
 
 /**
  * One tick's read: a private state directory per call site, so the memory is the test's to keep or throw away.
- * @param options the rows, ledger and clock of the tick
+ * @param options the rows and ledger of the tick
  * @param options.issues the closed rows of the fake code host's world
  * @param options.ledger the failure ledger's text, or an error to throw when it is read
  * @param options.state the directory holding `filed.json`
  * @param options.fileRow the filer, in place of the real `row-file`
- * @param options.now the clock, in epoch milliseconds
- * @param options.index the text of the failure-classes index
  * @param options.labelFails the error the label creation refuses with, or empty for none
  */
-function tick({ issues = TWO_IN_X, ledger, state, fileRow, now = NOW, index = INDEX, labelFails }: {
-  issues?: Partial<FakeRow>[]; ledger?: string | Error; state: string; fileRow?: (argv: string[]) => string; now?: number; index?: string; labelFails?: string;
-}) {
+function tick({ issues = TWO_IN_X, ledger, state, fileRow, labelFails }: TickInput) {
   const tracked = tracker(issues, { labelFails });
   const logs: string[] = [];
-  const readLedger = () => { if (ledger instanceof Error) throw ledger; return ledger ?? ""; };
+  const readLedger = () => { if (Error.isError(ledger)) throw ledger; return ledger ?? ""; };
   const fact = readClassRepeat(tracked.run, REPO, {
-    root: "/project", read: () => index, now, ledgerPath: LEDGER, readLedger, ...(fileRow ? { fileRow } : {}), statePath: join(state, "filed.json"), log: (line) => logs.push(line),
+    root: "/project", read: () => INDEX, now: NOW, ledgerPath: LEDGER, readLedger, ...(fileRow ? { fileRow } : {}), statePath: join(state, "filed.json"), log: (line) => { logs.push(line); },
   });
-  return { fact, logs, world: tracked.world, readings: classRepeatReadings({ now, classRepeat: fact }) };
+  return { fact, logs, world: tracked.world, readings: classRepeatReadings({ now: NOW, classRepeat: fact }) };
 }
 
 /** The fake code host in place with `issues` as the rows of its world. `world.labelsCreated` is the labels it was asked to make sure of; `labelFails` makes that refuse. */
-function tracker(issues: Partial<FakeRow>[], { labelFails = "" }: { labelFails?: string } = {}) {
+function tracker(issues: Partial<FakeRow>[], { labelFails = "" }: TrackerOptions = {}) {
   const host = createFakeCodeHost();
   substituteCodeHost(host);
   const { rowsWorld: world } = host;
@@ -90,11 +87,12 @@ function tracker(issues: Partial<FakeRow>[], { labelFails = "" }: { labelFails?:
 
 /** Every directory a case makes, removed when the file ends: the run refuses a test file that leaves something in its private TMPDIR. */
 const made: string[] = [];
-const scratch = (name: string): string => { const dir = mkdtempSync(join(tmpdir(), name)); made.push(dir); return dir; };
-after(() => { for (const dir of made) rmSync(dir, { recursive: true, force: true }); });
+const scratch = (name: string): string => { const directory = mkdtempSync(join(tmpdir(), name)); made.push(directory); return directory; };
+after(() => { for (const directory of made) rmSync(directory, { recursive: true, force: true }); });
 const freshState = () => scratch("class-repeat-files-row-");
 const orders = (readings: Parameters<typeof orgHealthOrders>[0]) => orgHealthOrders(readings).map((o) => o.prompt);
 const filingsOf = (fact: ClassRepeatFact) => ("unreadable" in fact ? undefined : fact.filings);
+const groupOf = (id: string, guard: string | null) => groupByClass([{ id, name: "n", guard, guardNote: null }], [{ number: 1, closedAt: 1, classes: [id] }, { number: 2, closedAt: 2, classes: [id] }])[0];
 
 test("a class with two closed instances files ONE row naming both, with the kind and the milestone and NOT the class label (#570)", () => {
   const state = freshState();
@@ -194,8 +192,8 @@ test("a refusal that follows the launch notice is logged as the refusal, never a
   assert.deepEqual(filingsOf(fact), { x: { refused: "row-file: REFUSING to file -- milestone 'Self-healing org' not found" } }, "the first line after the notice");
   assert.ok(logs.every((line) => !line.includes("proceeding anyway")), "the override notice is not the reason");
   const bare = filer({ notice: LAUNCH_NOTICE });
-  const silent = tick({ state: freshState(), fileRow: (argv) => { try { return bare.fileRow(argv); } catch (err) { throw Object.assign(err as Error, { stderr: LAUNCH_NOTICE, status: 1 }); } } });
-  const [said] = Object.values(filingsOf(silent.fact) as Record<string, { refused: string }>);
+  const silent = tick({ state: freshState(), fileRow: (argv) => { try { return bare.fileRow(argv); } catch (error) { throw Object.assign(error as Error, { stderr: LAUNCH_NOTICE, status: 1 }); } } });
+  const [said] = Object.values(filingsOf(silent.fact) as Record<string, RefusedFiling>);
   assert.match(said.refused, /wrote nothing after the launch notice/, "when only the notice was written, its absence of a reason is what is said");
   assert.ok(!said.refused.includes("proceeding anyway"));
 });
@@ -238,7 +236,7 @@ test("one closed instance is not a repeat and files nothing", () => {
 test("without a filer the fact is the closed-row fact; without a ledger path no ledger is read", () => {
   const tracked = tracker(TWO_IN_X);
   const fact = readClassRepeat(tracked.run, REPO, { root: "/project", read: () => INDEX, now: NOW });
-  assert.deepEqual(Object.keys(fact).sort(), ["index", "rows"], "no `ledger` and no `filings` key unless asked for");
+  assert.deepEqual(Object.keys(fact).toSorted(compareCodeUnits), ["index", "rows"], "no `ledger` and no `filings` key unless asked for");
   const live = liveClassRepeatIo();
   assert.ok(live.ledgerPath?.endsWith("failure-ledger") && live.fileRow && live.statePath?.endsWith("class-repeat-filed.json"), "the live gate has one place to ask for all three");
 });
@@ -279,9 +277,8 @@ test("the body and argv pass row-file's OWN validators, so the filer is not refu
 test("the row's Acceptance FAILS while the guard is the one that failed and PASSES once it is replaced (both guards: null and set)", () => {
   const project = scratch("class-repeat-files-row-acc-");
   mkdirSync(join(project, ".agent-org"));
-  const run = (command: string) => { try { execFileSync("sh", ["-c", command], { cwd: project, stdio: "ignore" }); return 0; } catch (err) { return (err as { status: number }).status; } };
+  const run = (command: string) => { try { execFileSync("sh", ["-c", command], { cwd: project, stdio: "ignore" }); return 0; } catch (error) { return (error as CommandFailure).status; } };
   const write = (guard: string | null) => writeFileSync(join(project, FAILURE_CLASSES_PATH), JSON.stringify({ classes: [{ id: "x", name: "n", guard, guardNote: null }, { id: "y", name: "n", guard: null, guardNote: "g" }] }));
-  const groupOf = (id: string, guard: string | null) => groupByClass([{ id, name: "n", guard, guardNote: null }], [{ number: 1, closedAt: 1, classes: [id] }, { number: 2, closedAt: 2, classes: [id] }])[0];
   const withGuard = guardChangedCommand(groupOf("x", "the old guard (it's \"quoted\")"));
   write("the old guard (it's \"quoted\")");
   assert.equal(run(withGuard), 1, "the guard that failed is not an answer");

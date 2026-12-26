@@ -3,19 +3,23 @@
  */
 import { rowReviewSkillInstall } from "./row-review-skill.ts";
 import { projectUnitsLine } from "./host-check-report.ts";
-import { projectUnitsDirOf, writeAllShippedUnits } from "./unit-writes.ts";
+import { projectUnitsDirectoryOf, writeAllShippedUnits } from "./unit-writes.ts";
 import { reloadAndStart, startUnits } from "./unit-startup-and-undo.ts";
-import type { UnitsInstallDeps, UnitWrites, UpkeepStep } from "./unit-install-types.ts";
-import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { textIfThere } from "./keep-previous.ts";
+import type { UnitWrites, UnitsInstallDependencies, UpkeepStep } from "./unit-install-types.types.ts";
+import { readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { INSTALLED_DIR, SHIPPED_DIR, removalRank, shippedContext, startedByEnable, unitPrefix } from "./shipped-unit-texts-and-declarations.ts";
-import { restartStaleLongRunning, type RestartDeps } from "./long-running-restart.ts";
+import { textIfThere } from "./keep-previous.ts";
+import { INSTALLED_DIR, SHIPPED_DIR, shippedContext, startedByEnable, unitPrefix, removalRank } from "./shipped-unit-texts-and-declarations.ts";
+import { restartStaleLongRunning } from "./long-running-restart.ts";
+import type { RestartDependencies } from "./long-running-restart.types.ts";
 import { removeUnaskedUnits } from "./unit-removal.ts";
 import { installUnitNode } from "./unit-node.ts";
 import { hostIdentityInstall, reviewerDoorInstall } from "./gh-wrapper-and-notes.ts";
-import { refreshReleaseScript, refreshRules } from "../monitoring/refresh.ts";
-import { defaultGit, defaultSystemctl, orphanedUnits, type Finding } from "./host-drift-findings-and-notes.ts";
+import { refreshRules, refreshReleaseScript } from "../monitoring/refresh.ts";
+import { defaultGit, defaultSystemctl, orphanedUnits } from "./host-drift-findings-and-notes.ts";
+import type { Finding } from "./host-drift-findings-and-notes.ts";
+import type { InstallStepsOptions, InstallWithNodeOptions, InstallWithNodeResult, RestartPassSeams, OrphanPlace } from "./unit-install-passes.types.ts";
+import type { LineSink } from "./unit-node.types.ts";
 
 /**
  * THE INSTALL THE ORG RUNS ITSELF AFTER AN UPDATE (A11-354). `host:install` was refused inside a ticket run and nothing else ran it, so a unit a release shipped (A11-348's `tmp-prune` pair,
@@ -29,21 +33,28 @@ import { defaultGit, defaultSystemctl, orphanedUnits, type Finding } from "./hos
  * @param deps.steps the readonly list of UpkeepStep
  * @param deps.err the function
  */
-export function hostInstallUnattended({ steps = upkeepSteps(), err }: { steps?: readonly UpkeepStep[]; err?: (line: string) => void; } = {}): string[] {
+export function hostInstallUnattended({ steps = upkeepSteps(), err }: InstallStepsOptions = {}): string[] {
   return runInstallSteps(steps, err);
 }
 
-/** Runs each of `steps`, saying one that fails through `err` and going on to the next: the run both installs make of a step that may fail. The failures are the return. */
-function runInstallSteps(steps: readonly UpkeepStep[], err: (line: string) => void = (line) => { process.stderr.write(`${line}\n`); }): string[] {
+/** Runs each of `steps`, saying one that fails through `error` and going on to the next: the run both installs make of a step that may fail. The failures are the return. */
+function runInstallSteps(steps: readonly UpkeepStep[], error: LineSink = (line) => { process.stderr.write(`${line}\n`); }): string[] {
   const failed: string[] = [];
   for (const step of steps) {
     const line = installStepFailure(step);
-    if (line !== null) {
-      failed.push(line);
-      err(line);
-    }
+    if (line !== null) failed.push(sayFailure(line, error));
   }
   return failed;
+}
+
+/**
+ * Says `line`, a failed step's, through `error`, and gives it back for the return.
+ * @param line the line that says the failure
+ * @param error the logger the line is said through
+ */
+function sayFailure(line: string, error: LineSink): string {
+  error(line);
+  return line;
 }
 
 /**
@@ -61,19 +72,26 @@ function installStepFailure({ name, run }: UpkeepStep): string | null {
   }
 }
 
-/** The step both installs start with: the `node` the units start, placed as `deps` says. */
-const unitNodeStep = (deps: UnitsInstallDeps): UpkeepStep => ({ name: "the units' node", run: () => installUnitNode(deps) });
+/**
+ * The step both installs start with: the `node` the units start, placed as `dependencies` says.
+ * @param dependencies the seams the node is placed with
+ */
+const unitNodeStep = (dependencies: UnitsInstallDependencies): UpkeepStep => ({ name: "the units' node", run: () => installUnitNode(dependencies) });
 
-/** The files and units a release ships to the host, in the order the manual install writes them; `deps` places the node, the units and the collector elsewhere (a test's). */
-export function upkeepSteps(deps: UnitsInstallDeps = {}): UpkeepStep[] {
+/**
+ * The files and units a release ships to the host, in the order the manual install writes them; `dependencies` places the node, the units and the collector elsewhere (a test's).
+ * @param dependencies the seams the node, the units and the collector are placed with
+ * @returns the steps, in order
+ */
+export function upkeepSteps(dependencies: UnitsInstallDependencies = {}): UpkeepStep[] {
   return [
-    unitNodeStep(deps),
-    { name: "the units", run: () => hostUnitsUpkeep(deps) },
+    unitNodeStep(dependencies),
+    { name: "the units", run: () => hostUnitsUpkeep(dependencies) },
     { name: "the identity files, the launcher and the workers README", run: () => hostIdentityInstall({ onlyChanged: true }) },
     { name: "the reviewers' door", run: () => reviewerDoorInstall({ onlyChanged: true }) },
     { name: "the row-review skill", run: () => rowReviewSkillInstall({ onlyChanged: true }) },
-    { name: "the monitoring rules", run: () => refreshRules(deps.monitoring?.place, deps.monitoring?.seams) },
-    { name: "the monitoring tunnel's release script", run: () => refreshReleaseScript(deps.monitoring?.place, deps.monitoring?.seams) },
+    { name: "the monitoring rules", run: () => refreshRules({ place: dependencies.monitoring?.place, seams: dependencies.monitoring?.seams }) },
+    { name: "the monitoring tunnel's release script", run: () => refreshReleaseScript(dependencies.monitoring?.place, dependencies.monitoring?.seams) },
   ];
 }
 
@@ -81,15 +99,15 @@ export function upkeepSteps(deps: UnitsInstallDeps = {}): UpkeepStep[] {
  * THE ORG RUNNING THE UNITS' INSTALL ITSELF AFTER AN UPDATE (A11-354), which does less than a person's `host:install`: it writes only the units that differ, starts only a unit that was not
  * installed before (a unit that is installed and `disabled` was stopped by somebody, and stays so: `NOT ENABLED` is still its finding), restarts a changed timer that is running so that it
  * runs the new schedule, and removes only a unit of the tool's own that this host is no longer shipped (`removeUnaskedUnits`, HEY-296); a unit the tool does not know is still its finding. A pass that finds every unit current runs no `systemctl` that changes anything (it only reads where a long-running service runs, `restartStaleLongRunning`), and one whose manager fails puts the files back.
- * @param deps the seams the pass reads and writes the units with
+ * @param dependencies the seams the pass reads and writes the units with
  * @returns the units the release ships
  */
-export function hostUnitsUpkeep(deps: UnitsInstallDeps = {}): string[] {
-  const { installedDir = INSTALLED_DIR, systemctl = defaultSystemctl, rm = rmSync } = deps;
-  const { units, writes } = writeAllShippedUnits(deps, { onlyChanged: true });
-  const failed = reloadAndStart(writes, { ...deps, installedDir, systemctl, write: deps.write ?? writeFileSync, rm });
-  restartStaleLongRunning(units, restartDepsOf({ ...deps, installedDir, systemctl }));
-  removeUnaskedUnits({ ...deps, installedDir, systemctl });
+export function hostUnitsUpkeep(dependencies: UnitsInstallDependencies = {}): string[] {
+  const { installedDir: installedDirectory = INSTALLED_DIR, systemctl = defaultSystemctl, rm = rmSync } = dependencies;
+  const { units, writes } = writeAllShippedUnits(dependencies, { onlyChanged: true });
+  const failed = reloadAndStart(writes, { ...dependencies, installedDir: installedDirectory, systemctl, write: dependencies.write ?? writeFileSync, rm });
+  restartStaleLongRunning(units, restartDependenciesOf({ ...dependencies, installedDir: installedDirectory, systemctl }));
+  removeUnaskedUnits({ ...dependencies, installedDir: installedDirectory, systemctl });
   refuseFailed(failed);
   return units;
 }
@@ -100,21 +118,24 @@ function refuseFailed(failed: readonly string[]): void {
 }
 
 /**
- * What the restart of a stale long-running service is given, from the `deps` of the pass. Its reads default to the `systemctl` the caller handed, so a test that hands only that never asks the real manager;
+ * What the restart of a stale long-running service is given, from the dependencies of the pass. Its reads default to the `systemctl` the caller handed, so a test that hands only that never asks the real manager;
  * a production pass hands none, and both are the real one.
+ * @param dependencies the pass's seams, with the installed directory and the manager's command
  */
-function restartDepsOf(deps: UnitsInstallDeps & { installedDir: string; systemctl: (args: string[]) => string; }): RestartDeps {
-  const { installedDir, systemctl, systemctlRead = systemctl, cwdOf, out, env = process.env } = deps;
-  return { host: shippedContext(deps).host(), env, prefix: unitPrefix(deps), installedDir, systemctl, systemctlRead, cwdOf, out };
+function restartDependenciesOf(dependencies: RestartPassSeams): RestartDependencies {
+  const { installedDir, systemctl, systemctlRead = systemctl, cwdOf, out, env: environment = process.env } = dependencies;
+  return { host: shippedContext(dependencies).host(), env: environment, prefix: unitPrefix(dependencies), installedDir, systemctl, systemctlRead, cwdOf, out };
 }
 
 /**
- * A person's install of the units over `deps`: the `node` they start first, so that the first run `enable --now` asks for finds it (HEY-35). A node that cannot be linked is said through `deps.err`
+ * A person's install of the units over the dependencies: the `node` they start first, so that the first run `enable --now` asks for finds it (HEY-35). A node that cannot be linked is said through `dependencies.err`
  * and returned, and does not keep the rest from being installed.
+ * @param dependencies the seams the units are installed with, and the logger a failed link is said through
+ * @returns the units installed, and the lines of the steps that failed
  */
-export function hostUnitsInstallWithNode(deps: UnitsInstallDeps & { err?: (line: string) => void } = {}): { units: string[]; failed: string[] } {
-  const failed = runInstallSteps([unitNodeStep(deps)], deps.err);
-  return { units: hostUnitsInstall(deps), failed };
+export function hostUnitsInstallWithNode(dependencies: InstallWithNodeOptions = {}): InstallWithNodeResult {
+  const failed = runInstallSteps([unitNodeStep(dependencies)], dependencies.err);
+  return { units: hostUnitsInstall(dependencies), failed };
 }
 
 /**
@@ -127,50 +148,49 @@ export function hostUnitsInstallWithNode(deps: UnitsInstallDeps & { err?: (line:
  *
  * A COPY IT REPLACES IS KEPT BESIDE THE NEW ONE as `<unit>.bak-<stamp>`, with the lines that changed said (A11-354).
  * Orphans are removed before the reload, so systemd never re-reads a unit on its way out. Each is disabled first, since deleting the file leaves an enabled symlink that warns on every daemon-reload.
- * @param deps the seams the units are written, started and removed with
+ * @param dependencies the seams the units are written, started and removed with
  * @returns the units it installed
  */
-export function hostUnitsInstall(deps: UnitsInstallDeps = {}): string[] {
-  const { installedDir = INSTALLED_DIR, systemctl = defaultSystemctl, rm = rmSync, out = (text) => process.stdout.write(text) } = deps;
-  const { shippedDir = SHIPPED_DIR, readDir = readdirSync, git = defaultGit } = deps;
-  out(projectUnitsLine(projectUnitsDirOf(deps), { read: readDir }));
-  const { units, writes } = writeAllShippedUnits(deps, { onlyChanged: false });
-  const orphans = orphanedUnits({ ...deps, shippedDir, installedDir, readDir, git });
-  removeOrphans(orphans, deps, { shippedDir, installedDir, systemctl, rm, out });
+export function hostUnitsInstall(dependencies: UnitsInstallDependencies = {}): string[] {
+  const { installedDir: installedDirectory = INSTALLED_DIR, systemctl = defaultSystemctl, rm = rmSync, out = (text) => process.stdout.write(text) } = dependencies;
+  const { shippedDir: shippedDirectory = SHIPPED_DIR, readDir: readDirectory = readdirSync, git = defaultGit } = dependencies;
+  out(projectUnitsLine(projectUnitsDirectoryOf(dependencies), { read: readDirectory }));
+  const { units, writes } = writeAllShippedUnits(dependencies, { onlyChanged: false });
+  const orphans = orphanedUnits({ ...dependencies, shippedDir: shippedDirectory, installedDir: installedDirectory, readDir: readDirectory, git });
+  removeOrphans(orphans, dependencies, { shippedDir: shippedDirectory, installedDir: installedDirectory, systemctl, rm, out });
   systemctl(["daemon-reload"]);
-  const failed = startUnits(units, { ...deps, installedDir, systemctl }, { changedSockets: socketsRewritten(writes, installedDir, deps.read) });
+  const failed = startUnits(units, { ...dependencies, installedDir: installedDirectory, systemctl }, { changedSockets: socketsRewritten(writes, installedDirectory, dependencies.read) });
   refuseFailed(failed.map(({ reason }) => reason));
   return units;
 }
 
-/** The sockets whose text the pass replaced: of those it lists as `changed`, the ones whose text in `installedDir`, read by `read`, differs from the one `before` it. A person's install writes every unit, so it lists those it wrote as they were. */
-function socketsRewritten({ changed, before }: UnitWrites, installedDir: string, read: typeof readFileSync = readFileSync): string[] {
-  return changed.filter((unit) => unit.endsWith(".socket") && before.get(unit) !== textIfThere(join(installedDir, unit), read));
-}
 
-/** Where the units compared and removed are: the directories, and the seams the removal is made with. */
-type OrphanPlace = { shippedDir: string; installedDir: string; systemctl: (args: string[]) => string; rm: typeof rmSync; out: (line: string) => void; };
+/** The sockets whose text the pass replaced: of those it lists as `changed`, the ones whose text in `installedDirectory`, read by `read`, differs from the one `before` it. A person's install writes every unit, so it lists those it wrote as they were. */
+function socketsRewritten({ changed, before }: UnitWrites, installedDirectory: string, read: typeof readFileSync = readFileSync): string[] {
+  return changed.filter((unit) => unit.endsWith(".socket") && before.get(unit) !== textIfThere(join(installedDirectory, unit), read));
+}
 
 /**
  * Says each orphan, then removes each one.
  * @param orphans the installed units that the directories compared do not ship
- * @param deps the seams the units are asked with
+ * @param dependencies the seams the units are asked with
  * @param place the directories compared, and the seams the removal is made with
  */
-function removeOrphans(orphans: Finding[], deps: UnitsInstallDeps, place: OrphanPlace): void {
-  const compared = `${place.shippedDir} and ${projectUnitsDirOf(deps) ?? "no project units directory"}`;
+function removeOrphans(orphans: Finding[], dependencies: UnitsInstallDependencies, place: OrphanPlace): void {
+  const compared = `${place.shippedDir} and ${projectUnitsDirectoryOf(dependencies) ?? "no project units directory"}`;
   for (const { unit } of orphans) place.out(`ORPHAN ${unit} -- not shipped by the directories compared: ${compared}\n`);
-  for (const { unit } of orphans.toSorted((a, b) => removalRank(a.unit) - removalRank(b.unit))) removeOrphan(unit, deps, place);
+  const inRemovalOrder = orphans.toSorted((a, b) => removalRank(a.unit) - removalRank(b.unit));
+  for (const { unit } of inRemovalOrder) removeOrphan(unit, dependencies, place);
 }
 
 /**
  * Removes one orphan: disabled first when it was enabled, so no enabled symlink is left to warn on every reload.
  * @param unit the orphan's file name
- * @param deps the seams the unit is asked with
+ * @param dependencies the seams the unit is asked with
  * @param place the installed directory, and the seams the removal is made with
  */
-function removeOrphan(unit: string, deps: UnitsInstallDeps, place: OrphanPlace): void {
-  if (startedByEnable(unit, unitPrefix(deps))) place.systemctl(["disable", "--now", unit]);
+function removeOrphan(unit: string, dependencies: UnitsInstallDependencies, place: OrphanPlace): void {
+  if (startedByEnable(unit, unitPrefix(dependencies))) place.systemctl(["disable", "--now", unit]);
   place.rm(join(place.installedDir, unit), { force: true });
   place.out(`REMOVED ${unit} -- no longer shipped by this repository\n`);
 }

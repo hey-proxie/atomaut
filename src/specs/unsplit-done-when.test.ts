@@ -7,6 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createIssue } from "../row-file/roadmap-and-milestone-checks.ts";
 import { doneWhenItems, liveCheckItems, unfinishableItems, unsplitDoneWhenRefusal } from "./unsplit-done-when.ts";
+import type { AttemptOutput, RefusedAttempt, RestoreStderr } from "./unsplit-done-when.types.ts";
 
 const NOW = new Date("2026-10-09T20:40:00Z");
 const HEAD = "## Region\n\nscripts/foo.ts\n\n## Acceptance\n\n```\nnpx tsx --test src/foo.test.ts\n```\n\n## Open-check\n\n```\ngit grep -n foo origin/main | wc -l\n0\n```\n\n";
@@ -39,8 +40,10 @@ test("1. THE FAILING CASE: each of the three classes is refused, and the refusal
       assertRefusedWithSplit(line, kind, carries);
     }
   }
-  assert.match(String(unsplitDoneWhenRefusal(bodyWith("1. Read it after 2026-10-12."), { now: NOW })), /Not-before: 2026-10-12T00:00:00Z/, "an absolute date is carried over as the exact Not-before");
-  assert.match(String(unsplitDoneWhenRefusal(bodyWith("1. Once #4438 merges, go."), { now: NOW })), /--blocked-by 4438/, "the exact row is named");
+  const dateRefusal = String(unsplitDoneWhenRefusal(bodyWith("1. Read it after 2026-10-12."), { now: NOW }));
+  assert.match(dateRefusal, /Not-before: 2026-10-12T00:00:00Z/, "an absolute date is carried over as the exact Not-before");
+  const rowRefusal = String(unsplitDoneWhenRefusal(bodyWith("1. Once #4438 merges, go."), { now: NOW }));
+  assert.match(rowRefusal, /--blocked-by 4438/, "the exact row is named");
 });
 
 test("2. CONTROL: a wait that is ALREADY DATA on the row is not refused, per class, and only the data that matches the class counts", () => {
@@ -82,19 +85,19 @@ test("5. the section is read as the section: only under `## Done-when`, outside 
   assert.deepEqual(kindsOf(bodyWith("1. Read it on day 3.\n2. ceo approves.\n3. Once #4438 merges, go.")), ["future-time", "seat-act", "row-outcome"], "every item is judged");
 });
 
-function captureStderrInto(written: string[]): () => void {
+function captureStderrInto(written: string[]): RestoreStderr {
   const write = process.stderr.write.bind(process.stderr);
-  process.stderr.write = ((chunk: string) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  process.stderr.write = ((chunk: string) => { written.push(chunk); return true; }) as typeof process.stderr.write;
   return () => { process.stderr.write = write; };
 }
 
-function assertUnsplitRefused(result: { status: number; said: string }, creates: number) {
+function assertUnsplitRefused(result: RefusedAttempt, creates: number) {
   assert.equal(result.status, 1);
   assert.match(result.said, /READY MEANS FINISHABLE/);
   assert.equal(creates, 0, "nothing was filed");
 }
 
-function assertSplitNotRefused(result: { said: string }) {
+function assertSplitNotRefused(result: AttemptOutput) {
   assert.doesNotMatch(result.said, /READY MEANS FINISHABLE/, "the split version is not refused for it");
 }
 

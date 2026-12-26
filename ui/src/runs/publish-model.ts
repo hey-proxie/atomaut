@@ -2,10 +2,10 @@
  * THE RULE IS board-view's. `publishable` decides which runs can be published, `isBeingPublished` which are held by the publish run under way, and `publishLabel`, `publishNote` and `publishTerminalLink` word them; this
  * file only adds the machine's gate (`/api/config`'s `publish`) and the words the five Publish boards draw.
  */
-import { isBeingPublished, publishable, publishNote, shownStatus, type ViewPublish } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
-import type { Publishing as BoardPublishing } from "../../../src/ticket-mode/board-view/publishing-off.ts";
-import type { ConfigView, QueueView } from "../api/types.ts";
-import type { RunEntry } from "./runs-model.ts";
+import { isBeingPublished, isPublishable, publishNote, shownStatus } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
+import type { ConfigView } from "../api/types.ts";
+import type { RunEntry } from "./index.types.ts";
+import type { PublishState, Publishing, QueuePublish } from "./publish-model.types.ts";
 
 /** The Publish button's tooltip on a run a person can publish, and the disabled one's on a run the publish run is already posting. */
 export const PUBLISH_TITLE = "Post this pull request. Nothing is merged: a person still merges.";
@@ -33,13 +33,7 @@ export const PUBLISH_TERMINAL_TITLE = "Opens the publish run's session in herdr"
  * No channel is named: the backend holds none to name, and the config sends only whether the machine publishes.
  * @param config the instance's config, or null before it is read
  */
-export const showsPublish = (config: Pick<ConfigView, "publish"> | null): boolean => config?.publish === true;
-
-/** The header button of a run: Publish when a person can publish it, Publish disabled while the publish run under way is posting it, and none for any other run. */
-export type PublishState = "publish" | "publishing";
-
-/** What the Publish rules read of the queue: the runs, beside the publish run and when this machine publishes (`Publishing`, board-view's). */
-type Publishing = BoardPublishing & Readonly<{ entries: QueueView["entries"] }>;
+export const hasPublisher = (config: Pick<ConfigView, "publish"> | null): boolean => config?.publish === true;
 
 /**
  * The Publish button a run's header draws, or null. PURE.
@@ -47,7 +41,7 @@ type Publishing = BoardPublishing & Readonly<{ entries: QueueView["entries"] }>;
  * @param queue the queue the Publish rules read
  */
 export function publishState(entry: RunEntry, queue: Publishing): PublishState | null {
-  if (publishable(entry, queue.publish, queue.publishWhen)) return "publish";
+  if (isPublishable(entry, queue.publish, queue.publishWhen)) return "publish";
   return shownStatus(entry, queue.publish, queue.entries) === "publishing" && isBeingPublished(entry, queue.publish) ? "publishing" : null;
 }
 
@@ -57,7 +51,7 @@ export function publishState(entry: RunEntry, queue: Publishing): PublishState |
  * @param queue the queue the Publish rules read
  */
 export function prunePicked(picked: readonly string[], queue: Publishing): string[] {
-  const open = new Set(queue.entries.filter((entry) => publishable(entry, queue.publish, queue.publishWhen)).map((entry) => entry.ticket.key));
+  const open = new Set(queue.entries.filter((entry) => isPublishable(entry, queue.publish, queue.publishWhen)).map((entry) => entry.ticket.key));
   return picked.filter((key) => open.has(key));
 }
 
@@ -74,7 +68,7 @@ export const toggled = (picked: readonly string[], key: string): string[] => (pi
  * @param queue the queue whose publish run is read
  * @param key the run's key, when a single run's page asks
  */
-export function failedPublishSentence(queue: Readonly<{ publish?: ViewPublish }>, key?: string): string | null {
+export function failedPublishSentence(queue: QueuePublish, key?: string): string | null {
   const { publish } = queue;
   if (publish === undefined || publish.phase !== "finished" || publish.failure === undefined) return null;
   if (key !== undefined && !publish.keys.includes(key)) return null;

@@ -21,7 +21,7 @@ const RETRY = run("w1-retry", { retryOf: { id: "w1", failure: "CreateIssue was r
 const listed = (...writers: WriterRun[]) => failedRequestItems({ writers });
 
 test("HEY-285: a request that failed, and whose retry failed, is one needs-you item with its failure and its text", () => {
-  const items = attentionItems({ asks: [], queue: queueOf([], { writers: [run("w1"), RETRY] }), health: healthOf() }, NOW).filter((item) => item.kind === "request-failed");
+  const items = attentionItems({ asks: [], queue: queueOf([], { writers: [run("w1"), RETRY] }), health: healthOf({}) }, NOW).filter((item) => item.kind === "request-failed");
   assert.equal(items.length, 1);
   const [{ key, lane, target, since, reason, act }] = items;
   assert.deepEqual([key, lane, target, since], [null, "needs-you", "w1-retry", NOW - 500]);
@@ -83,6 +83,8 @@ test("HEY-285: board_status(request) holds the whole text of one request, howeve
   const others = Array.from({ length: 60 }, (_, index) => run(`o${index}`, { request: "y".repeat(4000) }));
   const board = fakeBoard({ "GET /api/queue": queueOf([], { writers: [...others, run("w1", { request })] }) });
   const status = readTools({ board, now: () => NOW }).find(({ name }) => name === "board_status")!;
-  assert.equal(JSON.parse((await status.call({ request: "w1" })).text).request, request);
-  assert.match((await status.call({ request: "nope" })).text, /no new-ticket request nope/);
+  const whole = await status.call({ request: "w1" });
+  assert.equal(JSON.parse(whole.text).request, request);
+  const missing = await status.call({ request: "nope" });
+  assert.match(missing.text, /no new-ticket request nope/);
 });

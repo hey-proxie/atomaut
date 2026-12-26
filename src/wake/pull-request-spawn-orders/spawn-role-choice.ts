@@ -4,8 +4,10 @@
 import { ONE_SHOT_SPAWN_CAUSES } from "../../sessions/orchestrator-one-shot.ts";
 import { CEO_ONE_SHOT_SPAWN_CAUSES } from "../../sessions/ceo-one-shot.ts";
 import { SPARE_FAMILIES, familyMember } from "../../pulls/arm-pr.ts";
-import { PULL_REQUEST_SPAWN_CAUSES, SPAWN_CAUSES, pullRequestOfOrder, rowMention, type RowRef } from "../exit-and-limits.ts";
+import { PULL_REQUEST_SPAWN_CAUSES, SPAWN_CAUSES, pullRequestOfOrder, rowMention } from "../exit-and-limits.ts";
 import { rowRefOfOrder } from "./order-row-ref.ts";
+import type { PilotOrder, RosterOptions, RosterSeats, RoleChoice, SpareLabelRow, SpareSeat, SpawnOrderFacts } from "./spawn-role-choice.types.ts";
+import type { LiveAgent } from "../index.types.ts";
 
 
 /**
@@ -72,7 +74,7 @@ import { rowRefOfOrder } from "./order-row-ref.ts";
  * @param options.roster engineer labels, in the order they should be offered work
  * @param [options.drained] the roles the drain holds back now
  */
-export function spawnableRole(order: { session: string; causeKey: string; cause?: string; }, agents: { label: string; status: string; }[], options: { roster: string[]; drained?: readonly string[]; }): { role: string; } | { refusal: string; } {
+export function spawnableRole(order: PilotOrder, agents: LiveAgent[], options: RosterOptions): RoleChoice {
   const { roster, drained = [] } = options;
   if (order.session !== "engineers") {
     return { refusal: `no spawn: the pilot covers the engineer pool, and this order is addressed to `
@@ -93,9 +95,9 @@ export function spawnableRole(order: { session: string; causeKey: string; cause?
  * @param order.cause the order's cause, when it carries one
  * @returns the refusal, or null
  */
-function pilotCauseRefusal(order: { session: string; causeKey: string; cause?: string; }): string | null {
+function pilotCauseRefusal(order: PilotOrder): string | null {
   const oneShot = ONE_SHOT_SPAWN_CAUSES.includes(String(order.cause)) || CEO_ONE_SHOT_SPAWN_CAUSES.includes(String(order.cause));
-  if (SPAWN_CAUSES.includes(String(order.cause)) || oneShot || isPullRequestSpawnOrder(order)) return null;
+  if (oneShot || SPAWN_CAUSES.includes(String(order.cause)) || isPullRequestSpawnOrder(order)) return null;
   return `no spawn: "${order.cause ?? "an order carrying no cause"}" is not a pilot cause (${[...SPAWN_CAUSES, ...PULL_REQUEST_SPAWN_CAUSES].join(", ")})`;
 }
 
@@ -109,7 +111,7 @@ function pilotCauseRefusal(order: { session: string; causeKey: string; cause?: s
  * @param seats the roster, the agents running now, and the roles the drain holds back
  * @returns the role, or the refusal
  */
-function spareRoleOf(order: { session: string; causeKey: string; cause?: string; }, seats: RosterSeats): { role: string; } | { refusal: string; } {
+function spareRoleOf(order: PilotOrder, seats: RosterSeats): RoleChoice {
   const { roster, agents, drained } = seats;
   const seen = roster.map((label) => `${label}=${agents.find((a) => a.label === label)?.status}`).join(", ");
   const ref = isPullRequestSpawnOrder(order) ? pullRequestOfOrder(order) : rowRefOfOrder(order);
@@ -122,9 +124,6 @@ function spareRoleOf(order: { session: string; causeKey: string; cause?: string;
   return spareSeatOf({ order, label, ref }, agents, drained);
 }
 
-/** The roster as the drain leaves it: the labels in offer order, the agents running now, and the roles held back. */
-type RosterSeats = { roster: string[]; agents: { label: string; status: string; }[]; drained: readonly string[]; };
-
 /**
  * The first ABSENT role in `roster` order, or `undefined` when none is offered: a one-shot orchestrator run is
  * never given a standing role's address (#832), and a pull request is named for itself (#1520) -- both take a spare below.
@@ -133,11 +132,8 @@ type RosterSeats = { roster: string[]; agents: { label: string; status: string; 
  * @returns the listed role, or `undefined` when none is offered
  */
 function listedRole(order: Parameters<typeof spawnableRole>[0], seats: RosterSeats): string | undefined {
-  return ONE_SHOT_SPAWN_CAUSES.includes(String(order.cause)) || CEO_ONE_SHOT_SPAWN_CAUSES.includes(String(order.cause)) || isPullRequestSpawnOrder(order) ? undefined : seats.roster.find((label) => !seats.agents.some((a) => a.label === label) && !seats.drained.includes(label));
+  return ONE_SHOT_SPAWN_CAUSES.includes(String(order.cause)) || CEO_ONE_SHOT_SPAWN_CAUSES.includes(String(order.cause)) || isPullRequestSpawnOrder(order) ? undefined : seats.roster.find((label) => seats.agents.every((a) => a.label !== label) && !seats.drained.includes(label));
 }
-
-/** The order's spare seat as the roster leaves it: the label the spare family names for it, and the row or pull request that name comes from. */
-type SpareSeat = { order: { session: string; causeKey: string; cause?: string; }; label: string; ref: RowRef | null; };
 
 /**
  * The spare seat an order takes when no standing role is listed: refused when the address already holds a process or
@@ -147,11 +143,11 @@ type SpareSeat = { order: { session: string; causeKey: string; cause?: string; }
  * @param drained the roles the drain holds back now
  * @returns the role, or the refusal when the address is held
  */
-function spareSeatOf(seat: SpareSeat, agents: { label: string; status: string; }[], drained: readonly string[]): { role: string; } | { refusal: string; } {
+function spareSeatOf(seat: SpareSeat, agents: LiveAgent[], drained: readonly string[]): RoleChoice {
   const holder = agents.find((a) => a.label === seat.label);
   if (holder !== undefined || drained.includes(seat.label)) {
-    const pullRequest = isPullRequestSpawnOrder(seat.order);
-    return { refusal: `no spawn: "${seat.label}" is the address ${pullRequest ? "pull request" : "row"} ${seat.ref === null ? "" : rowMention(seat.ref)} would be named, and it `
+    const isPullRequest = isPullRequestSpawnOrder(seat.order);
+    return { refusal: `no spawn: "${seat.label}" is the address ${isPullRequest ? "pull request" : "row"} ${seat.ref === null ? "" : rowMention(seat.ref)} would be named, and it `
       + `${holder === undefined ? "is drained" : `already holds a process (${holder.status})`} -- a second process `
       + "under one address would share one B2 budget, so the order waits for that process to end (#2469)" };
   }
@@ -166,7 +162,7 @@ function spareSeatOf(seat: SpareSeat, agents: { label: string; status: string; }
  * @param order.causeKey the cause's key, which names its pull request
  * @param order.cause the order's cause, when it carries one
  */
-export function isPullRequestSpawnOrder(order: { session: string; causeKey?: string; cause?: string; }): boolean {
+export function isPullRequestSpawnOrder(order: SpawnOrderFacts): boolean {
   return order.session === "engineers" && PULL_REQUEST_SPAWN_CAUSES.includes(String(order.cause))
     && pullRequestOfOrder({ cause: order.cause, causeKey: order.causeKey ?? "" }) !== null;
 }
@@ -187,13 +183,13 @@ export function isPullRequestSpawnOrder(order: { session: string; causeKey?: str
  * spare holds ONE row (#2407), so the row is the name and it stays true. A pure function of the row: whether the
  * address is already held is {@link spawnableRole}'s to answer, because that needs the agents and this does not.
  * ONE family is declared, and the first is the one named from.
- * @param args the row, the tracker's key and the spare families
- * @param args.row the row the spare is named for, or null when there is none
- * @param args.key the tracker's key, or "" for the first tracker
- * @param args.families the roster's spare families, a parameter so a test can hand it a fixture
+ * @param options the row, the tracker's key and the spare families
+ * @param options.row the row the spare is named for, or null when there is none
+ * @param options.key the tracker's key, or "" for the first tracker
+ * @param options.families the roster's spare families, a parameter so a test can hand it a fixture
  */
-export function spareLabelForRow(args: { row: number | null; key?: string; families?: readonly { prefix: string; from: number; }[]; }): string | null {
-  const { row, key = "", families = SPARE_FAMILIES } = args;
+export function spareLabelForRow(options: SpareLabelRow): string | null {
+  const { row, key = "", families = SPARE_FAMILIES } = options;
   const family = families[0];
   if (family === undefined || row === null) return null;
   const label = `${family.prefix}${key === "" ? "" : `${key}-`}${row}`;

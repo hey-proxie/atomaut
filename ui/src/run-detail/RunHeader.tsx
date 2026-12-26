@@ -1,18 +1,17 @@
-import type { MouseEvent } from "react";
+import type { HeaderControls, HeadTitleInputs, BreadcrumbProps, RunHeaderProps, ActionButtonOptions, PublishButtonProps } from "./RunHeader.types.ts";
 import { runsHref } from "../shell/routes.ts";
 import { ActionIcon } from "../runs/icons.tsx";
-import { PUBLISH_TITLE, PUBLISHING_TITLE, type PublishState } from "../runs/publish-model.ts";
-import type { QueueView, RunAction } from "../api/types.ts";
-import type { RunEntry } from "../runs/runs-model.ts";
+import { PUBLISH_TITLE, PUBLISHING_TITLE } from "../runs/publish-model.ts";
 import { RunIcon } from "./icons.tsx";
-import { drawnBoardOf, STATUS_WORD_TONE, statusWordOf, TERMINAL_TITLE, timesOf, type HeaderAction, type RunBoard } from "./run-detail-model.ts";
-
+import { drawnBoardOf, STATUS_WORD_TONE, statusWordOf, TERMINAL_TITLE, timesOf } from "./run-detail-model.ts";
+import type { HeaderAction } from "./run-detail-model.types.ts";
+import type { FollowClick } from "./use-stale-terminal.types.ts";
 /**
  * "Runs / A11-183": the way back to the list, and the run's key.
  * @param props the crumb's inputs.
  * @param props.runKey the run's key, such as A11-183.
  */
-export function Breadcrumb({ runKey }: Readonly<{ runKey: string }>) {
+export function Breadcrumb({ runKey }: BreadcrumbProps) {
   return (
     <nav aria-label="Breadcrumb" className="crumbs">
       <a className="crumb-link" href={runsHref}>Runs</a>
@@ -21,14 +20,6 @@ export function Breadcrumb({ runKey }: Readonly<{ runKey: string }>) {
     </nav>
   );
 }
-
-/** The Publish button of a machine with a publisher: which of its two looks the run gets, and its press. Null on a machine with none, and on a run that gets neither. */
-export type PublishControl = Readonly<{ state: PublishState; onPress: () => void }>;
-
-/** What the header's buttons do: press a verb, wait while a request is out, and nothing while the instance cannot be reached. Publish is the page's own button, drawn first; it is not one of the run's verbs. */
-export type HeaderControls = Readonly<{
-  actions: readonly HeaderAction[]; terminalHref: string | null; followTerminal: (event: MouseEvent) => void; busy: boolean; disabled: boolean; onPress: (verb: RunAction) => void; publish: PublishControl | null;
-}>;
 
 /**
  * The header: the board's icon, the ticket's title, the status, the timing and when it started, and the buttons.
@@ -39,7 +30,7 @@ export type HeaderControls = Readonly<{
  * @param props.now the current time, which the timing is worked out from.
  * @param props.controls the header's buttons and what they do.
  */
-export function RunHeader({ entry, queue, board, now, controls }: Readonly<{ entry: RunEntry; queue: QueueView; board: RunBoard; now: number; controls: HeaderControls }>) {
+export function RunHeader({ entry, queue, board, now, controls }: RunHeaderProps) {
   const { timing, started } = timesOf(entry, now);
   const drawn = drawnBoardOf(entry, queue, board);
   return (
@@ -51,12 +42,10 @@ export function RunHeader({ entry, queue, board, now, controls }: Readonly<{ ent
   );
 }
 
-type HeadTitleInputs = Readonly<{ entry: RunEntry; queue: QueueView; drawn: RunBoard; timing: string; started: string }>;
-
 function headTitleOf({ entry, queue, drawn, timing, started }: HeadTitleInputs) {
   return (
     <div className="run-head-title">
-      <h1 className="run-title-text">{entry.ticket.title ? entry.ticket.title : entry.ticket.key}</h1>
+      <h1 className="run-title-text">{entry.ticket.title || entry.ticket.key}</h1>
       {statusLineOf({ entry, queue, drawn, timing, started })}
     </div>
   );
@@ -96,7 +85,7 @@ function Buttons({ actions, terminalHref, followTerminal, busy, disabled, onPres
   );
 }
 
-function talkLinkOf(terminalHref: string | null, followTerminal: (event: MouseEvent) => void) {
+function talkLinkOf(terminalHref: string | null, followTerminal: FollowClick) {
   if (terminalHref === null) return null;
   return (
     <a className="ghost run-button" href={terminalHref} target="_blank" rel="noreferrer" title={TERMINAL_TITLE} onClick={followTerminal}>
@@ -106,7 +95,7 @@ function talkLinkOf(terminalHref: string | null, followTerminal: (event: MouseEv
   );
 }
 
-function actionButtonOf({ verb, label, title, tone }: HeaderAction, { held, onPress }: Readonly<{ held: boolean; onPress: (verb: RunAction) => void }>) {
+function actionButtonOf({ verb, label, title, tone }: HeaderAction, { held, onPress }: ActionButtonOptions) {
   return (
     <button key={verb} type="button" className={`ghost run-button run-button-${tone}`} title={title} disabled={held} onClick={() => onPress(verb)}>
       {label}
@@ -120,10 +109,10 @@ function actionButtonOf({ verb, label, title, tone }: HeaderAction, { held, onPr
  * @param props.control the Publish button's state and press.
  * @param props.held whether the header's buttons are held.
  */
-function PublishButton({ control, held }: Readonly<{ control: PublishControl; held: boolean }>) {
-  const posting = control.state === "publishing";
+function PublishButton({ control, held }: PublishButtonProps) {
+  const isPosting = control.state === "publishing";
   return (
-    <button type="button" className="ghost run-button run-button-publish" title={posting ? PUBLISHING_TITLE : PUBLISH_TITLE} disabled={held || posting} onClick={control.onPress}>
+    <button type="button" className="ghost run-button run-button-publish" title={isPosting ? PUBLISHING_TITLE : PUBLISH_TITLE} disabled={held || isPosting} onClick={control.onPress}>
       Publish
     </button>
   );

@@ -24,8 +24,8 @@
  * - **Findings:** a test call to a live seam's function that does not inject it, or any test call to a carrier.
  *
  * **A11-279: the machine.** `gh` is not the only real call a default can make. A test that switched a plugin off reached
- * `writePlan`'s `deps.outgoing ?? loadOutgoing`; `loadOutgoing` builds `realPluginDeps`, whose `exec` ran the real
- * `tailscale`, and the agents host's live serves went off. So a function that calls a live root (`realPluginDeps`,
+ * `writePlan`'s `deps.outgoing ?? loadOutgoing`; `loadOutgoing` builds `realPluginDependencies`, whose `exec` ran the real
+ * `tailscale`, and the agents host's live serves went off. So a function that calls a live root (`realPluginDependencies`,
  * `realExec`, `realExecAsync`), or a module function that does, is a MACHINE default, and two seams are read for it:
  * every shape above whose default is one, and a nullish default read off a positional parameter
  * (`deps.outgoing ?? loadOutgoing`). A machine seam is live by what it defaults to; the gh seams stay live by what they spend.
@@ -115,13 +115,13 @@ test("#1401 POSITIVE CONTROL: the planted fixture yields exactly its five uninje
     "9:carrierOfDirect",
   ], "a bare direct call, one through an undefaulted helper, a body default handed on positionally, a non-injectable "
     + "alias, and a carrier -- while the injected calls (lines 4 and 7) and the git-only seam (line 10) are not findings");
-  assert.ok(!live.some((s) => s.fn === "localOnly"), "a seam that only spawns git is not live");
+  assert.ok(live.every((s) => s.fn !== "localOnly"), "a seam that only spawns git is not live");
 });
 
 /** A11-279: a plan writer whose outgoing plugin defaults, through a nullish read of its deps, to one built on the real plugin deps; a writer whose default reaches nothing; and the real exec as a default. */
 const MACHINE_SCRIPT = `
-import { realExec, realPluginDeps } from "./active.ts";
-export async function loadOutgoing(plugin) { const deps = realPluginDeps({ env: process.env }); return plugin.release(deps); }
+import { realExec, realPluginDependencies } from "./active.ts";
+export async function loadOutgoing(plugin) { const deps = realPluginDependencies({ env: process.env }); return plugin.release(deps); }
 function quiet() { return null; }
 export async function writePlan(plan, deps, confirmed) { const outgoing = await (deps.outgoing ?? loadOutgoing)(plan.leaves); return [outgoing, confirmed]; }
 export function writeQuiet(plan, deps) { return (deps.outgoing ?? quiet)(plan); }
@@ -175,10 +175,10 @@ test("#1401 THE LIVE ASSERTION: no test in the tree calls a live default seam wi
 
 test("#1401 POPULATION CONTROL: named seams from the enumeration are classified as it found them", () => {
   const { live, seams } = liveSeamFindings(realTree());
-  const isLive = (file: string, fn: string) => live.some((s) => s.file === file && s.fn === fn);
+  const isLive = (file: string, function_: string) => live.some((s) => s.file === file && s.fn === function_);
   const expectedLive: Array<[string, string, string]> = [
   ];
-  for (const [file, fn, why] of expectedLive) assert.ok(isLive(file, fn), `${file} ${fn} should be live: ${why}`);
+  for (const [file, function_, why] of expectedLive) assert.ok(isLive(file, function_), `${file} ${function_} should be live: ${why}`);
   assert.ok(seams.some((s) => s.file === "src/lib/worktree-git.ts" && s.fn === "cleanliness" && !s.live),
     "and a seam that spawns only git is collected but not live");
   assert.ok(live.some((s) => s.file === "src/plugins/cli.ts" && s.fn === "writePlan" && s.key === "outgoing" && s.shape === "nullish" && s.reach === "machine"),

@@ -6,6 +6,7 @@
  */
 import { wordsOf } from "./intent.ts";
 import { SAMPLE_RATE } from "./levels.ts";
+import type { Transcription, Transcriber, TranscriptionServer } from "./stt.types.ts";
 
 const STT_TIMEOUT_MS = 15_000;
 const WAV_HEADER_BYTES = 44;
@@ -20,11 +21,8 @@ const HALLUCINATIONS = new Set([
   "thanks for watching", "thank you for watching", "thank you", "you", "bye", "subtitles by the Amara.org community", "[BLANK_AUDIO]", "(music)",
 ].map((phrase) => wordsOf(phrase).join(" ")));
 
-export type Transcriber = (samples: Int16Array, signal?: AbortSignal) => Promise<string | null>;
-type Server = Readonly<{ url: string; fetch: typeof fetch }>;
-
 /** A transcriber over `server`. It rejects when the server does not answer with a transcription. A redirect is refused: it could carry the audio off this machine. */
-export function createTranscriber(server: Server): Transcriber {
+export function createTranscriber(server: TranscriptionServer): Transcriber {
   return async (samples, signal) => {
     const limit = AbortSignal.timeout(STT_TIMEOUT_MS);
     const either = signal === undefined ? limit : AbortSignal.any([signal, limit]);
@@ -36,9 +34,18 @@ export function createTranscriber(server: Server): Transcriber {
 
 /** The JSON of `response`. The parser's own error quotes what it could not read, which may be what was said, so it is not passed on. */
 async function transcriptionIn(response: Response): Promise<Transcription> {
-  const answer: Transcription | null = await response.json().catch(() => null);
+  const answer = await jsonOrNull(response);
   if (answer === null) throw new Error("the transcription server did not answer with JSON");
   return answer;
+}
+
+/** The JSON of `response`, or null when it is not JSON. */
+async function jsonOrNull(response: Response): Promise<Transcription | null> {
+  try {
+    return await response.json();
+  } catch {
+    return null;
+  }
 }
 
 /** The upload of `samples`. */
@@ -53,7 +60,7 @@ function formOf(samples: Int16Array): FormData {
 /** `samples` (16-bit mono) as a WAV file in memory. */
 export function wavOf(samples: Int16Array): Uint8Array<ArrayBuffer> {
   const audio = Buffer.alloc(samples.length * BYTES_PER_SAMPLE);
-  samples.forEach((sample, at) => audio.writeInt16LE(sample, at * BYTES_PER_SAMPLE));
+  for (const [at, sample] of samples.entries()) audio.writeInt16LE(sample, at * BYTES_PER_SAMPLE);
   return new Uint8Array(Buffer.concat([headerOf(audio.length), audio]));
 }
 
@@ -67,8 +74,6 @@ function headerOf(bytes: number): Buffer {
   for (const [at, value] of shortFields) header.writeUInt16LE(value, at);
   return header;
 }
-
-type Transcription = { text?: unknown; segments?: { no_speech_prob?: number }[] };
 
 /** The words in the server's `answer`, or null when it heard no speech. */
 export function spokenWordsOf(answer: Transcription): string | null {

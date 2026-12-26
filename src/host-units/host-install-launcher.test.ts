@@ -15,7 +15,6 @@
  * tool imports, since it makes a fixture project the tool's before anything resolves one (#3233).
  */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readlinkSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PROJECT_ROOT } from "../packaging/host-units-project.ts";
@@ -23,11 +22,13 @@ import { shippedScriptText } from "./shipped-unit-texts-and-declarations.ts";
 import { hostIdentityInstall } from "./gh-wrapper-and-notes.ts";
 import { parseHostConfig } from "../host/host-config.ts";
 import { shimTextFor } from "../install/shell-command/launcher.ts";
-import { judgeShellCommand, readShellCommand, realShellDeps, shellContext } from "../install/shell-command/shell-command.ts";
+import { judgeShellCommand, readShellCommand, realShellDependencies, shellContext } from "../install/shell-command/shell-command.ts";
 import { currentLink } from "../install/tool-copy/tool-versions.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { updateFixture } from "../install/update/update-fixture.ts";
-import { update } from "../install/update.ts";
+import { didUpdate } from "../install/update.ts";
+import type { OrgHostOptions } from "./host-install-launcher.types.ts";
+import assert from "node:assert/strict";
 
 function assertKept(rig: ReturnType<typeof orgHost>, launcherText: string) {
   rig.writeLauncherText(launcherText);
@@ -37,7 +38,7 @@ function assertKept(rig: ReturnType<typeof orgHost>, launcherText: string) {
 }
 
 /** An org host on the update fixture's home: its host file declares a `primary` project and, when `namesTool`, the fixture's checkout as `tool`; the update runs the real identity install after it. */
-function orgHost({ namesTool = true }: { namesTool?: boolean } = {}) {
+function orgHost({ namesTool = true }: OrgHostOptions = {}) {
   const rig = updateFixture({ states: {} });
   const declared = JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/host.json"), "utf8")) as Record<string, unknown>;
   assert.ok(Object.hasOwn(declared, "primary"), "POSITIVE CONTROL: the host declares a primary project");
@@ -46,25 +47,25 @@ function orgHost({ namesTool = true }: { namesTool?: boolean } = {}) {
   writeFileSync(rig.hostPath, json);
   mkdirSync(rig.binDir, { recursive: true });
   const host = parseHostConfig(json, "host-install-launcher test host.json");
-  const identity = tmpDir("host-install-launcher-");
-  const dirs = { scriptDir: rig.binDir, workersDir: join(identity, "workers"), leadsDir: join(identity, "leads") };
+  const identity = temporaryDirectory("host-install-launcher-");
+  const directories = { scriptDir: rig.binDir, workersDir: join(identity, "workers"), leadsDir: join(identity, "leads") };
   const hostInstall = () => {
     const out: string[] = [];
-    hostIdentityInstall({ host, env: rig.env, ...dirs, onlyChanged: true, out: (line: string) => { out.push(line); } } as never);
+    hostIdentityInstall({ host, env: rig.env, ...directories, onlyChanged: true, out: (line: string) => { out.push(line); } } as never);
     return { said: out.join("").split("\n").filter((line) => line !== ""), failed: [] };
   };
   const launcher = join(rig.binDir, "atomaut");
   const current = currentLink(rig.tool);
   const runUpdate = () => {
     rig.said.length = 0;
-    update({ version: undefined, channel: "release" }, rig.deps({ hostInstall }));
+    didUpdate({ version: undefined, channel: "release" }, rig.deps({ hostInstall }));
   };
   const aboutLauncher = () => rig.said.filter((line) => line.includes(launcher));
   const pointed = `atomaut update: pointed ${launcher} at ${current}`;
   const shipped = () => shippedScriptText("atomaut", { host, env: rig.env } as never);
   const commandRow = () => {
-    const env = { ...rig.env, PATH: rig.binDir, SHELL: "" };
-    return judgeShellCommand(readShellCommand(realShellDeps(env, rig.home, rig.tool)), shellContext(env, rig.home, json));
+    const environment = { ...rig.env, PATH: rig.binDir, SHELL: "" };
+    return judgeShellCommand(readShellCommand(realShellDependencies(environment, rig.home, rig.tool)), shellContext(environment, rig.home, json));
   };
   const writeLauncherText = (text: string) => writeFileSync(launcher, text, { mode: 0o755 });
   rig.release("0.1.0");

@@ -5,12 +5,20 @@ import { describe, test } from "node:test";
 import { assertReadOnlyGh } from "../../watch.ts";
 import { readEpisodeStart, readFixRow } from "../readers.ts";
 import { REPO, freshDirectory, fakeGithub, INCIDENTS, commentsPath, DOWN, readersFor } from "./readers-fixture.test.support.ts";
+import type { LedgerLineInput } from "./fix-rows.types.ts";
 
 const fixRowIssue = (number: number, key: string | null, more: Record<string, unknown> = {}) =>
   ({ number, labels: [{ name: "incident" }], body: key === null ? "no marker here" : `## What\n\nIncident: ${key}\n\nmore`, comments: 0, ...more });
 const commentOf = (login: string, at: string, body: string) => ({ user: { login }, created_at: at, body });
 
 const KEY = "incident:trunk-red";
+
+const ledgerOf = (...lines: Record<string, unknown>[]) => {
+  const path = join(freshDirectory(), "ledger.jsonl");
+  writeFileSync(path, lines.map((line) => `${JSON.stringify(line)}\n`).join(""));
+  return path;
+};
+const line = ({ ts, kind, status = "sent", key = KEY }: LedgerLineInput) => ({ key, kind, status, ts });
 
 describe("readFixRow", () => {
   test("an open `incident` row whose body names the key, with no comment yet, is just its number", async () => {
@@ -49,7 +57,7 @@ describe("readFixRow", () => {
     });
     const row = await readFixRow({ github, repo: REPO, key: KEY });
     assert.equal(row?.comment?.text, "first word");
-    assert.deepEqual(github.calls.map((call) => call.split("&page=")[1]).filter(Boolean), ["2", "1"]);
+    assert.deepEqual(github.calls.map((call) => call.split("&page=", 2)[1]).filter(Boolean), ["2", "1"]);
   });
 
   test("a row with comments and none from the org is just its number (nobody from the org has spoken)", async () => {
@@ -69,7 +77,8 @@ describe("readFixRow", () => {
   test("GitHub failing THROWS, which is not null (the positive control for the empty list above)", async () => {
     await assert.rejects(readFixRow({ github: fakeGithub({ [INCIDENTS]: DOWN }), repo: REPO, key: KEY }), /HTTP 502/);
     await assert.rejects(readFixRow({ github: fakeGithub({ [INCIDENTS]: { message: "Bad credentials" } }), repo: REPO, key: KEY }), /an array was expected/);
-    await assert.rejects(readFixRow({ github: fakeGithub({ [INCIDENTS]: [fixRowIssue(3500, KEY, { comments: 1 })], [commentsPath(3500, 1)]: DOWN }), repo: REPO, key: KEY }), /HTTP 502/);
+    const commentsDown = fakeGithub({ [INCIDENTS]: [fixRowIssue(3500, KEY, { comments: 1 })], [commentsPath(3500, 1)]: DOWN });
+    await assert.rejects(readFixRow({ github: commentsDown, repo: REPO, key: KEY }), /HTTP 502/);
   });
 
   test("of several open items naming the key, the oldest is named", async () => {
@@ -108,20 +117,14 @@ describe("readFixRow", () => {
   test("createReaders wires it, and every path it asks passes the read-only allowlist", async () => {
     const github = fakeGithub({ [INCIDENTS]: [fixRowIssue(3503, "incident:trunk-red", { comments: 1 })], [commentsPath(3503, 1)]: [commentOf("a11ign-ai-workers", "2026-10-04T11:00:00Z", "on it")] });
     const { readers } = readersFor({ github });
-    assert.equal((await readers.readFixRow("incident:trunk-red"))?.comment?.text, "on it");
+    const row = await readers.readFixRow("incident:trunk-red");
+    assert.equal(row?.comment?.text, "on it");
     assert.equal(github.calls.length, 2);
     for (const call of github.calls) assert.doesNotThrow(() => assertReadOnlyGh(["api", call]), call);
   });
 });
 
 describe("readEpisodeStart", () => {
-  const ledgerOf = (...lines: Record<string, unknown>[]) => {
-    const path = join(freshDirectory(), "ledger.jsonl");
-    writeFileSync(path, lines.map((line) => `${JSON.stringify(line)}\n`).join(""));
-    return path;
-  };
-  const line = ({ ts, kind, status = "sent", key = KEY }: { ts: string; kind: string; status?: string; key?: string; }) => ({ key, kind, status, ts });
-
   test("is when the chairman was first told of the open episode, not the later update or reminder", () => {
     const ledgerPath = ledgerOf(line({ ts: "2026-10-04T10:00:00Z", kind: "first" }), line({ ts: "2026-10-04T11:00:00Z", kind: "reminder" }), line({ ts: "2026-10-04T11:30:00Z", kind: "update" }));
     assert.equal(readEpisodeStart({ ledgerPath, key: KEY }), Date.parse("2026-10-04T10:00:00Z"));
@@ -130,7 +133,8 @@ describe("readEpisodeStart", () => {
   test("after a clear it is the NEXT episode's first send, and null when no episode is open", () => {
     const cleared = [line({ ts: "2026-10-04T10:00:00Z", kind: "first" }), line({ ts: "2026-10-04T10:40:00Z", kind: "cleared" })];
     assert.equal(readEpisodeStart({ ledgerPath: ledgerOf(...cleared), key: KEY }), null);
-    assert.equal(readEpisodeStart({ ledgerPath: ledgerOf(...cleared, line({ ts: "2026-10-04T13:00:00Z", kind: "first" })), key: KEY }), Date.parse("2026-10-04T13:00:00Z"));
+    const reopened = ledgerOf(...cleared, line({ ts: "2026-10-04T13:00:00Z", kind: "first" }));
+    assert.equal(readEpisodeStart({ ledgerPath: reopened, key: KEY }), Date.parse("2026-10-04T13:00:00Z"));
   });
 
   test("a failed send is not being told, a withdrawn digest entry ends the episode, and another key's lines are not this one's", () => {
@@ -141,9 +145,10 @@ describe("readEpisodeStart", () => {
   });
 
   test("a missing ledger is no episode, and createReaders reads the ledger beside the samples unless told otherwise", () => {
-    assert.equal(readEpisodeStart({ ledgerPath: join(freshDirectory(), "absent.jsonl"), key: KEY }), null);
-    const stateDir = freshDirectory();
-    writeFileSync(join(stateDir, "ledger.jsonl"), `${JSON.stringify(line({ ts: "2026-10-04T10:00:00Z", kind: "first" }))}\n`);
-    assert.equal(readersFor({ github: fakeGithub(), stateDir }).readers.readEpisodeStart(KEY), Date.parse("2026-10-04T10:00:00Z"));
+    const absentPath = join(freshDirectory(), "absent.jsonl");
+    assert.equal(readEpisodeStart({ ledgerPath: absentPath, key: KEY }), null);
+    const stateDirectory = freshDirectory();
+    writeFileSync(join(stateDirectory, "ledger.jsonl"), `${JSON.stringify(line({ ts: "2026-10-04T10:00:00Z", kind: "first" }))}\n`);
+    assert.equal(readersFor({ github: fakeGithub(), stateDir: stateDirectory }).readers.readEpisodeStart(KEY), Date.parse("2026-10-04T10:00:00Z"));
   });
 });

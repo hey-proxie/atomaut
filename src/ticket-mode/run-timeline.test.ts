@@ -1,10 +1,11 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { runTimeline } from "./board-view/run-timeline.ts";
 import type { ViewEntry } from "./board-view/view-types-and-filters.ts";
-import type { RunEvent } from "./queue/run-log.ts";
+import type { StartedRunEvent } from "./run-timeline.types.ts";
+import type { RunEvent } from "./queue/run-log.types.ts";
+import assert from "node:assert/strict";
 
 const PULL = "https://github.com/a11ign/agent-org/pull/1";
 const stored = (over: Partial<ViewEntry> = {}): ViewEntry => ({ ticket: { key: "A" }, phase: "finished", model: "opus", effort: "high", queuedAt: 10, startedAt: 20, finishedAt: 30,
@@ -22,7 +23,7 @@ test("a rebuilt timeline has the run's publish and each merged pull request, old
   const events = runTimeline(stored({ pullStates: { [PULL]: "merged", "https://github.com/a11ign/agent-org/pull/2": "open" }, published: { link: "https://slack/1", at: 40 }, worker: { instance: "agents" } }), []);
   assert.deepEqual(events.map(({ kind, at }) => [kind, at]), [["queued", 10], ["started", 20], ["finished", 30], ["merged", 30], ["published", 40]]);
   assert.deepEqual(events.find((event) => event.kind === "merged"), { at: 30, kind: "merged", url: PULL, rebuilt: true });
-  assert.equal((events[1] as Extract<RunEvent, { kind: "started" }>).instance, "agents");
+  assert.equal((events[1] as StartedRunEvent).instance, "agents");
   assert.ok(events.every((event) => event.rebuilt === true));
 });
 

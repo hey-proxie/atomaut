@@ -8,7 +8,9 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { withoutTestSupport } from "../lib/test-support-files.ts";
+import type { Allowed } from "./board-thread-sync-guard.types.ts";
 
 const CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SCANNED = ["src/ticket-mode", "plugins"];
@@ -18,9 +20,6 @@ const TEST_FILE = /\.test\.tsx?$|\.test\.support\.ts$/;
  * The figure's threshold: the board is well under this many holds an hour (A11-366). The figure is the number of synchronous calls of `HOLD_MS` or more the board thread made in the last hour, as `/api/health` shows it.
  */
 const FIGURE_PER_HOUR = 10;
-
-/** One synchronous call that stays: the text that finds its line, the loop that runs it, at most how many times an hour, and why that is all. */
-type Allowed = Readonly<{ call: string; loop: string; perHour: number; reason: string }>;
 
 /** The other process a call runs in is not the board thread's: such a call costs the board thread nothing, so its bound is 0. */
 const OWN_PROCESS = "none: it runs in a process of its own";
@@ -34,7 +33,7 @@ const ALLOWED: Readonly<Record<string, readonly Allowed[]>> = {
   "src/ticket-mode/hook.ts": [
     { call: "execFileSync(process.execPath", loop: OWN_PROCESS, perHour: 0,
       reason: "`ticket:hook`, the Stop and PreToolUse hook every worker runs under: Claude Code starts it as a process per hook call, and it asks the board's `ticket:pull-now` for a pull request's head" },
-    { call: "return execFileSync(\"git\", args", loop: OWN_PROCESS, perHour: 0,
+    { call: "return execFileSync(\"git\", commandArguments", loop: OWN_PROCESS, perHour: 0,
       reason: "`ticket:hook` reads the default branch of the worker's tree when a pull request command names a `--base` (HEY-184), in the hook's own process" },
   ],
   "src/ticket-mode/review-command.ts": [{ call: "herdrRun(a, 30_000)", loop: OWN_PROCESS, perHour: 0, reason: "`ticket:review`, a command run by hand or by a script; the instance's reviewers are the pool's (`pool-reviewers.ts`)" }],
@@ -42,7 +41,7 @@ const ALLOWED: Readonly<Record<string, readonly Allowed[]>> = {
     reason: "`open` the browser as the page service starts listening; `request-thread-guard.test.ts` lists the same call, and this host runs Linux" }],
   "src/ticket-mode/plugin-settings/plugin-contract.ts": [{ call: "execFileSync(\"sh\"", loop: "the contract check of the plugins, at the instance's start and on a Plugins read of the board thread", perHour: 1,
     reason: "`command -v` for each command a plugin's contract names, about 5 ms; the request thread hands the Plugins and Settings reads its own (`request-thread-guard.test.ts`), so only an instance's start asks" }],
-  "src/ticket-mode/pool/pool-herdr.ts": [{ call: "herdrRun(args, timeoutMs)", loop: "the default of the synchronous `ctx.herdr`, which no call of the board thread asks since `pool-resume.ts` prompts over `herdrCall` (A11-433)", perHour: 0,
+  "src/ticket-mode/pool/pool-herdr.ts": [{ call: "herdrRun(commandArguments, timeoutMs)", loop: "the default of the synchronous `ctx.herdr`, which no call of the board thread asks since `pool-resume.ts` prompts over `herdrCall` (A11-433)", perHour: 0,
     reason: "the seam itself, not a call: `server.ts` hands it to the reviewers' reading before activation, which this guard does not scan, and a test hands the context its own" }],
 };
 
@@ -50,7 +49,7 @@ const ALLOWED: Readonly<Record<string, readonly Allowed[]>> = {
  * Whether a line is only a comment.
  * @param line one line of a source file
  */
-const commentOnly = (line: string): boolean => /^\s*(?:\/\/|\*|\/\*)/.test(line);
+const isCommentOnly = (line: string): boolean => /^\s*(?:\/\/|\*|\/\*)/.test(line);
 
 /** The scanned files, from the checkout's root. A fixture only tests import never runs on the board thread; one a product file imports is scanned like the product. */
 const boardSources = (): string[] => withoutTestSupport(SCANNED.flatMap(sourcesUnder).map((path) => join(CHECKOUT, path))).map((path) => relative(CHECKOUT, path));
@@ -59,19 +58,19 @@ const boardSources = (): string[] => withoutTestSupport(SCANNED.flatMap(sourcesU
 function hits(): Map<string, string[]> {
   const found = new Map<string, string[]>();
   for (const file of boardSources()) {
-    const lines = readFileSync(join(CHECKOUT, file), "utf8").split("\n").filter((line) => !commentOnly(line) && SYNCHRONOUS.test(line));
+    const lines = readFileSync(join(CHECKOUT, file), "utf8").split("\n").filter((line) => !isCommentOnly(line) && SYNCHRONOUS.test(line));
     if (lines.length > 0) found.set(file, lines);
   }
   return found;
 }
 
 /**
- * Every source file under `dir`, from the checkout's root: not a test, not `node_modules`.
- * @param dir the folder to search, from the checkout's root
+ * Every source file under `directory`, from the checkout's root: not a test, not `node_modules`.
+ * @param directory the folder to search, from the checkout's root
  */
-function sourcesUnder(dir: string): string[] {
-  return readdirSync(join(CHECKOUT, dir), { withFileTypes: true }).flatMap((entry) => {
-    const path = join(dir, entry.name);
+function sourcesUnder(directory: string): string[] {
+  return readdirSync(join(CHECKOUT, directory), { withFileTypes: true }).flatMap((entry) => {
+    const path = join(directory, entry.name);
     if (entry.isDirectory()) return entry.name === "node_modules" ? [] : sourcesUnder(path);
     return entry.name.endsWith(".ts") && !TEST_FILE.test(entry.name) ? [path] : [];
   });
@@ -80,16 +79,15 @@ function sourcesUnder(dir: string): string[] {
 test("the board thread's code makes no synchronous spawn or herdr call but the ones listed here, each with its loop and a rate", () => {
   const unlisted: string[] = [];
   for (const [file, lines] of hits()) {
-    lines.forEach((line) => {
-      if (!(ALLOWED[file] ?? []).some(({ call }) => line.includes(call))) unlisted.push(`${file}: ${line.trim().slice(0, 120)}`);
-    });
+    const unlistedLines = lines.filter((each) => (ALLOWED[file] ?? []).every(({ call }) => !each.includes(call)));
+    for (const line of unlistedLines) unlisted.push(`${file}: ${line.trim().slice(0, 120)}`);
   }
   assert.deepEqual(unlisted, [], "a synchronous call holds the board thread for as long as it takes: make it asynchronous (`ctx.herdrCall`, `realExecAsync`, the code host's promise operations), or list it with the loop that runs it and a rate");
 });
 
 test("every call listed here is still made, so the list says only what is true", () => {
   const found = hits();
-  const gone = Object.entries(ALLOWED).flatMap(([file, entries]) => entries.filter(({ call }) => !(found.get(file) ?? []).some((line) => line.includes(call))).map(({ call }) => `${file}: ${call}`));
+  const gone = Object.entries(ALLOWED).flatMap(([file, entries]) => entries.filter(({ call }) => (found.get(file) ?? []).every((line) => !line.includes(call))).map(({ call }) => `${file}: ${call}`));
   assert.deepEqual(gone, []);
 });
 
@@ -97,7 +95,7 @@ test("every listed call has a loop, a reason and a rate, and the rates together 
   const entries = Object.entries(ALLOWED).flatMap(([file, listed]) => listed.map((each) => ({ file, ...each })));
   for (const { file, call, loop, reason, perHour } of entries) {
     assert.ok(loop.length > 0 && reason.length > 0, `${file}: ${call} names its loop and its reason`);
-    assert.ok(Number.isInteger(perHour) && perHour >= 0, `${file}: ${call} has a rate in events an hour`);
+    assert.ok(Number.isSafeInteger(perHour) && perHour >= 0, `${file}: ${call} has a rate in events an hour`);
   }
   const total = entries.reduce((sum, { perHour }) => sum + perHour, 0);
   assert.ok(total < FIGURE_PER_HOUR, `the listed calls may hold the board thread ${total} times an hour in all, and the board is well only under ${FIGURE_PER_HOUR}`);
@@ -105,6 +103,6 @@ test("every listed call has a loop, a reason and a rate, and the rates together 
 
 test("a one-off command or another process is listed as costing the board thread nothing", () => {
   const ownProcess = Object.entries(ALLOWED).flatMap(([file, listed]) => listed.filter(({ loop }) => loop === OWN_PROCESS).map(() => file));
-  assert.deepEqual(ownProcess.toSorted(), ["src/ticket-mode/hook.ts", "src/ticket-mode/hook.ts", "src/ticket-mode/review-command.ts"]);
+  assert.deepEqual(ownProcess.toSorted(compareCodeUnits), ["src/ticket-mode/hook.ts", "src/ticket-mode/hook.ts", "src/ticket-mode/review-command.ts"]);
   for (const file of ownProcess) assert.ok(ALLOWED[file].every(({ perHour }) => perHour === 0));
 });

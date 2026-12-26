@@ -10,7 +10,9 @@ import { createInbound } from "../inbound.ts";
 import { createAnswers } from "../answers.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import { createLedger, readLedgerLines } from "../ledger/ledger.ts";
-import { NEEDS_CHAIRMAN, type RequestRow } from "../sources/requests.ts";
+import type { ButtonAction, ListenerHalf, WatcherInput } from "./watch-buttons.types.ts";
+import type { RequestRow } from "../sources/requests.types.ts";
+import { NEEDS_CHAIRMAN } from "../sources/requests.ts";
 import { runWatch } from "../watch.ts";
 import { briefSource } from "../brief-source.test.support.ts";
 
@@ -25,7 +27,6 @@ const REQUIRED = [
   "How long: two minutes", "Unblocks: the next row",
 ];
 const WITH_OPTIONS = [...REQUIRED, "Recommend: A, publish now", "Trade-off: A costs a day"].join("\n");
-const WITHOUT_OPTIONS = [...REQUIRED, "Not the chairman's Claude session because: it is a decision only he can make"].join("\n");
 
 
 /** The in-memory provider, with message ids a Telegram chat would give (a press names its message by an integer). */
@@ -37,7 +38,7 @@ function numericProvider() {
 
 const scratch = mkdtempSync(join(tmpdir(), "messaging-watch-buttons-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
-let nextLedger = 0;
+const ledgerNumbers = { next: 0 };
 
 /**
  * The chairman's press under bot message `messageId`.
@@ -54,7 +55,7 @@ const press = (id: number, data: string, messageId: string) => ({
  * @param github the GitHub writer the answers are written through
  * @returns the listener's half, over the same ledger
  */
-function listener(rig: ReturnType<typeof watcher>, github: Record<string, any>): { press: (data: string, id: number) => Promise<any>; } {
+function listener(rig: ReturnType<typeof watcher>, github: Record<string, any>): ListenerHalf {
   const inbound = createInbound({ ledger: rig.ledger(), chairman: CHAIRMAN });
   const answers = createAnswers({ ledger: rig.ledger(), github: (github), chairman: CHAIRMAN, answerLabel: "answer:ceo", now: rig.now });
   return {
@@ -73,9 +74,10 @@ function listener(rig: ReturnType<typeof watcher>, github: Record<string, any>):
  * @param input.rows the brief rows the watch reads, one per row
  * @param input.provider the messaging provider the watch sends through
  */
-function watcher({ rows, provider }: { rows: Record<string, unknown>[]; provider: any; }) {
+function watcher({ rows, provider }: WatcherInput) {
   let at = START;
-  const path = join(scratch, `ledger-${nextLedger += 1}.jsonl`);
+  ledgerNumbers.next += 1;
+  const path = join(scratch, `ledger-${ledgerNumbers.next}.jsonl`);
   const ledger = () => createLedger({ path, now: () => at });
   return {
     path, ledger, provider,
@@ -90,27 +92,27 @@ function watcher({ rows, provider }: { rows: Record<string, unknown>[]; provider
 function rowWriter(): Record<string, any> {
   const labels = new Set(["ready", NEEDS_CHAIRMAN]);
   return {
-    readRow: async () => ({ state: "OPEN", labels: [...labels], comments: (row({ withOptions: true }).comments) }),
+    readRow: async () => ({ state: "OPEN", labels: [...labels], comments: row().comments }),
     comment: async () => {}, removeLabel: async (_row: any, label: string) => { labels.delete(label); }, addLabel: async (_row: any, label: string) => { labels.add(label); },
   };
 }
 
-/** @returns a labelled row whose newest brief is complete, with the chairman's options in it when `withOptions` */
-function row({ withOptions = false }: { withOptions?: boolean } = {}): Record<string, unknown> {
-  const head = withOptions ? "**ceo — BRIEF for the chairman: decide.**\n<!-- chairman-options: A=publish now; B=hold -->" : "**ceo — BRIEF for the chairman: decide.**";
+/** @returns a labelled row whose newest brief is complete, with the chairman's options in it */
+function row(): Record<string, unknown> {
+  const head = "**ceo — BRIEF for the chairman: decide.**\n<!-- chairman-options: A=publish now; B=hold -->";
   return {
     number: ROW, title: "Publish decision", url: `https://github.com/${REPO}/issues/${ROW}`,
-    comments: [{ body: `${head}\n${withOptions ? WITH_OPTIONS : WITHOUT_OPTIONS}`, createdAt: "2026-10-04T08:00:00Z", authorAssociation: "MEMBER" }],
+    comments: [{ body: `${head}\n${WITH_OPTIONS}`, createdAt: "2026-10-04T08:00:00Z", authorAssociation: "MEMBER" }],
   };
 }
 
 describe("the whole loop, over the in-memory provider: drawn, pressed, answered", () => {
   test("the buttons the provider was given are what the inbound accepts, and a press on them resolves the request", async () => {
     const provider = numericProvider();
-    const rig = watcher({ rows: [row({ withOptions: true })], provider });
+    const rig = watcher({ rows: [row()], provider });
     await rig.pass();
     assert.equal(provider.sent.length, 1);
-    const buttons = provider.sent[0].actions as { label: string; data: string }[];
+    const buttons = provider.sent[0].actions as ButtonAction[];
     assert.deepEqual(buttons.map((button) => button.data), ["ans:A", "ans:B", "act:explain", "act:later"]);
 
     const github = rowWriter();

@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_KEYWORDS } from "./ticket-source/source.ts";
-import { declarationOf, pullsNamedIn, saysCompletesOnMerge } from "./ticket-source/ticket-references.ts";
+import { declarationOf, pullsNamedIn, doesSayCompletesOnMerge } from "./ticket-source/ticket-references.ts";
 import { declarationsDue, declare, mergedPullSet, recordDeclared, runPullUrls } from "./queue/queue-declarations.ts";
 import type { Entry, Queue } from "./queue/queue-entries-and-outcomes.ts";
 
@@ -16,7 +16,7 @@ const TOOLCHAIN_1 = "https://github.com/a11ign/toolchain/pull/59";
 const CONTROL = "https://github.com/a11ign/control/pull/150";
 const LAB = "https://github.com/a11ign/lab/pull/150";
 const body = (words: string): string => `Refs A11-370\n\nPartial: ${words}\n`;
-const read = (url: string, words: string) => ({ url, declaration: declarationOf(body(words), "A11-370", DEFAULT_KEYWORDS) });
+const read = (words: string) => ({ url: WEB, declaration: declarationOf(body(words), "A11-370", DEFAULT_KEYWORDS) });
 
 const finished = (over: Partial<Entry> = {}): Entry => ({ ticket: { key: "A11-370" }, phase: "finished", outcome: { kind: "reviewed", prs: [{ repo: "a11ign/a11ign", url: WEB }] },
   pullStates: { [WEB]: "merged", [BOARD]: "merged" }, ...over }) as Entry;
@@ -33,13 +33,15 @@ test("A11-370: a linked pull request that closed unmerged, and one of an earlier
 });
 
 test("A11-370: the declaration is read once every pull request the run has is settled, not while a linked sibling is open", () => {
-  assert.deepEqual(declarationsDue(queueOf(finished())).length, 1);
-  assert.deepEqual(declarationsDue(queueOf(finished({ pullStates: { [WEB]: "merged", [BOARD]: "open" } }))), []);
+  const settled = queueOf(finished());
+  assert.deepEqual(declarationsDue(settled).length, 1);
+  const unsettled = queueOf(finished({ pullStates: { [WEB]: "merged", [BOARD]: "open" } }));
+  assert.deepEqual(declarationsDue(unsettled), []);
 });
 
 test("A11-370: #5734's words, read with the run's two pull requests both merged, close the ticket and leave nothing to disagree about", () => {
   const entry = finished();
-  const declared = declare([read(WEB, A11_370_WORDS)], runPullUrls(entry).length, mergedPullSet(entry));
+  const declared = declare([read(A11_370_WORDS)], runPullUrls(entry).length, mergedPullSet(entry));
   assert.deepEqual(declared, { kind: "closes", urls: [WEB] });
   const [done] = recordDeclared(queueOf(entry), "A11-370", { declared, closing: "Closes" }).entries;
   assert.equal(done.partial, undefined);
@@ -47,15 +49,15 @@ test("A11-370: #5734's words, read with the run's two pull requests both merged,
 });
 
 test("A11-370: the same words, with only the outcome's pull request counted and none recorded merged, stay a remainder as before", () => {
-  assert.deepEqual(declare([read(WEB, A11_370_WORDS)], 1), { kind: "partial", remains: A11_370_WORDS, urls: [WEB] });
+  assert.deepEqual(declare([read(A11_370_WORDS)], 1), { kind: "partial", remains: A11_370_WORDS, urls: [WEB] });
 });
 
 test("A11-254: step 2 of 2 with every pull request of the run merged closes the ticket, and the earlier step's pull request is not the run's", () => {
   const entry = finished({ ticket: { key: "A11-254" } as Entry["ticket"], steps: [{ step: 1, of: 2, prs: [TOOLCHAIN_1] }], pullStates: { [WEB]: "merged", [CONTROL]: "merged", [TOOLCHAIN_1]: "merged" },
     outcome: { kind: "reviewed", prs: [{ repo: "a11ign/a11ign", url: WEB }, { repo: "a11ign/control", url: CONTROL }] } });
   assert.deepEqual(runPullUrls(entry), [WEB, CONTROL]);
-  assert.deepEqual(declare([read(WEB, A11_254_WORDS)], 2, mergedPullSet(entry)), { kind: "closes", urls: [WEB] });
-  const declared = declare([read(WEB, A11_254_WORDS)], 2, mergedPullSet(entry));
+  assert.deepEqual(declare([read(A11_254_WORDS)], 2, mergedPullSet(entry)), { kind: "closes", urls: [WEB] });
+  const declared = declare([read(A11_254_WORDS)], 2, mergedPullSet(entry));
   const [done] = recordDeclared(queueOf({ ...entry, partial: A11_254_WORDS }), "A11-254", { declared, closing: "Closes" }).entries;
   assert.equal(done.partial, undefined);
   assert.equal(done.partialOverruled, undefined);
@@ -65,15 +67,15 @@ test("what still remains stays a remainder", () => {
   const merged = new Set([WEB, BOARD, LAB].map((url) => url.toLowerCase()));
   const remainders: [string, number][] = [["step 1 of 3: x", 1], ["step 2 of 2: the docs", 1], ["the docs remain. The ticket completes when step 3 has merged", 1], ["step 2 of 2: the rest", 2], ["step 2 of 3: the view; the ticket completes when step 3 has merged", 1], ["the docs", 1],
     ["step 1 of 3: x; the ticket completes when both have merged", 2], ["the ticket completes when a11ign/control#150 has merged", 1], ["the ticket completes when #150 has merged", 1]];
-  for (const [words, count] of remainders) assert.equal(declare([read(WEB, words)], count, merged).kind, "partial", words);
-  assert.equal(declare([read(WEB, "the ticket completes when a11ign/lab#150 has merged")], 1, new Set()).kind, "partial");
-  assert.equal(declare([read(WEB, "the ticket completes when a11ign/lab#150 has merged")], 1, merged).kind, "closes");
-  assert.equal(declare([read(WEB, `the ticket completes when ${LAB} has merged`)], 1, merged).kind, "closes");
+  for (const [words, count] of remainders) assert.equal(declare([read(words)], count, merged).kind, "partial", words);
+  assert.equal(declare([read("the ticket completes when a11ign/lab#150 has merged")], 1, new Set()).kind, "partial");
+  assert.equal(declare([read("the ticket completes when a11ign/lab#150 has merged")], 1, merged).kind, "closes");
+  assert.equal(declare([read(`the ticket completes when ${LAB} has merged`)], 1, merged).kind, "closes");
 });
 
 test("A11-394: the earlier readings keep their answers when no merged set is passed", () => {
-  assert.equal(declare([read(WEB, A11_254_WORDS)], 2).kind, "partial");
-  assert.equal(declare([read(WEB, A11_370_WORDS)], 2).kind, "none");
+  assert.equal(declare([read(A11_254_WORDS)], 2).kind, "partial");
+  assert.equal(declare([read(A11_370_WORDS)], 2).kind, "none");
 });
 
 test("A11-394: an outcome that says the ticket completes on merge agrees with a `Closes`; one that names work does not", () => {
@@ -90,8 +92,8 @@ test("A11-394: `saysCompletesOnMerge` reads a clause of the line that says the t
   const says = ["the ticket completes when both have merged", "The ticket is done once all of them are merged", "**The ticket completes when all of them have merged**; the rest is the After-merge line",
     "one of two. The ticket closes when a11ign/lab#150 has merged", `the ticket is complete once ${LAB} has merged`, `${LAB}, the ticket is complete once ${CONTROL} has merged`];
   const not = ["the ticket completes when step 3 has merged", "the ticket completes later", "the docs remain", "none of it has merged", "the ticket completes when the docs are written", "", "this has merged, and the ticket remains open"];
-  assert.deepEqual(says.map(saysCompletesOnMerge), says.map(() => true));
-  assert.deepEqual(not.map(saysCompletesOnMerge), not.map(() => false));
+  assert.deepEqual(says.map(doesSayCompletesOnMerge), says.map(() => true));
+  assert.deepEqual(not.map(doesSayCompletesOnMerge), not.map(() => false));
 });
 
 test("A11-394: `pullsNamedIn` finds a web address, an `<owner>/<repo>#<n>` and a bare `#<n>`", () => {

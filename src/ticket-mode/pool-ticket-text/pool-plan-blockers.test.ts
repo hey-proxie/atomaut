@@ -5,9 +5,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
+import type { TrackerOverride } from "./pool-plan-blockers.types.ts";
 import { herdrName, type QueueStore } from "../pool/pool.ts";
 import { fakeHerdr } from "../pool/pool-fixture.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
@@ -15,8 +16,7 @@ import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { resumeQueue } from "../queue/queue-transitions.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { programStandIns } from "../pool/program-stand-ins.test.support.ts";
 
 const PLANNED = "NBF-1";
@@ -32,9 +32,9 @@ const BLOCKED_BY = `## Blocked by\n\nBlocked-by: ${BLOCKER}\nstep 2 needs ${BLOC
  * @param text the plan the planner leaves for NBF-1
  * @param over wraps the tracker before the pool uses it; the default uses the tracker as it is
  */
-async function planning(text: string, over: (tracker: ReturnType<typeof createFakeTracker>) => TicketSource = (tracker) => tracker) {
-  const root = tmpDir("ticket-plan-blockers-");
-  const settings = parseTicketSettings({ clones: { "agent-org": "/repos/agent-org" }, stateDir: join(root, "state"), tickets: { plan: "-plan-[^/]*\\.md$", planner: { run: "Run the planner with: unattended: plan {key} into {dir}", state: "Planned" } } });
+async function planning(text: string, over: TrackerOverride = (tracker) => tracker) {
+  const root = temporaryDirectory("ticket-plan-blockers-");
+  const settings = parseTicketSettings({ clones: { "agent-org": "/repos/agent-org" }, stateDir: join(root, "state"), tickets: { plan: String.raw`-plan-[^/]*\.md$`, planner: { run: "Run the planner with: unattended: plan {key} into {dir}", state: "Planned" } } });
   const tracker = createFakeTracker([fakeTicket(PLANNED), fakeTicket(BLOCKER)]);
   const source = over(tracker);
   const tickets = [PLANNED, BLOCKER].map((key) => fakeTicket(key));
@@ -46,10 +46,10 @@ async function planning(text: string, over: (tracker: ReturnType<typeof createFa
   const pool = createSettledPool(store, { settings, source, ...programStandIns(), hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr: herdr.run, hostFile: "/work/.agent-org/host.json", now: () => clock.now, load: () => ({ load: 1, cores: 14 }),
     transcriptsRoot: join(root, "transcripts"), wait: async () => {}, pluginRecord: join(root, "no-plugin-record.json"), codeHost: createFakeCodeHost() });
   await pool.tick();
-  const dir = ticketDir(settings, PLANNED);
-  mkdirSync(join(dir, "plan"), { recursive: true });
-  writeFileSync(join(dir, "plan", `${PLANNED}-0001-plan-fit.md`), text);
-  writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "planned" }));
+  const directory = ticketDirectory(settings, PLANNED);
+  mkdirSync(join(directory, "plan"), { recursive: true });
+  writeFileSync(join(directory, "plan", `${PLANNED}-0001-plan-fit.md`), text);
+  writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind: "planned" }));
   status.set(herdrName(PLANNED), "idle");
   const tick = async () => {
     clock.now += 60_000;
@@ -57,9 +57,9 @@ async function planning(text: string, over: (tracker: ReturnType<typeof createFa
     await pool.tick();
     await settled();
   };
-  const entry = (key: string) => queue.entries.find((e) => e.ticket.key === key)!;
-  const starts = () => herdr.calls.filter((args) => args.includes("agent") && args.includes("start"));
-  const blockedBy = async () => (await tracker.blockers!([PLANNED])).get(PLANNED)?.map(({ key }) => key) ?? [];
+  const entry = (key: string) => queue.entries.find((each) => each.ticket.key === key)!;
+  const starts = () => herdr.calls.filter((arguments_) => arguments_.includes("agent") && arguments_.includes("start"));
+  const blockedBy = async () => { const found = await tracker.blockers!([PLANNED]); return found.get(PLANNED)?.map(({ key }) => key) ?? []; };
   return { tick, entry, starts, tracker, blockedBy, statusOf: (key: string) => runStatus(entry(key), queue.entries) };
 }
 
@@ -73,7 +73,7 @@ test("A11-272: a plan with a `## Blocked by` section is attached, the tracker re
   assert.equal(run.statusOf(PLANNED), "blocked");
   assert.equal(run.entry(PLANNED).phase, "queued", "NBF-1 is queued behind NBF-2");
   assert.ok(["starting", "running"].includes(run.entry(BLOCKER).phase), "the blocker starts on the one slot, ahead of the ticket that waits on it");
-  assert.equal(run.starts().filter((args) => args.join(" ").includes(herdrName(PLANNED))).length, 1, "NBF-1 was started once, as the planner, and not again as a worker");
+  assert.equal(run.starts().filter((arguments_) => arguments_.join(" ").includes(herdrName(PLANNED))).length, 1, "NBF-1 was started once, as the planner, and not again as a worker");
 });
 
 test("A11-272: a plan with no `## Blocked by` section records no blocker and leaves the entry as planDone left it", async () => {

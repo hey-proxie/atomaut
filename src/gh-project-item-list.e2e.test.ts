@@ -11,23 +11,24 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { tmpDir, tmpDirForFile } from "./lib/tmp-fixture.ts";
+import { temporaryDirectory, temporaryDirectoryForFile } from "./lib/temporary-fixture.ts";
 import { parseLedger } from "./gh-ledger/parse-ledger.ts";
 import { oncePerInput } from "./lib/once-per-input.test.support.ts";
 import { settle } from "./gh-ledger/settle-points.ts";
+import type { ListingHostOptions } from "./gh-project-item-list.types.ts";
 
 const WRAPPER_TEXT = readFileSync(fileURLToPath(new URL("../plugins/github/wrapper/gh", import.meta.url)), "utf8");
 const WRAPPER = (() => {
-  const rendered = join(tmpDirForFile("gh-project-item-list-render-"), "gh");
-  writeFileSync(rendered, WRAPPER_TEXT.replace(/@@([A-Za-z0-9]+)@@/g, "/nonexistent/$1"), { mode: 0o755 });
+  const rendered = join(temporaryDirectoryForFile("gh-project-item-list-render-"), "gh");
+  writeFileSync(rendered, WRAPPER_TEXT.replaceAll(/@@([A-Za-z0-9]+)@@/g, "/nonexistent/$1"), { mode: 0o755 });
   return rendered;
 })();
 
 const RESET = 1792096579;
 const PIN = "2026-10-15T20:01:00Z";
 
-/** The debug head `GH_DEBUG=api` prints for a listing: two requests (the project lookup, then the items), the last one's counter `used`. */
-const debugHead = (used: number) => [
+/** The debug head `GH_DEBUG=api` prints for a listing: two requests (the project lookup, then the items), the last one's counter at 54. */
+const debugHead = () => [
   "* Request at 2026-10-15 20:37:23.410730272 +0100 BST m=+0.077036412",
   "* Request to https://api.github.com/graphql",
   "> POST /graphql HTTP/1.1",
@@ -47,7 +48,7 @@ const debugHead = (used: number) => [
   "> POST /graphql HTTP/1.1",
   "< HTTP/2.0 200 OK",
   "< X-Ratelimit-Resource: graphql",
-  `< X-Ratelimit-Used: ${used}`,
+  "< X-Ratelimit-Used: 54",
   `< X-Ratelimit-Reset: ${RESET}`,
   "",
   "{\"data\":{\"node\":{\"items\":{\"nodes\":[]}}}}",
@@ -60,40 +61,39 @@ const debugHead = (used: number) => [
  * the debug head `debug` holds to stderr, and otherwise prints `reply` to stderr; it prints `ITEMS` on stdout and exits with `status`.
  *
  * @param given the stub's settings, all of them optional
- * @param given.used the pool's counter the debug head reports as used
  * @param given.reply the text the stub prints to stderr when it is not run under `GH_DEBUG=api`
  * @param given.status the exit status the stub returns
  */
-const host = ({ used = 54, reply = "", status = 0 }: { used?: number; reply?: string; status?: number; } = {}) => {
-  const root = tmpDir("gh-project-item-list-1510-");
-  const cfg = join(root, "cfg");
-  mkdirSync(cfg);
-  writeFileSync(join(cfg, "hosts.yml"), "github.com:\n    user: a11ign-ai-workers\n    oauth_token: not-a-token\n");
+const host = ({ reply = "", status = 0 }: ListingHostOptions = {}) => {
+  const root = temporaryDirectory("gh-project-item-list-1510-");
+  const config = join(root, "cfg");
+  mkdirSync(config);
+  writeFileSync(join(config, "hosts.yml"), "github.com:\n    user: a11ign-ai-workers\n    oauth_token: not-a-token\n");
   const calls = join(root, "calls");
   const debug = join(root, "debug");
   const replyFile = join(root, "reply");
-  writeFileSync(debug, debugHead(used));
+  writeFileSync(debug, debugHead());
   writeFileSync(replyFile, reply);
   const stub = join(root, "gh-real");
   writeFileSync(stub, ["#!/bin/sh",
-    `{ printf 'ARGS'; for a in "$@"; do printf '<%s>' "$a"; done; printf '\\nGH_DEBUG=%s\\n--\\n' "$GH_DEBUG"; } >> "${calls}"`,
+    String.raw`{ printf 'ARGS'; for a in "$@"; do printf '<%s>' "$a"; done; printf '\nGH_DEBUG=%s\n--\n' "$GH_DEBUG"; } >> "${calls}"`,
     `if [ "$GH_DEBUG" = api ]; then cat "${debug}" >&2; fi`,
     `cat "${replyFile}" >&2`,
-    "printf 'ITEMS\\n'",
+    String.raw`printf 'ITEMS\n'`,
     `exit ${status}`, ""].join("\n"), { mode: 0o755 });
-  const env = { PATH: process.env.PATH ?? "", A11Y_GH_REAL: stub, GH_CONFIG_DIR: cfg, HERDR_WORKSPACE_ID: "w9", A11Y_GH_READ_CACHE: "off", A11Y_GH_LEDGER: join(cfg, "gh-calls.tsv"), A11Y_GH_LEDGER_NOW: PIN };
-  const runWith = (extra: Record<string, string>, ...args: string[]) => {
-    const spawned = spawnSync("sh", [WRAPPER, ...args], { encoding: "utf8", env: { ...env, ...extra }, input: "", cwd: root });
+  const environment = { PATH: process.env.PATH ?? "", A11Y_GH_REAL: stub, GH_CONFIG_DIR: config, HERDR_WORKSPACE_ID: "w9", A11Y_GH_READ_CACHE: "off", A11Y_GH_LEDGER: join(config, "gh-calls.tsv"), A11Y_GH_LEDGER_NOW: PIN };
+  const runWith = (extra: Record<string, string>, ...arguments_: string[]) => {
+    const spawned = spawnSync("sh", [WRAPPER, ...arguments_], { encoding: "utf8", env: { ...environment, ...extra }, input: "", cwd: root });
     return { status: spawned.status, stderr: spawned.stderr, stdout: spawned.stdout };
   };
-  const run = (...args: string[]) => runWith({}, ...args);
+  const run = (...arguments_: string[]) => runWith({}, ...arguments_);
   return {
     run,
     runWith,
-    env,
-    ledger: env.A11Y_GH_LEDGER,
+    env: environment,
+    ledger: environment.A11Y_GH_LEDGER,
     calls: () => (existsSync(calls) ? readFileSync(calls, "utf8") : ""),
-    lines: () => (existsSync(env.A11Y_GH_LEDGER) ? readFileSync(env.A11Y_GH_LEDGER, "utf8").split("\n").filter(Boolean).map((line) => line.split("\t")) : []),
+    lines: () => (existsSync(environment.A11Y_GH_LEDGER) ? readFileSync(environment.A11Y_GH_LEDGER, "utf8").split("\n").filter(Boolean).map((line) => line.split("\t")) : []),
   };
 };
 
@@ -103,7 +103,7 @@ test("(a) a listing with no --limit is refused: named helper, no call, no ledger
   const rig = host();
   const result = rig.run("project", "item-list", "1", "--owner", "a11ign");
   assert.notEqual(result.status, 0);
-  for (const helper of HELPERS) assert.match(result.stderr, new RegExp(helper.replace(/[<>+*?]/g, "\\$&")));
+  for (const helper of HELPERS) assert.match(result.stderr, new RegExp(helper.replaceAll(/[<>+*?]/g, String.raw`\$&`)));
   assert.equal(rig.calls(), "", "the stub must never be reached");
   assert.deepEqual(rig.lines(), [], "a refused call writes no ledger line");
   assert.equal(result.stdout, "");
@@ -111,7 +111,7 @@ test("(a) a listing with no --limit is refused: named helper, no call, no ledger
 
 /** One `--limit 50` listing with a reading of the counter before it in the ledger, read by the two (b) tests below. */
 const listed = oncePerInput(() => {
-  const rig = host({ used: 54 });
+  const rig = host();
   const before = ["2026-10-15T20:00:00Z", "a11ign-ai-workers", "graphql", "", "0", "api graphql", "w9", "-", "-", "-", "2", String(RESET)].join("\t");
   writeFileSync(rig.ledger, `${before}\n`);
   const result = rig.run("project", "item-list", "1", "--owner", "a11ign", "--limit", "50", "--format", "json");
@@ -134,17 +134,17 @@ test("(b) the ledger reads the points one --limit 50 call cost: the counter's mo
   const { result, ledger } = listed();
   assert.equal(result.status, 0, result.stderr);
   const entries = settle(parseLedger(ledger));
-  const listing = entries.find((e) => e.command.startsWith("project item-list"));
+  const listing = entries.find((entry) => entry.command.startsWith("project item-list"));
   assert.ok(listing, "the listing has a line");
   assert.equal(listing.settled, "read");
   assert.equal(listing.cost, 52, "54 - 2");
 });
 
 test("(b) a caller who set GH_DEBUG=api still gets its line priced, and keeps its own debug head on stderr", () => {
-  const rig = host({ used: 54 });
+  const rig = host();
   const result = rig.runWith({ GH_DEBUG: "api" }, "project", "item-list", "1", "--owner", "a11ign", "--limit", "50");
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.stderr, debugHead(54), "the caller's own debug head is not taken out of its stderr");
+  assert.equal(result.stderr, debugHead(), "the caller's own debug head is not taken out of its stderr");
   assert.match(rig.calls(), /\nGH_DEBUG=api\n--\n/);
   const lines = rig.lines();
   assert.equal(lines.length, 1);

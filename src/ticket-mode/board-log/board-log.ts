@@ -3,29 +3,10 @@ import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { agentOrgHome, type Env } from "../../install/paths.ts";
-import { kindsOf, type LogKind, type LogUnit } from "./board-log-kinds.ts";
-
-/** One line of the board's log: when (null when its log does not say), whose, its kinds, and its text with the unit's own prefix and time taken off. */
-export type BoardLogLine = Readonly<{ at: number | null; unit: LogUnit; kinds: readonly LogKind[]; text: string }>;
-
-/** What a read asks: the lines after `sinceMs`, of `kind` when one is named. */
-export type BoardLogAsk = Readonly<{ sinceMs: number; kind?: LogKind }>;
-
-/** Where a read stopped short of `since`: the most lines it reads, and the time of the oldest line it read (null when that line has none). */
-export type LogCut = Readonly<{ limit: number; reachesBackTo: number | null }>;
-
-/** What a read answers: the lines, newest last; how many of them have no time; what was read (the command or the files); and where the read stopped short, or null when it reached `since`. */
-export type BoardLogRead = Readonly<{ lines: readonly BoardLogLine[]; unknownTimes: number; source: string; cut: LogCut | null }>;
-
-/** What the reader runs and reads through: the platform, `journalctl` with the arguments given (answering its stdout, throwing its first stderr line), a file's text (null when there is none), and where the agent-org home is. */
-export type LogDeps = Readonly<{
-  platform: NodeJS.Platform;
-  journal: (args: readonly string[]) => Promise<string>;
-  read: (path: string) => string | null;
-  home: string;
-  env: Env;
-}>;
+import { agentOrgHome } from "../../install/paths.ts";
+import { kindsOf } from "./board-log-kinds.ts";
+import type { LogUnit } from "./board-log-kinds.types.ts";
+import type { BoardLogAsk, BoardLogLine, BoardLogRead, FileLines, LogDependencies } from "./board-log.types.ts";
 
 /** A read of the log that could not be made: its message names the command or file, and why. */
 export class LogReadFailure extends Error {}
@@ -63,17 +44,17 @@ const journalWindow = (sinceMs: number): string[] => ["--user", ...Object.keys(U
  * @param unit the unit the line is of
  * @param text the line as the log holds it
  */
-const ownText = (unit: LogUnit, text: string): string => (unit === "instance" ? text.replace(INSTANCE_PREFIX, "") : text.replace(LEADING_ISO, ""));
+const ownText = (unit: LogUnit, text: string): string => (text.replace(unit === "instance" ? INSTANCE_PREFIX : LEADING_ISO, ""));
 
 /**
  * The board's own log lines after `ask.sinceMs` (a line with no time is kept), of `ask.kind` when one is named, newest last. THROWS {@link LogReadFailure} when the log cannot be read.
  * The board reads its own log because the MCP server has no host access of its own, and the route answers a failed read as a 502, never as an empty log.
  * @param ask what to read: the lines after `sinceMs`, and the kind named, if any
- * @param deps the platform, the journal and file readers, and the agent-org home
+ * @param dependencies the platform, the journal and file readers, and the agent-org home
  */
-export async function readBoardLog(ask: BoardLogAsk, deps: LogDeps = defaultLogDeps()): Promise<BoardLogRead> {
-  if (deps.platform !== "linux" && deps.platform !== "darwin") throw new LogReadFailure(`the board's log is read from systemd's journal or launchd's log files, and this machine is ${deps.platform}`);
-  const read = deps.platform === "linux" ? await journalLines(ask.sinceMs, deps) : launchdLines(deps);
+export async function readBoardLog(ask: BoardLogAsk, dependencies: LogDependencies = defaultLogDependencies()): Promise<BoardLogRead> {
+  if (dependencies.platform !== "linux" && dependencies.platform !== "darwin") throw new LogReadFailure(`the board's log is read from systemd's journal or launchd's log files, and this machine is ${dependencies.platform}`);
+  const read = dependencies.platform === "linux" ? await journalLines(ask.sinceMs, dependencies) : launchdLines(dependencies);
   const lines = read.lines.filter(({ at, kinds }) => (at === null || at > ask.sinceMs) && (ask.kind === undefined || kinds.includes(ask.kind)));
   return { ...read, lines, unknownTimes: lines.filter(({ at }) => at === null).length };
 }
@@ -81,12 +62,12 @@ export async function readBoardLog(ask: BoardLogAsk, deps: LogDeps = defaultLogD
 /**
  * The lines of the launchd log files: the watchdog's in time order, then the instance's, whose lines have no time, in the file's order, so the instance's newest line is last. Where either file held more than
  * {@link FILE_LINES}, the read is cut, and reaches back to the oldest watchdog line read. A file that is not there has no lines.
- * @param deps the platform, the file reader, and the agent-org home
+ * @param dependencies the platform, the file reader, and the agent-org home
  */
-function launchdLines(deps: LogDeps): Omit<BoardLogRead, "unknownTimes"> {
-  const logs = join(agentOrgHome(deps.env, deps.home), "logs");
-  const [watchdog, instance] = (["watchdog", "instance"] as const).map((unit) => fileLines(unit, deps.read(join(logs, `${unit}.log`)) ?? ""));
-  const timed = [...watchdog.lines].sort((one, two) => (one.at ?? 0) - (two.at ?? 0));
+function launchdLines(dependencies: LogDependencies): Omit<BoardLogRead, "unknownTimes"> {
+  const logs = join(agentOrgHome(dependencies.env, dependencies.home), "logs");
+  const [watchdog, instance] = (["watchdog", "instance"] as const).map((unit) => fileLines(unit, dependencies.read(join(logs, `${unit}.log`)) ?? ""));
+  const timed = watchdog.lines.toSorted((one, two) => (one.at ?? 0) - (two.at ?? 0));
   const cut = watchdog.more || instance.more ? { limit: FILE_LINES, reachesBackTo: timed[0]?.at ?? null } : null;
   return { lines: [...timed, ...instance.lines], source: `${join(logs, "instance.log")} and watchdog.log (the last ${FILE_LINES} lines of each)`, cut };
 }
@@ -96,7 +77,7 @@ function launchdLines(deps: LogDeps): Omit<BoardLogRead, "unknownTimes"> {
  * @param unit the unit the file's lines are of
  * @param text the file's text
  */
-function fileLines(unit: LogUnit, text: string): Readonly<{ lines: BoardLogLine[]; more: boolean }> {
+function fileLines(unit: LogUnit, text: string): FileLines {
   const all = text.split("\n").filter((line) => line.trim() !== "");
   const tail = all.slice(-FILE_LINES);
   const lines = tail.map((raw) => {
@@ -120,20 +101,20 @@ function lineOf(unit: LogUnit, at: number | null, raw: string): BoardLogLine {
 /**
  * The lines of the user journal after `sinceMs`. THROWS {@link LogReadFailure} naming the command when `journalctl` fails.
  * @param sinceMs the time the lines are read after, in milliseconds
- * @param deps the platform, the journal reader, and the agent-org home
+ * @param dependencies the platform, the journal reader, and the agent-org home
  */
-async function journalLines(sinceMs: number, deps: LogDeps): Promise<Omit<BoardLogRead, "unknownTimes">> {
-  const args = journalArgs(sinceMs);
+async function journalLines(sinceMs: number, dependencies: LogDependencies): Promise<Omit<BoardLogRead, "unknownTimes">> {
+  const commandArguments = journalArguments(sinceMs);
   const source = `journalctl ${journalWindow(sinceMs).join(" ")}`;
-  const output = await journalOutput(args, source, deps);
+  const output = await journalOutput(commandArguments, source, dependencies);
   return journalRead(journalRecords(output), source);
 }
 
-async function journalOutput(args: readonly string[], source: string, deps: LogDeps): Promise<string> {
+async function journalOutput(commandArguments: readonly string[], source: string, dependencies: LogDependencies): Promise<string> {
   try {
-    return await deps.journal(args);
-  } catch (err) {
-    throw new LogReadFailure(`${source}: ${firstLine(String((err as Error)?.message ?? err)) || "it failed with no message"}`);
+    return await dependencies.journal(commandArguments);
+  } catch (error) {
+    throw new LogReadFailure(`${source}: ${firstLine(String((error as Error)?.message ?? error)) || "it failed with no message"}`);
   }
 }
 
@@ -147,7 +128,7 @@ function journalRead(records: readonly Readonly<Record<string, unknown>>[], sour
  * The `journalctl` arguments that read both units after `sinceMs`, newest {@link JOURNAL_LINES} at most, as JSON of the fields used. Only the fields used are asked for, so a day of both units is a few MB and not the 12 MB of every field. PURE.
  * @param sinceMs the time the lines are read after, in milliseconds
  */
-export function journalArgs(sinceMs: number): string[] {
+export function journalArguments(sinceMs: number): string[] {
   return [...journalWindow(sinceMs), "-n", String(JOURNAL_LINES), "-o", "json", "--output-fields=MESSAGE,USER_UNIT,UNIT,_SYSTEMD_USER_UNIT", "--no-pager"];
 }
 
@@ -159,8 +140,8 @@ export function journalLine(record: Readonly<Record<string, unknown>>): BoardLog
   const named = fieldText(record.USER_UNIT) ?? fieldText(record.UNIT) ?? fieldText(record._SYSTEMD_USER_UNIT);
   const unit = named === null ? undefined : UNITS[named];
   const message = fieldText(record.MESSAGE);
-  const micros = Number(record.__REALTIME_TIMESTAMP);
   if (unit === undefined || message === null || TIMER_ROUTINE.test(message)) return null;
+  const micros = Number(record.__REALTIME_TIMESTAMP);
   return lineOf(unit, Number.isFinite(micros) ? Math.floor(micros / 1000) : null, message);
 }
 
@@ -170,7 +151,7 @@ export function journalLine(record: Readonly<Record<string, unknown>>): BoardLog
  */
 function fieldText(value: unknown): string | null {
   if (typeof value === "string") return value;
-  if (Array.isArray(value) && value.every((byte) => Number.isInteger(byte))) return Buffer.from(value as number[]).toString("utf8");
+  if (Array.isArray(value) && value.every((byte) => Number.isSafeInteger(byte))) return Buffer.from(value as number[]).toString("utf8");
   return null;
 }
 
@@ -191,7 +172,7 @@ function parseJournalRecord(text: string): Readonly<Record<string, unknown>>[] {
 }
 
 /** This machine's platform, `journalctl`, files and home. */
-export function defaultLogDeps(): LogDeps {
+export function defaultLogDependencies(): LogDependencies {
   return { platform: process.platform, journal: journalctl, read: readOrNull, home: homedir(), env: process.env };
 }
 
@@ -202,21 +183,21 @@ export function defaultLogDeps(): LogDeps {
 function readOrNull(path: string): string | null {
   try {
     return readFileSync(path, "utf8");
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw new LogReadFailure(`${path}: ${String((err as Error)?.message ?? err)}`);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw new LogReadFailure(`${path}: ${String((error as Error)?.message ?? error)}`);
   }
 }
 
 /**
- * `journalctl` run with `args`, its stdout answered; a failure throws its first line of stderr, else its message. It runs asynchronously, so the board thread waits on no program.
- * @param args the arguments to `journalctl`
+ * `journalctl` run with `commandArguments`, its stdout answered; a failure throws its first line of stderr, else its message. It runs asynchronously, so the board thread waits on no program.
+ * @param commandArguments the arguments to `journalctl`
  */
-function journalctl(args: readonly string[]): Promise<string> {
+function journalctl(commandArguments: readonly string[]): Promise<string> {
   return new Promise((done, fail) => {
-    execFile("journalctl", [...args], { encoding: "utf8", timeout: RUN_TIMEOUT_MS, maxBuffer: RUN_MAX_BUFFER }, (err, stdout, stderr) => {
-      if (err === null) return done(stdout);
-      fail(new Error(firstLine(stderr) || err.message));
+    execFile("journalctl", [...commandArguments], { encoding: "utf8", timeout: RUN_TIMEOUT_MS, maxBuffer: RUN_MAX_BUFFER }, (error, stdout, stderr) => {
+      if (error === null) return done(stdout);
+      fail(new Error(firstLine(stderr) || error.message));
     });
   });
 }

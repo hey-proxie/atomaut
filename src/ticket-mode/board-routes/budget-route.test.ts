@@ -3,7 +3,8 @@
 /** HEY-143: `GET /api/budget` answers the budget, its state and the leases, and nothing else does */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type BudgetView, budgetRoute } from "./budget-route.ts";
+import { budgetRoute } from "./budget-route.ts";
+import type { BudgetView } from "./budget-route.types.ts";
 
 const VIEW: BudgetView = { budget: { jobs: 3, memoryBytes: 1, state: "busy", reason: "why" }, runs: 2, leases: [{ id: "a", unit: null, name: "suite", jobs: 1, memoryBytes: 1, at: 0 }] };
 

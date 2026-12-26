@@ -7,21 +7,21 @@
  * IT WARNS AND DOES NOT FAIL: a person may be mid-edit, and a failing row would block repairs and updates over a normal state. It has no repair, because
  * only a person can say whether the change is theirs.
  */
-import { sandboxGitEnv } from "../lib/git-env.ts";
-import { DECLARATION_IN_SETTINGS as DECLARATION, type SettingsRoot, settingsRootsIn } from "../lib/settings-root.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+import { DECLARATION_IN_SETTINGS as DECLARATION, settingsRootsIn } from "../lib/settings-root.ts";
 import { realExecAsync } from "../plugins/real-seams.ts";
-import type { Check } from "./doctor/rows/check-row.ts";
+import type { Check } from "./doctor/rows/check-row.types.ts";
+import type { GitRead, NamedSettingsRoot } from "./settings-uncommitted.types.ts";
 
-/** Runs `git` with `args` in `root` and answers its exit status and output, without holding the event loop: the board reads the doctor's figures on its own thread. */
-export type GitRead = (root: string, args: readonly string[]) => Promise<Readonly<{ status: number | null; stdout: string }>>;
-
-/** `git` itself, run in `root` with `args`, and with no `GIT_*` variable of a hook's that would point it at another repository. */
-export const realGit: GitRead = (root, args) => {
-  const scrubbed = sandboxGitEnv();
-  return realExecAsync("git", ["-C", root, ...args], { withoutEnv: Object.keys(process.env).filter((name) => !(name in scrubbed)) });
+/**
+ * `git` itself, run in `root` with `args`, and with no `GIT_*` variable of a hook's that would point it at another repository.
+ * @param root the repository the command runs in
+ * @param arguments_ the arguments of git
+ */
+export const realGit: GitRead = (root, arguments_) => {
+  const scrubbed = sandboxGitEnvironment();
+  return realExecAsync("git", ["-C", root, ...arguments_], { withoutEnv: Object.keys(process.env).filter((name) => !Object.hasOwn(scrubbed, name)) });
 };
-
-type NamedSettingsRoot = SettingsRoot & { readonly id: string };
 
 /** One row per project of the host file `hostText` whose settings folder keeps `project.json` under `git`. A host file that does not parse gives none: its own row says so. */
 export async function uncommittedSettingsChecks(hostText: string | null, git: GitRead): Promise<Check[]> {
@@ -35,8 +35,9 @@ export async function uncommittedSettingsChecks(hostText: string | null, git: Gi
  * new. `--no-optional-locks`: a diagnosis writes nothing, not even the index's refreshed stat data.
  */
 async function settingsRow({ id, root }: NamedSettingsRoot, git: GitRead): Promise<Check[]> {
+  const inside = await git(root, ["rev-parse", "--is-inside-work-tree"]);
+  if (inside.stdout.trim() !== "true") return [];
   const name = `settings ${id}`;
-  if ((await git(root, ["rev-parse", "--is-inside-work-tree"])).stdout.trim() !== "true") return [];
   const read = await git(root, ["--no-optional-locks", "status", "--porcelain", "--untracked-files=all", "--", DECLARATION]);
   if (read.status !== 0) return [warning(name, "git could not say whether project.json is committed", `run \`git -C ${root} status\``)];
   if (read.stdout.trim() !== "") return [uncommitted(name, root, read.stdout)];

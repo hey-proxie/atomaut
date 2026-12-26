@@ -5,14 +5,14 @@ import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { DEFINITIONS, MIXED, NOT_DERIVABLE, PROMPT, Request, SEVERAL_COMMANDS, START_OF_WINDOW, UNPARSED, commandName, commandOf, messagesOf, parseArgs, readGrowth, renderGrowth, requestsOf, sessionOfTranscript, summarise } from "./growth.ts";
+import { DEFINITIONS, MIXED, NOT_DERIVABLE, PROMPT, SEVERAL_COMMANDS, START_OF_WINDOW, UNPARSED, commandName, commandOf, messagesOf, parseArguments, readGrowth, renderGrowth, requestsOf, sessionOfTranscript, summarise } from "./growth.ts";
 import { T0, stamp, lines, order, results, COMMANDS, message, step, SHELL } from "./growth.test.support.ts";
+import type { Marker, Request } from "./growth.types.ts";
 
 const prompt = (n: number) => ({ type: "user", timestamp: stamp(n), message: { role: "user", content: "carry on" } });
 const compaction = (n: number) => ({ type: "user", timestamp: stamp(n), isCompactSummary: true, message: { role: "user", content: "summary of the work so far" } });
 const cleared = (n: number) => ({ type: "user", timestamp: stamp(n), isMeta: true, message: { role: "user", content: "<command-name>/clear</command-name>" } });
 const boundary = (n: number) => ({ type: "system", subtype: "compact_boundary", timestamp: stamp(n) });
-
 /** A reading that blamed the tool called by the request BEFORE the one measured would call m3's 250 `Grep`; the assertions on it are the negative control of the attribution. */
 const WORKER = lines([
   order(0),
@@ -22,7 +22,7 @@ const WORKER = lines([
   ...step(4, { id: "m3", read: 400, tools: ["Bash", "Read"] }),
   ...step(5, { id: "m4", read: 410 }),
 ]);
-const byId = (requests: Request[]) => Object.fromEntries(requests.map((request: { id: any; }) => [request.id, request]));
+const byId = (requests: Request[]) => Object.fromEntries(requests.map((request): [string, Request] => [request.id, request]));
 
 test("a request's growth is the difference of consecutive cache reads, attributed to the tool before the request that wrote it", () => {
   const requestsById = byId(requestsOf(WORKER, "worker-9"));
@@ -60,8 +60,9 @@ test("an order or a prompt between two requests is the cause, not the tool befor
 });
 
 test("the first request of a session and the first after a compaction or a clear have no growth: not derivable, never 0", () => {
-  for (const [name, marker, why] of [["summary", compaction(3), NOT_DERIVABLE.AFTER_COMPACTION], ["boundary", boundary(3), NOT_DERIVABLE.AFTER_COMPACTION], ["clear", cleared(3), NOT_DERIVABLE.AFTER_CLEAR]]) assertNoGrowthAcross(String(name), marker, why);
-  const flat = byId(requestsOf(lines([order(0), ...step(1, { id: "a", read: 100, tools: ["Read"] }), ...step(2, { id: "b", read: 100, tools: ["Bash"] })]), "worker-9"));
+  for (const [name, marker, why] of RESET_MARKERS_AT_3) assertNoGrowthAcross(String(name), marker, why);
+  const flatRecords = lines([order(0), ...step(1, { id: "a", read: 100, tools: ["Read"] }), ...step(2, { id: "b", read: 100, tools: ["Bash"] })]);
+  const flat = byId(requestsOf(flatRecords, "worker-9"));
   assert.equal(flat.b.growth, 0);
   assert.equal(flat.b.reason, null);
 });
@@ -124,10 +125,12 @@ test("a table is a share of what could be read, and says how much that was", () 
   assert.equal(summary.coverage, 4 / 5);
   assert.deepEqual(summary.notDerivable, { first: 1 });
   assert.deepEqual(summary.byTool.map(({ name, tokens }) => [name, tokens]), [["Bash", 250], [START_OF_WINDOW, 100], ["Read", 50], ["Grep", 10]]);
-  assert.equal(summary.byTool.reduce((sum, row) => sum + row.share, 0).toFixed(9), "1.000000000");
+  const totalShare = summary.byTool.reduce((sum, row) => sum + row.share, 0);
+  assert.equal(totalShare.toFixed(9), "1.000000000");
   assert.equal(summary.bySession.length, 1);
   assert.equal(summary.bySession[0].name, "worker-9");
-  const none = summarise(requestsOf(lines([order(0), ...step(1, { id: "only", read: 10, tools: ["Read"] })]), "worker-9"));
+  const onlyRecords = lines([order(0), ...step(1, { id: "only", read: 10, tools: ["Read"] })]);
+  const none = summarise(requestsOf(onlyRecords, "worker-9"));
   assert.deepEqual([none.tokens, none.byTool.length, none.coverage], [0, 0, 0]);
 });
 
@@ -135,7 +138,8 @@ test("the seat is the one the first order names, and a result that quotes anothe
   assert.equal(sessionOfTranscript(WORKER), "worker-9");
   const quoted = lines([...message(1, { id: "q", read: 0, tools: ["Read"] }), { ...results(2), message: { role: "user", content: [{ type: "tool_result", tool_use_id: "t", content: "You are `worker-77`" }] } }, order(3, "worker-5")]);
   assert.equal(sessionOfTranscript(quoted), "worker-5");
-  assert.equal(sessionOfTranscript(lines([prompt(0)])), null);
+  const promptOnly = lines([prompt(0)]);
+  assert.equal(sessionOfTranscript(promptOnly), null);
 });
 
 test("reading a directory: the window and the seat filter select requests, and the request before the window still anchors the first one in it", () => {
@@ -170,10 +174,10 @@ function assertWindowAndSeatSelect(root: string) {
 }
 
 test("the arguments name a window and refuse an empty or backwards one", () => {
-  assert.deepEqual(parseArgs(["--from=2026-10-01T00:00:00Z", "--to=2026-10-02T00:00:00Z", "--root=/x"]),
+  assert.deepEqual(parseArguments(["--from=2026-10-01T00:00:00Z", "--to=2026-10-02T00:00:00Z", "--root=/x"]),
     { from: Date.parse("2026-10-01T00:00:00Z"), to: Date.parse("2026-10-02T00:00:00Z"), root: "/x", sessions: "^worker-[0-9]+$" });
-  assert.throws(() => parseArgs(["--to=2026-10-02T00:00:00Z"]), /--from and --to/);
-  assert.throws(() => parseArgs(["--from=2026-10-02T00:00:00Z", "--to=2026-10-01T00:00:00Z"]), /from < to/);
+  assert.throws(() => parseArguments(["--to=2026-10-02T00:00:00Z"]), /--from and --to/);
+  assert.throws(() => parseArguments(["--from=2026-10-02T00:00:00Z", "--to=2026-10-01T00:00:00Z"]), /from < to/);
 });
 
 test("the report names its window, its population and what it could not read", () => {
@@ -184,9 +188,9 @@ test("the report names its window, its population and what it could not read", (
   assert.ok(DEFINITIONS.some((definition) => definition.includes("never 0")));
 });
 
-test("a marker resets the window of the thread it is written in: a subagent's own compaction or clear is not derivable, and neither thread's is the other's", () => {
-  const side = (marker: string|{ type: string; timestamp: string; isCompactSummary: boolean; message: { role: string; content: string; }; }|{ type: string; timestamp: string; isMeta: boolean; message: { role: string; content: string; }; }|{ type: string; subtype: string; timestamp: string; }) => ({ ...marker, isSidechain: true });
-  const run = (marker: string|{ type: string; timestamp: string; isCompactSummary: boolean; message: { role: string; content: string; }; }|{ type: string; timestamp: string; isMeta: boolean; message: { role: string; content: string; }; }|{ type: string; subtype: string; timestamp: string; }) => byId(requestsOf(lines([
+const side = (marker: Marker) => ({ ...marker, isSidechain: true });
+const run = (marker: Marker) => {
+  const text = lines([
     order(0),
     ...step(1, { id: "m0", read: 0, tools: ["Agent"] }),
     ...step(1.2, { id: "s0", read: 100, tools: ["Read"], sidechain: true }),
@@ -194,15 +198,27 @@ test("a marker resets the window of the thread it is written in: a subagent's ow
     ...step(1.6, { id: "s1", read: 110, tools: ["Read"], sidechain: true }),
     ...step(2, { id: "m1", read: 100, tools: ["Bash"] }),
     ...step(3, { id: "m2", read: 150 }),
-  ]), "worker-9"));
-  const assertResetsOnlyItsThread = (name: string, marker: Parameters<typeof run>[0], why: unknown) => {
-    const own = run(side(marker));
-    assert.deepEqual([own.s1.growth, own.s1.reason], [null, why], name);
-    assert.deepEqual([own.m1.growth, own.m2.growth], [100, 50], name);
-    const parents = run(marker);
-    assert.deepEqual([parents.s1.growth, parents.s1.reason], [10, null], name);
-    assert.deepEqual([parents.m1.growth, parents.m1.reason], [null, why], name);
-  };
+  ]);
+  return byId(requestsOf(text, "worker-9"));
+};
+
+const assertResetsOnlyItsThread = (name: string, marker: Parameters<typeof run>[0], why: unknown) => {
+  const own = run(side(marker));
+  assert.deepEqual([own.s1.growth, own.s1.reason], [null, why], name);
+  assert.deepEqual([own.m1.growth, own.m2.growth], [100, 50], name);
+  const parents = run(marker);
+  assert.deepEqual([parents.s1.growth, parents.s1.reason], [10, null], name);
+  assert.deepEqual([parents.m1.growth, parents.m1.reason], [null, why], name);
+};
+
+const sum = (rows: any[], field: string) => rows.reduce((total: any, row: Record<string, any>) => total + row[field], 0);
+
+const requestWithCommands = (commands: string[]) => ({ commands });
+
+/** The compaction, boundary and clear markers, each written one second in, and why a request after each has no growth. */
+const RESET_MARKERS_AT_3 = [["summary", compaction(3), NOT_DERIVABLE.AFTER_COMPACTION], ["boundary", boundary(3), NOT_DERIVABLE.AFTER_COMPACTION], ["clear", cleared(3), NOT_DERIVABLE.AFTER_CLEAR]];
+
+test("a marker resets the window of the thread it is written in: a subagent's own compaction or clear is not derivable, and neither thread's is the other's", () => {
   for (const [name, marker, why] of [["summary", compaction(1.4), NOT_DERIVABLE.AFTER_COMPACTION], ["boundary", boundary(1.4), NOT_DERIVABLE.AFTER_COMPACTION], ["clear", cleared(1.4), NOT_DERIVABLE.AFTER_CLEAR]]) assertResetsOnlyItsThread(name as string, marker as Parameters<typeof run>[0], why);
 });
 
@@ -223,17 +239,15 @@ test("the first command of a Bash call names it: `gh` and `git` by their first s
 });
 
 test("parallel Bash calls of different commands are `(several commands)`, and the same command twice is that command", () => {
-  const request = (commands: string[]) => ({ commands });
-  assert.equal(commandOf(request(["git status", "gh pr list"])), SEVERAL_COMMANDS);
-  assert.equal(commandOf(request(["git status", "git status -s"])), "git status");
-  assert.equal(commandOf(request([])), UNPARSED);
+  assert.equal(commandOf(requestWithCommands(["git status", "gh pr list"])), SEVERAL_COMMANDS);
+  assert.equal(commandOf(requestWithCommands(["git status", "git status -s"])), "git status");
+  assert.equal(commandOf(requestWithCommands([])), UNPARSED);
 });
 
 test("--by-command splits the Bash row, and its rows SUM to the Bash line of the table over the same requests", () => {
   const requests = requestsOf(SHELL, "worker-9");
   const summary = summarise(requests);
   const bash = summary.byTool.find((row) => row.name === "Bash");
-  const sum = (rows: any[], field: string) => rows.reduce((total: any, row: { [x: string]: any; }) => total + row[field], 0);
   assert.equal(sum(summary.byCommand, "tokens"), bash.tokens);
   assert.equal(sum(summary.byCommand, "requests"), bash.requests);
   assert.equal(summary.bashTokens, bash.tokens);

@@ -5,10 +5,10 @@
 import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
-import { tarFailure, type ReleaseServer } from "../fixtures/release-server.ts";
+import { tarFailure } from "../fixtures/release-server.ts";
+import type { ReleaseServer } from "../fixtures/release-server.types.ts";
+import type { PublishedUiAsset, Served, ServedRequest } from "./release-server-memory.types.ts";
 
-/** A memory server: its folder, and the paths it was asked for. */
-type Served = Readonly<{ root: string; asked: string[] }>;
 const servers = new Map<string, Served>();
 
 /**
@@ -24,15 +24,15 @@ export async function startMemoryReleaseServer(root: string): Promise<ReleaseSer
 }
 
 /**
- * Put the UI build at `dist` where the server of `root` serves it, with its `.sha256`, as `scripts/ui-asset.ts pack` names and writes them.
+ * Put the UI build at `distribution` where the server of `root` serves it, with its `.sha256`, as `scripts/ui-asset.ts pack` names and writes them.
  * @param root the directory the server serves
  * @param tag the release tag
- * @param dist the built UI folder
+ * @param distribution the built UI folder
  */
-export function publishMemoryUiAsset(root: string, tag: string, dist: string): { tarball: string; checksum: string } {
+export function publishMemoryUiAsset(root: string, tag: string, distribution: string): PublishedUiAsset {
   const name = `atomaut-ui-${tag}.tar.gz`;
   const tarball = join(root, tag, name);
-  const packed = JSON.stringify(filesIn(dist));
+  const packed = JSON.stringify(filesIn(distribution));
   writeInside(tarball, packed);
   writeFileSync(`${tarball}.sha256`, `${createHash("sha256").update(packed).digest("hex")}  ${name}\n`);
   return { tarball, checksum: `${tarball}.sha256` };
@@ -43,31 +43,32 @@ function writeInside(path: string, text: string): void {
   writeFileSync(path, text);
 }
 
-/** Every file under `dir` as `path -> text`, leaving out the folders named in `skipped`. */
-export function filesIn(dir: string, skipped: readonly string[] = []): Record<string, string> {
-  const paths = readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((path) => !path.split("/").some((part) => skipped.includes(part)));
-  return Object.fromEntries(paths.filter((path) => statSync(join(dir, path)).isFile()).map((path) => [relative(dir, join(dir, path)), readFileSync(join(dir, path), "utf8")]));
+/** Every file under `directory` as `path -> text`, leaving out the folders named in `skipped`. */
+export function filesIn(directory: string, skipped: readonly string[] = []): Record<string, string> {
+  const paths = readdirSync(directory, { recursive: true, encoding: "utf8" }).filter((path) => path.split("/").every((part) => !skipped.includes(part)));
+  return Object.fromEntries(paths.filter((path) => statSync(join(directory, path)).isFile()).map((path) => [relative(directory, join(directory, path)), readFileSync(join(directory, path), "utf8")]));
 }
 
 /**
  * An `exec` for a `UiSource` that answers `curl` and `tar` here, and throws for any other program.
  * @param file the program asked for
- * @param args its arguments
+ * @param commandArguments its arguments
  */
-export function memoryExec(file: string, args: string[]): string {
-  if (file === "curl") return memoryCurl(args);
-  if (file === "tar") return memoryTar(args);
+export function memoryExec(file: string, commandArguments: string[]): string {
+  if (file === "curl") return memoryCurl(commandArguments);
+  if (file === "tar") return memoryTar(commandArguments);
   throw new Error(`the release stand-in runs curl and tar, not ${file}`);
 }
 
 /**
  * `curl -sSL --retry 3 -o <file> -w %{http_code} <url>`: the status it prints, with the body in `<file>`.
- * @param args curl's arguments
+ * @param commandArguments curl's arguments
  */
-export function memoryCurl(args: string[]): string {
-  const [, , , , file = "", , , url = ""] = args;
+export function memoryCurl(commandArguments: string[]): string {
+  const file = commandArguments[4] ?? "";
+  const url = commandArguments[7] ?? "";
   const sent = ["-sSL", "--retry", "3", "-o", file, "-w", "%{http_code}", url];
-  if (args.join("\n") !== sent.join("\n")) throw new Error(`the curl stand-in does not answer: curl ${args.join(" ")}`);
+  if (commandArguments.join("\n") !== sent.join("\n")) throw new Error(`the curl stand-in does not answer: curl ${commandArguments.join(" ")}`);
   const found = [...servers].find(([address]) => url.startsWith(`${address}/`));
   if (found === undefined) throw couldNotConnect(url);
   return answer(found[1], { path: url.slice(found[0].length), file });
@@ -75,7 +76,7 @@ export function memoryCurl(args: string[]): string {
 
 const couldNotConnect = (url: string): Error => Object.assign(new Error("Command failed: curl"), { stderr: `curl: (7) Failed to connect to ${new URL(url).host}: Couldn't connect to server\n` });
 
-function answer({ root, asked }: Served, { path, file }: { path: string; file: string }): string {
+function answer({ root, asked }: Served, { path, file }: ServedRequest): string {
   asked.push(path);
   const held = join(root, path);
   if (!statSync(held, { throwIfNoEntry: false })?.isFile()) return "404";
@@ -90,23 +91,23 @@ function copyInside(from: string, to: string): void {
 
 /**
  * `tar -xf <archive> -C <folder>` and `tar -xzf <tarball> -C <folder>`, over the JSON tarballs of the stand-ins.
- * @param args tar's arguments
+ * @param commandArguments tar's arguments
  */
-export function memoryTar(args: string[]): string {
-  const [mode, archive = "", into, folder = ""] = args;
+export function memoryTar(commandArguments: string[]): string {
+  const [mode, archive = "", into, folder = ""] = commandArguments;
   const isExtraction = mode === "-xf" || mode === "-xzf";
-  if (!isExtraction || into !== "-C" || args.length !== 4) throw new Error(`the tar stand-in does not answer: tar ${args.join(" ")}`);
+  if (!isExtraction || into !== "-C" || commandArguments.length !== 4) throw new Error(`the tar stand-in does not answer: tar ${commandArguments.join(" ")}`);
   writeTree(folder, packedIn(archive));
   return "";
 }
 
 /**
- * Write `files` under `dir`, making their folders.
- * @param dir the folder written into
+ * Write `files` under `directory`, making their folders.
+ * @param directory the folder written into
  * @param files `path -> text`
  */
-export function writeTree(dir: string, files: Readonly<Record<string, string>>): void {
-  for (const [path, text] of Object.entries(files)) writeInside(join(dir, path), text);
+export function writeTree(directory: string, files: Readonly<Record<string, string>>): void {
+  for (const [path, text] of Object.entries(files)) writeInside(join(directory, path), text);
 }
 
 function packedIn(archive: string): Record<string, string> {

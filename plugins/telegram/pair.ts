@@ -5,10 +5,11 @@
 import { randomInt, timingSafeEqual } from "node:crypto";
 import { closeSync, mkdirSync, openSync, renameSync, unlinkSync, writeSync } from "node:fs";
 import { dirname } from "node:path";
-
-import type { Secret } from "../../src/messaging/providers/secret.ts";
-import type { RedactingFetch } from "../../src/plugins/manifest.ts";
 import { TELEGRAM_API } from "./send.ts";
+import type { LinePrinter } from "./index.types.ts";
+import type { Attempting, AttemptRun, ChairmanIds, ClockSource, MessageParts, PairedResult, PairingOptions, PairingResult, PairingSession, Polled, SessionOptions, SessionVerdict, TelegramErrorBody, TemporaryFile, UnpairedResult, GetUpdatesInput, UpdatesFromOptions, UpdatesPoll } from "./pair.types.ts";
+import type { Secret } from "../../src/messaging/providers/secret.types.ts";
+
 
 export const PAIRING_TTL_MS = 10 * 60 * 1000;
 const CODE_LENGTH = 10;
@@ -36,10 +37,7 @@ export const REFUSAL = Object.freeze({
  */
 const pollSeconds = (untilMs: number, nowMs: number): number => Math.max(1, Math.min(LONG_POLL_SECONDS, Math.ceil((untilMs - nowMs) / MS_PER_SECOND)));
 
-export async function runPairing(options: {
-        token: Secret; chairmanFile: string; fetch?: typeof fetch; now?: () => number;
-        sleep?: (ms: number) => Promise<void>; print?: (line: string) => void; code?: string; ttlMs?: number; apiBase?: string; signal?: AbortSignal; redactingFetch: RedactingFetch;
-    }): Promise<{ paired: true; userId: number; chatId: number; } | { paired: false; reason: string; }> {
+export async function runPairing(options: PairingOptions): Promise<PairingResult> {
   const attempting = startPairing(options);
   let polled: Polled = { paired: null, offset: undefined };
   while (polled.paired === null && !attempting.session.expired() && attempting.signal?.aborted !== true) polled = await pollForCode(attempting, polled.offset);
@@ -56,20 +54,11 @@ function startPairing(options: Parameters<typeof runPairing>[0]): Attempting {
   return { session, getUpdates, chairmanFile, now, sleep, print, signal };
 }
 
-function endUnpaired({ session, print }: Attempting): { paired: false; reason: string; } {
+function endUnpaired({ session, print }: Attempting): UnpairedResult {
   const reason = session.expired() ? REFUSAL.expired : "pairing was cancelled";
   print(`pairing ended: ${reason}; nothing was written`);
   return { paired: false, reason };
 }
-
-/** What a pairing's polls work with. */
-type Attempting = {
-  session: ReturnType<typeof createPairingSession>; getUpdates: ReturnType<typeof updatesFrom>; chairmanFile: string;
-  now: () => number; sleep: (ms: number) => Promise<void>; print: (line: string) => void; signal?: AbortSignal;
-};
-
-/** What a poll found: who proved the code, if anyone did, and the offset that confirms everything seen so far. */
-type Polled = { paired: { userId: number; chatId: number; } | null; offset: number | undefined; };
 
 /**
  * One poll from `offset` by `getUpdates`, its codes judged by the `session` and said with `print`. An empty one is waited out with `sleep`; `now` says how long to poll.
@@ -101,7 +90,7 @@ async function pollForCode({ session, getUpdates, now, sleep, print }: Attemptin
  * @param paired.chatId the Telegram id of the chairman's private chat
  * @param offset the update offset to confirm up to
  */
-async function recordPairing({ getUpdates, chairmanFile, now, print }: Attempting, paired: { userId: number; chatId: number; }, offset: number | undefined): Promise<{ paired: true; userId: number; chatId: number; }> {
+async function recordPairing({ getUpdates, chairmanFile, now, print }: Attempting, paired: ChairmanIds, offset: number | undefined): Promise<PairedResult> {
   writeChairmanFile(chairmanFile, paired, { now });
   await getUpdates(offset, 0);
   print(`paired: ${chairmanFile} written (mode 0600)`);
@@ -117,35 +106,26 @@ async function recordPairing({ getUpdates, chairmanFile, now, print }: Attemptin
  * @param options.now returns the current time, in epoch milliseconds
  * @param options.ttlMs how long the code lives, in milliseconds
  */
-export function createPairingSession({ code, now, ttlMs = PAIRING_TTL_MS }: { code: string; now: () => number; ttlMs?: number; }): { code: string; expiresAt: number; expired(): boolean; attempt(update: unknown): { outcome: "ignored"; } | { outcome: "refused"; reason: string; } | { outcome: "paired"; userId: number; chatId: number; }; } {
+export function createPairingSession({ code, now, ttlMs = PAIRING_TTL_MS }: SessionOptions): PairingSession {
   if (typeof code !== "string" || code === "") throw new TypeError("a pairing code is a non-empty string");
   const expiresAt = now() + ttlMs;
-  let spent = false;
+  let isSpent = false;
   return {
     code,
     expiresAt,
     expired: () => now() >= expiresAt,
-    attempt: (update) => judgeAttempt({ update, code, expiresAt, now, isSpent: () => spent, markSpent: () => { spent = true; } }),
+    attempt: (update) => judgeAttempt({ update, code, expiresAt, now, isSpent: () => isSpent, markSpent: () => { isSpent = true; } }),
   };
 }
 
-interface AttemptRun {
-  update: unknown;
-  code: string;
-  expiresAt: number;
-  now: () => number;
-  isSpent: () => boolean;
-  markSpent: () => void;
-}
-
-function judgeAttempt({ update, code, expiresAt, now, isSpent, markSpent }: AttemptRun): ReturnType<ReturnType<typeof createPairingSession>["attempt"]> {
+function judgeAttempt({ update, code, expiresAt, now, isSpent, markSpent }: AttemptRun): SessionVerdict {
   const parts = messageParts(update);
   const guess = parts?.text.match(PAIR_COMMAND)?.[1];
   if (parts === null || guess === undefined) return { outcome: "ignored" };
   if (parts.chatType !== "private") return { outcome: "refused", reason: REFUSAL.notPrivate };
   if (now() >= expiresAt) return { outcome: "refused", reason: REFUSAL.expired };
   if (isSpent()) return { outcome: "refused", reason: REFUSAL.used };
-  if (!sameCode(guess, code)) return { outcome: "refused", reason: REFUSAL.wrong };
+  if (!isSameCode(guess, code)) return { outcome: "refused", reason: REFUSAL.wrong };
   markSpent();
   return { outcome: "paired", userId: parts.userId, chatId: parts.chatId };
 }
@@ -154,7 +134,7 @@ function judgeAttempt({ update, code, expiresAt, now, isSpent, markSpent }: Atte
  * The parts pairing reads, or null when it is not a message.
  * @param update one update from Telegram, as `getUpdates` returns it
  */
-function messageParts(update: any): { userId: number; chatId: number; chatType: string; text: string; } | null {
+function messageParts(update: any): MessageParts | null {
   const message = update?.message;
   const userId = message?.from?.id;
   const chatId = message?.chat?.id;
@@ -167,7 +147,7 @@ function messageParts(update: any): { userId: number; chatId: number; chatType: 
  * @param left the code the person sent
  * @param right the code the session holds
  */
-function sameCode(left: string, right: string): boolean {
+function isSameCode(left: string, right: string): boolean {
   const leftBytes = Buffer.from(left);
   const rightBytes = Buffer.from(right);
   return leftBytes.length === rightBytes.length && timingSafeEqual(leftBytes, rightBytes);
@@ -180,8 +160,8 @@ function sameCode(left: string, right: string): boolean {
  * @param session the pairing's session, which judges each update
  * @param print writes a line for the chairman
  */
-function judgeBatch(batch: any[], session: ReturnType<typeof createPairingSession>, print: (line: string) => void): { userId: number; chatId: number; } | null {
-  let paired: { userId: number; chatId: number; } | null = null;
+function judgeBatch(batch: any[], session: PairingSession, print: LinePrinter): ChairmanIds | null {
+  let paired: ChairmanIds | null = null;
   for (const update of batch) paired = judgeUpdate(update, session, print) ?? paired;
   return paired;
 }
@@ -193,7 +173,7 @@ function judgeBatch(batch: any[], session: ReturnType<typeof createPairingSessio
  * @param session the pairing's session, which judges the update
  * @param print writes a line for the chairman
  */
-function judgeUpdate(update: unknown, session: ReturnType<typeof createPairingSession>, print: (line: string) => void): { userId: number; chatId: number; } | null {
+function judgeUpdate(update: unknown, session: PairingSession, print: LinePrinter): ChairmanIds | null {
   const verdict = session.attempt(update);
   if (verdict.outcome === "refused") print(`pairing refused: ${verdict.reason}; nothing was written`);
   return verdict.outcome === "paired" ? { userId: verdict.userId, chatId: verdict.chatId } : null;
@@ -205,7 +185,9 @@ function judgeUpdate(update: unknown, session: ReturnType<typeof createPairingSe
  * @param offset the offset the poll started from
  */
 function nextOffset(batch: any[], offset: number | undefined): number | undefined {
-  return batch.reduce((next, update) => Math.max(next ?? 0, Number(update.update_id) + 1), offset);
+  let next = offset;
+  for (const update of batch) next = Math.max(next ?? 0, Number(update.update_id) + 1);
+  return next;
 }
 
 /**
@@ -217,20 +199,44 @@ function nextOffset(batch: any[], offset: number | undefined): number | undefine
  * @param given.signal the signal that cancels a poll, if any
  * @param given.redactingFetch wraps fetch so the token is redacted from what it reports
  */
-function updatesFrom({ token, fetch: fetchImpl, apiBase, signal, redactingFetch }: { token: Secret; fetch: typeof fetch; apiBase: string; signal?: AbortSignal; redactingFetch: RedactingFetch; }): (offset: number | undefined, timeoutSeconds: number) => Promise<any[]> {
+function updatesFrom({ token, fetch: fetchImpl, apiBase, signal, redactingFetch }: UpdatesFromOptions): UpdatesPoll {
   const guarded = redactingFetch(fetchImpl, token);
-  return async (offset, timeoutSeconds) => {
-    const body = { timeout: timeoutSeconds, allowed_updates: ["message"], ...(offset === undefined ? {} : { offset }) };
-    const response = await guarded(`${apiBase}/bot${token.reveal()}/getUpdates`, {
-      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal,
-    });
-    const parsed = await response.json().catch(() => ({}));
-    if (response.ok && parsed.ok === true && Array.isArray(parsed.result)) return parsed.result;
-    throw getUpdatesError(token, response.status, parsed);
-  };
+  return (offset, timeoutSeconds) => fetchUpdates({ guarded, token, apiBase, signal, offset, timeoutSeconds });
 }
 
-function getUpdatesError(token: Secret, status: number, parsed: { error_code?: number; description?: string; }): Error {
+/**
+ * One `getUpdates` call through `guarded`: the updates Telegram answered with, or a failure that names no token.
+ * @param given the call's fetch, token, API address, cancelling signal, offset and time limit
+ * @param given.guarded the guarded fetch the call goes through
+ * @param given.token the bot's token
+ * @param given.apiBase the Bot API's base address
+ * @param given.signal the signal that cancels the call
+ * @param given.offset the update offset to ask from
+ * @param given.timeoutSeconds how long Telegram holds the poll open
+ */
+async function fetchUpdates({ guarded, token, apiBase, signal, offset, timeoutSeconds }: GetUpdatesInput): Promise<any[]> {
+  const body = { timeout: timeoutSeconds, allowed_updates: ["message"], ...(offset === undefined ? {} : { offset }) };
+  const response = await guarded(`${apiBase}/bot${token.reveal()}/getUpdates`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal,
+  });
+  const parsed = await jsonOrEmpty(response);
+  if (response.ok && parsed.ok === true && Array.isArray(parsed.result)) return parsed.result;
+  throw getUpdatesError(token, response.status, parsed);
+}
+
+/**
+ * The JSON body of an answer, or `{}` when there is none to read.
+ * @param response the answer to read
+ */
+async function jsonOrEmpty(response: Response): Promise<any> {
+  try {
+    return await response.json();
+  } catch {
+    return {};
+  }
+}
+
+function getUpdatesError(token: Secret, status: number, parsed: TelegramErrorBody): Error {
   const hint = status === 409 ? " (another process is polling this bot: stop the listener first)" : "";
   return new Error(token.scrub(`telegram getUpdates failed: ${parsed.error_code ?? status} ${parsed.description ?? "no description"}${hint}`));
 }
@@ -245,7 +251,7 @@ function getUpdatesError(token: Secret, status: number, parsed: { error_code?: n
  * @param clock the source of the file's date
  * @param clock.now returns the current time, in epoch milliseconds
  */
-export function writeChairmanFile(path: string, { userId, chatId }: { userId: number; chatId: number; }, { now }: { now: () => number; }) {
+export function writeChairmanFile(path: string, { userId, chatId }: ChairmanIds, { now }: ClockSource) {
   mkdirSync(dirname(path), { recursive: true, mode: CHAIRMAN_DIRECTORY_MODE });
   const temporary = `${path}.${process.pid}.tmp`;
   const content = `${JSON.stringify({ userId, chatId, pairedAt: new Date(now()).toISOString() })}\n`;
@@ -260,7 +266,7 @@ export function writeChairmanFile(path: string, { userId, chatId }: { userId: nu
  * @param file the open file and its temporary name
  * @param content the text to write
  */
-function writeOrDiscard(file: Readonly<{ descriptor: number; temporary: string }>, content: string): void {
+function writeOrDiscard(file: TemporaryFile, content: string): void {
   try {
     writeSync(file.descriptor, content);
   } catch (error) {
@@ -275,7 +281,7 @@ function writeOrDiscard(file: Readonly<{ descriptor: number; temporary: string }
  * @param file.descriptor the open descriptor to close
  * @param file.temporary the temporary name to remove
  */
-function discard({ descriptor, temporary }: Readonly<{ descriptor: number; temporary: string }>): void {
+function discard({ descriptor, temporary }: TemporaryFile): void {
   closeSync(descriptor);
   unlinkSync(temporary);
 }

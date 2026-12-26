@@ -19,7 +19,7 @@ import { withMachineryFlag } from "./org-health.ts";
 import { tellBlocked } from "./agents/worker-state.ts";
 import { tidyRoster } from "./work-tick.ts";
 import { clearContext, promptTarget, readAgent } from "./wake/fyi-queue.ts";
-import { hostSeams } from "./agents/agent-tool-update.ts";
+import { hostSeams } from "./agent-tool-update/host-seams.ts";
 import { assistantTimestamps, performRelease } from "./wake/ci-class-and-spares.ts";
 import { substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
@@ -27,6 +27,7 @@ import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
 import { REPO as TRACKER } from "./project/project-identity.ts";
 import { freeLimitMenuSeats, paneReader, sessionAllowance } from "./wake/exit-and-limits.ts";
 import { outsidePaneReader } from "./wake/fyi-delivery-and-limits.ts";
+import type { CallsRecorder, HerdrRun, PhaseRun, RestoreClock } from "./herdr-agent-call-sites.types.ts";
 
 /**
  * herdr answers `invalid_agent_name` to a name over 32 characters, so every call sends the shortened name.
@@ -40,12 +41,12 @@ const SHORT = herdrAgentName(LONG);
  */
 function recorder(answers: Record<string, string> = {}) {
   const calls: string[][] = [];
-  const run = (args: string[]): string => {
-    calls.push(args);
-    const verb = args[args.indexOf("agent") + 1];
+  const run = (commandArguments: string[]): string => {
+    calls.push(commandArguments);
+    const verb = commandArguments[commandArguments.indexOf("agent") + 1];
     return answers[verb] ?? "{}";
   };
-  const named = (verb: string) => calls.filter((args) => args[args.indexOf("agent") + 1] === verb).map((args) => args[args.indexOf("agent") + 2]);
+  const named = (verb: string) => calls.filter((commandArguments) => commandArguments[commandArguments.indexOf("agent") + 1] === verb).map((commandArguments) => commandArguments[commandArguments.indexOf("agent") + 2]);
   return { run, calls, named };
 }
 
@@ -100,8 +101,8 @@ test("A11-241: `agent read` of a pane (paneReader, and the outside reviewer's ou
   assert.deepEqual(herdr.named("read"), [SHORT, SHORT]);
 });
 
-const madeDirs: string[] = [];
-after(() => { for (const dir of madeDirs) rmSync(dir, { recursive: true, force: true }); });
+const madeDirectories: string[] = [];
+after(() => { for (const directory of madeDirectories) rmSync(directory, { recursive: true, force: true }); });
 
 const MENU = "What do you want to do?\n  1. Stop and wait for limit to reset\n  2. Wait here\n  3. Switch to usage credits";
 const SESSION = "11111111-2222-3333-4444-555555555555";
@@ -110,7 +111,7 @@ const WRITTEN = Date.parse("2026-10-13T08:00:00Z");
 const PAST = Date.parse("2026-10-13T12:00:00Z");
 
 test("A11-241: `agent get`, `agent read` and `agent send-keys` of a seat on the limit menu (freeLimitMenuSeats) are addressed by the short name", () => {
-  const home = madeDir("long-name-home-");
+  const home = madeDirectory("long-name-home-");
   mkdirSync(join(home, ".claude", "projects", "proj"), { recursive: true });
   writeFileSync(join(home, ".claude", "projects", "proj", `${SESSION}.jsonl`),
     `${JSON.stringify({ type: "assistant", timestamp: new Date(WRITTEN).toISOString(), message: { content: SAID } })}\n`);
@@ -133,25 +134,25 @@ test("A11-241: a restart notice finds the session herdr lists under the short na
 
 /** A `herdr` program on a temporary PATH that records its arguments, one call a line, and answers `{}` for all of them. */
 function fakeHerdrOnPath() {
-  const dir = madeDir("long-name-bin-");
-  const log = join(dir, "calls.log");
-  writeFileSync(join(dir, "herdr"), `#!/bin/sh\necho "$@" >> "${log}"\necho '{}'\n`);
-  chmodSync(join(dir, "herdr"), 0o755);
+  const directory = madeDirectory("long-name-bin-");
+  const log = join(directory, "calls.log");
+  writeFileSync(join(directory, "herdr"), `#!/bin/sh\necho "$@" >> "${log}"\necho '{}'\n`);
+  chmodSync(join(directory, "herdr"), 0o755);
   const before = process.env.PATH;
-  process.env.PATH = `${dir}:${before}`;
+  process.env.PATH = `${directory}:${before}`;
   const calls = (): string[] => { try { return readFileSync(log, "utf8").trim().split("\n"); } catch { return []; } };
   return { calls, restore: () => { process.env.PATH = before; } };
 }
 
-function madeDir(prefix: string): string {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
-  madeDirs.push(dir);
-  return dir;
+function madeDirectory(prefix: string): string {
+  const directory = mkdtempSync(join(tmpdir(), prefix));
+  madeDirectories.push(directory);
+  return directory;
 }
 
 test("A11-241: a blocked seat is told the declare-or-decide instruction, and its pane read, by the short name (work-tick's tidyRoster, worker-state's paneOf)", () => {
   const herdr = fakeHerdrOnPath();
-  const state = madeDir("long-name-state-");
+  const state = madeDirectory("long-name-state-");
   const shadow = enterShadowState(state);
   try {
     assertBlockedSeatIsTold(herdr, state);
@@ -170,13 +171,13 @@ function enterShadowState(state: string): string | undefined {
   return shadow;
 }
 
-function assertBlockedSeatIsTold(herdr: { calls: () => string[] }, state: string): void {
+function assertBlockedSeatIsTold(herdr: CallsRecorder, state: string): void {
   tellBlocked({ roster: [{ label: LONG, status: "blocked" }], path: join(state, "told.json"), send: () => {} });
-  assert.ok(herdr.calls().some((line) => line === `--session org agent read ${SHORT} --source recent --lines 40`), herdr.calls().join("\n"));
+  assert.ok(herdr.calls().includes(`--session org agent read ${SHORT} --source recent --lines 40`), herdr.calls().join("\n"));
   assert.ok(herdr.calls().every((line) => !line.includes(` ${LONG} `)), "no call names the long label");
 }
 
-function assertTidyPromptsShortName(herdr: { calls: () => string[] }, state: string): void {
+function assertTidyPromptsShortName(herdr: CallsRecorder, state: string): void {
   const before = herdr.calls().length;
   mkdirSync(join(state, "ledger"), { recursive: true });
   tidyRosterQuietly(join(state, "ledger", "l.jsonl"));
@@ -185,7 +186,7 @@ function assertTidyPromptsShortName(herdr: { calls: () => string[] }, state: str
 }
 
 function tidyRosterQuietly(ledger: string): void {
-  const meter = { phase: (_name: string, f: () => unknown) => f() } as never;
+  const meter = { phase: (_name: string, body: PhaseRun) => body() } as never;
   try {
     tidyRoster([{ label: LONG, status: "blocked" }], ledger, meter);
   } catch {
@@ -196,40 +197,40 @@ function tidyRosterQuietly(ledger: string): void {
 
 test("A11-241: the Escape that stops a closed row's instance (performRelease, interruptHolder) is sent by the short name", () => {
   const NOW = Date.parse("2026-10-04T19:33:00Z");
-  const repo = "/home/agent/repos/a11y-witness";
+  const repository = "/home/agent/repos/a11y-witness";
   const runs: string[][] = [];
   const host = createFakeCodeHost();
   host.rowsWorld.repo = TRACKER;
   host.rowsWorld.rows.set(3535, fakeRow(host.rowsWorld, 3535, { state: "CLOSED", labels: ["in-progress", "started", `session:${LONG}`] }));
   substituteCodeHost(host);
-  const deps = {
-    run: (args: string[]) => { runs.push(args); return ""; },
+  const dependencies = {
+    run: (commandArguments: string[]) => { runs.push(commandArguments); return ""; },
     exec: () => ({ status: 0, output: "DECLINED -- #3535 is unclaimed again (closed: nothing restored)\n" }),
-    io: { git: (_d: string, args: string[]) => (args[0] === "rev-list" ? { status: 0, out: "2\n" } : args[0] === "status" ? { status: 0, out: " M a.mjs\n" } : { status: 0, out: "" }),
-      exists: () => true, mtime: () => NOW - 60_000, cloneOf: () => ({ clone: repo }) },
+    io: { git: (_d: string, commandArguments: string[]) => (commandArguments[0] === "rev-list" ? { status: 0, out: "2\n" } : { status: 0, out: commandArguments[0] === "status" ? " M a.mjs\n" : "" }),
+      exists: () => true, mtime: () => NOW - 60_000, cloneOf: () => ({ clone: repository }) },
     now: NOW, agents: [{ label: LONG, status: "working" }], isSpare: () => true,
-    host: { worktreesDir: "/home/agent/repos", primary: repo, exists: () => true }, env: {}, warn: () => {},
+    host: { worktreesDir: "/home/agent/repos", primary: repository, exists: () => true }, env: {}, warn: () => {},
     gh: () => { throw new Error("the fake code host acts on its own state: no gh is run"); },
     cycle: () => {}, dropInstance: () => ({ spawnedAt: 1, rows: [3535] }), keepInstance: (_r: string, row: number) => ({ spawnedAt: 1, rows: [row] }), remember: () => {},
   };
-  const got = performRelease({ row: 3535, session: LONG, why: "closed", branch: "agent/a-closed-row-ends-3535", worktree: "/home/agent/repos/wt-3535", idleMinutes: null, nudgedAt: null, interrupt: true } as never, deps as never);
+  const got = performRelease({ row: 3535, session: LONG, why: "closed", branch: "agent/a-closed-row-ends-3535", worktree: "/home/agent/repos/wt-3535", idleMinutes: null, nudgedAt: null, interrupt: true } as never, dependencies as never);
   assert.equal(got.released, true, JSON.stringify(got));
-  assert.deepEqual(runs.filter((args) => args.includes("send-keys")), [["--session", "org", "agent", "send-keys", SHORT, "esc"]]);
+  assert.deepEqual(runs.filter((commandArguments) => commandArguments.includes("send-keys")), [["--session", "org", "agent", "send-keys", SHORT, "esc"]]);
 });
 
 test("A11-241: the smoke scratch pane's workspace, agent start and agent read use one name within herdr's limit, even when its timestamp suffix is long (agent-tool-update)", () => {
   const herdr = recorder();
   const created = JSON.stringify({ result: { workspace: { workspace_id: "w1" }, root_pane: { pane_id: "w1:p1" } } });
-  const run = (args: string[]): string => (herdr.run(args) && args.includes("create") ? created : "{}");
+  const run = (commandArguments: string[]): string => (herdr.run(commandArguments) && commandArguments.includes("create") ? created : "{}");
   smokeWithFarFutureClock(run);
-  const create = herdr.calls.find((args) => args.includes("create"))!;
+  const create = herdr.calls.find((commandArguments) => commandArguments.includes("create"))!;
   const [started] = herdr.named("start");
   assert.match(started, HERDR_AGENT_NAME);
   assert.equal(create[create.indexOf("--label") + 1], started, "the workspace label is the agent's name, as it was");
   assert.deepEqual(herdr.named("read"), [started]);
 });
 
-function smokeWithFarFutureClock(run: (args: string[]) => string): void {
+function smokeWithFarFutureClock(run: HerdrRun): void {
   const restoreClock = setFarFutureClock();
   try {
     hostSeams({ home: "/nonexistent", herdr: run }).smoke("worker", ["--model", "x"]);
@@ -238,7 +239,7 @@ function smokeWithFarFutureClock(run: (args: string[]) => string): void {
   }
 }
 
-function setFarFutureClock(): () => void {
+function setFarFutureClock(): RestoreClock {
   const now = Date.now;
   Date.now = () => 10 ** 40;
   return () => { Date.now = now; };

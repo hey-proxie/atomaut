@@ -13,6 +13,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { testEach } from "../lib/test-each.ts";
 import { CLIENT_DAEMON_DISAGREE, codexClientDaemonDrift, codexDeclaredFeatures, codexFeatureDefaults } from "./codex-drift.ts";
+import type { ReadAnswers, RemedyCheck } from "./codex-drift.types.ts";
 
 const HOME = "/h";
 const CONFIG = "/h/.codex/config.toml";
@@ -39,36 +40,42 @@ guardianv2.thread_context                stable             false
 write_stdin_approval                     under development  true
 `;
 
+const compareCodeUnits = (a: string, b: string): number => (a < b ? -1 : Number(a > b));
+
 const THREE = ["api_key_model_discovery", "guardianv2.thread_context", "write_stdin_approval"];
 const EMPTY_FEATURES_CONFIG = '[tui]\nscreen_reader_detection_done = true\n\n[features]\n\n[hooks.state]\n';
 const DECLARING_ALL = '[features]\napi_key_model_discovery = false\nwrite_stdin_approval = false\nguardianv2.thread_context = true\n';
 
-type Reads = { version?: string | Error, cli?: string | Error, daemon?: string | Error, config?: string | Error };
 
 const errno = (code: string, message = "boom") => Object.assign(new Error(message), { code });
 const FAILED = Object.assign(new Error("Command failed: codex app-server daemon version"), { status: 1, stderr: "daemon is not running\n" });
 
-const TODAY: Reads = { version: VERSION_JSON, cli: CLI_FEATURES, daemon: DAEMON_FEATURES, config: EMPTY_FEATURES_CONFIG };
-const drift = (reads: Reads) => codexClientDaemonDrift(host(reads));
+const TODAY: ReadAnswers = { version: VERSION_JSON, cli: CLI_FEATURES, daemon: DAEMON_FEATURES, config: EMPTY_FEATURES_CONFIG };
+const drift = (reads: ReadAnswers) => codexClientDaemonDrift(host(reads));
 /** The deps, with every read answered from `reads` and every program the check ran recorded in `ran`. */
-function host(reads: Reads) {
+function host(reads: ReadAnswers) {
   const ran: string[] = [];
-  const answer = (value: string | Error | undefined): string => {
-    if (value === undefined) throw new Error("an unasked read");
-    if (value instanceof Error) throw value;
-    return value;
-  };
   return { ran, home: HOME,
-    run: (program: string, args: string[]) => {
-      ran.push([program, ...args].join(" "));
-      if (args.join(" ") === "app-server daemon version") return answer(reads.version);
-      if (args.join(" ") === "features list") return answer(program === DAEMON_BINARY ? reads.daemon : reads.cli);
-      throw new Error(`unexpected program: ${program} ${args.join(" ")}`);
+    run: (program: string, commandArguments: string[]) => {
+      ran.push([program, ...commandArguments].join(" "));
+      if (commandArguments.join(" ") === "app-server daemon version") return answerOf(reads.version);
+      if (commandArguments.join(" ") === "features list") return answerOf(program === DAEMON_BINARY ? reads.daemon : reads.cli);
+      throw new Error(`unexpected program: ${program} ${commandArguments.join(" ")}`);
     },
     readCodexConfig: (path: string) => {
       assert.equal(path, CONFIG, "the config read is the host's own");
-      return answer(reads.config);
+      return answerOf(reads.config);
     } };
+}
+
+/**
+ * The text a read answers with: the value it was given, or a throw when it was never asked or failed.
+ * @param value the value the read was given
+ */
+function answerOf(value: string | Error | undefined): string {
+  if (value === undefined) throw new Error("an unasked read");
+  if (Error.isError(value)) throw value;
+  return value;
 }
 
 test("#4437: the real version JSON and the real defaults raise the finding, naming the three flags with BOTH defaults", () => {
@@ -84,7 +91,7 @@ test("#4437: the real version JSON and the real defaults raise the finding, nami
   assert.doesNotMatch(finding.detail, /shell_tool|agent_message_board/, "a flag that is the same in both builds is not listed");
 });
 
-const REMEDY_CHECKS: { name: string; pattern: RegExp; message?: string }[] = [
+const REMEDY_CHECKS: RemedyCheck[] = [
   { name: "api_key_model_discovery", pattern: /`api_key_model_discovery = false`/, message: "the CLI's default, not the daemon's" },
   { name: "guardianv2 thread_context", pattern: /`guardianv2\.thread_context = true`/, message: "and the other direction: the CLI's default is the true one here" },
   { name: "write_stdin_approval", pattern: /`write_stdin_approval = false`/ },
@@ -144,7 +151,7 @@ test("#4437: a flag declared outside `[features]`, or not as a boolean, is not a
   assert.deepEqual(drift({ ...TODAY, version: AGREEING_JSON,
     config: "[features]\nwrite_stdin_approval = false # ruled\n'api_key_model_discovery' = false\n[features.guardianv2]\nthread_context = true\n" }), [],
   "a comment, single quotes and a `[features.<name>]` sub-table are TOML too");
-  assert.deepEqual([...codexDeclaredFeatures(DECLARING_ALL)].sort(), THREE);
+  assert.deepEqual([...codexDeclaredFeatures(DECLARING_ALL)].toSorted(compareCodeUnits), THREE);
 });
 
 test("#4437: `features list` is read from the LAST column, the stage being one or two words", () => {
@@ -166,10 +173,10 @@ test("#4437: no `codex` is a finding that says so, never a pass", () => {
 test("#4437: `codex` found in the home's `.local/bin` when the PATH does not hold it, as a unit's PATH may not", () => {
   const seen: string[] = [];
   const reads = host(TODAY);
-  const found = codexClientDaemonDrift({ ...reads, run: (program, args) => {
+  const found = codexClientDaemonDrift({ ...reads, run: (program, commandArguments) => {
     seen.push(program);
     if (program === "codex") throw errno("ENOENT");
-    return reads.run(program, args);
+    return reads.run(program, commandArguments);
   } });
   assert.equal(found[0]?.problem, CLIENT_DAEMON_DISAGREE, "the fallback is asked and answered");
   assert.equal(seen.includes("/h/.local/bin/codex"), true);
@@ -210,7 +217,7 @@ test("#4437: an unreadable config says it could not be read; an absent one decla
   assert.match(absent.detail, /`write_stdin_approval` \(CLI false, daemon true\)/);
 
   const both = drift({ ...TODAY, config: errno("EACCES") });
-  assert.deepEqual(both.map((f) => f.problem).sort(), ["CODEX CLIENT AND DAEMON DISAGREE", "CODEX CONFIG UNREADABLE"],
+  assert.deepEqual(both.map((f) => f.problem).toSorted(compareCodeUnits), ["CODEX CLIENT AND DAEMON DISAGREE", "CODEX CONFIG UNREADABLE"],
     "a version skew is still reported when the config cannot be read");
 });
 

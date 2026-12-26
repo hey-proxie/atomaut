@@ -11,10 +11,24 @@ import { createFakeProvider } from "../providers/fake-provider.ts";
 import { forgetActivation, type FakeRowsWorld } from "../../plugins/fakes/messaging-world.test.support.ts";
 import { readLedgerLines } from "../ledger/ledger.ts";
 import { EXIT, assertReadOnlyGh, assertReadOnlySystemctl } from "./reply-cli.ts";
+import type { CliRun, HostFileOptions } from "./reply-cli.types.ts";
 import { NOW, STAMP, REPO, project, run, scratch, seedWorld, closedRowWorld } from "./reply-cli-fixture.ts";
 const SOURCE = fileURLToPath(new URL("./reply-cli.ts", import.meta.url));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 afterEach(() => forgetActivation());
+
+function assertNothingSent({ code, provider, ledger }: CliRun) {
+  assert.equal(code, EXIT.refused);
+  assert.deepEqual(provider.sent, []);
+  assert.deepEqual(ledger, []);
+}
+
+function seedWithReviewFailure(world: FakeRowsWorld) {
+  seedWorld(world);
+  world.failures.set("pullReviewDecisionAsync", new Error("HTTP 502"));
+}
+
+const noHostResolved = async () => { throw new Error("no host resolved"); };
 describe("done-when 2: with a fake provider and fixture readers it sends one message and exits 0", () => {
   test("the text argument, re-read at send time, goes out once with the stamp and the reply-to, exit 0", async () => {
     const { code, out, provider, ledger } = await run(["PR #{{pr:2881.number}} is {{pr:2881.state}}", "--to", "77"], { inbound: ["77"] });
@@ -79,11 +93,7 @@ describe("done-when 3: a refused reply exits 2, names the placeholder or the cla
   }
 
   test("a read that fails prints the placeholder AS WRITTEN and the sendable text; exit 2, nothing sent, no ledger line", async () => {
-    const seed = (world: FakeRowsWorld) => {
-      seedWorld(world);
-      world.failures.set("pullReviewDecisionAsync", new Error("HTTP 502"));
-    };
-    const { code, err, provider, ledger } = await run(["{{pr:2881.state}} and {{ready.count}}"], { seed });
+    const { code, err, provider, ledger } = await run(["{{pr:2881.state}} and {{ready.count}}"], { seed: seedWithReviewFailure });
     assert.equal(code, EXIT.refused);
     assert.match(err, /REFUSED \{\{pr:2881\.state\}\}: .*HTTP 502/);
     assert.doesNotMatch(err, /REFUSED \{\{ready\.count\}\}/);
@@ -93,8 +103,10 @@ describe("done-when 3: a refused reply exits 2, names the placeholder or the cla
   });
 
   test("opinion under `My read:` is not refused, and the same words above it are", async () => {
-    assert.equal((await run(["My read: 7 rows is a lot"])).code, EXIT.ok);
-    assert.equal((await run(["7 rows is a lot"])).code, EXIT.refused);
+    const opinion = await run(["My read: 7 rows is a lot"]);
+    assert.equal(opinion.code, EXIT.ok);
+    const claim = await run(["7 rows is a lot"]);
+    assert.equal(claim.code, EXIT.refused);
   });
 });
 
@@ -167,12 +179,6 @@ describe("#3411 `--to` records the inbound message a reply answers, and refuses 
 });
 
 describe("#3564 text that looks like a flag is refused, and `--dry-run` does everything but send", () => {
-  function assertNothingSent({ code, provider, ledger }: Awaited<ReturnType<typeof run>>) {
-    assert.equal(code, EXIT.refused);
-    assert.deepEqual(provider.sent, []);
-    assert.deepEqual(ledger, []);
-  }
-
   test("`--session=liaison` after a `--` separator, the path argv takes it by, is refused naming the token", async () => {
     const result = await run(["--", "--session=liaison"]);
     assertNothingSent(result);
@@ -199,7 +205,7 @@ describe("#3564 text that looks like a flag is refused, and `--dry-run` does eve
   test("`--dry-run` on a sendable text prints it with what each placeholder resolved to, exits 0, calls no provider and leaves the ledger as it was", async () => {
     const { code, out, provider, ledger, ledgerPath } = await run(["--dry-run", "--", "{{ready.count}} rows are ready"], { inbound: ["77"] });
     assert.equal(code, EXIT.ok);
-    assert.match(out, new RegExp(`2 rows are ready\\n\\n${STAMP}`));
+    assert.match(out, new RegExp(String.raw`2 rows are ready\n\n${STAMP}`));
     assert.match(out, /\{\{ready\.count\}\} = 2/);
     assert.deepEqual(provider.sent, []);
     assert.deepEqual(ledger, []);
@@ -227,8 +233,6 @@ describe("#3564 text that looks like a flag is refused, and `--dry-run` does eve
   });
 });
 
-type CliRun = Awaited<ReturnType<typeof run>>;
-
 function assertSentAsWritten(text: string, { code, provider, ledger }: CliRun) {
   assert.equal(code, EXIT.ok, text);
   assert.deepEqual(provider.sent.map((message) => message.text), [`${text}\n\n${STAMP}`]);
@@ -240,7 +244,7 @@ describe("#3446 the fleet-watch files and the gate record reach the readers, so 
   const MINUTE = 60_000;
   const FACTS = "Up: {{fleet.workers-up}}. Gate: {{gate.last-tick.age}}.";
 
-  function withHostFiles({ files = true, gate = true }: { files?: boolean; gate?: boolean; } = {}) {
+  function withHostFiles({ files = true, gate = true }: HostFileOptions = {}) {
     const fixture = project();
     const wakeLedger = join(fixture.root, "..", "state", "wake-ledger");
     if (files) writeFleetWatchFiles(fixture.root, NOW - 10 * MINUTE);
@@ -268,13 +272,12 @@ describe("#3446 the fleet-watch files and the gate record reach the readers, so 
   });
 
   test("a host that cannot name the state directory costs {{gate.*}} alone: the diagnostic is on stderr and the fleet and every other placeholder still read", async () => {
-    const wakeLedgerPath = async () => { throw new Error("no host resolved"); };
-    const gateOnly = await run([FACTS], { ...withHostFiles(), wakeLedgerPath });
+    const gateOnly = await run([FACTS], { ...withHostFiles(), wakeLedgerPath: noHostResolved });
     assert.equal(gateOnly.code, EXIT.refused);
     assert.match(gateOnly.err, /could not name the work-tick completion record.*no host resolved/);
     assert.match(gateOnly.err, /REFUSED \{\{gate\.last-tick\.age\}\}/);
     assert.doesNotMatch(gateOnly.err, /REFUSED \{\{fleet\./);
-    const fleetOnly = await run(["Up: {{fleet.workers-up}}."], { ...withHostFiles(), wakeLedgerPath });
+    const fleetOnly = await run(["Up: {{fleet.workers-up}}."], { ...withHostFiles(), wakeLedgerPath: noHostResolved });
     assert.equal(fleetOnly.code, EXIT.ok, fleetOnly.err);
     assert.equal(fleetOnly.provider.sent[0].text, `Up: worker-a (fleet-watch poll 10m ago).\n\n${STAMP}`);
   });
@@ -289,18 +292,18 @@ function writeFleetWatchFiles(root: string, wroteAt: number) {
   for (const path of [statePath, capturesPath]) utimesSync(path, wroteAt / 1000, wroteAt / 1000);
 }
 
-const SHARED_HELPERS = ["defaultLedgerPath", "accountIsDeclared", "trackerRepo", "readChairman"];
+const SHARED_HELPERS = ["defaultLedgerPath", "isAccountDeclared", "trackerRepository", "readChairman"];
 
 describe("done-when 4: the command reaches no provider but the configured one, and no reader but `createGhReaders`", () => {
   const ALLOWED_IMPORTS = new Set(["node:child_process", "node:fs", "node:os", "node:path", "node:url", "node:util", "../../install/paths.ts", "../../lib/tick-completion.ts", "../config.ts", "../ledger/ledger.ts", "../placeholders.ts",
-    "../providers/plugin.ts", "./reply.ts", "../providers/secret.ts", "../ledger/state.ts", "../../plugins/contracts/code-host-rows.ts", "../../plugins/contracts/code-host-rows-facts.ts", "../../plugins/rows.ts"]);
+    "../providers/plugin.ts", "./reply.ts", "../providers/secret.ts", "../ledger/state.ts", "../../plugins/contracts/code-host-rows.ts", "../../plugins/contracts/code-host-rows-facts.ts", "../../plugins/rows.ts", "./reply-cli.types.ts", "./reply.types.ts"]);
 
   function scanProblems(source: string): string[] {
-    const imports = [...source.matchAll(/^import .* from "([^"]+)";$/gm)].map((match) => match[1]);
+    const imports = source.matchAll(/^import .* from "([^"]+)";$/gm).map((match) => match[1]).toArray();
     const problems = imports.filter((specifier) => !ALLOWED_IMPORTS.has(specifier)).map((specifier) => `imports ${specifier}`);
     const code = source.split("\n").filter((line) => !line.trimStart().startsWith("//") && !line.trimStart().startsWith("*") && !line.trimStart().startsWith("/**")).join("\n");
     for (const name of SHARED_HELPERS) {
-      if (new RegExp(`\\bfunction ${name}\\b`).test(code)) problems.push(`defines ${name} itself, which state.ts owns`);
+      if (new RegExp(String.raw`\bfunction ${name}\b`).test(code)) problems.push(`defines ${name} itself, which state.ts owns`);
     }
     if (!/createGhReaders\(\{ gh, systemctl, repo:/.test(code)) problems.push("does not build its readers with createGhReaders");
     if (/\bcreateGhReader\b/.test(code) || /\bcreateReaders\b/.test(code)) problems.push("builds a reader that is not createGhReaders");
@@ -324,7 +327,7 @@ describe("done-when 4: the command reaches no provider but the configured one, a
       ["another provider", `import { createFakeProvider } from "../providers/fake-provider.ts";\n${real}`, /imports \.\.\/providers\/fake-provider\.ts/],
       ["another reader", `import { createGhReader } from "../watch.ts";\n${real}`, /imports \.\.\/watch\.ts/],
       ["the watcher's reader", real.replace("createGhReaders({ gh,", "createGhReader({ gh,"), /does not build its readers with createGhReaders/],
-      ["a local copy of a shared helper", `${real}\nfunction trackerRepo(root) { return root; }\n`, /defines trackerRepo itself/],
+      ["a local copy of a shared helper", `${real}\nfunction trackerRepository(root) { return root; }\n`, /defines trackerRepository itself/],
       ["its own network call", `${real}\nawait fetch("https://example.com");\n`, /calls the network itself/],
       ["its own command", `${real}\nexecSync("gh pr merge 1");\n`, /runs a command outside/],
       ["an unguarded gh", real.replace("guard: assertReadOnlyGh", "guard: () => {}"), /default runner asyncRunnerWith\(\{ timeoutMs: GH_TIMEOUT_MS/],
@@ -356,7 +359,7 @@ describe("state.ts is a leaf: nothing it loads resolves the checkout or reads th
     if (seen.has(file)) return [];
     seen.add(file);
     const source = readFileSync(file, "utf8");
-    const specifiers = [...source.matchAll(/^(?:import|export)\s+(?:.*?\s+from\s+)?"(\.[^"]+)";$/gm)].map((match) => match[1]);
+    const specifiers = source.matchAll(/^(?:import|export)\s+(?:.*?\s+from\s+)?"(\.[^"]+)";$/gm).map((match) => match[1]).toArray();
     return specifiers.flatMap((specifier) => {
       const target = fileURLToPath(new URL(specifier, `file://${file}`));
       return FORBIDDEN.test(target) ? [target] : forbiddenReachableFrom(target, seen);
@@ -370,12 +373,12 @@ describe("state.ts is a leaf: nothing it loads resolves the checkout or reads th
   });
 
   test("positive control: the walk finds a forbidden module one hop away, and sees through a re-export and a bare side-effect import", () => {
-    const dir = mkdtempSync(join(scratch, "leaf-"));
-    writeFileSync(join(dir, "host-config.ts"), "export const x = 1;\n");
-    writeFileSync(join(dir, "middle.mjs"), 'export { x } from "./host-config.ts";\n');
-    writeFileSync(join(dir, "top.mjs"), 'import { x } from "./middle.mjs";\n');
-    writeFileSync(join(dir, "bare.mjs"), 'import "./host-config.ts";\n');
-    for (const entry of ["top.mjs", "bare.mjs"]) assert.deepEqual(forbiddenReachableFrom(join(dir, entry)).map((path) => path.split("/").pop()), ["host-config.ts"], entry);
+    const directory = mkdtempSync(join(scratch, "leaf-"));
+    writeFileSync(join(directory, "host-config.ts"), "export const x = 1;\n");
+    writeFileSync(join(directory, "middle.mjs"), 'export { x } from "./host-config.ts";\n');
+    writeFileSync(join(directory, "top.mjs"), 'import { x } from "./middle.mjs";\n');
+    writeFileSync(join(directory, "bare.mjs"), 'import "./host-config.ts";\n');
+    for (const entry of ["top.mjs", "bare.mjs"]) assert.deepEqual(forbiddenReachableFrom(join(directory, entry)).map((path) => path.split("/").pop()), ["host-config.ts"], entry);
   });
 });
 

@@ -43,8 +43,8 @@ function assertReadOnlyApi(argv: readonly string[]) {
  */
 function assertReadOnlyGraphql(argv: readonly string[]) {
   const rest = argv.slice(2);
-  const pairsOnly = rest.length >= 2 && rest.length % 2 === 0;
-  const flagsRight = pairsOnly && rest.every((token, at) => (at % 2 === 1 ? at === 1 || !token.includes("=@") && !token.startsWith("@") : at === 0 ? token === "-f" : token === "-F"));
+  const isPairsOnly = rest.length >= 2 && rest.length % 2 === 0;
+  const flagsRight = isPairsOnly && rest.every((token, at) => (at % 2 === 1 ? at === 1 || !token.includes("=@") && !token.startsWith("@") : (token === (at === 0 ? "-f" : "-F"))));
   const document = rest[1] ?? "";
   if (!flagsRight || !GRAPHQL_QUERY.test(document) || GRAPHQL_WRITE.test(document)) {
     throw new Error(`chairman-watch reads only: \`gh api graphql ${rest.join(" ").slice(0, 80)}\` is not an allowed read`);

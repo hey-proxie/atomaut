@@ -6,39 +6,45 @@
  */
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { LONG_WAIT_MS } from "../board-view/long-waits.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log } from "../pool/pool-state.ts";
-import { waitLength, type RecordedWait } from "./record.ts";
+import { waitLength } from "./record.ts";
+import type { Asked } from "./confirm.types.ts";
+import type { RecordedWait } from "./record.types.ts";
 
 /** How far apart the two reads that say merged must be, and how often one pull request is asked about. */
 export const CONFIRM_MS = 10 * 60_000;
 
-/** What a pool has asked of one pull request: when last, when the host first said merged, and whether a second read since agreed. */
-type Asked = { at: number; mergedAt?: number; confirmed?: true };
-
 const ASKED = new WeakMap<PoolContext, Map<string, Asked>>();
 
-/** The pull requests two reads of the host have said merged, for the pool of `ctx`. */
-export function confirmedMerges(ctx: PoolContext): ReadonlySet<string> {
-  return new Set([...(ASKED.get(ctx) ?? [])].flatMap(([url, asked]) => (asked.confirmed ? [url] : [])));
+/**
+ * The pull requests two reads of the host have said merged, for the pool of `context`.
+ * @param context the pool
+ */
+export function confirmedMerges(context: PoolContext): ReadonlySet<string> {
+  return new Set([...(ASKED.get(context) ?? [])].flatMap(([url, asked]) => (asked.confirmed ? [url] : [])));
 }
 
 /**
  * Ask the code host about the pull request of each of the `held` waits that is near the two hours and not known merged, at most once every {@link CONFIRM_MS} for each. The pass does not wait for the answer: a later one reads it.
- * `at` is the pass's time, and `ctx` the pool whose code host is asked.
+ * @param context the pool whose code host is asked
+ * @param held the waits the pass holds
+ * @param at the pass's time
  */
-export function askAboutLongWaits(ctx: PoolContext, held: readonly RecordedWait[], at: number): void {
-  const pulls = ASKED.get(ctx) ?? new Map<string, Asked>();
-  ASKED.set(ctx, pulls);
+export function askAboutLongWaits(context: PoolContext, held: readonly RecordedWait[], at: number): void {
+  const pulls = ASKED.get(context) ?? new Map<string, Asked>();
+  ASKED.set(context, pulls);
   forgetUnwaited(pulls, held);
   for (const wait of held) {
-    if (wait.pull !== undefined && isWorthAsking(wait, pulls.get(wait.pull), at)) void ask(ctx, wait.pull, at);
+    if (wait.pull !== undefined && isWorthAsking(wait, pulls.get(wait.pull), at)) void ask(context, wait.pull, at);
   }
 }
 
 /**
  * Forget what the host said of each of `pulls` not yet confirmed that no `held` wait names any more: two reads count only while a run waits, so one taken during an earlier wait is not the first of a later one. When each was
  * last asked about is kept, so a wait that comes back does not ask again early.
+ * @param pulls what is noted of each pull request
+ * @param held the waits the pass holds
  */
 function forgetUnwaited(pulls: Map<string, Asked>, held: readonly RecordedWait[]): void {
   const waitedOn = new Set(held.map(({ pull }) => pull));
@@ -51,15 +57,20 @@ function forgetUnwaited(pulls: Map<string, Asked>, held: readonly RecordedWait[]
 const isWorthAsking = (wait: RecordedWait, asked: Asked | undefined, at: number): boolean =>
   !wait.merged && waitLength(wait) >= LONG_WAIT_MS - CONFIRM_MS && asked?.confirmed === undefined && (asked === undefined || at - asked.at >= CONFIRM_MS);
 
-/** Read the state of `url` at `at` and note what the host of `ctx` said. A read that fails is said, keeps what was noted, and is tried again when the next is due. */
-async function ask(ctx: PoolContext, url: string, at: number): Promise<void> {
-  const pulls = ASKED.get(ctx);
+/**
+ * Read the state of `url` at `at` and note what the host of `context` said. A read that fails is said, keeps what was noted, and is tried again when the next is due.
+ * @param context the pool whose code host is read
+ * @param url the pull request
+ * @param at the time of the read
+ */
+async function ask(context: PoolContext, url: string, at: number): Promise<void> {
+  const pulls = ASKED.get(context);
   const before = pulls?.get(url);
   const asking = { ...before, at };
   pulls?.set(url, asking);
-  const read = await attemptAsync(() => ctx.codeHost.readPullState(url));
+  const read = await attemptAsync(() => context.codeHost.readPullState(url));
   if (!read.ok || read.value === null) {
-    log(`a run has waited long on the files of ${url}, and its state could not be read${read.ok ? "" : ` (${messageOf(read.error).split("\n")[0]})`}, so the wait is not recorded as on merged files`);
+    log(`a run has waited long on the files of ${url}, and its state could not be read${read.ok ? "" : ` (${messageOf(read.error).split("\n", 1)[0]})`}, so the wait is not recorded as on merged files`);
     return;
   }
   if (pulls?.get(url) === asking) pulls.set(url, answered(before, read.value, at));

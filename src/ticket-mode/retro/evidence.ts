@@ -1,7 +1,8 @@
 // @ts-check
 /** The retro makes no request of the tracker or the code host: it reads only what the board already keeps. */
-import type { OutcomeRecord } from "../outcomes/outcome-record.ts";
-import type { RunEvent } from "../queue/run-log.ts";
+import type { OutcomeRecord } from "../outcomes/index.types.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
+import type { CapEvent, EvidenceInput, EvidenceNote, FinishedEvent, ItemText, RereviewEvent, RetroItem, RoundEvent, StandoffEvent, VerdictEvent } from "./evidence.types.ts";
 
 /** How many days back a retro reads. */
 export const RETRO_DAYS = 7;
@@ -11,9 +12,6 @@ const ITEM_TEXT_MAX = 400;
 
 /** The most items one repository's retro reads: its newest. */
 export const ITEMS_MAX = 200;
-
-/** One thing that went wrong in a run: the run, when, what kind of signal it is, and its text. */
-export type RetroItem = Readonly<{ run: string; at: number; source: string; text: string }>;
 
 /** The rounds whose cause is something a worker got wrong, rather than a person's own round. */
 const FIX_ROUNDS: ReadonlySet<string> = new Set(["feedback", "checks", "conflict", "ci-budget"]);
@@ -38,29 +36,31 @@ const startOf = (run: string): number => Number(run.slice(run.lastIndexOf("@") +
  * @param given.runLog each ticket's run events
  * @param given.since when the retro's window starts, in ms
  */
-export function retroEvidence({ records, runLog, since }: { records: readonly OutcomeRecord[]; runLog: Readonly<Record<string, readonly RunEvent[]>>; since: number }): Map<string, RetroItem[]> {
+export function retroEvidence({ records, runLog, since }: EvidenceInput): Map<string, RetroItem[]> {
   const runsOf = new Map<string, OutcomeRecord[]>();
-  for (const record of records.filter((each) => each.at >= since)) runsOf.set(record.ticket, [...(runsOf.get(record.ticket) ?? []), record]);
-  const byRepo = new Map<string, RetroItem[]>();
+  const fresh = records.filter((each) => each.at >= since);
+  for (const record of fresh) runsOf.set(record.ticket, [...(runsOf.get(record.ticket) ?? []), record]);
+  const byRepository = new Map<string, RetroItem[]>();
   for (const [ticket, events] of Object.entries(runLog)) {
-    for (const event of events.filter((each) => each.at >= since)) noteEvidence({ ticket, event, runsOf, byRepo });
+    const fresh = events.filter((each) => each.at >= since);
+    for (const event of fresh) noteEvidence({ ticket, event, runsOf, byRepo: byRepository });
   }
-  return new Map([...byRepo].map(([repo, items]) => [repo, items.sort((a, b) => a.at - b.at).slice(-ITEMS_MAX)]));
+  return new Map([...byRepository].map(([repository, items]) => [repository, items.toSorted((a, b) => a.at - b.at).slice(-ITEMS_MAX)]));
 }
 
-function noteEvidence({ ticket, event, runsOf, byRepo }: { ticket: string; event: RunEvent; runsOf: Map<string, OutcomeRecord[]>; byRepo: Map<string, RetroItem[]>; }): void {
+function noteEvidence({ ticket, event, runsOf, byRepo }: EvidenceNote): void {
   const item = itemOf(event);
   const record = runAt(runsOf.get(ticket) ?? [], event.at);
   if (item === null || record === undefined) return;
   const read: RetroItem = { run: record.run, at: event.at, source: item.source, text: oneLine(item.text) };
-  for (const repo of record.repos) byRepo.set(repo, [...(byRepo.get(repo) ?? []), read]);
+  for (const repository of record.repos) byRepo.set(repository, [...(byRepo.get(repository) ?? []), read]);
 }
 
 /**
  * The source and text `event` gives the retro, or null when it is not one the retro reads. PURE.
  * @param event the run log's event
  */
-export function itemOf(event: RunEvent): Readonly<{ source: string; text: string }> | null {
+export function itemOf(event: RunEvent): ItemText | null {
   switch (event.kind) {
     case "needs-you": return { source: "needs-you", text: event.reason };
     case "auto-answered": return { source: "needs-you:answered", text: `a question the answerer settled from what is written down: ${event.answer}` };
@@ -71,7 +71,7 @@ export function itemOf(event: RunEvent): Readonly<{ source: string; text: string
   }
 }
 
-function endItemOf(event: RunEvent): Readonly<{ source: string; text: string }> | null {
+function endItemOf(event: RunEvent): ItemText | null {
   switch (event.kind) {
     case "cap": return capItem(event);
     case "standoff": return standoffItem(event);
@@ -80,29 +80,11 @@ function endItemOf(event: RunEvent): Readonly<{ source: string; text: string }> 
   }
 }
 
-/** The run log's `round` events: a round and what started it. */
-type RoundEvent = Extract<RunEvent, { kind: "round" }>;
-
-/** The run log's `cap` events: what the board did at the round cap. */
-type CapEvent = Extract<RunEvent, { kind: "cap" }>;
-
-/** The run log's `standoff` events: what the board did with a stand-off. */
-type StandoffEvent = Extract<RunEvent, { kind: "standoff" }>;
-
-/** The run log's `finished` events: how a run ended. */
-type FinishedEvent = Extract<RunEvent, { kind: "finished" }>;
-
-/** The run log's `verdict` events: what a reviewer answered on a pull request. */
-type VerdictEvent = Extract<RunEvent, { kind: "verdict" }>;
-
-/** The run log's `rereview` events: what a re-review of a pull request answered. */
-type RereviewEvent = Extract<RunEvent, { kind: "rereview" }>;
-
-function verdictItem(event: VerdictEvent): Readonly<{ source: string; text: string }> | null {
+function verdictItem(event: VerdictEvent): ItemText | null {
   return event.review === "changes-requested" ? { source: "review", text: `the reviewer requested changes on ${event.url}` } : null;
 }
 
-function rereviewItem(event: RereviewEvent): Readonly<{ source: string; text: string }> | null {
+function rereviewItem(event: RereviewEvent): ItemText | null {
   return event.verdict === "not-convinced" ? { source: "rereview", text: event.reasons } : null;
 }
 
@@ -110,7 +92,7 @@ function rereviewItem(event: RereviewEvent): Readonly<{ source: string; text: st
  * The item a `round` event gives the retro: a round whose cause is something a worker got wrong and that names its reason, else `null`. PURE.
  * @param event the round event
  */
-function fixRoundItem(event: RoundEvent): Readonly<{ source: string; text: string }> | null {
+function fixRoundItem(event: RoundEvent): ItemText | null {
   return FIX_ROUNDS.has(event.cause) && event.reason !== null ? { source: `round:${event.cause}`, text: event.reason } : null;
 }
 
@@ -118,7 +100,7 @@ function fixRoundItem(event: RoundEvent): Readonly<{ source: string; text: strin
  * The item a `cap` event gives the retro: a cap step that says something went wrong, else `null`. PURE.
  * @param event the cap event
  */
-function capItem(event: CapEvent): Readonly<{ source: string; text: string }> | null {
+function capItem(event: CapEvent): ItemText | null {
   return CAP_STEPS.has(event.step) ? { source: "cap", text: capText(event) } : null;
 }
 
@@ -134,7 +116,7 @@ function capText(event: CapEvent): string {
  * The item a `standoff` event gives the retro: every step but `settled`, else `null`. PURE.
  * @param event the stand-off event
  */
-function standoffItem(event: StandoffEvent): Readonly<{ source: string; text: string }> | null {
+function standoffItem(event: StandoffEvent): ItemText | null {
   return event.step === "settled" ? null : { source: "standoff", text: standoffText(event) };
 }
 
@@ -150,7 +132,7 @@ function standoffText(event: StandoffEvent): string {
  * The item a `finished` event gives the retro: an end that is neither an unread one nor one that names no reason, else `null`. PURE.
  * @param event the finished event
  */
-function finishedItem(event: FinishedEvent): Readonly<{ source: string; text: string }> | null {
+function finishedItem(event: FinishedEvent): ItemText | null {
   return UNREAD_ENDS.has(event.outcome) || event.reason === undefined ? null : { source: `finished:${event.outcome}`, text: event.reason };
 }
 
@@ -160,7 +142,7 @@ function finishedItem(event: FinishedEvent): Readonly<{ source: string; text: st
  * @param at when the event happened, in ms
  */
 function runAt(runs: readonly OutcomeRecord[], at: number): OutcomeRecord | undefined {
-  const run = runs.filter((each) => startOf(each.run) <= at).sort((a, b) => startOf(b.run) - startOf(a.run))[0];
+  const run = runs.filter((each) => startOf(each.run) <= at).toSorted((a, b) => startOf(b.run) - startOf(a.run))[0];
   return run !== undefined && at <= run.at ? run : undefined;
 }
 
@@ -169,6 +151,6 @@ function runAt(runs: readonly OutcomeRecord[], at: number): OutcomeRecord | unde
  * @param text the text to shorten
  */
 function oneLine(text: string): string {
-  const line = text.replace(/\s+/g, " ").trim();
+  const line = text.replaceAll(/\s+/g, " ").trim();
   return line.length > ITEM_TEXT_MAX ? `${line.slice(0, ITEM_TEXT_MAX - 1)}…` : line;
 }

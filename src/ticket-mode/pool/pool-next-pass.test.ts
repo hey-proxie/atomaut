@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { CLOSED_PULLS_DIR } from "../brief-text/closed-work.ts";
 import { logged, run, seedMerged, seedPullAt, world, type World } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
 import { logOf } from "../queue/run-log.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 
 const EARLIER = "https://github.com/a11ign/agent-org/pull/1884";
 const OWN = "https://github.com/a11ign/agent-org/pull/1885";
@@ -22,7 +22,7 @@ test("HEY-301: one sweep queues the next pass of a merged one, and its worker's 
   assert.ok(lines.some((line) => line.includes("NBF-1: pass 2 of step 3 merged; pass 3 queued")), lines.join(""));
   assert.equal(logOf(made.store.get(), "NBF-1").some((event) => event.kind === "requeued" && event.why === "next-pass"), true);
   await made.pool.tick();
-  const brief = readFileSync(join(ticketDir(made.settings, "NBF-1"), "brief.md"), "utf8");
+  const brief = readFileSync(join(ticketDirectory(made.settings, "NBF-1"), "brief.md"), "utf8");
   for (const said of ["pass 3 of step 3", `- ${EARLIER}`, `- ${OWN}`, "Do ONE pass only", "`Partial: pass 3 of step 3 (repeats): <what remains>`", "`Partial: step 3 of <M>`", "`Closes NBF-1`", "Three passes in a row"]) {
     assert.ok(brief.includes(said), `the brief says: ${said}`);
   }
@@ -58,12 +58,15 @@ test("HEY-301: a pass whose pull request a person closed has its work kept befor
   made.tracker.linkPull("NBF-1", OWN, "closed");
   await made.pool.refreshTracker();
   assert.equal(run(made).phase, "queued");
-  assert.equal(existsSync(join(ticketDir(made.settings, "NBF-1"), CLOSED_PULLS_DIR)), true);
+  const closedDirectory = join(ticketDirectory(made.settings, "NBF-1"), CLOSED_PULLS_DIR);
+  assert.equal(existsSync(closedDirectory), true);
 });
 
 test("HEY-301: canceling the ticket stops a queued pass, and Done alone does not", async () => {
-  assert.deepEqual((await startedAfter("Canceled")).store.get().entries, []);
-  assert.equal((await startedAfter("Done")).store.get().entries.length, 1);
+  const canceled = await startedAfter("Canceled");
+  assert.deepEqual(canceled.store.get().entries, []);
+  const done = await startedAfter("Done");
+  assert.equal(done.store.get().entries.length, 1);
 });
 
 test("HEY-301: the brief of a crashed pass that a person retries is the pass's brief", async () => {
@@ -72,13 +75,15 @@ test("HEY-301: the brief of a crashed pass that a person retries is the pass's b
   made.store.set({ ...made.store.get(), entries: [{ ...run(made), outcome: { kind: "no-outcome" } }] });
   await made.pool.retry!("NBF-1");
   await made.pool.tick();
-  const brief = readFileSync(join(ticketDir(made.settings, "NBF-1"), "brief.md"), "utf8");
+  const brief = readFileSync(join(ticketDirectory(made.settings, "NBF-1"), "brief.md"), "utf8");
   for (const said of ["pass 2 of step 3", `- ${EARLIER}`, "Do ONE pass only"]) assert.ok(brief.includes(said), `the brief says: ${said}`);
 });
 
 test("HEY-301: a crashed run for what remains, retried, is dropped for a Canceled ticket and not for a Done one", async () => {
-  assert.deepEqual((await retriedRemainderStartedAfter("Canceled")).store.get().entries, []);
-  assert.equal((await retriedRemainderStartedAfter("Done")).store.get().entries.length, 1);
+  const canceled = await retriedRemainderStartedAfter("Canceled");
+  assert.deepEqual(canceled.store.get().entries, []);
+  const done = await retriedRemainderStartedAfter("Done");
+  assert.equal(done.store.get().entries.length, 1);
 });
 
 /** The world whose crashed run for what remains a person retried, with its ticket then moved to the state named `state`, after one tick. */

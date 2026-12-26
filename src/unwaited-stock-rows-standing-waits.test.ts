@@ -4,6 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 // @ts-ignore -- a leaf .mjs with JSDoc types
 import { unwaitedStockRows } from "./unwaited-stock-rows.ts";
+import type { UnwaitedRow } from "./unwaited-stock-rows.types.ts";
 
 const HOUR = 60 * 60 * 1000;
 const NOW = Date.parse("2026-10-09T00:00:00Z");
@@ -36,19 +37,19 @@ test("control (a): every stock row carrying needs:chairman or meta, past 24h wit
   assert.ok(STANDING.length >= 2, "the derived population is at least the two rows the 2026-10-09 report counted");
   const stock = reading(STANDING);
   assert.equal(stock.status, "read");
-  assert.deepEqual(stock.rows.map((r: { number: number }) => r.number), []);
+  assert.deepEqual(stock.rows.map((r: Pick<UnwaitedRow, "number">) => r.number), []);
 });
 
 test("control (b): the SAME rows without the label ARE counted, so the exemption is the label and nothing else", () => {
   const stock = reading(bare(STANDING));
   assert.equal(stock.status, "read");
-  assert.deepEqual(stock.rows.map((r: { number: number }) => r.number).sort((a: number, b: number) => a - b), STANDING.map((r) => r.number).sort((a, b) => a - b));
+  assert.deepEqual(stock.rows.map((r: Pick<UnwaitedRow, "number">) => r.number).toSorted((a, b) => a - b), STANDING.map((r) => r.number).toSorted((a, b) => a - b));
 });
 
 test("control (c): a stock row with neither label and no wait is still counted beside the exempt ones", () => {
   const stock = reading([...STANDING, row(4122, ["backlog", "lane:ceo"])]);
   assert.equal(stock.status, "read");
-  assert.deepEqual(stock.rows.map((r: { number: number }) => r.number), [4122]);
+  assert.deepEqual(stock.rows.map((r: Pick<UnwaitedRow, "number">) => r.number), [4122]);
 });
 
 test("an exempt row is not aged: no timeline is read for it", () => {

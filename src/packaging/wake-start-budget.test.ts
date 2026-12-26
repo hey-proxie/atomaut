@@ -18,11 +18,12 @@ import { refusalReport, startBudgetDeferrals } from "../wake/merge-queue-wait.ts
 import { START_BUDGET_MS } from "../wake/pull-request-spawn-orders.ts";
 import { describeSpawn, summariseCensus } from "../lib/spawn-census.ts";
 import { startedPanes } from "./started-pane.ts";
+import type { ClockedHerdrOptions } from "./wake-start-budget.types.ts";
 import { INSIDE } from "../review/review-trust.ts";
 
-const deliver: typeof settlingDeliver = (...args) => {
-  const [orders, { agents, roster }, deps] = args;
-  return settlingDeliver(orders, { agents, roster }, { ...deps, sleep: () => {} });
+const deliver: typeof settlingDeliver = (...arguments_) => {
+  const [orders, { agents, roster }, dependencies] = arguments_;
+  return settlingDeliver(orders, { agents, roster }, { ...dependencies, sleep: () => {} });
 };
 const agents = (spec: Record<string, string>) => Object.entries(spec).map(([label, status]) => ({ label, status }));
 const BUSY = agents({ ceo: "working" });
@@ -37,7 +38,7 @@ const reviewerOrder = {
 };
 const promptToCeo = { session: "ceo", cause: "state-reading", causeKey: "ceo/state-reading/1", prompt: "Read the state." };
 const checkoutSeams = {
-  git: (_cmd: string, args: string[]) => (args.join(" ").includes("rev-parse") ? `${"d".repeat(40)}\n` : ""),
+  git: (_command: string, arguments_: string[]) => (arguments_.join(" ").includes("rev-parse") ? `${"d".repeat(40)}\n` : ""),
   link: () => null, exists: () => true, root: "/reviews-root", repoRoot: "/primary",
 };
 
@@ -48,7 +49,7 @@ const checkoutSeams = {
  * @param options the optional settings of the herdr
  * @param options.timeouts true makes each start throw after its wait, as a timed-out command does
  */
-function clockedHerdr(startsTake: number[], { timeouts = false }: { timeouts?: boolean; } = {}) {
+function clockedHerdr(startsTake: number[], { timeouts = false }: ClockedHerdrOptions = {}) {
   let clock = 1_000_000;
   const calls: string[] = [];
   const pane = startedPanes();
@@ -59,12 +60,12 @@ function clockedHerdr(startsTake: number[], { timeouts = false }: { timeouts?: b
     if (timeouts) throw Object.assign(new Error("Command failed: herdr agent start: spawnSync herdr ETIMEDOUT"), { stderr: "" });
     return "{}";
   };
-  const run = (args: string[]) => {
-    calls.push(args.join(" "));
-    if (args.includes("agent") && args[args.indexOf("agent") + 1] === "start") return attemptAgentStart();
-    const answered = pane(args);
+  const run = (arguments_: string[]) => {
+    calls.push(arguments_.join(" "));
+    if (arguments_.includes("agent") && arguments_[arguments_.indexOf("agent") + 1] === "start") return attemptAgentStart();
+    const answered = pane(arguments_);
     if (answered !== null) return answered;
-    if (args.includes("workspace") && args.includes("create")) {
+    if (arguments_.includes("workspace") && arguments_.includes("create")) {
       return JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" }, workspace: { workspace_id: "wB" } } });
     }
     return "{}";
@@ -95,9 +96,9 @@ test("DONE-WHEN 1: three starts of 30 s each -- two fit the budget, the third is
   const orders = [chairmanRow(101), chairmanRow(102), chairmanRow(103)];
   const herdr = clockedHerdr([30_000, 30_000, 30_000]);
   const recorded: string[] = [];
-  const got = deliver(orders, { agents: BUSY, roster: [] }, { run: herdr.run, now: herdr.now, record: (key) => recorded.push(key) });
+  const got = deliver(orders, { agents: BUSY, roster: [] }, { run: herdr.run, now: herdr.now, record: (key) => { recorded.push(key); } });
 
-  assert.deepEqual(got.sent.map((line) => line.split(" ")[0]), ["worker-101", "worker-102"]);
+  assert.deepEqual(got.sent.map((line) => line.split(" ", 1)[0]), ["worker-101", "worker-102"]);
   assert.equal(herdr.started().length, 2, "POSITIVE: only two `agent start` calls were made");
   assert.equal(herdr.opened().length, 2, "and the deferred one opened no pane to close again");
   assert.equal(got.refused.length, 1);
@@ -145,7 +146,7 @@ test("a fast tick is not slowed by a deferral it does not need: many quick start
 test("a REVIEWER start is held by the same budget, and before its checkout is made", () => {
   const herdr = clockedHerdr([30_000, 30_000, 30_000]);
   const fetched: string[] = [];
-  const checkout = { ...checkoutSeams, git: (cmd: string, args: string[]) => { fetched.push(args.join(" ")); return checkoutSeams.git(cmd, args); } };
+  const checkout = { ...checkoutSeams, git: (command: string, arguments_: string[]) => { fetched.push(arguments_.join(" ")); return checkoutSeams.git(command, arguments_); } };
   const got = deliver([chairmanRow(101), chairmanRow(102), reviewerOrder], { agents: BUSY, roster: [] }, { run: herdr.run, now: herdr.now, checkout });
 
   assert.equal(got.sent.length, 2);

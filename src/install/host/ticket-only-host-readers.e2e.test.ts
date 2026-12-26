@@ -8,7 +8,8 @@ import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { withoutKeys } from "../../lib/without-keys.ts";
-import { freshDir, projectDirectory } from "./ticket-only-host-readers.test.support.ts";
+import { freshDirectory, projectDirectory } from "./ticket-only-host-readers.test.support.ts";
+import type { PathChoice, RecordingGh } from "./ticket-only-host-readers.types.ts";
 
 const OUTSIDE_TRUNK = fileURLToPath(new URL("../../outside/outside-trunk.ts", import.meta.url));
 const UPDATE_PRIMARY = fileURLToPath(new URL("../../update-primary.ts", import.meta.url));
@@ -16,23 +17,23 @@ const WORK_GATE = fileURLToPath(new URL("../../work-gate.ts", import.meta.url));
 const PROJECT_ROLES = fileURLToPath(new URL("../../project/project-roles.ts", import.meta.url));
 
 const hostFile = (): string => {
-  const path = join(freshDir("host"), "host.json");
+  const path = join(freshDirectory("host"), "host.json");
   writeFileSync(path, JSON.stringify({ clones: {}, tickets: { port: 4899 } }));
   return path;
 };
 
 /** A directory holding a `gh` that writes its arguments to `gh.log` and fails: a `gh` that started leaves a line. */
-function recordingGh(): { bin: string; log: string } {
-  const bin = freshDir("bin");
+function recordingGh(): RecordingGh {
+  const bin = freshDirectory("bin");
   const log = join(bin, "gh.log");
   writeFileSync(join(bin, "gh"), `#!/bin/sh\necho "$*" >> "${log}"\nexit 1\n`);
   chmodSync(join(bin, "gh"), 0o755);
   return { bin, log };
 }
 
-function runOnTicketOnlyHost(args: string[], { path = process.env.PATH }: { path?: string } = {}) {
-  const env = { ...withoutKeys(process.env, "ATOMAUT_TICKET", "GH_REPO"), ATOMAUT_HOST: hostFile(), HOME: freshDir("home"), PATH: path };
-  const result = spawnSync(process.execPath, args, { encoding: "utf8", env, cwd: projectDirectory(), stdio: ["ignore", "pipe", "pipe"], timeout: 120_000 });
+function runOnTicketOnlyHost(arguments_: string[], { path = process.env.PATH }: PathChoice = {}) {
+  const environment = { ...withoutKeys(process.env, "ATOMAUT_TICKET", "GH_REPO"), ATOMAUT_HOST: hostFile(), HOME: freshDirectory("home"), PATH: path };
+  const result = spawnSync(process.execPath, arguments_, { encoding: "utf8", env: environment, cwd: projectDirectory(), stdio: ["ignore", "pipe", "pipe"], timeout: 120_000 });
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 }
 
@@ -60,7 +61,7 @@ test("HEY-149: primary:update --drift on a ticket-only host says it asked nothin
 });
 
 test("HEY-149: a role-brief reader on a ticket-only host names the ticket-only host and `primary`, not `/.agent-org/project.json`", () => {
-  const result = runOnTicketOnlyHost(["--input-type=module", "-e", `import { homeRolesDir } from ${JSON.stringify(PROJECT_ROLES)}; homeRolesDir();`]);
+  const result = runOnTicketOnlyHost(["--input-type=module", "-e", `import { homeRolesDirectory } from ${JSON.stringify(PROJECT_ROLES)}; homeRolesDirectory();`]);
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, REFUSAL);
   assert.match(result.stderr, /`primary`/);

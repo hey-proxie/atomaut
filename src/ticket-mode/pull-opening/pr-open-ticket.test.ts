@@ -10,6 +10,7 @@ import { DEFAULT_KEYWORDS, type TicketSource } from "../ticket-source/source.ts"
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { preReviewReport, readTicketContext, ticketBodyReports, ticketClosesReport, treeKeyUnder } from "./pr-open-ticket.ts";
 import { declarationOf } from "../ticket-source/ticket-references.ts";
+import type { NamedReport } from "./pr-open-ticket.types.ts";
 import { CI_BODY_REPORTS } from "../../acceptance-commands/acceptance-report-and-closure.ts";
 import { main, runFromCli, EXIT_NOTHING_SENT, sendToGitHub } from "../../pulls/pr-open.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
@@ -17,6 +18,17 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));
 afterEach(() => forgetActivation());
+
+/**
+ * The git of a create on the `agent/x` branch: its diff, its remote, its branch, and its commit.
+ * @param commandArguments the arguments to `git`
+ */
+function agentBranchGit(commandArguments: string[]): string {
+  if (commandArguments[0] === "diff") return [commandArguments.includes("--diff-filter=A") ? ACCEPTANCE_FILE : CHANGED].join("\0");
+  if (commandArguments[0] === "remote") return `https://github.com/${REPO}.git`;
+  if (commandArguments.includes("--abbrev-ref")) return "agent/x";
+  return "abc1234";
+}
 
 test("A11-74: a ticket run's pull request is checked and sent once, its checks printed, and nothing is armed or labelled", () => {
   const result = open(["--body", BODY, "--title", "fix: the thing"]);
@@ -49,13 +61,13 @@ test("A11-74: a changed path outside the ticket's Region is refused with the pat
 });
 
 test("A11-74: a Region entry keyed to another repository covers nothing in this tree, and one keyed to this tree covers its path", () => {
-  const otherRepo = ticket({ regionText: "## Region\n\n```\ncontrol:src/x.ts\n```\n" });
-  const refused = open(["--body", BODY, "--title", "t"], { ticket: otherRepo });
+  const otherRepository = ticket({ regionText: "## Region\n\n```\ncontrol:src/x.ts\n```\n" });
+  const refused = open(["--body", BODY, "--title", "t"], { ticket: otherRepository });
   assert.equal(refused.code, EXIT_NOTHING_SENT, "control:src/x.ts is not this tree's src/x.ts");
   assert.match(refused.refused, /changed outside A11-74's Region/);
 
-  const thisRepo = ticket({ regionText: "## Region\n\n```\nagent-org:src/x.ts\n```\n" });
-  assert.equal(open(["--body", BODY, "--title", "t"], { ticket: thisRepo }).code, 0);
+  const thisRepository = ticket({ regionText: "## Region\n\n```\nagent-org:src/x.ts\n```\n" });
+  assert.equal(open(["--body", BODY, "--title", "t"], { ticket: thisRepository }).code, 0);
 });
 
 test("A11-74: a ticket with no Region section is not checked, and says so", () => {
@@ -93,7 +105,7 @@ test("A11-74: the closes report names the verb it found, and refuses Closes: non
 });
 
 test("A11-181: declarationOf reads what a merged body declares of its ticket: Closes, a Partial line (whatever closing words it carries), or nothing", () => {
-  const declared = (body: string, key = KEY) => declarationOf(body, key, DEFAULT_KEYWORDS);
+  const declared = (body: string) => declarationOf(body, KEY, DEFAULT_KEYWORDS);
   assert.deepEqual(declared(`Closes ${KEY}\n`), { kind: "closes" });
   assert.deepEqual(declared(`**Closes** ${KEY} -- done\n`), { kind: "closes" }, "bold and a reason after a dash, as a worker writes it");
   assert.deepEqual(declared(`Refs ${KEY}\n\nPartial: step 1 of 3: the reader\n`), { kind: "partial", remains: "step 1 of 3: the reader" });
@@ -219,7 +231,7 @@ test("A11-74: tickets.drafts false opens a create ready and refuses --draft; dra
 
   const draft = open(["--draft", "--body", BODY, "--title", "t"], { ticket: draftsOn });
   assert.equal(draft.code, 0, draft.refused);
-  assert.deepEqual(draft.sent[0].filter((arg) => arg === "--draft"), ["--draft"], "the flag is sent once, as given");
+  assert.deepEqual(draft.sent[0].filter((argument) => argument === "--draft"), ["--draft"], "the flag is sent once, as given");
 });
 
 test("A11-74: a repository with changesets needs a changeset in the diff or a no-release line; a repository without the config is not checked", () => {
@@ -252,7 +264,7 @@ test("A11-74: a repository with changesets needs a changeset in the diff or a no
 function assertBodyRefused(line: string, why: string): void {
   const result = open(["--body", `${line}\n\nMutation: none -- x\n`, "--title", "t"]);
   assert.equal(result.code, EXIT_NOTHING_SENT, line);
-  assert.match(result.said + result.refused, new RegExp(why.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), line);
+  assert.match(result.said + result.refused, new RegExp(RegExp.escape(why)), line);
   assert.equal(result.sent.length, 0, `${line}: nothing sent`);
 }
 
@@ -283,8 +295,9 @@ test("A11-86: with tickets.prReview set, the body must record the review in a Pr
   assert.equal(preReviewReport(`Refs ${KEY}\n\nthe Pre-PR review: ${SKILL} ran\n`, SKILL).ok, false, "a line that does not start with the label is not one");
 });
 
+const names = (reports: readonly NamedReport[]): string[] => reports.map(({ name }) => name);
+
 test("A11-86: the body reports are CI's own unless the machine names a pre-PR review skill, and then the review's record is one more, last", () => {
-  const names = (reports: readonly { name: string }[]) => reports.map(({ name }) => name);
   assert.deepEqual(names(ticketBodyReports(KEY, { prReview: null, keywords: DEFAULT_KEYWORDS })), names(CI_BODY_REPORTS), "absent, the list is CI's, as before");
   assert.deepEqual(names(ticketBodyReports(KEY, { prReview: SKILL, keywords: DEFAULT_KEYWORDS })), [...names(CI_BODY_REPORTS), "pr-review"]);
   const last = ticketBodyReports(KEY, { prReview: SKILL, keywords: DEFAULT_KEYWORDS }).at(-1)!;
@@ -293,21 +306,25 @@ test("A11-86: the body reports are CI's own unless the machine names a pre-PR re
 
 test("A11-86: the run's context carries the machine's pre-PR review skill, and none when the host file names none", async () => {
   const tracker: TicketSource = createFakeTracker([fakeTicket(KEY, { title: "t", description: "", url: "", branch: BRANCH, status: "", statusOrder: 0, team: "A11", priority: 3 })]);
-  const env = { ATOMAUT_TICKET: KEY, ATOMAUT_TICKET_BRANCH: BRANCH };
-  const context = (tickets: Record<string, unknown>) => readTicketContext(env, { settings: () => parseTicketSettings({ clones: { "agent-org": TREE }, tickets }),
+  const environment = { ATOMAUT_TICKET: KEY, ATOMAUT_TICKET_BRANCH: BRANCH };
+  const context = (tickets: Record<string, unknown>) => readTicketContext(environment, { settings: () => parseTicketSettings({ clones: { "agent-org": TREE }, tickets }),
     source: () => tracker, git: gitFor(), exists: () => false });
-  assert.equal((await context({ prReview: SKILL })).prReview, SKILL);
-  assert.equal((await context({})).prReview, null, "POSITIVE CONTROL: absent is no review");
+  const named = await context({ prReview: SKILL });
+  assert.equal(named.prReview, SKILL);
+  const unnamed = await context({});
+  assert.equal(unnamed.prReview, null, "POSITIVE CONTROL: absent is no review");
 });
 
 test("A11-92: the run's context carries the tracker's keywords, and the defaults when the tracker names none", async () => {
   const read = async () => ({ key: KEY, title: "t", description: "", url: "", branch: BRANCH, status: "", statusOrder: 0, team: "A11", project: null, priority: 3, parent: null });
-  const env = { ATOMAUT_TICKET: KEY, ATOMAUT_TICKET_BRANCH: BRANCH };
-  const context = (tracker: TicketSource) => readTicketContext(env, { settings: () => parseTicketSettings({ clones: { "agent-org": TREE } }),
+  const environment = { ATOMAUT_TICKET: KEY, ATOMAUT_TICKET_BRANCH: BRANCH };
+  const context = (tracker: TicketSource) => readTicketContext(environment, { settings: () => parseTicketSettings({ clones: { "agent-org": TREE } }),
     source: () => tracker, git: gitFor(), exists: () => false });
   const named = { closing: "Resolves", nonClosing: "Relates" };
-  assert.deepEqual((await context({ assigned: async () => [], download: async () => [], read, keywords: named })).keywords, named);
-  assert.deepEqual((await context({ assigned: async () => [], download: async () => [], read })).keywords, DEFAULT_KEYWORDS, "a source without keywords is read by the defaults");
+  const withKeywords = await context({ assigned: async () => [], download: async () => [], read, keywords: named });
+  assert.deepEqual(withKeywords.keywords, named);
+  const withoutKeywords = await context({ assigned: async () => [], download: async () => [], read });
+  assert.deepEqual(withoutKeywords.keywords, DEFAULT_KEYWORDS, "a source without keywords is read by the defaults");
 });
 
 test("A11-74: a create that is held without an arm says nothing about an arm, because none was held with it", () => {
@@ -338,8 +355,7 @@ test("A11-74 control: a GitHub-row create with Closes #N still reads its row's R
   const body = `Closes #4889\n\nMutation: none -- these tests drive the row path\n`;
   const sent: string[][] = [];
   const code = main(["create", "--head", "agent/x", "--body", body, "--title", "t"], {
-    git: (args: string[]) => (args[0] === "diff" ? (args.includes("--diff-filter=A") ? [ACCEPTANCE_FILE] : [CHANGED]).join("\0")
-      : args[0] === "remote" ? `https://github.com/${REPO}.git` : args.includes("--abbrev-ref") ? "agent/x" : args.includes("--short") ? "abc1234" : "abc1234"),
+    git: agentBranchGit,
     run: (argv) => { sent.push(argv); }, runAcceptance: () => 0, readFile: () => ACCEPTANCE,
     rowBody: () => row, rootFiles: new Set<string>(), owner: () => "ceo", labelExists: () => true, lanes: { lanes: [] }, login: () => "a11ign-ai-workers",
     branchHead: () => "abc1234", out: () => {}, err: () => {},
@@ -352,7 +368,7 @@ test("A11-74 control: a GitHub-row create with Closes #N still reads its row's R
 test("HEY-393: a ticket's exact files are read by the root folders of its own tree, not the project's", () => {
   const changed = "middleware/bundle/build.sh";
   const changes = gitFor({ files: [changed] });
-  const git = (args: string[]) => (args[0] === "ls-tree" ? "040000 tree aa\tmiddleware\0" : changes(args));
+  const git = (arguments_: string[]) => (arguments_[0] === "ls-tree" ? "040000 tree aa\tmiddleware\0" : changes(arguments_));
   const opened = open(["--body", BODY, "--title", "t"], { git, ticket: ticket({ regionText: `## Region\n\n- \`${changed}\`\n` }) });
   assert.equal(opened.code, 0, opened.refused);
 });

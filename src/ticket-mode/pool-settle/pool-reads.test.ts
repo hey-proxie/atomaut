@@ -3,13 +3,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { READS_AT_ONCE, readEach } from "./pool-reads.ts";
+import type { Release } from "./pool-reads.types.ts";
 
 /**
  * Reads that finish in the reverse of the order they were asked, and count how many are in flight at the most.
  * @param total how many reads the test will finish
  */
 function reversing(total: number) {
-  const gates: (() => void)[] = [];
+  const gates: Release[] = [];
   let inFlight = 0;
   let mostInFlight = 0;
   const read = async (item: number): Promise<string> => {
@@ -21,7 +22,7 @@ function reversing(total: number) {
   };
   const releaseOpened = (): number => {
     const open = gates.splice(0);
-    for (const release of open.reverse()) release();
+    for (const release of open.toReversed()) release();
     return open.length;
   };
   const finishAll = async (): Promise<void> => {

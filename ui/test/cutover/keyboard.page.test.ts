@@ -1,6 +1,8 @@
-import type { Browser, BrowserContext, Page } from "playwright-core";
-import { boardSizedStand, HERE, ticketsBoardStand, type Stand } from "../fixtures.ts";
-import { serveInstance, type Serving } from "../instance-routes.ts";
+import type { BrowserContext, Page } from "playwright-core";
+import { boardSizedStand, HERE, ticketsBoardStand } from "../fixtures.ts";
+import type { Stand } from "../fixtures.types.ts";
+import { serveInstance } from "../instance-routes.ts";
+import type { Serving } from "../instance-routes.types.ts";
 import { writingStand } from "../new-ticket/new-ticket-stand.ts";
 import { withWriter } from "../new-ticket/new-ticket-stand.ts";
 import { a11ign, answerOf, BOARD_HOST, pluginsSettings, routePlugins, standOf as pluginsOf } from "../plugins/plugins-stand.ts";
@@ -8,40 +10,25 @@ import { selectOf, detailOf, detailAddress, TICKABLE } from "../publish/publish-
 import { detailStand, addressOf, TERMINAL } from "../run-detail/run-detail-stand.ts";
 import { runsStand } from "../runs/runs-stand.ts";
 import { modelsConfig, routeSettings, standOf as settingsOf } from "../settings/settings-stand.ts";
-import { launchBrowser, startSite, type Site } from "../site.ts";
-import { focusIsIn, tabThrough, unreached } from "./keyboard.ts";
+import { launchBrowser, startSite } from "../site.ts";
+import { isFocusIn, tabThrough, unreached } from "./keyboard.ts";
+import type { OpenerCheck, RouteSetup } from "./keyboard.page.types.ts";
+import type { SharedSite } from "../site.types.ts";
 
-let site: Site;
-let browser: Browser;
+const shared = {} as SharedSite;
 beforeAll(async () => {
-  site = await startSite();
-  browser = await launchBrowser();
+  shared.site = await startSite();
+  shared.browser = await launchBrowser();
 });
 afterAll(async () => {
-  await browser?.close();
-  await site?.stop();
+  await shared.browser?.close();
+  await shared.site?.stop();
 });
 
 /** The host of the Plugins boards: Slack is the publisher, which is a plugin a person can uninstall. */
 const BOARD_PLUGINS_HOST = { tickets: { ...BOARD_HOST.tickets, providers: { ...BOARD_HOST.tickets.providers, publish: { provider: "slack", enabled: true } } } };
 
 const OPEN_BACKLOG = (context: BrowserContext) => context.addInitScript(() => localStorage.setItem("ticket-mode.open", '["Backlog"]'));
-
-/**
- * A page of the built site in a fresh context at 1440px, its instance calls answered by `serving`; `routes` adds the stand-ins a page reads beside the instance.
- * @param path the route of the built site to open
- * @param serving the instance's answers
- * @param routes adds the stand-ins the page reads beside the instance to the context
- */
-async function open(path: string, serving: Serving, routes: (context: BrowserContext) => Promise<unknown> = async () => undefined) {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-  await OPEN_BACKLOG(context);
-  await serveInstance(context, serving);
-  await routes(context);
-  const page = await context.newPage();
-  await page.goto(`${site.origin}${path}`);
-  return { page, context };
-}
 
 /** The settings and plugins stand-ins sit on an instance that offers models, a planner and a writer. */
 const settingsStand = (): Stand => {
@@ -63,24 +50,54 @@ async function assertKeyboardWalk(page: Page, least: number): Promise<string[]> 
 }
 
 /**
- * The dialog at `dialogSelector` keeps the focus: `presses` Tabs and as many Shift+Tabs never leave it, and Escape closes it with the focus on the control that opened it.
+ * The dialog on the page keeps the focus: `presses` Tabs and as many Shift+Tabs never leave it, and Escape closes it with the focus on the control that opened it.
  * @param page the page with the dialog open
- * @param dialogSelector the selector of the dialog
- * @param opener checks whether the focus is back on the control that opened the dialog
+ * @param isBackOnOpener checks whether the focus is back on the control that opened the dialog
  */
-async function assertHoldsFocus(page: Page, dialogSelector: string, opener: () => Promise<boolean>): Promise<void> {
+async function assertHoldsFocus(page: Page, isBackOnOpener: OpenerCheck): Promise<void> {
+  const dialogSelector = "[role=dialog]";
   for (const key of ["Tab", "Shift+Tab"]) {
     for (let press = 0; press < 30; press += 1) {
       await page.keyboard.press(key);
-      expect(await focusIsIn(page, dialogSelector)).toBe(true);
+      expect(await isFocusIn(page, dialogSelector)).toBe(true);
     }
   }
   await page.keyboard.press("Escape");
   expect(await page.locator(dialogSelector).count()).toBe(0);
-  expect(await opener()).toBe(true);
+  expect(await isBackOnOpener()).toBe(true);
 }
 
-const isFocused = (page: Page, name: string | RegExp) => () => page.getByRole("button", { name }).evaluate((element) => element === document.activeElement);
+const focusCheckOf = (page: Page, name: string | RegExp) => () => page.getByRole("button", { name }).evaluate((element) => element === document.activeElement);
+
+const openSettings = async (path: string) => {
+  const state = settingsOf({});
+  const made = await open(path, { stand: settingsStand() }, (context) => routeSettings(context, state));
+  await made.page.getByText("Host file", { exact: false }).first().waitFor();
+  return made;
+};
+
+const openPlugins = async () => {
+  const plugins = pluginsOf({ answer: () => answerOf({ host: BOARD_PLUGINS_HOST, claude: { readable: true, plugins: [a11ign()] } }) });
+  const made = await open("/settings/plugins", { stand: settingsStand() }, async (context) => { await routeSettings(context, pluginsSettings()); await routePlugins(context, plugins); });
+  await made.page.getByRole("region", { name: "Tracker" }).waitFor();
+  return made;
+};
+
+/**
+ * A page of the built site in a fresh context at 1440px, its instance calls answered by `serving`; `routes` adds the stand-ins a page reads beside the instance.
+ * @param path the route of the built site to open
+ * @param serving the instance's answers
+ * @param routes adds the stand-ins the page reads beside the instance to the context
+ */
+async function open(path: string, serving: Serving, routes: RouteSetup = async () => undefined) {
+  const context = await shared.browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await OPEN_BACKLOG(context);
+  await serveInstance(context, serving);
+  await routes(context);
+  const page = await context.newPage();
+  await page.goto(`${shared.site.origin}${path}`);
+  return { page, context };
+}
 
 describe("Tickets", () => {
   it("is reached by the keyboard from the sidebar to the last row, each control with a ring", async () => {
@@ -105,7 +122,7 @@ describe("Tickets", () => {
     await page.keyboard.press("Tab");
     await page.keyboard.press("Escape");
     expect(await popover.count()).toBe(0);
-    expect(await isFocused(page, "Run options")()).toBe(true);
+    expect(await focusCheckOf(page, "Run options")()).toBe(true);
     await context.close();
   });
 });
@@ -123,7 +140,7 @@ describe("New ticket", () => {
       await assertTabReachesEveryDialogControl(page);
     }
     await page.evaluate(() => (document.activeElement as HTMLElement).blur());
-    await assertHoldsFocus(page, "[role=dialog]", isFocused(page, "New ticket"));
+    await assertHoldsFocus(page, focusCheckOf(page, "New ticket"));
     await context.close();
   });
 });
@@ -143,7 +160,7 @@ describe("Runs and Run detail", () => {
     for (const key of TICKABLE.slice(0, 2)) await page.getByRole("checkbox", { name: `Select ${key} to publish` }).check();
     await page.getByRole("region", { name: "Selected runs" }).waitFor();
     const names = await assertKeyboardWalk(page, 20);
-    expect(names.some((name) => /^Publish/.test(name))).toBe(true);
+    expect(names.some((name) => name.startsWith("Publish"))).toBe(true);
     await context.close();
   });
 
@@ -161,46 +178,35 @@ describe("Runs and Run detail", () => {
 });
 
 describe("Settings", () => {
-  const opened = async (path: string) => {
-    const state = settingsOf({});
-    const made = await open(path, { stand: settingsStand() }, (context) => routeSettings(context, state));
-    await made.page.getByText("Host file", { exact: false }).first().waitFor();
-    return made;
-  };
 
   it.each(["/settings/models", "/settings/workers", "/settings/machine"])("%s is reached from the sidebar to its last control", async (path) => {
-    const { page, context } = await opened(path);
+    const { page, context } = await openSettings(path);
     await assertKeyboardWalk(page, 12);
     await context.close();
   });
 
   it("the review dialog keeps the focus and gives it back on Escape", async () => {
-    const { page, context } = await opened("/settings/models");
+    const { page, context } = await openSettings("/settings/models");
     await page.getByLabel("tickets.writer.model", { exact: true }).fill("sonnet");
     await page.getByRole("button", { name: "Review changes" }).click();
     await page.getByRole("dialog", { name: "Review changes" }).waitFor();
-    await assertHoldsFocus(page, "[role=dialog]", isFocused(page, "Review changes"));
+    await assertHoldsFocus(page, focusCheckOf(page, "Review changes"));
     await context.close();
   });
 });
 
 describe("Plugins", () => {
-  const opened = async () => {
-    const plugins = pluginsOf({ answer: () => answerOf({ host: BOARD_PLUGINS_HOST, claude: { readable: true, plugins: [a11ign()] } }) });
-    const made = await open("/settings/plugins", { stand: settingsStand() }, async (context) => { await routeSettings(context, pluginsSettings()); await routePlugins(context, plugins); });
-    await made.page.getByRole("region", { name: "Tracker" }).waitFor();
-    return made;
-  };
 
   it("Integrations is reached from the sidebar to its last control, with every card open", async () => {
-    const { page, context } = await opened();
-    for (const head of await page.locator(".plugin-head[aria-expanded=false]").all()) await head.click();
+    const { page, context } = await openPlugins();
+    const collapsed = await page.locator(".plugin-head[aria-expanded=false]").all();
+    for (const head of collapsed) await head.click();
     await assertKeyboardWalk(page, 20);
     await context.close();
   });
 
   it("Claude plugins is reached too, and the tabs are one stop each way with the arrow keys", async () => {
-    const { page, context } = await opened();
+    const { page, context } = await openPlugins();
     await page.getByRole("tab", { name: /^Claude plugins/ }).click();
     await page.getByRole("region", { name: "a11ign" }).waitFor();
     await assertKeyboardWalk(page, 12);
@@ -208,13 +214,13 @@ describe("Plugins", () => {
   });
 
   it("a confirmation dialog keeps the focus and gives it back on Escape", async () => {
-    const { page, context } = await opened();
+    const { page, context } = await openPlugins();
     await page.getByRole("button", { name: /^Publisher/ }).click();
     const uninstall = page.getByRole("button", { name: "Uninstall slack" });
     await uninstall.waitFor();
     await uninstall.click();
     await page.getByRole("dialog").waitFor();
-    await assertHoldsFocus(page, "[role=dialog]", () => uninstall.evaluate((element) => element === document.activeElement));
+    await assertHoldsFocus(page, () => uninstall.evaluate((element) => element === document.activeElement));
     await context.close();
   });
 });

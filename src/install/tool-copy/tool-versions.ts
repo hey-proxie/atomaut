@@ -1,23 +1,24 @@
 // @ts-check
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { agentOrgHome, TOOL_ROOT, type Env } from "../paths.ts";
+import { agentOrgHome, TOOL_ROOT } from "../paths.ts";
+import type { Environment } from "../paths.types.ts";
 import { toolVersionAt, versionNameOf } from "../../lib/version-folder-name.ts";
 
-export { toolVersionAt, versionNameOf };
+export { toolVersionAt, versionNameOf } from "../../lib/version-folder-name.ts";
 
 /** How often `auto-update` runs `atomaut update`: an update applies within minutes, and one with nothing new is a tag fetch that restarts nothing. Lives here, a leaf, so the version agreement can read it without `service.ts`'s plugin and terminal graph. */
 export const UPDATE_INTERVAL_SECONDS = 600;
 
 /**
  * The tool's install directory: `<agent-org home>/tool`. It holds the bare mirror `repo.git`, `versions/` and `current`.
- * @param env the environment the agent-org home is read from
+ * @param environment the environment the agent-org home is read from
  * @param home the user's home folder
  */
-export const toolDir = (env: Env, home: string): string => join(agentOrgHome(env, home), "tool");
+export const toolDirectory = (environment: Environment, home: string): string => join(agentOrgHome(environment, home), "tool");
 export const mirrorPath = (tool: string): string => join(tool, "repo.git");
-export const versionsDir = (tool: string): string => join(tool, "versions");
-export const versionFolder = (tool: string, name: string): string => join(versionsDir(tool), name);
+export const versionsDirectory = (tool: string): string => join(tool, "versions");
+export const versionFolder = (tool: string, name: string): string => join(versionsDirectory(tool), name);
 /**
  * The symlink to the newest version folder, which every unit and the launcher run through.
  * @param tool the install directory

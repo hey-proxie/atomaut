@@ -7,27 +7,10 @@
  * @module
  */
 
-export interface Line {
-  timestamp: string;
-  message: string;
-  host: string;
-  unit: string;
-  event: "log" | "failed" | "started" | "restart";
-  level: "info" | "error";
-}
+import type { Line, OneShotCounts, Spread, Unit, UnitNow } from "./replay-fixture.types.ts";
 
-interface Unit {
-  host: string;
-  unit: string;
-}
-
-/** `count` times spread evenly over the `span` milliseconds that end `before` milliseconds before `now`. */
-interface Spread {
-  now: number;
-  count: number;
-  span: number;
-  before?: number;
-}
+/** The events a made-up journal line can carry, as Vector sends systemd's lines: a log line, a failure, a start, or a restart. */
+export const LINE_EVENTS = ["log", "failed", "started", "restart"] as const;
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -63,7 +46,7 @@ function madeUpId(index: number): string {
 }
 
 /** A service that keeps crashing over the day before `now`, at `where`: systemd writes `Started` for it each time, which is not a success, and it says `why` before each of its `failures`. */
-function crashLoop({ now, ...where }: Unit & { now: number }, failures: number, why: string): Line[] {
+function crashLoop({ now, ...where }: UnitNow, failures: number, why: string): Line[] {
   return spread({ now, count: failures, span: DAY_MS }).flatMap((at) => [started(at - 2, where), logged(at - 1, where, why), failed(at, where)]);
 }
 
@@ -85,7 +68,7 @@ function failingOneShots(now: number): Line[][] {
 }
 
 /** `unit` failing `failures` times in the day before `now`. Its `successes` end 2 hours before, because one in the last hour would rightly end its alert. */
-function oneShot(now: number, unit: string, { failures, successes = 0 }: { failures: number; successes?: number }): Line[] {
+function oneShot(now: number, unit: string, { failures, successes = 0 }: OneShotCounts): Line[] {
   const where = { host: "ai-server", unit };
   const failedRuns = spread({ now, count: failures, span: DAY_MS }).map((at) => failed(at, where));
   return [...failedRuns, ...spread({ now, count: successes, span: 20 * HOUR_MS, before: 2 * HOUR_MS }).map((at) => finished(at, where))];

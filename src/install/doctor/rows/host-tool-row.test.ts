@@ -4,12 +4,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../../lib/temporary-fixture.ts";
 import { installedHome } from "../../tool-copy/host-tool.test.support.ts";
-import { deps } from "../fake-machine-fixture.ts";
+import { dependencies } from "../fake-machine-fixture.ts";
 import { hostToolChecks } from "./host-tool-row.ts";
 
-const rows = (home: string, host: Record<string, unknown>) => hostToolChecks(deps({
+const rows = (home: string, host: Record<string, unknown>) => hostToolChecks(dependencies({
   home, env: {}, readFile: (path) => (path.endsWith("host.json") ? JSON.stringify(host) : readFileSync(path, "utf8")),
 }));
 const row = (home: string, tool: string) => rows(home, { tool })[0];
@@ -36,7 +36,7 @@ test("a version folder fails though it is the installed one, and a folder that i
 });
 
 test("a host with no installed version passes, and one that names no `tool` has no row (HEY-400)", () => {
-  const bare = tmpDir("host-tool-bare-");
+  const bare = temporaryDirectory("host-tool-bare-");
   assert.deepEqual([row(bare, "/somewhere").ok, row(bare, "/somewhere").name], [true, "host file tool"]);
   assert.deepEqual(rows(installedHome().home, {}), []);
 });

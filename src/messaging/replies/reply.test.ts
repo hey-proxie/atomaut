@@ -20,7 +20,7 @@ describe("done-when 1: a placeholder renders what its reader returns, and the me
   });
 
   test("the state is READ, not remembered: a different fixture answer is a different message (the positive control against a hard-coded render)", async () => {
-    const { reply, provider } = harness({ pr: async (number) => ({ number, state: "open", review: "REVIEW_REQUIRED" }) });
+    const { reply, provider } = harness({ overrides: { pr: async (number) => ({ number, state: "open", review: "REVIEW_REQUIRED" }) } });
     await reply.send("Status: {{pr:2881.state}}");
     assert.equal(provider.sent[0].text, `Status: open\n\n${STAMP}`);
   });
@@ -40,7 +40,7 @@ describe("done-when 1: a placeholder renders what its reader returns, and the me
   });
 
   test("a quote over the limit is refused rather than cut", async () => {
-    const { reply, provider } = harness({ comment: async () => ({ body: "x".repeat(QUOTE_LIMIT + 1), url: "https://example.test/c" }) });
+    const { reply, provider } = harness({ overrides: { comment: async () => ({ body: "x".repeat(QUOTE_LIMIT + 1), url: "https://example.test/c" }) } });
     const result = await reply.send("{{comment:5.quote}}");
     assert.equal(result.outcome, "refused");
     assert.match(JSON.stringify(result), /over the 1000/);
@@ -54,7 +54,7 @@ describe("done-when 1: a placeholder renders what its reader returns, and the me
   });
 
   test("labels read as a sorted list, and none reads as 'no labels' (an empty render would look like nothing to report)", async () => {
-    const empty = harness({ issue: async (number) => ({ number, state: "open", labels: [] }) });
+    const empty = harness({ overrides: { issue: async (number) => ({ number, state: "open", labels: [] }) } });
     await empty.reply.send("{{issue:1.labels}}");
     assert.equal(empty.provider.sent[0].text, `no labels\n\n${STAMP}`);
   });
@@ -72,7 +72,7 @@ describe("done-when 2: a reader that fails REFUSES the send and names the placeh
   const failing = { pr: async () => { throw new Error("HTTP 502 from the pulls endpoint"); } };
 
   test("the refusal names the placeholder as written and the reader's reason, and nothing is sent", async () => {
-    const { reply, provider } = harness(failing);
+    const { reply, provider } = harness({ overrides: failing });
     const result = await reply.send("Status: {{pr:2881.state}}");
     assert.equal(result.outcome, "refused");
     assert.equal((result).problems.length, 1);
@@ -82,7 +82,7 @@ describe("done-when 2: a reader that fails REFUSES the send and names the placeh
   });
 
   test("the refusal's `sendable` text passes the same checker and says it could not check", async () => {
-    const { reply, provider } = harness(failing);
+    const { reply, provider } = harness({ overrides: failing });
     const refusal = (await reply.send("Status: {{pr:2881.state}}"));
     const told = await reply.send(refusal.sendable);
     assert.equal(told.outcome, "sent");
@@ -90,19 +90,19 @@ describe("done-when 2: a reader that fails REFUSES the send and names the placeh
   });
 
   test("EVERY failed placeholder is named, in one refusal, and the ones that read fine are not", async () => {
-    const { reply } = harness({ pr: async () => { throw new Error("no"); }, ready: async () => { throw new Error("no"); } });
+    const { reply } = harness({ overrides: { pr: async () => { throw new Error("no"); }, ready: async () => { throw new Error("no"); } } });
     const refusal = (await reply.send("{{pr:1.state}} {{issue:2.state}} {{ready.count}}"));
     assert.deepEqual(refusal.problems.map((problem: any) => problem.placeholder), ["{{pr:1.state}}", "{{ready.count}}"]);
     assert.equal(refusal.sendable, "Could not check, so not stated: {{unchecked:pr:1.state}}, {{unchecked:ready.count}}.");
   });
 
   test("a reader that answers with nothing is a failure too: a blank render would read as 'nothing to report'", async () => {
-    for (const empty of ["", "   ", null, undefined]) await assertEmptyStateRefused(empty);
+    for (const empty of ["", " ".repeat(3), null, undefined]) await assertEmptyStateRefused(empty);
   });
 
   test("a reader's reason is redacted: a token in an error message does not reach the caller's refusal", async () => {
     const token = "ghp_abcdefghijklmnopqrstuvwxyz0123456789";
-    const { reply } = harness({ pr: async () => { throw new Error(`request failed, token=${token}`); } });
+    const { reply } = harness({ overrides: { pr: async () => { throw new Error(`request failed, token=${token}`); } } });
     const refusal = (await reply.send("{{pr:1.state}}"));
     assert.ok(!JSON.stringify(refusal).includes(token));
     assert.match(refusal.problems[0].reason, /redacted/);
@@ -110,17 +110,19 @@ describe("done-when 2: a reader that fails REFUSES the send and names the placeh
 
   test("{{unchecked:...}} reads nothing, and it takes a placeholder, not words (it cannot carry a claim)", async () => {
     const { reply, provider, calls } = harness();
-    assert.equal((await reply.send("{{unchecked:ready.count}}")).outcome, "sent");
+    const uncheckedOutcome = await reply.send("{{unchecked:ready.count}}");
+    assert.equal(uncheckedOutcome.outcome, "sent");
     assert.deepEqual(calls, {}, "no reader was asked");
     for (const claim of ["{{unchecked:2881 is merged}}", "{{unchecked:pr:2881}}", "{{unchecked:the build is green.state}}"]) {
-      assert.equal((await reply.send(claim)).outcome, "refused", claim);
+      const refusedClaim = await reply.send(claim);
+      assert.equal(refusedClaim.outcome, "refused", claim);
     }
     assert.equal(provider.sent.length, 1);
   });
 });
 
 async function assertEmptyStateRefused(empty: string | null | undefined) {
-  const { reply, provider } = harness({ pr: async (number) => ({ number, state: empty, review: "x" }) });
+  const { reply, provider } = harness({ overrides: { pr: async (number) => ({ number, state: empty, review: "x" }) } });
   const result = await reply.send("{{pr:1.state}}");
   assert.equal(result.outcome, "refused", `a ${JSON.stringify(empty)} state refuses`);
   assert.deepEqual(provider.sent, []);
@@ -145,13 +147,15 @@ describe("done-when 3: a claim in free text is refused, and the same sentence th
 
   test("a message made only of placeholders and plain words IS sent", async () => {
     const { reply, provider } = harness();
-    assert.equal((await reply.send(PLACEHOLDERS_ONLY)).outcome, "sent");
+    const placeholdersOnly = await reply.send(PLACEHOLDERS_ONLY);
+    assert.equal(placeholdersOnly.outcome, "sent");
     assert.equal(provider.sent[0].text, `#2881 is merged, review APPROVED; 7 ready.\n\n${STAMP}`);
   });
 
   test("the value a placeholder RENDERS is not judged: 'merged' and '2881' come from a read, and only the writer's own words are free text", async () => {
     const { reply } = harness();
-    assert.equal((await reply.send("{{pr:2881.state}}")).outcome, "sent");
+    const rendered = await reply.send("{{pr:2881.state}}");
+    assert.equal(rendered.outcome, "sent");
   });
 });
 
@@ -174,16 +178,18 @@ describe("done-when 4: text after `My read:` is exempt, and the same text withou
 
   test("the marker must start a line: 'My read:' in the middle of a sentence exempts nothing", async () => {
     const { reply } = harness();
-    assert.equal((await reply.send(`Well, My read: ${CLAIM}`)).outcome, "refused");
+    const wellClaim = await reply.send(`Well, My read: ${CLAIM}`);
+    assert.equal(wellClaim.outcome, "refused");
   });
 
   test("the exemption starts at the marker and does not reach back: a claim BEFORE it is still refused", async () => {
     const { reply } = harness();
-    assert.equal((await reply.send(`#2881 is merged.\nMy read: fine.`)).outcome, "refused");
+    const mergedFirst = await reply.send(`#2881 is merged.\nMy read: fine.`);
+    assert.equal(mergedFirst.outcome, "refused");
   });
 
   test("placeholders under the marker still resolve, and a failed read there still refuses", async () => {
-    const { reply, provider } = harness({ pr: async () => { throw new Error("down"); } });
+    const { reply, provider } = harness({ overrides: { pr: async () => { throw new Error("down"); } } });
     const result = await reply.send("My read: it looks like {{pr:2881.state}}.");
     assert.equal(result.outcome, "refused");
     assert.deepEqual(provider.sent, []);
@@ -229,7 +235,8 @@ describe("done-when 5: the ledger line carries the values it was rendered with",
   test("a provider that returns no message ref is a failure, not a send the log claims", async () => {
     const ledger = createLedger({ path: join(scratch, "no-ref.jsonl"), now: () => NOW });
     const reply = createReply({ send: async () => ({}), ledger, readers: fixtureReaders().readers, now: () => NOW });
-    assert.equal((await reply.send("{{ready.count}}")).outcome, "failed");
+    const failedOutcome = await reply.send("{{ready.count}}");
+    assert.equal(failedOutcome.outcome, "failed");
     assert.equal(readLedgerLines(ledger.path)[0].status, "failed");
   });
 
@@ -318,12 +325,13 @@ describe("the free-text rules, each side of each pattern", () => {
 
   test("an empty or non-string reply is refused", async () => {
     for (const empty of ["", "  \n ", undefined, 7]) {
-      assert.equal((await harness().reply.send((empty))).outcome, "refused");
+      const refusedEmpty = await harness().reply.send(empty);
+      assert.equal(refusedEmpty.outcome, "refused");
     }
   });
 
   test("a message too long once the facts are in is refused, not cut: the stamp and the link are what a cut would lose", async () => {
-    const { reply, provider } = harness({}, { maxText: 40 });
+    const { reply, provider } = harness({ overrides: {}, maxText: 40 });
     const result = (await reply.send("{{comment:5.quote}}"));
     assert.equal(result.outcome, "refused");
     assert.match(result.problems[0].reason, /over the 40/);

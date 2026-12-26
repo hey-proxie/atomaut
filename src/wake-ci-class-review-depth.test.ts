@@ -12,17 +12,19 @@ import { after, afterEach, test } from "node:test";
 import { cpSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { answeringPrograms, standInForFile, type StandIn } from "./lib/stand-in-programs.test.support.ts";
+import { answeringPrograms, standInForFile } from "./lib/stand-in-programs.test.support.ts";
+import type { StandIn } from "./lib/stand-in-programs.test.support.types.ts";
 import { asProgram, inProcess } from "./lib/in-process-command.test.support.ts";
-import { tmpDir, tmpDirForFile } from "./lib/tmp-fixture.ts";
+import { temporaryDirectory, temporaryDirectoryForFile } from "./lib/temporary-fixture.ts";
 import type { CiFailure } from "./ci/ci-failure-class.ts";
 import type { DepthState } from "./review/review-depth.ts";
+import type { PullRequestRef, RedWorldOverrides, StaleReading, TickStandIns } from "./wake-ci-class-review-depth.types.ts";
 import { INSIDE } from "./review/review-trust.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
 
-const SCRATCH = tmpDirForFile("wake-ci-class-depth-");
+const SCRATCH = temporaryDirectoryForFile("wake-ci-class-depth-");
 /**
  * A reviewer's tree links the tick checkout's dependencies in before its pane opens, so the recorded project has some to link.
  */
@@ -55,18 +57,16 @@ const HOUR_AGO = "2026-10-10T11:00:00Z";
 /**
  * A `gh` whose answer is the first entry whose key the arguments contain: the shape of every read these two modules make.
  * @param answers the answer to each read, keyed by a part of the command line that identifies it
- * @param asked the list each command line is pushed onto as it is run
  */
-const fakeGh = (answers: Record<string, unknown>, asked: string[] = []) => (args: string[]) => {
-  const line = args.join(" ");
-  asked.push(line);
+const fakeGh = (answers: Record<string, unknown>) => (arguments_: string[]) => {
+  const line = arguments_.join(" ");
   const key = Object.keys(answers).find((k) => line.includes(k));
   if (key === undefined) throw new Error(`unexpected gh ${line}`);
   const answer = answers[key];
   return typeof answer === "string" ? answer : JSON.stringify(answer);
 };
 const REPO = "a11ign/a11ign";
-const redWorld = (over: { main?: unknown[]; others?: unknown[]; log?: string; attempt?: number; sha?: string } = {}) => ({
+const redWorld = (over: RedWorldOverrides = {}) => ({
   [`repos/${REPO}/pulls/77`]: { head: { sha: over.sha ?? SHA, ref: "agent/x-77" } },
   [`commits/${SHA}/check-runs`]: { check_runs: [{ name: "ts", conclusion: "failure", details_url: `https://github.com/${REPO}/actions/runs/555/job/666` }] },
   [`actions/runs/555`]: { name: "CI", run_attempt: over.attempt ?? 1 },
@@ -78,23 +78,25 @@ const run = (over: Record<string, unknown>) => ({ name: "CI", conclusion: "failu
 
 test("readCiFailure: the facts are CODE's reading of GitHub, each with its own control", () => {
   const pr = { repo: REPO, number: 77, head8: "abcdef12" };
+  const readRed = (over: RedWorldOverrides) => readCiFailure(pr, fakeGh(redWorld(over)), { now: NOW });
   const plain = readCiFailure(pr, fakeGh(redWorld()), { now: NOW })!;
   assert.deepEqual([plain.redOnMain, plain.redOnOtherPrs, plain.rateLimitOrRunnerLost, plain.readsOutsideRepository, plain.rerunAlready], [false, false, false, false, false]);
   assert.deepEqual(plain.errorLines, ["AssertionError: expected 1 to equal 2"], "the log's noise is not quoted");
 
-  assert.equal(readCiFailure(pr, fakeGh(redWorld({ main: [run({})] })), { now: NOW })!.redOnMain, true);
-  assert.equal(readCiFailure(pr, fakeGh(redWorld({ main: [run({ conclusion: "success" }), run({})] })), { now: NOW })!.redOnMain, false, "the newest run on main decides: a green run since is a repair");
-  assert.equal(readCiFailure(pr, fakeGh(redWorld({ main: [run({ updated_at: "2026-10-01T00:00:00Z" })] })), { now: NOW })!.redOnMain, false, "a week-old red is not 'at the same time'");
-  assert.equal(readCiFailure(pr, fakeGh(redWorld({ others: [run({ head_branch: "agent/y-78" })] })), { now: NOW })!.redOnOtherPrs, true);
-  assert.equal(readCiFailure(pr, fakeGh(redWorld({ others: [run({ head_branch: "agent/x-77" })] })), { now: NOW })!.redOnOtherPrs, false, "its own branch is not 'another pull request'");
-  assert.equal(readCiFailure(pr, fakeGh(redWorld({ log: "Error: API rate limit exceeded for user\n" })), { now: NOW })!.rateLimitOrRunnerLost, true);
-  assert.equal(readCiFailure(pr, fakeGh(redWorld({ log: "Error: getaddrinfo ENOTFOUND registry.npmjs.org\n" })), { now: NOW })!.readsOutsideRepository, true);
-  assert.equal(readCiFailure(pr, fakeGh(redWorld({ attempt: 2 })), { now: NOW })!.rerunAlready, true);
+  assert.equal(readRed({ main: [run({})] })!.redOnMain, true);
+  assert.equal(readRed({ main: [run({ conclusion: "success" }), run({})] })!.redOnMain, false, "the newest run on main decides: a green run since is a repair");
+  assert.equal(readRed({ main: [run({ updated_at: "2026-10-01T00:00:00Z" })] })!.redOnMain, false, "a week-old red is not 'at the same time'");
+  assert.equal(readRed({ others: [run({ head_branch: "agent/y-78" })] })!.redOnOtherPrs, true);
+  assert.equal(readRed({ others: [run({ head_branch: "agent/x-77" })] })!.redOnOtherPrs, false, "its own branch is not 'another pull request'");
+  assert.equal(readRed({ log: "Error: API rate limit exceeded for user\n" })!.rateLimitOrRunnerLost, true);
+  assert.equal(readRed({ log: "Error: getaddrinfo ENOTFOUND registry.npmjs.org\n" })!.readsOutsideRepository, true);
+  assert.equal(readRed({ attempt: 2 })!.rerunAlready, true);
 });
 
 test("readCiFailure: a head that moved, or a red check that is not an Actions job, is `null` (could not determine), and an unreadable GitHub throws for the caller to name", () => {
   const pr = { repo: REPO, number: 77, head8: "abcdef12" };
-  assert.equal(readCiFailure(pr, fakeGh(redWorld({ sha: "99999999".padEnd(40, "0") })), { now: NOW }), null);
+  const movedHead = redWorld({ sha: "99999999".padEnd(40, "0") });
+  assert.equal(readCiFailure(pr, fakeGh(movedHead), { now: NOW }), null);
   const external = { ...redWorld(), [`commits/${SHA}/check-runs`]: { check_runs: [{ name: "vercel", conclusion: "failure", details_url: "https://vercel.com/x" }] } };
   assert.equal(readCiFailure(pr, fakeGh(external), { now: NOW }), null);
   assert.throws(() => readCiFailure(pr, fakeGh({}), { now: NOW }), /unexpected gh/);
@@ -103,11 +105,15 @@ test("readCiFailure: a head that moved, or a red check that is not an Actions jo
 afterEach(() => forgetActivation());
 
 const regionRow = (world: ReturnType<typeof depthWorld>["world"], number: number, region: string) => fakeRow(world, number, { body: `## Region\n\n\`\`\`\n${region}\n\`\`\`\n` });
+/**
+ * The `gh` of the depth readers, which must never run: the code host answers from its world.
+ * @param arguments_ the command line that would have been run
+ */
+const gh = (arguments_: string[]): string => { throw new Error(`the code host answers; no gh is run (${arguments_.join(" ")})`); };
 /** The fake code host (A11-160, step 9) the depth state is read from, and a `gh` that must never run: the code host answers from its world. */
 function depthWorld() {
   const host = createFakeCodeHost();
   substituteCodeHost(host);
-  const gh = (args: string[]): string => { throw new Error(`the code host answers; no gh is run (${args.join(" ")})`); };
   return { world: host.rowsWorld, gh };
 }
 
@@ -155,14 +161,14 @@ const HOST = parseHostConfig(JSON.stringify({
   triage: { provider: "jev", keyPath: "/fake/key", minConfidence: 0.5 },
 }));
 const providerSays = (choice: string) => (async () => ({ ok: true, status: 200, json: async () => ({ answers: { class: { type: "choice", choice, probabilities: {}, confidence: 0.95 } } }) })) as unknown as typeof fetch;
-const classifying = (choice?: string) => (failure: CiFailure, deps: Parameters<typeof classifyCiFailure>[1]) => classifyCiFailure(failure,
-  choice === undefined ? deps : { ...deps, fetch: providerSays(choice), readKey: () => "k", state: freshState(), diagnostic: () => {}, switches: { "ci-failure-class": true } });
+const classifying = (choice?: string) => (failure: CiFailure, dependencies: Parameters<typeof classifyCiFailure>[1]) => classifyCiFailure(failure,
+  choice === undefined ? dependencies : { ...dependencies, fetch: providerSays(choice), readKey: () => "k", state: freshState(), diagnostic: () => {}, switches: { "ci-failure-class": true } });
 const RED_ORDER = { session: "worker-4", cause: "pr-checks-failing", causeKey: "worker-4/pr-checks-failing/pr-77/abcdef12", prompt: "PR 77 has FAILING checks." };
 const FACTS: CiFailure = { errorLines: ["boom"], redOnMain: false, redOnOtherPrs: false, readsOutsideRepository: false, rateLimitOrRunnerLost: false, rerunAlready: false };
 
 test("withCiFailureClass: a provider's class and route ride the order; with no provider the order is the gate's, byte for byte", async () => {
   const asked: string[] = [];
-  const read = (pr: { number: number }) => { asked.push(`#${pr.number}`); return FACTS; };
+  const read = (pr: PullRequestRef) => { asked.push(`#${pr.number}`); return FACTS; };
   const [flaky] = await withCiFailureClass([RED_ORDER], { host: HOST, ledgerPath: "/nonexistent/ledger", read, classify: classifying("flaky") });
   assert.match(flaky.prompt, /^PR 77 has FAILING checks\.\n\nCI failure class: flaky -> rerun-once \(provider/);
   assert.match(flaky.prompt, /rerun the failed job ONCE/);
@@ -171,12 +177,14 @@ test("withCiFailureClass: a provider's class and route ride the order; with no p
   assert.deepEqual(asked, ["#77", "#77"]);
 });
 
+/** The facts of a red run, with the merge commit it checked out marked as superseded when `stale` says so. */
+const factsReadingStale = ({ stale }: StaleReading) => () => ({ ...FACTS, ...(stale ? { staleMergeRef: true } : {}) });
+
 test("#1524 withCiFailureClass: with NO provider, an order whose run checked out a superseded merge commit still tells its holder a rerun cannot clear it; every other rule's class leaves the order as written", async () => {
-  const read = ({ stale }: { stale: boolean }) => () => ({ ...FACTS, ...(stale ? { staleMergeRef: true } : {}) });
-  const [stale] = await withCiFailureClass([RED_ORDER], { host: {}, ledgerPath: "/nonexistent/ledger", read: read({ stale: true }), classify: classifying() });
+  const [stale] = await withCiFailureClass([RED_ORDER], { host: {}, ledgerPath: "/nonexistent/ledger", read: factsReadingStale({ stale: true }), classify: classifying() });
   assert.match(stale.prompt, /^PR 77 has FAILING checks\.\n\nCI failure class: stale-merge-ref -> push-or-update-branch \(rule/);
   assert.match(stale.prompt, /a rerun reuses the same merge commit/);
-  const [own] = await withCiFailureClass([RED_ORDER], { host: {}, ledgerPath: "/nonexistent/ledger", read: read({ stale: false }), classify: classifying() });
+  const [own] = await withCiFailureClass([RED_ORDER], { host: {}, ledgerPath: "/nonexistent/ledger", read: factsReadingStale({ stale: false }), classify: classifying() });
   assert.equal(own.prompt, RED_ORDER.prompt, "the control: the same order without the fact is the gate's");
 });
 
@@ -205,16 +213,22 @@ test("withCiFailureClass: no more than ENRICH_AHEAD orders are read in a tick", 
 const REVIEW_ORDER = { session: "reviewer-9", cause: "draft-awaiting-verdict", causeKey: "reviewer-9/draft-awaiting-verdict/pr-9/abc12345", prompt: "Draft #9 is green.", trust: INSIDE };
 const stateOf = (paths: string[]): DepthState => ({ paths, added: 1, removed: 0, title: "t" });
 
+/**
+ * The depth a provider answers with, and who chose it.
+ * @param depth the depth that is chosen
+ * @param by who chose it
+ */
+const depthAnswer = (depth: "light" | "normal" | "full", by: "code" | "jev" | "none") => async () => ({ depth, by, reason: "r" });
+
 test("withReviewDepth: a depth code chose and a depth the provider chose ride the order and set the effort; a fallback leaves it as written", async () => {
   const asked: string[] = [];
-  const reading = (paths: string[]) => (pr: { number: number }) => { asked.push(`#${pr.number}`); return stateOf(paths); };
-  const answer = (depth: "light" | "normal" | "full", by: "code" | "jev" | "none") => async () => ({ depth, by, reason: "r" });
-  const [full] = await withReviewDepth([REVIEW_ORDER], { host: {}, ledgerPath: "/nonexistent/ledger", read: reading([".github/workflows/ci.yml"]), depth: answer("full", "code") });
+  const reading = (paths: string[]) => (pr: PullRequestRef) => { asked.push(`#${pr.number}`); return stateOf(paths); };
+  const [full] = await withReviewDepth([REVIEW_ORDER], { host: {}, ledgerPath: "/nonexistent/ledger", read: reading([".github/workflows/ci.yml"]), depth: depthAnswer("full", "code") });
   assert.deepEqual([full.reviewDepth, depthEffort(full.reviewDepth)], ["full", "high"]);
   assert.match(full.prompt, /\n\nReview depth: full \(a risky path: read every changed line\)\. You may raise it, never lower it\.$/);
-  const [light] = await withReviewDepth([REVIEW_ORDER], { host: HOST, ledgerPath: "/nonexistent/ledger", read: reading(["docs/a.md"]), depth: answer("light", "jev") });
+  const [light] = await withReviewDepth([REVIEW_ORDER], { host: HOST, ledgerPath: "/nonexistent/ledger", read: reading(["docs/a.md"]), depth: depthAnswer("light", "jev") });
   assert.deepEqual([light.reviewDepth, depthEffort(light.reviewDepth)], ["light", "low"]);
-  const [none] = await withReviewDepth([REVIEW_ORDER], { host: {}, ledgerPath: "/nonexistent/ledger", read: reading(["src/x.ts"]), depth: answer("normal", "none") });
+  const [none] = await withReviewDepth([REVIEW_ORDER], { host: {}, ledgerPath: "/nonexistent/ledger", read: reading(["src/x.ts"]), depth: depthAnswer("normal", "none") });
   assert.deepEqual([none.prompt, none.reviewDepth], [REVIEW_ORDER.prompt, undefined]);
   assert.deepEqual(asked, ["#9", "#9", "#9"]);
 });
@@ -229,22 +243,23 @@ test("withReviewDepth: an engineer's order is never read, and an unreadable diff
   assert.equal(thrown[0].prompt, REVIEW_ORDER.prompt);
 });
 
-async function tickOverFiles(dir: string, files: string[]) {
-  const stand = standIns(dir, [ghAnswer("pulls/9/files", files.map((filename) => ({ filename }))),
+/** Runs the wake tick over a pull request that changes `files`, in a directory of its own. */
+const runDepthTick = (files: string[]) => tickOverFiles(temporaryDirectory("wake-depth-"), files);
+
+async function tickOverFiles(directory: string, files: string[]) {
+  const stand = standIns(directory, [ghAnswer("pulls/9/files", files.map((filename) => ({ filename }))),
     ghAnswer("pulls/9", { changed_files: files.length, additions: 3, deletions: 1, title: "a change", body: "Closes: none -- test" })]);
-  const ran = await tick(dir, stand, REVIEW_ORDER);
+  const ran = await tick(directory, stand, REVIEW_ORDER);
   return { stdout: ran.stdout, stderr: ran.stderr, herdr: stand.herdr.join("\n") };
 }
 
-type Stand = { herdr: string[]; answer: StandIn };
-
 /**
  * A herdr that has no workspaces and opens one, a `git` that fills the tree it is asked to add, and the `gh` answers, as `wake-reviewer-instance.test.ts`'s entry test does.
- * @param dir the directory the meminfo reading is written into
+ * @param directory the directory the meminfo reading is written into
  * @param ghCases the `gh` answers: a piece of the arguments, and what is printed for it
  */
-function standIns(dir: string, ghCases: [string, string][]): Stand {
-  writeFileSync(join(dir, "meminfo"), "MemTotal:       31594708 kB\nMemAvailable:   23830268 kB\n");
+function standIns(directory: string, ghCases: [string, string][]): TickStandIns {
+  writeFileSync(join(directory, "meminfo"), "MemTotal:       31594708 kB\nMemAvailable:   23830268 kB\n");
   const herdr: string[] = [];
   const answer: StandIn = ({ file, args }) => {
     const asked = args.join(" ");
@@ -257,18 +272,18 @@ function standIns(dir: string, ghCases: [string, string][]): Stand {
 }
 
 function herdrSays(calls: string[], asked: string): string {
-  const prompted = calls.some((call) => call.includes("agent prompt"));
+  const isPrompted = calls.some((call) => call.includes("agent prompt"));
   calls.push(asked);
   if (asked.endsWith("workspace list")) return '{"result":{"workspaces":[]}}';
   if (asked.includes("workspace create")) return '{"result":{"root_pane":{"pane_id":"wB:p1"},"workspace":{"workspace_id":"wB"}}}';
   if (!asked.includes("agent get")) return "";
-  return JSON.stringify({ result: { agent: { agent_status: prompted ? "working" : "idle", interactive_ready: true } } });
+  return JSON.stringify({ result: { agent: { agent_status: isPrompted ? "working" : "idle", interactive_ready: true } } });
 }
 
-function gitSays(args: string[]): string {
-  const asked = args.join(" ");
+function gitSays(arguments_: string[]): string {
+  const asked = arguments_.join(" ");
   if (asked.includes("rev-parse --verify") || asked.includes("rev-parse HEAD")) return "0123456789abcdef0123456789abcdef01234567\n";
-  if (asked.includes("worktree add")) addPackage(args.at(-2)!);
+  if (asked.includes("worktree add")) addPackage(arguments_.at(-2)!);
   return "";
 }
 
@@ -277,34 +292,33 @@ function addPackage(tree: string): void {
   writeFileSync(join(tree, "packages", "a", "package.json"), '{"name":"@a11ign/a"}\n');
 }
 
-const tick = (dir: string, stand: Stand, order: object) => answeringPrograms(stand.answer, () => inProcess(
-  asProgram(WAKE_ENTRY, [`--ledger=${join(dir, "wake-ledger")}`, "--roster=worker-4"], () => main(() => `${JSON.stringify(order)}\n`)),
-  { HOME: dir, A11Y_MEMINFO_PATH: join(dir, "meminfo") }));
+const tick = (directory: string, stand: TickStandIns, order: object) => answeringPrograms(stand.answer, () => inProcess(
+  asProgram(WAKE_ENTRY, [`--ledger=${join(directory, "wake-ledger")}`, "--roster=worker-4"], () => main(() => `${JSON.stringify(order)}\n`)),
+  { HOME: directory, A11Y_MEMINFO_PATH: join(directory, "meminfo") }));
 const ghAnswer = (match: string, body: unknown): [string, string] => [match, JSON.stringify(body)];
 
 test("#4888 THE WAKE ENTRY, review-depth: a reviewer for a pull request that changes a workflow is STARTED at high effort with the depth in its order; a docs-only one is not touched", async () => {
-  const run = (files: string[]) => tickOverFiles(tmpDir("wake-depth-"), files);
-  const risky = await run([".github/workflows/ci.yml", "README.md"]);
+  const risky = await runDepthTick([".github/workflows/ci.yml", "README.md"]);
   assert.match(risky.stdout, /WOKE reviewer-9 <- .* \(STARTED gpt-5\.6-luna\/high\)/, risky.stderr);
   assert.match(risky.stderr, /wake: reviewer-9 review depth full by code/);
   assert.match(risky.herdr, /Review depth: full/, "and the order the reviewer is typed carries it");
-  const docs = await run(["docs/guide.md"]);
-  assert.match(docs.stdout, /\(STARTED gpt-5\.6-luna\/medium\)/, docs.stderr);
-  assert.doesNotMatch(docs.herdr, /Review depth:/, "no provider and no risky path: the order as the gate wrote it");
+  const documentation = await runDepthTick(["docs/guide.md"]);
+  assert.match(documentation.stdout, /\(STARTED gpt-5\.6-luna\/medium\)/, documentation.stderr);
+  assert.doesNotMatch(documentation.herdr, /Review depth:/, "no provider and no risky path: the order as the gate wrote it");
 });
 
-async function assertSettledRedIsClassified(dir: string): Promise<void> {
-  const stand = standIns(dir, [ghAnswer("pulls/77", { head: { sha: SHA, ref: "agent/x-77" } }),
+async function assertSettledRedIsClassified(directory: string): Promise<void> {
+  const stand = standIns(directory, [ghAnswer("pulls/77", { head: { sha: SHA, ref: "agent/x-77" } }),
     ghAnswer("/check-runs", { check_runs: [{ name: "ts", conclusion: "failure", details_url: "https://github.com/a/b/actions/runs/555/job/666" }] }),
     ghAnswer("actions/runs/555", { name: "CI", run_attempt: 1 }),
     ["actions/jobs/666/logs", "API rate limit exceeded\n"],
     ghAnswer("actions/runs?", { workflow_runs: [] })]);
-  const ran = await tick(dir, stand, RED_ORDER);
+  const ran = await tick(directory, stand, RED_ORDER);
   assert.match(ran.stderr, /wake: worker-4\/pr-checks-failing\/pr-77\/abcdef12 CI failure class: infrastructure -> rerun-after-reset \(rule:/, ran.stderr);
-  const checkless = await tick(dir, stand, { ...RED_ORDER, causeKey: "worker-4/pr-checks-failing/pr-77/checkless/abcdef12" });
+  const checkless = await tick(directory, stand, { ...RED_ORDER, causeKey: "worker-4/pr-checks-failing/pr-77/checkless/abcdef12" });
   assert.doesNotMatch(checkless.stderr, /CI failure class/, "the control: the same tick with an order that is not a settled red");
 }
 
 test("#4888 THE WAKE ENTRY, ci-failure-class: a settled-red order is classified before delivery and the class and route are in the journal; a checkless one is not read", async () => {
-  await assertSettledRedIsClassified(tmpDir("wake-class-"));
+  await assertSettledRedIsClassified(temporaryDirectory("wake-class-"));
 });

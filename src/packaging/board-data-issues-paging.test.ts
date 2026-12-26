@@ -18,6 +18,8 @@ import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { watchedRows } from "../plugins/fakes/watched-rows.test.support.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { IssuePageFault, IssuesPage, NumberedIssue } from "./board-data-issues-paging.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -29,7 +31,7 @@ const TRACKER = OLD_LIMIT + 201;
  * The fake code host holding `total` rows (odd ones open, even ones closed), and every page the board asked for (`pages`: the cursor of each). `fault` changes the page the code host answers, to say what the fake's honest
  * paging cannot: a page that fails, a total that is short, a cursor that stands still, a shape that is not a page. THE FAKE'S PAGES ARE THE HONEST ONES; what `issues()` makes of a dishonest one is the board's decision.
  */
-function trackerOf(total: number, fault: (page: any, after: string | null) => any = (page) => page) {
+function trackerOf(total: number, fault: IssuePageFault = (page) => page) {
   const host = createFakeCodeHost();
   host.rowsWorld.repo = REPO_UNDER_TEST;
   for (let number = 1; number <= total; number++) {
@@ -47,20 +49,22 @@ function trackerOf(total: number, fault: (page: any, after: string | null) => an
  */
 const read = () => issues({ repo: REPO_UNDER_TEST });
 /** A copy of `page` whose `issues` connection has `fields` in place of its own. */
-const withIssues = (page: any, fields: Record<string, unknown>) =>
+const withIssues = (page: IssuesPage, fields: Record<string, unknown>) =>
   ({ ...page, data: { ...page.data, repository: { ...page.data.repository, issues: { ...page.data.repository.issues, ...fields } } } });
-const row1 = (over: Record<string, unknown> = {}) => ({ number: 1, title: "row 1", state: "OPEN", closedAt: null, createdAt: "2026-09-01T00:00:00Z", url: "https://github.com/x/y/issues/1", labels: { totalCount: 1, nodes: [{ name: "ready" }] }, milestone: null, ...over });
+const row1 = () => ({ number: 1, title: "row 1", state: "OPEN", closedAt: null, createdAt: "2026-09-01T00:00:00Z", url: "https://github.com/x/y/issues/1", labels: { totalCount: 1, nodes: [{ name: "ready" }] }, milestone: null });
+/** A fake code host answering with one page of one row, `pageInfo` as given (none when undefined). */
+const onePage = (pageInfo?: unknown) => () => ({ data: { repository: { issues: { totalCount: 1, ...(pageInfo === undefined ? {} : { pageInfo }), nodes: [row1()] } } } });
 
 test("#2435: a tracker larger than the old 1000-row limit comes back whole, none twice, in the old row shape", () => {
   const { pages } = trackerOf(TRACKER);
   const all = read();
   assert.equal(all.length, TRACKER);
-  assert.equal(new Set(all.map((i: { number: number }) => i.number)).size, TRACKER, "a row came back twice");
+  assert.equal(new Set(all.map((i: NumberedIssue) => i.number)).size, TRACKER, "a row came back twice");
   assert.equal(pages.length, 13, "1201 rows at 100 a page is 13 reads");
   assert.equal(pages[0], null, "the first read starts at the first page");
   assert.equal(new Set(pages).size, 13, "and every other read starts at a cursor of its own");
   const row = all[0];
-  assert.deepEqual(Object.keys(row).sort(),
+  assert.deepEqual(Object.keys(row).toSorted(compareCodeUnits),
     ["closedAt", "createdAt", "labelNames", "labels", "milestone", "number", "state", "title", "url"]);
   assert.deepEqual(row.labelNames, ["ready"]);
   assert.deepEqual(row.labels, [{ name: "ready" }]);
@@ -100,7 +104,7 @@ test("#2435: a shortfall against the tracker's own totalCount refuses", () => {
 
 test("#2435: a cursor that does not advance refuses instead of looping", () => {
   trackerOf(300, (honestPage, after) =>
-    withIssues(honestPage, { pageInfo: { ...honestPage.data.repository.issues.pageInfo, endCursor: after ?? "0" } }));
+    withIssues(honestPage, { pageInfo: { ...honestPage.data.repository.issues.pageInfo, endCursor: after === null ? "0" : after } }));
   assert.throws(() => read(), /could not be proved complete.*the cursor did not advance/);
 });
 
@@ -118,7 +122,6 @@ test("#2435: an unexpected response shape refuses rather than reporting an empty
 });
 
 test("#2435: a page with no pageInfo refuses as a shape error, even when its row count matches totalCount", () => {
-  const onePage = (pageInfo?: unknown) => () => ({ data: { repository: { issues: { totalCount: 1, ...(pageInfo === undefined ? {} : { pageInfo }), nodes: [row1()] } } } });
   trackerOf(1, onePage());
   assert.throws(() => read(), /could not be proved complete.*unexpected response shape/);
   trackerOf(1, onePage({ endCursor: null }));

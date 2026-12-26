@@ -1,6 +1,6 @@
 import { ticketsHref } from "../shell/routes.ts";
-import { screenOf, type Screen, type Step } from "./update-copy.ts";
-import type { UpdateView } from "./update-model.ts";
+import { screenOf } from "./update-copy.ts";
+import type { StepListProps, StepRowProps, UpdatingHeadProps, UpdatingScreenProps } from "./UpdatingScreen.types.ts";
 
 /**
  * The page while the board restarts for an update, on the page that was open: the card of `AtomautUpdating`, `AtomautUpdatingBreaking`, `AtomautUpdatingSlow` and `AtomautUpdatingBack`, which the
@@ -8,7 +8,7 @@ import type { UpdateView } from "./update-model.ts";
  * @param props the update to show
  * @param props.view the update's state, which picks the card's words and steps
  */
-export function UpdatingScreen({ view }: Readonly<{ view: Exclude<UpdateView, Readonly<{ kind: "none" }>> }>) {
+export function UpdatingScreen({ view }: UpdatingScreenProps) {
   const screen = screenOf(view);
   return (
     <div role="status" aria-live="polite" className="updating-card">
@@ -21,7 +21,7 @@ export function UpdatingScreen({ view }: Readonly<{ view: Exclude<UpdateView, Re
   );
 }
 
-function UpdatingHead({ screen }: Readonly<{ screen: Screen }>) {
+function UpdatingHead({ screen }: UpdatingHeadProps) {
   return (
     <div className="updating-head">
       {screen.working ? <Spinner /> : <Tick />}
@@ -33,7 +33,7 @@ function UpdatingHead({ screen }: Readonly<{ screen: Screen }>) {
   );
 }
 
-function StepList({ steps }: Readonly<{ steps: readonly Step[] }>) {
+function StepList({ steps }: StepListProps) {
   return (
     <ol className="updating-steps">
       {steps.map((step) => (
@@ -59,7 +59,7 @@ function BackLink() {
   );
 }
 
-function StepRow({ step }: Readonly<{ step: Step }>) {
+function StepRow({ step }: StepRowProps) {
   return (
     <li className={`updating-step updating-step-${step.state}`}>
       <span className="updating-step-ring" />

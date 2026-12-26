@@ -11,6 +11,7 @@ import { githubOverWorld } from "../github-over-world.test.support.ts";
 import { createLedger } from "../ledger/ledger.ts";
 import { RELEASES, assertReadOnlyGh, declaredCodeRepos, runWatch } from "../watch.ts";
 import { baselineKey, firstSentence, observeReleases, releaseKey, seenKeys } from "./releases.ts";
+import type { NextNumber, ReadOf } from "./releases.types.ts";
 
 const REPO = "a11ign/agent-org";
 const OTHER = "a11ign/screenreader-worker";
@@ -20,8 +21,13 @@ const MINUTE = 60_000;
 const scratch = mkdtempSync(join(tmpdir(), "messaging-releases-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 afterEach(() => forgetActivation());
-let directories = 0;
-const freshDirectory = () => mkdtempSync(join(scratch, `d${(directories += 1)}-`));
+/** Counts up from one, for the name of each fresh folder. */
+function countingFromOne(): NextNumber {
+  let count = 0;
+  return () => { count += 1; return count; };
+}
+const nextDirectoryNumber = countingFromOne();
+const freshDirectory = () => mkdtempSync(join(scratch, `d${nextDirectoryNumber()}-`));
 
 /**
  * A release as `gh api repos/<r>/releases` returns it, with only the fields the source reads.
@@ -41,17 +47,17 @@ const REAL_BODY = "\n### Patch Changes\n\n- 7105923: The isolation gate's copy s
 
 /**
  * What the source reads for a repository: one GET of its releases, at the page size that holds a long history.
- * @param repo the repository, as `owner/name`
+ * @param repository the repository, as `owner/name`
  */
-const releasesPath = (repo: string) => `repos/${repo}/releases?per_page=100`;
+const releasesPath = (repository: string) => `repos/${repository}/releases?per_page=100`;
 
 /**
  * The REST documents the fake code host holds for these answers: each repository answers with its list, or is refused (an `Error` answer) for that repository alone.
  * @param answers each repository's list, or the `Error` it is refused with
  */
-const documentsOf = (answers: Record<string, unknown>) => Object.fromEntries(Object.entries(answers).map(([repo, answer]) => [releasesPath(repo), answer]));
+const documentsOf = (answers: Record<string, unknown>) => Object.fromEntries(Object.entries(answers).map(([repository, answer]) => [releasesPath(repository), answer]));
 
-const baselined = (repo: string = REPO) => new Set([baselineKey(repo)]);
+const baselined = () => new Set([baselineKey(REPO)]);
 
 /**
  * Each answer becomes what GitHub lists next, and one pass reads it.
@@ -81,7 +87,7 @@ function watcher(answers: Record<string, unknown>, repos = [REPO]) {
     set: (next: Record<string, unknown>) => github.hold(documentsOf(next)),
     pass: async () => {
       at += MINUTE;
-      return runWatch({ github, provider, ledger, now: () => at, repo: "a11ign/a11ign", summary: null, releaseRepos: repos, sources: [RELEASES], log: (line) => logged.push(line) });
+      return runWatch({ github, provider, ledger, now: () => at, repo: "a11ign/a11ign", summary: null, releaseRepos: repos, sources: [RELEASES], log: (line) => { logged.push(line); } });
     },
     ledgerKeys: () => ledger.read().map((line) => `${line.key}|${line.status}`),
   };
@@ -129,7 +135,7 @@ describe("observeReleases", () => {
     await run.pass();
     await passOver(run, [{ [REPO]: [release("v0.7.2"), release("v0.7.1")] }, { [REPO]: [release("v0.7.3"), release("v0.7.2"), release("v0.7.1")] }]);
     await run.pass();
-    assert.deepEqual(run.provider.sent.map((message) => message.text.split("\n")[0]), ["agent-org 0.7.2 is out: Change in v0.7.2.", "agent-org 0.7.3 is out: Change in v0.7.3."]);
+    assert.deepEqual(run.provider.sent.map((message) => message.text.split("\n", 1)[0]), ["agent-org 0.7.2 is out: Change in v0.7.2.", "agent-org 0.7.3 is out: Change in v0.7.3."]);
     assert.ok(run.provider.sent.every((message) => message.text.includes("https://github.com/a11ign/agent-org/releases/tag/v0.7")), "the page is in the message");
     assert.ok(run.provider.sent.every((message) => message.silent !== true), "a release is news, not a silent message");
   });
@@ -257,7 +263,7 @@ describe("declaredCodeRepos", () => {
 });
 
 /** `read`'s answer with `ATOMAUT_HOST` naming `host`, the variable restored to `before` (its value now) afterwards. */
-function underHost<T>(host: string, read: () => T, before = process.env.ATOMAUT_HOST): T {
+function underHost<T>(host: string, read: ReadOf<T>, before = process.env.ATOMAUT_HOST): T {
   try {
     process.env.ATOMAUT_HOST = host;
     return read();

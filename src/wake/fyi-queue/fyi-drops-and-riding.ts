@@ -4,6 +4,8 @@
 import { FYI_STALE_MS, dropHandoffs } from "../seat-reset.ts";
 import { waitedFor } from "../../ticket-mode/seat-prompt/handoff-queue.ts";
 import { fitBatch } from "../../ticket-mode/seat-prompt/handoff-batch.ts";
+import type { QueuedItem } from "./index.types.ts";
+import type { ExpiredFyiSeams, RetireRiddenFyisOptions, RideableOrder, RideInput, RiddenOrders } from "./fyi-drops-and-riding.types.ts";
 
 /**
  * DROP THE EXPIRED FYIs, SAYING SO. `dropHandoffs` appends a retirement and the text stays in the log, so a drop loses nothing a person cannot read back.
@@ -14,7 +16,7 @@ import { fitBatch } from "../../ticket-mode/seat-prompt/handoff-batch.ts";
  * @param seams.say writes each dropped FYI's line, on stderr by default
  * @param seams.now the time, in milliseconds
  */
-export function dropExpiredFyis(expired: readonly { id: string; session: string; prompt: string; queuedAt?: number; }[], queuePath: string, { drop = dropHandoffs, say = (line) => { process.stderr.write(line); }, now = Date.now() }: { drop?: typeof dropHandoffs; say?: (line: string) => void; now?: number; } = {}) {
+export function dropExpiredFyis(expired: readonly QueuedItem[], queuePath: string, { drop = dropHandoffs, say = (line) => { process.stderr.write(line); }, now = Date.now() }: ExpiredFyiSeams = {}) {
   if (expired.length === 0) return;
   drop(queuePath, expired.map((f) => f.id));
   for (const fyi of expired) say(expiredFyiLine(fyi, now));
@@ -29,8 +31,8 @@ export function dropExpiredFyis(expired: readonly { id: string; session: string;
  * @param fyi.queuedAt when it was queued, in milliseconds
  * @param now the time the line is printed, in milliseconds
  */
-export function expiredFyiLine(fyi: { id: string; session: string; prompt: string; queuedAt?: number; }, now: number = Date.now()) {
-  const first = fyi.prompt.replace(/\s+/g, " ").slice(0, 100);
+export function expiredFyiLine(fyi: QueuedItem, now: number = Date.now()) {
+  const first = fyi.prompt.replaceAll(/\s+/g, " ").slice(0, 100);
   return `DROPPED FYI ${fyi.id} to ${fyi.session}: queued ${waitedFor(now - Number(fyi.queuedAt ?? now))} ago and no real order reached the seat inside `
     + `${Math.round(FYI_STALE_MS / 3_600_000)}h, so it asked nothing and is now stale. It began: "${first}"\n`;
 }
@@ -44,7 +46,7 @@ export function expiredFyiLine(fyi: { id: string; session: string; prompt: strin
  * @param options.queuePath the queue file the FYIs are retired from
  * @param options.drop retires the FYIs from the queue
  */
-export function retireRiddenFyis(ids: readonly string[] | undefined, recipient: string | undefined, { queuePath, drop = dropHandoffs }: { queuePath: string; drop?: typeof dropHandoffs; }) {
+export function retireRiddenFyis(ids: readonly string[] | undefined, recipient: string | undefined, { queuePath, drop = dropHandoffs }: RetireRiddenFyisOptions) {
   if (ids === undefined || recipient !== undefined) return;
   drop(queuePath, [...ids]);
 }
@@ -60,14 +62,14 @@ const FYI_RIDE_BYTES = 16 * 1024;
  * @param held the FYIs held for a later tick
  * @param now the time, in milliseconds
  */
-export function ridingGateOrders<GateOrder extends {session: string, causeKey: string, prompt: string}, F extends {id: string, session: string, prompt: string, queuedAt?: number}>(orders: readonly GateOrder[], held: readonly F[], now: number = Date.now()): { orders: GateOrder[]; rides: Map<string, string[]>; } {
+export function ridingGateOrders<GateOrder extends RideableOrder, F extends QueuedItem>(orders: readonly GateOrder[], held: readonly F[], now: number = Date.now()): RiddenOrders<GateOrder> {
   const rides: Map<string, string[]> = new Map();
   const taken = new Set();
   const carrying = orders.map((order) => rideOn({ order, held, taken, rides, now }));
   return { orders: carrying, rides };
 }
 
-function rideOn<GateOrder extends {session: string, causeKey: string, prompt: string}, F extends {id: string, session: string, prompt: string, queuedAt?: number}>({ order, held, taken, rides, now }: { order: GateOrder; held: readonly F[]; taken: Set<unknown>; rides: Map<string, string[]>; now: number; }): GateOrder {
+function rideOn<GateOrder extends RideableOrder, F extends QueuedItem>({ order, held, taken, rides, now }: RideInput<GateOrder, F>): GateOrder {
   const mine = held.filter((f) => f.session === order.session && !taken.has(f.session));
   if (mine.length === 0) return order;
   taken.add(order.session);
@@ -82,7 +84,7 @@ function rideOn<GateOrder extends {session: string, causeKey: string, prompt: st
  * @param fyis the FYIs riding the order
  * @param now the time, in milliseconds
  */
-function fyiSection(fyis: readonly { prompt: string; queuedAt?: number; }[], now: number) {
+function fyiSection(fyis: readonly Pick<QueuedItem, "prompt" | "queuedAt">[], now: number) {
   const items = fyis.map((f, i) => `FYI ${i + 1} (queued ${waitedFor(now - Number(f.queuedAt ?? now))} ago):\n${f.prompt}`);
   return `WAITING FOR YOUR NEXT ORDER, THIS ONE: ${fyis.length} FYI${fyis.length === 1 ? "" : "s"} that asked nothing of you and so did not wake you. `
     + `Each is a reading at the moment it was sent -- re-read anything it names.\n\n${items.join("\n\n")}`;

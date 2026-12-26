@@ -13,6 +13,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { offeredByShare, SHARE_LINE_FILE, SHARE_LINE_REMINDER_MS } from "../work-gate/causes/rows-offer.ts";
+import type { OfferedRow } from "./index.types.ts";
 
 const DECLARATION = {
   code: [{ key: "", repo: "a11ign/a11ign" }, { key: "agent-org", repo: "a11ign/agent-org" }],
@@ -32,11 +33,11 @@ const starts = (product: number) => [
 
 /** A temporary state directory, and a pass of the offer over `rows` at `share` product starts, `at` a time, that returns what was written. */
 function harness() {
-  const stateDir = mkdtempSync(join(tmpdir(), "product-share-once-"));
+  const stateDirectory = mkdtempSync(join(tmpdir(), "product-share-once-"));
   const lines: string[] = [];
   const pass = (rows: unknown[], share: number, now: number) =>
-    offeredByShare(rows, { starts: starts(share), declaration: DECLARATION, shareLog: (line: string) => lines.push(line), shareMemory: { stateDir, now } });
-  return { stateDir, lines, pass, done: () => rmSync(stateDir, { recursive: true, force: true }) };
+    offeredByShare(rows, { starts: starts(share), declaration: DECLARATION, shareLog: (line: string) => { lines.push(line); }, shareMemory: { stateDir: stateDirectory, now } });
+  return { stateDir: stateDirectory, lines, pass, done: () => rmSync(stateDirectory, { recursive: true, force: true }) };
 }
 
 type Harness = ReturnType<typeof harness>;
@@ -92,10 +93,10 @@ function assertMemoryPrintsOnce({ stateDir, lines, pass }: Harness, content: str
   assert.equal(lines.length, 1, `memory ${JSON.stringify(content)} must print once`);
 }
 
-function assertUnwritableMemoryPrintsEveryTime(dir: string) {
-  writeFileSync(join(dir, "not-a-directory"), "");
+function assertUnwritableMemoryPrintsEveryTime(directory: string) {
+  writeFileSync(join(directory, "not-a-directory"), "");
   const lines: string[] = [];
-  const pass = (now: number) => offeredByShare([ORG], { starts: starts(1), declaration: DECLARATION, shareLog: (line: string) => lines.push(line), shareMemory: { stateDir: join(dir, "not-a-directory"), now } });
+  const pass = (now: number) => offeredByShare([ORG], { starts: starts(1), declaration: DECLARATION, shareLog: (line: string) => { lines.push(line); }, shareMemory: { stateDir: join(directory, "not-a-directory"), now } });
   pass(0);
   pass(HOUR_MS);
   assert.equal(lines.length, 2, "silence on a broken memory would hide the empty shelf");
@@ -133,7 +134,7 @@ test("the offer itself is unchanged by what is printed: an org row is still offe
   const { pass, done } = harness();
   try {
     pass([ORG], 1, 0);
-    assert.deepEqual(pass([ORG], 1, HOUR_MS).map((row: { number: number }) => row.number), [20]);
+    assert.deepEqual(pass([ORG], 1, HOUR_MS).map((row: OfferedRow) => row.number), [20]);
   } finally {
     done();
   }
@@ -176,22 +177,22 @@ test("a share at the floor between two empty ones clears the memory too", () => 
 });
 
 test("a memory file that is absent, empty or unparseable prints, and never throws", () => {
-  [null, "", "{not json", "[]", "null"].forEach((content) => {
+  for (const content of [null, "", "{not json", "[]", "null"]) {
     const probe = harness();
     try {
       assertMemoryPrintsOnce(probe, content);
     } finally {
       probe.done();
     }
-  });
+  }
 });
 
 test("a memory that cannot be written prints every time and never throws", () => {
-  const dir = mkdtempSync(join(tmpdir(), "product-share-once-"));
+  const directory = mkdtempSync(join(tmpdir(), "product-share-once-"));
   try {
-    assertUnwritableMemoryPrintsEveryTime(dir);
+    assertUnwritableMemoryPrintsEveryTime(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
@@ -219,7 +220,7 @@ test("the memory is the line and the time, in the state directory", () => {
   const { stateDir, pass, done } = harness();
   try {
     pass([ORG], 1, 5);
-    assert.deepEqual(JSON.parse(readFileSync(join(stateDir, SHARE_LINE_FILE), "utf8")), { line: "NO PRODUCT ROW OFFERABLE (share 1/10)\n", at: 5 });
+    assertMemoryIsTheLine(stateDir);
   } finally {
     done();
   }
@@ -227,8 +228,13 @@ test("the memory is the line and the time, in the state directory", () => {
 
 test("a gate handed no memory prints every time it is reached, as it always did", () => {
   const lines: string[] = [];
-  const read = { starts: starts(1), declaration: DECLARATION, shareLog: (line: string) => lines.push(line) };
+  const read = { starts: starts(1), declaration: DECLARATION, shareLog: (line: string) => { lines.push(line); } };
   offeredByShare([ORG], read);
   offeredByShare([ORG], read);
   assert.equal(lines.length, 2);
 });
+
+function assertMemoryIsTheLine(stateDirectory: string) {
+  const memory = JSON.parse(readFileSync(join(stateDirectory, SHARE_LINE_FILE), "utf8"));
+  assert.deepEqual(memory, { line: "NO PRODUCT ROW OFFERABLE (share 1/10)\n", at: 5 });
+}

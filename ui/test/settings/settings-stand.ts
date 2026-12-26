@@ -1,14 +1,15 @@
 import type { BrowserContext } from "playwright-core";
-import type { SchemaEntry } from "../../../src/ticket-mode/config-schema/config-schema.ts";
 import { defaultSchema } from "../../../src/plugins/schema.ts";
 import { PROJECT_NOTE } from "../../../src/ticket-mode/settings-view/settings-edit.ts";
-import { settingsView, type Section } from "../../../src/ticket-mode/settings-view/settings-view.ts";
-import type { Fetch } from "../../src/api/request.ts";
-import type { Change, ChoiceView, ConfigView, QueueView, SavedChoice, SettingsPreview, SettingsRestored, SettingsSaved, SettingsView } from "../../src/api/types.ts";
+import { settingsView } from "../../../src/ticket-mode/settings-view/settings-view.ts";
+import type { Section } from "../../../src/ticket-mode/settings-view/settings-view.types.ts";
+import type { Change, ConfigView, QueueView, SavedChoice, SettingsPreview, SettingsRestored, SettingsSaved, SettingsView } from "../../src/api/types.ts";
 import { CONFLICT_SENTENCE } from "../../src/settings/settings-model.ts";
-import { queueingConfig, standFetch, type Failure, type Request, type Stand } from "../fixtures.ts";
+import { queueingConfig, standFetch } from "../fixtures.ts";
+import type { Fetch } from "../../src/api/request.types.ts";
+import type { Entry, Files, MaxBody, PausedBody, PreviewBody, RestoreBody, SaveBody, SettingsCall, SettingsCallInputs, SettingsFetch, SettingsReply, SettingsStand, ViewOfOptions } from "./settings-stand.types.ts";
+import type { Failure, Request, Stand } from "../fixtures.types.ts";
 
-type Entry = SchemaEntry;
 const byKey = (keys: readonly string[]): Entry[] => defaultSchema().filter((entry) => keys.includes(entry.key));
 
 /** The keys the three boards draw rows of, and a few more of each kind the page treats differently: a dangerous switch, a JSON list, a number, a role that nests, a project key. */
@@ -19,9 +20,6 @@ export const BOARD_KEYS: readonly string[] = [
 ];
 
 const section = (file: string, raw: Record<string, unknown> | null, refusal: string | null = null): Section => ({ file, raw, refusal });
-
-/** What the instance has in its files, as the boards' instance does: the writer on opus, the design tools off, and `/home/agents` as home. */
-export type Files = Readonly<{ host: Record<string, unknown>; project: Record<string, unknown> | null; hostRefusal: string | null; notes: readonly string[] }>;
 
 export const BOARD_FILES: Files = {
   host: { home: "/home/agents", tickets: { writer: { run: "write", model: "opus" }, stallMinutes: 45, providers: { codeHost: { identity: { reviewer: { mode: "github-apps" } } } } } },
@@ -46,36 +44,6 @@ export const dangerousOf = (key: string): string | null => {
   return edit?.editable === true ? (edit.dangerous ?? null) : null;
 };
 
-/** What a call to a Settings route is answered with, or the failure the instance refuses it with. */
-type Answered<T> = T | Failure;
-
-/** The instance's state and answers. Every field is optional; the defaults behave as the instance does. */
-export type SettingsStand = {
-  /** The view `/api/settings` answers with, read each time so a check can change what the next read says. */
-  view: () => SettingsView;
-  viewFails?: Failure;
-  /** The hash of the file the page reads: a save of any other `base` is the conflict. A check changes it to make the file change under the page. */
-  base: string;
-  /** The choice as saved, which `/api/choice` changes a part of. */
-  choice: SavedChoice;
-  max: number;
-  paused: boolean;
-  /** The runs `/api/queue` lists beside `max` and `paused`, which it reads from here so a change the page makes is what the next read says. */
-  entries: readonly unknown[];
-  /** Paths (by their end) whose request gets no answer at all, as when the browser cannot send it. */
-  drops?: readonly string[];
-  /** Replaces the instance's own answer to a call, by route. */
-  answers: Partial<{
-    preview: (body: { file: string; changes: readonly Change[] }) => Answered<SettingsPreview>;
-    save: (body: { file: string; changes: readonly Change[]; base: string; confirmed?: readonly string[] }) => Answered<SettingsSaved>;
-    restore: (body: { file: string }) => Answered<SettingsRestored>;
-    choice: (body: Partial<SavedChoice>) => Answered<ChoiceView>;
-    max: (body: { max: number }) => Answered<QueueView>;
-    paused: (body: { paused: boolean }) => Answered<QueueView>;
-  }>;
-  /** The instance's state becomes `fields`, as a save or a change on the host does, so the next read says it. */
-  change: (fields: Partial<Omit<SettingsStand, "change">>) => void;
-};
 
 /**
  * A stand in the instance's state, with each field the check gives in place of its default.
@@ -93,13 +61,13 @@ export const standOf = (fields: Partial<SettingsStand> = {}): SettingsStand => {
 /**
  * The settings view of `files`, over the entries of `keys`, with the saved choice and the queue's number of workers.
  * The view is made by the real `settingsView` over the real schema's entries, so a row, its page, its default and its in-force words are the backend's.
- * @param files what the instance has in its files, the boards' by default
  * @param options the view's settings, all of them optional
+ * @param options.files what the instance has in its files, the boards' by default
  * @param options.keys the keys the view has rows for, the boards' by default
  * @param options.max the number of workers the queue has
  * @param options.saved the choice the instance has saved, over the defaults
  */
-export function viewOf(files: Files = BOARD_FILES, { keys = BOARD_KEYS, max = 10, saved = {} }: Readonly<{ keys?: readonly string[]; max?: number; saved?: Partial<SavedChoice> }> = {}): SettingsView {
+export function viewOf({ files = BOARD_FILES, keys = BOARD_KEYS, max = 10, saved = {} }: ViewOfOptions = {}): SettingsView {
   const tickets = files.host.tickets as Record<string, unknown> | undefined;
   return settingsView({
     entries: byKey(keys), host: section("host.json", files.hostRefusal === null ? files.host : null, files.hostRefusal), tickets: section("host.json (tickets)", files.hostRefusal === null ? (tickets ?? {}) : null, files.hostRefusal),
@@ -120,10 +88,9 @@ const shown = (change: Change): SettingsPreview["changes"][number] => ({
 
 const queueAfter = (state: SettingsStand): QueueView => ({ entries: state.entries, max: state.max, paused: state.paused }) as unknown as QueueView;
 
-type Reply = { status: number; body: string };
-const reply = (body: unknown, status = 200): Reply => ({ status, body: JSON.stringify(body) });
+const reply = (body: unknown, status = 200): SettingsReply => ({ status, body: JSON.stringify(body) });
 const isFailure = (value: unknown): value is Failure => typeof value === "object" && value !== null && "status" in value && "error" in value;
-const answer = (value: unknown): Reply => (isFailure(value) ? reply({ error: value.error, ...(value.lastKnown === undefined ? {} : { lastKnown: value.lastKnown }) }, value.status) : reply(value));
+const answer = (value: unknown): SettingsReply => (isFailure(value) ? reply({ error: value.error, ...(value.lastKnown === undefined ? {} : { lastKnown: value.lastKnown }) }, value.status) : reply(value));
 const refusal = (error: string): Failure => ({ status: 400, error });
 
 /**
@@ -131,7 +98,7 @@ const refusal = (error: string): Failure => ({ status: 400, error });
  * @param stand the shell's stand-in, which answers every route this file does not know
  * @param state the Settings routes' state
  */
-export function settingsFetch(stand: Stand, state: SettingsStand): Fetch & Readonly<{ paths: string[]; requests: Request[] }> {
+export function settingsFetch(stand: Stand, state: SettingsStand): SettingsFetch {
   const inner = standFetch(stand);
   const paths: string[] = [];
   const requests: Request[] = [];
@@ -139,7 +106,7 @@ export function settingsFetch(stand: Stand, state: SettingsStand): Fetch & Reado
   return Object.assign(serve as Fetch, { paths, requests });
 }
 
-async function serveSettingsCall({ stand, state, inner, paths, requests }: Readonly<{ stand: Stand; state: SettingsStand; inner: Fetch; paths: string[]; requests: Request[] }>, input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+async function serveSettingsCall({ stand, state, inner, paths, requests }: SettingsCallInputs, input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const path = String(input);
   const request = { method: init?.method ?? "GET", body: typeof init?.body === "string" ? (JSON.parse(init.body) as unknown) : undefined };
   paths.push(path);
@@ -157,7 +124,7 @@ async function serveSettingsCall({ stand, state, inner, paths, requests }: Reado
  * @param path the path the call is made to, with its query
  * @param request the call's method and body
  */
-export function answerSettings(state: SettingsStand, path: string, request: Readonly<{ method: string; body?: unknown }>): Reply | null {
+export function answerSettings(state: SettingsStand, path: string, request: SettingsCall): SettingsReply | null {
   const route = /(\/api\/[^?]+)/.exec(path)?.[1];
   const body = (request.body ?? {}) as Record<string, unknown>;
   const got = getAnswer(state, request.method, route);
@@ -173,7 +140,7 @@ export function answerSettings(state: SettingsStand, path: string, request: Read
  * @param route the route the path holds, when it has one
  * @returns the answer, or null
  */
-function getAnswer(state: SettingsStand, method: string, route: string | undefined): Reply | null {
+function getAnswer(state: SettingsStand, method: string, route: string | undefined): SettingsReply | null {
   if (method !== "GET") return null;
   if (route === "/api/queue") return reply(queueAfter(state));
   if (route === "/api/settings") return state.viewFails === undefined ? reply(state.view()) : answer(state.viewFails);
@@ -187,7 +154,7 @@ function getAnswer(state: SettingsStand, method: string, route: string | undefin
  * @param route the route the path holds, when it has one
  * @returns the answer, or null
  */
-function postRouteAnswer(state: SettingsStand, body: Record<string, unknown>, route: string | undefined): Reply | null {
+function postRouteAnswer(state: SettingsStand, body: Record<string, unknown>, route: string | undefined): SettingsReply | null {
   const { answers } = state;
   switch (route) {
     case "/api/settings/preview": return previewReply(state, answers, body);
@@ -207,8 +174,8 @@ function postRouteAnswer(state: SettingsStand, body: Record<string, unknown>, ro
  * @param body the request's JSON body
  * @returns the answered preview
  */
-function previewReply(state: SettingsStand, answers: SettingsStand["answers"], body: Record<string, unknown>): Reply {
-  const { file, changes } = body as { file: string; changes: readonly Change[] };
+function previewReply(state: SettingsStand, answers: SettingsStand["answers"], body: Record<string, unknown>): SettingsReply {
+  const { file, changes } = body as PreviewBody;
   return answer(answers.preview?.({ file, changes }) ?? ({ file, base: state.base, changes: changes.map(shown), note: file === "project.json" ? PROJECT_NOTE : null } as SettingsPreview));
 }
 
@@ -219,8 +186,8 @@ function previewReply(state: SettingsStand, answers: SettingsStand["answers"], b
  * @param body the request's JSON body
  * @returns the answered save
  */
-function saveReply(state: SettingsStand, answers: SettingsStand["answers"], body: Record<string, unknown>): Reply {
-  const save = body as { file: string; changes: readonly Change[]; base: string; confirmed?: readonly string[] };
+function saveReply(state: SettingsStand, answers: SettingsStand["answers"], body: Record<string, unknown>): SettingsReply {
+  const save = body as SaveBody;
   const own = answers.save?.(save);
   if (own !== undefined) return answer(own);
   if (save.base !== state.base) return answer(refusal(CONFLICT_SENTENCE));
@@ -235,8 +202,8 @@ function saveReply(state: SettingsStand, answers: SettingsStand["answers"], body
  * @param body the request's JSON body
  * @returns the answered restore
  */
-function restoreReply(answers: SettingsStand["answers"], body: Record<string, unknown>): Reply {
-  return answer(answers.restore?.(body as { file: string }) ?? ({ file: (body as { file: string }).file, changes: [] } as SettingsRestored));
+function restoreReply(answers: SettingsStand["answers"], body: Record<string, unknown>): SettingsReply {
+  return answer(answers.restore?.(body as RestoreBody) ?? ({ file: (body as RestoreBody).file, changes: [] } as SettingsRestored));
 }
 
 /**
@@ -246,7 +213,7 @@ function restoreReply(answers: SettingsStand["answers"], body: Record<string, un
  * @param body the request's JSON body
  * @returns the answered choice
  */
-function choiceReply(state: SettingsStand, answers: SettingsStand["answers"], body: Record<string, unknown>): Reply {
+function choiceReply(state: SettingsStand, answers: SettingsStand["answers"], body: Record<string, unknown>): SettingsReply {
   const own = answers.choice?.(body as Partial<SavedChoice>);
   if (own !== undefined) return answer(own);
   state.change({ choice: { ...state.choice, ...(body as Partial<SavedChoice>) } });
@@ -260,8 +227,8 @@ function choiceReply(state: SettingsStand, answers: SettingsStand["answers"], bo
  * @param body the request's JSON body
  * @returns the answered queue
  */
-function maxReply(state: SettingsStand, answers: SettingsStand["answers"], body: Record<string, unknown>): Reply {
-  const own = answers.max?.(body as { max: number });
+function maxReply(state: SettingsStand, answers: SettingsStand["answers"], body: Record<string, unknown>): SettingsReply {
+  const own = answers.max?.(body as MaxBody);
   if (own !== undefined) return answer(own);
   state.change({ max: Number(body.max) });
   return answer(queueAfter(state));
@@ -274,8 +241,8 @@ function maxReply(state: SettingsStand, answers: SettingsStand["answers"], body:
  * @param body the request's JSON body
  * @returns the answered queue
  */
-function pausedReply(state: SettingsStand, answers: SettingsStand["answers"], body: Record<string, unknown>): Reply {
-  const own = answers.paused?.(body as { paused: boolean });
+function pausedReply(state: SettingsStand, answers: SettingsStand["answers"], body: Record<string, unknown>): SettingsReply {
+  const own = answers.paused?.(body as PausedBody);
   if (own !== undefined) return answer(own);
   state.change({ paused: body.paused === true });
   return answer(queueAfter(state));

@@ -3,7 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setImmediate as turn } from "node:timers/promises";
-import { type FleetReads, FLEET_READ_SLOTS, RETRY_PAUSE_MS, sharedFleetReads } from "./fleet-reads.ts";
+import { FLEET_READ_SLOTS, RETRY_PAUSE_MS, sharedFleetReads } from "./fleet-reads.ts";
+import type { FleetReads, OpenRead } from "./fleet-reads.types.ts";
 
 const DROPPED = "fleet job status fj-1 failed: could not reach the fleet job service: kex_exchange_identification: read: Connection reset by peer";
 
@@ -20,7 +21,7 @@ async function answerNext(reads: ReturnType<typeof openReads>): Promise<void> {
 /** Raw reads that stay open until the test answers them, with what was asked and the most open together. */
 function openReads() {
   const asked: string[] = [];
-  const open: { answer: () => void; refuse: (why: string) => void }[] = [];
+  const open: OpenRead[] = [];
   const counted = { most: 0 };
   const hold = (question: string): Promise<string> => new Promise((resolve, reject) => {
     asked.push(question);
@@ -88,6 +89,7 @@ test("HEY-401: a rejected read frees its slot and its question", async () => {
   const reads = sharedFleetReads(held.raw);
   const first = ["a", "b", "c"].map((id) => assert.rejects(reads.fleetJobStatus(id), /no such job/));
   await turn();
+  // eslint-disable-next-line unicorn/no-useless-spread -- refuse removes each read from the array, so the loop needs its own copy of it
   for (const read of [...held.open]) read.refuse("no such job");
   await Promise.all(first);
   const again = Promise.all(["a", "b", "c"].map((id) => reads.fleetJobStatus(id)));

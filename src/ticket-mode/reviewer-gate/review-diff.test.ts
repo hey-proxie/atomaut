@@ -16,33 +16,31 @@ import { reviewDiffAsync } from "./reviewer-start-async.ts";
 import { baseNameRefusal, REVIEW_GIT } from "./reviewer-start-steps.ts";
 import { reviewBaseRef, reviewRef } from "./review-checkout.ts";
 import { changedIn, commitIn, memoryReview, moveIn } from "./review-git-memory.test.support.ts";
+import type { CodeHostList, DiffWorld } from "./review-diff.test.types.ts";
 
 const PR = 7;
 const SESSION = `reviewer-${PR}`;
 const PULL_REF = `refs/pull/${PR}/head`;
-
-type World = ReturnType<typeof memoryReview>;
-
 /** Puts the pull reference of the world's `origin` at its `HEAD`, and fetches it into the `clone` with `inClone`, as the review checkout does (`REVIEW_GIT.fetch`). Answers the head. */
-async function fetchHead({ origin, clone, inClone }: World): Promise<string> {
+async function fetchHead({ origin, clone, inClone }: DiffWorld): Promise<string> {
   origin.refs.set(PULL_REF, origin.resolve("HEAD"));
   await inClone(REVIEW_GIT.fetch(PR, reviewRef(PR)));
   return clone.resolve(reviewRef(PR));
 }
 
 /** What the code host, the repository `origin`, lists for the pull request: its files against the merge base with `main` as it has it, and that merge base. */
-function codeHostList({ origin }: World): { files: string[]; mergeBase: string } {
+function codeHostList({ origin }: DiffWorld): CodeHostList {
   const mergeBase = origin.mergeBase("main", PULL_REF);
   return { files: changedIn(origin, mergeBase, PULL_REF), mergeBase };
 }
 
 /** The three-dot list of `head` against the `clone`'s stale `origin/main`: what the reviewer used to work out. */
-const staleList = ({ clone }: World, head: string): string[] => changedIn(clone, clone.mergeBase("refs/remotes/origin/main", head), head);
+const staleList = ({ clone }: DiffWorld, head: string): string[] => changedIn(clone, clone.mergeBase("refs/remotes/origin/main", head), head);
 
-const ask = ({ clone, git }: World, base: string, head: string) => reviewDiffAsync({ git, pr: PR, session: SESSION, base, head, repoRoot: clone.dir });
+const ask = ({ clone, git }: DiffWorld, base: string, head: string) => reviewDiffAsync({ git, pr: PR, session: SESSION, base, head, repoRoot: clone.dir });
 
 /** The diff of `head` against `main` in `world`, which must not be a refusal. */
-async function diffOf(world: World, head: string) {
+async function diffOf(world: DiffWorld, head: string) {
   const diff = await ask(world, "main", head);
   assert.ok(!("refusal" in diff), "refusal" in diff ? diff.refusal : "");
   return diff;
@@ -122,7 +120,8 @@ test("A11-375: a base the code host rewrote is fetched again over the private ba
   commitIn(origin, "soon dropped", ["dropped.ts"]);
   await diffOf(world, head);
   origin.refs.set("main", origin.commits.get(origin.resolve("main"))!.parents[0]!);
-  assert.equal((await diffOf(world, head)).baseTip, origin.resolve("main"));
+  const { baseTip } = await diffOf(world, head);
+  assert.equal(baseTip, origin.resolve("main"));
   assert.equal(clone.resolve(reviewBaseRef(PR)), origin.resolve("main"));
 });
 

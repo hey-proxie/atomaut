@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
+import type { TestLogSummary } from "./parent-recheck-summary.types.ts";
 
 /**
  * The identity a `not ok` line names, stripped of the number that can differ between two runs of the SAME
@@ -59,7 +60,7 @@ function printSummary(summary: ReturnType<typeof summarizeTestLog>): void {
  * Every `not ok` line is read wherever it falls, never a fixed tail: the last lines of a long run are trailing passing subtests, so the function never needs to know how long a run is.
  * @param text the log, as text
  */
-export function summarizeTestLog(text: string): { verdict: "fail" | "unknown"; notOkLines: string[]; failCount: number | null; reason: string | null; } {
+export function summarizeTestLog(text: string): TestLogSummary {
   const notOkLines = text.split("\n").filter((line) => /^not ok \d+/.test(line));
   const failCount = failCountOf(text);
   if (notOkLines.length > 0) {

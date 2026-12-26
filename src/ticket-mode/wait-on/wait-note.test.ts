@@ -4,8 +4,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
 import { BACKGROUND_WAIT_MS, MAX_WAKE_TRIES, declaredMark, deadlineOf, repeatOf, undeclaredMark, wakeRefused } from "./wait-note.ts";
-import { type Judged, judgeWaits } from "./wait-verdict.ts";
-import type { Reading, Wait } from "./wait-types.ts";
+import { judgeWaits } from "./wait-verdict.ts";
+import type { Judged } from "./wait-verdict.types.ts";
+import type { Reading, Wait } from "./index.types.ts";
 
 const MIN = 60_000;
 const STALL = 30 * MIN;
@@ -16,7 +17,7 @@ const RUN: Wait = { kind: "ciRun", repository: "a11ign/x", runId: 9 };
 const note = (over: Partial<WorkingNote> = {}): WorkingNote => ({ reason: "r", at: AT, idleSince: AT, waits: [JOB], ...over });
 const pending = (wait: Wait): Reading => ({ wait: wait as never, status: "pending", job: { state: "running", reason: null, results: null, progress: { done: 4, total: 6 }, estimatedFinish: null } }) as Reading;
 const finished = (wait: Wait): Reading => ({ wait: wait as never, status: "finished", job: { state: "done", reason: null, results: "/r", progress: null, estimatedFinish: null } }) as Reading;
-const failed = (wait: Wait): Reading => ({ wait: wait as never, status: "failed", job: { state: "failed", reason: "box offline", results: null, progress: null, estimatedFinish: null } }) as Reading;
+const failed = (): Reading => ({ wait: JOB as never, status: "failed", job: { state: "failed", reason: "box offline", results: null, progress: null, estimatedFinish: null } }) as Reading;
 const judged = (readings: Reading[], readAt = AT): Judged => ({ verdict: judgeWaits(readings), readAt, text: "Waiting on fleet job fj-1 (4 of 6 pages)" });
 
 test("A11-245: the deadline is `until`, or three hours after the note", () => {
@@ -36,7 +37,7 @@ test("A11-245: the wait ending wakes once: all finished, or any failed, with the
   assert.deepEqual([done.woke, done.ended, done.idleSince], [{ at: AT + MIN, why: "finished" }, [JOB, RUN], AT + MIN]);
   const one = declaredMark(note({ waits: [JOB, RUN] }), AT + MIN, { stallMs: STALL, judged: judged([finished(JOB), pending(RUN)]) });
   assert.equal(one.woke, undefined, "one of two finished: no wake");
-  const bad = declaredMark(note({ waits: [JOB, RUN] }), AT + MIN, { stallMs: STALL, judged: judged([failed(JOB), pending(RUN)]) });
+  const bad = declaredMark(note({ waits: [JOB, RUN] }), AT + MIN, { stallMs: STALL, judged: judged([failed(), pending(RUN)]) });
   assert.deepEqual([bad.woke?.why, bad.ended], ["failed", [JOB]], "any failed wakes at once");
   const again = declaredMark({ ...done }, AT + 2 * MIN, { stallMs: STALL, judged: judged([finished(JOB), finished(RUN)]) });
   assert.deepEqual(again.woke, done.woke, "a note already woken keeps its wake: it is not set again");
@@ -82,7 +83,7 @@ test("A11-245: a repeat is read once before it is judged: still over, it is stal
   assert.deepEqual([rerun.waiting, rerun.stalled, rerun.repeat, rerun.woke], [true, undefined, undefined, undefined], "pending: no longer a repeat, and not woken");
   const ended = declaredMark(rerun, AT + 2 * MIN, { stallMs: STALL, judged: judged([finished(JOB)]) });
   assert.deepEqual([ended.woke?.why, ended.stalled], ["finished", undefined], "and when it ends the worker is woken as for any wait");
-  const still = declaredMark(repeat, AT + MIN, { stallMs: STALL, judged: judged([failed(JOB)]) });
+  const still = declaredMark(repeat, AT + MIN, { stallMs: STALL, judged: judged([failed()]) });
   assert.deepEqual([still.stalled, still.repeat], [true, true], "still over: stalled, and still a repeat");
 });
 

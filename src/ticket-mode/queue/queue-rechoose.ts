@@ -1,66 +1,33 @@
-import { stalledAfterMerge, type PlanStep } from "../board-view/plan-steps.ts";
-import { enqueue, find, replace, type Entry, type PlanFirst, type Queue, type RunChoice } from "./queue-entries-and-outcomes.ts";
+import { stalledAfterMerge } from "../board-view/plan-steps.ts";
+import type { PlanStep } from "../board-view/plan-steps.types.ts";
+import { enqueue, find, replace } from "./queue-entries-and-outcomes.ts";
+import type { Entry, Queue, RunChoice } from "./queue-entries-and-outcomes.ts";
 import { continuationOf, queueContinuation, queueNextStep } from "./queue-next-step.ts";
 import { logEvent } from "./run-log.ts";
-import type { Ticket } from "../ticket-source/source.ts";
-
-/**
- * What queuing a ticket already on the board did to its model and effort (A11-543):
- * `changed` for a queued run, which now starts on the new choice; `next-round` for a run that has started or finished, whose live round keeps the
- * choice it started on and whose next round takes the new one; `unchanged` when the choice was already the record's.
- */
-export type RechooseOutcome = "changed" | "next-round" | "unchanged";
-
-/** What `rechoose` did to one key: its outcome, and the choice the record held before. */
-export type RechooseResult = Readonly<{ outcome: RechooseOutcome; from: RunChoice }>;
-
-/**
- * What queuing a finished run did (HEY-106), which no choice of model and effort answers: `next-step` when it queued the plan step that remains, `finished` when it queued nothing, since a finished run is no queued one. `from` is the choice the record held before,
- * when the request changed it.
- */
-export type FinishedOutcome = "next-step" | "finished";
-
-/** What queuing one key already on the board did: a {@link RechooseResult}, or what it did to a finished run, with the `why` of a run it did not queue. */
-type AgainResult = Readonly<{ outcome: RechooseOutcome | FinishedOutcome; from?: RunChoice; why?: string }>;
-
-/** Ticket `key` is queued again on `choice` at `now`. */
-export type Rechoice = Readonly<{ key: string; choice: RunChoice; now: number }>;
-
-/**
- * What the board holds for one key after a queue request, read back from the stored record: `queued` for a ticket the request added, otherwise what `rechoose` did, or what queuing a finished run did (HEY-106). `from` is the choice the record held before, for `changed`,
- * `next-round` and a finished run whose choice the request changed. `step` is the plan step a `next-step` run is queued for, `remains` and `merged` are what a `next-step` run with no step is queued for (HEY-225: the declared words, and the pull requests that merged), and `why` is why a `finished` run was not queued.
- */
-export type QueuedChoice = Readonly<{ key: string; outcome: "queued" | RechooseOutcome | FinishedOutcome; model: string; effort: string; from?: RunChoice; step?: PlanStep; remains?: string; merged?: readonly string[]; why?: string }>;
-
-/**
- * The tickets a person's Queue sends, on `choice`, at `now`, and the plan-first choice the new ones are planned on, when they are. With `keepExisting`, a ticket already on
- * the queue keeps the choice it has: the request named none of its own, so `choice` is only the person's saved one, which is for new tickets.
- */
-export type QueueRequest = Readonly<{ tickets: readonly Ticket[]; choice: RunChoice; now: number; planFirst: PlanFirst | null; keepExisting?: boolean }>;
+import type { AgainAnswer, AgainResult, Choosing, FinishedAnswer, QueueOnChoiceResult, QueueRequest, QueuedChoice, Rechoice, RechooseAnswer, RechosenSoFar } from "./queue-rechoose.types.ts";
 
 /**
  * Queue the `request`'s tickets, as Queue does: each not on `queue` is added ({@link enqueue}, which throws, adding nothing, for a parent), and each already on it is
  * queued again on the request's choice ({@link rechoose}). The choices answer each ticket, read back from the queue they leave, never from the request. PURE.
  */
-export function queueOnChoice(queue: Queue, request: QueueRequest): Readonly<{ queue: Queue; choices: readonly QueuedChoice[] }> {
+export function queueOnChoice(queue: Queue, request: QueueRequest): QueueOnChoiceResult {
   const { tickets, choice, now, planFirst, keepExisting = false } = request;
   const added = enqueue(queue, tickets, { choice, now, planFirst });
   const again = tickets.filter(({ key }) => find(queue, key) !== undefined);
-  const rechosen = again.reduce<Readonly<{ queue: Queue; results: ReadonlyMap<string, AgainResult> }>>((so, { key }) => {
-    const done = againOn(so.queue, { key, choice, now }, keepExisting ? keep : rechoose);
-    return done.result === undefined ? so : { queue: done.queue, results: new Map([...so.results, [key, done.result]]) };
-  }, { queue: added, results: new Map() });
+  let rechosen: RechosenSoFar = { queue: added, results: new Map() };
+  for (const { key } of again) {
+    const done = againOn(rechosen.queue, { key, choice, now }, keepExisting ? keep : rechoose);
+    if (done.result !== undefined) rechosen = { queue: done.queue, results: new Map([...rechosen.results, [key, done.result]]) };
+  }
   return { queue: rechosen.queue, choices: tickets.flatMap(({ key }) => choiceRead(rechosen.queue, key, rechosen.results.get(key))) };
 }
 
-/** What queuing a ticket already on the queue does to its choice: {@link rechoose} takes the choice named, {@link keep} leaves the one it has. */
-type Choosing = (queue: Queue, again: Rechoice) => ReturnType<typeof rechoose>;
 
 /** `queue` as it is, and the `unchanged` result for the ticket of `again`, which is on it. PURE. */
 const keep: Choosing = (queue, again) => kept(queue, again.key);
 
 /** Queue `again`'s ticket, which is on `queue`, again: a finished run is {@link queueFinished}; any other takes the choice as `choose` does. PURE. */
-function againOn(queue: Queue, again: Rechoice, choose: Choosing): Readonly<{ queue: Queue; result: AgainResult | undefined }> {
+function againOn(queue: Queue, again: Rechoice, choose: Choosing): AgainAnswer {
   return find(queue, again.key)?.phase === "finished" ? queueFinished(queue, again, choose) : choose(queue, again);
 }
 
@@ -68,7 +35,7 @@ function againOn(queue: Queue, again: Rechoice, choose: Choosing): Readonly<{ qu
  * Queue the ticket of `again`, a finished run on `queue` (HEY-106). A finished run is not a queued one, so it is never answered `unchanged`. Its choice is stored first, as `choose` does ({@link rechoose} for a run that has started), so the step takes it. When
  * its partial pull requests merged and a step of the plan remains, that step is queued as the board's own sweep does ({@link queueNextStep}), and the answer is `next-step`. Otherwise nothing is queued and the answer is `finished`, with why. PURE.
  */
-function queueFinished(queue: Queue, again: Rechoice, choose: Choosing): Readonly<{ queue: Queue; result: AgainResult }> {
+function queueFinished(queue: Queue, again: Rechoice, choose: Choosing): FinishedAnswer {
   const { key, choice, now } = again;
   const rechosen = choose(queue, again);
   const changed = rechosen.result?.outcome === "next-round" ? rechosen.result : undefined;
@@ -88,7 +55,7 @@ function notQueuedWhy(entry: Entry, stored: RunChoice | undefined, refused: stri
 }
 
 /** `queue` as it is, and the `unchanged` result for `key`, which is on it. PURE. */
-function kept(queue: Queue, key: string): ReturnType<typeof rechoose> {
+function kept(queue: Queue, key: string): RechooseAnswer {
   const { model, effort } = find(queue, key)!;
   return { queue, result: { outcome: "unchanged", from: { model, effort } } };
 }
@@ -98,8 +65,8 @@ function choiceRead(queue: Queue, key: string, result: AgainResult | undefined):
   const entry = find(queue, key);
   if (entry === undefined) return [];
   const { model, effort } = entry;
-  const moved = result?.from !== undefined && result.outcome !== "unchanged";
-  return [{ key, outcome: result?.outcome ?? "queued", model, effort, ...(moved ? { from: result.from } : {}), ...(result?.outcome === "next-step" ? nextOf(entry) : {}), ...(result?.why === undefined ? {} : { why: result.why }) }];
+  const isMoved = result?.from !== undefined && result.outcome !== "unchanged";
+  return [{ key, outcome: result?.outcome ?? "queued", model, effort, ...(isMoved ? { from: result.from } : {}), ...(result?.outcome === "next-step" ? nextOf(entry) : {}), ...(result?.why === undefined ? {} : { why: result.why }) }];
 }
 
 /** What the queued run `entry` is for, as a `next-step` answer says it (HEY-225): its plan step, or, for a continuation of work no step names, what remains and the pull requests that merged. PURE. */
@@ -116,7 +83,7 @@ function stepQueued(entry: Entry): PlanStep | null {
   return last === undefined ? null : { step: last.step + 1, of: last.of };
 }
 
-const sameChoice = (a: RunChoice, b: RunChoice): boolean => a.model === b.model && a.effort === b.effort;
+const isSameChoice = (a: RunChoice, b: RunChoice): boolean => a.model === b.model && a.effort === b.effort;
 
 /**
  * Queue the ticket of `again`, which is already on `queue`, on the choice it names. Only its `model` and `effort` change: its batch, blockers, plan, paths and every other
@@ -124,14 +91,14 @@ const sameChoice = (a: RunChoice, b: RunChoice): boolean => a.model === b.model 
  * entry's own fields, so the change is stored now and takes effect from its next round. A change is logged as `requeued` with `why: "choice"`, naming the old and the new; an
  * equal choice changes and logs nothing. A key not on the queue is left alone, and has no result. PURE.
  */
-export function rechoose(queue: Queue, again: Rechoice): Readonly<{ queue: Queue; result: RechooseResult | undefined }> {
+export function rechoose(queue: Queue, again: Rechoice): RechooseAnswer {
   const { key, choice, now } = again;
   const entry = find(queue, key);
   if (entry === undefined) return { queue, result: undefined };
   const from: RunChoice = { model: entry.model, effort: entry.effort };
   const to: RunChoice = { model: choice.model, effort: choice.effort };
-  if (sameChoice(from, to)) return { queue, result: { outcome: "unchanged", from } };
-  const started = entry.phase !== "queued";
-  const logged = logEvent(replace(queue, key, (each) => ({ ...each, ...to })), key, { at: now, body: { kind: "requeued", why: "choice", from, to, ...(started ? { next: true as const } : {}) } });
-  return { queue: logged, result: { outcome: started ? "next-round" : "changed", from } };
+  if (isSameChoice(from, to)) return { queue, result: { outcome: "unchanged", from } };
+  const isStarted = entry.phase !== "queued";
+  const logged = logEvent(replace(queue, key, (each) => ({ ...each, ...to })), key, { at: now, body: { kind: "requeued", why: "choice", from, to, ...(isStarted ? { next: true as const } : {}) } });
+  return { queue: logged, result: { outcome: isStarted ? "next-round" : "changed", from } };
 }

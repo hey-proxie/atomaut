@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { holdCycleOf, holdCycleText, refKey } from "./hold-cycle.ts";
-import type { CycleParty } from "./hold-cycle.ts";
+import type { CycleOptions, CycleParty } from "./hold-cycle.types.ts";
 import { parseWaits } from "./wait-condition.ts";
 
 const REPO = "a11ign/agent-org";
@@ -17,7 +17,7 @@ const PR = `${REPO}#1378`;
  * @param options.closes the keys of the rows the party's pull request closes
  * @param options.home the repository a bare `#n` names
  */
-const party = (key: string, { waits = [], closes = [], home = REPO }: { waits?: string[]; closes?: string[]; home?: string; } = {}): CycleParty =>
+const party = (key: string, { waits = [], closes = [], home = REPO }: CycleOptions = {}): CycleParty =>
   ({ key, home, waits: waits.flatMap((text) => parseWaits(`Waiting-for: ${text}`)), closes });
 const held = (closes: string[] = []) => party(HELD, { waits: [], closes: closes });
 

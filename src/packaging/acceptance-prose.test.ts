@@ -84,27 +84,27 @@ test("classifyCommand: fleet/lab/corpus patterns are still REFUSED, never reclas
 });
 
 test("acceptanceReport: THE MEASUREMENT, composed -- a prose Acceptance: line is ok:false and never run", () => {
-  let called = false;
+  let isCalled = false;
   const report = acceptanceReport("Acceptance: full suite green, 3306 pass 0 fail",
-    () => { called = true; return 0; }, { commandExists: onlyResolves() });
+    () => { isCalled = true; return 0; }, { commandExists: onlyResolves() });
   assert.equal(report.ok, false);
-  assert.equal(called, false, "a prose line must never reach the real runner");
+  assert.equal(isCalled, false, "a prose line must never reach the real runner");
   assert.match(report.lines[0], /^ACCEPTANCE: "full suite green, 3306 pass 0 fail" is not a command/);
 });
 
 test("acceptanceReport: THE ECHO CASE, composed -- a bare echo under Acceptance does NOT produce ok:true", () => {
-  let called = false;
+  let isCalled = false;
   const report = acceptanceReport("Acceptance: echo full suite green, 3306 pass 0 fail",
-    () => { called = true; return 0; }, { commandExists: onlyResolves("echo") });
+    () => { isCalled = true; return 0; }, { commandExists: onlyResolves("echo") });
   assert.equal(report.ok, false, "this is the exact defect #446 measured: echo exits 0 and used to read as a pass");
-  assert.equal(called, false, "echo's own exit code must never be trusted as a verdict");
+  assert.equal(isCalled, false, "echo's own exit code must never be trusted as a verdict");
   assert.match(report.lines[0], /cannot verify anything/);
 });
 
 test("acceptanceReport: a real command is UNAFFECTED -- still runs, still decides the verdict by its exit code", () => {
   let seen = "";
   const report = acceptanceReport('Acceptance: node -e "process.exit(0)"',
-    (cmd) => { seen = cmd; return 0; }, { commandExists: onlyResolves("node") });
+    (command) => { seen = command; return 0; }, { commandExists: onlyResolves("node") });
   assert.equal(report.ok, true);
   assert.equal(seen, 'node -e "process.exit(0)"');
   assert.match(report.lines[0], /^ACCEPTANCE: RAN/);
@@ -112,13 +112,13 @@ test("acceptanceReport: a real command is UNAFFECTED -- still runs, still decide
 
 test("acceptanceReport: a prose Refutation: line is caught the same way as an Acceptance: one", () => {
   const body = 'Acceptance: node -e "process.exit(0)"\nRefutation: it definitely refuses';
-  let refutationCalled = false;
-  const report = acceptanceReport(body, (cmd) => {
-    if (cmd.includes("refuses")) refutationCalled = true;
+  let isRefutationCalled = false;
+  const report = acceptanceReport(body, (command) => {
+    if (command.includes("refuses")) isRefutationCalled = true;
     return 0;
   }, { commandExists: onlyResolves("node") });
   assert.equal(report.ok, false, "a prose Refutation line is exactly as unsupported a claim as a prose Acceptance one");
-  assert.equal(refutationCalled, false);
+  assert.equal(isRefutationCalled, false);
   assert.match(report.lines[1], /^REFUTATION: "it definitely refuses" is not a command/);
 });
 

@@ -4,8 +4,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { BUILDS, browserRevisions, buildStarts, checkBuilds, chromiumProblems, defaultChromiumProbe, INSTALL_BROWSERS, INSTALL_DEPS, lacksLibraries, missingLibraries, PLAYWRIGHT_CLI, PLAYWRIGHT_CORE, type BuildReport } from "./chromium.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { BUILDS, browserRevisions, isBuildStarting, checkBuilds, chromiumProblems, defaultChromiumProbe, INSTALL_BROWSERS, INSTALL_DEPS, hasMissingLibraries, missingLibraries, PLAYWRIGHT_CLI, PLAYWRIGHT_CORE } from "./chromium.ts";
+import type { BuildReport } from "./chromium.types.ts";
 
 const BROWSERS_JSON = JSON.stringify({ browsers: [
   { name: "chromium", revision: "1243", installByDefault: true },
@@ -32,15 +33,15 @@ test("the libraries ldd says are missing are named, and the libraries it finds a
 });
 
 test("a build starts when its binary is here and it lacks no library", () => {
-  assert.equal(buildStarts(READY[0]), true);
-  assert.equal(buildStarts({ build: "chromium", binary: null, missing: [] }), false, "no binary");
-  assert.equal(buildStarts({ build: "chromium", binary: "/b", missing: ["libcups.so.2"] }), false, "a missing library");
+  assert.equal(isBuildStarting(READY[0]), true);
+  assert.equal(isBuildStarting({ build: "chromium", binary: null, missing: [] }), false, "no binary");
+  assert.equal(isBuildStarting({ build: "chromium", binary: "/b", missing: ["libcups.so.2"] }), false, "a missing library");
 });
 
 test("the machine is short of libraries only when a build names one", () => {
-  assert.equal(lacksLibraries({ builds: READY, unchecked: null }), false);
-  assert.equal(lacksLibraries({ builds: [READY[0], { build: "chromium-headless-shell", binary: "/s", missing: ["libasound.so.2"] }], unchecked: null }), true);
-  assert.equal(lacksLibraries({ builds: [{ build: "chromium", binary: null, missing: [] }], unchecked: null }), false, "a missing binary is not a library");
+  assert.equal(hasMissingLibraries({ builds: READY, unchecked: null }), false);
+  assert.equal(hasMissingLibraries({ builds: [READY[0], { build: "chromium-headless-shell", binary: "/s", missing: ["libasound.so.2"] }], unchecked: null }), true);
+  assert.equal(hasMissingLibraries({ builds: [{ build: "chromium", binary: null, missing: [] }], unchecked: null }), false, "a missing binary is not a library");
 });
 
 test("the problems name each build, and the command that fixes it: the browser install for a missing binary, the library install for a missing library", () => {
@@ -67,7 +68,7 @@ test("a library check that cannot run is unchecked, never a pass: ldd missing on
   });
   assert.deepEqual(noLdd.builds, []);
   assert.match(noLdd.unchecked ?? "", /the check could not finish: spawnSync ldd ENOENT/);
-  assert.equal(lacksLibraries(noLdd), false);
+  assert.equal(hasMissingLibraries(noLdd), false);
   assert.match(chromiumProblems(noLdd)[0], /cannot be checked/, "doctor fails the check rather than passing it");
   const damaged = checkBuilds({ binary: () => "/b", ldd: () => "", browsersJson: () => "{ not json" });
   assert.match(damaged.unchecked ?? "", /could not finish/);
@@ -96,7 +97,7 @@ test("without playwright-core in the checkout, nothing is probed and the report 
 });
 
 test("the default probe finds each build's binary in Playwright's folder for the revision, and none for a revision that is not there", () => {
-  const root = tmpDir("chromium-probe-");
+  const root = temporaryDirectory("chromium-probe-");
   mkdirSync(join(root, "chromium-1243", "chrome-linux64"), { recursive: true });
   writeFileSync(join(root, "chromium-1243", "chrome-linux64", "chrome"), "");
   mkdirSync(join(root, "chromium_headless_shell-1243", "chrome-headless-shell-linux64"), { recursive: true });
@@ -112,7 +113,7 @@ test("the Playwright CLI the commands run is the one in this checkout's dependen
 });
 
 test("the default probe finds a build under XDG_CACHE_HOME, where Playwright keeps it on Linux", () => {
-  const cache = tmpDir("chromium-probe-xdg-");
+  const cache = temporaryDirectory("chromium-probe-xdg-");
   mkdirSync(join(cache, "ms-playwright", "chromium-1243", "chrome-linux"), { recursive: true });
   writeFileSync(join(cache, "ms-playwright", "chromium-1243", "chrome-linux", "chrome"), "");
   const probe = defaultChromiumProbe({ XDG_CACHE_HOME: cache }, "/home/me", "linux");

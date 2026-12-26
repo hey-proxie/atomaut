@@ -4,4 +4,4 @@
  */
 import { offlineFetch } from "./offline-fetch.ts";
 
-globalThis.fetch = offlineFetch(globalThis.fetch);
+Object.assign(globalThis, { fetch: offlineFetch(globalThis.fetch) });

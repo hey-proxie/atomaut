@@ -7,21 +7,24 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { boardLogOf } from "../board-log/board-log-capture.ts";
 import { waitNote } from "../board-view/pull-status-and-notes.ts";
-import { newPoolContext, type PoolContext } from "../pool/pool-context.ts";
+import { newPoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { restartLostRereview } from "../pool-reviewers/pool-review-by-hand.ts";
 import { reviewerWordOn, startGreenReviewers } from "../pool-reviewers/pool-reviewers.ts";
 import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
-import { loadReviewerGate, type Look, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath } from "../reviewer-port/reviewer-port.ts";
+import { loadReviewerGate, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath } from "../reviewer-port/reviewer-port.ts";
+import type { Look } from "../reviewer-port/reviewer-memory-file.types.ts";
 import { nextStarts } from "../queue-store/queue.ts";
 import { idleFillOf } from "../server.ts";
 import { runUnitName } from "../run-scope/scope.ts";
-import type { HostView } from "./admission.ts";
+import type { HostView } from "./admission.types.ts";
 import { saidWhyIdle } from "../pool-start/start-holds.ts";
 import { IdleReason } from "../background-work/idle-reason.ts";
 import { waitFor, waitKept } from "./pool-fit.ts";
 import { FLOOR, GB, hostSample } from "./samples.test.support.ts";
 import { programStandIns } from "../pool/program-stand-ins.test.support.ts";
+import type { HostOptions, ReviewerOptions } from "./pool-fit.types.ts";
 
 /** A lease that takes nothing, so the host is not one with nothing under way, which always starts one. */
 const HELD_LEASE = { id: "l", unit: null, name: "shell", jobs: 0, memoryBytes: 0, pid: 1, at: 0, baselineBytes: 0 };
@@ -31,12 +34,12 @@ function watched(keys: readonly string[], free: number) {
   const made = poolFixture({ keys });
   const host = { view: hostWith(free) };
   const pool = made.restart({ hostView: () => host.view });
-  const opened = (): number => made.herdr.calls.filter((args) => args.includes("create")).length;
+  const opened = (): number => made.herdr.calls.filter((arguments_) => arguments_.includes("create")).length;
   return { ...made, pool, host, opened };
 }
 
 /** The host the pool is given: `free` GB available as of `at`, in `state`. */
-function hostWith(free: number, { at = 0, state = "calm" }: Readonly<{ at?: number; state?: "calm" | "pressure" }> = {}): HostView {
+function hostWith(free: number, { at = 0, state = "calm" }: Readonly<HostOptions> = {}): HostView {
   return { sample: hostSample({ at, availableBytes: free * GB + FLOOR }), state: { state, why: state === "calm" ? "nothing stalls" : "memory some 30.0%", quiet: 0 }, ledger: [HELD_LEASE], peaks: {} };
 }
 
@@ -48,7 +51,7 @@ test("HEY-143: a run that does not fit waits with its reason, and the pool says 
   assert.equal(run.entry("NBF-1").phase, "queued");
   const reason = "waits for memory: needs about 4.0 GB (assumed: no worker run of its kind has been measured), 0.0 GB free; 2 cores and 2.0 GB kept for short work";
   assert.deepEqual(run.entry("NBF-1").fitWait, { wait: reason, brief: "needs 4.0 GB", on: "memory" });
-  assert.match(waitNote(run.entry("NBF-1"), run.store.get().entries) ?? "", new RegExp(reason.replace(/[()]/g, "\\$&")));
+  assert.match(waitNote(run.entry("NBF-1"), run.store.get().entries) ?? "", new RegExp(reason.replaceAll(/[()]/g, String.raw`\$&`)));
   assert.equal(run.pool.figures().runs.holding, "1 queued that the host cannot take now: NBF-1 (needs 4.0 GB)");
   assert.deepEqual(run.pool.heldForFit(), [{ run: "NBF-1", wait: reason, brief: "needs 4.0 GB", on: "memory" }]);
 });
@@ -93,7 +96,7 @@ test("HEY-143: what the guard says to a run is typed into it only while it runs"
   await run.pool.tick();
   run.status.set("t-NBF-1", "working");
   const unit = runUnitName("NBF-1");
-  const typed = (): number => run.herdr.calls.filter((args) => args.includes("prompt") && args.at(-1) === "thawed").length;
+  const typed = (): number => run.herdr.calls.filter((arguments_) => arguments_.includes("prompt") && arguments_.at(-1) === "thawed").length;
   await run.pool.tellRun(unit, "thawed");
   assert.equal(typed(), 1);
   assert.equal(run.pool.phaseOfRun(unit), "running");
@@ -105,17 +108,19 @@ test("HEY-143: what the guard says to a run is typed into it only while it runs"
 
 const REPO = "a11ign/nbl-ui-netbox";
 
+const peakOfGb = (gb: number) => [{ memoryBytes: gb * GB, cores: 1, at: 0 }];
+
 /** How many reviewers are started for a lost re-review, its look keeping `rereview` or nothing: with no room, on the pass after room is made, and on the one after that. */
 async function reviewersOfALostRereview(rereview: NonNullable<Look["rereview"]> | undefined): Promise<number[]> {
   const run = await reviewable(0.5);
-  const ctx = run.context();
+  const context = run.context();
   run.codeHost.pullAt(run.url)!.reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: "h1", at: 1000 }];
-  if (rereview !== undefined) ctx.reviewerMemory.looks.set(`${run.url}@h1`, { at: 2000, body: "", rereview });
-  await restartLostRereview(ctx, run.url);
+  if (rereview !== undefined) context.reviewerMemory.looks.set(`${run.url}@h1`, { at: 2000, body: "", rereview });
+  await restartLostRereview(context, run.url);
   const counts = [run.reviewer.started.length];
   run.host.view = hostWith(8, { at: 200 });
   for (let pass = 0; pass < 2; pass += 1) {
-    await startGreenReviewers(ctx);
+    await startGreenReviewers(context);
     counts.push(run.reviewer.started.length);
   }
   return counts;
@@ -136,10 +141,10 @@ async function reviewable(free: number) {
   const pool = made.restart({ codeHost, reviewer, hostView: () => host.view });
   const memory = () => readReviewerMemory(reviewerMemoryPath(made.settings.stateDir)).memory;
   const context = (): PoolContext => {
-    const ctx = newPoolContext(made.store, { settings: made.settings, source: { assigned: async () => [], read: async () => { throw new Error("unused"); }, download: async () => [] }, codeHost,
+    const context_ = newPoolContext(made.store, { settings: made.settings, source: { assigned: async () => [], read: async () => { throw new Error("unused"); }, download: async () => [] }, codeHost,
       ...programStandIns(), hook: { node: "n", bin: "b" }, reviewer, herdr: made.herdr.run, now: () => 100_000, hostView: () => host.view });
-    ctx.reviewerStarted.add(`${url}@h1`);
-    return ctx;
+    context_.reviewerStarted.add(`${url}@h1`);
+    return context_;
   };
   return { ...made, pool, codeHost, reviewer, url, host, memory, context };
 }
@@ -168,7 +173,7 @@ test("HEY-207: a head that waits for room is not about to be briefed, so the tra
 test("HEY-143: a run that does not fit takes no slot, so one behind it that fits starts in its place", () => {
   const made = poolFixture({ keys: ["NBF-1", "NBF-2", "NBF-3"], max: 1 });
   const asked: string[] = [];
-  const starts = nextStarts(made.store.get(), { load: 1, cores: 14, now: undefined, fits: (entry) => asked.push(entry.ticket.key) > 1 });
+  const starts = nextStarts(made.store.get(), { load: 1, cores: 14, now: undefined, fits: (entry) => { asked.push(entry.ticket.key); return asked.length > 1; } });
   assert.deepEqual(starts.map(({ ticket }) => ticket.key), ["NBF-2"]);
   assert.deepEqual(asked, ["NBF-1", "NBF-2"], "and a run with no slot left is not asked about");
 });
@@ -199,42 +204,42 @@ test("HEY-143: a re-review that replaces a lost reviewer waits to fit, and is st
 
 test("HEY-143: an owed re-review whose start is refused is not tried on every pass after", async () => {
   const run = await reviewable(0.5);
-  const ctx = run.context();
+  const context = run.context();
   run.codeHost.pullAt(run.url)!.reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: "h1", at: 1000 }];
-  await restartLostRereview(ctx, run.url);
+  await restartLostRereview(context, run.url);
   run.reviewer.refuseWith("claimed by another instance");
   run.host.view = hostWith(8, { at: 200 });
-  await startGreenReviewers(ctx);
+  await startGreenReviewers(context);
   run.reviewer.refuseWith(null);
-  await startGreenReviewers(ctx);
-  assert.deepEqual([run.reviewer.started.length, ctx.fit.owed.size], [0, 0]);
+  await startGreenReviewers(context);
+  assert.deepEqual([run.reviewer.started.length, context.fit.owed.size], [0, 0]);
 });
 
 test("HEY-143: a live reviewer whose scope no sample shows yet is something under way, so a run past what is free waits", async () => {
   const run = await reviewable(8);
-  const ctx = run.context();
-  ctx.reviewerStarted.clear();
-  await startGreenReviewers(ctx);
+  const context = run.context();
+  context.reviewerStarted.clear();
+  await startGreenReviewers(context);
   assert.equal(run.reviewer.started.length, 1);
   run.host.view = { ...hostWith(0.5, { at: 200_000 }), ledger: [] };
-  assert.match(waitFor(ctx, "NBF-9", { role: "worker", keys: ["run:worker:a/"] })?.wait ?? "", /^waits for memory/);
+  assert.match(waitFor(context, "NBF-9", { role: "worker", keys: ["run:worker:a/"] })?.wait ?? "", /^waits for memory/);
 });
 
 /**
  * The wait of a worker past what is free, on an idle host with a reviewer live for a head whose reviews are in `state` (none yet with no `state`), `rereviewed` when a re-review of it was asked. The reviewer is still at
  * work by its pane, so it is not closed.
  */
-async function workerWaitBesideALiveReviewer({ state, rereviewed = false }: Readonly<{ state?: "APPROVED" | "CHANGES_REQUESTED" | "DISMISSED"; rereviewed?: boolean }>): Promise<string | null> {
+async function workerWaitBesideALiveReviewer({ state, rereviewed = false }: Readonly<ReviewerOptions>): Promise<string | null> {
   const run = await reviewable(8);
-  const ctx = run.context();
-  ctx.reviewerStarted.clear();
-  await startGreenReviewers(ctx);
+  const context = run.context();
+  context.reviewerStarted.clear();
+  await startGreenReviewers(context);
   if (state !== undefined) run.codeHost.pullAt(run.url)!.reviews = [{ author: REVIEWER_LOGIN, state, commit: "h1", at: 1000 }];
-  if (rereviewed) ctx.reviewerRereviewed.add(`${run.url}@h1`);
-  await reviewerWordOn(ctx, run.entry("NBF-1"), [run.url]);
+  if (rereviewed) context.reviewerRereviewed.add(`${run.url}@h1`);
+  await reviewerWordOn(context, run.entry("NBF-1"), [run.url]);
   assert.equal(await run.reviewer.live({ pr: run.url, head: "h1" }), true);
   run.host.view = { ...hostWith(0.5, { at: 200_000 }), ledger: [] };
-  return waitFor(ctx, "NBF-9", { role: "worker", keys: ["run:worker:a/"] })?.wait ?? null;
+  return waitFor(context, "NBF-9", { role: "worker", keys: ["run:worker:a/"] })?.wait ?? null;
 }
 
 test("HEY-290: a live reviewer whose verdict is posted on the head has finished, so an idle host starts a run past what is free", async () => {
@@ -247,29 +252,28 @@ test("HEY-290: a live reviewer with no verdict yet, or with a re-review under wa
 
 test("HEY-143: the wait of a replacement reviewer outlasts the look that found no room for it", async () => {
   const run = await reviewable(0.5);
-  const ctx = run.context();
-  ctx.reviewerReposts.set(`${run.url}@h1`, { attempts: 3, retryAt: 0, reason: "no verdict file" });
-  await reviewerWordOn(ctx, run.entry("NBF-1"), [run.url]);
+  const context = run.context();
+  context.reviewerReposts.set(`${run.url}@h1`, { attempts: 3, retryAt: 0, reason: "no verdict file" });
+  await reviewerWordOn(context, run.entry("NBF-1"), [run.url]);
   assert.deepEqual(run.reviewer.started, []);
-  assert.deepEqual([...ctx.fit.waits.keys()], ["a review of a11ign/nbl-ui-netbox #1"]);
+  assert.deepEqual(context.fit.waits.keys().toArray(), ["a review of a11ign/nbl-ui-netbox #1"]);
 });
 
 test("HEY-156: a reviewer is not held behind a greedy reading, and a worker is", async () => {
   const run = await reviewable(24);
   const reading = { id: "l", unit: "agent-org-run-HEY_140", name: "dev-loop", jobs: 16, memoryBytes: 12 * GB, pid: 2, at: 0, baselineBytes: 0 };
   run.host.view = { sample: hostSample({ load: 3 }), state: { state: "calm", why: "nothing stalls", quiet: 0 }, ledger: [reading], peaks: {} };
-  const ctx = run.context();
-  assert.equal(waitKept(ctx, "a review", { role: "reviewer", keys: ["run:reviewer:a"] }), null);
-  assert.equal(ctx.fit.waits.has("a review"), false);
-  assert.match(waitKept(ctx, "a worker", { role: "worker", keys: ["run:worker:a"] })?.wait ?? "", /^waits for CPU: needs 1 core/);
+  const context = run.context();
+  assert.equal(waitKept(context, "a review", { role: "reviewer", keys: ["run:reviewer:a"] }), null);
+  assert.equal(context.fit.waits.has("a review"), false);
+  assert.match(waitKept(context, "a worker", { role: "worker", keys: ["run:worker:a"] })?.wait ?? "", /^waits for CPU: needs 1 core/);
 });
 
 test("HEY-172: admission asks the key of the repository the board placed a run in, not the heavy readings of the unknown kind", async () => {
   const made = poolFixture({ keys: ["A11-673"], clones: { control: "/repos/control" } });
   const queue = made.store.get();
   made.store.set({ ...queue, entries: queue.entries.map((entry) => ({ ...entry, plannedRepo: "control", projectRepo: null, ticket: { ...entry.ticket, projectSummary: "", labels: [{ name: "Ticket mode" }] } as unknown as Entry["ticket"] })) });
-  const peak = (gb: number) => [{ memoryBytes: gb * GB, cores: 1, at: 0 }];
-  const peaks = { "run:worker:unknown/Ticket mode": peak(16.7), "run:worker:control/Ticket mode": peak(0.4) };
+  const peaks = { "run:worker:unknown/Ticket mode": peakOfGb(16.7), "run:worker:control/Ticket mode": peakOfGb(0.4) };
   const pool = made.restart({ hostView: () => ({ ...hostWith(4), peaks }) });
   await pool.tick();
   assert.equal(made.entry("A11-673").phase, "running");
@@ -277,8 +281,8 @@ test("HEY-172: admission asks the key of the repository the board placed a run i
 });
 
 test("HEY-364: a preflight that does not pass states no level, since it is a fault of the host and not the board working as meant", async () => {
-  const ctx = { idleSaid: new IdleReason() } as unknown as PoolContext;
-  const log = await boardLogOf(async () => saidWhyIdle(ctx, "the host's preflight disk does not pass (full), so no ticket run starts"));
+  const context = { idleSaid: new IdleReason() } as unknown as PoolContext;
+  const log = await boardLogOf(async () => saidWhyIdle(context, "the host's preflight disk does not pass (full), so no ticket run starts"));
   assert.match(log.join(""), /so no ticket run starts$/m);
   assert.doesNotMatch(log.join(""), /level=/);
 });

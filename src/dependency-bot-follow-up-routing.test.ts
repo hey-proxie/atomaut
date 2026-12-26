@@ -4,9 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { testEach } from "./lib/test-each.ts";
 import { decide } from "./work-gate/tick/tick-decisions-and-flags.ts";
-
-type Order = { session: string; cause: string; subject?: string; causeKey: string; };
-type Pr = Record<string, unknown>;
+import type { Order, Pr } from "./dependency-bot-follow-up-routing.types.ts";
 
 const NOW = Date.parse("2026-10-13T09:00:00Z");
 const HEAD = "ab698778cafe0000";

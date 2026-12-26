@@ -1,9 +1,11 @@
 /**
  * The refusals that stop a create or an edit before anything is sent when the tree, its branch, the draft, the review-only lane or the owner does not match the pull request.
  */
-import { messageOf, flagAfter } from "./invocation-args.ts";
+import { messageOf, flagAfter } from "./invocation-arguments.ts";
 import { defaultPrHead, defaultGit, defaultLogin, localDiffReading } from "./git-and-row-reads.ts";
 import { repositoryOfEntry, rowBodyOrWhy, remoteSlugOf } from "./region-and-claim-checks.ts";
+import type { CommandRead } from "./index.types.ts";
+import type { AuthorshipDependencies, BranchHeadReader, CommitOrWhy, DeclaredRepositoryReads, EditTreeDependencies, EntryRepositoryReads, HeadTreeDependencies, LoginOrWhy, LoginReader, NullableCommandRead, OtherRepositoryDependencies, OtherRepositoryHead, PrHead, PrHeadReader, RegionRepositoryReads, RowRepositoryReads } from "./tree-and-author-refusals.types.ts";
 import type { ClosesReference } from "../acceptance-commands/command-classes-and-declarations.ts";
 import { closesReferences, extractClosesDeclaration } from "../acceptance-commands/acceptance-report-and-closure.ts";
 import { declaredRegionFiles } from "../specs/region-paths.ts";
@@ -19,22 +21,11 @@ import { laneAuthorshipRefusal, loadLanes, reviewOnlyPathsIn } from "../ownershi
  * @param branch the branch the tree is on, or null when git could not read it
  */
 const treeWhere = (branch: string | null) => (branch === null ? "a checkout git could not read"
-  : branch === "HEAD" ? "a detached HEAD" : `\`${branch}\``);
+  : (branch === "HEAD" ? "a detached HEAD" : `\`${branch}\``));
 
 const EDIT_NOTHING_RAN = "Nothing ran and nothing was sent (#1446).";
 const HEAD_NOTHING_RAN = "Nothing ran and nothing was sent (#1344).";
 const OTHER_REPO_NOTHING_RAN = "Nothing ran and nothing was sent (agent-org#753).";
-
-type EditTreeDeps = { git?: (args: string[]) => string; prHead?: (repo: string, number: string) => { ref: string; oid: string; } | null; };
-
-type AuthorshipDeps = { git?: (args: string[]) => string; login?: () => string; lanes?: { lanes: import("../ownership/lane-ownership.ts").Lane[]; } | null; };
-
-type OtherRepositoryDeps = {
-  mode: string; rest: string[]; body: string; git?: (args: string[]) => string; rowBody?: (number: number, repo?: string) => string;
-  rootFiles?: Set<string>; code?: readonly { key: string; repo: string; }[]; branchHead?: (repo: string, branch: string) => string | null;
-};
-
-type HeadTreeDeps = { git?: (args: string[]) => string; crossRepo?: string | null; branchHead?: (repo: string, branch: string) => string | null; };
 
 /**
  * a11ign#5036: A DRAFT IS OPENED ONLY WITH A REASON, IN THE BODY. An approved draft is a wait with no purpose: `auto-arm.yml` ignored drafts,
@@ -49,8 +40,7 @@ type HeadTreeDeps = { git?: (args: string[]) => string; crossRepo?: string | nul
  * @param body the pull request body
  */
 export function draftRefusal(mode: string, rest: string[], body: string): string | null {
-  if (mode !== "create" || !rest.includes("--draft")) return null;
-  if (/^Draft-because:[ \t]*\S/m.test(body)) return null;
+  if (mode !== "create" || !rest.includes("--draft") || /^Draft-because:[ \t]*\S/m.test(body)) return null;
   return "pr-open: REFUSED -- `--draft` without a reason. An approved draft is a wait with no purpose, and the reviewer and the merge queue are "
     + "the gate, so open it READY (drop `--draft`). If it genuinely must not be reviewed yet, add a line to the body: "
     + "`Draft-because: <reason>`, for example `Draft-because: work in progress, do not review`. Nothing was sent (a11ign#5036).";
@@ -71,24 +61,24 @@ export function draftRefusal(mode: string, rest: string[], body: string): string
  *
  * @param mode the string
  * @param rest `<pr-number> <gh pr edit args...>`
- * @param [deps]
- * @param deps.git the function
- * @param deps.prHead `edit` names only a PR, so its head is READ, from GitHub, through the injected `prHead`.
+ * @param [dependencies]
+ * @param dependencies.git the function
+ * @param dependencies.prHead `edit` names only a PR, so its head is READ, from GitHub, through the injected `prHead`.
  * @returns the refusal, or null when the tree under test is PR N's head
  */
-export function editTreeRefusal(mode: string, rest: string[], { git = defaultGit, prHead = defaultPrHead }: EditTreeDeps = {}): string | null {
+export function editTreeRefusal(mode: string, rest: string[], { git = defaultGit, prHead = defaultPrHead }: EditTreeDependencies = {}): string | null {
   if (mode !== "edit") return null;
   const selector = rest[0] ?? "";
   if (!/^\d+$/.test(selector)) return `pr-open: REFUSED -- \`edit\` takes the PR NUMBER first (got \`${selector}\`), so it can read that PR's `
     + `head and check this tree is it. ${EDIT_NOTHING_RAN}`;
-  const repo = flagAfter(rest, "--repo") ?? REPO;
-  const head = readPrHead(prHead, repo, selector);
-  if (head === null) return `pr-open: REFUSED -- could not read PR #${selector}'s head from ${repo}, so this tree cannot be checked `
+  const repository = flagAfter(rest, "--repo") ?? REPO;
+  const head = readPrHead(prHead, repository, selector);
+  if (head === null) return `pr-open: REFUSED -- could not read PR #${selector}'s head from ${repository}, so this tree cannot be checked `
     + `against the head its Acceptance would test. ${EDIT_NOTHING_RAN}`;
   return treeMatchesEditHead(head, selector, git);
 }
 
-function treeMatchesEditHead(head: { ref: string; oid: string; }, selector: string, git: (args: string[]) => string): string | null {
+function treeMatchesEditHead(head: PrHead, selector: string, git: CommandRead): string | null {
   const branch = readOrNull(git, ["rev-parse", "--abbrev-ref", "HEAD"]);
   const local = readOrNull(git, ["rev-parse", "HEAD"]);
   if (branch === head.ref && local === head.oid) return null;
@@ -97,9 +87,9 @@ function treeMatchesEditHead(head: { ref: string; oid: string; }, selector: stri
     + `head it never tested. Run pr-open from a worktree on \`${head.ref}\` at that commit. ${EDIT_NOTHING_RAN}`;
 }
 
-function readOrNull(git: (args: string[]) => string, args: string[]): string | null {
+function readOrNull(git: CommandRead, arguments_: string[]): string | null {
   try {
-    return git(args) || null;
+    return git(arguments_) || null;
   } catch {
     return null;
   }
@@ -109,12 +99,12 @@ function readOrNull(git: (args: string[]) => string, args: string[]): string | n
  * PR N's head through `prHead`, or null when the read throws or answers without both a ref and a commit -- a
  * failed read is never a head this tree could match.
  * @param prHead reads a pull request's head
- * @param repo the repository the pull request is in
+ * @param repository the repository the pull request is in
  * @param number the pull request's number
  */
-function readPrHead(prHead: (repo: string, number: string) => { ref: string; oid: string; } | null, repo: string, number: string): { ref: string; oid: string; } | null {
+function readPrHead(prHead: PrHeadReader, repository: string, number: string): PrHead | null {
   try {
-    const head = prHead(repo, number);
+    const head = prHead(repository, number);
     return head && head.ref && head.oid ? head : null;
   } catch {
     return null;
@@ -132,12 +122,12 @@ function readPrHead(prHead: (repo: string, number: string) => { ref: string; oid
  *
  * @param mode the operation, `create` or `edit`
  * @param rest the args handed to `gh pr <mode>`
- * @param deps the git reader, the login reader and the lanes
- * @param deps.git runs one git command
- * @param deps.login reads the login the pull request is opened as
- * @param deps.lanes the review-only lanes, or null when they cannot be read
+ * @param dependencies the git reader, the login reader and the lanes
+ * @param dependencies.git runs one git command
+ * @param dependencies.login reads the login the pull request is opened as
+ * @param dependencies.lanes the review-only lanes, or null when they cannot be read
  */
-export function authorshipRefusal(mode: string, rest: string[], { git = defaultGit, login = defaultLogin, lanes = loadLanes() }: AuthorshipDeps = {}): string | null {
+export function authorshipRefusal(mode: string, rest: string[], { git = defaultGit, login = defaultLogin, lanes = loadLanes() }: AuthorshipDependencies = {}): string | null {
   if (mode !== "create") return null;
   const diff = localDiffReading(rest, git);
   if (!diff.ok) return `pr-open: REFUSED -- could not read the diff to check lane authorship (#3254): ${diff.why}. Nothing was sent.`;
@@ -148,11 +138,11 @@ export function authorshipRefusal(mode: string, rest: string[], { git = defaultG
   return refusal === null ? null : `pr-open: REFUSED -- ${refusal} Nothing was sent.`;
 }
 
-function loginOrWhy(login: () => string): { login: string; } | { why: string; } {
+function loginOrWhy(login: LoginReader): LoginOrWhy {
   try {
     return { login: login() };
   } catch (error) {
-    return { why: messageOf(error).split("\n")[0] };
+    return { why: messageOf(error).split("\n", 1)[0] };
   }
 }
 
@@ -163,17 +153,17 @@ function loginOrWhy(login: () => string): { login: string; } | { why: string; } 
  * this tree's `origin` is; `Closes: none`, a row that cannot be read or has no Region, and Regions spread over several repositories name none,
  * and the tree's own `origin/<head>` is read as ever. OFF when no `branchHead` is wired, which is every direct caller of `main` (the entry block wires it).
  * An origin that cannot be read proves nothing about the tree, so the target repository is asked about the branch.
- * @param deps the operation, the args and the row body the repository is worked out from, and the readers it asks
- * @param deps.mode the operation, `create` or `edit`
- * @param deps.rest the args handed to `gh pr <mode>`
- * @param deps.body the row body whose Regions name the repository
- * @param deps.git runs one git command
- * @param deps.rowBody reads a row's body from GitHub
- * @param deps.rootFiles the repository's root files, when a test injects them
- * @param deps.code the project's code repositories
- * @param deps.branchHead reads a branch's commit in a repository
+ * @param dependencies the operation, the args and the row body the repository is worked out from, and the readers it asks
+ * @param dependencies.mode the operation, `create` or `edit`
+ * @param dependencies.rest the args handed to `gh pr <mode>`
+ * @param dependencies.body the row body whose Regions name the repository
+ * @param dependencies.git runs one git command
+ * @param dependencies.rowBody reads a row's body from GitHub
+ * @param dependencies.rootFiles the repository's root files, when a test injects them
+ * @param dependencies.code the project's code repositories
+ * @param dependencies.branchHead reads a branch's commit in a repository
  */
-export function otherRepositoryOf({ mode, rest, body, git = defaultGit, rowBody, rootFiles, code, branchHead }: OtherRepositoryDeps): string | null {
+export function otherRepositoryOf({ mode, rest, body, git = defaultGit, rowBody, rootFiles, code, branchHead }: OtherRepositoryDependencies): string | null {
   if (mode !== "create" || !branchHead || flagAfter(rest, "--head") === null) return null;
   const target = flagAfter(rest, "--repo") ?? (rowBody ? regionRepository(body, { rowBody, rootFiles, code }) : null);
   if (target === null) return null;
@@ -185,14 +175,12 @@ export function otherRepositoryOf({ mode, rest, body, git = defaultGit, rowBody,
  * agent-org#753: the ONE repository the Regions of the rows a body closes are written against, or null. Pure over `rowBody`.
  * An unread row is refused by `regionStep`, in its own words, not here.
  * @param body the pull request body
- * @param deps the reader of a row's body and the project's code repositories
- * @param deps.rowBody reads a row's body from GitHub
- * @param deps.rootFiles the repository's root files, when a test injects them
- * @param deps.code the project's code repositories
+ * @param dependencies the reader of a row's body and the project's code repositories
+ * @param dependencies.rowBody reads a row's body from GitHub
+ * @param dependencies.rootFiles the repository's root files, when a test injects them
+ * @param dependencies.code the project's code repositories
  */
-function regionRepository(body: string, { rowBody, rootFiles, code = homeProjectDeclaration().code }: {
-        rowBody: (number: number, repo?: string) => string; rootFiles?: Set<string>; code?: readonly { key: string; repo: string; }[];
-    }): string | null {
+function regionRepository(body: string, { rowBody, rootFiles, code = homeProjectDeclaration().code }: RegionRepositoryReads): string | null {
   const closes = extractClosesDeclaration(body);
   if (closes.kind !== "closes") return null;
   const repositories = new Set<string>();
@@ -202,20 +190,18 @@ function regionRepository(body: string, { rowBody, rootFiles, code = homeProject
   return repositories.size === 1 ? [...repositories][0] : null;
 }
 
-function addRowRepositories(reference: ClosesReference, { rowBody, rootFiles, code }: {
-        rowBody: (number: number, repo?: string) => string; rootFiles?: Set<string>; code: readonly { key: string; repo: string; }[];
-    }, repositories: Set<string>): boolean {
+function addRowRepositories(reference: ClosesReference, { rowBody, rootFiles, code }: RowRepositoryReads, repositories: Set<string>): boolean {
   const read = rowBodyOrWhy(reference, rowBody);
   if ("why" in read) return false;
   const declared = declaredRegionFiles(read.text, rootFiles ? { rootFiles } : undefined);
   if (declared === null) return false;
   const repos = repositoriesOfDeclared({ declared, text: read.text, code });
   if (repos === null) return false;
-  repos.forEach((repo) => repositories.add(repo));
+  for (const repository of repos) repositories.add(repository);
   return true;
 }
 
-function repositoriesOfDeclared({ declared, text, code }: { declared: string[]; text: string; code: readonly { key: string; repo: string; }[]; }): string[] | null {
+function repositoriesOfDeclared({ declared, text, code }: DeclaredRepositoryReads): string[] | null {
   const repositories: string[] = [];
   for (const entry of declared) {
     if (!addRepositoryOf({ entry, text, code }, repositories)) return null;
@@ -223,10 +209,10 @@ function repositoriesOfDeclared({ declared, text, code }: { declared: string[]; 
   return repositories;
 }
 
-function addRepositoryOf({ entry, text, code }: { entry: string; text: string; code: readonly { key: string; repo: string; }[]; }, repositories: string[]): boolean {
-  const repo = repositoryOfEntry(entry, text, code);
-  if (repo === undefined) return false;
-  repositories.push(repo);
+function addRepositoryOf({ entry, text, code }: EntryRepositoryReads, repositories: string[]): boolean {
+  const repository = repositoryOfEntry(entry, text, code);
+  if (repository === undefined) return false;
+  repositories.push(repository);
   return true;
 }
 
@@ -250,25 +236,25 @@ function addRepositoryOf({ entry, text, code }: { entry: string; text: string; c
  * When the pull request opens in another repository, that repository's branch is read, since this tree's `origin/<head>` says nothing about it.
  * @param mode the string
  * @param rest the args handed to `gh pr <mode>`
- * @param [deps]
- * @param deps.git Pure over an injected `git`, and it refuses rather than guesses: a checkout on another branch, a detached HEAD, an unreadable ref, or a tree whose HEAD is not `origin/B`'s commit (behind it, or ahead of it with commits GitHub does not have) each name both sides.
- * @param deps.crossRepo the string or literal
- * @param deps.branchHead the function
+ * @param [dependencies]
+ * @param dependencies.git Pure over an injected `git`, and it refuses rather than guesses: a checkout on another branch, a detached HEAD, an unreadable ref, or a tree whose HEAD is not `origin/B`'s commit (behind it, or ahead of it with commits GitHub does not have) each name both sides.
+ * @param dependencies.crossRepo the string or literal
+ * @param dependencies.branchHead the function
  * @returns the refusal, or null when the tree under test is the head being sent
  */
-export function headTreeRefusal(mode: string, rest: string[], { git = defaultGit, crossRepo = null, branchHead }: HeadTreeDeps = {}): string | null {
+export function headTreeRefusal(mode: string, rest: string[], { git = defaultGit, crossRepo: crossRepository = null, branchHead }: HeadTreeDependencies = {}): string | null {
   if (mode !== "create") return null;
   const head = flagAfter(rest, "--head");
   if (head === null) return null;
-  const read = (args: string[]) => readOrNull(git, args);
+  const read = (arguments_: string[]) => readOrNull(git, arguments_);
   const branch = read(["rev-parse", "--abbrev-ref", "HEAD"]);
   if (branch !== head) return wrongBranchRefusal(head, read, branch);
   const local = read(["rev-parse", "HEAD"]);
-  if (crossRepo !== null && branchHead) return otherRepositoryHeadRefusal({ head, repo: crossRepo, local, branchHead });
+  if (crossRepository !== null && branchHead) return otherRepositoryHeadRefusal({ head, repo: crossRepository, local, branchHead });
   return remoteMismatchRefusal(head, local, read(["rev-parse", `refs/remotes/origin/${head}`]));
 }
 
-function wrongBranchRefusal(head: string, read: (args: string[]) => string | null, branch: string | null): string {
+function wrongBranchRefusal(head: string, read: NullableCommandRead, branch: string | null): string {
   const where = whereTreeStands(read, branch);
   return `pr-open: REFUSED -- --head \`${head}\` but this working tree is on ${where}. The Acceptance runs in `
     + `this tree, so it would report a pass for a branch it never tested. Run pr-open from a worktree on `
@@ -288,10 +274,10 @@ function remoteMismatchRefusal(head: string, local: string | null, remote: strin
  * @param read the tree's reader, which answers null for a read that fails
  * @param branch the branch `rev-parse --abbrev-ref HEAD` read, or null when git could not read it
  */
-function whereTreeStands(read: (args: string[]) => string | null, branch: string | null): string {
+function whereTreeStands(read: NullableCommandRead, branch: string | null): string {
   return branch === null ? "a checkout git could not read"
-    : branch === "HEAD" ? `a detached HEAD at \`${read(["rev-parse", "--short", "HEAD"]) ?? "(unknown)"}\``
-      : `\`${branch}\``;
+    : (branch === "HEAD" ? `a detached HEAD at \`${read(["rev-parse", "--short", "HEAD"]) ?? "(unknown)"}\``
+      : `\`${branch}\``);
 }
 
 /**
@@ -299,13 +285,13 @@ function whereTreeStands(read: (args: string[]) => string | null, branch: string
  * for a row whose Region is another repository's (a11ign#4889: `atomaut:` paths, branch pushed to a11ign/agent-org) it is "unreadable --
  * push the branch first" whatever was pushed, so the row stalled with finished work. A branch the repository does not hold, one it holds at
  * another commit, and a read that fails each refuse and name the repository; none is read as a match. `null` is "this tree is that head".
- * @param deps the branch the pull request opens from, the repository it opens in, the commit the Acceptance runs on, and the branch reader
- * @param deps.head the branch the pull request opens from
- * @param deps.repo the repository the pull request opens in
- * @param deps.local the commit the Acceptance runs on
- * @param deps.branchHead the commit `repo` holds `branch` at, or null when it holds none
+ * @param dependencies the branch the pull request opens from, the repository it opens in, the commit the Acceptance runs on, and the branch reader
+ * @param dependencies.head the branch the pull request opens from
+ * @param dependencies.repo the repository the pull request opens in
+ * @param dependencies.local the commit the Acceptance runs on
+ * @param dependencies.branchHead the commit `repo` holds `branch` at, or null when it holds none
  */
-function otherRepositoryHeadRefusal({ head, repo, local, branchHead }: { head: string; repo: string; local: string | null; branchHead: (repo: string, branch: string) => string | null; }): string | null {
+function otherRepositoryHeadRefusal({ head, repo, local, branchHead }: OtherRepositoryHead): string | null {
   const held = heldBranchOrWhy(branchHead, repo, head);
   if ("why" in held) return `pr-open: REFUSED -- could not read branch \`${head}\` of ${repo} (${held.why}), where this pull request opens, so the tree under `
     + `test cannot be compared with its head. Retry once GitHub answers. ${OTHER_REPO_NOTHING_RAN}`;
@@ -316,11 +302,11 @@ function otherRepositoryHeadRefusal({ head, repo, local, branchHead }: { head: s
   return null;
 }
 
-function heldBranchOrWhy(branchHead: (repo: string, branch: string) => string | null, repo: string, head: string): { commit: string | null; } | { why: string; } {
+function heldBranchOrWhy(branchHead: BranchHeadReader, repository: string, head: string): CommitOrWhy {
   try {
-    return { commit: branchHead(repo, head) };
+    return { commit: branchHead(repository, head) };
   } catch (error) {
-    return { why: messageOf(error).split("\n")[0] };
+    return { why: messageOf(error).split("\n", 1)[0] };
   }
 }
 
@@ -334,8 +320,8 @@ function heldBranchOrWhy(branchHead: (repo: string, branch: string) => string | 
  * @param owner the session the tree names, or null
  */
 export function unstampableRefusal(mode: string, owner: string | null): string | null {
-  const notRefusable = mode !== "create" || (owner !== null && isOwnerSession(owner));
-  if (notRefusable) return null;
+  const isNotRefusable = mode !== "create" || (owner !== null && isOwnerSession(owner));
+  if (isNotRefusable) return null;
   const why = owner === null ? "no session could be named as its owner" : `\`${owner}\` is not a live session`;
   return `pr-open: REFUSED -- ${why}, so the pull request would carry no \`${SESSION_PREFIX}*\` label and every order about it would go to \`ceo\` `
     + "(#4386). Either stamp this worktree (`.a11y-owner`, which `row-claim claim` writes, or `atomaut session:claim` in the person's own interactive session) or put `Closes <owner/repo>#<n>` in the body, "

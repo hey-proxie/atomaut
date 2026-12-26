@@ -2,15 +2,17 @@
  * The census of the git spawns in the tool's own source and tests: which files can spawn git, what command each spawn names, and which files
  * scrub `GIT_*` from it or are exempted with a reason. The tests that hold it are in `git-spawn-classification.test.ts`.
  */
-import { toolSources, toolTests, type ToolFile } from "../tool-source.ts";
+import { toolSources, toolTests } from "../tool-source.ts";
+import type { ToolFile } from "../tool-source.types.ts";
+import type { CommandVerdict, SpawnCommand } from "./spawn-census.types.ts";
 
 /**
  * The two modules a git-shelling file may import to be classified SAFE, matched by the specifier's LAST SEGMENT rather than its full path: every
  * real call site imports one of these as `@hey-proxie/toolchain/lib/git-env` or `@hey-proxie/toolchain/lib/git-sandbox` (a11ign/agent-org#522; the tool held
- * its own copies at `./lib/git-env.ts` until then), and a spelling with the `.ts` is still one. (The product's third, `git-safe-env.mjs`, is
+ * its own copies at `./lib/git-environment.ts` until then), and a spelling with the `.ts` is still one. (The product's third, `git-safe-env.mjs`, is
  * worker-fleet's and never reaches this tool.)
  */
-const CANONICAL_HELPER_IMPORT = /\b(?:from\s+|import\s*\(\s*)["'][^"']*\/(?:git-env|git-sandbox)(?:\.ts)?["']/;
+const CANONICAL_HELPER_IMPORT = /\b(?:from\s+|import\s*\(\s*)["'][^"']*\/(?:git-env|git-environment|git-sandbox)(?:\.ts)?["']/;
 
 /**
  * Every `.ts`/`.mjs` file in the tool's `src/`: its source AND its tests, a test that spawns git being the original motive. The canonical
@@ -71,7 +73,7 @@ export const SPAWNS_GIT_THROUGH_EXPRESSION = /\b(?:execFileSync|execFile|execSyn
  * whose ONLY imports are `node:test`, `node:assert/strict` and the module under test. It cannot spawn
  * anything; it has no `node:child_process` import to spawn with.
  *
- * **The wrong remedy was available and would have looked like a fix**: adding `sandboxGitEnv` to a file
+ * **The wrong remedy was available and would have looked like a fix**: adding `sandboxGitEnvironment` to a file
  * that spawns no git. That satisfies the guard, ships a meaningless import, and teaches the next author
  * that the helper is a formality rather than a scrub -- which is how a real guard becomes a ritual. The
  * repository's own rule applies: a check must never demand a remedy for something it has not shown to be
@@ -91,19 +93,19 @@ export const GIT_IS_DATA_NOT_A_SPAWN: Record<string, string> = {
     + "`commandExists` seam -- the file imports node:test, node:assert/strict and the module under test, "
     + "and has no node:child_process import at all (the project's own #446, trunk red 2026-09-08T08:00:30Z)",
   "src/work-gate/causes/pr-reviews.ts":
-    '`readWorktreeStamps(run = defaultSpawn)` passes `"git"` to an INJECTED `run`; the default is `defaultSpawn` from `../reads.ts`, which spawns with `sandboxGitEnv()` '
+    '`readWorktreeStamps(run = defaultSpawn)` passes `"git"` to an INJECTED `run`; the default is `defaultSpawn` from `../reads.ts`, which spawns with `sandboxGitEnvironment()` '
     + "-- the file imports no node:child_process, so nothing here can spawn (a11ign#5152, split out of work-gate.ts together with the helper it was classified through)",
   "src/row-claim.ts":
-    '`git` is passed to an injected `run` whose default is `defaultRun` in `./row-claim/claim-runners-and-vocabulary.ts`, which spawns with `sandboxGitEnv()` '
+    '`git` is passed to an injected `run` whose default is `defaultRun` in `./row-claim/claim-runners-and-vocabulary.ts`, which spawns with `sandboxGitEnvironment()` '
     + "-- the file imports no node:child_process, so nothing here can spawn (split of row-claim.ts)",
   "src/row-claim/claim-worktree-creation.ts":
-    '`git` is passed to an injected `run` whose default is `defaultRun` in `./claim-runners-and-vocabulary.ts`, which spawns with `sandboxGitEnv()` '
+    '`git` is passed to an injected `run` whose default is `defaultRun` in `./claim-runners-and-vocabulary.ts`, which spawns with `sandboxGitEnvironment()` '
     + "-- the file imports no node:child_process, so nothing here can spawn (split of row-claim.ts)",
   "src/row-claim/claim-worktree-removal.ts":
-    '`git` is passed to an injected `run` whose default is `defaultRun` in `./claim-runners-and-vocabulary.ts`, which spawns with `sandboxGitEnv()` '
+    '`git` is passed to an injected `run` whose default is `defaultRun` in `./claim-runners-and-vocabulary.ts`, which spawns with `sandboxGitEnvironment()` '
     + "-- the file imports no node:child_process, so nothing here can spawn (split of row-claim.ts)",
   "src/row-claim/worktree-git-readings.ts":
-    '`git` is passed to an injected `run` whose default is `defaultRun` in `./claim-runners-and-vocabulary.ts`, which spawns with `sandboxGitEnv()` '
+    '`git` is passed to an injected `run` whose default is `defaultRun` in `./claim-runners-and-vocabulary.ts`, which spawns with `sandboxGitEnvironment()` '
     + "-- the file imports no node:child_process, so nothing here can spawn (split of row-claim.ts)",
   "src/wake-review-recheckout.test.ts":
     'its `git` is an injected fake seam (`checkout: { git, exists, link, root, repoRoot }`) that records each call '
@@ -119,18 +121,18 @@ export const GIT_IS_DATA_NOT_A_SPAWN: Record<string, string> = {
 export const GIT_IS_INJECTED_SEAM: Record<string, string> = {
   "src/wake/ci-class-and-spares/spare-teardown.ts":
     '`git` is passed to an injected `run` (`parseWorktreeList(run("git", ...))`, `git("git", ...)`); the scrubbed default is `defaultSpawn` in `../../work-gate/reads/read-memo-and-exit.ts`, '
-    + "which spawns with `sandboxGitEnv()`. The module's own child_process use is `systemctl` (the herdr restart time) in `interrupted-work-recovery.ts`, which is not git (a11ign#5152 split of wake.ts)",
+    + "which spawns with `sandboxGitEnvironment()`. The module's own child_process use is `systemctl` (the herdr restart time) in `interrupted-work-recovery.ts`, which is not git (a11ign#5152 split of wake.ts)",
   "src/wake/release-line-and-seats/claim-launch-and-release.ts":
-    '`git` is passed to an injected `exec` (`exec("git", args, { cwd, env: {} })` in `launchWorktree`); the scrubbed default is `defaultExec` in `./claim-spawner.ts`, which spawns with `sandboxGitEnv()`; '
+    '`git` is passed to an injected `exec` (`exec("git", args, { cwd, env: {} })` in `launchWorktree`); the scrubbed default is `defaultExec` in `./claim-spawner.ts`, which spawns with `sandboxGitEnvironment()`; '
     + "the file imports no node:child_process, so nothing here can spawn (a11ign#5152 split of release-line-and-seats.ts)",
   "src/wake/release-line-and-seats/kept-trees-and-claim-target.ts":
-    '`git` is passed to an injected `exec` (`exec("git", ...)` in `treeOfClosedPrBranch` and `settleGoneKept`); the scrubbed default is `defaultExec` in `./claim-spawner.ts`, which spawns with `sandboxGitEnv()`; '
+    '`git` is passed to an injected `exec` (`exec("git", ...)` in `treeOfClosedPrBranch` and `settleGoneKept`); the scrubbed default is `defaultExec` in `./claim-spawner.ts`, which spawns with `sandboxGitEnvironment()`; '
     + "the file imports no node:child_process, so nothing here can spawn (a11ign#5152 split of release-line-and-seats.ts)",
   "src/work-gate/reads.ts":
     '`git` is passed to an injected `run` (`run("git", [...PROJECT_GIT, ...LS_REMOTE_ARGS])`); the scrubbed default is `defaultSpawn` in `./reads/read-memo-and-exit.ts`, which spawns '
-    + "with `sandboxGitEnv()`. The file's own child_process use is `systemctl` (`systemctlRun`), which is not git (a11ign#5152 split of work-gate/reads.ts)",
+    + "with `sandboxGitEnvironment()`. The file's own child_process use is `systemctl` (`systemctlRun`), which is not git (a11ign#5152 split of work-gate/reads.ts)",
   "src/prune-worktrees/worktree-git-cli.ts":
-    "`git` is passed to an injected `run`; the scrubbed default is `defaultRun` in `src/lib/worktree-git.ts`, which spawns with `sandboxGitEnv()`; the file imports no node:child_process, so nothing here can spawn (the one file of the prune that asks git)",
+    "`git` is passed to an injected `run`; the scrubbed default is `defaultRun` in `src/lib/worktree-git.ts`, which spawns with `sandboxGitEnvironment()`; the file imports no node:child_process, so nothing here can spawn (the one file of the prune that asks git)",
 };
 
 /**
@@ -173,7 +175,7 @@ export const COMMAND_IS_NOT_GIT: Record<string, string> = {
   "src/ticket-mode/remote-access/remote-process-runs.ts": "the command is always ssh: both argv builders of remote.ts, its one caller, begin with \"ssh\"",
   "src/work-tick/unit-facts.ts": "`run` is called only with the literal \"systemctl\", to read the unit's own facts",
   "src/gh-ledger/hourly-callers.e2e.test.ts": "argv[0] is process.execPath: the argv array is built from process.execPath on the line before the spawn",
-  "src/test-host/private-tmp.test.ts": "RSTEST is the node_modules/.bin/rstest that findRstest locates, never git",
+  "src/test-host/private-temporary.test.ts": "RSTEST is the node_modules/.bin/rstest that findRstest locates, never git",
   "src/decision-run/brief.test.ts": "the match is spawn-shaped text inside a fixture string of the source check, not a call",
   "src/lib/walk-scope/allowlists-and-refusal.ts": "the match is the word spawn inside a string literal describing ChildProcess, not a call",
   "src/packaging/live-default-seams.test.ts": "the match is inside the FIXTURE_SCRIPT template string, not a call",
@@ -197,7 +199,7 @@ export const COMMAND_SUPPLIED_BY_OPERATOR: Record<string, string> = {
 };
 
 /** The spawning capability a file must import before it can spawn anything, whatever the callee is named. */
-export const CAN_SPAWN = /from\s+["']node:child_process["']|require\(\s*["']node:child_process["']/;
+export const CHILD_PROCESS_IMPORT = /from\s+["']node:child_process["']|require\(\s*["']node:child_process["']/;
 
 /**
  * A file spawns git either directly (matched above) or through `withGitSandbox`, which never appears as
@@ -235,16 +237,10 @@ export function spawnsGit(executable: string): boolean {
   return SPAWNS_GIT_DIRECTLY.test(executable) || SPAWNS_GIT_THROUGH_EXPRESSION.test(executable) || /\bwithGitSandbox\(/.test(executable);
 }
 
-/**
- * What a spawn's command can be, as far as its file shows: a literal, `process.execPath`, a `git` name, or a name the file binds.
- * `unresolved` is not a verdict of git. It is the admission that the guard cannot tell, and such a file must scrub or be exempted.
- */
-type CommandVerdict = "git" | "not-git" | "unresolved";
-
 const SPAWN_FUNCTIONS = "execFileSync|execFile|execSync|spawnSync|spawn";
 
 /** A spawn call, up to the start of its first argument. */
-const SPAWN_CALL = new RegExp(`\\b(?:${SPAWN_FUNCTIONS})\\(\\s*`, "g");
+const SPAWN_CALL = new RegExp(String.raw`\b(?:${SPAWN_FUNCTIONS})\(\s*`, "g");
 
 /** A file can spawn only if it imports `child_process`: a spawn-shaped call in a fixture string in any other file spawns nothing. */
 const SPAWN_CAPABILITY = /["'](?:node:)?child_process["']/;
@@ -269,20 +265,21 @@ function bindingVerdict(name: string, executable: string, hops: number): Command
   if (initializers.length === 0) return "unresolved";
   const verdicts = initializers.map((initializer) => commandVerdict(initializer, executable, hops + 1));
   if (verdicts.includes("git")) return "git";
-  const onlyDeclaredAndSpawned = usesOnlyDeclaredAndSpawned(name, executable, initializers.length);
-  return onlyDeclaredAndSpawned && verdicts.every((verdict) => verdict === "not-git") ? "not-git" : "unresolved";
+  const isOnlyDeclaredAndSpawned = usesOnlyDeclaredAndSpawned(name, executable, initializers.length);
+  return isOnlyDeclaredAndSpawned && verdicts.every((verdict) => verdict === "not-git") ? "not-git" : "unresolved";
 }
 
 function initializersOf(name: string, executable: string): string[] {
-  const escaped = name.replace(/\$/g, "\\$");
-  return [...executable.matchAll(new RegExp(`(?:const|let|var)\\s+${escaped}\\s*=(?![=>])([^\\n;]*)`, "g"))]
-    .map((match) => match[1].trim());
+  const escaped = name.replaceAll("$", String.raw`\$`);
+  return executable.matchAll(new RegExp(String.raw`(?:const|let|var)\s+${escaped}\s*=(?![=>])([^\n;]*)`, "g"))
+    .map((match) => match[1].trim())
+    .toArray();
 }
 
 function usesOnlyDeclaredAndSpawned(name: string, executable: string, declared: number): boolean {
-  const escaped = name.replace(/\$/g, "\\$");
-  const uses = executable.match(new RegExp(`(?<![.\\w$])${escaped}(?![\\w$])`, "g"))?.length ?? 0;
-  const spawnUses = executable.match(new RegExp(`\\b(?:${SPAWN_FUNCTIONS})\\(\\s*${escaped}(?![\\w$])`, "g"))?.length ?? 0;
+  const escaped = name.replaceAll("$", String.raw`\$`);
+  const uses = executable.match(new RegExp(String.raw`(?<![.\w$])${escaped}(?![\w$])`, "g"))?.length ?? 0;
+  const spawnUses = executable.match(new RegExp(String.raw`\b(?:${SPAWN_FUNCTIONS})\(\s*${escaped}(?![\w$])`, "g"))?.length ?? 0;
   return uses === declared + spawnUses;
 }
 
@@ -307,10 +304,10 @@ export function unscrubbedCommands(file: string, executable: string): string[] {
   return problems;
 }
 
-function unscrubbedProblem(file: string, { argument, verdict }: { argument: string; verdict: CommandVerdict }): string | null {
+function unscrubbedProblem(file: string, { argument, verdict }: SpawnCommand): string | null {
   if (verdict === "not-git") return null;
-  const exempt = verdict === "unresolved" && (file in COMMAND_IS_NOT_GIT || file in COMMAND_SUPPLIED_BY_OPERATOR);
-  if (exempt) return null;
+  const isExempt = verdict === "unresolved" && (Object.hasOwn(COMMAND_IS_NOT_GIT, file) || Object.hasOwn(COMMAND_SUPPLIED_BY_OPERATOR, file));
+  if (isExempt) return null;
   return `${file}: spawn(${argument}, ...) ${REASON[verdict]}`;
 }
 
@@ -319,12 +316,12 @@ function unscrubbedProblem(file: string, { argument, verdict }: { argument: stri
  *
  * @param executable the file's own text, with its comments stripped
  */
-export function spawnCommands(executable: string): { argument: string; verdict: CommandVerdict }[] {
+export function spawnCommands(executable: string): SpawnCommand[] {
   if (!SPAWN_CAPABILITY.test(executable)) return [];
-  return [...executable.matchAll(SPAWN_CALL)].map((match) => {
+  return executable.matchAll(SPAWN_CALL).map((match) => {
     const argument = firstArgument(executable, (match.index ?? 0) + match[0].length);
     return { argument, verdict: commandVerdict(argument, executable, 0) };
-  });
+  }).toArray();
 }
 
 /**
@@ -338,8 +335,8 @@ function firstArgument(text: string, start: number): string {
   let end = start;
   for (; end < text.length; end++) {
     const char = text[end];
-    if (char === "(" || char === "[" || char === "{") depth++;
-    else if (isCloser(char) && depth === 0) break;
+    if (["(", "[", "{"].includes(char)) depth++;
+    else if (depth === 0 && isCloser(char)) break;
     else if (isCloser(char)) depth--;
     else if (char === "," && depth === 0) break;
   }
@@ -347,7 +344,7 @@ function firstArgument(text: string, start: number): string {
 }
 
 function isCloser(char: string): boolean {
-  return char === ")" || char === "]" || char === "}";
+  return [")", "]", "}"].includes(char);
 }
 
 function commandVerdict(command: string, executable: string, hops: number): CommandVerdict {
@@ -376,5 +373,5 @@ function literalVerdict(value: string): CommandVerdict {
  */
 export function usesCanonicalHelper(executable: string): boolean {
   if (!CANONICAL_HELPER_IMPORT.test(executable)) return false;
-  return /\bsandboxGitEnv\(/.test(executable) || /\bwithGitSandbox\(/.test(executable);
+  return /\bsandboxGitEnv(?:ironment)?\(/.test(executable) || /\bwithGitSandbox\(/.test(executable);
 }

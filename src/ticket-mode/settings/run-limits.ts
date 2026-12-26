@@ -5,7 +5,8 @@ import { DEFAULT_FLEET_COMMAND } from "../wait-on/wait-read.ts";
 import { TicketSettingsRefusal } from "./settings-refusal.ts";
 import { filingOf, idleFillOf, operatorSettingsOf } from "./filing-and-operator.ts";
 import { DEFAULT_EVAL_TOKEN_CAP, DEFAULT_OVERLAP_RESERVE_MINUTES, DEFAULT_STALL_TIMEOUT_HOURS } from "./setting-defaults.ts";
-import type { StallTimeoutHours, TicketSettings } from "./settings-types.ts";
+import type { StallTimeoutHours, TicketSettings } from "./index.types.ts";
+import type { CiLimits, CloneOrganisationLimit } from "./run-limits.types.ts";
 import { isObject, nonNegativeInteger, positiveInteger } from "./value-readers.ts";
 
 /**
@@ -43,8 +44,8 @@ export function fleetCommandOf(value: unknown): readonly string[] {
  * @param value the setting as the host file holds it
  */
 function stallTimeoutOf(value: unknown): StallTimeoutHours {
-  const field = "tickets.stallTimeoutHours";
   if (value === undefined) return Object.freeze({ run: DEFAULT_STALL_TIMEOUT_HOURS, pull: DEFAULT_STALL_TIMEOUT_HOURS });
+  const field = "tickets.stallTimeoutHours";
   if (!isObject(value) || Object.keys(value).some((key) => key !== "run" && key !== "pull")) throw new TicketSettingsRefusal(field, `must be { "run": <hours>, "pull": <hours> }, each optional, not ${JSON.stringify(value)}`);
   return Object.freeze({ run: positiveHours(value.run, `${field}.run`), pull: positiveHours(value.pull, `${field}.pull`) });
 }
@@ -61,7 +62,7 @@ function positiveHours(value: unknown, field: string): number {
 }
 
 /** `tickets.cloneOrganisation` of the `tickets` block: true or false, refused by name; absent, no key, which reads as false. The board's start reads it, and so does each question whether it may clone (`worktree-ready/clone-organisation.ts`). */
-export function cloneOrganisationOf(tickets: Readonly<Record<string, unknown>>): Readonly<{ cloneOrganisation?: boolean }> {
+export function cloneOrganisationOf(tickets: Readonly<Record<string, unknown>>): CloneOrganisationLimit {
   const { cloneOrganisation } = tickets;
   if (cloneOrganisation === undefined) return {};
   if (typeof cloneOrganisation !== "boolean") throw new TicketSettingsRefusal("tickets.cloneOrganisation", `must be true or false, not ${JSON.stringify(cloneOrganisation)}`);
@@ -69,7 +70,7 @@ export function cloneOrganisationOf(tickets: Readonly<Record<string, unknown>>):
 }
 
 /** The two CI keys of the `tickets` block: `ciBudgetMinutes` and `ciHoldPublic`, refused by name. The board's start reads them with this, and so does each CI sweep (`ci-spend/live-settings.ts`). */
-export function ciLimitsOf(tickets: Readonly<Record<string, unknown>>): Readonly<{ ciBudgetMinutes: number; ciHoldPublic: boolean }> {
+export function ciLimitsOf(tickets: Readonly<Record<string, unknown>>): CiLimits {
   const ciHoldPublic = tickets.ciHoldPublic === undefined ? false : tickets.ciHoldPublic;
   if (typeof ciHoldPublic !== "boolean") throw new TicketSettingsRefusal("tickets.ciHoldPublic", `must be true or false, not ${JSON.stringify(ciHoldPublic)}`);
   return { ciBudgetMinutes: nonNegativeInteger(tickets.ciBudgetMinutes, "tickets.ciBudgetMinutes", DEFAULT_CI_BUDGET_MINUTES), ciHoldPublic };

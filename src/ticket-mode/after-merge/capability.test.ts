@@ -6,7 +6,7 @@ import type { CheckRecord, ChecksFile } from "./checks.ts";
 import { capabilityOf, capabilityRequest, CHECK_RUNNERS, hostRunners, missingCapabilities, parkCheck, recordCapabilityRequest, routeParked, runnerWith } from "./capability.ts";
 
 const check = (id: string, over: Partial<CheckRecord> = {}): CheckRecord => ({
-  id, key: id.split("#")[0], url: null, line: `The line of ${id}.`, owner: null, runner: "agent", listedAt: Number(id.split("-")[1].split("#")[0]), state: "open", verifier: { run: "c1", tries: 1 }, ...over,
+  id, key: id.split("#", 1)[0], url: null, line: `The line of ${id}.`, owner: null, runner: "agent", listedAt: Number(id.split("-", 2)[1].split("#", 1)[0]), state: "open", verifier: { run: "c1", tries: 1 }, ...over,
 });
 const fileOf = (...checks: CheckRecord[]): ChecksFile => ({ checks: Object.fromEntries(checks.map((one) => [one.id, one])) });
 const MAC: readonly (typeof CHECK_RUNNERS)[number][] = [{ name: "mac-runner", has: ["chairman-mac"] }];
@@ -26,18 +26,21 @@ test("A11-361: a parked check stays open and carries what it lacks; it is not fa
 
 test("A11-361: the missing capabilities are listed once each, with every check parked on them, and none once a ticket is filed or a runner has it", () => {
   let file = fileOf(check("A11-314#1"), check("A11-320#1"), check("A11-325#1"));
-  file = parkCheck(parkCheck(parkCheck(file, "A11-325#1", { capability: "board-key", why: "b" }), "A11-320#1", { capability: "chairman-mac", why: "m2" }), "A11-314#1", { capability: "chairman-mac", why: "m1" });
+  file = parkCheck(file, "A11-325#1", { capability: "board-key", why: "b" });
+  file = parkCheck(file, "A11-320#1", { capability: "chairman-mac", why: "m2" });
+  file = parkCheck(file, "A11-314#1", { capability: "chairman-mac", why: "m1" });
   const missing = missingCapabilities(file);
-  assert.deepEqual([...missing].map(([capability, checks]) => [capability, checks.map(({ id }) => id)]), [["chairman-mac", ["A11-314#1", "A11-320#1"]], ["board-key", ["A11-325#1"]]]);
-  assert.deepEqual([...missingCapabilities(file, MAC).keys()], ["board-key"], "a runner that has it takes the checks: no ticket");
+  assert.deepEqual(missing.entries().map(([capability, checks]) => [capability, checks.map(({ id }) => id)]).toArray(), [["chairman-mac", ["A11-314#1", "A11-320#1"]], ["board-key", ["A11-325#1"]]]);
+  assert.deepEqual(missingCapabilities(file, MAC).keys().toArray(), ["board-key"], "a runner that has it takes the checks: no ticket");
   const filed = recordCapabilityRequest(file, "chairman-mac", "f7");
-  assert.deepEqual([...missingCapabilities(filed).keys()], ["board-key"]);
+  assert.deepEqual(missingCapabilities(filed).keys().toArray(), ["board-key"]);
   assert.deepEqual(["A11-314#1", "A11-320#1", "A11-325#1"].map((id) => filed.checks[id].needs?.request), ["f7", "f7", undefined]);
   assert.equal(recordCapabilityRequest(filed, "chairman-mac", "f8"), filed, "recorded once");
 });
 
 test("A11-361: a check parked later on a capability whose ticket is filed carries that request and files none", () => {
-  const filed = recordCapabilityRequest(parkCheck(fileOf(check("A11-314#1"), check("A11-329#1")), "A11-314#1", { capability: "chairman-mac", why: "m" }), "chairman-mac", "f7");
+  const parked = parkCheck(fileOf(check("A11-314#1"), check("A11-329#1")), "A11-314#1", { capability: "chairman-mac", why: "m" });
+  const filed = recordCapabilityRequest(parked, "chairman-mac", "f7");
   const later = parkCheck(filed, "A11-329#1", { capability: "chairman-mac", why: "m" });
   assert.equal(later.checks["A11-329#1"].needs?.request, "f7");
   assert.equal(missingCapabilities(later).size, 0);
@@ -49,7 +52,8 @@ test("A11-361: a parked check is routed to a runner that has what it needs, and 
   assert.equal(routed.checks["A11-314#1"].needs?.routedTo, "mac-runner");
   assert.equal(routeParked(routed, MAC), routed, "once");
   assert.equal(routeParked(routed, []).checks["A11-314#1"].needs?.routedTo, undefined);
-  assert.equal(parkCheck(fileOf(check("A11-314#1")), "A11-314#1", { capability: "chairman-mac", why: "m", runners: MAC }).checks["A11-314#1"].needs?.routedTo, "mac-runner");
+  const parkedWithRunners = parkCheck(fileOf(check("A11-314#1")), "A11-314#1", { capability: "chairman-mac", why: "m", runners: MAC });
+  assert.equal(parkedWithRunners.checks["A11-314#1"].needs?.routedTo, "mac-runner");
 });
 
 test("A11-361: a capability's ticket names what is missing and each check that waits, and is not a failed check's follow-up", () => {

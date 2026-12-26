@@ -1,4 +1,5 @@
-import { PERSONAL, queueingConfig, type InstanceAnswers, type Stand } from "../../test/fixtures.ts";
+import { PERSONAL, queueingConfig } from "../../test/fixtures.ts";
+import type { InstanceAnswers, Stand } from "../../test/fixtures.types.ts";
 import { completed, queueWith } from "../../test/runs/runs-stand.ts";
 import type { FilingGroupView, FilingsView } from "../api/types.ts";
 import { pageOn, screen, textOf, waitFor, within } from "./runs-harness.tsx";
@@ -26,7 +27,7 @@ const rowTexts = () => [...region().querySelectorAll(".runs-extra-row")].map(tex
 
 describe("the held filings list", () => {
   it("draws a Needs you heading over the filings held for an escalation item and a Findings waiting heading over the rest, a group of the same defect as one row", async () => {
-    await pageOn(standWith(view([PNPM, JQ, FULL])));
+    await pageOn({ stand: standWith(view([PNPM, JQ, FULL])) });
     await waitFor(() => expect(screen.queryByRole("region", { name: "Held filings" })).not.toBeNull());
     const headings = within(region()).getAllByRole("heading").map(textOf);
     expect(headings).toEqual(["Needs you", "Findings waiting"]);
@@ -42,28 +43,28 @@ describe("the held filings list", () => {
   });
 
   it("says a filing sent to another board waits, and draws no heading with no rows", async () => {
-    await pageOn(standWith(view([MOVED])));
+    await pageOn({ stand: standWith(view([MOVED])) });
     await waitFor(() => expect(screen.queryByRole("region", { name: "Held filings" })).not.toBeNull());
     expect(within(region()).getAllByRole("heading").map(textOf)).toEqual(["Findings waiting"]);
     expect(rowTexts()[1]).toBe("a defect in a moved repositoryfor another board: its repository is not one of this board's · found by HEY-138's worker");
   });
 
   it("draws nothing for a filing a person has released, and nothing at all when none is held", async () => {
-    await pageOn(standWith(view([RELEASED])));
+    await pageOn({ stand: standWith(view([RELEASED])) });
     await waitFor(() => expect(screen.getAllByText("A merged run").length).toBeGreaterThan(0));
     expect(screen.queryByRole("region", { name: "Held filings" })).toBeNull();
     expect(screen.queryByText(/could not be read/)).toBeNull();
   });
 
   it("draws one alert in the board's words when the filings could not be read, so a failed read is not taken for nothing held", async () => {
-    await pageOn(standWith({ status: 500, error: "the held filings file is unreadable" }));
+    await pageOn({ stand: standWith({ status: 500, error: "the held filings file is unreadable" }) });
     const alert = await screen.findByText("The held filings could not be read: the held filings file is unreadable");
     expect(alert.getAttribute("role")).toBe("alert");
     expect(screen.queryByRole("region", { name: "Held filings" })).toBeNull();
   });
 
   it("draws nothing for a board older than the held filings, which has no such route", async () => {
-    await pageOn(standWith(undefined));
+    await pageOn({ stand: standWith(undefined) });
     await waitFor(() => expect(screen.getAllByText("A merged run").length).toBeGreaterThan(0));
     expect(screen.queryByRole("region", { name: "Held filings" })).toBeNull();
     expect(screen.queryByText(/could not be read/)).toBeNull();

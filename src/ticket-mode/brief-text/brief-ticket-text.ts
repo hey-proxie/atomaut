@@ -3,22 +3,19 @@
  * Pure text, apart from `worker-files.ts`, so that module keeps to the public API a module may have.
  */
 import { diffLines } from "../board-view/ticket-change.ts";
-import type { DiffLine } from "../board-view/ticket-change.ts";
+import type { DiffLine } from "../board-view/ticket-change.types.ts";
 import { lineForm } from "../plan-claims/blocker-findings-check.ts";
 import { FINDINGS_HEADING } from "../plan-claims/plan-stamp.ts";
-import type { Blocker, PullState } from "../ticket-source/source.ts";
-import type { TicketRead } from "../ticket-source/ticket-read.ts";
+import type { Blocker } from "../ticket-source/source.ts";
+import type { Finding, Listed, OpenedPull, Replan } from "./brief-ticket-text.types.ts";
+import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 
 /** The folder of a ticket's folder that holds the plan a re-plan replaces, as the board copied it before it detached it (A11-167). */
 export const PREVIOUS_PLAN_DIR = "previous-plan";
 /** The folder of a ticket's folder that holds what its blockers' merged pull requests found (A11-167). */
 export const BLOCKERS_DIR = "blockers";
 
-/** One merged pull request of a blocker, and the file that holds what it found (A11-167): the planner of a dependent, and its worker, are told to read it. */
-export type Finding = Readonly<{ key: string; number: number; url: string; title: string; file: string }>;
 
-/** Why a planning run plans a ticket again (A11-167): the plan files the board copied, what changed in the description, and whether a blocker's findings reached it after the plan was written. */
-export type Replan = Readonly<{ files: readonly string[]; change?: Readonly<{ from: string; to: string }>; findings: boolean; refused?: string }>;
 
 /**
  * The sentence that tells a reader which text of the ticket a brief carries: when the board read it, and when the tracker last changed it (A11-167).
@@ -33,8 +30,6 @@ export function readLine(read: TicketRead | undefined): string {
 /** What a pull request of a blocker is listed as when the tracker gave no title and the board has not read its findings. */
 const NO_TITLE = "title not given by the tracker";
 
-/** One blocker as the planner's section lists it: its pull requests with their state and title, and for each the findings the board read, when it did. */
-type Listed = Readonly<{ key: string; status: string; pulls: readonly Readonly<{ url: string; state: PullState; title: string; finding?: Finding }>[] }>;
 
 /**
  * The section of a planning brief that lists a ticket's blockers (A11-207, A11-167): every blocker with its status and every pull request of each, with its state, title and address, and for each
@@ -80,8 +75,8 @@ ${lineForm(findings.map(({ url }) => url))}`;
  * @param pull.finding what the board read of it, when the board read it
  */
 function pullLine({ url, state, title, finding }: Listed["pulls"][number]): string {
-  const verdict = finding !== undefined ? `needs a line. What it found is in \`${finding.file}\`.`
-    : state === "merged" ? "needs no line: the board has not read what it found yet." : "needs no line.";
+  const verdict = finding === undefined ? (state === "merged" ? "needs no line: the board has not read what it found yet." : "needs no line.")
+    : `needs a line. What it found is in \`${finding.file}\`.`;
   return `  - ${state}, "${title}", ${url}: ${verdict}`;
 }
 
@@ -106,7 +101,7 @@ function listed(blockers: readonly Blocker[], findings: readonly Finding[]): Lis
  * @param refusal the board's or the tracker's words for why no plan was attached
  */
 const refusedText = (refusal: string): string =>
-  `An earlier planning run of this ticket ended with no plan attached. Why, in the board's or the tracker's words:\n\n> ${refusal.replace(/\s+/g, " ").trim()}\n\nWrite the plan again so that it is not refused for this.`;
+  `An earlier planning run of this ticket ended with no plan attached. Why, in the board's or the tracker's words:\n\n> ${refusal.replaceAll(/\s+/g, " ").trim()}\n\nWrite the plan again so that it is not refused for this.`;
 
 /**
  * The section of a re-plan planning brief: the plan the board detached, copied into files the planner reads, what changed in the ticket's description, and that the new text above is the one to plan
@@ -137,29 +132,24 @@ export function diffText(from: string, to: string): string {
 }
 
 function shownDiffLines(lines: readonly DiffLine[]): string[] {
+  const rows = lines.map((line, index) => ({ line, hidden: line.kind === "same" && !isNearChange(lines, index) }));
   const shown: string[] = [];
-  let gap = false;
-  lines.forEach((line, index) => {
-    const hidden = line.kind === "same" && !nearChange(lines, index);
-    if (!hidden) shown.push(...(gap ? ["..."] : []), diffLineText(line));
-    gap = hidden;
-  });
-  return gap ? [...shown, "..."] : shown;
+  let wasHidden = false;
+  for (const { line, hidden } of rows) {
+    if (!hidden) shown.push(...(wasHidden ? ["..."] : []), diffLineText(line));
+    wasHidden = hidden;
+  }
+  return wasHidden ? [...shown, "..."] : shown;
 }
 
-function nearChange(lines: readonly DiffLine[], index: number): boolean {
+function isNearChange(lines: readonly DiffLine[], index: number): boolean {
   return lines.slice(Math.max(0, index - 2), index + 3).some(({ kind }) => kind !== "same");
 }
 
 function diffLineText({ kind, text }: DiffLine): string {
-  return `${kind === "removed" ? "-" : kind === "added" ? "+" : " "} ${text}`;
+  return `${kind === "removed" ? "-" : (kind === "added" ? "+" : " ")} ${text}`;
 }
 
-/**
- * A pull request the code host holds for the ticket (A11-240): its address, repository and state, and what the board could read of it. `head` and `failing` are read of an open one (null when they could not be), and `declared` is what its body says of the
- * ticket: the words of its `Partial:` line (`partial`), that it completes the ticket (`closes`), or nothing.
- */
-export type OpenedPull = Readonly<{ url: string; repo: string; state: "open" | "merged" | "closed"; head: string | null; failing: readonly string[]; declared: Readonly<{ kind: "partial"; remains: string } | { kind: "closes" }> | null }>;
 
 /** The characters of a commit the brief shows. */
 const SHOWN_HEAD = 9;

@@ -9,9 +9,11 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { duplicateIds, PRICES, type TraceEvent, costBy, costOf, repriceEvents } from "../trace/store.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { asProgram, crashingAsNode, inProcess } from "../lib/in-process-command.test.support.ts";
 import { mainOrReportStop } from "../trace/trace.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { RawStoreRead } from "./trace-store-readers.types.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const MILLION = 1_000_000;
@@ -20,8 +22,8 @@ const turn = (id: string, extra: Record<string, unknown> = {}) => ({
   id, kind: "turn", source: "transcript", at: Date.UTC(2026, 9, 10, 12), session: "worker-9001", row: 9001, pr: null, repo: null, cause: "ready-row-unclaimed", causeKey: null, wakeId: null, ...extra,
 }) as unknown as TraceEvent;
 const scratch = (prefix: string) => {
-  const dir = tmpDir(prefix);
-  return { dir, store: join(dir, "events.ndjson") };
+  const directory = temporaryDirectory(prefix);
+  return { dir: directory, store: join(directory, "events.ndjson") };
 };
 
 test("the count does not depend on how the line is written: another key first, an escaped id, a line spanning two chunks, an unfinished last line and a missing file", () => {
@@ -34,7 +36,7 @@ test("the count does not depend on how the line is written: another key first, a
   ];
   writeFileSync(store, `${lines.join("\n")}\n{"id":"single","half`);
   const found = duplicateIds(store, 64);
-  assert.deepEqual([...found.ids].sort(), [["long", 2], ["quote\"d", 2], ["reordered", 2]]);
+  assert.deepEqual([...found.ids].toSorted((left, right) => Number(left > right) - Number(left < right)), [["long", 2], ["quote\"d", 2], ["reordered", 2]]);
   assert.equal(found.lines, 7, "the line a writer is still writing is not counted");
   assert.equal(duplicateIds(join(dir, "none.ndjson")).ids.size, 0, "a missing store holds none");
 });
@@ -79,8 +81,8 @@ const SPAWNERS = new Set(["execFileSync", "execSync", "spawnSync", "execFile", "
  * @param root the directory the module sources are under
  * @param files the module paths to scan, relative to `root`
  */
-function rawStoreReads(root: string, files: string[] = sources(root)): { file: string; line: number; text: string; }[] {
-  const found: { file: string; line: number; text: string; }[] = [];
+function rawStoreReads(root: string, files: string[] = sources(root)): RawStoreRead[] {
+  const found: RawStoreRead[] = [];
   for (const file of files) {
     const source = readFileSync(join(root, file), "utf8");
     found.push(...rawReadsIn(source, file));
@@ -88,15 +90,25 @@ function rawStoreReads(root: string, files: string[] = sources(root)): { file: s
   return found;
 }
 
-function rawReadsIn(source: string, file: string): { file: string; line: number; text: string; }[] {
-  const names = new RegExp(`\\b(?:${storeNames(source).join("|")})\\b`);
-  const found: { file: string; line: number; text: string; }[] = [];
-  [...source.matchAll(RAW_READ)].forEach((call) => {
-    const args = callText(source, (call.index ?? 0) + call[0].length - 1);
-    const aimed = SPAWNERS.has(call[1]) ? LINE_TOOLS.test(firstArgument(args).trim()) && (STORE_TOKEN.test(args) || names.test(args)) : STORE_TOKEN.test(firstArgument(args)) || names.test(firstArgument(args));
-    if (aimed) found.push({ file, line: source.slice(0, call.index).split("\n").length, text: `${call[1]}(${args.slice(0, 80)}` });
-  });
+function rawReadsIn(source: string, file: string): RawStoreRead[] {
+  const names = new RegExp(String.raw`\b(?:${storeNames(source).join("|")})\b`);
+  const found: RawStoreRead[] = [];
+  for (const call of source.matchAll(RAW_READ)) {
+    const callArguments = callText(source, (call.index ?? 0) + call[0].length - 1);
+    if (isAimedAtStore(call[1], callArguments, names)) found.push({ file, line: source.slice(0, call.index).split("\n").length, text: `${call[1]}(${callArguments.slice(0, 80)}` });
+  }
   return found;
+}
+
+/**
+ * Whether a raw read's call is aimed at the store: a line tool handed the path, or a read whose first argument is the path.
+ * @param callName the name of the call, such as `spawnSync` or `readFileSync`
+ * @param callArguments the text between the call's parentheses
+ * @param names the pattern that matches the names the store path goes by in the module
+ */
+function isAimedAtStore(callName: string, callArguments: string, names: RegExp): boolean {
+  if (SPAWNERS.has(callName)) return LINE_TOOLS.test(firstArgument(callArguments).trim()) && (STORE_TOKEN.test(callArguments) || names.test(callArguments));
+  return STORE_TOKEN.test(firstArgument(callArguments)) || names.test(firstArgument(callArguments));
 }
 
 /**
@@ -110,33 +122,39 @@ function storeNames(source: string): string[] {
     if (!STORE_TOKEN.test(line)) continue;
     for (const found of line.matchAll(/(?:const|let|var)\s+(\w+)\s*=|\bstore:\s*(\w+)/g)) names.add(found[1] ?? found[2]);
   }
-  for (let grew = true; grew;) {
-    grew = false;
-    [...source.matchAll(/(?:const|let|var)\s+(\w+)\s*=([^\n]*)/g)].forEach((found) => {
-      if (!names.has(found[1]) && !found[2].includes("(") && [...names].some((name) => new RegExp(`\\b${name}\\b`).test(found[2]))) {
-        names.add(found[1]);
-        grew = true;
-      }
-    });
-  }
+  let isGrew = addAliases(source, names);
+  while (isGrew) isGrew = addAliases(source, names);
   return [...names];
 }
 
 /**
- * The first argument of a call's text: up to the first comma outside brackets and strings.
- * @param args the text between the call's parentheses
+ * Adds to `names` each name assigned from a name already in it, in one pass, and says whether it added any.
+ * @param source the text of the module
+ * @param names the names the store path goes by so far, which grow in place
  */
-function firstArgument(args: string): string {
+function addAliases(source: string, names: Set<string>): boolean {
+  const aliases = source.matchAll(/(?:const|let|var)\s+(\w+)\s*=([^\n]*)/g)
+    .filter((found) => !names.has(found[1]) && !found[2].includes("(") && [...names].some((name) => new RegExp(String.raw`\b${name}\b`).test(found[2])))
+    .toArray();
+  for (const found of aliases) names.add(found[1]);
+  return aliases.length > 0;
+}
+
+/**
+ * The first argument of a call's text: up to the first comma outside brackets and strings.
+ * @param arguments_ the text between the call's parentheses
+ */
+function firstArgument(arguments_: string): string {
   let depth = 0;
-  for (let index = 0; index < args.length; index += 1) {
-    const char = args[index];
-    if (char === '"' || char === "'" || char === "`") {
-      index = pastString(args, index, char);
+  for (let index = 0; index < arguments_.length; index += 1) {
+    const char = arguments_[index];
+    if (['"', "'", "`"].includes(char)) {
+      index = pastString(arguments_, index, char);
     } else if ("([{".includes(char)) depth += 1;
     else if (")]}".includes(char)) depth -= 1;
-    else if (char === "," && depth === 0) return args.slice(0, index);
+    else if (char === "," && depth === 0) return arguments_.slice(0, index);
   }
-  return args;
+  return arguments_;
 }
 
 /**
@@ -148,7 +166,7 @@ function callText(source: string, open: number): string {
   let depth = 0;
   for (let index = open; index < source.length; index += 1) {
     const char = source[index];
-    if (char === '"' || char === "'" || char === "`") {
+    if (['"', "'", "`"].includes(char)) {
       index = pastString(source, index, char);
     } else if (char === "(") depth += 1;
     else if (char === ")" && (depth -= 1) === 0) return source.slice(open + 1, index);
@@ -166,13 +184,13 @@ function pastString(text: string, index: number, char: string): number {
 /**
  * The modules under `root`: `.ts` and `.mjs`, not tests, not fixtures. Paths are relative to `root`.
  * @param root the directory the walk starts from
- * @param dir the directory under `root` to walk, relative to it
+ * @param directory the directory under `root` to walk, relative to it
  */
-function sources(root: string, dir = "src"): string[] {
-  return readdirSync(join(root, dir), { withFileTypes: true }).flatMap((entry) => {
-    const path = join(dir, entry.name);
+function sources(root: string, directory = "src"): string[] {
+  return readdirSync(join(root, directory), { withFileTypes: true }).flatMap((entry) => {
+    const path = join(directory, entry.name);
     if (entry.isDirectory()) return entry.name === "fixtures" || entry.name === "node_modules" ? [] : sources(root, path);
-    return /\.(ts|mjs)$/.test(entry.name) && !/\.test\.(ts|mjs)$/.test(entry.name) && path !== OWNER ? [path] : [];
+    return path !== OWNER && /\.(ts|mjs)$/.test(entry.name) && !/\.test\.(ts|mjs)$/.test(entry.name) ? [path] : [];
   });
 }
 
@@ -192,7 +210,7 @@ function tree(modules: Record<string, string>) {
 const SUMS_RAW = [
   'import { readFileSync } from "node:fs";',
   'import { defaultStore } from "../trace/otel-receiver.ts";',
-  'const total = readFileSync(defaultStore(), "utf8").split("\\n").filter(Boolean).reduce((sum, line) => sum + JSON.parse(line).costUsd, 0);',
+  String.raw`const total = readFileSync(defaultStore(), "utf8").split("\n").filter(Boolean).reduce((sum, line) => sum + JSON.parse(line).costUsd, 0);`,
   "console.log(total);",
 ].join("\n");
 const SUMS_RAW_FLAG = [
@@ -218,7 +236,7 @@ const READS_OTHER_FILES = [
 
 test("the scan reports a fixture module that sums the store's lines raw, by each way it can be written", () => {
   const root = tree({ "report/sum-default.ts": SUMS_RAW, "report/sum-flag.ts": SUMS_RAW_FLAG, "report/sum-tool.ts": SUMS_RAW_BY_TOOL });
-  const reported = [...new Set(rawStoreReads(root).map((found) => found.file))].sort();
+  const reported = [...new Set(rawStoreReads(root).map((found) => found.file))].toSorted(compareCodeUnits);
   assert.deepEqual(reported, ["src/report/sum-default.ts", "src/report/sum-flag.ts", "src/report/sum-tool.ts"]);
 });
 
@@ -238,7 +256,7 @@ test("negative control: the scan passes haiku-tier-report.ts and trace.ts as the
 test("no module under src/ reads the store file's lines itself, but the named exceptions, each of which still does", () => {
   const found = rawStoreReads(ROOT);
   assert.ok(sources(ROOT).length > 100, "the scan walked the tree");
-  const unexplained = found.filter((read) => !(read.file in ALLOWED));
+  const unexplained = found.filter((read) => !Object.hasOwn(ALLOWED, read.file));
   assert.deepEqual(unexplained.map((read) => `${read.file}:${read.line} ${read.text}`), [], "read the file through readStore, openStore or duplicateIds; or name the module in ALLOWED with the reason");
   for (const file of Object.keys(ALLOWED)) assert.ok(found.some((read) => read.file === file), `${file} is still a raw reader, so its exception is still needed (and is not a dead entry)`);
   for (const [file, reason] of Object.entries(ALLOWED)) assert.ok(reason.length > 40, `${file} states a reason`);
@@ -248,26 +266,27 @@ const ENV_HOST = "ATOMAUT_HOST";
 
 /**
  * `node src/trace/trace.ts <word> ...`, as the host runs it.
- * @param dir the scratch directory the host file and project are written into
- * @param args the arguments after the script path
+ * @param directory the scratch directory the host file and project are written into
+ * @param arguments_ the arguments after the script path
  */
-async function trace(dir: string, ...args: string[]) {
-  const command = asProgram(new URL("../trace/trace.ts", import.meta.url), args, () => mainOrReportStop());
-  const run = await inProcess(crashingAsNode(command), hostEnv(dir), ROOT);
+async function trace(directory: string, ...arguments_: string[]) {
+  const command = asProgram(new URL("../trace/trace.ts", import.meta.url), arguments_, () => mainOrReportStop());
+  const run = await inProcess(crashingAsNode(command), hostEnvironment(directory), ROOT);
   return { status: run.status, out: run.stdout, err: run.stderr };
 }
 
 /**
  * What `trace.ts` refuses to import without: a declared project, which the caller's own wins over (`trace-store-compact.e2e.test.ts` does the same).
- * @param dir the scratch directory the project and host file are copied and written into
+ * @param directory the scratch directory the project and host file are copied and written into
  */
-function hostEnv(dir: string): NodeJS.ProcessEnv {
-  if (process.env[ENV_HOST]) return process.env;
-  const project = join(dir, "project");
+function hostEnvironment(directory: string): NodeJS.ProcessEnv {
+  const hostValue = process.env[ENV_HOST];
+  if (hostValue) return process.env;
+  const project = join(directory, "project");
   cpSync(join(ROOT, "src/packaging/fixtures/org-health/project"), project, { recursive: true });
-  const hostFile = join(dir, "host.json");
-  writeFileSync(hostFile, JSON.stringify({ schema: 1, home: dir, binDir: join(dir, "bin"), primary: "fixture", projects: [{ id: "fixture", checkout: project }],
-    gh: { workers: join(dir, "workers"), leads: join(dir, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
+  const hostFile = join(directory, "host.json");
+  writeFileSync(hostFile, JSON.stringify({ schema: 1, home: directory, binDir: join(directory, "bin"), primary: "fixture", projects: [{ id: "fixture", checkout: project }],
+    gh: { workers: join(directory, "workers"), leads: join(directory, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
   return { ...process.env, [ENV_HOST]: hostFile };
 }
 const write = (path: string, events: TraceEvent[]) => writeFileSync(path, events.map((event) => `${JSON.stringify(event)}\n`).join(""));
@@ -308,7 +327,7 @@ test("`cost --by day` counts a turn that is on three lines once and prices it fr
   write(store, [one, turn("t2", { model: SONNET, tokens: { ...TOKENS, cacheRead: 0 }, costUsd: STORED_WRONG, at: Date.UTC(2026, 9, 11, 1) }), one, one]);
   const run = await trace(dir, "cost", "--by", "day", "--store", store);
   assert.equal(run.status, 0, run.err);
-  assert.match(run.out.split("\n")[0], /read through readStore, repriced from PRICES/, "the first line names how the sum was read");
+  assert.match(run.out.split("\n", 1)[0], /read through readStore, repriced from PRICES/, "the first line names how the sum was read");
   const [key, turns, unpriced, usd] = rowOf(run.out, "2026-10-10");
   assert.deepEqual([key, turns, unpriced], ["2026-10-10", "1", "0"], "the turn once, not three times");
   assert.equal(Number(usd), Math.round(BY_HAND * 10_000) / 10_000, "priced from PRICES");
@@ -332,7 +351,7 @@ test("`cost --by day` prints a second column with the cache reads at $0.20, and 
   assert.equal(sonnet.cacheRead, 0.1, "the fixture's model is the one whose primary rate is $0.10");
   assert.equal(Math.round((Number(atClient) - Number(primary)) * 10_000), Math.round(gap * 10_000), `the columns differ by ${gap}`);
   assert.equal(Math.round(gap * 10_000), 4500, "4,500,000 cache-read tokens x $0.10 per million is $0.45");
-  assert.ok(run.out.split("\n")[0].includes("PRICES"), "the first line still names the primary");
+  assert.ok(run.out.split("\n", 1)[0].includes("PRICES"), "the first line still names the primary");
 });
 
 test("`cost` groups by row, cause and session, counts an unpriced model without dollaring it, honours --since, and refuses a missing or unknown --by", async () => {
@@ -343,12 +362,16 @@ test("`cost` groups by row, cause and session, counts an unpriced model without 
     turn("old", { model: SONNET, tokens: TOKENS, at: Date.UTC(2026, 8, 1) }),
   ]);
   const since = "2026-10-01T00:00:00Z";
-  const byRow = (await trace(dir, "cost", "--by", "row", "--since", since, "--store", store)).out;
+  const { out: byRow } = await trace(dir, "cost", "--by", "row", "--since", since, "--store", store);
   assert.deepEqual(rowOf(byRow, "#9001").slice(0, 3), ["#9001", "2", "1"], "the unpriced turn on several rows is under each, counted and not dollared");
   assert.deepEqual(rowOf(byRow, "#9002").slice(0, 3), ["#9002", "2", "1"]);
   assert.deepEqual(rowOf(byRow, "total").slice(0, 3), ["total", "3", "1"], "the total counts the several-row turn once, and the pre-since turn not at all");
-  assert.deepEqual(rowOf((await trace(dir, "cost", "--by", "session", "--since", since, "--store", store)).out, "worker-9002").slice(0, 2), ["worker-9002", "1"]);
-  assert.deepEqual(rowOf((await trace(dir, "cost", "--by", "cause", "--since", since, "--store", store)).out, "blocker-cleared").slice(0, 2), ["blocker-cleared", "1"]);
-  assert.equal((await trace(dir, "cost", "--store", store)).status, 1, "no --by");
-  assert.equal((await trace(dir, "cost", "--by", "week", "--store", store)).status, 1, "an unknown --by");
+  const { out: bySession } = await trace(dir, "cost", "--by", "session", "--since", since, "--store", store);
+  assert.deepEqual(rowOf(bySession, "worker-9002").slice(0, 2), ["worker-9002", "1"]);
+  const { out: byCause } = await trace(dir, "cost", "--by", "cause", "--since", since, "--store", store);
+  assert.deepEqual(rowOf(byCause, "blocker-cleared").slice(0, 2), ["blocker-cleared", "1"]);
+  const noBy = await trace(dir, "cost", "--store", store);
+  assert.equal(noBy.status, 1, "no --by");
+  const unknownBy = await trace(dir, "cost", "--by", "week", "--store", store);
+  assert.equal(unknownBy.status, 1, "an unknown --by");
 });

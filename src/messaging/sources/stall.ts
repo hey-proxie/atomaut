@@ -1,4 +1,5 @@
 import { describeError } from "../ledger/ledger.ts";
+import type { EventsReader, FixReading, LineLogger, MaybeProgressing, MeaningOptions, Observation, ProgressMark } from "./stall.types.ts";
 
 const MINUTE_MS = 60_000;
 /** The measured work-tick period (2.1 minutes), the unit "a tick is old" is counted in. */
@@ -16,11 +17,6 @@ export class NotApplicable extends Error {
  */
 export const stillReading = (message: string): RangeError => Object.assign(new RangeError(message), { progressing: true });
 
-/** `progressing` marks a source that could not be read YET ({@link stillReading}). */
-export type CannotAsk = { source: string; reason: string; progressing?: true };
-export type Unread = { source: string; reason: string };
-export type Observation = { events: Record<string, unknown>[]; cannotAsk: CannotAsk[]; notApplicable?: Unread[] };
-
 /**
  * Run ONE reader. A throw is `cannot-ask`: no event, one log line, and the result says which source and why. A {@link NotApplicable} is no failure to ask: it is
  * returned apart and not logged here, since the caller says it once.
@@ -30,7 +26,7 @@ export type Observation = { events: Record<string, unknown>[]; cannotAsk: Cannot
  * @param read the reader, which returns its events or a promise of them
  * @param log writes the one line a failed read leaves
  */
-export async function observe(source: string, read: () => Promise<Record<string, unknown>[]> | Record<string, unknown>[], log: (line: string) => void): Promise<Observation> {
+export async function observe(source: string, read: EventsReader, log: LineLogger): Promise<Observation> {
   try {
     return { events: await read(), cannotAsk: [] };
   } catch (error) {
@@ -38,7 +34,7 @@ export async function observe(source: string, read: () => Promise<Record<string,
   }
 }
 
-function unreadSource(source: string, error: unknown, log: (line: string) => void): Observation {
+function unreadSource(source: string, error: unknown, log: LineLogger): Observation {
   if (error instanceof NotApplicable) return { events: [], cannotAsk: [], notApplicable: [{ source, reason: error.message }] };
   const reason = describeError(error);
   log(`cannot-ask ${source}: ${reason}`);
@@ -46,8 +42,8 @@ function unreadSource(source: string, error: unknown, log: (line: string) => voi
 }
 
 /** The mark of a {@link stillReading} `error`, and nothing for any other. */
-function progressOf(error: unknown): { progressing?: true } {
-  return (error as { progressing?: unknown } | null)?.progressing === true ? { progressing: true } : {};
+function progressOf(error: unknown): ProgressMark {
+  return (error as MaybeProgressing | null)?.progressing === true ? { progressing: true } : {};
 }
 
 export function requireReader(readers: Record<string, unknown>, name: string): Function {
@@ -71,12 +67,7 @@ export const IMPACT = Object.freeze({
 
 const NOT_KNOWN = "not known";
 const QUOTE_LIMIT = 200;
-
-/** The open row that holds the fix, and the newest comment an org account left on it (absent: the org has said nothing there yet). */
-export type FixRow = { number: number; comment?: { author: string; at: number | string; text: string } };
-/** By the event's key; `null` is "no row is open", a throw is "could not ask". */
-export type FixRowReader = (key: string) => Promise<FixRow | null> | FixRow | null;
-export type FixReading = { status: "row"; row: FixRow } | { status: "none" } | { status: "unknown" };
+const ELLIPSIS = "\u{2026}";
 
 /**
  * Append Impact and Being done to every event that says something STARTED, and Lasted to every one that says it ENDED. The key, `firstSeenAt` and
@@ -88,7 +79,7 @@ export type FixReading = { status: "row"; row: FixRow } | { status: "none" } | {
  * @param options.log writes a line for a failed read
  * @param options.now the clock, in epoch milliseconds, that durations are counted to
  */
-export async function withMeaning(events: Record<string, unknown>[], readers: Record<string, unknown>, { log, now }: { log: (line: string) => void; now: number }): Promise<Record<string, unknown>[]> {
+export async function withMeaning(events: Record<string, unknown>[], readers: Record<string, unknown>, { log, now }: MeaningOptions): Promise<Record<string, unknown>[]> {
   return Promise.all(events.map(async (event) => {
     const key = String(event.key);
     const more = event.resolved === true ? await lastedLine(readers, key, { now, log }) : meaningLines(key, await readFix(readers, key, log), now);
@@ -106,7 +97,7 @@ export async function withMeaning(events: Record<string, unknown>[], readers: Re
  * @param options.now the clock, in epoch milliseconds
  * @param options.log writes a line for a failed read
  */
-async function lastedLine(readers: Record<string, unknown>, key: string, { now, log }: { now: number; log: (line: string) => void }): Promise<string> {
+async function lastedLine(readers: Record<string, unknown>, key: string, { now, log }: MeaningOptions): Promise<string> {
   try {
     return await readLastedLine(readers, key, now);
   } catch (error) {
@@ -128,7 +119,7 @@ async function readLastedLine(readers: Record<string, unknown>, key: string, now
  * @param field the name of the field it came from, which an error names
  */
 export function instant(value: unknown, field: string): number {
-  const ms = typeof value === "number" ? value : typeof value === "string" ? Date.parse(value) : NaN;
+  const ms = typeof value === "number" ? value : (typeof value === "string" ? Date.parse(value) : NaN);
   if (!Number.isFinite(ms)) throw new TypeError(`${field}: ${JSON.stringify(value)} is not a time (epoch ms or an ISO string)`);
   return ms;
 }
@@ -165,8 +156,8 @@ function beingDoneLine(fix: FixReading, now: number): string {
  * @param text the comment text as the org wrote it
  */
 function quoted(text: string): string {
-  const line = text.replace(/\s+/g, " ").trim();
-  return line.length <= QUOTE_LIMIT ? line : `${line.slice(0, QUOTE_LIMIT - 1)}\u2026`;
+  const line = text.replaceAll(/\s+/g, " ").trim();
+  return line.length <= QUOTE_LIMIT ? line : `${line.slice(0, QUOTE_LIMIT - 1)}${ELLIPSIS}`;
 }
 
 /**
@@ -178,7 +169,7 @@ function quoted(text: string): string {
  * @param key the event key whose fix row is read
  * @param log writes a line for a failed read
  */
-async function readFix(readers: Record<string, unknown>, key: string, log: (line: string) => void): Promise<FixReading> {
+async function readFix(readers: Record<string, unknown>, key: string, log: LineLogger): Promise<FixReading> {
   try {
     return await fixRowReading(readers, key);
   } catch (error) {
@@ -191,7 +182,7 @@ async function fixRowReading(readers: Record<string, unknown>, key: string): Pro
   if (typeof readers.readFixRow !== "function") return { status: "unknown" };
   const row = await readers.readFixRow(key);
   if (row === null) return { status: "none" };
-  const isMalformedRow = row === undefined || typeof row !== "object" || !Number.isInteger(row.number) || row.number <= 0;
+  const isMalformedRow = row === undefined || typeof row !== "object" || !Number.isSafeInteger(row.number) || row.number <= 0;
   if (isMalformedRow) throw new TypeError(`not a row: ${JSON.stringify(row)?.slice(0, 80)}`);
   if (row.comment === undefined) return { status: "row", row: { number: row.number } };
   const { author, at, text } = row.comment;

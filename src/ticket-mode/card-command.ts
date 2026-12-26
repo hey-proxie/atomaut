@@ -17,48 +17,51 @@ import { hostSettingsOf } from "./worktree-command.ts";
 import { cardNoteLines, NOTE_JOIN } from "./board-view/card-note.ts";
 import { shownStatus } from "./board-view/pull-status-and-notes.ts";
 import { listEntry } from "./queue-view/queue-view.ts";
-import { RUN_STATUSES, type RunStatus } from "./board-view/view-types-and-filters.ts";
-
-/** What a ticket's card says of its run: the status, its words, and the line under it, or null when the card has none. */
-export type Card = Readonly<{ key: string; status: RunStatus; label: string; line: string | null }>;
+import { RUN_STATUSES } from "./board-view/view-types-and-filters.ts";
+import type { Card, CardPrinter, CardRequest, CardResult } from "./card-command.types.ts";
 
 const USAGE = "usage: atomaut ticket:card <KEY> [--json]";
 
-/** The command's exit code, and what it prints: on stderr when it could not answer (`refused`), else on stdout. */
-export type CardResult = Readonly<{ code: number; out: string; refused?: true }>;
+// eslint-disable-next-line unicorn/prefer-default-parameters -- a card's line is null for a card with none, which a default would not replace, so `??` stays
+const asText: CardPrinter = ({ key, label, line }) => `${key}: ${label}\n${line ?? "(no line)"}`;
+const asJson: CardPrinter = (card) => JSON.stringify(card);
 
-/** How a card is printed. */
-type Render = (card: Card) => string;
-
-const asText: Render = ({ key, label, line }) => `${key}: ${label}\n${line ?? "(no line)"}`;
-const asJson: Render = (card) => JSON.stringify(card);
-
-/** What was asked for: the ticket, and how to print its card. */
-type Request = Readonly<{ key: string; render: Render }>;
-
-/** The command as `atomaut ticket:card` runs it, on the words `argv`: an unknown flag is refused, then its result is printed. */
+/**
+ * The command as `atomaut ticket:card` runs it, on the words `argv`: an unknown flag is refused, then its result is printed.
+ * @param argv the command line's arguments, after the command's name
+ */
 export function runCommand(argv: string[]): void {
   refuseUnknownFlags(["--json"], { entry: import.meta.url, command: "atomaut ticket:card" });
   print(main(argv));
 }
 
-/** Run the command on its arguments `argv`, for the board `env` names, at the time `now`. */
-export function main(argv: readonly string[], env: NodeJS.ProcessEnv = process.env, now: number = Date.now()): CardResult {
+/**
+ * Run the command on its arguments, for the board the environment names, at the time given.
+ * @param argv the command line's arguments, after the command's name
+ * @param environment the environment the board's host file is named in
+ * @param now the time the card is read at, in ms since the epoch
+ */
+export function main(argv: readonly string[], environment: NodeJS.ProcessEnv = process.env, now: number = Date.now()): CardResult {
   const keys = argv.filter((argument) => !argument.startsWith("--"));
-  return keys.length === 1 ? answer({ key: keys[0], render: argv.includes("--json") ? asJson : asText }, env, now) : { code: 2, out: USAGE, refused: true };
+  return keys.length === 1 ? answer({ key: keys[0], render: argv.includes("--json") ? asJson : asText }, environment, now) : { code: 2, out: USAGE, refused: true };
 }
 
-/** The answer to `request` at the time `now`. A host or queue file of `env` that cannot be read is said to be that: it is never a key the board does not hold. */
-function answer(request: Request, env: NodeJS.ProcessEnv, now: number): CardResult {
+/**
+ * The answer to `request` at the time `now`. A host or queue file of the environment that cannot be read is said to be that: it is never a key the board does not hold.
+ * @param request the ticket asked for, and how its card is printed
+ * @param environment the environment the board's host file is named in
+ * @param now the time the card is read at, in ms since the epoch
+ */
+function answer(request: CardRequest, environment: NodeJS.ProcessEnv, now: number): CardResult {
   try {
-    return said(request, cardOf(boardQueue(env), request.key, now));
-  } catch (err) {
-    return { code: 1, out: `ticket:card: ${(err as Error).message}`, refused: true };
+    return said(request, cardOf(boardQueue(environment), request.key, now));
+  } catch (error) {
+    return { code: 1, out: `ticket:card: ${(error as Error).message}`, refused: true };
   }
 }
 
 /** The `card` the board holds, printed as `request` asked, or that it holds none. PURE. */
-function said(request: Request, card: Card | null): CardResult {
+function said(request: CardRequest, card: Card | null): CardResult {
   return card === null ? { code: 1, out: `${request.key}: not on the board` } : { code: 0, out: request.render(card) };
 }
 
@@ -76,9 +79,12 @@ export function cardOf(queue: Queue, key: string, now: number): Card | null {
   return { key, status, label, line: lines.length === 0 ? null : lines.join(NOTE_JOIN) };
 }
 
-/** The queue of the board `env` names: its ticket host comes first, since the shell's profile may name another in `ATOMAUT_HOST`. */
-function boardQueue(env: NodeJS.ProcessEnv): Queue {
-  const settings = hostSettingsOf(env);
+/**
+ * The queue of the board the environment names: its ticket host comes first, since the shell's profile may name another in `ATOMAUT_HOST`.
+ * @param environment the environment the board's host file is named in
+ */
+function boardQueue(environment: NodeJS.ProcessEnv): Queue {
+  const settings = hostSettingsOf(environment);
   return readQueueAt(queueFileOf(settings), settings.max);
 }
 
@@ -87,6 +93,5 @@ function print(result: CardResult): void {
   (result.refused ? process.stderr : process.stdout).write(`${result.out}\n`);
   process.exitCode = result.code;
 }
-
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) runCommand(process.argv.slice(2));

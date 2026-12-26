@@ -4,37 +4,39 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { stopVerdict } from "./hook.ts";
 import { CYCLE_DECISION_FILE, CYCLE_PLANNER_FILE } from "./round-limits/cycle-files.ts";
 
 const EDGES = [{ from: "A11-1", to: "A11-2" }, { from: "A11-2", to: "A11-1" }];
-const write = (dir: string, outcome: object): void => writeFileSync(join(dir, "outcome.json"), JSON.stringify(outcome));
+const write = (directory: string, outcome: object): void => writeFileSync(join(directory, "outcome.json"), JSON.stringify(outcome));
 
 /**
  * The planner's round for a wait cycle: the board left its mark, which holds the cycle's relations.
  * @param outcome the outcome the round ends with
  * @param mark the board's mark for the cycle, as JSON
  */
-function cycleRound(outcome: object = { kind: "planned" }, mark = JSON.stringify({ id: "A11-1,A11-2", edges: EDGES })): string {
-  const dir = tmpDir("ticket-hook-cycle-");
-  write(dir, outcome);
-  writeFileSync(join(dir, CYCLE_PLANNER_FILE), mark);
-  return dir;
+const PLANNED_OUTCOME = { kind: "planned" };
+
+function cycleRound(outcome: object = PLANNED_OUTCOME, mark = JSON.stringify({ id: "A11-1,A11-2", edges: EDGES })): string {
+  const directory = temporaryDirectory("ticket-hook-cycle-");
+  write(directory, outcome);
+  writeFileSync(join(directory, CYCLE_PLANNER_FILE), mark);
+  return directory;
 }
 
 /**
  * The round writes `decision` and ends `planned` again after a refusal: what the hook then says.
- * @param dir the round's folder
+ * @param directory the round's folder
  * @param decision the decision the round writes
  */
-function saysOf(dir: string, decision: object): ReturnType<typeof stopVerdict> {
-  writeFileSync(join(dir, CYCLE_DECISION_FILE), JSON.stringify(decision));
-  rmSync(join(dir, "stop-refusals"), { force: true });
+function saysOf(directory: string, decision: object): ReturnType<typeof stopVerdict> {
+  writeFileSync(join(directory, CYCLE_DECISION_FILE), JSON.stringify(decision));
+  rmSync(join(directory, "stop-refusals"), { force: true });
   const later = Date.now() / 1000 + 5;
-  write(dir, { kind: "planned" });
-  utimesSync(join(dir, "outcome.json"), later, later);
-  return stopVerdict(dir);
+  write(directory, { kind: "planned" });
+  utimesSync(join(directory, "outcome.json"), later, later);
+  return stopVerdict(directory);
 }
 
 test("A11-497: the planner's round for a wait cycle is refused until it has written a decision, and is told the relations it may break and how to escalate", () => {
@@ -47,11 +49,11 @@ test("A11-497: the planner's round for a wait cycle is refused until it has writ
 });
 
 test("A11-497: a decision outside the cycle is refused, and one of its relations lets the round end", () => {
-  const dir = cycleRound();
-  const outside = saysOf(dir, { from: "A11-1", blocker: "A11-9", reason: "not in it" });
+  const directory = cycleRound();
+  const outside = saysOf(directory, { from: "A11-1", blocker: "A11-9", reason: "not in it" });
   assert.equal(outside.code, 2);
   assert.match(outside.say.join("\n"), /not a blocker relation of the cycle/);
-  assert.equal(saysOf(dir, { from: "A11-2", blocker: "A11-1", reason: "A11-2 needs nothing of A11-1" }).code, 0);
+  assert.equal(saysOf(directory, { from: "A11-2", blocker: "A11-1", reason: "A11-2 needs nothing of A11-1" }).code, 0);
 });
 
 test("A11-497: an escalation needs no decision file, and one that names no item of the list is still refused", () => {
@@ -66,7 +68,7 @@ test("A11-497: a mark that cannot be read allows the stop out loud, since the bo
 });
 
 test("A11-497: CONTROL: a planning run with no mark is not held to a cycle decision", () => {
-  const dir = tmpDir("ticket-hook-cycle-");
-  write(dir, { kind: "planned" });
-  assert.doesNotMatch(stopVerdict(dir).say.join("\n"), /cycle-decision/);
+  const directory = temporaryDirectory("ticket-hook-cycle-");
+  write(directory, { kind: "planned" });
+  assert.doesNotMatch(stopVerdict(directory).say.join("\n"), /cycle-decision/);
 });

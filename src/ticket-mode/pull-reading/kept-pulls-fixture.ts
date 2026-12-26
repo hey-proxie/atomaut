@@ -5,6 +5,7 @@ import { enqueue, find, replace, type Entry, type Outcome, type Queue } from "..
 import { queueNextStep } from "../queue/queue-next-step.ts";
 import { finish, markRunning, markStarting } from "../queue/queue-transitions.ts";
 import type { Ticket } from "../ticket-source/source.ts";
+import type { FinishedWithOptions, NextStepQueuedOptions } from "./kept-pulls-fixture.types.ts";
 
 /**
  * A ticket of the tracker, by key.
@@ -20,9 +21,9 @@ export const ticketOf = (key: string): Ticket => ({ key, title: key, description
  * @param options.now the time, in milliseconds
  * @param options.more the fields set on the queued entry
  */
-export function nextStepQueued(key: string, url: string, options: { now: number; more?: Partial<Entry> }): Queue {
+export function nextStepQueued(key: string, url: string, options: NextStepQueuedOptions): Queue {
   const { now, more = {} } = options;
-  const finished = finishedWith(key, { kind: "ready-pr", prs: [{ repo: url.split("/")[4] ?? "", url }], partial: "step 2 of 2" }, { at: now - 10 });
+  const finished = finishedWith(key, { kind: "ready-pr", prs: [{ repo: url.split("/", 5)[4] ?? "", url }], partial: "step 2 of 2" }, { at: now - 10 });
   const queued = queueNextStep(finished, key, { step: { step: 1, of: 2, prs: [url] }, now: now - 5 });
   return replace(queued, key, (entry) => ({ ...entry, ...more }));
 }
@@ -35,7 +36,7 @@ export function nextStepQueued(key: string, url: string, options: { now: number;
  * @param options.at the time the run ends, in milliseconds
  * @param options.queue the queue the run is added to
  */
-export function finishedWith(key: string, outcome: Outcome, options: { at: number; queue?: Queue }): Queue {
+export function finishedWith(key: string, outcome: Outcome, options: FinishedWithOptions): Queue {
   const { at, queue = emptyQueue(3) } = options;
   const queued = enqueue(queue, [ticketOf(key)], { choice: { model: "sonnet", effort: "high" }, now: 0 });
   return finish(markRunning(markStarting(queued, key, { now: 1 }), key, { workspace: "w1", pane: "w1:p1" }), key, { outcome, now: at });

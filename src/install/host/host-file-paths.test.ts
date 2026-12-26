@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { rewriteHostFilePaths, withMovedPaths } from "./host-file-paths.ts";
 
 const HOME = "/home/alice";
@@ -23,19 +23,19 @@ test("HEY-280: whole values, paths inside a longer string, keys and the ~/ spell
 });
 
 test("HEY-280: a look-alike, a project's own folder, another root and the config folder are left as they are", () => {
-  const kept = [`${HOME}/.agent-orgs/x`, `${HOME}/.agent-org-other`, `${HOME}/.agent-org.bak`, "/srv/app/.agent-org/project.json", `/mnt${HOME}/.agent-org/x`, `${HOME}/.config/agent-org/key`, "\\.local/bin/(gh|agent-org)\\b"];
+  const kept = [`${HOME}/.agent-orgs/x`, `${HOME}/.agent-org-other`, `${HOME}/.agent-org.bak`, "/srv/app/.agent-org/project.json", `/mnt${HOME}/.agent-org/x`, `${HOME}/.config/agent-org/key`, String.raw`\.local/bin/(gh|agent-org)\b`];
   assert.deepEqual(moved(kept), kept);
 });
 
 /** A host file with one old path, in a temporary directory, and its rewrite. */
 function hostFile() {
-  const dir = tmpDir("host-file-paths-");
-  const hostPath = join(dir, "host.json");
+  const directory = temporaryDirectory("host-file-paths-");
+  const hostPath = join(directory, "host.json");
   const text = `{\n    "tool":   "${HOME}/.agent-org/tool",\n    "port": 1\n}\n`;
   writeFileSync(hostPath, text, { mode: 0o600 });
   const warned: string[] = [];
   const rewrite = (path = hostPath) => rewriteHostFilePaths({ hostPath: path, folders: FOLDERS, home: HOME }, (line) => { warned.push(line); });
-  return { dir, hostPath, text, warned, rewrite };
+  return { dir: directory, hostPath, text, warned, rewrite };
 }
 
 test("HEY-280: the file keeps its formatting and mode, its old text is kept beside it, and a second rewrite does nothing", () => {

@@ -13,7 +13,8 @@ import { SHIPPED_DIR, shippedScriptText, TOOL_ENTRIES, autoMemorySeatLabels } fr
 import { hostIdentityDrift, ownedIdentityFiles, seatWrapperNotes } from "../../host-units/host-drift-findings-and-notes.ts";
 import { hostIdentityInstall } from "../../host-units/gh-wrapper-and-notes.ts";
 import { homeHostConfig } from "../../host/host-config.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { UnitProblemEntry } from "./index.types.ts";
 
 test("#4823: the seats are the roster's standing entries minus ceo: not spare, not a family, and a name herdr could label", () => {
   const projectRoot = roster([
@@ -25,11 +26,11 @@ test("#4823: the seats are the roster's standing entries minus ceo: not spare, n
 });
 
 test("#4823: a project that declares no roles has no seats ([]), and one whose declaration or roster cannot be read is NULL, which is not []", () => {
-  const dir = tmpDir("claude-wrapper-");
-  mkdirSync(join(dir, "none/.agent-org"), { recursive: true });
-  writeFileSync(join(dir, "none/.agent-org/project.json"), JSON.stringify({ schema: 1 }));
-  assert.deepEqual(autoMemorySeatLabels({ projectRoot: join(dir, "none") }), [], "the declaration is readable and has no `roles`: it says it has none");
-  assert.equal(autoMemorySeatLabels({ projectRoot: join(dir, "absent") }), null, "no declaration at all is a reading that could not be made");
+  const directory = temporaryDirectory("claude-wrapper-");
+  mkdirSync(join(directory, "none/.agent-org"), { recursive: true });
+  writeFileSync(join(directory, "none/.agent-org/project.json"), JSON.stringify({ schema: 1 }));
+  assert.deepEqual(autoMemorySeatLabels({ projectRoot: join(directory, "none") }), [], "the declaration is readable and has no `roles`: it says it has none");
+  assert.equal(autoMemorySeatLabels({ projectRoot: join(directory, "absent") }), null, "no declaration at all is a reading that could not be made");
   const noRoster = roster([]);
   rmSync(join(noRoster, ".agent-org/roles/sessions.json"));
   assert.equal(autoMemorySeatLabels({ projectRoot: noRoster }), null, "roles are declared and the roster is not there");
@@ -39,24 +40,23 @@ test("#4823: a project that declares no roles has no seats ([]), and one whose d
 });
 
 test("#4823: an unreadable roster renders no wrapper, and the install refuses rather than write one that switches nobody", () => {
-  const dir = tmpDir("claude-wrapper-");
-  const deps = { host: { ...homeHostConfig(), binDir: join(dir, "bin") }, projectRoot: join(dir, "absent") };
-  assert.equal(shippedScriptText("claude", deps as never), null);
-  assert.throws(() => hostIdentityInstall({ ...deps, scriptDir: join(dir, "bin"), seatDir: join(dir, "seat"), workersDir: join(dir, "w"), leadsDir: join(dir, "l"),
+  const directory = temporaryDirectory("claude-wrapper-");
+  const dependencies = { host: { ...homeHostConfig(), binDir: join(directory, "bin") }, projectRoot: join(directory, "absent") };
+  assert.equal(shippedScriptText("claude", dependencies as never), null);
+  assert.throws(() => hostIdentityInstall({ ...dependencies, scriptDir: join(directory, "bin"), seatDir: join(directory, "seat"), workersDir: join(directory, "w"), leadsDir: join(directory, "l"),
     out: () => {} } as never), /shipped copy could not be read/);
 });
 
 /**
  * A host whose directories are temp directories, with the credential helper already right, since `hostIdentityDrift` reads that person's dotfile and a fixture that is wrong there would carry a finding into every test.
- *
- * @param projectRoot the project whose roster the wrapper is rendered from
  */
-function where(projectRoot = roster([{ name: "ceo" }, { name: "product-manager" }, { name: "liaison" }])) {
-  const root = tmpDir("claude-wrapper-");
-  const binDir = join(root, "bin");
+function where() {
+  const projectRoot = roster([{ name: "ceo" }, { name: "product-manager" }, { name: "liaison" }]);
+  const root = temporaryDirectory("claude-wrapper-");
+  const binDirectory = join(root, "bin");
   const gitConfigPath = join(root, "gitconfig");
-  writeFileSync(gitConfigPath, `[credential "https://github.com"]\n\thelper = \n\thelper = !${binDir}/gh auth git-credential\n`);
-  return { host: { ...homeHostConfig(), binDir }, projectRoot, scriptDir: binDir, seatDir: join(root, "seat"), workersDir: join(root, "workers"),
+  writeFileSync(gitConfigPath, `[credential "https://github.com"]\n\thelper = \n\thelper = !${binDirectory}/gh auth git-credential\n`);
+  return { host: { ...homeHostConfig(), binDir: binDirectory }, projectRoot, scriptDir: binDirectory, seatDir: join(root, "seat"), workersDir: join(root, "workers"),
     leadsDir: join(root, "leads"), gitConfigPath, out: () => {} };
 }
 
@@ -66,7 +66,7 @@ function where(projectRoot = roster([{ name: "ceo" }, { name: "product-manager" 
  * @param live the entries the roster lists as live
  */
 function roster(live: object[]): string {
-  const root = tmpDir("claude-wrapper-");
+  const root = temporaryDirectory("claude-wrapper-");
   mkdirSync(join(root, ".agent-org/roles"), { recursive: true });
   writeFileSync(join(root, ".agent-org/project.json"), JSON.stringify({ roles: { dir: ".agent-org/roles" } }));
   writeFileSync(join(root, ".agent-org/roles/sessions.json"), JSON.stringify({ live, retired: [] }));
@@ -76,31 +76,31 @@ function roster(live: object[]): string {
 test("#4823: the wrapper is shipped by the tool and rendered with the host's binDir and the roster's seats, no placeholder left", () => {
   assert.ok(TOOL_ENTRIES.includes("claude"));
   assert.ok(existsSync(join(SHIPPED_DIR, "claude")));
-  const deps = where();
-  const text = shippedScriptText("claude", deps as never);
+  const dependencies = where();
+  const text = shippedScriptText("claude", dependencies as never);
   assert.ok(text !== null && !text.includes("@@"), "a placeholder no value fills would have been refused");
-  assert.ok(text.includes(`REAL=\${A11Y_CLAUDE_REAL:-${deps.host.binDir}/claude}`));
+  assert.ok(text.includes(`REAL=\${A11Y_CLAUDE_REAL:-${dependencies.host.binDir}/claude}`));
   assert.ok(text.includes("SEATS=${A11Y_CLAUDE_SEATS:-product-manager liaison}"));
 });
 
 test("#4823: `host:install` writes the rendered wrapper, executable, into seatDir; `host:check` is clean, then DIVERGED, then NOT INSTALLED", () => {
-  const deps = where();
-  hostIdentityInstall(deps as never);
-  const target = join(deps.seatDir, "claude");
-  assert.equal(readFileSync(target, "utf8"), shippedScriptText("claude", deps as never));
+  const dependencies = where();
+  hostIdentityInstall(dependencies as never);
+  const target = join(dependencies.seatDir, "claude");
+  assert.equal(readFileSync(target, "utf8"), shippedScriptText("claude", dependencies as never));
   assert.ok((statSync(target).mode & 0o111) === 0o111);
-  const claude = (found: { unit: string, problem: string }[]) => found.filter((f) => f.unit === target);
-  assert.deepEqual(hostIdentityDrift(deps as never), [], "the control: the installed host reads clean");
+  const claude = (found: UnitProblemEntry[]) => found.filter((f) => f.unit === target);
+  assert.deepEqual(hostIdentityDrift(dependencies as never), [], "the control: the installed host reads clean");
   writeFileSync(target, "#!/bin/sh\nexec /bin/true\n");
-  assert.deepEqual(claude(hostIdentityDrift(deps as never)).map((f) => f.problem), ["DIVERGED"]);
+  assert.deepEqual(claude(hostIdentityDrift(dependencies as never)).map((f) => f.problem), ["DIVERGED"]);
   rmSync(target);
-  assert.deepEqual(claude(hostIdentityDrift(deps as never)).map((f) => f.problem), ["NOT INSTALLED"]);
+  assert.deepEqual(claude(hostIdentityDrift(dependencies as never)).map((f) => f.problem), ["NOT INSTALLED"]);
 });
 
 test("#4823: a roster that moves is a DIVERGED wrapper, since the seat list is baked into the file", () => {
-  const deps = where();
-  hostIdentityInstall(deps as never);
-  const moved = { ...deps, projectRoot: roster([{ name: "product-manager" }, { name: "liaison" }, { name: "newcomer" }]) };
+  const dependencies = where();
+  hostIdentityInstall(dependencies as never);
+  const moved = { ...dependencies, projectRoot: roster([{ name: "product-manager" }, { name: "liaison" }, { name: "newcomer" }]) };
   assert.deepEqual(hostIdentityDrift(moved as never).map((f) => f.problem), ["DIVERGED"]);
 });
 
@@ -116,12 +116,12 @@ test("#4823: a caller that moved scriptDir and named no seatDir is not made to o
 });
 
 test("#4823: a pane that resolves claude to the symlink is reported; one that resolves to the wrapper is clean; one that could not be asked is said so", () => {
-  const seatDir = "/h/.opencode/bin";
-  assert.deepEqual(seatWrapperNotes({ seatDir, resolve: () => `${seatDir}/claude` }), []);
-  const shadowed = seatWrapperNotes({ seatDir, resolve: () => "/h/.local/bin/claude" });
+  const seatDirectory = "/h/.opencode/bin";
+  assert.deepEqual(seatWrapperNotes({ seatDir: seatDirectory, resolve: () => `${seatDirectory}/claude` }), []);
+  const shadowed = seatWrapperNotes({ seatDir: seatDirectory, resolve: () => "/h/.local/bin/claude" });
   assert.equal(shadowed.length, 1);
   assert.match(shadowed[0].detail, /resolves `claude` to \/h\/\.local\/bin\/claude/);
-  const unknown = seatWrapperNotes({ seatDir, resolve: () => null });
+  const unknown = seatWrapperNotes({ seatDir: seatDirectory, resolve: () => null });
   assert.equal(unknown.length, 1);
   assert.match(unknown[0].detail, /could not be asked/);
   assert.doesNotMatch(unknown[0].detail, /resolves `claude` to/);

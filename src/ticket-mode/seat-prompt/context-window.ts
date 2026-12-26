@@ -14,8 +14,9 @@ import { persistentRoles } from "../../project/project-roles.ts";
 import { reviewerInstance } from "../../review/review-attribution.ts";
 import { claudeTurns, sessionOf, transcriptFiles } from "../../accounts/token-audit.ts";
 import { sessionsFile } from "./handoff-queue.ts";
-import type { OrderClock } from "./order-clock.ts";
+import type { OrderClock } from "./order-clock.types.ts";
 import { compactThresholdFor } from "./compact-threshold.ts";
+import type { FileSizeReading, FileTime, HeadRead, LastTurn, OpenableFileSize, OrderAction, StateFileVerdict, TextRead, TranscriptFile, TranscriptReader, TranscriptSearch, TurnSearchOptions } from "./context-window.types.ts";
 
 export { COMPACT_THRESHOLD_TOKENS, compactThresholdFor, SONNET_WINDOW_TOKENS } from "./compact-threshold.ts";
 
@@ -55,7 +56,7 @@ export const STATE_FILE_MAX_BYTES = 8 * 1024;
 /** How much of a transcript's start is read to learn whose it is: the wake prompt is its first message. A file whose head says nothing is read whole. */
 export const TRANSCRIPT_HEAD_BYTES = 64 * 1024;
 
-export const TRANSCRIPT_READER: { readText: (file: string) => string; readHead: (file: string) => string; } = {
+export const TRANSCRIPT_READER: TranscriptReader = {
   readText: (file) => readFileSync(file, "utf8"),
   readHead(file) {
     const fd = openSync(file, "r");
@@ -75,7 +76,7 @@ export const UNATTRIBUTED = "unattributed";
  * An instance's or a persistent seat's action, by its `label` and the transcripts under `contextRoot`: compacted over {@link compactThresholdFor} its model, otherwise kept -- never cleared.
  */
 export function overThreshold(label: string, contextRoot?: string) {
-  const turn = instanceLastTurn(label, contextRoot);
+  const turn = instanceLastTurn(label, { root: contextRoot });
   return turn !== null && turn.cacheRead > compactThresholdFor(turn.model) ? CONTEXT_ACTION.COMPACTED : CONTEXT_ACTION.KEPT;
 }
 
@@ -91,11 +92,11 @@ export function overThreshold(label: string, contextRoot?: string) {
  * @param clock the clock the orders are timed by: the last order's time, the time now and the seat's state file
  * @param contextRoot the folder the transcripts are read from; the real one by default
  */
-export function recentOrderAction(label: string, clock: OrderClock, contextRoot?: string): { action: string; stateRefusal: string | null; } {
+export function recentOrderAction(label: string, clock: OrderClock, contextRoot?: string): OrderAction {
   const last = clock.lastOrderAt(label);
   const age = last === null ? null : clock.now() - last;
   if (age === null || age < 0 || age > KEEP_WITHIN_MS) return { action: CONTEXT_ACTION.CLEARED, stateRefusal: null };
-  const tokens = instanceCacheRead(label, contextRoot);
+  const tokens = instanceCacheRead(label, { root: contextRoot });
   if (tokens === null) return { action: CONTEXT_ACTION.CLEARED, stateRefusal: null };
   if (tokens <= KEEP_FILL_TOKENS) return { action: CONTEXT_ACTION.KEPT, stateRefusal: null };
   const state = stateFileVerdict(label, clock);
@@ -115,23 +116,21 @@ export function recentOrderAction(label: string, clock: OrderClock, contextRoot?
  * `null` IS "CANNOT TELL", NEVER ZERO: an instance whose transcript this cannot find or read is not
  * assumed small, so it is never sent a `/compact` on that account.
  *
- *  @param label the session whose context this is
- *  @param [root] the instance's own transcripts; real `~/.claude/projects`
- *   by default, injectable for a test
- * @param [reader] the file reads, a seam so a test can count them
- * @param reader.readText the whole-file reads
- * @param reader.readHead the head reads, for learning whose a file is
+ * @param label the session whose context this is
+ * @param options the instance's own transcripts (`root`: real `~/.claude/projects` by default, injectable for a test) and the file reads (`reader`, a seam so a test can count them)
+ * @param options.root the instance's own transcripts
+ * @param options.reader the file reads: `readText` the whole-file reads, `readHead` the head reads, for learning whose a file is
  */
-export function instanceCacheRead(label: string, root: string = join(process.env.HOME ?? "", ".claude", "projects"), reader: { readText: (file: string) => string; readHead: (file: string) => string; } = TRANSCRIPT_READER): number | null {
-  return newestTranscriptRead(label, root, { reader, pick: (text) => claudeTurns(text, UNATTRIBUTED).filter((t) => t.session === label).at(-1)?.cacheRead ?? null });
+export function instanceCacheRead(label: string, { root = join(process.env.HOME ?? "", ".claude", "projects"), reader = TRANSCRIPT_READER }: TurnSearchOptions = {}): number | null {
+  return newestTranscriptRead(label, root, { reader, pick: (text) => claudeTurns(text, UNATTRIBUTED).findLast((t) => t.session === label)?.cacheRead ?? null });
 }
 
 /** The last turn of the session `label` in the newest transcript under `root` that is its own, read by `reader`: its cache read and its model; null when there is none. */
-export function instanceLastTurn(label: string, root: string = join(process.env.HOME ?? "", ".claude", "projects"), reader: { readText: (file: string) => string; readHead: (file: string) => string; } = TRANSCRIPT_READER): { cacheRead: number; model: string } | null {
+export function instanceLastTurn(label: string, { root = join(process.env.HOME ?? "", ".claude", "projects"), reader = TRANSCRIPT_READER }: TurnSearchOptions = {}): LastTurn | null {
   return newestTranscriptRead(label, root, {
     reader,
     pick: (text) => {
-      const turn = claudeTurns(text, UNATTRIBUTED).filter((t) => t.session === label).at(-1);
+      const turn = claudeTurns(text, UNATTRIBUTED).findLast((t) => t.session === label);
       return turn === undefined ? null : { cacheRead: turn.cacheRead, model: turn.model };
     },
   });
@@ -188,23 +187,24 @@ export function isPersistentRole(label: string, path: string | URL = sessionsFil
  * @param search.reader.readHead reads the start of a file
  * @param search.pick answers what this read wants from a transcript's text, or null when it has none
  */
-export function newestTranscriptRead<T>(label: string, root: string, search: { reader: { readText: (file: string) => string; readHead: (file: string) => string; }; pick: (text: string) => T | null }): T | null {
+export function newestTranscriptRead<T>(label: string, root: string, search: TranscriptSearch<T>): T | null {
   const { reader, pick } = search;
-  for (const { file } of newestFirst(transcriptFiles(root))) {
+  const ordered = newestFirst(transcriptFiles(root));
+  for (const { file } of ordered) {
     const found = pickFromTranscript({ file, label, reader, pick });
     if (found !== null) return found;
   }
   return null;
 }
 
-function pickFromTranscript<T>({ file, label, reader, pick }: Readonly<{ file: string; label: string; reader: { readText: (file: string) => string; readHead: (file: string) => string; }; pick: (text: string) => T | null }>): T | null {
+function pickFromTranscript<T>({ file, label, reader, pick }: TranscriptFile<T>): T | null {
   if (namesAnotherSession(file, label, reader)) return null;
   const read = readWholeTranscript(file, reader);
   if (read === null || (sessionOf(read.text) ?? UNATTRIBUTED) !== label) return null;
   return pick(read.text);
 }
 
-function readWholeTranscript(file: string, reader: { readText: (file: string) => string; }): { text: string; } | null {
+function readWholeTranscript(file: string, reader: Pick<TranscriptReader, "readText">): TextRead | null {
   try {
     return { text: reader.readText(file) };
   } catch {
@@ -222,14 +222,14 @@ function readWholeTranscript(file: string, reader: { readText: (file: string) =>
  * @param reader reads the head of a file
  * @param reader.readHead reads the start of a file
  */
-export function namesAnotherSession(file: string, label: string, reader: { readHead: (file: string) => string; }) {
+export function namesAnotherSession(file: string, label: string, reader: Pick<TranscriptReader, "readHead">) {
   const read = readHeadOf(file, reader);
   if (read === null) return false;
   const named = sessionOf(read.head);
   return named !== null && named !== label;
 }
 
-function readHeadOf(file: string, reader: { readHead: (file: string) => string; }): { head: string; } | null {
+function readHeadOf(file: string, reader: Pick<TranscriptReader, "readHead">): HeadRead | null {
   try {
     return { head: reader.readHead(file) };
   } catch {
@@ -241,8 +241,8 @@ function readHeadOf(file: string, reader: { readHead: (file: string) => string; 
  * @param files the transcript files to order
  * @returns newest first; equal mtimes keep their given order (the sort is stable)
  */
-export function newestFirst(files: string[]): { file: string; mtime: number; }[] {
-  return files.map((file) => ({ file, mtime: statMtime(file) ?? 0 })).sort((a, b) => b.mtime - a.mtime);
+export function newestFirst(files: string[]): FileTime[] {
+  return files.map((file) => ({ file, mtime: statMtime(file) ?? 0 })).toSorted((a, b) => b.mtime - a.mtime);
 }
 
 /**
@@ -257,7 +257,7 @@ export function newestFirst(files: string[]): { file: string; mtime: number; }[]
  * @returns `refusal` is null for an absent file, which is the ordinary
  *   state before any seat writes one and is not worth a line
  */
-export function stateFileVerdict(label: string, clock: OrderClock): { usable: true; } | { usable: false; refusal: string | null; } {
+export function stateFileVerdict(label: string, clock: OrderClock): StateFileVerdict {
   const file = clock.stateFile?.(label) ?? null;
   if (file === null) return { usable: false, refusal: null };
   const read = regularFileSize(file);
@@ -277,16 +277,15 @@ export function stateFileVerdict(label: string, clock: OrderClock): { usable: tr
  *
  * @param file the state file to measure
  */
-export function regularFileSize(file: string): { bytes: number; } | { refusal: string | null; } {
+export function regularFileSize(file: string): FileSizeReading {
   try {
     return openableFileSize(file);
-  } catch (err: any) {
-    return err?.code === "ENOENT" ? { refusal: null }
-      : { refusal: `state file ${file} could not be read (${String(err?.code ?? err).slice(0, 60)}), so the window is compacted` };
+  } catch (error: any) {
+    return { refusal: error?.code === "ENOENT" ? null : `state file ${file} could not be read (${String(error?.code ?? error).slice(0, 60)}), so the window is compacted` };
   }
 }
 
-function openableFileSize(file: string): { bytes: number; } | { refusal: string; } {
+function openableFileSize(file: string): OpenableFileSize {
   const stat = statSync(file);
   if (!stat.isFile()) return { refusal: `state file ${file} is not a regular file, so the window is compacted` };
   closeSync(openSync(file, "r"));

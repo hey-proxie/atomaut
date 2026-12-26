@@ -9,7 +9,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { attempt, messageOf } from "../../lib/attempt.ts";
-import type { TicketSettings } from "../settings/settings.ts";
+import type { TicketSettings } from "../settings/index.types.ts";
+import type { IgnoreJob, IgnoreLog, IgnoreSeams } from "./search-ignore.types.ts";
 
 export const BLOCK_BEGIN = "# atomaut: begin (HEY-159)";
 export const BLOCK_END = "# atomaut: end";
@@ -39,9 +40,9 @@ export function writeSearchIgnores(settings: Pick<TicketSettings, "worktreeRoot"
  * @param job the file and the patterns its block holds
  * @param seams what is read and written, and where a failure is said
  */
-function keptOrSaid(job: Readonly<{ path: string; patterns: readonly string[] }>, seams: IgnoreSeams): boolean {
+function keptOrSaid(job: IgnoreJob, seams: IgnoreSeams): boolean {
   const done = attempt(() => keepBlock(job, seams));
-  if (!done.ok) seams.log(`search ignore: ${job.path} cannot be written: ${messageOf(done.error).split("\n")[0]}`);
+  if (!done.ok) seams.log(`search ignore: ${job.path} cannot be written: ${messageOf(done.error).split("\n", 1)[0]}`);
   return done.ok && done.value;
 }
 
@@ -53,7 +54,7 @@ function keptOrSaid(job: Readonly<{ path: string; patterns: readonly string[] }>
  * @param job.patterns the patterns the block holds
  * @param seams what is read and written
  */
-function keepBlock({ path, patterns }: Readonly<{ path: string; patterns: readonly string[] }>, seams: IgnoreSeams): boolean {
+function keepBlock({ path, patterns }: IgnoreJob, seams: IgnoreSeams): boolean {
   const before = seams.read(path) ?? "";
   const after = withBlock(before, patterns);
   if (after === before) return false;
@@ -88,15 +89,12 @@ export function withBlock(text: string, patterns: readonly string[]): string {
   return `${text}${text.endsWith("\n") ? "" : "\n"}${block}\n`;
 }
 
-/** What {@link writeSearchIgnores} reads and writes, and where it says what it could not do. */
-export type IgnoreSeams = Readonly<{ read: (path: string) => string | null; write: (path: string, text: string) => void; log: (line: string) => void }>;
-
 /**
  * The seams of this machine.
  *
  * @param log where a file that cannot be written is said
  */
-export const liveIgnoreSeams = (log: (line: string) => void): IgnoreSeams => ({
+export const liveIgnoreSeams = (log: IgnoreLog): IgnoreSeams => ({
   read: (path) => (existsSync(path) ? readFileSync(path, "utf8") : null),
   write: (path, text) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, text); },
   log,

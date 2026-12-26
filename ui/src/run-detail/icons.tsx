@@ -1,9 +1,8 @@
 /**
  * The Run detail boards' icons, drawn inline as SVG: the page's policy allows no image file.
  */
-import type { ReactNode } from "react";
-import type { PullTone, RunBoard, StepMark } from "./run-detail-model.ts";
-
+import type { Drawn, RunIconProps, SpinnerProps, StepMarkIconProps, PullMarkProps } from "./icons.types.ts";
+import type { RunBoard } from "./run-detail-model.types.ts";
 const MARK_SIZE = 24;
 const STEP_SIZE = 16;
 const PULL_SIZE = 16;
@@ -12,9 +11,6 @@ const PULL_SIZE = 16;
 const ICON_NAME: Readonly<Record<Exclude<RunBoard, "awaiting">, string>> = {
   running: "Running", needs: "Needs you", handback: "Needs you", ready: "Ready to merge", publishing: "Publishing", published: "Published", done: "Completed", failed: "Failed", cancelled: "Cancelled", queued: "Queued", blocked: "Queued",
 };
-
-/** The 18-unit shapes of the header icon of each board that has a mark. Needs and Handed back share one, Queued and Blocked the dashed ring, and the Awaiting board draws none. */
-type Drawn = Readonly<{ tone: string; shape: ReactNode }>;
 
 const NEEDS: Drawn = {
   tone: "tone-warn",
@@ -81,7 +77,7 @@ const SHAPES: Readonly<Partial<Record<RunBoard, Drawn>>> = {
  * @param props.board the board the run is on
  * @param props.name the words a screen reader says, when they are not the board's own
  */
-export function RunIcon({ board, name }: Readonly<{ board: RunBoard; name?: string }>) {
+export function RunIcon({ board, name }: RunIconProps) {
   if (board === "running" || board === "publishing") return <Spinner size={MARK_SIZE} label={name ?? ICON_NAME[board]} />;
   const drawn = SHAPES[board];
   if (drawn === undefined || board === "awaiting") return null;
@@ -98,7 +94,7 @@ export function RunIcon({ board, name }: Readonly<{ board: RunBoard; name?: stri
  * @param props.size the width and height of the spinner, in pixels
  * @param props.label the words a screen reader says for it
  */
-function Spinner({ size, label }: Readonly<{ size: number; label: string }>) {
+function Spinner({ size, label }: SpinnerProps) {
   return (
     <svg className="spin run-icon tone-warn" width={size} height={size} viewBox="0 0 18 18" fill="none" role="img" aria-label={label}>
       <circle className="spinner-track-warn" cx="9" cy="9" r="7" strokeWidth="2" />
@@ -112,7 +108,7 @@ function Spinner({ size, label }: Readonly<{ size: number; label: string }>) {
  * @param props the mark's props
  * @param props.mark the step's state: now, next, or passed
  */
-export function StepMarkIcon({ mark }: Readonly<{ mark: StepMark }>) {
+export function StepMarkIcon({ mark }: StepMarkIconProps) {
   if (mark === "now") return <Spinner size={STEP_SIZE} label="Running now" />;
   if (mark === "next") return notStartedMarkOf();
   return (
@@ -136,7 +132,7 @@ function notStartedMarkOf() {
  * @param props the mark's props
  * @param props.tone the state of the pull request, which sets the colour
  */
-export function PullMark({ tone }: Readonly<{ tone: PullTone }>) {
+export function PullMark({ tone }: PullMarkProps) {
   return (
     <svg className={`pull-mark pull-${tone}`} width={PULL_SIZE} height={PULL_SIZE} viewBox="0 0 16 16" fill="none" aria-hidden="true">
       <circle cx="4" cy="3.5" r="1.6" strokeWidth="1.4" />

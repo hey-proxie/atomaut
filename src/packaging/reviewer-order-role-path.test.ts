@@ -9,6 +9,7 @@ import { existsSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { perPullRequestOrders } from "../work-gate/pr-orders.ts";
+import type { PromptedOrder } from "./reviewer-order-role-path.types.ts";
 
 const NOW = Date.parse("2026-10-12T10:20:00Z");
 const HEAD = "1142face1142face1142face1142face1142face";
@@ -24,12 +25,12 @@ const DECLARED = { exact: ["worker-1"], pattern: [] };
  * A green, ready pull request with no verdict at its head, the state that earns the reviewer's order.
  *
  * @param number the pull request's number
- * @param repoKey the keyed repository's name, or undefined for the project's own
+ * @param repositoryKey the keyed repository's name, or undefined for the project's own
  */
-const awaiting = (number: number, repoKey?: string) => ({
+const awaiting = (number: number, repositoryKey?: string) => ({
   number, headRefOid: HEAD, isDraft: false, isCrossRepository: false, statusCheckRollup: GREEN, updatedAt: "2026-10-12T09:50:00Z", mergeable: "MERGEABLE",
   mergeStateStatus: "CLEAN", headRefName: `agent/some-slug-${number}`, comments: [], closingIssuesReferences: [],
-  author: { login: "worker-1" }, reviewDecision: null, labels: [], reviews: [], ...(repoKey === undefined ? {} : { repoKey, repo: `a11ign/${repoKey}` }),
+  author: { login: "worker-1" }, reviewDecision: null, labels: [], reviews: [], ...(repositoryKey === undefined ? {} : { repoKey: repositoryKey, repo: `a11ign/${repositoryKey}` }),
 });
 
 /**
@@ -38,9 +39,9 @@ const awaiting = (number: number, repoKey?: string) => ({
  * @param pr the pull request the order is for
  */
 function reviewerPromptFor(pr: ReturnType<typeof awaiting>): string {
-  const asked = perPullRequestOrders([pr] as never, null, { baseTip: null, now: { nowMs: NOW, identities: DECLARED } }).filter((o: { cause: string }) => o.cause === "draft-awaiting-verdict");
+  const asked = perPullRequestOrders([pr] as never, null, { baseTip: null, now: { nowMs: NOW, identities: DECLARED } }).filter((o) => o.cause === "draft-awaiting-verdict");
   assert.equal(asked.length, 1, "the pull request earns one reviewer order");
-  return (asked[0] as { prompt: string }).prompt;
+  return (asked[0] as PromptedOrder).prompt;
 }
 
 test("a keyed repository's review order names the role file by an absolute path under the project root", () => {

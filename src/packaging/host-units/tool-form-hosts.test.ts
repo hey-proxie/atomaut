@@ -12,9 +12,10 @@ import { PROJECT_ROOT, TOOL_ROOT } from "../host-units-project.ts";
 import { hostWith, plainHost3443, hasLine } from "./host-units-fixture.ts";
 import { SHIPPED_DIR, execCommands, shippedUnitText, workTickToolForm } from "../../host-units/shipped-unit-texts-and-declarations.ts";
 import { HostConfigRefusal, parseBeforeTick, readUnitsDeclaration, renderTemplate, renderedName, templateValues } from "../../host/host-config.ts";
+import type { BeforeTickDeclaration, ThrownError } from "./tool-form-hosts.types.ts";
 
 const TOOL_3443 = "/srv/tools/agent-org";
-const thrownBy = (extra: Record<string, unknown>): { error: unknown } | null => {
+const thrownBy = (extra: Record<string, unknown>): ThrownError | null => {
   try {
     hostWith(extra);
     return null;
@@ -86,16 +87,16 @@ const UNDER_TIMEOUT = (command: string) => command.replace(/^\/usr\/bin\/timeout
 
 test("#3443 + #3464: THE PROPERTY -- every shipped service in tool form runs atomaut code from the one tool checkout, and NOTHING is exempt", () => {
   const units = readUnitsDeclaration();
-  const { beforeTick } = JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/project.json"), "utf8")) as { beforeTick: string };
+  const { beforeTick } = JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/project.json"), "utf8")) as BeforeTickDeclaration;
   assert.equal(beforeTick, "atomaut primary:update", "POSITIVE CONTROL: the project declares a TOOL command, not `pnpm run`, so there is a beforeTick for the walk to reach");
   const templates = readdirSync(SHIPPED_DIR).filter((name: string) => name.endsWith(".service.in"));
   assert.ok(templates.includes("chairman-listen.service.in") && templates.includes("work-tick.service.in") && templates.includes("event-receiver.service.in"), `POSITIVE CONTROL: the walk sees the services (${templates.join(", ")})`);
   const assertCommandRunsTool = (unit: string, command: string) => {
     assert.doesNotMatch(command, /\bpnpm\b|\bnpm\b|packages\/agent-org/, `${unit} runs ${command}, which is not the tool checkout's code`);
-    const [program, ...args] = command.split(/\s+/);
-    const script = args.find((arg, at) => !arg.startsWith("-") && args[at - 1] !== "--import");
+    const [program, ...commandArguments] = command.split(/\s+/);
+    const script = commandArguments.find((argument, at) => !argument.startsWith("-") && commandArguments[at - 1] !== "--import");
     assert.ok(program === "%h/.local/bin/node" || program === "/usr/bin/bash", `${unit}: ${command} is run by an interpreter this walk knows`);
-    assert.ok(script !== undefined && existsSync(script.startsWith("/") ? script.replace(TOOL_3443, TOOL_ROOT) : join(TOOL_ROOT, script)),
+    assert.ok(script !== undefined && existsSync(script.startsWith("/") ? script.replace(TOOL_3443, () => TOOL_ROOT) : join(TOOL_ROOT, script)),
       `${unit}: ${command} names a script of the tool that exists there`);
   };
   const assertUnitRunsTool = (template: string) => {
@@ -103,7 +104,8 @@ test("#3443 + #3464: THE PROPERTY -- every shipped service in tool form runs ato
     const installed = shippedUnitText(unit, { host: webhookToolHost3443() }) ?? "";
     assert.ok(hasLine(installed, `WorkingDirectory=${TOOL_3443}`), `${unit} runs from the tool checkout`);
     assert.ok(hasLine(installed, `Environment=ATOMAUT_HOST=${PROJECT_ROOT}/.agent-org/host.json`), `${unit} resolves its project from the host's declaration`);
-    for (const command of execCommands(installed).map((c) => IN_PROJECT_CHECKOUT(UNDER_TIMEOUT(c)))) assertCommandRunsTool(unit, command);
+    const commands = execCommands(installed).map((c) => IN_PROJECT_CHECKOUT(UNDER_TIMEOUT(c)));
+    for (const command of commands) assertCommandRunsTool(unit, command);
   };
   for (const template of templates) assertUnitRunsTool(template);
   const workTick = shippedUnitText(renderedName("work-tick.service.in", units.prefix), { host: toolHost3443() }) ?? "";
@@ -122,14 +124,20 @@ test("#3464: a `beforeTick` naming a tool command runs it from the tool, one tha
   assert.throws(() => pre("atomaut"), HostConfigRefusal, "and so does a bare `atomaut`");
 });
 
+/**
+ * Renders a shipped unit template with the project values the tool test uses.
+ *
+ * @param template the shipped template file name
+ */
+const renderShipped = (template: string) => renderTemplate(readFileSync(join(SHIPPED_DIR, template), "utf8"), templateValues(plainHost3443(), readUnitsDeclaration()), template.replace(/\.service\.in$/, ""));
+
 test("#920: the work-tick unit weighs more than the default CPUWeight and the three maintenance units keep their Nice=", () => {
-  const rendered = (template: string) => renderTemplate(readFileSync(join(SHIPPED_DIR, template), "utf8"), templateValues(plainHost3443(), readUnitsDeclaration()), template.replace(/\.service\.in$/, ""));
-  const weight = /^CPUWeight=(\d+)$/m.exec(rendered("work-tick.service.in"));
+  const weight = /^CPUWeight=(\d+)$/m.exec(renderShipped("work-tick.service.in"));
   assert.ok(weight, "the work-tick unit declares a CPUWeight=");
   assert.ok(Number(weight[1]) > 100, `a weight above the default 100 (it is ${weight[1]})`);
   for (const [template, nice] of [["tmp-prune.service.in", "19"], ["worktree-prune.service.in", "19"], ["shadow-window.service.in", "10"]]) {
-    assert.match(rendered(template), new RegExp(`^Nice=${nice}$`, "m"), `${template} keeps Nice=${nice}`);
-    assert.doesNotMatch(rendered(template), /^CPUWeight=/m, `${template} is slowed by Nice, not made heavier`);
+    assert.match(renderShipped(template), new RegExp(`^Nice=${nice}$`, "m"), `${template} keeps Nice=${nice}`);
+    assert.doesNotMatch(renderShipped(template), /^CPUWeight=/m, `${template} is slowed by Nice, not made heavier`);
   }
 });
 

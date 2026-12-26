@@ -1,4 +1,5 @@
-import type { AsyncGh, Gh } from "../gh.ts";
+import type { AsyncGh, Gh } from "../index.types.ts";
+import type { ListedRun } from "./rerun-runs.types.ts";
 import { refusalLine, runsOf } from "../checks/check-runs.ts";
 
 /**
@@ -11,8 +12,8 @@ export function rerunRuns(detailsUrls: readonly string[], gh: Gh): string | null
   try {
     for (const { repo, runId } of runsOf(detailsUrls)) gh(["run", "rerun", String(runId), "-R", repo]);
     return null;
-  } catch (err) {
-    return refusalLine(err);
+  } catch (error) {
+    return refusalLine(error);
   }
 }
 
@@ -25,23 +26,24 @@ export async function rerunRunsAsync(detailsUrls: readonly string[], gh: AsyncGh
   try {
     for (const { repo, runId } of runsOf(detailsUrls)) await gh(["run", "rerun", String(runId), "-R", repo]);
     return null;
-  } catch (err) {
-    return refusalLine(err);
+  } catch (error) {
+    return refusalLine(error);
   }
 }
 
 /** How many runs of one head one read of the run list holds: a head with more is not read past this, and a cancelled run it does not list reads as "cannot tell". */
 const RUNS_PER_PAGE = 100;
 
-/** The `gh` arguments that list the runs at `head` of `repo`, each as its id, workflow and status, read fresh: a list served from a cache could still say a rerun has completed. */
-const headRunsArgs = (repo: string, head: string): string[] => ["api", "-H", "Cache-Control: no-cache", `repos/${repo}/actions/runs?head_sha=${encodeURIComponent(head)}&per_page=${RUNS_PER_PAGE}`, "--jq", "[.workflow_runs[] | {id, workflow_id, status}]"];
-
-/** A run of the list `headRunsArgs` reads. */
-type ListedRun = Readonly<{ id: number; workflow_id: number; status: string }>;
+/**
+ * The `gh` arguments that list the runs at `head` of `repository`, each as its id, workflow and status, read fresh: a list served from a cache could still say a rerun has completed.
+ * @param repository the repository, as `owner/name`
+ * @param head the commit whose runs are listed
+ */
+const headRunsArguments = (repository: string, head: string): string[] => ["api", "-H", "Cache-Control: no-cache", `repos/${repository}/actions/runs?head_sha=${encodeURIComponent(head)}&per_page=${RUNS_PER_PAGE}`, "--jq", "[.workflow_runs[] | {id, workflow_id, status}]"];
 
 /** Whether `value` is a list of runs that each name an id, a workflow and a status. */
 const isRunList = (value: unknown): value is readonly ListedRun[] =>
-  Array.isArray(value) && value.every((run) => Number.isInteger(run?.id) && Number.isInteger(run?.workflow_id) && typeof run?.status === "string");
+  Array.isArray(value) && value.every((run) => Number.isSafeInteger(run?.id) && Number.isSafeInteger(run?.workflow_id) && typeof run?.status === "string");
 
 /**
  * Whether a run of the workflow of any cancelled run `detailsUrls` name has not completed at `head` (contract 4.1): its status is anything but `completed`, so a run that is queued with no job yet counts, and a `gate` that `needs` other jobs and has no check run
@@ -54,33 +56,38 @@ export async function runsInProgressAsync(detailsUrls: readonly string[], head: 
   const wanted = new Map<string, number[]>();
   for (const { repo, runId } of runsOf(detailsUrls)) wanted.set(repo, [...(wanted.get(repo) ?? []), runId]);
   if (wanted.size === 0) return null;
-  let running = false;
-  for await (const found of inProgressByRepo(wanted, head, gh)) {
+  let isRunning = false;
+  for await (const found of inProgressByRepository(wanted, head, gh)) {
     if (found === null) return null;
-    running ||= found;
+    isRunning ||= found;
   }
-  return running;
+  return isRunning;
 }
 
 /** What {@link repoRunsInProgress} answers for each repository of `wanted` (each with its cancelled run ids) at `head` with `gh`, in order and one at a time: a repository is read only once the answer for the one before it has been taken. */
-async function* inProgressByRepo(wanted: ReadonlyMap<string, readonly number[]>, head: string, gh: AsyncGh): AsyncGenerator<boolean | null> {
-  for (const entry of wanted) yield await repoRunsInProgress(entry, head, gh);
+async function* inProgressByRepository(wanted: ReadonlyMap<string, readonly number[]>, head: string, gh: AsyncGh): AsyncGenerator<boolean | null> {
+  for (const entry of wanted) yield await repositoryRunsInProgress(entry, head, gh);
 }
 
 /** Whether a run of the workflow of any cancelled run in `entry` (a repository and its cancelled run ids) has not completed at `head`, read with `gh`, or null when the answer is not known. */
-async function repoRunsInProgress(entry: readonly [string, readonly number[]], head: string, gh: AsyncGh): Promise<boolean | null> {
-  const [repo, cancelled] = entry;
-  const listed = await listedRunsOrNull(repo, head, gh);
+async function repositoryRunsInProgress(entry: readonly [string, readonly number[]], head: string, gh: AsyncGh): Promise<boolean | null> {
+  const [repository, cancelled] = entry;
+  const listed = await listedRunsOrNull(repository, head, gh);
   if (listed === null) return null;
   const workflows = workflowsOf(listed, cancelled);
   if (workflows === null) return null;
   return listed.some(({ workflow_id, status }) => workflows.has(workflow_id) && status !== "completed");
 }
 
-/** The runs listed at `head` of `repo` as `gh` reads them, or null when the read is refused or the answer is not a list of runs. */
-async function listedRunsOrNull(repo: string, head: string, gh: AsyncGh): Promise<readonly ListedRun[] | null> {
+/**
+ * The runs listed at `head` of `repository` as `gh` reads them, or null when the read is refused or the answer is not a list of runs.
+ * @param repository the repository, as `owner/name`
+ * @param head the commit whose runs are listed
+ * @param gh the `gh` the list is read through
+ */
+async function listedRunsOrNull(repository: string, head: string, gh: AsyncGh): Promise<readonly ListedRun[] | null> {
   try {
-    return parseRuns(await gh(headRunsArgs(repo, head)));
+    return parseRuns(await gh(headRunsArguments(repository, head)));
   } catch {
     return null;
   }

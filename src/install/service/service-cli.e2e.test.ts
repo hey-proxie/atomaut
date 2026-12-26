@@ -5,14 +5,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 
 const BIN = new URL("../../bin.ts", import.meta.url).pathname;
 
-function agentOrg(args: string[]) {
-  const home = tmpDir("service-cli-");
+function agentOrg(arguments_: string[]) {
+  const home = temporaryDirectory("service-cli-");
   const missingHost = join(home, "no-such-host.json");
-  const result = spawnSync(process.execPath, [BIN, ...args], { encoding: "utf8", env: { PATH: process.env.PATH, HOME: home, ATOMAUT_HOST: missingHost }, timeout: 60_000 });
+  const result = spawnSync(process.execPath, [BIN, ...arguments_], { encoding: "utf8", env: { PATH: process.env.PATH, HOME: home, ATOMAUT_HOST: missingHost }, timeout: 60_000 });
   return { ...result, missingHost };
 }
 

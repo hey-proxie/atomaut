@@ -3,19 +3,23 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { DAYS_KEPT, countFix, countNeedsYou, dayOf, interventionsView } from "./queue/interventions.ts";
 import { enqueue, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { finish, markRunning, markStarting, observe } from "./queue/queue-transitions.ts";
 import { logEvent } from "./queue/run-log.ts";
 import { emptyQueue, loadQueue, saveQueue } from "./queue-store/queue.ts";
-import { passedOn } from "./remote-access/remote-proxy.ts";
+import { isPassedOn } from "./remote-access/remote-proxy.ts";
 import type { Ticket } from "./ticket-source/source.ts";
 
 const DAY = 86_400_000;
 const NOON = Date.UTC(2026, 9, 26, 12);
 const ticket = (key: string) => ({ key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
-const running = (key: string): Queue => markRunning(markStarting(enqueue(emptyQueue(1), [ticket(key)], { choice: { model: "opus", effort: "high" }, now: 1 }), key, { now: 2, worker: { instance: "agents", host: "agents-host" } }), key, { workspace: "w1", pane: "w1:p1" });
+const running = (key: string): Queue => {
+  const queued = enqueue(emptyQueue(1), [ticket(key)], { choice: { model: "opus", effort: "high" }, now: 1 });
+  const starting = markStarting(queued, key, { now: 2, worker: { instance: "agents", host: "agents-host" } });
+  return markRunning(starting, key, { workspace: "w1", pane: "w1:p1" });
+};
 
 test("A11-257: a needs-you event adds one to its UTC day, and a day is the UTC day whatever the hour", () => {
   const late = Date.UTC(2026, 9, 26, 23, 59, 59);
@@ -75,32 +79,33 @@ test("A11-257: the view is the last 7 days, oldest first, a day with none shown 
 });
 
 test("A11-257: the tally lasts across a restart with the queue's file", () => {
-  const path = join(tmpDir("interventions-"), "queue.json");
-  saveQueue(path, countFix(countNeedsYou(emptyQueue(1), NOON), NOON));
+  const path = join(temporaryDirectory("interventions-"), "queue.json");
+  const needsYou = countNeedsYou(emptyQueue(1), NOON);
+  saveQueue(path, countFix(needsYou, NOON));
   assert.deepEqual(loadQueue(path, 1).interventions, { "2026-10-26": { needsYou: 1, fixes: 1 } });
   saveQueue(path, emptyQueue(1));
   assert.equal(loadQueue(path, 1).interventions, undefined);
 });
 
 test("A11-257: the page's proxy passes on the read of the health number, and not the write a chairman session makes straight to the instance", () => {
-  assert.equal(passedOn("GET", "/api/interventions"), true);
-  assert.equal(passedOn("POST", "/api/interventions"), false);
+  assert.equal(isPassedOn("GET", "/api/interventions"), true);
+  assert.equal(isPassedOn("POST", "/api/interventions"), false);
 });
 
 test("A11-300: the page's proxy passes on the read of the flaky tests, and not a write", () => {
-  assert.equal(passedOn("GET", "/api/flakes"), true);
-  assert.equal(passedOn("POST", "/api/flakes"), false);
+  assert.equal(isPassedOn("GET", "/api/flakes"), true);
+  assert.equal(isPassedOn("POST", "/api/flakes"), false);
 });
 
 test("A11-435: the page's proxy passes on the read of the suggested model and effort, and not a write", () => {
-  assert.equal(passedOn("GET", "/api/suggestion"), true);
-  assert.equal(passedOn("POST", "/api/suggestion"), false);
+  assert.equal(isPassedOn("GET", "/api/suggestion"), true);
+  assert.equal(isPassedOn("POST", "/api/suggestion"), false);
 });
 
 test("A11-257: an event with no valid time counts nothing and logging it does not throw", () => {
-  const queue = logEvent(emptyQueue(1), "A", { at: Number.NaN, body: { kind: "needs-you", reason: "post it?" } });
+  const queue = logEvent(emptyQueue(1), "A", { at: NaN, body: { kind: "needs-you", reason: "post it?" } });
   assert.equal(queue.interventions, undefined);
-  assert.equal(countFix(emptyQueue(1), Number.POSITIVE_INFINITY).interventions, undefined);
+  assert.equal(countFix(emptyQueue(1), Infinity).interventions, undefined);
 });
 
 test("A11-438: a week with 12 automatic answers and 5 answers from people reads the two counts apart, and neither as a person-intervention", () => {

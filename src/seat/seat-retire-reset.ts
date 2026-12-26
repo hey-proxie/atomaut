@@ -10,6 +10,7 @@
  */
 import { reviewerInstance } from "../review/review-attribution.ts";
 import { listingIsComplete } from "../agents/herdr-agents.ts";
+import type { SeatRegistryAndAgents } from "./seat-retire-reset.types.ts";
 
 /**
  * The causes of `session` that have a run in the counts -- the ones its retirement ends.
@@ -27,7 +28,7 @@ export function seatRunKeys(session: string, counts: ReadonlyMap<string, number>
  * @param causeKey the cause key, `seat/cause/subject/run`
  */
 export function seatOfCause(causeKey: string): string {
-  return causeKey.split("/")[0];
+  return causeKey.split("/", 1)[0];
 }
 
 /**
@@ -39,8 +40,7 @@ export function seatOfCause(causeKey: string): string {
  * @param root0.registry the registry of seats, by name
  * @param root0.agents the listing of agents the host shows
  */
-export function isAbsentReviewerSeat(session: string, { registry, agents }: { registry: Record<string, unknown>; agents: { label: string; }[]; }): boolean {
-  if (reviewerInstance(session) === null) return false;
-  if (registry[session] !== undefined) return false;
-  return listingIsComplete(agents) && !agents.some((a) => a.label === session);
+export function isAbsentReviewerSeat(session: string, { registry, agents }: SeatRegistryAndAgents): boolean {
+  if ((reviewerInstance(session) === null) || (registry[session] !== undefined)) return false;
+  return listingIsComplete(agents) && agents.every((a) => a.label !== session);
 }

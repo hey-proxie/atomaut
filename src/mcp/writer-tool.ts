@@ -9,20 +9,18 @@
  * A RUN NEVER CALLS IT: it is this server's, so the ticket hook refuses it under any server name (`tool-names.ts`). A run writes `writer-request.json` in its ticket's folder, and the board hands the request over.
  */
 import { WRITER_REQUEST_CHARS } from "../ticket-mode/run-filing/writer-limits.ts";
-import { type Args, CONFIRM_SCHEMA, confirmRefusal, objectSchema, optionalText, textArg } from "./args.ts";
+import { CONFIRM_SCHEMA, confirmRefusal, objectSchema, optionalText, textArgument } from "./tool-arguments.ts";
+import type { Arguments } from "./tool-arguments.types.ts";
 import { actionTool } from "./action-tools.ts";
-import type { BoardClient } from "./board-client.ts";
 import { oneLine } from "./cap.ts";
-import type { Tool, ToolAnswer } from "./protocol.ts";
-
-/** What the tool needs: the board. */
-export type WriterToolDeps = Readonly<{ board: BoardClient }>;
+import type { Tool, ToolAnswer } from "./protocol.types.ts";
+import type { QueuedRequest, WriterToolDependencies } from "./writer-tool.types.ts";
 
 /** Who the board is told asked: it marks the request as an agent's, which is counted against the daily cap. */
 const AGENT = "mcp";
 
-/** The tool, over `deps`. */
-export function writerTools(deps: WriterToolDeps): Tool[] {
+/** The tool, over `dependencies`. */
+export function writerTools(dependencies: WriterToolDependencies): Tool[] {
   return [
     actionTool({ name: "write_tickets", title: "Hand the ticket writer a request", annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
       inputSchema: objectSchema({ request: { type: "string", maxLength: WRITER_REQUEST_CHARS, description: `what to write tickets for, in the person's words, 1 to ${WRITER_REQUEST_CHARS} characters; left out with retry_of` },
@@ -31,51 +29,51 @@ export function writerTools(deps: WriterToolDeps): Tool[] {
         confirm: CONFIRM_SCHEMA }, ["confirm"]),
       description: "Queue a new-ticket request for the board's ticket writer, as the page's New ticket does, in quick mode with auto placement, and answer the id of the request this call made. Counted against the "
         + "daily cap of agent-filed tickets (tickets.filing.dailyCap) as one ticket, and held while the tracker is near or at its issue limit: either is refused with its sentence and nothing is queued. Refused when three requests are unfinished. Give request, or retry_of for a failed one, which the cap does not count. Needs confirm: true." },
-    (args) => writeTickets(deps, args)),
+    (arguments_) => writeTickets(dependencies, arguments_)),
   ];
 }
 
 /**
  * `write_tickets(request, mode?, placement?, confirm)`: the request posted to `/api/writer`, and a line naming the id the board gave it.
- * @param deps the board
- * @param args the call's arguments
+ * @param dependencies the board
+ * @param arguments_ the call's arguments
  */
-async function writeTickets(deps: WriterToolDeps, args: Args): Promise<ToolAnswer> {
-  const failed = optionalText(args, "retry_of");
-  if (failed !== undefined) return askAgain(deps, args, failed);
-  const request = textArg(args, "request");
-  const mode = onlyArg(args, "mode", "quick");
-  const placement = onlyArg(args, "placement", "auto");
-  const unconfirmed = confirmRefusal(args, `asking the ticket writer for tickets for "${oneLine(request, 60)}"`);
+async function writeTickets(dependencies: WriterToolDependencies, arguments_: Arguments): Promise<ToolAnswer> {
+  const failed = optionalText(arguments_, "retry_of");
+  if (failed !== undefined) return askAgain(dependencies, arguments_, failed);
+  const request = textArgument(arguments_, "request");
+  const mode = onlyArgument(arguments_, "mode", "quick");
+  const placement = onlyArgument(arguments_, "placement", "auto");
+  const unconfirmed = confirmRefusal(arguments_, `asking the ticket writer for tickets for "${oneLine(request, 60)}"`);
   if (unconfirmed !== null) return unconfirmed;
-  const queued = (await deps.board.send("/api/writer", { request, mode, placement, agent: AGENT })) as Partial<Readonly<{ id: string }>>;
-  if (typeof queued.id !== "string") throw new Error("the board answered no id for the request: it is an older version than this server, so look in the board's new-ticket requests for the one just made");
+  const queued = (await dependencies.board.send("/api/writer", { request, mode, placement, agent: AGENT })) as Partial<QueuedRequest>;
+  if (typeof queued.id !== "string") throw new TypeError("the board answered no id for the request: it is an older version than this server, so look in the board's new-ticket requests for the one just made");
   return { text: `queued new-ticket request ${queued.id} (${mode}, ${placement} placement): "${oneLine(request, 120)}"` };
 }
 
 /**
  * `write_tickets(retry_of, confirm)`: the failed request `failed` asked again by the board, with the text it holds, and a line naming the new request's id.
- * @param deps the board
- * @param args the call's arguments
+ * @param dependencies the board
+ * @param arguments_ the call's arguments
  * @param failed the failed request's id
  */
-async function askAgain(deps: WriterToolDeps, args: Args, failed: string): Promise<ToolAnswer> {
-  if (optionalText(args, "request") !== undefined) throw new Error("give request or retry_of, not both: retry_of asks the failed request's own text again");
-  const unconfirmed = confirmRefusal(args, `asking new-ticket request ${failed} again`);
+async function askAgain(dependencies: WriterToolDependencies, arguments_: Arguments, failed: string): Promise<ToolAnswer> {
+  if (optionalText(arguments_, "request") !== undefined) throw new Error("give request or retry_of, not both: retry_of asks the failed request's own text again");
+  const unconfirmed = confirmRefusal(arguments_, `asking new-ticket request ${failed} again`);
   if (unconfirmed !== null) return unconfirmed;
-  const queued = (await deps.board.send(`/api/writer/${encodeURIComponent(failed)}/retry`, { agent: AGENT })) as Partial<Readonly<{ id: string }>>;
-  if (typeof queued.id !== "string") throw new Error("the board answered no id for the request: look in the board's new-ticket requests for the one just made");
+  const queued = (await dependencies.board.send(`/api/writer/${encodeURIComponent(failed)}/retry`, { agent: AGENT })) as Partial<QueuedRequest>;
+  if (typeof queued.id !== "string") throw new TypeError("the board answered no id for the request: look in the board's new-ticket requests for the one just made");
   return { text: `queued new-ticket request ${queued.id}, the text of ${failed} again, not counted against the daily cap` };
 }
 
 /**
- * `args[name]` when it is `only` or not given. THROWS a sentence naming the one value allowed otherwise.
- * @param args the call's arguments
+ * `arguments_[name]` when it is `only` or not given. THROWS a sentence naming the one value allowed otherwise.
+ * @param arguments_ the call's arguments
  * @param name the argument's name
  * @param only the one value an agent's request takes
  */
-function onlyArg(args: Args, name: string, only: string): string {
-  const value = optionalText(args, name);
+function onlyArgument(arguments_: Arguments, name: string, only: string): string {
+  const value = optionalText(arguments_, name);
   if (value !== undefined && value !== only) throw new Error(`${name} must be ${only}, the only one an agent's request takes`);
   return only;
 }

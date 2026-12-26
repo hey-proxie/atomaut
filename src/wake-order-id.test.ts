@@ -31,7 +31,7 @@ const order = (session: any, extra = {}) => ({ session, cause: "pr-checks-failin
 function delivered(orderToSend: any, label: any, { now = () => AT } = {}) {
   const fakeHerdr = recorder();
   const recorded: any[] = [];
-  const got = deliver([orderToSend], { agents: [{ label, status: "idle" }], roster: ROSTER }, { run: fakeHerdr.run, now, sleep: () => {}, contextRoot: NO_TRANSCRIPTS, record: (key, delivery) => recorded.push({ key, ...delivery }) });
+  const got = deliver([orderToSend], { agents: [{ label, status: "idle" }], roster: ROSTER }, { run: fakeHerdr.run, now, sleep: () => {}, contextRoot: NO_TRANSCRIPTS, record: (key, delivery) => { recorded.push({ key, ...delivery }); } });
   assert.deepEqual(got.refused, [], `${label}: the order was delivered`);
   const [typed] = fakeHerdr.ordered(label);
   assert.ok(typed, `${label}: the order WAS typed, so the assertions below are not about an empty run`);
@@ -41,8 +41,8 @@ function delivered(orderToSend: any, label: any, { now = () => AT } = {}) {
 /** A `run` that records every herdr call; `ordered(label)` is what was TYPED to `label` as the order, the `/clear` not being one. */
 function recorder() {
   const calls: any[] = [];
-  const run = (args: any) => {
-    calls.push(args);
+  const run = (arguments_: any) => {
+    calls.push(arguments_);
     return "{}";
   };
   const ordered = (label: any) => calls.filter((c) => c[2] === "agent" && c[3] === "prompt" && c[4] === label && c[5] !== "/clear").map((c) => c[5]);
@@ -62,7 +62,7 @@ test("#4068 the order id IS the wake id the ledger records for that delivery, an
   const [line] = first.recorded;
   assert.equal(line.at, AT, "`deliver` hands the ledger writer the instant it named in the header");
   assert.equal(first.typed.match(/^\[order:(\S+) /)?.[1], wakeIdOf(SEAT, line.at), "the header's id is the wake id of that very instant");
-  assert.equal(ledgerLine(line.at, line.key).split("\t")[0], String(AT), "and that instant is the ledger line's first field, the number `wake:<session>:<ms>` is made of");
+  assert.equal(ledgerLine(line.at, line.key).split("\t", 1)[0], String(AT), "and that instant is the ledger line's first field, the number `wake:<session>:<ms>` is made of");
   const second = delivered(order(SEAT, { resume: true }), SEAT, { now: (() => LATER) as any });
   assert.notEqual(second.typed.match(/^\[order:(\S+) /)?.[1], first.typed.match(/^\[order:(\S+) /)?.[1], "CONTROL: a later delivery names a different id, so the match above is not a constant");
 });
@@ -79,7 +79,8 @@ test("#4068 sessionOf attributes a transcript opening on the new header AND one 
   assert.equal(sessionOf(`[order:wake:${INSTANCE}:${AT} session:${INSTANCE} cause:none]\n\nx`), INSTANCE);
   assert.equal(sessionOf(`[session:${INSTANCE} cause:none]\n\nx`), INSTANCE, "a header with no order id (a `prompt:session` order)");
   assert.equal(sessionOf(`You are \`${INSTANCE}\` -- a follow-up order to your session.\n\nx`), INSTANCE, "the OLD follow-up phrase, from a transcript written before this change");
-  assert.equal(sessionOf(addressed(order(SEAT), SEAT)), SEAT, "and a first-contact order's own sentence");
+  const firstContact = addressed(order(SEAT), SEAT);
+  assert.equal(sessionOf(firstContact), SEAT, "and a first-contact order's own sentence");
 });
 
 test("#4068 sessionOf: a text with neither form is null, and the earlier of two forms is the delivery's own", () => {

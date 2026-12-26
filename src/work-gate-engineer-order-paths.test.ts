@@ -21,13 +21,15 @@ import { engineerRoles } from "./wake/pull-request-spawn-orders.ts";
 import { engineerBrief } from "./wake/session-endings.ts";
 import { HOME_CHECKOUT } from "./project/project-config.ts";
 import { SPARE_FAMILIES } from "./pulls/arm-pr.ts";
+import { compareCodeUnits } from "./lib/code-unit-order.ts";
+import type { CausedOrder, GateOrder, ScratchBody, Seams, TickNTimesOptions, UnclaimableOrder } from "./work-gate-engineer-order-paths.types.ts";
 
 const PATH_RE = /\/[^\s`),;]+/g;
 
 /** The gate's own order for one Ready row -- the real `decide`, so a reworded gate is judged, not a copy of it. */
 const gateOrder = () => {
   const orders = decide({ prs: [], readyRows: [{ number: 9001, title: "t", labels: [] }] }) as
-    { cause: string; session: string; prompt: string }[];
+    GateOrder[];
   const order = orders.find((o) => o.cause === "ready-row-unclaimed");
   assert.ok(order !== undefined, "the gate offers the row -- otherwise every assertion below judges nothing");
   return order;
@@ -62,21 +64,21 @@ test("#2405 the addresses the sweeps below run over are not empty, and hold the 
 });
 
 function assertNamesExistingWorktree(role: string) {
-  const dir = `${HOST_REPOS}/role-${role}`;
-  const text = addressed({ session: "engineers", prompt: gateOrder().prompt }, role, { exists: (p) => p === dir });
-  assert.equal(paths(text)[0], dir, `${role}: the directory to use comes first`);
-  assert.deepEqual([...new Set(paths(text))].sort(), [dir, PRIMARY_CHECKOUT].sort(), `${role}: no other path`);
+  const directory = `${HOST_REPOS}/role-${role}`;
+  const text = addressed({ session: "engineers", prompt: gateOrder().prompt }, role, { exists: (p) => p === directory });
+  assert.equal(paths(text)[0], directory, `${role}: the directory to use comes first`);
+  assert.deepEqual([...new Set(paths(text))].toSorted(compareCodeUnits), [directory, PRIMARY_CHECKOUT].toSorted(compareCodeUnits), `${role}: no other path`);
   assert.match(text, /NOT the primary checkout at `[^`]+`, which the tooling refuses/);
   assert.doesNotMatch(text, /worktree add/, `${role}: it exists, so there is nothing to create`);
 }
 
 function assertNamesCreateCommand(role: string) {
-  const dir = `${HOST_REPOS}/role-${role}`;
+  const directory = `${HOST_REPOS}/role-${role}`;
   const text = addressed({ session: "engineers", prompt: gateOrder().prompt }, role, { exists: () => false });
-  assert.equal(paths(text)[0], dir, `${role}: the directory comes before the primary`);
-  assert.ok(text.includes(`git -C ${PRIMARY_CHECKOUT} worktree add --detach ${dir} origin/main`),
-    `${role}: names the command that creates ${dir}`);
-  assert.deepEqual([...new Set(paths(text))].sort(), [dir, PRIMARY_CHECKOUT].sort(), `${role}: names no other path`);
+  assert.equal(paths(text)[0], directory, `${role}: the directory comes before the primary`);
+  assert.ok(text.includes(`git -C ${PRIMARY_CHECKOUT} worktree add --detach ${directory} origin/main`),
+    `${role}: names the command that creates ${directory}`);
+  assert.deepEqual([...new Set(paths(text))].toSorted(compareCodeUnits), [directory, PRIMARY_CHECKOUT].toSorted(compareCodeUnits), `${role}: names no other path`);
   assert.match(text, /does not exist/, `${role}: and says the directory is absent`);
 }
 
@@ -128,7 +130,6 @@ test("#2405 an order that carries no placeholder is delivered unchanged (only th
 const unclaimableTicks = UNCLAIMABLE_AFTER_TICKS;
 const ROW = { number: 2824, title: "t", labels: [{ name: "ready" }] };
 const TREE = /wt-2824$/;
-type Seams = { exists: (p: string) => boolean; owner: (p: string) => string | null };
 /** A host where `../wt-2824` exists and `worker-2824` stamped it. */
 const treeStamped: Seams = { exists: (p) => TREE.test(p), owner: () => "worker-2824" };
 
@@ -138,24 +139,24 @@ const treeStamped: Seams = { exists: (p) => TREE.test(p), owner: () => "worker-2
  * @param options.ticks how many gate ticks to run
  * @param options.rows the Ready rows each tick sees
  * @param options.host the seams the claim check reads: whether the tree exists and who stamped it
- * @param options.dir the scratch state directory the streaks are kept in
+ * @param options.directory the scratch state directory the streaks are kept in
  */
-const tickNTimes = ({ ticks, rows, host, dir }: { ticks: number; rows: unknown[]; host: Seams; dir: string }) => {
+const tickNTimes = ({ ticks, rows, host, directory }: TickNTimesOptions) => {
   let streaks: Record<string, unknown> = {};
-  for (let i = 0; i < ticks; i++) streaks = claimRefusalStreaksNow(rows, { stateDir: dir, worktreesDir: "/w", log: () => {}, ...host });
-  const orders = decide({ prs: [], readyRows: rows as never[], claimRefusals: streaks as never }) as { cause: string }[];
+  for (let i = 0; i < ticks; i++) streaks = claimRefusalStreaksNow(rows, { stateDir: directory, worktreesDir: "/w", log: () => {}, ...host });
+  const orders = decide({ prs: [], readyRows: rows as never[], claimRefusals: streaks as never }) as CausedOrder[];
   return orders.filter((o) => o.cause === "ready-row-unclaimable") as unknown as
-    { session: string; prompt: string; causeKey: string; discriminator: string }[];
+    UnclaimableOrder[];
 };
 
-const scratch = (body: (dir: string) => void) => {
-  const dir = mkdtempSync(join(tmpdir(), "a11y-2845-"));
-  try { body(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
+const scratch = (body: ScratchBody) => {
+  const directory = mkdtempSync(join(tmpdir(), "a11y-2845-"));
+  try { body(directory); } finally { rmSync(directory, { recursive: true, force: true }); }
 };
 
 test("#2845 a Ready row refused `unclaimableTicks` ticks running makes ONE order to product-manager, quoting the refusal and naming the row", () => {
-  scratch((dir) => {
-    const [order, ...rest] = tickNTimes({ ticks: unclaimableTicks, rows: [ROW], host: treeStamped, dir });
+  scratch((directory) => {
+    const [order, ...rest] = tickNTimes({ ticks: unclaimableTicks, rows: [ROW], host: treeStamped, directory });
     assert.ok(order !== undefined, "POSITIVE CONTROL: the order exists -- every absence below is judged against it");
     assert.equal(rest.length, 0);
     assert.equal(order.session, "product-manager");
@@ -166,31 +167,31 @@ test("#2845 a Ready row refused `unclaimableTicks` ticks running makes ONE order
 });
 
 test("#2845 the same row refused one tick fewer than `unclaimableTicks` makes none -- and the offer itself is still made", () => {
-  scratch((dir) => {
-    assert.deepEqual(tickNTimes({ ticks: unclaimableTicks - 1, rows: [ROW], host: treeStamped, dir }), []);
+  scratch((directory) => {
+    assert.deepEqual(tickNTimes({ ticks: unclaimableTicks - 1, rows: [ROW], host: treeStamped, directory }), []);
   });
-  const offered = decide({ prs: [], readyRows: [ROW] }) as { cause: string }[];
+  const offered = decide({ prs: [], readyRows: [ROW] }) as CausedOrder[];
   assert.ok(offered.some((o) => o.cause === "ready-row-unclaimed"), "the row is still on offer to the engineers");
 });
 
 test("#2845 a row refused and then CLAIMED makes none: the streak is not carried past the tick the refusal stopped", () => {
-  scratch((dir) => {
-    tickNTimes({ ticks: unclaimableTicks - 1, rows: [ROW], host: treeStamped, dir });
-    const freed = tickNTimes({ ticks: 1, rows: [ROW], host: { exists: () => false, owner: () => null }, dir });
+  scratch((directory) => {
+    tickNTimes({ ticks: unclaimableTicks - 1, rows: [ROW], host: treeStamped, directory });
+    const freed = tickNTimes({ ticks: 1, rows: [ROW], host: { exists: () => false, owner: () => null }, directory });
     assert.deepEqual(freed, [], "the tree is gone: no refusal");
-    assert.deepEqual(tickNTimes({ ticks: 1, rows: [ROW], host: treeStamped, dir }), []);
-    tickNTimes({ ticks: unclaimableTicks - 1, rows: [ROW], host: treeStamped, dir });
-    assert.deepEqual(tickNTimes({ ticks: 1, rows: [], host: treeStamped, dir }), []);
-    assert.deepEqual(tickNTimes({ ticks: 1, rows: [ROW], host: treeStamped, dir }), []);
+    assert.deepEqual(tickNTimes({ ticks: 1, rows: [ROW], host: treeStamped, directory }), []);
+    tickNTimes({ ticks: unclaimableTicks - 1, rows: [ROW], host: treeStamped, directory });
+    assert.deepEqual(tickNTimes({ ticks: 1, rows: [], host: treeStamped, directory }), []);
+    assert.deepEqual(tickNTimes({ ticks: 1, rows: [ROW], host: treeStamped, directory }), []);
   });
 });
 
 test("#2845 it does not nag: the key is the same for as long as the refusal is, and CHANGES when the refusal does", () => {
-  scratch((dir) => {
-    const first = tickNTimes({ ticks: unclaimableTicks, rows: [ROW], host: treeStamped, dir })[0];
-    const later = tickNTimes({ ticks: 1, rows: [ROW], host: treeStamped, dir })[0];
+  scratch((directory) => {
+    const first = tickNTimes({ ticks: unclaimableTicks, rows: [ROW], host: treeStamped, directory })[0];
+    const later = tickNTimes({ ticks: 1, rows: [ROW], host: treeStamped, directory })[0];
     assert.equal(later.causeKey, first.causeKey, "a longer streak of the same refusal is the same question");
-    const otherOwner = tickNTimes({ ticks: unclaimableTicks, rows: [ROW], host: { ...treeStamped, owner: () => "worker-9" }, dir })[0];
+    const otherOwner = tickNTimes({ ticks: unclaimableTicks, rows: [ROW], host: { ...treeStamped, owner: () => "worker-9" }, directory })[0];
     assert.notEqual(otherOwner.causeKey, first.causeKey, "a different owner stamped the tree: a new question");
     assert.match(otherOwner.prompt, /stamped by `worker-9`/);
   });
@@ -225,11 +226,11 @@ test("#2845 nextRefusalStreaks counts a repeated refusal, restarts a changed one
 });
 
 test("#2845 a state directory that cannot be written reports no streaks, says so, and does not throw", () => {
-  scratch((dir) => {
-    const blocker = join(dir, "a-file");
+  scratch((directory) => {
+    const blocker = join(directory, "a-file");
     writeFileSync(blocker, "");
     const lines: string[] = [];
-    const got = claimRefusalStreaksNow([ROW], { stateDir: join(blocker, "state"), worktreesDir: "/w", log: (line) => lines.push(line), ...treeStamped });
+    const got = claimRefusalStreaksNow([ROW], { stateDir: join(blocker, "state"), worktreesDir: "/w", log: (line) => { lines.push(line); }, ...treeStamped });
     assert.deepEqual(got, {});
     assert.match(lines.join(""), /claim-refusals: could not run/);
   });

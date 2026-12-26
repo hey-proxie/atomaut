@@ -8,7 +8,7 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { wokenPassFinished } from "../pool-settle/pool-settled-fixture.ts";
-import type { Git } from "../worktree-ready/worktree.ts";
+import type { Git } from "../worktree-ready/index.types.ts";
 import { replace, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { finish, markRunning, markStarting } from "../queue/queue-transitions.ts";
 import { logOf } from "../queue/run-log.ts";
@@ -16,6 +16,8 @@ import { KEY, NOW } from "./pool-base-merge-unheld-fixture.ts";
 import { URL, CONFLICT_1, MERGE_WITH, nextStepQueue, finishedOnPull, logged, until, world } from "../fixtures/pool-base-merge-fixture.ts";
 
 afterEach(wokenPassFinished);
+
+const hung: Git = () => new Promise(() => {});
 
 test("A11-286: a conflicting pull request of a ticket queued for its next step starts a conflict round that names the files, the base and the merge command, and the step waits until it has pushed", async () => {
   const { host, fixture, sweep, entry, events, asked } = world();
@@ -49,7 +51,8 @@ test("A11-286: a round that ends asking a person keeps the next step waiting", a
   await sweep();
   const stash = entry().afterRound;
   assert.ok(stash !== undefined);
-  const asking = finish(markRunning(markStarting(fixture.store.get(), KEY, { now: NOW + 1 }), KEY, { workspace: "w2", pane: "w2:p1" }), KEY, { outcome: { kind: "needs-human", reason: "which side wins?", escalation: "reserved" }, now: NOW + 2 });
+  const started = markStarting(fixture.store.get(), KEY, { now: NOW + 1 });
+  const asking = finish(markRunning(started, KEY, { workspace: "w2", pane: "w2:p1" }), KEY, { outcome: { kind: "needs-human", reason: "which side wins?", escalation: "reserved" }, now: NOW + 2 });
   fixture.store.set(asking);
   host.pullAt(URL)!.feedback = {};
   await sweep();
@@ -101,11 +104,11 @@ test("A11-286: a running run's kept pull request waits and is never pushed to, a
   await sweep();
   assert.deepEqual([asked(), events()], [0, ["waiting"]], "no update asked of a branch whose worker holds a workspace, and the card says so once");
   fixture.store.set(finish(fixture.store.get(), KEY, { outcome: { kind: "needs-human", reason: "which side wins?", escalation: "reserved" }, now: NOW }));
-  const parked = replace(fixture.store.get(), KEY, (e) => ({ ...e, workspace: "w1" }));
+  const parked = replace(fixture.store.get(), KEY, (run) => ({ ...run, workspace: "w1" }));
   fixture.store.set(parked);
   await sweep();
   assert.deepEqual([asked(), events()], [0, ["waiting"]], "a parked run still holds its workspace");
-  fixture.store.set(replace(fixture.store.get(), KEY, ({ workspace: _closed, pane: _pane, ...e }) => e));
+  fixture.store.set(replace(fixture.store.get(), KEY, ({ workspace: _closed, pane: _pane, ...run }) => run));
   await sweep();
   assert.deepEqual([asked(), events()], [1, ["waiting", "merging"]], "the run ended, and the pull request is answered at the same head");
 });
@@ -211,7 +214,6 @@ test("A11-286: a refusal that lasts ten minutes on a conflicting pull request st
 });
 
 test("A11-286: files that cannot be listed in a minute do not hold the round back", async () => {
-  const hung: Git = () => new Promise(() => {});
   const { host, sweep, entry } = world({ git: hung, listingMs: 20 });
   host.branchUpdates.answers.set(URL, { kind: "conflict" });
   await sweep();
@@ -224,7 +226,7 @@ test("A11-286: a failure of the watch that runs again once the files are listed 
   const { host, fixture, entry, head } = world({ queue });
   host.branchUpdates.answers.set(URL, { kind: "conflict" });
   let reads = 0;
-  const failing = fixture.restart({ codeHost: { ...host, readPullFeedback: async (...args: Parameters<typeof host.readPullFeedback>) => { if (args[1] !== "") reads += 1; if (reads > 1) throw new Error("gh exploded\nsecond line"); return await host.readPullFeedback(...args); } } });
+  const failing = fixture.restart({ codeHost: { ...host, readPullFeedback: async (...arguments_: Parameters<typeof host.readPullFeedback>) => { if (arguments_[1] !== "") reads += 1; if (reads > 1) throw new Error("gh exploded\nsecond line"); return await host.readPullFeedback(...arguments_); } } });
   const said = await logged(async () => {
     await failing.watchFeedback();
     await until(() => reads > 1, "the second watch ran");
@@ -243,10 +245,10 @@ test("A11-286: a finished run that starts a round for new review feedback is not
 });
 
 test("A11-286: a behind pull request held red on main is not updated, and a parked run's own pull request waits for its wake, not for a worker", async () => {
-  const held = world({ queue: (head) => replace(finishedOnPull(), KEY, (e) => ({ ...e, checkHeads: { [URL]: { head, step: "not-ours" } } })), pull: { behind: true } });
+  const held = world({ queue: (head) => replace(finishedOnPull(), KEY, (run) => ({ ...run, checkHeads: { [URL]: { head, step: "not-ours" } } })), pull: { behind: true } });
   await held.sweep();
   assert.deepEqual([held.asked(), held.events()], [0, []], "A11-215 updates it once main is green");
-  const parked = world({ queue: replace(finishedOnPull(), KEY, (e) => ({ ...e, workspace: "w1" })) });
+  const parked = world({ queue: replace(finishedOnPull(), KEY, (run) => ({ ...run, workspace: "w1" })) });
   await parked.sweep();
   assert.deepEqual([parked.asked(), parked.events()], [0, []], "no push, and no row that says it waits for a worker");
 });
@@ -255,8 +257,9 @@ test("A11-286: a ticket the tracker settled while its round ran does not get its
   const { host, fixture, sweep, entry } = world();
   host.branchUpdates.answers.set(URL, { kind: "conflict" });
   await sweep();
-  const pushed = finish(markRunning(markStarting(fixture.store.get(), KEY, { now: NOW + 1 }), KEY, { workspace: "w2", pane: "w2:p1" }), KEY, { outcome: { kind: "ready-pr", prs: [{ repo: "agent-org", url: URL }] }, now: NOW + 2 });
-  fixture.store.set(replace(pushed, KEY, (e) => ({ ...e, trackerState: "completed" })));
+  const started = markStarting(fixture.store.get(), KEY, { now: NOW + 1 });
+  const pushed = finish(markRunning(started, KEY, { workspace: "w2", pane: "w2:p1" }), KEY, { outcome: { kind: "ready-pr", prs: [{ repo: "agent-org", url: URL }] }, now: NOW + 2 });
+  fixture.store.set(replace(pushed, KEY, (run) => ({ ...run, trackerState: "completed" })));
   host.pullAt(URL)!.feedback = {};
   await sweep();
   assert.deepEqual([entry().phase, entry().afterRound !== undefined], ["finished", true]);

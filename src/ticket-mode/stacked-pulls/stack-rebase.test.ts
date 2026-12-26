@@ -6,9 +6,10 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
-import type { Git } from "../worktree-ready/worktree.ts";
-import { afterConflictCleared, afterMerge, conflictFeedback, mergedIn, mergeBaseIn, mergeDue, parseRemoteHead, protectStack, readStackBase, releaseStack, remoteHead, stackBaseIn, stackRef, writeStackBase } from "./stack-rebase.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { Git } from "../worktree-ready/index.types.ts";
+import { afterConflictCleared, afterMerge, conflictFeedback, isMergedIn, mergeBaseIn, isMergeDue, parseRemoteHead, protectStack, readStackBase, releaseStack, remoteHead, stackBaseIn, stackRef, writeStackBase } from "./stack-rebase.ts";
+import type { CommitContent, CommitContext } from "./stack-rebase.types.ts";
 import { memoryClaimGit } from "../../row-claim/claim-git-memory.test.support.ts";
 import { conflictsIn } from "../worker-files/worker-files.ts";
 
@@ -19,25 +20,23 @@ const IDENTITY = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"];
  * branch, made from a blocker's branch the way `ticket:worktree --from` makes it, and `origin`'s side of both. Returns each, and the commit branched at.
  */
 function stackedWorktree() {
-  const root = tmpDir("stack-merge-");
+  const root = temporaryDirectory("stack-merge-");
   const memory = memoryClaimGit();
   const clone = join(root, "clone");
   memory.clone(clone, { "base.txt": "base\n" });
   const origin = memory.remote(clone);
   const sha = origin.commit("blocker", { "blocker.txt": "one\n" }, { message: "blocker: first" });
   const worktree = join(root, "worktree");
-  const run = (cwd: string, ...args: string[]) => memory.git(cwd, ...args).trim();
+  const run = (cwd: string, ...commandArguments: string[]) => memory.git(cwd, ...commandArguments).trim();
   run(clone, "fetch", "--quiet", "origin");
   run(clone, "worktree", "add", "-q", "-b", "ticket", worktree, "origin/blocker");
   commit({ run, cwd: worktree }, "ticket.txt", { text: "ticket\n", message: "ticket: its work" });
   run(worktree, "push", "-q", "origin", "HEAD:ticket");
-  const git: Git = async (cwd, args) => memory.git(cwd, ...args);
+  const git: Git = async (cwd, commandArguments) => memory.git(cwd, ...commandArguments);
   return { memory, origin, run, git, clone, worktree, base: { branch: "blocker", sha } };
 }
 
-type Run = (cwd: string, ...args: string[]) => string;
-
-function commit({ run, cwd }: { run: Run; cwd: string }, file: string, { text, message }: Readonly<{ text: string; message: string }>): string {
+function commit({ run, cwd }: CommitContext, file: string, { text, message }: CommitContent): string {
   writeFileSync(join(cwd, file), text);
   run(cwd, "add", file);
   run(cwd, ...IDENTITY, "commit", "-q", "-m", message);
@@ -71,16 +70,16 @@ test("A11-116: a remote head is the sha of its exact branch, and no pushed branc
 test("A11-150: a stacked run is merged when its blocker's branch is at another head, and not when it is at the one it has merged in, or the one a merge conflicted against", () => {
   const sha = "1".repeat(40);
   const moved = "2".repeat(40);
-  assert.equal(mergeDue({ sha }, sha), false, "the branch has not moved");
-  assert.equal(mergeDue({ sha }, null), false, "a branch not pushed has nothing to merge");
-  assert.equal(mergeDue({ sha }, moved), true, "a grown or rewritten branch is due");
-  assert.equal(mergeDue({ sha, conflict: { head: moved, files: ["a.ts"] } }, moved), false, "a conflict against this head is not merged again");
-  assert.equal(mergeDue({ sha, conflict: { head: moved, files: ["a.ts"] } }, "3".repeat(40)), true, "a new head is merged");
+  assert.equal(isMergeDue({ sha }, sha), false, "the branch has not moved");
+  assert.equal(isMergeDue({ sha }, null), false, "a branch not pushed has nothing to merge");
+  assert.equal(isMergeDue({ sha }, moved), true, "a grown or rewritten branch is due");
+  assert.equal(isMergeDue({ sha, conflict: { head: moved, files: ["a.ts"] } }, moved), false, "a conflict against this head is not merged again");
+  assert.equal(isMergeDue({ sha, conflict: { head: moved, files: ["a.ts"] } }, "3".repeat(40)), true, "a new head is merged");
 });
 
 test("A11-116: the record of a stacked branch is written by ticket:worktree and read back, and anything else reads as none", () => {
-  const dir = tmpDir("stack-base-file-");
-  const path = join(dir, "tickets", "NBF-1", "stack-base.json");
+  const directory = temporaryDirectory("stack-base-file-");
+  const path = join(directory, "tickets", "NBF-1", "stack-base.json");
   assert.equal(readStackBase(path), null, "no file, no base");
   writeStackBase(path, { repo: "agent-org", branch: "nbf-1-fit", sha: "b".repeat(40) });
   assert.deepEqual(readStackBase(path), { repo: "agent-org", branch: "nbf-1-fit", sha: "b".repeat(40) });
@@ -188,7 +187,7 @@ test("A11-150: the record after a merge keeps the merge for the board; a conflic
 test("A11-150: a record a rebase wrote is read as a merge: its failed head is merged once more, and the record is written as a merge after", () => {
   const legacy = { key: "NBF-1", repo: "agent-org", branch: "nbf-1-fit", sha: "1".repeat(40), seen: "2".repeat(40), rebased: { from: "0".repeat(40), to: "1".repeat(40), at: 3 },
     failed: { head: "2".repeat(40), reason: "conflicted in a.ts" } };
-  assert.equal(mergeDue(legacy, "2".repeat(40)), true, "a failure is not a conflict, so the head it failed against is merged again");
+  assert.equal(isMergeDue(legacy, "2".repeat(40)), true, "a failure is not a conflict, so the head it failed against is merged again");
   const done = afterMerge(legacy, "2".repeat(40), { result: { ok: true, from: "1".repeat(40), to: "2".repeat(40), moved: true }, now: 7 });
   assert.deepEqual(done, { key: "NBF-1", repo: "agent-org", branch: "nbf-1-fit", sha: "2".repeat(40), merged: { from: "1".repeat(40), to: "2".repeat(40), at: 7 } },
     "the rebase and its failure are dropped");
@@ -205,14 +204,15 @@ test("A11-150: a conflict a worker's round resolved by hand is cleared once its 
   const { run, git, worktree, base } = stacked;
   const head = conflictingEdits(stacked);
   const record = { key: "NBF-1", repo: "agent-org", branch: "blocker", sha: base.sha, conflict: { head, files: ["blocker.txt"] } };
-  assert.equal((await mergeBaseIn({ git, worktree, own: "ticket", base })).ok, false);
-  assert.equal(await mergedIn({ git, worktree, head }), false, "the head is not in the branch yet");
+  const merged = await mergeBaseIn({ git, worktree, own: "ticket", base });
+  assert.equal(merged.ok, false);
+  assert.equal(await isMergedIn({ git, worktree, head }), false, "the head is not in the branch yet");
   assert.throws(() => run(worktree, ...IDENTITY, "merge", "--no-edit", "origin/blocker"), "its own merge conflicts too");
   writeFileSync(join(worktree, "blocker.txt"), "both\n");
   run(worktree, "add", "blocker.txt");
   run(worktree, ...IDENTITY, "commit", "-q", "--no-edit");
   run(worktree, "push", "-q", "origin", "HEAD:ticket");
-  assert.equal(await mergedIn({ git, worktree, head }), true, "the head is in the branch now");
+  assert.equal(await isMergedIn({ git, worktree, head }), true, "the head is in the branch now");
   assert.deepEqual(afterConflictCleared(record), { key: "NBF-1", repo: "agent-org", branch: "blocker", sha: head }, "branched from that head, and no conflict is named");
 });
 
@@ -239,15 +239,17 @@ test("A11-116: a stacked branch is read from its remote, and its base is kept re
 
 test("A11-150: no source says a person resolves a stacked branch's conflict", () => {
   const phrase = ["a person", "resolves it"].join(" ");
-  const src = fileURLToPath(new URL("../../", import.meta.url));
-  const saying = readdirSync(src, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile())
+  const source = fileURLToPath(new URL("../../", import.meta.url));
+  const saying = readdirSync(source, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile())
     .filter((entry) => readFileSync(join(entry.parentPath, entry.name), "utf8").includes(phrase));
   assert.deepEqual(saying.map((entry) => entry.name), [], "no file under src/ says it");
 });
 
+/** A git that always fails with a message that is not about the repository. */
+const failingGit: Git = async () => { throw new Error("fatal: not a repository"); };
+
 test("A11-116: a git that cannot run is an error the sweep reports, not a head", async () => {
-  const failing: Git = async () => { throw new Error("fatal: not a repository"); };
-  await assert.rejects(remoteHead(failing, "/nowhere", "blocker"), /not a repository/);
+  await assert.rejects(remoteHead(failingGit, "/nowhere", "blocker"), /not a repository/);
 });
 
 test("a blocker's branch that cannot be fetched is said, and nothing is merged or pushed", async () => {

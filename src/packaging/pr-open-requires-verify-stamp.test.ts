@@ -5,7 +5,6 @@
  * The gate's own git and shell are run in `pr-open-requires-verify-stamp.e2e.test.ts`.
  */
 import { afterEach, test, beforeEach } from "node:test";
-import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { EXIT_NOTHING_SENT, main } from "../pulls/pr-open.ts";
@@ -14,7 +13,10 @@ import { performActions } from "../work-gate/orders.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { VERIFY_STATE, readingFromCheck, verifyDeclaration, withVerifyStamps, worktreeAtHead } from "../specs/verify-stamp.ts";
-import { BODY, memoryProject as fixture, type StampOver, type StampProject } from "./verify-stamp-project.test.support.ts";
+import { BODY, memoryProject as fixture } from "./verify-stamp-project.test.support.ts";
+import type { Order, StampOpenSettings } from "./pr-open-requires-verify-stamp.types.ts";
+import type { StampOver, StampProject } from "./verify-stamp-project.test.support.types.ts";
+import assert from "node:assert/strict";
 
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));
 afterEach(() => forgetActivation());
@@ -34,7 +36,7 @@ test("#3215 (1): a READY open with no stamp is REFUSED naming the command that w
   project.stamp(head);
   const accepted = open(project, { draft: false });
   assert.equal(accepted.code, 0, `POSITIVE CONTROL: the same open with a green stamp for this head proceeds: ${accepted.err}`);
-  assert.equal(accepted.sent.some((args) => args[1] === "create"), true, "and sends the create");
+  assert.equal(accepted.sent.some((arguments_) => arguments_[1] === "create"), true, "and sends the create");
 });
 
 test("#3215 (2): a stamp for an EARLIER head is refused as stale with both SHAs; a stamp for this head and another body is refused", () => {
@@ -73,7 +75,7 @@ test("#3215 (4): a DRAFT with no stamp opens when the body reports pass, and is 
   project.commit("one");
   const opened = open(project, { draft: true });
   assert.equal(opened.code, 0, opened.err);
-  assert.equal(opened.sent.some((args) => args.includes("--draft")), true, "the draft was sent with no stamp at all");
+  assert.equal(opened.sent.some((arguments_) => arguments_.includes("--draft")), true, "the draft was sent with no stamp at all");
 
   const refused = open(project, { draft: true, acceptance: 1 });
   assert.equal(refused.code, EXIT_NOTHING_SENT, "the control: the same draft is still refused for a failing body, so the door can say no");
@@ -112,17 +114,17 @@ function openAfterStamp(project: StampProject, head: string, over?: StampOver) {
  * @param project the fixture project whose author's tree is opened from
  * @param options the open's settings
  * @param options.draft whether the open is a draft
- * @param options.body the pull request's body
  * @param options.acceptance the exit status the body's acceptance check answers with
  */
-function open(project: StampProject, { draft, body = BODY, acceptance = 0 }: { draft: boolean, body?: string, acceptance?: number }) {
+function open(project: StampProject, { draft, acceptance = 0 }: StampOpenSettings) {
+  const body = BODY;
   const sent: string[][] = [];
   const out: string[] = [];
-  const err: string[] = [];
+  const error: string[] = [];
   const head = project.head();
   const code = main(["create", ...(draft ? ["--draft"] : []), "--head", "agent/x", "--body-file", "body.md", "--body", draft ? `${body}\nDraft-because: a test of the wrapper, not a review\n` : body], {
-    run: (args) => { sent.push(args); },
-    git: (args) => (args[0] === "diff" ? (args.includes("--diff-filter=A") ? ACCEPTANCE_FILE : `work.txt\0${ACCEPTANCE_FILE}`) : args.includes("--abbrev-ref") ? "agent/x" : head),
+    run: (arguments_) => { sent.push(arguments_); },
+    git: (arguments_) => (arguments_[0] === "diff" ? (arguments_.includes("--diff-filter=A") ? ACCEPTANCE_FILE : `work.txt\0${ACCEPTANCE_FILE}`) : (arguments_.includes("--abbrev-ref") ? "agent/x" : head)),
     readFile: () => body,
     prHead: () => ({ ref: "agent/x", oid: head }),
     runAcceptance: () => acceptance,
@@ -130,23 +132,21 @@ function open(project: StampProject, { draft, body = BODY, acceptance = 0 }: { d
     owner: () => "ceo",
     verifyStamp: (text: string) => project.read({ dir: project.author, body: text }),
     out: (line) => { out.push(line); },
-    err: (line) => { err.push(line); },
+    err: (line) => { error.push(line); },
   });
-  return { code, sent, out: out.join(""), err: err.join("") };
+  return { code, sent, out: out.join(""), err: error.join("") };
 }
 
 /**
  * A convinced-verdict draft at `head` from a reviewer who is not its author, owned by `worker-3215`.
  * @param head the commit the draft is at
- * @param body the draft's body
  */
-const convincedDraft = (head: string, body = BODY) => ({
-  number: 7, isDraft: true, headRefOid: head, body, headRefName: "agent/x",
+const convincedDraft = (head: string) => ({
+  number: 7, isDraft: true, headRefOid: head, body: BODY, headRefName: "agent/x",
   statusCheckRollup: [{ name: "ci", status: "COMPLETED", conclusion: "SUCCESS" }],
   author: { login: "a11ign-ai-workers" }, isCrossRepository: false, labels: [{ name: "session:worker-3215" }],
   comments: [{ body: `Review of #7 at \`${head.slice(0, 8)}\`, by \`reviewer\`: convinced.` }],
 });
-type Order = { session: string, cause: string, causeKey: string, prompt: string, action?: { kind: string, pr: number, repo?: string } };
 const stamped = (project: StampProject, prs: unknown[]) => withVerifyStamps(prs as never[], { checkout: project.checkout, git: project.git, read: project.read }) as any[];
 const ordersFrom = (project: StampProject, pr: unknown) => decide({ prs: stamped(project, [pr]), readyRows: [] }) as Order[];
 /**
@@ -176,15 +176,17 @@ test("#3215 (5): the gate's `gh pr ready` is NOT run for a head with no green st
 
   project.stamp(first);
   const second = project.commit("two");
-  assert.deepEqual(readyCalls(ordersFrom(project, convincedDraft(second))), [], "a stamp for the earlier head is stale: no `gh pr ready`");
+  const secondDraft = convincedDraft(second);
+  assert.deepEqual(readyCalls(ordersFrom(project, secondDraft)), [], "a stamp for the earlier head is stale: no `gh pr ready`");
 
   project.stamp(second, { body: "an older body" });
-  assert.deepEqual(readyCalls(ordersFrom(project, convincedDraft(second))), [], "a stamp for another body is stale too");
+  assert.deepEqual(readyCalls(ordersFrom(project, secondDraft)), [], "a stamp for another body is stale too");
 
   project.stamp(second);
-  const afterStamp = ordersFrom(project, convincedDraft(second));
+  const afterStamp = ordersFrom(project, secondDraft);
   assert.deepEqual(readyCalls(afterStamp), ["#7"], "POSITIVE CONTROL: the stamped head is marked ready, in the primary's own repository");
-  assert.deepEqual(readyCalls(ordersFrom(project, { ...convincedDraft(second), repo: "a11ign/agent-org" })), ["a11ign/agent-org#7"],
+  const otherRepository = { ...secondDraft, repo: "a11ign/agent-org" };
+  assert.deepEqual(readyCalls(ordersFrom(project, otherRepository)), ["a11ign/agent-org#7"],
     "and a pull request of another repository is marked ready THERE");
 });
 
@@ -266,8 +268,10 @@ test("the gate stamps a draft of a project with no verify script as no-verify, n
   assert.deepEqual(draft.verifyStamp, { state: VERIFY_STATE.NO_VERIFY, reasons: [], project: "fixture-project" });
 });
 
+/** A manifest that is there and cannot be opened. */
+const denied = () => { throw Object.assign(new Error("permission denied"), { code: "EACCES" }); };
+
 test("a manifest that is there and cannot be opened is a refusal, never a project with no verify", () => {
-  const denied = () => { throw Object.assign(new Error("permission denied"), { code: "EACCES" }); };
   assert.throws(() => verifyDeclaration("/somewhere/project", denied), /package\.json cannot be read: permission denied/);
 });
 

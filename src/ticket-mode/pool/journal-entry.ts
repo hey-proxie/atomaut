@@ -15,7 +15,11 @@ const GLOBAL_SECRET_PATTERNS = SECRET_PATTERNS.map((pattern) => new RegExp(patte
 const withoutSecretLine = (line: string): string => (SECRET_PATTERNS.some((secret) => secret.test(line)) ? `[withheld: a line holding a secret]${STATED_LEVEL.exec(line)?.[0] ?? ""}` : line);
 
 /** `words` with each secret replaced, for one that only the joined line shows, such as a `token:` whose value was on the next line. PURE. */
-const withoutSecrets = (words: string): string => GLOBAL_SECRET_PATTERNS.reduce((rest, secret) => rest.replace(secret, "[withheld: a secret]"), words);
+const withoutSecrets = (words: string): string => {
+  let rest = words;
+  for (const secret of GLOBAL_SECRET_PATTERNS) rest = rest.replace(secret, "[withheld: a secret]");
+  return rest;
+};
 
 /**
  * `message` as one line, with its end trimmed so that a level it states stays last. A message of several lines has its secrets withheld; a message of one line is left as it is, for the monitoring to drop. PURE.

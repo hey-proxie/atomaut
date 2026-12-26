@@ -74,7 +74,7 @@ test("A11-255: a group that turns green after the rerun asks for no ticket, and 
   await rig.sweep();
   assert.equal(rig.writers().length, 0);
   assert.deepEqual(rig.state().reruns, {});
-  rig.red(url);
+  rig.red({ url });
   await rig.sweep();
   assert.equal(rig.host.checksAndClaims.reruns.length, 2, "red again at the same head is a first red again");
   assert.equal(rig.writers().length, 0);
@@ -84,10 +84,10 @@ test("A11-255: a rerun in progress is not a second red, and a push that turns th
   const rig = board();
   const url = await rig.redGroup();
   await rig.sweep();
-  rig.red(url, ["test (ubuntu)"], { pendingRequired: ["gate"] });
+  rig.red({ url, over: { pendingRequired: ["gate"] } });
   await rig.sweep();
   assert.equal(rig.writers().length, 0, "a required check is pending: the rerun is still going");
-  rig.red(url);
+  rig.red({ url });
   await rig.sweep();
   assert.equal(rig.writers().length, 1);
   rig.host.pullAt(url)!.head = "head-8";

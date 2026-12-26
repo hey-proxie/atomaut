@@ -17,6 +17,7 @@ import type { RowsHelpers } from "../../../src/plugins/contracts/code-host-rows.
 import { rowsReadHelpers } from "../../../src/plugins/rows-light-helpers.ts";
 import { sinceAnswer, readsRowsSince } from "../../../src/packaging/rows-by-label-fixtures.ts";
 import { createRows } from "./index.ts";
+import type { FixtureFailures, FixtureRow, RowAddress } from "./messaging-rows.types.ts";
 import { addLabelAsync, commentOnRowAsync, issueCommentsAsync, messagingRows, openPullChecksAsync, pullReviewDecisionAsync, readRowAsync, removeLabelAsync, restGetAsync } from "./messaging-rows.ts";
 
 afterEach(() => forgetActivation());
@@ -25,9 +26,7 @@ const REPO = "a11ign/a11ign";
 const NEEDS_CHAIRMAN = "needs:chairman";
 const ANSWER_LABEL = "answer:ceo";
 const ROW = { repo: REPO, number: 3062 };
-const brief = (question: string) => `**Brief for the chairman**\n${question}\n<!-- chairman-options: A=publish now; B=hold -->`;
-
-type FixtureRow = { state: string; labels: string[]; comments: { body: string; created_at: string; author_association: string }[] };
+const NEWEST_BRIEF = `**Brief for the chairman**\nThe newest ask\n<!-- chairman-options: A=publish now; B=hold -->`;
 
 /**
  * A fixture `gh api`: records every argv and serves REST shaped like GitHub's (lowercase state, `created_at`, `author_association`), applying the writes to `rows`. `--paginate` is the platform's, so the fixture answers it
@@ -36,7 +35,7 @@ type FixtureRow = { state: string; labels: string[]; comments: { body: string; c
  * @param options the failures the fixture can be given
  * @param options.fail the error to throw for an argv, or null to run it
  */
-function fixtureGh(rows: Map<number, FixtureRow>, { fail = () => null }: { fail?: (argv: readonly string[]) => Error | null } = {}) {
+function fixtureGh(rows: Map<number, FixtureRow>, { fail = () => null }: FixtureFailures = {}) {
   const calls: (readonly string[])[] = [];
   async function run(argv: readonly string[]): Promise<string> {
     calls.push(argv);
@@ -59,7 +58,7 @@ function fixtureGh(rows: Map<number, FixtureRow>, { fail = () => null }: { fail?
 
 /** `count` comments, the newest a brief of its own. */
 const manyComments = (count: number) => Array.from({ length: count }, (_, index) => ({
-  body: index === count - 1 ? brief("The newest ask") : `comment ${index}`,
+  body: index === count - 1 ? NEWEST_BRIEF : `comment ${index}`,
   created_at: new Date(Date.UTC(2026, 9, 1, 0, 0, index)).toISOString(),
   author_association: index === count - 1 ? "OWNER" : "NONE",
 }));
@@ -95,7 +94,7 @@ test("readRowAsync returns the shape answers reads: state, label names and each 
   assert.deepEqual(read.labels, ["ready", NEEDS_CHAIRMAN]);
   assert.equal(read.state, "open");
   assert.deepEqual(read.comments.map(({ body, authorAssociation }) => ({ body, authorAssociation })), [
-    { body: "comment 0", authorAssociation: "NONE" }, { body: brief("The newest ask"), authorAssociation: "OWNER" },
+    { body: "comment 0", authorAssociation: "NONE" }, { body: NEWEST_BRIEF, authorAssociation: "OWNER" },
   ]);
   assert.equal(read.comments[1].createdAt, "2026-10-01T00:00:01.000Z");
   assert.deepEqual(gh.calls[0], ["api", `repos/${REPO}/issues/3062`, "--jq", "{state: .state, labels: [.labels[].name]}"]);
@@ -106,18 +105,24 @@ test("readRowAsync pages past 100 comments: 250 are read, the newest is the 250t
   const gh = fixtureGh(rows);
   const read = await readRowAsync({ ...ROW, run: gh.run });
   assert.equal(read.comments.length, 250);
-  assert.equal(read.comments[249].body, brief("The newest ask"));
+  assert.equal(read.comments[249].body, NEWEST_BRIEF);
   const commentsCall = gh.calls.find((argv) => argv.some((token) => token.endsWith("/comments"))) as readonly string[];
   assert.ok(commentsCall.includes("--paginate"), `argv was ${JSON.stringify(commentsCall)}: without --paginate gh returns the OLDEST thirty`);
 });
 
+/**
+ * A `gh` answering a closed row with two comments, one per line, the second line after a blank one.
+ * @param argv the arguments of the call
+ */
+const readingRun = async (argv: readonly string[]) => (argv.includes("--paginate")
+  ? `${JSON.stringify({ body: "a", createdAt: "t1", authorAssociation: "OWNER" })}\n\n${JSON.stringify({ body: "b", createdAt: "t2", authorAssociation: "NONE" })}\n`
+  : JSON.stringify({ state: "closed", labels: [] }));
+
 test("readRowAsync reads one comment per line however `gh` formats an object: `--jq` ends in `tojson`, and blank lines between pages are skipped", async () => {
-  const run = async (argv: readonly string[]) => (argv.includes("--paginate")
-    ? `${JSON.stringify({ body: "a", createdAt: "t1", authorAssociation: "OWNER" })}\n\n${JSON.stringify({ body: "b", createdAt: "t2", authorAssociation: "NONE" })}\n`
-    : JSON.stringify({ state: "closed", labels: [] }));
-  assert.deepEqual((await readRowAsync({ ...ROW, run })).comments.map(({ body }) => body), ["a", "b"]);
+  const row = await readRowAsync({ ...ROW, run: readingRun });
+  assert.deepEqual(row.comments.map(({ body }) => body), ["a", "b"]);
   const seen: (readonly string[])[] = [];
-  await readRowAsync({ ...ROW, run: async (argv) => { seen.push(argv); return run(argv); } });
+  await readRowAsync({ ...ROW, run: async (argv) => { seen.push(argv); return readingRun(argv); } });
   assert.match(String(seen[1][seen[1].indexOf("--jq") + 1]), /\| tojson$/);
 });
 
@@ -136,7 +141,7 @@ test("removeLabelAsync resolves when the label is already absent, and ONLY then:
 
 test("a repository or number that is not a row builds no path and runs nothing, for each of the four calls", async () => {
   const gh = fixtureGh(new Map());
-  const assertEveryCallRefused = async (row: { repo: string; number: number }): Promise<void> => {
+  const assertEveryCallRefused = async (row: RowAddress): Promise<void> => {
     await assert.rejects(commentOnRowAsync({ ...row, body: "x", run: gh.run }), TypeError);
     await assert.rejects(removeLabelAsync({ ...row, label: "x", run: gh.run }), TypeError);
     await assert.rejects(addLabelAsync({ ...row, label: "x", run: gh.run }), TypeError);
@@ -185,7 +190,7 @@ test("pullReviewDecisionAsync is `gh pr view N --repo R --json reviewDecision`: 
 test("the watch's read-only allowlist admits every argument list the watch's operations build, through the reader the watch builds (and refuses none of them)", async () => {
   substituteCodeHost(withRealMessagingRows());
   const asked: (readonly string[])[] = [];
-  const reader = createGhReader({ run: async (argv) => { asked.push(argv); return argv[0] === "issue" ? '{"comments": []}' : argv[0] === "pr" ? "[]" : "{}"; } });
+  const reader = createGhReader({ run: async (argv) => { asked.push(argv); return argv[0] === "issue" ? '{"comments": []}' : (argv[0] === "pr" ? "[]" : "{}"); } });
   await reader.issueComments({ repo: REPO, number: 2623 });
   await reader.redPulls({ repo: REPO });
   await reader.api(`repos/${REPO}/actions/runs?status=completed&per_page=20`);
@@ -256,7 +261,8 @@ test("readRowsSinceAsync sends EVERY page's argv through the caller's guard befo
     ran.push([...argv]);
     return sinceAnswer(argv, rows);
   };
-  assert.equal((await readRowsSinceAsync({ ask, run })).length, 150);
+  const readSince = await readRowsSinceAsync({ ask, run });
+  assert.equal(readSince.length, 150);
   assert.equal(guarded.length, 2, "two pages of a hundred and fifty rows");
   assert.deepEqual(guarded.map((argv) => readsRowsSince(argv)?.after), [null, "c100"], "the second page carries the first's cursor");
   assert.deepEqual(ran, guarded, "POSITIVE CONTROL: every page the guard admits is run");
@@ -276,7 +282,8 @@ test("a window longer than the pages the read may walk rejects with core's Windo
   const commands: string[][] = [];
   await assert.rejects(readRowsSinceAsync({ ask, run: pagesOf(commands, rows) }), (error) => error instanceof helpers().WindowCutShort && /cut short/.test((error as Error).message));
   assert.ok(commands.length <= 3, `the read stopped near its bound (${commands.length} pages)`);
-  assert.equal((await readRowsSinceAsync({ ask, run: pagesOf([], rows.slice(0, 150)) })).length, 150, "CONTROL: a window of two pages is read");
+  const twoPages = await readRowsSinceAsync({ ask, run: pagesOf([], rows.slice(0, 150)) });
+  assert.equal(twoPages.length, 150, "CONTROL: a window of two pages is read");
 });
 
 test("an admitted connection read whose answer is not a connection throws, never an empty list", async () => {
@@ -300,8 +307,8 @@ test("the watch's reader builds only lists: every connection command passes the 
   assert.deepEqual(first, { kind: "issues", states: ["OPEN"], orderBy: "CREATED_AT", label: "needs:chairman", repo: REPO, after: null });
   assert.equal(second?.label, "ready");
   assert.deepEqual(merged, { kind: "pullRequests", states: ["MERGED"], orderBy: "UPDATED_AT", label: null, repo: REPO, after: null });
-  assert.match(commands[0].find((arg) => arg.startsWith("query=")) ?? "", /comments\(first:100\)\{nodes\{body createdAt authorAssociation\}\}/, "the comments are selected only when asked for");
-  assert.doesNotMatch(commands[1].find((arg) => arg.startsWith("query=")) ?? "", /comments/);
+  assert.match(commands[0].find((argument) => argument.startsWith("query=")) ?? "", /comments\(first:100\)\{nodes\{body createdAt authorAssociation\}\}/, "the comments are selected only when asked for");
+  assert.doesNotMatch(commands[1].find((argument) => argument.startsWith("query=")) ?? "", /comments/);
 });
 
 test("the allowlist admits a GraphQL QUERY with variables and refuses a mutation, a second document, and a variable read from a file (#5076)", async () => {
@@ -310,11 +317,11 @@ test("the allowlist admits a GraphQL QUERY with variables and refuses a mutation
   await createGhReader({ run: pagesOf(commands) }).issuesLabelled({ repo: REPO, label: "ready" });
   const built = commands[0];
   assert.doesNotThrow(() => assertReadOnlyWatch(built), "POSITIVE CONTROL: the argv the reader really builds");
-  const document = built.find((arg) => arg.startsWith("query=")) as string;
+  const document = built.find((argument) => argument.startsWith("query=")) as string;
   const refused: [string, string[]][] = [
-    ["a mutation", built.map((arg) => (arg === document ? document.replace("query=query(", "query=mutation(") : arg))],
-    ["a mutation after the query", built.map((arg) => (arg === document ? `${document} mutation { x }` : arg))],
-    ["a subscription", built.map((arg) => (arg === document ? document.replace("query=query(", "query=subscription(") : arg))],
+    ["a mutation", built.map((argument) => (argument === document ? document.replace("query=query(", "query=mutation(") : argument))],
+    ["a mutation after the query", built.map((argument) => (argument === document ? `${document} mutation { x }` : argument))],
+    ["a subscription", built.map((argument) => (argument === document ? document.replace("query=query(", "query=subscription(") : argument))],
     ["a second document", [...built, "-f", "query=mutation { x }"]],
     ["a variable read from a file", [...built, "-F", "x=@/etc/passwd"]],
     ["a flag that is not a variable", [...built, "--method", "POST"]],
@@ -339,13 +346,15 @@ test("the merged filter drops a merge older than the window even if the connecti
   const rows = [
     { number: 1, mergedAt: "2026-10-01T07:00:00Z", updatedAt: "2026-10-01T07:00:00Z" },
     { number: 2, mergedAt: "2026-09-30T23:00:00Z", updatedAt: "2026-10-01T08:00:00Z" },
-  ].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
-  assert.deepEqual((await createGhReader({ run: pagesOf([], rows) }).mergedPullsSince({ repo: REPO, sinceMs: SINCE })).map((pull) => pull.number), [1]);
+  ].toSorted((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+  const pulls = await createGhReader({ run: pagesOf([], rows) }).mergedPullsSince({ repo: REPO, sinceMs: SINCE });
+  assert.deepEqual(pulls.map((pull) => pull.number), [1]);
 });
 
 test("the watch's merged window the pages cannot hold THROWS, never a count cut short (#5076)", async () => {
   substituteCodeHost(withRealMessagingRows());
   const rows = Array.from({ length: 450 }, (_, i) => ({ number: i + 1, mergedAt: "2026-10-01T08:00:00Z", updatedAt: "2026-10-01T08:00:00Z" }));
   await assert.rejects(() => createGhReader({ run: pagesOf([], rows) }).mergedPullsSince({ repo: REPO, sinceMs: SINCE, limit: 100 }), /cut short/);
-  assert.equal((await createGhReader({ run: pagesOf([], rows.slice(0, 150)) }).mergedPullsSince({ repo: REPO, sinceMs: SINCE, limit: 100 })).length, 150, "control: a window of two pages is read");
+  const twoPages = await createGhReader({ run: pagesOf([], rows.slice(0, 150)) }).mergedPullsSince({ repo: REPO, sinceMs: SINCE, limit: 100 });
+  assert.equal(twoPages.length, 150, "control: a window of two pages is read");
 });

@@ -12,8 +12,7 @@ import { dirname, join } from "node:path";
 import { copiedRepository } from "../lib/copied-repository-fixture.ts";
 import { installDependencies, updateTool } from "../update-tool.ts";
 import { realWorld } from "../install/update/release-world-real.ts";
-
-type Host = Readonly<{ tool: string; git: (args: string[]) => string }>;
+import type { InstallHost, HostBody, TreeInstall } from "./dependency-install.e2e.types.ts";
 
 const packageAt = (version: string): string => JSON.stringify({ name: "tool", version: "1.0.0", dependencies: { dep: `^${version}` } });
 const installedIn = (root: string): string => JSON.parse(readFileSync(join(root, "node_modules", "dep", "package.json"), "utf8")).version;
@@ -29,7 +28,7 @@ function put(file: string, text: string): void {
 const hostTool = copiedRepository("update-tool-install-", toolBelow);
 
 /** Run `body` on a host of its own. */
-function withHost(body: (host: Host) => void): void {
+function withHost(body: HostBody): void {
   const tool = hostTool();
   body({ tool, git: realWorld().gitIn(tool) });
 }
@@ -55,13 +54,13 @@ function cut(upstream: string, tag: string, version: string): void {
 }
 
 /** Move `host` to the newest release, `pnpm` being what the install does in the fresh tree it is given. */
-const move = (host: Host, pnpm: (tree: string) => void): string => updateTool(host.tool, {
+const move = (host: InstallHost, pnpm: TreeInstall): string => updateTool(host.tool, {
   run: host.git, toolVersion: "latest", lostByMove: () => [],
-  installDeps: (tag) => installDependencies({ root: host.tool, tag, run: host.git, exec: (_file: string, _args: string[], options: any) => { pnpm(options.cwd); }, pnpm: (args) => ({ command: "pnpm", args }) }),
+  installDeps: (tag) => installDependencies({ root: host.tool, tag, run: host.git, exec: (_file: string, _arguments: string[], options: any) => { pnpm(options.cwd); }, pnpm: (commandArguments) => ({ command: "pnpm", args: commandArguments }) }),
 });
 
-const headTag = ({ git }: Host): string => git(["describe", "--tags", "--exact-match", "HEAD"]).trim();
-const worktrees = ({ git }: Host): string[] => git(["worktree", "list", "--porcelain"]).split("\n").filter((line) => line.startsWith("worktree "));
+const headTag = ({ git }: InstallHost): string => git(["describe", "--tags", "--exact-match", "HEAD"]).trim();
+const worktrees = ({ git }: InstallHost): string[] => git(["worktree", "list", "--porcelain"]).split("\n").filter((line) => line.startsWith("worktree "));
 
 test("on real git, a release with a newer dependency is installed in a worktree beside the checkout, swapped in, and nothing is left behind", () => {
   withHost((host) => {

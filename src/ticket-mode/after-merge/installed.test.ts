@@ -4,13 +4,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { heldBySweep, holdsChange, isInstalled, mergesIn, ownRepositoryOf, OTHER_REPOSITORY_GRACE_MS } from "./installed.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { heldBySweep, hasAcceptanceFile, isInstalled, mergesIn, ownRepositoryOf, OTHER_REPOSITORY_GRACE_MS } from "./installed.ts";
+import type { MergeAt } from "./installed.types.ts";
 import { TOOL_REPOSITORY, toolRelease } from "./tool-release-fixture.ts";
 
 /** A tool folder of the repository `repository`, whose release holds the acceptance files named `accepted`. */
 function toolFolder(repository: string, accepted: readonly string[]): string {
-  const root = tmpDir("installed-tool-");
+  const root = temporaryDirectory("installed-tool-");
   writeFileSync(join(root, "package.json"), JSON.stringify({ name: "agent-org", repository: { type: "git", url: `git+https://github.com/${repository}.git` } }));
   mkdirSync(join(root, ".acceptance"), { recursive: true });
   for (const name of accepted) writeFileSync(join(root, ".acceptance", name), "x");
@@ -23,19 +24,19 @@ const OTHER = "https://github.com/a11ign/control/pull/9";
 test("A11-302: the tool's repository is read from its package, and a tool folder holds a ticket's change when its release shipped that pull request's acceptance file", () => {
   const root = toolFolder("a11ign/agent-org", ["admin~a11-301-the-board-lists-it.md", "test~suite-off-the-network.md"]);
   assert.equal(ownRepositoryOf(root), "a11ign/agent-org");
-  assert.equal(ownRepositoryOf(tmpDir("no-package-")), null);
-  assert.equal(holdsChange(root, "A11-301"), true);
-  assert.equal(holdsChange(root, "A11-30"), false, "a ticket whose key only starts the same is another ticket");
-  assert.equal(holdsChange(root, "A11-302"), false);
-  assert.equal(holdsChange(tmpDir("no-acceptance-"), "A11-301"), false);
+  assert.equal(ownRepositoryOf(temporaryDirectory("no-package-")), null);
+  assert.equal(hasAcceptanceFile(root, "A11-301"), true);
+  assert.equal(hasAcceptanceFile(root, "A11-30"), false, "a ticket whose key only starts the same is another ticket");
+  assert.equal(hasAcceptanceFile(root, "A11-302"), false);
+  assert.equal(hasAcceptanceFile(temporaryDirectory("no-acceptance-"), "A11-301"), false);
 });
 
 test("HEY-317: an acceptance file named with one word and a dash before the key holds that ticket's change, and no other ticket it mentions", () => {
   const root = toolFolder("a11ign/agent-org", ["admin-a11-481-x.md", "admin-a11-301-x.md", "admin-hey-46-fix-a11-306-after.md"]);
-  assert.equal(holdsChange(root, "A11-481"), true);
-  assert.equal(holdsChange(root, "A11-30"), false, "a ticket whose key only starts the same is another ticket");
-  assert.equal(holdsChange(root, "HEY-46"), true);
-  assert.equal(holdsChange(root, "A11-306"), false, "a ticket only mentioned later in the name");
+  assert.equal(hasAcceptanceFile(root, "A11-481"), true);
+  assert.equal(hasAcceptanceFile(root, "A11-30"), false, "a ticket whose key only starts the same is another ticket");
+  assert.equal(hasAcceptanceFile(root, "HEY-46"), true);
+  assert.equal(hasAcceptanceFile(root, "A11-306"), false, "a ticket only mentioned later in the name");
 });
 
 test("HEY-317: a merge into the tool's own repository is installed when its acceptance file has the dash form", () => {
@@ -45,18 +46,18 @@ test("HEY-317: a merge into the tool's own repository is installed when its acce
 
 test("HEY-317: a name that starts with the key still holds the change, in any case", () => {
   const root = toolFolder("a11ign/agent-org", ["A11-7-X.md"]);
-  assert.equal(holdsChange(root, "A11-7"), true);
+  assert.equal(hasAcceptanceFile(root, "A11-7"), true);
 });
 
 test("HEY-317: the word before the dash need not be admin", () => {
   const root = toolFolder("a11ign/agent-org", ["chairman-a11-8-x.md"]);
-  assert.equal(holdsChange(root, "A11-8"), true);
+  assert.equal(hasAcceptanceFile(root, "A11-8"), true);
 });
 
 test("A11-302: a change merged into the tool's repository is installed only when the running release holds it; one merged into another repository, once its own release has had an hour", () => {
   const root = toolFolder("a11ign/agent-org", ["admin~a11-301-x.md"]);
   let now = 10_000_000;
-  const merges: Record<string, { url: string; at: number }[]> = { "A11-301": [{ url: OWN, at: now - 1 }], "A11-302": [{ url: OWN, at: now - 1 }], "A11-303": [{ url: OTHER, at: now - 1000 }], "A11-304": [{ url: OWN, at: now - 1 }, { url: OTHER, at: now - 2 * OTHER_REPOSITORY_GRACE_MS }] };
+  const merges: Record<string, MergeAt[]> = { "A11-301": [{ url: OWN, at: now - 1 }], "A11-302": [{ url: OWN, at: now - 1 }], "A11-303": [{ url: OTHER, at: now - 1000 }], "A11-304": [{ url: OWN, at: now - 1 }, { url: OTHER, at: now - 2 * OTHER_REPOSITORY_GRACE_MS }] };
   const justMerged = { url: OWN, at: now + OTHER_REPOSITORY_GRACE_MS };
   const reads = { toolRoot: root, now: () => now, merges: (key: string) => merges[key] ?? [], held: new Set<string>() };
   assert.equal(isInstalled(reads, "A11-301"), true, "the release holds the pull request");
@@ -79,24 +80,26 @@ test("A11-302: the merges of a ticket are read out of its run log", () => {
 const merge = (commit?: string) => ({ url: `https://github.com/${TOOL_REPOSITORY}/pull/2526`, at: 0, ...(commit === undefined ? {} : { commit }) });
 
 /** Whether `A11-1`, whose run log holds `merges`, is installed in the tool folder `toolRoot`, as one sweep reads it. */
-async function installedIn(toolRoot: string, merges: readonly ReturnType<typeof merge>[]): Promise<boolean> {
+async function isInstalledIn(toolRoot: string, merges: readonly ReturnType<typeof merge>[]): Promise<boolean> {
   const reads = { toolRoot, merges: () => merges };
-  return isInstalled({ ...reads, now: () => 1, held: await heldBySweep(reads, ["A11-1"]) }, "A11-1");
+  const held = await heldBySweep(reads, ["A11-1"]);
+  return isInstalled({ ...reads, now: () => 1, held }, "A11-1");
 }
 
 test("HEY-355: with no acceptance file naming the ticket, a merge commit the running version holds is installed, and one it does not hold is not, whatever an older merge of the same number says", async () => {
   const { root, released, unreleased } = await toolRelease();
-  assert.equal(await installedIn(root, [merge(released)]), true);
-  assert.equal(await installedIn(root, [merge(unreleased)]), false, "the history holds an older repository's #2526, not this one");
-  assert.equal(await installedIn(root, [merge(released), merge(unreleased)]), false, "every merge must be installed");
-  assert.equal(await installedIn(root, [merge("0".repeat(40))]), false, "a commit the mirror does not hold");
+  assert.equal(await isInstalledIn(root, [merge(released)]), true);
+  assert.equal(await isInstalledIn(root, [merge(unreleased)]), false, "the history holds an older repository's #2526, not this one");
+  assert.equal(await isInstalledIn(root, [merge(released), merge(unreleased)]), false, "every merge must be installed");
+  const unheld = [merge("0".repeat(40))];
+  assert.equal(await isInstalledIn(root, unheld), false, "a commit the mirror does not hold");
 });
 
 test("HEY-355: a merge with no commit keeps the file's answer, and the acceptance file still counts", async () => {
   const { root } = await toolRelease();
-  assert.equal(await installedIn(root, [merge()]), false);
+  assert.equal(await isInstalledIn(root, [merge()]), false);
   writeFileSync(join(root, ".acceptance", "a11-1-x.md"), "x");
-  assert.equal(await installedIn(root, [merge()]), true);
+  assert.equal(await isInstalledIn(root, [merge()]), true);
 });
 
 test("HEY-355: a history that cannot be read keeps the file's answer", async () => {

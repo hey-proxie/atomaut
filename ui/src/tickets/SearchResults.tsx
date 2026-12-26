@@ -1,7 +1,7 @@
 import type { TicketView } from "../api/types.ts";
-import { Sections, type SectionsContext } from "./Sections.tsx";
+import { Sections } from "./Sections.tsx";
 import { sectionsOf } from "./tickets-model.ts";
-import type { WorkspaceSearch } from "./use-workspace-search.ts";
+import type { ElsewhereSectionProps, SearchResultsProps } from "./SearchResults.types.ts";
 
 /**
  * "3 open tickets elsewhere in the tracker": how many matches the list does not hold.
@@ -17,7 +17,7 @@ export const elsewhereText = (count: number): string => `${count} open ${count =
  * @param props.listed the tickets the list holds, which are not repeated here
  * @param props.context the sections' settings the list draws its rows with
  */
-export function SearchResults({ search, listed, context }: Readonly<{ search: WorkspaceSearch; listed: readonly TicketView[]; context: SectionsContext }>) {
+export function SearchResults({ search, listed, context }: SearchResultsProps) {
   if (search.searching) return <div role="status" className="filter-note">Searching the tracker…</div>;
   if (search.refusal !== null) return <div role="alert" className="section-empty">The tracker could not be searched: {search.refusal}</div>;
   const outside = unlistedOf(search.results, listed);
@@ -30,7 +30,7 @@ function unlistedOf(results: readonly TicketView[], listed: readonly TicketView[
   return results.filter(({ key }) => !keys.has(key));
 }
 
-function ElsewhereSection({ outside, context }: Readonly<{ outside: readonly TicketView[]; context: SectionsContext }>) {
+function ElsewhereSection({ outside, context }: ElsewhereSectionProps) {
   const sections = sectionsOf(outside, outside, []);
   const always = { ...context, open: new Set(sections.map(({ status }) => status)), toggleSection: () => undefined, row: { ...context.row, showsOwner: true } };
   return (

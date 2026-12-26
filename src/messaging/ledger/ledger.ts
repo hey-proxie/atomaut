@@ -1,6 +1,8 @@
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 
+import type { DeliveryFields, KeyRecord, LedgerHandle, LedgerOptions } from "./ledger.types.ts";
+
 /**
  * The delivery statuses. `deferred` is refused by the token bucket: nothing is lost, the next tick tries again. `digested` is refused by the hourly cap: held for the ONE
  * digest line, never dropped. `withdrawn` is resolved before the digest naming it went out, so the digest must not name it. `edited` is an existing message rewritten (the
@@ -41,15 +43,21 @@ const TOKEN_SHAPES = Object.freeze([
 ] as [RegExp, string][]);
 
 /**
+ * Whether a cause in the chain is there: neither null nor undefined.
+ * @param value the cause to check
+ */
+const isPresent = (value: unknown): boolean => value !== null && value !== undefined;
+
+/**
  * An error as one redacted line, its `cause` chain included: `fetch` failures keep the URL (and so the token) in the cause.
  * @param error the error to describe
  */
 export function describeError(error: unknown): string {
   const parts = [];
   let current = error;
-  for (let depth = 0; depth < CAUSE_DEPTH && current !== undefined && current !== null; depth += 1) {
-    parts.push(current instanceof Error ? `${current.name}: ${current.message}` : String(current));
-    current = current instanceof Error ? current.cause : undefined;
+  for (let depth = 0; depth < CAUSE_DEPTH && isPresent(current); depth += 1) {
+    parts.push(Error.isError(current) ? `${current.name}: ${current.message}` : String(current));
+    current = Error.isError(current) ? current.cause : undefined;
   }
   return redact(parts.join(" <- "));
 }
@@ -59,8 +67,12 @@ export function describeError(error: unknown): string {
  * @param text the text to redact
  */
 export function redact(text: string): string {
-  const keyed = text.replace(SECRET_ASSIGNMENT, (_whole, name, separator) => `${name}${separator}${REDACTED}`);
-  return TOKEN_SHAPES.reduce((current, [shape, replacement]) => current.replace(shape, replacement), keyed);
+  let redacted = text.replaceAll(SECRET_ASSIGNMENT, (_whole, name, separator) => `${name}${separator}${REDACTED}`);
+  for (const [shape, replacement] of TOKEN_SHAPES) {
+    // eslint-disable-next-line unicorn/no-unsafe-string-replacement -- the Bearer and Basic shape's replacement holds `$1`, which only a string replacement expands
+    redacted = redacted.replace(shape, replacement);
+  }
+  return redacted;
 }
 
 /**
@@ -73,10 +85,7 @@ export function redact(text: string): string {
  * @param options.providerMessageId the provider's id for the message, or null
  * @param options.error the redacted error, or null
  */
-export function deliveryLine({ key, provider, status, providerMessageId = null, error = null, ...extra }: {
-        key: string; provider: string; status: string; providerMessageId?: string | null; error?: string | null;
-        [extra: string]: unknown;
-    }) {
+export function deliveryLine({ key, provider, status, providerMessageId = null, error = null, ...extra }: DeliveryFields) {
   return { key, provider, status, providerMessageId, error, ...extra };
 }
 
@@ -87,7 +96,7 @@ export function deliveryLine({ key, provider, status, providerMessageId = null, 
  * @param options.path the ledger's file
  * @param options.now the clock, in epoch milliseconds
  */
-export function createLedger({ path, now }: { path: string; now: () => number; }): { path: string; append: (entry: Record<string, unknown>) => Record<string, any>; read: () => Record<string, any>[]; } {
+export function createLedger({ path, now }: LedgerOptions): LedgerHandle {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   return {
     path,
@@ -96,7 +105,7 @@ export function createLedger({ path, now }: { path: string; now: () => number; }
   };
 }
 
-function appendLine({ path, now }: { path: string; now: () => number; }, entry: Record<string, unknown>): Record<string, any> {
+function appendLine({ path, now }: LedgerOptions, entry: Record<string, unknown>): Record<string, any> {
   const line: Record<string, any> = { ...entry, ts: new Date(now()).toISOString() };
   if (typeof line.error === "string") line.error = redact(line.error);
   appendFileSync(path, `${JSON.stringify(line)}\n`, { mode: 0o600 });
@@ -124,22 +133,10 @@ function ledgerText(path: string): string {
 function parsedLine(text: string, where: string): Record<string, any> {
   try {
     return JSON.parse(text);
-  } catch (cause) {
-    throw new Error(`${where} is not JSON`, { cause });
+  } catch (error) {
+    throw new Error(`${where} is not JSON`, { cause: error });
   }
 }
-
-/**
- * What the core remembers about one key.
- * `open`: the chairman has been told (or the digest holding it is pending) and has not been told it cleared.
- * `pending`: held for the digest line, with the text to name it by.
- */
-export type KeyRecord = {
-  open: boolean; lastNotifiedAt: number; reminders: number; stateHash: string; messageRef: string | null;
-  clearedAt: number | null; pending: { kind: string; text: string } | null;
-  /** The sends that failed since the last delivered one, when the first of them (or of its deferrals) was, and whether the message was given up. */
-  failedTries: number; firstUnsentAt: number | null; lastError: string | null; givenUp: boolean;
-};
 
 /**
  * The ledger is also the memory: a core that held "already sent" only in memory would resend the same row after every restart. So there is no second state file to drift

@@ -5,9 +5,10 @@
  * shape, the pull requests that close a row or cross-reference it, the open pull requests with their files, a refused read, and the writes of the review-dispute escalation.
  */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { createFakeCodeHost } from "./code-host.ts";
-import { fakeRow, type FakeRowPull } from "./code-host-rows.ts";
+import { fakeRow } from "./code-host-rows.ts";
+import type { FakeRowPull } from "./code-host-rows.ts";
+import assert from "node:assert/strict";
 
 const refused = (): string => {
   throw new Error("the fake acts on its own state: no run is made");
@@ -26,16 +27,16 @@ function seeded() {
 test("a held row's shape: body, labels, the blocked-by edge with each blocker's state, and its sub-issues", () => {
   const { world, rows } = seeded();
   world.rules.subIssues.set(7, 2);
-  const repo = world.repo;
-  assert.deepEqual(rows.rowShapeFactsOf({ repo, number: 7, run: refused }), { body: "## Region\n- a.ts", labels: [{ name: "in-progress" }], blockedBy: { nodes: [{ number: 8, state: "CLOSED" }] }, subIssues: 2 });
-  assert.deepEqual(rows.blockedByOf({ repo, number: 7, run: refused }), { blockedBy: { nodes: [{ number: 8, state: "CLOSED" }] } });
-  assert.deepEqual(rows.bodyAndLabelsOf({ repo, number: 7, run: refused }), { body: "## Region\n- a.ts", labels: [{ name: "in-progress" }] });
-  assert.equal(rows.rowCarriesLabel({ repo, number: 7, label: "in-progress", run: refused }), true);
-  assert.equal(rows.rowCarriesLabel({ repo, number: 7, label: "answer:ceo", run: refused }), false);
-  assert.throws(() => rows.blockedByOf({ repo, number: 99, run: refused }), /holds no row/, "a row the fake holds none of cannot be read");
+  const repository = world.repo;
+  assert.deepEqual(rows.rowShapeFactsOf({ repo: repository, number: 7, run: refused }), { body: "## Region\n- a.ts", labels: [{ name: "in-progress" }], blockedBy: { nodes: [{ number: 8, state: "CLOSED" }] }, subIssues: 2 });
+  assert.deepEqual(rows.blockedByOf({ repo: repository, number: 7, run: refused }), { blockedBy: { nodes: [{ number: 8, state: "CLOSED" }] } });
+  assert.deepEqual(rows.bodyAndLabelsOf({ repo: repository, number: 7, run: refused }), { body: "## Region\n- a.ts", labels: [{ name: "in-progress" }] });
+  assert.equal(rows.hasRowLabel({ repo: repository, number: 7, label: "in-progress", run: refused }), true);
+  assert.equal(rows.hasRowLabel({ repo: repository, number: 7, label: "answer:ceo", run: refused }), false);
+  assert.throws(() => rows.blockedByOf({ repo: repository, number: 99, run: refused }), /holds no row/, "a row the fake holds none of cannot be read");
   world.rules.bodyless.add(7);
-  assert.deepEqual(rows.bodyAndLabelsOf({ repo, number: 7, run: refused }), { labels: [{ name: "in-progress" }] }, "a row can be made to answer with no body key at all");
-  assert.deepEqual(world.calls.filter((call) => call.startsWith("bodyAndLabelsOf")), [`bodyAndLabelsOf ${repo}#7`, `bodyAndLabelsOf ${repo}#7`], "the world records the calls it answered");
+  assert.deepEqual(rows.bodyAndLabelsOf({ repo: repository, number: 7, run: refused }), { labels: [{ name: "in-progress" }] }, "a row can be made to answer with no body key at all");
+  assert.deepEqual(world.calls.filter((call) => call.startsWith("bodyAndLabelsOf")), [`bodyAndLabelsOf ${repository}#7`, `bodyAndLabelsOf ${repository}#7`], "the world records the calls it answered");
 });
 
 test("another repository's rows are the foreign ones, and its pull requests are `rules.otherRepos`", () => {

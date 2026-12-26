@@ -10,6 +10,7 @@ import { readFileSync } from "node:fs";
 import { refusalFor, wantedPrNumber, orphanedCommitsFrom, runMergeQueue, EXIT } from "../pulls/merge-queue.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import type { PullTitleAndBranch, QueueWorldSeed } from "./merge-queue.types.ts";
 
 const pr = (over: object) => ({
   number: 1, mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", isDraft: false,
@@ -53,7 +54,8 @@ test("SKIPPED and NEUTRAL are not failures — a path-filtered job that did not 
 });
 
 test("a draft is held, whatever its checks say", () => {
-  assert.match(String(refusalFor(pr({ isDraft: true }))), /draft/);
+  const refusal = refusalFor(pr({ isDraft: true }));
+  assert.match(String(refusal), /draft/);
 });
 
 test("--merge=<n> (equals form) is read, not silently dropped to list mode", () => {
@@ -106,8 +108,6 @@ test("a missing commits array on a clean compare does not crash — ahead_by 0 n
   assert.deepEqual(result.commits, []);
 });
 
-type Seed = { prs?: object[]; compare?: { ahead_by?: number; commits?: { sha: string; commit?: { message?: string } }[] } | Error };
-
 const PR77 = { ...pr({ number: 77 }), title: "a row", headRefName: "agent/x-77" };
 
 afterEach(() => forgetActivation());
@@ -142,7 +142,8 @@ test("#1482 CONTROL: a PR refused BEFORE the merge exits NOT_MERGEABLE, and noth
 function assertUnreadableQueueMergesNothing(failure: Error) {
   const { world, code, err } = queueRefusing("openPullsForQueue", failure);
   assert.equal(code, EXIT.CANNOT_TELL, failure.message);
-  assert.match(err, new RegExp(`could not ask GitHub for the queue: ${failure.message.slice(0, 16).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
+  const prefix = failure.message.slice(0, 16);
+  assert.match(err, new RegExp(`could not ask GitHub for the queue: ${RegExp.escape(prefix)}`));
   assert.equal(mergeCall(world.calls), -1);
 }
 
@@ -150,10 +151,9 @@ function assertUnreadableQueueMergesNothing(failure: Error) {
  * The queue run with `operation` refused by the code host with `failure`.
  * @param operation the code host operation that is refused
  * @param failure the error the refused operation throws
- * @param seed the pull requests and the comparison the world starts with
  */
-function queueRefusing(operation: string, failure: Error, seed: Seed = {}) {
-  const world = queueWorld(seed);
+function queueRefusing(operation: string, failure: Error) {
+  const world = queueWorld();
   world.failures.set(operation, failure);
   return { world, ...queue() };
 }
@@ -165,13 +165,13 @@ function queueRefusing(operation: string, failure: Error, seed: Seed = {}) {
  */
 function queue({ appendFails = false } = {}) {
   const out: string[] = [];
-  const err: string[] = [];
+  const error: string[] = [];
   const appended: string[] = [];
   const code = runMergeQueue({ argv: ["node", "pulls/merge-queue.ts", "--merge", "77"],
     logPath: () => "/tmp/orphaned-branch-log.jsonl",
     append: (_path: string, data: string) => { if (appendFails) throw new Error("EROFS: read-only file system"); appended.push(data); },
-    out: (text: string) => { out.push(text); }, err: (text: string) => { err.push(text); } });
-  return { code, out: out.join(""), err: err.join(""), appended };
+    out: (text: string) => { out.push(text); }, err: (text: string) => { error.push(text); } });
+  return { code, out: out.join(""), err: error.join(""), appended };
 }
 
 /**
@@ -180,10 +180,10 @@ function queue({ appendFails = false } = {}) {
  * @param seed.prs the open pull requests the queue lists, PR 77 by default
  * @param seed.compare the answer for the comparison of `agent/x-77` with `main`, or an error
  */
-function queueWorld({ prs = [PR77], compare }: Seed = {}) {
+function queueWorld({ prs = [PR77], compare }: QueueWorldSeed = {}) {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
-  for (const given of prs as Array<ReturnType<typeof pr> & { title?: string; headRefName: string }>) {
+  for (const given of prs as Array<ReturnType<typeof pr> & PullTitleAndBranch>) {
     world.pulls.set(given.number, { number: given.number, body: "", headRefName: given.headRefName, labels: [], isDraft: given.isDraft, armed: false, merged: false, mergedAt: null,
       createdAt: "2026-09-07T00:00:00Z", comments: [], title: given.title, mergeable: given.mergeable, mergeStateStatus: given.mergeStateStatus, rollup: given.statusCheckRollup });
   }
@@ -245,9 +245,9 @@ test("#1482 CONTROL: a merge that itself fails still throws -- nothing landed, a
 /** Runs the entry point with `argv` and the default seams, capturing what it said. */
 function runWith(argv: string[]) {
   const out: string[] = [];
-  const err: string[] = [];
-  const code = runMergeQueue({ argv: ["node", "pulls/merge-queue.ts", ...argv], logPath: () => "/tmp/x", append: () => undefined, out: (text) => { out.push(text); }, err: (text) => { err.push(text); } });
-  return { code, out: out.join(""), err: err.join("") };
+  const error: string[] = [];
+  const code = runMergeQueue({ argv: ["node", "pulls/merge-queue.ts", ...argv], logPath: () => "/tmp/x", append: () => undefined, out: (text) => { out.push(text); }, err: (text) => { error.push(text); } });
+  return { code, out: out.join(""), err: error.join("") };
 }
 
 test("the list mode names every open PR as READY or HELD with the reason, and merges nothing", () => {
@@ -276,6 +276,6 @@ test("--merge <n> names a pull request that is not open: NOT_MERGEABLE, and noth
 
 test("#1482: the block above EXIT documents every exit code, the merged-then-failed code included", () => {
   assert.deepEqual(EXIT, { DONE: 0, NOT_MERGEABLE: 1, CANNOT_TELL: 2, MERGED_THEN_STEP_FAILED: 3 });
-  const block = readFileSync(new URL("../pulls/merge-queue.ts", import.meta.url), "utf8").split("export const EXIT")[0].split("/**").at(-1) ?? "";
-  for (const code of Object.values(EXIT)) assert.match(block, new RegExp(`\\*\\s+${code}\\s{2}\\S`), `the block documents ${code}`);
+  const block = readFileSync(new URL("../pulls/merge-queue.ts", import.meta.url), "utf8").split("export const EXIT", 1)[0].split("/**").at(-1) ?? "";
+  for (const code of Object.values(EXIT)) assert.match(block, new RegExp(String.raw`\*\s+${code}\s{2}\S`), `the block documents ${code}`);
 });

@@ -1,10 +1,10 @@
 /** The writes the GitHub code host makes, every one through the asynchronous runner. */
-import type { CodeHost } from "../../../src/plugins/contracts/code-host.ts";
+import type { CodeHost } from "../../../src/plugins/contracts/code-host.types.ts";
 import { cancelRunsAsync } from "../workflow-runs/cancel-runs.ts";
 import { rerunFailedChecksAsync, runsOf } from "../checks/check-runs.ts";
 import { asyncGhRunner } from "../gh.ts";
 import { pullOf as pullAt } from "../pulls/pull-feedback.ts";
-import { holdPullRequestAsync, releasePullRequestAsync } from "../merge-flow/merge-queue.ts";
+import { isPullRequestHeldAsync, isPullRequestReleasedAsync } from "../merge-flow/merge-queue.ts";
 import { rerunRunsAsync } from "../workflow-runs/rerun-runs.ts";
 import { readReviewClaims, writeReviewClaim } from "../reviews/review-claims.ts";
 import { requestStackMergeAsync } from "../stack/stack-merge.ts";
@@ -22,7 +22,7 @@ import type { HostSeams } from "./code-host-seams.ts";
  */
 export function pullWritesOf({ ghAsync, writing, writingAsync }: HostSeams) {
   return {
-    holdFromQueue: (url, on) => writingAsync(repositoriesOf(url), () => (on ? holdPullRequestAsync(url, ghAsync) : releasePullRequestAsync(url, ghAsync))),
+    holdFromQueue: (url, on) => writingAsync(repositoriesOf(url), () => (on ? isPullRequestHeldAsync(url, ghAsync) : isPullRequestReleasedAsync(url, ghAsync))),
     sweepRetargets: (sweep) => writingAsync(sweep.urls.flatMap(repositoriesOf), () => sweepRetargetsAsync(sweep, ghAsync)),
     requestStackMerge: (request) => writingAsync([request.repo], () => requestStackMergeAsync(request, ghAsync)),
     updateBranch: (url, expectedHead) => writingAsync(repositoriesOf(url), () => updateBranchAsync(url, expectedHead, ghAsync)),
@@ -72,6 +72,6 @@ function rerunRepositories(detailsUrls: readonly string[]): string[] {
 export function reviewClaimsOf({ deps, ghAsync }: HostSeams) {
   return {
     readReviewClaims: (repository, head) => readReviewClaims(repository, head, ghAsync),
-    writeReviewClaim: (write) => writeReviewClaim(write, asyncGhRunner(deps, write.environment)),
+    writeReviewClaim: (write) => writeReviewClaim(write, asyncGhRunner(deps, { environment: write.environment })),
   } satisfies Partial<CodeHost>;
 }

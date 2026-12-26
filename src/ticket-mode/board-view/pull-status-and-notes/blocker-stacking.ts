@@ -1,11 +1,10 @@
 /** Whether a run starts on top of a blocker, and on which branch and pull request, under the depth a stack may have. */
 import { blockerStepOf, isStackFullAt, openPullIn } from "../chained-step.ts";
 import type { ViewBlocker, ViewEntry } from "../view-types-and-filters.ts";
-import { neverFinishes, repoOf } from "../waits-on.ts";
-import { pullsMerged, waitsToMerge } from "./blocker-facts.ts";
+import { doesNeverFinish, repositoryOf } from "../waits-on.ts";
+import { arePullsMerged, isWaitingToMerge } from "./blocker-facts.ts";
+import type { StackBase } from "./blocker-stacking.types.ts";
 
-/** A blocker a run starts on top of: its key, the open pull request it stacks on in the run's repository (none when it has none there), that repository, its branch, and the commit the branch is at there (`head`, read by the pool; null when unknown). */
-export type StackBase = Readonly<{ key: string; url: string | null; repo: string; branch: string; head: string | null }>;
 
 /**
  * What a run stacks on for `blocker`, or null when it waits for it. A blocker is stackable in the run's repository when its branch is pushed there (`head`) or
@@ -32,15 +31,23 @@ const isStackedOn = (entry: ViewEntry, blocker: ViewBlocker): boolean => entry.s
 const isTooDeepFor = (entry: ViewEntry, blocker: ViewBlocker, entries: readonly ViewEntry[]): boolean =>
   !isStackedOn(entry, blocker) && isStackFullAt(blocker, entries);
 
+/**
+ * Whether a run may not stack on `blocker` at all: the blocker is waited on until its branch merges, will never finish, or has merged away.
+ * @param entry the run
+ * @param blocker the blocker the run would stack on
+ * @param entries the runs on the board
+ */
+const isNotBuildableOn = (entry: ViewEntry, blocker: ViewBlocker, entries: readonly ViewEntry[]): boolean =>
+  isWaitingToMerge(entry, blocker) || doesNeverFinish(blocker.state) || isMergedAway(blocker, entries);
+
 /** What {@link stackBaseOf} makes of `blocker` for the run `entry`, over the runs `entries`, before the depth of the stack is judged ({@link isTooDeepFor}), or null when it has no branch to build on there. PURE. */
 export function buildableBase(entry: ViewEntry, blocker: ViewBlocker, entries: readonly ViewEntry[]): StackBase | null {
-  const repo = repoOf(entry);
-  if (repo === null || !blocker.branch || waitsToMerge(entry, blocker)) return null;
-  if (neverFinishes(blocker.state) || isMergedAway(blocker, entries)) return null;
-  const url = openPullIn(blocker, repo);
+  const repository = repositoryOf(entry);
+  if (repository === null || !blocker.branch || isNotBuildableOn(entry, blocker, entries)) return null;
+  const url = openPullIn(blocker, repository);
   const head = blocker.head ?? null;
-  return url === null && head === null ? null : { key: blocker.key, url, repo, branch: blocker.branch, head };
+  return url === null && head === null ? null : { key: blocker.key, url, repo: repository, branch: blocker.branch, head };
 }
 
-/** Whether the blocker `blocker` is done with its pull requests, over the runs `entries`: they have merged ({@link pullsMerged}) and its run is not on a later plan step, whose branch is stacked on (A11-557). */
-const isMergedAway = (blocker: ViewBlocker, entries: readonly ViewEntry[]): boolean => pullsMerged(blocker) && blockerStepOf(blocker, entries) === null;
+/** Whether the blocker `blocker` is done with its pull requests, over the runs `entries`: they have merged ({@link arePullsMerged}) and its run is not on a later plan step, whose branch is stacked on (A11-557). */
+const isMergedAway = (blocker: ViewBlocker, entries: readonly ViewEntry[]): boolean => arePullsMerged(blocker) && blockerStepOf(blocker, entries) === null;

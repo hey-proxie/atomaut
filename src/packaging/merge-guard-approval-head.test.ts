@@ -10,23 +10,24 @@ import assert from "node:assert/strict";
 import { approvalHeadReasons, latestApprovals } from "../merge-guard/approval-head-rule.ts";
 import { mergeSafetyVerdict } from "../pulls/merge-guard.ts";
 import { reasonKind } from "../merge-guard/reason-kind.ts";
+import type { CommitSinceApproval } from "./merge-guard-approval-head.types.ts";
 
 const APPROVED_SHA = "aaaaaaaaaaaa";
 const MAIN_TIP = "bbbbbbbbbbbb";
 const MERGE = "cccccccccccc";
 const WORK = "dddddddddddd";
 
-const approvedAt = (commitId: string, sinceApproval: { sha: string; parents: string[]; }[] | null) =>
-  ({ reviewer: "a11ign-bot", commitId, sinceApproval });
+const approvedAt = (sinceApproval: CommitSinceApproval[] | null) =>
+  ({ reviewer: "a11ign-bot", commitId: APPROVED_SHA, sinceApproval });
 
 test("approval at X, then a merge from main: covered", () => {
   const facts = { ownShas: [APPROVED_SHA, MERGE],
-    approvals: [approvedAt(APPROVED_SHA, [{ sha: MAIN_TIP, parents: ["0"] }, { sha: MERGE, parents: [APPROVED_SHA, MAIN_TIP] }])] };
+    approvals: [approvedAt([{ sha: MAIN_TIP, parents: ["0"] }, { sha: MERGE, parents: [APPROVED_SHA, MAIN_TIP] }])] };
   assert.deepEqual(approvalHeadReasons(MERGE, facts), []);
 });
 
 test("approval at X, then a worker commit: not covered, with a named reason", () => {
-  const facts = { ownShas: [APPROVED_SHA, WORK], approvals: [approvedAt(APPROVED_SHA, [{ sha: WORK, parents: [APPROVED_SHA] }])] };
+  const facts = { ownShas: [APPROVED_SHA, WORK], approvals: [approvedAt([{ sha: WORK, parents: [APPROVED_SHA] }])] };
   const reasons = approvalHeadReasons(WORK, facts);
   assert.equal(reasons.length, 1);
   assert.match(reasons[0], /APPROVAL DOES NOT COVER THE HEAD/);
@@ -34,29 +35,30 @@ test("approval at X, then a worker commit: not covered, with a named reason", ()
 });
 
 test("approval at X, then a merge from main and a worker commit: not covered", () => {
-  const facts = { ownShas: [APPROVED_SHA, MERGE, WORK], approvals: [approvedAt(APPROVED_SHA, [
+  const facts = { ownShas: [APPROVED_SHA, MERGE, WORK], approvals: [approvedAt([
     { sha: MAIN_TIP, parents: ["0"] }, { sha: MERGE, parents: [APPROVED_SHA, MAIN_TIP] }, { sha: WORK, parents: [MERGE] }])] };
   assert.equal(approvalHeadReasons(WORK, facts).length, 1);
 });
 
 test("a merge of another BRANCH (its parent is one of the PR's own commits) is not a merge from main", () => {
   const OTHER = "eeeeeeeeeeee";
-  const facts = { ownShas: [APPROVED_SHA, OTHER, MERGE], approvals: [approvedAt(APPROVED_SHA, [
+  const facts = { ownShas: [APPROVED_SHA, OTHER, MERGE], approvals: [approvedAt([
     { sha: OTHER, parents: ["0"] }, { sha: MERGE, parents: [APPROVED_SHA, OTHER] }])] };
   assert.equal(approvalHeadReasons(MERGE, facts).length, 1);
 });
 
 test("the approved commit is not an ancestor of the head (force-push): not covered", () => {
-  assert.equal(approvalHeadReasons(WORK, { ownShas: [WORK], approvals: [approvedAt(APPROVED_SHA, null)] }).length, 1);
+  assert.equal(approvalHeadReasons(WORK, { ownShas: [WORK], approvals: [approvedAt(null)] }).length, 1);
 });
 
 test("approval AT the head covers it; no approval at all raises no reason (protection's job, and gate does not rerun on a review)", () => {
-  assert.deepEqual(approvalHeadReasons(APPROVED_SHA, { ownShas: [APPROVED_SHA], approvals: [approvedAt(APPROVED_SHA, [])] }), []);
+  assert.deepEqual(approvalHeadReasons(APPROVED_SHA, { ownShas: [APPROVED_SHA], approvals: [approvedAt([])] }), []);
   assert.deepEqual(approvalHeadReasons(WORK, { ownShas: [WORK], approvals: [] }), []);
 });
 
+const review = (state: string, at: string) => ({ reviewer: "r", state, commitId: APPROVED_SHA, submittedAt: at });
+
 test("reviews without an opinion never count, and a later CHANGES_REQUESTED replaces an approval", () => {
-  const review = (state: string, at: string, reviewer = "r") => ({ reviewer, state, commitId: APPROVED_SHA, submittedAt: at });
   assert.deepEqual(latestApprovals([review("COMMENTED", "2026-10-11T01:00:00Z")]), []);
   assert.equal(latestApprovals([review("APPROVED", "2026-10-11T01:00:00Z"),
     review("COMMENTED", "2026-10-11T02:00:00Z")]).length, 1, "a comment does not undo an approval");
@@ -66,7 +68,7 @@ test("reviews without an opinion never count, and a later CHANGES_REQUESTED repl
 
 test("the gate verdict is REFUSED with the reason, CANNOT_ASK when unread, and READY when covered", () => {
   const pr = { headRefOid: WORK, number: 1, state: "open" };
-  const uncovered = { ownShas: [APPROVED_SHA, WORK], approvals: [approvedAt(APPROVED_SHA, [{ sha: WORK, parents: [APPROVED_SHA] }])] };
+  const uncovered = { ownShas: [APPROVED_SHA, WORK], approvals: [approvedAt([{ sha: WORK, parents: [APPROVED_SHA] }])] };
   assert.equal(mergeSafetyVerdict({ pr, branchTip: WORK, approvals: uncovered }).code, 1);
   assert.equal(mergeSafetyVerdict({ pr, branchTip: WORK, approvals: null }).code, 2, "unread is not covered");
   assert.equal(mergeSafetyVerdict({ pr, branchTip: WORK, approvals: { ownShas: [], approvals: [] } }).code, 0);

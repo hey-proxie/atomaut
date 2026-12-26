@@ -19,7 +19,7 @@ const P2 = "a11ign/2";
 const SELF_HEALING = "Self-healing org";
 const SPEND = "Agent spend (Haiku/Jev)";
 
-const row = (number: number, labels: string[] = ["ready"]) => ({ number, title: `row ${number}`, body: "", state: "OPEN", labels });
+const row = (number: number) => ({ number, title: `row ${number}`, body: "", state: "OPEN", labels: ["ready"] });
 const item = (project: string, value: string | null): RoadmapItem => ({ project, value });
 /**
  * an epic (or a row): its items, and the node above it. The audit holds a row to the nearest ancestor that has a value.
@@ -51,7 +51,8 @@ test("the finding names the row, the epic and both values, so the fix is one `gh
   assert.match(none.detail, /`gh project item-edit` it to `Self-healing org`/);
   assert.match(wrong.detail, /`Roadmap` `Agent spend \(Haiku\/Jev\)`, and its epic a11ign\/a11ign#4437 has `Self-healing org`/);
   assert.equal(none.route, "product-manager");
-  const table = boardTruthTable(boardTruthAudit(facts({ openRows: [row(1), row(2)], roadmaps })), DAY);
+  const audit = boardTruthAudit(facts({ openRows: [row(1), row(2)], roadmaps }));
+  const table = boardTruthTable(audit, DAY);
   assert.match(table, /\*\*2 disagree\*\*/);
   assert.match(table, /\| #1 \| roadmap-value \| `Roadmap` on project a11ign\/2 \| no `Roadmap` value, and its epic a11ign\/a11ign#4437 has `Self-healing org`.* \| product-manager \|/);
 });
@@ -78,11 +79,12 @@ test("a row under no epic, or under an epic with no value, is not asked", () => 
 
 test("two levels, as the backfill was: a row whose parent has no value is held to its grandparent's, and no further", () => {
   const sub = node("a11ign/a11ign#10", [item(P2, null)], EPIC);
+  const unset = [item(P2, null)];
   const roadmaps = {
     1: node("a11ign/agent-org#1", [item(P2, null)], sub),
     2: node("a11ign/agent-org#2", [item(P2, SELF_HEALING)], sub),
     3: node("a11ign/agent-org#3", [item(P2, SELF_HEALING)], node("a11ign/a11ign#11", [item(P2, SPEND)], EPIC)),
-    4: node("a11ign/agent-org#4", [item(P2, null)], node("a11ign/a11ign#12", [item(P2, null)], node("a11ign/a11ign#13", [item(P2, null)], EPIC))),
+    4: node("a11ign/agent-org#4", unset, node("a11ign/a11ign#12", unset, node("a11ign/a11ign#13", unset, EPIC))),
   };
   assert.deepEqual(numbers({ openRows: [row(1), row(2), row(3), row(4)], roadmaps }), [1, 3]);
   const [through] = found({ openRows: [row(1)], roadmaps });
@@ -94,8 +96,10 @@ test("a fact that could not be read is UNREAD and never counted as agreeing; a c
   assert.deepEqual(boardTruthAudit(facts({ openRows: rows, roadmaps: null })).unread, [QUESTIONS.ROADMAP]);
   assert.deepEqual(boardTruthAudit(facts({ openRows: rows, roadmaps: {} })).unread, [QUESTIONS.ROADMAP], "an empty map holds no entry for the row, which is not an agreement");
   assert.deepEqual(boardTruthAudit(facts({ openRows: rows })).unread, [], "undefined is a caller that does not ask");
-  assert.deepEqual(boardTruthAudit(facts({ openRows: rows, roadmaps: { 1: node("a11ign/agent-org#1", [item(P2, SELF_HEALING)], EPIC) } })).unread, []);
-  assert.match(boardTruthTable(boardTruthAudit(facts({ openRows: rows, roadmaps: null })), DAY), /NOT READ, so not counted as agreeing: roadmap-value/);
+  const healed = { 1: node("a11ign/agent-org#1", [item(P2, SELF_HEALING)], EPIC) };
+  assert.deepEqual(boardTruthAudit(facts({ openRows: rows, roadmaps: healed })).unread, []);
+  const unreadAudit = boardTruthAudit(facts({ openRows: rows, roadmaps: null }));
+  assert.match(boardTruthTable(unreadAudit, DAY), /NOT READ, so not counted as agreeing: roadmap-value/);
 });
 
 test("a keyed tracker is asked too, and its finding carries its key", () => {
@@ -142,7 +146,8 @@ test("readBoardFacts: the rows are asked 50 to a request, and every row's answer
   const seeded = tracker(rows);
   const read2 = read();
   assert.deepEqual(seeded.calls.filter((c) => c.op === "roadmapFactsOf").map((c) => c.request.numbers.length), [50, 50, 20]);
-  assert.deepEqual(seeded.calls.filter((c) => c.op === "roadmapFactsOf").flatMap((c) => c.request.numbers).sort((a: number, b: number) => a - b), rows, "each row once");
+  const fetched = seeded.calls.filter((c) => c.op === "roadmapFactsOf").flatMap((c) => c.request.numbers);
+  assert.deepEqual(fetched.toSorted((a: number, b: number) => a - b), rows, "each row once");
   assert.equal(Object.keys(read2.roadmaps ?? {}).length, 120);
 });
 

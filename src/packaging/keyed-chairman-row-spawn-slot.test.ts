@@ -15,6 +15,7 @@ import assert from "node:assert/strict";
 import { CHAIRMAN_PRIORITY_LABEL as LABEL, scopesOf } from "../work-gate/vocabulary.ts";
 import { readChairmanPriorityOfOffer } from "../work-gate/tick.ts";
 import { readLanes, scopeTick } from "../work-gate/tick/tick-decisions-and-flags.ts";
+import type { QuietStep, RowLabeller, RowOrder } from "./keyed-chairman-row-spawn-slot.test.types.ts";
 
 const CHAIRMAN = "DanBeckDev";
 const BOT = "a11ign-workers[bot]";
@@ -32,7 +33,7 @@ const chairman = row(20, ["ready", LABEL]);
  *
  * @param labeller who added the label to row `n`, by its number
  */
-const history = (labeller: (n: number) => string) => (args: string[]) => `${labeller(Number(/issues\/(\d+)\//.exec(args[1])?.[1]))}\n`;
+const history = (labeller: RowLabeller) => (arguments_: string[]) => `${labeller(Number(/issues\/(\d+)\//.exec(arguments_[1])?.[1]))}\n`;
 
 const scopes = scopesOf([{
   tracker: [{ key: "", repo: "a11ign/a11ign" }, { key: "agent-org", repo: "a11ign/agent-org" }],
@@ -45,7 +46,7 @@ const keyed = scopes.find((scope) => scope.key === "agent-org")!;
  *
  * @param labeller who added the label to each row, as the tracker's history answers it
  */
-function offeredBy(labeller: (n: number) => string) {
+function offeredBy(labeller: RowLabeller) {
   const rows = [plain, chairman];
   const read = { ...readLanes(keyed, () => "[]"), readyRows: rows, openRows: rows };
   const readings = {
@@ -53,7 +54,7 @@ function offeredBy(labeller: (n: number) => string) {
     tracker: () => ({ claimedComments: [], epics: [], closedRows: [], closings: null,
       chairmanRows: readChairmanPriorityOfOffer(rows, rows, history(labeller)).chairmanRows }),
   } as unknown as NonNullable<Parameters<typeof scopeTick>[1]>["readings"];
-  const orders = scopeTick(keyed, { drain: false, read, readings }).orders as { cause: string; startFresh?: boolean; prompt: string; }[];
+  const orders = scopeTick(keyed, { drain: false, read, readings }).orders as RowOrder[];
   return orders.filter((order) => order.cause === "ready-row-unclaimed");
 }
 
@@ -74,7 +75,7 @@ test("control: the same row labelled by a bot is NOT the chairman's, so the plai
   });
 });
 
-function withStderrMuted(act: () => void) {
+function withStderrMuted(act: QuietStep) {
   const quiet = muteStderr();
   try {
     act();

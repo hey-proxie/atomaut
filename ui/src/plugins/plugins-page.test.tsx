@@ -3,9 +3,10 @@ import { answerOf, failing, standOf as pluginsOf } from "../../test/plugins/plug
 import { attentionShown } from "./AttentionBadge.tsx";
 import { card, head, pageOn } from "./plugins-harness.tsx";
 import { CHECKING_MS } from "./PluginsRead.tsx";
+import type { PathRecord } from "./index.types.ts";
 
 const FAILING = { linear: [failing("token", "no token", "run atomaut doctor")] };
-const plugged = (fetchWith: { paths: string[] }) => fetchWith.paths.filter((path) => path.endsWith("/api/plugins"));
+const plugged = (fetchWith: PathRecord) => fetchWith.paths.filter((path) => path.endsWith("/api/plugins"));
 
 describe("the age of the checks the page draws (A11-270)", () => {
   it("says under the header when the checks finished, and that they are running again", async () => {

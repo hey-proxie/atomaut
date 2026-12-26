@@ -1,0 +1,45 @@
+import type { Answer, Ask, Asker, Look } from "./index.types.ts";
+import type { Peaks } from "../host-pressure/peaks.types.ts";
+import type { Lease } from "./index.types.ts";
+
+export type Reply = (answer: Answer) => void;
+
+/** A request that waits: withdrawn by `withdraw`. */
+export type Pending = Readonly<{ withdraw: () => void }>;
+
+/** When an ask that waits last began to be passed over (`from`), how long cores have been kept for it while it was short of memory (`shortMs`), and when it was last seen so (`shortAt`). */
+export type Patience = { from: number; shortMs: number; shortAt?: number };
+
+/** An ask that waits, or is being answered: when it asked (`since`), and the service it is of when it is in no run. */
+export type Waiter = Readonly<{ ask: Ask; asker: Asker; reply: Reply; since: number; service: string | null; patience: Patience }>;
+
+/** The ask cores are kept for, and how many leases of one job may be held past it. */
+export type Reservation = Readonly<{ waiter: Waiter; room: number }>;
+
+/** What the desk reads: the host as last looked at, the live runs, the learnt peaks, which run a process is in, and whether it lives. */
+export type DeskSeams = Readonly<{
+  look: () => Omit<Look, "ledger">;
+  peaks: () => Peaks;
+  unitOf: (pid: number) => string | null;
+  /** The service outside the runs whose memory the process `pid` grows, or null. */
+  serviceOf: (pid: number) => string | null;
+  isAlive: (pid: number) => boolean;
+  now: () => number;
+  newId: () => string;
+  log: (line: string) => void;
+}>;
+
+/** A test of whether a lease is gone, which a lease that its holder no longer keeps is. */
+export type LeaseTest = (lease: Lease) => boolean;
+
+/** A refusal's reason, as read from an answer that was refused. */
+export type Reasoned = Readonly<{ reason: string }>;
+
+/** The jobs an ask may name, when it names any. */
+export type JobsOption = Readonly<{ jobs?: number }>;
+
+/** The sums of the leased jobs after each step of a release, and how many asks still wait. */
+export type SumsAndWaiting = Readonly<{ sums: number[]; waiting: number }>;
+
+/** A lease that started with `startedJobs` and is asked for its share while `running`. */
+export type ElasticCorrection = Readonly<{ startedJobs: number; running: number }>;

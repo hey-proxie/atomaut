@@ -42,6 +42,9 @@ test("readyRowsMissingStatus: both causes at once come back separated, not merge
 
 const NO_REQUEST = () => { throw new Error("the discriminating read must not be made"); };
 
+const REFUSED_READ = () => { throw new Error("FORBIDDEN: Resource not accessible by personal access token"); };
+const ECHO_REQUEST = (commandArguments: string[]) => JSON.stringify(commandArguments);
+
 test("#2157: classifyAbsentReadyRows makes NO request for an empty absent list -- the positive control "
   + "for the two emptiness assertions below is every other case in this group", () => {
   assert.deepEqual(classifyAbsentReadyRows([], { request: NO_REQUEST, readTouched: NO_REQUEST }),
@@ -66,18 +69,16 @@ test("#2157: both at once are split, in the order they were asked about -- the l
 
 test("#2157: a refused per-issue read makes every absent row `undecided`, carrying the read's own "
   + "refusal -- never silently one arm, and never a pass", () => {
-  const readTouched = () => { throw new Error("FORBIDDEN: Resource not accessible by personal access token"); };
-  assert.deepEqual(classifyAbsentReadyRows([2093, 2155], { request: NO_REQUEST, readTouched }), {
+  assert.deepEqual(classifyAbsentReadyRows([2093, 2155], { request: NO_REQUEST, readTouched: REFUSED_READ }), {
     offBoard: [], boardedButNotEnumerated: [], undecided: [2093, 2155],
     undecidedReason: "FORBIDDEN: Resource not accessible by personal access token",
   });
 });
 
 test("#2157: classifyAbsentReadyRows hands its `request` to the read rather than building its own", () => {
-  const request = (args: string[]) => JSON.stringify(args);
   let seen: unknown = null;
-  classifyAbsentReadyRows([2093], { request, readTouched: (ns, deps) => { seen = deps.request; return touchedOnBoard([])(ns); } });
-  assert.equal(seen, request);
+  classifyAbsentReadyRows([2093], { request: ECHO_REQUEST, readTouched: (ns, dependencies) => { seen = dependencies.request; return touchedOnBoard([])(ns); } });
+  assert.equal(seen, ECHO_REQUEST);
 });
 
 test("#2157: missingStatusRefusal is null when every ready row is accounted for -- and NOTHING ELSE in "

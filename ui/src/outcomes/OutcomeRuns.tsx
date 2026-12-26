@@ -1,7 +1,7 @@
 import { safeHref } from "../../../src/ticket-mode/queue-view/board-view.ts";
-import type { OutcomeRunView, OutcomesView } from "../api/types.ts";
 import { runHref } from "../shell/routes.ts";
-import { chosenRuns, dollarsFull, dollarsText, firstPassText, runsHeading, type Choice } from "./outcomes-model.ts";
+import { chosenRuns, dollarsFull, dollarsText, firstPassText, runsHeading } from "./outcomes-model.ts";
+import type { OutcomeRunsProps, RunFigureCellsProps, RunLineProps, RunsHeadProps, RunsTableProps } from "./OutcomeRuns.types.ts";
 
 const endedText = (at: number): string => new Date(at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
@@ -18,7 +18,7 @@ const pullText = (url: string): string => `#${url.split("/").pop() ?? ""}`;
  * @param props.choice the figure whose runs are listed, or null for every run
  * @param props.onClear undoes the choice
  */
-export function OutcomeRuns({ view, choice, onClear }: Readonly<{ view: OutcomesView; choice: Choice | null; onClear: () => void }>) {
+export function OutcomeRuns({ view, choice, onClear }: OutcomeRunsProps) {
   const runs = chosenRuns(view, choice);
   return (
     <section className="outcomes-section" aria-labelledby="outcomes-runs">
@@ -28,7 +28,7 @@ export function OutcomeRuns({ view, choice, onClear }: Readonly<{ view: Outcomes
   );
 }
 
-function RunsHead({ count, choice, onClear }: Readonly<{ count: string; choice: Choice | null; onClear: () => void }>) {
+function RunsHead({ count, choice, onClear }: RunsHeadProps) {
   return (
     <div className="outcomes-runs-head">
       <h2 className="outcomes-section-title" id="outcomes-runs">{runsHeading(choice)}</h2>
@@ -38,7 +38,7 @@ function RunsHead({ count, choice, onClear }: Readonly<{ count: string; choice: 
   );
 }
 
-function RunsTable({ view, runs }: Readonly<{ view: OutcomesView; runs: readonly OutcomeRunView[] }>) {
+function RunsTable({ view, runs }: RunsTableProps) {
   return (
     <div className="outcomes-scroll">
       <table className="outcomes-table outcomes-runs">
@@ -68,7 +68,7 @@ function RunsColumns() {
  * @param props.run the run to draw
  * @param props.pricedAt when the costs were priced
  */
-function RunLine({ run, pricedAt }: Readonly<{ run: OutcomeRunView; pricedAt: string }>) {
+function RunLine({ run, pricedAt }: RunLineProps) {
   return (
     <tr>
       <th scope="row"><a className="outcomes-run" href={runHref(run.ticket)} title={run.run}>{run.ticket}</a></th>
@@ -81,7 +81,7 @@ function RunLine({ run, pricedAt }: Readonly<{ run: OutcomeRunView; pricedAt: st
   );
 }
 
-function RunFigureCells({ run, pricedAt }: Readonly<{ run: OutcomeRunView; pricedAt: string }>) {
+function RunFigureCells({ run, pricedAt }: RunFigureCellsProps) {
   return (
     <>
       <td>{run.prs.length === 0 ? "—" : run.prs.map((url) => <a key={url} className="outcomes-pull" href={safeHref(url)} target="_blank" rel="noreferrer">{pullText(url)}</a>)}</td>

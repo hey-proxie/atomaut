@@ -6,7 +6,7 @@ export { ghSpawnReachedFrom, unitsSpendingGh } from "./host-drift-findings-and-n
 export { HUMAN_LOGIN_ON_HOST, humanLoginOnHost } from "./host-drift-findings-and-notes/host-gh-login-reading.ts";
 export { codexTrustDrift, codexTrustedProjects } from "./host-drift-findings-and-notes/codex-trust-reading.ts";
 export { compileCacheDrift, compileCacheNotes, declaredCompileCache, GLOBAL_ZSHENV } from "./host-drift-findings-and-notes/compile-cache-checks.ts";
-export { defaultSystemctl, endedOnPurpose, failedUnits, systemdUserAvailable, unitDrift, unitState } from "./host-drift-findings-and-notes/systemd-unit-state.ts";
+export { defaultSystemctl, isEndedOnPurpose, failedUnits, systemdUserAvailable, unitDrift, unitState } from "./host-drift-findings-and-notes/systemd-unit-state.ts";
 export { windowEnd } from "./host-drift-findings-and-notes/unit-window-end.ts";
 export { orphanedUnits } from "./host-drift-findings-and-notes/orphaned-units-findings.ts";
 export { addedOnSomeRef, defaultGit, orphanOrigin, retiredHere } from "./host-drift-findings-and-notes/orphan-origin-git.ts";
@@ -16,4 +16,4 @@ export { hostIdentityDrift, ownedIdentityFiles, requiredWrapper, WORKERS_README,
 export { seatWrapperNotes } from "./host-drift-findings-and-notes/seat-wrapper-notes.ts";
 export { readToolVersionAgreement, toolVersionFindings } from "./host-drift-findings-and-notes/tool-version-findings.ts";
 export { remedy } from "./host-drift-findings-and-notes/remedy-text.ts";
-export type { Finding, InstalledCopyState, OrphanOrigin, OwnedIdentityFile, WindowEnd } from "./host-drift-findings-and-notes/finding-types.ts";
+export type { Finding, InstalledCopyState, OrphanOrigin, OwnedIdentityFile, WindowEnd } from "./host-drift-findings-and-notes/index.types.ts";

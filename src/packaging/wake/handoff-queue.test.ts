@@ -11,6 +11,7 @@ import { handoffOrder } from "../../wake/session-endings.ts";
 import { homeHostConfig } from "../../host/host-config.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { deliverHandoffs, agents, ROSTER, HANDOFF, recorder } from "./stand-ins-fixture.ts";
+import type { WrittenFile } from "./handoff-queue.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -29,7 +30,7 @@ test("the queue sits beside the ledger, under the SAME --ledger both halves are 
 });
 
 test("queueing APPENDS -- two authors at once both land, with no lock between them", () => {
-  const writes: { path: string; data: string; opts: unknown }[] = [];
+  const writes: WrittenFile[] = [];
   const entry = queueHandoff("/q/handoffs", {
     session: "reviewer", prompt: "Draft #1963", now: 1_000,
     write: ((p: string, d: string, o: unknown) => { writes.push({ path: p, data: d, opts: o }); }) as never,
@@ -62,7 +63,7 @@ test("a missing queue is empty; an unreadable one is NOT, and a malformed line T
 test("A REFUSED HANDOFF STAYS QUEUED -- the assertion the whole row is about", () => {
   const { run, calls } = recorder();
   const dropped: string[][] = [];
-  const out = deliverHandoffs([HANDOFF], { agents: agents({ reviewer: "working" }), roster: ROSTER }, { run, queuePath: "/q", drop: ((_p: string, ids: string[]) => dropped.push(ids)) as never });
+  const out = deliverHandoffs([HANDOFF], { agents: agents({ reviewer: "working" }), roster: ROSTER }, { run, queuePath: "/q", drop: ((_p: string, ids: string[]) => { dropped.push(ids); }) as never });
 
   assert.deepEqual(out.sent, []);
   assert.deepEqual(out.refused, [`${HANDOFF.id}: "reviewer" is working`]);
@@ -75,7 +76,7 @@ test("a delivered handoff is CLEARED first, then prompted, then and only then dr
   const { run, calls } = recorder();
   const dropped: string[][] = [];
   const out = deliverHandoffs([HANDOFF], { agents: agents({ reviewer: "idle" }), roster: ROSTER }, { run, queuePath: "/q", now: 1_000,
-      drop: ((_p: string, ids: string[]) => dropped.push(ids)) as never });
+      drop: ((_p: string, ids: string[]) => { dropped.push(ids); }) as never });
 
   assert.deepEqual(out.sent, [`reviewer <- ${HANDOFF.id}`]);
   assert.deepEqual(out.refused, []);
@@ -98,9 +99,9 @@ test("a delivered order tells its reader HOW LONG it waited", () => {
 });
 
 test("DELIVERY APPENDS, so nothing a concurrent author wrote can be collateral of it", () => {
-  const writes: { data: string; opts: unknown }[] = [];
+  const writes: Omit<WrittenFile, "path">[] = [];
   dropHandoffs("/q", [HANDOFF.id], { now: 5_000,
-    write: ((_p: string, d: string, o: unknown) => writes.push({ data: d, opts: o })) as never });
+    write: ((_p: string, d: string, o: unknown) => { writes.push({ data: d, opts: o }); }) as never });
 
   assert.equal(writes.length, 1, "one short write, which is what makes O_APPEND atomic");
   assert.deepEqual(writes[0].opts, { flag: "a" },
@@ -113,8 +114,7 @@ test("the reviewer's own reproduction: an append DURING the drop survives it", (
   const racer = { id: "handoff/ceo/deadbeef", session: "ceo", prompt: "later", queuedAt: 2_000 };
   dropHandoffs("/q", [HANDOFF.id], {
     write: ((_p: string, data: string) => {
-      onDisk.push(JSON.stringify(racer));
-      onDisk.push(data.trim());
+      onDisk.push(JSON.stringify(racer), data.trim());
     }) as never,
   });
 
@@ -137,7 +137,7 @@ test("a delivered line retires only what PRECEDES it -- the same order sent agai
 
 test("dropping nothing writes nothing -- an empty delivery never touches the queue", () => {
   const writes: unknown[] = [];
-  dropHandoffs("/q", [], { write: ((...args: unknown[]) => { writes.push(args); }) as never });
+  dropHandoffs("/q", [], { write: ((...arguments_: unknown[]) => { writes.push(arguments_); }) as never });
   assert.deepEqual(writes, [], "an empty delivery must not write");
 });
 
@@ -149,16 +149,16 @@ function assertQueuedDuringTickSurvives(path: string) {
 
   assert.deepEqual(readHandoffs(path).map((h) => h.id), [second.id],
     "the delivered order is gone and the one queued during the tick survived it");
-  assert.match(readFileSync(path, "utf8"), new RegExp(`"delivered":"${first.id.replace(/\//g, "\\/")}"`),
+  assert.match(readFileSync(path, "utf8"), new RegExp(`"delivered":"${first.id.replaceAll('/', String.raw`\/`)}"`),
     "and the delivery is recorded as a line of its own, never as a line removed");
 }
 
 test("ON A REAL FILE: queue, queue again mid-tick, deliver one -- and the other is still there", () => {
-  const dir = mkdtempSync(join(tmpdir(), "wake-handoffs-"));
+  const directory = mkdtempSync(join(tmpdir(), "wake-handoffs-"));
   try {
-    assertQueuedDuringTickSurvives(join(dir, HANDOFF_QUEUE_FILE));
+    assertQueuedDuringTickSurvives(join(directory, HANDOFF_QUEUE_FILE));
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 

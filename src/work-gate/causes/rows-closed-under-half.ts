@@ -1,10 +1,11 @@
 import { subjectRef } from "../../review/review-attribution.ts";
-import { machineryFlagOn, type CanaryState } from "../../org-health/fleet-build-readings.ts";
+import { machineryFlagOn } from "../../org-health/fleet-build-readings.ts";
 import type { BlockingOrder } from "../../blocking-impact.ts";
 import { closedRowsOf } from "../../pulls/merge-guard.ts";
 import { readJsonObject } from "../../claim-stall/stall-causes-and-claim-readings.ts";
 import { writeJsonObject } from "../../claims/claim-stall.ts";
 import { OPEN_ROWS_LIMIT } from "../reads/read-memo-and-exit.ts";
+import type { ClosedRowsOfPrInput, ClosedRowsReadInput, ClosedUnderHalf, ClosedUnderHalfOrdersInput, ClosedUnderHalfPath, HalfKey, NoteClosedRowInput } from "../rows-closed-under-half.types.ts";
 
 /** The machinery flag that lets the gate say a row was closed under an open half. */
 export const CLOSED_UNDER_HALF_FLAG = "rows.closedUnderOpenHalf";
@@ -12,15 +13,6 @@ export const CLOSED_UNDER_HALF_FLAG = "rows.closedUnderOpenHalf";
 export const CLOSED_UNDER_HALF_FILE = "closed-under-open-half.json";
 
 export const CLOSED_UNDER_HALF_SESSION = "product-manager";
-
-/**
- * A row (`owner/repo#n`) and the open pull request (`owner/repo#n`) whose `Closes` still names it. `halfKey` is the half's repository KEY (ADR 0040) and is absent for the primary's own: the key is the
- * subject's identity (`agent-org#7`) and is NOT the repository's basename, which a project may spell differently.
- */
-export type ClosedUnderHalf = { row: string; half: string; halfKey?: string };
-
-/** One tracker's open rows as the tick read them; `null` when the read was refused. */
-export type TrackerRows = { repo: string; rows: readonly any[] | null };
 
 /**
  * THE ONE PLACE THE GATE ASKS WHETHER A ROW WAS CLOSED UNDER AN OPEN HALF: the orders this tick owes. FLAG OFF reads and writes nothing. Never throws. A record that cannot be written returns NO order, because a
@@ -34,24 +26,22 @@ export type TrackerRows = { repo: string; rows: readonly any[] | null };
  * @param input.state the machinery flags
  * @param input.log writes a line when the record cannot be kept
  */
-export function closedUnderHalfOrders({ prs, trackers, homeRepo, stateDir, state, log }: {
-  prs: readonly any[]; trackers: readonly TrackerRows[]; homeRepo: string; stateDir: string; state: CanaryState; log: (line: string) => void;
-}): BlockingOrder[] {
+export function closedUnderHalfOrders({ prs, trackers, homeRepo, stateDir, state, log }: ClosedUnderHalfOrdersInput): BlockingOrder[] {
   if (!machineryFlagOn(state, CLOSED_UNDER_HALF_FLAG)) return [];
   return recordClosedUnderHalf({ prs, trackers, homeRepo, stateDir, log });
 }
 
-function recordClosedUnderHalf({ prs, trackers, homeRepo, stateDir, log }: Omit<Parameters<typeof closedUnderHalfOrders>[0], "state">): BlockingOrder[] {
+function recordClosedUnderHalf({ prs, trackers, homeRepo, stateDir, log }: Omit<ClosedUnderHalfOrdersInput, "state">): BlockingOrder[] {
   const path = `${stateDir}/${CLOSED_UNDER_HALF_FILE}`;
   try {
     return freshClosedUnderHalfOrders({ path, prs, trackers, homeRepo });
   } catch (error) {
-    log(`closed-under-half: no order this tick, the record was not kept (${String((error as Error).message).split("\n")[0]}).\n`);
+    log(`closed-under-half: no order this tick, the record was not kept (${String((error as Error).message).split("\n", 1)[0]}).\n`);
     return [];
   }
 }
 
-function freshClosedUnderHalfOrders({ path, prs, trackers, homeRepo }: Parameters<typeof rowsClosedUnderOpenHalf>[0] & { path: string }): BlockingOrder[] {
+function freshClosedUnderHalfOrders({ path, prs, trackers, homeRepo }: ClosedUnderHalfPath): BlockingOrder[] {
   const told: Record<string, number> = readJsonObject(path).told ?? {};
   const standing = rowsClosedUnderOpenHalf({ prs, trackers, homeRepo });
   const fresh = standing.filter((found) => told[closedUnderHalfKey(found)] === undefined);
@@ -71,13 +61,13 @@ function closedUnderHalfKey({ row, half }: ClosedUnderHalf): string {
  * @param found.halfKey the pull request's repository key, when it is not the primary's
  */
 function closedUnderHalfOrder({ row, half, halfKey }: ClosedUnderHalf): BlockingOrder {
-  const halfNumber = half.split("#")[1];
-  const [rowRepo, rowNumber] = row.split("#");
-  const slug = `${row}-${half}`.replace(/[^\w.-]+/g, "-");
+  const halfNumber = half.split("#", 2)[1];
+  const [rowRepository, rowNumber] = row.split("#", 2);
+  const slug = `${row}-${half}`.replaceAll(/[^\w.-]+/g, "-");
   const subject = `pr-${subjectRef(halfKey, halfNumber)}`;
   return { session: CLOSED_UNDER_HALF_SESSION, cause: "row-closed-under-open-half", subject, discriminator: slug, causeKey: `${CLOSED_UNDER_HALF_SESSION}/closed-under-half/${slug}`, prompt:
     `Row ${row} is CLOSED, and ${half} -- an open pull request -- still \`Closes\` it (a11ign#5125): another pull request's merge closed the row while this half is unmerged, so ${half}'s merge will close nothing `
-    + `and the row reads done with this half's work outstanding. Reopen it: \`gh issue reopen ${rowNumber} --repo ${rowRepo} --comment "closed by another half's merge; ${half} is still open"\`, and if the pull request `
+    + `and the row reads done with this half's work outstanding. Reopen it: \`gh issue reopen ${rowNumber} --repo ${rowRepository} --comment "closed by another half's merge; ${half} is still open"\`, and if the pull request `
     + `that merged was not meant to finish the row, say so on the row. The gate cannot reopen it (the ticket port has no such operation: ADR 0046). This is told once for this row and this half.` };
 }
 
@@ -88,19 +78,19 @@ function closedUnderHalfOrder({ row, half, halfKey }: ClosedUnderHalf): Blocking
  * @param input.trackers each tracker's open rows
  * @param input.homeRepo the primary's repository
  */
-export function rowsClosedUnderOpenHalf({ prs, trackers, homeRepo }: { prs: readonly any[]; trackers: readonly TrackerRows[]; homeRepo: string }): ClosedUnderHalf[] {
+export function rowsClosedUnderOpenHalf({ prs, trackers, homeRepo }: ClosedRowsReadInput): ClosedUnderHalf[] {
   const found = new Map<string, ClosedUnderHalf>();
   for (const pr of prs) {
     if (pr?.isDraft === true || typeof pr?.body !== "string" || !Number.isFinite(Number(pr.number))) continue;
     noteClosedRowsOfPr({ pr, trackers, homeRepo, found });
   }
-  return [...found.values()];
+  return found.values().toArray();
 }
 
-function noteClosedRowsOfPr({ pr, trackers, homeRepo, found }: { pr: Parameters<typeof rowsClosedUnderOpenHalf>[0]["prs"][number]; trackers: readonly TrackerRows[]; homeRepo: string; found: Map<string, ClosedUnderHalf>; }): void {
-  const repo = String(pr.repo ?? homeRepo);
-  for (const ref of closedRowsOf(pr.body, repo)) {
-    noteClosedRow({ pr, repo, ref, trackers, homeRepo, found });
+function noteClosedRowsOfPr({ pr, trackers, homeRepo, found }: ClosedRowsOfPrInput): void {
+  const repository = String(pr.repo ?? homeRepo);
+  for (const ref of closedRowsOf(pr.body, repository)) {
+    noteClosedRow({ pr, repo: repository, ref, trackers, homeRepo, found });
   }
 }
 
@@ -116,21 +106,22 @@ function noteClosedRowsOfPr({ pr, trackers, homeRepo, found }: { pr: Parameters<
  * @param input.homeRepo the primary's repository
  * @param input.found the rows named so far, keyed by row
  */
-function noteClosedRow({ pr, repo, ref, trackers, homeRepo, found }: { pr: any; repo: string; ref: { number: number; repo: string; }; trackers: readonly TrackerRows[]; homeRepo: string; found: Map<string, ClosedUnderHalf>; }): void {
+function noteClosedRow(input: NoteClosedRowInput): void {
+  const { pr, repo, ref, trackers, homeRepo, found } = input;
   const open = trackers.find((tracker) => tracker.repo === ref.repo)?.rows;
   if (open === null || open === undefined || open.length >= OPEN_ROWS_LIMIT) return;
   const row = `${ref.repo}#${ref.number}`;
-  if (!open.some((candidate) => Number(candidate?.number) === ref.number) && !found.has(row)) found.set(row, { row, half: `${repo}#${Number(pr.number)}`, ...halfKeyOf(pr, homeRepo) });
+  if (open.every((candidate) => Number(candidate?.number) !== ref.number) && !found.has(row)) found.set(row, { row, half: `${repo}#${Number(pr.number)}`, ...halfKeyOf(pr, homeRepo) });
 }
 
 /**
  * The key the tick TAGGED the pull request with (`tagged`), which is the half's identity in a ledger or an order's subject. A foreign pull request nobody tagged -- a fixture; the tick tags every one --
  * falls back to its repository's basename rather than to the primary's bare number, which would name a different pull request.
  * @param pr the open pull request whose key is wanted
- * @param homeRepo the primary's repository
+ * @param homeRepository the primary's repository
  */
-function halfKeyOf(pr: any, homeRepo: string): { halfKey?: string } {
+function halfKeyOf(pr: any, homeRepository: string): HalfKey {
   const tagged = typeof pr.repoKey === "string" ? pr.repoKey : "";
-  const key = tagged !== "" ? tagged : pr.repo === undefined || String(pr.repo) === homeRepo ? "" : String(pr.repo).split("/").pop() ?? "";
+  const key = tagged === "" ? (pr.repo === undefined || String(pr.repo) === homeRepository ? "" : String(pr.repo).split("/").pop() ?? "") : tagged;
   return key === "" ? {} : { halfKey: key };
 }

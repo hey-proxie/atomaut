@@ -4,7 +4,6 @@
  * The idle nudge for a red pull request waits where the order does: an open `blockedBy` edge is data the org already reads, and a nudge that told the holder to fix what its row is blocked on would contradict it.
  */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,28 +13,27 @@ import { claimRecordComment } from "./row-claim.ts";
 import { withWaitingEdges, PR_WAITS_FILE } from "./work-gate/pr-waits.ts";
 import { isWaitingRed } from "./pulls/red-pr.ts";
 import { endedRuns } from "./wake/session-endings.ts";
+import { compareCodeUnits } from "./lib/code-unit-order.ts";
+import type { BlockerNode, InDirectory, LabPrOptions, Order, Pr, PromptedOrder } from "./work-gate-red-pr-waiting.types.ts";
+import assert from "node:assert/strict";
 
 const HOME_REPO = "a11ign/a11ign";
 const RED = [{ name: "gate", status: "COMPLETED", conclusion: "FAILURE", startedAt: "2026-10-09T16:00:00Z" }];
 const ORDERED = "pr-checks-failing";
-
-type Pr = Record<string, unknown>;
-type Order = { cause: string; causeKey: string; session: string };
 
 /**
  * A lab pull request, as `codeReadings` stamps it: its own `repoKey` and `repo`, and the row it closes named in `closingIssuesReferences`.
  *
  * @param number the lab pull request's number
  * @param head the commit sha the pull request is at
- * @param options the row it closes, and the fields that replace the defaults
+ * @param options the row it closes
  * @param options.row the number of the row it closes
- * @param options.over the fields that replace the defaults
  */
-const labPr = (number: number, head: string, { row, over = {} }: { row: number; over?: Pr; }): Pr => ({
+const labPr = (number: number, head: string, { row }: LabPrOptions): Pr => ({
   number, repoKey: "lab", repo: "a11ign/lab", headRefOid: head, isDraft: false, statusCheckRollup: RED, headRefName: `agent/some-slug-${row}`,
-  labels: [{ name: `session:worker-${row}` }], closingIssuesReferences: [{ number: row, repository: { nameWithOwner: HOME_REPO } }], ...over,
+  labels: [{ name: `session:worker-${row}` }], closingIssuesReferences: [{ number: row, repository: { nameWithOwner: HOME_REPO } }],
 });
-const row = (number: number, blockers: { number: number; state?: string }[]) => ({
+const row = (number: number, blockers: BlockerNode[]) => ({
   number, labels: [{ name: "in-progress" }, { name: `session:worker-${number}` }], blockedBy: { nodes: blockers, totalCount: blockers.length },
 });
 
@@ -48,32 +46,32 @@ const NO_EDGE = row(4278, []);
 /**
  * One tick of the gate over `prs`: the stamp, then the orders. A wait that is never emitted as an order cannot escalate to a STUCK line, so the tests assert that no order is emitted.
  *
- * @param dir the directory that remembers the waits between ticks
+ * @param directory the directory that remembers the waits between ticks
  * @param prs the pull requests of the tick
  * @param rows the rows the gate reads on the tick
  */
-const ordersOf = (dir: string, prs: Pr[], rows: unknown[]): Order[] =>
-  (perPullRequestOrders(withWaitingEdges(prs, rows as never, { dir, rowsRepo: HOME_REPO }), null, { baseTip: null }) as Order[]).filter((o) => o.cause === ORDERED);
+const ordersOf = (directory: string, prs: Pr[], rows: unknown[]): Order[] =>
+  (perPullRequestOrders(withWaitingEdges(prs, rows as never, { directory, rowsRepository: HOME_REPO }), null, { baseTip: null }) as Order[]).filter((o) => o.cause === ORDERED);
 
-function inTemp<T>(body: (dir: string) => T): T {
-  const dir = mkdtempSync(join(tmpdir(), "pr-waits-"));
+function inTemporary<T>(body: InDirectory<T>): T {
+  const directory = mkdtempSync(join(tmpdir(), "pr-waits-"));
   try {
-    return body(dir);
+    return body(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
 test("a red PR whose owning row has an open edge emits no pr-checks-failing order, so no delivery count can reach a STUCK line", () => {
-  inTemp((dir) => {
-    for (let tick = 0; tick < 3; tick += 1) assert.deepEqual(ordersOf(dir, [labPr(49, HEAD_A, { row: 4278 })], [OPEN_EDGE]), [], `tick ${tick}`);
+  inTemporary((directory) => {
+    for (let tick = 0; tick < 3; tick += 1) assert.deepEqual(ordersOf(directory, [labPr(49, HEAD_A, { row: 4278 })], [OPEN_EDGE]), [], `tick ${tick}`);
   });
 });
 
 test("the SAME PR with the edge closed emits it", () => {
-  inTemp((dir) => {
-    assert.deepEqual(ordersOf(dir, [labPr(49, HEAD_A, { row: 4278 })], [OPEN_EDGE]), [], "waiting first, so the memory holds the head");
-    const [order] = ordersOf(dir, [labPr(49, HEAD_A, { row: 4278 })], [CLOSED_EDGE]);
+  inTemporary((directory) => {
+    assert.deepEqual(ordersOf(directory, [labPr(49, HEAD_A, { row: 4278 })], [OPEN_EDGE]), [], "waiting first, so the memory holds the head");
+    const [order] = ordersOf(directory, [labPr(49, HEAD_A, { row: 4278 })], [CLOSED_EDGE]);
     assert.ok(order, "a closed edge is a wait that has cleared");
     assert.equal(order.causeKey, "worker-4278/pr-checks-failing/pr-lab#49/a5b63eaf");
   });
@@ -82,17 +80,17 @@ test("the SAME PR with the edge closed emits it", () => {
 /**
  * Three ticks: a wait recorded at HEAD_A, then the pushed HEAD_B under the same open edge, then HEAD_B again.
  *
- * @param dir the directory the three ticks share
+ * @param directory the directory the three ticks share
  */
-function pushedHeadTicks(dir: string) {
-  const waited = ordersOf(dir, [labPr(49, HEAD_A, { row: 4278 })], [OPEN_EDGE]);
-  const [order] = ordersOf(dir, [labPr(49, HEAD_B, { row: 4278 })], [OPEN_EDGE]);
-  return { waited, order, again: ordersOf(dir, [labPr(49, HEAD_B, { row: 4278 })], [OPEN_EDGE]) };
+function pushedHeadTicks(directory: string) {
+  const waited = ordersOf(directory, [labPr(49, HEAD_A, { row: 4278 })], [OPEN_EDGE]);
+  const [order] = ordersOf(directory, [labPr(49, HEAD_B, { row: 4278 })], [OPEN_EDGE]);
+  return { waited, order, again: ordersOf(directory, [labPr(49, HEAD_B, { row: 4278 })], [OPEN_EDGE]) };
 }
 
 test("the SAME PR with an open edge and a NEW head sha emits it", () => {
-  inTemp((dir) => {
-    const { waited, order, again } = pushedHeadTicks(dir);
+  inTemporary((directory) => {
+    const { waited, order, again } = pushedHeadTicks(directory);
     assert.deepEqual(waited, [], "the wait is recorded at HEAD_A");
     assert.ok(order, "a push is new work, and a real defect on it still reaches its owner");
     assert.equal(order.causeKey, "worker-4278/pr-checks-failing/pr-lab#49/b6c74fb0");
@@ -101,23 +99,23 @@ test("the SAME PR with an open edge and a NEW head sha emits it", () => {
 });
 
 test("a PR red with no edge emits it", () => {
-  inTemp((dir) => {
-    assert.equal(ordersOf(dir, [labPr(49, HEAD_A, { row: 4278 })], [NO_EDGE]).length, 1);
-    assert.equal(ordersOf(dir, [labPr(49, HEAD_A, { row: 4278 })], []).length, 1, "and a row that was not read is not an edge either");
+  inTemporary((directory) => {
+    assert.equal(ordersOf(directory, [labPr(49, HEAD_A, { row: 4278 })], [NO_EDGE]).length, 1);
+    assert.equal(ordersOf(directory, [labPr(49, HEAD_A, { row: 4278 })], []).length, 1, "and a row that was not read is not an edge either");
   });
 });
 
 test("a PR with no memory to consult is not stamped, so nothing here changes for a caller that names no directory", () => {
   const prs = [labPr(49, HEAD_A, { row: 4278 })];
-  assert.deepEqual(withWaitingEdges(prs, [OPEN_EDGE], { rowsRepo: HOME_REPO }), prs);
+  assert.deepEqual(withWaitingEdges(prs, [OPEN_EDGE], { rowsRepository: HOME_REPO }), prs);
   assert.equal((perPullRequestOrders(prs, null, { baseTip: null }) as Order[]).filter((o) => o.cause === ORDERED).length, 1);
 });
 
 test("the first three keys write RESET when they stop being emitted", () => {
-  inTemp((dir) => {
-    const emittedFile = join(dir, "emitted");
+  inTemporary((directory) => {
+    const emittedFile = join(directory, "emitted");
     const tick = (pr: Pr, rows: unknown[]) => {
-      const keys = ordersOf(dir, [pr], rows).map((o) => o.causeKey);
+      const keys = ordersOf(directory, [pr], rows).map((o) => o.causeKey);
       return { keys, reset: endedRuns(keys, emittedFile) };
     };
     const KEY_AT_HEAD_A = "worker-4278/pr-checks-failing/pr-lab#49/a5b63eaf";
@@ -132,23 +130,23 @@ test("the first three keys write RESET when they stop being emitted", () => {
 });
 
 test("replayed against 2026-10-09 (lab#48, #49, #52 with their edges open) the gate emits no pr-checks-failing order for them", () => {
-  inTemp((dir) => {
+  inTemporary((directory) => {
     const rows = [row(4525, [{ number: 4569, state: "OPEN" }, { number: 505, state: "OPEN" }]), row(4567, [{ number: 4569, state: "OPEN" }, { number: 505, state: "OPEN" }]), OPEN_EDGE];
     const prs = [labPr(48, "f48145a400000000000000000000000000000000", { row: 4525 }), labPr(52, "ca8f40a400000000000000000000000000000000", { row: 4567 }), labPr(49, HEAD_A, { row: 4278 })];
-    for (let tick = 0; tick < 30; tick += 1) assert.deepEqual(ordersOf(dir, prs, rows), [], `tick ${tick}`);
+    for (let tick = 0; tick < 30; tick += 1) assert.deepEqual(ordersOf(directory, prs, rows), [], `tick ${tick}`);
     const cleared = rows.map((r) => ({ ...r, blockedBy: { nodes: [], totalCount: 0 } }));
-    assert.deepEqual(ordersOf(dir, prs, cleared).map((o) => o.session).sort(), ["worker-4278", "worker-4525", "worker-4567"]);
+    assert.deepEqual(ordersOf(directory, prs, cleared).map((o) => o.session).toSorted(compareCodeUnits), ["worker-4278", "worker-4525", "worker-4567"]);
   });
 });
 
 test("the memory is forgotten the tick the edge is gone, so a later wait begins at the head it meets", () => {
-  inTemp((dir) => {
-    const remembered = () => JSON.parse(readFileSync(join(dir, PR_WAITS_FILE), "utf8"));
-    ordersOf(dir, [labPr(49, HEAD_A, { row: 4278 })], [OPEN_EDGE]);
+  inTemporary((directory) => {
+    const remembered = () => JSON.parse(readFileSync(join(directory, PR_WAITS_FILE), "utf8"));
+    ordersOf(directory, [labPr(49, HEAD_A, { row: 4278 })], [OPEN_EDGE]);
     assert.deepEqual(remembered(), { "lab#49": HEAD_A });
-    ordersOf(dir, [labPr(49, HEAD_B, { row: 4278 })], [CLOSED_EDGE]);
+    ordersOf(directory, [labPr(49, HEAD_B, { row: 4278 })], [CLOSED_EDGE]);
     assert.deepEqual(remembered(), {});
-    assert.deepEqual(ordersOf(dir, [labPr(49, HEAD_B, { row: 4278 })], [OPEN_EDGE]), [], "the new wait is in force at HEAD_B");
+    assert.deepEqual(ordersOf(directory, [labPr(49, HEAD_B, { row: 4278 })], [OPEN_EDGE]), [], "the new wait is in force at HEAD_B");
   });
 });
 
@@ -163,10 +161,10 @@ test("isWaitingRed: absent is not equal -- no stamp, no edges, no remembered hea
 });
 
 test("an unwritable memory costs one stderr line and no order: the wait still holds for the tick that made it", () => {
-  inTemp((tmp) => {
-    const file = join(tmp, "file");
+  inTemporary((temporary) => {
+    const file = join(temporary, "file");
     writeFileSync(file, "x");
-    const stamped = withWaitingEdges([labPr(49, HEAD_A, { row: 4278 })], [OPEN_EDGE] as never, { dir: join(file, "under-a-file"), rowsRepo: HOME_REPO });
+    const stamped = withWaitingEdges([labPr(49, HEAD_A, { row: 4278 })], [OPEN_EDGE] as never, { directory: join(file, "under-a-file"), rowsRepository: HOME_REPO });
     assert.equal(isWaitingRed(stamped[0] as never), true);
   });
 });
@@ -183,7 +181,7 @@ test("agent-org#743 an idle holder on a red pull request whose row waits on an O
     rows: [{ number: 4278, title: "row", body: "", labels: [{ name: "in-progress" }, { name: "session:worker-9" }], blockedBy: { nodes: [{ number: 4525, state: edge }] } }],
     claimedComments: [{ number: 4278, comments: [claim] }], openPrs: [pr], mergedPrs: null,
     io: { git: () => ({ status: 0, out: "" }), exists: () => false, mtime: () => null }, repo: "/repo", now: NOW, restartAt: null, agents, stateDir: "/state",
-    ledger: () => "", log: () => undefined, read: () => ({ 4278: { session: "worker-9", idleSince: NOW - 50 * 60_000 } }), write: () => undefined } as never) as { prompt: string; release?: unknown }[];
+    ledger: () => "", log: () => undefined, read: () => ({ 4278: { session: "worker-9", idleSince: NOW - 50 * 60_000 } }), write: () => undefined } as never) as PromptedOrder[];
   assert.deepEqual(tick("OPEN").filter((o) => o.release === undefined), [], "the edge is a field: the holder is waiting, red or not");
   const [order, ...rest] = tick("CLOSED");
   assert.equal(rest.length, 0);

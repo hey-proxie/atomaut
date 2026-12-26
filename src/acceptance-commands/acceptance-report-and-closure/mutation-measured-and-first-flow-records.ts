@@ -3,6 +3,7 @@
  */
 import { type Section } from "../command-classes-and-declarations.ts";
 import { extractSection } from "../suite-and-checkout-commands.ts";
+import type { MeasuredScan, RecordInput, RecordVerdict } from "./mutation-measured-and-first-flow-records.types.ts";
 
 const MUTATION_FILES_NAMED = 3;
 
@@ -11,7 +12,6 @@ const TEST_FILE_PATTERN = /(?:\.test\.(?:ts|tsx|mjs|cjs|js)|(?:^|\/)test_[^/]+\.
 /**
  * `added` is the subset the pull request adds (git's `A`, not `M` or `C`), since CI reads an Acceptance only from added files. A caller that predates it leaves it off, and the body is read as the fallback.
  */
-export type DiffReading = { ok: true, files: string[], added?: string[] } | { ok: false, why: string };
 
 /**
  * A missing record is printed, not failing: the line checks only that it exists, never that a mutant ran, so failing it failed pull requests on paperwork. A diff that cannot be read is UNCHECKED rather than a failure, since a job red on a git hiccup blocks the queue for a reason no author can fix. A duplicate header fails, since it is a malformed body, not an omission. The diff is read from git, not the body, because a body is the author's own claim about what changed. This job never runs a `Mutation:` command, so it can say only that the line exists, never that a mutant ran. An inline placeholder comment is the template's own, not a record.
@@ -19,19 +19,19 @@ export type DiffReading = { ok: true, files: string[], added?: string[] } | { ok
  * @param given.body the pull request's body text, or null or undefined when it was not read
  * @param given.diff the files the diff changes, or why it could not be read
  */
-export function mutationRecordReport({ body, diff }: { body: string | null | undefined; diff: DiffReading; }): { ok: boolean; line: string; } {
+export function mutationRecordReport({ body, diff }: RecordInput): RecordVerdict {
   if (!diff.ok) return { ok: true, line: `MUTATION: UNCHECKED -- could not read the diff (${diff.why}); `
     + "a PR that changes a test still owes a `Mutation:` record" };
   const tests = testFilesAmong(diff.files);
   if (tests.length === 0) return { ok: true, line: "MUTATION: NOT REQUIRED -- no test file in the diff" };
   const section = extractMutationSection(body);
   if (section.kind === "none") return { ok: true, line: `MUTATION: NONE -> ${section.reason}` };
-  if (section.kind === "commands" && section.commands.some((line) => line.replace(/<!--.*?-->/g, "").trim())) return { ok: true, line: `MUTATION: RECORDED (${tests.length} test file(s) in the diff)` };
+  if (section.kind === "commands" && section.commands.some((line) => line.replaceAll(/<!--.*?-->/g, "").trim())) return { ok: true, line: `MUTATION: RECORDED (${tests.length} test file(s) in the diff)` };
   if (section.kind === "duplicate") return { ok: false, line: "MUTATION: DUPLICATE -- more than one `Mutation:` header; keep one" };
   return missingMutationLine(tests);
 }
 
-function missingMutationLine(tests: string[]): { ok: boolean; line: string; } {
+function missingMutationLine(tests: string[]): RecordVerdict {
   const named = tests.slice(0, MUTATION_FILES_NAMED);
   return { ok: true, line: `MUTATION: MISSING (printed, not failing) -- the diff changes ${tests.length} test file(s) (`
     + `${named.join(", ")}${tests.length > named.length ? ", ..." : ""}) and the body carries no `
@@ -58,7 +58,7 @@ export function extractMutationSection(body: string | null | undefined): Section
 /**
  * The heading form only, outside HTML comments: a bare `Measured:` line is a claim, not a declaration, and the template's own guidance comment names the heading and must not count.
  */
-const MEASURED_HEADING = /^\s*#{1,6}\s*Measured\s*(?:[:\u2014\u2013-].*)?$/i;
+const MEASURED_HEADING = /^\s*#{1,6}\s*Measured\s*(?:[:\u{2014}\u{2013}-].*)?$/iu;
 
 const ANY_HEADING = /^\s*#{1,6}\s+\S/;
 
@@ -72,7 +72,8 @@ const UNPROMPTED_COMMAND = /^\s*(?:pnpm|npx|npm|node|git|gh|grep|rg|sed|awk|cat|
  * A number in a PR body is read only under a declared `## Measured` section, since a machine cannot find "the numbers" in prose, and a scan that guessed would refuse honest bodies and miss dishonest ones. The absence of the section is not a refusal, since it is the reviewer's cue that the body claims no measurement. It removes the defect of a figure with no run beside it, and certifies no more: it cannot tell a pasted run from an invented pair.
  * @param body the pull request's body text, or null or undefined when it was not read
  */
-export function measuredSectionReport(body: string | null | undefined): { ok: boolean; line: string; } {
+// eslint-disable-next-line unicorn/prefer-default-parameters -- null is a value callers pass, and a default parameter would leave it as null rather than reading it as ""
+export function measuredSectionReport(body: string | null | undefined): RecordVerdict {
   const sections = measuredSections(body ?? "");
   if (sections.length === 0) return { ok: true, line: "MEASURED: NOT DECLARED -- the body claims no measurement" };
   if (sections.length > 1) return { ok: false, line: "MEASURED: DUPLICATE -- more than one `## Measured` section; keep one" };
@@ -87,21 +88,22 @@ export function measuredSectionReport(body: string | null | undefined): { ok: bo
  * @param section the lines of one `## Measured` section
  */
 function hasCommandWithOutput(section: string[]): boolean {
-  for (const fence of section.join("\n").match(/```[\s\S]*?```/g) ?? []) {
-    if (fenceHasCommandPair(fence)) return true;
+  const fences = section.join("\n").match(/```[\s\S]*?```/g) ?? [];
+  for (const fence of fences) {
+    if (doesFenceHaveCommandPair(fence)) return true;
   }
   return false;
 }
 
-function fenceHasCommandPair(fence: string): boolean {
+function doesFenceHaveCommandPair(fence: string): boolean {
   const lines = fence.split("\n").slice(1, -1).filter((line) => line.trim() !== "");
   for (let i = 0; i < lines.length - 1; i += 1) {
-    if (looksLikeCommand(lines[i]) && !looksLikeCommand(lines[i + 1])) return true;
+    if (isCommandLike(lines[i]) && !isCommandLike(lines[i + 1])) return true;
   }
   return false;
 }
 
-function looksLikeCommand(line: string | undefined): boolean {
+function isCommandLike(line: string | undefined): boolean {
   return line !== undefined && (PROMPTED_COMMAND.test(line) || UNPROMPTED_COMMAND.test(line));
 }
 
@@ -116,8 +118,6 @@ function measuredSections(body: string): string[][] {
   return sections;
 }
 
-type MeasuredScan = { inFence: boolean; current: string[] | null; };
-
 function measuredLineStep(line: string, state: MeasuredScan, sections: string[][]): MeasuredScan {
   if (!state.inFence && isSectionHeading(line)) return { inFence: state.inFence, current: openedSection(line, sections) };
   state.current?.push(line);
@@ -129,7 +129,7 @@ function isSectionHeading(line: string): boolean {
 }
 
 function linesOutsideComments(body: string): string[] {
-  return body.replace(/<!--[\s\S]*?-->/g, "").split(/\r\n|\r|\n/);
+  return body.replaceAll(/<!--[\s\S]*?-->/g, "").split(/\r\n|\r|\n/);
 }
 
 function openedSection(line: string, sections: string[][]): string[] | null {
@@ -155,7 +155,8 @@ const NEEDS_A_PERSON_LINE = /^Needs a person to merge:[ \t]*\S/m;
  * @param given.body the pull request's body text, or null or undefined when it was not read
  * @param given.diff the files the diff changes, or why it could not be read
  */
-export function firstMergeFlowReport({ body, diff }: { body: string | null | undefined; diff: DiffReading; }): { ok: boolean; line: string; } {
+// eslint-disable-next-line unicorn/prefer-default-parameters -- null is a value callers pass, and the destructured default would leave it as null rather than reading it as ""
+export function firstMergeFlowReport({ body, diff }: RecordInput): RecordVerdict {
   if (!diff.ok) return { ok: true, line: `FIRST-FLOW: UNCHECKED -- could not read the diff (${diff.why}); a pull request that adds ${FIRST_FLOW_FILES.join(" or ")} owes a \`Needs a person to merge:\` line` };
   if (diff.added === undefined) return { ok: true, line: "FIRST-FLOW: UNCHECKED -- the diff does not say which files it adds" };
   const added = FIRST_FLOW_FILES.find((file) => diff.added?.includes(file));

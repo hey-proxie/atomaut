@@ -1,25 +1,26 @@
 import { requestActions, walkActions } from "./answers.ts";
-import { type RequestRow, requestEvent, requestKey } from "./sources/requests.ts";
+import type { RequestRow } from "./sources/requests.types.ts";
+import { requestEvent, requestKey } from "./sources/requests.ts";
 import { walkPosition } from "./watch/walk.ts";
-import type { Source } from "./watch.ts";
+import type { Context, RequestRowsOf } from "./brief-source.test.support.types.ts";
+import type { Source } from "./watch.types.ts";
 
 /**
  * A source that asks the chairman about each row `rowsOf` returns this tick; a row whose brief is refused sends nothing and is noted.
  * The listener still answers a request message it is shown, so the tests of that answering side need the first message sent.
- * @param repo the repository the requests belong to
+ * @param repository the repository the requests belong to
  * @param rowsOf returns the request rows to ask about this tick
  */
-export function briefSource(repo: string, rowsOf: () => RequestRow[] | Promise<RequestRow[]>): Source {
+export function briefSource(repository: string, rowsOf: RequestRowsOf): Source {
   return {
     name: "requests",
     async observe({ now, history }) {
-      const briefs = (await rowsOf()).map((row) => briefOf(row, { repo, now, history }));
+      const rows = await rowsOf();
+      const briefs = rows.map((row) => briefOf(row, { repo: repository, now, history }));
       return { events: briefs.flatMap((brief) => brief.events), notes: briefs.flatMap((brief) => brief.notes) };
     },
   };
 }
-
-type Context = Pick<Parameters<Source["observe"]>[0], "now" | "history"> & { repo: string };
 
 function briefOf(row: RequestRow, { repo, now, history }: Context) {
   const key = requestKey(repo, row.number);

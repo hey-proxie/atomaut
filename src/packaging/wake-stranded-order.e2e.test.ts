@@ -20,7 +20,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { readHandoffs, handoffQueuePath } from "../wake/seat-reset.ts";
-import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDirectory } from "../lib/undeclared-host-fixture.ts";
 import { HOUR, AT_TEARDOWN, queueWith, scratch, order } from "./wake-stranded-order.test.support.ts";
 
 const WAKE_ENTRY = fileURLToPath(new URL("../wake.ts", import.meta.url));
@@ -36,14 +36,14 @@ const herdr = (present: string[] | null) => (present === null
     + `'${JSON.stringify({ result: { workspaces: present.map((label) => ({ label, agent_status: "idle" })) } })}'`
     + " ;;\n  *) : ;;\nesac\n");
 
-let droppedRun: { dead: ReturnType<typeof real>; ran: ReturnType<typeof tick> } | undefined;
+const droppedCache: { run?: { dead: ReturnType<typeof real>; ran: ReturnType<typeof tick> } } = {};
 
 /** The one tick over an ended session's order that the herdr lists no more: two tests read it. */
 function droppedTick() {
-  if (droppedRun !== undefined) return droppedRun;
+  if (droppedCache.run !== undefined) return droppedCache.run;
   const dead = real("worker-12", "an order about a PR that merged");
-  droppedRun = { dead, ran: tick(["worker-11"], [dead]) };
-  return droppedRun;
+  droppedCache.run = { dead, ran: tick(["worker-11"], [dead]) };
+  return droppedCache.run;
 }
 
 /**
@@ -57,19 +57,19 @@ function droppedTick() {
  * @param options.teardown whether `worker-12`'s teardown is recorded
  */
 function tick(present: string[] | null, queued: object[], { teardown = true } = {}) {
-  return scratch((dir) => {
-    writeFileSync(join(dir, "herdr"), herdr(present));
-    chmodSync(join(dir, "herdr"), STUB_MODE);
-    const ledger = join(dir, "wake-ledger");
-    const queue = queueWith(dir, queued);
+  return scratch((directory) => {
+    writeFileSync(join(directory, "herdr"), herdr(present));
+    chmodSync(join(directory, "herdr"), STUB_MODE);
+    const ledger = join(directory, "wake-ledger");
+    const queue = queueWith(directory, queued);
     if (teardown) {
-      writeFileSync(join(dir, "spare-cycles"),
+      writeFileSync(join(directory, "spare-cycles"),
         `${JSON.stringify({ role: "worker-12", row: 2444, at: AT_TEARDOWN, clean: true, why: "ended" })}\n`);
     }
     const before = readFileSync(queue, "utf8");
     const ran = spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${ledger}`], {
       input: "", encoding: "utf8",
-      env: { HOME: dir, PATH: dir, ATOMAUT_HOST: hostFileWithoutStateDir() } });
+      env: { HOME: directory, PATH: directory, ATOMAUT_HOST: hostFileWithoutStateDirectory() } });
     const after = readFileSync(queue, "utf8");
     return { ...ran, before, after, waiting: readHandoffs(handoffQueuePath(ledger)), left: existsSync(queue) };
   });

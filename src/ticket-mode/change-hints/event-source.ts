@@ -2,26 +2,13 @@
 /**
  * Which source of change hints each repository has, and why (HEY-287). PURE: the board, `board_status` and the Settings page share these rows.
  */
+import type { SourceName, Listening, ReceiverState, EventSourceRow, SourceFacts } from "./event-source.types.ts";
 
 /** What `tickets.eventSources` may say of a repository. `auto`, which an absent entry means, picks the best source that works. */
 export const EVENT_SOURCE_SETTINGS = ["auto", "webhook", "gh-listen", "poll"] as const;
 
-export type EventSourceSetting = (typeof EVENT_SOURCE_SETTINGS)[number];
-
-/** The source a repository has. `poll` is the board's own timers, which run beside every source. */
-export type SourceName = "webhook" | "gh-listen" | "poll";
-
-/** How `gh event listen` stands for one repository: its open pull requests, how many are listened to, and why the board has stopped trying for a while, or null. */
-export type Listening = Readonly<{ open: number; attached: number; failure: string | null }>;
-
 /** The most pull requests listened to at once: each is a process, and GitHub limits an account's subscriptions. */
 export const MAX_LISTENERS = 10;
-
-/** What this host's event receiver is: heard from lately, gone quiet, not declared, or declared in a way that could not be read. */
-export type ReceiverState = "up" | "down" | "none" | "unreadable";
-
-/** One repository of `clones` as it is shown. `failing` marks a forced source that is not working, so the repository is polled meanwhile. */
-export type EventSourceRow = Readonly<{ repository: string; source: SourceName; reason: string; failing?: true }>;
 
 /** How long after a repository's last delivery the automatic choice still says `webhook`, in ms. */
 export const DELIVERY_FRESH_MS = 7 * 24 * 60 * 60 * 1000;
@@ -32,9 +19,6 @@ const NO_RECEIVER: Readonly<Record<Exclude<ReceiverState, "up">, string>> = {
   none: "this machine has no event receiver",
   unreadable: "this machine's events setting could not be read",
 };
-
-/** What a repository's choice is made from. `deliveredAt` is when its last delivery was stored. */
-export type SourceFacts = Readonly<{ repository: string; setting: EventSourceSetting; receiver: ReceiverState; deliveredAt: number | undefined; now: number; listening?: Listening }>;
 
 /**
  * The row of the repository `facts` describe.

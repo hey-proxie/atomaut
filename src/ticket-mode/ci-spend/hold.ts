@@ -1,6 +1,8 @@
 import { find, replace, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { requeueStopped } from "../queue/queue-pins.ts";
-import { HOLD_PASSES, type CiHold } from "./store.ts";
+import { HOLD_PASSES } from "./store.ts";
+import type { CiHold } from "./store.types.ts";
+import type { StopOrder } from "./hold.types.ts";
 
 const hold = (reason: string, at: number): CiHold => ({ reason, at, passes: 0 });
 
@@ -14,7 +16,7 @@ const hold = (reason: string, at: number): CiHold => ({ reason, at, passes: 0 })
  * @param stop.now the time of the stop
  * @param stop.session the Claude session the run's agent had, if any
  */
-export function requeueForCiHold(queue: Queue, key: string, stop: { reason: string; now: number; session?: string }): Queue {
+export function requeueForCiHold(queue: Queue, key: string, stop: StopOrder): Queue {
   const { reason, now, session } = stop;
   const entry = find(queue, key);
   const since = entry?.ciSince === undefined && entry?.startedAt !== undefined ? { ciSince: entry.startedAt } : {};
@@ -41,7 +43,7 @@ export const isCiHeld = (entry: Entry): boolean => entry.ciHold !== undefined &&
  * @param queue the queue whose holds age
  */
 export function ageHolds(queue: Queue): Queue {
-  if (!queue.entries.some((entry) => entry.phase === "queued" && isCiHeld(entry))) return queue;
+  if (queue.entries.every((entry) => !(entry.phase === "queued" && isCiHeld(entry)))) return queue;
   return { ...queue, entries: queue.entries.map((entry) => {
     if (entry.phase !== "queued" || entry.ciHold === undefined || !isCiHeld(entry)) return entry;
     const passes = entry.ciHold.passes + 1;

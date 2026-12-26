@@ -3,10 +3,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LINEAR_API, linearSource } from "./linear.ts";
+import type { QueryBody } from "./tracker-writes.types.ts";
 
 /** A Linear that answers each GraphQL request with the next of `pages`, recording each request's query and variables. */
 function linear(pages: unknown[]) {
-  const sent: { query: string; variables: Record<string, unknown> }[] = [];
+  const sent: QueryBody[] = [];
   const fetch = (async (url: string, init: RequestInit = {}) => {
     assert.equal(url, LINEAR_API);
     sent.push(JSON.parse(String(init.body)));
@@ -43,7 +44,8 @@ test("HEY-285: create files under the id it is given, as a child of the parent's
   assert.deepEqual(await made.filer.create(resolved, { id: "the-id", parentId: "parent-id" }), { key: "A11-7", url: FILED.url });
   assert.deepEqual(made.sent[1].variables, { input: { id: "the-id", title: "T", teamId: "team-a11", parentId: "parent-id" } });
   const there = linear([{ data: { issue: FILED } }]);
-  assert.equal((await there.filer.create(resolved, { id: "the-id", parentId: null })).key, "A11-7");
+  const filed = await there.filer.create(resolved, { id: "the-id", parentId: null });
+  assert.equal(filed.key, "A11-7");
   assert.equal(there.sent.length, 1, "nothing was created");
   const down = linear([{ errors: [{ message: "Internal server error" }] }]);
   await assert.rejects(down.filer.create(resolved, { id: "the-id", parentId: null }), /Internal server error/);

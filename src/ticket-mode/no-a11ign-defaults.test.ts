@@ -2,18 +2,19 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { DEPENDENCY_PULL_AUTHOR } from "../plugins/contracts/code-host.ts";
 import { dependencyUpdateSweep } from "./dependency-updates/sweep.ts";
 import { emptyQueue, writerEnded } from "./queue-store/queue.ts";
 import type { Entry, Queue } from "./queue/queue-entries-and-outcomes.ts";
-import type { TicketSettings } from "./settings/settings.ts";
+import type { TicketSettings } from "./settings/index.types.ts";
 import type { Ticket } from "./ticket-source/source.ts";
 import { unroutedWaitSweep } from "./unrouted-waits/sweep.ts";
 import { waitsPathOf } from "./unrouted-waits/state.ts";
 import { defectRequests } from "./instance-health/watchdog-defect.ts";
-import { HOUR_MS, type WatchdogRecord } from "./instance-health/watchdog-record.ts";
+import { HOUR_MS } from "./instance-health/watchdog-record.ts";
+import type { WatchdogRecord } from "./instance-health/watchdog-record.types.ts";
 import { REPO } from "./no-a11ign-defaults.test.support.ts";
 
 const MINUTE = 60_000;
@@ -26,9 +27,9 @@ const unposted = { ticket: { key: "ENG-10" }, phase: "finished", outcome: { kind
 
 /** The board's two sweeps, with `settings`, over a project that is not a11ign's, with a Dependabot major open, three watchdog restarts in an hour and a wait nothing routes: everything that asks for a ticket (HEY-8). Its `ticks` are the first sight of the wait, then an hour on, when it has stood long enough to fire. The dependency sweep is wired here and not by `board.ts`, whose imports need a token; that `board.ts` passes the settings on is `unrouted-waits/sweep.test.ts`'s to show. */
 function board(settings: Partial<TicketSettings>) {
-  const stateDir = tmpDir("no-a11ign-");
-  mkdirSync(join(stateDir, "tickets"), { recursive: true });
-  const queuePath = join(stateDir, "tickets", "queue.json");
+  const stateDirectory = temporaryDirectory("no-a11ign-");
+  mkdirSync(join(stateDirectory, "tickets"), { recursive: true });
+  const queuePath = join(stateDirectory, "tickets", "queue.json");
   const restarts = [5, 15, 25].map((minute) => ({ at: HOUR + minute * MINUTE, reason: "no-fill" as const, detail: "no fill" }));
   const record: WatchdogRecord = { count: restarts.length, restarts, unansweredSince: null };
   const host = createFakeCodeHost("fake-worker");
@@ -42,11 +43,11 @@ function board(settings: Partial<TicketSettings>) {
     comment: async () => {},
   };
   const waits = unroutedWaitSweep({
-    store, source, fixRunning: async () => "running", statePath: waitsPathOf(queuePath), dependencyPath: join(stateDir, "tickets", "dependency-tickets.json"), unanswered: () => [], now: () => clock.at, log: () => {},
+    store, source, fixRunning: async () => "running", statePath: waitsPathOf(queuePath), dependencyPath: join(stateDirectory, "tickets", "dependency-tickets.json"), unanswered: () => [], now: () => clock.at, log: () => {},
   });
   const log: string[] = [];
   const dependency = dependencyUpdateSweep({
-    codeHost: host, source: source as never, store, statePath: join(stateDir, "tickets", "dependency-tickets.json"), repositories: () => [REPO], clones: {},
+    codeHost: host, source: source as never, store, statePath: join(stateDirectory, "tickets", "dependency-tickets.json"), repositories: () => [REPO], clones: {},
     dependencyEpic: settings.dependencyEpic ?? null, toolRepository: settings.toolRepository ?? null, writer: () => ({ model: "opus", effort: "high" }), runChoice: () => ({ model: "sonnet", effort: "medium" }),
     queueTickets: () => {}, wake: () => {}, now: () => clock.at, log: (line) => void log.push(line), requests: (tickets) => [...defectRequests(record, clock.at), ...waits.requests(tickets)],
   });
@@ -57,7 +58,9 @@ function board(settings: Partial<TicketSettings>) {
     await dependency();
   };
   const writers = () => store.get().writers ?? [];
-  const finishWriters = () => writers().forEach(({ id }, index) => store.set(writerEnded(store.get(), id, { ended: { tickets: [{ key: `ENG-${20 + index}`, url: "https://linear.app/x/ticket", inPick: true }] }, now: clock.at })));
+  const finishWriters = () => {
+    for (const [index, { id }] of writers().entries()) store.set(writerEnded(store.get(), id, { ended: { tickets: [{ key: `ENG-${20 + index}`, url: "https://linear.app/x/ticket", inPick: true }] }, now: clock.at }));
+  };
   return { reads, log, ticks, dependency, writers, finishWriters };
 }
 

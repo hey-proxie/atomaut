@@ -4,9 +4,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { WATCH_SCRIPT } from "../../suite-slots/suite-slots.ts";
-import type { RunProcess } from "../host-pressure/run-processes.ts";
+import type { RunProcess } from "../host-pressure/run-processes.types.ts";
 import { hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
-import { type FileState, type GuardSeams, StalledCommands, type StalledNotice, type Told } from "./watch.ts";
+import { StalledCommands } from "./watch.ts";
+import type { EachLook, FileState, GuardSeams, ProcessPlace, SlotWaiter, TimedNotice, Told } from "./watch.types.ts";
 
 const UNIT = "agent-org-run-HEY_1";
 const SCOPE = `${UNIT}-1.scope`;
@@ -22,7 +23,7 @@ const SHELL = 101;
 const command = (...below: RunProcess[]): RunProcess[] => [proc({ pid: AGENT, ppid: 1 }, "claude"), proc({ pid: SHELL, ppid: AGENT }, "bash -c source snapshot.sh && eval the-command"), ...below];
 
 /** One made-up process, `pid` under `ppid`, running `line`, with `over` for what else it names. Its output goes to the task's file. */
-function proc({ pid, ppid }: Readonly<{ pid: number; ppid: number }>, line: string, over: Partial<RunProcess> = {}): RunProcess {
+function proc({ pid, ppid }: ProcessPlace, line: string, over: Partial<RunProcess> = {}): RunProcess {
   return { pid, ppid, started: 1000 + pid, command: line, argv: line.split(" "), diskBytes: 0, readBytes: 0, cpuTicks: 0, reapedTicks: 0, scope: SCOPE, unit: UNIT, budget: false, ...over };
 }
 
@@ -38,14 +39,14 @@ const hungSuite = (): RunProcess[] => command(
 /** A guard over a made-up run of `processes`: what was told, and `state.answer` as what the pool says to each telling. */
 function rig(processes: RunProcess[] = hungSuite()) {
   const table = new Map(processes.map((each) => [each.pid, each]));
-  const told: (StalledNotice & { at: number })[] = [];
+  const told: TimedNotice[] = [];
   const logged: string[] = [];
-  const state = { frozen: [] as string[], waiters: [] as { pid: number; startTime: string }[], answer: "told" as Told | "never ends", files: new Map<string, FileState>([[OUTPUT, { size: 900, mtimeMs: START }]]), broken: false };
+  const state = { frozen: [] as string[], waiters: [] as SlotWaiter[], answer: "told" as Told | "never ends", files: new Map<string, FileState>([[OUTPUT, { size: 900, mtimeMs: START }]]), broken: false };
   let at = START;
   const seams: GuardSeams = {
     processes: async (scopes) => {
       if (state.broken) throw new Error("no /proc");
-      return [...table.values()].filter((each) => scopes.includes(each.scope));
+      return table.values().filter((each) => scopes.includes(each.scope)).toArray();
     },
     links: async (pid) => (pid === AGENT ? ["socket:[1]"] : [OUTPUT, OUTPUT]),
     fileState: async (path) => state.files.get(path) ?? null,
@@ -64,7 +65,7 @@ function rig(processes: RunProcess[] = hungSuite()) {
     guard.onSample(sample());
     return guard.settled();
   };
-  const lookEveryFiveSecondsFor = async (ms: number, each: () => void = () => {}): Promise<void> => {
+  const lookEveryFiveSecondsFor = async (ms: number, each: EachLook = () => {}): Promise<void> => {
     for (const end = at + ms; at < end; at += LOOK_MS) {
       each();
       await look();

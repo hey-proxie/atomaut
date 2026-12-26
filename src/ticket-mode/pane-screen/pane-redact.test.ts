@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { GENERIC_LEAK_PATTERNS } from "../../lib/generic-leak-patterns.ts";
 import { OTHER_ADDRESSES, paneFixture, PRIVATE_ADDRESS, SSH_KEY_FILE } from "../fixtures/pane/pane-fixtures.ts";
-import { instanceLeakPatterns, panePrompt, redactLeaks, redactPane, servesNoProject, stripAnsi } from "./pane-redact.ts";
+import { instanceLeakPatterns, panePrompt, redactLeaks, redactPane, doesServeNoProject, stripAnsi } from "./pane-redact.ts";
 
 const LAN = "private LAN IPv4 address";
 const KEY_FILE = "a named SSH private key file";
@@ -28,9 +28,12 @@ test("the tracker's LAN exemption is not applied: an address on its bridge is re
   assert.equal(redactLeaks(`worker at ${OTHER_ADDRESSES.bridge}`, GENERIC_LEAK_PATTERNS).text, `worker at [redacted: ${LAN}]`);
 });
 
+const ESC = "\u{1B}";
+const BEL = "\u{7}";
+
 test("ANSI escapes are stripped, colour, cursor and title alike", () => {
-  assert.equal(stripAnsi("\x1b[1;32m●\x1b[0m done\x1b[2K\x1b]0;title\x07"), "● done");
-  assert.equal(redactPane(`\x1b[31m${PRIVATE_ADDRESS}\x1b[0m`, GENERIC_LEAK_PATTERNS).text, `[redacted: ${LAN}]`);
+  assert.equal(stripAnsi(`${ESC}[1;32m●${ESC}[0m done${ESC}[2K${ESC}]0;title${BEL}`), "● done");
+  assert.equal(redactPane(`${ESC}[31m${PRIVATE_ADDRESS}${ESC}[0m`, GENERIC_LEAK_PATTERNS).text, `[redacted: ${LAN}]`);
 });
 
 test("a text with no match comes back unchanged, with nothing redacted", () => {
@@ -49,8 +52,8 @@ test("the prompt is read before redaction, and its fields are redacted the same 
   const trust = panePrompt(paneFixture("trust"), GENERIC_LEAK_PATTERNS);
   assert.deepEqual(trust, { kind: "trust", dir: "/home/agent/.local/state/agent-org/tickets/A11-467",
     firstLine: "Claude Code is asking to trust /home/agent/.local/state/agent-org/tickets/A11-467: answer it in the terminal" });
-  const dirPattern = [{ name: "state folder", pattern: /\/home\/agent\/\.local\/state/ }];
-  const redacted = panePrompt(paneFixture("trust"), dirPattern);
+  const directoryPattern = [{ name: "state folder", pattern: /\/home\/agent\/\.local\/state/ }];
+  const redacted = panePrompt(paneFixture("trust"), directoryPattern);
   assert.equal(redacted?.kind === "trust" ? redacted.dir : null, "[redacted: state folder]/agent-org/tickets/A11-467");
   assert.ok(!redacted?.firstLine.includes("/home/agent"));
   assert.equal(panePrompt(paneFixture("idle"), GENERIC_LEAK_PATTERNS), null);
@@ -69,13 +72,24 @@ test("A11-496: an unrecognised prompt's text is redacted like its first line", (
 });
 
 test("the instance's patterns are the project's leakPatterns(), the generic two among them, read on the first call", async () => {
-  const names = (await instanceLeakPatterns()).map(({ name }) => name);
+  const patterns = await instanceLeakPatterns();
+  const names = patterns.map(({ name }) => name);
   assert.deepEqual(names.slice(0, 2), [LAN, KEY_FILE]);
 });
 
+class ProjectDeclarationRefusal extends Error {
+  override name = "ProjectDeclarationRefusal";
+  readonly field: string;
+  constructor(field: string) {
+    super("REFUSED");
+    this.field = field;
+  }
+}
+
+const refusal = (field: string) => new ProjectDeclarationRefusal(field);
+
 test("only the refusal of a process that serves no project falls back to the generic patterns: a wrong declaration is thrown on", () => {
-  const refusal = (field: string) => Object.assign(new Error("REFUSED"), { name: "ProjectDeclarationRefusal", field });
-  assert.equal(servesNoProject(refusal("ATOMAUT_HOST")), true);
-  assert.equal(servesNoProject(refusal("leakPatterns[0]")), false);
-  assert.equal(servesNoProject(new Error("ATOMAUT_HOST")), false);
+  assert.equal(doesServeNoProject(refusal("ATOMAUT_HOST")), true);
+  assert.equal(doesServeNoProject(refusal("leakPatterns[0]")), false);
+  assert.equal(doesServeNoProject(new Error("ATOMAUT_HOST")), false);
 });

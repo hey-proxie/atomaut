@@ -1,4 +1,5 @@
 import { redact } from "./ledger/ledger.ts";
+import type { Reading, ClassifyResult, ValueReading } from "./classify.types.ts";
 
 /**
  * What the chairman may not say in a chat, classified before anything is forwarded. `drop` and `withhold` are deleted from the chat, since a credential left in a chat history is a leak whether or not it was forwarded.
@@ -16,12 +17,12 @@ export const REPLIES = Object.freeze({
 });
 
 /** Zero-width and soft-hyphen characters carry no meaning and would split a word the patterns look for ("de<ZWSP>lete"). */
-const INVISIBLE = /[\u00AD\u200B-\u200F\u2060\uFEFF]/g;
+const INVISIBLE = /[\u{AD}\u{200B}-\u{200F}\u{2060}\u{FEFF}]/gu;
 
 /**
  * The hyphen, dashes and minus signs (U+2010-2015, U+2212, and the two-em and three-em dashes) that NFKC does not fold to `-`. All of them look like the hyphen in "force-push" and "rm -rf", so each is made one before a pattern is matched.
  */
-const DASHES = /[\u2010-\u2015\u2212\u2E3A\u2E3B\uFE58]/g;
+const DASHES = /[\u{2010}-\u{2015}\u{2212}\u{2E3A}\u{2E3B}\u{FE58}]/gu;
 
 /**
  * A DEFINITE secret is dropped and no phrase releases it, while an UNSURE token is withheld like a drop and only the phrase `not a secret` releases that tier.
@@ -80,7 +81,7 @@ const EMAIL_ADDRESS = /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i;
 const DELETE_VERB = "(?:delete|remove|destroy|wipe|erase|purge|nuke|drop|trash|obliterate|get rid of)";
 const DELETE_OBJECT = "(?:repos?|repositor(?:y|ies)|branch(?:es)?|rows?|issues?|data|databases?|db|files?|folders?|director(?:y|ies)|ledgers?|corpus|backups?|history|volumes?|main|trunk|everything)";
 const DELETION_SHAPES: RegExp[] = [
-  new RegExp(`\\b${DELETE_VERB}\\b(?: [\\w:./@#-]+){0,4}? ${DELETE_OBJECT}\\b`),
+  new RegExp(String.raw`\b${DELETE_VERB}\b(?: [\w:./@#-]+){0,4}? ${DELETE_OBJECT}\b`),
   /\bforce[- ]?push/,
   /\bpush\b.* (?:-f|--force(?:-with-lease)?)\b/,
   /\brm -\w*[rf]\w*/,
@@ -99,10 +100,10 @@ const SPENDING_SHAPES: RegExp[] = [
 ];
 
 /** `text`: the message the accepted chairman sent */
-export function classifyText(text: string): { verdict: "forward"; } | { verdict: "drop" | "withhold" | "refuse"; reason: string; reply: string; } {
+export function classifyText(text: string): ClassifyResult {
   const plain = normalise(text);
-  if (holdsSecret(plain)) return withReply(VERDICT.drop, REASON.secret);
-  if (holdsUnsureToken(plain)) return withReply(VERDICT.withhold, REASON.unsure);
+  if (doesHoldSecret(plain)) return withReply(VERDICT.drop, REASON.secret);
+  if (doesHoldUnsureToken(plain)) return withReply(VERDICT.withhold, REASON.unsure);
   const lowered = plain.toLowerCase();
   if (DELETION_SHAPES.some((shape) => shape.test(lowered))) return withReply(VERDICT.refuse, REASON.deletion);
   if (SPENDING_SHAPES.some((shape) => shape.test(lowered))) return withReply(VERDICT.refuse, REASON.spending);
@@ -122,14 +123,15 @@ function withReply(verdict: "drop" | "withhold" | "refuse", reason: string) {
  * Returns whether some token in it is unsure, and the chairman has not said it is not a secret.
  * @param text the normalised message text
  */
-function holdsUnsureToken(text: string): boolean {
+function doesHoldUnsureToken(text: string): boolean {
   if (new RegExp(RELEASE_PHRASE.source, "i").test(text)) return false;
-  return text.split(" ").some((word) => looksLikePastedSecret(word.replace(/^["'`(\[<]+/, "").replace(/["'`)\]>.,;:]+$/, "")));
+  return text.split(" ").some((word) => isPastedSecretShape(word.replace(/^["'`(\[<]+/, "").replace(/["'`)\]>.,;:]+$/, "")));
 }
 
-function looksLikePastedSecret(token: string): boolean {
-  if (token.length < UNSURE_MINIMUM_LENGTH || URL_SCHEME.test(token) || EMAIL_ADDRESS.test(token)) return false;
-  if (!token.split(/[-_./:]/).some((stretch) => stretch.length >= UNSURE_STRETCH)) return false;
+function isPastedSecretShape(token: string): boolean {
+  const isCandidate = token.length >= UNSURE_MINIMUM_LENGTH && !URL_SCHEME.test(token) && !EMAIL_ADDRESS.test(token);
+  const hasLongStretch = token.split(/[-_./:]/).some((stretch) => stretch.length >= UNSURE_STRETCH);
+  if (!isCandidate || !hasLongStretch) return false;
   const classes = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9\-_./:]/].filter((kind) => kind.test(token));
   return classes.length >= UNSURE_CLASSES;
 }
@@ -138,17 +140,17 @@ function looksLikePastedSecret(token: string): boolean {
  * Returns whether it holds a DEFINITE secret: no phrase releases it, so the phrase is taken out first (it holds the word `secret`).
  * @param text the normalised message text
  */
-function holdsSecret(text: string): boolean {
-  const withoutPhrase = text.replace(RELEASE_PHRASE, " ").replace(/\s+/g, " ");
-  return holdsRedactableShape(withoutPhrase) || SECRET_SHAPES.some((shape) => shape.test(withoutPhrase)) || holdsKeyedCredential(withoutPhrase);
+function doesHoldSecret(text: string): boolean {
+  const withoutPhrase = text.replaceAll(RELEASE_PHRASE, " ").replaceAll(/\s+/g, " ");
+  return doesHoldRedactableShape(withoutPhrase) || SECRET_SHAPES.some((shape) => shape.test(withoutPhrase)) || doesHoldKeyedCredential(withoutPhrase);
 }
 
 /**
  * Returns whether `redact` would change it, the ordinary long runs aside.
  * @param text the normalised message text
  */
-function holdsRedactableShape(text: string): boolean {
-  const masked = text.replace(LONG_RUN, (run) => (isOrdinaryRun(run) ? "ordinary" : run));
+function doesHoldRedactableShape(text: string): boolean {
+  const masked = text.replaceAll(LONG_RUN, (run) => (isOrdinaryRun(run) ? "ordinary" : run));
   return redact(masked) !== masked;
 }
 
@@ -162,14 +164,14 @@ function isOrdinaryRun(run: string): boolean {
  * Returns whether a credential word has a value beside it, in either order.
  * @param text the normalised message text
  */
-function holdsKeyedCredential(text: string): boolean {
-  return [...text.matchAll(CREDENTIAL_WORD)].some((match) => hasValueBeside(text, match)) || holdsValueFirst(text);
+function doesHoldKeyedCredential(text: string): boolean {
+  return text.matchAll(CREDENTIAL_WORD).some((match) => hasValueBeside(text, match)) || doesHoldValueFirst(text);
 }
 
-function holdsValueFirst(text: string): boolean {
-  return [...text.matchAll(VALUE_FIRST)].some(([, value, word]) => {
+function doesHoldValueFirst(text: string): boolean {
+  return text.matchAll(VALUE_FIRST).some(([, value, word]) => {
     if (PRONOUN.test(bare(value)) || bare(value) === "") return false;
-    return !WEAK_WORD.test(word) || looksLikeCredential(value);
+    return !WEAK_WORD.test(word) || isCredentialShape(value);
   });
 }
 
@@ -185,7 +187,7 @@ function bare(value: string): string {
  * Returns whether it has the look of a credential: long enough, and a digit, a symbol or a capital after the first letter.
  * @param value the value to judge
  */
-function looksLikeCredential(value: string): boolean {
+function isCredentialShape(value: string): boolean {
   const inner = bare(value);
   if (inner.length < MINIMUM_CREDENTIAL_LENGTH) return false;
   return /\d/.test(inner) || /[^A-Za-z0-9]/.test(inner) || (/[a-z]/.test(inner) && /[A-Z]/.test(inner.slice(1)));
@@ -200,20 +202,18 @@ function hasValueBeside(text: string, match: RegExpExecArray): boolean {
   const rest = text.slice(match.index + match[0].length);
   const { explicit, value } = readValue(rest);
   if (value === null || bare(value) === "") return false;
-  const weak = WEAK_WORD.test(match[1]);
-  if (explicit) return !weak || looksLikeCredential(value);
-  return /^\s/.test(rest) && looksLikeCredential(value);
+  const isWeak = WEAK_WORD.test(match[1]);
+  if (explicit) return !isWeak || isCredentialShape(value);
+  return /^\s/.test(rest) && isCredentialShape(value);
 }
 
 /** `rest`: what follows a credential word */
-function readValue(rest: string): { explicit: boolean; value: string | null; } {
+function readValue(rest: string): ValueReading {
   let reading: Reading = { remaining: rest.replace(FOR_WHAT, ""), explicit: false, fillers: 0 };
   for (let next = pastConnector(reading); next !== null; next = pastConnector(next)) reading = next;
   const value = /^\s*(\S+)/.exec(reading.remaining)?.[1];
   return { explicit: reading.explicit, value: value === undefined ? null : value };
 }
-
-type Reading = { remaining: string; explicit: boolean; fillers: number };
 
 function pastConnector({ remaining, explicit, fillers }: Reading): Reading | null {
   const separator = SEPARATOR.exec(remaining);
@@ -227,5 +227,5 @@ function pastConnector({ remaining, explicit, fillers }: Reading): Reading | nul
  * @param text the message as the chairman sent it
  */
 function normalise(text: string): string {
-  return text.normalize("NFKC").replace(INVISIBLE, "").replace(DASHES, "-").replace(/\s+/g, " ").trim();
+  return text.normalize("NFKC").replaceAll(INVISIBLE, "").replaceAll(DASHES, "-").replaceAll(/\s+/g, " ").trim();
 }

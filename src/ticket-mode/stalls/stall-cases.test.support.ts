@@ -2,9 +2,10 @@
 /**
  * Fixture runs, queues and pull requests for the stall tests (A11-552), at a fixed `NOW` so each age is exact. A run is a queue entry with only the fields the stall reads; the rest of an entry is the pool's.
  */
-import type { ReviewState } from "../../plugins/contracts/code-host.ts";
+import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { RunEvent } from "../queue/run-log.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
+import type { PullStateOver } from "./stall-cases.types.ts";
 
 export const MINUTE = 60_000;
 export const HOUR = 60 * MINUTE;
@@ -40,7 +41,7 @@ export const hostTime = (ago: number): string => new Date(NOW - ago).toISOString
  * @param updatedAgo how long before {@link NOW} it was updated
  * @param over the fields of the state, and `checkEvents` and `isDraft` of its view, that differ from a pull request of the org's own that is ready
  */
-export const pullState = (updatedAgo: number, over: Partial<ReviewState> & Readonly<{ checkEvents?: readonly Record<string, unknown>[]; isDraft?: boolean }> = {}): ReviewState => {
+export const pullState = (updatedAgo: number, over: PullStateOver = {}): ReviewState => {
   const { checkEvents = [], isDraft = false, ...state } = over;
   return { head: "abcdef1234567890", trust: "inside", settled: true, reviews: [], view: { updatedAt: hostTime(updatedAgo), isDraft, checkEvents }, ...state };
 };

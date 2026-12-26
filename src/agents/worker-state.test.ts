@@ -11,9 +11,11 @@ import { StallMemory } from "../claim-stall/stall-memory.test.support.ts";
 import { ANSWER_PREFIX } from "../project/project-vocabulary.ts";
 import { COMMANDS } from "../commands.ts";
 import { STOPPED_CLAIMANT_MINUTES } from "../claims/idle-claimant.ts";
-import { DECLARED_STATES, DEFAULT_ANSWERER, WORKER_STATE_DIR, applyBlocked, declarationReading, lastDeliveredTo, parseDeclaration, readDeclarations, splitArgs, writeDeclaration, type Declaration } from "./worker-state.ts";
+import { DECLARED_STATES, DEFAULT_ANSWERER, WORKER_STATE_DIR, applyBlocked, declarationReading, lastDeliveredTo, parseDeclaration, readDeclarations, splitArguments, writeDeclaration } from "./worker-state.ts";
+import type { Declaration } from "./worker-state.ts";
 import { forgetActivation } from "../plugins/active.ts";
-import { MIN, NO_RUN, STANDING, T0, claimed, ctx, decl, declared, fakeWriter, opsOf, parse, runMain, scratch, writableHost } from "../worker-state/worker-state.test.support.ts";
+import type { ParsedDeclaration, RefusedParse, RefusedWhy, Order } from "./worker-state.types.ts";
+import { MIN, NO_RUN, STANDING, T0, claimed, claimContextOf as context, declarationOf as declaration, declared, fakeWriter, opsOf, parse, runMain, scratch, writableHost } from "../worker-state/worker-state.test.support.ts";
 
 afterEach(() => forgetActivation());
 
@@ -53,39 +55,39 @@ test("each malformed call is REFUSED BY NAME (twin: the well-formed call beside 
   assert.equal(refusalOf("blocked"), "missing-row");
   assert.equal(refusalOf("blocked", "row-one", "why"), "bad-row");
   assert.equal(refusalOf("blocked", "460"), "missing-reason");
-  assert.equal(refusalOf("blocked", "460", "   "), "missing-reason");
+  assert.equal(refusalOf("blocked", "460", " ".repeat(3)), "missing-reason");
   assert.equal(parseDeclaration(["done"], { session: null, now: T0 }).hasOwnProperty("refused"), true, "no session to declare as");
-  assert.equal((parseDeclaration(["done"], { session: null, now: T0 }) as { refused: { refused: string } }).refused.refused, "no-session");
+  assert.equal((parseDeclaration(["done"], { session: null, now: T0 }) as RefusedParse).refused.refused, "no-session");
   assert.equal(refusalOf("done"), undefined);
   assert.equal(refusalOf("waiting-ci", "123"), undefined);
   assert.equal(refusalOf("blocked", "460", "a reason"), undefined);
-  const named = parse("blocked", "460") as { refused: { why: string } };
+  const named = parse("blocked", "460") as RefusedWhy;
   assert.match(named.refused.why, /needs the reason/, "and the words say what is missing, then the usage");
   assert.match(named.refused.why, /usage: atomaut worker:state/);
 });
 
 test("the flags are `--session`, `--to` and `--on` and nothing else (twin: both spellings of a value)", () => {
-  assert.deepEqual(splitArgs(["blocked", "460", "why", "--session=worker-9", "--to", "ceo"]), { words: ["blocked", "460", "why"], flags: { session: "worker-9", to: "ceo" }, unknown: [] });
-  assert.deepEqual(splitArgs(["blocked", "12", "why", "--on=7"]), { words: ["blocked", "12", "why"], flags: { on: "7" }, unknown: [] });
-  assert.deepEqual(splitArgs(["blocked", "12", "why", "--on", "agent-org#7"]), { words: ["blocked", "12", "why"], flags: { on: "agent-org#7" }, unknown: [] });
-  assert.deepEqual(splitArgs(["done", "--force"]).unknown, ["--force"]);
-  assert.deepEqual(splitArgs(["done", "--session"]).unknown, ["--session"], "a flag with no value is refused, not read as empty");
-  assert.deepEqual(splitArgs(["blocked", "12", "why", "--on"]).unknown, ["--on"], "`--on` with no value is refused too");
+  assert.deepEqual(splitArguments(["blocked", "460", "why", "--session=worker-9", "--to", "ceo"]), { words: ["blocked", "460", "why"], flags: { session: "worker-9", to: "ceo" }, unknown: [] });
+  assert.deepEqual(splitArguments(["blocked", "12", "why", "--on=7"]), { words: ["blocked", "12", "why"], flags: { on: "7" }, unknown: [] });
+  assert.deepEqual(splitArguments(["blocked", "12", "why", "--on", "agent-org#7"]), { words: ["blocked", "12", "why"], flags: { on: "agent-org#7" }, unknown: [] });
+  assert.deepEqual(splitArguments(["done", "--force"]).unknown, ["--force"]);
+  assert.deepEqual(splitArguments(["done", "--session"]).unknown, ["--session"], "a flag with no value is refused, not read as empty");
+  assert.deepEqual(splitArguments(["blocked", "12", "why", "--on"]).unknown, ["--on"], "`--on` with no value is refused too");
 });
 
 test("`--on` is `blocked` only, is read as a row, owes no answer so carries no `to`, and cannot come with `--to` (twin: without it, the same call is as before)", () => {
   const onParse = (words: string[], on: string | null, to: string | null = null) => parseDeclaration(words, { session: "worker-9", now: T0, on, to });
   const edge = onParse(["blocked", "12", "waiting", "on", "a", "decision"], "7");
   assert.deepEqual(edge, { declaration: { session: "worker-9", state: "blocked", at: T0, row: 12, reason: "waiting on a decision", on: 7 } });
-  assert.equal("to" in (edge as { declaration: object }).declaration, false, "no `to`: there is no answer to be owed");
-  assert.deepEqual((onParse(["blocked", "agent-org#12", "why"], "agent-org#7") as { declaration: object }).declaration,
+  assert.equal("to" in (edge as ParsedDeclaration).declaration, false, "no `to`: there is no answer to be owed");
+  assert.deepEqual((onParse(["blocked", "agent-org#12", "why"], "agent-org#7") as ParsedDeclaration).declaration,
     { session: "worker-9", state: "blocked", at: T0, row: 12, rowKey: "agent-org", reason: "why", on: 7, onKey: "agent-org" }, "both rows keep the spelling the file needs to resolve them");
   assert.deepEqual(onParse(["blocked", "460", "why"], null), parse("blocked", "460", "why"), "no `--on`: byte-identical to the declaration it was before");
-  assert.equal((onParse(["blocked", "12", "why"], "7", "ceo") as { refused: { refused: string } }).refused.refused, "unexpected-argument", "--on and --to say two things about one wait");
-  assert.equal((onParse(["done"], "7") as { refused: { refused: string } }).refused.refused, "unexpected-argument", "`done` names no row it waits on");
-  assert.equal((onParse(["waiting-ci", "9"], "7") as { refused: { refused: string } }).refused.refused, "unexpected-argument", "a pull request is not a row it waits on");
-  assert.equal((onParse(["blocked", "12", "why"], "abc") as { refused: { refused: string } }).refused.refused, "bad-on", "a malformed `--on` is refused by name");
-  assert.equal((onParse(["blocked", "12", "why"], "0") as { refused: { refused: string } }).refused.refused, "bad-on");
+  assert.equal((onParse(["blocked", "12", "why"], "7", "ceo") as RefusedParse).refused.refused, "unexpected-argument", "--on and --to say two things about one wait");
+  assert.equal((onParse(["done"], "7") as RefusedParse).refused.refused, "unexpected-argument", "`done` names no row it waits on");
+  assert.equal((onParse(["waiting-ci", "9"], "7") as RefusedParse).refused.refused, "unexpected-argument", "a pull request is not a row it waits on");
+  assert.equal((onParse(["blocked", "12", "why"], "abc") as RefusedParse).refused.refused, "bad-on", "a malformed `--on` is refused by name");
+  assert.equal((onParse(["blocked", "12", "why"], "0") as RefusedParse).refused.refused, "bad-on");
 });
 
 test("the command exits 1 and names the refusal on stderr: an unknown state, a missing pull request, `blocked` with no reason, an unknown flag", async () => {
@@ -112,69 +114,69 @@ test("the command is registered as `worker:state` and its file leads with the he
 });
 
 test("a declaration written is the declaration read back, one file per session; an absent directory is `nobody declared`, an unreadable one is `could not ask`", () => {
-  const dir = scratch("store");
+  const directory = scratch("store");
   try {
-    assertDeclarationStoreRoundTrips(dir);
+    assertDeclarationStoreRoundTrips(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
-function assertDeclarationStoreRoundTrips(dir: string): void {
-  const state = `${dir}/${WORKER_STATE_DIR}`;
+function assertDeclarationStoreRoundTrips(directory: string): void {
+  const state = `${directory}/${WORKER_STATE_DIR}`;
   assert.deepEqual(readDeclarations(state), { byClaimant: new Map(), unreadable: [] }, "no worker has declared: a fact");
   const mine: Declaration = { session: "worker-9", state: "waiting-ci", at: T0, pr: { number: 9001 } };
   writeDeclaration(state, mine);
   writeDeclaration(state, { session: "worker-8", state: "done", at: T0 });
   assert.deepEqual(readDeclarations(state)?.byClaimant.get("worker-9"), mine);
-  assert.deepEqual(readdirSync(state).sort(), ["worker-8.json", "worker-9.json"], "no temp file is left behind");
+  assert.deepEqual(readdirSync(state).toSorted((a, b) => a.localeCompare(b)), ["worker-8.json", "worker-9.json"], "no temp file is left behind");
   writeDeclaration(state, { ...mine, state: "waiting-review", at: T0 + MIN });
   assert.equal(readDeclarations(state)?.byClaimant.get("worker-9")?.state, "waiting-review", "the newest declaration of a session replaces its last");
   writeFileSync(`${state}/worker-7.json`, "{not json");
   const withCorrupt = readDeclarations(state);
   assert.deepEqual(withCorrupt?.unreadable, ["worker-7.json"], "one corrupt file is named and skipped, never the whole directory");
   assert.equal(withCorrupt?.byClaimant.size, 2);
-  writeFileSync(`${dir}/not-a-directory`, "x");
-  assert.equal(readDeclarations(`${dir}/not-a-directory`), null, "a path that cannot be listed is `could not ask`, not `none`");
+  writeFileSync(`${directory}/not-a-directory`, "x");
+  assert.equal(readDeclarations(`${directory}/not-a-directory`), null, "a path that cannot be listed is `could not ask`, not `none`");
 }
 
 test("a declaration is FRESH while newer than the turn began: the last delivery to the session, else the claim (twin: the older one is stale)", () => {
-  const open = ctx({ ownPrs: [{ number: 9001, checksPending: true }] });
-  assert.equal(declarationReading(decl({}), open).kind, "excused");
-  const delivered = ctx({ ...open, turnStartedAt: T0 - 2 * MIN });
-  const stale = declarationReading(decl({ at: T0 - 5 * MIN }), delivered);
+  const open = context({ ownPrs: [{ number: 9001, checksPending: true }] });
+  assert.equal(declarationReading(declaration({}), open).kind, "excused");
+  const delivered = context({ ...open, turnStartedAt: T0 - 2 * MIN });
+  const stale = declarationReading(declaration({ at: T0 - 5 * MIN }), delivered);
   assert.equal(stale.kind, "stale", "a prompt arrived after the declaration: it belongs to a turn that ended before it");
-  assert.equal(declarationReading(decl({ at: T0 - MIN }), delivered).kind, "excused", "the control: declared after the prompt");
-  assert.equal(declarationReading(decl({ at: T0 - 90 * MIN }), open).kind, "stale", "and one older than the claim is another claim's");
+  assert.equal(declarationReading(declaration({ at: T0 - MIN }), delivered).kind, "excused", "the control: declared after the prompt");
+  assert.equal(declarationReading(declaration({ at: T0 - 90 * MIN }), open).kind, "stale", "and one older than the claim is another claim's");
   assert.equal(declarationReading(undefined, open).kind, "none");
 });
 
 test("each state is excused ONLY while the thing it names is true (twin: the same declaration once it is not)", () => {
   const pending = { number: 9001, checksPending: true, reviewDecision: "REVIEW_REQUIRED" };
-  assert.equal(declarationReading(decl({}), ctx({ ownPrs: [pending] })).kind, "excused", "waiting-ci: a check is running");
-  assert.equal(declarationReading(decl({}), ctx({ ownPrs: [{ ...pending, checksPending: false }] })).kind, "lapsed", "waiting-ci: the checks finished");
-  assert.equal(declarationReading(decl({}), ctx({ ownPrs: [], mergedPr: { number: 9001 } })).kind, "lapsed", "waiting-ci: the pull request merged");
-  assert.equal(declarationReading(decl({}), ctx({ ownPrs: [{ ...pending, number: 9002 }] })).kind, "lapsed", "waiting-ci: it is ANOTHER pull request that is open");
-  assert.equal(declarationReading(decl({ state: "waiting-review" }), ctx({ ownPrs: [{ ...pending, checksPending: false }] })).kind, "excused", "waiting-review: open, review asked");
-  assert.equal(declarationReading(decl({ state: "waiting-review" }), ctx({ ownPrs: [{ ...pending, reviewDecision: "CHANGES_REQUESTED" }] })).kind, "lapsed", "waiting-review: changes requested");
-  assert.equal(declarationReading(decl({ state: "waiting-review" }), ctx({ ownPrs: [], mergedPr: { number: 9001 } })).kind, "lapsed", "waiting-review: merged");
-  assert.equal(declarationReading(decl({ state: "done", pr: undefined }), ctx({ mergedPr: { number: 9001 } })).kind, "excused", "done: the pull request merged");
-  assert.equal(declarationReading(decl({ state: "done", pr: undefined }), ctx({ rowClosed: true })).kind, "excused", "done: the row is closed");
-  assert.equal(declarationReading(decl({ state: "done", pr: undefined }), ctx({})).kind, "lapsed", "done: the row is open and nothing merged");
-  const blocked = decl({ state: "blocked", pr: undefined, row: 460 });
-  assert.equal(declarationReading(blocked, ctx({ answersOwed: [DEFAULT_ANSWERER] })).kind, "excused", "blocked: the row carries the answer label");
-  assert.equal(declarationReading(blocked, ctx({ answersOwed: [] })).kind, "lapsed", "blocked: the label came off");
-  assert.equal(declarationReading({ ...blocked, row: 461 }, ctx({ answersOwed: [DEFAULT_ANSWERER] })).kind, "lapsed", "blocked: on a row the worker does not hold");
+  assert.equal(declarationReading(declaration({}), context({ ownPrs: [pending] })).kind, "excused", "waiting-ci: a check is running");
+  assert.equal(declarationReading(declaration({}), context({ ownPrs: [{ ...pending, checksPending: false }] })).kind, "lapsed", "waiting-ci: the checks finished");
+  assert.equal(declarationReading(declaration({}), context({ ownPrs: [], mergedPr: { number: 9001 } })).kind, "lapsed", "waiting-ci: the pull request merged");
+  assert.equal(declarationReading(declaration({}), context({ ownPrs: [{ ...pending, number: 9002 }] })).kind, "lapsed", "waiting-ci: it is ANOTHER pull request that is open");
+  assert.equal(declarationReading(declaration({ state: "waiting-review" }), context({ ownPrs: [{ ...pending, checksPending: false }] })).kind, "excused", "waiting-review: open, review asked");
+  assert.equal(declarationReading(declaration({ state: "waiting-review" }), context({ ownPrs: [{ ...pending, reviewDecision: "CHANGES_REQUESTED" }] })).kind, "lapsed", "waiting-review: changes requested");
+  assert.equal(declarationReading(declaration({ state: "waiting-review" }), context({ ownPrs: [], mergedPr: { number: 9001 } })).kind, "lapsed", "waiting-review: merged");
+  assert.equal(declarationReading(declaration({ state: "done", pr: undefined }), context({ mergedPr: { number: 9001 } })).kind, "excused", "done: the pull request merged");
+  assert.equal(declarationReading(declaration({ state: "done", pr: undefined }), context({ rowClosed: true })).kind, "excused", "done: the row is closed");
+  assert.equal(declarationReading(declaration({ state: "done", pr: undefined }), context({})).kind, "lapsed", "done: the row is open and nothing merged");
+  const blocked = declaration({ state: "blocked", pr: undefined, row: 460 });
+  assert.equal(declarationReading(blocked, context({ answersOwed: [DEFAULT_ANSWERER] })).kind, "excused", "blocked: the row carries the answer label");
+  assert.equal(declarationReading(blocked, context({ answersOwed: [] })).kind, "lapsed", "blocked: the label came off");
+  assert.equal(declarationReading({ ...blocked, row: 461 }, context({ answersOwed: [DEFAULT_ANSWERER] })).kind, "lapsed", "blocked: on a row the worker does not hold");
 });
 
 test("`blocked` is excused by the label of the session it NAMES, and an answer label owed by anyone else does not excuse it (twin: the named one does)", () => {
-  const toCeo = decl({ state: "blocked", pr: undefined, row: 460, to: "ceo" });
-  assert.equal(declarationReading(toCeo, ctx({ answersOwed: ["ceo"] })).kind, "excused", "--to=ceo and the row carries ceo's label");
-  assert.equal(declarationReading(toCeo, ctx({ answersOwed: [DEFAULT_ANSWERER] })).kind, "lapsed", "--to=ceo, and only product-manager's label is on the row");
-  assert.equal(declarationReading(toCeo, ctx({ answersOwed: [DEFAULT_ANSWERER, "ceo"] })).kind, "excused", "both labels: the named one is there");
-  const unnamed = decl({ state: "blocked", pr: undefined, row: 460 });
-  assert.equal(declarationReading(unnamed, ctx({ answersOwed: ["ceo"] })).kind, "lapsed", "no --to means product-manager, so ceo's label is another wait");
-  const reading = declarationReading(toCeo, ctx({ answersOwed: [DEFAULT_ANSWERER] }));
+  const toCeo = declaration({ state: "blocked", pr: undefined, row: 460, to: "ceo" });
+  assert.equal(declarationReading(toCeo, context({ answersOwed: ["ceo"] })).kind, "excused", "--to=ceo and the row carries ceo's label");
+  assert.equal(declarationReading(toCeo, context({ answersOwed: [DEFAULT_ANSWERER] })).kind, "lapsed", "--to=ceo, and only product-manager's label is on the row");
+  assert.equal(declarationReading(toCeo, context({ answersOwed: [DEFAULT_ANSWERER, "ceo"] })).kind, "excused", "both labels: the named one is there");
+  const unnamed = declaration({ state: "blocked", pr: undefined, row: 460 });
+  assert.equal(declarationReading(unnamed, context({ answersOwed: ["ceo"] })).kind, "lapsed", "no --to means product-manager, so ceo's label is another wait");
+  const reading = declarationReading(toCeo, context({ answersOwed: [DEFAULT_ANSWERER] }));
   assert.ok(reading.kind === "lapsed" && reading.why.includes("ceo") && reading.why.includes(DEFAULT_ANSWERER), "the order names who it was declared on and what the row carries");
 });
 
@@ -200,27 +202,25 @@ test("`lastDeliveredTo` reads deliveries TO the session from the wake ledger, an
 
 const noGit = { git: () => ({ status: 0, out: "" }), exists: () => false, mtime: () => null };
 
-const rowOf = (number: number, session: string, labels: string[] = []) => ({ number, title: `row ${number}`, body: "", blockedBy: { nodes: [] },
-  labels: ["in-progress", `session:${session}`, ...labels].map((name) => ({ name })) });
+const rowOf = (labels: string[] = []) => ({ number: 460, title: "row 460", body: "", blockedBy: { nodes: [] },
+  labels: ["in-progress", "session:worker-9", ...labels].map((name) => ({ name })) });
 
-const prOf = (row: number, { pending = false } = {}) => ({ number: 9000 + row, headRefName: `agent/x-${row}`, reviewDecision: "REVIEW_REQUIRED", labels: [],
+const prOf = ({ pending = false } = {}) => ({ number: 9460, headRefName: "agent/x-460", reviewDecision: "REVIEW_REQUIRED", labels: [],
   statusCheckRollup: [pending
     ? { name: "gate", status: "IN_PROGRESS", startedAt: "2026-10-10T08:50:00Z", completedAt: "0001-01-01T00:00:00Z" }
     : { name: "gate", status: "COMPLETED", conclusion: "SUCCESS", startedAt: "2026-10-10T08:50:00Z", completedAt: "2026-10-10T08:55:00Z" }] });
 
-type Order = { session: string; cause: string; causeKey: string; prompt: string; release?: { why: string } };
 
 type World = { row?: ReturnType<typeof rowOf>; prs?: object[]; merged?: object[] | null; status?: string; stateDir: string; ledger?: string; log?: string[] };
 
 /**
- * The minutes, one per tick a minute apart from 0 to `until`, at which this world nudges.
+ * The minutes, one per tick a minute apart from 0 to 60, at which this world nudges.
  * @param world the rows, pull requests and state directory the ticks read
- * @param until the last minute to tick at
  */
-function nudgedAt(world: World, until = 60): number[] {
+function nudgedAt(world: World): number[] {
   const memory = new StallMemory();
   const at: number[] = [];
-  for (let m = 0; m <= until; m++) if (tickAt(m, world, memory).length > 0) at.push(m);
+  for (let m = 0; m <= 60; m++) if (tickAt(m, world, memory).length > 0) at.push(m);
   return at;
 }
 
@@ -231,9 +231,9 @@ function nudgedAt(world: World, until = 60): number[] {
  * @param memory the nudge memory the tick reads and writes
  */
 function tickAt(minutes: number, world: World, memory: StallMemory): Order[] {
-  const orders = claimStallTick({ rows: [world.row ?? rowOf(460, "worker-9")], claimedComments: [claimed(460, "worker-9")], openPrs: world.prs ?? [], mergedPrs: world.merged ?? null,
+  const orders = claimStallTick({ rows: [world.row ?? rowOf()], claimedComments: [claimed(460, "worker-9")], openPrs: world.prs ?? [], mergedPrs: world.merged ?? null,
     io: noGit, repo: "/repo", now: T0 + minutes * MIN, restartAt: null, agents: [...STANDING, { label: "worker-9", status: world.status ?? "idle" }], stateDir: world.stateDir,
-    ledger: () => world.ledger ?? "", log: (line: string) => world.log?.push(line),
+    ledger: () => world.ledger ?? "", log: (line: string) => { world.log?.push(line); },
     read: () => memory.read(), write: (_path: string, state: object) => memory.write(state),
   } as never) as unknown as Order[];
   return orders.filter((o) => o.release === undefined);
@@ -241,31 +241,33 @@ function tickAt(minutes: number, world: World, memory: StallMemory): Order[] {
 
 const cleanup: string[] = [];
 
-const dirOf = (declaration: Omit<Declaration, "session" | "at"> | null, minutesBefore = 5): string => {
-  const dir = declaration === null ? scratch("none") : declared(declaration, minutesBefore);
-  cleanup.push(dir);
-  return dir;
+const worldIn = (directory: string, ledger = ""): World => ({ prs: [prOf({ pending: true })], stateDir: directory, ledger });
+
+const directoryOf = (declaration: Omit<Declaration, "session" | "at"> | null, minutesBefore = 5): string => {
+  const directory = declaration === null ? scratch("none") : declared(declaration, minutesBefore);
+  cleanup.push(directory);
+  return directory;
 };
 
-after(() => { for (const dir of cleanup) rmSync(dir, { recursive: true, force: true }); });
+after(() => { for (const directory of cleanup) rmSync(directory, { recursive: true, force: true }); });
 
 test("NEGATIVE CONTROL: an idle worker with a fresh `waiting-ci` for an open PR is NOT nudged; with the PR gone it IS", () => {
-  const waiting = dirOf({ state: "waiting-ci", pr: { number: 9460 } });
-  assert.deepEqual(nudgedAt({ prs: [prOf(460, { pending: true })], stateDir: waiting }), [], "declared, open, a check running: the wait the worker named");
+  const waiting = directoryOf({ state: "waiting-ci", pr: { number: 9460 } });
+  assert.deepEqual(nudgedAt({ prs: [prOf({ pending: true })], stateDir: waiting }), [], "declared, open, a check running: the wait the worker named");
   assert.equal(nudgedAt({ prs: [], stateDir: waiting })[0], stoppedMinutes, "the same declaration once the pull request is no longer open: stalled, and told within the figure");
-  assert.deepEqual(nudgedAt({ prs: [prOf(460)], stateDir: waiting }), [], "agent-org#805: and once the checks have finished, an open pull request is still never a nudge");
+  assert.deepEqual(nudgedAt({ prs: [prOf()], stateDir: waiting }), [], "agent-org#805: and once the checks have finished, an open pull request is still never a nudge");
   const merged = { number: 9460, headRefName: "agent/x-460", mergedAt: "2026-10-10T08:58:00Z" };
   const memory = { 460: { session: "worker-9", idleSince: T0 } };
-  const onMerge = claimStallTick({ rows: [rowOf(460, "worker-9")], claimedComments: [claimed(460, "worker-9")], openPrs: [], mergedPrs: [merged], io: noGit, repo: "/repo",
+  const onMerge = claimStallTick({ rows: [rowOf()], claimedComments: [claimed(460, "worker-9")], openPrs: [], mergedPrs: [merged], io: noGit, repo: "/repo",
     now: T0 + stoppedMinutes * MIN, restartAt: null, agents: [...STANDING, { label: "worker-9", status: "idle" }], stateDir: waiting, ledger: () => "", log: () => undefined,
     read: () => memory, write: () => undefined } as never) as unknown as Order[];
   assert.deepEqual(onMerge.map((o) => o.release?.why), ["merged"], "the declared PR merged: the worker is not left idle on a declaration that stopped being true");
 });
 
 test("an idle worker with NO declaration is nudged at #458's figure (`stoppedMinutes`), not at the 45-minute clock; a `done` herdr status is as idle as `idle`", () => {
-  const none = dirOf(null);
+  const none = directoryOf(null);
   assert.equal(nudgedAt({ stateDir: none })[0], stoppedMinutes, "no PR, no declaration");
-  assert.deepEqual(nudgedAt({ prs: [prOf(460, { pending: true })], stateDir: none }), [], "agent-org#805: an open PR with a pending check is never a nudge, declared or not");
+  assert.deepEqual(nudgedAt({ prs: [prOf({ pending: true })], stateDir: none }), [], "agent-org#805: an open PR with a pending check is never a nudge, declared or not");
   assert.equal(nudgedAt({ stateDir: none, status: "done" })[0], stoppedMinutes);
   assert.deepEqual(nudgedAt({ stateDir: none, status: "working" }), [], "twin: a working worker is not idle");
   const [order] = tickAt(stoppedMinutes, { stateDir: none }, new StallMemory({ 460: { session: "worker-9", idleSince: T0 } }));
@@ -277,16 +279,15 @@ test("an idle worker with NO declaration is nudged at #458's figure (`stoppedMin
 
 test("a declaration older than the worker's last turn, or made before its claim, is no excuse only for a CLOSED pull request (agent-org#805: an open one is never a nudge); with the PR closed the declaration lapses and the worker is nudged at M", () => {
   const waiting = { state: "waiting-ci" as const, pr: { number: 9460 } };
-  const world = (dir: string, ledger = ""): World => ({ prs: [prOf(460, { pending: true })], stateDir: dir, ledger });
   const turnBegan = `${T0 - 2 * MIN}\tworker-9/claim-stalled/row-460/nudge-1\n`;
-  const old = dirOf(waiting, 5);
-  assert.deepEqual(nudgedAt(world(old, turnBegan)), [], "agent-org#805: declared 5 minutes ago, before the prompt that began the turn 2 minutes ago: the open PR is still never a nudge");
-  const fresh = dirOf(waiting, 1);
-  assert.deepEqual(nudgedAt(world(fresh, turnBegan)), [], "declared 1 minute ago, after that prompt: no nudge either");
-  const beforeClaim = dirOf(waiting, 30);
-  assert.deepEqual(nudgedAt(world(beforeClaim)), [], "agent-org#805: declared before the claim began: still an open PR, still never a nudge");
-  assert.equal(nudgedAt({ ...world(old, turnBegan), prs: [] })[0], stoppedMinutes, "CONTROL: with the PR closed, the declaration is lapsed (its turn ended without declaring) and the worker is nudged at `stoppedMinutes`");
-  assert.deepEqual(tickAt(stoppedMinutes, world(old, turnBegan), new StallMemory({ 460: { session: "worker-9", idleSince: T0 } })), [], "and no order at all for the open PR");
+  const old = directoryOf(waiting, 5);
+  assert.deepEqual(nudgedAt(worldIn(old, turnBegan)), [], "agent-org#805: declared 5 minutes ago, before the prompt that began the turn 2 minutes ago: the open PR is still never a nudge");
+  const fresh = directoryOf(waiting, 1);
+  assert.deepEqual(nudgedAt(worldIn(fresh, turnBegan)), [], "declared 1 minute ago, after that prompt: no nudge either");
+  const beforeClaim = directoryOf(waiting, 30);
+  assert.deepEqual(nudgedAt(worldIn(beforeClaim)), [], "agent-org#805: declared before the claim began: still an open PR, still never a nudge");
+  assert.equal(nudgedAt({ ...worldIn(old, turnBegan), prs: [] })[0], stoppedMinutes, "CONTROL: with the PR closed, the declaration is lapsed (its turn ended without declaring) and the worker is nudged at `stoppedMinutes`");
+  assert.deepEqual(tickAt(stoppedMinutes, worldIn(old, turnBegan), new StallMemory({ 460: { session: "worker-9", idleSince: T0 } })), [], "and no order at all for the open PR");
 });
 
 test("`blocked` APPLIES the answer label and posts the reason; the excuse stands while the label does and ends when it is removed", () => {
@@ -302,11 +303,11 @@ test("`blocked` APPLIES the answer label and posts the reason; the excuse stands
   assert.ok(row.comments.at(-1)?.body.includes("the spelling is ambiguous"), "the comment is the reason");
   assert.match(lines.join("\n"), new RegExp(wanted));
 
-  const dir = dirOf(parsed.declaration, 5);
-  const withLabel = { row: rowOf(460, "worker-9", [...row.labels]), stateDir: dir };
+  const directory = directoryOf(parsed.declaration, 5);
+  const withLabel = { row: rowOf([...row.labels]), stateDir: directory };
   assert.deepEqual(nudgedAt(withLabel), [], "the row carries the label: an answer is owed, and the worker is not stalled");
   row.labels = row.labels.filter((label) => label !== wanted);
-  const removed = { row: rowOf(460, "worker-9", [...row.labels]), stateDir: dir };
+  const removed = { row: rowOf([...row.labels]), stateDir: directory };
   assert.equal(nudgedAt(removed)[0], stoppedMinutes, "the same declaration with the label removed: the excuse ended with it");
   const order = tickAt(stoppedMinutes, removed, new StallMemory({ 460: { session: "worker-9", idleSince: T0 } }))[0];
   assert.match(order.prompt, /NO LONGER TRUE/);

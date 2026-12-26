@@ -12,6 +12,7 @@ import { scopesOf } from "./work-gate/vocabulary.ts";
 import { stuckRowOf } from "./wake/merge-queue-wait.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
+import type { FakeGhState, PullFixture, RunFixture, RunOptions, TickOrder, WorkflowRuns } from "./work-gate-trunk-red-atomaut.types.ts";
 import { trunkRunsKey } from "./plugins/fakes/code-host-queue.ts";
 
 afterEach(() => forgetActivation());
@@ -21,8 +22,10 @@ const BAD = "f02ecda0e5a1b2c3d4e5f60718293a4b5c6d7e8f";
 const RUN_URL = "https://github.com/a11ign/agent-org/actions/runs/37066000001";
 const TEST = "stuck-escalation-goes-to-ceo: a trunk-red order at the cap is stuck";
 
-const run = ({ id, conclusion, createdAt, status = conclusion === null ? "in_progress" : "completed" }: { id: number; conclusion: string | null; createdAt: string; status?: string }) =>
-  ({ id, head_sha: id === 1 ? BAD : `${id}`.padEnd(40, "0"), status, conclusion, html_url: id === 1 ? RUN_URL : `https://example.test/${id}`, created_at: createdAt });
+const run = ({ id, conclusion, createdAt }: RunOptions) => {
+  const status = conclusion === null ? "in_progress" : "completed";
+  return { id, head_sha: id === 1 ? BAD : `${id}`.padEnd(40, "0"), status, conclusion, html_url: id === 1 ? RUN_URL : `https://example.test/${id}`, created_at: createdAt };
+};
 /** The three pushes of 2026-10-02, newest first as GitHub lists them, with the middle one red. */
 const ACTUAL = { workflow_runs: [run({ id: 3, conclusion: "success", createdAt: "2026-10-02T21:03:33Z" }), run({ id: 1, conclusion: "failure", createdAt: "2026-10-02T20:06:20Z" }), run({ id: 0, conclusion: "success", createdAt: "2026-10-02T20:01:37Z" })] };
 const RED_NOW = { workflow_runs: [run({ id: 1, conclusion: "failure", createdAt: "2026-10-02T20:06:20Z" }), run({ id: 0, conclusion: "success", createdAt: "2026-10-02T20:01:37Z" })] };
@@ -32,7 +35,7 @@ const LOG = `gate\tThe tool's whole suite\t2026-10-02T20:06:19.1Z not ok 7 - ${T
 const PULLS = [{ number: 56, title: "claim release reads one repository", labels: [{ name: "session:worker-3075" }] }];
 
 const agentOrg = trunkOfCodeRepository("agent-org", REPO);
-const readRed = (runs: unknown, pulls?: { number: number; title: string; labels: { name: string }[] }[]) => readTrunkRed(fakeGh({ runs, pulls }).gh, agentOrg);
+const readRed = (runs: unknown, pulls?: PullFixture[]) => readTrunkRed({ run: fakeGh({ runs, pulls }).gh, source: agentOrg });
 
 /** A map that notes each id it is asked for as `<line> <id>` in `calls`, the fake code host's record of what was read. */
 class Noted<T> extends Map<string, T> {
@@ -58,16 +61,16 @@ class Noted<T> extends Map<string, T> {
  * @param state.pulls the merged pull requests the runs' heads came from; the first answers for every run, or none when it is empty
  * @returns `gh`, which a fake host never calls, and `calls`, the reads the world recorded in order
  */
-function fakeGh(state: { runs: unknown, pulls?: { number: number; title: string; labels: { name: string }[] }[] }) {
+function fakeGh(state: FakeGhState) {
   const host = createFakeCodeHost();
   const { ci, tail, calls } = host.rowsWorld;
-  const runs = (state.runs as { workflow_runs: { id: number; head_sha: string }[] }).workflow_runs;
+  const runs = (state.runs as WorkflowRuns).workflow_runs;
   for (const filter of agentOrg.eventFilters) tail.queue.trunkRuns.set(trunkRunsKey(REPO, "ci.yml", filter), runs);
   tail.queue.trunkRuns.set(trunkRunsKey(PRIMARY_TRUNK.repo, "trunk.yml", null), runs);
   ci.jobs = new Noted("jobsOfRun", calls);
   ci.logs = new Noted("failedLogOfRun", calls);
   const pull = (state.pulls ?? PULLS)[0];
-  const answerRunOnFakeHost = (run: { id: number; head_sha: string }) => {
+  const answerRunOnFakeHost = (run: RunFixture) => {
     ci.jobs.set(String(run.id), JOBS.jobs);
     ci.logs.set(String(run.id), LOG);
     tail.queue.originPulls.set(run.head_sha, pull === undefined ? null : { number: pull.number, title: pull.title, labels: pull.labels.map((label) => label.name) });
@@ -76,8 +79,12 @@ function fakeGh(state: { runs: unknown, pulls?: { number: number; title: string;
     answerRunOnFakeHost(run);
   }
   substituteCodeHost(host);
-  const gh = (): string => { throw new Error("the fake code host acts on its own state: no run is made"); };
-  return { gh, calls };
+  return { gh: refusingGh, calls };
+}
+
+/** The `gh` of a fake code host, which is never called: the fake answers every read from its own state. */
+function refusingGh(): string {
+  throw new Error("the fake code host acts on its own state: no run is made");
 }
 
 test("ACCEPTANCE: a newest verdict of `failure` on agent-org's main yields a trunk-red order for a session that can act, naming repository, run, job and sha", () => {
@@ -105,12 +112,12 @@ test("a cancelled or in-flight newest run is LOOKED THROUGH to the one before it
 
 test("the read asks for PUSH and SCHEDULE runs of `ci.yml` on main, in agent-org, and a healthy main costs two runs reads and one jobs read (agent-org#539)", () => {
   const healthy = fakeGh({ runs: { workflow_runs: [run({ id: 3, conclusion: "success", createdAt: "2026-10-02T21:03:33Z" })] } });
-  assert.equal(readTrunkRed(healthy.gh, agentOrg), null);
+  assert.equal(readTrunkRed({ run: healthy.gh, source: agentOrg }), null);
   const runsRead = (event: string) => `trunkRunsOf ${REPO} ci.yml event=${event}`;
   assert.deepEqual(healthy.calls, [runsRead("push"), runsRead("schedule"), "jobsOfRun 3"],
     "the jobs of the newest verdict run are read even when it is green: a `continue-on-error` leg reads red only there");
   const red = fakeGh({ runs: RED_NOW });
-  readTrunkRed(red.gh, agentOrg);
+  readTrunkRed({ run: red.gh, source: agentOrg });
   assert.deepEqual(red.calls.slice(2), ["jobsOfRun 1", "failedLogOfRun 1", `originPullOfCommit ${REPO} ${BAD}`],
   "jobs, the log, the merged PR; no annotations call, because there is no recheck job");
   assert.ok(red.calls.every((c) => !c.includes("a11ign/a11ign")), "nothing is asked of the primary's repository");
@@ -147,8 +154,8 @@ test("agent-org's order cannot collide with a11ign's, and the stuck breaker cann
 
 test("THE PRIMARY'S READ AND ORDER ARE UNCHANGED: the same calls, and the same prompt byte for byte", () => {
   const gh = fakeGh({ runs: { workflow_runs: [run({ id: 3, conclusion: "success", createdAt: "2026-10-02T21:03:33Z" })] } });
-  assert.equal(readTrunkRed(gh.gh), null);
-  assert.equal(readTrunkRed(gh.gh, PRIMARY_TRUNK), null, "omitted and explicit are one source");
+  assert.equal(readTrunkRed({ run: gh.gh }), null);
+  assert.equal(readTrunkRed({ run: gh.gh, source: PRIMARY_TRUNK }), null, "omitted and explicit are one source");
   assert.equal(gh.calls[0], `trunkRunsOf ${PRIMARY_TRUNK.repo} trunk.yml`, "no `event=push`, and `trunk.yml`");
   const [order] = trunkRedOrders({ runId: 1, url: "https://github.com/a11ign/a11ign/actions/runs/1", sha: "a1b2c3d4e5f6789012345678901234567890abcd",
     failedJobs: ["trunkBuildTest / run"], failingTests: ["the README's quickstart"], recheck: "pass", parentFailingTests: null,
@@ -157,22 +164,23 @@ test("THE PRIMARY'S READ AND ORDER ARE UNCHANGED: the same calls, and the same p
   assert.deepEqual([order.session, order.fallback, order.subject], ["worker-tooling", "engineers", "pr-2372"]);
 });
 
-const scopeOf = (key: string) => scopesOf([homeProjectDeclaration()]).find((s) => s.key === key)!;
+/** The agent-org scope, the declared code repository the tests read its trunk of. */
+const AGENT_ORG_SCOPE = scopesOf([homeProjectDeclaration()]).find((s) => s.key === "agent-org")!;
 const NO_TRACKER = { claimedComments: [], epics: [], closedRows: [], closings: null };
 
-function tickOf(key: string, runs: unknown) {
-  const scope = scopeOf(key);
+function tickOf(runs: unknown) {
+  const scope = AGENT_ORG_SCOPE;
   const readings = { code: (prs: unknown[]) => ({ prs, required: null, baseTip: null, unarmed: null, trunkRed: readScopeTrunkRed(scope, fakeGh({ runs }).gh) }),
     tracker: () => NO_TRACKER };
-  return scopeTick(scope, { drain: false, read: readLanes(scope, () => "[]"), readings }).orders as { cause: string, session: string, causeKey: string, prompt: string }[];
+  return scopeTick(scope, { drain: false, read: readLanes(scope, () => "[]"), readings }).orders as TickOrder[];
 }
 
 test("DONE-WHEN 3, replayed: the scope's tick yields the order on a red main and none on a green one", () => {
-  const red = tickOf("agent-org", RED_NOW).filter((o) => o.cause === "trunk-red");
+  const red = tickOf(RED_NOW).filter((o) => o.cause === "trunk-red");
   assert.equal(red.length, 1);
   assert.ok(red[0].causeKey.startsWith("worker-3075/trunk-red/pr-agent-org#56/"), red[0].causeKey);
   assert.match(red[0].prompt, /REPOSITORY `agent-org`/, "the scope's own note about whose numbers these are is appended as for every order");
-  assert.equal(tickOf("agent-org", ACTUAL).filter((o) => o.cause === "trunk-red").length, 0, "the same fixture, green on top");
+  assert.equal(tickOf(ACTUAL).filter((o) => o.cause === "trunk-red").length, 0, "the same fixture, green on top");
 });
 
 test("a scope with no code repository has no `main` to ask, and one declared project has no scope but the primary's", () => {
@@ -180,5 +188,5 @@ test("a scope with no code repository has no `main` to ask, and one declared pro
   assert.equal(readScopeTrunkRed(trackerOnly, () => { throw new Error("must not be asked"); }), undefined);
   const one = scopesOf([{ tracker: [{ key: "", repo: "a11ign/a11ign" }], code: [{ key: "", repo: "a11ign/a11ign" }] }]);
   assert.deepEqual(one.filter((s) => s.key !== ""), [], "otherScopeTicks has nothing to tick, so a11ign alone makes the calls it made");
-  assert.ok(scopeOf("agent-org").code, "POSITIVE CONTROL: the home project declares agent-org's code repository, so the population is not empty");
+  assert.ok(AGENT_ORG_SCOPE.code, "POSITIVE CONTROL: the home project declares agent-org's code repository, so the population is not empty");
 });

@@ -57,7 +57,7 @@ test("#852: the snapshot FILE says it describes the board before the FIRST mutat
   forgetProcessSnapshot();
   boardOf(1);
   const written: string[] = [];
-  withBoardSnapshot(() => {}, { ...quiet, writeFile: (_p, data) => written.push(data) });
+  withBoardSnapshot(() => {}, { ...quiet, writeFile: (_p, data) => { written.push(data); } });
   const parsed = JSON.parse(written[0]);
   assert.match(parsed.takenBefore, /first board mutation of this process/);
   assert.match(parsed.takenBefore, /reuse this snapshot/,
@@ -68,29 +68,29 @@ test("#852: a REUSED snapshot is re-read from disk, so a deleted one does not li
   forgetProcessSnapshot();
   const fake = boardOf(1);
   const onDisk = new Set<string>();
-  const deps = { ...quiet,
+  const dependencies = { ...quiet,
     writeFile: (p: string) => onDisk.add(p),
     exists: (p: string) => onDisk.has(p) };
 
-  withBoardSnapshot(() => {}, deps);
+  withBoardSnapshot(() => {}, dependencies);
   assert.equal(fake.boardPages(), 1, "the first mutation sweeps");
-  withBoardSnapshot(() => {}, deps);
+  withBoardSnapshot(() => {}, dependencies);
   assert.equal(fake.boardPages(), 1, "the second reuses it, because it is still there");
 
   onDisk.clear();
-  let ranWithNothingBehindIt = false;
-  withBoardSnapshot(() => { ranWithNothingBehindIt = true; }, deps);
+  let isRanWithNothingBehindIt = false;
+  withBoardSnapshot(() => { isRanWithNothingBehindIt = true; }, dependencies);
   assert.equal(fake.boardPages(), 2,
     "the snapshot is gone, so the next mutation takes a FRESH sweep rather than trusting a remembered path");
-  assert.equal(ranWithNothingBehindIt, true, "and it still runs -- with a real snapshot behind it again");
+  assert.equal(isRanWithNothingBehindIt, true, "and it still runs -- with a real snapshot behind it again");
 });
 
 test("#852: #399's guarantee is untouched -- a failed write still means the mutation never runs", () => {
   forgetProcessSnapshot();
   boardOf(1);
-  let ran = false;
-  assert.throws(() => withBoardSnapshot(() => { ran = true; },
+  let isRan = false;
+  assert.throws(() => withBoardSnapshot(() => { isRan = true; },
     { ...quiet, writeFile: () => { throw new Error("read-only filesystem"); } }),
   /refusing to proceed/);
-  assert.equal(ran, false, "mutate must never be reached when the snapshot could not be written");
+  assert.equal(isRan, false, "mutate must never be reached when the snapshot could not be written");
 });

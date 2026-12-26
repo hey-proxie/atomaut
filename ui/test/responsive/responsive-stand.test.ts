@@ -1,14 +1,14 @@
-import { timingOf, type RunEntry } from "../../src/runs/runs-model.ts";
-import type { Stand } from "../fixtures.ts";
+import { timingOf } from "../../src/runs/runs-model.ts";
+import type { RunEntry } from "../../src/runs/index.types.ts";
+import type { Stand } from "../fixtures.types.ts";
 import { atFrozenTime, atTime, FROZEN_AT } from "./layout.ts";
 import { responsiveStand } from "./responsive-stand.ts";
+import type { Timed } from "./responsive-stand.types.ts";
 
 const MINUTE = 60_000;
 /** How many minutes after `FROZEN_AT` the real clock is in the second stand: past the digit. */
 const MINUTES_PAST_THE_DIGIT = 10_001;
 const LATER = FROZEN_AT + MINUTES_PAST_THE_DIGIT * MINUTE;
-
-type Timed = Readonly<{ queuedAt?: number; startedAt?: number; finishedAt?: number }>;
 
 /**
  * Every run the stand answers, the queue's and the bell's, with each of its times as how long before `now` it was.
@@ -29,6 +29,7 @@ function agesOf(stand: Stand, now: number): readonly Timed[] {
  */
 const timingsOf = (stand: Stand, now: number): readonly string[] =>
   ((stand.instances?.here?.queue?.entries ?? []) as unknown as readonly RunEntry[]).map((entry) => {
+    // eslint-disable-next-line unicorn/prefer-default-parameters -- `started` is null for a queued run, and a destructuring default only replaces undefined
     const { timing, started } = timingOf(entry, now);
     return `${entry.ticket.key}: ${timing}; ${started ?? ""}`;
   });

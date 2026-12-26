@@ -28,12 +28,13 @@ import { ticketHostMessagingRefusal } from "../ticket-mode/settings-view/setting
 import { recordMicrophoneState } from "../../plugins/voice/microphone-state.ts";
 import { MessagingConfigRefusal, parseMessagingConfig, readMessagingConfig, readTicketHostMessagingConfig } from "./config.ts";
 import { listenerGithub, main, stateDirectory } from "./listen.ts";
-import { loadMessagingModule, messagingPluginDeps, pluginSettingsOf } from "./providers/plugin.ts";
+import { loadMessagingModule, messagingPluginDependencies, pluginSettingsOf } from "./providers/plugin.ts";
+import type { ConfigRead, PossiblyAsync, ProjectHost } from "./ticket-host-messaging.types.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "ticket-host-messaging-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 
-let made = 0;
+const directoryCounter = { count: 0 };
 
 /** Asserts that `value`, read from `tickets.messaging`, is refused with the reason the project's `messaging` key gives it, naming `tickets.messaging.<field>`, where `field` is the setting refused. */
 function assertRefusedAsTheProjectKeyIs(field: string, value: Record<string, unknown>): void {
@@ -42,7 +43,7 @@ function assertRefusedAsTheProjectKeyIs(field: string, value: Record<string, unk
   const onProject = refusalOf(() => parseMessagingConfig({ messaging: value }, { source: "/p/.agent-org/project.json", home: "/home/a" }));
   assert.equal(onHost.field, `tickets.messaging.${field}`);
   assert.equal(onProject.field, `messaging.${field}`);
-  assert.equal(onHost.message, onProject.message.replace("/p/.agent-org/project.json: messaging.", `${hostPath}: tickets.messaging.`), `the reason for ${field} is the project key's own`);
+  assert.equal(onHost.message, onProject.message.replace("/p/.agent-org/project.json: messaging.", () => `${hostPath}: tickets.messaging.`), `the reason for ${field} is the project key's own`);
 }
 
 /** A ticket-only host file: a `tickets` block, no `primary` and no projects, holding `messaging` when it is given. */
@@ -54,29 +55,34 @@ function ticketHost(messaging?: unknown): string {
 
 /** A new directory in the scratch directory. */
 function freshDirectory(): string {
-  const dir = join(scratch, `case-${made++}`);
-  mkdirSync(dir);
-  return dir;
+  const directory = join(scratch, `case-${directoryCounter.count++}`);
+  mkdirSync(directory);
+  return directory;
 }
 
 /** A host with a project: its `primary` names a checkout whose `.agent-org/project.json` holds `projectMessaging`, and its `tickets` holds `ticketsMessaging` when given. */
-function projectHost(projectMessaging: unknown, ticketsMessaging?: unknown): { hostPath: string; checkout: string } {
-  const dir = freshDirectory();
-  const checkout = join(dir, "app");
+function projectHost(projectMessaging: unknown, ticketsMessaging?: unknown): ProjectHost {
+  const directory = freshDirectory();
+  const checkout = join(directory, "app");
   mkdirSync(join(checkout, ".agent-org"), { recursive: true });
   writeFileSync(join(checkout, ".agent-org", "project.json"), JSON.stringify({ schema: 1, ...(projectMessaging === undefined ? {} : { messaging: projectMessaging }) }));
-  const hostPath = join(dir, "host.json");
+  const hostPath = join(directory, "host.json");
   const tickets = { port: 4899, ...(ticketsMessaging === undefined ? {} : { messaging: ticketsMessaging }) };
   writeFileSync(hostPath, JSON.stringify({ schema: 1, primary: "app", projects: [{ id: "app", checkout }], clones: { app: checkout }, tickets }));
   return { hostPath, checkout };
 }
 
-/** What `messaging:listen` says and exits with, on the ticket-only host `hostPath` with its `HOME` at `home`, with the environment `env` besides the host file (no GitHub account unless it holds one). */
-async function listenOn(hostPath: string, env: Record<string, string | undefined> = {}, home = freshDirectory()) {
+/**
+ * What `messaging:listen` says and exits with, on a ticket-only host, with no GitHub account unless the environment holds one.
+ * @param hostPath the host file of the ticket-only host
+ * @param environment the environment besides the host file
+ * @param home the `HOME` the listener runs with
+ */
+async function listenOn(hostPath: string, environment: Record<string, string | undefined> = {}, home = freshDirectory()) {
   const out: string[] = [];
-  const err: string[] = [];
-  const status = await main({ root: TICKET_ONLY_CHECKOUT, home, env: { ATOMAUT_HOST: hostPath, ...env }, out: (line) => out.push(line), err: (line) => err.push(line) });
-  return { status, out: out.join("\n"), err: err.join("\n") };
+  const error: string[] = [];
+  const status = await main({ root: TICKET_ONLY_CHECKOUT, home, env: { ATOMAUT_HOST: hostPath, ...environment }, out: (line) => { out.push(line); }, err: (line) => { error.push(line); } });
+  return { status, out: out.join("\n"), err: error.join("\n") };
 }
 
 /** A `HOME` whose messaging state directory is a file, so a listener that gets as far as its lock fails there (exit 1) before it loads a provider or opens a microphone. */
@@ -88,7 +94,7 @@ function homeWithNoStateDirectory(): string {
 }
 
 /** The refusal `read` throws; the test fails when it does not refuse, or refuses with anything else. */
-function refusalOf(read: () => unknown): MessagingConfigRefusal {
+function refusalOf(read: ConfigRead): MessagingConfigRefusal {
   const attempted = attempt(read);
   assert.ok(!attempted.ok, "expected a refusal, and the read accepted it");
   assert.ok(attempted.error instanceof MessagingConfigRefusal, `expected a MessagingConfigRefusal, got ${String(attempted.error)}`);
@@ -99,7 +105,8 @@ test("HEY-102 acceptance 1: tickets.messaging naming voice and liveDelivery liai
   const hostPath = ticketHost({ provider: "voice", liveDelivery: ["liaison"] });
   const config = readTicketHostMessagingConfig(hostPath, { home: freshDirectory() });
   assert.deepEqual(config, { enabled: true, provider: "voice", tokenFile: null, chairmanFile: null, announcementsFile: null, summary: null, milestones: null, liveDelivery: ["liaison"], plugin: {} });
-  assert.equal((await loadMessagingModule("voice")).plugin.name, "voice", "the provider the config names is the voice plugin");
+  const loaded = await loadMessagingModule("voice");
+  assert.equal(loaded.plugin.name, "voice", "the provider the config names is the voice plugin");
   const listened = await listenOn(hostPath, {}, homeWithNoStateDirectory());
   assert.equal(listened.status, 1, `it goes on past the config to take its lock, which this HOME's state directory fails: ${listened.err}`);
   assert.doesNotMatch(listened.err, /no GitHub account is declared/, "a ticket-only host's listener is not refused for the account its services do not declare");
@@ -116,10 +123,10 @@ test("a ticket-only host's listener with no GitHub account starts with a GitHub 
 
 test("a host with a project and no GitHub account is still refused before it listens (#1967)", async () => {
   const { hostPath, checkout } = projectHost({ provider: "voice" });
-  const err: string[] = [];
-  const status = await main({ root: checkout, home: freshDirectory(), env: { ATOMAUT_HOST: hostPath }, out: () => {}, err: (line) => err.push(line) });
-  assert.equal(status, 2, err.join("\n"));
-  assert.match(err.join("\n"), /no GitHub account is declared/);
+  const error: string[] = [];
+  const status = await main({ root: checkout, home: freshDirectory(), env: { ATOMAUT_HOST: hostPath }, out: () => {}, err: (line) => { error.push(line); } });
+  assert.equal(status, 2, error.join("\n"));
+  assert.match(error.join("\n"), /no GitHub account is declared/);
 });
 
 test("HEY-374: a ticket-only host with no tickets.messaging makes messaging:listen say OFF once, say where messaging is set, and exit 0", async () => {
@@ -172,11 +179,11 @@ async function rowsOfProjectHost(checkout: string, machine = silentMachine()) {
   const config = readMessagingConfig(checkout, { home: machine.home, env: {} });
   assert.ok(config.enabled);
   const { module } = await loadMessagingModule(config.provider);
-  return withPath(machine.env.PATH, () => module.doctorChecks(pluginSettingsOf(config), messagingPluginDeps(machine)));
+  return withPath(machine.env.PATH, () => module.doctorChecks(pluginSettingsOf(config), messagingPluginDependencies(machine)));
 }
 
 /** Runs `run` with `path` as this process's `PATH`, which is where the program that records is looked for, and puts the old one back. */
-async function withPath<T>(path: string, run: () => T | Promise<T>): Promise<T> {
+async function withPath<T>(path: string, run: PossiblyAsync<T>): Promise<T> {
   const saved = process.env.PATH;
   try {
     process.env.PATH = path;
@@ -197,11 +204,11 @@ function silentMachine() {
 
 /** A `PATH` whose first directory holds a fake `ffmpeg` that runs, and records nothing but zero bytes: a microphone macOS has not granted. */
 function pathWithSilentFfmpeg(): string {
-  const dir = freshDirectory();
-  const program = join(dir, "ffmpeg");
+  const directory = freshDirectory();
+  const program = join(directory, "ffmpeg");
   writeFileSync(program, "#!/bin/sh\nif [ \"$1\" = \"-version\" ]; then echo ffmpeg version fake; exit 0; fi\nprintf '\\000\\000\\000\\000'\n");
   chmodSync(program, 0o755);
-  return `${dir}:/usr/bin:/bin`;
+  return `${directory}:/usr/bin:/bin`;
 }
 
 const FOUR_VOICE_ROWS = ["voice Whisper", "voice Kokoro", "voice microphone", "voice listener microphone"];
@@ -257,9 +264,9 @@ test("HEY-102 acceptance 5: a project host reads project.json exactly as before,
 /** `atomaut plugin` run with the words `argv` against the host file `hostPath`, with what it said. */
 async function plugin(hostPath: string, ...argv: string[]) {
   const out: string[] = [];
-  const err: string[] = [];
-  const status = await runPlugin(argv, { hostPath, catalog: buildCatalog(), log: (line) => out.push(line), error: (line) => err.push(line) });
-  return { status, out: out.join("\n"), err: err.join("\n") };
+  const error: string[] = [];
+  const status = await runPlugin(argv, { hostPath, catalog: buildCatalog(), log: (line) => { out.push(line); }, error: (line) => { error.push(line); } });
+  return { status, out: out.join("\n"), err: error.join("\n") };
 }
 
 test("HEY-102 acceptance 6: atomaut plugin install voice on a ticket-only host writes tickets.messaging into the host file and leaves host.json.bak", async () => {
@@ -288,9 +295,11 @@ test("HEY-102: plugin config and disable write tickets.messaging, a value the re
   assert.equal(refused.status, 1);
   assert.match(refused.err, /tickets\.messaging\.liveDelivery: "ceo" takes no live delivery/);
   assert.equal(readFileSync(hostPath, "utf8"), text, "nothing the reader refuses is written");
-  assert.equal((await plugin(hostPath, "config", "voice", "inputDevice=1")).status, 0);
+  const configured = await plugin(hostPath, "config", "voice", "inputDevice=1");
+  assert.equal(configured.status, 0);
   assert.equal(JSON.parse(readFileSync(hostPath, "utf8")).tickets.messaging.inputDevice, 1);
-  assert.equal((await plugin(hostPath, "disable", "voice")).status, 0);
+  const disabled = await plugin(hostPath, "disable", "voice");
+  assert.equal(disabled.status, 0);
   assert.equal(JSON.parse(readFileSync(hostPath, "utf8")).tickets.messaging.enabled, false);
   const removed = await plugin(hostPath, "uninstall", "voice");
   assert.match(removed.out, /the whole messaging key goes with it \(its summary and milestones too; host\.json\.bak holds it\)/);

@@ -15,7 +15,8 @@ import { spawn } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { ChildRun } from "./cost-tracing-host-file.types.ts";
 
 const SRC = fileURLToPath(new URL("../../", import.meta.url));
 const ROW_MODE = "plugins/row-mode.ts";
@@ -31,14 +32,13 @@ const ENTRY_POINTS = [
   "install/doctor/doctor-repair.ts",
 ] as const;
 
-interface ChildRun { code: number | null; stdout: string; stderr: string; loadedRowMode: boolean }
 
 /** A preload that notes every resolution of `plugins/row-mode.ts` in `log`. */
-const preloadOf = (log: string): string => `import { registerHooks } from "node:module";
+const preloadOf = (log: string): string => String.raw`import { registerHooks } from "node:module";
 import { appendFileSync } from "node:fs";
 registerHooks({ resolve(specifier, context, nextResolve) {
   const resolved = nextResolve(specifier, context);
-  if (resolved.url.endsWith(${JSON.stringify(`/src/${ROW_MODE}`)})) appendFileSync(${JSON.stringify(log)}, "loaded\\n");
+  if (resolved.url.endsWith(${JSON.stringify(`/src/${ROW_MODE}`)})) appendFileSync(${JSON.stringify(log)}, "loaded\n");
   return resolved;
 } });
 `;
@@ -53,8 +53,8 @@ function runChild(code: string, root: string, host: string): Promise<ChildRun> {
   const log = join(root, "row-mode-loads.txt");
   const preload = join(root, "record-row-mode.mjs");
   writeFileSync(preload, preloadOf(log));
-  const env = { ...process.env, ATOMAUT_HOST: host, HOME: root };
-  const child = spawn(process.execPath, ["--import", pathToFileURL(preload).href, "--input-type=module", "-e", code], { env, cwd: root, stdio: ["ignore", "pipe", "pipe"] });
+  const environment = { ...process.env, ATOMAUT_HOST: host, HOME: root };
+  const child = spawn(process.execPath, ["--import", pathToFileURL(preload).href, "--input-type=module", "-e", code], { env: environment, cwd: root, stdio: ["ignore", "pipe", "pipe"] });
   const out = { stdout: "", stderr: "" };
   child.stdout.on("data", (chunk) => { out.stdout += chunk; });
   child.stderr.on("data", (chunk) => { out.stderr += chunk; });
@@ -73,7 +73,7 @@ const NAMES_A_FAKE_CODE_HOST = JSON.stringify({ tickets: { providers: { codeHost
 
 for (const entry of ENTRY_POINTS) {
   test(`${entry} loads without row mode's registration, reads the host file $ATOMAUT_HOST names, and defaults with none`, async () => {
-    const root = tmpDir("cost-tracing-host-file-");
+    const root = temporaryDirectory("cost-tracing-host-file-");
     const host = join(root, "host.json");
     writeFileSync(host, NAMES_A_FAKE_CODE_HOST);
     const run = await runChild(probeOf(entry), root, host);
@@ -88,7 +88,7 @@ for (const entry of ENTRY_POINTS) {
 }
 
 test("CONTROL: a child that imports plugins/row-mode.ts is seen to, so the cases above could have failed", async () => {
-  const root = tmpDir("cost-tracing-host-file-control-");
+  const root = temporaryDirectory("cost-tracing-host-file-control-");
   const host = join(root, "host.json");
   writeFileSync(host, JSON.stringify({ tickets: {} }));
   const run = await runChild(`await import(${importOf(ROW_MODE)}).catch(() => {});`, root, host);

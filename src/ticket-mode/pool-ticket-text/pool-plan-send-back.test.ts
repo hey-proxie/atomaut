@@ -2,27 +2,31 @@
 // no-token: gh -- herdr, the tracker and the clock are all injected; nothing is spawned
 import { createSettledPool } from "../pool-settle/pool-settled-fixture.ts";
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { batchDir, herdrName, type QueueStore } from "../pool/pool.ts";
+import { batchDirectory, herdrName } from "../pool/pool.ts";
+import type { QueueStore } from "../pool/pool.ts";
 import { fakeHerdr } from "../pool/pool-fixture.ts";
 import { AFTER_MERGE_CHECKS_FORMAT, AFTER_MERGE_CHECKS_HEADING } from "../after-merge/plan-section.ts";
 import { CONVERT_TO_AGENT, MAX_SEND_BACKS, SENT_BACK_FILE } from "./pool-plan-send-back.ts";
-import { clearRunDir } from "../pool-prepare/pool-prepare.ts";
+import { clearRunDirectory } from "../pool-prepare/pool-prepare.ts";
 import { waitingRuns } from "../session-asks/session-answers.ts";
 import { escalationReason, OFF_LIST_PREFIX } from "../decisions/escalation.ts";
 import { firingWaits, unroutedWaits, WAIT_LIMIT_MS } from "../unrouted-waits/detect.ts";
-import { enqueue, type Outcome, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
+import type { Outcome, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { pauseQueue, resumeQueue } from "../queue/queue-transitions.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { programStandIns } from "../pool/program-stand-ins.test.support.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import type { PlanningOptions, ReleaseWaiter, SentBackFile } from "./pool-plan-send-back.types.ts";
+import assert from "node:assert/strict";
 
 const KEY = "NBF-1";
 const OTHER = "NBF-2";
@@ -122,7 +126,7 @@ test("A11-493: after two send-backs the third refusal of the After-merge checks 
   assert.equal(run.prompts().length, MAX_SEND_BACKS, "no third prompt to the planner");
   const { outcome } = run.entry();
   assert.deepEqual([run.entry().phase, outcome?.kind, outcome?.kind === "needs-human" ? outcome.escalation : "none"], ["finished", "needs-human", undefined], "it ends, naming no item of the escalation list");
-  assert.match(escalationReason(undefined, reasonOf(outcome)), new RegExp(`^${OFF_LIST_PREFIX} .*gives evidence of 250 characters.* \\(the plan was sent back to its planner 2 times already\\)$`));
+  assert.match(escalationReason(undefined, reasonOf(outcome)), new RegExp(String.raw`^${OFF_LIST_PREFIX} .*gives evidence of 250 characters.* \(the plan was sent back to its planner 2 times already\)$`));
   assertNoSessionWait(run);
   assert.equal(run.sent().count, MAX_SEND_BACKS, "the refusal that ended the run is not counted as a send-back");
 });
@@ -179,7 +183,7 @@ test("A11-433: a run stopped while herdr answers the send-back is left as it is:
   await run.writes({ [KEY]: TOO_LONG });
   assert.equal(run.heldPrompts.waiting.length, 1);
   const queue = run.store.get();
-  run.store.set({ ...queue, entries: queue.entries.map((e) => (e.ticket.key === KEY ? { ...e, phase: "queued" as const } : e)) });
+  run.store.set({ ...queue, entries: queue.entries.map((candidate) => (candidate.ticket.key === KEY ? { ...candidate, phase: "queued" as const } : candidate)) });
   run.heldPrompts.release();
   await run.tick();
   assert.equal(existsSync(join(run.dir, SENT_BACK_FILE)), false, "no send is counted for a run that is no longer the queue's");
@@ -225,7 +229,7 @@ test("A11-484: past the send-back cap, a refusal the planner can fix ends the ru
   const { outcome } = run.entry();
   assert.equal(outcome?.kind, "needs-human");
   assert.equal(outcome?.kind === "needs-human" ? outcome.escalation : "none", undefined, "it names no item of the escalation list");
-  assert.match(escalationReason(undefined, reasonOf(outcome)), new RegExp(`^${OFF_LIST_PREFIX} the plan moves "A line the ticket never had\\." .* \\(the plan was sent back to its planner 2 times already\\)$`));
+  assert.match(escalationReason(undefined, reasonOf(outcome)), new RegExp(String.raw`^${OFF_LIST_PREFIX} the plan moves "A line the ticket never had\." .* \(the plan was sent back to its planner 2 times already\)$`));
   assert.equal(waitingRuns(run.store.get()).length, 0, "and it is not handed to the session");
 });
 
@@ -264,7 +268,8 @@ test("A11-484: a refused plan sent back to its planner is no Needs-you card the 
   assert.equal(run.prompts().length, 1, "the planner has been sent the refusal");
   const later = run.clock.now + WAIT_LIMIT_MS + 60_000;
   const cases = unroutedWaits(run.store.get(), waitingRuns(run.store.get()));
-  assert.deepEqual(firingWaits(cases, Object.fromEntries(cases.map(({ id }) => [id, run.clock.now])), later), []);
+  const nowById = Object.fromEntries(cases.map(({ id }) => [id, run.clock.now]));
+  assert.deepEqual(firingWaits(cases, nowById, later), []);
 });
 
 test("A11-484, A11-492: a refusal the planner cannot fix is never sent back: no plan parks once its fresh planner is spent, and a stated conflict with a person's decision ends naming contradicts", async () => {
@@ -309,7 +314,7 @@ test("A11-288: a batch with one member's section refused attaches neither member
   assert.ok(!run.prompts()[0].includes("NBF-1:"), "only the refused member is named");
   assert.deepEqual([run.entry(KEY).outcome, run.entry(OTHER).outcome], [undefined, undefined]);
   await run.writes({ [KEY]: GOOD, [OTHER]: GOOD });
-  assert.deepEqual([...run.attached].sort(), [KEY, OTHER]);
+  assert.deepEqual([...run.attached].toSorted(compareCodeUnits), [KEY, OTHER]);
   assert.deepEqual([run.entry(KEY).planned, run.entry(OTHER).planned, run.entry(KEY).outcome, run.entry(OTHER).outcome], [true, true, undefined, undefined]);
 });
 
@@ -330,8 +335,8 @@ test("A11-288: a new run starts again at no send-backs: its folder is cleared of
   const run = await planning();
   await run.writes({ [KEY]: TOO_LONG });
   assert.equal(existsSync(join(run.dir, SENT_BACK_FILE)), true);
-  const ctx = { settings: run.settings, deps: { pluginRecord: join(run.root, "no-plugin-record.json") } } as Parameters<typeof clearRunDir>[0];
-  clearRunDir(ctx, run.ctxFolder, run.dir);
+  const context = { settings: run.settings, deps: { pluginRecord: join(run.root, "no-plugin-record.json") } } as Parameters<typeof clearRunDirectory>[0];
+  clearRunDirectory(context, run.ctxFolder, run.dir);
   assert.equal(existsSync(join(run.dir, SENT_BACK_FILE)), false);
 });
 
@@ -361,6 +366,12 @@ async function parkedOn(plan: string, reason: string, { description = DESCRIPTIO
 }
 
 /**
+ * Whether a herdr call is a prompt to an agent. PURE.
+ * @param commandArguments the arguments of the herdr call
+ */
+const isPrompt = (commandArguments: readonly string[]): boolean => commandArguments.includes("agent") && commandArguments.includes("prompt");
+
+/**
  * A pool over a planning run of NBF-1 (and NBF-2 with `batch`) over a tracker that holds both with a ticket whose After-merge line is {@link LINE}; herdr refuses every prompt while `herdrRefuses.on`. With `asyncPrompts`, the
  * synchronous herdr refuses every prompt, since a prompt over it would hold the board loop, and an async prompt waits while `heldPrompts.on`, until `heldPrompts.release()`.
  * With `spent`, the tickets have used their fresh planners, so a refused plan parks as it did before.
@@ -371,10 +382,10 @@ async function parkedOn(plan: string, reason: string, { description = DESCRIPTIO
  * @param options.description the ticket's description
  * @param options.spent whether the tickets have used their fresh planners
  */
-async function planning({ batch = false, asyncPrompts = false, description = DESCRIPTION, spent = false }: { batch?: boolean; asyncPrompts?: boolean; description?: string; spent?: boolean } = {}) {
-  const root = tmpDir("ticket-plan-send-back-");
+async function planning({ batch = false, asyncPrompts = false, description = DESCRIPTION, spent = false }: PlanningOptions = {}) {
+  const root = temporaryDirectory("ticket-plan-send-back-");
   const settings = parseTicketSettings({ clones: { "agent-org": "/repos/agent-org" }, stateDir: join(root, "state"),
-    tickets: { plan: "-plan-[^/]*\\.md$", planner: { run: batch ? "plan {keys} into {dir}" : "plan {key} into {dir}", state: "Planned" } } });
+    tickets: { plan: String.raw`-plan-[^/]*\.md$`, planner: { run: batch ? "plan {keys} into {dir}" : "plan {key} into {dir}", state: "Planned" } } });
   const tracker = createFakeTracker([fakeTicket(KEY, { description }), fakeTicket(OTHER, { description })]);
   const attached: string[] = [];
   const source: TicketSource = { ...tracker, attachPlan: async (key, files, state) => { attached.push(key); return tracker.attachPlan!(key, files, state); } };
@@ -385,34 +396,33 @@ async function planning({ batch = false, asyncPrompts = false, description = DES
   const status = new Map<string, string>();
   const herdr = fakeHerdr(status);
   const herdrRefuses = { on: false };
-  const run = (args: string[]): string => {
-    if (herdrRefuses.on && args.includes("agent") && args.includes("prompt")) throw Object.assign(new Error("herdr exited 1"), { stdout: JSON.stringify({ error: { message: "agent_blocked" } }) });
-    return herdr.run(args);
+  const run = (commandArguments: string[]): string => {
+    if (herdrRefuses.on && commandArguments.includes("agent") && commandArguments.includes("prompt")) throw Object.assign(new Error("herdr exited 1"), { stdout: JSON.stringify({ error: { message: "agent_blocked" } }) });
+    return herdr.run(commandArguments);
   };
-  const isPrompt = (args: readonly string[]): boolean => args.includes("agent") && args.includes("prompt");
-  const heldPrompts = { on: false, waiting: [] as (() => void)[], release: () => { heldPrompts.on = false; heldPrompts.waiting.splice(0).forEach((go) => go()); } };
-  const syncRun = (args: string[]): string => {
-    if (isPrompt(args)) throw new Error("the synchronous herdr was asked for a prompt");
-    return run(args);
+  const heldPrompts = { on: false, waiting: [] as ReleaseWaiter[], release: () => { heldPrompts.on = false; for (const go of heldPrompts.waiting.splice(0)) go(); } };
+  const syncRun = (commandArguments: string[]): string => {
+    if (isPrompt(commandArguments)) throw new Error("the synchronous herdr was asked for a prompt");
+    return run(commandArguments);
   };
-  const asyncRun = async (args: string[]): Promise<string> => {
-    if (heldPrompts.on && isPrompt(args)) await new Promise<void>((go) => { heldPrompts.waiting.push(go); });
-    return run(args);
+  const asyncRun = async (commandArguments: string[]): Promise<string> => {
+    if (heldPrompts.on && isPrompt(commandArguments)) await new Promise<void>((go) => { heldPrompts.waiting.push(go); });
+    return run(commandArguments);
   };
   const clock = { now: START };
   const pool = createSettledPool(store, { settings, source, ...programStandIns(), hook: { node: "/node", bin: "/tool/src/bin.ts" }, ...(asyncPrompts ? { herdr: syncRun, herdrAsync: asyncRun } : { herdr: run }), hostFile: "/work/.agent-org/host.json", now: () => clock.now, load: () => ({ load: 1, cores: 14 }),
     transcriptsRoot: join(root, "transcripts"), wait: async () => {}, pluginRecord: join(root, "no-plugin-record.json"), codeHost: createFakeCodeHost() });
   await pool.tick();
   store.set(pauseQueue(store.get()));
-  const dir = batch ? batchDir(settings, "b0-0") : ticketDir(settings, KEY);
-  const planOf = (key: string): string => join(dir, "plan", ...(batch ? [key] : []), `${key}-0001-plan-fit.md`);
+  const directory = batch ? batchDirectory(settings, "b0-0") : ticketDirectory(settings, KEY);
+  const planOf = (key: string): string => join(directory, "plan", ...(batch ? [key] : []), `${key}-0001-plan-fit.md`);
   let written = Date.now() + 1000;
   const writes = async (plans: Readonly<Record<string, string>>) => {
     for (const [key, text] of Object.entries(plans)) {
       mkdirSync(join(planOf(key), ".."), { recursive: true });
       writeFileSync(planOf(key), text);
     }
-    const file = join(dir, "outcome.json");
+    const file = join(directory, "outcome.json");
     writeFileSync(file, JSON.stringify({ kind: "planned" }));
     written += 1000;
     utimesSync(file, new Date(written), new Date(written));
@@ -422,9 +432,9 @@ async function planning({ batch = false, asyncPrompts = false, description = DES
     await settled();
   };
   const tick = async () => { clock.now += 60_000; await pool.tick(); await settled(); };
-  const prompts = () => herdr.calls.filter((args) => args.includes("agent") && args.includes("prompt")).map((args) => String(args.at(-1)));
-  const entry = (key = KEY) => queue.entries.find((e) => e.ticket.key === key)!;
-  return { root, dir, settings, status, tick, clock, herdrRefuses, heldPrompts, writes, prompts, entry, attached, store, ctxFolder: ticketDir(settings, KEY), sent: () => JSON.parse(readFileSync(join(dir, SENT_BACK_FILE), "utf8")) as { count: number; afterMerge: number; refusals: string[] } };
+  const prompts = () => herdr.calls.filter((commandArguments) => commandArguments.includes("agent") && commandArguments.includes("prompt")).map((commandArguments) => String(commandArguments.at(-1)));
+  const entry = (key = KEY) => queue.entries.find((candidate) => candidate.ticket.key === key)!;
+  return { root, dir: directory, settings, status, tick, clock, herdrRefuses, heldPrompts, writes, prompts, entry, attached, store, ctxFolder: ticketDirectory(settings, KEY), sent: () => JSON.parse(readFileSync(join(directory, SENT_BACK_FILE), "utf8")) as SentBackFile };
 }
 
 /** The needs-you-off-list cases the signal reads in `queue`. */
@@ -482,7 +492,7 @@ test("A11-487: a fresh planning run queued for a parked refusal that parks again
   await run.tick();
   const release = run.entry().resettledOn;
   assert.equal(run.entry().phase, "queued");
-  run.store.set({ ...run.store.get(), entries: run.store.get().entries.map((e) => (e.ticket.key === KEY ? { ...e, phase: "finished", outcome: { kind: "needs-human", reason: UNHELD_REASON }, finishedAt: run.clock.now } : e)) });
+  run.store.set({ ...run.store.get(), entries: run.store.get().entries.map((candidate) => (candidate.ticket.key === KEY ? { ...candidate, phase: "finished", outcome: { kind: "needs-human", reason: UNHELD_REASON }, finishedAt: run.clock.now } : candidate)) });
   await run.tick();
   assert.deepEqual([run.entry().phase, run.entry().resettledOn], ["finished", release], "the fresh run's card is not re-planned again");
 });

@@ -4,24 +4,16 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { Engine, Holds } from "./engine-choice.ts";
-
-/** The reviewer a seat was last started with. */
-export type SeatEngine = Readonly<{ head: string; engine: Engine; model: string }>;
-
-/** `counted` is, by seat label, the head whose limit message already put its hold on. */
-export type EngineState = Readonly<{ holds: Holds; seats: Readonly<Record<string, SeatEngine>>; counted: Readonly<Record<string, string>> }>;
-
-/** Where the state is kept, and how a failure to read it is said. */
-export type EngineFile = Readonly<{ stateDir: string; log: (line: string) => void }>;
+import type { Engine } from "./index.types.ts";
+import type { EngineFile, EngineState, HoldLimit, SeatEngine } from "./engine-state.types.ts";
 
 const NOTHING: EngineState = { holds: {}, seats: {}, counted: {} };
 
 /**
- * The file's path in `stateDir`.
- * @param stateDir the plugin's state folder
+ * The file's path in `stateDirectory`.
+ * @param stateDirectory the plugin's state folder
  */
-export const enginesPath = (stateDir: string): string => join(stateDir, "reviewer-engines.json");
+export const enginesPath = (stateDirectory: string): string => join(stateDirectory, "reviewer-engines.json");
 
 /**
  * Holds `engine` until `until`, keeping a longer hold it already has. A `seat` whose message was counted holds nothing again: its pane goes on showing the line, and each look would else renew the hold for ever.
@@ -30,10 +22,8 @@ export const enginesPath = (stateDir: string): string => join(stateDir, "reviewe
  * @param limit when the hold ends and, for a message in a pane, whose it is
  * @param limit.until when the hold ends, epoch ms
  * @param limit.seat the label and head of the reviewer that showed it
- * @param limit.seat.label its seat's label
- * @param limit.seat.head the head it reviews
  */
-export function holdEngine(file: EngineFile, engine: Engine, { until, seat }: { until: number; seat?: { label: string; head: string } }): void {
+export function holdEngine(file: EngineFile, engine: Engine, { until, seat }: HoldLimit): void {
   const state = readEngines(file);
   if (seat !== undefined && state.counted[seat.label] === seat.head) return;
   const counted = seat === undefined ? state.counted : { ...state.counted, [seat.label]: seat.head };
@@ -55,8 +45,8 @@ export function readEngines({ stateDir, log }: EngineFile): EngineState {
 function parsedState(path: string, log: EngineFile["log"]): EngineState {
   try {
     return stateIn(path);
-  } catch (err) {
-    log(`${path} could not be read, so no engine is held: ${reasonOf(err)}`);
+  } catch (error) {
+    log(`${path} could not be read, so no engine is held: ${reasonOf(error)}`);
     return NOTHING;
   }
 }
@@ -65,7 +55,7 @@ function stateIn(path: string): EngineState {
   return { ...NOTHING, ...(JSON.parse(readFileSync(path, "utf8")) as Partial<EngineState>) };
 }
 
-const reasonOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+const reasonOf = (error: unknown): string => (Error.isError(error) ? error.message : String(error));
 
 /** Writes `state` to the file in `stateDir`. A write that fails is told to `log` and stops no review: the next read then holds what it held before. */
 function writeEngines({ stateDir, log }: EngineFile, state: EngineState): void {
@@ -79,8 +69,8 @@ function writeFailure(path: string, text: string): string | null {
   try {
     replace(path, text);
     return null;
-  } catch (err) {
-    return reasonOf(err);
+  } catch (error) {
+    return reasonOf(error);
   }
 }
 

@@ -4,21 +4,14 @@ import { MAX_WRITER_RUNS, type WriterForm } from "../queue/queue-entries-and-out
 import { isTicketWriter } from "../queue/writer-modes.ts";
 import { WRITER_REQUEST_CHARS } from "../run-filing/writer-limits.ts";
 import { placementOf } from "../run-filing/writer-placement.ts";
-import { firstLine, sayOnce, type SweepContext } from "./context.ts";
-import { type Entry, reaskOf, type Refused } from "./filed.ts";
+import { firstLine, sayOnce } from "./context.ts";
+import type { SweepContext } from "./context.types.ts";
+import { reaskOf } from "./filed.ts";
+import type { Asked, Asking, Filing, RepositoryRequest, RequestKey } from "./request.types.ts";
 import { quotableWithin } from "./ticket-request.ts";
 
 /** The new-ticket places a person keeps: the sweep takes no more than the rest, so "New ticket" is never refused for the sweep's requests. */
 export const PLACES_KEPT_FOR_PEOPLE = 1;
-
-/**
- * What one request is: the key it is recorded under, the repository it concerns and the text the writer is given, which is written once the team it is filed in is known (A11-267) and is given the epic that team was read
- * from. A null repository is the tool's own, for a defect of the tool: the sweep puts `tickets.toolRepository` in its place, and asks for nothing while that is unset (HEY-8).
- */
-export type TicketRequest = Readonly<{ key: string; repository: string | null; request: (team: string, epic: string) => string | Promise<string> }>;
-
-/** Where this sweep's requests are filed: the team of the epic `tickets.dependencyEpic`, and that epic's key. */
-export type Filing = Readonly<{ team: string; epic: string }>;
 
 /**
  * The form of a request: the repository's clone when the host has one, else none and the writer places the ticket.
@@ -28,7 +21,7 @@ export type Filing = Readonly<{ team: string; epic: string }>;
  * @param deps.cloneKeyOf the clone key of a repository, when the host names one
  */
 const formOf = (repository: string, { clones, cloneKeyOf }: Pick<SweepContext["deps"], "clones" | "cloneKeyOf">): WriterForm => {
-  const name = repository.split("/")[1] ?? "";
+  const name = repository.split("/", 2)[1] ?? "";
   const key = cloneKeyOf?.(repository) ?? (Object.hasOwn(clones, name) ? name : undefined);
   return key === undefined ? {} : { repo: key };
 };
@@ -37,10 +30,10 @@ const formOf = (repository: string, { clones, cloneKeyOf }: Pick<SweepContext["d
 export const MAX_REFUSAL_CHARS = 1000;
 
 /**
- * Ask the writer for one ticket, filed in the `team` the sweep read from the `epic` (A11-267). The request's `key` is recorded `requested` first in the state of `ctx`, then the run that `request` words is queued in the clone of
+ * Ask the writer for one ticket, filed in the `team` the sweep read from the `epic` (A11-267). The request's `key` is recorded `requested` first in the state of `context`, then the run that `request` words is queued in the clone of
  * `repository`, and a run the queue refuses (the writer is off or its three places are taken) takes the record back. Answers false when nothing more can be asked this sweep. A request the board could not queue the ticket of
  * is asked again with the refusal's words (A11-498). The text is made before the queue is read: it may read logs from the code host (a red group's failing jobs), and the run joins the queue as it is then.
- * @param ctx the sweep's context: its dependencies, state and memory
+ * @param context the sweep's context: its dependencies, state and memory
  * @param given the request to ask for
  * @param given.key the key the request is recorded under
  * @param given.repository the repository the request concerns
@@ -49,39 +42,33 @@ export const MAX_REFUSAL_CHARS = 1000;
  * @param filing.team the team of the epic the sweep read
  * @param filing.epic the epic whose key the sweep read
  */
-export async function requestTicket(ctx: SweepContext, { key, repository, request }: TicketRequest & { repository: string }, { team, epic }: Filing): Promise<boolean> {
-  const writer = ctx.deps.writer();
+export async function requestTicket(context: SweepContext, { key, repository, request }: RepositoryRequest, { team, epic }: Filing): Promise<boolean> {
+  const writer = context.deps.writer();
   if (writer === null) {
-    sayOnce(ctx, "dependency updates: this machine names no tickets.writer, so no dependency ticket is asked for");
+    sayOnce(context, "dependency updates: this machine names no tickets.writer, so no dependency ticket is asked for");
     return false;
   }
-  if (!roomForRequest(ctx)) return false;
-  const asked = markRequested(ctx, { key, repository });
-  if (!(await queueOrRestore(ctx, asked, { request, team, epic, writer }))) return false;
-  announceAsked(ctx, key, asked.id);
+  if (!isRoomForRequest(context)) return false;
+  const asked = markRequested(context, { key, repository });
+  if (!(await queueOrRestore(context, asked, { request, team, epic, writer }))) return false;
+  announceAsked(context, key, asked.id);
   return true;
 }
 
-function announceAsked(ctx: SweepContext, key: string, id: string): void {
-  ctx.deps.log(`dependency updates: asked the ticket writer for ${key} (run ${id})`);
-  ctx.deps.wake();
+function announceAsked(context: SweepContext, key: string, id: string): void {
+  context.deps.log(`dependency updates: asked the ticket writer for ${key} (run ${id})`);
+  context.deps.wake();
 }
 
-function roomForRequest(ctx: SweepContext): boolean {
-  const unfinished = (ctx.deps.store.get().writers ?? []).filter((run) => isTicketWriter(run) && run.phase !== "finished").length;
+function isRoomForRequest(context: SweepContext): boolean {
+  const unfinished = (context.deps.store.get().writers ?? []).filter((run) => isTicketWriter(run) && run.phase !== "finished").length;
   if (unfinished < MAX_WRITER_RUNS - PLACES_KEPT_FOR_PEOPLE) return true;
-  sayOnce(ctx, `dependency updates: ${unfinished} new-ticket requests are unfinished, so the sweep leaves the last place for a person and asks again when one ends`);
+  sayOnce(context, `dependency updates: ${unfinished} new-ticket requests are unfinished, so the sweep leaves the last place for a person and asks again when one ends`);
   return false;
 }
 
-/** What a request recorded as requested holds, to queue it or take the record back. */
-type Asked = Readonly<{ key: string; id: string; before: Entry | undefined; reask: Refused; form: WriterForm }>;
-
-/** What a request is asked of the writer with: the function that words it, the team and epic it is filed in, and the writer's model and effort. */
-type Asking = Readonly<{ request: TicketRequest["request"]; team: string; epic: string; writer: Readonly<{ model: string; effort: string }> }>;
-
-function markRequested(ctx: SweepContext, { key, repository }: Readonly<{ key: string; repository: string }>): Asked {
-  const { deps, state, commit, memory } = ctx;
+function markRequested(context: SweepContext, { key, repository }: RequestKey): Asked {
+  const { deps, state, commit, memory } = context;
   const before = state.tickets[key];
   const id = `wdep-${deps.now().toString(36)}-${memory.sequence++}`;
   const reask = reaskOf(before);
@@ -90,27 +77,27 @@ function markRequested(ctx: SweepContext, { key, repository }: Readonly<{ key: s
   return { key, id, before, reask, form: formOf(repository, deps) };
 }
 
-async function queueOrRestore(ctx: SweepContext, asked: Asked, ask: Asking): Promise<boolean> {
+async function queueOrRestore(context: SweepContext, asked: Asked, ask: Asking): Promise<boolean> {
   try {
-    await queueWithRefusal(ctx, asked, ask);
+    await queueWithRefusal(context, asked, ask);
     return true;
-  } catch (err) {
-    restoreTicket(ctx, asked, err);
+  } catch (error) {
+    restoreTicket(context, asked, error);
     return false;
   }
 }
 
-async function queueWithRefusal(ctx: SweepContext, asked: Asked, { request, team, epic, writer }: Asking): Promise<void> {
+async function queueWithRefusal(context: SweepContext, asked: Asked, { request, team, epic, writer }: Asking): Promise<void> {
   const text = withRefusal(await request(team, epic), asked.reask.refusal);
-  ctx.deps.store.set(queueWriter(ctx.deps.store.get(), { id: asked.id, request: text, mode: "quick", placement: placementOf(asked.form), form: asked.form, team, model: writer.model, effort: writer.effort }, ctx.deps.now()));
+  context.deps.store.set(queueWriter(context.deps.store.get(), { id: asked.id, request: text, mode: "quick", placement: placementOf(asked.form), form: asked.form, team, model: writer.model, effort: writer.effort }, context.deps.now()));
 }
 
-function restoreTicket(ctx: SweepContext, asked: Asked, err: unknown): void {
-  const { state, commit, deps } = ctx;
+function restoreTicket(context: SweepContext, asked: Asked, error: unknown): void {
+  const { state, commit, deps } = context;
   if (asked.before === undefined) delete state.tickets[asked.key];
   else state.tickets[asked.key] = asked.before;
   commit();
-  deps.log(`dependency updates: ${asked.key} was not asked for (${firstLine(err)}), so the next sweep asks again`);
+  deps.log(`dependency updates: ${asked.key} was not asked for (${firstLine(error)}), so the next sweep asks again`);
 }
 
 /**

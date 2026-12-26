@@ -18,9 +18,14 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { declaredGhAccount } from "../gh/gh-identity.ts";
-import { REVIEWER_GH_CONFIG_DIR } from "../reviewer/reviewer-gh-config-dir.ts";
-import { GITHUB_ROLES, homeHostConfig, roleIdentity, type HostConfig } from "../host/host-config.ts";
+import { GITHUB_ROLES, homeHostConfig, roleIdentity } from "../host/host-config.ts";
+import type { HostConfig } from "../host/host-config.types.ts";
 import { DEPENDENCY_BOT_LOGIN } from "../pulls/dependency-bot-login.ts";
+import { REVIEWER_GH_CONFIG_DIR } from "../reviewer/reviewer-gh-config-directory.ts";
+import type { ErrorStderrFields, ExitStatusFields, BlockStep, BlockStepInputs, DeclaredIdentities, DeclaredIdentitiesOptions, DoorFailureInputs, DoorRun, DoorRunInputs, OutsidePassInputs, OutsidePullRequest, OutsideVerdict, PostOutsideVerdictInputs, PostOutsideVerdictsInputs, TrustedPullRequest, VerdictBlock, VerdictBlockAtInputs, VerdictBlockOptions, VerdictLines, VerdictPostOutcome, WorkersAppLoginOptions } from "./review-trust.types.ts";
+export type { DeclaredIdentities, DoorRun } from "./review-trust.types.ts";
+export { REVIEWER_GH_CONFIG_DIR } from "../reviewer/reviewer-gh-config-directory.ts";
+
 
 export const INSIDE = "inside" as const;
 export const OUTSIDE = "outside" as const;
@@ -44,13 +49,6 @@ export const COPILOT_AGENT_LOGIN = /^(?:app\/)?copilot-swe-agent(?:\[bot\])?$/i;
  * The `gh` config directory the reviewer instances act as (`a11ign-bot`). Its login is a declared identity: a pull request the reviewer
  * itself opened is the org's own work. It is `/home/agent/reviewer/gh` on the host, as `wake.ts` names it.
  */
-export { REVIEWER_GH_CONFIG_DIR } from "../reviewer/reviewer-gh-config-dir.ts";
-
-/**
- * The logins the host declares as its own, in the two shapes `gh pr list --json author` spells them: `exact` names an account and
- * `pattern` names an App's bot login. Built once per tick by {@link declaredIdentities}; a test builds its own.
- */
-export type DeclaredIdentities = { exact: readonly string[]; pattern: readonly RegExp[]; };
 
 /**
  * THE IDENTITIES THE HOST DECLARES, from the three places they are written down:
@@ -63,24 +61,29 @@ export type DeclaredIdentities = { exact: readonly string[]; pattern: readonly R
  *
  * @param [seams] the host declaration and the user-account config directories
  * @param seams.host the host declaration; omitted, it is read from the home checkout, and a refusal to read it is no declaration at all
- * @param seams.configDirs the user-account config directories, beside the host's own
+ * @param seams.configDirectories the user-account config directories, beside the host's own
  */
-export function declaredIdentities({ host = declaredHost(), configDirs = [] }: { host?: HostConfig | null; configDirs?: readonly string[]; } = {}): DeclaredIdentities {
+export function declaredIdentities({ host = declaredHost(), configDirectories = [] }: DeclaredIdentitiesOptions = {}): DeclaredIdentities {
   const pattern: RegExp[] = [DEPENDENCY_BOT_LOGIN, AUTOMATION_WRITER_LOGIN, COPILOT_AGENT_LOGIN];
-  const dirs = [...configDirs, REVIEWER_GH_CONFIG_DIR];
+  const directories = [...configDirectories, REVIEWER_GH_CONFIG_DIR];
   if (host !== null) {
-    dirs.push(...hostConfigDirs(host));
+    directories.push(...hostConfigDirectories(host));
     pattern.push(...hostAppPatterns(host));
   }
-  const exact = [...CHAIRMAN_LOGINS, ...declaredGhLogins(dirs, host)];
+  const exact = [...CHAIRMAN_LOGINS, ...declaredGhLogins(directories, host)];
   return { exact, pattern };
 }
 
-/** The logins the `gh` config directories in `dirs` declare, read against `host`. */
-function declaredGhLogins(dirs: readonly string[], host: HostConfig | null): string[] {
+/**
+ * The logins the `gh` config directories declare, read against `host`.
+ * @param directories the `gh` config directories to read
+ * @param host the host declaration the directories are read against
+ */
+function declaredGhLogins(directories: readonly string[], host: HostConfig | null): string[] {
   const logins: string[] = [];
-  for (const dir of new Set(dirs)) {
-    const login = declaredGhAccount({ env: { GH_CONFIG_DIR: dir }, host: host ?? undefined }).login;
+  const uniqueDirectories = new Set(directories);
+  for (const directory of uniqueDirectories) {
+    const login = declaredGhAccount({ env: { GH_CONFIG_DIR: directory }, host: host ?? undefined }).login;
     if (login !== null) logins.push(login);
   }
   return logins;
@@ -90,17 +93,17 @@ function declaredGhLogins(dirs: readonly string[], host: HostConfig | null): str
  * The workers' and leads' `gh` config directories of `host`, as `<dir>/gh`, the way the wrapper and `declaredGhAccount` read them. The bare
  * `<dir>` holds no `hosts.yml`, and reading it left `a11ign-ai-workers` undeclared, so its pull requests were reviewed as a stranger's.
  */
-function hostConfigDirs(host: HostConfig): string[] {
+function hostConfigDirectories(host: HostConfig): string[] {
   return [join(host.gh.workers, "gh"), join(host.gh.leads, "gh")];
 }
 
 /** The login pattern of each role of `host` that is a GitHub App with a slug, in role order. */
 function hostAppPatterns(host: HostConfig): RegExp[] {
   const patterns: RegExp[] = [];
-  GITHUB_ROLES.forEach((role) => {
+  for (const role of GITHUB_ROLES) {
     const identity = roleIdentity(host, role);
     if (identity.mode === "github-apps" && identity.slug) patterns.push(appLogin(identity.slug));
-  });
+  }
   return patterns;
 }
 
@@ -109,8 +112,8 @@ function hostAppPatterns(host: HostConfig): RegExp[] {
  * a `.` in it must not match anything else.
  */
 function appLogin(slug: string): RegExp {
-  const escaped = slug.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`^(?:app\\/)?${escaped}(?:\\[bot\\])?$`, "i");
+  const escaped = RegExp.escape(slug);
+  return new RegExp(String.raw`^(?:app\/)?${escaped}(?:\[bot\])?$`, "i");
 }
 
 /**
@@ -120,7 +123,7 @@ function appLogin(slug: string): RegExp {
  * @param [seams] the host declaration, read from the home checkout when omitted
  * @param seams.host the host declaration
  */
-export function workersAppLogin({ host = declaredHost() }: { host?: HostConfig | null; } = {}): string | null {
+export function workersAppLogin({ host = declaredHost() }: WorkersAppLoginOptions = {}): string | null {
   if (host === null) return null;
   const identity = roleIdentity(host, "workers");
   return identity.mode === "github-apps" && identity.slug ? `${identity.slug}[bot]` : null;
@@ -139,8 +142,7 @@ function declaredHost(): HostConfig | null {
  * GitHub did not return included. `isCrossRepository` is read, not inferred from the author: a same-repository branch by an undeclared
  * account is a person the org did not name, and is read as a stranger's.
  */
-export function reviewTrustOf(pr: { isCrossRepository?: unknown; author?: { login?: unknown; } | null; } | null | undefined,
-  declared: DeclaredIdentities): ReviewTrust {
+export function reviewTrustOf(pr: TrustedPullRequest | null | undefined, declared: DeclaredIdentities): ReviewTrust {
   if (pr?.isCrossRepository !== false) return OUTSIDE;
   return isDeclaredLogin(String(pr.author?.login ?? ""), declared) ? INSIDE : OUTSIDE;
 }
@@ -155,29 +157,32 @@ export function isDeclaredLogin(login: string, declared: DeclaredIdentities): bo
 }
 
 /**
- * THE CODEX ARGUMENTS OF AN OUTSIDE REVIEWER, from `args`: every `sandbox_mode` pair the profile carries is dropped and `read-only` is put last, so
+ * THE CODEX ARGUMENTS OF AN OUTSIDE REVIEWER, from `arguments_`: every `sandbox_mode` pair the profile carries is dropped and `read-only` is put last, so
  * the one value that reaches codex is the read-only one whatever the profile says. Codex's read-only sandbox has no network and no write
  * outside what it is given, which is the point: the reviewer reads text and cannot run what the pull request contains.
+ * @param arguments_ the codex arguments the profile gives
  */
-export function outsideReviewArgs(args: readonly string[]): string[] {
+export function outsideReviewArguments(arguments_: readonly string[]): string[] {
   const kept: string[] = [];
-  for (let argIndex = 0; argIndex < args.length; argIndex++) {
-    if (args[argIndex] === "-c" && /^sandbox_mode=/.test(args[argIndex + 1] ?? "")) {
-      argIndex++;
+  for (let argumentIndex = 0; argumentIndex < arguments_.length; argumentIndex++) {
+    if (arguments_[argumentIndex] === "-c" && arguments_[argumentIndex + 1]?.startsWith("sandbox_mode=")) {
+      argumentIndex++;
       continue;
     }
-    kept.push(args[argIndex]);
+    kept.push(arguments_[argumentIndex]);
   }
   return [...kept, "-c", 'sandbox_mode="read-only"'];
 }
 
 /**
- * THE ENVIRONMENT OF AN OUTSIDE REVIEWER'S PANE: `session` is the session name and `repo` the repository, and NOTHING that names a `gh` account. No
+ * THE ENVIRONMENT OF AN OUTSIDE REVIEWER'S PANE: `session` is the session name and `repository` the repository, and NOTHING that names a `gh` account. No
  * `GH_CONFIG_DIR`, no `GH_TOKEN`, no `ATOMAUT_GH_ROLE` (which selects the reviewer's App), no npm cache, since nothing is installed
  * for it. The override is not taken: a caller's variables are how a credential would reach a stranger's review.
+ * @param session the session name the pane is started under
+ * @param repository the repository the pane works in, or `null` when it names none
  */
-export function outsideReviewerEnvironment(session: string, repo: string | null): Record<string, string> {
-  return { A11Y_REVIEWER_SESSION: session, ...(repo === null ? {} : { GH_REPO: repo }) };
+export function outsideReviewerEnvironment(session: string, repository: string | null): Record<string, string> {
+  return { A11Y_REVIEWER_SESSION: session, ...(repository === null ? {} : { GH_REPO: repository }) };
 }
 
 /**
@@ -185,7 +190,7 @@ export function outsideReviewerEnvironment(session: string, repo: string | null)
  * from the pane ({@link outsideVerdictBlock}). It names the reviewer role file `roleFile` for the STANDARD, and forbids the door, which the sandbox cannot
  * reach anyway.
  */
-export function outsidePrompt(pr: { number: number | string; author?: { login?: unknown; } | null; }, head8: string, roleFile: string): string {
+export function outsidePrompt(pr: OutsidePullRequest, head8: string, roleFile: string): string {
   const author = String(pr.author?.login ?? "unknown author");
   return `Pull request #${pr.number} at \`${head8}\` is from OUTSIDE the organization (author \`${author}\`). You are in a READ-ONLY sandbox `
     + "with NO network. Do not run, build, install or execute anything the pull request contains: no scripts, no tests, no package managers, "
@@ -197,9 +202,6 @@ export function outsidePrompt(pr: { number: number | string; author?: { login?: 
     + "<the review: first line is `**Review of #<n> at `<head8>`` and then Acceptance, Mutation and findings>\n"
     + `END REVIEW VERDICT #${pr.number}`;
 }
-
-/** A verdict the gate read from an outside reviewer's pane: the head it names, the verdict word, and the review body the door posts. */
-export type OutsideVerdict = { head: string; verdict: "convinced" | "not-convinced"; body: string; };
 
 /**
  * agent-org#1649: THE FLAG THAT CLOSES THE GAP BETWEEN A WRITTEN VERDICT AND THE PULL REQUEST. OFF: the gate's pane reader is the strict one it always was.
@@ -213,11 +215,14 @@ const PANE_BULLET = /^[•●]\s+/;
 /** The verdict door's exit codes the gate reads: `3` is a verdict already standing at an equal patch, which is the same outcome as a post. */
 const DOOR_STANDING = 3;
 
-export type DoorRun = (file: string, args: string[], env: Record<string, string>) => void;
-
-/** The default door run: `file` is a script, so it is executed directly with `args`, and `env` adds to a PATH and a HOME and nothing else of the gate's environment. */
-export const runDoor: DoorRun = (file, args, env) => {
-  execFileSync(file, args, { env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", ...env }, stdio: ["ignore", "pipe", "pipe"] });
+/**
+ * The default door run: `file` is a script, so it is executed directly with `arguments_`, and `environment` adds to a PATH and a HOME and nothing else of the gate's environment.
+ * @param file the door script
+ * @param arguments_ the door's arguments
+ * @param environment the variables the door is given, beside its PATH and HOME
+ */
+export const runDoor: DoorRun = (file, arguments_, environment) => {
+  execFileSync(file, arguments_, { env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", ...environment }, stdio: ["ignore", "pipe", "pipe"] });
 };
 
 /**
@@ -232,11 +237,7 @@ const postedOutside = new Set<string>();
  * `read`, `env`, `door` and `run` are the gate's seams. `delivery` is `reviews.verdictDelivery` (agent-org#1649): ON reads a bulleted block too;
  * OFF is the strict reader, as before.
  */
-export function postOutsideVerdicts({ outside, read, env, door, run, delivery = false }: {
-  outside: readonly { session: string; pr: number; }[]; read: (session: string) => string | null;
-  env: (session: string) => Record<string, string>; door: string; run?: DoorRun;
-  delivery?: boolean;
-}): string[] {
+export function postOutsideVerdicts({ outside, read, env, door, run, delivery = false }: PostOutsideVerdictsInputs): string[] {
   const lines: string[] = [];
   for (const { session, pr } of outside) {
     const line = passOverOutsideVerdict({ session, pr, read, env, door, run, delivery });
@@ -245,9 +246,7 @@ export function postOutsideVerdicts({ outside, read, env, door, run, delivery = 
   return lines;
 }
 
-function passOverOutsideVerdict({ session, pr, read, env, door, run, delivery }: {
-  session: string; pr: number; read: (session: string) => string | null; env: (session: string) => Record<string, string>; door: string; run?: DoorRun; delivery: boolean;
-}): string | null {
+function passOverOutsideVerdict({ session, pr, read, env, door, run, delivery }: OutsidePassInputs): string | null {
   const verdict = outsideVerdictBlock(read(session), pr, { bulleted: delivery });
   if (verdict === null) return null;
   const key = `${session}@${verdict.head}`;
@@ -264,40 +263,34 @@ function passOverOutsideVerdict({ session, pr, read, env, door, run, delivery }:
  * posts as the reviewer it started. The door refuses a stale head (exit 5) and a second verdict at an equal patch (exit 3); the second is
  * a verdict that already stands, so it reads as posted. `verdict` is the verdict to post for `pr`, `door` the script and `run` the way it is run.
  */
-export function postOutsideVerdict({ pr, verdict, env, door, run = runDoor }: {
-  pr: number; verdict: OutsideVerdict; env: Record<string, string>; door: string; run?: DoorRun;
-}): { posted: true; } | { refusal: string; } {
-  const dir = mkdtempSync(join(tmpdir(), "outside-verdict-"));
+export function postOutsideVerdict({ pr, verdict, env, door, run = runDoor }: PostOutsideVerdictInputs): VerdictPostOutcome {
+  const directory = mkdtempSync(join(tmpdir(), "outside-verdict-"));
   try {
-    return writeAndRunDoor({ dir, pr, verdict, env, door, run });
+    return writeAndRunDoor({ dir: directory, pr, verdict, env, door, run });
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
-function writeAndRunDoor({ dir, pr, verdict, env, door, run }: {
-  dir: string; pr: number; verdict: OutsideVerdict; env: Record<string, string>; door: string; run: DoorRun;
-}): { posted: true; } | { refusal: string; } {
+function writeAndRunDoor({ dir, pr, verdict, env, door, run }: DoorRunInputs): VerdictPostOutcome {
   try {
     runVerdictDoor({ dir, pr, verdict, env, door, run });
     return { posted: true };
-  } catch (err) {
-    return doorFailure({ err, pr, verdict });
+  } catch (error) {
+    return doorFailure({ err: error, pr, verdict });
   }
 }
 
-function runVerdictDoor({ dir, pr, verdict, env, door, run }: {
-  dir: string; pr: number; verdict: OutsideVerdict; env: Record<string, string>; door: string; run: DoorRun;
-}): void {
+function runVerdictDoor({ dir, pr, verdict, env, door, run }: DoorRunInputs): void {
   const file = join(dir, "verdict.md");
   writeFileSync(file, `${verdict.body}\n`);
   run(door, [String(pr), verdict.verdict, file], env);
 }
 
-function doorFailure({ err, pr, verdict }: { err: unknown; pr: number; verdict: OutsideVerdict; }): { posted: true; } | { refusal: string; } {
-  const status = (err as { status?: number; }).status;
+function doorFailure({ err, pr, verdict }: DoorFailureInputs): VerdictPostOutcome {
+  const status = (err as ExitStatusFields).status;
   if (status === DOOR_STANDING) return { posted: true };
-  const detail = String((err as { stderr?: unknown; }).stderr ?? (err as Error).message ?? err).split("\n")[0];
+  const detail = String((err as ErrorStderrFields).stderr ?? (err as Error).message ?? err).split("\n", 1)[0];
   return { refusal: `the verdict for #${pr} at ${verdict.head.slice(0, 8)} was not posted (door exit ${status ?? "?"}: ${detail})` };
 }
 
@@ -309,28 +302,37 @@ function doorFailure({ err, pr, verdict }: { err: unknown; pr: number; verdict: 
  * written, so the door was never called and the verdict reached no pull request). Off, the reader is as it was. Only the control lines lose
  * the bullet, so a body that uses a bullet of its own is posted as written.
  */
-export function outsideVerdictBlock(paneText: string | null, pr: number | string, { bulleted = false }: { bulleted?: boolean; } = {}): OutsideVerdict | null {
+export function outsideVerdictBlock(paneText: string | null, pr: number | string, { bulleted = false }: VerdictBlockOptions = {}): OutsideVerdict | null {
   if (paneText === null) return null;
   const lines = paneText.split("\n").map((line) => line.trim());
   const control = (line: string) => (bulleted ? line.replace(PANE_BULLET, "") : line);
   return lastVerdictIn({ lines, control, pr });
 }
 
-function lastVerdictIn({ lines, control, pr }: { lines: readonly string[]; control: (line: string) => string; pr: number | string; }): OutsideVerdict | null {
-  let found: OutsideVerdict | null = null;
-  for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
-    const block = verdictBlockAt({ lines, lineIndex, control, pr });
-    if (block !== null) {
-      found = block.verdict;
-      lineIndex = block.closing;
-    }
+function lastVerdictIn({ lines, control, pr }: VerdictLines): OutsideVerdict | null {
+  let step: BlockStep = { found: null, lineIndex: 0 };
+  while (step.lineIndex < lines.length) {
+    step = stepPastLine({ lines, control, pr, step });
   }
-  return found;
+  return step.found;
 }
 
-function verdictBlockAt({ lines, lineIndex, control, pr }: {
-  lines: readonly string[]; lineIndex: number; control: (line: string) => string; pr: number | string;
-}): { verdict: OutsideVerdict; closing: number; } | null {
+/**
+ * The step past the line at `step.lineIndex`: a complete block there is taken as the newest verdict, and its lines are passed over.
+ * @param inputs the pane, the pull request and the step so far
+ * @param inputs.lines the lines of the pane
+ * @param inputs.control how a line is read
+ * @param inputs.pr the pull request
+ * @param inputs.step the step so far
+ */
+function stepPastLine(inputs: BlockStepInputs): BlockStep {
+  const { lines, control, pr, step } = inputs;
+  const block = verdictBlockAt({ lines, lineIndex: step.lineIndex, control, pr });
+  if (block === null) return { found: step.found, lineIndex: step.lineIndex + 1 };
+  return { found: block.verdict, lineIndex: block.closing + 1 };
+}
+
+function verdictBlockAt({ lines, lineIndex, control, pr }: VerdictBlockAtInputs): VerdictBlock | null {
   const opened = new RegExp(`^BEGIN REVIEW VERDICT #${pr} at ([0-9a-f]{40})$`).exec(control(lines[lineIndex]));
   if (opened === null) return null;
   const closing = lines.findIndex((line, at) => at > lineIndex && control(line) === `END REVIEW VERDICT #${pr}`);

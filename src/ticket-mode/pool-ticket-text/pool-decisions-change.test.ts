@@ -11,8 +11,9 @@ import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { DECISIONS_CHANGED } from "../decisions/decisions-change.ts";
 import { droppedRoundSignals } from "../dropped-rounds/detect.ts";
 import { DECISIONS_ROUND_FILE } from "../decisions/decisions-files.ts";
+import type { DecisionsMark, FinishedRunOptions, QueueRoute, TicketText, TicketTextStep, TrackerAndAsks } from "./pool-decisions-change.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { settleDecision } from "../pool/standoff/pool-deciding.ts";
 import { settled } from "../pool/standoff/pool-standoff-fixture.ts";
 
@@ -21,9 +22,9 @@ import { requeueForUpdate } from "../queue/queue-pins.ts";
 import { settleRoundPulls } from "../queue/queue-round-pulls.ts";
 import { standoffRound } from "../queue/queue-standoff.ts";
 import { finish, markRunning, recordPullStates, respond } from "../queue/queue-transitions.ts";
-import { retry, type Entry, type Outcome, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { retry, type Entry, type Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { trackerWriteRoute } from "../board-routes/tracker-write-route.ts";
 
@@ -59,7 +60,7 @@ async function respondAndRead({ fixture, pool, dir }: Pick<ReturnType<typeof fin
  * @param options.over the fields of the run's entry to change
  * @param options.description the ticket's description, as the tracker reads it
  */
-function finishedRun({ over = {}, description = AFTER }: { over?: Partial<Entry>; description?: string } = {}) {
+function finishedRun({ over = {}, description = AFTER }: FinishedRunOptions = {}) {
   clock.ms = 30 * MIN;
   const text = { description };
   const { tracker, asked } = trackerOf(text);
@@ -69,7 +70,7 @@ function finishedRun({ over = {}, description = AFTER }: { over?: Partial<Entry>
   endRun(fixture, { kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", url }] } as Outcome, { rounds: 1, ...over });
   const pool = fixture.restart({ codeHost: host, git: async () => "" });
   const entry = () => fixture.store.get().entries[0];
-  return { fixture, host, pool, entry, url, text, asked, dir: ticketDir(fixture.settings, "NBF-1") };
+  return { fixture, host, pool, entry, url, text, asked, dir: ticketDirectory(fixture.settings, "NBF-1") };
 }
 
 /**
@@ -78,7 +79,7 @@ function finishedRun({ over = {}, description = AFTER }: { over?: Partial<Entry>
  * @param text the ticket's text
  * @param text.description the ticket's description, as the tracker gives it
  */
-function trackerOf(text: { description: string }): { tracker: TicketSource; asked: string[][] } {
+function trackerOf(text: TicketText): TrackerAndAsks {
   const fake = createFakeTracker([fakeTicket("NBF-1", { description: BEFORE })]);
   const asked: string[][] = [];
   const tracker: TicketSource = {
@@ -118,7 +119,7 @@ test("A11-305: a Decisions entry added to a ticket with an open pull request sta
   assert.equal(round.decisions, true);
   assert.equal(round.asked, undefined, "nobody asked");
   assert.equal(round.rounds, 1, "it counts toward no cap: a person wrote the change");
-  const logged = fixture.store.get().runLog?.["NBF-1"]?.filter((event) => event.kind === "round").at(-1);
+  const logged = fixture.store.get().runLog?.["NBF-1"]?.findLast((event) => event.kind === "round");
   assert.ok(logged?.kind === "round" && logged.cause === "decisions" && logged.reason === "## Decisions (the chairman, 2026-10-26)");
 
   clock.ms += MIN;
@@ -130,10 +131,10 @@ test("A11-305: a Decisions entry added to a ticket with an open pull request sta
   assert.ok(brief.includes(DECISIONS_CHANGED));
   assert.ok(brief.includes(`+ ${NEW_LINE}`));
   assert.match(brief, /decisions round/);
-  const mark = JSON.parse(readFileSync(join(dir, DECISIONS_ROUND_FILE), "utf8")) as { added: string[]; heads: Record<string, string> };
+  const mark = JSON.parse(readFileSync(join(dir, DECISIONS_ROUND_FILE), "utf8")) as DecisionsMark;
   assert.deepEqual(mark, { added: ["## Decisions (the chairman, 2026-10-26)", NEW_LINE], heads: { [url]: HEAD } }, "the Stop hook is left the new lines and the head the pull request had");
   assert.ok(host.calls.includes(`readReviewState ${url} fresh`), "A11-365: the head is read afresh, since the Stop hook compares it with the pull request later and a read shared with the sweep can be as old as the sweep");
-  assert.ok(fixture.herdr.calls.some((call) => call.some((arg) => arg.includes("This ticket's Decisions changed."))), "and the agent starts on a prompt that says why");
+  assert.ok(fixture.herdr.calls.some((call) => call.some((argument) => argument.includes("This ticket's Decisions changed."))), "and the agent starts on a prompt that says why");
 });
 
 test("A11-305: the round is started once: the run is briefed with the new text, so the same Decisions start nothing again", async () => {
@@ -226,9 +227,9 @@ function firstFlowRun() {
   const text = { description: AFTER };
   const { tracker } = trackerOf(text);
   const host = createFakeCodeHost("worker-bot");
-  const repo = "a11ign/plugin";
-  const { url } = host.seedPull(repo, 10, { head: "91cfe96d0a1b2c3d4e5f", files: ["README.md", ARM], queue: { queued: false, removals: [] }, feedback: { reviewDecision: "approved", verdictAtHead: "approved", armed: false } });
-  host.seedMergeFlow(repo, NO_FLOW);
+  const repository = "a11ign/plugin";
+  const { url } = host.seedPull(repository, 10, { head: "91cfe96d0a1b2c3d4e5f", files: ["README.md", ARM], queue: { queued: false, removals: [] }, feedback: { reviewDecision: "approved", verdictAtHead: "approved", armed: false } });
+  host.seedMergeFlow(repository, NO_FLOW);
   clock.ms = 30 * MIN;
   const fixture = poolFixture({ keys: ["NBF-1"], tickets: { drafts: false }, now: () => clock.ms, descriptions: { "NBF-1": BEFORE }, source: tracker });
   endRun(fixture, { kind: "ready-pr", prs: [{ repo: "plugin", url }] } as Outcome);
@@ -312,7 +313,10 @@ async function mergedDuring(over: Partial<Entry>) {
   mkdirSync(run.dir, { recursive: true });
   await run.pool.refreshTracker();
   const listed = () => droppedRoundSignals(run.fixture.store.get().runLog ?? {}, clock.ms, run.fixture.store.get().entries);
-  const end = () => run.fixture.store.set(finish(markRunning(run.fixture.store.get(), "NBF-1", { workspace: "w1", pane: "w1:p1" }), "NBF-1", { outcome: { kind: "reviewed", prs: [...review] }, now: clock.ms }));
+  const end = () => {
+    const running = markRunning(run.fixture.store.get(), "NBF-1", { workspace: "w1", pane: "w1:p1" });
+    run.fixture.store.set(finish(running, "NBF-1", { outcome: { kind: "reviewed", prs: [...review] }, now: clock.ms }));
+  };
   const merge = () => run.fixture.store.set(recordPullStates(run.fixture.store.get(), new Map([["NBF-1", { [run.url]: "merged" as const }]]), clock.ms));
   return { ...run, listed, end, merge };
 }
@@ -365,9 +369,10 @@ test("HEY-380: a planner's round the board stops and queues again keeps the held
 const STANDOFF: Entry["standoff"] = { url: "https://github.com/a11ign/nbl-ui-netbox/pull/1", head: HEAD, review: "blocked", reasons: "blocked", reply: "no", decisions: null, stage: "open" };
 
 /** The planner's round `route` queues is started, holds the new Decisions, is stopped for an update and queued again, and its pull request then merges. */
-async function assertListedAfterRequeue(route: (queue: Queue) => Queue): Promise<void> {
+async function assertListedAfterRequeue(route: QueueRoute): Promise<void> {
   const { fixture, pool, entry, url } = finishedRun();
-  fixture.store.set(markRunning(route(fixture.store.get()), "NBF-1", { workspace: "w1", pane: "w1:p1" }));
+  const routed = route(fixture.store.get());
+  fixture.store.set(markRunning(routed, "NBF-1", { workspace: "w1", pane: "w1:p1" }));
   await pool.refreshTracker();
   assert.ok(entry().decisionsPending, "POSITIVE CONTROL: it was held");
   fixture.store.set(requeueForUpdate(fixture.store.get(), "NBF-1", { target: "9.9.9", now: clock.ms }));
@@ -381,8 +386,8 @@ test("HEY-380: the deciding agent's own decision, read while its round is still 
   const planner = { ...entry(), ...AT_WORK, review: [{ repo: "nbl-ui-netbox", url: STANDOFF!.url }], standoff: { ...STANDOFF!, stage: "planner" as const } };
   fixture.store.set({ ...fixture.store.get(), entries: [planner] });
   const source: TicketSource = { ...trackerOf(text).tracker, updateTicketText: async (_key, written) => { Object.assign(text, written); await pool.refreshTracker(); } };
-  const ctx = { source, now: () => clock.ms, store: fixture.store, pullReads: new Map() } as unknown as PoolContext;
-  await settleDecision(ctx, planner, { decision: "upheld", reason: "the worker is right" });
+  const context = { source, now: () => clock.ms, store: fixture.store, pullReads: new Map() } as unknown as PoolContext;
+  await settleDecision(context, planner, { decision: "upheld", reason: "the worker is right" });
   const steps = (fixture.store.get().runLog?.["NBF-1"] ?? []).flatMap((event) => (event.kind === "decision-held" ? [event.step] : []));
   assert.deepEqual(steps, ["held", "cleared"]);
   assert.equal(entry().decisionsPending, undefined);
@@ -420,7 +425,7 @@ async function assertLinkAsksNothing(kind: "blocks" | "related"): Promise<void> 
 /**
  * A link from NBF-1 to another ticket, recorded as `link` records it, into the `text` the board's tracker reads, as the relation `kind`.
  */
-async function recordLink(text: { description: string }, kind: "blocks" | "related"): Promise<void> {
+async function recordLink(text: TicketText, kind: "blocks" | "related"): Promise<void> {
   const { tracker } = trackerOf(text);
   const source: TicketSource = {
     ...tracker,
@@ -448,7 +453,7 @@ test("HEY-365: a link the board records starts no round and holds no pull reques
 });
 
 /** A finished run whose ticket gains a person's decision, after whatever `first` writes, gets a Decisions round and a hold. */
-async function assertDecisionHolds(first: (text: { description: string }) => Promise<void>): Promise<void> {
+async function assertDecisionHolds(first: TicketTextStep): Promise<void> {
   const run = finishedRun({ description: BEFORE });
   await first(run.text);
   run.text.description = `${run.text.description}\n## Decisions (the chairman, 2026-10-26)\n\n${NEW_LINE}\n`;

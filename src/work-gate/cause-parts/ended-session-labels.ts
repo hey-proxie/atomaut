@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import { ANSWER_PREFIX } from "../../holds/waiting-condition.ts";
 import { herdrRun } from "../reads.ts";
 import { REVIEWER_REGISTRY_FILE, REVIEWER_STATE_DIR, labelsOf } from "../vocabulary.ts";
+import type { LineSink } from "../index.types.ts";
+import type { EndedAnswerOptions, EndedLedgerOptions, EndedSessions, EndedSessionsReader, EndedTestInput, LabelledSession, SessionEndedTest } from "./ended-session-labels.types.ts";
 
 /**
  * #2609: A CLOSED ROW'S `answer:<session>` FOR A SESSION THAT HAS ENDED HAS NO ADDRESSEE (#2459's second producer).
@@ -24,7 +26,7 @@ import { REVIEWER_REGISTRY_FILE, REVIEWER_STATE_DIR, labelsOf } from "../vocabul
  * @param options.say where a note is written
  */
 export function withoutEndedAnswerSessions(rows: any[], { agents = liveWorkspaceLabels, ended = endedSessionLabels,
-  say = (line) => process.stderr.write(line) }: { agents?: () => string[] | null; ended?: () => Map<string, number>; say?: (line: string) => void; } = {}): any[] {
+  say = (line) => process.stderr.write(line) }: EndedAnswerOptions = {}): any[] {
   const owed = rows.filter((r) => labelsOf(r).some((n) => n.startsWith(ANSWER_PREFIX)));
   if (owed.length === 0) return rows;
   const isGone = endedSessionTest({ agents, ended }, say);
@@ -37,7 +39,7 @@ export function withoutEndedAnswerSessions(rows: any[], { agents = liveWorkspace
  * @param listing herdr's listing of the live sessions, read here when omitted, `null` when it failed
  * @param ended the sessions the ledgers say ended, with the time each ended
  */
-export const endedAnswerSessionTest = (listing?: { label: string; }[] | null, ended: () => Map<string, number> = endedSessionLabels) =>
+export const endedAnswerSessionTest = (listing?: LabelledSession[] | null, ended: EndedSessionsReader = endedSessionLabels) =>
   endedSessionTest({ agents: listing === undefined ? liveWorkspaceLabels : () => (listing === null ? null : listing.map((a) => a.label)), ended }, () => {});
 
 /**
@@ -47,7 +49,7 @@ export const endedAnswerSessionTest = (listing?: { label: string; }[] | null, en
  * @param options.ended the sessions the ledgers say ended, with the time each ended
  * @param say where a note is written
  */
-function endedSessionTest({ agents, ended }: { agents: () => string[] | null; ended: () => Map<string, number>; }, say: (line: string) => void): ((session: string) => boolean) | null {
+function endedSessionTest({ agents, ended }: EndedTestInput, say: LineSink): SessionEndedTest | null {
   const live = agents();
   if (live === null) {
     say(`NOTE: herdr did not answer, so no closed row's \`${ANSWER_PREFIX}\` label was classed as gone this tick -- every one `
@@ -59,11 +61,11 @@ function endedSessionTest({ agents, ended }: { agents: () => string[] | null; en
   return (session) => session !== "engineers" && !live.includes(session) && gone.has(session);
 }
 
-function endedSessionsOrNote(ended: () => Map<string, number>, say: (line: string) => void): Map<string, number> | null {
+function endedSessionsOrNote(ended: EndedSessionsReader, say: LineSink): EndedSessions | null {
   try {
     return ended();
-  } catch (err) {
-    say(`NOTE: the ended-session ledgers could not be read (${String((err as any)?.message ?? err).split("\n")[0]}) -- no closed row's \`${ANSWER_PREFIX}\` label was classed as gone this tick (#2609).\n`);
+  } catch (error) {
+    say(`NOTE: the ended-session ledgers could not be read (${String((error as any)?.message ?? error).split("\n", 1)[0]}) -- no closed row's \`${ANSWER_PREFIX}\` label was classed as gone this tick (#2609).\n`);
     return null;
   }
 }
@@ -74,7 +76,7 @@ function endedSessionsOrNote(ended: () => Map<string, number>, say: (line: strin
  * @param isGone whether a session has ended
  * @param say where each dropped label is said
  */
-function dropGoneLabels(row: any, isGone: (session: string) => boolean, say: (line: string) => void) {
+function dropGoneLabels(row: any, isGone: SessionEndedTest, say: LineSink) {
   const goneLabels = labelsOf(row).filter((n) => n.startsWith(ANSWER_PREFIX) && isGone(n.slice(ANSWER_PREFIX.length)));
   for (const label of goneLabels) {
     say(`SKIPPED answer-owed for ${label.slice(ANSWER_PREFIX.length)} on closed row #${row.number}: that session has ENDED `
@@ -107,25 +109,26 @@ export function liveWorkspaceLabels(): string[] | null {
  * @param options.dir the directory the ledgers and registries are in, the reviewer state directory by default
  * @param options.read the file reader, `readFileSync` by default
  */
-export function endedSessionLabels({ dir = REVIEWER_STATE_DIR, read = readFileSync }: { dir?: string; read?: typeof readFileSync; } = {}): Map<string, number> {
-  const ended: Map<string, number> = new Map();
-  for (const cycle of evidenceLines(`${dir}/spare-cycles`, read)) noteEnding(ended, cycle.role, Number(cycle.at));
-  for (const ending of evidenceLines(`${dir}/reviewer-endings`, read)) noteEnding(ended, ending.session, Date.parse(ending.at));
-  for (const file of ["spare-instances.json", REVIEWER_REGISTRY_FILE]) forgetRestartedLabels(ended, `${dir}/${file}`, read);
+export function endedSessionLabels({ dir: directory = REVIEWER_STATE_DIR, read = readFileSync }: EndedLedgerOptions = {}): EndedSessions {
+  const ended: EndedSessions = new Map();
+  for (const cycle of evidenceLines(`${directory}/spare-cycles`, read)) noteEnding(ended, cycle.role, Number(cycle.at));
+  for (const ending of evidenceLines(`${directory}/reviewer-endings`, read)) noteEnding(ended, ending.session, Date.parse(ending.at));
+  for (const file of ["spare-instances.json", REVIEWER_REGISTRY_FILE]) forgetRestartedLabels(ended, `${directory}/${file}`, read);
   return ended;
 }
 
-function noteEnding(ended: Map<string, number>, label: unknown, at: number): void {
+function noteEnding(ended: EndedSessions, label: unknown, at: number): void {
   if (typeof label !== "string" || label === "?" || !Number.isFinite(at)) return;
   if (at > (ended.get(label) ?? -Infinity)) ended.set(label, at);
 }
 
-function forgetRestartedLabels(ended: Map<string, number>, path: string, read: typeof readFileSync): void {
+function forgetRestartedLabels(ended: EndedSessions, path: string, read: typeof readFileSync): void {
   const text = evidenceText(path, read);
   const registry = text === "" ? {} : JSON.parse(text);
-  (Object.entries(registry ?? {}) as [string, any][]).forEach(([label, started]) => {
+  const entries = Object.entries(registry ?? {}) as [string, any][];
+  for (const [label, started] of entries) {
     if (Number(started?.spawnedAt) >= (ended.get(label) ?? Infinity)) ended.delete(label);
-  });
+  }
 }
 
 /**
@@ -136,9 +139,9 @@ function forgetRestartedLabels(ended: Map<string, number>, path: string, read: t
 function evidenceText(path: string, read: typeof readFileSync): string {
   try {
     return String(read(path, "utf8"));
-  } catch (err) {
-    if ((err as any)?.code === "ENOENT") return "";
-    throw err;
+  } catch (error) {
+    if ((error as any)?.code === "ENOENT") return "";
+    throw error;
   }
 }
 

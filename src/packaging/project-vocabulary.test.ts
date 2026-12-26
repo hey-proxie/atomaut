@@ -32,27 +32,29 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { blankComments } from "../lib/blank-comments.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { judgePin, type Declaration } from "../lib/pin-ratchet.ts";
 import { TOOL_ROOT } from "./copied-tool-fixture.ts";
+import type { ParseOutcome } from "./project-vocabulary.types.ts";
 import {
   ACCEPTANCE_FIELD, ANSWER_PREFIX, BACKLOG_LABEL, BLOCKED_LABEL, CLAIM_LABEL, CLOSES_FIELD, FLEET_FIELD,
   FLEET_QUESTION, LANES_FILE_PATH, LANE_ANY_LABEL, LANE_PREFIX, NEEDS_CHAIRMAN_LABEL, OUT_OF_RELEASE_LABEL,
   OUT_OF_RELEASE_MILESTONE, READY_LABEL, RESOURCES, ROAD_TO_VERSION_ONE_MILESTONE, SESSION_PREFIX,
-  STARTED_LABEL, WAS_READY_LABEL, parseVocabulary,
+  STARTED_LABEL, DECLINED_FROM_READY_LABEL, parseVocabulary,
 } from "../project/project-vocabulary.ts";
 import { HOME_CHECKOUT, ProjectDeclarationRefusal } from "../project/project-config.ts";
 import { labelsOutOfRelease, saysOutOfRelease } from "../row-file/title-kind-and-label-refusals.ts";
 import { laneReason } from "../row-claim/runner-rule.ts";
 import { resourcePatternsFrom } from "../acceptance-commands/command-classes-and-declarations.ts";
 import { NEEDS_CHAIRMAN } from "../messaging/sources/requests.ts";
-import { trackedTopLevelDirs } from "../specs/region-paths.ts";
+import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
 import {
   IN_PROGRESS_LABEL as SUMMARY_IN_PROGRESS, NEEDS_CHAIRMAN_LABEL as SUMMARY_NEEDS_CHAIRMAN, READY_LABEL as SUMMARY_READY,
 } from "../messaging/sources/summary.ts";
 import { withFieldAt, withoutFieldAt } from "./fixtures/document-edits.ts";
 
 /** #1650: these subtests assert a11ign's shared-resource vocabulary (docs/project-tree-dependency.md, row 1650). The fixture's project.json declares `vocabulary.resources: []`, so the list is empty there, and a11ign's 15 patterns are read from its own declaration. */
-const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false
+const SKIP_FIXTURE = trackedTopLevelDirectories().includes("packages") ? false
   : "the fixture's vocabulary.resources is [], so the 15 a11ign patterns are absent there: these subtests read a11ign's declared vocabulary, which only the a11ign checkout carries";
 
 test("a11ign's vocabulary holds each of the nine labels the row names", () => {
@@ -72,7 +74,7 @@ test("a11ign's vocabulary holds each of the nine labels the row names", () => {
 
 test("a11ign's vocabulary holds today's remaining label, milestone, lane-file and template-field values", () => {
   const pairs: [unknown, string][] = [
-    [WAS_READY_LABEL, "was-ready"],
+    [DECLINED_FROM_READY_LABEL, "was-ready"],
     [BLOCKED_LABEL, "blocked"],
     [LANE_ANY_LABEL, "lane:any"],
     [ROAD_TO_VERSION_ONE_MILESTONE, "Road to version one"],
@@ -104,22 +106,22 @@ const VOCAB_HIT_PATTERN =
   /["'`](ready|backlog|in-progress|started|was-ready|needs:chairman|out-of-release|blocked)["'`]|["'`](lane|session|answer):|Road to version one|Out of release/g;
 
 test("POSITIVE CONTROL: the walk finds a planted literal in a fixture file", () => {
-  const dir = mkdtempSync(join(tmpdir(), "project-vocabulary-walk-"));
+  const directory = mkdtempSync(join(tmpdir(), "project-vocabulary-walk-"));
   try {
-    writeFileSync(join(dir, "planted.mjs"), "export const LABEL = \"needs:chairman\";\n");
-    assert.deepEqual(walkForVocabularyHits(dir, new Set()), { [join(dir, "planted.mjs")]: ["\"needs:chairman\""] });
+    writeFileSync(join(directory, "planted.mjs"), "export const LABEL = \"needs:chairman\";\n");
+    assert.deepEqual(walkForVocabularyHits(directory, new Set()), { [join(directory, "planted.mjs")]: ["\"needs:chairman\""] });
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
 test("POSITIVE CONTROL: a comment MENTIONING a vocabulary word is not a CODE hit", () => {
-  const dir = mkdtempSync(join(tmpdir(), "project-vocabulary-walk-comment-"));
+  const directory = mkdtempSync(join(tmpdir(), "project-vocabulary-walk-comment-"));
   try {
-    writeFileSync(join(dir, "commented.mjs"), "// the \"ready\" label, mentioned, never read\nexport const X = 1;\n");
-    assert.deepEqual(walkForVocabularyHits(dir, new Set()), {});
+    writeFileSync(join(directory, "commented.mjs"), "// the \"ready\" label, mentioned, never read\nexport const X = 1;\n");
+    assert.deepEqual(walkForVocabularyHits(directory, new Set()), {});
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
@@ -171,12 +173,14 @@ const DECLARED_NON_VOCABULARY_HITS: Declaration[] = [
   ...nonVocabulary("ticket-mode/board-view/idle-blocker.ts", ['"started"'], "Linear's state type for work begun, read from the tracker, not a board label"),
   ...nonVocabulary("ticket-mode/board-view/overlap-stack.ts", ['"started"'], "Linear's state type for work begun, as a run it stacks on stands in for a blocker the tracker lists (A11-374), not a board label"),
   ...nonVocabulary("ticket-mode/board-view/waits-on.ts", ['"started"'], "Linear's state type for work begun, on the blocker the overlap stack stands in for (A11-374), not a board label"),
-  ...nonVocabulary("plugins/contracts/tracker.ts", ['"started"'], "the state type the contract's setup creates a state with (HEY-8), the tracker's own word, not a board label"),
+  ...nonVocabulary("plugins/contracts/tracker.types.ts", ['"started"'], "the state type the contract's setup creates a state with (HEY-8), the tracker's own word, not a board label"),
   ...nonVocabulary("ticket-mode/server/new-ticket-requests.ts", ['"backlog"'], "the after value of a new-ticket request that keeps its tickets unqueued (A11-420), not the backlog label"),
   ...nonVocabulary("ticket-mode/queue/run-log.ts", ['"started"'], "the kind of a run's `started` event in its log, not a board label"),
+  ...nonVocabulary("ticket-mode/queue/run-log.types.ts", ['"started"'], "the kind of a run's `started` event in its log, not a board label"),
   ...nonVocabulary("ticket-mode/idle-queue/idle-time.ts", ['"started"'], "the kind of a run's `started` event in its log, not a board label"),
   ...nonVocabulary("ticket-mode/queue/queue-transitions.ts", ['"started"'], "logs a run's `started` event, not a board label"),
   ...nonVocabulary("ticket-mode/board-view/run-timeline.ts", ['"started"'], "rebuilds a run's `started` event, not a board label"),
+  ...nonVocabulary("ticket-mode/run-timeline.types.ts", ['"started"'], "rebuilds a run's `started` event, not a board label"),
   ...nonVocabulary("packaging/row-file/row-file-fixture.ts", ['"backlog"', '"lane:', '"ready"', 'Road to version one'], "the labels and milestone of the rows the row-file tests file, moved out of a test file"),
   ...nonVocabulary("ticket-mode/server/board-fixture.ts", ['"started"'], "a test ticket's state type for work begun, not a board label"),
   ...nonVocabulary("packaging/work-gate/gate-builders-fixture.ts", ['"backlog"', '"in-progress"', '"lane:', '"ready"', '`session:'], "the labels of the rows the work gate's tests feed it, moved out of a test file"),
@@ -191,12 +195,13 @@ const DECLARED_NON_VOCABULARY_HITS: Declaration[] = [
   ...nonVocabulary("claims/claim-labels.ts", ['"backlog"', '"blocked"'], "the import-free leaf's own copy of two vocabulary labels in STATE_LABELS, pinned equal to them (#3942)"),
   ...nonVocabulary("agents/worker-stop-hook.ts", ['"blocked"'], "the declared state of a worker's blocked declaration (`DeclaredState`), not a label the hook writes"),
   ...nonVocabulary("claim-stall/stall-causes-and-claim-readings/claim-reading.ts", ['"blocked"'], "its own `why` enum: a `blockedBy` graph-edge outcome, never the `blocked` label"),
-  ...nonVocabulary("claim-stall/stall-causes-and-claim-readings/claim-types.ts", ['"blocked"'], "its own `why` enum: a `blockedBy` graph-edge outcome, never the `blocked` label"),
-  ...nonVocabulary("claims/claim-stall.ts", ['"blocked"'], "its own `why` enum: a `blockedBy` graph-edge outcome, never the `blocked` label"),
+  ...nonVocabulary("claim-stall/stall-causes-and-claim-readings/claim-types.types.ts", ['"blocked"'], "its own `why` enum: a `blockedBy` graph-edge outcome, never the `blocked` label"),
+  ...nonVocabulary("claims/claim-stall.types.ts", ['"blocked"'], "its own `why` enum: a `blockedBy` graph-edge outcome, never the `blocked` label"),
   ...nonVocabulary("ticket-mode/board-view/pull-status-and-notes/status-and-holds.ts", ['"blocked"'], "a ticket-mode run's own status, not the `blocked` label"),
   ...nonVocabulary("wake/fyi-queue/start-readiness.ts", ['"blocked"'], "an agent's `herdr` status, and `claim-stall.ts`'s `why: \"blocked\"` consumed (`releaseHeadline`)"),
   ...nonVocabulary("wake/exit-and-limits.ts", ['"blocked"'], "an agent's `herdr` status, and `claim-stall.ts`'s `why: \"blocked\"` consumed (`releaseHeadline`)"),
   ...nonVocabulary("sessions/interrupt-session.ts", ['"blocked"'], "an agent's `herdr` status, and the command's outcome of the same name, never the `blocked` label"),
+  ...nonVocabulary("interrupt-session.types.ts", ['"blocked"'], "an agent's `herdr` status, and the command's outcome of the same name, never the `blocked` label"),
   ...nonVocabulary("wake/fyi-delivery-and-limits.ts", ['"blocked"'], "an agent's `herdr` status, and `claim-stall.ts`'s `why: \"blocked\"` consumed (`releaseHeadline`)"),
   ...nonVocabulary("wake/ci-class-and-spares/release-row-comments.ts", ['"blocked"'], "an agent's `herdr` status, and `claim-stall.ts`'s `why: \"blocked\"` consumed (`releaseHeadline`)"),
   ...nonVocabulary("ticket-mode/seat-prompt/delivered-text.ts", ['"answer:'], "prose that starts a string segment with the English word (`REFUSED_CLAIM_IS_AN_ANSWER`)"),
@@ -205,6 +210,7 @@ const DECLARED_NON_VOCABULARY_HITS: Declaration[] = [
   ...nonVocabulary("work-gate/orders.ts", ["`blocked`", '"blocked"'], "the `herdr` status mentioned in a report string, and the field of the waiting breakdown it reads"),
   ...nonVocabulary("work-gate/orders.ts", ['"ready"'], "GitHub's own `gh pr ready` CLI verb, not the row `ready` label"),
   ...nonVocabulary("ticket-port/port.ts", ['"backlog"', '"ready"', '"in-progress"', '"out-of-release"', "`lane:"], "the port's own state and flag names (ADR 0046 decision 1), not this project's labels"),
+  ...nonVocabulary("ticket-port/port.types.ts", ['"backlog"', '"ready"', '"in-progress"', '"out-of-release"', "`lane:"], "the port's own state and flag names (ADR 0046 decision 1), not this project's labels"),
   ...nonVocabulary("decision-run/classes/unclaimed-blocker-cleared.ts", ['"backlog"', '"ready"', "`ready`"], "the port's own state names (ADR 0046 decision 1) in a class's StateChange, and the word the run's excerpt uses for it"),
   ...nonVocabulary("plugins/fakes/code-host-rows-port.ts", ['"backlog"', '"ready"', '"in-progress"', '"out-of-release"', '"answer:', "`answer:", '"lane:', "`lane:"], "the port's own state and flag names (ADR 0046 decision 1), as the labels of the fake's rows"),
   ...nonVocabulary("decision-run/classes/row-off-board.ts", ['"backlog"', '"ready"', '"lane:', "`backlog`", "`ready`"], "the port's own state and flag names as the class's answers and actions, and the prose that names them to a run"),
@@ -231,7 +237,7 @@ const DECLARED_PLUGIN_HITS: Declaration[] = [
 
 test("A11-160: the plugin's rows carry no vocabulary literal in code that no declaration covers, and the declared ones are really there", () => {
   const current = vocabularyEntries(join(TOOL_ROOT, "plugins", "github", "rows"));
-  assert.deepEqual(current, DECLARED_PLUGIN_HITS.map(({ name }) => name).sort(), "the plugin's rows hold a vocabulary literal no declaration names, or a declared one is gone");
+  assert.deepEqual(current, DECLARED_PLUGIN_HITS.map(({ name }) => name).toSorted(compareCodeUnits), "the plugin's rows hold a vocabulary literal no declaration names, or a declared one is gone");
 });
 
 test("the messaging sources' label literals equal the vocabulary's", () => {
@@ -248,29 +254,30 @@ test("the messaging sources' label literals equal the vocabulary's", () => {
  */
 const WALK_SKIPS = new Set(["project-vocabulary.ts", "prefix-pins.ts"]);
 
-/** Every distinct (file, literal) the walk of `srcDir` finds, named relative to it. */
+/** Every distinct (file, literal) the walk of `sourceDirectory` finds, named relative to it. */
 /** The folders the layout refactor made from loose files of src: a file in one was a top-level file, so its entries keep the name it had. */
-const MOVED_FOLDERS = ["board", "pulls", "suite-slots", "test-host", "worktree", "ci", "gh", "project", "accounts", "agents", "outside", "trunk", "routes", "decisions", "failures", "holds", "sessions", "specs", "events", "host", "ticks", "readings", "checkout", "queue", "ownership", "prune-worktrees", "flags"];
-const asItWas = (rel: string): string => {
-  const [first, ...rest] = rel.split("/");
-  return MOVED_FOLDERS.includes(first) && rest.length > 0 ? rest.join("/") : rel;
+const MOVED_FOLDERS = new Set(["board", "pulls", "suite-slots", "test-host", "worktree", "ci", "gh", "project", "accounts", "agents", "outside", "trunk", "routes", "decisions", "failures", "holds", "sessions", "specs", "events", "host", "ticks", "readings", "checkout", "queue", "ownership", "prune-worktrees", "flags"]);
+const asItWas = (relativePath: string): string => {
+  const [first, ...rest] = relativePath.split("/");
+  return MOVED_FOLDERS.has(first) && rest.length > 0 ? rest.join("/") : relativePath;
 };
-function vocabularyEntries(srcDir: string): string[] {
-  const found = walkForVocabularyHits(srcDir, WALK_SKIPS);
-  return Object.entries(found).flatMap(([path, hits]) => [...new Set(hits)].map((hit) => hitName(asItWas(relative(srcDir, path)), hit))).sort();
+function vocabularyEntries(sourceDirectory: string): string[] {
+  const found = walkForVocabularyHits(sourceDirectory, WALK_SKIPS);
+  return Object.entries(found).flatMap(([path, hits]) => [...new Set(hits)].map((hit) => hitName(asItWas(relative(sourceDirectory, path)), hit))).toSorted(compareCodeUnits);
 }
 
-/** Walk `dir` for `.mjs` files (never `.test.`), absolute path -> its hits; `exclude`d filenames are skipped whole. */
-function walkForVocabularyHits(dir: string, exclude: Set<string>): Record<string, string[]> {
+/** Walk `directory` for `.mjs` files (never `.test.`), absolute path -> its hits; `exclude`d filenames are skipped whole. */
+function walkForVocabularyHits(directory: string, exclude: Set<string>): Record<string, string[]> {
   const found: Record<string, string[]> = {};
   const walk = (at: string): void => {
-    for (const entry of readdirSync(at, { withFileTypes: true })) {
+    const entries = readdirSync(at, { withFileTypes: true });
+    for (const entry of entries) {
       const path = join(at, entry.name);
       if (!entry.isDirectory() && isVocabularyFile(entry.name) && !exclude.has(entry.name)) Object.assign(found, vocabularyHitsOf(path));
       else if (entry.isDirectory() && entry.name !== "node_modules") walk(path);
     }
   };
-  walk(dir);
+  walk(directory);
   return found;
 }
 
@@ -289,7 +296,7 @@ function vocabularyHitsOf(path: string): Record<string, string[]> {
  * @param text the source of one file, as read
  */
 function vocabularyHitsIn(text: string): string[] {
-  return [...blankComments(text).matchAll(VOCAB_HIT_PATTERN)].map((m) => m[0]);
+  return blankComments(text).matchAll(VOCAB_HIT_PATTERN).map((m) => m[0]).toArray();
 }
 
 test("#2619 ACCEPTANCE, MUTATION TARGET: a walk of the tool's src finds no vocabulary literal in "
@@ -373,7 +380,7 @@ const VALID_VOCABULARY = {
     lanesFile: "docs/lane-ownership.json",
     templateFields: { acceptance: "Acceptance", closes: "Closes", fleet: "Fleet" },
     fleetQuestion: "Does the acceptance need the fleet or the lab",
-    resources: [{ pattern: "\\bfleet:", reason: "reaches the fleet", named: false }],
+    resources: [{ pattern: String.raw`\bfleet:`, reason: "reaches the fleet", named: false }],
   },
 };
 
@@ -401,7 +408,7 @@ function refusalOf(parsed: unknown): ProjectDeclarationRefusal {
   return outcome.error as ProjectDeclarationRefusal;
 }
 
-function parseOutcomeOf(parsed: unknown): { threw: boolean, error?: unknown } {
+function parseOutcomeOf(parsed: unknown): ParseOutcome {
   try {
     parseVocabulary(parsed);
     return { threw: false };
@@ -460,7 +467,7 @@ test("a refusal for one field is not a refusal for another (each mutation fires 
     withoutField("vocabulary.labels.blocked"),
     withoutField("vocabulary.prefixes.answer"),
     withoutField("vocabulary.fleetQuestion"),
-  ].map((doc) => (refusalOf(doc) as any).field);
+  ].map((document) => (refusalOf(document) as any).field);
   assert.deepEqual(fields, ["vocabulary.labels.blocked", "vocabulary.prefixes.answer", "vocabulary.fleetQuestion"]);
   assert.equal(new Set(fields).size, fields.length);
 });

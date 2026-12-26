@@ -6,6 +6,14 @@ import { strandedWork, formatStranded, trackedChanges, cliWorktreeGit } from "..
 import { fakeRunner } from "../../prune-worktrees/git-run-fixture.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { withRemoved, buildStrandedFixture, repositoryAt } from "./prune-worktrees-fixture.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+
+/**
+ * The order the plain `.sort()` gave branch names, where a missing branch sorted as "null".
+ * @param left the first branch name, or null
+ * @param right the second branch name, or null
+ */
+const byBranchText = (left: string | null, right: string | null) => compareCodeUnits(String(left), String(right));
 
 afterEach(() => forgetActivation());
 
@@ -15,7 +23,7 @@ test("#933: the report names worktrees with MODIFIED TRACKED files and no others
     const { examined, stranded } = strandedWork(root, { git: repositoryAt(root).git });
     assert.equal(examined, 3,
       `expected the three linked worktrees and NOT the primary, examined ${examined}`);
-    const named = stranded.map((w) => w.branch).sort();
+    const named = stranded.map((w) => w.branch).toSorted(byBranchText);
     assert.deepEqual(named, ["agent/live", "dispatcher/retired"],
       "the untracked-only worktree must NOT appear — it is the 31-of-58 noise this report exists to drop");
   });
@@ -24,7 +32,7 @@ test("#933: the report names worktrees with MODIFIED TRACKED files and no others
 test("#933 MUTATION TARGET: dropping the tracked-file filter floods the noise back in", () => {
   const root = buildStrandedFixture();
   withRemoved([root], () => {
-    const tracked = strandedWork(root, { git: repositoryAt(root).git }).stranded.map((w) => w.branch).sort();
+    const tracked = strandedWork(root, { git: repositoryAt(root).git }).stranded.map((w) => w.branch).toSorted(byBranchText);
     const anyUncommitted = ["agent/live", "agent/noise", "dispatcher/retired"];
     assert.deepEqual(tracked, ["agent/live", "dispatcher/retired"]);
     assert.notDeepEqual(tracked, anyUncommitted,
@@ -99,7 +107,7 @@ test("#933: a worktree that CANNOT BE READ is counted and named, never dropped a
     const listsGone = { ...git, worktrees: () => [...git.worktrees(), { path: broken, branch: null, detached: true }] };
     const read = strandedWork(root, { git: listsGone });
     assert.deepEqual(read.unreadable, [broken], "named, so somebody can go and look at it");
-    assert.ok(!read.stranded.some((w) => w.path === broken), "and not counted among the stranded");
+    assert.ok(read.stranded.every((w) => w.path !== broken), "and not counted among the stranded");
     assert.match(formatStranded(read), /COULD NOT BE READ/,
       "and the head line says so, because 'M carry changes' out of N is false if one of the N was skipped");
   });
@@ -111,7 +119,8 @@ test("#1058: a merge status nobody could read is NOT rendered as 'not an ancesto
     repositoryAt(root).fail("branchMergeStatus");
     const read = strandedWork(root, { git: repositoryAt(root).git });
     assert.ok(read.stranded.length > 0, "this must not pass by having found nothing to report on");
-    for (const worktree of read.stranded.filter((x) => x.branch !== null)) {
+    const onBranch = read.stranded.filter((x) => x.branch !== null);
+    for (const worktree of onBranch) {
       assert.equal(worktree.onMain, "unknown",
         "an unreadable merge status is `unknown`, never `false` — `=== \"merged\"` is the collapse");
     }

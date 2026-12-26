@@ -16,12 +16,11 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { measureRepository } from "./dora.ts";
 import { isShipped } from "../trunk/release-behind-main.ts";
-
-type Any = any;
-
+import type { UntypedFixture } from "./index.types.ts";
+import type { PullRequestFacts } from "./dora-releasable-agrees-with-shipped.types.ts";
 const NOW = Date.parse("2026-10-10T12:00:00Z");
 const MERGED = "2026-10-09T03:27:00Z";
-const REPOSITORY = { repo: "acme/widgets", release: { kind: "tag" }, releasablePaths: ["src/"] } as Any;
+const REPOSITORY = { repo: "acme/widgets", release: { kind: "tag" }, releasablePaths: ["src/"] } as UntypedFixture;
 
 /**
  * How many releasable changes the DORA reading counted for ONE merged pull request, a repository with no release yet.
@@ -29,14 +28,14 @@ const REPOSITORY = { repo: "acme/widgets", release: { kind: "tag" }, releasableP
  * @param pr.paths the files it changed, or null when the list is unknown
  * @param pr.body the pull request body, where a `no-release:` reason may stand
  */
-function countedFor(pr: { paths: string[] | null, body?: string | null }): number {
+function countedFor(pr: PullRequestFacts): number {
   const readers = {
     releases: () => [],
     mergedPrs: () => [{ number: 13, mergedAt: MERGED, mergeCommit: "a".repeat(40), ...pr }],
     regressions: () => [],
     range: () => ({ status: "ahead", commits: [] }),
-  } as Any;
-  const reading = measureRepository(REPOSITORY, readers, { now: NOW }) as Any;
+  } as UntypedFixture;
+  const reading = measureRepository(REPOSITORY, readers, { now: NOW }) as UntypedFixture;
   return JSON.stringify(reading).includes("\"changes\":1") ? 1 : 0;
 }
 
@@ -48,7 +47,7 @@ function countedFor(pr: { paths: string[] | null, body?: string | null }): numbe
 function filesUnder(directory: string, prefix: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory()
     ? filesUnder(join(directory, entry.name), `${prefix}${entry.name}/`)
-    : [`${prefix}${entry.name}`]));
+    : `${prefix}${entry.name}`));
 }
 const tracked = filesUnder(join(import.meta.dirname, ".."), "src/");
 
@@ -57,7 +56,7 @@ test("the DORA reading and `isShipped` agree on every tracked file under src/", 
   const accepted = tracked.filter((path) => isShipped(path, ["src/"]));
   assert.ok(rejected.some((path) => /\.test\.ts$/.test(path)), "positive control: a test file is in the tree and rejected");
   assert.ok(accepted.some((path) => /^src\/[^/]+\.ts$/.test(path) && !/\.test\./.test(path)), "positive control: a non-test src/*.ts is accepted");
-  const disagreeing = tracked.filter((path) => (countedFor({ paths: [path] }) === 1) !== isShipped(path, ["src/"]));
+  const disagreeing = tracked.filter((path) => { const isCounted = countedFor({ paths: [path] }) === 1; return isCounted !== isShipped(path, ["src/"]); });
   assert.deepEqual(disagreeing, []);
 });
 

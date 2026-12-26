@@ -16,7 +16,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { holdDecision } from "../pulls/pr-hold.ts";
 import { armVerdict, disarmVerdict, REARM_LABEL } from "../pulls/pr-hold-state.ts";
-import { holdOverFake, type HoldPull, type HoldRepoSpec } from "../plugins/fakes/pr-hold-cli.test.support.ts";
+import { holdOverFake, type HoldPull, type HoldRepositorySpec } from "../plugins/fakes/pr-hold-cli.test.support.ts";
 import { PR_HOLD_CLI, DISPLACED_NOT_HELD_EXIT, PR } from "./pr-hold.test.support.ts";
 
 test("an unheld PR is taken, and says it was unheld", () => {
@@ -144,9 +144,9 @@ test("CONTROL: the ordinary readings are untouched -- null is disarmed, non-null
 
 test("#822's two writes are verified the SAME WAY -- the source proves the marker is read back, not "
   + "trusted to `gh pr edit`'s exit code", () => {
-  const src = readFileSync(
+  const source = readFileSync(
     fileURLToPath(new URL("../pulls/pr-hold.ts", import.meta.url)), "utf8");
-  const marker = src.slice(src.indexOf("function markForRearm"));
+  const marker = source.slice(source.indexOf("function markForRearm"));
   const body = marker.slice(0, marker.indexOf("\n}"));
   assert.match(body, /prLabels\(pr\.number, pr\.repo\)/,
     "it must ASK the PR what it now carries -- an exit code says the request was accepted");
@@ -154,9 +154,9 @@ test("#822's two writes are verified the SAME WAY -- the source proves the marke
   assert.doesNotMatch(body, /return true;\s*$/,
     "no path may report success without the read");
 
-  assert.match(src, /!markForRearm\(pr\)/,
+  assert.match(source, /!markForRearm\(pr\)/,
     "and takeHold must ACT on the answer: an unverified marker is a re-arm that silently will not happen");
-  const bodyOf = (name: string) => src.slice(src.indexOf(`function ${name}(`)).split("\n}")[0]!;
+  const bodyOf = (name: string) => source.slice(source.indexOf(`function ${name}(`)).split("\n}", 1)[0]!;
   assert.match(bodyOf("takeHold"), /disarmUnderHold\(/, "takeHold must reach the disarm that says it");
   assert.match(bodyOf("disarmUnderHold"), /could not mark it/,
     "the refusal must say what will happen next -- `pr:release` leaving the PR unarmed is the "
@@ -173,7 +173,7 @@ const LABEL_WRITE = `editHeldPullLabel #${PR}`;
 const labelWrites = (asked: string[]) => asked.flatMap((call) => /^editHeldPullLabel (add|remove) (\S+)/.exec(call)?.slice(1).join(" ") ?? []);
 
 /** Runs `pr-hold.ts` for PR 9001 over the fake code host holding `pull` (and what else `repository` says), with `argv` after the number. */
-async function holdOver(pull: HoldPull, repository: HoldRepoSpec, ...argv: string[]) {
+async function holdOver(pull: HoldPull, repository: HoldRepositorySpec, ...argv: string[]) {
   const run = await holdOverFake(PROJECT, { home: FIRST, repos: { [FIRST]: { ...repository, pulls: { [PR]: pull } } } }, PR, ...argv);
   const held = run.repos[FIRST];
   return { ...run, labels: held.pulls[PR].labels, comments: held.pulls[PR].comments, repoLabels: held.repoLabels };
@@ -227,7 +227,7 @@ test("#2996: a take records WHY as a marker comment, `--until` as a readable `Wa
 });
 
 test("#1481: the header documents exit 3, DISPLACED_NOT_HELD", () => {
-  const header = readFileSync(PR_HOLD_CLI, "utf8").split("import ")[0];
+  const header = readFileSync(PR_HOLD_CLI, "utf8").split("import ", 1)[0];
   assert.match(header, /^ \*\s+3\s+DISPLACED_NOT_HELD -- a --steal REMOVED another session's hold/m);
 });
 

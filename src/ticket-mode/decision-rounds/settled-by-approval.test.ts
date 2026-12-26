@@ -15,6 +15,7 @@ import { wokenPassFinished } from "../pool-settle/pool-settled-fixture.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { logEvent, logOf } from "../queue/run-log.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
+import type { AskedRun, Run } from "./settled-by-approval.types.ts";
 
 const KEY = "NBF-1";
 const DESCRIPTION = "## Why\n\nScore it.";
@@ -24,7 +25,6 @@ const LINE = `Decisions round ended without a worker: the reviewer read the deci
 const verdictBody = (word: string): string => `**Review of #1 at \`${HEAD}\`, by reviewer-1: ${word} (CI run 41)**\n\nReasons.\n`;
 const NEEDS_DECISION = { state: "COMMENTED", body: verdictBody("needs a decision") };
 
-type Run = Awaited<ReturnType<typeof standoffRun>>;
 
 /** A run whose decision the restarted review has read and approved, its round still queued, continuing a run that ended as `ended` says. */
 async function approvedRun(ended?: string): Promise<Awaited<ReturnType<typeof askedRun>>> {
@@ -39,13 +39,14 @@ async function approvedRun(ended?: string): Promise<Awaited<ReturnType<typeof as
 async function addDecision(run: Awaited<ReturnType<typeof askedRun>>, description = DECIDED): Promise<void> {
   const { tracker } = run;
   await tracker.updateTicketText?.(KEY, { description });
-  const updatedAt = (await tracker.texts?.([KEY]))?.get(KEY)?.updatedAt;
+  const texts = await tracker.texts?.([KEY]);
+  const updatedAt = texts?.get(KEY)?.updatedAt;
   run.fixture.store.set(decisionLanded(run.fixture.store.get(), { key: KEY, description, updatedAt }, clock.ms));
   clock.ms += MINUTE;
 }
 
 /** A finished run, ended `reviewed` unless `ended` says otherwise, whose pull request the reviewer asks a decision on, on a board with no free slot, so a queued round waits. */
-async function askedRun(ended = "reviewed"): Promise<Run & { tracker: ReturnType<typeof trackerWith> }> {
+async function askedRun(ended = "reviewed"): Promise<AskedRun> {
   const tracker = trackerWith(DESCRIPTION);
   const run = await standoffRun({ first: NEEDS_DECISION, login: APP_LOGIN, descriptions: { [KEY]: DESCRIPTION }, tracker });
   const queue = logEvent(run.fixture.store.get(), KEY, { at: clock.ms, body: { kind: "finished", outcome: ended } });
@@ -159,8 +160,8 @@ test("HEY-325: a reviewer that stands in for a lost one is judged by the decisio
   const run = await askedRun();
   await restartReview(run);
   await addDecision(run);
-  const ctx = newPoolContext(run.fixture.store, run.fixture.deps({ codeHost: run.host, reviewer: run.reviewer }));
-  await restartLostRereview(ctx, run.url);
+  const context = newPoolContext(run.fixture.store, run.fixture.deps({ codeHost: run.host, reviewer: run.reviewer }));
+  await restartLostRereview(context, run.url);
   clock.ms += MINUTE;
   const restarted = { ...run, pool: run.fixture.restart({ codeHost: run.host, reviewer: run.reviewer }) };
   await approves(restarted);
@@ -205,12 +206,24 @@ test("HEY-325: a round stays while a person's feedback on the pull request is un
   assertRoundStays(run);
 });
 
+/** Waits for `pending`, whose failure the test reads from the board's log rather than from here. */
+async function ignoringFailure(pending: Promise<unknown>): Promise<void> {
+  try {
+    await pending;
+  } catch {
+    return;
+  }
+}
+
 for (const broken of ["tracker", "host"] as const) {
   test(`HEY-325: a ${broken} that cannot be read leaves the round, and says so`, async () => {
     const run = await approvedRun();
     if (broken === "tracker") run.tracker.texts = () => Promise.reject(new Error("tracker down"));
     else run.host.readReviewState = () => Promise.reject(new Error("host down"));
-    const lines = await boardLogOf(async () => { await run.pool.watchFeedback().catch(() => {}); await settled(); });
+    const lines = await boardLogOf(async () => {
+      await ignoringFailure(run.pool.watchFeedback());
+      await settled();
+    });
     assert.equal(run.entry().phase, "queued");
     assert.match(lines.join("\n"), new RegExp(`${broken} down.*its queued round stays`));
   });

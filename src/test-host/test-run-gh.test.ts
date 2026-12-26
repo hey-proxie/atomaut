@@ -13,36 +13,36 @@ import { withGuard, recordingGh, SYSTEM_PATH } from "./test-run-gh.test.support.
 
 test("the four token variables are absent from an environment that had them, and the guard names its directory", () => {
   const tokens = Object.fromEntries(GH_CREDENTIAL_ENV.map((name) => [name, "secret"]));
-  withGuard(recordingGh().dir, tokens, (env, guard) => {
-    for (const name of GH_CREDENTIAL_ENV) assert.equal(env[name], undefined, name);
-    assert.equal(env[TEST_GH_GUARD_ENV], guard.dir);
-    assert.equal(env.GH_CONFIG_DIR, undefined);
-    assert.equal(env.PATH?.split(delimiter)[0], guard.dir);
+  withGuard(recordingGh().directory, tokens, (environment, guard) => {
+    for (const name of GH_CREDENTIAL_ENV) assert.equal(environment[name], undefined, name);
+    assert.equal(environment[TEST_GH_GUARD_ENV], guard.directory);
+    assert.equal(environment.GH_CONFIG_DIR, undefined);
+    assert.equal(environment.PATH?.split(delimiter)[0], guard.directory);
   });
 });
 
 test("laying twice, the globalSetup and then the setup file in the same environment, leaves one shim directory on PATH", () => {
-  withGuard(recordingGh().dir, {}, (env, guard) => {
-    const again: NodeJS.ProcessEnv = { ...env, GH_TOKEN: "secret" };
+  withGuard(recordingGh().directory, {}, (environment, guard) => {
+    const again: NodeJS.ProcessEnv = { ...environment, GH_TOKEN: "secret" };
     assert.equal(hasRunGh(again), true);
     preloadRunGh(again);
-    assert.equal(again.PATH, env.PATH);
-    assert.equal(again[TEST_GH_GUARD_ENV], guard.dir);
+    assert.equal(again.PATH, environment.PATH);
+    assert.equal(again[TEST_GH_GUARD_ENV], guard.directory);
     assert.equal(again.GH_TOKEN, undefined);
     assert.equal(again.PATH?.split(delimiter).filter((entry) => existsSync(join(entry, "ledger"))).length, 1);
   });
 });
 
 test("an environment whose guard is not first on PATH is not guarded", () => {
-  withGuard(recordingGh().dir, {}, (env, guard) => {
-    assert.equal(hasRunGh({ ...env, PATH: `${SYSTEM_PATH}${delimiter}${guard.dir}` }), false);
-    assert.equal(hasRunGh({ PATH: env.PATH }), false);
+  withGuard(recordingGh().directory, {}, (environment, guard) => {
+    assert.equal(hasRunGh({ ...environment, PATH: `${SYSTEM_PATH}${delimiter}${guard.directory}` }), false);
+    assert.equal(hasRunGh({ PATH: environment.PATH }), false);
   });
 });
 
 test("an environment whose guard is gone is not guarded", () => {
   const stale: NodeJS.ProcessEnv = {};
-  withGuard(recordingGh().dir, {}, (env) => Object.assign(stale, env));
+  withGuard(recordingGh().directory, {}, (environment) => Object.assign(stale, environment));
   assert.equal(hasRunGh(stale), false);
 });
 

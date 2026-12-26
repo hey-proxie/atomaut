@@ -7,9 +7,10 @@ import assert from "node:assert/strict";
 import * as retro_0 from "./org-retro.ts";
 import { readRepository } from "./readings/dora.ts";
 import { parseProjectDeclaration } from "./project/project-config.ts";
-import { tmpDir } from "./lib/tmp-fixture.ts";
+import { temporaryDirectory } from "./lib/temporary-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
+import type { DoraAsk } from "./org-retro-dora-resumes.types.ts";
 
 const FIRST = "a11ign/first";
 const HUNG = "a11ign/hung";
@@ -23,7 +24,7 @@ const declaration = parseProjectDeclaration(JSON.stringify({
   schema: 1,
   tracker: [{ key: "", repo: FIRST, board: { owner: "a11ign", number: 1 } }],
   code: [{ key: "", repo: FIRST }],
-  dora: [FIRST, HUNG, THIRD, LAST].map((repo) => ({ repo, release: { kind: "tag" }, releasablePaths: ["src/"] })),
+  dora: [FIRST, HUNG, THIRD, LAST].map((repository) => ({ repo: repository, release: { kind: "tag" }, releasablePaths: ["src/"] })),
 }));
 const REPOSITORIES = declaration.dora;
 
@@ -32,9 +33,9 @@ const REFUSAL = "HTTP 502: Bad Gateway";
 
 beforeEach(() => {
   const host = createFakeCodeHost();
-  for (const repo of [FIRST, HUNG, THIRD, LAST]) {
-    host.rowsWorld.reports.dora.releases.set(repo, []);
-    host.rowsWorld.reports.dora.issuesEnabled.set(repo, false);
+  for (const repository of [FIRST, HUNG, THIRD, LAST]) {
+    host.rowsWorld.reports.dora.releases.set(repository, []);
+    host.rowsWorld.reports.dora.issuesEnabled.set(repository, false);
   }
   host.rowsWorld.reports.dora.unreadable.set(HUNG, new Error(REFUSAL));
   substituteCodeHost(host);
@@ -48,18 +49,18 @@ const FAKE_COST_MS = 1_000;
 
 const inputsOfAnEmptyOrg = (where: any) => ({ merged: [], mergedRepositories: [], openPrs: [], journal: "", ledger: "", turns: [], handFixes: null, dora: where.readDoraReport(where.now) });
 
-function tickWith(stateDir: string, now: number, seams: ReturnType<typeof counting>) {
+function tickWith(stateDirectory: string, now: number, seams: ReturnType<typeof counting>) {
   const said: string[] = [];
   const restReads: number[] = [];
   const orders = retro_0.retrospectiveTick({
-    now, stateDir, log: (line) => said.push(line), readLedger: () => "", readUntiered: () => null,
+    now, stateDir: stateDirectory, log: (line) => { said.push(line); }, readLedger: () => "", readUntiered: () => null,
     read: (where) => retro_0.readWhenDoraIsRead(where, { dora: seams.dora, readRest: ((w: any) => { restReads.push(now); return inputsOfAnEmptyOrg(w); }) as any }),
   });
   return { orders, said, restReads };
 }
 
 function counting() {
-  const asked: { repo: string, now: number }[] = [];
+  const asked: DoraAsk[] = [];
   let fakeNow = 0;
   const readOne = ((input: any) => {
     asked.push({ repo: input.repository.repo, now: input.now });
@@ -68,23 +69,23 @@ function counting() {
   }) as typeof readRepository;
   return { asked, dora: { repositories: REPOSITORIES, readOne, budgetMs: 2_500, clock: () => fakeNow } };
 }
-const cacheOf = (dir: string) => JSON.parse(readFileSync(join(dir, retro_0.DORA_CACHE_FILE), "utf8"));
-const tmp = () => tmpDir("dora-resumes-");
+const cacheOf = (directory: string) => JSON.parse(readFileSync(join(directory, retro_0.DORA_CACHE_FILE), "utf8"));
+const temporary = () => temporaryDirectory("dora-resumes-");
 
 test("THE CONTROL: a repository whose reads are refused ends its own reading, the others are kept, nothing is offered; the next call resumes and offers with it unknown", () => {
   assert.ok(REPOSITORIES.length >= 3, `the population is derived from the declaration and must be at least three, got ${REPOSITORIES.length}`);
-  const dir = tmp();
+  const directory = temporary();
   const seams = counting();
 
-  const first = tickWith(dir, NOW, seams);
+  const first = tickWith(directory, NOW, seams);
   assert.deepEqual(first.orders, [], "three of four repositories read: there is no partial retrospective");
   assert.equal(first.restReads.length, 0, "the other reads (merged lists, journal, transcripts) are not made on a tick that cannot offer");
   assert.match(first.said.join(""), /3 of 4 repositories \(3 read this tick/);
-  assert.deepEqual(Object.keys(cacheOf(dir).readings), [FIRST, HUNG, THIRD], "each repository's reading is in the cache, the refused one among them");
-  assert.equal(cacheOf(dir).readings[HUNG].status, "unknown");
-  assert.equal(cacheOf(dir).readings[HUNG].reason, "its releases could not be read", "the unknown says which read was refused");
+  assert.deepEqual(Object.keys(cacheOf(directory).readings), [FIRST, HUNG, THIRD], "each repository's reading is in the cache, the refused one among them");
+  assert.equal(cacheOf(directory).readings[HUNG].status, "unknown");
+  assert.equal(cacheOf(directory).readings[HUNG].reason, "its releases could not be read", "the unknown says which read was refused");
 
-  const second = tickWith(dir, LATER, seams);
+  const second = tickWith(directory, LATER, seams);
   assert.deepEqual(seams.asked.map((a) => a.repo), [FIRST, HUNG, THIRD, LAST], "the second call read only the unread repository");
   assert.equal(second.orders.length, 1, "every declared repository is read: the retrospective is offered");
   assert.match(second.orders[0].prompt, /a11ign\/hung/);
@@ -93,18 +94,18 @@ test("THE CONTROL: a repository whose reads are refused ends its own reading, th
 });
 
 test("every repository is read at the SAME `now`, the first read's, so a report built over several ticks measures one window", () => {
-  const dir = tmp();
+  const directory = temporary();
   const seams = counting();
-  tickWith(dir, NOW, seams);
-  tickWith(dir, LATER, seams);
+  tickWith(directory, NOW, seams);
+  tickWith(directory, LATER, seams);
   assert.deepEqual([...new Set(seams.asked.map((a) => a.now))], [NOW]);
 });
 
 test("at least one repository is read per call whatever the budget, so a budget below one read still finishes the day", () => {
-  const dir = tmp();
+  const directory = temporary();
   const seams = counting();
   seams.dora.budgetMs = 0;
-  const reads = REPOSITORIES.map(() => retro_0.resumableDora({ stateDir: dir, now: NOW, ...seams.dora }));
+  const reads = REPOSITORIES.map(() => retro_0.resumableDora({ stateDir: directory, now: NOW, ...seams.dora }));
   assert.deepEqual(reads.map((r) => (r.complete ? "complete" : r.readThisTick)), [1, 1, 1, "complete"]);
 });
 
@@ -113,20 +114,20 @@ test("a cache from the old shape, `{ date, report }`, or one that is not JSON, i
 });
 
 function assertReadAsMiss(content: string): void {
-  const dir = tmp();
-  writeFileSync(join(dir, retro_0.DORA_CACHE_FILE), content);
+  const directory = temporary();
+  writeFileSync(join(directory, retro_0.DORA_CACHE_FILE), content);
   const seams = counting();
-  const progress = retro_0.resumableDora({ stateDir: dir, now: NOW, ...seams.dora });
+  const progress = retro_0.resumableDora({ stateDir: directory, now: NOW, ...seams.dora });
   assert.equal(progress.complete, false);
   assert.deepEqual(seams.asked.map((a) => a.repo), [FIRST, HUNG, THIRD], `${content.slice(0, 30)} was read as a miss: the read started at the first repository`);
 }
 
 test("yesterday's readings are not today's: a new UTC date reads from the start", () => {
-  const dir = tmp();
+  const directory = temporary();
   const seams = counting();
-  retro_0.resumableDora({ stateDir: dir, now: NOW, ...seams.dora });
+  retro_0.resumableDora({ stateDir: directory, now: NOW, ...seams.dora });
   const before = seams.asked.length;
-  retro_0.resumableDora({ stateDir: dir, now: NEXT_DATE, ...seams.dora });
+  retro_0.resumableDora({ stateDir: directory, now: NEXT_DATE, ...seams.dora });
   assert.deepEqual(seams.asked.slice(before).map((a) => a.repo), [FIRST, HUNG, THIRD]);
 });
 
@@ -136,12 +137,12 @@ test("a repository that reads fine is read, not unknown (the fake world is healt
 });
 
 test("a tick KILLED mid-read keeps the repositories it finished: the throw stands for the process dying at `TimeoutStartSec`", () => {
-  const dir = tmp();
+  const directory = temporary();
   const seams = counting();
   const readOne = seams.dora.readOne;
   const dying = ((input: any) => { if (input.repository.repo === THIRD) throw new Error("killed"); return readOne(input); }) as typeof readRepository;
-  assert.throws(() => retro_0.resumableDora({ stateDir: dir, now: NOW, ...seams.dora, readOne: dying }), /killed/);
-  assert.deepEqual(Object.keys(cacheOf(dir).readings), [FIRST, HUNG], "the two finished before the kill are on disk");
-  retro_0.resumableDora({ stateDir: dir, now: LATER, ...seams.dora });
+  assert.throws(() => retro_0.resumableDora({ stateDir: directory, now: NOW, ...seams.dora, readOne: dying }), /killed/);
+  assert.deepEqual(Object.keys(cacheOf(directory).readings), [FIRST, HUNG], "the two finished before the kill are on disk");
+  retro_0.resumableDora({ stateDir: directory, now: LATER, ...seams.dora });
   assert.deepEqual(seams.asked.map((a) => a.repo), [FIRST, HUNG, THIRD, LAST], "the next call did not re-read the first two: it resumed at the repository that was being read");
 });

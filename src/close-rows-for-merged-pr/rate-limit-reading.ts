@@ -1,6 +1,7 @@
 import { attempt } from "../lib/attempt.ts";
 import { rows } from "../plugins/rows.ts";
 import { gh } from "./code-host-call.ts";
+import type { RateLimitHeaders } from "./rate-limit-reading.types.ts";
 
 /**
  * A MINIMAL real GraphQL call, made only to read the headers a real call carries. `rateLimit { cost }` is
@@ -10,7 +11,7 @@ import { gh } from "./code-host-call.ts";
  */
 export function logRateLimit(label: string) {
   const printed = attempt(() => console.log(rateLimitLine(label, rows().rateLimitDumpOf({ run: gh }))));
-  if (!printed.ok) console.error(`RATE-LIMIT ${label}: could not read -- ${printed.error instanceof Error ? printed.error.message : printed.error}`);
+  if (!printed.ok) console.error(`RATE-LIMIT ${label}: could not read -- ${Error.isError(printed.error) ? printed.error.message : printed.error}`);
 }
 
 /**
@@ -22,6 +23,7 @@ export function logRateLimit(label: string) {
  * @returns the one line to print
  */
 export function rateLimitLine(label: string, httpDump: string): string {
+  // eslint-disable-next-line unicorn/prefer-default-parameters -- an absent header is read as null, not undefined, so a destructuring default would never apply
   const { used, reset } = rateLimitHeaders(httpDump);
   if (used === null) {
     return `RATE-LIMIT ${label}: COULD NOT READ -- no X-Ratelimit-Used header in the response.`;
@@ -34,8 +36,8 @@ export function rateLimitLine(label: string, httpDump: string): string {
  * @param httpDump a `gh api ... --include` dump: headers and body, blank-line separated
  * @returns the two header values, each `null` when the header is absent
  */
-export function rateLimitHeaders(httpDump: string): { used: string | null; reset: string | null; } {
-  const headerBlock = httpDump.split(/\r?\n\r?\n/)[0] ?? "";
+export function rateLimitHeaders(httpDump: string): RateLimitHeaders {
+  const headerBlock = httpDump.split(/\r?\n\r?\n/, 1)[0] ?? "";
   return {
     used: /^x-ratelimit-used:\s*(\S+)/im.exec(headerBlock)?.[1] ?? null,
     reset: /^x-ratelimit-reset:\s*(\S+)/im.exec(headerBlock)?.[1] ?? null,

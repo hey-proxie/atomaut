@@ -7,19 +7,20 @@
  * A READING THAT HOLDS WHEN THE BOARD FIRST SAW SOMETHING IS NOT HERE, since no later read gives that back: `pullStates` (a pull request once read open is a blocker, `blocker-cleared.ts`), `pullHeads` (`blockedSince`) and a CI record's
  * `historyReadAt`.
  */
-import type { TicketCi } from "../ci-spend/store.ts";
+import type { TicketCi } from "../ci-spend/store.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { changedFields } from "./settle.ts";
+import type { MayWait } from "./readings.types.ts";
 
 const ENTRY_READINGS: ReadonlySet<string> = new Set<keyof Entry>(["ticket", "trackerState", "pullFiles", "committedFiles", "regionPaths", "blockers", "blockersReadAt", "projectRepo"]);
 
 const CI_READINGS: ReadonlySet<string> = new Set<keyof TicketCi>(["runs", "readAt", "advisory"]);
 
 /** For each field of the queue that may wait at all, what decides whether its change may. */
-const MAY_WAIT: Readonly<Partial<Record<keyof Queue, (before: Queue, after: Queue) => boolean>>> = {
+const MAY_WAIT: Readonly<Partial<Record<keyof Queue, MayWait>>> = {
   ciBudget: () => true,
-  ciSpend: (before, after) => ciMayWait(before.ciSpend, after.ciSpend),
-  entries: (before, after) => entriesMayWait(before.entries, after.entries),
+  ciSpend: (before, after) => isCiMayWait(before.ciSpend ?? {}, after.ciSpend ?? {}),
+  entries: (before, after) => isEntriesMayWait(before.entries, after.entries),
 };
 
 /**
@@ -32,14 +33,14 @@ export const isOnlyReadings = (before: Queue, after: Queue): boolean =>
   changedFields(before, after).every((name) => MAY_WAIT[name as keyof Queue]?.(before, after) === true);
 
 /** Whether the CI records of `before` and `after` differ in readings alone. A record that appears or goes counts with every field it holds. PURE. */
-function ciMayWait(before: Queue["ciSpend"] = {}, after: Queue["ciSpend"] = {}): boolean {
-  return changedFields(before, after).every((key) => differsOnlyIn(CI_READINGS, before[key] ?? {}, after[key] ?? {}));
+function isCiMayWait(before: NonNullable<Queue["ciSpend"]>, after: NonNullable<Queue["ciSpend"]>): boolean {
+  return changedFields(before, after).every((key) => isDifferingOnlyIn(CI_READINGS, before[key] ?? {}, after[key] ?? {}));
 }
 
 /** Whether the entries of `before` and `after` are the same tickets in the same order, and differ in readings alone. PURE. */
-const entriesMayWait = (before: readonly Entry[], after: readonly Entry[]): boolean =>
-  before.length === after.length && after.every((entry, at) => entry.ticket.key === before[at].ticket.key && differsOnlyIn(ENTRY_READINGS, before[at], entry));
+const isEntriesMayWait = (before: readonly Entry[], after: readonly Entry[]): boolean =>
+  before.length === after.length && after.every((entry, at) => entry.ticket.key === before[at].ticket.key && isDifferingOnlyIn(ENTRY_READINGS, before[at], entry));
 
 /** Whether every field that differs between `before` and `after` is one of `readings`. PURE. */
-const differsOnlyIn = (readings: ReadonlySet<string>, before: object, after: object): boolean =>
+const isDifferingOnlyIn = (readings: ReadonlySet<string>, before: object, after: object): boolean =>
   before === after || changedFields(before, after).every((field) => readings.has(field));

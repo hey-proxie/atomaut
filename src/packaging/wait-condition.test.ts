@@ -30,10 +30,14 @@ import { decide } from "../work-gate/tick/tick-decisions-and-flags.ts";
 import { withPrOwners } from "../work-gate/pr-owners.ts";
 import { redPrFacts } from "../work-gate/tick.ts";
 import { staleWaitOrders, waitTickFacts, refFactOf, readWaitFacts, orgHealthNow } from "../work-gate/org-health.ts";
-import { repoNow } from "../work-gate/reads/read-memo-and-exit.ts";
+import { repositoryNow } from "../work-gate/reads/read-memo-and-exit.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { GhRunner } from "../closes-mismatch/claimed-branch-reads.types.ts";
+import type { Facts, RepositoryWait } from "./wait-condition.test.types.ts";
+import type { GateOrder } from "./index.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -43,7 +47,6 @@ const HOUR_MS = 3_600_000;
 const NOW = Date.parse("2026-10-02T11:00:00Z");
 const ISO = (ms: number) => new Date(ms).toISOString();
 
-type Facts = { items: Record<string, { state: "open" | "closed" | "merged"; labels: string[]; resolvedAt: number | null; changedAt: number | null }> };
 const closed2867: Facts = { items: { "#2867": { state: "closed", labels: [], resolvedAt: NOW - 4 * HOUR_MS, changedAt: NOW - 4 * HOUR_MS } } };
 const open2867: Facts = { items: { "#2867": { state: "open", labels: [], resolvedAt: null, changedAt: NOW - HOUR_MS } } };
 
@@ -74,7 +77,7 @@ test("the grammar's item states are the four #2996 names, and each round-trips t
   for (const text of ["closed #2867", "merged owner/repo#40", "labelled hold:ceo #12", "unlabelled needs:chairman a/b#7"]) {
     assertRoundTrips(text);
   }
-  assert.deepEqual(parseWaits("## Waiting-for: merged a/b#5").map((w) => [w.state, (w as { repo: string }).repo, (w as { number: number }).number]), [["merged", "a/b", 5]]);
+  assert.deepEqual(parseWaits("## Waiting-for: merged a/b#5").map((w) => [w.state, (w as RepositoryWait).repo, (w as RepositoryWait).number]), [["merged", "a/b", 5]]);
 });
 
 test("a body QUOTING the grammar in prose, inline, as a block quote or in a fence declares nothing; the real line beside them is read", () => {
@@ -128,7 +131,7 @@ test("POSITIVE CONTROL, THE INCIDENT: hold:ceo + `Waiting-for: closed #2867` wit
   assert.ok(stale[0].remove.some((field) => field.includes("hold:ceo")), "the label is named");
   assert.ok(stale[0].remove.some((field) => field.includes("Waiting-for: closed #2867")), "the declaring line is named");
   assert.equal(stale[0].resolvedAt, NOW - 4 * HOUR_MS);
-  const [order] = staleWaitOrders(stale) as { session: string; cause: string; subject: string; prompt: string; causeKey: string }[];
+  const [order] = staleWaitOrders(stale) as GateOrder[];
   assert.equal(order.session, "ceo");
   assert.equal(order.cause, "org-health");
   assert.equal(order.subject, "stale-wait-2988");
@@ -180,12 +183,15 @@ test("red-pr-unattended TRIPS for a red PR whose hold's condition is resolved, a
 });
 
 test("the exemption of a `manual` hold: 3 h old is excused, 5 h old trips", () => {
-  assert.equal(redReadingFor(heldPr([marker("Waiting-for: manual", NOW - 3 * HOUR_MS)]), open2867).status, "clear");
-  assert.equal(redReadingFor(heldPr([marker("Waiting-for: manual", NOW - 5 * HOUR_MS)]), open2867).status, "tripped");
+  const youngHold = heldPr([marker("Waiting-for: manual", NOW - 3 * HOUR_MS)]);
+  const oldHold = heldPr([marker("Waiting-for: manual", NOW - 5 * HOUR_MS)]);
+  assert.equal(redReadingFor(youngHold, open2867).status, "clear");
+  assert.equal(redReadingFor(oldHold, open2867).status, "tripped");
 });
 
+const quiet = (hours: number) => heldPr([], { updatedAt: ISO(NOW - hours * HOUR_MS) });
+
 test("a hold with NO reason is excused only while the PR is younger than 4 h quiet, and every hold taken before #2996 is one", () => {
-  const quiet = (hours: number) => heldPr([], { updatedAt: ISO(NOW - hours * HOUR_MS) });
   assert.equal(holdReasonOf(quiet(1)).reason, "none");
   assert.equal(redReadingFor(quiet(3), open2867).status, "clear");
   assert.equal(redReadingFor(quiet(5), open2867).status, "tripped");
@@ -203,9 +209,11 @@ test("holdReasonOf: the NEWEST marker is the reason, so a hold taken with none s
   assert.equal(holdReasonOf(heldPr([older])).reason, "until");
   assert.equal(holdReasonOf(heldPr([older, newer])).reason, "none");
   assert.equal(holdReasonOf(heldPr([newer, older])).reason, "none", "by time, not by position");
-  assert.equal(holdReasonOf(heldPr([marker("Waiting-for: manual", NOW - HOUR_MS)])).reason, "manual");
+  const manualHold = heldPr([marker("Waiting-for: manual", NOW - HOUR_MS)]);
+  assert.equal(holdReasonOf(manualHold).reason, "manual");
   assert.equal(holdReasonOf(heldPr([], { body: "Waiting-for: merged #5\n" })).reason, "until", "a PR body may carry it");
-  assert.equal(holdReasonOf(heldPr([marker("Waiting-for: soon", NOW)])).reason, "none", "unreadable is no reason");
+  const soonHold = heldPr([marker("Waiting-for: soon", NOW)]);
+  assert.equal(holdReasonOf(soonHold).reason, "none", "unreadable is no reason");
 });
 
 const KIND_CASES: Record<string, Record<string, unknown>> = {
@@ -220,7 +228,7 @@ const KIND_CASES: Record<string, Record<string, unknown>> = {
 const SELF_CLEARS: Record<string, boolean> = { "Not-before": true, "Fleet-hold-until": true, "hold:*": false, "answer:*": false, "blocked": false, "parked": false, "blockedBy": true };
 
 test("the wait-field set is pinned, and a kind added without a case is red", () => {
-  assert.deepEqual(WAIT_FIELDS.map((f) => f.kind).sort(), Object.keys(KIND_CASES).sort(), "add a case to KIND_CASES for the new kind");
+  assert.deepEqual(WAIT_FIELDS.map((f) => f.kind).toSorted(compareCodeUnits), Object.keys(KIND_CASES).toSorted(compareCodeUnits), "add a case to KIND_CASES for the new kind");
   assert.deepEqual(Object.fromEntries(WAIT_FIELDS.map((f) => [f.kind, f.selfClears])), SELF_CLEARS);
 });
 
@@ -256,8 +264,9 @@ test("`Waiting-for: soon` is wait-without-reason, never a pass; `manual` is coun
   assert.equal(manualWaits({ items: [manual, soon], now: NOW }), 1);
 });
 
+const bareAt = (quietSince: number | null) => [{ item: waitItemOf({ number: 9 }, "row"), fields: ["blocked"], quietSince }];
+
 test("wait-without-reason: quiet 3 h is clear, 5 h trips, an undated item is unknown and a refused read is unknown", () => {
-  const bareAt = (quietSince: number | null) => [{ item: waitItemOf({ number: 9 }, "row"), fields: ["blocked"], quietSince }];
   assert.equal(waitWithoutReasonReading({ now: NOW, bare: bareAt(NOW - 3 * HOUR_MS) as never }).status, "clear");
   assert.equal(waitWithoutReasonReading({ now: NOW, bare: bareAt(NOW - 4 * HOUR_MS + 1) as never }).status, "clear");
   assert.equal(waitWithoutReasonReading({ now: NOW, bare: bareAt(NOW - 4 * HOUR_MS) as never }).status, "tripped");
@@ -280,27 +289,28 @@ test("stale-wait is offered to ceo only after 30 minutes of a true condition, an
   assert.equal(at(null).status, "unknown");
   assert.equal(staleWaitReading({ now: NOW, stale: null }).status, "unknown");
   const [order] = orgHealthOrders(orgHealthReadings({ now: NOW, lastMergedAt: NOW - HOUR_MS, work: null, redPrs: [], refusals: {}, drift: null, primarySince: null,
-    waits: { stale: [{ item, wait: parseWaits("Waiting-for: closed #2867")[0], setter: "ceo", remove: [], resolvedAt: NOW - 2 * HOUR_MS }], bare: [], manual: 0 } } as never)) as { session: string; subject: string }[];
+    waits: { stale: [{ item, wait: parseWaits("Waiting-for: closed #2867")[0], setter: "ceo", remove: [], resolvedAt: NOW - 2 * HOUR_MS }], bare: [], manual: 0 } } as never)) as Pick<GateOrder, "session" | "subject">[];
   assert.equal(order.session, "ceo");
   assert.equal(order.subject, SIGNALS.STALE_WAIT);
 });
 
+const run = (): string => {
+  throw new Error("the fake code host acts on its own state: no gh is run");
+};
+
 /**
- * The fake code host (A11-160, step 6; a stub `gh` answering `issues/<n>` before) holding the items a wait names, as items of the repository the gate reads (`repoNow()`): `issues` maps a number to what GitHub
+ * The fake code host (A11-160, step 6; a stub `gh` answering `issues/<n>` before) holding the items a wait names, as items of the repository the gate reads (`repositoryNow()`): `issues` maps a number to what GitHub
  * states of it. `asked` records the numbers the gate read, and `run` is one that throws: nothing reaches `gh`. An item not in the table is a read that is refused.
  */
 function fakeGh(issues: Record<number, typeof ISSUE_2867>) {
   const host = createFakeCodeHost();
   const asked: number[] = [];
   for (const [number, issue] of Object.entries(issues)) {
-    host.rowsWorld.foreignRows.set(`${repoNow()}#${number}`, fakeRow(host.rowsWorld, Number(number), { state: issue.state === "open" ? "OPEN" : "CLOSED", closedAt: issue.closed_at, labels: issue.labels, createdAt: issue.updated_at }));
+    host.rowsWorld.foreignRows.set(`${repositoryNow()}#${number}`, fakeRow(host.rowsWorld, Number(number), { state: issue.state === "open" ? "OPEN" : "CLOSED", closedAt: issue.closed_at, labels: issue.labels, createdAt: issue.updated_at }));
   }
   const read = host.rows!.waitRefOf;
   host.rows!.waitRefOf = (request) => { asked.push(request.number); return read(request); };
   substituteCodeHost(host);
-  const run = (): string => {
-    throw new Error("the fake code host acts on its own state: no gh is run");
-  };
   return { run, asked };
 }
 const ISSUE_2867 = { state: "closed", closed_at: ISO(NOW - 4 * HOUR_MS), updated_at: ISO(NOW - 4 * HOUR_MS), merged_at: null, labels: [] as string[] };
@@ -311,24 +321,24 @@ const ISSUE_2867 = { state: "closed", closed_at: ISO(NOW - 4 * HOUR_MS), updated
  * @param prsRead the open PRs as the gate reads them
  * @param run the gh stand-in, which throws if a read reaches it
  */
-function tick(prsRead: unknown[], run: (args: string[]) => string) {
+function tick(prsRead: unknown[], run: GhRunner) {
   const said: string[] = [];
   const prs = withPrOwners(prsRead as never, ROWS as never, { stampOf: () => null });
-  const decideArgs = { prs, required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
+  const decideArguments = { prs, required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
   const decided = decide({ prs, readyRows: [], openRows: ROWS } as never);
-  const orders = orgHealthNow({ prsRead, readyRead: [], openRowsRead: [], decideArgs, decided } as never,
-    { now: NOW, lastMergedAt: () => NOW - HOUR_MS, log: (line: string) => said.push(line), readCaptures: (() => undefined) as never, readRefusals: () => [],
-      readWaits: ((args: never) => waitTickFacts({ ...(args as Parameters<typeof waitTickFacts>[0]), run })) as never,
+  const orders = orgHealthNow({ prsRead, readyRead: [], openRowsRead: [], decideArgs: decideArguments, decided } as never,
+    { now: NOW, lastMergedAt: () => NOW - HOUR_MS, log: (line: string) => { said.push(line); }, readCaptures: (() => undefined) as never, readRefusals: () => [],
+      readWaits: ((options: never) => waitTickFacts({ ...(options as Parameters<typeof waitTickFacts>[0]), run })) as never,
       release: (() => false) as never,
       teamAccess: () => undefined });
-  return { orders: orders as { session: string; cause: string; subject: string; prompt: string }[], said };
+  return { orders: orders as GateOrder[], said };
 }
 
 test("THE TICK, END TO END: the freeze's PR with #2867 closed orders the setter AND offers ceo the stale-wait signal AND the red-pr signal", () => {
   const { run, asked } = fakeGh({ 2867: ISSUE_2867 });
   const { orders } = tick([heldPr([marker("Waiting-for: closed #2867", NOW - 8 * HOUR_MS)])], run);
   assert.equal(asked.length, 1, "one read for the one reference");
-  const subjects = orders.map((o) => `${o.session}/${o.cause}/${o.subject}`).sort();
+  const subjects = orders.map((o) => `${o.session}/${o.cause}/${o.subject}`).toSorted(compareCodeUnits);
   assert.deepEqual(subjects, ["ceo/org-health/red-pr-unattended", "ceo/org-health/stale-wait", "ceo/org-health/stale-wait-2988"]);
 });
 

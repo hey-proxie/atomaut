@@ -11,15 +11,16 @@ import { fileURLToPath } from "node:url";
 import { localImports } from "../lib/local-import-closure.ts";
 import { SHIPPED_DIR, toolForm } from "../host-units/shipped-unit-texts-and-declarations.ts";
 import { parseHostConfig, renderTemplate, templateValues } from "../host/host-config.ts";
+import type { Scratch, Started } from "./messaging-units-start.types.ts";
 
 const TOOL_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const NODE = "%h/.local/bin/node";
 const CHILD_TIMEOUT_MS = 30_000;
 const REFUSED = 2;
 
-const scratchDirs: string[] = [];
+const scratchDirectories: string[] = [];
 test.after(() => {
-  for (const dir of scratchDirs) rmSync(dir, { recursive: true, force: true });
+  for (const directory of scratchDirectories) rmSync(directory, { recursive: true, force: true });
 });
 
 /** The smallest declaration the tool's modules read at import, and NO `messaging` key: messaging is switched off, so a started program stops at once. */
@@ -39,8 +40,6 @@ const DECLARATION = {
   },
 };
 
-type Scratch = { home: string; project: string; hostFile: string };
-
 /** A scratch HOME and a scratch project holding `.agent-org/project.json` and `host.json`: the host the units are rendered for. */
 function scratchHost(): Scratch {
   const root = scratch();
@@ -57,9 +56,9 @@ function scratchHost(): Scratch {
   return { home, project, hostFile };
 }
 function scratch(): string {
-  const dir = mkdtempSync(join(tmpdir(), "messaging-units-start-"));
-  scratchDirs.push(dir);
-  return dir;
+  const directory = mkdtempSync(join(tmpdir(), "messaging-units-start-"));
+  scratchDirectories.push(directory);
+  return directory;
 }
 
 /**
@@ -77,8 +76,6 @@ function renderedToolForm(name: string, host: Scratch, tool: string): string {
   return toolForm(`${name}.service.in`, renderTemplate(template, values, name), { tool, checkout: host.project, beforeTicks: [] });
 }
 
-type Started = { workingDirectory: string; execStart: string; env: Record<string, string>; status: number | null; stdout: string; stderr: string };
-
 /**
  * Starts the unit's `ExecStart` as a child from the unit's `WorkingDirectory` with the unit's environment. `%h/.local/bin/node` is the unit's; it is run as the node of this process.
  * @param unit the rendered unit text
@@ -88,11 +85,11 @@ function startUnit(unit: string, home: string): Started {
   const [workingDirectory] = directiveOf(unit, "WorkingDirectory");
   const [execStart, ...extra] = directiveOf(unit, "ExecStart");
   assert.equal(extra.length, 0, "a unit with two ExecStart= lines is not one a test can start");
-  const [program, ...args] = execStart.split(" ");
+  const [program, ...arguments_] = execStart.split(" ");
   assert.equal(program, NODE, `the unit runs ${NODE} directly, as the tool form does (it was \`pnpm run\` from the project before #3443)`);
-  const env = environmentOf(unit, home);
-  const run = spawnSync(process.execPath, args, { cwd: workingDirectory, env, encoding: "utf8", timeout: CHILD_TIMEOUT_MS });
-  return { workingDirectory, execStart, env, status: run.status, stdout: run.stdout, stderr: run.stderr };
+  const environment = environmentOf(unit, home);
+  const run = spawnSync(process.execPath, arguments_, { cwd: workingDirectory, env: environment, encoding: "utf8", timeout: CHILD_TIMEOUT_MS });
+  return { workingDirectory, execStart, env: environment, status: run.status, stdout: run.stdout, stderr: run.stderr };
 }
 
 /**
@@ -111,12 +108,12 @@ function directiveOf(unit: string, directive: string): string[] {
  * @param home the scratch HOME that `%h` stands for
  */
 function environmentOf(unit: string, home: string): Record<string, string> {
-  const env: Record<string, string> = {};
+  const environment: Record<string, string> = {};
   for (const assignment of directiveOf(unit, "Environment")) {
     const at = assignment.indexOf("=");
-    env[assignment.slice(0, at)] = assignment.slice(at + 1).replaceAll("%h", home);
+    environment[assignment.slice(0, at)] = assignment.slice(at + 1).replaceAll("%h", () => home);
   }
-  return env;
+  return environment;
 }
 
 /** What each unit does when it starts for a project with messaging off: the next real step after the declaration is read. */
@@ -132,7 +129,8 @@ const UNITS = [
  */
 function preFixTool(entry: string): string {
   const tool = join(scratch(), "tool");
-  for (const file of closureOf(join(TOOL_ROOT, entry))) copyIntoTool(file, tool);
+  const files = closureOf(join(TOOL_ROOT, entry));
+  for (const file of files) copyIntoTool(file, tool);
   writeFileSync(join(tool, "package.json"), '{"type":"module"}');
   symlinkSync(toolNodeModules(), join(tool, "node_modules"));
   const copied = join(tool, entry);
@@ -176,7 +174,8 @@ for (const { name, entry, stdout } of UNITS) {
     assert.equal(started.stderr, "");
     assert.match(started.stdout.split("\n").filter((line) => line.startsWith("messaging:")).join("\n"), stdout, "messaging OFF is the step it reaches");
     assert.deepEqual(readdirSync(host.home).filter((entry) => entry !== ".cache"), [], "(4) messaging off constructs nothing: no secret, lock or state directory under the scratch HOME, and no network");
-    assert.equal(JSON.parse(readFileSync(join(host.project, ".agent-org/project.json"), "utf8")).messaging, undefined, "(4) the project has no `messaging` key, so nothing starts a poller");
+    const declared = JSON.parse(readFileSync(join(host.project, ".agent-org/project.json"), "utf8"));
+    assert.equal(declared.messaging, undefined, "(4) the project has no `messaging` key, so nothing starts a poller");
   });
 
   test(`#3485 (3): the MUTANT -- ${name} reading its root from process.cwd() again -- exits 2 and names the declaration under the tool directory`, () => {

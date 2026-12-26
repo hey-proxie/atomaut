@@ -1,123 +1,19 @@
 // @ts-check
 import { singleQuoted } from "../lib/single-quoted.ts";
-import type { SchemaEntry } from "../ticket-mode/config-schema/config-schema.ts";
-import { isActive, type BlockReport, type Providers } from "../ticket-mode/providers/providers.ts";
-import { blockOf, CONCERN_LABEL, CONCERNS, type Concern, REQUIRED_CONCERNS } from "./concerns.ts";
-import type { LoadResult } from "./loader.ts";
-import { installCommandOf, messagingReport, type Plan, planDisable, planEnable, planInstallOrSwitch, type PlanContext, PluginCommandRefusal, planUninstall, replacementOf } from "./manage.ts";
-import type { Catalog, CatalogPlugin, PluginCheck } from "./manifest.ts";
+import { isActive } from "../ticket-mode/providers/providers.ts";
+import { blockOf, CONCERN_LABEL, CONCERNS, REQUIRED_CONCERNS } from "./concerns.ts";
+import type { Concern } from "./concerns.ts";
+import { installCommandOf, messagingReport, planDisable, planEnable, planInstallOrSwitch, PluginCommandRefusal, planUninstall, replacementOf } from "./manage.ts";
+import type { PlanContext, PlanMaker } from "./manage.types.ts";
+import type { PluginCheck, CatalogPlugin } from "./manifest.types.ts";
 import { pluginsOfConcern } from "./registry.ts";
 import { enableRefusal } from "./rules.ts";
 import { heldValue, isPlace, pointerOf, secretPlace } from "./secret-place.ts";
-import { readsConcernContract, unreadMajorRefusal } from "./version.ts";
-import { type MessagingPlace, messagingKeyAt, messagingPlaceOf, type MessagingState, PROJECT_MESSAGING, whereOf } from "./view.ts";
-
-/**
- * A plugin that loaded and whose own checks fail stays enabled, with those checks on its row.
- * The state is shown in words and never by colour alone.
- */
-export type HealthState = "enabled" | "disabled" | "not installed" | "failed";
-
-/** What the controls of a row are called, in the order they are drawn. `configure` opens the plugin's own settings. */
-export type ControlName = "install" | "enable" | "disable" | "uninstall" | "configure";
-
-/** Why a plugin is failed and the one thing to do, in doctor's words, so the page's red row and `atomaut doctor` agree word for word. */
-export type Failure = Readonly<{ why: string; fix: string }>;
-
-/**
- * Where a secret the page takes is stored (A11-445): the file or Keychain service in the words a person reads (`the file ~/.config/agent-org/linear.key`), and the schema key a save also
- * points at it when the file names no place yet, or null.
- */
-export type SecretField = Readonly<{ place: string; sets: string | null }>;
-
-/**
- * The command that sets one secret setting of a plugin, filled from the setting's value, the setting it is for, and its write-only field, or null when the page does not take it.
- * A secret is never in an entry: only the command that sets it, and the place its field stores it, are.
- */
-export type SecretCommand = Readonly<{ setting: string; command: string; field: SecretField | null }>;
-
-/**
- * What a control does when asked: the sentence that confirms it first, when it needs one.
- * The controls are the CLI's plans, asked and not written, so a refused control carries the CLI's own sentence.
- */
-export type Controls = Readonly<{
-  /** The controls this row draws, each offered or, when `refused` names it, drawn off with the refusal's sentence beside it. A refused control that is not offered is its sentence alone. */
-  offered: readonly ControlName[];
-  refused: Readonly<Partial<Record<ControlName, string>>>;
-  /** The sentence the page asks to be confirmed before it acts: Uninstall always, and an Install that replaces another plugin. */
-  confirm: Readonly<Partial<Record<"install" | "uninstall", string>>>;
-}>;
-
-/** A setting the page asks for when it installs the plugin (HEY-239): its name, the value it suggests, and the manifest's explanation of it. */
-export type InstallSetting = Readonly<{ setting: string; suggested: string; explanation: string }>;
-
-export type PluginEntry = Readonly<{
-  name: string;
-  concern: Concern;
-  /** atomaut's own release: a bundled or built-in plugin is built and versioned with it (Decision 3 of A11-157). */
-  version: string;
-  contract: string;
-  /** `plugins/<name>`, or `core, until A11-xxx`. */
-  where: string;
-  description: string;
-  state: HealthState;
-  /** Whether a block of the host (or the project's `messaging` key) names the plugin. */
-  installed: boolean;
-  /** Whether the concern runs this plugin: it is named and not switched off. */
-  enabled: boolean;
-  checks: readonly PluginCheck[];
-  failure: Failure | null;
-  controls: Controls;
-  /** `atomaut plugin install <name>`, with `--replace` over another plugin and a `--set` of each suggested value or placeholder, as `installCommandOf` says. */
-  installCommand: string;
-  /** The command for each secret the plugin takes. Empty for a plugin that needs none. */
-  secrets: readonly SecretCommand[];
-  /** What the page asks for in the install's dialog, in manifest order: one entry per `atInstall` setting, none for a plugin that asks for nothing. */
-  installSettings: readonly InstallSetting[];
-  /** The schema keys of the plugin's own settings (`tickets.providers.<block>.<name>`, with `<role>` for a map's name), which the page draws under Configure. */
-  settingKeys: readonly string[];
-}>;
-
-/** What a concern shows when no plugin runs: the sentence, and the commands that add or enable one. */
-export type Empty = Readonly<{ text: string; commands: readonly string[] }>;
-
-export type ConcernEntry = Readonly<{
-  concern: Concern;
-  label: string;
-  /** The file the concern is configured in: a block of the host file, or the project's `messaging` key. A change to it is checked against that file's `base`. */
-  file: "host.json" | "project.json";
-  required: boolean;
-  /** The plugin that runs the concern, or null. */
-  enabled: string | null;
-  empty: Empty | null;
-  plugins: readonly PluginEntry[];
-}>;
-
-export type PluginHealth = Readonly<{
-  version: string;
-  /** What the project's `messaging` key says, which doctor's messaging section words: the plugin it names and whether it is on, and none of its settings (the answer goes to the page). */
-  messaging: MessagingState;
-  /** Why the plugin the `messaging` key names could not be asked for its checks, when it names one the registry does not hold. */
-  messagingFailure: Failure | null;
-  concerns: readonly ConcernEntry[];
-  /** Packages the registry refused, which name no concern: a red row each. */
-  refused: readonly Readonly<{ plugin: string; failure: Failure }>[];
-}>;
-
-export type HealthInput = Readonly<{
-  catalog: Catalog;
-  providers: Providers;
-  messaging: MessagingState;
-  load: Pick<LoadResult, "loaded" | "unbuilt" | "refusals">;
-  /** The checks each loaded (or unbuilt) plugin reported, by plugin name. */
-  checks: Readonly<Record<string, readonly PluginCheck[]>>;
-  /** Why the project's `messaging` key is not usable, when the plugin it names could not be asked for its checks (its words, with the fix). */
-  messagingFailure?: Failure | null;
-  /** atomaut's release, as `vX.Y.Z`. */
-  version: string;
-  /** The machine's platform, which decides whether a Keychain secret is taken on the page (A11-445). This process's when left out. */
-  platform?: string;
-}>;
+import { doesReadConcernContract, unreadMajorRefusal } from "./version.ts";
+import { messagingKeyAt, messagingPlaceOf, PROJECT_MESSAGING, whereOf } from "./view.ts";
+import type { FieldOfInput, InstallSetup, HealthState, PluginStateFlags, ControlName, Failure, SecretField, SecretCommand, Controls, InstallSetting, PluginEntry, Empty, ConcernEntry, PluginHealth, HealthInput, Flags, Drawn, SecretHost } from "./health.types.ts";
+import type { SchemaEntry } from "../ticket-mode/config-schema/config-schema.types.ts";
+import type { BlockReport } from "../ticket-mode/providers/setting-reads.types.ts";
 
 const UNREAD_FIX = "update atomaut, or update the plugin to a contract major atomaut reads";
 const REFUSED_PACKAGE_FIX = "fix the plugin's package.json, or remove the plugin";
@@ -135,7 +31,7 @@ const shellWord = (value: string): string => (/^[A-Za-z0-9_@%+=:,./~-]+$/.test(v
  * @param one a dotted setting, such as `key.path`
  * @param other another dotted setting, such as `key.keychain`
  */
-const sameParent = (one: string, other: string): boolean => one.includes(".") && one.slice(0, one.lastIndexOf(".")) === other.slice(0, other.lastIndexOf("."));
+const isSameParent = (one: string, other: string): boolean => one.includes(".") && one.slice(0, one.lastIndexOf(".")) === other.slice(0, other.lastIndexOf("."));
 
 const isSecret = (entry: SchemaEntry): boolean => entry.secret !== undefined && typeof entry.setCommand === "string";
 
@@ -174,18 +70,18 @@ function reportOf(concern: Concern, { providers, messaging }: PlanContext): Bloc
  */
 function entryOf(plugin: CatalogPlugin, input: HealthInput, context: PlanContext): PluginEntry {
   const report = reportOf(plugin.concern, context);
-  const named = report.provider === plugin.name;
-  const installed = named && report.from === "block";
-  const enabled = named && report.enabled;
+  const isNamed = report.provider === plugin.name;
+  const isInstalled = isNamed && report.from === "block";
+  const enabled = isNamed && report.enabled;
   const checks = input.checks[plugin.name] ?? [];
-  const failure = (plugin.concern === "messaging" && enabled ? input.messagingFailure : null) ?? failureOf(plugin, input, checks);
+  const failure = (enabled && plugin.concern === "messaging" ? input.messagingFailure : null) ?? failureOf(plugin, input, checks);
   const { place, secrets, commandOnly } = installSetupOf(plugin, report, input);
-  const state: HealthState = failure !== null ? "failed" : enabled ? "enabled" : named ? "disabled" : "not installed";
-  return { name: plugin.name, concern: plugin.concern, version: input.version, contract: plugin.contract, where: whereOf(plugin), description: plugin.description, state, installed, enabled,
-    checks, failure, controls: controlsOf(plugin, { installed, enabled, commandOnly }, context), installCommand: installCommandOf(plugin, report), secrets, installSettings: installSettingsOf(plugin), settingKeys: Object.values(plugin.settings).map((entry) => messagingKeyAt(entry.key, place)) };
+  const state = stateOf({ isFailed: failure !== null, isEnabled: enabled, isNamed });
+  return { name: plugin.name, concern: plugin.concern, version: input.version, contract: plugin.contract, where: whereOf(plugin), description: plugin.description, state, installed: isInstalled, enabled,
+    checks, failure, controls: controlsOf(plugin, { installed: isInstalled, enabled, commandOnly }, context), installCommand: installCommandOf(plugin, report), secrets, installSettings: installSettingsOf(plugin), settingKeys: Object.values(plugin.settings).map((entry) => messagingKeyAt(entry.key, place)) };
 }
 
-function installSetupOf(plugin: CatalogPlugin, report: BlockReport, input: HealthInput): Readonly<{ place: MessagingPlace; secrets: readonly SecretCommand[]; commandOnly: boolean }> {
+function installSetupOf(plugin: CatalogPlugin, report: BlockReport, input: HealthInput): InstallSetup {
   const place = plugin.concern === "messaging" ? messagingPlaceOf(input.messaging) : PROJECT_MESSAGING;
   const secrets = secretsOf(plugin, report, { platform: input.platform ?? process.platform, place });
   return { place, secrets, commandOnly: isInstalledByCommandOnly(plugin, secrets) };
@@ -200,12 +96,25 @@ const isGivenAtInstall = (plugin: CatalogPlugin, setting: string): boolean => pl
  */
 function isInstalledByCommandOnly(plugin: CatalogPlugin, secrets: readonly SecretCommand[]): boolean {
   if (Object.values(plugin.settings).some((entry) => entry.placeholder !== undefined)) return true;
-  return secrets.some((secret) => secret.field === null && !isGivenAtInstall(plugin, secret.setting) && !secrets.some((other) => other.field !== null && sameParent(other.setting, secret.setting)));
+  return secrets.some((secret) => secret.field === null && !isGivenAtInstall(plugin, secret.setting) && secrets.every((other) => other.field === null || !isSameParent(other.setting, secret.setting)));
 }
+
+/**
+ * The state a plugin is shown in: failed when its checks or load failed, else enabled, else disabled when it is named, else not installed.
+ * @param flags what decides the state
+ * @param flags.isFailed whether its checks or load failed
+ * @param flags.isEnabled whether it is enabled
+ * @param flags.isNamed whether its block names it
+ */
+const stateOf = ({ isFailed, isEnabled, isNamed }: PluginStateFlags): HealthState => {
+  if (isFailed) return "failed";
+  if (isEnabled) return "enabled";
+  return isNamed ? "disabled" : "not installed";
+};
 
 /** What the page asks for when it installs `plugin`: each `atInstall` setting, in manifest order, as `installSettings` says. */
 const installSettingsOf = (plugin: CatalogPlugin): readonly InstallSetting[] => Object.entries(plugin.settings)
-  .flatMap(([setting, { atInstall, explanation }]) => (atInstall === undefined ? [] : [{ setting, suggested: atInstall, explanation }]));
+  .flatMap(([setting, { atInstall, explanation }]) => (atInstall === undefined ? [] : { setting, suggested: atInstall, explanation }));
 
 function controlsOf(plugin: CatalogPlugin, flags: Flags, context: PlanContext): Controls {
   const drawn = changingControls(plugin, flags, context);
@@ -213,12 +122,6 @@ function controlsOf(plugin: CatalogPlugin, flags: Flags, context: PlanContext): 
   if (configurable) drawn.offered.push("configure");
   return drawn;
 }
-
-/** `commandOnly`: whether the page cannot give the plugin what its install needs, so it is installed from the CLI. */
-type Flags = Readonly<{ installed: boolean; enabled: boolean; commandOnly: boolean }>;
-
-/** The controls of one plugin while they are drawn. */
-type Drawn = { offered: ControlName[]; refused: Partial<Record<ControlName, string>>; confirm: Partial<Record<"install" | "uninstall", string>> };
 
 /** The controls of `plugin` that change whether it is installed or on, as `flags` and `context` have it. */
 function changingControls(plugin: CatalogPlugin, flags: Flags, context: PlanContext): Drawn {
@@ -231,8 +134,8 @@ function changingControls(plugin: CatalogPlugin, flags: Flags, context: PlanCont
  */
 function commandOnlyControls(plugin: CatalogPlugin, context: PlanContext): Drawn {
   const report = reportOf(plugin.concern, context);
-  const namedByOldKey = report.from === "aliases" && report.provider === plugin.name;
-  const refusal = namedByOldKey ? refusalOf(() => planInstallOrSwitch(plugin.name, context)) : null;
+  const isNamedByOldKey = report.from === "aliases" && report.provider === plugin.name;
+  const refusal = isNamedByOldKey ? refusalOf(() => planInstallOrSwitch(plugin.name, context)) : null;
   return { offered: [], refused: refusal === null ? {} : { install: refusal }, confirm: {} };
 }
 
@@ -270,7 +173,7 @@ function replaceQuestion({ name, concern }: CatalogPlugin, { replaced, dropped }
  * The sentence a plan refuses with, or null when it would go ahead.
  * @param plan the plan to make, which throws when it refuses
  */
-function refusalOf(plan: () => Plan): string | null {
+function refusalOf(plan: PlanMaker): string | null {
   try {
     plan();
     return null;
@@ -281,7 +184,7 @@ function refusalOf(plan: () => Plan): string | null {
 }
 
 function failureOf(plugin: CatalogPlugin, input: HealthInput, checks: readonly PluginCheck[]): Failure | null {
-  if (!readsConcernContract(plugin.concern, plugin.contract)) return { why: unreadMajorRefusal(plugin.name, plugin.concern, { version: plugin.contract }), fix: UNREAD_FIX };
+  if (!doesReadConcernContract(plugin.concern, plugin.contract)) return { why: unreadMajorRefusal(plugin.name, plugin.concern, { version: plugin.contract }), fix: UNREAD_FIX };
   const refusal = input.load.refusals.find((candidate) => candidate.plugin === plugin.name);
   return refusal === undefined ? null : loaderFailure(refusal.why, checks);
 }
@@ -296,9 +199,6 @@ function loaderFailure(why: string, checks: readonly PluginCheck[]): Failure {
   return failing === undefined ? { why, fix: LOADER_FIX } : { why: failing.detail, fix: failing.fix ?? ENABLE_FIX };
 }
 
-/** The machine's `platform` and the `place` its messaging keys are read at, which a secret field names. */
-type SecretHost = Readonly<{ platform: string; place: MessagingPlace }>;
-
 function secretsOf(plugin: CatalogPlugin, report: BlockReport, host: SecretHost): readonly SecretCommand[] {
   return Object.entries(plugin.settings).filter(([, entry]) => isSecret(entry))
     .map(([setting, entry]) => ({ setting, command: fillCommand(entry.setCommand!, report.provider === plugin.name ? heldValue(setting, report) : undefined), field: fieldOf({ plugin, setting, report, host }) }));
@@ -312,7 +212,7 @@ function secretsOf(plugin: CatalogPlugin, report: BlockReport, host: SecretHost)
  */
 export function fillCommand(template: string, value: unknown): string {
   const held = typeof value === "string" && value !== "" ? shellWord(value) : null;
-  return template.replace(/\{value(?:\|([^}]*))?\}/g, (_match, fallback: string | undefined) => held ?? fallback ?? "<value>");
+  return template.replaceAll(/\{value(?:\|([^}]*))?\}/g, (_match, fallback: string | undefined) => held ?? fallback ?? "<value>");
 }
 
 /**
@@ -323,7 +223,7 @@ export function fillCommand(template: string, value: unknown): string {
  * @param options.report the block report the plugin's provider is read from
  * @param options.host the machine's platform and the place its messaging keys are read at
  */
-function fieldOf({ plugin, setting, report, host }: Readonly<{ plugin: CatalogPlugin; setting: string; report: BlockReport; host: SecretHost }>): SecretField | null {
+function fieldOf({ plugin, setting, report, host }: FieldOfInput): SecretField | null {
   const found = secretPlace(plugin, setting, { report, platform: host.platform });
   if (!isPlace(found)) return null;
   const place = found.kind === "path" ? `the file ${found.place}` : `the Keychain service ${found.place}`;

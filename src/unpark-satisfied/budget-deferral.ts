@@ -4,6 +4,7 @@
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { stateEntryPath } from "../host/host-config.ts";
 import { REPO } from "../project/project-identity.ts";
+import type { Deferral, DeferralFileIo, DeferralStore, FileDeferralOptions, LocationOf, TextReader, Writer } from "./budget-deferral.types.ts";
 
 /** The refusal `gh-conditional.ts` throws for a read past the tick's cap (`refusalOf`): `gate-budget: refused \`gh <cause>\` at n/60 points`. Restated because the budget is the gate's; `unpark-satisfied.test.ts` makes `meteredRun` throw one and reads it with this. */
 export const BUDGET_REFUSAL = /^gate-budget: refused /;
@@ -12,11 +13,6 @@ export const BUDGET_DEFER_MS = 15 * 60_000;
 /** The state entry that remembers a deferral between ticks, one object of `<repo>#<number>` to the epoch ms the row may be asked again. Each tick is its own process, so the deferral lives in a file that a later tick reads. */
 export const DEFERRED_FILE = "unpark-deferred.json";
 
-/** Which rows are held for budget: `until` is when row `number` may be asked again (`null` when it is not held), `hold` records a deferral. */
-export type Deferral = { until: (number: number) => number | null, hold: (number: number, untilMs: number) => void };
-
-type DeferralFileIo = { read: (path: string) => string; write: (path: string, text: string) => void };
-type DeferralStore = { load: () => Record<string, number>; hold: (key: string, untilMs: number) => void };
 
 const deferralFileIo: DeferralFileIo = {
   read: (path) => readFileSync(path, "utf8"),
@@ -29,21 +25,20 @@ const deferralFileIo: DeferralFileIo = {
 /**
  * THE DEFERRALS OF ONE REPOSITORY, in a file. Read on first use and written whenever a row is held (entries already past are dropped then, so the file does not grow); a file that cannot be read is
  * "nothing is held", and one that cannot be written leaves the row to be asked again next tick, which is what happened before this existed, said on stderr rather than swallowed.
- * @param path where the file is; the deferral state entry when absent
- * @param repo the repository whose deferrals these are
- * @param io reads and writes the file; a seam for a test
- * @param io.read reads the file's text
- * @param io.write writes the file's text
+ * @param options the file, the repository and the file seam
+ * @param options.path where the file is; the deferral state entry when absent
+ * @param options.repository the repository whose deferrals these are
+ * @param options.io reads and writes the file; a seam for a test
  */
-export function fileDeferral(path?: string, repo: string = REPO, io: DeferralFileIo = deferralFileIo): Deferral {
+export function fileDeferral({ path, repository = REPO, io = deferralFileIo }: FileDeferralOptions = {}): Deferral {
   const store = deferralStore(() => path ?? stateEntryPath(DEFERRED_FILE), io);
   return {
-    until: (number) => store.load()[`${repo}#${number}`] ?? null,
-    hold: (number, untilMs) => store.hold(`${repo}#${number}`, untilMs),
+    until: (number) => store.load()[`${repository}#${number}`] ?? null,
+    hold: (number, untilMs) => store.hold(`${repository}#${number}`, untilMs),
   };
 }
 
-function deferralStore(where: () => string, io: DeferralFileIo): DeferralStore {
+function deferralStore(where: LocationOf, io: DeferralFileIo): DeferralStore {
   let loaded: Record<string, number> | null = null;
   const load = (): Record<string, number> => (loaded ??= readDeferrals(() => io.read(where())));
   const hold = (key: string, untilMs: number): void => {
@@ -58,7 +53,7 @@ function unexpired(held: Record<string, number>, now: number): Record<string, nu
   return Object.fromEntries(Object.entries(held).filter(([, until]) => until > now));
 }
 
-function readDeferrals(read: () => string): Record<string, number> {
+function readDeferrals(read: TextReader): Record<string, number> {
   try {
     const parsed = JSON.parse(read());
     return Object.fromEntries(Object.entries(parsed ?? {}).filter((entry): entry is [string, number] => Number.isFinite(entry[1])));
@@ -67,10 +62,10 @@ function readDeferrals(read: () => string): Record<string, number> {
   }
 }
 
-function keepDeferral(key: string, write: () => void): void {
+function keepDeferral(key: string, write: Writer): void {
   try {
     write();
-  } catch (cause) {
-    process.stderr.write(`unpark-satisfied: could not keep the deferral of ${key} (${cause instanceof Error ? cause.message.split("\n")[0] : cause}); it is asked again next tick\n`);
+  } catch (error) {
+    process.stderr.write(`unpark-satisfied: could not keep the deferral of ${key} (${Error.isError(error) ? error.message.split("\n", 1)[0] : error}); it is asked again next tick\n`);
   }
 }

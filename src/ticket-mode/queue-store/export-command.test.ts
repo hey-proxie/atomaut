@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { loadQueue, saveQueue } from "./queue.ts";
 import { exportQueue } from "./export-command.ts";
 import { openQueueFiles } from "./files.ts";
@@ -14,12 +14,12 @@ const QUEUE = { ...queueOf("NBF-1", "NBF-2"), ciBudget: 300 };
 
 /** A state directory whose board saved QUEUE, and the path of its `queue.json`. */
 function savedBoard() {
-  const stateDir = tmpDir("queue-export-");
-  const path = join(stateDir, "tickets", "queue.json");
+  const stateDirectory = temporaryDirectory("queue-export-");
+  const path = join(stateDirectory, "tickets", "queue.json");
   const open = () => openQueueFiles({ path, max: 3, log: () => undefined });
   const files = open();
   files.save(QUEUE);
-  return { settings: () => ({ stateDir, max: 3 }), path, files, open };
+  return { settings: () => ({ stateDir: stateDirectory, max: 3 }), path, files, open };
 }
 
 test("HEY-274: the export writes the whole queue where an older release reads it, and the next start of this one takes it in again", () => {
@@ -57,7 +57,7 @@ test("HEY-274: the export refuses while the instance runs, and says why it could
   const before = readFileSync(path, "utf8");
   assert.match(exportQueue({ settings, isRunning: () => true }).out, /atomaut stop instance/);
   assert.equal(readFileSync(path, "utf8"), before);
-  const broken = tmpDir("queue-export-broken-");
+  const broken = temporaryDirectory("queue-export-broken-");
   mkdirSync(join(broken, "tickets"));
   writeFileSync(join(broken, "tickets", "queue.json"), "{");
   assert.equal(exportQueue({ settings: () => ({ stateDir: broken, max: 3 }), isRunning: () => false }).code, 1);

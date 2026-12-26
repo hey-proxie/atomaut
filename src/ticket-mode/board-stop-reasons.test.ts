@@ -56,12 +56,12 @@ const needsYou = (queue: Queue): string[] => logOf(queue, KEY).flatMap((event) =
 /** That `queue`'s card and its one Needs-you event both say the stop is off the list, followed by `words`. */
 function assertOffList(queue: Queue, words: RegExp): void {
   const { line } = reasonOf(entryOf(queue));
-  assert.match(line ?? "", OFF);
-  assert.match(line ?? "", words);
-  const [logged, ...more] = needsYou(queue);
+  assert.match(String(line), OFF);
+  assert.match(String(line), words);
+  const [logged = "", ...more] = needsYou(queue);
   assert.deepEqual(more, [], "one card");
-  assert.match(logged ?? "", OFF);
-  assert.match(logged ?? "", words);
+  assert.match(logged, OFF);
+  assert.match(logged, words);
 }
 
 test("boardStopReason puts a bare reason off the list, leaves a named one, and applying it twice is applying it once", () => {
@@ -77,7 +77,8 @@ test("the feedback cap on a run the board does not watch is off the list, on its
 
 test("a finding that has had its rounds is off the list, on its card and in its log", () => {
   const body = "**Review of #32 at `abcdef0`: not convinced.**\n\nBlocker: the launcher is optional (`src/release.ts:16`).";
-  const spent = Array.from({ length: MAX_ROUNDS_PER_FINDING }).reduce<Entry["findingRounds"]>((rounds) => countedFindings(rounds, [{ url: URL, body }]), undefined);
+  let spent: Entry["findingRounds"] = undefined;
+  for (let round = 0; round < MAX_ROUNDS_PER_FINDING; round += 1) spent = countedFindings(spent, [{ url: URL, body }]);
   const handed = feedbackRound(reviewed({ findingRounds: spent }), KEY, { feedback: "New review feedback", now: NOW, heads: undefined, options: { findings: [{ url: URL, body }] } });
   assertOffList(handed, /on the same finding/);
 });
@@ -144,8 +145,8 @@ test("the blocked merge-before-round stop is off the list, on its card and in it
   const fixture = poolFixture({ keys: [KEY], clones: { "agent-org": "/repos/agent-org" } });
   const stacked: Partial<Entry> = { blockers: [], blockersReadAt: Date.now(), stackBase: base, feedback: "New review feedback", review: PRS, fallbacks: ["blocker-merge"] };
   fixture.store.set({ ...fixture.store.get(), entries: fixture.store.get().entries.map((entry) => ({ ...entry, ...stacked })) });
-  const git = async (_cwd: string, args: readonly string[]): Promise<string> => {
-    if (args[0] === "ls-remote") return `${"2".repeat(40)}\trefs/heads/${base.branch}\n`;
+  const git = async (_cwd: string, arguments_: readonly string[]): Promise<string> => {
+    if (arguments_[0] === "ls-remote") return `${"2".repeat(40)}\trefs/heads/${base.branch}\n`;
     throw new Error("could not read from remote repository");
   };
   await fixture.restart({ git }).tick();
@@ -176,7 +177,8 @@ test("what a talk session asked keeps the item it named once the session is over
 test("a run's reason that starts with a new line is not named twice in its log", () => {
   const outcome = parseOutcome(JSON.stringify({ kind: "needs-human", reason: "\npost the note", escalation: "outward" }));
   assert.ok(outcome.kind === "needs-human");
-  assert.deepEqual(needsYou(finish(running(), KEY, { outcome, now: NOW })), ["outward-facing —"]);
+  const finished = finish(running(), KEY, { outcome, now: NOW });
+  assert.deepEqual(needsYou(finished), ["outward-facing —"]);
 });
 
 test("a merged partial run whose declaration could not be read is a card off the list", () => {

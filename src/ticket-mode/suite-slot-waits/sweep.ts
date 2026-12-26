@@ -7,13 +7,16 @@
  * The waiters are read from the `waiting-<pid>` records the waiting runs keep in the slot directory (`suite-slot-record.ts`); the holders from the locked slots and what the holder recorded in its lock file. A slot counts as held only
  * while the kernel's lock is held, so a record of a holder that has gone is no holder. The `long-wait` item of a declared `until` (`mcp/attention/long-wait.ts`) stays as it is.
  */
-import { holdersIn, waitersIn, type Holder, type Waiting } from "../../suite-slots/suite-slot-record.ts";
+import { holdersIn, waitersIn } from "../../suite-slots/suite-slot-record.ts";
+import type { Holder, Waiting } from "../../suite-slots/suite-slot-record.types.ts";
 import { SLOT_COUNT, slotDirectory } from "../../suite-slots/suite-slots.ts";
-import { waitsOnPerson } from "../board-view/person-wait.ts";
+import { isWaitingOnPerson } from "../board-view/person-wait.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
-import { loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import { loadSignals, setSignals } from "../board-signals/store.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import type { HoldingRun, HolderState, Reading, SlotReads, SlotWaits } from "./sweep.types.ts";
 
 const MS_PER_MINUTE = 60_000;
 /** How long a run may wait for a slot before its holder is raised: 30 minutes. */
@@ -23,26 +26,21 @@ const COMMAND_LIMIT = 40;
 const TICKET_LABEL = /^ticket (\S+) · /;
 const NO_TICKET_LABEL = /^no ticket · /;
 
-/** What the sweep reads: who waits and who holds, from the slot directory (a test gives its own). */
-export type SlotReads = Readonly<{ waiters: () => readonly Waiting[]; holders: () => readonly Holder[] }>;
-
 /** The reads of the host's own slot directory. */
 export const liveSlotReads = (): SlotReads => {
-  const dir = slotDirectory();
-  return { waiters: () => waitersIn(dir), holders: () => holdersIn(dir, SLOT_COUNT) };
+  const directory = slotDirectory();
+  return { waiters: () => waitersIn(directory), holders: () => holdersIn(directory, SLOT_COUNT) };
 };
 
-/** Where a holder's run stands on the board. A run that is not on the board is `finished`: no run of it is at work. */
-export type HolderState = "running" | "finished" | "parked";
 
 /**
  * Write the `long-wait` signals of the slot waits of `ctx`'s board. Nothing is written while nothing is, and was not, listed. A read that fails THROWS, which `syncBoardSignals` logs, and the last list stands.
- * @param ctx the board
+ * @param context the board
  * @param reads who waits and who holds
  */
-export function syncSuiteSlotWaits(ctx: PoolContext, reads: SlotReads = liveSlotReads()): void {
-  const { stateDir } = ctx.settings;
-  const written = slotWaitSignals({ waiters: reads.waiters(), holders: reads.holders(), entries: ctx.store.get().entries, now: ctx.now() });
+export function syncSuiteSlotWaits(context: PoolContext, reads: SlotReads = liveSlotReads()): void {
+  const { stateDir } = context.settings;
+  const written = slotWaitSignals({ waiters: reads.waiters(), holders: reads.holders(), entries: context.store.get().entries, now: context.now() });
   const last = loadSignals(stateDir).filter(({ kind, target }) => kind === "long-wait" && target?.startsWith(TARGET_PREFIX) === true);
   if (written.length > 0 || last.length > 0) setSignals(stateDir, "suite-slots", written);
 }
@@ -50,8 +48,6 @@ export function syncSuiteSlotWaits(ctx: PoolContext, reads: SlotReads = liveSlot
 /** The target of every signal of this source: what a source that dedupes on it matches. */
 const TARGET_PREFIX = "suite-slot:";
 
-/** What the signals are made of: who waits, who holds, the board's runs and the time. */
-export type SlotWaits = Readonly<{ waiters: readonly Waiting[]; holders: readonly Holder[]; entries: readonly Entry[]; now: number }>;
 
 /**
  * One signal for each run that holds a slot while a run has waited more than {@link LONG_WAIT_MS} for one; none otherwise. PURE.
@@ -64,14 +60,12 @@ export function slotWaitSignals(waits: SlotWaits): BoardSignal[] {
   return holdingRuns(waits.holders).map((run) => signalOf(run, { long, entries: waits.entries, now: waits.now, since }));
 }
 
-/** A run that holds slots: its ticket (null for a person's shell), its process, its slots and what it runs. */
-type HoldingRun = Readonly<{ ticket: string | null; pid: number | null; slots: readonly number[]; command: string }>;
 
 /** The holders of `holders`, one for each ticket, and one for each process that has none. PURE. */
 function holdingRuns(holders: readonly Holder[]): HoldingRun[] {
   const runs = new Map<string, HoldingRun>();
   for (const holder of holders) addHolder(runs, holder);
-  return [...runs.values()];
+  return runs.values().toArray();
 }
 
 /** Add the slot of `holder` to the run of `runs` that it belongs to: its ticket's, or else its process's. */
@@ -86,10 +80,8 @@ function addHolder(runs: Map<string, HoldingRun>, holder: Holder): void {
 const ticketOf = (label: string): string | null => TICKET_LABEL.exec(label)?.[1] ?? null;
 
 /** What the `label` of a run says is run: the part after the ticket, cut at the working directory. PURE. */
-const commandOf = (label: string): string => label.replace(TICKET_LABEL, "").replace(NO_TICKET_LABEL, "").split(" (")[0].slice(0, COMMAND_LIMIT).trim();
+const commandOf = (label: string): string => label.replace(TICKET_LABEL, "").replace(NO_TICKET_LABEL, "").split(" (", 1)[0].slice(0, COMMAND_LIMIT).trim();
 
-/** What the signal of one holding run is made of: the waiters over the limit, the board's runs, the time and when the oldest wait began. */
-type Reading = Readonly<{ long: readonly Waiting[]; entries: readonly Entry[]; now: number; since: number }>;
 
 /**
  * The signal for `run`, which holds slots while the waiters of `reading` wait. PURE.
@@ -119,7 +111,7 @@ const minutesOf = (waiter: Waiting, now: number): number => Math.floor((now - wa
 function stateOf(ticket: string, entries: readonly Entry[]): HolderState {
   const entry = entries.find((each) => each.ticket.key === ticket);
   if (entry === undefined) return "finished";
-  if (waitsOnPerson(entry) || runStatus(entry, [...entries]) === "needs-you") return "parked";
+  if (isWaitingOnPerson(entry) || runStatus(entry, [...entries]) === "needs-you") return "parked";
   return entry.phase === "finished" ? "finished" : "running";
 }
 

@@ -1,6 +1,7 @@
 // @ts-check
 
-import { clearEdit, dismiss as dismissFinished, isLive, proposedEdit, remove as removeQueued, replace, retry as retryQueued, type Entry, type ProposedEdit, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { clearEdit, dismiss as dismissFinished, isLive, proposedEdit, remove as removeQueued, replace, retry as retryQueued } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry, ProposedEdit, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { close, end, restoreWorkingState } from "../pool-settle/pool-settle.ts";
 import { stopWriter, writerOf } from "../queue-store/queue.ts";
 import { filedOf } from "../pool-tracker/pool-board-runs.ts";
@@ -9,24 +10,25 @@ import { closeWorkspaceLater } from "./pool-close.ts";
 import { isBeingPublished, isParked } from "../board-view/pull-status-and-notes.ts";
 import { respond as respondQueued, unpark } from "../queue/queue-transitions.ts";
 import { retryRefusal } from "../queue/queue-retry-refusal.ts";
-import { cloneOnDemand, organisationRepoNamed } from "../pool-prepare/pool-org-repos.ts";
-import type { HostRepository } from "../../plugins/contracts/code-host.ts";
+import { cloneOnDemand, organisationRepositoryNamed } from "../pool-prepare/pool-org-repos.ts";
+import type { HostRepository } from "../../plugins/contracts/code-host.types.ts";
 import type { Ticket } from "../ticket-source/source.ts";
-import { type PoolContext } from "./pool-context.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
-import { syncRepoMoves } from "../repo-holds/moved-signals.ts";
 import { openPullsFound } from "../pull-reading/opened-pulls.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
+import type { PoolContext } from "./pool-context.types.ts";
+import { syncRepositoryMoves } from "../repo-holds/moved-signals.ts";
+import type { Release } from "./index.types.ts";
 
 /**
  * Stop a live run: close its workspace and keep its worktrees.
- * @param ctx the pool's context: its store, clock and tracker
+ * @param context the pool's context: its store, clock and tracker
  * @param key the ticket key of the run
  */
-export function stop(ctx: PoolContext, key: string): void {
-  const { store } = ctx;
-  const entry = store.get().entries.find((e) => e.ticket.key === key && isLive(e));
-  if (entry !== undefined) end(ctx, entry, { kind: "stopped" });
+export function stop(context: PoolContext, key: string): void {
+  const { store } = context;
+  const entry = store.get().entries.find((item) => item.ticket.key === key && isLive(item));
+  if (entry !== undefined) end(context, entry, { kind: "stopped" });
 }
 
 /**
@@ -34,18 +36,18 @@ export function stop(ctx: PoolContext, key: string): void {
  * is still open (parked) has it closed first, because a second workspace would take the same herdr name. A finished run whose record holds no open pull request may still have one on the code host, which a crash that emptied the record did not close.
  * The run is read again after the code host answers, since a run closed or started meanwhile is not parked, or refused, as it was. Rejects, naming why, when Respond cannot act, and
  * nothing is closed then: the refusal is asked of the queue as if the workspace were closed already. A workspace herdr will not close leaves the run parked.
- * @param ctx the pool's context: its store, clock and tracker
+ * @param context the pool's context: its store, clock and tracker
  * @param key the ticket key of the run
  */
-export async function respond(ctx: PoolContext, key: string): Promise<void> {
-  const { now, store } = ctx;
-  const looked = store.get().entries.find((e) => e.ticket.key === key);
-  const found = looked?.phase === "finished" && openPulls(looked).length === 0 ? await openPullsFound(ctx, looked) : [];
-  const entry = store.get().entries.find((e) => e.ticket.key === key);
+export async function respond(context: PoolContext, key: string): Promise<void> {
+  const { now, store } = context;
+  const looked = store.get().entries.find((item) => item.ticket.key === key);
+  const found = looked?.phase === "finished" && openPulls(looked).length === 0 ? await openPullsFound(context, looked) : [];
+  const entry = store.get().entries.find((item) => item.ticket.key === key);
   const parked = entry !== undefined && isParked(entry);
   respondQueued(parked ? unpark(store.get(), key) : store.get(), key, { now: now(), foundOnHost: found });
-  if (parked) await close(ctx, key);
-  update(ctx, (queue) => respondQueued(queue, key, { now: now(), foundOnHost: found }));
+  if (parked) await close(context, key);
+  update(context, (queue) => respondQueued(queue, key, { now: now(), foundOnHost: found }));
 }
 
 /**
@@ -53,19 +55,19 @@ export async function respond(ctx: PoolContext, key: string): Promise<void> {
  * Retry does what the board does by itself (`settleWrongRepo`); one naming anything else is queued as it was. A `wrong-repo` run holds its workspace (it is parked), which is closed first, because a second workspace would take the same
  * herdr name. Any other parked run still has an agent a person may answer, so it is not retried until Close has ended it. A second press of Retry while the clone runs finds the run queued, which is what was asked.
  * THROWS, naming why, when the run cannot be retried or its repository cannot be cloned, and nothing is closed then. A workspace herdr will not close leaves the run parked.
- * @param ctx the pool's context: its store, clock and tracker
+ * @param context the pool's context: its store, clock and tracker
  * @param key the ticket key of the run
  */
-export async function retryRun(ctx: PoolContext, key: string): Promise<void> {
-  const { now, store } = ctx;
-  const entry = store.get().entries.find((e) => e.ticket.key === key);
+export async function retryRun(context: PoolContext, key: string): Promise<void> {
+  const { now, store } = context;
+  const entry = store.get().entries.find((item) => item.ticket.key === key);
   if (entry === undefined) throw new Error(`${key} is not on the board`);
   const parked = isParked(entry);
   refuseUnretryable(entry);
-  const repo = await repoToRetryIn(ctx, entry, key);
-  if (!stillFinishedAsBefore(ctx, key, entry)) return;
-  if (parked) await close(ctx, key);
-  update(ctx, (queue) => (repo === null ? retryQueued(queue, key, { now: now() }) : placedIn(retryQueued(queue, key, { now: now() }), key, repo)));
+  const repository = await repositoryToRetryIn(context, entry, key);
+  if (!isStillFinishedAsBefore(context, key, entry)) return;
+  if (parked) await close(context, key);
+  update(context, (queue) => (repository === null ? retryQueued(queue, key, { now: now() }) : placedIn(retryQueued(queue, key, { now: now() }), key, repository)));
 }
 
 function refuseUnretryable(entry: Entry): void {
@@ -74,13 +76,13 @@ function refuseUnretryable(entry: Entry): void {
   if (refusal !== null) throw new Error(`${refusal}, so it was not retried`);
 }
 
-async function repoToRetryIn(ctx: PoolContext, entry: Entry, key: string): Promise<string | null> {
-  const named = entry.outcome?.kind === "wrong-repo" ? await organisationRepoNamed(ctx, entry.outcome.where) : null;
-  return named === null ? null : await cloneForRetry(ctx, named, key);
+async function repositoryToRetryIn(context: PoolContext, entry: Entry, key: string): Promise<string | null> {
+  const named = entry.outcome?.kind === "wrong-repo" ? await organisationRepositoryNamed(context, entry.outcome.where) : null;
+  return named === null ? null : await cloneForRetry(context, named, key);
 }
 
-function stillFinishedAsBefore(ctx: PoolContext, key: string, entry: Entry): boolean {
-  const current = ctx.store.get().entries.find((e) => e.ticket.key === key);
+function isStillFinishedAsBefore(context: PoolContext, key: string, entry: Entry): boolean {
+  const current = context.store.get().entries.find((item) => item.ticket.key === key);
   if (current === undefined) throw new Error(`${key} left the board while its repository was cloned, so it was not retried`);
   if (current.phase !== "finished") return false;
   if (JSON.stringify(current.outcome) !== JSON.stringify(entry.outcome)) throw new Error(`${key} ended differently while its repository was cloned, so it was not retried`);
@@ -89,48 +91,48 @@ function stillFinishedAsBefore(ctx: PoolContext, key: string, entry: Entry): boo
 
 /**
  * The key of the clone of `repository`, cloned first when there is none. THROWS, naming the run that was not retried, when it cannot be cloned.
- * @param ctx the pool's context, which clones on demand
+ * @param context the pool's context, which clones on demand
  * @param repository the organisation's repository the run is queued in
  * @param key the ticket key of the run that was not retried, for the message
  */
-async function cloneForRetry(ctx: PoolContext, repository: HostRepository, key: string): Promise<string> {
+async function cloneForRetry(context: PoolContext, repository: HostRepository, key: string): Promise<string> {
   try {
-    return await cloneOnDemand(ctx, repository);
-  } catch (err) {
-    throw new Error(`${repository.fullName} is in the organisation but could not be cloned (${messageOf(err).split("\n")[0]}), so ${key} was not retried`);
+    return await cloneOnDemand(context, repository);
+  } catch (error) {
+    throw new Error(`${repository.fullName} is in the organisation but could not be cloned (${messageOf(error).split("\n", 1)[0]}), so ${key} was not retried`);
   }
 }
 
-/** `queue` with ticket `key`'s run, once it is queued again, planned for `repo`: after the retry, which builds the entry afresh and so would drop it. PURE. */
-const placedIn = (queue: Queue, key: string, repo: string): Queue => replace(queue, key, (entry) => (entry.phase === "queued" ? { ...entry, plannedRepo: repo } : entry));
+/** `queue` with ticket `key`'s run, once it is queued again, planned for `repository`: after the retry, which builds the entry afresh and so would drop it. PURE. */
+const placedIn = (queue: Queue, key: string, repository: string): Queue => replace(queue, key, (entry) => (entry.phase === "queued" ? { ...entry, plannedRepo: repository } : entry));
 
 /**
  * The person stopped a new-ticket run: its workspace is closed, and the tickets it has made stay. A run that has ended is left as it is. A run making its
  * tickets has no workspace left to close, since its agent ended when its outcome was read.
- * @param ctx the pool's context: its store, clock and tracker
+ * @param context the pool's context: its store, clock and tracker
  * @param id the id of the new-ticket run
  */
-export function stopWriterRun(ctx: PoolContext, id: string): void {
-  const { now, store } = ctx;
+export function stopWriterRun(context: PoolContext, id: string): void {
+  const { now, store } = context;
   const run = writerOf(store.get(), id);
   if (run === undefined || run.phase === "finished") return;
-  const { name } = writerPlace(ctx, run);
-  if (run.workspace) closeWorkspaceLater(ctx, run.workspace);
-  forgetRun(ctx, name);
-  const filed = filedOf(ctx, run);
-  update(ctx, (queue) => stopWriter(queue, id, { now: now(), stopped: { tickets: filed.tickets, problem: filed.problem } }));
+  const { name } = writerPlace(context, run);
+  if (run.workspace) closeWorkspaceLater(context, run.workspace);
+  forgetRun(context, name);
+  const filed = filedOf(context, run);
+  update(context, (queue) => stopWriter(queue, id, { now: now(), stopped: { tickets: filed.tickets, problem: filed.problem } }));
 }
 
 /**
  * Write a run's proposed edit to its ticket's title and description, on a person's request. The ticket is read first: when its text is no
  * longer the text the proposal was made against, nothing is written and the proposal stays. The proposal is dropped once the tracker has the edit.
  * Throws, with the reason, when it cannot be applied.
- * @param ctx the pool's context: its store and tracker
+ * @param context the pool's context: its store and tracker
  * @param key the ticket key of the run whose edit is applied
  */
-export async function applyEdit(ctx: PoolContext, key: string): Promise<void> {
-  const { source, store } = ctx;
-  const entry = store.get().entries.find((e) => e.ticket.key === key);
+export async function applyEdit(context: PoolContext, key: string): Promise<void> {
+  const { source, store } = context;
+  const entry = store.get().entries.find((item) => item.ticket.key === key);
   const edit = entry === undefined ? undefined : proposedEdit(entry);
   if (edit === undefined) throw new Error(`${key} has no proposed edit to apply`);
   if (source.updateTicketText === undefined) throw new Error(`this tracker cannot edit ${key}'s text`);
@@ -138,7 +140,7 @@ export async function applyEdit(ctx: PoolContext, key: string): Promise<void> {
   if (fresh === null) throw new Error(`the tracker has no ticket ${key}`);
   refuseIfTicketChanged(edit, fresh, key);
   await source.updateTicketText(key, { ...(edit.title === undefined ? {} : { title: edit.title }), ...(edit.description === undefined ? {} : { description: edit.description }) });
-  update(ctx, (queue) => clearEdit(queue, key));
+  update(context, (queue) => clearEdit(queue, key));
 }
 
 function refuseIfTicketChanged(edit: ProposedEdit, fresh: Ticket, key: string): void {
@@ -149,14 +151,14 @@ function refuseIfTicketChanged(edit: ProposedEdit, fresh: Ticket, key: string): 
 
 /**
  * Drop a run's proposed edit to its ticket's text, unapplied. The ticket is left as it is. Throws when the run proposes none.
- * @param ctx the pool's context: its store
+ * @param context the pool's context: its store
  * @param key the ticket key of the run whose edit is dropped
  */
-export function discardEdit(ctx: PoolContext, key: string): void {
-  const { store } = ctx;
-  const entry = store.get().entries.find((e) => e.ticket.key === key);
+export function discardEdit(context: PoolContext, key: string): void {
+  const { store } = context;
+  const entry = store.get().entries.find((item) => item.ticket.key === key);
   if (entry === undefined || proposedEdit(entry) === undefined) throw new Error(`${key} has no proposed edit to discard`);
-  update(ctx, (queue) => clearEdit(queue, key));
+  update(context, (queue) => clearEdit(queue, key));
 }
 
 /**
@@ -167,20 +169,20 @@ export function discardEdit(ctx: PoolContext, key: string): void {
  * A batch's parked tickets share one workspace: closing it unparks them all, and only this one leaves the board.
  * The ticket goes back first: a refused restore then leaves the run exactly as it was, parked and answerable. A refused close after it leaves the
  * ticket where it was put, and the run on the board, for Dismiss to try again.
- * @param ctx the pool's context: its store, clock and tracker
+ * @param context the pool's context: its store, clock and tracker
  * @param key the ticket key of the run
  */
-export async function dismiss(ctx: PoolContext, key: string): Promise<void> {
-  const { store } = ctx;
+export async function dismiss(context: PoolContext, key: string): Promise<void> {
+  const { store } = context;
   const queue = store.get();
-  const entry = queue.entries.find((e) => e.ticket.key === key);
+  const entry = queue.entries.find((item) => item.ticket.key === key);
   if (entry === undefined) return;
   if (entry.phase === "queued") throw new Error(`${key} is queued, not finished: Remove takes it off the queue`);
   if (entry.phase !== "finished") throw new Error(`${key} is still running: Stop it first, then dismiss it`);
   if (isBeingPublished(entry, queue.publish)) throw new Error(`${key}'s pull requests are being published: dismiss it once the publish run has ended`);
-  await restoreWorkingState(ctx, key);
-  if (isParked(entry)) await close(ctx, key);
-  update(ctx, (next) => dismissFinished(next, key, ctx.now()));
+  await restoreWorkingState(context, key);
+  if (isParked(entry)) await close(context, key);
+  update(context, (next) => dismissFinished(next, key, context.now()));
 }
 
 /** Why Remove takes no run of `key` that is in `phase`: a finished run is Dismiss's, and a starting or running one is Stop's. PURE. */
@@ -194,38 +196,38 @@ const removeRefusal = (key: string, phase: Exclude<Entry["phase"], "queued">): s
  * queued. Throws, with the tracker's reason, when the ticket cannot be put back, and the run stays queued for another try. Throws, before it changes
  * anything, for a run that is on the board and not queued: a finished run is Dismiss's and a live one is Stop's, and a silent 200 over an
  * unchanged run told the caller it was gone. A key with no run is left as it is.
- * @param ctx the pool's context: its store, clock and tracker
+ * @param context the pool's context: its store, clock and tracker
  * @param key the ticket key of the run
  */
-export async function remove(ctx: PoolContext, key: string): Promise<void> {
-  const { removing, store } = ctx;
-  const entry = store.get().entries.find((e) => e.ticket.key === key);
+export async function remove(context: PoolContext, key: string): Promise<void> {
+  const { removing, store } = context;
+  const entry = store.get().entries.find((item) => item.ticket.key === key);
   if (entry !== undefined && entry.phase !== "queued") throw new Error(removeRefusal(key, entry.phase));
   if (entry?.movedFrom !== undefined) {
     removing.add(key);
-    try { await restoreWorkingState(ctx, key); }
+    try { await restoreWorkingState(context, key); }
     finally { removing.delete(key); }
   }
-  update(ctx, (queue) => removeQueued(queue, key, ctx.now()));
-  await listAgain(ctx, key);
+  update(context, (queue) => removeQueued(queue, key, context.now()));
+  await listAgain(context, key);
 }
 
-/** Write `ctx`'s board's repo-moves list again after `key` left the queue, so its item goes with it and not at the next sweep. A list that cannot be written is said and does not fail the Remove: the run is gone, and the next sweep writes it. */
-async function listAgain(ctx: PoolContext, key: string): Promise<void> {
-  const listed = await attemptAsync(() => syncRepoMoves(ctx));
+/** Write `context`'s board's repo-moves list again after `key` left the queue, so its item goes with it and not at the next sweep. A list that cannot be written is said and does not fail the Remove: the run is gone, and the next sweep writes it. */
+async function listAgain(context: PoolContext, key: string): Promise<void> {
+  const listed = await attemptAsync(() => syncRepositoryMoves(context));
   if (!listed.ok) log(`${key}: its run is off the queue, but the list of held runs could not be written again (${messageOf(listed.error)}); the next sweep writes it`);
 }
 
 /**
  * Keeps `key`'s queued run from starting (`openChosen` passes over what `removing` names) until the answer is called, which wakes the pool.
  *
- * @param ctx the board
+ * @param context the board
  * @param key the ticket's key
  */
-export function holdStart(ctx: PoolContext, key: string): () => void {
-  ctx.removing.add(key);
+export function holdStart(context: PoolContext, key: string): Release {
+  context.removing.add(key);
   return () => {
-    ctx.removing.delete(key);
-    ctx.wake.run();
+    context.removing.delete(key);
+    context.wake.run();
   };
 }

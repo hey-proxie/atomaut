@@ -1,17 +1,12 @@
 // @ts-check
 import { descriptionHash } from "../ticket-source/ticket-read.ts";
+import type { PlanStamp } from "./plan-stamp.types.ts";
 
 /** The heading of the stamp's section. */
 export const STAMP_HEADING = "## Planned against";
 /** The heading of the plan's section on what its ticket's blockers found, and the one the stamp is written before. */
 export const FINDINGS_HEADING = "## What the blockers found";
 const PATHS_HEADING = /^##\s+Paths\s*$/m;
-
-/**
- * What a plan records of the text it was planned against. `files` are the names of every file attached with the plan, the plan itself included.
- * It lives in the plan file, so any instance can read it and show the old text.
- */
-export type PlanStamp = Readonly<{ updatedAt: string | null; hash: string; files: readonly string[]; description: string }>;
 
 const UPDATED = "Ticket updated: ";
 const HASH = "Description sha256: ";
@@ -71,6 +66,7 @@ function withoutStamp(plan: string): string {
  * @param stamp.files the names of the files attached with the plan
  * @param stamp.description the description as planned
  */
+// eslint-disable-next-line unicorn/prefer-default-parameters -- a stamp with no update time holds null, which a destructuring default would not replace
 export function stampText({ updatedAt, hash, files, description }: PlanStamp): string {
   return `${STAMP_HEADING}
 
@@ -81,7 +77,7 @@ export function stampText({ updatedAt, hash, files, description }: PlanStamp): s
 <details>
 <summary>The description as planned</summary>
 
-${quote(description.replace(/\r\n/g, "\n"))}
+${quote(description.replaceAll('\r\n', "\n"))}
 
 </details>
 `;
@@ -97,12 +93,12 @@ export function parseStamp(plan: string): PlanStamp | null {
   const section = stampLines(plan);
   if (section === null) return null;
   const hash = fieldOf(section, HASH);
-  const updated = fieldOf(section, UPDATED);
   if (hash === undefined || !/^[0-9a-f]{64}$/.test(hash)) return null;
+  const updated = fieldOf(section, UPDATED);
   const quoted = section.filter((line) => line.startsWith(">"));
   const description = unquote(quoted);
   if (descriptionHash(description) !== hash) return null;
-  const files = [...(fieldOf(section, FILES) ?? "").matchAll(/`([^`]+)`/g)].map((match) => match[1]);
+  const files = (fieldOf(section, FILES) ?? "").matchAll(/`([^`]+)`/g).map((match) => match[1]).toArray();
   return { updatedAt: updated === undefined || updated === NO_UPDATED ? null : updated, hash, files, description };
 }
 

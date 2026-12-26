@@ -9,34 +9,30 @@ import { readFileSync } from "node:fs";
 import { messageOf } from "../../lib/attempt.ts";
 import { clock } from "../../lib/reading-words.ts";
 import { waitedWords } from "../../ticket-mode/board-view/long-waits.ts";
-import { SPAN_CHECKS, type SpanCheck } from "../../ticket-mode/span-record/checks.ts";
+import { SPAN_CHECKS } from "../../ticket-mode/span-record/checks.ts";
 import { parseSpanRecord, spanRecordPath } from "../../ticket-mode/span-record/file.ts";
-import { verdict, WINDOW_DAYS, type SpanRecord, type Verdict } from "../../ticket-mode/span-record/record.ts";
-import type { Check } from "./rows/check-row.ts";
+import { verdict, WINDOW_DAYS } from "../../ticket-mode/span-record/record.ts";
+import type { Check } from "./rows/check-row.types.ts";
+import type { FileTextReader, FailVerdict, PassVerdict, SpanFileRead, SpansRead, UndecidedVerdict } from "./doctor-spans.types.ts";
 import { hostSettings } from "../instance-queue.ts";
+import type { SpanCheck } from "../../ticket-mode/span-record/checks.types.ts";
 
 const FIX_FAIL = "file a ticket naming the ticket, the day and what held it";
 const FIX_UNREADABLE = "move the file aside and restart the board: it begins a new record";
 
-/** What the doctor found of one check's record: none yet (or no host file), the record, or why the file cannot be read. */
-export type SpanFileRead = Readonly<{ kind: "none" } | { kind: "read"; record: SpanRecord } | { kind: "unreadable"; path: string; why: string }>;
-
-/** What the doctor found of each registered check's record, in the order of `SPAN_CHECKS`. */
-export type SpansRead = readonly Readonly<{ check: SpanCheck; read: SpanFileRead }>[];
-
-/** The records in the state folder the host file of `env` names, read with `readText`. */
-export function readSpans(env: NodeJS.ProcessEnv = process.env, readText: (file: string) => string = (file) => readFileSync(file, "utf8")): SpansRead {
-  const settings = hostSettings(env);
+/** The records in the state folder the host file that `environment` names gives, read with `readText`. */
+export function readSpans(environment: NodeJS.ProcessEnv = process.env, readText: FileTextReader = (file) => readFileSync(file, "utf8")): SpansRead {
+  const settings = hostSettings(environment);
   return SPAN_CHECKS.map((check) => ({ check, read: settings === null ? { kind: "none" } : recordAt(spanRecordPath(settings.stateDir, check.file), readText) }));
 }
 
 /** The record in the file at `path`, read with `readText`, or why it cannot be. */
-function recordAt(path: string, readText: (file: string) => string): SpanFileRead {
+function recordAt(path: string, readText: FileTextReader): SpanFileRead {
   try {
     return { kind: "read", record: parseSpanRecord(readText(path), path) };
-  } catch (cause) {
-    if ((cause as NodeJS.ErrnoException)?.code === "ENOENT") return { kind: "none" };
-    return { kind: "unreadable", path, why: messageOf(cause).split("\n")[0] };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return { kind: "none" };
+    return { kind: "unreadable", path, why: messageOf(error).split("\n", 1)[0] };
   }
 }
 
@@ -50,7 +46,7 @@ export const spanRows = (reads: SpansRead, now: number): Check[] => reads.flatMa
 
 /** The rows of `check` given what `read` found of its record, at `now`. PURE. */
 function rowsOf(check: SpanCheck, read: SpanFileRead, now: number): Check[] {
-  const record = `${check.check.split("#")[0]} record`;
+  const record = `${check.check.split("#", 1)[0]} record`;
   if (read.kind === "none") return [{ name: record, ok: true, detail: "not recorded yet: the record begins at the release that keeps it", fix: null }];
   if (read.kind === "unreadable") return [{ name: record, ok: true, detail: `${read.path} cannot be read (${read.why})`, fix: FIX_UNREADABLE, warning: true }];
   const result = verdict(read.record, now, check.limitMs);
@@ -61,15 +57,15 @@ function rowsOf(check: SpanCheck, read: SpanFileRead, now: number): Check[] {
 }
 
 /** Why the `result` is not decided: how many of the days the record covers, which `began` says the start of, and the time the board was down. PURE. */
-function undecidedWords(began: string, result: Extract<Verdict, { kind: "undecided" }>): string {
+function undecidedWords(began: string, result: UndecidedVerdict): string {
   const covers = result.coveredDays < WINDOW_DAYS ? [`${began}, and covers ${result.coveredDays} of ${WINDOW_DAYS} days`] : [];
   const gap = result.longestGap;
-  const down = result.downMs > 0 && gap !== null ? [`the board was down for ${lengthWords(result.downMs)} of the last ${WINDOW_DAYS} days (longest gap ${lengthWords(gap.ms)} from ${clock(gap.from)})`] : [];
+  const down = gap !== null && result.downMs > 0 ? [`the board was down for ${lengthWords(result.downMs)} of the last ${WINDOW_DAYS} days (longest gap ${lengthWords(gap.ms)} from ${clock(gap.from)})`] : [];
   return [...covers, ...down].join("; ");
 }
 
 /** The row of `check`, which passed with `result`: how many spans were read, and the longest. PURE. */
-function passRow(check: SpanCheck, result: Extract<Verdict, { kind: "pass" }>): Check {
+function passRow(check: SpanCheck, result: PassVerdict): Check {
   const count = `${result.count} spans read over ${WINDOW_DAYS} days`;
   const longest = result.longest === null ? "" : `; longest ${spanLengthWords(result.longest.length)} (${result.longest.label})`;
   return { name: check.row, ok: true, detail: `pass: ${count}${longest}`, fix: null };
@@ -83,7 +79,7 @@ function spanLengthWords(ms: number): string {
 }
 
 /** The row of `check`, which failed with `result`: the longest breach, its start and length, and the limit. PURE. */
-function failRow(check: SpanCheck, result: Extract<Verdict, { kind: "fail" }>): Check {
+function failRow(check: SpanCheck, result: FailVerdict): Check {
   const { breach } = result;
   const still = breach.open ? ", still open" : "";
   const detail = `fail: ${check.spanWords(breach)} from ${clock(breach.since)} on ${day(breach.since)} for ${spanLengthWords(breach.length)}${still}, over the ${spanLengthWords(check.limitMs)} limit; ${result.count} spans read`;

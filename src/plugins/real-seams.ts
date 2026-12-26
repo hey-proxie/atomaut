@@ -4,11 +4,15 @@ import { statSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { basename } from "node:path";
-import { RUN_ROOT_ENV } from "../test-host/private-tmp.ts";
+import { RUN_ROOT_ENV } from "../test-host/private-temporary.ts";
 import { countProgram } from "../ticket-mode/outside-calls/outside-client.ts";
 import { blankRepositoryIn, blankRepositoryRefusal } from "./blank-repository.ts";
 import { refuseServiceManager } from "./service-manager-under-tests.ts";
-import type { ExecOptions, ExecResult, HostPlaceReading, ProbeRequest } from "./manifest.ts";
+import type { ProbeRequest } from "./manifest.types.ts";
+import type { HostPlaceReading } from "./manifest.types.ts";
+import type { ExecResult } from "./manifest.types.ts";
+import type { ExecOptions } from "./manifest.types.ts";
+import type { ExecAsyncOutcome, ExecFailure } from "./real-seams.types.ts";
 
 /** How long a program may run when its caller names no limit: a Keychain prompt a person is reading, or a marketplace add, takes minutes. */
 const DEFAULT_EXEC_MS = 600_000;
@@ -32,12 +36,12 @@ const notStarted = (why: string): ExecResult => ({ status: null, stdout: "", std
  * Runs `file` for real: the program's exit status (null when it could not start, with the reason in stderr) and what it printed. `inherit` gives it this process's terminal, and `env` is
  * laid over this process's environment for the run.
  * @param file the program
- * @param args its arguments
+ * @param commandArguments its arguments
  * @param options the call's options
  */
-export function realExec(file: string, args: readonly string[], options: ExecOptions = {}): ExecResult {
-  refuseBlankRepository(file, args, options);
-  const answer = execOnce(file, args, options);
+export function realExec(file: string, commandArguments: readonly string[], options: ExecOptions = {}): ExecResult {
+  refuseBlankRepository(file, commandArguments, options);
+  const answer = execOnce(file, commandArguments, options);
   if (options.countedByCaller !== true) countProgram(file, answer);
   return answer;
 }
@@ -46,23 +50,23 @@ export function realExec(file: string, args: readonly string[], options: ExecOpt
  * Throws, before anything is started, for a `gh` aimed at a blank repository (HEY-149): it would run against the repository of the working directory. Only a blank `GH_REPO` that this call sets in its own `env` counts:
  * an ambient one is `gh`'s "unset", and an explicit `--repo` overrides it.
  * @param file the program
- * @param args its arguments
+ * @param commandArguments its arguments
  * @param options the call's options
  */
-function refuseBlankRepository(file: string, args: readonly string[], options: ExecOptions): void {
+function refuseBlankRepository(file: string, commandArguments: readonly string[], options: ExecOptions): void {
   if (basename(file) !== "gh") return;
-  const reason = blankRepositoryIn(args, options.env);
-  if (reason !== null) throw blankRepositoryRefusal(args, reason);
+  const reason = blankRepositoryIn(commandArguments, options.env);
+  if (reason !== null) throw blankRepositoryRefusal(commandArguments, reason);
 }
 
-function execOnce(file: string, args: readonly string[], options: ExecOptions): ExecResult {
+function execOnce(file: string, commandArguments: readonly string[], options: ExecOptions): ExecResult {
   const timeout = options.timeoutMs ?? DEFAULT_EXEC_MS;
-  const env = envOf(options);
-  const refused = refuseUnderTests(file, env, args);
+  const environment = environmentOf(options);
+  const refused = refuseUnderTests(file, environment, commandArguments);
   if (refused !== null) return notStarted(refused);
-  const result = options.inherit === true
-    ? spawnSync(file, [...args], { stdio: "inherit", encoding: "utf8", env, ...(options.cwd === undefined ? {} : { cwd: options.cwd }) })
-    : spawnSync(file, [...args], { encoding: "utf8", timeout, env, maxBuffer: options.maxBuffer ?? EXEC_MAX_BUFFER, stdio: [options.input === undefined ? "ignore" : "pipe", "pipe", "pipe"], ...(options.input === undefined ? {} : { input: options.input }),
+  const result = spawnSync(file, [...commandArguments], options.inherit === true
+    ? { stdio: "inherit", encoding: "utf8", env: environment, cwd: options.cwd }
+    : { encoding: "utf8", timeout, env: environment, maxBuffer: options.maxBuffer ?? EXEC_MAX_BUFFER, stdio: [options.input === undefined ? "ignore" : "pipe", "pipe", "pipe"], ...(options.input === undefined ? {} : { input: options.input }),
       ...(options.cwd === undefined ? {} : { cwd: options.cwd }), ...(options.killSignal === undefined ? {} : { killSignal: options.killSignal }) });
   if (result.error !== undefined) return { status: null, stdout: "", stderr: result.error.message, spawnError: result.error.message, signal: result.signal };
   return { status: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "", signal: result.signal };
@@ -72,10 +76,11 @@ function execOnce(file: string, args: readonly string[], options: ExecOptions): 
  * The environment a program runs in: this process's, with `env` laid over it and `withoutEnv` taken out.
  * @param options the call's options, whose `env` and `withoutEnv` are used
  */
-function envOf(options: ExecOptions): NodeJS.ProcessEnv {
-  const env = { ...process.env, ...options.env };
-  for (const name of options.withoutEnv ?? []) delete env[name];
-  return env;
+function environmentOf(options: ExecOptions): NodeJS.ProcessEnv {
+  const environment = { ...process.env, ...options.env };
+  const withoutEnvironment = options.withoutEnv ?? [];
+  for (const name of withoutEnvironment) delete environment[name];
+  return environment;
 }
 
 /**
@@ -85,12 +90,14 @@ function envOf(options: ExecOptions): NodeJS.ProcessEnv {
  *
  * `launchctl` and `systemctl` have a rule of their own, on their arguments (`service-manager-under-tests.ts`, HEY-373).
  * @param file the program to run
- * @param env the environment it would run in
- * @param args its arguments
+ * @param environment the environment it would run in
+ * @param commandArguments its arguments
  */
-export function refuseUnderTests(file: string, env: Readonly<Record<string, string | undefined>>, args: readonly string[] = []): string | null {
-  if (basename(file) !== "tailscale") return refuseServiceManager(file, args, env);
-  if (!env[RUN_ROOT_ENV] || env[TAILSCALE_OPT_IN_ENV] === "1") return null;
+export function refuseUnderTests(file: string, environment: Readonly<Record<string, string | undefined>>, commandArguments: readonly string[] = []): string | null {
+  if (basename(file) !== "tailscale") return refuseServiceManager(file, commandArguments, environment);
+  const runRoot = environment[RUN_ROOT_ENV];
+  const optIn = environment[TAILSCALE_OPT_IN_ENV];
+  if (!runRoot || optIn === "1") return null;
   return TAILSCALE_UNDER_TESTS;
 }
 
@@ -98,12 +105,12 @@ export function refuseUnderTests(file: string, env: Readonly<Record<string, stri
  * {@link realExec} without holding this process still: the program runs under `execFile`, so the event loop goes on while it does. It answers as `realExec` does and never rejects, except for a `gh` aimed at a blank repository, which rejects with the refusal before anything starts (HEY-149): a program that cannot start answers no status and
  * the reason in `stderr` and `spawnError`; one cut at its bound answers `spawnError` naming `ETIMEDOUT`, and one that printed more than `maxBuffer` names `ENOBUFS`.
  * @param file the program
- * @param args its arguments
+ * @param commandArguments its arguments
  * @param options the call's options
  */
-export async function realExecAsync(file: string, args: readonly string[], options: ExecOptions = {}): Promise<ExecResult> {
-  refuseBlankRepository(file, args, options);
-  const answer = await execAsyncOnce(file, args, options);
+export async function realExecAsync(file: string, commandArguments: readonly string[], options: ExecOptions = {}): Promise<ExecResult> {
+  refuseBlankRepository(file, commandArguments, options);
+  const answer = await execAsyncOnce(file, commandArguments, options);
   if (options.countedByCaller !== true) countProgram(file, answer);
   return answer;
 }
@@ -112,29 +119,29 @@ export async function realExecAsync(file: string, args: readonly string[], optio
  * Node kills a child it ran out of patience with or out of room for; a child stopped by a signal from outside has neither a code nor a spawn error.
  * A prompt too long for one argument goes through `input`, on stdin.
  * @param file the program
- * @param args its arguments
+ * @param commandArguments its arguments
  * @param options the call's options
  */
-function execAsyncOnce(file: string, args: readonly string[], options: ExecOptions): Promise<ExecResult> {
-  const env = envOf(options);
-  const refused = refuseUnderTests(file, env, args);
+function execAsyncOnce(file: string, commandArguments: readonly string[], options: ExecOptions): Promise<ExecResult> {
+  const environment = environmentOf(options);
+  const refused = refuseUnderTests(file, environment, commandArguments);
   if (refused !== null) return Promise.resolve(notStarted(refused));
   return new Promise((done) => {
-    const child = execFile(file, [...args], execAsyncOptionsOf(options, env), (error, stdout, stderr) => done(execAsyncAnswer({ file, error, stdout, stderr })));
+    const child = execFile(file, [...commandArguments], execAsyncOptionsOf(options, environment), (error, stdout, stderr) => done(execAsyncAnswer({ file, error, stdout, stderr })));
     if (options.input !== undefined) child.stdin?.end(options.input);
   });
 }
 
-function execAsyncOptionsOf(options: ExecOptions, env: NodeJS.ProcessEnv): ExecFileOptionsWithStringEncoding {
-  return { encoding: "utf8", timeout: options.timeoutMs ?? DEFAULT_EXEC_MS, env, maxBuffer: options.maxBuffer ?? EXEC_MAX_BUFFER, ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
+function execAsyncOptionsOf(options: ExecOptions, environment: NodeJS.ProcessEnv): ExecFileOptionsWithStringEncoding {
+  return { encoding: "utf8", timeout: options.timeoutMs ?? DEFAULT_EXEC_MS, env: environment, maxBuffer: options.maxBuffer ?? EXEC_MAX_BUFFER, ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
     ...(options.killSignal === undefined ? {} : { killSignal: options.killSignal }), ...(options.signal === undefined ? {} : { signal: options.signal }) };
 }
 
-function execAsyncAnswer({ file, error, stdout, stderr }: { file: string; error: Error | null; stdout: string; stderr: string }): ExecResult {
+function execAsyncAnswer({ file, error, stdout, stderr }: ExecAsyncOutcome): ExecResult {
   if (error === null) return { status: 0, stdout, stderr, signal: null };
-  const failure = error as NodeJS.ErrnoException & { killed?: boolean; signal?: NodeJS.Signals | null };
+  const failure = error as ExecFailure;
   if (typeof failure.code === "number") return { status: failure.code, stdout, stderr, signal: failure.signal ?? null };
-  const code = failure.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" ? "ENOBUFS" : failure.killed === true ? "ETIMEDOUT" : undefined;
+  const code = failure.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" ? "ENOBUFS" : (failure.killed === true ? "ETIMEDOUT" : undefined);
   if (code === undefined && failure.signal !== undefined && failure.signal !== null) return { status: null, stdout, stderr, signal: failure.signal };
   const spawnError = code === undefined ? failure.message : `spawn ${file} ${code}`;
   return { status: null, stdout, stderr: spawnError, spawnError, signal: failure.signal ?? null };
@@ -177,5 +184,7 @@ export function realProbe({ host, port, tls, servername, hostHeader, timeoutMs }
 }
 
 /** Where this machine's host file says it keeps what a code host's wrapper is rendered from: read when asked, so the host file's reader is imported only by a process that asks (doctor's rows). */
+// eslint-disable-next-line unicorn/prefer-await -- realPlace answers a promise now, and an async function would settle a turn later than its callers expect
 export const realPlace = (): Promise<HostPlaceReading> => import("./host-place.ts").then(({ readHostPlace }) => readHostPlace())
-  .catch((cause: unknown): HostPlaceReading => ({ kind: "unreadable", reason: String((cause as Error)?.message ?? cause).split("\n")[0] }));
+  // eslint-disable-next-line unicorn/prefer-await -- the same promise chain, kept so the settle time does not change
+  .catch((error: unknown): HostPlaceReading => ({ kind: "unreadable", reason: String((error as Error)?.message ?? error).split("\n", 1)[0] }));

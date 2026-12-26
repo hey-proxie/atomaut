@@ -1,4 +1,5 @@
 // @ts-check
+import type { GateVerdict } from "./board-gates.types.ts";
 /**
  * This file reads no file and starts no process, so CI can test the selection: an import of `board-data.ts`, which spawns `gh` and `git`, would be classed as needing a token. `board-data.ts` re-exports every name, so none of its importers changes.
  */
@@ -23,7 +24,7 @@ const SCRIPT_BANNER = /^> [^\s@]+@\S+ (\S+)(?: \S.*)?$/gm;
 export function latestVerdictGate(gates: any[]): any | null {
   const candidates = gates.filter(
     (g: any) => isConformanceGate(g) && worstVerdict(g.output) !== null);
-  return candidates.sort((a: any, b: any) => Date.parse(b.at) - Date.parse(a.at))[0]
+  return candidates.toSorted((a: any, b: any) => Date.parse(b.at) - Date.parse(a.at))[0]
     ?? null;
 }
 
@@ -73,7 +74,7 @@ export function isConformanceGate(gate: any): boolean {
  * @param output the text the gate printed, read for its script banners
  */
 export function isRulesRealPagesStage(output: string | undefined): boolean {
-  const scripts = [...String(output ?? "").matchAll(SCRIPT_BANNER)].map((m) => m[1]);
+  const scripts = String(output).matchAll(SCRIPT_BANNER).map((m) => m[1]).toArray();
   return scripts.length === 1 && scripts[0] === "rules:real-pages";
 }
 
@@ -85,7 +86,9 @@ export function worstVerdict(gateOutput: string | undefined) {
   const order: Record<string, number> = { PASS: 0, INCONCLUSIVE: 1, BLOCKED: 2, FAIL: 3 };
   const all = gateVerdicts(gateOutput);
   if (all.length === 0) return null;
-  return all.reduce((w, v) => (order[v.verdict] > order[w.verdict] ? v : w), all[0]);
+  let worst = all[0];
+  for (const v of all) if (order[v.verdict] > order[worst.verdict]) worst = v;
+  return worst;
 }
 
 /** The verdicts a gate PRINTED, quoted from its own output and never retyped.
@@ -103,8 +106,8 @@ export function worstVerdict(gateOutput: string | undefined) {
  * @param gateOutput the text the gate printed
  */
 export function gateVerdicts(gateOutput: string | undefined) {
-  const lines = String(gateOutput ?? "").split("\n");
-  const found: { verdict: string; line: string; }[] = [];
+  const lines = String(gateOutput).split("\n");
+  const found: GateVerdict[] = [];
   for (const raw of lines) {
     const verdict = verdictOn(raw.trim());
     if (verdict) found.push(verdict);
@@ -112,7 +115,7 @@ export function gateVerdicts(gateOutput: string | undefined) {
   return found;
 }
 
-function verdictOn(line: string): { verdict: string; line: string; } | null {
+function verdictOn(line: string): GateVerdict | null {
   const match = /^(?:[A-Za-z: ]{0,24}?\b)?(PASS|FAIL|BLOCKED|INCONCLUSIVE)\b\s*(?:[—-]\s*(.*))?$/.exec(line);
   return match ? { verdict: match[1], line } : null;
 }

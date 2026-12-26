@@ -4,10 +4,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runPublisherConformance } from "../conformance/publisher.ts";
 import { ContractError } from "../conformance/suite.ts";
-import type { Publisher } from "../contracts/publisher.ts";
+import type { Publisher } from "../contracts/publisher.types.ts";
 import { PUBLISHED_FILE } from "../contracts/publisher.ts";
 import { PUBLISHED_FILE as CORE_PUBLISHED_FILE } from "../../ticket-mode/worker-files/worker-files.ts";
 import { createFakePublisher } from "./publisher.ts";
+
+const isPublished = (text: string): boolean => /"published"/.test(text);
 
 test("the fake publisher passes the publisher contract suite, and the checks that ran are the ones asserted", async () => {
   const { passed, skipped } = await runPublisherConformance(createFakePublisher());
@@ -24,14 +26,13 @@ test("the contract names the file core's brief tells the run to write", () => {
 
 test("a publisher that reads a published run with no links as links fails by name", async () => {
   const fake = createFakePublisher();
-  const published = (text: string): boolean => /"published"/.test(text);
-  const trusting: Publisher = { ...fake, result: (text, dir) => (published(text) ? { links: [] } : fake.result(text, dir)) };
+  const trusting: Publisher = { ...fake, result: (text, directory) => (isPublished(text) ? { links: [] } : fake.result(text, directory)) };
   await assert.rejects(runPublisherConformance(trusting), (error: unknown) => error instanceof ContractError && error.concern === "publisher"
     && error.failures.map(({ check }) => check).join(',') === "result reads the links of a published run,result is a failure for published with no links file");
 });
 
 test("a publisher whose connector pattern is not anchored at ^mcp__ fails by name", async () => {
-  await assert.rejects(runPublisherConformance(createFakePublisher(["mcp__slack__send"])), (error: unknown) => error instanceof ContractError
+  await assert.rejects(runPublisherConformance(createFakePublisher({ connectors: ["mcp__slack__send"] })), (error: unknown) => error instanceof ContractError
     && error.failures.map(({ check }) => check).join(',') === "connectors are patterns anchored at ^mcp__");
 });
 
@@ -43,7 +44,7 @@ test("a publisher whose agent names no model fails by name", async () => {
 
 test("the fake's agent is haiku at low effort unless it is given another, as the publish run's default is", () => {
   assert.deepEqual(createFakePublisher().agent(), { model: "haiku", effort: "low" });
-  assert.deepEqual(createFakePublisher([], { model: "sonnet", effort: "high" }).agent(), { model: "sonnet", effort: "high" });
+  assert.deepEqual(createFakePublisher({ connectors: [], agent: { model: "sonnet", effort: "high" } }).agent(), { model: "sonnet", effort: "high" });
 });
 
 test("the fake records the briefs it was asked for and the results it read", async () => {

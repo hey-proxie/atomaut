@@ -15,6 +15,7 @@ import assert from "node:assert/strict";
 import { deliver } from "./wake/fyi-queue.ts";
 import { deliverHandoffs } from "./wake/session-endings.ts";
 import { relaneTarget } from "./wake/exit-and-limits.ts";
+import type { HerdrCommandRunner } from "./index.types.ts";
 
 const NO_TRANSCRIPTS = "/nonexistent/a11y-3568-no-transcripts";
 const FAKE_HEAD = "d".repeat(40);
@@ -29,9 +30,9 @@ const idle = (...labels: string[]) => labels.map((label) => ({ label, status: "i
 /** A herdr that has NO agent labelled `dead`: every call naming it is refused as herdr refuses it, and every call is recorded. */
 function herdr(dead: string[] = []) {
   const calls: string[][] = [];
-  const run = (args: string[]) => {
-    calls.push(args);
-    if (dead.some((label) => args.includes(label))) throw new Error(`herdr: agent_not_found: agent target ${args.find((a) => dead.includes(a))} not found`);
+  const run = (arguments_: string[]) => {
+    calls.push(arguments_);
+    if (dead.some((label) => arguments_.includes(label))) throw new Error(`herdr: agent_not_found: agent target ${arguments_.find((a) => dead.includes(a))} not found`);
     return "{}";
   };
   const about = (label: string) => calls.filter((c) => c.includes(label));
@@ -43,8 +44,8 @@ function herdr(dead: string[] = []) {
  * The deliver call a test makes, with the herdr runner and the roster fixed. A seat can die between the roster read and the prompt, so the tick learns of it only from the first refused order.
  * @param herdrRun the herdr runner the deliveries call
  */
-const send = (herdrRun: (args: string[]) => string) => (orders: object[], agents: object[], deps: object = {}) =>
-  deliver(orders as never, { agents: agents as never, roster: ROSTER }, { run: herdrRun, sleep: noSettle, contextRoot: NO_TRANSCRIPTS, checkout: FAKE_CHECKOUT, ...deps } as never);
+const send = (herdrRun: HerdrCommandRunner) => (orders: object[], agents: object[], dependencies: object = {}) =>
+  deliver(orders as never, { agents: agents as never, roster: ROSTER }, { run: herdrRun, sleep: noSettle, contextRoot: NO_TRANSCRIPTS, checkout: FAKE_CHECKOUT, ...dependencies } as never);
 
 /**
  * A pool order is for one row and is typed to the spare of that row (#459: one instance, one row).
@@ -88,7 +89,7 @@ test("#3568 an AUTHORED order for the released seat is LEFT QUEUED, not delivere
   const now = 10 * 60 * 60 * 1000;
   const queued = [{ id: `handoff/${RELEASED}/0001`, session: RELEASED, prompt: "the check failed", queuedAt: now - 60_000 }];
   const dropped: string[][] = [];
-  const out = deliverHandoffs(queued as never, { agents: idle(RELEASED, LIVE) as never, roster: ROSTER }, { run: fakeHerdr.run, now, goneSeats: GONE, sleep: noSettle, contextRoot: NO_TRANSCRIPTS, drop: (_path: string, ids: string[]) => dropped.push(ids) , queuePath: "/q" } as never);
+  const out = deliverHandoffs(queued as never, { agents: idle(RELEASED, LIVE) as never, roster: ROSTER }, { run: fakeHerdr.run, now, goneSeats: GONE, sleep: noSettle, contextRoot: NO_TRANSCRIPTS, drop: (_path: string, ids: string[]) => { dropped.push(ids); }, queuePath: "/q" } as never);
   assert.deepEqual(fakeHerdr.about(RELEASED), [], "no herdr call");
   assert.deepEqual(out.ids, [], "nothing was carried, so the caller retires nothing");
   assert.deepEqual(dropped, [[]], "and the queue is told to drop NO id: the order is still there for the next tick");
@@ -143,9 +144,9 @@ test("#3568 the second delivery of a tick inherits what the first found: a hando
 
 test("#3568 CONTROL for the above: a refusal that is NOT agent_not_found leaves the seat in the roster, so its next order is still tried", () => {
   const calls: string[][] = [];
-  const run = (args: string[]) => {
-    calls.push(args);
-    if (args[3] === "prompt" && args[4] === RELEASED) throw new Error("herdr: agent_blocked: the agent is waiting on a permission prompt");
+  const run = (arguments_: string[]) => {
+    calls.push(arguments_);
+    if (arguments_[3] === "prompt" && arguments_[4] === RELEASED) throw new Error("herdr: agent_blocked: the agent is waiting on a permission prompt");
     return "{}";
   };
   const got = send(run)([namedOrder(RELEASED), { ...namedOrder(RELEASED), causeKey: `${RELEASED}/answer-label-unexplained/row-2703` }], idle(RELEASED));

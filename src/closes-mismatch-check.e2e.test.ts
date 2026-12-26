@@ -8,10 +8,14 @@ import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ClaimedRow } from "./closes-mismatch-check.ts";
-import { tmpDir } from "./lib/tmp-fixture.ts";
+import type { ClaimedWorld } from "./closes-mismatch-check.e2e.types.ts";
+import { temporaryDirectory } from "./lib/temporary-fixture.ts";
 import { FIXTURE, FIXTURE_DECLARATION, OTHER_BRANCH, OTHER_ROWS, ROWS } from "./closes-mismatch-check.test.support.ts";
 
 const CHECK_CLI = fileURLToPath(new URL("./closes-mismatch-check.ts", import.meta.url));
+
+const issuesOf = (list: ClaimedRow[]) => ({ data: { repository: { issues: { totalCount: list.length,
+  nodes: list.map((r) => ({ number: r.number, comments: { totalCount: r.comments.length, nodes: r.comments } })) } } } });
 
 /**
  * A child process cannot be handed the in-memory fake code host, so this writes a `gh` on PATH that answers only what the CLI must read.
@@ -21,46 +25,44 @@ const CHECK_CLI = fileURLToPath(new URL("./closes-mismatch-check.ts", import.met
  * @param world.other the claimed rows of the second tracker
  * @param body the pull request's body
  */
-function runCheck(world: { headRef: string; rows: ClaimedRow[]; other: ClaimedRow[] }, body: string) {
-  const dir = tmpDir("closes-claimed-branch-");
-  const fake = join(dir, "gh");
-  const repo = FIXTURE.repo;
-  const pull = { head: { ref: world.headRef, repo: { full_name: repo } }, base: { repo: { full_name: repo } } };
-  const issuesOf = (list: ClaimedRow[]) => ({ data: { repository: { issues: { totalCount: list.length,
-    nodes: list.map((r) => ({ number: r.number, comments: { totalCount: r.comments.length, nodes: r.comments } })) } } } });
+function runCheck(world: ClaimedWorld, body: string) {
+  const directory = temporaryDirectory("closes-claimed-branch-");
+  const fake = join(directory, "gh");
+  const repository = FIXTURE.repo;
+  const pull = { head: { ref: world.headRef, repo: { full_name: repository } }, base: { repo: { full_name: repository } } };
   const rows = issuesOf(world.rows);
   const own = { data: { repository: { pullRequest: { closingIssuesReferences: { nodes: [] } } } } };
-  writeFileSync(join(dir, "pull.json"), JSON.stringify(pull));
-  writeFileSync(join(dir, "rows.json"), JSON.stringify(rows));
-  writeFileSync(join(dir, "other.json"), JSON.stringify(issuesOf(world.other)));
-  writeFileSync(join(dir, "own.json"), JSON.stringify(own));
+  writeFileSync(join(directory, "pull.json"), JSON.stringify(pull));
+  writeFileSync(join(directory, "rows.json"), JSON.stringify(rows));
+  writeFileSync(join(directory, "other.json"), JSON.stringify(issuesOf(world.other)));
+  writeFileSync(join(directory, "own.json"), JSON.stringify(own));
   writeFileSync(fake, `#!/bin/sh
 case "$*" in
-  *pulls/*) cat "${dir}/pull.json" ;;
-  *"issues(states"*"name=${FIXTURE.other.split("/")[1]}"*) cat "${dir}/other.json" ;;
-  *"issues(states"*) cat "${dir}/rows.json" ;;
-  *) cat "${dir}/own.json" ;;
+  *pulls/*) cat "${directory}/pull.json" ;;
+  *"issues(states"*"name=${FIXTURE.other.split("/", 2)[1]}"*) cat "${directory}/other.json" ;;
+  *"issues(states"*) cat "${directory}/rows.json" ;;
+  *) cat "${directory}/own.json" ;;
 esac
 `);
   chmodSync(fake, 0o755);
   const result = spawnSync(process.execPath, [CHECK_CLI, "4800"], {
-    encoding: "utf8", env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, PR_BODY: body, ATOMAUT_HOST: twoTrackerHost(dir) },
+    encoding: "utf8", env: { ...process.env, PATH: `${directory}:${process.env.PATH}`, PR_BODY: body, ATOMAUT_HOST: twoTrackerHost(directory) },
   });
   return { status: result.status, out: result.stdout };
 }
 
 /**
  * A host file whose primary project declares two trackers, in a fresh directory.
- * @param dir the fresh directory the host file is written into
+ * @param directory the fresh directory the host file is written into
  * @returns the path of the host file
  */
-function twoTrackerHost(dir: string): string {
-  const checkout = join(dir, "checkout");
+function twoTrackerHost(directory: string): string {
+  const checkout = join(directory, "checkout");
   mkdirSync(join(checkout, ".agent-org"), { recursive: true });
   mkdirSync(join(checkout, "roles"));
   writeFileSync(join(checkout, "roles/sessions.json"), JSON.stringify({ live: [{ name: "ceo" }], retired: [] }));
   writeFileSync(join(checkout, ".agent-org/project.json"), JSON.stringify(FIXTURE_DECLARATION));
-  const hostFile = join(dir, "host.json");
+  const hostFile = join(directory, "host.json");
   writeFileSync(hostFile, JSON.stringify({
     schema: 1, home: "/home/agent", binDir: "/home/agent/.local/bin", primary: "proj",
     projects: [{ id: "proj", checkout }], gh: { workers: "/home/agent/workers", leads: "/home/agent/leads", leadsHeader: [], leadsWorkspaces: [] },

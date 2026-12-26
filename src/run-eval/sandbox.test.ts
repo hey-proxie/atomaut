@@ -4,20 +4,20 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
-import { cloneAt, offlineEnv } from "./sandbox.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { cloneAt, offlineEnvironment } from "./sandbox.ts";
 
 test("the offline environment drops credentials, git redirects and the board's variables, names a host file that does not exist, and keeps Claude's own", () => {
-  const env = offlineEnv({ PATH: "/usr/bin", HOME: "/home/x", GH_TOKEN: "a", GITHUB_TOKEN: "b", GH_HOST: "c", LINEAR_API_KEY: "d", NPM_TOKEN: "e", MY_SECRET: "f", GIT_DIR: "/real/.git",
+  const environment = offlineEnvironment({ PATH: "/usr/bin", HOME: "/home/x", GH_TOKEN: "a", GITHUB_TOKEN: "b", GH_HOST: "c", LINEAR_API_KEY: "d", NPM_TOKEN: "e", MY_SECRET: "f", GIT_DIR: "/real/.git",
     ATOMAUT_HOST: "/host.json", ATOMAUT_TICKET_KEY: "A11-1", CLAUDE_CODE_OAUTH_TOKEN: "g", ANTHROPIC_API_KEY: "h" }, { standIns: "/eval/bin", ghConfig: "/eval/gh", noHost: "/eval/no-host.json" });
-  assert.deepEqual(env, { PATH: "/eval/bin:/usr/bin", HOME: "/home/x", CLAUDE_CODE_OAUTH_TOKEN: "g", ANTHROPIC_API_KEY: "h", GIT_ALLOW_PROTOCOL: "file", GIT_TERMINAL_PROMPT: "0",
+  assert.deepEqual(environment, { PATH: "/eval/bin:/usr/bin", HOME: "/home/x", CLAUDE_CODE_OAUTH_TOKEN: "g", ANTHROPIC_API_KEY: "h", GIT_ALLOW_PROTOCOL: "file", GIT_TERMINAL_PROMPT: "0",
     GH_CONFIG_DIR: "/eval/gh", GH_PROMPT_DISABLED: "1", ENABLE_CLAUDEAI_MCP_SERVERS: "false", ATOMAUT_HOST: "/eval/no-host.json" });
 });
 
 test("the clone's origin is made bare and given the base commit alone as `main`, and the clone is made of that origin and not of the source", () => {
-  const origin = join(tmpDir("run-eval-clone-"), "origin.git");
+  const origin = join(temporaryDirectory("run-eval-clone-"), "origin.git");
   const calls: [readonly string[], string][] = [];
-  cloneAt((args, cwd) => String(calls.push([args, cwd])), { source: "/source", sha: "abc", origin, clone: "/clone" });
+  cloneAt((commandArguments, cwd) => { calls.push([commandArguments, cwd]); return String(calls.length); }, { source: "/source", sha: "abc", origin, clone: "/clone" });
   assert.deepEqual(calls, [
     [["init", "--quiet", "--bare", "--initial-branch=main", "."], origin],
     [["fetch", "--quiet", "--no-tags", "/source", "+abc:refs/heads/main"], origin],

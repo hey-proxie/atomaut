@@ -3,10 +3,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { onboardOutput } from "./onboard-output.ts";
+import type { OutputChoices } from "./onboard-output.types.ts";
 
-function output(options: { verbose?: boolean; color?: boolean } = {}) {
+const ESCAPE = "\u{1B}";
+
+function output(options: OutputChoices = {}) {
   const lines: string[] = [];
-  return { lines, say: onboardOutput({ log: (line: string) => lines.push(line) }, { verbose: false, color: false, ...options }) };
+  return { lines, say: onboardOutput({ log: (line: string) => { lines.push(line); } }, { verbose: false, color: false, ...options }) };
 }
 
 test("a step that passed is one ✓ line, and its details show only with --verbose", () => {
@@ -64,10 +67,10 @@ test("the marks are green and red on a terminal that wants colour, the outcome i
   coloured.say.failed("broken", "fix");
   coloured.say.succeeded("atomaut is set up on this machine.");
   coloured.say.incomplete("atomaut is not fully set up: 1 step above needs fixing.");
-  assert.deepEqual(coloured.lines, ["  \x1b[32m✓\x1b[0m fine", "  \x1b[31m✗\x1b[0m broken", "    fix", "\x1b[1m\x1b[32matomaut is set up on this machine.\x1b[0m", "\x1b[1m\x1b[31matomaut is not fully set up: 1 step above needs fixing.\x1b[0m"]);
+  assert.deepEqual(coloured.lines, [`  ${ESCAPE}[32m✓${ESCAPE}[0m fine`, `  ${ESCAPE}[31m✗${ESCAPE}[0m broken`, "    fix", `${ESCAPE}[1m${ESCAPE}[32matomaut is set up on this machine.${ESCAPE}[0m`, `${ESCAPE}[1m${ESCAPE}[31matomaut is not fully set up: 1 step above needs fixing.${ESCAPE}[0m`]);
   const plain = output();
   plain.say.done("fine");
   plain.say.succeeded("atomaut is set up on this machine.");
   assert.deepEqual(plain.lines, ["  ✓ fine", "atomaut is set up on this machine."]);
-  assert.ok(!plain.lines.join("").includes("\x1b"), "no escape sequence without colour");
+  assert.ok(!plain.lines.join("").includes(ESCAPE), "no escape sequence without colour");
 });

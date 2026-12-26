@@ -10,6 +10,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
+import type { StackedRunOptions } from "./pool-stacked-review.types.ts";
 import { loadReviewerGate, REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
@@ -19,14 +20,13 @@ const STACK_BASE = "admin/a11-363-health-figures";
 /**
  * A finished run NBF-1 holding pull request 1 of `REPO`, whose base is `base`, with checks `settled` or not.
  * @param options how the stacked pull request is set up
- * @param options.base the branch the pull request is stacked on
  * @param options.settled whether the pull request's checks have settled green
  */
-async function stackedRun({ base = STACK_BASE, settled = true }: { base?: string; settled?: boolean } = {}) {
+async function stackedRun({ settled = true }: StackedRunOptions = {}) {
   await loadReviewerGate();
   const fixture = poolFixture({ keys: ["NBF-1"], tickets: { reviewer: "atomic", drafts: false }, now: () => 10 * 60_000 });
   const host = createFakeCodeHost("worker-bot");
-  const { url } = host.seedPull(REPO, 1, { head: HEAD, base, body: "Closes NBF-1\n", settled, trust: "inside" });
+  const { url } = host.seedPull(REPO, 1, { head: HEAD, base: STACK_BASE, body: "Closes NBF-1\n", settled, trust: "inside" });
   const reviewer = createFakeReviewer();
   await reviewer.load();
   const queue = fixture.store.get();

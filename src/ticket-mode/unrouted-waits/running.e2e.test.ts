@@ -5,12 +5,14 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { fixtureGit } from "../../lib/git-fixture.ts";
-import { tmpDirForFile } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { fixRunning } from "./running.ts";
 
-const work = tmpDirForFile("running-e2e-");
+const work = temporaryDirectoryForFile("running-e2e-");
 after(() => rmSync(work, { recursive: true, force: true }));
-const run = (...args: string[]) => fixtureGit(work, ...args).trim();
+const run = (...commandArguments: string[]) => fixtureGit(work, ...commandArguments).trim();
+/** Whether the pull request of `repository` is running in the version at `work`, asked about `commit`. */
+const asked = (commit: string, repository = "agent-org") => fixRunning(`https://github.com/a11ign/${repository}/pull/1`, { key: "A11-1", commit }, { toolRoot: work });
 
 test("real git: a merge in the install's history is running, one after it is not, and another repository's is elsewhere", async () => {
   run("init", "--quiet", "--initial-branch=main");
@@ -20,6 +22,5 @@ test("real git: a merge in the install's history is running, one after it is not
   run("commit", "--quiet", "--allow-empty", "-m", "second");
   const second = run("rev-parse", "HEAD");
   run("checkout", "--quiet", "--detach", first);
-  const asked = (commit: string, repo = "agent-org") => fixRunning(`https://github.com/a11ign/${repo}/pull/1`, { key: "A11-1", commit }, { toolRoot: work });
   assert.deepEqual([await asked(first), await asked(second), await asked("0".repeat(40)), await asked(first, "plugin")], ["running", "not-running", "not-running", "elsewhere"]);
 });

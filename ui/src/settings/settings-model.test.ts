@@ -1,11 +1,14 @@
-import type { Row } from "../../../src/ticket-mode/settings-view/settings-view.ts";
-import { baselineOf, pageOf, sameAsFile, filesStaged, idOf, inForceOfSaved, nameOf, refusedHeading, restoredWords, sentenceOf, stagedIn, stagingOf, unsavedWords, visibleGroups, searchWords } from "./settings-model.ts";
+import type { Row } from "../../../src/ticket-mode/settings-view/settings-view.types.ts";
+import { baselineOf, pageOf, filesStaged, idOf, inForceOfSaved, nameOf, refusedHeading, restoredWords, sentenceOf, stagedIn, stagingOf, unsavedWords, visibleGroups, searchWords, isSameAsFile } from "./settings-model.ts";
 import type { SettingsRestored, SettingsSaved } from "../api/types.ts";
+import type { ChangeFlag } from "./settings-model.types.ts";
 
 const row = (fields: Partial<Row> & Pick<Row, "key">): Row => ({
   file: "host.json", group: "Workers", value: "", state: "default", source: "built-in default", explanation: "", breaks: "", depth: 0, secret: false, input: "text", raw: null, editable: true, why: null,
   alias: null, default: null, inForce: null, inUse: true, nest: null, page: "workers", ...fields,
 } as Row);
+
+const change = (key: string, inForce: string, { changed = true }: ChangeFlag = {}) => ({ key, old: "a", new: "b", changed, applies: "board", inForce, dangerous: null });
 
 describe("what a draft stages", () => {
   const stall = row({ key: "tickets.stallMinutes", input: "number", raw: "45" });
@@ -101,7 +104,6 @@ describe("the words of the banners", () => {
   });
 
   it("says each distinct in-force sentence of a save once, for the changes it made", () => {
-    const change = (key: string, inForce: string, { changed = true }: { changed?: boolean } = {}) => ({ key, old: "a", new: "b", changed, applies: "board", inForce, dangerous: null });
     const saved = { file: "host.json", backup: "/x/host.json.bak", note: null, changes: [change("a", "in force now."), change("b", "in force now."), change("c", "in force after the board restarts.", { changed: false }), change("d", "in force later.")] } as unknown as SettingsSaved;
     expect(inForceOfSaved(saved)).toEqual(["In force now.", "In force later."]);
   });
@@ -116,8 +118,8 @@ describe("what the file already says", () => {
   it("is the same text, or the same value laid out another way, so a normalised save is not staged again", () => {
     const stall = row({ key: "tickets.stallMinutes", input: "number", raw: "5" });
     const list = row({ key: "tickets.preflight", input: "json", raw: "[1]" });
-    expect([sameAsFile(stall, "5"), sameAsFile(stall, "5.0"), sameAsFile(stall, "05"), sameAsFile(stall, "6")]).toEqual([true, true, true, false]);
-    expect([sameAsFile(list, "[ 1 ]"), sameAsFile(list, "[2]")]).toEqual([true, false]);
+    expect([isSameAsFile(stall, "5"), isSameAsFile(stall, "5.0"), isSameAsFile(stall, "05"), isSameAsFile(stall, "6")]).toEqual([true, true, true, false]);
+    expect([isSameAsFile(list, "[ 1 ]"), isSameAsFile(list, "[2]")]).toEqual([true, false]);
     expect(stagingOf([stall, list], { [idOf(stall)]: "5.0", [idOf(list)]: "[ 1 ]" }, {}).staged).toEqual([]);
   });
 

@@ -7,28 +7,29 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
-import { EMPTY_LEDGER, lastRunAt, ledgerPath, loadLedger, type RunRecord, runsOnDay } from "./ledger.ts";
+import { EMPTY_LEDGER, lastRunAt, ledgerPath, loadLedger, runsOnDay } from "./ledger.ts";
+import type { RunRecord } from "./index.types.ts";
 
-const dirs: string[] = [];
-afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
-const stateDir = (): string => { const dir = mkdtempSync(join(tmpdir(), "operator-ledger-")); dirs.push(dir); return dir; };
+const directories: string[] = [];
+afterEach(() => { for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true }); });
+const stateDirectory = (): string => { const directory = mkdtempSync(join(tmpdir(), "operator-ledger-")); directories.push(directory); return directory; };
 
 const NOW = Date.UTC(2026, 11, 6, 12);
-const run = (at: number, over: Partial<RunRecord> = {}): RunRecord => ({ at, model: "haiku", offered: [], routed: [], actions: [], refused: [], state: "ok", costUsd: 0.01, ...over });
+const run = (at: number): RunRecord => ({ at, model: "haiku", offered: [], routed: [], actions: [], refused: [], state: "ok", costUsd: 0.01 });
 
 test("an absent file is an empty ledger, and a written one reads back", () => {
-  const dir = stateDir();
-  assert.deepEqual(loadLedger(dir), EMPTY_LEDGER);
-  writeFileSync(ledgerPath(dir), JSON.stringify({ runs: [run(NOW)] }));
-  assert.deepEqual(loadLedger(dir), { runs: [run(NOW)] });
+  const directory = stateDirectory();
+  assert.deepEqual(loadLedger(directory), EMPTY_LEDGER);
+  writeFileSync(ledgerPath(directory), JSON.stringify({ runs: [run(NOW)] }));
+  assert.deepEqual(loadLedger(directory), { runs: [run(NOW)] });
 });
 
 test("a file that cannot be read throws, rather than reading as empty and losing the day's count", () => {
-  const dir = stateDir();
-  writeFileSync(ledgerPath(dir), "{ not json");
-  assert.throws(() => loadLedger(dir));
-  writeFileSync(ledgerPath(dir), JSON.stringify({ runs: "none" }));
-  assert.throws(() => loadLedger(dir), /is not the operator's ledger/);
+  const directory = stateDirectory();
+  writeFileSync(ledgerPath(directory), "{ not json");
+  assert.throws(() => loadLedger(directory));
+  writeFileSync(ledgerPath(directory), JSON.stringify({ runs: "none" }));
+  assert.throws(() => loadLedger(directory), /is not the operator's ledger/);
 });
 
 test("the day's runs are those that started on the UTC day, and the newest start is the last run", () => {

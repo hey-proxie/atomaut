@@ -6,18 +6,20 @@
  * matters, DEAD when nothing will, and UNKNOWN when the board cannot tell. A dead ticket is a root, and so is a loop of tickets that reach themselves. `sweep.ts` reads the tracker for the off-board tickets the walk reaches.
  */
 import { crashedRunOf } from "../board-view/crashed-blockers.ts";
-import { awaitsNextPass } from "../board-view/plan-steps.ts";
-import { awaitsDeclaration } from "../board-view/declaration-wait.ts";
 import { isParked, waitsOn } from "../board-view/pull-status-and-notes.ts";
 import { CONCLUDED, openPulls, pullsOf, RESULT_KINDS } from "../board-view/view-types-and-filters.ts";
-import { waitEndsIn } from "../board-view/waits-on.ts";
+import { doesWaitEndIn } from "../board-view/waits-on.ts";
 import { DO_NOT_QUEUE, isOpenBlocker } from "../idle-fill/detect.ts";
-import { find, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { find } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { queueToContinue } from "../queue/queue-next-step.ts";
 import { retryRefusal } from "../queue/queue-retry-refusal.ts";
 import { leftToAPersonBy } from "../queue/run-log.ts";
-import type { Blocker, PullState, Ticket } from "../ticket-source/source.ts";
+import type { Blocker, Ticket } from "../ticket-source/source.ts";
 import { isFollowed } from "../unblocked/detect.ts";
+import type { Board, Death, Edge, Graph, Held, ReachState, Root, Stuck, Verdict, Walk } from "./detect.types.ts";
+import { isAwaitingDeclaration } from "../board-view/declaration-wait.ts";
+import { isAwaitingNextPass } from "../board-view/plan-steps.ts";
 
 /** The target of every signal of a dead blocker starts with this: what tells its `long-wait` items from another source's. */
 export const DEAD_BLOCKER_TARGET = "dead-blocker:";
@@ -25,34 +27,8 @@ export const DEAD_BLOCKER_TARGET = "dead-blocker:";
 /** The most of an outcome's reason a signal repeats. */
 const REASON_LIMIT = 160;
 
-/** What the tracker said of a ticket off the board: the ticket (null when it has none by that key), its blockers, the pull requests it links, and the other instance that holds it, or null. */
-export type TicketFacts = Readonly<{ ticket: Ticket | null; blockers: readonly Blocker[]; pulls: Readonly<Record<string, PullState>>; heldBy: string | null }>;
-
-/** What the walk reads: the queue, what the tracker said of tickets off the board, and the instance's ticket label (null when it names none). */
-export type Board = Readonly<{ queue: Queue; facts: ReadonlyMap<string, TicketFacts>; label: string | null }>;
-
-/** A wait of one ticket on another: `blocks` when the tracker holds it as "`key` blocks the waiter", with the blocker's state type and name as the waiter's list last read them. */
-type Edge = Readonly<{ key: string; blocks: boolean; state?: string; status?: string }>;
-
-/** Why nothing works on a ticket, and the call that starts it, or null when nothing can; `missing` when the tracker has no ticket by its key. */
-type Death = Readonly<{ why: string; start: string | null; missing?: true }>;
-
-type Verdict = Readonly<{ kind: "alive" | "unknown" } | { kind: "follow"; next: readonly Edge[] } | ({ kind: "dead" } & Death)>;
-
 const ALIVE: Verdict = { kind: "alive" };
 const UNKNOWN: Verdict = { kind: "unknown" };
-
-/** A queued ticket a root holds, with the ticket it goes through to it, or null when it waits on it directly. */
-export type Held = Readonly<{ key: string; through: string | null }>;
-
-/** Something that holds queued tickets and that nobody is working on: the ticket's key (a loop's smallest), every queued ticket held, and why with the call that ends it. */
-export type Root = Readonly<{ key: string; held: readonly Held[]; reason: string; act: string }>;
-
-/** What a walk found: the roots, the tickets off the board it reached (whose facts it wants), and the tickets it could not judge. */
-export type Walk = Readonly<{ roots: readonly Root[]; offBoard: ReadonlySet<string>; unknown: ReadonlySet<string> }>;
-
-/** The tickets reached: each one's verdict, in the order they were reached. */
-type Graph = Map<string, Verdict>;
 
 const byKey = (a: string, b: string): number => a.localeCompare(b, "en", { numeric: true });
 
@@ -68,7 +44,7 @@ const nextOf = (verdict: Verdict | undefined): readonly Edge[] => (verdict?.kind
  */
 export function walkWaits(board: Board): Walk {
   const offBoard = new Set<string>();
-  const queued = board.queue.entries.filter(({ phase }) => phase === "queued").map(({ ticket }) => ticket.key).sort(byKey);
+  const queued = board.queue.entries.filter(({ phase }) => phase === "queued").map(({ ticket }) => ticket.key).toSorted(byKey);
   const graph = reach(board, queued, offBoard);
   const unknown = new Set([...graph].filter(([, verdict]) => verdict.kind === "unknown").map(([key]) => key));
   return { roots: rootsOf(graph, queued), offBoard, unknown };
@@ -83,7 +59,11 @@ export function walkWaits(board: Board): Walk {
 function reach(board: Board, queued: readonly string[], offBoard: Set<string>): Graph {
   const graph: Graph = new Map();
   const toJudge: Edge[] = queued.map((key) => ({ key, blocks: false }));
-  for (const edge of toJudge) toJudge.push(...judge(board, { graph, offBoard }, edge));
+  let next = 0;
+  while (next < toJudge.length) {
+    toJudge.push(...judge(board, { graph, offBoard }, toJudge[next]));
+    next += 1;
+  }
   return graph;
 }
 
@@ -93,7 +73,7 @@ function reach(board: Board, queued: readonly string[], offBoard: Set<string>): 
  * @param walked the tickets reached so far, and those of them off the board
  * @param edge the wait that reached the ticket
  */
-function judge(board: Board, walked: Readonly<{ graph: Graph; offBoard: Set<string> }>, edge: Edge): readonly Edge[] {
+function judge(board: Board, walked: ReachState, edge: Edge): readonly Edge[] {
   if ((walked.graph.get(edge.key)?.kind ?? "unknown") !== "unknown") return [];
   const entry = find(board.queue, edge.key);
   if (entry === undefined && edge.state !== "unknown") walked.offBoard.add(edge.key);
@@ -131,14 +111,14 @@ function onBoardVerdict(board: Board, entry: Entry, edge: Edge): Verdict {
  */
 function finishedVerdict(board: Board, entry: Entry, edge: Edge): Verdict {
   const { key } = entry.ticket;
-  if (waitEndsIn(entry.trackerState ?? "") || isStillUnderWay(entry)) return ALIVE;
+  if (doesWaitEndIn(entry.trackerState ?? "") || isStillUnderWay(entry)) return ALIVE;
   if (entry.waitingOnTicket !== undefined) return { kind: "follow", next: [{ key: entry.waitingOnTicket.key, blocks: false }] };
   if (crashedRunOf(key, board.queue.entries) !== null) return ALIVE;
   return { kind: "dead", why: `${endOf(entry)}, and the tracker says ${edge.status || entry.ticket.status}`, start: startOfFinished(entry) };
 }
 
 /** Whether the finished run `entry` is not over: a pull request is open, the board is reading what its merged ones declared, or its next pass is due. PURE. */
-const isStillUnderWay = (entry: Entry): boolean => openPulls(entry).length > 0 || awaitsNextPass(entry) || awaitsDeclaration(entry);
+const isStillUnderWay = (entry: Entry): boolean => openPulls(entry).length > 0 || isAwaitingNextPass(entry) || isAwaitingDeclaration(entry);
 
 /**
  * How the finished run `entry` ended, as a signal says it.
@@ -147,7 +127,7 @@ const isStillUnderWay = (entry: Entry): boolean => openPulls(entry).length > 0 |
 function endOf(entry: Entry): string {
   const { outcome } = entry;
   const merged = pullsOf(entry).some(({ url }) => entry.pullStates?.[url] === "merged");
-  const reason = outcome !== undefined && "reason" in outcome ? outcome.reason.split("\n")[0].slice(0, REASON_LIMIT).trim() : "";
+  const reason = outcome !== undefined && "reason" in outcome ? outcome.reason.split("\n", 1)[0].slice(0, REASON_LIMIT).trim() : "";
   const ended = outcome === undefined ? "its run finished with no outcome" : `its run finished as ${outcome.kind}`;
   return `${ended} ${merged ? "with only part of it merged" : "without a merge"}${reason === "" ? "" : ` (${reason})`}`;
 }
@@ -172,10 +152,10 @@ function startOfFinished(entry: Entry): string {
  */
 function offBoardVerdict(board: Board, edge: Edge): Verdict {
   const facts = board.facts.get(edge.key);
-  if (edge.state === "unknown" || facts === undefined) return UNKNOWN;
+  if (facts === undefined || edge.state === "unknown") return UNKNOWN;
   const { ticket } = facts;
   if (ticket === null) return { kind: "dead", why: "the tracker has no ticket by that key", start: null, missing: true };
-  if (waitEndsIn(ticket.statusType ?? "") || Object.values(facts.pulls).includes("open") || facts.heldBy !== null) return ALIVE;
+  if (doesWaitEndIn(ticket.statusType ?? "") || Object.values(facts.pulls).includes("open") || facts.heldBy !== null) return ALIVE;
   const next = waitsOfOffBoard(board, ticket, facts.blockers);
   if (next.length > 0) return { kind: "follow", next };
   const parked = isParkedByAPerson(board, ticket) ? "; a person parked it" : "";
@@ -214,9 +194,6 @@ function isParkedByAPerson(board: Board, ticket: Ticket): boolean {
   return labelled || leftToAPersonBy(board.queue, ticket.key) !== null;
 }
 
-/** A set of tickets nobody moves: one dead ticket, or the members of a loop, the smallest key first. */
-type Stuck = Readonly<{ members: readonly string[]; death?: Death }>;
-
 /**
  * The roots of `graph` that hold at least one of the `queued` tickets, by key.
  * @param graph the tickets reached
@@ -228,7 +205,7 @@ function rootsOf(graph: Graph, queued: readonly string[]): Root[] {
     const held = queued.flatMap((key) => heldThrough(stuck, key, reached.get(key) ?? new Map()));
     return { ...rootOf(graph, stuck, held), held };
   });
-  return roots.filter(({ held }) => held.length > 0).sort((a, b) => byKey(a.key, b.key));
+  return roots.filter(({ held }) => held.length > 0).toSorted((a, b) => byKey(a.key, b.key));
 }
 
 /**
@@ -238,7 +215,10 @@ function rootsOf(graph: Graph, queued: readonly string[]): Root[] {
  */
 function reachedFrom(graph: Graph, from: string): Map<string, string> {
   const first = new Map(nextOf(graph.get(from)).map(({ key }) => [key, key]));
-  for (const [at, via] of first) for (const { key } of nextOf(graph.get(at))) addUnseen(first, key, via);
+  for (const [at, via] of first) {
+    const next = nextOf(graph.get(at));
+    for (const { key } of next) addUnseen(first, key, via);
+  }
   return first;
 }
 
@@ -257,9 +237,9 @@ function addUnseen<T>(visited: Map<string, T>, key: string, value: T): void {
  * @param graph the tickets reached
  */
 function stuckIn(graph: Graph): Stuck[] {
-  const dead = [...graph].flatMap(([key, verdict]) => (verdict.kind === "dead" ? [{ members: [key], death: verdict }] : []));
-  const reached = new Map([...graph.keys()].map((key) => [key, reachedFrom(graph, key)]));
-  const looping = [...graph.keys()].filter((key) => reached.get(key)?.has(key)).sort(byKey);
+  const dead = deadTickets(graph);
+  const reached = new Map(graph.keys().map((key) => [key, reachedFrom(graph, key)]));
+  const looping = graph.keys().filter((key) => reached.get(key)?.has(key)).toArray().toSorted(byKey);
   const loops: string[][] = [];
   for (const key of looping) {
     const loop = loops.find(([first]) => reached.get(first)?.has(key) && reached.get(key)?.has(first));
@@ -267,6 +247,18 @@ function stuckIn(graph: Graph): Stuck[] {
     else loop.push(key);
   }
   return [...dead, ...loops.map((members) => ({ members }))];
+}
+
+/**
+ * The dead tickets of `graph`, each as a set of its own.
+ * @param graph the tickets reached
+ */
+function deadTickets(graph: Graph): Stuck[] {
+  const dead: Stuck[] = [];
+  for (const [key, verdict] of graph) {
+    if (verdict.kind === "dead") dead.push({ members: [key], death: verdict });
+  }
+  return dead;
 }
 
 /**
@@ -311,7 +303,7 @@ function rootOf(graph: Graph, stuck: Stuck, held: readonly Held[]): Omit<Root, "
  */
 function deathAct(graph: Graph, key: string, death: Death): string {
   if (death.missing) return queueAgainAct(graph, key);
-  const blocked = [...graph].filter(([, verdict]) => nextOf(verdict).some((edge) => edge.blocks && edge.key === key)).map(([waiter]) => waiter).sort(byKey);
+  const blocked = [...graph].filter(([, verdict]) => nextOf(verdict).some((edge) => edge.blocks && edge.key === key)).map(([waiter]) => waiter).toSorted(byKey);
   const unlinks = blocked.map((waiter) => unlinkCall(key, waiter)).join(" and ");
   const close = `set_state(key: "${key}", state: "<Done or Canceled>", reason: "<why>", confirm: true) closes it`;
   const calls = [death.start, unlinks === "" ? null : `${unlinks} removes the wait`, death.start === null ? null : close];
@@ -324,7 +316,7 @@ function deathAct(graph: Graph, key: string, death: Death): string {
  * @param key the missing ticket
  */
 function queueAgainAct(graph: Graph, key: string): string {
-  const waiters = [...graph].filter(([, verdict]) => nextOf(verdict).some((edge) => edge.key === key)).map(([waiter]) => waiter).sort(byKey);
+  const waiters = [...graph].filter(([, verdict]) => nextOf(verdict).some((edge) => edge.key === key)).map(([waiter]) => waiter).toSorted(byKey);
   return waiters.map((waiter) => `remove(key: "${waiter}", confirm: true) then queue(keys: ["${waiter}"])`).join(" and ") + " drops the wait";
 }
 
@@ -350,6 +342,13 @@ function loopRoot(graph: Graph, start: string, lead: string): Omit<Root, "held">
 }
 
 /**
+ * The waits that leave `at` in `graph`. PURE.
+ * @param graph the tickets reached
+ * @param at the ticket the waits leave
+ */
+const onwardOf = (graph: Graph, at: string): readonly Edge[] => nextOf(graph.get(at));
+
+/**
  * The waits of a shortest way from `start` back to itself.
  * @param graph the tickets reached
  * @param start a ticket of a loop
@@ -358,7 +357,7 @@ function wayRound(graph: Graph, start: string): readonly Edge[] {
   const ways = new Map(nextOf(graph.get(start)).map((edge) => [edge.key, [edge]]));
   for (const [at, way] of ways) {
     if (at === start) return way;
-    for (const edge of nextOf(graph.get(at))) addUnseen(ways, edge.key, [...way, edge]);
+    for (const edge of onwardOf(graph, at)) addUnseen(ways, edge.key, [...way, edge]);
   }
   return [];
 }

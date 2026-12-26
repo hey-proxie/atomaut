@@ -22,6 +22,10 @@ const review = (...findings: readonly string[]): string => [
 ].join("\n\n");
 const finding = (body: string) => [{ url: URL, body }];
 
+const plainReview = (said: string) => review(said, "The suite covers the happy path.");
+
+const atLines = (lines: string) => findingKeys(review(`Blocker: the launcher is optional (\`src/release.ts:${lines}\`).`));
+
 test("HEY-83: the findings of a review that labels no blocker are the lines that name a file and line, not its sections, its met rows or what the acceptance run said", () => {
   assert.deepEqual(findingLines(review("The retry never ends at `src/retry.ts:40`.", "Prose with no place.")), ["The retry never ends at `src/retry.ts:40`."]);
 });
@@ -38,7 +42,8 @@ test("HEY-83: a review that marks no finding says it in plain words", () => {
 test("HEY-83: a finding is the same one at another head and line, and when the reviewer says it is still present", () => {
   const first = findingKeys(review(BLOCKER));
   assert.equal(first.length, 1);
-  assert.deepEqual(findingKeys(review(BLOCKER.replace(":16-20", ":31"))), first);
+  const movedBlocker = BLOCKER.replace(":16-20", ":31");
+  assert.deepEqual(findingKeys(review(movedBlocker)), first);
   assert.deepEqual(findingKeys(review("Blocker: the launcher is optional at 89b450e5 (`src/install/release.ts`).")), findingKeys(review("Blocker: the launcher is optional at 70414d3d (`src/install/release.ts`).")));
   assert.deepEqual(findingKeys(review("- **Prior blocker:** the launcher is optional (`src/install/release.ts:52`) — still present.")), findingKeys(review("Blocker: the launcher is optional (`src/install/release.ts:9`).")));
   assert.notDeepEqual(findingKeys(review("Blocker: the doctor is edited (`src/install/release.ts:16`).")), first);
@@ -52,10 +57,13 @@ test("HEY-83: a finding gets two rounds, and the words that stop the third quote
   assert.equal(MAX_ROUNDS_PER_FINDING, 2);
   const once = countedFindings(undefined, [...finding(review(BLOCKER)), ...finding(review(BLOCKER))]);
   assert.deepEqual(Object.values(once), [1], "two reviews that state it start one round of it");
-  assert.equal(spentFindingNote(once, finding(review(BLOCKER))), null);
+  const onceReview = review(BLOCKER);
+  assert.equal(spentFindingNote(once, finding(onceReview)), null);
   const twice = countedFindings(once, finding(review(BLOCKER)));
-  assert.equal(spentFindingNote(twice, finding(review(BLOCKER))), `The reviewer has blocked ${URL} on the same finding through 2 rounds: the board stopped. Respond to review starts another.\n\n> ${BLOCKER}`);
-  assert.equal(spentFindingNote(twice, finding(review("Blocker: another (`src/c.ts:1`)."))), null);
+  const twiceReview = review(BLOCKER);
+  assert.equal(spentFindingNote(twice, finding(twiceReview)), `The reviewer has blocked ${URL} on the same finding through 2 rounds: the board stopped. Respond to review starts another.\n\n> ${BLOCKER}`);
+  const anotherReview = review("Blocker: another (`src/c.ts:1`).");
+  assert.equal(spentFindingNote(twice, finding(anotherReview)), null);
 });
 
 test("HEY-83: a quoted finding starts with the review's opening line and is cut with an ellipsis", () => {
@@ -76,15 +84,13 @@ test("HEY-83: a blocker's finding is the label's line, not a line that only cite
 });
 
 test("HEY-83: reviews that mark no finding are the same one only when they say the same, not when they share a stock sentence", () => {
-  const plain = (said: string) => review(said, "The suite covers the happy path.");
-  assert.equal(findingKeys(plain("The bundle is too big.")).length, 1);
-  assert.deepEqual(findingKeys(plain("The bundle is too big.")), findingKeys(plain("The bundle is too big.")));
-  assert.notDeepEqual(findingKeys(plain("The bundle is too big.")), findingKeys(plain("The retry never ends.")));
+  assert.equal(findingKeys(plainReview("The bundle is too big.")).length, 1);
+  assert.deepEqual(findingKeys(plainReview("The bundle is too big.")), findingKeys(plainReview("The bundle is too big.")));
+  assert.notDeepEqual(findingKeys(plainReview("The bundle is too big.")), findingKeys(plainReview("The retry never ends.")));
 });
 
 test("HEY-83: every line number a finding cites may move", () => {
-  const at = (lines: string) => findingKeys(review(`Blocker: the launcher is optional (\`src/release.ts:${lines}\`).`));
-  assert.deepEqual(at("16-20,38,52"), at("17-21, 39,53"));
+  assert.deepEqual(atLines("16-20,38,52"), atLines("17-21, 39,53"));
 });
 
 test("HEY-83: a finding reported as resolved is none, and one hard-fixed or fixed only in part is one", () => {

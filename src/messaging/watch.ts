@@ -2,51 +2,41 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-
-import { MessagingConfigRefusal, type MessagingOn, PROJECT_FILE, readMessagingConfig, ticketHostSetsMessaging } from "./config.ts";
+import { MessagingConfigRefusal, PROJECT_FILE, readMessagingConfig, doesTicketHostSetMessaging } from "./config.ts";
 import { REFUSE_ASKING_ANNOUNCEMENTS_FLAG, createMessenger } from "./core.ts";
 import { createLedger, describeError, redact } from "./ledger/ledger.ts";
-import type { Readers } from "./placeholders.ts";
-import { accountIsDeclared, defaultLedgerPath, trackerRepo } from "./ledger/state.ts";
+import type { Readers } from "./placeholders.types.ts";
+import { defaultLedgerPath, isAccountDeclared, trackerRepository } from "./ledger/state.ts";
 import { SecretFileRefusal } from "./providers/secret.ts";
-import { type ProviderFactory, pluginProviders } from "./providers/plugin.ts";
+import { pluginProviders } from "./providers/plugin.ts";
 import { observeEmergencyUses } from "./sources/emergency-priority.ts";
 import { observeIncidents } from "./sources/incidents.ts";
-import type { Observation } from "./sources/stall.ts";
+import type { Observation } from "./sources/stall.types.ts";
 import { observeMilestones, readMilestonesFile, seenMilestoneKeys } from "./sources/milestones.ts";
 import { observeReleases, seenKeys } from "./sources/releases.ts";
 import { observeWatched } from "./sources/watched.ts";
 import { observeSummary } from "./sources/summary.ts";
 import { createWatchReaders, hostFiles } from "./watch/watch-list.ts";
-import { FAILURE_LEDGER_FILE, recordFailures, type FailureEvent } from "../failures/failure-ledger.ts";
+import { FAILURE_LEDGER_FILE, recordFailures } from "../failures/failure-ledger.ts";
+import type { FailureEvent } from "../failures/failure-ledger.types.ts";
 import { stateEntryPath } from "../host/host-config.ts";
 import { hostFilePath } from "../install/paths.ts";
 import { CANARY_STATE_FILE, machineryFlagOn, parseCanaryState } from "../ticket-mode/seat-prompt/canary-state.ts";
 import { HOME_CHECKOUT, homeProjectDeclaration, TICKET_ONLY_CHECKOUT } from "../project/project-config.ts";
 import { settingsRootOf } from "../lib/settings-root.ts";
 import { hostReaders } from "./host-readers.ts";
-
-export { assertReadOnlyGh } from "./replies/gh-read-only-guard.ts";
 import { createGhReader } from "./replies/gh-reader.ts";
+import type { ConfiguredWatch, Decision, ErrorClass, ExitCodeInput, ExitSignal, Gathered, IssueRef, LineWriter, MainDependencies, Note, Observed, ProviderTable, ProviderToStartInput, ReaderAndRefuses, ReaderAndRefusesInput, RecordNotesInput, RefusalInput, RepositoryRef, Reading, SourceContext, Source, SourcesInput, StartRefusal, StartedProvider, TickNeeds, WatchArgumentsInput, WatchNeeds, WatchResult, WatchSite, BuildProviderInput } from "./watch.types.ts";
+export { assertReadOnlyGh } from "./replies/gh-read-only-guard.ts";
 export { createGhReader } from "./replies/gh-reader.ts";
+
+
 
 const IDLE_ACTIONS = new Set(["duplicate", "held", "already-cleared", "resolved-before-sent", "abandoned"]);
 const EXIT = Object.freeze({ ok: 0, failed: 1, refused: 2 });
 
 /** The only methods a reader has. A fixture reader that throws on every OTHER name is how the tests prove the run is read-only. */
 export const READ_METHODS = Object.freeze(["issuesLabelled", "issueComments", "mergedPullsSince", "redPulls"]);
-
-/** A `key` marks a note about one thing, logged once per distinct reason and not once per tick. */
-export type Note = { reason: string; key?: string };
-
-export type SourceContext = {
-  github: any; repo: string; now: number; summary: { at: string; timezone: string } | null; readers: Record<string, any>;
-  history: Record<string, any>[]; releaseRepos: readonly string[]; milestonesPath: string | null;
-  watchReaders: Readers | undefined;
-};
-/** `unanswered` holds what should have answered and did not, which fails the run; the note that says why is in `notes`. */
-type Observed = { events: Record<string, unknown>[]; notes: Note[]; unanswered?: string[] };
-export type Source = { name: string; observe: (context: SourceContext) => Promise<Observed> };
 
 const SUMMARY: Source = {
   name: "summary",
@@ -66,12 +56,22 @@ const FLEET_STATE_MAX_AGE_MS = 130 * 60_000;
 /**
  * As {@link observed}, for a source whose failure to ask fails the run: all of it but a backlog still being read.
  * @param observation what the source read
+ * @param observation.events the events it read
+ * @param observation.cannotAsk the sources it could not ask
+ * @param observation.notApplicable the sources that do not apply
  */
 function failingWhenUnanswered(observation: Observation): Observed {
   return { ...observed(observation), unanswered: observation.cannotAsk.filter(({ progressing }) => !progressing).map(({ source }) => source) };
 }
 
-function observed({ events, cannotAsk, notApplicable = [] }: Observation): { events: Record<string, unknown>[]; notes: Note[]; } {
+/**
+ * The events and notes of a source, with what it could not ask as notes.
+ * @param observation what the source read
+ * @param observation.events the events it read
+ * @param observation.cannotAsk the sources it could not ask
+ * @param observation.notApplicable the sources that do not apply
+ */
+function observed({ events, cannotAsk, notApplicable = [] }: Observation): Reading {
   const asked = cannotAsk.map(({ source, reason }) => ({ reason: `cannot-ask ${source}: ${reason}` }));
   const absent = notApplicable.map(({ source, reason }) => ({ key: `not-applicable:${source}`, reason: `not applicable: ${reason}` }));
   return { events, notes: [...asked, ...absent] };
@@ -91,7 +91,7 @@ export const RELEASES: Source = {
   name: "releases",
   async observe({ github, history, releaseRepos }) {
     const { events, notes, cannotAsk } = await observeReleases({
-      repos: releaseRepos, listReleases: (repo) => github.api(`repos/${repo}/releases?per_page=${RELEASES_PER_PAGE}`), seen: seenKeys(history), log: () => {},
+      repos: releaseRepos, listReleases: (repository) => github.api(`repos/${repository}/releases?per_page=${RELEASES_PER_PAGE}`), seen: seenKeys(history), log: () => {},
     });
     const asked = failingWhenUnanswered({ events, cannotAsk });
     return { ...asked, notes: [...notes, ...asked.notes] };
@@ -106,9 +106,9 @@ export const MILESTONES: Source = {
   async observe({ github, repo, history, milestonesPath }) {
     if (milestonesPath === null) return { events: [], notes: [] };
     const readers = {
-      readIssue: ({ repo: where, number }: { repo: string; number: number }) => github.api(`repos/${where}/issues/${number}`),
-      readPull: ({ repo: where, number }: { repo: string; number: number }) => github.api(`repos/${where}/pulls/${number}`),
-      readReleases: ({ repo: where }: { repo: string }) => github.api(`repos/${where}/releases?per_page=${RELEASES_PER_PAGE}`),
+      readIssue: ({ repo: where, number }: IssueRef) => github.api(`repos/${where}/issues/${number}`),
+      readPull: ({ repo: where, number }: IssueRef) => github.api(`repos/${where}/pulls/${number}`),
+      readReleases: ({ repo: where }: RepositoryRef) => github.api(`repos/${where}/releases?per_page=${RELEASES_PER_PAGE}`),
     };
     const { events, notes, cannotAsk } = await observeMilestones({
       milestones: readMilestonesFile(milestonesPath), readers, seen: seenMilestoneKeys(history), defaultRepo: repo, log: () => {},
@@ -158,47 +158,39 @@ const RELEASES_PER_PAGE = 100;
 const DEFAULT_DEPS = () => ({
   root: HOME_CHECKOUT, env: process.env, home: homedir(), now: Date.now, github: undefined as any, readers: undefined as any,
   watchReaders: undefined as Readers | undefined,
-  providers: pluginProviders() as Record<string, ProviderFactory>, fetch: globalThis.fetch,
+  providers: pluginProviders() as ProviderTable, fetch: globalThis.fetch,
   out: (line: string) => console.log(line), err: (line: string) => console.error(line),
 });
 
-type MainDeps = {
-    root?: string; env?: Record<string, string | undefined>; home?: string; now?: () => number; github?: any; readers?: Record<string, any>; watchReaders?: Readers;
-    providers?: Record<string, (config: any, context: { fetch: typeof fetch; log: (line: string) => void; }) => any>; fetch?: typeof fetch;
-    out?: (line: string) => void; err?: (line: string) => void; refusesAskingAnnouncements?: boolean;
-};
-
 /**
  * The exit code: 0 done (or off), 1 something failed this tick, 2 refused to start.
- * @param deps the injected dependencies, each optional
- * @param deps.root the checkout being watched
- * @param deps.env the process environment
- * @param deps.home the home whose ledger is written
- * @param deps.now the clock
- * @param deps.github the injected GitHub reader, if any
- * @param deps.readers the injected host readers, if any
- * @param deps.watchReaders the injected watch readers, if any
- * @param deps.providers the providers by name
- * @param deps.fetch the fetch the providers use
- * @param deps.out says a line on stdout
- * @param deps.err says a line on stderr
- * @param deps.refusesAskingAnnouncements whether announcements that ask are refused
+ * @param dependencies the injected dependencies, each optional
+ * @param dependencies.root the checkout being watched
+ * @param dependencies.env the process environment
+ * @param dependencies.home the home whose ledger is written
+ * @param dependencies.now the clock
+ * @param dependencies.github the injected GitHub reader, if any
+ * @param dependencies.readers the injected host readers, if any
+ * @param dependencies.watchReaders the injected watch readers, if any
+ * @param dependencies.providers the providers by name
+ * @param dependencies.fetch the fetch the providers use
+ * @param dependencies.out says a line on stdout
+ * @param dependencies.err says a line on stderr
+ * @param dependencies.refusesAskingAnnouncements whether announcements that ask are refused
  */
-export async function main(deps: MainDeps = {}): Promise<number> {
-  const { root, env, home, now, github, readers, watchReaders, providers, fetch: fetchImpl, out, err, refusesAskingAnnouncements } = { ...DEFAULT_DEPS(), ...deps };
+export async function main(dependencies: MainDependencies = {}): Promise<number> {
+  const { root, env, home, now, github, readers, watchReaders, providers, fetch: fetchImpl, out, err, refusesAskingAnnouncements } = { ...DEFAULT_DEPS(), ...dependencies };
   const configured = configToWatch({ root, home, env, out, err });
   if ("exit" in configured) return configured.exit;
   const started = await providerToStart({ config: configured.config, env, github, providers, fetch: fetchImpl, err });
   if ("exit" in started) return started.exit;
   const { reader, refuses } = readerAndRefuses({ github, refusesAskingAnnouncements, err });
-  const result = await runWatch(await watchArgs({ refuses, reader, provider: started.provider, root, config: configured.config, github, readers, watchReaders, now, home, err }));
+  const result = await runWatch(await watchArguments({ refuses, reader, provider: started.provider, root, config: configured.config, github, readers, watchReaders, now, home, err }));
   for (const { key, action } of result.decisions) if (!IDLE_ACTIONS.has(action)) out(`${key}: ${action}`);
   return exitCodeOf(result);
 }
 
-type WatchSite = { root: string; home: string; env: Record<string, string | undefined>; out: (line: string) => void; err: (line: string) => void; };
-
-function configToWatch({ root, home, env, out, err }: WatchSite): { exit: number; } | { config: MessagingOn; } {
+function configToWatch({ root, home, env, out, err }: WatchSite): ExitSignal | ConfiguredWatch {
   if (root === TICKET_ONLY_CHECKOUT) return { exit: exitWithNoProject(hostFilePath(env, home), { out, err }) };
   const config = loadConfig(root, home, err);
   if (config === null) return { exit: EXIT.refused };
@@ -209,7 +201,7 @@ function configToWatch({ root, home, env, out, err }: WatchSite): { exit: number
 /** The exit code of a host with no project, which has nothing to watch: one OFF line on `out` when no messaging is set in the host file at `hostPath` (HEY-374), silent when there is (a timer would repeat it), and a refusal on `err` when the file cannot be read. */
 function exitWithNoProject(hostPath: string, { out, err }: Pick<WatchSite, "out" | "err">): number {
   try {
-    if (!ticketHostSetsMessaging(hostPath)) out(`messaging: OFF (no messaging is set in ${hostPath}); nothing to watch`);
+    if (!doesTicketHostSetMessaging(hostPath)) out(`messaging: OFF (no messaging is set in ${hostPath}); nothing to watch`);
     return EXIT.ok;
   } catch (error) {
     reportRefusal(error, MessagingConfigRefusal, err);
@@ -217,7 +209,7 @@ function exitWithNoProject(hostPath: string, { out, err }: Pick<WatchSite, "out"
   }
 }
 
-async function providerToStart({ config, env, github, providers, fetch: fetchImpl, err }: { config: MessagingOn; env: Record<string, string | undefined>; github: unknown; providers: Parameters<typeof buildProvider>[0]["providers"]; fetch: typeof fetch; err: (line: string) => void; }): Promise<{ exit: number; } | { provider: unknown; }> {
+async function providerToStart({ config, env, github, providers, fetch: fetchImpl, err }: ProviderToStartInput): Promise<ExitSignal | StartedProvider> {
   const refusal = refusalToStart({ config, env, github, providers });
   if (refusal !== null) {
     err(`messaging:watch: ${refusal.message}`);
@@ -236,9 +228,9 @@ async function providerToStart({ config, env, github, providers, fetch: fetchImp
  * @param need.err says a line
  * @returns the reader and the flag the watch runs with
  */
-function readerAndRefuses({ github, refusesAskingAnnouncements, err }: { github: any; refusesAskingAnnouncements: boolean | undefined; err: (line: string) => void; }): { reader: any; refuses: boolean; } {
+function readerAndRefuses({ github, refusesAskingAnnouncements, err }: ReaderAndRefusesInput): ReaderAndRefuses {
   const reader = github ?? createGhReader();
-  const refuses = refusesAskingAnnouncements ?? (github === undefined && canaryFlagOn(REFUSE_ASKING_ANNOUNCEMENTS_FLAG, err));
+  const refuses = refusesAskingAnnouncements ?? (github === undefined && isCanaryFlagOn(REFUSE_ASKING_ANNOUNCEMENTS_FLAG, err));
   return { reader, refuses };
 }
 
@@ -258,12 +250,12 @@ function readerAndRefuses({ github, refusesAskingAnnouncements, err }: { github:
  * @param need.err says a line
  * @returns the arguments `runWatch` takes
  */
-async function watchArgs({ refuses, reader, provider, root, config, github, readers, watchReaders, now, home, err }: { refuses: boolean; reader: any; provider: any; root: string; config: MessagingOn; github: any; readers: any; watchReaders: Readers | undefined; now: () => number; home: string; err: (line: string) => void; }): Promise<Parameters<typeof runWatch>[0]> {
+async function watchArguments({ refuses, reader, provider, root, config, github, readers, watchReaders, now, home, err }: WatchArgumentsInput): Promise<WatchNeeds> {
   return {
     refusesAskingAnnouncements: refuses, failureLogPath: refuses ? stateEntryPath(FAILURE_LEDGER_FILE) : null,
-    github: reader, provider, repo: trackerRepo(root), summary: config.summary, releaseRepos: github === undefined ? declaredCodeRepos(root) : [], milestonesPath: config.milestones,
+    github: reader, provider, repo: trackerRepository(root), summary: config.summary, releaseRepos: github === undefined ? declaredCodeRepos(root) : [], milestonesPath: config.milestones,
     readers: readers ?? (github === undefined ? hostReaders({ root, home, err, github: reader }) : undefined),
-    watchReaders: watchReaders ?? (github === undefined ? createWatchReaders(trackerRepo(root), now, await hostFiles({ root, err: (line) => err(`messaging:watch: ${line}`) })) : undefined),
+    watchReaders: watchReaders ?? (github === undefined ? createWatchReaders(trackerRepository(root), { now, files: await hostFiles({ root, err: (line) => err(`messaging:watch: ${line}`) }) }) : undefined),
     ledger: createLedger({ path: defaultLedgerPath(home), now }), now, log: err,
   };
 }
@@ -276,7 +268,7 @@ async function watchArgs({ refuses, reader, provider, root, config, github, read
  * @param need.fetch the fetch the provider uses
  * @param need.err says a line
  */
-async function buildProvider({ config, providers, fetch: fetchImpl, err }: { config: MessagingOn; providers: Record<string, (config: any, context: any) => any>; fetch: typeof fetch; err: (line: string) => void; }): Promise<unknown | null> {
+async function buildProvider({ config, providers, fetch: fetchImpl, err }: BuildProviderInput): Promise<unknown | null> {
   try {
     return await providers[config.provider](config, { fetch: fetchImpl, log: err });
   } catch (error) {
@@ -284,10 +276,15 @@ async function buildProvider({ config, providers, fetch: fetchImpl, err }: { con
   }
 }
 
-/** Says an `expected` refusal on `err` and returns null; any other `error` is thrown on. */
-function reportRefusal(error: unknown, expected: new (...args: any[]) => Error, err: (line: string) => void): null {
+/**
+ * Says an `expected` refusal on `write` and returns null; any other `error` is thrown on.
+ * @param error what was thrown
+ * @param expected the class of refusal that is reported
+ * @param write says a line
+ */
+function reportRefusal(error: unknown, expected: ErrorClass, write: LineWriter): null {
   if (!(error instanceof expected)) throw error;
-  err(`messaging:watch: ${error.message}`);
+  write(`messaging:watch: ${error.message}`);
   return null;
 }
 
@@ -295,14 +292,14 @@ function reportRefusal(error: unknown, expected: new (...args: any[]) => Error, 
  * Whether a machinery flag is ON in the canary state (agent-org#1222). Read here, in `main`, and handed to the core as a boolean, because the core reads no
  * file. An absent state is OFF; an unreadable one is OFF too, with a line saying so, so a broken state file keeps the guard off and never stops the watch.
  * @param name the machinery flag's name in the canary state
- * @param err says a line
+ * @param writeLine says a line
  */
-function canaryFlagOn(name: string, err: (line: string) => void): boolean {
+function isCanaryFlagOn(name: string, writeLine: LineWriter): boolean {
   try {
     const path = stateEntryPath(CANARY_STATE_FILE);
     return machineryFlagOn(parseCanaryState(existsSync(path) ? readFileSync(path, "utf8") : null), name);
   } catch (error) {
-    err(`messaging:watch: ${CANARY_STATE_FILE} is unreadable (${String((error as Error).message).split("\n")[0]}); ${name} reads OFF.`);
+    writeLine(`messaging:watch: ${CANARY_STATE_FILE} is unreadable (${String((error as Error).message).split("\n", 1)[0]}); ${name} reads OFF.`);
     return false;
   }
 }
@@ -315,8 +312,8 @@ function canaryFlagOn(name: string, err: (line: string) => void): boolean {
  * @param need.github the injected reader, if any
  * @param need.providers the providers by name
  */
-function refusalToStart({ config, env, github, providers }: { config: MessagingOn; env: Record<string, string | undefined>; github: unknown; providers: Record<string, unknown>; }): { code: number; message: string; } | null {
-  if (github === undefined && !accountIsDeclared(env)) {
+function refusalToStart({ config, env, github, providers }: RefusalInput): StartRefusal | null {
+  if (github === undefined && !isAccountDeclared(env)) {
     return { code: EXIT.refused, message: "no GitHub account is declared (GH_CONFIG_DIR, or an agent workspace); refusing to read as whoever `gh` last logged in as (#1967)" };
   }
   if (providers[config.provider] === undefined) {
@@ -325,22 +322,22 @@ function refusalToStart({ config, env, github, providers }: { config: MessagingO
   return null;
 }
 
-export function exitCodeOf({ decisions, failures, unanswered }: { decisions: { action: string; }[]; failures: string[]; unanswered: string[]; }): number {
+export function exitCodeOf({ decisions, failures, unanswered }: ExitCodeInput): number {
   const refused = decisions.some(({ action }) => action === "failed" || action === "invalid");
-  return failures.length > 0 || unanswered.length > 0 || refused ? EXIT.failed : EXIT.ok;
+  return refused || failures.length > 0 || unanswered.length > 0 ? EXIT.failed : EXIT.ok;
 }
 
 /**
  * Null after saying why.
  * @param root the checkout being watched
  * @param home the home whose configuration is read
- * @param err says a line
+ * @param writeLine says a line
  */
-function loadConfig(root: string, home: string, err: (line: string) => void): ReturnType<typeof readMessagingConfig> | null {
+function loadConfig(root: string, home: string, writeLine: LineWriter): ReturnType<typeof readMessagingConfig> | null {
   try {
     return readMessagingConfig(resolve(root), { home });
   } catch (error) {
-    return reportRefusal(error, MessagingConfigRefusal, err);
+    return reportRefusal(error, MessagingConfigRefusal, writeLine);
   }
 }
 
@@ -349,19 +346,11 @@ function loadConfig(root: string, home: string, err: (line: string) => void): Re
  * declaration is under its settings root (HEY-2).
  */
 export function declaredCodeRepos(root: string): string[] {
-  const declared = JSON.parse(readFileSync(join(settingsRootOf(root), PROJECT_FILE), "utf8"))?.code;
-  const repos = Array.isArray(declared) ? declared.map((entry) => entry?.repo).filter((repo) => typeof repo === "string" && /^[\w.-]+\/[\w.-]+$/.test(repo)) : [];
+  const declarationPath = join(settingsRootOf(root), PROJECT_FILE);
+  const declared = JSON.parse(readFileSync(declarationPath, "utf8"))?.code;
+  const repos = Array.isArray(declared) ? declared.map((entry) => entry?.repo).filter((repository) => typeof repository === "string" && /^[\w.-]+\/[\w.-]+$/.test(repository)) : [];
   return [...new Set(repos)];
 }
-
-type WatchNeeds = {
-        github: any; provider: any; ledger: ReturnType<typeof createLedger>; now: () => number; repo: string; readers?: Record<string, any>;
-        summary: { at: string; timezone: string; } | null; releaseRepos?: readonly string[]; milestonesPath?: string | null;
-        watchReaders?: Readers; log?: (line: string) => void; sources?: readonly Source[];
-        coreConfig?: object; refusesAskingAnnouncements?: boolean; failureLogPath?: string | null;
-};
-
-type WatchResult = { decisions: { key: string; action: string; }[]; failures: string[]; unanswered: string[]; };
 
 /**
  * One pass: observe, then tell. Everything it touches comes in as an argument, so a test owns the clock, the ledger, the reader and the
@@ -398,12 +387,7 @@ export async function runWatch({
   return { decisions, failures, unanswered };
 }
 
-type TickNeeds = {
-  provider: any; ledger: ReturnType<typeof createLedger>; now: () => number; coreConfig?: object; refusesAskingAnnouncements: boolean;
-  failureLogPath: string | null; log: (line: string) => void; events: Record<string, unknown>[];
-};
-
-async function tickMessenger({ provider, ledger, now, coreConfig, refusesAskingAnnouncements, failureLogPath, log, events }: TickNeeds): Promise<{ key: string; action: string; }[]> {
+async function tickMessenger({ provider, ledger, now, coreConfig, refusesAskingAnnouncements, failureLogPath, log, events }: TickNeeds): Promise<Decision[]> {
   const onMisuse = (event: FailureEvent) => { if (failureLogPath !== null) recordFailures({ logPath: failureLogPath, events: [event], now: now(), report: log }); };
   const messenger = createMessenger({
     provider, ledger, now, config: coreConfig as Parameters<typeof createMessenger>[0]["config"], refusesAskingAnnouncements, onMisuse,
@@ -425,10 +409,7 @@ async function tickMessenger({ provider, ledger, now, coreConfig, refusesAskingA
  * @param need.milestonesPath the milestones file, or null
  * @param need.watchReaders the watch readers, if any
  */
-function sourcesFor({ summary, readers, releaseRepos, milestonesPath, watchReaders }: {
-        summary: { at: string; timezone: string; } | null; readers: Record<string, any> | undefined; releaseRepos: readonly string[]; milestonesPath: string | null;
-        watchReaders: Readers | undefined;
-    }): readonly Source[] {
+function sourcesFor({ summary, readers, releaseRepos, milestonesPath, watchReaders }: SourcesInput): readonly Source[] {
   const declared = summary === null ? DEFAULT_SOURCES : [...DEFAULT_SOURCES, SUMMARY];
   const withReleases = releaseRepos.length === 0 ? declared : [...declared, RELEASES];
   const withMilestones = milestonesPath === null ? withReleases : [...withReleases, MILESTONES];
@@ -445,11 +426,11 @@ function sourcesFor({ summary, readers, releaseRepos, milestonesPath, watchReade
  * @param need.history the ledger lines read at the start of the pass
  * @param need.log says a line
  */
-function recordNotes({ notes, ledger, history, log }: { notes: Note[]; ledger: ReturnType<typeof createLedger>; history: Record<string, any>[]; log: (line: string) => void; }) {
+function recordNotes({ notes, ledger, history, log }: RecordNotesInput) {
   for (const note of notes) {
     if (note.key === undefined) {
       log(note.reason);
-    } else if (!alreadyNoted(history, note)) {
+    } else if (!isAlreadyNoted(history, note)) {
       ledger.append({ key: note.key, status: "invalid", kind: "source-note", error: note.reason });
       log(`${note.key}: ${note.reason}`);
     }
@@ -461,7 +442,7 @@ function recordNotes({ notes, ledger, history, log }: { notes: Note[]; ledger: R
  * @param history the ledger lines read at the start of the pass
  * @param note the note being checked
  */
-function alreadyNoted(history: Record<string, any>[], note: Note): boolean {
+function isAlreadyNoted(history: Record<string, any>[], note: Note): boolean {
   return history.some((line) => line.status === "invalid" && line.kind === "source-note" && line.key === note.key && line.error === redact(note.reason));
 }
 
@@ -482,13 +463,11 @@ async function gather(context: SourceContext, sources: readonly Source[]): Promi
   return gathered;
 }
 
-type Gathered = { events: Record<string, unknown>[]; notes: Note[]; failures: string[]; unanswered: string[]; };
-
 async function observeInto({ events, notes, unanswered }: Gathered, source: Source, context: SourceContext) {
-  const observed = await source.observe(context);
-  events.push(...observed.events);
-  notes.push(...observed.notes);
-  unanswered.push(...(observed.unanswered ?? []));
+  const observation = await source.observe(context);
+  events.push(...observation.events);
+  notes.push(...observation.notes);
+  unanswered.push(...(observation.unanswered ?? []));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

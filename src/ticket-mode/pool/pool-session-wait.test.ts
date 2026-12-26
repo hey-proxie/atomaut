@@ -1,19 +1,21 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker, the code host and the clock are injected; the board's two session routes are called over the pool's own queue and state directory
 import { test } from "node:test";
-import assert from "node:assert/strict";
-import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
+import { utimesSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { poolFixture } from "./pool-fixture.ts";
 import { herdrName } from "./pool.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { workingNote } from "../board-view/pull-status-and-notes.ts";
 import { clockOf } from "../board-view/update-banner.ts";
 import { deadlineOf } from "../board-view/wait-deadline.ts";
+import { sessionAnswerRoute, loadAnswers, sessionAnswersPath } from "../session-asks/session-answers.ts";
+import type { AnswerReply } from "../session-asks/session-answers.types.ts";
+import { sessionAsksRoute } from "../session-asks/session-asks.ts";
+import type { SessionAsksView } from "../session-asks/session-asks.types.ts";
 import { withAsks } from "../merge-holds/ask.ts";
-import type { Holds } from "../merge-holds/decide.ts";
-import { loadAnswers, sessionAnswersPath, sessionAnswerRoute } from "../session-asks/session-answers.ts";
-import { sessionAsksRoute, type SessionAsksView } from "../session-asks/session-asks.ts";
+import type { Holds } from "../merge-holds/decide.types.ts";
+import assert from "node:assert/strict";
 
 const NAME = herdrName("NBF-1");
 const PANE = "w1:p1";
@@ -27,7 +29,7 @@ async function answeredAtWork() {
   const run = await askingRun();
   run.status.set(NAME, "working");
   await run.pass();
-  assert.equal((run.answer("installed 0.312.0")[1] as { run: string }).run, "at-work");
+  assert.equal((run.answer("installed 0.312.0")[1] as AnswerReply).run, "at-work");
   return run;
 }
 
@@ -42,7 +44,7 @@ async function askingRun(until = "2026-10-25T14:00:00Z") {
   await pool.tick();
   made.status.set(NAME, "working");
   await pool.tick();
-  const file = join(ticketDir(made.settings, "NBF-1"), "outcome.json");
+  const file = join(ticketDirectory(made.settings, "NBF-1"), "outcome.json");
   const write = async (outcome: Record<string, unknown>, on = pool) => {
     writeFileSync(file, JSON.stringify(outcome));
     utimesSync(file, new Date(clock), new Date(clock));
@@ -54,7 +56,7 @@ async function askingRun(until = "2026-10-25T14:00:00Z") {
   const board = { stateDir: made.settings.stateDir, now: () => clock, queue: made.store.get };
   const asks = () => (sessionAsksRoute(board, { method: "GET", path: "/api/session-asks", query: new URLSearchParams() })![1] as SessionAsksView).asks;
   const answer = (result: string, ask = ASK) => sessionAnswerRoute(board, { method: "POST", path: "/api/session-asks/NBF-1/answer", body: { ask, result } })!;
-  const prompts = () => made.herdr.calls.filter((args) => args.includes("prompt") && args.includes(PANE)).map((args) => String(args.at(-1)));
+  const prompts = () => made.herdr.calls.filter((arguments_) => arguments_.includes("prompt") && arguments_.includes(PANE)).map((arguments_) => String(arguments_.at(-1)));
   const pass = async (ms = MIN, on = pool) => { clock += ms; await on.tick(); await flush(); };
   const passes = async (count: number, ms = MIN, on = pool) => { for (let i = 0; i < count; i += 1) await pass(ms, on); };
   return { ...made, write, asks, answer, prompts, pass, passes, working: () => made.entry("NBF-1").working, note: () => workingNote(made.entry("NBF-1")) };
@@ -65,7 +67,8 @@ test("A11-275: a worker that declares an ask for the person's session is waiting
   await run.passes(3);
   assert.equal(run.working()?.waiting, true);
   assert.equal(run.working()?.stalled, undefined);
-  assert.equal(run.note()?.text, `Waiting on the person's session: ${ASK} (asked, no answer yet), until ${clockOf(deadlineOf(run.working()!))}`);
+  const until = clockOf(deadlineOf(run.working()!));
+  assert.equal(run.note()?.text, `Waiting on the person's session: ${ASK} (asked, no answer yet), until ${until}`);
   assert.equal(run.note()?.waiting, true);
   assert.equal(run.entry("NBF-1").outcome, undefined, "the run has no outcome: it is not finished, so it cannot be Needs you");
   assert.deepEqual(run.asks(), [{ kind: "waiting-run", key: "NBF-1", url: "https://linear.app/x/NBF-1", pullRequests: [], ask: ASK, sentAt: T0, answer: "/api/session-asks/NBF-1/answer" }]);
@@ -163,9 +166,9 @@ test("HEY-405: an answer the worker was not told goes with a late wake too", asy
 test("HEY-405: the prompt herdr refuses leaves the answer untold, so the retry carries it", async () => {
   const run = await answeredAtWork();
   let refusals = 1;
-  const flaky = run.restart({ herdr: (args) => {
-    const out = run.herdr.run(args);
-    if (args.includes("prompt") && refusals-- > 0) throw new Error("herdr exited 1");
+  const flaky = run.restart({ herdr: (arguments_) => {
+    const out = run.herdr.run(arguments_);
+    if (arguments_.includes("prompt") && refusals-- > 0) throw new Error("herdr exited 1");
     return out;
   } });
   run.status.set(NAME, "idle");
@@ -178,9 +181,9 @@ test("HEY-405: the prompt herdr refuses leaves the answer untold, so the retry c
 test("HEY-405: the answer is marked told on disk when the prompt is sent", async () => {
   const run = await answeredAtWork();
   const toldAt: unknown[] = [];
-  const watched = run.restart({ herdr: (args) => {
-    if (args.includes("prompt")) toldAt.push(loadAnswers(sessionAnswersPath(run.settings.stateDir)).answers[0].toldAt);
-    return run.herdr.run(args);
+  const watched = run.restart({ herdr: (arguments_) => {
+    if (arguments_.includes("prompt")) toldAt.push(loadAnswers(sessionAnswersPath(run.settings.stateDir)).answers[0].toldAt);
+    return run.herdr.run(arguments_);
   } });
   run.status.set(NAME, "idle");
   await run.write(declaring(ASK), watched);
@@ -213,7 +216,7 @@ test("HEY-405: an answer handed over still answers the declaration it was handed
   assert.equal(run.prompts().length, 1);
   assert.equal(holdOf(run).ask, undefined, "no hold is placed for an ask the worker has the answer to");
   assert.deepEqual(run.answer("installed 0.312.0")[0], 200, "the same answer again is not refused");
-  assert.equal((run.answer("installed 0.312.0")[1] as { run: string }).run, "told");
+  assert.equal((run.answer("installed 0.312.0")[1] as AnswerReply).run, "told");
 });
 
 test("HEY-405: the merge queue holds the pull request until the worker has been told, then counts the ask answered", async () => {

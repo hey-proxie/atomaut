@@ -4,6 +4,7 @@
 import { readFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
+import type { AnswerReading, ConfidenceReading, ConfidenceRow, DecisionLine, DecisionParsed, ErrorWithCode, Parsed, ReadingOptions, Scan, Tally } from "./provider-confidence.types.ts";
 
 const MS_PER_MINUTE = 60_000;
 const MS_PER_HOUR = 60 * MS_PER_MINUTE;
@@ -20,41 +21,6 @@ const EMPTY_READING = "no provider decisions in the window";
 /** What `settle` writes for an answer the floor held back: `under the floor 0.7`. The number is read off the line, because the floor is the host's and a question's own, not this module's. */
 const FLOOR_IN_REASON = /under the floor (\d*\.?\d+)/;
 
-export type ConfidenceRow = {
-  use: string;
-  question: string;
-  /** Decisions in the window that put this question to the provider. */
-  asked: number;
-  /** Of those, answers the provider gave and the floor held back. A fall-back for any other reason is `otherFallback`. */
-  underFloor: number;
-  /** Answers replaced for a reason that is not the floor: a refusal, a 422, a timeout, an unreadable answer. */
-  otherFallback: number;
-  /** Answers that carried a confidence, which is what `meanConfidence` and `medianConfidence` are over (an answer held back by the floor included: it is what the provider said). */
-  answered: number;
-  underFloorShare: number;
-  meanConfidence: number | undefined;
-  medianConfidence: number | undefined;
-  /** `lines`: the floor an under-floor answer in the window named. `declared`: the host's own, shown because no answer fell under it. Absent: neither is known. */
-  floor: { value: number; from: "lines" | "declared" } | undefined;
-};
-
-export type ConfidenceReading = {
-  since: number;
-  until: number;
-  /** Decision lines in the window, one per time the provider was asked. */
-  decisions: number;
-  rows: ConfidenceRow[];
-  /** Lines that were not JSON, or were JSON this module could not read as a decision or an outcome. `lines` are 1-based positions in the input, whatever the window. */
-  unreadable: { count: number; lines: number[] };
-};
-
-type AnswerReading = { fellBack: boolean; confidence: number | undefined; underFloor: boolean; floor: number | undefined };
-type DecisionLine = { use: string; at: number; answers: Array<[string, AnswerReading]> };
-type Parsed = { kind: "decision"; decision: DecisionLine } | { kind: "outcome" } | { kind: "blank" } | { kind: "unreadable" };
-type DecisionParsed = Extract<Parsed, { kind: "decision" }>;
-type Tally = { use: string; question: string; asked: number; underFloor: number; otherFallback: number; confidences: number[]; floor: { value: number; at: number } | undefined };
-type Scan = { since: number; until: number; decisions: number; tallies: Map<string, Tally>; unreadable: number[] };
-
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 
@@ -64,13 +30,6 @@ const isNumber = (value: unknown): value is number => typeof value === "number" 
  */
 const isOutcome = (line: Record<string, unknown>): boolean =>
   typeof line.use === "string" && typeof line.outcome === "string" && isNumber(line.at) && line.answers === undefined;
-
-export type ReadingOptions = {
-  now: number;
-  windowMs: number;
-  /** The host's declared floor, for a row where no answer fell under it and so no line named one. */
-  declaredFloor?: number;
-};
 
 const percent = (share: number): string => `${Math.round(share * PERCENT)}%`;
 const confidenceText = (value: number | undefined): string => (value === undefined ? "-" : value.toFixed(2));
@@ -106,8 +65,8 @@ function cannotAsk(message: string): never {
 async function hostLogPath(): Promise<string> {
   try {
     return await decisionLogPathOfHost();
-  } catch (err) {
-    return cannotAsk(`the decision log's place could not be worked out (${(err as Error)?.name ?? "unknown error"}); pass --log=<path>.`);
+  } catch (error) {
+    return cannotAsk(`the decision log's place could not be worked out (${(error as Error)?.name ?? "unknown error"}); pass --log=<path>.`);
   }
 }
 
@@ -124,21 +83,26 @@ async function decisionLogPathOfHost(): Promise<string> {
 function readLog(path: string): string[] {
   try {
     return readFileSync(path, "utf8").split("\n");
-  } catch (err) {
-    if ((err as { code?: string })?.code === "ENOENT") return [];
-    return cannotAsk(`the decision log could not be read (${(err as { code?: string })?.code ?? "unknown error"}). That is a failed read, NOT a provider asked nothing.`);
+  } catch (error) {
+    if ((error as ErrorWithCode)?.code === "ENOENT") return [];
+    return cannotAsk(`the decision log could not be read (${(error as ErrorWithCode)?.code ?? "unknown error"}). That is a failed read, NOT a provider asked nothing.`);
   }
 }
 
 /** The host's declared floor when it declares a provider; a host whose declaration cannot be read says so and shows no floor it did not see on a line. */
 async function declaredFloorOrNone(): Promise<number | undefined> {
   try {
-    const triage = (await import("../host/host-config.ts")).homeHostConfig().triage;
+    const triage = await hostTriage();
     return triage?.provider === "jev" ? triage.minConfidence : undefined;
   } catch {
     process.stderr.write("atomaut: provider-confidence: the host declaration could not be read, so a floor is shown only where a log line named one\n");
     return undefined;
   }
+}
+
+async function hostTriage() {
+  const { homeHostConfig } = await import("../host/host-config.ts");
+  return homeHostConfig().triage;
 }
 
 /**
@@ -219,18 +183,15 @@ export function confidenceReading(lines: readonly unknown[], { now, windowMs, de
 }
 
 function scanWindow(lines: readonly unknown[], since: number, until: number): Scan {
-  const scan: Scan = { since, until, decisions: 0, tallies: new Map<string, Tally>(), unreadable: [] };
-  lines.forEach((raw, index) => {
-    const parsed = parseLine(raw);
-    if (parsed.kind === "unreadable") scan.unreadable.push(index + 1);
-    if (!isDecisionInWindow(parsed, scan)) return;
-    scan.decisions += 1;
-    tallyDecision(scan.tallies, parsed.decision);
-  });
-  return scan;
+  const parsedLines = lines.map((raw, index) => ({ parsed: parseLine(raw), line: index + 1 }));
+  const decisions = parsedLines.map(({ parsed }) => parsed).filter((parsed): parsed is DecisionParsed => isDecisionInWindow(parsed, { since, until }));
+  const tallies = new Map<string, Tally>();
+  for (const { decision } of decisions) tallyDecision(tallies, decision);
+  const unreadable = parsedLines.filter(({ parsed }) => parsed.kind === "unreadable").map(({ line }) => line);
+  return { since, until, decisions: decisions.length, tallies, unreadable };
 }
 
-function isDecisionInWindow(parsed: Parsed, { since, until }: Scan): parsed is DecisionParsed {
+function isDecisionInWindow(parsed: Parsed, { since, until }: Pick<Scan, "since" | "until">): parsed is DecisionParsed {
   return parsed.kind === "decision" && parsed.decision.at >= since && parsed.decision.at <= until;
 }
 
@@ -242,9 +203,10 @@ function tallyDecision(tallies: Map<string, Tally>, decision: DecisionLine): voi
 }
 
 function sortedRows(tallies: Map<string, Tally>, declaredFloor: number | undefined): ConfidenceRow[] {
-  return [...tallies.values()]
+  return tallies.values()
     .map((tally) => rowOf(tally, declaredFloor))
-    .sort((a, b) => a.use.localeCompare(b.use) || a.question.localeCompare(b.question));
+    .toArray()
+    .toSorted((a, b) => a.use.localeCompare(b.use) || a.question.localeCompare(b.question));
 }
 
 /**
@@ -280,16 +242,8 @@ function readDecision(line: Record<string, unknown>): DecisionLine | undefined {
 }
 
 function readAnswers(answerLines: Record<string, unknown>): Array<[string, AnswerReading]> | undefined {
-  const answers: Array<[string, AnswerReading]> = [];
-  for (const [question, raw] of Object.entries(answerLines)) {
-    const answer = readAnswer(raw);
-    if (answer !== undefined) {
-      answers.push([question, answer]);
-    } else {
-      return undefined;
-    }
-  }
-  return answers;
+  const answers = Object.entries(answerLines).map(([question, raw]): [string, AnswerReading | undefined] => [question, readAnswer(raw)]);
+  return answers.every(([, answer]) => answer !== undefined) ? answers.map(([question, answer]) => [question, answer as AnswerReading]) : undefined;
 }
 
 /**
@@ -323,20 +277,20 @@ function emptyTally(use: string, question: string): Tally {
  */
 function withAnswer(tally: Tally, answer: AnswerReading, at: number): Tally {
   const floor = answer.floor;
-  const floorNewer = floor !== undefined && (tally.floor === undefined || at >= tally.floor.at);
+  const isFloorNewer = floor !== undefined && (tally.floor === undefined || at >= tally.floor.at);
   return {
     ...tally,
     asked: tally.asked + 1,
     confidences: answer.confidence === undefined ? tally.confidences : [...tally.confidences, answer.confidence],
     underFloor: answer.underFloor ? tally.underFloor + 1 : tally.underFloor,
     otherFallback: !answer.underFloor && answer.fellBack ? tally.otherFallback + 1 : tally.otherFallback,
-    floor: floorNewer ? { value: floor, at } : tally.floor,
+    floor: isFloorNewer ? { value: floor, at } : tally.floor,
   };
 }
 
 function rowOf(tally: Tally, declaredFloor: number | undefined): ConfidenceRow {
-  const floor = tally.floor !== undefined ? { value: tally.floor.value, from: "lines" as const }
-    : declaredFloor !== undefined ? { value: declaredFloor, from: "declared" as const } : undefined;
+  const floor = tally.floor === undefined ? (declaredFloor === undefined ? undefined : { value: declaredFloor, from: "declared" as const })
+    : { value: tally.floor.value, from: "lines" as const };
   return {
     use: tally.use, question: tally.question, asked: tally.asked, underFloor: tally.underFloor, otherFallback: tally.otherFallback,
     answered: tally.confidences.length, underFloorShare: tally.underFloor / tally.asked,
@@ -346,7 +300,7 @@ function rowOf(tally: Tally, declaredFloor: number | undefined): ConfidenceRow {
 
 function median(values: readonly number[]): number | undefined {
   if (values.length === 0) return undefined;
-  const sorted = [...values].sort((a, b) => a - b);
+  const sorted = values.toSorted((a, b) => a - b);
   const middle = Math.floor(sorted.length / 2);
   return sorted.length % 2 === 1 ? sorted[middle] : ((sorted[middle - 1] as number) + (sorted[middle] as number)) / 2;
 }

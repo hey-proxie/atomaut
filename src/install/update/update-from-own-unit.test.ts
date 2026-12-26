@@ -5,7 +5,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { cutShortHost, LEFT_AT, oldNamedHost, SHIPPED_OLD_COMMAND, type OldHost, type Ran } from "./update-cut-short-fixture.ts";
+import { byText } from "../../lib/by-text.ts";
+import { cutShortHost, LEFT_AT, oldNamedHost, SHIPPED_OLD_COMMAND, type OldHost } from "./update-cut-short-fixture.ts";
+import type { Ran } from "./update-cut-short-fixture.types.ts";
 
 const ON_SYSTEMD = { skip: process.platform !== "linux" };
 const RENAMED = ["atomaut-auto-update.service", "atomaut-auto-update.timer", "atomaut-herdr.service", "atomaut-instance.service", "atomaut-ui.service", "atomaut-watchdog.service", "atomaut-watchdog.timer"];
@@ -15,8 +17,8 @@ const assertFinished = (ran: Ran) => assert.deepEqual([ran.code, ran.signal], [0
 /** What a run leaves on `host`, with what differs between two hosts (the home's path, a time in a name) taken out. */
 function leftOn(host: OldHost) {
   const units = Object.fromEntries(host.unitFiles().map((name) => [name, host.read(join(".config", "systemd", "user", name)).replaceAll(host.home, "HOME")]));
-  const folders = [".", ".local/state", ".cache", ".local/bin"].flatMap((dir) => readdirSync(host.at(dir)).filter((name) => name !== "stand-in").map((name) => `${join(dir, name)}${host.isLink(join(dir, name)) ? " (link)" : ""}`));
-  return { units, folders: folders.toSorted(), active: host.activeUnits(), hostFile: host.read(".atomaut/host.json").replaceAll(host.home, "HOME") };
+  const folders = [".", ".local/state", ".cache", ".local/bin"].flatMap((directory) => readdirSync(host.at(directory)).filter((name) => name !== "stand-in").map((name) => `${join(directory, name)}${host.isLink(join(directory, name))} ? " (link)" : ""}`));
+  return { units, folders: folders.toSorted(byText), active: host.activeUnits(), hostFile: host.read(".atomaut/host.json").replaceAll(host.home, "HOME") };
 }
 
 test("HEY-280: an update that runs in agent-org-auto-update.service renames that unit and is not ended by it", ON_SYSTEMD, async () => {
@@ -33,7 +35,7 @@ test("HEY-280: an update that runs in agent-org-auto-update.service renames that
 test("HEY-280: from the state of 2026-12-19, one run leaves only new units, with the timers running", ON_SYSTEMD, async () => {
   const host = cutShortHost();
   assertFinished(await host.migrate());
-  assert.deepEqual(host.unitFiles(), [...RENAMED, "atomaut-terminal.service"].toSorted());
+  assert.deepEqual(host.unitFiles(), [...RENAMED, "atomaut-terminal.service"].toSorted(byText));
   assert.deepEqual(host.activeUnits().filter((unit) => unit.endsWith(".timer")), ["atomaut-auto-update.timer", "atomaut-watchdog.timer"]);
 });
 
@@ -62,13 +64,15 @@ test("HEY-280: a run killed after any call to the service manager is finished by
   const cutThenFinish = async (calls: number) => {
     const host = oldNamedHost();
     host.cutAfter(calls);
-    assert.equal((await host.migrate()).signal, "SIGKILL", `call ${calls} cuts it`);
+    const cut = await host.migrate();
+    assert.equal(cut.signal, "SIGKILL", `call ${calls} cuts it`);
     host.cutAfter(null);
     assertFinished(await host.migrate());
     assert.deepEqual(leftOn(host), wanted, `cut after call ${calls}: ${whole.calls()[calls - 1]}`);
   };
   const lanes = [0, 1, 2, 3].map(async (lane) => {
-    for (const calls of cuts.filter((cut) => cut % 4 === lane)) await cutThenFinish(calls);
+    const mine = cuts.filter((cut) => cut % 4 === lane);
+    for (const calls of mine) await cutThenFinish(calls);
   });
   await Promise.all(lanes);
 });

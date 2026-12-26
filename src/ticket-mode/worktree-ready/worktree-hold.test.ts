@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { isLive, SETTLED, type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { outsideText } from "../queue-store/outside-file.ts";
 import { queueOf as queueOfKeys, withFields } from "../queue-store/queue-fixture.ts";
@@ -68,8 +68,10 @@ test("a tree outside the root is not this hold's to decide, and a root named thr
   assert.match(linked(tree) ?? "", /could not be read/);
 });
 
+/** The queue text of a finished HEY-1 whose tracker state is `state`. */
+const finished = (state: string) => outsideText(withFields(queueOfKeys("HEY-1"), "HEY-1", { phase: "finished", trackerState: state }));
+
 test("HEY-274: the small `queue.json` beside the database still holds a finished, unsettled ticket's tree, and lets a settled one's go", () => {
-  const finished = (state: string) => outsideText(withFields(queueOfKeys("HEY-1"), "HEY-1", { phase: "finished", trackerState: state }));
   const unsettled = holdOver(finished("started"));
   assert.match(unsettled.hold(unsettled.tree) ?? "", /phase finished, tracker state started/);
   const settled = holdOver(finished("completed"));
@@ -78,7 +80,7 @@ test("HEY-274: the small `queue.json` beside the database still holds a finished
 
 /** A worktree root with a folder for `HEY-1`, and the hold over it, built from a queue file that holds `queueText`, or no file when it is null. */
 function holdOver(queueText: string | null) {
-  const scratch = realpathSync(tmpDir("worktree-hold-"));
+  const scratch = realpathSync(temporaryDirectory("worktree-hold-"));
   const root = join(scratch, "worktrees");
   const tree = join(root, "HEY-1", "repo-a");
   mkdirSync(tree, { recursive: true });

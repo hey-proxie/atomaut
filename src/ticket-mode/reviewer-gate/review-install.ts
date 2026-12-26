@@ -4,12 +4,10 @@
  * @module
  */
 
-import { type LinkFs, declaredPackages, type LinkResult, linkCloneEntries, PNPM_STORE, unlinkIfLink } from "./review-links.ts";
+import { declaredPackages, linkCloneEntries, PNPM_STORE, unlinkIfLink } from "./review-links.ts";
+import type { LinkFs, LinkResult } from "./index.types.ts";
 import { herdrReason, firstLine } from "../../agents/herdr-agents.ts";
-
-/** The shared facts of `installIntoTree` (`reviewer-gate-sync.ts`) and its async form: the tree, the clone it takes packages from, what the tree declares and what the clone lacks. */
-export type TreeInstallFacts = { fs: LinkFs; path: string; repoRoot: string; declared: string[]; missing: string[]; };
-
+import type { TreeInstallFacts, UiStep, InstallNote, LackingFacts, TreeFacts, UnpublishedFacts } from "./review-install.types.ts";
 /**
  * What the clone lacks and how to supply it, the tail of every install refusal.
  * @param given the tree, the clone it takes packages from, and what the clone lacks
@@ -18,7 +16,7 @@ export type TreeInstallFacts = { fs: LinkFs; path: string; repoRoot: string; dec
  * @param given.repoRoot the clone's path
  * @param given.missing the declared packages the clone lacks
  */
-const lacksText = ({ fs, path, repoRoot, missing }: { fs: LinkFs; path: string; repoRoot: string; missing: string[]; }): string =>
+const lacksText = ({ fs, path, repoRoot, missing }: LackingFacts): string =>
   `${repoRoot}/node_modules lacks ${namedList(missing)}, which ${path}/package.json declares; supply `
   + `${missing.length === 1 ? "it" : "them"} with ${supplyCommand({ fs, path, repoRoot })}`;
 
@@ -28,7 +26,7 @@ const lacksText = ({ fs, path, repoRoot, missing }: { fs: LinkFs; path: string; 
  */
 function namedList(names: string[]): string {
   const quoted = names.map((name) => `\`${name}\``);
-  return quoted.length < 2 ? quoted.join("") : `${quoted.slice(0, -1).join(", ")} and ${quoted[quoted.length - 1]}`;
+  return quoted.length < 2 ? quoted.join("") : `${quoted.slice(0, -1).join(", ")} and ${quoted.at(-1)}`;
 }
 
 /**
@@ -46,11 +44,11 @@ function namedList(names: string[]): string {
  * @param given.path the tree's path
  * @param given.repoRoot the clone's path
  */
-function supplyCommand({ fs, path, repoRoot }: { fs: LinkFs; path: string; repoRoot: string; }): string {
+function supplyCommand({ fs, path, repoRoot }: TreeFacts): string {
   if (fs.existsSync(`${repoRoot}/package.json`)) {
     return `\`cd ${repoRoot} && pnpm install --no-lockfile\`, which installs every declared dependency and writes no lockfile`;
   }
-  return `\`cd ${path} && pnpm ${installArgs(fs, path).join(" ")}\` and then `
+  return `\`cd ${path} && pnpm ${installArguments(fs, path).join(" ")}\` and then `
     + `\`rm -rf ${repoRoot}/node_modules && cp -a ${path}/node_modules ${repoRoot}/node_modules\` `
     + `(${repoRoot} has no package.json, so \`pnpm install\` there answers ERR_PNPM_NO_PKG_MANIFEST; the tree's is the manifest that exists, `
     + "and the old `node_modules` is removed first because `mv` or `cp` into one that is there nests or refuses)";
@@ -63,65 +61,54 @@ function supplyCommand({ fs, path, repoRoot }: { fs: LinkFs; path: string; repoR
  * @param fs the file system the tree is read through
  * @param path the tree's path
  */
-export function installArgs(fs: LinkFs, path: string): string[] {
+export function installArguments(fs: LinkFs, path: string): string[] {
   return ["install", fs.existsSync(`${path}/pnpm-lock.yaml`) ? "--frozen-lockfile" : "--no-lockfile", "--ignore-scripts"];
-}
-
-/**
- * The install `linkKeyedDependencies` (`reviewer-gate-sync.ts`) makes, as a seam so a test can count it, fail it or fake what it writes.
- */
-export type TreeInstall = (run: {cwd: string, args: string[]}) => void;
-
-/** A tree's install, answering a promise: it rejects on a non-zero exit with the child's output on the error. */
-export type TreeInstallAsync = (run: { cwd: string; args: string[]; }) => Promise<void>;
-
-/** The `ui/` package's browser step: the chromium its UI tests drive, laid in `~/.cache/ms-playwright`, which the reviewer's sandbox cannot write (A11-459). */
+}/** The `ui/` package's browser step: the chromium its UI tests drive, laid in `~/.cache/ms-playwright`, which the reviewer's sandbox cannot write (A11-459). */
 const UI_BROWSER_ARGS = ["exec", "playwright-core", "install", "chromium"];
 
 const PLAYWRIGHT_PACKAGES = ["playwright-core", "playwright", "@playwright/test"];
-
-/** One program the tick runs for a tree's `ui/` package: `pnpm <args>` in `cwd`. */
-type UiStep = { cwd: string; args: string[]; };
-
 /**
  * THE STEPS THAT MAKE A TREE'S `ui/` PACKAGE RUNNABLE (A11-459): `ui/` is a package of its own, so the root links give it no `node_modules`, and its
  * Acceptance (`pnpm --dir ui exec ...`) died in the reviewer's sandbox, which can neither reach the registry nor write `~/.cache`. Its install, then,
  * for a package that declares Playwright, the browser its tests need, both made by the TICK for the reason `prepareReviewCheckout` (`reviewer-gate-sync.ts`) is. Empty for
  * a tree with no `ui/package.json`. `fs` reads the tree at `path`. Both are idempotent, so they run on every head-changing push: an install that is
- * current and a browser already in `~/.cache/ms-playwright` cost a second. `storeArgs` name the store of a tree with its own packages (`own-packages.ts`).
+ * current and a browser already in `~/.cache/ms-playwright` cost a second. `storeArguments` name the store of a tree with its own packages (`own-packages.ts`).
+ * @param fs the tree's file system
+ * @param path the tree
+ * @param storeArguments the arguments that name the store of a tree with its own packages
  */
-export function uiSteps(fs: LinkFs, path: string, storeArgs: string[] = []): UiStep[] {
+export function uiSteps(fs: LinkFs, path: string, storeArguments: string[] = []): UiStep[] {
   const cwd = `${path}/ui`;
   if (!fs.existsSync(`${cwd}/package.json`)) return [];
-  const install = { cwd, args: [...uiInstallArgs(fs, path), ...storeArgs] };
-  return drivesBrowser(fs, cwd) ? [install, { cwd, args: UI_BROWSER_ARGS }] : [install];
+  const install = { cwd, args: [...uiInstallArguments(fs, path), ...storeArguments] };
+  return doesDriveBrowser(fs, cwd) ? [install, { cwd, args: UI_BROWSER_ARGS }] : [install];
 }
 
 /**
- * {@link installArgs} for the `ui/` package of the tree at `path`, read through `fs`. A `ui/` with no lockfile inside a pnpm workspace may be a
+ * {@link installArguments} for the `ui/` package of the tree at `path`, read through `fs`. A `ui/` with no lockfile inside a pnpm workspace may be a
  * member of it, and pnpm would then install the whole workspace from the root, writing THROUGH the root's links into the clone (HEY-10): it is
  * installed on its own instead.
  */
-function uiInstallArgs(fs: LinkFs, path: string): string[] {
-  const args = installArgs(fs, `${path}/ui`);
+function uiInstallArguments(fs: LinkFs, path: string): string[] {
+  const arguments_ = installArguments(fs, `${path}/ui`);
   const mayBeMember = !fs.existsSync(`${path}/ui/pnpm-lock.yaml`) && fs.existsSync(`${path}/pnpm-workspace.yaml`);
-  return mayBeMember ? [...args, "--ignore-workspace"] : args;
+  return mayBeMember ? [...arguments_, "--ignore-workspace"] : arguments_;
 }
 
 /** Whether the package at `cwd`, read through `fs`, declares a Playwright package: only then does its tooling include a browser. */
-function drivesBrowser(fs: LinkFs, cwd: string): boolean {
+function doesDriveBrowser(fs: LinkFs, cwd: string): boolean {
   const declared = declaredPackages(fs, cwd);
-  return "packages" in declared && PLAYWRIGHT_PACKAGES.some((name) => name in declared.packages);
+  return "packages" in declared && PLAYWRIGHT_PACKAGES.some((name) => Object.hasOwn(declared.packages, name));
 }
 
 /**
  * The answer when a `ui/` step failed: the tree STARTS and the reviewer's order carries a note, as for a package no registry holds ({@link startWithoutThem}). A refusal would leave every pull request of the repository
  * without a reviewer while the registry or the browser CDN is down, a docs-only one included; the reviewer is told the UI tests could not run, so it judges them from the pull request's checks and says so.
  * @param step the `ui/` step that failed: its program and its folder
- * @param err what the step threw
+ * @param error what the step threw
  */
-export function uiStepFailed(step: UiStep, err: unknown): { note: string; } {
-  return { note: `The \`ui/\` package's tooling was NOT made ready in this checkout: \`pnpm ${step.args.join(" ")}\` in ${step.cwd} failed (${herdrReason(err)}). `
+export function uiStepFailed(step: UiStep, error: unknown): InstallNote {
+  return { note: `The \`ui/\` package's tooling was NOT made ready in this checkout: \`pnpm ${step.args.join(" ")}\` in ${step.cwd} failed (${herdrReason(error)}). `
     + "Do not run the UI tests here and do not try to install anything: judge the Acceptance of the UI from the repository's `checks` run on the pull request's head (`gh pr checks`), and SAY SO in the verdict." };
 }
 
@@ -147,12 +134,12 @@ export function installFinished({ fs, path, repoRoot, declared, missing }: TreeI
  * @param given.repoRoot the clone's path
  * @param given.declared the packages the tree declares
  * @param given.missing the declared packages the clone lacks
- * @param err what `pnpm install` threw
+ * @param error what `pnpm install` threw
  */
-export function installFailed({ fs, path, repoRoot, declared, missing }: TreeInstallFacts, err: unknown): LinkResult {
-  const unpublished = unpublishedDeclared(err, declared);
+export function installFailed({ fs, path, repoRoot, declared, missing }: TreeInstallFacts, error: unknown): LinkResult {
+  const unpublished = unpublishedDeclared(error, declared);
   if (unpublished !== null) return startWithoutThem({ fs, path, repoRoot, unpublished });
-  return `\`pnpm install\` in ${path} failed (${herdrReason(err)}); ${lacksText({ fs, path, repoRoot, missing })}`;
+  return `\`pnpm install\` in ${path} failed (${herdrReason(error)}); ${lacksText({ fs, path, repoRoot, missing })}`;
 }
 
 /**
@@ -164,11 +151,11 @@ export function installFailed({ fs, path, repoRoot, declared, missing }: TreeIns
  * NARROW ON PURPOSE: every `ERR_PNPM_*` code printed must be `ERR_PNPM_FETCH_404` and at least one DECLARED name must be the one it names. A
  * network failure, a lockfile mismatch, a version the registry does not hold (`ERR_PNPM_NO_MATCHING_VERSION`) or a 404 for a name the tree does
  * not declare is still a refusal, because the tree would not be reviewable for a reason `checks` cannot make up for.
- * @param err what the install threw
+ * @param error what the install threw
  * @param declared the packages the tree declares
  */
-export function unpublishedDeclared(err: unknown, declared: string[]): string[] | null {
-  const failure = (err as any);
+export function unpublishedDeclared(error: unknown, declared: string[]): string[] | null {
+  const failure = (error as any);
   const text = [failure?.stdout, failure?.stderr, failure?.message].map((part) => (part === undefined || part === null ? "" : String(part))).join("\n");
   const codes = text.match(/ERR_PNPM_[A-Z0-9_]+/g) ?? [];
   if (codes.length === 0 || codes.some((code) => code !== "ERR_PNPM_FETCH_404")) return null;
@@ -188,7 +175,7 @@ export function unpublishedDeclared(err: unknown, declared: string[]): string[] 
  * @param given.repoRoot the clone's path
  * @param given.unpublished the declared packages no registry holds
  */
-export function startWithoutThem({ fs, path, repoRoot, unpublished }: { fs: LinkFs; path: string; repoRoot: string; unpublished: string[]; }): string | { note: string; } {
+export function startWithoutThem({ fs, path, repoRoot, unpublished }: UnpublishedFacts): string | InstallNote {
   const linked = linkCloneEntries({ fs, path, modules: `${repoRoot}/node_modules` });
   if (linked !== null) return linked;
   return { note: `Dependencies were NOT installed in this checkout: ${namedList(unpublished)} ${unpublished.length === 1 ? "is" : "are"} declared by the `
@@ -206,8 +193,8 @@ export function clearedBeforeInstall(fs: LinkFs, path: string): string | null {
   try {
     clearLinks(fs, `${path}/node_modules`);
     return null;
-  } catch (err) {
-    return `could not clear the links in ${path}/node_modules before installing: ${firstLine(err)}`;
+  } catch (error) {
+    return `could not clear the links in ${path}/node_modules before installing: ${firstLine(error)}`;
   }
 }
 

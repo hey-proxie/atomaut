@@ -20,6 +20,7 @@ import { join } from "node:path";
 import { extractAcceptanceSection } from "../acceptance-commands/suite-and-checkout-commands.ts";
 import { extractRefutationSection, acceptanceReport, classifyCommand } from "../acceptance-commands/acceptance-report-and-closure.ts";
 import { RESOURCES } from "../project/project-vocabulary.ts";
+import type { ProjectBody } from "./acceptance-exit-code.types.ts";
 
 /** The resource ban is a11ign's own (`vocabulary.resources` of its declaration, which the acceptance fixture leaves empty by design), so with none declared there is no fleet/lab/corpus refusal to assert. */
 const SKIP_NO_RESOURCES = RESOURCES.length > 0 ? false
@@ -89,7 +90,7 @@ test("acceptanceReport: no Refutation: section at all -- no REFUTATION line, ok 
 
 test("acceptanceReport: THE #438 PROOF -- a Refutation: command that exits NON-ZERO passes, printed as refused", () => {
   const body = 'Acceptance: node -e "process.exit(0)"\nRefutation: node -e "process.exit(1)"';
-  const report = acceptanceReport(body, (cmd) => (cmd.includes('"process.exit(1)"') ? 1 : 0));
+  const report = acceptanceReport(body, (command) => (command.includes('"process.exit(1)"') ? 1 : 0));
   assert.equal(report.ok, true);
   assert.match(report.lines[1], /^REFUTATION: RAN .* -> refused \(exit 1\)$/);
 });
@@ -122,10 +123,10 @@ test("acceptanceReport: a stated Refutation: none is ok:true and names the reaso
 
 test("acceptanceReport: a REFUSED Refutation: command (fleet/lab/corpus) never calls run(), "
   + "and does not fail the report on its own", { skip: SKIP_NO_RESOURCES }, () => {
-  let called = false;
+  let isCalled = false;
   const body = 'Acceptance: node -e "process.exit(0)"\nRefutation:\nnpm run fleet:deploy\n';
-  const report = acceptanceReport(body, (cmd) => { if (cmd.includes("fleet")) called = true; return 0; });
-  assert.equal(called, false, "a refused refutation command must never actually execute");
+  const report = acceptanceReport(body, (command) => { if (command.includes("fleet")) isCalled = true; return 0; });
+  assert.equal(isCalled, false, "a refused refutation command must never actually execute");
   assert.equal(report.ok, true);
   assert.match(report.lines[1], /^REFUTATION: REFUSED npm run fleet:deploy -> /);
 });
@@ -141,7 +142,7 @@ test("acceptanceReport: multiple Refutation: commands, one refused and one not -
   + "the unrefused one decides, the refused one is still reported on its own line", () => {
   const body = 'Acceptance: node -e "process.exit(0)"\nRefutation:\n'
     + 'node -e "process.exit(1)"\nnode -e "process.exit(0)"\n';
-  const report = acceptanceReport(body, (cmd) => (cmd.includes('"process.exit(1)"') ? 1 : 0));
+  const report = acceptanceReport(body, (command) => (command.includes('"process.exit(1)"') ? 1 : 0));
   assert.equal(report.ok, false);
   assert.equal(report.lines.length, 3);
   assert.match(report.lines[1], /-> refused \(exit 1\)$/);
@@ -192,14 +193,14 @@ test("classifyCommand: an already-NEGATED `! npm run mutate ...` is not caught b
 test("acceptanceReport: MUTATION TARGET -- a Refutation: line naming `npm run mutate` is REFUSED and "
   + "never calls run() for THAT command, rather than letting a real exit code be misread. Refused, like "
   + "a fleet/lab/corpus pattern, keeps ok:true -- this is the SAME mechanism, per #516's own acceptance", () => {
-  let mutateCalled = false;
+  let isMutateCalled = false;
   const body = 'Acceptance: node -e "process.exit(0)"\nRefutation:\n'
     + "npm run mutate -- --file=x --mutate='...' --test='...'\n";
-  const report = acceptanceReport(body, (cmd) => {
-    if (cmd.includes("mutate")) { mutateCalled = true; return 1; }
+  const report = acceptanceReport(body, (command) => {
+    if (command.includes("mutate")) { isMutateCalled = true; return 1; }
     return 0;
   });
-  assert.equal(mutateCalled, false, "a refused refutation command must never actually execute");
+  assert.equal(isMutateCalled, false, "a refused refutation command must never actually execute");
   assert.equal(report.ok, true, "a REFUSED command is an honest \"not this job's to judge by\", like fleet/lab/corpus");
   assert.match(report.lines[1], /^REFUTATION: REFUSED npm run mutate .* -> inverts the Refutation: verdict/);
 });
@@ -211,7 +212,7 @@ test("acceptanceReport: MUTATION TARGET -- a Refutation: line naming `npm run mu
  *
  * @param body the code to run inside that project
  */
-function inProjectWithTestScript<T>(body: () => T): T {
+function inProjectWithTestScript<T>(body: ProjectBody<T>): T {
   const project = mkdtempSync(join(tmpdir(), "whole-suite-project-"));
   const before = process.cwd();
   try {

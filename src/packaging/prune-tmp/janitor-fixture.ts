@@ -19,6 +19,8 @@ import { after } from "node:test";
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import type { FixtureOptions, LeftoverOptions } from "./janitor-fixture.types.ts";
 import { fileURLToPath } from "node:url";
 export const BASE = mkdtempSync(join(tmpdir(), "prune-tmp-janitor-"));
 after(() => { rmSync(BASE, { recursive: true, force: true }); });
@@ -55,7 +57,7 @@ export const HOST = (() => {
 if (!process.env.ATOMAUT_HOST) process.env.ATOMAUT_HOST = HOST;
 export const {
   DOOMED_PREFIX, FIXTURE_PREFIXES, FIXTURE_WINDOW_MS, MAX_REMOVALS_PER_RUN, PAUSE_BETWEEN_REMOVALS_MS,
-  agedFamilyOf, agedPaths, classifyEntry, cliFamilies, doomedPaths, familyOf, newestMtimeMs, processStrings, fixturePaths, formatDryRunReport, formatAppliedReport, pruneTmp: pruneTmpWithClaims, RemovalBudget, removeFromLeaves,
+  agedFamilyOf, agedPaths, classifyEntry, cliFamilies, doomedPaths, familyOf, newestMtimeMs, processStrings, fixturePaths, formatDryRunReport, formatAppliedReport, pruneTemporary: pruneTemporaryWithClaims, RemovalBudget, removeFromLeaves,
 } = await import("../../prune-tmp.ts");
 export const { installTmpfiles } = await import("../../host-units.ts");
 export const { toolForm } = await import("../../host-units/shipped-unit-texts-and-declarations.ts");
@@ -68,29 +70,29 @@ export const SHIPPED = fileURLToPath(new URL("../../../host/", import.meta.url))
 export const HOUR_MS = 3_600_000;
 export const NOW = Date.UTC(2026, 9, 6, 18, 0, 0);
 
-export let counter = 0;
+/** Numbers handed out so far, kept in one object so that every fixture name is unique. */
+export const counters = { fresh: 0, proc: 0 };
 export const fresh = (label: string): string => {
-  counter += 1;
-  const dir = join(BASE, `${label}-${counter}`);
-  mkdirSync(dir);
-  return dir;
+  counters.fresh += 1;
+  const directory = join(BASE, `${label}-${counters.fresh}`);
+  mkdirSync(directory);
+  return directory;
 };
 
 export const noPause = () => {};
-export type Deps = NonNullable<Parameters<typeof pruneTmpWithClaims>[1]>;
+export type Dependencies = NonNullable<Parameters<typeof pruneTemporaryWithClaims>[1]>;
 /**
  * One run over `root`: no real `/proc` (an empty one), no `gh`, no claim read, no sleeping, and applying.
  * @param root the tmp root the run classifies
- * @param deps overrides for the run's dependencies, merged over the defaults
+ * @param dependencies overrides for the run's dependencies, merged over the defaults
  */
-export const run = (root: string, deps: Deps = {}) => pruneTmpWithClaims(root, {
-  dryRun: false, now: NOW, procRoot: emptyProc(), run: () => "[]", claim: () => ({ refused: false }), pause: noPause, ...deps,
+export const run = (root: string, dependencies: Dependencies = {}) => pruneTemporaryWithClaims(root, {
+  dryRun: false, now: NOW, procRoot: emptyProc(), run: () => "[]", claim: () => ({ refused: false }), pause: noPause, ...dependencies,
 });
 
-export let procCounter = 0;
 export function emptyProc(): string {
-  procCounter += 1;
-  const proc = join(BASE, `proc-${procCounter}`);
+  counters.proc += 1;
+  const proc = join(BASE, `proc-${counters.proc}`);
   mkdirSync(join(proc, "net"), { recursive: true });
   writeFileSync(join(proc, "net", "unix"), UNIX_TABLE_HEADER);
   return proc;
@@ -112,17 +114,25 @@ export function procWithProcess(): string {
   return proc;
 }
 
-export function fixture(root: string, name: string, { hoursOld = 5, files = 0 }: { hoursOld?: number; files?: number } = {}): string {
-  const dir = join(root, name);
-  mkdirSync(dir);
-  for (let i = 0; i < files; i += 1) writeFileSync(join(dir, `f${i}`), "x");
+export function fixture(root: string, name: string, { hoursOld = 5, files = 0 }: FixtureOptions = {}): string {
+  const directory = join(root, name);
+  mkdirSync(directory);
+  for (let i = 0; i < files; i += 1) writeFileSync(join(directory, `f${i}`), "x");
   const when = new Date(NOW - hoursOld * HOUR_MS);
-  for (let i = 0; i < files; i += 1) utimesSync(join(dir, `f${i}`), when, when);
-  utimesSync(dir, when, when);
-  return dir;
+  for (let i = 0; i < files; i += 1) utimesSync(join(directory, `f${i}`), when, when);
+  utimesSync(directory, when, when);
+  return directory;
 }
 
-export const names = (dir: string): string[] => readdirSync(dir).sort();
+export const names = (directory: string): string[] => readdirSync(directory).toSorted(compareCodeUnits);
+/**
+ * The names a directory holds, or none for a file (`files` null).
+ *
+ * @param path the directory, or the file
+ * @param files the children a directory is made with, or null for a file
+ */
+const childrenOf = (path: string, files: number | null): string[] => (files === null ? [] : readdirSync(path));
+
 /**
  * A file or directory directly under `root`, last written `hoursOld` hours before NOW (a directory with `files` children, all of that age).
  * @param root the directory the entry is made in
@@ -131,7 +141,7 @@ export const names = (dir: string): string[] => readdirSync(dir).sort();
  * @param given.hoursOld how many hours old the entry reads, 30 by default
  * @param given.files how many children a directory is made with, or null for a file
  */
-export function leftover(root: string, name: string, { hoursOld = 30, files = null }: { hoursOld?: number; files?: number | null } = {}): string {
+export function leftover(root: string, name: string, { hoursOld = 30, files = null }: LeftoverOptions = {}): string {
   const path = join(root, name);
   if (files === null) writeFileSync(path, "x");
   else {
@@ -139,7 +149,7 @@ export function leftover(root: string, name: string, { hoursOld = 30, files = nu
     for (let i = 0; i < files; i += 1) writeFileSync(join(path, `f${i}`), "x");
   }
   const when = new Date(NOW - hoursOld * HOUR_MS);
-  for (const child of files === null ? [] : readdirSync(path)) utimesSync(join(path, child), when, when);
+  for (const child of childrenOf(path, files)) utimesSync(join(path, child), when, when);
   utimesSync(path, when, when);
   return path;
 }

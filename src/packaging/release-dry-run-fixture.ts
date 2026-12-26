@@ -2,10 +2,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
-
-export interface Step { id?: string; name?: string; if?: string; uses?: string; run?: string; with?: Record<string, unknown> }
-export interface Job { permissions?: Record<string, string> | string; env?: Record<string, string>; needs?: string[] | string; steps?: Step[]; uses?: string; with?: Record<string, unknown> }
-export interface Workflow { jobs: Record<string, Job> }
+import type { Job, Step, Workflow } from "./release-dry-run-fixture.types.ts";
 
 export const REPO = fileURLToPath(new URL("../../", import.meta.url));
 export const CI = parse(readFileSync(`${REPO}.github/workflows/ci.yml`, "utf8")) as Workflow;

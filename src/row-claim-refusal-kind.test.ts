@@ -51,7 +51,7 @@ const FAILURES = [UNREADABLE_READ, B4_NOT_ASKABLE, UNKNOWN_TRACKER, CANNOT_ASK_N
  */
 function ledgerOf(name: string, refusals: string[]): string[] {
   const logPath = join(SCRATCH, `${name}.ledger`);
-  refusals.forEach((refusal, i) => recordClaimRefusal(refusal, { logPath, now: NOW + i * 60_000 }));
+  for (const [i, refusal] of refusals.entries()) recordClaimRefusal(refusal, { logPath, now: NOW + i * 60_000 });
   return readFileSync(logPath, "utf8").split("\n").filter((line) => line !== "");
 }
 
@@ -60,22 +60,22 @@ function ledgerOf(name: string, refusals: string[]): string[] {
  *
  * @param refusal the refusal text
  */
-const firstLineOf = (refusal: string): string => refusal.split("\n")[0].trim();
+const firstLineOf = (refusal: string): string => refusal.split("\n", 1)[0].trim();
 
 test("POSITIVE CONTROL: each failure of the claim path writes claim-refused, with its first line as the ref", () => {
   const lines = ledgerOf("failures", FAILURES);
   assert.equal(lines.length, FAILURES.length, "one refusal, one ledger line");
-  FAILURES.forEach((refusal, refusalIndex) => {
-    assert.equal(lines[refusalIndex].split("\t")[0], CLAIM_REFUSED_KIND, refusal);
-    assert.equal(lines[refusalIndex].split("\t")[2], firstLineOf(refusal));
-  });
+  for (const [refusalIndex, refusal] of FAILURES.entries()) {
+    assert.equal(lines[refusalIndex].split("\t", 1)[0], CLAIM_REFUSED_KIND, refusal);
+    assert.equal(lines[refusalIndex].split("\t", 3)[2], firstLineOf(refusal));
+  }
 });
 
 test("POSITIVE CONTROL: each refusal that is the guard working writes claim-guard-held, and no claim-refused line", () => {
   const refusals = [...GUARD_HELD, RATE_LIMITED_READ];
   const lines = ledgerOf("guard-held", refusals);
-  assert.deepEqual(lines.map((line) => line.split("\t")[0]), refusals.map(() => CLAIM_GUARD_HELD_KIND));
-  refusals.forEach((refusal, i) => assert.equal(lines[i].split("\t")[2], firstLineOf(refusal), refusal));
+  assert.deepEqual(lines.map((line) => line.split("\t", 1)[0]), refusals.map(() => CLAIM_GUARD_HELD_KIND));
+  for (const [i, refusal] of refusals.entries()) assert.equal(lines[i].split("\t", 3)[2], firstLineOf(refusal), refusal);
 });
 
 test("NEGATIVE CONTROL: a guard refusal is not a claim-refused line, and a failure is not a claim-guard-held line", () => {
@@ -88,13 +88,14 @@ test("NEGATIVE CONTROL: a guard refusal is not a claim-refused line, and a failu
 test("the guard-working refusals still reach signal 26's reading, beside the failures, through readClaimRefusals", () => {
   const all = [...GUARD_HELD, ...FAILURES, RATE_LIMITED_READ];
   const path = join(SCRATCH, "signal-26.ledger");
-  all.forEach((refusal, i) => recordClaimRefusal(refusal, { logPath: path, now: NOW + i * 60_000 }));
+  for (const [i, refusal] of all.entries()) recordClaimRefusal(refusal, { logPath: path, now: NOW + i * 60_000 });
   const reasons = readClaimRefusals({ path })?.map(({ reason }) => reason);
   assert.deepEqual(reasons, all.map(firstLineOf), "every refusal is counted, the guard's and the failure's alike");
 });
 
+const repeat = (classKey: string) => [{ classKey, refs: ["first", "second"], newestAt: NOW }];
+
 test("class-repeat groups a repeat of claim-guard-held as no class, and a repeat of claim-refused as one", () => {
-  const repeat = (classKey: string) => [{ classKey, refs: ["first", "second"], newestAt: NOW }];
   assert.deepEqual(groupByClass([], [], repeat(CLAIM_GUARD_HELD_KIND)), [], "a guard working is no class and no repeat");
   assert.deepEqual(groupByClass([], [], repeat(CLAIM_REFUSED_KIND)).map(({ id }) => id), [CLAIM_REFUSED_KIND], "a failure repeated is a class");
 });
@@ -115,16 +116,17 @@ const RETURNS_REFUSAL = /\b(?:claimed|proceed|ok): false\b/;
  */
 function refusalLiterals(source: string): string[] {
   const lines = source.split("\n");
-  return lines.flatMap((line, lineIndex) => /^\s*(?:\/\/|\/?\*)/.test(line) ? [] : [...line.matchAll(LITERAL)]
-    .filter(([, key]) => key === "refusal" || RETURNS_REFUSAL.test(`${lines[lineIndex - 1] ?? ""}\n${line}`))
-    .filter(([, , quoted]) => !quoted.startsWith("`${"))
-    .map(([, , quoted]) => quoted.slice(1, -1).replace(/\$\{[^}]*\}/g, "X").replace(/\\(.)/g, "$1")));
+  return lines.flatMap((line, lineIndex) => /^\s*(?:\/\/|\/?\*)/.test(line) ? [] : line.matchAll(LITERAL)
+    .filter((match) => match[1] === "refusal" || RETURNS_REFUSAL.test(`${lines[lineIndex - 1] ?? ""}\n${line}`))
+    .filter((match) => !match[2].startsWith("`${"))
+    .map((match) => match[2].slice(1, -1).replaceAll(/\$\{[^}]*\}/g, "X").replaceAll(/\\(.)/g, "$1"))
+    .toArray());
 }
 
 /**
  * The release command's own `--answer=` refusal is not a claim refusal and is not written to the ledger, so it is left out.
  */
-const NOT_A_CLAIM_REFUSAL = ["--answer=<session> needs a session, not an empty string"];
+const NOT_A_CLAIM_REFUSAL = new Set(["--answer=<session> needs a session, not an empty string"]);
 
 /**
  * Returns the texts no table entry classes.
@@ -133,7 +135,7 @@ const NOT_A_CLAIM_REFUSAL = ["--answer=<session> needs a session, not an empty s
  * @param table the entries that class the texts
  */
 const unclassed = (texts: string[], table: typeof CLAIM_REFUSAL_TEXTS = CLAIM_REFUSAL_TEXTS): string[] =>
-  texts.filter((text) => !NOT_A_CLAIM_REFUSAL.includes(text) && !table.some(({ pattern }) => pattern.test(text)));
+  texts.filter((text) => !NOT_A_CLAIM_REFUSAL.has(text) && table.every(({ pattern }) => !pattern.test(text)));
 
 const CLAIM_FOLDER_FILES = readdirSync(new URL("./row-claim/", import.meta.url)).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"));
 const ROW_CLAIM_SOURCE = [readFileSync(new URL("./row-claim.ts", import.meta.url), "utf8"), ...CLAIM_FOLDER_FILES.map((name) => readFileSync(new URL(`./row-claim/${name}`, import.meta.url), "utf8"))].join("\n");

@@ -3,13 +3,14 @@
 /** What the tests of the pass over the pull requests no ticket holds (HEY-31) share: a host with one such pull request, and what the board logged of a sweep. */
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { createFakeCodeHost, fakePullUrl, type FakePull } from "../../plugins/fakes/code-host.ts";
+import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { ticketOf } from "../pull-reading/kept-pulls-fixture.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { loadReviewerGate } from "../reviewer-port/reviewer-port.ts";
 import { logged } from "../stacked-pulls/stack-sweep-fixture.ts";
+import type { LoneOptions } from "./pool-base-merge-unheld-fixture.types.ts";
 
 export const NOW = 1_000_000;
 export const KEY = "A11-1";
@@ -21,9 +22,6 @@ export const CONFLICT_LINE = "a11ign/auth-capture-check #1 conflicts with main: 
 
 /** A queued ticket that holds no pull request. */
 export const queuedWithNoPull = (): Queue => enqueue(emptyQueue(3), [ticketOf(KEY)], { choice: { model: "sonnet", effort: "high" }, now: 0 });
-
-/** What a test says of its world: what the feedback on the lone pull request reads (`pull`), the rest of it (`seed`), and the queue, which holds no ticket unless one is given. */
-type LoneOptions = Readonly<{ pull?: FakePull["feedback"]; seed?: Partial<FakePull>; queue?: Queue }>;
 
 /**
  * The pool over a host with the lone pull request, as `pull`, `seed` and `queue` say. The reviewer's gate is loaded, which names the repositories. `sweep` resolves to the lines the board logged of one pass, and `over` swaps the code host

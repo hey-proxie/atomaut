@@ -8,10 +8,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { main, toolVerdict, writerGrants } from "../hook.ts";
 import { CREATED_FILE } from "../run-filing/writer.ts";
 import { bash, FAKE_READS } from "./tool-call-fixture.ts";
+import type { GrantedRun } from "./filing.types.ts";
 
 test("A11-94: a new-ticket run may read the tracker through the allowed connectors, and may create nothing, whatever its connectors allow", () => {
   const writer = (tool: string) => toolVerdict(tool, {}, { writer: true, connectors: [FAKE_READS[0], /^mcp__fake__create_ticket$/] }).code;
@@ -24,16 +25,16 @@ test("A11-94: a new-ticket run may read the tracker through the allowed connecto
 });
 
 test("A11-94: the new-ticket mark is the board's to write, and a new-ticket run reads its own mark through the hook", () => {
-  const dir = tmpDir("ticket-hook-writer-");
-  const call = (tool_name: string, tool_input: Record<string, unknown> = {}) => main(JSON.stringify({ tool_name, tool_input }), ["pre-tool-use", dir]).code;
-  writeFileSync(join(dir, "connectors.json"), `${JSON.stringify(FAKE_READS.map((pattern) => pattern.source))}\n`);
+  const directory = temporaryDirectory("ticket-hook-writer-");
+  const call = (tool_name: string, tool_input: Record<string, unknown> = {}) => main(JSON.stringify({ tool_name, tool_input }), ["pre-tool-use", directory]).code;
+  writeFileSync(join(directory, "connectors.json"), `${JSON.stringify(FAKE_READS.map((pattern) => pattern.source))}\n`);
   assert.equal(call("mcp__fake__create_ticket"), 2, "no mark: a worker's connectors are as before, and this one is not named");
   assert.equal(call("mcp__fake__get_ticket"), 0, "no mark: a worker reads as before");
-  writeFileSync(join(dir, "writer-run"), "{}\n");
+  writeFileSync(join(directory, "writer-run"), "{}\n");
   assert.equal(call("mcp__fake__get_ticket"), 0);
   assert.equal(call("mcp__fake__create_ticket"), 2);
-  assert.equal(call("Write", { file_path: join(dir, "writer-run") }), 2, "a worker may not write the mark");
-  assert.equal(bash(`echo '{}' > ${dir}/writer-run`), 2);
+  assert.equal(call("Write", { file_path: join(directory, "writer-run") }), 2, "a worker may not write the mark");
+  assert.equal(bash(`echo '{}' > ${directory}/writer-run`), 2);
 });
 
 const CREATE = "mcp__fake__create_ticket";
@@ -53,7 +54,7 @@ test("A11-135: a build worker is refused every filing tool by name, and the refu
   assert.equal(toolVerdict("mcp__fake__save_comment", {}, { connectors: [/^mcp__fake__/] }).code, 0, "a comment is still a worker's to write");
 });
 
-const GRANTED: { writer: boolean; grants: string[]; created: string[] | null } = { writer: true, grants: [CREATE, UPLOAD, ATTACH], created: ["A11-140"] };
+const GRANTED: GrantedRun = { writer: true, grants: [CREATE, UPLOAD, ATTACH], created: ["A11-140"] };
 
 test("A11-135: a new-ticket run may create a ticket with no id and no blocks, and attach a plan only to a ticket it created", () => {
   const verdict = (tool: string, input: Record<string, unknown>, over: Partial<typeof GRANTED> = {}) => toolVerdict(tool, input, { ...GRANTED, ...over }).code;
@@ -75,39 +76,39 @@ test("A11-135: a new-ticket run may create a ticket with no id and no blocks, an
 });
 
 test("A11-135: the mark grants only the filing tools it names that the hook knows", () => {
-  const dir = tmpDir("ticket-hook-grant-");
-  writeFileSync(join(dir, "writer-run"), JSON.stringify({ mode: "quick", tools: [CREATE, "mcp__fake__delete_ticket", ATTACH] }));
-  assert.deepEqual(writerGrants(dir), [CREATE, ATTACH]);
-  assert.deepEqual(writerGrants(tmpDir("ticket-hook-grant-none-")), [], "no mark, no grant");
-  assert.deepEqual(writerGrants(dir, () => "{not json"), [], "a mark it cannot read grants nothing");
+  const directory = temporaryDirectory("ticket-hook-grant-");
+  writeFileSync(join(directory, "writer-run"), JSON.stringify({ mode: "quick", tools: [CREATE, "mcp__fake__delete_ticket", ATTACH] }));
+  assert.deepEqual(writerGrants(directory), [CREATE, ATTACH]);
+  assert.deepEqual(writerGrants(temporaryDirectory("ticket-hook-grant-none-")), [], "no mark, no grant");
+  assert.deepEqual(writerGrants(directory, () => "{not json"), [], "a mark it cannot read grants nothing");
 });
 
 test("A11-135: each creation is recorded as its result returns, by the hook alone, and a result with no key is refused out loud", () => {
-  const dir = tmpDir("ticket-hook-record-");
-  writeFileSync(join(dir, "writer-run"), JSON.stringify({ mode: "quick", tools: [CREATE] }));
+  const directory = temporaryDirectory("ticket-hook-record-");
+  writeFileSync(join(directory, "writer-run"), JSON.stringify({ mode: "quick", tools: [CREATE] }));
   const found = [{ type: "text", text: JSON.stringify({ ticket: { key: "A11-140", title: "x" } }) }];
-  assert.equal(main(JSON.stringify({ tool_name: CREATE, tool_response: found }), ["post-tool-use", dir]).code, 0);
-  assert.equal(main(JSON.stringify({ tool_name: CREATE, tool_response: { key: "A11-141" } }), ["post-tool-use", dir]).code, 0);
-  assert.equal(readFileSync(join(dir, CREATED_FILE), "utf8"), '{"identifier":"A11-140"}\n{"identifier":"A11-141"}\n');
-  const unkeyed = main(JSON.stringify({ tool_name: CREATE, tool_response: "Created the issue." }), ["post-tool-use", dir]);
+  assert.equal(main(JSON.stringify({ tool_name: CREATE, tool_response: found }), ["post-tool-use", directory]).code, 0);
+  assert.equal(main(JSON.stringify({ tool_name: CREATE, tool_response: { key: "A11-141" } }), ["post-tool-use", directory]).code, 0);
+  assert.equal(readFileSync(join(directory, CREATED_FILE), "utf8"), '{"identifier":"A11-140"}\n{"identifier":"A11-141"}\n');
+  const unkeyed = main(JSON.stringify({ tool_name: CREATE, tool_response: "Created the issue." }), ["post-tool-use", directory]);
   assert.equal(unkeyed.code, 2);
   assert.match(unkeyed.say[0], /not in the result, so it is not recorded/);
-  assert.equal(main(JSON.stringify({ tool_name: "Bash", tool_response: "" }), ["post-tool-use", dir]).code, 0, "another call is not a creation");
-  const worker = tmpDir("ticket-hook-record-worker-");
+  assert.equal(main(JSON.stringify({ tool_name: "Bash", tool_response: "" }), ["post-tool-use", directory]).code, 0, "another call is not a creation");
+  const worker = temporaryDirectory("ticket-hook-record-worker-");
   assert.equal(main(JSON.stringify({ tool_name: CREATE, tool_response: found }), ["post-tool-use", worker]).code, 0);
   assert.equal(existsSync(join(worker, CREATED_FILE)), false, "a run that is not a new-ticket run records nothing");
 });
 
 test("A11-135: the record counts a run's creations, fails closed when it cannot be read, and is the board's own file", () => {
-  const dir = tmpDir("ticket-hook-count-");
-  writeFileSync(join(dir, "writer-run"), JSON.stringify({ mode: "quick", tools: [CREATE, UPLOAD, ATTACH] }));
-  writeFileSync(join(dir, CREATED_FILE), `${Array.from({ length: 25 }, (_, i) => `{"identifier":"A11-${i + 1}"}`).join("\n")}\n`);
-  const pre = (tool_name: string, tool_input: Record<string, unknown>) => main(JSON.stringify({ tool_name, tool_input }), ["pre-tool-use", dir]).code;
+  const directory = temporaryDirectory("ticket-hook-count-");
+  writeFileSync(join(directory, "writer-run"), JSON.stringify({ mode: "quick", tools: [CREATE, UPLOAD, ATTACH] }));
+  writeFileSync(join(directory, CREATED_FILE), `${Array.from({ length: 25 }, (_, i) => `{"identifier":"A11-${i + 1}"}`).join("\n")}\n`);
+  const pre = (tool_name: string, tool_input: Record<string, unknown>) => main(JSON.stringify({ tool_name, tool_input }), ["pre-tool-use", directory]).code;
   assert.equal(pre(CREATE, { title: "x" }), 2, "the twenty-sixth creation");
   assert.equal(pre(UPLOAD, { ticket: "A11-25", filename: "x.md" }), 0, "an attachment to the twenty-fifth");
   assert.equal(pre(UPLOAD, { ticket: "A11-26", filename: "x.md" }), 2, "an attachment to a ticket past the record");
-  assert.equal(pre("Write", { file_path: join(dir, CREATED_FILE) }), 2, "a worker may not write the record");
-  assert.equal(pre("Bash", { command: `echo '{}' >> ${dir}/${CREATED_FILE}` }), 2, "nor append to it");
-  writeFileSync(join(dir, CREATED_FILE), "garbage\n");
+  assert.equal(pre("Write", { file_path: join(directory, CREATED_FILE) }), 2, "a worker may not write the record");
+  assert.equal(pre("Bash", { command: `echo '{}' >> ${directory}/${CREATED_FILE}` }), 2, "nor append to it");
+  writeFileSync(join(directory, CREATED_FILE), "garbage\n");
   assert.equal(pre(UPLOAD, { ticket: "A11-10", filename: "x.md" }), 2, "a record that cannot be read refuses the attachment");
 });

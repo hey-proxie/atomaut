@@ -7,8 +7,9 @@
  * A look `limited` by a usage limit (HEY-397) is replaced at once, with no continue: nothing a continue says brings the limit back.
  */
 import { withoutKeys } from "../../lib/without-keys.ts";
-import type { ReviewerProgress } from "../../plugins/contracts/reviewer.ts";
-import type { StallRecord } from "./record.ts";
+import type { ReviewerProgress } from "../../plugins/contracts/reviewer.types.ts";
+import type { StallRecord } from "./record.types.ts";
+import type { Decision, Seen } from "./decide.types.ts";
 
 const MINUTE_MS = 60_000;
 
@@ -24,10 +25,6 @@ export const CONTINUE_SPACING_MS = 5 * MINUTE_MS;
 export const QUIET_AFTER_NUDGE_MS = 5 * MINUTE_MS;
 /** A stall not recovered this long after it began is reported: with a look a minute, within the ticket's 20 minutes. */
 export const ALERT_MS = 18 * MINUTE_MS;
-
-export type Decision = Readonly<{ record: StallRecord; action: "none" | "nudge" | "replace" }>;
-
-type Seen = Exclude<ReviewerProgress, { unread: string }>;
 
 /**
  * What the look means.

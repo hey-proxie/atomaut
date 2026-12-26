@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import type { GuideSection } from "./cut-over-guide.types.ts";
 
 const GUIDE = readFileSync(fileURLToPath(new URL("../../docs/guide/voice-cut-over.md", import.meta.url)), "utf8");
 const README = readFileSync(fileURLToPath(new URL("../../README.md", import.meta.url)), "utf8");
@@ -9,16 +10,16 @@ const VOICE_README = readFileSync(fileURLToPath(new URL("./README.md", import.me
 const MESSAGING = readFileSync(fileURLToPath(new URL("../../docs/messaging.md", import.meta.url)), "utf8");
 
 /** The `## Step N: title` sections of `text`, in order, each with its body up to the next `## ` heading. */
-function stepsOf(text: string): { title: string; body: string; }[] {
+function stepsOf(text: string): GuideSection[] {
   return text.split(/^(?=## )/m).filter((section) => section.startsWith("## Step ")).map((section) => {
     const [heading, ...rest] = section.split("\n");
     return { title: heading.replace(/^## /, ""), body: rest.join("\n") };
   });
 }
 
-function assertLabelledParagraphs({ title, body }: { title: string; body: string; }): void {
+function assertLabelledParagraphs({ title, body }: GuideSection): void {
   for (const label of ["Check", "Go back"]) {
-    const paragraph = new RegExp(`^\\*\\*${label}:\\*\\* (\\S.*)$`, "m").exec(body);
+    const paragraph = new RegExp(String.raw`^\*\*${label}:\*\* (\S.*)$`, "m").exec(body);
     assert.ok(paragraph !== null && paragraph[1].length > 20, `${title}: no "**${label}:**" paragraph that says something`);
   }
 }
@@ -30,10 +31,10 @@ const ORDER = [/alongside/i, /week/i, /speech/i, /Shortcuts/];
 describe("HEY-73: the cut-over guide", () => {
   test("it has four steps, numbered from 1, in the ticket's order", () => {
     assert.equal(STEPS.length, ORDER.length, STEPS.map((step) => step.title).join(" | "));
-    STEPS.forEach((step, index) => {
+    for (const [index, step] of STEPS.entries()) {
       assert.match(step.title, new RegExp(`^Step ${index + 1}: `), step.title);
       assert.match(step.title, ORDER[index], step.title);
-    });
+    }
   });
 
   test("each step has a Check paragraph and a Go back paragraph, each with words in it", () => {

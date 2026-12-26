@@ -5,12 +5,13 @@
  */
 
 import { REVIEWER_GH_CONFIG_DIR } from "../../review/review-trust.ts";
-import { HOST_CONFIG_ENV, hostConfigPath, type AppIdentity, homeHostConfig, roleIdentity } from "../../host/host-config.ts";
+import { HOST_CONFIG_ENV, hostConfigPath, homeHostConfig, roleIdentity } from "../../host/host-config.ts";
 import { fileURLToPath } from "node:url";
 import { firstLine } from "../../agents/herdr-agents.ts";
 import { reviewerInstance } from "../../review/review-attribution.ts";
 import { codeRepositoryOf } from "./repository-scopes.ts";
 import { ownPackagesEnvironment } from "./own-packages.ts";
+import type { DeclarationOutcome, HostDeclarationRead, ReviewerApp } from "./reviewer-environment.types.ts";
 
 /**
  * The environment a reviewer instance's workspace starts with: its own `gh` account; as `A11Y_REVIEWER_SESSION`, the
@@ -41,17 +42,17 @@ import { ownPackagesEnvironment } from "./own-packages.ts";
  *   @param [tree] the instance's checkout
  */
 export function reviewerEnvironment(session: string, override: Record<string, string> = {}, tree: string = reviewCheckoutPath(session)): Record<string, string> {
-  const repo = reviewedRepositoryOf(session);
+  const repository = reviewedRepositoryOf(session);
   return { GH_CONFIG_DIR: REVIEWER_GH_CONFIG_DIR, ATOMAUT_GH_ROLE: "reviewer", A11Y_REVIEWER_SESSION: session,
-    npm_config_cache: `${tree}/node_modules/.cache/npm`, A11Y_APP_TOKEN_DIR: reviewerTokenDir(tree), ...ownPackagesEnvironment(tree),
-    ...(repo === null ? {} : { GH_REPO: repo, [HOST_CONFIG_ENV]: hostConfigPath() }), ...override };
+    npm_config_cache: `${tree}/node_modules/.cache/npm`, A11Y_APP_TOKEN_DIR: reviewerTokenDirectory(tree), ...ownPackagesEnvironment(tree),
+    ...(repository === null ? {} : { GH_REPO: repository, [HOST_CONFIG_ENV]: hostConfigPath() }), ...override };
 }
 
 /**
  * Where the reviewer's token lives in its tree: `plugins/github/wrapper/gh` reads `reviewer.token` here, and `ensureReviewerToken` (`reviewer-gate-sync.ts`) writes it.
  * @param tree the reviewer instance's checkout, which holds the token folder
  */
-export const reviewerTokenDir = (tree: string) => `${tree}/node_modules/.cache/app-tokens`;
+export const reviewerTokenDirectory = (tree: string) => `${tree}/node_modules/.cache/app-tokens`;
 
 /**
  * THE REVIEWER'S APP TOKEN IS MINTED BY WAKE, NOT BY THE SANDBOX (agent-org#1348). The key is `-rw-------` for the user a workspace-write sandbox
@@ -66,25 +67,22 @@ export const APP_TOKEN_SCRIPT = fileURLToPath(new URL("../../../plugins/github/a
 
 export const APP_TOKEN_MINT_TIMEOUT_MS = 30_000;
 
-/** The reviewer's app as the host declares it: `app` is `null` when the reviewer takes a user account (nothing is minted, as before); `unknown` is the reason the declaration could not be read. */
-export type ReviewerApp = { app: AppIdentity | null; } | { unknown: string; };
-
 /**
  * agent-org#1348: `homeHostConfig` REFUSES and never defaults, so an UNREADABLE declaration is not "no app" -- the reviewer's app is unknown, and a mint for it
  * is refused by name by `reviewerTokenMinter` in `reviewer-gate-sync.ts`. Reading the declaration is `read`, so a test can make it fail.
  */
-export function reviewerAppOf(read: () => ReturnType<typeof homeHostConfig> = homeHostConfig): ReviewerApp {
+export function reviewerAppOf(read: HostDeclarationRead = homeHostConfig): ReviewerApp {
   const declaration = declarationOf(read);
   if ("unknown" in declaration) return declaration;
   const identity = roleIdentity(declaration.declared, "reviewer");
   return { app: identity.mode === "github-apps" ? identity : null };
 }
 
-function declarationOf(read: () => ReturnType<typeof homeHostConfig>): { declared: ReturnType<typeof homeHostConfig>; } | { unknown: string; } {
+function declarationOf(read: HostDeclarationRead): DeclarationOutcome {
   try {
     return { declared: read() };
-  } catch (cause) {
-    return { unknown: `the host's declaration cannot be read, so the reviewer's app is unknown: ${firstLine(cause instanceof Error ? cause.message : String(cause))}` };
+  } catch (error) {
+    return { unknown: `the host's declaration cannot be read, so the reviewer's app is unknown: ${firstLine(Error.isError(error) ? error.message : String(error))}` };
   }
 }
 

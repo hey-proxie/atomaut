@@ -14,6 +14,7 @@ import { stateEntryPath } from "../../host/host-config.ts";
 import { flagValue } from "../../lib/cli-flags.ts";
 import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "../../project/project-config.ts";
 import { roleBriefPath } from "../../project/project-roles.ts";
+import type { BacklogHandoff, BacklogRow, DropHandoffOptions, FileReader, HandoffEntry, QueuedFields, QueuedLine, QueueHandoffOptions, RosterFile } from "./handoff-queue.types.ts";
 
 /**
  * HOW LONG AN FYI WAITS FOR A REAL ORDER BEFORE IT IS DROPPED (chairman, 2026-10-04, #3562): an order that asks nothing of a lead seat never wakes
@@ -67,19 +68,19 @@ export const HANDOFF_STALE_MS = 2 * 60 * 60 * 1000;
  * @param path the queue file, a log of orders and the lines that retire them
  * @param read the file reader, `readFileSync` unless a test gives one
  */
-export function readHandoffs(path: string, read: (p: any, enc: any) => any = readFileSync): { id: string; session: string; prompt: string; queuedAt: number; decision?: boolean; fyi?: boolean; }[] {
+export function readHandoffs(path: string, read: FileReader = readFileSync): HandoffEntry[] {
   const raw = queueText(path, read);
   const byId: Map<string, QueuedLine> = new Map();
   for (const line of raw.split("\n")) foldHandoffLine(byId, line);
-  return [...byId.values()];
+  return byId.values().toArray();
 }
 
-function queueText(path: string, read: (p: string, enc: BufferEncoding) => unknown): string {
+function queueText(path: string, read: FileReader): string {
   try {
     return String(read(path, "utf8"));
-  } catch (err) {
-    if ((err as any)?.code === "ENOENT") return "";
-    throw err;
+  } catch (error) {
+    if ((error as any)?.code === "ENOENT") return "";
+    throw error;
   }
 }
 
@@ -87,7 +88,7 @@ function foldHandoffLine(byId: Map<string, QueuedLine>, line: string): void {
   const text = line.trim();
   if (!text) return;
   const entry = JSON.parse(text);
-  if (retireByLine(byId, entry)) return;
+  if (isRetirement(byId, entry)) return;
   requireQueuedFields(entry, text);
   const first = byId.get(entry.id);
   if (!first) byId.set(entry.id, entry);
@@ -96,21 +97,19 @@ function foldHandoffLine(byId: Map<string, QueuedLine>, line: string): void {
   }
 }
 
-function retireByLine(byId: Map<string, QueuedLine>, entry: unknown): boolean {
+function isRetirement(byId: Map<string, QueuedLine>, entry: unknown): boolean {
   const retired = deliveredId(entry) ?? droppedId(entry);
   if (retired === null) return false;
   byId.delete(retired);
   return true;
 }
 
-function requireQueuedFields(entry: { id?: unknown; session?: unknown; prompt?: unknown }, text: string): void {
+function requireQueuedFields(entry: QueuedFields, text: string): void {
   if (typeof entry.id !== "string" || typeof entry.session !== "string"
     || typeof entry.prompt !== "string") {
-    throw new Error(`wake: queued order is missing id/session/prompt: ${text.slice(0, 120)}`);
+    throw new TypeError(`wake: queued order is missing id/session/prompt: ${text.slice(0, 120)}`);
   }
 }
-
-type QueuedLine = { id: string; session: string; prompt: string; queuedAt: number; decision?: boolean; fyi?: boolean; };
 
 /**
  * WHAT IS ALREADY WAITING, PER TARGET -- the reading this row was filed for.
@@ -132,16 +131,14 @@ type QueuedLine = { id: string; session: string; prompt: string; queuedAt: numbe
  * @param handoffs the queued orders, as {@link readHandoffs} returns them
  * @param now the time the waits are measured to, `Date.now()` by default
  */
-export function handoffBacklog(handoffs: readonly { session: string; queuedAt?: number; decision?: boolean; }[], now: number = Date.now()): { session: string; waiting: number; oldestMs: number; stale: number; decisions: number; }[] {
+export function handoffBacklog(handoffs: readonly BacklogHandoff[], now: number = Date.now()): BacklogRow[] {
   const bySession: Map<string, BacklogRow> = new Map();
   for (const handoff of handoffs) addToBacklog(bySession, handoff, now);
-  return [...bySession.values()]
-    .sort((a, b) => b.oldestMs - a.oldestMs || a.session.localeCompare(b.session));
+  return bySession.values().toArray()
+    .toSorted((a, b) => b.oldestMs - a.oldestMs || a.session.localeCompare(b.session));
 }
 
-type BacklogRow = { session: string; waiting: number; oldestMs: number; stale: number; decisions: number; };
-
-function addToBacklog(bySession: Map<string, BacklogRow>, handoff: { session: string; queuedAt?: number; decision?: boolean; }, now: number): void {
+function addToBacklog(bySession: Map<string, BacklogRow>, handoff: BacklogHandoff, now: number): void {
   const waited = Math.max(0, now - Number(handoff.queuedAt ?? now));
   const row = bySession.get(handoff.session)
     ?? { session: handoff.session, waiting: 0, oldestMs: 0, stale: 0, decisions: 0 };
@@ -213,10 +210,7 @@ export function droppedId(entry: unknown): string | null {
  * @param order.resume whether it re-sends an order a restart killed: it is delivered as a plain prompt and never behind a `/clear`
  */
 export function queueHandoff(path: string, { session, prompt, decision = false, fyi = false, now = Date.now(),
-  write = writeFileSync, mkdir = mkdirSync, resume = false }: {
-        session: string; prompt: string; decision?: boolean; fyi?: boolean; now?: number; resume?: boolean;
-        write?: typeof writeFileSync; mkdir?: typeof mkdirSync;
-    }) {
+  write = writeFileSync, mkdir = mkdirSync, resume = false }: QueueHandoffOptions) {
   const entry = { id: handoffId(session, prompt), session, prompt, queuedAt: now, decision, fyi, ...(resume ? { resume: true } : {}) };
   mkdir(dirname(path), { recursive: true });
   write(path, `${JSON.stringify(entry)}\n`, { flag: "a" });
@@ -252,7 +246,7 @@ export function queueHandoff(path: string, { session, prompt, decision = false, 
  * @param options.write the file writer, `writeFileSync` unless a test gives one
  * @param options.now the time of the delivery, `Date.now()` by default
  */
-export function dropHandoffs(path: string, ids: readonly string[], { write = writeFileSync, now = Date.now() }: { write?: typeof writeFileSync; now?: number; } = {}) {
+export function dropHandoffs(path: string, ids: readonly string[], { write = writeFileSync, now = Date.now() }: DropHandoffOptions = {}) {
   if (ids.length === 0) return;
   const lines = [...new Set(ids)].map((id) => `${JSON.stringify({ delivered: id, at: now })}\n`).join("");
   write(path, lines, { flag: "a" });
@@ -291,7 +285,7 @@ export function handoffQueuePath(ledgerPath: string): string {
  *  @param [path] the roster file, for a test
  */
 export function isLeadSeat(label: string, path: string | URL = sessionsFile()) {
-  const { live } = (JSON.parse(readFileSync(path, "utf8")) as { live: { name: string, role: string, family?: object }[] });
+  const { live } = (JSON.parse(readFileSync(path, "utf8")) as RosterFile);
   return live.some((s) => s.name === label && s.role !== "engineer" && s.family === undefined);
 }
 

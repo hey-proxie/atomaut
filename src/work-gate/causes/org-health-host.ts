@@ -2,6 +2,10 @@ import { poolDiagnosis, refusalPoolLine } from "../../gh/api-pool.ts";
 import { graphqlPoolProbe } from "../../ticket-port/graphql-pool-probe.ts";
 import { diskHeadroom, MIN_FREE_FRACTION } from "../../host/disk-headroom.ts";
 import { openRowState, stalledOrder, workingClaims } from "../orders.ts";
+import type { LowFinding } from "../../host/disk-headroom.types.ts";
+import type { LineSink } from "../index.types.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import type { CannotAskInput, DeadMansSwitchOptions, DiskHeadroomOptions, DiskHeadroomOrder, DiskHeadroomReport } from "../org-health-host.types.ts";
 
 const BYTES_PER_GIB = 1_073_741_824;
 
@@ -15,16 +19,16 @@ const BYTES_PER_GIB = 1_073_741_824;
  * @param options.read reads the mounts and returns the low ones and the unreadable ones
  * @param options.log where each line goes; stderr by default
  */
-export function diskHeadroomTick({ read = diskHeadroom, log = (line) => process.stderr.write(line) }: { read?: typeof diskHeadroom; log?: (line: string) => void; } = {}) {
+export function diskHeadroomTick({ read = diskHeadroom, log = (line) => process.stderr.write(line) }: DiskHeadroomOptions = {}) {
   try {
     return reportDiskHeadroom({ read, log });
-  } catch (err) {
-    log(`disk-headroom: could not run (${String((err as any)?.message ?? err).split("\n")[0]}) -- no order this tick.\n`);
+  } catch (error) {
+    log(`disk-headroom: could not run (${String((error as any)?.message ?? error).split("\n", 1)[0]}) -- no order this tick.\n`);
     return [];
   }
 }
 
-function reportDiskHeadroom({ read, log }: { read: typeof diskHeadroom; log: (line: string) => void; }) {
+function reportDiskHeadroom({ read, log }: DiskHeadroomReport) {
   const { low, unreadable } = read();
   for (const u of unreadable) {
     log(`disk-headroom: could not read ${u.mount} (${u.reason}) -- neither reported low nor counted healthy.\n`);
@@ -33,7 +37,7 @@ function reportDiskHeadroom({ read, log }: { read: typeof diskHeadroom; log: (li
   return diskHeadroomOrders(low);
 }
 
-function describeLow(finding: import("../../host/disk-headroom.ts").LowFinding) {
+function describeLow(finding: LowFinding) {
   const amount = finding.resource === "bytes"
     ? `${(finding.free / BYTES_PER_GIB).toFixed(1)} GiB of ${(finding.total / BYTES_PER_GIB).toFixed(1)} GiB`
     : `${finding.free.toLocaleString("en-US")} of ${finding.total.toLocaleString("en-US")}`;
@@ -46,9 +50,9 @@ function describeLow(finding: import("../../host/disk-headroom.ts").LowFinding) 
  * Judgment is keyed on which resource of which filesystem is low, and on nothing else, so a persisting condition is asked again on the judgment window and not on every tick, and a second resource going low is a new question that reaches `ceo` at once. The cost: 9% and 0% free are the same key, so a disk getting worse does not re-page inside the window; the stderr line is written every tick and does.
  * @param low the low findings from the read, one per resource of a filesystem
  */
-export function diskHeadroomOrders(low: import("../../host/disk-headroom.ts").LowFinding[]): { session: string; cause: string; subject: string; discriminator: string; prompt: string; causeKey: string; }[] {
+export function diskHeadroomOrders(low: LowFinding[]): DiskHeadroomOrder[] {
   if (low.length === 0) return [];
-  const key = low.map((f) => `${mountsLabel(f.mounts)}:${f.resource}`).sort().join(".");
+  const key = low.map((f) => `${mountsLabel(f.mounts)}:${f.resource}`).toSorted(compareCodeUnits).join(".");
   return [{
     session: "ceo",
     cause: "disk-headroom-low",
@@ -69,7 +73,7 @@ const DISK_HEADROOM_ADVICE = "BYTES AND INODES ARE JUDGED SEPARATELY, and `df -h
   + "The same reading is written on the tick's stderr before `wake` runs (`journalctl --user -u "
   + "a11ign-work-tick.service | grep 'DISK LOW'`), though that journal sits on this same filesystem.";
 
-function diskHeadroomPrompt(low: import("../../host/disk-headroom.ts").LowFinding[]): string {
+function diskHeadroomPrompt(low: LowFinding[]): string {
   return `DISK HEADROOM IS LOW on this host (a resource is low below ${MIN_FREE_FRACTION * 100}% free):\n`
     + low.map((f) => `  ${describeLow(f)}`).join("\n") + "\n"
     + DISK_HEADROOM_ADVICE;
@@ -101,10 +105,7 @@ function mountsLabel(mounts: string[]) {
  * @param options.log where a line goes; stderr by default
  */
 export function deadMansSwitch({ orders, drain, performed = 0, openRows, agents = null,
-  log = (line) => process.stderr.write(line) }: {
-        orders: unknown[]; drain: boolean; performed?: number; openRows: any[] | null;
-        agents?: { label: string; status: string; }[] | null; log?: (line: string) => void;
-    }) {
+  log = (line) => process.stderr.write(line) }: DeadMansSwitchOptions) {
   if (drain || orders.length > 0 || performed > 0) return [];
   const state = openRowState(openRows);
   if (state === null) reportCannotAsk(log);
@@ -113,7 +114,7 @@ export function deadMansSwitch({ orders, drain, performed = 0, openRows, agents 
   return stalled ? [stalled] : [];
 }
 
-function reportCannotAsk(log: (line: string) => void): void {
+function reportCannotAsk(log: LineSink): void {
   log("CANNOT ASK whether the org is stalled: the open-rows read was refused this tick. "
     + "This silence is NOT a quiet queue, and the dead man's switch did NOT examine anything.\n");
 }
@@ -128,7 +129,7 @@ function reportCannotAsk(log: (line: string) => void): void {
  * @param options.run runs `gh` with the given arguments and returns its output
  * @param options.identity the account the gate is routed to, read from disk by the caller; required rather than defaulted, because a default would read this host's own files in a test
  */
-export function cannotAskReport({ run, identity }: { run: (args: string[]) => string; identity: import("../../gh/gh-identity.ts").DeclaredAccount; }): string {
+export function cannotAskReport({ run, identity }: CannotAskInput): string {
   const diagnosis = poolDiagnosis({ run, probe: graphqlPoolProbe() });
   return "CANNOT ASK: neither the pull-request list nor the Ready rows could be read. "
     + "Nothing was examined -- this is NOT a quiet queue, and no session has been woken.\n"

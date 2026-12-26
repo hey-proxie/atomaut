@@ -6,9 +6,8 @@ import { spawn } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
-
-export type Ran = { status: number | null; stdout: string; stderr: string };
+import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
+import type { Ran, Where } from "./gh-wrapper-run.test.support.types.ts";
 
 /**
  * The wrapper rendered into a folder of the importing test file.
@@ -16,12 +15,10 @@ export type Ran = { status: number | null; stdout: string; stderr: string };
  */
 export function renderedWrapper(prefix: string): string {
   const text = readFileSync(fileURLToPath(new URL("../../plugins/github/wrapper/gh", import.meta.url)), "utf8");
-  const rendered = join(tmpDirForFile(prefix), "gh");
-  writeFileSync(rendered, text.replace(/@@([A-Za-z0-9]+)@@/g, "/nonexistent/$1"), { mode: 0o755 });
+  const rendered = join(temporaryDirectoryForFile(prefix), "gh");
+  writeFileSync(rendered, text.replaceAll(/@@([A-Za-z0-9]+)@@/g, "/nonexistent/$1"), { mode: 0o755 });
   return rendered;
 }
-
-type Where = { env: NodeJS.ProcessEnv; cwd?: string; input?: string };
 
 /**
  * One `sh` run of `argv`, its status and both streams.
@@ -38,6 +35,6 @@ export function runSh(argv: string[], { env, cwd, input = "" }: Where): Promise<
   child.stderr.setEncoding("utf8").on("data", (text) => (out.stderr += text));
   return new Promise((done, failed) => {
     child.on("error", failed).on("close", (status) => done({ status, ...out }));
-    child.stdin.on("error", (err: NodeJS.ErrnoException) => err.code === "EPIPE" || failed(err)).end(input);
+    child.stdin.on("error", (error: NodeJS.ErrnoException) => error.code === "EPIPE" || failed(error)).end(input);
   });
 }

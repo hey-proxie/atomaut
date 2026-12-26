@@ -12,25 +12,13 @@
  * @module
  */
 import { dirname, join } from "node:path";
-import type { Builder } from "./built-paths.ts";
-import { type ChangedDeclarations, changedDeclarations } from "./changed-declarations.ts";
-import { type Binding, type FileUnits, MAIN_GUARD, readUnits, type Reexport, type Unit } from "./declaration-units.ts";
-import { type ImporterMap, resolveSpecifier, type SourceText, sourcesNaming } from "./import-graph.ts";
 
-/** The text each changed file had at the base: null for a file that did not exist. A path that is absent has no old text to compare with. */
-export type OldTexts = ReadonlyMap<string, string | null>;
-
-/** The checkout to follow declarations in. `newTexts` stands in for what the checkout holds, to replay a change that is not the newest. */
-export interface Declarations { root: string; oldTexts: OldTexts; newTexts?: OldTexts }
-
-/** The declaration a reach started from. */
-export interface Origin { changed: string; name: string }
-
-/** A name a file exports, and a file that may take it. */
-interface Export { path: string; target: string; name: string }
-
-/** `builders` are the units that run a file no import leads to (`built-paths.ts`). */
-interface Graph { root: string; sources: readonly SourceText[]; importers: ImporterMap; builders: ReadonlyMap<string, readonly Builder[]>; seeds: ReadonlyMap<string, ChangedDeclarations> }
+import { changedDeclarations } from "./changed-declarations.ts";
+import type { ChangedDeclarations } from "./changed-declarations.types.ts";
+import { MAIN_GUARD, readUnits } from "./declaration-units.ts";
+import type { Binding, FileUnits, Reexport, Unit, SourceText, Origin, Declarations } from "./index.types.ts";
+import { resolveSpecifier, sourcesNaming } from "./import-graph.ts";
+import type { Export, Graph, LiteralReach, NameOrigin, UnitUse, WalkStep } from "./declaration-graph.types.ts";
 
 const parsed = new WeakMap<SourceText, FileUnits>();
 
@@ -64,7 +52,7 @@ function occurrences(text: string, wanted: string): number[] {
   return found;
 }
 
-const spans = ([start, end]: [number, number], at: number): boolean => at >= start && at < end;
+const isWithinSpan = ([start, end]: [number, number], at: number): boolean => at >= start && at < end;
 
 /** The name a re-export that takes `imported` and gives it as `exported` passes the export `name` on under, or undefined when it does not. */
 function passedName({ imported, exported }: Reexport, name: string): string | undefined {
@@ -74,14 +62,14 @@ function passedName({ imported, exported }: Reexport, name: string): string | un
   return name === "default" ? undefined : name;
 }
 
-const takes = ({ imported }: Binding, name: string): boolean => imported === name || imported === "*";
+const isBindingOf = ({ imported }: Binding, name: string): boolean => imported === name || imported === "*";
 
 class Walk {
   readonly reached = new Map<string, Origin>();
   private readonly graph: Graph;
   private readonly sources: ReadonlyMap<string, SourceText>;
   private readonly seen = new Set<string>();
-  private readonly queue: Array<() => void> = [];
+  private readonly queue: WalkStep[] = [];
 
   constructor(graph: Graph) {
     this.graph = graph;
@@ -103,9 +91,11 @@ class Walk {
   /** The changed declaration `origin` names, in the units `own` of its file, and whoever took it under the names `changes` says it had. */
   private seedName(own: FileUnits, origin: Origin, changes: ChangedDeclarations): void {
     const { changed: path, name } = origin;
-    for (const unit of own.units.filter((each) => each.name === name)) this.reachUnit(path, unit, origin);
+    const named = own.units.filter((each) => each.name === name);
+    for (const unit of named) this.reachUnit(path, unit, origin);
     this.reachLocal(path, name, origin);
-    for (const exported of changes.formerExports.get(name) ?? []) this.reachExport(path, exported, origin);
+    const formerExports = changes.formerExports.get(name) ?? [];
+    for (const exported of formerExports) this.reachExport(path, exported, origin);
     if (own.reexports.some((each) => each.exported === name)) this.reachExport(path, name, origin);
   }
 
@@ -121,31 +111,42 @@ class Walk {
   private followNamers(changed: string): void {
     const origin = { changed, name: "the path" };
     for (const path of sourcesNaming(this.graph.sources, changed)) this.followPathIn(path, changed, origin);
-    this.followLiterals(changed, origin, (unit, resolves) => unit.paths.some(resolves));
-    for (const { path, unit } of this.graph.builders.get(changed)?.filter((builder) => builder.reads) ?? []) this.reachUnit(path, unit, origin);
+    this.followLiterals(changed, origin, (unit, isLiteralOfTarget) => unit.paths.some(isLiteralOfTarget));
+    const readers = this.graph.builders.get(changed)?.filter((builder) => builder.reads) ?? [];
+    for (const { path, unit } of readers) this.reachUnit(path, unit, origin);
   }
 
   /** The units of `path` that spell the `changed` file's whole path; the reach started at `origin`. */
   private followPathIn(path: string, changed: string, origin: Origin): void {
     const source = this.sources.get(path) as SourceText;
     const { specifiers } = unitsOfSource(source);
-    const inStrings = occurrences(source.text, changed).filter((at) => !specifiers.some((specifier) => spans(specifier, at)));
+    const inStrings = occurrences(source.text, changed).filter((at) => specifiers.every((specifier) => !isWithinSpan(specifier, at)));
     for (const at of inStrings) this.reachAt(path, at, origin);
   }
 
   /** The unit of `path` that holds the character `at`, or the file's load when none does; the reach started at `origin`. */
   private reachAt(path: string, at: number, origin: Origin): void {
-    const holding = (this.unitsOf(path)?.units ?? []).filter((unit) => spans([unit.start, unit.end], at));
+    const holding = (this.unitsOf(path)?.units ?? []).filter((unit) => isWithinSpan([unit.start, unit.end], at));
     if (holding.length === 0) this.reachLoad(path, origin);
     for (const unit of holding) this.reachUnit(path, unit, origin);
   }
 
-  /** The units of the importers of `target` that `uses` says use it, given what resolves to it; the reach started at `origin`. */
-  private followLiterals(target: string, origin: Origin, uses: (unit: Unit, resolves: (literal: string) => boolean, path: string) => boolean): void {
-    for (const path of this.graph.importers.get(target) ?? []) {
-      const resolves = (literal: string): boolean => this.resolvesPath(path, literal, target);
-      for (const unit of (this.unitsOf(path)?.units ?? []).filter((each) => uses(each, resolves, path))) this.reachUnit(path, unit, origin);
-    }
+  /**
+   * The units of the importers of `target` that `usesUnit` says use it, given what resolves to it; the reach started at `origin`.
+   * @param target the file whose importers are read
+   * @param origin where the reach started
+   * @param usesUnit says whether a unit uses `target`, given a test of what resolves to it
+   */
+  private followLiterals(target: string, origin: Origin, usesUnit: UnitUse): void {
+    const importers = this.graph.importers.get(target) ?? [];
+    for (const path of importers) this.followLiteralsIn(path, target, { origin, usesUnit });
+  }
+
+  /** The units of `path` that the reach's `usesUnit` says use `target`, given what resolves to it; the reach started at its `origin`. */
+  private followLiteralsIn(path: string, target: string, { origin, usesUnit }: LiteralReach): void {
+    const isLiteralOfTarget = (literal: string): boolean => this.resolvesPath(path, literal, target);
+    const units = this.unitsOf(path)?.units ?? [];
+    for (const unit of units) if (usesUnit(unit, isLiteralOfTarget, path)) this.reachUnit(path, unit, origin);
   }
 
   private reachUnit(path: string, unit: Unit, origin: Origin): void {
@@ -159,7 +160,8 @@ class Walk {
 
   /** The thread a module of `path` starts on itself runs its guarded statement, so whatever starts it runs what that reaches from `origin`. */
   private reachThreadStarters(path: string, origin: Origin): void {
-    for (const starter of this.unitsOf(path)?.units.filter((each) => each.refs.has("Worker")) ?? []) this.reachUnit(path, starter, origin);
+    const starters = this.unitsOf(path)?.units.filter((each) => each.refs.has("Worker")) ?? [];
+    for (const starter of starters) this.reachUnit(path, starter, origin);
   }
 
   /** A binding `unit` of `path` that nothing reads, filled by a call, is there for what the call does when the file is loaded. */
@@ -167,8 +169,7 @@ class Walk {
     const own = this.unitsOf(path);
     const { name } = unit;
     if (own === null || name === null) return false;
-    if (!unit.callsAtLoad || own.exportedAs.has(name)) return false;
-    return !own.units.some((each) => each !== unit && each.refs.has(name));
+    return unit.callsAtLoad && !own.exportedAs.has(name) && own.units.every((each) => each === unit || !each.refs.has(name));
   }
 
   private note(path: string, origin: Origin): void {
@@ -178,8 +179,9 @@ class Walk {
 
   /** The units that use `target` whole, by `import()` or a relative path; the reach started at `origin`. */
   private followWholeUsers(target: string, origin: Origin): void {
-    this.followLiterals(target, origin, (unit, resolves, path) => unit.dynamic.some((specifier) => this.resolves(path, specifier, target)) || unit.paths.some(resolves));
-    for (const { path, unit } of this.graph.builders.get(target) ?? []) this.reachUnit(path, unit, origin);
+    this.followLiterals(target, origin, (unit, isLiteralOfTarget, path) => unit.dynamic.some((specifier) => this.resolves(path, specifier, target)) || unit.paths.some(isLiteralOfTarget));
+    const builders = this.graph.builders.get(target) ?? [];
+    for (const { path, unit } of builders) this.reachUnit(path, unit, origin);
   }
 
   /** The name `name` of `path`'s own scope: the units that refer to it, and the names it is exported under, reached from `origin`. */
@@ -192,16 +194,19 @@ class Walk {
     });
   }
 
-  private reachReferrers(path: string, own: FileUnits, { name, origin }: { name: string; origin: Origin }): void {
-    for (const unit of own.units.filter((each) => each.refs.has(name))) this.reachUnit(path, unit, origin);
-    for (const exported of own.exportedAs.get(name) ?? []) this.reachExport(path, exported, origin);
+  private reachReferrers(path: string, own: FileUnits, { name, origin }: NameOrigin): void {
+    const referring = own.units.filter((each) => each.refs.has(name));
+    for (const unit of referring) this.reachUnit(path, unit, origin);
+    const exportNames = own.exportedAs.get(name) ?? [];
+    for (const exported of exportNames) this.reachExport(path, exported, origin);
   }
 
   /** The export `name` of `target`: what imports or re-exports it, reached from `origin`. */
   private reachExport(target: string, name: string, origin: Origin): void {
     this.once(`export ${target} ${name}`, () => {
       this.note(target, origin);
-      for (const path of this.graph.importers.get(target) ?? []) this.followImportOf({ path, target, name }, origin);
+      const importers = this.graph.importers.get(target) ?? [];
+      for (const path of importers) this.followImportOf({ path, target, name }, origin);
     });
   }
 
@@ -209,9 +214,10 @@ class Walk {
     const own = this.unitsOf(path);
     if (own === null) return;
     for (const [local, binding] of own.imports) {
-      if (takes(binding, name) && this.resolves(path, binding.from, target)) this.reachLocal(path, local, origin);
+      if (isBindingOf(binding, name) && this.resolves(path, binding.from, target)) this.reachLocal(path, local, origin);
     }
-    for (const reexport of own.reexports.filter((each) => this.resolves(path, each.from, target))) this.passOn(path, passedName(reexport, name), origin);
+    const reexports = own.reexports.filter((each) => this.resolves(path, each.from, target));
+    for (const reexport of reexports) this.passOn(path, passedName(reexport, name), origin);
   }
 
   private passOn(path: string, name: string | undefined, origin: Origin): void {
@@ -222,12 +228,13 @@ class Walk {
   private reachLoad(path: string, origin: Origin): void {
     this.once(`load ${path}`, () => {
       this.note(path, origin);
-      for (const importer of this.graph.importers.get(path) ?? []) this.reachLoad(importer, origin);
+      const importers = this.graph.importers.get(path) ?? [];
+      for (const importer of importers) this.reachLoad(importer, origin);
     });
   }
 
   /** Queue `step` unless the node `key` was queued before. */
-  private once(key: string, step: () => void): void {
+  private once(key: string, step: WalkStep): void {
     if (this.seen.has(key)) return;
     this.seen.add(key);
     this.queue.push(step);

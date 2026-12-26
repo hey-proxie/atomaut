@@ -6,6 +6,8 @@ import { addressed } from "../ticket-mode/seat-prompt/delivered-text.ts";
 import { CONTEXT_ACTION } from "../ticket-mode/seat-prompt/context-window.ts";
 import { herdrAgentName, ORG_SESSION } from "../agents/herdr-agents.ts";
 import { attributed } from "./sender-identity.ts";
+import type { HerdrCall } from "./index.types.ts";
+import type { ClearThenPromptOptions, DeliveredFraming, DeliveredOrder, PromptOutcome, PromptTarget, PromptText, SeatOrder } from "./terminal-prompt.types.ts";
 
 /** Prefix on {@link clearThenPrompt}'s return value when the PROMPT ITSELF failed -- the order never
  * reached the session, unlike a refused clear (text still went, just on a bloated context). A caller that
@@ -36,10 +38,7 @@ export const PROMPT_REFUSED_PREFIX = "prompt refused: ";
  * @param options.clock `clock` is the seat's last-order record and the time (#3440)
  * @param options.session `session` is the herdr session the seat lives in, `org` by default (HEY-103)
  */
-export function clearThenPrompt(run: (args: string[]) => string, order: { label: string; text: string; }, options: {
-    sender?: string | null; sleep?: (ms: number) => void; contextRoot?: string; sessions?: string | URL;
-    clock?: import("../ticket-mode/seat-prompt/order-clock.ts").OrderClock; session?: string;
-} = {}) {
+export function clearThenPrompt(run: HerdrCall, order: SeatOrder, options: ClearThenPromptOptions = {}) {
   return promptWithContext(run, order, options).report;
 }
 
@@ -61,10 +60,10 @@ export function clearThenPrompt(run: (args: string[]) => string, order: { label:
  * It clears the seat first, because a raw herdr prompt skips the clear `wake.ts` applies, so a standing seat's context grows across unrelated topics. A re-prompt about the same draft is the one case for the raw call, since it keeps the reviewer's context.
  * The time is written only once the prompt landed, because the next order's keep-or-clear reads it. A refused clear is reported without failing the prompt, because the text already went on a context that is more expensive than it should be.
  */
-export function promptWithContext(run: (args: string[]) => string, { label, text }: { label: string; text: string; }, { sender = null, sleep, contextRoot, sessions, clock, session = ORG_SESSION }: Parameters<typeof clearThenPrompt>[2] = {}): { action: string; report: string | null; } {
+export function promptWithContext(run: HerdrCall, { label, text }: SeatOrder, { sender = null, sleep, contextRoot, sessions, clock, session = ORG_SESSION }: ClearThenPromptOptions = {}): PromptOutcome {
   const { action, refusal } = prepareContext(run, label, { sleep, contextRoot, sessions, clock, session });
-  const followUp = action !== CONTEXT_ACTION.CLEARED;
-  const refused = typePrompt({ run, session, label }, () => deliveredText({ label, text, sender }, { followUp, context: action }));
+  const isFollowUp = action !== CONTEXT_ACTION.CLEARED;
+  const refused = typePrompt({ run, session, label }, () => deliveredText({ label, text, sender }, { followUp: isFollowUp, context: action }));
   if (refused !== null) return { action, report: refused };
   clock?.recordOrder(label);
   return { action, report: refusal };
@@ -74,12 +73,12 @@ export function promptWithContext(run: (args: string[]) => string, { label, text
  * Builds the text with `prompt` and submits it to the seat `label`, in herdr's `session`, through `run`. Returns {@link PROMPT_REFUSED_PREFIX} and the first line of what was
  * thrown when it did not go, else `null`.
  */
-export function typePrompt({ run, session, label }: { run: (args: string[]) => string; session: string; label: string; }, prompt: () => string): string | null {
+export function typePrompt({ run, session, label }: PromptTarget, prompt: PromptText): string | null {
   try {
     run(["--session", session, "agent", "prompt", herdrAgentName(label), prompt()]);
     return null;
-  } catch (err: any) {
-    return `${PROMPT_REFUSED_PREFIX}${String(err?.message ?? err).split("\n")[0].slice(0, 120)}`;
+  } catch (error: any) {
+    return `${PROMPT_REFUSED_PREFIX}${String(error?.message ?? error).split("\n", 1)[0].slice(0, 120)}`;
   }
 }
 
@@ -98,6 +97,6 @@ export function typePrompt({ run, session, label }: { run: (args: string[]) => s
  * @param how.followUp A SESSION NOT CLEARED FIRST is a per-row instance mid-row (#2483), whose window already holds the first-contact preamble, so `followUp` gives it the one-line header instead (#2538)
  * @param how.context `context` is what {@link prepareContext} did to the window (#3440)
  */
-export function deliveredText({ label, text, sender }: { label: string; text: string; sender: string | null; }, { followUp = false, context }: { followUp?: boolean; context?: string; } = {}) {
+export function deliveredText({ label, text, sender }: DeliveredOrder, { followUp = false, context }: DeliveredFraming = {}) {
   return addressed({ session: label, prompt: attributed(text, sender) }, label, { followUp, context });
 }

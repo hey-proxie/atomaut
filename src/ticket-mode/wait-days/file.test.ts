@@ -5,8 +5,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { loadWaitDays, noteWaitDay, waitDaysPath } from "./file.ts";
@@ -35,9 +35,9 @@ test("HEY-33: a pass records its day, and both days are still listed after a res
 });
 
 test("HEY-33: a pass does not make a state folder that is not there", async () => {
-  const stateDir = join(tmpDir("wait-days-none-"), "state");
-  noteWaitDay({ settings: { stateDir } } as PoolContext, emptyQueue(1), at("12:00"));
-  assert.equal(existsSync(stateDir), false);
+  const stateDirectory = join(temporaryDirectory("wait-days-none-"), "state");
+  noteWaitDay({ settings: { stateDir: stateDirectory } } as PoolContext, emptyQueue(1), at("12:00"));
+  assert.equal(existsSync(stateDirectory), false);
 });
 
 test("HEY-33: a record that cannot be read is left as it is, and the pass goes on", async () => {

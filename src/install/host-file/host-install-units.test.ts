@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { hostFilePath, hostPointerPath, instanceHostFilePath } from "../paths.ts";
 
 /** What `host:install` renders: `hostFile` in an unquoted variable. */
@@ -13,7 +13,7 @@ const told = (hostFile: string) => `[Service]\nType=oneshot\nEnvironment=ATOMAUT
 
 /** A home whose systemd user folder holds `files`, by path under that folder. */
 function home(files: Record<string, string>): string {
-  const root = tmpDir("host-install-units-");
+  const root = temporaryDirectory("host-install-units-");
   for (const [name, text] of Object.entries(files)) write(join(root, ".config", "systemd", "user", name), text);
   return root;
 }
@@ -27,7 +27,8 @@ const found = (root: string) => hostFilePath({}, root);
 const fallback = (root: string) => join(root, ".atomaut", "host.json");
 
 test("HEY-383: a host:install unit names the host file, unquoted as it is rendered", () => {
-  assert.equal(found(home({ "acme-work-tick.service": told("/srv/project.json") })), "/srv/project.json");
+  const projectUnit = told("/srv/project.json");
+  assert.equal(found(home({ "acme-work-tick.service": projectUnit })), "/srv/project.json");
 });
 
 test("HEY-383: the variable, onboard's record and the instance unit still win over a host:install unit", () => {
@@ -51,7 +52,8 @@ test("HEY-383: a drop-in overrides the unit, the drop-ins apply in name order, a
 
 test("HEY-383: work-tick answers before the other services, which answer when it names nothing", () => {
   const other = { "acme-event-receiver.service": told("/srv/receiver.json") };
-  assert.equal(found(home({ ...other, "acme-work-tick.service": told("/srv/tick.json") })), "/srv/tick.json");
+  const tickUnit = told("/srv/tick.json");
+  assert.equal(found(home({ ...other, "acme-work-tick.service": tickUnit })), "/srv/tick.json");
   assert.equal(found(home(other)), "/srv/receiver.json");
   assert.equal(found(home({ ...other, "acme-work-tick.service": "[Service]\n" })), "/srv/receiver.json");
 });
@@ -76,7 +78,7 @@ test("HEY-383: a relative value, a kept copy, a unit that is not shipped and a n
 });
 
 test("HEY-383: a home with no systemd folder has no units", () => {
-  const root = tmpDir("host-install-units-none-");
+  const root = temporaryDirectory("host-install-units-none-");
   assert.equal(found(root), fallback(root));
 });
 

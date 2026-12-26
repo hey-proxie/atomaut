@@ -14,7 +14,8 @@ import { join } from "node:path";
 import "../packaging/host-units-project.ts";
 import { parseHostConfig } from "../host/host-config.ts";
 import { restartStaleLongRunning } from "./long-running-restart.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import type { RestartPassOptions, Rig } from "./long-running-restart.types.ts";
 
 const RECEIVER = "acme-event-receiver.service";
 const OTEL = "acme-otel-receiver.service";
@@ -32,7 +33,6 @@ const installTool = (agentOrgHome: string): void => {
   symlinkSync("versions/v0.392.8", join(agentOrgHome, "tool", "current"));
 };
 
-type Rig = { tool?: string | null; linked?: boolean; installed?: string[]; unreadable?: string[] };
 
 /**
  * A host whose `tool` is `OLD_CHECKOUT` (or none), an agent-org home that holds an installed tool when `linked`, and the units `installed` in a directory of their own.
@@ -40,25 +40,25 @@ type Rig = { tool?: string | null; linked?: boolean; installed?: string[]; unrea
  * What each seam was asked is kept in `reads`, `changes` and `cwdReads`, and what the pass said in `said` and `warned`.
  */
 function rig({ tool = OLD_CHECKOUT, linked = true, installed = [RECEIVER, OTEL, TICK, TIMER], unreadable = [] }: Rig = {}) {
-  const root = realpathSync(tmpDir("long-running-restart-"));
+  const root = realpathSync(temporaryDirectory("long-running-restart-"));
   const agentOrgHome = join(root, "agent-org-home");
   if (linked) installTool(agentOrgHome);
-  const installedDir = join(root, "installed");
-  mkdirSync(installedDir);
-  for (const unit of installed) writeFileSync(join(installedDir, unit), "[Service]\n");
+  const installedDirectory = join(root, "installed");
+  mkdirSync(installedDirectory);
+  for (const unit of installed) writeFileSync(join(installedDirectory, unit), "[Service]\n");
   const host = parseHostConfig(JSON.stringify({
     schema: 1, home: join(root, "home"), binDir: join(root, "bin"), primary: "widgets", projects: [{ id: "widgets", checkout: join(root, "widgets") }],
     gh: { workers: join(root, "workers"), leads: join(root, "leads"), leadsHeader: ["acme leads"], leadsWorkspaces: [{ id: "w1", role: "lead" }] },
     ...(tool === null ? {} : { tool }),
   }), "acme host.json");
   const [reads, changes, said, warned, cwdReads]: [string[][], string[][], string[], string[], number[]] = [[], [], [], [], []];
-  const pass = ({ mainPid = {}, cwdOf = () => "" }: { mainPid?: Record<string, number>; cwdOf?: (pid: number) => string } = {}, units = [RECEIVER, OTEL, TICK, TIMER]) =>
+  const pass = ({ mainPid = {}, cwdOf = () => "" }: RestartPassOptions = {}, units = [RECEIVER, OTEL, TICK, TIMER]) =>
     restartStaleLongRunning(units, {
-      host, env: { ...process.env, ATOMAUT_HOME: agentOrgHome }, prefix: "acme-", installedDir,
-      systemctl: (args) => { changes.push(args); return ""; },
-      systemctlRead: (args) => {
-        reads.push(args);
-        const unit = args[args.length - 1];
+      host, env: { ...process.env, ATOMAUT_HOME: agentOrgHome }, prefix: "acme-", installedDir: installedDirectory,
+      systemctl: (commandArguments) => { changes.push(commandArguments); return ""; },
+      systemctlRead: (commandArguments) => {
+        reads.push(commandArguments);
+        const unit = commandArguments.at(-1) ?? "";
         if (unreadable.includes(unit)) throw new Error("the user manager cannot be reached");
         return `${mainPid[unit] ?? 0}\n`;
       },

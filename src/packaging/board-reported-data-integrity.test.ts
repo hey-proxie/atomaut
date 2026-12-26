@@ -10,6 +10,7 @@
  * A kind named in REPORTED_KINDS with no directory is a phantom: it adds an empty list to every count, and nothing says why it is empty.
  */
 import { declareWalkScope } from "../lib/walk-scope.ts";
+import type { OrderedEntry } from "./board-reported-data-integrity.types.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -32,9 +33,9 @@ test("no two recorded entries share an identity or an order", () => {
 });
 
 function assertUniqueEntries(kind: string, identity: string) {
-  const dir = path.join(REPO, "docs/board/reported", kind);
-  if (!existsSync(dir)) return;
-  const { byIdentity, byOrder } = indexEntries(kind, identity, readEntries(dir));
+  const directory = path.join(REPO, "docs/board/reported", kind);
+  if (!existsSync(directory)) return;
+  const { byIdentity, byOrder } = indexEntries(kind, identity, readEntries(directory));
   for (const [id, files] of byIdentity) {
     assert.equal(files.length, 1,
       `${kind}: ${files.length} files carry ${identity} ${JSON.stringify(id)} — ${files.join(", ")}. `
@@ -48,9 +49,9 @@ function assertUniqueEntries(kind: string, identity: string) {
   }
 }
 
-function readEntries(dir: string) {
-  return readdirSync(dir).filter((f) => f.endsWith(".json"))
-    .map((f) => ({ file: f, body: JSON.parse(readFileSync(path.join(dir, f), "utf8")) }));
+function readEntries(directory: string) {
+  return readdirSync(directory).filter((f) => f.endsWith(".json"))
+    .map((f) => ({ file: f, body: JSON.parse(readFileSync(path.join(directory, f), "utf8")) }));
 }
 
 function indexEntries(kind: string, identity: string, entries: ReturnType<typeof readEntries>) {
@@ -63,7 +64,7 @@ function indexEntries(kind: string, identity: string, entries: ReturnType<typeof
   return { byIdentity, byOrder };
 }
 
-function addOrderedEntry(byOrder: Map<number, string[]>, order: number, { kind, file }: { kind: string; file: string }) {
+function addOrderedEntry(byOrder: Map<number, string[]>, order: number, { kind, file }: OrderedEntry) {
   addToIndex(byOrder, order, file);
   assert.ok(typeof order === "number",
     `${kind}/${file} has no numeric order. An entry with no place in the sequence is appended `
@@ -79,7 +80,7 @@ test("every entry directory on disk is named in REPORTED_KINDS", async () => {
   const { REPORTED_KINDS, reported } = await import("../board/board-data.ts");
   const root = path.join(REPO, "docs/board/reported");
   const onDisk = readdirSync(root, { withFileTypes: true })
-    .filter((e) => e.isDirectory()).map((e) => e.name);
+    .filter((entry) => entry.isDirectory()).map((entry) => entry.name);
 
   for (const kind of onDisk) {
     assert.ok((REPORTED_KINDS as string[]).includes(kind),

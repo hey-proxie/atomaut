@@ -5,6 +5,7 @@ import { appendFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
 import { newestTurnAt } from "./freshness.ts";
+import type { NoteRecord, ParseSeen, RestoreParse, RunWatched } from "./freshness-store-reads.types.ts";
 import { readStore } from "./store.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { MINUTE, NOW, turn, other, writeStore, home } from "./freshness-fixture.ts";
@@ -24,12 +25,12 @@ test("the newest turn is read from the tail: newest by `at` and not by position,
 
 const TWO_DAYS = 2 * 24 * 60 * MINUTE;
 const FIRST_WINDOW = 1024 * 1024;
-const oldTurns = (count: number, prefix = "old") => Array.from({ length: count }, (_, i) => turn(`${prefix}${i}`, NOW - TWO_DAYS + i));
+const oldTurns = () => Array.from({ length: 30000 }, (_, i) => turn(`old${i}`, NOW - TWO_DAYS + i));
 
 test("COLD START (a11ign/agent-org#709): a turn one minute old on the FIRST line and more than a window of two-day-old turns last is NOT stale, and the one-minute-old turn is returned", () => {
   const fakeHome = home();
   fakeHome.touch(6 * MINUTE);
-  writeStore(fakeHome.storePath, [turn("fresh", NOW - MINUTE), ...oldTurns(30000)]);
+  writeStore(fakeHome.storePath, [turn("fresh", NOW - MINUTE), ...oldTurns()]);
   assert.ok(statSync(fakeHome.storePath).size > 1.2 * FIRST_WINDOW, "the cold-start shape: the old turns alone fill more than the first window");
   assert.equal(newestTurnAt(fakeHome.storePath, NOW), NOW - MINUTE);
   const reading = fakeHome.read();
@@ -58,7 +59,7 @@ test("COLD START: the window edge falls INSIDE the line that holds the recent tu
 test("POSITIVE CONTROL: a store whose every turn is two days old reads stale while a message is owed a turn, and returns the newest of them wherever on the file it is", () => {
   const fakeHome = home();
   fakeHome.touch(11 * MINUTE);
-  writeStore(fakeHome.storePath, [turn("newest-of-old", NOW - TWO_DAYS + 60 * MINUTE), ...oldTurns(30000)]);
+  writeStore(fakeHome.storePath, [turn("newest-of-old", NOW - TWO_DAYS + 60 * MINUTE), ...oldTurns()]);
   assert.ok(statSync(fakeHome.storePath).size > 1.2 * FIRST_WINDOW);
   assert.equal(newestTurnAt(fakeHome.storePath, NOW), NOW - TWO_DAYS + 60 * MINUTE, "the whole file is read before an old reading is given as the answer");
   const reading = fakeHome.read();
@@ -91,13 +92,13 @@ test("readStore streams in chunks: lines spanning chunk edges, multibyte text, t
   writeFileSync(fakeHome.storePath, `${lines.join("\n")}\n${JSON.stringify({ id: "d", kind: "turn", at: 5 })}`);
   const whole = readStore(fakeHome.storePath);
   assert.deepEqual(whole.map((event) => event.id), ["b", "a", "c", "d"], "the last copy of an id wins, in the order the last copies sit");
-  assert.equal((whole.find((event) => event.id === "a") as unknown as { note: string }).note, "the later copy of a");
+  assert.equal((whole.find((event) => event.id === "a") as unknown as NoteRecord).note, "the later copy of a");
   for (const chunkBytes of [1, 2, 3, 7, 64, 301]) assert.deepEqual(readStore(fakeHome.storePath, chunkBytes), whole, `chunk of ${chunkBytes} bytes`);
   assert.deepEqual(readStore(join(fakeHome.dir, "absent.ndjson")), []);
 });
 
 /** Runs `run` with a `JSON.parse` that hands every text it is given to `seen`. */
-function watchingParses(seen: (text: string) => void, run: () => void): void {
+function watchingParses(seen: ParseSeen, run: RunWatched): void {
   const restore = watchParses(seen);
   try {
     run();
@@ -106,7 +107,7 @@ function watchingParses(seen: (text: string) => void, run: () => void): void {
   }
 }
 
-function watchParses(seen: (text: string) => void): () => void {
+function watchParses(seen: ParseSeen): RestoreParse {
   const { parse } = JSON;
   JSON.parse = (text, reviver) => {
     seen(text);
@@ -120,6 +121,6 @@ test("HEY-403: the newlines a correction leaves are not parsed, since each would
   writeStore(fakeHome.storePath, [turn("new", NOW - 5 * MINUTE)]);
   appendFileSync(fakeHome.storePath, "\n".repeat(1000));
   const parsed: string[] = [];
-  watchingParses((text) => parsed.push(text), () => assert.equal(newestTurnAt(fakeHome.storePath, NOW), NOW - 5 * MINUTE));
+  watchingParses((text) => { parsed.push(text); }, () => assert.equal(newestTurnAt(fakeHome.storePath, NOW), NOW - 5 * MINUTE));
   assert.equal(parsed.filter((text) => text === "").length, 0);
 });

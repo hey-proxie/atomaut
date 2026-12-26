@@ -3,16 +3,17 @@
  */
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import { respond as respondQueued } from "../queue/queue-transitions.ts";
 import { remove as removeQueued, retry as retryQueued } from "../queue/queue-entries-and-outcomes.ts";
 import { retryRefusal } from "../queue/queue-retry-refusal.ts";
-import { createBoard, type BoardDeps } from "../server.ts";
+import { createBoard } from "../server.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import type { AsyncStep, BoardFixtureOptions, HttpCheck, ListeningAddress, PoolHold, PoolState, SyncStep } from "./board-fixture.types.ts";
 
 export const ticket = (key: string, title = key) => ({ key, title, description: "", url: "", branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
 export const KEY = "a".repeat(48);
@@ -25,7 +26,7 @@ export async function queueFinished(served: ReturnType<typeof board>, outcome: O
   await served.api("GET", "/api/tickets", { body: {} });
   await served.api("POST", "/api/queue", { body: { keys: ["NBF-1"], model: "sonnet", effort: "high" } });
   const pullHeads = Object.fromEntries(("prs" in outcome ? outcome.prs : []).map(({ url }) => [url, { head: "h1", approved: true, review: "approved" as const, red: [], pending: [] }]));
-  served.store.set({ ...served.store.get(), entries: served.store.get().entries.map((e) => ({ ...e, phase: "finished" as const, outcome, pullHeads })) });
+  served.store.set({ ...served.store.get(), entries: served.store.get().entries.map((entry) => ({ ...entry, phase: "finished" as const, outcome, pullHeads })) });
 }
 
 /**
@@ -36,21 +37,18 @@ export async function queueFinished(served: ReturnType<typeof board>, outcome: O
  * @param options.extra the board's dependencies, beside the fakes
  * @param options.tracker the tracker the board reads, or the fake of three tickets
  */
-export function board(options: { port?: number; ticketSettings?: Record<string, unknown>; extra?: Partial<BoardDeps>; tracker?: TicketSource } = {}) {
+export function board(options: BoardFixtureOptions = {}) {
   const { port = 4747, ticketSettings = {}, extra = {}, tracker } = options;
-  const dir = tmpDir("ticket-server-");
-  const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox", "platform-monorepo": "/r/pm" }, stateDir: dir, tickets: { port, ...ticketSettings } });
+  const directory = temporaryDirectory("ticket-server-");
+  const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox", "platform-monorepo": "/r/pm" }, stateDir: directory, tickets: { port, ...ticketSettings } });
   const source: TicketSource = tracker ?? createFakeTracker([ticket("NBF-1"), ticket("NBF-2"), { ...ticket("VE-9"), statusType: "completed" }]);
   const ticks: string[] = [];
-  const held: { now: { name: string; reason: string; since: number } | null } = { now: null };
+  const held: PoolHold = { now: null };
   const state: PoolState = { ticks, held, made: () => made };
   const pool = { ...runPool(state), retry: (key: string) => retryRun(state, key), ...quietPool() };
-  const made = createBoard({ settings, source, codeHost: createFakeCodeHost(), key: KEY, queuePath: join(dir, "queue.json"), choicePath: join(dir, "choice.json"), pool, now: () => 7, ...extra });
-  return { ...made, ticks, dir, settings, hold: (now: typeof held.now) => { held.now = now; } };
+  const made = createBoard({ settings, source, codeHost: createFakeCodeHost(), key: KEY, queuePath: join(directory, "queue.json"), choicePath: join(directory, "choice.json"), pool, now: () => 7, ...extra });
+  return { ...made, ticks, dir: directory, settings, hold: (now: typeof held.now) => { held.now = now; } };
 }
-
-/** The fake pool's state: the calls it has taken, the run it holds, and the board it answers for. */
-type PoolState = { ticks: string[]; held: { now: { name: string; reason: string; since: number } | null }; made: () => ReturnType<typeof createBoard> };
 
 function runPool({ ticks, held, made }: PoolState) {
   return {
@@ -67,7 +65,7 @@ function runPool({ ticks, held, made }: PoolState) {
 
 async function retryRun({ ticks, made }: PoolState, key: string) {
   ticks.push(`retry ${key}`);
-  const run = made().store.get().entries.find((e) => e.ticket.key === key);
+  const run = made().store.get().entries.find((entry) => entry.ticket.key === key);
   const refusal = run === undefined ? `${key} is not on the board` : retryRefusal(run);
   if (refusal !== null) throw new Error(`${refusal}, so it was not retried`);
   made().store.set(retryQueued(made().store.get(), key, { now: 7 }));
@@ -85,13 +83,13 @@ function quietPool() {
  * @param run the planner's command, naming {key} or {keys}, and {dir}
  */
 export function planningBoard(attachPlan: TicketSource["attachPlan"] | null = async () => null, run = "plan {key} into {dir}") {
-  const dir = tmpDir("ticket-server-planning-");
-  const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: dir,
-    tickets: { plan: "-plan-[^/]*\\.md$", planner: { run, state: "Planned" } } });
+  const directory = temporaryDirectory("ticket-server-planning-");
+  const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: directory,
+    tickets: { plan: String.raw`-plan-[^/]*\.md$`, planner: { run, state: "Planned" } } });
   const planned = { ...ticket("NBF-1"), uploads: ["NBF-1-0001-plan-x.md"] };
   const source: TicketSource = { assigned: async () => [planned, ticket("NBF-2"), ticket("NBF-3")], read: async () => null, download: async () => [], ...(attachPlan ? { attachPlan } : {}) };
   const pool = { tick: async () => {}, reviewNewHeads: () => {}, stopWriterRun: () => {}, stop: () => {}, close: async () => {}, dismiss: async () => {}, remove: async () => {}, reconcile: async () => {}, ensureSession: async () => {}, refreshTracker: async () => {}, watchFeedback: () => {}, releaseReviewers: () => {}, retargetStacked: () => {}, rebaseStacked: async () => {}, applyEdit: async () => {}, discardEdit: () => {}, respond: async () => {} };
-  return createBoard({ settings, source, codeHost: createFakeCodeHost(), key: KEY, queuePath: join(dir, "queue.json"), choicePath: join(dir, "choice.json"), pool, now: () => 7 });
+  return createBoard({ settings, source, codeHost: createFakeCodeHost(), key: KEY, queuePath: join(directory, "queue.json"), choicePath: join(directory, "choice.json"), pool, now: () => 7 });
 }
 
 /**
@@ -112,7 +110,7 @@ export const inProgress = (key: string) => ({ ...ticket(key), status: "In Progre
  * @param run the check, given the base address of the board
  * @param extra the board's dependencies, beside its defaults
  */
-export async function overHttp(run: (base: string) => Promise<void>, extra: Partial<BoardDeps> = {}) {
+export async function overHttp(run: HttpCheck, extra: BoardFixtureOptions["extra"] = {}) {
   const port = await freePort();
   const served = board({ port, ticketSettings: {}, extra });
   const server = await listenOn(served, port);
@@ -124,7 +122,7 @@ export async function overHttp(run: (base: string) => Promise<void>, extra: Part
 }
 
 async function listenOn(served: ReturnType<typeof board>, port: number): Promise<Server> {
-  const server = createServer((req, res) => { void served.handle(req, res); });
+  const server = createServer((request, response) => { void served.handle(request, response); });
   await new Promise<void>((done) => server.listen(port, "127.0.0.1", done));
   return server;
 }
@@ -133,7 +131,7 @@ async function listenOn(served: ReturnType<typeof board>, port: number): Promise
 async function freePort(): Promise<number> {
   const probe: Server = createServer();
   await new Promise<void>((done) => probe.listen(0, "127.0.0.1", done));
-  const port = (probe.address() as { port: number }).port;
+  const port = (probe.address() as ListeningAddress).port;
   await new Promise<void>((done) => probe.close(() => done()));
   return port;
 }
@@ -169,7 +167,7 @@ function epicSource(tickets: Map<string, Ticket>, reads: string[], blockers: Tic
   };
 }
 
-export async function sayingOnStderr(said: string[], step: () => Promise<void>): Promise<void> {
+export async function sayingOnStderr(said: string[], step: AsyncStep): Promise<void> {
   const restore = captureStderr(said);
   try {
     await step();
@@ -178,13 +176,13 @@ export async function sayingOnStderr(said: string[], step: () => Promise<void>):
   }
 }
 
-function captureStderr(said: string[]): () => void {
+function captureStderr(said: string[]): SyncStep {
   const write = process.stderr.write;
-  process.stderr.write = ((line: string) => { said.push(String(line)); return true; }) as typeof process.stderr.write;
+  process.stderr.write = ((line: string) => { said.push(line); return true; }) as typeof process.stderr.write;
   return () => { process.stderr.write = write; };
 }
 
-export function sayingOnStderrSync(said: string[], step: () => void): void {
+export function sayingOnStderrSync(said: string[], step: SyncStep): void {
   const restore = captureStderr(said);
   try {
     step();

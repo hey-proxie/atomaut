@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import type { Reviewer, ReviewerDialog } from "../../plugins/contracts/reviewer.ts";
+import type { Reviewer, ReviewerDialog } from "../../plugins/contracts/reviewer.types.ts";
 import { createFakeReviewer, reviewerOver } from "../../plugins/fakes/reviewer.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { reasonOf } from "../board-view/run-reason.ts";
@@ -213,7 +213,7 @@ test("A11-221: a re-reviewing reviewer, whose head already has the reviewer's bl
   const lines = await boardLogOf(() => pool.reviewNewHeads());
   assert.equal(reviewer.started.length, 2, "the edit started a re-review, and a head with its review posted gets no fresh reviewer (A11-496)");
   assert.equal(pool.pullReviews()[url], `the reviewer stopped on a dialog it cannot answer: "${STUCK}"`);
-  assert.ok(!lines.some((line) => line.includes("was posted meanwhile")), "nothing is said of a review posted meanwhile");
+  assert.ok(lines.every((line) => !line.includes("was posted meanwhile")), "nothing is said of a review posted meanwhile");
 });
 
 test("A11-221: with no reviewer on the machine the note goes, since no look is coming to clear it", async () => {

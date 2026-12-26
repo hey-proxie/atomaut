@@ -1,35 +1,31 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Browser, BrowserContext, Page, Request } from "playwright-core";
+import type { BrowserContext, Page, Request } from "playwright-core";
 import { serveInstance } from "../instance-routes.ts";
 import { overflowProblem, SCREENS } from "../screenshots.ts";
-import { launchBrowser, startSite, UI_ROOT, type Site } from "../site.ts";
+import { launchBrowser, startSite, UI_ROOT } from "../site.ts";
 import { BOARD_FILES, modelsConfig, routeSettings, standOf as settingsOf, viewOf } from "../settings/settings-stand.ts";
 import { answerOf, pluginsSettings, routePlugins, standOf as pluginsOf } from "../plugins/plugins-stand.ts";
-import { HERE, PERSONAL, ticket, type Stand } from "../fixtures.ts";
+import { HERE, PERSONAL, ticket } from "../fixtures.ts";
+import type { Stand } from "../fixtures.types.ts";
 import {
   DELIVERY_KEY, DELIVERY_NOTES, detailOn, DONE_KEY, EVIDENCE, LONG_LINE, machineStand, machineView, notesStand, PROPOSING_KEY, proposing, QUEUED_KEY, queuedChanged, runsNoticesStand, TALKING_KEY, ticketsStand, WAITING_KEY,
 } from "./parity-stand.ts";
+import type { SharedSite } from "../site.types.ts";
+import type { Open, Scene } from "./parity.page.types.ts";
 
-let site: Site;
-let browser: Browser;
+const shared = {} as SharedSite;
 beforeAll(async () => {
-  site = await startSite();
-  browser = await launchBrowser();
+  shared.site = await startSite();
+  shared.browser = await launchBrowser();
 });
 afterAll(async () => {
-  await browser?.close();
-  await site?.stop();
+  await shared.browser?.close();
+  await shared.site?.stop();
 });
 
 /** Where the screenshots go: this ticket's own folder. */
 const CAPTURES = join(UI_ROOT, "captures", "parity");
-
-type Open = Readonly<{ page: Page; context: BrowserContext }>;
-/** One state: where the page opens, the instance it opens against, the Settings or Plugins answers it also needs (`routes`), what says it is drawn, and what drives it there. */
-type Scene = Readonly<{
-  name: string; path: string; stand: () => Parameters<typeof serveInstance>[1]; routes?: (context: BrowserContext) => Promise<unknown>; ready: (page: Page) => Promise<void>; drive?: (page: Page) => Promise<void>;
-}>;
 
 const widthOf = (page: Page) => page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth }));
 
@@ -39,15 +35,17 @@ const widthOf = (page: Page) => page.evaluate(() => ({ scrollWidth: document.doc
  * @param width the viewport width the page is opened at
  */
 async function open(scene: Scene, width: number): Promise<Open> {
-  const context = await browser.newContext({ viewport: { width, height: 900 } });
+  const context = await shared.browser.newContext({ viewport: { width, height: 900 } });
   await context.addInitScript(() => localStorage.setItem("ticket-mode.open", JSON.stringify(["Backlog"])));
   await serveInstance(context, scene.stand());
   await scene.routes?.(context);
   const page = await context.newPage();
-  await page.goto(`${site.origin}${scene.path}`);
+  await page.goto(`${shared.site.origin}${scene.path}`);
   await scene.ready(page);
   await scene.drive?.(page);
-  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
   return { page, context };
 }
 
@@ -118,7 +116,7 @@ function settingsScenes(): Scene[] {
   const instance = machineWithModels;
   return [
     {
-      name: "settings-models-notes", path: "/settings/models", stand: instance, routes: (context) => routeSettings(context, settingsOf({ view: () => viewOf({ ...BOARD_FILES, notes: [SETTINGS_NOTE] }) })),
+      name: "settings-models-notes", path: "/settings/models", stand: instance, routes: (context) => routeSettings(context, settingsOf({ view: () => viewOf({ files: { ...BOARD_FILES, notes: [SETTINGS_NOTE] } }) })),
       ready: (page) => page.getByText(SETTINGS_NOTE).waitFor(),
     },
     {
@@ -178,11 +176,8 @@ describe("the restored features, captured", () => {
 
   it("draws the Runs notices above the pool bar and the lists below the runs", async () => {
     const { page, context } = await open(SCENES[0], 1440);
-    const order = await page.evaluate(() => {
-      const top = (selector: string) => (document.querySelector(selector) as HTMLElement).getBoundingClientRect().top;
-      return [top(".status-banner"), top(".pool-bar"), top(".runs-list"), top("[aria-label='Pull requests']"), top("[aria-label='After-merge checks']")];
-    });
-    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    const order = await page.evaluate(() => [".status-banner", ".pool-bar", ".runs-list", "[aria-label='Pull requests']", "[aria-label='After-merge checks']"].map((selector) => (document.querySelector(selector) as HTMLElement).getBoundingClientRect().top));
+    expect([...order].toSorted((a, b) => a - b)).toEqual(order);
     expect(await page.locator(".status-banner").count()).toBe(3);
     await context.close();
   });
@@ -205,12 +200,13 @@ describe("the restored features, captured", () => {
   });
 });
 
+const sceneNamed = (name: string): Scene => {
+  const found = SCENES.find((scene) => scene.name === name);
+  if (found === undefined) throw new Error(`no scene ${name}`);
+  return found;
+};
+
 describe("the states A11-446 designs, as their captures show them", () => {
-  const sceneNamed = (name: string): Scene => {
-    const found = SCENES.find((scene) => scene.name === name);
-    if (found === undefined) throw new Error(`no scene ${name}`);
-    return found;
-  };
 
   it.each([
     { name: "run-detail-delivery-notes-open", lines: ["publishing off", ...Object.values(DELIVERY_NOTES)] },
@@ -245,15 +241,13 @@ describe("the states A11-446 designs, as their captures show them", () => {
 
   it("drops the answer that comes for the instance it switched from, and draws the one it switched to", async () => {
     for (const screen of SCREENS) {
-      const context = await browser.newContext({ viewport: screen });
-      try {
-        await assertDropsLateAnswerThenCapture(context, screen);
-      } finally {
-        await context.close();
-      }
+      await using context = await shared.browser.newContext({ viewport: screen });
+      await assertDropsLateAnswerThenCapture(context, screen);
     }
   });
 });
+
+const isHeres = (request: Request) => new URL(request.url()).pathname === "/c/here/api/tickets";
 
 /**
  * Checks that the answer of the instance the page switched from is dropped, and the one it switched to is drawn, then captures the page.
@@ -264,15 +258,13 @@ describe("the states A11-446 designs, as their captures show them", () => {
 async function assertDropsLateAnswerThenCapture(context: BrowserContext, screen: (typeof SCREENS)[number]): Promise<void> {
   await context.addInitScript(() => localStorage.setItem("ticket-mode.open", JSON.stringify(["Backlog"])));
   await serveInstance(context, { stand: twoInstances() });
-  let release = (): void => undefined;
-  const released = new Promise<void>((done) => { release = done; });
+  const { promise: released, resolve: release } = Promise.withResolvers<void>();
   await context.route("**/c/here/api/tickets*", async (route) => {
     await released;
     await route.fallback();
   });
   const page = await context.newPage();
-  await page.goto(`${site.origin}/tickets`);
-  const isHeres = (request: Request) => new URL(request.url()).pathname === "/c/here/api/tickets";
+  await page.goto(`${shared.site.origin}/tickets`);
   const ended = Promise.race([page.waitForEvent("requestfinished", isHeres), page.waitForEvent("requestfailed", isHeres)]);
   await page.getByLabel("Instance").selectOption("personal");
   await page.locator("[data-key=A11-9]").waitFor();
@@ -281,7 +273,9 @@ async function assertDropsLateAnswerThenCapture(context: BrowserContext, screen:
   await page.evaluate((wait) => new Promise((done) => setTimeout(done, wait)), SETTLE_MS);
   expect(await page.locator("[data-key=A11-1], [data-key=A11-2]").count()).toBe(0);
   expect(await page.locator("[data-key=A11-9]").count()).toBe(1);
-  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
   await assertFitsThenCapture(page, { path: "/tickets", name: "tickets-other-instance-dropped" }, screen);
 }
 

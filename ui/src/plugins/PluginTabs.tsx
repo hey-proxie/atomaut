@@ -1,8 +1,7 @@
 import type { KeyboardEvent } from "react";
+import type { PluginTabsProps, Tab, TabChoice, TabEntry } from "./PluginTabs.types.ts";
 
-export type Tab = "integrations" | "claude";
-
-const TABS: readonly Readonly<{ id: Tab; label: string }>[] = [
+const TABS: readonly TabEntry[] = [
   { id: "integrations", label: "Integrations" },
   { id: "claude", label: "Claude plugins" },
 ];
@@ -18,7 +17,7 @@ export const panelId = (tab: Tab): string => `plugins-panel-${tab}`;
  * @param props.counts the plugin count of each tab, or null while it is read
  * @param props.onChoose takes the tab the person picks
  */
-export function PluginTabs({ tab, counts, onChoose }: Readonly<{ tab: Tab; counts: Readonly<Record<Tab, number | null>>; onChoose: (tab: Tab) => void }>) {
+export function PluginTabs({ tab, counts, onChoose }: PluginTabsProps) {
   return (
     <div role="tablist" aria-label="Plugin kind" className="plugin-tabs" onKeyDown={(event) => moveByArrow(event, tab, onChoose)}>
       {TABS.map(({ id, label }) => (
@@ -31,7 +30,7 @@ export function PluginTabs({ tab, counts, onChoose }: Readonly<{ tab: Tab; count
   );
 }
 
-function moveByArrow(event: KeyboardEvent, tab: Tab, onChoose: (tab: Tab) => void) {
+function moveByArrow(event: KeyboardEvent, tab: Tab, onChoose: TabChoice) {
   if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
   const next = TABS[(TABS.findIndex(({ id }) => id === tab) + (event.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length].id;
   onChoose(next);

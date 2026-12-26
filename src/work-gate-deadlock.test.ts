@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { B4_DEADLOCK_KIND, blockingImpactTick, DEADLOCK_ESCALATION_SESSION, deadlockSummary, MAX_TICK_GAP_MS, parseRecord, resolverOf, type BlockingOrder, type Shelved } from "./blocking-impact.ts";
+import type { LedgerEntry, ResolverSpec, SeenComment, TickOptions, WorldOptions } from "./work-gate-deadlock.types.ts";
 
 const KEYED = "a11ign/agent-org";
 const HOLDER = "worker-agent-org-862";
@@ -18,23 +19,23 @@ const edge = (...blockers: number[]) => ({ blockedBy: { nodes: blockers.map((num
  * @param options the seams' settings for this run
  * @param options.unwritable whether the record file refuses every write
  */
-function world({ unwritable = false }: { unwritable?: boolean } = {}) {
+function world({ unwritable = false }: WorldOptions = {}) {
   let stored: string | null = null;
-  const seen = { log: [] as string[], comments: [] as { row: number; body: string; repo?: string }[], ledger: [] as { classKey: string; ref: string }[] };
+  const seen = { log: [] as string[], comments: [] as SeenComment[], ledger: [] as LedgerEntry[] };
   const io = {
     read: () => { if (stored === null) throw Object.assign(new Error("absent"), { code: "ENOENT" }); return stored; },
     write: (_path: string, text: string) => { if (unwritable) throw new Error("read-only"); stored = text; },
-    comment: (row: number, body: string, repo?: string) => { seen.comments.push({ row, body, repo }); },
-    record: (event: { classKey: string; ref: string }) => { seen.ledger.push({ classKey: event.classKey, ref: event.ref }); return { appended: 1, skipped: 0, refused: null }; },
+    comment: (row: number, body: string, repository?: string) => { seen.comments.push({ row, body, repo: repository }); },
+    record: (event: LedgerEntry) => { seen.ledger.push({ classKey: event.classKey, ref: event.ref }); return { appended: 1, skipped: 0, refused: null }; },
     log: (line: string) => { seen.log.push(line); },
   };
-  const tick = (resolve: ReturnType<typeof resolverFor>, { at, blocked = SHELVED(884, 874, 888) }: { at: number; blocked?: Shelved[] }): BlockingOrder[] =>
+  const tick = (resolve: ReturnType<typeof resolverFor>, { at, blocked = SHELVED(884, 874, 888) }: TickOptions): BlockingOrder[] =>
     blockingImpactTick({ blocked, resolve, stateDir: "/unused", now: at, ...io } as Parameters<typeof blockingImpactTick>[0]);
   return { seen, tick, record: () => parseRecord(stored ?? "") };
 }
 
 /** PR #878 closes #862. `waits` is what #862 waits on: `[884]` is the #878 shape, `[]` is a plain shelf. `session` is who holds the pull request. */
-function resolverFor({ waits, session = HOLDER }: { waits: number[]; session?: string | null }) {
+function resolverFor({ waits, session = HOLDER }: ResolverSpec) {
   const trackers = { [KEYED]: [{ number: 862, ...edge(...waits) }, { number: 884 }, { number: 874 }, { number: 888 }] };
   const prs = [{ number: 878, repo: KEYED, session, closes: [862] }];
   return resolverOf({ rows: [], prs, trackers, sessionOf: (item) => item.session ?? null, closesOf: (pr) => pr.closes });
@@ -71,7 +72,7 @@ test("a cycle still standing on the second tick escalates: the incident names bo
   assert.equal(second.length, 1, "the holder is not woken a second time: only the escalation");
   assert.equal(second[0].session, DEADLOCK_ESCALATION_SESSION);
   for (const part of ["agent-org#878", "#862", "#884", HOLDER]) assert.ok(second[0].prompt.includes(part), `the escalation names ${part}: ${second[0].prompt}`);
-  assert.deepEqual(scene.seen.ledger.map((e) => e.classKey), [B4_DEADLOCK_KIND]);
+  assert.deepEqual(scene.seen.ledger.map((event) => event.classKey), [B4_DEADLOCK_KIND]);
   assert.deepEqual(scene.seen.comments.map((c) => [c.row, c.repo]), [[862, KEYED], [884, KEYED]], "a row write on each of the two rows, in the tracker they are in");
   assert.deepEqual(scene.tick(CYCLE, { at: T0 + 2 * TICK }), [], "a third tick in the same cycle adds nothing");
   assert.deepEqual(scene.tick(CYCLE, { at: T0 + 3 * TICK }), []);

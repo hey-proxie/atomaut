@@ -7,15 +7,14 @@
  */
 import { setTimeout as sleep } from "node:timers/promises";
 import { attemptAsync } from "../../lib/attempt.ts";
-import type { Share, ShareSeams } from "./budget-share.ts";
-import type { JobserverClient } from "./client.ts";
-import type { HoldAsk } from "./desk.ts";
+import type { Share, ShareSeams } from "./index.types.ts";
+import type { JobserverClient } from "./index.types.ts";
+import type { HoldAsk } from "./index.types.ts";
+import type { Holding } from "./share-hold.types.ts";
 
 /** How long a share with no connection is left before the board is tried again. */
 export const HOLD_RETRY_MS = 2_000;
 
-/** What says what a share holds, and the connection that holds it now, if any. */
-type Holding = Readonly<{ held: HoldAsk; client: JobserverClient | null }>;
 
 /** `share`, held on the board through `seams` as `holding` says until it is closed, which closes whatever connection is open. */
 export function keptHeld(seams: ShareSeams, share: Share, holding: Holding): Share {

@@ -18,7 +18,7 @@ import { parse, ACCOUNT, renderedFor } from "./gh-author-fallback.test.support.t
 test("#1666: the switch is the flag `machinery:flag` names, and it reads ON only when the record says `on: true`", () => {
   assert.equal(REFUSE_AUTHOR_FALLBACK_FLAG, "gh.refuseFallbackAuthor");
   assert.equal(CANARY_STATE_FILE, "machinery-canary.json");
-  assert.match(renderedFor(parse({})), new RegExp(`A11Y_GH_CANARY_STATE:-[^}]*/${CANARY_STATE_FILE.replace(".", "\\.")}\\}`), "the wrapper reads the file `org-health` writes");
+  assert.match(renderedFor(parse({})), new RegExp(`A11Y_GH_CANARY_STATE:-[^}]*/${RegExp.escape(CANARY_STATE_FILE)}}`), "the wrapper reads the file `org-health` writes");
   const record = (on: unknown) => JSON.stringify({ flags: { [REFUSE_AUTHOR_FALLBACK_FLAG]: { on } }, samples: [], memo: {} });
   assert.equal(authorFallbackRefusalOn(null), false, "an absent state is OFF");
   assert.equal(authorFallbackRefusalOn(""), false);
@@ -40,9 +40,11 @@ test("#1666: the signal is on the standard list, and the wrapper's own switch li
   assert.equal(MACHINERY_SIGNALS.GH_AUTHOR_FALLBACK, "gh-author-fallback");
 });
 
+/** The machinery facts for the signal, with the author-fallback calls the ledgers read as `authorFallbacks`. */
+const facts = (authorFallbacks: number[]) => ({ claimRefusals: [], unread: [], deferredWakes: 0, unarmed: [], releaseRuns: null, authorFallbacks });
+
 test("#1666 POSITIVE CONTROL: the signal trips on an account-attributed authoring call at ten minutes old, and not at eleven", () => {
   const at = Date.parse("2026-10-16T21:19:30Z");
-  const facts = (authorFallbacks: number[]) => ({ claimRefusals: [], unread: [], deferredWakes: 0, unarmed: [], releaseRuns: null, authorFallbacks });
   const read = (now: number) => machineryValues({ facts: facts([at]), since: at - 60_000, now, memo: {} }).values[MACHINERY_SIGNALS.GH_AUTHOR_FALLBACK];
   assert.equal(read(at + 1 * 60_000), 1, "a minute old: counted");
   assert.equal(read(at + AUTHOR_FALLBACK_MINUTES * 60_000), 1, "exactly ten minutes old: still counted");
@@ -54,6 +56,13 @@ test("#1666: the signal is UNREAD (null) when the ledgers could not be read, and
   assert.equal(values.values[MACHINERY_SIGNALS.GH_AUTHOR_FALLBACK], null);
 });
 
+/**
+ * The workers' ledger, as the account-authoring reader takes it: one home, with the lines it holds.
+ *
+ * @param ledger the lines the workers' ledger holds
+ */
+const workers = (ledger: string[]) => [{ home: "workers" as const, lines: ledger }];
+
 test("#1666: a read, an app's call, and an incident line are NOT authoring calls for the signal", () => {
   const ts = "2026-10-16T21:19:30Z";
   const lines = [
@@ -62,7 +71,6 @@ test("#1666: a read, an app's call, and an incident line are NOT authoring calls
     `${ts}\tapp:workers\tcore\t1\t0\tpr create --title t\tw3\tcaller`,
     `${ts}\t${ACCOUNT}\tincident\t-\t1\tapp-token workers\tw3\tcaller`,
   ];
-  const workers = (ledger: string[]) => [{ home: "workers" as const, lines: ledger }];
   assert.deepEqual(accountAuthoringTimes(workers(lines), ["workers"]), [], "POSITIVE CONTROLS ABOVE: none of these is an account's authoring call");
   assert.deepEqual(accountAuthoringTimes(workers([`${ts}\t${ACCOUNT}\tcore\t1\t0\tpr create --title t\tw3\tcaller`]), ["workers"]), [Date.parse(ts)], "and an account's authoring call is");
 });
@@ -89,8 +97,8 @@ const APP = (role: string) => ({ mode: "github-apps", appId: `id-${role}`, keyPa
  * @param fail the error code, by path, for the paths that fail
  */
 const ledgerReader = (files: Record<string, string>, fail: Record<string, string> = {}) => ((path: string) => {
-  if (path in fail) throw Object.assign(new Error(`${fail[path]}: ${path}`), { code: fail[path] });
-  if (!(path in files)) throw Object.assign(new Error(`ENOENT: ${path}`), { code: "ENOENT" });
+  if (Object.hasOwn(fail, path)) throw Object.assign(new Error(`${fail[path]}: ${path}`), { code: fail[path] });
+  if (!Object.hasOwn(files, path)) throw Object.assign(new Error(`ENOENT: ${path}`), { code: "ENOENT" });
   return files[path];
 }) as unknown as typeof readFileSync;
 

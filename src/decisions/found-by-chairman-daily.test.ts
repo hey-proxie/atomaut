@@ -2,7 +2,7 @@
 // no-token: CORRECTION_KIND -- every read here is an injected ledger; the live line is the next daily retrospective, quoted on the row a11ign/a11ign#4453: chairman corrections per UTC day beside the spend pace (epic #4437's headline metric).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { FailureEntry } from "../failures/failure-ledger.ts";
+import type { FailureEntry } from "../failures/failure-ledger.types.ts";
 import { CORRECTION_KIND, correctionsLine, correctionsPerDay } from "./found-by-chairman.ts";
 import { buildReport } from "../org-retro/journal-stats-and-verdicts.ts";
 import { renderReport } from "../org-retro.ts";
@@ -10,8 +10,9 @@ import { renderReport } from "../org-retro.ts";
 const NOW = new Date("2026-10-09T06:00:00Z");
 const UNIDENTIFIED = "unidentified-caller-order";
 
-const entry = (classKey: string, at: string, ref = `${classKey}@${at}`): FailureEntry => ({ classKey, at: Date.parse(at), ref });
+const entry = (classKey: string, at: string): FailureEntry => ({ classKey, at: Date.parse(at), ref: `${classKey}@${at}` });
 const correction = (at: string) => entry(CORRECTION_KIND, at);
+const verdict = (entries: FailureEntry[] | null) => correctionsPerDay(entries, NOW).verdict;
 /**
  * @param report the result of `correctionsPerDay`
  * @param report.days the days of the window, each with its count
@@ -22,7 +23,7 @@ const byDay = ({ days }: ReturnType<typeof correctionsPerDay>) => Object.fromEnt
  * the ledger text `parseFailureLedger` reads
  * @param entries the entries to write, one line each
  */
-const ledgerText = (entries: FailureEntry[]) => entries.map((e) => `${e.classKey}\t${e.at}\t${e.ref}\n`).join("");
+const ledgerText = (entries: FailureEntry[]) => entries.map((item) => `${item.classKey}\t${item.at}\t${item.ref}\n`).join("");
 
 /** The earliest line of every ledger below, so only the days a test means are `no baseline`. */
 const FIRST = entry("main-red", "2026-10-01T00:00:00Z");
@@ -67,7 +68,8 @@ test("a ledger read and holding no line has no first line: every day is no basel
 test("unidentified-caller-order entries are not corrections", () => {
   const mixed = [FIRST, entry(UNIDENTIFIED, "2026-10-08T01:00:00Z"), entry(UNIDENTIFIED, "2026-10-08T02:00:00Z"), correction("2026-10-08T03:00:00Z")];
   assert.equal(byDay(correctionsPerDay(mixed, NOW))["2026-10-08"], 1);
-  assert.equal(byDay(correctionsPerDay([FIRST, ...mixed.slice(1, 3)], NOW))["2026-10-08"], 0, "the twin: the proxy alone counts nothing");
+  const twin = correctionsPerDay([FIRST, ...mixed.slice(1, 3)], NOW);
+  assert.equal(byDay(twin)["2026-10-08"], 0, "the twin: the proxy alone counts nothing");
 });
 
 test("an entry at midnight belongs to the day it opens, and one outside the window is not counted", () => {
@@ -79,7 +81,6 @@ test("an entry at midnight belongs to the day it opens, and one outside the wind
 });
 
 test("the trend is the last whole day against the one before it, and a non-number is never a delta", () => {
-  const verdict = (entries: FailureEntry[] | null) => correctionsPerDay(entries, NOW).verdict;
   assert.equal(verdict([FIRST, correction("2026-10-07T01:00:00Z"), correction("2026-10-07T02:00:00Z")]), "better");
   assert.equal(verdict([FIRST, correction("2026-10-08T01:00:00Z")]), "worse");
   assert.equal(verdict([FIRST, correction("2026-10-07T01:00:00Z"), correction("2026-10-08T01:00:00Z")]), "same");
@@ -90,7 +91,8 @@ test("the trend is the last whole day against the one before it, and a non-numbe
 test("the retrospective prints the line beside the spend pace, and an unreadable ledger says unknown there", () => {
   const reads = { merged: [], openPrs: [], journal: "", ledger: "", turns: [], handFixes: null };
   const now = NOW.getTime();
-  const read = renderReport(buildReport({ ...reads, failureLedger: ledgerText([FIRST, correction("2026-10-07T01:00:00Z")]) }, now));
+  const ledger = ledgerText([FIRST, correction("2026-10-07T01:00:00Z")]);
+  const read = renderReport(buildReport({ ...reads, failureLedger: ledger }, now));
   assert.match(read, /Chairman corrections per UTC day \(target 0\): .*10-07 1, 10-08 0;/);
   const lines = read.split("\n");
   const at = (pattern: RegExp) => lines.findIndex((line) => pattern.test(line));

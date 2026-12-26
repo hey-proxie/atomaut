@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { forgetActivation } from "./active.ts";
 import { hostExposure } from "./host-exposure.ts";
 
@@ -18,7 +18,7 @@ const hostText = (tickets: Record<string, unknown>): string => JSON.stringify({ 
  * @param instance the tickets of the instance host file, where null writes none
  */
 function machine(project: Record<string, unknown> | null, instance: Record<string, unknown> | null) {
-  const home = tmpDir("host-exposure-");
+  const home = temporaryDirectory("host-exposure-");
   const projectFile = join(home, "project", ".agent-org", "host.json");
   mkdirSync(join(home, "project", ".agent-org"), { recursive: true });
   mkdirSync(join(home, ".atomaut"), { recursive: true });
@@ -29,12 +29,13 @@ function machine(project: Record<string, unknown> | null, instance: Record<strin
 
 /**
  * The ports the exposure resolved for `env` serves the board on, or null for one that serves nothing. Activation is once per process, so each case starts from none.
- * @param env the environment the exposure resolves from
+ * @param environment the environment the exposure resolves from
  * @param home the home directory whose host files it reads
  */
-async function portsOf(env: Record<string, string>, home: string) {
+async function portsOf(environment: Record<string, string>, home: string) {
   forgetActivation();
-  return (await hostExposure(env, home)).ports();
+  const exposure = await hostExposure(environment, home);
+  return exposure.ports();
 }
 
 test("A11-279: a project host file that names no exposure takes the instance's host file's, so the event tunnel resolves tailscale and not local", async () => {
@@ -81,8 +82,8 @@ test("A11-279: an instance host file that is there and is not valid refuses, nam
   };
   for (const text of ["{ not json", "[1]", JSON.stringify({ clones: { a: "/src/a" }, tickets: { providers: { exposure: { provider: "nowhere" } } } })]) {
     rewrite(text);
-    await assert.rejects(hostExposure(env, home), (error: unknown) => error instanceof Error && error.message.length > 0, text);
+    await assert.rejects(hostExposure(env, home), (error: unknown) => Error.isError(error) && error.message.length > 0, text);
   }
   rewrite("{ not json");
-  await assert.rejects(hostExposure(env, home), (error: unknown) => error instanceof Error && error.message.includes(instanceFile));
+  await assert.rejects(hostExposure(env, home), (error: unknown) => Error.isError(error) && error.message.includes(instanceFile));
 });

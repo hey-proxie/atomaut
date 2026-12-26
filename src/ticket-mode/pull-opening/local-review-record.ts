@@ -1,6 +1,7 @@
 // @ts-check
 /** This file is a leaf: it imports only Node built-ins. */
 import { readFileSync, writeFileSync } from "node:fs";
+import type { LocalReviewCheck, LocalReviewRecord, LocalReviewRecords, LocalReviewVerdict, TextReader } from "./local-review-record.types.ts";
 
 /**
  * Present beside the outcome file of a run that opens pull requests on a machine with `tickets.localReview: true`, written by the pool before the worker starts. It has `pr:open` refuse
@@ -22,16 +23,7 @@ export function localReviewStep(command: string): string {
   return `5b. Before you open a pull request, have the reviewer review your local diff: in each worktree you changed, after your last commit, run \`${command}\`, with \`--base <branch>\` when your pull request will be stacked on a branch other than the default one. It runs the board's reviewer, read-only, on \`git diff <base>...HEAD\` against this ticket, prints its findings and ends with its verdict: exit 0 is convinced, 1 is not convinced, 2 is no verdict. Fix each blocking finding with a test that fails without the fix, re-run the repository's checks, commit, and run it again. \`pr:open\` refuses to open the pull request until a review of your current commit is convinced, so run it again after every commit; the board's own review still runs once the pull request is open. When it exits 2 because the reviewer could not run, run it once more, and if it still cannot, say so under \`## Local review\` in the pull request body and go on.`;
 }
 
-/** The reviewer's verdict on a local diff: `convinced`, `not convinced`, or null when it gave none (it could not run, or its reply had no verdict line). */
-export type LocalVerdict = "convinced" | "not convinced" | null;
-
-/** One review of one worktree's local diff: the commit and base it was of, the verdict, when it ran, where its text is, and why there is no verdict when there is none. */
-export type LocalReviewRecord = Readonly<{ head: string; base: string; verdict: LocalVerdict; at: string; review: string | null; problem?: string }>;
-
-/** The records beside the outcome file, by the worktree's top folder: a run that changes two repositories reviews each. */
-export type LocalReviewRecords = Readonly<Record<string, LocalReviewRecord>>;
-
-const VERDICTS: readonly unknown[] = ["convinced", "not convinced", null];
+const VERDICTS: ReadonlySet<unknown> = new Set(["convinced", "not convinced", null]);
 
 /**
  * Write `record` for `tree` into `path`, keeping every other tree's.
@@ -48,7 +40,7 @@ export function writeLocalReview(path: string, tree: string, record: LocalReview
  * @param path the record file beside the outcome file
  * @param read the function that reads the file's text, by default from disk
  */
-export function readLocalReviews(path: string, read: (path: string) => string = (p) => readFileSync(p, "utf8")): LocalReviewRecords {
+export function readLocalReviews(path: string, read: TextReader = (p) => readFileSync(p, "utf8")): LocalReviewRecords {
   try {
     return parseRecords(read(path));
   } catch {
@@ -69,14 +61,11 @@ function parseRecords(text: string): LocalReviewRecords {
 function isRecord(value: unknown): value is LocalReviewRecord {
   if (value === null || typeof value !== "object") return false;
   const { head, base, verdict } = value as Record<string, unknown>;
-  return typeof head === "string" && head !== "" && typeof base === "string" && VERDICTS.includes(verdict);
+  return typeof head === "string" && head !== "" && typeof base === "string" && VERDICTS.has(verdict);
 }
 
 /** A `## Local review` heading in a pull request body, where a worker says why a finding still raised stands, or that the reviewer could not run. */
 const LOCAL_REVIEW_SECTION = /^#{2,3}\s+Local review\s*$/m;
-
-/** What the check says about one create: the refusal that stops it, or the line it prints. */
-export type LocalReviewVerdict = Readonly<{ refusal: string | null; note: string | null }>;
 
 /**
  * A commit as the command and the check name it: its first 8 characters.
@@ -97,7 +86,7 @@ const REVIEW_HOW = "Run `atomaut ticket:review-local` in this worktree after you
  * @param check.body the pull request body
  * @param check.key the ticket's key
  */
-export function localReviewCheck({ record, head, base, body, key }: { record: LocalReviewRecord | null; head: string | null; base: string; body: string; key: string }): LocalReviewVerdict {
+export function localReviewCheck({ record, head, base, body, key }: LocalReviewCheck): LocalReviewVerdict {
   if (head === null) return { refusal: `pr-open: REFUSED -- this tree's commit could not be read, so ${key}'s local review cannot be checked against it. Nothing was sent to GitHub (A11-440).`, note: null };
   if (record === null) return { refusal: `pr-open: REFUSED -- this machine has the reviewer review a worker's local diff before its pull request opens (\`tickets.localReview\`), and no review of this tree ran for ${key}. `
     + `${REVIEW_HOW}. Nothing was sent to GitHub (A11-440).`, note: null };

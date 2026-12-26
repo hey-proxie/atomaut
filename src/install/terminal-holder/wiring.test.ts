@@ -3,10 +3,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { COMMANDS } from "../../commands.ts";
-import { reloadService, restartService, startService, unitFor, type ServiceDeps } from "../service.ts";
+import { reloadService, restartService, startService, unitFor, type ServiceDependencies } from "../service.ts";
 import { migrateInstall } from "../tool-copy/tool-migrate.ts";
 import { unitEnvironment } from "../service/unit-environment.ts";
 import { currentLink } from "../tool-copy/tool-versions.ts";
+import type { Unit } from "./wiring.types.ts";
 import { fakePortHost, LAUNCHER, oldCopy, SERVER, UID } from "./port-host-fixture.ts";
 
 const HOME = "/home/alice";
@@ -14,8 +15,6 @@ const TOOL = join(HOME, ".atomaut", "tool");
 const HOST = join(HOME, ".atomaut", "host.json");
 const PLUGIN = "/u/herdr-web-ui";
 const ID = "atomaut-terminal.service";
-
-type Unit = Readonly<{ enabled?: string; active?: string; port?: number; isOurs?: boolean }>;
 
 /**
  * A Linux machine with the terminal's unit registered, and an old copy of it on its port.
@@ -33,19 +32,19 @@ function machine(unit: Unit = {}) {
   ]);
   const calls: string[] = [];
   const answers: Record<string, string> = { "is-enabled": enabled, "is-active": active, show: "" };
-  const deps: ServiceDeps = {
+  const dependencies: ServiceDependencies = {
     platform: "linux", env: { PATH: "/usr/bin" }, home: HOME, uid: UID, node: "/opt/node/bin/node", toolRoot: currentLink(TOOL), commands: COMMANDS, user: "alice",
     exists: (path) => files.has(path), read: (path) => files.get(path) ?? null, write: (path, text) => { files.set(path, text); },
-    run: (file, args) => { calls.push([file, ...args].join(" ")); return { status: 0, stdout: `${answers[args[1] ?? ""] ?? ""}\n`, stderr: "" }; },
+    run: (file, arguments_) => { calls.push([file, ...arguments_].join(" ")); return { status: 0, stdout: `${answers[arguments_[1] ?? ""] ?? ""}\n`, stderr: "" }; },
   };
-  const terminal = unitFor("terminal", deps);
+  const terminal = unitFor("terminal", dependencies);
   files.set(terminal.path, terminal.text);
   const environment = { ...unitEnvironment(terminal, () => terminal.text), ...(port === undefined ? {} : { PORT: String(port) }) };
   const copy = oldCopy({ environment: isOurs ? environment : {} });
   const made = fakePortHost({ processes: [[LAUNCHER, copy], [SERVER, { ...copy, ppid: LAUNCHER }]] });
-  const withHost: ServiceDeps = { ...deps, portHost: made.host };
+  const withHost: ServiceDependencies = { ...dependencies, portHost: made.host };
   const warned: string[] = [];
-  const update = () => migrateInstall({ oldRoot: currentLink(TOOL), tool: TOOL, home: HOME, env: {}, services: withHost, hostPath: HOST, binDir: join(HOME, ".local", "bin"), warn: (line) => warned.push(line) });
+  const update = () => migrateInstall({ oldRoot: currentLink(TOOL), tool: TOOL, home: HOME, env: {}, services: withHost, hostPath: HOST, binDir: join(HOME, ".local", "bin"), warn: (line) => { warned.push(line); } });
   const restarts = () => calls.filter((call) => call.endsWith(`restart ${ID}`));
   return { deps: withHost, files, calls, warned, update, restarts, signals: made.signals, ports: made.ports };
 }
@@ -60,13 +59,13 @@ test("HEY-296: an update frees the port and starts an enabled terminal that had 
   assert.deepEqual(lines, [], "nothing is returned, so no service of the tool is restarted for it");
 });
 
-([["stopped by `atomaut stop`", { enabled: "disabled", active: "inactive" }], ["stopped by hand", { active: "inactive" }]] as const).forEach(([what, unit]) => {
+for (const [what, unit] of ([["stopped by `atomaut stop`", { enabled: "disabled", active: "inactive" }], ["stopped by hand", { active: "inactive" }]] as const)) {
   test(`HEY-296: an update leaves a terminal ${what} stopped, and ends nothing that would not be replaced`, () => {
     const made = machine(unit);
     made.update();
     assert.deepEqual([made.signals, made.restarts()], [[], []]);
   });
-});
+}
 
 test("HEY-296: an update neither ends nor restarts over a program that is not the old copy, and says it off the returned lines", () => {
   const made = machine({ isOurs: false });
@@ -82,7 +81,7 @@ test("HEY-296: a start ends the old copy before the unit is restarted", async ()
   assert.equal(made.restarts().length, 1);
 });
 
-([["reload", reloadService], ["restart", restartService]] as const).forEach(([what, act]) => {
+for (const [what, act] of ([["reload", reloadService], ["restart", restartService]] as const)) {
   test(`HEY-296: a ${what} ends it too, and restarts the unit whether or not there was one`, () => {
     const made = machine();
     act("terminal", made.deps);
@@ -90,7 +89,7 @@ test("HEY-296: a start ends the old copy before the unit is restarted", async ()
     act("terminal", made.deps);
     assert.equal(made.restarts().length, 2);
   });
-});
+}
 
 test("HEY-296: the port asked about is the one the unit being started listens on", () => {
   const made = machine({ port: 7400 });
@@ -107,10 +106,10 @@ test("HEY-296: on macOS, and for another service, no port is read", () => {
   assert.deepEqual(made.ports, []);
 });
 
-([["start", (deps: ServiceDeps) => startService("terminal", deps)], ["reload", async (deps: ServiceDeps) => reloadService("terminal", deps)]] as const).forEach(([what, act]) => {
+for (const [what, act] of ([["start", (dependencies: ServiceDependencies) => startService("terminal", dependencies)], ["reload", async (dependencies: ServiceDependencies) => reloadService("terminal", dependencies)]] as const)) {
   test(`HEY-296: a ${what} that the service manager refuses before the restart ends nothing, since nothing would replace the copy`, async () => {
     const made = machine();
     await assert.rejects(act({ ...made.deps, run: () => ({ status: 1, stdout: "", stderr: "Failed to connect to bus" }) }), /daemon-reload failed/);
     assert.deepEqual(made.signals, []);
   });
-});
+}

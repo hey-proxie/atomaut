@@ -14,27 +14,27 @@ function png(width: number, height: number, marked = 0): Buffer {
   return PNG.sync.write(image);
 }
 
-let dir: string;
-beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "baselines-")); });
-afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
-
 const LINUX = { platform: "linux", update: false } as const;
 
 describe("the baseline comparison (ADR 0018)", () => {
+  let directory: string;
+  beforeEach(() => { directory = mkdtempSync(join(tmpdir(), "baselines-")); });
+  afterEach(() => { rmSync(directory, { recursive: true, force: true }); });
+
   it("writes the baseline with UPDATE_CAPTURES on Linux, and then matches it", () => {
-    expect(compareWithBaseline("a.png", png(10, 10), { mode: { platform: "linux", update: true }, dir })).toEqual({ kind: "written" });
-    expect(readFileSync(join(dir, "a.png"))).toEqual(png(10, 10));
-    expect(compareWithBaseline("a.png", png(10, 10), { mode: LINUX, dir })).toEqual({ kind: "matched", share: 0 });
+    expect(compareWithBaseline("a.png", png(10, 10), { mode: { platform: "linux", update: true }, directory })).toEqual({ kind: "written" });
+    expect(readFileSync(join(directory, "a.png"))).toEqual(png(10, 10));
+    expect(compareWithBaseline("a.png", png(10, 10), { mode: LINUX, directory })).toEqual({ kind: "matched", share: 0 });
   });
 
   it("fails a capture that differs beyond the threshold, naming the share", () => {
-    compareWithBaseline("a.png", png(10, 10), { mode: { platform: "linux", update: true }, dir });
-    expect(() => compareWithBaseline("a.png", png(10, 10, 5), { mode: LINUX, dir })).toThrow("a.png differs from its baseline in 5.00% of its pixels, over the 0.5% allowed");
+    compareWithBaseline("a.png", png(10, 10), { mode: { platform: "linux", update: true }, directory });
+    expect(() => compareWithBaseline("a.png", png(10, 10, 5), { mode: LINUX, directory })).toThrow("a.png differs from its baseline in 5.00% of its pixels, over the 0.5% allowed");
   });
 
   it("passes a capture within the threshold", () => {
-    compareWithBaseline("a.png", png(100, 100), { mode: { platform: "linux", update: true }, dir });
-    const outcome = compareWithBaseline("a.png", png(100, 100, 20), { mode: LINUX, dir });
+    compareWithBaseline("a.png", png(100, 100), { mode: { platform: "linux", update: true }, directory });
+    const outcome = compareWithBaseline("a.png", png(100, 100, 20), { mode: LINUX, directory });
     expect(outcome).toEqual({ kind: "matched", share: 0.002 });
     expect(0.002).toBeLessThan(DIFFERENCE_THRESHOLD);
   });
@@ -44,12 +44,12 @@ describe("the baseline comparison (ADR 0018)", () => {
   });
 
   it("fails a capture with no baseline, naming the command that makes it", () => {
-    expect(() => compareWithBaseline("none.png", png(4, 4), { mode: LINUX, dir })).toThrow("run the page checks with UPDATE_CAPTURES=1 on Linux");
+    expect(() => compareWithBaseline("none.png", png(4, 4), { mode: LINUX, directory })).toThrow("run the page checks with UPDATE_CAPTURES=1 on Linux");
   });
 
   it("is skipped on macOS with a printed note, and writes nothing there even when asked", () => {
-    const outcome = compareWithBaseline("a.png", png(10, 10), { mode: { platform: "darwin", update: true }, dir });
+    const outcome = compareWithBaseline("a.png", png(10, 10), { mode: { platform: "darwin", update: true }, directory });
     expect(outcome).toEqual({ kind: "skipped", note: "a.png: the pixel comparison is skipped on darwin; baselines are made and compared on Linux only (ADR 0018)" });
-    expect(() => readFileSync(join(dir, "a.png"))).toThrow();
+    expect(() => readFileSync(join(directory, "a.png"))).toThrow();
   });
 });

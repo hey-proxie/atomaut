@@ -1,13 +1,15 @@
 // @ts-check
 /**
- * The registry reads `package.json` and never imports this file. EVERY CALL TO api.telegram.org IS MADE IN THIS FOLDER AND NOWHERE ELSE. IT IMPORTS CORE'S TYPES ONLY (ADR 0001): the secret by reference, the fetch that cannot leak it and the chairman's ids arrive in `deps.messaging`, so core's tests and the contract suite run it against a fake Telegram.
+ * The registry reads `package.json` and never imports this file. EVERY CALL TO api.telegram.org IS MADE IN THIS FOLDER AND NOWHERE ELSE. IT IMPORTS CORE'S TYPES ONLY (ADR 0001): the secret by reference, the fetch that cannot leak it and the chairman's ids arrive in `dependencies.messaging`, so core's tests and the contract suite run it against a fake Telegram.
  */
-import type { MessagingPair, MessagingProvider } from "../../src/plugins/contracts/messaging.ts";
-import type { PluginCheck, PluginDeps, PluginSettings } from "../../src/plugins/manifest.ts";
+import type { MessagingProvider } from "../../src/plugins/contracts/messaging.ts";
+import type { PluginDependencies } from "../../src/plugins/manifest.ts";
 import { telegramChecks } from "./checks.ts";
 import { runPairing } from "./pair.ts";
 import { createTelegramPollingProvider } from "./poll.ts";
 import { createTelegramProvider } from "./send.ts";
+import type { MessagingPair } from "../../src/plugins/contracts/messaging.types.ts";
+import type { PluginSettings, PluginCheck } from "../../src/plugins/manifest.types.ts";
 
 const fileOf = (setting: unknown, name: string): string => {
   if (typeof setting !== "string" || setting === "") throw new TypeError(`telegram: messaging.${name} names no file`);
@@ -19,23 +21,23 @@ const fileOf = (setting: unknown, name: string): string => {
  * HERE, at the moment of building, so a file that has gone wrong since the last check is refused on the run that needed it. With `conversation: true` in the settings (the caller says
  * so, since it is not a setting of the key) it is the polling variant, which also listens. REFUSES a file that is not 0600 and the running user's, naming the path and never its content.
  * @param settings the project's `messaging` block for this plugin, its paths already resolved
- * @param deps what core gives the plugin, its `messaging` pieces and fetch among them
+ * @param dependencies what core gives the plugin, its `messaging` pieces and fetch among them
  */
-export function create(settings: PluginSettings, deps: PluginDeps): MessagingProvider {
-  const { readSecretFile, readChairman, readAnnouncementsChatId, redactingFetch, sleep } = deps.messaging;
+export function create(settings: PluginSettings, dependencies: PluginDependencies): MessagingProvider {
+  const { readSecretFile, readChairman, readAnnouncementsChatId, redactingFetch, sleep } = dependencies.messaging;
   const token = readSecretFile(fileOf(settings.tokenFile, "tokenFile"));
   const { chatId } = readChairman(fileOf(settings.chairmanFile, "chairmanFile"));
   const announcementsChatId = readAnnouncementsChatId(typeof settings.announcementsFile === "string" ? settings.announcementsFile : null);
-  const options = { token, chatId, announcementsChatId, fetch: deps.fetch, log: deps.log, ...(sleep === undefined ? {} : { sleep }), redactingFetch };
+  const options = { token, chatId, announcementsChatId, fetch: dependencies.fetch, log: dependencies.log, ...(sleep === undefined ? {} : { sleep }), redactingFetch };
   return settings.conversation === true ? createTelegramPollingProvider(options) : createTelegramProvider(options);
 }
 
 /**
  * The rows doctor shows for the plugin: the token file is readable by no one else, and the chairman has paired.
  * @param settings the project's `messaging` block for this plugin
- * @param deps what core gives the plugin
+ * @param dependencies what core gives the plugin
  */
-export const doctorChecks = (settings: PluginSettings, deps: PluginDeps): readonly PluginCheck[] => telegramChecks(settings, deps);
+export const doctorChecks = (settings: PluginSettings, dependencies: PluginDependencies): readonly PluginCheck[] => telegramChecks(settings, dependencies);
 
 /**
  * The bot's token is the person's to put in a file, and pairing stays `atomaut messaging:pair`, so there are no onboard steps.
@@ -48,10 +50,10 @@ export const onboardSteps = [] as const;
  * @param args.tokenFile the file the bot's token is read from
  * @param args.chairmanFile the file the chairman's chat id is written to
  * @param args.print the printer the one-time code and the result go through
- * @param deps the plugin's dependencies: fetch and the messaging pieces core gives it
+ * @param dependencies the plugin's dependencies: fetch and the messaging pieces core gives it
  */
-export const pair: MessagingPair = async ({ tokenFile, chairmanFile, print }, deps) => {
-  const result = await runPairing({ token: deps.messaging.readSecretFile(tokenFile), chairmanFile, fetch: deps.fetch, print, redactingFetch: deps.messaging.redactingFetch,
-    ...(deps.messaging.sleep === undefined ? {} : { sleep: deps.messaging.sleep }) });
+export const pair: MessagingPair = async ({ tokenFile, chairmanFile, print }, dependencies) => {
+  const result = await runPairing({ token: dependencies.messaging.readSecretFile(tokenFile), chairmanFile, fetch: dependencies.fetch, print, redactingFetch: dependencies.messaging.redactingFetch,
+    ...(dependencies.messaging.sleep === undefined ? {} : { sleep: dependencies.messaging.sleep }) });
   return result.paired ? 0 : 1;
 };

@@ -38,7 +38,8 @@ const closedRef = { items: { "#4000": { state: "closed" as const, labels: [], re
 
 test("`parked` is a wait field that does not clear itself", () => {
   assert.deepEqual(WAIT_FIELDS.find((f) => f.kind === PARKED_LABEL), { kind: "parked", selfClears: false });
-  assert.deepEqual(waitFieldsOf(waitItemOf(row(), "row"), EARLY_CLOCK), [{ kind: "parked", label: "parked" }]);
+  const item = waitItemOf(row(), "row");
+  assert.deepEqual(waitFieldsOf(item, EARLY_CLOCK), [{ kind: "parked", label: "parked" }]);
 });
 
 function assertFreeTextParkNamed(now: number): void {

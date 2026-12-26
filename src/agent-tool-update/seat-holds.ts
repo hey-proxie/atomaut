@@ -2,15 +2,14 @@
  * Which seats a move holds, and how long it waits for the ones let finish: a seat mid-turn that runs a tool to be moved is refused, or waited for when it was named.
  * The seat listing, the clock and the sleep are passed in, so this module does not import the command.
  */
-import { SMOKES, type Tool } from "./host-seams.ts";
-
-/** The seat listing, the clock and the sleep a move waits through. */
-export type SeatDeps = { working: () => string[] | null; now: () => number; sleep: (ms: number) => void };
+import { SMOKES } from "./host-seams.ts";
+import type { Tool } from "./index.types.ts";
+import type { JudgeSeatsOptions, SeatDependencies, SeatStep, SeatWait } from "./seat-holds.types.ts";
 
 /**
  * A MID-TURN SEAT THAT RUNS A TOOL TO BE MOVED HOLDS THE MOVE (#665): unnamed refuses at once, named is waited for (bounded). A seat outside `toMove`'s products is neither
  * named in the refusal nor waited for. Moving the daemon interrupts a reviewer's turn, and a worker's tool is replaced under it.
- * @param deps the seams the seat listing and the clock come from
+ * @param dependencies the seams the seat listing and the clock come from
  * @param toMove the tools the move would change
  * @param wait what the run was told about the seats: its own session, the seats let finish, and the bounds
  * @param wait.session the caller's own session, which is never held on
@@ -19,36 +18,32 @@ export type SeatDeps = { working: () => string[] | null; now: () => number; slee
  * @param wait.pollMs how often the seat listing is read while waiting, in milliseconds
  * @returns the refusal's words when the move must not run, or `null` when every seat it would disturb is idle or was let finish.
  */
-export function awaitIdleSeats(deps: SeatDeps, toMove: readonly Tool[], wait: SeatWait): string | null {
-  const deadline = deps.now() + wait.waitMs;
+export function awaitIdleSeats(dependencies: SeatDependencies, toMove: readonly Tool[], wait: SeatWait): string | null {
+  const deadline = dependencies.now() + wait.waitMs;
   for (;;) {
-    const step = judgeSeats({ deps, toMove, wait, deadline });
+    const step = judgeSeats({ dependencies, toMove, wait, deadline });
     if (step.done) return step.refusal;
   }
 }
 
-/** The bounds and the seats a move waits for: the run's own session, the seats let finish, and how long and how often to wait. */
-type SeatWait = { session: string | null, letFinish: string[], waitMs: number, pollMs: number };
-/** One reading of the seats: `done` with the refusal (`null` when the move may run), or `false` when a named seat is still mid-turn. */
-type SeatStep = { done: true, refusal: string | null } | { done: false };
 
 /**
  * One reading of the seat listing for {@link awaitIdleSeats}. When a named seat is still mid-turn, it waits the poll interval before it returns.
  * @param options the seams, the tools to move, the bounds and the deadline
- * @param options.deps the seams the seat listing and the clock come from
+ * @param options.dependencies the seams the seat listing and the clock come from
  * @param options.toMove the tools the move would change
  * @param options.wait the seats and the bounds the run was given
  * @param options.deadline the time after which a named seat is no longer waited for
  */
-function judgeSeats({ deps, toMove, wait, deadline }: { deps: SeatDeps; toMove: readonly Tool[]; wait: SeatWait; deadline: number }): SeatStep {
-  const seen = deps.working();
+function judgeSeats({ dependencies, toMove, wait, deadline }: JudgeSeatsOptions): SeatStep {
+  const seen = dependencies.working();
   if (seen === null) return { done: true, refusal: "NOT READ: herdr's seat listing, so whether a reviewer or worker is mid-turn is unknown and nothing was moved." };
   const mid = seen.filter((name) => name !== wait.session && toolsHeldBy(name, toMove).length > 0);
   const unnamed = mid.filter((name) => !wait.letFinish.includes(name));
   if (unnamed.length > 0) return { done: true, refusal: refusalUnnamed(unnamed, toMove) };
   if (mid.length === 0) return { done: true, refusal: null };
-  if (deps.now() >= deadline) return { done: true, refusal: refusalStill(mid, wait.waitMs) };
-  deps.sleep(wait.pollMs);
+  if (dependencies.now() >= deadline) return { done: true, refusal: refusalStill(mid, wait.waitMs) };
+  dependencies.sleep(wait.pollMs);
   return { done: false };
 }
 
@@ -103,6 +98,6 @@ export function productOfSeat(label: string): "codex" | "claude" | null {
 export function toolsHeldBy(label: string, toMove: readonly Tool[]): Tool[] {
   const product = productOfSeat(label);
   if (product === null) return [...toMove];
-  const run = SMOKES.filter((s) => s.product === product).flatMap((s) => s.tools);
-  return toMove.filter((t) => run.includes(t));
+  const run = new Set(SMOKES.filter((s) => s.product === product).flatMap((s) => s.tools));
+  return toMove.filter((t) => run.has(t));
 }

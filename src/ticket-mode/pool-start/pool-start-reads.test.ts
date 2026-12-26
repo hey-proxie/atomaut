@@ -3,7 +3,7 @@
 import { test as nodeTest } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { createPool, type QueueStore } from "../pool/pool.ts";
@@ -14,7 +14,9 @@ import { pauseQueue, resumeQueue } from "../queue/queue-transitions.ts";
 import { BLOCKERS_MAX_AGE_MS, READ_RETRY_MS } from "../queue/start-reads.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
-import type { Blocker, TicketSource } from "../ticket-source/source.ts";
+import type { TicketSource } from "../ticket-source/source.ts";
+import type { AwaitedWork, StderrRestore } from "./index.types.ts";
+import type { BlockerRead, WorldOptions } from "./pool-start-reads.types.ts";
 import { programStandIns } from "../pool/program-stand-ins.test.support.ts";
 
 const START = Date.UTC(2026, 9, 27, 22, 5);
@@ -28,7 +30,7 @@ const made: ReturnType<typeof createPool>[] = [];
  * @param name the test's title
  * @param run the case's body
  */
-function test(name: string, run: () => Promise<void>): void {
+function test(name: string, run: AwaitedWork): void {
   nodeTest(name, async () => {
     try {
       await run();
@@ -49,9 +51,9 @@ const HANGS = new Promise<never>(() => {});
  * @param given.plan whether a ticket's plan is downloaded before it starts
  * @param given.download downloads a ticket's plan, when the case gives one
  */
-function world(keys: readonly string[], read: (asked: readonly string[]) => Promise<Map<string, Blocker[]>>, { max = 5, known = [], plan = false, download }: { max?: number; known?: readonly string[]; plan?: boolean; download?: TicketSource["download"] } = {}) {
-  const root = tmpDir("ticket-start-reads-");
-  const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/repos/nbl-ui-netbox" }, stateDir: join(root, "state"), tickets: plan ? { plan: "-plan-[^/]*\\.md$" } : {} });
+function world(keys: readonly string[], read: BlockerRead, { max = 5, known = [], plan = false, download }: WorldOptions = {}) {
+  const root = temporaryDirectory("ticket-start-reads-");
+  const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/repos/nbl-ui-netbox" }, stateDir: join(root, "state"), tickets: plan ? { plan: String.raw`-plan-[^/]*\.md$` } : {} });
   const tracker = createFakeTracker(keys.map((key) => fakeTicket(key)));
   const asked: (readonly string[])[] = [];
   const source: TicketSource = { ...tracker, ...(download === undefined ? {} : { download }), blockers: async (wanted) => { asked.push([...wanted]); return read(wanted); } };
@@ -63,19 +65,19 @@ function world(keys: readonly string[], read: (asked: readonly string[]) => Prom
   const pool = createPool(store, { settings, source, ...programStandIns(), hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr: herdr.run, hostFile: "/work/.agent-org/host.json", now: () => clock.now, load: () => ({ load: 1, cores: 14 }),
     transcriptsRoot: join(root, "transcripts"), wait: async () => {}, pluginRecord: join(root, "no-plugin-record.json"), codeHost: createFakeCodeHost(), readMs: 30, restartReads: { bootId: () => "boot-1", herdrStart: () => "1" } });
   made.push(pool);
-  const entry = (key: string) => queue.entries.find((e) => e.ticket.key === key)!;
-  const started = () => queue.entries.filter((e) => e.phase !== "queued").map((e) => e.ticket.key);
+  const entry = (key: string) => queue.entries.find((each) => each.ticket.key === key)!;
+  const started = () => queue.entries.filter((each) => each.phase !== "queued").map((each) => each.ticket.key);
   return { pool, entry, started, store, clock, asked, settings, setQueue: (next: Queue) => { queue = next; } };
 }
 
 /** Run `act` with the board's log captured, and return the lines it wrote. */
-async function logged(act: () => Promise<void>): Promise<string> {
+async function logged(act: AwaitedWork): Promise<string> {
   const written: string[] = [];
   await runWhileRecording(written, act);
   return written.join("");
 }
 
-async function runWhileRecording(written: string[], act: () => Promise<void>): Promise<void> {
+async function runWhileRecording(written: string[], act: AwaitedWork): Promise<void> {
   const restore = recordStderr(written);
   try {
     await act();
@@ -84,9 +86,9 @@ async function runWhileRecording(written: string[], act: () => Promise<void>): P
   }
 }
 
-function recordStderr(written: string[]): () => void {
+function recordStderr(written: string[]): StderrRestore {
   const write = process.stderr.write;
-  process.stderr.write = ((chunk: string) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  process.stderr.write = ((chunk: string) => { written.push(chunk); return true; }) as typeof process.stderr.write;
   return () => { process.stderr.write = write; };
 }
 
@@ -126,11 +128,11 @@ test("a failed read holds the tickets it was for and no other, and they take no 
 });
 
 test("a ticket whose read failed is asked again at its retry time and starts when the tracker answers", async () => {
-  let down = true;
-  const run = world(["NBF-1"], async (keys) => { if (down) throw new Error("Linear answered 503"); return new Map(keys.map((key) => [key, []])); });
+  let isDown = true;
+  const run = world(["NBF-1"], async (keys) => { if (isDown) throw new Error("Linear answered 503"); return new Map(keys.map((key) => [key, []])); });
   await logged(async () => { await run.pool.tick(); await run.pool.startReadsSettled(); });
   assert.equal(run.entry("NBF-1").phase, "queued");
-  down = false;
+  isDown = false;
   await logged(async () => { await run.pool.tick(); await run.pool.startReadsSettled(); });
   assert.equal(run.asked.length, 1, "not asked again before the time it named");
   run.clock.now += READ_RETRY_MS;
@@ -143,7 +145,7 @@ test("a ticket whose read failed is asked again at its retry time and starts whe
 test("blockers older than the limit are read again before the start; if that read fails the ticket is held and the others are not", async () => {
   const run = world(["NBF-1", "NBF-2"], async () => { throw new Error("Linear answered 503"); }, { known: ["NBF-1", "NBF-2"] });
   run.clock.now = START + BLOCKERS_MAX_AGE_MS;
-  run.setQueue({ ...run.store.get(), entries: run.store.get().entries.map((e) => (e.ticket.key === "NBF-2" ? { ...e, blockersReadAt: START - 1_000 } : e)) });
+  run.setQueue({ ...run.store.get(), entries: run.store.get().entries.map((each) => (each.ticket.key === "NBF-2" ? { ...each, blockersReadAt: START - 1_000 } : each)) });
   await logged(async () => { await run.pool.tick(); await run.pool.startReadsSettled(); });
   assert.deepEqual(run.started(), ["NBF-1"], "NBF-1's blockers are inside the limit: it starts on what is known, with no read");
   assert.deepEqual(run.asked, [["NBF-2"]], "NBF-2's are older than the limit: they are read again");

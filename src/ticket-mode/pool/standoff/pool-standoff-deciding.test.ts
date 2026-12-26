@@ -6,6 +6,7 @@ import { runStatus } from "../../board-view/pull-status-and-notes.ts";
 import { reasonOf } from "../../board-view/run-reason.ts";
 import type { ViewEntry } from "../../board-view/view-types-and-filters.ts";
 import { contestedRun } from "./pool-contested-fixture.ts";
+import type { ArrangeRun } from "./pool-standoff-deciding.types.ts";
 import { herdrName } from "../pool-herdr.ts";
 import { clock, HEAD, MINUTE, PLANNER, settled, trackerWith } from "./pool-standoff-fixture.ts";
 import { logOf } from "../../queue/run-log.ts";
@@ -25,7 +26,10 @@ const contested = (text: string, over: Parameters<typeof contestedRun>[1] = {}) 
   contestedRun(text, { tickets: { plan: PLANNER.plan }, descriptions: { "NBF-1": TICKET }, plan: OLD_PLAN, files: DIFF, ...over });
 
 /** The ticket's description as the fake `tracker` holds it now. */
-const descriptionOf = async (tracker: ReturnType<typeof trackerWith>): Promise<string> => (await tracker.read("NBF-1"))?.description ?? "";
+const descriptionOf = async (tracker: ReturnType<typeof trackerWith>): Promise<string> => {
+  const ticket = await tracker.read("NBF-1");
+  return ticket?.description ?? "";
+};
 
 test("A11-553: a dispute with checkable evidence is decided and recorded: the contested block opens a stand-off for the deciding agent, not Needs you, and its amendment is written into the ticket's Decisions", async () => {
   const tracker = trackerWith(TICKET);
@@ -88,7 +92,7 @@ test("A11-553: a reviewer citing paths outside the diff is overridden with a rec
 });
 
 /** An override of a review the board must refuse, in a run set up with `options` and then changed by `arrange`: the decision is recorded as upheld, with the guard's words, and the worker's round follows. Answers the reason recorded. */
-async function refusedOverride(options: Parameters<typeof contestedRun>[1], arrange: (run: Awaited<ReturnType<typeof contestedRun>>) => void = () => undefined) {
+async function refusedOverride(options: Parameters<typeof contestedRun>[1], arrange: ArrangeRun = () => undefined) {
   const tracker = trackerWith(TICKET);
   const run = await contested("The review is wrong: that is not a leak.", { tracker, ...options });
   arrange(run);
@@ -180,9 +184,9 @@ test("A11-553: a reply that cannot be read, and a block nobody replied to, leave
 test("A11-553: a decision the tracker would not take is kept on the run and written again on the next watch; an override waits for it", async () => {
   const tracker = trackerWith(TICKET);
   const update = tracker.updateTicketText!.bind(tracker);
-  let refuse = true;
+  let isRefuse = true;
   tracker.updateTicketText = async (key, text) => {
-    if (refuse) throw new Error("the tracker is down");
+    if (isRefuse) throw new Error("the tracker is down");
     return update(key, text);
   };
   const run = await contested("Those files are not in this pull request.", { tracker, block: DEFECT });
@@ -192,11 +196,12 @@ test("A11-553: a decision the tracker would not take is kept on the run and writ
   await run.end("overridden", "The review cites README.md; the diff lists src/pages/draw.ts only.");
   assert.equal(entry().standoff?.planner?.decision, "overridden");
   assert.equal(entry().standoff?.recorded, false, "the decision stands on the run, unwritten");
-  assert.ok(!(await descriptionOf(tracker)).includes("the deciding agent"));
+  const description = await descriptionOf(tracker);
+  assert.ok(!description.includes("the deciding agent"));
   clock.ms += MINUTE;
   await pool.reviewNewHeads();
   assert.equal(reviewer.started.length, started, "the reviewer is bound only by what the ticket says, so no re-review starts yet");
-  refuse = false;
+  isRefuse = false;
   await pool.watchFeedback();
   assert.equal(entry().standoff?.recorded, undefined, "written on the next watch");
   assert.match(await descriptionOf(tracker), /the deciding agent overrode the review's block/);
@@ -209,11 +214,11 @@ test("HEY-207: a Decision that could not be confirmed and is written again leave
   const tracker = trackerWith(TICKET);
   const read = tracker.read.bind(tracker);
   const update = tracker.updateTicketText!.bind(tracker);
-  let written = false;
-  let unreadable = true;
-  tracker.updateTicketText = async (key, text) => { await update(key, text); written = true; };
+  let isWritten = false;
+  let isUnreadable = true;
+  tracker.updateTicketText = async (key, text) => { await update(key, text); isWritten = true; };
   tracker.read = async (key) => {
-    if (written && unreadable) throw new Error("the read timed out");
+    if (isWritten && isUnreadable) throw new Error("the read timed out");
     return read(key);
   };
   const run = await contested("Those files are not in this pull request.", { tracker, block: DEFECT });
@@ -222,7 +227,7 @@ test("HEY-207: a Decision that could not be confirmed and is written again leave
   run.fixture.store.set({ ...run.fixture.store.get(), entries: [{ ...entry(), briefedAgainst: ticketReadOf({ description: TICKET }, 0) }] });
   await run.end("overridden", "The review cites README.md; the diff lists src/pages/draw.ts only.");
   assert.equal(entry().standoff?.recorded, false, "written, but not confirmed");
-  unreadable = false;
+  isUnreadable = false;
   await pool.watchFeedback();
   assert.equal(entry().standoff?.recorded, undefined);
   assert.match(entry().briefedAgainst?.description ?? "", /the deciding agent overrode the review's block/);

@@ -1,0 +1,100 @@
+import type { HostSample, Sample } from "../host-pressure/sample.types.ts";
+import type { Pressure, PressureState } from "../host-pressure/state.types.ts";
+
+/** What `budget` was asked by its arguments: the flags, the words that are none, and the command after `--`. */
+export type BudgetRequest = Readonly<{ name?: string; jobs?: number; minJobs?: number; memoryBytes?: number; running?: number; wait: boolean; single: boolean; elastic: boolean; json: boolean; words: readonly string[]; command: readonly string[] }>;
+
+/** How a share is come by: the jobserver, which rejects when it does not answer, this machine's own estimate, where its notes go, the host's journal (nowhere when absent), and how it waits (a timer when absent). */
+export type ShareSeams = Readonly<{ connect: () => Promise<JobserverClient>; local: () => Promise<Budget>; err: (line: string) => void; journal?: (line: string) => void; pause?: (ms: number) => Promise<unknown> }>;
+
+/** A share of the host: its figures, the lease it is held by, and how to give it back by closing. */
+export type Share = Readonly<{ lease: string; jobs: number; memoryBytes: number; perJobBytes?: number; coreCut?: true; close: () => void }>;
+
+/** What the command reads and does on the machine: its share seams, its unit control and its own process figures. */
+export type CommandDependencies = ShareSeams & UnitControl & Readonly<{
+  env: NodeJS.ProcessEnv;
+  out: (line: string) => void;
+  /** Whether a command can be started in a scope of its own, with these `systemd-run` property arguments. */
+  canScope: (properties: readonly string[]) => Promise<boolean>;
+  /** The path of this process's own cgroup, or null when it cannot be read. */
+  cgroup: () => string | null;
+  /** Run `argv` with `env`, and answer how it ended. */
+  run: (argv: readonly string[], environment: NodeJS.ProcessEnv) => Promise<number>;
+  pid: number;
+  now: () => number;
+}>;
+
+/** What `budget run --elastic` tells its command of its lease, in `SHARE_ENV`. */
+export type ShareTold = Omit<ShareAsk, "running" | "jobs">;
+
+/** `state` is null on a host that cannot be read. `short` says the host is under its memory floor. */
+export type Budget = Readonly<{ jobs: number; memoryBytes: number; state: Pressure | null; reason: string; short?: true }>;
+
+/** What a budget is worked out from: the host, its state, the leases and how many runs are live. */
+export type Look = Readonly<{ sample: Sample; state: PressureState | null; ledger: Ledger; runs: number }>;
+
+/** Who asks: its run, null for a person's shell, and its process. `single` is one process that asks for a total of memory. */
+export type Asker = Readonly<{ unit: string | null; pid: number; single?: true }>;
+
+/** What is kept back from every lease for short work. */
+export type Reserve = Readonly<{ tokens: number; memoryBytes: number }>;
+
+/** A look at a host that can be read. */
+export type ReadLook = Look & Readonly<{ sample: HostSample }>;
+
+/** What is asked for. `coreCut` says its jobs were cut to the free cores (HEY-306). */
+export type Wanted = Readonly<{ jobs: number; memoryBytes: number; coreCut?: true }>;
+
+/** The answer to a release: whether it was done, and the reason when it was not. */
+export type Released = Readonly<{ ok: boolean; reason?: string }>;
+
+/** A budget, with the leases that hold too little (HEY-291) and the asks that wait (HEY-306) when there are any. */
+export type BudgetAnswer = Budget & Readonly<{ small?: readonly SmallLease[]; waiting?: readonly WaitingAsk[] }>;
+
+/** A connection to the jobserver. Each call rejects with {@link JobserverUnreachable} when it gets no answer. */
+export type JobserverClient = Readonly<{
+  budget: (pid: number) => Promise<BudgetAnswer>;
+  share: (ask: ShareAsk) => Promise<ShareAnswer>;
+  acquire: (ask: Ask, onWaiting: (reason: string) => void) => Promise<Answer>;
+  release: (lease: string) => Promise<Released>;
+  hold: (ask: HoldAsk) => Promise<Released>;
+  /** Resolves when the connection has closed, from either end. */
+  closed: Promise<void>;
+  close: () => void;
+}>;
+
+/** What is asked of the desk: by which process, for what name, and how much. What is left out is worked out as the lease is given. `single` is one process that asks for a total of memory (HEY-249): it holds one token, and its total is never cut. `minJobs` is the fewest of its `jobs` it may start with (HEY-306). */
+export type Ask = Readonly<{ pid: number; name: string; jobs?: number; minJobs?: number; memoryBytes?: number; scope?: string; wait?: boolean; detached?: boolean; single?: boolean; elastic?: boolean }>;
+
+/** What the holder of an elastic lease asks (HEY-291): what it was given when it started, which a restarted board makes its lease from; the items still `running`; and the most it can use from now on (`jobs`). */
+export type ShareAsk = Readonly<{ pid: number; name: string; scope?: string; at: number; startedJobs: number; most?: number; perJobBytes: number; running: number; jobs?: number }>;
+
+/** What the holder of a share that no connection holds tells the board (HEY-339): what it really has, since when (`at`), and, for one that started on a local estimate, why (`estimated`). */
+export type HoldAsk = Readonly<{ pid: number; name: string; scope?: string; jobs: number; memoryBytes: number; at: number; asked?: number; single?: boolean; elastic?: Elastic; baselineBytes?: number; estimated?: string }>;
+
+export type HoldAnswer = Readonly<{ ok: true; lease: Lease }> | Readonly<{ ok: false; reason: string }>;
+
+export type ShareAnswer = Readonly<{ ok: true; jobs: number; memoryBytes: number; reason: string }> | Readonly<{ ok: false; reason: string }>;
+
+/** A lease, or why there is none. `waiting` is said once, and the lease follows when it fits. */
+export type Answer = Readonly<{ ok: true; lease: Lease }> | Readonly<{ ok: false; reason: string; waiting?: true }>;
+
+/** What reads and changes a unit on the machine: `systemctl --user` with `args`, answering its stdout and rejecting with what it said, and a wait. */
+export type UnitControl = Readonly<{ systemctl: (commandArguments: readonly string[]) => Promise<string>; pause?: (ms: number) => Promise<unknown> }>;
+
+export type Message = Record<string, unknown>;
+
+/** A lease that holds far less than the host could give, with how long it has been held. */
+export type SmallLease = Readonly<{ id: string; name: string; unit: string | null; service?: string; jobs: number; heldMinutes: number; couldHold: number }>;
+
+export type Lease = Readonly<{ id: string; unit: string | null; name: string; jobs: number; memoryBytes: number; pid: number; at: number; scope?: string; service?: string; baselineBytes: number; detached?: true; asked?: number; single?: true; elastic?: Elastic; mostJobs?: number; coreCut?: true; passed?: true; recalled?: true }>;
+
+/** What a lease whose holder asks again for its share (HEY-291, `elastic.ts`) started with, what each of its jobs takes, and the most it can use from now on. */
+export type Elastic = Readonly<{ startedJobs: number; perJobBytes: number; most?: number }>;
+
+export type Ledger = readonly Lease[];
+
+/** The whole `sentence` for a queued ask and, when it cannot start while the runs now live are live, the clause that says so (`stuck`). */
+export type QueueWords = Readonly<{ sentence: string; stuck: string | null }>;
+
+export type WaitingAsk = Readonly<{ name: string; unit: string | null; service?: string; jobs?: number; least?: number; memoryBytes?: number; since: number; waitedMs: number; reason: string; freeJobs?: number; reserved?: true; cannotStart?: string }>;

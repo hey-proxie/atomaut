@@ -14,7 +14,7 @@ import { parseShadowRecord } from "../readings/shadow-reads.ts";
  * @param modulePath the candidate's module path
  */
 export async function runAsCandidateChild(modulePath: string) {
-  const args = parseShadowRecord(readFileSync(0, "utf8"));
+  const arguments_ = parseShadowRecord(readFileSync(0, "utf8"));
   const { decide } = await import(pathToFileURL(resolve(modulePath)).href);
-  process.stdout.write(JSON.stringify(decide(args)));
+  process.stdout.write(JSON.stringify(decide(arguments_)));
 }

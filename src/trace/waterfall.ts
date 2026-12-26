@@ -8,13 +8,14 @@ import { contextOf } from "./waterfall/pulls.ts";
 import { repeatsOf } from "./waterfall/repeats.ts";
 import { classify, normalize, turnSpan } from "./waterfall/spans.ts";
 import { waitSources } from "./waterfall/wait-sources.ts";
-import { type Built, type Context, type Phase, type Repeat, type Resolved, type Run, type Span, type Spend, type Wait, type WaitSource, type Waterfall } from "./waterfall/waterfall-types.ts";
+import type { Built, Phase, Run, Spend, Wait, Waterfall } from "./waterfall/index.types.ts";
 import type { TraceEvent } from "./store.ts";
+import type { PhaseOfOptions, PhasesInput, SpendWithSessions, WaterfallInput } from "./waterfall.types.ts";
 export { BETWEEN, PHASES } from "./waterfall/phase-names.ts";
 export { duration } from "./waterfall/time-text.ts";
 export { lengthOf } from "./waterfall/spans.ts";
 export { renderWaterfall } from "./waterfall/waterfall-text.ts";
-export type { Cut, Phase, Repeat, Spend, Wait } from "./waterfall/waterfall-types.ts";
+export type { Cut, Phase, Repeat, Spend, Wait } from "./waterfall/index.types.ts";
 
 export const DEFINITIONS = [
   "WATERFALL (#3511): the eight phases of a row, from its events. spec: filed -> claimed. claim: claimed -> the claimant's first turn on it. build: that turn -> the pull request opened. verify: opened -> ready_for_review (a pull request opened ready, which has no such event, has a verify of nothing, said so only when `opened.draft` is false; with `draft` null or absent the store does not say whether it began as a draft). review: each push or ready -> the review that follows it (a ready mark on a head already reviewed starts none). CI: each head -> its last check-run completing, once per WAVE of checks (a check-run starting more than a minute after all the earlier ones finished starts a new wave, as the ready mark does; two overlapping runs of one name are two triggers of one wave). A head's time is its commit's date. queue: the first queue entry -> merged (an ejection is a repeat, not an end). merge: merged -> the row closed.",
@@ -32,19 +33,19 @@ export const DEFINITIONS = [
  * Pure: it opens no file and calls no `gh`; `trace.ts` hands it the events and the time of the reading.
  * Phases overlap, so each moment is counted once, in the phase that began last, and the exclusive times add up to the whole, which `aggregate.ts` relies on.
  */
-export function waterfall({ events, now }: { events: TraceEvent[]; now: number; }): Waterfall {
-  const ctx = contextOf(events, now);
-  const built = PHASES.map((phase) => ({ phase, ...BUILDERS[phase](ctx) }));
+export function waterfall({ events, now }: WaterfallInput): Waterfall {
+  const context = contextOf(events, now);
+  const built = PHASES.map((phase) => ({ phase, ...BUILDERS[phase](context) }));
   const runs = built.flatMap((one) => one.runs).map((run) => resolve(run, now));
   const start = runs.length === 0 ? null : Math.min(...runs.map((run) => run.from));
   const end = runs.length === 0 ? null : Math.max(...runs.map((run) => run.end));
-  const held = { working: normalize(ctx.turns.map(turnSpan)), sources: waitSources(ctx, runs.filter((run) => run.phase === "review"), now) };
-  const { phases, between, repeats } = phasesOf({ ctx, built, runs, span: start === null || end === null ? null : [start, end], held });
+  const held = { working: normalize(context.turns.map(turnSpan)), sources: waitSources(context, runs.filter((run) => run.phase === "review"), now) };
+  const { phases, between, repeats } = phasesOf({ ctx: context, built, runs, span: start === null || end === null ? null : [start, end], held });
   const whole = start === null || end === null ? { wallClockMs: 0, workingMs: 0, waits: [], unexplainedMs: 0 } : { wallClockMs: end - start, ...classify([start, end], held) };
-  return { start, end, open: runs.some((run) => run.state === "open"), whole, phases, between, spend: spendOf(ctx.turns), repeats, rows: rowsOf(ctx.events) };
+  return { start, end, open: runs.some((run) => run.state === "open"), whole, phases, between, spend: spendOf(context.turns), repeats, rows: rowsOf(context.events) };
 }
 
-function phasesOf({ ctx, built, runs, span, held }: { ctx: Context; built: (Built & { phase: string; })[]; runs: Resolved[]; span: Span | null; held: { working: Span[]; sources: WaitSource[]; }; }) {
+function phasesOf({ ctx, built, runs, span, held }: PhasesInput) {
   const { exclusive, holes } = span === null ? { exclusive: new Map(), holes: [] } : partition(runs, span);
   const turnPhase = new Map(ctx.turns.map((turn) => [turn, primaryAt(runs, turn.at)?.phase ?? BETWEEN]));
   const turnsIn = (phase: string) => ctx.turns.filter((turn) => turnPhase.get(turn) === phase);
@@ -60,7 +61,7 @@ function rowsOf(events: TraceEvent[]): number[] {
 
 const emptySpend = (): Spend => ({ turns: 0, priced: 0, unpriced: 0, dollars: 0, tokens: 0 });
 
-function spendOf(turns: TraceEvent[]): Spend & { bySession: Record<string, Spend>; } {
+function spendOf(turns: TraceEvent[]): SpendWithSessions {
   let total = emptySpend();
   const bySession: Record<string, Spend> = {};
   for (const turn of turns) {
@@ -78,15 +79,20 @@ function withTurn(spend: Spend, turn: TraceEvent): Spend {
   return { ...counted, unpriced: spend.unpriced + 1 };
 }
 
-function phaseOf(phase: string, built: Built, { runs, exclusive, turns, repeats }: { runs: Run[]; exclusive: number; turns: TraceEvent[]; repeats: Repeat[]; }): Phase {
-  const states = new Set(runs.map((run) => run.state));
-  const state = runs.length === 0 ? (built.why?.startsWith("not held") ? "not held" : "not reached" as "not reached" | "not held")
-    : states.has("open") ? "open" : states.has("cut") ? "cut" : "ended";
+function phaseOf(phase: string, built: Built, { runs, exclusive, turns, repeats }: PhaseOfOptions): Phase {
+  const state = stateOf(runs, built);
   return {
     phase, state, why: runs.length === 0 ? built.why : null, runs, wallClockMs: runs.reduce((sum, run) => sum + run.wallClockMs, 0), exclusiveMs: exclusive,
     workingMs: runs.reduce((sum, run) => sum + run.workingMs, 0), waits: mergeWaits(runs), unexplainedMs: runs.reduce((sum, run) => sum + run.unexplainedMs, 0),
     spend: spendOf(turns), repeats: repeats.filter((repeat) => repeat.phase === phase),
   };
+}
+
+function stateOf(runs: Run[], built: Built): Phase["state"] {
+  if (runs.length === 0) return built.why?.startsWith("not held") ? "not held" : "not reached";
+  const states = new Set(runs.map((run) => run.state));
+  if (states.has("open")) return "open";
+  return states.has("cut") ? "cut" : "ended";
 }
 
 /**
@@ -95,8 +101,9 @@ function phaseOf(phase: string, built: Built, { runs, exclusive, turns, repeats 
  */
 function mergeWaits(runs: Run[]): Wait[] {
   const merged: Map<string, Wait> = new Map();
-  for (const wait of runs.flatMap((run) => run.waits)) addWait(wait, merged);
-  return [...merged.values()].sort((a, b) => b.ms - a.ms);
+  const waits = runs.flatMap((run) => run.waits);
+  for (const wait of waits) addWait(wait, merged);
+  return merged.values().toArray().toSorted((a, b) => b.ms - a.ms);
 }
 
 function addWait(wait: Wait, merged: Map<string, Wait>) {

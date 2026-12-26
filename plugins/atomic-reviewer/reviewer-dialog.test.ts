@@ -1,10 +1,9 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- herdr is a fake that lists a seat and shows a pane, the Codex config is a temporary CODEX_HOME, and nothing is spawned or sent anywhere
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../src/lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../src/lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";
 import { readDialogLines } from "../../src/sessions/pane-dialog-read.ts";
 import { reviewingHelpers } from "../../src/plugins/reviewing-helpers.ts";
@@ -13,7 +12,9 @@ import { loadReviewerGate } from "../../src/ticket-mode/reviewer-port/reviewer-p
 import { codexTrustSeam } from "./codex-trust.ts";
 import { atomicReviewerPort } from "./port.ts";
 import { DIALOG_TEXT_CHARS, MAX_TRUST_ANSWERS, answerDialog, readPaneDialog } from "./reviewer-dialog.ts";
-import type { PluginDeps } from "../../src/plugins/manifest.ts";
+import type { PluginDependencies } from "../../src/plugins/manifest.ts";
+import type { BlockedPortOptions } from "./reviewer-dialog.types.ts";
+import assert from "node:assert/strict";
 
 const PR_URL = `https://github.com/${REPO}/pull/7`;
 const REF = { pr: PR_URL, head: "h1" };
@@ -55,7 +56,7 @@ const UPDATE_TEXT = "Update available! 0.41.0 -> 0.42.0\nUpdate now\nSkip";
  * @param given.pressRefused whether herdr refuses every key press
  * @param given.herdrDown whether herdr fails to list the session
  */
-async function blockedPort(workstation: ReturnType<typeof machine>, { status = "blocked", pane = trustPane(workstation.clones.alpha), pressRefused = false, herdrDown = false }: { status?: string; pane?: string; pressRefused?: boolean; herdrDown?: boolean } = {}) {
+async function blockedPort(workstation: ReturnType<typeof machine>, { status = "blocked", pane = trustPane(workstation.clones.alpha), pressRefused = false, herdrDown = false }: BlockedPortOptions = {}) {
   await loadReviewerGate();
   const sent: string[][] = [];
   const tried: string[][] = [];
@@ -63,27 +64,27 @@ async function blockedPort(workstation: ReturnType<typeof machine>, { status = "
   const logged: string[] = [];
   const state = { status, pane };
   const heads = new Map([["reviewer-7", "h1"]]);
-  const run = (args: string[]): string => {
-    if (herdrDown && args.includes("list")) throw new Error("herdr is not answering");
-    if (args.includes("agent") && args.includes("read")) return readPane(args);
-    if (args.includes("send-keys")) return sendKeys(args);
-    if (args.includes("list")) return JSON.stringify({ result: { workspaces: [{ label: "reviewer-7", workspace_id: "w7", agent_status: state.status }] } });
+  const run = (arguments_: string[]): string => {
+    if (herdrDown && arguments_.includes("list")) throw new Error("herdr is not answering");
+    if (arguments_.includes("agent") && arguments_.includes("read")) return readPane(arguments_);
+    if (arguments_.includes("send-keys")) return sendKeys(arguments_);
+    if (arguments_.includes("list")) return JSON.stringify({ result: { workspaces: [{ label: "reviewer-7", workspace_id: "w7", agent_status: state.status }] } });
     return JSON.stringify({ type: "ok" });
   };
-  function readPane(args: string[]): string {
-    read.push(args);
+  function readPane(arguments_: string[]): string {
+    read.push(arguments_);
     if (state.pane === UNREADABLE) throw new Error("pane_not_found");
     return state.pane;
   }
-  function sendKeys(args: string[]): string {
-    tried.push(args);
+  function sendKeys(arguments_: string[]): string {
+    tried.push(arguments_);
     if (pressRefused) throw new Error("agent_not_found");
-    sent.push(args);
+    sent.push(arguments_);
     return JSON.stringify({ type: "ok" });
   }
-  const deps = { env: workstation.env, clones: workstation.clones, execAsync: async () => ({ status: 1, stdout: "", stderr: "" }), log: (line: string) => logged.push(line) } as unknown as PluginDeps;
-  const helpers = reviewingHelpers({ session: "tickets", run, runAsync: async (args) => run(args), codeHost: () => createFakeCodeHost(), clones: workstation.clones, instance: "work", heads });
-  const port = atomicReviewerPort(helpers, { codexTrust: codexTrustSeam(deps) });
+  const dependencies = { env: workstation.env, clones: workstation.clones, execAsync: async () => ({ status: 1, stdout: "", stderr: "" }), log: (line: string) => { logged.push(line); } } as unknown as PluginDependencies;
+  const helpers = reviewingHelpers({ session: "tickets", run, runAsync: async (arguments_) => run(arguments_), codeHost: () => createFakeCodeHost(), clones: workstation.clones, instance: "work", heads });
+  const port = atomicReviewerPort(helpers, { codexTrust: codexTrustSeam(dependencies) });
   return { port, sent, tried, read, logged, state, heads };
 }
 
@@ -92,11 +93,11 @@ type BlockedPort = Awaited<ReturnType<typeof blockedPort>>;
 
 /** A machine: a CODEX_HOME, two clones the host file names, and a directory it does not. */
 function machine() {
-  const root = tmpDir("reviewer-dialog-");
+  const root = temporaryDirectory("reviewer-dialog-");
   const codexHome = join(root, "codex");
   const clones = { alpha: join(root, "repos", "alpha"), beta: join(root, "repos", "beta") };
   const stranger = join(root, "repos", "stranger");
-  for (const dir of [...Object.values(clones), stranger]) mkdirSync(dir, { recursive: true });
+  for (const directory of [...Object.values(clones), stranger]) mkdirSync(directory, { recursive: true });
   const file = join(codexHome, "config.toml");
   const write = (text: string) => { mkdirSync(codexHome, { recursive: true }); writeFileSync(file, text); };
   return { clones, stranger, file, write, env: { CODEX_HOME: codexHome } };

@@ -12,7 +12,7 @@ import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
 export function recordStepBranches(queue: Queue): Queue {
   const entries = queue.entries.map((entry) => {
     const { blockers } = entry;
-    const moved = entry.phase === "queued" && blockers !== undefined ? onStepBranches(blockers, queue.entries) : blockers;
+    const moved = blockers !== undefined && entry.phase === "queued" ? onStepBranches(blockers, queue.entries) : blockers;
     return moved === blockers ? entry : { ...entry, blockers: moved };
   });
   return entries.some((entry, at) => entry !== queue.entries[at]) ? { ...queue, entries } : queue;

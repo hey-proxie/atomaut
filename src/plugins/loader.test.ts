@@ -4,16 +4,20 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
 import { resolveProviders } from "../ticket-mode/providers/providers.ts";
-import { depsFor, importEnabled, importPlugin, loadEnabled, settingsOfBlock } from "./loader.ts";
+import type { ModuleImporter, Thrower } from "./loader.types.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import { dependenciesFor, importEnabled, importPlugin, loadEnabled, settingsOfBlock } from "./loader.ts";
 import { createCallLedger } from "../ticket-mode/outside-calls/call-outcomes.ts";
 import { createOutsideClient } from "../ticket-mode/outside-calls/outside-client.ts";
-import type { PluginDeps, PluginModule } from "./manifest.ts";
-import { fakePluginDeps } from "./fakes/deps.ts";
+import type { PluginModule } from "./manifest.types.ts";
+import type { PluginDependencies } from "./manifest.types.ts";
+import { fakePluginDependencies } from "./fakes/dependencies.ts";
 import { isFinalRefusal } from "./final-refusal.ts";
-import { buildCatalog, type PackageFiles, pluginNamed } from "./registry.ts";
+import { buildCatalog, pluginNamed } from "./registry.ts";
+import type { PackageFiles } from "./registry.types.ts";
 
 const ROOT = "/checkout";
-const DEPS: PluginDeps = fakePluginDeps();
+const DEPS: PluginDependencies = fakePluginDependencies();
 
 /** A checkout holding bundled plugins by directory name, each of the concern named, every entry present. */
 /** The contract major this atomaut reads of a concern, for a plugin whose test names no version of its own: the code host and the reviewer moved to 3.0 and 2.0 (A11-379). */
@@ -29,9 +33,11 @@ const catalogOf = (concerns: Record<string, string>, contract?: string) => build
 function checkout(concerns: Readonly<Record<string, string>>, contract?: string): PackageFiles {
   const manifests = new Map(Object.entries(concerns).map(([name, concern]) => [`${ROOT}/plugins/${name}/package.json`,
     JSON.stringify({ agentOrg: { concern, contract: contract ?? READ_VERSION[concern] ?? "1.0", description: `A ${concern}.`, entry: "index.ts" } })]));
-  return { directories: (path) => (path === `${ROOT}/plugins` ? Object.keys(concerns).sort() : []), text: (path) => manifests.get(path) ?? null, isFile: (path) => path.endsWith("/index.ts") };
+  return { directories: (path) => (path === `${ROOT}/plugins` ? Object.keys(concerns).toSorted(compareCodeUnits) : []), text: (path) => manifests.get(path) ?? null, isFile: (path) => path.endsWith("/index.ts") };
 }
 const host = (providers: Record<string, unknown>) => ({ tickets: { providers } });
+
+const create = (throwing: Thrower) => async () => moduleOf(throwing);
 
 function moduleOf(create: PluginModule["create"] = () => ({})): PluginModule {
   return { create, doctorChecks: () => [], onboardSteps: [] };
@@ -48,16 +54,19 @@ function recorder(modules: Readonly<Record<string, unknown>>) {
 
 const urlOf = (name: string) => pathToFileURL(`${ROOT}/plugins/${name}/index.ts`).href;
 
+const marked = (final: unknown) => Object.assign(new Error("no key"), { final });
+
+
 test("the loader imports only the bundled plugins a host enables, by file URL, and calls create with the block's settings and deps", async () => {
   const catalog = catalogOf({ "my-tracker": "tracker", "my-publisher": "publisher" });
   const providers = resolveProviders(host({ tracker: { provider: "my-tracker" }, publish: { provider: "none" } }), catalog);
   const created: unknown[] = [];
-  const { urls, importModule } = recorder({ [urlOf("my-tracker")]: moduleOf((settings, deps) => { created.push([settings, deps]); return "the tracker"; }) });
+  const { urls, importModule } = recorder({ [urlOf("my-tracker")]: moduleOf((settings, dependencies) => { created.push([settings, dependencies]); return "the tracker"; }) });
   const result = await loadEnabled(providers, catalog, { deps: DEPS, importModule });
   assert.deepEqual(urls, [urlOf("my-tracker")], "my-publisher is not enabled, so its code is not read");
-  const [[settings, given]] = created as [[unknown, PluginDeps]];
+  const [[settings, given]] = created as [[unknown, PluginDependencies]];
   assert.deepEqual(settings, {});
-  assert.deepEqual({ ...given, outside: undefined }, { ...DEPS, outside: undefined }, "the deps, with the outside client added for the tracker (depsFor)");
+  assert.deepEqual({ ...given, outside: undefined }, { ...DEPS, outside: undefined }, "the deps, with the outside client added for the tracker (dependenciesFor)");
   assert.equal(typeof given.outside, "function");
   assert.deepEqual(result.loaded.map(({ plugin, implementation }) => [plugin.name, implementation]), [["my-tracker", "the tracker"]]);
   assert.deepEqual(result.refusals, []);
@@ -137,12 +146,12 @@ test("A11-160: importing an unsupported contract major is refused by name, and i
 test("A11-436: the tracker and the code host are each given the outside client, whose calls count once each as their service's figure, and every other plugin is given its deps as they are", async () => {
   const ledger = createCallLedger(() => 1_000);
   const client = createOutsideClient({ ledger, sleep: async () => undefined });
-  const deps = fakePluginDeps();
-  assert.equal(depsFor("publisher", deps, client), deps, "a plugin that calls no service the figure counts is given its deps as they are");
-  const codeHost = depsFor("codeHost", deps, client);
+  const dependencies = fakePluginDependencies();
+  assert.equal(dependenciesFor("publisher", dependencies, client), dependencies, "a plugin that calls no service the figure counts is given its deps as they are");
+  const codeHost = dependenciesFor("codeHost", dependencies, client);
   assert.equal(await codeHost.outside!(async () => "answered"), "answered");
   assert.deepEqual(ledger.figures().github, { calls: 1, failures: 0, failuresPer100: 0 }, "the code host's calls are the github figure");
-  const tracker = depsFor("tracker", deps, client);
+  const tracker = dependenciesFor("tracker", dependencies, client);
   let sent = 0;
   const answer = await tracker.outside!(async () => new Response("", { status: (sent += 1) === 1 ? 503 : 200 }), { statusOf: (response) => response.status });
   assert.deepEqual([answer.status, sent], [200, 2], "the 503 was tried again");
@@ -153,9 +162,10 @@ test("A11-436: the tracker and the code host are each given the outside client, 
 test("HEY-180: only a refusal that says a restart cannot mend it is final; a rejected import, a plain throw and a throw marked anything but true are not, and a non-final record has no `final` key", async () => {
   const catalog = catalogOf({ "my-tracker": "tracker" });
   const providers = resolveProviders(host({ tracker: { provider: "my-tracker" } }), catalog);
-  const marked = (final: unknown) => Object.assign(new Error("no key"), { final });
-  const refusalOf = async (importModule: (url: string) => Promise<unknown>) => (await loadEnabled(providers, catalog, { deps: DEPS, importModule })).refusals[0];
-  const create = (throwing: () => never) => async () => moduleOf(throwing);
+  const refusalOf = async (importModule: ModuleImporter) => {
+    const loaded = await loadEnabled(providers, catalog, { deps: DEPS, importModule });
+    return loaded.refusals[0];
+  };
   assert.deepEqual(await refusalOf(async () => { throw new Error("cannot import"); }), { plugin: "my-tracker", concern: "tracker", why: "cannot import" });
   assert.deepEqual(await refusalOf(create(() => { throw new Error("no key"); })), { plugin: "my-tracker", concern: "tracker", why: "no key" });
   assert.deepEqual(await refusalOf(create(() => { throw marked("yes"); })), { plugin: "my-tracker", concern: "tracker", why: "no key" });

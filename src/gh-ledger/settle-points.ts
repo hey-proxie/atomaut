@@ -3,13 +3,15 @@
  * HOW MANY POINTS EACH CALL SPENT: the cost its response carried, the pool's own counter put back on the calls that moved it, else the floor.
  */
 
-import type { LedgerEntry } from "./parse-ledger.ts";
+import type { LedgerEntry } from "./index.types.ts";
+import type { SharePr } from "./settle-points.types.ts";
+import type { PlacePr } from "./settle-points.types.ts";
 
 /**
- * @param e the ledger line of one call
+ * @param entry the ledger line of one call
  * @returns the points a RESPONSE or the pool's counter said this call spent; a share of a movement that covered several calls is not read
  */
-export const readCost = (e: LedgerEntry) => (e.settled === "shared" ? 0 : e.cost ?? 0);
+export const readCost = (entry: LedgerEntry) => (entry.settled === "shared" ? 0 : entry.cost ?? 0);
 
 /**
  * A call's points: the cost the response carried, else ONE for a call known (`graphql`) or inferred (`graphql?`) to spend
@@ -39,17 +41,17 @@ export function points(entry: LedgerEntry) {
  * @returns the same lines in the same order; the argument is not changed
  */
 export function settle(entries: LedgerEntry[]): LedgerEntry[] {
-  const out = entries.map((e) => ({ ...e }));
+  const out = entries.map((entry) => ({ ...entry }));
   for (const indices of unsettledByAccount(out).values()) shareAccount(out, indices);
   return out;
 }
 
 function unsettledByAccount(out: LedgerEntry[]): Map<string, number[]> {
   const byAccount: Map<string, number[]> = new Map();
-  out.forEach((entry, index) => {
-    if (entry.settled !== undefined || !entry.resource.startsWith("graphql")) return;
+  for (const [index, entry] of out.entries()) {
+    if (entry.settled !== undefined || !entry.resource.startsWith("graphql")) continue;
     byAccount.set(entry.account, [...(byAccount.get(entry.account) ?? []), index]);
-  });
+  }
   return byAccount;
 }
 
@@ -60,8 +62,6 @@ function shareAccount(out: LedgerEntry[], indices: number[]): void {
   const claimed = new Set<number>();
   for (const index of indices) shareOne({ out, index, before, pending, claimed });
 }
-
-type SharePr = Readonly<{ out: LedgerEntry[]; index: number; before: Map<number, number>; pending: Map<number, number[]>; claimed: Set<number>; }>;
 
 /**
  * A counter-less line waits in every window's list until the first reading that brackets it claims it, since its own window is not known.
@@ -81,12 +81,10 @@ function shareOne({ out, index, before, pending, claimed }: SharePr): void {
   const gap = (pending.get(entry.reset) ?? []).filter((j) => !claimed.has(j));
   pending.set(entry.reset, []);
   if (last === undefined) return;
-  gap.forEach((j) => claimed.add(j));
+  for (const j of gap) claimed.add(j);
   entry.moved = Math.max(0, entry.used - last);
   placeMovement({ out, index, gap, moved: entry.moved });
 }
-
-type PlacePr = Readonly<{ out: LedgerEntry[]; index: number; gap: number[]; moved: number; }>;
 
 /**
  * The closing reading takes the remainder first, since it is the one call whose own movement is in the figure.
@@ -104,5 +102,5 @@ function placeMovement({ out, index, gap, moved }: PlacePr): void {
   const share = Math.floor(left / unknown.length);
   const extra = left - share * unknown.length;
   const order = [index, ...gap].filter((j) => readings[j].cost === null);
-  order.forEach((entryIndex, rank) => { readings[entryIndex].cost = share + (rank < extra ? 1 : 0); readings[entryIndex].settled = unknown.length === 1 ? "read" : "shared"; });
+  for (const [rank, entryIndex] of order.entries()) { readings[entryIndex].cost = share + (rank < extra ? 1 : 0); readings[entryIndex].settled = unknown.length === 1 ? "read" : "shared"; }
 }

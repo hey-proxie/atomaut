@@ -1,28 +1,31 @@
 /** The targets are measured one after the other, since each measurement moves the focus, and the focus is moved with Tab, as a keyboard moves it, because that is what draws the ring. */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Browser, BrowserContext, Page } from "playwright-core";
+import type { Page } from "playwright-core";
 import { captureName } from "../../../src/ticket-mode/ui-server/capture.ts";
-import { serveInstance, type Asked } from "../instance-routes.ts";
+import { serveInstance } from "../instance-routes.ts";
+import type { Asked } from "../instance-routes.types.ts";
 import { overflowProblem, SCREENS } from "../screenshots.ts";
-import { launchBrowser, startSite, UI_ROOT, type Site } from "../site.ts";
-import { REQUEST, RUNS, writingStand, type Run, type Writing } from "./new-ticket-stand.ts";
+import { launchBrowser, startSite, UI_ROOT } from "../site.ts";
+import { REQUEST, RUNS, writingStand } from "./new-ticket-stand.ts";
+import type { Run, Writing } from "./new-ticket-stand.types.ts";
+import type { SharedSite } from "../site.types.ts";
+import type { Opened, Board } from "./new-ticket.page.types.ts";
+import type { PageInContext } from "../index.types.ts";
+import type { OpenOptions } from "./new-ticket.page.types.ts";
 
-let site: Site;
-let browser: Browser;
+const shared = {} as SharedSite;
 beforeAll(async () => {
-  site = await startSite();
-  browser = await launchBrowser();
+  shared.site = await startSite();
+  shared.browser = await launchBrowser();
 });
 afterAll(async () => {
-  await browser?.close();
-  await site?.stop();
+  await shared.browser?.close();
+  await shared.site?.stop();
 });
 
 const CAPTURES = join(UI_ROOT, "captures", "new-ticket");
 const TICKETS = "/tickets";
-
-type Opened = Readonly<{ page: Page; asked: Asked; context: BrowserContext; view: { runs: Run[] } }>;
 
 const dialog = (page: Page) => page.getByRole("dialog", { name: "New ticket" });
 const request = (page: Page) => dialog(page).getByLabel("What is the ticket for?");
@@ -61,7 +64,7 @@ describe("the dialog, in Chromium", () => {
   });
 
   it("places a ticket manually end to end: the five choices are posted as given and the request is in the strip", async () => {
-    const { page, asked, context } = await open({ post: "accepting" });
+    const { page, asked, context } = await open({ writing: { post: "accepting" } });
     await fillManual(page, { Project: "agent-org", Repository: "a11ign", Goal: "Fleet", Priority: "low", Parent: "A11-24" });
     await write(page).click();
     const strip = page.getByRole("region", { name: "New ticket request" });
@@ -74,7 +77,7 @@ describe("the dialog, in Chromium", () => {
 
   it("is refused: the server's sentence, 'Your request is still here.', and everything entered kept", async () => {
     const sentence = "this machine names no tickets.writer, so it writes no tickets: name one in the host file";
-    const { page, context } = await open({ post: () => ({ status: 400, error: sentence }) });
+    const { page, context } = await open({ writing: { post: () => ({ status: 400, error: sentence }) } });
     await fillManual(page, { Project: "agent-org" });
     await write(page).click();
     const alert = dialog(page).getByRole("alert");
@@ -85,9 +88,6 @@ describe("the dialog, in Chromium", () => {
     await context.close();
   });
 });
-
-/** What a board draws: the page it is on, and what the page does after it has opened to reach the state. */
-type Board = Readonly<{ name: string; file: string; writing?: Writing; hold?: boolean; drive: (page: Page) => Promise<void> }>;
 
 const fillRequest = async (page: Page) => {
   await openDialog(page);
@@ -115,7 +115,7 @@ const BOARDS: readonly Board[] = [
  * @param screen the width and height of the screen
  */
 async function assertFitsThenCapture(board: Board, screen: (typeof SCREENS)[number]): Promise<void> {
-  const { page, context } = await open(board.writing, screen.width, { hold: board.hold });
+  const { page, context } = await open({ writing: board.writing, width: screen.width, hold: board.hold });
   try {
     await driveThenAssertFitsAndCapture(page, board, screen);
   } finally {
@@ -125,7 +125,9 @@ async function assertFitsThenCapture(board: Board, screen: (typeof SCREENS)[numb
 
 async function driveThenAssertFitsAndCapture(page: Page, board: Board, screen: (typeof SCREENS)[number]): Promise<void> {
   await board.drive(page);
-  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
   const { scrollWidth, clientWidth } = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth }));
   expect(overflowProblem({ route: `${board.name}`, width: screen.width, scrollWidth, clientWidth })).toBeNull();
   const box = (await dialog(page).count()) === 0 ? null : await dialog(page).boundingBox();
@@ -139,19 +141,19 @@ async function driveThenAssertFitsAndCapture(page: Page, board: Board, screen: (
 
 /**
  * The Tickets page at `screen`'s width over a machine that writes tickets, with Backlog open as the boards draw it. `hold` leaves a post to /api/writer unanswered.
- * @param writing what the machine answers the writer's calls with
- * @param width the viewport's width in pixels
  * @param options the page's settings, all of them optional
+ * @param options.writing what the machine answers the writer's calls with
+ * @param options.width the viewport's width in pixels
  * @param options.hold whether a post to /api/writer is left unanswered
  */
-async function open(writing: Writing = {}, width = 1440, { hold = false }: { hold?: boolean } = {}): Promise<Opened> {
+async function open({ writing = {}, width = 1440, hold = false }: OpenOptions = {}): Promise<Opened> {
   const stand = writingStand(writing);
-  const context = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 1 });
+  const context = await shared.browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 1 });
   await context.addInitScript(() => localStorage.setItem("ticket-mode.open", '["Backlog"]'));
   const asked = await serveInstance(context, { stand });
   if (hold) await context.route("**/api/writer", (route) => (route.request().method() === "POST" ? undefined : route.fallback()));
   const page = await context.newPage();
-  await page.goto(`${site.origin}${TICKETS}`);
+  await page.goto(`${shared.site.origin}${TICKETS}`);
   await page.locator(".row").first().waitFor();
   return { page, asked, context, view: stand.view };
 }
@@ -162,49 +164,64 @@ describe("the eight boards fit at 1440px and at 390px", () => {
   });
 });
 
+async function onTouch(writing: Writing): Promise<PageInContext> {
+  const stand = writingStand(writing);
+  const context = await shared.browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
+  await context.addInitScript(() => localStorage.setItem("ticket-mode.open", '["Backlog"]'));
+  await serveInstance(context, { stand });
+  const page = await context.newPage();
+  await page.goto(`${shared.site.origin}${TICKETS}`);
+  await page.locator(".row").first().waitFor();
+  return { page, context };
+}
+const noSideScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+
+async function assertNoSideScrollThenCapture(page: Page, file: string): Promise<void> {
+  expect(await noSideScroll(page)).toBe(true);
+  mkdirSync(CAPTURES, { recursive: true });
+  writeFileSync(join(CAPTURES, file), await page.screenshot({ fullPage: true }));
+}
+
+async function assertQueueControlsAreTappable(page: Page): Promise<void> {
+  await openDialog(page);
+  await dialog(page).getByRole("radio", { name: "Queue them" }).tap();
+  const targets = ['[aria-label="After writing"] [role=radio] >> nth=0', '[aria-label="After writing"] [role=radio] >> nth=1', ".nt-queue-pill"];
+  const measuredTargets = await measured(page, targets);
+  for (const target of measuredTargets) expect(target).toEqual({ selector: target.selector, width: true, height: true, ring: true });
+}
+
+async function assertQueueThemIsTappable(page: Page): Promise<void> {
+  await page.getByRole("button", { name: /^Notifications, 1$/ }).tap();
+  const [target] = await measured(page, [".notification-queue-them"]);
+  expect(target).toEqual({ selector: ".notification-queue-them", width: true, height: true, ring: true });
+}
+
+/**
+ * What is measured of each selector's first element on `page`, in order: whether it is 44px or more wide and high, and whether it has a focus ring once Tab reaches it.
+ * @param page the page the elements are on
+ * @param selectors the selectors of the elements
+ */
+async function measured(page: Page, selectors: readonly string[]) {
+  const seen = [];
+  for (const selector of selectors) seen.push(await measuredTarget(page, selector));
+  return seen;
+}
+
+async function measuredTarget(page: Page, selector: string) {
+  const target = page.locator(selector).first();
+  const box = await target.boundingBox();
+  for (let press = 0; press < 40 && !(await target.evaluate((element) => element === document.activeElement)); press += 1) await page.keyboard.press("Tab");
+  const ring = await target.evaluate((element) => {
+    const style = getComputedStyle(element);
+    // eslint-disable-next-line unicorn/prefer-number-coercion -- the width is read as "2px", which Number() takes for NaN, so parseFloat keeps the number
+    return style.outlineStyle !== "none" && Number.parseFloat(style.outlineWidth) > 0;
+  });
+  return { selector, width: Math.round(box?.width ?? 0) >= 44, height: Math.round(box?.height ?? 0) >= 44, ring };
+}
+
 describe("Queue after writing on a touch screen 390px wide", () => {
   const QUEUE_AFTER = { model: "sonnet", effort: "high", plan: true };
   const NOT_QUEUED = { ...RUNS.done, queueAfter: QUEUE_AFTER, afterWriting: { notQueued: "Written, but not queued: could not add them to the queue: fetch failed. They are in the backlog." } } as Run;
-
-  async function onTouch(writing: Writing): Promise<Readonly<{ page: Page; context: BrowserContext }>> {
-    const stand = writingStand(writing);
-    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
-    await context.addInitScript(() => localStorage.setItem("ticket-mode.open", '["Backlog"]'));
-    await serveInstance(context, { stand });
-    const page = await context.newPage();
-    await page.goto(`${site.origin}${TICKETS}`);
-    await page.locator(".row").first().waitFor();
-    return { page, context };
-  }
-
-  async function assertQueueControlsAreTappable(page: Page): Promise<void> {
-    await openDialog(page);
-    await dialog(page).getByRole("radio", { name: "Queue them" }).tap();
-    const targets = ['[aria-label="After writing"] [role=radio] >> nth=0', '[aria-label="After writing"] [role=radio] >> nth=1', ".nt-queue-pill"];
-    for (const target of await measured(page, targets)) expect(target).toEqual({ selector: target.selector, width: true, height: true, ring: true });
-  }
-
-  async function assertQueueThemIsTappable(page: Page): Promise<void> {
-    await page.getByRole("button", { name: /^Notifications, 1$/ }).tap();
-    const [target] = await measured(page, [".notification-queue-them"]);
-    expect(target).toEqual({ selector: ".notification-queue-them", width: true, height: true, ring: true });
-  }
-
-  async function measured(page: Page, selectors: readonly string[]) {
-    const seen = [];
-    for (const selector of selectors) seen.push(await measuredTarget(page, selector));
-    return seen;
-  }
-
-  async function measuredTarget(page: Page, selector: string) {
-    const target = page.locator(selector).first();
-    const box = await target.boundingBox();
-    for (let press = 0; press < 40 && !(await target.evaluate((element) => element === document.activeElement)); press += 1) await page.keyboard.press("Tab");
-    const ring = await target.evaluate((element) => { const style = getComputedStyle(element); return style.outlineStyle !== "none" && Number.parseFloat(style.outlineWidth) > 0; });
-    return { selector, width: Math.round(box?.width ?? 0) >= 44, height: Math.round(box?.height ?? 0) >= 44, ring };
-  }
-
-  const noSideScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 
   it("the segmented control and the Queue pill", async () => {
     const { page, context } = await onTouch({});
@@ -226,9 +243,4 @@ describe("Queue after writing on a touch screen 390px wide", () => {
     }
   });
 
-  async function assertNoSideScrollThenCapture(page: Page, file: string): Promise<void> {
-    expect(await noSideScroll(page)).toBe(true);
-    mkdirSync(CAPTURES, { recursive: true });
-    writeFileSync(join(CAPTURES, file), await page.screenshot({ fullPage: true }));
-  }
 });

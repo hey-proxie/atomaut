@@ -5,7 +5,8 @@
  */
 import { join } from "node:path";
 import { test } from "node:test";
-import { assertAsGit, machineGit, type Side, type Step } from "./claim-git-contract.test.support.ts";
+import { assertAsGit, machineGit } from "./claim-git-contract.test.support.ts";
+import type { Side, Step } from "./claim-git-contract.test.support.types.ts";
 
 const URL_ = "https://example.invalid/owner/repo.git";
 
@@ -15,7 +16,7 @@ const mirrored = ({ root, memory }: Side): void => {
   machineGit(join(root, "repo.git"), "config", "remote.origin.url", URL_);
 };
 
-const inMirror = (...args: string[]): Step => ({ in: "repo.git", args });
+const inMirror = (...commandArguments: string[]): Step => ({ in: "repo.git", args: commandArguments });
 
 const STEPS: Step[] = [
   ["tag", "v1"],

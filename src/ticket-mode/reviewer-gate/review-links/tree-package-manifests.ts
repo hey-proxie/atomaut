@@ -4,11 +4,8 @@
  */
 
 import { firstLine } from "../../../agents/herdr-agents.ts";
-
-/**
- * The filesystem calls {@link linkReviewDependencies} makes, so a test can hand it a fake; the default is the real one.
- */
-export type LinkFs = Pick<typeof import("node:fs"), "existsSync" | "readFileSync" | "mkdirSync" | "readdirSync" | "lstatSync" | "readlinkSync" | "symlinkSync" | "rmSync">;
+import type { LinkFs } from "../index.types.ts";
+import type { DeclaredPackagesOf, UnreadableManifest } from "./tree-package-manifests.types.ts";
 
 /** npm's name rule, scoped or not: what a review tree may link. A name that is a path (`../escape`) is none. */
 const LINKABLE_NAME = /^(?:@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~-]*$/;
@@ -26,17 +23,17 @@ export function workspacePackages(fs: LinkFs, path: string): Map<string, string>
  * @param fs the filesystem the manifest is read through
  * @param path the tree's path
  */
-export function declaredPackages(fs: LinkFs, path: string): { packages: Record<string, string>; } | { unreadable: string; } {
+export function declaredPackages(fs: LinkFs, path: string): DeclaredPackagesOf | UnreadableManifest {
   const file = `${path}/package.json`;
   return fs.existsSync(file) ? readDeclaredPackages(fs, file) : { packages: {} };
 }
 
-function readDeclaredPackages(fs: LinkFs, file: string): { packages: Record<string, string>; } | { unreadable: string; } {
+function readDeclaredPackages(fs: LinkFs, file: string): DeclaredPackagesOf | UnreadableManifest {
   try {
     const manifest = JSON.parse(fs.readFileSync(file, "utf8"));
     return { packages: { ...manifest.devDependencies, ...manifest.dependencies } };
-  } catch (err) {
-    return { unreadable: `${file} cannot be read as a manifest (${firstLine(err)})` };
+  } catch (error) {
+    return { unreadable: `${file} cannot be read as a manifest (${firstLine(error)})` };
   }
 }
 
@@ -51,9 +48,9 @@ function readDeclaredPackages(fs: LinkFs, file: string): { packages: Record<stri
  */
 export function declaredLinks(fs: LinkFs, path: string): Map<string, string> {
   const links = new Map();
-  for (const dir of fs.readdirSync(`${path}/packages`)) {
-    const name = manifestName(fs, `${path}/packages/${dir}/package.json`);
-    if (name !== null && LINKABLE_NAME.test(name)) links.set(name, dir);
+  for (const directory of fs.readdirSync(`${path}/packages`)) {
+    const name = manifestName(fs, `${path}/packages/${directory}/package.json`);
+    if (name !== null && LINKABLE_NAME.test(name)) links.set(name, directory);
   }
   return links;
 }

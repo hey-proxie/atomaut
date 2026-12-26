@@ -2,16 +2,18 @@
  * The merged-pull-request question of the board-truth audit: an open row that a merged pull request says it closes, settled or merged just now.
  */
 
-import { MERGE_GRACE_MS, QUESTIONS, type BoardFacts, type BoardRow, type Finding, type MergedPr } from "./board-truth-shapes.ts";
+import { MERGE_GRACE_MS, QUESTIONS } from "./board-truth-shapes.ts";
+import type { BoardFacts, Finding, MergedPr } from "./board-truth-shapes.types.ts";
+import type { MergedClosers } from "./merged-pr-questions.types.ts";
 import { closedRefsOf, finding } from "./row-readings.ts";
 
 /**
  * @param prs the merged pull requests
- * @param repo the tracker's `owner/name`
+ * @param repository the tracker's `owner/name`
  * @returns row number to the PR that says it closes it: an unqualified `Closes #n` always, a qualified one only when it names `repo`
  */
-const closersOf = (prs: MergedPr[], repo: string | undefined): Map<number, number> => new Map(prs.flatMap((pr) => closedRefsOf(pr.body)
-  .filter((ref) => ref.repo === null || ref.repo === repo?.toLowerCase())
+const closersOf = (prs: MergedPr[], repository: string | undefined): Map<number, number> => new Map(prs.flatMap((pr) => closedRefsOf(pr.body)
+  .filter((ref) => ref.repo === null || ref.repo === repository?.toLowerCase())
   .map((ref) => [ref.number, pr.number])));
 
 /**
@@ -31,7 +33,8 @@ export function closersMerged(facts: BoardFacts): Finding[] {
  * @param facts.now the clock, in epoch ms
  * @param facts.repo the tracker's `owner/name`
  */
-export function mergedClosers({ openRows, mergedPrs, now, repo }: BoardFacts): { settled: Map<number, number>; merging: BoardRow[]; } {
+// eslint-disable-next-line unicorn/prefer-default-parameters -- mergedPrs may be null (a read that failed), which a destructuring default would not replace
+export function mergedClosers({ openRows, mergedPrs, now, repo }: BoardFacts): MergedClosers {
   const prs = mergedPrs ?? [];
   const settled = closersOf(prs.filter((pr) => !justMerged(pr, now)), repo);
   const recent = closersOf(prs.filter((pr) => justMerged(pr, now)), repo);

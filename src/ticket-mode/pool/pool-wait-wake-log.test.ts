@@ -2,7 +2,6 @@
 // no-token: gh -- herdr, the tracker, the code host, the `fleet` job service and the clock are injected; nothing is spawned
 /** HEY-43: each prompt the board sends a worker for its wait, taken or refused by herdr, is a `wake` event in the run's log, so it can be read after the run and from another host */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -11,20 +10,20 @@ import { poolFixture } from "./pool-fixture.ts";
 import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import { herdrName } from "./pool.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
-import { batchDir } from "./pool-paths.ts";
-import { logOf, type RunEvent } from "../queue/run-log.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
+import { batchDirectory } from "./pool-paths.ts";
+import type { TickablePool, WaitRunOptions, WakeEvent } from "./pool-wait-wake-log.types.ts";
+import type { Release } from "./index.types.ts";
+import { logOf } from "../queue/run-log.ts";
 import { captureStderr } from "./run-setup-fixture.test.support.ts";
 import { shapeOf } from "../../monitoring/own-journal/rules.ts";
+import assert from "node:assert/strict";
 
 const MIN = 60_000;
 const T0 = Date.UTC(2026, 9, 25, 13, 50, 0);
 const REPO = "a11ign/agent-org";
 const REFUSAL = '{"error":{"code":"agent_busy","message":"the pane is busy"}}';
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
-
-type Wake = Extract<RunEvent, { kind: "wake" }>;
-type Options = Readonly<{ fleet?: string; codeHost?: ReturnType<typeof createFakeCodeHost>; until?: number; refusals?: number; onPrompt?: () => void }>;
 
 const job = (state: string): string => JSON.stringify({ id: "job-4471", state, progress: { done: 4, total: 6 } });
 
@@ -38,7 +37,7 @@ function hostWithRun(conclusion: CiRun["conclusion"]) {
 }
 
 /** The run of `key` wrote `working` declaring `waitingOn` (with `until`, when given), and went idle. The job service answers `fleet`, the code host is `codeHost`, and herdr refuses the first `refusals` prompts; `onPrompt` runs while herdr is answering one. */
-async function waitingRun(key: string, waitingOn: unknown, { fleet = job("running"), codeHost = createFakeCodeHost(), until, refusals = 0, onPrompt }: Options = {}) {
+async function waitingRun(key: string, waitingOn: unknown, { fleet = job("running"), codeHost = createFakeCodeHost(), until, refusals = 0, onPrompt }: WaitRunOptions = {}) {
   let clock = T0;
   const made = poolFixture({ keys: [key], now: () => clock });
   const taken: string[] = [];
@@ -51,9 +50,9 @@ async function waitingRun(key: string, waitingOn: unknown, { fleet = job("runnin
     taken.push(text);
     onPrompt?.();
   };
-  const herdr = (args: string[]): string => {
-    if (args.includes("prompt")) prompted(String(args.at(-1)));
-    return made.herdr.run(args);
+  const herdr = (arguments_: string[]): string => {
+    if (arguments_.includes("prompt")) prompted(String(arguments_.at(-1)));
+    return made.herdr.run(arguments_);
   };
   const seams = { codeHost, herdr, waitSeams: { fleetJobStatus: async () => fleet } };
   const pool = made.restart(seams);
@@ -61,7 +60,7 @@ async function waitingRun(key: string, waitingOn: unknown, { fleet = job("runnin
   await pool.tick();
   made.status.set(name, "working");
   await pool.tick();
-  const file = join(ticketDir(made.settings, key), "outcome.json");
+  const file = join(ticketDirectory(made.settings, key), "outcome.json");
   writeFileSync(file, JSON.stringify({ kind: "working", reason: "waiting for the capture", waitingOn, ...(until === undefined ? {} : { until: new Date(until).toISOString() }) }));
   utimesSync(file, new Date(clock), new Date(clock));
   made.status.set(name, "idle");
@@ -73,12 +72,12 @@ async function waitingRun(key: string, waitingOn: unknown, { fleet = job("runnin
     }
   };
   const log = () => logOf(made.store.get(), key);
-  const wakes = () => log().filter((event): event is Wake => event.kind === "wake");
+  const wakes = () => log().filter((event): event is WakeEvent => event.kind === "wake");
   return { ...made, pool, seams, name, file, taken, passes, log, wakes, now: () => clock };
 }
 
 /** One pass of `pool`, and the reading of a wait it started taken in. */
-async function tickAndRead(pool: Readonly<{ tick: () => Promise<void> }>): Promise<void> {
+async function tickAndRead(pool: TickablePool): Promise<void> {
   await pool.tick();
   await flush();
 }
@@ -92,7 +91,8 @@ test("HEY-43: a finished fleet job's wake is one accepted `wake` event, at the t
 
 test("HEY-43: a failed CI run's wake is logged with `failed` and the run's name", async () => {
   const run = await waitingRun("A11-231", [{ ciRun: `${REPO}#8812` }], { codeHost: hostWithRun("failure") });
-  const said = (await captureStderr(() => run.passes(5))).filter((line) => line.includes("was prompted once because what it waited on failed"));
+  const logged = await captureStderr(() => run.passes(5));
+  const said = logged.filter((line) => line.includes("was prompted once because what it waited on failed"));
   assert.deepEqual(run.wakes().map(({ why, wait, accepted }) => [why, wait, accepted]), [["failed", `ciRun ${REPO}#8812`, true]]);
   assert.deepEqual(said.map((line) => shapeOf({ _SYSTEMD_USER_UNIT: "atomaut-instance.service" }, line.trimEnd()).level), ["info"], "the board did its part: its line is no error");
 });
@@ -121,7 +121,8 @@ test("HEY-233: a CI run rerun under the same ID and declared again, already past
   assert.equal(run.taken.length, 1);
   run.seams.codeHost.ciRuns.runs.set(`${REPO}#8812`, { ...ciRun(null), status: "in_progress" });
   run.status.set(run.name, "working");
-  writeFileSync(run.file, JSON.stringify({ kind: "working", reason: "waiting for the rerun", waitingOn: [{ ciRun: `${REPO}#8812` }], until: new Date(run.now() + 30_000).toISOString() }));
+  const until = new Date(run.now() + 30_000).toISOString();
+  writeFileSync(run.file, JSON.stringify({ kind: "working", reason: "waiting for the rerun", waitingOn: [{ ciRun: `${REPO}#8812` }], until }));
   utimesSync(run.file, new Date(run.now()), new Date(run.now()));
   await run.passes(3);
   run.status.set(run.name, "idle");
@@ -157,8 +158,8 @@ test("HEY-43: the `wake` event is still in the ticket's log, with its time, afte
 });
 
 test("HEY-43: a run a person stops while herdr answers the wake prompt keeps its end as the newest event of its log", async () => {
-  let stop = (): void => {};
-  const run = await waitingRun("A11-229", [{ fleetJob: "job-4471" }], { fleet: job("done"), onPrompt: () => stop() });
+  let stop: Release | undefined;
+  const run = await waitingRun("A11-229", [{ fleetJob: "job-4471" }], { fleet: job("done"), onPrompt: () => stop?.() });
   stop = () => run.pool.stop("A11-229");
   await run.passes(3);
   assert.equal(run.taken.length, 1, "the prompt was on its way");
@@ -190,17 +191,17 @@ test("HEY-43: a batch's run is prompted once, and the wake is in the log of each
   const keys = ["NBF-1", "NBF-2"];
   let clock = T0;
   const planner = { run: "Run the planner with: unattended: plan {keys} into {dir}", state: "Planned" };
-  const made = poolFixture({ keys: [], now: () => clock, tickets: { plan: "-plan-[^/]*\\.md$", planner } });
+  const made = poolFixture({ keys: [], now: () => clock, tickets: { plan: String.raw`-plan-[^/]*\.md$`, planner } });
   const tickets = keys.map((key) => ({ key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket);
   made.store.set(enqueue(made.store.get(), tickets, { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: { keys: new Set(keys), choice: { model: "opus", effort: "max" }, batch: true } }));
   const pool = made.restart({ waitSeams: { fleetJobStatus: async () => job("done") } });
   await pool.tick();
-  const started = made.herdr.calls.filter((args) => args.includes("agent") && args.includes("start"));
+  const started = made.herdr.calls.filter((arguments_) => arguments_.includes("agent") && arguments_.includes("start"));
   assert.equal(started.length, 1, "one run for the two tickets");
   const name = String(started[0]![started[0]!.indexOf("start") + 1]);
   made.status.set(name, "working");
   await pool.tick();
-  const file = join(batchDir(made.settings, made.entry("NBF-1").batch!), "outcome.json");
+  const file = join(batchDirectory(made.settings, made.entry("NBF-1").batch!), "outcome.json");
   writeFileSync(file, JSON.stringify({ kind: "working", reason: "waiting for the capture", waitingOn: [{ fleetJob: "job-4471" }] }));
   utimesSync(file, new Date(clock), new Date(clock));
   made.status.set(name, "idle");
@@ -208,6 +209,6 @@ test("HEY-43: a batch's run is prompted once, and the wake is in the log of each
     await tickAndRead(pool);
     clock += MIN;
   }
-  assert.equal(made.herdr.calls.filter((args) => args.includes("prompt") && String(args.at(-1)).startsWith("What you waited on")).length, 1);
+  assert.equal(made.herdr.calls.filter((arguments_) => arguments_.includes("prompt") && String(arguments_.at(-1)).startsWith("What you waited on")).length, 1);
   for (const key of keys) assert.deepEqual(logOf(made.store.get(), key).filter((event) => event.kind === "wake").length, 1, key);
 });

@@ -12,9 +12,12 @@ import { answerOrders, withAnswerLabel, rowsOwingAnswers, readClosedAnswerRows, 
 import { withEndedLabels, withPrOwners } from "../../work-gate/pr-owners.ts";
 import { ANSWER_PREFIX } from "../../holds/waiting-condition.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { workGateSource } from "../../lib/work-gate-source.ts";
 import { seedHost, seedWorld, noGh, RED, draft, owedRow, openPr, decide } from "./gate-builders-fixture.ts";
+import type { NumberedRow } from "./index.types.ts";
+import type { AnswerOrder, CauseAndKey, CauseAndSession, CauseSessionKey, EndingsScenario, OrderKey, PromptedOrder, RowsWithClosedRead, SessionAndSubject } from "./closed-and-ended-answers.types.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 
 afterEach(() => forgetActivation());
 
@@ -24,17 +27,17 @@ const closedOwedRow = (n: number, session: string) => ({ number: n, state: "CLOS
   labels: [{ name: `${ANSWER_PREFIX}${session}` }] });
 
 test("#2202 DONE-WHEN 3: a CLOSED row still wearing answer:<session> wakes that session, and says the row is closed", () => {
-  const [order] = answerOrders([closedOwedRow(1936, "orchestrator")]) as { session: string, cause: string, prompt: string }[];
+  const [order] = answerOrders([closedOwedRow(1936, "orchestrator")]) as AnswerOrder[];
   assert.deepEqual([order.session, order.cause], ["orchestrator", "answer-owed"]);
   assert.match(order.prompt, /THE ROW IS CLOSED/);
   assert.match(order.prompt, /remove its `answer:orchestrator` label/);
-  const [open] = answerOrders([owedRow(1936, "orchestrator")]) as { prompt: string }[];
+  const [open] = answerOrders([owedRow(1936, "orchestrator")]) as PromptedOrder[];
   assert.doesNotMatch(open.prompt, /THE ROW IS CLOSED/, "an open row is not told it is closed -- the control");
 });
 
 test("#2202: decide wakes the session for a closed row given as `answerOwed`, before every other cause", () => {
   const orders = decide({ prs: [], readyRows: [], promotableRows: [],
-    answerOwed: [closedOwedRow(2034, "product-manager")] }) as { cause: string, session: string }[];
+    answerOwed: [closedOwedRow(2034, "product-manager")] }) as CauseAndSession[];
   assert.deepEqual(orders.map((o) => [o.cause, o.session]), [["answer-owed", "product-manager"]]);
 });
 
@@ -45,7 +48,7 @@ test("#2202: readClosedAnswerRows returns the CLOSED rows carrying the repo's ow
   world.rows.set(9, fakeRow(world, 9, { labels: ["answer:ceo"] }));
   world.rows.set(10, fakeRow(world, 10, { state: "CLOSED", labels: ["answered"] }));
   const rows = readClosedAnswerRows(noGh);
-  assert.deepEqual(rows?.map((r: { number: number }) => r.number), [1936], "only the row that carries an answer: label, and only a CLOSED one");
+  assert.deepEqual(rows?.map((r: NumberedRow) => r.number), [1936], "only the row that carries an answer: label, and only a CLOSED one");
 });
 
 test("#2202: readClosedAnswerRows refuses rather than reporting nobody owes anything, and asks nothing with no labels", () => {
@@ -55,7 +58,7 @@ test("#2202: readClosedAnswerRows refuses rather than reporting nobody owes anyt
   world.failures.set("labelNamesWithPrefix", new Error("HTTP 502"));
   assert.equal(readClosedAnswerRows(noGh), null);
   world.failures.clear();
-  (host.rows as { closedRowsCarryingLabels: unknown }).closedRowsCarryingLabels = () => null;
+  (host.rows as RowsWithClosedRead).closedRowsCarryingLabels = () => null;
   assert.equal(readClosedAnswerRows(noGh), null, "a read answering something that is not the connection is a refusal, never an empty tracker, and a partial answer of \"who owes\" is not the whole list (#5050)");
   const bare = seedHost();
   bare.rows!.closedRowsCarryingLabels = () => { throw new Error("no search with no labels"); };
@@ -78,11 +81,11 @@ const settleAnswers = (rows: unknown[], live: string[] | null, ended: Record<str
   const said: string[] = [];
   const kept = withoutEndedAnswerSessions(rows, { agents: () => live,
     ended: () => {
-      if (ended instanceof Error) throw ended;
+      if (Error.isError(ended)) throw ended;
       return new Map(Object.entries(ended));
     },
-    say: (line: string) => said.push(line) });
-  return { orders: answerOrders(withAnswerLabel(kept)) as { session: string, subject: string }[], said };
+    say: (line: string) => { said.push(line); } });
+  return { orders: answerOrders(withAnswerLabel(kept)) as SessionAndSubject[], said };
 };
 
 test("#2609 DONE-WHEN 1+4: a closed row's answer: for an ENDED session (absent from herdr, teardown recorded) orders nobody, "
@@ -120,33 +123,40 @@ test("#2609: only the ended session's label is taken off a row that carries two,
   assert.deepEqual(settleAnswers([closedOwedRow(8, "engineers")], [], { engineers: ENDED_AT }).orders.map((o) => o.session), ["engineers"]);
 });
 
+/** Stands in for a read that the quiet tracker must never make. */
+const boom = () => { throw new Error("must not be asked"); };
+
 test("#2609: a quiet tracker pays nothing -- no closed row wearing an answer: label asks herdr or the ledgers at all", () => {
-  const boom = () => { throw new Error("must not be asked"); };
   const rows = [{ number: 1, state: "CLOSED", labels: [{ name: "lane:any" }] }];
   assert.equal(withoutEndedAnswerSessions(rows, { agents: boom, ended: boom, say: boom }), rows);
 });
 
 test("#2609: `endedSessionLabels` reads a teardown's record, and a label that STARTED AGAIN is not ended", () => {
-  const dir = realpathSync(tmpDir("a11y-ended-labels-"));
-  const at = (ms: number) => new Date(ms).toISOString();
-  writeFileSync(join(dir, "spare-cycles"), [JSON.stringify({ role: "worker-8", at: ENDED_AT }), "not json",
+  const directory = realpathSync(temporaryDirectory("a11y-ended-labels-"));
+  writeFileSync(join(directory, "spare-cycles"), [JSON.stringify({ role: "worker-8", at: ENDED_AT }), "not json",
     JSON.stringify({ role: "worker-9", at: ENDED_AT })].join("\n") + "\n");
-  writeFileSync(join(dir, "reviewer-endings"), `${JSON.stringify({ session: "reviewer-2401", at: at(ENDED_AT) })}\n`);
-  writeFileSync(join(dir, "spare-instances.json"), JSON.stringify({ "worker-9": { spawnedAt: ENDED_AT } }));
-  const ended = endedSessionLabels({ dir });
-  assert.deepEqual([...ended.keys()].sort(), ["reviewer-2401", "worker-8"],
+  writeFileSync(join(directory, "reviewer-endings"), `${JSON.stringify({ session: "reviewer-2401", at: at(ENDED_AT) })}\n`);
+  writeFileSync(join(directory, "spare-instances.json"), JSON.stringify({ "worker-9": { spawnedAt: ENDED_AT } }));
+  const ended = endedSessionLabels({ dir: directory });
+  assert.deepEqual(ended.keys().toArray().toSorted(compareCodeUnits), ["reviewer-2401", "worker-8"],
     "worker-9 started at the ending's own instant (>=), so it is a later instance and is not ended");
-  writeFileSync(join(dir, "spare-instances.json"), JSON.stringify({ "worker-9": { spawnedAt: ENDED_AT - 1 } }));
-  assert.ok(endedSessionLabels({ dir }).has("worker-9"), "THE CONTROL: a registry entry OLDER than the ending leaves it ended");
-  assert.equal(endedSessionLabels({ dir: join(dir, "nowhere") }).size, 0, "no ledgers is no evidence, not an error");
-  writeFileSync(join(dir, "spare-instances.json"), "{ torn");
-  assert.throws(() => endedSessionLabels({ dir }), "an unreadable registry is a lost reading and THROWS -- nothing is dropped on it");
+  writeFileSync(join(directory, "spare-instances.json"), JSON.stringify({ "worker-9": { spawnedAt: ENDED_AT - 1 } }));
+  assert.ok(endedSessionLabels({ dir: directory }).has("worker-9"), "THE CONTROL: a registry entry OLDER than the ending leaves it ended");
+  assert.equal(endedSessionLabels({ dir: join(directory, "nowhere") }).size, 0, "no ledgers is no evidence, not an error");
+  writeFileSync(join(directory, "spare-instances.json"), "{ torn");
+  assert.throws(() => endedSessionLabels({ dir: directory }), "an unreadable registry is a lost reading and THROWS -- nothing is dropped on it");
 });
 
 test("#2609: `closedAnswerRows` runs the ended-session filter on what `readClosedAnswerRows` returned", () => {
   const source = workGateSource();
   assert.match(source, /function closedAnswerRows\(rows[^)]*\)[^{]* \{[^]*?return withoutEndedAnswerSessions\(rows\);/);
 });
+
+/**
+ * The instant a teardown is recorded at, as the ledger text spells it.
+ * @param ms the instant, in milliseconds since the epoch
+ */
+const at = (ms: number) => new Date(ms).toISOString();
 
 /**
  * Runs `withPrOwners` over one PR through the same seams `main` wires, with `live` workspaces and `ended` evidence.
@@ -156,14 +166,14 @@ test("#2609: `closedAnswerRows` runs the ended-session filter on what `readClose
  * @param options.ended the sessions that ended with their end times, or an error
  * @param options.rows the open rows to read owners from
  */
-const ownerAfterEndings = ({ pr, live, ended, rows = [] }: { pr: object, live: string[] | null, ended: Record<string, number> | Error, rows?: unknown[] }) => {
+const ownerAfterEndings = ({ pr, live, ended, rows = [] }: EndingsScenario) => {
   const said: string[] = [];
   const [settled] = withPrOwners([pr], rows, { stampOf: () => null, io: { agents: () => live,
     ended: () => {
-      if (ended instanceof Error) throw ended;
+      if (Error.isError(ended)) throw ended;
       return new Map(Object.entries(ended));
     },
-    say: (line: string) => said.push(line) } });
+    say: (line: string) => { said.push(line); } } });
   return { owner: ownerOfPr(settled), said, settled };
 };
 
@@ -196,7 +206,6 @@ test("#3093 POSITIVE CONTROLS: a live label, an absent session with NO teardown 
 test("#3093: the `engineers` pool is never ended, and a PR with no label pays neither herdr nor the ledgers", () => {
   assert.deepEqual(ownerAfterEndings({ pr: { ...PR_55, labels: [{ name: "session:engineers" }] }, live: [], ended: { engineers: ENDED_AT } }).owner,
     { session: "engineers", source: "label" });
-  const boom = () => { throw new Error("must not be asked"); };
   const unlabelled = [{ ...PR_55, labels: [] }];
   assert.equal(withEndedLabels(unlabelled, { agents: boom, ended: boom, say: boom }), unlabelled);
 });
@@ -225,40 +234,40 @@ test("#3093: the order for an ended-label PR goes to ceo, and says the label nam
 });
 
 /**
- * A PR as `readPrs` returns one: `isDraft` and `headRefOid` present, `state` absent (it asks `--state open`).
- * @param n the pull request number
+ * PR #2376 as `readPrs` returns one: `isDraft` and `headRefOid` present, `state` absent (it asks `--state open`).
  * @param names label names to attach
  */
-const prWithLabels = (n: number, ...names: string[]) => ({ number: n, isDraft: false, isCrossRepository: false, headRefOid: "abc123",
+const prWithLabels = (...names: string[]) => ({ number: 2376, isDraft: false, isCrossRepository: false, headRefOid: "abc123",
   labels: names.map((name) => ({ name })) });
 
 test("#2492 DONE-WHEN 1: a PR carrying answer:worker-tooling emits ONE order, worker-tooling/answer-owed/row-<n>, through decide", () => {
   const orders = decide({ prs: [], readyRows: [], promotableRows: [],
-    answerOwed: withAnswerLabel([prWithLabels(2376, `${ANSWER_PREFIX}worker-tooling`)]) }) as
-    { cause: string, session: string, causeKey: string }[];
+    answerOwed: withAnswerLabel([prWithLabels(`${ANSWER_PREFIX}worker-tooling`)]) }) as
+    CauseSessionKey[];
   assert.deepEqual(orders.map((o) => [o.cause, o.session, o.causeKey]),
     [["answer-owed", "worker-tooling", "worker-tooling/answer-owed/row-2376"]]);
 });
 
 test("#2492 DONE-WHEN 2: the same PR WITHOUT the label emits none, and the same label on an ISSUE still emits exactly one", () => {
-  assert.deepEqual(answerOrders(withAnswerLabel([prWithLabels(2376, "in-progress")])), [],
+  const unlabelledPr = withAnswerLabel([prWithLabels("in-progress")]);
+  assert.deepEqual(answerOrders(unlabelledPr), [],
     "the negative control: a PR owing nobody wakes nobody");
-  const issue = answerOrders([owedRow(2377, "worker-tooling")]) as { causeKey: string }[];
+  const issue = answerOrders([owedRow(2377, "worker-tooling")]) as OrderKey[];
   assert.deepEqual(issue.map((o) => o.causeKey), ["worker-tooling/answer-owed/row-2377"],
     "an issue owing an answer is unchanged");
-  const both = answerOrders([owedRow(2377, "worker-tooling"), prWithLabels(2376, `${ANSWER_PREFIX}worker-tooling`)]) as
-    { causeKey: string }[];
-  assert.deepEqual(both.map((o) => o.causeKey).sort(),
+  const both = answerOrders([owedRow(2377, "worker-tooling"), prWithLabels(`${ANSWER_PREFIX}worker-tooling`)]) as
+    OrderKey[];
+  assert.deepEqual(both.map((o) => o.causeKey).toSorted(compareCodeUnits),
     ["worker-tooling/answer-owed/row-2376", "worker-tooling/answer-owed/row-2377"],
     "one number is one thing: an issue and a PR are two orders, never one each twice");
 });
 
 test("#2492 DONE-WHEN 3: the prompt says pull request for a PR and row for an issue, and a PR with no `state` reads as open", () => {
-  const [pr] = answerOrders([prWithLabels(2376, `${ANSWER_PREFIX}ceo`)]) as { prompt: string }[];
+  const [pr] = answerOrders([prWithLabels(`${ANSWER_PREFIX}ceo`)]) as PromptedOrder[];
   assert.match(pr.prompt, /^#2376 IS A PULL REQUEST WAITING ON AN ANSWER FROM YOU/);
   assert.match(pr.prompt, /ANSWER ON THE PULL REQUEST, then remove its `answer:ceo` label/);
   assert.doesNotMatch(pr.prompt, /THE ROW IS CLOSED|that row's/, "a PR from `readPrs` is open, and is not called a row");
-  const [row] = answerOrders([owedRow(2377, "ceo")]) as { prompt: string }[];
+  const [row] = answerOrders([owedRow(2377, "ceo")]) as PromptedOrder[];
   assert.match(row.prompt, /^#2377 IS WAITING ON AN ANSWER FROM YOU/);
   assert.match(row.prompt, /ANSWER ON THE ROW, then remove its `answer:ceo` label/);
   assert.doesNotMatch(row.prompt, /pull request/i, "the control: an issue is never called a pull request");
@@ -266,16 +275,16 @@ test("#2492 DONE-WHEN 3: the prompt says pull request for a PR and row for an is
 
 test("#2492 DONE-WHEN 4: the PR half feeds the SAME answerOwed input, so answer-owed still orders before every other cause", () => {
   const orders = decide({ prs: [openPr(5, "")], readyRows: [], promotableRows: [],
-    answerOwed: [...withAnswerLabel([owedRow(2377, "ceo")]), ...withAnswerLabel([prWithLabels(2376, `${ANSWER_PREFIX}ceo`)])] }) as
-    { cause: string, causeKey: string }[];
+    answerOwed: [...withAnswerLabel([owedRow(2377, "ceo")]), ...withAnswerLabel([prWithLabels(`${ANSWER_PREFIX}ceo`)])] }) as
+    CauseAndKey[];
   assert.deepEqual(orders.slice(0, 2).map((o) => [o.cause, o.causeKey]),
     [["answer-owed", "ceo/answer-owed/row-2377"], ["answer-owed", "ceo/answer-owed/row-2376"]]);
 });
 
 test("#2492: rowsOwingAnswers carries a labelled PR beside the open and closed rows, and a PR without the label adds nothing", () => {
   const reads = { openRows: [owedRow(2377, "ceo")], closedRows: [closedOwedRow(1936, "orchestrator")] };
-  const numbers = (openPrs: unknown[]) => (rowsOwingAnswers({ ...reads, openPrs }) as { number: number }[]).map((r) => r.number);
-  assert.deepEqual(numbers([prWithLabels(2376, `${ANSWER_PREFIX}worker-tooling`)]), [2377, 2376, 1936]);
-  assert.deepEqual(numbers([prWithLabels(2376, "in-progress")]), [2377, 1936], "the negative control: the label decides, not the PR");
+  const numbers = (openPrs: unknown[]) => (rowsOwingAnswers({ ...reads, openPrs }) as NumberedRow[]).map((r) => r.number);
+  assert.deepEqual(numbers([prWithLabels(`${ANSWER_PREFIX}worker-tooling`)]), [2377, 2376, 1936]);
+  assert.deepEqual(numbers([prWithLabels("in-progress")]), [2377, 1936], "the negative control: the label decides, not the PR");
   assert.deepEqual(numbers([]), [2377, 1936]);
 });

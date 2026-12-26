@@ -11,24 +11,24 @@ import { copiedRepository } from "../lib/copied-repository-fixture.ts";
 import { fixtureGit } from "../lib/git-fixture.ts";
 import { declarationsIn, LEGACY_EXACT, QUEUE, scan, writeEntry, writeSeed } from "./pin-ratchet.test.support.ts";
 
-const commit = (dir: string, message: string): void => {
-  fixtureGit(dir, "add", "-A");
-  fixtureGit(dir, "commit", "-q", "-m", message);
+const commit = (directory: string, message: string): void => {
+  fixtureGit(directory, "add", "-A");
+  fixtureGit(directory, "commit", "-q", "-m", message);
 };
 
-const twoBranches = copiedRepository("pin-ratchet-pair-", (dir) => {
-  fixtureGit(dir, "init", "-q", "-b", "main");
-  writeSeed(dir);
-  commit(dir, "seed");
-  for (const name of ["c", "p"]) branchAdding(dir, name);
-  fixtureGit(dir, "checkout", "-q", "main");
-  return { dir };
+const twoBranches = copiedRepository("pin-ratchet-pair-", (directory) => {
+  fixtureGit(directory, "init", "-q", "-b", "main");
+  writeSeed(directory);
+  commit(directory, "seed");
+  for (const name of ["c", "p"]) branchAdding(directory, name);
+  fixtureGit(directory, "checkout", "-q", "main");
+  return { directory };
 });
 
-function branchAdding(dir: string, name: string): void {
-  fixtureGit(dir, "checkout", "-q", "-b", `adds-${name}`, "main");
-  writeEntry(dir, name);
-  commit(dir, `add ${name}`);
+function branchAdding(directory: string, name: string): void {
+  fixtureGit(directory, "checkout", "-q", "-b", `adds-${name}`, "main");
+  writeEntry(directory, name);
+  commit(directory, `add ${name}`);
 }
 
 const merged = new Map<string, ReturnType<typeof mergeInOrder>>();
@@ -41,11 +41,11 @@ function resultsOf(order: string[]): ReturnType<typeof mergeInOrder> {
 
 /** Merge `branches` into `main` one after another, returning each merge result's verdicts. */
 function mergeInOrder(branches: string[]) {
-  const { dir } = twoBranches();
+  const { directory } = twoBranches();
   return branches.map((branch) => {
-    fixtureGit(dir, "merge", "-q", "--no-ff", "-m", `merge ${branch}`, branch);
-    const ratchet = judgePin({ repo: dir, paths: ["pop"], scan, current: scan(dir), declared: declarationsIn(dir), env: QUEUE });
-    return { branch, ratchet, legacy: LEGACY_EXACT(dir), population: scan(dir) };
+    fixtureGit(directory, "merge", "-q", "--no-ff", "-m", `merge ${branch}`, branch);
+    const ratchet = judgePin({ repo: directory, paths: ["pop"], scan, current: scan(directory), declared: declarationsIn(directory), env: QUEUE });
+    return { branch, ratchet, legacy: LEGACY_EXACT(directory), population: scan(directory) };
   });
 }
 

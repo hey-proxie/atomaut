@@ -8,10 +8,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { basename, join } from "node:path";
 import { refuseServiceManager } from "../../plugins/service-manager-under-tests.ts";
-import { RUN_ROOT_ENV } from "../../test-host/private-tmp.ts";
-import { oldUnitNames, registerService, reloadService, restartService, SERVICE_NAMES, startService, stopService, unitFor, type ServiceDeps, type ServiceName } from "../service.ts";
+import { RUN_ROOT_ENV } from "../../test-host/private-temporary.ts";
+import { oldUnitNames, registerService, reloadService, restartService, SERVICE_NAMES, startService, stopService, unitFor, type ServiceDependencies, type ServiceName } from "../service.ts";
 import { runGuarded } from "./command-runs.ts";
 import { withTerminal } from "./service-rig-fixture.ts";
+import type { ActionCase, ActionMachine, ServiceAction } from "./service-manager-guard.types.ts";
 
 /** No marker: what a person's machine gives. `/nowhere` holds no stand-in. */
 const NO_MARKER = { PATH: "/nowhere" };
@@ -20,22 +21,20 @@ const MARKED = { ...NO_MARKER, [RUN_ROOT_ENV]: "/nowhere/run-1" };
 const NOT_LOADED = 113;
 const PLATFORMS = ["darwin", "linux"] as const;
 
-type Action = Readonly<{ accepts: (name: ServiceName) => boolean; run: (name: ServiceName, deps: ServiceDeps) => unknown }>;
-const any = () => true;
-const ACTIONS: Readonly<Record<string, Action>> = {
-  start: { accepts: any, run: startService },
-  stop: { accepts: any, run: stopService },
-  restart: { accepts: any, run: restartService },
-  reload: { accepts: any, run: reloadService },
-  install: { accepts: (name) => name !== "ui" && name !== "terminal", run: (name, deps) => registerService(name as Exclude<ServiceName, "ui" | "terminal">, deps) },
+const ACTIONS: Readonly<Record<string, ServiceAction>> = {
+  start: { accepts: () => true, run: startService },
+  stop: { accepts: () => true, run: stopService },
+  restart: { accepts: () => true, run: restartService },
+  reload: { accepts: () => true, run: reloadService },
+  install: { accepts: (name) => name !== "ui" && name !== "terminal", run: (name, dependencies) => registerService(name as Exclude<ServiceName, "ui" | "terminal">, dependencies) },
 };
 
 /** Every action on every service it accepts, on every platform that runs the service. */
 const CASES = PLATFORMS.flatMap((platform) => Object.entries(ACTIONS).flatMap(([verb, action]) =>
-  SERVICE_NAMES.filter((name) => action.accepts(name) && !(platform === "linux" && name === "listener")).map((name) => ({ verb, platform, name }))));
+  SERVICE_NAMES.filter((name) => action.accepts(name) && !(platform === "linux" && name === "listener")).map((name): ActionCase => ({ verb, platform, name }))));
 
 /** Asserts the case of `verb` on the `name` of a `platform` machine both ways: with no marker the action reaches the manager under a shipped name, with one it does not. */
-async function assertKeptFromTheManager({ verb, platform, name }: { verb: string; platform: NodeJS.Platform; name: ServiceName }): Promise<void> {
+async function assertKeptFromTheManager({ verb, platform, name }: ActionCase): Promise<void> {
   const label = `${platform} ${verb} ${name}`;
   const names = shippedNames(platform);
   const free = await callsOf(ACTIONS[verb], { platform, name, env: NO_MARKER });
@@ -46,28 +45,28 @@ async function assertKeptFromTheManager({ verb, platform, name }: { verb: string
 }
 
 /** The calls `action` makes on the `name` of a `platform` machine with `env`, and what it refused with, or null. */
-async function callsOf(action: Action, { platform, name, env }: { platform: NodeJS.Platform; name: ServiceName; env: NodeJS.ProcessEnv }) {
+async function callsOf(action: ServiceAction, { platform, name, env }: ActionMachine) {
   const { deps, calls } = machine(platform, name, env);
   try {
     await action.run(name, deps);
     return { calls, refusal: null };
-  } catch (cause) {
-    return { calls, refusal: (cause as Error).message };
+  } catch (error) {
+    return { calls, refusal: (error as Error).message };
   }
 }
 
-/** A registered `name` on a `platform` machine that still has its old-named unit and both services' programs, whose manager calls go through the real `runGuarded` with `env`. */
-function machine(platform: NodeJS.Platform, name: ServiceName, env: NodeJS.ProcessEnv) {
+/** A registered `name` on a `platform` machine that still has its old-named unit and both services' programs, whose manager calls go through the real `runGuarded` with `environment`. */
+function machine(platform: NodeJS.Platform, name: ServiceName, environment: NodeJS.ProcessEnv) {
   const calls: string[][] = [];
-  const spawn = (file: string, args: readonly string[]) => {
-    calls.push([file, ...args]);
-    return { pid: 0, output: [], stdout: "", stderr: "", status: args[0] === "print" ? NOT_LOADED : 0, signal: null };
+  const spawn = (file: string, arguments_: readonly string[]) => {
+    calls.push([file, ...arguments_]);
+    return { pid: 0, output: [], stdout: "", stderr: "", status: arguments_[0] === "print" ? NOT_LOADED : 0, signal: null };
   };
   const made = withTerminal(platform);
-  const deps: ServiceDeps = { ...made.deps, pause: () => undefined, run: (file, args) => runGuarded(file, args, { timeoutMs: 1_000, env, spawn }) };
+  const dependencies: ServiceDependencies = { ...made.deps, pause: () => undefined, run: (file, arguments_) => runGuarded(file, arguments_, { timeoutMs: 1_000, env: environment, spawn }) };
   installPrograms(made.files);
-  for (const path of unitPaths(name, deps)) made.files.set(path, "");
-  return { deps, calls };
+  for (const path of unitPaths(name, dependencies)) made.files.set(path, "");
+  return { deps: dependencies, calls };
 }
 
 /** Adds to `files` the programs without which `unitFor` refuses a service, so they go in before the unit paths are asked for. */
@@ -75,18 +74,18 @@ function installPrograms(files: Map<string, string>): void {
   for (const path of ["/opt/bin/herdr", "/opt/bin/bun"]) files.set(path, "");
 }
 
-/** Where the unit of `name` and its old-named one are written, or none for a service the platform of `deps` does not run. */
-function unitPaths(name: ServiceName, deps: ServiceDeps): string[] {
-  const unit = unitOrNull(name, deps);
+/** Where the unit of `name` and its old-named one are written, or none for a service the platform of `dependencies` does not run. */
+function unitPaths(name: ServiceName, dependencies: ServiceDependencies): string[] {
+  const unit = unitOrNull(name, dependencies);
   if (unit === null) return [];
   const old = oldUnitNames(name);
-  const oldNames = deps.platform === "darwin" ? [`${old.launchd}.plist`] : [old.systemd, old.timer];
+  const oldNames = dependencies.platform === "darwin" ? [`${old.launchd}.plist`] : [old.systemd, old.timer];
   return [unit.path, ...oldNames.map((file) => join(unit.path, "..", file))];
 }
 
-function unitOrNull(name: ServiceName, deps: ServiceDeps) {
+function unitOrNull(name: ServiceName, dependencies: ServiceDependencies) {
   try {
-    return unitFor(name, deps);
+    return unitFor(name, dependencies);
   } catch {
     return null;
   }
@@ -102,9 +101,9 @@ function shippedNames(platform: NodeJS.Platform): string[] {
   });
 }
 
-const READS = ["show", "show-environment", "is-active", "is-enabled", "print", "print-disabled"];
+const READS = new Set(["show", "show-environment", "is-active", "is-enabled", "print", "print-disabled"]);
 /** Those of `calls` to a service manager that are not reads, such as a `daemon-reload`, which names no unit. */
-const changing = (calls: string[][]) => calls.filter(([file, ...args]) => ["launchctl", "systemctl"].includes(file) && !READS.includes(args.find((word) => !word.startsWith("-")) ?? ""));
+const changing = (calls: string[][]) => calls.filter(([file, ...arguments_]) => ["launchctl", "systemctl"].includes(file) && !READS.has(arguments_.find((word) => !word.startsWith("-")) ?? ""));
 
 const naming = (calls: string[][], names: readonly string[]) => calls.map((call) => call.join(" ")).filter((call) => names.some((name) => call.includes(name)));
 
@@ -118,6 +117,7 @@ test("HEY-373: the listener is refused on linux by the tool itself, and no manag
 
 /** Asserts `verb` on the listener of a linux machine is the tool's own refusal. */
 async function assertListenerRefusedOnLinux(verb: string): Promise<void> {
+  // eslint-disable-next-line unicorn/prefer-default-parameters -- a null refusal (none) must read as empty text, which a default parameter does not cover
   const { calls, refusal } = await callsOf(ACTIONS[verb], { platform: "linux", name: "listener", env: NO_MARKER });
   assert.match(refusal ?? "", /the listener service runs on macOS/, verb);
   assert.deepEqual(calls, [], verb);

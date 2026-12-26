@@ -12,6 +12,7 @@ import { gatherChanges } from "../failures/hand-fix-ledger.ts";
 import { REPO } from "../project/project-identity.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import type { SeededRepository, WorkBody } from "./git-reads-name-their-checkout.e2e.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -25,41 +26,43 @@ const repositories = copiedRepository("git-reads-name-", (root) => ({
   project: seedRepository(join(root, "project"), REPO_URL, "only the project has this (#22)"),
 }));
 
-/** A repository at `dir` with `origin` set to `url`, a commit whose subject is `subject`, and `origin/main` at it. */
-function seedRepository(dir: string, url: string, subject: string): { dir: string; head: string } {
-  mkdirSync(dir);
-  fixtureGit(dir, "init", "-q", "-b", "main");
-  fixtureGit(dir, "remote", "add", "origin", url);
-  fixtureGit(dir, "commit", "--allow-empty", "-q", "-m", subject);
-  const head = fixtureGit(dir, "rev-parse", "HEAD").trim();
-  fixtureGit(dir, "update-ref", "refs/remotes/origin/main", head);
-  return { dir, head };
+/** A repository at `directory` with `origin` set to `url`, a commit whose subject is `subject`, and `origin/main` at it. */
+function seedRepository(directory: string, url: string, subject: string): SeededRepository {
+  mkdirSync(directory);
+  fixtureGit(directory, "init", "-q", "-b", "main");
+  fixtureGit(directory, "remote", "add", "origin", url);
+  fixtureGit(directory, "commit", "--allow-empty", "-q", "-m", subject);
+  const head = fixtureGit(directory, "rev-parse", "HEAD").trim();
+  fixtureGit(directory, "update-ref", "refs/remotes/origin/main", head);
+  return { dir: directory, head };
 }
 
 const WINDOW = () => ({ from: new Date(Date.now() - 14 * DAY_MS), to: new Date() });
 
-/** The fake code host in place for a project whose `main` is `liveHead` and whose every commit in `shas` it resolves to `login`; none merged in this sandbox. */
-function hostFor(liveHead: string, shas: string[], login = "a11ign-ai-workers"): void {
+const unnamedGit = (commandArguments: string[]) => fixtureGit(process.cwd(), ...commandArguments);
+
+/** The fake code host in place for a project whose `main` is `liveHead` and whose every commit in `shas` it resolves to a11ign-ai-workers; none merged in this sandbox. */
+function hostFor(liveHead: string, shas: string[]): void {
   const host = createFakeCodeHost();
   host.rowsWorld.tail.queue.mainSha = liveHead;
-  host.rowsWorld.tail.classes.commitLogins = shas.map((sha) => ({ sha, login }));
+  host.rowsWorld.tail.classes.commitLogins = shas.map((sha) => ({ sha, login: "a11ign-ai-workers" }));
   substituteCodeHost(host);
 }
 
-/** Run `body` with the process working directory in `dir`, restored after. */
-function inDirectory<T>(dir: string, body: () => T): T {
+/** Run `body` with the process working directory in `directory`, restored after. */
+function inDirectory<T>(directory: string, body: WorkBody<T>): T {
   const before = process.cwd();
-  process.chdir(dir);
+  process.chdir(directory);
   return runThenRestoreCwd(body, before);
 }
 
 /**
- * Runs `body` and then returns the process working directory to `dir`, whether `body` returns or throws.
+ * Runs `body` and then returns the process working directory to `directory`, whether `body` returns or throws.
  * @param body the work to run
- * @param dir the working directory to restore
+ * @param directory the working directory to restore
  */
-function runThenRestoreCwd<T>(body: () => T, dir: string): T {
-  try { return body(); } finally { process.chdir(dir); }
+function runThenRestoreCwd<T>(body: WorkBody<T>, directory: string): T {
+  try { return body(); } finally { process.chdir(directory); }
 }
 
 test("#3363 (1) BEHAVIOUR: the process is in the TOOL's repository and `gatherChanges` returns the PROJECT's changes", () => {
@@ -73,7 +76,6 @@ test("#3363 (1) BEHAVIOUR: the process is in the TOOL's repository and `gatherCh
 test("#3363 (1) CONTROL: the same process with git run WITHOUT a checkout reads the tool's repository, which is the defect", () => {
   const { tool, project } = repositories();
   hostFor(project.head, [project.head]);
-  const unnamedGit = (args: string[]) => fixtureGit(process.cwd(), ...args);
   assert.notEqual(tool.head, project.head);
   assert.throws(() => inDirectory(tool.dir, () => gatherChanges({ git: unnamedGit })(WINDOW())), /not .*wrong checkout|wrong checkout/);
 });

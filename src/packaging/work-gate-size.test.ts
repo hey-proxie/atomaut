@@ -19,6 +19,8 @@ import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { blankComments } from "../lib/blank-comments.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { CauseModuleImport, CauseModuleText } from "./work-gate-size.types.ts";
 
 const SRC = fileURLToPath(new URL("..", import.meta.url));
 const ENTRY = join(SRC, "work-gate.ts");
@@ -38,52 +40,48 @@ const lineCount = (text: string): number => (text.endsWith("\n") ? text.slice(0,
 /**
  * `null` when the entry fits, otherwise the sentence a failure names.
  * @param lines the entry's line count, as `lineCount` gives it
- * @param budget the most lines the entry may have
  */
-function entryOverBudget(lines: number, budget: number = ENTRY_LINE_BUDGET): string | null {
-  if (lines <= budget) return null;
-  return `src/work-gate.ts is ${lines} lines, over its budget of ${budget}: put the declaration in the cause module of its family under src/work-gate/causes/ (or a base module beside it), not in the entry`;
+function entryOverBudget(lines: number): string | null {
+  if (lines <= ENTRY_LINE_BUDGET) return null;
+  return `src/work-gate.ts is ${lines} lines, over its budget of ${ENTRY_LINE_BUDGET}: put the declaration in the cause module of its family under src/work-gate/causes/ (or a base module beside it), not in the entry`;
 }
 
 /**
- * One sentence per import of `file` that lands in a sibling cause module or the entry; empty when it imports neither. The result is a list of sentences.
- * @param options what the module is checked against
- * @param options.file the absolute path of the cause module being checked
- * @param options.source the module's text
- * @param options.entry the absolute path of the gate's entry module
- * @param options.causesDir the absolute path of the folder of cause modules
+ * One sentence per import of `cause` that lands in a sibling cause module or the entry; empty when it imports neither. The result is a list of sentences.
+ * @param cause the cause module being checked, its path and its text
  */
-function causeCouplings({ file, source, entry = ENTRY, causesDir = CAUSES }: { file: string; source: string; entry?: string; causesDir?: string }): string[] {
+function causeCouplings(cause: CauseModuleText): string[] {
   const found: string[] = [];
-  for (const spec of specifiersOf(source)) found.push(...couplingOf({ file, spec, entry, causesDir }));
+  for (const spec of specifiersOf(cause.source)) found.push(...couplingOf({ file: cause.file, spec }));
   return found;
 }
 
-function couplingOf({ file, spec, entry, causesDir }: { file: string; spec: string; entry: string; causesDir: string }): string[] {
+function couplingOf({ file, spec }: CauseModuleImport): string[] {
   if (!spec.startsWith(".")) return [];
   const target = resolve(dirname(file), spec);
-  if (target === entry) return [`${basename(file)} imports the entry (${spec}): a cycle, since the entry imports the cause modules`];
-  if (target.startsWith(causesDir + sep) && target !== file) return [`${basename(file)} imports another cause module (${spec}): move the shared code to a base module beside causes/`];
+  if (target === ENTRY) return [`${basename(file)} imports the entry (${spec}): a cycle, since the entry imports the cause modules`];
+  if (target !== file && target.startsWith(CAUSES + sep)) return [`${basename(file)} imports another cause module (${spec}): move the shared code to a base module beside causes/`];
   return [];
 }
 
 /** The module specifiers `source` imports or re-exports from, static or dynamic, with comments removed so a header that quotes an import does not enlist the file. */
 function specifiersOf(source: string): string[] {
   const code = blankComments(source);
-  return [...code.matchAll(/\b(?:from\s*|import\s*\(\s*|import\s+)["']([^"']+)["']/g)].map((m) => m[1]!);
+  return code.matchAll(/\b(?:from\s*|import\s*\(\s*|import\s+)["']([^"']+)["']/g).map((m) => m[1]!).toArray();
 }
 
 const basename = (file: string): string => file.slice(file.lastIndexOf(sep) + 1);
 
-function causeModules(dir: string = CAUSES): string[] {
-  return readdirSync(dir, { recursive: true, encoding: "utf8" })
+function causeModules(directory: string = CAUSES): string[] {
+  return readdirSync(directory, { recursive: true, encoding: "utf8" })
     .filter((entry) => entry.endsWith(".ts") && !entry.endsWith(".test.ts"))
-    .map((entry) => join(dir, entry))
-    .sort();
+    .map((entry) => join(directory, entry))
+    .toSorted(compareCodeUnits);
 }
 
 test("the entry `src/work-gate.ts` is under its line budget", () => {
-  assert.equal(entryOverBudget(lineCount(readFileSync(ENTRY, "utf8"))), null);
+  const entryText = readFileSync(ENTRY, "utf8");
+  assert.equal(entryOverBudget(lineCount(entryText)), null);
 });
 
 test("CONTROL (both directions): the budget fails an entry one line over and passes one exactly at it", () => {
@@ -91,7 +89,8 @@ test("CONTROL (both directions): the budget fails an entry one line over and pas
   assert.equal(entryOverBudget(ENTRY_LINE_BUDGET), null);
   assert.equal(lineCount("a\nb\n"), 2);
   assert.equal(lineCount("a\nb"), 2);
-  assert.equal(entryOverBudget(lineCount("x\n".repeat(ENTRY_LINE_BUDGET + 1))) === null, false, "a file one line over the budget is refused through the same path the real file takes");
+  const overBudgetText = "x\n".repeat(ENTRY_LINE_BUDGET + 1);
+  assert.equal(entryOverBudget(lineCount(overBudgetText)) === null, false, "a file one line over the budget is refused through the same path the real file takes");
 });
 
 test("no cause module imports another cause module or the entry", () => {

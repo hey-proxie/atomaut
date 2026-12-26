@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../plugins/fakes/tracker.ts";
 import { herdrName, type QueueStore } from "./pool/pool.ts";
@@ -15,9 +15,10 @@ import { pauseQueue, resumeQueue } from "./queue/queue-transitions.ts";
 import { emptyQueue } from "./queue-store/queue.ts";
 import { parseTicketSettings } from "./settings/settings.ts";
 import type { Ticket, TicketSource } from "./ticket-source/source.ts";
-import { ticketDir } from "./ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "./ticket-source/ticket-paths.ts";
 import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE } from "./plan-claims/path-claims.ts";
 import { programStandIns } from "./pool/program-stand-ins.test.support.ts";
+import type { AttachedPlan, GivenClaim, PlanningOptions } from "./plan-claims-settle.types.ts";
 
 const fake = createFakeTracker();
 const ticket = (key: string) => ({ key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
@@ -29,15 +30,15 @@ const HELD_PLAN = "## Paths\n\n- `atomaut:ui/src/shell/`\n- `atomaut:ui/e2e/`\n-
 const planOf = (...paths: string[]): string => `# Plan\n\n## Approach\n\nSettings page.\n\n## Paths\n\n${paths.map((path) => `- \`${path}\``).join("\n")}\n`;
 
 /** A pool with A11-196 holding folders (its plan, `heldPlan`, is read for its paths) and A11-212 planning; the tracker records what it is asked to attach. With `spent`, the tickets have used their fresh planners (A11-492), so a refused plan parks. */
-async function planning({ spent = false, held: heldPlan = HELD_PLAN }: { spent?: boolean; held?: string } = {}) {
-  const root = tmpDir("ticket-claims-settle-");
+async function planning({ spent = false, held: heldPlan = HELD_PLAN }: PlanningOptions = {}) {
+  const root = temporaryDirectory("ticket-claims-settle-");
   const settings = parseTicketSettings({ clones: { "agent-org": "/repos/agent-org" }, stateDir: join(root, "state"),
-    tickets: { plan: "-plan-[^/]*\\.md$", planner: { run: "Run the planner with: unattended: plan {key} into {dir}", state: "Planned" } } });
-  const attached: { key: string; files: string[] }[] = [];
+    tickets: { plan: String.raw`-plan-[^/]*\.md$`, planner: { run: "Run the planner with: unattended: plan {key} into {dir}", state: "Planned" } } });
+  const attached: AttachedPlan[] = [];
   const source: TicketSource = { assigned: fake.assigned, read: fake.read, keywords: fake.keywords,
-    download: async (held, dir) => {
+    download: async (held, directory) => {
       if (held.key !== "A11-196") return [];
-      const file = join(dir, "A11-196-0001-plan-tickets.md");
+      const file = join(directory, "A11-196-0001-plan-tickets.md");
       writeFileSync(file, heldPlan);
       return [file];
     },
@@ -51,29 +52,29 @@ async function planning({ spent = false, held: heldPlan = HELD_PLAN }: { spent?:
     transcriptsRoot: join(root, "transcripts"), wait: async () => {}, pluginRecord: join(root, "no-plugin-record.json"), codeHost: createFakeCodeHost() });
   await pool.tick();
   store.set(pauseQueue(store.get()));
-  const dir = ticketDir(settings, "A11-212");
-  const entry = (key: string) => queue.entries.find((e) => e.ticket.key === key)!;
+  const directory = ticketDirectory(settings, "A11-212");
+  const entry = (key: string) => queue.entries.find((each) => each.ticket.key === key)!;
   const end = async (plan: string) => {
-    writeFileSync(join(dir, "plan", "A11-212-0001-plan-settings.md"), plan);
-    writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "planned" }));
+    writeFileSync(join(directory, "plan", "A11-212-0001-plan-settings.md"), plan);
+    writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind: "planned" }));
     status.set(herdrName("A11-212"), "idle");
     await pool.tick();
     await settled();
   };
   const sentBack = (): string => {
-    const file = join(dir, "plan-refused-1.md");
+    const file = join(directory, "plan-refused-1.md");
     return existsSync(file) ? (/^The board's words: (.*)$/m.exec(readFileSync(file, "utf8"))?.[1] ?? "") : "";
   };
-  return { dir, entry, attached, end, sentBack };
+  return { directory, entry, attached, end, sentBack };
 }
 
 test("A11-212: the brief and the run's claims file hold the paths another ticket holds, written from one array", async () => {
-  const { dir } = await planning();
-  const given = JSON.parse(readFileSync(join(dir, CLAIMS_GIVEN_FILE), "utf8")) as { key: string; state: string; paths: string[] }[];
+  const { directory } = await planning();
+  const given = JSON.parse(readFileSync(join(directory, CLAIMS_GIVEN_FILE), "utf8")) as GivenClaim[];
   assert.equal(given.length, 1);
   assert.equal(given[0].key, "A11-196");
   assert.deepEqual(given[0].paths, ["atomaut:ui/src/shell/", "atomaut:ui/e2e/", "atomaut:ui/captures/"]);
-  const brief = readFileSync(join(dir, "brief.md"), "utf8");
+  const brief = readFileSync(join(directory, "brief.md"), "utf8");
   assert.ok(brief.includes(`- A11-196 (${given[0].state}): \`atomaut:ui/src/shell/\`, \`atomaut:ui/e2e/\`, \`atomaut:ui/captures/\``), "the brief prints the same array");
   assert.ok(brief.includes("## Paths other tickets hold"));
 });
@@ -93,8 +94,8 @@ test("A11-212: a plan that claims a folder another ticket writes into is refused
 });
 
 test("A11-212: when the stop hook's retry was made, the refusal says the planner was asked once", async () => {
-  const { dir, end, sentBack } = await planning();
-  writeFileSync(join(dir, CLAIMS_RETRIED_FILE), `${JSON.stringify({ at: 1, folders: ["atomaut:ui/e2e/"] })}\n`);
+  const { directory, end, sentBack } = await planning();
+  writeFileSync(join(directory, CLAIMS_RETRIED_FILE), `${JSON.stringify({ at: 1, folders: ["atomaut:ui/e2e/"] })}\n`);
   await end(planOf("atomaut:ui/e2e/"));
   assert.match(sentBack(), /One automatic retry was made, asking for narrower paths, and the plan still claims `atomaut:ui\/e2e\/`$/);
 });
@@ -108,15 +109,15 @@ test("A11-212: a plan of per-feature folders and files is attached, whatever els
 });
 
 test("A11-212: a run briefed before this check, with no claims file, is not refused for a folder", async () => {
-  const { dir, entry, end } = await planning();
-  rmSync(join(dir, CLAIMS_GIVEN_FILE), { force: true });
+  const { directory, entry, end } = await planning();
+  rmSync(join(directory, CLAIMS_GIVEN_FILE), { force: true });
   await end(planOf("atomaut:ui/e2e/"));
   assert.equal(entry("A11-212").outcome, undefined);
 });
 
 test("A11-212: a claims file that is there but is not a list refuses the plan, saying the folder claims cannot be checked, and attaches nothing", async () => {
-  const { dir, entry, attached, end } = await planning({ spent: true });
-  writeFileSync(join(dir, CLAIMS_GIVEN_FILE), "{}\n");
+  const { directory, entry, attached, end } = await planning({ spent: true });
+  writeFileSync(join(directory, CLAIMS_GIVEN_FILE), "{}\n");
   await end(planOf("atomaut:ui/e2e/"));
   assert.equal(entry("A11-212").outcome?.kind, "needs-human");
   assert.match(reasonOf(entry("A11-212").outcome), /the list of paths other tickets held \(.*claims-given\.json\) is not a list, so the plan's folder claims cannot be checked/);
@@ -124,9 +125,9 @@ test("A11-212: a claims file that is there but is not a list refuses the plan, s
 });
 
 test("A11-212: a claims file that cannot be read refuses the plan the same way", async () => {
-  const { dir, entry, attached, end } = await planning({ spent: true });
-  rmSync(join(dir, CLAIMS_GIVEN_FILE));
-  mkdirSync(join(dir, CLAIMS_GIVEN_FILE));
+  const { directory, entry, attached, end } = await planning({ spent: true });
+  rmSync(join(directory, CLAIMS_GIVEN_FILE));
+  mkdirSync(join(directory, CLAIMS_GIVEN_FILE));
   await end(planOf("atomaut:ui/e2e/"));
   assert.match(reasonOf(entry("A11-212").outcome), /the list of paths other tickets held \(.*claims-given\.json\) cannot be read \(.*\), so the plan's folder claims cannot be checked/);
   assert.deepEqual(attached, []);

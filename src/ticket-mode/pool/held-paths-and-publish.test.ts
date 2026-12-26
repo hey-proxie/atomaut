@@ -16,9 +16,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { runStatus, waitNote } from "../board-view/pull-status-and-notes.ts";
-import { herdrName, publishDir, publishResult, ticketDir } from "./pool.ts";
+import { herdrName, publishDirectory, publishResult, ticketDirectory } from "./pool.ts";
 import { finish, queuePublish, respond, pauseQueue } from "../queue/queue-transitions.ts";
 import { READ_RETRY_MS } from "../queue/start-reads.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
@@ -33,9 +33,9 @@ import { eachCaseAsync } from "./each-case.test.support.ts";
 /** `max` workers, the tickets of `paths` queued, and one pass of the pool: `down` names the tickets whose plans cannot be downloaded (A11-125). */
 async function queuedWithPlans(max: number, paths: Record<string, string[]>, down: Set<string>) {
   const clock = { now: 100 };
-  const ctx = setup(max, Object.keys(paths), { tickets: { plan: "-plan-[^/]*\\.md$" }, source: planFilesDown(paths, down), now: () => clock.now });
-  await ctx.pool.tick();
-  return { ...ctx, clock };
+  const context = setup({ max, keys: Object.keys(paths), tickets: { plan: String.raw`-plan-[^/]*\.md$` }, source: planFilesDown(paths, down), now: () => clock.now });
+  await context.pool.tick();
+  return { ...context, clock };
 }
 
 /**
@@ -59,7 +59,7 @@ test("A11-117: a pull request whose file list was cut short holds only the files
     ["a file among those read is NBF-2's: it waits on the listed file", feedbackPull({ files: ["src/unrelated.ts"], more: true }), "queued"],
   ] as const), async ([why, pull, phase]) => {
     const gh = ghFor({ 1: pull });
-    const { pool, entry, store, status } = setup(1, ["NBF-1", "NBF-2"], { tickets: { plan: "-plan-[^/]*\\.md$" }, gh: gh, source: planFiles({
+    const { pool, entry, store, status } = setup({ max: 1, keys: ["NBF-1", "NBF-2"], tickets: { plan: String.raw`-plan-[^/]*\.md$` }, gh: gh, source: planFiles({
       "NBF-1": ["nbl-ui-netbox:src/a.ts"], "NBF-2": ["nbl-ui-netbox:src/unrelated.ts"],
     }) });
     await pool.tick();
@@ -74,7 +74,7 @@ test("A11-117: a pull request whose file list was cut short holds only the files
 
 test("A11-117: two queued tickets in one repository whose plans list .acceptance/ and .changeset/ and different source files both start at once, neither waiting", async () => {
   const scaffold = ["nbl-ui-netbox:.acceptance/", "nbl-ui-netbox:.changeset/"];
-  const { pool, entry, store } = setup(2, ["NBF-1", "NBF-2"], { tickets: { plan: "-plan-[^/]*\\.md$" }, source: planFiles({
+  const { pool, entry, store } = setup({ max: 2, keys: ["NBF-1", "NBF-2"], tickets: { plan: String.raw`-plan-[^/]*\.md$` }, source: planFiles({
     "NBF-1": [...scaffold, "nbl-ui-netbox:src/a.ts"], "NBF-2": [...scaffold, "nbl-ui-netbox:src/b.ts"],
   }) });
   await pool.tick();
@@ -118,11 +118,12 @@ const RETRY_SPENT = { retried: { failure: "earlier", at: 0 } };
 test("Publish starts one publish run in a folder of its own, on haiku at low effort, with the hook's mark naming the connectors only it may call", async () => {
   const { fakeHerdr, publish, pdir } = await publishing();
   assert.equal(publish.phase, "running", "it starts though workers are paused");
-  const start = fakeHerdr.calls.find((args) => args.includes("start"))!;
+  const start = fakeHerdr.calls.find((commandArguments) => commandArguments.includes("start"))!;
   const tail = start.slice(start.indexOf("--") + 1);
   assert.equal(tail[0], `Read ${pdir}/brief.md and follow it.`);
   assert.ok(tail.join(" ").includes("--model haiku --effort low"));
-  assert.deepEqual(JSON.parse(readFileSync(join(pdir, "publish-run"), "utf8")), { connectors: PUBLISH.publish.connectors });
+  const publishRunPath = join(pdir, "publish-run");
+  assert.deepEqual(JSON.parse(readFileSync(publishRunPath, "utf8")), { connectors: PUBLISH.publish.connectors });
   assert.ok(readFileSync(join(pdir, "brief.md"), "utf8").includes(`all in one go: ${approvedPr.url}. Then write ${pdir}/published.json`));
 });
 
@@ -164,17 +165,17 @@ test("a publish run that fails leaves its runs Ready to merge and says why", asy
 });
 
 test("a publish run's outcome is read with its links file: needs-human and any other kind are failures, and links must be web addresses", () => {
-  const dir = tmpDir("ticket-publish-result-");
-  assert.deepEqual(publishResult("{", dir), { failure: "its outcome file could not be read: {" });
-  assert.deepEqual(publishResult("null", dir), { failure: "its outcome file could not be read: null" });
-  assert.deepEqual(publishResult(JSON.stringify({ kind: "reviewed" }), dir), { failure: 'it wrote the outcome "reviewed", which a publish run cannot end on' });
-  writeFileSync(join(dir, "published.json"), JSON.stringify({ links: [] }));
-  assert.deepEqual(publishResult(JSON.stringify({ kind: "published" }), dir), { links: [] }, "a channel that gave no link still published");
+  const directory = temporaryDirectory("ticket-publish-result-");
+  assert.deepEqual(publishResult("{", directory), { failure: "its outcome file could not be read: {" });
+  assert.deepEqual(publishResult("null", directory), { failure: "its outcome file could not be read: null" });
+  assert.deepEqual(publishResult(JSON.stringify({ kind: "reviewed" }), directory), { failure: 'it wrote the outcome "reviewed", which a publish run cannot end on' });
+  writeFileSync(join(directory, "published.json"), JSON.stringify({ links: [] }));
+  assert.deepEqual(publishResult(JSON.stringify({ kind: "published" }), directory), { links: [] }, "a channel that gave no link still published");
 });
 
 test("a parked run that wrote a new outcome while a dialog waits on a person is left for the person, and settles once its agent is idle", async () => {
-  const { pool, entry, dir, status } = await parkedReview();
-  writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "reviewed" }));
+  const { pool, entry, dir: directory, status } = await parkedReview();
+  writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind: "reviewed" }));
   await agentIs({ pool, status }, herdrName("NBF-1"), "blocked");
   assert.deepEqual([entry("NBF-1").outcome?.kind, entry("NBF-1").workspace], ["no-outcome", "w2"]);
   status.set(herdrName("NBF-1"), "idle");
@@ -183,16 +184,16 @@ test("a parked run that wrote a new outcome while a dialog waits on a person is 
 });
 
 test("Respond to review resumes the worker, told a person asked it to answer the feedback", async () => {
-  const { pool, entry, dir, fakeHerdr, store } = await readyRun(ghFor({}));
+  const { pool, entry, dir: directory, fakeHerdr, store } = await readyRun(ghFor({}));
   store.set(respond(store.get(), "NBF-1", { now: 300 }));
   fakeHerdr.calls.length = 0;
   await pool.tick();
-  const start = fakeHerdr.calls.find((args) => args.includes("start"))!;
+  const start = fakeHerdr.calls.find((commandArguments) => commandArguments.includes("start"))!;
   const tail = start.slice(start.indexOf("--") + 1);
   assert.equal(entry("NBF-1").phase, "running");
-  assert.equal(tail[0], `A person asked you to answer the feedback on this ticket's pull requests. Read ${dir}/brief.md and follow it.`);
+  assert.equal(tail[0], `A person asked you to answer the feedback on this ticket's pull requests. Read ${directory}/brief.md and follow it.`);
   assert.deepEqual(tail.slice(tail.indexOf("--resume"), tail.indexOf("--resume") + 2), ["--resume", "session-t-nbf-1"]);
-  assert.match(readFileSync(join(dir, "brief.md"), "utf8"), /A person asked you to answer the current feedback/);
+  assert.match(readFileSync(join(directory, "brief.md"), "utf8"), /A person asked you to answer the current feedback/);
 });
 
 test("a publish run that never ends is failed after 30 minutes, so it does not hold its slot and every later Publish for ever", async () => {
@@ -225,11 +226,11 @@ test("a publish run that stops without an outcome, or whose workspace is gone, f
 
 test("a drafts-off run's ticket dir carries the ready mark and a brief that opens a ready pull request; a drafts-on run carries neither", async () => {
   await eachCaseAsync(([false, true]), async (drafts) => {
-    const made = setup(1, ["NBF-1"], { tickets: { drafts } });
+    const made = setup({ max: 1, keys: ["NBF-1"], tickets: { drafts } });
     await made.pool.tick();
-    const dir = ticketDir(made.settings, "NBF-1");
-    const brief = readFileSync(join(dir, "brief.md"), "utf8");
-    assert.equal(existsSync(join(dir, "ready-run")), !drafts, `the ready mark with drafts ${drafts}`);
+    const directory = ticketDirectory(made.settings, "NBF-1");
+    const brief = readFileSync(join(directory, "brief.md"), "utf8");
+    assert.equal(existsSync(join(directory, "ready-run")), !drafts, `the ready mark with drafts ${drafts}`);
     assert.equal(brief.includes("pr:open create --draft"), drafts, `the draft command with drafts ${drafts}`);
     assert.equal(brief.includes("gh pr create"), false, `no brief sends a worker to gh pr create with drafts ${drafts}`);
     assert.equal(brief.includes("open ONE READY pull request"), !drafts, `the ready step with drafts ${drafts}`);
@@ -238,16 +239,18 @@ test("a drafts-off run's ticket dir carries the ready mark and a brief that open
 
 test("with no tickets.publish, Publish starts no run and posts nothing: the request fails saying so, and the runs stay Ready to merge", async () => {
   const gh = ghFor({});
-  const ctx = await readyRun(gh);
-  const queued = pauseQueue(queuePublish(readRatherReady(ctx.store.get()), ["NBF-1"], { now: 300 }));
-  ctx.store.set({ ...queued, publish: { ...queued.publish!, ...RETRY_SPENT } });
-  ctx.fakeHerdr.calls.length = 0;
+  const context = await readyRun(gh);
+  const ready = readRatherReady(context.store.get());
+  const queued = pauseQueue(queuePublish(ready, ["NBF-1"], { now: 300 }));
+  context.store.set({ ...queued, publish: { ...queued.publish!, ...RETRY_SPENT } });
+  context.fakeHerdr.calls.length = 0;
   gh.host.calls.length = 0;
-  await ctx.pool.tick();
-  const publish = ctx.store.get().publish!;
+  await context.pool.tick();
+  const publish = context.store.get().publish!;
   assert.match(publish.failure ?? "", /tickets\.publish/, "the failure names the setting");
-  assert.equal(ctx.fakeHerdr.calls.some((args) => args.includes("start")), false, "no publish agent starts");
-  assert.equal(existsSync(join(publishDir(ctx.settings, publish.id), "brief.md")), false, "no publish run folder is written");
+  assert.equal(context.fakeHerdr.calls.some((commandArguments) => commandArguments.includes("start")), false, "no publish agent starts");
+  const publishBriefPath = join(publishDirectory(context.settings, publish.id), "brief.md");
+  assert.equal(existsSync(publishBriefPath), false, "no publish run folder is written");
   assert.deepEqual([gh.host.calls.filter((call) => !/^(holdFromQueue|refreshPull|readPullRecord) /.test(call)), gh.host.reviewRequests, gh.host.armed, gh.host.retargets, gh.host.checksAndClaims.reruns], [[], [], [], [], []], "GitHub is not asked or written to: no call, no review requested, no merge armed, no base moved, no check rerun; the lift of a round's merge hold (HEY-305) is not Publish's");
-  assert.equal(runStatus(ctx.entry("NBF-1")), "ready-to-merge", "the run stays Ready to merge, unpublished");
+  assert.equal(runStatus(context.entry("NBF-1")), "ready-to-merge", "the run stays Ready to merge, unpublished");
 });

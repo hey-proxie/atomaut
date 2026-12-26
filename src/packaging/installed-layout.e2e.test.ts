@@ -14,9 +14,10 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parse, stringify } from "yaml";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { installedRuntimeOverrides, linkToolchain } from "./copied-tool-fixture.ts";
 import { runBounded } from "./installed-layout/bounded-install.test.support.ts";
+import type { EmptyRepositoryCache, InstalledProjectOptions, LockfileOverrides } from "./installed-layout.e2e.types.ts";
 
 const TOOL_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const PNPM_TIMEOUT_MS = 120_000;
@@ -26,9 +27,9 @@ const FIXTURE_TYPESCRIPT = "6.99.0";
 const PROJECT_FILE = ".agent-org/project.json";
 const HOST_ENV = "ATOMAUT_HOST";
 
-const scratchDirs: string[] = [];
+const scratchDirectories: string[] = [];
 test.after(() => {
-  for (const dir of scratchDirs) rmSync(dir, { recursive: true, force: true });
+  for (const directory of scratchDirectories) rmSync(directory, { recursive: true, force: true });
 });
 
 /** The smallest declaration the tool's modules read at import: a project of nobody's, so nothing here is a11ign's. */
@@ -54,7 +55,7 @@ const DECLARATION = {
  * @param given the install's options
  * @param given.withTypescript whether the project gets its own `typescript` before `atomaut` is added
  */
-function installedProject({ withTypescript }: { withTypescript: boolean }) {
+function installedProject({ withTypescript }: InstalledProjectOptions) {
   const project = projectRepository();
   writeOverridingManifest(project);
   const typescript = withTypescript ? [`typescript@file:${fixtureTypescript()}`] : [];
@@ -73,17 +74,17 @@ function writeOverridingManifest(project: string): void {
   writeFileSync(join(project, "pnpm-workspace.yaml"), stringify({ overrides: installedRuntimeOverrides() }));
 }
 
-function pnpm(cwd: string, ...args: string[]) {
-  const command = args.find((arg) => !arg.startsWith("-"));
-  return runBounded({ name: `pnpm ${command}`, program: "pnpm", args, cwd, env: cleanEnv(), limitMs: PNPM_TIMEOUT_MS });
+function pnpm(cwd: string, ...commandArguments: string[]) {
+  const command = commandArguments.find((argument) => !argument.startsWith("-"));
+  return runBounded({ name: `pnpm ${command}`, program: "pnpm", args: commandArguments, cwd, env: cleanEnvironment(), limitMs: PNPM_TIMEOUT_MS });
 }
 
 /** A `typescript` package that is a version and the members the resolver requires, so "which one did the tool read" has an answer no real compiler could give. */
 function fixtureTypescript(): string {
-  const dir = scratch();
-  writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "typescript", version: FIXTURE_TYPESCRIPT, main: "index.js" }));
-  writeFileSync(join(dir, "index.js"), `module.exports = { version: ${JSON.stringify(FIXTURE_TYPESCRIPT)}, ScriptTarget: { Latest: 99 }, createSourceFile() {}, forEachChild() {} };\n`);
-  return dir;
+  const directory = scratch();
+  writeFileSync(join(directory, "package.json"), JSON.stringify({ name: "typescript", version: FIXTURE_TYPESCRIPT, main: "index.js" }));
+  writeFileSync(join(directory, "index.js"), `module.exports = { version: ${JSON.stringify(FIXTURE_TYPESCRIPT)}, ScriptTarget: { Latest: 99 }, createSourceFile() {}, forEachChild() {} };\n`);
+  return directory;
 }
 
 /**
@@ -101,47 +102,51 @@ function taggedTool(): string {
   return repository;
 }
 
-let emptyRepository: string | undefined;
+const emptyRepositoryCache: EmptyRepositoryCache = {};
 /** One `git init`, copied for every repository this file needs, so that each costs no program. */
 function initialised(): string {
-  if (emptyRepository === undefined) {
-    emptyRepository = scratch();
-    git(emptyRepository, "init", "-q", "-b", "main");
-  }
-  return emptyRepository;
+  emptyRepositoryCache.path ??= makeEmptyRepository();
+  return emptyRepositoryCache.path;
 }
 
-function git(cwd: string, ...args: string[]): string {
-  return execFileSync("git", ["-c", "user.email=t@example.test", "-c", "user.name=t", ...args], { cwd, encoding: "utf8", env: cleanEnv() });
+function makeEmptyRepository(): string {
+  const repository = scratch();
+  git(repository, "init", "-q", "-b", "main");
+  return repository;
+}
+
+function git(cwd: string, ...commandArguments: string[]): string {
+  return execFileSync("git", ["-c", "user.email=t@example.test", "-c", "user.name=t", ...commandArguments], { cwd, encoding: "utf8", env: cleanEnvironment() });
 }
 
 /** The environment a project's shell has WITHOUT the two things the installed tool must not need. */
-function cleanEnv(): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = sandboxGitEnv();
-  delete env.NODE_PATH;
-  delete env[HOST_ENV];
-  return env;
+function cleanEnvironment(): NodeJS.ProcessEnv {
+  const environment: NodeJS.ProcessEnv = sandboxGitEnvironment();
+  delete environment.NODE_PATH;
+  delete environment[HOST_ENV];
+  return environment;
 }
 
 function scratch(): string {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), "installed-layout-")));
-  scratchDirs.push(dir);
-  return dir;
+  const base = tmpdir();
+  const directory = realpathSync(mkdtempSync(join(base, "installed-layout-")));
+  scratchDirectories.push(directory);
+  return directory;
 }
 
 /** A git repository that DECLARES a project. */
 function projectRepository(): string {
-  const dir = bareRepository();
-  mkdirSync(join(dir, ".agent-org"));
-  writeFileSync(join(dir, PROJECT_FILE), JSON.stringify(DECLARATION));
-  return dir;
+  const directory = bareRepository();
+  mkdirSync(join(directory, ".agent-org"));
+  writeFileSync(join(directory, PROJECT_FILE), JSON.stringify(DECLARATION));
+  return directory;
 }
 
 /** A git repository that declares NOTHING. */
 function bareRepository(): string {
-  const dir = scratch();
-  cpSync(initialised(), dir, { recursive: true });
-  return dir;
+  const directory = scratch();
+  cpSync(initialised(), directory, { recursive: true });
+  return directory;
 }
 
 function writeSeededHostFile(): string {
@@ -159,7 +164,7 @@ if (process.env[HOST_ENV] === undefined || process.env[HOST_ENV] === "") process
 const { ProjectDeclarationRefusal, resolveHomeCheckout } = await import("../project/project-config.ts");
 
 const installed = installedProject({ withTypescript: true });
-const toolDir = (project: string) => join(project, "node_modules", "atomaut");
+const toolDirectory = (project: string) => join(project, "node_modules", "atomaut");
 
 /**
  * The installed package copied to a directory that is no `node_modules`, and run from there.
@@ -170,7 +175,7 @@ const toolDir = (project: string) => join(project, "node_modules", "atomaut");
  */
 function outsideNodeModules(project: string): string {
   const copy = join(scratch(), "atomaut");
-  cpSync(realpathSync(toolDir(project)), copy, { recursive: true });
+  cpSync(realpathSync(toolDirectory(project)), copy, { recursive: true });
   linkToolchain(copy);
   return copy;
 }
@@ -179,17 +184,18 @@ const binOf = () => join(standaloneCopy, "src", "bin.ts");
 /** A failed install is one failure, the first test's: every test that reads the installed package is skipped, not failed. */
 const needsInstall = { skip: installed.added.status !== 0 && "the install failed, and the first test says why" };
 
-function runInstalled(cwd: string, ...args: string[]) {
-  return spawnSync(process.execPath, [binOf(), ...args], { cwd, encoding: "utf8", env: cleanEnv() });
+function runInstalled(cwd: string, ...commandArguments: string[]) {
+  return spawnSync(process.execPath, [binOf(), ...commandArguments], { cwd, encoding: "utf8", env: cleanEnvironment() });
 }
 
 test("(a) the tool installs through `pnpm add -D` as a git dependency pinned by `#semver:`", () => {
   assert.equal(installed.added.status, 0, installed.added.report);
-  assert.ok(existsSync(join(toolDir(installed.project), "src", "bin.ts")), "the installed package has no src/bin.ts");
+  const installedDirectory = toolDirectory(installed.project);
+  assert.ok(existsSync(join(installedDirectory, "src", "bin.ts")), "the installed package has no src/bin.ts");
 });
 
 test("(a) POSITIVE CONTROL: the project's lockfile carries every runtime override, so the installing pnpm read them and did not resolve the dependencies from a warm store", needsInstall, () => {
-  const lockfile = parse(readFileSync(join(installed.project, "pnpm-lock.yaml"), "utf8")) as { overrides?: Record<string, string> };
+  const lockfile = parse(readFileSync(join(installed.project, "pnpm-lock.yaml"), "utf8")) as LockfileOverrides;
   assert.deepEqual(lockfile.overrides, installedRuntimeOverrides());
 });
 
@@ -218,7 +224,7 @@ test("(a) a subdirectory of the project is the same project: the repository, not
 test("(a) `typescript` resolves to the PROJECT's, through the tool, with no NODE_PATH", needsInstall, () => {
   const url = pathToFileURL(join(standaloneCopy, "src", "lib", "resolve-typescript.ts")).href;
   const run = spawnSync(process.execPath, ["--input-type=module", "-e", `const { resolveTypescript } = await import(${JSON.stringify(url)}); console.log(resolveTypescript().version);`],
-    { cwd: installed.project, encoding: "utf8", env: cleanEnv() });
+    { cwd: installed.project, encoding: "utf8", env: cleanEnvironment() });
   assert.equal(run.status, 0, run.stderr);
   assert.equal(run.stdout.trim(), FIXTURE_TYPESCRIPT);
 });
@@ -247,11 +253,11 @@ test("(c) `atomaut no-such-command` from the installed tool REFUSES and lists th
 });
 
 test("what a project gets: src/bin.ts, host/, LICENSE, README.md, the guide pages its links name, and no test file, and why none is needed at run time", needsInstall, () => {
-  const dir = toolDir(installed.project);
-  for (const entry of ["src/bin.ts", "src/commands.ts", "host", "LICENSE", "README.md", "docs/guide/install.md", "package.json"]) assert.ok(existsSync(join(dir, entry)), `${entry} is not installed`);
-  const tests = (readdirSync(dir, { recursive: true }) as string[]).filter((path) => /\.test\.(ts|mjs)$/.test(path));
+  const directory = toolDirectory(installed.project);
+  for (const entry of ["src/bin.ts", "src/commands.ts", "host", "LICENSE", "README.md", "docs/guide/install.md", "package.json"]) assert.ok(existsSync(join(directory, entry)), `${entry} is not installed`);
+  const tests = (readdirSync(directory, { recursive: true }) as string[]).filter((path) => /\.test\.(ts|mjs)$/.test(path));
   assert.deepEqual(tests, [], "a test file was installed: they read the project's tree and run in this repository's CI, so a project has no use for them");
-  assert.ok(existsSync(join(dir, "src")) && readdirSync(join(dir, "src")).length > MIN_INSTALLED_SRC_ENTRIES, "the installed src/ is nearly empty: the positive control for the line above");
+  assert.ok(existsSync(join(directory, "src")) && readdirSync(join(directory, "src")).length > MIN_INSTALLED_SRC_ENTRIES, "the installed src/ is nearly empty: the positive control for the line above");
 });
 
 /** A host file whose primary project is `checkout`. */
@@ -261,8 +267,8 @@ function hostNaming(checkout: string): string {
   return hostFile;
 }
 
-/** What the resolver's `beside` is for a tool in `toolDir`: `src` up three, which is the checkout in the monorepo and a directory in the store when installed. */
-const upThree = (toolDir: string) => resolve(toolDir, "../../..");
+/** What the resolver's `beside` is for a tool in `toolSourceDirectory`: `src` up three, which is the checkout in the monorepo and a directory in the store when installed. */
+const upThree = (toolSourceDirectory: string) => resolve(toolSourceDirectory, "../../..");
 
 const monorepo = projectRepository();
 const monorepoTool = join(monorepo, "packages", "agent-org", "src");

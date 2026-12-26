@@ -4,23 +4,13 @@
  * Every value is a GraphQL variable, never written into a query's text.
  */
 import { randomUUID } from "node:crypto";
-import type { FiledTicket, LinkKind, NewTicket, Priority, StateMove, TicketSource } from "../../src/plugins/contracts/tracker.ts";
-import type { PickScope } from "../../src/ticket-mode/settings/settings.ts";
+import type { FiledTicket, LinkKind, NewTicket, Priority, StateMove } from "../../src/plugins/contracts/tracker.ts";
+import type { TicketSource } from "../../src/plugins/contracts/tracker.types.ts";
+import type { LinearCalls, Filing, Team, Stateful, Related, Filed, RelationTarget, RelationRemoval, RelationAddition, IssueRef, RelationDeleted, RelationCreated, RelationRef, IssueCreated, IssueRead, IssueCreation, TeamsLookup, IssueLabelsLookup, Placement, ParentIssue } from "./tracker-writes.types.ts";
+import type { PickScope } from "../../src/ticket-mode/settings/index.types.ts";
 
-/** A create that is safe to try again: its mutation, whose input names an id of its own, what its answer made (null for none), and how the thing is asked for by that id. */
-export type Create<T> = Readonly<{ text: string; variables: Record<string, unknown>; made: (data: unknown) => T | null; find: () => Promise<T | null> }>;
 
-/** The calls to Linear these writes make, as `linear.ts` makes them: a GraphQL query, a ticket's fields by key (null when there is none), a create made once, a state move, and what a key that matched nothing says. They are `linear.ts`'s own, passed in, so there is one way to Linear and no import cycle. */
-export type LinearCalls = Readonly<{
-  query: <T>(text: string, variables: Record<string, unknown>) => Promise<T>;
-  issue: <T>(identifier: string, fields: string) => Promise<T | null>;
-  create: <T>(creation: Create<T>) => Promise<T | null>;
-  setState: (identifier: string, id: string, target: Readonly<{ stateId: string; state: string }>) => Promise<void>;
-  noSuchTicket: (identifier: string) => Error;
-}>;
 
-/** What filing needs beyond the call: the instance's ticket label (the tracker block's `ticketLabel`, null when unset) and the board's `tickets.pick` scope. */
-export type Filing = Readonly<{ ticketLabel: string | null; pick: PickScope }>;
 
 /** Linear's number for each priority the form names: the manifest's `writer.priorities`, which `tracker-writes.test.ts` holds this to. */
 export const LINEAR_PRIORITIES: Readonly<Record<Priority, number>> = Object.freeze({ urgent: 1, high: 2, medium: 3, low: 4, none: 0 });
@@ -28,16 +18,11 @@ export const LINEAR_PRIORITIES: Readonly<Record<Priority, number>> = Object.free
 /** The setting the ticket label is read from, as a refusal names it. */
 const LABEL_SETTING = "tickets.providers.tracker.ticketLabel";
 
-export type Team = Readonly<{ id: string; key: string }>;
 
-type Stateful = { id: string; state: { name: string }; team: { states: { nodes: { id: string; name: string }[] } } };
 
 /** How a relation reads between two keys. */
 const RELATION_WORDS: Readonly<Record<LinkKind, string>> = { blocks: "blocks", related: "is related to", duplicate: "is a duplicate of" };
 
-type Related = {
-  id: string; relations: { nodes: { id?: string; type: string; relatedIssue: { identifier: string } }[] }; inverseRelations: { nodes: { id?: string; type: string; issue: { identifier: string } }[] };
-};
 
 /** The fields a relation is found by, both ways, archived tickets included. */
 const RELATED_FIELDS = "id relations(includeArchived: true) { nodes { type relatedIssue { identifier } } } inverseRelations(includeArchived: true) { nodes { type issue { identifier } } }";
@@ -53,16 +38,16 @@ export const trackerWritesOf = (calls: LinearCalls, filing: Filing): Required<Pi
 });
 
 /**
- * Remove, through `calls`, the relation of `kind` between `identifier` and `other` that {@link linkIssues} would have made, found by the rule {@link alreadyLinked} reads: `blocks` and `duplicate` stored on
+ * Remove, through `calls`, the relation of `kind` between `identifier` and `other` that {@link linkIssues} would have made, found by the rule {@link isAlreadyLinked} reads: `blocks` and `duplicate` stored on
  * `identifier`, `related` on either ticket. A relation Linear does not have writes nothing and answers `removed: false`. THROWS for a key with no ticket and when Linear refuses.
  */
-export async function unlinkIssues(calls: LinearCalls, identifier: string, { other, kind }: Readonly<{ other: string; kind: LinkKind }>): Promise<Readonly<{ removed: boolean }>> {
+export async function unlinkIssues(calls: LinearCalls, identifier: string, { other, kind }: RelationTarget): Promise<RelationRemoval> {
   const found = await calls.issue<Related>(identifier, RELATED_FIELDS_WITH_IDS);
   if (found === null) throw calls.noSuchTicket(identifier);
-  if ((await calls.issue<{ id: string }>(other, "id")) === null) throw calls.noSuchTicket(other);
+  if ((await calls.issue<IssueRef>(other, "id")) === null) throw calls.noSuchTicket(other);
   const id = relationId(found, other, kind);
   if (id === null) return { removed: false };
-  const { issueRelationDelete }: { issueRelationDelete: { success: boolean } } = await calls.query("mutation($id: String!) { issueRelationDelete(id: $id) { success } }", { id });
+  const { issueRelationDelete }: RelationDeleted = await calls.query("mutation($id: String!) { issueRelationDelete(id: $id) { success } }", { id });
   if (!issueRelationDelete.success) throw new Error(`Linear did not remove the relation: ${identifier} ${RELATION_WORDS[kind]} ${other}`);
   return { removed: true };
 }
@@ -76,13 +61,13 @@ export async function unlinkIssues(calls: LinearCalls, identifier: string, { oth
  * @param link.other the key of the ticket it relates to
  * @param link.kind the kind of relation
  */
-export async function linkIssues(calls: LinearCalls, identifier: string, { other, kind }: Readonly<{ other: string; kind: LinkKind }>): Promise<Readonly<{ added: boolean }>> {
+export async function linkIssues(calls: LinearCalls, identifier: string, { other, kind }: RelationTarget): Promise<RelationAddition> {
   const found = await calls.issue<Related>(identifier, RELATED_FIELDS);
   if (found === null) throw calls.noSuchTicket(identifier);
-  const target = await calls.issue<{ id: string }>(other, "id");
+  const target = await calls.issue<IssueRef>(other, "id");
   if (target === null) throw calls.noSuchTicket(other);
-  if (alreadyLinked(found, other, kind)) return { added: false };
-  const { issueRelationCreate }: { issueRelationCreate: { success: boolean } } = await calls.query(
+  if (isAlreadyLinked(found, other, kind)) return { added: false };
+  const { issueRelationCreate }: RelationCreated = await calls.query(
     "mutation($issueId: String!, $relatedIssueId: String!, $type: IssueRelationType!) { issueRelationCreate(input: { issueId: $issueId, relatedIssueId: $relatedIssueId, type: $type }) { success } }",
     { issueId: found.id, relatedIssueId: target.id, type: kind });
   if (!issueRelationCreate.success) throw new Error(`Linear did not record that ${identifier} ${RELATION_WORDS[kind]} ${other}`);
@@ -90,13 +75,13 @@ export async function linkIssues(calls: LinearCalls, identifier: string, { other
 }
 
 /** Whether `found` already has the relation of `kind` to `other`: `blocks` and `duplicate` are stored on the ticket they start from, and `related` may be stored on either. PURE. */
-export const alreadyLinked = (found: Pick<Related, "relations" | "inverseRelations">, other: string, kind: LinkKind): boolean => relationOf(found, other, kind) !== undefined;
+export const isAlreadyLinked = (found: Pick<Related, "relations" | "inverseRelations">, other: string, kind: LinkKind): boolean => relationOf(found, other, kind) !== undefined;
 
-/** The id of the relation of `kind` to `other` that {@link alreadyLinked} finds on `found`, or null when it has none. PURE. */
+/** The id of the relation of `kind` to `other` that {@link isAlreadyLinked} finds on `found`, or null when it has none. PURE. */
 const relationId = (found: Pick<Related, "relations" | "inverseRelations">, other: string, kind: LinkKind): string | null => relationOf(found, other, kind)?.id ?? null;
 
 /** The relation of `kind` between `found` and `other`: stored on `found`, or for `related` on either ticket. Undefined when there is none. PURE. */
-function relationOf(found: Pick<Related, "relations" | "inverseRelations">, other: string, kind: LinkKind): Readonly<{ id?: string }> | undefined {
+function relationOf(found: Pick<Related, "relations" | "inverseRelations">, other: string, kind: LinkKind): RelationRef | undefined {
   const outward = found.relations.nodes.find(({ type, relatedIssue }) => type === kind && relatedIssue.identifier === other);
   if (outward !== undefined || kind !== "related") return outward;
   return found.inverseRelations.nodes.find(({ type, issue }) => type === kind && issue.identifier === other);
@@ -134,8 +119,6 @@ export async function createTicketIn(calls: LinearCalls, input: NewTicket, filin
   return { key: issue.identifier, url: issue.url, team: team.key, label };
 }
 
-/** A ticket as a create or a read by id answers it. */
-type Filed = { identifier: string; url: string };
 
 /** Create, through `calls`, the ticket `input` describes, `placed` in its team with its label and parent. */
 async function createIssue(calls: LinearCalls, input: NewTicket, placed: Readonly<Record<string, unknown>>): Promise<Filed> {
@@ -160,16 +143,33 @@ export function createIssueOnce<T>(calls: Pick<LinearCalls, "query" | "create">,
  * @param filing.input the issue's fields
  * @param filing.fields what of the issue to answer
  */
-export function createIssueUnder<T>(calls: Pick<LinearCalls, "query" | "create">, { id, input, fields }: Readonly<{ id: string; input: Readonly<Record<string, unknown>>; fields: string }>): Promise<T | null> {
+export function createIssueUnder<T>(calls: Pick<LinearCalls, "query" | "create">, { id, input, fields }: IssueCreation): Promise<T | null> {
   return calls.create<T>({
     text: `mutation($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { ${fields} } } }`,
     variables: { input: { id, ...input } },
-    made: (data) => {
-      const { issueCreate } = data as { issueCreate: { success: boolean; issue: T | null } };
-      return issueCreate.success ? issueCreate.issue : null;
-    },
-    find: async () => (await calls.query<{ issue: T | null }>(`query($id: String!) { issue(id: $id) { ${fields} } }`, { id })).issue,
+    made: (data) => issueCreatedIn<T>(data),
+    find: () => issueWithId<T>(calls, id, fields),
   });
+}
+
+/**
+ * The issue a create answered with, or null when Linear did not create it.
+ * @param data the answer to the create
+ */
+function issueCreatedIn<T>(data: unknown): T | null {
+  const { issueCreate } = data as IssueCreated<T>;
+  return issueCreate.success ? issueCreate.issue : null;
+}
+
+/**
+ * The issue Linear holds under `id`, read with `fields`, or null when it holds none: how a create whose answer was lost is found.
+ * @param calls the calls to Linear
+ * @param id the id the issue was created under
+ * @param fields the fields to read of it
+ */
+async function issueWithId<T>(calls: Pick<LinearCalls, "query">, id: string, fields: string): Promise<T | null> {
+  const { issue } = await calls.query<IssueRead<T>>(`query($id: String!) { issue(id: $id) { ${fields} } }`, { id });
+  return issue;
 }
 
 /**
@@ -178,9 +178,9 @@ export function createIssueUnder<T>(calls: Pick<LinearCalls, "query" | "create">
  * @param parent the key of the ticket the new one goes under, or null for none
  * @param pick the board's team scope
  */
-async function teamFor(calls: LinearCalls, parent: string | null, pick: PickScope): Promise<Readonly<{ team: Team; parentId: string | null }>> {
+async function teamFor(calls: LinearCalls, parent: string | null, pick: PickScope): Promise<Placement> {
   if (parent === null) return { team: await teamOfWorkspace(calls, pick), parentId: null };
-  const found = await calls.issue<{ id: string; team: Team }>(parent, "id team { id key }");
+  const found = await calls.issue<ParentIssue>(parent, "id team { id key }");
   if (found === null) throw calls.noSuchTicket(parent);
   return { team: found.team, parentId: found.id };
 }
@@ -192,14 +192,14 @@ async function teamFor(calls: LinearCalls, parent: string | null, pick: PickScop
  */
 export async function teamOfWorkspace(calls: Pick<LinearCalls, "query">, pick: PickScope): Promise<Team> {
   if (typeof pick === "object" && "team" in pick) return teamKeyed(calls, pick.team);
-  const { teams }: { teams: { nodes: Team[] } } = await calls.query("query { teams(first: 2) { nodes { id key } } }", {});
+  const { teams }: TeamsLookup = await calls.query("query { teams(first: 2) { nodes { id key } } }", {});
   if (teams.nodes.length === 1) return teams.nodes[0];
   throw new Error(`the ticket has no parent, tickets.pick names no team, and the workspace has ${teams.nodes.length === 0 ? "no team" : "more than one team"}: give a parent, or set tickets.pick.team`);
 }
 
 /** The team whose key is `key`, asked through `calls`; THROWS when Linear has none by it. */
 export async function teamKeyed(calls: Pick<LinearCalls, "query">, key: string): Promise<Team> {
-  const { teams }: { teams: { nodes: Team[] } } = await calls.query("query($key: String!) { teams(first: 1, filter: { key: { eq: $key } }) { nodes { id key } } }", { key });
+  const { teams }: TeamsLookup = await calls.query("query($key: String!) { teams(first: 1, filter: { key: { eq: $key } }) { nodes { id key } } }", { key });
   if (teams.nodes.length === 0) throw new Error(`Linear has no team with the key ${key} (tickets.pick.team): nothing was filed`);
   return teams.nodes[0];
 }
@@ -211,7 +211,7 @@ export async function teamKeyed(calls: Pick<LinearCalls, "query">, key: string):
  * @param team the team that must be able to use it
  */
 async function labelFor(calls: LinearCalls, name: string, team: Team): Promise<string> {
-  const { issueLabels }: { issueLabels: { nodes: { id: string; team: { id: string } | null }[] } } = await calls.query(
+  const { issueLabels }: IssueLabelsLookup = await calls.query(
     "query($name: String!) { issueLabels(first: 50, filter: { name: { eq: $name } }) { nodes { id team { id } } } }", { name });
   const usable = issueLabels.nodes.find((label) => label.team?.id === team.id) ?? issueLabels.nodes.find((label) => label.team === null);
   if (usable === undefined) throw new Error(`team ${team.key} has no label named ${name} (${LABEL_SETTING}): nothing was filed`);

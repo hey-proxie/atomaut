@@ -3,12 +3,13 @@
 // @ts-check
 
 import assert from "node:assert/strict";
-import type { Answered } from "./answers.ts";
+import type { Answered } from "./answers.types.ts";
+import type { AnswerStub, FlagRun, Read } from "./listen.types.ts";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { CHAIRMAN, checkMessage, core, createConverse, createFakeProvider, createIntentHandler, createInbound, env, github, mint, messageUpdate, notReached, pressUpdate, recordingQueue, REQUEST_MESSAGE, scratch, TICKET_ONLY_CHECKOUT, verifyApproval, clearKeyboardOf, createForwarder, EXIT, main, tellingWhenUndelivered, USAGE, verifyingReaders, requiredReaders, nextDirectory, directoryWithoutProject } from "./listen/listen-fixture.test.support.ts";
+import { CHAIRMAN, checkMessage, core, createConverse, createFakeProvider, createIntentHandler, createInbound, github, mint, messageUpdate, notReached, pressUpdate, recordingQueue, REQUEST_MESSAGE, scratch, TICKET_ONLY_CHECKOUT, verifyApproval, clearKeyboardOf, createForwarder, EXIT, main, tellingWhenUndelivered, USAGE, verifyingReaders, requiredReaders, nextDirectory, directoryWithoutProject, environment } from "./listen/listen-fixture.test.support.ts";
 
 const SOURCE = readFileSync(fileURLToPath(new URL("./listen.ts", import.meta.url)), "utf8");
 const UNIT = readFileSync(fileURLToPath(new URL("../../host/chairman-listen.service.in", import.meta.url)), "utf8");
@@ -31,12 +32,24 @@ function recorders() {
   const answers = {
     answer: async (accepted: Record<string, unknown>): Promise<Answered> => {
       toAnswers.push(accepted);
-      const takes = accepted.kind === "button" || accepted.replyToMessageId === REQUEST_MESSAGE;
-      return takes ? { action: "reply", reason: "answered", request: null, text: "Recorded on a11ign/a11ign#2885: ceo has it.", chatId: CHAIRMAN.chatId, callbackQueryId: null, clearKeyboard: null } : { action: "not-an-answer" };
+      const isTakes = accepted.kind === "button" || accepted.replyToMessageId === REQUEST_MESSAGE;
+      return isTakes ? { action: "reply", reason: "answered", request: null, text: "Recorded on a11ign/a11ign#2885: ceo has it.", chatId: CHAIRMAN.chatId, callbackQueryId: null, clearKeyboard: null } : { action: "not-an-answer" };
     },
   };
   const converse = async (accepted: Record<string, unknown>) => { toConverse.push(accepted); };
   return { toConverse, toAnswers, answers, converse };
+}
+
+/**
+ * What a read gives: its value, or the error it threw.
+ * @param read the read to make
+ */
+async function outcomeOf(read: Read): Promise<unknown> {
+  try {
+    return await read();
+  } catch (error: unknown) {
+    return error;
+  }
 }
 
 describe("routing (done-when 1)", () => {
@@ -75,9 +88,9 @@ describe("routing (done-when 1)", () => {
 
 /** A project root and home with messaging on, and the two secret files `listen` reads. */
 function installation() {
-  const dir = nextDirectory();
-  const home = join(scratch, `home-${dir}`);
-  const root = join(scratch, `root-${dir}`);
+  const directory = nextDirectory();
+  const home = join(scratch, `home-${directory}`);
+  const root = join(scratch, `root-${directory}`);
   const secrets = join(home, ".config", "agent-org");
   mkdirSync(secrets, { recursive: true, mode: 0o700 });
   mkdirSync(join(root, ".agent-org"), { recursive: true });
@@ -88,12 +101,14 @@ function installation() {
   return { home, root };
 }
 
+/** A Telegram reply carrying `result`. */
+const reply = (result: unknown) => Response.json({ ok: true, result });
+
 /** A fetch that serves `updates` to the first getUpdates, stops the listener on the second, and records each sendMessage's text. */
 function telegram(updates: unknown[]) {
   const controller = new AbortController();
   const said: string[] = [];
   let polls = 0;
-  const reply = (result: unknown) => Response.json({ ok: true, result });
   const nextPoll = () => {
     polls += 1;
     if (polls > 1) controller.abort();
@@ -115,7 +130,7 @@ describe("the default onForward, through main() (done-when 1 and 2, running)", (
     const wire = telegram([messageUpdate(10, "to ceo"), pressUpdate(11)]);
     const lines: string[] = [];
     const converse = async (accepted: Record<string, unknown>) => { toConverse.push(String(accepted.text)); };
-    const code = await main({ root, home, env, github, converse, fetch: wire.fetch, signal: wire.signal, sleep: async () => {}, err: (line) => lines.push(line) });
+    const code = await main({ root, home, env: environment, github, converse, fetch: wire.fetch, signal: wire.signal, sleep: async () => {}, err: (line) => { lines.push(line); } });
     assert.equal(code, EXIT.ok, lines.join("\n"));
     assert.deepEqual(toConverse, ["to ceo"]);
     assert.equal(wire.said.length, 1, "the press was answered: the message was conversation, and converse is a recorder here that says nothing");
@@ -129,15 +144,15 @@ describe("the default onForward, through main() (done-when 1 and 2, running)", (
     const run = async (argv: string[]) => {
       requested.length = 0;
       const out: string[] = [];
-      const err: string[] = [];
+      const error: string[] = [];
       const controller = new AbortController();
       const fetch: typeof globalThis.fetch = async (input) => {
         requested.push(String(input));
         controller.abort();
         return Response.json({ ok: true, result: [] });
       };
-      const code = await main({ argv, root, home, env, github, fetch, signal: controller.signal, sleep: async () => {}, out: (line) => out.push(line), err: (line) => err.push(line) });
-      return { code, out, err, reached: requested.length };
+      const code = await main({ argv, root, home, env: environment, github, fetch, signal: controller.signal, sleep: async () => {}, out: (line) => { out.push(line); }, err: (line) => { error.push(line); } });
+      return { code, out, err: error, reached: requested.length };
     };
 
     const control = await run([]);
@@ -149,7 +164,7 @@ describe("the default onForward, through main() (done-when 1 and 2, running)", (
 
 });
 
-type FlagRun = { code: number; out: string[]; err: string[]; reached: number; };
+const throwingConverse = async () => { throw new Error("the declaration cannot be read: set ATOMAUT_HOST"); };
 
 function assertHelpOnly(argv: string[], help: FlagRun) {
   assert.equal(help.reached, 0, `${argv.join(" ")} reached Telegram`);
@@ -171,8 +186,7 @@ describe("the default onForward, through main() (done-when 1 and 2, running)", (
     const { home, root } = installation();
     const wire = telegram([messageUpdate(20, "first"), pressUpdate(21)]);
     const lines: string[] = [];
-    const converse = async () => { throw new Error("the declaration cannot be read: set ATOMAUT_HOST"); };
-    await main({ root, home, env, github, converse, fetch: wire.fetch, signal: wire.signal, sleep: async () => {}, err: (line) => lines.push(line) });
+    await main({ root, home, env: environment, github, converse: throwingConverse, fetch: wire.fetch, signal: wire.signal, sleep: async () => {}, err: (line) => { lines.push(line); } });
     assert.equal(wire.said[0], notReached());
     assert.match(wire.said[1], /not a request I can resolve/, "the press after the refused message was still handled");
     assert.ok(lines.some((line) => /forward failed: the queue could not be reached/.test(line)), lines.join("\n"));
@@ -181,7 +195,7 @@ describe("the default onForward, through main() (done-when 1 and 2, running)", (
 
 describe("the unit and the source", () => {
   test("the chairman-listen unit sets ATOMAUT_HOST to the project's host.json (done-when 3)", () => {
-    const lines = UNIT.split("\n").filter((line) => /^Environment=ATOMAUT_HOST=/.test(line));
+    const lines = UNIT.split("\n").filter((line) => line.startsWith("Environment=ATOMAUT_HOST="));
     assert.deepEqual(lines, ["Environment=ATOMAUT_HOST=@@checkout@@/.agent-org/host.json"]);
   });
 
@@ -196,8 +210,10 @@ describe("the unit and the source", () => {
   });
 });
 
+/** An answers port whose every answer is the same reply, with the keyboard `clear` names taken off. */
+const replying = (clear: string | null): AnswerStub => ({ answer: async () => ({ action: "reply", reason: "already-answered", request: null, text: "That was already answered.", chatId: CHAIRMAN.chatId, callbackQueryId: null, clearKeyboard: clear }) });
+
 describe("a message that can no longer be answered has its keyboard taken off (a11ign/a11ign#3423 done-when 6)", () => {
-  const replying = (clear: string | null): { answer: () => Promise<Answered>; } => ({ answer: async () => ({ action: "reply", reason: "already-answered", request: null, text: "That was already answered.", chatId: CHAIRMAN.chatId, callbackQueryId: null, clearKeyboard: clear }) });
 
   test("the keyboard comes off BEFORE the reply goes, and the control: with nothing to clear no call is made", async () => {
     const { inbound } = core();
@@ -220,7 +236,7 @@ describe("a message that can no longer be answered has its keyboard taken off (a
     const logged: string[] = ([]);
     const sent: unknown[] = [];
     const forward = createForwarder({
-      answers: replying("501"), converse: async () => {}, log: (line) => logged.push(line),
+      answers: replying("501"), converse: async () => {}, log: (line) => { logged.push(line); },
       send: async ({ text }) => { sent.push(text); }, clearKeyboard: async () => { throw new Error("message to edit not found"); },
     });
     await forward(mint(inbound, pressUpdate(62)));
@@ -241,41 +257,43 @@ describe("a message that can no longer be answered has its keyboard taken off (a
   });
 });
 
-describe("(#3646) the walk-through's readers are handed the fleet-watch files and the gate record", () => {
-  function projectWithFleet() {
-    const root = join(scratch, `walk-root-${nextDirectory()}`);
-    mkdirSync(join(root, ".agent-org"), { recursive: true });
-    mkdirSync(join(root, "runs"), { recursive: true });
-    writeFileSync(join(root, ".agent-org", "project.json"), JSON.stringify({ schema: 1, tracker: [{ repo: "a11ign/a11ign" }] }));
-    const at = Date.now() - 1_000;
-    writeFileSync(join(root, "runs", "fleet-watch-state.json"), "{}");
-    writeFileSync(join(root, "runs", "fleet-captures-state.json"), JSON.stringify({ since: 1, workers: { "worker-a": { captures: 0, seenAt: at, lastRoseAt: null, rises: [] } } }));
-    return root;
-  }
+/** A project checkout with a tracker and the fleet-watch files the walk-through reads. */
+function projectWithFleet() {
+  const root = join(scratch, `walk-root-${nextDirectory()}`);
+  mkdirSync(join(root, ".agent-org"), { recursive: true });
+  mkdirSync(join(root, "runs"), { recursive: true });
+  writeFileSync(join(root, ".agent-org", "project.json"), JSON.stringify({ schema: 1, tracker: [{ repo: "a11ign/a11ign" }] }));
+  const at = Date.now() - 1_000;
+  writeFileSync(join(root, "runs", "fleet-watch-state.json"), "{}");
+  writeFileSync(join(root, "runs", "fleet-captures-state.json"), JSON.stringify({ since: 1, workers: { "worker-a": { captures: 0, seenAt: at, lastRoseAt: null, rises: [] } } }));
+  return root;
+}
 
+describe("(#3646) the walk-through's readers are handed the fleet-watch files and the gate record", () => {
   test("{{fleet.workers-up}} is read from the project's runs/, and the gate is not 'named no record': its path is the host's", async () => {
     const lines: unknown[] = [];
-    const readers = requiredReaders(await verifyingReaders({ root: projectWithFleet(), now: Date.now, err: (line) => lines.push(line) }));
-    assert.deepEqual((await readers.fleet()).up, ["worker-a"]);
-    const gate = await readers.gate().catch((error: unknown) => error);
+    const readers = requiredReaders(await verifyingReaders({ root: projectWithFleet(), now: Date.now, err: (line) => { lines.push(line); } }));
+    const fleet = await readers.fleet();
+    assert.deepEqual(fleet.up, ["worker-a"]);
+    const gate = await outcomeOf(() => readers.gate());
     assert.doesNotMatch(String(gate), /named no work-tick completion record/);
     assert.deepEqual(lines, []);
   });
 
   test("CONTROL: the program passes what `hostFiles` named, and not nothing (the readers above would refuse if it did not)", () => {
-    assert.match(SOURCE, /createWatchReaders\(trackerRepo\(root\), now, await hostFiles\(/);
+    assert.match(SOURCE, /createWatchReaders\(trackerRepository\(root\), \{ now, files: await hostFiles\(/);
   });
 
   test("a ticket-only host has no walk-through readers and says nothing about them: it has no project.json to name a tracker, and no rows to walk", async () => {
     const lines: string[] = [];
-    assert.equal(await verifyingReaders({ root: TICKET_ONLY_CHECKOUT, now: Date.now, err: (line) => lines.push(line) }), undefined);
+    assert.equal(await verifyingReaders({ root: TICKET_ONLY_CHECKOUT, now: Date.now, err: (line) => { lines.push(line); } }), undefined);
     assert.deepEqual(lines, [], "no line at every start blaming a missing .agent-org/project.json");
   });
 
   test("CONTROL: a project checkout with no project.json still says on the journal that walk-throughs are off", async () => {
     const root = directoryWithoutProject();
     const lines: string[] = [];
-    assert.equal(await verifyingReaders({ root, now: Date.now, err: (line) => lines.push(line) }), undefined);
+    assert.equal(await verifyingReaders({ root, now: Date.now, err: (line) => { lines.push(line); } }), undefined);
     assert.equal(lines.length, 1);
     assert.match(lines[0], /^messaging:listen: walk-throughs are off, so a procedure brief is refused: .*ENOENT/);
   });
@@ -331,7 +349,7 @@ describe("HEY-68: messaging contract 1.2 in the running listener", () => {
     const lines = ledger.read();
     for (const text of ["what is ready", null]) {
       const refused = checkMessage(lines, { ref: "event-1", text });
-      assert.match(!refused.ok ? refused.why : "accepted", /nobody verified who spoke/);
+      assert.match(refused.ok ? "accepted" : refused.why, /nobody verified who spoke/);
     }
     assert.equal(verifyApproval(lines, { ref: "event-1", words: "what is ready" }).ok, false, "it approves nothing in the chairman's queue");
     const asked = checkMessage(lines, { ref: "event-1", text: null, unverified: "accept" });
@@ -352,7 +370,7 @@ describe("HEY-68: messaging contract 1.2 in the running listener", () => {
   });
 
   test("the listener hands its provider the intent handler, checks events against its identity, and sends a spoken one the spoken form", () => {
-    assert.match(SOURCE, /onIntent: createIntentHandler\(\{ provider, ledger, log: err, interruptSeat: deps\.interruptSeat \}\)/);
+    assert.match(SOURCE, /onIntent: createIntentHandler\(\{ provider, ledger, log: err, interruptSeat: dependencies\.interruptSeat \}\)/);
     assert.match(SOURCE, /createInbound\(\{ ledger, chairman, identity: provider\.identity \}\)/);
     assert.match(SOURCE, /const send = speaking\(provider\.capabilities, /);
   });

@@ -2,11 +2,12 @@
 // no-token: none -- pure
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { advance, newWatch, owesReopen, reopened, reopenStepDone, type Facts, type Watch } from "./watch.ts";
+import { advance, newWatch, doesOweReopen, reopened, reopenStepDone } from "./watch.ts";
+import type { Facts, FactsOverrides, Watch } from "./watch.types.ts";
 
 const SPEC = { figure: "sync-holds", threshold: 10, windowMs: 1000 } as const;
 const base: Watch = newWatch({ key: "A11-1", title: "t", url: null, origin: "ticket" }, SPEC);
-const facts = (over: Partial<Facts> & { value?: number } = {}): Facts => {
+const facts = (over: FactsOverrides = {}): Facts => {
   const { value, ...rest } = over;
   return { now: 100, completed: true, installed: true, read: value === undefined ? null : { value, readings: { at: 100, lines: [`synchronous holds ${value} an hour`] } }, ...rest };
 };
@@ -51,10 +52,10 @@ test("a breached watch is the board's to finish, and a reopen done in steps is n
   const breached = advance(advance(base, facts({ value: 3 })), facts({ now: 150, value: 12 }));
   assert.equal(advance(breached, facts({ completed: false })), breached);
   const moved = reopened(breached, 160);
-  assert.deepEqual([moved.state, moved.reopens, owesReopen(moved)], ["reopened", 1, true]);
+  assert.deepEqual([moved.state, moved.reopens, doesOweReopen(moved)], ["reopened", 1, true]);
   assert.equal(advance(moved, facts({ completed: false })), moved, "its comment and its place on the queue are still owed");
   const done = reopenStepDone(reopenStepDone(moved, "commented"), "queued");
-  assert.equal(owesReopen(done), false);
+  assert.equal(doesOweReopen(done), false);
   const atWork = advance(done, facts({ now: 400, completed: false }));
   assert.deepEqual([atWork.state, atWork.reopens], ["open", 1]);
 });

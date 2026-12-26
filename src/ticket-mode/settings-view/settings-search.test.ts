@@ -3,12 +3,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { searchGroups } from "./settings-search.ts";
+import type { KeyedGroups } from "./settings-search.types.ts";
 
 const GROUPS = [
   { group: "Exposure", rows: [{ key: "tickets.port", explanation: "The loopback port the instance listens on." }] },
   { group: "Machine", rows: [{ key: "binDir", explanation: "The folder the routing gh is installed in." }, { key: "tickets.max", explanation: "How many workers run at once." }] },
 ];
-const keysOf = (groups: readonly { rows: readonly { key: string }[] }[]) => groups.map((group) => group.rows.map((row) => row.key));
+const keysOf = (groups: KeyedGroups) => groups.map((group) => group.rows.map((row) => row.key));
 
 test("an empty query leaves every group and every row, in their order", () => {
   assert.deepEqual(keysOf(searchGroups(GROUPS, "")), [["tickets.port"], ["binDir", "tickets.max"]]);

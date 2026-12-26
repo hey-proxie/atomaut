@@ -6,7 +6,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { createBoard } from "../server.ts";
@@ -16,17 +16,19 @@ import { SESSION_ASK_PREFIX } from "./session-ask-words.ts";
 import { MAX_RESULT_CHARS, loadAnswers, resultOf, sessionAnswersPath } from "./session-answers.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import type { Ticket } from "../ticket-source/source.ts";
+import type { AnswerReply, ErrorBody } from "./session-answers.types.ts";
 
 const KEY = "a".repeat(48);
 const ASK = "On the person's Mac run `atomaut update` and quote its last line; a pass reads 'installed 0.312.0'";
 const AT = 5_000;
+const noop = () => {};
 const ticket = (key: string) => ({ key, title: key, description: "", url: `https://linear.app/a11ign/issue/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "A11", project: null, priority: 0 }) as Ticket;
 
 async function assertEndedWaitRefused(ended: Partial<WorkingNote>) {
   const { answer, answers } = board(queueWith(["A11-1"], waiting(ended)));
   const [status, body] = await answer("A11-1", { ask: ASK, result: "ok" });
   assert.equal(status, 409, JSON.stringify(ended));
-  assert.match((body as { error: string }).error, /wait on that ask has ended/);
+  assert.match((body as ErrorBody).error, /wait on that ask has ended/);
   assert.deepEqual(answers().answers, []);
 }
 
@@ -44,17 +46,16 @@ const waiting = (over: Partial<WorkingNote> = {}): WorkingNote => ({ reason: "ne
  * @param port the port the board is set to serve on, 4747 when none is given
  */
 function board(queue: Queue, port = 4747) {
-  const dir = tmpDir("session-answers-");
+  const directory = temporaryDirectory("session-answers-");
   const clock = { at: 9_000 };
-  const settings = parseTicketSettings({ clones: { "agent-org": "/r/agent-org" }, stateDir: dir, tickets: { port } });
-  const noop = () => {};
+  const settings = parseTicketSettings({ clones: { "agent-org": "/r/agent-org" }, stateDir: directory, tickets: { port } });
   const pool = { tick: async () => {}, stop: noop, close: async () => {}, dismiss: async () => {}, remove: async () => {}, respond: async () => {}, reconcile: async () => {}, ensureSession: async () => {}, refreshTracker: async () => {}, watchFeedback: noop,
     releaseReviewers: noop, retargetStacked: noop, rebaseStacked: async () => {}, applyEdit: async () => {}, discardEdit: noop, stopWriterRun: noop, reviewNewHeads: noop };
-  const queuePath = join(dir, "tickets", "queue.json");
+  const queuePath = join(directory, "tickets", "queue.json");
   saveQueue(queuePath, queue);
-  const made = createBoard({ settings, source: createFakeTracker(), codeHost: createFakeCodeHost(), key: KEY, queuePath, choicePath: join(dir, "choice.json"), pool, now: () => clock.at, version: null, next: () => null });
+  const made = createBoard({ settings, source: createFakeTracker(), codeHost: createFakeCodeHost(), key: KEY, queuePath, choicePath: join(directory, "choice.json"), pool, now: () => clock.at, version: null, next: () => null });
   const answer = (key: string, body: Record<string, unknown>) => made.api("POST", `/api/session-asks/${key}/answer`, { body });
-  return { ...made, dir, clock, answer, answers: () => loadAnswers(sessionAnswersPath(dir)) };
+  return { ...made, dir: directory, clock, answer, answers: () => loadAnswers(sessionAnswersPath(directory)) };
 }
 
 test("A11-275: the session's answer is recorded for the run's declaration, and finds it again by ticket, ask and the declaration's time", async () => {
@@ -73,12 +74,14 @@ test("A11-275: an unknown run is a 404, and a run that is not waiting on exactly
   assert.deepEqual(await answer("A11-9", { ask: ASK, result: "ok" }), [404, { error: "the board has no run A11-9" }]);
   const other = await answer("A11-1", { ask: `${ASK} `.trim() + " again", result: "ok" });
   assert.equal(other[0], 409);
-  assert.match((other[1] as { error: string }).error, /^A11-1 is not waiting on that ask/);
+  assert.match((other[1] as ErrorBody).error, /^A11-1 is not waiting on that ask/);
   assert.deepEqual(answers().answers, [], "nothing is recorded for either");
   const idle = board(queueWith(["A11-1"], undefined));
-  assert.equal((await idle.answer("A11-1", { ask: ASK, result: "ok" }))[0], 409, "a run with no working note waits on nothing");
+  const [idleStatus] = await idle.answer("A11-1", { ask: ASK, result: "ok" });
+  assert.equal(idleStatus, 409, "a run with no working note waits on nothing");
   const fleet = board(queueWith(["A11-1"], waiting({ waits: [{ kind: "fleetJob", id: "fj-1" }] })));
-  assert.equal((await fleet.answer("A11-1", { ask: ASK, result: "ok" }))[0], 409, "a run waiting on something else waits on no ask");
+  const [fleetStatus] = await fleet.answer("A11-1", { ask: ASK, result: "ok" });
+  assert.equal(fleetStatus, 409, "a run waiting on something else waits on no ask");
 });
 
 test("A11-275: a wait that has ended is not answered: the worker was woken, and declares it again", async () => {
@@ -94,7 +97,8 @@ test("A11-275: an empty, missing or too long result, and a missing ask, are refu
   await assert.rejects(async () => answer("A11-1", { ask: ASK, result: "x".repeat(MAX_RESULT_CHARS + 1) }), /^Error: result takes up to 4000 characters, you wrote 4001$/);
   await assert.rejects(async () => answer("A11-1", { result: "ok" }), /^Error: ask must be the ask: the ask field of the item in needs_attention \(detail: true\), as GET \/api\/session-asks lists it$/);
   assert.deepEqual(answers().answers, []);
-  assert.equal((await answer("A11-1", { ask: ASK, result: "x".repeat(MAX_RESULT_CHARS) }))[0], 200, "4,000 characters is the longest");
+  const [longestStatus] = await answer("A11-1", { ask: ASK, result: "x".repeat(MAX_RESULT_CHARS) });
+  assert.equal(longestStatus, 200, "4,000 characters is the longest");
 });
 
 test("A11-275: the same answer again is accepted and changes nothing; a different result for an ask already answered is refused", async () => {
@@ -105,7 +109,7 @@ test("A11-275: the same answer again is accepted and changes nothing; a differen
   assert.deepEqual(answers().answers.map(({ answeredAt }) => answeredAt), [9_000], "the second post wrote nothing");
   const [status, body] = await answer("A11-1", { ask: ASK, result: "failed" });
   assert.equal(status, 409);
-  assert.equal((body as { error: string }).error, "A11-1 was already answered for that ask");
+  assert.equal((body as ErrorBody).error, "A11-1 was already answered for that ask");
   assert.equal(answers().answers[0].result, "installed 0.312.0");
 });
 
@@ -132,18 +136,23 @@ test("HEY-282: the words in front of an unknown ask are still refused, naming th
 
 test("HEY-405: the reply says whether the run waits now, is at work, or was already told", async () => {
   const waitingNow = board(queueWith(["A11-1"], waiting({ idleSince: AT })));
-  const reply = async () => ((await waitingNow.answer("A11-1", { ask: ASK, result: "ok" }))[1] as { run: string }).run;
+  const reply = async () => {
+    const [, body] = await waitingNow.answer("A11-1", { ask: ASK, result: "ok" });
+    return (body as AnswerReply).run;
+  };
   assert.equal(await reply(), "waiting");
   const path = sessionAnswersPath(waitingNow.dir);
   writeFileSync(path, JSON.stringify({ answers: waitingNow.answers().answers.map((record) => ({ ...record, toldAt: 9_500 })) }));
   assert.equal(await reply(), "told");
   const atWork = board(queueWith(["A11-1"], waiting()));
-  assert.equal(((await atWork.answer("A11-1", { ask: ASK, result: "ok" }))[1] as { run: string }).run, "at-work");
+  const [, atWorkBody] = await atWork.answer("A11-1", { ask: ASK, result: "ok" });
+  assert.equal((atWorkBody as AnswerReply).run, "at-work");
 });
 
 test("A11-275: an answer given by any ticket of a batch finishes the batch's wait", async () => {
   const { answer, answers } = board(queueWith(["A11-1", "A11-2"], waiting()));
-  assert.equal((await answer("A11-2", { ask: ASK, result: "ok" }))[0], 200);
+  const [givenStatus] = await answer("A11-2", { ask: ASK, result: "ok" });
+  assert.equal(givenStatus, 200);
   assert.equal(resultOf(answers(), ["A11-1", "A11-2"], { ask: ASK, at: AT, since: AT }), "ok", "the run's seam asks with every ticket of the run");
 });
 
@@ -153,7 +162,8 @@ test("A11-275: a file of answers that cannot be read throws, and is never read a
   await assert.rejects(async () => answer("A11-1", { ask: ASK, result: "ok" }), SyntaxError);
   writeFileSync(sessionAnswersPath(dir), JSON.stringify({ answers: [{ key: "A11-1" }] }));
   await assert.rejects(async () => answer("A11-1", { ask: ASK, result: "ok" }), /is not a record of the session's answers/);
-  assert.equal(JSON.parse(readFileSync(sessionAnswersPath(dir), "utf8")).answers.length, 1, "the unreadable file was not written over");
+  const written = readFileSync(sessionAnswersPath(dir), "utf8");
+  assert.equal(JSON.parse(written).answers.length, 1, "the unreadable file was not written over");
 });
 
 /** A port nothing listens on. */
@@ -166,10 +176,13 @@ async function freePort(): Promise<number> {
 }
 
 async function assertOnlyTheBoardKeyAnswers(base: string) {
-  const post = (headers: Record<string, string>) => fetch(`${base}/api/session-asks/A11-1/answer`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify({ ask: ASK, result: "ok" }) });
-  assert.equal((await post({})).status, 401, "no key");
-  assert.equal((await post({ "x-ticket-token": "b".repeat(48) })).status, 401, "another key");
-  assert.equal((await post({ "x-ticket-token": KEY })).status, 200, "the board's key");
+  const postStatus = async (headers: Record<string, string>): Promise<number> => {
+    const response = await fetch(`${base}/api/session-asks/A11-1/answer`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify({ ask: ASK, result: "ok" }) });
+    return response.status;
+  };
+  assert.equal(await postStatus({}), 401, "no key");
+  assert.equal(await postStatus({ "x-ticket-token": "b".repeat(48) }), 401, "another key");
+  assert.equal(await postStatus({ "x-ticket-token": KEY }), 200, "the board's key");
 }
 
 test("A11-275: the answer route answers only to the board's key", async () => {

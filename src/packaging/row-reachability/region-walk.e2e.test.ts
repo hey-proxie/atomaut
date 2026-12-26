@@ -12,12 +12,14 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { subjectAndRegionFacts, symbolOnMain, refsCarryingSymbol } from "../../row-reachability.ts";
 import { declaredRegionFiles } from "../../specs/region-paths.ts";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { ABSENT_FIXTURE_SYMBOLS } from "@hey-proxie/toolchain/lib/fixture-symbols";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { skipsWithoutOriginMain } from "./row-reachability-fixture.ts";
 import { branchWith, commitTo, memoryRows } from "./row-git-memory.test.support.ts";
 import { refFloorSkipped, refPopulationVerdict, remoteRefsBesidesMain } from "./ref-floor.ts";
+import type { ExitStatusError } from "./index.types.ts";
+import type { CarrierCommit, CarrierFixture, GhWalk, GitEnvironment, RecordedWalk } from "./region-walk.e2e.types.ts";
 
 test("#719 REGRESSION: #687's real body, whose Region misses environmentKey's actual file", () => {
   if (skipsWithoutOriginMain()) return;
@@ -49,9 +51,6 @@ const GH_MARKER = join(tmpdir(), `a11y-1566-gh-ran.${process.pid}`);
 /** Owner read/write/execute, group and others read/execute: a script `PATH` can run. */
 const EXECUTABLE = 0o755;
 
-type CarrierFixture = ReturnType<typeof memoryRows> & { subject: string };
-type GhWalk = CarrierFixture & { body: string; deps: Parameters<typeof subjectAndRegionFacts>[1] };
-
 test("#1566: BOTH halves ask the injected PR state, and `gh` is spawned only when none is injected -- in ANY checkout", () => {
   const SUBJECT = ABSENT_FIXTURE_SYMBOLS["row-reachability.test.ts #1566: the subject-half carrier's symbol"];
   try {
@@ -77,9 +76,9 @@ function buildCarrierBranches(fixture: CarrierFixture): void {
 function ghWalkFor(fixture: CarrierFixture): GhWalk {
   const { run, subject } = fixture;
   const body = `## Region\n\n\`\`\`\ndocs/guide.md\n\`\`\`\n\nAbout \`${subject}\`.\n`;
-  const deps = { run, refs: () => ["held", "carrier"],
+  const dependencies = { run, refs: () => ["held", "carrier"],
     regionFiles: (b: string) => declaredRegionFiles(b, { rootFiles: new Set<string>() }) };
-  return { ...fixture, body, deps };
+  return { ...fixture, body, deps: dependencies };
 }
 
 function assertUnstubbedWalkReachesGh(walk: GhWalk): void {
@@ -87,7 +86,7 @@ function assertUnstubbedWalkReachesGh(walk: GhWalk): void {
   rmSync(GH_MARKER, { force: true });
   const unstubbed = withRecordingGh(() => subjectAndRegionFacts(walk.body, walk.deps));
   assert.notEqual(recordedGhCalls(), "", "with no state injected the walk must reach `gh` -- the recorder has to see it");
-  assert.deepEqual(unstubbed.subjectsMissing.map((m: { name: string }) => m.name), [walk.subject],
+  assert.deepEqual(unstubbed.subjectsMissing.map((m) => m.name), [walk.subject],
     "and the subject half ran: the fixture reaches line 533, not only the held Region");
 }
 
@@ -99,11 +98,11 @@ function assertInjectedStateIsTheOnlyAsk(walk: GhWalk): void {
   };
   rmSync(GH_MARKER, { force: true });
   const facts = withRecordingGh(() => subjectAndRegionFacts(walk.body, { ...walk.deps, state }));
-  assert.deepEqual([...asked].sort(), ["carrier", "held"],
+  assert.deepEqual([...asked].toSorted((a, b) => (a < b ? -1 : Number(a > b))), ["carrier", "held"],
     `the injected state must be asked about both branches, once each: ${JSON.stringify(asked)}`);
-  assert.deepEqual(facts.subjectsMissing.find((m: { name: string }) => m.name === walk.subject)?.refs, ["carrier (no PR)"],
+  assert.deepEqual(facts.subjectsMissing.find((m) => m.name === walk.subject)?.refs, ["carrier (no PR)"],
     "the subject half names its carrier with the injected state's answer");
-  assert.deepEqual(facts.heldRegions.map((h: { path: string }) => h.path), ["docs/guide.md"],
+  assert.deepEqual(facts.heldRegions.map((h) => h.path), ["docs/guide.md"],
     "the held Region reads as held");
   assert.equal(recordedGhCalls(), "", "with the state injected, neither half may spawn `gh` -- the census is 0");
 }
@@ -115,7 +114,7 @@ function assertLandedSubjectIsNotMissing(walk: GhWalk): void {
   assert.deepEqual(landed.subjectsMissing, [], "a subject on this repository's own main is not missing");
 }
 
-function withRecordingGh<T>(walk: () => T): T {
+function withRecordingGh<T>(walk: RecordedWalk<T>): T {
   const realPath = process.env.PATH;
   try {
     process.env.PATH = pathWithRecordingGh();
@@ -131,10 +130,10 @@ function recordedGhCalls(): string {
 
 /** A `PATH` whose first entry holds a `gh` that records being run and fails, as the refusing shim does. */
 function pathWithRecordingGh(): string {
-  const dir = tmpDir("a11y-1566-");
-  writeFileSync(join(dir, "gh"), `#!/bin/sh\necho "$*" >> ${GH_MARKER}\nexit 97\n`);
-  chmodSync(join(dir, "gh"), EXECUTABLE);
-  return `${dir}:${process.env.PATH ?? ""}`;
+  const directory = temporaryDirectory("a11y-1566-");
+  writeFileSync(join(directory, "gh"), `#!/bin/sh\necho "$*" >> ${GH_MARKER}\nexit 97\n`);
+  chmodSync(join(directory, "gh"), EXECUTABLE);
+  return `${directory}:${process.env.PATH ?? ""}`;
 }
 
 test("#719: a branch is a named carrier only when it actually contains the symbol, anywhere in its tree", () => {
@@ -143,23 +142,23 @@ test("#719: a branch is a named carrier only when it actually contains the symbo
 });
 
 function assertCarrierOnItsOwnRef(): void {
-  const env = sandboxGitEnv();
+  const environment = sandboxGitEnvironment();
   const FIXTURE_SYMBOL =
     ABSENT_FIXTURE_SYMBOLS["row-reachability.test.ts #719: the carrier fixture's symbol"];
   const REF = "refs/remotes/origin/row-reachability-fixture-719";
-  const tmpIndex = execFileSync("mktemp", { encoding: "utf8" }).trim();
+  const temporaryIndex = execFileSync("mktemp", { encoding: "utf8" }).trim();
   try {
-    commitCarrierFixture({ env, tmpIndex, symbol: FIXTURE_SYMBOL, ref: REF });
+    commitCarrierFixture({ env: environment, tmpIndex: temporaryIndex, symbol: FIXTURE_SYMBOL, ref: REF });
     assertCarrierOnlyWhereItLives(FIXTURE_SYMBOL, REF);
   } finally {
     try {
-      execFileSync("git", ["update-ref", "-d", REF], { encoding: "utf8", env });
+      execFileSync("git", ["update-ref", "-d", REF], { encoding: "utf8", env: environment });
     } catch {
       // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
       // never created -- nothing to remove
     }
     try {
-      execFileSync("rm", ["-f", tmpIndex]);
+      execFileSync("rm", ["-f", temporaryIndex]);
     } catch {
       // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
       // already gone
@@ -167,14 +166,11 @@ function assertCarrierOnItsOwnRef(): void {
   }
 }
 
-type GitEnv = ReturnType<typeof sandboxGitEnv>;
-type CarrierCommit = { env: GitEnv; tmpIndex: string; symbol: string; ref: string };
-
 function commitCarrierFixture({ env, tmpIndex, symbol, ref }: CarrierCommit): void {
   assert.equal(symbolOnMain(symbol), false);
-  const indexEnv = { ...env, GIT_INDEX_FILE: tmpIndex };
-  execFileSync("git", ["read-tree", "origin/main"], { encoding: "utf8", env: indexEnv });
-  const tree = carrierTree(env, indexEnv, symbol);
+  const indexEnvironment = { ...env, GIT_INDEX_FILE: tmpIndex };
+  execFileSync("git", ["read-tree", "origin/main"], { encoding: "utf8", env: indexEnvironment });
+  const tree = carrierTree(env, indexEnvironment, symbol);
   const commit = execFileSync("git",
     ["-c", "user.name=row-reachability-fixture", "-c", "user.email=fixture@example.invalid",
       "commit-tree", tree, "-p", "origin/main", "-m",
@@ -183,12 +179,12 @@ function commitCarrierFixture({ env, tmpIndex, symbol, ref }: CarrierCommit): vo
   execFileSync("git", ["update-ref", ref, commit], { encoding: "utf8", env });
 }
 
-function carrierTree(env: GitEnv, indexEnv: GitEnv, symbol: string): string {
+function carrierTree(environment: GitEnvironment, indexEnvironment: GitEnvironment, symbol: string): string {
   const blob = execFileSync("git", ["hash-object", "-w", "--stdin"],
-    { encoding: "utf8", env, input: `export const ${symbol} = true;\n` }).trim();
+    { encoding: "utf8", env: environment, input: `export const ${symbol} = true;\n` }).trim();
   execFileSync("git", ["update-index", "--add", "--cacheinfo", "100644", blob,
-    "zz-row-reachability-fixture-719.mjs"], { encoding: "utf8", env: indexEnv });
-  return execFileSync("git", ["write-tree"], { encoding: "utf8", env: indexEnv }).trim();
+    "zz-row-reachability-fixture-719.mjs"], { encoding: "utf8", env: indexEnvironment });
+  return execFileSync("git", ["write-tree"], { encoding: "utf8", env: indexEnvironment }).trim();
 }
 
 function assertCarrierOnlyWhereItLives(symbol: string, ref: string): void {
@@ -200,9 +196,9 @@ function assertCarrierOnlyWhereItLives(symbol: string, ref: string): void {
 }
 
 test("#772: an UNREADABLE ref throws rather than reporting the symbol absent", () => {
-  const symbol = `refsCarry${"ingSymbol"}`;
+  const symbol = ["refsCarry", "ingSymbol"].join("");
   assert.throws(() => refsCarryingSymbol(symbol, ["origin/this-ref-does-not-exist"]),
-    (error: unknown) => (error as { status?: number }).status !== 1,
+    (error: unknown) => (error as ExitStatusError).status !== 1,
     "a ref git cannot read must not be silently reported as not carrying the symbol -- with no remote "
     + "branches fetched, that reads every row as STARTABLE");
 });

@@ -8,8 +8,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { PROJECT_ROOT, TOOL_ROOT } from "../host-units-project.ts";
-import { WITHOUT_MESSAGING, staleWithIdentity, dirs, NEVER_SHIPPED_HERE, RETIRED_HERE, shippedText, hasLine } from "./host-units-fixture.ts";
+import { WITHOUT_MESSAGING, staleWithIdentity, directories, NEVER_SHIPPED_HERE, RETIRED_HERE, shippedText, hasLine } from "./host-units-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { shippedUnits, SHIPPED_DIR, execCommands, entriesFromCommand, opaqueCommands } from "../../host-units/shipped-unit-texts-and-declarations.ts";
 import { type Finding, unitState, unitDrift, orphanedUnits, ghSpawnReachedFrom, identityDrift, unitsSpendingGh } from "../../host-units/host-drift-findings-and-notes.ts";
 import { driftReport } from "../../host-units.ts";
@@ -18,7 +19,7 @@ test("#1974: every shipped unit that spawns `gh` declares which account -- over 
   const spending = unitsSpendingGh({ declaredKeys: WITHOUT_MESSAGING });
   assert.ok(spending.length >= 3,
     `the population must not be empty or this check passes vacuously; found ${JSON.stringify(spending)}`);
-  assert.deepEqual(spending.map((u) => u.unit).sort(),
+  assert.deepEqual(spending.map((u) => u.unit).toSorted(compareCodeUnits),
     ["a11ign-board-report.service", "a11ign-confidence-post.service", "a11ign-corpus-release-nightly.service", "a11ign-kernel-reboot.service", "a11ign-manager-spend-post.service", "a11ign-tmp-prune.service", "a11ign-trace-ingest.service", "a11ign-trace-publish-serve.service", "a11ign-trace-publish.service", "a11ign-trace-weekly.service", "a11ign-work-tick.service",
       "a11ign-worktree-prune.service"],
     "every shipped .service that can reach `gh` -- the project's own, which reaches it only through the script it spawns, "
@@ -39,7 +40,7 @@ testEach("#1974 NEGATIVE CONTROL: an undeclared gh-spawning unit IS a finding, a
   const [finding] = identityDrift({
     shippedDir: "/shipped",
     readDir: (() => ["a11ign-spends.service"]) as never,
-    read: ((p: string) => (String(p).startsWith("/shipped") ? unit : "execFileSync(\"gh\", [])")) as never,
+    read: ((p: string) => (p.startsWith("/shipped") ? unit : "execFileSync(\"gh\", [])")) as never,
   });
   testCase.check(finding);
 });
@@ -49,7 +50,7 @@ test("#1974 NEGATIVE CONTROL: the SAME unit with the declaration line is not a f
   assert.deepEqual(identityDrift({
     shippedDir: "/shipped",
     readDir: (() => ["a11ign-spends.service"]) as never,
-    read: ((p: string) => (String(p).startsWith("/shipped")
+    read: ((p: string) => (p.startsWith("/shipped")
       ? `${unit}Environment=GH_CONFIG_DIR=/home/agent/workers/gh\n`
       : "execFileSync(\"gh\", [])")) as never,
   }), [], "and the SAME unit with the line is not a finding -- the rule reads the declaration");
@@ -86,13 +87,13 @@ test("#1974: `npm run <script>` is followed through package.json to the file it 
 });
 
 test("#2892: `pnpm run <script>` is followed exactly as `npm run` is, so a unit that moved is not scored opaque", () => {
-  const deps = { repoRoot: "/repo", scripts: { "lab:watch": "node packages/lab/scripts/lab-watch.ts" },
+  const dependencies = { repoRoot: "/repo", scripts: { "lab:watch": "node packages/lab/scripts/lab-watch.ts" },
     exists: (() => true) as never };
-  assert.deepEqual(entriesFromCommand("%h/.local/bin/pnpm run lab:watch -- --post", deps),
+  assert.deepEqual(entriesFromCommand("%h/.local/bin/pnpm run lab:watch -- --post", dependencies),
     ["/repo/packages/lab/scripts/lab-watch.ts"]);
-  assert.deepEqual(opaqueCommands("[Service]\nExecStart=%h/.local/bin/pnpm run lab:watch -- --post\n", deps), [],
+  assert.deepEqual(opaqueCommands("[Service]\nExecStart=%h/.local/bin/pnpm run lab:watch -- --post\n", dependencies), [],
     "a followable pnpm command is not opaque");
-  assert.deepEqual(opaqueCommands("[Service]\nExecStart=%h/.local/bin/yarn run lab:watch\n", deps),
+  assert.deepEqual(opaqueCommands("[Service]\nExecStart=%h/.local/bin/yarn run lab:watch\n", dependencies),
     ["%h/.local/bin/yarn run lab:watch"],
     "NEGATIVE CONTROL: a package manager the parser does not know stays opaque, so the answer above is pnpm's alone");
 });
@@ -122,7 +123,7 @@ test("#1974: a STALE whose diff is an identity the HOST has and the repo lacks i
 test("#1974: the DIRECTION matters -- repo-has/host-lacks is the drift the remedy FIXES", () => {
   const state = unitState("a11ign-work-tick.service", {
     exists: (() => true) as never,
-    read: ((p: string) => (String(p).startsWith(SHIPPED_DIR)
+    read: ((p: string) => (p.startsWith(SHIPPED_DIR)
       ? "[Service]\nEnvironment=GH_CONFIG_DIR=/home/agent/workers/gh\n"
       : "[Service]\n")) as never,
   });
@@ -160,13 +161,15 @@ test("#1993: an Exec command this repository cannot follow is OPAQUE, not clean"
   + "charging them here would put the warning on every unit and therefore on none");
 });
 
+/** The inputs of the identity reads, with the shipped unit text `unit` and no other file on disk. */
+const stub = (unit: string) => ({
+  shippedDir: "/shipped",
+  readDir: (() => ["a11ign-opaque.service"]) as never,
+  read: ((p: string) => (p.startsWith("/shipped") ? unit : "")) as never,
+});
+
 test("#1993: a unit whose ExecStart is an unshipped script must still DECLARE its account", () => {
   const opaque = "[Service]\nExecStart=/home/agent/.local/bin/board-report-dispatch.sh\n";
-  const stub = (unit: string) => ({
-    shippedDir: "/shipped",
-    readDir: (() => ["a11ign-opaque.service"]) as never,
-    read: ((p: string) => (String(p).startsWith("/shipped") ? unit : "")) as never,
-  });
   const [spending] = unitsSpendingGh(stub(opaque));
   assert.equal(spending.opaque, true, "the reach was NOT RULED OUT rather than READ, and the field says so");
   const [finding] = identityDrift(stub(opaque));
@@ -188,7 +191,7 @@ test("#1993: a unit that starts nothing at all is still not charged", () => {
 });
 
 test("#1993: the REMEDY LINE names the DELETION, because that is what silently stops something", () => {
-  const report = driftReport(orphanedUnits(dirs([], ["a11ign-board-report.timer"], NEVER_SHIPPED_HERE)));
+  const report = driftReport(orphanedUnits(directories([], ["a11ign-board-report.timer"], NEVER_SHIPPED_HERE)));
   assert.match(report, /DO NOT RUN THE REMEDY YET/);
   assert.match(report, /a11ign-board-report\.timer would be DELETED/,
     "and names WHICH unit -- a reader with three findings has to know which one is the live wire");
@@ -197,7 +200,7 @@ test("#1993: the REMEDY LINE names the DELETION, because that is what silently s
 });
 
 test("#1993 POSITIVE CONTROL: a RETIRED orphan still gets the plain one-line remedy", () => {
-  const report = driftReport(orphanedUnits(dirs([], ["a11ign-fleet-gated-nightly.timer"], RETIRED_HERE)));
+  const report = driftReport(orphanedUnits(directories([], ["a11ign-fleet-gated-nightly.timer"], RETIRED_HERE)));
   assert.match(report, /Remedy for all of them: pnpm run host:install/);
   assert.doesNotMatch(report, /DO NOT RUN/);
 });

@@ -7,8 +7,9 @@ import { CLAIM_LABEL, STARTED_LABEL, CLAIM_RECORD_MARKER } from "../claims/claim
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { rows } from "../plugins/rows.ts";
 import { PluginActivationRefusal } from "../plugins/code-host-slot.ts";
-import type { CodeHostRows } from "../plugins/contracts/code-host-rows.ts";
+import type { CodeHostRows } from "../plugins/contracts/code-host-rows.types.ts";
 import { CLAIM_RECORD_BRANCH, CLAIM_RECORD_WORKTREE, CLAIM_RECORD_NOTHING, BRANCH_LABEL_PREFIX, WORKTREE_LABEL_PREFIX, claimGh } from "./claim-runners-and-vocabulary.ts";
+import type { ClaimCommentsWhere, ClaimedObjects, ClaimReadInputs, ClaimRecord, ClaimStatus, GhFailure } from "./claim-record-reading.types.ts";
 
 /**
  * Pure: the branch and worktree a row records, preferring the claim comment and falling back to a `branch:` or `worktree:` label written before the comment existed.
@@ -17,7 +18,7 @@ import { CLAIM_RECORD_BRANCH, CLAIM_RECORD_WORKTREE, CLAIM_RECORD_NOTHING, BRANC
  * @param given.labels the row's labels
  * @param given.comments the row's comment bodies, oldest first
  */
-export function claimedObjects({ labels, comments }: { labels: string[]; comments: string[]; }): { branch: string | null; worktree: string | null; } {
+export function claimedObjects({ labels, comments }: ClaimReadInputs): ClaimedObjects {
   const fromComment = claimRecordFrom(comments);
   if (fromComment.recorded) {
     return { branch: fromComment.branch, worktree: fromComment.worktree, ...(fromComment.nothing ? { nothing: true } : {}) };
@@ -34,7 +35,7 @@ export function claimedObjects({ labels, comments }: { labels: string[]; comment
  * `worktree` is recorded beside `branch` so `declineRow` knows which directory to remove, without guessing a path.
  * @param labels the row's label names
  */
-export function claimStatus(labels: string[]): { claimed: boolean; started: boolean; sessions: string[]; branch: string | null; worktree: string | null; } {
+export function claimStatus(labels: string[]): ClaimStatus {
   const branchLabel = labels.find((label) => label.startsWith(BRANCH_LABEL_PREFIX));
   const worktreeLabel = labels.find((label) => label.startsWith(WORKTREE_LABEL_PREFIX));
   return {
@@ -52,12 +53,12 @@ export function claimStatus(labels: string[]): { claimed: boolean; started: bool
  * @param comments comment bodies, oldest first, as the REST comments list returns them
  * @returns the branch, the worktree and whether a record was found; `nothing` is present only for a nothing-claim, and `scope` is `null` for no record, a release, or a claim written before the line existed
  */
-export function claimRecordFrom(comments: string[]): { branch: string | null; worktree: string | null; recorded: boolean; scope: string | null; nothing?: true; } {
+export function claimRecordFrom(comments: string[]): ClaimRecord {
   const records = comments.filter((c) => c.includes(CLAIM_RECORD_MARKER));
   const newest = records.at(-1);
   if (newest === undefined) return { branch: null, worktree: null, recorded: false, scope: null };
   const read = (key: string) => {
-    const match = new RegExp(`^${key}\\s*(.+)$`, "m").exec(newest);
+    const match = new RegExp(String.raw`^${key}\s*(.+)$`, "m").exec(newest);
     return match ? match[1].trim() : null;
   };
   return { branch: read(CLAIM_RECORD_BRANCH), worktree: read(CLAIM_RECORD_WORKTREE), recorded: true, scope: claimedScopeOf(comments),
@@ -72,20 +73,20 @@ export function claimRecordFrom(comments: string[]): { branch: string | null; wo
  * @param deps the tracker to read
  * @param deps.repo the tracker the row lives in, the first one by default
  */
-export function fetchClaimComments(issueNumber: number, { repo = REPO }: { repo?: string; } = {}): string[] {
-  const read = readComments(issueNumber, repo);
+export function fetchClaimComments(issueNumber: number, { repo: repository = REPO }: ClaimCommentsWhere = {}): string[] {
+  const read = readComments(issueNumber, repository);
   if ("unreadable" in read) throw new Error(read.unreadable);
   return read.comments;
 }
 
-function readComments(issueNumber: number, repo: string): ReturnType<CodeHostRows["readRestComments"]> {
+function readComments(issueNumber: number, repository: string): ReturnType<CodeHostRows["readRestComments"]> {
   try {
-    return rows().readRestComments({ repo, number: issueNumber, run: claimGh });
-  } catch (cause) {
-    if (cause instanceof PluginActivationRefusal) throw cause;
-    throw new Error(`row-claim: could not read issue #${issueNumber}'s comments from ${repo} -- refusing `
-      + `to guess what branch or worktree its claim recorded${ghSaid(cause)}. ${(cause as Error).message}`,
-    { cause });
+    return rows().readRestComments({ repo: repository, number: issueNumber, run: claimGh });
+  } catch (error) {
+    if (error instanceof PluginActivationRefusal) throw error;
+    throw new Error(`row-claim: could not read issue #${issueNumber}'s comments from ${repository} -- refusing `
+      + `to guess what branch or worktree its claim recorded${ghSaid(error)}. ${(error as Error).message}`,
+    { cause: error });
   }
 }
 
@@ -96,7 +97,7 @@ function readComments(issueNumber: number, repo: string): ReturnType<CodeHostRow
  * @returns ` (gh said: …)`, or ""
  */
 export function ghSaid(cause: unknown): string {
-  const stderr = String((cause as { stderr?: unknown })?.stderr ?? "");
+  const stderr = String((cause as GhFailure)?.stderr ?? "");
   const line = stderr.split("\n").map((text) => text.trim()).find((text) => text !== "");
   if (line === undefined) return "";
   const pool = /rate limit/i.test(line) ? "api-pool-exhausted; " : "";
@@ -109,7 +110,7 @@ export function ghSaid(cause: unknown): string {
  * @returns the branch names, oldest first
  */
 export function claimedBranchesOf(comments: string[]): string[] {
-  const key = new RegExp(`^${CLAIM_RECORD_BRANCH}\\s*(.+)$`, "m");
+  const key = new RegExp(String.raw`^${CLAIM_RECORD_BRANCH}\s*(.+)$`, "m");
   return comments.filter((c) => c.includes(CLAIM_RECORD_MARKER)).flatMap((record) => {
     const match = key.exec(record);
     return match ? [match[1].trim()] : [];
@@ -121,7 +122,7 @@ export function claimedBranchesOf(comments: string[]): string[] {
  * @param comments comment bodies, oldest first
  */
 export function claimRecordSession(comments: string[]): string | null {
-  const newest = comments.filter((c) => c.includes(CLAIM_RECORD_MARKER)).at(-1);
+  const newest = comments.findLast((c) => c.includes(CLAIM_RECORD_MARKER));
   if (newest === undefined) return null;
   const match = /\*\*Claim record\*\* -- claimed by `([^`]+)`/.exec(newest);
   return match ? match[1] : null;

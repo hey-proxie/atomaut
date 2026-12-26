@@ -4,25 +4,24 @@
  */
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import type { TicketText } from "../../plugins/contracts/tracker.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, update } from "../pool/pool-state.ts";
 import { levelName, priorityRank } from "./order.ts";
 import { withTicketPriorities } from "./ticket-priority.ts";
+import type { TextsRead, TextsReading } from "./follow-priority.types.ts";
 
-/** A refresh's reading of the tickets' texts, told which `keys` are of unfinished runs. */
-export type TextsRead = (keys: readonly string[], unfinished: ReadonlySet<string>) => Promise<ReadonlyMap<string, TicketText>>;
 
 /**
- * Ask `read`, the refresh's reading of the tracker's `texts`, about the `watched` tickets and those of every run of `ctx` that is not finished, move each run to the priority it gives, and return what it gave. It moves them before the caller follows any description,
+ * Ask `read`, the refresh's reading of the tracker's `texts`, about the `watched` tickets and those of every run of `context` that is not finished, move each run to the priority it gives, and return what it gave. It moves them before the caller follows any description,
  * so a re-plan that fails there cannot lose a priority. Nothing is asked when there is no ticket to ask about.
  */
-export async function textsFollowingPriorities(ctx: PoolContext, read: TextsRead, watched: readonly string[]): Promise<ReadonlyMap<string, TicketText>> {
-  const unfinished = ctx.store.get().entries.filter(({ phase }) => phase !== "finished").map(({ ticket }) => ticket.key);
+export async function textsFollowingPriorities(context: PoolContext, read: TextsRead, watched: readonly string[]): Promise<ReadonlyMap<string, TicketText>> {
+  const unfinished = context.store.get().entries.filter(({ phase }) => phase !== "finished").map(({ ticket }) => ticket.key);
   const keys = [...new Set([...watched, ...unfinished])];
   if (keys.length === 0) return new Map();
   const unfinishedKeys = new Set(unfinished);
   const texts = await readTexts((asked) => read(asked, unfinishedKeys), keys, watched);
-  followPriorities(ctx, texts);
+  followPriorities(context, texts);
   return texts;
 }
 
@@ -30,7 +29,7 @@ export async function textsFollowingPriorities(ctx: PoolContext, read: TextsRead
  * What `read` gives for `keys`. When it throws and `keys` asks for more than the `watched` ones, those are asked for alone, so one other ticket that cannot be read does not stop their descriptions being followed. THROWS when `keys` asks for
  * no more, or the `watched` ones cannot be read either.
  */
-async function readTexts(read: (keys: readonly string[]) => Promise<ReadonlyMap<string, TicketText>>, keys: readonly string[], watched: readonly string[]): Promise<ReadonlyMap<string, TicketText>> {
+async function readTexts(read: TextsReading, keys: readonly string[], watched: readonly string[]): Promise<ReadonlyMap<string, TicketText>> {
   const all = await attemptAsync(() => read(keys));
   if (all.ok) return all.value;
   if (keys.length === watched.length) throw all.error;
@@ -38,10 +37,10 @@ async function readTexts(read: (keys: readonly string[]) => Promise<ReadonlyMap<
   return watched.length === 0 ? new Map() : read(watched);
 }
 
-/** Move each run on the queue of `ctx` to the priority `texts` gives its ticket, and say each change. The queue is written only when one changed. */
-function followPriorities(ctx: PoolContext, texts: ReadonlyMap<string, TicketText>): void {
-  const { queue, changes } = withTicketPriorities(ctx.store.get(), texts);
+/** Move each run on the queue of `context` to the priority `texts` gives its ticket, and say each change. The queue is written only when one changed. */
+function followPriorities(context: PoolContext, texts: ReadonlyMap<string, TicketText>): void {
+  const { queue, changes } = withTicketPriorities(context.store.get(), texts);
   if (changes.length === 0) return;
-  update(ctx, () => queue);
+  update(context, () => queue);
   for (const { key, from, to } of changes) log(`${key}: its ticket's priority changed in the tracker from ${levelName(priorityRank(from))} to ${levelName(priorityRank(to))}`);
 }

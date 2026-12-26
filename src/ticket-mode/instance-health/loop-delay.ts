@@ -1,5 +1,8 @@
 // @ts-check
-import { createHistogram, monitorEventLoopDelay, type RecordableHistogram } from "node:perf_hooks";
+import { createHistogram, monitorEventLoopDelay } from "node:perf_hooks";
+import type { RecordableHistogram } from "node:perf_hooks";
+import type { Callback } from "./index.types.ts";
+import type { LoopReading, DelayHistogram, LoopSpan, LoopMonitorDependencies, LoopMonitor, WindowsOptions, FinishedWindow, WithRecord } from "./loop-delay.types.ts";
 
 /** How often the loop is sampled, in ms: the histogram's resolution, and the least delay it can tell from none. */
 const RESOLUTION_MS = 10;
@@ -7,50 +10,10 @@ const RESOLUTION_MS = 10;
 export const LOOP_WINDOW_MS = 60_000;
 const NS_PER_MS = 1e6;
 
-/** One thread's loop delay: p50, p99 and max in ms over `windowMs` ending at `at` (ms since the epoch), and the worst since the monitor started. */
-export type LoopReading = Readonly<{ p50Ms: number; p99Ms: number; maxMs: number; windowMs: number; sinceStartMaxMs: number; at: number }>;
-
-/** The part of `perf_hooks`' histogram the monitor reads: nanoseconds, as Node gives them. */
-export type DelayHistogram = Readonly<{ count: number; max: number; percentile: (percentile: number) => number; reset: () => void; enable: () => unknown; disable: () => unknown }>;
-
 /** How many whole windows make the hour. */
 export const HOUR_WINDOWS = 60;
 /** How many slices a window's samples are copied in. */
 const QUANTILES = 200;
-
-/** The loop's delay over a stretch longer than one window: p50, p99 and max in ms, and how long the stretch is, in ms. */
-export type LoopSpan = Readonly<{ p50Ms: number; p99Ms: number; maxMs: number; windowMs: number }>;
-
-export type LoopMonitorDeps = Readonly<{
-  histogram?: () => DelayHistogram;
-  now?: () => number;
-  /** Calls `run` every `ms`, and answers how to stop it: an unref'd `setInterval` unless a test drives the windows itself. */
-  every?: (run: () => void, ms: number) => () => void;
-  /** Keep the finished windows for the hour (`readHour`): off unless asked, since sixty windows are some 9 MB of native memory and only the board thread reads the hour. Without it `readHour` is the window so far. */
-  keepHour?: boolean;
-  /** Told each window's reading as the window ends. */
-  onWindow?: (reading: LoopReading) => void;
-  /** A histogram to merge windows into: Node's own unless a test gives its own. */
-  merged?: () => RecordableHistogram;
-  /** Adds the samples of `from` into `into`: `into.add(from)`, which Node does only for its own histograms, unless a test gives its own. */
-  merge?: (into: RecordableHistogram, from: DelayHistogram) => void;
-}>;
-
-export type LoopMonitor = Readonly<{
-  read: () => LoopReading;
-  /** The last hour: the finished windows (at most HOUR_WINDOWS) and the one so far, merged. Merging keeps the percentiles of every sample in it, where an average of the minutes' percentiles would not. */
-  readHour: () => LoopSpan;
-  stop: () => void;
-}>;
-
-type WindowsOptions = Readonly<{
-  samples: DelayHistogram;
-  now: () => number;
-  merged: () => RecordableHistogram;
-  merge: (into: RecordableHistogram, from: DelayHistogram) => void;
-  keepHour: boolean;
-  onWindow?: (reading: LoopReading) => void;
-}>;
 
 /**
  * A delay in ns as ms past the sampling timer, to one decimal place, and never below 0. PURE.
@@ -59,7 +22,7 @@ type WindowsOptions = Readonly<{
  */
 const pastResolution = (ns: number): number => Math.max(0, Math.round((ns / NS_PER_MS - RESOLUTION_MS) * 10) / 10);
 
-const unrefInterval = (run: () => void, ms: number): (() => void) => {
+const unrefInterval = (run: Callback, ms: number): Callback => {
   const timer = setInterval(run, ms);
   timer.unref();
   return () => clearInterval(timer);
@@ -81,7 +44,7 @@ const unrefInterval = (run: () => void, ms: number): (() => void) => {
  * @param deps.onWindow is told each window's reading as it ends
  */
 export function startLoopMonitor({ histogram = () => monitorEventLoopDelay({ resolution: RESOLUTION_MS }), now = Date.now, every = unrefInterval, keepHour = false, merged = createHistogram,
-  merge = mergeHistogram, onWindow }: LoopMonitorDeps = {}): LoopMonitor {
+  merge = mergeHistogram, onWindow }: LoopMonitorDependencies = {}): LoopMonitor {
   const samples = histogram();
   samples.enable();
   const windows = new LoopWindows({ samples, now, merged, merge, keepHour, onWindow });
@@ -92,14 +55,14 @@ export function startLoopMonitor({ histogram = () => monitorEventLoopDelay({ res
 /** The windows of one monitor: the running one, the last whole one, and the finished ones the hour merges. */
 class LoopWindows {
   readonly #deps: WindowsOptions;
-  readonly #finished: { histogram: RecordableHistogram; endedAt: number }[] = [];
+  readonly #finished: FinishedWindow[] = [];
   #windowStart: number;
   #kept: LoopReading | null = null;
   #sinceStartMaxMs = 0;
 
-  constructor(deps: WindowsOptions) {
-    this.#deps = deps;
-    this.#windowStart = deps.now();
+  constructor(dependencies: WindowsOptions) {
+    this.#deps = dependencies;
+    this.#windowStart = dependencies.now();
   }
 
   endWindow(): void {
@@ -119,11 +82,11 @@ class LoopWindows {
   hourSpan(): LoopSpan {
     const all = this.#mergedHour();
     const at = this.#deps.now();
-    const empty = all.count === 0;
-    return { p50Ms: empty ? 0 : pastResolution(all.percentile(50)), p99Ms: empty ? 0 : pastResolution(all.percentile(99)), maxMs: empty ? 0 : pastResolution(all.max), windowMs: at - this.#hourStart() };
+    const isEmpty = all.count === 0;
+    return { p50Ms: isEmpty ? 0 : pastResolution(all.percentile(50)), p99Ms: isEmpty ? 0 : pastResolution(all.percentile(99)), maxMs: isEmpty ? 0 : pastResolution(all.max), windowMs: at - this.#hourStart() };
   }
 
-  stop(stopWindows: () => void): void {
+  stop(stopWindows: Callback): void {
     stopWindows();
     this.#deps.samples.disable();
   }
@@ -136,9 +99,9 @@ class LoopWindows {
 
   #windowSoFar(): LoopReading {
     const at = this.#deps.now();
-    const empty = this.#deps.samples.count === 0;
-    const maxMs = empty ? 0 : pastResolution(this.#deps.samples.max);
-    return { p50Ms: empty ? 0 : pastResolution(this.#deps.samples.percentile(50)), p99Ms: empty ? 0 : pastResolution(this.#deps.samples.percentile(99)), maxMs, windowMs: at - this.#windowStart, sinceStartMaxMs: this.#sinceStartMaxMs, at };
+    const isEmpty = this.#deps.samples.count === 0;
+    const maxMs = isEmpty ? 0 : pastResolution(this.#deps.samples.max);
+    return { p50Ms: isEmpty ? 0 : pastResolution(this.#deps.samples.percentile(50)), p99Ms: isEmpty ? 0 : pastResolution(this.#deps.samples.percentile(99)), maxMs, windowMs: at - this.#windowStart, sinceStartMaxMs: this.#sinceStartMaxMs, at };
   }
 
   #keepWindow(endedAt: number): void {
@@ -177,7 +140,7 @@ class LoopWindows {
  * @param from the histogram whose samples are added: Node's own, or the sampling histogram
  */
 export function mergeHistogram(into: RecordableHistogram, from: DelayHistogram): void {
-  if (typeof (from as { record?: unknown }).record === "function") return into.add(from as unknown as RecordableHistogram);
+  if (typeof (from as WithRecord).record === "function") return into.add(from as unknown as RecordableHistogram);
   if (from.count === 0) return;
   const perSlice = Math.max(1, Math.round(from.count / QUANTILES));
   for (let slice = 0; slice < QUANTILES; slice++) {

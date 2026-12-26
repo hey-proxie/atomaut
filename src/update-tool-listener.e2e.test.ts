@@ -13,7 +13,7 @@ test("#3443: the listener's journal opens with the atomaut version it loaded, an
   const listener = fileURLToPath(new URL("./messaging/listen.ts", import.meta.url));
   const ran = runNodeScript(listener, { cwd: PROJECT_ROOT, env: { ...process.env, HOME: realpathSync(tmpdir()) } });
   assert.equal(ran.status, 0, `${ran.stdout}${ran.stderr}`);
-  const [first, second] = ran.stdout.split("\n");
+  const [first, second] = ran.stdout.split("\n", 2);
   assert.match(first, /^atomaut (v\d+\.\d+\.\d+|\(at no release tag: \w+\)|\(version unreadable: .+\))$/, "the version is the first line");
   assert.match(second, /^messaging: OFF/, "POSITIVE CONTROL: the listener ran to its own first line after it, so the version line did not replace anything");
 });

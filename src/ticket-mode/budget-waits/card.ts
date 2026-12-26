@@ -7,16 +7,16 @@
  * THE VERY SAME QUEUE IS ANSWERED WHILE NOTHING CHANGES, since the request thread is not sent a queue it already has, by its reference.
  */
 import { groupBy } from "../../lib/group-by.ts";
-import { askedWords, minutesWords, type WaitingAsk } from "../jobserver/waiting.ts";
+import { askedWords, minutesWords } from "../jobserver/waiting.ts";
+import type { WaitingAsk } from "../jobserver/index.types.ts";
 import type { Entry, Queue, WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
 import { runUnitName } from "../run-scope/scope.ts";
-
-/** The line a run's card shows for its commands that wait, in the order they asked, and since when the first has. */
-type Line = Readonly<{ text: string; since: number }>;
+import type { Line } from "./card.types.ts";
+import type { AskWaits, QueueUpdate, LaidCard } from "./card.types.ts";
 
 /** What lays the lines of the asks that `waits` reads over a queue. With no reader, or nobody waiting, a queue is answered as it came. */
-export function budgetCard(waits: (() => readonly WaitingAsk[]) | undefined): (queue: Queue) => Queue {
-  let last: Readonly<{ queue: Queue; lines: string; laid: Queue }> | null = null;
+export function budgetCard(waits: AskWaits | undefined): QueueUpdate {
+  let last: LaidCard | null = null;
   return (queue) => {
     const lines = linesOf(waits?.() ?? []);
     if (lines.size === 0) return queue;

@@ -1,8 +1,14 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { PERSONAL, type Stand } from "../../test/fixtures.ts";
+import { PERSONAL } from "../../test/fixtures.ts";
+import type { Stand } from "../../test/fixtures.types.ts";
 import { a11ign, answerOf, BOARD_HOST, failing, pluginsSettings, standOf as pluginsOf } from "../../test/plugins/plugins-stand.ts";
 import { modelsConfig } from "../../test/settings/settings-stand.ts";
 import { card, head, pageOn } from "./plugins-harness.tsx";
+import type { PlaceWords } from "./plugins-states.types.ts";
+
+const placeOf = ({ description, where }: PlaceWords) => `${description} ${where}.`;
+const titled = (label: string): string => `${label.charAt(0).toUpperCase()}${label.slice(1)}`;
+const opened = (label: string): void => { if (head(label).getAttribute("aria-expanded") !== "true") fireEvent.click(head(label)); };
 
 const TELEGRAM = { provider: "telegram", enabled: true, settings: {} } as const;
 const UNPAIRED = { telegram: [failing("messaging (telegram)", "The chairman has not paired, so nothing can be sent or asked.", "atomaut messaging:pair")] };
@@ -59,17 +65,16 @@ describe("where a plugin is", () => {
   it("is said with what the plugin is, as today's board said it, on a concern of one plugin and on each plugin a concern chooses between", async () => {
     const answer = answerOf();
     await pageOn({ plugins: pluginsOf({ answer: () => answer }) });
-    const placeOf = ({ description, where }: { description: string; where: string }) => `${description} ${where}.`;
     const concerns = answer.concerns.filter(({ plugins }) => plugins.length > 0);
     const single = concerns.find(({ plugins }) => plugins.length === 1);
     const choice = concerns.find(({ plugins }) => plugins.length > 1);
     if (single === undefined || choice === undefined) throw new Error("the stand has no concern of one plugin and one with a choice");
-    const titled = (label: string): string => `${label.charAt(0).toUpperCase()}${label.slice(1)}`;
-    const opened = (label: string): void => { if (head(label).getAttribute("aria-expanded") !== "true") fireEvent.click(head(label)); };
     opened(titled(single.label));
-    expect(within(card(titled(single.label))).getByText(placeOf(single.plugins[0])).className).toContain("plugin-note");
+    const singleCard = card(titled(single.label));
+    expect(within(singleCard).getByText(placeOf(single.plugins[0])).className).toContain("plugin-note");
     opened(titled(choice.label));
-    for (const plugin of choice.plugins) expect(within(card(titled(choice.label))).getByText(placeOf(plugin))).toBeTruthy();
+    const choiceCard = card(titled(choice.label));
+    for (const plugin of choice.plugins) expect(within(choiceCard).getByText(placeOf(plugin))).toBeTruthy();
   });
 });
 
@@ -90,7 +95,8 @@ describe("the page when the plugins are read", () => {
     expect(within(messaging).getByText("The chairman has not paired, so nothing can be sent or asked.")).toBeTruthy();
     fireEvent.click(within(messaging).getByRole("button", { name: "Copy the fix: atomaut messaging:pair" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("atomaut messaging:pair"));
-    await within(messaging).findByRole("button", { name: "Copy the fix: atomaut messaging:pair" }).then((button) => expect(button.textContent).toBe("Copied"));
+    const copied = await within(messaging).findByRole("button", { name: "Copy the fix: atomaut messaging:pair" });
+    expect(copied.textContent).toBe("Copied");
   });
 
   it("shows a secret the page cannot take as the command that sets it, never as a field (A11-445: a Keychain service off a Mac)", async () => {
@@ -182,7 +188,8 @@ describe("a page that offers no control", () => {
     expect(screen.getByText("This instance is personal. Its files are changed on that machine, so this page offers no edit here.")).toBeTruthy();
     fireEvent.click(head("Publisher"));
     expect(within(card("Tracker")).queryByRole("button", { name: /^Disable|^Uninstall/ })).toBeNull();
-    for (const input of within(card("Tracker")).queryAllByRole("textbox")) expect((input as HTMLInputElement).readOnly).toBe(true);
+    const trackerInputs = within(card("Tracker")).queryAllByRole("textbox");
+    for (const input of trackerInputs) expect((input as HTMLInputElement).readOnly).toBe(true);
     fireEvent.click(screen.getByRole("tab", { name: /^Claude plugins/ }));
     expect(screen.queryByRole("button", { name: "Add Claude plugin" })).toBeNull();
   });

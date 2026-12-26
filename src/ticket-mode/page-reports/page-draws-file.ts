@@ -8,7 +8,10 @@
  */
 import { appendFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { parseDraws, type PageDraw } from "./page-draws.ts";
+import { parseDraws } from "./page-draws.ts";
+import type { PageDraw } from "./page-draws.types.ts";
+import type { Options } from "./page-draws-file.types.ts";
+import type { AppendLine, NoteFailure, ReadTime, Unwritten } from "./page-draws-file.types.ts";
 
 /** How long the file may grow before it is cut. */
 export const TRIM_ABOVE_LINES = 4000;
@@ -17,25 +20,33 @@ export const KEPT_LINES = 2000;
 /** How old a report a cut keeps: doctor looks back an hour. */
 export const KEPT_MS = 2 * 60 * 60_000;
 
-/** Where the draws are kept for the state directory `stateDir`. */
-export const pageDrawsPath = (stateDir: string): string => join(stateDir, "tickets", "page-draws.jsonl");
-
-type Options = Readonly<{ now?: () => number; log?: (line: string) => void }>;
+/**
+ * Where the draws are kept for the state directory `stateDir`.
+ * @param stateDirectory the state directory the draws file is kept in
+ */
+export const pageDrawsPath = (stateDirectory: string): string => join(stateDirectory, "tickets", "page-draws.jsonl");
 
 const toStderr = (line: string): void => void process.stderr.write(`ticket:ui: ${line}\n`);
+
+/**
+ * The line a draw is written as, with the time it arrived by the clock `now`. PURE.
+ * @param draw the draw to write
+ * @param now the clock that gives the time it arrived
+ */
+const lineOf = (draw: PageDraw, now: ReadTime): string => `${JSON.stringify({ ...draw, at: now() })}\n`;
 
 /**
  * The writer of the draws file at `path`. `save` adds a report with the time it arrived, by the clock `now`, and answers whether it was written: it never throws, and a write that fails is said once on `log`.
  */
 export function pageDrawsFile(path: string, { now = Date.now, log = toStderr }: Options = {}) {
-  const say = (what: string, err: unknown): void => log(`${what}: ${String((err as Error)?.message ?? err)}`);
-  const inTurn = chain(appender(path, now, (err) => say(`the draws file ${path} was not cut`, err)));
-  const sayUnwritten = (err: unknown): boolean => {
-    say(`the draw report was not written to ${path}`, err);
+  const say = (what: string, error: unknown): void => log(`${what}: ${String((error as Error)?.message ?? error)}`);
+  const inTurn = chain(appender(path, now, (error) => say(`the draws file ${path} was not cut`, error)));
+  const didSayUnwritten = (error: unknown): boolean => {
+    say(`the draw report was not written to ${path}`, error);
     return false;
   };
   return {
-    save: (draw: PageDraw): Promise<boolean> => inTurn(`${JSON.stringify({ ...draw, at: now() })}\n`).then(() => true, sayUnwritten),
+    save: (draw: PageDraw): Promise<boolean> => isWrittenOr(inTurn(lineOf(draw, now)), didSayUnwritten),
   };
 }
 
@@ -43,22 +54,69 @@ export function pageDrawsFile(path: string, { now = Date.now, log = toStderr }: 
  * An appender of lines to the file at `path`, which counts them and cuts the file once it is long, by the clock `now`. The function it returns THROWS when a line cannot be written. A cut that fails is told to
  * `uncut` and no more, since the line is in the file; the next line tries it again.
  */
-function appender(path: string, now: () => number, uncut: (err: unknown) => void): (line: string) => Promise<void> {
+function appender(path: string, now: ReadTime, uncut: NoteFailure): AppendLine {
   let lines: number | null = null;
   return async (line) => {
     lines ??= await openedAt(path);
     await appendFile(path, line);
     lines += 1;
-    if (lines > TRIM_ABOVE_LINES) lines = await cut(path, now()).catch((err: unknown) => (uncut(err), lines as number));
+    if (lines > TRIM_ABOVE_LINES) lines = await cutOr(cut(path, now()), uncut, lines);
   };
 }
 
 /** Calls `write` with each line after the one before it has ended, whether or not that one was written. */
-function chain(write: (line: string) => Promise<void>): (line: string) => Promise<void> {
+/**
+ * What a call ends with: null when it answers, else the error it fails with.
+ * @param call the call to wait for
+ */
+const failureOf = async (call: Promise<unknown> | undefined): Promise<unknown> => {
+  try {
+    await call;
+    return null;
+  } catch (error: unknown) {
+    return error;
+  }
+};
+
+/**
+ * Whether `write` ends without failing: true, or else what `onUnwritten` says of the failure.
+ * @param write the write to wait for
+ * @param onUnwritten what says the write was not written, by its error
+ */
+const isWrittenOr = async (write: Promise<unknown>, onUnwritten: Unwritten): Promise<boolean> => {
+  try {
+    await write;
+    return true;
+  } catch (error: unknown) {
+    return onUnwritten(error);
+  }
+};
+
+/**
+ * The line count after a cut: the cut's own count, or the count it had when the cut failed.
+ * @param cutting the cut of the file
+ * @param uncut what is told when the cut fails
+ * @param lines the count the file had before the cut
+ */
+const cutOr = async (cutting: Promise<number>, uncut: NoteFailure, lines: number): Promise<number> => {
+  try {
+    return await cutting;
+  } catch (error: unknown) {
+    uncut(error);
+    return lines;
+  }
+};
+
+const writeAfter = async (before: Promise<unknown>, write: AppendLine, line: string): Promise<void> => {
+  await before;
+  await write(line);
+};
+
+function chain(write: AppendLine): AppendLine {
   let last: Promise<unknown> = Promise.resolve();
   return (line) => {
-    const written = last.then(() => write(line));
-    last = written.catch(() => undefined);
+    const written = writeAfter(last, write, line);
+    last = failureOf(written);
     return written;
   };
 }
@@ -75,9 +133,9 @@ async function openedAt(path: string): Promise<number> {
 async function textAt(path: string): Promise<string> {
   try {
     return await readFile(path, "utf8");
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return "";
-    throw err;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return "";
+    throw error;
   }
 }
 

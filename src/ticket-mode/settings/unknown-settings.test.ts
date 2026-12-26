@@ -28,7 +28,7 @@ test("a tree knows a described name, a placeholder's and a list item's, and what
 
 test("a sayer says each name once, with the version that ignores it", () => {
   const lines: string[] = [];
-  const say = unknownSettingSayer((line) => lines.push(line), () => "v0.467.5");
+  const say = unknownSettingSayer((line) => { lines.push(line); }, () => "v0.467.5");
   say(["tickets.a"]);
   say(["tickets.a", "tickets.b"]);
   assert.deepEqual(lines, ["a", "b"].map((name) => `atomaut: \`tickets.${name}\` in the host file is not a setting v0.467.5 knows, so it is ignored\n`));

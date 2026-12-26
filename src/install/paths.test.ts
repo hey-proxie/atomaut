@@ -3,10 +3,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { programEnv } from "../bin.ts";
+import { programEnvironment } from "../bin.ts";
 import { COMMANDS } from "../commands.ts";
-import { hostFilePath, hostGhConfigDir, unitHostFile } from "./paths.ts";
-import { unitFor, type ServiceDeps } from "./service.ts";
+import { hostFilePath, hostGhConfigDirectory, unitHostFile } from "./paths.ts";
+import { unitFor, type ServiceDependencies } from "./service.ts";
 
 const HOME = "/home/me";
 const files = (entries: Record<string, string>) => (path: string) => entries[path] ?? null;
@@ -31,42 +31,44 @@ test("a recorded path that is not absolute is passed over, and ATOMAUT_HOME move
 test("the instance unit's ATOMAUT_HOST is read back exactly as service.ts wrote it, from systemd's unit and from launchd's plist", () => {
   const host = "/srv/a b/$x%y\"z.json";
   for (const platform of ["linux", "darwin"] as const) {
-    const deps: ServiceDeps = {
+    const dependencies: ServiceDependencies = {
       platform, env: { ATOMAUT_HOST: host, PATH: "/usr/bin" }, home: HOME, uid: 501, node: "/n/node", toolRoot: "/opt/agent-org", commands: COMMANDS, user: "alice",
       run: () => ({ status: 0, stdout: "", stderr: "" }), exists: () => false, read: () => null, write: () => {},
     };
-    assert.equal(unitHostFile(unitFor("instance", deps).text), host, platform);
+    assert.equal(unitHostFile(unitFor("instance", dependencies).text), host, platform);
   }
   assert.equal(unitHostFile("[Service]\nEnvironment=\"PATH=/usr/bin\"\n"), null);
 });
 
+const resolve = () => "/srv/pointer.json";
+
 test("a ticket:* program is handed the resolved host file when ATOMAUT_HOST is unset, and no other program is", () => {
-  const resolve = () => "/srv/pointer.json";
-  assert.equal(programEnv("ticket:remote-info", {}, { hostFile: resolve }).ATOMAUT_HOST, "/srv/pointer.json");
-  assert.equal(programEnv("ticket:serve", { ATOMAUT_HOST: "" }, { hostFile: resolve }).ATOMAUT_HOST, "/srv/pointer.json");
-  assert.equal(programEnv("ticket:serve", { ATOMAUT_HOST: "/srv/env.json" }, { hostFile: resolve }).ATOMAUT_HOST, "/srv/env.json");
-  assert.equal(programEnv("row-claim", {}, { hostFile: resolve }).ATOMAUT_HOST, undefined, "a project command resolves its project from that variable");
+  assert.equal(programEnvironment("ticket:remote-info", {}, { hostFile: resolve }).ATOMAUT_HOST, "/srv/pointer.json");
+  assert.equal(programEnvironment("ticket:serve", { ATOMAUT_HOST: "" }, { hostFile: resolve }).ATOMAUT_HOST, "/srv/pointer.json");
+  assert.equal(programEnvironment("ticket:serve", { ATOMAUT_HOST: "/srv/env.json" }, { hostFile: resolve }).ATOMAUT_HOST, "/srv/env.json");
+  assert.equal(programEnvironment("row-claim", {}, { hostFile: resolve }).ATOMAUT_HOST, undefined, "a project command resolves its project from that variable");
 });
 
 test("a ticket:* program gets the workers' GH_CONFIG_DIR the host file declares, unless the caller named one", () => {
   const host = JSON.stringify({ gh: { workers: "/home/agent/workers" } });
-  assert.equal(hostGhConfigDir(host), "/home/agent/workers/gh");
-  assert.equal(hostGhConfigDir(JSON.stringify({ clones: {} })), null);
-  assert.equal(hostGhConfigDir(JSON.stringify({ gh: { workers: "relative" } })), null);
-  assert.equal(hostGhConfigDir(null), null);
-  assert.equal(hostGhConfigDir(JSON.stringify({ tickets: { providers: { codeHost: { provider: "github", gh: { workers: "/home/agent/workers" } } } } })), "/home/agent/workers/gh",
+  assert.equal(hostGhConfigDirectory(host), "/home/agent/workers/gh");
+  assert.equal(hostGhConfigDirectory(JSON.stringify({ clones: {} })), null);
+  assert.equal(hostGhConfigDirectory(JSON.stringify({ gh: { workers: "relative" } })), null);
+  assert.equal(hostGhConfigDirectory(null), null);
+  assert.equal(hostGhConfigDirectory(JSON.stringify({ tickets: { providers: { codeHost: { provider: "github", gh: { workers: "/home/agent/workers" } } } } })), "/home/agent/workers/gh",
     "the workers' account is read where doctor --fix moved gh to (A11-144)");
-  const read = (path: string) => (path === "/srv/h.json" ? hostGhConfigDir(host) : null);
-  assert.equal(programEnv("ticket:review", {}, { hostFile: () => "/srv/h.json", ghConfigDir: read }).GH_CONFIG_DIR, "/home/agent/workers/gh");
-  assert.equal(programEnv("ticket:review", { ATOMAUT_HOST: "/srv/h.json", GH_CONFIG_DIR: "/mine/gh" }, { hostFile: () => "/x", ghConfigDir: read }).GH_CONFIG_DIR, "/mine/gh");
-  assert.equal(programEnv("pr:open", {}, { hostFile: () => "/srv/h.json", ghConfigDir: read }).GH_CONFIG_DIR, undefined);
+  const read = (path: string) => (path === "/srv/h.json" ? hostGhConfigDirectory(host) : null);
+  assert.equal(programEnvironment("ticket:review", {}, { hostFile: () => "/srv/h.json", ghConfigDir: read }).GH_CONFIG_DIR, "/home/agent/workers/gh");
+  assert.equal(programEnvironment("ticket:review", { ATOMAUT_HOST: "/srv/h.json", GH_CONFIG_DIR: "/mine/gh" }, { hostFile: () => "/x", ghConfigDir: read }).GH_CONFIG_DIR, "/mine/gh");
+  assert.equal(programEnvironment("pr:open", {}, { hostFile: () => "/srv/h.json", ghConfigDir: read }).GH_CONFIG_DIR, undefined);
+});
+
+const base = (hostText: string | null, environment: Record<string, string> = {}): ServiceDependencies => ({
+  platform: "linux", env: { ATOMAUT_HOST: "/srv/h.json", PATH: "/usr/bin", ...environment }, home: HOME, uid: 501, node: "/n/node", toolRoot: "/opt/agent-org", commands: COMMANDS, user: "alice",
+  run: () => ({ status: 0, stdout: "", stderr: "" }), exists: () => false, read: (path) => (path === "/srv/h.json" ? hostText : null), write: () => {},
 });
 
 test("the instance unit carries the host file's GH_CONFIG_DIR, and none when neither the host file nor the caller names one", () => {
-  const base = (hostText: string | null, env: Record<string, string> = {}): ServiceDeps => ({
-    platform: "linux", env: { ATOMAUT_HOST: "/srv/h.json", PATH: "/usr/bin", ...env }, home: HOME, uid: 501, node: "/n/node", toolRoot: "/opt/agent-org", commands: COMMANDS, user: "alice",
-    run: () => ({ status: 0, stdout: "", stderr: "" }), exists: () => false, read: (path) => (path === "/srv/h.json" ? hostText : null), write: () => {},
-  });
   const declared = JSON.stringify({ gh: { workers: "/home/agent/workers" } });
   assert.match(unitFor("instance", base(declared, { GH_CONFIG_DIR: "/admin/gh" })).text, /^Environment="GH_CONFIG_DIR=\/home\/agent\/workers\/gh"$/m);
   assert.match(unitFor("auto-update", base(declared)).companion?.text ?? "", /^Environment="GH_CONFIG_DIR=\/home\/agent\/workers\/gh"$/m);

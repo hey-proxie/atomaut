@@ -1,12 +1,9 @@
 // @ts-check
 import { isAbsolute } from "node:path";
-import type { PluginDeps, PluginSettings } from "../../src/plugins/manifest.ts";
-
-/** Where the token is read from: the macOS Keychain by service name, or a mode-600 file. */
-export type TokenSource = Readonly<{ keychain: string } | { path: string }>;
-
-/** The tracker block, read: the repository as `owner/name`, the key prefix, and where the token is. */
-export type IssuesSettings = Readonly<{ owner: string; repo: string; prefix: string; token: TokenSource }>;
+import type { PluginDependencies } from "../../src/plugins/manifest.ts";
+import type { IssuesSettings } from "./index.types.ts";
+import type { FileSource, KeychainSource, TokenSource } from "./settings.types.ts";
+import type { PluginSettings } from "../../src/plugins/manifest.types.ts";
 
 /** The Keychain service the token is read from when the block names none. */
 export const DEFAULT_KEYCHAIN_SERVICE = "agent-org-github-issues";
@@ -22,12 +19,12 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
  * Whether a value names a Keychain service and no file.
  * @param value the token setting to test
  */
-const isKeychainSource = (value: unknown): value is { keychain: string } => isObject(value) && typeof value.keychain === "string" && value.keychain !== "" && value.path === undefined;
+const isKeychainSource = (value: unknown): value is KeychainSource => isObject(value) && typeof value.keychain === "string" && value.keychain !== "" && value.path === undefined;
 /**
  * Whether a value names an absolute file and no Keychain service.
  * @param value the token setting to test
  */
-const isFileSource = (value: unknown): value is { path: string } => isObject(value) && value.keychain === undefined && typeof value.path === "string" && isAbsolute(value.path);
+const isFileSource = (value: unknown): value is FileSource => isObject(value) && value.keychain === undefined && typeof value.path === "string" && isAbsolute(value.path);
 
 /**
  * The block's settings, read. REFUSES, by name, a repository that is not `owner/name` and a prefix that is not letters and digits starting with a letter.
@@ -63,10 +60,10 @@ export const describeSource = (source: TokenSource): string => ("keychain" in so
  * The token, from where the block says it lives, through the deps' seams: `security` prints it on stdout, which this returns and never logs. REFUSES a token that cannot be read or is empty.
  * The token never leaves the plugin: it is sent only to api.github.com, by `client.ts`.
  * @param source where the token lives
- * @param deps the exec and file-read seams the token is read through
+ * @param dependencies the exec and file-read seams the token is read through
  */
-export function readToken(source: TokenSource, deps: Pick<PluginDeps, "exec" | "readFile">): string {
-  const token = readStored(source, deps).trim();
+export function readToken(source: TokenSource, dependencies: Pick<PluginDependencies, "exec" | "readFile">): string {
+  const token = readStored(source, dependencies).trim();
   if (token === "") throw new Error(`ticket mode: the GitHub token at ${describeSource(source)} is empty`);
   return token;
 }
@@ -74,11 +71,11 @@ export function readToken(source: TokenSource, deps: Pick<PluginDeps, "exec" | "
 /**
  * The text kept at `source`, as `deps` read it. REFUSES, by the source's name, one that cannot be read.
  * @param source where the token lives
- * @param deps the exec and file-read seams the token is read through
+ * @param dependencies the exec and file-read seams the token is read through
  */
-function readStored(source: TokenSource, deps: Pick<PluginDeps, "exec" | "readFile">): string {
+function readStored(source: TokenSource, dependencies: Pick<PluginDependencies, "exec" | "readFile">): string {
   try {
-    return "path" in source ? deps.readFile(source.path) : readKeychain(source.keychain, deps);
+    return "path" in source ? dependencies.readFile(source.path) : readKeychain(source.keychain, dependencies);
   } catch {
     throw new Error("keychain" in source
       ? `ticket mode: no GitHub token in the Keychain under ${source.keychain}. Store one with: security add-generic-password -a "$USER" -s ${source.keychain} -w`
@@ -89,10 +86,10 @@ function readStored(source: TokenSource, deps: Pick<PluginDeps, "exec" | "readFi
 /**
  * What `security` prints for the Keychain's `service`, run through `deps`. THROWS what it printed when it fails.
  * @param service the Keychain service name
- * @param deps the exec seam `security` runs through
+ * @param dependencies the exec seam `security` runs through
  */
-function readKeychain(service: string, deps: Pick<PluginDeps, "exec">): string {
-  const result = deps.exec("security", ["find-generic-password", "-s", service, "-w"]);
+function readKeychain(service: string, dependencies: Pick<PluginDependencies, "exec">): string {
+  const result = dependencies.exec("security", ["find-generic-password", "-s", service, "-w"]);
   if (result.status !== 0) throw new Error(result.stderr);
   return result.stdout;
 }

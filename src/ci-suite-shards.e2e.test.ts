@@ -15,12 +15,12 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDirForFile } from "./lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "./lib/temporary-fixture.ts";
 import { CI, stepNamed } from "./ci-suite-shards.test.support.ts";
 
 const FILES = ["src/a.test.ts", "src/b.test.ts", "src/c.test.mjs", "src/d.test.ts", "src/e.test.ts", "src/f/g.test.ts"];
 
-const ROOT = tmpDirForFile("ci-suite-shards-");
+const ROOT = temporaryDirectoryForFile("ci-suite-shards-");
 
 /**
  * A project laid as `suite` lays it, with the six test files on disk and a fake `rstest` whose `list` prints them as the real one does (a header line, then the
@@ -28,7 +28,7 @@ const ROOT = tmpDirForFile("ci-suite-shards-");
  * @param name the folder under the fixture root that the project is laid in
  * @param shards the files each shard lists, by shard number, in place of the default split
  */
-function fixture(name: string, shards?: Record<string, string[]>): string {
+function fixture(name: string, shards: Record<string, string[]> | null = null): string {
   const project = join(ROOT, name);
   for (const file of FILES) {
     mkdirSync(join(project, "packages/agent-org", file, ".."), { recursive: true });
@@ -39,7 +39,7 @@ function fixture(name: string, shards?: Record<string, string[]>): string {
   writeFileSync(fake, `#!/usr/bin/env node
 const args = process.argv.slice(2);
 const files = ${JSON.stringify(FILES)};
-const custom = ${JSON.stringify(shards ?? null)};
+const custom = ${JSON.stringify(shards)};
 const at = args.indexOf("--shard");
 if (at < 0) { console.log(""); console.log(files.join("\\n")); process.exit(0); }
 const [i, n] = args[at + 1].split("/").map(Number);

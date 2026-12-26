@@ -41,7 +41,7 @@ export const EVERY_KEY_HOST = {
     deny: [{ pattern: "rm -rf", reason: "it deletes" }],
     plugins: ["nbl-ui@applied-ai"],
     terminal: "http://127.0.0.1:7318/?ws={workspace}&pane={pane}",
-    plan: "-plan-[^/]*\\.md$",
+    plan: String.raw`-plan-[^/]*\.md$`,
     planner: { run: "plan {keys} into {dir}", state: "Planned" },
     writer: { run: "write {request} into {dir}", model: "opus", effort: "high" },
     preflight: [{ name: "lint", run: "true", timeoutSeconds: 30 }],

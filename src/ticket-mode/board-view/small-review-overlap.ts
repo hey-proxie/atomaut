@@ -1,6 +1,6 @@
 // @ts-check
 /** module: the one shared file in review that holds no run (HEY-297) -- PURE. Like the rest of `board-view/`, it is sent to the browser as one script. */
-import type { OverlapHit } from "./overlap-hold.ts";
+import type { OverlapHit } from "./overlap-hold.types.ts";
 import { openPulls, type ViewEntry } from "./view-types-and-filters.ts";
 
 /**
@@ -11,7 +11,7 @@ import { openPulls, type ViewEntry } from "./view-types-and-filters.ts";
  * already starts brings the later run up to date.
  */
 export function isSmallReviewOverlap(hits: readonly OverlapHit[]): boolean {
-  if (!hits.every(({ holder, shared }) => shared.length > 0 && isInReview(holder))) return false;
+  if (hits.some(({ holder, shared }) => !(shared.length > 0 && isInReview(holder)))) return false;
   const files = new Set(hits.flatMap(({ shared }) => shared));
   const [only] = files;
   return files.size === 1 && !only.endsWith("/");

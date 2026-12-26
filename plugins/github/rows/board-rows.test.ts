@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import type { RowsHelpers, RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
 import { rowsReadHelpers } from "../../../src/plugins/rows-light-helpers.ts";
 import { createRows } from "./index.ts";
+import type { ArgumentsAnswer } from "./board-rows.types.ts";
 
 const rows = () => createRows(() => rowsReadHelpers() as unknown as RowsHelpers);
 const REPO = "a11ign/a11ign";
@@ -14,26 +15,27 @@ const REPO = "a11ign/a11ign";
  * The tests check what the argument lists, the `--jq` filters and the GraphQL documents say, because the board's own tests run on the fake code host.
  * @param answer the text the run answers, or a function of the argument list that answers it
  */
-function recording(answer: string | ((args: string[]) => string) = "") {
+function recording(answer: string | ArgumentsAnswer = "") {
   const calls: string[][] = [];
-  const run: RowsRun = (args) => { calls.push([...args]); return typeof answer === "function" ? answer(args) : answer; };
+  const run: RowsRun = (arguments_) => { calls.push([...arguments_]); return typeof answer === "function" ? answer(arguments_) : answer; };
   return { run, calls };
 }
 /**
  * The value after `flag` in an argument list.
- * @param args the argument list of a call
+ * @param arguments_ the argument list of a call
  * @param flag the flag whose value is wanted
  */
-const after = (args: string[], flag: string) => args[args.indexOf(flag) + 1];
+const after = (arguments_: string[], flag: string) => arguments_[arguments_.indexOf(flag) + 1];
 /**
  * The `-f key=value` and `-F key=value` variables of a `gh api graphql` call, without the query.
- * @param args the argument list of a `gh api graphql` call
+ * @param arguments_ the argument list of a `gh api graphql` call
  */
-function variables(args: string[]): Record<string, string> {
-  return Object.fromEntries(args.filter((a, i) => ["-f", "-F"].includes(args[i - 1]) && !a.startsWith("query=")).map((a) => [a.slice(0, a.indexOf("=")), a.slice(a.indexOf("=") + 1)]));
+function variables(arguments_: string[]): Record<string, string> {
+  return Object.fromEntries(arguments_.filter((a, i) => ["-f", "-F"].includes(arguments_[i - 1]) && !a.startsWith("query=")).map((a) => [a.slice(0, a.indexOf("=")), a.slice(a.indexOf("=") + 1)]));
 }
-const queryOf = (args: string[]) => String(args.find((a) => a.startsWith("query=")) ?? "").slice("query=".length);
+const queryOf = (arguments_: string[]) => String(arguments_.find((a) => a.startsWith("query=")) ?? "").slice("query=".length);
 const refusal = (stderr: string) => Object.assign(new Error("Command failed: gh"), { status: 1, stderr });
+const refused: RowsRun = () => { throw refusal("gh: GraphQL: Could not resolve to a Repository"); };
 
 test("issuePageOf: the first page sends no `after`, a later one sends the cursor as `after`, and the owner and name are the repository's two halves", () => {
   const page = { data: { repository: { issues: { totalCount: 1, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } } };
@@ -83,7 +85,6 @@ test("the Discussion reads and writes send GraphQL documents of the right operat
 });
 
 test("a refused Discussion call throws (a GraphQL error exits non-zero as well as a refused request), so a failed read is never an empty list of editions", () => {
-  const refused: RowsRun = () => { throw refusal("gh: GraphQL: Could not resolve to a Repository"); };
   assert.throws(() => rows().discussionEditionsOf({ owner: "a", name: "b", categoryId: "C", run: refused }), /Command failed/);
   assert.throws(() => rows().createDiscussion({ repositoryId: "R", categoryId: "C", title: "t", body: "b", run: refused }), /Command failed/);
   assert.throws(() => rows().discussionCategoriesOf({ owner: "a", name: "b", run: () => "not json" }), SyntaxError);
@@ -165,7 +166,7 @@ test("roadmapFactsOf: ONE aliased request for the rows asked, each with its pare
   assert.deepEqual(rows().roadmapFactsOf({ repo: "a11ign/agent-org", numbers: [1, 2], run }), answer);
   assert.equal(calls.length, 1);
   const query = queryOf(calls[0]);
-  assert.deepEqual([...query.matchAll(/\br(\d+): issue\(number: (\d+)\)/g)].map((m) => [m[1], m[2]]), [["1", "1"], ["2", "2"]], "an alias per row, named by its number");
+  assert.deepEqual(query.matchAll(/\br(\d+): issue\(number: (\d+)\)/g).map((m) => [m[1], m[2]]).toArray(), [["1", "1"], ["2", "2"]], "an alias per row, named by its number");
   assert.match(query, /r1: issue\(number: 1\) \{ \.\.\.F parent \{ \.\.\.F parent \{ \.\.\.F \} \} \}/, "the row, its parent and its grandparent");
   assert.match(query, /fieldValueByName\(name: "Roadmap"\)/);
   assert.match(query, /projectItems\(first: 20\) \{ totalCount nodes/, "the count is asked, so a cut-short page is told from a whole one");

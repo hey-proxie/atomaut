@@ -4,12 +4,14 @@
  * In the mixed batch, the plain row 4570 is asked before 4563 spends the tick's one allowance, so its refusal is the claim's and not the allowance's.
  */
 import { afterEach, test } from "node:test";
+import type { Github, GithubSetup, OpenPr, StartFreshReply } from "./wake-start-fresh.types.ts";
+import type { DeliveryCheck, DeliveryOnlyCheck } from "./index.types.ts";
 import assert from "node:assert/strict";
 import { deliver as settlingDeliver } from "./wake/fyi-queue.ts";
 import { parseOrders } from "./wake/seat-reset.ts";
 import { refusalReport } from "./wake/merge-queue-wait.ts";
 import { sayClaimRefusal, spawnClaimability } from "./wake/release-line-and-seats.ts";
-import { startsFresh, type SpawnClaimer } from "./wake/pull-request-spawn-orders.ts";
+import { isStartingFresh, type SpawnClaimer } from "./wake/pull-request-spawn-orders.ts";
 import { startedPanes } from "./packaging/started-pane.ts";
 import { testEach } from "./lib/test-each.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
@@ -19,7 +21,7 @@ import { homeProjectDeclaration } from "./project/project-config.ts";
 
 afterEach(() => forgetActivation());
 
-const deliver: typeof settlingDeliver = (orders, { agents, roster }, deps) => settlingDeliver(orders, { agents, roster }, { ...deps, sleep: () => {} });
+const deliver: typeof settlingDeliver = (orders, { agents, roster }, dependencies) => settlingDeliver(orders, { agents, roster }, { ...dependencies, sleep: () => {} });
 const agents = (spec: Record<string, string>) => Object.entries(spec).map(([label, status]) => ({ label, status }));
 const overLoaded = () => ({ load: 98, cores: 16 });
 
@@ -33,11 +35,11 @@ const chairman = orderFor(4588, { startFresh: true });
 function recordingHerdr() {
   const calls: string[] = [];
   const pane = startedPanes();
-  const run = (args: string[]) => {
-    calls.push(args.join(" "));
-    const answered = pane(args);
+  const run = (commandArguments: string[]) => {
+    calls.push(commandArguments.join(" "));
+    const answered = pane(commandArguments);
     if (answered !== null) return answered;
-    if (args.includes("workspace") && args.includes("create")) {
+    if (commandArguments.includes("workspace") && commandArguments.includes("create")) {
       return JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" }, workspace: { workspace_id: "wB" } } });
     }
     return "{}";
@@ -45,6 +47,8 @@ function recordingHerdr() {
   return { run, started: () => calls.filter((c) => c.includes("agent start")) };
 }
 const BUSY = agents({ ceo: "working" });
+
+const held = () => "has held a row: one instance, one row (#2407)";
 
 test("#4524 CONTROL: a plain order at load 98 starts nothing", () => {
   const herdr = recordingHerdr();
@@ -58,7 +62,7 @@ test("#4524 CONTROL: a plain order at load 98 starts nothing", () => {
 type Delivery = ReturnType<typeof deliver>;
 type Herdr = ReturnType<typeof recordingHerdr>;
 
-const FRESH_START_AT_LOAD_98: { name: string; check: (got: Delivery, herdr: Herdr) => void }[] = [
+const FRESH_START_AT_LOAD_98: DeliveryCheck<Delivery, Herdr>[] = [
   { name: "refuses nothing", check: (got) => assert.deepEqual(got.refused, []) },
   {
     name: "starts the engineer for its row",
@@ -77,7 +81,7 @@ test("#4524: a chairman order is started after the tick's allowance is spent; a 
   const herdr = recordingHerdr();
   const got = deliver([orderFor(100), chairman, orderFor(101)], { agents: BUSY, roster: [] }, { run: herdr.run });
 
-  assert.deepEqual(got.sent.map((line) => line.split(" ")[0]), ["worker-100", "worker-4588"]);
+  assert.deepEqual(got.sent.map((line) => line.split(" ", 1)[0]), ["worker-100", "worker-4588"]);
   assert.equal(got.refused.length, 1);
   assert.match(got.refused[0], /^engineers\/ready-row-unclaimed\/101: .*MAX_SPAWNS_PER_TICK/);
 });
@@ -100,7 +104,7 @@ test("#4524: the safety checks still bind -- the memory floor refuses a chairman
   assert.deepEqual(herdr.started(), []);
 });
 
-const CLAIM_STILL_BINDS: { name: string; check: (got: Delivery) => void }[] = [
+const CLAIM_STILL_BINDS: DeliveryOnlyCheck<Delivery>[] = [
   { name: "sends nothing", check: (got) => assert.deepEqual(got.sent, []) },
   { name: "refuses the row with the claim's reason", check: (got) => assert.match(got.refused[0], /overlaps #1 in a11ign\/agent-org/) },
 ];
@@ -119,23 +123,20 @@ test("#4524: an idle engineer still takes the chairman order, and nothing new is
 });
 
 test("#4524: the flag lifts nothing for an order the pilot would not take", () => {
-  assert.equal(startsFresh({ session: "engineers", cause: "ready-row-unclaimed", startFresh: true }), true);
-  assert.equal(startsFresh({ session: "engineers", cause: "ready-row-unclaimed" }), false, "no flag");
-  assert.equal(startsFresh({ session: "engineers", cause: "draft-awaiting-verdict", startFresh: true }), false, "not a pilot cause");
-  assert.equal(startsFresh({ session: "ceo", cause: "ready-row-unclaimed", startFresh: true }), false, "not the engineer pool");
+  assert.equal(isStartingFresh({ session: "engineers", cause: "ready-row-unclaimed", startFresh: true }), true);
+  assert.equal(isStartingFresh({ session: "engineers", cause: "ready-row-unclaimed" }), false, "no flag");
+  assert.equal(isStartingFresh({ session: "engineers", cause: "draft-awaiting-verdict", startFresh: true }), false, "not a pilot cause");
+  assert.equal(isStartingFresh({ session: "ceo", cause: "ready-row-unclaimed", startFresh: true }), false, "not the engineer pool");
 });
 
 test("#4524: the field survives the gate-to-wake hand-off (`parseOrders`)", () => {
   const [parsed] = parseOrders(`${JSON.stringify(chairman)}\n`);
-  assert.equal((parsed as { startFresh?: boolean }).startFresh, true);
+  assert.equal((parsed as StartFreshReply).startFresh, true);
 });
 
 const REPOS = [{ key: "", repo: "a11ign/a11ign" }, { key: "agent-org", repo: "a11ign/agent-org" }];
 const WAKE_TS = "agent-org:src/wake.ts";
 const CHAIRMAN_ROW = 4524;
-
-type OpenPr = { number: number; repo: string; files: string[]; };
-type Github = { world: FakeRowsWorld; host: ReturnType<typeof createFakeCodeHost>; posted: () => string[]; commentedRows: () => number[]; queueReads: number[]; };
 
 /**
  * The fake code host in place, seeded with what the claim's checks read: each row's Region (as the row's body), the open pull requests of each code repository (and which are in the
@@ -145,7 +146,7 @@ type Github = { world: FakeRowsWorld; host: ReturnType<typeof createFakeCodeHost
  * @param seed.prs the open pull requests, each in its code repository
  * @param seed.queued the pull request numbers in the merge queue, in order
  */
-function github({ regions, prs, queued = [] }: { regions: Record<number, string[]>; prs: OpenPr[]; queued?: number[]; }): Github {
+function github({ regions, prs, queued = [] }: GithubSetup): Github {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
   world.repo = homeProjectDeclaration().repo;
@@ -159,7 +160,7 @@ function github({ regions, prs, queued = [] }: { regions: Record<number, string[
   const asked = rowsOf.isPullQueued;
   rowsOf.isPullQueued = (request) => { queueReads.push(request.number); return asked(request); };
   substituteCodeHost(host);
-  const comments = () => [...world.rows.values()].flatMap((row) => row.comments.map((comment) => ({ row: row.number, body: comment.body })));
+  const comments = () => world.rows.values().flatMap((row) => row.comments.map((comment) => ({ row: row.number, body: comment.body }))).toArray();
   return { world, host, queueReads, posted: () => comments().map(({ row, body }) => `${row}: ${body}`), commentedRows: () => [...new Set(comments().map(({ row }) => row))] };
 }
 
@@ -213,7 +214,8 @@ test("#4524: a PR IN THE MERGE QUEUE is a WAIT that names it -- written once, DE
   deliver([asChairman], { agents: BUSY, roster: [] }, { run: recordingHerdr().run, claimable: claimable() });
   assert.equal(queued.posted().length, 1, "the next tick, still queued, writes nothing more");
 
-  for (const pull of queued.world.rules.otherRepos.get("a11ign/agent-org")?.values() ?? []) Object.assign(pull, { merged: true, mergedAt: new Date(queued.world.now()).toISOString() });
+  const pulls = queued.world.rules.otherRepos.get("a11ign/agent-org")?.values() ?? [];
+  for (const pull of pulls) Object.assign(pull, { merged: true, mergedAt: new Date(queued.world.now()).toISOString() });
   queued.world.queue.entries = [];
   const herdr = recordingHerdr();
   const after = deliver([asChairman], { agents: BUSY, roster: [] }, { run: herdr.run, claimable: claimable() });
@@ -245,7 +247,7 @@ test("#4524: a row write that fails is SAID and does not change the claim's answ
   const gh = github({ prs: [WAKE_PR], regions: { [CHAIRMAN_ROW]: [WAKE_TS] } });
   const said: string[] = [];
   gh.world.failures.set("commentOnRow", new Error("HTTP 502"));
-  const failing = spawnClaimability({ repos: REPOS, warn: (line) => said.push(line) });
+  const failing = spawnClaimability({ repos: REPOS, warn: (line) => { said.push(line); } });
   const got = deliver([asChairman], { agents: BUSY, roster: [] }, { run: recordingHerdr().run, claimable: failing });
 
   assert.match(got.refused[0], /file-overlap check \(B4\)/);
@@ -262,14 +264,13 @@ const row4764 = orderFor(4764, { startFresh: true });
 
 test("#4524 MIXED BATCH, EVERY ENGINEER HOLDING A ROW: the chairman row is the first STARTED, and the allowance it spends is a plain row's to lose", () => {
   const holders = agents({ ceo: "working", "worker-4519": "idle", "worker-4669": "idle", "worker-4738": "idle" });
-  const held = () => "has held a row: one instance, one row (#2407)";
   const herdr = recordingHerdr();
   const got = deliver([row4764, orderFor(4563), orderFor(4443), orderFor(4644)], { agents: holders, roster: ["worker-4519", "worker-4669", "worker-4738"] }, { run: herdr.run, ineligibleReason: held });
 
   assert.match(got.sent[0], /^worker-4764 <- engineers\/ready-row-unclaimed\/4764 \(STARTED /);
   assert.equal(got.sent.length, 1, "the allowance the chairman row spent is the only one this tick had");
   assert.equal(herdr.started().length, 1);
-  assert.deepEqual(got.refused.map((line) => line.split(":")[0]), ["engineers/ready-row-unclaimed/4563", "engineers/ready-row-unclaimed/4443", "engineers/ready-row-unclaimed/4644"]);
+  assert.deepEqual(got.refused.map((line) => line.split(":", 1)[0]), ["engineers/ready-row-unclaimed/4563", "engineers/ready-row-unclaimed/4443", "engineers/ready-row-unclaimed/4644"]);
   assert.ok(got.refused.every((line) => /MAX_SPAWNS_PER_TICK/.test(line)), "every plain row waits on the cap, and none of them was ahead of the chairman row");
 });
 
@@ -300,7 +301,7 @@ test("#4524: a claim refusal that cannot be written is SAID, and the refusal sti
   const gh = github({ prs: [], regions: { 4764: [] } });
   const said: string[] = [];
   gh.world.failures.set("commentOnRow", new Error("HTTP 502"));
-  const claimRefused = sayClaimRefusal({ warn: (line) => said.push(line) });
+  const claimRefused = sayClaimRefusal({ warn: (line) => { said.push(line); } });
   const got = deliver([row4764], { agents: BUSY, roster: [] }, { run: recordingHerdr().run, claimer: claimRefusing(HELD_BY_4738), claimRefused });
 
   assert.match(got.refused[0], /did not hold/);

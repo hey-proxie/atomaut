@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { repositoryOfClone, repositoryOfRemoteUrl, type DeclaredRepository } from "./declared-clone.ts";
+import { repositoryOfClone, repositoryOfRemoteUrl } from "./declared-clone.ts";
+import type { DeclaredRepository } from "./declared-clone.types.ts";
 
 const CODE: readonly DeclaredRepository[] = [{ key: "", repo: "a11ign/a11ign" }, { key: "agent-org", repo: "a11ign/agent-org" }, { key: "github", repo: "a11ign/.github" }];
 const noRemote = (): undefined => undefined;

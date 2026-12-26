@@ -34,7 +34,7 @@ export function resumePrompt(entry: Entry, resume?: ResumeNote): string {
  * @param restart Which restart ended it, and when the board read it.
  */
 function wakeSentence(entry: Entry, restart: NonNullable<ResumeNote["restart"]>): string {
-  const what = (entry.working?.waitingOn ?? entry.working?.reason ?? "").replace(/\s+/g, " ").trim();
+  const what = (entry.working?.waitingOn ?? entry.working?.reason ?? "").replaceAll(/\s+/g, " ").trim();
   const who = restart.by === "boot" ? "The host" : "herdr";
   return `${who} restarted at about ${utcClock(restart.at)}, and the background command you were waiting on (\`${what}\`) ended with it: nothing will wake you for it. `
     + "Start it again if you still need it, or finish and write your outcome.";

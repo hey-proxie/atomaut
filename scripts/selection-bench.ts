@@ -19,10 +19,14 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { describeSelection } from "./check-changed.ts";
-import { changedSince, type CheckPlan, mergeBaseOf, planChecksIn, readTree, textsAt } from "./check-plan.ts";
+import { changedSince, mergeBaseOf, planChecksIn, readTree, textsAt } from "./check-plan.ts";
+import type { CheckPlan } from "./check-plan.types.ts";
+import type { Against, BenchOptions, CloneBody, MergesOptions, MissedAt, MustSelectReport, ParsedBenchValues, PlanAt, RefSelection, RepositoryOf, Spread } from "./selection-bench.types.ts";
 import { isEntryScript } from "./lint-cache.ts";
-import { type BenchGit, planGitCli } from "./plan-git.ts";
-import { fallbackReasonFor, selectTests, type TestSelection } from "./rstest/select-tests.ts";
+import { planGitCli } from "./plan-git.ts";
+import type { BenchGit } from "./plan-git.types.ts";
+import { fallbackReasonFor, selectTests } from "./rstest/select-tests.ts";
+import type { TestSelection } from "./rstest/index.types.ts";
 
 const DEFAULT_BRANCHES = ["origin/main", "main"] as const;
 const SHORT_SHA = 9;
@@ -34,15 +38,6 @@ const THREE_QUARTERS = 0.75;
 const NINE_TENTHS = 0.9;
 const LARGE_SHARE = 0.2;
 const HALF_SHARE = 0.5;
-
-/** The spread of the selections: how many of the `suite`'s test files each of `changes` changes selects. */
-export interface Spread { suite: number; changes: number; p25: number; median: number; p75: number; p90: number; floor: number; overFifth: number; overHalf: number }
-
-/** What one branch's `check:changed` would select: the number, the suite it is out of, and the line that run prints. */
-export interface RefSelection { ref: string; selected: number; suite: number; line: string; fellBack: boolean }
-
-/** `--refs <file>`, `--merges <n>` and `--base <ref>`, as given. */
-export interface BenchOptions { refs?: string; merges?: number; skip?: number; mustSelect?: string; base?: string }
 
 const USAGE = "usage: node scripts/selection-bench.ts [--refs <file of git refs, one a line> | --merges <n> [--skip <n>] | --must-select <file of `<sha> <test file>` lines>] [--base <ref>]";
 
@@ -68,7 +63,7 @@ function reportMustSelect(root: string, musts: readonly string[], against: Again
 }
 
 /** The lines the CLI prints for `options` over the checkout `at` names, `refs` being the contents of the `--refs` file when one was given. */
-function describeRun(options: BenchOptions, refs: readonly string[] | null, at: { root: string; git: BenchGit }): string[] {
+function describeRun(options: BenchOptions, refs: readonly string[] | null, at: RepositoryOf): string[] {
   const { root, git } = at;
   if (options.merges !== undefined) return describeMerges(measureMerges(root, { count: options.merges, skip: options.skip, base: options.base, git }));
   return refs === null ? describeSpread(measureModules(root, git)) : describeRefs(measureRefs(root, refs, { base: options.base, git }));
@@ -82,14 +77,14 @@ export function parseBenchArguments(argv: readonly string[]): BenchOptions | nul
   if (values === null) return null;
   const { merges, skip, "must-select": mustSelect, ...rest } = values;
   const modes = [rest.refs, merges, mustSelect].filter((mode) => mode !== undefined).length;
-  const countsFit = [merges, skip].every((count) => count === undefined || WHOLE_NUMBER.test(count));
-  const modeFits = modes <= 1 && (skip === undefined || merges !== undefined) && (rest.base === undefined || modes === 1);
-  if (!countsFit || !modeFits) return null;
+  const isCountsFit = [merges, skip].every((count) => count === undefined || WHOLE_NUMBER.test(count));
+  const isModeFits = modes <= 1 && (skip === undefined || merges !== undefined) && (rest.base === undefined || modes === 1);
+  if (!isCountsFit || !isModeFits) return null;
   return { ...rest, ...(merges === undefined ? {} : { merges: Number(merges) }), ...(skip === undefined ? {} : { skip: Number(skip) }), ...(mustSelect === undefined ? {} : { mustSelect }) };
 }
 
 /** The flags of `argv` as the strings they were given, or null for one this tool does not take. */
-function parseValues(argv: readonly string[]): { refs?: string; merges?: string; skip?: string; "must-select"?: string; base?: string } | null {
+function parseValues(argv: readonly string[]): ParsedBenchValues | null {
   try {
     const string = { type: "string" } as const;
     return parseArgs({ args: [...argv], options: { refs: string, merges: string, skip: string, "must-select": string, base: string } }).values;
@@ -143,25 +138,22 @@ export function describeRefs(selections: readonly RefSelection[]): string[] {
 
 /** The `fraction` quantile of `values` by nearest rank: the smallest value with at least that fraction of them at or under it. */
 export function quantile(values: readonly number[], fraction: number): number {
-  const sorted = [...values].sort((a, b) => a - b);
+  const sorted = values.toSorted((a, b) => a - b);
   return sorted[Math.max(0, Math.ceil(fraction * sorted.length) - 1)];
 }
-
-/** The branch the selections are measured against, when the caller names one, and what answers for git. */
-export interface Against { base?: string; git?: BenchGit }
 
 /** Each of `refs` of the checkout at `root` selected for over its own tree. The `base` of `against` stands in for the default branch, and its `git` answers. */
 export function measureRefs(root: string, refs: readonly string[], against: Against = {}): RefSelection[] {
   const { base, git = planGitCli } = against;
   return inScratchClone({ root, git }, (clone) => refs.map((ref) => {
     const head = git.commitOf(root, ref);
-    const { tests, suite } = planAt({ clone, git }, head, mergeBaseOf(root, base, { head, git }));
+    const { tests, suite } = planAt({ clone, git }, head, mergeBaseOf(root, { base, head, git }));
     return refSelection(ref, tests, suite);
   }));
 }
 
 /** Run `body` with a scratch clone of the checkout `of` names, so that the checkout is left as it is. */
-function inScratchClone<T>(of: { root: string; git: BenchGit }, body: (clone: string) => T): T {
+function inScratchClone<T>(of: RepositoryOf, body: CloneBody<T>): T {
   const clone = mkdtempSync(join(tmpdir(), "selection-bench-"));
   try {
     of.git.cloneInto(of.root, clone);
@@ -172,14 +164,14 @@ function inScratchClone<T>(of: { root: string; git: BenchGit }, body: (clone: st
 }
 
 /** What the change from `from` to `head` selects, with the tree of `head` checked out in the `clone` of `at`. */
-function planAt(at: { clone: string; git: BenchGit }, head: string, from: string): CheckPlan {
+function planAt(at: PlanAt, head: string, from: string): CheckPlan {
   const { clone, git } = at;
   git.checkoutDetached(clone, head);
   return planChecksIn(readTree(clone, git), from, changedSince(clone, from, git));
 }
 
 /** Which of the `<sha> <test file>` lines of `musts` the selection for that sha in the checkout at `root` leaves out, as the lines to print and their number; the `base` of `against` is where the shas went. */
-export function measureMustSelect(root: string, musts: readonly string[], against: Against = {}): { report: string[]; missed: number } {
+export function measureMustSelect(root: string, musts: readonly string[], against: Against = {}): MustSelectReport {
   const { git = planGitCli } = against;
   const head = against.base ?? defaultBranchOf(root, git);
   const misses = inScratchClone({ root, git }, (clone) => [...byCommit(musts)].flatMap(([sha, files]) => missedAt({ root, clone, head, git }, sha, files)));
@@ -189,12 +181,13 @@ export function measureMustSelect(root: string, musts: readonly string[], agains
 /** The test files `musts` names for each sha. */
 function byCommit(musts: readonly string[]): Map<string, string[]> {
   const wanted = new Map<string, string[]>();
-  for (const [sha, file] of musts.map((line) => line.split(/\s+/))) wanted.set(sha, [...(wanted.get(sha) ?? []), file]);
+  const pairs = musts.map((line) => line.split(/\s+/));
+  for (const [sha, file] of pairs) wanted.set(sha, [...(wanted.get(sha) ?? []), file]);
   return wanted;
 }
 
 /** A line for each of `files` the selection for `sha` leaves out, with its tree checked out in the `clone` of `at`; its `head` is the branch the sha went to in the checkout at its `root`. */
-function missedAt(at: { root: string; clone: string; head: string; git: BenchGit }, sha: string, files: readonly string[]): string[] {
+function missedAt(at: MissedAt, sha: string, files: readonly string[]): string[] {
   const commit = at.git.commitOf(at.root, sha);
   const { tests } = planAt(at, commit, startOf(at, commit, at.head));
   if (tests.kind === "fallback") return [];
@@ -203,14 +196,14 @@ function missedAt(at: { root: string; clone: string; head: string; git: BenchGit
 }
 
 /** Where the change that `commit` of the checkout `of` names is part of started, `base` being the branch it went to. */
-function startOf(of: { root: string; git: BenchGit }, commit: string, base: string): string {
+function startOf(of: RepositoryOf, commit: string, base: string): string {
   const { root, git } = of;
   if (git.firstParentLine(root, base).includes(commit)) return `${commit}^1`;
   const merge = git.mergesSince(root, { commit, base }).find((each) => isAncestor(of, commit, each));
-  return mergeBaseOf(root, merge === undefined ? base : `${merge}^1`, { head: commit, git });
+  return mergeBaseOf(root, { base: merge === undefined ? base : `${merge}^1`, head: commit, git });
 }
 
-const isAncestor = ({ root, git }: { root: string; git: BenchGit }, ancestor: string, of: string): boolean => mergeBaseOf(root, ancestor, { head: of, git }) === ancestor;
+const isAncestor = ({ root, git }: RepositoryOf, ancestor: string, of: string): boolean => mergeBaseOf(root, { base: ancestor, head: of, git }) === ancestor;
 
 /** What `tests` selects of the `suite`, named `ref`. */
 function refSelection(ref: string, tests: TestSelection, suite: number): RefSelection {
@@ -218,7 +211,7 @@ function refSelection(ref: string, tests: TestSelection, suite: number): RefSele
 }
 
 /** `count` first-parent merges of `base` (`origin/main`, else `main`) in the checkout at `root`, newest first after `skip` of them, each selected for as `check:changed` would on its own diff over the checkout's tree. `git` answers. */
-export function measureMerges(root: string, { count, skip = 0, base, git = planGitCli }: { count: number; skip?: number; base?: string; git?: BenchGit }): RefSelection[] {
+export function measureMerges(root: string, { count, skip = 0, base, git = planGitCli }: MergesOptions): RefSelection[] {
   const tree = readTree(root, git);
   return git.merges(root, { count, skip, base: base ?? defaultBranchOf(root, git) }).map((merge) => {
     const changed = git.namesBetween(root, `${merge}^1`, merge);
@@ -245,5 +238,6 @@ export function describeMerges(selections: readonly RefSelection[]): string[] {
 }
 
 if (isEntryScript(import.meta.url)) {
-  process.exit(main(process.argv.slice(2), join(dirname(fileURLToPath(import.meta.url)), "..")));
+  const checkout = join(dirname(fileURLToPath(import.meta.url)), "..");
+  process.exit(main(process.argv.slice(2), checkout));
 }

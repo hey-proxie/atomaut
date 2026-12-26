@@ -5,7 +5,9 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { contract, type Scene } from "./worktree-git-contract-fixture.ts";
+import { contract } from "./worktree-git-contract-fixture.ts";
+import type { ErrorWithStderr } from "./index.types.ts";
+import type { Scene } from "./worktree-git-contract-fixture.types.ts";
 
 function arrange(scene: Scene) {
   const dirty = scene.addTree("dirty");
@@ -22,7 +24,7 @@ contract(arrange, [
     facts.made.set("stash", stash);
     assert.equal(git.commitOfRef(stash), stash);
     assert.equal(git.stashCreate(facts.clean), "");
-    assert.throws(() => git.stashCreate(facts.ita), (error: { stderr?: unknown }) => /not uptodate/.test(String(error.stderr)));
+    assert.throws(() => git.stashCreate(facts.ita), (error: ErrorWithStderr) => /not uptodate/.test(String(error.stderr)));
     assert.deepEqual(git.statusOf(facts.dirty).length, 1, "and the tree keeps its edit");
   }],
   ["createRef() makes a ref that reads back, and refuses one that exists or a name git does not allow", ({ git }, facts) => {

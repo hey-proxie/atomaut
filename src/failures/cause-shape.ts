@@ -3,8 +3,7 @@
  * This file imports nothing, on purpose: a project plugin imports it to build declarations, and importing `cause-declaration.ts` back would be a cycle that Node hangs on rather than errors.
  */
 
-export type CauseProfile = { kind: "claude"|"codex", model: string, effort: string, why: string };
-export type CauseDeclaration = Readonly<{ cause: string, group: string, profile: Readonly<CauseProfile> }>;
+import type { CauseDeclaration, CauseProfile } from "./cause-shape.types.ts";
 
 /** The four groups a cause's membership in `CAUSES`/`JUDGMENT_CAUSES`/`START_CAUSES` is computed from. */
 export const GROUPS = Object.freeze({
@@ -30,7 +29,7 @@ export class CauseDeclarationRefusal extends Error {
    * @param options the error's options
    * @param options.cause the underlying error this refusal wraps
    */
-  constructor(cause: string, reason: string, options?: { cause?: unknown; }) {
+  constructor(cause: string, reason: string, options?: ErrorOptions) {
     super(`cause "${cause}" REFUSED: ${reason}. Nothing is defaulted to another cause's group or profile.`, options);
     this.name = "CauseDeclarationRefusal";
     this.subject = cause;
@@ -47,7 +46,7 @@ export class CauseDeclarationRefusal extends Error {
  */
 export function declareCause(cause: string, group: string, profile: CauseProfile): CauseDeclaration {
   if (!cause || typeof cause !== "string") {
-    throw new CauseDeclarationRefusal(String(cause), "the cause name is missing or not a non-empty string");
+    throw new CauseDeclarationRefusal(`${cause}`, "the cause name is missing or not a non-empty string");
   }
   refuseUnknownGroup(cause, group);
   if (!profile || typeof profile !== "object") {
@@ -70,17 +69,17 @@ function refuseUnknownGroup(cause: string, group: string): void {
  */
 export function declaredCauses(...lists: readonly (readonly CauseDeclaration[])[]): Readonly<CauseDeclaration[]> {
   const byName: Map<string, CauseDeclaration> = new Map();
-  for (const list of lists) noteDecls(list, byName);
-  return Object.freeze([...byName.values()]);
+  for (const list of lists) noteDeclarations(list, byName);
+  return Object.freeze(byName.values().toArray());
 }
 
-function noteDecls(list: readonly CauseDeclaration[], byName: Map<string, CauseDeclaration>): void {
-  for (const decl of list) {
-    if (byName.has(decl.cause)) {
-      throw new CauseDeclarationRefusal(decl.cause, "declared twice -- a project cause must not reuse "
+function noteDeclarations(list: readonly CauseDeclaration[], byName: Map<string, CauseDeclaration>): void {
+  for (const declaration of list) {
+    if (byName.has(declaration.cause)) {
+      throw new CauseDeclarationRefusal(declaration.cause, "declared twice -- a project cause must not reuse "
         + "a name the tool, or another project, already declared");
     }
-    byName.set(decl.cause, decl);
+    byName.set(declaration.cause, declaration);
   }
 }
 

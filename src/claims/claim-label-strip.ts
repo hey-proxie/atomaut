@@ -6,6 +6,7 @@
 import { READY_LABEL, CLAIM_LABEL, STARTED_LABEL } from "./claim-labels.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { rows } from "../plugins/rows.ts";
+import type { StripLabelsDependencies, StripRow } from "./claim-label-strip.types.ts";
 
 /**
  * #754: strips the row's claim labels, and never throws -- it only reports. A label-removal failure must NEVER prevent or roll back a close (the close is the
@@ -26,28 +27,19 @@ import { rows } from "../plugins/rows.ts";
  * @param deps.logPrefix `logPrefix`: the immediate path logs `CLOSE-ROWS:`, the sweep logs `SWEEP:`, the gate `GATE:` -- callers must stay distinguishable in the log, the same reason close-rows-sweep.ts's own header gives for never reusing `CLOSE-ROWS:` itself: which path did the work is a fact about the pipeline's health.
  * @returns
  */
-export function stripClaimLabelsVia(rowNumber: number, labels: string[], { repo, gh, say, logPrefix = "CLOSE-ROWS" }: { repo: string; gh: (args: string[]) => unknown; say: (line: string) => void; logPrefix?: string; }): "nothing" | "stripped" | "failed" {
+export function stripClaimLabelsVia(rowNumber: number, labels: string[], { repo, gh, say, logPrefix = "CLOSE-ROWS" }: StripLabelsDependencies): "nothing" | "stripped" | "failed" {
   const toStrip = labelsToStrip(labels);
   if (toStrip.length === 0) return "nothing";
   return stripRowLabels({ rowNumber, repo, toStrip, gh, say, logPrefix });
 }
 
-type StripRow = {
-  rowNumber: number;
-  repo: string;
-  toStrip: string[];
-  gh: (args: string[]) => unknown;
-  say: (line: string) => void;
-  logPrefix: string;
-};
-
 function stripRowLabels(row: StripRow): "stripped" | "failed" {
   try {
-    rows().removeLabelsFromRow({ repo: row.repo, number: row.rowNumber, labels: row.toStrip, run: (args) => String(row.gh(args)) });
+    rows().removeLabelsFromRow({ repo: row.repo, number: row.rowNumber, labels: row.toStrip, run: (commandArguments) => String(row.gh(commandArguments)) });
     return reportStripped(row);
-  } catch (cause) {
+  } catch (error) {
     row.say(`${row.logPrefix}: #${row.rowNumber} closed but COULD NOT STRIP ${row.toStrip.join(", ")} -- `
-      + `${cause instanceof Error ? cause.message : cause}`);
+      + `${Error.isError(error) ? error.message : error}`);
     return "failed";
   }
 }

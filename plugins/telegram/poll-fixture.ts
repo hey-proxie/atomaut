@@ -5,22 +5,22 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after } from "node:test";
+import type { FakeTelegramOptions, Reply, Request } from "./poll-fixture.types.ts";
+import type { FakeFetchInit } from "./index.types.ts";
 
 export const TOKEN = "123456789:AAFk3x9Q-test_token_value_ZZ";
 export const CHAIRMAN = Object.freeze({ userId: 4242, chatId: 4242 });
 const scratch = mkdtempSync(join(tmpdir(), "messaging-poll-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
-let nextDirectory = 0;
 /** @returns a fresh directory, so no test reads another's lock, offset or ledger */
-export const freshDirectory = (): string => {
-  const path = join(scratch, `t${nextDirectory += 1}`);
-  mkdirSync(path, { recursive: true });
-  return path;
-};
-/** One request the fake Telegram was sent: its method, JSON body and URL. */
-export type Request = { method: string; body: Record<string, any>; url: string };
-/** The answer the fake gives a call: a reply, a failure, or `"ok"` as an ordinary answer in the middle of a script. */
-export type Reply = { status: number; body: Record<string, any> } | Error | "ok";
+export const freshDirectory = (() => {
+  let nextDirectory = 0;
+  return (): string => {
+    const path = join(scratch, `t${nextDirectory += 1}`);
+    mkdirSync(path, { recursive: true });
+    return path;
+  };
+})();
 /**
  * Telegram as far as the listener can tell: `pending` is redelivered by every `getUpdates` until a later one's `offset` is past it, and an update of a type the request did not list is not sent, so a listener that stops asking for one stops seeing it.
  * `script` answers the first `getUpdates` calls instead (a failure, or a 409). After `stopAfter` calls the listener's signal is aborted, which is
@@ -30,7 +30,7 @@ export type Reply = { status: number; body: Record<string, any> } | Error | "ok"
  * @param options.script the answers to the first `getUpdates` calls, a failure or a 409 among them
  * @param options.stopAfter the number of `getUpdates` calls after which the run's signal is aborted
  */
-export function fakeTelegram({ updates = [], script = [], stopAfter = 1 }: { updates?: any[]; script?: Reply[]; stopAfter?: number; } = {}) {
+export function fakeTelegram({ updates = [], script = [], stopAfter = 1 }: FakeTelegramOptions = {}) {
   return new FakeTelegram(updates, script, stopAfter);
 }
 
@@ -42,7 +42,7 @@ class FakeTelegram {
   private stop = new AbortController();
   private stopAt: number;
   private readonly script: Reply[];
-  fetch = async (url: string, init: { body: string; }) => {
+  fetch = async (url: string, init: FakeFetchInit) => {
     const method = url.split("/").pop() ?? "";
     const body = JSON.parse(init.body);
     this.requests.push({ method, body, url });
@@ -68,12 +68,12 @@ class FakeTelegram {
     this.polls += 1;
     if (this.polls >= this.stopAt) this.stop.abort();
     const scripted = this.script.shift();
-    if (scripted instanceof Error) throw scripted;
+    if (Error.isError(scripted)) throw scripted;
     if (scripted !== undefined && scripted !== "ok") return reply(scripted.status, scripted.body);
     if (body.offset !== undefined) this.pending = this.pending.filter((each) => each.update_id >= body.offset);
     const asked: string[] | undefined = body.allowed_updates;
-    const wanted = (each: Record<string, any>) => asked === undefined || Object.keys(each).some((key) => key !== "update_id" && asked.includes(key));
-    return reply(200, { ok: true, result: this.pending.filter(wanted) });
+    const isWanted = (each: Record<string, any>) => asked === undefined || Object.keys(each).some((key) => key !== "update_id" && asked.includes(key));
+    return reply(200, { ok: true, result: this.pending.filter(isWanted) });
   }
 }
 

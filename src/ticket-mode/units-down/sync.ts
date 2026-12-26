@@ -3,54 +3,41 @@
  * unit that gave up stays listed. A read that fails keeps what the board last listed.
  * @module
  */
-import { loadSignals, type BoardSignal } from "../board-signals/store.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import { loadSignals } from "../board-signals/store.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 import { messageOf } from "../pool/pool-state.ts";
-import { downItem, downTarget, lastLineOf, type DownUnit, type LastLine } from "./items.ts";
+import { downItem, downTarget, lastLineOf } from "./items.ts";
 import { unitsDownLine, unitsDownOf } from "./line.ts";
-import { failedUnits, holderOf, type OwnUnit, type UnitsDownSeams } from "./own-host.ts";
-import { hostLines, storedLine, type HostLine } from "./store.ts";
-
-export type { UnitsDownSeams } from "./own-host.ts";
+import { failedUnits, holderOf } from "./own-host.ts";
+import { hostLines, storedLine } from "./store.ts";
+import type { DownUnit, LastLine } from "./items.types.ts";
+import type { OwnUnit } from "./own-host.types.ts";
+import type { HostLine } from "./store.types.ts";
+import type { Board, HeardLine, Memory, ReadLine, Sweep } from "./sync.types.ts";
 
 /** How often the line is written again, and the port's holder looked up again. */
 export const AGAIN_MS = 600_000;
 /** How old a host's line may be before its items say when it was written. */
 export const SILENT_MS = 1_800_000;
 
-type Board = Pick<PoolContext, "settings" | "now" | "deps">;
-
-type Held = Pick<DownUnit, "port" | "holder" | "pid">;
-
-/** What a board remembers between refreshes; a restart forgets it, and reads all again. */
-type Memory = {
-  written?: Readonly<{ line: string; at: number }>;
-  holders: Map<string, Readonly<{ held: Held; at: number }>>;
-  lines: Map<string, LastLine>;
-  logged: Set<string>;
-};
-
-/** A board, the machine it reads and what it remembers. */
-type Sweep = Readonly<{ ctx: Board; seams: UnitsDownSeams; memory: Memory }>;
-
 const memories = new WeakMap<Board, Memory>();
 
 /**
  * The items of the failed units, this host's and, with a `logs` store, the others'. None for a board with no seams.
- * @param ctx the board
+ * @param context the board
  * @param logs the log store's address, or null
  */
-export async function unitItems(ctx: Board, logs: string | null): Promise<BoardSignal[]> {
-  const { unitsDown: seams } = ctx.deps;
+export async function unitItems(context: Board, logs: string | null): Promise<BoardSignal[]> {
+  const { unitsDown: seams } = context.deps;
   if (seams === undefined) return [];
-  const sweep = { ctx, seams, memory: memoryOf(ctx) };
+  const sweep = { ctx: context, seams, memory: memoryOf(context) };
   const [own, others] = await Promise.all([ownItems(sweep), logs === null ? [] : otherItems(sweep, logs)]);
   return [...own, ...others];
 }
 
-function memoryOf(ctx: Board): Memory {
-  const memory = memories.get(ctx) ?? { holders: new Map(), lines: new Map(), logged: new Set<string>() };
-  memories.set(ctx, memory);
+function memoryOf(context: Board): Memory {
+  const memory = memories.get(context) ?? { holders: new Map(), lines: new Map(), logged: new Set<string>() };
+  memories.set(context, memory);
   return memory;
 }
 
@@ -104,7 +91,7 @@ const ownLine = ({ unit, since }: OwnUnit, { seams, memory }: Sweep): Promise<La
   rememberedLine(memory, `${seams.host} ${unit} ${since}`, () => seams.journal(unit));
 
 /** The last line `memory` has under `id`, else what `read` gives: once for each failure, and again while it cannot be read. */
-async function rememberedLine(memory: Memory, id: string, read: () => Promise<string>): Promise<LastLine> {
+async function rememberedLine(memory: Memory, id: string, read: ReadLine): Promise<LastLine> {
   try {
     return memory.lines.get(id) ?? await readLine(memory, id, read);
   } catch {
@@ -112,7 +99,7 @@ async function rememberedLine(memory: Memory, id: string, read: () => Promise<st
   }
 }
 
-async function readLine(memory: Memory, id: string, read: () => Promise<string>): Promise<LastLine> {
+async function readLine(memory: Memory, id: string, read: ReadLine): Promise<LastLine> {
   const last = lastLineOf(await read());
   memory.lines.set(id, last);
   return last;
@@ -149,7 +136,7 @@ async function hostItems(sweep: Sweep, logs: string, line: HostLine): Promise<Bo
 }
 
 /** The item of the unit `down` that another host's line lists, its last line kept by `sweep` or read from the store that `heard` names. */
-async function remoteItem(down: DownUnit, sweep: Sweep, heard: HostLine & Readonly<{ logs: string }>): Promise<BoardSignal> {
+async function remoteItem(down: DownUnit, sweep: Sweep, heard: HeardLine): Promise<BoardSignal> {
   const { host, at, logs } = heard;
   const { unit, since } = down;
   const last = await rememberedLine(sweep.memory, `${host} ${unit} ${since}`, () => storedLine(logs, { host, unit, since: since ?? at }));

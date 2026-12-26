@@ -8,6 +8,8 @@ import { decide } from "../work-gate/tick/tick-decisions-and-flags.ts";
 import { CAUSES } from "../failures/cause-declaration.ts";
 import { stalledPrFacts } from "../work-gate/org-health.ts";
 import { hungCheckOf, CHECK_RUNNING_TOO_LONG_MINUTES } from "../work-gate/pr-orders/pr-gate-readings.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { Cell, Order, StalledPrFact } from "./pr-stall-reason.types.ts";
 
 const REQUIRED = ["gate"];
 const HEAD = "0123456789abcdef0123456789abcdef01234567";
@@ -26,9 +28,6 @@ const ROLLUPS = {
   green: [{ name: "gate", status: "COMPLETED", conclusion: "SUCCESS" }],
   red: [{ name: "gate", status: "COMPLETED", conclusion: "FAILURE" }],
 };
-
-type Cell = { pr: Record<string, unknown>; isDraft: boolean; mergeState: string | undefined;
-  checks: (typeof CHECKS)[number]; review: string | undefined; held: boolean; armed: boolean; labelled: boolean };
 
 /**
  * Builds a pull request for one cell of the cross product.
@@ -50,7 +49,9 @@ function pr(cell: Omit<Cell, "pr">, prNumber: number): Record<string, unknown> {
  * @param dimensions the value lists, one per dimension
  */
 function crossProduct(dimensions: unknown[][]): unknown[][] {
-  return dimensions.reduce<unknown[][]>((rows, values) => rows.flatMap((row) => values.map((v) => [...row, v])), [[]]);
+  let rows: unknown[][] = [[]];
+  for (const values of dimensions) rows = rows.flatMap((row) => values.map((v) => [...row, v]));
+  return rows;
 }
 
 const CELLS: Cell[] = crossProduct([DRAFT, MERGE_STATES, CHECKS as unknown as unknown[], REVIEWS, HOLDS, ARMED, OWNERS])
@@ -60,7 +61,7 @@ const CELLS: Cell[] = crossProduct([DRAFT, MERGE_STATES, CHECKS as unknown as un
   });
 
 const REASONS: string[] = Object.values(STALL_REASON);
-const NOT_STALLS: string[] = [STALL_REASON.PROGRESSING, STALL_REASON.HELD_ON_PURPOSE];
+const NOT_STALLS: Set<string> = new Set([STALL_REASON.PROGRESSING, STALL_REASON.HELD_ON_PURPOSE]);
 /**
  * `ejected` is not a cell of the cross product: it comes from a queue-timeline read that the seven dimensions do not model.
  * `hung-check` is not a cell either: no cell's rollup carries a `startedAt`, so none can be aged.
@@ -80,7 +81,7 @@ test("#2968 EVERY cell returns exactly one reason, and every stall has an order 
   for (const { pr: pullRequest } of CELLS) {
     seen.add(assertOneStallAnswer(pullRequest));
   }
-  assert.deepEqual([...seen].sort(), [...REASONS_OF_THE_CELLS].sort(),
+  assert.deepEqual([...seen].toSorted(compareCodeUnits), [...REASONS_OF_THE_CELLS].toSorted(compareCodeUnits),
     "THE POSITIVE CONTROL for the loop above: every reason a cell can reach occurs, so no answer is vacuously absent");
 });
 
@@ -88,14 +89,14 @@ function assertOneStallAnswer(pullRequest: Record<string, unknown>): string {
   const reason = stallReasonOf(pullRequest, REQUIRED);
   assert.ok(REASONS.includes(reason), `#${pullRequest.number} returned ${JSON.stringify(reason)}, not one of the answers`);
   const order = stallOrderOf(pullRequest, REQUIRED);
-  if (NOT_STALLS.includes(reason)) {
+  if (NOT_STALLS.has(reason)) {
     assert.equal(order, null, `#${pullRequest.number} is ${reason}, which is not a stall`);
     return reason;
   }
   assert.ok(order, `#${pullRequest.number} is ${reason} and nobody was told`);
   assert.equal(order.session, ownerOfPr(pullRequest).session, `#${pullRequest.number} (${reason}) goes to its owner, never to a fallback`);
   assert.ok(CAUSES.includes(order.cause), `${order.cause} is not a declared cause`);
-  assert.match(order.prompt, new RegExp(`#${pullRequest.number}\\b`), "an order a session is woken with names the pull request");
+  assert.match(order.prompt, new RegExp(String.raw`#${pullRequest.number}\b`), "an order a session is woken with names the pull request");
   return reason;
 }
 
@@ -126,7 +127,7 @@ test("#2968 THE INSTANCE: a conflicted DRAFT with no checks is `conflicted` and 
 });
 
 test("#2968 THE INSTANCE, END TO END: `decide` offers it -- it returned no order at 244b573aa", () => {
-  const orders = decide({ prs: [INSTANCE], readyRows: [], required: REQUIRED }) as { session: string, cause: string, causeKey: string }[];
+  const orders = decide({ prs: [INSTANCE], readyRows: [], required: REQUIRED }) as Order[];
   assert.deepEqual(orders.filter((o) => o.cause === "pr-merge-conflict").map((o) => o.session), ["worker-2936"]);
   assert.equal(orders.find((o) => o.cause === "pr-merge-conflict")?.causeKey,
     `worker-2936/pr-merge-conflict/pr-2950/${HEAD.slice(0, 8)}`, "#2209's key, so an order already delivered is not sent twice");
@@ -137,7 +138,7 @@ test("#2968 the same pull request UNLABELLED goes to ceo, never product-manager"
   assert.equal(stallOrderOf(unlabelled, REQUIRED)?.session, "ceo");
   assert.match(String(stallOrderOf(unlabelled, REQUIRED)?.prompt), /NOBODY COULD BE NAMED/);
   assert.deepEqual(stalledPrOrders([unlabelled], { required: REQUIRED }).map((o) => o.session), ["ceo"]);
-  const orders = decide({ prs: [unlabelled], readyRows: [], required: REQUIRED }) as { session: string, cause: string }[];
+  const orders = decide({ prs: [unlabelled], readyRows: [], required: REQUIRED }) as Order[];
   assert.deepEqual(orders.filter((o) => o.cause === "pr-merge-conflict").map((o) => o.session), ["ceo"]);
 });
 
@@ -163,7 +164,7 @@ test("#2968 an UNREAD arming or review decision is never an accusation", () => {
 test("#2968 `decide` sends only the reason that has no cause of its own, so no session is woken twice for one fact", () => {
   assert.deepEqual([...STALL_REASONS_WITHOUT_A_CAUSE], [STALL_REASON.CONFLICTED, STALL_REASON.EJECTED, STALL_REASON.HUNG_CHECK]);
   const red = { number: 4, isDraft: false, headRefOid: HEAD, mergeStateStatus: "BLOCKED", statusCheckRollup: ROLLUPS.red, labels: [{ name: "session:worker-4" }] };
-  const orders = decide({ prs: [red], readyRows: [], required: REQUIRED }) as { cause: string }[];
+  const orders = decide({ prs: [red], readyRows: [], required: REQUIRED }) as Order[];
   assert.deepEqual(orders.map((o) => o.cause), ["pr-checks-failing"], "the red order is the existing one, once");
 });
 
@@ -180,7 +181,6 @@ const arm = { name: "arm", status: "COMPLETED", conclusion: "SUCCESS", startedAt
  */
 const PR_83 = { number: 83, isDraft: false, reviewDecision: "REVIEW_REQUIRED", headRefOid: HEAD, labels: [], statusCheckRollup: [gate(), arm] };
 
-type Order = { session: string, cause: string, prompt: string, causeKey: string };
 const orders = (prs: Record<string, unknown>[], nowMs: number) => decide({ prs, readyRows: [], required: REQUIRED, nowMs }) as Order[];
 
 test("#3120 (5a, POSITIVE) #83's shape is `hung-check` and its owner is told -- and the case occurs in its own population", () => {
@@ -254,20 +254,21 @@ test("#3120 a check with no readable `startedAt`, or a NON-blocking one, is neve
   assert.equal(stallReasonOf({ ...PR_83, statusCheckRollup: [gate({ status: "QUEUED" }), arm] }, REQUIRED, HUNG_NOW), STALL_REASON.HUNG_CHECK, "queued for an hour is as stuck as running");
 });
 
+const causeKeyOf = (pr: Record<string, unknown>, nowMs: number) => stallOrderOf(pr, REQUIRED, nowMs)?.causeKey;
+
 test("#3120 (3) a RE-RUN fires again; the same hang on a later tick does not", () => {
-  const key = (pr: Record<string, unknown>, nowMs: number) => stallOrderOf(pr, REQUIRED, nowMs)?.causeKey;
-  const first = key(PR_83, HUNG_NOW);
+  const first = causeKeyOf(PR_83, HUNG_NOW);
   assert.ok(first?.endsWith(`/hung-check/${STARTED}`), String(first));
-  assert.equal(key(PR_83, HUNG_NOW + 30 * 60_000), first, "same hang, a later tick: same key, so no repeat while nothing changed");
+  assert.equal(causeKeyOf(PR_83, HUNG_NOW + 30 * 60_000), first, "same hang, a later tick: same key, so no repeat while nothing changed");
   const rerun = { ...PR_83, statusCheckRollup: [gate({ startedAt: "2026-10-03T05:15:04Z" }), arm] };
-  assert.equal(key(rerun, AT("2026-10-03T06:30:00Z")), first?.replace(STARTED, "2026-10-03T05:15:04Z"), "the same head hanging a second time is a NEW key");
-  assert.notEqual(key(rerun, AT("2026-10-03T06:30:00Z")), first);
+  assert.equal(causeKeyOf(rerun, AT("2026-10-03T06:30:00Z")), first?.replace(STARTED, "2026-10-03T05:15:04Z"), "the same head hanging a second time is a NEW key");
+  assert.notEqual(causeKeyOf(rerun, AT("2026-10-03T06:30:00Z")), first);
 });
 
 test("#3120 (4) the hung PR is read from the tick's own facts, and the order is filed under an existing declared cause", () => {
   const recent = { ...PR_83, createdAt: new Date(HUNG_NOW - 60_000).toISOString() };
   const facts = stalledPrFacts([recent], REQUIRED, { now: HUNG_NOW });
-  assert.deepEqual(facts.map((f: { reason: string }) => f.reason), [STALL_REASON.HUNG_CHECK]);
+  assert.deepEqual(facts.map((f: StalledPrFact) => f.reason), [STALL_REASON.HUNG_CHECK]);
   const order = stallOrderOf(PR_83, REQUIRED, HUNG_NOW);
   assert.ok(order && CAUSES.includes(order.cause), "no new cause is declared");
   assert.equal(order.cause, "pr-checks-failing");

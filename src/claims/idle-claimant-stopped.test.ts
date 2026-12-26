@@ -38,16 +38,15 @@ const rowOf = (number: number, session: string, { body = "", labels = [] as stri
   labels: ["in-progress", `session:${session}`, ...labels].map((name) => ({ name })) });
 /**
  * An open pull request of the claim's branch. `pending` is a check run still in progress, which the gate reads from the rollup (it recomputes `checksPending` itself).
- * @param row the row whose branch the pull request is of
  * @param options the pull request's state
  * @param options.pending whether a check run is still in progress
  */
-const prOf = (row: number, { pending = false } = {}) => ({ number: 9000 + row, headRefName: `agent/x-${row}`, reviewDecision: "REVIEW_REQUIRED", labels: [],
+const prOf = ({ pending = false } = {}) => ({ number: 9000 + 4001, headRefName: "agent/x-4001", reviewDecision: "REVIEW_REQUIRED", labels: [],
   statusCheckRollup: [pending
     ? { name: "gate", status: "IN_PROGRESS", startedAt: "2026-10-10T08:50:00Z", completedAt: "0001-01-01T00:00:00Z" }
     : { name: "gate", status: "COMPLETED", conclusion: "SUCCESS", startedAt: "2026-10-10T08:50:00Z", completedAt: "2026-10-10T08:55:00Z" }] });
 
-type Order = { session: string; cause: string; causeKey: string; prompt: string; release?: { why: string } };
+import type { Body, DirectoryBody, Order } from "./idle-claimant-stopped.types.ts";
 type Fixture = { rows?: ReturnType<typeof rowOf>[]; comments?: ReturnType<typeof claimed>[]; prs?: object[]; workers?: Record<string, string>; stateDir?: string;
   record?: Parameters<typeof claimStallTick>[0]["record"]; log?: string[] };
 
@@ -57,6 +56,8 @@ type Fixture = { rows?: ReturnType<typeof rowOf>[]; comments?: ReturnType<typeof
  */
 const fixture = (over: Fixture = {}): Required<Pick<Fixture, "rows" | "comments" | "prs" | "workers" | "stateDir">> & Fixture => ({
   rows: [rowOf(4001, "worker-9")], comments: [claimed(4001, "worker-9")], prs: [], workers: { "worker-9": "idle" }, stateDir: "/state", ...over });
+/** A holder that went quiet `minutesBefore` minutes before the tick, with no pull request. */
+const stale = (minutesBefore: number) => fixture({ comments: [claimed(4001, "worker-9", { minutesBefore })], workers: { "worker-9": "working" } });
 
 /**
  * {@link rawTickAt} without the release orders: the nudges, which is what the cases about WHEN a holder is nudged count.
@@ -73,7 +74,7 @@ const tickAt = (minutes: number, f: ReturnType<typeof fixture>, memory: StallMem
  */
 function rawTickAt(minutes: number, scene: ReturnType<typeof fixture>, memory: StallMemory): Order[] {
   return claimStallTick({ rows: scene.rows, claimedComments: scene.comments, openPrs: scene.prs, mergedPrs: null, io: noGit, repo: "/repo",
-    now: T0 + minutes * MIN, restartAt: null, agents: listing(scene.workers), stateDir: scene.stateDir, ledger: () => "", log: (line: string) => scene.log?.push(line),
+    now: T0 + minutes * MIN, restartAt: null, agents: listing(scene.workers), stateDir: scene.stateDir, ledger: () => "", log: (line: string) => { scene.log?.push(line); },
     read: () => memory.read(), write: (_path: string, state: object) => memory.write(state),
     ...(scene.record === undefined ? {} : { record: scene.record }) } as never) as unknown as Order[];
 }
@@ -120,29 +121,29 @@ test("`done` is as stopped as `idle`; `blocked`, `unknown` and a partial listing
  * @param options.minutesBefore how many minutes before T0 it was made
  */
 function declaredIn(declaration: Omit<Declaration, "session" | "at">, { minutesBefore = 5 } = {}): string {
-  const dir = mkdtempSync(join(tmpdir(), "idle-claimant-stopped-declared-"));
-  writeDeclaration(`${dir}/${WORKER_STATE_DIR}`, { session: "worker-9", at: T0 - minutesBefore * MIN, ...declaration });
-  return dir;
+  const directory = mkdtempSync(join(tmpdir(), "idle-claimant-stopped-declared-"));
+  writeDeclaration(`${directory}/${WORKER_STATE_DIR}`, { session: "worker-9", at: T0 - minutesBefore * MIN, ...declaration });
+  return directory;
 }
 
-function runThenRemove<T>(dir: string, body: () => T): T {
-  try { return body(); } finally { rmSync(dir, { recursive: true, force: true }); }
+function runThenRemove<T>(directory: string, body: Body<T>): T {
+  try { return body(); } finally { rmSync(directory, { recursive: true, force: true }); }
 }
 
 function assertOpenPrNeverNudged(pr: ReturnType<typeof prOf>, waiting: string): void {
   const declaredNothing = fixture({ prs: [pr] });
-  assert.deepEqual(nudgedAt(fixture({ prs: [pr], stateDir: waiting }), 60), [], "declared, still pending: the wait the worker named");
+  assert.deepEqual(nudgedWith({ prs: [pr], stateDir: waiting }), [], "declared, still pending: the wait the worker named");
   assert.deepEqual(nudgedAt(declaredNothing, 60), [], "agent-org#805: the same pending PR with nothing declared is not nudged either -- the row's invariant is the open pull request");
-  assert.deepEqual(nudgedAt(fixture({ prs: [prOf(4001)], stateDir: waiting }), 60), [], "agent-org#805: the declaration outliving its condition does not change that an open pull request is never nudged");
+  assert.deepEqual(nudgedWith({ prs: [prOf()], stateDir: waiting }), [], "agent-org#805: the declaration outliving its condition does not change that an open pull request is never nudged");
 }
 
-function assertCanaryTwinsWithDirs(flag: string, named: ReturnType<typeof rowOf>[]): void {
-  const dirs: string[] = [];
-  const canary = (over?: Parameters<typeof canaryIn>[1]) => { const dir = canaryIn(flag, over); dirs.push(dir); return dir; };
+function assertCanaryTwinsWithDirectories(flag: string, named: ReturnType<typeof rowOf>[]): void {
+  const directories: string[] = [];
+  const canary = (over?: Parameters<typeof canaryIn>[1]) => { const directory = canaryIn(flag, over); directories.push(directory); return directory; };
   try {
     assertCanaryTwins(named, canary);
   } finally {
-    for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+    for (const directory of directories) rmSync(directory, { recursive: true, force: true });
   }
 }
 
@@ -152,13 +153,15 @@ function assertCanaryTwins(named: ReturnType<typeof rowOf>[], canary: (over?: Pa
   const orders: Order[] = [];
   for (let m = 0; m < 50; m++) orders.push(...rawTickAt(m, watched, memory));
   assert.deepEqual(orders, [], "the canary is inside its hour: the holder waits on it, so no nudge and no release, at any tick of the hour");
-  assert.deepEqual(nudgedAt(fixture({ rows: named, stateDir: canary({ verdict: "passed" }) }), 60)[0], STOPPED_MINUTES, "the control: the hour is decided (`passed`), so the holder is nudged at M");
-  assert.deepEqual(nudgedAt(fixture({ rows: named, stateDir: canary({ onAt: T0 - 61 * MIN }) }), 60)[0], STOPPED_MINUTES, "the hour is over: the window is one hour from `onAt`");
-  assert.deepEqual(nudgedAt(fixture({ rows: named, stateDir: canary({ on: false }) }), 60)[0], STOPPED_MINUTES, "the flag is OFF, so the canary watches nothing");
-  assert.deepEqual(nudgedAt(fixture({ rows: [rowOf(4001, "worker-9", { body: "Nothing about the canary." })], stateDir: canary() }), 60)[0], STOPPED_MINUTES, "the row names no flag");
-  assert.deepEqual(nudgedAt(fixture({ rows: named, stateDir: canary({ raw: "not json" }) }), 60)[0], STOPPED_MINUTES, "a canary file that cannot be read never excuses a quiet holder");
+  assert.deepEqual(nudgedWith({ rows: named, stateDir: canary({ verdict: "passed" }) })[0], STOPPED_MINUTES, "the control: the hour is decided (`passed`), so the holder is nudged at M");
+  assert.deepEqual(nudgedWith({ rows: named, stateDir: canary({ onAt: T0 - 61 * MIN }) })[0], STOPPED_MINUTES, "the hour is over: the window is one hour from `onAt`");
+  assert.deepEqual(nudgedWith({ rows: named, stateDir: canary({ on: false }) })[0], STOPPED_MINUTES, "the flag is OFF, so the canary watches nothing");
+  assert.deepEqual(nudgedWith({ rows: [rowOf(4001, "worker-9", { body: "Nothing about the canary." })], stateDir: canary() })[0], STOPPED_MINUTES, "the row names no flag");
+  assert.deepEqual(nudgedWith({ rows: named, stateDir: canary({ raw: "not json" }) })[0], STOPPED_MINUTES, "a canary file that cannot be read never excuses a quiet holder");
 }
 
+/** The minutes, from 0 to an hour, at which the fixture built from `over` nudges. */
+const nudgedWith = (over: Fixture = {}) => nudgedAt(fixture(over), 60);
 /**
  * The minutes, one per tick a minute apart from 0 to `until`, at which this fixture nudges.
  * @param scene the fixture the ticks run over
@@ -172,10 +175,10 @@ function nudgedAt(scene: ReturnType<typeof fixture>, until = 60): number[] {
 }
 
 test("NEGATIVE CONTROL (#460, withdrawn for an open PR by agent-org#805): an open PR of the holder's is never nudged, pending or declared; its no-PR twin is nudged at M", () => {
-  const pr = prOf(4001, { pending: true });
+  const pr = prOf({ pending: true });
   const waiting = declaredIn({ state: "waiting-ci", pr: { number: pr.number } });
   runThenRemove(waiting, () => assertOpenPrNeverNudged(pr, waiting));
-  assert.deepEqual(nudgedAt(fixture(), 60).slice(0, 1), [STOPPED_MINUTES], "and the no-PR twin of all of them is nudged at M");
+  assert.deepEqual(nudgedWith().slice(0, 1), [STOPPED_MINUTES], "and the no-PR twin of all of them is nudged at M");
 });
 
 /**
@@ -188,16 +191,16 @@ test("NEGATIVE CONTROL (#460, withdrawn for an open PR by agent-org#805): an ope
  * @param options.raw text written to the file in place of the JSON state, or null
  */
 function canaryIn(flag: string, { on = true, onAt = T0 - 10 * MIN, verdict = "watching" as string | null, raw = null as string | null } = {}): string {
-  const dir = mkdtempSync(join(tmpdir(), "idle-claimant-stopped-canary-"));
+  const directory = mkdtempSync(join(tmpdir(), "idle-claimant-stopped-canary-"));
   const state = { flags: { [flag]: { on, signals: [], onAt, verdict, decidedAt: null, readings: [], incident: null } }, samples: [], memo: {} };
-  writeFileSync(`${dir}/${CANARY_STATE_FILE}`, raw ?? JSON.stringify(state));
-  return dir;
+  writeFileSync(`${directory}/${CANARY_STATE_FILE}`, raw ?? JSON.stringify(state));
+  return directory;
 }
 
 test("CANARY HOUR (agent-org#1389): a claimed holder idle while the canary is still watching the flag its row names is WAITING and not nudged; its twins -- the hour decided, the hour over, the flag off, the row silent, an unreadable file -- are nudged at M", () => {
   const FLAG = FLAG_REGISTRY[0];
   const named = [rowOf(4001, "worker-9", { body: `Flips \`${FLAG}\` on for the canary.` })];
-  assertCanaryTwinsWithDirs(FLAG, named);
+  assertCanaryTwinsWithDirectories(FLAG, named);
 });
 
 test("`canary-hour` is a field the idle reading names: a holder whose wait kind is the canary's reads waiting with that field", () => {
@@ -205,25 +208,25 @@ test("`canary-hour` is a field the idle reading names: a holder whose wait kind 
     { kind: "waiting", fields: ["canary-hour"] });
 });
 
-function unreadableStateDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "idle-claimant-stopped-unreadable-"));
-  writeFileSync(`${dir}/${WORKER_STATE_DIR}`, "a file where the directory should be");
-  return dir;
+function unreadableStateDirectory(): string {
+  const directory = mkdtempSync(join(tmpdir(), "idle-claimant-stopped-unreadable-"));
+  writeFileSync(`${directory}/${WORKER_STATE_DIR}`, "a file where the directory should be");
+  return directory;
 }
 
 test("REGIME OFF: a state directory that cannot be READ (not merely empty) leaves the 45-minute rules in force, because absence is not proof", () => {
-  const unreadable = unreadableStateDir();
+  const unreadable = unreadableStateDirectory();
   try {
-    assert.deepEqual(nudgedAt(fixture({ prs: [prOf(4001, { pending: true })], stateDir: unreadable }), 60), [], "could not ask: a pending check is a wait, as before");
-    assert.deepEqual(nudgedAt(fixture({ prs: [prOf(4001)], stateDir: unreadable }), 60), [], "and an open PR is never nudged (agent-org#805), whichever rules apply");
+    assert.deepEqual(nudgedWith({ prs: [prOf({ pending: true })], stateDir: unreadable }), [], "could not ask: a pending check is a wait, as before");
+    assert.deepEqual(nudgedWith({ prs: [prOf()], stateDir: unreadable }), [], "and an open PR is never nudged (agent-org#805), whichever rules apply");
   } finally {
     rmSync(unreadable, { recursive: true, force: true });
   }
 });
 
 test("a `working` worker is NOT nudged, however long; the twin is the same worker idle", () => {
-  assert.deepEqual(nudgedAt(fixture({ workers: { "worker-9": "working" } }), 60), []);
-  assert.equal(nudgedAt(fixture(), 60)[0], STOPPED_MINUTES);
+  assert.deepEqual(nudgedWith({ workers: { "worker-9": "working" } }), []);
+  assert.equal(nudgedWith()[0], STOPPED_MINUTES);
 });
 
 test("a declared wait field clears it: every row field in idle-claimant's own table (twin: no field)", () => {
@@ -235,7 +238,7 @@ test("a declared wait field clears it: every row field in idle-claimant's own ta
     fixture({ rows: [rowOf(4001, "worker-9", { labels: ["answer:product-manager"] })] }),
   ];
   for (const f of waiting) assert.deepEqual(nudgedAt(f, 60), [], JSON.stringify(f.rows[0].labels));
-  assert.equal(nudgedAt(fixture(), 60)[0], STOPPED_MINUTES, "the control: the same row with none");
+  assert.equal(nudgedWith()[0], STOPPED_MINUTES, "the control: the same row with none");
 });
 
 test("a `Claimed-nothing:` claim is not on the stopped clock (it is idle at its prompt by design); the twin names a branch", () => {
@@ -245,7 +248,6 @@ test("a `Claimed-nothing:` claim is not on the stopped clock (it is idle at its 
 });
 
 test("the no-progress clock stays: a `working` holder whose claim moved nothing for 120 minutes is nudged by it, in its own words; at 100 it is not (twin)", () => {
-  const stale = (minutesBefore: number) => fixture({ comments: [claimed(4001, "worker-9", { minutesBefore })], workers: { "worker-9": "working" } });
   const orders = tickAt(0, stale(STALL_INTERVAL_MS / MIN + 10), new StallMemory());
   assert.equal(orders.length, 1, "nothing moved for longer than the interval: nudged by the clock, not by the stopped figure");
   assert.doesNotMatch(orders[0].prompt, /YOU STOPPED MID-TASK/);
@@ -259,7 +261,8 @@ test("the order is told apart by its facts: isStoppedHolder is the one definitio
   assert.equal(isStoppedHolder({ built: false, prs: [] }), false);
   assert.equal(isStoppedHolder({ prs: [] }), false, "a caller that does not say is N's, as it was");
   const text = stoppedNudgePrompt({ row: 4001, branch: "agent/x-4001", idleMinutes: 10, releaseMinutes: 45, canRelease: true });
-  for (const field of Object.values(WAIT_FIELDS).filter((w) => w.on === "row")) assert.ok(text.includes(field.spelling), `spells ${field.spelling}`);
+  const rowFields = Object.values(WAIT_FIELDS).filter((w) => w.on === "row");
+  for (const field of rowFields) assert.ok(text.includes(field.spelling), `spells ${field.spelling}`);
   assert.match(text, /RELEASED/);
   assert.doesNotMatch(stoppedNudgePrompt({ row: 4001, branch: null, idleMinutes: 10, releaseMinutes: 45, canRelease: false }), /RELEASED/);
 });
@@ -269,56 +272,56 @@ test("the order is told apart by its facts: isStoppedHolder is the one definitio
  */
 const UNTOLD_RELEASE_MINUTES = STALL_UNTOLD_RELEASE_MS / MIN;
 
-function withDir<T>(body: (dir: string) => T): T {
-  const dir = mkdtempSync(join(tmpdir(), "idle-claimant-stopped-"));
-  try { return body(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
+function withDirectory<T>(body: DirectoryBody<T>): T {
+  const directory = mkdtempSync(join(tmpdir(), "idle-claimant-stopped-"));
+  try { return body(directory); } finally { rmSync(directory, { recursive: true, force: true }); }
 }
-const ledgerOf = (dir: string) => parseFailureLedger(readFileSync(join(dir, FAILURE_LEDGER_FILE), "utf8"));
-const noLedger = (dir: string) => assert.throws(() => readFileSync(join(dir, FAILURE_LEDGER_FILE), "utf8"), /ENOENT/);
+const ledgerOf = (directory: string) => parseFailureLedger(readFileSync(join(directory, FAILURE_LEDGER_FILE), "utf8"));
+const noLedger = (directory: string) => assert.throws(() => readFileSync(join(directory, FAILURE_LEDGER_FILE), "utf8"), /ENOENT/);
 
-test("a fresh nudge appends NOTHING; the release after it appends one `claimed-worker-stalled` line, ref `<session>/#<row>/<nudge time>`, and the ticks after it none", () => withDir((dir) => {
-  const scene = fixture({ stateDir: dir });
+test("a fresh nudge appends NOTHING; the release after it appends one `claimed-worker-stalled` line, ref `<session>/#<row>/<nudge time>`, and the ticks after it none", () => withDirectory((directory) => {
+  const scene = fixture({ stateDir: directory });
   const memory = new StallMemory();
   for (let m = 0; m < STOPPED_MINUTES; m++) tickAt(m, scene, memory);
   assert.equal(tickAt(STOPPED_MINUTES, scene, memory).length, 1, "the nudge is sent");
-  noLedger(dir);
+  noLedger(directory);
   tickAt(STOPPED_MINUTES + 1, scene, memory);
   tickAt(STOPPED_MINUTES + UNTOLD_RELEASE_MINUTES - 1, scene, memory);
-  noLedger(dir);
+  noLedger(directory);
   assert.equal(rawTickAt(STOPPED_MINUTES + UNTOLD_RELEASE_MINUTES, scene, memory).filter((o) => o.release !== undefined).length, 1, "the claim is released: nothing moved after the nudge");
-  assert.deepEqual(ledgerOf(dir), [{ classKey: CLAIMED_WORKER_STALLED, at: T0 + (STOPPED_MINUTES + UNTOLD_RELEASE_MINUTES) * MIN, ref: `worker-9/#4001/${T0 + STOPPED_MINUTES * MIN}` }],
+  assert.deepEqual(ledgerOf(directory), [{ classKey: CLAIMED_WORKER_STALLED, at: T0 + (STOPPED_MINUTES + UNTOLD_RELEASE_MINUTES) * MIN, ref: `worker-9/#4001/${T0 + STOPPED_MINUTES * MIN}` }],
     "the ref names the NUDGE's time, which is the wake ledger's key, and not the tick the release was read on");
   tickAt(STOPPED_MINUTES + UNTOLD_RELEASE_MINUTES + 1, scene, memory);
-  assert.equal(ledgerOf(dir).length, 1, "the following ticks are not a second event");
+  assert.equal(ledgerOf(directory).length, 1, "the following ticks are not a second event");
 }));
 
-test("two unanswered nudges for different rows read back as ONE repeat of the class through `repeatsIn`; one alone is not (twin)", () => withDir((dir) => {
-  const two = fixture({ stateDir: dir, rows: [rowOf(4001, "worker-9"), rowOf(4002, "worker-10")], comments: [claimed(4001, "worker-9"), claimed(4002, "worker-10")],
+test("two unanswered nudges for different rows read back as ONE repeat of the class through `repeatsIn`; one alone is not (twin)", () => withDirectory((directory) => {
+  const two = fixture({ stateDir: directory, rows: [rowOf(4001, "worker-9"), rowOf(4002, "worker-10")], comments: [claimed(4001, "worker-9"), claimed(4002, "worker-10")],
     workers: { "worker-9": "idle", "worker-10": "idle" } });
   const memory = new StallMemory();
   for (let m = 0; m <= STOPPED_MINUTES + UNTOLD_RELEASE_MINUTES; m++) tickAt(m, two, memory);
-  const entries = ledgerOf(dir);
+  const entries = ledgerOf(directory);
   assert.equal(entries.length, 2);
-  assert.deepEqual(entries.map((e) => e.ref).sort(), [`worker-10/#4002/${T0 + STOPPED_MINUTES * MIN}`, `worker-9/#4001/${T0 + STOPPED_MINUTES * MIN}`]);
+  assert.deepEqual(entries.map((entry) => entry.ref).toSorted((a, b) => (a < b ? -1 : Number(a > b))), [`worker-10/#4002/${T0 + STOPPED_MINUTES * MIN}`, `worker-9/#4001/${T0 + STOPPED_MINUTES * MIN}`]);
   assert.deepEqual(repeatsIn(entries, { windowMs: 24 * 60 * MIN }).map((r) => [r.classKey, r.refs.length]), [[CLAIMED_WORKER_STALLED, 2]]);
   assert.deepEqual(repeatsIn(entries.slice(0, 1), { windowMs: 24 * 60 * MIN }), [], "the control: one unanswered nudge is an event and not a repeat");
 }));
 
-test("a holder with an open pull request is never nudged or released (agent-org#805, #2999), and its no-PR twin is nudged by the idle clock; a `working` worker is not nudged at all", () => withDir((dir) => {
+test("a holder with an open pull request is never nudged or released (agent-org#805, #2999), and its no-PR twin is nudged by the idle clock; a `working` worker is not nudged at all", () => withDirectory((directory) => {
   const memory = new StallMemory();
-  const pr = fixture({ stateDir: dir, prs: [prOf(4001)] });
+  const pr = fixture({ stateDir: directory, prs: [prOf()] });
   const nudges = new Set<string>();
-  for (let m = 0; m <= IDLE_CLAIMANT_MINUTES + UNTOLD_RELEASE_MINUTES; m++) tickAt(m, pr, memory).forEach((o) => nudges.add(o.causeKey));
+  for (let m = 0; m <= IDLE_CLAIMANT_MINUTES + UNTOLD_RELEASE_MINUTES; m++) for (const o of tickAt(m, pr, memory)) nudges.add(o.causeKey);
   assert.equal(nudges.size, 0, "an open pull request of the holder's types no order at all, nudge or release");
-  noLedger(dir);
-  withDir((twinDir) => {
+  noLedger(directory);
+  withDirectory((twinDirectory) => {
     const twinMemory = new StallMemory();
-    const twin = fixture({ stateDir: twinDir });
+    const twin = fixture({ stateDir: twinDirectory });
     const twinNudges = new Set<string>();
-    for (let m = 0; m <= IDLE_CLAIMANT_MINUTES + UNTOLD_RELEASE_MINUTES; m++) tickAt(m, twin, twinMemory).forEach((o) => twinNudges.add(o.causeKey));
+    for (let m = 0; m <= IDLE_CLAIMANT_MINUTES + UNTOLD_RELEASE_MINUTES; m++) for (const o of tickAt(m, twin, twinMemory)) twinNudges.add(o.causeKey);
     assert.equal(twinNudges.size, 1, "the control: the same holder with NO pull request IS nudged, so the empty result above is not a holder nobody nudged");
   });
-  withDir((other) => {
+  withDirectory((other) => {
     const working = fixture({ stateDir: other, workers: { "worker-9": "working" } });
     const mem = new StallMemory();
     for (let m = 0; m <= STOPPED_MINUTES + 5; m++) tickAt(m, working, mem);
@@ -326,10 +329,10 @@ test("a holder with an open pull request is never nudged or released (agent-org#
   });
 }));
 
-test("a refused append is REPORTED and does not throw out of the tick: the release is still ordered", () => withDir((dir) => {
-  mkdirSync(join(dir, FAILURE_LEDGER_FILE));
+test("a refused append is REPORTED and does not throw out of the tick: the release is still ordered", () => withDirectory((directory) => {
+  mkdirSync(join(directory, FAILURE_LEDGER_FILE));
   const reported: string[] = [];
-  const scene = fixture({ stateDir: dir, log: [], record: (tick) => recordStalledNudges({ ...tick, report: (line) => reported.push(line) }) });
+  const scene = fixture({ stateDir: directory, log: [], record: (tick) => recordStalledNudges({ ...tick, report: (line) => { reported.push(line); } }) });
   const memory = new StallMemory();
   for (let m = 0; m <= STOPPED_MINUTES; m++) tickAt(m, scene, memory);
   const orders = rawTickAt(STOPPED_MINUTES + UNTOLD_RELEASE_MINUTES, scene, memory);
@@ -342,13 +345,13 @@ const UNANSWERED = { kind: "release", why: "stalled", nudgedAt: T0 - 30 * MIN };
 test("a recorder that itself throws is caught by recordStalledNudges and said (the twin is the same call with a working recorder)", () => {
   const readings = [{ facts: { session: "worker-9", row: 4001 }, reading: UNANSWERED }] as never;
   const said: string[] = [];
-  const result = recordStalledNudges({ readings, now: T0, logPath: "/nowhere/x", report: (line) => said.push(line), record: () => { throw new Error("disk is on fire\nsecond line"); } });
+  const result = recordStalledNudges({ readings, now: T0, logPath: "/nowhere/x", report: (line) => { said.push(line); }, record: () => { throw new Error("disk is on fire\nsecond line"); } });
   assert.deepEqual({ appended: result.appended, refused: result.refused }, { appended: 0, refused: "disk is on fire" });
   assert.equal(said.length, 1);
   assert.match(said[0], /NOT RECORDED: disk is on fire/);
   const appended: string[] = [];
   const fine = recordStalledNudges({ readings, now: T0, logPath: "/nowhere/x", report: () => undefined,
-    record: ({ events }) => { appended.push(...events.map((e) => e.ref)); return { appended: events.length, skipped: 0, refused: null }; } });
+    record: ({ events }) => { appended.push(...events.map((entry) => entry.ref)); return { appended: events.length, skipped: 0, refused: null }; } });
   assert.equal(fine.appended, 1);
   assert.deepEqual(appended, [`worker-9/#4001/${T0 - 30 * MIN}`]);
 });

@@ -9,14 +9,16 @@ import { join } from "node:path";
 import { TRUST } from "../agent-tool-update/trust-fixture.ts";
 import { codexClientDaemonDrift } from "./codex-drift.ts";
 import { COMMANDS } from "../commands.ts";
-import { parseFailureLedger, recordFailures, type FailureEvent } from "../failures/failure-ledger.ts";
-import { TOOL_DRIFT_KIND, judgeSmoke, plainDialogOnScreen, productOfSeat, toolsHeldBy, updateAgentTools, type Deps, type Options, type SmokeKind, type SmokeRaw, type Tool, type Versions } from "./agent-tool-update.ts";
+import { parseFailureLedger, recordFailures } from "../failures/failure-ledger.ts";
+import { TOOL_DRIFT_KIND, judgeSmoke, plainDialogOnScreen, updateAgentTools } from "./agent-tool-update.ts";
+import { productOfSeat, toolsHeldBy } from "../agent-tool-update/seat-holds.ts";
+import type { Tool, Versions } from "../agent-tool-update/index.types.ts";
+import type { Dependencies, HostGiven, HostLog, Options } from "./agent-tool-update.types.ts";
 
 const OLD: Versions = { "codex-cli": "0.157.0", "codex-daemon": "0.162.1", "claude-code": "2.1.296" };
 const NEW = { "codex-cli": "0.162.1", "codex-daemon": "0.162.1", "claude-code": "2.1.296" } as const;
 const PROMPT = "OpenAI Codex\n\n› Ask Codex to do anything\n\n  ? for shortcuts";
 
-type Log = { moves: string[], reverts: string[], smokes: SmokeKind[], recorded: FailureEvent[][], sleeps: number[] };
 
 const run = (h: ReturnType<typeof host>, options: Options = {}) => updateAgentTools(h.deps, options);
 /**
@@ -32,16 +34,12 @@ const run = (h: ReturnType<typeof host>, options: Options = {}) => updateAgentTo
  * @param given.ledger the failure ledger file the incidents are written to, when one is given
  * @param given.clock the clock's starting time in milliseconds
  */
-function host({ start = OLD, target = NEW, working = [[]], screens = {}, moveBehaviour = {}, revertBehaviour = {}, ledger = undefined, clock = 0 }: {
-  start?: Versions, target?: Partial<Record<Tool, string>>, working?: (string[] | null)[], screens?: Partial<Record<SmokeKind, SmokeRaw>>,
-  moveBehaviour?: Partial<Record<Tool, "throws" | "no-effect">>, revertBehaviour?: Partial<Record<Tool, "throws" | "no-effect">>,
-  ledger?: string, clock?: number,
-} = {}) {
+function host({ start = OLD, target = NEW, working = [[]], screens = {}, moveBehaviour = {}, revertBehaviour = {}, ledger = undefined, clock = 0 }: HostGiven = {}) {
   const versions: Versions = { ...start };
-  const log: Log = { moves: [], reverts: [], smokes: [], recorded: [], sleeps: [] };
+  const log: HostLog = { moves: [], reverts: [], smokes: [], recorded: [], sleeps: [] };
   let polls = 0;
   let now = clock;
-  const deps: Deps = {
+  const dependencies: Dependencies = {
     installed: () => ({ ...versions }),
     targets: () => ({ ...target }),
     working: () => working[Math.min(polls++, working.length - 1)],
@@ -71,7 +69,7 @@ function host({ start = OLD, target = NEW, working = [[]], screens = {}, moveBeh
     now: () => now,
     sleep: (ms) => { log.sleeps.push(ms); now += ms; },
   };
-  return { deps, versions, log };
+  return { deps: dependencies, versions, log };
 }
 function dialogRevert(revertBehaviour: Partial<Record<Tool, "throws" | "no-effect">> = {}) {
   const prompted = host({ screens: { reviewer: { opened: true, started: true, pane: TRUST } }, revertBehaviour });
@@ -113,11 +111,11 @@ test("NEGATIVE CONTROL: a move whose smoke start shows a dialog is reverted and 
 });
 
 test("the incident is a real ledger line: written, parseable, and not written a second time for the same episode", () => {
-  const dir = mkdtempSync(join(tmpdir(), "agent-tool-update-"));
+  const directory = mkdtempSync(join(tmpdir(), "agent-tool-update-"));
   try {
-    assertIncidentIsALedgerLine(join(dir, "failure-ledger"));
+    assertIncidentIsALedgerLine(join(directory, "failure-ledger"));
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
@@ -285,7 +283,7 @@ function assertUnknownSeatHeld({ name, move, tools, seat }: { name: string; move
   const unknownSeat = host({ ...move, working: [[seat]] });
   const result = run(unknownSeat);
   assert.equal(result.outcome, "busy", `${name}: ${seat}`);
-  assert.match(result.line, new RegExp(`REFUSED: ${seat} \\(product unknown, so held for ${tools}\\) is mid-turn`));
+  assert.match(result.line, new RegExp(String.raw`REFUSED: ${seat} \(product unknown, so held for ${tools}\) is mid-turn`));
   assert.deepEqual(unknownSeat.log.moves, []);
 }
 
@@ -366,12 +364,12 @@ test("a target that cannot be read, or a tool that cannot be read, is named and 
 
 test("--check reads and plans and moves nothing, and does not switch the daemon's loop off", () => {
   const planned = host();
-  let switched = false;
-  planned.deps.pinDaemon = () => { switched = true; return "switched off"; };
+  let isSwitched = false;
+  planned.deps.pinDaemon = () => { isSwitched = true; return "switched off"; };
   const result = run(planned, { check: true });
   assert.equal(result.outcome, "check");
   assert.equal(result.exitCode, 0);
-  assert.equal(switched, false);
+  assert.equal(isSwitched, false);
   assert.match(result.line, /would move codex-cli 0\.157\.0->0\.162\.1/);
   assert.deepEqual([planned.log.moves, planned.log.smokes, planned.log.sleeps], [[], [], []]);
 });
@@ -403,7 +401,7 @@ test("the command is registered under its name and runs the program", () => {
 test("host:check's CODEX CLIENT AND DAEMON DISAGREE finding names agent-tool:update as the owner of the move", () => {
   const version = JSON.stringify({ status: "running", managedCodexPath: "/h/d/codex", cliVersion: "0.157.0", appServerVersion: "0.162.1" });
   const findings = codexClientDaemonDrift({ home: "/h", readCodexConfig: () => "[features]\n",
-    run: (_program, args) => (args.join(" ") === "app-server daemon version" ? version : "shell_tool  stable  true\n") });
+    run: (_program, commandArguments) => (commandArguments.join(" ") === "app-server daemon version" ? version : "shell_tool  stable  true\n") });
   const finding = findings.find((f) => f.problem === "CODEX CLIENT AND DAEMON DISAGREE");
   assert.ok(finding, "the existing finding still fires");
   assert.match(finding.detail, /`atomaut agent-tool:update` is the one owner of a version move/);

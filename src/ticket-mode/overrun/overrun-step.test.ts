@@ -22,7 +22,8 @@ test("HEY-278: the usual duration is the median, and fewer than five say nothing
 test("HEY-278: an overrun is final at a head that had its rerun, whatever that was for, and not at a new head or one only held as red elsewhere", () => {
   const isFinal = (known?: CheckHead) => overrunAt(found(known), HEAD)?.final === true;
   assert.deepEqual((["rerun", "round", "named", "not-ours", "updated"] as const).map((step) => isFinal({ head: HEAD, step })), [true, true, true, false, false]);
-  assert.deepEqual([isFinal(), isFinal({ head: "old", step: "rerun" }), isFinal(carryOverrun({ head: HEAD, step: "not-ours" }, found(), 0)!)], [false, false, true]);
+  const carried = carryOverrun({ head: HEAD, step: "not-ours" }, found(), 0)!;
+  assert.deepEqual([isFinal(), isFinal({ head: "old", step: "rerun" }), isFinal(carried)], [false, false, true]);
 });
 
 test("HEY-278: a green head is believed only when the stopped check itself was not cancelled", () => {

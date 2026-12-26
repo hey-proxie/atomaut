@@ -14,9 +14,10 @@ import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { getPriority, setPriority } from "node:os";
 import { join } from "node:path";
 import { HOLDER_NAME, labelWithTicket, lockedSlots, lockFileOf, OVERRUNS_LOG, recordRun, RUNS_LOG, runsOutsideSlot, SLOT_ENV, WAITS_LOG } from "./suite-slot-record.ts";
+import type { FreeSlot, Hold, HoldRequest, LowRun, SlotReportOptions, TakenSlot, WaitSay } from "./suite-slot-hold.types.ts";
 import {
-  CONFLICT_EXIT, END_GRACE_MS, insideSlot, IONICE_CLASS, MAX_HOLD_MS, NICE_LEVEL, oneLine, recordWait, REFUSED_EXIT, requiredTools, runAsIs, SLOT_COUNT, SLOT_DIR_MODE, slotDirectory, span,
-  startedAs, SuiteSlotRefusal, WAIT_POLL_MS, WAIT_REPORT_MS, waitReport, WATCH_SCRIPT, watchArguments,
+  CONFLICT_EXIT, END_GRACE_MS, isInsideSlot, IONICE_CLASS, MAX_HOLD_MS, NICE_LEVEL, oneLine, recordWait, REFUSED_EXIT, requiredTools, runAsIs, SLOT_COUNT, SLOT_DIR_MODE, slotDirectory, span,
+  isStartedAs, SuiteSlotRefusal, WAIT_POLL_MS, WAIT_REPORT_MS, waitReport, WATCH_SCRIPT, watchArguments,
 } from "./suite-slots.ts";
 
 const MAX_NICE = 19;
@@ -30,21 +31,13 @@ const USAGE = "usage: node src/suite-slots/suite-slot-hold.ts low -- <command> [
  * As `sh`: take `flock` on fd 9, record the CALLER as the holder, say "held" on fd 3, then stay until the caller is gone ({@link WATCH_SCRIPT}). Positional: lock file, flock, then
  * what that script takes.
  */
-const HOLD_SCRIPT = `lock="$1"; flock="$2"; shift 2
+const HOLD_SCRIPT = String.raw`lock="$1"; flock="$2"; shift 2
 exec 9>>"$lock" || exit ${REFUSED_EXIT}
 "$flock" --nonblock --conflict-exit-code ${CONFLICT_EXIT} 9 || exit $?
-printf '%s\\t%s\\t%s\\n' "$1" "$2" "$3" > "$lock"
+printf '%s\t%s\t%s\n' "$1" "$2" "$3" > "$lock"
 echo held >&3
 exec 3>&-
 ${WATCH_SCRIPT}`;
-
-/** What a config passes; everything but `label` is for a test. */
-export interface HoldRequest {
-  label: string; env?: Record<string, string | undefined>; dir?: string; platform?: NodeJS.Platform; write?: (text: string) => void; pollMs?: number; maxHoldMs?: number; graceMs?: number;
-}
-
-/** A {@link HoldRequest} with its defaults filled in, for a run that does take a slot. */
-type Hold = Required<Pick<HoldRequest, "label" | "env" | "write" | "pollMs" | "maxHoldMs" | "graceMs">> & { slotDir: string; tools: ReturnType<typeof requiredTools> };
 
 /**
  * Hold one of the host's suite slots for THIS process until it ends, waiting for one if all are held, and lower its priority. The processes it starts afterwards inherit both.
@@ -53,26 +46,31 @@ type Hold = Required<Pick<HoldRequest, "label" | "env" | "write" | "pollMs" | "m
  * @throws {SuiteSlotRefusal} when `flock`, `nice` or `ionice` is missing, or the slot cannot be taken
  */
 export async function holdSuiteSlot(request: HoldRequest): Promise<void> {
-  const { env = process.env, platform = process.platform, write = (text: string) => process.stderr.write(text) } = request;
-  if (env.CI || insideSlot(env) || process.argv[2] === "list") return;
+  const { env: environment = process.env, platform = process.platform, write = (text: string) => process.stderr.write(text) } = request;
+  if (environment.CI || isInsideSlot(environment) || process.argv[2] === "list") return;
   if (platform !== "linux") return void write(NOT_LINUX);
-  await holdSlot(holdOf(request, env, write));
+  await holdSlot(holdOf(request, environment, write));
 }
 
-/** `request` with its defaults, the caller's `env` and `write`, the tools found and the slot directory made. */
-function holdOf(request: HoldRequest, env: Hold["env"], write: Hold["write"]): Hold {
+/**
+ * `request` with its defaults, the caller's `environment` and `write`, the tools found and the slot directory made.
+ * @param request what the config passes
+ * @param environment the caller's environment
+ * @param write where the run says what it does
+ */
+function holdOf(request: HoldRequest, environment: Hold["env"], write: Hold["write"]): Hold {
   const { pollMs = WAIT_POLL_MS, maxHoldMs = MAX_HOLD_MS, graceMs = END_GRACE_MS } = request;
-  const tools = requiredTools(env);
-  const slotDir = request.dir ?? slotDirectory(env);
-  makeSlotDirectory(slotDir);
-  return { label: oneLine(labelWithTicket(request.label, env)), env, write, pollMs, maxHoldMs, graceMs, tools, slotDir };
+  const tools = requiredTools(environment);
+  const slotsDirectory = request.dir ?? slotDirectory(environment);
+  makeSlotDirectory(slotsDirectory);
+  return { label: oneLine(labelWithTicket(request.label, environment)), env: environment, write, pollMs, maxHoldMs, graceMs, tools, slotDir: slotsDirectory };
 }
 
-function makeSlotDirectory(dir: string): void {
+function makeSlotDirectory(directory: string): void {
   try {
-    mkdirSync(dir, { recursive: true, mode: SLOT_DIR_MODE });
-  } catch (cause) {
-    throw new SuiteSlotRefusal(`suite-slots: the slot directory ${dir} cannot be made (${(cause as Error).message}), so this suite is NOT being run`);
+    mkdirSync(directory, { recursive: true, mode: SLOT_DIR_MODE });
+  } catch (error) {
+    throw new SuiteSlotRefusal(`suite-slots: the slot directory ${directory} cannot be made (${(error as Error).message}), so this suite is NOT being run`);
   }
 }
 
@@ -115,9 +113,6 @@ async function endHolder(holder: ChildProcess): Promise<void> {
   await exited;
 }
 
-/** A slot this process has: its number, the process that holds its lock, and how long it waited for it (null when a slot was free). */
-interface TakenSlot { index: number; waited: number | null; holder: ChildProcess }
-
 /** The slot `hold` gets for this process. It says what `runUnderSlot` says while it waits. */
 async function takeSlot(hold: Hold): Promise<TakenSlot> {
   const { slotDir, write } = hold;
@@ -129,11 +124,8 @@ async function takeSlot(hold: Hold): Promise<TakenSlot> {
   return { ...taken, waited };
 }
 
-/** A slot just taken, before its wait is counted. */
-type FreeSlot = Omit<TakenSlot, "waited">;
-
 /** One poll of a wait: `say` that all are held, pause, and try the slots of `hold` again. */
-async function takeFreeSlotAfter(say: () => void, hold: Hold): Promise<FreeSlot | null> {
+async function takeFreeSlotAfter(say: WaitSay, hold: Hold): Promise<FreeSlot | null> {
   say();
   await new Promise((done) => setTimeout(done, hold.pollMs));
   return takeFreeSlot(hold);
@@ -158,7 +150,7 @@ function startHolder(hold: Hold, index: number): Promise<ChildProcess | null> {
       settle(holder);
     });
     holder.on("error", (cause) => fail(new SuiteSlotRefusal(`suite-slots: could not start /bin/sh: ${cause.message}`)));
-    holder.on("close", (code, signal) => (code === CONFLICT_EXIT ? settle(null) : fail(notTaken(signal ?? code, lockFile))));
+    holder.on("close", (code, signal) => (code === CONFLICT_EXIT ? settle(null) : fail(notTaken(signal === null ? code : signal, lockFile))));
   });
 }
 
@@ -220,9 +212,9 @@ export async function main(argv: string[]): Promise<number> {
   return 0;
 }
 
-async function runLowOrRefuse(command: string, args: string[]): Promise<number> {
+async function runLowOrRefuse(command: string, arguments_: string[]): Promise<number> {
   try {
-    return await runLow({ command, args });
+    return await runLow({ command, args: arguments_ });
   } catch (error) {
     return refused(error);
   }
@@ -235,45 +227,53 @@ function refused(error: unknown): number {
   return 1;
 }
 
-/** What {@link runLow} runs; `env` and `platform` are for a test. */
-export interface LowRun { command: string; args: string[]; env?: Record<string, string | undefined>; platform?: NodeJS.Platform }
+/**
+ * Run `command` with its `args` at the suites' priority, in no slot, and resolve with its status. On a runner (`CI` in `environment`), off Linux (`platform`), or inside a slot, which
+ * already has that priority, it runs as it is.
+ * @param options the command, its arguments, the environment and the platform
+ * @param options.command the command to run
+ * @param options.args its arguments
+ * @param options.env the environment it runs in
+ * @param options.platform the platform the run is on
+ */
+export function runLow({ command, args, env: environment = process.env, platform = process.platform }: LowRun): Promise<number> {
+  const output = "inherit";
+  if (platform !== "linux" || environment.CI || isInsideSlot(environment)) return runAsIs({ command, args, env: environment, output });
+  const { nice, ionice } = requiredTools(environment);
+  return runAsIs({ command: nice, args: ["-n", String(NICE_LEVEL), ionice, "-c", String(IONICE_CLASS), command, ...args], env: environment, output });
+}
 
 /**
- * Run `command` with its `args` at the suites' priority, in no slot, and resolve with its status. On a runner (`CI` in `env`), off Linux (`platform`), or inside a slot, which
- * already has that priority, it runs as it is.
+ * Whether every slot of this host is held now, so that a test run started by a process with `environment` would wait.
+ * @param environment the environment of the process that would start the test run
  */
-export function runLow({ command, args, env = process.env, platform = process.platform }: LowRun): Promise<number> {
-  const output = "inherit";
-  if (env.CI || insideSlot(env) || platform !== "linux") return runAsIs({ command, args, env, output });
-  const { nice, ionice } = requiredTools(env);
-  return runAsIs({ command: nice, args: ["-n", String(NICE_LEVEL), ionice, "-c", String(IONICE_CLASS), command, ...args], env, output });
+export function allSlotsHeld(environment: Record<string, string | undefined> = process.env): boolean {
+  if (environment.CI || isInsideSlot(environment)) return false;
+  return lockedSlots(slotDirectory(environment), Array.from({ length: SLOT_COUNT }, (_, index) => index)) === SLOT_COUNT;
 }
 
-/** Whether every slot of this host is held now, so that a test run started by a process with `env` would wait. */
-export function allSlotsHeld(env: Record<string, string | undefined> = process.env): boolean {
-  if (env.CI || insideSlot(env)) return false;
-  return lockedSlots(slotDirectory(env), Array.from({ length: SLOT_COUNT }, (_, index) => index)) === SLOT_COUNT;
+/**
+ * The hours `report` was asked for by its arguments, or null for arguments it does not know.
+ * @param arguments_ the arguments after `report`
+ */
+function reportHours(arguments_: string[]): number | null {
+  if (arguments_.length === 0) return DEFAULT_REPORT_HOURS;
+  const [flag, value, ...more] = arguments_;
+  const isKnown = flag === "--hours" && more.length === 0;
+  return isKnown && Number(value) > 0 ? Number(value) : null;
 }
 
-/** The hours `report` was asked for by `args`, or null for arguments it does not know. */
-function reportHours(args: string[]): number | null {
-  if (args.length === 0) return DEFAULT_REPORT_HOURS;
-  const [flag, value, ...more] = args;
-  const known = flag === "--hours" && more.length === 0;
-  return known && Number(value) > 0 ? Number(value) : null;
-}
-
-/** What the last `hours` show of the slots in `dir`, from what each run recorded when it took one, and the test runs and typechecks that hold none now. */
-export function slotReport({ dir, hours }: { dir: string; hours: number }): string {
+/** What the last `hours` show of the slots in `directory`, from what each run recorded when it took one, and the test runs and typechecks that hold none now. */
+export function slotReport({ dir: directory, hours }: SlotReportOptions): string {
   const since = Date.now() - hours * MS_PER_HOUR;
   const outsideNow = runsOutsideSlot().map((run) => `outside a slot: pid ${run.pid}, nice ${run.nice}, \`${oneLine(run.command)}\``);
-  const recorded = [...runLines(recordsSince(dir, RUNS_LOG, since)), waitLine(recordsSince(dir, WAITS_LOG, since)), ...overrunLines(recordsSince(dir, OVERRUNS_LOG, since))];
-  return [`suite slots in ${dir}, the last ${hours} h`, ...recorded, ...outsideNow, ""].join("\n");
+  const recorded = [...runLines(recordsSince(directory, RUNS_LOG, since)), waitLine(recordsSince(directory, WAITS_LOG, since)), ...overrunLines(recordsSince(directory, OVERRUNS_LOG, since))];
+  return [`suite slots in ${directory}, the last ${hours} h`, ...recorded, ...outsideNow, ""].join("\n");
 }
 
 /** The lines about the `records` of `runs.log`. */
 function runLines(records: string[][]): string[] {
-  const counts = records.map(([, , , held, outside]) => ({ held: Number(held), all: Number(held) + Number(outside) }));
+  const counts = records.map((fields) => ({ held: Number(fields[3]), all: Number(fields[3]) + Number(fields[4]) }));
   return [
     `slotted runs: ${counts.length}`,
     `most slots held at one moment: ${Math.max(0, ...counts.map(({ held }) => held))}`,
@@ -283,20 +283,20 @@ function runLines(records: string[][]): string[] {
 
 /** The line about the `records` of `waits.log`. */
 function waitLine(records: string[][]): string {
-  const waits = records.map(([, , , waited]) => Number(waited));
+  const waits = records.map((fields) => Number(fields[3]));
   const longest = waits.length === 0 ? "" : `, the longest ${span(Math.max(...waits))}`;
   return `runs that waited: ${waits.length}${longest}`;
 }
 
 /** The lines about the `records` of `overruns.log`: how many runs were ended, and each. */
 function overrunLines(records: string[][]): string[] {
-  const each = records.map(([at, pid, , slot, label]) => `ended at the ceiling: ${at}, pid ${pid}, slot ${slot}, \`${label}\``);
+  const each = records.map((fields) => `ended at the ceiling: ${fields[0]}, pid ${fields[1]}, slot ${fields[3]}, \`${fields[4]}\``);
   return [`runs ended at the ceiling: ${records.length}`, ...each];
 }
 
-/** The tab-separated lines of the log `name` in `dir` whose time, the first field, is at or after `since`. */
-function recordsSince(dir: string, name: string, since: number): string[][] {
-  const lines = logText(join(dir, name)).split("\n").filter(Boolean);
+/** The tab-separated lines of the log `name` in `directory` whose time, the first field, is at or after `since`. */
+function recordsSince(directory: string, name: string, since: number): string[][] {
+  const lines = logText(join(directory, name)).split("\n").filter(Boolean);
   return lines.map((line) => line.split("\t")).filter(([at]) => Date.parse(at) >= since);
 }
 
@@ -310,4 +310,4 @@ function logText(path: string): string {
   }
 }
 
-if (startedAs(import.meta.url)) process.exit(await main(process.argv.slice(2)));
+if (isStartedAs(import.meta.url)) process.exit(await main(process.argv.slice(2)));

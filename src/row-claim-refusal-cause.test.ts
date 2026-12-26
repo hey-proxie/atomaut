@@ -2,14 +2,16 @@
 // no-token: gh -- the read is the fake code host's, failing as a `gh` child does; no GitHub call is made.
 import { after, afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fetchLabels, recordClaimRefusal } from "./row-claim.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
+import { temporaryDirectoryForFile } from "./lib/temporary-fixture.ts";
+import type { ThrowingCall } from "./lib/thrown-by.types.ts";
+import type { GhStandIn } from "./row-claim-refusal-cause.types.ts";
 
-const SCRATCH = mkdtempSync(join(tmpdir(), "row-claim-refusal-cause-"));
+const SCRATCH = temporaryDirectoryForFile("row-claim-refusal-cause-");
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 afterEach(() => forgetActivation());
 const NOW = Date.UTC(2026, 9, 12, 22, 0);
@@ -30,14 +32,14 @@ const ghThatRefuses = (stderr: string) => (): string => {
  * The message a refused read throws, which is the refusal the claim prints: the code host's read fails with what the child threw, and the claim words the refusal.
  * @param run the stand-in `gh`, which throws when it fails
  */
-function refusalOf(run: () => string): string {
+function refusalOf(run: GhStandIn): string {
   substituteCodeHost(hostRefusingReads(run));
   const error = errorOrNotThrown(() => fetchLabels(1246, { repo: REPO }));
   if (error === NOT_THROWN) assert.fail("a refused read must throw, not guess");
   return (error as Error).message;
 }
 
-function hostRefusingReads(run: () => string) {
+function hostRefusingReads(run: GhStandIn) {
   const host = createFakeCodeHost();
   host.rowsWorld.repo = REPO;
   host.rowsWorld.failures.set("readRestRow", thrownBy(run) as Error);
@@ -48,7 +50,7 @@ function hostRefusingReads(run: () => string) {
  * The error `gh` would have thrown: the failed child's, with its stderr.
  * @param run the call to make, which is expected to throw
  */
-function thrownBy(run: () => string): unknown {
+function thrownBy(run: GhStandIn): unknown {
   const error = errorOrNotThrown(run);
   if (error === NOT_THROWN) assert.fail("the stand-in for gh must fail");
   return error;
@@ -58,7 +60,7 @@ function thrownBy(run: () => string): unknown {
  * The error `run` throws, or `NOT_THROWN` when it returns.
  * @param run the call to make
  */
-function errorOrNotThrown(run: () => unknown): unknown {
+function errorOrNotThrown(run: ThrowingCall): unknown {
   try {
     run();
     return NOT_THROWN;
@@ -75,7 +77,7 @@ const ledgerFor = (name: string): string => join(SCRATCH, `${name}.ledger`);
 
 test("POSITIVE CONTROL: a refused read says what gh said, on the refusal's first line", () => {
   const refusal = refusalOf(ghThatRefuses(RATE));
-  const first = refusal.split("\n")[0];
+  const first = refusal.split("\n", 1)[0];
   assert.match(first, /rate limit/, refusal);
   assert.match(first, /gh said: GraphQL: API rate limit already exceeded/, refusal);
 });
@@ -91,7 +93,7 @@ test("POSITIVE CONTROL: the failure ledger line carries the cause", () => {
 
 test("NEGATIVE CONTROL: with gh silent, the refusal and the ledger line read as they did before", () => {
   const refusal = refusalOf(ghThatRefuses(""));
-  const first = refusal.split("\n")[0];
+  const first = refusal.split("\n", 1)[0];
   assert.ok(
     first.startsWith("row-claim: could not read issue #1246 from a11ign/agent-org -- refusing to guess whether it is claimed. Command failed: "),
     first,

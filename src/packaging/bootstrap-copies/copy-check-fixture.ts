@@ -3,13 +3,16 @@
  * read, and the walk that derives the copies from the tick's closure. The probe tables and the tests are in `bootstrap-copies-match-toolchain.test.ts`.
  */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { localImports } from "../../lib/local-import-closure.ts";
-import { importHistory, type HistoryCommit } from "../fixtures/git-history.ts";
+import { importHistory } from "../fixtures/git-history.ts";
+import type { EnvironmentRun, InstalledToolchain, Module, ModuleFunction, ParsedRange, ProcessSetup } from "./copy-check-fixture.types.ts";
+import type { HistoryCommit } from "../fixtures/git-history.types.ts";
+import assert from "node:assert/strict";
 
 export const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 export const LIB = join(ROOT, "src", "lib");
@@ -19,30 +22,34 @@ export const TICK_ENTRIES = ["src/work-gate.ts", "src/work-tick.ts", "src/wake.t
 const COPY_HEADER = /^(?:\/\/| \*) COPIED FROM `[^`]+` at /m;
 export const TOOLCHAIN = "@hey-proxie/toolchain";
 
-export type Module = Record<string, unknown>;
 export type Context = ReturnType<typeof makeContext>;
 
-/** The stems of the files in `closure` that sit directly in `lib` and carry a `COPIED FROM` header. */
-export function copiedStemsIn(closure: string[], lib: string): string[] {
+/**
+ * The stems of the files in `closure` that sit directly in `library` and carry a `COPIED FROM` header.
+ * @param closure the files the walk reached
+ * @param library the folder whose copies are wanted
+ * @returns the stems, sorted by code unit
+ */
+export function copiedStemsIn(closure: string[], library: string): string[] {
   return closure
-    .filter((file) => dirname(file) === lib && file.endsWith(".ts"))
+    .filter((file) => dirname(file) === library && file.endsWith(".ts"))
     .filter((file) => COPY_HEADER.test(readFileSync(file, "utf8").split("\n").slice(0, 8).join("\n")))
-    .map((file) => file.slice(lib.length + 1, -".ts".length))
-    .sort();
+    .map((file) => file.slice(library.length + 1, -".ts".length))
+    .toSorted(compareCodeUnits);
 }
 
 export const STEMS = copiedStemsIn(closureOf(TICK_ENTRIES), LIB);
 
 /** The nearest installed toolchain package, found the way node's own resolution walks up from `ROOT`. */
-function installedToolchain(): { version: string; dir: string } | null {
-  for (let dir = ROOT; ; dir = dirname(dir)) {
-    const found = toolchainAt(dir);
-    if (found !== null || dirname(dir) === dir) return found;
+function installedToolchain(): InstalledToolchain | null {
+  for (let directory = ROOT; ; directory = dirname(directory)) {
+    const found = toolchainAt(directory);
+    if (found !== null || dirname(directory) === directory) return found;
   }
 }
 
-function toolchainAt(dir: string): { version: string; dir: string } | null {
-  const manifest = join(dir, "node_modules", TOOLCHAIN, "package.json");
+function toolchainAt(directory: string): InstalledToolchain | null {
+  const manifest = join(directory, "node_modules", TOOLCHAIN, "package.json");
   if (!existsSync(manifest)) return null;
   return { version: JSON.parse(readFileSync(manifest, "utf8")).version, dir: dirname(manifest) };
 }
@@ -71,7 +78,7 @@ export function satisfies(version: string, range: string): boolean {
  * @param range the declared range
  * @returns the operator (empty for an exact version) and the bound's three numbers
  */
-function declaredRangeOf(range: string): { operator: string; want: number[] } {
+function declaredRangeOf(range: string): ParsedRange {
   const [, operator = "", bound] = /^([\^~]?)(\d+\.\d+\.\d+)$/.exec(range) ?? [];
   const want = bound === undefined ? undefined : parseVersion(bound);
   if (want === undefined) throw new Error(`the declared range ${JSON.stringify(range)} is not an exact version, ^x.y.z or ~x.y.z: teach \`satisfies\` that form`);
@@ -106,7 +113,7 @@ function satisfiesRange(have: number[], want: number[], operator: string): boole
 export const INSTALLED = installedToolchain();
 export const VERSION = INSTALLED?.version ?? "NOT INSTALLED";
 
-export const call = (module: Module, name: string, ...args: unknown[]) => (module[name] as (...a: unknown[]) => unknown)(...args);
+export const call = (module: Module, name: string, ...callArguments: unknown[]) => (module[name] as ModuleFunction)(...callArguments);
 
 /**
  * Runs `run` with `process.env` (and `process.argv` when given) replaced, and puts them back.
@@ -114,8 +121,8 @@ export const call = (module: Module, name: string, ...args: unknown[]) => (modul
  * @param setup.env the environment the run sees
  * @param run the code to run under it
  */
-export function inProcess<T>(setup: { env: Record<string, string> }, run: () => T): T {
-  const saved = replaceEnv(setup.env);
+export function inProcess<T>(setup: ProcessSetup, run: EnvironmentRun<T>): T {
+  const saved = replaceEnvironment(setup.env);
   try {
     return run();
   } finally {
@@ -123,43 +130,44 @@ export function inProcess<T>(setup: { env: Record<string, string> }, run: () => 
   }
 }
 
-function replaceEnv(env: Record<string, string>): NodeJS.ProcessEnv {
+function replaceEnvironment(environment: Record<string, string>): NodeJS.ProcessEnv {
   const saved = process.env;
-  process.env = { ...env };
+  process.env = { ...environment };
   return saved;
 }
 
 const tidy: string[] = [];
-test.after(() => { for (const dir of tidy) rmSync(dir, { recursive: true, force: true }); });
+test.after(() => { for (const directory of tidy) rmSync(directory, { recursive: true, force: true }); });
 
-let context: Context | undefined;
-export const fixtures = (): Context => (context ??= makeContext());
+/** The one fixture context of this process, made on first use. */
+const fixtureCache: Partial<Record<"context", Context>> = {};
+export const fixtures = (): Context => (fixtureCache.context ??= makeContext());
 
 /**
  * Everything the probes read, built once: the same files are handed to both sides, so a path in an answer is the same path.
  * The extensionless imports are found only through the extension candidates, tried as `.ts`, then `.mjs`, then `.js`.
  */
 function makeContext() {
-  const dir = scratch("fixture");
-  const { bin, cmd, cmdWithScript } = commandFixture(dir);
-  const imports = importsFixture(dir);
-  const worktrees = join(dir, "worktrees");
+  const directory = scratch("fixture");
+  const { bin, cmd, cmdWithScript } = commandFixture(directory);
+  const imports = importsFixture(directory);
+  const worktrees = join(directory, "worktrees");
   const kinds = { ...worktreeKinds(worktrees), ...strayKinds(worktrees) };
-  let repo: string | undefined;
-  return { dir, bin, cmd, cmdWithScript, imports, kinds, worktrees, get repo() { return (repo ??= repoFixture(dir)); } };
+  let repository: string | undefined;
+  return { dir: directory, bin, cmd, cmdWithScript, imports, kinds, worktrees, get repo() { return (repository ??= repositoryFixture(directory)); } };
 }
 
-function commandFixture(dir: string) {
-  const bin = join(dir, "bin");
+function commandFixture(directory: string) {
+  const bin = join(directory, "bin");
   for (const name of ["npm", "npx", "pnpm", "corepack", "npm-cli.js", "npx-cli.js"]) put(join(bin, name));
-  const cmd = join(dir, "cmd");
-  put(join(cmd, "pnpm.cmd"));
-  const cmdWithScript = join(dir, "cmd-script");
-  put(join(cmdWithScript, "pnpm.cmd"));
-  put(join(cmdWithScript, "node_modules", "pnpm", "bin", "pnpm.cjs"));
-  put(join(dir, "pnpm.cjs"));
-  mkdirSync(join(dir, "empty"));
-  return { bin, cmd, cmdWithScript };
+  const command = join(directory, "cmd");
+  put(join(command, "pnpm.cmd"));
+  const commandWithScript = join(directory, "cmd-script");
+  put(join(commandWithScript, "pnpm.cmd"));
+  put(join(commandWithScript, "node_modules", "pnpm", "bin", "pnpm.cjs"));
+  put(join(directory, "pnpm.cjs"));
+  mkdirSync(join(directory, "empty"));
+  return { bin, cmd: command, cmdWithScript: commandWithScript };
 }
 
 /** HEY-98's evidence as a file's lines: a block-comment opener inside a string, a relative import, then a real block comment. */
@@ -176,8 +184,8 @@ const IMPORTED_FILES = [
   "b.ts", "c.ts", "d.mjs", "e.js", "sub/index.ts", "only-mjs.mjs", "only-js.js", "ts-and-mjs.ts", "ts-and-mjs.mjs", "mjs-and-js.mjs", "mjs-and-js.js",
 ];
 
-function importsFixture(dir: string): string {
-  const imports = join(dir, "imports");
+function importsFixture(directory: string): string {
+  const imports = join(directory, "imports");
   put(join(imports, "a.ts"), IMPORTER_LINES.join("\n"));
   put(join(imports, "after-glob.ts"), AFTER_GLOB_LINES.join("\n"));
   for (const file of IMPORTED_FILES) put(join(imports, file), "export const value = 1;\n");
@@ -185,15 +193,14 @@ function importsFixture(dir: string): string {
 }
 
 function worktreeKinds(worktrees: string): Record<string, string> {
-  const kinds: Record<string, string> = {};
-  kinds.allOwn = linkedCheckout(worktrees, "all-own");
-  kinds.stale = linkedCheckout(worktrees, "stale");
-  mkdirSync(join(kinds.stale, "node_modules", "@a11ign", "copy"));
-  kinds.foreign = ownCheckout(worktrees, "foreign");
+  const allOwn = linkedCheckout(worktrees, "all-own");
+  const stale = linkedCheckout(worktrees, "stale");
+  mkdirSync(join(stale, "node_modules", "@a11ign", "copy"));
+  const foreign = ownCheckout(worktrees, "foreign");
   mkdirSync(join(worktrees, "other", "packages", "y"), { recursive: true });
-  linkScope(kinds.foreign, "x", join(kinds.foreign, "packages", "x"));
-  linkScope(kinds.foreign, "y", join(worktrees, "other", "packages", "y"));
-  return kinds;
+  linkScope(foreign, "x", join(foreign, "packages", "x"));
+  linkScope(foreign, "y", join(worktrees, "other", "packages", "y"));
+  return { allOwn, stale, foreign };
 }
 
 function linkedCheckout(worktrees: string, name: string): string {
@@ -222,12 +229,12 @@ function linkScope(worktree: string, name: string, target: string): void {
   symlinkSync(target, join(worktree, "node_modules", "@a11ign", name));
 }
 
-function repoFixture(dir: string): string {
-  const repo = join(dir, "repo");
-  mkdirSync(repo);
-  importHistory(repo, FIXTURE_HISTORY);
-  writeFileSync(join(repo, ".git", "HEAD"), "ref: refs/heads/feature\n");
-  return repo;
+function repositoryFixture(directory: string): string {
+  const repository = join(directory, "repo");
+  mkdirSync(repository);
+  importHistory(repository, FIXTURE_HISTORY);
+  writeFileSync(join(repository, ".git", "HEAD"), "ref: refs/heads/feature\n");
+  return repository;
 }
 
 const BASE_FILES = { "packages/judge/src/a.ts": "a\n", "packages/cli/src/b.ts": "b\n", "scripts/move-me.mjs": "move\n", "docs/guide.md": "guide\n" };
@@ -241,9 +248,10 @@ const FIXTURE_HISTORY: readonly HistoryCommit[] = [
 ];
 
 export function scratch(label: string): string {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), `bootstrap-copies-${label}-`)));
-  tidy.push(dir);
-  return dir;
+  const parent = tmpdir();
+  const directory = realpathSync(mkdtempSync(join(parent, `bootstrap-copies-${label}-`)));
+  tidy.push(directory);
+  return directory;
 }
 
 export function put(path: string, text = ""): void {
@@ -256,7 +264,7 @@ export function closureOf(entries: string[]): string[] {
   const seen = new Set<string>();
   const queue = [...entries];
   while (queue.length > 0) visitImports(queue.pop() as string, seen, queue);
-  return [...seen].sort();
+  return [...seen].toSorted(compareCodeUnits);
 }
 
 function visitImports(file: string, seen: Set<string>, queue: string[]): void {

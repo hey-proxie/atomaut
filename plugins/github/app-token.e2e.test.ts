@@ -7,9 +7,10 @@ import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseLine } from "../../src/gh-ledger/parse-ledger.ts";
-import { tmpDir, tmpDirForFile } from "../../src/lib/tmp-fixture.ts";
+import { temporaryDirectory, temporaryDirectoryForFile } from "../../src/lib/temporary-fixture.ts";
 import { REFRESH_MARGIN_SECONDS } from "./app-token.ts";
 import { textFor, HOUR } from "./app-token.test.support.ts";
+import type { GhHostRoot } from "./app-token.types.ts";
 import { oncePerInput } from "../../src/lib/once-per-input.test.support.ts";
 
 /**
@@ -17,7 +18,7 @@ import { oncePerInput } from "../../src/lib/once-per-input.test.support.ts";
  * @param identity the app each role declares, keyed by role
  */
 const wrapperFor = (identity: Record<string, unknown>) => {
-  const rendered = join(tmpDirForFile("app-token-4900-wrapper-"), "gh");
+  const rendered = join(temporaryDirectoryForFile("app-token-4900-wrapper-"), "gh");
   writeFileSync(rendered, textFor(identity), { mode: 0o755 });
   return rendered;
 };
@@ -47,14 +48,14 @@ function seededHost(...seeds: [string, string][]) {
  * @param wrapper the wrapper script the host runs, by default the rendered one
  */
 function host(wrapper = WRAPPER) {
-  const root = tmpDir("app-token-4900-host-");
-  for (const [dir, login] of [["workers", "a11ign-ai-workers"], ["leads", "a11ign-ai-leads"]]) {
-    mkdirSync(join(root, dir, "gh"), { recursive: true });
-    writeFileSync(join(root, dir, "gh", "hosts.yml"), `github.com:\n    user: ${login}\n    oauth_token: not-a-token\n`);
+  const root = temporaryDirectory("app-token-4900-host-");
+  for (const [directory, login] of [["workers", "a11ign-ai-workers"], ["leads", "a11ign-ai-leads"]]) {
+    mkdirSync(join(root, directory, "gh"), { recursive: true });
+    writeFileSync(join(root, directory, "gh", "hosts.yml"), `github.com:\n    user: ${login}\n    oauth_token: not-a-token\n`);
   }
   writeFileSync(join(root, "leads", "workspaces.txt"), "# w6 ceo\nw6\n");
   const stub = join(root, "gh-real");
-  writeFileSync(stub, ["#!/bin/sh", `echo "token=\${GH_TOKEN:-none} args=$*"`, `[ -n "$STUB_STDIN" ] && printf 'stdin=%s\\n' "$(cat)"`, `exit \${STUB_STATUS:-0}`, ""].join("\n"), { mode: 0o755 });
+  writeFileSync(stub, ["#!/bin/sh", `echo "token=\${GH_TOKEN:-none} args=$*"`, String.raw`[ -n "$STUB_STDIN" ] && printf 'stdin=%s\n' "$(cat)"`, `exit \${STUB_STATUS:-0}`, ""].join("\n"), { mode: 0o755 });
   const minter = join(root, "mint.sh");
   const count = join(root, "mint-count");
   writeFileSync(minter, [
@@ -65,13 +66,13 @@ function host(wrapper = WRAPPER) {
     `printf %s "$MINT_TOKEN"`, ""].join("\n"));
   const tokens = join(root, "tokens");
   const ledger = join(root, "workers", "gh", "gh-calls.tsv");
-  const run = (extra: Record<string, string>, ...args: string[]) => {
-    const env = {
+  const run = (extra: Record<string, string>, ...commandArguments: string[]) => {
+    const environment = {
       PATH: process.env.PATH ?? "", A11Y_GH_REAL: stub, A11Y_WORKERS_DIR: join(root, "workers"), A11Y_LEADS_DIR: join(root, "leads"),
       A11Y_GH_LEDGER_NOW: LEDGER_NOW, A11Y_GH_READ_CACHE: "off", A11Y_APP_ROLES: "scheduler workers managers", A11Y_APP_TOKEN_DIR: tokens,
       A11Y_APP_NODE: "sh", A11Y_APP_TOKEN_SCRIPT: minter, MINT_TOKEN: "ghs_minted", ...extra,
     };
-    const spawned = spawnSync("sh", [wrapper, ...args], { encoding: "utf8", env, input: "" });
+    const spawned = spawnSync("sh", [wrapper, ...commandArguments], { encoding: "utf8", env: environment, input: "" });
     return { status: spawned.status, stdout: spawned.stdout, stderr: spawned.stderr };
   };
   const handed = () => readFileSync(join(root, "handed"), "utf8").trim();
@@ -86,20 +87,20 @@ function host(wrapper = WRAPPER) {
 
 const tokenOf = (stdout: string) => /^token=(\S+)/.exec(stdout)?.[1];
 
-const WORKERS_CFG = (h: { root: string }) => join(h.root, "workers", "gh");
+const WORKERS_CFG = (h: GhHostRoot) => join(h.root, "workers", "gh");
 
-const LEADS_CFG = (h: { root: string }) => join(h.root, "leads", "gh");
+const LEADS_CFG = (h: GhHostRoot) => join(h.root, "leads", "gh");
 
 /**
  * A third config directory standing for the reviewer's own (`/home/agent/reviewer/gh`): its account is `a11ign-bot`, its ledger is its own.
  * @param ghHost the test host
  * @param ghHost.root the directory that holds the reviewer's directory
  */
-function reviewerConfig(ghHost: { root: string }) {
-  const dir = join(ghHost.root, "reviewer", "gh");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "hosts.yml"), "github.com:\n    user: a11ign-bot\n    oauth_token: not-a-token\n");
-  return dir;
+function reviewerConfig(ghHost: GhHostRoot) {
+  const directory = join(ghHost.root, "reviewer", "gh");
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(join(directory, "hosts.yml"), "github.com:\n    user: a11ign-bot\n    oauth_token: not-a-token\n");
+  return directory;
 }
 
 /**
@@ -183,13 +184,13 @@ test("#4900: FALLBACK: a mint that fails sends the call through as the account, 
   const first = ghHost.run({ ...fail, STUB_STATUS: "0" }, "pr", "list");
   assert.deepEqual([first.status, tokenOf(first.stdout)], [0, "none"], "the call went through, as today's account");
   assert.equal(first.stderr, "", "the minter's complaint is not the caller's stderr");
-  const incidents = ghHost.lines().map((line) => parseLine(line)).filter((e) => e?.resource === "incident");
+  const incidents = ghHost.lines().map((line) => parseLine(line)).filter((entry) => entry?.resource === "incident");
   assert.equal(incidents.length, 1, "one incident");
   assert.deepEqual([incidents[0]?.status, incidents[0]?.command], [1, "app-token workers"]);
   assert.match(incidents[0]?.caller ?? "", /cannot be read/, "the stage and reason are on the line");
   assert.ok(!existsSync(join(ghHost.tokens, "workers.token")), "no token file came of it");
-  const calls = ghHost.lines().map((line) => parseLine(line)).filter((e) => e !== null && e.resource !== "incident");
-  assert.deepEqual(calls.map((e) => e?.account), ["a11ign-ai-workers"], "the call that fell back is charged to the account it spent, not to an app that never answered");
+  const calls = ghHost.lines().map((line) => parseLine(line)).filter((entry) => entry !== null && entry.resource !== "incident");
+  assert.deepEqual(calls.map((entry) => entry?.account), ["a11ign-ai-workers"], "the call that fell back is charged to the account it spent, not to an app that never answered");
 
   ghHost.run(fail, "pr", "list");
   assert.deepEqual([ghHost.mints(), ghHost.lines().filter((line) => line.includes("\tincident\t")).length], [1, 1], "inside the window: no second mint, no second incident");
@@ -204,15 +205,15 @@ test("#1347 (switch on by #1399): a reviewer whose App token cannot be minted is
   const ghHost = host(wrapperFor({ ...THREE_APPS, reviewer: reviewerApp }));
   const roles = "scheduler workers managers reviewer";
   const cause = "app token: key: /keys/reviewer.pem cannot be read";
-  const reviewerDir = reviewerConfig(ghHost);
-  const asReviewer = { ATOMAUT_GH_ROLE: "reviewer", GH_CONFIG_DIR: reviewerDir, A11Y_APP_ROLES: roles, MINT_FAIL: cause, TMPDIR: ghHost.root, ATOMAUT_REVIEWER_REFUSAL: "1" };
+  const reviewerDirectory = reviewerConfig(ghHost);
+  const asReviewer = { ATOMAUT_GH_ROLE: "reviewer", GH_CONFIG_DIR: reviewerDirectory, A11Y_APP_ROLES: roles, MINT_FAIL: cause, TMPDIR: ghHost.root, ATOMAUT_REVIEWER_REFUSAL: "1" };
   const refused = ghHost.run(asReviewer, "pr", "review", "42", "--approve");
   assert.deepEqual([refused.status, refused.stdout], [1, ""], "REFUSED: non-zero, and the stub that would have sent the call never ran");
   assert.match(refused.stderr, /^gh: refused: the reviewer call is NOT sent as the account\. app-token reviewer failed for App id-reviewer: app token: key: \/keys\/reviewer\.pem cannot be read \(exit 1\)\n$/,
     "the stderr line names the role, the App and the mint failure");
   assert.equal(ghHost.mints(), 1, "the minter was asked once");
-  const reviewerLedger = readFileSync(join(reviewerDir, "gh-calls.tsv"), "utf8").split("\n").filter(Boolean).map((line) => parseLine(line));
-  assert.ok(reviewerLedger.some((e) => e?.resource === "incident" && /cannot be read \(exit 1\)$/.test(e.caller ?? "")), "the incident is on the reviewer's ledger as well as on stderr");
+  const reviewerLedger = readFileSync(join(reviewerDirectory, "gh-calls.tsv"), "utf8").split("\n").filter(Boolean).map((line) => parseLine(line));
+  assert.ok(reviewerLedger.some((entry) => entry?.resource === "incident" && /cannot be read \(exit 1\)$/.test(entry.caller ?? "")), "the incident is on the reviewer's ledger as well as on stderr");
 
   const again = ghHost.run(asReviewer, "pr", "review", "42", "--approve");
   assert.deepEqual([again.status, again.stdout], [1, ""], "inside the 60-second window the reviewer is still refused, with no second mint");
@@ -251,6 +252,6 @@ test("#4900: the REAL minter, run by the wrapper from a directory in no project:
   const call = ghHost.run({ A11Y_APP_NODE: process.execPath, A11Y_APP_TOKEN_SCRIPT: fileURLToPath(new URL("./app-token.ts", import.meta.url)),
     HERDR_WORKSPACE_ID: "w3", TMPDIR: ghHost.root }, "pr", "list");
   assert.deepEqual([call.status, tokenOf(call.stdout)], [0, "none"]);
-  const incident = ghHost.lines().map((line) => parseLine(line)).find((e) => e?.resource === "incident");
+  const incident = ghHost.lines().map((line) => parseLine(line)).find((entry) => entry?.resource === "incident");
   assert.match(incident?.caller ?? "", /app token: key: \/nonexistent-4900\/workers\.pem cannot be read/, "the minter ran, read the app the wrapper handed it and named the stage");
 });

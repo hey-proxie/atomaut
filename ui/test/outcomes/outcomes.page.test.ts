@@ -1,23 +1,24 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Browser, BrowserContext } from "playwright-core";
+import type { BrowserContext } from "playwright-core";
 import { outcomesAnswer } from "../../../src/ticket-mode/outcomes/route.ts";
 import { captureName } from "../../../src/ticket-mode/ui-server/capture.ts";
 import { boardSizedStand } from "../fixtures.ts";
 import { serveInstance } from "../instance-routes.ts";
 import { overflowProblem, SCREENS } from "../screenshots.ts";
-import { launchBrowser, startSite, UI_ROOT, type Site } from "../site.ts";
-import { DAY, NOW, outcomesFiles, type OutcomesFiles } from "./outcomes-stand.ts";
+import { launchBrowser, startSite, UI_ROOT } from "../site.ts";
+import { DAY, NOW, outcomesFiles } from "./outcomes-stand.ts";
+import type { OutcomesFiles } from "./outcomes-stand.types.ts";
+import type { SharedSite } from "../site.types.ts";
 
-let site: Site;
-let browser: Browser;
+const shared = {} as SharedSite;
 beforeAll(async () => {
-  site = await startSite();
-  browser = await launchBrowser();
+  shared.site = await startSite();
+  shared.browser = await launchBrowser();
 });
 afterAll(async () => {
-  await browser?.close();
-  await site?.stop();
+  await shared.browser?.close();
+  await shared.site?.stop();
 });
 
 const CAPTURES = join(UI_ROOT, "captures", "outcomes");
@@ -26,7 +27,7 @@ const WEEK = `/outcomes?from=${NOW - 7 * DAY}&to=${NOW}`;
 async function assertDrawsFigureRunsThenCapture(context: BrowserContext, screen: (typeof SCREENS)[number]): Promise<void> {
   await serveOutcomes(context, outcomesFiles());
   const page = await context.newPage();
-  await page.goto(`${site.origin}${WEEK}`);
+  await page.goto(`${shared.site.origin}${WEEK}`);
   await page.getByRole("heading", { name: "By model and effort" }).waitFor();
   expect(await page.locator(".page-count").first().textContent()).toBe("3 runs");
   await page.getByRole("button", { name: /^opus\/high, Cost:/ }).click();
@@ -53,11 +54,7 @@ async function serveOutcomes(context: BrowserContext, files: OutcomesFiles): Pro
 
 describe("the Outcomes page at 1440px and at 390px", () => {
   it.each(SCREENS)("draws the week's tables and the runs behind a figure, with no horizontal overflow, at $width px", async (screen) => {
-    const context = await browser.newContext({ viewport: screen, deviceScaleFactor: 1 });
-    try {
-      await assertDrawsFigureRunsThenCapture(context, screen);
-    } finally {
-      await context.close();
-    }
+    await using context = await shared.browser.newContext({ viewport: screen, deviceScaleFactor: 1 });
+    await assertDrawsFigureRunsThenCapture(context, screen);
   });
 });

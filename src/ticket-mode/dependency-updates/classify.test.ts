@@ -3,6 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { classifyDependencyPull, majorKey, redGroupKey } from "./classify.ts";
+import type { SkipReason } from "./classify.types.ts";
 
 const classify = (title: string, headRefName = "dependabot/npm_and_yarn/x") => classifyDependencyPull({ title, headRefName });
 
@@ -16,7 +17,7 @@ test("A11-255: an ungrouped bump whose semver major differs is a major, with the
 function assertNotAMajor(title: string): void {
   const update = classify(title);
   assert.equal(update.kind, "skip", title);
-  assert.match((update as { reason: string }).reason, /not a major/, title);
+  assert.match((update as SkipReason).reason, /not a major/, title);
 }
 
 test("A11-255: a minor, a patch and a 0.x minor are not majors: Dependabot's semver rule, which the standard configuration groups", () => {
@@ -24,11 +25,11 @@ test("A11-255: a minor, a patch and a 0.x minor are not majors: Dependabot's sem
 });
 
 test("A11-255: a non-semver Actions sha move, a title that does not parse and an odd package name are skipped with the reason, never guessed at", () => {
-  assert.match((classify("deps: bump actions/checkout from 3d5c1a2b to 8a1f0b3c") as { reason: string }).reason, /not both semver/);
-  assert.match((classify("deps: bump actions/checkout from 1234567 to 7654321") as { reason: string }).reason, /not both semver/, "an all-digit sha is not a four-digit major");
-  assert.match((classify("Update the lockfile") as { reason: string }).reason, /not "bump <package> from <a> to <b>"/);
-  assert.match((classify("deps: bump `rm -rf` from 1.0.0 to 2.0.0") as { reason: string }).reason, /not "bump|package name/);
-  assert.match((classify("deps: bump a;b from 1.0.0 to 2.0.0") as { reason: string }).reason, /package name/);
+  assert.match((classify("deps: bump actions/checkout from 3d5c1a2b to 8a1f0b3c") as SkipReason).reason, /not both semver/);
+  assert.match((classify("deps: bump actions/checkout from 1234567 to 7654321") as SkipReason).reason, /not both semver/, "an all-digit sha is not a four-digit major");
+  assert.match((classify("Update the lockfile") as SkipReason).reason, /not "bump <package> from <a> to <b>"/);
+  assert.match((classify("deps: bump `rm -rf` from 1.0.0 to 2.0.0") as SkipReason).reason, /not "bump|package name/);
+  assert.match((classify("deps: bump a;b from 1.0.0 to 2.0.0") as SkipReason).reason, /package name/);
 });
 
 test("A11-255: a group is named by its title or its branch, and a group is never a major however its title reads", () => {

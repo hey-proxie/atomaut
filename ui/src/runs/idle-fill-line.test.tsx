@@ -1,3 +1,4 @@
+import type { IdleFillStand } from "./idle-fill-line.types.ts";
 import { render, waitFor } from "@testing-library/react";
 import { standFetch } from "../../test/fixtures.ts";
 import { PERSONAL, queueingConfig } from "../../test/fixtures.ts";
@@ -12,7 +13,7 @@ beforeEach(() => {
 
 const run = completed({ key: "A11-70", title: "A merged run", startedAgo: 40 * 60_000 });
 
-const standOf = (idleFill?: { on: boolean; count: number; cap: number }) =>
+const standOf = (idleFill?: IdleFillStand) =>
   ({ connections: [PERSONAL], instances: { personal: { config: queueingConfig(), queue: { ...queueWith([run]), ...(idleFill === undefined ? {} : { idleFill }) } as never } } });
 
 /**

@@ -1,11 +1,12 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure string building from values handed in; nothing here spawns a process, reads a file or reaches the tracker except through the port it is given.
-import type { ItemEvent, ItemRef, ItemRelations, PortEventKind, TicketItem, TicketPort } from "../ticket-port/port.ts";
 import type { LoggedDecision } from "../decisions/decision-provider.ts";
 import { BriefTooLargeError } from "./brief-too-large-error.ts";
+import type { Brief, BriefEvent, BriefInput, BriefQuestion, Fit, PrefixFits, Trimmable } from "./brief.types.ts";
 import { refName } from "./item-ref-name.ts";
+import type { ItemEvent, ItemRef, ItemRelations, TicketItem, TicketPort } from "../ticket-port/port.types.ts";
+export { BriefTooLargeError } from "./brief-too-large-error.ts";
 
-export { BriefTooLargeError };
 
 /** The line that ends the prefix. A run's cache reads everything above it; everything below it is this run's. */
 export const DYNAMIC_BOUNDARY = "=== END OF SHARED BRIEF: EVERYTHING BELOW IS THIS RUN'S OWN ===";
@@ -33,35 +34,13 @@ export class BriefUnreadableItemError extends Error {
   }
 }
 
-/** The question a run is asked: its text, the answer it gets if it cannot decide, and the answers it may give. */
-export type BriefQuestion = Readonly<{ text: string; default: string; allowed: readonly string[] }>;
-/** The event that woke the run. */
-export type BriefEvent = Readonly<{ kind: PortEventKind; at: string; actor: string | null }>;
-
-export type BriefInput = Readonly<{
-  sharedInstructions: string;
-  roleExcerpt: string;
-  item: ItemRef;
-  event: BriefEvent;
-  question: BriefQuestion;
-  /** The decision log's entries as `decisionsIn` returns them, oldest first. The newest {@link RECENT_DECISIONS} are kept. */
-  recentDecisions: readonly LoggedDecision[];
-  memoryExcerpt: string;
-}>;
-
-export type Brief = Readonly<{ prefix: string; dynamic: string; boundary: string }>;
-
 const bytes = (text: string): number => Buffer.byteLength(text, "utf8");
-
-/** The parts of the dynamic section that are trimmed, as they are rendered. Everything else is fixed by the item and the question. */
-type Trimmable = { memory: string; decisions: readonly LoggedDecision[]; body: string };
-
-type Fit = { input: BriefInput; item: TicketItem; bodyCut: boolean };
 
 const instant = (ms: number): string => (Number.isFinite(ms) ? new Date(ms).toISOString() : "unknown");
 
-const refList = (refs: readonly ItemRef[]): string => (refs.length === 0 ? "none" : refs.map(refName).sort().join(", "));
-const textList = (items: readonly string[]): string => (items.length === 0 ? "none" : [...items].sort().join(", "));
+const compareCodeUnits = (a: string, b: string): number => Number(a > b) - Number(a < b);
+const refList = (refs: readonly ItemRef[]): string => (refs.length === 0 ? "none" : refs.map(refName).toSorted(compareCodeUnits).join(", "));
+const textList = (items: readonly string[]): string => (items.length === 0 ? "none" : items.toSorted(compareCodeUnits).join(", "));
 
 /**
  * Builds the brief for one run. `port` is asked ONE thing, `readItem(input.item)`; `null` throws {@link BriefUnreadableItemError}, because an item that cannot be read is never decided on a guess.
@@ -121,12 +100,12 @@ function bodyFittedToFloor(fit: Fit, full: Trimmable): string {
   return render(floorFit, { ...bodyless, body }, trimmedAll);
 }
 
-function longestFittingPrefix(text: string, fits: (prefix: string) => boolean): string {
+function longestFittingPrefix(text: string, isFitting: PrefixFits): string {
   let lo = 0;
   let hi = bytes(text);
   while (lo < hi) {
     const mid = Math.ceil((lo + hi) / 2);
-    if (fits(truncateBytes(text, mid))) lo = mid;
+    if (isFitting(truncateBytes(text, mid))) lo = mid;
     else hi = mid - 1;
   }
   return truncateBytes(text, lo);
@@ -203,8 +182,8 @@ function decisionLine(decision: LoggedDecision): string {
   return `- ${fields.join(" ")}`;
 }
 
-function eventLine(e: ItemEvent): string {
-  return `- ${e.at} ${e.kind} by ${e.actor ?? "unknown"}${e.detail === undefined ? "" : `: ${e.detail}`}`;
+function eventLine(event: ItemEvent): string {
+  return `- ${event.at} ${event.kind} by ${event.actor ?? "unknown"}${event.detail === undefined ? "" : `: ${event.detail}`}`;
 }
 
 /**
@@ -213,9 +192,9 @@ function eventLine(e: ItemEvent): string {
  * @param limit the most bytes the prefix may take
  */
 export function truncateBytes(text: string, limit: number): string {
-  const buf = Buffer.from(text, "utf8");
-  if (buf.length <= limit) return text;
+  const buffer = Buffer.from(text, "utf8");
+  if (buffer.length <= limit) return text;
   let end = Math.max(0, limit);
-  while (end > 0 && (buf[end] & 0xc0) === 0x80) end -= 1;
-  return buf.subarray(0, end).toString("utf8");
+  while (end > 0 && (buffer[end] & 0xc0) === 0x80) end -= 1;
+  return buffer.subarray(0, end).toString("utf8");
 }

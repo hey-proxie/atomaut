@@ -5,7 +5,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { SPAN_CHECKS } from "../../ticket-mode/span-record/checks.ts";
 import { emptySpanRecord, observe, type Holding, type SpanRecord } from "../../ticket-mode/span-record/record.ts";
-import type { Check } from "./rows/check-row.ts";
+import type { Check } from "./rows/check-row.types.ts";
+import type { HoldingsAt } from "./doctor-spans.types.ts";
 import { readSpans, spanRows } from "./doctor-spans.ts";
 
 const MIN = 60_000;
@@ -15,7 +16,7 @@ const A262: Holding = { id: "A11-262", label: "A11-262 (a person decides), holdi
 const [CHECK] = SPAN_CHECKS;
 
 /** A record whose board read every 2 minutes from `from` to `to`, with what `holdingAt` says holds at each reading. */
-function watched(from: number, to: number, holdingAt: (time: number) => Holding[] = () => []): SpanRecord {
+function watched(from: number, to: number, holdingAt: HoldingsAt = () => []): SpanRecord {
   let record = emptySpanRecord(from);
   for (let time = from; time <= to; time += 2 * MIN) record = observe(record, { at: time, holding: holdingAt(time), keepFromMs: 0 });
   return record;
@@ -85,7 +86,7 @@ test("HEY-48: no file yet, and a file that cannot be read, name no check row and
 test("HEY-48: the verdict is read from the state folder the host file names, with no board key and no port", () => {
   const reads: string[] = [];
   const record = watched(NOW - 8 * DAY, NOW);
-  const env = { ATOMAUT_HOST: "/no/such/host.json" };
-  assert.deepEqual(readSpans(env, (file) => { reads.push(file); return JSON.stringify(record); }).map(({ read }) => read.kind), ["none", "none"], "no host file, no state folder to read");
+  const environment = { ATOMAUT_HOST: "/no/such/host.json" };
+  assert.deepEqual(readSpans(environment, (file) => { reads.push(file); return JSON.stringify(record); }).map(({ read }) => read.kind), ["none", "none"], "no host file, no state folder to read");
   assert.deepEqual(reads, []);
 });

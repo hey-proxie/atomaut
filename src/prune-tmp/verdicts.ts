@@ -1,14 +1,13 @@
 /**
  * The classifier: one path in, one verdict and one reason out, from the authorities each one read. Every branch that cannot answer refuses.
  */
-import { agedFamilyOf, familyOf, relativeUnder, type Family } from "./family-names.ts";
-import { newestMtimeMs, statusOf, type PathStatus } from "./entry-age-and-owner.ts";
+import { agedFamilyOf, familyOf, relativeUnder } from "./family-names.ts";
+import { newestMtimeMs, statusOf } from "./entry-age-and-owner.ts";
 import { ACTIVITY_WINDOW_MS, FIXTURE_WINDOW_MS, MS_PER_HOUR } from "./run-options.ts";
+import type { Family, Authorities, Verdict } from "./index.types.ts";
+import type { ColdnessTiming, OwnerRequest } from "./verdicts.types.ts";
 
-/** `agedOwner`: the user whose entries the aged family may sweep (A11-348); without it a name from no family is unrecognised. `owner`: whose a path is. */
-export type Authorities = { openPrs: Set<number> | "unknown", held: Set<string> | "unknown", selfSessions: Set<string>, now: number, windowMs?: number, fixtureWindowMs?: number, mtime?: (path: string) => number | "unknown", agedOwner?: number, owner?: (path: string) => PathStatus };
 
-export type Verdict = { path: string, family: Family["family"], verdict: "remove" | "refuse", reason: string };
 
 /**
  * @param path the path refused
@@ -31,19 +30,19 @@ export const refuse = (path: string, family: Family["family"], reason: string): 
  *
  * It answers for ANY path handed to it: one in neither family is a refusal naming the path as unrecognised, never a silent skip and never a removal.
  * @param absolutePath the path to classify
- * @param tmpRoot the temp root the path is read under
+ * @param temporaryRoot the temp root the path is read under
  * @param authorities what each authority read
  * @returns Verdict
  */
-export function classifyEntry(absolutePath: string, tmpRoot: string, authorities: Authorities): Verdict {
-  const relative = relativeUnder(absolutePath, tmpRoot);
+export function classifyEntry(absolutePath: string, temporaryRoot: string, authorities: Authorities): Verdict {
+  const relative = relativeUnder(absolutePath, temporaryRoot);
   if (relative === null) {
-    return refuse(absolutePath, "unknown", `outside ${tmpRoot} -- this tool removes nothing it did not walk`);
+    return refuse(absolutePath, "unknown", `outside ${temporaryRoot} -- this tool removes nothing it did not walk`);
   }
   const family = familyWithAged(relative, authorities);
   if (family.family === "unknown") return unrecognisedVerdict(absolutePath);
   return sessionVerdict(absolutePath, family, authorities) ?? reviewVerdict(absolutePath, family, authorities)
-    ?? ownerVerdict({ path: absolutePath, tmpRoot, family, authorities }) ?? activityVerdict(absolutePath, family, authorities);
+    ?? ownerVerdict({ path: absolutePath, temporaryRoot, family, authorities }) ?? activityVerdict(absolutePath, family, authorities);
 }
 
 /**
@@ -94,7 +93,7 @@ function activityVerdict(path: string, family: Family, { now, windowMs = ACTIVIT
  * @param timing.window the window the path is young within, in milliseconds
  * @returns Verdict
  */
-function coldnessVerdict(path: string, family: Family, timing: { ageMs: number; window: number; }): Verdict {
+function coldnessVerdict(path: string, family: Family, timing: ColdnessTiming): Verdict {
   const { ageMs, window } = timing;
   if (ageMs < window) return refuse(path, family.family, youngReason(family, ageMs, window));
   return { path, family: family.family, verdict: "remove", reason: `${settledBecause(family)}, and nothing has written here for ${hoursText(ageMs)}h` };
@@ -144,17 +143,17 @@ function settledBecause(family: Family): string {
  * The aged family's refusals for an entry that is not the sweeping user's, or sits on another filesystem than the root (a mount point: removing "its" files would delete the mounted filesystem's), or `null` when neither, or the path is not an aged one. An entry that cannot be read is refused, not assumed ours.
  * @param request the entry, the temp root, the family and what each authority read
  * @param request.path the entry
- * @param request.tmpRoot the temp root whose filesystem the entry must be on
+ * @param request.temporaryRoot the temp root whose filesystem the entry must be on
  * @param request.family the family the path is named as
  * @param request.authorities what each authority read: `agedOwner` is the user whose entries the aged family may sweep, and `owner` reads whose a path is and on which device
  * @returns Verdict | null
  */
-function ownerVerdict(request: { path: string; tmpRoot: string; family: Family; authorities: Authorities; }): Verdict | null {
-  const { path, tmpRoot, family, authorities } = request;
+function ownerVerdict(request: OwnerRequest): Verdict | null {
+  const { path, temporaryRoot, family, authorities } = request;
   if (family.family !== "aged") return null;
   const { agedOwner, owner = statusOf } = authorities;
   const here = owner(path);
-  const root = owner(tmpRoot);
+  const root = owner(temporaryRoot);
   if (here === "unknown" || root === "unknown") return refuse(path, family.family, "its owner and filesystem could not be read, so it is not known to be the agent user's");
   if (here.uid !== agedOwner) return refuse(path, family.family, `owned by uid ${here.uid}, not the agent user's ${agedOwner}: not this host's work to remove`);
   return here.dev === root.dev ? null : refuse(path, family.family, "a mount point: it is on another filesystem than the tmp root, and removing it would empty that filesystem");

@@ -8,16 +8,17 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { herdrName } from "./pool.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { workingNote } from "../board-view/pull-status-and-notes.ts";
 import { clockOf } from "../board-view/update-banner.ts";
 import { deadlineOf } from "../board-view/wait-deadline.ts";
 import { fleetJobStatusVia, fleetLeasesVia } from "../wait-on/wait-read.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import type { PoolDeps } from "./pool-seams.ts";
+import type { PoolDependencies } from "./pool-seams.types.ts";
+import type { UntilDone, UntilStep } from "./fleet-exec-seam.e2e.types.ts";
 
 const NAME = herdrName("NBF-1");
 const PANE = "w1:p1";
@@ -34,20 +35,20 @@ const job = (state: string, over: Record<string, unknown> = {}): string => JSON.
  * @param waitSeams the reads of the fleet the pool is given
  * @returns the pool, its prompts and the clock a test moves
  */
-async function waitingRun(waitingOn: unknown, waitSeams: PoolDeps["waitSeams"]) {
+async function waitingRun(waitingOn: unknown, waitSeams: PoolDependencies["waitSeams"]) {
   let clock = T0;
   const made = poolFixture({ now: () => clock });
   const pool = made.restart({ codeHost: createFakeCodeHost(), waitSeams });
   await pool.tick();
   made.status.set(NAME, "working");
   await pool.tick();
-  const file = join(ticketDir(made.settings, "NBF-1"), "outcome.json");
+  const file = join(ticketDirectory(made.settings, "NBF-1"), "outcome.json");
   writeFileSync(file, JSON.stringify({ kind: "working", reason: "waiting for the capture", waitingOn }));
   utimesSync(file, new Date(clock), new Date(clock));
   made.status.set(NAME, "idle");
   await pool.tick();
   await flush();
-  const prompts = () => made.herdr.calls.filter((args) => args.includes("prompt") && args.includes(PANE)).map((args) => String(args.at(-1)));
+  const prompts = () => made.herdr.calls.filter((commandArguments) => commandArguments.includes("prompt") && commandArguments.includes(PANE)).map((commandArguments) => String(commandArguments.at(-1)));
   const pass = async () => { clock += MIN; await pool.tick(); await flush(); };
   const note = () => workingNote(made.entry("NBF-1"));
   const due = () => `, until ${clockOf(deadlineOf(made.entry("NBF-1").working!))}`;
@@ -55,13 +56,13 @@ async function waitingRun(waitingOn: unknown, waitSeams: PoolDeps["waitSeams"]) 
 }
 
 test("A11-245: the real exec seam: a stub `fleet` on the PATH answers `job status fj-1 --json`, and one that outlives its timeout is unreadable without holding a tick", async () => {
-  const bin = tmpDir("fleet-stub-");
+  const bin = temporaryDirectory("fleet-stub-");
   const script = join(bin, "fleet");
   writeFileSync(script, `#!/bin/sh\n[ "$1 $2 $3 $4" = "job status fj-1 --json" ] || { echo "unexpected: $*" >&2; exit 2; }\n[ -f "${bin}/slow" ] && exec sleep 5\ncat "${bin}/status.json"\n`);
   chmodSync(script, 0o755);
   writeFileSync(join(bin, "status.json"), job("done", { results: "/srv/fleet/jobs/fj-1" }));
-  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}` };
-  const via = fleetJobStatusVia({ env, timeoutMs: 300 });
+  const environment = { ...process.env, PATH: `${bin}:${process.env.PATH}` };
+  const via = fleetJobStatusVia({ env: environment, timeoutMs: 300 });
   const woken = await waitingRun([{ fleetJob: "fj-1" }], { fleetJobStatus: via });
   await until(() => woken.prompts().length > 0, () => woken.pass());
   assert.equal(woken.prompts().length, 1);
@@ -77,7 +78,7 @@ test("A11-245: the real exec seam: a stub `fleet` on the PATH answers `job statu
 });
 
 test("HEY-248: the real exec seam: a stub `fleet` runs `lease list --json` through the command prefix, and a failing one is unreadable", async () => {
-  const bin = tmpDir("fleet-lease-stub-");
+  const bin = temporaryDirectory("fleet-lease-stub-");
   const script = join(bin, "fleet");
   writeFileSync(script, `#!/bin/sh\n[ "$1 $2 $3 $4" = "--prefix lease list --json" ] || { echo "unexpected: $*" >&2; exit 2; }\n[ -f "${bin}/broken" ] && { echo "control plane unreachable" >&2; exit 1; }\ncat "${bin}/leases.json"\n`);
   chmodSync(script, 0o755);
@@ -88,13 +89,16 @@ test("HEY-248: the real exec seam: a stub `fleet` runs `lease list --json` throu
   await assert.rejects(read(), /fleet lease list failed: control plane unreachable/);
   rmSync(join(bin, "broken"));
   const run = await waitingRun([{ fleetLease: "A11-794" }], { fleetLeases: () => read() });
-  for (let attempt = 0; attempt < 60 && !/boxes held/.test(run.note()?.text ?? ""); attempt += 1) await new Promise((resolve) => setTimeout(resolve, 50)).then(() => run.pass());
+  for (let attempt = 0; attempt < 60 && !/boxes held/.test(run.note()?.text ?? ""); attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await run.pass();
+  }
   assert.equal(run.note()?.text, `Waiting on the fleet lease of A11-794 (2 boxes held by A11-794)${run.due()}`, "a banner before the JSON is tolerated");
 });
 
-/** Calls `step` until `done` holds, waiting for real processes between: at most three seconds. */
-async function until(done: () => boolean, step: () => Promise<void>): Promise<void> {
-  for (let attempt = 0; attempt < 60 && !done(); attempt += 1) {
+/** Calls `step` until `isDone` holds, waiting for real processes between: at most three seconds. */
+async function until(isDone: UntilDone, step: UntilStep): Promise<void> {
+  for (let attempt = 0; attempt < 60 && !isDone(); attempt += 1) {
     await new Promise((resolve) => setTimeout(resolve, 50));
     await step();
   }

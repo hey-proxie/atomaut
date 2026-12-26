@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { after, afterEach, describe, test } from "node:test";
 
 import { createFakeProvider } from "../providers/fake-provider.ts";
+import type { FakeTelegram, FakeTelegramOptions, TelegramCall } from "./reply-cli-provider.types.ts";
 import { forgetActivation } from "../../plugins/fakes/messaging-world.test.support.ts";
 import { EXIT } from "./reply-cli.ts";
 import { CHAT_ID, STAMP, TOKEN, project, run, scratch } from "./reply-cli-fixture.ts";
@@ -12,15 +13,16 @@ import { CHAT_ID, STAMP, TOKEN, project, run, scratch } from "./reply-cli-fixtur
 after(() => rmSync(scratch, { recursive: true, force: true }));
 afterEach(() => forgetActivation());
 
+function fakeTelegram({ ok = true }: FakeTelegramOptions = {}): FakeTelegram {
+  const calls: TelegramCall[] = [];
+  const fetchImpl: typeof fetch = (async (url, init) => {
+    calls.push({ url: String(url), body: JSON.parse(String(init?.body)) });
+    return Response.json(ok ? { ok: true, result: { message_id: 555 } } : { ok: false, error_code: 400, description: "bad request" }, { status: ok ? 200 : 400 });
+  });
+  return { fetch: fetchImpl, calls };
+}
+
 describe("the real Telegram provider, built from the configured secret files, with a fake `fetch`", () => {
-  function fakeTelegram({ ok = true }: { ok?: boolean; } = {}): { fetch: typeof fetch; calls: { url: string; body: any; }[]; } {
-    const calls: { url: string; body: any; }[] = [];
-    const fetchImpl: typeof fetch = (async (url, init) => {
-      calls.push({ url: String(url), body: JSON.parse(String(init?.body)) });
-      return Response.json(ok ? { ok: true, result: { message_id: 555 } } : { ok: false, error_code: 400, description: "bad request" }, { status: ok ? 200 : 400 });
-    });
-    return { fetch: fetchImpl, calls };
-  }
 
   test("one sendMessage to the chairman's chat as a reply, carrying the token; exit 0 and the ledger holds Telegram's message id", async () => {
     const telegram = fakeTelegram();
@@ -53,10 +55,11 @@ describe("the real Telegram provider, built from the configured secret files, wi
     assert.equal(existsSync(ledgerPath), false);
   });
 });
+const spokenProvider = (capabilities: Record<string, unknown> = {}) => createFakeProvider({ capabilities: { spoken: true, ...capabilities } });
+
 describe("HEY-68: `chairman:reply` over a spoken provider", () => {
   const TEXT = "{{ready.count}} rows are ready, see https://example.test/board.";
-  const spokenProvider = (capabilities: Record<string, unknown> = {}) => createFakeProvider({ capabilities: { spoken: true, ...capabilities } });
-
+  
   test("is sent the spoken text, and a written provider today's", async () => {
     const spoken = await run([TEXT], { provider: spokenProvider() });
     assert.equal(spoken.code, EXIT.ok, spoken.err);

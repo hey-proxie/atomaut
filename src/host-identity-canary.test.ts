@@ -5,14 +5,18 @@
  */
 import "./packaging/host-units-project.ts";
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PROJECT_ROOT } from "./packaging/host-units-project.ts";
-import { tmpDir } from "./lib/tmp-fixture.ts";
-import { parseHostConfig } from "./host/host-config.ts";
-import { HostConfigRefusal } from "./host/host-config.ts";
-import { countsAsProof, identityProofFile, identityProofs, recordIdentityProof, widenIdentity, type IdentityProofReading } from "./host-units/gh-wrapper-and-notes.ts";
+import { temporaryDirectory } from "./lib/temporary-fixture.ts";
+import { parseHostConfig, HostConfigRefusal } from "./host/host-config.ts";
+import { identityProofFile, identityProofs, recordIdentityProof, widenIdentity, isProof } from "./host-units/gh-wrapper-and-notes.ts";
+import type { IdentityProofReading } from "./host-units/gh-wrapper-and-notes.ts";
+import type { MalformedRefusalInput } from "./host-identity-canary.types.ts";
+import assert from "node:assert/strict";
+
+/** The repository's own host declaration, read as JSON when a test asks for it. */
+const readHostFile = () => JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/host.json"), "utf8"));
 
 const CANARY = "a11ign/agent-org";
 const REVIEWER_BOT = "a11ign-ai-reviewer[bot]";
@@ -24,7 +28,7 @@ const AT = "2026-10-12T09:00:00Z";
  * @param root the scratch directory the host's bin directory is placed in
  */
 const hostWithReviewerApp = (root: string) => parseHostConfig(JSON.stringify({
-  ...JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/host.json"), "utf8")),
+  ...readHostFile(),
   binDir: join(root, "bin"),
   github: { identity: { reviewer: { mode: "github-apps", appId: "id-reviewer", keyPath: "/scratch/reviewer.pem", slug: "a11ign-ai-reviewer" } } },
 }), "scratch host.json");
@@ -47,7 +51,7 @@ const recorded = (root: string, readings: IdentityProofReading[] = []) => {
 };
 
 test("#1247 NEGATIVE: a new github-apps identity with no proof reading stays on the canary repository and widening names the missing proof", () => {
-  const root = tmpDir("identity-canary-1247-none-");
+  const root = temporaryDirectory("identity-canary-1247-none-");
   const { host, file } = recorded(root);
   assert.equal(existsSync(file), false, "nothing has been recorded, so the file does not exist");
   const decision = widenIdentity("reviewer", { host, canary: CANARY, file });
@@ -58,7 +62,7 @@ test("#1247 NEGATIVE: a new github-apps identity with no proof reading stays on 
 });
 
 test("#1247 NEGATIVE: a reading that ends at REVIEW_REQUIRED after the approval does not count, and says it did not move the PR", () => {
-  const root = tmpDir("identity-canary-1247-review-");
+  const root = temporaryDirectory("identity-canary-1247-review-");
   const { host, file } = recorded(root, [reading({ reviewDecisionAfter: "REVIEW_REQUIRED" })]);
   const decision = widenIdentity("reviewer", { host, canary: CANARY, file });
   assert.ok(!decision.widen, "REVIEW_REQUIRED after the approval is not an effect");
@@ -67,23 +71,23 @@ test("#1247 NEGATIVE: a reading that ends at REVIEW_REQUIRED after the approval 
 
 test("#1247 NEGATIVE: a reading that is not this role's approval on the canary does not count", () => {
   const identity = { appId: "id-reviewer", keyPath: "/scratch/reviewer.pem", slug: "a11ign-ai-reviewer" };
-  assert.equal(countsAsProof(reading({ reviewDecisionBefore: "APPROVED" }), { canary: CANARY, identity }), false);
-  assert.equal(countsAsProof(reading({ who: "a11ign-chairman" }), { canary: CANARY, identity }), false);
-  assert.equal(countsAsProof(reading({ who: "a11ign-ai-leads[bot]" }), { canary: CANARY, identity }), false);
-  assert.equal(countsAsProof(reading({ repository: "a11ign/other" }), { canary: CANARY, identity }), false);
-  assert.equal(countsAsProof(reading({ pr: 0 }), { canary: CANARY, identity }), false);
+  assert.equal(isProof(reading({ reviewDecisionBefore: "APPROVED" }), { canary: CANARY, identity }), false);
+  assert.equal(isProof(reading({ who: "a11ign-chairman" }), { canary: CANARY, identity }), false);
+  assert.equal(isProof(reading({ who: "a11ign-ai-leads[bot]" }), { canary: CANARY, identity }), false);
+  assert.equal(isProof(reading({ repository: "a11ign/other" }), { canary: CANARY, identity }), false);
+  assert.equal(isProof(reading({ pr: 0 }), { canary: CANARY, identity }), false);
 });
 
 test("#1247 POSITIVE: with a reading that counts for that role, the identity widens", () => {
-  const root = tmpDir("identity-canary-1247-proof-");
+  const root = temporaryDirectory("identity-canary-1247-proof-");
   const { host, file } = recorded(root, [reading()]);
   assert.deepEqual(widenIdentity("reviewer", { host, canary: CANARY, file }), { widen: true });
 });
 
 test("#1247 POSITIVE: the reading counts for the role it was written for, and no other role widens on it", () => {
-  const root = tmpDir("identity-canary-1247-other-");
+  const root = temporaryDirectory("identity-canary-1247-other-");
   const host = parseHostConfig(JSON.stringify({
-    ...JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/host.json"), "utf8")),
+    ...readHostFile(),
     binDir: join(root, "bin"),
     github: { identity: {
       reviewer: { mode: "github-apps", appId: "id-reviewer", keyPath: "/scratch/reviewer.pem", slug: "a11ign-ai-reviewer" },
@@ -99,14 +103,14 @@ test("#1247 POSITIVE: the reading counts for the role it was written for, and no
 });
 
 test("#1247 POSITIVE: a user-accounts role is not a new identity and widens with no proof", () => {
-  const root = tmpDir("identity-canary-1247-user-");
-  const host = parseHostConfig(JSON.stringify({ ...JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/host.json"), "utf8")),
+  const root = temporaryDirectory("identity-canary-1247-user-");
+  const host = parseHostConfig(JSON.stringify({ ...readHostFile(),
     binDir: join(root, "bin") }), "scratch host.json");
   assert.deepEqual(widenIdentity("reviewer", { host, canary: CANARY, file: join(root, "none.json") }), { widen: true });
 });
 
 test("#1247 RECORD: a reading is written once; the same reading again is refused and the file keeps one entry", () => {
-  const root = tmpDir("identity-canary-1247-once-");
+  const root = temporaryDirectory("identity-canary-1247-once-");
   const { file } = recorded(root, [reading()]);
   assert.throws(() => recordIdentityProof("reviewer", reading(), { file }), /already on record, and a proof is written once/);
   assert.equal(identityProofs(file)["reviewer"]?.length, 1);
@@ -118,7 +122,7 @@ test("#1247 RECORD: a reading is written once; the same reading again is refused
  * @param prefix the prefix of the scratch directory's name
  */
 function recordedProof(prefix: string) {
-  const root = tmpDir(prefix);
+  const root = temporaryDirectory(prefix);
   const host = hostWithReviewerApp(root);
   const file = identityProofFile({ host, home: root, env: {} });
   recordIdentityProof("reviewer", reading(), { file });
@@ -139,7 +143,7 @@ test("#1247 RECORD: a proof file whose role value or reading entry is malformed 
   for (const garbled of ['{"reviewer":{}}', '{"reviewer":"APPROVED"}', '{"reviewer":[null]}', partial, "[]", "null"]) assertMalformedRefused(garbled, { host, file });
 });
 
-function assertMalformedRefused(garbled: string, { host, file }: { host: ReturnType<typeof parseHostConfig>; file: string }) {
+function assertMalformedRefused(garbled: string, { host, file }: MalformedRefusalInput) {
   writeFileSync(file, garbled);
   assert.throws(() => widenIdentity("reviewer", { host, canary: CANARY, file }), HostConfigRefusal, `widening refuses ${garbled}`);
   assert.throws(() => recordIdentityProof("reviewer", reading(), { file }), HostConfigRefusal, `the writer refuses ${garbled}`);

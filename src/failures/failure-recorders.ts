@@ -4,11 +4,14 @@
  */
 import { homedir } from "node:os";
 
-import { CHAIRMAN_LABEL_NOT_CHAIRMAN_KIND, EMERGENCY_PRIORITY_NOT_HONOURED_KIND, EMERGENCY_PRIORITY_USED_KIND, FAILURE_LEDGER_FILE, mainRedEpisodesPath, readMainRedReadings, recordFailures, type TrunkReading } from "./failure-ledger.ts";
+import { CHAIRMAN_LABEL_NOT_CHAIRMAN_KIND, EMERGENCY_PRIORITY_NOT_HONOURED_KIND, EMERGENCY_PRIORITY_USED_KIND, FAILURE_LEDGER_FILE, mainRedEpisodesPath, readMainRedReadings, recordFailures } from "./failure-ledger.ts";
+import type { ChairmanLabelsOptions, EmergencyPriorityOptions, EmergencyPriorityResult, HonouredEmergencyEntry, IgnoredChairmanEntry, IgnoredEmergencyEntry, MessagingAuditOptions, RecordedEntry, TickFailuresOptions } from "./failure-recorders.types.ts";
 import { recordHandReroutes } from "./hand-fix-ledger.ts";
 import { auditMessaging } from "../messaging/ledger/audit.ts";
 import { defaultLedgerPath } from "../messaging/ledger/state.ts";
 import { unresolvedOwnerEvents } from "../pulls/pr-ownership.ts";
+
+export { EMERGENCY_PRIORITY_NOT_HONOURED_KIND, EMERGENCY_PRIORITY_USED_KIND } from "./failure-ledger.ts";
 
 /** Where the messaging audit's cursor (how many ledger lines it has read) lives, beside `failure-ledger`: each tick is a fresh process. */
 export const MESSAGING_AUDIT_CURSOR_FILE = "messaging-audit-cursor";
@@ -27,7 +30,7 @@ const sayOnStderr = (line: string) => process.stderr.write(`${line}\n`);
  * @param options.now the time of this tick
  * @returns the entries as given, each with whether its line is in the ledger
  */
-export function recordIgnoredChairmanLabels<T extends { number: number; actor: string | null }>({ ignored, repo, stateDir, now }: { ignored: T[]; repo: string; stateDir: string; now: number }): (T & { recorded: boolean })[] {
+export function recordIgnoredChairmanLabels<T extends IgnoredChairmanEntry>({ ignored, repo, stateDir, now }: ChairmanLabelsOptions<T>): RecordedEntry<T>[] {
   const logPath = `${stateDir}/${FAILURE_LEDGER_FILE}`;
   return ignored.map((entry) => {
     const ref = `${repo}#${entry.number}:${entry.actor ?? "unknown"}`;
@@ -40,10 +43,14 @@ export function recordIgnoredChairmanLabels<T extends { number: number; actor: s
  * #5032: WHAT THE GATE RECORDS OF `priority:emergency`, under the two keys `failure-ledger.ts` names. A label with no setter or no open org-blocking incident behind it is one
  * `emergency-priority-not-honoured` line per row, actor and reason however many ticks see it. A label the gate HONOURED is one `emergency-priority-used` line per row and incident,
  * which is what the daily retro counts and what `fresh` reads, so the chairman is told once per use. Never throws: a line that could not be written comes back `recorded: false`.
+ * @param options the entries and where their lines go
+ * @param options.ignored the labels the gate did not honour, each with its actor and reason
+ * @param options.honoured the labels the gate honoured, each with its incident
+ * @param options.repo the repository the rows are in
+ * @param options.stateDir the directory that holds the failure ledger
+ * @param options.now the time of this tick
  */
-export { EMERGENCY_PRIORITY_NOT_HONOURED_KIND, EMERGENCY_PRIORITY_USED_KIND };
-
-export function recordEmergencyPriority<Ignored extends { number: number; actor: string | null; why: string }, H extends { number: number; incident: string }>({ ignored, honoured, repo, stateDir, now }: { ignored: Ignored[]; honoured: H[]; repo: string; stateDir: string; now: number }): { ignored: (Ignored & { recorded: boolean })[]; honoured: (H & { fresh: boolean; recorded: boolean })[] } {
+export function recordEmergencyPriority<Ignored extends IgnoredEmergencyEntry, Honoured extends HonouredEmergencyEntry>({ ignored, honoured, repo, stateDir, now }: EmergencyPriorityOptions<Ignored, Honoured>): EmergencyPriorityResult<Ignored, Honoured> {
   const logPath = `${stateDir}/${FAILURE_LEDGER_FILE}`;
   const write = (classKey: string, ref: string) => recordFailures({ logPath, events: [{ classKey, ref }], now });
   return {
@@ -74,7 +81,7 @@ export function recordEmergencyPriority<Ignored extends { number: number; actor:
  * @param options.home the home directory whose messaging ledger the audit reads
  * @param options.say receives the audit's count line and refusals
  */
-export function recordTickFailures({ trunkRed, keyedTrunkReds, prs, stateDir, now, ownerOf, homeRepo, home = homedir(), say = sayOnStderr }: { trunkRed: TrunkReading; keyedTrunkReds: { repo: string | undefined; red: TrunkReading; }[]; prs: any[]; stateDir: string; now: number; ownerOf: Parameters<typeof unresolvedOwnerEvents>[1]; homeRepo: string; home?: string; say?: (line: string) => void; }): void {
+export function recordTickFailures({ trunkRed, keyedTrunkReds, prs, stateDir, now, ownerOf, homeRepo, home = homedir(), say = sayOnStderr }: TickFailuresOptions): void {
   const logPath = `${stateDir}/${FAILURE_LEDGER_FILE}`;
   const trunk = readMainRedReadings({ episodesPath: mainRedEpisodesPath(logPath), readings: [{ repo: homeRepo, red: trunkRed }, ...keyedTrunkReds] });
   const written = recordFailures({ logPath, events: [...trunk.events, ...unresolvedOwnerEvents(prs, ownerOf, { homeRepo: homeRepo })], now });
@@ -83,10 +90,10 @@ export function recordTickFailures({ trunkRed, keyedTrunkReds, prs, stateDir, no
   runMessagingAudit({ home, logPath, stateDir, now, say });
 }
 
-function runMessagingAudit({ home, logPath, stateDir, now, say }: { home: string; logPath: string; stateDir: string; now: number; say: (line: string) => void }): void {
+function runMessagingAudit({ home, logPath, stateDir, now, say }: MessagingAuditOptions): void {
   try {
     auditMessaging({ ledgerPath: defaultLedgerPath(home), failureLogPath: logPath, cursorPath: `${stateDir}/${MESSAGING_AUDIT_CURSOR_FILE}`, now, report: say, print: say });
-  } catch (cause) {
-    say(`messaging audit: recorder failed: ${String((cause as Error)?.message ?? cause).split("\n")[0]}`);
+  } catch (error) {
+    say(`messaging audit: recorder failed: ${String((error as Error)?.message ?? error).split("\n", 1)[0]}`);
   }
 }

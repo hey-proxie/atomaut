@@ -3,14 +3,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import yaml from "yaml";
+import type { JobsWithSteps, Step, Workflow } from "./workflow-stalled-fetch.types.ts";
 
 const WORKFLOWS = new URL("../../.github/workflows/", import.meta.url);
 /** The longest a download may stand still: checkout tries three times, and the shortest job that checks out has 5 minutes. */
 const LONGEST_STALL_SECONDS = 60;
 const SETTINGS = ["GIT_HTTP_LOW_SPEED_LIMIT", "GIT_HTTP_LOW_SPEED_TIME"] as const;
-
-type Settings = Readonly<{ env?: Record<string, unknown> }>;
-type Workflow = Settings & Readonly<{ jobs: Record<string, Settings & Readonly<{ steps?: readonly Settings[] }>> }>;
 
 /** Each workflow that downloads with git, by its file name. */
 const downloading = readdirSync(WORKFLOWS)
@@ -37,8 +35,6 @@ test("no job or step sets another limit", () => {
   }
 });
 
-type Step = Readonly<{ id?: string; uses?: string; if?: string; with?: unknown; "timeout-minutes"?: number; "continue-on-error"?: boolean }>;
-
 const isCheckout = ({ uses }: Step): boolean => uses?.startsWith("actions/checkout@") ?? false;
 
 /** Asserts that the job `name` checks out with its first `steps` that do so, and has nothing between the two tries. */
@@ -55,7 +51,7 @@ function triesAgain(first: Step, second: Step | undefined): boolean {
 }
 
 test("every checkout of `ci`, whose jobs hold a merge, ends after a minute and is tried once more", () => {
-  const { jobs } = yaml.parse(readFileSync(new URL("ci.yml", WORKFLOWS), "utf8")) as { jobs: Record<string, { steps?: readonly Step[] }> };
+  const { jobs } = yaml.parse(readFileSync(new URL("ci.yml", WORKFLOWS), "utf8")) as JobsWithSteps;
   const checkingOut = Object.entries(jobs).filter(([, { steps = [] }]) => steps.some(isCheckout));
   assert.ok(checkingOut.length >= 7, "this must not pass by finding no job");
   for (const [name, { steps = [] }] of checkingOut) assertTriesAgain(name, steps);

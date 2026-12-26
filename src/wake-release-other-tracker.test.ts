@@ -12,9 +12,7 @@ import { test } from "node:test";
 import { performRelease } from "./wake/ci-class-and-spares.ts";
 import { REPO } from "./project/project-identity.ts";
 import { withoutKeys } from "./lib/without-keys.ts";
-
-type Request = Parameters<typeof performRelease>[0];
-type Deps = Parameters<typeof performRelease>[1];
+import type { CloneReading, CloneRefusal, ExecCall, GitCall, KeptWorktree, ReleaseDependencies, ReleaseHostOptions, ReleaseRequest } from "./wake-release-other-tracker.types.ts";
 
 const NOW = Date.parse("2026-10-11T10:00:00Z");
 const PRIMARY = "/home/agent/repos/a11y-witness";
@@ -22,9 +20,9 @@ const CLONE = "/home/agent/repos/agent-org";
 const OTHER_REPO = "a11ign/agent-org";
 const HOLDER = "worker-agent-org-476";
 
-const KEYED: Request = { row: 476, tracker: "agent-org", session: HOLDER, why: "stalled", branch: "agent/x-agent-org-476", worktree: "/home/agent/repos/wt-agent-org-476",
+const KEYED: ReleaseRequest = { row: 476, tracker: "agent-org", session: HOLDER, why: "stalled", branch: "agent/x-agent-org-476", worktree: "/home/agent/repos/wt-agent-org-476",
   idleMinutes: 250, nudgedAt: NOW - 130 * 60_000 };
-const HOME: Request = { row: 476, session: "worker-476", why: "stalled", branch: "agent/x-476", worktree: "/home/agent/repos/wt-476", idleMinutes: 250, nudgedAt: NOW - 130 * 60_000 };
+const HOME: ReleaseRequest = { row: 476, session: "worker-476", why: "stalled", branch: "agent/x-476", worktree: "/home/agent/repos/wt-476", idleMinutes: 250, nudgedAt: NOW - 130 * 60_000 };
 
 /**
  * A release host. `labels` answers `gh issue view` by the repository it was asked in (`null` is a read that fails), `onOrigin` names the checkout in which the
@@ -34,38 +32,37 @@ const HOME: Request = { row: 476, session: "worker-476", why: "stalled", branch:
  * @param given.onOrigin the checkouts whose `origin` holds the holder's branch
  * @param given.clone what the host gives as the tracker's clone, or the refusal that says why there is none
  */
-function host({ labels = {}, onOrigin = [CLONE], clone = { clone: CLONE } as { clone: string } | { refusal: string } }:
-  { labels?: Record<string, string[] | null>; onOrigin?: string[]; clone?: { clone: string } | { refusal: string } } = {}) {
+function host({ labels = {}, onOrigin = [CLONE], clone = { clone: CLONE } as CloneReading | CloneRefusal }: ReleaseHostOptions = {}) {
   const gh: string[][] = [];
-  const execs: { cmd: string; args: string[]; cwd: string }[] = [];
-  const git: { dir: string; args: string[] }[] = [];
+  const execs: ExecCall[] = [];
+  const git: GitCall[] = [];
   const closed: string[][] = [];
   const kept: [number, unknown][] = [];
   const cycles: unknown[] = [];
-  const deps: Deps = {
-    run: (args) => {
-      if (args.includes("list")) return JSON.stringify({ result: { workspaces: [{ label: HOLDER, workspace_id: "w1", agent_status: "idle" }, { label: "worker-476", workspace_id: "w2", agent_status: "idle" }] } });
-      if (args.includes("close")) closed.push(args);
+  const dependencies: ReleaseDependencies = {
+    run: (arguments_) => {
+      if (arguments_.includes("list")) return JSON.stringify({ result: { workspaces: [{ label: HOLDER, workspace_id: "w1", agent_status: "idle" }, { label: "worker-476", workspace_id: "w2", agent_status: "idle" }] } });
+      if (arguments_.includes("close")) closed.push(arguments_);
       return "";
     },
-    exec: (cmd, args, opts) => {
-      execs.push({ cmd, args, cwd: opts.cwd });
-      return cmd === "node" && args[1] === "decline" ? { status: 0, output: "DECLINED -- unclaimed again and restored to `ready`\n" } : { status: 0, output: "" };
+    exec: (command, arguments_, options) => {
+      execs.push({ cmd: command, args: arguments_, cwd: options.cwd });
+      return ({ status: 0, output: command === "node" && arguments_[1] === "decline" ? "DECLINED -- unclaimed again and restored to `ready`\n" : "" });
     },
     io: {
-      git: (dir, args) => {
-        git.push({ dir, args });
-        if (args[0] === "rev-parse") return { status: onOrigin.includes(dir) ? 0 : 1, out: "" };
-        return { status: 0, out: args[0] === "rev-list" ? "0\n" : "" };
+      git: (directory, arguments_) => {
+        git.push({ dir: directory, args: arguments_ });
+        if (arguments_[0] === "rev-parse") return { status: onOrigin.includes(directory) ? 0 : 1, out: "" };
+        return { status: 0, out: arguments_[0] === "rev-list" ? "0\n" : "" };
       },
       exists: () => true, mtime: () => null },
     now: NOW, agents: [{ label: HOLDER, status: "idle" }, { label: "worker-476", status: "idle" }], isSpare: () => true,
     host: { worktreesDir: "/home/agent/repos", primary: PRIMARY, exists: () => true }, env: {}, warn: () => {},
-    gh: (args) => {
-      gh.push(args);
-      if (args[1] !== "view") return "";
-      const repo = args[args.indexOf("--repo") + 1];
-      const named = labels[repo] === undefined ? ["in-progress", `session:${HOLDER}`, "session:worker-476"] : labels[repo];
+    gh: (arguments_) => {
+      gh.push(arguments_);
+      if (arguments_[1] !== "view") return "";
+      const repository = arguments_[arguments_.indexOf("--repo") + 1];
+      const named = labels[repository] === undefined ? ["in-progress", `session:${HOLDER}`, "session:worker-476"] : labels[repository];
       if (named === null) throw new Error("gh: refused");
       return JSON.stringify({ labels: named.map((name) => ({ name })) });
     },
@@ -73,10 +70,10 @@ function host({ labels = {}, onOrigin = [CLONE], clone = { clone: CLONE } as { c
     remember: (row, k) => { kept.push([row, k]); },
     trackerRepo: (key) => (key === "agent-org" ? OTHER_REPO : null), cloneOf: () => clone,
   };
-  const decline = () => execs.find((e) => e.cmd === "node" && e.args[1] === "decline");
+  const decline = () => execs.find((entry) => entry.cmd === "node" && entry.args[1] === "decline");
   const reads = () => gh.filter((a) => a[1] === "view").map((a) => a[a.indexOf("--repo") + 1]);
   const comments = () => gh.filter((a) => a[1] === "comment");
-  return { deps, gh, execs, git, closed, kept, cycles, decline, reads, comments };
+  return { deps: dependencies, gh, execs, git, closed, kept, cycles, decline, reads, comments };
 }
 
 test("a release of a second tracker's row reads THAT tracker's labels and declines with `--tracker=<key>`, from the tracker's clone (twin: the home row, without the flag)", () => {
@@ -89,8 +86,8 @@ test("a release of a second tracker's row reads THAT tracker's labels and declin
   assert.deepEqual(decline.args.slice(1), ["decline", "476", `--session=${HOLDER}`, "--tracker=agent-org", "--keep-worktree", "--predecessor-gone"],
     "with the tracker's key; the branch is on origin IN THE CLONE, so the tree is kept (a read in the primary would have said nothing to keep)");
   assert.match(decline.cwd, /\/role-worker-agent-org-476$/, "from the holder's launch worktree");
-  assert.ok(fakeHost.execs.some((e) => e.cmd === "git" && e.cwd === CLONE && e.args[0] === "fetch"), "which is made from the tracker's clone, as the spawn's is");
-  assert.equal(fakeHost.execs.some((e) => e.cmd === "git" && e.cwd === PRIMARY), false, "and the primary's checkout was not touched");
+  assert.ok(fakeHost.execs.some((entry) => entry.cmd === "git" && entry.cwd === CLONE && entry.args[0] === "fetch"), "which is made from the tracker's clone, as the spawn's is");
+  assert.equal(fakeHost.execs.some((entry) => entry.cmd === "git" && entry.cwd === PRIMARY), false, "and the primary's checkout was not touched");
   assert.match(got.why, /^agent-org#476 \(worker-agent-org-476, stalled\)/, "the line names the row with its tracker, so it is not read as home #476");
 
   const twin = host();
@@ -111,7 +108,7 @@ test("the comment goes on the tracker's row and the kept-tree ledger is not writ
   performRelease(HOME, twin.deps);
   assert.deepEqual(twin.comments().map((a) => a[a.indexOf("--repo") + 1]), [REPO], "twin: the home row's comment is in the home repository");
   assert.equal(twin.kept.length, 1, "twin: and the home row's tree is recorded");
-  assert.deepEqual([twin.kept[0][0], (twin.kept[0][1] as { worktree: string }).worktree], [476, HOME.worktree]);
+  assert.deepEqual([twin.kept[0][0], (twin.kept[0][1] as KeptWorktree).worktree], [476, HOME.worktree]);
 });
 
 test("a second tracker's row whose label no longer names the holder is refused as STALE: nothing closed, declined or commented (twin: the label present)", () => {
@@ -147,8 +144,8 @@ test("a tracker the project does not declare, or whose clone the host does not g
   assert.deepEqual([undeclared.gh, undeclared.execs, undeclared.closed], [[], [], []], "nothing asked, nothing run, and the home row of that number untouched");
 
   const live = host();
-  const liveDeps = withoutKeys(live.deps, "trackerRepo");
-  assert.match(performRelease({ ...KEYED, tracker: "no-such-tracker" }, liveDeps).why, /the project declares no tracker/);
+  const liveDependencies = withoutKeys(live.deps, "trackerRepo");
+  assert.match(performRelease({ ...KEYED, tracker: "no-such-tracker" }, liveDependencies).why, /the project declares no tracker/);
   assert.deepEqual(live.gh, []);
 
   const noClone = host({ clone: { refusal: "host.json declares no absolute `clones.agent-org` path" } });

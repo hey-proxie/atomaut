@@ -5,7 +5,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { StackSettle } from "../../plugins/contracts/code-host.ts";
+import type { StackSettle } from "../../plugins/contracts/code-host.types.ts";
 import { describeObserve, parseObserve, watchedStackMerges, watchStep, watchWindows, windowEnd, type ObserveFacts, type ObserveSpec } from "./observe.ts";
 import type { CheckRecord, ChecksFile } from "./checks.ts";
 
@@ -15,8 +15,8 @@ const REPOSITORY = "a11ign/agent-org";
 const BEGAN = Date.parse("2026-11-02T10:00:00Z");
 const at = (time: string): number => Date.parse(`2026-11-02T${time}:00Z`);
 
-const spec = (observe = `stack-merge ${REPOSITORY}`, pass = "present", window = "30d"): ObserveSpec => {
-  const read = parseObserve(observe, { pass, window });
+const spec = (observe = `stack-merge ${REPOSITORY}`): ObserveSpec => {
+  const read = parseObserve(observe, { pass: "present", window: "30d" });
   assert.ok(typeof read === "object", `${observe} parses: ${String(read)}`);
   return read;
 };
@@ -35,6 +35,16 @@ const settle = (over: Partial<StackSettle>): StackSettle => ({ number: 2001, url
 const facts = (settles: readonly StackSettle[] | null, over: Partial<ObserveFacts> = {}): ObserveFacts =>
   ({ dependencyTickets: {}, queue: { entries: [] }, reviewOn: () => null, stackSettles: (repository) => (repository === REPOSITORY ? settles : null), ...over });
 const checkOf = (file: ChecksFile) => file.checks["HEY-23#1"];
+/** The watched check after the windows are read at `now`, from the facts `observed`. */
+const watchedCheck = (observed: ObserveFacts, now: number) => {
+  const file = fileOf(watching());
+  return checkOf(watchWindows(file, observed, now));
+};
+/** The watched check after the windows are read at `now`, with the stacked pull requests `settles` settled. */
+const watchedAfter = (settles: readonly StackSettle[], now: number) => {
+  const file = fileOf(watching());
+  return checkOf(watchWindows(file, facts(settles), now));
+};
 
 test("HEY-23: a plan names the watch as `stack-merge <owner/repo>` with Pass: present and a window", () => {
   assert.deepEqual(parseObserve("stack-merge a11ign/agent-org", { pass: "present", window: "30d" }), { kind: "stack-merge", repository: REPOSITORY, pass: "present", windowMs: 30 * DAY });
@@ -57,15 +67,15 @@ test("HEY-23: the watch is described as a stacked pull request of the repository
 });
 
 test("HEY-23: a stacked pull request the arm bot queued after the watch began closes the check passed, with the pull request and that a bot settled it", () => {
-  const closed = checkOf(watchWindows(fileOf(watching()), facts([settle({})]), at("13:00")));
+  const closed = watchedAfter([settle({})], at("13:00"));
   assert.equal(closed.state, "passed");
   assert.equal(closed.closedBy, "board");
   assert.equal(closed.result, "a11ign/agent-org#2001 queued by arm-bot[bot] (a bot) at 2026-11-02 12:10");
 });
 
 test("HEY-23: a bot's auto-merge or merge of a stacked pull request passes it too, and says which", () => {
-  assert.match(checkOf(watchWindows(fileOf(watching()), facts([settle({ how: "auto-merge" })]), at("13:00"))).result ?? "", /#2001 set to auto-merge by arm-bot\[bot\] \(a bot\)/);
-  assert.match(checkOf(watchWindows(fileOf(watching()), facts([settle({ how: "merged" })]), at("13:00"))).result ?? "", /#2001 merged by arm-bot\[bot\] \(a bot\)/);
+  assert.match(watchedAfter([settle({ how: "auto-merge" })], at("13:00")).result ?? "", /#2001 set to auto-merge by arm-bot\[bot\] \(a bot\)/);
+  assert.match(watchedAfter([settle({ how: "merged" })], at("13:00")).result ?? "", /#2001 merged by arm-bot\[bot\] \(a bot\)/);
 });
 
 test("HEY-23: a stacked pull request a user queued does not pass: the check stays open and the user's settle is not forgotten", () => {
@@ -77,7 +87,7 @@ test("HEY-23: a stacked pull request a user queued does not pass: the check stay
 
 test("HEY-23: when the window closes with only a user's settle, the handoff to an agent names the pull request and the user who queued it", () => {
   const user = settle({ number: 2002, actor: "DanBeckDev", bot: false });
-  const closed = checkOf(watchWindows(fileOf(watching()), facts([user]), BEGAN + 30 * DAY));
+  const closed = watchedCheck(facts([user]), BEGAN + 30 * DAY);
   assert.equal(closed.state, "open", "it is handed on, not closed passed");
   assert.equal(closed.runner, "agent");
   assert.match(closed.handedOff ?? "", /#2002 queued by DanBeckDev at 2026-11-02 12:10/);
@@ -85,7 +95,7 @@ test("HEY-23: when the window closes with only a user's settle, the handoff to a
 
 test("HEY-23: a handoff names every user's settle, and only the first few when there are many", () => {
   const many = Array.from({ length: 7 }, (_, index) => settle({ number: 2100 + index, actor: `user-${index}`, bot: false, at: at("12:10") + index * 60_000 }));
-  const handed = checkOf(watchWindows(fileOf(watching()), facts(many), BEGAN + 30 * DAY)).handedOff ?? "";
+  const handed = watchedCheck(facts(many), BEGAN + 30 * DAY).handedOff ?? "";
   assert.match(handed, /#2100 queued by user-0 at 2026-11-02 12:10/);
   assert.match(handed, /#2104 queued by user-4/);
   assert.doesNotMatch(handed, /#2105/);
@@ -94,7 +104,7 @@ test("HEY-23: a handoff names every user's settle, and only the first few when t
 
 test("HEY-23: a user's settle before a bot's does not hide the bot's: the check passes citing the bot", () => {
   const settles = [settle({ number: 2002, actor: "DanBeckDev", bot: false, at: at("11:00") }), settle({})];
-  const closed = checkOf(watchWindows(fileOf(watching()), facts(settles), at("13:00")));
+  const closed = watchedCheck(facts(settles), at("13:00"));
   assert.equal(closed.state, "passed");
   assert.match(closed.result ?? "", /#2001 queued by arm-bot\[bot\] \(a bot\)/);
 });
@@ -113,15 +123,16 @@ test("HEY-23: a bot's settle from before the watch began is no sighting", () => 
 });
 
 test("HEY-23: a bot's settle at the very moment the watch began is a sighting", () => {
-  assert.equal(checkOf(watchWindows(fileOf(watching()), facts([settle({ at: BEGAN })]), at("13:00"))).state, "passed");
+  assert.equal(watchedAfter([settle({ at: BEGAN })], at("13:00")).state, "passed");
 });
 
 test("HEY-23: a window that closes with no stacked pull request settled is handed to an agent and never closed passed", () => {
   const closing = BEGAN + 30 * DAY;
-  assert.equal(windowEnd(checkOf(fileOf(watching())).observe!), closing);
-  const open = checkOf(watchWindows(fileOf(watching()), facts([]), closing - 1));
+  const watchedFile = fileOf(watching());
+  assert.equal(windowEnd(checkOf(watchedFile).observe!), closing);
+  const open = watchedCheck(facts([]), closing - 1);
   assert.equal(open.runner, "board", "a minute before it closes it is still the board's");
-  const closed = checkOf(watchWindows(fileOf(watching()), facts([]), closing));
+  const closed = watchedCheck(facts([]), closing);
   assert.equal(closed.state, "open");
   assert.equal(closed.runner, "agent");
   assert.match(closed.handedOff ?? "", /the window of 30 d closed and the board did not see a stacked pull request of a11ign\/agent-org settled by a bot$/);
@@ -136,21 +147,23 @@ test("HEY-23: a source the code host could not answer keeps the watch and closes
 
 test("HEY-23: a host that has no read of stacked pull requests is a source that cannot be read: handed to an agent only when the window closes", () => {
   const without: ObserveFacts = { dependencyTickets: {}, queue: { entries: [] }, reviewOn: () => null };
-  assert.equal(checkOf(watchWindows(fileOf(watching()), without, at("13:00"))).runner, "board");
-  const closed = checkOf(watchWindows(fileOf(watching()), without, BEGAN + 30 * DAY));
+  assert.equal(watchedCheck(without, at("13:00")).runner, "board");
+  const closed = watchedCheck(without, BEGAN + 30 * DAY);
   assert.equal(closed.runner, "agent");
   assert.match(closed.handedOff ?? "", /could not read the stacked pull requests of a11ign\/agent-org from the code host/);
 });
 
 test("HEY-23: a settle of another repository is no sighting", () => {
   const other: ObserveFacts = facts([settle({})], { stackSettles: (repository) => (repository === "a11ign/lab" ? [settle({})] : []) });
-  assert.equal(checkOf(watchWindows(fileOf(watching()), other, at("13:00"))).state, "open");
+  assert.equal(watchedCheck(other, at("13:00")).state, "open");
 });
 
 test("HEY-23: while the change is not installed the watch is not looked at, and its window begins at the first look after", () => {
   const check = watching({}, null);
-  assert.equal(watchStep(check, facts([settle({})], { installed: () => false }), at("13:00")), null);
-  const step = watchStep(check, facts([settle({ at: at("13:00") })], { installed: () => true }), at("13:00"));
+  const notInstalled = facts([settle({})], { installed: () => false });
+  assert.equal(watchStep(check, notInstalled, at("13:00")), null);
+  const installedNow = facts([settle({ at: at("13:00") })], { installed: () => true });
+  const step = watchStep(check, installedNow, at("13:00"));
   assert.ok(step !== null && "close" in step && step.close.result === "passed");
 });
 

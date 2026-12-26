@@ -6,6 +6,7 @@ import { defaultCatalog, pluginNamed, trackerWritingOf } from "../../src/plugins
 import { resolveProviders } from "../../src/ticket-mode/providers/providers.ts";
 import { workerSettings, writerBriefText, writerTools } from "../../src/ticket-mode/worker-files/worker-files.ts";
 import { createdKeyOf } from "../../src/ticket-mode/run-filing/writer.ts";
+import type { HookSettings } from "./writing.types.ts";
 
 /** The writer's brief names Linear's create and attachment tools, the PostToolUse hook is matched on the create tool, and a creation's key is read back from the answers Linear's own MCP gives. */
 const WRITING = trackerWritingOf(resolveProviders({ tickets: {} }));
@@ -21,22 +22,24 @@ test("the brief names Linear's create tool and its two attachment tools, which t
   assert.match(text, /with the read-only Linear tools, for an open ticket/);
 });
 
+const priority = (name: string) => brief({ placement: "manual", form: { priority: name as "high" } });
+
 test("the brief gives Linear's number for each priority the form names, 0 being none", () => {
-  const priority = (name: string) => brief({ placement: "manual", form: { priority: name as "high" } });
   for (const [name, number] of [["urgent", 1], ["high", 2], ["medium", 3], ["low", 4], ["none", 0]] as const) {
-    assert.match(priority(name), new RegExp(`- Priority: ${name}, number ${number} \\(the ticket's priority number\\)`), name);
+    assert.match(priority(name), new RegExp(String.raw`- Priority: ${name}, number ${number} \(the ticket's priority number\)`), name);
   }
 });
 
 test("the board grants a new-ticket run Linear's create tool and its two attachment tools, and the hook records a creation by the create tool", () => {
   assert.deepEqual(writerTools(WRITING), ["mcp__linear__save_issue", "mcp__linear__prepare_attachment_upload", "mcp__linear__create_attachment_from_upload"]);
   const base = { model: "opus", ticketDir: "/d", readDirs: [], hook: { node: "/usr/bin/node", bin: "/tool/src/bin.ts" } };
-  assert.equal((workerSettings({ ...base, writer: WRITING }) as { hooks: { PostToolUse: { matcher: string }[] } }).hooks.PostToolUse[0].matcher, "mcp__linear__save_issue|mcp__linear__CreateIssue");
-  assert.equal((workerSettings(base) as { hooks: { PostToolUse: { matcher: string }[] } }).hooks.PostToolUse[0].matcher, "Bash", "a build worker records no ticket: its hook is matched on Bash, for the pull request a command opens (A11-358)");
+  assert.equal((workerSettings({ ...base, writer: WRITING }) as HookSettings).hooks.PostToolUse[0].matcher, "mcp__linear__save_issue|mcp__linear__CreateIssue");
+  assert.equal((workerSettings(base) as HookSettings).hooks.PostToolUse[0].matcher, "Bash", "a build worker records no ticket: its hook is matched on Bash, for the pull request a command opens (A11-358)");
 });
 
+const keyOf = (response: unknown) => createdKeyOf(response, WRITING.createdKey);
+
 test("a creation's key is read from the result Linear's MCP returned, in any of its shapes: `identifier`, else `id` when that is a key, under `issue` or not", () => {
-  const keyOf = (response: unknown) => createdKeyOf(response, WRITING.createdKey);
   assert.equal(keyOf({ identifier: "A11-140", title: "x" }), "A11-140");
   assert.equal(keyOf({ id: "A11-135", title: "x", url: "https://linear.app/x" }), "A11-135", "Linear's own MCP answers with the key as `id`, as its get_issue does");
   assert.equal(keyOf([{ type: "text", text: JSON.stringify({ issue: { identifier: "A11-141" } }) }]), "A11-141");

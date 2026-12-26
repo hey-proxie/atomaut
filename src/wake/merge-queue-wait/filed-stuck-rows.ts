@@ -11,10 +11,10 @@ import { OUT_OF_RELEASE_LABEL } from "../../project/project-vocabulary.ts";
 import { firstLine } from "../../agents/herdr-agents.ts";
 import { attempt } from "../../lib/attempt.ts";
 import { MAX_DELIVERIES } from "../fyi-delivery-and-limits.ts";
-import { ESCALATION_LABEL, REASK_AFTER_MS, causeKindOf, reaskMarker, type Asker } from "./stuck-cause-keys.ts";
-
-/** A Project board a row is put on: `gh project item-add <number> --owner <owner>`. */
-export type Board = { owner: string; number: number; };
+import { ESCALATION_LABEL, REASK_AFTER_MS, causeKindOf, reaskMarker } from "./stuck-cause-keys.ts";
+import type { Asker } from "./stuck-cause-keys.types.ts";
+import type { CommandRunner } from "../index.types.ts";
+import type { Board, BoardedRow, DueClosedRow, FiledReaskComment, FiledRowAsk, FiledRowClose, FiledRowIdentity, FiledRowLocation, OtherCauseWordingParts, ParkedRow, ParkedRowsClose, RowAskSeams, RowCloseSeams, RowFiling, RowWording, StuckRowSubject, TitledRow, WordingParts } from "./filed-stuck-rows.types.ts";
 
 /** The board of the tracker `gh issue create` files into (the primary's, #4727), or `null` when the declaration lists none for it. */
 export const primaryBoard = (): Board | null => homeProjectDeclaration().tracker.find((tracker) => tracker.repo === REPO)?.board ?? null;
@@ -45,10 +45,10 @@ const FILED_STUCK_ROW_LABELS = [ESCALATION_LABEL, PARKED_LABEL, OUT_OF_RELEASE_L
  * @param run the seam `gh` calls run through.
  * @returns the row's number, or `null` when `gh` printed none (so nothing could be boarded)
  */
-export function fileRepositoryRow({ ref, repo, key, board }: { ref: string; repo: string; key: string; board: Board | null; }, run: (args: string[]) => string): number | null {
+export function fileRepositoryRow({ ref, repo, key, board }: RowFiling, run: CommandRunner): number | null {
   const { title, body } = stuckRowWording({ ref, repo, key });
   const open = readRowsByLabel({ label: ESCALATION_LABEL, state: "OPEN", select: "number title", run });
-  const existing = open.find((row: { title: string; }) => row.title === title);
+  const existing = open.find((row: Pick<TitledRow, "title">) => row.title === title);
   if (existing !== undefined) return existing.number;
   const made = rows().fileRowWithLabels({ title, body, labels: FILED_STUCK_ROW_LABELS, run });
   const filed = /(\S+\/issues\/(\d+))\s*$/.exec(made);
@@ -69,17 +69,17 @@ export function fileRepositoryRow({ ref, repo, key, board }: { ref: string; repo
  * @param board the board the row is put on, or `null` when none is declared.
  * @param run the seam `gh` calls run through.
  */
-function boardFiledRow({ url, number }: { url: string; number: number; }, board: Board | null, run: (args: string[]) => string): void {
+function boardFiledRow({ url, number }: FiledRowLocation, board: Board | null, run: CommandRunner): void {
   if (board === null) throw new Error(`#${number} filed but OFF THE BOARD: no board declared`);
   addToBoard({ url, number, board, run });
 }
 
-function addToBoard({ url, number, board, run }: { url: string; number: number; board: Board; run: (args: string[]) => string; }): void {
+function addToBoard({ url, number, board, run }: BoardedRow): void {
   try {
     rows().addRowToProject({ owner: board.owner, projectNumber: board.number, url, run });
     rows().setProjectStatus({ owner: board.owner, projectNumber: board.number, url, status: FILED_STATUS, run });
-  } catch (err: any) {
-    throw new Error(`#${number} filed but OFF THE BOARD: ${firstLine(err, 120)}`, { cause: err });
+  } catch (error: any) {
+    throw new Error(`#${number} filed but OFF THE BOARD: ${firstLine(error, 120)}`, { cause: error });
   }
 }
 
@@ -93,7 +93,7 @@ function addToBoard({ url, number, board, run }: { url: string; number: number; 
  * @param given.repo the repository the cause is in.
  * @param given.key the cause key, whose kind words the row.
  */
-export function stuckRowWording({ ref, repo, key }: { ref: string; repo: string; key: string; }): { title: string; body: string; } {
+export function stuckRowWording({ ref, repo, key }: StuckRowSubject): RowWording {
   const kind = causeKindOf(key);
   const offered = `A \`${kind}\` order for \`${repo}\` was offered ${MAX_DELIVERIES} times and is still true (\`${key}\`), so it is `
     + "escalated here, the one place `ceo` reads for a repository whose pull requests are not in this tracker (#3086).\n\n";
@@ -103,16 +103,14 @@ export function stuckRowWording({ ref, repo, key }: { ref: string; repo: string;
   return otherCauseWording({ ref, repo, kind, offered, answer });
 }
 
-type WordingParts = { ref: string; repo: string; offered: string; answer: string; };
-
-function trunkRedWording({ ref, repo, offered, answer }: WordingParts): { title: string; body: string; } {
+function trunkRedWording({ ref, repo, offered, answer }: WordingParts): RowWording {
   return {
     title: `Stuck trunk-red: ${ref} -- \`main\` of ${repo} is red and nothing has fixed it`,
     body: `${offered}Fix \`main\` of ${repo}, or say why it should stay red. ${answer}`,
   };
 }
 
-function pullRequestRedWording({ ref, repo, offered, answer }: WordingParts): { title: string; body: string; } {
+function pullRequestRedWording({ ref, repo, offered, answer }: WordingParts): RowWording {
   return {
     title: `Stuck pr-checks-failing: ${ref} -- a pull request of ${repo} is red and nothing has fixed it`,
     body: `${offered}The stuck thing is the pull request ${ref}, not \`main\` of ${repo}. The question is whether it is waiting on something `
@@ -120,7 +118,7 @@ function pullRequestRedWording({ ref, repo, offered, answer }: WordingParts): { 
   };
 }
 
-function otherCauseWording({ ref, repo, kind, offered, answer }: WordingParts & { kind: string; }): { title: string; body: string; } {
+function otherCauseWording({ ref, repo, kind, offered, answer }: OtherCauseWordingParts): RowWording {
   return {
     title: `Stuck ${kind}: ${ref} -- a \`${kind}\` cause for ${repo} is stuck and nothing has answered it`,
     body: `${offered}Say what the \`${kind}\` cause is waiting on, or clear it. ${answer}`,
@@ -130,7 +128,7 @@ function otherCauseWording({ ref, repo, kind, offered, answer }: WordingParts & 
 /**
  * Close the row {@link fileRepositoryRow} filed once its `answer:ceo` is gone (#622). Removing the label is the answer, and the row asks
  * nothing after it: left open it is a `parked` row with no wait, which `board-truth-audit` names to `product-manager`. A label row has its
- * re-ask ({@link reaskCleared}); a filed row has no number here, so it is found as {@link fileRepositoryRow} finds it, by title, and
+ * re-ask ({@link wasAskedAgain}); a filed row has no number here, so it is found as {@link fileRepositoryRow} finds it, by title, and
  * its mark is the same one, read the other way: filing looks among the open rows that CARRY the label, this among the `parked` ones that do not.
  *
  * LEFT ALONE: a row that still carries any `answer:` label (an `answer:<session>` swapped in for `answer:ceo` is a ruling re-routed, not
@@ -148,14 +146,14 @@ function otherCauseWording({ ref, repo, kind, offered, answer }: WordingParts & 
  * @param seams.log the seam a line is said through.
  * @returns the rows it closed
  */
-export function closeAnsweredRow({ title, key }: { title: string; key: string; }, { run, log }: { run: (args: string[]) => string; log: (line: string) => void; }): number[] {
+export function closeAnsweredRow({ title, key }: FiledRowIdentity, { run, log }: RowCloseSeams): number[] {
   const closed: number[] = [];
   const done = attempt(() => closeParkedRows({ title, key, run, log, closed }));
-  if (!done.ok) log(`COULD NOT CLOSE ANSWERED ROW (${key}): ${String((done.error as any)?.message ?? done.error).split("\n")[0].slice(0, 90)}\n`);
+  if (!done.ok) log(`COULD NOT CLOSE ANSWERED ROW (${key}): ${String((done.error as any)?.message ?? done.error).split("\n", 1)[0].slice(0, 90)}\n`);
   return closed;
 }
 
-function closeParkedRows({ title, key, run, log, closed }: { title: string; key: string; run: (args: string[]) => string; log: (line: string) => void; closed: number[]; }): void {
+function closeParkedRows({ title, key, run, log, closed }: ParkedRowsClose): void {
   const filed = openParkedRows(run).filter((row) => row.title === title);
   if (filed.some((row) => row.labels.some((label) => label.name.startsWith(ANSWER_PREFIX)))) return;
   for (const row of filed) {
@@ -163,12 +161,12 @@ function closeParkedRows({ title, key, run, log, closed }: { title: string; key:
   }
 }
 
-function openParkedRows(run: (args: string[]) => string): { number: number; title: string; labels: { name: string; }[]; }[] {
+function openParkedRows(run: CommandRunner): ParkedRow[] {
   return readRowsByLabel({ label: PARKED_LABEL, state: "OPEN", select: "number title labels(first:50){nodes{name}}", run })
     .map((row) => ({ number: row.number, title: row.title, labels: row.labels.nodes }));
 }
 
-function closeFiledRow({ row, key, run, log }: { row: { number: number; }; key: string; run: (args: string[]) => string; log: (line: string) => void; }): number {
+function closeFiledRow({ row, key, run, log }: FiledRowClose): number {
   rows().closeHomeRowWithComment({ number: row.number, comment: answeredComment(key), run });
   log(`ANSWERED #${row.number} (${key}) -- ${ESCALATION_LABEL} was removed, so the row is closed\n`);
   return row.number;
@@ -179,7 +177,7 @@ const TITLED_READ_NEWEST = 200;
 
 /**
  * File a filed stuck-cause row once more when the one that asked about the cause was closed an hour ago and the cause is still emitted (#656).
- * A label row is asked again by {@link reaskCleared}; a filed row's key stays in the ledger's `escalated` set, so without this a cause that was
+ * A label row is asked again by {@link wasAskedAgain}; a filed row's key stays in the ledger's `escalated` set, so without this a cause that was
  * still true after the close was silent until its causeKey changed.
  *
  * THE ONCE-RULE'S MEMORY IS THE CLOSED ROWS OF THE TITLE, read back, as the label row reads its marker comment, so the ledger is not touched:
@@ -199,18 +197,16 @@ const TITLED_READ_NEWEST = 200;
  * @param seams.ask the asker that posts the question.
  * @returns the number of the row it filed, or `null` when it filed none
  */
-export function reaskFiledRow({ title, key, place }: { title: string; key: string; place: (run: (args: string[]) => string) => number | null; },
-  { run, log, ask }: { run: (args: string[]) => string; log: (line: string) => void; ask: Asker; }): number | null {
+export function reaskFiledRow({ title, key, place }: FiledRowAsk, { run, log, ask }: RowAskSeams): number | null {
   try {
     return askAgainIfDue({ title, key, place }, { run, log, ask });
-  } catch (err: any) {
-    log(`COULD NOT ASK AGAIN (${key}): ${String(err?.message ?? err).split("\n")[0].slice(0, 90)}\n`);
+  } catch (error: any) {
+    log(`COULD NOT ASK AGAIN (${key}): ${String(error?.message ?? error).split("\n", 1)[0].slice(0, 90)}\n`);
     return null;
   }
 }
 
-function askAgainIfDue({ title, key, place }: { title: string; key: string; place: (run: (args: string[]) => string) => number | null; },
-  { run, log, ask }: { run: (args: string[]) => string; log: (line: string) => void; ask: Asker; }): number | null {
+function askAgainIfDue({ title, key, place }: FiledRowAsk, { run, log, ask }: RowAskSeams): number | null {
   const due = closedRowDue(title, run, ask);
   if (due === null) return null;
   const row = place(run);
@@ -219,7 +215,7 @@ function askAgainIfDue({ title, key, place }: { title: string; key: string; plac
   return row;
 }
 
-function closedRowDue(title: string, run: (args: string[]) => string, ask: Asker): { closed: { number: number; }; elapsed: number; } | null {
+function closedRowDue(title: string, run: CommandRunner, ask: Asker): DueClosedRow | null {
   const titled = rowsTitled(title, run);
   if (titled.length !== 1 || titled[0].state !== "CLOSED") return null;
   const [closed] = titled;
@@ -236,13 +232,13 @@ function closedRowDue(title: string, run: (args: string[]) => string, ask: Asker
  * @param title the title every row is matched by.
  * @param run the seam `gh` calls run through.
  */
-function rowsTitled(title: string, run: (args: string[]) => string): { number: number; title: string; state: string; closedAt: string | null; }[] {
+function rowsTitled(title: string, run: CommandRunner): TitledRow[] {
   const closed = readRowsByLabel({ label: PARKED_LABEL, state: "CLOSED", select: "number title closedAt", newest: TITLED_READ_NEWEST, run });
   const parked = readRowsByLabel({ label: PARKED_LABEL, state: "OPEN", select: "number title", run });
-  const newest: { number: number; title: string; }[] = JSON.parse(readUnlessRefused({ what: `the ${TITLED_READ_NEWEST} newest open rows`, run,
+  const newest: Pick<TitledRow, "number" | "title">[] = JSON.parse(readUnlessRefused({ what: `the ${TITLED_READ_NEWEST} newest open rows`, run,
     read: () => JSON.stringify(rows().openRowsOf({ limit: TITLED_READ_NEWEST, fields: "number,title", run })) }));
   const open = new Map([...parked, ...newest].map((row) => [row.number, row]));
-  return [...closed.map((row) => ({ ...row, state: "CLOSED" })), ...[...open.values()].map((row) => ({ ...row, state: "OPEN", closedAt: null }))]
+  return [...closed.map((row) => ({ ...row, state: "CLOSED" })), ...open.values().map((row) => ({ ...row, state: "OPEN", closedAt: null }))]
     .filter((row) => row.title === title);
 }
 
@@ -253,7 +249,7 @@ function rowsTitled(title: string, run: (args: string[]) => string): { number: n
  * @param given.closed the number of the row that asked before.
  * @param given.elapsedMs the time since that row was closed, in ms.
  */
-const filedReaskComment = ({ key, closed, elapsedMs }: { key: string; closed: number; elapsedMs: number; }) => `${reaskMarker(key)}\n**Asked once more.** `
+const filedReaskComment = ({ key, closed, elapsedMs }: FiledReaskComment) =>`${reaskMarker(key)}\n**Asked once more.** `
   + `#${closed} asked about the cause \`${key}\` and was closed ${Math.round(elapsedMs / 60_000)} minutes ago; the cause is still true. `
   + `Removing \`${ESCALATION_LABEL}\` is the answer, and the tick does not file this cause a third time.\n`;
 

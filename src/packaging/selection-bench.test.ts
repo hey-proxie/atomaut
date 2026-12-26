@@ -8,10 +8,11 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { MemoryRepository } from "../lib/memory-repository.test.support.ts";
 import { testEach } from "../lib/test-each.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { describeMerges, describeSpread, main, measureMerges, measureModules, measureMustSelect, parseBenchArguments, quantile, spreadOf } from "../../scripts/selection-bench.ts";
 import { memoryPlanGit } from "./plan-git-memory.test.support.ts";
-import { BENCH_FILES as FILES, buildMerges, type BenchRepository } from "./selection-bench.test.support.ts";
+import { BENCH_FILES as FILES, buildMerges } from "./selection-bench.test.support.ts";
+import type { BenchRepository } from "./selection-bench.test.support.types.ts";
 
 /** `main` with its three merges (`selection-bench.test.support.ts`), in memory. */
 function repositoryWithMerges() {
@@ -21,7 +22,7 @@ function repositoryWithMerges() {
 }
 
 function repository() {
-  const root = tmpDir("selection-bench-tree-");
+  const root = temporaryDirectory("selection-bench-tree-");
   const history = new MemoryRepository(root);
   const write = (path: string, text: string): void => {
     mkdirSync(dirname(join(root, path)), { recursive: true });

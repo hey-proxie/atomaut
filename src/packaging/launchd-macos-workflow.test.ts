@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
+import type { JobRunner, WorkflowStep, WorkflowTriggers } from "./launchd-macos-workflow.test.types.ts";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const read = (path: string) => readFileSync(`${ROOT}${path}`, "utf8");
@@ -21,9 +22,9 @@ const ci = parse(read(".github/workflows/ci.yml"));
 const job = workflow.jobs.launchd;
 
 /** The `on:` keys of `parsed`, a parsed workflow, sorted. */
-const triggersOf = (parsed: { on: Record<string, unknown> }) => Object.keys(parsed.on).sort();
+const triggersOf = (parsed: WorkflowTriggers) => Object.keys(parsed.on).toSorted((a, b) => (a < b ? -1 : Number(a > b)));
 /** Whether the `runs-on` of `candidate`, a job, names a macOS runner. */
-const runsOnMac = (candidate: { "runs-on"?: unknown }) => /^macos-/.test(String(candidate["runs-on"]));
+const isMacRunner = (candidate: JobRunner) => String(candidate["runs-on"]).startsWith('macos-');
 /** Every path in `paths` that is not in the repository. A path that ends in `/**` names a folder. */
 const missingPaths = (paths: readonly string[]) => paths.filter((path) => !existsSync(`${ROOT}${path.replace(/\/\*\*$/, "")}`));
 
@@ -51,8 +52,8 @@ test("HEY-21: a pull request starts it only when it changes the launchd service 
 });
 
 test("HEY-21: the job runs on a macOS runner, skips a draft pull request, and stops after 15 minutes", () => {
-  assert.ok(runsOnMac(job), String(job["runs-on"]));
-  assert.equal(runsOnMac({ "runs-on": "ubuntu-latest" }), false, "control: a Linux runner is not seen as a Mac");
+  assert.ok(isMacRunner(job), String(job["runs-on"]));
+  assert.equal(isMacRunner({ "runs-on": "ubuntu-latest" }), false, "control: a Linux runner is not seen as a Mac");
   assert.equal(job.if, "github.event_name != 'pull_request' || !github.event.pull_request.draft");
   assert.equal(job["timeout-minutes"], 15);
 });
@@ -63,7 +64,7 @@ test("HEY-21: a push to a pull request replaces its run, and no other run is can
 });
 
 test("HEY-21: the job's last step runs the check script, with a checkout and node before it, and holds only a read token", () => {
-  const steps: { uses?: string; run?: string; with?: Record<string, unknown> }[] = job.steps;
+  const steps: WorkflowStep[] = job.steps;
   assert.equal(steps.at(-1)?.run, `node ${CHECK}`);
   assert.match(steps[0]?.uses ?? "", /^actions\/checkout@/);
   assert.equal(steps[0]?.with?.["persist-credentials"], false);
@@ -77,6 +78,6 @@ test("HEY-21: the workflow is not part of ci.yml's gate, and ci.yml has no macOS
   const needs: string[] = ci.jobs.gate.needs;
   assert.ok(!needs.includes("launchd") && !needs.includes("launchd-macos"), `gate needs ${needs.join(", ")}`);
   assert.ok(needs.includes("suite"), "control: gate's needs is read");
-  assert.deepEqual(Object.entries<{ "runs-on"?: unknown }>(ci.jobs).filter(([, candidate]) => runsOnMac(candidate)).map(([name]) => name), []);
+  assert.deepEqual(Object.entries<JobRunner>(ci.jobs).filter(([, candidate]) => isMacRunner(candidate)).map(([name]) => name), []);
   assert.equal(Object.keys(ci.jobs).includes("launchd"), false, "the job is not a job of ci.yml");
 });

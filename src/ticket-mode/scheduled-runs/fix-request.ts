@@ -4,11 +4,13 @@
  *
  * It follows the rules of `main-red/fix-request.ts`: the writer is a privileged run and a log is outside input, so every field is made quotable and the error lines are quoted as data.
  */
-import type { TicketRequest } from "../dependency-updates/request.ts";
+import type { TicketRequest } from "../dependency-updates/request.types.ts";
 import { quotable } from "../dependency-updates/ticket-request.ts";
 import { FIX_GOAL_LABEL } from "../main-red/fix-request.ts";
 import { WRITER_REQUEST_CHARS } from "../run-filing/writer-limits.ts";
-import { loadScheduledRuns, type RedWorkflow, redWorkflows, runAddress, type ScheduledRunsRecord } from "./state.ts";
+import type { ScheduledFixFacts } from "./fix-request.types.ts";
+import { loadScheduledRuns, redWorkflows, runAddress } from "./state.ts";
+import type { ScheduledRunsRecord } from "./state.types.ts";
 
 /** What has been said of a record that cannot be read, so it is said once for each reason. */
 const saidUnreadable = new Set<string>();
@@ -17,15 +19,18 @@ const saidUnreadable = new Set<string>();
 export function scheduledFixRequestsOf(path: string): readonly TicketRequest[] {
   try {
     return scheduledFixRequests(loadScheduledRuns(path));
-  } catch (err) {
-    sayUnreadable(err);
+  } catch (error) {
+    sayUnreadable(error);
     return [];
   }
 }
 
-/** Say on stderr that the record cannot be read, with why `err` says, once for each reason. */
-function sayUnreadable(err: unknown): void {
-  const why = String((err as Error)?.message ?? err).split("\n")[0] ?? "it cannot be read";
+/**
+ * Say on stderr that the record cannot be read, with why `error` says, once for each reason.
+ * @param error what the read threw
+ */
+function sayUnreadable(error: unknown): void {
+  const why = String((error as Error)?.message ?? error).split("\n", 1)[0] ?? "it cannot be read";
   if (!saidUnreadable.has(why)) process.stderr.write(`ticket:serve: the record of scheduled runs cannot be read (${why}), so no fix ticket is asked for from it until it can\n`);
   saidUnreadable.add(why);
 }
@@ -36,9 +41,6 @@ export const scheduledFixRequests = (record: ScheduledRunsRecord): readonly Tick
   repository,
   request: (team: string) => scheduledFixRequest({ team, repository, path, red }),
 }));
-
-/** What a request is built from: the `team` it is filed in, the `repository`, the workflow's file `path` and what is known of it (`red`). */
-export type ScheduledFixFacts = Readonly<{ team: string; repository: string; path: string; red: RedWorkflow }>;
 
 /** The request for one red workflow, from its `facts`. PURE. */
 export function scheduledFixRequest(facts: ScheduledFixFacts): string {

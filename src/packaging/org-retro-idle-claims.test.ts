@@ -7,7 +7,7 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { holdRepository, withRepositoryReads } from "../plugins/fakes/code-host-health.ts";
@@ -16,6 +16,7 @@ import { buildReport, READINGS_FILE, parseReadings } from "../org-retro/journal-
 import { renderReport, recordReading } from "../org-retro.ts";
 import { readIdleClaimedHours } from "../org-retro/retro-window-and-journal-patterns.ts";
 import { HAND_FIXES_ONE, HOUR_MS, NOW } from "./org-retro-fixture.ts";
+import type { IdleCodeHostFacts, IdleReadingInput } from "./org-retro-idle-claims.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -24,16 +25,15 @@ const TWO_TRACKERS = { tracker: [{ key: "a11ign", repo: "a11ign/a11ign" }, { key
 const claimedRow = (number: number, session: string, claimedAt: number) => ({ number, labels: [{ name: "claimed" }, { name: `session:${session}` }],
   comments: Number.isNaN(claimedAt) ? [] : [{ body: "<!-- row-claim: claim record -->\nClaim record -- claimed by", createdAt: new Date(claimedAt).toISOString() }] });
 
-function idleReading({ holders, prs = [], declare = {}, ledger = "" }: { holders: { tracker: number; row: number; session: string; claimedAt: number }[];
-  prs?: { session: string }[]; declare?: Record<string, number>; ledger?: string; }) {
-  const stateDir = tmpDir("org-retro-idle-");
-  mkdirSync(join(stateDir, "worker-state"));
+function idleReading({ holders, prs = [], declare = {}, ledger = "" }: IdleReadingInput) {
+  const stateDirectory = temporaryDirectory("org-retro-idle-");
+  mkdirSync(join(stateDirectory, "worker-state"));
   for (const [session, declaredAt] of Object.entries(declare)) {
-    writeFileSync(join(stateDir, "worker-state", `${session}.json`), JSON.stringify({ session, state: "waiting-ci", at: declaredAt, pr: { number: 1 } }));
+    writeFileSync(join(stateDirectory, "worker-state", `${session}.json`), JSON.stringify({ session, state: "waiting-ci", at: declaredAt, pr: { number: 1 } }));
   }
-  writeFileSync(join(stateDir, "wake-ledger"), ledger);
+  writeFileSync(join(stateDirectory, "wake-ledger"), ledger);
   codeHostOf({ holders, prs });
-  return readIdleClaimedHours({ now: NOW, stateDir, declaration: TWO_TRACKERS });
+  return readIdleClaimedHours({ now: NOW, stateDir: stateDirectory, declaration: TWO_TRACKERS });
 }
 
 /**
@@ -43,14 +43,14 @@ function idleReading({ holders, prs = [], declare = {}, ledger = "" }: { holders
  * @param given.holders the claimed rows, each with its tracker index, row number, session and claim time
  * @param given.prs the open pull requests, each with its holder's session
  */
-function codeHostOf({ holders, prs }: { holders: { tracker: number; row: number; session: string; claimedAt: number }[]; prs: { session: string }[] }) {
+function codeHostOf({ holders, prs }: IdleCodeHostFacts) {
   const host = withRepositoryReads(createFakeCodeHost());
   const repos = ["a11ign/a11ign", "a11ign/agent-org"];
-  repos.forEach((repo, tracker) => holdRepository(host.rowsWorld, repo, {
+  for (const [tracker, repository] of repos.entries()) holdRepository(host.rowsWorld, repository, {
     rows: holders.filter((h) => h.tracker === tracker).map((h) => fakeRow(host.rowsWorld, h.row, { labels: ["in-progress", `session:${h.session}`],
       comments: claimedRow(h.row, h.session, h.claimedAt).comments.map((c, id) => ({ id: id + 1, ...c })) })),
     pulls: tracker === 0 ? prs.map((p, i) => ({ number: i + 1, body: "", headRefName: `b${i}`, labels: [`session:${p.session}`], isDraft: false, armed: false, merged: false, mergedAt: null, createdAt: "2026-10-01T00:00:00Z", comments: [] })) : [],
-  }));
+  });
   substituteCodeHost(host);
   return host;
 }
@@ -78,22 +78,22 @@ test("a declaration older than the claim, or than the holder's last turn start, 
 
 test("a claim older than the window counts only the window, and an undated claim is named and not counted", () => {
   assert.equal(idleReading({ holders: [{ tracker: 0, row: 8, session: "worker-8", claimedAt: NOW - 30 * HOUR_MS }] })?.hours, 24);
-  const undated = idleReading({ holders: [{ tracker: 0, row: 9, session: "worker-9", claimedAt: Number.NaN }] });
+  const undated = idleReading({ holders: [{ tracker: 0, row: 9, session: "worker-9", claimedAt: NaN }] });
   assert.deepEqual(undated?.undated, ["a11ign/a11ign#9"]);
   assert.equal(undated?.hours, 0);
 });
 
 test("a refused list is unknown, never 0, and the number is in the report and the readings line", () => {
-  const stateDir = tmpDir("org-retro-idle-");
+  const stateDirectory = temporaryDirectory("org-retro-idle-");
   substituteCodeHost(createFakeCodeHost());
-  assert.equal(readIdleClaimedHours({ now: NOW, stateDir, declaration: TWO_TRACKERS }), null, "no tracker list: the code host holds neither tracker");
+  assert.equal(readIdleClaimedHours({ now: NOW, stateDir: stateDirectory, declaration: TWO_TRACKERS }), null, "no tracker list: the code host holds neither tracker");
   const noPullRequests = codeHostOf({ holders: [], prs: [] });
-  assert.notEqual(readIdleClaimedHours({ now: NOW, stateDir, declaration: TWO_TRACKERS }), null, "CONTROL: held, empty trackers and no pull requests read as 0");
+  assert.notEqual(readIdleClaimedHours({ now: NOW, stateDir: stateDirectory, declaration: TWO_TRACKERS }), null, "CONTROL: held, empty trackers and no pull requests read as 0");
   noPullRequests.rowsWorld.failures.set("openPullsNamingRowsOf", new Error("HTTP 502"));
-  assert.equal(readIdleClaimedHours({ now: NOW, stateDir, declaration: TWO_TRACKERS }), null, "no open pull-request list");
+  assert.equal(readIdleClaimedHours({ now: NOW, stateDir: stateDirectory, declaration: TWO_TRACKERS }), null, "no open pull-request list");
   noPullRequests.rowsWorld.failures.clear();
   noPullRequests.rowsWorld.failures.set("readRowsSince", new Error("HTTP 502"));
-  assert.equal(readIdleClaimedHours({ now: NOW, stateDir, declaration: TWO_TRACKERS }), null, "no merged-pull-request list");
+  assert.equal(readIdleClaimedHours({ now: NOW, stateDir: stateDirectory, declaration: TWO_TRACKERS }), null, "no merged-pull-request list");
   const reading = { hours: 120, claims: 12, idleClaims: 12, undated: [] };
   const base = { merged: [], openPrs: [], journal: "", ledger: "", turns: [], handFixes: HAND_FIXES_ONE, readings: parseReadings("") };
   const report = buildReport({ ...base, idleClaimedHours: reading }, NOW);
@@ -102,7 +102,8 @@ test("a refused list is unknown, never 0, and the number is in the report and th
   assert.match(renderReport(report), /^- Worker-hours idle on a claimed row with no declaration: (better|worse|same|no baseline|unknown) \(now 120/m, "and trended");
   assert.equal(buildReport(base, NOW).numbers.idleClaimedHours, null, "a read nobody made is null, not 0");
   assert.match(renderReport(buildReport({ ...base, idleClaimedHours: null }, NOW)), /^- Worker-hours idle on a claimed row with no declaration: unknown \(/m);
-  const dir = tmpDir("org-retro-");
-  assert.equal(recordReading({ stateDir: dir, date: report.date, numbers: report.numbers }), "recorded");
-  assert.equal(JSON.parse(readFileSync(join(dir, READINGS_FILE), "utf8").trim()).numbers.idleClaimedHours, 120, "the readings file carries it");
+  const directory = temporaryDirectory("org-retro-");
+  assert.equal(recordReading({ stateDir: directory, date: report.date, numbers: report.numbers }), "recorded");
+  const written = JSON.parse(readFileSync(join(directory, READINGS_FILE), "utf8").trim());
+  assert.equal(written.numbers.idleClaimedHours, 120, "the readings file carries it");
 });

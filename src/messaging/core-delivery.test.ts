@@ -5,6 +5,10 @@ import { describe, test } from "node:test";
 
 import { createLedger } from "./ledger/ledger.ts";
 import { HOUR, MINUTE, START, harness, request, tickAt } from "./core-fixture.ts";
+import type { EventSupplier } from "./core-delivery.types.ts";
+
+const release = () => ({ key: "release:example/project@v1.0.0", kind: "release", severity: "info", firstSeenAt: START, text: "project 1.0.0 is out", links: [] });
+const incident = () => ({ key: "incident:trunk-red", kind: "incident", severity: "critical", firstSeenAt: START, text: "main is red", links: [] });
 
 describe("HEY-68: a spoken provider is sent what can be said", () => {
   test("an event goes out without its URLs and links, and the ledger holds what was said", async () => {
@@ -50,10 +54,9 @@ describe("HEY-68: a spoken provider is sent what can be said", () => {
 });
 
 describe("HEY-340: a release message that keeps failing is given up, and said once", () => {
-  const release = () => ({ key: "release:example/project@v1.0.0", kind: "release", severity: "info", firstSeenAt: START, text: "project 1.0.0 is out", links: [] });
   const TICK = 5 * MINUTE;
 
-  async function failing(run: ReturnType<typeof harness>, events: () => unknown[], ticks: number) {
+  async function failing(run: ReturnType<typeof harness>, events: EventSupplier, ticks: number) {
     const actions: string[] = [];
     for (let tick = 0; tick < ticks; tick += 1) actions.push(await failOnce(run, events()));
     return actions;
@@ -99,7 +102,6 @@ describe("HEY-340: a release message that keeps failing is given up, and said on
 
   test("an incident that fails 30 times is still tried", async () => {
     const run = harness({ config: { kinds: { incident: { holdDownMs: 0 } } } });
-    const incident = () => ({ key: "incident:trunk-red", kind: "incident", severity: "critical", firstSeenAt: START, text: "main is red", links: [] });
 
     const actions = await failing(run, () => [incident()], 30);
 

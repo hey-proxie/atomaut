@@ -21,7 +21,10 @@ function world() {
  * @param tracker the fake tracker the board reads
  * @param key the ticket's key
  */
-const linked = async (tracker: ReturnType<typeof createFakeTracker>, key: string) => (await tracker.pullStates!([key])).get(key);
+const linked = async (tracker: ReturnType<typeof createFakeTracker>, key: string) => {
+  const states = await tracker.pullStates!([key]);
+  return states.get(key);
+};
 
 test("the code host a scenario seeds with a cancelled check and a removal from the merge queue is the fake that passes the code host contract suite, reading back what was seeded", async () => {
   const { host, pulls } = world();

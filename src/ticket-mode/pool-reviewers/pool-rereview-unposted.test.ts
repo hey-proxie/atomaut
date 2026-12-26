@@ -9,13 +9,14 @@
 import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import assert from "node:assert/strict";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
-import type { HostView } from "../host-pressure/admission.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { HostView } from "../host-pressure/admission.types.ts";
 import { FLOOR, GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import { VERDICT_RETRY_MS } from "./pool-reviewers.ts";
 import { BODY, clock, HEAD, MINUTE, refusedFile, settled, standoffRun } from "../pool/standoff/pool-standoff-fixture.ts";
 import { readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath } from "../reviewer-port/reviewer-port.ts";
+import type { Run, StageDecision } from "./pool-rereview-unposted.types.ts";
+import assert from "node:assert/strict";
 
 /** What the worker's reply says, which summons the re-review. */
 const REPLY = "That is not a defect in this diff: the bundle was 340 KB before it.";
@@ -25,13 +26,12 @@ const QUESTION = `**Review of #1 at \`${HEAD}\`, by reviewer-1: needs a decision
 
 /** A verdict file holding `text`, written at `at` on the fixture's clock. */
 function verdictFile(text: string, at: number = clock.ms): string {
-  const file = join(tmpDir("rereview-verdict-"), "verdict.md");
+  const file = join(temporaryDirectory("rereview-verdict-"), "verdict.md");
   writeFileSync(file, text);
   utimesSync(file, new Date(at), new Date(at));
   return file;
 }
 
-type Run = Awaited<ReturnType<typeof standoffRun>>;
 
 /** A re-review that ended with no file, was prompted, and whose fresh re-review also ended with none: the pool has given up on it. */
 async function givenUp() {
@@ -46,8 +46,8 @@ async function givenUp() {
 }
 
 /** A run whose blocked head, set up as `options` say, is being re-reviewed for the worker's reply, with what the tests read of it. */
-async function rereviewing(options: Parameters<typeof standoffRun>[0] = {}) {
-  const run = await standoffRun(options);
+async function rereviewing() {
+  const run = await standoffRun({});
   await run.startRereview(REPLY);
   assert.equal(run.reviewer.started.length, 2, "the first review, and the re-review of the same head");
   return { ...run, ...readers(run) };
@@ -165,7 +165,7 @@ test("HEY-145: a repost the door refuses becomes a stand-off, with no retry sche
   const { reviewer, sweep, ended, entry, memory, key } = await rereviewing();
   const refuse: typeof reviewer.repostVerdict = async (ref, file) => {
     reviewer.reposted.push({ ref, file });
-    const copy = join(tmpDir("rereview-refused-"), "refused-verdict.md");
+    const copy = join(temporaryDirectory("rereview-refused-"), "refused-verdict.md");
     writeFileSync(copy, refusedFile("not convinced"));
     utimesSync(copy, new Date(clock.ms), new Date(clock.ms));
     ended(copy);
@@ -273,7 +273,7 @@ test("HEY-145: a head the deciding agent has, or has decided since the re-review
 });
 
 /** Asserts, saying `why`, that a re-review whose head has the stand-off `standoff` is neither prompted nor started again. */
-async function assertNotRetried(why: string, standoff: Readonly<{ stage: "planner" | "worker"; decidedAt?: number }>): Promise<void> {
+async function assertNotRetried(why: string, standoff: Readonly<StageDecision>): Promise<void> {
   const { reviewer, fixture, url, entry, sweep, ended, memory, key } = await rereviewing();
   ended();
   const held = { url, head: HEAD, review: null, reasons: "over the limit", reply: REPLY, decisions: null, ...standoff };

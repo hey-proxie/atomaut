@@ -3,8 +3,9 @@ import type { TraceEvent } from "../store.ts";
 import { UNPRICED_LISTED } from "./constants.ts";
 import { isStanding } from "./pull-keys.ts";
 import { emptyTally, inputSide, withTurn } from "./tallies.ts";
-import type { Placed } from "./turn-index.ts";
-import type { Tally, TrackerClass } from "./report-types.ts";
+import type { Tally, TrackerClass } from "./index.types.ts";
+import type { Placed } from "./turn-index.types.ts";
+import type { StandingSeatTally } from "./spend.types.ts";
 
 /**
  * `unreadable` is the transcripts the ingest could not read: no turn of theirs is in the store, so they are listed, not folded in.
@@ -19,7 +20,7 @@ export function spendFigures(spend: ReturnType<typeof spendOf>, unreadable: stri
     unmeasured: { ...spend.unmeasured, unreadableTranscripts: unreadable },
     unplaced: spend.unplaced,
     ...codexFigures(spend),
-    unpricedModels: [...spend.unpricedModels].sort(([a, x], [b, y]) => y - x || a.localeCompare(b)).slice(0, UNPRICED_LISTED),
+    unpricedModels: [...spend.unpricedModels].toSorted(([a, x], [b, y]) => y - x || a.localeCompare(b)).slice(0, UNPRICED_LISTED),
     cacheRead: { share: spend.input.side > 0 ? spend.input.cacheRead / spend.input.side : null, cacheRead: spend.input.cacheRead, inputSide: spend.input.side },
   };
 }
@@ -40,7 +41,7 @@ function emptySpend() {
     byTracker: ({ product: emptyTally(), org: emptyTally(), unclassified: emptyTally() } as Record<TrackerClass, Tally>),
     standingSeats: emptyTally(),
     otherOverhead: emptyTally(),
-    standing: new Map<string, Tally & { onRows: Tally; }>(), input: { cacheRead: 0, side: 0 }, unpricedModels: new Map<string, number>(),
+    standing: new Map<string, StandingSeatTally>(), input: { cacheRead: 0, side: 0 }, unpricedModels: new Map<string, number>(),
     unpricedCodex: emptyTally(),
     pricedCodex: emptyTally(),
   };
@@ -52,33 +53,30 @@ function addSpend(accumulator: ReturnType<typeof emptySpend>, entry: Placed, tra
   addToPricing(accumulator, entry.turn);
 }
 
-function addToTotals(accumulator: ReturnType<typeof emptySpend>, { turn, kind, rows }: Placed, trackerOf: Map<number, TrackerClass>) {
+function addToTotals(accumulator: ReturnType<typeof emptySpend>, { turn, kind, rows = [] }: Placed, trackerOf: Map<number, TrackerClass>) {
   accumulator.all = withTurn(accumulator.all, turn);
   accumulator[kind] = withTurn(accumulator[kind], turn);
-  if (kind === "rowed") {
-    const tracker = classOfRows(rows ?? [], trackerOf);
-    accumulator.byTracker[tracker] = withTurn(accumulator.byTracker[tracker], turn);
-  }
+  if (kind !== "rowed") return;
+  const tracker = classOfRows(rows, trackerOf);
+  accumulator.byTracker[tracker] = withTurn(accumulator.byTracker[tracker], turn);
 }
 
 function addToSeats(accumulator: ReturnType<typeof emptySpend>, { turn, kind }: Placed) {
   if (kind === "overhead" && isStanding(turn.session)) accumulator.standingSeats = withTurn(accumulator.standingSeats, turn);
   else if (kind === "overhead") accumulator.otherOverhead = withTurn(accumulator.otherOverhead, turn);
   const standingSeat = kind === "overhead" || (kind === "rowed" && isStanding(turn.session));
-  if (standingSeat) {
-    const own = accumulator.standing.get(turn.session) ?? { ...emptyTally(), onRows: emptyTally() };
-    accumulator.standing.set(turn.session, kind === "overhead" ? withTurn(own, turn) : { ...own, onRows: withTurn(own.onRows, turn) });
-  }
+  if (!standingSeat) return;
+  const own = accumulator.standing.get(turn.session) ?? { ...emptyTally(), onRows: emptyTally() };
+  accumulator.standing.set(turn.session, kind === "overhead" ? withTurn(own, turn) : { ...own, onRows: withTurn(own.onRows, turn) });
 }
 
 function addToPricing(accumulator: ReturnType<typeof emptySpend>, turn: TraceEvent) {
   if (typeof turn.costUsd !== "number") accumulator.unpricedModels.set(String(turn.model), (accumulator.unpricedModels.get(String(turn.model)) ?? 0) + 1);
   if (turn.harness === "codex" && typeof turn.costUsd === "number") accumulator.pricedCodex = withTurn(accumulator.pricedCodex, turn);
   else if (turn.harness === "codex") accumulator.unpricedCodex = withTurn(accumulator.unpricedCodex, turn);
-  if (turn.tokens) {
-    accumulator.input.cacheRead += turn.tokens.cacheRead;
-    accumulator.input.side += inputSide(turn.tokens);
-  }
+  if (!turn.tokens) return;
+  accumulator.input.cacheRead += turn.tokens.cacheRead;
+  accumulator.input.side += inputSide(turn.tokens);
 }
 
 /**
@@ -92,7 +90,7 @@ function classOfRows(rows: number[], trackerOf: Map<number, TrackerClass>): Trac
 }
 
 function overheadFigures(spend: ReturnType<typeof spendOf>) {
-  const standing = [...spend.standing].filter(([, own]) => own.turns > 0).sort(([a], [b]) => a.localeCompare(b));
+  const standing = [...spend.standing].filter(([, own]) => own.turns > 0).toSorted(([a], [b]) => a.localeCompare(b));
   return { ...spend.overhead, share: shareOf(spend.overhead, spend.all), standingSeats: spend.standingSeats, otherNoRow: spend.otherOverhead, bySession: standing.map(([session, own]) => ({ session, ...own, onRows: own.onRows })) };
 }
 

@@ -1,6 +1,7 @@
-import type { QueueFailure, QueueFailureJob } from "../../../src/plugins/contracts/code-host.ts";
-import type { AsyncGh, Gh } from "../gh.ts";
 import { pullOf } from "../pulls/pull-feedback.ts";
+import type { AsyncGh, FailedCall, Gh } from "../index.types.ts";
+import type { ArmState, AsyncHoldChange, ChangeAddress, GroupRun, HoldChange, JobStep, JobsRun } from "./merge-queue.types.ts";
+import type { QueueFailure, QueueFailureJob } from "../../../src/plugins/contracts/code-host.types.ts";
 
 /** The label the board puts on a pull request it holds back from the arm bot: every arm bot in the org skips a pull request with a label that starts `hold:` (core's `HOLD_PREFIX`). */
 export const HOLD_LABEL = "hold:board";
@@ -21,28 +22,25 @@ const NOT_THERE = /HTTP 404|Not Found|does not exist/i;
 const PER_PAGE = 100;
 
 /**
- * The `gh` arguments that read the jobs of run `runId` of `repo`.
- * @param repo the repository, as owner/name
+ * The `gh` arguments that read the jobs of run `runId` of `repository`.
+ * @param repository the repository, as owner/name
  * @param runId the id of the run
  */
-export const jobsArgs = (repo: string, runId: number): string[] => ["api", `repos/${repo}/actions/runs/${runId}/jobs?filter=latest&per_page=${PER_PAGE}`];
+export const jobsArguments = (repository: string, runId: number): string[] => ["api", `repos/${repository}/actions/runs/${runId}/jobs?filter=latest&per_page=${PER_PAGE}`];
 
 /**
- * The `gh` arguments that read the runs of the merge group at `groupCommit` of `repo`.
- * @param repo the repository, as owner/name
+ * The `gh` arguments that read the runs of the merge group at `groupCommit` of `repository`.
+ * @param repository the repository, as owner/name
  * @param groupCommit the commit of the merge group
  */
-const groupRunsArgs = (repo: string, groupCommit: string): string[] => ["api", `repos/${repo}/actions/runs?event=merge_group&head_sha=${groupCommit}&per_page=${PER_PAGE}`];
-
-/** One run of a merge group as far as the board reads it. */
-type GroupRun = { id: number; html_url: string; conclusion?: unknown };
+const groupRunsArguments = (repository: string, groupCommit: string): string[] => ["api", `repos/${repository}/actions/runs?event=merge_group&head_sha=${groupCommit}&per_page=${PER_PAGE}`];
 
 /**
  * Whether `runs` is a list of at least one run that names its id and its page.
  * @param runs the parsed runs of a merge group, of any shape
  */
 const isRunList = (runs: unknown): runs is GroupRun[] =>
-  Array.isArray(runs) && runs.length > 0 && runs.every((run) => Number.isInteger(run?.id) && typeof run.html_url === "string");
+  Array.isArray(runs) && runs.length > 0 && runs.every((run) => Number.isSafeInteger(run?.id) && typeof run.html_url === "string");
 
 /**
  * The failing `merge_group` run behind the removal of the pull request at `url` from the merge group at `groupCommit`: the commit is the `head_sha` of that group's runs, so the
@@ -53,36 +51,41 @@ const isRunList = (runs: unknown): runs is GroupRun[] =>
  * @param gh runs a `gh` call and returns its text
  */
 export function readQueueFailure(url: string, groupCommit: string, gh: Gh): QueueFailure | null {
-  const repo = groupOf(url, groupCommit);
-  if (repo === null) return null;
-  return failureOfGroup(repo, groupCommit, gh);
+  const repository = groupOf(url, groupCommit);
+  if (repository === null) return null;
+  return failureOfGroup(repository, groupCommit, gh);
 }
 
 /**
- * The failure of the merge group at `groupCommit` of `repo`, read with `gh`, or null when any of its reads is refused or answers in another shape.
- * @param repo the repository, as owner/name
+ * The failure of the merge group at `groupCommit` of `repository`, read with `gh`, or null when any of its reads is refused or answers in another shape.
+ * @param repository the repository, as owner/name
  * @param groupCommit the commit of the merge group
  * @param gh runs a `gh` call and returns its text
  */
-function failureOfGroup(repo: string, groupCommit: string, gh: Gh): QueueFailure | null {
+function failureOfGroup(repository: string, groupCommit: string, gh: Gh): QueueFailure | null {
   try {
-    return failureOfRuns(repo, groupRunsIn(gh(groupRunsArgs(repo, groupCommit))), gh);
+    const runs = groupRunsIn(gh(groupRunsArguments(repository, groupCommit)));
+    return failureOfRuns(repository, runs, gh);
   } catch {
     return null;
   }
 }
 
 /**
- * The failure behind `runs` of `repo`, reading the jobs of every failed run with `gh`, or null when `runs` is null.
- * @param repo the repository, as owner/name
+ * The failure behind `runs` of `repository`, reading the jobs of every failed run with `gh`, or null when `runs` is null.
+ * @param repository the repository, as owner/name
  * @param runs the runs of the merge group, or null when they could not be read
  * @param gh runs a `gh` call and returns its text
  */
-function failureOfRuns(repo: string, runs: GroupRun[] | null, gh: Gh): QueueFailure | null {
+function failureOfRuns(repository: string, runs: GroupRun[] | null, gh: Gh): QueueFailure | null {
   if (runs === null) return null;
   const failed = runs.filter((run) => FAILED.has(run.conclusion));
   const first = failed[0] ?? runs[0];
-  return { runId: first.id, runUrl: first.html_url, jobs: failed.flatMap((run) => failedJobsIn(repo, run, gh(jobsArgs(repo, run.id)))) };
+  const jobs = failed.flatMap((run) => {
+    const text = gh(jobsArguments(repository, run.id));
+    return failedJobsIn(repository, run, text);
+  });
+  return { runId: first.id, runUrl: first.html_url, jobs };
 }
 
 /**
@@ -106,18 +109,18 @@ function groupOf(url: string, groupCommit: string): string | null {
 
 /**
  * The jobs of `run` that failed, with the first step of each that failed, from the text `gh` printed for the run's jobs. THROWS for an answer that lists no jobs.
- * @param repo the repository, as owner/name
+ * @param repository the repository, as owner/name
  * @param run the run whose jobs these are
  * @param run.id the id of the run
  * @param text the text `gh` printed for the run's jobs
  */
-export function failedJobsIn(repo: string, run: { id: number }, text: string): QueueFailureJob[] {
+export function failedJobsIn(repository: string, run: JobsRun, text: string): QueueFailureJob[] {
   const jobs: unknown = JSON.parse(text).jobs;
-  if (!Array.isArray(jobs)) throw new Error("the jobs of a run did not answer");
-  return jobs.filter((job) => FAILED.has(job?.conclusion) && typeof job.name === "string" && Number.isInteger(job.id)).map((job) => {
-    const steps: { name?: unknown; conclusion?: unknown; number?: unknown }[] = Array.isArray(job.steps) ? job.steps : [];
-    const failing = steps.filter((step) => FAILED.has(step.conclusion) && typeof step.name === "string").sort((a, b) => Number(a.number) - Number(b.number))[0];
-    return { name: job.name, step: failing === undefined ? null : String(failing.name), detailsUrl: `https://github.com/${repo}/actions/runs/${run.id}/job/${job.id}` };
+  if (!Array.isArray(jobs)) throw new TypeError("the jobs of a run did not answer");
+  return jobs.filter((job) => FAILED.has(job?.conclusion) && typeof job.name === "string" && Number.isSafeInteger(job.id)).map((job) => {
+    const steps: JobStep[] = Array.isArray(job.steps) ? job.steps : [];
+    const failing = steps.filter((step) => FAILED.has(step.conclusion) && typeof step.name === "string").toSorted((a, b) => Number(a.number) - Number(b.number))[0];
+    return { name: job.name, step: failing === undefined ? null : String(failing.name), detailsUrl: `https://github.com/${repository}/actions/runs/${run.id}/job/${job.id}` };
   });
 }
 
@@ -128,37 +131,41 @@ export function failedJobsIn(repo: string, run: { id: number }, text: string): Q
  * @param gh runs a `gh` call and resolves to its text
  */
 export async function readQueueFailureAsync(url: string, groupCommit: string, gh: AsyncGh): Promise<QueueFailure | null> {
-  const repo = groupOf(url, groupCommit);
-  if (repo === null) return null;
-  return failureOfGroupAsync(repo, groupCommit, gh);
+  const repository = groupOf(url, groupCommit);
+  if (repository === null) return null;
+  return failureOfGroupAsync(repository, groupCommit, gh);
 }
 
 /**
- * {@link failureOfGroup} without holding the process still: `repo`, `groupCommit` and `gh` as there.
- * @param repo the repository, as owner/name
+ * {@link failureOfGroup} without holding the process still: `repository`, `groupCommit` and `gh` as there.
+ * @param repository the repository, as owner/name
  * @param groupCommit the commit of the merge group
  * @param gh runs a `gh` call and resolves to its text
  */
-async function failureOfGroupAsync(repo: string, groupCommit: string, gh: AsyncGh): Promise<QueueFailure | null> {
+async function failureOfGroupAsync(repository: string, groupCommit: string, gh: AsyncGh): Promise<QueueFailure | null> {
   try {
-    return await failureOfRunsAsync(repo, groupRunsIn(await gh(groupRunsArgs(repo, groupCommit))), gh);
+    const runs = groupRunsIn(await gh(groupRunsArguments(repository, groupCommit)));
+    return await failureOfRunsAsync(repository, runs, gh);
   } catch {
     return null;
   }
 }
 
 /**
- * {@link failureOfRuns} without holding the process still: `repo`, `runs` and `gh` as there, one run's jobs at a time.
- * @param repo the repository, as owner/name
+ * {@link failureOfRuns} without holding the process still: `repository`, `runs` and `gh` as there, one run's jobs at a time.
+ * @param repository the repository, as owner/name
  * @param runs the runs of the merge group, or null when they could not be read
  * @param gh runs a `gh` call and resolves to its text
  */
-async function failureOfRunsAsync(repo: string, runs: GroupRun[] | null, gh: AsyncGh): Promise<QueueFailure | null> {
+async function failureOfRunsAsync(repository: string, runs: GroupRun[] | null, gh: AsyncGh): Promise<QueueFailure | null> {
   if (runs === null) return null;
   const failed = runs.filter((run) => FAILED.has(run.conclusion));
   const first = failed[0] ?? runs[0];
   const jobs: QueueFailureJob[] = [];
-  for (const run of failed) jobs.push(...failedJobsIn(repo, run, await gh(jobsArgs(repo, run.id))));
+  for (const run of failed) {
+    const text = await gh(jobsArguments(repository, run.id));
+    jobs.push(...failedJobsIn(repository, run, text));
+  }
   return { runId: first.id, runUrl: first.html_url, jobs };
 }
 
@@ -169,14 +176,19 @@ async function failureOfRunsAsync(repo: string, runs: GroupRun[] | null, gh: Asy
  * @param gh runs a `gh` call and resolves to its text
  */
 export async function readQueuedHead(url: string, groupCommit: string, gh: AsyncGh): Promise<string | null> {
-  const repo = groupOf(url, groupCommit);
-  return repo === null ? null : secondParentOf(repo, groupCommit, gh);
+  const repository = groupOf(url, groupCommit);
+  return repository === null ? null : secondParentOf(repository, groupCommit, gh);
 }
 
-/** The second parent of `commit` of `repo`, read with `gh`, or null when the read is refused or the commit has one parent. */
-async function secondParentOf(repo: string, commit: string, gh: AsyncGh): Promise<string | null> {
+/**
+ * The second parent of `commit` of `repository`, read with `gh`, or null when the read is refused or the commit has one parent.
+ * @param repository the repository, as `owner/name`
+ * @param commit the commit whose second parent is read
+ * @param gh runs a `gh` call and resolves to its text
+ */
+async function secondParentOf(repository: string, commit: string, gh: AsyncGh): Promise<string | null> {
   try {
-    const head: unknown = JSON.parse(await gh(["api", `repos/${repo}/commits/${commit}`])).parents?.[1]?.sha;
+    const head: unknown = JSON.parse(await gh(["api", `repos/${repository}/commits/${commit}`])).parents?.[1]?.sha;
     return typeof head === "string" ? head : null;
   } catch {
     return null;
@@ -184,33 +196,48 @@ async function secondParentOf(repo: string, commit: string, gh: AsyncGh): Promis
 }
 
 /**
- * The `gh` arguments that read the labels of pull request `number` of `repo`.
- * @param repo the repository, as owner/name
+ * The `gh` arguments that read the labels of pull request `number` of `repository`.
+ * @param repository the repository, as owner/name
  * @param number the number of the pull request
  */
-const labelsArgs = (repo: string, number: number): string[] => ["api", `repos/${repo}/issues/${number}/labels?per_page=${PER_PAGE}`];
+const labelsArguments = (repository: string, number: number): string[] => ["api", `repos/${repository}/issues/${number}/labels?per_page=${PER_PAGE}`];
 
 /**
- * The `gh` arguments that take the hold label off pull request `number` of `repo`.
- * @param repo the repository, as owner/name
+ * The `gh` arguments that take the hold label off pull request `number` of `repository`.
+ * @param repository the repository, as owner/name
  * @param number the number of the pull request
  */
-const liftArgs = (repo: string, number: number): string[] => ["api", "-X", "DELETE", `repos/${repo}/issues/${number}/labels/${encodeURIComponent(HOLD_LABEL)}`];
+const liftArguments = (repository: string, number: number): string[] => ["api", "-X", "DELETE", `repos/${repository}/issues/${number}/labels/${encodeURIComponent(HOLD_LABEL)}`];
 
 /**
  * The `gh` arguments that make the hold label, which `--force` leaves as it is but for its description.
- * @param repo the repository, as owner/name
+ * @param repository the repository, as owner/name
  */
-const makeLabelArgs = (repo: string): string[] => ["label", "create", HOLD_LABEL, "--force", "--description", HOLD_DESCRIPTION, "--color", HOLD_COLOR, "-R", repo];
+const makeLabelArguments = (repository: string): string[] => ["label", "create", HOLD_LABEL, "--force", "--description", HOLD_DESCRIPTION, "--color", HOLD_COLOR, "-R", repository];
 /**
- * The `gh` arguments that put the hold label on pull request `number` of `repo`.
- * @param repo the repository, as owner/name
+ * The `gh` arguments that put the hold label on pull request `number` of `repository`.
+ * @param repository the repository, as owner/name
  * @param number the number of the pull request
  */
-const putLabelArgs = (repo: string, number: number): string[] => ["api", "-X", "POST", `repos/${repo}/issues/${number}/labels`, "-f", `labels[]=${HOLD_LABEL}`];
+const putLabelArguments = (repository: string, number: number): string[] => ["api", "-X", "POST", `repos/${repository}/issues/${number}/labels`, "-f", `labels[]=${HOLD_LABEL}`];
 
 const isHeld = (labels: readonly string[]): boolean => labels.includes(HOLD_LABEL);
 const isLifted = (labels: readonly string[]): boolean => !labels.includes(HOLD_LABEL);
+
+/**
+ * The label names a pull request has, as `gh` reads them back.
+ * @param repository the repository, as owner/name
+ * @param number the number of the pull request
+ * @param gh runs a `gh` call and returns its text
+ */
+const labelsOf = (repository: string, number: number, gh: Gh): string[] => labelNamesIn(gh(labelsArguments(repository, number)));
+/**
+ * {@link labelsOf} without holding the process still.
+ * @param repository the repository, as owner/name
+ * @param number the number of the pull request
+ * @param gh runs a `gh` call and resolves to its text
+ */
+const labelsOfAsync = async (repository: string, number: number, gh: AsyncGh): Promise<string[]> => labelNamesIn(await gh(labelsArguments(repository, number)));
 
 /**
  * Holds the pull request at `url` from merging: puts {@link HOLD_LABEL} on it, then turns auto-merge off, then takes it out of the merge queue, and reads all three back. The label goes first so that no arm bot arms it in between.
@@ -219,37 +246,35 @@ const isLifted = (labels: readonly string[]): boolean => !labels.includes(HOLD_L
  * @param url the address of the pull request to hold
  * @param gh runs a `gh` call and returns its text
  */
-export function holdPullRequest(url: string, gh: Gh): boolean {
-  const { repo, number } = changeOf(url);
+export function isPullRequestHeld(url: string, gh: Gh): boolean {
+  const { repository, number } = changeOf(url);
   try {
-    return holdAndRead(repo, number, gh);
-  } catch (err) {
-    throw new Error(firstLine(err));
+    return isHoldConfirmed(repository, number, gh);
+  } catch (error) {
+    throw new Error(firstLine(error));
   }
 }
 
 /**
- * The writes of a hold of pull request `number` of `repo`, then its read back, each run by `gh`.
- * @param repo the repository, as owner/name
+ * The writes of a hold of pull request `number` of `repository`, then its read back, each run by `gh`.
+ * @param repository the repository, as owner/name
  * @param number the number of the pull request
  * @param gh runs a `gh` call and returns its text
  */
-function holdAndRead(repo: string, number: number, gh: Gh): boolean {
-  placeHold(repo, number, gh);
-  for (const call of disarmCalls(repo, number, armStateIn(gh(armStateArgs(repo, number))))) gh(call);
-  const labels = labelNamesIn(gh(labelsArgs(repo, number)));
-  const state = armStateIn(gh(armStateArgs(repo, number)));
+function isHoldConfirmed(repository: string, number: number, gh: Gh): boolean {
+  placeHold(repository, number, gh);
+  const armedBefore = armStateIn(gh(armStateArguments(repository, number)));
+  for (const call of disarmCalls(repository, number, armedBefore)) gh(call);
+  const labels = labelNamesIn(gh(labelsArguments(repository, number)));
+  const state = armStateIn(gh(armStateArguments(repository, number)));
   return isHeld(labels) && isDisarmed(state);
 }
-
-/** What says whether a pull request can still merge by itself, and the id it is dequeued by. */
-type ArmState = { id: string; autoMergeRequest?: unknown; mergeQueueEntry?: unknown };
 
 const ARM_STATE_QUERY = "query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){id autoMergeRequest{enabledAt} mergeQueueEntry{state}}}}";
 const DEQUEUE_MUTATION = "mutation($id:ID!){dequeuePullRequest(input:{id:$id}){mergeQueueEntry{state}}}";
 
-const armStateArgs = (repo: string, number: number): string[] => {
-  const [owner, name] = repo.split("/");
+const armStateArguments = (repository: string, number: number): string[] => {
+  const [owner, name] = repository.split("/", 2);
   return ["api", "graphql", "-f", `query=${ARM_STATE_QUERY}`, "-f", `o=${owner}`, "-f", `r=${name}`, "-F", `n=${number}`, "--jq", ".data.repository.pullRequest"];
 };
 
@@ -259,23 +284,23 @@ const armStateArgs = (repo: string, number: number): string[] => {
  */
 function armStateIn(text: string): ArmState {
   const state = JSON.parse(text) as ArmState | null;
-  if (typeof state?.id !== "string") throw new Error("the pull request did not say whether it is armed");
+  if (typeof state?.id !== "string") throw new TypeError("the pull request did not say whether it is armed");
   return state;
 }
 
 const isDisarmed = ({ autoMergeRequest, mergeQueueEntry }: ArmState): boolean => !autoMergeRequest && !mergeQueueEntry;
 
 /**
- * The calls that turn off, on pull request `number` of `repo` with node `id`, what is on: its `autoMergeRequest` and its `mergeQueueEntry`.
- * @param repo the repository, as owner/name
+ * The calls that turn off, on pull request `number` of `repository` with node `id`, what is on: its `autoMergeRequest` and its `mergeQueueEntry`.
+ * @param repository the repository, as owner/name
  * @param number the number of the pull request
  * @param state the arm state of the pull request
  * @param state.id the pull request's node id
  * @param state.autoMergeRequest set while auto-merge is on
  * @param state.mergeQueueEntry set while the pull request is in the merge queue
  */
-const disarmCalls = (repo: string, number: number, { id, autoMergeRequest, mergeQueueEntry }: ArmState): string[][] => [
-  ...(autoMergeRequest ? [["pr", "merge", String(number), "--disable-auto", "--repo", repo]] : []),
+const disarmCalls = (repository: string, number: number, { id, autoMergeRequest, mergeQueueEntry }: ArmState): string[][] => [
+  ...(autoMergeRequest ? [["pr", "merge", String(number), "--disable-auto", "--repo", repository]] : []),
   ...(mergeQueueEntry ? [["api", "graphql", "-f", `query=${DEQUEUE_MUTATION}`, "-f", `id=${id}`]] : []),
 ];
 
@@ -283,10 +308,10 @@ const disarmCalls = (repo: string, number: number, { id, autoMergeRequest, merge
  * The repository (`owner/name`) and number of the pull request at `url`. THROWS for an address that is no pull request.
  * @param url the address of the pull request
  */
-function changeOf(url: string): { repo: string; number: number } {
+function changeOf(url: string): ChangeAddress {
   const pull = pullOf(url);
   if (pull === null) throw new Error(`${url} is not a GitHub pull request address`);
-  return { repo: `${pull.owner}/${pull.repo}`, number: pull.number };
+  return { repository: `${pull.owner}/${pull.repo}`, number: pull.number };
 }
 
 /**
@@ -295,82 +320,77 @@ function changeOf(url: string): { repo: string; number: number } {
  */
 function labelNamesIn(text: string): string[] {
   const labels: unknown = JSON.parse(text);
-  if (!Array.isArray(labels)) throw new Error("the labels of the pull request did not answer");
+  if (!Array.isArray(labels)) throw new TypeError("the labels of the pull request did not answer");
   return labels.map((label) => String(label?.name));
 }
 
 /**
  * The first line `gh` printed that says something, with the command `execFileSync`-style messages begin with left out.
- * @param err the error a `gh` call threw
+ * @param error the error a `gh` call threw
  */
-function firstLine(err: unknown): string {
-  const { stderr } = err as { stderr?: unknown };
-  const text = typeof stderr === "string" && stderr.trim() !== "" ? stderr : String((err as Error)?.message ?? err);
+function firstLine(error: unknown): string {
+  const { stderr } = error as FailedCall;
+  const text = typeof stderr === "string" && stderr.trim() !== "" ? stderr : String((error as Error)?.message ?? error);
   return text.split("\n").map((line) => line.trim()).find((line) => line !== "" && !line.startsWith("Command failed:")) ?? "GitHub refused the request";
 }
 
 /**
  * Puts the hold label on, making the label first when the repository has none.
- * @param repo the repository, as owner/name
+ * @param repository the repository, as owner/name
  * @param number the number of the pull request
  * @param gh runs a `gh` call and returns its text
  */
-function placeHold(repo: string, number: number, gh: Gh): void {
-  gh(makeLabelArgs(repo));
-  gh(putLabelArgs(repo, number));
+function placeHold(repository: string, number: number, gh: Gh): void {
+  gh(makeLabelArguments(repository));
+  gh(putLabelArguments(repository, number));
 }
 
 /**
- * {@link holdPullRequest} of the pull request at `url` without holding the process still, each call run by `gh`.
+ * {@link isPullRequestHeld} of the pull request at `url` without holding the process still, each call run by `gh`.
  * @param url the address of the pull request to hold
  * @param gh runs a `gh` call and resolves to its text
  */
-export async function holdPullRequestAsync(url: string, gh: AsyncGh): Promise<boolean> {
-  const { repo, number } = changeOf(url);
+export async function isPullRequestHeldAsync(url: string, gh: AsyncGh): Promise<boolean> {
+  const { repository, number } = changeOf(url);
   try {
-    return await holdAndReadAsync(repo, number, gh);
-  } catch (err) {
-    throw new Error(firstLine(err));
+    return await isHoldConfirmedAsync(repository, number, gh);
+  } catch (error) {
+    throw new Error(firstLine(error));
   }
 }
 
 /**
- * {@link holdAndRead} without holding the process still: `repo`, `number` and `gh` as there.
- * @param repo the repository, as owner/name
+ * {@link isHoldConfirmed} without holding the process still: `repository`, `number` and `gh` as there.
+ * @param repository the repository, as owner/name
  * @param number the number of the pull request
  * @param gh runs a `gh` call and resolves to its text
  */
-async function holdAndReadAsync(repo: string, number: number, gh: AsyncGh): Promise<boolean> {
-  await placeHoldAsync(repo, number, gh);
-  for (const call of disarmCalls(repo, number, armStateIn(await gh(armStateArgs(repo, number))))) await gh(call);
-  const labels = labelNamesIn(await gh(labelsArgs(repo, number)));
-  const state = armStateIn(await gh(armStateArgs(repo, number)));
+async function isHoldConfirmedAsync(repository: string, number: number, gh: AsyncGh): Promise<boolean> {
+  await placeHoldAsync(repository, number, gh);
+  const armedBefore = armStateIn(await gh(armStateArguments(repository, number)));
+  for (const call of disarmCalls(repository, number, armedBefore)) await gh(call);
+  const labels = labelNamesIn(await gh(labelsArguments(repository, number)));
+  const state = armStateIn(await gh(armStateArguments(repository, number)));
   return isHeld(labels) && isDisarmed(state);
 }
 
 /**
  * {@link placeHold} without holding the process still.
- * @param repo the repository, as owner/name
+ * @param repository the repository, as owner/name
  * @param number the number of the pull request
  * @param gh runs a `gh` call and resolves to its text
  */
-async function placeHoldAsync(repo: string, number: number, gh: AsyncGh): Promise<void> {
-  await gh(makeLabelArgs(repo));
-  await gh(putLabelArgs(repo, number));
+async function placeHoldAsync(repository: string, number: number, gh: AsyncGh): Promise<void> {
+  await gh(makeLabelArguments(repository));
+  await gh(putLabelArguments(repository, number));
 }
 
 /**
- * Takes {@link HOLD_LABEL} off the pull request at `url` and reads the labels back: true when it is off, and when it was never on. It arms nothing. THROWS as {@link holdPullRequest} does.
+ * Takes {@link HOLD_LABEL} off the pull request at `url` and reads the labels back: true when it is off, and when it was never on. It arms nothing. THROWS as {@link isPullRequestHeld} does.
  * @param url the address of the pull request to release
  * @param gh runs a `gh` call and returns its text
  */
-export const releasePullRequest = (url: string, gh: Gh): boolean => changedHold(url, { change: (repo, number) => liftHold(repo, number, gh), asked: isLifted, gh });
-
-/** What {@link changedHold} is asked besides the address: the change, the check of the labels it leaves and the runner. */
-type HoldChange = { change: (repo: string, number: number) => void; asked: (labels: readonly string[]) => boolean; gh: Gh };
-
-/** What {@link changedHoldAsync} is asked besides the address: the change, the check of the labels it leaves and the async runner. */
-type AsyncHoldChange = { change: (repo: string, number: number) => Promise<void>; asked: (labels: readonly string[]) => boolean; gh: AsyncGh };
+export const isPullRequestReleased = (url: string, gh: Gh): boolean => isLabelChangeConfirmed(url, { change: (repository, number) => liftHold(repository, number, gh), asked: isLifted, gh });
 
 /**
  * Runs `change` on the labels of the pull request at `url`, then reads them back: true when `asked` says they are as the change meant. THROWS, in GitHub's own first line, for a call GitHub refuses. The release uses it.
@@ -380,74 +400,74 @@ type AsyncHoldChange = { change: (repo: string, number: number) => Promise<void>
  * @param options.asked says whether the labels read back are as the change meant
  * @param options.gh runs a `gh` call and returns its text
  */
-function changedHold(url: string, { change, asked, gh }: HoldChange): boolean {
-  const { repo, number } = changeOf(url);
+function isLabelChangeConfirmed(url: string, { change, asked, gh }: HoldChange): boolean {
+  const { repository, number } = changeOf(url);
   try {
-    change(repo, number);
-    return asked(labelNamesIn(gh(labelsArgs(repo, number))));
-  } catch (err) {
-    throw new Error(firstLine(err));
+    change(repository, number);
+    return asked(labelsOf(repository, number, gh));
+  } catch (error) {
+    throw new Error(firstLine(error));
   }
 }
 
 /**
  * Takes the hold label off, or finds it already gone.
- * @param repo the repository, as owner/name
+ * @param repository the repository, as owner/name
  * @param number the number of the pull request
  * @param gh runs a `gh` call and returns its text
  */
-function liftHold(repo: string, number: number, gh: Gh): void {
+function liftHold(repository: string, number: number, gh: Gh): void {
   try {
-    gh(liftArgs(repo, number));
-  } catch (err) {
-    if (!isNotThere(err)) throw err;
+    gh(liftArguments(repository, number));
+  } catch (error) {
+    if (!isNotThere(error)) throw error;
   }
 }
 
 /**
- * Whether the refusal `err` says the label is not there: a label GitHub says is not there is a label that is off.
- * @param err the error a `gh` call threw
+ * Whether the refusal `error` says the label is not there: a label GitHub says is not there is a label that is off.
+ * @param error the error a `gh` call threw
  */
-function isNotThere(err: unknown): boolean {
-  const { stderr } = err as { stderr?: unknown };
-  return NOT_THERE.test(`${typeof stderr === "string" ? stderr : ""}\n${String((err as Error)?.message ?? err)}`);
+function isNotThere(error: unknown): boolean {
+  const { stderr } = error as FailedCall;
+  return NOT_THERE.test(`${typeof stderr === "string" ? stderr : ""}\n${String((error as Error)?.message ?? error)}`);
 }
 
 /**
- * {@link releasePullRequest} without holding the process still.
+ * {@link isPullRequestReleased} without holding the process still.
  * @param url the address of the pull request to release
  * @param gh runs a `gh` call and resolves to its text
  */
-export const releasePullRequestAsync = (url: string, gh: AsyncGh): Promise<boolean> => changedHoldAsync(url, { change: (repo, number) => liftHoldAsync(repo, number, gh), asked: isLifted, gh });
+export const isPullRequestReleasedAsync = (url: string, gh: AsyncGh): Promise<boolean> => isLabelChangeConfirmedAsync(url, { change: (repository, number) => liftHoldAsync(repository, number, gh), asked: isLifted, gh });
 
 /**
- * {@link changedHold} without holding the process still.
+ * {@link isLabelChangeConfirmed} without holding the process still.
  * @param url the address of the pull request
  * @param options the change, the check of its result and the runner, each named below
  * @param options.change makes the change to the pull request's labels
  * @param options.asked says whether the labels read back are as the change meant
  * @param options.gh runs a `gh` call and resolves to its text
  */
-async function changedHoldAsync(url: string, { change, asked, gh }: AsyncHoldChange): Promise<boolean> {
-  const { repo, number } = changeOf(url);
+async function isLabelChangeConfirmedAsync(url: string, { change, asked, gh }: AsyncHoldChange): Promise<boolean> {
+  const { repository, number } = changeOf(url);
   try {
-    await change(repo, number);
-    return asked(labelNamesIn(await gh(labelsArgs(repo, number))));
-  } catch (err) {
-    throw new Error(firstLine(err));
+    await change(repository, number);
+    return asked(await labelsOfAsync(repository, number, gh));
+  } catch (error) {
+    throw new Error(firstLine(error));
   }
 }
 
 /**
  * {@link liftHold} without holding the process still.
- * @param repo the repository, as owner/name
+ * @param repository the repository, as owner/name
  * @param number the number of the pull request
  * @param gh runs a `gh` call and resolves to its text
  */
-async function liftHoldAsync(repo: string, number: number, gh: AsyncGh): Promise<void> {
+async function liftHoldAsync(repository: string, number: number, gh: AsyncGh): Promise<void> {
   try {
-    await gh(liftArgs(repo, number));
-  } catch (err) {
-    if (!isNotThere(err)) throw err;
+    await gh(liftArguments(repository, number));
+  } catch (error) {
+    if (!isNotThere(error)) throw error;
   }
 }

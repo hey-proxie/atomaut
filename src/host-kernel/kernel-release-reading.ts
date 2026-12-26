@@ -2,15 +2,14 @@
  * Reads the running kernel's release and the newest installed kernel of the same flavour from `/boot`, and orders them. A read that was refused is `not-read`, never a guess.
  */
 import { describe } from "../host/hang-settings.ts";
-
-export type KernelReading = { state: "newer" | "current" | "not-read", running?: string, installed?: string, why?: string };
+import type { BootEntriesRead, KernelReading, ListBootEntries, ParsedRelease, ReadRelease, ReleaseRead } from "./kernel-release-reading.types.ts";
 
 /**
  * A read that was refused is `not-read`, never up to date: an unlisted `/boot` and an equal pair of kernels would otherwise look the same.
  * @param uname reads the running release
  * @param bootEntries lists the names in `/boot`
  */
-export function kernelReading(uname: () => string, bootEntries: () => string[]): KernelReading {
+export function kernelReading(uname: ReadRelease, bootEntries: ListBootEntries): KernelReading {
   const running = runningRelease(uname);
   if ("unread" in running) return { state: "not-read", why: `the running kernel (uname -r) could not be read: ${running.unread}` };
   const entries = bootNames(bootEntries);
@@ -18,19 +17,19 @@ export function kernelReading(uname: () => string, bootEntries: () => string[]):
   return readingOf(running.release, entries.names);
 }
 
-function runningRelease(uname: () => string): { release: string } | { unread: string } {
+function runningRelease(uname: ReadRelease): ReleaseRead {
   try {
     return { release: uname().trim() };
-  } catch (cause) {
-    return { unread: describe(cause) };
+  } catch (error) {
+    return { unread: describe(error) };
   }
 }
 
-function bootNames(bootEntries: () => string[]): { names: string[] } | { unread: string } {
+function bootNames(bootEntries: ListBootEntries): BootEntriesRead {
   try {
     return { names: bootEntries() };
-  } catch (cause) {
-    return { unread: describe(cause) };
+  } catch (error) {
+    return { unread: describe(error) };
   }
 }
 
@@ -48,7 +47,7 @@ function readingOf(running: string, entries: string[]): KernelReading {
  * @param release the kernel's release name
  * @returns the numbers and flavour, or null for a name that is not a kernel release
  */
-export function parseRelease(release: string): { nums: number[]; flavour: string; } | null {
+export function parseRelease(release: string): ParsedRelease | null {
   const match = /^(\d+)\.(\d+)\.(\d+)-(\d+)-([a-z][\w.+]*)$/.exec(release);
   return match === null ? null : { nums: match.slice(1, 5).map(Number), flavour: match[5] };
 }
@@ -74,5 +73,9 @@ function newestInstalled(bootEntries: string[], flavour: string): string | null 
     .map((release) => ({ release, parsed: parseRelease(release) }))
     .filter(({ parsed }) => parsed !== null && parsed.flavour === flavour);
   if (releases.length === 0) return null;
-  return releases.reduce((best, next) => (compareNums(next.parsed?.nums ?? [], best.parsed?.nums ?? []) > 0 ? next : best)).release;
+  let best = releases[0];
+  for (const next of releases.slice(1)) {
+    if (compareNums(next.parsed?.nums ?? [], best.parsed?.nums ?? []) > 0) best = next;
+  }
+  return best.release;
 }

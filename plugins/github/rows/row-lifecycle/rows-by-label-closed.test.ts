@@ -10,7 +10,7 @@ import { readRowsByLabel } from "./rows-by-label.ts";
  */
 const recording = (...pages: string[]) => {
   const seen: string[][] = [];
-  return { seen, run: (args: string[]): string => { seen.push(args); return pages[seen.length - 1] ?? pages[pages.length - 1]; } };
+  return { seen, run: (arguments_: string[]): string => { seen.push(arguments_); return pages[seen.length - 1] ?? pages.at(-1); } };
 };
 
 const SELECT = "number labels(first:50){nodes{name}} closedAt";
@@ -30,7 +30,9 @@ test("the CLOSED rows labelled in-progress are a CONNECTION in the repository ai
     + "issues(states:CLOSED,labels:[$label],first:100,after:$after,orderBy:{field:CREATED_AT,direction:DESC}){pageInfo{hasNextPage endCursor} nodes{number labels(first:50){nodes{name}} closedAt}}}}",
   "-F", "owner=a11ign", "-F", "name=agent-org", "-F", "label=in-progress"]]);
   assert.ok(!seen[0].includes("--search") && !seen[0].includes("--label") && !seen[0].includes("--state"), "no argument is a GitHub search");
-  assert.ok(!/comments|body/.test(String((seen[0].find((arg) => arg.startsWith("query=")) ?? "").replace(/^.*?pageInfo\{hasNextPage endCursor\} nodes\{/, ""))), "and the page is the debris: no comments, no body");
+  const query = seen[0].find((argument) => argument.startsWith("query=")) ?? "";
+  const debris = query.replace(/^.*?pageInfo\{hasNextPage endCursor\} nodes\{/, "");
+  assert.ok(!/comments|body/.test(debris), "and the page is the debris: no comments, no body");
 });
 
 test("a population of more than one page is read page by page from the cursor, and the cut `newest` asks for is the most it returns", () => {
@@ -38,7 +40,7 @@ test("a population of more than one page is read page by page from the cursor, a
   const { seen, run } = recording(page(first, "c100"), page([{ number: 900 }, { number: 899 }]));
   const got = readRowsByLabel({ label: "in-progress", state: "CLOSED", select: "number", newest: 101, run }, {} as never);
   assert.equal(got.length, 101, "cut at the newest 101");
-  assert.deepEqual(seen.map((args) => args.filter((arg) => arg.startsWith("after="))), [[], ["after=c100"]], "the second page asks from the first page's cursor");
+  assert.deepEqual(seen.map((arguments_) => arguments_.filter((argument) => argument.startsWith("after="))), [[], ["after=c100"]], "the second page asks from the first page's cursor");
 });
 
 test("a CLOSED read that is refused, or answers something that is no connection, throws: the caller turns it into `null`, never `[]`", () => {

@@ -33,8 +33,9 @@ test("a command that finishes answers its own status and output", () => {
   assert.match(runWithin("/nonexistent/agent-org-test", [], 1_000).stderr, /ENOENT/);
 });
 
+const ended = (status: number | null, signal: NodeJS.Signals | null) => runGuarded("tailscale", [], { timeoutMs: 1_000, env: {}, spawn: () => ({ pid: 1, output: [], status, signal, stdout: "", stderr: "" }) });
+
 test("HEY-410: a command that a signal ended answers the signal, and one that exited has none", () => {
-  const ended = (status: number | null, signal: NodeJS.Signals | null) => runGuarded("tailscale", [], { timeoutMs: 1_000, env: {}, spawn: () => ({ pid: 1, output: [], status, signal, stdout: "", stderr: "" }) });
   assert.deepEqual(ended(null, "SIGTERM"), { status: null, stdout: "", stderr: "", signal: "SIGTERM" });
   assert.deepEqual(ended(0, null), { status: 0, stdout: "", stderr: "" });
 });

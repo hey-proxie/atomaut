@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ErrorState } from "../lifecycle/ErrorState.tsx";
 import { useShell } from "../shell/ShellProvider.tsx";
+import type { FailureBannerProps } from "./FailureBanner.types.ts";
 
 /**
  * The banner of a failure: the server's sentence for an action it refused (`refusal`), else for a read that failed, with Retry reading again and Dismiss hiding it until the next
@@ -9,7 +10,7 @@ import { useShell } from "../shell/ShellProvider.tsx";
  * @param props.refusal the server's sentence for a refused action, or null
  * @param props.clearRefusal clears the refusal
  */
-export function FailureBanner({ refusal, clearRefusal }: Readonly<{ refusal: string | null; clearRefusal: () => void }>) {
+export function FailureBanner({ refusal, clearRefusal }: FailureBannerProps) {
   const { tickets } = useShell();
   const sentence = refusal ?? (tickets.state === "error" ? tickets.refusal : null);
   const [dismissed, setDismissed] = useState<string | null>(null);

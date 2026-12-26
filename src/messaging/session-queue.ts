@@ -6,6 +6,7 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
 import { classifyText, VERDICT } from "./classify.ts";
+import type { Ask, ApprovalCheck, ApprovalResult, AskState, Closing, Desk, FoundAsk, LineWriter, NewAsk, PerformInput, PerformResult, RefusalInput, Reply, SessionQueueDependencies, StatusInput } from "./session-queue.types.ts";
 import { hostFilePath } from "../install/paths.ts";
 import { hostMessagingConfig, MessagingConfigRefusal, messagingOffPlace, messagingSiteOf } from "./config.ts";
 import { createLedger, describeError } from "./ledger/ledger.ts";
@@ -26,8 +27,6 @@ const ID_BYTES = 3;
 const MAX_FIELD = 1000;
 const TEXT_FIELDS = Object.freeze(["what", "why", "resultWanted"]);
 
-export type Ask = { id: string; askedAt: string; approvedByMessage: string; what: string; why: string; resultWanted: string };
-
 const DEFAULT_DEPS = () => ({
   root: process.cwd(), env: process.env as Record<string, string | undefined>, home: homedir(), now: Date.now, stdin: readStdin,
   out: (line: string) => console.log(line), err: (line: string) => console.error(line),
@@ -36,8 +35,7 @@ const DEFAULT_DEPS = () => ({
 /** What is on stdin; "" for a terminal, which would otherwise hang waiting for a person. */
 async function readStdin(): Promise<string> {
   if (process.stdin.isTTY) return "";
-  const chunks: Buffer[] = [];
-  for await (const chunk of process.stdin) chunks.push(chunk);
+  const chunks: Buffer[] = await Array.fromAsync(process.stdin);
   return Buffer.concat(chunks).toString("utf8");
 }
 
@@ -50,10 +48,10 @@ const USAGE = "usage: chairman:queue add --message=<ref> --what=... --why=... --
  * Only `add` needs messaging switched on: it is the org's side. The chairman's session runs the rest on the same host and needs no declaration.
  * Returns the exit code.
  * @param argv the command-line arguments after the script's name
- * @param deps overrides for the defaults: working directory, environment, home, clock, stdin and the two output lines
+ * @param dependencies overrides for the defaults: working directory, environment, home, clock, stdin and the two output lines
  */
-export async function main(argv: string[], deps: Partial<ReturnType<typeof DEFAULT_DEPS>> = {}): Promise<number> {
-  const resolved = { ...DEFAULT_DEPS(), ...deps };
+export async function main(argv: string[], dependencies: Partial<ReturnType<typeof DEFAULT_DEPS>> = {}): Promise<number> {
+  const resolved = { ...DEFAULT_DEPS(), ...dependencies };
   try {
     return await runVerb(argv, resolved);
   } catch (error) {
@@ -76,9 +74,9 @@ async function runVerb(argv: string[], { root, env, home, now, stdin, out, err }
   return code;
 }
 
-function reportError(error: unknown, err: (line: string) => void): number {
-  if (!(error instanceof Error)) throw error;
-  err(`chairman:queue: ${error instanceof MessagingConfigRefusal ? "MALFORMED -- " : ""}${describeError(error)}`);
+function reportError(error: unknown, writeError: LineWriter): number {
+  if (!(Error.isError(error))) throw error;
+  writeError(`chairman:queue: ${error instanceof MessagingConfigRefusal ? "MALFORMED -- " : ""}${describeError(error)}`);
   return exitCodeFor(error);
 }
 
@@ -90,10 +88,8 @@ function reportError(error: unknown, err: (line: string) => void): number {
  * @param options.ledger the delivery ledger, to append to and read back
  * @param options.now the clock, in milliseconds
  * @param options.newId makes the id of a new ask
- * @param options.ledger.append adds one entry to the delivery ledger
- * @param options.ledger.read returns every line of the delivery ledger
  */
-export function createSessionQueue({ path, ledger, now, newId = () => `q-${randomBytes(ID_BYTES).toString("hex")}` }: { path: string; ledger: { append: (entry: Record<string, unknown>) => Record<string, any>; read: () => Record<string, any>[]; }; now: () => number; newId?: () => string; }) {
+export function createSessionQueue({ path, ledger, now, newId = () => `q-${randomBytes(ID_BYTES).toString("hex")}` }: SessionQueueDependencies) {
   const desk = { path, ledger, now, newId };
   return {
     add: (entry: NewAsk): Reply => addAsk(desk, entry),
@@ -103,11 +99,6 @@ export function createSessionQueue({ path, ledger, now, newId = () => `q-${rando
     status: (): string => statusLine({ asks: readAsks(path), lines: ledger.read() }),
   };
 }
-
-type Desk = { path: string; ledger: { append: (entry: Record<string, unknown>) => Record<string, any>; read: () => Record<string, any>[]; }; now: () => number; newId: () => string; };
-type Reply = { outcome: "done" | "refused"; say: string; };
-type NewAsk = { ref: string; words: string | null; what: string; why: string; resultWanted: string; };
-type Closing = { id: string; result: string; handFix: boolean; };
 
 function addAsk({ path, ledger, now, newId }: Desk, { ref, words, ...fields }: NewAsk): Reply {
   const mode = modeProblem(path);
@@ -138,7 +129,7 @@ function takeAsk(desk: Desk, id: string): Reply {
   return { outcome: "done", say: `took ${id}.` };
 }
 
-function findAsk({ path, ledger }: Desk, id: string): { ask: Ask; taken: boolean; done: Record<string, any> | null; } | null {
+function findAsk({ path, ledger }: Desk, id: string): FoundAsk | null {
   const ask = readAsks(path).find((candidate) => candidate.id === id);
   return ask === undefined ? null : { ask, ...(outcomes(ledger.read()).get(id) ?? { taken: false, done: null }) };
 }
@@ -158,16 +149,15 @@ function closeAsk(desk: Desk, { id, result, handFix }: Closing): Reply {
  * What has happened to each ask, folded from the ledger. Take and done are ledger lines with no key, so the notification fold never reads them, and the queue file is never rewritten while the chairman's session reads it.
  * @param lines the ledger lines, queue lines among them
  */
-function outcomes(lines: Record<string, any>[]): Map<string, { taken: boolean; done: Record<string, any> | null; }> {
-  const folded = new Map();
-  for (const line of lines.filter((candidate) => candidate.direction === QUEUE_DIRECTION && typeof candidate.id === "string")) {
-    const state = folded.get(line.id) ?? { taken: false, done: null };
-    folded.set(line.id, stateAfter(state, line));
+function outcomes(lines: Record<string, any>[]): Map<string, AskState> {
+  const folded = new Map<string, AskState>();
+  for (const line of lines) {
+    if (line.direction === QUEUE_DIRECTION && typeof line.id === "string") folded.set(line.id, stateAfter(folded.get(line.id) ?? { taken: false, done: null }, line));
   }
   return folded;
 }
 
-function stateAfter(state: { taken: boolean; done: Record<string, any> | null; }, line: Record<string, any>): { taken: boolean; done: Record<string, any> | null; } {
+function stateAfter(state: AskState, line: Record<string, any>): AskState {
   return { taken: state.taken || line.op === "take", done: line.op === "done" ? line : state.done };
 }
 
@@ -177,7 +167,7 @@ function stateAfter(state: { taken: boolean; done: Record<string, any> | null; }
  * @param input.asks every ask in the queue file
  * @param input.lines the delivery ledger lines
  */
-export function statusLine({ asks, lines }: { asks: Ask[]; lines: Record<string, any>[]; }): string {
+export function statusLine({ asks, lines }: StatusInput): string {
   const seen = outcomes(lines);
   const open = asks.filter((ask) => (seen.get(ask.id)?.done ?? null) === null);
   const read = lastRead(lines);
@@ -192,7 +182,7 @@ export function statusLine({ asks, lines }: { asks: Ask[]; lines: Record<string,
  */
 export function lastRead(lines: Record<string, any>[]): string | null {
   const reads = lines.filter((line) => line.direction === QUEUE_DIRECTION && line.op === "read");
-  return reads.length === 0 ? null : reads[reads.length - 1].ts;
+  return reads.length === 0 ? null : reads.at(-1)?.ts;
 }
 
 /**
@@ -213,7 +203,7 @@ function secretProblem(text: string): string | null {
  * @param input.ref the message ref of the chairman's OK
  * @param input.words the chairman's own words from stdin, or null
  */
-function refusalOf({ lines, asks, fields, ref, words }: { lines: Record<string, any>[]; asks: Ask[]; fields: Record<string, string>; ref: string; words: string | null; }): string | null {
+function refusalOf({ lines, asks, fields, ref, words }: RefusalInput): string | null {
   for (const name of TEXT_FIELDS) {
     const problem = fieldProblem(name, fields[name]);
     if (problem !== null) return problem;
@@ -237,7 +227,8 @@ function fieldProblem(name: string, value: string): string | null {
  * @param check.ref the message ref the OK names
  * @param check.words the chairman's own words from stdin, or null
  */
-export function verifyApproval(lines: Record<string, any>[], { ref, words }: { ref: string; words: string | null; }): { ok: true; } | { ok: false; why: string; } {
+// eslint-disable-next-line unicorn/prefer-default-parameters -- a null words is checked as an empty reply, which a destructuring default would not do
+export function verifyApproval(lines: Record<string, any>[], { ref, words }: ApprovalCheck): ApprovalResult {
   const hasButtonAnswer = lines.some((line) => line.direction === "answer" && line.step === FORME_STEP && line.via === "button" && line.messageRef === ref);
   if (hasButtonAnswer) return { ok: true };
   return checkMessage(lines, { ref, text: words ?? "" });
@@ -275,8 +266,8 @@ function askFrom(text: string, where: string): Ask {
 function jsonFrom(text: string, where: string): unknown {
   try {
     return JSON.parse(text);
-  } catch (cause) {
-    throw new Error(`${where} is not JSON`, { cause });
+  } catch (error) {
+    throw new Error(`${where} is not JSON`, { cause: error });
   }
 }
 
@@ -290,10 +281,10 @@ function isAsk(line: unknown): line is Ask {
   return keys.length === ASK_FIELDS.length && ASK_FIELDS.every((field) => keys.includes(field) && typeof (line as Record<string, unknown>)[field] === "string");
 }
 
-async function perform(queue: ReturnType<typeof createSessionQueue>, { verb, positionals, values, stdin }: { verb: string; positionals: string[]; values: Record<string, any>; stdin: () => Promise<string>; }): Promise<{ lines: string[]; code: number; }> {
-  const one = (outcome: { outcome: string; say: string; }) => ({ lines: [outcome.say], code: outcome.outcome === "refused" ? EXIT.refused : EXIT.ok });
+async function perform(queue: ReturnType<typeof createSessionQueue>, { verb, positionals, values, stdin }: PerformInput): Promise<PerformResult> {
   if (verb === "list") return { lines: queue.list(), code: EXIT.ok };
   if (verb === "status") return { lines: [queue.status()], code: EXIT.ok };
+  const one = (outcome: Reply) => ({ lines: [outcome.say], code: outcome.outcome === "refused" ? EXIT.refused : EXIT.ok });
   if (verb === "take") return one(queue.take(expectArguments(positionals, 1)[0]));
   if (verb === "done") return one(queue.done({ id: expectArguments(positionals, 1)[0], result: values.result ?? "", handFix: values["hand-fix"] === true }));
   if (verb !== "add") throw new Refusal(USAGE);

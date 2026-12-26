@@ -1,6 +1,8 @@
 /**
  * The reading of the `underspecified` stops in the row comments: which spec field each worker named, counted by field over a window. A leaf with no imports, so the retro and the tests can read it without the lint.
  */
+import type { RowCommentFields, StopWindow, UnderspecifiedReading, UnderspecifiedStop } from "./underspecified-stops.types.ts";
+
 /** The fields a spec block has, in the order a reader meets them; also the vocabulary an "underspecified" stop names one from. */
 export const SPEC_FIELDS = Object.freeze(["files", "tests.path", "tests.cases", "tests", "run", "out_of_scope", "errors", "examples"] as const);
 
@@ -8,9 +10,6 @@ export const SPEC_FIELDS = Object.freeze(["files", "tests.path", "tests.cases", 
 export const UNDERSPECIFIED_DAILY_LIMIT = 2;
 /** A stop that names no field in {@link SPEC_FIELDS} is counted here, never dropped: "which field" being unanswered is itself the finding. */
 export const UNNAMED_FIELD = "unnamed";
-
-export type UnderspecifiedStop = { at: number; row: number | null; field: string };
-export type UnderspecifiedReading = { status: "read"; total: number; byField: Record<string, number>; overLimit: string[] };
 
 const STOP_LINE = /^[ \t>*_-]*underspecified[*_]*[ \t]*:[*_]*[ \t]*(.*)$/i;
 
@@ -24,15 +23,15 @@ const STOP_LINE = /^[ \t>*_-]*underspecified[*_]*[ \t]*:[*_]*[ \t]*(.*)$/i;
  * @param window.since the window's start, in milliseconds
  * @param window.until the window's end, in milliseconds
  */
-export function underspecifiedStops(comments: readonly unknown[], { since, until }: { since: number; until: number }): UnderspecifiedStop[] {
+export function underspecifiedStops(comments: readonly unknown[], { since, until }: StopWindow): UnderspecifiedStop[] {
   return comments.flatMap((comment) => {
-    const { body, created_at: createdAt, issue_url: issueUrl } = (comment ?? {}) as { body?: unknown; created_at?: unknown; issue_url?: unknown };
-    const at = typeof createdAt === "string" ? Date.parse(createdAt) : Number.NaN;
-    if (typeof body !== "string" || !inWindow(at, since, until)) return [];
-    const row = typeof issueUrl === "string" ? Number(issueUrl.split("/").pop()) : Number.NaN;
+    const { body, created_at: createdAt, issue_url: issueUrl } = new Object(comment) as RowCommentFields;
+    const at = typeof createdAt === "string" ? Date.parse(createdAt) : NaN;
+    if (typeof body !== "string" || !isInWindow(at, since, until)) return [];
+    const row = typeof issueUrl === "string" ? Number(issueUrl.split("/").pop()) : NaN;
     return body.split(/\r?\n/).flatMap((line) => {
       const match = STOP_LINE.exec(line);
-      return match === null ? [] : fieldsOfLine(match[1]).map((field) => ({ at, row: Number.isInteger(row) ? row : null, field }));
+      return match === null ? [] : fieldsOfLine(match[1]).map((field) => ({ at, row: Number.isSafeInteger(row) ? row : null, field }));
     });
   });
 }
@@ -44,7 +43,7 @@ export function underspecifiedStops(comments: readonly unknown[], { since, until
  * @param until the window's end
  * @returns whether `at` falls inside the window
  */
-function inWindow(at: number, since: number, until: number): boolean {
+function isInWindow(at: number, since: number, until: number): boolean {
   return at >= since && at < until;
 }
 
@@ -60,7 +59,7 @@ function fieldsOfLine(rest: string): string[] {
  * @param token the text of one field the stop names
  */
 export function fieldOf(token: string): string {
-  const cleaned = token.toLowerCase().replace(/[`*]/g, "").trim().replace(/^_+|_+$/g, "").replace(/\[\d+\]/g, "");
+  const cleaned = token.toLowerCase().replaceAll(/[`*]/g, "").trim().replaceAll(/^_+|_+$/g, "").replaceAll(/\[\d+\]/g, "");
   return SPEC_FIELDS.find((field) => cleaned === field || cleaned.startsWith(`${field}.`)) ?? UNNAMED_FIELD;
 }
 
@@ -72,7 +71,7 @@ export function fieldOf(token: string): string {
 export function underspecifiedReading(stops: readonly UnderspecifiedStop[]): UnderspecifiedReading {
   const byField: Record<string, number> = {};
   for (const { field } of stops) byField[field] = (byField[field] ?? 0) + 1;
-  const overLimit = Object.entries(byField).filter(([, count]) => count > UNDERSPECIFIED_DAILY_LIMIT).sort((a, b) => b[1] - a[1]).map(([field]) => field);
+  const overLimit = Object.entries(byField).filter(([, count]) => count > UNDERSPECIFIED_DAILY_LIMIT).toSorted((a, b) => b[1] - a[1]).map(([field]) => field);
   return { status: "read", total: stops.length, byField, overLimit };
 }
 
@@ -85,7 +84,7 @@ export function underspecifiedLines(reading: UnderspecifiedReading | null | unde
   const label = "- Underspecified stops by field";
   if (reading === null || reading === undefined) return [`${label}: unknown (the row comments could not be read)`];
   if (reading.total === 0) return [`${label}: none in the 24 hours`];
-  const counts = Object.entries(reading.byField).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([field, count]) => `${field} ${count}`).join(", ");
+  const counts = Object.entries(reading.byField).toSorted((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([field, count]) => `${field} ${count}`).join(", ");
   const over = reading.overLimit.map((field) => `  - \`${field}\` is above ${UNDERSPECIFIED_DAILY_LIMIT} a day (${reading.byField[field]}): file a \`ready\` class row to tighten the lint or the spec writer's prompt for it`);
   return [`${label}: ${counts} (${reading.total} in all)`, ...over];
 }

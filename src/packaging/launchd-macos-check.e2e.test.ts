@@ -16,12 +16,16 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { NOT_A_RUNNER } from "../../.github/scripts/launchd-macos-check.ts";
 import { asProgram, inProcess } from "../lib/in-process-command.test.support.ts";
 import { main } from "../../.github/scripts/launchd-macos-check.ts";
+import type { ScratchUse } from "./launchd-macos-check.e2e.test.types.ts";
 
-/** Runs `fn` with an empty scratch folder, and removes the folder after. */
-async function withScratch<T>(fn: (scratch: string) => T | Promise<T>): Promise<T> {
+/**
+ * Runs `useScratch` with an empty scratch folder, and removes the folder after.
+ * @param useScratch what to run in the folder
+ */
+async function withScratch<T>(useScratch: ScratchUse<T>): Promise<T> {
   const scratch = mkdtempSync(join(tmpdir(), "launchd-macos-entry-"));
   try {
-    return await fn(scratch);
+    return await useScratch(scratch);
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }

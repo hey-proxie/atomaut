@@ -4,8 +4,10 @@
 import { ensureLabelsExist, moveProjectStatus } from "../../row-claim.ts";
 import { rows } from "../../plugins/rows.ts";
 import { REPO } from "../../project/project-identity.ts";
-import { defaultRun, type Tracker } from "../issue-body-and-region-checks.ts";
-import { homeTracker, sameTracker } from "../title-kind-and-label-refusals.ts";
+import { defaultRun } from "../issue-body-and-region-checks.ts";
+import type { Tracker } from "../issue-body-and-region-checks.types.ts";
+import type { EnsureLabelsOptions, MoveStatusOptions, StatusMove } from "./board-writes.types.ts";
+import { homeTracker, isSameTracker } from "../title-kind-and-label-refusals.ts";
 
 /**
  * #4078: THE STATUS MOVE, ON THE TRACKER'S BOARD. The home tracker's is `moveProjectStatus` exactly as it was, with its pre-write snapshot of
@@ -18,12 +20,12 @@ import { homeTracker, sameTracker } from "../title-kind-and-label-refusals.ts";
  * @param [deps.tracker] the tracker whose board the move happens on, the home's by default
  * @returns
  */
-export function moveTrackerStatus(issueNumber: number, statusName: string, { run = defaultRun, tracker = homeTracker() }: { run?: typeof defaultRun; tracker?: Tracker; } = {}): ReturnType<typeof moveProjectStatus> {
-  if (sameTracker(tracker, homeTracker())) return moveProjectStatus(issueNumber, statusName);
+export function moveTrackerStatus(issueNumber: number, statusName: string, { run = defaultRun, tracker = homeTracker() }: MoveStatusOptions = {}): ReturnType<typeof moveProjectStatus> {
+  if (isSameTracker(tracker, homeTracker())) return moveProjectStatus(issueNumber, statusName);
   return moveOnBoardOf(tracker, { issueNumber, statusName, run });
 }
 
-function moveOnBoardOf(tracker: Tracker, move: { issueNumber: number; statusName: string; run: typeof defaultRun }): ReturnType<typeof moveProjectStatus> {
+function moveOnBoardOf(tracker: Tracker, move: StatusMove): ReturnType<typeof moveProjectStatus> {
   try {
     setStatusOnBoardOf(tracker, move);
     return { moved: true };
@@ -49,10 +51,10 @@ function unmovedStatus({ board }: Tracker, { issueNumber, statusName }: Paramete
  * @param deps.run the `gh` call, the real one unless a test hands it another
  * @param deps.repo the repository, the home one by default
  */
-export function ensureLabelsOn(labels: string[], { run = defaultRun, repo = REPO }: { run?: typeof defaultRun; repo?: string; } = {}) {
-  if (repo === REPO) return ensureLabelsExist(labels);
+export function ensureLabelsOn(labels: string[], { run = defaultRun, repo: repository = REPO }: EnsureLabelsOptions = {}) {
+  if (repository === REPO) return ensureLabelsExist(labels);
   const code = rows();
-  for (const label of labels) code.ensureLabelIn({ repo, name: label, run: code.argumentsRunOf(run) });
+  for (const label of labels) code.ensureLabelIn({ repo: repository, name: label, run: code.argumentsRunOf(run) });
 }
 
 /**

@@ -9,8 +9,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { testEach } from "../lib/test-each.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { copiedRepository } from "../lib/copied-repository-fixture.ts";
+import type { TemporaryLogScene, TemporaryRootScene } from "./parent-recheck-summary.types.ts";
 
 /** The tool's own script, which sits beside this file, not the project's copy of it. */
 const CLI = fileURLToPath(new URL("../queue/parent-recheck-summary.ts", import.meta.url));
@@ -19,20 +20,13 @@ const CLI = fileURLToPath(new URL("../queue/parent-recheck-summary.ts", import.m
  * A realistic node:test TAP log shape: a failure near the top, buried among thousands of later passing subtests, then the real TAP summary at the end.
  */
 function tapLogWithEarlyFailure(): string {
-  const lines = ["TAP version 13", "# Subtest: some suite"];
-  lines.push("not ok 7 - the summary states WHEN it was written, and that time is within 60 minutes of the render");
-  lines.push("  ---");
-  lines.push("  error: |-");
-  lines.push("    expected 'stale' to equal 'fresh'");
-  lines.push("  ...");
+  const lines = ["TAP version 13", "# Subtest: some suite", "not ok 7 - the summary states WHEN it was written, and that time is within 60 minutes of the render", "  ---", "  error: |-", "    expected 'stale' to equal 'fresh'", "  ..."];
   for (let i = 8; i <= 4182; i++) lines.push(`ok ${i} - some passing subtest ${i}`);
-  lines.push("# tests 4182");
-  lines.push("# pass 4181");
-  lines.push("# fail 1");
+  lines.push("# tests 4182", "# pass 4181", "# fail 1");
   return lines.join("\n");
 }
 
-function inTempRoot(prefix: string, scene: (root: string) => void): void {
+function inTemporaryRoot(prefix: string, scene: TemporaryRootScene): void {
   const root = mkdtempSync(join(tmpdir(), prefix));
   try {
     scene(root);
@@ -41,18 +35,18 @@ function inTempRoot(prefix: string, scene: (root: string) => void): void {
   }
 }
 
-function withTempLog(content: string, fn: (path: string) => void) {
-  const dir = mkdtempSync(join(tmpdir(), "parent-recheck-summary-"));
-  const logPath = writeTempLog(dir, content);
+function withTemporaryLog(content: string, scene: TemporaryLogScene) {
+  const directory = mkdtempSync(join(tmpdir(), "parent-recheck-summary-"));
+  const logPath = writeTemporaryLog(directory, content);
   try {
-    fn(logPath);
+    scene(logPath);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
-function writeTempLog(dir: string, content: string): string {
-  const logPath = join(dir, "parent-test.log");
+function writeTemporaryLog(directory: string, content: string): string {
+  const logPath = join(directory, "parent-test.log");
   writeFileSync(logPath, content);
   return logPath;
 }
@@ -71,7 +65,7 @@ testEach("CLI: a real failing log prints the not-ok lines, the fail count, and R
     notSays: [/RECHECK_RESULT=fail/],
   },
 ], (testCase) => {
-  withTempLog(testCase.content, (logPath) => {
+  withTemporaryLog(testCase.content, (logPath) => {
     const out = execFileSync("node", [realpathSync(CLI), logPath],
       { encoding: "utf8" });
     for (const re of testCase.says) assert.match(out, re);
@@ -91,36 +85,36 @@ const originMove = copiedRepository("parent-recheck-origin-move-", buildOriginMo
 function buildOriginMoveFixture(root: string) {
   const origin = join(root, "origin.git");
   const primary = join(root, "primary");
-  execFileSync("git", ["init", "--quiet", "--bare", origin], { env: sandboxGitEnv() });
-  execFileSync("git", ["clone", "--quiet", origin, primary], { env: sandboxGitEnv() });
+  execFileSync("git", ["init", "--quiet", "--bare", origin], { env: sandboxGitEnvironment() });
+  execFileSync("git", ["clone", "--quiet", origin, primary], { env: sandboxGitEnvironment() });
   git(primary, ["symbolic-ref", "HEAD", "refs/heads/main"]);
-  const commit = (path: string, content: string, message: string) => {
-    writeFileSync(join(primary, path), content);
-    git(primary, ["add", path]);
+  const commit = (content: string, message: string) => {
+    writeFileSync(join(primary, "a.txt"), content);
+    git(primary, ["add", "a.txt"]);
     git(primary, ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", message]);
   };
 
-  commit("a.txt", "1\n", "BEFORE");
+  commit("1\n", "BEFORE");
   git(primary, ["push", "-q", "-u", "origin", "main"]);
   const before = git(primary, ["rev-parse", "HEAD"]).trim();
 
-  commit("a.txt", "2\n", "the push under investigation");
+  commit("2\n", "the push under investigation");
   git(primary, ["push", "-q", "origin", "main"]);
 
-  commit("a.txt", "3\n", "main moved on, unrelated to the push under investigation");
+  commit("3\n", "main moved on, unrelated to the push under investigation");
   git(primary, ["push", "-q", "origin", "main"]);
   const currentOriginMain = git(primary, ["rev-parse", "origin/main"]).trim();
 
   return { origin, primary, before, currentOriginMain };
 }
 
-function git(cwd: string, args: string[]) {
-  return execFileSync("git", args, { cwd, encoding: "utf8", env: sandboxGitEnv() });
+function git(cwd: string, arguments_: string[]) {
+  return execFileSync("git", arguments_, { cwd, encoding: "utf8", env: sandboxGitEnvironment() });
 }
 
 test("#744 HYPOTHESIS, REPRODUCED: a worktree pinned at an OLD commit still sees origin/main AS IT IS NOW, "
   + "not as it was when that commit was tested -- so a test reading origin/main directly can fail on a "
-  + "tree the push under test never touched", () => inTempRoot("parent-recheck-origin-move-", (root) => {
+  + "tree the push under test never touched", () => inTemporaryRoot("parent-recheck-origin-move-", (root) => {
   const { primary, before, currentOriginMain } = originMove();
   const parentWorktree = join(root, "parent");
 
@@ -156,7 +150,7 @@ function reCheckViaClone(primary: string, before: string, parentClone: string) {
 }
 
 test("#775 ACCEPTANCE: after the fix, origin/main read from inside the parent's own clone is BEFORE, "
-  + "never the current tip -- the re-check finally answers the question it was built to answer", () => inTempRoot("parent-recheck-fix-", (root) => {
+  + "never the current tip -- the re-check finally answers the question it was built to answer", () => inTemporaryRoot("parent-recheck-fix-", (root) => {
   const { primary, before } = originMove();
   const parentClone = join(root, "parent-clone");
   reCheckViaClone(primary, before, parentClone);
@@ -175,7 +169,7 @@ test("#775 ACCEPTANCE: after the fix, origin/main read from inside the parent's 
   }));
 
 test("#775 MUTATION: restoring the old `git worktree add --detach` form against the identical fixture "
-  + "reproduces the mismatch again -- proves the fix is what closes the gap, not the fixture", () => inTempRoot("parent-recheck-fix-mutation-", (root) => {
+  + "reproduces the mismatch again -- proves the fix is what closes the gap, not the fixture", () => inTemporaryRoot("parent-recheck-fix-mutation-", (root) => {
   const { primary, before, currentOriginMain } = originMove();
   const parentWorktree = join(root, "parent-old-form");
 

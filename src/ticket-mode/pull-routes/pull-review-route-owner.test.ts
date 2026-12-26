@@ -10,8 +10,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { layFixtureProject } from "../../test-host/test-host.ts";
 import { PROJECT_TREE_ENV } from "../../test-host/test-host-project-tree.ts";
 
@@ -22,19 +22,19 @@ const RUN_LIMIT_MS = 240_000;
 
 /** A checkout of the fixture project whose repositories are all `owner`'s. */
 function projectOwnedBy(owner: string): string {
-  const tree = tmpDir("route-owner-");
+  const tree = temporaryDirectory("route-owner-");
   layFixtureProject(ROOT, tree);
   const declaration = join(tree, ".agent-org", "project.json");
-  writeFileSync(declaration, readFileSync(declaration, "utf8").replaceAll("a11ign", owner));
+  writeFileSync(declaration, readFileSync(declaration, "utf8").replaceAll("a11ign", () => owner));
   const committer = ["user.name=fixture", "user.email=fixture@example.invalid", "commit.gpgsign=false", "core.hooksPath=/dev/null"];
-  const git = spawnSync("git", [...committer.flatMap((setting) => ["-c", setting]), "commit", "-qam", `owned by ${owner}`], { cwd: tree, env: sandboxGitEnv(), encoding: "utf8" });
+  const git = spawnSync("git", [...committer.flatMap((setting) => ["-c", setting]), "commit", "-qam", `owned by ${owner}`], { cwd: tree, env: sandboxGitEnvironment(), encoding: "utf8" });
   assert.equal(git.status, 0, git.stderr);
   return tree;
 }
 
 test("HEY-147: the pull request route's tests end, and pass, in a run whose declared project has another owner", () => {
-  const env = { ...process.env, [PROJECT_TREE_ENV]: projectOwnedBy("acme") };
-  const args = [RSTEST, "run", "--config", "scripts/rstest/rstest.config.ts", "src/ticket-mode/pull-routes/pull-review-route.test.ts"];
-  const run = spawnSync(process.execPath, args, { cwd: ROOT, env, encoding: "utf8", timeout: RUN_LIMIT_MS });
+  const environment = { ...process.env, [PROJECT_TREE_ENV]: projectOwnedBy("acme") };
+  const arguments_ = [RSTEST, "run", "--config", "scripts/rstest/rstest.config.ts", "src/ticket-mode/pull-routes/pull-review-route.test.ts"];
+  const run = spawnSync(process.execPath, arguments_, { cwd: ROOT, env: environment, encoding: "utf8", timeout: RUN_LIMIT_MS });
   assert.equal(run.status, 0, `ended with ${run.signal ?? run.status}:\n${run.stdout.slice(-4000)}\n${run.stderr.slice(-4000)}`);
 });

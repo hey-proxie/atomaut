@@ -1,5 +1,6 @@
-import type { Answer } from "./answer.ts";
-import { send, type Target } from "./request.ts";
+import type { Answer } from "./answer.types.ts";
+import { send } from "./request.ts";
+import type { Target } from "./request.types.ts";
 
 /**
  * Every change to an instance goes through here: a `POST`, answered as data. A refusal comes back as the server's own sentence (`{ ok: false, refusal }`),

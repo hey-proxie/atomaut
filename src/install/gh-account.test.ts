@@ -3,11 +3,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { asAccount } from "./gh-account.ts";
+import type { ConfigDirectoryWork } from "./gh-account.types.ts";
 
 test("A11-106: an account's runner sets the account's config directory for its call only, and puts the old value back", () => {
   const before = process.env.GH_CONFIG_DIR;
   process.env.GH_CONFIG_DIR = "/home/me/gh";
-  restoringGhConfigDir(before, () => {
+  restoringGhConfigDirectory(before, () => {
     let during: string | undefined;
     const run = asAccount(() => { during = process.env.GH_CONFIG_DIR; return "listed"; }, { GH_CONFIG_DIR: "/home/agent/workers/gh" });
     assert.deepEqual(run(["extension", "list"]), { status: 0, stdout: "listed", stderr: "" });
@@ -16,7 +17,7 @@ test("A11-106: an account's runner sets the account's config directory for its c
   });
 });
 
-function restoringGhConfigDir(before: string | undefined, work: () => void): void {
+function restoringGhConfigDirectory(before: string | undefined, work: ConfigDirectoryWork): void {
   try {
     work();
   } finally {

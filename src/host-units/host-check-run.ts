@@ -3,7 +3,7 @@
  */
 import { rowReviewSkillInstall } from "./row-review-skill.ts";
 import { hostInstallUnattended, hostUnitsInstallWithNode } from "./unit-install-passes.ts";
-import { projectUnitsDirOf } from "./unit-writes.ts";
+import { projectUnitsDirectoryOf } from "./unit-writes.ts";
 import { hostUnitDrift } from "./installed-unit-drift.ts";
 import { persistentSeatDrift, sessionModelDrift } from "./session-and-seat-drift.ts";
 import { driftReport, hostUnitsNotChecked, projectUnitsLine } from "./host-check-report.ts";
@@ -16,6 +16,7 @@ import { activateCodeHost } from "../plugins/activate-host.ts";
 import { repairFlagsRefusal, repairHostFindings, withoutRepair } from "./host-finding-repairs.ts";
 import { hostIdentityInstall, hostNotes, reviewerDoorInstall, tickAppRoleSilent, tickRerenderGhWrapper, toolVersionNotes } from "./gh-wrapper-and-notes.ts";
 import { readToolVersionAgreement, systemdUserAvailable, toolVersionFindings } from "./host-drift-findings-and-notes.ts";
+import type { FixRun, SystemdAsked } from "./host-check-run.types.ts";
 
 export async function main(entry: string) {
   refuseUnknownFlags(["--install", "--json", "--allow-no-apps", "--unattended", "--fix", "--dry-run"], { entry, command: "pnpm run host:check" });
@@ -43,7 +44,7 @@ function writeJsonReport(): void {
  * @param given what the run asks of the host
  * @param given.asked whether systemd was there to be asked
  */
-async function runFlaggedMode({ asked }: { asked: boolean; }): Promise<void> {
+async function runFlaggedMode({ asked }: SystemdAsked): Promise<void> {
   if (process.argv.slice(2).includes("--unattended")) return runUnattended();
   if (process.argv.slice(2).includes("--install")) return runInstall({ asked });
   if (process.argv.slice(2).includes("--fix")) await fixHostFindings({ dryRun: process.argv.slice(2).includes("--dry-run"), asked });
@@ -62,7 +63,7 @@ function runUnattended(): void {
  * @param given what the `--install` run is asked of the host
  * @param given.asked whether systemd was there to be asked
  */
-function runInstall({ asked }: { asked: boolean; }): void {
+function runInstall({ asked }: SystemdAsked): void {
   if (hostUnitsInstallWithNode().failed.length > 0) process.exitCode = 1;
   hostIdentityInstall({ allowNoApps: process.argv.slice(2).includes("--allow-no-apps") });
   reviewerDoorInstall();
@@ -71,10 +72,10 @@ function runInstall({ asked }: { asked: boolean; }): void {
   process.stdout.write(asked ? driftReport(findings, hostNotes()) : hostUnitsNotChecked());
 }
 
-function reportDrift({ asked }: { asked: boolean; }): void {
+function reportDrift({ asked }: SystemdAsked): void {
   const versions = readToolVersionAgreement();
   const drift = [...hostFindings(), ...toolVersionFindings(versions)];
-  process.stdout.write(projectUnitsLine(projectUnitsDirOf()) + (asked ? driftReport(drift, [...hostNotes(), ...toolVersionNotes(versions)]) : hostUnitsNotChecked()));
+  process.stdout.write(projectUnitsLine(projectUnitsDirectoryOf()) + (asked ? driftReport(drift, [...hostNotes(), ...toolVersionNotes(versions)]) : hostUnitsNotChecked()));
   if (drift.length > 0) process.exitCode = 1;
 }
 
@@ -82,7 +83,7 @@ function reportDrift({ asked }: { asked: boolean; }): void {
  * `host:check --fix` (A11-500): runs the repair each finding carries, one line each, before the check diagnoses again and prints what is left. A finding whose fix is a person's (`access`, `frozen`) is said
  * as left for one, and `dryRun` says what would run and runs nothing. A machine that is not an agent host (`asked` false: systemd was not there to ask) has no findings to repair.
  */
-async function fixHostFindings({ dryRun, asked }: Readonly<{ dryRun: boolean; asked: boolean }>): Promise<void> {
+async function fixHostFindings({ dryRun, asked }: Readonly<FixRun>): Promise<void> {
   if (!asked) return;
   const lines = await repairHostFindings(hostFindings(), { dryRun });
   process.stdout.write(lines.length === 0 ? "host repairs: no finding carries a repair.\n" : lines.map((line) => `host repairs: ${line}\n`).join(""));
@@ -90,8 +91,8 @@ async function fixHostFindings({ dryRun, asked }: Readonly<{ dryRun: boolean; as
 
 /** `--unattended` is a mode of the install: a run with it and without `--install` is refused. */
 function refuseUnattendedWithoutInstall(): void {
-  const args = process.argv.slice(2);
-  if (args.includes("--unattended") && !args.includes("--install")) throw new Error("--unattended is a mode of the install: use `atomaut host:install --unattended`");
+  const arguments_ = process.argv.slice(2);
+  if (arguments_.includes("--unattended") && !arguments_.includes("--install")) throw new Error("--unattended is a mode of the install: use `atomaut host:install --unattended`");
 }
 
 /** A ticket-only host's whole run: say `why` in the form of the mode, and touch nothing. `--json` wins over the other modes, as it does on any host. */
@@ -121,7 +122,7 @@ function hostConfigRefusal(): string | null {
     homeHostConfig();
     return null;
   } catch (error) {
-    return `its host declaration is not an agents host's (${String((error as Error)?.message ?? error).split("\n")[0]})`;
+    return `its host declaration is not an agents host's (${String((error as Error)?.message ?? error).split("\n", 1)[0]})`;
   }
 }
 

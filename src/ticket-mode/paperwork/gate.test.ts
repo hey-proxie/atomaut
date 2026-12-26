@@ -12,7 +12,8 @@ import { lineWith, MADE_UP_SECRETS } from "../../monitoring/secrets.test.support
 import { loadSignals } from "../board-signals/store.ts";
 import { addFollowed, FOLLOWED_FILE, loadFollowed } from "../followed-pulls/store.ts";
 import { lookAtFollowed } from "../followed-pulls/look.ts";
-import { newPoolContext, type PoolContext } from "../pool/pool-context.ts";
+import { newPoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { HandReviewRefusal, reviewByHand } from "../pool-reviewers/pool-review-by-hand.ts";
 import { reviewerWordOn, reviewNewHeads } from "../pool-reviewers/pool-reviewers.ts";
@@ -20,7 +21,8 @@ import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { recordAsks } from "../review-blocks/ask-worker.ts";
 import { syncReviewBlocks, UNMENDED_MS } from "../review-blocks/sweep.ts";
 import { loadReviewerGate, REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
-import type { PaperworkAnswer } from "./command-read.ts";
+import type { PaperworkAnswer } from "./command-read.types.ts";
+import type { PullRun, RecordedKind, StderrRestore, StderrWork } from "./gate.types.ts";
 import { FOLLOWED_HOLD_MS } from "./followed-hold.ts";
 import { paperworkHoldsNow } from "./held-now.ts";
 import { readTold, setDigest } from "./told.ts";
@@ -214,6 +216,31 @@ test("facts that cannot be read hold nothing back, and the log says so", async (
   assert.match(said, /its paperwork could not be read \(gh is down\)/);
 });
 
+test("a block lifted between the read and the marking keeps the time asked on its record, so the head asks for one round (HEY-417)", async () => {
+  const run = await board();
+  await reviewNewHeads(run.live.ctx);
+  const word = await reviewerWordOn(run.live.ctx, run.entry(), [run.url]);
+  edit(run);
+  await reviewNewHeads(run.live.ctx);
+  const key = `${run.url}@${HEAD}`;
+  assert.equal(run.live.ctx.reviewerReposts.get(key)?.blocked, undefined, "the sweep lifted the block");
+  run.clock.ms += 1;
+  recordAsks(run.live.ctx, word);
+  assert.equal(run.live.ctx.reviewerReposts.get(key)?.asked, run.clock.ms);
+  assert.equal(readTold(run.fixture.settings.stateDir)[run.url]?.sets[0], setDigest(word.mends[0].misses!));
+});
+
+test("a record that is gone by the time of the marking is not written back (HEY-417)", async () => {
+  const run = await board();
+  await reviewNewHeads(run.live.ctx);
+  const word = await reviewerWordOn(run.live.ctx, run.entry(), [run.url]);
+  const key = `${run.url}@${HEAD}`;
+  run.live.ctx.reviewerReposts.delete(key);
+  recordAsks(run.live.ctx, word);
+  assert.equal(run.live.ctx.reviewerReposts.has(key), false);
+  assert.equal(readTold(run.fixture.settings.stateDir)[run.url]?.sets.length, 1);
+});
+
 /** A board whose finished run NBF-1 holds pull request 1, or with `held` false a followed one no run holds; its paperwork is `miss` while the body lacks `Outside-Region:`, and unreadable while `broken`. */
 async function board({ held = true, miss = { kind: "region" as const, what: "src/a.ts is outside the Region and no line says why", add: LINE } } = {}) {
   await loadReviewerGate();
@@ -256,48 +283,37 @@ async function board({ held = true, miss = { kind: "region" as const, what: "src
 }
 
 /** What `work` wrote to standard error, which is where the board logs. */
-async function stderrOf(work: () => Promise<unknown>): Promise<string> {
+async function stderrOf(work: StderrWork): Promise<string> {
   const said: string[] = [];
-  const { write } = process.stderr;
-  process.stderr.write = ((line: string) => said.push(line) > 0) as typeof write;
-  await work().finally(() => { process.stderr.write = write; });
-  return said.join("");
+  const stop = captureStderr(said);
+  try {
+    await work();
+    return said.join("");
+  } finally {
+    stop();
+  }
 }
 
+/** Sends what is written to standard error into `said`, and returns how to stop that. */
+function captureStderr(said: string[]): StderrRestore {
+  const { write } = process.stderr;
+  process.stderr.write = ((line: string) => { said.push(line); return true; }) as typeof write;
+  return () => { process.stderr.write = write; };
+}
+
+
 /** `run`'s pull request with the line its miss asks for added to its description. */
-function edit(run: Readonly<{ pull: { body?: string } }>): void {
+function edit(run: PullRun): void {
   const { pull } = run;
   pull.body = `${pull.body ?? ""}\nOutside-Region: src/a.ts — the check needs it`;
 }
 
-/** The kind of each send-back and held head recorded under `stateDir`, none when nothing is. */
-function recordedKinds(stateDir: string): string[] {
-  const file = join(stateDir, "tickets", "send-backs.jsonl");
+/**
+ * The kind of each send-back and held head recorded under `stateDirectory`, none when nothing is.
+ * @param stateDirectory the board's state directory
+ */
+function recordedKinds(stateDirectory: string): string[] {
+  const file = join(stateDirectory, "tickets", "send-backs.jsonl");
   const lines = existsSync(file) ? readFileSync(file, "utf8").split("\n").filter(Boolean) : [];
-  return lines.map((line) => (JSON.parse(line) as { kind: string }).kind);
+  return lines.map((line) => (JSON.parse(line) as RecordedKind).kind);
 }
-
-test("a block lifted between the read and the marking keeps the time asked on its record, so the head asks for one round (HEY-417)", async () => {
-  const run = await board();
-  await reviewNewHeads(run.live.ctx);
-  const word = await reviewerWordOn(run.live.ctx, run.entry(), [run.url]);
-  edit(run);
-  await reviewNewHeads(run.live.ctx);
-  const key = `${run.url}@${HEAD}`;
-  assert.equal(run.live.ctx.reviewerReposts.get(key)?.blocked, undefined, "the sweep lifted the block");
-  run.clock.ms += 1;
-  recordAsks(run.live.ctx, word);
-  assert.equal(run.live.ctx.reviewerReposts.get(key)?.asked, run.clock.ms);
-  assert.equal(readTold(run.fixture.settings.stateDir)[run.url]?.sets[0], setDigest(word.mends[0].misses!));
-});
-
-test("a record that is gone by the time of the marking is not written back (HEY-417)", async () => {
-  const run = await board();
-  await reviewNewHeads(run.live.ctx);
-  const word = await reviewerWordOn(run.live.ctx, run.entry(), [run.url]);
-  const key = `${run.url}@${HEAD}`;
-  run.live.ctx.reviewerReposts.delete(key);
-  recordAsks(run.live.ctx, word);
-  assert.equal(run.live.ctx.reviewerReposts.has(key), false);
-  assert.equal(readTold(run.fixture.settings.stateDir)[run.url]?.sets.length, 1);
-});

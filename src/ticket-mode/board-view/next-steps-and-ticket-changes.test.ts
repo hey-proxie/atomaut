@@ -10,6 +10,9 @@ import { run, STEP_PR, READ, PLUGIN_PR } from "./view-entries-fixture.ts";
 
 const queuedStep = (fields: Partial<ViewEntry> = {}): ViewEntry => ({ ticket: { key: "A11-160" }, phase: "queued", steps: [{ step: 1, of: 9, prs: [STEP_PR] }], ...fields });
 
+const mergedRun = (fields: Partial<ViewEntry>): ViewEntry => run({ outcome: { kind: "ready-pr", prs: [{ url: STEP_PR }] }, pullStates: { [STEP_PR]: "merged" }, declared: READ, ...fields });
+const mergedPartialRun = (fields: Partial<ViewEntry>): ViewEntry => run({ outcome: { kind: "ready-pr", prs: [{ url: STEP_PR }] }, pullStates: { [STEP_PR]: "merged" }, declared: READ, partial: "step 1 of 9: the board", trackerState: "completed", ...fields });
+
 test("A11-168: a next-step run's line says step 1 of 9 merged; step 2 queued, and running once it started", () => {
   assert.deepEqual(reasonOf(queuedStep()), { line: "step 1 of 9 merged; step 2 queued", question: null });
   assert.equal(reasonOf(queuedStep({ phase: "running" })).line, "step 1 of 9 merged; step 2 running");
@@ -22,25 +25,23 @@ test("A11-168: a worker's own note on a running next step is not hidden by the s
 });
 
 test("A11-168: a merged partial run the board did not queue a step for reads Needs you with the reason as its line, and the tracker's word on the ticket wins", () => {
-  const merged = (fields: Partial<ViewEntry>): ViewEntry => run({ outcome: { kind: "ready-pr", prs: [{ url: STEP_PR }] }, pullStates: { [STEP_PR]: "merged" }, declared: READ, ...fields });
-  const stalled = merged({ partial: "step 9 of 9: the docs" });
+  const stalled = mergedRun({ partial: "step 9 of 9: the docs" });
   assert.equal(runStatus(stalled), "needs-you");
   assert.equal(reasonOf(stalled).line, "Off the escalation list: Partial merged: step 9 of 9: the docs. It names step 9 of 9, the last, with Partial: the last step closes the ticket");
-  assert.equal(reasonOf(merged({ partial: "the docs" })).line, "Off the escalation list: Partial merged: the docs. It names no step, so nothing was queued: queue it to start what remains");
-  assert.equal(reasonOf(merged({ partial: "step 1 of 9", steps: [{ step: 1, of: 9, prs: [] }] })).line, "Off the escalation list: Partial merged: step 1 of 9. Step 1 is not after step 1: nothing was queued");
-  const byPerson = merged({ partial: "the docs", trackerState: "completed", completedBy: "person" });
+  assert.equal(reasonOf(mergedRun({ partial: "the docs" })).line, "Off the escalation list: Partial merged: the docs. It names no step, so nothing was queued: queue it to start what remains");
+  assert.equal(reasonOf(mergedRun({ partial: "step 1 of 9", steps: [{ step: 1, of: 9, prs: [] }] })).line, "Off the escalation list: Partial merged: step 1 of 9. Step 1 is not after step 1: nothing was queued");
+  const byPerson = mergedRun({ partial: "the docs", trackerState: "completed", completedBy: "person" });
   assert.deepEqual([runStatus(byPerson), reasonOf(byPerson).line], ["completed", "completed: a11ign/agent-org #1811 merged"], "a ticket a person completed is completed, and the card says what completed it (A11-178)");
-  assert.equal(runStatus(merged({})), "completed", "a pull request with no declaration completes the run as before");
-  assert.equal(reasonOf(merged({})).line, "completed: a11ign/agent-org #1811 merged");
+  assert.equal(runStatus(mergedRun({})), "completed", "a pull request with no declaration completes the run as before");
+  assert.equal(reasonOf(mergedRun({})).line, "completed: a11ign/agent-org #1811 merged");
 });
 
 test("A11-178: a ticket the tracker completed while the run's work was partial reads Needs you, with the declaration and why the board could not put it back, until a person is found to have completed it", () => {
-  const merged = (fields: Partial<ViewEntry>): ViewEntry => run({ outcome: { kind: "ready-pr", prs: [{ url: STEP_PR }] }, pullStates: { [STEP_PR]: "merged" }, declared: READ, partial: "step 1 of 9: the board", trackerState: "completed", ...fields });
-  const early = merged({});
+  const early = mergedPartialRun({});
   assert.deepEqual([runStatus(early), reasonOf(early).line], ["needs-you", "Off the escalation list: Done in the tracker, but its last merged pull request declared Partial: step 1 of 9: the board; the board could not put it back (it has not been asked yet)"]);
-  const refused = merged({ reopenFailure: "Linear answered 502: bad gateway" });
+  const refused = mergedPartialRun({ reopenFailure: "Linear answered 502: bad gateway" });
   assert.equal(reasonOf(refused).line, "Off the escalation list: Done in the tracker, but its last merged pull request declared Partial: step 1 of 9: the board; the board could not put it back (Linear answered 502: bad gateway)");
-  assert.deepEqual([runStatus(merged({ completedBy: "person" })), runStatus(merged({ partial: undefined })), runStatus(merged({ trackerState: undefined }))], ["completed", "completed", "needs-you"],
+  assert.deepEqual([runStatus(mergedPartialRun({ completedBy: "person" })), runStatus(mergedPartialRun({ partial: undefined })), runStatus(mergedPartialRun({ trackerState: undefined }))], ["completed", "completed", "needs-you"],
     "a person's completion, a pull request with no declaration, and a ticket the tracker has not completed are each as they were");
   assert.ok(runActions(early).includes("dismiss"), "a person can still dismiss it");
 });

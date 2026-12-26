@@ -3,17 +3,12 @@
  * module: one send's turn at the speaker: it waits for the head of the queue, plays, and notices an interrupt for as long as it holds the place (HEY-70)
  */
 import type { Claim } from "./claim.ts";
-import type { SpeechQueue } from "./queue.ts";
-import type { Child, Sleep } from "./seams.ts";
-import type { Playback } from "./tts.ts";
+import type { Child } from "./seams.types.ts";
+import type { Outcome, Play, TurnPorts } from "./turn.types.ts";
 
 const TURN_POLL_MS = 100;
 export const TURN_TIMEOUT_MS = 5 * 60_000;
 const CUT_POLL_MS = 50;
-
-export type TurnPorts = Readonly<{ queue: SpeechQueue; sleep: Sleep; now: () => number }>;
-export type Outcome = Readonly<{ interrupted: boolean }>;
-export type Play = (playback: Playback) => Promise<void>;
 
 /** Holds a place in the queue of `ports` while `play` runs, and answers whether an interrupt cut it. */
 export async function inTurn(ports: TurnPorts, play: Play): Promise<Outcome> {
@@ -28,12 +23,8 @@ export async function inTurnNow(ports: TurnPorts, play: Play): Promise<void> {
 }
 
 async function inClaim(claim: Claim, ports: TurnPorts, play: Play): Promise<Outcome> {
-  const turn = new Turn(claim);
-  try {
-    return await turn.take(ports, play);
-  } finally {
-    turn.end();
-  }
+  using turn = new Turn(claim);
+  return await turn.take(ports, play);
 }
 
 /** One claim on the speaker, watched for an interrupt for as long as it is held. */
@@ -56,13 +47,14 @@ class Turn {
     }
   }
 
-  end(): void {
+  /** Ends the watch and gives the claim back, when the `using` that holds the turn ends. */
+  [Symbol.dispose](): void {
     clearInterval(this.#watch);
     this.#claim.release();
   }
 
   async #playInTurn(ports: TurnPorts, play: Play): Promise<Outcome> {
-    if (!await awaitTurn(this.#claim, ports)) return { interrupted: true };
+    if (!await isTurnTaken(this.#claim, ports)) return { interrupted: true };
     await play({ signal: this.#cut.signal, hold: (child, file) => this.#hold(child, file), holdHelper: () => this.#holdHelper() });
     return { interrupted: !this.#claim.isCurrent() };
   }
@@ -91,7 +83,7 @@ class Turn {
 }
 
 /** Waits for `claim` to head the queue of `ports`: false when the send was cut first. THROWS when the queue does not free. */
-async function awaitTurn(claim: Claim, ports: TurnPorts): Promise<boolean> {
+async function isTurnTaken(claim: Claim, ports: TurnPorts): Promise<boolean> {
   const deadline = ports.now() + TURN_TIMEOUT_MS;
   while (claim.isCurrent() && !claim.isHead()) await waitBefore(deadline, ports);
   return claim.isCurrent();

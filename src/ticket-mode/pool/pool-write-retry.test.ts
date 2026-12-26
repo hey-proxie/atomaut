@@ -11,8 +11,8 @@ import { poolFixture } from "./pool-fixture.ts";
 import { logOf } from "../queue/run-log.ts";
 import { WRITE_GIVE_UP_MS, WRITE_RETRY_NOTE, isRetryableWrite, writeWait } from "../outside-calls/result-write-retry.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
-import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
+import type { DoneOutcome, DoneRunGiven, EscalationRead, NeedsHumanOutcome, WriteAttempt } from "./pool-write-retry.types.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 
 const KEY = "NBF-1";
@@ -25,8 +25,6 @@ const START = Date.now() + HOUR;
 const settled = async () => { for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
 
 /** What the tracker does with the nth completion (from 1): throws, answers with a note, or takes it. */
-type Attempt = (n: number) => string | void | Promise<string | void>;
-
 /**
  * One transient error: the run is not ended by it, and the write is tried again after its wait and completes the ticket.
  * @param blip the error the first completion write throws
@@ -44,11 +42,11 @@ async function assertTransientRetried(blip: Error): Promise<void> {
  *
  * @param attempt makes the completion write's try number n: it throws to fail the write, or returns a string the write answers with
  * @param options what the run is given, all optional
- * @param options.outcome the outcome the worker wrote
  * @param options.tickets the ticket settings, merged over the default working state
  * @param options.tracker the fake tracker the run completes in
  */
-async function doneRun(attempt: Attempt, { outcome = DONE, tickets = {}, tracker = createFakeTracker([fakeTicket(KEY)]) }: { outcome?: Record<string, unknown>; tickets?: Record<string, unknown>; tracker?: ReturnType<typeof createFakeTracker> } = {}) {
+async function doneRun(attempt: WriteAttempt, { tickets = {}, tracker = createFakeTracker([fakeTicket(KEY)]) }: DoneRunGiven = {}) {
+  const outcome = DONE;
   const calls: number[] = [];
   const source: TicketSource = { ...tracker, complete: async (key, comment) => {
     calls.push(calls.length + 1);
@@ -61,7 +59,7 @@ async function doneRun(attempt: Attempt, { outcome = DONE, tickets = {}, tracker
   await made.pool.tick();
   made.status.set(herdrName(KEY), "working");
   await made.pool.tick();
-  writeFileSync(join(ticketDir(made.settings, KEY), "outcome.json"), JSON.stringify(outcome));
+  writeFileSync(join(ticketDirectory(made.settings, KEY), "outcome.json"), JSON.stringify(outcome));
   made.status.set(herdrName(KEY), "idle");
   const tick = async (after = 0) => { clock.now += after; await made.pool.tick(); await settled(); };
   await tick();
@@ -91,11 +89,15 @@ test("the first two completion writes fail on the network and the third succeeds
 
 test("a completion that moved the ticket and then failed on the network is not lost: the retry posts the worker's evidence as a comment, and completes nothing twice", async () => {
   const moved = createFakeTracker([fakeTicket(KEY)]);
-  const run = await doneRun(async (n) => { if (n === 1) { await moved.complete!(KEY, "moved, comment lost"); throw networkBlip(); } }, { tracker: moved });
+  const run = await doneRun(async (tryNumber) => {
+    if (tryNumber !== 1) return;
+    await moved.complete!(KEY, "moved, comment lost");
+    throw networkBlip();
+  }, { tracker: moved });
   assert.equal(moved.ticketOf(KEY)?.status, "Done", "the move went through before the failure");
   await run.tick(writeWait(1));
   assert.equal(run.calls.length, 1, "complete is not called again for a ticket that is already finished");
-  assert.deepEqual(moved.comments.map(({ text }) => text), ["moved, comment lost", doneComment(DONE as { reason: string; evidence: string[] })]);
+  assert.deepEqual(moved.comments.map(({ text }) => text), ["moved, comment lost", doneComment(DONE as DoneOutcome)]);
   assert.equal(run.entry(KEY).outcome?.kind, "done");
 });
 
@@ -121,7 +123,7 @@ test("a refusal for the request itself (a 4xx that is not 429) ends Needs you at
   const refusal = answered(400, "Linear answered 400: Argument Validation Error");
   const run = await doneRun(() => { throw refusal; });
   assert.equal(run.calls.length, 1);
-  const outcome = run.entry(KEY).outcome as Extract<Outcome, { kind: "needs-human" }>;
+  const outcome = run.entry(KEY).outcome as NeedsHumanOutcome;
   assert.deepEqual([outcome.kind, outcome.escalation], ["needs-human", "access"]);
   assert.equal(run.reasonOf(), `money, access or security — ${KEY} could not be completed (${refusal.message}): ${DONE.reason}`);
   assert.equal(run.log().some((event) => event.kind === "tracker-write" && event.step === "refused"), true);
@@ -135,14 +137,14 @@ test("a refusal after network failures goes to a person at once, naming the refu
   await run.tick(writeWait(1));
   assert.equal(run.calls.length, 2);
   assert.match(run.reasonOf(), /Linear answered 403: forbidden/);
-  assert.equal((run.entry(KEY).outcome as { escalation?: string }).escalation, "access");
+  assert.equal((run.entry(KEY).outcome as EscalationRead).escalation, "access");
 });
 
 test("a tracker that has no state to complete the ticket in ends Needs you under the access item with the tracker's note, and is not tried again", async () => {
   const run = await doneRun(() => `${KEY}'s team has no completed state, so it stays in In Progress`);
   assert.equal(run.calls.length, 1);
   assert.equal(run.reasonOf(), `money, access or security — ${KEY} was not completed (${KEY}'s team has no completed state, so it stays in In Progress): ${DONE.reason}`);
-  assert.equal((run.entry(KEY).outcome as { escalation?: string }).escalation, "access");
+  assert.equal((run.entry(KEY).outcome as EscalationRead).escalation, "access");
 });
 
 /**
@@ -167,9 +169,9 @@ test("a transient error that lasts more than an hour ends Needs you off the esca
   assert.ok(tries > 4, "tried more than the first few times");
   await run.tick(1);
   await run.tick(writeWait(tries));
-  const outcome = run.entry(KEY).outcome as Extract<Outcome, { kind: "needs-human" }>;
+  const outcome = run.entry(KEY).outcome as NeedsHumanOutcome;
   assert.deepEqual([outcome.kind, outcome.escalation], ["needs-human", undefined]);
-  assert.match(outcome.reason, new RegExp(`^Off the escalation list: ${KEY} could not be completed \\(fetch failed \\(ECONNRESET\\); it has failed since .+, more than an hour\\): ${DONE.reason}$`));
+  assert.match(outcome.reason, new RegExp(String.raw`^Off the escalation list: ${KEY} could not be completed \(fetch failed \(ECONNRESET\); it has failed since .+, more than an hour\): ${DONE.reason}$`));
   assert.equal(run.log().some((event) => event.kind === "tracker-write" && event.step === "gave-up"), true);
   assert.ok(WRITE_GIVE_UP_MS === HOUR);
   const after = run.calls.length;
@@ -184,16 +186,16 @@ test("a run waiting to try its write again is never marked stalled or prompted, 
   assert.equal(run.entry(KEY).outcome, undefined, "still waiting, within the hour");
   assert.equal(run.entry(KEY).working?.stalled, undefined);
   assert.equal(run.entry(KEY).working?.reason, WRITE_RETRY_NOTE);
-  assert.equal(run.herdr.calls.filter((args) => args.includes("prompt")).length, 0, "the agent is never prompted");
+  assert.equal(run.herdr.calls.filter((arguments_) => arguments_.includes("prompt")).length, 0, "the agent is never prompted");
 });
 
 test("a worker that writes working while a write waits to be tried again drops the wait: its next done is written at once", async () => {
   const run = await doneRun((n) => { if (n === 1) throw networkBlip(); });
-  const dir = ticketDir(run.settings, KEY);
-  writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "working", reason: "rechecking" }));
+  const directory = ticketDirectory(run.settings, KEY);
+  writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind: "working", reason: "rechecking" }));
   await run.tick(1);
   assert.equal(run.calls.length, 1, "working writes nothing");
-  writeFileSync(join(dir, "outcome.json"), JSON.stringify(DONE));
+  writeFileSync(join(directory, "outcome.json"), JSON.stringify(DONE));
   await run.tick(1);
   assert.equal(run.calls.length, 2, "written without waiting out the earlier wait");
   assert.equal(run.entry(KEY).outcome?.kind, "done");
@@ -202,17 +204,17 @@ test("a worker that writes working while a write waits to be tried again drops t
 test("a proposed edit whose ticket cannot be read for a moment is tried again and recorded with the worker's own outcome", async () => {
   const tracker = createFakeTracker([fakeTicket(KEY)]);
   let reads = 0;
-  let failing = false;
-  const source: TicketSource = { ...tracker, read: async (key) => { reads += 1; if (failing) { failing = false; throw networkBlip(); } return tracker.read(key); } };
+  let isFailing = false;
+  const source: TicketSource = { ...tracker, read: async (key) => { reads += 1; if (isFailing) { isFailing = false; throw networkBlip(); } return tracker.read(key); } };
   const clock = { now: START };
   const made = poolFixture({ keys: [KEY], max: 1, source, now: () => clock.now });
   await made.pool.tick();
   made.status.set(herdrName(KEY), "working");
   await made.pool.tick();
   const edit = { title: "A better title", why: "the title names the wrong thing" };
-  writeFileSync(join(ticketDir(made.settings, KEY), "outcome.json"), JSON.stringify({ kind: "checked", reason: "nothing to change", edit }));
+  writeFileSync(join(ticketDirectory(made.settings, KEY), "outcome.json"), JSON.stringify({ kind: "checked", reason: "nothing to change", edit }));
   made.status.set(herdrName(KEY), "idle");
-  failing = true;
+  isFailing = true;
   const tick = async (after: number) => { clock.now += after; await made.pool.tick(); await settled(); };
   await tick(0);
   const readsBefore = reads;
@@ -223,24 +225,24 @@ test("a proposed edit whose ticket cannot be read for a moment is tried again an
 });
 
 test("only the network, a 5xx and a 429 are worth trying again", () => {
-  for (const err of [new TypeError("fetch failed"), networkBlip(), answered(500, "x"), answered(502, "x"), answered(429, "x")]) assert.equal(isRetryableWrite(err), true, err.message);
-  for (const err of [answered(400, "x"), answered(401, "x"), answered(403, "x"), answered(404, "x"), new Error("Linear refused the update")]) assert.equal(isRetryableWrite(err), false, err.message);
+  for (const error of [new TypeError("fetch failed"), networkBlip(), answered(500, "x"), answered(502, "x"), answered(429, "x")]) assert.equal(isRetryableWrite(error), true, error.message);
+  for (const error of [answered(400, "x"), answered(401, "x"), answered(403, "x"), answered(404, "x"), new Error("Linear refused the update")]) assert.equal(isRetryableWrite(error), false, error.message);
 });
 
 test("a worker's own stop with a proposed edit that cannot be recorded keeps the item it named, and is not relabelled as access", async () => {
   const tracker = createFakeTracker([fakeTicket(KEY)]);
-  const source: TicketSource = { ...tracker, read: async (key) => { if (reading) throw answered(400, "Linear answered 400: bad request"); return tracker.read(key); } };
-  let reading = false;
+  const source: TicketSource = { ...tracker, read: async (key) => { if (isReading) throw answered(400, "Linear answered 400: bad request"); return tracker.read(key); } };
+  let isReading = false;
   const made = poolFixture({ keys: [KEY], max: 1, source, now: () => START });
   await made.pool.tick();
   made.status.set(herdrName(KEY), "working");
   await made.pool.tick();
-  writeFileSync(join(ticketDir(made.settings, KEY), "outcome.json"), JSON.stringify({ kind: "needs-human", reason: "which colour?", escalation: "reserved", edit: { title: "T", why: "w" } }));
+  writeFileSync(join(ticketDirectory(made.settings, KEY), "outcome.json"), JSON.stringify({ kind: "needs-human", reason: "which colour?", escalation: "reserved", edit: { title: "T", why: "w" } }));
   made.status.set(herdrName(KEY), "idle");
-  reading = true;
+  isReading = true;
   await made.pool.tick();
   await settled();
-  const outcome = made.entry(KEY).outcome as Extract<Outcome, { kind: "needs-human" }>;
+  const outcome = made.entry(KEY).outcome as NeedsHumanOutcome;
   assert.deepEqual([outcome.kind, outcome.escalation], ["needs-human", "reserved"]);
   assert.equal(outcome.reason, "reserved to the person — which colour? (the worker's proposed edit to NBF-1's text could not be recorded: Linear answered 400: bad request)");
 });

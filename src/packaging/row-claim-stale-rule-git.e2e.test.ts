@@ -8,19 +8,19 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { rmSync } from "node:fs";
 
-import { sandboxGitEnv } from "../lib/git-env.ts";
-import { setRef, syntheticRepo } from "./row-claim-stale-rule-fixture.ts";
-import { memoryRuleRepository, type RuleRepository } from "./row-claim-stale-rule-memory.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+import type { GitRunner } from "./row-claim-stale-rule-fixture.types.ts";
+import { setRef, syntheticRepository } from "./row-claim-stale-rule-fixture.ts";
+import type { Answer } from "./row-claim-stale-rule-git.e2e.types.ts";
+import { memoryRuleRepository } from "./row-claim-stale-rule-memory.ts";
+import type { RuleRepository } from "./row-claim-stale-rule-memory.types.ts";
 
 const RULE = "src/row-claim/rule.ts";
 const SPEC = ["src/row-claim.ts", "src/row-claim/"];
 
-/** The answer of one question: what git printed, or that it refused. */
-type Answer = { out: string } | { refused: true };
-
-const asked = (run: (args: string[]) => string, args: string[]): Answer => {
+const asked = (run: GitRunner, commandArguments: string[]): Answer => {
   try {
-    return { out: run(args).trim() };
+    return { out: run(commandArguments).trim() };
   } catch (error) {
     void error;
     return { refused: true };
@@ -29,16 +29,16 @@ const asked = (run: (args: string[]) => string, args: string[]): Answer => {
 
 /**
  * A release, a move of the rule on origin/main beyond it, and a commit of the checkout's own on a fork from the first commit.
- * @param repo the repository the history is made in
+ * @param repository the repository the history is made in
  */
-function history(repo: Pick<RuleRepository, "commit" | "setRef" | "detach" | "tag">): void {
-  const base = repo.commit("src/row-claim.ts", "one\n");
-  const released = repo.commit(RULE, "released\n");
-  repo.tag(released, "v1.0.0");
-  repo.tag(base, "v0.9.0-rc1");
-  repo.setRef("refs/remotes/origin/main", repo.commit("docs/a.md", "a\n"));
-  repo.detach(base);
-  repo.commit("src/row-claim/own.ts", "mine\n");
+function history(repository: Pick<RuleRepository, "commit" | "setRef" | "detach" | "tag">): void {
+  const base = repository.commit("src/row-claim.ts", "one\n");
+  const released = repository.commit(RULE, "released\n");
+  repository.tag(released, "v1.0.0");
+  repository.tag(base, "v0.9.0-rc1");
+  repository.setRef("refs/remotes/origin/main", repository.commit("docs/a.md", "a\n"));
+  repository.detach(base);
+  repository.commit("src/row-claim/own.ts", "mine\n");
 }
 
 const QUESTIONS = [
@@ -54,9 +54,9 @@ const QUESTIONS = [
   ["diff", "--no-renames", "--name-only", "HEAD...origin/nothing", "--", ...SPEC],
 ];
 
-const real = syntheticRepo();
+const real = syntheticRepository();
 after(() => rmSync(real.root, { recursive: true, force: true }));
-const git = (args: string[]) => execFileSync("git", args, { cwd: real.root, encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] });
+const git: GitRunner = (commandArguments) => execFileSync("git", commandArguments, { cwd: real.root, encoding: "utf8", env: sandboxGitEnvironment(), stdio: ["ignore", "pipe", "pipe"] });
 history({ commit: real.commit, setRef: (ref, sha) => setRef(real.root, ref, sha),
   detach: (sha) => void git(["checkout", "--quiet", "--detach", sha]), tag: (sha, name) => void git(["tag", name, sha]) });
 const memory = memoryRuleRepository();

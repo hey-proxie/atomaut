@@ -4,7 +4,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { GB, hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
-import { freeMemory, freeTokens, holderBytes, type Lease } from "./ledger.ts";
+import { freeMemory, freeTokens, holderBytes } from "./ledger.ts";
+import type { Lease } from "./index.types.ts";
 
 const UNIT = "agent-org-run-HEY_1";
 
@@ -24,8 +25,10 @@ test("HEY-143: leased jobs take tokens, never below none", () => {
 test("HEY-143: a scoped lease holds back what its own scope does not use yet", () => {
   const scoped = lease({ scope: "c.scope" });
   assert.equal(freeMemory([scoped], hostSample()), 20 * GB);
-  assert.equal(freeMemory([scoped], hostSample({ scopes: [scopeSample({ unit: UNIT, scope: "c.scope", bytes: 3 * GB })] })), 23 * GB);
-  assert.equal(freeMemory([scoped], hostSample({ scopes: [scopeSample({ unit: UNIT, scope: "c.scope", bytes: 6 * GB })] })), 24 * GB);
+  const three = hostSample({ scopes: [scopeSample({ unit: UNIT, scope: "c.scope", bytes: 3 * GB })] });
+  assert.equal(freeMemory([scoped], three), 23 * GB);
+  const six = hostSample({ scopes: [scopeSample({ unit: UNIT, scope: "c.scope", bytes: 6 * GB })] });
+  assert.equal(freeMemory([scoped], six), 24 * GB);
 });
 
 test("HEY-143: a lease with no scope holds back what its holder has not grown by since it was given", () => {

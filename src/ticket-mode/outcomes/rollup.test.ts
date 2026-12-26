@@ -4,13 +4,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { PRICES } from "./prices.ts";
-import { appendOutcome, outcomeRecordOf, outcomesPath, type OutcomeRecord, type OutcomeReview, type OutcomeRound } from "./outcome-record.ts";
+import { appendOutcome, outcomeRecordOf, outcomesPath } from "./outcome-record.ts";
+import type { OutcomeRecord, OutcomeReview, OutcomeRound } from "./index.types.ts";
 import { PRICED_AT, pricesOf } from "./prices-config.ts";
 import { rollupOf } from "./rollup.ts";
+import type { ErrorAnswer, Run } from "./rollup.types.ts";
 import { outcomesAnswer, windowOf } from "./route.ts";
-import { passedOn } from "../remote-access/remote-proxy.ts";
+import { isPassedOn } from "../remote-access/remote-proxy.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.parse("2026-11-14T12:00:00Z");
@@ -28,7 +30,6 @@ const spent = (model: string, input: number, output: number) => ({ [model]: { in
 const round = (at: number, outcome: string, tokens?: ReturnType<typeof spent>): OutcomeRound => ({ startedAt: at - 1, endedAt: at, outcome, ...(tokens === undefined ? { unread: "missing" } : { tokens }) });
 const review = (pr: string, verdict: string, { at, tokens }: { at: number; tokens?: ReturnType<typeof spent> }): OutcomeReview => ({ pr, head: `h${at}`, verdict, posted: at, at, ...(tokens === undefined ? { unread: "missing" } : { tokens }) });
 
-type Run = Readonly<{ ticket: string; model: string; effort: string; labels: readonly string[]; prs: readonly string[]; rounds: readonly OutcomeRound[]; reviews?: readonly OutcomeReview[] }>;
 const record = ({ ticket, model, effort, labels, prs, rounds, reviews }: Run): OutcomeRecord =>
   outcomeRecordOf({ ticket, model, effort, repos: ["agent-org"], labels, prs }, { since: rounds[0].endedAt - 1, rounds, ...(reviews === undefined ? {} : { reviews }) });
 
@@ -96,11 +97,11 @@ test("A11-430: the prices default to the trace's published table, and a row the 
  * @param prices the `tickets.prices` list the host file names, or none for the default prices
  */
 function board(prices?: unknown) {
-  const stateDir = tmpDir("outcomes-route-");
-  for (const each of WEEK) appendOutcome(outcomesPath(stateDir), each);
-  const hostPath = join(stateDir, "host.json");
+  const stateDirectory = temporaryDirectory("outcomes-route-");
+  for (const each of WEEK) appendOutcome(outcomesPath(stateDirectory), each);
+  const hostPath = join(stateDirectory, "host.json");
   writeFileSync(hostPath, JSON.stringify({ schema: 1, tickets: prices === undefined ? {} : { prices } }));
-  return { stateDir, hostPath, now: NOW };
+  return { stateDir: stateDirectory, hostPath, now: NOW };
 }
 
 test("A11-430: a price changed in the host file is the price of the next read, and every dollar figure says it is at configured prices", () => {
@@ -116,19 +117,21 @@ test("A11-430: a price changed in the host file is the price of the next read, a
 
 test("A11-430: the window is the query's, a week to now by default; a query that is not a window is a 400, and an unreadable log or price table a 500 naming it", () => {
   assert.deepEqual(windowOf(new URLSearchParams(), NOW), { from: NOW - 7 * DAY, to: NOW });
-  assert.deepEqual(windowOf(new URLSearchParams({ from: "2026-11-01", to: String(NOW) }), NOW), { from: Date.parse("2026-11-01"), to: NOW });
+  const named = new URLSearchParams({ from: "2026-11-01", to: String(NOW) });
+  assert.deepEqual(windowOf(named, NOW), { from: Date.parse("2026-11-01"), to: NOW });
   const reads = board();
   const [, wide] = outcomesAnswer(reads, new URLSearchParams({ from: String(NOW - 30 * DAY) })) as [number, ReturnType<typeof rollupOf>];
   assert.equal(wide.runs.length, 5, "a month reaches the run of three weeks ago");
   assert.equal(outcomesAnswer(reads, new URLSearchParams({ from: "soon" }))[0], 400);
-  assert.equal(outcomesAnswer(reads, new URLSearchParams({ from: String(NOW), to: String(NOW - 1) }))[0], 400);
+  const backwards = new URLSearchParams({ from: String(NOW), to: String(NOW - 1) });
+  assert.equal(outcomesAnswer(reads, backwards)[0], 400);
   assert.deepEqual(outcomesAnswer(board([{ input: 1 }]), new URLSearchParams()), [500, { error: "ticket mode: `tickets.prices[0]` in the host file must name exactly one of prefix (the start of a Claude model id) or model (any other model's exact name)" }]);
   appendFileSync(outcomesPath(reads.stateDir), "not a record\n");
   const [status, answer] = outcomesAnswer(reads, new URLSearchParams());
-  assert.deepEqual([status, (answer as { error: string }).error], [500, `line 6 of the outcome log ${outcomesPath(reads.stateDir)} is not JSON`], "an unreadable log is an error, not empty");
+  assert.deepEqual([status, (answer as ErrorAnswer).error], [500, `line 6 of the outcome log ${outcomesPath(reads.stateDir)} is not JSON`], "an unreadable log is an error, not empty");
 });
 
 test("A11-430: the page's proxy passes on the read of the outcomes, and no write to it", () => {
-  assert.equal(passedOn("GET", "/api/outcomes"), true);
-  assert.equal(passedOn("POST", "/api/outcomes"), false);
+  assert.equal(isPassedOn("GET", "/api/outcomes"), true);
+  assert.equal(isPassedOn("POST", "/api/outcomes"), false);
 });

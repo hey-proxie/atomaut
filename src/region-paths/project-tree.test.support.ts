@@ -4,9 +4,7 @@
  */
 import { standInRootListing } from "./root-file-reading.ts";
 import { standInTrackedListing } from "../specs/region-paths.ts";
-
-/** A repository as these two readers see it: the tracked paths, and whether a commit holds them. It has no `origin/main`. */
-export type ProjectTree = { tracked: readonly string[]; committed: boolean };
+import type { ProjectTree } from "./project-tree.test.support.types.ts";
 
 /**
  * Stands the tree in for both listings of this process.
@@ -14,7 +12,7 @@ export type ProjectTree = { tracked: readonly string[]; committed: boolean };
  */
 export function standInProjectTree(tree: ProjectTree): void {
   standInTrackedListing(() => tree.tracked.map((path) => `${path}\n`).join(""));
-  standInRootListing((_repo, ref) => rootListingOf(tree, ref));
+  standInRootListing((_repository, ref) => rootListingOf(tree, ref));
 }
 
 /**
@@ -26,7 +24,7 @@ export function standInProjectTree(tree: ProjectTree): void {
  */
 function rootListingOf({ tracked, committed }: ProjectTree, ref: string): string {
   if (!committed || ref !== "HEAD") throw Object.assign(new Error(`fatal: Not a valid object name ${ref}`), { status: 128 });
-  const entries = new Map(tracked.map((path) => [path.split("/")[0], path.includes("/") ? "040000 tree" : "100644 blob"]));
+  const entries = new Map(tracked.map((path) => [path.split("/", 1)[0], path.includes("/") ? "040000 tree" : "100644 blob"]));
   return [...entries].map(([name, kind]) => `${kind} 0000000000000000000000000000000000000000\t${name}\n`).join("");
 }
 

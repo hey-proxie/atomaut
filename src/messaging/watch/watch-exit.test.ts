@@ -13,6 +13,7 @@ import { createFakeProvider } from "../providers/fake-provider.ts";
 import { createLedger } from "../ledger/ledger.ts";
 import { createReaders } from "../sources/readers.ts";
 import { HOST_SOURCES, RELEASES, exitCodeOf, runWatch } from "../watch.ts";
+import type { Answers, WatchOptions } from "./watch-exit.types.ts";
 
 const REPO = "example/project";
 const NOW = Date.parse("2026-12-23T12:00:00Z");
@@ -21,26 +22,24 @@ after(() => rmSync(scratch, { recursive: true, force: true }));
 
 const notFound = () => Object.assign(new Error("Command failed"), { stderr: "gh: Not Found (HTTP 404)" });
 
-type Answers = Readonly<{ repository?: boolean; releases?: boolean; failedRuns?: number }>;
-
 /** A host's watch over `github`, with fleet files only when `fleetAgeMs` says how old they are. Each `tick` answers the exit code and the lines said. */
-function watch(github: ReturnType<typeof githubWithoutTrunk>, { fleetAgeMs }: { fleetAgeMs?: number } = {}) {
-  const stateDir = mkdtempSync(join(scratch, "state-"));
-  const fleetStatePath = join(stateDir, "fleet-watch-state.json");
+function watch(github: ReturnType<typeof githubWithoutTrunk>, { fleetAgeMs }: WatchOptions = {}) {
+  const stateDirectory = mkdtempSync(join(scratch, "state-"));
+  const fleetStatePath = join(stateDirectory, "fleet-watch-state.json");
   if (fleetAgeMs !== undefined) {
     writeFileSync(fleetStatePath, "{}\n");
     utimesSync(fleetStatePath, (NOW - fleetAgeMs) / 1000, (NOW - fleetAgeMs) / 1000);
   }
-  const completionPath = join(stateDir, "work-tick-completion.json");
+  const completionPath = join(stateDirectory, "work-tick-completion.json");
   writeCompletion(completionPath, { at: NOW - 60_000, exit: 0 });
   const readers = createReaders({
-    github, repo: REPO, stateDir, fleetStatePath, fleetDriftPath: join(stateDir, "fleet-drift-mirror.json"), completionPath, unit: "example-work-tick.service",
+    github, repo: REPO, stateDir: stateDirectory, fleetStatePath, fleetDriftPath: join(stateDirectory, "fleet-drift-mirror.json"), completionPath, unit: "example-work-tick.service",
     systemctl: async () => `ActiveState=activating\nStateChangeTimestamp=@${NOW / 1000 - 1}\nInactiveEnterTimestamp=@${NOW / 1000 - 60}\n`,
   });
-  const ledger = createLedger({ path: join(stateDir, "ledger.jsonl"), now: () => NOW });
+  const ledger = createLedger({ path: join(stateDirectory, "ledger.jsonl"), now: () => NOW });
   const tick = async () => {
     const said: string[] = [];
-    const result = await runWatch({ github, provider: createFakeProvider(), ledger, now: () => NOW, repo: REPO, readers, summary: null, releaseRepos: [REPO], sources: [RELEASES, ...HOST_SOURCES], log: (line) => said.push(line) });
+    const result = await runWatch({ github, provider: createFakeProvider(), ledger, now: () => NOW, repo: REPO, readers, summary: null, releaseRepos: [REPO], sources: [RELEASES, ...HOST_SOURCES], log: (line) => { said.push(line); } });
     return { code: exitCodeOf(result), said, failures: result.failures };
   };
   return { tick };
@@ -69,7 +68,7 @@ test("no trunk workflow and no fleet exits 0, and each reason is said on the fir
   const second = await host.tick();
 
   assert.deepEqual([first.code, second.code], [0, 0]);
-  assert.deepEqual(first.said.filter((line) => line.startsWith("not-applicable:")).map((line) => line.split(": not applicable")[0]).sort(),
+  assert.deepEqual(first.said.filter((line) => line.startsWith("not-applicable:")).map((line) => line.split(": not applicable", 1)[0]).toSorted((a, b) => (a < b ? -1 : Number(a > b))),
     ["not-applicable:incident:fleet-down", "not-applicable:incident:fleet-drift", "not-applicable:incident:trunk-red"]);
   assert.match(first.said.join("\n"), /example\/project has no workflow trunk\.yml/);
   assert.deepEqual(second.said, []);

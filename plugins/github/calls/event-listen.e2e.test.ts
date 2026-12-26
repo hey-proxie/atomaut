@@ -6,8 +6,9 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../../src/lib/tmp-fixture.ts";
-import { listenToPull, type ListenedChild } from "./event-listen.ts";
+import { temporaryDirectory } from "../../../src/lib/temporary-fixture.ts";
+import { listenToPull } from "./event-listen.ts";
+import type { ListenedChild, ReadyCheck } from "./event-listen.types.ts";
 
 const URL = "https://github.com/hey-proxie/atomaut/pull/7";
 const ATTACHED = 'echo "Listening for events." >&2\necho "Changes made before this point are not reported; read the current state now." >&2';
@@ -15,23 +16,24 @@ const event = (kind: string): string => `echo '{"type":"com.github.pull_request.
 
 /** A listener over a `gh` that runs `script`, and everything it was told, in order. */
 function listening(script: string) {
-  const folder = tmpDir("event-listen-");
+  const folder = temporaryDirectory("event-listen-");
   writeFileSync(join(folder, "gh"), `#!/bin/sh\n${script}\n`);
   chmodSync(join(folder, "gh"), 0o755);
   const told: string[] = [];
   const counted: (readonly string[])[] = [];
   const stop = listenToPull(URL, { attached: () => void told.push("attached"), changed: (what) => void told.push(what), failed: (reason) => void told.push(`failed: ${reason}`) },
-    { env: { PATH: `${folder}:${process.env.PATH}` }, stateDir: folder, count: (args) => void counted.push(args) });
+    { env: { PATH: `${folder}:${process.env.PATH}` }, stateDir: folder, count: (arguments_) => void counted.push(arguments_) });
   return { folder, told, counted, stop };
 }
 
-/** Waits, up to 10 s, until `done` holds. */
-async function until(done: () => boolean): Promise<void> {
-  for (let turn = 0; turn < 1000 && !done(); turn += 1) await new Promise((resolve) => setTimeout(resolve, 10));
-  assert.equal(done(), true, "the fake gh was not heard in time");
+/** Waits, up to 10 s, until `isDone` holds. */
+async function until(isDone: ReadyCheck): Promise<void> {
+  for (let turn = 0; turn < 1000 && !isDone(); turn += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(isDone(), true, "the fake gh was not heard in time");
 }
 
 test("HEY-287: the listener follows the five kinds, says when it is attached, tells a state change from the rest, and fails when gh ends", async () => {
+  // eslint-disable-next-line unicorn/prefer-string-raw -- the doubled backslash is the shell escape the fake gh script needs, and String.raw would double it again
   const heard = listening([`printf '%s\\n' "$@" > "$(dirname "$0")/args"`, `env | grep '^A11Y_GH_' | sort > "$(dirname "$0")/env"`, ATTACHED, "sleep 0.2",
     event("review.submitted"), event("state.changed"), "echo not-json", event("head.changed"), "sleep 0.2", 'echo "the subscription ended because access to the resource was revoked" >&2', "exit 1"].join("\n"));
   await until(() => heard.told.some((said) => said.startsWith("failed")));

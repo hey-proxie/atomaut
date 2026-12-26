@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import { READS_DIR, shadowTick } from "../shadow-window.ts";
 import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV, stateEntryPath } from "../host/host-config.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
+import type { CandidateDifference, RefusalExpectation, ReadStatePaths, RootBody, SubjectDiscriminator } from "./shadow-state-dir.e2e.types.ts";
 
 const SRC = fileURLToPath(new URL("../", import.meta.url));
 const FIXTURE_HOME = "/home/fixture";
@@ -32,10 +33,9 @@ const READER = `
   process.stdout.write(JSON.stringify({ DRAIN_MARKER: gate.DRAIN_MARKER, REVIEWER_STATE_DIR: vocabulary.REVIEWER_STATE_DIR,
     LIVE_STATE_DIR: shadow.LIVE_STATE_DIR, ledger: wake.ledgerPathFrom([]) }));`;
 
-type Four = { DRAIN_MARKER: string; REVIEWER_STATE_DIR: string; LIVE_STATE_DIR: string; ledger: string };
-
-function withRoot(body: (root: string) => void) {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "a11y-shadow-state-dir-")));
+function withRoot(body: RootBody) {
+  const directory = mkdtempSync(join(tmpdir(), "a11y-shadow-state-dir-"));
+  const root = realpathSync(directory);
   try { body(root); } finally { rmSync(root, { recursive: true, force: true }); }
 }
 
@@ -55,7 +55,7 @@ test("with a runner-made copy named, all four readers resolve under it, ahead of
     const copy = runnerCopy(root);
     const run = readFour(root, copy, "/srv/acme/state");
     assert.equal(run.status, 0, `the modules failed to import: ${run.stderr.slice(0, STDERR_EXCERPT)}`);
-    assert.deepEqual(JSON.parse(run.stdout) as Four, {
+    assert.deepEqual(JSON.parse(run.stdout) as ReadStatePaths, {
       DRAIN_MARKER: `${copy}/drain`, REVIEWER_STATE_DIR: copy, LIVE_STATE_DIR: copy, ledger: `${copy}/wake-ledger`,
     });
     assert.equal(stateEntryPath("", { host: { stateDir: "/srv/acme/state" }, env: {} }), "/srv/acme/state",
@@ -63,7 +63,7 @@ test("with a runner-made copy named, all four readers resolve under it, ahead of
   });
 });
 
-function assertImportRefused(root: string, value: string, { what, message }: { what: string; message: RegExp }): void {
+function assertImportRefused(root: string, value: string, { what, message }: RefusalExpectation): void {
   const run = readFour(root, value);
   assert.notEqual(run.status, 0, `${what}: importing must fail`);
   assert.match(run.stderr, message, `${what}: the refusal names what was wrong`);
@@ -71,22 +71,22 @@ function assertImportRefused(root: string, value: string, { what, message }: { w
 }
 
 /**
- * Import the four readers with `shadowDir` as the variable (or unset), and a host that declares `stateDir` only when `hostStateDir` is given.
+ * Import the four readers with `shadowDirectory` as the variable (or unset), and a host that declares `stateDir` only when `hostStateDirectory` is given.
  * The runner hands the candidate its copy through this variable, because `decide` has no state-directory parameter. A host is always written, since the tool finds its project through it and a standalone tool has no other way.
  * @param root the directory `host.json` is written in
- * @param shadowDir the value of the variable, or undefined to leave it unset
- * @param hostStateDir the `stateDir` the host declares, when the case declares one
+ * @param shadowDirectory the value of the variable, or undefined to leave it unset
+ * @param hostStateDirectory the `stateDir` the host declares, when the case declares one
  */
-function readFour(root: string, shadowDir: string | undefined, hostStateDir?: string) {
-  const env: Record<string, string | undefined> = { ...process.env, HOME: FIXTURE_HOME, ATOMAUT_HOST: undefined, [SHADOW_STATE_DIR_ENV]: shadowDir };
+function readFour(root: string, shadowDirectory: string | undefined, hostStateDirectory?: string) {
+  const environment: Record<string, string | undefined> = { ...process.env, HOME: FIXTURE_HOME, ATOMAUT_HOST: undefined, [SHADOW_STATE_DIR_ENV]: shadowDirectory };
   const file = join(root, "host.json");
   writeFileSync(file, JSON.stringify({
-    schema: 1, home: "/srv/acme", binDir: "/srv/acme/bin", primary: "widgets", ...(hostStateDir === undefined ? {} : { stateDir: hostStateDir }),
+    schema: 1, home: "/srv/acme", binDir: "/srv/acme/bin", primary: "widgets", ...(hostStateDirectory === undefined ? {} : { stateDir: hostStateDirectory }),
     projects: [{ id: "widgets", checkout: PRIMARY_CHECKOUT }],
     gh: { workers: "/srv/acme/workers", leads: "/srv/acme/leads", leadsHeader: ["acme leads"], leadsWorkspaces: [{ id: "w1", role: "lead" }] },
   }));
-  env.ATOMAUT_HOST = file;
-  return spawnSync(process.execPath, ["--input-type=module", "-e", READER], { env: env as NodeJS.ProcessEnv, encoding: "utf8" });
+  environment.ATOMAUT_HOST = file;
+  return spawnSync(process.execPath, ["--input-type=module", "-e", READER], { env: environment as NodeJS.ProcessEnv, encoding: "utf8" });
 }
 
 test("set and unusable REFUSES naming the path, and prints no path: not a directory the runner made, relative, or empty", () => {
@@ -94,7 +94,7 @@ test("set and unusable REFUSES naming the path, and prints no path: not a direct
     const notMade = join(root, "someone-elses-directory");
     mkdirSync(notMade);
     const cases: Array<[string, string, RegExp]> = [
-      ["a directory without the runner's marker", notMade, new RegExp(`${notMade.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} has no ${SHADOW_COPY_MARKER}`)],
+      ["a directory without the runner's marker", notMade, new RegExp(`${RegExp.escape(notMade)} has no ${SHADOW_COPY_MARKER}`)],
       ["a path that does not exist", join(root, "nowhere"), /has no \.shadow-copy/],
       ["a relative path", "state/copy", /must be an absolute path/],
       ["the empty string", "", /must be an absolute path/],
@@ -125,8 +125,8 @@ export function decide(args) {
     const result = shadowTick({ liveDir: live, copyDir: copy, recordPath: join(root, "out", "diff.jsonl"), candidate });
     assert.equal(result.status, "RECORDED");
     const record = result.record!;
-    assert.equal(record.candidateExit, 0, `the real gate ran as a candidate: ${(record.differences[0] as { error?: string } | undefined)?.error ?? ""}`);
-    assert.deepEqual(record.candidate?.map((o: { subject: string; discriminator: string }) => [o.subject, o.discriminator]), [[copy, `${copy}/drain`]]);
+    assert.equal(record.candidateExit, 0, `the real gate ran as a candidate: ${(record.differences[0] as CandidateDifference | undefined)?.error ?? ""}`);
+    assert.deepEqual(record.candidate?.map((o: SubjectDiscriminator) => [o.subject, o.discriminator]), [[copy, `${copy}/drain`]]);
     assert.notEqual(copy, live, "POSITIVE CONTROL: the live directory and the copy are different paths, so the reading above is the copy and not a coincidence");
   });
 });

@@ -1,13 +1,18 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { standFetch, type InstanceAnswers } from "../../test/fixtures.ts";
-import type { Fetch } from "../api/request.ts";
-import { FILED, REQUEST, writerBoard, writerRun, type Run, type WriterBoard } from "../new-ticket/new-ticket-fixtures.ts";
+import { standFetch } from "../../test/fixtures.ts";
+import type { InstanceAnswers } from "../../test/fixtures.types.ts";
+import type { Fetch } from "../api/request.types.ts";
+import { FILED, writerBoard, writerRun } from "../new-ticket/new-ticket-fixtures.ts";
+import type { WriterBoard } from "../new-ticket/new-ticket-fixtures.types.ts";
 import { standOn } from "../new-ticket/new-ticket-harness.tsx";
-import type { Page } from "../shell/routes.ts";
+import type { Run } from "../new-ticket/use-writer-runs.types.ts";
+import type { Page } from "../shell/routes.types.ts";
 import { ShellFrame } from "../shell/ShellFrame.tsx";
 import { ShellProvider } from "../shell/ShellProvider.tsx";
-
-export { REQUEST, FILED };
+import type { DismissFinishedBody, FinishedFields, PageInOptions, PanelOverOptions } from "./notifications-harness.types.ts";
+import type { RunsAction } from "../new-ticket/use-writer-runs.types.ts";
+export { FILED } from "../new-ticket/new-ticket-fixtures.ts";
+export { REQUEST } from "../new-ticket/new-ticket-fixtures.ts";
 
 const MINUTE_MS = 60_000;
 
@@ -15,12 +20,12 @@ const MINUTE_MS = 60_000;
  * A request that finished `minutes` ago.
  * @param fields the run's fields; `minutes` is how long ago it finished, 2 by default
  */
-export const finished = (fields: Partial<Run> & Readonly<{ minutes?: number }> = {}): Run => {
+export const finished = (fields: FinishedFields = {}): Run => {
   const { minutes = 2, ...rest } = fields;
   return writerRun({ phase: "finished", status: "done", finishedAt: Date.now() - minutes * MINUTE_MS, tickets: [FILED], ...rest });
 };
 
-export const failedRun = (fields: Partial<Run> & Readonly<{ minutes?: number }> = {}): Run => finished({ status: "failed", failure: "The brief names no team", tickets: [], ...fields });
+export const failedRun = (fields: FinishedFields = {}): Run => finished({ status: "failed", failure: "The brief names no team", tickets: [], ...fields });
 
 /**
  * `post` for a board that keeps its runs: a dismiss removes that run, Clear all removes every finished one, and the answer is the runs left.
@@ -29,12 +34,9 @@ export const failedRun = (fields: Partial<Run> & Readonly<{ minutes?: number }> 
 export const keeping = (view: WriterBoard["view"]): InstanceAnswers["post"] => (path, body) => {
   const one = /\/api\/writer\/([^/]+)\/dismiss$/.exec(path);
   if (one !== null) view.show(view.runs.filter((run) => run.id !== one[1]));
-  if (path === "/api/writer/dismiss-finished") view.show(view.runs.filter((run) => run.phase !== "finished" || !(body as { ids: string[] }).ids.includes(run.id)));
+  if (path === "/api/writer/dismiss-finished") view.show(view.runs.filter((run) => run.phase !== "finished" || !(body as DismissFinishedBody).ids.includes(run.id)));
   return { runs: view.runs };
 };
-
-/** Stands between the page and its `fetch`, to hold or watch a call. */
-type Wrap = (base: ReturnType<typeof standFetch>) => Fetch;
 
 /**
  * The page with its panel open, once the bell counts the finished requests the board lists.
@@ -45,7 +47,7 @@ type Wrap = (base: ReturnType<typeof standFetch>) => Fetch;
  * @param options.wrap stands between the page and its `fetch`, to hold or watch a call
  * @param options.config the instance's config
  */
-export async function panelOver(runs: readonly Run[], { more, page = "tickets", wrap, config }: { more?: Parameters<typeof writerBoard>[1]; page?: Page; wrap?: Wrap; config?: Parameters<typeof writerBoard>[2] } = {}) {
+export async function panelOver(runs: readonly Run[], { more, page = "tickets", wrap, config }: PanelOverOptions = {}) {
   const opened = await pageIn(page, runs, { more, wrap, config });
   const count = runs.filter((run) => run.phase === "finished").length;
   await waitFor(() => expect(screen.getByRole("button", { name: `Notifications, ${count}` })).toBeTruthy());
@@ -62,7 +64,7 @@ export async function panelOver(runs: readonly Run[], { more, page = "tickets", 
  * @param options.wrap stands between the page and its `fetch`, to hold or watch a call
  * @param options.config the instance's config
  */
-export async function pageIn(page: Page, runs: readonly Run[] = [], { more = (view) => ({ post: keeping(view) }), wrap = (fetchWith) => fetchWith, config }: { more?: Parameters<typeof writerBoard>[1]; wrap?: Wrap; config?: Parameters<typeof writerBoard>[2] } = {}) {
+export async function pageIn(page: Page, runs: readonly Run[], { more = (view) => ({ post: keeping(view) }), wrap = (fetchWith) => fetchWith, config }: PageInOptions = {}) {
   const board = writerBoard(runs, more, config);
   const base = standFetch(standOn(board));
   const view = renderShellPage(page, wrap(base));
@@ -92,7 +94,7 @@ export const textOf = (element: Element | null | undefined): string => element?.
  * Reads the requests again, as the poll does every 5 s, once the board's runs have changed.
  * @param until the check that holds once the page shows the change
  */
-export async function readAgain(until: () => void): Promise<void> {
+export async function readAgain(until: RunsAction): Promise<void> {
   await act(async () => { globalThis.dispatchEvent(new Event("focus")); });
   await waitFor(until);
 }

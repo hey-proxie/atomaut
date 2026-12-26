@@ -13,7 +13,7 @@ import { LONG_RUNNING_TEMPLATES } from "../host/host-config.ts";
 import { hostUnitsInstall, unclassifiedEntries } from "../host-units.ts";
 import { orphanedUnits } from "../host-units/host-drift-findings-and-notes.ts";
 import { HostConfigRefusal, parseHostConfig, renderTemplate, stateEntryPath, templateValues } from "../host/host-config.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 
 const TEMPLATE = "event-receiver.service.in";
@@ -32,7 +32,7 @@ const webhookHost = () => hostWith({ events: WEBHOOK });
 const pollHost = () => hostWith({ events: { source: "poll" } });
 const noEventsHost = () => hostWith({});
 
-const listed = (host: ReturnType<typeof hostWith>) => shippedUnits(SHIPPED_DIR, { projectUnitsDir: null, prefix: UNITS.prefix, declaredKeys: new Set(), host });
+const listed = (host: ReturnType<typeof hostWith>) => shippedUnits({ directory: SHIPPED_DIR, projectUnitsDir: null, prefix: UNITS.prefix, declaredKeys: new Set(), host });
 const shippedText = (host: ReturnType<typeof hostWith>) => shippedUnitText(UNIT, { host, units: UNITS, projectUnitsDir: null }) ?? "";
 
 function assertReceiverNotShipped(name: string, host: ReturnType<typeof hostWith>, withReceiver: string[]) {
@@ -61,7 +61,7 @@ test("agent-org#980: the unit is rendered with the port, the secret path and the
   const host = webhookHost();
   const text = shippedText(host);
   const queue = stateEntryPath("events/queue.jsonl", { host, home: host.home, env: {} });
-  assert.match(text, new RegExp(`^ExecStart=%h/\\.local/bin/node packages/agent-org/src/event-receiver\\.ts --port 8787 --secret-file ${SECRET_PATH} --queue ${queue.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "m"));
+  assert.match(text, new RegExp(String.raw`^ExecStart=%h/\.local/bin/node packages/agent-org/src/event-receiver\.ts --port 8787 --secret-file ${SECRET_PATH} --queue ${RegExp.escape(queue)}$`, "m"));
   assert.doesNotMatch(text, /@@/, "no placeholder is left");
   assert.match(text, /^Environment=NODE_COMPILE_CACHE=%h\/\.cache\/node-compile-cache$/m);
   assert.match(text, new RegExp(`^Environment=GH_CONFIG_DIR=${host.gh.workers}/gh$`, "m"));
@@ -89,12 +89,13 @@ test("agent-org#980: in tool form it runs from the tool's checkout and carries t
 
 test("agent-org#980: a path that would change what the unit line runs is refused by field name, and a poll host's values carry no receiver at all", () => {
   const spaced = parseHostConfig(JSON.stringify({ ...fixtureHostJson(), events: { ...WEBHOOK, receiver: { ...WEBHOOK.receiver, secretPath: "/etc/a b/secret" } } }), "test");
-  assert.throws(() => templateValues(spaced, UNITS), (err: unknown) => err instanceof HostConfigRefusal && err.field === "events.receiver.secretPath");
+  assert.throws(() => templateValues(spaced, UNITS), (error: unknown) => error instanceof HostConfigRefusal && error.field === "events.receiver.secretPath");
   const poll = templateValues(pollHost(), UNITS);
   assert.deepEqual(Object.keys(poll).filter((key) => key.startsWith("events")), [], "NEGATIVE CONTROL: no port, secret or queue is defaulted for a poll host");
-  assert.ok(Object.keys(templateValues(webhookHost(), UNITS)).includes("eventsPort"), "POSITIVE CONTROL: and a webhook host's values do carry them");
+  const webhookValues = templateValues(webhookHost(), UNITS);
+  assert.ok(Object.keys(webhookValues).includes("eventsPort"), "POSITIVE CONTROL: and a webhook host's values do carry them");
   const template = readFileSync(join(SHIPPED_DIR, TEMPLATE), "utf8");
-  assert.throws(() => renderTemplate(template, poll, TEMPLATE), (err: unknown) => err instanceof HostConfigRefusal && err.field === "@@eventsPort@@",
+  assert.throws(() => renderTemplate(template, poll, TEMPLATE), (error: unknown) => error instanceof HostConfigRefusal && error.field === "@@eventsPort@@",
     "a template rendered for a host that declares no receiver is REFUSED, never installed with a hole in it");
 });
 
@@ -104,20 +105,20 @@ test("agent-org#980: a path that would change what the unit line runs is refused
  * @param body the test, given the install function, the installed directory and the recorded `systemctl` calls
  */
 function withHome(body: (home: { install: (host: ReturnType<typeof hostWith>) => { units: string[], out: string[] }, installedDir: string, calls: string[][] }) => void) {
-  const root = tmpDir("event-receiver-980-");
-  const shippedDir = join(root, "host");
-  const installedDir = join(root, ".config/systemd/user");
-  mkdirSync(shippedDir, { recursive: true });
-  copyFileSync(join(SHIPPED_DIR, TEMPLATE), join(shippedDir, TEMPLATE));
+  const root = temporaryDirectory("event-receiver-980-");
+  const shippedDirectory = join(root, "host");
+  const installedDirectory = join(root, ".config/systemd/user");
+  mkdirSync(shippedDirectory, { recursive: true });
+  copyFileSync(join(SHIPPED_DIR, TEMPLATE), join(shippedDirectory, TEMPLATE));
   const calls: string[][] = [];
-  const systemctl = (args: string[]) => { calls.push(args); return ""; };
+  const systemctl = (arguments_: string[]) => { calls.push(arguments_); return ""; };
   const install = (host: ReturnType<typeof hostWith>) => {
     const out: string[] = [];
-    const units = hostUnitsInstall({ shippedDir, installedDir, host, units: UNITS, projectUnitsDir: null, declaredKeys: new Set(), systemctl: systemctl as never, git: (() => "") as never,
+    const units = hostUnitsInstall({ shippedDir: shippedDirectory, installedDir: installedDirectory, host, units: UNITS, projectUnitsDir: null, declaredKeys: new Set(), systemctl: systemctl as never, git: (() => "") as never,
       out: (line: string) => { out.push(line); } } as never);
     return { units, out };
   };
-  body({ install, installedDir, calls });
+  body({ install, installedDir: installedDirectory, calls });
 }
 
 test("agent-org#980: `host:install` on a webhook host writes the unit and runs `enable --now` on the SERVICE; on a poll host it writes nothing and removes an installed copy", () => {
@@ -144,9 +145,9 @@ test("agent-org#980: `host:install` on a webhook host writes the unit and runs `
 test("agent-org#980: an installed copy on a poll host is reported an orphan, and on a webhook host it is not", () => {
   withHome(({ install, installedDir }) => {
     install(webhookHost());
-    const deps = { shippedDir: join(installedDir, "..", "..", "..", "host"), installedDir, units: UNITS, projectUnitsDir: null, declaredKeys: new Set<string>(), git: (() => "") as never };
-    assert.deepEqual(orphanedUnits({ ...deps, host: webhookHost() }).map((finding) => finding.unit), [], "POSITIVE CONTROL: on the host that asks for it the installed copy is current");
-    assert.deepEqual(orphanedUnits({ ...deps, host: pollHost() }).map((finding) => finding.unit), [UNIT], "NEGATIVE CONTROL: once the host reverts to poll it is an orphan");
+    const dependencies = { shippedDir: join(installedDir, "..", "..", "..", "host"), installedDir, units: UNITS, projectUnitsDir: null, declaredKeys: new Set<string>(), git: (() => "") as never };
+    assert.deepEqual(orphanedUnits({ ...dependencies, host: webhookHost() }).map((finding) => finding.unit), [], "POSITIVE CONTROL: on the host that asks for it the installed copy is current");
+    assert.deepEqual(orphanedUnits({ ...dependencies, host: pollHost() }).map((finding) => finding.unit), [UNIT], "NEGATIVE CONTROL: once the host reverts to poll it is an orphan");
     assert.deepEqual(readdirSync(installedDir), [UNIT]);
   });
 });

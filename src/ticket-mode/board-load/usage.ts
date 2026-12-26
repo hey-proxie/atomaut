@@ -7,36 +7,34 @@
  */
 import { access, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { type DiskBytes, hostDiskBytes } from "../host-pressure/host-disk.ts";
+import { hostDiskBytes } from "../host-pressure/host-disk.ts";
+import type { DiskBytes } from "../host-pressure/host-disk.types.ts";
 import { ioBytesOf } from "../host-pressure/run-processes.ts";
+import type { Usage, UsageSeams } from "./usage.types.ts";
 
-export type { DiskBytes };
 
-/** The counters at `at`, each since its own start: the board's service and the whole host's disks, the bytes the board's threads wrote, and the CPU time of the board's service and of the host, in µs. */
-export type Usage = Readonly<{
-  at: number;
-  disk: Readonly<{ board: DiskBytes; host: DiskBytes }> | null;
-  threadsWritten: number | null;
-  cpu: Readonly<{ boardUsec: number; hostUsec: number }> | null;
-}>;
-
-/** What the counters are read through: a directory's names, a file's text, whether a path is there, the board's pid and a clock that never steps back. */
-export type UsageSeams = Readonly<{
-  list: (dir: string) => Promise<readonly string[]>;
-  read: (path: string) => Promise<string>;
-  exists: (path: string) => Promise<boolean>;
-  pid: number;
-  now: () => number;
-}>;
 
 /** This machine's reads. */
 export const liveUsageSeams = (): UsageSeams => ({
-  list: (dir) => readdir(dir),
+  list: (directory) => readdir(directory),
   read: (path) => readFile(path, "utf8"),
-  exists: (path) => access(path).then(() => true, () => false),
+  exists: isThere,
   pid: process.pid,
   now: () => performance.now(),
 });
+
+/**
+ * Whether `path` is there.
+ * @param path the path asked after
+ */
+async function isThere(path: string): Promise<boolean> {
+  try {
+    await access(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /** The kernel shows CPU time in `/proc/stat` in ticks of 10 ms. */
 const USEC_PER_TICK = 10_000;
@@ -47,9 +45,22 @@ const USEC_PER_TICK = 10_000;
  * @param seams what is read through
  */
 export async function readUsage(seams: UsageSeams): Promise<Usage> {
-  const [disk, threadsWritten, cpu] = await Promise.all([diskOf(seams), threadsWrittenOf(seams), cpuOf(seams)].map((reading) => reading.catch(() => null))) as [Usage["disk"], number | null, Usage["cpu"]];
+  const [disk, threadsWritten, cpu] = await Promise.all([orNull(diskOf(seams)), orNull(threadsWrittenOf(seams)), orNull(cpuOf(seams))]);
   return { at: seams.now(), disk, threadsWritten, cpu };
 }
+
+/**
+ * The reading, or null when it cannot be read.
+ * @param reading what is read
+ */
+async function orNull<T>(reading: Promise<T>): Promise<T | null> {
+  try {
+    return await reading;
+  } catch {
+    return null;
+  }
+}
+
 
 async function diskOf(seams: UsageSeams): Promise<Usage["disk"]> {
   const cgroup = await serviceCgroup(seams);
@@ -66,16 +77,40 @@ async function serviceCgroup(seams: UsageSeams): Promise<string | null> {
 
 /** What the processes in `cgroup` have read and written, as `seams` read it. One that ends while it is read is left out. */
 async function serviceBytes(seams: UsageSeams, cgroup: string): Promise<DiskBytes> {
-  const pids = (await seams.read(join(cgroup, "cgroup.procs"))).split("\n").filter((pid) => pid !== "");
-  const each = await Promise.all(pids.map(async (pid) => ioBytesOf(await seams.read(`/proc/${pid}/io`).catch(() => ""))));
-  return each.filter((bytes) => bytes !== null).reduce((sum, { read, written }) => ({ read: sum.read + read, written: sum.written + written }), { read: 0, written: 0 });
+  const text = await seams.read(join(cgroup, "cgroup.procs"));
+  const pids = text.split("\n").filter((pid) => pid !== "");
+  return sumBytes(await Promise.all(pids.map(async (pid) => ioBytesOf(await textOrEmpty(seams, `/proc/${pid}/io`)))));
+}
+
+/** The text of `path` as `seams` read it, or nothing when it cannot be read. */
+async function textOrEmpty(seams: UsageSeams, path: string): Promise<string> {
+  try {
+    return await seams.read(path);
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * The bytes of the readings that were read, added up.
+ * @param each the readings, null for one that was not read
+ */
+function sumBytes(each: readonly (DiskBytes | null)[]): DiskBytes {
+  const kept = each.filter((bytes): bytes is DiskBytes => bytes !== null);
+  let read = 0;
+  let written = 0;
+  for (const bytes of kept) {
+    read += bytes.read;
+    written += bytes.written;
+  }
+  return { read, written };
 }
 
 /** What the board's threads have written, as `seams` read it. A thread that ends while it is read is left out. */
 async function threadsWrittenOf(seams: UsageSeams): Promise<number | null> {
   const tasks = `/proc/${seams.pid}/task`;
   const threads = await seams.list(tasks);
-  const written = await Promise.all(threads.map(async (thread) => ioBytesOf(await seams.read(join(tasks, thread, "io")).catch(() => ""))?.written));
+  const written = await Promise.all(threads.map(async (thread) => ioBytesOf(await textOrEmpty(seams, join(tasks, thread, "io")))?.written));
   const read = written.filter((bytes) => bytes !== undefined);
   return read.length === 0 ? null : read.reduce((sum, bytes) => sum + bytes, 0);
 }
@@ -98,6 +133,6 @@ async function cpuOf(seams: UsageSeams): Promise<Usage["cpu"]> {
 export function busyUsec(stat: string): number | null {
   const fields = /^cpu +(.+)$/m.exec(stat)?.[1]?.split(" ").map(Number);
   if (fields === undefined || fields.length < 7) return null;
-  const [user, nice, system, , , irq, softirq] = fields as [number, number, number, number, number, number, number];
+  const [user, nice, system, irq, softirq] = [0, 1, 2, 5, 6].map((index) => fields[index]!);
   return (user + nice + system + irq + softirq) * USEC_PER_TICK;
 }

@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { runnerReason, laneReason } from "../row-claim/runner-rule.ts";
 import { decideClaim } from "../row-claim.ts";
 import { ROUTED_TO } from "../work-gate/vocabulary.ts";
+import type { RefusedClaim } from "./index.types.ts";
 
 test("no runner: label at all raises nothing -- the common case", () => {
   assert.equal(runnerReason(["backlog", "ready"], "worker-judge"), null);
@@ -34,7 +35,7 @@ test("more than one runner label, none matching: both are named in the refusal",
 test("#444's literal acceptance script, run against decideClaim itself", () => {
   const decision = decideClaim(["backlog", "ready", "runner:worker-audit"], "worker-judge");
   assert.equal(decision.proceed, false);
-  assert.match((decision as { reason: string }).reason, /worker-audit/);
+  assert.match((decision as RefusedClaim).reason, /worker-audit/);
 
   const own = decideClaim(["backlog", "ready", "runner:worker-audit"], "worker-audit");
   assert.equal(own.proceed, true);

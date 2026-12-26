@@ -1,25 +1,30 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Browser, BrowserContext, Page } from "playwright-core";
+import type { BrowserContext, Page } from "playwright-core";
 import { captureName } from "../../../src/ticket-mode/ui-server/capture.ts";
-import type { MessagingState } from "../../../src/plugins/view.ts";
+import type { MessagingState } from "../../../src/plugins/view.types.ts";
 import type { ViewConnection } from "../../src/api/types.ts";
-import { boardSizedStand, HERE, PERSONAL, type Stand } from "../fixtures.ts";
+import { boardSizedStand, HERE, PERSONAL } from "../fixtures.ts";
+import type { Stand } from "../fixtures.types.ts";
 import { serveInstance } from "../instance-routes.ts";
 import { overflowProblem, SCREENS } from "../screenshots.ts";
-import { modelsConfig, routeSettings, type SettingsStand } from "../settings/settings-stand.ts";
-import { launchBrowser, startSite, UI_ROOT, type Site } from "../site.ts";
-import { a11ign, answerOf, BOARD_HOST, failing, NO_CLAUDE, pluginsSettings, routePlugins, standOf as pluginsOf, type PluginsStand } from "./plugins-stand.ts";
+import { modelsConfig, routeSettings } from "../settings/settings-stand.ts";
+import { launchBrowser, startSite, UI_ROOT } from "../site.ts";
+import { a11ign, answerOf, BOARD_HOST, failing, NO_CLAUDE, pluginsSettings, routePlugins, standOf as pluginsOf } from "./plugins-stand.ts";
+import type { PluginsStand } from "./plugins-stand.types.ts";
+import type { SharedSite } from "../site.types.ts";
+import type { Board, Stands } from "./plugins.page.types.ts";
+import type { PageInContext } from "../index.types.ts";
+import type { ControlHeading, DrawnCheck } from "./plugins.page.types.ts";
 
-let site: Site;
-let browser: Browser;
+const shared = {} as SharedSite;
 beforeAll(async () => {
-  site = await startSite();
-  browser = await launchBrowser();
+  shared.site = await startSite();
+  shared.browser = await launchBrowser();
 });
 afterAll(async () => {
-  await browser?.close();
-  await site?.stop();
+  await shared.browser?.close();
+  await shared.site?.stop();
 });
 
 const CAPTURES = join(UI_ROOT, "captures", "plugins");
@@ -38,15 +43,6 @@ const CONNECTOR_NOT_ALLOWED = a11ign({
 /** The plugins of the first board: one failing check and one Claude plugin with an unmet need, so the badge counts two. */
 const withAttention = (): PluginsStand => pluginsOf({ answer: () => answerOf({ host: BOARD_PLUGINS_HOST, messaging: TELEGRAM, checks: UNPAIRED, claude: { readable: true, plugins: [CONNECTOR_NOT_ALLOWED] } }) });
 
-type Board = Readonly<{
-  name: string;
-  /** What the screenshot is called: `plugins-<file>-<W>x<H>.png`. */
-  file: string;
-  connection?: ViewConnection;
-  plugins?: () => PluginsStand;
-  drive?: (page: Page, plugins: PluginsStand, settings: SettingsStand) => Promise<void>;
-}>;
-
 /**
  * Waits until the plugins are drawn: the tabs are on the Loading board too, so a card is what says they are read.
  * @param page the Plugins page
@@ -61,7 +57,7 @@ const open = (page: Page, name: string) => page.getByRole("button", { name: new 
  * @param options.control the control that asks first
  * @param options.heading the heading of the dialog it reaches
  */
-async function askedBy(page: Page, concern: string, { control, heading }: { control: ReturnType<Page["getByRole"]>; heading: string }) {
+async function askedBy(page: Page, concern: string, { control, heading }: ControlHeading) {
   await ready(page);
   await open(page, concern);
   await control.click();
@@ -87,7 +83,7 @@ const NOT_LOADING = a11ign({
  * Opens the Claude plugins tab and waits for `drawn`, what the tab's state draws first.
  * @param drawn waits for what the tab's state draws first
  */
-const onClaudeTab = (drawn: (page: Page) => ReturnType<ReturnType<Page["getByRole"]>["waitFor"]>) => async (page: Page) => {
+const onClaudeTab = (drawn: DrawnCheck) => async (page: Page) => {
   await ready(page);
   await page.getByRole("tab", { name: /^Claude plugins/ }).click();
   await drawn(page);
@@ -188,10 +184,10 @@ async function assertPageFitsThenCapture(page: Page, board: Board, screen: (type
  * @param board the board whose state is opened
  * @param screen the width and height of the screen
  */
-async function opened(board: Board, screen: (typeof SCREENS)[number]): Promise<{ page: Page; context: BrowserContext }> {
+async function opened(board: Board, screen: (typeof SCREENS)[number]): Promise<PageInContext> {
   const plugins = board.plugins?.() ?? withAttention();
   const settings = pluginsSettings();
-  const context = await browser.newContext({ viewport: screen, deviceScaleFactor: 1 });
+  const context = await shared.browser.newContext({ viewport: screen, deviceScaleFactor: 1 });
   try {
     const page = await openAndDrive(context, board, { plugins, settings });
     return { page, context };
@@ -201,16 +197,16 @@ async function opened(board: Board, screen: (typeof SCREENS)[number]): Promise<{
   }
 }
 
-type Stands = Readonly<{ plugins: PluginsStand; settings: ReturnType<typeof pluginsSettings> }>;
-
 async function openAndDrive(context: BrowserContext, board: Board, { plugins, settings }: Stands): Promise<Page> {
   await serveInstance(context, { stand: standOn(board.connection ?? HERE) });
   await routeSettings(context, settings);
   await routePlugins(context, plugins);
   const page = await context.newPage();
-  await page.goto(`${site.origin}${PATH}`);
+  await page.goto(`${shared.site.origin}${PATH}`);
   await (board.drive?.(page, plugins, settings) ?? ready(page));
-  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
   return page;
 }
 

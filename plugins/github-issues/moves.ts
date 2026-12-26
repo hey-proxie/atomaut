@@ -1,8 +1,11 @@
 // @ts-check
 import type { StateMove, TicketMissing } from "../../src/plugins/contracts/tracker.ts";
 import { callGitHub } from "./client.ts";
-import { type IssueJson, type Repository, fetchIssue, labelNames, repoPath } from "./issues.ts";
-import { isOpenState, isStateLabel, labelOfState, stateNamed, stateOf, type WorkflowState } from "./mapping.ts";
+import { fetchIssue, labelNames, repositoryPath } from "./issues.ts";
+import type { IssueJson, Repository } from "./index.types.ts";
+import { isOpenState, isStateLabel, labelOfState, stateNamed, stateOf } from "./mapping.ts";
+import type { WorkflowState } from "./index.types.ts";
+import type { MoveOutcome, MoveRequest } from "./moves.types.ts";
 
 /** The `state_reason` GitHub closes an issue with for each closed state. */
 const CLOSE_REASONS: Readonly<Record<string, string>> = Object.freeze({ completed: "completed", canceled: "not_planned", duplicate: "duplicate" });
@@ -47,7 +50,7 @@ const unknownState = (name: string): string => `the GitHub Issues workflow has n
  * @param request.name the name of the state to move it to
  * @param request.from the state types the move starts from
  */
-export async function moveIssueFrom(at: Repository, issue: IssueJson, { name, from }: { name: string; from: ReadonlySet<string> }): Promise<{ moved: StateMove | null; note: string | null }> {
+export async function moveIssueFrom(at: Repository, issue: IssueJson, { name, from }: MoveRequest): Promise<MoveOutcome> {
   const target = stateNamed(name);
   if (target === undefined) return { moved: null, note: unknownState(name) };
   const current = currentState(issue);
@@ -64,12 +67,13 @@ export async function moveIssueFrom(at: Repository, issue: IssueJson, { name, fr
  * @param target the workflow state to put it in
  */
 export async function writeState(at: Repository, issue: IssueJson, target: WorkflowState): Promise<void> {
-  const path = `${repoPath(at)}/issues/${issue.number}`;
+  const path = `${repositoryPath(at)}/issues/${issue.number}`;
   if (!isOpenState(target)) {
     await callGitHub(at.client, "PATCH", { path, body: { state: "closed", state_reason: CLOSE_REASONS[target.type] } });
     return;
   }
-  for (const label of labelNames(issue).filter(isStateLabel)) await callGitHub(at.client, "DELETE", { path: `${path}/labels/${encodeURIComponent(label)}` });
+  const stateLabels = labelNames(issue).filter(isStateLabel);
+  for (const label of stateLabels) await callGitHub(at.client, "DELETE", { path: `${path}/labels/${encodeURIComponent(label)}` });
   const label = labelOfState(target);
   if (label !== null) await callGitHub(at.client, "POST", { path: `${path}/labels`, body: { labels: [label] } });
   if (issue.state !== "open") await callGitHub(at.client, "PATCH", { path, body: { state: "open" } });

@@ -12,9 +12,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { decisionSwitchesPath, readSwitches } from "../decisions/decision-provider.ts";
 import { stateEntryPath } from "../host/host-config.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { HOME_CHECKOUT, HOME_SETTINGS, homeProjectDeclaration } from "../project/project-config.ts";
 import { printDiagnostic, processState } from "../routes/triage-provider.ts";
+import type { Check, CheckedCommits, CheckRunner, CommitSweep, LiveOverrides, Outcome, OutsideTrunkDependencies, OutsideTrunkResult, OutsideTrunkState, SayLine, StatePathOf } from "./outside-trunk.types.ts";
 
 /** The key in `.agent-org/decisions.json`. Absent is off; the revert is that key set to `false`, and the project's own jobs run either way. */
 export const OUTSIDE_TRUNK_SWITCH = "outside.trunk";
@@ -31,25 +32,6 @@ export const MAX_SHAS_PER_RUN = 5;
 const CHILD_TIMEOUT_MS = 90_000;
 /** The exit codes the scripts share: a verdict is 0 or 1, and 2 is "could not ask", which is asked again. */
 const CANNOT_ASK = 2;
-
-/** One script, by file name beside this one, and its arguments. */
-export type Check = { name: string; script: string; args: string[] };
-export type Outcome = { name: string; code: number | null; line: string };
-/** `owed` is the commits asked and not answered (a could-not-ask, a timeout, or past the per-run cap), kept by name because the window moves on and would lose them. */
-export type OutsideTrunkState = { at: number; checked: Record<string, true>; owed: string[] };
-export type OutsideTrunkResult = { ran: false; why: "off" | "paced" | "commits-unreadable" } | { ran: true; outcomes: Outcome[]; skipped: number };
-export type OutsideTrunkDeps = {
-  switches: Readonly<Record<string, boolean | undefined>>;
-  now: number;
-  /** Ignore the pacing: the scheduled workflow, and an operator's hand. */
-  force?: boolean;
-  readState: () => OutsideTrunkState | null;
-  writeState: (state: OutsideTrunkState) => void;
-  /** The first-parent commits of the project's trunk newer than `windowMinutes`, oldest first, or `null` when they could not be read. */
-  commits: (windowMinutes: number) => string[] | null;
-  run: (check: Check) => Outcome;
-  say: (line: string) => void;
-};
 
 /**
  * The commit checks, in the order the job runs them: the revert guard first (pure git), then whether the pull request that produced the commit was tested.
@@ -74,9 +56,9 @@ const firstLine = (text: string): string => text.split("\n").map((line) => line.
  */
 export function outsideTrunkOnHost(switches: Readonly<Record<string, boolean | undefined>>): void {
   try {
-    if (outsideTrunkOn(switches)) outsideTrunk(liveDeps({ switches }));
-  } catch (err) {
-    printDiagnostic(`atomaut: outside-trunk: not run (${firstLine(String(err))})`);
+    if (isOutsideTrunkOn(switches)) outsideTrunk(liveDependencies({ switches }));
+  } catch (error) {
+    printDiagnostic(`atomaut: outside-trunk: not run (${firstLine(String(error))})`);
   }
 }
 
@@ -85,7 +67,7 @@ export function outsideTrunkOnHost(switches: Readonly<Record<string, boolean | u
  * The checks run as children in the project's checkout, because the revert guard reads its git and the board liveness reads its workflow files; they are children because the scripts end in `process.exit`.
  * @param over the values that replace the live reads, for a test or an operator
  */
-export function liveDeps(over: Partial<Pick<OutsideTrunkDeps, "switches" | "force" | "say">> = {}): OutsideTrunkDeps {
+export function liveDependencies(over: LiveOverrides = {}): OutsideTrunkDependencies {
   const say = over.say ?? printDiagnostic;
   return {
     switches: over.switches ?? readSwitches(decisionSwitchesPath(HOME_SETTINGS), { diagnostic: say, state: processState, read: readFileSync }),
@@ -99,7 +81,7 @@ export function liveDeps(over: Partial<Pick<OutsideTrunkDeps, "switches" | "forc
 
 const outsideTrunkStatePath = (): string => process.env[STATE_PATH_ENV] ?? stateEntryPath("outside-trunk");
 
-const readStateFrom = (statePath: () => string, say: (line: string) => void): OutsideTrunkState | null => {
+const readStateFrom = (statePath: StatePathOf, say: SayLine): OutsideTrunkState | null => {
   const text = readStateText(statePath, say);
   if (text === null) return null;
   const state = parseStateText(text);
@@ -108,11 +90,11 @@ const readStateFrom = (statePath: () => string, say: (line: string) => void): Ou
   return null;
 };
 
-const readStateText = (statePath: () => string, say: (line: string) => void): string | null => {
+const readStateText = (statePath: StatePathOf, say: SayLine): string | null => {
   try {
     return readFileSync(statePath(), "utf8");
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== "ENOENT") say(`outside-trunk: the state could not be read (${firstLine(String(err))}), so it runs as a first run`);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") say(`outside-trunk: the state could not be read (${firstLine(String(error))}), so it runs as a first run`);
     return null;
   }
 };
@@ -130,11 +112,11 @@ const stateOf = (parsed: Partial<OutsideTrunkState>): OutsideTrunkState | undefi
   return { at: parsed.at, checked: parsed.checked, owed: Array.isArray(parsed.owed) ? parsed.owed.filter((sha): sha is string => typeof sha === "string") : [] };
 };
 
-const writeStateTo = (statePath: () => string, state: OutsideTrunkState, say: (line: string) => void): void => {
+const writeStateTo = (statePath: StatePathOf, state: OutsideTrunkState, say: SayLine): void => {
   try {
     saveStateAt(statePath(), state);
-  } catch (err) {
-    say(`outside-trunk: the state could not be written (${firstLine(String(err))}), so the next run asks the same commits again`);
+  } catch (error) {
+    say(`outside-trunk: the state could not be written (${firstLine(String(error))}), so the next run asks the same commits again`);
   }
 };
 
@@ -152,7 +134,7 @@ const commitsSince = (minutes: number): string[] | null => {
 };
 
 const commitLinesSince = (since: string): string[] => {
-  const out = execFileSync("git", ["log", "--first-parent", "--reverse", "--format=%H", `--since=${since}`, "origin/main"], { cwd: HOME_CHECKOUT, encoding: "utf8", env: sandboxGitEnv(), stdio: "pipe" });
+  const out = execFileSync("git", ["log", "--first-parent", "--reverse", "--format=%H", `--since=${since}`, "origin/main"], { cwd: HOME_CHECKOUT, encoding: "utf8", env: sandboxGitEnvironment(), stdio: "pipe" });
   return out.split("\n").filter((line) => line !== "");
 };
 
@@ -167,7 +149,7 @@ const runCheck = (check: Check): Outcome => {
  * Whether the flag is on. Anything but the boolean `true` is off. The flag is read with the same reader as `routing.haikuDefault`.
  * @param switches the decision switches, by key
  */
-export function outsideTrunkOn(switches: Readonly<Record<string, boolean | undefined>>): boolean {
+export function isOutsideTrunkOn(switches: Readonly<Record<string, boolean | undefined>>): boolean {
   return switches[OUTSIDE_TRUNK_SWITCH] === true;
 }
 
@@ -177,58 +159,58 @@ export function outsideTrunkOn(switches: Readonly<Record<string, boolean | undef
  * A run beside the project's own job closes nothing the job closed, since `closurePlan` reports a closed row as already; a commit is asked once, as `checked` names it.
  * The commits owed from earlier runs are asked whether or not the window still reaches them: `at` moves on every run, so a commit left out of `checked` would never be asked again.
  * A commit stays owed until a verdict answers it, and one that cannot be asked goes to the back, so it does not hold the slots of the commits behind it.
- * @param deps the run's dependencies: the switches, the state, the commits and the checks
+ * @param dependencies the run's dependencies: the switches, the state, the commits and the checks
  * @returns what ran, or why nothing did
  */
-export function outsideTrunk(deps: OutsideTrunkDeps): OutsideTrunkResult {
-  if (!outsideTrunkOn(deps.switches)) return { ran: false, why: "off" };
-  const state = deps.readState();
-  if (paced(state, deps)) return { ran: false, why: "paced" };
-  const window = windowMinutes(state?.at ?? null, deps.now);
-  const commits = deps.commits(window);
-  if (commits === null) return commitsUnreadable(window, deps);
-  return sweepCommits({ state, commits, window, deps });
+export function outsideTrunk(dependencies: OutsideTrunkDependencies): OutsideTrunkResult {
+  if (!isOutsideTrunkOn(dependencies.switches)) return { ran: false, why: "off" };
+  const state = dependencies.readState();
+  if (isPaced(state, dependencies)) return { ran: false, why: "paced" };
+  const window = windowMinutes(state?.at ?? null, dependencies.now);
+  const commits = dependencies.commits(window);
+  if (commits === null) return commitsUnreadable(window, dependencies);
+  return sweepCommits({ state, commits, window, deps: dependencies });
 }
 
-const commitsUnreadable = (window: number, deps: OutsideTrunkDeps): OutsideTrunkResult => {
-  deps.say(`outside-trunk: the commits of the last ${window}m could not be read, so nothing ran and nothing was marked answered`);
+const commitsUnreadable = (window: number, dependencies: OutsideTrunkDependencies): OutsideTrunkResult => {
+  dependencies.say(`outside-trunk: the commits of the last ${window}m could not be read, so nothing ran and nothing was marked answered`);
   return { ran: false, why: "commits-unreadable" };
 };
 
-const sweepCommits = ({ state, commits, window, deps }: { state: OutsideTrunkState | null; commits: string[]; window: number; deps: OutsideTrunkDeps }): OutsideTrunkResult => {
+const sweepCommits = ({ state, commits, window, deps }: CommitSweep): OutsideTrunkResult => {
   const checked = answeredBefore(state, commits);
   const owed = unansweredOf(state, commits, checked);
   const asked = owed.slice(0, MAX_SHAS_PER_RUN);
   const outcomes: Outcome[] = [];
   const runAndNote = runNoterOf(deps, outcomes);
   runAndNote({ name: "close-rows-sweep", script: "close-rows-sweep.ts", args: [`--window=${window}`] });
-  for (const sha of asked) if (commitAnswered(sha, runAndNote)) checked[sha] = true;
+  for (const sha of asked) if (isCommitAnswered(sha, runAndNote)) checked[sha] = true;
   runAndNote({ name: "board:liveness", script: "board/board-schedule-liveness.ts", args: ["--post"] });
   deps.writeState({ at: deps.now, checked, owed: [...owed.slice(asked.length), ...asked.filter((sha) => checked[sha] !== true)] });
   return { ran: true, outcomes, skipped: owed.length - asked.length };
 };
 
-function runNoterOf(deps: OutsideTrunkDeps, outcomes: Outcome[]): (check: Check) => Outcome {
+function runNoterOf(dependencies: OutsideTrunkDependencies, outcomes: Outcome[]): CheckRunner {
   return (check) => {
-    const outcome = deps.run(check);
-    deps.say(`outside-trunk: ${outcome.line}`);
+    const outcome = dependencies.run(check);
+    dependencies.say(`outside-trunk: ${outcome.line}`);
     outcomes.push(outcome);
     return outcome;
   };
 }
 
-const answeredBefore = (state: OutsideTrunkState | null, commits: string[]): Record<string, true> => {
-  const checked: Record<string, true> = {};
+const answeredBefore = (state: OutsideTrunkState | null, commits: string[]): CheckedCommits => {
+  const checked: CheckedCommits = {};
   for (const sha of commits) if (state?.checked[sha] === true) checked[sha] = true;
   return checked;
 };
 
-const unansweredOf = (state: OutsideTrunkState | null, commits: string[], checked: Record<string, true>): string[] => {
+const unansweredOf = (state: OutsideTrunkState | null, commits: string[], checked: CheckedCommits): string[] => {
   const everyone = [...new Set([...(state?.owed ?? []), ...commits])];
   return everyone.filter((sha) => checked[sha] !== true);
 };
 
-const commitAnswered = (sha: string, runAndNote: (check: Check) => Outcome): boolean => {
+const isCommitAnswered = (sha: string, runAndNote: CheckRunner): boolean => {
   const answered = commitChecks(sha).map((check) => runAndNote(check));
   return answered.every((o) => o.code === 0 || o.code === 1);
 };
@@ -236,11 +218,11 @@ const commitAnswered = (sha: string, runAndNote: (check: Check) => Outcome): boo
 /**
  * Whether this run falls inside the pacing interval of the previous one and is held back, unless `force` says otherwise. A first run (no state) is never paced.
  * @param state the state the last run wrote, `null` for a first run
- * @param deps the run's dependencies, for `force` and `now`
+ * @param dependencies the run's dependencies, for `force` and `now`
  */
-function paced(state: OutsideTrunkState | null, deps: OutsideTrunkDeps): boolean {
-  if (deps.force === true || state === null) return false;
-  const since = deps.now - state.at;
+function isPaced(state: OutsideTrunkState | null, dependencies: OutsideTrunkDependencies): boolean {
+  if (state === null || dependencies.force === true) return false;
+  const since = dependencies.now - state.at;
   return since >= 0 && since < INTERVAL_MS;
 }
 
@@ -256,8 +238,8 @@ export function windowMinutes(lastAt: number | null, now: number): number {
 
 function main(): void {
   refuseUnknownFlags(["--force"], { entry: import.meta.url, command: "atomaut outside-trunk [--force]" });
-  const deps = liveDeps({ force: process.argv.includes("--force"), say: (line) => console.log(line) });
-  const result = outsideTrunk(deps);
+  const dependencies = liveDependencies({ force: process.argv.includes("--force"), say: (line) => console.log(line) });
+  const result = outsideTrunk(dependencies);
   if (!result.ran) console.log(`outside-trunk: nothing ran (${result.why}${result.why === "off" ? `: ${OUTSIDE_TRUNK_SWITCH} is not true in ${decisionSwitchesPath(HOME_SETTINGS)}` : ""})`);
   process.exit(exitCodeOf(result));
 }

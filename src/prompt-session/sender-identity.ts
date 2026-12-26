@@ -2,6 +2,7 @@
  * Who is asking: the caller's session name from herdr's workspace list, and the attribution the order's text carries.
  */
 import { ORG_SESSION } from "../agents/herdr-agents.ts";
+import type { HerdrCall } from "./index.types.ts";
 
 const SESSION_NAME_SHAPE = /^[a-z][a-z0-9-]*$/;
 
@@ -33,12 +34,12 @@ export function attributed(text: string, sender: string | null): string {
  * @param session the herdr session the workspace list is asked in, `org` by default
  */
 
-export function resolveSender(run: (args: string[]) => string, workspaceId: string | undefined, session: string = ORG_SESSION): string | null {
+export function resolveSender(run: HerdrCall, workspaceId: string | undefined, session: string = ORG_SESSION): string | null {
   if (!workspaceId) return null;
   return senderFromRoster(run, workspaceId, session);
 }
 
-function senderFromRoster(run: (args: string[]) => string, workspaceId: string, session: string): string | null {
+function senderFromRoster(run: HerdrCall, workspaceId: string, session: string): string | null {
   try {
     return senderName(JSON.parse(run(["--session", session, "workspace", "list"]))?.result?.workspaces,
       workspaceId);

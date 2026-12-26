@@ -22,7 +22,7 @@ test("#4148: an identical read inside N seconds is answered from disk: same byte
   assert.equal(second.stderr, "", "a hit prints nothing on stderr (the first call's stderr was gh's own, and is not replayed)");
   assert.match(first.stderr, /stderr-of-call-1/, "POSITIVE CONTROL: the first call did reach the stub");
   assert.equal(sandbox.calls().length, 1, "the stub was called once");
-  const resources = sandbox.ledgerLines().map((line) => line.split("\t")[2]);
+  const resources = sandbox.ledgerLines().map((line) => line.split("\t", 3)[2]);
   assert.deepEqual(resources, ["graphql?", "cache"], "a hit is recorded, as `cache`, which spends no point");
 });
 
@@ -49,12 +49,14 @@ test("#4148: what is never cached: -i, -H, rate_limit, graphql, --web, --watch, 
 
 test("#4148: N is 30 or less whatever is asked, and an aged entry is read again", async () => {
   const sandbox = host();
-  const env = { A11Y_GH_READ_CACHE_SECONDS: "999" };
-  await sandbox.call(env, "pr", "view", "1");
+  const environment = { A11Y_GH_READ_CACHE_SECONDS: "999" };
+  await sandbox.call(environment, "pr", "view", "1");
   sandbox.age(MAX_TTL - 5);
-  assert.equal((await sandbox.call(env, "pr", "view", "1")).stdout, `${HIT}1\n`, "25 s old: still answered");
+  const young = await sandbox.call(environment, "pr", "view", "1");
+  assert.equal(young.stdout, `${HIT}1\n`, "25 s old: still answered");
   sandbox.age(MAX_TTL + 5);
-  assert.equal((await sandbox.call(env, "pr", "view", "1")).stdout, `${HIT}2\n`, "35 s old, with 999 asked: read again, so the bound is 30");
+  const aged = await sandbox.call(environment, "pr", "view", "1");
+  assert.equal(aged.stdout, `${HIT}2\n`, "35 s old, with 999 asked: read again, so the bound is 30");
   const off = host();
   await off.call({ A11Y_GH_READ_CACHE: "off" }, "pr", "view", "1");
   await off.call({ A11Y_GH_READ_CACHE: "off" }, "pr", "view", "1");
@@ -86,10 +88,13 @@ async function assertReadAnsweredInSilence(sandbox: Host, cache: string): Promis
   assert.deepEqual(readdirSync(join(cache, "e")), [], "and nothing was stored");
 }
 
-/** A host of its own for `args`, which therefore run beside the others: two calls, both reaching the stub. */
-async function assertRunsBothTimes(args: string[]): Promise<void> {
+/**
+ * A host of its own for `commandArguments`, which therefore run beside the others: two calls, both reaching the stub.
+ * @param commandArguments the arguments of the call, run twice on one host
+ */
+async function assertRunsBothTimes(commandArguments: string[]): Promise<void> {
   const sandbox = host();
-  await sandbox.call({}, ...args);
-  await sandbox.call({}, ...args);
-  assert.equal(sandbox.calls().length, 2, `${args.join(" ")} ran both times`);
+  await sandbox.call({}, ...commandArguments);
+  await sandbox.call({}, ...commandArguments);
+  assert.equal(sandbox.calls().length, 2, `${commandArguments.join(" ")} ran both times`);
 }

@@ -1,11 +1,12 @@
 /**
  * Which shipped units reach a `gh` spawn, and through which files: the walk from a unit's entry points, through local imports, package scripts and shell scripts, that ends at the spawn.
  */
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { blankComments } from "../../lib/blank-comments.ts";
 import { localImports } from "../../lib/local-import-closure.ts";
 import { SPAWNS_GH } from "../../acceptance-commands/command-classes-and-declarations.ts";
-import { entriesFromCommand, identityDeclarations, opaqueCommands, packageScripts, REPO_ROOT, RUNS_PACKAGE_SCRIPT, shellSpawnsGh, shippedUnitNames, shippedUnitText, type ShippedDeps, unitEntryPoints } from "../shipped-unit-texts-and-declarations.ts";
+import { entriesFromCommand, identityDeclarations, opaqueCommands, packageScripts, REPO_ROOT, RUNS_PACKAGE_SCRIPT, shellSpawnsGh, shippedUnitNames, shippedUnitText, unitEntryPoints } from "../shipped-unit-texts-and-declarations.ts";
+import type { GhSpawnReachOptions, SpawnWalk, SpendingOfInput, UnitSpending, UnitsSpendingGhDependencies, Visit } from "./gh-spawn-reach.types.ts";
 
 /**
  * A FILE THAT ASKS THE CODE HOST FOR ITS ROWS SPAWNS `gh` IN EFFECT (A11-160, step 9). No file outside `plugins/github` holds a `gh` spawn any more (`gh-call-ratchet.test.ts`), so the spawn a unit reaches is the code
@@ -23,30 +24,24 @@ const ASKS_CODE_HOST = /\bfrom\s+["'][^"']*plugins\/rows\.ts["']/;
  * NOT RULED OUT. A unit whose `ExecStart` this repository cannot follow is charged for an identity on
  * the second footing, which is the only reading that does not score "we did not look" as "it is fine".
  * A unit this repository can follow is reported by what it actually reaches; the opaque command is only the fallback, not a second finding.
- * @param deps the shipped units, and the readers and paths that find them
+ * @param dependencies the shipped units, and the readers and paths that find them
  */
-export function unitsSpendingGh(deps: ShippedDeps & {
-    shippedDir?: string; readDir?: typeof readdirSync; read?: typeof readFileSync;
-    exists?: typeof existsSync; imports?: typeof localImports; repoRoot?: string;
-    scripts?: Record<string, string>;
-} = {}): { unit: string; via: string; opaque: boolean; declared: boolean; }[] {
-  const { read = readFileSync, ...rest } = deps;
-  return shippedUnitNames(deps)
+export function unitsSpendingGh(dependencies: UnitsSpendingGhDependencies = {}): UnitSpending[] {
+  const { read = readFileSync, ...rest } = dependencies;
+  return shippedUnitNames(dependencies)
     .filter((unit) => unit.endsWith(".service"))
-    .flatMap((unit) => spendingOf(unit, { deps, read, rest }));
+    .flatMap((unit) => spendingOf(unit, { deps: dependencies, read, rest }));
 }
 
-type SpendingDeps = Parameters<typeof unitsSpendingGh>[0];
-
-function spendingOf(unit: string, { deps, read, rest }: { deps: SpendingDeps; read: typeof readFileSync; rest: Omit<SpendingDeps, "read">; }): { unit: string; via: string; opaque: boolean; declared: boolean; }[] {
+function spendingOf(unit: string, { deps, read, rest }: SpendingOfInput): UnitSpending[] {
   const text = String(shippedUnitText(unit, deps));
-  const declared = identityDeclarations(text).length > 0;
+  const isDeclared = identityDeclarations(text).length > 0;
   const reached = unitEntryPoints(text, rest)
     .map((entry) => ghSpawnReachedFrom(entry, { read, ...rest }))
     .find((hit) => hit !== null);
   const via = reached ?? opaqueCommands(text, rest)[0];
   if (!via) return [];
-  return [{ unit, via, opaque: !reached, declared }];
+  return [{ unit, via, opaque: !reached, declared: isDeclared }];
 }
 
 /**
@@ -62,23 +57,18 @@ function spendingOf(unit: string, { deps, read, rest }: { deps: SpendingDeps; re
  * for one -- it matches `execFileSync("gh", ...)`, and a shell script writes the word -- so a `.sh`
  * entry is read by `shellSpawnsGh` instead.
  * @param entry the string
- * @param [deps]
- * @param deps.read the read
- * @param deps.exists the exists
- * @param deps.imports the imports
- * @param deps.repoRoot the string
- * @param deps.scripts the Record
+ * @param [options]
+ * @param options.read the read
+ * @param options.exists the exists
+ * @param options.imports the imports
+ * @param options.repoRoot the string
+ * @param options.scripts the Record
  * @returns the file whose `gh` spawn it reaches, or null
  */
 export function ghSpawnReachedFrom(entry: string, { read = readFileSync, exists = existsSync,
-  imports = localImports, repoRoot = REPO_ROOT, scripts = packageScripts(repoRoot) }: {
-        read?: typeof readFileSync; exists?: typeof existsSync; imports?: typeof localImports;
-        repoRoot?: string; scripts?: Record<string, string>;
-    } = {}): string | null {
-  return firstGhSpawner(entry, { read, exists, imports, repoRoot, scripts, seen: new Set() });
+  imports = localImports, repoRoot: repositoryRoot = REPO_ROOT, scripts = packageScripts(repositoryRoot) }: GhSpawnReachOptions = {}): string | null {
+  return firstGhSpawner(entry, { read, exists, imports, repoRoot: repositoryRoot, scripts, seen: new Set() });
 }
-
-type SpawnWalk = { read: typeof readFileSync; exists: typeof existsSync; imports: typeof localImports; repoRoot: string; scripts: Record<string, string>; seen: Set<string> };
 
 function firstGhSpawner(entry: string, walk: SpawnWalk): string | null {
   const pending = [entry];
@@ -88,8 +78,6 @@ function firstGhSpawner(entry: string, walk: SpawnWalk): string | null {
   }
   return null;
 }
-
-type Visit = { spawner: string | null; leads: string[] };
 
 /**
  * A shell script is a leaf: it imports nothing, so reading its text is the whole walk. The JavaScript comment stripper and spawn pattern would answer a question it is not asking.
@@ -106,8 +94,12 @@ function visitForGh(file: string, walk: SpawnWalk): Visit {
   return { spawner: null, leads: leadsFrom(file, code, walk) };
 }
 
+/**
+ * The files that starting `file` leads to, given its `code` with the comments blanked. A `*.types.ts` file is left out: Node removes the import of it, so nothing behind it is loaded.
+ * The `imports`, `repoRoot`, `scripts` and `exists` readings come from the walk.
+ */
 function leadsFrom(file: string, code: string, { imports, repoRoot, scripts, exists }: SpawnWalk): string[] {
-  const imported = imports(file);
-  const run = [...code.matchAll(RUNS_PACKAGE_SCRIPT)].flatMap(([, name]) => entriesFromCommand(`pnpm run ${name}`, { repoRoot, scripts, exists }));
+  const imported = imports(file).filter((path) => !path.endsWith(".types.ts"));
+  const run = code.matchAll(RUNS_PACKAGE_SCRIPT).toArray().flatMap(([, name]) => entriesFromCommand(`pnpm run ${name}`, { repoRoot, scripts, exists }));
   return [...imported, ...run];
 }

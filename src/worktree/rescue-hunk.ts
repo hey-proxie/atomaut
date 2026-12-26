@@ -8,7 +8,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+import type { MergeFileFailure, MergeResult, RescueRequest, ThreeCopies, Verdict, VerdictInput } from "./rescue-hunk.types.ts";
 
 /** `git merge-file` returns >127 for a real error; anything up to it is the conflict count. */
 const GIT_ERROR_STATUS = 128;
@@ -37,12 +38,12 @@ function main() {
 
 /**
  * Reports the rescue of `file` from `from`, and writes the merged copy only when `apply` says so.
- * @param args the branch, the file and whether to write it
- * @param args.from the branch the change is rescued from
- * @param args.file the file to rescue
- * @param args.apply whether the merged copy is written
+ * @param request the branch, the file and whether to write it
+ * @param request.from the branch the change is rescued from
+ * @param request.file the file to rescue
+ * @param request.apply whether the merged copy is written
  */
-function rescueFile({ from, file, apply }: { from: string; file: string; apply: boolean; }): void {
+function rescueFile({ from, file, apply }: RescueRequest): void {
   const { branchRef, baseSha, texts } = readRescueSources(from, file);
   process.stdout.write(`\n  rescue:hunk  ${file}\n  from ${branchRef}   base ${baseSha.slice(0, 12)}\n\n`);
   reportGained(texts);
@@ -62,7 +63,7 @@ function rescueFile({ from, file, apply }: { from: string; file: string; apply: 
 function readRescueSources(from: string, file: string) {
   const branchRef = from.startsWith("origin/") ? from : `origin/${from}`;
   const baseSha = git(["merge-base", "origin/main", branchRef]).trim();
-  const texts = {
+  const texts: ThreeCopies = {
     base: git(["show", `${baseSha}:${file}`]),
     main: git(["show", `origin/main:${file}`]),
     branch: git(["show", `${branchRef}:${file}`]),
@@ -77,7 +78,7 @@ function readRescueSources(from: string, file: string) {
  * @param texts.main the file on main
  * @param texts.branch the file on the branch
  */
-function reportGained(texts: { base: string; main: string; branch: string; }): void {
+function reportGained(texts: ThreeCopies): void {
   const gained = linesGained(texts.base, texts.main);
   process.stdout.write(`  main has gained ${gained.length} line(s) in this file since the base`
     + `${gained.length > 0 ? ":" : "."}\n`);
@@ -93,7 +94,7 @@ function reportGained(texts: { base: string; main: string; branch: string; }): v
  * @param texts.main the file on main
  * @param texts.branch the file on the branch
  */
-function mergeAndShow(texts: { base: string; main: string; branch: string; }): { merged: string; conflicts: number; } {
+function mergeAndShow(texts: ThreeCopies): MergeResult {
   const result = mergeThreeWay(texts);
   for (const region of conflictRegions(result.merged)) process.stdout.write(`${region}\n\n`);
   return result;
@@ -131,25 +132,25 @@ export function linesGained(before: string, after: string): string[] {
  * @param texts.main the file on main
  * @param texts.branch the file on the branch
  */
-export function mergeThreeWay({ base, main, branch }: { base: string; main: string; branch: string; }): { merged: string; conflicts: number; } {
-  const dir = mkdtempSync(join(tmpdir(), "rescue-hunk-"));
+export function mergeThreeWay({ base, main, branch }: ThreeCopies): MergeResult {
+  const directory = mkdtempSync(join(tmpdir(), "rescue-hunk-"));
   try {
-    return mergeCopiesIn(dir, { base, main, branch });
+    return mergeCopiesIn(directory, { base, main, branch });
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
 /**
- * Writes the three copies into `dir` and merges them there.
- * @param dir the directory the copies are written to
+ * Writes the three copies into `directory` and merges them there.
+ * @param directory the directory the copies are written to
  * @param texts the file at the common base, on main, and on the branch
  * @param texts.base the file at the common base
  * @param texts.main the file on main
  * @param texts.branch the file on the branch
  */
-function mergeCopiesIn(dir: string, texts: { base: string; main: string; branch: string; }): { merged: string; conflicts: number; } {
-  const paths = { base: join(dir, "base"), main: join(dir, "main"), branch: join(dir, "branch") };
+function mergeCopiesIn(directory: string, texts: ThreeCopies): MergeResult {
+  const paths: ThreeCopies = { base: join(directory, "base"), main: join(directory, "main"), branch: join(directory, "branch") };
   writeFileSync(paths.base, texts.base);
   writeFileSync(paths.main, texts.main);
   writeFileSync(paths.branch, texts.branch);
@@ -164,12 +165,12 @@ function mergeCopiesIn(dir: string, texts: { base: string; main: string; branch:
  * @param paths.main the file on main
  * @param paths.branch the file on the branch
  */
-function mergeFile(paths: { base: string; main: string; branch: string; }): { merged: string; conflicts: number; } {
+function mergeFile(paths: ThreeCopies): MergeResult {
   try {
     const merged = execFileSync("git",
       ["merge-file", "-p", "--diff3", "-L", "main", "-L", "base", "-L", "branch",
         paths.main, paths.base, paths.branch],
-      { encoding: "utf8", env: sandboxGitEnv() });
+      { encoding: "utf8", env: sandboxGitEnvironment() });
     return { merged, conflicts: 0 };
   } catch (error) {
     return mergeOfFailedStatus(error);
@@ -180,14 +181,15 @@ function mergeFile(paths: { base: string; main: string; branch: string; }): { me
  * The merge `git merge-file` left behind when it exited with the conflict count, or the error itself when git failed.
  * @param error what `git merge-file` threw
  */
-function mergeOfFailedStatus(error: unknown): { merged: string; conflicts: number; } {
-  const status = (error as { status?: number, stdout?: string }).status ?? GIT_ERROR_STATUS;
+function mergeOfFailedStatus(error: unknown): MergeResult {
+  const failed = error as MergeFileFailure;
+  const status = failed.status ?? GIT_ERROR_STATUS;
   if (status >= GIT_ERROR_STATUS) throw error;
-  return { merged: (error as { stdout: string }).stdout, conflicts: status };
+  return { merged: failed.stdout, conflicts: status };
 }
 
-function git(args: string[]) {
-  return execFileSync("git", args, { encoding: "utf8", env: sandboxGitEnv() });
+function git(commandArguments: string[]) {
+  return execFileSync("git", commandArguments, { encoding: "utf8", env: sandboxGitEnvironment() });
 }
 
 /**
@@ -195,11 +197,11 @@ function git(args: string[]) {
  *
  * A conflict is not an error to be worked around -- it IS the finding, and the reason this tool exists.
  * `reason` does not make it safe; it makes it ATTRIBUTABLE.
- * @param args the conflict count and the override reason
- * @param args.conflicts the hunks that would replace a line main changed since the base
- * @param args.reason the override reason from the environment, or none
+ * @param input the conflict count and the override reason
+ * @param input.conflicts the hunks that would replace a line main changed since the base
+ * @param input.reason the override reason from the environment, or none
  */
-export function decide({ conflicts, reason }: { conflicts: number; reason: string | undefined; }): { apply: boolean; why: string; } {
+export function decide({ conflicts, reason }: VerdictInput): Verdict {
   if (conflicts === 0) return { apply: true, why: "no hunk touches a line main changed since the base" };
   if (reason) return { apply: true, why: `overridden: ${reason}` };
   return {
@@ -218,15 +220,27 @@ export function decide({ conflicts, reason }: { conflicts: number; reason: strin
  * @param merged the merged text, with its conflict markers
  */
 export function conflictRegions(merged: string): string[] {
-  const regions = [];
-  const lines = merged.split("\n");
-  let current = null;
-  for (const line of lines) {
-    if (line.startsWith("<<<<<<<")) current = [line];
-    else if (current) current.push(line);
-    if (current && line.startsWith(">>>>>>>")) { regions.push(current.join("\n")); current = null; }
+  const regions: string[] = [];
+  let current: string[] | null = null;
+  for (const line of merged.split("\n")) {
+    current = advanceRegion(current, line, regions);
   }
   return regions;
+}
+
+/**
+ * Takes one line of a merge into the region being read, and returns the region still open after it.
+ * @param current the region open before this line, or null when none is
+ * @param line the line of the merge
+ * @param regions the finished regions, which a closing line adds its region to
+ */
+function advanceRegion(current: string[] | null, line: string, regions: string[]): string[] | null {
+  if (line.startsWith("<<<<<<<")) return [line];
+  if (current === null) return null;
+  current.push(line);
+  if (!line.startsWith(">>>>>>>")) return current;
+  regions.push(current.join("\n"));
+  return null;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) main();

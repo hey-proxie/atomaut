@@ -1,12 +1,13 @@
+import type { FollowInputs, FollowClick } from "./use-stale-terminal.types.ts";
 import { useMemo, type MouseEvent } from "react";
 import { safeHref, terminalOpenHref } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import { terminalTab } from "../../../src/ticket-mode/board-view/run-terminal.ts";
 import { POLL_MS } from "../api/poll-schedule.ts";
 import type { QueueView } from "../api/types.ts";
-import { isBlank, lookAtRun, type ActionInputs } from "../runs/use-run-actions.ts";
-import type { RunEntry } from "../runs/runs-model.ts";
+import { isBlank, lookAtRun } from "../runs/use-run-actions.ts";
+import type { ActionInputs } from "../runs/use-run-actions.types.ts";
+import type { RunEntry } from "../runs/index.types.ts";
 import { openTerminalWhenReady } from "../tickets/terminal.ts";
-
 /**
  * When the queue the page draws was read: the poll's own `readAt` (the shell hands the whole poll on, though its type names less), else the moment this page first drew the queue it holds, which is
  * never earlier than the read.
@@ -29,14 +30,12 @@ export function useQueueReadAt(read: object, queue: QueueView): number {
  * @param entry the run whose terminal link is followed
  * @param readAt when the queue was read, in milliseconds
  */
-export function useFollowTerminal({ client, connection, config }: ActionInputs, entry: RunEntry, readAt: number): (event: MouseEvent) => void {
+export function useFollowTerminal({ client, connection, config }: ActionInputs, entry: RunEntry, readAt: number): FollowClick {
   return (event) => followTerminalClick(event, { client, connection, config, entry, readAt });
 }
 
-type FollowInputs = Omit<ActionInputs, "refresh"> & Readonly<{ entry: RunEntry; readAt: number }>;
-
 function followTerminalClick(event: MouseEvent, { client, connection, config, entry, readAt }: FollowInputs) {
-  if (!opensTabItself(event, readAt)) return;
+  if (!doesOpenTabItself(event, readAt)) return;
   const tab = window.open("", terminalTab(entry));
   if (tab === null) return;
   event.preventDefault();
@@ -47,9 +46,9 @@ function followTerminalClick(event: MouseEvent, { client, connection, config, en
   });
 }
 
-function opensTabItself(event: MouseEvent, readAt: number): boolean {
-  const plain = event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey;
-  return plain && Date.now() - readAt > POLL_MS;
+function doesOpenTabItself(event: MouseEvent, readAt: number): boolean {
+  const isPlain = event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey;
+  return isPlain && Date.now() - readAt > POLL_MS;
 }
 
 function openWhenBlank(tab: Window, connection: ActionInputs["connection"], look: ReturnType<typeof lookAtRun>): boolean {

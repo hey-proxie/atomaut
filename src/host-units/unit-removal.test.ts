@@ -15,45 +15,49 @@ import { join } from "node:path";
 import { PROJECT_ROOT } from "../packaging/host-units-project.ts";
 import { hostUnitsUpkeep } from "../host-units.ts";
 import { parseHostConfig } from "../host/host-config.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 
 const PREFIX = "a11ign-";
 const UNITS = { prefix: PREFIX, boardReportWorkflow: "board-report.yml", own: [] as string[] };
 const unit = (name: string) => `${PREFIX}${name}`;
 const TICKET_UNITS = ["chairman-listen.service", "compile-cache-prune.service", "compile-cache-prune.timer", "crash-recover.service", "kernel-reboot.service", "kernel-reboot.timer", "tmp-prune.service", "tmp-prune.timer", "worktree-prune.service", "worktree-prune.timer"].map(unit);
 
-const hostWith = (extra: Record<string, unknown>) => parseHostConfig(JSON.stringify({ ...JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/host.json"), "utf8")), ...extra }), "unit-removal test host.json");
+const hostWith = (extra: Record<string, unknown>) => {
+  const base = JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/host.json"), "utf8"));
+  return parseHostConfig(JSON.stringify({ ...base, ...extra }), "unit-removal test host.json");
+};
 
 /** An installed tunnel on a host that asks for a funnel, whose exposure the install resolves as `exposure`. */
 function installedTunnel() {
   const host = installedOrgHost();
   writeFileSync(join(host.installedDir, unit("event-tunnel.service")), "[Service]\n");
   const on = (exposure: string) => {
-    const deps = host.deps("org");
-    hostUnitsUpkeep({ ...deps, host: { ...deps.host, events: { source: "poll", tunnel: "tailscale-funnel", publicUrl: "https://agents.example/events", receiver: { port: 8765, secretPath: "/x/secret", tunnel: "tailscale" } } as never }, exposureProvider: () => exposure });
+    const dependencies = host.deps("org");
+    hostUnitsUpkeep({ ...dependencies, host: { ...dependencies.host, events: { source: "poll", tunnel: "tailscale-funnel", publicUrl: "https://agents.example/events", receiver: { port: 8765, secretPath: "/x/secret", tunnel: "tailscale" } } as never }, exposureProvider: () => exposure });
   };
   return { ...host, on };
 }
 
 /** A host whose installed directory holds every unit an org host gets, and a `systemctl` that remembers what it was told and refuses to disable `failing`. */
 function installedOrgHost({ failing = "" } = {}) {
-  const installedDir = join(tmpDir("unit-removal-"), "systemd/user");
-  mkdirSync(installedDir, { recursive: true });
+  const installedDirectory = join(temporaryDirectory("unit-removal-"), "systemd/user");
+  mkdirSync(installedDirectory, { recursive: true });
   const calls: string[] = [];
   const said: string[] = [];
   let refused = failing;
-  const systemctl = (args: string[]) => {
-    calls.push(args.join(" "));
-    if (refused !== "" && args[0] === "disable" && args.includes(refused)) throw new Error("the manager said no");
+  const systemctl = (commandArguments: string[]) => {
+    calls.push(commandArguments.join(" "));
+    if (refused !== "" && commandArguments[0] === "disable" && commandArguments.includes(refused)) throw new Error("the manager said no");
     return "";
   };
-  const deps = (mode: "org" | "tickets") => ({ installedDir, systemctl, out: (line: string) => { said.push(line); }, host: hostWith({ mode }), units: UNITS, projectUnitsDir: null, declaredKeys: new Set(["messaging"]), git: () => "" });
-  hostUnitsUpkeep(deps("org"));
+  const dependencies = (mode: "org" | "tickets") => ({ installedDir: installedDirectory, systemctl, out: (line: string) => { said.push(line); }, host: hostWith({ mode }), units: UNITS, projectUnitsDir: null, declaredKeys: new Set(["messaging"]), git: () => "" });
+  hostUnitsUpkeep(dependencies("org"));
   calls.length = 0;
   said.length = 0;
-  const names = () => readdirSync(installedDir).filter((name) => !name.includes(".bak-")).sort();
-  const keptOf = (name: string) => readdirSync(installedDir).filter((file) => file.startsWith(`${name}.bak-`)).map((file) => readFileSync(join(installedDir, file), "utf8"));
-  return { installedDir, calls, said, names, keptOf, deps, allow: () => { refused = ""; }, upkeep: () => hostUnitsUpkeep(deps("tickets")) };
+  const names = () => readdirSync(installedDirectory).filter((name) => !name.includes(".bak-")).toSorted((a, b) => a.localeCompare(b));
+  const readText = (file: string) => readFileSync(join(installedDirectory, file), "utf8");
+  const keptOf = (name: string) => readdirSync(installedDirectory).filter((file) => file.startsWith(`${name}.bak-`)).map(readText);
+  return { installedDir: installedDirectory, calls, said, names, keptOf, deps: dependencies, allow: () => { refused = ""; }, upkeep: () => hostUnitsUpkeep(dependencies("tickets")) };
 }
 
 test("HEY-296: on a tickets host one update leaves only the units the mode uses, and a second changes nothing", () => {
@@ -97,8 +101,10 @@ test("HEY-296: a masked unit, a name the tool does not ship and a drop-in folder
   host.upkeep();
 
   assert.ok(lstatSync(masked).isSymbolicLink(), "the masked unit is still masked");
-  assert.ok(existsSync(join(host.installedDir, unit("fleet-nightly.timer"))), "a name the tool does not ship stays");
-  assert.ok(existsSync(join(host.installedDir, `${unit("work-tick.service")}.d`)), "the drop-in folder stays");
+  const fleetTimer = unit("fleet-nightly.timer");
+  assert.ok(existsSync(join(host.installedDir, fleetTimer)), "a name the tool does not ship stays");
+  const workTickDropIns = `${unit("work-tick.service")}.d`;
+  assert.ok(existsSync(join(host.installedDir, workTickDropIns)), "the drop-in folder stays");
   assert.ok(!host.names().includes(unit("work-tick.service")), "the unit edited by hand was removed");
   assert.deepEqual(host.keptOf(unit("work-tick.service")), ["[Service]\n# edited by hand\n"]);
 });
@@ -117,10 +123,10 @@ test("HEY-296: a unit that cannot be stopped keeps its file and is said, the oth
 
 test("HEY-296: a project's own unit is left, even under a name the tool also ships", () => {
   const host = installedOrgHost();
-  const projectUnitsDir = tmpDir("unit-removal-project-");
-  writeFileSync(join(projectUnitsDir, unit("work-tick.timer")), "[Timer]\n");
+  const projectUnitsDirectory = temporaryDirectory("unit-removal-project-");
+  writeFileSync(join(projectUnitsDirectory, unit("work-tick.timer")), "[Timer]\n");
 
-  hostUnitsUpkeep({ ...host.deps("tickets"), projectUnitsDir, units: { ...UNITS, own: [unit("work-tick.timer")] } });
+  hostUnitsUpkeep({ ...host.deps("tickets"), projectUnitsDir: projectUnitsDirectory, units: { ...UNITS, own: [unit("work-tick.timer")] } });
 
   assert.ok(host.names().includes(unit("work-tick.timer")), "the project's unit stays");
   assert.ok(!host.names().includes(unit("trace-ingest.timer")), "POSITIVE CONTROL: the tool's own are removed");

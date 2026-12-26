@@ -4,17 +4,19 @@
  * The work brief's sections on what a run is stacked on or waits for: the blockers, the stack of branches it builds on, the plan steps already merged, and the tickets whose work merged before it.
  */
 
-import { neverFinishes } from "../board-view/waits-on.ts";
-import type { OverlapStackRecord } from "../board-view/overlap-stack.ts";
-import { passOfRun, type MergedStep, type StepBase } from "../board-view/plan-steps.ts";
+import { doesNeverFinish } from "../board-view/waits-on.ts";
+import type { OverlapStackRecord } from "../board-view/overlap-stack.types.ts";
+import { passOfRun } from "../board-view/plan-steps.ts";
+import type { MergedStep } from "../board-view/plan-steps.types.ts";
 import { isStackedOnOpenStep } from "../board-view/step-stack.ts";
 import type { StackBase } from "../board-view/pull-status-and-notes.ts";
 import { stackedStepText } from "../brief-text/stacked-step-text.ts";
 import type { Continues } from "../queue/queue-entries-and-outcomes.ts";
 import type { Blocker } from "../ticket-source/source.ts";
-import type { Finding } from "../brief-text/brief-ticket-text.ts";
+import type { Finding } from "../brief-text/brief-ticket-text.types.ts";
 import { repeatingPassText } from "../brief-text/repeating-pass-text.ts";
 import { stepPartText } from "../brief-text/step-part-text.ts";
+import type { StackRepositoryInput, StackOverlapInput, StackBasesInput, StackStepInput } from "./work-stack-sections.types.ts";
 
 /** How a run recorded as stacked opens its pull request, on a machine that keeps drafts and on one that does not (A11-116): with no `--base`, since a pull request is based on the default branch (HEY-184). */
 export const STACK_OPENED_AS_DRAFT = "`gh pr create --draft`";
@@ -62,7 +64,7 @@ What remains, as the last run declared: ${remains}. Build only that. If it is a 
  * @param steps the plan steps already merged
  * @param stack the stacked base the run builds on, when it is stacked, with the command and the opening text the brief gives
  */
-export function stepsText(steps: readonly MergedStep[], stack: Readonly<{ base: StepBase | undefined; worktreeCommand: string; opening: string }>): string {
+export function stepsText(steps: readonly MergedStep[], stack: Readonly<StackStepInput>): string {
   const last = steps.at(-1);
   if (last === undefined) return "";
   if (stack.base !== undefined && isStackedOnOpenStep({ stepBase: stack.base })) return stackedStepText({ steps, base: stack.base, worktreeCommand: stack.worktreeCommand, opening: stack.opening });
@@ -97,14 +99,14 @@ function countingText(last: MergedStep): string {
  * @param given.opening the pull request step's opening words, for a draft or a ready pull request
  * @param given.overlap the run this one is stacked on for the files they share, when it is
  */
-export function stackText({ bases, worktreeCommand, opening, overlap }: { bases: readonly StackBase[]; worktreeCommand: string; opening: string; overlap?: OverlapStackRecord }): string {
+export function stackText({ bases, worktreeCommand, opening, overlap }: StackBasesInput): string {
   const [first] = bases;
   if (first === undefined) return "";
   const { repo } = first;
   return `${stackListText({ bases, repo, overlap })}${stackRulesText({ repo, worktreeCommand, opening, overlap })}`;
 }
 
-function stackListText({ bases, repo, overlap }: { bases: readonly StackBase[]; repo: string; overlap?: OverlapStackRecord }): string {
+function stackListText({ bases, repo, overlap }: StackOverlapInput): string {
   return `
 ## Stack on the work you wait for
 
@@ -114,7 +116,7 @@ ${bases.map(stackLine).join("\n")}
 `;
 }
 
-function stackRulesText({ repo, worktreeCommand, opening, overlap }: { repo: string; worktreeCommand: string; opening: string; overlap?: OverlapStackRecord }): string {
+function stackRulesText({ repo, worktreeCommand, opening, overlap }: StackRepositoryInput): string {
   return `
 1. Build on the one your plan says this ticket builds on, or on the last one listed when the plan does not say. Make your worktree from its branch: \`${worktreeCommand} ${repo} --from <branch>\`. Check the branch first: with its pull request, \`gh pr view <its pull request url> --json headRefName\`, and use that one where it differs from the branch above; with none, \`git ls-remote origin <branch>\`.
 2. Open your pull request in place of the pull request step below: ${opening}, with no \`--base\`. A pull request is based on the default branch (HEY-184): GitHub will not auto-merge a stacked one, and the hook refuses \`--base\`. Its diff carries the branch you build on until that merges, so list that branch's files in \`Outside-Region:\` lines.
@@ -147,8 +149,8 @@ function overlapText(overlap: OverlapStackRecord | undefined): string {
  */
 export function blockersText(blockers: readonly Blocker[], findings: readonly Finding[] = []): string {
   if (blockers.length === 0) return "";
-  const waited = blockers.filter(({ state }) => !neverFinishes(state));
-  const gone = blockers.filter(({ state }) => neverFinishes(state));
+  const waited = blockers.filter(({ state }) => !doesNeverFinish(state));
+  const gone = blockers.filter(({ state }) => doesNeverFinish(state));
   return `
 ## Tickets that blocked this one
 ${waitedBlockersText(waited)}${goneBlockersText(gone)}${findings.length === 0 ? "" : `\nWhat their merged pull requests found is saved in these files. Read each: it may change how this ticket is worked.\n\n${findings.map(({ key, number, file }) => `- \`${file}\` (${key}, #${number})`).join("\n")}\n`}`;

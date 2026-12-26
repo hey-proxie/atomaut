@@ -3,18 +3,19 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // requires: history
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PROJECT_ROOT } from "../packaging/host-units-project.ts";
 import { parseHostConfig } from "../host/host-config.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { SHIPPED_DIR, TOOL_ENTRIES, shippedUnits } from "./shipped-unit-texts-and-declarations.ts";
 import { UNIT_MODES } from "./unit-asks.ts";
+import type { DeclaredHostConfig } from "./unit-asks.types.ts";
+import assert from "node:assert/strict";
 
 test("HEY-296: every unit template the tool ships says which modes use it, so a new unit has to choose", () => {
   const templates = TOOL_ENTRIES.filter((entry) => /\.(service|socket|timer)\.in$/.test(entry));
-  assert.deepEqual(Object.keys(UNIT_MODES).sort(), [...templates].sort());
+  assert.deepEqual(Object.keys(UNIT_MODES).toSorted((a, b) => a.localeCompare(b)), [...templates].toSorted((a, b) => a.localeCompare(b)));
 });
 
 const RECEIVER_UNIT = "a11ign-event-receiver.service";
@@ -27,7 +28,7 @@ const exposureNamed = (provider: string) => ({ clones: { a: "/src/a" }, tickets:
  * `named` is whose file `ATOMAUT_HOST` names: an update names the instance's.
  */
 function funnelUnits(project: unknown, instance: unknown, named: "project" | "instance" = "project"): string[] {
-  const home = tmpDir("unit-asks-");
+  const home = temporaryDirectory("unit-asks-");
   const checkout = join(home, "project");
   const projectFile = join(checkout, ".agent-org", "host.json");
   const instanceFile = join(home, ".atomaut", "host.json");
@@ -35,11 +36,11 @@ function funnelUnits(project: unknown, instance: unknown, named: "project" | "in
   writeFileSync(projectFile, typeof project === "string" ? project : JSON.stringify(project));
   mkdirSync(join(home, ".atomaut"));
   if (instance !== null) writeFileSync(instanceFile, JSON.stringify(instance));
-  const declared = JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/host.json"), "utf8")) as Record<string, unknown> & { primary: string; projects: { id: string }[] };
+  const declared = JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/host.json"), "utf8")) as DeclaredHostConfig;
   const projects = declared.projects.map((each) => (each.id === declared.primary ? { id: each.id, checkout } : each));
   const host = parseHostConfig(JSON.stringify({ ...declared, projects, home, events: FUNNEL }), "unit-asks test host.json");
-  const env = { ATOMAUT_HOST: named === "instance" ? instanceFile : projectFile, HOME: home };
-  const units = shippedUnits(SHIPPED_DIR, { projectUnitsDir: null, prefix: "a11ign-", declaredKeys: new Set(), host, env });
+  const environment = { ATOMAUT_HOST: named === "instance" ? instanceFile : projectFile, HOME: home };
+  const units = shippedUnits({ directory: SHIPPED_DIR, projectUnitsDir: null, prefix: "a11ign-", declaredKeys: new Set(), host, env: environment });
   return units.filter((unit) => unit === RECEIVER_UNIT || unit === TUNNEL_UNIT);
 }
 

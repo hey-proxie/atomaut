@@ -16,6 +16,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { reviewVerdict, verdictAtHead, verdictAmong } from "../review/review-verdict.ts";
+import type { PullRequestReadings, ReviewedPullRequest } from "./review-verdict.types.ts";
 
 test("#1245: all five spellings, in one test, positives and negatives together", () => {
   const cases: [string, string][] = [
@@ -185,7 +186,7 @@ test("#3030: a verdict in the review, the comment, or BOTH is ONE verdict at tha
     "both present: the newest is the one reported, once");
 });
 
-function assertConvincedAt(name: string, pr: { readonly author: { readonly login: string }; readonly comments: readonly unknown[]; readonly reviews: readonly unknown[] }): void {
+function assertConvincedAt(name: string, pr: ReviewedPullRequest): void {
   const found = verdictAmong(pr, [HEAD_WITH_REVIEW_VERDICT]);
   assert.equal(found.verdict, "convinced", name);
   assert.equal(found.examined, pr.comments.length + pr.reviews.length, `${name}: examined counts what was read`);
@@ -195,7 +196,7 @@ test("#3030: newest at the head wins ACROSS review bodies and comments, in both 
   const no = "**Review of #9 at `aaaaaaaa`, by reviewer-9: not convinced — the blocker.**";
   const yes = "**Review of #9 at `aaaaaaaa`, by reviewer-9: convinced.**";
   const head = "aaaaaaaa0000000000000000000000000000abcd";
-  const cases: [string, { reviews?: unknown[]; comments?: unknown[] }, string][] = [
+  const cases: [string, PullRequestReadings, string][] = [
     ["not convinced review, then convinced review", { reviews: [
       review("CHANGES_REQUESTED", "2026-10-02T10:00:00Z", no), review("APPROVED", "2026-10-02T11:00:00Z", yes)] }, "convinced"],
     ["convinced review, then not convinced review", { reviews: [

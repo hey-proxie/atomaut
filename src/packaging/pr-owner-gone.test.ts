@@ -19,25 +19,27 @@ import { decide } from "../work-gate/tick/tick-decisions-and-flags.ts";
 import { ownerOfPr } from "../work-gate/pr-orders/pr-gate-readings.ts";
 import { unresolvedOwnerEvents } from "../pulls/pr-ownership.ts";
 import { testEach } from "../lib/test-each.ts";
+import type { OwnedOptions, OwnerSessions } from "./index.types.ts";
+import type { GateOrder } from "./pr-owner-gone.types.ts";
 
 const row = (number: number, ...labels: string[]) => ({ number, labels: labels.map((name) => ({ name })) });
 /** Open rows the gate read: #4624 is NOT among them (closed); #4437 is an unrelated open one. */
 const OPEN = [row(4437, "in-progress", "session:worker-4437")];
-const ENDED = { agents: () => ["worker-4437"], ended: () => new Map([["worker-4624", 1]]), say: () => {} };
+const ENDED: OwnerSessions = { agents: () => ["worker-4437"], ended: () => new Map([["worker-4624", 1]]), say: () => {} };
 const RED = [{ name: "gate", status: "COMPLETED", conclusion: "FAILURE", startedAt: "2026-10-09T20:00:00Z" }];
 
 const endedOwnerPr = (over: Record<string, unknown> = {}) => ({
   number: 4626, headRefOid: "cafe1234ef560000", isDraft: true, statusCheckRollup: RED, headRefName: "agent/failure-class-owner-unresolved-4624",
   author: { login: "a11ign-ai-workers" }, labels: [{ name: "session:worker-4624" }], closingIssuesReferences: [{ number: 4624 }], ...over,
 });
-const owned = (pr: Record<string, unknown>, rows: unknown[] = OPEN, io: typeof ENDED = ENDED) => withPrOwners([pr], rows as never, { stampOf: () => null, io })[0];
+const owned = (pr: Record<string, unknown>, { rows = OPEN, io = ENDED }: OwnedOptions = {}) => withPrOwners([pr], rows as never, { stampOf: () => null, io })[0];
 /**
  * The `pr-checks-failing` orders the gate makes for one red pull request over these open rows.
  * @param pr the red pull request, as the gate reads it
  * @param openRows the open rows the gate read
  */
 const redPrOrders = (pr: unknown, openRows: unknown[]) =>
-  (decide({ prs: [pr], readyRows: [], openRows } as never) as { session: string, cause: string, prompt: string }[]).filter((o) => o.cause === "pr-checks-failing");
+  (decide({ prs: [pr], readyRows: [], openRows } as never) as GateOrder[]).filter((o) => o.cause === "pr-checks-failing");
 
 test("the #4626 shape is owned by product-manager, source owner-gone, and is not an owner-unresolved event", () => {
   const pr = owned(endedOwnerPr());
@@ -46,12 +48,12 @@ test("the #4626 shape is owned by product-manager, source owner-gone, and is not
 });
 
 test("CONTROL: the same PR with its label ALIVE keeps the label", () => {
-  const pr = owned(endedOwnerPr(), OPEN, { ...ENDED, agents: () => ["worker-4437", "worker-4624"] });
+  const pr = owned(endedOwnerPr(), { io: { ...ENDED, agents: () => ["worker-4437", "worker-4624"] } });
   assert.deepEqual(ownerOfPr(pr), { session: "worker-4624", source: "label" });
 });
 
 test("CONTROL: the same PR with its closing row OPEN and claimed keeps closing-row", () => {
-  const pr = owned(endedOwnerPr(), [...OPEN, row(4624, "in-progress", "session:worker-9")]);
+  const pr = owned(endedOwnerPr(), { rows: [...OPEN, row(4624, "in-progress", "session:worker-9")] });
   assert.deepEqual(ownerOfPr(pr), { session: "worker-9", source: "closing-row" });
 });
 
@@ -62,16 +64,16 @@ test("the row open but UNCLAIMED (a released label with no `in-progress` is one 
 });
 
 function assertOwnerGoneWhenUnclaimed(unclaimed: ReturnType<typeof row>) {
-  const pr = owned(endedOwnerPr(), [...OPEN, unclaimed]);
+  const pr = owned(endedOwnerPr(), { rows: [...OPEN, unclaimed] });
   assert.deepEqual(ownerOfPr(pr), { session: "product-manager", source: "owner-gone" }, JSON.stringify(unclaimed));
   assert.deepEqual(unresolvedOwnerEvents([pr], ownerOfPr, { homeRepo: "a11ign/a11ign" }), []);
 }
 
 test("CONTROL: a PR naming one row held by a live session and one open and UNCLAIMED keeps closing-row; two live holders stay a split and fall to ceo", () => {
-  const held = owned(endedOwnerPr({ closingIssuesReferences: [{ number: 4624 }, { number: 4625 }] }), [...OPEN, row(4624), row(4625, "in-progress", "session:worker-9")]);
+  const held = owned(endedOwnerPr({ closingIssuesReferences: [{ number: 4624 }, { number: 4625 }] }), { rows: [...OPEN, row(4624), row(4625, "in-progress", "session:worker-9")] });
   assert.deepEqual(ownerOfPr(held), { session: "worker-9", source: "closing-row" });
   const split = owned(endedOwnerPr({ closingIssuesReferences: [{ number: 4624 }, { number: 4625 }] }),
-    [...OPEN, row(4624, "in-progress", "session:worker-8"), row(4625, "in-progress", "session:worker-9")]);
+    { rows: [...OPEN, row(4624, "in-progress", "session:worker-8"), row(4625, "in-progress", "session:worker-9")] });
   assert.equal(ownerOfPr(split).source, "ceo");
 });
 
@@ -96,13 +98,13 @@ testEach("the #4805 shape: label ENDED, closing row OPEN with NO claim, is owned
   {
     name: "label ENDED, closing row OPEN with NO claim",
     pr: owned(endedOwnerPr({ labels: [{ name: "session:worker-4804" }], closingIssuesReferences: [{ number: 4804 }], headRefName: "agent/the-core-s-scorer-4804" }),
-      [...OPEN, row(4804, "backlog", "lane:any"), row(1)], { ...ENDED, ended: () => new Map([["worker-4804", 1]]) }),
+      { rows: [...OPEN, row(4804, "backlog", "lane:any"), row(1)], io: { ...ENDED, ended: () => new Map([["worker-4804", 1]]) } }),
     flag: "closingRowsClosed",
     flagMessage: "the row is open: the closed flag is for a closed row, and the words depend on which one it was",
   },
   {
     name: "#5201: no label on a branch naming an open unheld row",
-    pr: owned(unlabelledPr(), OPEN_WITH_UNHELD_ROW),
+    pr: owned(unlabelledPr(), { rows: OPEN_WITH_UNHELD_ROW }),
     flag: "closingRowsNone",
     flagMessage: "no label means no ENDED label to answer for, and the flag that says so is for a labelled PR only",
   },
@@ -119,25 +121,34 @@ test("#5201 CONTROL: the same PR whose branch row is HELD by a live session keep
 });
 
 test("CONTROL: a rows read that came back empty is neither 'every row closed' nor 'unclaimed'", () => {
-  assert.equal(ownerOfPr(owned(endedOwnerPr(), [])).source, "ceo");
+  const empty = owned(endedOwnerPr(), { rows: [] });
+  assert.equal(ownerOfPr(empty).source, "ceo");
 });
 
 test("#5115: a PR naming no row with an ENDED label is owner-gone too (the row's no-row shape), and with NO label it is still ceo", () => {
-  assert.deepEqual(ownerOfPr(owned(endedOwnerPr({ headRefName: "agent/some-slug", closingIssuesReferences: [] }))), { session: "product-manager", source: "owner-gone" });
-  assert.deepEqual(ownerOfPr(owned(endedOwnerPr({ labels: [], headRefName: "agent/some-slug", closingIssuesReferences: [] }))), { session: "ceo", source: "ceo" });
+  const noRow = owned(endedOwnerPr({ headRefName: "agent/some-slug", closingIssuesReferences: [] }));
+  assert.deepEqual(ownerOfPr(noRow), { session: "product-manager", source: "owner-gone" });
+  const unlabelled = owned(endedOwnerPr({ labels: [], headRefName: "agent/some-slug", closingIssuesReferences: [] }));
+  assert.deepEqual(ownerOfPr(unlabelled), { session: "ceo", source: "ceo" });
 });
 
 test("a dependency bot's PR still outranks the rung, and a live session the branch names outranks it too", () => {
-  assert.deepEqual(ownerOfPr(owned(endedOwnerPr({ author: { login: "app/dependabot" } }))), { session: "ceo", source: "dependency-bot" });
+  const bot = owned(endedOwnerPr({ author: { login: "app/dependabot" } }));
+  assert.deepEqual(ownerOfPr(bot), { session: "ceo", source: "dependency-bot" });
   const named = owned(endedOwnerPr({ headRefName: "agent/worker-4437-4624" }));
   assert.deepEqual(ownerOfPr(named), { session: "worker-4437", source: "branch-name" });
 });
 
+/**
+ * The prompt of the `pr-checks-failing` order for a red #4626 over these open rows.
+ * @param rows the open rows the gate read
+ */
+const sentence = (rows: unknown[]) => {
+  const orders = decide({ prs: [owned(endedOwnerPr({ isDraft: false }), { rows })], readyRows: [], openRows: rows } as never);
+  return orders.find((o: any) => o.cause === "pr-checks-failing")?.prompt as string;
+};
+
 test("the order's words say what state the row is in: 'is closed' for a closed row, 'open and no session holds it' for an open one", () => {
-  const sentence = (rows: unknown[]) => {
-    const orders = decide({ prs: [owned(endedOwnerPr({ isDraft: false }), rows)], readyRows: [], openRows: rows } as never);
-    return orders.filter((o: any) => o.cause === "pr-checks-failing")[0].prompt as string;
-  };
   const unclaimed = sentence([...OPEN, row(4624)]);
   assert.match(unclaimed, /label names `worker-4624`, which has ENDED, and the row it closes is open and no session holds it/);
   assert.doesNotMatch(unclaimed, /is closed|NOBODY COULD BE NAMED/);
@@ -157,28 +168,32 @@ const closesNonePr = (over: Record<string, unknown> = {}) => ({
 });
 
 test("#5115: a label that ENDED on a PR closing no row is owned by product-manager, source owner-gone, and is not an owner-unresolved event", () => {
-  const pr = owned(closesNonePr(), OPEN, NONE);
+  const pr = owned(closesNonePr(), { io: NONE });
   assert.equal(pr.closingRowsNone, true);
   assert.deepEqual(ownerOfPr(pr), { session: "product-manager", source: "owner-gone" });
   assert.deepEqual(unresolvedOwnerEvents([pr], ownerOfPr, { homeRepo: "a11ign/a11ign" }), []);
 });
 
+const unlabelledRed = redPrOrders(owned(unlabelledPr({ isDraft: false }), { rows: OPEN_WITH_UNHELD_ROW }), OPEN_WITH_UNHELD_ROW);
+const endedRed = redPrOrders(owned(endedOwnerPr({ isDraft: false })), OPEN);
+const closesNoneRed = redPrOrders(owned(closesNonePr(), { io: NONE }), OPEN);
+
 testEach("a red #4626 is ordered to product-manager in words that name the ended owner, not 'nobody could be named'", [
   {
     name: "#5201: unlabelled PR on a branch naming an open unheld row",
-    failing: redPrOrders(owned(unlabelledPr({ isDraft: false }), OPEN_WITH_UNHELD_ROW), OPEN_WITH_UNHELD_ROW),
+    failing: unlabelledRed,
     says: /[Ii]t carries no `session:` label, and the row it names is open and no session holds it/,
     notSays: /ENDED|NOBODY COULD BE NAMED/,
   },
   {
     name: "#4626: label ENDED on a row that is closed",
-    failing: redPrOrders(owned(endedOwnerPr({ isDraft: false })), OPEN),
+    failing: endedRed,
     says: /label names `worker-4624`, which has ENDED, and the row it closed is closed/,
     notSays: /NOBODY COULD BE NAMED/,
   },
   {
     name: "#5115: the order says the owner ENDED and the PR closes no row",
-    failing: redPrOrders(owned(closesNonePr(), OPEN, NONE), OPEN),
+    failing: closesNoneRed,
     says: /label names `worker-5109`, which has ENDED, and it closes no row/,
     notSays: /NOBODY COULD BE NAMED/,
   },
@@ -190,24 +205,24 @@ testEach("a red #4626 is ordered to product-manager in words that name the ended
 });
 
 test("CONTROL: the same PR with its label ALIVE keeps the label", () => {
-  const pr = owned(closesNonePr(), OPEN, { ...NONE, agents: () => ["worker-4437", "worker-5109"] });
+  const pr = owned(closesNonePr(), { io: { ...NONE, agents: () => ["worker-4437", "worker-5109"] } });
   assert.deepEqual(ownerOfPr(pr), { session: "worker-5109", source: "label" });
 });
 
 test("CONTROL: the same PR with the rows read EMPTY (the read was refused) still falls to ceo, and is not flagged", () => {
-  const pr = owned(closesNonePr(), [], NONE);
+  const pr = owned(closesNonePr(), { rows: [], io: NONE });
   assert.equal(pr.closingRowsNone, undefined);
   assert.deepEqual(ownerOfPr(pr), { session: "ceo", source: "ceo" });
 });
 
 test("CONTROL: the same PR with NO label at all still falls to ceo and IS recorded", () => {
-  const pr = owned(closesNonePr({ labels: [] }), OPEN, NONE);
+  const pr = owned(closesNonePr({ labels: [] }), { io: NONE });
   assert.deepEqual(ownerOfPr(pr), { session: "ceo", source: "ceo" });
   assert.deepEqual(unresolvedOwnerEvents([pr], ownerOfPr, { homeRepo: "a11ign/a11ign" }), [{ classKey: "owner-unresolved", ref: "a11ign/a11ign#5115" }]);
 });
 
 test("CONTROL: the same PR naming an open row a LIVE session holds keeps closing-row", () => {
-  const pr = owned(closesNonePr({ closingIssuesReferences: [{ number: 4437 }] }), OPEN, NONE);
+  const pr = owned(closesNonePr({ closingIssuesReferences: [{ number: 4437 }] }), { io: NONE });
   assert.equal(pr.closingRowsNone, undefined);
   assert.deepEqual(ownerOfPr(pr), { session: "worker-4437", source: "closing-row" });
 });

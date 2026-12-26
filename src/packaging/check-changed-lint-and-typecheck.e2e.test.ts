@@ -17,9 +17,11 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { eslintEntryOf, lintCacheDirectory, lintCacheKey, runKeyedEslint } from "../../scripts/lint-cache.ts";
-import { lintProject, configWith, write, type Tree } from "./check-changed-lint-and-typecheck.test.support.ts";
+import { lintProject, configWith, write } from "./check-changed-lint-and-typecheck.test.support.ts";
+import type { Tree } from "./check-changed-checkout.test.support.types.ts";
+import type { PackageScripts, PluginSwitch, TypecheckScript } from "./check-changed-lint-and-typecheck.e2e.test.types.ts";
 
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
 
@@ -44,7 +46,7 @@ const lintAndExpectFailure = (root: string, message: RegExp): void => {
  *
  * @param root the project directory to lint
  */
-const lint = (root: string) => runKeyedEslint({ root, eslintEntry: ESLINT_ENTRY, targets: ["src/a.ts"], output: "captured", env: { ...process.env, TMPDIR: tmpDir("check-changed-jiti-") } });
+const lint = (root: string) => runKeyedEslint({ root, eslintEntry: ESLINT_ENTRY, targets: ["src/a.ts"], output: "captured", env: { ...process.env, TMPDIR: temporaryDirectory("check-changed-jiti-") } });
 
 test("a file that passes is served from the cache, and the cache is written under node_modules/.cache/eslint", { timeout: ESLINT_TIMEOUT_MS }, () => {
   const root = lintProject(configWith("off"));
@@ -66,14 +68,22 @@ test("changing eslint.config.ts to make a cached file fail shows the failure, an
   assert.equal(existsSync(lintCacheDirectory(root, passingKey)), false);
 });
 
+/** The source of a test plugin whose one rule reports a debugger statement when `reports` is on. */
+const rule = ({ reports }: PluginSwitch): string => `export default { rules: { "needs-no-debugger": { create: (context) => ({ DebuggerStatement: (node) => { if (${reports}) context.report({ node, message: "plugin says no" }); } }) } } };\n`;
+
+/**
+ * The files of a test plugin at `version`, whose rule reports or not.
+ * @param version the plugin's version, written into its package.json
+ * @param switches whether the rule reports the debugger statement
+ */
+const plugin = (version: string, switches: PluginSwitch): Tree => ({
+  "node_modules/eslint-plugin-fake/package.json": JSON.stringify({ name: "eslint-plugin-fake", version, type: "module", main: "index.js" }),
+  "node_modules/eslint-plugin-fake/index.js": rule(switches),
+});
+
 test("changing a plugin's version, with the config text the same, shows the failure the new plugin finds", { timeout: ESLINT_TIMEOUT_MS }, () => {
-  const rule = ({ reports }: { reports: boolean }): string => `export default { rules: { "needs-no-debugger": { create: (context) => ({ DebuggerStatement: (node) => { if (${reports}) context.report({ node, message: "plugin says no" }); } }) } } };\n`;
   const config = 'import fake from "eslint-plugin-fake";\nexport default [{ files: ["**/*.ts"], plugins: { fake }, rules: { "fake/needs-no-debugger": "error" } }];\n';
   const root = lintProject(config);
-  const plugin = (version: string, { reports }: { reports: boolean }): Tree => ({
-    "node_modules/eslint-plugin-fake/package.json": JSON.stringify({ name: "eslint-plugin-fake", version, type: "module", main: "index.js" }),
-    "node_modules/eslint-plugin-fake/index.js": rule({ reports }),
-  });
   write(root, plugin("1.0.0", { reports: false }));
   assert.equal(lint(root).status, 0);
   const before = lintCacheKey(root);
@@ -90,11 +100,12 @@ test("a change to the lockfile removes the cache of the old key and lints the fi
   const again = lint(root);
   assert.equal(again.status, 1, "the error is reported again, not served from a cache of the old inputs");
   assert.equal(existsSync(lintCacheDirectory(root, oldKey)), false);
-  assert.ok(existsSync(lintCacheDirectory(root, lintCacheKey(root))));
+  const newKey = lintCacheKey(root);
+  assert.ok(existsSync(lintCacheDirectory(root, newKey)));
 });
 
 function typecheckProject(files: Tree): string {
-  const root = tmpDir("check-changed-tsc-");
+  const root = temporaryDirectory("check-changed-tsc-");
   write(root, { "tsconfig.json": JSON.stringify({ compilerOptions: { strict: true, module: "NodeNext", moduleResolution: "NodeNext", allowImportingTsExtensions: true, skipLibCheck: true }, include: ["*.ts"] }), ...files });
   return root;
 }
@@ -107,8 +118,8 @@ function typecheckFlags(): string[] {
 }
 
 /** This repository's `typecheck` script, cut at its `tsc`: what starts it, and the flags it gets. */
-function typecheckScript(): { launcher: string; flags: string[] } {
-  const script = (JSON.parse(readFileSync(join(REPO, "package.json"), "utf8")) as { scripts: Record<string, string> }).scripts.typecheck;
+function typecheckScript(): TypecheckScript {
+  const script = (JSON.parse(readFileSync(join(REPO, "package.json"), "utf8")) as PackageScripts).scripts.typecheck;
   const cut = script.indexOf(" tsc ");
   assert.ok(script.startsWith("node src/suite-slots/suite-slot-hold.ts low -- ") && cut !== -1, script);
   return { launcher: script.slice(0, cut), flags: script.slice(cut + " tsc ".length).split(" ") };

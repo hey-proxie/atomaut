@@ -2,10 +2,8 @@
 /**
  * The brief's section for a further part of a plan step that the board queued (HEY-353) -- PURE
  */
-import type { PlanStep } from "../board-view/plan-steps.ts";
-
-/** The ticket's key and the word that completes it. */
-type TicketWords = Readonly<{ key: string; closing: string }>;
+import type { PlanStep } from "../board-view/plan-steps.types.ts";
+import type { TicketWords } from "./step-part-text.types.ts";
 
 /**
  * What the worker of a further part is told: the step it is part of (`part`), the pull requests of that step's earlier parts (`merged`), how to start from the default branch, and how to end. `ticket` is the ticket's `key` and the word that completes it (`closing`).

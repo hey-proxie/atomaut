@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { loopRows } from "../../install/doctor/doctor-loop.ts";
 import { doctorLineOf } from "./host-doctor.ts";
 import { parseObserve, watchWindows, type ObserveFacts } from "./observe.ts";
+import type { Minutes, RowPair, TimedRow } from "./observe-doctor-loop.types.ts";
 import type { CheckRecord, ChecksFile } from "./checks.ts";
 
 const MINUTE = 60_000;
@@ -16,11 +17,12 @@ const END = BEGAN + HOUR;
 const theCheck = (file: ChecksFile) => file.checks["HEY-28#1"];
 
 /** How each minute of a test's record reads: its loop's p99, the runs live in it, and when the doctor's read of it began (at the time it is asked, unless said). */
-type Minutes = Readonly<{ p99Ms?: (minute: number) => number; live?: number; readAt?: number }>;
-
 /** The file after the window over `file`'s check was read every ten minutes from its start to its end, over minutes as `minutes` says. */
-const throughTheHour = (minutes: Minutes = {}, file = eventLoopCheck()): ChecksFile =>
-  [1, 2, 3, 4, 5, 6].reduce((next, tens) => watchWindows(next, factsAt(BEGAN + tens * 10 * MINUTE, minutes), BEGAN + tens * 10 * MINUTE), file);
+const throughTheHour = (minutes: Minutes = {}, file = eventLoopCheck()): ChecksFile => {
+  let next = file;
+  for (const tens of [1, 2, 3, 4, 5, 6]) next = watchWindows(next, factsAt(BEGAN + tens * 10 * MINUTE, minutes), BEGAN + tens * 10 * MINUTE);
+  return next;
+};
 
 /** The ticket's check over the doctor's `row` as a plan writes it, its window begun as the change was installed. */
 function eventLoopCheck(row = "event loop"): ChecksFile {
@@ -68,12 +70,29 @@ test("a doctor read that began before the window ended does not pass it: the boa
   assert.equal(theCheck(waiting).state, "open");
   const slowAtTheEnd = factsAt(END + 2 * MINUTE, { p99Ms: (minute) => (minute === 55 ? 150 : 5), readAt: END + 2 * MINUTE });
   assert.equal(theCheck(watchWindows(waiting, slowAtTheEnd, END + 2 * MINUTE)).state, "failed");
-  assert.equal(theCheck(watchWindows(waiting, factsAt(END + 2 * MINUTE, { readAt: END }), END + 2 * MINUTE)).state, "passed", "a read begun as the window ended has seen all of it");
+  const readAtEnd = factsAt(END + 2 * MINUTE, { readAt: END });
+  assert.equal(theCheck(watchWindows(waiting, readAtEnd, END + 2 * MINUTE)).state, "passed", "a read begun as the window ended has seen all of it");
 });
 
+
+/**
+ * The row's check is open with `quick` inside the window and failed with a 250 ms reading inside it, after `slow` before it.
+ * @param row the doctor's row the check watches
+ * @param rows the slow reading from before the window and the quick one inside it
+ * @param now the time the window is read at, in milliseconds
+ */
+function assertRowLimits(row: string, rows: RowPair, now: number): void {
+  const { slow, quick } = rows;
+  const checkOfRow = eventLoopCheck(row);
+  const quietly = factsAfter(slow, quick, now);
+  assert.equal(theCheck(watchWindows(checkOfRow, quietly, now)).state, "open", row);
+  const slower = factsAfter(slow, { p99Ms: 250, readMs: 250 }, now);
+  assert.equal(theCheck(watchWindows(checkOfRow, slower, now)).state, "failed", row);
+}
+
 /** The facts at `now` of a record with one `minute` from before the window and one `inside` it, each with a run live. */
-function factsAfter(minute: Readonly<{ p99Ms: number; readMs: number }>, inside: Readonly<{ p99Ms: number; readMs: number }>, now: number): ObserveFacts {
-  const line = (at: number, { p99Ms, readMs }: Readonly<{ p99Ms: number; readMs: number }>) => `${JSON.stringify({ at, p99Ms, live: 1, reads: { "/api/config": [readMs] } })}\n`;
+function factsAfter(minute: TimedRow, inside: TimedRow, now: number): ObserveFacts {
+  const line = (at: number, { p99Ms, readMs }: TimedRow) => `${JSON.stringify({ at, p99Ms, live: 1, reads: { "/api/config": [readMs] } })}\n`;
   const lines = loopRows(line(BEGAN - 20 * MINUTE, minute) + line(BEGAN + 5 * MINUTE, inside), now, "/state/loop-minutes.jsonl").map(doctorLineOf);
   return { dependencyTickets: {}, queue: { entries: [] }, reviewOn: () => null, doctor: () => lines };
 }
@@ -82,8 +101,5 @@ test("a slow minute or read from before the window began, still in the rows' hou
   const slow = { p99Ms: 900, readMs: 900 };
   const quick = { p99Ms: 5, readMs: 5 };
   const now = BEGAN + 10 * MINUTE;
-  for (const row of ["event loop", "page reads"]) {
-    assert.equal(theCheck(watchWindows(eventLoopCheck(row), factsAfter(slow, quick, now), now)).state, "open", row);
-    assert.equal(theCheck(watchWindows(eventLoopCheck(row), factsAfter(slow, { p99Ms: 250, readMs: 250 }, now), now)).state, "failed", row);
-  }
+  for (const row of ["event loop", "page reads"]) assertRowLimits(row, { slow, quick }, now);
 });

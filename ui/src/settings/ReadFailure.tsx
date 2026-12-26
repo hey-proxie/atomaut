@@ -1,5 +1,4 @@
-import type { SettingsView } from "../api/types.ts";
-import type { usePoll } from "../api/use-poll.ts";
+import type { ReadFailureProps, UnreachableWordsProps } from "./ReadFailure.types.ts";
 import { ErrorState } from "../lifecycle/ErrorState.tsx";
 import { ReconnectingNote } from "../lifecycle/ReconnectingNote.tsx";
 import { UnreachableFrame } from "../lifecycle/UnreachableFrame.tsx";
@@ -12,7 +11,7 @@ import { UnreachableFrame } from "../lifecycle/UnreachableFrame.tsx";
  * @param props.name the instance's name
  * @param props.hasSettings whether settings were read before, so the last ones are shown below
  */
-export function ReadFailure({ read, name, hasSettings }: Readonly<{ read: Pick<ReturnType<typeof usePoll<SettingsView>>, "state" | "refusal" | "refresh">; name: string; hasSettings: boolean }>) {
+export function ReadFailure({ read, name, hasSettings }: ReadFailureProps) {
   const refusal = read.refusal ?? "";
   if (read.state === "unreachable") {
     return <UnreachableFrame name={name} refusal={refusal} explanation={<UnreachableWords hasSettings={hasSettings} />} actions={<button type="button" className="alert-button" onClick={read.refresh}>Retry</button>} />;
@@ -26,7 +25,7 @@ export function ReadFailure({ read, name, hasSettings }: Readonly<{ read: Pick<R
  * @param props what the frame says
  * @param props.hasSettings whether settings were read before, so the last ones are shown below
  */
-function UnreachableWords({ hasSettings }: Readonly<{ hasSettings: boolean }>) {
+function UnreachableWords({ hasSettings }: UnreachableWordsProps) {
   return (
     <>
       Atomaut keeps trying, up to once a minute. {hasSettings ? "These are the last settings it read. " : ""}Is <code>atomaut ticket:serve</code> running there?

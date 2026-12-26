@@ -6,18 +6,19 @@ import { EXIT } from "../trunk/trunk-sweep.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { asProgram, inProcess } from "../lib/in-process-command.test.support.ts";
 import { main } from "../trunk/trunk-sweep.ts";
+import type { CommandError, CommandFailure, CommandRun } from "./trunk-sweep.e2e.types.ts";
 
 afterEach(() => forgetActivation());
 
 const SCRIPT = fileURLToPath(new URL("../trunk/trunk-sweep.ts", import.meta.url));
 
-function failureOf(run: () => void): { threw: boolean; status?: number; stderr?: string } {
+function failureOf(run: CommandRun): CommandFailure {
   try {
     run();
     return { threw: false };
-  } catch (cause) {
-    const err = cause as { status?: number, stderr?: string };
-    return { threw: true, status: err.status, stderr: err.stderr };
+  } catch (error) {
+    const thrown = error as CommandError;
+    return { threw: true, status: thrown.status, stderr: thrown.stderr };
   }
 }
 
@@ -28,9 +29,9 @@ test("trunk-sweep.ts refuses an unknown flag rather than silently ignoring it", 
 });
 
 test("trunk-sweep.ts refuses to run without GITHUB_REPOSITORY -- CANNOT ASK, never a guessed repo", () => {
-  const env = { ...process.env };
-  delete env.GITHUB_REPOSITORY;
-  const failure = failureOf(() => execFileSync("node", [SCRIPT], { encoding: "utf8", stdio: "pipe", env }));
+  const environment = { ...process.env };
+  delete environment.GITHUB_REPOSITORY;
+  const failure = failureOf(() => execFileSync("node", [SCRIPT], { encoding: "utf8", stdio: "pipe", env: environment }));
   assert.equal(failure.status, EXIT.CANNOT_ASK);
   assert.match(String(failure.stderr), /GITHUB_REPOSITORY is unset/);
   assert.ok(failure.threw);

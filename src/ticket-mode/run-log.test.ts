@@ -7,10 +7,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { poolFixture } from "./pool/pool-fixture.ts";
 import { OUTCOME_FILE } from "./worker-files/worker-files.ts";
-import { ticketDir } from "./ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "./ticket-source/ticket-paths.ts";
 import { dismiss, enqueue, remove, retry, type Outcome, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { batchPlanDone, checkRound, feedbackRound, finish, markRunning, markStarting, observe, planDone, publishDone, recordPullStates, respond, MAX_FEEDBACK_ROUNDS } from "./queue/queue-transitions.ts";
 import { queueNextStep } from "./queue/queue-next-step.ts";
@@ -18,7 +18,8 @@ import { requeueForUpdate } from "./queue/queue-pins.ts";
 import { recordPullHeads, recordStaleBlock } from "./queue/queue-pull-heads.ts";
 import { replan } from "./queue/queue-ticket-text.ts";
 import { talk } from "./queue/talk.ts";
-import { GONE_LOGS_MAX, RUN_LOG_MAX, logEvent, logOf, markQueuedBy, shortReason, type RunEvent } from "./queue/run-log.ts";
+import { GONE_LOGS_MAX, RUN_LOG_MAX, logEvent, logOf, markQueuedBy, shortReason } from "./queue/run-log.ts";
+import type { RunEvent } from "./queue/run-log.types.ts";
 import { emptyQueue, loadQueue, saveQueue } from "./queue-store/queue.ts";
 import type { Ticket } from "./ticket-source/source.ts";
 
@@ -111,7 +112,7 @@ test("a ticket still on the queue keeps its log, however many tickets have ended
 
 test("the log is saved with the queue and read back unchanged", () => {
   const queue = dismiss(finishedA(), "A", 4);
-  const path = join(tmpDir("run-log-"), "queue.json");
+  const path = join(temporaryDirectory("run-log-"), "queue.json");
   saveQueue(path, queue);
   assert.deepEqual(loadQueue(path, 2).runLog, queue.runLog);
   assert.ok(logOf(loadQueue(path, 2), "A").length >= 4);
@@ -121,7 +122,8 @@ test("a transition given no time logs nothing, so a caller without a clock keeps
   const queue = remove(enqueue(emptyQueue(1), [ticket("A")], { choice, now: 1 }), "A");
   assert.equal(queue.entries.length, 0);
   assert.deepEqual(kinds(queue), ["queued"], "only enqueue, which is given its time, logged: no removed");
-  assert.deepEqual(kinds(dismiss(finishedA(), "A")), ["queued", "started", "pr-opened", "pr-opened", "finished"], "no dismissed");
+  const dismissed = dismiss(finishedA(), "A");
+  assert.deepEqual(kinds(dismissed), ["queued", "started", "pr-opened", "pr-opened", "finished"], "no dismissed");
 });
 
 test("a log survives every way the board rebuilds a run, and a ticket queued again continues it", () => {
@@ -129,26 +131,31 @@ test("a log survives every way the board rebuilds a run, and a ticket queued aga
   const retried = retry(crashed, "A", { now: 10 });
   assert.deepEqual(kinds(retried), ["queued", "started", "finished", "requeued"]);
   assert.deepEqual(bodies(retried).slice(2), [{ kind: "finished", outcome: "crashed", reason: "herdr went away" }, { kind: "requeued", why: "retry" }]);
-  const live = markRunning(markStarting(enqueue(emptyQueue(1), [ticket("A")], { choice, now: 1 }), "A", { now: 2, worker }), "A", { workspace: "w1", pane: "w1:p1" });
+  const queued = enqueue(emptyQueue(1), [ticket("A")], { choice, now: 1 });
+  const live = markRunning(markStarting(queued, "A", { now: 2, worker }), "A", { workspace: "w1", pane: "w1:p1" });
   assert.deepEqual(bodies(requeueForUpdate(live, "A", { target: "v2", now: 5 })).at(-1), { kind: "requeued", why: "update" });
   const planned = replan(enqueue(emptyQueue(1), [ticket("A")], { choice, now: 1 }), "A", { plan: { model: "opus", effort: "max" }, previous: [], change: undefined, now: 6 });
   assert.deepEqual(bodies(planned).at(-1), { kind: "requeued", why: "replan" });
   const partial = finishedA({ kind: "ready-pr", prs: PRS, partial: "step 1 of 2: more" });
   assert.deepEqual(bodies(queueNextStep(partial, "A", { step: { step: 1, of: 2, prs: [FIRST] }, now: 7 })).at(-1), { kind: "requeued", why: "next-step" });
   const after = dismiss(finishedA(), "A", 5);
-  assert.deepEqual(kinds(retry(enqueue(after, [ticket("A")], { choice, now: 8 }), "A", { now: 9 })), kinds(enqueue(after, [ticket("A")], { choice, now: 8 })), "retrying a queued entry changes nothing");
-  assert.deepEqual(kinds(enqueue(after, [ticket("A")], { choice, now: 8 })).slice(-2), ["dismissed", "queued"], "queued again reads after its earlier dismissal");
+  const queuedAgain = enqueue(after, [ticket("A")], { choice, now: 8 });
+  assert.deepEqual(kinds(retry(queuedAgain, "A", { now: 9 })), kinds(queuedAgain), "retrying a queued entry changes nothing");
+  assert.deepEqual(kinds(queuedAgain).slice(-2), ["dismissed", "queued"], "queued again reads after its earlier dismissal");
 });
 
 test("a pull request the log has seen opened is not logged again when a later round names it", () => {
-  const queue = finish(markRunning(markStarting(retry(finishedA(), "A", { now: 4 }), "A", { now: 5, worker }), "A", { workspace: "w", pane: "w:p" }), "A", { outcome: { kind: "reviewed", prs: PRS }, now: 6 });
+  const retried = retry(finishedA(), "A", { now: 4 });
+  const running = markRunning(markStarting(retried, "A", { now: 5, worker }), "A", { workspace: "w", pane: "w:p" });
+  const queue = finish(running, "A", { outcome: { kind: "reviewed", prs: PRS }, now: 6 });
   assert.equal(logOf(queue, "A").filter((event) => event.kind === "pr-opened").length, 2);
   const again = finish(queue, "A", { outcome: { kind: "reviewed", prs: PRS }, now: 7 });
   assert.equal(logOf(again, "A").length, logOf(queue, "A").length, "finishing a run on the outcome it has already finished on is one ending");
 });
 
 test("a run that needs a person logs it once, and its answer when the person gives it", () => {
-  let queue = markRunning(markStarting(enqueue(emptyQueue(1), [ticket("A")], { choice, now: 1 }), "A", { now: 2, worker }), "A", { workspace: "w1", pane: "w1:p1" });
+  const queued = enqueue(emptyQueue(1), [ticket("A")], { choice, now: 1 });
+  let queue = markRunning(markStarting(queued, "A", { now: 2, worker }), "A", { workspace: "w1", pane: "w1:p1" });
   queue = observe(queue, "A", { status: "blocked", prompt: "Allow this command?", now: 3 });
   queue = observe(queue, "A", { status: "blocked", prompt: "Allow this command?", now: 4 });
   assert.deepEqual(bodies(queue).slice(-1), [{ kind: "needs-you", reason: "Off the escalation list: Allow this command?" }]);
@@ -237,8 +244,8 @@ test("a reason is the first line of what was said, cut to a short line", () => {
  * @param outcome the outcome record, written as JSON
  */
 function writeOutcome(made: ReturnType<typeof poolFixture>, key: string, outcome: Record<string, unknown>): void {
-  mkdirSync(ticketDir(made.settings, key), { recursive: true });
-  writeFileSync(join(ticketDir(made.settings, key), OUTCOME_FILE), JSON.stringify(outcome));
+  mkdirSync(ticketDirectory(made.settings, key), { recursive: true });
+  writeFileSync(join(ticketDirectory(made.settings, key), OUTCOME_FILE), JSON.stringify(outcome));
 }
 
 test("the pool logs what it does to a run: queued, started on this instance, finished, and dismissed", async () => {

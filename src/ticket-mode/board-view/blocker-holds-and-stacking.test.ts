@@ -1,20 +1,21 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure functions, and a fake storage
 import { test } from "node:test";
-import assert from "node:assert/strict";
-import { type ViewEntry } from "./view-types-and-filters.ts";
-import { overrideNote, START_ANYWAY_TITLE, rebaseNote, repoLabel, repoOf, runActions, runStatus, waitsOn, waitNote, releasedNote, repoOfPull, stackedOn, stackNote } from "./pull-status-and-notes.ts";
+import type { ViewEntry } from "./view-types-and-filters.ts";
+import type { BehindOptions } from "./blocker-holds-and-stacking.types.ts";
+import { overrideNote, START_ANYWAY_TITLE, rebaseNote, repositoryLabel, repositoryOf, runActions, runStatus, waitsOn, waitNote, releasedNote, repositoryOfPull, stackedOn, stackNote } from "./pull-status-and-notes.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { run } from "./view-entries-fixture.ts";
+import assert from "node:assert/strict";
 
 test("HEY-184: a blocker with an open pull request in the run's planned repository is waited for, not stacked on, until the run is recorded as stacked on it; any other blocker holds the run as well", () => {
   const draft = "https://github.com/acme/nbl-ui-netbox/pull/12";
   const elsewhere = "https://github.com/acme/nbl-ui-platform-libs/pull/7";
   const stackable = { key: "NBF-1", state: "started", status: "In Review", branch: "nbf-1-fit", pulls: { [draft]: "open" } };
-  const otherRepo = { key: "NBF-2", state: "started", status: "In Review", branch: "nbf-2", pulls: { [elsewhere]: "open" } };
+  const otherRepository = { key: "NBF-2", state: "started", status: "In Review", branch: "nbf-2", pulls: { [elsewhere]: "open" } };
   const merged = { key: "NBF-3", state: "started", status: "In Review", branch: "nbf-3", pulls: { "https://github.com/acme/nbl-ui-netbox/pull/13": "merged" } };
   const notStarted = { key: "NBF-4", state: "unstarted", status: "Todo", branch: "nbf-4", pulls: {} };
-  const waiting = run({ ticket: { key: "NBF-9" }, phase: "queued", plannedRepo: "nbl-ui-netbox", blockers: [stackable, otherRepo, merged, notStarted], blockersDeclared: { "https://github.com/acme/nbl-ui-netbox/pull/13": { kind: "none" } } });
+  const waiting = run({ ticket: { key: "NBF-9" }, phase: "queued", plannedRepo: "nbl-ui-netbox", blockers: [stackable, otherRepository, merged, notStarted], blockersDeclared: { "https://github.com/acme/nbl-ui-netbox/pull/13": { kind: "none" } } });
   assert.deepEqual(stackedOn(waiting, [waiting]), [], "the board starts no new stack (HEY-184)");
   assert.deepEqual(waitsOn(waiting, [waiting]).map((b) => b.key), ["NBF-1", "NBF-2", "NBF-4"], "NBF-1's open pull request holds the run for its merge; another repository's or no pull request holds it too; NBF-3's merged, so it holds nothing (A11-154)");
   const onlyStackable = run({ ticket: { key: "NBF-9" }, phase: "queued", plannedRepo: "nbl-ui-netbox", blockers: [stackable] });
@@ -79,19 +80,19 @@ test("A11-77: a blocker the planner said to wait on to merge is never stacked on
 });
 
 test("A11-116: a run is planned for its planner's repository, else its project's, and a planner's null falls back to the project's", () => {
-  assert.equal(repoOf({ plannedRepo: "control", projectRepo: "agent-org" }), "control", "the planner names another: it wins");
-  assert.equal(repoOf({ plannedRepo: null, projectRepo: "agent-org" }), "agent-org", "the planner names none: the project's is the default");
-  assert.equal(repoOf({ projectRepo: "agent-org" }), "agent-org", "a ticket planned alone has the project's");
-  assert.equal(repoOf({ projectRepo: null }), null, "a project with no repository leaves the worker to choose");
-  assert.equal(repoOf({}), null);
+  assert.equal(repositoryOf({ plannedRepo: "control", projectRepo: "agent-org" }), "control", "the planner names another: it wins");
+  assert.equal(repositoryOf({ plannedRepo: null, projectRepo: "agent-org" }), "agent-org", "the planner names none: the project's is the default");
+  assert.equal(repositoryOf({ projectRepo: "agent-org" }), "agent-org", "a ticket planned alone has the project's");
+  assert.equal(repositoryOf({ projectRepo: null }), null, "a project with no repository leaves the worker to choose");
+  assert.equal(repositoryOf({}), null);
 });
 
 test("A11-116: a run's row names the repository it works in, from its worktrees, its planner, or its project, and the worker chooses only when none names one", () => {
-  assert.equal(repoLabel({ ticket: { key: "A" }, phase: "running", repos: ["agent-org"], projectRepo: "control" }), "agent-org", "the worktrees it made say most");
-  assert.equal(repoLabel({ ticket: { key: "A" }, phase: "queued", plannedRepo: "control", projectRepo: "agent-org" }), "control (planned)");
-  assert.equal(repoLabel({ ticket: { key: "A" }, phase: "queued", plannedRepo: null, projectRepo: "agent-org" }), "agent-org (from its project)", "a planner's null is the project's");
-  assert.equal(repoLabel({ ticket: { key: "A" }, phase: "queued", projectRepo: null }), "the worker chooses the repo", "a project with no repository");
-  assert.equal(repoLabel({ ticket: { key: "A" }, phase: "finished" }), "choosing a repo");
+  assert.equal(repositoryLabel({ ticket: { key: "A" }, phase: "running", repos: ["agent-org"], projectRepo: "control" }), "agent-org", "the worktrees it made say most");
+  assert.equal(repositoryLabel({ ticket: { key: "A" }, phase: "queued", plannedRepo: "control", projectRepo: "agent-org" }), "control (planned)");
+  assert.equal(repositoryLabel({ ticket: { key: "A" }, phase: "queued", plannedRepo: null, projectRepo: "agent-org" }), "agent-org (from its project)", "a planner's null is the project's");
+  assert.equal(repositoryLabel({ ticket: { key: "A" }, phase: "queued", projectRepo: null }), "the worker chooses the repo", "a project with no repository");
+  assert.equal(repositoryLabel({ ticket: { key: "A" }, phase: "finished" }), "choosing a repo");
 });
 
 test("A11-125: a queued run whose plan could not be downloaded is Blocked, says why, and offers only Remove", () => {
@@ -137,9 +138,10 @@ test("HEY-184: a blocker whose branch is pushed with no pull request is waited f
   assert.equal(runStatus(planned, [planned]), "queued", "a planned repository is enough, with no project default");
 });
 
+const waitingFor = (blocker: object, fields: Partial<ViewEntry> = {}) => run({ ticket: { key: "NBF-9" }, phase: "queued", projectRepo: "agent-org", blockers: [blocker as never], ...fields });
+
 test("A11-116: a blocker not pushed, or in a run with no repository, holds the run, and the board says why; a canceled one holds nothing, and the card says so (A11-497)", () => {
   const stackable = { key: "NBF-1", state: "started", status: "In Progress", branch: "nbf-1-fit", pulls: {} };
-  const waitingFor = (blocker: object, fields: Partial<ViewEntry> = {}) => run({ ticket: { key: "NBF-9" }, phase: "queued", projectRepo: "agent-org", blockers: [blocker as never], ...fields });
   const notPushed = waitingFor(stackable);
   assert.equal(runStatus(notPushed, [notPushed]), "blocked");
   assert.equal(waitNote(notPushed, [notPushed]), "Waits for NBF-1 to push its branch");
@@ -154,8 +156,8 @@ test("A11-116: a blocker not pushed, or in a run with no repository, holds the r
   assert.equal(releasedNote({ ...canceled, phase: "running" }), null, "a run that started says nothing of the blockers it no longer waits for");
   const both = waitingFor({ ...stackable, state: "canceled" }, { blockers: [{ ...stackable, state: "canceled" }, { ...stackable, key: "NBF-2", branch: "nbf-2" }] as never });
   assert.deepEqual([waitNote(both, [both]), releasedNote(both)], ["Waits for NBF-2 to push its branch", "Not waiting on NBF-1: it was canceled, so it will never finish"], "a canceled blocker beside a live one: the card says both");
-  const noRepo = waitingFor({ ...stackable, head: "b".repeat(40) }, { projectRepo: null });
-  assert.equal(waitNote(noRepo, [noRepo]), "Waits for NBF-1: no repository is planned for this ticket, so it cannot stack");
+  const noRepository = waitingFor({ ...stackable, head: "b".repeat(40) }, { projectRepo: null });
+  assert.equal(waitNote(noRepository, [noRepository]), "Waits for NBF-1: no repository is planned for this ticket, so it cannot stack");
   const merged = waitingFor({ ...stackable, pulls: { "https://github.com/acme/agent-org/pull/3": "merged" } }, { blockersDeclared: { "https://github.com/acme/agent-org/pull/3": { kind: "none" } } });
   assert.equal(waitNote(merged, [merged]), null, "its pull requests merged: nothing holds the run, though the tracker has NBF-1 In Progress (A11-154)");
   const marked = waitingFor({ ...stackable, head: "b".repeat(40) }, { waitMerged: ["NBF-1"] });
@@ -184,9 +186,9 @@ test("A11-150: the board says when a stacked run's blocker branch was merged in,
 });
 
 test("a pull request's repository is read from its GitHub URL, and anything else names none", () => {
-  assert.equal(repoOfPull("https://github.com/acme/nbl-ui-netbox/pull/12"), "nbl-ui-netbox");
-  assert.equal(repoOfPull("https://github.com/acme/nbl-ui-netbox/issues/12"), null);
-  assert.equal(repoOfPull("https://gitlab.com/acme/nbl-ui-netbox/pull/12"), null);
+  assert.equal(repositoryOfPull("https://github.com/acme/nbl-ui-netbox/pull/12"), "nbl-ui-netbox");
+  assert.equal(repositoryOfPull("https://github.com/acme/nbl-ui-netbox/issues/12"), null);
+  assert.equal(repositoryOfPull("https://gitlab.com/acme/nbl-ui-netbox/pull/12"), null);
 });
 
 test("A11-154: a blocker lets go once its pull requests have merged, whatever state its ticket is in, and a canceled one at once (A11-497)", () => {
@@ -219,10 +221,11 @@ const A183 = { key: "A11-183", state: "started", status: "In Progress", branch: 
 
 /**
  * A11-204, queued behind A11-183 in the fleet repository, with A11-183's merged pull request read as declaring nothing.
- * @param fields the run's own fields, over the queued run
- * @param blocker the ticket it waits on, as the board read it: A11-183 by default
+ * @param options the run's own fields and the ticket it waits on
+ * @param options.fields the run's own fields, over the queued run
+ * @param options.blocker the ticket it waits on, as the board read it: A11-183 by default
  */
-const behind183 = (fields: Partial<ViewEntry> = {}, blocker: object = A183) =>
+const behind183 = ({ fields = {}, blocker = A183 }: BehindOptions = {}) =>
   run({ ticket: { key: "A11-204" }, phase: "queued", plannedRepo: "screenreader-fleet", blockers: [blocker as never], blockersDeclared: { [FLEET_PULL]: { kind: "none" } }, ...fields });
 
 const blockerRun = (fields: Partial<ViewEntry>): ViewEntry => run({ ticket: { key: "A11-183" }, ...fields });
@@ -254,17 +257,17 @@ test("A11-206: a blocker whose ticket has a live run holds the run, whatever its
 });
 
 test("A11-206: a live run holds a blocker that is marked to wait for its merge, and the card says both", () => {
-  const dependent = behind183({ waitMerged: ["A11-183"] });
+  const dependent = behind183({ fields: { waitMerged: ["A11-183"] } });
   const blocker = blockerRun({ phase: "running" });
   assert.equal(waitNote(dependent, [dependent, blocker]), "Waits for A11-183 (running) to merge");
-  assert.equal(waitNote(behind183({ waitMerged: ["A11-183"], blockers: [{ ...A183, pulls: { [FLEET_PULL]: "open" } }] }), [blocker]), "Waits for A11-183 (running) to merge", "with its pull request open too");
+  assert.equal(waitNote(behind183({ fields: { waitMerged: ["A11-183"], blockers: [{ ...A183, pulls: { [FLEET_PULL]: "open" } }] } }), [blocker]), "Waits for A11-183 (running) to merge", "with its pull request open too");
 });
 
 test("HEY-184: a blocker with a live run that has pushed its branch and no pull request is waited for, not stacked on, unless the run is recorded as stacked on it", () => {
-  const dependent = behind183({}, { ...A183, pulls: {} });
+  const dependent = behind183({ fields: {}, blocker: { ...A183, pulls: {} } });
   assert.deepEqual(stackedOn(dependent, [dependent, blockerRun({ phase: "running" })]), []);
   assert.equal(waitsOn(dependent, [dependent, blockerRun({ phase: "running" })]).length, 1);
-  const stacked = behind183({ stackBase: { key: "A11-183", repo: "agent-org", branch: "a11-183-edge-pin", sha: "a".repeat(40) } }, { ...A183, pulls: {} });
+  const stacked = behind183({ fields: { stackBase: { key: "A11-183", repo: "agent-org", branch: "a11-183-edge-pin", sha: "a".repeat(40) } }, blocker: { ...A183, pulls: {} } });
   assert.deepEqual(stackedOn(stacked, [stacked, blockerRun({ phase: "running" })]).map((base) => base.key), ["A11-183"]);
   assert.deepEqual(waitsOn(stacked, [stacked, blockerRun({ phase: "running" })]), []);
 });
@@ -284,33 +287,33 @@ test("A11-206: a Talk session is not a live run: it is judged by the finished ru
 
 test("A11-206: a blocker whose merged pull request declared Partial: holds, until a pull request that closes it merges or the ticket is Done", () => {
   const step = { kind: "partial", remains: "step 1 of 2: the control pull request" } as const;
-  const holdingStep = behind183({ blockersDeclared: { [FLEET_PULL]: step } });
+  const holdingStep = behind183({ fields: { blockersDeclared: { [FLEET_PULL]: step } } });
   assert.deepEqual(waitsOn(holdingStep, [holdingStep]).map((b) => b.key), ["A11-183"], "no live run, the ticket In Progress, one pull request merged and partial");
   assert.deepEqual(heldWords(holdingStep, blockerRun({ phase: "finished" })), ["blocked", "Waits for A11-183 (step 1 of 2 merged)"]);
-  assert.equal(waitNote(behind183({ blockersDeclared: { [FLEET_PULL]: { kind: "partial", remains: "the control pull request" } } }), []), "Waits for A11-183 (its last merged pull request is partial)", "a Partial: line that names no step");
-  const withClosing = behind183({ blockersDeclared: { [FLEET_PULL]: step, [CONTROL_PULL]: { kind: "closes" } } }, { ...A183, pulls: { [FLEET_PULL]: "merged", [CONTROL_PULL]: "merged" } });
+  assert.equal(waitNote(behind183({ fields: { blockersDeclared: { [FLEET_PULL]: { kind: "partial", remains: "the control pull request" } } } }), []), "Waits for A11-183 (its last merged pull request is partial)", "a Partial: line that names no step");
+  const withClosing = behind183({ fields: { blockersDeclared: { [FLEET_PULL]: step, [CONTROL_PULL]: { kind: "closes" } } }, blocker: { ...A183, pulls: { [FLEET_PULL]: "merged", [CONTROL_PULL]: "merged" } } });
   assert.deepEqual(waitsOn(withClosing, [withClosing]), [], "a later pull request with the closing keyword merged: released");
-  const done = behind183({ blockersDeclared: { [FLEET_PULL]: step } }, { ...A183, state: "completed" });
+  const done = behind183({ fields: { blockersDeclared: { [FLEET_PULL]: step } }, blocker: { ...A183, state: "completed" } });
   assert.deepEqual(waitsOn(done, [done]), [], "the ticket is Done: released");
-  const stillOpen = behind183({ blockersDeclared: { [FLEET_PULL]: step } }, { ...A183, branch: undefined, pulls: { [FLEET_PULL]: "merged", [CONTROL_PULL]: "open" } });
+  const stillOpen = behind183({ fields: { blockersDeclared: { [FLEET_PULL]: step } }, blocker: { ...A183, branch: undefined, pulls: { [FLEET_PULL]: "merged", [CONTROL_PULL]: "open" } } });
   assert.deepEqual(waitsOn(stillOpen, [stillOpen]).map((b) => b.key), ["A11-183"], "the next step's pull request is open: still holds, as before");
-  const stacked = behind183({ blockersDeclared: { [FLEET_PULL]: step } }, { ...A183, pulls: { [FLEET_PULL]: "merged", [CONTROL_PULL]: "open" } });
+  const stacked = behind183({ fields: { blockersDeclared: { [FLEET_PULL]: step } }, blocker: { ...A183, pulls: { [FLEET_PULL]: "merged", [CONTROL_PULL]: "open" } } });
   assert.deepEqual(stackedOn(stacked, [stacked]), [], "and with its branch pushed it is still not stacked on: the board starts no new stack (HEY-184)");
-  const alreadyStacked = behind183({ blockersDeclared: { [FLEET_PULL]: step }, stackBase: { key: "A11-183", repo: "agent-org", branch: "a11-183-edge-pin", sha: "a".repeat(40) } }, { ...A183, pulls: { [FLEET_PULL]: "merged", [CONTROL_PULL]: "open" } });
+  const alreadyStacked = behind183({ fields: { blockersDeclared: { [FLEET_PULL]: step }, stackBase: { key: "A11-183", repo: "agent-org", branch: "a11-183-edge-pin", sha: "a".repeat(40) } }, blocker: { ...A183, pulls: { [FLEET_PULL]: "merged", [CONTROL_PULL]: "open" } } });
   assert.deepEqual(stackedOn(alreadyStacked, [alreadyStacked]).map((base) => base.key), ["A11-183"], "a run recorded as stacked on it keeps its stack");
 });
 
 test("A11-206: a blocker's own finished run that declared Partial: and merged holds without any pull request body read, and releases once it closes or its ticket is Done", () => {
   const stalled = blockerRun({ phase: "finished", partial: "step 1 of 2: the control pull request", outcome: { kind: "ready-pr", prs: [{ url: FLEET_PULL }] }, pullStates: { [FLEET_PULL]: "merged" },
     declared: { kind: "partial", remains: "step 1 of 2: the control pull request", urls: [FLEET_PULL] } });
-  const unread = behind183({ blockersDeclared: undefined });
+  const unread = behind183({ fields: { blockersDeclared: undefined } });
   assert.equal(runStatus(stalled), "needs-you", "the board shows that run as Needs you");
   assert.deepEqual(heldWords(unread, stalled), ["blocked", "Waits for A11-183 (step 1 of 2 merged)"], "before the sweep read a body");
   const read = behind183();
   assert.equal(waitsOn(read, [read, stalled]).length, 1, "and when the body read says nothing that overrules it");
   const closed = withoutKeys(stalled, "partial");
   assert.deepEqual(waitsOn(read, [read, closed]), [], "the run's own `Closes` merged: released");
-  const completed = behind183({}, { ...A183, state: "completed" });
+  const completed = behind183({ fields: {}, blocker: { ...A183, state: "completed" } });
   assert.deepEqual(waitsOn(completed, [completed, stalled]), [], "Done");
 });
 
@@ -323,31 +326,31 @@ test("A11-206: no live run and every pull request merged and read as complete: r
   assert.deepEqual(waitsOn(dependent, [dependent, ended]), [], "a blocker whose finished run is Completed");
   const refs = blockerRun({ phase: "finished", outcome: { kind: "needs-human", reason: "x" }, pullStates: {} });
   assert.deepEqual(waitsOn(dependent, [dependent, refs]), [], "a finished run that is not parked and whose ticket the tracker left In Progress holds nothing, as before");
-  const withOpen = behind183({}, { ...A183, pulls: { [FLEET_PULL]: "merged", [CONTROL_PULL]: "open" }, branch: undefined });
+  const withOpen = behind183({ fields: {}, blocker: { ...A183, pulls: { [FLEET_PULL]: "merged", [CONTROL_PULL]: "open" }, branch: undefined } });
   assert.equal(waitsOn(withOpen, [withOpen]).length, 1, "one pull request still open holds it");
 });
 
 test("A11-206: a blocker whose merged pull request is not read yet holds the run, and says so", () => {
-  const unread = behind183({ blockersDeclared: undefined });
+  const unread = behind183({ fields: { blockersDeclared: undefined } });
   assert.deepEqual(waitsOn(unread, [unread]).map((b) => b.key), ["A11-183"]);
   assert.equal(waitNote(unread, [unread]), "Waits for A11-183 (its merged pull requests are not read yet)");
-  const oneRead = behind183({}, { ...A183, pulls: { [FLEET_PULL]: "merged", [CONTROL_PULL]: "merged" } });
+  const oneRead = behind183({ fields: {}, blocker: { ...A183, pulls: { [FLEET_PULL]: "merged", [CONTROL_PULL]: "merged" } } });
   assert.equal(waitNote(oneRead, [oneRead]), "Waits for A11-183 (its merged pull requests are not read yet)", "every merged pull request has to be read");
-  const done = behind183({ blockersDeclared: undefined }, { ...A183, state: "completed" });
+  const done = behind183({ fields: { blockersDeclared: undefined }, blocker: { ...A183, state: "completed" } });
   assert.deepEqual(waitsOn(done, [done]), [], "a Done blocker needs no read");
   const ended = blockerRun({ phase: "finished", outcome: { kind: "ready-pr", prs: [{ url: FLEET_PULL }] }, pullStates: { [FLEET_PULL]: "merged" } });
   assert.deepEqual(waitsOn(unread, [unread, ended]), [], "and a blocker whose own run is Completed needs none either");
 });
 
 function assertEndedBlockerLetsGo(state: string) {
-  const gone = behind183({}, { ...A183, state });
+  const gone = behind183({ fields: {}, blocker: { ...A183, state } });
   assert.deepEqual(waitsOn(gone, [gone, blockerRun({ phase: "running" })]), [], `a ${state} blocker lets go, with a live run too: the tracker's word that it will never finish wins (A11-497)`);
   assert.equal(waitNote(gone, [gone, blockerRun({ phase: "running" })]), null);
   assert.equal(releasedNote(gone), `Not waiting on A11-183: it was ${state === "canceled" ? "canceled" : "marked a duplicate"}, so it will never finish`);
 }
 
 test("A11-206: Done releases a blocker that has a live run, and one whose merged pull request declared Partial:", () => {
-  const done = behind183({ blockersDeclared: { [FLEET_PULL]: { kind: "partial", remains: "step 1 of 2" } } }, { ...A183, state: "completed" });
+  const done = behind183({ fields: { blockersDeclared: { [FLEET_PULL]: { kind: "partial", remains: "step 1 of 2" } } }, blocker: { ...A183, state: "completed" } });
   assert.deepEqual(waitsOn(done, [done, blockerRun({ phase: "running" })]), [], "Done with a live run on the queue");
   assert.deepEqual(waitsOn(done, [done]), [], "Done with a partial declaration");
   for (const state of ["canceled", "duplicate"]) {

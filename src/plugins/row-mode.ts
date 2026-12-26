@@ -5,9 +5,9 @@ import { registerHostFileReader, registerRowsProjectHelpers } from "./code-host-
 import { rowsProjectHelpers } from "./rows-helpers.ts";
 
 registerRowsProjectHelpers(rowsProjectHelpers);
-registerHostFileReader((env) => {
+registerHostFileReader((environment) => {
   try {
-    return readFileSync(hostConfigPath({ env }), "utf8");
+    return readFileSync(hostConfigPath({ env: environment }), "utf8");
   } catch {
     return null;
   }

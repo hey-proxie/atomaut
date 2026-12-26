@@ -7,6 +7,8 @@ import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { WORKTREE_CAP, claimWithWorktree } from "./row-claim.ts";
 import { memoryClaimGit } from "./row-claim/claim-git-memory.test.support.ts";
+import type { ClaimTreeDependencies } from "./row-claim.types.ts";
+import type { WorktreeListing, WorktreeScenario } from "./row-claim-worktree-cap.types.ts";
 
 const ROW = 1036;
 const SESSION = "worker-agent-org-1036";
@@ -22,14 +24,14 @@ const memory = memoryClaimGit();
  * @param given.order the list that records each call that would write
  * @param given.listing the text `git worktree list` answers with, instead of a count
  */
-function claimIn(fx: ReturnType<typeof repository>, { count, order = [] as string[], listing }: { count?: number; order?: string[]; listing?: () => string }) {
-  const claim = ((_n: number, _s: string, deps: { worktree?: string }) => {
+function claimIn(fx: ReturnType<typeof repository>, { count = 0, order = [], listing }: WorktreeScenario) {
+  const claim = ((_n: number, _s: string, dependencies: ClaimTreeDependencies) => {
     order.push("claim");
-    return { claimed: true, statusMoved: true, seen: deps.worktree };
+    return { claimed: true, statusMoved: true, seen: dependencies.worktree };
   }) as never;
   return claimWithWorktree(ROW, SESSION, {
     branch: BRANCH, worktree: fx.tree, clone: fx.checkout, claim,
-    run: runWithListing(listing ?? (() => listingOf(count ?? 0))),
+    run: runWithListing(listing ?? (() => listingOf(count))),
     exists: () => false, stamp: () => {}, exec: () => "",
   });
 }
@@ -38,10 +40,10 @@ function claimIn(fx: ReturnType<typeof repository>, { count, order = [] as strin
  * The `git` of the scratch checkout, except that `git worktree list` answers `listing()` with a fixture count, not N real trees.
  * @param listing returns the text `git worktree list` answers with
  */
-function runWithListing(listing: () => string) {
-  return (cmd: string, args: string[]): string => {
-    if (cmd === "git" && args.includes("worktree") && args.includes("list")) return listing();
-    return memory.run(process.cwd())(cmd, args);
+function runWithListing(listing: WorktreeListing) {
+  return (command: string, arguments_: string[]): string => {
+    if (command === "git" && arguments_.includes("worktree") && arguments_.includes("list")) return listing();
+    return memory.run(process.cwd())(command, arguments_);
   };
 }
 
@@ -52,10 +54,10 @@ function listingOf(count: number): string {
 
 /** A checkout with a bare origin holding `main`. */
 function repository() {
-  const dir = mkdtempSync(resolve(tmpdir(), "row-claim-cap-"));
-  const checkout = resolve(dir, "checkout");
+  const directory = mkdtempSync(resolve(tmpdir(), "row-claim-cap-"));
+  const checkout = resolve(directory, "checkout");
   memory.clone(checkout, { "package.json": "{\"name\":\"probe\",\"version\":\"0.0.0\"}\n" });
-  return { dir, checkout, tree: resolve(dir, "wt-1036") };
+  return { dir: directory, checkout, tree: resolve(directory, "wt-1036") };
 }
 
 function inScratchRepository(check: (fx: ReturnType<typeof repository>) => void): void {

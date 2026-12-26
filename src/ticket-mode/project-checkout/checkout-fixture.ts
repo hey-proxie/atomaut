@@ -6,23 +6,21 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fixtureGit } from "../../lib/git-fixture.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { defaultGit } from "../worktree-ready/worktree.ts";
-
-/** An origin, a clone of it that is the project's `checkout`, and a function that commits a file to origin's `main` and answers that commit's time in ms. */
-export type CheckoutFixture = Readonly<{ origin: string; checkout: string; pushCommit: (name: string) => number }>;
+import type { CheckoutFixture, CommitPusher } from "./checkout-fixture.types.ts";
 
 /**
  * Make the fixture: origin's `main` holds one commit and `checkout` is detached at it.
  * @returns the folders, and the committing function
  */
 export function checkoutFixture(): CheckoutFixture {
-  const origin = tmpDir("project-checkout-origin-");
+  const origin = temporaryDirectory("project-checkout-origin-");
   fixtureGit(origin, "init", "--quiet", "--bare", "-b", "main");
   const pushCommit = committerTo(origin);
   pushCommit("first");
-  const checkout = join(tmpDir("project-checkout-clone-"), "project");
-  fixtureGit(tmpDir("project-checkout-cwd-"), "clone", "--quiet", origin, checkout);
+  const checkout = join(temporaryDirectory("project-checkout-clone-"), "project");
+  fixtureGit(temporaryDirectory("project-checkout-cwd-"), "clone", "--quiet", origin, checkout);
   fixtureGit(checkout, "checkout", "--quiet", "--detach", "origin/main");
   return { origin, checkout, pushCommit };
 }
@@ -32,8 +30,8 @@ export function checkoutFixture(): CheckoutFixture {
  * @param origin the bare origin
  * @returns the function: it answers the commit's time in ms
  */
-function committerTo(origin: string): (name: string) => number {
-  const work = tmpDir("project-checkout-work-");
+function committerTo(origin: string): CommitPusher {
+  const work = temporaryDirectory("project-checkout-work-");
   fixtureGit(work, "init", "--quiet", "-b", "main");
   fixtureGit(work, "remote", "add", "origin", origin);
   return (name) => {

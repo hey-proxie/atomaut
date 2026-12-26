@@ -2,6 +2,7 @@
  * Reads the claim command's flags and names the line it prints: the words an operator and a worker read back after a claim.
  */
 import { CLAIM_LABEL, STARTED_LABEL } from "../claims/claim-labels.ts";
+import type { ClaimFlagValues, ClaimLineRecord, TakenRow } from "./claim-cli-arguments.types.ts";
 
 /**
  * Every flag this command accepts, exported so a test drives the argv its callers build through this real list, not a copy: a flag missing here is refused before any parse.
@@ -11,10 +12,10 @@ export const ROW_CLAIM_FLAGS = ["--session", "--row=", "--found=", "--blocked=",
 
 /**
  * The tracker key a command names with `--tracker=<key>`; the empty key, the first tracker, when it names none.
- * @param args the command's arguments
+ * @param arguments_ the command's arguments
  */
-export function trackerKeyOf(args: string[]): string {
-  return args.find((a) => a.startsWith("--tracker="))?.slice("--tracker=".length) ?? "";
+export function trackerKeyOf(arguments_: string[]): string {
+  return arguments_.find((a) => a.startsWith("--tracker="))?.slice("--tracker=".length) ?? "";
 }
 
 /**
@@ -22,7 +23,7 @@ export function trackerKeyOf(args: string[]): string {
  * `--adopt` claims that session's existing tree in place, so a respawned released row starts in its work.
  * @param rest the command's arguments after the issue number
  */
-export function claimFlags(rest: string[]): { branch?: string; worktree?: string; blockedBy?: string; adoptFlag?: string; } {
+export function claimFlags(rest: string[]): ClaimFlagValues {
   const branchFlag = rest.find((a) => a.startsWith("--branch="));
   const branch = branchFlag?.slice("--branch=".length);
   const worktreeFlag = rest.find((a) => a.startsWith("--worktree="));
@@ -47,7 +48,7 @@ export function claimFlags(rest: string[]): { branch?: string; worktree?: string
  * @param record.install what installing the new tree's lockfile came to, said after the worktree so the first failing command is not a mystery
  * @param record.key the tracker key, when the row is in a tracker that is not the first
  */
-export function claimLineFor(mode: "dispatch" | "claim", { issueNumber, mySession }: Readonly<{ issueNumber: number; mySession: string }>, { branch, worktree, adopt, replacedTip, install, key = "" }: { branch?: string; worktree?: string; adopt?: string; replacedTip?: string; install?: string; key?: string; }): string {
+export function claimLineFor(mode: "dispatch" | "claim", { issueNumber, mySession }: Readonly<TakenRow>, { branch, worktree, adopt, replacedTip, install, key = "" }: ClaimLineRecord): string {
   const label = mode === "dispatch" ? "DISPATCHED" : "STARTED";
   const startedSuffix = mode === "claim" ? ` / ${STARTED_LABEL}` : "";
   const branchSuffix = mode === "claim" && branch ? ` / branch ${branch}` : "";

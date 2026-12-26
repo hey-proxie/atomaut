@@ -66,10 +66,10 @@ test("the store is linked, and the clone is never written", () => {
   const tree = join(SCRATCH, "link/tree");
   pnpmClone(clone);
   keyedTree(tree);
-  const before = readdirSync(join(clone, "node_modules"), { recursive: true }).sort();
+  const before = readdirSync(join(clone, "node_modules"), { recursive: true }).toSorted((a, b) => (a < b ? -1 : Number(a > b)));
   assert.equal(linkKeyedDependencies({ path: tree, repoRoot: clone }), null);
   assert.ok(lstatSync(join(tree, "node_modules/.pnpm")).isSymbolicLink());
-  assert.deepEqual(readdirSync(join(clone, "node_modules"), { recursive: true }).sort(), before);
+  assert.deepEqual(readdirSync(join(clone, "node_modules"), { recursive: true }).toSorted((a, b) => (a < b ? -1 : Number(a > b))), before);
 });
 
 test("other dot entries of the clone are still not linked", () => {

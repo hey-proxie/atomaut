@@ -3,9 +3,8 @@
  * Nothing here does I/O: every function is pure and reads only what it is given.
  */
 import type { TicketLabel } from "../../src/plugins/contracts/tracker.ts";
-
-/** One state of the workflow this plugin keeps: its name, its type as the board reads types (Linear's), and its place in the order. */
-export type WorkflowState = Readonly<{ name: string; type: string; position: number }>;
+import type { WorkflowState } from "./index.types.ts";
+import type { StateStatus } from "./mapping.types.ts";
 
 /** The workflow, in order. Backlog is the open issue with no state label; the last three are the closed ones, told apart by GitHub's `state_reason`. */
 export const WORKFLOW: readonly WorkflowState[] = Object.freeze([
@@ -62,14 +61,16 @@ export const isStateLabel = (label: string): boolean => STATE_LABEL.test(label);
  * @param status the issue's GitHub state and state reason
  * @param labels the names of the issue's labels
  */
-export function stateOf(status: Readonly<{ state: string; state_reason: string | null }>, labels: readonly string[]): WorkflowState {
+export function stateOf(status: StateStatus, labels: readonly string[]): WorkflowState {
   const reason = status.state_reason;
   if (status.state !== "open") return stateNamed(CLOSED_BY_REASON[reason ?? ""] ?? "Done")!;
   const named = labels.flatMap((label) => {
     const state = stateNamed(STATE_LABEL.exec(label)?.[1] ?? "");
     return state !== undefined && isOpenState(state) ? [state] : [];
   });
-  return named.reduce((latest, state) => (state.position > latest.position ? state : latest), stateNamed(UNLABELED_STATE)!);
+  let latest = stateNamed(UNLABELED_STATE)!;
+  for (const state of named) if (state.position > latest.position) latest = state;
+  return latest;
 }
 
 /**
@@ -123,6 +124,7 @@ export const branchOf = (prefix: string, number: number): string => `${prefix.to
  * The issue number at the end of an issue's API address (`.../issues/12`), as GitHub gives a parent's `parent_issue_url`, or null.
  * @param url the issue's API address, or null when there is none
  */
+// eslint-disable-next-line unicorn/prefer-default-parameters -- callers pass null, which a default parameter does not replace
 export function numberInUrl(url: string | null | undefined): number | null {
   const match = /\/issues\/(\d+)$/.exec(url ?? "");
   return match === null ? null : Number(match[1]);

@@ -2,7 +2,7 @@
 /**
  * The settings row of `tickets.messaging` (HEY-102): the messaging of a ticket-only host, in the order `config-schema.ts` lists the `tickets` block's rows.
  */
-import type { SchemaEntry } from "./config-schema.ts";
+import type { SchemaEntry } from "./config-schema.types.ts";
 
 /** The row of a ticket-only host's messaging, spread into the schema where the `tickets` block's other rows are. */
 export const MESSAGING_ROWS: readonly SchemaEntry[] = [

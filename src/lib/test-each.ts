@@ -12,6 +12,7 @@
  * `register` is the call that makes each test; it defaults to `test`, and a test of this helper passes a recorder to see what would be registered.
  */
 import { test } from "node:test";
+import type { CaseBody, EachOptions, NamedCase } from "./test-each.types.ts";
 
 /**
  * The title of one case's test: the table's title, then the case's own name.
@@ -19,14 +20,12 @@ import { test } from "node:test";
  * @param c the case whose name ends the title
  * @param c.name the case's name
  */
-export const caseTitle = (title: string, c: { name: string }): string => `${title}: ${c.name}`;
+export const caseTitle = (title: string, c: NamedCase): string => `${title}: ${c.name}`;
 
-type Register = (name: string, options: { skip: boolean | string }, run: () => void | Promise<void>) => void;
-
-export function testEach<C extends { name: string }>(title: string, cases: readonly C[], body: (c: C) => void | Promise<void>): void {
+export function testEach<C extends NamedCase>(title: string, cases: readonly C[], body: CaseBody<C>): void {
   testEachWith({ title, cases, body });
 }
 
-export function testEachWith<C extends { name: string }>({ title, cases, body, skip = false, register = test }: { title: string; cases: readonly C[]; body: (c: C) => void | Promise<void>; skip?: boolean | string; register?: Register }): void {
+export function testEachWith<C extends NamedCase>({ title, cases, body, skip = false, register = test }: EachOptions<C>): void {
   for (const c of cases) register(caseTitle(title, c), { skip }, () => body(c));
 }

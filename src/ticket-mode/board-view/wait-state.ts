@@ -4,14 +4,14 @@
  */
 import { cycleSentence, waitCycles } from "./wait-cycles.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
-import { waitEndsIn } from "./waits-on.ts";
+import { doesWaitEndIn } from "./waits-on.ts";
 
 /**
- * Whether a ticket's work is over on the board: the tracker completed it, canceled it or marked it a duplicate ({@link waitEndsIn}), so a wait on it ends at the board's next wake, not at a release.
+ * Whether a ticket's work is over on the board: the tracker completed it, canceled it or marked it a duplicate ({@link doesWaitEndIn}), so a wait on it ends at the board's next wake, not at a release.
  * @param entries the board's entries
  * @param key the ticket's key
  */
-const isOver = (entries: readonly ViewEntry[], key: string): boolean => entries.some(({ ticket, trackerState }) => ticket.key === key && trackerState !== undefined && waitEndsIn(trackerState));
+const isOver = (entries: readonly ViewEntry[], key: string): boolean => entries.some(({ ticket, trackerState }) => ticket.key === key && trackerState !== undefined && doesWaitEndIn(trackerState));
 
 /**
  * What is wrong with the waits among `entries`, one sentence each; empty when nothing is. A queued ticket held by a run that does not wait on it is the ordinary overlap hold, and a run parked on a fleet job or a CI run still holds its files against tickets it does not wait for, by design. PURE.
@@ -27,6 +27,10 @@ export const waitStateProblems = (entries: readonly ViewEntry[]): string[] => [.
 function parkedRuns(entries: readonly ViewEntry[]): string[] {
   return entries.flatMap(({ ticket, phase, batch, working }) => {
     const waits = phase === "running" && batch === undefined && working?.waiting === true ? (working.waits ?? []) : [];
-    return waits.flatMap((wait) => (wait.kind === "ticket" && !isOver(entries, wait.key) ? [`${ticket.key} is running and waits on ticket ${wait.key}: the board should have queued it behind ${wait.key}`] : []));
+    const lines: string[] = [];
+    for (const wait of waits) {
+      if (wait.kind === "ticket" && !isOver(entries, wait.key)) lines.push(`${ticket.key} is running and waits on ticket ${wait.key}: the board should have queued it behind ${wait.key}`);
+    }
+    return lines;
   });
 }

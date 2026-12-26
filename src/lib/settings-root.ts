@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
+import type { DeclaredFolders, HostFileProjects, HostFileReader, SettingsHostRead, SettingsRoot } from "./settings-root.types.ts";
 
 /**
  * The folder, relative to a project's settings root, that holds its settings files (HEY-2). A project's settings may be kept apart from the
@@ -10,28 +11,20 @@ export const SETTINGS_FOLDER = ".agent-org";
 /** The project declaration's path under a settings root (`project-config.ts`'s `PROJECT_DECLARATION_PATH`), for a reader that must not import that module. */
 export const DECLARATION_IN_SETTINGS = `${SETTINGS_FOLDER}/project.json`;
 
-/** A project of a host file: its `id`, when it has one, and the root its settings are read from, which is its `settings` or else its `checkout`. */
-export type SettingsRoot = Readonly<{ id: string | null; root: string }>;
-
 /**
  * Each project of the host file text `hostText` that names a folder for its settings, for a reader that judges the file as it is on disk and not as
  * the loader accepts it. Text that does not parse as a host file names none.
  */
 export function settingsRootsIn(hostText: string): SettingsRoot[] {
   try {
-    const { projects = [] } = JSON.parse(hostText) as { projects?: Array<{ id?: unknown; settings?: unknown; checkout?: unknown }> };
-    return projects.flatMap(({ id, settings, checkout }) => {
-      const root = settings ?? checkout;
-      return typeof root === "string" ? [{ id: typeof id === "string" ? id : null, root }] : [];
-    });
+    const { projects = [] } = JSON.parse(hostText) as HostFileProjects;
+    return projects
+      .map(({ id, settings, checkout }) => ({ id: typeof id === "string" ? id : null, root: settings ?? checkout }))
+      .filter((project): project is SettingsRoot => typeof project.root === "string");
   } catch {
     return [];
   }
 }
-
-type HostRead = { env?: Record<string, string | undefined>; read?: (path: string) => string; };
-/** A project's two folders: `checkout`, the repository, and `settings`, the root of its `.agent-org/` (the same folder unless they are kept apart). */
-export type DeclaredFolders = { checkout: string; settings: string; };
 
 /** The folder of `folders` that `relative`, a path a project names, is in: the settings root for a settings file, the checkout for a file of the repository. */
 export function folderOf(relative: string, folders: Readonly<DeclaredFolders>): string {
@@ -60,25 +53,25 @@ export class TicketOnlyHostRefusal extends Error {
 
 /**
  * Throws a {@link TicketOnlyHostRefusal} for a `gh` call that is aimed at no repository (`aimedAt` is `undefined`: it runs in the working directory, which is the project's own checkout) when the project's repository
- * `projectRepo` is blank, as a ticket-only host's is: the call would read the repository of whatever directory the command was started in.
+ * `projectRepository` is blank, as a ticket-only host's is: the call would read the repository of whatever directory the command was started in.
  * @param aimedAt the repository the call is aimed at, or `undefined` for none
- * @param projectRepo the project's declared repository
- * @param env the environment whose `ATOMAUT_HOST` the refusal names
+ * @param projectRepository the project's declared repository
+ * @param environment the environment whose `ATOMAUT_HOST` the refusal names
  */
-export function projectRepositoryOrRefuse(aimedAt: string | undefined, projectRepo: string, env: Readonly<Record<string, string | undefined>> = process.env): void {
-  if (aimedAt === undefined) projectRootOrRefuse(projectRepo, "a `gh` call about the project's own repository", env);
+export function projectRepositoryOrRefuse(aimedAt: string | undefined, projectRepository: string, environment: Readonly<Record<string, string | undefined>> = process.env): void {
+  if (aimedAt === undefined) projectRootOrRefuse(projectRepository, "a `gh` call about the project's own repository", environment);
 }
 
 /**
  * `root` unchanged when it names a project, and a {@link TicketOnlyHostRefusal} when it is blank (a ticket-only host resolves its project root to `""`). The one refusal every reader that turns a root into a path or a
- * process shares, so a blank root is never read as "the directory I am in". `env` names the host file the refusal cites.
+ * process shares, so a blank root is never read as "the directory I am in". `environment` names the host file the refusal cites.
  * @param root the project root a reader was handed
  * @param what what the reader needs it for, as the refusal says it
- * @param env the environment whose `ATOMAUT_HOST` the refusal names
+ * @param environment the environment whose `ATOMAUT_HOST` the refusal names
  */
-export function projectRootOrRefuse(root: string, what: string, env: Readonly<Record<string, string | undefined>> = process.env): string {
+export function projectRootOrRefuse(root: string, what: string, environment: Readonly<Record<string, string | undefined>> = process.env): string {
   if (root !== "") return root;
-  throw new TicketOnlyHostRefusal(what, env.ATOMAUT_HOST || "$ATOMAUT_HOST");
+  throw new TicketOnlyHostRefusal(what, environment.ATOMAUT_HOST || "$ATOMAUT_HOST");
 }
 
 /**
@@ -88,16 +81,20 @@ export function projectRootOrRefuse(root: string, what: string, env: Readonly<Re
  * `checkout` is `root`, or `root` itself when the host file names none for it, when no host file is set, or when it cannot be read (the reader then
  * fails on the declaration it looks for, naming that path, as it did before). `read` reads the host file. Nothing is guessed: only a host file that
  * declares this checkout's settings moves the answer. This module imports `node:fs` and `node:path` only.
+ * @param root the checkout's directory
+ * @param options the environment whose `ATOMAUT_HOST` names the host file, and the reader of that file
+ * @param options.env the environment, which defaults to the process's
+ * @param options.read the reader of the host file, which defaults to the file system's
  */
-export function settingsRootOf(root: string, { env = process.env, read = (path) => readFileSync(path, "utf8") }: HostRead = {}): string {
-  projectRootOrRefuse(root, "the project's settings (.agent-org/project.json)", env);
-  const hostPath = env.ATOMAUT_HOST;
+export function settingsRootOf(root: string, { env: environment = process.env, read = (path) => readFileSync(path, "utf8") }: SettingsHostRead = {}): string {
+  projectRootOrRefuse(root, "the project's settings (.agent-org/project.json)", environment);
+  const hostPath = environment.ATOMAUT_HOST;
   const declared = hostPath === undefined || hostPath === "" ? [] : declaredFolders(hostPath, read);
   return declared.find((project) => resolve(project.checkout) === resolve(root))?.settings ?? root;
 }
 
 /** The projects of the host file at `hostPath` (read with `read`) that name both a `checkout` and an absolute `settings`; none when it cannot be read. */
-function declaredFolders(hostPath: string, read: (path: string) => string): DeclaredFolders[] {
+function declaredFolders(hostPath: string, read: HostFileReader): DeclaredFolders[] {
   try {
     return foldersIn(JSON.parse(read(hostPath)));
   } catch {

@@ -6,14 +6,15 @@
  * A HEAVY SERVICE HOLDS A TOKEN, AS A RUN DOES. What a service uses now is already out of `MemAvailable`; one that has used {@link HEAVY_SERVICE_BYTES} or more within the last {@link SERVICE_WINDOW_MS} is also held
  * to have the rest of that most on its way back, and one CPU token. So a start does not take the memory a spike has just given back and will take again.
  */
-import type { HostSample, ServiceSample } from "./sample.ts";
+import type { ServiceSample } from "./sample.types.ts";
+import type { WatchSample, BytesAt, ServiceLease } from "./services.types.ts";
 
 export const SERVICE_WINDOW_MS = 10 * 60_000;
 export const HEAVY_SERVICE_BYTES = 1024 ** 3;
 
 /** A watch over the services: given each sample as it is read, it answers the sample with the most each service used within {@link SERVICE_WINDOW_MS}. A service that is gone is forgotten. */
-export function serviceWatch(): (sample: HostSample) => HostSample {
-  let history: ReadonlyMap<string, readonly Readonly<{ at: number; bytes: number }>[]> = new Map();
+export function serviceWatch(): WatchSample {
+  let history: ReadonlyMap<string, readonly Readonly<BytesAt>[]> = new Map();
   return (sample) => {
     history = new Map(sample.services.map(({ service, bytes }) => {
       const recent = (history.get(service) ?? []).filter(({ at }) => sample.at - at < SERVICE_WINDOW_MS);
@@ -24,7 +25,7 @@ export function serviceWatch(): (sample: HostSample) => HostSample {
 }
 
 /** The `services` that are heavy, the one that used the most first. PURE. */
-export const heavyServices = (services: readonly ServiceSample[]): ServiceSample[] => services.filter(({ recentBytes }) => recentBytes >= HEAVY_SERVICE_BYTES).sort((a, b) => b.recentBytes - a.recentBytes);
+export const heavyServices = (services: readonly ServiceSample[]): ServiceSample[] => services.filter(({ recentBytes }) => recentBytes >= HEAVY_SERVICE_BYTES).toSorted((a, b) => b.recentBytes - a.recentBytes);
 
 /** The memory the heavy ones of `services` are held to take back, over what they use now. PURE. */
 export const serviceMemory = (services: readonly ServiceSample[]): number => heavyServices(services).reduce((sum, { bytes, recentBytes }) => sum + recentBytes - bytes, 0);
@@ -33,7 +34,7 @@ export const serviceMemory = (services: readonly ServiceSample[]): number => hea
 export const serviceTokens = (services: readonly ServiceSample[]): number => heavyServices(services).length;
 
 /** The `services` that no lease of `leases` is held by: a leased one's memory and token are its lease's (HEY-249). PURE. */
-export function unleasedServices(leases: readonly Readonly<{ service?: string }>[], services: readonly ServiceSample[]): ServiceSample[] {
+export function unleasedServices(leases: readonly Readonly<ServiceLease>[], services: readonly ServiceSample[]): ServiceSample[] {
   const leased = new Set(leases.map((lease) => lease.service));
   return services.filter((each) => !leased.has(each.service));
 }

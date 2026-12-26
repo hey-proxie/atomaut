@@ -5,8 +5,10 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { answeringProgramsSync, type StandIn } from "../lib/stand-in-programs.test.support.ts";
-import { READBACK_LIMIT_MS, READBACK_WAITS_MS, REVIEW_CLAIM_CONTEXT, REVIEW_LEASE_MINUTES, claimDescriptionOf, claimHead, describedClaimOf, finishedDescriptionOf, othersSeenIn, reasonOf, releasedDescriptionOf, type ClaimEntry } from "./review-claim.ts";
+import { answeringProgramsSync } from "../lib/stand-in-programs.test.support.ts";
+import type { StandIn } from "../lib/stand-in-programs.test.support.types.ts";
+import { READBACK_LIMIT_MS, READBACK_WAITS_MS, REVIEW_CLAIM_CONTEXT, REVIEW_LEASE_MINUTES, claimDescriptionOf, claimHead, describedClaimOf, finishedDescriptionOf, othersSeenIn, reasonOf, releasedDescriptionOf } from "./review-claim.ts";
+import type { ClaimEntry } from "./review-claim.types.ts";
 import { ghWith } from "../lib/tool-version-agreement.ts";
 
 const LEASE = REVIEW_LEASE_MINUTES * 60_000;
@@ -27,27 +29,32 @@ function laggingHead(...listings: (ClaimEntry[] | Error)[]) {
   let reads = 0;
   const read = async () => {
     const listing = listings[reads++] ?? await head.read();
-    if (listing instanceof Error) throw listing;
+    if (Error.isError(listing)) throw listing;
     return listing;
   };
   return { store: head.store, write: head.write, read, reads: () => reads };
 }
 
 /**
- * One head's statuses as GitHub keeps them: `read` lists them, and `write` adds one written at `writtenAt`.
+ * One head's statuses as GitHub keeps them: `read` lists them, and `write` adds one written at `NOW`.
  * @param entries the statuses the head starts with
- * @param writtenAt when the statuses `write` adds are stamped, in ms
  */
-function headOf(entries: ClaimEntry[] = [], writtenAt = NOW) {
+function headOf(entries: ClaimEntry[] = []) {
   const store = [...entries];
   return {
     store,
     read: async () => [...store],
-    write: async (description: string) => { store.push({ id: store.length + 1, description, created: writtenAt }); },
+    write: async (description: string) => { store.push({ id: store.length + 1, description, created: NOW }); },
   };
 }
 
 const claimAs = (instance: string, now: number) => ({ instance, now });
+
+/** The outcome `claimHead` gives for `request`. */
+const outcomeOf = async (request: Parameters<typeof claimHead>[0]) => {
+  const claim = await claimHead(request);
+  return claim.outcome;
+};
 
 /** A `wait` that returns at once, and writes down what it was asked for. */
 function instantWait() {
@@ -80,7 +87,7 @@ test("this instance's own live claim is its own: a restart proceeds, and no seco
 
 test("a claim is live up to the lease and expired at it: one a millisecond short still holds, one at the lease is taken over", async () => {
   const short = headOf([claimOf("laptop", NOW - LEASE + 1)]);
-  assert.equal((await claimHead({ ...claimAs("work", NOW), read: short.read, write: short.write })).outcome, "held", "a millisecond short of the lease holds");
+  assert.equal(await outcomeOf({ ...claimAs("work", NOW), read: short.read, write: short.write }), "held", "a millisecond short of the lease holds");
   const expired = headOf([claimOf("laptop", NOW - LEASE)]);
   assert.deepEqual(await claimHead({ ...claimAs("work", NOW), read: expired.read, write: expired.write }), { outcome: "won", tookOver: "took over the claim of laptop, 60 min old with no verdict" }, "at the lease it is taken over, and says so");
 });
@@ -101,7 +108,7 @@ test("a verdict on the head means the review is posted: nothing starts, and noth
 test("A11-156: a re-review claims the head again after the verdict that stands, and reads only the entries after it", async () => {
   const block = { id: 2, description: finishedDescriptionOf({ verdict: "not-convinced", instance: "work", now: NOW - 30 * 60_000 }), created: NOW - 30 * 60_000 };
   const head = headOf([claimOf("work", NOW - 40 * 60_000, 1), block]);
-  assert.equal((await claimHead({ ...claimAs("work", NOW), read: head.read, write: head.write })).outcome, "finished", "a first review of this head is over: the verdict stands");
+  assert.equal(await outcomeOf({ ...claimAs("work", NOW), read: head.read, write: head.write }), "finished", "a first review of this head is over: the verdict stands");
   assert.deepEqual(await claimHead({ ...claimAs("work", NOW), read: head.read, write: head.write, rereview: true }), { outcome: "won", tookOver: null }, "a re-review claims it again");
   assert.deepEqual(head.store.map((entry) => entry.description).slice(2), [`claimed by work at ${at(NOW)}, lease 60 min`], "with a claim written after the verdict");
 });
@@ -109,7 +116,7 @@ test("A11-156: a re-review claims the head again after the verdict that stands, 
 test("A11-156: the first review's claim, even another instance's and unexpired, is no claim on a re-review; one written after the verdict is", async () => {
   const block = { id: 2, description: finishedDescriptionOf({ verdict: "not-convinced", instance: "work", now: NOW - 30 * 60_000 }), created: NOW - 30 * 60_000 };
   const before = headOf([claimOf("laptop", NOW - 40 * 60_000, 1), block]);
-  assert.equal((await claimHead({ ...claimAs("work", NOW), read: before.read, write: before.write, rereview: true })).outcome, "won", "a claim before the verdict belongs to the review that ended in it");
+  assert.equal(await outcomeOf({ ...claimAs("work", NOW), read: before.read, write: before.write, rereview: true }), "won", "a claim before the verdict belongs to the review that ended in it");
   const after = headOf([claimOf("laptop", NOW - 40 * 60_000, 1), block, claimOf("laptop", NOW - 5 * 60_000, 3)]);
   assert.deepEqual(await claimHead({ ...claimAs("work", NOW), read: after.read, write: after.write, rereview: true }), { outcome: "held", instance: "laptop", since: NOW - 5 * 60_000 }, "another instance's re-review holds the head");
   assert.equal(after.store.length, 3, "and nothing is written");
@@ -119,7 +126,7 @@ test("A11-156: an approval is the end of a head, a re-review's included: there i
   const block = { id: 2, description: finishedDescriptionOf({ verdict: "not-convinced", instance: "work", now: NOW - 30 * 60_000 }), created: NOW - 30 * 60_000 };
   const approved = { id: 4, description: finishedDescriptionOf({ verdict: "convinced", instance: "work", now: NOW - 60_000 }), created: NOW - 60_000 };
   const head = headOf([claimOf("work", NOW - 40 * 60_000, 1), block, claimOf("work", NOW - 20 * 60_000, 3), approved]);
-  assert.equal((await claimHead({ ...claimAs("work", NOW), read: head.read, write: head.write })).outcome, "finished", "a start that is not a re-review sees a head with its verdict");
+  assert.equal(await outcomeOf({ ...claimAs("work", NOW), read: head.read, write: head.write }), "finished", "a start that is not a re-review sees a head with its verdict");
   assert.deepEqual(await claimHead({ ...claimAs("work", NOW), read: head.read, write: head.write, rereview: true }), { outcome: "finished", description: approved.description }, "and so does a re-review");
   assert.equal(head.store.length, 4, "nothing is written");
 });
@@ -134,11 +141,11 @@ test("a verdict that lands after this instance wrote its claim means the review 
 
 test("two instances that both wrote agree on one winner: the earlier claim, and a tie goes to the lower id", async () => {
   const head = headOf();
-  assert.equal((await claimHead({ ...claimAs("work", NOW), read: head.read, write: head.write })).outcome, "won", "the first to look claims it");
+  assert.equal(await outcomeOf({ ...claimAs("work", NOW), read: head.read, write: head.write }), "won", "the first to look claims it");
   assert.deepEqual(await claimHead({ ...claimAs("laptop", NOW + 1000), read: head.read, write: head.write }), { outcome: "held", instance: "work", since: NOW }, "the second sees the first's earlier claim");
   const tied = [claimOf("laptop", NOW, 2), claimOf("work", NOW, 1)];
   assert.deepEqual(await claimHead({ ...claimAs("laptop", NOW), read: async () => tied, write: async () => {} }), { outcome: "held", instance: "work", since: NOW }, "a tie in the second goes to the lower id");
-  assert.equal((await claimHead({ ...claimAs("work", NOW), read: async () => tied, write: async () => {} })).outcome, "won");
+  assert.equal(await outcomeOf({ ...claimAs("work", NOW), read: async () => tied, write: async () => {} }), "won");
 });
 
 test("a claim that cannot be read or written starts nothing, and says why in its first line", async () => {
@@ -166,8 +173,9 @@ test("the descriptions read back as what they say, and a claim fits GitHub's 140
   assert.equal(describedClaimOf("success for review/reviewer-7"), null, "another status is none of the claim's");
 });
 
+const gh: StandIn = ({ file, args, env }) => (file === "gh" ? { stdout: `${env.ATOMAUT_GH_ROLE} ${env.PATH === process.env.PATH} ${args.join(" ")}\n` } : undefined);
+
 test("a gh run with the reviewer's environment sees it laid over this process's own", () => {
-  const gh: StandIn = ({ file, args, env }) => (file === "gh" ? { stdout: `${env.ATOMAUT_GH_ROLE} ${env.PATH === process.env.PATH} ${args.join(" ")}\n` } : undefined);
   assert.equal(answeringProgramsSync(gh, () => ghWith({ ATOMAUT_GH_ROLE: "reviewer" })(["api", "x"])), "reviewer true api x\n");
 });
 
@@ -188,7 +196,7 @@ test("A11-149: two installs that share a host name are two claimants: one's live
   const head = headOf([claimOf("MacBook.1a2b3c4d", NOW - 60_000, 1)]);
   assert.deepEqual(await claimHead({ ...claimAs("MacBook.9f8e7d6c", NOW), read: head.read, write: head.write }), { outcome: "held", instance: "MacBook.1a2b3c4d", since: NOW - 60_000 });
   assert.equal(head.store.length, 1, "nothing is written");
-  assert.equal((await claimHead({ ...claimAs("MacBook.1a2b3c4d", NOW), read: head.read, write: head.write })).outcome, "won", "the same install still sees its own");
+  assert.equal(await outcomeOf({ ...claimAs("MacBook.1a2b3c4d", NOW), read: head.read, write: head.write }), "won", "the same install still sees its own");
 });
 
 test("A11-149: a release is read back as a release, and is none of a claim, a verdict, or another context's", () => {
@@ -199,11 +207,14 @@ test("A11-149: a release is read back as a release, and is none of a claim, a ve
 /** What `execFileSync` throws for a `gh` that exited non-zero: the message names the command, and GitHub's reason is on stderr. */
 const refusedByGithub = (): Error => Object.assign(new Error("Command failed: gh api --method POST repos/a11ign/agent-org/statuses/abc --silent -f state=success"),
   { stderr: "gh: Resource not accessible by integration (HTTP 403)\n{\"message\":\"Resource not accessible by integration\"}\n" });
+const refuse = async () => { throw refusedByGithub(); };
 
 test("A11-172: a failed call's reason is GitHub's, the first line gh printed, and the command's own message only when gh printed none", async () => {
   assert.equal(reasonOf(refusedByGithub()), "gh: Resource not accessible by integration (HTTP 403)");
-  assert.equal(reasonOf(Object.assign(new Error("Command failed: gh api x"), { stderr: Buffer.from("\n gh: HTTP 502 \nmore") })), "gh: HTTP 502", "a Buffer is read, and a blank line is passed over");
-  assert.equal(reasonOf(Object.assign(new Error("Command failed: gh api x\nsecond"), { stderr: "" })), "Command failed: gh api x");
+  const bufferedStderr = Object.assign(new Error("Command failed: gh api x"), { stderr: Buffer.from("\n gh: HTTP 502 \nmore") });
+  assert.equal(reasonOf(bufferedStderr), "gh: HTTP 502", "a Buffer is read, and a blank line is passed over");
+  const blankStderr = Object.assign(new Error("Command failed: gh api x\nsecond"), { stderr: "" });
+  assert.equal(reasonOf(blankStderr), "Command failed: gh api x");
   assert.equal(reasonOf("plain"), "plain");
   const head = headOf();
   const answer = await claimHead({ ...claimAs("work", NOW), read: head.read, otherSeen: () => NOW, write: async () => { throw refusedByGithub(); } });
@@ -212,19 +223,17 @@ test("A11-172: a failed call's reason is GitHub's, the first line gh printed, an
 
 test("A11-172: a refused write after a clean read is `alone` when no other instance has been seen, with GitHub's reason, and nothing was written", async () => {
   const head = headOf();
-  const refuse = async () => { throw refusedByGithub(); };
   assert.deepEqual(await claimHead({ ...claimAs("work", NOW), read: head.read, write: refuse, otherSeen: () => null }),
     { outcome: "alone", reason: "gh: Resource not accessible by integration (HTTP 403)" });
   assert.equal(head.store.length, 0);
 });
 
 test("A11-172: another instance seen just within the lease keeps the refused write a refusal; one seen at the lease no longer counts", async () => {
-  const refuse = async () => { throw refusedByGithub(); };
   const head = headOf();
   const within = await claimHead({ ...claimAs("work", NOW), read: head.read, write: refuse, otherSeen: () => NOW - LEASE + 1 });
   assert.deepEqual([within.outcome, "step" in within ? within.step : null], ["unclaimed", "write"], "a millisecond short of the lease it is still there");
-  assert.equal((await claimHead({ ...claimAs("work", NOW), read: head.read, write: refuse, otherSeen: () => NOW - LEASE })).outcome, "alone", "at the lease it is past");
-  assert.equal((await claimHead({ ...claimAs("work", NOW), read: head.read, write: refuse })).outcome, "unclaimed", "a caller that says nothing of other instances never gets the fallback");
+  assert.equal(await outcomeOf({ ...claimAs("work", NOW), read: head.read, write: refuse, otherSeen: () => NOW - LEASE }), "alone", "at the lease it is past");
+  assert.equal(await outcomeOf({ ...claimAs("work", NOW), read: head.read, write: refuse }), "unclaimed", "a caller that says nothing of other instances never gets the fallback");
 });
 
 test("A11-172: another instance's live claim on this head is `held`, whatever the write would do, so the fallback never takes a head another holds", async () => {
@@ -301,7 +310,7 @@ test("A11-379: the protocol awaits each call before it makes the next: the read,
 test("HEY-82: the door's `needs-decision` ends the claim as a verdict does, and a re-review claims the head again after it", async () => {
   const asked = { id: 2, description: `needs-decision by work at ${at(NOW - 30 * 60_000)}`, created: NOW - 30 * 60_000 };
   const head = headOf([claimOf("work", NOW - 40 * 60_000, 1), asked]);
-  assert.equal((await claimHead({ ...claimAs("work", NOW), read: head.read, write: head.write })).outcome, "finished");
+  assert.equal(await outcomeOf({ ...claimAs("work", NOW), read: head.read, write: head.write }), "finished");
   assert.deepEqual(await claimHead({ ...claimAs("work", NOW), read: head.read, write: head.write, rereview: true }), { outcome: "won", tookOver: null });
 });
 
@@ -333,7 +342,7 @@ test("HEY-337: a claim that never shows is unclaimed after exactly the scheduled
 
 test("HEY-337: a read-back that fails is made again, and the last one's failure is the reason", async () => {
   const head = laggingHead([], new Error("gh: HTTP 502"));
-  assert.equal((await claimHead({ ...claimAs("work", NOW), read: head.read, write: head.write, wait: instantWait().wait })).outcome, "won");
+  assert.equal(await outcomeOf({ ...claimAs("work", NOW), read: head.read, write: head.write, wait: instantWait().wait }), "won");
   const down = new Error("gh: HTTP 503");
   const never = laggingHead([], [], [], [], [], down);
   assert.deepEqual(await claimHead({ ...claimAs("work", NOW), read: never.read, write: never.write, wait: instantWait().wait }), { outcome: "unclaimed", reason: "gh: HTTP 503", step: "readback" });
@@ -351,7 +360,7 @@ test("HEY-337: a verdict a later read-back shows ends the claim as finished", as
 test("HEY-337: with no `wait` given, the next read-back is made after a real wait", async () => {
   const head = laggingHead([], []);
   const started = performance.now();
-  assert.equal((await claimHead({ ...claimAs("work", NOW), read: head.read, write: head.write })).outcome, "won");
+  assert.equal(await outcomeOf({ ...claimAs("work", NOW), read: head.read, write: head.write }), "won");
   assert.ok(performance.now() - started >= 450, "the half second was waited");
 });
 

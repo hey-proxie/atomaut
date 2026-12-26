@@ -87,10 +87,10 @@ test("#790: the issue-labels and Project-items rows' own completeness statement 
     /disagree with GitHub's search index on BOTH reads/);
 });
 
+const narrowedRun = (commandArguments: string[]) => (commandArguments[0] === "for-each-ref" ? "origin/main\n"
+  : "abc\trefs/heads/agent/x\ndef\trefs/heads/main\n");
 test("#790: the branch-prefix row built here refuses on a narrowed population the identical way", () => {
-  const run = (args: string[]) => (args[0] === "for-each-ref" ? "origin/main\n"
-    : "abc\trefs/heads/agent/x\ndef\trefs/heads/main\n");
-  assert.throws(() => fetchRemoteBranchesChecked({ run }),
+  assert.throws(() => fetchRemoteBranchesChecked({ run: narrowedRun }),
     /examined 1 branch\(es\) from the local mirror but the remote reports 2/);
 });
 

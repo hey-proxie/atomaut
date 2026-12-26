@@ -9,10 +9,10 @@ import { ASK_REF, KEY, REPO, harness, openRow, press, stepsDone } from "./answer
 describe("approve and done are answers in their own words (done-when 4's counterpart: they RESOLVE)", () => {
   for (const [name, label] of [["approve", "Approve"], ["done", "Done"]]) {
     test(`${name} writes the three steps with the comment naming it, and takes the keyboard off`, async () => {
-      const rig = harness(openRow({ comments: [{ body: "**Brief for the chairman**\nShall we?", createdAt: "2026-10-02T09:00:00Z", authorAssociation: "OWNER" }] }));
+      const rig = harness({ initial: openRow({ comments: [{ body: "**Brief for the chairman**\nShall we?", createdAt: "2026-10-02T09:00:00Z", authorAssociation: "OWNER" }] }) });
       const result = (await rig.hear(press(1, { data: actionData(name) })));
       assert.deepEqual(rig.github.writes(), ["comment", "remove-label", "set-answer"]);
-      assert.match(rig.github.row().comments[1].body, new RegExp(`: ${name} \\(${label}\\)$`));
+      assert.match(rig.github.row().comments[1].body, new RegExp(String.raw`: ${name} \(${label}\)$`));
       assert.equal(result.reason, "answered");
       assert.equal(result.clearKeyboard, ASK_REF);
     });
@@ -49,7 +49,8 @@ describe("later snoozes for 24 hours and is not an answer (done-when 4)", () => 
     const rig = harness();
     await rig.hear(press(1, { data: actionData("later") }));
     const at = Date.now();
-    assert.ok(snoozedUntil(rig.lines(), KEY, Date.parse(rig.lines().at(-1)?.ts)) !== null, "control: the snooze holds");
+    const lastLine = rig.lines().at(-1);
+    assert.ok(snoozedUntil(rig.lines(), KEY, Date.parse(lastLine?.ts)) !== null, "control: the snooze holds");
     const answered = [...rig.lines(), { direction: "answer", request: KEY, step: "set-answer", messageRef: ASK_REF }];
     assert.equal(snoozedUntil(answered, KEY, at), null);
     const cleared = [...rig.lines(), { key: KEY, kind: "cleared", status: STATUS.sent }];

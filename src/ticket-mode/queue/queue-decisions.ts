@@ -1,7 +1,7 @@
 // @ts-check
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { isParked } from "../board-view/pull-status-and-notes.ts";
-import type { TicketRead } from "../ticket-source/ticket-read.ts";
+import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 import { heldDecisionsOf } from "./held-decisions.ts";
 import { isCapPlanner } from "./queue-cap.ts";
 import { withDecisionsRound } from "./queue-decisions-place.ts";
@@ -9,6 +9,7 @@ import { find, replace, reviewRound, type Entry, type Queue } from "./queue-entr
 import { respondRefusal } from "./queue-respond-refusal.ts";
 import { isQueuedRound } from "./queue-round-pulls.ts";
 import { logEvent, logOf, shortReason } from "./run-log.ts";
+import type { DecisionsAddedAt, HeldAddedDecisions } from "./queue-decisions.types.ts";
 
 /**
  * Whether two lists hold the same lines. PURE.
@@ -16,13 +17,13 @@ import { logEvent, logOf, shortReason } from "./run-log.ts";
  * @param a the lines a mark holds, or undefined for none
  * @param b the lines to compare it with
  */
-const sameLines = (a: readonly string[] | undefined, b: readonly string[]): boolean => a !== undefined && a.length === b.length && a.every((line, at) => line === b[at]);
+const isSameLines = (a: readonly string[] | undefined, b: readonly string[]): boolean => a !== undefined && a.length === b.length && a.every((line, at) => line === b[at]);
 
 /**
  * Whether `entry` is a round already queued to answer feedback or a Respond, and not yet in a Decisions round's place (HEY-135): its brief opens with a change of the Decisions, so it is the round that answers one. A round a person approved drafts for is
  * not one: a draft cannot merge, and its brief is the one that marks it ready. Nor is a planner's round, at the round cap or for a stand-off, whose brief does not show the change. PURE.
  */
-export const awaitsDecisionsPlace = (entry: Entry): boolean => isQueuedRound(entry) && entry.decisions !== true && isAnsweringWorkerRound(entry);
+export const doesAwaitDecisionsPlace = (entry: Entry): boolean => isQueuedRound(entry) && entry.decisions !== true && isAnsweringWorkerRound(entry);
 
 /**
  * Whether `entry` is a planner's round, at the round cap or for a stand-off: its brief does not answer a change of the Decisions and its agent changes no code, so it never counts as briefing the worker (HEY-195). The worker round after it
@@ -40,7 +41,7 @@ const isAnsweringWorkerRound = (entry: Entry): boolean => (entry.feedback !== un
 
 /**
  * The ticket's Decisions gained `added` lines the run was not briefed with. A finished run's ticket goes back on the queue, ahead of the queued runs, as a review round that resumes the same worker and answers them. The round keeps the run's
- * count of the board's own rounds as it is. A round already waiting ({@link awaitsDecisionsPlace}) becomes a Decisions round and moves there. A run the board cannot start a round for (see {@link roundRefusal}) is marked with the lines instead, which the
+ * count of the board's own rounds as it is. A round already waiting ({@link doesAwaitDecisionsPlace}) becomes a Decisions round and moves there. A run the board cannot start a round for (see {@link roundRefusal}) is marked with the lines instead, which the
  * first-merge-flow card reads, and its log says the decision is held, which the dropped-rounds source lists once a pull request merges (HEY-348). PURE.
  *
  * A decision a person adds while a run's pull requests are open is work for them, whether or not anyone presses Respond. The round counts toward no cap, since a person wrote the change and the cap is for review findings; the mark keeps the first-merge-flow card from calling a pull request for a person to merge while it is about to change.
@@ -51,10 +52,10 @@ const isAnsweringWorkerRound = (entry: Entry): boolean => (entry.feedback !== un
  * @param options.added the Decisions lines the run was not briefed with
  * @param options.now the board's clock, in milliseconds
  */
-export function decisionsRound(queue: Queue, key: string, { added, now }: { added: readonly string[]; now: number }): Queue {
+export function decisionsRound(queue: Queue, key: string, { added, now }: DecisionsAddedAt): Queue {
   const entry = find(queue, key);
   if (entry === undefined) return queue;
-  if (awaitsDecisionsPlace(entry)) return { ...queue, entries: withDecisionsRound(queue.entries, { ...entry, decisions: true, decisionsAsked: shortReason(added[0] ?? "") ?? "" }) };
+  if (doesAwaitDecisionsPlace(entry)) return { ...queue, entries: withDecisionsRound(queue.entries, { ...entry, decisions: true, decisionsAsked: shortReason(added[0] ?? "") ?? "" }) };
   if (entry.phase !== "finished") return queue;
   const why = roundRefusal(entry, key);
   if (why !== null) return holdDecision(queue, key, { added, why, now });
@@ -72,7 +73,7 @@ export function decisionsRound(queue: Queue, key: string, { added, now }: { adde
  * @param options.added the Decisions lines the run was not briefed with
  * @param options.now the board's clock, in milliseconds
  */
-export function holdSessionDecision(queue: Queue, key: string, { added, now }: Readonly<{ added: readonly string[]; now: number }>): Queue {
+export function holdSessionDecision(queue: Queue, key: string, { added, now }: Readonly<DecisionsAddedAt>): Queue {
   const reason = sessionHoldReason(find(queue, key));
   return holdDecision(queue, key, { added, why: reason ?? "its run was at work", now, ...(reason === null ? { atWork: true as const } : {}) });
 }
@@ -94,8 +95,8 @@ function sessionHoldReason(entry: Entry | undefined): string | null {
  * @param held.atWork whether the run is at work
  * @param held.now the board's clock, in milliseconds
  */
-function holdDecision(queue: Queue, key: string, { added, why, atWork, now }: Readonly<{ added: readonly string[]; why: string; atWork?: true; now: number }>): Queue {
-  const marked = sameLines(find(queue, key)?.decisionsPending?.added, added) ? queue : replace(queue, key, (e) => ({ ...e, decisionsPending: { at: e.decisionsPending?.at ?? now, added } }));
+function holdDecision(queue: Queue, key: string, { added, why, atWork, now }: HeldAddedDecisions): Queue {
+  const marked = isSameLines(find(queue, key)?.decisionsPending?.added, added) ? queue : replace(queue, key, (entry) => ({ ...entry, decisionsPending: { at: entry.decisionsPending?.at ?? now, added } }));
   const reason = shortReason(added[0] ?? "");
   const { open } = heldDecisionsOf(logOf(marked, key));
   return open !== null && open.reason === reason ? marked : logEvent(marked, key, { at: now, body: { kind: "decision-held", step: "held", reason, why, ...(atWork === undefined ? {} : { atWork }) } });

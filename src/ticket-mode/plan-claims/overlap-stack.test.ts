@@ -11,6 +11,7 @@ import { waitsOn } from "../board-view/pull-status-and-notes.ts";
 import { nextStarts } from "../queue-store/queue.ts";
 import { dropSettledOverlapStacks } from "../queue/queue-overlap-stack.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import type { FinishedOptions } from "./overlap-stack-fixtures.types.ts";
 import { regionClaimsOf } from "./region-claims.ts";
 import { briefText } from "../worker-files/worker-files.ts";
 import type { Ticket } from "../ticket-source/source.ts";
@@ -27,7 +28,7 @@ const pullOf = (number: number): string => fakePullUrl(SLUG, number);
  * @param options.files the files the pull request changes
  * @param options.over the entry's fields that replace the defaults
  */
-const finishedWith = (key: string, number: number, options: { files: readonly string[]; over?: Record<string, unknown> }): Entry =>
+const finishedWith = (key: string, number: number, options: FinishedOptions): Entry =>
   run(key, { phase: "finished", finishedAt: 5, outcome: { kind: "ready-pr", prs: [{ repo: REPO, url: pullOf(number) }] }, pullStates: { [pullOf(number)]: "open" }, pullFiles: { [pullOf(number)]: options.files }, ...options.over });
 
 /**
@@ -48,7 +49,7 @@ function run(key: string, over: Record<string, unknown> = {}): Entry {
  * @param options.files the files the pull request changes
  * @param options.over the entry's fields that replace the defaults
  */
-const queuedWith = (key: string, number: number, options: { files: readonly string[]; over?: Record<string, unknown> }): Entry =>
+const queuedWith = (key: string, number: number, options: FinishedOptions): Entry =>
   run(key, { opened: [{ repo: REPO, url: pullOf(number) }], pullStates: { [pullOf(number)]: "open" }, pullFiles: { [pullOf(number)]: options.files }, ...options.over });
 
 const queueOf = (...entries: Entry[]): Queue => ({ entries, max: 6, paused: false }) as unknown as Queue;
@@ -106,7 +107,8 @@ test("HEY-184: a ticket with no files known waits for a running ticket of its re
   assert.deepEqual(startedKeys(queueOf(pushed, waiting)), [], "a pushed branch is no base: it still waits");
   assert.equal(overlapStackOf(waiting, [pushed, waiting]), null);
   assert.equal(waitNote(waiting, [pushed, waiting]), "Waits on A11-1: same repository, files not known");
-  assert.deepEqual(startedKeys(queueOf(running, run("A11-3", { projectRepo: "lab" }))), ["A11-3"], "another repository claims another repository");
+  const otherRepository = run("A11-3", { projectRepo: "lab" });
+  assert.deepEqual(startedKeys(queueOf(running, otherRepository)), ["A11-3"], "another repository claims another repository");
 });
 
 test("HEY-184: a ticket with no files known that is recorded as stacked on a running ticket's pushed branch keeps its stack and starts", () => {
@@ -135,8 +137,9 @@ test("HEY-184: a ticket's Region names what it claims when it has no plan and no
   assert.equal(overlapWait(overlapping, [below, overlapping])?.path, "src/ticket-mode/queue-store/queue.ts");
   assert.equal(overlapStackOf(overlapping, [below, overlapping]), null, "and it is not stacked on it");
   assert.deepEqual(startedKeys(queueOf(below, overlapping)), [], "it does not start while the run below's pull request is open");
-  assert.deepEqual(startedKeys(queueOf(below, run("A11-3", { regionPaths: [":src/elsewhere.ts"] }))), ["A11-3"], "a Region that meets no file starts without a hold");
-  assert.equal(nextStarts(queueOf(below, run("A11-3", { regionPaths: [":src/elsewhere.ts"] })), { load: 0, cores: 14 })[0].overlapStack, undefined);
+  const elsewhere = run("A11-3", { regionPaths: [":src/elsewhere.ts"] });
+  assert.deepEqual(startedKeys(queueOf(below, elsewhere)), ["A11-3"], "a Region that meets no file starts without a hold");
+  assert.equal(nextStarts(queueOf(below, elsewhere), { load: 0, cores: 14 })[0].overlapStack, undefined);
 });
 
 test("HEY-184: a ticket that overlaps two open pull requests waits for them instead of stacking on the most recently updated one", () => {

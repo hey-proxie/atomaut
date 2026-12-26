@@ -8,9 +8,10 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { decide, decisionLogPathFrom, decisionsIn, decisionSwitchesPath, MAX_STATE_BYTES, OUTCOME_ASKED, recordOutcome, type DecisionDeps, type Question } from "./decision-provider.ts";
+import type { AnsweredDecision, DecisionDependencies, FetchCall, LoggedOutcome, ProviderReply, Question, RigOptions } from "./decision-provider.types.ts";
+import { decide, decisionLogPathFrom, decisionsIn, decisionSwitchesPath, MAX_STATE_BYTES, OUTCOME_ASKED, recordOutcome } from "./decision-provider.ts";
 import { parseHostConfig } from "../host/host-config.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { freshState, triageOrder } from "../routes/triage-provider.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 
@@ -40,11 +41,10 @@ const reply = (tier: [string, number], size: [number, number]) => ({
   answers: { tier: { type: "choice", choice: tier[0], probabilities: {}, confidence: tier[1] }, size: { type: "score", score: positionOf(size[0]), confidence: size[1] } },
 });
 
-type Reply = { status?: number; body?: unknown; throws?: boolean; hangs?: boolean };
 
 const ON = JSON.stringify({ "model-routing": true });
 const FALLBACKS = { tier: "sonnet", size: 3 };
-const values = (d: { answers: Record<string, { value: unknown }> }) => Object.fromEntries(Object.entries(d.answers).map(([k, a]) => [k, a.value]));
+const values = (d: AnsweredDecision) => Object.fromEntries(Object.entries(d.answers).map(([k, a]) => [k, a.value]));
 
 test("provider absent: via none and the fallbacks, fetch zero times, no key read, no log, no diagnostic", async () => {
   const rigged = rig({ switches: ON });
@@ -88,7 +88,10 @@ test("the use switched off: no file, a false, or another use's true all fall bac
 
 async function assertMalformedSwitchesNamedOnce(text: string) {
   const rigged = rig({ triage: JEV, switches: text });
-  for (let i = 0; i < 5; i += 1) assert.deepEqual([(await decide("model-routing", { state: STATE, questions: QUESTIONS, deps: rigged.deps })).via, rigged.net.calls.length], ["none", 0]);
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const decision = await decide("model-routing", { state: STATE, questions: QUESTIONS, deps: rigged.deps });
+    assert.deepEqual([decision.via, rigged.net.calls.length], ["none", 0]);
+  }
   assert.equal(rigged.lines.length, 1, "one line per process, not one per decision");
   assert.ok(rigged.lines[0].includes(rigged.deps.switchesPath!), "names the file");
   assert.ok(!rigged.lines[0].includes(SECRET_FILE_TEXT), "does not echo it");
@@ -124,14 +127,16 @@ test("a confidence under the floor replaces THAT answer with its fallback and sa
   assert.match(decision.answers.tier.reason!, /haiku at 0\.89, under the floor 0\.9/);
 });
 
+/** The level a provider's score of `score` is read as, or `fallback` when it is malformed. */
+async function askedScore(score: unknown) {
+  const body = { answers: { tier: { type: "choice", choice: "haiku", probabilities: {}, confidence: 0.99 }, size: { type: "score", score, confidence: 0.99 } } };
+  const decision = await decide("model-routing", { state: STATE, questions: QUESTIONS, deps: rig({ triage: JEV, switches: ON, reply: { body } }).deps });
+  return decision.answers.size.fellBack ? "fallback" : decision.answers.size.value;
+}
+
 test("a score is read from the provider's zero-based fractional position: ROUNDED to the nearest level and moved to 1..5; a position outside the five levels is malformed", async () => {
-  const asked = async (score: unknown) => {
-    const body = { answers: { tier: { type: "choice", choice: "haiku", probabilities: {}, confidence: 0.99 }, size: { type: "score", score, confidence: 0.99 } } };
-    const decision = await decide("model-routing", { state: STATE, questions: QUESTIONS, deps: rig({ triage: JEV, switches: ON, reply: { body } }).deps });
-    return decision.answers.size.fellBack ? "fallback" : decision.answers.size.value;
-  };
   const cases: [unknown, unknown][] = [[0, 1], [0.04, 1], [0.49, 1], [0.5, 2], [1.6, 3], [2, 3], [3.4, 4], [4, 5], [4.4, 5], [4.6, "fallback"], [5, "fallback"], [-0.4, 1], [-0.6, "fallback"], ["2", "fallback"], [null, "fallback"]];
-  for (const [position, level] of cases) assert.equal(await asked(position), level, `position ${String(position)}`);
+  for (const [position, level] of cases) assert.equal(await askedScore(position), level, `position ${String(position)}`);
 });
 
 test("a question's own floor beats the host's: 0.8 passes a 0.9 host floor when the question says 0.7, and fails when it says 0.85", async () => {
@@ -159,18 +164,23 @@ test("a calibrated floor above the host's sends an answer between them to the fa
   const below = rig({ triage: JEV, switches: ON, floors: JSON.stringify({ "model-routing.tier": 0.5 }), reply: { body: reply(["haiku", 0.89], [2, 0.95]) } });
   assert.deepEqual(values(await decide("model-routing", { state: STATE, questions: QUESTIONS, deps: below.deps })), { tier: "haiku", size: 2 }, "0.89 is under the host's 0.9 but over the calibrated 0.5");
   const otherUse = rig({ triage: JEV, switches: ON, floors: JSON.stringify({ "review-depth.tier": 0.99 }), reply: { body: reply(["haiku", 0.92], [2, 0.95]) } });
-  assert.equal((await decide("model-routing", { state: STATE, questions: QUESTIONS, deps: otherUse.deps })).answers.tier.fellBack, false, "a floor keyed to review-depth is not model-routing's");
+  const otherDecision = await decide("model-routing", { state: STATE, questions: QUESTIONS, deps: otherUse.deps });
+  assert.equal(otherDecision.answers.tier.fellBack, false, "a floor keyed to review-depth is not model-routing's");
 });
 
 test("a question's own minConfidence beats its calibrated floor: 0.8 passes a calibrated 0.95 when the question says 0.7", async () => {
   const rigged = rig({ triage: JEV, switches: ON, floors: FLOORS, reply: { body: reply(["haiku", 0.8], [2, 0.95]) } });
   const own = { ...QUESTIONS, tier: { ...QUESTIONS.tier, minConfidence: 0.7 } as Question };
-  assert.equal((await decide("model-routing", { state: STATE, questions: own, deps: rigged.deps })).answers.tier.fellBack, false);
+  const ownDecision = await decide("model-routing", { state: STATE, questions: own, deps: rigged.deps });
+  assert.equal(ownDecision.answers.tier.fellBack, false);
 });
 
 async function assertMalformedFloorsIgnored(text: string) {
   const rigged = rig({ triage: JEV, switches: ON, floors: text, reply: { body: reply(["haiku", 0.92], [2, 0.95]) } });
-  for (let i = 0; i < 5; i += 1) assert.equal((await decide("model-routing", { state: STATE, questions: QUESTIONS, deps: rigged.deps })).answers.tier.fellBack, false, `${text}: the host's floor stands`);
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const decision = await decide("model-routing", { state: STATE, questions: QUESTIONS, deps: rigged.deps });
+    assert.equal(decision.answers.tier.fellBack, false, `${text}: the host's floor stands`);
+  }
   assert.equal(rigged.lines.length, 1, `${text}: one line per process, not one per decision`);
   assert.ok(rigged.lines[0].includes(rigged.floorsPath), "names the floors file");
   assert.ok(!rigged.lines[0].includes(SECRET_FILE_TEXT), "does not echo it");
@@ -200,14 +210,17 @@ test("the floors are not read from decisions.json: a number there is a non-boole
   const decision = await decide("model-routing", { state: STATE, questions: QUESTIONS, deps: rigged.deps });
   assert.deepEqual([decision.via, decision.reason, rigged.net.calls.length], ["none", "the use is switched off: the switches file could not be used", 0]);
   const floorsOnly = rig({ triage: JEV, switches: ON, reply: { body: reply(["haiku", 0.92], [2, 0.95]) } });
-  assert.equal((await decide("model-routing", { state: STATE, questions: QUESTIONS, deps: floorsOnly.deps })).answers.tier.fellBack, false, "with no floors file the tier is the host's 0.9 and 0.92 passes");
+  const floorsOnlyDecision = await decide("model-routing", { state: STATE, questions: QUESTIONS, deps: floorsOnly.deps });
+  assert.equal(floorsOnlyDecision.answers.tier.fellBack, false, "with no floors file the tier is the host's 0.9 and 0.92 passes");
 });
 
 async function assertDisallowedAnswerFallsBack(body: unknown) {
   const rigged = rig({ triage: JEV, switches: ON, reply: { body } });
   const decision = await decide("model-routing", { state: STATE, questions: QUESTIONS, deps: rigged.deps });
   assert.ok(Object.values(decision.answers).some((a) => a.fellBack), JSON.stringify(body));
-  Object.values(decision.answers).forEach((a) => { if (a.fellBack) assert.ok([...Object.values(FALLBACKS)].includes(a.value as never)); });
+  for (const a of Object.values(decision.answers)) {
+    if (a.fellBack) assert.ok(Object.values(FALLBACKS).includes(a.value as never));
+  }
 }
 
 test("an answer the question does not allow falls back to its fallback: a choice outside the criteria, a score of 6, a confidence of 2, a missing answer", async () => {
@@ -217,7 +230,7 @@ test("an answer the question does not allow falls back to its fallback: a choice
   assert.deepEqual([decision.via, decision.reason, values(decision)], ["none", "the API's answer was not a choice with a confidence", FALLBACKS]);
 });
 
-async function assertFailingApiFallsBack(failing: Reply) {
+async function assertFailingApiFallsBack(failing: ProviderReply) {
   const rigged = rig({ triage: JEV, switches: ON, reply: failing });
   const decision = await decide("model-routing", { state: STATE, questions: QUESTIONS, deps: rigged.deps });
   assert.deepEqual([decision.via, values(decision), rigged.net.calls.length], ["none", FALLBACKS, 1], JSON.stringify(failing));
@@ -226,46 +239,46 @@ async function assertFailingApiFallsBack(failing: Reply) {
 
 /**
  * A project directory, a host, a fake network and everything one run can leak through. `switches` is the text of `.agent-org/decisions.json`, absent when `undefined`; `floors` is the text of `.agent-org/confidence-floors.json`, the same.
- * @param opts the run's settings, each optional
- * @param opts.triage the host's triage declaration
- * @param opts.switches the text of the switches file
- * @param opts.floors the text of the calibrated floors file
- * @param opts.reply the reply the fake API gives
- * @param opts.readKey the function that reads the key from a path
+ * @param options the run's settings, each optional
+ * @param options.triage the host's triage declaration
+ * @param options.switches the text of the switches file
+ * @param options.floors the text of the calibrated floors file
+ * @param options.reply the reply the fake API gives
+ * @param options.readKey the function that reads the key from a path
  */
-function rig(opts: { triage?: unknown; switches?: string; floors?: string; reply?: Reply; readKey?: (path: string) => string } = {}) {
-  const dir = tmpDir("decision-provider-");
-  const floorsPath = join(dir, ".agent-org", "confidence-floors.json");
-  if (opts.switches !== undefined) {
-    mkdirSync(join(dir, ".agent-org"));
-    writeFileSync(decisionSwitchesPath(dir), opts.switches);
+function rig(options: RigOptions = {}) {
+  const directory = temporaryDirectory("decision-provider-");
+  const floorsPath = join(directory, ".agent-org", "confidence-floors.json");
+  if (options.switches !== undefined) {
+    mkdirSync(join(directory, ".agent-org"));
+    writeFileSync(decisionSwitchesPath(directory), options.switches);
   }
-  if (opts.floors !== undefined) {
-    mkdirSync(join(dir, ".agent-org"), { recursive: true });
-    writeFileSync(floorsPath, opts.floors);
+  if (options.floors !== undefined) {
+    mkdirSync(join(directory, ".agent-org"), { recursive: true });
+    writeFileSync(floorsPath, options.floors);
   }
-  const net = fakeFetch(opts.reply ?? { body: reply(["haiku", 0.95], [2, 0.95]) });
+  const net = fakeFetch(options.reply ?? { body: reply(["haiku", 0.95], [2, 0.95]) });
   const lines: string[] = [];
   const reads: string[] = [];
-  const logPath = decisionLogPathFrom(join(dir, "state", "wake-ledger"));
-  const deps: DecisionDeps = {
-    host: withTriage(opts.triage), fetch: net.fn, state: freshState(), timeoutMs: 50, diagnostic: (line) => lines.push(line),
-    readKey: opts.readKey ?? ((path) => { reads.push(path); return FAKE_KEY; }),
-    switchesPath: decisionSwitchesPath(dir), logPath, id: "row-4628", now: () => 1_000,
+  const logPath = decisionLogPathFrom(join(directory, "state", "wake-ledger"));
+  const dependencies: DecisionDependencies = {
+    host: withTriage(options.triage), fetch: net.fn, state: freshState(), timeoutMs: 50, diagnostic: (line) => { lines.push(line); },
+    readKey: options.readKey ?? ((path) => { reads.push(path); return FAKE_KEY; }),
+    switchesPath: decisionSwitchesPath(directory), logPath, id: "row-4628", now: () => 1_000,
   };
   const log = () => (existsSync(logPath) ? readFileSync(logPath, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)) : []);
-  return { deps, net, lines, reads, log, logPath, floorsPath };
+  return { deps: dependencies, net, lines, reads, log, logPath, floorsPath };
 }
 
-function fakeFetch(canned: Reply) {
-  const calls: { url: string; init: any }[] = [];
-  const fn = (async (url: string, init: any) => {
+function fakeFetch(canned: ProviderReply) {
+  const calls: FetchCall[] = [];
+  const function_ = (async (url: string, init: any) => {
     calls.push({ url, init });
     if (canned.throws) throw new Error("connection refused");
     if (canned.hangs) return new Promise(() => {});
     return { ok: (canned.status ?? 200) < 400, status: canned.status ?? 200, json: async () => canned.body };
   }) as unknown as typeof fetch;
-  return { fn, calls };
+  return { fn: function_, calls };
 }
 
 test("a failing API takes the fallbacks and never throws: HTTP 500, a thrown fetch, a timeout", async () => {
@@ -275,9 +288,12 @@ test("a failing API takes the fallbacks and never throws: HTTP 500, a thrown fet
 test("a state over the cap is not sent; a use this tool does not know is not asked; no question is no request", async () => {
   const rigged = rig({ triage: JEV, switches: ON });
   const big = { body: "x".repeat(MAX_STATE_BYTES) };
-  assert.equal((await decide("model-routing", { state: big, questions: QUESTIONS, deps: rigged.deps })).reason, "the state is too large to send");
-  assert.equal((await decide("nonsense" as never, { state: STATE, questions: QUESTIONS, deps: rigged.deps })).reason, "the use is not one this tool knows");
-  assert.equal((await decide("model-routing", { state: STATE, questions: {}, deps: rigged.deps })).reason, "no question was asked");
+  const bigDecision = await decide("model-routing", { state: big, questions: QUESTIONS, deps: rigged.deps });
+  assert.equal(bigDecision.reason, "the state is too large to send");
+  const nonsenseDecision = await decide("nonsense" as never, { state: STATE, questions: QUESTIONS, deps: rigged.deps });
+  assert.equal(nonsenseDecision.reason, "the use is not one this tool knows");
+  const unaskedDecision = await decide("model-routing", { state: STATE, questions: {}, deps: rigged.deps });
+  assert.equal(unaskedDecision.reason, "no question was asked");
   assert.equal(rigged.net.calls.length, 0);
 });
 
@@ -319,7 +335,7 @@ test("recordOutcome appends the eventual outcome under the same id; without a lo
   recordOutcome("model-routing", "row-4628", { outcome: "merged", deps: {} });
   assert.equal(rigged.log().length, 3);
   const lost: string[] = [];
-  recordOutcome("model-routing", "x", { outcome: "merged", deps: { logPath: join(rigged.logPath, "inside-a-file"), diagnostic: (line) => lost.push(line) } });
+  recordOutcome("model-routing", "x", { outcome: "merged", deps: { logPath: join(rigged.logPath, "inside-a-file"), diagnostic: (line) => { lost.push(line); } } });
   assert.equal(lost.length, 1);
 });
 
@@ -350,7 +366,7 @@ test("the control: the writer as it was leaves two lines per routing and one of 
 
 test("decisionsIn over a mixed log: old requests, new requests, outcome-only routings, a repeated id and an open request each count once; lines it cannot read are skipped", () => {
   const request = (id: string, at: number, outcome?: string) => ({ use: "model-routing", id, fields: ["row"], questions: ["tier"], answers: { tier: { value: "sonnet", fellBack: true } }, via: "jev", fellBack: false, ...(outcome === undefined ? {} : { outcome }), at });
-  const done = ({ id, outcome, at, reason }: { id: string; outcome: string; at: number; reason?: string }) => ({ use: "model-routing", id, outcome, ...(reason === undefined ? {} : { reason }), at });
+  const done = ({ id, outcome, at, reason }: LoggedOutcome) => ({ use: "model-routing", id, outcome, ...(reason === undefined ? {} : { reason }), at });
   const log = [
     request("row-1", 10),
     done({ id: "row-1", outcome: "route haiku/high via jev", at: 11 }),
@@ -390,8 +406,9 @@ test("a log that cannot be written does not take the decision with it", async ()
   assert.equal(rigged.lines.filter((line) => /could not be written/.test(line)).length, 1);
 });
 
+const answer = (choice: string) => ({ type: "choice", choice, probabilities: {}, confidence: 0.95 });
+
 test("triageOrder is a caller: a host's own `triage` declaration is its switch (no decisions.json needed), and it asks five atomic questions over the order's facts and writes no log (#4631)", async () => {
-  const answer = (choice: string) => ({ type: "choice", choice, probabilities: {}, confidence: 0.95 });
   const names = ["asks-this-seat", "repeat", "names-red-main", "names-chairman-direction", "informational-only"];
   const body = { answers: Object.fromEntries(names.map((n) => [n, answer(n === "informational-only" ? "yes" : "no")])) };
   const rigged = rig({ triage: JEV, reply: { body } });

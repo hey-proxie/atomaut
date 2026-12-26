@@ -1,5 +1,6 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the source is read off disk, and the one server is a stand-in on 127.0.0.1; no instance starts
+import type { ListeningPort } from "./loop-load-routes.types.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -24,7 +25,7 @@ function getRoutesInSource(): Set<string> {
 test("the load script reads every GET route the instance answers, and no route it does not", () => {
   const inSource = getRoutesInSource();
   assert.ok(inSource.has("/api/config") && inSource.has("/api/people"), `the source scan finds the routes: ${[...inSource].join(", ")}`);
-  const read = new Set(ROUTES.map((route) => route.split("?")[0]));
+  const read = new Set(ROUTES.map((route) => route.split("?", 1)[0]));
   assert.deepEqual([...inSource].filter((route) => !read.has(route)), [], "a route the script does not time");
   assert.deepEqual([...read].filter((route) => !inSource.has(route)), [], "a route the instance does not answer");
   assert.ok(ROUTES.some((route) => route.startsWith("/api/tickets?assignee=")), "the Assignee scope's page of /api/tickets, its own branch of the route");
@@ -37,7 +38,7 @@ test("a throwaway instance's second port is never its first, though a port just 
 
 async function listenOnLoopback(server: Server): Promise<number> {
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-  const { port } = server.address() as { port: number };
+  const { port } = server.address() as ListeningPort;
   return port;
 }
 

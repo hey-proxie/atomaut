@@ -10,8 +10,9 @@ import { renameSync, rmSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { attempt } from "../../lib/attempt.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
-import type { SavedQueue } from "./queue.ts";
+import type { SavedQueue } from "./queue.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import type { EntryFilter, KeyValueRow, Rows, SavedQueueCheck, SavedQueueWriter, Table, TransactionWork, VersionRow } from "./database.types.ts";
 
 /** The version of the tables below, kept in the file: a database of a later one is refused, not misread. */
 const SCHEMA_VERSION = 1;
@@ -28,9 +29,6 @@ const SCHEMA = `
   PRAGMA user_version = ${SCHEMA_VERSION};
 `;
 
-/** The tables, each of a key and its JSON. `board` holds the queue's other fields by name, and the tickets' order. */
-type Table = "live_tickets" | "finished_tickets" | "run_log" | "ci_spend" | "board";
-
 /** The row of `board` that holds the ticket keys in the queue's order. */
 const ORDER = "ticketOrder";
 
@@ -40,27 +38,24 @@ const EXPORTED = "exported";
 /** The fields of the queue that have tables of their own. */
 const OWN_TABLES: ReadonlySet<string> = new Set<keyof Queue>(["entries", "runLog", "ciSpend"]);
 
-/** Rows by key, each with the value its JSON is made of. */
-type Rows = ReadonlyMap<string, unknown>;
-
 /** An open database of the board's state. */
 export class QueueDatabase {
   readonly #db: DatabaseSync;
 
-  private constructor(db: DatabaseSync) {
-    this.#db = db;
+  private constructor(database: DatabaseSync) {
+    this.#db = database;
   }
 
   /**
    * A new database at `path` that holds `queue`, once `check` has passed on the queue read back. It is made under another name, closed, which forces it to the disk whole, and renamed: a database at `path` is never half made, even after a loss
    * of power. THROWS, with nothing at `path`, when it cannot be made.
    */
-  static make(path: string, queue: Queue, check: (saved: SavedQueue) => void): QueueDatabase {
+  static make(path: string, queue: Queue, check: SavedQueueCheck): QueueDatabase {
     const next = `${path}.next`;
     for (const suffix of ["", "-wal", "-shm"]) rmSync(`${next}${suffix}`, { force: true });
-    const db = new DatabaseSync(next);
-    const made = attempt(() => new QueueDatabase(db).#fill(queue, check));
-    db.close();
+    const database = new DatabaseSync(next);
+    const made = attempt(() => new QueueDatabase(database).#fill(queue, check));
+    database.close();
     if (!made.ok) throw made.error;
     renameSync(next, path);
     return this.open(path);
@@ -92,7 +87,7 @@ export class QueueDatabase {
    * Hand the queue to `write`, which writes it whole for an older release, and mark this database as {@link wasExported}, with no save between the two: the mark says that what was written is as new as the database. THROWS, unmarked, when
    * `write` does.
    */
-  exportTo(write: (saved: SavedQueue) => void): void {
+  exportTo(write: SavedQueueWriter): void {
     inTransaction(this.#db, () => {
       write(this.#queue());
       this.#put("board", EXPORTED, true);
@@ -104,7 +99,7 @@ export class QueueDatabase {
     return this.#db.prepare("SELECT 1 FROM board WHERE key = ?").get(EXPORTED) !== undefined;
   }
 
-  #fill(queue: Queue, check: (saved: SavedQueue) => void): void {
+  #fill(queue: Queue, check: SavedQueueCheck): void {
     this.#db.exec("PRAGMA journal_mode = WAL");
     inTransaction(this.#db, () => {
       this.#db.exec(SCHEMA);
@@ -113,12 +108,19 @@ export class QueueDatabase {
     });
   }
 
+  /** Closes the database when a `using` declaration that holds it ends. */
+  [Symbol.dispose](): void {
+    this.close();
+  }
+
   close(): void {
     this.#db.close();
   }
 
   #queue(): SavedQueue {
-    const { [ORDER]: order, ...fields } = withoutKeys(this.#rowsOf("board"), EXPORTED);
+    const board = withoutKeys(this.#rowsOf("board"), EXPORTED);
+    const order = board[ORDER];
+    const fields = withoutKeys(board, ORDER);
     const tickets = { ...this.#rowsOf("finished_tickets"), ...this.#rowsOf("live_tickets") };
     const entries = ((order ?? []) as string[]).map((key) => tickets[key] as Entry);
     return { ...fields, entries, runLog: this.#rowsOf("run_log"), ciSpend: this.#rowsOf("ci_spend") } as SavedQueue;
@@ -127,7 +129,7 @@ export class QueueDatabase {
   /** The rows of `table` by key, in the order they were first written where the table keeps one. */
   #rowsOf(table: Table): Record<string, unknown> {
     const order = table === "run_log" || table === "ci_spend" ? " ORDER BY place" : "";
-    const rows = this.#db.prepare(`SELECT key, value FROM ${table}${order}`).all() as { key: string; value: string }[];
+    const rows = this.#db.prepare(`SELECT key, value FROM ${table}${order}`).all() as KeyValueRow[];
     return Object.fromEntries(rows.map(({ key, value }) => [key, JSON.parse(value) as unknown]));
   }
 
@@ -163,44 +165,44 @@ export class QueueDatabase {
  * @param path the database's file
  */
 export function openBoardDatabase(path: string): DatabaseSync {
-  const db = new DatabaseSync(path, { timeout: BUSY_MS });
-  db.exec("PRAGMA synchronous = NORMAL");
-  return ofThisVersion(db, path);
+  const database = new DatabaseSync(path, { timeout: BUSY_MS });
+  database.exec("PRAGMA synchronous = NORMAL");
+  return ofThisVersion(database, path);
 }
 
-/** `db`, opened from `path`, when its tables are of this release's version. THROWS, with `db` closed, when not. */
-function ofThisVersion(db: DatabaseSync, path: string): DatabaseSync {
-  const version = versionOf(db);
-  if (version === SCHEMA_VERSION) return db;
-  db.close();
+/** `database`, opened from `path`, when its tables are of this release's version. THROWS, with `database` closed, when not. */
+function ofThisVersion(database: DatabaseSync, path: string): DatabaseSync {
+  const version = versionOf(database);
+  if (version === SCHEMA_VERSION) return database;
+  database.close();
   throw new Error(`${path} is a board database of version ${version}, and this release reads version ${SCHEMA_VERSION}`);
 }
 
 /**
- * Do `work` on `db` between `begin` and a commit. THROWS what failed, with nothing changed: that is said and not a failing rollback, since a full disk can have rolled the transaction back already.
- * @param db an open database
+ * Do `work` on `database` between `begin` and a commit. THROWS what failed, with nothing changed: that is said and not a failing rollback, since a full disk can have rolled the transaction back already.
+ * @param database an open database
  * @param work what to do in the transaction
  * @param begin how it begins: `BEGIN` for one that only reads
  */
-export function inTransaction(db: DatabaseSync, work: () => void, begin: "BEGIN" | "BEGIN IMMEDIATE" = "BEGIN IMMEDIATE"): void {
+export function inTransaction(database: DatabaseSync, work: TransactionWork, begin: "BEGIN" | "BEGIN IMMEDIATE" = "BEGIN IMMEDIATE"): void {
   const done = attempt(() => {
-    db.exec(begin);
+    database.exec(begin);
     work();
-    db.exec("COMMIT");
+    database.exec("COMMIT");
   });
   if (done.ok) return;
-  attempt(() => db.exec("ROLLBACK"));
+  attempt(() => database.exec("ROLLBACK"));
   throw done.error;
 }
 
-/** The version of the tables `db` holds, 0 for a database with none yet. */
-const versionOf = (db: DatabaseSync): number => (db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version;
+/** The version of the tables `database` holds, 0 for a database with none yet. */
+const versionOf = (database: DatabaseSync): number => (database.prepare("PRAGMA user_version").get() as VersionRow).user_version;
 
 const isFinishedRow = ({ phase }: Entry): boolean => phase === "finished";
 const isLiveRow = (entry: Entry): boolean => !isFinishedRow(entry);
 
-/** The `entries` that `belong` in a table, by ticket. PURE. */
-const entryRows = (entries: readonly Entry[], belong: (entry: Entry) => boolean): Rows => new Map(entries.filter(belong).map((entry) => [entry.ticket.key, entry]));
+/** The `entries` that `isInTable` keeps, by ticket. PURE. */
+const entryRows = (entries: readonly Entry[], isInTable: EntryFilter): Rows => new Map(entries.filter(isInTable).map((entry) => [entry.ticket.key, entry]));
 
 /** `entries` with one run for each ticket, the newest, which is the one a card shows: the very list when no ticket is in it twice. No route queues a ticket twice, and one that did must not stop every later save. PURE. */
 export function newestOfEach(entries: readonly Entry[]): readonly Entry[] {
@@ -210,7 +212,7 @@ export function newestOfEach(entries: readonly Entry[]): readonly Entry[] {
 
 const orderOf = (entries: readonly Entry[]): string[] => entries.map(({ ticket }) => ticket.key);
 
-const rowsBy = (records: Readonly<Record<string, unknown>> | undefined): Rows => new Map(Object.entries(records ?? {}));
+const rowsBy = (records: Readonly<Record<string, unknown>> = {}): Rows => new Map(Object.entries(records));
 
 /** The fields of `queue` that have no table of their own, by name; one that is `undefined` is absent. PURE. */
-const fieldRows = (queue: Queue | null): Rows => new Map(Object.entries(queue ?? {}).filter(([name, value]) => !OWN_TABLES.has(name) && value !== undefined));
+const fieldRows = (queue: Queue | null): Rows => new Map(Object.entries(queue === null ? {} : queue).filter(([name, value]) => !OWN_TABLES.has(name) && value !== undefined));

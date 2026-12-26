@@ -7,9 +7,10 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { sandboxGitEnv } from "../lib/git-env.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
-import { readVerifyStamp, type VerifyReading } from "../specs/verify-stamp.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { readVerifyStamp } from "../specs/verify-stamp.ts";
+import type { Manifest, Memory, Stamp, StampOver, StampProject, VerifyCommand } from "./verify-stamp-project.test.support.types.ts";
 
 export const STEPS = ["changed", "ts", "agentOrg"];
 const ACCEPTANCE = 'Acceptance: node -e "process.exit(0)"';
@@ -42,26 +43,13 @@ process.stdout.write(reasons.length === 0 ? "verify: GREEN\\n" : \`verify: RED\\
 process.exit(reasons.length === 0 ? 0 : 1);
 `;
 
-export type StampOver = { body?: string, steps?: Record<string, string>, bodyHash?: string };
-type Stamp = { head: string, dirty: boolean, bodyHash: string, steps: Record<string, { status: string, ms: number }> };
-
-export type StampProject = {
-  checkout: string;
-  author: string;
-  commit: (message: string) => string;
-  head: () => string;
-  stamp: (head: string, over?: StampOver) => void;
-  git: (args: string[]) => string;
-  read: (given: { dir: string, body: string }) => VerifyReading;
-};
-
 /**
  * A project checkout with a commit, and the author's linked worktree on a branch of its own.
  * @param options the fixture's settings
  * @param options.declares whether `package.json` has a `verify` script
  */
 export function realProject({ declares = true } = {}): StampProject {
-  const root = tmpDir("verify-stamp-test-");
+  const root = temporaryDirectory("verify-stamp-test-");
   const [checkout, author] = [join(root, "project"), join(root, "wt-author")];
   writeBaseRepository(checkout, { declares });
   realGit(["-C", checkout, "worktree", "add", "-q", "-b", "agent/x", author]);
@@ -78,21 +66,19 @@ function writeBaseRepository(checkout: string, settings: Manifest): void {
   realGit(["-C", checkout, "commit", "-q", "-m", "base"]);
 }
 
-type Manifest = { declares: boolean };
-
 /**
- * @param dir where `package.json` is written
+ * @param directory where `package.json` is written
  * @param settings what it holds
  * @param settings.declares whether it has a `verify` script
  */
-function writeManifest(dir: string, { declares }: Manifest): void {
-  writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "fixture-project", scripts: declares ? { verify: "node verify.mjs" } : {} }));
+function writeManifest(directory: string, { declares }: Manifest): void {
+  writeFileSync(join(directory, "package.json"), JSON.stringify({ name: "fixture-project", scripts: declares ? { verify: "node verify.mjs" } : {} }));
 }
 
-const realGit = (args: string[]) => execFileSync("git", args, { encoding: "utf8", env: sandboxGitEnv() });
+const realGit = (commandArguments: string[]) => execFileSync("git", commandArguments, { encoding: "utf8", env: sandboxGitEnvironment() });
 
 function realTree(checkout: string, author: string): StampProject {
-  const inAuthor = (...args: string[]) => realGit(["-C", author, ...args]).trim();
+  const inAuthor = (...commandArguments: string[]) => realGit(["-C", author, ...commandArguments]).trim();
   const commit = (message: string) => {
     writeFileSync(join(author, "work.txt"), message);
     inAuthor("add", "-A");
@@ -111,11 +97,10 @@ function realTree(checkout: string, author: string): StampProject {
  */
 function stampOf(head: string, over: StampOver): Stamp {
   const steps = Object.fromEntries(STEPS.map((id) => [id, { status: over.steps?.[id] ?? "pass", ms: 1 }]));
-  for (const [id, status] of Object.entries(over.steps ?? {})) if (status === "") delete steps[id];
+  const overridden = Object.entries(over.steps ?? {});
+  for (const [id, status] of overridden) if (status === "") delete steps[id];
   return { head, dirty: false, bodyHash: over.bodyHash ?? sha256(over.body ?? BODY), steps };
 }
-
-type Memory = { heads: Map<string, string>, stamps: Map<string, Stamp> };
 
 /**
  * The same project with no repository and no process: two folders holding a real `package.json`, and each tree's head and stamp as data.
@@ -123,11 +108,11 @@ type Memory = { heads: Map<string, string>, stamps: Map<string, Stamp> };
  * @param options.declares whether `package.json` has a `verify` script
  */
 export function memoryProject({ declares = true } = {}): StampProject {
-  const root = tmpDir("verify-stamp-memory-");
+  const root = temporaryDirectory("verify-stamp-memory-");
   const [checkout, author] = [join(root, "project"), join(root, "wt-author")];
-  for (const dir of [checkout, author]) {
-    mkdirSync(dir);
-    writeManifest(dir, { declares });
+  for (const directory of [checkout, author]) {
+    mkdirSync(directory);
+    writeManifest(directory, { declares });
   }
   const memory: Memory = { heads: new Map([[checkout, sha1("base")], [author, sha1("base")]]), stamps: new Map() };
   return memoryTree(memory, checkout, author);
@@ -141,19 +126,19 @@ function memoryTree(memory: Memory, checkout: string, author: string): StampProj
   return {
     checkout, author, head, commit,
     stamp: (at, over = {}) => { memory.stamps.set(author, stampOf(at, over)); },
-    git: (args) => memoryGit(memory, checkout, args),
+    git: (commandArguments) => memoryGit(memory, checkout, commandArguments),
     read: (given) => readVerifyStamp({ ...given, spawn: (command, cwd) => memoryVerify(memory, { command, cwd }) }),
   };
 }
 
-function memoryGit({ heads }: Memory, checkout: string, args: string[]): string {
-  if (args.join("\0") !== ["-C", checkout, "worktree", "list", "--porcelain"].join("\0")) throw new Error(`the in-memory git does not know: git ${args.join(" ")}`);
-  return [...heads].map(([dir, head]) => `worktree ${dir}\nHEAD ${head}\n`).join("\n");
+function memoryGit({ heads }: Memory, checkout: string, commandArguments: string[]): string {
+  if (commandArguments.join("\0") !== ["-C", checkout, "worktree", "list", "--porcelain"].join("\0")) throw new Error(`the in-memory git does not know: git ${commandArguments.join(" ")}`);
+  return [...heads].map(([directory, head]) => `worktree ${directory}\nHEAD ${head}\n`).join("\n");
 }
 
 const CHECK_COMMAND = /^node verify\.mjs --check --draft-body=(\S+)$/;
 
-function memoryVerify({ heads, stamps }: Memory, { command, cwd }: { command: string, cwd: string }) {
+function memoryVerify({ heads, stamps }: Memory, { command, cwd }: VerifyCommand) {
   const file = CHECK_COMMAND.exec(command)?.[1];
   const head = heads.get(cwd);
   if (file === undefined || head === undefined) return { status: 2, stdout: "", stderr: `the in-memory verify does not know: ${command} in ${cwd}` };

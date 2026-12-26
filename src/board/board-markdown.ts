@@ -1,5 +1,6 @@
 // @ts-check
-const escape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+import type { BlockHandler, LinePredicate } from "./board-markdown.types.ts";
+const escape = (s: string) => s.replaceAll('&', "&amp;").replaceAll('<', "&lt;").replaceAll('>', "&gt;");
 
 /**
  * The placeholder is not a bare number in spaces: ordinary prose contains ` 0 `, and a converter that reads its own output for a token the text can also contain corrupts the text.
@@ -7,26 +8,21 @@ const escape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").rep
  */
 const SLOT = (i: number) => `§CODE${i}§`;
 
-const cells = (row: string) => row.replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+const cells = (row: string) => row.replaceAll(/^\||\|$/g, "").split("|").map((c) => c.trim());
 
 /**
  * Does this line BEGIN a block? The branches' own predicates decide it, not the first character: a backtick starts a block only as a fence, and a dash only as a rule or a bullet.
  * @param line the line to ask about
  * @param next the line after it, which makes a table header a table when it is the separator
  */
-const startsBlock = (line: string, next: string = "") => /^```/.test(line) || /^\s*$/.test(line)
+const isBlockStart = (line: string, next: string = "") => line.startsWith('```') || /^\s*$/.test(line)
   || /^---+\s*$/.test(line) || /^#{1,4}\s+/.test(line) || /^>\s?/.test(line)
   || /^\s*[-*]\s+/.test(line) || /^\s*\d+\.\s+/.test(line)
   || (/^\|/.test(line) && /^\|[\s:|-]+\|?\s*$/.test(next));
 
-/**
- * One handler per block kind: it takes the lines and the cursor, and returns `[html, nextIndex]` when it claims the line or `null` when it does not, so `toHtml` is a loop over handlers.
- */
-export type BlockHandler = (lines: string[], cursor: number) => [string, number] | null;
-
 const fence: BlockHandler = (lines, start) => {
-  if (!/^```/.test(lines[start])) return null;
-  const end = endOfRun(lines, start + 1, (line) => !/^```/.test(line));
+  if (!lines[start].startsWith("```")) return null;
+  const end = endOfRun(lines, start + 1, (line) => !line.startsWith("```"));
   return [`<pre><code>${escape(lines.slice(start + 1, end).join("\n"))}</code></pre>`, end + 1];
 };
 
@@ -36,7 +32,7 @@ const fence: BlockHandler = (lines, start) => {
  * @param start the index the run starts from
  * @param isPart whether a line still belongs to the run
  */
-function endOfRun(lines: string[], start: number, isPart: (line: string) => boolean): number {
+function endOfRun(lines: string[], start: number, isPart: LinePredicate): number {
   const after = lines.findIndex((line, index) => index >= start && !isPart(line));
   return after === -1 ? Math.max(start, lines.length) : after;
 }
@@ -55,11 +51,14 @@ const heading: BlockHandler = (lines, cursor) => {
  */
 export function inline(text: string) {
   const codes: string[] = [];
-  let html = escape(text).replace(/`([^`]+)`/g, (_, c) => SLOT(codes.push(c) - 1));
-  html = html.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-  html = html.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
-  html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2">$1</a>');
-  return html.replace(/§CODE(\d+)§/g, (_, i) => `<code>${codes[Number(i)]}</code>`);
+  let html = escape(text).replaceAll(/`([^`]+)`/g, (_, code) => {
+    codes.push(code);
+    return SLOT(codes.length - 1);
+  });
+  html = html.replaceAll(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  html = html.replaceAll(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
+  html = html.replaceAll(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2">$1</a>');
+  return html.replaceAll(/§CODE(\d+)§/g, (_, i) => `<code>${codes[Number(i)]}</code>`);
 }
 
 const table: BlockHandler = (lines, cursor) => {
@@ -107,14 +106,22 @@ export function toHtml(md: string) {
 }
 
 function pushBlock(lines: string[], start: number, out: string[]): number {
-  const claimed = HANDLERS.reduce((hit: [string, number] | null, handler) => hit ?? handler(lines, start), null);
+  const claimed = firstClaim(lines, start);
   return claimed ? pushClaimed(claimed, out) : pushParagraph(lines, start, out);
+}
+
+function firstClaim(lines: string[], start: number): [string, number] | null {
+  for (const handler of HANDLERS) {
+    const hit = handler(lines, start);
+    if (hit) return hit;
+  }
+  return null;
 }
 
 function pushParagraph(lines: string[], start: number, out: string[]): number {
   let cursor = start;
   const para = [lines[cursor++]];
-  for (; cursor < lines.length && !startsBlock(lines[cursor], lines[cursor + 1] ?? ""); cursor++) para.push(lines[cursor]);
+  for (; cursor < lines.length && !isBlockStart(lines[cursor], lines[cursor + 1] ?? ""); cursor++) para.push(lines[cursor]);
   out.push(`<p>${inline(para.join(" "))}</p>`);
   return cursor;
 }

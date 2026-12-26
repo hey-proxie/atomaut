@@ -4,14 +4,19 @@
  */
 import { pullLabel } from "../ticket-mode/board-view/pull-label.ts";
 import { runStatus } from "../ticket-mode/board-view/pull-status-and-notes.ts";
-import { pullsOf, type ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
-import type { TicketTextRead } from "../ticket-mode/board-routes/tracker-read-route.ts";
-import { type Args, keysArg, optionalFlag, wantsDetail } from "./args.ts";
-import { type BoardClient, failureText } from "./board-client.ts";
-import { type EntryRead, runOrNone } from "./board-reads.ts";
-import { detailText, oneLine, type TrimmableList } from "./cap.ts";
-import type { ToolAnswer } from "./protocol.ts";
+import { pullsOf } from "../ticket-mode/board-view/view-types-and-filters.ts";
+import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
+import { keysArgument, optionalFlag, isDetailWanted } from "./tool-arguments.ts";
+import type { Arguments } from "./tool-arguments.types.ts";
+import { failureText } from "./board-client.ts";
+import type { BoardClient } from "./board-client.types.ts";
+import { runOrNone } from "./board-reads.ts";
+import type { EntryRead } from "./board-reads.types.ts";
+import { detailText, oneLine } from "./cap.ts";
+import type { TrimmableList } from "./cap.types.ts";
+import type { ToolAnswer } from "./protocol.types.ts";
 import { readTicketText } from "./ticket-text.ts";
+import type { KeyRead } from "./ticket-keys.types.ts";
 
 /** The most keys one call takes. */
 export const KEYS_MAX = 20;
@@ -21,32 +26,29 @@ export const KEYS_SCHEMA = { type: "array", items: { type: "string" }, minItems:
 const TITLE_CHARS = 90;
 const REASON_CHARS = 80;
 
-/** What one key answered: its run, the tracker's ticket, or why neither was read. */
-type KeyRead = Readonly<{ key: string; run?: EntryRead; ticket?: TicketTextRead; error?: string }>;
-
 const EACH_TICKET: TrimmableList = { path: [], drop: "back", keyOf: (item) => (item as KeyRead).key, get: () => "ticket with each key under keys" };
 
-/** Whether `args` are for `keys` rather than one `key`: `keys` given, or neither given, which {@link manyTickets} refuses. PURE. */
-export const asksForMany = (args: Args): boolean => args.keys !== undefined || args.key === undefined;
+/** Whether `arguments_` are for `keys` rather than one `key`: `keys` given, or neither given, which {@link manyTickets} refuses. PURE. */
+export const isForMany = (arguments_: Arguments): boolean => arguments_.keys !== undefined || arguments_.key === undefined;
 
 /**
  * `ticket(keys, detail?)`. THROWS the refusal of arguments that name no list of tickets, before anything is read.
  * @param board the board the tickets are read from
- * @param args the call's arguments
+ * @param arguments_ the call's arguments
  */
-export async function manyTickets(board: BoardClient, args: Args): Promise<ToolAnswer> {
-  const keys = checkedKeys(args);
+export async function manyTickets(board: BoardClient, arguments_: Arguments): Promise<ToolAnswer> {
+  const keys = checkedKeys(arguments_);
   const reads = await Promise.all(keys.map((key) => readKey(board, key)));
-  if (wantsDetail(args)) return { text: detailText(reads, [EACH_TICKET], "ticket with fewer keys") };
+  if (isDetailWanted(arguments_)) return { text: detailText(reads, [EACH_TICKET], "ticket with fewer keys") };
   return { text: reads.map(keyLine).join("\n") };
 }
 
-/** The keys of `args`. THROWS the refusal of `key` with `keys`, of neither, of too many and of `text`. */
-function checkedKeys(args: Args): string[] {
-  if ((args.key === undefined) === (args.keys === undefined)) throw new Error(`give key, for one ticket, or keys, for up to ${KEYS_MAX}, and not both`);
-  const keys = keysArg(args);
+/** The keys of `arguments_`. THROWS the refusal of `key` with `keys`, of neither, of too many and of `text`. */
+function checkedKeys(arguments_: Arguments): string[] {
+  if ((arguments_.key === undefined) === (arguments_.keys === undefined)) throw new Error(`give key, for one ticket, or keys, for up to ${KEYS_MAX}, and not both`);
+  const keys = keysArgument(arguments_);
   if (keys.length > KEYS_MAX) throw new Error(`keys takes at most ${KEYS_MAX} keys, not ${keys.length}`);
-  if (optionalFlag(args, "text") === true) throw new Error("text is for one ticket: give key, not keys");
+  if (optionalFlag(arguments_, "text") === true) throw new Error("text is for one ticket: give key, not keys");
   return keys;
 }
 
@@ -72,10 +74,10 @@ async function readKey(board: BoardClient, key: string): Promise<KeyRead> {
  * @param read.ticket the tracker's ticket, when there is no run
  * @param read.error why neither was read
  */
-function keyLine({ key, run, ticket, error }: KeyRead): string {
+function keyLine({ key, run, ticket, error = "" }: KeyRead): string {
   if (run !== undefined) return runLine(run.entry);
   if (ticket !== undefined) return `${key}: ${oneLine(ticket.title, TITLE_CHARS)} | no run on the board; tracker: ${ticket.status}`;
-  return `${key}: not read: ${oneLine(error ?? "", 160)}`;
+  return `${key}: not read: ${oneLine(error, 160)}`;
 }
 
 /**
@@ -95,6 +97,6 @@ function runLine(entry: EntryRead["entry"]): string {
  */
 function outcomeWords({ outcome }: ViewEntry): string {
   if (outcome === undefined) return "none yet";
-  const opened = outcome.kind === "ready-pr" || outcome.kind === "draft-pr";
-  return opened || !outcome.reason ? outcome.kind : `${outcome.kind}: ${oneLine(outcome.reason, REASON_CHARS)}`;
+  const isOpened = outcome.kind === "ready-pr" || outcome.kind === "draft-pr";
+  return isOpened || !outcome.reason ? outcome.kind : `${outcome.kind}: ${oneLine(outcome.reason, REASON_CHARS)}`;
 }

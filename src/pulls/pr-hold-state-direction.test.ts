@@ -71,8 +71,8 @@ test("a manager comment before the hold, a worker's comment, and a manager comme
 test("only the newest directions are quoted, oldest first, and the rest are named as not quoted", () => {
   const directions = [1, 2, 3, 4, 5].map((n) => comment(MANAGER, HELD_AT + n * MINUTE, `DIRECTION_${n}${decided("product-manager")}`));
   const [wake] = wakeOf([heldPr([MARKER, ...directions])]);
-  for (const n of [3, 4, 5]) assert.match(wake.prompt, new RegExp(`DIRECTION_${n}\\b`), `direction ${n} is quoted`);
-  for (const n of [1, 2]) assert.doesNotMatch(wake.prompt, new RegExp(`DIRECTION_${n}\\b`), `direction ${n} is not quoted`);
+  for (const n of [3, 4, 5]) assert.match(wake.prompt, new RegExp(String.raw`DIRECTION_${n}\b`), `direction ${n} is quoted`);
+  for (const n of [1, 2]) assert.doesNotMatch(wake.prompt, new RegExp(String.raw`DIRECTION_${n}\b`), `direction ${n} is not quoted`);
   assert.match(wake.prompt, /2 earlier manager directions? not quoted/);
   assert.ok(wake.prompt.indexOf("DIRECTION_3") < wake.prompt.indexOf("DIRECTION_5"), "newest last");
 });

@@ -4,13 +4,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { aggregate, MOVES, renderAggregate } from "../aggregate.ts";
 import { readMoves } from "../trace.ts";
-import { ROW_REPO, at, WEEK_A, WEEK_B, HELD_FROM, turn, pull, AGENT_ORG, inRepo, present } from "./aggregate-fixture.ts";
+import { ROW_REPO, at, WEEK_A, WEEK_B, HELD_FROM, turn, pull, AGENT_ORG, inRepository, present } from "./aggregate-fixture.ts";
 
 test("MOVE: the weeks before, the week that holds it, and the weeks after, each its own population, with a row placed by its pull requests' paths", () => {
   const moves = [{ ...MOVES[0], at: at("2026-10-02T18:13:06Z") }];
   const pulls = [
     pull({ number: 1101, row: 101, openedIso: "2026-09-22T08:00:00Z", mergedIso: "2026-09-23T10:00:00Z" }), pull({ number: 1102, row: 102, openedIso: "2026-09-22T08:00:00Z", mergedIso: "2026-09-24T10:00:00Z" }), pull({ number: 1103, row: 103, openedIso: "2026-09-22T08:00:00Z", mergedIso: "2026-09-25T10:00:00Z" }),
-    pull({ number: 1104, row: 104, openedIso: "2026-09-22T08:00:00Z", mergedIso: "2026-09-26T10:00:00Z" }), pull({ number: 1201, row: 201, openedIso: "2026-09-29T08:00:00Z", mergedIso: "2026-09-30T10:00:00Z" }), inRepo({ repo: AGENT_ORG, number: 31, row: 301, openedIso: "2026-10-05T08:00:00Z", mergedIso: "2026-10-06T10:00:00Z" }),
+    pull({ number: 1104, row: 104, openedIso: "2026-09-22T08:00:00Z", mergedIso: "2026-09-26T10:00:00Z" }), pull({ number: 1201, row: 201, openedIso: "2026-09-29T08:00:00Z", mergedIso: "2026-09-30T10:00:00Z" }), inRepository({ repo: AGENT_ORG, number: 31, row: 301, openedIso: "2026-10-05T08:00:00Z", mergedIso: "2026-10-06T10:00:00Z" }),
   ];
   const pullPaths = new Map([
     [`${ROW_REPO}#1101`, ["packages/agent-org/src/a.mjs", "packages/agent-org/b.mjs"]],
@@ -45,13 +45,13 @@ test("MOVE: until a whole week has passed after the move the after side is NOT H
   assert.match(text, /AFTER: not held: no whole week has passed since the move \(the first is the week of 2026-10-05, which ends 2026-10-12\)/);
   assert.match(text, /BEFORE AND AFTER THE MOVE, lab \(#2703\): not held: the closing time of the row was not read/);
   assert.equal(report.weeks[0].moves[1].side, "not held");
-  assert.ok(!/\$0\.0000/.test(text.split("BEFORE AND AFTER THE MOVE, agent-org")[1]), "no figure of 0 stands in for a side that is not held");
+  assert.ok(!/\$0\.0000/.test(text.split("BEFORE AND AFTER THE MOVE, agent-org", 2)[1]), "no figure of 0 stands in for a side that is not held");
 });
 
 test("readMoves: the closing time of each move's row, null (never a guess) when the budget stopped the call, and a failure that is not the budget is thrown", () => {
   const closed: Record<number, string> = { 2974: "2026-10-02T18:13:06Z", 2703: "2026-10-06T05:54:15Z" };
   const code = MOVES.map(({ repo }) => ({ repo }));
-  const moves = readMoves({ rowRepo: ROW_REPO, code, gh: (args) => ({ closed_at: closed[Number(args[0].split("/").pop())] }) });
+  const moves = readMoves({ rowRepo: ROW_REPO, code, gh: (commandArguments) => ({ closed_at: closed[Number(commandArguments[0].split("/").pop())] }) });
   assert.deepEqual(moves.map((move) => [move.name, move.row, move.at]), [["agent-org", 2974, at(closed[2974])], ["lab", 2703, at(closed[2703])]]);
   const spent = readMoves({ rowRepo: ROW_REPO, code, gh: () => { throw Object.assign(new Error("budget"), { code: "GH_CALLS_SPENT" }); } });
   assert.deepEqual(spent.map((move) => move.at), [null, null]);
@@ -60,7 +60,7 @@ test("readMoves: the closing time of each move's row, null (never a guess) when 
 
 test("HEY-8: a project that does not declare both moved packages is asked for no move row, though it may declare the tool", () => {
   const asked: string[] = [];
-  const gh = (args: string[]) => { asked.push(args[0]); throw new Error("HTTP 404"); };
+  const gh = (commandArguments: string[]) => { asked.push(commandArguments[0]); throw new Error("HTTP 404"); };
   const moves = [[{ repo: "acme/widgets" }], [{ repo: "acme/widgets" }, { repo: MOVES[0].repo }]].flatMap((code) => readMoves({ rowRepo: "acme/widgets", code, gh }));
   assert.deepEqual([moves, asked], [[], []]);
 });

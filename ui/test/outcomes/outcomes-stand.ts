@@ -4,11 +4,12 @@
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { appendOutcome, outcomeRecordOf, outcomesPath, type OutcomeRecord, type OutcomeReview, type OutcomeRound } from "../../../src/ticket-mode/outcomes/outcome-record.ts";
+import { appendOutcome, outcomeRecordOf, outcomesPath } from "../../../src/ticket-mode/outcomes/outcome-record.ts";
+import type { OutcomeRecord, OutcomeReview, OutcomeRound } from "../../../src/ticket-mode/outcomes/index.types.ts";
 import { outcomesAnswer } from "../../../src/ticket-mode/outcomes/route.ts";
 import type { PriceRow } from "../../../src/trace/prices.ts";
-import type { Fetch } from "../../src/api/request.ts";
-import { HERE, standFetch, type Failure, type Stand } from "../fixtures.ts";
+import { HERE, standFetch } from "../fixtures.ts";
+import type { OutcomesFetch, OutcomesFetchOptions, OutcomesFiles, Run } from "./outcomes-stand.types.ts";
 
 export const DAY = 24 * 60 * 60 * 1000;
 /** The instance's clock: the end of the week the page opens on. */
@@ -22,7 +23,6 @@ const spent = (model: string, input: number, output: number) => ({ [model]: { in
 const round = (at: number, outcome: string, tokens: ReturnType<typeof spent>): OutcomeRound => ({ startedAt: at - 1, endedAt: at, outcome, tokens });
 const review = (pr: string, verdict: string, at: number): OutcomeReview => ({ pr, head: `h${at}`, verdict, posted: at, at, tokens: spent(OPUS, 0, 0) });
 
-type Run = Readonly<{ ticket: string; model: string; effort: string; labels: readonly string[]; prs: readonly string[]; rounds: readonly OutcomeRound[]; reviews?: readonly OutcomeReview[] }>;
 const record = ({ ticket, model, effort, labels, prs, rounds, reviews }: Run): OutcomeRecord =>
   outcomeRecordOf({ ticket, model, effort, repos: ["agent-org"], labels, prs }, { since: rounds[0].endedAt - 1, rounds, ...(reviews === undefined ? {} : { reviews }) });
 
@@ -43,23 +43,20 @@ export const WEEK: readonly OutcomeRecord[] = [
   record({ ticket: "A11-9", model: "opus", effort: "high", labels: ["Bug"], prs: [`${PR}9`], rounds: [round(NOW - 21 * DAY, "ready-pr", spent(OPUS, 9, 9))] }),
 ];
 
-/** An instance's state folder and host file, in a scratch folder: `prices` is the host file's `tickets.prices`, absent for the published table; `log` replaces the log's text. */
-export type OutcomesFiles = Readonly<{ stateDir: string; hostPath: string; setPrices: (prices: readonly PriceRow[] | undefined) => void; setLog: (text: string) => void }>;
-
 /** A scratch instance holding `records` in its outcome log, and a host file naming `prices`. */
 export function outcomesFiles(records: readonly OutcomeRecord[] = WEEK, prices?: readonly PriceRow[]): OutcomesFiles {
-  const stateDir = mkdtempSync(join(tmpdir(), "outcomes-page-"));
-  const hostPath = join(stateDir, "host.json");
-  for (const each of records) appendOutcome(outcomesPath(stateDir), each);
+  const stateDirectory = mkdtempSync(join(tmpdir(), "outcomes-page-"));
+  const hostPath = join(stateDirectory, "host.json");
+  for (const each of records) appendOutcome(outcomesPath(stateDirectory), each);
   const setPrices = (rows: readonly PriceRow[] | undefined) => writeFileSync(hostPath, JSON.stringify({ tickets: rows === undefined ? {} : { prices: rows } }));
   setPrices(prices);
-  return { stateDir, hostPath, setPrices, setLog: (text) => writeFileSync(outcomesPath(stateDir), text) };
+  return { stateDir: stateDirectory, hostPath, setPrices, setLog: (text) => writeFileSync(outcomesPath(stateDirectory), text) };
 }
 
 /**
  * A `fetch` whose `/api/outcomes` is the real route over `files` at {@link NOW}, or `fails`, and whose every other call is the shell's stand-in over `stand`. A price changed in the host file is in the next read, as on an instance.
  */
-export function outcomesFetch(files: OutcomesFiles, { stand = { connections: [HERE] }, fails }: Readonly<{ stand?: Stand; fails?: Failure }> = {}): Fetch & Readonly<{ paths: string[] }> {
+export function outcomesFetch(files: OutcomesFiles, { stand = { connections: [HERE] }, fails }: OutcomesFetchOptions = {}): OutcomesFetch {
   const shell = standFetch(stand);
   const serve = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const path = String(input);
@@ -69,5 +66,5 @@ export function outcomesFetch(files: OutcomesFiles, { stand = { connections: [HE
     const [status, body] = fails === undefined ? outcomesAnswer({ stateDir: files.stateDir, hostPath: files.hostPath, now: NOW }, new URLSearchParams(query)) : [fails.status, { error: fails.error }];
     return Response.json(body, { status, headers: { "Content-Type": "application/json" } });
   };
-  return Object.assign(serve as Fetch, { paths: shell.paths });
+  return Object.assign(serve as OutcomesFetch, { paths: shell.paths });
 }

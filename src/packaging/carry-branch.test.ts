@@ -22,9 +22,10 @@ import { memoryClaimGit } from "../row-claim/claim-git-memory.test.support.ts";
 import { carryBranch, branchCheckedOutLocally } from "../worktree/carry-branch.ts";
 import { declareTreeWideGuard } from "@hey-proxie/toolchain/lib/tree-wide-guard";
 import { REMOVAL_LOG_ENV } from "../worktree/worktree-removal.ts";
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
+import type { CarriedDiffstat, CarryRefusal, CommitSpec, GitCall, GitOptions, RemovalLineWithDisk, StampCall } from "./carry-branch.types.ts";
 
-process.env[REMOVAL_LOG_ENV] = join(tmpDirForFile("carry-removal-log-"), "worktree-removals");
+process.env[REMOVAL_LOG_ENV] = join(temporaryDirectoryForFile("carry-removal-log-"), "worktree-removals");
 
 declareTreeWideGuard();
 
@@ -33,7 +34,8 @@ declareTreeWideGuard();
  * `git worktree add` refuse for the dispatcher on #614. Built anew for every test, so test order can never matter.
  */
 function buildTopology() {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "carry-branch-topo-")));
+  const parent = tmpdir();
+  const root = realpathSync(mkdtempSync(join(parent, "carry-branch-topo-")));
   const primary = join(root, "primary");
   const owner = join(root, "owner");
   const branch = "agent/held-branch-test";
@@ -41,20 +43,18 @@ function buildTopology() {
   memory.clone(primary, { "README.md": "primary\n" });
   const origin = memory.remote(primary);
   const mainSha = origin.head("main")!;
-  const git = (cwd: string, ...args: string[]): string => memory.git(cwd, ...args);
+  const git = (cwd: string, ...arguments_: string[]): string => memory.git(cwd, ...arguments_);
   git(primary, "checkout", "-q", "-b", branch);
   commit(git, { cwd: primary, path: "owner-work.txt", content: "the owner's own work\n", message: "start the branch" });
   git(primary, "push", "-q", "-u", "origin", branch);
   const branchSha = origin.head(branch)!;
   git(primary, "checkout", "-q", "main");
   git(primary, "worktree", "add", "-q", owner, branch);
-  const run = (cmd: string, args: string[], opts: { cwd?: string } = {}): string => memory.run(opts.cwd!)(cmd, args);
+  const run = (command: string, arguments_: string[], options: GitOptions = {}): string => memory.run(options.cwd!)(command, arguments_);
   return { root, primary, owner, branch, mainSha, branchSha, origin, git, run };
 }
 
-type Git = (cwd: string, ...args: string[]) => string;
-
-function commit(git: Git, { cwd, path, content, message }: { cwd: string; path: string; content: string; message: string }): void {
+function commit(git: GitCall, { cwd, path, content, message }: CommitSpec): void {
   writeFileSync(join(cwd, path), content);
   git(cwd, "add", path);
   git(cwd, "commit", "-q", "-m", message);
@@ -76,12 +76,12 @@ function filesOnOrigin({ git, primary, root }: Topology, branch: string): string
 
 type Topology = ReturnType<typeof buildTopology>;
 
-function assertCarryStampedOnce({ topo, workDir }: { topo: Topology; workDir: string }): void {
-  const seen: { dir: string, session: string }[] = [];
+function assertCarryStampedOnce(topo: Topology, workDirectory: string): void {
+  const seen: StampCall[] = [];
   const result = carryBranch(topo.primary, topo.branch,
-    { run: topo.run, workDir, stamp: (dir: string, session: string) => { seen.push({ dir, session }); } });
+    { run: topo.run, workDir: workDirectory, stamp: (directory: string, session: string) => { seen.push({ directory, session }); } });
   assert.equal(result.carried, true, `expected the carry to succeed; got: ${JSON.stringify(result)}`);
-  assert.deepEqual(seen.map((s) => s.dir), [workDir],
+  assert.deepEqual(seen.map((s) => s.directory), [workDirectory],
     "the carry must stamp the tree it created, exactly once -- and the injected stamper is what "
     + "makes this an assertion about the CALL rather than about a file this test wrote itself");
   assert.ok(seen[0].session.length > 0,
@@ -89,37 +89,39 @@ function assertCarryStampedOnce({ topo, workDir }: { topo: Topology; workDir: st
     + "never produce");
 }
 
-let topo: Topology;
-beforeEach(() => { topo = buildTopology(); });
-afterEach(() => { rmSync(topo.root, { recursive: true, force: true }); });
+/** The topology of the test in hand: built before each test, and removed after it. */
+const fixture: Partial<Record<"topo", Topology>> = {};
+const topoOf = (): Topology => fixture.topo!;
+beforeEach(() => { fixture.topo = buildTopology(); });
+afterEach(() => { rmSync(topoOf().root, { recursive: true, force: true }); });
 
 test("branchCheckedOutLocally: true for a branch genuinely held in a linked worktree", () => {
-  assert.equal(branchCheckedOutLocally(topo.branch, topo.primary, { run: topo.run }), true);
+  assert.equal(branchCheckedOutLocally(topoOf().branch, topoOf().primary, { run: topoOf().run }), true);
 });
 
 test("branchCheckedOutLocally: false for a branch nothing has checked out", () => {
-  assert.equal(branchCheckedOutLocally("agent/nothing-holds-this", topo.primary, { run: topo.run }), false);
+  assert.equal(branchCheckedOutLocally("agent/nothing-holds-this", topoOf().primary, { run: topoOf().run }), false);
 });
 
 test("#656 ACCEPTANCE: carryBranch succeeds against a REAL held branch -- no collision, because the "
   + "carry never checks the branch out by NAME", () => {
-  const { primary, branch, run } = topo;
-  mainMovesOn(topo);
+  const { primary, branch, run } = topoOf();
+  mainMovesOn(topoOf());
   const result = carryBranch(primary, branch, { run });
   assert.equal(result.carried, true, `expected the carry to succeed; got: ${JSON.stringify(result)}`);
-  assert.match((result as { diffstat: string }).diffstat, /main-moved-on\.txt/,
+  assert.match((result as CarriedDiffstat).diffstat, /main-moved-on\.txt/,
     "the diffstat must name what origin/main actually contributed, not just report a clean exit -- "
     + "#232's own lesson: a clean exit can still have dropped what mattered");
 
-  const files = filesOnOrigin(topo, branch);
+  const files = filesOnOrigin(topoOf(), branch);
   assert.ok(files.includes("owner-work.txt"), "the owner's own work must survive the carry");
   assert.ok(files.includes("main-moved-on.txt"), "origin/main's contribution must be present after the carry");
 });
 
 test("#656: THE ORDINARY CASE IS UNTOUCHED -- the owner's own linked worktree is unaffected by a carry, "
   + "still checked out on the branch, nothing about it disturbed", () => {
-  const { primary, owner, branch, git, run } = topo;
-  mainMovesOn(topo);
+  const { primary, owner, branch, git, run } = topoOf();
+  mainMovesOn(topoOf());
 
   const before = git(owner, "rev-parse", "HEAD").trim();
   const result = carryBranch(primary, branch, { run });
@@ -133,18 +135,18 @@ test("#656: THE ORDINARY CASE IS UNTOUCHED -- the owner's own linked worktree is
 
 test("#656 MUTATION: the ref-lock is READ, never forced past -- a push that lands from elsewhere while "
   + "the carry is in flight is a REFUSAL, not overridden", () => {
-  const { primary, branch, origin, run } = topo;
+  const { primary, branch, origin, run } = topoOf();
   origin.commit(branch, { "rival-push.txt": "a concurrent push\n" }, { message: "the owner's own concurrent push" });
 
   const result = carryBranch(primary, branch, { run });
   assert.equal(result.carried, false, "a stale carry must be refused, never forced through");
-  assert.match((result as { reason: string }).reason, /push refused|ref-lock/i);
+  assert.match((result as CarryRefusal).reason, /push refused|ref-lock/i);
 
-  assert.ok(filesOnOrigin(topo, branch).includes("rival-push.txt"), "a force-past carry would have overwritten this; its survival IS the proof");
+  assert.ok(filesOnOrigin(topoOf(), branch).includes("rival-push.txt"), "a force-past carry would have overwritten this; its survival IS the proof");
 });
 
 test("carryBranch cleans up its own throwaway detached worktree after a successful carry", () => {
-  const { primary, branch, git, run } = topo;
+  const { primary, branch, git, run } = topoOf();
   const before = git(primary, "worktree", "list", "--porcelain");
   const result = carryBranch(primary, branch, { run });
   assert.equal(result.carried, true);
@@ -155,8 +157,8 @@ test("carryBranch cleans up its own throwaway detached worktree after a successf
 
 test("#2827 (done-when 1, 2): the carry's scratch removal WRITES THE REMOVAL LOG -- `removing` while the tree still exists, "
   + "`removed` once it is gone, naming the path, the caller and the reason", () => {
-  const { primary, branch, run } = topo;
-  const lines: { event: string; path: string; caller: string; reason: string; onDisk: boolean }[] = [];
+  const { primary, branch, run } = topoOf();
+  const lines: RemovalLineWithDisk[] = [];
   const result = carryBranch(primary, branch, { run, record: (line) => { lines.push({ ...line, onDisk: existsSync(line.path) }); } });
   assert.equal(result.carried, true);
   assert.deepEqual(lines.map((line) => [line.event, line.onDisk]), [["removing", true], ["removed", false]],
@@ -169,7 +171,7 @@ test("#2827 (done-when 1, 2): the carry's scratch removal WRITES THE REMOVAL LOG
 
 test("#2827 (done-when 1): a LOG THAT CANNOT BE WRITTEN leaves the scratch tree in place and does NOT change the carry's "
   + "result -- a delete nobody can see is refused, and a throw in the `finally` would replace what the carry returned", () => {
-  const { primary, branch, git, run } = topo;
+  const { primary, branch, git, run } = topoOf();
   let scratch = "";
   const result = carryBranch(primary, branch, { run, record: (line) => { scratch = line.path; throw new Error("ENOSPC: no space left on device"); } });
   try {
@@ -183,7 +185,7 @@ test("#2827 (done-when 1): a LOG THAT CANNOT BE WRITTEN leaves the scratch tree 
 test("#2827 (done-when 2): with NO seam, the default writes the line to the real log file `A11Y_WORKTREE_REMOVAL_LOG` names", () => {
   const log = process.env[REMOVAL_LOG_ENV] as string;
   const before = existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").length : 0;
-  assert.equal(carryBranch(topo.primary, topo.branch, { run: topo.run }).carried, true);
+  assert.equal(carryBranch(topoOf().primary, topoOf().branch, { run: topoOf().run }).carried, true);
   const written = readFileSync(log, "utf8").trim().split("\n").slice(before).map((line) => JSON.parse(line));
   assert.deepEqual(written.map((line) => [line.event, line.caller]),
     [["removing", "carry-branch.ts carryBranch"], ["removed", "carry-branch.ts carryBranch"]]);
@@ -191,29 +193,29 @@ test("#2827 (done-when 2): with NO seam, the default writes the line to the real
 
 test("#716 ACCEPTANCE: the shared fixture is genuinely reset between tests -- state from an earlier "
   + "mutating test (main advanced, a branch pushed, a carry's own push) does not leak into this one", () => {
-  const remoteMain = topo.origin.head("main");
-  assert.equal(remoteMain, topo.mainSha, "origin/main must be back at its pristine tip, not an earlier "
+  const remoteMain = topoOf().origin.head("main");
+  assert.equal(remoteMain, topoOf().mainSha, "origin/main must be back at its pristine tip, not an earlier "
     + "test's \"main advanced\" commit");
-  const remoteBranch = topo.origin.head(topo.branch);
-  assert.equal(remoteBranch, topo.branchSha, "origin/<branch> must be back at its pristine tip, not an "
+  const remoteBranch = topoOf().origin.head(topoOf().branch);
+  assert.equal(remoteBranch, topoOf().branchSha, "origin/<branch> must be back at its pristine tip, not an "
     + "earlier carry's push");
 });
 
 test("#1128: the carry STAMPS the worktree it creates, because a failed cleanup leaves an unowned tree",
   () => {
-    const workDir = mkdtempSync(join(tmpdir(), "carry-branch-stamped-"));
+    const workDirectory = mkdtempSync(join(tmpdir(), "carry-branch-stamped-"));
     try {
-      assertCarryStampedOnce({ topo, workDir });
+      assertCarryStampedOnce(topoOf(), workDirectory);
     } finally {
-      rmSync(workDir, { recursive: true, force: true });
+      rmSync(workDirectory, { recursive: true, force: true });
     }
   });
 
 test("a merge of origin/main that conflicts is not carried, and the branch on origin stays where it was", () => {
-  const { primary, branch, branchSha, origin, run } = topo;
+  const { primary, branch, branchSha, origin, run } = topoOf();
   origin.commit("main", { "owner-work.txt": "main's own version\n" }, { message: "main takes the same file" });
   const result = carryBranch(primary, branch, { run });
   assert.equal(result.carried, false);
-  assert.match((result as { reason: string }).reason, /^merge failed -- /);
+  assert.match((result as CarryRefusal).reason, /^merge failed -- /);
   assert.equal(origin.head(branch), branchSha);
 });

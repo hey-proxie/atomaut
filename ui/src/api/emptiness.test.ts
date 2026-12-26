@@ -1,4 +1,4 @@
-import { queueIsEmpty, ticketsPageIsEmpty, writersAreEmpty } from "./emptiness.ts";
+import { isQueueEmpty, isTicketsPageEmpty, areWritersEmpty } from "./emptiness.ts";
 import type { QueueView, TicketsPageView, WritersView } from "./types.ts";
 
 /**
@@ -11,17 +11,17 @@ const pageOf = (tickets: unknown[]) => ({ tickets, next: null }) as unknown as T
 
 describe("emptiness", () => {
   it("calls a queue with no entries empty and one with an entry not", () => {
-    expect(queueIsEmpty(queueOf([]))).toBe(true);
-    expect(queueIsEmpty(queueOf([{}]))).toBe(false);
+    expect(isQueueEmpty(queueOf([]))).toBe(true);
+    expect(isQueueEmpty(queueOf([{}]))).toBe(false);
   });
 
   it("calls an answer with no new-ticket runs empty and one with a run not", () => {
-    expect(writersAreEmpty(writersOf([]))).toBe(true);
-    expect(writersAreEmpty(writersOf([{}]))).toBe(false);
+    expect(areWritersEmpty(writersOf([]))).toBe(true);
+    expect(areWritersEmpty(writersOf([{}]))).toBe(false);
   });
 
   it("calls a page with no tickets empty and one with a ticket not", () => {
-    expect(ticketsPageIsEmpty(pageOf([]))).toBe(true);
-    expect(ticketsPageIsEmpty(pageOf([{}]))).toBe(false);
+    expect(isTicketsPageEmpty(pageOf([]))).toBe(true);
+    expect(isTicketsPageEmpty(pageOf([{}]))).toBe(false);
   });
 });

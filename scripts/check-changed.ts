@@ -1,21 +1,26 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: `npm run check:changed` -- one check of the change a worker is making: lint on the changed files, typecheck of the whole program, and the tests that cover it (A11-307)
-import { spawnSync, type SpawnSyncReturns } from "node:child_process";
+import { spawnSync } from "node:child_process";
+import type { SpawnSyncReturns } from "node:child_process";
 import { statSync, writeSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { scanFiles } from "../.github/scripts/leak-scan.ts";
 import { changesetPackageProblems } from "../src/lib/changeset-packages.ts";
-import { type CheckedRun, settleStamp, treeOfWorkingCopy } from "../src/lib/check-stamp.ts";
-import { insideSlot, runUnderSlot, slotDirectory, SuiteSlotRefusal } from "../src/suite-slots/suite-slots.ts";
+import { settleStamp, treeOfWorkingCopy } from "../src/lib/check-stamp.ts";
+import { isInsideSlot, runUnderSlot, slotDirectory, SuiteSlotRefusal } from "../src/suite-slots/suite-slots.ts";
 import { labelWithTicket } from "../src/suite-slots/suite-slot-record.ts";
-import { describeRun, failedStages, recordRun, runStages, type Stage, type StagedRun } from "./check-stages.ts";
+import type { CheckArguments, ChecksInput, ExecuteBy, PlanOptions, RstestSpawn, RunActs, RunOptions, SettleInput } from "./check-changed.types.ts";
+import { describeRun, failedStages, recordRun, runStages } from "./check-stages.ts";
+import type { Stage, StagedRun } from "./check-stages.types.ts";
 import { eslintArguments, eslintEntryOf, isEntryScript, LINT_TARGETS, lintCacheDirectory, lintCacheKey, removeStaleLintCaches } from "./lint-cache.ts";
 import { SPAWN_LIMIT_ENV } from "../src/test-host/test-spawn-count-preload.ts";
-import type { CheckPlan } from "./check-plan.ts";
-import type { Fallback, LintScope, SelectedTest, TestSelection } from "./rstest/select-tests.ts";
+import type { CheckPlan } from "./check-plan.types.ts";
+import type { Fallback, LintScope, SelectedTest, TestSelection } from "./rstest/index.types.ts";
 import { publishCaches, seedCaches } from "./warm-caches.ts";
-import { describeReuse, type ReusePlan, runWithReuse, SUMMARY_REPORT_ENV } from "./test-reuse.ts";
+import { describeReuse, runWithReuse, SUMMARY_REPORT_ENV } from "./test-reuse.ts";
+import type { ReusePlan } from "./test-reuse.types.ts";
+export type { RunActs } from "./check-changed.types.ts";
 
 const RSTEST_CONFIG = "scripts/rstest/rstest.config.ts";
 /**
@@ -26,7 +31,11 @@ const PLANNER = join(import.meta.dirname, "check-plan.ts");
 /** A plan is about 1 MB of JSON, which is where `spawnSync` stops a child unless told otherwise. */
 const PLAN_MAX_BYTES = 64 * 1024 * 1024;
 
-const plural = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? "" : "s"}`;
+/**
+ * The number of changed files, in words that agree with it.
+ * @param count the number of changed files
+ */
+const changedFileCount = (count: number): string => `${count} changed file${count === 1 ? "" : "s"}`;
 
 /** The variables `npm run` adds to a script's environment. CI runs rstest outside npm, so the suite is not run with them. */
 const NPM_RUN_ENV_NAME = /^(npm_|INIT_CWD$)/;
@@ -34,7 +43,7 @@ const NPM_RUN_ENV_NAME = /^(npm_|INIT_CWD$)/;
 /** Run `check:changed` with `argv` in the checkout at `root`: inside one of the host's suite slots when {@link needsSlot} says one is needed, and as it is otherwise. */
 async function entry(argv: readonly string[], root: string): Promise<number> {
   if (needsSlot(argv, process.env, process.platform)) return runInSlot(root);
-  if (process.platform !== "linux" && !insideSlot(process.env)) console.error("check:changed: not on Linux, so no host suite slot is taken (A11-513)");
+  if (process.platform !== "linux" && !isInsideSlot(process.env)) console.error("check:changed: not on Linux, so no host suite slot is taken (A11-513)");
   return main(argv, root, { record: { dir: slotDirectory(process.env), label: labelWithTicket(`check:changed (${root})`, process.env) } });
 }
 
@@ -43,10 +52,14 @@ async function entry(argv: readonly string[], root: string): Promise<number> {
  * at once: on 2026-12-05 three suites and two typechecks ran together on the 16-core host, its load stood near 30 for over 25 minutes, and the board started nothing. The run re-starts ITSELF
  * under the slot (`src/suite-slots/suite-slots.ts`), so lint, typecheck and tests are all inside it, and the child, which has `ATOMAUT_SUITE_SLOT` set, does the work. A plan run (`--plan`) runs nothing
  * and takes no slot; a runner (`CI` set) is not this host, and `runUnderSlot` runs it as it is. Off Linux there is no host to share (`flock` and `ionice` are Linux's), so a contributor's
- * machine runs without a slot and says so. A slot is needed for these `argv` on this `platform` unless `env` shows the run is already inside one.
+ * machine runs without a slot and says so. A slot is needed for these `argv` on this `platform` unless `environment` shows the run is already inside one.
+ * @param argv the arguments after the script's name
+ * @param environment the environment the run is started with
+ * @param platform the platform the run is on
+ * @returns whether the run needs a suite slot
  */
-export function needsSlot(argv: readonly string[], env: NodeJS.ProcessEnv, platform: NodeJS.Platform): boolean {
-  return platform === "linux" && !insideSlot(env) && parseArguments(argv)?.plan !== true;
+export function needsSlot(argv: readonly string[], environment: NodeJS.ProcessEnv, platform: NodeJS.Platform): boolean {
+  return platform === "linux" && !isInsideSlot(environment) && parseArguments(argv)?.plan !== true;
 }
 
 /**
@@ -54,7 +67,7 @@ export function needsSlot(argv: readonly string[], env: NodeJS.ProcessEnv, platf
  * pnpm hands the script a literal `--`, which is skipped.
  * @param argv the arguments after the script's name
  */
-export function parseArguments(argv: readonly string[]): { plan: boolean; base?: string; fresh?: true } | null {
+export function parseArguments(argv: readonly string[]): CheckArguments | null {
   let base: string | undefined;
   const flags = new Set<string>();
   for (let at = 0; at < argv.length; at += 1) {
@@ -70,8 +83,8 @@ export function parseArguments(argv: readonly string[]): { plan: boolean; base?:
 async function runInSlot(root: string): Promise<number> {
   try {
     return await runUnderSlot({ command: process.execPath, args: [...process.execArgv, ...process.argv.slice(1)], cwd: root, label: `check:changed (${root})` });
-  } catch (cause) {
-    return slotRefused(cause);
+  } catch (error) {
+    return slotRefused(error);
   }
 }
 
@@ -80,18 +93,6 @@ function slotRefused(cause: unknown): number {
   if (!(cause instanceof SuiteSlotRefusal)) throw cause;
   console.error(cause.message);
   return 2;
-}
-
-/** Where a run leaves the line that says how long each stage took (`check-changed.log`): the directory, and the label that names the run's ticket. A caller that gives none leaves no line. */
-export interface RunOptions { record?: { dir: string; label: string }; acts?: RunActs }
-
-/** What a run does that starts a program, which a test of what the run keeps replaces. */
-export interface RunActs {
-  plan: typeof planInChild;
-  tree: typeof treeOfWorkingCopy;
-  execute: typeof executePlan;
-  seed: typeof seedCaches;
-  publish: typeof publishCaches;
 }
 
 const liveActs = (): RunActs => ({ plan: planInChild, tree: treeOfWorkingCopy, execute: executePlan, seed: seedCaches, publish: publishCaches });
@@ -122,16 +123,16 @@ function usageError(): number {
   return 2;
 }
 
-function planAndShow(root: string, options: { base?: string; fresh?: true }, acts: RunActs): CheckPlan {
+function planAndShow(root: string, options: PlanOptions, acts: RunActs): CheckPlan {
   const plan = acts.plan(root, options);
   console.log(describePlan(plan, root).join("\n"));
   return plan;
 }
 
 /** The plan for the change in the checkout at `root`, made by {@link PLANNER} with the caller's environment: since `base` when one is named, and reusing no pass when `fresh`. */
-export function planInChild(root: string, { base, fresh }: { base?: string; fresh?: true }): CheckPlan {
-  const args = [...process.execArgv, PLANNER, root, ...(base === undefined ? [] : [`--base=${base}`]), ...(fresh === true ? ["--fresh"] : [])];
-  return readPlan(spawnSync(process.execPath, args, { encoding: "utf8", maxBuffer: PLAN_MAX_BYTES }));
+export function planInChild(root: string, { base, fresh }: PlanOptions): CheckPlan {
+  const arguments_ = [...process.execArgv, PLANNER, root, ...(base === undefined ? [] : [`--base=${base}`]), ...(fresh === true ? ["--fresh"] : [])];
+  return readPlan(spawnSync(process.execPath, arguments_, { encoding: "utf8", maxBuffer: PLAN_MAX_BYTES }));
 }
 
 /**
@@ -151,12 +152,12 @@ export function readPlan(planner: Pick<SpawnSyncReturns<string>, "status" | "sig
 function parsePlan(stdout: string, stderr: string): CheckPlan {
   try {
     return JSON.parse(stdout) as CheckPlan;
-  } catch (cause) {
-    throw new Error(`check:changed could not plan: the planner wrote no plan it can read\n${stderr}`, { cause });
+  } catch (error) {
+    throw new Error(`check:changed could not plan: the planner wrote no plan it can read\n${stderr}`, { cause: error });
   }
 }
 
-async function runChecks(input: { root: string; plan: CheckPlan; stamp: CheckedRun; at: number; runOptions: RunOptions; acts: RunActs }): Promise<number> {
+async function runChecks(input: ChecksInput): Promise<number> {
   const { root, plan, stamp, at, runOptions, acts } = input;
   acts.seed(root);
   const run = await executeOrUnstamp(root, plan, { stamp, execute: acts.execute });
@@ -166,7 +167,7 @@ async function runChecks(input: { root: string; plan: CheckPlan; stamp: CheckedR
   return failed.length === 0 ? 0 : 1;
 }
 
-function settleRun({ root, plan, stamp, run, failed, publish }: { root: string; plan: CheckPlan; stamp: CheckedRun; run: StagedRun; failed: string[]; publish: RunActs["publish"] }): void {
+function settleRun({ root, plan, stamp, run, failed, publish }: SettleInput): void {
   settleStamp(root, failed, stamp);
   publish(root, { typecheck: !failed.includes("typecheck"), wholeTreeLint: plan.lint.kind === "fallback" && !failed.includes("lint") });
   console.log(`\n${describeRun(run)}`);
@@ -182,13 +183,13 @@ function settleRun({ root, plan, stamp, run, failed, publish }: { root: string; 
  * @param by.execute runs the plan
  * @returns how each stage ended
  */
-async function executeOrUnstamp(root: string, plan: CheckPlan, by: { stamp: CheckedRun; execute: RunActs["execute"] }): Promise<StagedRun> {
+async function executeOrUnstamp(root: string, plan: CheckPlan, by: ExecuteBy): Promise<StagedRun> {
   const { stamp, execute } = by;
   try {
     return await execute(root, plan);
-  } catch (cause) {
+  } catch (error) {
     settleStamp(root, ["check:changed"], stamp);
-    throw cause;
+    throw error;
   }
 }
 
@@ -196,8 +197,8 @@ async function executeOrUnstamp(root: string, plan: CheckPlan, by: { stamp: Chec
 function treeToStamp(root: string, acts: RunActs): string | null {
   try {
     return acts.tree(root);
-  } catch (err) {
-    console.error(`check:changed: no stamp will be written, so a ticket worker's push will be refused: ${(err as Error).message}`);
+  } catch (error) {
+    console.error(`check:changed: no stamp will be written, so a ticket worker's push will be refused: ${(error as Error).message}`);
     return null;
   }
 }
@@ -279,18 +280,18 @@ function runTests(root: string, plan: CheckPlan, out: number): number {
 }
 
 /** Run rstest in the checkout at `root` on `files` (the whole suite when there are none) with `env`, its output going to the file `out`, and answer its exit status, or null when it was killed. */
-function spawnRstest({ root, files, env, out }: { root: string; files: readonly string[]; env: NodeJS.ProcessEnv; out: number }): number | null {
+function spawnRstest({ root, files, env, out }: RstestSpawn): number | null {
   return spawnSync(join(root, "node_modules", ".bin", "rstest"), ["run", "--config", RSTEST_CONFIG, ...files], { cwd: root, env, stdio: ["inherit", out, out] }).status;
 }
 
 /**
  * The environment the suite runs in: the caller's `env` without what `npm run` adds, and with the path rstest is asked to write its report to when `summaryPath` is given.
  * `ATOMAUT_HOST` is passed as it is: the runner lays its own project and watches its files for a write, so a fixture named here would be the only thing watched.
- * @param env the caller's environment
+ * @param environment the caller's environment
  * @param summaryPath the file rstest writes its report to, or null for none
  */
-export function suiteEnvironment(env: NodeJS.ProcessEnv, summaryPath: string | null = null): NodeJS.ProcessEnv {
-  const kept = Object.fromEntries(Object.entries(env).filter(([name]) => !NPM_RUN_ENV_NAME.test(name)));
+export function suiteEnvironment(environment: NodeJS.ProcessEnv, summaryPath: string | null = null): NodeJS.ProcessEnv {
+  const kept = Object.fromEntries(Object.entries(environment).filter(([name]) => !NPM_RUN_ENV_NAME.test(name)));
   return summaryPath === null ? kept : { ...kept, [SUMMARY_REPORT_ENV]: summaryPath };
 }
 
@@ -302,19 +303,21 @@ export const spawnLimitEnvironment = (platform: NodeJS.Platform): Readonly<Recor
 
 /** The lines that say what the `plan` for the checkout at `root` runs and why. */
 export function describePlan(plan: CheckPlan, root: string): string[] {
-  const out = [`check:changed against ${plan.base.slice(0, 10)}: ${plural(plan.changed.length, "changed file")}`];
-  out.push(...lintLinesOf(plan, root));
-  out.push("typecheck: the whole program (tsc --noEmit, incremental in node_modules/.cache/tsc)");
-  out.push("changesets: every file in .changeset/ names this package");
-  out.push("leaks: no changed file holds a private address or a named SSH key file");
-  out.push(describeSelection(plan.tests, plan.suite), ...(plan.reuse === undefined ? [] : [describeReuse(plan.reuse)]));
-  out.push(...testLinesOf(plan));
-  return out;
+  return [
+    `check:changed against ${plan.base.slice(0, 10)}: ${changedFileCount(plan.changed.length)}`,
+    ...lintLinesOf(plan, root),
+    "typecheck: the whole program (tsc --noEmit, incremental in node_modules/.cache/tsc)",
+    "changesets: every file in .changeset/ names this package",
+    "leaks: no changed file holds a private address or a named SSH key file",
+    describeSelection(plan.tests, plan.suite),
+    ...(plan.reuse === undefined ? [] : [describeReuse(plan.reuse)]),
+    ...testLinesOf(plan),
+  ];
 }
 
 function lintLinesOf(plan: CheckPlan, root: string): string[] {
   if (plan.lint.kind === "fallback") return ["lint: FALLBACK, the whole tree", ...plan.lint.fallbacks.map((fallback) => `  ${fallback.path}: ${fallback.why}`)];
-  return [`lint: ${plural(plan.lint.files.length, "changed file")}, cache ${lintCacheDirectory(".", lintCacheKey(root))}`];
+  return [`lint: ${changedFileCount(plan.lint.files.length)}, cache ${lintCacheDirectory(".", lintCacheKey(root))}`];
 }
 
 function testLinesOf(plan: CheckPlan): string[] {
@@ -345,5 +348,6 @@ function describeFallback(fallbacks: readonly Fallback[], suite: number): string
 }
 
 if (isEntryScript(import.meta.url)) {
-  process.exit(await entry(process.argv.slice(2), join(dirname(fileURLToPath(import.meta.url)), "..")));
+  const checkout = join(dirname(fileURLToPath(import.meta.url)), "..");
+  process.exit(await entry(process.argv.slice(2), checkout));
 }

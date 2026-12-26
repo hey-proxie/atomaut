@@ -7,12 +7,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
 import { toolVerdict } from "../hook.ts";
-import { mayWriteBoardFile } from "./board-file-writes.ts";
+import { canWriteBoardFile } from "./board-file-writes.ts";
 
 const FILES = ["ready-run", "waiting.json"];
 const PLACE = { ticketDir: "/state/tickets/HEY-1", cwd: "/state/tickets/worktrees/HEY-1/repo" };
-const writes = (command: string): boolean => mayWriteBoardFile(command, { files: FILES, sure: true, place: PLACE });
-const writesUnfollowed = (command: string): boolean => mayWriteBoardFile(command, { files: FILES, sure: false, place: PLACE });
+const doesWrite = (command: string): boolean => canWriteBoardFile(command, { files: FILES, sure: true, place: PLACE });
+const doesWriteUnfollowed = (command: string): boolean => canWriteBoardFile(command, { files: FILES, sure: false, place: PLACE });
 const named = (commands: readonly string[]) => commands.map((command) => ({ name: command, command }));
 
 testEach("a redirection or a known writer that writes a board file is refused", named([
@@ -37,7 +37,7 @@ testEach("a redirection or a known writer that writes a board file is refused", 
   "sed --in-place s/a/b/ /t/ready-run",
   "sed -n 'w /t/ready-run' a",
   "sed 's/a/b/w /t/ready-run' a",
-]), ({ command }) => assert.equal(writes(command), true));
+]), ({ command }) => assert.equal(doesWrite(command), true));
 
 testEach("a program not known to only read, given a board file as a path, is refused", named([
   "touch /t/ready-run",
@@ -58,7 +58,7 @@ testEach("a program not known to only read, given a board file as a path, is ref
   "eval 'rm /t/ready-run'",
   "ssh host 'rm /t/ready-run'",
   "flock /t/ready-run -c true",
-]), ({ command }) => assert.equal(writes(command), true));
+]), ({ command }) => assert.equal(doesWrite(command), true));
 
 testEach("a variable that holds a board file's path is judged as that path", named([
   "F=/t/ready-run; echo x > $F",
@@ -67,7 +67,7 @@ testEach("a variable that holds a board file's path is judged as that path", nam
   "F=/t/ready-run; G=$F; rm $G",
   "printf -v F %s /t/ready-run; rm $F",
   "for f in /t/ready-run /t/x; do rm $f; done",
-]), ({ command }) => assert.equal(writes(command), true));
+]), ({ command }) => assert.equal(doesWrite(command), true));
 
 testEach("a write through a default expansion, a wrapper's option, a read or a found path, or an output option is refused", named([
   "F=/t/ready-run; rm \"${F:?}\"",
@@ -80,7 +80,7 @@ testEach("a write through a default expansion, a wrapper's option, a read or a f
   "env -i rm -f /t/ready-run",
   "command -p rm -f /t/ready-run",
   "find /t -name ready-run | while read -r f; do rm \"$f\"; done",
-  "printf '%s\\n' ready-run x | while read -r f; do rm \"/t/$f\"; done",
+  String.raw`printf '%s\n' ready-run x | while read -r f; do rm "/t/$f"; done`,
   "read -r f <<< /t/ready-run; rm \"$f\"",
   "f=$(find /t -name ready-run); rm \"$f\"",
   "f=$(ls /t/ready-run); rm \"$f\"",
@@ -90,7 +90,7 @@ testEach("a write through a default expansion, a wrapper's option, a read or a f
   "sort --output /t/ready-run a",
   "less -o /t/ready-run a",
   "git log -1 --output /t/ready-run",
-]), ({ command }) => assert.equal(writes(command), true));
+]), ({ command }) => assert.equal(doesWrite(command), true));
 
 testEach("a command that reads or names a board file is let through", named([
   "git grep -n ready-run",
@@ -116,7 +116,7 @@ testEach("a command that reads or names a board file is let through", named([
   "find /t -name ready-run | while read -r f; do cat \"$f\"; done",
   "d=$(cat /t/ready-run); touch \"$d\"",
   "grep -o x /t/ready-run",
-]), ({ command }) => assert.equal(writes(command), false));
+]), ({ command }) => assert.equal(doesWrite(command), false));
 
 testEach("unread code that names a board file is refused when it reaches the board's folders", named([
   "python3 -c 'open(\"/state/tickets/HEY-1/ready-run\",\"w\")'",
@@ -125,18 +125,18 @@ testEach("unread code that names a board file is refused when it reaches the boa
   "python3 -c 'open(\"HEY-1/ready-run\",\"w\")'",
   "python3 -c 'import os; os.chdir(\"/state\"); open(\"ready-run\",\"w\")'",
   "cd ../../../HEY-1 && python3 -c 'open(\"ready-run\",\"w\")'",
-]), ({ command }) => assert.equal(writes(command), true));
+]), ({ command }) => assert.equal(doesWrite(command), true));
 
 test("unread code in a worktree that names no board folder is let through, and so is a path under the worktrees", () => {
   for (const command of [
     "python3 -c 'open(\"ready-run\",\"w\")'",
     "python3 -c 'open(\"/state/tickets/worktrees/HEY-1/a/x\", \"w\").write(\"ready-run\")'",
-  ]) assert.equal(writes(command), false, command);
+  ]) assert.equal(doesWrite(command), false, command);
 });
 
 test("a command the reader is not sure of is unread code", () => {
-  assert.equal(writesUnfollowed("cat /state/tickets/HEY-1/ready-run"), true);
-  assert.equal(writesUnfollowed("cat ready-run"), false);
+  assert.equal(doesWriteUnfollowed("cat /state/tickets/HEY-1/ready-run"), true);
+  assert.equal(doesWriteUnfollowed("cat ready-run"), false);
 });
 
 test("with no ticket folder to tell by, unread code that names a board file is refused", () => {
@@ -144,7 +144,7 @@ test("with no ticket folder to tell by, unread code that names a board file is r
 });
 
 const DATABASE = "/state/tickets/board.db";
-const hooked = (command: string, cwd = PLACE.cwd): number => toolVerdict("Bash", { command }, { ticketDir: PLACE.ticketDir, cwd }).code;
+const hooked = (command: string): number => toolVerdict("Bash", { command }, { ticketDir: PLACE.ticketDir, cwd: PLACE.cwd }).code;
 
 testEach("a write to the board's database is refused by its path", named([
   `sqlite3 ${DATABASE} "DELETE FROM operator_runs"`,

@@ -3,13 +3,12 @@
  */
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { AUTOCOMPACT_WINDOW_TOKENS, haikuTierProfile, HAIKU_TIER_LABEL, type TierProfile } from "../worker-profile.ts";
-import type { Chosen, Routed, RouteRow } from "./route-shapes.ts";
+import type { Chosen, Routed, RouteRow } from "./route-shapes.types.ts";
+import type { HaikuAsk } from "./route-profiles.types.ts";
 
 const MEDIUM_EFFORT = "medium";
 export const SONNET_MEDIUM: TierProfile = Object.freeze({ kind: "claude", model: "sonnet", effort: MEDIUM_EFFORT, autocompactWindow: AUTOCOMPACT_WINDOW_TOKENS,
   why: "a small row with a command Acceptance (" + homeProjectDeclaration().tracker[0].repo + "#4629): medium effort is enough to build it" });
-
-type HaikuAsk = { profile: TierProfile } | { refused: string };
 
 /**
  * Haiku's profile through the code `tier:haiku` uses, so its switch and its refusals are not restated here.
@@ -33,5 +32,5 @@ export const withReason = (routed: Routed, reason: string): Routed => ({ ...rout
  * A `choice` decision's line always says why: the reasons that asked nobody (a label, a refusal, no provider) are the `via` itself, with nothing picked and nothing spent.
  * @param chosen the route taken, before its pick is written
  */
-export const withPicked = (chosen: Chosen): Chosen => (chosen.routed.picked !== undefined ? chosen
-  : { ...chosen, routed: { ...chosen.routed, picked: { pick: null, because: chosen.routed.via, probabilities: null, ms: 0 } } });
+export const withPicked = (chosen: Chosen): Chosen => (chosen.routed.picked === undefined ? { ...chosen, routed: { ...chosen.routed, picked: { pick: null, because: chosen.routed.via, probabilities: null, ms: 0 } } }
+  : chosen);

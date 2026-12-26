@@ -10,13 +10,15 @@ import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { REPO } from "../project/project-identity.ts";
 import { runPilot } from "./headless-pilot.ts";
+import type { BuiltCache } from "./headless-pilot.types.ts";
 import { CLAUDE_VERSION, EVEN_ROW, NAMED_ON, SESSION_ID, TRANSCRIPT, folders, options, seededHost, streamOf, validIssues } from "./headless-pilot.test.support.ts";
 
 /** The fake `claude`: tries to push, records its launch, and ends as the FAKE_* environment variables say. */
+// eslint-disable-next-line unicorn/prefer-string-raw -- the template writes a JS newline escape into the fake program, which String.raw would double
 const FAKE_CLAUDE = `#!/usr/bin/env node
 const { appendFileSync, mkdirSync, writeFileSync } = require("node:fs");
 const { spawnSync } = require("node:child_process");
@@ -42,11 +44,11 @@ const ROOT = mkdtempSync(join(tmpdir(), "headless-pilot-e2e-"));
 afterEach(() => forgetActivation());
 after(() => rmSync(ROOT, { recursive: true, force: true }));
 
-const sh = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+const sh = (cwd: string, ...arguments_: string[]) => execFileSync("git", arguments_, { cwd, env: sandboxGitEnvironment(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 
 const play = (subtype: string, accept: "pass" | "fail", exit = 0) => { process.env.FAKE_SUBTYPE = subtype; process.env.FAKE_ACCEPT = accept; process.env.FAKE_EXIT = String(exit); };
 
-let built: { checkout: string; claudeBin: string } | undefined;
+const built: BuiltCache = {};
 
 test("gh is only ever read: the stub saw reads, git never pushed, and the worker's own push fails", async () => {
   const rig = fixture("reads");
@@ -97,18 +99,18 @@ function fixture(name: string) {
   mkdirSync(root);
   const host = seededHost(validIssues());
   const gitCalls: string[][] = [];
-  const git = (args: string[]) => { gitCalls.push(args); return execFileSync("git", args, { env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }); };
+  const git = (arguments_: string[]) => { gitCalls.push(arguments_); return execFileSync("git", arguments_, { env: sandboxGitEnvironment(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }); };
   const places = folders(root, checkout);
-  const deps = { ...places, gh: host.ghStub, git, claudeBin };
+  const dependencies = { ...places, gh: host.ghStub, git, claudeBin };
   process.env.FAKE_DIR = root;
   process.env.CLAUDE_CONFIG_DIR = places.configDir;
   const launches = () => (existsSync(join(root, "calls.jsonl")) ? readFileSync(join(root, "calls.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line)) : []);
-  return { root, deps, gitCalls, launches, worktree: join(places.scratch, `wt-${EVEN_ROW}`), ...host };
+  return { root, deps: dependencies, gitCalls, launches, worktree: join(places.scratch, `wt-${EVEN_ROW}`), ...host };
 }
 
 /** One origin, one clone and one fake `claude` for the file: a run leaves the clone as it found it, which the tests assert. */
 function repository() {
-  if (built !== undefined) return built;
+  if (built.rig !== undefined) return built.rig;
   const origin = join(ROOT, "origin.git");
   const checkout = join(ROOT, "checkout");
   sh(ROOT, "init", "--bare", "-b", "main", origin);
@@ -119,5 +121,6 @@ function repository() {
   const claudeBin = join(ROOT, "claude");
   writeFileSync(claudeBin, FAKE_CLAUDE);
   chmodSync(claudeBin, 0o755);
-  return (built = { checkout, claudeBin });
+  built.rig = { checkout, claudeBin };
+  return built.rig;
 }
