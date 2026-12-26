@@ -11,8 +11,8 @@ export type MissingProgramUnitsSeams = ShippedDependencies & { shippedDir?: stri
 /** The seams of the check over one unit: how its installed copy compares with the repository's, the reader, the existence check and the home directory. */
 export type MissingForUnitSeams = { installedCopy: InstalledCopyState; read?: typeof readFileSync; exists?: typeof existsSync; home?: string; };
 
-/** The seams a unit's programs are read and checked with: the package scripts reader, the existence check, and the home directory. */
-export type ProgramSeams = { read: typeof readFileSync; exists: typeof existsSync; home: string; };
+/** The seams a unit's programs are read with: the file reader and the home directory. */
+export type ProgramSeams = { read: typeof readFileSync; home: string; };
 
 /** One program a unit starts that is not there: the unit, the path the installed text names, the working directory it resolves against, and how its installed copy compares. */
 export type MissingProgramFact = { unit: string; path: string; dir: string; installedCopy: InstalledCopyState; };

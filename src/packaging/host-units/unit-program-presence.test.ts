@@ -214,3 +214,25 @@ test("#2174: a unit that is listed but cannot be READ yields no finding and does
     "an unreadable unit is `unitDrift`'s finding -- guessing at what it starts would report a second "
     + "fault for one cause");
 });
+
+/**
+ * A host with one installed unit that starts `src/thing.ts`, whose text is `source`.
+ * @param source the text of the program
+ */
+const startsThing = (source: string) => ({
+  ...installedStub({ "a11ign-thing.service": "[Service]\nWorkingDirectory=/repo\nExecStart=/usr/bin/node src/thing.ts --timer\n", "thing.ts": source }),
+  readDir: (() => ["a11ign-thing.service"]) as never,
+  exists: () => true,
+});
+
+test("a unit that starts a module, which does nothing and exits 0, is reported with the file it starts", () => {
+  const found = missingUnitPrograms(startsThing("export function main() {\n  run();\n}\n"));
+  assert.deepEqual(found.map(({ problem, idleProgram }) => [problem, idleProgram]), [["PROGRAM DOES NOTHING", "/repo/src/thing.ts"]]);
+  assert.match(driftReport(found), /a11ign-thing\.service is NOT fixed by the remedy below -- no newer copy of it is shipped/);
+});
+
+test("a unit whose program is a script, or starts itself, is not reported", () => {
+  for (const source of ["#!/usr/bin/env node\nmain();\n", "export const main = () => 1;\nif (import.meta.main) main();\n", "export const main = () => 1;\nawait main();\n"]) {
+    assert.deepEqual(missingUnitPrograms(startsThing(source)), [], source);
+  }
+});
