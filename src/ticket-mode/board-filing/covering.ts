@@ -24,11 +24,11 @@ const isNamedIn = (ticket: Pick<Ticket, "title" | "description">, text: string):
  * @param sought the target or title, or it with what else counts as naming it
  */
 export async function coveredBy(tracker: Tracker, say: SayLine, sought: string | Sought): Promise<Covering> {
-  const { text, alike = () => null } = typeof sought === "string" ? { text: sought } : sought;
+  const asked = typeof sought === "string" ? { text: sought } : sought;
   try {
-    return await coveringTicket(tracker, { text, alike });
+    return await coveringTicket(tracker, asked);
   } catch (error) {
-    say(`board filing: the tracker could not be searched for ${JSON.stringify(text)}, so nothing is filed for it this pass: ${messageOf(error)}`);
+    say(`board filing: the tracker could not be searched for ${JSON.stringify(asked.text)}, so nothing is filed for it this pass: ${messageOf(error)}`);
     return { state: "unknown" };
   }
 }
@@ -38,9 +38,9 @@ export async function coveredBy(tracker: Tracker, say: SayLine, sought: string |
  * @param tracker the tracker, which can search, and the pass's time
  * @param sought the target or title, and which open ticket is alike
  */
-async function coveringTicket(tracker: Tracker, sought: Required<Sought>): Promise<Covering> {
-  const { text, alike } = sought;
-  const open = await tracker.source.search!(text);
+async function coveringTicket(tracker: Tracker, sought: Sought): Promise<Covering> {
+  const { text, alike = () => null } = sought;
+  const open = await tracker.source.search!(text, sought.alike === undefined ? {} : { alike: true });
   const naming = open.find((ticket) => isNamedIn(ticket, text));
   if (naming !== undefined) return { state: "covered", key: naming.key };
   const like = alike(open);

@@ -8,7 +8,7 @@ import type { Priority } from "../ticket-source/source.ts";
 export type MovedRepository = Readonly<{ repo: string; hold: RepositoryHold; movedTo: string }>;
 
 /** What another board is asked to file. */
-export type ElsewhereFiling = Readonly<{ title: string; description: string; priority: Priority; who: string; unlessCovered?: true }>;
+export type ElsewhereFiling = Readonly<{ title: string; description: string; priority: Priority; who: string; unlessCovered?: true; foundBy?: readonly string[] }>;
 
 /** A ticket filed on another board: its key and address there, and the connection that names that board. */
 export type FiledElsewhere = Readonly<{ key: string; url: string; board: string }>;

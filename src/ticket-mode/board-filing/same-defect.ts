@@ -2,7 +2,7 @@
 /**
  * Whether an open ticket already says what a worker found, in other words (HEY-265). `covering.ts` counts a ticket only when it contains the finding's whole title; this adds the rule that groups held findings (`held.ts`), at a
  * stricter threshold, since a wrong match here joins a finding to a ticket somebody wrote and not to another finding. A match by likeness therefore keeps the finding's text: it is written on the ticket as a comment
- * ({@link foundTooComment}), so a wrong match costs a misplaced comment and not a lost defect.
+ * ({@link commentFoundOnce}), so a wrong match costs a misplaced comment and not a lost defect.
  */
 import type { Ticket } from "../ticket-source/source.ts";
 import { coveredBy } from "./covering.ts";
@@ -10,7 +10,7 @@ import type { Covering, SayLine, Tracker } from "./covering.types.ts";
 import { doesJoin, tokensOf, weightsOf } from "./held.ts";
 import type { Likeness } from "./held.types.ts";
 import type { Text } from "./descent/subject.types.ts";
-import type { Compared } from "./same-defect.types.ts";
+import type { Commenting, Compared, Found } from "./same-defect.types.ts";
 
 /** What an open ticket's title and a finding's must have in common. No title of the 51 a host held on 2026-12-17 covers another, but within the one known group (`same-defect.test.ts`): raise it if one ever does, never lower it. */
 export const TICKET_LIKENESS: Likeness = { sharedTokens: 4, similarity: 0.6 };
@@ -42,3 +42,16 @@ export function alikeTicket(compared: Compared, open: readonly Pick<Ticket, "key
  */
 export const foundTooComment = (filing: Text): string =>
   `**${filing.title}**\n\n${filing.description.trimEnd()}\n\nThe board joined this finding to this ticket because their titles are alike, and filed no ticket for it. If it is another defect, file it by hand.\n`;
+
+/**
+ * Write the finding on the ticket `key` as a comment, unless one there already names it and its finder: one that was posted though the tracker answered with a failure. A tracker that lists no comments has none.
+ * THROWS when the comments cannot be read or the comment cannot be posted.
+ * @param source the tracker, which takes comments
+ * @param key the ticket
+ * @param found the finding as it would have been filed, and who found it
+ */
+export async function commentFoundOnce(source: Commenting, key: string, found: Found): Promise<void> {
+  const read = await source.readComments?.(key);
+  const isSaid = read?.comments.some(({ body }) => body.includes(found.title) && body.includes(found.who)) ?? false;
+  if (!isSaid) await source.comment!(key, foundTooComment(found));
+}

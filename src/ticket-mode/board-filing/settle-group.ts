@@ -28,7 +28,7 @@ import type { Holding } from "./pass-state.types.ts";
 import { membersOf, severityField } from "./pending.ts";
 import type { Filing, HeldPending, Pending, PendingFinding, PendingGroup, PendingRequest } from "./pending.types.ts";
 import type { ErrorBody } from "./route.types.ts";
-import { coveringOf, foundTooComment } from "./same-defect.ts";
+import { commentFoundOnce, coveringOf } from "./same-defect.ts";
 import type { Covered, FiledRecord, FiledTicket, PlacedGroup, RelatedFinding, TicketGroup } from "./settle-group.types.ts";
 import { queueAsked } from "./writer-requests.ts";
 import type { AgentQueue } from "./writer-requests.types.ts";
@@ -195,7 +195,7 @@ function compared(state: PassState, group: TicketGroup): Promise<Covering> {
  * The runs that found `group`, each once. PURE.
  * @param group filings of one defect, the one that stands for them first
  */
-const runKeysOf = (group: PendingGroup): string[] => [...new Set(membersOf(group).flatMap(({ runKey }) => (runKey === null ? [] : [runKey])))];
+export const runKeysOf = (group: PendingGroup): string[] => [...new Set(membersOf(group).flatMap(({ runKey }) => (runKey === null ? [] : [runKey])))];
 
 /**
  * Join `group` to the ticket that covers it: a detector's item is left alone for a while, and each finding is related to the ticket and recorded under it, its text kept as a comment when only the titles are alike.
@@ -244,23 +244,12 @@ async function isRelatedAndSaid(state: PassState, group: TicketGroup, key: strin
  */
 async function isCommentedOnce(state: PassState, group: TicketGroup, key: string): Promise<boolean> {
   try {
-    if (!(await isSaidOn(state, key, group.first))) await state.ctx.source.comment!(key, foundTooComment(withAlso(state, group)));
+    await commentFoundOnce(state.ctx.source, key, withAlso(state, group));
     return true;
   } catch (error) {
     state.say(errorLine(`board filing: ${group.first.id} could not be commented on ${key}: ${messageOf(error)}`, { code: "tracker-comment-failed", ticket: key }));
     return false;
   }
-}
-
-/**
- * Whether a comment on the ticket `key` names the finding and its run already: one that was posted though the tracker answered with a failure. THROWS when the comments cannot be read; a tracker that lists none has none.
- * @param state the pass
- * @param key the ticket
- * @param member the finding that stands for its group
- */
-async function isSaidOn(state: PassState, key: string, member: TicketGroup["first"]): Promise<boolean> {
-  const read = await state.ctx.source.readComments?.(key);
-  return read?.comments.some(({ body }) => body.includes(member.title) && body.includes(member.filing.who)) ?? false;
 }
 
 /**
@@ -281,7 +270,7 @@ async function fileGroup(state: PassState, group: TicketGroup, placement: Placem
  * @param state the pass
  * @param group filings of one defect, the one that stands for them first
  */
-function withAlso(state: PassState, group: TicketGroup): Filing {
+export function withAlso(state: PassState, group: TicketGroup): Filing {
   const { filing } = group.first;
   const lines = [...group.others.map(alsoFoundLine), ...membersOf(group).flatMap(({ id }) => alsoFoundLines(state.marked, id))];
   return lines.length === 0 ? filing : { ...filing, description: `${filing.description.trimEnd()}\n\n${lines.join("\n")}\n` };

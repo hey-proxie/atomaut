@@ -179,3 +179,14 @@ test("HEY-272: a search finds a closed issue when closed ones are asked for, and
   const openHits = await source.search!("closed one");
   assert.equal(openHits.length, 0);
 });
+
+test("HEY-420: a search to compare by likeness answers every open issue, since GitHub's own holds only those with every word", async () => {
+  const { source } = sourceOver([
+    fakeIssue(1, { title: "board restart drops the held note" }), fakeIssue(2, { title: "the settings page is stale" }),
+    fakeIssue(3, { title: "a closed one", state: "closed", state_reason: "completed" }),
+  ]);
+  const words = "held note drops at board restart";
+  assert.deepEqual(await source.search!(words), []);
+  const compared = await source.search!(words, { alike: true });
+  assert.deepEqual(compared.map(({ key }) => key), ["GH-1", "GH-2"]);
+});

@@ -2,6 +2,9 @@
 import { repeatedSince, retryLater } from "../accepted-writes/scope.ts";
 import { WHO_CHARS, withDecision, wordsOf } from "../decisions/answer-decision.ts";
 import { coveredBy } from "../board-filing/covering.ts";
+import type { Covering } from "../board-filing/covering.types.ts";
+import { commentFoundOnce, coveringOf } from "../board-filing/same-defect.ts";
+import type { Found } from "../board-filing/same-defect.types.ts";
 import { firstLine, recordDecision } from "../decisions/decision-route.ts";
 import { LINK_MARK, UNLINK_MARK } from "../decisions/decisions-change.ts";
 import { dateOf, nameOf, isBadName } from "../pool/pool-answer.ts";
@@ -39,6 +42,9 @@ export const whoOf = (body: Body): WhoField => (typeof body.who === "string" ? {
 
 /** Whether `value` is a ticket's key, or not given at all. PURE. */
 const isKeyOrNone = (value: unknown): boolean => value === undefined || value === null || (typeof value === "string" && TICKET_KEY.test(value));
+
+/** Whether `value` is a list of tickets' keys, or not given at all. PURE. */
+const isKeyListOrNone = (value: unknown): boolean => value === undefined || (Array.isArray(value) && value.every((key) => typeof key === "string" && TICKET_KEY.test(key)));
 
 /** Whether `value` is a clone key, or not given at all. PURE. */
 const isCloneKeyOrNone = (value: unknown): boolean => value === undefined || (typeof value === "string" && CLONE_KEY.test(value));
@@ -269,9 +275,9 @@ async function postedSince(source: TicketSource, key: string, asked: RepeatedCom
 }
 
 /**
- * `POST /api/tracker/tickets` with `{ title, description, priority?, parent?, repo?, unlessCovered?, who?, confirm }`: the ticket filed, its Decisions entry already in its description, or sent to the board that owns `repo` when it moved.
+ * `POST /api/tracker/tickets` with `{ title, description, priority?, parent?, repo?, unlessCovered?, foundBy?, who?, confirm }`: the ticket filed, its Decisions entry already in its description, or sent to the board that owns `repo` when it moved.
  * With `unlessCovered: true` (HEY-218: the board's own sweep sends it for a finding of a moved repository) a ticket filed here is filed only when this tracker has no open ticket, nor one closed in the last 7 days, that names the title: else nothing is
- * filed and the answer is `[200, { key, covered: true }]`.
+ * filed and the answer is `[200, { key, covered: true }]`. With `foundBy` as well (HEY-420: the keys of the runs whose workers found it), an open ticket whose title is only like it covers it too, and the finding is kept there as a comment.
  * @param dependencies what the routes write through
  * @param body the request's checked body
  */
@@ -284,17 +290,61 @@ async function fileTicket(dependencies: TrackerWriteDependencies, body: Body): P
 }
 
 /**
- * Filed through this board's tracker unless it already has a ticket that names the title: `[200, { key, covered: true }]` for the covering ticket, a 503 when the search failed and a 400 when the tracker cannot search, both filing nothing.
+ * Filed through this board's tracker unless it already has a ticket that covers it: `[200, { key, covered: true }]` for the covering ticket, a 503 when the search failed, a 502 when a ticket that is only alike could not be commented on, and a 400
+ * when the tracker cannot search, all filing nothing.
  *
  * @param dependencies what the routes write through
  * @param body the request's checked body
  */
 async function fileUnlessCovered(dependencies: TrackerWriteDependencies, body: Body): Promise<Answer> {
   if (dependencies.source.search === undefined) return refuse(400, "this instance's tracker cannot search, so a filing that asks unlessCovered is not filed");
-  const covering = await coveredBy({ source: dependencies.source, at: dependencies.now(), recentlyArchived: dependencies.recentlyArchived }, dependencies.say ?? (() => {}), (body.title as string).trim());
-  if (covering.state === "covered") return [200, { key: covering.key, covered: true }];
+  const covering = await coveringOfFiling(dependencies, body);
+  if (covering.state === "covered") return covering.alike === true ? coveredByAlike(dependencies, body, covering.key) : [200, { key: covering.key, covered: true }];
   if (covering.state === "unknown") return refuse(503, "the tracker could not be searched for the title, so nothing was filed: see the board's log for why");
   return fileHere(dependencies, body);
+}
+
+/**
+ * What the tracker says of the filing `body` asks: a ticket covers it by naming its title, and, for one that says who found it, by a title like it where the tracker takes comments and reads them back, which is what keeps the finding there once.
+ *
+ * @param dependencies what the routes write through
+ * @param body the request's checked body
+ */
+function coveringOfFiling(dependencies: TrackerWriteDependencies, body: Body): Promise<Covering> {
+  const { source, now, recentlyArchived, say = (): void => {} } = dependencies;
+  const tracker = { source, at: now(), recentlyArchived };
+  const title = (body.title as string).trim();
+  const foundBy = body.foundBy as readonly string[] | undefined;
+  if (foundBy === undefined || source.comment === undefined || source.readComments === undefined) return coveredBy(tracker, say, title);
+  return coveringOf(tracker, say, { title, runKeys: foundBy, heldTitles: [] });
+}
+
+/**
+ * Keep the text of a finding on the ticket `key`, whose title is like its own, and only then answer that `key` covers it.
+ *
+ * @param dependencies what the routes write through
+ * @param body the request's checked body
+ * @param key the ticket
+ */
+async function coveredByAlike(dependencies: TrackerWriteDependencies, body: Body, key: string): Promise<Answer> {
+  const found = { title: (body.title as string).trim(), description: body.description as string, who: whoOf(body).who ?? "" };
+  return (await commentRefusal(dependencies.source, key, found)) ?? [200, { key, covered: true }];
+}
+
+/**
+ * The 502 when `found` could not be written on the ticket `key`, or null once it is there.
+ *
+ * @param source the tracker's source
+ * @param key the ticket
+ * @param found the finding, and who found it
+ */
+async function commentRefusal(source: TicketSource, key: string, found: Found): Promise<Answer | null> {
+  try {
+    await commentFoundOnce(source, key, found);
+    return null;
+  } catch (error) {
+    return refuse(502, `${key} has a title like this one and could not be commented on, so nothing was filed: ${firstLine(error)}`);
+  }
 }
 
 /**
@@ -434,6 +484,7 @@ function ticketRefusal(body: Body): string | null {
   if (body.priority !== undefined && !(PRIORITIES as readonly unknown[]).includes(body.priority)) return `priority must be one of ${PRIORITIES.join(", ")}`;
   if (!isKeyOrNone(body.parent)) return "parent must be a ticket's key, such as A11-475";
   if (body.unlessCovered !== undefined && typeof body.unlessCovered !== "boolean") return "unlessCovered must be true or false";
+  if (!isKeyListOrNone(body.foundBy)) return "foundBy must be a list of tickets' keys, such as A11-475";
   if (!isCloneKeyOrNone(body.repo)) return "repo must be a clone key, such as agent-org";
   return null;
 }

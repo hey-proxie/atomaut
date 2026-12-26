@@ -8,10 +8,10 @@
  *    unknown, not a clear: nothing is filed for it this pass, and the next pass asks again. A `stalled` item that names a ticket (a run, or a pull request a run holds) is about a ticket the tracker already has, so it is never filed (`detectors.ts`): a stalled pull request that no ticket holds is.
  * 2. THE WORKERS' FINDINGS. A worker that finds a defect outside its ticket's Region writes `found-on-path.json` in its ticket's folder (`found.ts`), and the board files it, relates it to the worker's ticket, and never lets the
  *    worker call the tracker. A finding that names an existing ticket is related to it instead, and one that names an escalation item is held. A finding about another board's repository (`../repo-holds/repository-owner.ts`: the one its
- *    worker or title names, HEY-318, else one its run worked in that moved, HEY-138) is never filed or related here: it is filed on the board that owns it, or held while no connection names that board.
+ *    worker or title names, HEY-318, else one its run worked in that moved, HEY-138) is never filed or related here: it is filed on the board that owns it, the findings of one defect as one (`elsewhere.ts`, HEY-420), or held while no connection names that board.
  * 3. THE WORKERS' REQUESTS TO THE TICKET WRITER (HEY-161): each entry of a run's `writer-request.json` (`writer-requests.ts`) is queued once as a quick, auto-placed request, through the same hold (`agent-hold.ts`) as the tickets above.
  *
- * THE ORDER OF A PASS (HEY-265). It first gathers everything unsettled (`gather.ts`), the findings of runs that left the queue included, and sets aside what the daily cap does not govern. The rest is grouped (`held.ts`), so one defect is one
+ * THE ORDER OF A PASS (HEY-265). It first gathers everything unsettled (`gather.ts`), the findings of runs that left the queue included, and sets aside what the daily cap does not govern, sending other boards' findings once every run is read. The rest is grouped (`held.ts`), so one defect is one
  * ticket, and put in order (`drain-order.ts`): released, then the most serious, then the oldest. Each group in turn is compared with the tracker, then merged, filed or held (`settle-group.ts`), so the cap delays a finding and never buries it.
  *
  * GUARD RAILS, for what this board's own tracker is given. At most `tickets.filing.dailyCap` tickets a UTC day, the board's and the workers' together, and the agents' ticket-writer requests (10 by default). A finding in the escalation list's areas, a candidate past the cap and every candidate past
