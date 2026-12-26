@@ -125,7 +125,7 @@ const wrapperBefore = (words: readonly string[], at: number): number =>
   });
 
 /** Whether `option` of the wrapper `name` takes the next word as its value. */
-const doesTakeValue = (name: string, option: string): boolean => Object.hasOwn(WRAPPER_VALUE_OPTIONS, name) && WRAPPER_VALUE_OPTIONS[name].test(option);
+export const doesTakeValue = (name: string, option: string): boolean => Object.hasOwn(WRAPPER_VALUE_OPTIONS, name) && WRAPPER_VALUE_OPTIONS[name].test(option);
 
 export const baseName = (word: string): string => word.slice(word.lastIndexOf("/") + 1);
 

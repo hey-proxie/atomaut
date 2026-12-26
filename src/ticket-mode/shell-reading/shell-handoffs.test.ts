@@ -13,6 +13,8 @@ const program = (command: string): string | undefined => {
   return words[programAt(words)];
 };
 
+const written = (command: string): string[] => writtenBy({ words: command.split(" "), writes: [] } as unknown as Parameters<typeof writtenBy>[0]);
+
 const runs = (commands: readonly string[]) => commands.map((command) => ({ name: command, command, expected: "rm" }));
 
 testEach("the program behind a wrapper's flag that takes no value is found", runs([
@@ -32,7 +34,7 @@ testEach("the program behind a wrapper's flag is found when it is not rm", [{ na
   assert.equal(program(command), expected));
 
 testEach("a write behind a wrapper's flag is seen", ["sudo -n cp a b", "time -p cp a b", "env -a n cp a b"].map((command) => ({ name: command, command })), ({ command }) =>
-  assert.deepEqual(writtenBy({ words: command.split(" "), writes: [] } as unknown as Parameters<typeof writtenBy>[0]), ["a", "b"]));
+  assert.deepEqual(written(command), ["a", "b"]));
 
 testEach("a script written unseen behind a wrapper's flag leaves the command unsure", ["time -p", "env -a n"].map((prefix) => ({ name: prefix, prefix })), ({ prefix }) =>
   assert.equal(readCommand(`${prefix} cp a run.sh; bash run.sh`).sure, false));
@@ -46,7 +48,7 @@ testEach("a user or variable named like a wrapper is not taken for one", ["sudo 
   assert.equal(program(command), "cat"));
 
 testEach("the file time -o names is seen as written", ["time -o f true", "time -of true", "/usr/bin/time -ao f cat x", "time -po f ls", "time --output f true"].map((command) => ({ name: command, command })), ({ command }) =>
-  assert.equal(writtenBy({ words: command.split(" "), writes: [] } as unknown as Parameters<typeof writtenBy>[0]).includes("f"), true));
+  assert.equal(written(command).includes("f"), true));
 
 testEach("a board file time -o names is judged a write", [{ name: "time -o", command: "time -o outcome.json true" }], ({ command }) => {
   const place = { cwd: "/state/tickets/HEY-1", ticketDir: "/state/tickets/HEY-1" };
@@ -58,3 +60,6 @@ testEach("a script time -o writes and a shell then runs leaves the command unsur
 
 testEach("a cd behind time -p moves the calls after it", [{ name: "time -p cd", command: "time -p cd /x && git push" }], ({ command }) =>
   assert.deepEqual(pushesOf(command, "/here"), [{ directory: "/x", afterCommit: false }]));
+
+testEach("an -o of a wrapper after time is not taken for the file time writes", ["time stdbuf -oL cat x", "time -p stdbuf -o L cat x"].map((command) => ({ name: command, command })), ({ command }) =>
+  assert.deepEqual(written(command), []));

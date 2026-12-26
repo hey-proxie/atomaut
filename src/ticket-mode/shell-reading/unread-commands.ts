@@ -7,7 +7,7 @@
 import { followCommands } from "./git-commands.ts";
 import type { Follower } from "./git-commands.types.ts";
 import type { Held, Judged, Reading, Recorded, Seen } from "./unread-commands.types.ts";
-import { baseName, GIT, handedScripts, OPENERS, programAt, runPositions, SHELL } from "./shell-handoffs.ts";
+import { baseName, doesTakeValue, GIT, handedScripts, OPENERS, programAt, runPositions, SHELL } from "./shell-handoffs.ts";
 import type { ShellCommand } from "./shell-script.types.ts";
 
 /** The programs that do not run the text they are given in ordinary use. A program is added only when that holds of it. */
@@ -125,15 +125,22 @@ function outputsOf(words: readonly string[]): string[] {
 
 /** The files a `time` before the program of `words` writes by its `-o`, whatever that program does. */
 function timedOutputs(words: readonly string[]): string[] {
-  const end = programAt(words);
-  const before = words.slice(0, end < 0 ? words.length : end);
-  const time = before.findIndex((word) => baseName(word) === "time");
-  if (time === -1) return [];
-  const options = before.slice(time + 1);
+  const options = timeOptions(words);
   return options.flatMap((word, at) => {
     const found = TIME_OUTPUT.exec(word);
     return found === null ? [] : [found[1] || (options[at + 1] ?? "")];
   });
+}
+
+/** The options and their values that a `time` before the program of `words` is given, or none where there is no `time`. */
+function timeOptions(words: readonly string[]): readonly string[] {
+  const end = programAt(words);
+  const before = words.slice(0, end < 0 ? words.length : end);
+  const time = before.findIndex((word) => baseName(word) === "time");
+  if (time === -1) return [];
+  const after = before.slice(time + 1);
+  const next = after.findIndex((word, at) => !word.startsWith("-") && !doesTakeValue("time", after[at - 1] ?? ""));
+  return next === -1 ? after : after.slice(0, next);
 }
 
 /** Whether the program of `words` is one known not to run its text. */
