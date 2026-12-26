@@ -23,7 +23,7 @@ test("HEY-439: a run of the tests starts no unit, and is not told where the user
   const { lines, print } = listening();
   const dependencies = { cwd: root, environment: { ATOMAUT_BUDGET_JOBS: "1" }, print, complain: print, canScope: async () => false, control: { systemctl: async () => "" }, canSandbox };
   assert.equal(await breakCheck(["--base", "HEAD"], dependencies), 0);
-  assert.match(lines.join("\n"), /0 caught, 0 not caught|1 faults, 1 tried, 0 caught, 1 not caught/);
+  assert.match(lines.join("\n"), /1 faults, 1 tried, 0 caught, 1 not caught/);
 });
 
 const isSandboxed = await canSandbox();
