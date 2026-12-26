@@ -1,7 +1,7 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every operation is handed a stub `run`; nothing here spawns `gh` or needs a token
 /**
- * A11-160 (step 9): THE QUERY AND THE READING OF THE CLOSED-ROW PAGE `settle-closed-rows.ts` WALKS, which core's test of the pass used to assert (`src/packaging/settle-closed-status.test.ts`) and which are the plugin's now
+ * A11-160 (step 9): THE QUERY AND THE READING OF THE CLOSED-ROW PAGE `settle-closed-rows.ts` WALKS, which core's test of the pass used to assert (`src/packaging/row-state/settle-closed-status.test.ts`) and which are the plugin's now
  * (core's tests of the walk run on the fake code host's pages). The argument lists are copied from `closedRowsPageQuery`, as it stood in `src/settle-closed-status.ts`.
  *
  * #2081, ON REVIEW, THEN #2719 REPLACED THE READ ENTIRELY: THE FLOOR'S POPULATION IS A POPULATION, NOT A PAGE, AND NOT A CAPPED SEARCH EITHER. A cursor walk of `repository.issues(states: CLOSED)` is not capped by

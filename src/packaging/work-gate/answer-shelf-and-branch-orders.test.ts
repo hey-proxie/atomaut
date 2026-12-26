@@ -15,7 +15,7 @@ import { answersOwed, answerOrders, withAnswerLabel } from "../../work-gate/caus
 import { ANSWER_PREFIX } from "../../holds/waiting-condition.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
 import { workGateSource } from "../../lib/work-gate-source.ts";
-import { connectionOf } from "../rows-by-label-fixtures.ts";
+import { connectionOf } from "../row-state/rows-by-label-fixtures.ts";
 import { readyRow, decide } from "./gate-builders-fixture.ts";
 import type { NumberedRow, OrderedCause, OrderSubject } from "./index.types.ts";
 

@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { entriesOf, grownEntries, renamedSince } from "../moved-entries/moved-entries-fixture.ts";
-import { gitBaseReads, textAtBaseFrom } from "../shrinking-list-fixture.ts";
+import { gitBaseReads, textAtBaseFrom } from "../ratchets/shrinking-list-fixture.ts";
 import type { BlockingBaseline, GrowthJudgement, GrowthMoves, GrowthOptions, GrowthReads } from "./blocking-calls-growth-fixture.types.ts";
 
 export const BASELINE_FILE = "blocking-calls.baseline.json";

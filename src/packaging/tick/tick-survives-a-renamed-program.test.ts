@@ -11,9 +11,9 @@ import { dirname, join } from "node:path";
 import { PROJECT_ROOT } from "../host-units-project.ts";
 import { installPendingFindings, programsLostByMove, programsNamedBy, updateTool } from "../../update-tool-program.ts";
 import { moduleSource } from "../../lib/source-text-reads.ts";
-import { memoryToolGit, shaOf } from "../update-tool-git-memory.test.support.ts";
+import { memoryToolGit, shaOf } from "../titles-git-memory/update-tool-git-memory.test.support.ts";
 import type { Host, HostCase, Release } from "./tick-survives-a-renamed-program.types.ts";
-import type { ToolRepository } from "../update-tool-git-memory.test.support.types.ts";
+import type { ToolRepository } from "../titles-git-memory/update-tool-git-memory.test.support.types.ts";
 import assert from "node:assert/strict";
 
 /**

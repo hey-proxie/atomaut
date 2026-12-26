@@ -24,7 +24,7 @@ import { memoryClaimGit } from "../../row-claim/claim-git-memory.test.support.ts
 import { spawnEnvironment, WORKERS_GH_CONFIG_DIR } from "../../wake/pull-request-spawn-orders.ts";
 import { readSpareCycles, sparePathsFrom } from "../../wake/session-endings.ts";
 import { registerSpawn } from "../../wake/fyi-delivery-and-limits.ts";
-import { startedPanes } from "../started-pane.ts";
+import { startedPanes } from "../started-programs/started-pane.ts";
 import { hostConfigPath } from "../../host/host-config.ts";
 import type { CommandOptions, TemporaryDirectoryBody } from "../index.types.ts";
 import type { HerdrWorkspace, TeardownHerdrOptions, WorktreeReading } from "./wake-spare-teardown.test.types.ts";

@@ -12,7 +12,7 @@ import { parseOrders } from "./wake/seat-reset.ts";
 import { refusalReport } from "./wake/merge-queue-wait.ts";
 import { sayClaimRefusal, spawnClaimability } from "./wake/release-line-and-seats.ts";
 import { isStartingFresh, type SpawnClaimer } from "./wake/pull-request-spawn-orders.ts";
-import { startedPanes } from "./packaging/started-pane.ts";
+import { startedPanes } from "./packaging/started-programs/started-pane.ts";
 import { testEach } from "./lib/test-each.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";

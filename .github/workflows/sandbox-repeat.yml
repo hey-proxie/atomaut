@@ -12,7 +12,7 @@ on:
     paths:
       - src/lib/git-sandbox.ts
       - src/lib/git-sandbox.test.ts
-      - src/packaging/region-paths-checkout.e2e.test.ts
+      - src/packaging/row-specification/region-paths-checkout.e2e.test.ts
       - .github/workflows/sandbox-repeat.yml
 
 permissions:
@@ -60,7 +60,7 @@ jobs:
       - name: The sandbox's two test files, 30 runs
         run: |
           for run in $(seq 1 30); do
-            node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts src/lib/git-sandbox.test.ts src/packaging/region-paths-checkout.e2e.test.ts > "$RUNNER_TEMP/repeat.log" 2>&1 \
+            node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts src/lib/git-sandbox.test.ts src/packaging/row-specification/region-paths-checkout.e2e.test.ts > "$RUNNER_TEMP/repeat.log" 2>&1 \
               || { echo "run $run failed"; cat "$RUNNER_TEMP/repeat.log"; exit 1; }
           done
           echo "30 runs, all green"

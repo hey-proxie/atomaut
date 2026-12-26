@@ -17,12 +17,12 @@ import type { HealthFigures } from "../../../ticket-mode/instance-health/health-
 
 const checksOf = async (over: Partial<DoctorDependencies> = {}) => byName(await diagnose(dependencies(over)));
 
-const FLAKY: DoctorDependencies["flakes"] = () => ({ limit: 3, days: 7, tests: [{ test: "src/packaging/region-paths-checkout.test.ts > a checkout leaves nothing behind", check: "suite (2)", count: 3, last: NOW, runs: ["https://github.com/a11ign/agent-org/actions/runs/40382975143/job/2"] }] });
+const FLAKY: DoctorDependencies["flakes"] = () => ({ limit: 3, days: 7, tests: [{ test: "src/packaging/row-specification/region-paths-checkout.test.ts > a checkout leaves nothing behind", check: "suite (2)", count: 3, last: NOW, runs: ["https://github.com/a11ign/agent-org/actions/runs/40382975143/job/2"] }] });
 
 test("A11-300: `flaky tests` passes while no test has flaked three times in seven days, and warns, naming each test and how often it flaked, when one has", async () => {
   assertRow(await checksOf(), "flaky tests", { ok: true, detail: "no test has flaked 3 times in 7 days" });
   const flaky = await checksOf({ flakes: FLAKY });
-  assertRow(flaky, "flaky tests", { ok: true, detail: "src/packaging/region-paths-checkout.test.ts > a checkout leaves nothing behind (suite (2)) flaked 3 times", fix: /needs a fix: the chairman's session files a ticket for each one listed/ });
+  assertRow(flaky, "flaky tests", { ok: true, detail: "src/packaging/row-specification/region-paths-checkout.test.ts > a checkout leaves nothing behind (suite (2)) flaked 3 times", fix: /needs a fix: the chairman's session files a ticket for each one listed/ });
   assert.equal(flaky["flaky tests"].warning, true, "a warning, not a failure: the install works, so the exit code is unchanged");
   assert.match(report(Object.values(flaky)), /WARN/);
 });

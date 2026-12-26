@@ -1,10 +1,10 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `run` answers from a recorded table: no GitHub CLI runs
 /**
- * #5039 / #5050 (A11-160, step 9, moved from `src/packaging/no-search-reads.test.ts`, whose `run` stubs fed GitHub's GraphQL connections and its refusal text to core's readers): NO SEARCH-BACKED READ ON THE CLAIM
+ * #5039 / #5050 (A11-160, step 9, moved from `src/packaging/source-guards/no-search-reads.test.ts`, whose `run` stubs fed GitHub's GraphQL connections and its refusal text to core's readers): NO SEARCH-BACKED READ ON THE CLAIM
  * PATH OR IN THE GATE, AND ONE REFUSAL IS ASKED ONCE PER TICK. What GitHub is asked (a connection read whose label is a variable, never `--label` or `--search`) and how its answer is read (a connection's pages, a
  * payload that is not one, a refusal for a limit) are this plugin's, so the stubbed answers are fed to the real operations here. What the claim and the gate DECIDE from the rows they get back is core's, and
- * `src/packaging/no-search-reads.test.ts` holds it over the fake code host's rows.
+ * `src/packaging/source-guards/no-search-reads.test.ts` holds it over the fake code host's rows.
  *
  * `gh issue list --label X` (and `--search`) is sent by `gh` as a GitHub SEARCH, whose allowance is separate from and far smaller than the GraphQL points. On 2026-10-11 the scheduler App's installation spent it and every
  * claim was refused for it (`B4 COULD NOT BE ASKED`, eighteen times in thirty minutes) while 3,948 points were left and a plain `gh api graphql` still worked.
@@ -19,7 +19,7 @@ import { beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import type { RowsHelpers } from "../../../../src/plugins/contracts/code-host-rows.ts";
 import { rowsReadHelpers } from "../../../../src/plugins/rows-light-helpers.ts";
-import { closedAnswerConnection, connectionOf, readsClosedAnswerRows, readsRecentlyClosed, readsRowsByLabel, recentlyClosedConnection } from "../../../../src/packaging/rows-by-label-fixtures.ts";
+import { closedAnswerConnection, connectionOf, readsClosedAnswerRows, readsRecentlyClosed, readsRowsByLabel, recentlyClosedConnection } from "../../../../src/packaging/row-state/rows-by-label-fixtures.ts";
 import { createRows } from "../index.ts";
 import type { CommandRunner } from "../index.types.ts";
 import type { Cleanup, NamedReadStub } from "./rows-by-label.types.ts";

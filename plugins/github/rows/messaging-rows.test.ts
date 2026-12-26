@@ -15,7 +15,7 @@ import { assertReadOnlyGh as assertReadOnlyReply } from "../../../src/messaging/
 import { assertReadOnlyGh as assertReadOnlyWatch, createGhReader } from "../../../src/messaging/watch.ts";
 import type { RowsHelpers } from "../../../src/plugins/contracts/code-host-rows.ts";
 import { rowsReadHelpers } from "../../../src/plugins/rows-light-helpers.ts";
-import { sinceAnswer, readsRowsSince } from "../../../src/packaging/rows-by-label-fixtures.ts";
+import { sinceAnswer, readsRowsSince } from "../../../src/packaging/row-state/rows-by-label-fixtures.ts";
 import { createRows } from "./index.ts";
 import type { FixtureFailures, FixtureRow, RowAddress } from "./messaging-rows.types.ts";
 import { addLabelAsync, commentOnRowAsync, issueCommentsAsync, messagingRows, openPullChecksAsync, pullReviewDecisionAsync, readRowAsync, removeLabelAsync, restGetAsync } from "./messaging-rows.ts";

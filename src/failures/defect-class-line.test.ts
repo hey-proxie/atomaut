@@ -11,7 +11,7 @@ import type { OpenPrReaders, Restore } from "./defect-class-line.types.ts";
 import { main as prOpen, EXIT_NOTHING_SENT } from "../pulls/pr-open.ts";
 import { createIssue } from "../row-file/roadmap-and-milestone-checks.ts";
 import { kindRefusal, withKindLabel } from "../row-file/title-kind-and-label-refusals.ts";
-import { connectionOf, readsRowsByLabel } from "../packaging/rows-by-label-fixtures.ts";
+import { connectionOf, readsRowsByLabel } from "../packaging/row-state/rows-by-label-fixtures.ts";
 import { REPO } from "../project/project-identity.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";

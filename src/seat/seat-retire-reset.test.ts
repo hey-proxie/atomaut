@@ -19,7 +19,7 @@ import { deliveryCounts, endFinishedReviewers, endSeatRuns } from "../wake/seat-
 import { registerReviewer, reviewerPathsFrom } from "../wake/reviewer-tokens-and-checkouts.ts";
 import { readReviewerRegistry } from "../work-gate/causes/org-health-reviewer-auth.ts";
 import { INSIDE } from "../review/review-trust.ts";
-import { startedPanes } from "../packaging/started-pane.ts";
+import { startedPanes } from "../packaging/started-programs/started-pane.ts";
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 
 const agents = (spec: Record<string, string>) =>

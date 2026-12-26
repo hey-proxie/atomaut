@@ -40,7 +40,7 @@ import { readReviewerRegistry } from "./work-gate/causes/org-health-reviewer-aut
 import { REVIEWER_REGISTRY_FILE } from "./work-gate/vocabulary.ts";
 import { parityOwner } from "./review/review-attribution.ts";
 import { sandboxGitEnvironment } from "./lib/git-environment.ts";
-import { STUB_STARTED_PANE } from "./packaging/started-pane.ts";
+import { STUB_STARTED_PANE } from "./packaging/started-programs/started-pane.ts";
 import { hostFileWithoutStateDirectory } from "./lib/undeclared-host-fixture.ts";
 import { DOOR_SPELLING, escapedForRegex, agents, ROSTER, STUB_MODE, TICK_ENTRY, reviewOrder, NO_ENGINEERS, ROW_ORDER, world, writeGitStub } from "./wake-reviewer-instance/reviewer-instance-fixture.ts";
 import type { RefusalReading } from "./wake-reviewer-instance.types.ts";

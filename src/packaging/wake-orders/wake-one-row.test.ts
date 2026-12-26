@@ -23,7 +23,7 @@ import { isSpareRole, cycleVerdict, spareInstances } from "../../wake/merge-queu
 import { endFinishedSpares } from "../../wake/ci-class-and-spares.ts";
 import { readSpareCycles, sparePathsFrom } from "../../wake/session-endings.ts";
 import { registerSpawn, settleAbsentInstance } from "../../wake/fyi-delivery-and-limits.ts";
-import { startedPanes } from "../started-pane.ts";
+import { startedPanes } from "../started-programs/started-pane.ts";
 import { claimerFor, deliverySpawning } from "../../wake.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";

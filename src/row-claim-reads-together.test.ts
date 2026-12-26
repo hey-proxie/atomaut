@@ -22,7 +22,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { claimRow, CLAIM_LABEL } from "./row-claim.ts";
-import { connectionOf, readsRowsByLabel } from "./packaging/rows-by-label-fixtures.ts";
+import { connectionOf, readsRowsByLabel } from "./packaging/row-state/rows-by-label-fixtures.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { fakePluginDependencies } from "./plugins/fakes/dependencies.ts";
 import { createCodeHost } from "../plugins/github/code-host/code-host.ts";

@@ -14,7 +14,7 @@ import type { ClaimedRowComment } from "./claimed-row-amended.types.ts";
 import { readLedger, WAKE_TTL_MS } from "../../wake/session-endings.ts";
 import { JUDGMENT_TTL_MS } from "../../wake/seat-reset.ts";
 import { workGateSource } from "../../lib/work-gate-source.ts";
-import { connectionOf, readsRowsByLabel } from "../rows-by-label-fixtures.ts";
+import { connectionOf, readsRowsByLabel } from "../row-state/rows-by-label-fixtures.ts";
 import { blockedByClosed, heldRow, decide } from "./gate-builders-fixture.ts";
 
 afterEach(() => forgetActivation());
