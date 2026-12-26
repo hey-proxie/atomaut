@@ -8,13 +8,33 @@ export type HoldResource = "io" | "cpu";
  */
 export type Counting = Readonly<{ of: (process: RunProcess) => number; reapedIntoParent: boolean }>;
 
-/** What one process has added up to in a hold: the process, the total, the reading at the previous look (so a look adds only what is new), and whether it is the pane's shell or the agent, which are never stopped. */
-export type Tally = { readonly process: RunProcess; total: number; last: number; guarded: boolean };
+/**
+ * What one process has added up to in a hold: the process, its own total, the reading at the previous look (so a look adds only what is new), the sum over its ended children with what theirs had, the largest one of them, and whether
+ * it is the pane's shell or the agent, which are never stopped.
+ */
+export type Tally = { readonly process: RunProcess; total: number; last: number; endedSum: number; endedMax: number; guarded: boolean };
 
-/** A process that ended: as it was last seen, and its last reading. */
-export type Ended = Readonly<{ process: RunProcess; last: number }>;
+/** A process that ended: as it was last seen, and its tally. */
+export type Ended = Readonly<{ process: RunProcess; tally: Tally }>;
 
-/** The run named for a hold: its unit, what its processes added up to, its share of all runs', and its heaviest command (null when the share is under half, or none runs that may be stopped). */
+/** What of an ended process's tally passes to a living one. */
+export type AmountOf = (tally: Tally) => number;
+
+/** What a choice is made from: the processes that run now, each one's tally, the keys of the processes this hold stopped and those of their ancestors. */
+export type Standing = Readonly<{ processes: readonly RunProcess[]; tallyOf: (process: RunProcess) => Tally; stopped: ReadonlySet<string>; aboveStopped: ReadonlySet<string> }>;
+
+/** What ended processes pass to a living one, by its key. */
+export type Passed = Readonly<{ heir: string; amount: number }>;
+
+/** The processes of one run as a tree: by pid, the children of each pid, and each one's tally. */
+export type Tree = Standing & Readonly<{ byPid: ReadonlyMap<number, RunProcess>; children: ReadonlyMap<number, readonly RunProcess[]> }>;
+
+/**
+ * What the board stops: the command named, with the figure it is named for (its own, or its tree's when it is stopped with what runs below it), the processes below it that are stopped too, and the keys of its ancestors.
+ */
+export type Choice = Readonly<{ command: Readonly<Pick<Tally, "process" | "total">>; below: readonly RunProcess[]; above: readonly string[] }>;
+
+/** The run named for a hold: its unit, what its processes added up to, its share of all runs', and its heaviest running process (what is stopped is the {@link Choice}; null when the share is under half, or none runs that may be stopped). */
 export type Cause = Readonly<{ unit: string; figure: number; share: number; command: Tally | null }>;
 
 /** A process as its pid and start time name it: the pid alone may be reused. */

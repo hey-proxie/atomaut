@@ -122,8 +122,11 @@ const oneLine = (text: string): string => text.replaceAll(/[\s\p{Cc}]+/gu, " ").
 /** What a command is called: the first process of its `tree` below its `root` that is not a shell, else what the `root` shell was asked to run, because its command line begins with the preamble Claude Code writes. */
 function nameOfCommand({ root, tree }: Command): string {
   const named = tree.slice(1).find(({ process }) => !SHELLS.has(programOf(process)))?.process;
-  return clip(oneLine(named?.command ?? askedOf(root.command)));
+  return named === undefined ? shownCommand(root.command) : clip(oneLine(named.command));
 }
+
+/** The command line `line` as a message names it: what a tool's shell was asked to run, on one line, cut. PURE. */
+export const shownCommand = (line: string): string => clip(oneLine(askedOf(line)));
 
 /** What the shell whose command line is `line` was asked to run, with the quoting of its `eval` undone, else the whole `line`. */
 const askedOf = (line: string): string => ASKED.exec(line)?.[1]!.replaceAll(`'"'"'`, "'") ?? line;
