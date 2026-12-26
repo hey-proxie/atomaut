@@ -10,9 +10,9 @@ import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters
 import { CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArgument, keysArgument, objectSchema, optionalFlag, optionalText, textArgument } from "./tool-arguments.ts";
 import type { Arguments } from "./tool-arguments.types.ts";
 import type { ActionDependencies, ListedAsk, ModelAndEffort, NamedModelAndEffort, PausedBody, PauseWording, QueueAnswerChoices, RunActionSpec, ToolRun } from "./action-tools.types.ts";
-import type { BoardClient } from "./board-client.types.ts";
-import { entryOf, readAsks, readConfig, readEntry, readQueue } from "./board-reads.ts";
-import type { QueueRead } from "./board-reads.types.ts";
+import type { BoardClient } from "./board/board-client.types.ts";
+import { entryOf, readAsks, readConfig, readEntry, readQueue } from "./board/board-reads.ts";
+import type { QueueRead } from "./board/board-reads.types.ts";
 import { oneLine } from "./cap.ts";
 import { answerOrRefusal } from "./protocol.ts";
 import type { Tool, ToolAnswer } from "./protocol.types.ts";

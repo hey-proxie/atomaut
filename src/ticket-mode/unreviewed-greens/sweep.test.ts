@@ -10,7 +10,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
-import { healthOf, queueOf } from "../../mcp/board-cases.test.support.ts";
+import { healthOf, queueOf } from "../../mcp/board/board-cases.test.support.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import { SOURCES } from "../board-signals/sweep.ts";
 import { newPoolContext } from "../pool/pool-context.ts";

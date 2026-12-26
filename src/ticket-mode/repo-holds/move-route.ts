@@ -2,7 +2,7 @@
 /**
  * `POST /api/tracker/<KEY>/move` with `{ repo?, state?, who?, confirm }` (HEY-138, HEY-318): a ticket of another board's repository is moved to that board, in one call.
  *
- * THE ROUTE `move_ticket` (`mcp/move-tool.ts`) POSTS. A person did this by hand for each ticket: filed it again on the other board, cancelled it here and removed it. It runs those steps in that order, and FILES BEFORE IT ACTS HERE: acting
+ * THE ROUTE `move_ticket` (`mcp/tickets/move-tool.ts`) POSTS. A person did this by hand for each ticket: filed it again on the other board, cancelled it here and removed it. It runs those steps in that order, and FILES BEFORE IT ACTS HERE: acting
  * here first could leave a cancelled ticket with no new one. What the owning board answered is written at once, in `moved-tickets.json` (`move-record.ts`) and on a queued run (`Entry.refiled`), so a step that fails after it is
  * finished by the same call again, which files nothing.
  *

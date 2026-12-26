@@ -3,8 +3,8 @@ import type { ErrorsRead } from "../../ticket-mode/failure-alerts/errors.types.t
 import type { HostRead } from "../../ticket-mode/board-routes/host-route.types.ts";
 import type { RunChangesRead } from "../../ticket-mode/board-routes/run-changes-route.types.ts";
 import type { UnqueuedRead } from "../../ticket-mode/pull-routes/unqueued-route.types.ts";
-import type { readBoardSignals, readFilings } from "../board-reads.ts";
-import type { AsksRead, HealthRead, QueueRead } from "../board-reads.types.ts";
+import type { readBoardSignals, readFilings } from "../board/board-reads.ts";
+import type { AsksRead, HealthRead, QueueRead } from "../board/board-reads.types.ts";
 
 /** One source's answer: its value, or null with why. */
 export type Part<T> = Readonly<{ value: T | null; failure: string | null }>;

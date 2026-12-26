@@ -1,6 +1,6 @@
-import type { BoardClient } from "../../mcp/board-client.types.ts";
-import type { QueueRead } from "../../mcp/board-reads.types.ts";
-import type { Routes } from "../../mcp/fake-board.test.support.types.ts";
+import type { BoardClient } from "../../mcp/board/board-client.types.ts";
+import type { QueueRead } from "../../mcp/board/board-reads.types.ts";
+import type { Routes } from "../../mcp/board/fake-board.test.support.types.ts";
 import type { ExecResult } from "../../plugins/manifest.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
 import type { ClaudeBounds } from "../readiness/headless-claude.types.ts";

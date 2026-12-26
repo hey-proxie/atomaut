@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { ViewEntry } from "../../ticket-mode/board-view/view-types-and-filters.ts";
 import { attentionItems } from "../needs-attention.ts";
-import { A11_231, healthOf, NOW, queueOf } from "../board-cases.test.support.ts";
+import { A11_231, healthOf, NOW, queueOf } from "../board/board-cases.test.support.ts";
 import { laneOf } from "./lanes.ts";
 import { repositoryHeldItems } from "./repository-held.ts";
 

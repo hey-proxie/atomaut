@@ -15,10 +15,10 @@
  */
 import { levelLine } from "../../lib/text/level-line.ts";
 import { actionTools } from "../../mcp/action-tools.ts";
-import type { BoardClient } from "../../mcp/board-client.types.ts";
+import type { BoardClient } from "../../mcp/board/board-client.types.ts";
 import type { Tool, ToolAnswer } from "../../mcp/protocol.types.ts";
-import { pullRerunTools } from "../../mcp/pull-rerun-tools.ts";
-import { trackerTools } from "../../mcp/tracker-tools.ts";
+import { pullRerunTools } from "../../mcp/pull-requests/pull-rerun-tools.ts";
+import { trackerTools } from "../../mcp/tickets/tracker-tools.ts";
 import { type Action, nameOf, refOf } from "./items.ts";
 import type { Carried, Entry, ItemRef, Offered } from "./index.types.ts";
 import type { Caps, Calls, EntryCalls, KeyCalls, PullCalls, Refusal, Step, Taking } from "./carry-out.types.ts";

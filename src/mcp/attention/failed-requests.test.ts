@@ -9,8 +9,8 @@ import { retryWriter } from "../../ticket-mode/outside-calls/failed-retry.ts";
 import { dismissWriter, emptyQueue, STOPPED_ON_THE_BOARD } from "../../ticket-mode/queue-store/queue.ts";
 import type { Queue, WriterRun } from "../../ticket-mode/queue/queue-entries-and-outcomes.ts";
 import { attentionItems } from "../needs-attention.ts";
-import { healthOf, NOW, queueOf } from "../board-cases.test.support.ts";
-import { fakeBoard } from "../fake-board.test.support.ts";
+import { healthOf, NOW, queueOf } from "../board/board-cases.test.support.ts";
+import { fakeBoard } from "../board/fake-board.test.support.ts";
 import { readTools } from "../read-tools.ts";
 import { failedRequestItems, QUOTED_REQUEST_CHARS } from "./failed-requests.ts";
 
