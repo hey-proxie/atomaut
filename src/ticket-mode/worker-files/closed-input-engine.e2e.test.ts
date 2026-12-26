@@ -27,28 +27,28 @@ const skip = process.platform === "linux" && spawnSync("claude", ["--version"]).
 const cache: SessionCache = {};
 
 test("Claude Code runs the script before a command, so a `cat` nothing feeds ends and the input is `/dev/null`", { skip }, async () => {
-  assert.equal(await run().unset, AS_TODAY, "POSITIVE CONTROL: with no script the input is open and `cat` waits");
-  assert.equal(await run().set, CLOSED);
+  assert.equal(await startedSessions().unset, AS_TODAY, "POSITIVE CONTROL: with no script the input is open and `cat` waits");
+  assert.equal(await startedSessions().set, CLOSED);
 });
 
 test("a script that is missing leaves the command running as today", { skip }, async () => {
-  assert.equal(await run().missing, AS_TODAY);
+  assert.equal(await startedSessions().missing, AS_TODAY);
 });
 
 test("a script that cannot be read leaves the command running as today", { skip: skip || (process.getuid?.() === 0 && "root can read any file") }, async () => {
-  assert.equal(await run().unreadable, AS_TODAY);
+  assert.equal(await startedSessions().unreadable, AS_TODAY);
 });
 
 test("a SessionStart hook's variable and the closed input both take effect", { skip }, async () => {
-  assert.equal(await run().hook, CLOSED.replace("hook=unset", "hook=yes"));
+  assert.equal(await startedSessions().hook, CLOSED.replace("hook=unset", "hook=yes"));
 });
 
 test("a `CLAUDE_ENV_FILE` of the starting environment is replaced by the settings' own", { skip }, async () => {
-  assert.equal(await run().inherited, CLOSED);
+  assert.equal(await startedSessions().inherited, CLOSED);
 });
 
 /** The sessions, started by the first test that asks and shared by the rest. */
-function run(): Sessions {
+function startedSessions(): Sessions {
   cache.sessions ??= sessions();
   return cache.sessions;
 }
@@ -87,10 +87,13 @@ async function session({ script, inherited, hasSessionStartHook }: EngineCase): 
   writeFileSync(join(home, "settings.json"), JSON.stringify(settings));
   const api = await standIn();
   const environment = { PATH: process.env.PATH ?? "", HOME: home, CLAUDE_CONFIG_DIR: join(home, "config"), ANTHROPIC_BASE_URL: api.url, ANTHROPIC_API_KEY: "made-up", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", ...(inherited === undefined ? {} : { CLAUDE_ENV_FILE: inherited }) };
-  const child = spawn("claude", ["-p", "go", "--model", "sonnet", "--settings", join(home, "settings.json"), "--allowedTools", "Bash"], { cwd: home, env: environment, stdio: "ignore", timeout: 120_000 });
-  const code = await new Promise((resolve, reject) => { child.on("error", reject); child.on("close", resolve); });
-  api.close();
-  assert.equal(code, 0, `claude ended with ${String(code)}`);
+  try {
+    const child = spawn("claude", ["-p", "go", "--model", "sonnet", "--settings", join(home, "settings.json"), "--allowedTools", "Bash"], { cwd: home, env: environment, stdio: "ignore", timeout: 120_000 });
+    const code = await new Promise((resolve, reject) => { child.on("error", reject); child.on("close", resolve); });
+    assert.equal(code, 0, `claude ended with ${String(code)}`);
+  } finally {
+    api.close();
+  }
   return api.printed().replace(/socket:\[\d+\]/, "socket").trim();
 }
 
