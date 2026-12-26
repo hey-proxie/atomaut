@@ -23,7 +23,9 @@ import { declaredNameOf, historyChargedTests, carriedFromLiveTree, releaseScanCa
  */
 const DECLARED_HISTORY_POPULATION: Declaration[] = [
   { name: "gh-identity-host-check.e2e.test.ts", reason: "the end-to-end half of `gh-identity-host-check.test.ts`, the same edge" },
+  { name: "home-checkout-refusal.e2e.test.ts", reason: "the end-to-end half of `home-checkout-refusal.test.ts`, the same edge" },
   { name: "host-install-atomaut-launcher.e2e.test.ts", reason: "the end-to-end half of `host-install-atomaut-launcher.test.ts`, the same edge" },
+  { name: "reviewer-door-install.e2e.test.ts", reason: "the end-to-end half of `reviewer-door-install.test.ts`, the same edge" },
   { name: "gh-identity-host-check.test.ts", reason: "imports `host-units.ts` for the drift report, the same edge `host-units.test.ts` has; it was in the `host-units` folder before" },
   { name: "gh-identity.test.ts", reason: "its folder holds `gh-account-declarations.test.ts`, which imports `host-units.ts` and was in the `host-units` folder before" },
   { name: "host-check-home-specifier.test.ts", reason: "imports `host-units.ts` for `missingUnitPrograms`, the same edge; the scan reads `src/packaging` only, and this file was in `src/` before" },
