@@ -71,7 +71,6 @@
     "src/packaging/gh-identity/gh-identity-declared.test.ts": 13,
     "src/packaging/gh-identity/gh-identity-host-check.test.ts": 37,
     "src/packaging/herdr-agents/herdr-agent-call-sites.test.ts": 5,
-    "src/packaging/home-checkout-refusal.test.ts": 12,
     "src/packaging/host-install/host-install-atomaut-launcher.test.ts": 24,
     "src/packaging/host-install/host-tool-install.test.ts": 36,
     "src/packaging/host-project/host-project-paths.test.ts": 8,
