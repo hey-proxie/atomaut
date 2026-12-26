@@ -211,7 +211,7 @@ function wordsAfter(words: readonly string[], program: RegExp): readonly string[
 
 /** The directory the command `words` changes to, as a list of one, or of none. */
 function cdTarget(words: readonly string[]): string[] {
-  const from = words.findIndex((word) => !OPENERS.has(word));
+  const from = words.findIndex((word, at) => !OPENERS.has(word) && !(word === "-p" && words[at - 1] === "time"));
   if (words[from] !== "cd" && words[from] !== "pushd") return [];
   const target = words.slice(from + 1).find((word) => word !== "--");
   return target === undefined ? [] : [target];
