@@ -133,8 +133,7 @@ export function projectReadsOf(held: Tickets): Pick<TicketSource, "projects" | "
     projectPage: async (project, after) => ({ tickets: after === null ? open().filter((ticket) => ticket.project === project) : [], next: null }),
     async search(text, options = {}) {
       const term = text.trim().toLowerCase();
-      const found = options.closed === true ? every() : open();
-      return term === "" ? [] : found.filter(({ key, title }) => (options.alike === true && options.closed !== true) || key.toLowerCase() === term || title.toLowerCase().includes(term));
+      return term === "" ? [] : (options.closed === true ? every() : open()).filter(({ key, title }) => (options.alike === true && options.closed !== true) || key.toLowerCase() === term || title.toLowerCase().includes(term));
     },
   };
 }
