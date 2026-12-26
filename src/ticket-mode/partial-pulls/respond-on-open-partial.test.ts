@@ -7,6 +7,7 @@ import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { trackerWriteRoute } from "../board-routes/tracker-write-route.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { unsettledKeys } from "../queue/queue-transitions.ts";
 import { mcpDependenciesOf } from "../server/route-dependencies.ts";
 import type { Board } from "../server/board-types.types.ts";
 
@@ -145,4 +146,13 @@ test("HEY-206: a refresh that was reading while set_state moved the ticket does 
   };
   await made.restart({ source: { ...made.tracker, stateTypes, changedSince: undefined }, codeHost: made.codeHost }).refreshTracker();
   assert.equal(run(made).trackerState, undefined);
+});
+
+test("HEY-206: a refresh records a changed state over a known one, and asks no more of a run whose pull requests settled it once the state is read", async () => {
+  const open = finishedPartial({ trackerState: "started" });
+  await open.pool.refreshTracker();
+  assert.equal(run(open).trackerState, "completed");
+  const closed = finishedPartial({ pullStates: { [PR]: "closed" }, trackerState: "started" });
+  const merged = finishedPartial({ partial: undefined, pullStates: { [PR]: "merged" }, trackerState: "started" });
+  assert.deepEqual([unsettledKeys(closed.store.get()), unsettledKeys(merged.store.get())], [[], []]);
 });
