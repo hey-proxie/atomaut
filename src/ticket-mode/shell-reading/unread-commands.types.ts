@@ -6,8 +6,8 @@ export type Seen = Readonly<{ command: ShellCommand; upstream: () => readonly Sh
 /** What the reader came to: the commands, the texts it read as scripts, and why it gave up on each script it did not read. */
 export type Recorded = Readonly<{ seen: Seen[]; scripts: Set<string>; givenUp: string[] }>;
 
-/** What the commands judged so far leave behind: the texts read as scripts, the files written, and whether a variable was given a phrase. */
-export type Judged = { readonly scripts: ReadonlySet<string>; readonly written: Set<string>; readonly assignedPhrases: string[] };
+/** What the commands judged so far leave behind: the texts read as scripts, the files written, the phrases given to variables, and the phrases they held that were not read. */
+export type Judged = { readonly scripts: ReadonlySet<string>; readonly written: Set<string>; readonly assignedPhrases: string[]; readonly earlierPhrases: string[] };
 
 /** What the guards read of one command: the calls it runs, and whether that is surely all of them. */
 export type Reading = Readonly<{ calls: readonly string[]; sure: boolean }>;

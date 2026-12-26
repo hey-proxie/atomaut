@@ -153,6 +153,9 @@ function finishedPrompt({ row, ended }: Pick<FinishedOrderInput, "row" | "ended"
     + RESULT_IS_THE_ANSWER;
 }
 
+/** The most text a process listing may be, in bytes. A test run names every file on its command line, so a few of them pass node's own 1 MB, and the read would throw. */
+const PS_MAX_BUFFER = 64 * 1024 * 1024;
+
 /**
  * The lab jobs dispatched from this host and not yet ended (#3007): `waiting.labJobs` for `fleetIdleReading`. READ-ONLY: one `ps`,
  * which touches neither the lab nor the fleet. A `ps` that cannot run THROWS, so a caller never reads "could not look" as "nothing
@@ -160,7 +163,7 @@ function finishedPrompt({ row, ended }: Pick<FinishedOrderInput, "row" | "ended"
  * @param [io] the read's seams: how the process listing is made
  * @param io.run `run` is the process listing, for the test
  */
-export function readDispatchedLabJobs({ run = () => String(execFileSync("ps", ["-eo", "args="], { encoding: "utf8" })) }: DispatchedJobsSeams = {}): string[] {
+export function readDispatchedLabJobs({ run = () => String(execFileSync("ps", ["-eo", "args="], { encoding: "utf8", maxBuffer: PS_MAX_BUFFER })) }: DispatchedJobsSeams = {}): string[] {
   return dispatchedJobNames(run());
 }
 
