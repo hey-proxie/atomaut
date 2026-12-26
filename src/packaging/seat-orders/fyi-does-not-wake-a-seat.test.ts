@@ -1,5 +1,5 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: clearContext -- every herdr call is the injected `run` or a shell stub on PATH; nothing here reaches gh
+// no-token: clearContext -- every herdr call is the injected `run` or a stand-in in this process; nothing here reaches gh
 /**
  * #3562 (chairman, 2026-10-04): AN FYI NEVER WAKES OR CLEARS A LEAD SEAT.
  *
@@ -12,13 +12,11 @@
  * every "does not wake" test below), a `reviewer-<n>` still gets an undeclared re-review request at once, and the same FYI that is held with
  * nothing to ride DOES arrive when a real order comes.
  */
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, readFileSync, rmSync, chmodSync, existsSync } from "node:fs";
+import { writeFileSync, readFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import { FYI_STALE_MS, handoffQueuePath, isLeadSeat, readHandoffs } from "../../wake/seat-reset.ts";
 import { foldFyis, retireRiddenFyis, ridingGateOrders } from "../../wake/fyi-queue.ts";
 import { holdsAsFyi, SETTLE_TEST_CLOCK_ENV } from "../../wake/fyi-delivery-and-limits.ts";
@@ -26,12 +24,20 @@ import { EXIT, STANCE, directRecordPath, promptOrQueue } from "../../sessions/pr
 import { startedPanes } from "../started-programs/started-pane.ts";
 import { hostFileWithoutStateDirectory } from "../../lib/stand-ins/undeclared-host-fixture.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
+import { answeringPrograms, standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type {
   EntryOptions, HandoffId, InDirectoryBody, QuietBody, Queued, SavedWrites, SendOptions, TickOptions, TickRunInput,
 } from "./fyi-does-not-wake-a-seat.types.ts";
 
-const WAKE_ENTRY = fileURLToPath(new URL("../../commands/wake-cli.ts", import.meta.url));
-const STUB_MODE = 0o755;
+const WAKE_ENTRY = new URL("../../commands/wake-cli.ts", import.meta.url);
+/** The tick reads the project at load, so it is imported only once the runner has named one. */
+const { main } = await import("../../wake.ts");
+/** A delivery from this process fetches before it types; the fetch succeeds and says nothing. */
+const quietGit = standInForFile(({ file }) => (file === "git" ? {} : undefined));
+after(quietGit);
 const HOUR = 3_600_000;
 const FYI_TEXT = "the liaison cleared for ceo: no decision owed; I will say when it has merged";
 const GATE_TEXT = "row #3562 is ready and unclaimed";
@@ -55,12 +61,8 @@ function recorder() {
 }
 
 function inDirectory<T>(body: InDirectoryBody<T>): T {
-  const directory = mkdtempSync(join(tmpdir(), "a11y-3562-"));
-  try {
-    return body(directory, join(directory, "queue"));
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
+  const directory = temporaryDirectory("a11y-3562-");
+  return body(directory, join(directory, "queue"));
 }
 
 const quietly = <T>(body: QuietBody<T>): T => {
@@ -205,54 +207,50 @@ test("#3562 ridingGateOrders: the FYI is added to the order for ITS seat only, a
   assert.deepEqual(retired(undefined, undefined), [], "an order that carried nothing retires nothing");
 });
 
-/** herdr with `ceo` idle and ready; every call is appended to `$0.log` as its arguments joined by 0x1f and ended by 0x1e, so a MULTI-LINE order stays one record. */
-const HERDR = "#!/bin/sh\n{ printf '%s\\037' \"$@\"; printf '\\036'; } >> \"$0.log\"\ncase \"$*\" in\n"
-  + "  *'workspace list') printf '%s' '{\"result\":{\"workspaces\":[{\"label\":\"ceo\",\"agent_status\":\"idle\"}]}}' ;;\n"
-  + "  *'agent get'*) printf '%s' '{\"result\":{\"agent\":{\"agent_status\":\"idle\",\"interactive_ready\":true,\"state_change_seq\":1}}}' ;;\n"
-  + "  *) : ;;\nesac\n";
+const answer = (result: object) => ({ stdout: JSON.stringify({ result }) });
+
+/**
+ * herdr with `ceo` idle and ready; every call's words are kept in `calls`, so a MULTI-LINE order stays one record. The tick's one `git` call succeeds and says nothing.
+ * @param calls where each herdr call is kept
+ */
+const idleCeo = (calls: string[][]): StandIn => ({ file, args }) => {
+  if (file === "git") return {};
+  if (file !== "herdr") return undefined;
+  calls.push(args);
+  const line = args.join(" ");
+  if (line.endsWith("workspace list")) return answer({ workspaces: [{ label: "ceo", agent_status: "idle" }] });
+  return line.includes("agent get") ? answer({ agent: { agent_status: "idle", interactive_ready: true, state_change_seq: 1 } }) : {};
+};
 
 const entry = (id: string, ageMs: number, { decision, prompt = FYI_TEXT }: EntryOptions): Queued =>
   ({ id: `handoff/ceo/${id}`, session: "ceo", prompt, queuedAt: Date.now() - ageMs, decision, fyi: !decision });
 
-function tick({ queued, stdin = "" }: TickOptions) {
-  const directory = mkdtempSync(join(tmpdir(), "a11y-3562-tick-"));
-  try {
-    return runTick(directory, { queued, stdin });
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
+async function tick({ queued, stdin = "" }: TickOptions) {
+  const directory = temporaryDirectory("a11y-3562-tick-");
+  return runTick(directory, { queued, stdin });
 }
 
-/** The byte the herdr stub ends each recorded call with. */
-const RECORD_SEPARATOR = "\u{1E}";
-/** The byte the herdr stub joins a call's arguments with. */
-const FIELD_SEPARATOR = "\u{1F}";
-
-function runTick(directory: string, { queued, stdin }: TickRunInput) {
+async function runTick(directory: string, { queued, stdin }: TickRunInput) {
   const ledger = join(directory, "wake-ledger");
-  const stub = join(directory, "herdr");
-  writeFileSync(stub, HERDR);
-  chmodSync(stub, STUB_MODE);
   writeFileSync(handoffQueuePath(ledger), queued.map((h) => JSON.stringify(h)).join("\n") + (queued.length > 0 ? "\n" : ""));
-  const ran = spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${ledger}`], { input: stdin, encoding: "utf8",
-    env: { ...process.env, HOME: directory, ATOMAUT_HOST: hostFileWithoutStateDirectory(), PATH: `${directory}:${process.env.PATH ?? ""}`, [SETTLE_TEST_CLOCK_ENV]: "0" } });
-  const log = existsSync(`${stub}.log`) ? readFileSync(`${stub}.log`, "utf8") : "";
-  const calls = log.split(RECORD_SEPARATOR).filter(Boolean).map((record) => record.split(FIELD_SEPARATOR).filter((word, at, all) => at < all.length - 1 || word !== ""));
+  const calls: string[][] = [];
+  const environment = { HOME: directory, ATOMAUT_HOST: hostFileWithoutStateDirectory(), [SETTLE_TEST_CLOCK_ENV]: "0" };
+  const ran = await answeringPrograms(idleCeo(calls), () => inProcess(asProgram(WAKE_ENTRY, [`--ledger=${ledger}`], () => main(() => stdin)), environment));
   const typed = calls.filter((c) => c[2] === "agent" && c[3] === "prompt").map((c) => c.slice(5).join(" "));
   return { ran, typed, left: readHandoffs(handoffQueuePath(ledger)).map((h: HandoffId) => h.id) };
 }
 
 const gateOrder = JSON.stringify({ session: "ceo", cause: "pr-ready", causeKey: "ceo/pr-ready/1", prompt: GATE_TEXT });
 
-test("#3562 (b) a tick over a held FYI and NOTHING ELSE delivers nothing and leaves the queue holding it", () => {
-  const { ran, typed, left } = tick({ queued: [entry("0001", HOUR, { decision: false })] });
+test("#3562 (b) a tick over a held FYI and NOTHING ELSE delivers nothing and leaves the queue holding it", async () => {
+  const { ran, typed, left } = await tick({ queued: [entry("0001", HOUR, { decision: false })] });
   assert.equal(ran.status, 0, ran.stderr);
   assert.deepEqual(typed, [], "no herdr prompt of any kind: not the order and not a /clear");
   assert.deepEqual(left, ["handoff/ceo/0001"], "the FYI is still in the queue after the tick");
 });
 
-test("#3562 (c) the SAME FYI rides the seat's next real order -- a gate cause -- and is retired by it", () => {
-  const { ran, typed, left } = tick({ queued: [entry("0001", HOUR, { decision: false })], stdin: `${gateOrder}\n` });
+test("#3562 (c) the SAME FYI rides the seat's next real order -- a gate cause -- and is retired by it", async () => {
+  const { ran, typed, left } = await tick({ queued: [entry("0001", HOUR, { decision: false })], stdin: `${gateOrder}\n` });
   assert.equal(ran.status, 0, ran.stderr);
   const ordered = typed.filter((text) => text !== "/clear");
   assert.equal(ordered.length, 1, `one order was typed (got ${JSON.stringify(typed)})`);
@@ -260,8 +258,8 @@ test("#3562 (c) the SAME FYI rides the seat's next real order -- a gate cause --
   assert.deepEqual(left, [], "delivered, so retired");
 });
 
-test("#3562 (c) the SAME FYI rides a declared decision handoff, in its batch, and both are retired", () => {
-  const { ran, typed, left } = tick({ queued: [entry("0001", 2 * HOUR, { decision: false }), entry("0002", HOUR, { decision: true, prompt: "a ruling is needed on the freeze" })] });
+test("#3562 (c) the SAME FYI rides a declared decision handoff, in its batch, and both are retired", async () => {
+  const { ran, typed, left } = await tick({ queued: [entry("0001", 2 * HOUR, { decision: false }), entry("0002", HOUR, { decision: true, prompt: "a ruling is needed on the freeze" })] });
   assert.equal(ran.status, 0, ran.stderr);
   const ordered = typed.filter((text) => text !== "/clear");
   assert.equal(ordered.length, 1);
@@ -269,20 +267,20 @@ test("#3562 (c) the SAME FYI rides a declared decision handoff, in its batch, an
   assert.deepEqual(left, []);
 });
 
-test("#3562 (d) the positive control at the tick: a queued DECISION alone wakes an idle seat", () => {
-  const { typed, left } = tick({ queued: [entry("0002", HOUR, { decision: true, prompt: "a ruling is needed on the freeze" })] });
+test("#3562 (d) the positive control at the tick: a queued DECISION alone wakes an idle seat", async () => {
+  const { typed, left } = await tick({ queued: [entry("0002", HOUR, { decision: true, prompt: "a ruling is needed on the freeze" })] });
   assert.equal(typed.filter((text) => text !== "/clear").length, 1, "so the held-FYI tests above are not a tick that never delivers anything");
   assert.deepEqual(left, []);
 });
 
-test("#3562 (c) an FYI older than the bound is DROPPED with a line, never delivered -- on a quiet tick and when a real order goes", () => {
+test("#3562 (c) an FYI older than the bound is DROPPED with a line, never delivered -- on a quiet tick and when a real order goes", async () => {
   const old = entry("0003", FYI_STALE_MS + HOUR, { decision: false });
-  const quiet = tick({ queued: [old] });
+  const quiet = await tick({ queued: [old] });
   assert.deepEqual(quiet.typed, []);
   assert.deepEqual(quiet.left, [], "expired and retired");
   assert.match(quiet.ran.stderr, /DROPPED FYI handoff\/ceo\/0003 to ceo: queued 5\.0h ago/);
 
-  const busy = tick({ queued: [old, entry("0004", HOUR, { decision: false, prompt: "a fresh notice" })], stdin: `${gateOrder}\n` });
+  const busy = await tick({ queued: [old, entry("0004", HOUR, { decision: false, prompt: "a fresh notice" })], stdin: `${gateOrder}\n` });
   const ordered = busy.typed.filter((text) => text !== "/clear");
   assert.equal(ordered.length, 1);
   assert.ok(ordered[0].includes("a fresh notice") && !ordered[0].includes(FYI_TEXT), "the fresh one rides; the stale one does not");

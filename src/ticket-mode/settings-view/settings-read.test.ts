@@ -1,6 +1,6 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- reads temporary host and project files written by the test, and runs the real project reader on them; nothing outside the temporary folder
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -9,6 +9,11 @@ import { parseTicketSettings } from "../settings/settings.ts";
 import { readSettingsView } from "./settings-read.ts";
 import type { SettingsReadOptions } from "./settings-read.types.ts";
 import type { View } from "./settings-view.types.ts";
+import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
+
+const NO_RELEASE_TAGS: StandIn = ({ file, args }) => (file === "git" && args[0] === "tag" ? { stdout: "" } : undefined);
+after(standInForFile(NO_RELEASE_TAGS));
 
 const rowsIn = (view: View) => view.groups.flatMap((group) => group.rows);
 

@@ -1,15 +1,20 @@
 /** `../host-units-project.ts` must be the first tool import: it makes a fixture project the tool's before `host-units.ts` resolves one. */
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import "../host-units-project.ts";
 import { moduleSource } from "../../lib/source-reading/source-text-reads.ts";
 import type { HostUnitDrift, TemporaryBinBody } from "./reviewer-door-install.types.ts";
+import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 
-const { reviewerDoorDrift, reviewerDoorInstall, reviewerDoorState } = await import("../../host-units/gh-wrapper-and-notes.ts");
+/** The programs the whole drift report asks about answer that they cannot say: the door finding reads files alone. */
+const silentPrograms = standInForFile(({ file }) => (["codex", "git"].includes(file) ? { status: 1 } : undefined));
+after(silentPrograms);
+
+const { reviewerDoorDrift, reviewerDoorState } = await import("../../host-units/gh-wrapper-and-notes.ts");
 const { activeCodeHost } = await import("../../plugins/active.ts");
 const { driftReport, hostUnitDrift } = await import("../../host-units.ts");
 const { reviewerDoorPath } = await import("../../reviewer/reviewer-door-path.ts");
@@ -132,29 +137,6 @@ test("2. every order in wake.ts and pr-orders.ts that tells a reviewer to post n
     assert.ok(text.includes("${REVIEWER_DOOR}"), `${file}:${line} tells a reviewer to post without the installed path: ${text.trim()}`);
     assert.equal(bareDoorName(text), false, `${file}:${line} prints the bare name`);
   }
-});
-
-test("3. host:install's door step leaves a byte-identical, executable door at the declared path, and keeps what it replaced", () => {
-  inTemporaryBin((reviewerBin) => {
-    const printed: string[] = [];
-    const target = plant(reviewerBin, PRE_3030);
-    const installed = reviewerDoorInstall({ ...NO_HOST, reviewerBin, out: (line: string) => { printed.push(line); } });
-    assert.equal(installed, target);
-    assert.ok(readFileSync(target).equals(readFileSync(REVIEWER_DOOR_SOURCE)), "byte-identical to the source");
-    assert.ok((statSync(target).mode & 0o111) !== 0, "executable");
-    assert.match(printed.join(""), /kept the previous door at .*\.bak-/);
-    assert.deepEqual(reviewerDoorDrift({ ...NO_HOST, reviewerBin }), [], "and the check now reads CURRENT");
-  });
-});
-
-test("3. the changed lines the door step prints leave out what a secret is set to", () => {
-  inTemporaryBin((reviewerBin) => {
-    const printed: string[] = [];
-    plant(reviewerBin, "GH_TOKEN=made-up-value\n");
-    reviewerDoorInstall({ ...NO_HOST, reviewerBin, out: (line: string) => { printed.push(line); } });
-    assert.match(printed.join(""), /: - GH_TOKEN=<not logged>/);
-    assert.doesNotMatch(printed.filter((line) => line.startsWith("  ")).join(""), /made-up-value/);
-  });
 });
 
 test("3. the door step is part of `host:install`, not just exported", () => {

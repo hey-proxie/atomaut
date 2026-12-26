@@ -2,15 +2,14 @@
 // no-token: none -- reads the disk and runs `git` in a sandbox repository; nothing reaches `gh`, `herdr` or the network
 /**
  * A moved file takes its entry of a shrink-only list to its new path (`moved-entries-fixture.ts`): under git's rename with the same or a smaller number, else under the same basename with the same
- * number once the old file is gone. Any other new path is refused. The lists of paths alone (`test-spawns.baseline.json`, `blocking-calls.baseline.json`) and the numbered one share the rule.
+ * number once the old file is gone. Any other new path is refused. The lists of paths alone (`test-spawns.baseline.json`, `blocking-calls.baseline.json`) and the numbered one share the rule. Git's own reading of a rename is in `moved-entries.e2e.test.ts`; this file starts no program.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { withGitSandbox } from "../../lib/git/git-sandbox.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { entriesOf, grownEntries, renamedSince } from "./moved-entries-fixture.ts";
+import { entriesOf, grownEntries } from "./moved-entries-fixture.ts";
 import type { Entries } from "./moved-entries-fixture.types.ts";
 
 const OLD = "src/a.test.ts";
@@ -49,15 +48,4 @@ test("the same rule holds a list of paths alone: a moved file keeps its place, a
   assert.deepEqual(grownEntries({ ...change, current: entriesOf([NEW]), renamed: gitNamed }), []);
   assert.deepEqual(grownEntries({ ...change, current: entriesOf([SAME_NAME]) }), []);
   assert.deepEqual(grownEntries({ ...change, current: entriesOf([NEW]) }), [NEW]);
-});
-
-test("git's rename of a file since a commit is named as new path to old path", () => {
-  withGitSandbox((box) => {
-    mkdirSync(join(box.dir, "src", "sub"), { recursive: true });
-    writeFileSync(join(box.dir, OLD), "// enough text of its own for git to know the file again\n".repeat(3));
-    box.run(["add", "-A"]);
-    box.commit("before the move");
-    box.run(["mv", OLD, NEW]);
-    assert.deepEqual([...renamedSince(box.dir, "HEAD")], [[NEW, OLD]]);
-  });
 });

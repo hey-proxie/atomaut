@@ -1,7 +1,7 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the Telegram token and chairman files are fixtures in a temporary HOME, the network is a stand-in `fetch`, and every GitHub call is injected; nothing is sent
 /**
- * HEY-71: what `messaging:listen` exits with: 2 for a refusal, which a restart does not mend, and 1 for a failure, which it may. Under launchd `bin.ts` turns the 2 into 0 (`bin.test.ts`), so the
+ * HEY-71: what `messaging:listen` exits with: 2 for a refusal, which a restart does not mend, and 1 for a failure, which it may. Under launchd `bin.ts` turns the 2 into 0 (`bin.e2e.test.ts`), so the
  * listener knows nothing of that rule.
  */
 import assert from "node:assert/strict";

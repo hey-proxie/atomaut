@@ -1,77 +1,26 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
 /**
- * Nothing here reaches the network, a real `gh`, the fleet or the lab: every directory is a temp one this file builds and deletes, `systemctl` is a stub wherever the code under test would call it, and the rendered units are read, not installed.
+ * Nothing here reaches the network, a real `gh`, the fleet or the lab: every directory is a temp one this file builds and deletes, `systemctl` is a stub wherever the code under test would call it, and the rendered units are read, not installed. The candidate's child process is answered by a stand-in; the command line and the real child are in `shadow-window-arm.e2e.test.ts`.
  * The shadow window is a separate `Type=oneshot` unit pair beside the work-tick unit, which runs the candidate runner every two minutes, ends itself, and records a gap as a row.
  * What this file pins is what keeps the arrangement from being a cut-over: the live unit's text does not move, the shadow service shares nothing with it, and the window stops by itself on either of two clocks.
  */
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { HARD_STOP_MS, WINDOW_TICKS, armWindow, readRecordRows, readWindowMarker, ticksRecorded, windowTick } from "../../shadow-window-program.ts";
+import { HARD_STOP_MS, WINDOW_TICKS, readRecordRows, readWindowMarker, ticksRecorded, windowTick } from "../../shadow-window-program.ts";
 import { SHADOW_WINDOW_MARKER, tapShadowReads } from "../../readings/shadow-reads.ts";
-import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import type { KindAndCauseRow, Rig, RigBody, RecordRow, RunOverrides, TimedRecordRow } from "./shadow-window-arm.types.ts";
+import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import { arm, candidateStandIn, MINUTE, run, T0, TICK, TIMER, withRig, writeTick } from "./shadow-window-arm.test.support.ts";
+import type { KindAndCauseRow, RecordRow, TimedRecordRow } from "./shadow-window-arm.types.ts";
 
-const RUNNER = fileURLToPath(new URL("../../shadow-window.ts", import.meta.url));
-const REPO_SRC = fileURLToPath(new URL("../..", import.meta.url));
-const MINUTE = 60_000;
-const TICK = 2 * MINUTE;
-const T0 = Date.parse("2026-10-02T12:00:00Z");
-const TIMER = "a11ign-shadow-window.timer";
-
-const DECIDE = "(args) => args.rows.map((r) => ({ causeKey: `row:${r}`, cause: 'ready-row', session: 's', subject: r, discriminator: 'd', prompt: 'p' }))";
+after(standInForFile(candidateStandIn));
 
 const failing = () => {
   throw new Error("systemctl: no bus");
 };
-
-function withRig(body: RigBody) {
-  const fixture = rig();
-  try {
-    body(fixture);
-  } finally {
-    rmSync(fixture.root, { recursive: true, force: true });
-  }
-}
-
-/** A live state directory, a candidate checkout and a tool whose gate closure matches it, and a stub `disableTimer` that records its calls. */
-function rig(): Rig {
-  const made = mkdtempSync(join(tmpdir(), "a11y-shadow-arm-"));
-  const root = realpathSync(made);
-  const live = join(root, "live");
-  mkdirSync(join(live, "shadow-reads"), { recursive: true });
-  writeFileSync(join(live, "wake-ledger"), "line-1\n");
-  const gate = `import { helper } from "./lib/helper.mjs";\nexport const decide = (args) => helper(${DECIDE})(args);\n`;
-  for (const base of [join(root, "candidate"), join(root, "runner")]) {
-    writeGateClosure(base, gate);
-  }
-  return { root, live, copy: join(root, "copy"), record: join(root, "out", "diff.jsonl"), candidate: join(root, "candidate", "src", "work-gate.ts"),
-    tool: join(root, "runner"), stopped: [] };
-}
-
-function writeGateClosure(base: string, gate: string): void {
-  mkdirSync(join(base, "src", "lib"), { recursive: true });
-  writeFileSync(join(base, "src", "work-gate.ts"), gate);
-  writeFileSync(join(base, "src", "lib", "helper.mjs"), "export const helper = (decide) => decide;\n");
-  writeFileSync(join(base, "src", "unrelated.mjs"), "export const x = 1;\n");
-}
-
-/**
- * The marker is made by `armWindow` itself, never written by hand, so the writer and the reader cannot drift.
- * @param fixture the rig whose live directory is armed
- * @param now the clock the arming reads
- */
-const arm = (fixture: Rig, now = new Date(T0)) => armWindow({ liveDir: fixture.live, copyDir: fixture.copy, recordPath: fixture.record, candidate: fixture.candidate, toolRoot: fixture.tool, now,
-  headOf: (root: string) => (root === fixture.tool ? "tool-sha" : "cand-sha") });
-
-const writeTick = (live: string, tickMs: number) => writeFileSync(join(live, "shadow-reads", `${tickMs}.json`),
-  JSON.stringify({ tick: tickMs, args: { rows: ["a"] }, orders: [{ causeKey: "row:a", cause: "ready-row", session: "s", subject: "a", discriminator: "d", prompt: "p" }] }));
 
 /**
  * A record of `count` ticks at the live cadence from T0, in the shape a run writes them.
@@ -83,10 +32,6 @@ function writeRecord(record: string, count: number) {
   const rows = Array.from({ length: count }, (_, i) => ({ tick: T0 + i * TICK, tickMs: T0 + i * TICK, utc: new Date(T0 + i * TICK).toISOString(), differences: [], bootId: "boot-a" }));
   writeFileSync(record, rows.map((row) => `${JSON.stringify(row)}\n`).join(""));
 }
-
-const run = (fixture: Rig, now: Date, extra: RunOverrides = {}) => windowTick({
-  liveDir: fixture.live, copyDir: fixture.copy, recordPath: fixture.record, candidate: fixture.candidate, timerUnit: TIMER, now, bootId: "boot-a",
-  disableTimer: (unit: string) => void fixture.stopped.push(unit), ...extra });
 
 test("--arm creates the marker whose content is T0, T-end (1,440 ticks later) and the hard stop (52 hours), naming the candidate and tool commits", () => {
   withRig((fixture) => {
@@ -350,63 +295,5 @@ test("an ordinary windowed tick leaves the live directory's bytes alone, apart f
     assert.ok(Object.keys(before).length >= 3, "POSITIVE CONTROL: the live directory holds the marker, a ledger and a tap file");
     assert.equal(run(fixture, new Date(T0 + TICK)).status, "RECORDED");
     assert.deepEqual(bytes(fixture.live), before);
-  });
-});
-
-/**
- * The runner inherits `ATOMAUT_HOST` from this process; without it the child counts directories up from `src` to find the project, which standalone is the home directory.
- * @param fixture the rig whose directories the runner is given
- * @param flags the extra command-line flags
- */
-function cli(fixture: Rig, ...flags: string[]) {
-  return spawnSync(process.execPath, [RUNNER, `--live-dir=${fixture.live}`, `--copy-dir=${fixture.copy}`, `--record=${fixture.record}`, `--candidate=${fixture.candidate}`, ...flags],
-    { encoding: "utf8" });
-}
-
-test("the command line: a windowed run with no marker says NOT-OPEN and exits 0, and a refused one exits 2 and leaves a refused row", () => {
-  withRig((fixture) => {
-    const dormant = cli(fixture, `--window-timer=${TIMER}`);
-    assert.equal(dormant.status, 0, dormant.stderr);
-    assert.match(dormant.stdout, /^NOT-OPEN/);
-    arm(fixture, new Date());
-    mkdirSync(fixture.copy, { recursive: true });
-    writeFileSync(join(fixture.copy, "someone-elses-file"), "x");
-    writeTick(fixture.live, Date.now());
-    const refused = cli(fixture, `--window-timer=${TIMER}`);
-    assert.equal(refused.status, 2, "a refused windowed run fails the SHADOW unit");
-    assert.match(refused.stderr, /not empty and was not made by this runner/);
-    assert.equal(readRecordRows(fixture.record).filter((row: RecordRow) => row.kind === "refused").length, 1);
-  });
-});
-
-test("the command line: --arm over the REAL gate's closure prints T0, T-end, the hard stop, the commit pair and the stop command; a changed closure file refuses it", () => {
-  withRig((fixture) => {
-    const tool = join(fixture.root, "tool");
-    mkdirSync(tool);
-    cpSync(join(REPO_SRC), join(tool, "src"), { recursive: true });
-    const git = (...arguments_: string[]) => execFileSync("git", ["-C", tool, "-c", "user.name=t", "-c", "user.email=t@example.com", ...arguments_], { env: sandboxGitEnvironment(), encoding: "utf8" });
-    git("init", "-q");
-    git("commit", "-q", "--allow-empty", "-m", "snapshot");
-    const gate = join(tool, "src", "work-gate.ts");
-    const armCli = () => spawnSync(process.execPath, [RUNNER, "--arm", `--live-dir=${fixture.live}`, `--copy-dir=${fixture.copy}`, `--record=${fixture.record}`, `--candidate=${gate}`, `--window-timer=${TIMER}`],
-      { encoding: "utf8" });
-    const shared = join(tool, "src", "host/host-config.ts");
-    const original = readFileSync(shared, "utf8");
-    writeFileSync(shared, `${original}\n// drifted\n`);
-    const refused = armCli();
-    assert.equal(refused.status, 2);
-    assert.match(refused.stderr, /does not correspond[^]*host-config\.ts/, "the file that differs is named");
-    assert.equal(readWindowMarker(fixture.live), null);
-    writeFileSync(shared, original);
-    const armed = armCli();
-    assert.equal(armed.status, 0, armed.stderr);
-    const marker = readWindowMarker(fixture.live);
-    assert.ok(marker, "the marker exists");
-    assert.match(armed.stdout, new RegExp(String.raw`T0:\s+${marker.t0}`));
-    assert.match(armed.stdout, new RegExp(String.raw`T-end:\s+${marker.tEnd}`));
-    assert.match(armed.stdout, /Candidate: [0-9a-f]{40} /);
-    assert.match(armed.stdout, /Tool: {6}[0-9a-f]{40} /);
-    assert.match(armed.stdout, new RegExp(String.raw`Stop:\s+systemctl --user disable --now ${TIMER}`));
-    assert.equal(cli(fixture, "--arm").status, 2, "armed once");
   });
 });
