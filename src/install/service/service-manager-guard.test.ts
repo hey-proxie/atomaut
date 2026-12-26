@@ -49,7 +49,7 @@ async function callsOf(action: ServiceAction, { platform, name, env }: ActionMac
   const { deps, calls } = machine(platform, name, env);
   try {
     await action.run(name, deps);
-    return { calls, refusal: null };
+    return { calls };
   } catch (error) {
     return { calls, refusal: (error as Error).message };
   }
@@ -117,9 +117,8 @@ test("HEY-373: the listener is refused on linux by the tool itself, and no manag
 
 /** Asserts `verb` on the listener of a linux machine is the tool's own refusal. */
 async function assertListenerRefusedOnLinux(verb: string): Promise<void> {
-  // eslint-disable-next-line unicorn/prefer-default-parameters -- a null refusal (none) must read as empty text, which a default parameter does not cover
-  const { calls, refusal } = await callsOf(ACTIONS[verb], { platform: "linux", name: "listener", env: NO_MARKER });
-  assert.match(refusal ?? "", /the listener service runs on macOS/, verb);
+  const { calls, refusal = "" } = await callsOf(ACTIONS[verb], { platform: "linux", name: "listener", env: NO_MARKER });
+  assert.match(refusal, /the listener service runs on macOS/, verb);
   assert.deepEqual(calls, [], verb);
 }
 
