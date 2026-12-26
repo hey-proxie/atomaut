@@ -25,6 +25,7 @@ import { didStartStandoffRound } from "../pool/standoff/pool-standoff.ts";
 import type { RoundOptions } from "../queue/queue-cap.types.ts";
 import type { ReadRunPass, RoundToQueue, RoundMark, OnlyBlocksInput, ResumeAnswers, ResumeRound, ConflictAwareInput, StackConflictOptions } from "./feedback-rounds.types.ts";
 import type { UrlRead } from "./index.types.ts";
+import { recordAsks } from "../review-blocks/ask-worker.ts";
 
 
 /**
@@ -63,20 +64,33 @@ export function blocksToAskNow(context: PoolContext, key: string, asked: readonl
 }
 
 /**
- * Queue the round that answers `lines` for the finished run of `entry`, over the pool `context`, and record what it answers; false when the run moved on while the findings were read, so that no block is marked as asked with no round queued.
+ * Queue the round that answers `lines` for the finished run of `entry`, over the pool `context`, and record what it answers; false when the run moved on, or stopped being watched, while the findings were read, so that nothing is marked as asked with no round queued.
+ * The reviewer's asks (`requested` and `mends`) are marked here alone, right after the round is queued (HEY-417).
  * `blocks` are the stale ones the board asks about itself, `reviewer` the lines its reviewer asks with and `requested` the heads it requested changes on in them (a round of nothing but those and stale blocks is marked for an approval to end, HEY-363); `checks`, `removals` and `readable` are what the pass read.
  */
-export async function didQueueFeedbackRound(context: PoolContext, entry: Entry, { lines, blocks, reviewer, requested, checks, removals, readable }: RoundToQueue): Promise<boolean> {
+export async function didQueueFeedbackRound(context: PoolContext, entry: Entry, { lines, blocks, reviewer, requested, mends, checks, removals, readable }: RoundToQueue): Promise<boolean> {
   const findings = await standingFindings(context, blockedByRound(entry, reviewer, blocks));
-  if (finishedNow(context, entry) === undefined) {
+  if (!isStillWatched(context, entry)) {
     keepPassRecord(context, entry, { checks, removals });
     return false;
   }
   recordAnswered(context, entry, { blocks, removals });
   const round = { key: entry.ticket.key, at: context.now() };
   update(context, (queue) => feedbackRound(queue, round.key, { feedback: lines.join("\n"), now: round.at, heads: checks.heads, options: { ...conflictAware(context, checksRoundOptions(checks, lines), { readable, lines }), findings, stateOnly: isNobodysWord(entry, { reviewer, blocks, readable }) } }));
-  markIfOnlyBlocks(context, round, { lines, answered: [...requested, ...blocks] });
+  markAnswered(context, round, { lines, blocks, requested, mends });
   return true;
+}
+
+/** Whether the run of `entry` is, as the queue of `context` holds it now, one a feedback round is queued for. */
+function isStillWatched(context: PoolContext, entry: Entry): boolean {
+  const current = finishedNow(context, entry);
+  return current !== undefined && isWatched(current);
+}
+
+/** Marks what the round just queued asks, on the board `context`: the reviewer's asks (`requested` and `mends`) as asked, and the `round` as one an approval ends when its `lines` are only for those and the stale `blocks`. */
+function markAnswered(context: PoolContext, round: Readonly<RoundMark>, { lines, blocks, requested, mends }: Pick<RoundToQueue, "lines" | "blocks" | "requested" | "mends">): void {
+  recordAsks(context, { requested, mends });
+  markIfOnlyBlocks(context, round, { lines, answered: [...requested, ...blocks] });
 }
 
 /** Keep on the board `context` what the round of `entry` answers: the merge queue's `removals`, and the stale `blocks` the board asked about. */

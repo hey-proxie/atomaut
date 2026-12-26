@@ -1,12 +1,13 @@
 import type { ApprovedPull } from "../queue/run-log.types.ts";
+import type { Mend } from "../review-blocks/ask-worker.types.ts";
 import type { ReviewerPort } from "../reviewer-port/reviewer-port.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { ReviewState } from "../reviewer-port/reviewer-port.ts";
 import type { TakeLook } from "../outside-calls/claim-retry.types.ts";
 import type { ReviewerRef } from "../reviewer-port/reviewer-port.ts";
 
-/** What a round answers of the reviewer's word: its `lines`, and the heads with requested changes that one of them each asks to have fixed (`requested`). */
-export type ReviewerWord = { lines: string[]; requested: ApprovedPull[] };
+/** What a round answers of the reviewer's word: its `lines`, and the heads they ask about, those with requested changes (`requested`) and those with a block to mend (`mends`). */
+export type ReviewerWord = { lines: string[]; requested: ApprovedPull[]; mends: Mend[] };
 
 /** What a run says of one pull request whose verdict is not posted, when the pool tries again, and whether its review is `blocked` (HEY-275). */
 export type UnpostedLine = Readonly<{ said: string; retryAt?: number; blocked: boolean }>;

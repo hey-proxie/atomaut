@@ -212,18 +212,18 @@ async function mergeBaseForUnwatched(pass: ReadRunPass, read: FeedbackRead): Pro
  */
 async function pastQueueAndReviewer(pass: ReadRunPass, checked: CheckedRun): Promise<ReviewedRun | undefined> {
   const removals = await answerQueue(pass.context, checked.entry, checked.open);
-  const { lines: reviewer, requested } = await reviewerWord(pass, checked.entry);
+  const { lines: reviewer, requested, mends } = await reviewerWord(pass, checked.entry);
   const afterReviewer = finishedNow(pass.context, checked.entry);
   if (afterReviewer === undefined) {
     keepPassRecord(pass.context, checked.entry, { checks: checked.checks, removals });
     return undefined;
   }
-  return { entry: afterReviewer, readable: checked.readable, open: checked.open, checks: checked.checks, removals, reviewer, requested };
+  return { entry: afterReviewer, readable: checked.readable, open: checked.open, checks: checked.checks, removals, reviewer, requested, mends };
 }
 
 /** What the reviewer asks of the run `entry`, when the board of `context` watches it: a pass of one repository (a `scope`) reads its word alone. */
 async function reviewerWord({ context, scope }: ReadRunPass, entry: Entry): Promise<ReviewerWord> {
-  if (!isWatched(entry)) return { lines: [], requested: [] };
+  if (!isWatched(entry)) return { lines: [], requested: [], mends: [] };
   const urls = openPulls(entry).map(({ url }) => url);
   return scope === null ? await reviewerWordOn(context, entry, urls) : await hintedReviewerWord(context, urls);
 }
@@ -275,7 +275,7 @@ async function didQueueWatchedRound(pass: ReadRunPass, asked: BlocksToAsk): Prom
     recordWithoutRound(context, entry, { checks: run.checks, removals: run.removals });
     return doesRouteStandoff(context, entry.ticket.key);
   }
-  return await didQueueFeedbackRound(context, entry, { lines, blocks: asked.blocks, reviewer: run.reviewer, requested: run.requested, checks: run.checks, removals: run.removals, readable: run.readable });
+  return await didQueueFeedbackRound(context, entry, { lines, blocks: asked.blocks, reviewer: run.reviewer, requested: run.requested, mends: run.mends, checks: run.checks, removals: run.removals, readable: run.readable });
 }
 
 /**

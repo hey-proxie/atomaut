@@ -24,6 +24,7 @@ import { pullReviewsOf, reviewerWordOn, reviewNewHeads, VERDICT_RETRY_MS } from 
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { restartReviewersAfter } from "../reviewer-after-restart/restart-reviewers.ts";
 import { loadReviewerGate, REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
+import { recordAsks } from "./ask-worker.ts";
 import { blockedLine } from "./block.ts";
 import { syncReviewBlocks, UNMENDED_MS } from "./sweep.ts";
 import type { BoardWork, StderrRestore } from "./review-blocks.types.ts";
@@ -68,8 +69,9 @@ async function board({ held = true } = {}) {
   const look = async (): Promise<string[]> => {
     await reviewNewHeads(live.ctx);
     if (!held) return [];
-    const { lines } = await reviewerWordOn(live.ctx, entry(), [url]);
-    return lines;
+    const word = await reviewerWordOn(live.ctx, entry(), [url]);
+    recordAsks(live.ctx, word);
+    return word.lines;
   };
   const signals = () => { syncReviewBlocks(live.ctx); return loadSignals(fixture.settings.stateDir); };
   const ref = { pr: url, head: HEAD };
@@ -107,6 +109,19 @@ test("a block that is the acceptance's asks the worker once, and one that is the
   assert.deepEqual(await run.look(), [], "nor after the board restarted");
   const { asked } = await blockedBoard(ENVIRONMENT);
   assert.deepEqual(asked, []);
+});
+
+test("reading the word marks nothing: two reads with no round queued between them give the same lines (HEY-417)", async () => {
+  const run = await board();
+  run.reviewer.wroteBlock(run.ref, { ...ACCEPTANCE, at: START });
+  await reviewNewHeads(run.live.ctx);
+  const read = async () => {
+    const { lines } = await reviewerWordOn(run.live.ctx, run.entry(), [run.url]);
+    return lines;
+  };
+  const first = await read();
+  assert.equal(first.length, 1);
+  assert.deepEqual(await read(), first);
 });
 
 test("the watch gives the worker the round, with the reviewer's reason", async () => {

@@ -5,6 +5,7 @@ import type { UrlRead } from "./index.types.ts";
 import type { ApprovedPull } from "../queue/run-log.types.ts";
 import type { CheckAnswer } from "../pool-checks/pool-checks.types.ts";
 import type { QueueAnswer } from "../pool-merge-queue/pool-merge-queue.types.ts";
+import type { Mend } from "../review-blocks/ask-worker.types.ts";
 import type { ForeignReds } from "../pool-checks/pool-foreign-checks.types.ts";
 
 /** What a feedback pass reads of the finished runs before it answers them: every finished run's pull request reads, and the red checks that fail on another run's pull request too (A11-179). */
@@ -17,7 +18,7 @@ export type FeedbackRead = Readonly<{ entry: Entry; readable: readonly UrlRead[]
 export type CheckedRun = Readonly<{ entry: Entry; readable: readonly UrlRead[]; open: readonly UrlRead[]; checks: CheckAnswer }>;
 
 /** A finished run's reads as the pass answered its merge queue and its reviewer: the run as the queue holds it, its readable and open pull requests, and the three answers. */
-export type ReviewedRun = Readonly<{ entry: Entry; readable: readonly UrlRead[]; open: readonly UrlRead[]; checks: CheckAnswer; removals: QueueAnswer; reviewer: readonly string[]; requested: readonly ApprovedPull[] }>;
+export type ReviewedRun = Readonly<{ entry: Entry; readable: readonly UrlRead[]; open: readonly UrlRead[]; checks: CheckAnswer; removals: QueueAnswer; reviewer: readonly string[]; requested: readonly ApprovedPull[]; mends: readonly Mend[] }>;
 
 /** A finished run and the stale blocks the board starts a round for in this watch (A11-352). */
 export type BlocksToAsk = Readonly<{ run: ReviewedRun; blocks: readonly StaleBlock[] }>;

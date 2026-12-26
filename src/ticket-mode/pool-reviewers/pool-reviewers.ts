@@ -24,7 +24,7 @@ import { forgetUnlistedReads, forgetMendedClaimProblems } from "./pool-reviewers
 import type { ReviewedHead } from "./reviewer-start-attempts.types.ts";
 import { hasWrittenVerdictSinceStart, shouldKeepBlock } from "./unposted-verdicts.ts";
 import { isBoardStopping, untilStop } from "../pool/board-stop.ts";
-import { askToMendAcceptance } from "../review-blocks/ask-worker.ts";
+import { acceptanceAsk } from "../review-blocks/ask-worker.ts";
 export { rememberReviewers, REVIEW_START_LIMIT_MS, briefOf, isReviewBlocked, reviewLabel, adoptRememberedReviewers, isStillBlockedAt } from "./reviewer-start-attempts.ts";
 export { namedCommitOf, sayOnce, oneLookAtATime, isBodyChangedSinceReview } from "./rereview-starts.ts";
 export { MAX_REPOST_ATTEMPTS, VERDICT_RETRY_MS, isRefusedOverEarlier, rereviewOnAsk, rereviewAgain } from "./unposted-verdicts.ts";
@@ -32,8 +32,8 @@ export { showStartRefusals, startFor, recordReview, reviewsRecorded } from "./re
 export type { ReviewedHead } from "./reviewer-start-attempts.types.ts";
 
 /**
- * The reviewer for each open pull request of a watched run, when the machine starts one (`reviewPull`): the first `not-convinced` verdict on each head asks
- * the worker to answer it (`reviewerResumed`). Returns the reviewer's word: the lines a round's brief says it answers, none for `convinced` or a head with no verdict yet, and the heads those lines ask a fix for.
+ * The reviewer for each open pull request of a watched run, when the machine starts one (`reviewPull`): a `not-convinced` verdict on a head asks the worker to
+ * answer it until a round for it is queued (`reviewerResumed`, marked by `recordAsks`). Returns the reviewer's word: the lines a round's brief says it answers, none for `convinced` or a head with no verdict yet, and the heads those lines ask about.
  * A reviewer that ended without its verdict on the pull request is looked at first (`unpostedVerdict`), so a reviewer started in this watch is not judged
  * before it has begun. The run records what is still not posted (`verdictNotPosted`), and that is cleared once every pull request has its verdict.
  * @param context the pool
@@ -90,29 +90,27 @@ export async function hintedReviewerWord(context: PoolContext, urls: readonly st
 }
 
 
-const noWord = (): ReviewerWord => ({ lines: [], requested: [] });
+const noWord = (): ReviewerWord => ({ lines: [], requested: [], mends: [] });
 
 /** Adds the word `more` to `word`. */
 function addWord(word: ReviewerWord, more: ReviewerWord): void {
   word.lines.push(...more.lines);
   word.requested.push(...more.requested);
+  word.mends.push(...more.mends);
 }
 
 /**
- * What a round answers of the reviewer's word on the head of `state`: a change it asks of the description, and requested changes, each once.
+ * What a round answers of the reviewer's word on the head of `state`: a change it asks of the description, and requested changes, neither once it was asked. Marks nothing.
  * @param context the pool
  * @param url the pull request's address
  * @param state what the code host says of it
  */
 function verdictWord(context: PoolContext, url: string, state: ReviewState): ReviewerWord {
-  const key = `${url}@${state.head}`;
-  const mend = askToMendAcceptance(context, url, state.head);
-  if (reviewVerdict(state.reviews, state.head) !== "not-convinced" || context.reviewerResumed.has(key)) return { lines: mend, requested: [] };
-  context.reviewerResumed.add(key);
-  rememberReviewers(context);
-  return { lines: [...mend, `${reviewerLogin()} requested changes on ${url} at ${state.head}: fix what its review found, then push.`], requested: [{ url, head: state.head }] };
+  const { head } = state;
+  const { lines, mends } = acceptanceAsk(context, url, head);
+  if (reviewVerdict(state.reviews, head) !== "not-convinced" || context.reviewerResumed.has(`${url}@${head}`)) return { lines, mends, requested: [] };
+  return { lines: [...lines, `${reviewerLogin()} requested changes on ${url} at ${head}: fix what its review found, then push.`], mends, requested: [{ url, head }] };
 }
-
 
 /**
  * What a run says of all its `unposted` verdicts, and the retry it shows. The retry is the run's only when every head it says has one (A11-485): a head with none is waiting on nothing the pool does. A blocked review (HEY-275) has none and is said last, so the line opens as a blocked one only when no other verdict is owed. PURE.

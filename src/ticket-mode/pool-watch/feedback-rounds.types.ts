@@ -8,6 +8,7 @@ import type { CheckAnswer } from "../pool-checks/pool-checks.types.ts";
 import type { QueueAnswer } from "../pool-merge-queue/pool-merge-queue.types.ts";
 import type { ForeignReds } from "../pool-checks/pool-foreign-checks.types.ts";
 import type { EndedPull } from "./feedback-flags.types.ts";
+import type { Mend } from "../review-blocks/ask-worker.types.ts";
 import type { UrlRead } from "./index.types.ts";
 
 /** What one finished run's reads are answered with: the pool, the run's read of its pull requests, the foreign reds, and the records the pass keeps for runs that move on (HEY-194). */
@@ -15,7 +16,7 @@ export type ReadRunPass = Readonly<{ context: PoolContext; scope: string | null;
 
 /** What one pass of the watch read that a feedback round is queued from. */
 export type RoundToQueue = Readonly<{
-  lines: readonly string[]; blocks: readonly StaleBlock[]; reviewer: readonly string[]; requested: readonly ApprovedPull[]; checks: CheckAnswer; removals: QueueAnswer; readable: readonly UrlRead[];
+  lines: readonly string[]; blocks: readonly StaleBlock[]; reviewer: readonly string[]; requested: readonly ApprovedPull[]; mends: readonly Mend[]; checks: CheckAnswer; removals: QueueAnswer; readable: readonly UrlRead[];
 }>;
 
 /** The key of a run and the time a round was queued for it. */
