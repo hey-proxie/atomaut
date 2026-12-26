@@ -156,3 +156,10 @@ test("HEY-206: a refresh records a changed state over a known one, and asks no m
   const merged = finishedPartial({ partial: undefined, pullStates: { [PR]: "merged" }, trackerState: "started" });
   assert.deepEqual([unsettledKeys(closed.store.get()), unsettledKeys(merged.store.get())], [[], []]);
 });
+
+test("HEY-206: Respond refuses a partial run on a draft pull request whose ticket is completed, and leaves the run as it was", async () => {
+  const made = finishedPartial({ outcome: { kind: "draft-pr", prs: [{ repo: "agent-org", url: PR }] } });
+  const before = run(made);
+  await assert.rejects(made.pool.respond(KEY), /NBF-1's ticket is completed in the tracker/);
+  assert.deepEqual(run(made), before);
+});
