@@ -325,10 +325,12 @@ test("A11-154: a hand-back goes when the run is answered in its terminal and end
   assert.throws(() => respond(endedWith({ kind: "stopped" }, open), "A", { now: 9 }), /A was stopped/);
 });
 
-test("HEY-206: Respond accepts a partial run with a pull request open whose ticket is completed, and a change of the Decisions still starts no round for it", () => {
-  const partial = readyToMerge({ partial: "step 2 of 3", trackerState: "completed" });
-  const asked = entryOfA(respond(partial, "A", { now: 9 }));
+test("HEY-206: Respond accepts a partial run with a pull request open whose ticket is completed", () => {
+  const asked = entryOfA(respond(readyToMerge({ partial: "step 2 of 3", trackerState: "completed" }), "A", { now: 9 }));
   assert.deepEqual([asked.phase, asked.asked], ["queued", true]);
-  const marked = entryOfA(decisionsRound(partial, "A", { added: ["a new decision"], now: 9 }));
+});
+
+test("HEY-206: a change of the Decisions starts no round for a partial run whose ticket is completed, and holds the lines", () => {
+  const marked = entryOfA(decisionsRound(readyToMerge({ partial: "step 2 of 3", trackerState: "completed" }), "A", { added: ["a new decision"], now: 9 }));
   assert.deepEqual([marked.phase, marked.decisionsPending?.added], ["finished", ["a new decision"]]);
 });
