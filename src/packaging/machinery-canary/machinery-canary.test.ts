@@ -319,7 +319,7 @@ test("#5100 (3c) THE GATE'S OWN HOLD IS THE SUPPRESSION: `incidentSuppressions` 
 
   const directory = temporaryDirectory("machinery-canary-");
   const memory = memoryIo();
-  const call = (nowMs: number) => machineryCanaryNow({ unread: [], unarmed: [], releaseRuns: { runs: [] } as any, suppressions: [suppression], now: nowMs, dir: directory, run, io: memory.io });
+  const call = (nowMs: number) => machineryCanaryNow({ unread: [], unarmed: [], releaseRuns: { runs: [] } as any, ownerless: null, authorFallbacks: null, ejectedNetwork: null, conflictingIdle: null, verdictUndelivered: null, sessionPrOutside: null, boardTruthOffers: null, suppressions: [suppression], now: nowMs, dir: directory, run, io: memory.io });
   assert.deepEqual(call(T0).filter((o) => o.cause === "pr-checks-failing"), []);
   assert.equal(call(T0 + 16 * MINUTE).filter((o) => o.cause === "pr-checks-failing").length, 1, "the gate's call delivers it");
 });
@@ -362,7 +362,7 @@ test("#5100 A STATE FILE THAT IS NOT THE SHAPE STOPS THE CANARY AND SAYS SO: the
 
 test("#5100 THE STATE LANDS IN THE STATE DIRECTORY through the real IO, whole", () => {
   const directory = temporaryDirectory("machinery-canary-");
-  machineryCanaryNow({ unread: [], unarmed: [], releaseRuns: null, now: T0, dir: directory, run: () => "" });
+  machineryCanaryNow({ unread: [], unarmed: [], releaseRuns: null, ownerless: null, authorFallbacks: null, ejectedNetwork: null, conflictingIdle: null, verdictUndelivered: null, sessionPrOutside: null, boardTruthOffers: null, now: T0, dir: directory, run: () => "" });
   const state = parseCanaryState(readFileSync(join(directory, CANARY_STATE_FILE), "utf8"));
   assert.equal(state.samples.length, 1);
   assert.equal(state.samples[0].values[MACHINERY_SIGNALS.RELEASE_FAILURES], null, "a release read that was not made is null, not 0");
@@ -396,7 +396,7 @@ test("#5100 THE TICK CALLS IT: the gate's `main` takes the canary's orders from 
  */
 const sampledTick = (lanes: SampledLanes) => {
   const memory = memoryIo();
-  const { unread } = tickLanes({ ...lanes, unarmed: [], releaseRuns: null, run: () => "", now: T0, dir: "/state", io: memory.io });
+  const { unread } = tickLanes({ ...lanes, unarmed: [], releaseRuns: null, ownerless: null, authorFallbacks: null, ejectedNetwork: null, conflictingIdle: null, verdictUndelivered: null, sessionPrOutside: null, boardTruthOffers: null, run: () => "", now: T0, dir: "/state", io: memory.io });
   return { blind: memory.state().samples[0].values[MACHINERY_SIGNALS.BLIND_TICKS], unread };
 };
 

@@ -249,7 +249,7 @@ test("#2031: a refused listing is `null`, and the gate then behaves exactly as i
       ["ready-row-unclaimed"],
       "not asked and refused are the same thing here: no cause invented, and no row withheld");
   }
-  assert.deepEqual(rowBranchOrders(rows, { rowBranches: null }), [], "and the emitter says nothing on its own");
+  assert.deepEqual(rowBranchOrders(rows, {}), [], "and the emitter says nothing on its own");
 });
 
 test("#2031: a CLAIMED row is not this cause's business -- `claimed-row-amended` speaks to a holder", () => {

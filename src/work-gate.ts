@@ -99,7 +99,7 @@ export { stripClosedClaims } from "./work-gate/closed-claim-labels.ts";
  * A reference is read against the tracker the row is in, so `Closes a11ign/agent-org#806` names another tracker's row.
  * @param openPrs the open pull requests as read, or `null` when refused
  */
-export function rowsWithOpenPr(openPrs: any[] | null | undefined): RowPredicate {
+export function rowsWithOpenPr(openPrs: any[] | null): RowPredicate {
   const open = (openPrs ?? []).filter((pr) => holdersOf(labelsOf(pr)).length === 0);
   return (row) => open.some((pr) => declaredClosedRows(pr?.body, { prRepo: pr?.repo, trackerRepo: row.repoKey ? row.repo : undefined })
     .includes(Number(row.number)));
@@ -212,7 +212,7 @@ function decideTick(lanes: GateLanes) {
   const settled: DecideLanes = { ...lanes, offBoard, primaryDrift, required, baseTip, armingSplit };
   const decideArguments = { primaryDrift, primaryPaced: !settled.primaryRead, prs: withPrReads(settled),
     ...decideRowArguments(settled), ...decideClaimArguments(settled), ...decideHostArguments(settled) };
-  const decided = endGateSpan("decide", withStalePrimaryNotice(decideAndTap(decideArguments), primaryDrift));
+  const decided = endGateSpan("decide", withStalePrimaryNotice(decideAndTap(decideArguments), primaryDrift ?? undefined));
   return { pools, offBoard, primaryDrift, required, baseTip, armingSplit, decideArgs: decideArguments, decided };
 }
 
@@ -373,8 +373,8 @@ function holderOrdersOf(tick: ReturnType<typeof readGateTick>) {
 function holderSidesOf(tick: ReturnType<typeof readGateTick>) {
   const sessionPrOutsideOn = outsideSessionPrFlagOn({ asked: undefined }, () => tick.reenqueueState);
   const sessionPrNamed = sessionPrOutsideNow({ on: sessionPrOutsideOn, prs: tick.prs, declared: declaredIdentities() });
-  const releaseSeen: ReleaseSeen = {};
-  const boardSeen: BoardSeen = {};
+  const releaseSeen: ReleaseSeen = { runs: null };
+  const boardSeen: BoardSeen = { offers: null };
   return { sessionPrOutsideOn, sessionPrNamed, releaseSeen, boardSeen };
 }
 

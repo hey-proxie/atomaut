@@ -98,13 +98,13 @@ function endOneReviewer({ session, instance, agents, restored, registry, ended, 
     return;
   }
   if (reconciled === undefined && !didEndReviewer({ session, instance, state, restored: restored.includes(session) }, agents, dependencies)) return;
-  endedInstance({ session, reconciled, registry, ended, cleared, dependencies });
+  endedInstance({ session, clearedByReconcile: reconciled === null, registry, ended, cleared, dependencies });
 }
 
-function endedInstance({ session, reconciled, registry, ended, cleared, dependencies }: { session: string; reconciled: ReviewerInstance | null | undefined; registry: Record<string, ReviewerInstance>; ended: string[]; cleared: string[]; dependencies: Parameters<typeof endFinishedReviewers>[1] }): void {
+function endedInstance({ session, clearedByReconcile, registry, ended, cleared, dependencies }: { session: string; clearedByReconcile: boolean; registry: Record<string, ReviewerInstance>; ended: string[]; cleared: string[]; dependencies: Parameters<typeof endFinishedReviewers>[1] }): void {
   Reflect.deleteProperty(registry, session);
   dependencies.endRuns?.(session);
-  (reconciled === null ? cleared : ended).push(session);
+  (clearedByReconcile ? cleared : ended).push(session);
 }
 
 /**

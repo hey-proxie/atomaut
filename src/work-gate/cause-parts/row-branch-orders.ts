@@ -51,7 +51,7 @@ import type { BranchHead, OpenPrListing, OpenPrOnBranch, OpenPrSentenceInput, Ro
  * Rows are walked oldest first, since a queue that hands out its newest rows first starves its oldest, and the number is a row number, so ascending is oldest.
  * Only unclaimed rows are the population: a claimed row already has a session that knows about its own branch, and `claimed-row-amended` is the cause that speaks to a holder. `CLAIM_LABEL` goes with `session:` because `row-claim.ts` writes the two together.
  */
-export function rowBranchOrders(readyRows: any[], { rowBranches = null, openPrs = [], branchPrs = null }: RowBranchOptions = {}): RowBranchOrder[] {
+export function rowBranchOrders(readyRows: any[], { rowBranches, openPrs = [], branchPrs }: RowBranchOptions = {}): RowBranchOrder[] {
   if (!Array.isArray(rowBranches)) return [];
   return unshippedOrdersOf(readyRows, { byRow: branchIndex(rowBranches), replaceable: branchesToReplace(rowBranches, branchPrs) }, openPrs);
 }
@@ -76,12 +76,11 @@ function unshippedOrderFor(row: any, { byRow, replaceable }: UnshippedIndex, ope
 /**
  * PURE. `readRowBranches`'s flat listing, indexed by row number.
  *
- * An ABSENT or `null` listing yields an EMPTY index, and every caller then behaves exactly as it did
- * before #2031 -- that is the degradation `readRowBranches`'s `null` is for, expressed once here rather
- * than as a branch at each of the two call sites.
- * @param rowBranches the branch listing, one entry per branch, or null when it was not read
+ * An ABSENT listing yields an EMPTY index, and every caller then behaves exactly as it did
+ * before #2031 -- that is the degradation `readRowBranches`'s null is for: its callers pass that null as absent, so it is expressed once here.
+ * @param rowBranches the branch listing, one entry per branch, or absent when it was not read
  */
-export function branchIndex(rowBranches: RowBranch[] | null | undefined): Map<number, BranchHead[]> {
+export function branchIndex(rowBranches?: RowBranch[]): Map<number, BranchHead[]> {
   const byRow: Map<number, BranchHead[]> = new Map();
   const listing = rowBranches ?? [];
   for (const found of listing) addBranchToRow(byRow, found);
@@ -98,9 +97,9 @@ function addBranchToRow(byRow: Map<number, BranchHead[]>, found: RowBranch): voi
  * #3010: THE OPEN PULL REQUEST, IF ANY, THAT ONE OF THESE BRANCHES IS ON. Read off the `pr list` the tick already made,
  * so it spends no pool -- `readRowBranches` is API-free on purpose and a per-row `gh pr list --head` would undo that.
  * @param pushed the branches on `origin` that carry the row's number
- * @param openPrs the open pull requests the tick already read, or null when none were
+ * @param openPrs the open pull requests the tick already read, or an empty list when none were
  */
-function openPrOnBranch(pushed: BranchHead[], openPrs: OpenPrListing[] | null | undefined): OpenPrOnBranch | null {
+function openPrOnBranch(pushed: BranchHead[], openPrs: OpenPrListing[]): OpenPrOnBranch | null {
   const listed = Array.isArray(openPrs) ? openPrs : [];
   for (const pr of listed) {
     const found = pushed.find(({ branch }) => branch === pr.headRefName);

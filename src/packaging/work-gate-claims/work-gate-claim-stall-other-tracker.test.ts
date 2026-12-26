@@ -85,7 +85,7 @@ const remembered = (memory: StallMemory): Record<string, any> => memory.read();
 function tickAt({ minutes, world, memory, log = [] }: StallTickOptions): StallOrder[] {
   const home = world.home ?? { rows: [], comments: [] };
   return claimStallTick({ rows: home.rows, claimedComments: home.comments, openPrs: [], mergedPrs: null, io: world.io ?? noGit, repo: "/repo",
-    now: T0 + minutes * MIN, restartAt: null, agents: listing(world.workers ?? {}), agentSessions: world.agentSessions ?? null, stateDir: world.stateDir ?? "/state",
+    now: T0 + minutes * MIN, restartAt: null, agents: listing(world.workers ?? {}), agentSessions: world.agentSessions, stateDir: world.stateDir ?? "/state",
     ledger: () => world.ledger ?? "", log: (line: string) => { log.push(line); }, trackers: world.trackers ?? [],
     ...(world.labelEventsOf === undefined ? {} : { labelEventsOf: world.labelEventsOf }),
     read: () => memory.read(), write: (_path: string, state: object) => memory.write(state),

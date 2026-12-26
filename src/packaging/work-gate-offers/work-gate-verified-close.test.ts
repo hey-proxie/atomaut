@@ -27,7 +27,7 @@ const closesIn = (given: Parameters<typeof fixture>[0]) => closesOf(tick(fixture
  */
 function tick(scene: ReturnType<typeof fixture>, io: object = noGit, log: string[] = []): TickOrder[] {
   return claimStallTick({ rows: scene.rows, claimedComments: scene.claimedComments, openPrs: [], mergedPrs: null, io, repo: "/repo", now: T0, restartAt: null,
-    agents: scene.listing, agentSessions: null, stateDir: "/state", ledger: () => "", log: (line: string) => { log.push(line); }, trackers: [],
+    agents: scene.listing, stateDir: "/state", ledger: () => "", log: (line: string) => { log.push(line); }, trackers: [],
     read: () => ({}), write: () => {} } as never) as unknown as TickOrder[];
 }
 

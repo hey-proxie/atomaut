@@ -182,7 +182,7 @@ function labelOwedRow({ prose, number, route }: OwedLabel, { repo: repository, r
 /**
  * The times `answer:<session>` was added to the row, from the `labeled` events `readProseFacts` already read for every row holding a handoff.
  * @param prose the prose read, whose label events are kept
- * @param prose.proseEvidence the read's label events, `null` when it was not read
+ * @param prose.proseEvidence the read's label events, absent when it was not read
  * @param number the row's number
  * @param session the session the label names
  */

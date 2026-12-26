@@ -26,12 +26,14 @@ export type OpenBoardRows = { openRows: any[]; commentsComplete: boolean; };
 export type NamedLabel = { name: string; };
 
 /** The inputs of `boardTruthFact`: the tick's board inputs, with the open rows possibly unread. */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the open rows are the gh listing: null is a refused read (the gate's readLanes, rememberHomeRead), and undefined is a caller that does not ask (tick-and-poster.e2e.test.ts pins it as OMITTED)
 export type BoardTruthFactInput = Omit<BoardTruthInput, "openRowsRead"> & { openRowsRead: any[] | null | undefined; };
 
 /** Makes the board audit from the tick's board inputs. */
-export type BoardTruthReader = (input: BoardTruthInput) => ReturnType<typeof boardTruthAudit> | null | undefined;
+export type BoardTruthReader = (input: BoardTruthInput) => ReturnType<typeof boardTruthAudit> | undefined;
 
 /** The `boardTruth` fact: the audit, `null` when unknown, or absent when not asked. */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- boardTruth is null when the open-row read was refused (boardTruthFact, from the gate readLanes refusal) and absent when readBoardTruth is not named (the noRead default in tick-facts-and-seams.ts:72)
 export type BoardTruthFact = { boardTruth?: ReturnType<typeof boardTruthAudit> | null; };
 
 /** The options for labelling the rows a prose audit owes an answer: the repository, runner and log. */
@@ -44,7 +46,7 @@ export type ProseLabelOptions = { repo: string; log: (line: string) => void; };
 export type OwedLabel = { prose: NonNullable<ReturnType<typeof readProseFacts>>; number: number; route: string; };
 
 /** The prose read, with the label events of the rows that hold a handoff. */
-export type LabelledProse = { proseEvidence?: { labelEvents: { number: number; label: string; createdAt: string; }[]; } | null; };
+export type LabelledProse = Pick<NonNullable<ReturnType<typeof readProseFacts>>, "proseEvidence">;
 
 /** The state and newest comment of a row, as the label guard needs them. */
 export type LabelRowFacts = { state: string; lastComment: { body: string; createdAt: string; } | null; };
