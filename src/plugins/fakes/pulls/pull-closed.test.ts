@@ -7,6 +7,6 @@ test("a pull request with a closedAt time was closed without merging", () => {
 });
 
 test("a pull request whose closedAt is null or absent was not closed", () => {
-  assert.equal(isClosedUnmerged({ closedAt: null }), false);
+  assert.equal(isClosedUnmerged({ closedAt: undefined }), false);
   assert.equal(isClosedUnmerged({}), false);
 });

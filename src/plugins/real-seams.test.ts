@@ -35,7 +35,7 @@ test("the premise: this test runs under the test runner's run root, which only r
 test("A11-279: under the test runner `tailscale` is refused before anything is spawned, by realExec and realExecAsync", async () => {
   await withStandIn(async (shim) => {
     const sync = realExec("tailscale", ["serve", "--https=9443", "off"], { env: shim.env });
-    assert.deepEqual(sync, { status: null, stdout: "", stderr: TAILSCALE_UNDER_TESTS, spawnError: TAILSCALE_UNDER_TESTS, signal: null });
+    assert.deepEqual(sync, { status: null, stdout: "", stderr: TAILSCALE_UNDER_TESTS, spawnError: TAILSCALE_UNDER_TESTS });
     const async = await realExecAsync("tailscale", ["serve", "--https=9444", "off"], { env: shim.env });
     assert.equal(async.status, null);
     assert.equal(async.spawnError, TAILSCALE_UNDER_TESTS);

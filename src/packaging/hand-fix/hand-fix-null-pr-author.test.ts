@@ -35,7 +35,7 @@ function changesOf(carried: (string | null)[]) {
   };
   const host = createFakeCodeHost();
   substituteCodeHost(host);
-  fakePull(host.rowsWorld, 77, { merged: true, mergedAt: "2026-10-10T10:00:00Z", author: null, title: "x", body: "" });
+  fakePull(host.rowsWorld, 77, { merged: true, mergedAt: "2026-10-10T10:00:00Z", title: "x", body: "" });
   host.rowsWorld.tail.queue.mainSha = HEAD;
   host.rowsWorld.tail.classes.commitLogins = shas.map((sha, i) => ({ sha, login: carried[i] ?? null }));
   return gatherChanges({ git, repo: "o/r" })({ from: SINCE, to: NOW });

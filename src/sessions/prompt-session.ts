@@ -155,7 +155,7 @@ function deliverOrQueue({ run, label, text, agents, path, stance, sender, sleep,
 
 function promptDirect({ run, label, text, agents, path, stance, sender, sleep, checkout, contextRoot, clock, session }: PromptOrder): number {
   const { prompt } = repointedForReviewer({ session: label, prompt: text }, checkout);
-  const { action, report } = promptWithContext(run, { label, text: prompt }, { sender, sleep, contextRoot, clock, session });
+  const { action, report } = promptWithContext(run, { label, text: prompt }, { ...(sender === null ? {} : { sender }), sleep, contextRoot, clock, session });
   if (report?.startsWith(PROMPT_REFUSED_PREFIX)) return queueOrLose({ label, text, why: report, agents, path, stance, sender });
   recordDirectDelivery(path, { label, text, sender, cleared: action === CONTEXT_ACTION.CLEARED && !report, decision: stance === STANCE.DECISION });
   if (report) return reportRefusedClear(report);

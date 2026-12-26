@@ -242,7 +242,7 @@ function addRepositoryOf({ entry, text, code }: EntryRepositoryReads, repositori
  * @param dependencies.branchHead the function
  * @returns the refusal, or null when the tree under test is the head being sent
  */
-export function headTreeRefusal(mode: string, rest: string[], { git = defaultGit, crossRepo: crossRepository = null, branchHead }: HeadTreeDependencies = {}): string | null {
+export function headTreeRefusal(mode: string, rest: string[], { git = defaultGit, crossRepo: crossRepository, branchHead }: HeadTreeDependencies = {}): string | null {
   if (mode !== "create") return null;
   const head = flagAfter(rest, "--head");
   if (head === null) return null;
@@ -250,7 +250,7 @@ export function headTreeRefusal(mode: string, rest: string[], { git = defaultGit
   const branch = read(["rev-parse", "--abbrev-ref", "HEAD"]);
   if (branch !== head) return wrongBranchRefusal(head, read, branch);
   const local = read(["rev-parse", "HEAD"]);
-  if (crossRepository !== null && branchHead) return otherRepositoryHeadRefusal({ head, repo: crossRepository, local, branchHead });
+  if (crossRepository !== undefined && branchHead) return otherRepositoryHeadRefusal({ head, repo: crossRepository, local, branchHead });
   return remoteMismatchRefusal(head, local, read(["rev-parse", `refs/remotes/origin/${head}`]));
 }
 

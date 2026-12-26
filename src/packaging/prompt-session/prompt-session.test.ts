@@ -430,7 +430,7 @@ function firstMessage(label: string, text: string, sender: string | null): strin
     if (commandArguments[2] === "agent" && commandArguments[3] === "prompt" && commandArguments[5] !== "/clear") prompts.push(commandArguments[5]);
     return "";
   };
-  assert.equal(clearThenPrompt({ run, label, text, options: { sender } }), null);
+  assert.equal(clearThenPrompt({ run, label, text, options: sender === null ? {} : { sender } }), null);
   assert.equal(prompts.length, 1, "the positive control: exactly one prompt reached the session");
   return prompts[0];
 }

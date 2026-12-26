@@ -40,8 +40,10 @@ export type FakeGate = {
   closedRowsNotWhole: Set<"issues" | "pullRequests">;
   /** The closed-rows read hands back every closed row, whether it carries the label or not (GitHub's own filter switched off), so a caller's LOCAL filter is tested apart from the server's. */
   closedRowsUnfiltered: boolean;
-  /** The nodes of the recently-closed connection exactly as a test wants them answered (unsorted, a field missing, unreadable), `null` for an answer that carries none, or an `Error` for a refused read. Absent: derived from the closed rows. */
-  recentlyClosed?: readonly object[] | null | Error;
+  /** The nodes of the recently-closed connection exactly as a test wants them answered (unsorted, a field missing, unreadable), or an `Error` for a refused read. Absent: derived from the closed rows. */
+  recentlyClosed?: readonly object[] | Error;
+  /** Set when the recently-closed connection answers `null` (no connection): a refusal, never an empty list (#5050). */
+  recentlyClosedAnswersNull: boolean;
 };
 
 /** A read of the world the gate makes, which may be recorded before it is made. */

@@ -210,11 +210,12 @@ const listing = [
 const closingsOf = (rows: object[] = listing) => recentlyClosedOver(rows).closings;
 /**
  * The recently-closed read over the fake code host. `reads` counts the reads made of it.
- * @param rows the nodes the connection answers with, `null` for an answer that carries none, or an `Error` for a refused read
+ * @param rows the nodes the connection answers with, `null` for an answer that is no connection, or an `Error` for a refused read
  */
 function recentlyClosedOver(rows: readonly object[] | null | Error) {
   const host = createFakeCodeHost();
-  host.rowsWorld.gate.recentlyClosed = rows;
+  if (rows === null) host.rowsWorld.gate.recentlyClosedAnswersNull = true;
+  else host.rowsWorld.gate.recentlyClosed = rows;
   let reads = 0;
   const read = host.rows!.recentlyClosedRowsOf;
   host.rows!.recentlyClosedRowsOf = (request) => { reads += 1; return read(request); };

@@ -65,7 +65,7 @@ function codeHostWith(...pulls: [string, number, "OPEN" | "MERGED" | "CLOSED"][]
   const host = createFakeCodeHost();
   for (const [branch, number, state] of pulls) {
     host.rowsWorld.pulls.set(number, { number, body: "", headRefName: branch, labels: [], isDraft: false, armed: false, merged: state === "MERGED", mergedAt: state === "MERGED" ? "2026-10-01T00:00:00Z" : null,
-      createdAt: "2026-10-01T00:00:00Z", comments: [], closedAt: state === "CLOSED" ? "2026-10-02T00:00:00Z" : null });
+      createdAt: "2026-10-01T00:00:00Z", comments: [], ...(state === "CLOSED" ? { closedAt: "2026-10-02T00:00:00Z" } : {}) });
   }
   const asked: PullsReadCall[] = [];
   const read = host.rows!.pullsOfBranch;

@@ -40,7 +40,7 @@ export type OtherRepositoryDependencies = {
 };
 
 /** The seams of the head-tree check: the git reader, the repository the pull request opens in, and the branch reader. */
-export type HeadTreeDependencies = { git?: CommandRead; crossRepo?: string | null; branchHead?: BranchHeadReader; };
+export type HeadTreeDependencies = { git?: CommandRead; crossRepo?: string; branchHead?: BranchHeadReader; };
 
 /** The reads of one row's repository: its body, the root files, and the code repositories. */
 export type RowRepositoryReads = { rowBody: RowBodyReader; rootFiles?: Set<string>; code: readonly CodeRepository[]; };
