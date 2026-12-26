@@ -6,11 +6,11 @@ import type { Handoff } from "./search-memory.types.ts";
 /** A call that ends a handoff: the Tickets page has taken it. */
 export type HandoffDone = () => void;
 
-/** The ticket the Tickets page shows from search, and the view it moved to for it: the banner goes as soon as the project, the scope or the selection is not that view's. `drawn` is
- * not drawn (`drawn` absent) until the page has drawn the move, since an instance with no project picker shows the project its tickets in scope lead with, which the move to Anyone can change.
- * Once drawn, `drawn.project` is the project then shown, which may be none.
+/** The ticket the Tickets page shows from search, and the view it moved to for it: the banner goes as soon as the project, the scope or the selection is not that view's. `project` is
+ * undefined until the page has drawn the move, since an instance with no project picker shows the project its tickets in scope lead with, which the move to Anyone can change.
  */
-export type Shown = Readonly<{ handoff: Handoff; drawn?: Readonly<{ project: string | null }>; moved: boolean; ticksBefore: readonly string[] }>;
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- useMoveToHandoff leaves `project` out until the page has drawn the move, and useStayOnHandoff then stores the shell's project, which is null when none is shown
+export type Shown = Readonly<{ handoff: Handoff; project?: string | null; moved: boolean; ticksBefore: readonly string[] }>;
 
 /** The banner's words and its Back to my tickets, or null while no ticket is shown from search. */
 export type FromSearch = Readonly<{ key: string; sentence: string; back: () => void }> | null;

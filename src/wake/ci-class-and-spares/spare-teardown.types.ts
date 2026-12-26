@@ -77,6 +77,3 @@ export type SettleAbsentRoleInput = { role: string; instance: SpareInstance; age
 
 /** The input of `spareWorktrees`: the spare, its rows, the checkout its worktrees are listed in, and the git runner. */
 export type SpareWorktreesInput = { role: string; rows: number[]; repoRoot: string; run?: (command: string, arguments_: string[], options?: object) => string };
-
-/** The tracker a spare's row lives in: `repository` is left out for the first tracker, which the teardown asks as it always has. */
-export type SpareTracker = Readonly<{ repository?: string }>;

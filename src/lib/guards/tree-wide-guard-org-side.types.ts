@@ -50,5 +50,5 @@ export type ShadowGuards =
 
 /** The options of a shadow verdict: the switches, the job's verdict, and how a pull request's verdict is read. */
 export type ShadowGuardsOptions<PR> = {
-  switches: Readonly<Record<string, unknown>> | null | undefined; job?: "pass" | "fail" | null; verdictOf: (pr: PR) => GuardVerdict;
+  switches: Readonly<Record<string, unknown>> | undefined; job: "pass" | "fail" | null; verdictOf: (pr: PR) => GuardVerdict;
 };

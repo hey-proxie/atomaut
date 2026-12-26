@@ -21,4 +21,4 @@ export type AskedSelftest = { asked: SelftestQuestion; } | RefusalOutcome;
 export type SelftestAnswerGiven = { child: SelftestChild; queueFile: string; now: number; };
 
 /** The JSON line a self-test child prints as its answer: the lines owed to the tick, and the report owed to `ceo`. */
-export type SelftestTickAnswer = { lines?: string[]; report?: string; };
+export type SelftestTickAnswer = { lines?: string[]; report: string | null; };

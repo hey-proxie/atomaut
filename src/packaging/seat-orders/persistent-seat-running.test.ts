@@ -120,21 +120,21 @@ test("1: the non-persistent roles are never named, however absent", () => {
 });
 
 test("2: the finding names the seat, the report carries the line, and a present seat produces neither", () => {
-  const absent = persistentSeatDrift({ seats: () => ["liaison"], agents: [] });
+  const absent = persistentSeatDrift({ seats: ["liaison"], agents: [] });
   assert.equal(absent.length, 1, "the control: an absent seat IS a finding");
   assert.match(driftReport(absent), /seat liaison: PERSISTENT SEAT NOT RUNNING/);
   assert.match(driftReport(absent), /NOT fixed by the remedy below -- it is a process/, "host:install starts no seat, and the report says so");
-  const present = persistentSeatDrift({ seats: () => ["liaison"], agents: [{ label: "liaison", status: "blocked" }] });
+  const present = persistentSeatDrift({ seats: ["liaison"], agents: [{ label: "liaison", status: "blocked" }] });
   assert.deepEqual(present, []);
 });
 
 test("2: an unreadable roster or an unreadable herdr is UNKNOWN by name, never clean", () => {
-  const noHerdr = persistentSeatNotes({ seats: () => ["liaison"], agents: null });
+  const noHerdr = persistentSeatNotes({ seats: ["liaison"], agents: null });
   assert.match(noHerdr[0].detail, /herdr's workspace listing could not be read/);
-  const noRoster = persistentSeatNotes({ seats: () => { throw new Error("the roster cannot be read"); }, agents: [] });
+  const noRoster = persistentSeatNotes({ seats: null, agents: [] });
   assert.match(noRoster[0].detail, /the roster \(sessions\.json\) could not be read/);
-  assert.deepEqual(persistentSeatDrift({ seats: () => { throw new Error("the roster cannot be read"); }, agents: [] }), [], "an unknown is not a finding to wake anyone for");
-  assert.deepEqual(persistentSeatNotes({ seats: () => ["liaison"], agents: [] }), [], "the control: when both read, there is nothing to note");
+  assert.deepEqual(persistentSeatDrift({ seats: null, agents: [] }), [], "an unknown is not a finding to wake anyone for");
+  assert.deepEqual(persistentSeatNotes({ seats: ["liaison"], agents: [] }), [], "the control: when both read, there is nothing to note");
 });
 
 const TOOL_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
