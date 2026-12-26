@@ -93,7 +93,3 @@ test("a failure's message keeps table rows and ticks of its own", () => {
   assert.match(block, /\| name \| value \|\n {2}✓ done/);
   assert.match(excerpt(stamped("not ok 1 - adds", "  expected: |-", "    ✓ done")), /expected: \|-\n +✓ done/);
 });
-
-test("an ##[error] of the exit code alone is not called what the job ended on", () => {
-  assert.doesNotMatch(excerpt(stamped("##[group]Run x", "##[error]Process completed with exit code 1.")), /the job ended on/);
-});

@@ -22,8 +22,6 @@ const FAILED_LINE = /^\s*(?:not ok\s+\d+\s+-\s+(.+)|(?:FAIL|✖|✗|×)\s+(.+))$
 const NOT_A_TEST = /^(?:failing tests:$|\d+ problems?\b)|# (?:TODO|SKIP)\b/i;
 /** The time a reporter prints after a test's name, which differs from run to run. */
 const DURATION = /\s+\(\d+(?:\.\d+)?\s?m?s\)$/;
-/** A runner's heading of a failed file, with the count of its tests. */
-const FILE_HEADING = /^(\S+\.(?:test|spec)\.[cm]?[jt]sx?) \(\d+\)$/;
 const PASSED_LINE = /^\s*(?:[✓✔√]|ok \d+\b)/;
 const TABLE_ROW = /^\s*\|/;
 /** A line of the runner's own, such as a group's edge; an `##[error]` says something. */
@@ -69,8 +67,8 @@ const isPastError = (line: string): boolean => line.trim() === "" || line.starts
  */
 export function jobFailureOf(log: string): JobFailure | null {
   const lines = plainLines(log);
-  const [test] = distinctTests(lines.map(testNamedBy).filter((named) => named !== null).map(({ name }) => name));
-  if (test !== undefined) return { kind: "test", text: redacted(test) };
+  const test = lines.map(testNamedBy).find((named) => named !== null);
+  if (test !== undefined) return { kind: "test", text: redacted(test.name) };
   const error = endingErrorLines(lines).map((line) => line.trim()).join(" ");
   return error === "" ? null : { kind: "error", text: clippedError(redacted(error)) };
 }
@@ -104,17 +102,6 @@ export function endingErrorLines(lines: readonly string[]): readonly string[] {
 function teardownLines(lines: readonly string[]): readonly string[] {
   const end = lines.findIndex((line, at) => at > 0 && isPastError(line));
   return end === -1 ? lines : lines.slice(0, end);
-}
-
-/**
- * `names` without those that another of them says in full: a file's heading (`src/a.test.ts (2)`) or a test's own name beside its `file > group > test`, as a runner prints both for one failure. PURE.
- * @param names the failed tests' names, in the log's order
- */
-export function distinctTests(names: readonly string[]): string[] {
-  return names.filter((name) => {
-    const file = FILE_HEADING.exec(name)?.[1];
-    return names.every((other) => !other.endsWith(` > ${name}`) && (file === undefined || !other.startsWith(`${file} > `)));
-  });
 }
 
 const redacted = (text: string): string => redactLeaks(text, TOKEN_PATTERNS).text;

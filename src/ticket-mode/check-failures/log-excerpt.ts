@@ -4,12 +4,14 @@
  * before the step failed. Cut to a size that fits an answer, with anything that looks like a token hidden first. PURE.
  */
 import { redactLeaks } from "../pane-screen/pane-redact.ts";
-import { distinctTests, endingErrorLines, isExitLine, isPassedLine, isPassedResult, plainLines, testNamedBy } from "./job-failure.ts";
+import { endingErrorLines, isExitLine, isPassedLine, isPassedResult, plainLines, testNamedBy } from "./job-failure.ts";
 import type { ExcerptLimits, Failure, LineCheck } from "./log-excerpt.types.ts";
 import { TOKEN_PATTERNS } from "./token-patterns.ts";
 
 const REPORT_MESSAGE = /^\s*"message": (".*"),?$/;
 const END_OF_FAILURE = /^(?:##|VERDICT\b|\s*FAIL\s|\s*Test Files\b)/;
+/** A runner's heading of a failed file, with the count of its tests. */
+const FILE_HEADING = /^(\S+\.(?:test|spec)\.[cm]?[jt]sx?) \(\d+\)$/;
 const BLOCK_HEADING = /^(?:###|\s*FAIL\s)/;
 const ERROR_LINE = /^##\[error\]|::error\b/;
 /** What `private-temporary.ts` prints when test files left something in their temporary directory, which fails a run whose tests all passed. */
@@ -44,8 +46,7 @@ function sections(lines: readonly string[]): string[] {
   const found = failures.length === 0 ? [] : [`failing tests (${failures.length}):`, ...failures.map(({ name }) => `- ${name}`), ...failures.flatMap(messageLines)];
   const leftovers = leftoverLines(lines);
   if (failures.length > 0) return [...found, ...leftovers, ...errorLines(lines), ...verdicts];
-  const errorAtEnd = endingErrorLines(lines).filter((line) => !leftovers.includes(line));
-  const ending = errorAtEnd.every(isExitLine) ? [] : errorAtEnd;
+  const ending = endingErrorLines(lines).filter((line) => !leftovers.includes(line));
   const isUnsaid = (line: string): boolean => !leftovers.includes(line) && !ending.includes(line);
   const ended = ending.length === 0 ? [] : ["the job ended on:", ...ending];
   return [...leftovers, ...ended, ...errorLines(lines).filter(isUnsaid), ...verdicts.filter(isUnsaid), ...tailLines(lines, isUnsaid)];
@@ -66,6 +67,17 @@ function failuresOf(lines: readonly string[]): Failure[] {
     if (held === undefined || held.length === 0) found.set(failure.name, failure.message);
   }
   return distinctTests(found.keys().toArray()).map((name) => ({ name, message: found.get(name)! }));
+}
+
+/**
+ * `names` without those that another of them says in full: a file's heading (`src/a.test.ts (2)`) or a test's own name beside its `file > group > test`, as a runner prints both for one failure. PURE.
+ * @param names the failed tests' names, in the log's order
+ */
+function distinctTests(names: readonly string[]): string[] {
+  return names.filter((name) => {
+    const file = FILE_HEADING.exec(name)?.[1];
+    return names.every((other) => !other.endsWith(` > ${name}`) && (file === undefined || !other.startsWith(`${file} > `)));
+  });
 }
 
 /**
