@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { DECISION_FLAG, FYI_FLAG, EXIT, attributed } from "../sessions/prompt-session.ts";
+import { DECISION_FLAG, FYI_FLAG, EXIT, attributed } from "../sessions/prompt-session-program.ts";
 import { readHandoffs } from "../wake/seat-reset.ts";
 
 test("END TO END: the real command records --decision on the queue and strips it from the text", () => {

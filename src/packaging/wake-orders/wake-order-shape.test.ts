@@ -17,7 +17,7 @@ import { idleNudgePrompt, WAIT_FIELDS } from "../../claims/idle-claimant.ts";
 import { staleWaitOrders } from "../../work-gate/org-health.ts";
 import { primaryStaleOrders } from "../../work-gate/causes/org-health-host-drift.ts";
 import { blockedReferentOrders, answerOrders } from "../../work-gate/causes/rows-answers.ts";
-import { blockerClearedOrders } from "../../work-gate.ts";
+import { blockerClearedOrders } from "../../work-gate-program.ts";
 import { unclaimedBlockerClearedOrders } from "../../work-gate/causes/rows-blocker-cleared.ts";
 import { claimedRowAmendedOrders } from "../../work-gate/causes/rows-amended.ts";
 import { finishedEpicOrders } from "../../work-gate/causes/rows-epics.ts";
@@ -199,7 +199,7 @@ test("#3444 (5) POSITIVE CONTROL: the scan finds a date in an order that has one
 /**
  * Counts the order-text sites by reading the source, so a builder the fixtures above cannot reach is still counted.
  */
-const SITE_FILES = ["../../work-gate.ts", "../../claims/idle-claimant.ts", "../../claims/claim-stall.ts", "../../wake.ts", "../../work-gate/org-health.ts", "../../work-gate/pr-orders.ts",
+const SITE_FILES = ["../../work-gate-program.ts", "../../claims/idle-claimant.ts", "../../claims/claim-stall.ts", "../../wake.ts", "../../work-gate/org-health.ts", "../../work-gate/pr-orders.ts",
   "../../work-gate/lab-job-orders.ts", "../../work-gate/pr-owners.ts",
   "../../ticket-mode/seat-prompt/delivered-text.ts", "../../ticket-mode/seat-prompt/handoff-queue.ts"];
 const SITE = /^\s*\+ [`"].*20\d\d-\d\d-\d\d|prompt: [`"].*20\d\d-\d\d-\d\d/;

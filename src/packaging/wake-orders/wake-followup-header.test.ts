@@ -16,7 +16,7 @@ import assert from "node:assert/strict";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deliver as settlingDeliver } from "../../wake/fyi-queue.ts";
-import { clearThenPrompt as settlingClearThenPrompt, deliveredText } from "../../sessions/prompt-session.ts";
+import { clearThenPrompt as settlingClearThenPrompt, deliveredText } from "../../sessions/prompt-session-program.ts";
 import { sessionOf } from "../../accounts/token-audit.ts";
 import { startedPanes } from "../started-programs/started-pane.ts";
 import type { ClearThenPromptCall, DeliverCall } from "./wake-followup-header.types.ts";

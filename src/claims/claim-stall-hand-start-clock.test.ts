@@ -2,7 +2,7 @@
 // no-token: gh -- every `gh` and `git` call here is an injected seam, and the clock is a constant; nothing imported reaches the network or a worktree
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { claimRecordComment } from "../row-claim.ts";
+import { claimRecordComment } from "../row-claim-program.ts";
 import { claimFactsFrom, readClaim, STALL_INTERVAL_MS, type Reading } from "../claim-stall/stall-causes-and-claim-readings.ts";
 import type { HostReads } from "../claim-stall/stall-causes-and-claim-readings/git-reads.types.ts";
 import type { ReadOptions } from "./claim-stall-hand-start-clock.types.ts";

@@ -1,4 +1,4 @@
-import type { fetchLabels as fetchIssueLabels } from "../../row-claim.ts";
+import type { fetchLabels as fetchIssueLabels } from "../../row-claim-program.ts";
 import type { rows } from "../../plugins/rows.ts";
 import type { defaultRun } from "../issue-body-and-region-checks.ts";
 import type { Tracker } from "../issue-body-and-region-checks.types.ts";

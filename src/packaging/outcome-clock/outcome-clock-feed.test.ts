@@ -16,7 +16,7 @@ standInRecordedProject("outcome-clock-feed-project-");
 after(answerNoLabJobs());
 
 const { SIGNALS } = await import("../../org-health/thresholds.ts");
-const { claimRecordComment } = await import("../../row-claim.ts");
+const { claimRecordComment } = await import("../../row-claim-program.ts");
 const { readOpenRowFollowUps } = await import("../../work-gate/row-follow-up-reads.ts");
 const { claimedCommentsForClock } = await import("../../work-gate/reads.ts");
 const { orgHealthNow } = await import("../../work-gate/org-health.ts");
@@ -114,7 +114,7 @@ test("NO ROW IS CLAIMED: the claimed rows' comments are not asked for, and that 
 });
 
 test("THE CLEANUP: nothing in `src` reads a head commit for the clock any more (`readHeadCommittedAt` and its `GH_READS` entry are deleted, not left beside it)", async () => {
-  const gateModule = await import("../../work-gate.ts");
+  const gateModule = await import("../../work-gate-program.ts");
   const orgHealthModule = await import("../../work-gate/org-health.ts");
   assert.equal("readHeadCommittedAt" in gateModule, false);
   assert.equal("readHeadCommittedAt" in orgHealthModule, false);

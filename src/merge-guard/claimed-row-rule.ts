@@ -3,7 +3,7 @@
  * claim predicate `decideClaim` from `row-claim.ts` and never a second copy, and it reads only plain values: argv parsing stays in `merge-guard.ts`,
  * which calls `refuseUnknownFlags` for the whole command.
  */
-import { claimStatus, decideClaim } from "../row-claim.ts";
+import { claimStatus, decideClaim } from "../row-claim-program.ts";
 import { reasonKind } from "./reason-kind.ts";
 import type { ClaimReasonSplit, ClosedRow, ClosedRowLabels } from "./claimed-row-rule.types.ts";
 import type { GuardVerdict } from "./index.types.ts";

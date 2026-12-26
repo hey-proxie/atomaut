@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { presentScopes } from "../../worktree/worktree-scopes.ts";
 import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
-import { main } from "../../worktree/worktree-owner.ts";
+import { main } from "../../worktree/worktree-owner-program.ts";
 
 const scratch: string[] = [];
 afterEach(() => {

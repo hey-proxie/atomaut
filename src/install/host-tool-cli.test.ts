@@ -6,7 +6,7 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSy
 import { join } from "node:path";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { createWrapper } from "../../plugins/github/wrapper.ts";
-import { mendTool, reportTool } from "./host-tool-cli.ts";
+import { mendTool, reportTool } from "./host-tool-cli-program.ts";
 import type { ToolCheckIo } from "./host-tool-cli.types.ts";
 import { installedHome } from "./tool-copy/host-tool.test.support.ts";
 

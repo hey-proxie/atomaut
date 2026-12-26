@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { shapeOf } from "../../monitoring/own-journal/rules.ts";
-import { formatAppliedReport, pruneTemporary } from "../../prune-tmp.ts";
+import { formatAppliedReport, pruneTemporary } from "../../prune-tmp-program.ts";
 import { REMOVAL_LOG_ENV } from "../../worktree/worktree-removal.ts";
 
 const ME = process.getuid?.() ?? 0;

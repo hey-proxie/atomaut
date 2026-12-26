@@ -7,7 +7,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { survey, render, DEFAULT_READ_LIMIT } from "../readings/survey.ts";
+import { survey, render, DEFAULT_READ_LIMIT } from "../readings/survey-program.ts";
 import type { Result } from "../readings/survey.types.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";

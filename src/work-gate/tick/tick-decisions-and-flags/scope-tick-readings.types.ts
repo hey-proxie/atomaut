@@ -1,6 +1,6 @@
 import type { DeclaredIdentities } from "../../../review/review-trust.ts";
 import type { readTrunkRed } from "../../../trunk/trunk-red.ts";
-import type { trackerReadings } from "../../../work-gate.ts";
+import type { trackerReadings } from "../../../work-gate-program.ts";
 import type { GhRun, GhRunInRepository } from "../../index.types.ts";
 import type { withScopedPrOwners } from "../../pr-owners.ts";
 import type { ResolverDefect } from "../../pr-owners.types.ts";

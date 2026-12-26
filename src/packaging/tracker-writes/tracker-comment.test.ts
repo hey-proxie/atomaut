@@ -7,7 +7,7 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import {
   readComment, editComment, editRefusal, bodyOfCommentRead, digest,
-} from "../../tracker-comment.ts";
+} from "../../tracker-comment-program.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import type { RefusedEdit } from "./tracker-comment.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";

@@ -12,7 +12,7 @@ import type { ListenConsumer, ListenRun, TextMessage } from "./github-writer.typ
 import { createInbound } from "../inbound.ts";
 import { createLedger, deliveryLine, STATUS } from "../ledger/ledger.ts";
 import { createConverse } from "../converse.ts";
-import { createForwarder } from "../listen.ts";
+import { createForwarder } from "../listen-program.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import { latestBrief, NEEDS_CHAIRMAN } from "../sources/requests.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";

@@ -7,7 +7,7 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { readClosedAnswerRows, withoutEndedAnswerSessions } from "../../work-gate/causes/rows-answers.ts";
-import { readOpenRowFollowUps } from "../../work-gate.ts";
+import { readOpenRowFollowUps } from "../../work-gate-program.ts";
 import { KEPT_ANSWERS_MAX_AGE_MS, type ConditionalReads } from "../../work-gate/reads/read-memo-and-exit.ts";
 import type { AskedRead, ClosedRow, LabelEntry, NumberedRow, RowWithNamedLabels } from "./closed-answer-ended-labels.types.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";

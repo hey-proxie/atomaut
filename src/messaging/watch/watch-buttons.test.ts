@@ -13,7 +13,7 @@ import { createLedger, readLedgerLines } from "../ledger/ledger.ts";
 import type { ButtonAction, ListenerHalf, WatcherInput } from "./watch-buttons.types.ts";
 import type { RequestRow } from "../sources/requests.types.ts";
 import { NEEDS_CHAIRMAN } from "../sources/requests.ts";
-import { runWatch } from "../watch.ts";
+import { runWatch } from "../watch-program.ts";
 import { briefSource } from "../brief-source.test.support.ts";
 
 const REPO = "a11ign/a11ign";

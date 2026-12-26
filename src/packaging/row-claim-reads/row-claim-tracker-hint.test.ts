@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fetchLabels, recordClaimRefusal, trackerFor } from "../../row-claim.ts";
+import { fetchLabels, recordClaimRefusal, trackerFor } from "../../row-claim-program.ts";
 import { CLAIM_REFUSED_KIND } from "../../failures/failure-ledger.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";

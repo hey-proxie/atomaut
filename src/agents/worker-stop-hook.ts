@@ -91,7 +91,7 @@ const liveGh: Gh = (commandArguments) => rows().runnerWith({ timeoutMs: 20_000, 
 async function sessionOf(argv: string[], environment: NodeJS.ProcessEnv): Promise<string | null> {
   let session = sessionFlag(argv);
   if (session === null) {
-    const { resolveSender, defaultRun } = await import("../sessions/prompt-session.ts");
+    const { resolveSender, defaultRun } = await import("../sessions/prompt-session-program.ts");
     session = resolveSender(defaultRun, environment.HERDR_WORKSPACE_ID);
   }
   return session;

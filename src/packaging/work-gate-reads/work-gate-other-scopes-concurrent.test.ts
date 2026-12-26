@@ -21,7 +21,7 @@ import { join } from "node:path";
 import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV, stateEntryPath } from "../../host/host-config.ts";
 import { readWithFirstWaveTogether } from "../../work-gate/reads/read-memo-and-exit.ts";
 import { readElsewherePrs } from "../../work-gate/reads.ts";
-import { readOtherScopes } from "../../work-gate.ts";
+import { readOtherScopes } from "../../work-gate-program.ts";
 import { readScopeTrunkRed } from "../../work-gate/tick/tick-decisions-and-flags.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";

@@ -10,7 +10,7 @@ import { claimStallsWithFacts, otherTrackerClaims } from "../../work-gate/tick.t
 import { readClaimedRowComments } from "../../work-gate/reads.ts";
 import type { ByLabelRead, NudgeReading, OtherScopeLane, StallOrder, StallTickOptions, StallWorld, TrackerInput, TrackerRun, UnreadTrackerCase } from "./work-gate-claim-stall-other-tracker.types.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { claimRecordComment } from "../../row-claim.ts";
+import { claimRecordComment } from "../../row-claim-program.ts";
 import { STALL_INTERVAL_MS } from "../../claim-stall/stall-causes-and-claim-readings.ts";
 import { STOPPED_CLAIMANT_MINUTES } from "../../claims/idle-claimant.ts";
 import { ledgerLine } from "../../wake/session-endings.ts";

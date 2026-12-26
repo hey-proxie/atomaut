@@ -37,7 +37,7 @@ const TRACKED = readdirSync(PROJECT, { recursive: true, withFileTypes: true }).f
 standInTrackedListing(() => TRACKED);
 
 const { OVERRUN_MARKER, SWEEP_OVERRUN_KIND, readSweepWindows, recordOverrunRefusal, reportSweepWindows } = await import("./sweep-window.ts");
-const { claimRow, sessionEligibilityReason } = await import("../row-claim.ts");
+const { claimRow, sessionEligibilityReason } = await import("../row-claim-program.ts");
 const { forgetActivation, substituteCodeHost } = await import("../plugins/active.ts");
 const { FAILURE_LEDGER_FILE, SWEEP_WINDOW_RELEASED_KIND, parseFailureLedger, repeatsIn } = await import("../failures/failure-ledger.ts");
 const { groupByClass } = await import("../failures/class-repeat.ts");

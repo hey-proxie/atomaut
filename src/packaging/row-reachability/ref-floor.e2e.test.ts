@@ -9,7 +9,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { subjectAndRegionFacts } from "../../row-reachability.ts";
+import { subjectAndRegionFacts } from "../../row-reachability-program.ts";
 import { skipsWithoutOriginMain } from "./row-reachability-fixture.ts";
 import { defaultRemoteBranchListing, refPopulationVerdict } from "./ref-floor.ts";
 import { answerListingsFrom } from "../../region-paths/recorded-listings.ts";

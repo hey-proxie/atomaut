@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import {
   testsFirstOf, testsFirstFlagOf, closedRowsOf, testsFirstEditReasons, lookupTestsFirstFacts, mergeReadiness, mergeSafetyVerdict,
 } from "../../pulls/merge-guard.ts";
-import { claimRow, testsFirstClaimReason } from "../../row-claim.ts";
+import { claimRow, testsFirstClaimReason } from "../../row-claim-program.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import type { TestsFirstFacts } from "../../plugins/contracts/code-host-rows.ts";
 import type { ClaimRefusal, TestsFirstRequest, TestsFirstSetting } from "./tests-first.types.ts";

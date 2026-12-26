@@ -18,11 +18,11 @@ import type { Accepted } from "./listen-fixture.test.support.types.ts";
 const HOST_FILE = join(homedir(), "repos", "a11y-witness", ".agent-org", "host.json");
 if (!process.env.ATOMAUT_HOST && existsSync(HOST_FILE)) process.env.ATOMAUT_HOST = HOST_FILE;
 
-export const { clearKeyboardOf, createForwarder, tellingWhenUndelivered, retryUndeliveredNotices, startNoticeRetries, NOTICE_MAX_TRIES, main, verifyingReaders, EXIT, USAGE, ROOM_CHAIRMAN, roomChairman } = await import("../listen.ts");
+export const { clearKeyboardOf, createForwarder, tellingWhenUndelivered, retryUndeliveredNotices, startNoticeRetries, NOTICE_MAX_TRIES, main, verifyingReaders, EXIT, USAGE, ROOM_CHAIRMAN, roomChairman } = await import("../listen-program.ts");
 export const { RESTART_NOTE_FILE, RESTARTING_FOR_RELEASE } = await import("../watch/release-watch.ts");
 export const { createConverse, notReached } = await import("../converse.ts");
 export const { createInbound } = await import("../inbound.ts");
-export const SOURCE = readFileSync(fileURLToPath(new URL("../listen.ts", import.meta.url)), "utf8");
+export const SOURCE = readFileSync(fileURLToPath(new URL("../listen-program.ts", import.meta.url)), "utf8");
 export const { createLedger, readLedgerLines } = await import("../ledger/ledger.ts");
 export const { defaultLedgerPath } = await import("../ledger/state.ts");
 export const { createVoiceProvider } = await import("../../../plugins/voice/index.ts");

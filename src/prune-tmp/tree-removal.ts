@@ -4,7 +4,7 @@
 import { existsSync, lstatSync, readdirSync, renameSync, rmdirSync, unlinkSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { BOARD_SET_ASIDE_PREFIX } from "../lib/state-files/set-aside.ts";
-import { worktreeOwner } from "../worktree/worktree-owner.ts";
+import { worktreeOwner } from "../worktree/worktree-owner-program.ts";
 import { claimRefusal, nestedWorktrees, recordRemoval, worktreeBranch } from "../worktree/worktree-removal.ts";
 import { DOOMED_PREFIX, relativeUnder } from "./family-names.ts";
 import { PAUSE_BETWEEN_REMOVALS_MS, RemovalBudget } from "./run-options.ts";

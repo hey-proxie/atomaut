@@ -255,12 +255,13 @@ test("#889: NO release tag cannot tell the release from main: let through and LO
 
 test("#1014: the rule-file list is DERIVED from row-claim's own import closure, not typed", () => {
   const derived = ruleFiles(resolve(TOOL_ROOT, "src/row-claim.ts"), REPO);
+  assert.ok(derived.includes(at("src/row-claim-program.ts")), "the module the entry starts holds the claim, so a stale copy of it is a stale rule");
   assert.ok(derived.includes(at("src/row-claim.ts")), "the entry itself");
   assert.ok(derived.includes(at("src/row-claim/own-pr-health-rule.ts")),
     "and the module whose replacement by #989/#1012 produced half the refusal this row was filed for");
   assert.ok(derived.length >= 5,
     `expected the rule modules beside row-claim.ts, got ${derived.length}: ${derived.join(", ")}`);
-  assert.ok(derived.every((f) => f === at("src/row-claim.ts") || f.startsWith(at("src/row-claim/"))),
+  assert.ok(derived.every((f) => [at("src/row-claim.ts"), at("src/row-claim-program.ts")].includes(f) || f.startsWith(at("src/row-claim/"))),
     "and NOTHING else -- the closure reaches merge-guard.ts and board-snapshot.ts, real dependencies of "
     + "the TOOL whose movement says nothing about whether the RULE changed. Folding those in would make "
     + "this the blanket staleness refusal the row rules out");

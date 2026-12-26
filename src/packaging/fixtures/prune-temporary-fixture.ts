@@ -4,7 +4,7 @@
 import { mkdirSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { pruneTemporary as pruneTemporaryWithClaims, SCRATCHPAD_ROOT } from "../../prune-tmp.ts";
+import { pruneTemporary as pruneTemporaryWithClaims, SCRATCHPAD_ROOT } from "../../prune-tmp-program.ts";
 import type { RootWithDeadScratchpad } from "./prune-temporary-fixture.types.ts";
 
 export const DEAD_SESSION = "0b472b7e-ba86-4a9d-9f77-6793dc60461a";

@@ -2,7 +2,7 @@
  * The trees a claim adopts or leaves behind: a kept record whose tree is gone, the tree a replacement is built in, where a claim makes its tree, and the keyed clone of a tracker.
  */
 import { join } from "node:path";
-import { worktreeOwner } from "../../worktree/worktree-owner.ts";
+import { worktreeOwner } from "../../worktree/worktree-owner-program.ts";
 import { trackerRepositoryOf } from "../fyi-queue.ts";
 import { reviewCloneOf } from "../reviewer-tokens-and-checkouts.ts";
 import type { ClaimTarget, ClaimTargetInput, KeptClaim, KeptTreeReadOptions, KeyedCloneResult, ReplacingOrder, RowClaimArgumentsInput, SettledKeptClaim, SettleGoneKeptOptions, WorktreeBlockInput } from "./kept-trees-and-claim-target.types.ts";

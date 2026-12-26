@@ -13,7 +13,7 @@ import type { FakeRow } from "../row-state/rows-by-label-fixtures.types.ts";
 standInRecordedProject("outcome-clock-feed-project-");
 
 const { SIGNALS } = await import("../../org-health/thresholds.ts");
-const { claimRecordComment } = await import("../../row-claim.ts");
+const { claimRecordComment } = await import("../../row-claim-program.ts");
 
 const MINUTE_MS = 60_000;
 /** Two minutes past the bound of 135, written out for the reason outcome-clock.test.ts gives, so a gate that takes a few seconds to run cannot move it across. */

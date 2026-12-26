@@ -34,7 +34,7 @@ import { spawnClaimer } from "../../wake/release-line-and-seats.ts";
 
 
 
-import { claimRecordComment } from "../../row-claim.ts";
+import { claimRecordComment } from "../../row-claim-program.ts";
 
 
 

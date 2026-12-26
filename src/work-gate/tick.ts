@@ -23,7 +23,7 @@ import { readClaimedRowComments, readElsewherePrs, readOpenRows, readPromotableR
 import { readChairmanBlocked } from "./causes/rows-chairman.ts";
 import { readClosedClaimedRows } from "./causes/rows-claims-closed.ts";
 import { emergencyHierarchyNow, readChairmanPriority, readEmergencyPriorityOption } from "./causes/rows-offer.ts";
-import { readOtherScopes } from "../work-gate.ts";
+import { readOtherScopes } from "../work-gate-program.ts";
 import { REVIEWER_STATE_DIR, labelsOf } from "./vocabulary.ts";
 import { blockerClearedReading, cutBackFirst, decide, tickReadingLines } from "./tick/tick-decisions-and-flags.ts";
 import { isRestConditionalOn, tickBudget } from "../gh/gh-conditional.ts";

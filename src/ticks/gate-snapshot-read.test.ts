@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { KEPT_READS_STORE, ageText, main, readBoard, readOpenPrs, readOpenRows, renderRead, renderRowsJson } from "./gate-snapshot-read.ts";
+import { KEPT_READS_STORE, ageText, main, readBoard, readOpenPrs, readOpenRows, renderRead, renderRowsJson } from "./gate-snapshot-read-program.ts";
 import { GATE_VALIDATORS_DIR } from "../gh/gh-conditional.ts";
 import { inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
 import { REPO, NOW, gateState } from "./gate-snapshot-read.test.support.ts";

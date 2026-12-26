@@ -10,7 +10,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { survey } from "../readings/survey.ts";
+import { survey } from "../readings/survey-program.ts";
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";

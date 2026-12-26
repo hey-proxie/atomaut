@@ -6,7 +6,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runCommand } from "../row-claim.ts";
+import { runCommand } from "../row-claim-program.ts";
 import { ledgerPathFrom } from "../wake/seat-reset.ts";
 import { sparePathsFrom } from "../wake/session-endings.ts";
 import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "../host/host-config.ts";

@@ -10,7 +10,7 @@
  * Backfilling pre-existing rows is out of scope, so this reaches only rows filed from here on.
  */
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
-import { fetchLabels as fetchIssueLabels } from "./row-claim.ts";
+import { fetchLabels as fetchIssueLabels } from "./row-claim-program.ts";
 import { launchGate } from "./board/board-snapshot-scope.ts";
 import { homeProjectDeclaration } from "./project/project-config.ts";
 import { loadLanes } from "./ownership/lane-ownership.ts";

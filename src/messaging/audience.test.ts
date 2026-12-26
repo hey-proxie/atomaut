@@ -10,7 +10,7 @@ import { EVENT_KINDS } from "./watch/event.ts";
 import { createFakeProvider } from "./providers/fake-provider.ts";
 import { createLedger, readLedgerLines } from "./ledger/ledger.ts";
 import { AUDIENCE, ConformanceError, runProviderConformance } from "./providers/provider-contract.ts";
-import { HOST_SOURCES } from "./watch.ts";
+import { HOST_SOURCES } from "./watch-program.ts";
 import type { AudiencePolicy, OutgoingText, PlanOptions } from "./audience.types.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 

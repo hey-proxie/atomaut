@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
-import { ACTIVITY_WINDOW_MS, formatAppliedReport, pruneWorktrees, ticketHoldFrom } from "../../prune-worktrees.ts";
+import { ACTIVITY_WINDOW_MS, formatAppliedReport, pruneWorktrees, ticketHoldFrom } from "../../prune-worktrees-program.ts";
 import { memoryRepository } from "../../prune-worktrees/worktree-git-memory.ts";
 import { isLive, SETTLED } from "../../ticket-mode/queue/queue-entries-and-outcomes.ts";
 import { ticketWorktreeHold } from "../../ticket-mode/worktree-ready/worktree-hold.ts";

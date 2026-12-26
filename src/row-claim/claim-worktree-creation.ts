@@ -8,7 +8,7 @@ import { ledgerPathFrom } from "../wake/seat-reset.ts";
 import { readJsonObject, cloneOfKey } from "../claim-stall/stall-causes-and-claim-readings.ts";
 import { pnpmCliInvocation } from "../lib/npm-cli-executable.ts";
 import { recordRemoval } from "../worktree/worktree-removal.ts";
-import { worktreeOwner } from "../worktree/worktree-owner.ts";
+import { worktreeOwner } from "../worktree/worktree-owner-program.ts";
 import { CALLER, defaultRun, defaultExec } from "./claim-runners-and-vocabulary.ts";
 import type { PredecessorGoneOptions } from "./claim-worktree-removal.types.ts";
 import type { AdoptFlags, ClaimClone, ClaimTreeFlags, CloneOfOption, CreatedTree, CreatedTreeRemoval, CreatedWorktree, FailedCommand, ImplicitAdoptionFacts, LabelRelease, TakenBack, TreeFlagPaths, TreeProbeTools } from "./claim-worktree-creation.types.ts";

@@ -24,7 +24,7 @@ import { HOLD_PREFIX } from "../../pulls/pr-hold-state.ts";
 import { brokenChecks } from "../../pulls/red-pr.ts";
 import { claimReading, claimFactsFrom, withRedChecks } from "../../claim-stall/stall-causes-and-claim-readings.ts";
 import { claimStalledOrders, nextStallState, nudgeKey, stalledNudgeEvents } from "../../claims/claim-stall.ts";
-import { claimRecordComment } from "../../row-claim.ts";
+import { claimRecordComment } from "../../row-claim-program.ts";
 import { AWAITING_EVIDENCE_LABEL } from "../../work-gate/causes/pr-reviews.ts";
 import { claimStallTick } from "../../work-gate/claim-stall-tick.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";

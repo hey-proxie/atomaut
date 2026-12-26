@@ -34,7 +34,7 @@ const ROUTED = [
 /** The modules that start a manager and need not ask, and why. */
 const EXEMPT: Readonly<Record<string, string>> = {
   "src/messaging/host-readers.ts": "reads: `--user show`",
-  "src/messaging/replies/reply-cli.ts": "reads: `assertReadOnlySystemctl` refuses the rest",
+  "src/messaging/replies/reply-cli-program.ts": "reads: `assertReadOnlySystemctl` refuses the rest",
   "src/messaging/watch/watch-list.ts": "reads: `assertReadOnlySystemctl` refuses the rest",
   "src/monitoring/load.ts": "reads: `show`",
   "src/ticket-mode/board-routes/host-route.ts": "reads: the state probes of `service-state.ts`, and `show` for `units-down`",

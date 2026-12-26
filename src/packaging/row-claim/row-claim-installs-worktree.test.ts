@@ -22,7 +22,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { claimLineFor, claimWithWorktree } from "../../row-claim.ts";
+import { claimLineFor, claimWithWorktree } from "../../row-claim-program.ts";
 import { memoryClaimGit } from "../../row-claim/claim-git-memory.test.support.ts";
 import type { ClaimTreeDependencies } from "../../row-claim.types.ts";
 import type { ClaimInScenario, Exec, InstallOutcome, RecordedCommand, RecorderOptions, RepositoryOptions } from "./row-claim-installs-worktree.types.ts";

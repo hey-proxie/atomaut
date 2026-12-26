@@ -25,7 +25,7 @@ import type { Graphs, SourcedGraphs } from "./row-mode-cycle.types.ts";
 /** The modules ADR 0019 names as row mode, which it retires (`docs/adr/0019-row-mode-is-retired-its-useful-parts-move-into-ticket-mode-and-plugins.md`), by the start of their paths. */
 export const ROW_MODE = ["src/work-gate", "src/wake", "src/row-claim", "src/row-file", "src/decision-run/", "src/org-health", "src/org-retro", "src/trace/", "src/work-tick"] as const;
 /** Ticket mode, its plugins, the board's install and host programs, the chairman's path, and `prompt:session` (HEY-91), by the start of their paths. */
-export const TICKET_SIDE = ["src/ticket-mode/", "src/plugins/", "src/install/", "src/messaging/", "src/host-units", "plugins/", "src/host-kernel.ts", "src/host/host-pnpm.ts", "src/sessions/prompt-session.ts"] as const;
+export const TICKET_SIDE = ["src/ticket-mode/", "src/plugins/", "src/install/", "src/messaging/", "src/host-units", "plugins/", "src/host-kernel.ts", "src/host/host-pnpm.ts", "src/sessions/prompt-session"] as const;
 
 /** The seams already cut: these files, and every runtime file of these directories, reach no row-mode module at any depth. `prompt-session.ts` is a seat's own door, `seat-drain.ts` is the liaison's early delivery, and `seat-prompt/` holds what they take. `outcomes/` holds the cost tracing (ADR 0019 step 3): the price table, the token split and the Codex reader. Local review takes `pr:open`'s base rule from `lib/git/diff-base.ts` (HEY-131). */
 const CLOSED = ["src/ticket-mode/reviewer-port/reviewer-port.ts", "src/ticket-mode/reviewer-gate/", "src/plugins/reviewing-gate.ts", "src/plugins/reviewing-helpers.ts", "plugins/atomic-reviewer/", "src/sessions/prompt-session.ts", "src/seat/seat-drain.ts", "src/ticket-mode/seat-prompt/", "src/ticket-mode/outcomes/", "src/ticket-mode/pull-opening/local-review.ts", "src/ticket-mode/local-review-command.ts", "src/ticket-mode/pull-opening/local-review-record.ts"] as const;
@@ -41,7 +41,7 @@ const startsWithOneOf = (prefixes: readonly string[]) => (path: string): boolean
 const isRowMode = startsWithOneOf(ROW_MODE);
 
 /** One edge of each side that stays, as `[imported, importer]`. */
-const CONTROL_EDGES = [["src/work-gate/tick/tick-decisions-and-flags.ts", "src/work-gate.ts"], ["src/messaging/converse.ts", "src/messaging/answers.ts"]] as const;
+const CONTROL_EDGES = [["src/work-gate/tick/tick-decisions-and-flags.ts", "src/work-gate-program.ts"], ["src/messaging/converse.ts", "src/messaging/answers.ts"]] as const;
 
 /** THE CONTROL: a graph with no edges has no cycle and no seam, so `importers` and `forward` must each hold {@link CONTROL_EDGES}. */
 function assertTheGraphHoldsEdges({ importers, forward }: Graphs): void {
@@ -96,6 +96,6 @@ test("a change to a program row mode spawns still selects the launch-guard pin, 
 
 test("a change to ticket mode's settings does not reach the row-mode modules that read worktrees", () => {
   const reached = filesReaching(importers, sources, { changed: ["src/ticket-mode/settings/settings.ts"] });
-  assert.ok(reached.has("src/prune-worktrees.ts"), "the control: the prune does load them");
-  assert.deepEqual(["src/row-claim.ts", "src/wake/ci-class-and-spares.ts", "src/work-gate.ts"].filter((path) => reached.has(path)), []);
+  assert.ok(reached.has("src/prune-worktrees-program.ts"), "the control: the prune does load them");
+  assert.deepEqual(["src/row-claim-program.ts", "src/wake/ci-class-and-spares.ts", "src/work-gate-program.ts"].filter((path) => reached.has(path)), []);
 });

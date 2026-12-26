@@ -26,7 +26,7 @@ import { spawnedPrompt } from "../../wake/fyi-queue.ts";
 
 
 
-import { declineRow } from "../../row-claim.ts";
+import { declineRow } from "../../row-claim-program.ts";
 
 
 

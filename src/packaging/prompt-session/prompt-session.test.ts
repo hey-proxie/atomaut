@@ -20,7 +20,7 @@ import { join } from "node:path";
 import { promptable, clearThenPrompt as settlingClearThenPrompt, queueable, queueOrLose, queueDepthNote, queueDepth,
   deepQueueRefusal, DEEP_QUEUE, NEEDS_DECISION_FLAG, EXIT, senderName, resolveSender, attributed,
   deliveredText }
-  from "../../sessions/prompt-session.ts";
+  from "../../sessions/prompt-session-program.ts";
 import { readHandoffs } from "../../wake/seat-reset.ts";
 import { handoffOrder } from "../../wake/session-endings.ts";
 import { addressed } from "../../wake/fyi-queue.ts";
@@ -376,7 +376,7 @@ test("A DEPTH THAT CANNOT BE READ NEVER REFUSES -- 'could not ask' is not 'too d
 test("the flag the rules file tells an author to type is the flag this command accepts", () => {
   assert.equal(NEEDS_DECISION_FLAG, "--needs-decision");
   const source = readFileSync(
-    new URL("../../sessions/prompt-session.ts", import.meta.url), "utf8");
+    new URL("../../sessions/prompt-session-program.ts", import.meta.url), "utf8");
   assert.match(source,
     /refuseUnknownFlags\(\["--ledger", DECISION_FLAG, FYI_FLAG, NEEDS_DECISION_FLAG\]/,
     "the flag is declared to the unknown-flag guard, or typing it is refused before it is read");

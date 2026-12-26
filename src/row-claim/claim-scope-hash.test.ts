@@ -8,7 +8,7 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { CLAIM_RECORD_MARKER } from "../claims/claim-labels.ts";
 import { forgetActivation } from "../plugins/active.ts";
-import { claimRecordComment, claimRecordFrom, claimRow, scopeHash } from "../row-claim.ts";
+import { claimRecordComment, claimRecordFrom, claimRow, scopeHash } from "../row-claim-program.ts";
 import { BODY, CLAIM_DEPS, ROW, SESSION, TRACKER, fakeGithub } from "./two-tracker-fake.ts";
 
 afterEach(() => forgetActivation());

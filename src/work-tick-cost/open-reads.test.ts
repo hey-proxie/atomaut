@@ -3,7 +3,7 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { createCodeHost } from "../../plugins/github/code-host/code-host.ts";
-import { claimRow } from "../row-claim.ts";
+import { claimRow } from "../row-claim-program.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { fakePluginDependencies } from "../plugins/fakes/dependencies.ts";
 import { readElsewherePrs } from "../work-gate/reads.ts";

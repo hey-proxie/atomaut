@@ -37,7 +37,7 @@ import {
   predecessorGoneReading,
   recordPredecessorGone,
   adoptFor,
-} from "../../row-claim.ts";
+} from "../../row-claim-program.ts";
 
 
 

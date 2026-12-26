@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { fleetGatedRows, examinedComment, wakeText, performFiring as settlingPerformFiring, STANDING_ROW, SESSION }
   from "../../readings/fleet-gated-nightly.ts";
 import { FLEET_GATED_SELECTOR } from "../../work-gate/causes/rows-fleet-batch.ts";
-import { PROMPT_REFUSED_PREFIX } from "../../sessions/prompt-session.ts";
+import { PROMPT_REFUSED_PREFIX } from "../../sessions/prompt-session-program.ts";
 import { pauseRefusal } from "../../accounts/account-limit.ts";
 import { herdrAgentName } from "../../agents/herdr-agents.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";

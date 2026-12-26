@@ -15,7 +15,7 @@ import { extractMutationSection } from "../acceptance-commands/acceptance-report
 import { writeAcceptanceFile } from "../specs/acceptance-file.ts";
 import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "../project/project-config.ts";
 import { REPO } from "../project/project-identity.ts";
-import { INTERACTIVE_SESSION } from "../worktree/worktree-owner.ts";
+import { INTERACTIVE_SESSION } from "../worktree/worktree-owner-program.ts";
 import { declarationRefusal } from "../failures/hand-fix-ledger.ts";
 import { openPullsOf } from "../ticket-port/open-pulls.ts";
 import { gh as ghRead } from "../board/board-data.ts";

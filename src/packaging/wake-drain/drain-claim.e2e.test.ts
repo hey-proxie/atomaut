@@ -15,7 +15,7 @@ import { claimProcess, writeStubGh, writeCycleLedger, copyClosureAsRepository, r
 import type { Body } from "../../claims/idle-claimant-stopped.types.ts";
 import type { ClaimOutcome, EnvironmentOverride } from "./drain-claim.e2e.types.ts";
 
-const { runCommand } = await import("../../row-claim.ts");
+const { runCommand } = await import("../../row-claim-program.ts");
 
 after(() => rmSync(FIXTURE_DIR, { recursive: true, force: true }));
 afterEach(() => forgetActivation());

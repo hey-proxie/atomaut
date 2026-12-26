@@ -12,7 +12,7 @@ import { deliver, prepareContext } from "../../wake/fyi-queue.ts";
 import { deliverHandoffs } from "../../wake/session-endings.ts";
 import { clearBeforeOrder, orderClockIn } from "../../wake/merge-queue-wait.ts";
 import { keepsContext, CONTEXT_ACTION, KEEP_WITHIN_MS, KEEP_FILL_TOKENS, COMPACT_THRESHOLD_TOKENS } from "../../wake/fyi-delivery-and-limits.ts";
-import { clearThenPrompt, promptWithContext, promptOrQueue, queueOrLose } from "../../sessions/prompt-session.ts";
+import { clearThenPrompt, promptWithContext, promptOrQueue, queueOrLose } from "../../sessions/prompt-session-program.ts";
 import { temporaryDirectory, temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 
 const noSettle = () => {};

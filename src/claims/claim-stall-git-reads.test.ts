@@ -12,7 +12,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { claimRecordComment } from "../row-claim.ts";
+import { claimRecordComment } from "../row-claim-program.ts";
 import { claimFactsFrom, readClaim, type ClaimFacts } from "../claim-stall/stall-causes-and-claim-readings.ts";
 import type { FactsOverride, MovesSeen, WhyOf } from "./claim-stall-git-reads.types.ts";
 import type { HostReads } from "../claim-stall/stall-causes-and-claim-readings/git-reads.types.ts";

@@ -10,7 +10,7 @@ import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { subjectAndRegionFacts, symbolOnMain, refsCarryingSymbol } from "../../row-reachability.ts";
+import { subjectAndRegionFacts, symbolOnMain, refsCarryingSymbol } from "../../row-reachability-program.ts";
 import { declaredRegionFiles } from "../../specs/region-paths.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { ABSENT_FIXTURE_SYMBOLS } from "@hey-proxie/toolchain/lib/fixture-symbols";

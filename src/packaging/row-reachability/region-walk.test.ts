@@ -5,7 +5,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { subjectAndRegionFacts, symbolOnMain, proveOriginMainReadable, onMain, refsCarryingSymbol } from "../../row-reachability.ts";
+import { subjectAndRegionFacts, symbolOnMain, proveOriginMainReadable, onMain, refsCarryingSymbol } from "../../row-reachability-program.ts";
 import { declaredRegionFiles, regionPathsFromBody, standInTrackedListing } from "../../specs/region-paths.ts";
 import { standInRootListing } from "../../region-paths/root-file-reading.ts";
 import { branchWith, commitTo, memoryRows } from "./row-git-memory.test.support.ts";

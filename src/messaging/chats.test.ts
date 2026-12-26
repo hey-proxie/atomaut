@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { EXIT, main, NONE_SEEN } from "./chats.ts";
+import { EXIT, main, NONE_SEEN } from "./chats-program.ts";
 import { createInbound } from "./inbound.ts";
 import { createLedger } from "./ledger/ledger.ts";
 import { defaultLedgerPath } from "./ledger/state.ts";
@@ -122,7 +122,7 @@ describe("its output holds no token", () => {
 });
 
 describe("it has no route to the secret", () => {
-  const SOURCE = readFileSync(fileURLToPath(new URL("./chats.ts", import.meta.url)), "utf8");
+  const SOURCE = readFileSync(fileURLToPath(new URL("./chats-program.ts", import.meta.url)), "utf8");
 
   test("the scan finds the imports it is looking for: the control for the absence below", () => {
     assert.ok(importsOf(SOURCE).includes("./ledger/ledger.ts"));

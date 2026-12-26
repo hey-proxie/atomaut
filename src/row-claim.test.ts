@@ -29,7 +29,7 @@ import { CLAIM_RECORD_MARKER } from "./claims/claim-labels.ts";
 import {
   NO_BOARD_DECLARED, claimCloneFor, claimLineFor, claimRecordComment, claimRow, claimWithWorktree, declineRow, dispatchRow, latestCheckFor,
   moveProjectStatus, recordCheck, recordConflict, trackerClaimRefusal, labelSetForClaim, type Tracker,
-} from "./row-claim.ts";
+} from "./row-claim-program.ts";
 import {
   BODY, CLAIM_DEPS, FIRST_REPO, ROW, SECOND_BOARD, SECOND_REPO, SESSION, TRACKER, TWO_TRACKERS, fakeGithub, heldKeyedRow, noGh,
 } from "./row-claim/two-tracker-fake.ts";
@@ -214,7 +214,7 @@ test("the printed line names a keyed row `<key>#<n>` as `check` does, and the fi
 });
 
 test("THE WIRING: `--tracker=` reaches the write through `claimOrDispatch` and `runDecline`, and only a non-empty key adds a tracker to a call", () => {
-  const source = ["row-claim.ts", "row-claim/claim-cli-commands.ts"].map((file) => readFileSync(resolve(here, file), "utf8")).join("\n");
+  const source = ["row-claim-program.ts", "row-claim/claim-cli-commands.ts"].map((file) => readFileSync(resolve(here, file), "utf8")).join("\n");
   const between = (from: string, to: string) => source.slice(source.indexOf(from), source.indexOf(to, source.indexOf(from)));
   const claim = between("function claimOrDispatch(", "\n/**");
   assert.match(claim, /\.\.\.\(tracker \? \{ tracker \} : \{\}\)/, "the claim's deps carry the tracker only when there is one");

@@ -55,7 +55,7 @@ import { deliver } from "../../wake/fyi-queue.ts";
 
 
 
-import { ROW_CLAIM_FLAGS } from "../../row-claim.ts";
+import { ROW_CLAIM_FLAGS } from "../../row-claim-program.ts";
 
 
 

@@ -38,7 +38,9 @@ function assertMintsNothing({ name, exportName, value }: ExportedValue, brand: s
   assert.ok(!native.isAccepted(value, CHAIRMAN), `${name} exports an accepted value (${exportName})`);
 }
 
+/** Every module under `src/messaging/`. A command is left out: it exports nothing, and importing it runs it. */
 const modules = withoutTestSupport(readdirSync(here, { recursive: true, encoding: "utf8" }).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts")).map((name) => join(here.pathname, name)))
+  .filter((path) => !readFileSync(path, "utf8").startsWith("#!"))
   .map((path) => relative(here.pathname, path));
 const accepted = mintedOf(harness().handle(update(130)));
 

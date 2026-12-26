@@ -10,7 +10,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { holdRepository, withRepositoryReads } from "../../plugins/fakes/reports/code-host-health.ts";
 import { watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";
-import { stripClosedClaims } from "../../work-gate.ts";
+import { stripClosedClaims } from "../../work-gate-program.ts";
 import { GH_READS } from "../../work-gate/reads/read-memo-and-exit.ts";
 import { closedClaimLabelsWhenListed, closedClaimDebris } from "../../work-gate/causes/rows-claims-closed.ts";
 import { labelsToStrip as labelsToStripOfLeaf, stripClaimLabelsVia } from "../../claims/claim-label-strip.ts";

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
-import { WORKTREE_CAP, claimWithWorktree } from "../../row-claim.ts";
+import { WORKTREE_CAP, claimWithWorktree } from "../../row-claim-program.ts";
 import { memoryClaimGit } from "../../row-claim/claim-git-memory.test.support.ts";
 import type { ClaimTreeDependencies } from "../../row-claim.types.ts";
 import type { WorktreeListing, WorktreeScenario } from "./row-claim-worktree-cap.types.ts";

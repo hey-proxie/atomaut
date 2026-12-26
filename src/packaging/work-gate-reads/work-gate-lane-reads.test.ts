@@ -3,7 +3,7 @@
 /** The tracker lanes ride the one wave with the other repositories' lists, as `readLanesAfterOutageCheck` wires them. */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { readOpenRowFollowUps } from "../../work-gate.ts";
+import { readOpenRowFollowUps } from "../../work-gate-program.ts";
 import { readTrackerLanes } from "../../work-gate/tick.ts";
 import { closedAnswerConnection, connectionOfSelected, readsClosedAnswerRows, readsRecentlyClosed, readsRowsByLabel, recentlyClosedConnection } from "../row-state/rows-by-label-fixtures.ts";
 import { gateTickSource, workGateSource } from "../../lib/source-reading/work-gate-source.ts";

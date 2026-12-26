@@ -12,7 +12,7 @@ import { writeCompletion } from "../../lib/state-files/tick-completion.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import { createLedger } from "../ledger/ledger.ts";
 import { createReaders } from "../sources/readers.ts";
-import { HOST_SOURCES, RELEASES, exitCodeOf, runWatch } from "../watch.ts";
+import { HOST_SOURCES, RELEASES, exitCodeOf, runWatch } from "../watch-program.ts";
 import type { Answers, WatchOptions } from "./watch-exit.types.ts";
 
 const REPO = "example/project";

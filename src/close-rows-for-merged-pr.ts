@@ -8,7 +8,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { settleClosedStatus } from "./settle-closed-status.ts";
-import { moveProjectStatus } from "./row-claim.ts";
+import { moveProjectStatus } from "./row-claim-program.ts";
 import { scopedStatus } from "./board/board-snapshot.ts";
 import { fileURLToPath } from "node:url";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";

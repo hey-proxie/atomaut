@@ -25,7 +25,7 @@ import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
 import assert from "node:assert/strict";
 import type { UnaskedLookup } from "./row-reachability.types.ts";
-import { startability, subjectAndRegionFacts, heldRefsSummary } from "../../row-reachability.ts";
+import { startability, subjectAndRegionFacts, heldRefsSummary } from "../../row-reachability-program.ts";
 import { declaresNoCommit } from "../../specs/region-paths.ts";
 export { remoteRefsBesidesMain, defaultRemoteBranchListing, refPopulationVerdict, refFloorSkipped } from "./ref-floor.ts";
 

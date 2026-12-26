@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { claimRecordComment } from "../row-claim.ts";
+import { claimRecordComment } from "../row-claim-program.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { WORKER_STATE_DIR, main, parseDeclaration, resolveBlockedRow, resolveDone, writeDeclaration } from "../agents/worker-state.ts";
 import type { ClaimContext, Declaration, RowFact, RowLook } from "../agents/worker-state.ts";
