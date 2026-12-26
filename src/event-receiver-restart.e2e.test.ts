@@ -149,6 +149,11 @@ test("HEY-414: requests sent while the receiver restarts three times are none re
   assert.deepEqual(queued().filter((id) => id.startsWith("steady-")).toSorted(compareCodeUnits), sent.map(({ id }) => id).toSorted(compareCodeUnits));
 });
 
+test("HEY-414: the restart under load runs on Linux, and says why it is skipped elsewhere", () => {
+  const { skip } = HANDED_OVER;
+  assert.equal(skip === false, process.platform === "linux", String(skip));
+});
+
 test("HEY-414: over the handed socket a wrong signature is 401 and is not queued", async () => {
   assert.equal(await deliver("forged", "another secret"), 401);
   assert.equal(await deliver("genuine"), 200);
