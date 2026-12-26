@@ -33,6 +33,18 @@ test("HEY-452: a quote is a whole bullet or sentence of the contract, white spac
   for (const line of ["call is logged", "Every `git` call is logged.", "Only prose here is no contract.", "A fenced line.", "filed it", ""]) assert.ok(!holdsLine(TICKET, line), line);
 });
 
+test("HEY-452: a full stop inside a sentence, as in `e.g.`, makes no fragment quotable", () => {
+  const description = "## Done when\n\n* Every run, e.g. a batch run, is retried.\n";
+  assert.ok(holdsLine(description, "Every run, e.g. a batch run, is retried."));
+  assert.ok(!holdsLine(description, "a batch run, is retried"));
+});
+
+test("HEY-452: an entry the tracker wrote back with a linked address is still the one written", () => {
+  const narrowing = { ...NARROWING, why: "see https://example.com/a" };
+  const written = withNarrowings(TICKET, [narrowing], "2026-12-26").replace("https://example.com/a", "[https://example.com/a](<https://example.com/a>)");
+  assert.ok(isWritten(written, narrowing));
+});
+
 test("HEY-452: with no Done-when or Acceptance section, a sentence of the description outside its Decisions may be quoted", () => {
   const description = "It refuses. Done when: a test accepts respond. Budget 2 h.\n\n## Decisions (a person, 2026-12-01)\n\n* **Decision:** filed it\n";
   assert.ok(holdsLine(description, "Done when: a test accepts respond."));

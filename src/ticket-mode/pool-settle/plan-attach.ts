@@ -186,6 +186,7 @@ async function attachChecked(context: PoolContext, key: string, { directory, che
   if (context.source.attachPlan === undefined) return { outcome: { kind: "needs-human", reason: `${NO_PLANS}: attach the files in ${directory} by hand` } };
   const stop = found.narrowings.length === 0 ? null : await check(context, key, found.narrowings);
   if (stop !== null) return { outcome: stop };
+  if (member !== undefined && found.narrowings.length > 0 && !isSameRun(context, member)) return null;
   return attachMovedOrReplan(context, { key, dir: directory, found, read });
 }
 

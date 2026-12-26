@@ -26,7 +26,7 @@ export type PlanFilesRequest = Readonly<{ moving: Moving; files: readonly string
 export type QueueChange = (queue: Queue) => Queue;
 
 /** The Before-merge lines of ticket `key` to write as After merge and the narrowings to record, with the `date` of the planner's read. */
-export type MoveWrite = Readonly<{ key: string; moves: readonly Move[]; narrowings: readonly Narrowing[]; date: string }>;
+export type PlanWrite = Readonly<{ key: string; moves: readonly Move[]; narrowings: readonly Narrowing[]; date: string }>;
 
 /** A ticket's read after its Before-merge lines were written: the fresh ticket and the text written into it, or why nothing was written. */
 export type TicketWrite = Readonly<{ fresh: Ticket; rewritten: string }> | Readonly<{ why: string }>;

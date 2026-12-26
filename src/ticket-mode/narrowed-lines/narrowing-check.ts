@@ -13,8 +13,8 @@ import { JUDGE_BOUNDS, judgeNarrowings } from "./narrowing-judge.ts";
 import type { Judgement, Narrowing } from "./narrowed-lines.types.ts";
 
 /**
- * How the ticket `key` is handed back instead of its plan being attached, or null when the plan may be: each narrowing not on the ticket yet is judged. A tracker that cannot edit or give the ticket writes nothing, so
- * nothing is judged, and the reviewer still refuses the gap.
+ * How the ticket `key` is handed back instead of its plan being attached, or null when the plan may be: each narrowing not on the ticket yet is judged, and none is written unjudged. A tracker that cannot edit a ticket
+ * writes nothing, so nothing is judged, and the reviewer still refuses the gap.
  * @param context the pool the run is on
  * @param key the ticket's key
  * @param narrowings the plan's narrowings
@@ -22,11 +22,12 @@ import type { Judgement, Narrowing } from "./narrowed-lines.types.ts";
 export async function narrowingStop(context: PoolContext, key: string, narrowings: readonly Narrowing[]): Promise<HandedBackOutcome | null> {
   if (context.source.updateTicketText === undefined) return null;
   const fresh = await readFresh(context, key);
-  const asked = fresh === null ? [] : unwrittenNarrowings(fresh.description, narrowings);
+  if (fresh === null) return unjudged("the ticket could not be read");
+  const asked = unwrittenNarrowings(fresh.description, narrowings);
   if (asked.length === 0) return null;
   const ask = context.deps.narrowingJudge ?? askHeadless(realExecAsync, context.settings.stateDir, JUDGE_BOUNDS);
-  const judged = await judgeNarrowings(ask, { title: fresh!.title, description: fresh!.description, narrowings: asked });
-  if (typeof judged === "string") return { kind: "needs-human", reason: `${OFF_LIST_PREFIX} the check of the plan's narrowed lines could not run: ${judged}` };
+  const judged = await judgeNarrowings(ask, { title: fresh.title, description: fresh.description, narrowings: asked });
+  if (typeof judged === "string") return unjudged(judged);
   const words = givenUp(asked, judged);
   return words === null ? null : contradicts(words);
 }
@@ -56,6 +57,9 @@ async function readFresh(context: PoolContext, key: string): Promise<Ticket | nu
 
 /** The stop of a plan that may not waive a line, saying `words`, under the `contradicts` item: only a person accepts it. PURE. */
 const contradicts = (words: string): HandedBackOutcome => ({ kind: "needs-human", reason: escalationReason("contradicts", words), escalation: "contradicts" });
+
+/** The stop of a plan whose narrowings were not judged, `why` saying what failed: no question, so it is off the escalation list. PURE. */
+const unjudged = (why: string): HandedBackOutcome => ({ kind: "needs-human", reason: `${OFF_LIST_PREFIX} the check of the plan's narrowed lines could not run: ${why}` });
 
 /** The words for those of `narrowings` that `judged` says give up what the ticket is for, or null when each keeps it. PURE. */
 function givenUp(narrowings: readonly Narrowing[], judged: readonly Judgement[]): string | null {

@@ -42,8 +42,8 @@ const TURNS = 8;
 const settled = async () => { for (let i = 0; i < TURNS; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
 const networkBlip = () => new TypeError("fetch failed", { cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }) });
 
-/** A pool over a planning run of NBF-1 (and NBF-2 with `batch`) whose plan is `text`, that has written `planned`, against a tracker that holds the tickets, whose attach `attempt` sees, and a judge that answers as `judge` says. Paused after its first tick. */
-async function planned(text: string, { batch = false, attempt = () => {}, judge = () => "keeps" }: NarrowedOptions = {}) {
+/** A pool over a planning run of NBF-1 (and NBF-2 with `batch`) whose plan is `text`, that has written `planned`, against a tracker that holds the tickets, whose attach `attempt` sees, and a judge that answers as `judge` says. After that the next `refusedReads` reads fail with a 429, and `whileJudging` may stop the run while the judge is asked. Paused after its first tick. */
+async function planned(text: string, { batch = false, attempt = () => {}, judge = () => "keeps", refusedReads = 0, whileJudging }: NarrowedOptions = {}) {
   const root = temporaryDirectory("ticket-narrowed-lines-");
   const settings = parseTicketSettings({ clones: { "agent-org": "/repos/agent-org" }, stateDir: join(root, "state"),
     tickets: { plan: String.raw`-plan-[^/]*\.md$`, planner: { run: batch ? "plan {keys} into {dir}" : "plan {key} into {dir}", state: "Planned" } } });
@@ -52,11 +52,15 @@ async function planned(text: string, { batch = false, attempt = () => {}, judge 
   const order: string[] = [];
   const prompts: string[] = [];
   let attaches = 0;
+  let refusals = 0;
+  const stopper = { stop: () => {} };
   const source: TicketSource = { ...tracker,
+    read: async (key) => { if (refusals-- > 0) throw Object.assign(new Error("Linear answered 429"), { status: 429 }); return tracker.read(key); },
     attachPlan: async (key, files, state) => { order.push(`attach ${key}`); attempt(++attaches, key); return tracker.attachPlan!(key, files, state); },
     updateTicketText: async (key: string, update: TicketTextUpdate) => { order.push(`write ${key}`); writes.push(update.description ?? ""); return tracker.updateTicketText!(key, update); } };
   const narrowingJudge = async (prompt: string) => {
     prompts.push(prompt);
+    whileJudging?.(stopper.stop);
     const verdict = judge(prompts.length);
     const stdout = verdict === "unreadable" ? "no idea" : JSON.stringify({ type: "result", result: JSON.stringify({ narrowings: [{ n: 1, verdict, why: "Urgent work is what the round must not delay." }] }) });
     return { status: 0, stdout, stderr: "" };
@@ -71,6 +75,8 @@ async function planned(text: string, { batch = false, attempt = () => {}, judge 
     transcriptsRoot: join(root, "transcripts"), wait: async () => {}, pluginRecord: join(root, "no-plugin-record.json"), codeHost: createFakeCodeHost() });
   await pool.tick();
   store.set(pauseQueue(store.get()));
+  refusals = refusedReads;
+  stopper.stop = () => store.set({ ...store.get(), entries: store.get().entries.map((each) => ({ ...each, phase: "finished" as const, finishedAt: START })) });
   const directory = batch ? batchDirectory(settings, "b0-0") : ticketDirectory(settings, KEY);
   const planOf = (key: string): string => join(directory, "plan", ...(batch ? [key] : []), `${key}-0001-plan-fit.md`);
   for (const key of keys) {
@@ -168,4 +174,18 @@ test("HEY-452: a parked plan taken again on a new release goes through the judge
   verdict = "keeps";
   await made.tick();
   assert.deepEqual([made.prompts.length, made.writes.length, made.entry().planned], [3, 1, true]);
+});
+
+test("HEY-452: a ticket that cannot be read for the judge is parked off the list, so no narrowing is written unjudged", async () => {
+  const made = await planned(plan(narrowedSection()), { refusedReads: 1 });
+  await made.tick();
+  assert.match(made.reason(), /^Off the escalation list: .*the ticket could not be read/);
+  assert.deepEqual([made.order, made.prompts], [[], []]);
+});
+
+test("HEY-452: a batch stopped while the judge was asked has nothing written or attached for the stopped member", async () => {
+  const made = await planned(plan(narrowedSection()), { batch: true, whileJudging: (stop) => stop() });
+  await made.tick();
+  const isStopped = !made.order.includes("write NBF-1") && !made.order.includes("attach NBF-1");
+  assert.ok(isStopped, made.order.join(", "));
 });

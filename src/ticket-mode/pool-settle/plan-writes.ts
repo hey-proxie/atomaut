@@ -22,7 +22,7 @@ import { closeWorkspaceLater } from "../pool/pool-close.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { reportedUnread, appendOutcomes } from "./round-records.ts";
 import type { PlannedAgainst } from "../queue/queue-ticket-text.types.ts";
-import type { Stamping, AttachedRecord, Moving, MoveWrite, PlanFilesRequest, QueueChange, TakenPlanOptions, TicketWrite } from "./plan-writes.types.ts";
+import type { Stamping, AttachedRecord, Moving, PlanWrite, PlanFilesRequest, QueueChange, TakenPlanOptions, TicketWrite } from "./plan-writes.types.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 import { boardRecordsOf, isSameApartFromRecords } from "../decisions/board-records.ts";
 
@@ -57,7 +57,7 @@ export async function attachTaken(context: PoolContext, entry: Entry, options: T
   const { found, taking: { current, ends: endsOf } } = options;
   if (!current()) return;
   const moving = { key: entry.ticket.key, moves: found.moves, narrowings: found.narrowings, briefed: entry.briefedAgainst };
-  const stamped = isLeftUnwritten(moving) ? moving.briefed : await writeMoves(context, moving);
+  const stamped = isLeftUnwritten(moving) ? moving.briefed : await writePlanText(context, moving);
   const stamp = await attachFilesTo(context, { moving, files: found.files, stamped });
   if (!current()) return;
   const named = blockersOfPlan(found.files, moving.key);
@@ -111,27 +111,27 @@ function recordedOf(moving: Moving, stamped: TicketRead | undefined, stamp: Plan
  * @param moving.moves the Before-merge lines the plan moves to After merge
  * @param moving.briefed the text the planner read, when it was recorded
  */
-async function writeMoves(context: PoolContext, moving: Moving): Promise<TicketRead | undefined> {
+async function writePlanText(context: PoolContext, moving: Moving): Promise<TicketRead | undefined> {
   const { key, moves, narrowings, briefed } = moving;
   const { now, source } = context;
   if (isLeftUnwritten(moving)) return briefed;
-  if (source.updateTicketText === undefined) return unwrittenMove(key, briefed, "this tracker cannot edit a ticket's text");
+  if (source.updateTicketText === undefined) return leftUnwritten(key, briefed, "this tracker cannot edit a ticket's text");
   const date = dateOf(briefed?.readAt ?? now());
-  const written = await writeMovesTo(context, { key, moves, narrowings, date });
-  if ("why" in written) return unwrittenMove(key, briefed, written.why);
+  const written = await tryWritePlanText(context, { key, moves, narrowings, date });
+  if ("why" in written) return leftUnwritten(key, briefed, written.why);
   const { fresh, rewritten } = written;
   const planned = briefed === undefined ? null : rewrittenFrom(briefed.description, { key, moves, narrowings, date });
   return planned !== null && isSameApartFromRecords(planned, rewritten, boardRecordsOf(context.store.get(), key)) ? ticketReadOf({ description: rewritten, updatedAt: fresh.updatedAt }, now()) : briefed;
 }
 
-function unwrittenMove(key: string, briefed: TicketRead | undefined, why: string): TicketRead | undefined {
+function leftUnwritten(key: string, briefed: TicketRead | undefined, why: string): TicketRead | undefined {
   log(`${key}: ${why}, so the ticket does not record the lines its plan moves to After merge or narrows`);
   return briefed;
 }
 
-async function writeMovesTo(context: PoolContext, write: MoveWrite): Promise<TicketWrite> {
+async function tryWritePlanText(context: PoolContext, write: PlanWrite): Promise<TicketWrite> {
   try {
-    const written = await writeTicketMoves(context, write);
+    const written = await rewriteTicket(context, write);
     return written;
   } catch (error) {
     if (isTransient(error)) throw error;
@@ -139,7 +139,7 @@ async function writeMovesTo(context: PoolContext, write: MoveWrite): Promise<Tic
   }
 }
 
-async function writeTicketMoves(context: PoolContext, write: MoveWrite): Promise<TicketWrite> {
+async function rewriteTicket(context: PoolContext, write: PlanWrite): Promise<TicketWrite> {
   const { key, narrowings } = write;
   const { source } = context;
   const fresh = await source.read(key);
@@ -155,7 +155,7 @@ async function writeTicketMoves(context: PoolContext, write: MoveWrite): Promise
 const isLeftUnwritten = ({ moves, narrowings }: Moving): boolean => moves.length === 0 && narrowings.length === 0;
 
 /** `description` with the plan's `moves` made and then its `narrowings` recorded on `date`, those of lines it holds. PURE. */
-const rewrittenFrom = (description: string, { moves, narrowings, date }: MoveWrite): string =>
+const rewrittenFrom = (description: string, { moves, narrowings, date }: PlanWrite): string =>
   withNarrowings(withMoves(description, moves, date), heldNarrowings(description, narrowings), date);
 
 /**
@@ -193,14 +193,14 @@ export function movedFieldsOf(context: PoolContext, { key, briefed }: Moving, re
 }
 
 /**
- * Write the lines the plan moves or narrows into its ticket ({@link writeMoves}), stamp the plan with the text the ticket then holds, and attach `files` to the ticket, on a tracker that takes plans. Returns what the queue records of it: the
+ * Write the lines the plan moves or narrows into its ticket ({@link writePlanText}), stamp the plan with the text the ticket then holds, and attach `files` to the ticket, on a tracker that takes plans. Returns what the queue records of it: the
  * stamp, and the run's copy of the ticket moved on to the board's rewrite, or null when there is neither. Throws what the tracker throws, for the caller to retry or hand back.
  * @param context the pool the run is on
  * @param files the plan's files
  * @param moving what the plan moves: its key, its moves and the text it was briefed with
  */
 export async function attachMoved(context: PoolContext, files: readonly string[], moving: Moving): Promise<QueueChange | null> {
-  const stamped = await writeMoves(context, moving);
+  const stamped = await writePlanText(context, moving);
   const stamp = await attachFilesTo(context, { moving, files, stamped });
   return recordedOf(moving, stamped, stamp);
 }

@@ -22,7 +22,8 @@ const FIELD = /^\s{2,}[-*]\s+(Reads|Why):\s*(.*?)\s*$/;
 const BULLET = /^\s*(?:[-*]|\d+\.)\s+(?:\[[ x]\]\s+)?(.*)$/;
 const HEADING = /^#{1,6}\s/;
 const SENTENCE_END = /[.!?]/;
-const SPACE = /\s/;
+/** What follows a sentence's end: a space and no lower-case letter, so `e.g. a batch` is one sentence. */
+const NEXT_SENTENCE = /^\s+[^\sa-z]/;
 const SECTION_LEVEL = 2;
 
 /**
@@ -143,7 +144,7 @@ function unitFrom(lines: readonly Line[], start: number): string {
 /** Whether no unit goes on past this line: its `text` is blank or a heading, or a fence holds it (`fenced`). PURE. */
 const isBreak = ({ text, fenced }: Line): boolean => fenced || text.trim() === "" || HEADING.test(text);
 
-/** The sentences of `unit`: it is cut after a `.`, `!` or `?` that a space follows, outside a code span. PURE. */
+/** The sentences of `unit`: it is cut after each of {@link sentenceEndsOf}. PURE. */
 function sentencesOf(unit: string): string[] {
   const sentences: string[] = [];
   let from = 0;
@@ -154,11 +155,11 @@ function sentencesOf(unit: string): string[] {
   return [...sentences, unit.slice(from)];
 }
 
-/** Where the sentences of `unit` end: each `.`, `!` or `?` that a space follows, outside a code span. PURE. */
+/** Where the sentences of `unit` end: each `.`, `!` or `?` that a space and then no lower-case letter follow, outside a code span. PURE. */
 function sentenceEndsOf(unit: string): number[] {
   let isInCode = false;
   return Array.from({ length: unit.length }, (_, at) => at).filter((at) => {
     if (unit[at] === "`") isInCode = !isInCode;
-    return !isInCode && SENTENCE_END.test(unit[at]) && SPACE.test(unit[at + 1] ?? "");
+    return !isInCode && SENTENCE_END.test(unit[at]) && NEXT_SENTENCE.test(unit.slice(at + 1));
   });
 }

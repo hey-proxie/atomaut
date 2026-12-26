@@ -2,6 +2,7 @@
 
 /** The entry a narrowing is written as in the ticket's Decisions (HEY-452), and the ticket's text rewritten with it. */
 import { hasDecision, withDecision } from "../decisions/answer-decision.ts";
+import { unlinked } from "../decisions/board-records.ts";
 import { holdsLine } from "./narrowed-lines.ts";
 import type { Narrowing } from "./narrowed-lines.types.ts";
 
@@ -12,7 +13,7 @@ const WHO = "the planner";
 export const narrowingText = ({ line, reads, why }: Narrowing): string => `The plan narrows "${line}". It reads: "${reads}" Why: ${why}`;
 
 /** Whether the Decisions in `description` hold the entry of `narrowing` already, under any date, so it is neither judged nor written again. PURE. */
-export const isWritten = (description: string, narrowing: Narrowing): boolean => hasDecision(description, { text: narrowingText(narrowing), who: WHO, date: "" });
+export const isWritten = (description: string, narrowing: Narrowing): boolean => hasDecision(unlinked(description), { text: unlinked(narrowingText(narrowing)), who: WHO, date: "" });
 
 /** Those of `narrowings` whose line `description` still holds: a person who edited one away takes its entry with it. PURE. */
 export const heldNarrowings = (description: string, narrowings: readonly Narrowing[]): Narrowing[] => narrowings.filter(({ line }) => holdsLine(description, line));

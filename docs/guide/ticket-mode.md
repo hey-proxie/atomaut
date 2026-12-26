@@ -99,7 +99,7 @@ Ticket mode is two services, both on `127.0.0.1`:
   ticket's sentence or bullet quoted, then `Reads:` (the narrower reading) and `Why:`. A model (`sonnet`, one call, asked twice if it gives no
   answer) judges whether the ticket still delivers what it is for. One that does not parks the ticket in Needs you under `contradicts`, and a check
   that cannot run parks it off the escalation list, with nothing written. Otherwise the board writes each into the ticket's Decisions, under
-  `## Decisions (the planner, <date>)`, and only then attaches the plan. The reviewer accepts a gap such a Decision states in the same words. A
+  `## Decisions (the planner, <date>)`, and only then attaches the plan. A tracker that refuses that write leaves the ticket as it is, and the plan is attached all the same: the reviewer then refuses the gap. The reviewer accepts a gap such a Decision states in the same words. A
   plan amended after the building started may add none.
 - **A plan follows the ticket's text, and a worker is told when it changes.** Every brief says when the board read the ticket and when the tracker
   last changed it, above the text, and a worker's pull request body says which version it worked against (`Worked against the ticket as updated
