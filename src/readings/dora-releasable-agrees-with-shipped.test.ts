@@ -56,18 +56,18 @@ test("the DORA reading and `isShipped` agree on every tracked file under src/", 
   const accepted = tracked.filter((path) => isShipped(path, ["src/"]));
   assert.ok(rejected.some((path) => /\.test\.ts$/.test(path)), "positive control: a test file is in the tree and rejected");
   assert.ok(accepted.some((path) => /^src\/[^/]+\.ts$/.test(path) && !/\.test\./.test(path)), "positive control: a non-test src/*.ts is accepted");
-  const disagreeing = tracked.filter((path) => { const isCounted = countedFor({body: null,  paths: [path] }) === 1; return isCounted !== isShipped(path, ["src/"]); });
+  const disagreeing = tracked.filter((path) => { const isCounted = countedFor({ paths: [path] }) === 1; return isCounted !== isShipped(path, ["src/"]); });
   assert.deepEqual(disagreeing, []);
 });
 
 test("a test-only merge is not releasable and a source merge is (the fixture of a11ign/documents#13)", () => {
-  assert.equal(countedFor({body: null,  paths: ["src/x.test.ts"] }), 0);
-  assert.equal(countedFor({body: null,  paths: ["src/x.ts"] }), 1);
-  assert.equal(countedFor({body: null,  paths: ["src/x.test.ts", ".changeset/empty.md"] }), 0);
+  assert.equal(countedFor({ paths: ["src/x.test.ts"] }), 0);
+  assert.equal(countedFor({ paths: ["src/x.ts"] }), 1);
+  assert.equal(countedFor({ paths: ["src/x.test.ts", ".changeset/empty.md"] }), 0);
 });
 
 test("a `no-release:` reason in the body is not releasable; a placeholder is; a truncated list still counts", () => {
   assert.equal(countedFor({ paths: ["src/x.ts"], body: "text\nno-release: internal rename" }), 0);
   assert.equal(countedFor({ paths: ["src/x.ts"], body: "no-release: <reason>" }), 1);
-  assert.equal(countedFor({body: null,  paths: null }), 1);
+  assert.equal(countedFor({ paths: null }), 1);
 });

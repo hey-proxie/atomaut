@@ -296,11 +296,12 @@ function readingsOf(reads: ReportReads, now: number, window: TimeWindow) {
     closed: reads.closedSharedRows ?? null,
     across: reads.mergedRepositories === undefined ? undefined : mergedAcross(reads.mergedRepositories ?? [], window),
     stock: stockReads(reads),
+    failures: parsedFailureLedger(reads.failureLedger ?? null),
   };
 }
 
 function journalFigures({ reads, now, window, readings }: { reads: ReportReads; now: number; window: TimeWindow; readings: ReturnType<typeof readingsOf>; }) {
-  const { lines, pause, across } = readings;
+  const { lines, pause, across, failures } = readings;
   return {
     date: utcDate(now), window,
     merged: across === undefined ? mergedStats(reads.merged, window) : across.total, mergedRepositories: across?.byRepository,
@@ -308,20 +309,20 @@ function journalFigures({ reads, now, window, readings }: { reads: ReportReads; 
     pause, releases: lines === null ? null : releaseStats(lines),
     stalls: reads.ledger === null ? null : ledgerStats(ledgerEntries(reads.ledger, window)), red: redPrStats(reads.openPrs, now),
     tokens: tokenStats(reads.turns, window), handFixes: reads.handFixes,
-    corrections: correctionsPerDay(parsedFailureLedger(reads.failureLedger), new Date(now)),
+    corrections: correctionsPerDay(failures, new Date(now)),
   };
 }
 
 function stockFigures({ reads, now, window, readings }: { reads: ReportReads; now: number; window: TimeWindow; readings: ReturnType<typeof readingsOf>; }) {
-  const { lines, closed, stock } = readings;
+  const { lines, closed, stock, failures } = readings;
   return {
     unwaited: stock.unwaited, untiered: stock.untiered,
-    blocking: topBlockerOf(reads.blockingRecord, now), circularWaits: circularWaitsOf(reads.blockingRecord, now),
+    blocking: topBlockerOf(reads.blockingRecord ?? null, now), circularWaits: circularWaitsOf(reads.blockingRecord ?? null, now),
     idleClaims: incidentSummary(reads.idleClaims ?? null), idleClaimedHours: stock.idleClaimedHours,
     mergedRowOpen: mergedRowOpenSummary(reads.mergedRowOpen ?? undefined), inertOptions: inertOptionSummary(reads.inertOptions ?? undefined),
     safetyDenials: safetyCheckDenialSummary(reads.safetyDenials ?? undefined), sharedFailures: { wakes: lines === null ? null : sharedFailureWakes(lines), notSameFailure: closed === null ? null : notSameFailureClosures(closed, window) } satisfies SharedFailures,
-    underspecified: stock.underspecified, specLintRefused: specLintRefusalsOf(parsedFailureLedger(reads.failureLedger), window),
-    emergencyPriority: emergencyPriorityOf(parsedFailureLedger(reads.failureLedger), window), dora: reads.dora,
+    underspecified: stock.underspecified, specLintRefused: specLintRefusalsOf(failures, window),
+    emergencyPriority: emergencyPriorityOf(failures, window), dora: reads.dora,
   };
 }
 
@@ -343,8 +344,8 @@ function stockReads(reads: Parameters<typeof buildReport>[0]) {
  * @param now the time the cycles are counted at, in epoch ms
  * @returns `undefined` for a record nobody read or that does not parse (`unknown`), otherwise the cycles the daily pass counts (agent-org#930)
  */
-function circularWaitsOf(text: string | null | undefined, now: number): DeadlockSummary | undefined {
-  if (text === null || text === undefined) return undefined;
+function circularWaitsOf(text: string | null, now: number): DeadlockSummary | undefined {
+  if (text === null) return undefined;
   const summary = attempt(() => deadlockSummary(parseBlockingRecord(text), now));
   return summary.ok ? summary.value : undefined;
 }
@@ -354,8 +355,9 @@ function circularWaitsOf(text: string | null | undefined, now: number): Deadlock
  * @param now the time the window ends at, in epoch ms
  * @returns `undefined` for a record nobody read or that does not parse (`unknown`), `null` for one that read and holds nothing shelved in the window
  */
-function topBlockerOf(text: string | null | undefined, now: number): TopBlocker | null | undefined {
-  if (text === null || text === undefined) return undefined;
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- blockingLines prints undefined (the record was not read) and null (nothing was shelved) differently
+function topBlockerOf(text: string | null, now: number): TopBlocker | null | undefined {
+  if (text === null) return undefined;
   const blocker = attempt(() => topBlocker(parseBlockingRecord(text), now));
   return blocker.ok ? blocker.value : undefined;
 }

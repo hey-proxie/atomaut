@@ -185,14 +185,14 @@ function readLog(logPath: string, read: NonNullable<ClosedRowDependencies["read"
 }
 
 /**
- * A log line as a value, or `undefined` for one that is not JSON (a half-written tail), so one bad line does not stop the read.
+ * A log line as a value, or `null` for one that is not JSON (a half-written tail), so one bad line does not stop the read.
  * @param line one line of the log
  */
 function parsed(line: string): unknown {
   try {
     return JSON.parse(line);
   } catch {
-    return undefined;
+    return null;
   }
 }
 

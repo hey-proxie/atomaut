@@ -31,6 +31,10 @@ export type TrunkRedFacts = {
     repo?: string; repoKey?: string; event?: string; leg?: string;
 };
 
+/** The red itself; `null` for a `main` read and not red; `undefined` for one that could not be read. */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- readTrunkRed gives null for a green main and undefined for a refused read, and the failure ledger ends a standing red on the first only
+export type TrunkRedReading = TrunkRedFacts | null | undefined;
+
 /** The re-check's answer and the failing tests on each side, from which whose failure a red is gets decided. */
 export type AttributionInput = { recheck: "pass" | "fail" | "unknown"; pushFailingTests: string[] | null; parentFailingTests: string[] | null; };
 

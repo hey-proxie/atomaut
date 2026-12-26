@@ -311,13 +311,16 @@ test("compose: nothing informational wakes, and a probability that was not given
   for (const route of ["wake", "digest"]) assert.notEqual(route, "drop");
 });
 
-test("compose: a repeat inside the hour digests at p >= 0.5, at the hour it wakes, and a repeat the facts contradict does not hold an order", () => {
+test("compose: a repeat inside the hour digests at p >= 0.5, at the hour it wakes, and a repeat the facts contradict does not hold an order", async () => {
   assert.equal(ask({ repeat: 0.9 }, REPEAT_WINDOW_MINUTES - 1).route, "digest");
   assert.equal(ask({ repeat: DIGEST_MIN_P_REPEAT }, 5).route, "digest");
   assert.equal(ask({ repeat: DIGEST_MIN_P_REPEAT - 0.01 }, 5).route, "wake", "under the repeat threshold");
   assert.equal(ask({ repeat: 0.9 }, REPEAT_WINDOW_MINUTES).route, "wake", "the hour itself is not inside it");
   assert.equal(ask({ repeat: 0.9 }, null).route, "wake", "no delivery is known");
-  assert.equal(ask({ repeat: 0.9 }, undefined).route, "wake", "nothing is known about deliveries");
+  const unasked: TriageOrder = { ...ORDER };
+  delete unasked.lastDeliveredMinutesAgo;
+  const { deps } = rig(JEV, { body: answered({ repeat: "yes" }) });
+  assert.equal(await routeOf(unasked, deps), "wake", "nothing is known about deliveries");
   assert.equal(ask({ repeat: 0.9, "names-chairman-direction": 0.5 }, 5).route, "wake", "a repeat that names a chairman direction still wakes");
 });
 

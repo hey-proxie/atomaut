@@ -31,8 +31,8 @@ export function emergencyPriorityLines(reading: EmergencyPriorityReading | null)
 }
 
 /** @param text @returns {FailureEntry[] | null} `null` when the ledger was not read or a line of it does not parse: a ledger read wrong is not a count */
-export function parsedFailureLedger(text: string | null | undefined): FailureEntry[] | null {
-  if (text === null || text === undefined) return null;
+export function parsedFailureLedger(text: string | null): FailureEntry[] | null {
+  if (text === null) return null;
   const parsed = attempt(() => parseFailureLedger(text));
   return parsed.ok ? parsed.value : null;
 }

@@ -5,7 +5,7 @@
  * @module
  */
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { RunChange, RunChangesDependencies, RunChangesRead, RunChangesRequest, StateReads } from "./run-changes-route.types.ts";
+import type { RunChange, RunChangesDependencies, RunChangesRead, RunChangesRequest } from "./run-changes-route.types.ts";
 import { runLastEvent } from "../stalls/detect.ts";
 import { paperworkHoldsNow } from "../paperwork/held-now.ts";
 import { countSendBacks, loadSendBacks } from "../paperwork/send-backs.ts";
@@ -37,7 +37,7 @@ export function runChangesRoute(dependencies: RunChangesDependencies, { method, 
 }
 
 /** The `sendBacks` since `since` and the `paperworkHolds` of the answer, for a board with a `stateDirectory`. */
-const stateReadsOf = (stateDirectory: string | undefined, since: number): StateReads =>
+const stateReadsOf = (stateDirectory: string | undefined, since: number): Pick<RunChangesRead, "sendBacks" | "paperworkHolds"> =>
   (stateDirectory === undefined ? {} : { sendBacks: countedSendBacks(stateDirectory, since), paperworkHolds: paperworkHoldsNow(stateDirectory) });
 
 /** The counts since `since` of the record under `stateDirectory`, or null when it cannot be read. */

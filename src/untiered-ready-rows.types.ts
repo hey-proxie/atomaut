@@ -1,8 +1,7 @@
 import type { Tracker } from "./project/project-config.types.ts";
 
 /** An open `ready` issue as `gh issue list --json number,title,body,labels,comments` returns it. */
-// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- GitHub's answer to `gh issue list --json body` is null for an issue with no body; the tests' row fixtures leave `body` out (untiered-ready-rows.test.ts)
-export type ReadyRow = { number: number, title?: string, body?: string | null, labels?: ({ name?: string } | string)[], comments?: ({ body?: string } | string)[] };
+export type ReadyRow = { number: number, title?: string, body: string | null, labels?: ({ name?: string } | string)[], comments?: ({ body?: string } | string)[] };
 
 /** THE SEAM: one declared tracker. `key` is `""` for the project's own; `listRows` THROWS for a refused read. */
 export type TrackerReader = { key: string, repo: string, listRows: () => ReadyRow[] };

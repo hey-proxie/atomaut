@@ -16,7 +16,7 @@ import { handRerouteEvents, recordHandReroutes } from "./hand-fix-ledger.ts";
 import type { Change } from "./hand-fix-ledger.types.ts";
 import { unresolvedOwnerEvents } from "../pulls/pr-ownership.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
-import type { LedgerAfterSeen, RunWithStderr, ScratchBody } from "./failure-ledger.types.ts";
+import type { LedgerAfterSeen, RunWithStderr, ScratchBody, TrunkReading } from "./failure-ledger.types.ts";
 
 const NOW = Date.parse("2026-10-09T10:00:00Z");
 const HOUR = 3_600_000;
@@ -178,7 +178,7 @@ const keyedRedRun = (repository: string, runId: number, failedJobs: string[] = [
  * @param repository the repository the reading is of
  * @param red what `readTrunkRed` said about its main: a red run, `null` for a green, `undefined` when it was not read
  */
-const keyedReading = (repository: string, red: ReturnType<typeof keyedRedRun> | null | undefined) => ({ repo: repository, red });
+const keyedReading = (repository: string, red: TrunkReading) => ({ repo: repository, red });
 const keyedRed = (repository: string, runId: number, failedJobs: string[] = []) => keyedReading(repository, keyedRedRun(repository, runId, failedJobs));
 /**
  * Run the tick's failure recorders over the readings given, and return the ledger's lines as `classKey ref`.

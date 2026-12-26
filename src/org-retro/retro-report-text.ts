@@ -57,6 +57,9 @@ function trendLines({ numbers, previous, dora, pause }: ReturnType<typeof buildR
   return ["", `Against ${against}:`, ...lines];
 }
 
+/** The options of a comparison that is told nothing: no declared figure, and the Claude pause unknown. */
+const NO_PAUSE_OPTIONS: CompareOptions = { pause: null };
+
 /**
  * `NUMBERS` is the one table that says what each number is and which way is better, so a number with no declared direction is printed as a defect, not a reading.
  * Each number the report holds against the previous reading. The population is the REPORT's own `numbers`, so a number with no declared direction
@@ -65,11 +68,10 @@ function trendLines({ numbers, previous, dora, pause }: ReturnType<typeof buildR
  * @param numbers the report's own numbers
  * @param previous the previous reading each number is held against
  * `pause` (from `pauseOf`) turns a `worse` into `paused` when the pause covers more than half of either window; `null` (unknown) leaves every verdict as it was.
- * @param options the declarations and the pause, both optional
+ * @param options the declarations and the pause; the object may be left out, and `pause` is `null` when it is unknown
  * @param options.declarations
  * @param options.pause
  */
-const NO_PAUSE_OPTIONS: CompareOptions = { pause: null };
 export function compareReadings(numbers: Record<string, number | null>, previous: ReturnType<typeof previousReading>, { declarations = [], pause }: CompareOptions = NO_PAUSE_OPTIONS) {
   return Object.entries(numbers).map(([id, current]) => {
     const declared = NUMBERS.find((n) => n.id === id) ?? declarations.find((n) => n.id === id);

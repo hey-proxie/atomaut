@@ -48,7 +48,7 @@ export async function blockedBoard({ head = HEAD, briefed = head, body = "", lat
 }
 
 /** The copy the run of `run` holds of its ticket, moved on as the sweep of a blocked pull request moves it. */
-export const copyMoved = (run: Awaited<ReturnType<typeof board>>) => run.fixture.store.set(ticketTextRead(run.fixture.store.get(), "NBF-1", { description: RULED, updatedAt: null }));
+export const copyMoved = (run: Awaited<ReturnType<typeof board>>) => run.fixture.store.set(ticketTextRead(run.fixture.store.get(), "NBF-1", { description: RULED }));
 
 /**
  * A pool whose reviewer is a fake, with the finished run NBF-1 holding pull request 11, at {@link HEAD} and green.

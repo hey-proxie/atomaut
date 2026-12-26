@@ -123,7 +123,7 @@ export function readNamingPrs({ repo, since, read, memory }: NamingPrsInput): Na
   const merged = readMergedPrs({ repo, since, read, select: NAMING_SELECT, memory });
   const open = listRead(() => rows().openPullsNamingRowsOf({ repo, limit: LIST_LIMIT, run: runThrough(read) }));
   if (merged === null || open === null) return null;
-  return { merged: merged.map((pr) => ({ ...pr, repo })), open: open.map((pr) => ({ ...pr, repo })) };
+  return { merged: merged.map((pr) => ({ ...pr, repo })), open: open.map((pr) => ({ ...pr, repo, mergedAt: null })) };
 }
 
 /**
