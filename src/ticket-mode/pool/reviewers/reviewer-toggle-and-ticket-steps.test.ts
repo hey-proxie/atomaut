@@ -197,6 +197,7 @@ test("HEY-191: a first step that merges saying step 2 of 2 continues starts step
   await pool.refreshTracker();
   const queued = entry("NBF-1");
   assert.deepEqual([queued.phase, queued.steps], ["queued", [{ step: 1, of: 2, prs: [STEP_1_PR] }]]);
+  assert.equal(reasonOf(queued).line, "step 1 of 2 merged; step 2 queued");
   await pool.tick();
   assert.equal(entry("NBF-1").phase, "running");
   const brief = readFileSync(join(ticketDirectory(settings, "NBF-1"), "brief.md"), "utf8");

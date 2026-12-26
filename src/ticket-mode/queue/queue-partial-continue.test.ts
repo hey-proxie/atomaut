@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
 import { continuationOf, queueToContinue } from "./queue-next-step.ts";
+import { loopDoneStep } from "./queue-pass-ending.ts";
 import { queueOnChoice } from "./queue-rechoose.ts";
 import { respondRefusal } from "./queue-respond-refusal.ts";
 import { retryRefusal } from "./queue-retry-refusal.ts";
@@ -97,4 +98,10 @@ test("HEY-191: a merged run whose words name the step that remains continues fro
   const words = "A11-761's partial pull requests merged: queue it to start what remains (step 2 of 2)";
   assert.equal(retryRefusal(entry), words);
   assert.equal(respondRefusal("A11-761", entry, []), words);
+});
+
+test("HEY-191: a pass's `left` that says its own step continues does not end the loop, and one that says the next step is next does", () => {
+  const checked = (left: string) => merged({ partial: "pass 1 of step 2 (repeats)", pullStates: {}, outcome: { kind: "checked", reason: "x", finished: false, left } });
+  assert.equal(loopDoneStep(checked("step 2 of 4 continues")), null);
+  assert.equal(loopDoneStep(checked("step 3 of 4 is next"))?.step, 3);
 });

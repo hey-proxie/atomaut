@@ -127,6 +127,7 @@ test("HEY-191: a step said to be still to come leaves the step before it as the 
     assert.deepEqual(stepNamed(words), { step: 1, of: 2 }, words);
   }
   assert.deepEqual(afterPartialMerge("step 2 of 3 remains", []), { next: { step: 2, of: 3 } }, "step 2 is queued, not skipped");
+  assert.deepEqual(afterPartialMerge("step 2 of 3 continues", [{ step: 1, of: 3 }]), { stalled: "Partial merged: step 2 of 3 continues. Step 1 is not after step 1: nothing was queued" }, "a step 2 run that did not finish its step queues nothing");
   assert.deepEqual(partialStepOf(`Partial: ${PR_140_WORDS}`), { step: 1, of: 2 }, "what the reviewer is told");
 });
 
