@@ -2,21 +2,25 @@
 // no-token: none -- runs the slow-core command on a small checkout of its own; no network, no `gh`
 /** HEY-441: the command on a small checkout whose test files depend on speed, or do not. */
 import assert from "node:assert/strict";
-import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { runFiles } from "../../../scripts/slow-core/run.ts";
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { runNode } from "../../lib/stand-ins/canary-run-fixture.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { Check } from "./slow-core.e2e.types.ts";
 
 const REPOSITORY = fileURLToPath(new URL("../../../", import.meta.url));
 const CLI = join(REPOSITORY, "scripts", "slow-core", "slow-core.ts");
 const fromRepository = (path: string): string => JSON.stringify(join(REPOSITORY, path));
 
 const config = (root: string): string => `export default {
-  root: ${JSON.stringify(root)}, include: ["src/**/*.test.ts"], testEnvironment: "node", pool: { type: "forks" },
+  root: ${JSON.stringify(root)}, include: ["src/**/*.test.ts"], testEnvironment: "node", pool: { type: "forks", maxWorkers: 1 },
   globalSetup: [${fromRepository("src/test-host/private-temporary.ts")}, ${fromRepository("src/test-host/test-spawn-limit.ts")}],
   setupFiles: [${fromRepository("src/test-host/test-spawn-count-setup.ts")}],
 };`;
@@ -34,14 +38,26 @@ test("a board that goes on working until it is stopped", async () => {
   await exited;
 });`;
 
-/** Fails only where it has one core and a busy process beside it. */
+/** Fails only in a run that has one core and whose own command has a busy process beside it, so that a slow run around this test's run does not fail it. */
 const FAILS_ON_A_SLOW_CORE = `import { test, expect } from "@rstest/core";
 import { readdirSync, readFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
-const commandOf = (pid) => { try { return readFileSync("/proc/" + pid + "/cmdline", "utf8"); } catch { return ""; } };
+const read = (path) => { try { return readFileSync(path, "utf8"); } catch { return ""; } };
+const commandOf = (pid) => read("/proc/" + pid + "/cmdline");
+const parentOf = (pid) => Number(read("/proc/" + pid + "/stat").split(") ").at(-1).split(" ")[1]);
+const commandPid = () => { let pid = process.pid; while (pid > 1 && !commandOf(pid).includes("slow-core.ts")) pid = parentOf(pid); return pid; };
 test("is not starved", () => {
-  const busy = readdirSync("/proc").some((pid) => commandOf(pid).includes("turn % " + "1e7"));
+  const command = commandPid();
+  const busy = readdirSync("/proc").some((pid) => commandOf(pid).includes("turn % " + "1e7") && parentOf(pid) === command);
   expect(availableParallelism() === 1 && busy).toBe(false);
+});`;
+
+/** Says which process runs it, and never ends. */
+const HANGS = `import { test } from "@rstest/core";
+import { writeFileSync } from "node:fs";
+test("hangs", async () => {
+  writeFileSync("worker.pid", String(process.pid));
+  await new Promise((resolve) => setTimeout(resolve, 1e9));
 });`;
 
 const STEADY = `import { test } from "@rstest/core";\nimport { spawnSync } from "node:child_process";\ntest("starts one program", () => { spawnSync("true"); });`;
@@ -93,4 +109,28 @@ test("the files of a change are chosen from git, and a change to no module choos
   assert.match(command(root, ["--base", "HEAD"]).output, /affects no end-to-end test file/);
   writeFileSync(join(root, "src/a.test.support.ts"), "export const changed = 1;\n");
   assert.equal(chooses(), "src/a.e2e.test.ts");
+});
+
+test("a test or hook has a minute, so that a hang fails while the check still has time", async () => {
+  process.env.SLOW_CORE_ROOT = checkoutWith({});
+  const { default: slow } = await import("../../../scripts/slow-core/rstest.config.ts");
+  assert.deepEqual([slow.testTimeout, slow.hookTimeout], [60_000, 60_000]);
+});
+
+const isAlive = (pid: number): boolean => existsSync(`/proc/${pid}`) && !/\) Z /.test(readFileSync(`/proc/${pid}/stat`, "utf8"));
+
+async function until(isDone: Check): Promise<void> {
+  while (!isDone()) await delay(100);
+}
+
+test("interrupting the command ends the test run it started", async () => {
+  const root = checkoutWith({ "src/hangs.e2e.test.ts": HANGS });
+  const running = spawn(process.execPath, [CLI, "--root", root, "--files", "src/hangs.e2e.test.ts"], { stdio: "ignore" });
+  const pidFile = join(root, "worker.pid");
+  await until(() => existsSync(pidFile) && readFileSync(pidFile, "utf8") !== "");
+  const worker = Number(readFileSync(pidFile, "utf8"));
+  const exited = once(running, "exit");
+  running.kill("SIGINT");
+  assert.deepEqual(await exited, [130, null]);
+  await until(() => !isAlive(worker));
 });

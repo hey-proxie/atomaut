@@ -12,6 +12,8 @@ import type { End, WaitingChild } from "./late-end.e2e.types.ts";
 const CLOCK_SLACK_MS = 50;
 const PATCH_PROBE = "console.log(Symbol.for('atomaut.slow-core.late-end') in globalThis); setInterval(() => {}, 1000);";
 
+const timers = (): number => process.getActiveResourcesInfo().filter((resource) => resource === "Timeout").length;
+
 async function waitingChild(): Promise<WaitingChild> {
   const child = spawn(process.execPath, ["-e", PATCH_PROBE], { stdio: ["ignore", "pipe", "inherit"] });
   const [said] = await once(child.stdout!, "data");
@@ -29,18 +31,24 @@ async function msUntilExit(child: ChildProcess, end: End): Promise<number> {
 test("child.kill and process.kill send their signal a second late", async () => {
   const [first, second] = [await waitingChild(), await waitingChild()];
   const taken = await Promise.all([
-    msUntilExit(first.child, () => assert.equal(first.child.kill("SIGTERM"), true)),
+    msUntilExit(first.child, () => {
+      assert.equal(first.child.kill("SIGTERM"), true);
+      assert.equal(first.child.killed, true, "killed reads true as soon as it is asked for");
+    }),
     msUntilExit(second.child, () => process.kill(second.child.pid!, "SIGTERM")),
   ]);
   for (const ms of taken) assert.ok(ms >= LATE_MS - CLOCK_SLACK_MS, `ended after ${ms} ms`);
-  assert.equal(first.child.killed, true);
 });
 
-test("signal 0 goes through at once, a process that is gone is still an error, and a started program has no patch", async () => {
+test("a signal that ends nothing goes through at once, a process that is gone is still an error, and a started program has no patch", async () => {
   const { child, said } = await waitingChild();
   assert.equal(said, "false");
+  const waiting = timers();
   assert.equal(child.kill(0), true);
   assert.equal(process.kill(child.pid!, 0), true);
+  assert.equal(child.kill("SIGWINCH"), true);
+  assert.equal(process.kill(child.pid!, "SIGWINCH"), true);
+  assert.equal(timers(), waiting, "nothing is left to send later");
   await msUntilExit(child, () => child.kill("SIGKILL"));
   assert.equal(child.kill(), false);
   assert.throws(() => process.kill(child.pid!, "SIGTERM"), { code: "ESRCH" });

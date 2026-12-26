@@ -36,3 +36,9 @@ test("files are chosen before anything is installed, and nothing is installed or
 test("the job installs what `suite` installs", () => {
   assert.deepEqual(installOf(job.steps), installOf(ci.jobs.suite.steps));
 });
+
+test("a draft pull request, a merge queue and a push check nothing out and choose nothing", () => {
+  assert.equal(job.steps[0].if, "github.event_name != 'pull_request' || github.event.pull_request.draft");
+  const onReady = job.steps.filter((step: any) => step.if === "github.event_name == 'pull_request' && !github.event.pull_request.draft");
+  assert.deepEqual(onReady.map((step: any) => step.id ?? step.uses), ["checkout", "actions/setup-node@v7", "chosen"]);
+});

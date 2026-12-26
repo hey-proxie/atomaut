@@ -12,10 +12,22 @@ export interface RunRequest {
 }
 
 /** What one run said of each of its files, or `null` when it was ended at the deadline. */
-export type RunReadings = ReadonlyMap<string, Reading> | null;
+export type RunReadings = Finished | null;
+
+/** What a run that ended by itself said of each of its files. */
+export type Finished = ReadonlyMap<string, Reading>;
 
 /** One file of the runner's JSON report. */
 export interface ReportedFile {
   testPath: string;
   status: string;
+}
+
+/** Undoes a registration. */
+export type Forget = () => void;
+
+/** What one run has to itself. */
+export interface Prepared {
+  report: string;
+  tidy: () => void;
 }

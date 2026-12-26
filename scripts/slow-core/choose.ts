@@ -1,6 +1,6 @@
 /**
  * Which end-to-end test files a change affects (HEY-441): each one it adds or changes, and each one that loads a changed SUPPORT file at any depth.
- * A support file is a module that no program of the product loads and some test does, read from the import graph and not from the file's name. The product is what is reached from a module something starts:
+ * A support file is a module, or a data file named by a relative path, that no program of the product loads and some test does, read from the import graph and not from the file's name. The product is what is reached from a module something starts:
  * `bin.ts` and its commands, a module with a main guard, a plugin, a decision class, the UI, or a path written in `package.json`, a workflow or a host unit.
  * It needs no installed package, so CI chooses before it installs.
  */
@@ -8,13 +8,15 @@ import { posix } from "node:path";
 import { compareCodeUnits } from "../../src/lib/code-unit-order.ts";
 import { buildImporterMap, readImportsOf } from "../rstest/import-graph.ts";
 import type { ImporterMap, SourceText } from "../rstest/index.types.ts";
-import type { ChooseInput } from "./choose.types.ts";
+import type { ChooseInput, Loaded } from "./choose.types.ts";
 
 const END_TO_END = /\.e2e\.test\.(ts|mjs)$/;
 const TEST_FILE = /\.test\.(ts|tsx|mjs)$/;
 /** The same suites the runner includes, so a file outside them is never handed to it. */
 const SUITE_ROOTS = /^(src|plugins)\//;
-const STARTS_ITSELF = /^#!|import\.meta\.main\b|process\.argv\[1\]|isEntryScript\(/m;
+/** A main guard. Reading `process.argv[1]` alone is not one: a test-support script reads its argument there. */
+const STARTS_ITSELF = /^#!|import\.meta\.main\b|import\.meta\.url\s*===|===\s*import\.meta\.url|process\.argv\[1\]\s*===|isEntryScript\(import\.meta/m;
+const MODULE = /\.(ts|tsx|mjs|js)$/;
 const LOADED_BY_A_BUILT_PATH = /^(src\/bin\.ts|ui\/.+|plugins\/[^/]+\/index\.ts|src\/decision-run\/classes\/.+)$/;
 const COMMAND_TABLE = "src/commands.ts";
 const COMMAND = /"[\w:.-]+":\s*"([\w./-]+\.ts)"/g;
@@ -27,12 +29,16 @@ const isEndToEnd = (path: string): boolean => SUITE_ROOTS.test(path) && END_TO_E
  */
 export function chooseFiles(input: ChooseInput): string[] {
   const present = new Set(input.sources.map((source) => source.path));
-  const changed = input.changed.filter((path) => present.has(path));
+  const changed = input.changed.filter((path) => present.has(path) || isData(path));
+  const importers = buildImporterMap(input.root, input.sources);
   const product = productModules(input);
-  const support = changed.filter((path) => !TEST_FILE.test(path) && !product.has(path));
-  const loading = testsLoading(buildImporterMap(input.root, input.sources), support);
-  return [...new Set([...changed.filter(isEndToEnd), ...loading])];
+  const support = changed.filter((path) => !TEST_FILE.test(path) && !isLoadedByProduct(path, { product, importers }));
+  return [...new Set([...changed.filter(isEndToEnd), ...testsLoading(importers, support)])];
 }
+
+const isData = (path: string): boolean => SUITE_ROOTS.test(path) && !MODULE.test(path);
+
+const isLoadedByProduct = (path: string, { product, importers }: Loaded): boolean => product.has(path) || (importers.get(path) ?? []).some((importer) => product.has(importer));
 
 /** The end-to-end files that reach one of `support` through `importers`, one level of the graph after another. */
 function testsLoading(importers: ImporterMap, support: readonly string[]): string[] {

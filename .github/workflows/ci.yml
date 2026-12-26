@@ -585,18 +585,18 @@ jobs:
 
   # A CHANGED END-TO-END TEST IS ALSO RUN SLOWLY (HEY-441). A test whose count of started programs depends on the machine's speed passed its own pull request and then took two others out of the merge queue.
   # `scripts/slow-core/` chooses the end-to-end files the pull request affects and runs each three times: normally, with every program the test ends ended a second late, and on one core shared with a busy process.
-  # It makes its own normal run, so it waits for no shard. It has no `if:`, so `gate` accepts `success` alone; a `merge_group` or `push` run compares nothing. The files are chosen before anything is installed.
+  # It makes its own normal run, so it waits for no shard. It has no `if:`, so `gate` accepts `success` alone; a draft, `merge_group` or `push` run compares nothing. The files are chosen before anything is installed.
   # The script gives its test runs 3 and a half minutes and warns about a file it did not reach, so this job's limit is not what ends it. Move the install and the fixture project together with `suite`'s.
   slow-core:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: A merge queue or push run compares nothing
-        if: github.event_name != 'pull_request'
-        run: echo "no change of a pull request to choose test files from, so the pull request's own run decided"
+      - name: A draft, a merge queue or a push run compares nothing
+        if: github.event_name != 'pull_request' || github.event.pull_request.draft
+        run: echo "a draft is compared when it is ready for review, and a merge queue or push run has no pull request's change to choose from"
       - uses: actions/checkout@v7
         id: checkout
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && !github.event.pull_request.draft
         timeout-minutes: 1
         continue-on-error: true
         with:
@@ -607,12 +607,12 @@ jobs:
         with:
           fetch-depth: 0
       - uses: actions/setup-node@v7
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && !github.event.pull_request.draft
         with:
           node-version: 24.21.0
       - name: Which end-to-end test files does the change affect?
         id: chosen
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && !github.event.pull_request.draft
         run: |
           set -euo pipefail
           node scripts/slow-core/slow-core.ts --base HEAD^1 --choose-only > "$RUNNER_TEMP/slow-core-files"

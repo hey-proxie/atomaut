@@ -25,7 +25,7 @@ export function judgeFile(readings: FileReadings): Finding[] {
 }
 
 function runsOf({ normal, late, slow }: FileReadings): [Mode, Reading][] {
-  return [["normal", normal], ...(late === undefined ? [] : [["late", late] as [Mode, Reading]]), ["slow", slow]];
+  return ([["normal", normal], ["late", late], ["slow", slow]] as const).flatMap(([mode, reading]) => (reading === undefined ? [] : [[mode, reading]]));
 }
 
 function against(file: string, normal: Reading, [mode, reading]: [Mode, Reading]): Finding[] {

@@ -52,8 +52,7 @@ function filesAsked(): string[] {
 
 /** The files the change since `base` affects. */
 function chosenSince(base: string): string[] {
-  const changed = linesOfGit(["diff", "--name-only", "--no-renames", "--diff-filter=d", "-z", base]);
-  if (changed.every((path) => !MODULE_FILE.test(path))) return [];
+  const changed = linesOfGit(["diff", "--name-only", "--no-renames", "-z", base]);
   const tracked = linesOfGit(["ls-files", "-z"]);
   const sources = loadSources(root, tracked.filter((path) => MODULE_FILE.test(path)));
   const startedBy = loadSources(root, tracked.filter((path) => STARTS_MODULES.test(path))).map((source) => source.raw).join("\n");

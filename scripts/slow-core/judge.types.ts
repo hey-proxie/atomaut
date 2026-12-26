@@ -7,12 +7,12 @@ export interface Reading {
   programs?: number | undefined;
 }
 
-/** One file whose runs all finished. `late` is absent for a file that opts out of the late end. */
+/** One file and the runs of it that finished. `late` is also absent for a file that opts out of the late end. */
 export interface FileReadings {
   file: string;
   normal: Reading;
   late?: Reading | undefined;
-  slow: Reading;
+  slow?: Reading | undefined;
 }
 
 /** What is said of one file: `red` fails the check, `skipped` is left to the `suite` job. */

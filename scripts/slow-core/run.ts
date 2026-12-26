@@ -5,10 +5,12 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ReportedFile, RunReadings, RunRequest } from "./run.types.ts";
+import type { Forget, Prepared, ReportedFile, RunReadings, RunRequest } from "./run.types.ts";
 
 const CONFIG = fileURLToPath(new URL("./rstest.config.ts", import.meta.url));
 const COUNTS = join(".rstest", "spawn-counts.json");
+const STOP_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+const INTERRUPTED = 130;
 /** A loop that never yields, and ends by itself should this process die before it ends the loop. */
 const BUSY = "const parent = process.ppid; for (let turn = 0; ; turn += 1) if (turn % 1e7 === 0 && process.ppid !== parent) break;";
 
@@ -17,14 +19,25 @@ const BUSY = "const parent = process.ppid; for (let turn = 0; ; turn += 1) if (t
  * @param request where and how to run
  */
 export async function runFiles(request: RunRequest): Promise<RunReadings> {
-  const scratch = mkdtempSync(join(tmpdir(), "slow-core-"));
-  const busy = request.mode === "slow" ? spawn("taskset", ["-c", String(request.core), process.execPath, "-e", BUSY], { stdio: "ignore" }) : undefined;
+  const { report, tidy } = prepare(request);
   try {
-    return await readRun(request, join(scratch, "report.json"));
+    return await readRun(request, report);
   } finally {
+    tidy();
+  }
+}
+
+/** A directory for the report and, for the slow run, the busy process; `tidy` removes both, and runs too when an interrupt ends this process. */
+function prepare({ mode, core }: RunRequest): Prepared {
+  const scratch = mkdtempSync(join(tmpdir(), "slow-core-"));
+  const busy = mode === "slow" ? spawn("taskset", ["-c", String(core), process.execPath, "-e", BUSY], { stdio: "ignore" }) : undefined;
+  const tidy = (): void => {
+    process.off("exit", tidy);
     busy?.kill("SIGKILL");
     rmSync(scratch, { recursive: true, force: true });
-  }
+  };
+  process.once("exit", tidy);
+  return { report: join(scratch, "report.json"), tidy };
 }
 
 async function readRun(request: RunRequest, report: string): Promise<RunReadings> {
@@ -45,11 +58,29 @@ async function finishesInTime(runner: ChildProcess, deadline: number): Promise<b
   let isInTime = true;
   const timer = setTimeout(() => {
     isInTime = false;
-    process.kill(-runner.pid!, "SIGKILL");
+    endGroup(runner);
   }, Math.max(0, deadline - Date.now()));
+  const forget = endWithThisProcess(runner);
   await once(runner, "exit");
+  forget();
   clearTimeout(timer);
   return isInTime;
+}
+
+/** The `runner` has a group of its own, which does not get the signal a terminal or a cancelled job sends this process, so it is passed on; the returned function stops passing it. */
+function endWithThisProcess(runner: ChildProcess): Forget {
+  const interrupted = (): void => {
+    endGroup(runner);
+    process.exit(INTERRUPTED);
+  };
+  for (const signal of STOP_SIGNALS) process.once(signal, interrupted);
+  return () => {
+    for (const signal of STOP_SIGNALS) process.off(signal, interrupted);
+  };
+}
+
+function endGroup(runner: ChildProcess): void {
+  if (runner.exitCode === null && runner.signalCode === null) process.kill(-runner.pid!, "SIGKILL");
 }
 
 /** The result of each of `files` from `report` and its count from the counts file under `root`, never from the exit code, which the spawn limit also turns red. */

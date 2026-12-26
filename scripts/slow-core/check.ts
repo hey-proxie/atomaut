@@ -1,11 +1,11 @@
 /**
  * The check over the chosen files (HEY-441): small batches, each run normally, then with programs ended late, then on a slow core, one after another because each writes the same counts file.
- * A file counts as judged only when all its runs finished; one the time did not reach is a warning, since running out of time is no evidence against a test.
+ * A file counts as judged only when all its runs finished; one the time did not reach is a warning, since running out of time is no evidence against a test. What a finished run already showed against such a file is still red.
  */
 import { judgeFile } from "./judge.ts";
 import type { BatchRun, CheckRequest } from "./check.types.ts";
 import type { FileReadings, Mode, Reading } from "./judge.types.ts";
-import type { RunReadings } from "./run.types.ts";
+import type { Finished, RunReadings } from "./run.types.ts";
 
 const BATCH = 4;
 const MODES: readonly Mode[] = ["normal", "late", "slow"];
@@ -20,16 +20,25 @@ export async function checkFiles(request: CheckRequest): Promise<boolean> {
 
 async function judgeFrom(request: CheckRequest, files: readonly string[], deadline: number): Promise<boolean> {
   if (files.length === 0) return true;
-  const readings = await runBatch(request, files.slice(0, BATCH), deadline);
-  if (readings === null) return warnUnreached(request, files);
-  const isGreen = sayJudged(request, readings);
+  const batch = files.slice(0, BATCH);
+  const said = await runBatch(request, batch, deadline);
+  if (said.size < MODES.length) return sayUnreached(request, files, readingsByFile(batch, said));
+  const isGreen = sayJudged(request, readingsByFile(batch, said));
   return (await judgeFrom(request, files.slice(BATCH), deadline)) && isGreen;
 }
 
-async function runBatch(request: CheckRequest, files: readonly string[], deadline: number): Promise<FileReadings[] | null> {
-  const said: [Mode, RunReadings][] = [];
-  for (const mode of MODES) said.push([mode, await runMode(request, { mode, files, deadline })]);
-  return said.some(([, readings]) => readings === null) ? null : readingsByFile(files, new Map(said));
+async function runBatch(request: CheckRequest, files: readonly string[], deadline: number): Promise<Map<Mode, Finished>> {
+  const said = new Map<Mode, Finished>();
+  for (const mode of MODES) {
+    if (!(await noteRun(said, request, { mode, files, deadline }))) break;
+  }
+  return said;
+}
+
+async function noteRun(said: Map<Mode, Finished>, request: CheckRequest, batch: BatchRun): Promise<boolean> {
+  const readings = await runMode(request, batch);
+  if (readings !== null) said.set(batch.mode, readings);
+  return readings !== null;
 }
 
 function runMode({ root, onTime, core, run }: CheckRequest, { mode, files, deadline }: BatchRun): Promise<RunReadings> {
@@ -37,9 +46,12 @@ function runMode({ root, onTime, core, run }: CheckRequest, { mode, files, deadl
   return wanted.length === 0 ? Promise.resolve(new Map()) : run({ root, mode, files: wanted, core, deadline });
 }
 
-function readingsByFile(files: readonly string[], said: ReadonlyMap<Mode, RunReadings>): FileReadings[] {
-  const of = (mode: Mode, file: string): Reading | undefined => said.get(mode)!.get(file);
-  return files.map((file) => ({ file, normal: of("normal", file)!, late: of("late", file), slow: of("slow", file)! }));
+function readingsByFile(files: readonly string[], said: ReadonlyMap<Mode, Finished>): FileReadings[] {
+  const of = (mode: Mode, file: string): Reading | undefined => said.get(mode)?.get(file);
+  return files.flatMap((file) => {
+    const normal = of("normal", file);
+    return normal === undefined ? [] : { file, normal, late: of("late", file), slow: of("slow", file) };
+  });
 }
 
 function sayJudged(request: CheckRequest, batch: readonly FileReadings[]): boolean {
@@ -68,8 +80,9 @@ function resultOf(passed: boolean | undefined): string {
   return passed ? "pass" : "fail";
 }
 
-function warnUnreached(request: CheckRequest, files: readonly string[]): true {
+function sayUnreached(request: CheckRequest, files: readonly string[], partial: readonly FileReadings[]): boolean {
+  const isGreen = sayJudged(request, partial);
   const seconds = Math.round(request.budgetMs / 1000);
-  for (const file of files) request.say(`::warning::${file}: not judged, the ${seconds} s for test runs ended first.`);
-  return true;
+  for (const file of files) request.say(`::warning::${file}: not judged in full, the ${seconds} s for test runs ended first.`);
+  return isGreen;
 }
