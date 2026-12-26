@@ -49,11 +49,14 @@ test("the rules name no organisation of their own: atomaut is public", () => {
   for (const text of [SCOPE_RULE, LIVE_CHECK_RULE, PLANNER_SCOPE_RULE]) assert.ok(!/a11ign|chairman|netbox|linear\.app|slack/i.test(text), text);
 });
 
-test("HEY-302: the scope rule says a known gap against the acceptance is fixed or asked about, never only declared, and the planner's that a plan narrows no line", () => {
+test("HEY-302: the scope rule says a known gap against the acceptance is fixed or asked about, never only declared, and the planner's how a plan names a line it narrows", () => {
   assert.match(SCOPE_RULE, /compare every limit, exception or "does not" its body states with each line of the ticket's Done-when and Acceptance\. A known gap against a line is fixed\./);
   assert.match(SCOPE_RULE, /If it cannot be fixed, ask before the change goes up: a `working` outcome with a `session` wait and `"escalation": "contradicts"`/);
   assert.match(SCOPE_RULE, /It is never only declared: not at the top of the body, not under "Decisions made without a person", and not because the plan decided it\./);
-  assert.match(PLANNER_SCOPE_RULE, /A plan decision never narrows a line of the ticket's Done-when or Acceptance/);
+  assert.match(PLANNER_SCOPE_RULE, /A plan narrows a line of the ticket's Done-when or Acceptance only by naming it in a plan section `## Narrowed lines`/);
+  assert.match(PLANNER_SCOPE_RULE, /`- Reads: <[^`]*>` and `- Why: <the reason>`, each one line of at most 400 characters/);
+  assert.match(PLANNER_SCOPE_RULE, /gives up what the ticket is for, or that goes against the ticket's Decisions, still stops with the `contradicts` item/);
+  assert.match(SCOPE_RULE, /A gap that a Decision on the ticket allows, in the same words, is not asked about again: quote that Decision in the body\./);
   assert.match(SCOPE_RULE, /the decision line you propose, to be recorded with `add_decision`/);
   assert.match(SCOPE_RULE, /In a round whose outcomes include no `working`, end `needs-human`/);
   assert.match(SCOPE_RULE, /nor is an After-merge line or one no branch can meet before merge\. A behaviour you could not check live is not a gap either/);

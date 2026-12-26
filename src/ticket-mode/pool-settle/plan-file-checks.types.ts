@@ -1,6 +1,7 @@
 import type { KeptClosedWork } from "../brief-text/closed-work-account.types.ts";
 import type { HeldClaim } from "../plan-claims/path-claims.types.ts";
 import type { Move } from "../pool-ticket-text/after-merge-move.types.ts";
+import type { Narrowing } from "../narrowed-lines/narrowed-lines.types.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 
@@ -19,11 +20,11 @@ export type Refused = Readonly<{ refusal: string; planner?: Readonly<{ moves?: r
 /** What `checksFor` is given to check a plan against: the pull requests it was briefed with, the ticket's text as the planner read it, the ticket, and its closed work. */
 export type ChecksOptions = Readonly<{ given: readonly string[] | undefined; read: TicketRead | undefined; ticket: Ticket; closed: readonly KeptClosedWork[] }>;
 
-/** The files a plan attaches, and the Before-merge lines the plan moves to After merge. */
-export type PlannedFiles = { files: string[]; moves: Move[] };
+/** The files a plan attaches, the Before-merge lines the plan moves to After merge and the lines it narrows. */
+export type PlannedFiles = { files: string[]; moves: Move[]; narrowings: Narrowing[] };
 
-/** The Before-merge lines a plan moves to After merge, when it passes the checks. */
-export type MovedPlan = { moves: Move[] };
+/** The Before-merge lines a plan moves to After merge and the lines it narrows, when it passes the checks. */
+export type MovedPlan = { moves: Move[]; narrowings: Narrowing[] };
 
 /** A plan that passes the checks moves `moves`; one that does not is refused, and the refusal says why. */
 export type PlanRungs = Refused | MovedPlan;

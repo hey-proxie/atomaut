@@ -22,13 +22,15 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } fro
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { decisionsOf } from "../ticket-mode/decisions/ticket-decisions.ts";
+import { contractOf } from "../ticket-mode/brief-text/done-when.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import type {
-  ClosedRow, EvalDependencies, EvalPr, EvaluateOptions, FixtureCommits, FlagSeams, Label, MainIo, ParsedRequest, Plan, PooledWork, PromptInputs, RequireAsk, Requirement,
-  ReportRun, ReviewInputs, Result, Row, RunIo, ScratchPlace, Score, TextSink, WrittenInputs, WrittenPaths,
+  ClosedRow, EvalDependencies, EvalPr, EvaluateOptions, FixtureCommits, FlagSeams, Label, MainIo, ParsedRequest, Plan, PooledWork, PromptInputs, RecordedCase, RequireAsk, Requirement,
+  ReportRun, ReviewInputs, ReviewRequest, Result, Row, RunIo, ScratchPlace, Score, TextSink, WrittenInputs, WrittenPaths,
 } from "./review-eval.types.ts";
 
-/** Where the recorded pull requests are: `pull-request.md` and `ticket.md`, each opening `# <title>`, and `fixture.json` with the two commits. */
+/** Where the recorded pull requests are: `pull-request.md` and `ticket.md`, each opening `# <title>`, `fixture.json` with the two commits, and, where a case is also replayed with one, the `decision.md` the board would write on the ticket. */
 export const RECORDED_DIR = fileURLToPath(new URL("../../evals/review/", import.meta.url));
 
 /** `blind-2026-10-12` is the blind read of 24 merged PRs (a11ign#928), the eleven the row (agent-org#1268) names. */
@@ -49,6 +51,10 @@ export const SETS: Readonly<Record<string, readonly EvalPr[]>> = Object.freeze({
   "declared-gap-2026-12-22": Object.freeze([
     { repo: "hey-proxie/atomaut", number: 2603, label: "not convinced", recorded: "declared-gap-2603" },
   ] satisfies EvalPr[]),
+  "declared-gap-2026-12-26": Object.freeze([2928, 2931].flatMap((number): EvalPr[] => {
+    const pr = { repo: "hey-proxie/atomaut", number, recorded: `declared-gap-${number}`, asReviewer: true } as const;
+    return [{ ...pr, label: "not convinced" }, { ...pr, label: "convinced", decided: true }];
+  })),
 });
 
 /** The reviewer's own model and effort (`cause-declaration.ts`, `draft-awaiting-verdict`): the eval measures the reviewer, not another model. */
@@ -59,7 +65,7 @@ export const REVIEWER_EFFORT = "medium";
 export const SKILL_SOURCE = fileURLToPath(new URL("../skills/row-review/", import.meta.url));
 const SKILL_FILES = ["SKILL.md", "LICENSE"];
 
-export const idOf = (pr: EvalPr): string => `${pr.repo.replace(/^[^/]+\//, "")}#${pr.number}`;
+export const idOf = (pr: EvalPr): string => `${pr.repo.replace(/^[^/]+\//, "")}#${pr.number}${pr.decided === true ? "+decision" : ""}`;
 
 /** The usage line a refusal says, with the sets it can name. */
 export const USAGE = "usage: review-eval --set <name> [--require N/M] [--only agent-org#1243,...] [--jobs N] [--model M] [--effort E]  (each also as --flag=value)\n  sets: " + Object.keys(SETS).join(", ");
@@ -268,15 +274,41 @@ export async function evaluateOne(pr: EvalPr, dependencies: EvalDependencies, op
 
 async function reviewPullRequest(pr: EvalPr, dependencies: EvalDependencies, options: EvaluateOptions): Promise<Result> {
   const { dir, tree } = scratchOf(pr, options.workDir);
-  const inputs = pr.recorded === undefined ? liveInputs(pr, dependencies) : recordedInputs(pr.recorded);
+  const inputs = inputsOf(pr, dependencies);
   if (inputs === null) return unreadResult(pr, "unread: the pull request's body names no row it closes");
   const diff = dependencies.readDiff(pr.repo, inputs.pull.baseRefOid, inputs.pull.headRefOid);
   if (diff.trim() === "") return unreadResult(pr, "unread: the diff is empty");
   dependencies.checkout(pr.repo, inputs.pull.headRefOid, tree);
   const skill = join(installSkill(tree, options.skillSource), "SKILL.md");
-  const reply = await dependencies.review({ cwd: tree, prompt: reviewPrompt({ ...writeInputs(dir, { pr: inputs.pull, row: inputs.row, diff }), skill }), model: options.model, effort: options.effort });
-  writeFileSync(join(dir, "review.md"), reply);
-  return resultOf(pr, reply, join(dir, "review.md"));
+  const words = pr.asReviewer === true ? { words: reviewerWordsFor(pr, inputs, dependencies) } : {};
+  const prompt = reviewPrompt({ ...writeInputs(dir, { pr: inputs.pull, row: inputs.row, diff }), skill, ...words });
+  return reviewedAs(pr, dependencies, { cwd: tree, prompt, model: options.model, effort: options.effort });
+}
+
+/** The result of `pr` once the reviewer of `dependencies` answered `request`, its reply kept beside the tree. */
+async function reviewedAs(pr: EvalPr, dependencies: EvalDependencies, request: ReviewRequest): Promise<Result> {
+  const reply = await dependencies.review(request);
+  const kept = join(request.cwd, "..", "review.md");
+  writeFileSync(kept, reply);
+  return resultOf(pr, reply, kept);
+}
+
+/** The pull request and its ticket for `pr`, as recorded or as `dependencies` reads them now. */
+const inputsOf = (pr: EvalPr, dependencies: EvalDependencies): ReviewInputs | null => (pr.recorded === undefined ? liveInputs(pr, dependencies) : recordedInputs(pr.recorded, { isDecided: pr.decided }));
+
+/**
+ * The reviewer plugin's own words for `pr`, with the ticket's contract and Decisions as the board quotes them. Throws when the run was given no plugin to ask, so a set that measures them never runs without.
+ * @param pr the case that is asked
+ * @param inputs its recorded pull request and ticket
+ * @param inputs.pull the pull request, for its head
+ * @param inputs.row the ticket, for its contract and Decisions
+ * @param dependencies what the run is given
+ * @param dependencies.reviewerWords the plugin's words
+ */
+function reviewerWordsFor(pr: EvalPr, { pull, row }: ReviewInputs, { reviewerWords }: EvalDependencies): string {
+  if (reviewerWords === undefined) throw new Error("this set needs the reviewer's own words, and the run was given none");
+  const decisions = decisionsOf(row.body);
+  return reviewerWords({ number: pr.number, head: pull.headRefOid, doneWhen: contractOf(row.body), ...(decisions === null ? {} : { decisions }) });
 }
 
 function scratchOf(pr: EvalPr, workDirectory: string): ScratchPlace {
@@ -307,11 +339,12 @@ function liveInputs(pr: EvalPr, dependencies: EvalDependencies): ReviewInputs | 
   return closed === null ? null : { pull, row: dependencies.readRow(closed.repo, closed.number) };
 }
 
-/** The pull request and its ticket as the folder `recorded` holds them. Throws when a file of it cannot be read. */
-export function recordedInputs(recorded: string): ReviewInputs {
+/** The pull request and its ticket as the folder `recorded` holds them, with its `decision.md` added to the ticket when `isDecided`. Throws when a file of it cannot be read. */
+export function recordedInputs(recorded: string, { isDecided = false }: RecordedCase = {}): ReviewInputs {
   const read = (name: string) => readFileSync(join(RECORDED_DIR, recorded, name), "utf8");
   const { baseRefOid, headRefOid } = JSON.parse(read("fixture.json")) as FixtureCommits;
-  return { pull: { ...titledOf(read("pull-request.md")), baseRefOid, headRefOid }, row: titledOf(read("ticket.md")) };
+  const row = titledOf(read("ticket.md"));
+  return { pull: { ...titledOf(read("pull-request.md")), baseRefOid, headRefOid }, row: isDecided ? { ...row, body: `${row.body}\n\n${read("decision.md").trim()}` } : row };
 }
 
 /** The title and body of a recorded file's `text`: its `# <title>` line, then its body, as {@link writeInputs} writes them back. PURE. */
@@ -388,10 +421,16 @@ export function reviewPrompt(inputs: PromptInputs): string {
     `- The row it closes (its Done-when, Change, Region and Acceptance are the spec): ${inputs.row}`,
     `- The diff, merge base to head: ${inputs.diff}`,
     "- The tree at the pull request's head is the current directory, read-only, a single-commit checkout with no history: search it with `git grep` or `grep -rn`.",
-    "The Acceptance command was not run and is not held against the pull request; read the tests it would run.",
-    "Finish with one last line, exactly `VERDICT: convinced` or `VERDICT: not convinced`, and nothing after it.",
+    ...closingLines(inputs.words),
   ].join("\n");
 }
+
+/** The last lines of the prompt, with the reviewer plugin's `words` before the verdict line when a set asks them. PURE. */
+const closingLines = (words: string | undefined): string[] => [
+  "The Acceptance command was not run and is not held against the pull request; read the tests it would run.",
+  ...(words === undefined ? [] : [words]),
+  "Finish with one last line, exactly `VERDICT: convinced` or `VERDICT: not convinced`, and nothing after it.",
+];
 
 /**
  * `9/11` is "at least nine of eleven". A refusal throws, so a typo cannot be read as no requirement.

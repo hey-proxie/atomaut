@@ -1,8 +1,11 @@
 /** A verdict: `convinced` or `not convinced`, as the blind read or the reviewer gives it. */
 export type Label = "convinced" | "not convinced";
 
-/** One pull request of a set: `repo` is `owner/name`, `label` the blind verdict, and `recorded` a folder of the recorded pull requests (HEY-302). */
-export type EvalPr = { repo: string; number: number; label: Label; recorded?: string; };
+/** One pull request of a set: `repo` is `owner/name`, `label` the blind verdict, `recorded` a folder of the recorded pull requests (HEY-302), `decided` one replayed with its ticket's `decision.md`, and `asReviewer` one asked with the reviewer plugin's words too (HEY-452). */
+export type EvalPr = { repo: string; number: number; label: Label; recorded?: string; decided?: boolean; asReviewer?: boolean; };
+
+/** What the reviewer plugin's words are asked for: the pull request and the head, and the ticket's contract and Decisions. */
+export type ReviewerWordsRequest = { number: number; head: string; doneWhen: string | null; decisions?: string; };
 
 /** A row (a ticket) as the review reads it: its title and its body. */
 export type Row = { title: string; body: string; };
@@ -25,6 +28,8 @@ export type EvalDependencies = {
   checkout: (repository: string, sha: string, directory: string) => void;
   /** Ask the reviewer, working in `cwd`, and return its last message. */
   review: (options: ReviewRequest) => Promise<string>;
+  /** The reviewer plugin's words for a set that measures them. The script supplies them, so `src/` imports no plugin at run time. */
+  reviewerWords?: (request: ReviewerWordsRequest) => string;
 };
 
 /** How many pull requests agreed out of how many were counted. */
@@ -79,7 +84,7 @@ export type ScratchPlace = { dir: string; tree: string; };
 export type WrittenPaths = { pullRequest: string; row: string; diff: string; };
 
 /** The inputs of the reviewer's prompt: the files it reads, and the skill it follows. */
-export type PromptInputs = WrittenPaths & { skill: string; };
+export type PromptInputs = WrittenPaths & { skill: string; words?: string; };
 
 /** The options of one evaluation: its scratch parent, the reviewer's model and effort, and the skill to install. */
 export type EvaluateOptions = { workDir: string; model: string; effort: string; skillSource?: string; };
@@ -95,3 +100,9 @@ export type RecordingDependencies = EvalDependencies & { asked: string[]; };
 
 /** A reviewer: it is given the request the reviewer runs with, and answers its last message. */
 export type ReviewerFunction = (options: ReviewRequest) => string;
+
+/** How a recorded case is read: with its `decision.md` on the ticket when `isDecided`. */
+export type RecordedCase = { isDecided?: boolean; };
+
+/** What the replay script loads of the reviewer plugin's entry: its words for a first review. */
+export type ReviewerWordsModule = { reviewWords: (gateWords: string, brief: { doneWhen: string | null; decisions?: string }) => string; };

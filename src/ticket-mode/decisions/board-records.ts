@@ -18,6 +18,9 @@ const ENTRY_END = /^(?:(?:[*+-]|\d+[.)])\s|#{1,6}\s)/;
 /** A markdown link, `[text](url)` or `[text](<url>)`: a tracker writes a bare address back as one. */
 const LINK = /\[([^\]]*)\]\((?:<[^>]*>|[^)]*)\)/g;
 
+/** `text` with each markdown link read as its words, so a text the tracker linked compares equal to the one written. PURE. */
+export const unlinked = (text: string): string => text.replaceAll(LINK, "$1");
+
 /** The `recorded` hook of a board whose queue `store` holds: each text it is told of goes on the record of its ticket's run. */
 export const boardRecorderOf = (store: QueueStore) =>
   (key: string, text: string): void => store.set(withBoardRecord(store.get(), key, text));

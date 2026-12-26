@@ -13,6 +13,9 @@ import type { Reviewer } from "../../src/plugins/contracts/reviewer.types.ts";
 import type { PluginSettings, PluginCheck } from "../../src/plugins/manifest.types.ts";
 import { namesClaude } from "./engine/engine-choice.ts";
 
+/** The words of a first review, which the replay of recorded pull requests asks its reviewer with (`scripts/review-eval.ts`). */
+export { reviewWords } from "./prompt.ts";
+
 /**
  * The host file's `fallbackModel`, when it names one.
  * @param settings the reviewer block of the host file
