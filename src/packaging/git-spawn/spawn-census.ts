@@ -143,6 +143,7 @@ export const GIT_IS_INJECTED_SEAM: Record<string, string> = {
  * the entry names where the value comes from. The verdict stays with the file: an exempted file must not spawn anything that can be git.
  */
 export const COMMAND_IS_NOT_GIT: Record<string, string> = {
+  "src/break-check/limited-run.ts": "the command is the test command a repository's `scripts/tests-reaching.ts` names, in its bubblewrap sandbox, or the systemd launcher around it, given the environment `runner.ts` scrubbed with `sandboxGitEnvironment()`; neither is git",
   "src/ticket-mode/reviewer-gate/claude-reviewer-shell.e2e.test.ts": "the command is the reviewer's shell script, `claude-reviewer-shell.sh`, given an environment of its own with no `GIT_*`; the other start is the literal bwrap",
   "src/trace/headless-pilot/headless-pilot-processes.e2e.test.ts": "the four starts are listed in the file: a stand-in `claude` twice, and `bash -c 'test -f ...'` twice",
   "src/update-tool-program.ts": "`execService`, the default `exec` of `restartLongRunning`, whose one caller names `systemctl`; the git calls go through `gitIn`",

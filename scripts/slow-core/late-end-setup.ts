@@ -70,7 +70,6 @@ function sendIfAlive(send: Send): void {
   try {
     send();
   } catch {
-    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // the program ended by itself in the meantime
   }
 }

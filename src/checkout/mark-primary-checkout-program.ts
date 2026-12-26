@@ -28,7 +28,6 @@ function unsetMark() {
   try {
     execFileSync("git", ["config", "--local", "--unset", KEY], { env: sandboxGitEnvironment() });
   } catch {
-    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // `--unset` on an absent key exits 5, which is the state being asked for
   }
 }

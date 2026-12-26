@@ -417,12 +417,11 @@ function refusal(claim: ClaimedRow, refusals: number): string {
   ].join("\n");
 }
 
+/** What was piped in. No stdin at all is an empty payload, which `parsePayload` names. */
 export function readStdin(): string {
   try {
     return readFileSync(0, "utf8");
   } catch {
-    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
-    // no stdin at all reads as an empty payload, which `parsePayload` names
     return "";
   }
 }

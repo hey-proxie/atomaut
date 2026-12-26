@@ -377,12 +377,11 @@ export function exitWith(result: HookResult): void {
   process.exit(result.code);
 }
 
+/** What was piped in. No stdin is an empty payload. */
 export function readStdin(): string {
   try {
     return readFileSync(0, "utf8");
   } catch {
-    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
-    // no stdin reads as an empty payload
     return "";
   }
 }

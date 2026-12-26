@@ -43,7 +43,6 @@ export function stopServices(layout: Layout): void {
   const pids = JSON.parse(readFileSync(layout.pids, "utf8")) as number[];
   for (const pid of pids) {
     try { process.kill(pid, "SIGTERM"); } catch {
-      // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
       // already gone
     }
   }

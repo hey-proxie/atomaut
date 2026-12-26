@@ -159,7 +159,6 @@ function claudeTurnsSince(root: string, since: number) {
     try {
       turns.push(...claudeTurns(readFileSync(file, "utf8")));
     } catch {
-      // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
       // one unreadable transcript is skipped, the rest still count
     }
   }
@@ -172,7 +171,6 @@ function codexTurnsSince(root: string, since: number) {
     try {
       turns.push(...codexTurns(readFileSync(file, "utf8"), "codex-reviewers"));
     } catch {
-      // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
       // one unreadable transcript is skipped, the rest still count
     }
   }

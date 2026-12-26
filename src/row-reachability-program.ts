@@ -295,14 +295,13 @@ function describePulls(found: PullState[]): string {
   return found.map((pr) => `PR #${pr.number} ${pr.state}`).join(", ");
 }
 
+/** The states of the pull requests by branch. A listing that cannot be read gives an empty map, so each ref is asked for by itself and none is reported as having no pull request because one call failed. */
 function loadPrStates(): Map<string, string[]> {
   const loaded = new Map<string, string[]>();
   try {
     addPrStates(loaded, rows().pullStatesOf({ repo: REPO, limit: 400 }));
     return loaded;
   } catch {
-    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
-    // an unreadable listing leaves the map EMPTY, so every ref falls through to its own query rather than being reported as no PR on the strength of a failed call
     return loaded;
   }
 }

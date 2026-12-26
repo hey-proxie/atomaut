@@ -49,7 +49,6 @@ function requestAutoMerge(pr: HeldPr): void {
   try {
     rows().armHeldPull({ number: pr.number, ...aimedIfKeyed(pr), run: hostRun() });
   } catch {
-    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // NOT the verdict, in either direction: the state read below is. gh pr merge can fail having armed, and can succeed having done nothing.
   }
 }
@@ -81,7 +80,6 @@ function requestDisarm(pr: HeldPr): void {
   try {
     rows().disarmHeldPull({ number: pr.number, ...aimedIfKeyed(pr), run: hostRun() });
   } catch {
-    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // NOT a failure on its own: gh exits non-zero when auto-merge was never enabled, and the state read below decides.
   }
 }

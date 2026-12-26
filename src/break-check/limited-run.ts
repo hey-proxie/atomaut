@@ -1,0 +1,111 @@
+/**
+ * One run of a test command held to its own memory and time (HEY-439, the ticket's decision): a fault can make a loop endless, and the process then fills the host's memory in seconds.
+ * On Linux it is a systemd scope of its own, which holds its limits even when break-check is killed; a run with no time limit, the unbroken one, is then held for an hour at most. Where no scope can be made, the memory of the process tree and the clock are watched, and nothing holds a run whose watcher is killed.
+ */
+import { spawn, type ChildProcess } from "node:child_process";
+import { setTimeout as sleep } from "node:timers/promises";
+import { attemptAsync } from "../lib/attempt.ts";
+import { capArguments, scopeEnd } from "../ticket-mode/jobserver/command-cap.ts";
+import type { UnitControl } from "../ticket-mode/jobserver/index.types.ts";
+import type { Ended, LimitedRun, Limits, Stop } from "./index.types.ts";
+import { killIfRunning, killTree, treeBytes } from "./process-tree.ts";
+
+const WATCH_MS = 250;
+/** The time a scope with no limit of its own is held to, so that none outlives a killed break-check for ever. */
+const BACKSTOP_MS = 3_600_000;
+
+/** The exit code of a command that SIGKILL ended. */
+const KILLED_EXIT = 137;
+const PEAK_REACHED = 0.95;
+
+/** Run the command of `run` inside its limits, in the scope it names or else watched, and say what stopped it, if anything did. */
+export async function limitedRun(run: LimitedRun): Promise<Stop | null> {
+  if (run.signal.aborted) return "deadline";
+  return run.scope === null ? runWatched(run) : runScoped(run, run.scope);
+}
+
+async function runWatched(run: LimitedRun): Promise<Stop | null> {
+  const child = started(run.command, run);
+  const [, stopped] = await Promise.all([exitOf(child), watched(run, child, Date.now())]);
+  killIfRunning(-child.pid!);
+  return stopped;
+}
+
+/** Look at `child`, started `since`, until it ends or passes a limit of `run`, and then kill it. */
+async function watched(run: LimitedRun, child: ChildProcess, since: number): Promise<Stop | null> {
+  while (child.exitCode === null && child.signalCode === null) {
+    const stopped = await overLimit(run, child.pid!, since);
+    if (stopped !== null) return killed(child, stopped);
+  }
+  return null;
+}
+
+async function killed(child: ChildProcess, why: Stop): Promise<Stop> {
+  await killTree(child.pid!);
+  return why;
+}
+
+/** Why the tree under `pid`, started `since`, must be ended now by the limits of `run`; else null, after a moment in which it may go on. */
+async function overLimit(run: LimitedRun, pid: number, since: number): Promise<Stop | null> {
+  if (run.signal.aborted) return "deadline";
+  if (run.timeLimitMs !== null && Date.now() - since >= run.timeLimitMs) return "time";
+  if ((await treeBytes(pid)) > run.memoryBytes) return "memory";
+  await sleep(WATCH_MS);
+  return null;
+}
+
+async function runScoped(run: LimitedRun, name: string): Promise<Stop | null> {
+  const ended = await endOfScoped(run, name);
+  const isKilled = ended.code === KILLED_EXIT || ended.signal !== null;
+  const stopped = isKilled && !run.signal.aborted ? await scopeStop(run.control, name) : null;
+  await clearScope(run.control, name);
+  return run.signal.aborted ? "deadline" : stopped;
+}
+
+/** How the command of `run` ended in the scope `name`, which an abort kills. */
+async function endOfScoped(run: LimitedRun, name: string): Promise<Ended> {
+  const command = ["systemd-run", "--user", "--scope", "--quiet", "--slice-inherit", `--unit=${name}`, ...scopeProperties({ memoryBytes: run.memoryBytes, timeLimitMs: run.timeLimitMs ?? BACKSTOP_MS }), "--", ...run.command];
+  const child = started(command, run);
+  const abort = (): void => {
+    killIfRunning(-child.pid!);
+    void killScope(run.control, name);
+  };
+  run.signal.addEventListener("abort", abort, { once: true });
+  const ended = await exitOf(child);
+  run.signal.removeEventListener("abort", abort);
+  return ended;
+}
+
+/** The properties that hold a scope to `memoryBytes` and `timeLimitMs`: a scope whose time ends is killed at once. PURE. */
+export const scopeProperties = ({ memoryBytes, timeLimitMs }: Limits): string[] => [
+  ...capArguments(memoryBytes),
+  "-p", "KillSignal=SIGKILL",
+  ...(timeLimitMs === null ? [] : ["-p", `RuntimeMaxSec=${(timeLimitMs / 1000).toFixed(3)}`]),
+];
+
+const started = (command: readonly string[], { cwd, environment }: LimitedRun): ChildProcess =>
+  spawn(command[0]!, command.slice(1), { cwd, env: environment, stdio: "ignore", detached: true });
+
+/** Settles when `child` exits; a command that cannot start rejects. */
+const exitOf = (child: ChildProcess): Promise<Ended> => new Promise((done, failed) => {
+  child.once("error", failed);
+  child.once("exit", (code, signal) => done({ code, signal }));
+});
+
+/** Leave nothing of the scope `name`: kill what is left of it, and have the manager forget it if it is listed as failed, through `control`. */
+export async function clearScope(control: UnitControl, name: string): Promise<void> {
+  await killScope(control, name);
+  await scopeEnd(control, name);
+}
+
+/** Kill the scope `name` through `control`, when anything of it is left: a scope that has ended is not there to kill. */
+async function killScope(control: UnitControl, name: string): Promise<void> {
+  await attemptAsync(() => control.systemctl(["kill", "--signal=SIGKILL", name]));
+}
+
+/** Why the scope `name`, whose command was killed, ended: by one of its own limits, or by the host. `control` reads it. */
+export async function scopeStop(control: UnitControl, name: string): Promise<Stop> {
+  const end = await scopeEnd(control, name);
+  if (end?.result === "timeout") return "time";
+  return end?.result === "oom-kill" && end.peakBytes >= end.capBytes * PEAK_REACHED ? "memory" : "host";
+}

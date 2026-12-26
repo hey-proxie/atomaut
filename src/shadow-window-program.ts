@@ -334,14 +334,13 @@ export function runCandidate({ module, args, copyDir: copyDirectory, spawn = spa
   return answerOf(run.stdout);
 }
 
+/** The candidate's answer in `stdout`. Text that is not JSON, and JSON that is not a list of orders, are the same failure. */
 function answerOf(stdout: string): CandidateAnswer {
   const failure = { exit: 0, orders: null, error: "exit 0 but stdout was not a JSON array of orders" };
   try {
     const orders = JSON.parse(stdout);
     return Array.isArray(orders) ? { exit: 0, orders, error: null } : failure;
   } catch {
-    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
-    // falls through to the one report below, which names what was wrong
     return failure;
   }
 }

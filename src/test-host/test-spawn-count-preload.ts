@@ -62,7 +62,6 @@ function record(state: State, file: unknown, argv: unknown): void {
   try {
     appendFileSync(state.into, `${JSON.stringify([cut(file), words])}\n`);
   } catch {
-    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // the run has ended and taken the file, or the caller is sandboxed: the test must see no difference
   }
 }
