@@ -3,8 +3,8 @@
 /** HEY-412: `atomaut ticket:plant-failure` plants one failing user unit, sees it listed, and leaves nothing behind. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BoardUnreachable } from "../mcp/board-unreachable.ts";
-import type { BoardClient } from "../mcp/board-client.types.ts";
+import { BoardUnreachable } from "../mcp/board/board-unreachable.ts";
+import type { BoardClient } from "../mcp/board/board-client.types.ts";
 import { failsOnce, main } from "./plant-failure-command.ts";
 import type { FakeWorld, FakeWorldOptions, PlantDependencies } from "./plant-failure-command.types.ts";
 

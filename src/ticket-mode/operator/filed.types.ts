@@ -1,4 +1,4 @@
-import type { BoardClient } from "../../mcp/board-client.types.ts";
+import type { BoardClient } from "../../mcp/board/board-client.types.ts";
 import type { OperatorItem } from "./index.types.ts";
 
 /** What `filedUnqueued` reads: the board, the state directory the filing ledger is in, the keys already on the board, the clock and the memory of the keys it did not find open. */

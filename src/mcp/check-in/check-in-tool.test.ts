@@ -5,10 +5,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
 import type { HostRead } from "../../ticket-mode/board-routes/host-route.types.ts";
-import { A11_232, A11_256_ASK, healthOf, MINUTE, NOW, queueOf, REAL_CASES } from "../board-cases.test.support.ts";
-import type { BoardClient } from "../board-client.types.ts";
-import { fakeBoard } from "../fake-board.test.support.ts";
-import type { Routes, Work } from "../fake-board.test.support.types.ts";
+import { A11_232, A11_256_ASK, healthOf, MINUTE, NOW, queueOf, REAL_CASES } from "../board/board-cases.test.support.ts";
+import type { BoardClient } from "../board/board-client.types.ts";
+import { fakeBoard } from "../board/fake-board.test.support.ts";
+import type { Routes, Work } from "../board/fake-board.test.support.types.ts";
 import type { AsksJson, CheckInRecordJson, PaperworkHoldsJson, TimedWork, TimerDone } from "./check-in-tool.types.ts";
 import { checkInTools, PART_MS } from "./check-in-tool.ts";
 

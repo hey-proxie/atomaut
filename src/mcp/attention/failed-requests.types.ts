@@ -1,4 +1,4 @@
-import type { QueueRead } from "../board-reads.types.ts";
+import type { QueueRead } from "../board/board-reads.types.ts";
 
 /** A new-ticket request the board keeps, as its queue lists it. */
 export type ListedRun = NonNullable<QueueRead["writers"]>[number];

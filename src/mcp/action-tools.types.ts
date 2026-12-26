@@ -1,4 +1,4 @@
-import type { BoardClient } from "./board-client.types.ts";
+import type { BoardClient } from "./board/board-client.types.ts";
 import type { Arguments } from "./tool-arguments.types.ts";
 import type { ToolAnswer } from "./protocol.types.ts";
 import type { RunAtAnswer } from "../ticket-mode/session-asks/session-answers.types.ts";

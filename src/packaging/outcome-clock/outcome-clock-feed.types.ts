@@ -6,6 +6,9 @@ export type Row = { number: number; labels: { name: string }[] };
 /** The reads the stub `gh` answers the gate with: the open pull requests, the open rows and the claimed rows, or "refused". */
 export type GateStubReads = { prs: Record<string, unknown>[]; rows: Row[]; claimed: Record<string, unknown>[] | "refused" };
 
+/** The reads of a gate run whose claimed-rows read is answered. */
+export type AnsweredGateReads = GateStubReads & { claimed: Record<string, unknown>[] };
+
 /** The reads one in-process tick is given: the open rows and the claimed rows, or "refused". */
 export type TickReads = { rows: Row[]; claimed?: Record<string, unknown>[] | "refused" };
 

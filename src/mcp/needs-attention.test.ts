@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import type { PullHead, ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import { testEach } from "../lib/test-each.ts";
-import { A11_231, A11_232, A11_256, A11_256_ASK, GATE_NOTE, healthOf, HOUR, MINUTE, NOW, PR_2017, PR_2017_RUN, queueOf, REAL_CASES } from "./board-cases.test.support.ts";
+import { A11_231, A11_232, A11_256, A11_256_ASK, GATE_NOTE, healthOf, HOUR, MINUTE, NOW, PR_2017, PR_2017_RUN, queueOf, REAL_CASES } from "./board/board-cases.test.support.ts";
 import { attentionItems, STUCK_MINUTES } from "./needs-attention.ts";
 import type { LanedItem } from "./needs-attention.types.ts";
 import type { BoardSignal } from "../ticket-mode/board-signals/store.types.ts";
