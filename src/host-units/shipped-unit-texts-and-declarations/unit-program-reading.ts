@@ -213,9 +213,8 @@ function scriptOfNode(arguments_: string[]): string | undefined {
  * so an `ExecStopPost` that spends the pool is not a second incident.
  * @param unitText the unit's text
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a null unit text is a real input (a unit that cannot be read), and a default parameter covers only undefined
 export function execCommands(unitText: string): string[] {
-  return (unitText ?? "").matchAll(/^Exec[A-Za-z]*=(.*)$/gm)
+  return unitText.matchAll(/^Exec[A-Za-z]*=(.*)$/gm)
     .map((m) => m[1].trim().replace(/^[-@+!:]+/, "").trim())
     .filter((command) => command !== "")
     .toArray();

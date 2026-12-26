@@ -11,7 +11,15 @@ import type { ReadSoFar, RestartSeams, Restarting } from "./finding.types.ts";
 
 export const RESTART_LIMIT = 10;
 
-export const samplesRead = ({ services }: Pick<RestartSeams, "services">): Sample[] => samplesOf(services.read(samplesPath(services.env, services.home)));
+/**
+ * The samples the file holds, read through `services`: none when there is no file, as before.
+ * @param seams the machine whose service file is read
+ * @param seams.services the machine's service reads, and where its files are
+ */
+export const samplesRead = ({ services }: Pick<RestartSeams, "services">): Sample[] => {
+  const text = services.read(samplesPath(services.env, services.home));
+  return text === null ? [] : samplesOf(text);
+};
 
 /**
  * @param seams the machine, the clock and the log reader
