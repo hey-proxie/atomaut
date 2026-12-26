@@ -14,16 +14,15 @@ export const MAX_ASK_QUOTED = 500;
 
 /**
  * The comment body. The first line is the provenance line the design specifies; a reply's text follows it quoted.
- * @param fields the message the press sat under, when the answer was made, the option chosen or null, and the reply's text or null
+ * @param fields the message the press sat under, when the answer was made, the option chosen or null, and the reply's text (empty for a button)
  * @param fields.ref the message ref the press sat under
  * @param fields.at when the answer was made
  * @param fields.option the option chosen, or null
- * @param fields.text the reply's text, or null
+ * @param fields.text the reply's text, empty for a button
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a null text is quoted as an empty reply, which a destructuring default would not do
 export function answerComment({ ref, at, option, text }: CommentFields): string {
   const head = `${PROVENANCE}, message ${ref}, ${at}:`;
-  return option ? `${head} ${option.id} (${option.label})` : `${head} reply\n\n${quoted(text ?? "")}`;
+  return option ? `${head} ${option.id} (${option.label})` : `${head} reply\n\n${quoted(text)}`;
 }
 
 /**

@@ -55,7 +55,7 @@ describe("what the ledger keeps", () => {
   });
 
   test("the provenance line is the one the design names", () => {
-    assert.equal(answerComment({ ref: "9", at: "2026-10-02T10:00:00.000Z", option: { id: "B", label: "hold" }, text: null }),
+    assert.equal(answerComment({ ref: "9", at: "2026-10-02T10:00:00.000Z", option: { id: "B", label: "hold" }, text: "" }),
       "Chairman answered via Telegram, verified id, message 9, 2026-10-02T10:00:00.000Z: B (hold)");
   });
 });
