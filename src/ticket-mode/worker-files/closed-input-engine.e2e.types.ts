@@ -16,9 +16,3 @@ export type ReplyBlock = Readonly<{ type: "text"; text: string } | { type: "tool
 
 /** A running stand-in: where it listens, what the command printed, and how it is stopped. */
 export type StandIn = Readonly<{ url: string; printed: () => string; close: () => void }>;
-
-/** What each case's session printed. */
-export type Sessions = Readonly<Record<"set" | "unset" | "missing" | "unreadable" | "hook" | "inherited", Promise<string>>>;
-
-/** Where the sessions are kept once started. */
-export type SessionCache = { sessions?: Sessions };
