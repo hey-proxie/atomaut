@@ -15,6 +15,7 @@ import { LIVE_CHECK_RULE, SCOPE_RULE } from "../brief-text/brief-scope.ts";
 import { END_AT_PUSH } from "../hook/ci-wait.ts";
 import { EVIDENCE_BUDGET_RULE } from "../brief-text/evidence-budget.ts";
 import { LIVE_HOST_RULE } from "../brief-text/live-host-rule.ts";
+import { BREAK_CHECK_RULE } from "../brief-text/break-check-rule.ts";
 import { localReviewStep } from "../pull-opening/local-review-record.ts";
 import { OUTCOME_FILE, outcomeExamples } from "../ticket-source/outcome.ts";
 import { blockersText, continuesText, STACK_OPENED_AS_DRAFT, STACK_OPENED_READY, stackText, stepsText } from "./work-stack-sections.ts";
@@ -147,7 +148,7 @@ function workStepsText({ planned = false, ticket, prReview, keywords = DEFAULT_K
 ${plannedText({ planned })}1. Find the cause in the code. Fix it, with a test that fails without the fix.
 2. Run the repository's checks on what you changed. Then start a subagent that has not seen your reasoning, give it your diff and its base, and ask it to find, read only, every behaviour your diff changes that you meant to keep. Fix each real finding with a test that fails without the fix.${prReview === undefined ? " Then run the clean-code-review skill on your diff and fix what it finds." : ""}
 3. Check your diff against what was asked. List each acceptance criterion in the ticket. Add each decision in its files, its parent's description and its parent's files that applies to this ticket. Find where your diff meets each one, and finish any it misses. If you leave one unmet on purpose, say which and why in the pull request body.
-4. Check what your pull request body will claim. For each behaviour it says you fixed, kept or changed, name the test assertion that checks exactly that behaviour, not a neighbouring value. Run it on the base: a fix must fail there, and a kept behaviour must pass there too. Claim nothing you have no such assertion for, or say it is unchecked.
+4. Check what your pull request body will claim. For each behaviour it says you fixed, kept or changed, name the test assertion that checks exactly that behaviour, not a neighbouring value. Run it on the base: a fix must fail there, and a kept behaviour must pass there too. Claim nothing you have no such assertion for, or say it is unchecked. ${BREAK_CHECK_RULE}
 ${commitStep(prReview ?? null)}
 ${capture ? `${captureStep(ticketDir)}\n` : ""}${localReviewCommand === undefined ? "" : `${localReviewStep(localReviewCommand)}\n`}${drafts ? draftPullRequestStep({ ticket, prOpenCommand, prReview: prReview ?? null, keywords, read }) : readyPullRequestStep({ ticket, prOpenCommand, prReview: prReview ?? null, keywords, read })}
 ${designTools ? DESIGN_CHECK_DONE : DESIGN_CHECK_DECLINED}
