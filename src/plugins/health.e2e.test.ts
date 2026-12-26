@@ -15,7 +15,7 @@ const FRESH = { tickets: { providers: { tracker: { provider: "linear", enabled: 
 function installCommandOfTelegram(catalog: ReturnType<typeof defaultCatalog>): string {
   const messaging = { provider: null, why: "project.json has no messaging key, so messaging is off" };
   const load = { loaded: [], unbuilt: [], refusals: [] };
-  const health = pluginHealth({ catalog, providers: resolveProviders(FRESH, catalog), messaging, load, checks: {}, version: "v9.9.9" });
+  const health = pluginHealth({ catalog, providers: resolveProviders(FRESH, catalog), messaging, load, checks: {}, messagingFailure: null, version: "v9.9.9" });
   return health.concerns.flatMap((entry) => entry.plugins).find((entry) => entry.name === "telegram")!.installCommand;
 }
 
