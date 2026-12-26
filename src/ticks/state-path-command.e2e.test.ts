@@ -44,6 +44,11 @@ test("HEY-267: state:path never answers the default for a host file it cannot re
   assert.match(run.stderr, /host\.json/, "the refusal names the host file, so it is the command's own reading that failed");
 });
 
+test("HEY-384: state:path on a ticket-only host prints the entry under its declared stateDir", () => {
+  const run = statePath(site(JSON.stringify({ tickets: {}, stateDir: "/srv/ticket-state" })), ["state:path", "worktree-removals"]);
+  assert.deepEqual([run.status, run.stdout], [0, "/srv/ticket-state/worktree-removals\n"], run.stderr);
+});
+
 /**
  * The run's laid host, which has a project, with `stateDir` in place of its own, or with none.
  * @param stateDirectory the state directory to put in place of the host's own, or none to keep it

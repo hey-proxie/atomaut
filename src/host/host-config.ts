@@ -140,6 +140,7 @@ const UNDECLARED_STATE_DIR = ".cache/atomaut";
  * `stateFilePath`'s answer; a host that declares none gets `${HOME}/.cache/atomaut`, the one spelling of the default the state-dir migration
  * moves the old `~/.cache/a11ign` into, so the running unit keeps its state until its `host.json` says otherwise (#2623's cut-over). `name` is `""` for the directory itself.
  * A host with NO `host.json` declares none; one that is there and cannot be read or parsed is REFUSED. With `HOME` unset the home is the account's.
+ * A host with no project (ticket-only or bare, HEY-384) declares it in the host file `$ATOMAUT_HOST` names.
  * UNDER `$A11IGN_SHADOW_STATE_DIR` (the candidate gate, #2623 done-when 6) the answer is the runner's COPY, ahead of both, and `host.json` is not read.
  * IN A TEST RUN a host that declares none gets the run's directory in place of the machine's `${HOME}/.cache/atomaut` (`lib/test-run-state.ts`, HEY-96).
  * @param name the entry's name, or "" for the directory itself
@@ -157,10 +158,38 @@ export function stateEntryPath(name: string, { host, home = process.env.HOME, en
   return name === "" ? directory : `${directory}/${name}`;
 }
 
-/** This host's declaration where it has one: a ticket-only run has none to read, and neither has a project with no `host.json`. */
-function declaredHomeHost(): Readonly<HostConfig> | undefined {
-  if (HOME_CHECKOUT === TICKET_ONLY_CHECKOUT) return undefined;
+/** What this host declares about its state, where it has a host file. A host with no project is read for `stateDir` alone, since `parseHostConfig` refuses it. */
+function declaredHomeHost(): Pick<HostConfig, "stateDir"> | undefined {
+  if (HOME_CHECKOUT === TICKET_ONLY_CHECKOUT) return projectlessHost();
   return statSync(hostConfigPath(), { throwIfNoEntry: false }) === undefined ? undefined : homeHostConfig();
+}
+
+/** The host files with no project this process has read, by path: each is read once, so a running board does not change directories. */
+const projectlessHosts = new Map<string, Pick<HostConfig, "stateDir">>();
+
+/** The host file `$ATOMAUT_HOST` names, or `undefined` when it names none. Never `hostConfigPath()`'s fallback, which with a blank checkout is relative to the working directory. */
+function projectlessHost(): Pick<HostConfig, "stateDir"> | undefined {
+  const path = process.env[HOST_CONFIG_ENV];
+  if (path === undefined || path === "") return undefined;
+  const known = projectlessHosts.get(path);
+  if (known !== undefined) return known;
+  if (statSync(path, { throwIfNoEntry: false }) === undefined) return undefined;
+  const host = readDeclaration(path, readFileSync, parseStateDeclaration);
+  projectlessHosts.set(path, host);
+  return host;
+}
+
+/**
+ * The `stateDir` of a host file with no project. A trailing slash is accepted, as ticket settings accept it, so `optionalPath` is not used.
+ * @param text the declaration's JSON text
+ * @param source what to call it in a refusal
+ */
+function parseStateDeclaration(text: string, source: string): Pick<HostConfig, "stateDir"> {
+  const host = requiredObject(parseDeclarationJson(text, source), "(file)", source);
+  if (!Object.hasOwn(host, "stateDir")) return {};
+  const stateDirectory = requiredString({ from: host, name: "stateDir", at: "", source });
+  if (!isAbsolute(stateDirectory)) throw new HostConfigRefusal("stateDir", `it must be an absolute path, not ${JSON.stringify(stateDirectory)}`, { source });
+  return { stateDir: stateDirectory };
 }
 
 /** The host declaration this tool read, once: held in an object so the cache is a `const`. */
