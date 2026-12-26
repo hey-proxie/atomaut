@@ -141,7 +141,7 @@ function outcomeOf({ conclusion, status }: CheckOutcomeFields): string {
   return presentWord(conclusion) ?? presentWord(status) ?? "unknown";
 }
 
-const presentWord = (value: string | null | undefined) =>
+const presentWord = (value: unknown) =>
   (typeof value === "string" && value.trim() !== "" ? value.trim().toLowerCase() : null);
 
 /**

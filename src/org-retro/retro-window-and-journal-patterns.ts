@@ -137,7 +137,7 @@ export const readClosedSharedRows = (): any[] | null => {
 export function readableClosedSharedRows(raw: Record<string, unknown>[]): any[] | null {
   if (raw.length >= CLOSED_SHARED_ROWS_LIMIT) return null;
   const isWhole = raw.every((row) => {
-    const comments = row.comments as CommentsConnection | null | undefined;
+    const comments = row.comments as CommentsConnection | undefined;
     return typeof comments?.totalCount === "number" && (comments.nodes?.length ?? 0) >= comments.totalCount;
   });
   return isWhole ? raw.map(asListJson) : null;
