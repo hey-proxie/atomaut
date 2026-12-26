@@ -98,7 +98,7 @@ test("a CANCELLED required check wakes nobody while another run on the head is s
   const pr = cancelledGateWhile({ status: "IN_PROGRESS", conclusion: null });
   assert.deepEqual(decide({ prs: [pr], readyRows: [], required: ["gate"] }), [],
     "#1914 and #1924 both went CLEAN minutes after this exact wake was sent");
-  assert.deepEqual(decide({ prs: [pr], readyRows: [] }), [],
+  assert.deepEqual(decide({ prs: [pr], readyRows: [], required: null }), [],
     "and the unreadable-required path agrees");
 });
 
@@ -126,7 +126,7 @@ const heldPr = (labels: string[], checks: [string, string][] = HELD_RED) => ({ n
   statusCheckRollup: rollupOf(checks) });
 
 const failingOrders = (pr: unknown, required: string[] | null) =>
-  (decide({ prs: [pr], readyRows: [], required: required ?? undefined }) as DecidedOrder[])
+  (decide({ prs: [pr], readyRows: [], required }) as DecidedOrder[])
     .filter((o) => o.cause === "pr-checks-failing");
 
 test("a PR red ONLY from its addressee's own hold generates no failing-checks order -- #2400", () => {
@@ -204,7 +204,7 @@ const TIP_BEFORE = { sha: "a1a1a1a1bcafe0000", date: "2026-09-23T09:00:00Z" };
 const strip = (o: RedChecksOrder) => ({ ...o, prompt: "" });
 
 const redOrder = ({ baseTip, pr = REAL_RED_DRAFT }: RedOrderOptions = {}) =>
-  (decide({ prs: [pr], readyRows: [], baseTip: baseTip ?? undefined }) as RedChecksOrder[]).find((o) => o.cause === "pr-checks-failing") as RedChecksOrder;
+  (decide({ prs: [pr], readyRows: [], baseTip }) as RedChecksOrder[]).find((o) => o.cause === "pr-checks-failing") as RedChecksOrder;
 
 test("the pr-checks-failing prompt states when the failing run started", () => {
   const order = redOrder({ baseTip: TIP_AFTER });
@@ -232,6 +232,7 @@ test("an unread tip or a missing start time is UNKNOWN, never `has not moved`", 
   assert.doesNotMatch(prompt, /has NOT moved|has MOVED/);
 });
 
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the gate passes null for a tip it did not read and other callers of `decide` leave it out, and the test passes both
 function assertUnreadTipIsUnknown(baseTip: BaseTip | null | undefined) {
   const { prompt } = redOrder({ baseTip });
   assert.match(prompt, /NOT READ this tick[^]*UNKNOWN/, "an unread tip is not evidence that main stood still");
@@ -300,6 +301,7 @@ test("the prompt names BOTH regimes and chooses neither", () => {
   for (const baseTip of [TIP_AFTER, TIP_BEFORE, null]) assertPromptNamesBothRegimes(baseTip);
 });
 
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the gate passes null for a tip it did not read and other callers of `decide` leave it out, and the test passes both
 function assertPromptNamesBothRegimes(baseTip: BaseTip | null | undefined) {
   const { prompt } = redOrder({ baseTip });
   assert.match(prompt, /stale merge ref[^]*PUSH or `update-branch`/, "regime 1: a push clears it");

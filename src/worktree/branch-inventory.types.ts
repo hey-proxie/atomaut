@@ -21,9 +21,11 @@ export type BranchFactsInput = {
   timeline?: TimelineEvent[];
 };
 
-/** The branch as read, for working out its owner: the row its name gives, or `null` when none was read. */
+/** The branch as read, for working out its owner: the row its name gives, or `null` or `undefined` when none was read. */
 export type OwnerInput = {
-  branch: string; row: RowOfBranch | null;
+  branch: string;
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the report passes null for a row it did not find (branch-inventory-report.ts), and the reader's test passes undefined to cover its tolerance of it
+  row: RowOfBranch | null | undefined;
   timeline?: TimelineEvent[];
 };
 

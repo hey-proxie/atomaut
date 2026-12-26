@@ -25,7 +25,7 @@ export type NewestVerdictInputs = { comments: VerdictComment[]; head: string; pr
 /** The inputs of turning a found verdict into the head's verdict. */
 export type VerdictFromInputs = { comment: { id?: number | string; }; parsed: CommentVerdict; prAuthor: string | null; examined: number; };
 
-/** A refusal and the check runs that failed at its commit and at the head, where an unread list is `null` or `undefined`. */
+/** A refusal and the check runs that failed at its commit and at the head, where an unread list is `null`. */
 export type RefusalReading = { refused: boolean; failingThen: readonly string[] | null; failingNow: readonly string[] | null; };
 
 /** A comment or review body as `verdictBearers` lists it: its text, its id, its author's login, and whether it is a review. */

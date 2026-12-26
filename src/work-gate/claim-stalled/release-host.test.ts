@@ -224,7 +224,7 @@ test("#2470 (7b) the respawn's claim ADOPTS the kept tree: it names the holder, 
   assert.equal((got as ClaimedWorktree).worktree, WT, "the pane opens in the kept tree, not in a fresh `wt-2407`");
   assert.deepEqual(scene.forgotten, [2407], "and the record is dropped once it has been used");
   assert.equal(scene.execs.some((execution) => execution.args.join(" ").includes("worktree add") && execution.args[3]?.endsWith("wt-2407")), false, "it created NOTHING");
-  const fresh = spawnHost({ kept: null });
+  const fresh = spawnHost({});
   fresh.claimer.claim(SPAWN_ORDER, "worker-2407", {});
   assert.deepEqual(fresh.claimArgs(), ["claim", "2407", "--session=worker-2407", "--branch=agent/one-instance-one-row-2407", "--worktree=../wt-2407"]);
   assert.deepEqual(fresh.forgotten, []);
@@ -244,7 +244,7 @@ test("#2470 (7b) a kept record whose tree is GONE falls back to a fresh claim, a
   assert.ok("refusal" in vanishes.claimer.claim(SPAWN_ORDER, "worker-2407", {}));
   const undo = vanishes.execs.find((execution) => execution.args[1] === "decline");
   assert.ok(undo !== undefined && undo.args.includes("--keep-worktree"), "the undo of an ADOPTED claim keeps the tree");
-  const own = spawnHost({ kept: null, vanish: true });
+  const own = spawnHost({ vanish: true });
   own.claimer.claim(SPAWN_ORDER, "worker-2407", {});
   assert.deepEqual(own.execs.find((execution) => execution.args[1] === "decline")?.args.slice(1), ["decline", "2407", "--session=worker-2407"]);
 });

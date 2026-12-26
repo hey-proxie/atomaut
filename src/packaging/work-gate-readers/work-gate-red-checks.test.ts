@@ -56,7 +56,7 @@ test("an UNREADABLE required set counts every check, exactly as before it existe
   const pr = { number: 1750, isDraft: false, isCrossRepository: false, headRefOid: "7a9d8340aaaaaaaa", author: { login: "x" },
     labels: [{ name: "session:worker-capture" }], comments: [],
     statusCheckRollup: rollupOf([["gate", "SUCCESS"], ["sweep", "FAILURE"]]) };
-  const orders = decide({ prs: [pr], readyRows: [] });
+  const orders = decide({ prs: [pr], readyRows: [], required: null });
   assert.equal(orders.length, 1, "fail OPEN: an unreadable required set must never silence a red PR");
   assert.deepEqual(blockingChecks([{ name: "sweep" }], null), [{ name: "sweep" }],
     "null considers everything");
@@ -97,7 +97,7 @@ const heldPr = (labels: string[], checks: [string, string][] = HELD_RED) => ({ n
   headRefOid: "b7fd42fe00000000", author: { login: "x" }, labels: labels.map((name) => ({ name })), comments: [],
   statusCheckRollup: rollupOf(checks) });
 const failingOrders = (pr: unknown, required: string[] | null) =>
-  (decide({ prs: [pr], readyRows: [], required: required ?? undefined }) as FailingChecksOrder[])
+  (decide({ prs: [pr], readyRows: [], required }) as FailingChecksOrder[])
     .filter((o) => o.cause === "pr-checks-failing");
 /** A held pull request of worker-5, with `labels` beside its session label, showing `checks`. */
 const labelled = (labels: string[], checks: [string, string][] = HELD_RED) => heldPr(["session:worker-5", ...labels], checks);

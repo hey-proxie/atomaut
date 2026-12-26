@@ -179,12 +179,12 @@ function redDeclaredStateDirectory() {
   return directory;
 }
 
-const NO_COMMIT: World = { commit: null };
+const NO_COMMIT: World = {};
 
 function assertRedRollupNudgesThenReleases(directory: string) {
   const comments = [claim(600)];
   const idleSince = ago(11);
-  const green = tickWith({ commit: null }, comments, { agents: IDLE_HOLDER, memory: { 2407: { session: "worker-7", idleSince } }, prs: [prWith(GREEN_ROLLUP)], stateDir: directory });
+  const green = tickWith({}, comments, { agents: IDLE_HOLDER, memory: { 2407: { session: "worker-7", idleSince } }, prs: [prWith(GREEN_ROLLUP)], stateDir: directory });
   assert.deepEqual(green.orders, [], "NEGATIVE CONTROL: the declared holder with green checks is excused");
 
   const memory = new StallMemory({ 2407: { session: "worker-7", idleSince } });
@@ -249,7 +249,7 @@ test("#743 the tick: a holder with NO pull request is released exactly as before
   const nudgedAt = (memory["2407"] as NudgedEntry).nudgedAt;
   const delivered = nudgeDelivered(nudgedAt, NOW + 5 * MIN);
   const later = NOW + 5 * MIN + STALL_INTERVAL_MS;
-  const second = tickWith({ commit: null }, comments, { memory: { ...memory }, now: later, ledger: delivered });
+  const second = tickWith({}, comments, { memory: { ...memory }, now: later, ledger: delivered });
   assert.equal(second.orders[0].release!.why, "stalled");
   assert.equal((memory["2407"] as NudgeCount).nudges, undefined, "no count is kept for a holder the counted path does not apply to");
 });

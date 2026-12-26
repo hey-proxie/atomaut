@@ -1,7 +1,9 @@
 import type { BlockerClearedDrop } from "../../rows-blocker-cleared.types.ts";
 
 /** The reads `blockerClearedReading` takes beyond the open rows: the open pull requests, when each blocker closed, and the claim-stall tick's facts. */
-export type BlockerClearedSeams = { openPrs?: any[]; closings?: Map<number, number>;
+export type BlockerClearedSeams = { openPrs?: any[];
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- `decide` passes the gate's null for a refused closing-time read, and its other callers leave it out
+  closings?: Map<number, number> | null;
   // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the claim-stall tick gives null when it evaluated no claim (tick.ts claimStallsWithFacts) and the other scopes' decide call leaves it out, and the two print different lines
   claimFacts?: import("../../claim-stall-tick/claim-row-readings.types.ts").ClaimFactsOfTick | null; };
 

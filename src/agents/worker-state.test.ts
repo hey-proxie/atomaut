@@ -141,7 +141,7 @@ function assertDeclarationStoreRoundTrips(directory: string): void {
 }
 
 test("a declaration is FRESH while newer than the turn began: the last delivery to the session, else the claim (twin: the older one is stale)", () => {
-  const open = context({ ownPrs: [{ number: 9001, checksPending: true }] });
+  const open = context({ ownPrs: [{ number: 9001, checksPending: true, reviewDecision: null }] });
   assert.equal(declarationReading(declaration({}), open).kind, "excused");
   const delivered = context({ ...open, turnStartedAt: T0 - 2 * MIN });
   const stale = declarationReading(declaration({ at: T0 - 5 * MIN }), delivered);

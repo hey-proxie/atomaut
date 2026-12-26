@@ -47,8 +47,8 @@ const PRESENT_LISTING = [...CEO_ORCH, { label: "worker-7", status: "working" }];
 const PARTIAL_LISTING = [{ label: "ceo", status: "idle" }];
 
 test("#2747 a session PRESENT in the listing is read exactly as if herdr were never asked: the same nudge, at the same clock", () => {
-  const asked = tickWith({ commit: null }, [claim(N_MIN + 10)], { agents: PRESENT_LISTING });
-  const unasked = tickWith({ commit: null }, [claim(N_MIN + 10)], { agents: null });
+  const asked = tickWith({}, [claim(N_MIN + 10)], { agents: PRESENT_LISTING });
+  const unasked = tickWith({}, [claim(N_MIN + 10)], { agents: null });
   assert.equal(asked.orders.length, 1);
   assert.deepEqual(asked.orders[0].prompt, unasked.orders[0].prompt, "presence changes nothing about the ordinary reading");
   assert.deepEqual(asked.memory, unasked.memory, "the memory this tick writes (the nudge, not a goneSince) is identical either way");
@@ -89,7 +89,7 @@ test("#2747 a PARTIAL listing neither STARTS the confirm clock nor RESETS it, an
 
 test("#2747 the session REAPPEARING clears the memory: a complete listing that shows it again is definitive, whatever the stale goneSince said", () => {
   const memory = { 2407: { session: "worker-7", goneSince: ago(5) } };
-  const back = tickWith({ commit: null }, [claim(20)], { agents: PRESENT_LISTING, memory });
+  const back = tickWith({}, [claim(20)], { agents: PRESENT_LISTING, memory });
   assert.deepEqual(back.orders, [], "an ordinary moving row again");
   assert.equal(back.memory[2407], undefined, "the goneSince memory is dropped: a stall (or a fresh disappearance) is a first reading again");
 });
@@ -109,7 +109,7 @@ test("#2863 a holder listed with status `unknown` reads as absent: vacating on t
 
 function assertLiveHolderIsNudged(status: string) {
   const memory = { 2407: { session: "worker-7", goneSince: NOW - GONE_CONFIRM_MS } };
-  const live = tickWith({ commit: null }, [claim(N_MIN + 10)], { agents: [...CEO_ORCH, { label: "worker-7", status }], memory });
+  const live = tickWith({}, [claim(N_MIN + 10)], { agents: [...CEO_ORCH, { label: "worker-7", status }], memory });
   assert.equal(live.orders.length, 1, status);
   assert.equal(live.orders[0].release, undefined, `${status}: a live session is nudged, not released`);
   assert.equal((live.memory[2407] as GoneMemory | undefined)?.goneSince, undefined, `${status}: reappearing with an agent drops the clock`);
@@ -203,7 +203,7 @@ test("#2470 claimReading is pure in its inputs: an UNDELIVERED `nudged` row keep
 });
 
 test("#2470 decide() carries the orders, keeps them through a drain, and an OMITTED `claimStalls` changes nothing", () => {
-  const { orders } = tickWith({ commit: null }, [claim(N_MIN + 200)]);
+  const { orders } = tickWith({}, [claim(N_MIN + 200)]);
   const base = decide({ prs: [], readyRows: [] });
   const withStall = decide({ prs: [], readyRows: [], claimStalls: orders as unknown as Stalls });
   assert.equal(withStall.length, base.length + 1);
@@ -233,7 +233,7 @@ test("#2470 fileMove reads the newest changed file's mtime, skips a deleted one,
 });
 
 test("#2470 claimFactsFrom reports a row it cannot evaluate rather than throwing, and resolves the recorded worktree against the repo", () => {
-  const fakeHost = host({ commit: null });
+  const fakeHost = host({});
   const input = { row: 2407, session: "worker-7", waiting: null, blockedBy: [], comments: [claim(50)], openPrs: [], mergedPrs: null, repo: REPO };
   const facts = claimFactsFrom(input, fakeHost.io) as WorktreeOf;
   assert.equal(facts.worktree, WT, "`../wt-2407` resolved against the checkout the gate runs from");

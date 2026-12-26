@@ -101,13 +101,13 @@ test("#3407 (1) `claimRow` with no branch and no worktree POSTS the nothing-clai
 });
 
 test("#3407 (2) a row whose only record is a RELEASE followed by a nothing-claim is EVALUATED, not skipped -- and the release alone still is", () => {
-  const evaluated = tickWith({ commit: null }, [claim(N_MIN * 5), released(N_MIN * 4), claimNothing(N_MIN + 30)]);
+  const evaluated = tickWith({}, [claim(N_MIN * 5), released(N_MIN * 4), claimNothing(N_MIN + 30)]);
   assert.equal(evaluated.log.join("").includes("not evaluated"), false, "nothing is skipped: the nothing-claim is the newest record and is a claim");
   assert.equal(evaluated.orders.length, 1, "and the clock reads it: past the interval, with no move, it is nudged");
-  const skipped = tickWith({ commit: null }, [claim(N_MIN * 5), released(N_MIN * 4)]);
+  const skipped = tickWith({}, [claim(N_MIN * 5), released(N_MIN * 4)]);
   assert.match(skipped.log.join(""), /no claim record names when or where.*not evaluated/, "CONTROL: the release alone is the skip it was");
-  assert.deepEqual(tickWith({ commit: null }, [claimNothing(N_MIN - 1)]).orders, [], "CONTROL: inside the interval the same claim is moving, and nothing is sent");
-  assert.deepEqual(tickWith({ commit: null }, [claimNothing(N_MIN + 30), said({ minutesAgo: N_MIN - 1 })]).orders, [], "CONTROL: a comment by the claimant is a move for it too");
+  assert.deepEqual(tickWith({}, [claimNothing(N_MIN - 1)]).orders, [], "CONTROL: inside the interval the same claim is moving, and nothing is sent");
+  assert.deepEqual(tickWith({}, [claimNothing(N_MIN + 30), said({ minutesAgo: N_MIN - 1 })]).orders, [], "CONTROL: a comment by the claimant is a move for it too");
 });
 
 test("#3407 (3) an evaluated nothing-claim past the interval gets the NUDGE and is NEVER released, however long it stays quiet", () => {
@@ -118,7 +118,7 @@ test("#3407 (3) an evaluated nothing-claim past the interval gets the NUDGE and 
   const nudgedAt = (memory["2407"] as NudgedMemory).nudgedAt;
   const delivered = nudgeDelivered(nudgedAt, NOW + 5 * MIN);
   function assertNudgeStaysUnreleased(minutes: number, ledger: string) {
-    const later = tickWith({ commit: null }, comments, { memory: { ...memory }, now: NOW + minutes * MIN, ledger });
+    const later = tickWith({}, comments, { memory: { ...memory }, now: NOW + minutes * MIN, ledger });
     assert.deepEqual(later.orders.filter((o) => o.release), [], `no release at +${minutes} minutes (ledger ${ledger === "" ? "empty" : "delivered"})`);
     assert.deepEqual(Object.keys(later.memory), ["2407"], "and the nudge stays remembered, so it is not sent a second time as a fresh first reading");
   }
@@ -126,20 +126,20 @@ test("#3407 (3) an evaluated nothing-claim past the interval gets the NUDGE and 
   for (const [minutes, ledger] of [[5 + N_MIN, delivered], [N_MIN * 10, delivered], [N_MIN * 10, ""]] as [number, string][]) {
     assertNudgeStaysUnreleased(minutes, ledger);
   }
-  const branchMemory = tickWith({ commit: null }, [claim(N_MIN * 3)]).memory;
+  const branchMemory = tickWith({}, [claim(N_MIN * 3)]).memory;
   const branchNudgedAt = (branchMemory["2407"] as NudgedMemory).nudgedAt;
-  const branchRelease = tickWith({ commit: null }, [claim(N_MIN * 3)], { memory: { ...branchMemory }, now: NOW + (5 + N_MIN) * MIN,
+  const branchRelease = tickWith({}, [claim(N_MIN * 3)], { memory: { ...branchMemory }, now: NOW + (5 + N_MIN) * MIN,
     ledger: nudgeDelivered(branchNudgedAt, NOW + 5 * MIN) });
   assert.equal(branchRelease.orders[0]?.release?.why, "stalled", "CONTROL: a claim naming a branch releases on exactly this clock");
 });
 
 test("#3407 (3) the OTHER releases do not reach a nothing-claim either: a blockedBy edge, and a holder gone from herdr's listing", () => {
-  const blocked = tickWith({ commit: null }, [claimNothing(10)], { blockedBy: [99] });
+  const blocked = tickWith({}, [claimNothing(10)], { blockedBy: [99] });
   assert.deepEqual(blocked.orders, [], "(8) holds nothing built is NOT said of a claim whose work is not a commit");
-  assert.equal(tickWith({ commit: null }, [claim(10)], { blockedBy: [99] }).orders[0]?.release?.why, "blocked", "CONTROL: a branch claim is released on the same edge");
+  assert.equal(tickWith({}, [claim(10)], { blockedBy: [99] }).orders[0]?.release?.why, "blocked", "CONTROL: a branch claim is released on the same edge");
   const memory: Record<string, unknown> = { "2407": { session: "worker-7", goneSince: NOW - GONE_CONFIRM_MS - MIN } };
-  const gone = tickWith({ commit: null }, [claimNothing(10)], { memory: { ...memory }, agents: GONE_LISTING });
+  const gone = tickWith({}, [claimNothing(10)], { memory: { ...memory }, agents: GONE_LISTING });
   assert.deepEqual(gone.orders.filter((o) => o.release), [], "a gone holder's nothing-claim is not released by the gone clock");
-  assert.equal(tickWith({ commit: null }, [claim(10)], { memory: { ...memory }, agents: GONE_LISTING }).orders[0]?.release?.why, "gone",
+  assert.equal(tickWith({}, [claim(10)], { memory: { ...memory }, agents: GONE_LISTING }).orders[0]?.release?.why, "gone",
     "CONTROL: the same listing releases a branch claim");
 });

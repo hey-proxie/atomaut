@@ -83,7 +83,7 @@ test("a record with no `Claimed-scope:` line -- every one written before this ro
     "The branch and worktree live here rather than in a `branch:`/`worktree:` label because GitHub caps a label name at 50 characters and an ordinary absolute path does not fit (#987)."].join("\n");
   assert.deepEqual(claimRecordFrom([legacy]), { branch: "agent/scope-added-to-a-4739", worktree: "../wt-4739", recorded: true, scope: null });
   assert.deepEqual(claimRecordFrom([]), { branch: null, worktree: null, recorded: false, scope: null });
-  assert.equal(claimRecordComment({ session: "worker-1", branch: "agent/x-1", worktree: "../wt-1" }), claimRecordComment({ session: "worker-1", branch: "agent/x-1", worktree: "../wt-1" }),
+  assert.doesNotMatch(claimRecordComment({ session: "worker-1", branch: "agent/x-1", worktree: "../wt-1" }), /Claimed-scope:/,
     "a caller that passes no scope writes the comment it always wrote");
 });
 
