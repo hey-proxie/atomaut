@@ -1,8 +1,5 @@
-/** What a release is pushed from: the repository, the tag and the manifest it carries. */
-export type PushReleaseInput = { root: string; repo: string; tag: string; manifest: Record<string, unknown> };
-
-/** What a release is committed from: the working folder, the tag, the manifest and the binary. */
-export type CommitReleaseInput = { work: string; tag: string; manifest: Record<string, unknown>; bin: string };
+/** One commit of the fixture's release repository: the release it is, the ref that names it and its mark in the stream. */
+export type ReleaseCommit = { tag: string; ref: string; mark: number };
 
 /** What the installer runs on a terminal with: the home, the path, the repository and any extra variables. */
 export type TerminalInstallInput = { home: string; path: string; repo: string; extra?: Record<string, string> };
