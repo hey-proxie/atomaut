@@ -1,6 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { AUTOMATIC_RANK, withoutAutomaticAnswers } from "./entry.ts";
+import { readFileSync } from "node:fs";
+import { changeApartFromRecords, isSameApartFromRecords } from "../decisions/board-records.ts";
+import { decliningSentence } from "../board-filing/descent/declined.ts";
+import { decisionsChangeSince } from "../pool-reviewers/reviewer-start-attempts.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { Look } from "../reviewer-port/reviewer-memory-file.types.ts";
 import { closeDecisionOf } from "../pull-routes/pull-close-decision.ts";
 import { TICKET_DECISIONS } from "../brief-text/brief-decisions.ts";
 import { AUTOMATIC_RANK as REVIEWER_RANK, DECISION_RULE, PLAN_DECISION_RULE } from "../../../plugins/atomic-reviewer/prompt.ts";
@@ -26,4 +32,29 @@ test("HEY-52: the worker, the planner and the reviewer are told an automatic ent
   assert.match(AUTOMATIC_RANK, /binds like a decision of the plan, and any entry of a person outranks it, whichever is newer/);
   assert.equal(REVIEWER_RANK, AUTOMATIC_RANK);
   for (const rule of [TICKET_DECISIONS, DECISION_RULE, PLAN_DECISION_RULE]) assert.ok(rule.includes(AUTOMATIC_RANK));
+});
+
+test("HEY-52: an automatic answer is no change of the Decisions: it answers no review, makes no plan stale and starts no round", () => {
+  const before = `Fix it.\n\n${PERSON}\n`;
+  const after = `Fix it.\n\n${PERSON}\n\n${AUTOMATIC}\n`;
+  assert.equal(changeApartFromRecords(before, after, []), null);
+  assert.equal(isSameApartFromRecords(before, after, []), true);
+  assert.notEqual(changeApartFromRecords(before, `${after}\n## Decisions (Bea, 2026-10-26)\n\n* **Decision:** Keep that too.\n`, []), null, "a person's after it still is");
+});
+
+test("HEY-52: the look a re-review compares with sees no answer in an automatic entry", () => {
+  const look = { decisions: PERSON } as Look;
+  const held = { ticket: { description: `${PERSON}\n\n${AUTOMATIC}` } } as Entry;
+  assert.deepEqual(decisionsChangeSince(look, held), []);
+});
+
+test("HEY-52: an automatic answer declines no finding", () => {
+  const finding = { title: "A flaky test", description: "The flaky tests fail." };
+  const declining = "No further ticket is needed for flaky tests.";
+  assert.equal(decliningSentence(`## Decisions (automatic answer, 2026-10-25)\n\n* **Answer:** ${declining}`, finding), null);
+  assert.notEqual(decliningSentence(`## Decisions (Ann, 2026-10-25)\n\n* **Decision:** ${declining}`, finding), null);
+});
+
+test("HEY-52: the deciding agent's briefs know how an automatic entry ranks", () => {
+  for (const file of ["standoff-brief.ts", "cap-brief.ts", "cycle-brief.ts"]) assert.match(readFileSync(new URL(`../round-limits/${file}`, import.meta.url), "utf8"), /\$\{AUTOMATIC_RANK\}/, file);
 });

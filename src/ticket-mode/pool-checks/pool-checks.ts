@@ -3,7 +3,7 @@ import type { RedChecks } from "./pool-checks-red.types.ts";
 import type { FailingCheck, PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { readBodyRed } from "../body-checks/read.ts";
 import { levelLine } from "../../lib/text/level-line.ts";
-import { decisionsOf } from "../decisions/ticket-decisions.ts";
+import { decisionsWithoutAutomatic } from "../auto-answers/entry.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { CheckHead } from "../board-view/view-types-and-filters.ts";
 import { NO_FOREIGN_REDS } from "./pool-foreign-checks.ts";
@@ -228,7 +228,7 @@ function finish({ entry, url, outside, step, previous }: FinishInput): PullAnswe
  */
 function isUncounted(entry: Entry, name: string, record: CheckHead | undefined): boolean {
   if (record?.redAgain?.includes(name) === true) return true;
-  const decisions = decisionsOf(entry.ticket.description);
+  const decisions = decisionsWithoutAutomatic(entry.ticket.description);
   return decisions !== null && decisions.split("\n").some((line) => isCallingUnrelated(line, name));
 }
 

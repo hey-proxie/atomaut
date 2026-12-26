@@ -2,8 +2,8 @@
 /**
  * `close_pr` closes nothing a person has not decided to close, so only persons and the board's answer routes write Decisions: the ticket hook keeps runs out of them.
  */
-import { decisionsOf, linesOf } from "../decisions/ticket-decisions.ts";
-import { withoutAutomaticAnswers } from "../auto-answers/entry.ts";
+import { linesOf } from "../decisions/ticket-decisions.ts";
+import { decisionsWithoutAutomatic } from "../auto-answers/entry.ts";
 import type { ClosingPull } from "./pull-close-decision.types.ts";
 
 const CLOSE_WORD = /\bclos(?:e|es|ed|ing)\b/i;
@@ -17,7 +17,7 @@ const escaped = (text: string): string => RegExp.escape(text);
  * @param pull the pull request the decision must name
  */
 export function closeDecisionOf(description: string | null, pull: ClosingPull): string | null {
-  const decisions = decisionsOf(withoutAutomaticAnswers(description ?? ""));
+  const decisions = decisionsWithoutAutomatic(description ?? undefined);
   if (decisions === null) return null;
   const names = namesOf(pull);
   return linesOf(decisions).find(({ text, fenced }) => !fenced && names.test(text) && CLOSE_WORD.test(text))?.text.trim() ?? null;

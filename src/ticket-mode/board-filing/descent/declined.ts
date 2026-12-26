@@ -4,6 +4,7 @@
  * `ticket` or `finding` is wanted or needed, or opens with `No further ticket` followed by nothing or by the kind. A `Behaviour` section describes the product and declines nothing. The kind is what follows `for`, `about`, `on` or `of`. A kind that holds a name (in backticks, a path, or a word with an inner capital or underscore) is told by the name; one that holds none by half of its words; and a sentence that
  * names no kind, or only "this kind", declines every finding of the ticket. A declined finding is listed as dropped, and a release files it. PURE.
  */
+import { withoutAutomaticAnswers } from "../../auto-answers/entry.ts";
 import { linesOf, sectionEnd } from "../../decisions/ticket-decisions.ts";
 import { tokensOf } from "../held.ts";
 import type { ReasonedDrop } from "./declined.types.ts";
@@ -65,7 +66,7 @@ export const declinedIn = <Drop extends ReasonedDrop>(dropped: Readonly<Record<s
  * @param finding the finding's words
  */
 export const decliningSentence = (description: string, finding: Text): string | null =>
-  sentencesOf(decisionsIn(description)).find((sentence) => isDeclining(sentence) && isOfKind(sentence, finding)) ?? null;
+  sentencesOf(decisionsIn(withoutAutomaticAnswers(description))).find((sentence) => isDeclining(sentence) && isOfKind(sentence, finding)) ?? null;
 
 /**
  * Whether `finding` is of the kind the declining `sentence` names. PURE.

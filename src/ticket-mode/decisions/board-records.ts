@@ -3,6 +3,7 @@
  * module: the Decisions entries the board wrote for the record alone, an arm or a disarm above all (HEY-406). Each asks nothing of a worker or a reviewer, so whatever asks what changed in a ticket compares both texts without them.
  * The board knows its own entries by the text it kept as it wrote them, never by how an entry opens, so a person's decision that begins "Arm" counts.
  */
+import { withoutAutomaticAnswers } from "../auto-answers/entry.ts";
 import type { QueueStore } from "../pool/pool-context.types.ts";
 import { replace, type Queue, type WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { descriptionHash } from "../ticket-source/ticket-read.ts";
@@ -52,12 +53,16 @@ export const isSameApartFromRecords = (a: string, b: string, records: readonly s
 
 /**
  * `description` without each `**Decision:**` entry whose whole text is on the record, and without a `## Decisions` section that leaves with nothing in it. Every other line is kept as written, so an edit of one is still a change; with a record, the
- * description's trailing space is dropped too, so two texts that differ only in recorded entries come out the same. With none, the description is returned as it is. PURE.
+ * description's trailing space is dropped too, so two texts that differ only in recorded entries come out the same. An automatic answer's section (HEY-52) is taken out with or without a record: the board wrote it, the run was told it directly, and it answers no review, makes no plan stale and starts no round. With neither, the description is returned as it is. PURE.
  * @param description the ticket's description, or its Decisions alone
  * @param records the texts of the entries the board wrote for the record
  */
 export function withoutBoardRecords(description: string, records: readonly string[] = []): string {
-  if (records.length === 0) return description;
+  const asked = withoutAutomaticAnswers(description);
+  return records.length === 0 ? asked : withoutRecordedEntries(asked, records);
+}
+
+function withoutRecordedEntries(description: string, records: readonly string[]): string {
   const lines = linesOf(description);
   const recorded = new Set(records.map((text) => entryWords(bulletOf("Decision", text))));
   const dropped = new Set(lines.flatMap((_, at) => (isRecordedAt(lines, at, recorded) ? span(at, textEnd(lines, at)) : [])));

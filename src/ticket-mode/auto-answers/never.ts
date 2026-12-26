@@ -3,9 +3,9 @@
  * module: what is never answered without a person, whatever the confidence (HEY-52). Code decides it before the model is asked and again on its answer, so no reply can talk its way past. A false hit costs only a wait.
  */
 import { escalationItem } from "../decisions/escalation.ts";
-import { CHAIRMAN_DECISION, decisionsOf } from "../decisions/ticket-decisions.ts";
+import { CHAIRMAN_DECISION } from "../decisions/ticket-decisions.ts";
 import { quotedLine } from "../round-limits/standoff-dispute.ts";
-import { withoutAutomaticAnswers } from "./entry.ts";
+import { decisionsWithoutAutomatic } from "./entry.ts";
 import type { Barring, Question } from "./never.types.ts";
 
 /** Each group of words that parks a question, with what the group is about. "version" alone is in none. */
@@ -54,5 +54,5 @@ export function barredText(text: string, { what, against }: Barring): string | n
  */
 function personsDecisions({ ticket, sources }: Pick<Question, "ticket" | "sources">): readonly string[] {
   const marked = sources.flatMap(({ text }) => text.split("\n").filter((line) => CHAIRMAN_DECISION.test(line)));
-  return [decisionsOf(withoutAutomaticAnswers(ticket)) ?? "", ...marked].map((text) => text.replaceAll(BULLET_LABEL, ""));
+  return [decisionsWithoutAutomatic(ticket) ?? "", ...marked].map((text) => text.replaceAll(BULLET_LABEL, ""));
 }

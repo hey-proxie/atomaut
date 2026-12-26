@@ -1,4 +1,5 @@
 // @ts-check
+import { AUTOMATIC_RANK } from "../auto-answers/entry.ts";
 import type { PullRequest } from "../queue/queue-entries-and-outcomes.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
@@ -108,7 +109,7 @@ function whatToDoText({ folder, ticketDir, pathsDirectory, planDir, takesPlans, 
 2. **Record a Decision and start one more round** (the board has asked you about this run ${asked} time${asked === 1 ? "" : "s"}; past ${MAX_CAP_PLANS} it refuses this answer, and the run is left to you as a failure) when the worker can answer the feedback, and the rounds so far lacked a decision to answer it by: write the Decision in words, and say why (it may be that the failing check is not this change's, or that the reviewer's request is already met). ${amendedPlanText({ takesPlans, pathsDirectory, planDir })} Write \`${ticketDir}/${CAP_DECISION_FILE}\`: \`{ "decision": "round", "reason": "<the Decision, in one or two sentences>" }\`. The board starts one more round of the worker, which carries your reason, and it counts toward no cap.
 3. **Mark the run as waiting on a ticket** when the feedback cannot be answered until another ticket's pull request merges (a red check that ticket fixes, a change it makes that this one builds on). Name that ticket, and why. Write \`${ticketDir}/${CAP_DECISION_FILE}\`: \`{ "decision": "waiting", "ticket": "<KEY>", "reason": "<what it waits on and why>" }\`. The run reads "Waiting on <KEY>" on the board, not Needs you, and the board starts a round again when that ticket's pull request merges.
 4. **Escalate** only when the reason is an item of the escalation list below. Do not write \`${CAP_DECISION_FILE}\`: stop with a \`needs-human\` outcome whose \`escalation\` names the item. A pull request that only keeps getting feedback is not one.
-5. A decision under the ticket's own \`## Decisions\` is a person's: you neither amend it nor override it. If the feedback can be met only by contradicting one, that is the \`contradicts\` item.
+5. A decision under the ticket's own \`## Decisions\` is a person's: you neither amend it nor override it. ${AUTOMATIC_RANK} If the feedback can be met only by contradicting one, that is the \`contradicts\` item.
 
 `;
 }
