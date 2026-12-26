@@ -196,7 +196,7 @@ const BRANCH = `agent/a-haiku-start-${ROW}`;
  * @param options.unreadable whether the row's title and comments cannot be read
  * @param options.createFails whether opening the replacement pane is refused
  * @param options.neverReady whether the replacement pane never becomes interactive-ready
- * @param options.counts the turns and compactions the transcript reads, or `null` when none can be read
+ * @param options.counts the turns and compactions the transcript reads, each `null` when it could not be read
  * @param options.live the sessions that are live
  */
 function rig(options: RigOptions = {}) {
@@ -359,7 +359,7 @@ test("SEAM: a claim record that cannot be read still records the escalation and 
 });
 
 test("SEAM: no transcript to read is a count that was not read, and it escalates nothing", () => {
-  const rigged = rig({ records: [arm(SESSION, ROW, { model: HAIKU })], counts: null });
+  const rigged = rig({ records: [arm(SESSION, ROW, { model: HAIKU })], counts: { turns: null, compactions: null } });
   assert.deepEqual(performEscalations(rigged.live, rigged.deps), { lines: [], busied: [] });
 });
 

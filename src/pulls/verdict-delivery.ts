@@ -173,7 +173,7 @@ function isUndeliveredIn(pulls: ReadonlyMap<number, PullRead | undefined>, writt
   if (pull === undefined || pull === null) return false;
   const isOpenAtHead = pull.open && headMatches(written.head, pull.head);
   if (!isOpenAtHead) return false;
-  const at = verdictAtHead({ comments: verdictBearers({ comments: pull.comments, reviews: pull.reviews }), head: written.head });
+  const at = verdictAtHead({ comments: verdictBearers({ comments: pull.comments, reviews: pull.reviews }), head: written.head, prAuthor: null });
   return at.verdict !== written.verdict;
 }
 

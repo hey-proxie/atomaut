@@ -22,7 +22,7 @@ import { GITHUB_ROLES, homeHostConfig, roleIdentity } from "../host/host-config.
 import type { HostConfig } from "../host/host-config.types.ts";
 import { DEPENDENCY_BOT_LOGIN } from "../pulls/dependency-bot-login.ts";
 import { REVIEWER_GH_CONFIG_DIR } from "../reviewer/reviewer-gh-config-directory.ts";
-import type { ErrorStderrFields, ExitStatusFields, BlockStep, BlockStepInputs, DeclaredIdentities, DeclaredIdentitiesOptions, DoorFailureInputs, DoorRun, DoorRunInputs, OutsidePassInputs, OutsidePullRequest, OutsideVerdict, PostOutsideVerdictInputs, PostOutsideVerdictsInputs, TrustedPullRequest, VerdictBlock, VerdictBlockAtInputs, VerdictBlockOptions, VerdictLines, VerdictPostOutcome, WorkersAppLoginOptions } from "./review-trust.types.ts";
+import type { ErrorStderrFields, ExitStatusFields, BlockStep, BlockStepInputs, DeclaredIdentities, DeclaredIdentitiesOptions, DoorFailureInputs, DoorRun, DoorRunInputs, OutsidePassInputs, OutsidePullRequest, OutsideVerdict, PostOutsideVerdictInputs, PostOutsideVerdictsInputs, VerdictBlock, VerdictBlockAtInputs, VerdictBlockOptions, VerdictLines, VerdictPostOutcome, WorkersAppLoginOptions } from "./review-trust.types.ts";
 export type { DeclaredIdentities, DoorRun } from "./review-trust.types.ts";
 export { REVIEWER_GH_CONFIG_DIR } from "../reviewer/reviewer-gh-config-directory.ts";
 
@@ -142,7 +142,7 @@ function declaredHost(): HostConfig | null {
  * GitHub did not return included. `isCrossRepository` is read, not inferred from the author: a same-repository branch by an undeclared
  * account is a person the org did not name, and is read as a stranger's.
  */
-export function reviewTrustOf(pr: TrustedPullRequest | null | undefined, declared: DeclaredIdentities): ReviewTrust {
+export function reviewTrustOf(pr: Readonly<Record<string, any>> | null, declared: DeclaredIdentities): ReviewTrust {
   if (pr?.isCrossRepository !== false) return OUTSIDE;
   return isDeclaredLogin(String(pr.author?.login ?? ""), declared) ? INSIDE : OUTSIDE;
 }

@@ -227,7 +227,7 @@ export async function triageOrder(order: TriageOrder, dependencies: TriageDepend
   const decision = await decide("wake-triage", { state, questions: QUESTIONS, deps: { ...dependencies, switches: { "wake-triage": true, ...dependencies.switches } } });
   if (decision.via === "none") return wake(decision.reason ?? NO_PROVIDER);
   const probabilities = readingsOf(decision);
-  const { route, reason } = compose(probabilities, order.lastDeliveredMinutesAgo);
+  const { route, reason } = compose(probabilities, order.lastDeliveredMinutesAgo ?? null);
   return { route, via: "jev", confidence: weakest(decision), reason: `jev: ${reason}`, answers: valuesOf(decision), said: saidOf(decision), probabilities };
 }
 
@@ -241,7 +241,7 @@ export async function triageOrder(order: TriageOrder, dependencies: TriageDepend
  * @param readings the probability of yes for each question
  * @param repeatAgeMinutes the minutes since this cause was last delivered to the seat, or null when not known
  */
-export function compose(readings: Readings, repeatAgeMinutes: number | null | undefined): Composed {
+export function compose(readings: Readings, repeatAgeMinutes: number | null): Composed {
   const guards = ["names-red-main", "names-chairman-direction"] as const;
   const guarded = whyNotDigest(readings, guards);
   if (guarded !== null) return { route: "wake", reason: `${guarded}, so it is not held` };
