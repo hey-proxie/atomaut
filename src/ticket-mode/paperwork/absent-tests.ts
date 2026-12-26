@@ -6,14 +6,16 @@ import { commandPathTokens } from "../../acceptance-commands/suite-and-checkout-
 import type { HeadTree } from "./absent-tests.types.ts";
 
 const COMMENT = /(?:^|\s)#.*$/;
-/** A quoted word with no space in it, such as the name filter `'one|two'`: an operator inside it ends no command. */
-const QUOTED_WORD = /'[^'\s]*'|"[^"\s]*"/g;
+/** A quoted string, after the `-c` that makes a shell read it as a script when there is one. */
+const QUOTED = /(?<script>(?<!\S)-[a-z]*c\s+)?(?:'[^']*'|"[^"]*")/g;
 /** Where one command ends and the next begins. The `&` of a redirect such as `2>&1` is not one. */
 const COMMAND_END = /&&|\|\||(?<![<>])&(?!>)|[;|]/;
 const CLOSING_PARENTHESES = /\)+(?=['"`]*(?:\s|$))/g;
 const CHANGES_FOLDER = /(?<![^\s'"`(])(?:cd|pushd)(?!\S)/;
 /** A flag that makes another folder the base of the paths beside it. */
-const BASE_FOLDER_FLAG = /(?<!\S)(?:-C|--dir|--prefix|--cwd|--root|--filter)(?=[\s=])/;
+const BASE_FOLDER_FLAG = /(?<!\S)(?:-C|-F|-w|--dir|--prefix|--cwd|--chdir|--root|--filter|--workspace)(?=[\s=])|\byarn\s+workspace\s/;
+/** A config file that lies directly in a folder, as `ui/rstest.config.ts` does, whose paths are then that folder's. The group is the folder. */
+const FOLDER_CONFIG = /(?<!\S)--config[\s=]+(?:\.\/)?(?<folder>[^\s/]+)\/[^\s/]+(?!\S)/;
 const TEST_FILE = /\.test\.tsx?$/;
 
 /**
@@ -36,12 +38,12 @@ function partsBeforeFolderChange(commands: readonly string[]): string[] {
 
 /** The commands of one `line`, its comment cut off and the parentheses that close a word dropped. PURE. */
 function commandsOfLine(line: string): string[] {
-  const code = line.replace(COMMENT, "").replaceAll(QUOTED_WORD, (word) => word.replaceAll(/[&;|]/g, "_"));
+  const code = line.replace(COMMENT, "").replaceAll(QUOTED, (quoted, script: string | undefined) => (script === undefined ? quoted.replaceAll(/[&;|]/g, "_") : quoted));
   return code.split(COMMAND_END).map((part) => part.replaceAll(CLOSING_PARENTHESES, ""));
 }
 
-/** Whether the paths of `part` are relative to another folder: a flag says so, or it runs a package script named after one of `rootDirectories`. PURE. */
+/** Whether the paths of `part` are relative to another folder: a flag or the config it names says so, or it runs a package script named `<folder>:<name>`, each folder one of `rootDirectories`. PURE. */
 function isBasedElsewhere(part: string, rootDirectories: readonly string[]): boolean {
-  if (BASE_FOLDER_FLAG.test(part)) return true;
+  if (BASE_FOLDER_FLAG.test(part) || rootDirectories.includes(FOLDER_CONFIG.exec(part)?.groups?.folder ?? "")) return true;
   return part.split(/[\s'"`(]+/).some((word) => rootDirectories.some((folder) => word.startsWith(`${folder}:`)));
 }

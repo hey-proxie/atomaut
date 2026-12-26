@@ -122,14 +122,16 @@ test("HEY-433: no path after a `cd` is judged, in that command or a later one, a
 });
 
 test("HEY-433: a path that another folder is the base of is left alone, and one in the next command is not", () => {
-  for (const command of ["pnpm --dir ui exec rstest run src/a.test.tsx", "pnpm ui:test src/a.test.tsx", "npm --prefix=ui test src/a.test.tsx", "pnpm --dir ui exec rstest run -t 'one|two' src/a.test.tsx", "pnpm --dir ui exec rstest run 2>&1 src/a.test.tsx"]) {
+  for (const command of ["pnpm --dir ui exec rstest run src/a.test.tsx", "pnpm ui:test src/a.test.tsx", "npm --prefix=ui test src/a.test.tsx", "pnpm --dir ui exec rstest run -t 'one|two' src/a.test.tsx", "pnpm --dir ui exec rstest run 2>&1 src/a.test.tsx",
+    "pnpm -F ui test src/a.test.tsx", "npm test -w ui -- src/a.test.tsx", "npm test --workspace=ui -- src/a.test.tsx", "yarn workspace ui test src/a.test.tsx", "env --chdir=ui npx rstest run src/a.test.tsx",
+    "npx rstest run --config ui/rstest.config.ts src/a.test.tsx", "pnpm --dir ui exec rstest run -t 'one | two' src/a.test.tsx", 'pnpm --dir ui exec rstest run -t "a; b" src/a.test.tsx']) {
     assert.deepEqual(absentOf([], command), [], command);
     assert.deepEqual(absentOf([], `${command} && node --test src/b.test.ts`), ["acceptance: src/b.test.ts"], command);
   }
 });
 
 test("HEY-433: a path joined to an operator or a closing parenthesis is read", () => {
-  for (const command of ["node --test src/a.test.ts; echo", "node --test src/a.test.ts|tee log", "(node --test src/a.test.ts)", "bash -c 'node --test src/a.test.ts;\necho'"]) {
+  for (const command of ["node --test src/a.test.ts; echo", "node --test src/a.test.ts|tee log", "(node --test src/a.test.ts)", "bash -c 'node --test src/a.test.ts;\necho'", "bash -c 'echo a; node --test src/a.test.ts; echo'", "npx rstest run --config scripts/rstest/rstest.config.ts src/a.test.ts"]) {
     assert.deepEqual(absentOf([], command), ["acceptance: src/a.test.ts"], command);
   }
 });
