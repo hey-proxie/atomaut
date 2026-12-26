@@ -165,6 +165,8 @@ const ANSIBLE_INVOKED = 'ansible-ansible.legacy.command Invoked with cmd=set -eu
 /** Ansible's recap of one host (HEY-426), with how many of its tasks found it `unreachable` and how many `failed`. */
 const recap = (unreachable: number, failed: number): string => `localhost                  : ok=21   changed=1    unreachable=${unreachable}    failed=${failed}    skipped=0    rescued=0    ignored=0`;
 const FLEET_FOLLOW = "a11ign-fleet-cli-follow.service";
+const WORKTREE_PRUNE = "atomaut-worktree-prune.service";
+const FAILED_BRANCH = "admin/hey-454-fixmonitoring-a-plan-sent-back-and-a-failed";
 
 /** Lines that say "error" or "denied" and are no failure, as `[unit, line]`. */
 export const NOT_ERRORS: readonly [string, string][] = [
@@ -192,6 +194,8 @@ export const NOT_ERRORS: readonly [string, string][] = [
   [FLEET_FOLLOW, recap(0, 0)],
   [VECTOR, LAST_CURSOR],
   [TERMINAL, PANE_GONE],
+  [WORKTREE_PRUNE, `    ${FAILED_BRANCH} -- 14 tracked file(s), +198 -126; its branch adds no commit origin/main lacks -- the uncommitted change is ALL the work there is`],
+  ...['its branch is "admin/fix-the-error"', "kept (/srv/refused/worktree)", "log: path=/var/log/exception.log rotated", "read 'docs/cannot.md'", "moved `a/denied` aside"].map((line): [string, string] => ["a.service", line]),
 ];
 
 /** Their nearest neighbours that are failures. */
@@ -231,6 +235,10 @@ export const STILL_ERRORS: readonly [string, string][] = [
   [TERMINAL, `${PANE_GONE}: connection refused`],
   [TERMINAL, `cannot reconnect: ${PANE_GONE}`],
   ["b.service", PANE_GONE],
+  [WORKTREE_PRUNE, `${FAILED_BRANCH} -- its worktree could not be read`],
+  [WORKTREE_PRUNE, `error: ${FAILED_BRANCH} is not a commit`],
+  ["a.service", "read /srv/data: input/output error"],
+  ["a.service", "Error:/srv/data is gone"],
 ];
 
 const FAILED_ID = "d9b373ed55a64feb8242e02dbe79a49c";
