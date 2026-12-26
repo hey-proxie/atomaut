@@ -42,3 +42,8 @@ test("HEY-52: an item of the escalation list bars the question before its words 
   assert.equal(barredQuestion({ ...AGAINST, question: "Which name?", escalation: "reserved" }), "it names reserved, which always reaches a person");
   assert.equal(barredQuestion({ ...AGAINST, question: "Which name?" }), null);
 });
+
+test("HEY-52: a quote of one sentence of a long decision line is barred", () => {
+  const ticket = "## Decisions (Ann, 2026-10-20)\n\n* **Decision:** Scope, as of today. The list keeps the order the tracker gives it. Nothing else changes.";
+  assert.equal(barredText("May I depart from this: The list keeps the order the tracker gives it.", { what: "the question", against: { ticket, sources: [] } }), "the question quotes a decision of a person");
+});

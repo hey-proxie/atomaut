@@ -23,6 +23,9 @@ const WORD_GROUPS: readonly (readonly [string, RegExp])[] = [
 /** The labels of an entry's bullets, which a quote of the decision leaves out. */
 const BULLET_LABEL = /\*\*(?:Question|Answer|Decision):\*\*/g;
 
+/** Where one sentence ends and the next begins: a decision is often one long line, and a question quotes a sentence of it. */
+const SENTENCE_END = /(?<=[.;?!])\s+/g;
+
 /**
  * Why the question is parked without the model being asked, or null: it names an item of the escalation list, or {@link barredText} bars its words. PURE.
  * @param asked the question, the item it names, the ticket's description and the sources
@@ -47,12 +50,13 @@ export function barredText(text: string, { what, against }: Barring): string | n
 }
 
 /**
- * The lines that are a person's decision: the ticket's own Decisions, automatic entries aside, and every line of a source that marks a chairman's decision. PURE.
+ * The lines that are a person's decision, whole and sentence by sentence: the ticket's own Decisions, automatic entries aside, and every line of a source that marks a chairman's decision. PURE.
  * @param question what the question is read against
  * @param question.ticket the ticket's description
  * @param question.sources the sources the answerer reads
  */
 function personsDecisions({ ticket, sources }: Pick<Question, "ticket" | "sources">): readonly string[] {
   const marked = sources.flatMap(({ text }) => text.split("\n").filter((line) => CHAIRMAN_DECISION.test(line)));
-  return [decisionsWithoutAutomatic(ticket) ?? "", ...marked].map((text) => text.replaceAll(BULLET_LABEL, ""));
+  const lines = [decisionsWithoutAutomatic(ticket) ?? "", ...marked].map((text) => text.replaceAll(BULLET_LABEL, ""));
+  return [...lines, ...lines.map((text) => text.replaceAll(SENTENCE_END, "\n"))];
 }

@@ -72,7 +72,7 @@ With `tickets.autoAnswer` on in the host file (off by default), a cheap model tr
 
 1. The question names an item of the escalation list.
 2. The question, or the answer to it, has a word about money or prices, publishing, releasing or announcing, deleting or discarding, signing in, tokens, credentials or access, licences, a pinned version, the fleet or its workers, or a screen reader stack. A false hit costs only a wait. "Version" alone is no hit.
-3. The question or the answer quotes a line (25 characters or more) of the ticket's own Decisions, automatic entries aside, or a line of a source that marks a chairman's decision.
+3. The question or the answer quotes a line or a sentence (25 characters or more) of the ticket's own Decisions, automatic entries aside, or a line of a source that marks a chairman's decision.
 4. The model's reply says the question falls on one of these: it has a required field, `never`, an item's id or `null`. A reply without the field, or with an id, parks.
 
 1. **The run is held, not parked.** It stays running while `tickets.autoAnswerModel` (`haiku` by default) is asked through `claude -p`, with no tools, from these sources only: the ticket, its parent, the files attached to each (the plan among them), the `AGENTS.md`, `CLAUDE.md` and `README.md` of each repository the run made a worktree in, and the Decisions entries of the other tickets on the board. Automatic answers are taken out of every ticket's text first, so the model never answers from its own. Nothing is shown or counted as Needs you meanwhile.
