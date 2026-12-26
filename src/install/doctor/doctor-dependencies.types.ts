@@ -152,6 +152,8 @@ export type DoctorDependencies = Readonly<{
   cloneRemotes?: (clones: Readonly<Record<string, string>>) => Promise<(path: string) => string | undefined>;
   /** The starts of a reviewer herdr has refused, as the pool's reviewer memory in `stateDirectory` holds them (A11-241). A test injects them, so no file is read. */
   reviewerRefusals: (stateDirectory: string) => readonly RefusedStart[];
+  /** The sentence the running board says of a reviewer it should have and has not (HEY-66), from its signals in `stateDirectory`, or null. THROWS where they cannot be read. A test injects it, so no file is read. */
+  reviewerMissing: (stateDirectory: string) => string | null;
   /** The tests the flake log in `stateDirectory` lists as needing a fix (A11-300): flaked three times in seven days. A test injects them, so no file is read. */
   flakes: (stateDirectory: string) => FlakesView;
   /** The Chromium builds this machine has, read now: each build is a check, and `ticket:capture` needs both (A11-151). */
