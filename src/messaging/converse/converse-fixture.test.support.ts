@@ -43,7 +43,7 @@ const runCounter = { next: 0 };
  */
 async function loadReal(): Promise<RealLoad> {
   try {
-    const [session, wake] = await Promise.all([import("../../sessions/prompt-session.ts"), import("../../ticket-mode/seat-prompt/handoff-queue.ts")]);
+    const [session, wake] = await Promise.all([import("../../sessions/prompt-session-program.ts"), import("../../ticket-mode/seat-prompt/handoff-queue.ts")]);
     return { port: { session, wake } };
   } catch (error) {
     return { reason: `the real queue cannot load here: ${messageOf(error).split("\n", 1)[0]}` };

@@ -9,7 +9,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
-import { acquireLock, EXIT, main, stateDirectory } from "./listen.ts";
+import { acquireLock, EXIT, main, stateDirectory } from "./listen-program.ts";
 import type { Result, Site } from "./listen-exit-codes.types.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "listen-launchd-exit-"));

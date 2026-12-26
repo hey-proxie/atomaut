@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { isPrimaryWorktree, pruneWorktrees } from "../prune-worktrees.ts";
+import { isPrimaryWorktree, pruneWorktrees } from "../prune-worktrees-program.ts";
 import { buildNamedTrees, QUIET } from "./prune-worktrees-e2e-fixture.ts";
 
 const NOBODY_CLAIMS = () => ({ refused: false as const });

@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { workingTreeCleanOf, pruneWorktrees } from "../prune-worktrees.ts";
+import { workingTreeCleanOf, pruneWorktrees } from "../prune-worktrees-program.ts";
 import { buildNamedTrees, git } from "./prune-worktrees-e2e-fixture.ts";
 
 const compareText = (a: string, b: string): number => (a < b ? -1 : (a > b ? 1 : 0));

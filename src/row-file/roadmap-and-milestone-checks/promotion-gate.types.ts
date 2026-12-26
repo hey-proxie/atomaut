@@ -1,5 +1,5 @@
 import type { LintDependencies } from "../../specs/spec-lint.types.ts";
-import type { fetchLabels as fetchIssueLabels } from "../../row-claim.ts";
+import type { fetchLabels as fetchIssueLabels } from "../../row-claim-program.ts";
 import type { absentRegionTopDirectoryReason, defaultRun } from "../issue-body-and-region-checks.ts";
 
 /** One finding of the spec lint: the field it is about, and the rule it breaks. */

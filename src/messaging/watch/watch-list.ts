@@ -14,7 +14,7 @@ import type { ArgvAssertion, ArgvRunner, CommandResult, HostFiles, HostFilesInpu
 import type { ReadDependencies } from "./walk.types.ts";
 import { createGhReaders, parsePlaceholders, readPlaceholders } from "../placeholders.ts";
 import type { Readers } from "../placeholders.types.ts";
-import { assertReadOnlyGh, assertReadOnlySystemctl } from "../replies/reply-cli.ts";
+import { assertReadOnlyGh, assertReadOnlySystemctl } from "../replies/reply-cli-program.ts";
 import type { AsyncRowsRun } from "../../plugins/contracts/code-host-rows-facts.types.ts";
 import { rows } from "../../plugins/rows.ts";
 import { checkMessage } from "../ledger/record.ts";

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { claimStallTick } from "../../work-gate/claim-stall-tick.ts";
-import { claimRecordComment } from "../../row-claim.ts";
+import { claimRecordComment } from "../../row-claim-program.ts";
 import type { TickOrder } from "./work-gate-verified-close.types.ts";
 
 const MIN = 60_000;

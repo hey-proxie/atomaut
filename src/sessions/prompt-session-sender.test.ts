@@ -18,7 +18,7 @@ const PROJECT_HOST = join(PROJECT, ".agent-org/host.json");
 if (!process.env.ATOMAUT_HOST && existsSync(PROJECT_HOST)) {
   process.env.ATOMAUT_HOST = PROJECT_HOST;
 }
-const { senderName, resolveSender } = await import("./prompt-session.ts");
+const { senderName, resolveSender } = await import("./prompt-session-program.ts");
 
 const list = (...labels: string[]) => labels.map((label, i) => ({ workspace_id: `w${i + 1}`, label }));
 const chairmanWorkspaces = () => JSON.stringify({ result: { workspaces: list("chairman via Telegram") } });

@@ -17,7 +17,7 @@ import { idleNudgePrompt, WAIT_FIELDS } from "../../claims/idle-claimant.ts";
 import { staleWaitOrders } from "../../work-gate/org-health.ts";
 import { primaryStaleOrders } from "../../work-gate/causes/org-health-host-drift.ts";
 import { blockedReferentOrders, answerOrders } from "../../work-gate/causes/rows-answers.ts";
-import { blockerClearedOrders } from "../../work-gate.ts";
+import { blockerClearedOrders } from "../../work-gate-program.ts";
 import { unclaimedBlockerClearedOrders } from "../../work-gate/causes/rows-blocker-cleared.ts";
 import { claimedRowAmendedOrders } from "../../work-gate/causes/rows-amended.ts";
 import { finishedEpicOrders } from "../../work-gate/causes/rows-epics.ts";

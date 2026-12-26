@@ -12,7 +12,7 @@
 // no-token: none -- nothing here starts a program.
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { parseWorktreeList, classify, mergeStatus, isContentMerged, workingTreeCleanOf } from "../../prune-worktrees.ts";
+import { parseWorktreeList, classify, mergeStatus, isContentMerged, workingTreeCleanOf } from "../../prune-worktrees-program.ts";
 import { fakeRunner } from "../../prune-worktrees/git-run-fixture.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { withRemoved, repositoryAt, buildFixtureRepository, REMOVABLE_TREE } from "./prune-worktrees-fixture.ts";

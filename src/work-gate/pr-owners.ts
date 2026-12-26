@@ -7,7 +7,7 @@ import { labelsOf, sessionOf } from "./vocabulary.ts";
 import { liveWorkspaceLabels, endedSessionLabels } from "./causes/rows-answers.ts";
 import { CLAIM_LABEL } from "../claims/claim-labels.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
-import { INTERACTIVE_SESSION } from "../worktree/worktree-owner.ts";
+import { INTERACTIVE_SESSION } from "../worktree/worktree-owner-program.ts";
 import { ownerOfPr } from "./pr-orders/pr-gate-readings.ts";
 import type { ClosingRowsNamed, EndedLabelsRead, EndedLabelsSeams, HeldRow, ResolverDefect, ResolverDefectText, RowNaming, StampOf } from "./pr-owners.types.ts";
 

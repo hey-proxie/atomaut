@@ -15,7 +15,7 @@ import { LAUNCH_PLACEHOLDER } from "../../work-gate/vocabulary.ts";
 import { CAUSES, JUDGMENT_CAUSES, START_CAUSES } from "../../failures/cause-declaration.ts";
 import { UNCLAIMABLE_AFTER_TICKS, claimRefusalOf, claimRefusalStreaksNow, nextRefusalStreaks, unclaimableRowOrders } from "../../work-gate/causes/rows-claims.ts";
 import { profileFor } from "../../worker-profile.ts";
-import { worktreeTargetReason } from "../../row-claim.ts";
+import { worktreeTargetReason } from "../../row-claim-program.ts";
 import { addressed, launchAdvice, HOST_REPOS, PRIMARY_CHECKOUT } from "../../wake/fyi-queue.ts";
 import { engineerRoles } from "../../wake/pull-request-spawn-orders.ts";
 import { engineerBrief } from "../../wake/session-endings.ts";

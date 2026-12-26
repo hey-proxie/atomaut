@@ -2,7 +2,7 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { classify, cleanliness, cleanlinessIn, ignoredByAuthority, formatAppliedReport } from "../../prune-worktrees.ts";
+import { classify, cleanliness, cleanlinessIn, ignoredByAuthority, formatAppliedReport } from "../../prune-worktrees-program.ts";
 import { fakeRunner } from "../../prune-worktrees/git-run-fixture.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { withRemoved, pruneWorktrees, LONG_AFTER, repositoryAt, buildFixtureRepository, buildPinnedIgnoreFixture } from "./prune-worktrees-fixture.ts";

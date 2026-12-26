@@ -9,7 +9,7 @@ import { readClaimedRows } from "../../ticket-port/rows-by-label.ts";
 import { lookupOtherHeldIssues } from "../../row-claim/own-pr-health-rule.ts";
 import { isPrimaryWorktree } from "../../lib/git/primary-worktree.ts";
 import { parseWorktreeList, workingTreeCleanOf, mergeStatus, detachedMergeStatus } from "../../lib/git/worktree-git.ts";
-import { worktreeOwner } from "../../worktree/worktree-owner.ts";
+import { worktreeOwner } from "../../worktree/worktree-owner-program.ts";
 import { familyMember } from "../../pulls/arm-pr-program.ts";
 import { listingIsComplete, firstLine, herdrReason } from "../../agents/herdr-agents.ts";
 import { defaultGh } from "../exit-and-limits.ts";

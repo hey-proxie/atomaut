@@ -173,7 +173,7 @@ export function ruleDirectoryOf(entry: string, repositoryRoot: string): string {
  * The files this tool's VERDICT is computed from, repo-relative and sorted. It is derived, never typed, so a rule module added tomorrow is covered without anyone remembering to list it.
  *
  * Derived from `entry`'s own local-import closure and narrowed to the `row-claim/` directory beside it plus the entry
- * itself. Narrowed, because the closure also reaches the tool's own dependencies, whose movement says nothing about whether the rule changed.
+ * itself and the `row-claim-program.ts` it starts. Narrowed, because the closure also reaches the tool's own dependencies, whose movement says nothing about whether the rule changed.
  * @param entry absolute path to `row-claim.ts`
  * @param repositoryRoot the repository root the verdict's files are made relative to
  * @param dependencies the closure's reader, injectable for a test that drives the stale walker case
@@ -181,9 +181,10 @@ export function ruleDirectoryOf(entry: string, repositoryRoot: string): string {
  */
 export function ruleFiles(entry: string, repositoryRoot: string, dependencies?: RuleClosureOptions): string[] {
   const imports = dependencies?.imports ?? localImports;
+  const entryFiles = new Set([entry, entry.replace(/\.ts$/, "-program.ts")].map((file) => relative(repositoryRoot, file)));
   return [...walkLocalImports(entry, imports)]
     .map((file) => relative(repositoryRoot, file))
-    .filter((relativePath) => relativePath.startsWith(ruleDirectoryOf(entry, repositoryRoot)) || relativePath === relative(repositoryRoot, entry))
+    .filter((relativePath) => relativePath.startsWith(ruleDirectoryOf(entry, repositoryRoot)) || entryFiles.has(relativePath))
     .toSorted((a, b) => (a < b ? -1 : Number(a > b)));
 }
 

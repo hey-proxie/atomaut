@@ -16,7 +16,8 @@ import { compareCodeUnits } from "../code-unit-order.ts";
 const SRC = fileURLToPath(new URL("../..", import.meta.url));
 
 /**
- * `src/<file>` (`file` is relative to `src/`, such as `wake.ts`), then each non-test file under `src/<stem>/`, joined with a newline. `sourceDirectory` is for a
+ * `src/<file>` (`file` is relative to `src/`, such as `wake.ts`), then `src/<stem>-program.ts` when `file` is a command that only starts it, then each
+ * non-test file under `src/<stem>/`, joined with a newline. `sourceDirectory` is for a
  * test that builds a fixture tree; every caller of the real checkout passes nothing.
  */
 export function moduleSource(file: string, sourceDirectory: string = SRC): string {
@@ -27,5 +28,7 @@ export function moduleSource(file: string, sourceDirectory: string = SRC): strin
         .filter((entry) => entry.endsWith(".ts") && !entry.endsWith(".test.ts"))
         .toSorted(compareCodeUnits)
     : [];
-  return [readFileSync(join(sourceDirectory, file), "utf8"), ...moved.map((entry) => readFileSync(join(stemDirectory, entry), "utf8"))].join("\n");
+  const program = `${stemDirectory}-program.ts`;
+  const started = existsSync(program) ? [readFileSync(program, "utf8")] : [];
+  return [readFileSync(join(sourceDirectory, file), "utf8"), ...started, ...moved.map((entry) => readFileSync(join(stemDirectory, entry), "utf8"))].join("\n");
 }

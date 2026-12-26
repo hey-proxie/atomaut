@@ -7,7 +7,7 @@ import { DEFECT_LABEL } from "../../failures/defect-class-line.ts";
 import { declaredRegionFiles } from "../../specs/region-paths.ts";
 import { homeProjectDeclaration } from "../../project/project-config.ts";
 import { rows } from "../../plugins/rows.ts";
-import { fetchLabels as fetchIssueLabels } from "../../row-claim.ts";
+import { fetchLabels as fetchIssueLabels } from "../../row-claim-program.ts";
 import { rowTracker, trackerNamed } from "../../row-tracker.ts";
 import { loadLanes } from "../../ownership/lane-ownership.ts";
 import { unsplitDoneWhenRefusal } from "../../specs/unsplit-done-when.ts";

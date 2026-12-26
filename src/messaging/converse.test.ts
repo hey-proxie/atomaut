@@ -89,7 +89,7 @@ describe("done-when 1: no queue entry is ever addressed to anyone but the liaiso
     mkdirSync(fixture, { recursive: true });
     copyFileSync(join(MESSAGING, "converse.ts"), join(fixture, "converse.ts"));
     assert.deepEqual(queueCallersIn(fixture), ["converse.ts"], "without the second caller the copy passes, so the next failure is the fixture's");
-    writeFileSync(join(fixture, "second-caller.ts"), 'import { queueOrLose } from "../sessions/prompt-session.ts";\nqueueOrLose({ label: "ceo", text: "x" });\n');
+    writeFileSync(join(fixture, "second-caller.ts"), 'import { queueOrLose } from "../sessions/prompt-session-program.ts";\nqueueOrLose({ label: "ceo", text: "x" });\n');
     assert.deepEqual(queueCallersIn(fixture), ["converse.ts", "second-caller.ts"]);
     assert.notDeepEqual(queueCallersIn(fixture), ["converse.ts"], "the assertion above would fail on this directory");
   });

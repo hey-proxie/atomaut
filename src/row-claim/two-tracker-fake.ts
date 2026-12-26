@@ -8,7 +8,7 @@ import { fakeRow, type FakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { parseProjectDeclaration } from "../project/project-config.ts";
 import { REPO } from "../project/project-identity.ts";
 import { PROJECT_NUMBER, PROJECT_OWNER } from "../board/board-snapshot.ts";
-import { claimRecordComment, type Tracker } from "../row-claim.ts";
+import { claimRecordComment, type Tracker } from "../row-claim-program.ts";
 import type { CommentStamp, FakeSeed, FakeWorld, NextCommentId, RepositoryRequest, RowCallSeen, StatusMove, WatchedMember, WatchedRows } from "./two-tracker-fake.types.ts";
 
 export const FIRST_REPO = REPO;

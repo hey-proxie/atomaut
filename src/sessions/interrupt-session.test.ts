@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { homeSeatSession } from "../seat/seat-session.ts";
-import { interruptSession, main } from "./interrupt-session.ts";
+import { interruptSession, main } from "./interrupt-session-program.ts";
 import type { LiaisonCommandOptions } from "./interrupt-session.types.ts";
 
 const ESCAPE = ["--session", "org", "agent", "send-keys", "liaison", "esc"];

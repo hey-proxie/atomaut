@@ -4,7 +4,7 @@ import { after, afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { fetchLabels, recordClaimRefusal } from "../../row-claim.ts";
+import { fetchLabels, recordClaimRefusal } from "../../row-claim-program.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";

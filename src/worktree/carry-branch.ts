@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { REPO } from "../project/project-identity.ts";
 import { parseWorktreeList } from "../lib/git/worktree-git.ts";
-import { stampWorktree } from "./worktree-owner.ts";
+import { stampWorktree } from "./worktree-owner-program.ts";
 import { recordRemoval } from "./worktree-removal-log.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { assertNoLeakInArgv } from "../lib/leak-patterns.ts";

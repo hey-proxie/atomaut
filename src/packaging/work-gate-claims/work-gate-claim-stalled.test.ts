@@ -47,7 +47,7 @@ import { ledgerLine } from "../../wake/session-endings.ts";
 
 
 
-import { claimRecordComment } from "../../row-claim.ts";
+import { claimRecordComment } from "../../row-claim-program.ts";
 
 
 

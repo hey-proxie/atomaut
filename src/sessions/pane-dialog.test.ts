@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { TOOL_DRIFT_KIND } from "../agents/agent-tool-update.ts";
 import { parseFailureLedger, repeatsIn } from "../failures/failure-ledger.ts";
 import { dialogOrder, dialogOwner, dialogSignature, raisePaneDialogs, readDialog, readRaised, writeRaised } from "./pane-dialog.ts";
-import { STANCE, EXIT, failureLedgerPath, orderClass, promptOrQueue } from "./prompt-session.ts";
+import { STANCE, EXIT, failureLedgerPath, orderClass, promptOrQueue } from "./prompt-session-program.ts";
 import { isLimitMenu } from "../agents/worker-state.ts";
 import { testEach } from "../lib/test-each.ts";
 import type { Memory, OwnerOrder, StderrRestore, TickAccept } from "./pane-dialog.types.ts";

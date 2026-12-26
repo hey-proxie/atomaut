@@ -12,7 +12,7 @@ import type { RunnerRequest } from "../plugins/contracts/code-host-rows-facts.ty
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { createGithubWriter } from "./replies/github-writer.ts";
-import { createGhReader } from "./watch.ts";
+import { createGhReader } from "./watch-program.ts";
 
 afterEach(() => forgetActivation());
 

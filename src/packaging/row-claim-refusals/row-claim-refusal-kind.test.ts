@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CLAIM_REFUSAL_TEXTS, recordClaimRefusal } from "../../row-claim.ts";
+import { CLAIM_REFUSAL_TEXTS, recordClaimRefusal } from "../../row-claim-program.ts";
 import { readClaimRefusals } from "../../org-health/claim-and-tick-readings.ts";
 import { groupByClass } from "../../failures/class-repeat.ts";
 import { CLAIM_GUARD_HELD_KIND, CLAIM_REFUSED_KIND } from "../../failures/failure-ledger.ts";
@@ -138,7 +138,7 @@ const unclassed = (texts: string[], table: typeof CLAIM_REFUSAL_TEXTS = CLAIM_RE
   texts.filter((text) => !NOT_A_CLAIM_REFUSAL.has(text) && table.every(({ pattern }) => !pattern.test(text)));
 
 const CLAIM_FOLDER_FILES = readdirSync(new URL("../../row-claim/", import.meta.url)).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"));
-const ROW_CLAIM_SOURCE = [readFileSync(new URL("../../row-claim.ts", import.meta.url), "utf8"), ...CLAIM_FOLDER_FILES.map((name) => readFileSync(new URL(`../../row-claim/${name}`, import.meta.url), "utf8"))].join("\n");
+const ROW_CLAIM_SOURCE = [readFileSync(new URL("../../row-claim-program.ts", import.meta.url), "utf8"), ...CLAIM_FOLDER_FILES.map((name) => readFileSync(new URL(`../../row-claim/${name}`, import.meta.url), "utf8"))].join("\n");
 
 test("every refusal literal row-claim.ts builds is classed beside its kind, so an unlisted one is a red build", () => {
   assert.ok(CLAIM_FOLDER_FILES.length > 0, "the folder row-claim/ was read: its modules hold the refusals the claim builds");

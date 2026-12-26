@@ -7,7 +7,7 @@
 import { test, afterEach, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { main, EXIT_NOTHING_SENT } from "../../pulls/pr-open.ts";
-import { claimRecordComment } from "../../row-claim.ts";
+import { claimRecordComment } from "../../row-claim-program.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { homeProjectDeclaration } from "../../project/project-config.ts";
 import { lookupClaimedRowsOfTrackers, type ClaimedRow, type ClaimedRows } from "../../closes-mismatch-check-program.ts";

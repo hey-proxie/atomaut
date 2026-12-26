@@ -1,7 +1,7 @@
 /**
  * Jev's reading of a promoted row's spec: the reading itself, the decision seams it asks through, and the warning it raises on the row when the spec scores low.
  */
-import { fetchLabels as fetchIssueLabels } from "../../row-claim.ts";
+import { fetchLabels as fetchIssueLabels } from "../../row-claim-program.ts";
 import { rows } from "../../plugins/rows.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { ANSWER_PREFIX } from "../../project/project-vocabulary.ts";

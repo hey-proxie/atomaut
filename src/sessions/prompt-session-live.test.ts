@@ -12,7 +12,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { EXIT, LIVE_SEATS, PROMPT_REFUSED_PREFIX, STANCE, directRecordPath, promptOrQueue, promptWithContext, resolveSender } from "./prompt-session.ts";
+import { EXIT, LIVE_SEATS, PROMPT_REFUSED_PREFIX, STANCE, directRecordPath, promptOrQueue, promptWithContext, resolveSender } from "./prompt-session-program.ts";
 import { queueHandoff, readHandoffs } from "../wake/seat-reset.ts";
 import type { LiveOrderOptions } from "./prompt-session-live.types.ts";
 

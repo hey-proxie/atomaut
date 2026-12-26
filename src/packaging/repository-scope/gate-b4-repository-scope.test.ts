@@ -18,7 +18,7 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { scopesOf } from "../../work-gate/vocabulary.ts";
 import { readLanes, scopeTick, pullRequestsOfOthers, unreadLanes } from "../../work-gate/tick/tick-decisions-and-flags.ts";
-import { readOtherScopes } from "../../work-gate.ts";
+import { readOtherScopes } from "../../work-gate-program.ts";
 import { fileOverlapReason, lookupOpenPrFiles } from "../../row-claim/file-overlap-rule.ts";
 import { homeProjectDeclaration } from "../../project/project-config.ts";
 import { declaredRegionFiles } from "../../specs/region-paths.ts";

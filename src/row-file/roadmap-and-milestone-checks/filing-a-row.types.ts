@@ -1,4 +1,4 @@
-import type { fetchLabels as fetchIssueLabels } from "../../row-claim.ts";
+import type { fetchLabels as fetchIssueLabels } from "../../row-claim-program.ts";
 import type { rowTracker } from "../../row-tracker.ts";
 import type { loadLanes } from "../../ownership/lane-ownership.ts";
 import type { BlastVerdict } from "../../trunk/blast-radius.types.ts";

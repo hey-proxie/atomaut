@@ -1,6 +1,6 @@
 import type { OfferClock } from "./causes-shared.types.ts";
 import type { WaitFacts } from "../holds/wait-condition.ts";
-import type { worktreeOwner } from "../worktree/worktree-owner.ts";
+import type { worktreeOwner } from "../worktree/worktree-owner-program.ts";
 import type { Yielding } from "./vocabulary.types.ts";
 
 /** A claimed row with the files its Region holds. */

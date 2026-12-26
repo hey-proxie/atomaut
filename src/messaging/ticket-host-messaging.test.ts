@@ -27,7 +27,7 @@ import { parseTicketSettings } from "../ticket-mode/settings/settings.ts";
 import { ticketHostMessagingRefusal } from "../ticket-mode/settings-view/settings-verdict.ts";
 import { recordMicrophoneState } from "../../plugins/voice/microphone-state.ts";
 import { MessagingConfigRefusal, parseMessagingConfig, readMessagingConfig, readTicketHostMessagingConfig } from "./config.ts";
-import { listenerGithub, main, stateDirectory } from "./listen.ts";
+import { listenerGithub, main, stateDirectory } from "./listen-program.ts";
 import { loadMessagingModule, messagingPluginDependencies, pluginSettingsOf } from "./providers/plugin.ts";
 import type { ConfigRead, PossiblyAsync, ProjectHost } from "./ticket-host-messaging.types.ts";
 

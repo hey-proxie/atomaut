@@ -1,5 +1,5 @@
 import type { deliver as settlingDeliver } from "../../wake/fyi-queue.ts";
-import type { clearThenPrompt as settlingClearThenPrompt } from "../../sessions/prompt-session.ts";
+import type { clearThenPrompt as settlingClearThenPrompt } from "../../sessions/prompt-session-program.ts";
 
 /** The arguments of one `deliver` call that the header tests make. */
 export type DeliverCall = {

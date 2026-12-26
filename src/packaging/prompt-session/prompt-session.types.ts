@@ -1,4 +1,4 @@
-import type { clearThenPrompt as settlingClearThenPrompt } from "../../sessions/prompt-session.ts";
+import type { clearThenPrompt as settlingClearThenPrompt } from "../../sessions/prompt-session-program.ts";
 
 /** The parts of one clear-then-prompt call in these tests: the herdr runner, the session, the order's text, and its settings. */
 export type ClearThenPromptCall = { run: (commandArguments: string[]) => string; label: string; text: string; options?: Parameters<typeof settlingClearThenPrompt>[2] };

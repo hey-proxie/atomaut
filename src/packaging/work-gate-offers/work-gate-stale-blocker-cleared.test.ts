@@ -6,11 +6,11 @@
 import { rs } from "@rstest/core";
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { blockerClearedOrders } from "../../work-gate.ts";
+import { blockerClearedOrders } from "../../work-gate-program.ts";
 import { blockerClearedReading, decide } from "../../work-gate/tick/tick-decisions-and-flags.ts";
 import { claimStallTick } from "../../work-gate/claim-stall-tick.ts";
 import { readRecentlyClosed, BLOCKER_CLEARED_DROP_REASONS } from "../../work-gate/causes/rows-blocker-cleared.ts";
-import { claimRecordComment } from "../../row-claim.ts";
+import { claimRecordComment } from "../../row-claim-program.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";

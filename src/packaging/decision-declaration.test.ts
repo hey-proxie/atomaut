@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { queueOrLose, deepQueueRefusal, DEEP_QUEUE, DECISION_FLAG, FYI_FLAG, NEEDS_DECISION_FLAG, STANCE,
-  parseStance, stanceNote, EXIT, attributed } from "../sessions/prompt-session.ts";
+  parseStance, stanceNote, EXIT, attributed } from "../sessions/prompt-session-program.ts";
 import { handoffId, readHandoffs, queueHandoff, declaresDecision } from "../wake/seat-reset.ts";
 import { handoffOrder, handoffBatches, decisionHeader, MAX_LISTED_DECISIONS, PROMPT_ARG_MAX, HANDOFF_BATCH_BYTES } from "../wake/session-endings.ts";
 import { handoffBacklog, backlogReport, addressed } from "../wake/fyi-queue.ts";

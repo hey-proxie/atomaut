@@ -6,7 +6,7 @@
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { claimRow } from "../../row-claim.ts";
+import { claimRow } from "../../row-claim-program.ts";
 import type { ReasonRecord } from "../../row-claim.types.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";

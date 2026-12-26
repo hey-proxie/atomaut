@@ -15,6 +15,8 @@ test("(#4202) no tree to run from is a refusal the row is routed with, never a t
 });
 
 /** Written as relative paths, so that `check:changed` reads each as an edge and runs the pin below when one of these scripts changes. */
+/** The gate names its own entry to read its flags from: it starts no second gate, so the entry is no child of it. */
+const GATE_ENTRY = "work-gate.ts";
 const GATE_CHILDREN = ["../commands/host-units-cli.ts", "../commands/row-file-cli.ts", "../update-primary.ts"];
 
 test("(#4202) a directory that is not a worktree of the checkout is never touched: git is asked nothing that writes there", () => {
@@ -31,8 +33,8 @@ test("(#4202) PIN: every script the gate starts that carries a launch guard is r
   const sourceRoot = fileURLToPath(source);
   const byPath = (f: string) => read(f).matchAll(/new URL\("(?:\.\/|\.\.\/)([a-z/-]+\.ts)", import\.meta\.url\)/g).map((m) => m[1]).toArray();
   const byCommand = (f: string) => read(f).matchAll(/commandProgram\("([a-z:-]+)"\)/g).map((m) => relative(sourceRoot, commandProgram(m[1]))).toArray();
-  const starters = ["./work-gate.ts", "./queue/unpark-satisfied.ts", "./work-gate/tick/tick-decisions-and-flags.ts"];
-  const children = [...new Set(starters.flatMap((f) => [...byPath(f), ...byCommand(f)]))].toSorted(compareCodeUnits);
+  const starters = ["./work-gate-program.ts", "./queue/unpark-satisfied.ts", "./work-gate/tick/tick-decisions-and-flags.ts"];
+  const children = [...new Set(starters.flatMap((f) => [...byPath(f), ...byCommand(f)]))].filter((script) => script !== GATE_ENTRY).toSorted(compareCodeUnits);
   const programOf = (script: string) => read(`./${script}`).matchAll(/from "([^"]+)"/g).map((m) => readFileSync(new URL(m[1], new URL(`./${script}`, source)), "utf8")).toArray().join("\n");
   const guarded = children.filter((c) => /\blaunchGate\(/.test(programOf(c)));
   assert.deepEqual(children.map((child) => `../${child}`), GATE_CHILDREN);

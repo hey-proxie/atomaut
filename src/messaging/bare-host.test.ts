@@ -14,8 +14,8 @@ import { hasBareShape } from "../ticket-mode/settings/ticket-only-shape.ts";
 import { startExitCode } from "../ticket-mode/server/start-exit.ts";
 import { readTicketSettings } from "../ticket-mode/settings/host-file-reading.ts";
 import { attempt } from "../lib/attempt.ts";
-import { main as listen } from "./listen.ts";
-import { main as watch } from "./watch.ts";
+import { main as listen } from "./listen-program.ts";
+import { main as watch } from "./watch-program.ts";
 import type { HostFile } from "./bare-host.types.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "bare-host-"));

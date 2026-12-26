@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after } from "node:test";
 import { createFakeProvider } from "./providers/fake-provider.ts";
-import { main as reply } from "./replies/reply-cli.ts";
+import { main as reply } from "./replies/reply-cli-program.ts";
 import type { TicketHost } from "./ticket-host-delivery.types.ts";
 
 export const SESSION = "board-x";

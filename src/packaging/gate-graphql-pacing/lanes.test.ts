@@ -13,7 +13,7 @@ import { sweepOverdueReading } from "../../org-health/sweep-readings.ts";
 import { type CanaryIo } from "../../org-health.ts";
 import { EXIT as GATE_EXIT } from "../../work-gate/reads/read-memo-and-exit.ts";
 import { offeredByShare } from "../../work-gate/causes/rows-offer.ts";
-import { tickLanes } from "../../work-gate.ts";
+import { tickLanes } from "../../work-gate-program.ts";
 import { exitPartial, outageThisTick } from "../../work-gate/tick/tick-decisions-and-flags.ts";
 import { claimStallsNow } from "../../work-gate/claim-stall-tick.ts";
 import { loadAllowlist, normaliseLine } from "../../ticks/repeating-lines.ts";

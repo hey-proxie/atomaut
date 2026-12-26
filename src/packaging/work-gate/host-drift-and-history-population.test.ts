@@ -14,7 +14,7 @@ import { judgePin, type Declaration } from "../../lib/test-runs/pin-ratchet.ts";
 import { deriveClosureRequirements, createClosureMemo } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { CAUSES, START_CAUSES, JUDGMENT_CAUSES } from "../../failures/cause-declaration.ts";
-import { hostDriftOrders } from "../../work-gate.ts";
+import { hostDriftOrders } from "../../work-gate-program.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { decide } from "./gate-builders-fixture.ts";
@@ -207,7 +207,7 @@ function assertCarriedAnswers(directory: string, memo: ReturnType<typeof createC
 }
 
 test("#2174: work-gate.ts loads in a tree with NO node_modules, host-units edge included", () => {
-  const entry = toolFile("src/work-gate.ts");
+  const entry = toolFile("src/work-gate-program.ts");
   const closure = importClosure(entry);
   assert.ok(closure.size > 10 && closure.has(toolFile("src/holds/waiting-condition.ts")),
     `the control: the closure must really be the gate's, got ${closure.size} file(s)`);

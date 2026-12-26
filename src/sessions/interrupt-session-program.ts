@@ -1,0 +1,69 @@
+/**
+ * HEY-69: `interrupt:session liaison` sends Escape to the liaison, and to nobody else. A spoken "stop" must halt the liaison's turn without waiting in any
+ * queue. Escape stops the whole turn, a running foreground command included, and keeps the conversation; a background command goes on (docs/messaging.md,
+ * "What Escape cancels").
+ *
+ * The one recipient it takes is `converse.ts`'s `RECIPIENT`, and Escape is sent only to a seat herdr reports `working`: to an idle one it does nothing, and
+ * to a `blocked` one it would dismiss a permission or limit menu, which `wake/exit-and-limits.ts` owns.
+ *
+ * It exits `0` when it interrupted or there was nothing to interrupt, `2` when it refused (usage, another name, a liaison herdr does not list) and `1` on
+ * a failure.
+ */
+
+import { herdrAgentName, herdrRun, readAgents } from "../agents/herdr-agents.ts";
+import { attempt } from "../lib/attempt.ts";
+import { RECIPIENT } from "../messaging/converse.ts";
+import { describeError } from "../messaging/ledger/ledger.ts";
+import { homeSeatSession } from "../seat/seat-session.ts";
+import type { Roster, InterruptDependencies, Streams, InterruptLabel, EscapeSender, Interrupted, InterruptOutcome } from "./interrupt-session.types.ts";
+
+/** The listener calls herdr synchronously inside the provider's loop, so it does not wait long for it. */
+const HERDR_TIMEOUT_MS = 5_000;
+const EXIT = { ok: 0, failed: 1, refused: 2 };
+const EXIT_OF: Readonly<Record<InterruptOutcome, number>> = {
+  interrupted: EXIT.ok, "not-working": EXIT.ok, blocked: EXIT.ok, absent: EXIT.refused, refused: EXIT.refused, failed: EXIT.failed,
+};
+
+/** The command: `argv` is one argument, the seat. Returns the exit code; `out` says a success, `error` anything else, and `dependencies` replace herdr. */
+export function main(argv: string[], { out = (line) => console.log(line), err: error = (line) => console.error(line), ...dependencies }: InterruptDependencies & Streams = {}): number {
+  const [label, ...extra] = argv;
+  if (label === undefined || extra.length > 0) {
+    error(`usage: pnpm run interrupt:session ${RECIPIENT}`);
+    return EXIT.refused;
+  }
+  const { outcome, error: failure } = interruptSession({ label, ...dependencies });
+  const code = EXIT_OF[outcome];
+  (code === EXIT.ok ? out : error)(`interrupt:session ${label}: ${outcome}${failure === undefined ? "" : ` (${failure})`}`);
+  return code;
+}
+
+/**
+ * Sends Escape to the seat `label` when it is the liaison and working, asking the roster `agents` and typing through `run`, in the herdr `session` of this host's seats.
+ * A host whose session cannot be told is a `failed` outcome with the reason. Never throws.
+ */
+export function interruptSession({ label, run = (arguments_) => herdrRun(arguments_, HERDR_TIMEOUT_MS), session, agents }: InterruptDependencies & InterruptLabel): Interrupted {
+  if (label !== RECIPIENT) return { outcome: "refused", error: `only the ${RECIPIENT} can be interrupted, not "${label}"` };
+  const asked = attempt(() => {
+    const seatSession = session ?? homeSeatSession();
+    const roster = agents ?? (() => readAgents({ run, session: seatSession }));
+    return escapeWorking(label, roster(), () => run(["--session", seatSession, "agent", "send-keys", herdrAgentName(label), "esc"]));
+  });
+  return asked.ok ? asked.value : { outcome: "failed", error: describeError(asked.error) };
+}
+
+/** Does `sendEscape` when `roster` lists the seat `label` as working. */
+function escapeWorking(label: string, roster: Roster, sendEscape: EscapeSender): Interrupted {
+  if (roster === null) return { outcome: "failed", error: "herdr did not say which seats exist" };
+  const seat = roster.find((agent) => agent.label === label);
+  if (seat === undefined) return { outcome: "absent" };
+  if (seat.status !== "working") return leftAlone(seat.status);
+  sendEscape();
+  return { outcome: "interrupted" };
+}
+
+/** What to say of a seat whose `status` is not `working`, so is sent nothing. `unknown` is not "nothing to stop": herdr cannot tell. */
+function leftAlone(status: string): Interrupted {
+  if (status === "idle" || status === "done") return { outcome: "not-working" };
+  if (status === "blocked") return { outcome: "blocked" };
+  return { outcome: "failed", error: `herdr reports it "${status}", so whether it is working is not known` };
+}

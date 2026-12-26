@@ -21,7 +21,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { claimRow, CLAIM_LABEL } from "../../row-claim.ts";
+import { claimRow, CLAIM_LABEL } from "../../row-claim-program.ts";
 import { connectionOf, readsRowsByLabel } from "../row-state/rows-by-label-fixtures.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { fakePluginDependencies } from "../../plugins/fakes/dependencies.ts";
@@ -282,7 +282,7 @@ test("THE IMPORT: the batch helper's module is already in the claim's closure, l
   };
   visit(resolve(here, "work-gate/reads/read-memo-and-exit.ts"));
   assert.ok(closure.size > 10, "the closure walk found the helper's imports (positive control for the emptiness below)");
-  assert.equal(closure.has(resolve(here, "row-claim.ts")), false, "the helper's closure never imports the claim: no cycle");
+  assert.equal(closure.has(resolve(here, "row-claim-program.ts")), false, "the helper's closure never imports the claim: no cycle");
   const loaded = spawnSync(process.execPath, ["--input-type=module", "-e",
     `const gate = await import(${JSON.stringify(resolve(here, "work-gate/reads/read-memo-and-exit.ts"))}); process.stdout.write(typeof gate.readWithFirstWaveTogether + typeof gate.runBatch);`],
   { encoding: "utf8", timeout: 60_000, env: { ...process.env, GH_REPO: "", GH_TOKEN: "" } });
@@ -291,7 +291,7 @@ test("THE IMPORT: the batch helper's module is already in the claim's closure, l
 });
 
 test("THE WIRING: the claim reads its pre-write checks through the gate's seam and reads the labels outside it", () => {
-  const source = readFileSync(resolve(here, "row-claim.ts"), "utf8");
+  const source = readFileSync(resolve(here, "row-claim-program.ts"), "utf8");
   assert.match(source, /import \{[^}]*readWithFirstWaveTogether[^}]*\} from "\.\/work-gate\/reads\/read-memo-and-exit\.ts"/);
   assert.match(source, /batch = defaultBatchFor\(run\)/);
   assert.match(source, /function defaultBatchFor\([^)]*\)[^{]*\{\s*return run === defaultRun \? runBatch : undefined;/);

@@ -22,7 +22,7 @@ import { fileURLToPath } from "node:url";
 import { FYI_STALE_MS, handoffQueuePath, isLeadSeat, readHandoffs } from "../../wake/seat-reset.ts";
 import { foldFyis, retireRiddenFyis, ridingGateOrders } from "../../wake/fyi-queue.ts";
 import { holdsAsFyi, SETTLE_TEST_CLOCK_ENV } from "../../wake/fyi-delivery-and-limits.ts";
-import { EXIT, STANCE, directRecordPath, promptOrQueue } from "../../sessions/prompt-session.ts";
+import { EXIT, STANCE, directRecordPath, promptOrQueue } from "../../sessions/prompt-session-program.ts";
 import { startedPanes } from "../started-programs/started-pane.ts";
 import { hostFileWithoutStateDirectory } from "../../lib/stand-ins/undeclared-host-fixture.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";

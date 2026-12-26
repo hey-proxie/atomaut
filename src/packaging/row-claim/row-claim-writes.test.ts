@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { claimRow, claimWithWorktree, moveProjectStatus } from "../../row-claim.ts";
+import { claimRow, claimWithWorktree, moveProjectStatus } from "../../row-claim-program.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -160,7 +160,7 @@ test("a batch that cannot START does not stop the claim: the creates run one at 
 });
 
 test("THE WIRING: the real batch is the default only when `run` is the real `gh`, and the creates take it from there", () => {
-  const source = readFileSync(resolve(here, "row-claim.ts"), "utf8");
+  const source = readFileSync(resolve(here, "row-claim-program.ts"), "utf8");
   assert.match(source, /labelBatch = defaultBatchFor\(run\)/);
   assert.match(source, /function defaultBatchFor\([^)]*\)[^{]*\{\s*return run === defaultRun \? runBatch : undefined;/);
   const writes = readFileSync(resolve(here, "row-claim/claim-decision-and-label-writes.ts"), "utf8");

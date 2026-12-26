@@ -1,5 +1,5 @@
 import type { defaultRun } from "../issue-body-and-region-checks.ts";
-import type { fetchLabels as fetchIssueLabels } from "../../row-claim.ts";
+import type { fetchLabels as fetchIssueLabels } from "../../row-claim-program.ts";
 import type { fetchIssueBoardStatus } from "../title-kind-and-label-refusals.ts";
 import type { ensureLabelsOn, moveTrackerStatus } from "./board-writes.ts";
 import type { SpecLintAtPromotion } from "./promotion-gate.types.ts";

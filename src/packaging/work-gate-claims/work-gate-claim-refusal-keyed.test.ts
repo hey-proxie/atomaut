@@ -9,7 +9,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { claimRefusalOf } from "../../work-gate/causes/rows-claims.ts";
-import { claimNames, worktreeTargetReason } from "../../row-claim.ts";
+import { claimNames, worktreeTargetReason } from "../../row-claim-program.ts";
 
 const KEYED = { number: 724, repoKey: "agent-org" };
 const UNKEYED = { number: 724 };

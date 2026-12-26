@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { testEachWith } from "../../lib/test-each.ts";
 import { regionRefusalReason } from "../../row-file/issue-body-and-region-checks.ts";
 import { NOT_A_COMMIT } from "../../specs/region-paths.ts";
-import { startability, subjectAndRegionFacts } from "../../row-reachability.ts";
+import { startability, subjectAndRegionFacts } from "../../row-reachability-program.ts";
 import { declarationDisagreement, fleetOrLabAcceptance, untrimmedFleetMention } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { directoryRegionWarning, slashlessDirectoryWarning, unrecognisedRegionWarning } from "../../row-file/issue-body-and-region-checks.ts";
 import { withAcceptanceLane } from "../../row-file/roadmap-and-milestone-checks.ts";

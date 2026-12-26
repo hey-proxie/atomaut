@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { parseProjectDeclaration } from "../../project/project-config.ts";
 import {
   b4Lines, claimNames, claimWithWorktree, reportB4, sessionEligibilityReason, trackerClaimRefusal, trackerFor,
-} from "../../row-claim.ts";
+} from "../../row-claim-program.ts";
 import {
   declaredClosedRows, fileOverlapReason, lookupMyRegionFiles, lookupOpenPrFiles,
 } from "../../row-claim/file-overlap-rule.ts";

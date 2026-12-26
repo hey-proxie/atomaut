@@ -29,7 +29,7 @@ import type { LoadOptions } from "./work-gate-loads-without-roles.types.ts";
  * @param given.roster the sessions roster to write into the roles directory, when there is one
  */
 function loadGate({ roster }: LoadOptions) {
-  const entry = toolFile("src/work-gate.ts");
+  const entry = toolFile("src/work-gate-program.ts");
   const closure = importCheckedGateClosure(entry);
   const scratch = mkdtempSync(join(tmpdir(), "agent-org-roles-"));
   const root = realpathSync(scratch);

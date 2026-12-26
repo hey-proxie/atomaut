@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { shimTextFor } from "./launcher.ts";
 import type { CopyComparison } from "../tool-copy/index.types.ts";
-import { checkCommand, outcomeLines } from "../shell-command-cli.ts";
+import { checkCommand, outcomeLines } from "../shell-command-cli-program.ts";
 import { fixShellCommand } from "./shell-command-fix.ts";
 import type { FixDependencies } from "./shell-command-fix.types.ts";
 import { judgeShellCommand, readShellCommand, realShellDependencies, shellContext } from "./shell-command.ts";

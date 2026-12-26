@@ -26,7 +26,7 @@ async function gateOrders() {
   writeFileSync(declaration, JSON.stringify({ roles: { dir: ".agent-org/roles" }, ...parsed }));
   mkdirSync(join(PROJECT_ROOT, ".agent-org", "roles"), { recursive: true });
   writeFileSync(join(PROJECT_ROOT, ".agent-org", "roles", "sessions.json"), JSON.stringify({ live: [], retired: [] }));
-  const gate = await import("../../work-gate.ts");
+  const gate = await import("../../work-gate-program.ts");
   return gate.hostDriftOrders;
 }
 

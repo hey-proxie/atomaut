@@ -2,7 +2,7 @@ import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { sessionClaim } from "./session-claim.ts";
 import type { ClaimDependencies } from "./session-claim.types.ts";
-import { INTERACTIVE_SESSION } from "../worktree/worktree-owner.ts";
+import { INTERACTIVE_SESSION } from "../worktree/worktree-owner-program.ts";
 import { withEndedLabels } from "../work-gate/pr-owners.ts";
 import { labelAfterCreate, unstampableRefusal } from "../pulls/pr-open.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";

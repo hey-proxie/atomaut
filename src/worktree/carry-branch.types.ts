@@ -1,6 +1,6 @@
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
 import type { recordRemoval } from "./worktree-removal-log.ts";
-import type { stampWorktree } from "./worktree-owner.ts";
+import type { stampWorktree } from "./worktree-owner-program.ts";
 
 /** Runs a program and answers what it printed; a test replaces it with a fake. */
 export type CommandRun = (command: string, arguments_: string[], options?: { cwd?: string; }) => string;

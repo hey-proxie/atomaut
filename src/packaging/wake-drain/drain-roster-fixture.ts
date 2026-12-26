@@ -48,7 +48,7 @@ export const { activeDrain, drainedRoles, drainInForce, cyclesReport, spawnClaim
 export const { readSpareCycles, sparePathsFrom } = await import("../../wake/session-endings.ts");
 export const { spareRoles } = await import("../../wake/merge-queue-wait.ts");
 export const { drainReason } = await import("../../row-claim/runner-rule.ts");
-export const { claimRow } = await import("../../row-claim.ts");
+export const { claimRow } = await import("../../row-claim-program.ts");
 export const { REPO } = await import("../../project/project-identity.ts");
 export const { createFakeCodeHost } = await import("../../plugins/fakes/code-host.ts");
 export const { fakeRow } = await import("../../plugins/fakes/code-host-rows.ts");

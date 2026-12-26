@@ -1,4 +1,4 @@
-import type { readOtherScopes } from "../../work-gate.ts";
+import type { readOtherScopes } from "../../work-gate-program.ts";
 
 /** A lane of the other scopes, as the gate reads it. */
 export type Lane = ReturnType<typeof readOtherScopes>[number];

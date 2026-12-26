@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { oneRowReason } from "../../row-claim/runner-rule.ts";
-import { claimRow } from "../../row-claim.ts";
+import { claimRow } from "../../row-claim-program.ts";
 import { openClaimHome, runRowClaim, type ClaimHome } from "../../row-claim/command-in-process.test.support.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";

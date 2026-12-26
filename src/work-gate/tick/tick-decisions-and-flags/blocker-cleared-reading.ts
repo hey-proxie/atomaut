@@ -6,7 +6,7 @@ import { todayIso, ANSWER_PREFIX } from "../../../holds/waiting-condition.ts";
 import { subjectMention, subjectRef } from "../../../review/review-attribution.ts";
 import { clearingAskWindow, holderWaitingOn, staleClearing } from "../../causes/rows-blocker-cleared.ts";
 import type { BlockerClearedOptions, BlockerClearedOrder, BlockerClearedOrderInput, BlockerClearedReadingResult, ClearedOutcome, ClearedSeams } from "./blocker-cleared-reading.types.ts";
-import { rowsWithOpenPr } from "../../../work-gate.ts";
+import { rowsWithOpenPr } from "../../../work-gate-program.ts";
 import { MAX_ROW_ORDERS_PER_TICK, declaredBlockers, labelsOf, sessionOf } from "../../vocabulary.ts";
 
 /**

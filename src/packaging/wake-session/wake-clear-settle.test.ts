@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { deliver, CLEAR_SETTLE_MS } from "../../wake/fyi-queue.ts";
 import { deliverHandoffs } from "../../wake/session-endings.ts";
 import { COMPACT_THRESHOLD_TOKENS } from "../../wake/fyi-delivery-and-limits.ts";
-import { clearThenPrompt } from "../../sessions/prompt-session.ts";
+import { clearThenPrompt } from "../../sessions/prompt-session-program.ts";
 import { testEach } from "../../lib/test-each.ts";
 import type { DirectoryBody } from "../../claims/idle-claimant-stopped.types.ts";
 

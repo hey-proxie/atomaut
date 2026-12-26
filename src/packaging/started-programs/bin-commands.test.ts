@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { main, planInvocation } from "../../bin-program.ts";
-import { printCheck } from "../../messaging/selftest/check.ts";
+import { printCheck } from "../../messaging/selftest/check-program.ts";
 import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { assertRefusesAndListsCommands, declareVoice } from "./bin-commands.test.support.ts";
 import { COMMANDS, FIXED_ARGS, INTERNAL } from "../../commands.ts";
@@ -82,6 +82,21 @@ test("every COMMANDS entry names a program that exists under src/ or in a bundle
     assert.ok(existsSync(join(SRC, file)), `${name} -> ${file} does not exist`);
   }
   for (const name of Object.keys(FIXED_ARGS)) assert.ok(Object.hasOwn(COMMANDS, name), `FIXED_ARGS names ${name}, which is no command`);
+});
+
+/**
+ * What a command's program has besides its start: a start line missing, or something for another file to import.
+ * @param source the program's text
+ */
+function mixesCommandAndModule(source: string): boolean {
+  return !source.startsWith("#!/usr/bin/env node\n") || /^export /m.test(source);
+}
+
+test("every command's program only starts its module: it begins with `#!` and exports nothing, so no file is both a command and shared code", () => {
+  assert.equal(mixesCommandAndModule('#!/usr/bin/env node\nimport { main } from "./x-program.ts";\n\nmain();\n'), false, "CONTROL: a thin program passes");
+  for (const mixed of ["export function main() {}\nif (import.meta.url === entry) main();\n", "#!/usr/bin/env node\nexport const LIMIT = 1;\n"]) assert.equal(mixesCommandAndModule(mixed), true, `CONTROL: ${mixed}`);
+  const mixing = Object.values(COMMANDS).filter((file) => mixesCommandAndModule(readFileSync(join(SRC, file), "utf8")));
+  assert.deepEqual(mixing, [], `put the shared code of these in \`<name>-program.ts\` and leave only the start here: ${mixing.join(", ")}`);
 });
 
 test("the table's keys are written once each: an object literal silently keeps the LAST of a duplicated key", () => {

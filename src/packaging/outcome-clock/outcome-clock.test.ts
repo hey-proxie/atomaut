@@ -22,7 +22,7 @@ const { orgHealthTick } = await import("../../org-health/fleet-build-readings.ts
 const { stallReasonOf, STALL_REASON } = await import("../../work-gate/pr-orders/pr-gate-readings.ts");
 const { WAIT_FIELDS } = await import("../../claims/idle-claimant.ts");
 const { overdueFacts, claimedRowFacts, orgHealthNow, needsHolderAgents, OVERDUE_IDLE_CLAIM_MINUTES, IDLE_CLAIM_REASON } = await import("../../work-gate/org-health.ts");
-const { claimRecordComment } = await import("../../row-claim.ts");
+const { claimRecordComment } = await import("../../row-claim-program.ts");
 
 const MINUTE_MS = 60_000;
 const NOW = Date.parse("2026-10-04T16:00:00Z");

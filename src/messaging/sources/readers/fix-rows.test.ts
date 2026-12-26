@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
-import { assertReadOnlyGh } from "../../watch.ts";
+import { assertReadOnlyGh } from "../../watch-program.ts";
 import { readEpisodeStart, readFixRow } from "../readers.ts";
 import { REPO, freshDirectory, fakeGithub, INCIDENTS, commentsPath, DOWN, readersFor } from "./readers-fixture.test.support.ts";
 import type { LedgerLineInput } from "./fix-rows.types.ts";

@@ -8,7 +8,7 @@
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { homeProjectDeclaration } from "../../project/project-config.ts";
-import { readLanesAfterOutageCheck, readOtherScopes } from "../../work-gate.ts";
+import { readLanesAfterOutageCheck, readOtherScopes } from "../../work-gate-program.ts";
 import { readTrackerLanes } from "../../work-gate/tick.ts";
 import { scopesOf } from "../../work-gate/vocabulary.ts";
 import { workGateSource } from "../../lib/source-reading/work-gate-source.ts";
@@ -115,7 +115,7 @@ test("a refused repository is that lane's null beside the answers of the others 
 
 test("`main` asks through this reader AFTER the outage check, and asks neither reader on its own", () => {
   const source = workGateSource();
-  const main = source.slice(source.indexOf("\nfunction main() {"));
+  const main = source.slice(source.indexOf("\nexport function main() {"));
   const outageAt = main.indexOf("cannotAskExit({");
   const waveAt = main.indexOf("readLanesAfterOutageCheck(");
   assert.ok(outageAt > 0, "the outage check (`cannotAskExit`) is still in `main`");

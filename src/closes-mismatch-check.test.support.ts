@@ -2,7 +2,7 @@
 import type { ClaimedRow } from "./closes-mismatch-check-program.ts";
 import { homeProjectDeclaration } from "./project/project-config.ts";
 import { REPO } from "./project/project-identity.ts";
-import { claimRecordComment } from "./row-claim.ts";
+import { claimRecordComment } from "./row-claim-program.ts";
 import type { ClaimedRowOptions } from "./closes-mismatch-check.test.support.types.ts";
 
 export const BRANCH = "agent/a-pull-request-that-4770";

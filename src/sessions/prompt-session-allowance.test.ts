@@ -10,7 +10,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { DEEP_QUEUE, EXIT, STANCE, directRecordPath, promptOrQueue } from "./prompt-session.ts";
+import { DEEP_QUEUE, EXIT, STANCE, directRecordPath, promptOrQueue } from "./prompt-session-program.ts";
 import { limitedHome, withHome, writePause } from "../wake/allowance-fixture.ts";
 import { queueHandoff, readHandoffs } from "../wake/seat-reset.ts";
 import type { Case, ChunkSink, ExitCodeBody, QuietRun, Unmute } from "./prompt-session-allowance.types.ts";

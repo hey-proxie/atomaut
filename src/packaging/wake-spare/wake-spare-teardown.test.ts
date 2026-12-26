@@ -19,7 +19,7 @@ import { spareRoles, spareInstances, spareDecision, cycleVerdict, SPARE_CLAIM_BO
 import { consecutiveClean } from "../../wake/release-line-and-seats.ts";
 import { endFinishedSpares } from "../../wake/ci-class-and-spares.ts";
 import { spareWorktrees } from "../../wake/ci-class-and-spares/spare-teardown.ts";
-import { stampWorktree } from "../../worktree/worktree-owner.ts";
+import { stampWorktree } from "../../worktree/worktree-owner-program.ts";
 import { memoryClaimGit } from "../../row-claim/claim-git-memory.test.support.ts";
 import { spawnEnvironment, WORKERS_GH_CONFIG_DIR } from "../../wake/pull-request-spawn-orders.ts";
 import { readSpareCycles, sparePathsFrom } from "../../wake/session-endings.ts";

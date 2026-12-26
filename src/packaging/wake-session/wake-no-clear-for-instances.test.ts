@@ -22,7 +22,7 @@ import { deliverHandoffs as settlingDeliverHandoffs, ledgerLine, readLedger } fr
 import { isPerRowInstance, instanceCacheRead, COMPACT_THRESHOLD_TOKENS } from "../../wake/fyi-delivery-and-limits.ts";
 import { clearBeforeOrder } from "../../wake/merge-queue-wait.ts";
 import { ledgerKeyOf } from "../../wake/seat-reset.ts";
-import { clearThenPrompt as settlingClearThenPrompt } from "../../sessions/prompt-session.ts";
+import { clearThenPrompt as settlingClearThenPrompt } from "../../sessions/prompt-session-program.ts";
 import type { RecordOptions } from "./wake-no-clear-for-instances.types.ts";
 
 /** #2546: a test that is not ABOUT the clear's five-second settle does not wait it; `wake-clear-settle.test.ts` pins the delay. */

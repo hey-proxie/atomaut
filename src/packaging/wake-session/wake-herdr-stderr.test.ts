@@ -18,7 +18,7 @@ import type { ProbeOptions } from "./wake-herdr-stderr.types.ts";
 
 const HERDR_AGENTS = pathToFileURL(fileURLToPath(new URL("../../agents/herdr-agents.ts", import.meta.url))).href;
 const HOST_UNITS = pathToFileURL(fileURLToPath(new URL("../../host-units/gh-wrapper-and-notes.ts", import.meta.url))).href;
-const PROMPT_SESSION = pathToFileURL(fileURLToPath(new URL("../../sessions/prompt-session.ts", import.meta.url))).href;
+const PROMPT_SESSION = pathToFileURL(fileURLToPath(new URL("../../sessions/prompt-session-program.ts", import.meta.url))).href;
 
 /** The child: `readAgents()` through its default runner, or `herdrRun` with its thrown error printed, so the test can read what rode on it. */
 const DRIVER = `

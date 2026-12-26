@@ -13,7 +13,7 @@
  */
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { claimRecordComment } from "../row-claim.ts";
+import { claimRecordComment } from "../row-claim-program.ts";
 import { claimFactsFrom, readClaim, readLabelEvents, sessionLabelAddedAt, type Reading } from "../claim-stall/stall-causes-and-claim-readings.ts";
 import type { HostReads } from "../claim-stall/stall-causes-and-claim-readings/git-reads.types.ts";
 import type { WhyOf } from "./claim-stall-git-reads.types.ts";

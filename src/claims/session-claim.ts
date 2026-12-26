@@ -6,7 +6,7 @@ import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { originRepositoryOf } from "../pulls/pr-open.ts";
 import { TICKET_ENV } from "../ticket-mode/worktree-command.ts";
-import { INTERACTIVE_SESSION, OWNER_FILE, stampWorktree, worktreeOwner } from "../worktree/worktree-owner.ts";
+import { INTERACTIVE_SESSION, OWNER_FILE, stampWorktree, worktreeOwner } from "../worktree/worktree-owner-program.ts";
 import type { ClaimDependencies, ClaimResult } from "./session-claim.types.ts";
 
 export function main() {

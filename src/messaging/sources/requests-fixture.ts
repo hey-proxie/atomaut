@@ -1,5 +1,5 @@
 // @ts-check
-import { READ_METHODS } from "../watch.ts";
+import { READ_METHODS } from "../watch-program.ts";
 import type { BriefOptions, ReadsByName } from "./requests-fixture.types.ts";
 
 export const REPO = "a11ign/a11ign";

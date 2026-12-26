@@ -3,7 +3,7 @@
  */
 import { existsSync } from "node:fs";
 import { LS_REMOTE_ARGS, branchesForRow } from "./row-branch-rule.ts";
-import { worktreeOwner, OWNER_FILE } from "../worktree/worktree-owner.ts";
+import { worktreeOwner, OWNER_FILE } from "../worktree/worktree-owner-program.ts";
 import { defaultRun, WORKTREE_CAP } from "./claim-runners-and-vocabulary.ts";
 import { fetchClaimComments, claimRecordFrom, claimRecordSession, claimedBranchesOf } from "./claim-record-reading.ts";
 import type { RowBranchHead } from "./row-branch-rule.types.ts";

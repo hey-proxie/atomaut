@@ -2,7 +2,7 @@
  * `BACKLOG_LABEL` is imported from `project-vocabulary.ts`, not `claim-labels.ts`: `backlog` is not one of that file's four claim-lifecycle labels, and `READY_LABEL` stays there.
  */
 import { flagValue } from "../lib/cli-flags.ts";
-import { filedByLine } from "../row-claim.ts";
+import { filedByLine } from "../row-claim-program.ts";
 import { PROJECT_NUMBER } from "../board/board-snapshot.ts";
 import { REPO } from "../project/project-identity.ts";
 import { DEFECT_LABEL } from "../failures/defect-class-line.ts";

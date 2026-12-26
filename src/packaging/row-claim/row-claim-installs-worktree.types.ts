@@ -1,4 +1,4 @@
-import type { claimWithWorktree } from "../../row-claim.ts";
+import type { claimWithWorktree } from "../../row-claim-program.ts";
 
 /** The `exec` a claim's worktree install and probe run through, which stands in for `pnpm` and `node`. */
 export type Exec = NonNullable<Parameters<typeof claimWithWorktree>[2]["exec"]>;

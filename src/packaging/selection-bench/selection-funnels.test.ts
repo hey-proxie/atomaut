@@ -45,7 +45,7 @@ const QUEUE_FILES: ReadonlySet<string> = new Set(["src/ticket-mode/queue/queue-e
 const CONTROL_EDGES = [["src/worktree/worktree-removal-log.ts", "src/ticket-mode/reviewer-gate/review-checkout.ts"], ["src/plugins/rows.ts", "src/worktree/worktree-removal.ts"],
   ["src/ticket-mode/ticket-source/declared-remains.ts", "src/ticket-mode/ticket-source/outcome.ts"], ["src/ticket-mode/ticket-source/declared-remains.ts", "src/ticket-mode/queue/queue-entries-and-outcomes.ts"],
   ["src/commands.ts", "src/command-program.ts"], ["src/plugins/contracts/versions.ts", "src/plugins/built-in.ts"], ["src/plugins/fakes/tickets/tracker-writing.ts", "src/plugins/built-in.ts"],
-  ["src/plugins/fakes/tickets/tracker-writing.ts", "src/plugins/fakes/tracker.ts"], ["src/worktree/worktree-owner-file.ts", "src/worktree/worktree-removal-log.ts"], ["src/worktree/worktree-owner-file.ts", "src/worktree/worktree-owner.ts"],
+  ["src/plugins/fakes/tickets/tracker-writing.ts", "src/plugins/fakes/tracker.ts"], ["src/worktree/worktree-owner-file.ts", "src/worktree/worktree-removal-log.ts"], ["src/worktree/worktree-owner-file.ts", "src/worktree/worktree-owner-program.ts"],
   ["src/messaging/providers/plugin-helpers.ts", "src/plugins/active.ts"], ["src/plugins/publishing-helpers.ts", "src/plugins/active.ts"]] as const;
 
 const forward: Forward = readForward();
@@ -108,6 +108,6 @@ test("the registry reaches no contract file but the versions, and not the fake t
 });
 
 test("the removal log reaches neither the `worktree:whose` command nor the scope check", () => {
-  const chains = chainsFrom(forward, ["src/worktree/worktree-removal-log.ts"], (path) => path === "src/worktree/worktree-owner.ts" || path === "src/worktree/worktree-scopes.ts");
+  const chains = chainsFrom(forward, ["src/worktree/worktree-removal-log.ts"], (path) => path === "src/worktree/worktree-owner-program.ts" || path === "src/worktree/worktree-scopes.ts");
   assert.deepEqual(chains, [], `these chains bring the worktree commands into the reviewer gate:\n${chains.join("\n")}`);
 });

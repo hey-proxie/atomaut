@@ -1,7 +1,7 @@
 /**
  * The writes to a row's board Status and to its label set, on the home tracker's board or on another tracker's.
  */
-import { ensureLabelsExist, moveProjectStatus } from "../../row-claim.ts";
+import { ensureLabelsExist, moveProjectStatus } from "../../row-claim-program.ts";
 import { rows } from "../../plugins/rows.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { defaultRun } from "../issue-body-and-region-checks.ts";
