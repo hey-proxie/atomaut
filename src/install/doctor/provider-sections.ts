@@ -1,6 +1,7 @@
 // @ts-check
 import type { ProviderBlock } from "../../ticket-mode/providers/providers.ts";
 import { providersOfText, PROVIDER_BLOCKS } from "../../ticket-mode/providers/providers.ts";
+import { attempt, messageOf } from "../../lib/attempt.ts";
 import { failed, ok } from "./rows/check-row.ts";
 import type { Check } from "./rows/check-row.types.ts";
 import { agentOrgRepair, guardedRepair } from "./doctor-repair.ts";
@@ -137,7 +138,7 @@ function reviewerSummary(settings: TicketSettings, dependencies: DoctorDependenc
 }
 
 /**
- * The `reviewer starts` row (A11-241): green while herdr refuses no start, red naming each pull request, its head, how many starts in a row it refused, and herdr's reason, which is the fix. Null where there is no reviewer to
+ * The `reviewer starts` row (A11-241): red while the running board has no reviewer it should have (HEY-66), in the board's words; else green while herdr refuses no start, red naming each pull request, its head, how many starts in a row it refused, and herdr's reason, which is the fix. Null where there is no reviewer to
  * start: the provider is none or switched off. The board tries again on every sweep, so a refusal that is mended elsewhere (a herdr upgrade, a codex trust entry) clears by itself.
  *
  * @param settings the host's ticket settings, which say whether a reviewer runs
@@ -152,6 +153,9 @@ const times = (count: number): string => (count === 1 ? "once" : `${count} times
 function reviewerStartsCheck(settings: TicketSettings, dependencies: DoctorDependencies): Check | null {
   const { provider, enabled } = settings.providers.blocks.reviewer;
   if (!enabled || provider === "none") return null;
+  const missing = attempt(() => dependencies.reviewerMissing(settings.stateDir));
+  if (!missing.ok) return failed("reviewer starts", `whether the board has its reviewer cannot be read: ${messageOf(missing.error)}`, "fix or delete the file it names: the board writes it again on its next sweep");
+  if (missing.value !== null) return failed("reviewer starts", missing.value, "restart the board, after fixing anything the sentence names");
   const refused = dependencies.reviewerRefusals(settings.stateDir);
   if (refused.length === 0) return ok("reviewer starts", "herdr has refused no reviewer start");
   const detail = refused.map(({ url, head, count, reason }) => `${pullLabel(url)} at ${head.slice(0, 8)} refused ${times(count)}: ${reason}`).join("; ");

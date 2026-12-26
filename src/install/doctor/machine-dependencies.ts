@@ -38,6 +38,7 @@ import { pluginProblems } from "../../ticket-mode/plugin-settings/plugins.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
 import { loadedCodeHost } from "../../plugins/code-host-slot.ts";
 import { readOrganisation, unclonedOf } from "../../ticket-mode/worktree-ready/org-repos.ts";
+import { loadSignals } from "../../ticket-mode/board-signals/store.ts";
 import { warmOrigins, readReviewerMemory, reviewerMemoryPath, splitHeadKey, realOriginRun } from "../../ticket-mode/reviewer-port/reviewer-port.ts";
 import { flakesViewOf, flakesPath } from "../../ticket-mode/pull-reading/flakes.ts";
 import { chromiumReport } from "../programs/chromium.ts";
@@ -120,10 +121,11 @@ function installReadings(): Pick<DoctorDependencies, "updateStatus" | "drain" | 
   };
 }
 
-function boardReadings(): Pick<DoctorDependencies, "runs" | "longWaits" | "waitDays" | "spans" | "flakes" | "reviewerRefusals" | "eventTunnel" | "chromium" | "reliabilityWatches" | "boardFigures" | "watchdog" | "newerVersions"> {
+function boardReadings(): Pick<DoctorDependencies, "runs" | "longWaits" | "waitDays" | "spans" | "flakes" | "reviewerRefusals" | "reviewerMissing" | "eventTunnel" | "chromium" | "reliabilityWatches" | "boardFigures" | "watchdog" | "newerVersions"> {
   return {
     runs: runsReading, newerVersions: () => newerVersionSettings(toolDirectory(process.env, homedir()), runningToolVersion()), longWaits: longWaitsReading, waitDays: () => readWaitDays(), spans: () => readSpans(),
     flakes: (stateDirectory) => flakesViewOf(flakesPath(stateDirectory), Date.now()),
+    reviewerMissing: (stateDirectory) => loadSignals(stateDirectory).find(({ kind }) => kind === "reviewer-missing")?.reason ?? null,
     reviewerRefusals: (stateDirectory) => [...readReviewerMemory(reviewerMemoryPath(stateDirectory)).memory.refusals].map(([key, { count, reason }]) => ({ ...splitHeadKey(key), count, reason })),
     eventTunnel: readEventTunnel, chromium: () => chromiumReport(), reliabilityWatches: reliabilityWatchesOf,
     ...boardHealthReaders(),
