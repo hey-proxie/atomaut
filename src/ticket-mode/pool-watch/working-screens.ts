@@ -93,7 +93,7 @@ async function readScreenOf({ context, panes, status }: ScreenReads, { name, ent
   const readAt = context.now();
   panes.set(name, { ...pane, readAt });
   const read = await readPane(context, runPlace(context, entry));
-  const isShown = read.read === "shown" ? read.prompt !== null : pane.shown;
+  const isShown = read.read === "shown" ? read.prompt !== null : (panes.get(name) ?? pane).shown;
   panes.set(name, { ...pane, readAt, shown: isShown });
   const isSure = read.read === "shown" || entry.waiting === true;
   if (isShown && isSure) status.set(name, "blocked");

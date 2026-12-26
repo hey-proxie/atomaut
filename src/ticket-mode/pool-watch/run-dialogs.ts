@@ -17,6 +17,7 @@ import type { RunDialogs, SeenPane, ShownPane } from "./run-dialogs.types.ts";
 
 
 /**
+ * A run listed as blocked over a working pane (HEY-427) whose second read shows no prompt is left for this pass: the prompt went, or the pane could not be read.
  * A running run's dialogs, answered without holding the loop: a start dialog for a sitting agent, then a Claude Code safety prompt is answered No and the agent
  * told why, Claude Code's resume menu is answered with its summary (HEY-398), any other is left for a person, with its first line (A11-174). Null when the run is answered, ended or left.
  * @param context the pool

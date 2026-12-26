@@ -29,9 +29,9 @@ const HINT_START = /^\s*(?:tab to amend|esc(?:ape)? to|(?:press )?enter to|↑|�
 /** The hints that offer Esc or Enter: the first two of {@link HINTS}. */
 const KEY_OFFERS = HINTS.slice(0, 2);
 /** A mark that starts a line of output or an input box, which no key hint holds. */
-const OUTPUT_MARK = /[›❯●⏺]/;
+export const OUTPUT_MARK = /[›❯●⏺]/;
 /** The most lines a narrow pane wraps a key hint into. */
-const HINT_LINES = 3;
+export const HINT_LINES = 3;
 
 const isHint = (line: string): boolean => HINTS.some((hint) => hint.test(line));
 export const isFrame = (line: string): boolean => line !== "" && FRAME.test(line);
