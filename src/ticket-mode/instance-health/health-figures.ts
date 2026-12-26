@@ -32,7 +32,7 @@ export function healthFigures(measured: MeasuredFigures, pool: PoolFigures, opti
     ...(pool.reviewers === undefined ? {} : { reviewers: pool.reviewers }) };
 }
 
-export const sinceOrNull = (at: number | undefined | null, now: number): number | null => (at === undefined || at === null ? null : Math.max(0, now - at));
+export const sinceOrNull = (at: number | null, now: number): number | null => (at === null ? null : Math.max(0, now - at));
 
 /**
  * The run figures of a queue at `now`: the latest start any entry records (or `lastStartAt`, a start this instance made that the queue has since dropped, such as a run queued again), `startable` entries as many as the

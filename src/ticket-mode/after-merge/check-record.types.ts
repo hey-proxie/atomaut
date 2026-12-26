@@ -42,7 +42,7 @@ export type CheckRecord = Readonly<{
   /** How many times a verifier run said to read the check again, and why the last did (HEY-220). Absent until one does. */
   readAgain?: Readonly<{ times: number; why: string }>;
   /** What a verifier run said this host lacks (A11-361): the capability, in the run's words, a check that cannot run here parks on. It stays open, fails nothing and files no ticket of its own: one ticket is filed for each capability (`request`, the writer run, or null for none), and a runner that has it takes the check (`routedTo`). */
-  needs?: Readonly<{ capability: string; why: string; request?: string | null; routedTo?: string }>;
+  needs?: Readonly<{ capability: string; why: string; request?: string; routedTo?: string }>;
   /** How many migration passes (A11-302) have been queued for a check still on the retired runner: after two, the board gives it to an agent. */
   migrating?: Readonly<{ tries: number }>;
   /** What the one-time migration (A11-302) did to the record: the runner it was read as, and when. */
@@ -61,6 +61,7 @@ export type CheckRecord = Readonly<{
   /** True once the close is posted on the ticket, or while it is being posted; false when the tracker cannot post it. Absent while it is still to be posted. */
   posted?: boolean;
   /** A failed check's follow-up, once decided: the writer request it was filed by, or null when none is filed. Absent while it is undecided. */
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the checks file on disk holds null for a follow-up decided as none (route.ts writerOf reads null from the request body) and leaves the field out until one is decided (checks.ts makes each record without it)
   followUp?: string | null;
 }>;
 

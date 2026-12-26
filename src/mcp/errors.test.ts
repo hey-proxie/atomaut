@@ -43,7 +43,7 @@ async function store({ refusals = 0, refusal = NO_MEMORY } = {}) {
 }
 
 /** The board as the command reaches it: its route, over `monitoringLogs`, or over `journal` where that is null. */
-const boardOver = (monitoringLogs: string | null, journal?: OwnJournal): BoardClient => ({
+const boardOver = (monitoringLogs: string | undefined, journal?: OwnJournal): BoardClient => ({
   read: async (path) => {
     const url = new URL(path, "http://board");
     const [status, body] = (await errorsRoute({ now: () => NOW, monitoringLogs, journal }, { method: "GET", path: url.pathname, query: url.searchParams })) ?? [0, {}];
@@ -100,11 +100,11 @@ async function failureOf(call: Promise<unknown>): Promise<unknown> {
 
 test("a board with no store lists its own host's journal, and says so in the first line", async () => {
   const { asked, own } = journal();
-  const text = await errorsAnswer(["--host=agents", "--since=24h"], boardOver(null, own), NOW - 2_000);
+  const text = await errorsAnswer(["--host=agents", "--since=24h"], boardOver(undefined, own), NOW - 2_000);
   assert.match(text, /^Since 2026-12-22T02:59Z, from agents's own journal only\.\n/);
   assert.match(text, /agents atomaut-terminal\.service: failed 4, restarted 3/);
   assert.match(text, /7× agents atomaut-instance\.service: HEY-1 crashed/);
-  const [tool] = errorTools({ board: boardOver(null, own), now: () => NOW });
+  const [tool] = errorTools({ board: boardOver(undefined, own), now: () => NOW });
   const answer = await tool!.call({});
   assert.match(answer.text, /from agents's own journal only[\s\S]*atomaut-terminal\.service: failed 4/);
   assert.equal(asked.length, 2);
@@ -119,22 +119,22 @@ test("an empty list of one host's journal names the host, and one that was not a
 
 test("another host and a window over 24 hours are each refused in a line, and the journal is not read", async () => {
   const { asked, own } = journal();
-  assert.equal(await refusedWith(["--host=ai-server"], boardOver(null, own)),
+  assert.equal(await refusedWith(["--host=ai-server"], boardOver(undefined, own)),
     "atomaut errors: this board reads only agents's own journal: ask for ai-server on the store host's board (docs/guide/monitoring.md)\n");
-  await assert.rejects(errorsAnswer(["--since=25h"], boardOver(null, own), NOW), /at most 24 hours back.*store host's board/);
-  await assert.rejects(errorsAnswer(["--unit=x\" or *"], boardOver(null, own), NOW), /unit must be a unit's name/);
+  await assert.rejects(errorsAnswer(["--since=25h"], boardOver(undefined, own), NOW), /at most 24 hours back.*store host's board/);
+  await assert.rejects(errorsAnswer(["--unit=x\" or *"], boardOver(undefined, own), NOW), /unit must be a unit's name/);
   assert.equal(asked.length, 0);
 });
 
 test("a host with no journal is told where to look, in one line", async () => {
   const mac = journalReader({ host: "mac", platform: "darwin", env: { HOME: "/Users/someone" } });
-  const said = await refusedWith([], boardOver(null, mac));
+  const said = await refusedWith([], boardOver(undefined, mac));
   assert.match(said, /^atomaut errors: this host has no systemd journal: ask on the store host's board .*unit log files in .*logs\n$/);
 });
 
 test("a journal that cannot be read is an error, never an empty list", async () => {
   const { own } = journal({ fails: new Error("journalctl ended with 1: Failed to open journal") });
-  assert.equal(await refusedWith([], boardOver(null, own)), "atomaut errors: this host's journal could not be read: journalctl ended with 1: Failed to open journal\n");
+  assert.equal(await refusedWith([], boardOver(undefined, own)), "atomaut errors: this host's journal could not be read: journalctl ended with 1: Failed to open journal\n");
 });
 
 test("a name that could add to the store's query is refused", async () => {

@@ -104,7 +104,7 @@ test("the board thread's snapshot carries the figures: the loop over a minute an
   const hour = { p50Ms: 2, p99Ms: 80, maxMs: 900, windowMs: 3_600_000 };
   const health: HealthView = { loop: { board: READING }, blocking: [], measured: { loop: READING, hour, holds: 7, calls: CALLS }, githubCalls: null };
   const board = { store: { get: () => ({ entries: [], max: 3, paused: false }) }, update: () => null, pool: { figures: () => POOL } } as unknown as Parameters<typeof snapshotOf>[0];
-  const snapshot = snapshotOf(board, null, { health, at: 1_761_400_100_000, figures: figuresOf(board, health, { at: 1_761_400_100_000, startedAt: 1_761_400_000_000 }) });
+  const snapshot = snapshotOf(board, null, { health, at: 1_761_400_100_000, figures: figuresOf(board, health, { at: 1_761_400_100_000, startedAt: 1_761_400_000_000 }) ?? undefined });
   assert.deepEqual(snapshot.figures, {
     at: 1_761_400_100_000, uptimeMs: 100_000,
     loop: { lastMinute: { p50Ms: READING.p50Ms, p99Ms: READING.p99Ms }, lastHour: { p50Ms: 2, p99Ms: 80 } },
@@ -119,7 +119,7 @@ test("/api/health serves the figures as the latest snapshot holds them, with the
   const view = requestHealthView(READING, { snapshot: { loop: READING, blocking: [], figures }, receivedAt: 1_000 }, { now: 4_000, syncCalls: 0, watchdog });
   assert.deepEqual([view.figures, view.boardSnapshotAgeMs, view.watchdog], [figures, 3_000, watchdog]);
   const page = { linear: { calls: 100, failures: 100, failuresPer100: 100 }, github: { calls: 0, failures: 0, failuresPer100: 0 }, herdr: { calls: 0, failures: 0, failuresPer100: 0 } };
-  const joined = requestHealthView(READING, { snapshot: { loop: READING, blocking: [], figures }, receivedAt: 1_000 }, { now: 4_000, syncCalls: 0, watchdog: null, pageCalls: page });
+  const joined = requestHealthView(READING, { snapshot: { loop: READING, blocking: [], figures }, receivedAt: 1_000 }, { now: 4_000, syncCalls: 0, pageCalls: page });
   assert.deepEqual(joined.figures?.calls.linear, { calls: 100, failures: 100, failuresPer100: 100 }, "the page's reads are the instance's calls too");
   assert.deepEqual(joined.figures?.outsideCalls, { calls: 100, failures: 100, failuresPer100: 100 }, "the one failure figure is worked out again with the page's calls in it (A11-436)");
 });

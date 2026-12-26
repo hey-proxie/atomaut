@@ -84,7 +84,7 @@ export type AnswerRequest = Extract<ToRequests, { kind: "answer" }>;
 export type FigureTimes = { at: number; startedAt: number };
 
 /** The inputs of a snapshot: the board thread's health view, the time of the snapshot and the rolling health figures. */
-export type SnapshotOptions = { health: HealthView; at: number; figures?: HealthFigures | null };
+export type SnapshotOptions = { health: HealthView; at: number; figures?: HealthFigures };
 
 /** The queue a test reads over the board's routes: its entries and what else the queue route answers. */
 export type QueueReply = { entries: { ticket: { key: string } }[]; held: unknown; pulls: unknown; claimWarning: unknown; hostAlerts: unknown };

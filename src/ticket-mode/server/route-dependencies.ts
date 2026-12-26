@@ -38,7 +38,7 @@ export function mcpDependenciesOf(board: Board): McpRouteDependencies {
   const { deps } = board;
   const { readPane, review, following, transcriptAt } = board.pool;
   return { source: board.source, now: board.now, queue: () => board.store.get(), stateDir: board.settings.stateDir, codeHost: deps.codeHost, repositories: async () => deps.repositories?.() ?? gateRepositories(deps.settings.clones),
-    pageAddress: () => pageAddressOf(deps.exposure, deps.settings.uiPort), monitoringLogs: deps.settings.monitoring?.logs ?? null, ...(readPane === undefined ? {} : { pane: readPane }), ...(review === undefined ? {} : { review }), ...(following === undefined ? {} : { following }), ...(transcriptAt === undefined ? {} : { transcriptAt }), ...hostReaderOf(deps), settings: settingKeysOf(board), ...limitNotesOf(board),
+    pageAddress: () => pageAddressOf(deps.exposure, deps.settings.uiPort), monitoringLogs: deps.settings.monitoring?.logs ?? undefined, ...(readPane === undefined ? {} : { pane: readPane }), ...(review === undefined ? {} : { review }), ...(following === undefined ? {} : { following }), ...(transcriptAt === undefined ? {} : { transcriptAt }), ...hostReaderOf(deps), settings: settingKeysOf(board), ...limitNotesOf(board),
     say: (line) => void process.stderr.write(`ticket:serve: ${line}\n`),
     movedRepo: (repository) => movedRepositoryNamed(board.store.get(), repository), fileElsewhere: (movedTo, filing) => fileOnOwningBoard(owningDependenciesOf(board), movedTo, filing),
     recorded: boardRecorderOf(board.store),

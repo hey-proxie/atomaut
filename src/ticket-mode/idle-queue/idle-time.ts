@@ -62,13 +62,16 @@ function walked(walk: Walk, event: RunEvent): Walk {
   if (event.kind === "started" && walk.open?.phase === "running") return { closed: walk.closed, open: { phase: "running", from: event.at } };
   if (event.kind === "resumed" && walk.open?.phase === "running") return { closed: [...walk.closed, { ...walk.open, to: event.at }], open: { phase: "running", from: event.at } };
   const phase = phaseAfter(event);
-  if (phase === undefined || phase === (walk.open?.phase ?? null)) return walk;
+  if (phase === "unchanged" || phase === (walk.open?.phase ?? null)) return walk;
   const closed = walk.open === null ? walk.closed : [...walk.closed, { ...walk.open, to: event.at }];
   return { closed, open: phase === null ? null : { phase, from: event.at } };
 }
 
-/** The phase `event` puts its run in ({@link PHASE_AFTER}), or undefined when it moves it nowhere ({@link doesMoveNothing}). PURE. */
-const phaseAfter = (event: RunEvent): Phase | null | undefined => (doesMoveNothing(event) ? undefined : PHASE_AFTER[event.kind]);
+/** The phase `event` puts its run in ({@link PHASE_AFTER}), or "unchanged" when it moves it nowhere ({@link doesMoveNothing}, or no phase is listed for it). PURE. */
+const phaseAfter = (event: RunEvent): Phase | null | "unchanged" => {
+  const phase = PHASE_AFTER[event.kind];
+  return phase === undefined || doesMoveNothing(event) ? "unchanged" : phase;
+};
 
 /** Whether `event` reads like a move and is none: it queues no work ({@link doesQueueNoWork}), or it is an answer that resumes no parked run: only one given through the board's answer route (`answer`) does. PURE. */
 const doesMoveNothing = (event: RunEvent): boolean => (event.kind === "answered" && event.by !== "answer") || doesQueueNoWork(event);

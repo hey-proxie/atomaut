@@ -5,7 +5,7 @@ export interface ScriptStep { run?: string; if?: string; env?: Record<string, st
 export type ScriptWorkflow = { jobs: Record<string, { steps: ScriptStep[] }> };
 
 /** One run of the job: the event it runs for, and what the stand-in API answers. */
-export type ScriptRun = Readonly<{ event?: string; body?: string | null; apiFails?: boolean }>;
+export type ScriptRun = Readonly<{ event?: string; body?: string; apiFails?: boolean }>;
 
 /** Whether the job is green, what it printed, and whether it laid the tool out. */
 export type JobOutcome = Readonly<{ ok: boolean; out: string; laidOut: boolean }>;
