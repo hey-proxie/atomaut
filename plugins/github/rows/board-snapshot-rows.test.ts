@@ -2,7 +2,7 @@
 // no-token: none -- `run` records the argument list and answers a captured response: no GitHub CLI runs
 /**
  * A11-160 (step 8): THE QUERIES THE BOARD'S SNAPSHOT SENDS, AND WHAT THEY ANSWER, in GitHub's own words. What the snapshot DECIDES of the pages and items it reads (the coverage floor, the Status refusal, the scoped and the reused
- * route, the memory of a Project the token cannot read) is core's and its tests run on the fake code host (`src/packaging/board-snapshot.test.ts`, `src/packaging/board-snapshot-scope.test.ts`); the query's shape and its
+ * route, the memory of a Project the token cannot read) is core's and its tests run on the fake code host (`src/packaging/board-snapshot/board-snapshot.test.ts`, `src/packaging/board-snapshot/board-snapshot-scope.test.ts`); the query's shape and its
  * variables, `-F` against `-f`, the cursor, the error body a failed process carries on its stdout and the shape of the responses are the operations', `boardItemsPageOf` and `touchedItemTextOf`, and are held here (moved from those
  * two files, where they were asserted over a stubbed `gh`).
  *
