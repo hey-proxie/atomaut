@@ -41,6 +41,13 @@ test("HEY-302: the row-review skill, which gets no prompt of ours, says the same
   assert.ok(skill.includes("so is one no branch can meet before merge"));
 });
 
+test("HEY-452: an exception tacked onto a sentence about what was done is read as one, by the prompt and by the skill's search", () => {
+  const skill = readFileSync(new URL("../../src/skills/row-review/SKILL.md", import.meta.url), "utf8");
+  for (const words of [DECLARED_GAP_RULE, skill]) assert.ok(words.includes('A clause with "unless", "except" or "only", and anything "left out" or "skipped", is an exception too'));
+  const [, pattern] = /grep -n -i -E "(.+?)"` on the pull request body/.exec(skill) ?? [];
+  for (const body of ["It starts first, unless that one's ticket is urgent.", "Also: the predicate leaves out drafts."]) assert.match(body, new RegExp(pattern, "i"));
+});
+
 test("HEY-302: the fixture's ticket, which has only an Acceptance section, reaches the reviewer's prompt with its line and the rule", () => {
   const { row } = recordedInputs("declared-gap-2603");
   const words = reviewWords(GATE, { doneWhen: contractOf(row.body) });

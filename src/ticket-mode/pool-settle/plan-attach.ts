@@ -176,6 +176,7 @@ export const attachFiles = (context: PoolContext, key: string, directory: string
  */
 export const attachAmendedPlanFiles = (context: PoolContext, key: string, directory: string): Promise<HandBack | null> => attachChecked(context, key, { directory, check: addedNarrowingStop });
 
+/** Attach the plan of ticket `key` in `directory` for the pool `context` once `check` lets its narrowings pass; nothing is written for a run that stopped while they were judged. */
 async function attachChecked(context: PoolContext, key: string, { directory, check }: CheckedAttach): Promise<HandBack | null> {
   const member = entryOf(context, key);
   const read = member === undefined ? undefined : planReadOf(member);

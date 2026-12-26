@@ -33,13 +33,13 @@ export async function narrowingStop(context: PoolContext, key: string, narrowing
 }
 
 /**
- * The stop of a plan amended after the building started that adds a narrowing: the ticket's waivers are settled before the building run. Null when every narrowing is on the ticket already.
+ * The stop of a plan amended after the building started that adds a narrowing: the ticket's waivers are settled before the building run. Null when every narrowing is on the ticket already, or on a tracker that cannot edit a ticket and so never held one.
  * @param context the pool the run is on
  * @param key the ticket's key
  * @param narrowings the amended plan's narrowings
  */
 export async function addedNarrowingStop(context: PoolContext, key: string, narrowings: readonly Narrowing[]): Promise<HandedBackOutcome | null> {
-  if (narrowings.length === 0) return null;
+  if (context.source.updateTicketText === undefined || narrowings.length === 0) return null;
   const fresh = await readFresh(context, key);
   const added = narrowings.filter((narrowing) => fresh === null || !isWritten(fresh.description, narrowing));
   return added.length === 0 ? null : contradicts(`the amended plan narrows ${added.map(({ line }) => `"${line}"`).join(", ")} after the building started, which only a person's Decision can allow`);

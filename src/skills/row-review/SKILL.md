@@ -20,7 +20,7 @@ Review the three axes separately and report them separately. One axis passing ne
 
 Do this before the three axes, and before you read the diff. A pull request that says what it does not do, and gives a good reason, is the easiest one to approve by mistake.
 
-1. **Search the body.** Run `grep -n -i -E "not |n't|except|only|without|left |unread|no longer"` on the pull request body, and read each hit with the list or table under it, in every section, "Decisions made without a person" included.
+1. **Search the body.** Run `grep -n -i -E "not |n't|except|unless|only|without|left |leaves? out|skip|unread|no longer"` on the pull request body, and read each hit with the list or table under it, in every section, "Decisions made without a person" included. A clause with "unless", "except" or "only", and anything "left out" or "skipped", is an exception too, also at the end of a sentence about what was done.
 2. **Compare.** For each limit, exception or "does not" found, quote the body's words beside each line of the row's Done-when and Acceptance that speaks of the same behaviour, word for word. A line that says "every", "all" or "any" is contradicted by a single exception.
 3. **Show it.** `## Spec` opens with one line per limit, `the body's words | the row's line, quoted | contradicts / does not / allowed by <the Decision, quoted>`, or "Declared gaps: none" when the search found no limit.
 

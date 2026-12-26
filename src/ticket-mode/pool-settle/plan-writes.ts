@@ -57,7 +57,7 @@ export async function attachTaken(context: PoolContext, entry: Entry, options: T
   const { found, taking: { current, ends: endsOf } } = options;
   if (!current()) return;
   const moving = { key: entry.ticket.key, moves: found.moves, narrowings: found.narrowings, briefed: entry.briefedAgainst };
-  const stamped = isLeftUnwritten(moving) ? moving.briefed : await writePlanText(context, moving);
+  const stamped = isWithoutTextChange(moving) ? moving.briefed : await writePlanText(context, moving);
   const stamp = await attachFilesTo(context, { moving, files: found.files, stamped });
   if (!current()) return;
   const named = blockersOfPlan(found.files, moving.key);
@@ -88,7 +88,7 @@ async function attachFilesTo(context: PoolContext, { moving, files, stamped }: P
 
 /**
  * What the queue records of an attached plan: its stamp, and the run's copy of the ticket moved on to the board's rewrite (`stamped`), or null when there is neither. PURE.
- * @param moving what the plan moves: its key, its moves and the text it was briefed with
+ * @param moving what the plan writes: its key, moves and narrowings, and the text it was briefed with
  * @param stamped the text the board rewrote the ticket to, when it did
  * @param stamp the stamp the plan was written with, or null
  */
@@ -101,20 +101,22 @@ function recordedOf(moving: Moving, stamped: TicketRead | undefined, stamp: Plan
 }
 
 /**
- * Write the Before-merge lines a plan moves to After merge into ticket `key` (A11-275), read fresh, before the plan is stamped and attached, so a worker is never briefed with a line no branch can meet. Returns the read the plan
- * is stamped with: the rewritten text when the ticket held what the planner read (`briefed`), so the plan is not read as stale for the board's own write (A11-167), and else `briefed` as it was, so a person's edit meanwhile
- * still marks it stale. The Decisions entry is dated by the planner's read, so a retried attach rewrites the ticket to the same text and writes nothing twice. A tracker that cannot edit a ticket's text, a ticket it no longer has
- * and a write it refuses leave the ticket as it is, logged, and the plan is attached all the same: the reviewer's rule still keeps such a line from blocking. A network or server failure is thrown on, for the attach to be tried again.
+ * Write what a plan writes into its ticket, read fresh, before the plan is stamped and attached: the Before-merge lines it moves to After merge (A11-275), so a worker is never briefed with a line no branch can meet, and the
+ * lines it narrows as Decisions (HEY-452), so the reviewer accepts those gaps. Returns the read the plan is stamped with: the rewritten text when the ticket held what the planner read (`briefed`), so the plan is not read as
+ * stale for the board's own write (A11-167), and else `briefed` as it was, so a person's edit meanwhile still marks it stale. Decisions entries are dated by the planner's read, so a retried attach writes nothing twice. A
+ * tracker that cannot edit a ticket's text, a ticket it no longer has and a write it refuses leave the ticket as it is, logged, and the plan is attached all the same: the reviewer's rule still keeps a moved line from
+ * blocking, and refuses a narrowed one. A network or server failure is thrown on, for the attach to be tried again.
  * @param context the pool the run is on
- * @param moving what the plan moves
+ * @param moving what the plan writes
  * @param moving.key the ticket's key
  * @param moving.moves the Before-merge lines the plan moves to After merge
+ * @param moving.narrowings the lines the plan narrows
  * @param moving.briefed the text the planner read, when it was recorded
  */
 async function writePlanText(context: PoolContext, moving: Moving): Promise<TicketRead | undefined> {
   const { key, moves, narrowings, briefed } = moving;
   const { now, source } = context;
-  if (isLeftUnwritten(moving)) return briefed;
+  if (isWithoutTextChange(moving)) return briefed;
   if (source.updateTicketText === undefined) return leftUnwritten(key, briefed, "this tracker cannot edit a ticket's text");
   const date = dateOf(briefed?.readAt ?? now());
   const written = await tryWritePlanText(context, { key, moves, narrowings, date });
@@ -152,7 +154,7 @@ async function rewriteTicket(context: PoolContext, write: PlanWrite): Promise<Ti
 }
 
 /** Whether the plan, with no `moves` and no `narrowings`, leaves the ticket's text as it is. PURE. */
-const isLeftUnwritten = ({ moves, narrowings }: Moving): boolean => moves.length === 0 && narrowings.length === 0;
+const isWithoutTextChange = ({ moves, narrowings }: Moving): boolean => moves.length === 0 && narrowings.length === 0;
 
 /** `description` with the plan's `moves` made and then its `narrowings` recorded on `date`, those of lines it holds. PURE. */
 const rewrittenFrom = (description: string, { moves, narrowings, date }: PlanWrite): string =>
@@ -197,7 +199,7 @@ export function movedFieldsOf(context: PoolContext, { key, briefed }: Moving, re
  * stamp, and the run's copy of the ticket moved on to the board's rewrite, or null when there is neither. Throws what the tracker throws, for the caller to retry or hand back.
  * @param context the pool the run is on
  * @param files the plan's files
- * @param moving what the plan moves: its key, its moves and the text it was briefed with
+ * @param moving what the plan writes: its key, moves and narrowings, and the text it was briefed with
  */
 export async function attachMoved(context: PoolContext, files: readonly string[], moving: Moving): Promise<QueueChange | null> {
   const stamped = await writePlanText(context, moving);
