@@ -97,7 +97,7 @@ async function declarationText(git: Git, clone: string): Promise<string | null> 
 }
 
 /** The first of {@link DEFAULT_BRANCH_REFS} the `clone` has, asked of `git`. Throws when it has none. */
-async function defaultRef(git: Git, clone: string): Promise<string> {
+export async function defaultRef(git: Git, clone: string): Promise<string> {
   for (const ref of DEFAULT_BRANCH_REFS) if (await hasRef(git, clone, ref)) return ref;
   throw new Error(`the clone has none of ${DEFAULT_BRANCH_REFS.join(", ")}`);
 }

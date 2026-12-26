@@ -1,4 +1,5 @@
 /** One ticket's entry on the queue: the fields a run keeps from its queueing to its outcome, and the phase and model choice it runs on. Types only. */
+import type { MovedPath, ReplanMove } from "../../board-view/moved-paths.types.ts";
 import type { QueueHead } from "../../board-view/queue-head.types.ts";
 import type { CancelledStop } from "../../board-view/cancelled-rerun-words.types.ts";
 import type { AfterMergeLine, CheckHead, PullHead, StackBaseRecord, WaitOn } from "../../board-view/view-types-and-filters.ts";
@@ -64,6 +65,8 @@ export type Entry = Readonly<{
    * longer has this hash. Unset for a plan with no stamp, which is never read as stale, and until the plan has been read.
    */
   plannedAgainst?: PlannedAgainst;
+  /** What a next step or a round keeps of the stamp of the run before it (HEY-444), for the moved paths alone: no plan is read as stale by it. */
+  planRead?: Pick<PlannedAgainst, "updatedAt" | "ticketRead" | "told">;
   /** Set on a queued or planning run whose plan is stale (A11-167): the description it was planned against and the one the ticket has now. The run plans again before it is worked. */
   ticketChange?: TicketChange;
   /** The changes to its ticket's description sent to the live worker as a message, in order (A11-167). */
@@ -240,6 +243,12 @@ export type Entry = Readonly<{
   regionPaths?: readonly string[];
   /** The files its repositories declare generated, as `<repo>:<path>` (A11-558), stamped on the run by each pass from the board's last read of the declarations; see `ViewEntry`. */
   generated?: readonly string[];
+  /** The paths this run claims that a merged pull request moved, stamped on the run by each pass from the board's last read of its clones (HEY-444); see `ViewEntry`. */
+  movedPaths?: readonly MovedPath[];
+  /** The moves a re-plan was queued with; see `ViewEntry`. */
+  movedFor?: readonly ReplanMove[];
+  /** The moves, as `<repo>:<path>@<commit>`, that the plan now being written was or had been told of: its stamp lists them. Dropped once it is stamped. */
+  movedTold?: readonly string[];
   /** The board's `tickets.neverHold` entries (HEY-319), stamped on the run by each pass; see `ViewEntry`. */
   neverHold?: readonly string[];
   /** The run this one was started stacked on because their files overlap (A11-374); see `OverlapStackRecord`. */

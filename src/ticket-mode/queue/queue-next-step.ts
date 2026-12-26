@@ -2,6 +2,7 @@
 import { isParked } from "../board-view/pull-status-and-notes.ts";
 import { isCompletedEarly, settledByPulls } from "../board-view/pull-settled.ts";
 import { afterDeclaredMerge, afterMergeOf, loopPullsOf, mergedPartOf, mergedUrlsOf, recordedBefore, rangeCounting, repeatingStepOf, stepAfterDeclaration, stepBranchOf, stepNamed } from "../board-view/plan-steps.ts";
+import { planReadOf } from "./queue-ticket-text.ts";
 import type { MergedStep, PlanStep } from "../board-view/plan-steps.types.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { pullsOf, RESULT_KINDS } from "../board-view/view-types-and-filters.ts";
@@ -193,7 +194,7 @@ function nextStepRun(entry: Entry, next: NextStepStart, now: number): Entry {
   const steps = step === null ? (entry.steps ?? []) : withStepRecorded(entry.steps ?? [], step);
   const ticket = base === undefined || step === null ? own : { ...own, branch: stepBranchOf(base.branch, step.step + 1) };
   return { ticket, repos, model, effort, ...(base === undefined ? {} : { stepBase: base }), ...(planned ? { planned } : {}), ...(brokenBlockers ? { brokenBlockers } : {}), ...(paths ? { paths } : {}), ...(stepPaths ? { stepPaths } : {}), ...(plannedRepo === undefined ? {} : { plannedRepo }),
-    ...(projectRepo === undefined ? {} : { projectRepo }), ...(planSteps === undefined ? {} : { planSteps }), steps, phase: "queued", queuedAt: now };
+    ...(projectRepo === undefined ? {} : { projectRepo }), ...(planSteps === undefined ? {} : { planSteps }), ...planReadOf(entry), steps, phase: "queued", queuedAt: now };
 }
 
 /**
