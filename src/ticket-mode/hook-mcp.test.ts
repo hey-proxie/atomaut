@@ -17,6 +17,7 @@ testEach("a run may not start atomaut mcp from Bash, however it is spelled", [
   { name: "through pnpm exec", command: "pnpm exec atomaut mcp" },
   { name: "bin.ts", command: "node /home/agent/.agent-org/tool/versions/v0.360.0/src/bin.ts mcp" },
   { name: "its file, run with node", command: "node src/commands/mcp/server-cli.ts" },
+  { name: "the file it had before, run with node", command: "node src/mcp/server.ts" },
   { name: "piped a request", command: "echo '{}' | atomaut mcp" },
   { name: "after another command", command: "cd /tmp && atomaut mcp" },
   { name: "on a later line", command: "true\natomaut mcp" },

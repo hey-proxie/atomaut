@@ -93,7 +93,7 @@ export const COMMANDS = {
   "ticket:review": "commands/ticket-mode/review-cli.ts",
   "ticket:review-local": "ticket-mode/local-review-command.ts",
   "ticket:serve": "commands/ticket-mode/server-cli.ts",
-  "ticket:stack-live-check": pluginProgram("github", "stack-live-check-command.ts"),
+  "ticket:stack-live-check": pluginProgram("github", "stack-live-check-cli.ts"),
   "ticket:ui": "commands/ticket-mode/ui-server-cli.ts",
   "ticket:ui-served": "commands/ticket-mode/ui-served-cli.ts",
   "ticket:watchdog": "commands/ticket-mode/watchdog-cli.ts",

@@ -8,11 +8,10 @@ The rules that are off are named in `lint-rules-to-adopt.json`. A pull request t
 
 | Rule | Reports | What it waits for |
 |---|---|---|
-| `unicorn/no-exports-in-scripts` | 832, in 95 files | Each command that also exports is split into a thin script and a module that holds the code. |
 | `clean-code/max-files-per-directory` | 29 folders | The files of each folder are grouped into folders of their own. |
 | `clean-code/filename-matches-module` | 21 files | Done with the folders, since both move files. |
 
-To see a rule's reports: `npx eslint --rule '{"unicorn/no-exports-in-scripts": "error"}' src scripts plugins ui`.
+To see a rule's reports: `npx eslint --rule '{"clean-code/filename-matches-module": "error"}' src scripts plugins ui`.
 
 ## When a rule looks wrong for a line
 
@@ -27,4 +26,5 @@ An ignore comment that no longer hides a report is itself reported.
 
 - A type lives in the `.types.ts` file beside the code (`x.types.ts`), or in the folder's `index.types.ts` when several files share it.
 - A function published in `package.json` under `exports` keeps its name and the order of its arguments, because other projects call it. `src/packaging/published-names.test.ts` holds this.
+- A command is a script that starts it and a module that holds its code. The script is `src/commands/<folder>/<name>-cli.ts`, and `src/commands.ts` names it. A file that a host unit, a workflow or the `gh` wrapper starts by path keeps that path as the script, and its code is in `<name>-program.ts` beside it. A module passes its script's URL to `refuseUnknownFlags` as `entry`; with its own URL no flag would be refused.
 - A name that is stored or read elsewhere, such as a file a host unit starts by path, keeps its spelling.

@@ -84,8 +84,8 @@ test("every COMMANDS entry names a program that exists under src/ or in a bundle
   for (const name of Object.keys(FIXED_ARGS)) assert.ok(Object.hasOwn(COMMANDS, name), `FIXED_ARGS names ${name}, which is no command`);
 });
 
-test("every program the table runs under src/ is a script or starts itself: a plain module there would load, do nothing and exit 0", () => {
-  const programs = [...new Set(Object.values(COMMANDS))].filter((file) => !file.startsWith("../"));
+test("every program the table runs is a script or starts itself: a plain module there would load, do nothing and exit 0", () => {
+  const programs = [...new Set(Object.values(COMMANDS))];
   assert.ok(programs.length > 80, "the table is read");
   const silent = programs.filter((file) => {
     const source = readFileSync(join(SRC, file), "utf8");

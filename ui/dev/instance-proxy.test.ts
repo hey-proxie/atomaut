@@ -187,10 +187,10 @@ describe("running the checkout's ticket:remote-info", () => {
   let checkout = "";
   beforeEach(() => {
     checkout = mkdtempSync(join(tmpdir(), "ui-remote-info-"));
-    mkdirSync(join(checkout, "src", "ticket-mode"), { recursive: true });
+    mkdirSync(join(checkout, "src", "commands", "ticket-mode"), { recursive: true });
   });
   afterEach(() => rmSync(checkout, { recursive: true, force: true }));
-  const script = (body: string) => writeFileSync(join(checkout, "src", "ticket-mode", "remote-info-command.ts"), body);
+  const script = (body: string) => writeFileSync(join(checkout, "src", "commands", "ticket-mode", "remote-info-cli.ts"), body);
 
   it("returns its stdout, with the environment it was given", async () => {
     script('process.stdout.write(JSON.stringify({ port: 7, key: process.env.FAKE_KEY }));');

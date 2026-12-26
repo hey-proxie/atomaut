@@ -28,7 +28,7 @@ test("A11-84 POSITIVE: a file tool may not write the host's gh wrapper or launch
   for (const written of [
     `cp /tmp/gh ${HOME_BIN}/gh`, `cat x > ${HOME_BIN}/gh`, `echo x >> ~/.local/bin/atomaut`, `mv new $HOME/.local/bin/gh`,
     `sed -i 's/a/b/' ${HOME_BIN}/gh`, "rm -f ~/.local/bin/gh", `chmod 755 ${HOME_BIN}/gh`, `dd if=x of=${HOME_BIN}/gh`,
-    "pnpm run host:install", "pnpm run host:check --install", "node src/commands/host-units-cli.ts --install --allow-no-apps",
+    "pnpm run host:install", "pnpm run host:check --install", "node src/commands/host-units-cli.ts --install --allow-no-apps", "node src/host-units.ts --install --allow-no-apps",
   ]) {
     assert.equal(commandWrites(written), 2, written);
   }
