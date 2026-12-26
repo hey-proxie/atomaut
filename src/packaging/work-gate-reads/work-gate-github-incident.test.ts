@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { decide } from "../../work-gate/tick/tick-decisions-and-flags.ts";
 import { holdForGithubIncident, githubIncidentOf, githubIncidentOrder } from "../../work-gate/causes/org-health-github-incident.ts";
-import { workGateSource } from "../../lib/work-gate-source.ts";
+import { workGateSource } from "../../lib/source-reading/work-gate-source.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { FakeJob } from "../../plugins/fakes/code-host-gate.ts";

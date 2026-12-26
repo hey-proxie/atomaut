@@ -2,7 +2,7 @@
  * HEY-426: the codes herdr 0.9.3 refuses `agent prompt` with, and what each leaves of the text. A refusal is info only where herdr is waiting for the agent AND the sender sends the text again; every other one is an error. PURE.
  * @module
  */
-import { levelLine } from "../lib/level-line.ts";
+import { levelLine } from "../lib/text/level-line.ts";
 import type { PromptRefusal, ThrownRefusal } from "./prompt-refusals.types.ts";
 
 /** Each code, read from herdr's source. A code not listed here is an error until someone says what it means. */

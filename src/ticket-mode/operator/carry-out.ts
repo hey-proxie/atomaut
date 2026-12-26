@@ -13,7 +13,7 @@
  * `leave` takes no action. `deciding-agent` and `filer` are recorded and logged only: the deciding agent is started by the board's own stand-off triggers (A11-553) and the filer by A11-554's detectors, each with its own dedupe and
  * guards, so the operator opens no second path into either.
  */
-import { levelLine } from "../../lib/level-line.ts";
+import { levelLine } from "../../lib/text/level-line.ts";
 import { actionTools } from "../../mcp/action-tools.ts";
 import type { BoardClient } from "../../mcp/board-client.types.ts";
 import type { Tool, ToolAnswer } from "../../mcp/protocol.types.ts";

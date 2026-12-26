@@ -2,7 +2,7 @@
 /**
  * The rerun of a merge group's failed jobs (A11-371), and the answers to a removal that waits for it or starts a round. PURE: it reads no file, network or clock.
  */
-import { levelLine } from "../../lib/level-line.ts";
+import { levelLine } from "../../lib/text/level-line.ts";
 import type { CiRun, QueueFailure } from "../../plugins/contracts/code-host.ts";
 import type { QueueHead } from "../board-view/queue-head.types.ts";
 import { failedTestOf } from "./failure-words.ts";

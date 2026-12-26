@@ -5,7 +5,7 @@ import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { hostFileWithoutStateDirectory } from "../lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDirectory } from "../lib/stand-ins/undeclared-host-fixture.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 
 /**

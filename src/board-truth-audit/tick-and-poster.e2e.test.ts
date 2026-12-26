@@ -8,7 +8,7 @@ import { QUESTIONS, TABLE_ROW, boardTruthAudit, postDaysTable } from "../board/b
 import { orgHealthReadings } from "../org-health/fleet-build-readings.ts";
 import { SIGNALS } from "../org-health/thresholds.ts";
 import { boardRowsOf, boardTruthFact, boardTruthNow, orgHealthNow } from "../work-gate/org-health.ts";
-import { workGateSource } from "../lib/work-gate-source.ts";
+import { workGateSource } from "../lib/source-reading/work-gate-source.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { DAY, NOW, claimRecord, facts, held, holdAll, requestsOf, row, tracker } from "./board-truth.test.support.ts";
 

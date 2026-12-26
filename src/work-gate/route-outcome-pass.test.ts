@@ -15,7 +15,7 @@ import type { ClosedRow } from "../trace/haiku-tier-report.types.ts";
 import { readStore, type TraceEvent } from "../trace/store.ts";
 import { GRACE_MS, HORIZON_MS, ROWS_PER_TICK, readStoreFor, routeOutcomePass } from "./route-outcome-pass.ts";
 import type { PullEventsOptions, RigBreak, RigOptions, RigToggles, RouteOutcomePassInput, RouteOutcomeRecord } from "./route-outcome-pass.types.ts";
-import { workGateSource } from "../lib/work-gate-source.ts";
+import { workGateSource } from "../lib/source-reading/work-gate-source.ts";
 
 const BODY = "## Region\n\n```\nsrc/a.ts\nsrc/a.test.ts\n```\n\n## Acceptance\n\n```bash\npnpm test\n```\n\n## Done-when\n\n1. The Acceptance passes.\n";
 const rowOf = (number: number): RouteRow => ({ number, title: "Rename a helper", labels: ["ready"], body: BODY });

@@ -3,7 +3,7 @@
  * secret its pattern finds only on a line of its own (a private key's body) nor lose the whole message for one line of it.
  * @module
  */
-import { oneLine } from "../../lib/level-line.ts";
+import { oneLine } from "../../lib/text/level-line.ts";
 import { secretPatterns } from "../../monitoring/journal.ts";
 import { compiledPatterns } from "../../monitoring/scan.ts";
 import { STATED_LEVEL } from "./board-stop.ts";

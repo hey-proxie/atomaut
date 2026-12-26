@@ -9,7 +9,7 @@
 import { test } from "node:test";
 import { ROW_OFF_BOARD_SWITCH_ENV, settleOffBoardRows } from "../../work-gate/tick.ts";
 import { rowOffBoardOrders } from "../../work-gate/causes/rows-off-board.ts";
-import { workGateSource } from "../../lib/work-gate-source.ts";
+import { workGateSource } from "../../lib/source-reading/work-gate-source.ts";
 import type { ChangedRow, FakePortOptions, KeyedOrder, WrittenDecision } from "./work-gate-row-off-board-port.types.ts";
 import type { BoardFacts } from "../../work-gate/rows-off-board.types.ts";
 import type { TicketPort } from "../../ticket-port/port.types.ts";

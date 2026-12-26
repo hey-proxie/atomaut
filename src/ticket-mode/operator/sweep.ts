@@ -11,7 +11,7 @@
  *
  * NEVER HOLDS THE BOARD'S LOOP: the model runs under `execFile`, every read is an async call to the board's own API, and a `SweepGate` keeps a second run from starting while one is under way.
  */
-import { levelLine } from "../../lib/level-line.ts";
+import { levelLine } from "../../lib/text/level-line.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import { boardClientOf } from "../../mcp/board-client.ts";
 import type { BoardClient } from "../../mcp/board-client.types.ts";

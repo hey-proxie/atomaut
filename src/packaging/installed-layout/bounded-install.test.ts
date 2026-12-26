@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { withoutTestSupport } from "../../lib/test-support-files.ts";
+import { withoutTestSupport } from "../../lib/source-reading/test-support-files.ts";
 import { runBounded } from "./bounded-install.test.support.ts";
 
 /** Long enough for Node to start and print on a busy runner, which a stopped run's output depends on. */

@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SETTLE_TEST_CLOCK_ENV } from "../wake/fyi-delivery-and-limits.ts";
-import { hostFileWithoutStateDirectory } from "../lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDirectory } from "../lib/stand-ins/undeclared-host-fixture.ts";
 import { STUB_MODE, fullDiskIn } from "./disk-headroom.test.support.ts";
 
 const GATE_ENTRY = fileURLToPath(new URL("../work-gate.ts", import.meta.url));

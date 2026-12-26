@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { inProcess } from "../lib/in-process-command.test.support.ts";
+import { inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
 import { loadLabels, main, renderPrompt } from "./triage-sample.ts";
 
 const SCRIPT = fileURLToPath(new URL("./triage-sample.ts", import.meta.url));

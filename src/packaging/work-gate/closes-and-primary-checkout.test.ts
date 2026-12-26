@@ -10,7 +10,7 @@ import { closesUnresolvedOrders, closesUnresolvedPrs } from "../../work-gate/cau
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
 import { primaryStaleOrders, withStalePrimaryNotice } from "../../work-gate/causes/org-health-host-drift.ts";
 import { GREEN, draft, decide } from "./gate-builders-fixture.ts";
-import { workGateSource } from "../../lib/work-gate-source.ts";
+import { workGateSource } from "../../lib/source-reading/work-gate-source.ts";
 
 afterEach(() => forgetActivation());
 

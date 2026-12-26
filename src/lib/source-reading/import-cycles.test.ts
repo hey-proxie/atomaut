@@ -1,5 +1,5 @@
 /**
- * `src/lib/import-cycles.ts` (HEY-80): the components of an importer map, and the cycle that holds both sides. Each fixture is written as `[importer, imported]`, the direction a reader of
+ * `src/lib/source-reading/import-cycles.ts` (HEY-80): the components of an importer map, and the cycle that holds both sides. Each fixture is written as `[importer, imported]`, the direction a reader of
  * the source sees, and turned into the importer map the module takes.
  */
 import assert from "node:assert/strict";

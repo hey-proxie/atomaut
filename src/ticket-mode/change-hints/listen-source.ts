@@ -5,7 +5,7 @@
  * EARLIER EVENTS ARE NOT REPLAYED, so each attach reads the pull request once. A listener that ends is started again at the next look, and after three failures in a row it is left alone for ten minutes: its whole repository when no listener there is
  * attached, so a refusal of the account or the repository is not retried for every pull request, and only its pull request when another is, so one that cannot be listened to stops no other. A listener that attached is no success until it has stayed.
  */
-import { levelLine } from "../../lib/level-line.ts";
+import { levelLine } from "../../lib/text/level-line.ts";
 import type { PullListener } from "../../plugins/contracts/code-host.types.ts";
 import { parsePull, repositorySlugOf } from "../board-view/pull-url.ts";
 import { MAX_LISTENERS } from "./event-source.ts";

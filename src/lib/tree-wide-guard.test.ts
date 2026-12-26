@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { OUTSIDE_GUARDS_FLAG, doesDeclareTreeWideGuard, guardSweepJobOf, isOutsideGuardsOn, runTreeWideGuards, shadowGuardsVerdict, treeWideGuardFilesIn } from "./tree-wide-guard-org-side.ts";
+import { OUTSIDE_GUARDS_FLAG, doesDeclareTreeWideGuard, guardSweepJobOf, isOutsideGuardsOn, runTreeWideGuards, shadowGuardsVerdict, treeWideGuardFilesIn } from "./guards/tree-wide-guard-org-side.ts";
 import type { SeenCommand } from "./tree-wide-guard.types.ts";
 import { sandboxGitEnvironment } from "./git-environment.ts";
 import { compareCodeUnits } from "./code-unit-order.ts";

@@ -7,8 +7,8 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "
 import { join } from "node:path";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { asProgram, inProcess } from "../../lib/in-process-command.test.support.ts";
-import type { Ran } from "../../lib/in-process-command.test.support.types.ts";
+import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
+import type { Ran } from "../../lib/stand-ins/in-process-command.test.support.types.ts";
 import { cli, FAKE_KEY, isTranscriptFailure, main, transcriptOf, writeWithin } from "./onboard-transcript.ts";
 import { hostMachine, snapshot, transcripts, KEYCHAIN_LINE, PRIVATE_FILE_LINE } from "./onboard-transcript.test.support.ts";
 import type { EnsuredBun, FlowInTemporary, LeftInTemporary, TemporaryFlow } from "./onboard-transcript.types.ts";

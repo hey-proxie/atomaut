@@ -3,7 +3,7 @@
 /**
  * A read the limit refused is not asked again by any other list read of the tick.
  */
-import { moduleSource } from "../../lib/source-text-reads.ts";
+import { moduleSource } from "../../lib/source-reading/source-text-reads.ts";
 import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -28,7 +28,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { readClosedRows } from "../../trace/haiku-tier-report.ts";
 import { readMergedSince } from "../../org-retro/retro-window-and-journal-patterns.ts";
-import { workGateSource } from "../../lib/work-gate-source.ts";
+import { workGateSource } from "../../lib/source-reading/work-gate-source.ts";
 import { connectionOf, readsRowsByLabel } from "../row-state/rows-by-label-fixtures.ts";
 
 const TRACKER = "a11ign/a11ign";

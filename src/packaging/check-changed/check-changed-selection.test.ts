@@ -6,7 +6,7 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { MemoryRepository } from "../../lib/git/memory-repository.test.support.ts";
 import { testEach } from "../../lib/test-each.ts";
-import { closureOf } from "../../lib/import-closure-fixture.ts";
+import { closureOf } from "../../lib/source-reading/import-closure-fixture.ts";
 import rstestConfig from "../../../scripts/rstest/rstest.config.ts";
 import { buildImporterMap, loadSources, readImportsOf } from "../../../scripts/rstest/import-graph.ts";
 import { fallbackReasonFor, readsRepositoryTree, RUNNER_SETUP_FILES, selectLintScope, SUITE_TEST_FILES, selectTests, suiteTestFiles, type TestSelection } from "../../../scripts/rstest/select-tests.ts";

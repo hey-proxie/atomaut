@@ -26,14 +26,25 @@ const CHILD_TIMEOUT_MS = 60_000;
 const SELF = { file: "project/project-config.ts", reason: "it IS the one place the tool finds itself: `beside` is HOME_CHECKOUT's in-tree default" };
 
 /**
- * `import.meta.url` resolved three levels up: `resolve(dirname(fileURLToPath(import.meta.url)), "../../..")`, `new URL("../../../..", import.meta.url)`
- * or the same with a trailing slash, `new URL("../../../../", import.meta.url)` (#2879).
+ * `import.meta.url` resolved three or more levels up: `resolve(dirname(fileURLToPath(import.meta.url)), "../../..")`, `new URL("../../../..", import.meta.url)`
+ * or the same with a trailing slash, `new URL("../../../../", import.meta.url)` (#2879). The path is in one of the two groups.
  */
-const UP_THREE_FROM_URL = /\bimport\.meta\.url\)\s*\)?,\s*"\.\.\/\.\.\/\.\.(\/\.\.)?"|\bnew URL\(\s*"\.\.\/\.\.\/\.\.(\/\.\.)?\/?"\s*,\s*import\.meta\.url/;
+const CLIMB_FROM_URL = /\bimport\.meta\.url\)\s*\)?,\s*"((?:\.\.\/){2,}\.\.)\/?"|\bnew URL\(\s*"((?:\.\.\/){2,}\.\.)\/?"\s*,\s*import\.meta\.url/g;
 
-function upThreeSpellings(source: string): boolean {
-  return UP_THREE_FROM_URL.test(source);
+/** How many folders a module directly in `src/lib` is below the tool's root. */
+const LIB_DEPTH = 2;
+
+/**
+ * Whether `source` spells a climb of three levels or more that leaves the tool, from a module `depth` folders below the tool's root. From a deeper folder three levels up is still inside it.
+ * @param source the module's text
+ * @param depth how many folders the module is below the tool's root
+ */
+function upThreeSpellings(source: string, depth = LIB_DEPTH): boolean {
+  return source.matchAll(CLIMB_FROM_URL).some((match) => (match[1] ?? match[2]).split("/").length > depth);
 }
+
+/** How many folders the module `name`, a path relative to `src`, is below the tool's root. */
+const depthOf = (name: string): number => name.split("/").length;
 
 /**
  * Non-test `.mjs` and `.ts` under `src`, folders and `src/lib` included, as paths relative to `src`. A file placed in `lib/` is read for the three-up spelling like any other, and none needs an exemption.
@@ -56,6 +67,9 @@ test("POSITIVE CONTROL: the scan flags a fixture string of each of the three sha
   assert.equal(upThreeSpellings('const own = new URL("../../host/", import.meta.url);'), false, "one level up is the tool's own directory");
   assert.equal(upThreeSpellings('const own = new URL("./board-report.ts", import.meta.url);'), false, "a path inside src is the tool's own location");
   assert.equal(upThreeSpellings('const R = HOME_CHECKOUT;'), false);
+  const threeUp = `const R = new URL("${"../".repeat(3)}", import.meta.url);`;
+  assert.equal(upThreeSpellings(threeUp, depthOf("lib/git/a.ts")), false, "three levels up from a folder of lib/ is the tool's own root");
+  assert.equal(upThreeSpellings(`const R = new URL("${"../".repeat(4)}", import.meta.url);`, depthOf("lib/git/a.ts")), true, "four levels up from there leaves the tool");
 });
 
 test("the scan reads a real population, and it contains SELF (so SELF's exemption is the only thing between it and green)", () => {
@@ -71,7 +85,7 @@ test("the scan reads a real population, and it contains SELF (so SELF's exemptio
 test("no non-test packages/agent-org/src/*.mjs or src/lib/*.mjs resolves import.meta.url three levels up, except SELF", () => {
   const offenders = nonTestModules()
     .filter((name) => name !== SELF.file)
-    .filter((name) => upThreeSpellings(readFileSync(join(SRC, name), "utf8")));
+    .filter((name) => upThreeSpellings(readFileSync(join(SRC, name), "utf8"), depthOf(name)));
   assert.deepEqual(offenders, [], "each should take HOME_CHECKOUT from project-config.ts");
 });
 

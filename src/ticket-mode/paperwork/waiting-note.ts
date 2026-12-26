@@ -4,7 +4,7 @@
  */
 import { readAgentsAsync } from "../../agents/herdr-agents.ts";
 import { attempt } from "../../lib/attempt.ts";
-import { levelLine, oneLine } from "../../lib/level-line.ts";
+import { levelLine, oneLine } from "../../lib/text/level-line.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";

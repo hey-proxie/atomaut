@@ -14,7 +14,7 @@ import { listEntry } from "./queue-view/queue-view.ts";
 import type { Entry, PublishRun, Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { statusWordOf } from "../../ui/src/run-detail/run-detail-model.ts";
 import { noteOf } from "../../ui/src/runs/runs-model.ts";
-import { asProgram, inProcess } from "../lib/in-process-command.test.support.ts";
+import { asProgram, inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
 
 const NOW = 1_000_000;
 const CARD = new URL("../commands/ticket-mode/card-cli.ts", import.meta.url);

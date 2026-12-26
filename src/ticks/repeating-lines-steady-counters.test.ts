@@ -8,7 +8,7 @@ import { testEach } from "../lib/test-each.ts";
 import { budgetOf } from "../gh/gh-conditional.ts";
 import { loadAllowlist, normaliseLine, parseTicks, repeatingLines } from "./repeating-lines.ts";
 import { tickReadingLines } from "../work-gate/tick/tick-decisions-and-flags.ts";
-import { answeringProgramsSync } from "../lib/stand-in-programs.test.support.ts";
+import { answeringProgramsSync } from "../lib/stand-ins/stand-in-programs.test.support.ts";
 import { readMemoLineOf } from "../work-gate/reads.ts";
 import { defaultRun, holdReadMemo, readMemoReading, releaseReadMemo } from "../work-gate/reads/read-memo-and-exit.ts";
 import assert from "node:assert/strict";

@@ -4,9 +4,9 @@
 import { afterEach, test } from "node:test";
 import { join } from "node:path";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { answeringPrograms } from "../../lib/stand-in-programs.test.support.ts";
-import type { StandIn } from "../../lib/stand-in-programs.test.support.types.ts";
-import { asProgram, inProcess } from "../../lib/in-process-command.test.support.ts";
+import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
+import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { main } from "../../wake.ts";
 import { keptScratch, record } from "./wake-entry.test.support.ts";
@@ -72,7 +72,7 @@ import { unknownFlags } from "../../lib/cli-flags.ts";
 
 
 
-import { moduleSource } from "../../lib/source-text-reads.ts";
+import { moduleSource } from "../../lib/source-reading/source-text-reads.ts";
 
 
 
@@ -95,7 +95,7 @@ import { forgetActivation } from "../../plugins/active.ts";
 
 
 
-import { hostFileWithoutStateDirectory } from "../../lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDirectory } from "../../lib/stand-ins/undeclared-host-fixture.ts";
 
 
 

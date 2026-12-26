@@ -20,7 +20,7 @@
  * `work-tick` must call the teardown on a quiet gate, where a merge produces no order and `wake` never runs, and `wake` must register what it starts: neither is reachable by a test that injects the seam.
  * A reviewer order's own `fallback` is never consulted, since it would name another instance.
  */
-import { moduleSource } from "../../lib/source-text-reads.ts";
+import { moduleSource } from "../../lib/source-reading/source-text-reads.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mkdtempSync, rmSync, readFileSync, writeFileSync, chmodSync, existsSync, mkdirSync, realpathSync } from "node:fs";
@@ -41,7 +41,7 @@ import { REVIEWER_REGISTRY_FILE } from "../../work-gate/vocabulary.ts";
 import { parityOwner } from "../../review/review-attribution.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { STUB_STARTED_PANE } from "../started-programs/started-pane.ts";
-import { hostFileWithoutStateDirectory } from "../../lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDirectory } from "../../lib/stand-ins/undeclared-host-fixture.ts";
 import { DOOR_SPELLING, escapedForRegex, agents, ROSTER, STUB_MODE, TICK_ENTRY, reviewOrder, NO_ENGINEERS, ROW_ORDER, world, writeGitStub } from "../../wake-reviewer-instance/reviewer-instance-fixture.ts";
 import type { RefusalReading } from "./wake-reviewer-instance.types.ts";
 

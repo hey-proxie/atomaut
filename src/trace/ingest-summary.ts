@@ -1,4 +1,4 @@
-import { levelLine } from "../lib/level-line.ts";
+import { levelLine } from "../lib/text/level-line.ts";
 import type { IngestReport } from "./store-ingest.types.ts";
 
 /**

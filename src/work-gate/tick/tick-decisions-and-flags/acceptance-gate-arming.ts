@@ -7,8 +7,8 @@ import { readJsonObject } from "../../../claim-stall/stall-causes-and-claim-read
 import { writeJsonObject } from "../../../claims/claim-stall.ts";
 import { acceptanceGateOf, firstRefusalOf, treeWideGuardVerdict } from "../../pr-orders/pr-gate-readings.ts";
 import { allSlotsHeld } from "../../../suite-slots/suite-slot-hold.ts";
-import { treeWideGuardFilesIn, runTreeWideGuards, shadowGuardsVerdict, guardSweepJobOf, namedJobOf } from "../../../lib/tree-wide-guard-org-side.ts";
-import { isOutsideGuardsOn as outsideGuardsOn } from "../../../lib/tree-wide-guard-org-side.ts";
+import { treeWideGuardFilesIn, runTreeWideGuards, shadowGuardsVerdict, guardSweepJobOf, namedJobOf } from "../../../lib/guards/tree-wide-guard-org-side.ts";
+import { isOutsideGuardsOn as outsideGuardsOn } from "../../../lib/guards/tree-wide-guard-org-side.ts";
 import { ownedPathsVerdict, ownedPathsJobOf, shadowOwnedPathsVerdict } from "../../../ownership/owned-path-signoff.ts";
 import { isOutsideOwnedPathsOn as outsideOwnedPathsOn } from "../../../ownership/owned-path-signoff.ts";
 import { readFileSync } from "node:fs";

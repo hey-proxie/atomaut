@@ -9,7 +9,7 @@ import { spawnSync } from "node:child_process";
 import { rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { main, shadowTick } from "../../shadow-window-program.ts";
-import { asProgram, inProcess } from "../../lib/in-process-command.test.support.ts";
+import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { lines, rig, T1, withRig, writeClosingsTick, writeTick } from "./shadow-window.test.support.ts";
 import type { Rig } from "./shadow-window.test.support.types.ts";
 

@@ -2,7 +2,7 @@
 /**
  * The entry point of the merge queue's transition, and the answers to the watch, release, hold and arm bot events. PURE: it reads no file, network or clock.
  */
-import { levelLine } from "../../lib/level-line.ts";
+import { levelLine } from "../../lib/text/level-line.ts";
 import type { QueueHead } from "../board-view/queue-head.types.ts";
 import { MAX_REARMS } from "./merge-queue-types.ts";
 import { afterHold, answer, atHead, holdStep, removedNote, sayingFirst, hasStartedRound } from "./merge-queue-removals.ts";

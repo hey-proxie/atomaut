@@ -8,8 +8,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { parseHostConfig } from "../host/host-config.ts";
-import { inProcess } from "../lib/in-process-command.test.support.ts";
-import { withoutStateDirectory } from "../lib/undeclared-host-fixture.ts";
+import { inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
+import { withoutStateDirectory } from "../lib/stand-ins/undeclared-host-fixture.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { main } from "./state-path-command.ts";
 

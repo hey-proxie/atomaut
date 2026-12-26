@@ -1,7 +1,7 @@
 /**
  * What one run reports and the text the janitor prints for it: the dry run's list of what it would remove, and the applied run's list of what it removed, each with every refusal and its reason.
  */
-import { levelLine } from "../lib/level-line.ts";
+import { levelLine } from "../lib/text/level-line.ts";
 import { MAX_EXAMINED_PER_RUN, MAX_REMOVALS_PER_RUN, MAX_RUN_MS } from "./run-options.ts";
 import type { Verdict, PruneReport, FailedRemoval } from "./index.types.ts";
 import type { RefusalSplit, RefusalPrint, RefusalOutcome } from "./report-text.types.ts";

@@ -34,8 +34,8 @@ const NOT_READ_BY_ROOT_SUITE = [/^plugins\/(.+\/)?README\.md$/, /^\.changeset\//
  * repository or the tracked files itself (`readsRepositoryTree`), is a TREE READER: it names no file it forbids, so no import leads to it from the file that breaks it.
  */
 export const TREE_READER_MODULES = [
-  "src/lib/walk-scope.ts", "src/lib/tree-wide-guard.ts", "src/lib/tree-wide-guard-org-side.ts", "src/lib/source-text-reads.ts",
-  "src/lib/test-runs/spawn-census.ts", "src/lib/installed-tool-imports.ts", "src/packaging/gh-calls/gh-call-inventory.ts", "src/packaging/tool-copy/tool-source.ts",
+  "src/lib/walk-scope.ts", "src/lib/tree-wide-guard.ts", "src/lib/guards/tree-wide-guard-org-side.ts", "src/lib/source-reading/source-text-reads.ts",
+  "src/lib/test-runs/spawn-census.ts", "src/lib/source-reading/installed-tool-imports.ts", "src/packaging/gh-calls/gh-call-inventory.ts", "src/packaging/tool-copy/tool-source.ts",
 ] as const;
 /** The tracked-file list, or a tree-walking helper that is imported (the toolchain's by its package name too) or called. A string that only mentions one reads nothing. */
 const NAMES_A_TREE_READ = /ls-files|\bwalkScope\b|(\bfrom|\bimport\s*\()\s*["'][^"'\n]*(walk-scope|tree-wide-guard)[\w-]*(\.ts)?["']/;

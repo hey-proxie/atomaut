@@ -8,7 +8,7 @@
  */
 import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { workGateSource } from "../../lib/work-gate-source.ts";
+import { workGateSource } from "../../lib/source-reading/work-gate-source.ts";
 import "../fixtures/org-health/scratch-project.ts";
 import type { HealthOrder, LastMerge, PullMergeRecord } from "./org-health.types.ts";
 

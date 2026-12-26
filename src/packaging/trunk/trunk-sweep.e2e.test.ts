@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { EXIT } from "../../trunk/trunk-sweep.ts";
 import { forgetActivation } from "../../plugins/active.ts";
-import { asProgram, inProcess } from "../../lib/in-process-command.test.support.ts";
+import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { main } from "../../trunk/trunk-sweep.ts";
 import type { CommandError, CommandFailure, CommandRun } from "./trunk-sweep.e2e.types.ts";
 

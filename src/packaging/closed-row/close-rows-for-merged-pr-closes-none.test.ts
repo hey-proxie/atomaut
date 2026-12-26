@@ -5,9 +5,9 @@
  * A bare `#560` in the pull request's own repository names the same row, on the same branch.
  */
 import { afterEach, test } from "node:test";
-import { answeringPrograms } from "../../lib/stand-in-programs.test.support.ts";
-import type { Said, StandIn } from "../../lib/stand-in-programs.test.support.types.ts";
-import { asProgram, inProcess } from "../../lib/in-process-command.test.support.ts";
+import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import type { Said, StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
+import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import assert from "node:assert/strict";
 import { applyClosurePlan, closesNoneOwnRow, closingComment, fileVerifyRowsFor, planClosesNone, main, type ClosureBasis } from "../../close-rows-for-merged-pr.ts";
 import { closeOnePr } from "../../close-rows-sweep.ts";

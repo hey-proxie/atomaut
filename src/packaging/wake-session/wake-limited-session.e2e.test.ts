@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { SETTLE_TEST_CLOCK_ENV } from "../../wake/fyi-delivery-and-limits.ts";
 import { forgetActivation } from "../../plugins/active.ts";
-import { hostFileWithoutStateDirectory } from "../../lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDirectory } from "../../lib/stand-ins/undeclared-host-fixture.ts";
 import { HOUR, agentGet, homeWith, scratch, CAUSE, orderTo, say } from "./wake-limited-session.test.support.ts";
 
 afterEach(() => forgetActivation());

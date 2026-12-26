@@ -9,7 +9,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { finishTick } from "../../wake.ts";
-import { inProcess } from "../../lib/in-process-command.test.support.ts";
+import { inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { spentSeen } from "../../wake/exit-and-limits.ts";
 import { idleStats } from "../../org-retro/journal-stats-and-verdicts.ts";
 import { splitRefusals, refusalReport } from "../../wake/merge-queue-wait.ts";

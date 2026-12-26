@@ -6,8 +6,8 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { answeringPrograms } from "../lib/stand-in-programs.test.support.ts";
-import type { StandIn } from "../lib/stand-in-programs.test.support.types.ts";
+import { answeringPrograms } from "../lib/stand-ins/stand-in-programs.test.support.ts";
+import type { StandIn } from "../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { RUN_ROOT_ENV } from "../test-host/private-temporary.ts";
 import { callOutcomes } from "../ticket-mode/outside-calls/call-outcomes.ts";
 import { realExec, realExecAsync, refuseUnderTests, TAILSCALE_OPT_IN_ENV, TAILSCALE_UNDER_TESTS } from "./real-seams.ts";

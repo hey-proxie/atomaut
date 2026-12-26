@@ -10,7 +10,7 @@ import { decide } from "../../work-gate/tick/tick-decisions-and-flags.ts";
 import { withPrOwners } from "../../work-gate/pr-owners.ts";
 import { waitTickFacts, orgHealthNow } from "../../work-gate/org-health.ts";
 import { homeProjectDeclaration } from "../../project/project-config.ts";
-import { workGateSource } from "../../lib/work-gate-source.ts";
+import { workGateSource } from "../../lib/source-reading/work-gate-source.ts";
 import type {
   Issue, KeyedPrOptions, NegativeControl, OrderWithSubject, Release, TickFlags, TickOrder, TickPullRequests,
 } from "./gate-lifts-keyed-hold-at-labelling.types.ts";

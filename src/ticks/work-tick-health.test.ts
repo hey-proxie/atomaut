@@ -17,7 +17,7 @@ import { orgHealthOrders, orgHealthReadings } from "../org-health/fleet-build-re
 import { tickRecordReading, tickWallReading } from "../org-health/claim-and-tick-readings.ts";
 import { tickHealthFooter } from "../trace/trace.ts";
 import { ORG_HEALTH_CLASSES } from "../work-gate/org-health-suppression.ts";
-import { workGateSource } from "../lib/work-gate-source.ts";
+import { workGateSource } from "../lib/source-reading/work-gate-source.ts";
 import { TICK_KILLED, TICK_MARKER_FILE, TICK_OVERRAN, TICK_RECORD_FILE, TICK_RECORD_MARKER, TICK_RECORD_TABLE_ROWS, TICK_SLOW_SECONDS, clearOwnMarker, isSlowTick, killedTickOrders, parseCostLines, percentile, readKilledTick, readMarker, readTickRecordState, recordSlowTick, renderTickRecord, slowThresholdSeconds, standingRowFor, tickHealthLine, tickHealthOf, tickRecordOf, tickRecordTargetFrom, tickRecordUnwrittenLine, isTickWallHigh, overranWakesOf, TICK_RECORD_ROW_TITLE, tickRecordRowBody, phaseMarker, writeStartMarker, isTickOrderDelivered } from "./work-tick-health.ts";
 import type { RecordIo, RecordingOptions, RecordSinkOptions, Refusal, WakeCall } from "./work-tick-health.types.ts";
 import assert from "node:assert/strict";

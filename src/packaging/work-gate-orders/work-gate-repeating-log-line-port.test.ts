@@ -16,7 +16,7 @@ import { repeatingLinesTick } from "../../ticks/repeating-lines.ts";
 import { CITE_MIN_CHARS, REPEATING_LINE_SWITCH_ENV, isCountMilestone, settleCitedRepeatingLines } from "../../work-gate/tick.ts";
 import { repositoryNow } from "../../work-gate/reads/read-memo-and-exit.ts";
 import type { Held, HeldItem, ItemOptions, LinesOfJournal, Row, TickOptions, WrittenDecision } from "./work-gate-repeating-log-line-port.types.ts";
-import { workGateSource } from "../../lib/work-gate-source.ts";
+import { workGateSource } from "../../lib/source-reading/work-gate-source.ts";
 import type { ItemRef, TicketItem, TicketPort } from "../../ticket-port/port.types.ts";
 import assert from "node:assert/strict";
 

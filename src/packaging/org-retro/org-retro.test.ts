@@ -20,7 +20,7 @@ import { HOME_CHECKOUT } from "../../project/project-config.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { blankComments } from "../../lib/blank-comments.ts";
-import { hostFileWithoutStateDirectory } from "../../lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDirectory } from "../../lib/stand-ins/undeclared-host-fixture.ts";
 import { HAND_FIXES_ONE, HOUR_MS, NOW, SKIP_FIXTURE } from "./org-retro-fixture.ts";
 import type { ReadingsStateAt, ReportFixture, SourceFile } from "./org-retro.types.ts";
 

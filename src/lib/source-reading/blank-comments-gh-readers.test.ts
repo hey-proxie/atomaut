@@ -6,8 +6,8 @@ import assert from "node:assert/strict";
 import type { ImportAfterGlobTree } from "./blank-comments-gh-readers.types.ts";
 import { join } from "node:path";
 import { test } from "node:test";
-import { createClosureMemo, deriveClosureRequirements } from "../acceptance-commands/command-classes-and-declarations.ts";
-import { ghSpawnReachedFrom } from "../host-units/host-drift-findings-and-notes.ts";
+import { createClosureMemo, deriveClosureRequirements } from "../../acceptance-commands/command-classes-and-declarations.ts";
+import { ghSpawnReachedFrom } from "../../host-units/host-drift-findings-and-notes.ts";
 import { afterGlobString, ghSpawn, tree } from "./blank-comments-fixtures.ts";
 
 test("the closure requirements find a gh spawn after a /* in a string", () => {

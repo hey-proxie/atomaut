@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ESCALATED } from "../../wake/seat-reset.ts";
 import { MAX_DELIVERIES } from "../../wake/fyi-delivery-and-limits.ts";
-import { hostFileWithoutStateDirectory } from "../../lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDirectory } from "../../lib/stand-ins/undeclared-host-fixture.ts";
 import type { DirectoryBody } from "../../claims/idle-claimant-stopped.types.ts";
 
 const WAKE_ENTRY = fileURLToPath(new URL("../../commands/wake-cli.ts", import.meta.url));

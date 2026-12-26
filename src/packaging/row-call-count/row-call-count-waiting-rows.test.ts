@@ -16,7 +16,7 @@ import { rowCallCountSignals, ROW_CALL_COUNT_SPLIT_THRESHOLD } from "../../work-
 import { readWaitClearedAt, rowDeclaresWait } from "../../work-gate/row-call-count-orders.ts";
 import { CLAIM_RECORD_MARKER } from "../../claims/claim-labels.ts";
 import type { CapturedBody, ClaimedRowWait, LiftedLabel, RestoreConsole } from "./row-call-count-waiting-rows.types.ts";
-import { workGateSource } from "../../lib/work-gate-source.ts";
+import { workGateSource } from "../../lib/source-reading/work-gate-source.ts";
 
 const SESSION = "orchestrator";
 const CLAIMED_AT = Date.parse("2026-10-03T05:00:00Z");

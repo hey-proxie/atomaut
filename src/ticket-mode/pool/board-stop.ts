@@ -3,7 +3,7 @@
  * Whether the board has been told to stop (HEY-410). The service manager signals every process of the instance, so the board's `tailscale`, `gh` and `git` children end with it: once stopping, a loop starts no new outside call, and what it
  * logs of the calls it lost is no error.
  */
-import { levelLine } from "../../lib/level-line.ts";
+import { levelLine } from "../../lib/text/level-line.ts";
 import type { BoardStopBody } from "./board-stop.types.ts";
 
 const stopState = { isStopping: false };

@@ -1,4 +1,4 @@
-import type { ChildRun } from "../lib/canary-run-fixture.ts";
+import type { ChildRun } from "../lib/stand-ins/canary-run-fixture.ts";
 /** What one test file started: its path from the root, how many programs, and how many of each command, most first. */
 export type FileSpawns = { file: string; programs: number; commands: [string, number][] };
 

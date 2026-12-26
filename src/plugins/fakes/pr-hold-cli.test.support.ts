@@ -3,7 +3,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { asProgram, crashingAsNode, inProcess } from "../../lib/in-process-command.test.support.ts";
+import { asProgram, crashingAsNode, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { HOME_CHECKOUT, parseProjectDeclaration, PROJECT_DECLARATION_PATH, substituteProjectDeclaration } from "../../project/project-config.ts";
 import { main } from "../../pulls/pr-hold.ts";
 import { substituteCodeHost } from "../active.ts";

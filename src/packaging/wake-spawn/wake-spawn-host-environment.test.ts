@@ -11,7 +11,7 @@ import { spawnEnvironment, whyNoHost } from "../../wake/pull-request-spawn-order
 import { hostConfigPath, HOST_CONFIG_ENV, HOST_DECLARATION_PATH } from "../../host/host-config.ts";
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
 import { engineerBriefSentence, briefRoleSentence } from "../../sessions/spawn-role-brief.ts";
-import { moduleSource } from "../../lib/source-text-reads.ts";
+import { moduleSource } from "../../lib/source-reading/source-text-reads.ts";
 
 /**
  * Run `body` with `ATOMAUT_HOST` set to `value`, or ABSENT when `value` is `undefined`; the caller's own value is put back.

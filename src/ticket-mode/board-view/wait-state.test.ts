@@ -9,7 +9,7 @@ import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
 import { waitStateProblems } from "./wait-state.ts";
-import { inProcess } from "../../lib/in-process-command.test.support.ts";
+import { inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { main } from "../../../scripts/check-wait-state.ts";
 
 const FILES = ["lab:middleware/runtime/main.py"];

@@ -25,7 +25,7 @@ import { cannotAskExit, tickLanes } from "../../work-gate.ts";
 import { deferredWakeCount, incidentSuppressions, machineryCanaryNow } from "../../work-gate/causes/org-health-github-incident.ts";
 import { EXIT } from "../../work-gate/reads/read-memo-and-exit.ts";
 import { pacedUnread } from "../../work-gate/pacing.ts";
-import { workGateSource } from "../../lib/work-gate-source.ts";
+import { workGateSource } from "../../lib/source-reading/work-gate-source.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { FactsOverrides, FiledIncident, MemoryIoOptions, SampledLanes, WakesHeldSetup, WakesHeldTick } from "./machinery-canary.types.ts";
 

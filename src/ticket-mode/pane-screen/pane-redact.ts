@@ -1,5 +1,5 @@
 // @ts-check
-import { GENERIC_LEAK_PATTERNS } from "../../lib/generic-leak-patterns.ts";
+import { GENERIC_LEAK_PATTERNS } from "../../lib/guards/generic-leak-patterns.ts";
 import { readSafetyPrompt } from "./safety-prompt.ts";
 import type { PanePrompt } from "./safety-prompt.types.ts";
 import type { LeakPattern, Redaction, Redacted } from "./pane-redact.types.ts";

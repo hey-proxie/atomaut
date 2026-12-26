@@ -8,8 +8,8 @@ import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { FIXTURE_DIR, deliver, homeProjectDeclaration, spawnableRole, spawnClaimability, REPO, createFakeCodeHost, fakeRow, fakePull, substituteCodeHost, forgetActivation, STANDING, ROW_ORDER, NOBODY, DRAINED_ROSTER, recordingHerdr } from "./drain-roster-fixture.ts";
 import { PROJECT } from "./drain-roster-fixture.ts";
-import { answeringPrograms, standInForFile } from "../../lib/stand-in-programs.test.support.ts";
-import type { StandIn } from "../../lib/stand-in-programs.test.support.types.ts";
+import { answeringPrograms, standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { committedProject } from "../../lib/git/project-git.test.support.ts";
 import type { ClaimCheck, ClaimabilityOptions, ListCall } from "./drain-spawn-precheck.test.types.ts";
 

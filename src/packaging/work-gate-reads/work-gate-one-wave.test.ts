@@ -11,7 +11,7 @@ import { homeProjectDeclaration } from "../../project/project-config.ts";
 import { readLanesAfterOutageCheck, readOtherScopes } from "../../work-gate.ts";
 import { readTrackerLanes } from "../../work-gate/tick.ts";
 import { scopesOf } from "../../work-gate/vocabulary.ts";
-import { workGateSource } from "../../lib/work-gate-source.ts";
+import { workGateSource } from "../../lib/source-reading/work-gate-source.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { Answer, Call, Lane, RefusalOf, RowsReaders } from "./work-gate-one-wave.types.ts";

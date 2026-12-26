@@ -16,7 +16,7 @@ import { GH_READS } from "../../work-gate/reads/read-memo-and-exit.ts";
 import { performRelease } from "../../wake/ci-class-and-spares.ts";
 import { claimRecordComment } from "../../row-claim.ts";
 import { REPO as TRACKER } from "../../project/project-identity.ts";
-import { workGateSource } from "../../lib/work-gate-source.ts";
+import { workGateSource } from "../../lib/source-reading/work-gate-source.ts";
 import type { Agent } from "../../claims/idle-claimant.types.ts";
 import { noGh, org } from "./closed-row-ends-instance-fixture.ts";
 import type { ClosedClaimLabelsRead, ClosedClaimOrder, FollowUpsRead, IssueFixture, PerformerOptions, RecordedCall, SpareCycle } from "./closed-row-ends-instance.types.ts";

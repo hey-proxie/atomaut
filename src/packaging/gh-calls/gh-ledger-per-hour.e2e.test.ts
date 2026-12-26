@@ -19,7 +19,7 @@ import { parseLedger } from "../../gh-ledger/parse-ledger.ts";
 import { parseRollup, perHour, renderPerHour, rollupPathOf } from "../../gh-ledger/hourly-callers.ts";
 import { settle } from "../../gh-ledger/settle-points.ts";
 import { topSpender } from "../../gh-ledger/top-spender.ts";
-import { asProgram, inProcess } from "../../lib/in-process-command.test.support.ts";
+import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { main } from "../../gh-ledger.ts";
 import { temporaryDirectory, temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { line, WORKERS } from "./gh-ledger-per-hour.test.support.ts";

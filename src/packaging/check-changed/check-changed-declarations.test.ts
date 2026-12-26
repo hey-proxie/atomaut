@@ -182,8 +182,8 @@ test("a listed directory that cannot be read keeps the reader on the whole tree"
 });
 
 test("`moduleSource` reads the module and its folder, and nothing else", () => {
-  const helper = { "src/lib/source-text-reads.ts": "export const moduleSource = (file: string) => file;\n" };
-  const body = 'import { moduleSource } from "./lib/source-text-reads.ts";\nmoduleSource("wake.ts");\n';
+  const helper = { "src/lib/source-reading/source-text-reads.ts": "export const moduleSource = (file: string) => file;\n" };
+  const body = 'import { moduleSource } from "./lib/source-reading/source-text-reads.ts";\nmoduleSource("wake.ts");\n';
   assert.equal(isReaderSelected(body, "src/wake/part.ts", helper), true);
   assert.equal(isReaderSelected(body, "src/wake.ts", helper), true);
   assert.equal(isReaderSelected(body, "src/other/part.ts", helper), false);
@@ -267,7 +267,7 @@ test("what runs on the main thread when a file is imported is its load effect", 
 testEach("a tree reader whose directory cannot be said reads the whole tree", [
   { name: "a template that climbs", source: "readdirSync(`${join(SRC, \"a\")}/../${name}`);\n" },
   { name: "a URL that climbs", source: "readdirSync(new URL(`../${name}/`, import.meta.url));\n" },
-  { name: "`moduleSource` handed on", source: 'import { moduleSource } from "./lib/source-text-reads.ts";\n["wake.ts"].map(moduleSource);\n' },
+  { name: "`moduleSource` handed on", source: 'import { moduleSource } from "./lib/source-reading/source-text-reads.ts";\n["wake.ts"].map(moduleSource);\n' },
 ], ({ source }) => {
   assert.equal(isReaderSelected(source, "scripts/new.ts"), true);
 });

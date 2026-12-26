@@ -10,7 +10,7 @@ import { fleetBatchRows, fleetBatchOrders, partitionFleetBatch, FLEET_GATED_SELE
 import { NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL } from "../../project/project-vocabulary.ts";
 import { ANSWER_PREFIX } from "../../holds/waiting-condition.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
-import { workGateSource } from "../../lib/work-gate-source.ts";
+import { workGateSource } from "../../lib/source-reading/work-gate-source.ts";
 import { TODAY, NOW, blockedByClosed, heldRow, openPr, decide } from "./gate-builders-fixture.ts";
 
 afterEach(() => forgetActivation());

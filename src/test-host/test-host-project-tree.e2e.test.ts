@@ -9,7 +9,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
-import { withEnvironment } from "../lib/environment-fixture.ts";
+import { withEnvironment } from "../lib/stand-ins/environment-fixture.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { fixtureGit } from "../lib/git/git-fixture.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";

@@ -15,7 +15,7 @@ import { overdueReading } from "../../org-health/overdue-readings.ts";
 import type { OverdueCandidate } from "../../org-health/overdue-readings.types.ts";
 import { OVERDUE_LAST_WRITTEN_FILE, OVERDUE_LIST_SWITCH_ENV, settleOverdueLists } from "../../work-gate/tick.ts";
 import type { FakePortOptions, PostedDecision } from "./work-gate-org-health-port.types.ts";
-import { workGateSource } from "../../lib/work-gate-source.ts";
+import { workGateSource } from "../../lib/source-reading/work-gate-source.ts";
 import type { TicketPort } from "../../ticket-port/port.types.ts";
 import assert from "node:assert/strict";
 

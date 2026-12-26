@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { inProcess } from "../../lib/in-process-command.test.support.ts";
+import { inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { main } from "./onboard-transcript.ts";
 import { hostMachine, transcripts, MACHINE_WIDE } from "./onboard-transcript.test.support.ts";

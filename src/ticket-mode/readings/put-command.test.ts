@@ -7,7 +7,7 @@ import { GOOD } from "./reading.test.support.ts";
 import { parseReadingText } from "./reading.ts";
 import { putReading, main } from "./put-command.ts";
 import type { MemoryFiles } from "./put-command.types.ts";
-import { asProgram, inProcess } from "../../lib/in-process-command.test.support.ts";
+import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import assert from "node:assert/strict";
 
 const STATE = "/state";

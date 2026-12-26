@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { KEPT_READS_STORE, ageText, main, readBoard, readOpenPrs, readOpenRows, renderRead, renderRowsJson } from "./gate-snapshot-read.ts";
 import { GATE_VALIDATORS_DIR } from "../gh/gh-conditional.ts";
-import { inProcess } from "../lib/in-process-command.test.support.ts";
+import { inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
 import { REPO, NOW, gateState } from "./gate-snapshot-read.test.support.ts";
 
 test("(f) the header says the age of the read, from the stored instant, and the items follow it", () => {

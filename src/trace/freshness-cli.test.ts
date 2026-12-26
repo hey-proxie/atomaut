@@ -10,7 +10,7 @@ import { readStore } from "./store.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import type { UnreadableSource } from "./freshness-cli.types.ts";
 import { MINUTE, turn, writeStore, message, setMtime } from "./freshness-fixture.ts";
-import { asProgram, inProcess } from "../lib/in-process-command.test.support.ts";
+import { asProgram, inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
 import { PROJECT, HOST_FILE, GH_BIN, GH_CALLS, wakeRecord, blockRecord } from "./freshness-cli.test.support.ts";
 
 afterEach(() => forgetActivation());

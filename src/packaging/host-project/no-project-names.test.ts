@@ -27,7 +27,7 @@ import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { declareWalkScope } from "../../lib/walk-scope.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
-import { withoutTestSupport } from "../../lib/test-support-files.ts";
+import { withoutTestSupport } from "../../lib/source-reading/test-support-files.ts";
 
 export const WALK_SCOPE = ["src"];
 await declareWalkScope(import.meta.url);

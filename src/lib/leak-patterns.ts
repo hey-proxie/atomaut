@@ -5,10 +5,10 @@
  */
 
 import { homeProjectDeclaration } from "../project/project-config.ts";
-import { GENERIC_LEAK_PATTERNS } from "./generic-leak-patterns.ts";
-import type { LeakPattern } from "./generic-leak-patterns.types.ts";
+import { GENERIC_LEAK_PATTERNS } from "./guards/generic-leak-patterns.ts";
+import type { LeakPattern } from "./guards/generic-leak-patterns.types.ts";
 import type { LeakFound, Offender } from "./leak-patterns.types.ts";
-export {GENERIC_LEAK_PATTERNS} from "./generic-leak-patterns.ts";
+export {GENERIC_LEAK_PATTERNS} from "./guards/generic-leak-patterns.ts";
 
 
 

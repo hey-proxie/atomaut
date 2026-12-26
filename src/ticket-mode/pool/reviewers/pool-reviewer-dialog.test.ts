@@ -12,7 +12,7 @@ import { poolFixture } from "../pool-fixture.ts";
 import type { Outcome } from "../../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../../queue/run-log.ts";
 import { loadReviewerGate, REVIEWER_LOGIN } from "../../reviewer-port/reviewer-port.ts";
-import { oneLine } from "../../../lib/level-line.ts";
+import { oneLine } from "../../../lib/text/level-line.ts";
 import { withoutKeys } from "../../../lib/without-keys.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";

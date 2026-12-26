@@ -10,10 +10,10 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { compareCodeUnits } from "./code-unit-order.ts";
+import { compareCodeUnits } from "../code-unit-order.ts";
 
 /** `src/`, found from this file (`src/lib/`), so a test reads the checkout it runs in. */
-const SRC = fileURLToPath(new URL("..", import.meta.url));
+const SRC = fileURLToPath(new URL("../..", import.meta.url));
 
 /**
  * `src/<file>` (`file` is relative to `src/`, such as `wake.ts`), then each non-test file under `src/<stem>/`, joined with a newline. `sourceDirectory` is for a

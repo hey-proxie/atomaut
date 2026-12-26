@@ -4,9 +4,9 @@
  * @module
  */
 import { join } from "node:path";
-import { loadSources, readImportsOf } from "../../scripts/rstest/import-graph.ts";
+import { loadSources, readImportsOf } from "../../../scripts/rstest/import-graph.ts";
 
-const ROOT = join(import.meta.dirname, "..", "..");
+const ROOT = join(import.meta.dirname, "..", "..", "..");
 
 /**
  * Each file `path` (repo-relative) loads or names by a relative path, itself included, at any depth, with its text without comments.

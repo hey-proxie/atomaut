@@ -8,7 +8,7 @@ import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { main, planInvocation } from "../../bin-program.ts";
 import { printCheck } from "../../messaging/selftest/check.ts";
-import { asProgram, inProcess } from "../../lib/in-process-command.test.support.ts";
+import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { assertRefusesAndListsCommands, declareVoice } from "./bin-commands.test.support.ts";
 import { COMMANDS, FIXED_ARGS, INTERNAL } from "../../commands.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";

@@ -29,7 +29,7 @@ import { startedPanes } from "../packaging/started-programs/started-pane.ts";
 import { testEach } from "../lib/test-each.ts";
 import { AUTOMATION_WRITER_LOGIN, INSIDE, OUTSIDE, REVIEWER_GH_CONFIG_DIR, declaredIdentities, isDeclaredLogin, workersAppLogin, outsidePrompt, outsideReviewerEnvironment, outsideVerdictBlock, postOutsideVerdict, postOutsideVerdicts, reviewTrustOf, outsideReviewArguments } from "./review-trust.ts";
 import type { ReviewTrust } from "./review-trust.ts";
-import { moduleSource } from "../lib/source-text-reads.ts";
+import { moduleSource } from "../lib/source-reading/source-text-reads.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import type { DeclaredIdentities, DoorCallRecord, DoorRun, Events, ForkAndLogin, MadeOrder, PathArgument, SeenDoorCall, TrustCarrier, TrustedPullRequest } from "./review-trust.types.ts";
 import type { Order } from "./review-trust.test.types.ts";

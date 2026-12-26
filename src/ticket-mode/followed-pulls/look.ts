@@ -41,7 +41,7 @@ import type { Asked, AskedBody, FoundOf, HeldBody, RefusalInput, ReviewAsk, Sayi
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { isWaitingOnlyForReview } from "../pool-reviewers/pool-approval-coverage.ts";
 import { isBodyChangedSinceReview, isStillBlockedAt } from "../pool-reviewers/pool-reviewers.ts";
-import { levelLine } from "../../lib/level-line.ts";
+import { levelLine } from "../../lib/text/level-line.ts";
 
 /** How long after a refused start the same head is asked for again: 15 minutes. */
 export const RETRY_MS = 15 * 60_000;
