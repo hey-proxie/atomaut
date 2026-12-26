@@ -83,18 +83,18 @@ export async function attemptFirstPost(on: ReviewedHead): Promise<void> {
   const { ctx: context, url, state } = on;
   const key = `${url}@${state.head}`;
   const cycle = isReviewPostedAt(state.reviews, state.head) ? rereviewCycle(on) : startedCycle(on);
-  if (cycle === null || isAwaitingAnswer(context, url, key) || !isStillOwedFirst(context.reviewerReposts.get(key), cycle)) return;
-  await attemptedVerdict(context, cycle, context.reviewerReposts.get(key) ?? { attempts: 0 });
+  const repost = context.reviewerReposts.get(key) ?? { attempts: 0 };
+  if (cycle === null || isAwaitingAnswer(context, url, key) || !isStillOwedFirst(repost, cycle)) return;
+  await attemptedVerdict(context, cycle, repost);
 }
 
 /** Whether the first attempt of `cycle` is still to make: the verdict is not another's to post, and `repost` leaves this reviewer one. A posted verdict has no cycle. */
-function isStillOwedFirst(repost: Repost | undefined, cycle: VerdictCycle): boolean {
+function isStillOwedFirst(repost: Repost, cycle: VerdictCycle): boolean {
   return !isAlreadyTried(repost, cycle) && !cycle.handedOver();
 }
 
 /** Whether `repost` is a hold, a block or a scheduled retry, or records an attempt of this `cycle` on this reviewer: one of a replacement (`fresh`, or counted from none) has had none. PURE. */
-function isAlreadyTried(repost: Repost | undefined, cycle: VerdictCycle): boolean {
-  if (repost === undefined) return false;
+function isAlreadyTried(repost: Repost, cycle: VerdictCycle): boolean {
   if (isHeld(repost) || repost.blocked !== undefined || repost.retryAt !== undefined) return true;
   return !isAnotherCycles(repost, cycle) && repost.attempts > 0 && repost.fresh !== true;
 }

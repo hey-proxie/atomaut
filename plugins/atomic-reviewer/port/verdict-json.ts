@@ -2,7 +2,7 @@
  * A verdict a reviewer wrote as JSON (HEY-443): read, and turned into the Markdown file every reader of a verdict file expects.
  */
 import { closeSync, openSync, readFileSync, readSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
-import type { Beside, JsonVerdict } from "./verdict-json.types.ts";
+import type { JsonVerdict, MarkdownBeside } from "./verdict-json.types.ts";
 
 /** A larger file is no verdict: a review is a few pages of words. */
 const MAX_JSON_BYTES = 1_000_000;
@@ -64,7 +64,7 @@ export function markdownOfJsonVerdict(path: string, body: string): string | null
 }
 
 /** Writes `body` to `target` with the modified time of `path`, unless it is already at least as new; answers `target`. It is moved into place only once dated. */
-function writtenBeside({ path, target, body }: Beside): string {
+function writtenBeside({ path, target, body }: MarkdownBeside): string {
   const written = statSync(path).mtimeMs;
   if ((statSync(target, { throwIfNoEntry: false })?.mtimeMs ?? -Infinity) >= Math.floor(written)) return target;
   const draft = `${target}.tmp`;

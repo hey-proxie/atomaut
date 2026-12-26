@@ -56,7 +56,7 @@ async function seeToQuietTurn(head: Head, turns: Map<string, QuietTurn>, output:
   const turn = known?.output === output ? known : { output, since: Math.max(ctx.now(), startedAt(head) + SETTLING_IN_MS), isSeenTo: false };
   turns.set(key, turn);
   if (turn.isSeenTo || isStillSettling(head, turn)) return;
-  if (await isAttempted(head)) turns.set(key, { ...turn, isSeenTo: true });
+  if (await wasSeenTo(head)) turns.set(key, { ...turn, isSeenTo: true });
 }
 
 /** Whether the turn of `head` may still be going on: a pane still there, showing `output` `since` a time, whose quiet or verdict file is too new. */
@@ -79,7 +79,7 @@ function verdictWrittenAt({ reviewer, ref }: Head): number {
 }
 
 /** Looks at the pull request `ref` once, afresh, through the pool `ctx`, and makes the attempt its `reviewer` is owed. False when the pull request could not be read, so the next look asks again. */
-async function isAttempted({ ctx, reviewer, ref }: Head): Promise<boolean> {
+async function wasSeenTo({ ctx, reviewer, ref }: Head): Promise<boolean> {
   const state = await ctx.codeHost.readReviewState(ref.pr, { fresh: true });
   const pull = state === null ? null : await ctx.codeHost.readPullState(ref.pr);
   if (state === null || pull === null) return false;

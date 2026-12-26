@@ -200,7 +200,7 @@ export async function repromptReviewer(context: Context, ref: ReviewerRef, brief
   return { prompted: true };
 }
 
-/** What `seat`'s prompt for `ref` is written from, through `context`: the pull request as the code host last read it, and its own diff worked out now (A11-375); or why there is none. */
+/** What `seat`'s prompt for `ref` is written from, through `context`: the pull request as the code host last read it, and its own diff worked out now (A11-375); or why there is none, an outside author's pull request among them, since the gate posts for its reviewer (HEY-443). */
 async function promptFactsOf(context: Context, seat: Seat, ref: ReviewerRef): Promise<PromptFacts | PortRefusal> {
   const state = codeHostOf(context).peekReviewState?.(ref.pr) ?? null;
   if (state === null) return { refusal: "the pull request could not be read" };

@@ -57,6 +57,7 @@ function isWantedJson({ head, verdict: said, body }: JsonVerdict, wanted: Wanted
 
 const firstLineOf = (text: string): string => text.split("\n", 1)[0];
 
+/** The verdict file at `path` with its modified time, or null when it cannot be read. */
 function datedFile(path: string): VerdictFile | null {
   const at = modifiedAt(path);
   return at === null ? null : { path, at };
