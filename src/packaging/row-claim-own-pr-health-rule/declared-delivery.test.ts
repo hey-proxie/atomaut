@@ -100,19 +100,19 @@ test("#2026: the timeline is the CANDIDATE set and the declaration is the filter
   ];
   const world = oneDelivery(nodes, { 2011: ["packages/agent-org/host/x"], 2044: ["docs/b.md"] });
   assert.deepEqual(lookupDeliveringPr(2000, dependenciesOf(world)),
-    { number: 2011, state: "MERGED", changedPaths: ["packages/agent-org/host/x"] },
+    { pr: { number: 2011, state: "MERGED", changedPaths: ["packages/agent-org/host/x"] } },
     "#2030 and #2044 are real cross-references of #2000 that delivered nothing — reading the timeline "
     + "alone would have picked the last of the three");
 });
 
 test("#2026: a declaration naming ANOTHER row is not a declaration of this one", () => {
   const world = oneDelivery([crossRef({ number: 9, state: "OPEN", body: "Delivers: #2002" })], { 9: ["a.ts"] });
-  assert.equal(lookupDeliveringPr(2000, dependenciesOf(world)), undefined);
+  assert.deepEqual(lookupDeliveringPr(2000, dependenciesOf(world)), { pr: undefined });
 });
 
 test("#2026: nothing declaring is `undefined` and a failed lookup is `null` — different states", () => {
   const world = oneDelivery([]);
-  assert.equal(lookupDeliveringPr(2000, dependenciesOf(world)), undefined);
+  assert.deepEqual(lookupDeliveringPr(2000, dependenciesOf(world)), { pr: undefined });
   world.failures.set("crossReferencingPullsOf", new Error("gh: network"));
   assert.equal(lookupDeliveringPr(2000, dependenciesOf(world)), null,
     "an inconclusive answer must never read as 'nothing in build', which would defeat the rule");

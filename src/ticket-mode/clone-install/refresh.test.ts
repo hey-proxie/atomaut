@@ -64,8 +64,8 @@ function dependenciesOf(world: World, calls: string[]): RefreshDependencies {
 function gitAnswer(world: World, call: string): string {
   if (call === "ls-remote --symref origin HEAD") return "ref: refs/heads/main\tHEAD\nabc123\tHEAD\n";
   if (call === "rev-parse --verify --quiet origin/main:pnpm-lock.yaml") {
-    const blob = world.blob === undefined ? "blob-new" : world.blob;
-    return blob === null ? failed() : `${blob}\n`;
+    if (world.blobUnreadable === true) return failed();
+    return `${world.blob ?? "blob-new"}\n`;
   }
   if (call === "status --porcelain --untracked-files=no") return world.dirty ?? "";
   if (call === "show origin/main:pnpm-lock.yaml") return world.target ?? TARGET;
@@ -144,7 +144,7 @@ test("a failed install leaves no stamp, says the exit code and the first error l
     assert.ok(done.kind === "failed" && /exited 1: ERR_PNPM_BROKEN_LOCKFILE/.test(done.line));
     assert.ok(!existsSync(stampPath(clone)));
   });
-  await inClone({ blob: null }, async (clone, dependencies) => {
+  await inClone({ blobUnreadable: true }, async (clone, dependencies) => {
     const done = await refreshClone("toolchain", clone, dependencies);
     assert.ok(done.kind === "skipped" && /no root pnpm-lock\.yaml/.test(done.line));
   });

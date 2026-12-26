@@ -1,7 +1,7 @@
 import type { BodyCheck, BodyChecks } from "./list.types.ts";
 import type { PullFeedback, CiJob, CiRun } from "../../plugins/contracts/code-host.ts";
 
-export type Asked = { names?: readonly string[]; jobs?: readonly CiJob[]; status?: CiRun["status"]; editedAt?: number | null; now?: number };
+export type Asked = { names?: readonly string[]; jobs?: readonly CiJob[]; status?: CiRun["status"]; editedAt?: number; unedited?: true; now?: number };
 
 /** What {@link bodyRedOf} decides from: the list, the pull request's feedback, the run its failed checks are of, and the time (ms). */
 export type BodyFacts = Readonly<{ list: BodyChecks; feedback: Pick<PullFeedback, "failures" | "failedAt" | "bodyEditedAt" | "fromFork">; run: CiRun; now: number }>;

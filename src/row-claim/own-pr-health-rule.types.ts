@@ -20,6 +20,12 @@ export type ClosingPrRead = { number: number; state: "OPEN" | "MERGED" | "CLOSED
 /** The pull request that declares a delivery of a row, with the paths it changes. */
 export type DeliveringPrRead = { number: number; state: "OPEN" | "MERGED" | "CLOSED"; changedPaths: string[]; };
 
+/** The declared delivery a lookup read: `pr` is undefined when nothing declared one; the lookup itself is null on a failed read. */
+export type DeliveringLookup = { pr: DeliveringPrRead | undefined; };
+
+/** The closing pull request a lookup read: `pr` is undefined when none closes the row; the lookup itself is null on a failed read. */
+export type ClosingLookup = { pr: ClosingPrRead | undefined; };
+
 /** A row's shape as the rule reads it: whether it declares paths, which ones, its sub-issues, its body and its waits. */
 export type RowShape = {
     declaresPaths: boolean; declaredPaths: string[]; subIssues: number; body: string;
