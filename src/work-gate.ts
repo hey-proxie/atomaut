@@ -30,6 +30,7 @@ import { verifyCheckoutOf, withVerifyStamps } from "./specs/verify-stamp.ts";
 import { readTrunkRed } from "./trunk/trunk-red.ts";
 import { requiredWhenNeeded, ownerOfPr } from "./work-gate/pr-orders/pr-gate-readings.ts";
 import { fileOutsideIdleTriage } from "./work-gate/pr-orders.ts";
+import type { DecideInput, GateDecideArguments } from "./work-gate/tick/tick-decisions-and-flags/decide-orders.types.ts";
 import { isPrOwnerRoutingFlagOn, ownerlessUnreached, outsideSessionPrFlagOn, blockerClearedReading, decide, exitPartial, homeRowsOf, labJobRecordsOrSay, markOutageReads, otherScopeTicks, outageThisTick, promotedWhenUnblocked, pullRequestsOfOthers, readArmingOf, readHostDrift, recordTickFailures, rowsOffBoardOrSay, withEjections, withStaleRefusals } from "./work-gate/tick/tick-decisions-and-flags.ts";
 import { sessionPrOutsideNow } from "./work-gate/outside-session-pr.ts";
 import { declaredIdentities, VERDICT_DELIVERY_FLAG } from "./review/review-trust.ts";
@@ -272,11 +273,21 @@ function performTickOrders(lanes: GateLanes & ReturnType<typeof decideTick> & { 
  * `<stateDir>/shadow-window-open` exists, and a failed write is a stderr line, never a different tick (`shadow-reads.ts`).
  * @param decideArguments the arguments `decide` is given, recorded for the shadow runner
  */
-function decideAndTap(decideArguments: Parameters<typeof decide>[0]): ReturnType<typeof decide> {
-  const orders = decide(decideArguments);
+function decideAndTap(decideArguments: GateDecideArguments): ReturnType<typeof decide> {
+  const input = decideInputOf(decideArguments), orders = decide(input);
   tapShadowReads({ args: decideArguments, orders, stateDir: REVIEWER_STATE_DIR });
-  reportClearingDrops(decideArguments);
+  reportClearingDrops(input);
   return orders;
+}
+
+/**
+ * The gate's arguments with each `null` reading left out, as `decide` takes them; the shadow record keeps the `null`s.
+ * @param decideArguments the arguments the gate built for one tick
+ */
+function decideInputOf(decideArguments: GateDecideArguments): DecideInput {
+  const { required, unarmed, hostDrift, primaryDrift, closings, baseTip, offBoard, labJobs, waitFacts } = decideArguments;
+  return { ...decideArguments, required: required ?? undefined, unarmed: unarmed ?? undefined, hostDrift: hostDrift ?? undefined, primaryDrift: primaryDrift ?? undefined,
+    closings: closings ?? undefined, baseTip: baseTip ?? undefined, offBoard: offBoard ?? undefined, labJobs: labJobs ?? undefined, waitFacts: waitFacts ?? undefined };
 }
 
 /**

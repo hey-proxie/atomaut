@@ -76,13 +76,13 @@ test("the flags are `--session`, `--to` and `--on` and nothing else (twin: both 
 });
 
 test("`--on` is `blocked` only, is read as a row, owes no answer so carries no `to`, and cannot come with `--to` (twin: without it, the same call is as before)", () => {
-  const onParse = (words: string[], on: string | null, to: string | null = null) => parseDeclaration(words, { session: "worker-9", now: T0, on, to });
+  const onParse = (words: string[], on?: string, to?: string) => parseDeclaration(words, { session: "worker-9", now: T0, on, to });
   const edge = onParse(["blocked", "12", "waiting", "on", "a", "decision"], "7");
   assert.deepEqual(edge, { declaration: { session: "worker-9", state: "blocked", at: T0, row: 12, reason: "waiting on a decision", on: 7 } });
   assert.equal("to" in (edge as ParsedDeclaration).declaration, false, "no `to`: there is no answer to be owed");
   assert.deepEqual((onParse(["blocked", "agent-org#12", "why"], "agent-org#7") as ParsedDeclaration).declaration,
     { session: "worker-9", state: "blocked", at: T0, row: 12, rowKey: "agent-org", reason: "why", on: 7, onKey: "agent-org" }, "both rows keep the spelling the file needs to resolve them");
-  assert.deepEqual(onParse(["blocked", "460", "why"], null), parse("blocked", "460", "why"), "no `--on`: byte-identical to the declaration it was before");
+  assert.deepEqual(onParse(["blocked", "460", "why"]), parse("blocked", "460", "why"), "no `--on`: byte-identical to the declaration it was before");
   assert.equal((onParse(["blocked", "12", "why"], "7", "ceo") as RefusedParse).refused.refused, "unexpected-argument", "--on and --to say two things about one wait");
   assert.equal((onParse(["done"], "7") as RefusedParse).refused.refused, "unexpected-argument", "`done` names no row it waits on");
   assert.equal((onParse(["waiting-ci", "9"], "7") as RefusedParse).refused.refused, "unexpected-argument", "a pull request is not a row it waits on");

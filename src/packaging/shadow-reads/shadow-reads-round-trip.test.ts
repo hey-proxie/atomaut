@@ -14,7 +14,6 @@ const FIRST_TICK = 1_790_000_000_000;
 
 /** A tick shaped like the gate's: plain arrays and objects, one open draft PR and one Ready row. */
 const FIXTURE_ARGS = () => ({
-  primaryDrift: null,
   prs: [{ number: 7, isDraft: true, headRefOid: "abc12345deadbeefcafe000011112222",
     statusCheckRollup: [{ name: "ci", status: "COMPLETED", conclusion: "SUCCESS" }],
     author: { login: "worker-judge" }, comments: [{ body: "a comment" }], labels: [{ name: "lane:any" }] }],

@@ -66,7 +66,7 @@ function read({ claimed = oct4At("10:30:00"), comments, openElsewhere = [], merg
     elsewhere: (elsewhereUnread ? { open: null, merged: null } : { open: openElsewhere, merged: mergedElsewhere }) as never, io, repo: "/home/agent/repos/a11y-witness", now: oct4At("12:00:00"), restartAt: null, agents: null,
     stateDir: "/state", ledger: () => "", log: (line: string) => { log.push(line); }, read: () => ({}), write: () => {},
     onFacts: (f: unknown) => { claimFacts = f as Facts; } });
-  return blockerClearedReading([heldRow()], { today: TODAY, nowMs: now, openPrs: [], closings: closingsUnread ? null : closings, ...(facts ? { claimFacts } : {}) });
+  return blockerClearedReading([heldRow()], { today: TODAY, nowMs: now, openPrs: [], closings: closingsUnread ? undefined : closings, ...(facts ? { claimFacts } : {}) });
 }
 
 const only = <T,>(items: T[]): T => {
@@ -246,7 +246,7 @@ function readBounded({ blockers, claimed, closings, now }: { blockers: number[];
   claimStallTick({ rows: [rowOf(blockers)], claimedComments: [{ number: NUMBER, comments: [comment] }], openPrs: [], mergedPrs: [], elsewhere: { open: [], merged: [] } as never, io,
     repo: "/home/agent/repos/a11y-witness", now, restartAt: null, agents: null, stateDir: "/state", ledger: () => "", log: () => {}, read: () => ({}), write: () => {},
     onFacts: (f: unknown) => { claimFacts = f as Facts; } });
-  return blockerClearedReading([rowOf(blockers)], { today: "2026-10-05", nowMs: now, openPrs: [], closings, claimFacts });
+  return blockerClearedReading([rowOf(blockers)], { today: "2026-10-05", nowMs: now, openPrs: [], closings: closings ?? undefined, claimFacts });
 }
 
 const T3534 = { blockers: [3509, 3532, 3667], now: oct5At("18:38:49") };

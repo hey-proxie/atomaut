@@ -198,9 +198,9 @@ export function tickedReadingsOf(scope: Scope, read: ScopeTickLanes, readings: S
 
 function decideOf({ scope, read, ticked, drain, identities, ownerlessAsk }: DecideOfInput) {
   return decide({ prs: ticked.owned.prs, readyRows: ticked.rows, promotableRows: read.promotableRows ?? [], chairmanBlocked: read.chairmanBlocked ?? [], prFiles: ticked.prFiles, drain,
-    required: ticked.code.required, baseTip: ticked.code.baseTip, epics: ticked.mark(ticked.tracker.epics),
+    required: ticked.code.required ?? undefined, baseTip: ticked.code.baseTip ?? undefined, epics: ticked.mark(ticked.tracker.epics),
     answerOwed: rowsOwingAnswers({ openRows: ticked.allOpen, openPrs: ticked.openPrs, closedRows: ticked.mark(ticked.tracker.closedRows) }),
-    openRows: ticked.allOpen, claimedComments: ticked.tracker.claimedComments, unarmed: ticked.code.unarmed, closings: ticked.tracker.closings, trunkRed: ticked.code.trunkRed,
+    openRows: ticked.allOpen, claimedComments: ticked.tracker.claimedComments, unarmed: ticked.code.unarmed ?? undefined, closings: ticked.tracker.closings ?? undefined, trunkRed: ticked.code.trunkRed,
     offerHierarchy: ticked.tracker.chairmanRows === undefined ? undefined : { chairmanRows: ticked.tracker.chairmanRows },
     key: scope.key, repo: scopeRepositoryOf(scope), identities, ownerlessAsk });
 }

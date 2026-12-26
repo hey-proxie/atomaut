@@ -154,5 +154,5 @@ test("#2781 the tick READS the primary and WIRES it: main() reads it once, feeds
   assert.match(source, /primaryDrift = readPrimaryDriftNow\(\)/);
   assert.match(source, /const decideArguments = \{ primaryDrift,/);
   assert.match(source, /withStalePrimaryNotice\(decideAndTap\(decideArguments\), primaryDrift\)/, "the SAME reading banners the orders");
-  assert.match(source, /const orders = decide\(decideArguments\);/, "and `decideAndTap` still calls `decide` with the object it was given");
+  assert.match(source, /const input = decideInputOf\(decideArguments\), orders = decide\(input\);/, "and `decideAndTap` still calls `decide` with the arguments it was given, each `null` reading left out");
 });

@@ -244,7 +244,7 @@ test("#2031: a refused listing is `null`, and the gate then behaves exactly as i
   assert.equal(readRowBranches(() => { throw new Error("fatal: could not read from remote repository"); }),
     null, "a refused read is `null`, never an empty listing");
   const rows = [readyRow(2000)];
-  for (const rowBranches of [null, undefined]) {
+  for (const rowBranches of [undefined]) {
     assert.deepEqual(decide({ prs: [], readyRows: rows, rowBranches }).map((o) => o.cause),
       ["ready-row-unclaimed"],
       "not asked and refused are the same thing here: no cause invented, and no row withheld");

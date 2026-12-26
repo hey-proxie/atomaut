@@ -25,7 +25,7 @@ export async function main(argv: string[] = process.argv.slice(2), environment: 
   const { words, flags, unknown } = splitArguments(argv);
   if (unknown.length > 0) return refuseUnknownFlags(unknown);
   const session: string | null = flags.session ?? (await workspaceSession(environment));
-  const parsed = parseDeclaration(words, { session, now, to: flags.to ?? null, on: flags.on ?? null, met: flags.met ?? null });
+  const parsed = parseDeclaration(words, { session, now, to: flags.to, on: flags.on, met: flags.met });
   if ("refused" in parsed) return refuseParsed(parsed.refused);
   return declareCommand(parsed.declaration);
 }
