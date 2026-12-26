@@ -13,7 +13,7 @@ import { KEPT_READ_MAX_AGE_MS, defaultRun, holdTickBudget, readPrs, readWithFirs
 import { readOpenRows } from "../work-gate/reads.ts";
 import { CAUSE_SHARE, CUT_BACK_FROM, cutBackFirst, readLanes, tickReadingLines } from "../work-gate/tick/tick-decisions-and-flags.ts";
 import { readTrackerLanes } from "../work-gate/tick.ts";
-import type { Validators } from "../trace/conditional-github-reads.types.ts";
+import type { Validators } from "../trace/github-reads/conditional-github-reads.types.ts";
 
 const ETAG = 'W/"abc123"';
 const HEAD = { commit: { sha: "9f2c1d0" } };

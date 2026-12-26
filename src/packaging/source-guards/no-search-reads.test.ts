@@ -26,7 +26,7 @@ import { fakePull } from "../../plugins/fakes/code-host-pulls.ts";
 import { mergedPrsInWindow } from "../../close-rows-sweep.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
-import { readClosedRows } from "../../trace/haiku-tier-report.ts";
+import { readClosedRows } from "../../trace/reports/haiku-tier-report.ts";
 import { readMergedSince } from "../../org-retro/retro-window-and-journal-patterns.ts";
 import { workGateSource } from "../../lib/source-reading/work-gate-source.ts";
 import { connectionOf, readsRowsByLabel } from "../row-state/rows-by-label-fixtures.ts";
@@ -94,7 +94,7 @@ const COVERED = [
   "work-gate.ts", "queue/queue-table.ts", "work-tick-program.ts",
   "wake.ts", "row-file.ts",
   "queue/ready-label-audit.ts", "untiered-ready-rows.ts", "board/board-snapshot.ts", "board/board-data.ts", "close-rows-sweep.ts", "close-rows-for-merged-pr.ts", "failures/hand-fix-ledger.ts", "readings/dora.ts",
-  "org-retro.ts", "decisions/provider-low-confidence.ts", "messaging/watch.ts", "messaging/replies/gh-reader.ts", "trace/haiku-tier-report.ts",
+  "org-retro.ts", "decisions/provider-low-confidence.ts", "messaging/watch.ts", "messaging/replies/gh-reader.ts", "trace/reports/haiku-tier-report.ts",
   ...readdirSync(join(SRC, "work-gate"), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).map((f) => `work-gate/${f}`),
   ...readdirSync(join(SRC, "row-claim"), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).map((f) => `row-claim/${f}`),
   ...readdirSync(join(SRC, "ready-label-audit"), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).map((f) => `ready-label-audit/${f}`),
@@ -253,7 +253,7 @@ test("a label with MORE rows than one page of the connection is NOT answered fro
  * The files that read rows outside the gate, other than `wake.ts` and `row-file.ts`. `fleet-gated-nightly.ts` lists through `work-gate.ts`'s selector and is its own row, so it is not here.
  */
 const TWELVE = ["queue/ready-label-audit.ts", "untiered-ready-rows.ts", "board/board-snapshot.ts", "board/board-data.ts", "close-rows-sweep.ts", "close-rows-for-merged-pr.ts", "failures/hand-fix-ledger.ts",
-  "readings/dora.ts", "org-retro.ts", "decisions/provider-low-confidence.ts", "messaging/replies/gh-reader.ts", "trace/haiku-tier-report.ts"];
+  "readings/dora.ts", "org-retro.ts", "decisions/provider-low-confidence.ts", "messaging/replies/gh-reader.ts", "trace/reports/haiku-tier-report.ts"];
 
 /**
  * A file reads through the connection readers when it imports them, or when it asks the code host's rows, whose reads by label and by window are those readers.

@@ -90,10 +90,10 @@ function assertFlagOffFor(cause: string) {
 }
 
 /**
- * `worker-profile.ts` spells `headless:` itself on purpose, and `trace/headless-pilot.ts` is the trial of that form, which a person starts by hand.
+ * `worker-profile.ts` spells `headless:` itself on purpose, and `trace/headless-pilot/headless-pilot.ts` is the trial of that form, which a person starts by hand.
  * Every other module that spells it is a caller turning the form on.
  */
-const SELF = new Set(["worker-profile.ts", "trace/headless-pilot.ts"]);
+const SELF = new Set(["worker-profile.ts", "trace/headless-pilot/headless-pilot.ts"]);
 const TURNS_IT_ON = /agentArguments\([^)]*headless\s*:/;
 
 function callersTurningItOn(files: SourceFileText[]) {

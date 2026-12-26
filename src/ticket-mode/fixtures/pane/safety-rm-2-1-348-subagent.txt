@@ -11,7 +11,7 @@
  │  "$R/$v/node_modules" ] && rm "$R/$v/node_modules"; mkdir -p "$R/$v/node_modules"; for e in "$W"/node_modules/*
  │  "$W"/node_modules/.[!.]*; do n=$(basename "$e"); [ "$n" = .cache ] && continue; [ -e "$R/$v/node_modules/$n" ] ||
  │  ln -s "$e" "$R/$v/node_modules/$n"; done; (cd "$R/$v" && ls -l -a -d -h -- src/trace/publish.test.ts
- │  src/trace/waterfall.test.ts src/trace/trace.test.ts src/trace/growth.test.ts 2>/dev/null); done; mkdir -p
+ │  src/trace/waterfall/waterfall.test.ts src/trace/trace.test.ts src/trace/reports/growth.test.ts 2>/dev/null); done; mkdir -p
  │  "$R/new/.x"; cd "$R/new" && git status --short | head; git -C "$R/base" status --short | head; cat > "$R/rs.sh"
  │  <<EOF
  │ #!/bin/sh

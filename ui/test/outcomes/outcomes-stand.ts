@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { appendOutcome, outcomeRecordOf, outcomesPath } from "../../../src/ticket-mode/outcomes/outcome-record.ts";
 import type { OutcomeRecord, OutcomeReview, OutcomeRound } from "../../../src/ticket-mode/outcomes/index.types.ts";
 import { outcomesAnswer } from "../../../src/ticket-mode/outcomes/route.ts";
-import type { PriceRow } from "../../../src/trace/prices.ts";
+import type { PriceRow } from "../../../src/trace/pricing/prices.ts";
 import { HERE, standFetch } from "../fixtures.ts";
 import type { OutcomesFetch, OutcomesFetchOptions, OutcomesFiles, Run } from "./outcomes-stand.types.ts";
 
