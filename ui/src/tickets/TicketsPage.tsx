@@ -96,7 +96,7 @@ function headerOf({ shell, page, openNewTicket }: PageShellProps) {
       count={headerCountOf({ loaded: isLoaded, shell, page })}
       allOpen={page.folding.allOpen} foldable={page.list.sections.length > 0} onFold={page.folding.foldAll} writer={config?.writer !== false}
       {...(openNewTicket === undefined ? {} : { onNewTicket: openNewTicket })}
-      pausedFor={pausedNameOf(unreachable, connection)} lastKnown={unreachable !== null && tickets.data !== null}
+      pausedFor={pausedNameOf(unreachable, connection) ?? undefined} lastKnown={unreachable !== null && tickets.data !== null}
     />
   );
 }
