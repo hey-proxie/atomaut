@@ -248,7 +248,7 @@ function overtakenNote(label: string, path: string): string {
  * @param order.sender the session that asked, or null
  * @returns the exit code
  */
-export function queueOrLose({ label, text, why, agents, path, stance = STANCE.UNDECLARED, sender = null }: QueueOrderInput): number {
+export function queueOrLose({ label, text, why, agents, path, stance = STANCE.UNDECLARED, sender }: QueueOrderInput): number {
   const queued = appendOrder({ label, text, why, agents, path, stance, sender });
   if ("code" in queued) return queued.code;
   process.stderr.write(queuedWarning({ id: queued.entry.id, label, why }));

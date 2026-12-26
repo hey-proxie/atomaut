@@ -270,7 +270,7 @@ function attachOrWhy(entry: QueuedRef, steps: string[][], attach: typeof attachF
  */
 function labelStepsAfterCreate(mode: string, rest: string[], { owner, labelExists, branch }: LabelStepsInput): string[][] {
   const steps: string[][] = [];
-  const labelSteps = labelAfterCreate(mode, rest, { owner, branch: branch ?? undefined });
+  const labelSteps = labelAfterCreate(mode, rest, { owner, branch });
   for (const commandArguments of labelSteps) {
     steps.push(...labelStepsOf(commandArguments, rest, { owner, labelExists }));
   }
@@ -320,7 +320,7 @@ function labelStepsOf(commandArguments: string[], rest: string[], { owner, label
  */
 export function labelAfterCreate(mode: string, rest: string[], { owner, branch }: LabelAfterCreateInput): string[][] {
   if (mode !== "create" || owner === null || !isOwnerSession(owner)) return [];
-  return rows().labelArgumentsAfterCreate({ rest, branch: branch ?? null, label: `${SESSION_PREFIX}${owner}` });
+  return rows().labelArgumentsAfterCreate({ rest, branch, label: `${SESSION_PREFIX}${owner}` });
 }
 
 /**
@@ -375,7 +375,7 @@ export function sendFailureLine({ mode, branch, head, message }: SendFailureLine
  * @param dependencies.branch the branch the create was made from
  */
 function labelCreatedPr(mode: string, rest: string[], { run, err, owner, labelExists, branch }: LabelCreatedInput) {
-  const labelSteps = labelAfterCreate(mode, rest, { owner, branch: branch ?? undefined });
+  const labelSteps = labelAfterCreate(mode, rest, { owner, branch });
   for (const commandArguments of labelSteps) {
     labelOrWarn(commandArguments, { run, err, owner, labelExists, rest });
   }
@@ -384,7 +384,7 @@ function labelCreatedPr(mode: string, rest: string[], { run, err, owner, labelEx
 
 function labelOrWarn(commandArguments: string[], { run, err, owner, labelExists, rest }: LabelWarnInput): void {
   try {
-    ensureLabel(`${SESSION_PREFIX}${owner}`, { run, labelExists, repo: flagAfter(rest, "--repo") ?? undefined });
+    ensureLabel(`${SESSION_PREFIX}${owner}`, { run, labelExists, repo: flagAfter(rest, "--repo") });
     run(commandArguments);
   } catch (error) {
     err(`pr-open: the PR was created but labelling it failed -- ${messageOf(error)}\n`
@@ -406,9 +406,8 @@ function labelOrWarn(commandArguments: string[], { run, err, owner, labelExists,
  * @param dependencies.repo the repository, or null for the default
  */
 function ensureLabel(name: string, { run, labelExists, repo }: EnsureLabelSeams) {
-  const repository = repo ?? null;
-  if (labelExists === undefined || labelExists(name, ...(repository === null ? [] : [repository]))) return;
-  run(rows().labelCreateArguments({ name, description: SESSION_LABEL_DESCRIPTION, repo: repository }));
+  if (labelExists === undefined || labelExists(name, ...(repo === null ? [] : [repo]))) return;
+  run(rows().labelCreateArguments({ name, description: SESSION_LABEL_DESCRIPTION, repo }));
 }
 /**
  * The entry the last `gh` call was held as, or null when none was (or an older wrapper left no file).

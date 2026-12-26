@@ -28,7 +28,7 @@ export function waitsTrue(facts: BoardFacts): Finding[] {
  */
 function waitsTrueOf(row: BoardRow, { now, waitFacts }: BoardFacts): Finding[] {
   if (labelsOf(row).every((label) => !PARKED_STATES.includes(label))) return [];
-  const notBefore = notBeforeDate(row.body ?? null);
+  const notBefore = notBeforeDate(row.body);
   const passed = notBefore !== null && Date.parse(notBeforeIso(notBefore)) <= now ? [finding(row, { question: QUESTIONS.WAIT_TRUE, field: `\`Not-before: ${notBefore}\` line`, detail: `the date has passed, so the row waits on nothing` })] : [];
   const items = waitItemOf({ ...row, labels: labelsOf(row) }, "row");
   const true_ = waitFacts === null ? [] : declaredWaitsOf(items).waits.filter((w) => conditionHolds(w, waitFacts) === true)
@@ -59,7 +59,7 @@ function isParkedWithoutCondition(row: BoardRow): boolean {
   const labels = labelsOf(row);
   if (!labels.includes(PARKED_LABEL) || labels.includes(NEEDS_CHAIRMAN_LABEL) || labels.some((label) => label.startsWith(ANSWER_PREFIX))) return false;
   const item = waitItemOf({ ...row, labels }, "row");
-  return notBeforeDate(row.body ?? null) === null && declaredWaitsOf(item).waits.length === 0 && item.openBlockers === 0;
+  return notBeforeDate(row.body) === null && declaredWaitsOf(item).waits.length === 0 && item.openBlockers === 0;
 }
 
 /**

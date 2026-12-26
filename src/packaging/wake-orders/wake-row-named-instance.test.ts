@@ -100,7 +100,7 @@ test("#2469 ACCEPTANCE (5b): every reader of a family name gives the same answer
   assert.deepEqual(unknownSessionLabels([`session:${big}`]), [], "unknownSessionLabels does not report it");
   assert.ok(String(laneReason(["ready", `lane:${big}`], "worker-5")).includes(`${big}'s lane`), "laneReason reserves the row for it");
   assert.equal(runnerReason(["ready", `runner:${big}`], big), null, "runnerReason compares strings and reads no roster");
-  assert.deepEqual(labelAfterCreate("create", ["--head", "agent/x-2407"], { owner: big }),
+  assert.deepEqual(labelAfterCreate("create", ["--head", "agent/x-2407"], { owner: big, branch: null }),
     [["fake-label", `session:${big}`, "", "--head", "agent/x-2407"]], "pr-open labels a PR from its tree (the label step the code host builds for `session:<name>`; its real argument list is plugins/github/rows/pulls/pullwork-rows.test.ts)");
   assert.equal(isSpareRole(big), true, "isSpareRole: the router's pool and row-claim's second-row refusal");
   assert.deepEqual(withSpareInstances([], agents({ "worker-9": "idle", [big]: "idle", "worker-10": "idle" })),
