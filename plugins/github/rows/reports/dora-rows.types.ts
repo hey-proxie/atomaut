@@ -7,7 +7,7 @@ export type RepositoryRefArguments = { repo: string; ref: string; run: RowsRun }
 export type RepositoryComparisonArguments = { repo: string; base: string; head: string; run: RowsRun };
 
 /** The merge commit of a pull request, and when it merged. */
-export type PullMergeFacts = { mergeCommit?: { oid?: string } | null; mergedAt?: string | null };
+export type PullMergeFacts = { mergeCommit: { oid?: string } | null; mergedAt: string | null };
 
 /** A value cast past the type of a repository read, which these tests build partially. */
 export type UncheckedValue = any;

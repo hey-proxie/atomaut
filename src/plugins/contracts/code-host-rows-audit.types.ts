@@ -13,7 +13,9 @@ export type ListedIssueField = "number" | "title" | "body" | "labels" | "state" 
  * names of the row's labels.
  */
 export type ListedIssue = {
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the listing as GitHub gave it: closedAt and stateReason are null when GitHub gives none (plugins/github/rows/reports/audit-reads.ts:43 passes the answer through), and left out when the field was not asked for (audit-reads.ts:42)
   number?: number; title?: string; body?: string; labels?: string[]; state?: string; closedAt?: string | null; stateReason?: string | null;
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the listing as GitHub gave it: blockedBy is null when GitHub gives none (plugins/github/rows/reports/audit-reads.ts:43 passes the answer through), and left out when it was not asked for or not read (audit-reads.ts:42; the fake's blockedByUnread in fakes/code-host-audit.ts:252)
   blockedBy?: { totalCount?: number; nodes?: { number?: number; state?: string }[] } | null;
 };
 
@@ -21,6 +23,7 @@ export type ListedIssue = {
 export type ListedPullField = "number" | "body" | "headRefName" | "mergedAt";
 
 /** A pull request of a listing, with the fields asked for and no others, each as the listing gave it. */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the listing as GitHub gave it: body and mergedAt are null when GitHub gives none (an open pull request has no mergedAt; plugins/github/rows/reports/audit-reads.ts:80 passes the answer through), and left out when the field was not asked for (audit-reads.ts:88-90)
 export type ListedPull = { number?: number; body?: string | null; headRefName?: string; mergedAt?: string | null };
 
 /**
@@ -33,7 +36,7 @@ export type ListedPage<Row> = { rows: Row[] } | AuditUnreadable;
 export type ClosingReference = { number: number; state: string; mergedAt: string | null };
 
 /** One event of a row's timeline as the unwaited-stock count reads it: what happened, when, and the label it names (`null` when it names none). */
-export type StockTimelineEvent = { event?: string; created_at?: string; label?: { name?: string } | null };
+export type StockTimelineEvent = { event?: string; created_at?: string; label: { name?: string } | null };
 
 /** A merged pull request that names a row as the one it closes. */
 export type MergedCloser = { number: number; mergedAt: string };

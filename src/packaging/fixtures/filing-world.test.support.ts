@@ -25,7 +25,7 @@ export function seedFiledRow(world: FakeRowsWorld, body: string): void {
 }
 
 function seedTracker(world: FakeRowsWorld, repository: string, filed: ReturnType<typeof fakeRow>): void {
-  world.filing.milestones.set(repository, [{ title: "CI reset" }]);
+  world.filing.milestones.set(repository, [{ title: "CI reset", description: null }]);
   world.filing.rowMilestones.set(`${repository}#900`, "CI reset");
   world.foreignRows.set(`${repository}#900`, filed);
 }

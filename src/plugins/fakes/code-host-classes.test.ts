@@ -34,8 +34,8 @@ test("the jobs, their failed steps and logs, the files of a pull request and the
   seeded.tail.classes.pullFiles.set("o/r#8", null);
   assert.deepEqual(rows.changedFilesPageOf({ repo: "o/r", number: 7, perPage: 2, run: NO_RUN }), ["a", "b"]);
   assert.equal(rows.changedFilesPageOf({ repo: "o/r", number: 8, perPage: 2, run: NO_RUN }), null);
-  seeded.tail.classes.recentRuns.onMain = [{ name: "CI" }, { name: "CD" }];
-  assert.deepEqual(rows.recentRunsOf({ repo: "o/r", kind: "on-main", limit: 1, run: NO_RUN }), [{ name: "CI" }]);
+  seeded.tail.classes.recentRuns.onMain = [{ name: "CI", conclusion: null }, { name: "CD", conclusion: null }];
+  assert.deepEqual(rows.recentRunsOf({ repo: "o/r", kind: "on-main", limit: 1, run: NO_RUN }), [{ name: "CI", conclusion: null }]);
   assert.deepEqual(rows.recentRunsOf({ repo: "o/r", kind: "failing-for-pull-requests", limit: 5, run: NO_RUN }), []);
 });
 

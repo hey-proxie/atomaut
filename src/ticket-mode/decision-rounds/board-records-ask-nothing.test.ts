@@ -29,7 +29,7 @@ const DESCRIPTION = "## Why\n\nScore it.";
 const APPROVAL = `**Review of #1 at \`${HEAD}\`, by reviewer-1: convinced (CI run 41)**\n\nReasons.\n`;
 
 const greenRecord = (): Partial<PullRecord> => ({
-  merge: { mergeable: "mergeable", mergeState: "CLEAN", reviewDecision: "approved", armed: false, queued: false },
+  merge: { mergeable: "mergeable", mergeState: "CLEAN", reviewDecision: "approved", armed: false, queued: false, queuePosition: null },
   reviews: [{ author: APP_LOGIN, state: "APPROVED", at: "2026-12-25T16:00:00Z", commit: HEAD, body: "ok", url: "r1" }],
   checks: [{ name: "gate", status: "COMPLETED", conclusion: "SUCCESS", required: true, detailsUrl: null }], labels: [],
 });

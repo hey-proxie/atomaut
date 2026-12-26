@@ -132,11 +132,11 @@ const refusedRun = (arguments_: string[]): string => {
  * @param given.files the paths the pull request changes
  * @param given.body the pull request's body, `Closes #1` by default
  * @param given.labels the labels on the pull request
- * @param given.lanes the lane file arm-pr reads, or null for none
+ * @param given.lanes the lane file arm-pr reads, `LANES` by default
  * @param given.tip the branch's real tip commit, which the recorded head must match
  */
 function driveArm({ author, files, body = "Closes #1", labels = [] as string[], lanes = LANES, tip = "abc123" }: {
-  author: string; files: string[]; body?: string; labels?: string[]; lanes?: typeof LANES | null; tip?: string }) {
+  author: string; files: string[]; body?: string; labels?: string[]; lanes?: typeof LANES; tip?: string }) {
   const host = createFakeCodeHost();
   const { rowsWorld: world } = host;
   world.repo = "a11ign/a11ign";

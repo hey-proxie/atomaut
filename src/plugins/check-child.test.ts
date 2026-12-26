@@ -17,7 +17,7 @@ function requestOf(plugin: string | null): CheckRequest {
   const directory = temporaryDirectory("check-child-");
   const path = join(directory, "host.json");
   writeFileSync(path, JSON.stringify({ stateDir: directory, tickets: { providers: { exposure: { provider: "local", enabled: true } } } }));
-  return { hostPath: path, plugin, stateDir: directory, pick: "assigned", clones: {} };
+  return { hostPath: path, plugin, stateDir: directory, pick: "assigned", clones: {}, dependencyEpic: null };
 }
 
 test("A11-270: a plugin's checks run in a process of their own say what they say in this one", async () => {

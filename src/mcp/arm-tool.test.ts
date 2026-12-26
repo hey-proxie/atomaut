@@ -119,7 +119,7 @@ test("A11-506: arm changes state outside the board but destroys nothing, and req
 function approvedGreenPull() {
   const tracker = createFakeTracker([fakeTicket("A11-9", { description: "Stuck.\n" })]);
   const host = createFakeCodeHost();
-  host.seedPull("a11ign/lab", 7, { head: HEAD, record: { merge: { mergeable: "mergeable", mergeState: "CLEAN", reviewDecision: "approved", armed: false, queued: false },
+  host.seedPull("a11ign/lab", 7, { head: HEAD, record: { merge: { mergeable: "mergeable", mergeState: "CLEAN", reviewDecision: "approved", armed: false, queued: false, queuePosition: null },
     reviews: [{ author: REVIEWER_LOGIN, state: "APPROVED", at: "2026-12-05T10:00:00Z", commit: HEAD, body: "", url: `${URL}#r1` }],
     checks: [{ name: "gate", status: "COMPLETED", conclusion: "SUCCESS", required: true, detailsUrl: null }] } });
   const ask = host.requestStackMerge!;

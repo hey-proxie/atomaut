@@ -24,7 +24,7 @@ const HEAD = "2".repeat(40);
 
 const RECORD: PullRecord = {
   url: URL, repository: "a11ign/lab", number: 7, title: "feat: scratch", body: "What it does.\n\nWhy it does it.", author: "a-person", state: "open", draft: true, base: "main", branch: "scratch/x", head: HEAD,
-  merge: { mergeable: "conflicting", mergeState: "DIRTY", reviewDecision: "changes-requested", armed: false, queued: false },
+  merge: { mergeable: "conflicting", mergeState: "DIRTY", reviewDecision: "changes-requested", armed: false, queued: false, queuePosition: null },
   reviews: [{ author: "reviewer", state: "APPROVED", at: "2026-12-04T09:00:00Z", commit: "1".repeat(40), body: "ok", url: `${URL}#r1` }, { author: "reviewer", state: "CHANGES_REQUESTED", at: "2026-12-04T10:00:00Z", commit: HEAD, body: "no", url: `${URL}#r2` }],
   inlineComments: [{ author: "reviewer", path: "src/a.ts", line: 3, at: "2026-12-04T10:00:00Z", body: "why?", url: `${URL}#c1`, resolved: false }, { author: "reviewer", path: "src/a.ts", line: 4, at: "2026-12-04T10:01:00Z", body: "nit", url: `${URL}#c2`, resolved: true }],
   checks: [{ name: "gate", status: "COMPLETED", conclusion: "FAILURE", required: true, detailsUrl: null }, { name: "lint", status: "COMPLETED", conclusion: "SUCCESS", required: false, detailsUrl: null }, { name: "e2e", status: "IN_PROGRESS", conclusion: null, required: false, detailsUrl: null }],
