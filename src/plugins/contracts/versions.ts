@@ -7,7 +7,7 @@
  * 1.15 (HEY-285) adds the optional `runFiling`: the board files a new-ticket run's tickets itself. Optional, so a 1.14 tracker still passes: its runs file their own.
  * 1.16 (HEY-288) adds the optional `changedSince`: the board reads a ticket's state and text again only when it changed. Optional, so a 1.15 tracker still passes: every ticket is read at each refresh.
  */
-export const TRACKER_CONTRACT_VERSION = "1.16";
+export const TRACKER_CONTRACT_VERSION = "1.17";
 
 /** The reviewer contract's version, `<major>.<minor>`: a minor only adds, and a major breaks (`src/plugins/version.ts`). 2.1 (A11-496) adds the optional `text` and `trust` of a `stuck` {@link ReviewerDialog}. 2.2 (A11-549) adds the optional `approvalOnlyRed` of a {@link ReviewBrief}. 2.3 (HEY-82) adds the optional `rereview.askedDecision` of a {@link ReviewBrief}. 2.4 (HEY-260) adds the optional `progress` and `nudge`, and the optional `stalled` of a retire and `fallback` of a start. 2.5 (HEY-275) adds the optional `blockedOf`. 2.6 (HEY-337) adds the optional `claimWaits` of a start. 2.7 (HEY-407) adds the optional `seatLabelOf`. */
 export const REVIEWER_CONTRACT_VERSION = "2.7";

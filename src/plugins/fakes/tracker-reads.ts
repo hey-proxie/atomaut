@@ -122,7 +122,7 @@ function blockerOf(held: Tickets, blocker: string): Blocker {
 }
 
 /**
- * The project picker's reads (contract 1.9): the projects the open tickets are in, a project's open tickets as one page, and a search of the open tickets by key or by words of the title. A search with `closed: true` (contract 1.10) finds a completed, canceled or duplicate ticket too.
+ * The project picker's reads (contract 1.9): the projects the open tickets are in, a project's open tickets as one page, and a search of the open tickets by key or by words of the title. A search with `closed: true` (contract 1.10) finds a completed, canceled or duplicate ticket too, and one of the open tickets with `alike: true` (contract 1.17) answers all of them.
  * @param held the tickets the fake holds
  */
 export function projectReadsOf(held: Tickets): Pick<TicketSource, "projects" | "projectPage" | "search"> {
@@ -133,7 +133,8 @@ export function projectReadsOf(held: Tickets): Pick<TicketSource, "projects" | "
     projectPage: async (project, after) => ({ tickets: after === null ? open().filter((ticket) => ticket.project === project) : [], next: null }),
     async search(text, options = {}) {
       const term = text.trim().toLowerCase();
-      return term === "" ? [] : (options.closed === true ? every() : open()).filter(({ key, title }) => key.toLowerCase() === term || title.toLowerCase().includes(term));
+      const found = options.closed === true ? every() : open();
+      return term === "" ? [] : found.filter(({ key, title }) => (options.alike === true && options.closed !== true) || key.toLowerCase() === term || title.toLowerCase().includes(term));
     },
   };
 }

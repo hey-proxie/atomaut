@@ -311,6 +311,7 @@ function searchOperation(scope: Scope): TicketSource["search"] {
   return async (text, options = {}) => {
     const words = text.trim();
     if (words === "") return [];
+    if (options.alike === true && options.closed !== true) return fetchOpenTickets(scope, "");
     const exact = scope.numberFor(words) === null ? null : await scope.fetchTicket(words);
     const query = encodeURIComponent(`${words} repo:${scope.at.owner}/${scope.at.repo} is:issue${options.closed === true ? "" : " is:open"}`);
     const found = await scope.call<IssueSearchPage>("GET", `/search/issues?q=${query}&per_page=${SEARCH_PAGE}`);

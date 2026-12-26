@@ -18,7 +18,6 @@ import type { Entry, RepositoryHold } from "../queue/queue-entries-and-outcomes.
 import type { OwningBoardDependencies } from "../repo-holds/owning-board.ts";
 import type { ForwardAnswer, ForwardRequest } from "../remote-access/remote-proxy.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
-import type { SearchOptions, Ticket } from "../ticket-source/source.ts";
 import { FOUND_FILE, findingHash } from "./found.ts";
 import { loadHeld } from "./held.ts";
 import { loadLedger } from "./ledger.ts";
@@ -83,16 +82,12 @@ function boardOf(options: Options = {}) {
   };
 }
 
-/** The tickets the owning board of these tests has filed in `tracker`: at most one for each run. */
-const openTicketsOf = (tracker: ReturnType<typeof createFakeTracker>): Ticket[] => KEYS.flatMap((_key, index) => tracker.ticketOf(`FAKE-${index + 1}`) ?? []);
-
-/** The owning board's real filing route over a fake tracker of its own, whose search answers every open ticket for any words, as a tracker that ranks by likeness does. */
+/** The owning board's real filing route over a fake tracker of its own. */
 function owningBoard() {
   const tracker = createFakeTracker();
   tracker.setFiling({ teams: ["B"], labels: { B: ["Ticket mode"] } });
-  const source = { ...tracker, search: async (_text: string, searched?: SearchOptions) => (searched?.closed === true ? [] : openTicketsOf(tracker)) };
   const answer = async (request: ForwardRequest): Promise<ForwardAnswer> => {
-    const [status, body] = (await trackerWriteRoute({ source, now: () => NOW }, { method: "POST", path: request.path, body: JSON.parse(request.body ?? "{}") })) ?? [404, {}];
+    const [status, body] = (await trackerWriteRoute({ source: tracker, now: () => NOW }, { method: "POST", path: request.path, body: JSON.parse(request.body ?? "{}") })) ?? [404, {}];
     return { status, body: JSON.stringify(body) };
   };
   return { tracker, answer };

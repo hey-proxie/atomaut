@@ -437,9 +437,9 @@ test("HEY-218: a person's filing for a moved repository is not searched for, and
 
 const ALIKE = { title: "held note drops at board restart", description: "What X-2 saw.\n\nFound by X-2's worker outside its ticket's Region.\n", who: "X-2's worker", unlessCovered: true, foundBy: ["X-2"], confirm: true };
 
-/** The routes over a tracker that already has one open ticket, whose title is like {@link ALIKE}'s and does not contain it, and whose search answers it for any words, as a tracker that ranks by likeness does. `over` changes the tracker further. */
+/** The routes over a tracker that already has one open ticket, whose title is like {@link ALIKE}'s and does not contain it. `over` changes the tracker. */
 async function overAlikeTicket(over: TrackerOver = () => ({})) {
-  const routes = overTracker((tracker) => ({ search: async (_text, searched) => (searched?.closed === true ? [] : [tracker.ticketOf("FAKE-1")!]), ...over(tracker) }));
+  const routes = overTracker(over);
   await routes.post("/api/tracker/tickets", { title: "board restart drops the held note", description: "d", confirm: true });
   return routes;
 }
@@ -467,6 +467,7 @@ testEach("HEY-420: an alike ticket that cannot be commented on answers 502 and f
 testEach("HEY-420: an alike ticket does not cover a filing that cannot be kept on it", [
   { name: "it does not say who found it", over: {}, body: { ...ALIKE, foundBy: undefined } },
   { name: "the tracker takes no comments", over: { comment: undefined }, body: ALIKE },
+  { name: "the tracker cannot read comments", over: { readComments: undefined }, body: ALIKE },
 ], async ({ over, body }) => {
   const { post, tracker } = await overAlikeTicket(() => over);
   assert.equal(await statusOf(post("/api/tracker/tickets", body)), 200);

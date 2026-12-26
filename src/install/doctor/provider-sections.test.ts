@@ -187,7 +187,7 @@ test("A11-163: a plugin that failed to load is a FAIL row in its own section wit
   const plugins = fakeAgentOrgPlugins({ catalog: () => catalogWith([bundled]), load: async () => ({ loaded: [], unbuilt: [], refusals: [refusal] }) });
   const checks = await diagnose(dependencies({ readFile: () => hostWithProviders({ tracker: { provider: "fake-tracker" } }), agentOrgPlugins: plugins }));
   const lines = linesOf(checks);
-  const at = lines.indexOf("tracker: fake-tracker (failed, contract 1.16, plugins/fake-tracker)");
+  const at = lines.indexOf("tracker: fake-tracker (failed, contract 1.17, plugins/fake-tracker)");
   assert.notEqual(at, -1, `the header says failed: ${lines.filter((line) => line.startsWith("tracker")).join(" / ")}`);
   assert.equal(lines[at + 1], `  FAIL  plugin fake-tracker: ${refusal.why}`);
   assert.equal(lines[at + 2], "        fix: update atomaut, or the plugin");

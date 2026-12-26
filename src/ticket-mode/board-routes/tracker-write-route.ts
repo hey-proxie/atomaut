@@ -305,7 +305,7 @@ async function fileUnlessCovered(dependencies: TrackerWriteDependencies, body: B
 }
 
 /**
- * What the tracker says of the filing `body` asks: a ticket covers it by naming its title, and, for one that says who found it, by a title like it where the tracker takes comments.
+ * What the tracker says of the filing `body` asks: a ticket covers it by naming its title, and, for one that says who found it, by a title like it where the tracker takes comments and reads them back, which is what keeps the finding there once.
  *
  * @param dependencies what the routes write through
  * @param body the request's checked body
@@ -315,7 +315,7 @@ function coveringOfFiling(dependencies: TrackerWriteDependencies, body: Body): P
   const tracker = { source, at: now(), recentlyArchived };
   const title = (body.title as string).trim();
   const foundBy = body.foundBy as readonly string[] | undefined;
-  if (foundBy === undefined || source.comment === undefined) return coveredBy(tracker, say, title);
+  if (foundBy === undefined || source.comment === undefined || source.readComments === undefined) return coveredBy(tracker, say, title);
   return coveringOf(tracker, say, { title, runKeys: foundBy, heldTitles: [] });
 }
 
