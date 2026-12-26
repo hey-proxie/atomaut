@@ -35,7 +35,6 @@
     "src/packaging/board-snapshot/snapshot-directory-resolution.test.ts",
     "src/packaging/ci-workflow/ci-changeset-on-push.test.ts",
     "src/packaging/decision-declaration.test.ts",
-    "src/packaging/door/door-refuses-stale-head.test.ts",
     "src/packaging/gh-calls/gh-call-inventory.test.ts",
     "src/packaging/gh-identity/gh-identity-declared.test.ts",
     "src/packaging/gh-identity/gh-identity-host-check.test.ts",
