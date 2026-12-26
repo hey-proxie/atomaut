@@ -7,7 +7,6 @@ import { reposWithLessons } from "../ticket-mode/retro/lessons-store.ts";
 import type { Tokens } from "../trace/tokens.ts";
 import { tokensOf } from "../trace/tokens.ts";
 import { STAND_INS } from "./sandbox.ts";
-import { withoutKeys } from "../lib/without-keys.ts";
 import { attempt } from "../lib/attempt.ts";
 import type { EvalBriefOptions, EvalSettingsOptions, HostLessonsOptions, ResultUsage, WorkerArgumentsOptions } from "./worker.types.ts";
 
@@ -58,15 +57,16 @@ export function evalBrief({ ticket, attachments, parent, place, host, repo, now 
 }
 
 /**
- * The folder's `.claude/settings.local.json`: a worker's settings, with no hooks, and the host's own `gh` and `atomaut` denied by their paths. PURE.
- * The hooks are left out, since the ticket hook reads and writes the board's run state, which an eval has none of. The host's `gh` and `atomaut` are denied by their paths, as a real worker's are.
+ * The folder's `.claude/settings.local.json`: a worker's settings, with no hook of the board's, and the host's own `gh` and `atomaut` denied by their paths. PURE.
+ * The board's hooks are left out (the one that closes a command's input stays), since the ticket hook reads and writes the board's run state, which an eval has none of. The host's `gh` and `atomaut` are denied by their paths, as a real worker's are.
  * @param options what the settings are for
  * @param options.model the model the worker runs on
  * @param options.place where the eval's worker works
  * @param options.host what the host says about how its workers behave
  */
 export function evalSettings({ model, place, host }: EvalSettingsOptions): Record<string, unknown> {
-  const settings = withoutKeys(workerSettings({ model, ticketDir: place.ticketDir, readDirs: Object.values(place.clones), hook: { node: "node", bin: "none" }, plugins: host.plugins }), "hooks");
+  const worker = workerSettings({ model, ticketDir: place.ticketDir, readDirs: Object.values(place.clones), hook: { node: "node", bin: "none" }, plugins: host.plugins });
+  const settings: Record<string, unknown> = { ...worker, hooks: { SessionStart: (worker.hooks as Record<string, unknown>).SessionStart } };
   const permissions = settings.permissions as Record<string, unknown>;
   return { ...settings, permissions: { ...permissions, deny: protectedPaths(host.binDir).map((path) => `Bash(${path}:*)`) } };
 }

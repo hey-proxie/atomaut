@@ -3,7 +3,7 @@
 /** HEY-397: the sandbox each shell command of a Claude reviewer runs in (ADR 0031). Skipped where `bwrap` cannot make a sandbox, as on a runner whose kernel refuses user namespaces. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
@@ -57,4 +57,15 @@ test("with no checkout named it runs nothing", { skip: false }, () => {
   const { run } = laid();
   const ran = run("echo ran", { ATOMAUT_REVIEW_CHECKOUT: "" });
   assert.deepEqual([ran.status, ran.stdout], [126, ""]);
+});
+
+test("a command that reads input nobody gives ends at once (HEY-430)", { skip }, async () => {
+  const { checkout, home } = laid();
+  const child = spawn(CLAUDE_REVIEWER_SHELL, ["cat > /dev/null; echo after"], { cwd: checkout, env: { PATH: process.env.PATH ?? "", HOME: home, ATOMAUT_REVIEW_CHECKOUT: checkout } });
+  let stdout = "";
+  child.stdout.on("data", (chunk) => { stdout += String(chunk); });
+  const limit = setTimeout(() => child.kill("SIGKILL"), 30_000);
+  const code = await new Promise((resolve) => child.on("close", resolve));
+  clearTimeout(limit);
+  assert.deepEqual([code, stdout], [0, "after\n"]);
 });

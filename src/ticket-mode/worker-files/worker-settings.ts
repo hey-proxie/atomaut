@@ -5,10 +5,20 @@
  */
 
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { HOST_FILE_ENV } from "../jobserver/ticket-state-directory.ts";
 import { trackerRenamedTools } from "../../plugins/registry.ts";
 import { newNamesOf } from "../../plugins/renamed-tools.ts";
 import type { ModelChoice, HookSettingsInput, WorkerSettingsInput } from "./worker-settings.types.ts";
+
+/** The script that closes a command's standard input (HEY-430). */
+const CLOSED_INPUT_SCRIPT = fileURLToPath(new URL("./closed-input.sh", import.meta.url));
+
+/**
+ * At a session's start, the script is added to the file Claude Code gives this hook, which it runs before each Bash command. The settings name no `CLAUDE_ENV_FILE` of their own, so one the host's
+ * environment or the person's settings name still runs.
+ */
+const CLOSE_INPUT_HOOK = { type: "command", command: "sh", args: ["-c", 'if [ -n "${CLAUDE_ENV_FILE:-}" ]; then cat "$1" >> "$CLAUDE_ENV_FILE"; fi', "sh", CLOSED_INPUT_SCRIPT], timeout: 30 };
 
 /** The host's programs a worker may not write, by name in its bin directory: the routing `gh` and the launcher `atomaut`. Their writers are the host's (`host:install`). */
 export const PROTECTED_PROGRAMS = ["gh", "atomaut"] as const;
@@ -27,7 +37,8 @@ export const protectedPaths = (binDirectory: string): string[] => PROTECTED_PROG
  * The ticket folder's `.claude/settings.local.json`. `readDirs` are the person's repositories, which the worker reads but never changes.
  * `plugins` are enabled here because a worker starts in the ticket's folder, where no project settings of the person's apply. A new-ticket run
  * (`writer`, the tracker's create tool, under its old name and any `renamed` one) also records each ticket it creates, as the creation returns (`ticket:hook post-tool-use`), so the board can check its outcome. Any other run records, the same way, the pull request a Bash command of its own opens.
- * The rules live in this file, not only in flags: a session herdr restores after its own restart runs as a bare `claude --resume`, which keeps none of the flags, so the permission mode, the model and both hooks are read from this file again; the flags repeat them for the first start.
+ * A SessionStart hook closes the standard input of each Bash command, a subagent's too (HEY-430).
+ * The rules live in this file, not only in flags: a session herdr restores after its own restart runs as a bare `claude --resume`, which keeps none of the flags, so the permission mode, the model and the hooks are read from this file again; the flags repeat them for the first start.
  * @param given the settings' inputs, as one object
  * @param given.model the model the worker runs on
  * @param given.ticketDir the ticket's own folder, where the settings file is written
@@ -50,6 +61,7 @@ export function workerSettings({ model, ticketDir, readDirs, hook, plugins = [],
 function workerHooks({ hook, ticketDir, writer, renamed }: HookSettingsInput): Record<string, unknown> {
   const command = (event: string) => ({ type: "command", command: hook.node, args: [hook.bin, "ticket:hook", event, ticketDir], timeout: 30 });
   return {
+    SessionStart: [{ hooks: [CLOSE_INPUT_HOOK] }],
     Stop: [{ hooks: [command("stop")] }],
     PreToolUse: [{ matcher: "*", hooks: [command("pre-tool-use")] }],
     PostToolUse: [{ matcher: writer === null ? "Bash" : [writer.createTool, ...newNamesOf(writer.createTool, renamed)].join("|"), hooks: [command("post-tool-use")] }],
