@@ -169,8 +169,8 @@ async function runChecks(input: ChecksInput): Promise<number> {
 }
 
 /**
- * The `stamp` to settle a run with: one with no tree when the working copy at `root` is no longer the tree the run started on. The tests start once typecheck has ended (HEY-416), so they would have run on
- * an edit made meanwhile, and a pass would be stamped on a tree they never ran on.
+ * The `stamp` to settle a run with: one with no tree when the working copy at `root` is no longer the tree the run started on. `acts` reads the tree again. The tests start once typecheck has ended
+ * (HEY-416), so they would have run on an edit made meanwhile, and a pass would be stamped on a tree they never ran on.
  */
 function unmovedStamp(root: string, stamp: CheckedRun, acts: RunActs): CheckedRun {
   if (stamp.tree === null || stamp.base !== undefined || treeToStamp(root, acts) === stamp.tree) return stamp;
