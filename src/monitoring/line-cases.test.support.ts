@@ -11,6 +11,10 @@ const denied = (profile: string) => `audit: type=1400 audit(1.2:3): apparmor="DE
 const sandboxDenied = (profile: string, comm: string) =>
   `audit: type=1400 audit(1766606280.123:4567): apparmor="DENIED" operation="capable" class="cap" profile="${profile}" pid=4242 comm="${comm}" capability=21  capname="sys_admin"`;
 
+/** What the kernel logs when a program under `profile` is started with a socket that `peer` holds. */
+const socketDenied = (profile: string, peer: string) =>
+  `audit: type=1400 audit(1798264980.211:263): apparmor="DENIED" operation="file_inherit" class="net" profile="${profile}" pid=3164479 comm="${profile}" family="unix" sock_type="stream" protocol=0 requested="send receive" denied="send receive" addr=none peer_addr=none peer="${peer}"`;
+
 const RUN_SCOPE = "agent-org-run-t-HEY-361-worker.scope";
 const INSTANCE = "agent-org-instance.service";
 const TERMINAL = "atomaut-terminal.service";
@@ -119,6 +123,8 @@ const QUIET: readonly [string, string][] = [
   ["kernel", sandboxDenied("unprivileged_userns", "chrome")],
   ["kernel", sandboxDenied("unprivileged_userns", "chrome-headless")],
   ["kernel", sandboxDenied("unpriv_bwrap", "bwrap")],
+  ["kernel", socketDenied("locale", "bwrap")],
+  ["kernel", socketDenied("locale", "unpriv_bwrap")],
 ];
 
 /** What the same programs still say as errors. */
@@ -126,6 +132,9 @@ const LOUD: readonly [string, string][] = [
   ["kernel", sandboxDenied("unprivileged_userns", "unshare")],
   ["kernel", sandboxDenied("unpriv_bwrap", "python3")],
   ["kernel", sandboxDenied("snap.thing", "chrome")],
+  ["kernel", sandboxDenied("locale", "locale")],
+  ["kernel", socketDenied("locale", "unconfined")],
+  ["kernel", socketDenied("cupsd", "bwrap")],
   [DOCKER, docker("error")],
   [NETWORKD, 'Interface "eth0" not found.'],
   [INSTANCE, "clone-install: hey-proxie/atomaut: failed: Command failed: git fetch"],
