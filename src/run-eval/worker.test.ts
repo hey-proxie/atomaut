@@ -69,7 +69,7 @@ test("with tickets.localReview on, the brief asks for the review of the local di
 
 test("the settings are a worker's without the board's hooks, with the host's own gh and atomaut denied by path", () => {
   const settings = evalSettings({ model: "opus", place: PLACE, host: HOST });
-  assert.equal("hooks" in settings, false);
+  assert.deepEqual(Object.keys(settings.hooks as object), ["SessionStart"], "only the hook that closes a command's input stays (HEY-430)");
   assert.equal(settings.model, "opus");
   assert.deepEqual(settings.enabledPlugins, { "a11ign@a11ign": true });
   assert.deepEqual(settings.permissions, { defaultMode: "bypassPermissions", additionalDirectories: ["/eval/ticket", "/eval/clone"],

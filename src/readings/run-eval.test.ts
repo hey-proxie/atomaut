@@ -109,7 +109,7 @@ test("the worker runs headless with the current model and effort, the brief in i
   assert.equal(env.GIT_ALLOW_PROTOCOL, "file");
   assert.equal(env.GH_TOKEN, undefined);
   const settings = readFileSync(join(result.dir, "folder", ".claude", "settings.local.json"), "utf8");
-  assert.equal("hooks" in JSON.parse(settings), false);
+  assert.deepEqual(Object.keys(JSON.parse(settings).hooks), ["SessionStart"], "only the hook that closes a command's input stays (HEY-430)");
 });
 
 test("the reviewer is the reviewer eval's, asked with the ticket as the spec, the worker's diff and its pull request", async () => {

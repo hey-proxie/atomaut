@@ -1,19 +1,21 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the real `claude` talks to a server this test runs on 127.0.0.1, with a made-up key and a home of its own
-/** HEY-430: how Claude Code itself loads the script a worker's settings name. A stand-in for the Messages API asks for one Bash command and reads back what it printed. Skipped where `claude` is not installed. */
+/** HEY-430: how Claude Code itself loads the script a worker's SessionStart hook adds. A stand-in for the Messages API asks for one Bash command and reads back what it printed. Skipped where `claude` is not installed. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { createServer, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { workerSettings } from "./worker-files.ts";
-import type { SettingsEnvironment } from "./closed-input.e2e.types.ts";
+import type { ClosingSettings } from "./closed-input.e2e.types.ts";
 import type { EngineCase, MessagesRequest, ReplyBlock, StandIn } from "./closed-input-engine.e2e.types.ts";
 
-const SCRIPT = (workerSettings({ model: "sonnet", ticketDir: "/d", readDirs: [], hook: { node: "node", bin: "bin" } }) as SettingsEnvironment).env.CLAUDE_ENV_FILE;
+const SETTINGS = workerSettings({ model: "sonnet", ticketDir: "/d", readDirs: [], hook: { node: "node", bin: "bin" } }) as ClosingSettings;
+const CLOSING = SETTINGS.hooks.SessionStart[0]!.hooks[0]!;
+const SCRIPT = CLOSING.args.at(-1)!;
 
 /** HEY-429's shape: a `cat` nobody feeds, beside a heredoc, which is what left the input open. */
 const COMMAND = `echo "input=$(readlink /proc/$$/fd/0)"; timeout 3 cat > nothing; echo "cat=$?"; echo "hook=\${FROM_HOOK-unset}"\ncat <<'X'\nheredoc intact\nX`;
@@ -44,8 +46,12 @@ test("a SessionStart hook's variable and the closed input both take effect", { s
   assert.equal(await session({ script: SCRIPT, hasSessionStartHook: true }), CLOSED.replace("hook=unset", "hook=yes"));
 });
 
-test("a `CLAUDE_ENV_FILE` of the starting environment is replaced by the settings' own", { skip }, async () => {
-  assert.equal(await session({ script: SCRIPT, inherited: scriptHolding("export FROM_HOOK=inherited\n") }), CLOSED);
+test("a `CLAUDE_ENV_FILE` of the starting environment keeps working, and the input is closed", { skip }, async () => {
+  assert.equal(await session({ script: SCRIPT, inherited: scriptHolding("export FROM_HOOK=inherited\n") }), CLOSED.replace("hook=unset", "hook=inherited"));
+});
+
+test("a `CLAUDE_ENV_FILE` of the person's settings keeps working, and the input is closed", { skip }, async () => {
+  assert.equal(await session({ script: SCRIPT, persons: scriptHolding("export FROM_HOOK=persons\n") }), CLOSED.replace("hook=unset", "hook=persons"));
 });
 
 /**
@@ -61,19 +67,23 @@ function scriptHolding(text: string): string {
 /**
  * What the command printed in one session of the real `claude`, with the socket's number left out.
  * @param given the session's case
- * @param given.script the script the settings name
+ * @param given.script the script the closing hook adds
  * @param given.inherited a `CLAUDE_ENV_FILE` of the starting environment
- * @param given.hasSessionStartHook whether a SessionStart hook exports a variable
+ * @param given.persons a `CLAUDE_ENV_FILE` of the person's settings
+ * @param given.hasSessionStartHook whether another SessionStart hook exports a variable
  */
-async function session({ script, inherited, hasSessionStartHook }: EngineCase): Promise<string> {
+async function session({ script, inherited, persons, hasSessionStartHook }: EngineCase): Promise<string> {
   const home = temporaryDirectory("closed-input-engine-");
-  const settings = {
-    ...(script === undefined ? {} : { env: { CLAUDE_ENV_FILE: script } }),
-    ...(hasSessionStartHook ? { hooks: { SessionStart: [{ hooks: [{ type: "command", command: `echo 'export FROM_HOOK=yes' >> "$CLAUDE_ENV_FILE"` }] }] } } : {}),
-  };
-  writeFileSync(join(home, "settings.json"), JSON.stringify(settings));
+  const config = join(home, "config");
+  mkdirSync(config);
+  writeFileSync(join(config, "settings.json"), JSON.stringify(persons === undefined ? {} : { env: { CLAUDE_ENV_FILE: persons } }));
+  const hooks = [
+    ...(script === undefined ? [] : [{ ...CLOSING, args: [...CLOSING.args.slice(0, -1), script] }]),
+    ...(hasSessionStartHook ? [{ type: "command", command: `echo 'export FROM_HOOK=yes' >> "$CLAUDE_ENV_FILE"` }] : []),
+  ];
+  writeFileSync(join(home, "settings.json"), JSON.stringify({ hooks: { SessionStart: [{ hooks }] } }));
   const api = await standIn();
-  const environment = { PATH: process.env.PATH ?? "", HOME: home, CLAUDE_CONFIG_DIR: join(home, "config"), ANTHROPIC_BASE_URL: api.url, ANTHROPIC_API_KEY: "made-up", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", ...(inherited === undefined ? {} : { CLAUDE_ENV_FILE: inherited }) };
+  const environment = { PATH: process.env.PATH ?? "", HOME: home, CLAUDE_CONFIG_DIR: config, ANTHROPIC_BASE_URL: api.url, ANTHROPIC_API_KEY: "made-up", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", ...(inherited === undefined ? {} : { CLAUDE_ENV_FILE: inherited }) };
   return printedBy(api, home, environment);
 }
 

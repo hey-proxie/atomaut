@@ -1,6 +1,6 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- runs shells in temporary directories; nothing reaches `gh`, `herdr` or the network
-/** HEY-430: the script a worker's settings name, run as Claude Code runs it, before a command in the command's shell, whose standard input the test holds open. */
+/** HEY-430: the script a worker's settings add to `CLAUDE_ENV_FILE`, run as Claude Code runs it, before a command in the command's shell, whose standard input the test holds open. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
@@ -9,14 +9,14 @@ import { join } from "node:path";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { workerSettings } from "./worker-files.ts";
-import type { HeldRun, HeldRunOptions, SettingsEnvironment } from "./closed-input.e2e.types.ts";
+import type { HeldRun, HeldRunOptions, ClosingSettings } from "./closed-input.e2e.types.ts";
 
 /** Long enough that a loaded runner does not end a command that would have ended. */
 const ENDS_WITHIN_MS = 30_000;
 const HANGS_AFTER_MS = 1000;
 
-const SETTINGS = workerSettings({ model: "sonnet", ticketDir: "/d", readDirs: [], hook: { node: "node", bin: "bin" } }) as SettingsEnvironment;
-const SCRIPT = SETTINGS.env.CLAUDE_ENV_FILE;
+const SETTINGS = workerSettings({ model: "sonnet", ticketDir: "/d", readDirs: [], hook: { node: "node", bin: "bin" } }) as ClosingSettings;
+const SCRIPT = SETTINGS.hooks.SessionStart[0]!.hooks[0]!.args.at(-1)!;
 
 /**
  * `command` run by `shell` through `eval`, after `environmentFile` when one is given, with a standard input that is never closed. A command still running at the limit is killed with its whole
@@ -70,9 +70,3 @@ for (const shell of ["bash", "zsh"]) {
     });
   }
 }
-
-test("the command is not told where the script is, so it cannot append to it", async () => {
-  const cwd = temporaryDirectory("closed-input-");
-  const run = await runHeld("bash", `CLAUDE_ENV_FILE='${SCRIPT}'; export CLAUDE_ENV_FILE; . "$CLAUDE_ENV_FILE"; echo "\${CLAUDE_ENV_FILE-unset}"`, { cwd });
-  assert.equal(run.stdout, "unset\n");
-});

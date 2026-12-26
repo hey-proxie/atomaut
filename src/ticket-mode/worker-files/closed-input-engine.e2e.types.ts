@@ -1,10 +1,12 @@
-/** One session of the engine: which script its settings name, and what else is in the way. */
+/** One session of the engine: which script its hook adds, and what else sets a `CLAUDE_ENV_FILE`. */
 export type EngineCase = Readonly<{
-  /** The path the settings give as `CLAUDE_ENV_FILE`; none leaves it out. */
+  /** The path the closing hook adds; none leaves the hook out. */
   script?: string;
   /** A `CLAUDE_ENV_FILE` already in the environment that starts `claude`. */
   inherited?: string;
-  /** Adds a SessionStart hook that exports a variable through its own `CLAUDE_ENV_FILE`. */
+  /** A `CLAUDE_ENV_FILE` the person's own settings name. */
+  persons?: string;
+  /** Adds a second SessionStart hook that exports a variable through its own `CLAUDE_ENV_FILE`. */
   hasSessionStartHook?: boolean;
 }>;
 
