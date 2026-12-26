@@ -102,10 +102,10 @@ const isRefused = (ran: ReturnType<typeof claimCommand>) => REFUSAL.test(ran.std
  * While a row is in review its label still names the instance, and no tick has recorded it yet; once it closes, the registry is the only account of it.
  * @param session the instance that runs the claim
  * @param options what the instance holds or has recorded
- * @param options.registry the registry file's entries for the instance, or null for no registry
+ * @param options.registry the registry file's entries for the instance, or left out for no registry
  * @param options.held the row numbers the instance holds, each labelled on GitHub
  */
-function claimCommand(session: string, { registry = null, held = [] }: ClaimCommandOptions) {
+function claimCommand(session: string, { registry, held = [] }: ClaimCommandOptions) {
   holdRows(session, held);
   return claimInHome(openClaimHome(), session, registry);
 }
@@ -114,11 +114,11 @@ function claimCommand(session: string, { registry = null, held = [] }: ClaimComm
  * Runs the claim in `home`, which is closed whatever it answers.
  * @param home the instance's home
  * @param session the instance that claims
- * @param registry the registry's entries, or null for none
+ * @param registry the registry's entries, or left out for none
  */
-function claimInHome(home: ClaimHome, session: string, registry: Record<string, unknown> | null) {
+function claimInHome(home: ClaimHome, session: string, registry?: Record<string, unknown>) {
   try {
-    if (registry !== null) seedRegistry(home.registry, registry);
+    if (registry !== undefined) seedRegistry(home.registry, registry);
     return runRowClaim(["claim", String(ROW), `--session=${session}`]);
   } finally {
     home.close();

@@ -61,7 +61,7 @@ function barLines({ off, on, round, bar }: BarLinesRequest): string[] {
  */
 function ticketRows(pairs: readonly Pair[]): string[] {
   const rows = pairs.map(({ off, on }) => [on.entry.ticket, `${off.scores.verdict ?? "?"} → ${on.scores.verdict ?? "?"}`, String(on.scores.localReviews?.count ?? "?"),
-    known(on.scores.localReviews?.tokens), `${known(off.scores.tokens)} → ${known(on.scores.tokens)}`]);
+    known(on.scores.localReviews?.tokens ?? null), `${known(off.scores.tokens)} → ${known(on.scores.tokens)}`]);
   return layOut([["ticket", "verdict off → on", "reviews", "reviewer tokens", "worker tokens off → on"], ...rows]);
 }
 
@@ -69,7 +69,7 @@ function ticketRows(pairs: readonly Pair[]): string[] {
  * The tokens with their commas, or `?` when they are unknown. PURE.
  * @param tokens the tokens, when they are known
  */
-const known = (tokens: number | null | undefined): string => (tokens === null || tokens === undefined ? "?" : withCommas(tokens));
+const known = (tokens: number | null): string => (tokens === null ? "?" : withCommas(tokens));
 
 /**
  * The tokens line: within the rounds saved, or by how much it is over, or unknown. PURE.

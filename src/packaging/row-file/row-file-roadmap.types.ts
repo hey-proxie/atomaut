@@ -8,7 +8,7 @@ export type OutputRedirect = { stdout: (chunk: string) => void; stderr: (chunk: 
 export type Restore = () => void;
 
 /** The fixtures of the fake board: the Roadmap value of the epic, and whether its field is missing, unreadable, or its edit fails or is ignored. */
-export type FakeBoardOptions = { epicValue?: string | null; epicUnreadable?: boolean; fieldMissing?: boolean; editFails?: boolean; editIgnored?: boolean };
+export type FakeBoardOptions = { epicValue?: string; epicUnreadable?: boolean; fieldMissing?: boolean; editFails?: boolean; editIgnored?: boolean };
 
 /** A row of the board as the test reads it: the Roadmap value it holds. */
 export type ValueRow = { value: string | null };

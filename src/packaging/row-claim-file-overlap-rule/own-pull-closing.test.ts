@@ -64,7 +64,7 @@ test("#2101 declaredClosedRows reads B7's own declaration, and returns [] for ev
     "an opt-out declares no row, so it can never exclude one");
   assert.deepEqual(declaredClosedRows("A body that says nothing about closing anything."), []);
   assert.deepEqual(declaredClosedRows("Closes #abc"), [], "MALFORMED excludes nothing");
-  assert.deepEqual(declaredClosedRows(null), []);
+  assert.deepEqual(declaredClosedRows(undefined), []);
 });
 
 test("#2101 A BARE MENTION IS NEVER A CLOSURE -- `See #2076 for context` in a PR body must not make that " +

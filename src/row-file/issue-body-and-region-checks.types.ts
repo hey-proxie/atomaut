@@ -32,3 +32,6 @@ export type Tracker = import("../project/project-config.types.ts").Tracker;
 
 /** The number of an open row, as the tracker reads it. */
 export type RowNumber = { number: number; };
+
+/** A body flag's reading: the body it names, or null when the flag names no readable text. */
+export type BodyFlag = { body: string | null };

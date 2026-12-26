@@ -8,7 +8,7 @@ export type HeldPath = { path: string; refs: string[]; };
 export type SubjectMissing = { name: string; refs: string[]; };
 
 /** What the checks examined for a row: the counts of paths, symbols, prose paths and refs, and the Region's state. */
-export type Examined = { paths: number; symbols: number; prose?: number; refs?: number; region?: number | null; declaredNoCommit?: boolean; };
+export type Examined = { paths: number; symbols: number; prose?: number; refs?: number; region?: number; declaredNoCommit?: boolean; };
 
 /** Whether the row declared that it has no files. */
 export type NoCommitDeclaration = { declaredNoCommit?: boolean; };

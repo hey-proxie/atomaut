@@ -29,12 +29,12 @@ function assertRefused(argv: string[], why: RegExp): void {
   assert.match(result.err.join(""), why);
 }
 
-/** Runs the command with `argv` against a roster where the liaison is `status` (`null` leaves it off), and a herdr that throws `fails`. */
-function command(argv: string[], { status = "working", fails }: LiaisonCommandOptions = {}) {
+/** Runs the command with `argv` against a roster where the liaison is `status` (`absent` leaves it off), and a herdr that throws `fails`. */
+function command(argv: string[], { status = "working", absent = false, fails }: LiaisonCommandOptions = {}) {
   const sent: string[][] = [];
   const out: string[] = [];
   const error: string[] = [];
-  const agents = () => [{ label: "ceo", status: "working" }, { label: "worker-1", status: "working" }, ...(status === null ? [] : [{ label: "liaison", status }])];
+  const agents = () => [{ label: "ceo", status: "working" }, { label: "worker-1", status: "working" }, ...(absent ? [] : [{ label: "liaison", status }])];
   const code = main(argv, {
     agents,
     run: (arguments_) => { if (fails !== undefined) throw new Error(fails); sent.push(arguments_); return ""; },
@@ -63,7 +63,7 @@ test("a liaison herdr cannot classify is a failure, not nothing to interrupt", (
 });
 
 test("a liaison herdr does not list is refused with 2", () => {
-  const result = command(["liaison"], { status: null });
+  const result = command(["liaison"], { absent: true });
   assert.equal(result.code, 2);
   assert.deepEqual(result.sent, []);
   assert.match(result.err.join(""), /absent/);

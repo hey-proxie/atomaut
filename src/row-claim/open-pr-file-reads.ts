@@ -117,7 +117,7 @@ function openPrEntryOf(pr: OpenPullFiles, { key, repo, run, log, trackerRepo }: 
  * @param given.prRepo the repository the body is on: a bare `#7` names an issue of it
  * @param given.trackerRepo the tracker whose rows are asked about; a `Closes #7` of another repository is not its row 7
  */
-export function declaredClosedRows(body: string | null | undefined, { prRepo: prRepository = REPO, trackerRepo: trackerRepository = primaryTrackerRepository() }: ClosedRowsOptions = {}): number[] {
+export function declaredClosedRows(body: string | undefined, { prRepo: prRepository = REPO, trackerRepo: trackerRepository = primaryTrackerRepository() }: ClosedRowsOptions = {}): number[] {
   const declaration = extractClosesDeclaration(body);
   if (declaration.kind !== "closes") return [];
   return closesReferences(declaration)

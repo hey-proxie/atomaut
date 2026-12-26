@@ -5,14 +5,14 @@ import type { orgSideAcceptanceVerdict } from "./acceptance-commands.ts";
 /** A pull request as the org side reads it: every field is unknown until it is read, so each is checked before it is trusted. */
 export type OrgSidePullRequest = {
   number?: unknown; headRefName?: unknown; headRefOid?: unknown; isCrossRepository?: unknown; body?: unknown;
-  headRepository?: { name?: unknown; nameWithOwner?: unknown; } | null; author?: { login?: unknown; } | null;
+  headRepository?: { name?: unknown; nameWithOwner?: unknown; }; author?: { login?: unknown; };
 };
 
 /** `pass` and `fail` are the command's own verdict at `head`; `not-run` is every other state, which ARMS NOTHING (an unread verdict is not a pass). */
 export type OrgSideVerdict = { kind: "pass" | "fail" | "not-run"; head: string | null; lines: string[]; why: string; };
 
 /** The project's outside switches as the caller read them: absent when none was read. */
-export type OutsideSwitches = Readonly<Record<string, unknown>> | null | undefined;
+export type OutsideSwitches = Readonly<Record<string, unknown>> | null;
 
 /** `agree`: the same pass or fail as the job. `disagree`: the two differ, which the canary counts. `not-compared`: the home did not run, or the job's verdict was not read. */
 export type ShadowAcceptance =
@@ -21,8 +21,8 @@ export type ShadowAcceptance =
 
 /** The shadow verdict's options: the switches, the job's own verdict, a caller's verdict seam, and the org side's seams. */
 export type ShadowAcceptanceOptions = {
-  switches: OutsideSwitches; job?: "pass" | "fail" | null;
-  verdictOf?: (pr: OrgSidePullRequest | null | undefined) => OrgSideVerdict;
+  switches: OutsideSwitches; job?: "pass" | "fail";
+  verdictOf?: (pr: OrgSidePullRequest | null) => OrgSideVerdict;
 } & Parameters<typeof orgSideAcceptanceVerdict>[1];
 
 /** What a report gives: whether it passed, and its lines. */

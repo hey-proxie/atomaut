@@ -176,7 +176,7 @@ function shadowOwnedOf(pr: any, context: GateContext): void {
 }
 
 function shadowAcceptanceOf(pr: any, context: GateContext): void {
-  const shadow = shadowAcceptanceVerdict(pr, { switches: context.switches, job: acceptanceJobOf(newestPerName(pr?.statusCheckRollup ?? [])), verdictOf: context.acceptance, byDeclaredIdentity: context.byDeclaredIdentity, baseRepo: context.scope,
+  const shadow = shadowAcceptanceVerdict(pr, { switches: context.switches, job: acceptanceJobOf(newestPerName(pr?.statusCheckRollup ?? [])) ?? undefined, verdictOf: context.acceptance, byDeclaredIdentity: context.byDeclaredIdentity, baseRepo: context.scope,
     checkout: context.checkout(), prepare: installPullRequestCheckout(), release: releasePullRequestCheckout({ repoRoot: context.repoRoot }) });
   if (shadow.on) context.log(`outside-acceptance: SHADOW #${pr.number} ${shadow.verdict.kind} (${shadow.verdict.why}) beside the job's ${shadow.job ?? "unread"}: ${shadow.agreement}; blocks nothing.\n`);
 }

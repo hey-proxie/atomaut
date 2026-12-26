@@ -1,4 +1,4 @@
-import type { ClaimedRows, B4Ask } from "./claim-b4-eligibility.types.ts";
+import type { ClaimedRows, B4Ask, PrClosesReading } from "./claim-b4-eligibility.types.ts";
 import type { ClaimedObjects, ClaimStatus } from "./claim-record-reading.types.ts";
 import type { Tracker } from "./claim-runners-and-vocabulary.types.ts";
 import type { SweepRow } from "../readings/sweep-window.types.ts";
@@ -40,7 +40,7 @@ export type OtherPr = { number: number; files: string[]; changedFiles: number; c
 export type ClaimedHalfInputs = { issueNumber: number; myFiles: string[]; otherPrs: NonNullable<B4Ask["otherPrFiles"]>; dependencies: B4Reads; };
 
 /** The row a claimed-row sentence is about: its number, and the open pull requests its Region verdict reads. */
-export type ClaimedB4Row = { issueNumber: number; openPrs: { closes?: number[] | number | null; }[]; };
+export type ClaimedB4Row = { issueNumber: number; openPrs: PrClosesReading[]; };
 
 /** The reads of B4's claimed-row half: the claimed rows, and the sweep windows read for them. */
 export type ClaimedReads = { claimed: ClaimedRows | null; sweeps: SweepRow[] | null; };

@@ -61,7 +61,7 @@ function redirectOutput(writes: OutputRedirect): Restore {
  * A fake board: the fake code host's world, every project item keyed `owner/repo#n`. The new row is boarded with no value (`addRowToProject` finds its item there); setting the option names the value the option id
  * stands for -- so what each assertion reads is what the act WROTE, and a `--roadmap=` that was never applied reads as `null`.
  * @param options the faults to inject into the board
- * @param options.epicValue the Roadmap value the epic carries, or null
+ * @param options.epicValue the Roadmap value the epic carries, or left out for none
  * @param options.epicUnreadable whether the epic's Roadmap value cannot be read
  * @param options.fieldMissing whether the board has no Roadmap field
  * @param options.editFails whether setting the Roadmap value fails
@@ -128,17 +128,17 @@ test("#516: our own flag never reaches gh, and --parent still does", () => {
 });
 
 test("#516: an epic with NO Roadmap value changes nothing -- the row is filed and no field is written", () => {
-  const outcome = file(["--parent=4437"], fakeBoard({ epicValue: null }));
+  const outcome = file(["--parent=4437"], fakeBoard());
   assert.equal(outcome.code, 0, outcome.log.stderr);
   assert.equal(outcome.log.spawned.length, 1);
   assert.equal(outcome.world.filing.optionsSet.length, 0);
 });
 
 test("#516: a --roadmap= given under an epic with no value is still checked and set, never silently ignored", () => {
-  const set = file(["--parent=4437", "--roadmap=Clean boundaries"], fakeBoard({ epicValue: null }));
+  const set = file(["--parent=4437", "--roadmap=Clean boundaries"], fakeBoard());
   assert.equal(set.code, 0, set.log.stderr);
   assert.equal((set.items.get(ROW) as ValueRow[])[0].value, "Clean boundaries");
-  const unknown = file(["--parent=4437", "--roadmap=Sideways"], fakeBoard({ epicValue: null }));
+  const unknown = file(["--parent=4437", "--roadmap=Sideways"], fakeBoard());
   assert.equal(unknown.code, 1);
   assert.equal(unknown.log.spawned.length, 0);
 });

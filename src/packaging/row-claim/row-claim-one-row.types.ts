@@ -5,4 +5,4 @@ export type ClaimInstance = { spare: boolean; rows: number[] };
 export type ClaimFakeOptions = { alreadyMine?: boolean };
 
 /** The options of a claim command: the registry it reads and the rows the instance holds. */
-export type ClaimCommandOptions = { registry?: Record<string, unknown> | null; held?: number[] };
+export type ClaimCommandOptions = { registry?: Record<string, unknown>; held?: number[] };

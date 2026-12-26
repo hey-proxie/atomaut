@@ -10,7 +10,7 @@ export type Scene = {
 };
 
 /** An open pull request a scene holds, with what it closes, changes and is reviewed as. */
-export type ScenePull = { number: number; closes?: number[]; files?: string[]; merged?: boolean; headRefOid?: string; reviewDecision?: string | null; reviews?: object[] };
+export type ScenePull = { number: number; closes?: number[]; files?: string[]; merged?: boolean; headRefOid?: string; reviewDecision?: string; reviews?: object[] };
 
 /** The options of the tooling scene: the reviews its pull request carries and the rows its session holds. */
 export type ToolingOptions = { reviews?: object[]; held?: number[] };
