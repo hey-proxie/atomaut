@@ -34,7 +34,7 @@ const BOT = { login: "a11ign-ai-workers" };
  * A claim record of worker-3465 as the REAL writer words it, so the reader is tested against the writer and not a copy of it.
  * @param at when the claim was made, in milliseconds since the epoch
  */
-const claimComment = (at: number) => ({ body: claimRecordComment({ session: "worker-3465", branch: "agent/x-worker-3465", worktree: "../wt-worker-3465", nothing: null }),
+const claimComment = (at: number) => ({ body: claimRecordComment({ session: "worker-3465", branch: "agent/x-worker-3465", worktree: "../wt-worker-3465" }),
   createdAt: iso(at), author: BOT });
 /** The claimed row #3465, whose session label is worker-3465. */
 const CLAIMED_ROW: Row = { number: 3465, labels: label("in-progress", "session:worker-3465") };

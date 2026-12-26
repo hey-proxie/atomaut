@@ -358,6 +358,7 @@ export interface CodeHost extends CodeHostPort {
    * sweep has just read, and its start cannot wait for a promise. A host without it is read as one that has nothing to peek at, and the reviewer then refuses the start as for a pull request that could not be read.
    * @param url the pull request
    */
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- a host may lack the method (contract 2.0 made it optional), and the GitHub plugin's gives null when it has read nothing in the last minute
   peekReviewState?(url: string): ReviewState | null;
   /**
    * The pull request's state, `OPEN`, `MERGED` or `CLOSED`, or null when the host does not say.

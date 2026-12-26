@@ -18,7 +18,6 @@ const systemctl = (words: string, environment: Record<string, string> = RUN) => 
 const launchctl = (words: string, environment: Record<string, string> = RUN) => refuseServiceManager("launchctl", words.split(" "), environment);
 
 function assertRefusedEach(refusals: Record<string, string | null>): void {
-  // eslint-disable-next-line unicorn/prefer-default-parameters -- a null answer means the call ran, which a destructuring default (undefined only) cannot express
   for (const [call, refusal] of Object.entries(refusals)) assert.match(refusal ?? "it ran", /^refused: /, call);
 }
 

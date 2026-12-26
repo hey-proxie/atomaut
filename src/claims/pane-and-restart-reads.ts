@@ -39,8 +39,7 @@ const INPUT_BOX_RULE = /^─{8,}$/;
  * LAST line so a session merely QUOTING the sentence earlier in its output is not resumed.
  * @param text @returns {boolean}
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- null means the pane could not be read, and a default parameter would only cover undefined
-export function isPaneInterrupted(text: string | null | undefined): boolean {
+export function isPaneInterrupted(text: string | null): boolean {
   const lines = String(text ?? "").split("\n").map((line) => line.trimEnd());
   const rules = lines.flatMap((line, i) => (INPUT_BOX_RULE.test(line.trim()) ? [i] : []));
   const content = rules.length >= 2 ? lines.slice(0, rules.at(-2)) : lines;
@@ -58,8 +57,7 @@ export function isPaneInterrupted(text: string | null | undefined): boolean {
  * DISCUSSING this string (this very row, read into its own pane) is not this turn's.
  * @param text @returns {boolean}
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- null means the pane could not be read, and a default parameter would only cover undefined
-export function isPaneThrashed(text: string | null | undefined): boolean {
+export function isPaneThrashed(text: string | null): boolean {
   const lines = String(text ?? "").split("\n").map((line) => line.trimEnd());
   const rules = lines.flatMap((line, i) => (INPUT_BOX_RULE.test(line.trim()) ? [i] : []));
   const content = rules.length >= 2 ? lines.slice(0, rules.at(-2)) : lines;

@@ -32,7 +32,7 @@ export function removeOrKeepWorktree({ recorded, keepWorktree, predecessorGone, 
     keepRecordedWorktree(recorded.worktree, { landed, predecessorGone, recordGone, mySession });
     return null;
   }
-  const removal = removeWorktree(recorded.worktree, { run, session: mySession, branch: recorded.branch });
+  const removal = removeWorktree(recorded.worktree, { run, session: mySession, branch: recorded.branch ?? undefined });
   if (!removal.removed) return { declined: false, reason: removal.reason };
   landed.push(`removed the recorded worktree ${recorded.worktree}`);
   return null;
@@ -75,12 +75,12 @@ export function predecessorGonePath(ledgerPath: string): string {
  * @param deps.claim the claim check
  * @param deps.record the removal log writer
  */
-export function removeClaimedWorktree(worktreePath: string, { run = defaultRun, hash, session, branch = null, claim = claimRefusal,
+export function removeClaimedWorktree(worktreePath: string, { run = defaultRun, hash, session, branch, claim = claimRefusal,
   record = recordRemoval }: RemovalOptions = {}): Removal {
   if (!existsSync(worktreePath)) return { removed: true };
-  const refusal = removalRefusal(worktreePath, { run, hash, session, branch, claim });
+  const refusal = removalRefusal(worktreePath, { run, hash, session, branch: branch ?? null, claim });
   if (refusal !== null) return refusal;
-  return loggedRemoval(worktreePath, { run, session, branch, record });
+  return loggedRemoval(worktreePath, { run, session, branch: branch ?? null, record });
 }
 
 function removalRefusal(worktreePath: string, { run, hash, session, branch, claim }: RemovalCheckInputs): Removal | null {

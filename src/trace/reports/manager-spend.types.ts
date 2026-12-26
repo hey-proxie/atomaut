@@ -1,6 +1,7 @@
 import type { TraceEvent } from "../store.ts";
 
 /** A wake event as the cutover-seam row will write it: `servedBy` is ABSENT on one stored before it, and absent says nothing, so it is neither `seat` nor `run`. */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- an old wake line may hold servedBy as null, which says nothing like a seat or a run, and the negative control writes that form, so null stays in the type beside an absent key
 export type Wake = TraceEvent & { servedBy?: "run" | "seat" | null };
 
 /** One session's spend and wakes on the day. */

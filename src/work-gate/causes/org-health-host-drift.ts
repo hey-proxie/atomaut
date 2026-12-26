@@ -35,9 +35,9 @@ export const HOST_DRIFT_SESSION = "orchestrator";
  *
  * INCIDENT BEHIND THE ORDER'S TEXT (moved out of it, #3444: the agent reading the order cannot use it):
  * the 2026-09-28 stale primary was an interactive session's uncommitted edits, which no hook refuses.
- * @param drift the primary checkout's state against origin/main, or null when it cannot be asked
+ * @param drift the primary checkout's state against origin/main, or absent when it cannot be asked
  */
-export function primaryStaleOrders(drift: PrimaryDrift | null | undefined): PrimaryStaleOrder[] {
+export function primaryStaleOrders(drift?: PrimaryDrift): PrimaryStaleOrder[] {
   const hasNothingToReport = !drift || (drift.behind === 0 && drift.ahead === 0 && drift.dirty.length === 0);
   if (hasNothingToReport) return [];
   return [primaryStaleOrder(drift)];
@@ -83,6 +83,7 @@ function dirtyPathsStatus(dirty: string[]): string {
  * @param orders the tick's orders, each getting the notice at the head of its prompt except primary-stale
  * @param drift the primary checkout's state against origin/main, from which the notice gets its sha and count
  */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the gate passes readPrimaryDriftNow()'s null (work-gate.ts decideTick), and a caller with no reading passes undefined, which the test covers
 export function withStalePrimaryNotice<T extends OrderWithPrompt>(orders: T[], drift: PrimaryDrift | null | undefined): T[] {
   if (!drift || drift.behind === 0) return orders;
   const notice = `[THIS GATE IS RUNNING FROM A STALE PRIMARY: ${drift.sha.slice(0, 9)}, ${drift.behind} commit(s) behind origin/main ${drift.originSha.slice(0, 9)}. `

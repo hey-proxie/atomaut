@@ -4,4 +4,4 @@ import type { PauseReading } from "./retro-window-and-journal-patterns.types.ts"
 export type ReadingDeclaration = { id: string; label: string; better: "lower" | "higher"; undefinedToday?: boolean; };
 
 /** The options of `compareReadings`: the declared figures, and the Claude pause the figures are read beside. */
-export type CompareOptions = { declarations?: readonly ReadingDeclaration[]; pause?: PauseReading | null; };
+export type CompareOptions = { declarations?: readonly ReadingDeclaration[]; pause: PauseReading | null; };

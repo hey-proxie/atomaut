@@ -16,7 +16,6 @@ export const emptyQueue = (): FakeQueue => ({ mainSha: null, checkRunTotals: new
  * @param workflow the workflow file
  * @param eventFilter the event the runs are filtered by, or none
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- the filter is typed null for "no filter", and a default would not replace that null
 export const trunkRunsKey = (repository: string, workflow: string, eventFilter: string | null): string => `${repository} ${workflow} ${eventFilter ?? ""}`;
 
 /**
@@ -137,7 +136,7 @@ function annotationsOperation(world: FakeRowsWorld): Pick<CodeHostRows, "annotat
     annotationsOfCheckRun: ({ repo: repository, checkRunId }) => {
       world.calls.push(`annotationsOfCheckRun ${repository} ${checkRunId}`);
       const annotations = answer(queue.annotations.get(String(checkRunId)) ?? []);
-      return annotations === null ? null : [...annotations];
+      return [...annotations];
     },
   };
 }
@@ -194,7 +193,7 @@ function checkoutRunsOperation(world: FakeRowsWorld): Pick<CodeHostRows, "checko
   return {
     checkoutWorkflowRunsOf: ({ workflow }) => {
       const runs = answer(queue.checkoutRuns.get(workflow) ?? []);
-      return runs === null ? null : [...runs];
+      return [...runs];
     },
   };
 }

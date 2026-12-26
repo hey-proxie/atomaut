@@ -20,4 +20,4 @@ export type LogOfRun = (run: RunFields) => readonly RunEvent[];
 export type TicketRef = { key: string };
 
 /** The options of `detailStand`: the runs the instance holds, the terminal the machine names, the answer to a pressed verb, and the queue's failure. */
-export type DetailStandOptions = Readonly<{ runs?: readonly RunFields[]; terminal?: string | null; post?: (path: string, body: unknown) => unknown; queueFails?: Failure }>;
+export type DetailStandOptions = Readonly<{ runs?: readonly RunFields[]; terminal?: string; post?: (path: string, body: unknown) => unknown; queueFails?: Failure }>;

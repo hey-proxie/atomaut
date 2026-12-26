@@ -1,10 +1,10 @@
 import type { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 
 /** One open row. `repo` is the tracker repository it lives in, so `#7` in two trackers are two rows. `claimedBranch` is the claim record's `Claimed-branch:` (`null` for a row nobody claimed, or whose record could not be read). */
-export type OpenRow = { repo: string, number: number, labels: string[], claimedBranch?: string | null };
+export type OpenRow = { repo: string, number: number, labels: string[], claimedBranch: string | null };
 
-/** A pull request, open or merged, in the repository `repo`: a bare `#7` in its body is THAT repository's row 7. `mergedAt` is absent for an open one. */
-export type NamingPr = { repo: string, number: number, body?: string | null, headRefName?: string | null, mergedAt?: string | null };
+/** A pull request, open or merged, in the repository `repo`: a bare `#7` in its body is THAT repository's row 7. `mergedAt` is `null` for an open one. */
+export type NamingPr = { repo: string, number: number, body: string | null, headRefName: string, mergedAt: string | null };
 
 /** One open row whose deliverable pull request merged past the row's figure, with the merge that decides it. */
 export type MergedRowOpenIncident = { row: OpenRow, pr: NamingPr, openMinutes: number, ref: string };

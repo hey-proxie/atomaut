@@ -14,4 +14,4 @@ export type FindingsRetried = Readonly<{ at: number; missing: Readonly<Record<st
 export type GivenRowCandidate = Readonly<{ key?: unknown; planDir?: unknown; urls?: unknown }> | null;
 
 /** The `missing` field of `findings-retried.json` as it is read, before it is checked. */
-export type RetriedFile = Readonly<{ missing?: Record<string, unknown> | null }>;
+export type RetriedFile = Readonly<{ missing?: Record<string, unknown> }>;

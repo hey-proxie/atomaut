@@ -17,7 +17,7 @@ test("#2769 THE POSITIVE: a `Closes: none` PR from the adopted branch does NOT b
 
 test("#2769 CONTROL: the same PR with NO `adoptedBranch` still refuses -- a fresh claim is unchanged (#2101 stands)", () => {
   assert.match(fileOverlapReason([REGION_FILE], [splitPr()], { rowNumber: 2760 }).reason as string, /overlaps #2766/);
-  assert.match(fileOverlapReason([REGION_FILE], [splitPr()], { rowNumber: 2760, adoptedBranch: null }).reason as string, /overlaps #2766/);
+  assert.match(fileOverlapReason([REGION_FILE], [splitPr()], { rowNumber: 2760 }).reason as string, /overlaps #2766/);
 });
 
 test("#2769 NEGATIVE: a PR from ANOTHER branch on the same file still refuses, adopting or not", () => {

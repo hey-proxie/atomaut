@@ -14,7 +14,8 @@ import { ANSWER_CHARS } from "../pool/pool-answer.ts";
 import { keepUnacquired } from "../unacquired-jobs/store.ts";
 import { carryOverText, pullRefOf, pullRoute } from "./pull-route.ts";
 import type { ErrorBody, PullRouteDependencies } from "./index.types.ts";
-import type { PaperworkHoldField, BoardOptions, CloseCall, OverlappingField, QueueRecordAnswer, QueueRunAnswer, RecordedRemovalFile, UncheckedSinceRecord, UrlField, WaitsForRunnerField } from "./pull-route.types.ts";
+import type { QueueRunAnswer } from "./queue-run.types.ts";
+import type { PaperworkHoldField, BoardOptions, CloseCall, OverlappingField, QueueRecordAnswer, RecordedRemovalFile, UncheckedSinceRecord, UrlField, WaitsForRunnerField } from "./pull-route.types.ts";
 import type { ReviewGateField } from "./pull-review-route.types.ts";
 
 const NOW = new Date(2026, 11, 4, 12).getTime();
@@ -260,7 +261,7 @@ test("HEY-396: queue=1 names the queue run's failed jobs, without the roll-up ga
 
 test("HEY-396: queue=1 with failures=1 adds the first error lines of the queue run's job", async () => {
   const { answer } = await ejected({ queue: "1", failures: "1" });
-  assert.match(answer.queueRun!.failures![0]!.excerpt, /Missing the separator argument/);
+  assert.match(answer.queueRun!.failures![0]!.excerpt ?? "", /Missing the separator argument/);
 });
 
 test("HEY-396: a queue run that cannot be read is null, never an empty list", async () => {

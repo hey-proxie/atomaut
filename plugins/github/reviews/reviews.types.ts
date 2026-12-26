@@ -39,7 +39,7 @@ export type StateAsk = {
 };
 
 /** The author GraphQL names for a review or comment: its login and its type, or none. */
-export type AuthorNode = { login?: unknown; __typename?: unknown } | null | undefined;
+export type AuthorNode = { login?: unknown; __typename?: unknown } | null;
 
 /** The identity of an author as the policy reads it: its login, and whether it is a bot. */
 export type AuthorIdentity = { login: string; is_bot: boolean };

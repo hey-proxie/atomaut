@@ -13,7 +13,7 @@ export type WaitDay = Readonly<{ waits: Readonly<Record<string, RecordedWait>> }
 export type WaitDays = Readonly<{ since: string; days: Readonly<Record<string, WaitDay>> }>;
 
 /** What is known besides the queue: the `record` as kept so far, and the pull requests the code host has `confirmed` merged. */
-export type Known = Readonly<{ record?: WaitDays | null; confirmed?: ReadonlySet<string> }>;
+export type Known = Readonly<{ record?: WaitDays; confirmed?: ReadonlySet<string> }>;
 
 /** A wait's identity: its run `key`, the ticket `on` it waits, and the time `since` it began. */
 export type WaitIdentity = Readonly<{ key: string; on: string; since: number }>;

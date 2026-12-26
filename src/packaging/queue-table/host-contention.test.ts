@@ -71,7 +71,7 @@ test("an unreadable host is CANNOT-ASK, never a healthy default", () => {
 });
 
 test("section 5 is always present, like the other four", () => {
-  const { text } = render({ trunk: { sha: "a", runId: "1", status: "completed", conclusion: "success" },
+  const { text } = render({branchCensus: null, budget: null,  trunk: { sha: "a", runId: "1", status: "completed", conclusion: "success" },
     prs: [], merged: [], now: NOW, required: [], host: HOST });
   assert.match(text, /5\. THIS HOST/);
 });

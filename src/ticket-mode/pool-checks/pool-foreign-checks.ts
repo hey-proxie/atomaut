@@ -89,16 +89,15 @@ function failingElsewhere(pass: readonly PassRead[], entry: Entry, url: string):
 async function readMain(context: PoolContext, repository: string): Promise<MainRead> {
   const unread: MainRead = { failing: new Set(), passing: new Set(), pending: null, branch: null };
   try {
-    const red = await context.codeHost.readDefaultBranchRed?.(repository);
-    return mainReadOf(red, repository, unread);
+    if (context.codeHost.readDefaultBranchRed === undefined) return { failing: new Set(), passing: null, pending: null, branch: null };
+    return mainReadOf(await context.codeHost.readDefaultBranchRed(repository), repository, unread);
   } catch (error) {
     log(`the checks failing on ${repository}'s default branch could not be read, so a check there is neither known to be red nor to be green (${messageOf(error)})`);
     return unread;
   }
 }
 
-function mainReadOf(red: DefaultBranchRed | null | undefined, repository: string, unread: MainRead): MainRead {
-  if (red === undefined) return { failing: new Set(), passing: null, pending: null, branch: null };
+function mainReadOf(red: DefaultBranchRed | null, repository: string, unread: MainRead): MainRead {
   if (red === null) {
     log(`the checks failing on ${repository}'s default branch could not be read, so a check there is neither known to be red nor to be green`);
     return unread;

@@ -247,55 +247,55 @@ test("issueNumberFromUrl is null on anything that does not end in /issues/<digit
 });
 
 test("unverifiedFilingFields: everything confirmed, including a lane label -- empty", () => {
-  const after = { labels: ["backlog", "lane:any"], body: "## Region\nfoo\n\nFiled-by: worker-contracts\n", boardStatus: "Backlog" };
+  const after = { labels: ["backlog", "lane:any"], body: "## Region\nfoo\n\nFiled-by: worker-contracts\n", boardStatus: "Backlog", milestone: null };
   assert.deepEqual(unverifiedFilingFields(after,
-    { session: "worker-contracts", label: "backlog", status: "Backlog", laneLabels: ["lane:any"] }), []);
+    { session: "worker-contracts", label: "backlog", status: "Backlog", laneLabels: ["lane:any"], milestone: null }), []);
 });
 
 test("unverifiedFilingFields: missing label named", () => {
-  const after = { labels: ["lane:any"], body: "Filed-by: worker-contracts\n", boardStatus: "Backlog" };
+  const after = { labels: ["lane:any"], body: "Filed-by: worker-contracts\n", boardStatus: "Backlog", milestone: null };
   const missing = unverifiedFilingFields(after,
-    { session: "worker-contracts", label: "backlog", status: "Backlog", laneLabels: ["lane:any"] });
+    { session: "worker-contracts", label: "backlog", status: "Backlog", laneLabels: ["lane:any"], milestone: null });
   assert.deepEqual(missing, ["the `backlog` label"]);
 });
 
 test("#883: unverifiedFilingFields: a missing lane label is named distinctly from the board label", () => {
-  const after = { labels: ["backlog"], body: "Filed-by: worker-contracts\n", boardStatus: "Backlog" };
+  const after = { labels: ["backlog"], body: "Filed-by: worker-contracts\n", boardStatus: "Backlog", milestone: null };
   const missing = unverifiedFilingFields(after,
-    { session: "worker-contracts", label: "backlog", status: "Backlog", laneLabels: ["lane:dispatcher"] });
+    { session: "worker-contracts", label: "backlog", status: "Backlog", laneLabels: ["lane:dispatcher"], milestone: null });
   assert.deepEqual(missing, ["`lane:dispatcher` label(s)"]);
 });
 
 test("#883: unverifiedFilingFields: MULTIPLE missing lane labels are all named together, not just one", () => {
-  const after = { labels: ["backlog"], body: "Filed-by: worker-contracts\n", boardStatus: "Backlog" };
+  const after = { labels: ["backlog"], body: "Filed-by: worker-contracts\n", boardStatus: "Backlog", milestone: null };
   const missing = unverifiedFilingFields(after,
-    { session: "worker-contracts", label: "backlog", status: "Backlog", laneLabels: ["lane:dispatcher", "lane:pm"] });
+    { session: "worker-contracts", label: "backlog", status: "Backlog", laneLabels: ["lane:dispatcher", "lane:pm"], milestone: null });
   assert.deepEqual(missing, ["`lane:dispatcher`/`lane:pm` label(s)"]);
 });
 
 test("unverifiedFilingFields: missing Filed-by named -- wrong session or absent line, both count", () => {
-  const after = { labels: ["backlog", "lane:any"], body: "## Region\nfoo\n", boardStatus: "Backlog" };
+  const after = { labels: ["backlog", "lane:any"], body: "## Region\nfoo\n", boardStatus: "Backlog", milestone: null };
   const missing = unverifiedFilingFields(after,
-    { session: "worker-contracts", label: "backlog", status: "Backlog", laneLabels: ["lane:any"] });
+    { session: "worker-contracts", label: "backlog", status: "Backlog", laneLabels: ["lane:any"], milestone: null });
   assert.deepEqual(missing, ["the Filed-by line"]);
 });
 
 test("unverifiedFilingFields: never on the board at all vs. on it with the WRONG Status are named "
   + "differently", () => {
-  const notBoarded = { labels: ["backlog", "lane:any"], body: "Filed-by: worker-contracts\n", boardStatus: null };
+  const notBoarded = { labels: ["backlog", "lane:any"], body: "Filed-by: worker-contracts\n", boardStatus: null, milestone: null };
   assert.deepEqual(unverifiedFilingFields(notBoarded,
-    { session: "worker-contracts", label: "backlog", status: "Backlog", laneLabels: ["lane:any"] }),
+    { session: "worker-contracts", label: "backlog", status: "Backlog", laneLabels: ["lane:any"], milestone: null }),
     ["Project 1 membership"]);
-  const wrongStatus = { labels: ["backlog", "lane:any"], body: "Filed-by: worker-contracts\n", boardStatus: "Ready" };
+  const wrongStatus = { labels: ["backlog", "lane:any"], body: "Filed-by: worker-contracts\n", boardStatus: "Ready", milestone: null };
   assert.deepEqual(unverifiedFilingFields(wrongStatus,
-    { session: "worker-contracts", label: "backlog", status: "Backlog", laneLabels: ["lane:any"] }),
+    { session: "worker-contracts", label: "backlog", status: "Backlog", laneLabels: ["lane:any"], milestone: null }),
     ['Project 1 Status (reads "Ready", not "Backlog")']);
 });
 
 test("unverifiedFilingFields: everything missing at once is all named, not just the first", () => {
-  const after = { labels: [], body: null, boardStatus: null };
+  const after = { labels: [], body: null, boardStatus: null, milestone: null };
   const missing = unverifiedFilingFields(after,
-    { session: "worker-contracts", label: "backlog", status: "Backlog", laneLabels: ["lane:any"] });
+    { session: "worker-contracts", label: "backlog", status: "Backlog", laneLabels: ["lane:any"], milestone: null });
   assert.equal(missing.length, 4);
 });
 

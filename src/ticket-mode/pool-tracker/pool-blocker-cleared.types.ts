@@ -8,7 +8,7 @@ export type ReviewPull = { repo: string; url: string };
 export type NamingRead = Readonly<{ key: string; pulls: readonly NamingPull[]; now: number }>;
 
 /** How a test parks a needs-human run: its question, whether it holds its pull request, the pull request's state, its body and whether the tracker links it. */
-export type Parked = Readonly<{ reason?: string; held?: boolean; state?: PullState; body?: string | null; linked?: boolean }>;
+export type Parked = Readonly<{ reason?: string; held?: boolean; state?: PullState; body?: string | "none"; linked?: boolean }>;
 
 /** A pull request as a test seeds it on the code host: its body and its state. */
 export type SeededPull = Readonly<{ body: string; state: "open" | "merged" | "closed" }>;

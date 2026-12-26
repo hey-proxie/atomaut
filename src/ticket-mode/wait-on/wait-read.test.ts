@@ -120,7 +120,7 @@ test("A11-245: a CI run that completed with success, skipped or neutral is finis
 });
 
 test("A11-245: a host that answers a run in a shape the contract does not allow is an unreadable item and rejects nothing", async () => {
-  const seams = seamsOf({ run: undefined as unknown as null }).seams;
+  const seams = seamsOf({}).seams;
   const broken: WaitSeams = { ...seams, codeHost: { ...seams.codeHost, readCiRun: async () => undefined as unknown as null } };
   const reading = await readWait(CI, broken);
   assert.equal(reading.status, "unreadable");
@@ -142,7 +142,7 @@ test("A11-245: a fleet job that was canceled, spelt either way, is failed", asyn
 });
 
 test("A11-245: a CI run is unreadable when the code host says nothing, throws, or has no CI-run read at all", async () => {
-  assert.match((await readWait(CI, seamsOf({ run: null }).seams) as ReadFailure).why, /could not read the run/);
+  assert.match((await readWait(CI, seamsOf({}).seams) as ReadFailure).why, /could not read the run/);
   const erroring = seamsOf({ run: new Error("gh run view failed") }).seams;
   assert.match((await readWait(CI, erroring) as ReadFailure).why, /gh run view failed/);
   const old = await readWait(CI, seamsOf({ run: "absent" }).seams);
@@ -154,7 +154,7 @@ test("A11-245: a pull request waited on until merged is finished when merged, fa
   { const result = await readWait(MERGED, seamsOf({ pull: "MERGED" }).seams); assert.equal(result.status, "finished"); }
   { const result = await readWait(MERGED, seamsOf({ pull: "CLOSED" }).seams); assert.equal(result.status, "failed"); }
   { const result = await readWait(MERGED, seamsOf({ pull: "OPEN" }).seams); assert.equal(result.status, "pending"); }
-  { const result = await readWait(MERGED, seamsOf({ pull: null }).seams); assert.equal(result.status, "unreadable"); }
+  { const result = await readWait(MERGED, seamsOf({}).seams); assert.equal(result.status, "unreadable"); }
   { const result = await readWait(MERGED, seamsOf({ pull: new Error("boom") }).seams); assert.equal(result.status, "unreadable"); }
   const { seams, calls } = seamsOf({ pull: "OPEN" });
   await readWait(MERGED, seams);
@@ -178,7 +178,7 @@ test("A11-245: a pull request waited on until reviewed is finished by a merge, f
   { const result = await readWait(REVIEWED, seamsOf({ pull: "CLOSED" }).seams); assert.equal(result.status, "failed"); }
   const gate = await readWait(REVIEWED, seamsOf({ pull: "OPEN", reviews: new Error("the reviewer's gate does not load") }).seams);
   assert.deepEqual([gate.status, (gate as ReadFailure).why], ["unreadable", "the reviewer's gate does not load"]);
-  { const result = await readWait(REVIEWED, seamsOf({ pull: "OPEN", reviews: null }).seams); assert.equal(result.status, "unreadable"); }
+  { const result = await readWait(REVIEWED, seamsOf({ pull: "OPEN" }).seams); assert.equal(result.status, "unreadable"); }
 });
 
 test("A11-245: a ticket the tracker has completed is finished, canceled is failed, anything else is pending, and a tracker that cannot say is unreadable", async () => {

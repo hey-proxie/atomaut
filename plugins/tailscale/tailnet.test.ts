@@ -158,5 +158,5 @@ test("HEY-410: a call that was stopped, ran out of time or was not permitted is 
   const timedOut: TailscaleResult = { status: null, stdout: "", stderr: "spawnSync tailscale ETIMEDOUT", spawnError: "spawnSync tailscale ETIMEDOUT", signal: "SIGTERM" };
   assert.equal(refused(timedOut, statusArgv(), "alice"), "`tailscale status --json` failed: spawnSync tailscale ETIMEDOUT");
   assert.equal(refused({ status: null, stdout: "", stderr: "spawnSync tailscale EACCES" }, statusArgv(), "alice"), "`tailscale status --json` failed: spawnSync tailscale EACCES");
-  assert.equal(refused({ status: null, stdout: "", stderr: "", spawnError: "spawn tailscale ENOENT", signal: null }, statusArgv(), "alice"), TAILSCALE_MISSING);
+  assert.equal(refused({ status: null, stdout: "", stderr: "", spawnError: "spawn tailscale ENOENT" }, statusArgv(), "alice"), TAILSCALE_MISSING);
 });

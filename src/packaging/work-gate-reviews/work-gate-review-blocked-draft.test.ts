@@ -12,20 +12,21 @@ const OLD = "0ld0ld0ld0ld0ld0ld0ld0ld0ld0ld0ld0ld0ld0";
 const HEAD = "4ead4ead4ead4ead4ead4ead4ead4ead4ead4ead";
 
 /**
- * A green, unheld draft. `refusedAt` is the head the draft was refused at, or null for no refusal, and `session` labels it to its holder.
+ * A green, unheld draft. `refusedAt` is the head the draft was refused at, `unrefused` makes it one nobody refused, and `session` labels it to its holder.
  *
  * @param number the pull request's number
  * @param given the draft's refusal, label and other fields
- * @param given.refusedAt the head the refusal was posted at, or null for none
- * @param given.session the session the draft is labelled to, or null for none
+ * @param given.refusedAt the head the refusal was posted at
+ * @param given.unrefused true when nobody refused the draft
+ * @param given.session the session the draft is labelled to, when there is one
  * @param given.over fields to replace on the draft
  */
-const draft = (number: number, { refusedAt = HEAD, session = null, over = {} }: DraftOptions = {}): Pr => ({
+const draft = (number: number, { refusedAt = HEAD, unrefused = false, session, over = {} }: DraftOptions = {}): Pr => ({
   number, headRefOid: HEAD, isDraft: true, statusCheckRollup: GREEN, updatedAt: "2026-10-10T16:59:00Z", mergeable: "MERGEABLE", mergeStateStatus: "CLEAN",
   headRefName: `agent/some-slug-${number}`, comments: [], closingIssuesReferences: [], author: { login: "worker-1" },
-  reviewDecision: refusedAt === null ? "REVIEW_REQUIRED" : "CHANGES_REQUESTED",
-  labels: session === null ? [] : [{ name: `session:${session}` }],
-  reviews: refusedAt === null ? [] : [{ state: "CHANGES_REQUESTED", commit: { oid: refusedAt }, submittedAt: "2026-10-10T15:00:00Z" }],
+  reviewDecision: unrefused ? "REVIEW_REQUIRED" : "CHANGES_REQUESTED",
+  labels: session === undefined ? [] : [{ name: `session:${session}` }],
+  reviews: unrefused ? [] : [{ state: "CHANGES_REQUESTED", commit: { oid: refusedAt }, submittedAt: "2026-10-10T15:00:00Z" }],
   ...over,
 });
 
@@ -45,8 +46,8 @@ test("a draft refused at its current head produces one order, to its labelled ho
 });
 
 test("positive control: the same draft with no refusal produces no order", () => {
-  assert.deepEqual(reviewBlocked([draft(8002, { refusedAt: null, session: "worker-8002" })], null), []);
-  assert.deepEqual(blockedOrders([draft(8002, { refusedAt: null, session: "worker-8002" })]), []);
+  assert.deepEqual(reviewBlocked([draft(8002, { unrefused: true, session: "worker-8002" })], null), []);
+  assert.deepEqual(blockedOrders([draft(8002, { unrefused: true, session: "worker-8002" })]), []);
 });
 
 test("an unlabelled refused draft goes to the manager's set order, as an unlabelled undrafted one does", () => {

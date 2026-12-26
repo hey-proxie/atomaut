@@ -126,7 +126,7 @@ export type RecordedAnswer = (arguments_: string[], calls: string[][]) => string
 export type RecordedLine = { event: string };
 
 /** The extra settings of a spawn case: the app token it gets, and the order it changes. */
-export type SpawnCaseOptions = { token?: string | null; order?: Record<string, unknown> };
+export type SpawnCaseOptions = { token: string | null; order?: Record<string, unknown> };
 
 /** What a mint answered in process does with the environment it was given, and how it says it ended. */
 export type MintRun = (environment: NodeJS.ProcessEnv) => Said;

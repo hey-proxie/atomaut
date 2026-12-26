@@ -1,7 +1,7 @@
 import type { Hold } from "../merge-holds/decide.types.ts";
 
-/** What a head is made of; `hold` null leaves no record, and `labels` null is a host that names no labels. */
-export type World = Readonly<{ rollup?: unknown[]; log?: string | null; labels?: string[] | null; hold?: Hold | null; checksCut?: string; unrequiredRed?: string[]; record?: string; required?: string[] }>;
+/** What a head is made of; `hold` "none" leaves no record, `labels` "unnamed" is a host that names no labels, and `log` "unreadable" is a job log that cannot be read. */
+export type World = Readonly<{ rollup?: unknown[]; log?: string | "unreadable"; labels?: string[] | "unnamed"; hold?: Hold | "none"; checksCut?: string; unrequiredRed?: string[]; record?: string; required?: string[] }>;
 
 /** One check of the head: its name, its conclusion in lower case (null while it has none), and the address and times of its run. */
 export type Check = Readonly<{ name: string; conclusion: string | null; detailsUrl: string | null; startedAt?: string; completedAt?: string }>;

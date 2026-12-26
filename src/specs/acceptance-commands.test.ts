@@ -294,7 +294,7 @@ test("(1579 a) the flag is `outside.acceptance`, and only a literal true turns i
 });
 
 test("(1579 b) OFF the home does nothing: no checkout, no report, no release, whatever the pull request", () => {
-  for (const switches of [{}, { [OUTSIDE_ACCEPTANCE_FLAG]: false }, undefined]) assertOffRunsNothing(switches);
+  for (const switches of [{}, { [OUTSIDE_ACCEPTANCE_FLAG]: false }, null]) assertOffRunsNothing(switches);
   const { calls, seams } = guardedSeams();
   assert.equal(shadowAcceptanceVerdict(agentPr(), { ...seams, switches: ON }).on, true, "CONTROL: the same seams run when the flag is on");
   assert.deepEqual(calls, { checkout: 1, report: 1, release: 1 });
@@ -347,7 +347,7 @@ assert.equal(orgSideAcceptanceVerdict(agentPr(over), guarded).kind, "not-run", J
 assert.equal(calls.report, 0, `${JSON.stringify(over)}: nothing ran`);
 }
 
-function assertOffRunsNothing(switches: Readonly<Record<string, unknown>> | undefined): void {
+function assertOffRunsNothing(switches: Readonly<Record<string, unknown>> | null): void {
 const { calls, seams } = guardedSeams();
 assert.deepEqual(shadowAcceptanceVerdict(agentPr(), { ...seams, switches }), { on: false });
 assert.deepEqual(calls, { checkout: 0, report: 0, release: 0 });
@@ -355,7 +355,7 @@ assert.deepEqual(calls, { checkout: 0, report: 0, release: 0 });
 
 function assertShadowOutcome(job: "pass" | "fail" | null, report: OkOnly, agreement: string): void {
   const { ok } = report;
-const shadow = shadowAcceptanceVerdict(agentPr(), { ...guardedSeams().seams, ...reportOf({ ok }), switches: ON, job });
+const shadow = shadowAcceptanceVerdict(agentPr(), { ...guardedSeams().seams, ...reportOf({ ok }), switches: ON, job: job ?? undefined });
 assert.ok(shadow.on);
 assert.equal(shadow.blocks, false, "a shadow verdict holds nothing, even a fail");
 assert.equal(shadow.agreement, agreement, `${job} vs ${ok}`);

@@ -34,8 +34,7 @@ export function declarationRefusal(body: string): string | null {
  * Every `Hand-fix:` and `Not-a-hand-fix:` line in a body. `malformed` keeps the lines that NAME a declaration and miss its shape (a hyphen, one half missing), so a refusal can quote them and a count never silently drops one.
  * @param body the pull request's body, or null when it has none
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a pull request with no body is null, which a default parameter does not cover
-export function declarationsIn(body: string | null | undefined): DeclarationReading {
+export function declarationsIn(body: string | null): DeclarationReading {
   const handFixes: HandFix[] = [];
   const notHandFixes: NotHandFix[] = [];
   const malformed: string[] = [];

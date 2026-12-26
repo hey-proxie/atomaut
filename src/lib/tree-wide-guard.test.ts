@@ -153,10 +153,10 @@ test("(1580 a) the flag is `outside.guards`, and only a literal true turns it on
 test("(1580 b) OFF the home does nothing: the verdict is never asked for; ON, the same seam is called once", () => {
   for (const switches of [{}, { [OUTSIDE_GUARDS_FLAG]: false }, undefined]) {
     const { calls, verdictOf } = verdictFor("fail");
-    assert.deepEqual([shadowGuardsVerdict(agentPr(), { switches, verdictOf }), calls.length], [{ on: false }, 0]);
+    assert.deepEqual([shadowGuardsVerdict(agentPr(), { switches, job: null, verdictOf }), calls.length], [{ on: false }, 0]);
   }
   const { calls, verdictOf } = verdictFor("pass");
-  assert.equal(shadowGuardsVerdict(agentPr(), { switches: ON, verdictOf }).on, true, "CONTROL");
+  assert.equal(shadowGuardsVerdict(agentPr(), { switches: ON, job: null, verdictOf }).on, true, "CONTROL");
   assert.equal(calls.length, 1);
 });
 

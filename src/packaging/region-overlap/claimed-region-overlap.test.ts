@@ -254,10 +254,8 @@ test("(7) `check` says the same: refused, could-not-ask, or clear -- never silen
 
 test("(7) THE GATE treats an unread list as today: nothing is shelved, the row is offered, and the claim still asks", () => {
   const ready = readyRow(3414, MILESTONES_REGION);
-  for (const openRows of [undefined, null]) {
-    const { offerable, blocked } = partitionUnclaimed([ready], [], { rootFiles: new Set(), openRows });
-    assert.deepEqual([offerable.length, blocked.length], [1, 0]);
-  }
+  const { offerable, blocked } = partitionUnclaimed([ready], [], { rootFiles: new Set() });
+  assert.deepEqual([offerable.length, blocked.length], [1, 0]);
 });
 
 /**

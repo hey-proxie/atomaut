@@ -129,7 +129,7 @@ function disarmAndAnnounce({ number, repo, run, log, error, crossRed }: DisarmAn
  * @returns the exit code the refusal ends the run with, or `null` when the gate is clear
  */
 function deliberateGate({ number, repo, author, runner, log, error, deliberateVerdict }: DeliberateGateInput): number | null {
-  const deliberate = deliberateVerdict({ number, repo, author, run: runner });
+  const deliberate = deliberateVerdict({ number, repo, author: author ?? undefined, run: runner });
   if (deliberate.kind === "clear") return null;
   const isCannotAsk = deliberate.kind === "cannot-ask";
   (isCannotAsk ? error : log)(`arm-pr: NOT arming #${number} -- ${deliberate.why}`);

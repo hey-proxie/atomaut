@@ -36,7 +36,7 @@ const phased = ({ row, pr, times, turns }: PhasedTimeline) => [
 const PHASED_EVENTS = [
   ...phased({ row: 601, pr: 1601, times: { filed: "08:00", claimed: "08:10", opened: "09:00", ready: "09:10", reviewed: "09:30", queued: "09:40", closed: "10:00" }, turns: [
     turn({ when: "2026-09-29T08:59:30Z", session: "worker-601", row: 601, cost: 4, wallClockMs: 39.5 * MIN }),
-    turn({ when: "2026-09-29T09:25:00Z", session: "reviewer-1601", pr: 1601, cost: 1, wallClockMs: 15 * MIN })] }),
+    turn({ row: null, when: "2026-09-29T09:25:00Z", session: "reviewer-1601", pr: 1601, cost: 1, wallClockMs: 15 * MIN })] }),
   ...phased({ row: 602, pr: 1602, times: { filed: "11:00", claimed: "11:05", opened: "11:50", ready: "12:00", reviewed: "12:10", queued: "12:20", closed: "12:30" }, turns: [
     turn({ when: "2026-09-29T11:49:30Z", session: "worker-602", row: 602, cost: 6, wallClockMs: 39.5 * MIN }),
     turn({ when: "2026-09-29T12:05:00Z", session: "worker-602", row: 602, cost: null, model: "<synthetic>", wallClockMs: 5 * MIN })] }),

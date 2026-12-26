@@ -133,7 +133,7 @@ export async function serveBoard({ queue, beforeTickets, tickets = 0, plugins }:
   const settings = parseTicketSettings({ clones: { "agent-org": "/r/agent-org" }, stateDir: directory, tickets: { providers: BLOCKS } });
   const queuePath = join(directory, "tickets", "queue.json");
   saveQueue(queuePath, queue);
-  const board = createBoard({ settings, source: heldSource(tickets, beforeTickets), codeHost: createFakeCodeHost(), key: KEY, queuePath, choicePath: join(directory, "choice.json"), hostPath, pool: stubPool(), now: () => NOW, version: null, next: () => null, plugins });
+  const board = createBoard({ settings, source: heldSource(tickets, beforeTickets), codeHost: createFakeCodeHost(), key: KEY, queuePath, choicePath: join(directory, "choice.json"), hostPath, pool: stubPool(), now: () => NOW, next: () => null, plugins });
   return listenBoard(board, directory, settings.port);
 }
 

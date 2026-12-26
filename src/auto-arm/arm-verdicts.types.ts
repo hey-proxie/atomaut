@@ -1,5 +1,5 @@
 /** The inputs of the armability check: the pull request's labels, and the reason its hold recorded, if any. */
-export type ArmabilityInput = { labels: string[]; holdReason?: string | null; };
+export type ArmabilityInput = { labels: string[]; holdReason?: string; };
 
 /** Whether a pull request may be armed, and the reason it says. */
 export type Armability = { arm: boolean; reason: string; };

@@ -209,7 +209,7 @@ function mover(place: HerdrPlace, options: MoverOptions = {}) {
   };
   const wired: ServiceDependencies = { ...services, run };
   const dependencies: MoveDependencies = {
-    services: wired, liveRuns: () => (options.live === undefined ? 2 : options.live), placeOf: () => current, wait: async () => undefined,
+    services: wired, liveRuns: () => (options.live === undefined ? 2 : (options.live === false ? null : options.live)), placeOf: () => current, wait: async () => undefined,
   };
   return { deps: dependencies, calls, files };
 }
@@ -232,7 +232,7 @@ test("start herdr refuses while a server runs outside the unit, saying how many 
     && /runs outside atomaut-herdr.service \(\/app\.slice\/atomaut-instance.service\), and moving it ends every pane and agent in it: 2 runs are live/.test(error.message)
     && error.message.includes("atomaut start herdr --move"));
   assert.deepEqual(calls, []);
-  const queueless = mover({ kind: "elsewhere", where: "/x.scope" }, { live: null });
+  const queueless = mover({ kind: "elsewhere", where: "/x.scope" }, { live: false });
   await assert.rejects(() => startHerdr({ move: false }, queueless.deps), /the queue cannot be read, so how many runs are live is not known/);
 });
 

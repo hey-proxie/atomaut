@@ -76,28 +76,28 @@ test("an in-flight check reports the ZERO DATE and must not outrank a real compl
 });
 
 test("STILL RUNNING IS NOT RED -- a table that shouts on every in-flight run is one people stop reading", () => {
-  const running = render({ trunk: { sha: "a".repeat(40), runId: "1", status: "in_progress", conclusion: "" },
+  const running = render({branchCensus: null, budget: null,  trunk: { sha: "a".repeat(40), runId: "1", status: "in_progress", conclusion: "" },
     prs: [], merged: [], now: NOW, required: [], host: HOST_OK });
   assert.match(running.text, /still running/);
   assert.doesNotMatch(running.text, /NOT GREEN/);
-  const failed = render({ trunk: { sha: "a".repeat(40), runId: "1", status: "completed", conclusion: "failure" },
+  const failed = render({branchCensus: null, budget: null,  trunk: { sha: "a".repeat(40), runId: "1", status: "completed", conclusion: "failure" },
     prs: [], merged: [], now: NOW, required: [], host: HOST_OK });
   assert.match(failed.text, /NOT GREEN/);
 });
 
 test("ANTI-VACUITY: a section it could not read exits INCOMPLETE, never EXAMINED", () => {
-  assert.equal(render({ trunk: null, prs: [], merged: [], now: NOW, required: [], host: HOST_OK }).code, EXIT.INCOMPLETE);
-  assert.equal(render({ trunk: { sha: "a", runId: "1", status: "completed", conclusion: "success" },
+  assert.equal(render({branchCensus: null, budget: null,  trunk: null, prs: [], merged: [], now: NOW, required: [], host: HOST_OK }).code, EXIT.INCOMPLETE);
+  assert.equal(render({branchCensus: null, budget: null,  trunk: { sha: "a", runId: "1", status: "completed", conclusion: "success" },
     prs: null, merged: [], now: NOW, required: [], host: HOST_OK }).code, EXIT.INCOMPLETE);
-  assert.equal(render({ trunk: { sha: "a", runId: "1", status: "completed", conclusion: "success" },
+  assert.equal(render({branchCensus: null, budget: null,  trunk: { sha: "a", runId: "1", status: "completed", conclusion: "success" },
     prs: [], merged: null, now: NOW, required: [], host: HOST_OK }).code, EXIT.INCOMPLETE);
-  assert.equal(render({ trunk: { sha: "a", runId: "1", status: "completed", conclusion: "success" },
+  assert.equal(render({branchCensus: null, budget: null,  trunk: { sha: "a", runId: "1", status: "completed", conclusion: "success" },
     prs: [], merged: [], now: NOW, required: [], host: HOST_OK }).code, EXIT.EXAMINED);
 });
 
 test("all four sections are always printed, including the empty ones -- a section that vanishes when it "
   + "has nothing to say is indistinguishable from one that was dropped", () => {
-  const { text } = render({ trunk: { sha: "a", runId: "1", status: "completed", conclusion: "success" },
+  const { text } = render({branchCensus: null, budget: null,  trunk: { sha: "a", runId: "1", status: "completed", conclusion: "success" },
     prs: [], merged: [], now: NOW, required: [], host: HOST_OK });
   for (const heading of ["1. TRUNK", "2. OPEN PRs", "3. STALLED", "4. NON-SUCCESS CHECKS"]) {
     assert.ok(text.includes(heading), `${heading} must always appear`);
@@ -107,11 +107,11 @@ test("all four sections are always printed, including the empty ones -- a sectio
 test("MUTATION TARGET: a FAILED fetch says so and exits INCOMPLETE -- every count would be unknown, not "
   + "zero", () => {
   const trunk = { sha: "a".repeat(40), runId: "1", status: "completed", conclusion: "success" };
-  const stale = render({ trunk, prs: [], merged: [], now: NOW, fetched: false, required: [], host: HOST_OK });
+  const stale = render({branchCensus: null, budget: null,  trunk, prs: [], merged: [], now: NOW, fetched: false, required: [], host: HOST_OK });
   assert.match(stale.text, /git fetch FAILED/);
   assert.match(stale.text, /unknown, not zero/);
   assert.equal(stale.code, EXIT.INCOMPLETE);
-  assert.equal(render({ trunk, prs: [], merged: [], now: NOW, fetched: true, required: [], host: HOST_OK }).code, EXIT.EXAMINED);
+  assert.equal(render({branchCensus: null, budget: null,  trunk, prs: [], merged: [], now: NOW, fetched: true, required: [], host: HOST_OK }).code, EXIT.EXAMINED);
 });
 
 test("fetchRefs asks for every branch, not just main -- a PR head that was never fetched cannot be "

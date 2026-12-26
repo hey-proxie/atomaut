@@ -50,7 +50,7 @@ const openRow = (number: number, labels: string[], milestone: string | null = "v
 function tick(facts: BoardFacts[] | null, openRows: any[], { port = fakePort(), environment = {} }: { port?: ReturnType<typeof fakePort>; environment?: Record<string, string | undefined> } = {}) {
   const said: string[] = [];
   const settled = settleOffBoardRows(facts, { openRows, portFor: port.portFor, env: environment, log: (line) => { said.push(line); }, now: NOW, scope: HOME });
-  return { settled, orders: rowOffBoardOrders(settled, NOW), said, ...port };
+  return { settled, orders: rowOffBoardOrders(settled ?? undefined, NOW), said, ...port };
 }
 
 function fakePort({ failChange = [], failComment = false }: FakePortOptions = {}) {

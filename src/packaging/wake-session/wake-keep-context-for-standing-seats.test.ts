@@ -231,7 +231,7 @@ test("#3440 (7) prompt:session tells its sender what THIS delivery did: kept, co
 test("#3440 (7) the queued-order refusal no longer says a standing seat is always cleared first", () => {
   const directory = temporaryDirectory("q-", scratch);
   const { err } = captured(() => queueOrLose({ label: LEAD, text: "x", why: "it is busy", agents: [{ label: LEAD, status: "working" }],
-    path: join(directory, "queue"), stance: "undeclared" as never }));
+    sender: null, path: join(directory, "queue"), stance: "undeclared" as never }));
   assert.match(err, /QUEUED/, "it queued, so the text under test was printed");
   assert.doesNotMatch(err, /for a standing seat, which is cleared first, it also wipes/);
   assert.match(err, /under 30 minutes ago is kept or compacted, not cleared/);

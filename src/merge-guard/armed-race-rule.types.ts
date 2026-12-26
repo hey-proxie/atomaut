@@ -6,4 +6,4 @@ export type ArmedPrReaders = { run?: (arguments_: string[]) => string; requiredC
 export type ArmedPrStatus = ArmedPrStanding & { number: number | null; behindBy: number | null; };
 
 /** The part of an armed pull request's standing that the armed-merge race reads. */
-export type ArmedPrStanding = { armed: boolean; green: boolean | null; behindBy?: number | null; reviewDecision?: string | null; };
+export type ArmedPrStanding = { armed: boolean; green: boolean | null; behindBy: number | null; reviewDecision: string | null; };

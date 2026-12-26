@@ -4,7 +4,7 @@ import type { CheckRecord, ChecksFile, CheckResult, Runner } from "./check-recor
 
 /** A run as the seeding reads it: its ticket, when it finished, and the After-merge lines the board listed for it. */
 /** A run as the seeding reads it: its ticket, when it finished, and the After-merge lines the board listed for it. */
-export type ListedRun = Readonly<{ ticket: Readonly<{ key: string; url?: string | null }>; finishedAt?: number; afterMerge?: readonly AfterMergeLine[] }>;
+export type ListedRun = Readonly<{ ticket: Readonly<{ key: string; url?: string }>; finishedAt?: number; afterMerge?: readonly AfterMergeLine[] }>;
 
 /** One After-merge line as a plan's `## After-merge checks` section names it (`plan-section.ts`): the line quoted, who runs it, the escalation item of a person's, what the board watches for, and what would close it. */
 /** One After-merge line as a plan's `## After-merge checks` section names it (`plan-section.ts`): the line quoted, who runs it, the escalation item of a person's, what the board watches for, and what would close it. */

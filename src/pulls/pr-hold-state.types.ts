@@ -95,7 +95,7 @@ export type ManagerDirection = { seat: string; author: string; body: string; at:
 export type HoldFacts = { pr: HeldPr; holder: string; reason: string; directions: ManagerDirection[] };
 
 /** A comment as a listing gives it, before it is read as a manager direction. */
-export type RawComment = { author?: { login?: unknown } | null; body?: unknown; createdAt?: unknown };
+export type RawComment = { author: { login?: unknown } | null; body?: unknown; createdAt?: unknown };
 
 /** An open pull request as the holds read it: its number, repository, labels, body, comments and decision. */
-export type OpenPr = { number: number; repoKey?: string; labels?: unknown[]; body?: string; comments?: unknown[]; reviewDecision?: string | null };
+export type OpenPr = { number: number; repoKey?: string; labels?: unknown[]; body?: string; comments?: unknown[]; reviewDecision: string | null };

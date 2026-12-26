@@ -36,8 +36,8 @@ export type WriteSpecInput = {
 /** The prompt file's text, or the reason there is none. */
 export type PromptReading = { ok: true; prompt: string } | { ok: false; reason: string };
 
-/** The options of the test harness: the flag, what the run of the tests reads, and the prompt file's text (null for none). */
-export type HarnessOptions = { flag?: boolean; reading?: TestRun; prompt?: string | null };
+/** The options of the test harness: the flag, what the run of the tests reads, the prompt file's text, or `noPromptFile` for a checkout with none. */
+export type HarnessOptions = { flag?: boolean; reading?: TestRun; prompt?: string; noPromptFile?: true };
 
 /** The refusal of a prompt reading: the reason the prompt was not read. */
 export type PromptRefusal = Extract<PromptReading, { ok: false }>;

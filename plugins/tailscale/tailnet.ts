@@ -3,6 +3,7 @@
  * This file runs no process: what tailscale answers is passed in as text, and the plugin runs tailscale through `deps.exec` (`exposure.ts`), so a test never reaches a real one.
  */
 import type { TailscaleResult, TailscaleRun, Self, Tailnet, ServeStatus, PortState, TailnetNameRead, Clock, ServePlace, TailnetPort, TailnetPortPath } from "./tailnet.types.ts";
+import type { ExecResult } from "../../src/plugins/manifest.types.ts";
 
 /** Whether a machine's MagicDNS name is held to letters, digits, dots and dashes: it goes into a `Host` list, a URL and a template. */
 const NAME = /^[a-z0-9.-]+$/;
@@ -247,8 +248,16 @@ export function refused(result: TailscaleResult, arguments_: string[], user: str
  * @param command the command, as it is quoted to a person
  */
 function unanswered(result: TailscaleResult, command: string): string {
-  // eslint-disable-next-line unicorn/prefer-default-parameters -- `||` also skips an empty stderr, which a destructuring default would not
   const { signal, spawnError, stderr } = result;
   if (signal && spawnError === undefined) return `\`${command}\` was stopped by ${signal} before it answered`;
   return `\`${command}\` failed: ${(stderr || spawnError || "no answer").trim().split("\n", 1)[0]}`;
+}
+
+/**
+ * The result of a `tailscale` call, with `signal` left out when no signal ended the call: the runner says null for that. PURE.
+ * @param result what the runner returned for the call
+ * @param result.signal the signal that ended the call, or null
+ */
+export function tailscaleResultOf({ signal, ...result }: ExecResult): TailscaleResult {
+  return signal ? { ...result, signal } : result;
 }

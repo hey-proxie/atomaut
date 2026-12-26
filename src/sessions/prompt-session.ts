@@ -155,7 +155,7 @@ function deliverOrQueue({ run, label, text, agents, path, stance, sender, sleep,
 
 function promptDirect({ run, label, text, agents, path, stance, sender, sleep, checkout, contextRoot, clock, session }: PromptOrder): number {
   const { prompt } = repointedForReviewer({ session: label, prompt: text }, checkout);
-  const { action, report } = promptWithContext(run, { label, text: prompt }, { sender, sleep, contextRoot, clock, session });
+  const { action, report } = promptWithContext(run, { label, text: prompt }, { ...(sender === null ? {} : { sender }), sleep, contextRoot, clock, session });
   if (report?.startsWith(PROMPT_REFUSED_PREFIX)) return queueOrLose({ label, text, why: report, agents, path, stance, sender });
   recordDirectDelivery(path, { label, text, sender, cleared: action === CONTEXT_ACTION.CLEARED && !report, decision: stance === STANCE.DECISION });
   if (report) return reportRefusedClear(report);
@@ -248,7 +248,7 @@ function overtakenNote(label: string, path: string): string {
  * @param order.sender the session that asked, or null
  * @returns the exit code
  */
-export function queueOrLose({ label, text, why, agents, path, stance = STANCE.UNDECLARED, sender = null }: QueueOrderInput): number {
+export function queueOrLose({ label, text, why, agents, path, stance = STANCE.UNDECLARED, sender }: QueueOrderInput): number {
   const queued = appendOrder({ label, text, why, agents, path, stance, sender });
   if ("code" in queued) return queued.code;
   process.stderr.write(queuedWarning({ id: queued.entry.id, label, why }));

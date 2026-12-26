@@ -56,7 +56,7 @@ function newestOf(times: (number | null)[]) {
  * The files a described page lists, and whether it is all of them: a page that is missing or of another shape lists none and is not complete, as the plugin reads one.
  * @param page the described page of files
  */
-function filesOfDescribed(page: Partial<Described["files"]> | null | undefined): Pick<PullFeedback, "files" | "filesComplete"> {
-  const valid = page !== null && typeof page === "object" && Array.isArray(page.nodes) && page.nodes.every((file) => typeof file?.path === "string") && typeof page.pageInfo?.hasNextPage === "boolean";
+function filesOfDescribed(page: Partial<Described["files"]> | undefined): Pick<PullFeedback, "files" | "filesComplete"> {
+  const valid = typeof page === "object" && Array.isArray(page.nodes) && page.nodes.every((file) => typeof file?.path === "string") && typeof page.pageInfo?.hasNextPage === "boolean";
   return valid ? { files: page.nodes!.map(({ path }) => path), filesComplete: !page.pageInfo!.hasNextPage } : { files: [], filesComplete: false };
 }

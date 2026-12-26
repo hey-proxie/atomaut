@@ -40,7 +40,7 @@ function funnelUnits(project: unknown, instance: unknown, named: "project" | "in
   const projects = declared.projects.map((each) => (each.id === declared.primary ? { id: each.id, checkout } : each));
   const host = parseHostConfig(JSON.stringify({ ...declared, projects, home, events: FUNNEL }), "unit-asks test host.json");
   const environment = { ATOMAUT_HOST: named === "instance" ? instanceFile : projectFile, HOME: home };
-  const units = shippedUnits({ directory: SHIPPED_DIR, projectUnitsDir: null, prefix: "a11ign-", declaredKeys: new Set(), host, env: environment });
+  const units = shippedUnits({ directory: SHIPPED_DIR, projectUnitsDir: "", prefix: "a11ign-", declaredKeys: new Set(), host, env: environment });
   return units.filter((unit) => unit === RECEIVER_UNIT || unit === TUNNEL_UNIT);
 }
 

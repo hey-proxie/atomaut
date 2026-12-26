@@ -113,14 +113,14 @@ test("#2308: THE ROW'S OWN FAILING TEST -- a `## Measured` fence with a command 
   assert.deepEqual(pasted, { ok: true, line: "MEASURED: RECORDED" });
 });
 
-function assertAbsentMeasuredSectionPasses(body: string | null | undefined): void {
+function assertAbsentMeasuredSectionPasses(body: string | null): void {
   const report = measuredSectionReport(body);
   assert.equal(report.ok, true, `${JSON.stringify(body)} must pass`);
   assert.match(report.line, /^MEASURED: NOT DECLARED/);
 }
 
 test("#2308: the absence of the section is not a refusal -- it is the reviewer's cue that nothing is claimed", () => {
-  for (const body of ["Closes #1\n\n25 merged pull requests", "", null, undefined]) {
+  for (const body of ["Closes #1\n\n25 merged pull requests", "", null]) {
     assertAbsentMeasuredSectionPasses(body);
   }
 });

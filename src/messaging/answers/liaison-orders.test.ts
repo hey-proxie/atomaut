@@ -33,7 +33,7 @@ describe("explain and stuck queue ONE order for the liaison and nobody else (don
     assert.equal(again.reason, "already-asked");
     assert.equal(orders.calls.length, 1);
 
-    const refusing = fixtureOrders({ queued: false, say: "not delivered: NOT PROMPTED, AND NOT QUEUED: no session named liaison", handoff: null });
+    const refusing = fixtureOrders({ queued: false, say: "not delivered: NOT PROMPTED, AND NOT QUEUED: no session named liaison", handoff: null, taker: null, told: null });
     const refusingRig = harness({ initial: openRow(), orders: refusing });
     const refused = (await refusingRig.hear(press(1, { data: actionData("stuck") })));
     assert.equal(refused.reason, "order-refused");
@@ -42,7 +42,7 @@ describe("explain and stuck queue ONE order for the liaison and nobody else (don
     const failed = refusingRig.lines().find((entry) => entry.step === "failed");
     assert.equal(failed?.failedStep, "stuck");
     assert.match(failed?.error, /NOT PROMPTED, AND NOT QUEUED/, "the queue's words are kept in the ledger");
-    refusing.outcome = { queued: true, say: "ok", handoff: "h2" };
+    refusing.outcome = { queued: true, say: "ok", handoff: "h2", taker: null, told: null };
     Object.assign(refusing, { liaison: async (order: FixtureOrder) => { refusing.calls.push(order); return { queued: true, say: "ok", handoff: "h2" }; } });
     const retried = await refusingRig.hear(press(2, { data: actionData("stuck") }));
     assert.equal(retried.reason, "asked");

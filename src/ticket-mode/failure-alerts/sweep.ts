@@ -43,7 +43,6 @@ async function syncItems(context: Board, monitoring: MonitoringSettings | null):
 }
 
 /** The items of what `monitoring`'s Grafana says fires now, or, with a note on `context`, what stands while it cannot be read. */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- an absent monitoring is null, and a default parameter only replaces undefined
 async function alertItems(context: Board, monitoring: MonitoringSettings | null): Promise<BoardSignal[]> {
   const { grafana = null, tokenFile = null, logs = null } = monitoring ?? {};
   return grafana === null || tokenFile === null ? [] : readAlerts(context, { grafana, tokenFile, logs });

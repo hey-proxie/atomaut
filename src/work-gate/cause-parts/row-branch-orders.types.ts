@@ -18,7 +18,7 @@ export type OpenPrOnBranch = { number: number; branch: string; holder: string | 
 
 /** The options of `rowBranchOrders`, by name; each field is optional. */
 export type RowBranchOptions = {
-  rowBranches?: RowBranch[] | null; openPrs?: OpenPrListing[]; branchPrs?: BranchPr[] | null;
+  rowBranches?: RowBranch[]; openPrs?: OpenPrListing[]; branchPrs?: BranchPr[];
 };
 
 /** The order that tells a row's owner that its branch is already on `origin`. */

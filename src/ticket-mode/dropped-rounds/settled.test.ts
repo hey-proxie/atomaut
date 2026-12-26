@@ -110,7 +110,7 @@ test("HEY-327: an approval before the feedback or on an older head, a later bloc
 });
 
 test("HEY-327: an asked round needs an approval after it was asked", async () => {
-  assert.deepEqual(await listedWith({ cause: "asked", reason: null, feedback: undefined, reviews: [approved("18:59:00")] }), ["NBF-1"]);
+  assert.deepEqual(await listedWith({ cause: "asked", reason: undefined, feedback: undefined, reviews: [approved("18:59:00")] }), ["NBF-1"]);
 });
 
 test("HEY-327: a round for a notice alone makes no item with no approval, unless the head is blocked", async () => {
@@ -194,12 +194,13 @@ function board(cases: Readonly<Record<string, Case>>) {
   return { host, stateDirectory, runLog, ctx: context, listed };
 }
 
-function eventsOf({ number, cause = "feedback", reason = null, round, finished = "18:00:00" }: Case): RunEvent[] {
+function eventsOf({ number, cause = "feedback", reason, round, finished = "18:00:00" }: Case): RunEvent[] {
   const dropped = at(round) + 60_000;
+  const logged = reason ?? null;
   return [
     { at: at(finished), kind: "finished", outcome: "ready-pr" },
-    { at: at(round), kind: "round", cause, reason },
+    { at: at(round), kind: "round", cause, reason: logged },
     { at: dropped - 1, kind: "merged", url: urlOf(number) },
-    { at: dropped, kind: "round-dropped", cause, reason, merged: [urlOf(number)] },
+    { at: dropped, kind: "round-dropped", cause, reason: logged, merged: [urlOf(number)] },
   ] as RunEvent[];
 }

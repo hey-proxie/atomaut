@@ -10,7 +10,7 @@ export type FileArgumentRefusal = { ok: false; missing: string[]; } | { ok: fals
 /** The options a command line is classified with: whether a token is an executable, the job's capabilities, the section, and the command table. */
 export type ClassifyOptions = {
   commandExists?: (token: string) => boolean; capabilities?: JobCapabilities;
-  section?: "ACCEPTANCE" | "REFUTATION"; commands?: CommandTable | null;
+  section?: "ACCEPTANCE" | "REFUTATION"; commands?: CommandTable;
 };
 
 /** Whether a token names an executable on this machine. */

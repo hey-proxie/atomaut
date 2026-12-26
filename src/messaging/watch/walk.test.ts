@@ -86,7 +86,7 @@ async function harness({ body = BRIEF, readers }: HarnessOptions = {}) {
   const build = () => {
     const answers = createAnswers({
       ledger: ledger(), github, chairman: CHAIRMAN, answerLabel: "answer:ceo", now, readers: readers === null ? undefined : (readers ?? fixture.readers),
-      orders: { liaison: async ({ text }) => { orders.push(text); return { queued: true, say: "queued", handoff: "h-1" }; } },
+      orders: { liaison: async ({ text }) => { orders.push(text); return { queued: true, say: "queued", handoff: "h-1", taker: null, told: null }; } },
     });
     return {
       inbound: createInbound({ ledger: ledger(), chairman: CHAIRMAN }),
@@ -98,7 +98,7 @@ async function harness({ body = BRIEF, readers }: HarnessOptions = {}) {
     async issuesLabelled() { return [row(body)]; },
     async issueComments() { return row(body).comments; },
   };
-  await runWatch({ github: reader, provider, ledger: ledger(), now, repo: REPO, summary: null, sources: [briefSource(REPO, () => [row(body)])] });
+  await runWatch({ milestonesPath: null, failureLogPath: null, github: reader, provider, ledger: ledger(), now, repo: REPO, summary: null, sources: [briefSource(REPO, () => [row(body)])] });
   return {
     path, sent, orders, cleared, conversation, facts: fixture.facts, github,
     lines: () => readLedgerLines(path),

@@ -114,7 +114,7 @@ function namedInStreak(shas: string[], streak: RedStreakRun[]): JumpDecision {
  * "wrote something wrong" from "wrote nothing" cannot tell an author who tried from one who never noticed.
  * @param body the PR's body, or null or undefined
  */
-export function extractTrunkFixDeclaration(body: string | null | undefined): TrunkFixDeclaration {
+export function extractTrunkFixDeclaration(body: string | null): TrunkFixDeclaration {
   const values = String(body).matchAll(TRUNK_FIX_LINE).map((m) => m[1]).toArray();
   if (values.length === 0) return { kind: "none" };
   const bad = values.find((v) => !MERGE_SHA.test(v));

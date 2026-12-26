@@ -15,6 +15,7 @@ import type { EditionOptions } from "./edition-document.types.ts";
  * @param options how the edition is marked, when it is a late one
  * @param options.lateAt the London time a late edition was written
  */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- published as ./board-document: previewSummary gives null when none is written, and a caller may leave it out
 export function document(factSet: any, summary?: EditionSummary | null, options?: EditionOptions) {
   return [
     `# a11ign — board report, ${longDate(new Date().toISOString())}`,

@@ -9,7 +9,7 @@ import type { ReviewRefusal } from "./review-checkout.types.ts";
 export type ReviewerEntry = { spawnedAt: number; trust?: ReviewTrust; };
 
 /** The options a worker's spawn takes: its pane, and the optional profile override, tier and claimed tree. */
-export type SpawnInvocationOptions = { pane: string; override?: { model?: string; effort?: string; }; tier?: TierProfile | null; claimedWorktree?: string; };
+export type SpawnInvocationOptions = { pane: string; override?: { model?: string; effort?: string; }; tier?: TierProfile; claimedWorktree?: string; };
 
 /** The environment options of a reviewer's pane: the inside reviewer's environment, the directory it opens in, and its private temporary base. */
 export type PaneEnvironmentOptions = { env: Record<string, string> | undefined; cwd: string; tmpBase?: string; };

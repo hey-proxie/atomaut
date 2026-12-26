@@ -42,9 +42,9 @@ export const isFrame = (line: string): boolean => line !== "" && FRAME.test(line
  */
 export const paneLines = (pane: string): string[] => pane.replaceAll(ANSI, "").split("\n").map(cleaned);
 const isMenuTail = (line: string): boolean => line === "" || isFrame(line) || isHint(line);
-const isUnnumberedText = (line: Line | null | undefined): boolean => line !== null && line?.number === null && !line?.marker;
-const isParagraphLine = (line: string, parsedLine: Line | null | undefined): boolean => line !== "" && !isFrame(line)
-  && parsedLine?.marker !== true && (parsedLine?.number ?? null) === null;
+const isUnnumberedText = (line: Line | null): boolean => line !== null && line.number === null && !line.marker;
+const isParagraphLine = (line: string, parsedLine: Line | null): boolean => line !== "" && !isFrame(line)
+  && (parsedLine === null || (parsedLine.marker !== true && parsedLine.number === null));
 
 const squeeze = (text: string, chars: number): string => text.replaceAll(/\s+/g, " ").trim().slice(0, chars);
 

@@ -61,10 +61,10 @@ test("#2174: a CLEAN host produces no order", () => {
 });
 
 test("#2174: an UNASKABLE machine produces no order either -- a different claim, asserted apart", () => {
-  assert.deepEqual(hostDriftOrders(null), [],
-    "`null` is a read that was refused or threw: it must never wake anyone, and must never be read as "
+  assert.deepEqual(hostDriftOrders(undefined), [],
+    "`undefined` (the caller's refused read, passed as omitted) is a read that was refused or threw: it must never wake anyone, and must never be read as "
     + "a clean host either");
-  assert.deepEqual(hostDriftOrders(undefined), [], "omitted is the same claim as null");
+  assert.deepEqual(hostDriftOrders(), [], "calling with nothing is the same claim as undefined");
   assert.deepEqual(hostDriftOrders([]), [], "and so does a machine that is simply not an agent host");
 });
 

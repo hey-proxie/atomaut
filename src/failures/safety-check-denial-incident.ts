@@ -173,10 +173,10 @@ const FIRST_REFS = 3;
 
 /**
  * What the daily pass prints. `null` is a read nobody could make (`unknown`, never 0); `unreadable` is how many transcripts were skipped inside a read that was made.
- * @param reading the read's incidents and unreadable count, or null when nobody could make the read
+ * @param reading the read's incidents and unreadable count, or left out when nobody could make the read
  */
-export function safetyCheckDenialSummary(reading: SafetyCheckDenialReading | null | undefined): SafetyCheckDenialSummary | null {
-  if (reading === null || reading === undefined) return null;
+export function safetyCheckDenialSummary(reading?: SafetyCheckDenialReading): SafetyCheckDenialSummary | null {
+  if (reading === undefined) return null;
   const { incidents, unreadable } = reading;
   return { count: incidents.length, denials: incidents.reduce((sum, { denials }) => sum + denials, 0), unreadable, first: incidents.slice(0, FIRST_REFS).map(({ ref }) => ref) };
 }

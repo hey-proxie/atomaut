@@ -15,8 +15,7 @@ import type { ApprovalEvidenceInput, CloseLabel, QueueStretchInput } from "./wai
  * @param context the row's events and turns
  * @param ms the time the span ends, or `null` while it is open
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a null end is the open one, which a default parameter does not take (it would only handle undefined)
-const endOf = (context: Context, ms: number | null | undefined) => ms ?? context.stop ?? context.now;
+const endOf = (context: Context, ms: number | null) => ms ?? context.stop ?? context.now;
 
 /**
  * Returns in the order they claim a moment: the recorded causes first, and a tool running last, so it names only what nothing else had
@@ -74,7 +73,7 @@ function approvedDraftSource(context: Context, pull: Pull): WaitSource[] {
 }
 
 function approvalEvidence({ approval, orders, sessions, turns }: ApprovalEvidenceInput): string[] {
-  return [`review ${reviewIdOf(approval)} APPROVED by ${approval.actor} at ${stamp(approval.at)} at head ${short(approval.headSha)}`,
+  return [`review ${reviewIdOf(approval)} APPROVED by ${approval.actor} at ${stamp(approval.at)} at head ${short(approval.headSha ?? undefined)}`,
     ...(orders.length === 0 ? ["no order about it in the ledger within the gap"] : orders.map((wake) => `order ${wake.causeKey} delivered to ${wake.session} at ${stamp(wake.at)}`)),
     ...sessions.map((session) => `${session}: ${turns.filter((turn) => turn.session === session).length} turns in the gap`)];
 }
@@ -96,7 +95,7 @@ function reviewSources(rounds: Cut[], now: number): WaitSource[] {
 function ciSources(context: Context, pull: Pull): WaitSource[] {
   return headsRun(pull).map((sha) => {
     const runs = pull.ci.filter((run) => run.headSha === sha);
-    const spans = normalize(runs.map((run) => ([run.startedAt ?? run.at, endOf(context, run.completedAt)] as Span)));
+    const spans = normalize(runs.map((run) => ([run.startedAt ?? run.at, endOf(context, run.completedAt ?? null)] as Span)));
     return { source: "CI", inferred: false, evidence: runs.map((run) => run.id), label: `CI running at head ${short(sha)} (${runs.length} check-runs)`, spans };
   });
 }

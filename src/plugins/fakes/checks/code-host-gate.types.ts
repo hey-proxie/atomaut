@@ -30,7 +30,7 @@ export type FakeGate = {
   /** The names of the check runs that failed at a commit, by commit. */
   failingChecks: Map<string, string[] | Error>;
   /** The newest merge-group runs, the jobs of each by run id, and the Actions jobs by job id. */
-  mergeGroupRuns: { id: number; head_branch: string; conclusion?: string | null; created_at: string }[] | Error;
+  mergeGroupRuns: { id: number; head_branch: string; conclusion: string | null; created_at: string }[] | Error;
   mergeGroupJobs: Map<number, FakeJob[] | Error>;
   actionsJobs: Map<string, FakeJob | Error>;
   /** The contexts rulesets require of `main`, or null when no source gives any. */
@@ -41,6 +41,7 @@ export type FakeGate = {
   /** The closed-rows read hands back every closed row, whether it carries the label or not (GitHub's own filter switched off), so a caller's LOCAL filter is tested apart from the server's. */
   closedRowsUnfiltered: boolean;
   /** The nodes of the recently-closed connection exactly as a test wants them answered (unsorted, a field missing, unreadable), `null` for an answer that carries none, or an `Error` for a refused read. Absent: derived from the closed rows. */
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- a test sets null for a connection that answers none (#5050), and `emptyGate` leaves it out so that the closed rows are used.
   recentlyClosed?: readonly object[] | null | Error;
 };
 

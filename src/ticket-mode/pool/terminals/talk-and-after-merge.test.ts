@@ -85,7 +85,7 @@ test("a talk session that waited for the person and then ends on a pull request 
 });
 
 test("a parked talk session keeps the run it replaced, so ending again on a pull request still tells a borrowed list from a review round's own", () => {
-  const first = enqueue(emptyQueue(1), [ticket("NBF-1")], { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: null }).entries[0];
+  const first = enqueue(emptyQueue(1), [ticket("NBF-1")], { choice: { model: "sonnet", effort: "high" }, now: 0 }).entries[0];
   const round = { ...first, phase: "finished" as const, review: [approvedPr], outcome: { kind: "reviewed", prs: [approvedPr] } as Outcome };
   const talking = { ...talkRound(round, 5), phase: "running" as const, workspace: "w1", pane: "w1:p1" };
   const waiting = park({ ...emptyQueue(1), entries: [talking] }, "NBF-1", { outcome: { kind: "needs-human", reason: "waiting for the person in the terminal" }, now: 9 });

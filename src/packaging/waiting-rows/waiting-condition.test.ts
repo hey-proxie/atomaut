@@ -260,7 +260,7 @@ test("#2711: a label removed and reapplied is a NEW wait -- the LAST application
 
 test("#2711: never applied, or a different session's label, is not bare -- there is nothing to be bare", () => {
   assert.equal(bareAnswerLabel([], "ceo"), null);
-  assert.equal(bareAnswerLabel(undefined, "ceo"), null);
+  assert.equal(bareAnswerLabel(null, "ceo"), null);
   const forSomeoneElse = [{ event: "labeled", label: { name: "answer:orchestrator" }, created_at: "2026-09-26T12:42:47Z" }];
   assert.equal(bareAnswerLabel(forSomeoneElse, "ceo"), null);
 });

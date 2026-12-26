@@ -189,7 +189,6 @@ export function runOnThisTerminal(program: TerminalProgram, reportError: TextWri
       reportError(`ticket:pair: ${error.message}\n`);
       resolve(1);
     });
-    // eslint-disable-next-line unicorn/prefer-default-parameters -- close passes null when a signal ended the program, which a default parameter would not turn into 1
     child.once("close", (status) => resolve(status ?? 1));
   });
 }

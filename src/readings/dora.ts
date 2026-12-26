@@ -50,7 +50,7 @@ const isReleasable = (pr: MergedPr, repository: Repository): boolean => {
 const npmPackageOf = (repository: Repository): string | null => (repository.release.kind === "npm" ? repository.release.package : null);
 
 /** @param n @returns {number | null} whole units, `null` staying `null` */
-const whole = (n: number | null | undefined): number | null => (n === null || n === undefined ? null : Math.round(n));
+const whole = (n: number | null): number | null => (n === null ? null : Math.round(n));
 
 /**
  * Every metric: its id, which way is better, the block of a repository's reading it comes from, and how it prints. A block that is `null` is an
@@ -78,7 +78,7 @@ export const doraNumberId = (repository: string, metricId: string) => `dora:${re
  * The numbers the retrospective trends: one per repository per metric, `null` for UNKNOWN and for UNDEFINED alike (the declarations say which).
  * @param report @returns {Record<string, number | null>}
  */
-export function doraNumbers(report: DoraReport | null | undefined): Record<string, number | null> {
+export function doraNumbers(report: DoraReport | null): Record<string, number | null> {
   if (!report) return {};
   return Object.fromEntries(report.repositories.flatMap((reading) => DORA_METRICS.map((metric) => {
     const state = metricState(reading, metric);
@@ -103,7 +103,7 @@ export function metricState(reading: RepositoryReading, metric: DoraMetric): Met
  * The same numbers as `org-retro.ts`'s `NUMBERS` rows, for the repositories declared TODAY, plus whether the metric is `undefined` today.
  * @param report the report whose repositories are listed
  */
-export function doraDeclarations(report: DoraReport | null | undefined): DoraDeclaration[] {
+export function doraDeclarations(report: DoraReport | null): DoraDeclaration[] {
   if (!report) return [];
   return report.repositories.flatMap((reading) => DORA_METRICS.map((metric) => ({
     id: doraNumberId(reading.repo, metric.id), label: `${reading.repo}: ${metric.label}`, better: metric.better, undefinedToday: metricState(reading, metric).state === "undefined",
@@ -407,7 +407,7 @@ function repositoryLines(reading: RepositoryReading): string[] {
   if (reading.status === "unknown") return [`- ${reading.repo}: ${UNKNOWN} -- ${reading.reason}. Not 0: nothing was measured.`];
   const age = reading.oldestUnreleasedMinutes === null ? "" : `; oldest unreleased merge is ${duration(reading.oldestUnreleasedMinutes)} old`;
   const lines = [reading.status === "no release yet" ? `- ${reading.repo}: no release yet${age}` : `- ${reading.repo}:`];
-  const ancestry: string | null | undefined = (reading as AncestryField).ancestry;
+  const ancestry = (reading as AncestryField).ancestry;
   if (typeof ancestry === "string" && ancestry.startsWith("github compare")) lines.push(`  Ancestry read from ${ancestry}`);
   return [...lines, ...PRINTED.map((metric) => metricLine(reading, metric))];
 }

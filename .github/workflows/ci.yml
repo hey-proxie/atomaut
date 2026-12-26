@@ -280,6 +280,10 @@ jobs:
       # count, so #2670, approved and green, fell out of the merge queue (2026-12-23). The whole-tree run lets a count that is too high pass; a count that is too LOW is a new report, and fails.
       - name: npm run lint -- eslint over src/, scripts/, plugins/, ui/, package.json and eslint.config.ts, with the Clean Code plugin's rules
         run: npm run lint -- --pass-on-unpruned-suppressions
+      # THE RULES THAT NEED TYPES have a run of their own, over the same files, because the run above keeps a cache by file and what a typed rule reports can change with another file's types
+      # (`eslint.types.config.ts`). It is in this job and not in `typecheck` because it needs the ESLint tree this job installs from the lockfile.
+      - name: npm run lint:types -- the rules that read types, over the same source files
+        run: npm run lint:types
       # The pull request that changes a file still takes the counts it lowered off the list. The checkout is the merge of the pull request into its base, so the first parent is the base.
       - name: the ignore list holds no count that is too high for a file this pull request changes
         if: github.event_name == 'pull_request'

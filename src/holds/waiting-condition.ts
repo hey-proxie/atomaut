@@ -64,7 +64,7 @@ export const ANSWER_LABEL_GRACE_MS = 5 * 60 * 1000;
  * @param session the session name the label is built from
  * @param nowMs the caller's clock, injected so a test moves time without a global stub
  */
-export function bareAnswerLabel(timeline: TimelineEvent[] | null | undefined, session: string, nowMs: number = Date.now()): LabelTime | null {
+export function bareAnswerLabel(timeline: TimelineEvent[] | null, session: string, nowMs: number = Date.now()): LabelTime | null {
   const name = `${ANSWER_PREFIX}${session}`;
   const events = timeline ?? [];
   const labelEvents = events.filter((event) => event?.event === "labeled" && event?.label?.name === name);
@@ -110,7 +110,7 @@ export const ANSWER_GIVEN_WINDOW_MS = 90 * 60 * 1000;
  * @param claimant the session that holds the row's `session:` label
  * @param nowMs the caller's clock
  */
-export function answersGiven(timeline: TimelineEvent[] | null | undefined, claimant: string, nowMs: number = Date.now()): AnswerGiven[] {
+export function answersGiven(timeline: TimelineEvent[] | null, claimant: string, nowMs: number = Date.now()): AnswerGiven[] {
   const events = (timeline ?? []).filter((event) => event?.created_at);
   const claimedAt = claimedAtOf(events, claimant);
   const reading: ClaimReading = { claimant, claimedAt, nowMs };
@@ -334,7 +334,7 @@ function answerLabelSession(label: LabelOrName): string {
  * @param row the row's body, and its comments when the caller fetched them
  */
 function declaredNotBefore(row: NotBeforeRow | undefined): string | null {
-  const body = row?.body;
+  const body = row?.body ?? null;
   if (!Array.isArray(row?.comments) || readingsDeclared(body).length === 0) return notBeforeDate(body);
   return nextNotBefore({ body, comments: row.comments });
 }
@@ -377,7 +377,7 @@ function declaredNotBefore(row: NotBeforeRow | undefined): string | null {
  *
  * @param body the row's body text
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a row with no body is null, which a default parameter does not cover
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- a GitHub row with no body gives null (latestWaitClearedAt passes it unchecked), and BoardRow and ProseIssue leave body out
 export function notBeforeDate(body: string | null | undefined): string | null {
   const match = /^[ \t]*#{0,6}[ \t]*Not-before:[ \t]*(\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}Z)?)[ \t]*$/im
     .exec(String(body ?? ""));

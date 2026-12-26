@@ -18,7 +18,7 @@ export type WriterRunActions = Readonly<{ stop: boolean; dismiss: boolean; termi
 export type UnlistedPull = { url: string; label: string; text: string };
 
 /** A check's need: the capability it needs, the request made for it, and where it was routed, when they are known. */
-export type NeedsView = Readonly<{ capability: string; request?: string | null; routedTo?: string }>;
+export type NeedsView = Readonly<{ capability: string; request?: string; routedTo?: string }>;
 
 /** An instance the header's switcher offers: its connection's name, and how it is reached. */
 export type ViewConnection = Readonly<{ name: string; kind: "local" | "ssh" | "https" }>;
@@ -27,6 +27,7 @@ export type ViewConnection = Readonly<{ name: string; kind: "local" | "ssh" | "h
 export type WriterFormValues = Readonly<{ request: string; mode: string; placement?: string; project?: string; repo?: string; goal?: string; priority?: string; parent?: string }>;
 
 /** A ticket a new-ticket run made, as the board shows it: its key, its address when the tracker has it, and whether Pick lists it. */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the tracker gives null for a ticket in no project, and pool-board-runs.ts leaves it out of a ticket it could not read
 export type WriterTicketView = Readonly<{ key: string; url: string | null; inPick: boolean | null; title?: string; priority?: number; project?: string | null }>;
 
 /** A new-ticket run's view on the board: its request, its phase, and the tickets it made. */
@@ -47,4 +48,4 @@ export type AfterMergeCheck = Pick<CheckRecord, "id" | "key" | "url" | "line" | 
  * One of a ticket's After-merge checks as its Run detail shows it: the line, who runs it (the board, a verifier run or a person), where it stands, the evidence or reason it closed with and who closed it, what the board
  * watches for and until when, why no run holds it, why the board handed it to an agent, and how a failure was followed up (the writer request, or null for none; absent while undecided).
  */
-export type TicketCheck = Pick<CheckRecord, "id" | "line" | "runner" | "state" | "result" | "closedBy" | "closedAt" | "listedAt" | "handedOff" | "followUp" | "dueAt" | "waitingFor"> & Readonly<{ watching: string | null; windowEnds: number | null; needs?: Readonly<{ capability: string; request?: string | null; routedTo?: string }> }>;
+export type TicketCheck = Pick<CheckRecord, "id" | "line" | "runner" | "state" | "result" | "closedBy" | "closedAt" | "listedAt" | "handedOff" | "followUp" | "dueAt" | "waitingFor"> & Readonly<{ watching: string | null; windowEnds: number | null; needs?: Readonly<{ capability: string; request?: string; routedTo?: string }> }>;

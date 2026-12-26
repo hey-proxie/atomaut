@@ -59,13 +59,13 @@ function writeOnDisk(path: string, content: string): void {
 }
 
 /**
- * The steps that change a tree of `state`. `addTree` makes a worktree at `<root>/<name>`, cut from `origin/main` on the branch `agent/<name>` (a `null` branch
- * is a detached one). `write` writes a file, which makes no status entry when the ignore rules match it. `untracked` is a path the tree's own rules do not
+ * The steps that change a tree of `state`. `addTree` makes a worktree at `<root>/<name>`, cut from `origin/main` on the branch `agent/<name>` (a `detached` tree
+ * has no branch). `write` writes a file, which makes no status entry when the ignore rules match it. `untracked` is a path the tree's own rules do not
  * ignore whatever the primary's say, a tree cut before a rule landed. `intentToAdd` is `git add -N`, `stash` is `git stash -u`, and `ignore` adds a rule.
  */
 function treeSteps(state: MemoryState) {
   return {
-    addTree: (name: string, { branch = `agent/${name}`, at = refSha(state, MAIN) }: AddTreeOptions = {}): string => addWorktree(state, { path: join(state.root, name), branch, at }), write: (path: string, file: string, content: string): void => {
+    addTree: (name: string, { branch = `agent/${name}`, detached = false, at = refSha(state, MAIN) }: AddTreeOptions = {}): string => addWorktree(state, { path: join(state.root, name), branch: detached ? null : branch, at }), write: (path: string, file: string, content: string): void => {
       writeOnDisk(join(path, file), content);
       if (!isIgnoredByRules(state, file)) recordChange(state, path, { file, content });
     },

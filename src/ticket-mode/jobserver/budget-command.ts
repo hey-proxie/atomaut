@@ -94,7 +94,6 @@ async function currentBudget(dependencies: CommandDependencies): Promise<Answere
 }
 
 /** A budget's `jobs`, `memoryBytes` and `state` on one line, then its `reason`, a line for each `small` lease and each ask that is `waiting`, then its `note` when it has one. PURE. */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a null state must read as unread too, which a destructuring default does not cover, and the rule points at this signature
 function budgetWords({ jobs, memoryBytes, state, reason, note, small = [], waiting = [] }: Answered): string {
   const figures = `jobs=${jobs} memory=${gigabytes(memoryBytes).replace(" ", "")} state=${state ?? "unread"}`;
   const held = small.map((lease) => `${lease.name} (${holderWords(lease)}) ${smallWords(lease)}`);

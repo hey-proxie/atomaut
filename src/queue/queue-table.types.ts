@@ -9,8 +9,8 @@ export type PrQueueEntry = { state?: string; position?: number; };
 /** The facts of one open PR the row is built from, read before any count is made. */
 export type PrFacts = {
   number: number; headRefName: string; headRefOid: string;
-  armed: boolean | null; queue?: PrQueueEntry | null; holders?: string[];
-  updatedAt: string; redChecks: string[] | null; draft?: boolean | null;
+  armed: boolean | null; queue: PrQueueEntry | null; holders?: string[];
+  updatedAt: string; redChecks: string[] | null; draft: boolean | null;
 };
 
 /** The arm state of an open PR: whether auto-merge is armed (null when it cannot be read), and its queue entry. */
@@ -34,9 +34,9 @@ export type MainMergeCommit = { sha: string; pr: number | null; date: string | n
 /** The inputs that default the table's readings, and the readings the table is drawn from. */
 export type TableReadings = {
   trunk: any; prs: any[] | null; merged: any[] | null; now: Date; fetched?: boolean;
-  required?: string[] | null; host?: HostState | null;
-  branchCensus?: BranchCensusReading | null;
-  budget?: ApiBudget | null; spent?: number;
+  required: string[] | null; host: HostState | null;
+  branchCensus: BranchCensusReading | null;
+  budget: ApiBudget | null; spent?: number;
 };
 
 /** Reads the log of the last `limit` commits on main, as text. */

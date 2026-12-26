@@ -24,10 +24,10 @@ const START = ["--session", "tickets", "agent", "start", "t-nbf-1", "--pane", "w
 /** What `realExecAsync` answers for a herdr it cut at its bound. */
 const cut: ExecResult = { status: null, stdout: "", stderr: "spawn herdr ETIMEDOUT", spawnError: "spawn herdr ETIMEDOUT", signal: "SIGTERM" };
 /** A herdr whose server is not answering on its socket. */
-const refusedConnection: ExecResult = { status: 1, stdout: "", stderr: "error: could not reach the herdr server: Connection refused (os error 111)\n", signal: null };
+const refusedConnection: ExecResult = { status: 1, stdout: "", stderr: "error: could not reach the herdr server: Connection refused (os error 111)\n" };
 /** herdr answering that the agent is not there: the service answering, not failing. */
-const notFound: ExecResult = { status: 1, stdout: "", stderr: "{\"error\":{\"code\":\"agent_not_found\"}}\n", signal: null };
-const answered = (stdout: string): ExecResult => ({ status: 0, stdout, stderr: "", signal: null });
+const notFound: ExecResult = { status: 1, stdout: "", stderr: "{\"error\":{\"code\":\"agent_not_found\"}}\n" };
+const answered = (stdout: string): ExecResult => ({ status: 0, stdout, stderr: "" });
 
 /** A client over its own ledger, whose waits take no time, and an `exec` that answers each of `answers` in turn and records each call's options. */
 /**
@@ -115,7 +115,7 @@ const execOver = (run: ArgumentsRun): ExecAsync => async (_file, arguments_) => 
   try {
     return answered(run([...arguments_]));
   } catch (error) {
-    return { status: 1, stdout: "", stderr: String((error as StderrCarrier).stderr ?? (error as Error).message), signal: null };
+    return { status: 1, stdout: "", stderr: String((error as StderrCarrier).stderr ?? (error as Error).message) };
   }
 };
 

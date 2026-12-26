@@ -67,8 +67,8 @@ test("labels are added to a row, set whole on it, and created in a repository; i
 test("the milestones of a repository are what the world holds, none where it holds none, and a refused read throws", () => {
   const { rows, world: seeded } = world();
   assert.deepEqual(rows.milestonesOf({ repo: "o/r", run: never }), []);
-  seeded.filing.milestones.set("o/r", [{ title: "v1", description: "Primary: yes" }, { title: " " }]);
-  assert.deepEqual(rows.milestonesOf({ repo: "o/r", run: never }), [{ title: "v1", description: "Primary: yes" }, { title: " " }]);
+  seeded.filing.milestones.set("o/r", [{ title: "v1", description: "Primary: yes" }, { title: " ", description: null }]);
+  assert.deepEqual(rows.milestonesOf({ repo: "o/r", run: never }), [{ title: "v1", description: "Primary: yes" }, { title: " ", description: null }]);
   assert.deepEqual(rows.milestoneTitlesOf({ repo: "o/r", run: never }), ["v1"]);
   seeded.filing.milestones.set("o/r", new Error("HTTP 502"));
   assert.throws(() => rows.milestonesOf({ repo: "o/r", run: never }), /HTTP 502/);

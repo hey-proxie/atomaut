@@ -102,11 +102,11 @@ export function byIdentifier(left: string, right: string): number {
  * @param options.now the clock the tickets are queued at
  * @param options.planFirst which tickets are planned first, or null for none
  */
-export function enqueue(queue: Queue, tickets: readonly Ticket[], { choice, now, planFirst = null }: EnqueueOptions): Queue {
+export function enqueue(queue: Queue, tickets: readonly Ticket[], { choice, now, planFirst }: EnqueueOptions): Queue {
   refuseParents(tickets.filter((ticket) => find(queue, ticket.key) === undefined));
   const fresh = tickets.filter((ticket) => find(queue, ticket.key) === undefined);
   const planned = fresh.filter((ticket) => planFirst?.keys.has(ticket.key)).map((ticket) => ticket.key);
-  const batches = planBatches(planned, planFirst, now);
+  const batches = planBatches(planned, planFirst ?? null, now);
   const plan = (ticket: Ticket) => (planFirst?.keys.has(ticket.key) ? { plan: planFirst.choice } : {});
   const batch = (ticket: Ticket) => (batches.has(ticket.key) ? { batch: batches.get(ticket.key) } : {});
   const added: Queue = { ...queue, entries: [...queue.entries, ...fresh.map((ticket): Entry => ({ ticket, repos: [], ...choice, ...plan(ticket), ...batch(ticket), ...(planFirst?.keys.has(ticket.key) ? {} : planRemoved(queue, ticket.key)), phase: "queued", queuedAt: now }))] };

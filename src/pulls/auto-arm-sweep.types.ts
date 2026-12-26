@@ -10,7 +10,7 @@ export type OutsideArmLists = { listed: OutsideArmPr[]; armedBy: Map<number, boo
 /** The inputs of one outside-home pass over a repository. */
 export type OutsidePassInput = {
   repo: string; switchesPath: string; on?: boolean; prs?: OutsideArmPr[]; run?: (ghArguments: string[]) => string; log?: LineSink;
-  lanes?: { lanes: import("../ownership/lane-ownership.types.ts").Lane[]; } | null;
+  lanes?: { lanes: import("../ownership/lane-ownership.types.ts").Lane[]; };
   arm?: (number: number, say: LineSink) => number;
 };
 

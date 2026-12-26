@@ -18,8 +18,8 @@ export type RestartDependencies = Readonly<{
   err?: (line: string) => void;
 }>;
 
-/** The options of the test rig: the tool its host names, whether an installed tool is linked, the units installed, and the units that cannot be read. */
-export type Rig = { tool?: string | null; linked?: boolean; installed?: string[]; unreadable?: string[] };
+/** The options of the test rig: whether its host names the tool (`withoutTool` says it names none), whether an installed tool is linked, the units installed, and the units that cannot be read. */
+export type Rig = { withoutTool?: boolean; linked?: boolean; installed?: string[]; unreadable?: string[] };
 
 /** The options of one pass of the test rig: what `systemctl show` answers per unit, and what `/proc/<pid>/cwd` answers per pid. */
 export type RestartPassOptions = { mainPid?: Record<string, number>; cwdOf?: (pid: number) => string; };

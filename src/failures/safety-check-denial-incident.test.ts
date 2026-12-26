@@ -174,7 +174,7 @@ test("the summary: denials, session-days, the first three refs and the unreadabl
   const summary = safetyCheckDenialSummary({ incidents, unreadable: 2 });
   assert.deepEqual({ count: summary?.count, denials: summary?.denials, unreadable: summary?.unreadable, first: summary?.first.length }, { count: 4, denials: 4, unreadable: 2, first: 3 });
   assert.deepEqual(safetyCheckDenialSummary({ incidents: [], unreadable: 0 }), { count: 0, denials: 0, unreadable: 0, first: [] });
-  assert.equal(safetyCheckDenialSummary(null), null);
+  assert.equal(safetyCheckDenialSummary(), null);
   assert.equal(safetyCheckDenialSummary(undefined), null);
 });
 

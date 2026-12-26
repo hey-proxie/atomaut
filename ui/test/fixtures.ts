@@ -331,6 +331,14 @@ export function ticket({ key, project = "a11ign", assignee = VIEWER, goals = [],
   return { key, title: `Title of ${key}`, description: "", url: "", branch: "", status: "Backlog", statusOrder: 1, team: "A11", project, priority: 0, parent: null, labels, assignee, ...rest } as TicketView;
 }
 
+/**
+ * A fixture ticket nobody holds: `fields` are the ticket's fields as `ticket` takes them, and its assignee is `null`, which `ticket` does not take since its own default is the viewer.
+ * @param fields the fields of the ticket, without its assignee
+ */
+export function unassignedTicket(fields: Omit<TicketFields, "assignee">): TicketView {
+  return { ...ticket(fields), assignee: null };
+}
+
 /** The rows the Tickets board draws, by key, title and goal: the first of the 25 in its Backlog section. `A11-24` has ten open sub-issues, `A11-180` is on the queue and `A11-53` has an open decision. */
 const BOARD_ROWS: readonly (readonly [string, string, string | null])[] = [
   ["A11-24", "agent-org stands alone: a11ign runs product checks only, and the org acts on it from outside", "Clean boundaries"],

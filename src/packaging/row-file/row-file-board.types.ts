@@ -3,7 +3,7 @@ export type FakeRowOptions = {
   labels?: string[];
   state?: "OPEN" | "CLOSED";
   body?: string;
-  status?: string | null;
+  status?: string;
   unreadableBoard?: boolean;
   statusMoveFails?: boolean;
 };

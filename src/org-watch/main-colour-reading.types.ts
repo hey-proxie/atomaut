@@ -4,7 +4,7 @@ import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
 export type MainRun = { conclusion: string | null; created_at: string; databaseId?: number; id?: number; };
 
 /** A run with a conclusion that may be missing, as the window read takes it. */
-export type ConcludedRun = { conclusion?: string | null; created_at: string; };
+export type ConcludedRun = { conclusion: string | null; created_at: string; };
 
 /** A red window on main: when it opened, when it closed (`null` while open), its length in hours and whether it is still open. */
 export type MainWindow = { since: string; until: string | null; hours: number; open: boolean; };

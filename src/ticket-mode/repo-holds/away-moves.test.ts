@@ -43,8 +43,8 @@ async function boardOf(options: BoardOptions = {}) {
   const host = createFakeCodeHost();
   host.seedRepositoryName("a11ign/agent-org", NAME);
   host.seedPushAccess(NAME, false);
-  const pulls = options.pulls === undefined ? [] : options.pulls;
-  Object.assign(host, { pullsNaming: async () => pulls });
+  const pulls = options.pulls ?? [];
+  Object.assign(host, { pullsNaming: async () => (options.unlisted === true ? null : pulls) });
   const made = poolFixture({ keys: ["X-1"], clones: { [CLONE]: `/nowhere/${CLONE}` } });
   const [queued] = made.store.get().entries;
   made.store.set({ ...made.store.get(), entries: [{ ...queued, plannedRepo: CLONE, ...options.entry }] });
@@ -110,7 +110,7 @@ testEach("a run with something to lose, or not wholly elsewhere, is told and not
 });
 
 test("HEY-392: a host that cannot list the pull requests moves nothing", async () => {
-  const board = await boardOf({ pulls: null });
+  const board = await boardOf({ unlisted: true });
   await board.sweep();
   assert.deepEqual(board.sent, []);
   assert.equal(board.entries().length, 1);

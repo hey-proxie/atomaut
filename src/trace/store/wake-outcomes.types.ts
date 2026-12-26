@@ -4,6 +4,7 @@ import type { TraceEvent } from "./event-types.ts";
 export type Send = { from: string | null; at: number };
 
 /** Who sent a logged record, and when, from either log's shape; `from` is `undefined` for a line that is no send. */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the prompt logs another tool writes give a send with no session as null and a line that is no send as absent, and the two are told apart
 export type SenderOf = { from: string | null | undefined; at: unknown; };
 
 /** A window of time in milliseconds: from its first time, up to but not including its last. */

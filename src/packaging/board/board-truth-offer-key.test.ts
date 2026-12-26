@@ -150,8 +150,8 @@ describe("agent-org#1670: flag OFF is the original set-keyed discriminator, byte
     assert.equal(reading.status, "tripped");
   });
 
-  it("the plural reading with `offers` null is the same single set-keyed reading", () => {
-    const [reading] = boardTruthReadings({ audit, day: DAY, offers: null });
+  it("the plural reading with `offers` left out is the same single set-keyed reading", () => {
+    const [reading] = boardTruthReadings({ audit, day: DAY, offers: undefined });
     assert.equal(reading.discriminator, boardTruthReading({ audit, day: DAY }).discriminator);
   });
 

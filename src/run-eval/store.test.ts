@@ -11,7 +11,7 @@ import { compareCodeUnits } from "../lib/code-unit-order.ts";
 
 const SHA_A = "0d450e9".padEnd(40, "1");
 const SHA_B = "0d450ea".padEnd(40, "2");
-const run = (sha: string, { key = null, dirty = false }: RunOptions = {}): StoredRun => ({ v: 1, set: "first", sha, dirty, key, model: "opus", effort: "high", at: 1, stopped: null, results: [] });
+const run = (sha: string, { key, dirty = false }: RunOptions = {}): StoredRun => ({ v: 1, set: "first", sha, dirty, key: key ?? null, model: "opus", effort: "high", at: 1, stopped: null, results: [] });
 
 test("a set's results folder is named by the set, without its path or .json, and a run's file by its sha and key", () => {
   assert.equal(setNameOf("first"), "first");

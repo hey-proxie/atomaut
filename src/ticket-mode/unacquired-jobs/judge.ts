@@ -27,16 +27,16 @@ const UNSTARTED: ReadonlySet<string> = new Set(["failure", "cancelled"]);
  * Whether a job conclusion is one that counts as failed.
  * @param conclusion the job's conclusion, or none
  */
-const isFailedConclusion = (conclusion: string | null | undefined): boolean => typeof conclusion === "string" && FAILED.has(conclusion);
+const isFailedConclusion = (conclusion: unknown): boolean => typeof conclusion === "string" && FAILED.has(conclusion);
 
 /**
  * Whether a job conclusion is one that ended before it started.
  * @param conclusion the job's conclusion, or none
  */
-const isUnstarted = (conclusion: string | null | undefined): boolean => typeof conclusion === "string" && UNSTARTED.has(conclusion);
+const isUnstarted = (conclusion: unknown): boolean => typeof conclusion === "string" && UNSTARTED.has(conclusion);
 
 const namesOf = (jobs: readonly CiJob[]): string[] => jobs.map(({ name }) => name);
-const timeOf = (value: string | null | undefined): number => (value === null || value === undefined ? 0 : Date.parse(value));
+const timeOf = (value: unknown): number => (typeof value === "string" ? Date.parse(value) : 0);
 
 /** What `run` is at `now`, given the `record` kept of it. A host that does not say the run's commit says none of the facts, and its runs are none of this. */
 export function judge(run: CiRun, now: number, record: UnacquiredRecord | undefined): Judgement {

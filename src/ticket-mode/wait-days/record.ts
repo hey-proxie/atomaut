@@ -90,7 +90,7 @@ export function heldWaits(queue: Queue, at: number, known: Known = {}): Recorded
 }
 
 /** The pull request the `record` named for the same wait (of `key` on `on`, begun `since`), on the latest day that did. A finished run's merged pull request loses its recorded files, so it can be named only from before. PURE. */
-function namedBefore(record: WaitDays | null | undefined, { key, on, since }: WaitIdentity): string | undefined {
+function namedBefore(record: WaitDays | undefined, { key, on, since }: WaitIdentity): string | undefined {
   const latestFirst = Object.keys(record?.days ?? {}).toSorted(compareCodeUnits).toReversed();
   const same = latestFirst.map((day) => record?.days[day].waits[`${key}>${on}`]).find((wait) => wait?.since === since && wait.pull !== undefined);
   return same?.pull;

@@ -11,7 +11,7 @@ export type RulingReads = { prsRead: any[] | null; openRowsRead: any[] | null; n
 export type RulingSeams = { stateDir?: string; run?: RunCommand; log?: LogLine; };
 
 /** The reads `orgHealthTogether` makes together with the first wave: the repository, its open rows, the claimed rows' comments, the clock, and the hooks the reads report to. */
-export type TogetherSeams = { repo: string; openRowsRead: any[] | null | undefined; claimedComments?: any[] | null; now: number; onReleaseRuns?: (runs: ReleaseRuns | null) => void; onBoardTruthOffers?: (count: number | null) => void; };
+export type TogetherSeams = { repo: string; openRowsRead: any[] | null; claimedComments: any[] | null; now: number; onReleaseRuns?: (runs: ReleaseRuns | null) => void; onBoardTruthOffers?: (count: number | null) => void; };
 
 /** What the first wave of reads is made with: the together seams, the open rows (`null` when refused) and herdr's listing. */
 export type FirstWaveSeams = { gh: TogetherSeams; openRowsRead: Parameters<typeof readBoardGh>[0]["openRowsRead"] | null; herdr: ReturnType<typeof readAgents> | null; };

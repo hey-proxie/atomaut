@@ -16,7 +16,7 @@ export type StateLabelFinding = { number: number; labels: string[]; kind: "NONE"
 export type BoardTruthTableInput = Parameters<typeof boardTruthTable>[0];
 
 /** The inputs of the board-truth readings: the board audit, the day its table is for, and the pairs offered this tick. */
-export type BoardTruthReadingsInput = { audit: BoardTruthTableInput | null; day?: string; offers?: BoardTruthOffer[] | null; };
+export type BoardTruthReadingsInput = { audit: BoardTruthTableInput | null; day?: string; offers?: BoardTruthOffer[]; };
 
 /** The findings and unread questions of one board audit, as the board-truth reading reads them. */
 export type BoardTruthAuditFacts = { findings: { question: string; number: number; }[]; unread: string[]; };
@@ -67,7 +67,7 @@ export type NotOwnPrInput = { pr: CirclePr; row: number; trackerRepo: string; };
 export type ShelvedCircleReadingInput = { circles: ShelvedCircle[] | null; };
 
 /** One declared copy: where it came from and where it sits (both relative to the checkout), how many lines its own header says it changed (`null` when the header says none), the original's text (`null` when it could not be read) and the copy's text. */
-export type CopyPair = { original: string, copy: string, allowedLines: number | null, originalText: string | null, copyText: string, comparedIn?: string | null };
+export type CopyPair = { original: string, copy: string, allowedLines: number | null, originalText: string | null, copyText: string, comparedIn?: string };
 
 /** The result of the tool-version read: the tool's agreement, from the child that read it. */
 export type ToolAgreementRead = { now: number; result: ToolAgreement; };

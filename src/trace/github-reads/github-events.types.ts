@@ -18,6 +18,7 @@ export type GithubEventsInput = { rows: number[]; prs: number[]; repo: string; g
 export type SubjectRead = { subject: Subject; repo: string; gh: Gh; };
 
 /** The fields a store record is written with: its time, its actor, and any others it carries. */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the store's JSON lines hold actor as null (no login) and as an absent key (a record written with no actor), and both stay in the type
 export type RecordFields = { at: number; actor?: string | null; } & Record<string, any>;
 
 /** The inputs of making one store record from GitHub's view of a row or pull request. */

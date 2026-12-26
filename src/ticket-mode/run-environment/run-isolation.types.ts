@@ -16,4 +16,4 @@ export type RunEndedOptions = { context: PoolContext; base: string; name: string
 export type NoteRemovalFailureOptions = { error: unknown; base: string; name: string; };
 
 /** The options of a test's sweep context: the clock, and the sessions herdr lists (null when it lists none). */
-export type SweepContextOptions = Readonly<{ now: number; listed?: readonly string[] | null }>;
+export type SweepContextOptions = Readonly<{ now: number; listed?: readonly string[]; refused?: boolean }>;

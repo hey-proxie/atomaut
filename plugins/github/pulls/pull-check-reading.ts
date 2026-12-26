@@ -16,7 +16,8 @@ const UNCONCLUDED_STATUSES: ReadonlySet<string> = new Set(["PENDING", "EXPECTED"
 /** The states of a commit status that mean it failed, read as a check run's conclusion so `red-pr.ts` can decide on it. */
 const FAILED_STATUSES: ReadonlySet<string> = new Set(["FAILURE", "ERROR"]);
 
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a null start time must read as the empty text, which a default parameter does not take
+/** A time of GitHub's as epoch milliseconds, or null for one that is not set, not asked for or no time. */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- GitHub gives null for a time that is not set yet, and a node whose query does not ask for it leaves it out
 export const time = (value: string | null | undefined): number | null => {
   const at = Date.parse(value ?? "");
   return Number.isNaN(at) ? null : at;

@@ -109,7 +109,7 @@ export async function loadSeamModules() {
 }
 
 function liveOwns(modules: SeamModules): Seams["owns"] {
-  return (claim, pr) => modules.ownsPr(claim, pr) !== null || modules.closedRefsOf(pr.body).some((ref) => ref.number === claim.row && (ref.repo ?? pr.repo) === claim.trackerRepo);
+  return (claim, pr) => modules.ownsPr(claim, pr) !== null || modules.closedRefsOf(pr.body ?? null).some((ref) => ref.number === claim.row && (ref.repo ?? pr.repo) === claim.trackerRepo);
 }
 
 function liveRegionRepos(modules: SeamModules, gh: Gh, code: ProjectCode): Seams["regionRepos"] {

@@ -107,7 +107,7 @@ export function shippedUnitNames({ shippedDir: shippedDirectory = SHIPPED_DIR, r
  * @param options the units' seams
  * @param options.directory the folder that holds the templates, the shipped one by default
  * @param options.read the directory reader
- * @param options.projectUnitsDir the project's units folder, or null for none
+ * @param options.projectUnitsDir the project's units folder, or an empty string for none
  * @param options.prefix the unit prefix
  * @param options.declaredKeys the keys the project declares
  * @param options.host the host this machine is
@@ -116,7 +116,7 @@ export function shippedUnitNames({ shippedDir: shippedDirectory = SHIPPED_DIR, r
  * @returns the unit names, sorted
  */
 export function shippedUnits({ directory = SHIPPED_DIR, read = readdirSync, projectUnitsDir, prefix, declaredKeys, host, env, exposureProvider }: ShippedUnitsOptions = {}): string[] {
-  const projectDirectory = projectUnitsDir === undefined ? (directory === SHIPPED_DIR ? PROJECT_UNITS_DIR : null) : projectUnitsDir;
+  const projectDirectory = projectUnitsDir === undefined ? (directory === SHIPPED_DIR ? PROJECT_UNITS_DIR : null) : (projectUnitsDir === "" ? null : projectUnitsDir);
   const whyNot = templateRefusals(directory, { declaredKeys, host, env, exposureProvider });
   const own = namesIn(directory, read).filter((name) => whyNot(name) === null).flatMap((name) => {
     if (!name.endsWith(TEMPLATE_SUFFIX)) return isUnit(name) ? [name] : [];
@@ -297,7 +297,7 @@ function installedUnitText({ shipped, rendered, env, context }: InstalledUnitTex
   const tool = runningToolOf(host(), env) ?? declared;
   const { checkout } = values();
   const settings = primarySettingsOf(host()) ?? checkout;
-  const installed = toolForm(shipped, rendered, { tool, checkout, settings, beforeTicks: beforeTicks(), repo: readProjectRepository(settings, read), agentHome: agentOrgHome(env, host().home) });
+  const installed = toolForm(shipped, rendered, { tool, checkout, settings, beforeTicks: beforeTicks(), repo: readProjectRepository(settings, read) ?? undefined, agentHome: agentOrgHome(env, host().home) });
   const runnable = shipped === WORK_TICK_TEMPLATE && isRunningInstalledRelease(host(), env, tool) ? withoutWorkTickUpdate(installed) : installed;
   return namingHostFile(runnable, checkout, hostFileTold(host(), hostFile()));
 }
@@ -356,7 +356,7 @@ export function readProjectRepository(settings: string, read: typeof readFileSyn
 /**
  * @param given the directories, reader, host, units and environment the context is read from
  * @param given.shippedDir the tool's shipped directory
- * @param given.projectUnitsDir the project's own units, or null for none
+ * @param given.projectUnitsDir the project's own units, or an empty string for none
  * @param given.read the file reader
  * @param given.host the host's declaration
  * @param given.units the project's unit declaration
@@ -365,7 +365,7 @@ export function readProjectRepository(settings: string, read: typeof readFileSyn
 export function shippedContext({ shippedDir: toolDirectory = SHIPPED_DIR, projectUnitsDir, read = readFileSync, host, units, env: environment = process.env }: ShippedDependencies = {}): ShippedContext {
   return {
     toolDir: toolDirectory,
-    projectDir: projectUnitsDir === undefined ? (toolDirectory === SHIPPED_DIR ? PROJECT_UNITS_DIR : null) : projectUnitsDir,
+    projectDir: projectUnitsDir === undefined ? (toolDirectory === SHIPPED_DIR ? PROJECT_UNITS_DIR : null) : (projectUnitsDir === "" ? null : projectUnitsDir),
     read,
     host: () => host ?? homeHostConfig(),
     values: memoized(() => withTool(host ?? homeHostConfig(), templateValues(host ?? homeHostConfig(), units ?? readUnitsDeclaration()), environment)),
@@ -470,9 +470,9 @@ export function binDirectory({ host }: ShippedDependencies = {}) {
  * @param options the directory reader and the plugin's host directory
  * @param options.directory the directory the units are in
  * @param options.read the directory reader
- * @param options.pluginDir the GitHub plugin's host directory, or null for none
+ * @param options.pluginDir the GitHub plugin's host directory, or left out for none
  */
-export function shippedHostScripts({ directory = SHIPPED_DIR, read = readdirSync, pluginDir: pluginDirectory = directory === SHIPPED_DIR ? PLUGIN_HOST_DIR : null }: ShippedHostScriptsOptions = {}): string[] {
+export function shippedHostScripts({ directory = SHIPPED_DIR, read = readdirSync, pluginDir: pluginDirectory = directory === SHIPPED_DIR ? PLUGIN_HOST_DIR : undefined }: ShippedHostScriptsOptions = {}): string[] {
   const scriptsIn = (where: string): string[] => {
     try {
       return read(where).map(String).filter((n) => n.endsWith(".sh"));
@@ -480,7 +480,7 @@ export function shippedHostScripts({ directory = SHIPPED_DIR, read = readdirSync
       return [];
     }
   };
-  return [...new Set([...scriptsIn(directory), ...(pluginDirectory === null ? [] : scriptsIn(pluginDirectory))])].toSorted((a, b) => a.localeCompare(b));
+  return [...new Set([...scriptsIn(directory), ...(pluginDirectory === undefined ? [] : scriptsIn(pluginDirectory))])].toSorted((a, b) => a.localeCompare(b));
 }
 
 

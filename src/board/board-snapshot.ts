@@ -61,7 +61,7 @@ export function scopedStatus(issueNumber: number, dependencies: ScopedStatusDepe
  * @param isOnDisk says whether a path is on disk
  */
 function snapshotStillValid(at: Date, isOnDisk: PathCheck): SnapshotValidity {
-  return (snapshot) => snapshot !== null && snapshot !== undefined && isOnDisk(snapshot.path)
+  return (snapshot) => snapshot !== undefined && isOnDisk(snapshot.path)
     && at.getTime() - snapshot.takenAt.getTime() < SNAPSHOT_MAX_AGE_MS;
 }
 
@@ -81,7 +81,7 @@ function snapshotStillValid(at: Date, isOnDisk: PathCheck): SnapshotValidity {
  * @param dependencies.now returns the current time
  * @param dependencies.log writes one log line
  * @param dependencies.exists says whether a path is on disk
- * @param dependencies.excludeIssueNumber the issue whose own Status this call is fixing, or null; set by that caller and not interpreted here
+ * @param dependencies.excludeIssueNumber the issue whose own Status this call is fixing, or left out; set by that caller and not interpreted here
  * @param dependencies.touches the issue number(s) `mutate` changes, or absent for a full sweep; an empty or non-integer value refuses, since a mutation cannot touch nothing
  * @returns whatever `mutate` returns
  */
@@ -128,12 +128,12 @@ function withFullSnapshot<T>(mutate: Mutation<T>, { snapshotDeps, now, at, log }
  * @param dependencies.writeFile writes the snapshot file
  * @param dependencies.mkdir creates the snapshot directory
  * @param dependencies.now returns the time the snapshot is taken
- * @param dependencies.excludeIssueNumber the issue whose own Status this call is fixing, kept out of the floor, or null
+ * @param dependencies.excludeIssueNumber the issue whose own Status this call is fixing, kept out of the floor, or left out
  * @returns the path written
  */
 export function writeBoardSnapshot(dependencies: WriteSnapshotDependencies = {}): string {
   const { run = defaultRun, fetchReady = fetchReadyIssueNumbers, writeFile = (path, data) => writeFileSync(path, data, "utf8"),
-    mkdir = (path) => mkdirSync(path, { recursive: true }), now = () => new Date(), excludeIssueNumber = null } = dependencies;
+    mkdir = (path) => mkdirSync(path, { recursive: true }), now = () => new Date(), excludeIssueNumber } = dependencies;
   const items = fetchBoardItems({ run, fetchReady, excludeIssueNumber });
   const takenAt = now();
   const path = `${SNAPSHOT_DIR}/${snapshotStamp(takenAt)}.json`;
@@ -205,11 +205,11 @@ function issueNumbersOf(parsed: unknown[]): number[] {
  * @param dependencies.run runs a `gh` request and returns its output
  * @param dependencies.fetchReady lists the open ready issue numbers
  * @param dependencies.readTouched the per-issue read, injected so a test never reaches the real `gh`
- * @param dependencies.excludeIssueNumber the issue whose own Status is being set, kept out of the floor, or null
+ * @param dependencies.excludeIssueNumber the issue whose own Status is being set, kept out of the floor, or left out
  * @returns the board's items
  */
 export function fetchBoardItems({ run = defaultRun, fetchReady = fetchReadyIssueNumbers,
-  readTouched = readTouchedItems, excludeIssueNumber = null }: BoardItemsDependencies = {}): BoardItem[] {
+  readTouched = readTouchedItems, excludeIssueNumber }: BoardItemsDependencies = {}): BoardItem[] {
   const pages = readAllBoardPages(run);
   const items = pages.flatMap((page) => page.items);
   const statusOptions = pages.find((page) => page.statusOptions !== null)?.statusOptions ?? null;

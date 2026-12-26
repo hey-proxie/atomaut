@@ -40,9 +40,9 @@ function gitScene(): Scene {
 
 function treeSteps(root: string): Pick<Scene, "addTree" | "write" | "commit" | "intentToAdd" | "stage"> {
   return {
-    addTree: (name, { branch = `agent/${name}`, at = MAIN } = {}) => {
+    addTree: (name, { branch = `agent/${name}`, detached = false, at = MAIN } = {}) => {
       const path = join(root, name);
-      fixtureGit(root, "worktree", "add", "--quiet", ...(branch === null ? ["--detach"] : ["-b", branch]), path, at);
+      fixtureGit(root, "worktree", "add", "--quiet", ...(detached ? ["--detach"] : ["-b", branch]), path, at);
       return path;
     },
     ...fileSteps(),

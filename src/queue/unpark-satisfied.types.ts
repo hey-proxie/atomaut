@@ -82,7 +82,7 @@ export type UnparkInput = { rows: any[]; facts: WaitFacts; now: number; };
 export type OneRowInput = { row: ParkedRowShape; facts: WaitFacts; now: number; io: UnparkIo; defer: Deferral | undefined; };
 
 /** A parked row as the un-park reads it: at least its number, and its body and labels. */
-export type ParkedRowShape = { number: number | string; body?: string | null; labels?: unknown; blockedBy?: unknown; };
+export type ParkedRowShape = { number: number | string; body: string | null; labels?: unknown; blockedBy?: unknown; };
 
 /** The inputs of one row's transition: the row, the conditions that are true, the clock, and the deferrals. */
 export type UnparkRowInput = { row: any; conditions: Condition[]; number: number; io: UnparkIo; now: number; defer: Deferral | undefined; };
@@ -137,7 +137,7 @@ export type OtherTrackerScope = { scope: { tracker: unknown; }; read: { openRows
 export type RoutedInput = LandedInput & { why: string; };
 
 /** The options of a pull request fixture: whether it merged, and when it closed when it did not. */
-export type PullFixtureOptions = { merged: boolean; closedAt?: string | null; };
+export type PullFixtureOptions = { merged: boolean; closedAt?: string; };
 
 /** A deferral kept in memory: the seam the un-park takes, with the times each row is held until. */
 export type MemoryDeferral = Deferral & { held: Map<number, number>; };

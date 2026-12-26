@@ -139,9 +139,9 @@ export function readBoardGh({ openRowsRead, claimedComments, now, repo, run, age
  * claimed rows only. `liveSessions` is read only when every claimed row has its comments: a claimed row without them would read as "no claim record", so a refused or
  * capped page would call a live claim dead.
  * @param openRowsRead the open rows the tick read
- * @param claimedComments the comments of the claimed rows, `null` or omitted when refused or not read
+ * @param claimedComments the comments of the claimed rows, omitted when they were refused or not read
  */
-export function boardRowsOf(openRowsRead: any[], claimedComments: any[] | null | undefined): OpenBoardRows {
+export function boardRowsOf(openRowsRead: any[], claimedComments?: any[]): OpenBoardRows {
   const byNumber = new Map((Array.isArray(claimedComments) ? claimedComments : []).map((r) => [r.number, r.comments]));
   const openRows = openRowsRead.map((row) => ({ ...row, state: "OPEN", comments: byNumber.get(row.number) ?? [] }));
   const claimed = openRows.filter((row) => row.labels.some((label: NamedLabel | string) => (typeof label === "string" ? label : label.name) === CLAIM_LABEL));
@@ -182,7 +182,7 @@ function labelOwedRow({ prose, number, route }: OwedLabel, { repo: repository, r
 /**
  * The times `answer:<session>` was added to the row, from the `labeled` events `readProseFacts` already read for every row holding a handoff.
  * @param prose the prose read, whose label events are kept
- * @param prose.proseEvidence the read's label events, `null` when it was not read
+ * @param prose.proseEvidence the read's label events, absent or null when they were not read
  * @param number the row's number
  * @param session the session the label names
  */

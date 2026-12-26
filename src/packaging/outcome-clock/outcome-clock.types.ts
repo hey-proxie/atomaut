@@ -19,7 +19,7 @@ export type HeldRowOptions = { status?: string; body?: string; moves?: Partial<C
 export type NamedLabel = { name?: string };
 
 /** A pull request an idle holder is waiting on, with the herdr instances that are not the holder. */
-export type PrWait = { pr: Record<string, unknown>; others?: Agent[] };
+export type PrWait = { pr: Record<string, unknown> & { reviewDecision: string | null }; others?: Agent[] };
 
 /** The reads the tick is wired with: the rows, their claimed comments, the claim facts and herdr's listing. */
 export type WiredReads = { rows: Record<string, unknown>[]; comments: Record<string, unknown>[]; claimFacts: unknown; agents: HoldersIn["agents"] };

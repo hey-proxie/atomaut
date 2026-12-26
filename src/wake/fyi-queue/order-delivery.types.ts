@@ -19,7 +19,7 @@ export type DeliverDependencies = {
   /** agent-org#1392: writes the RESET that ends a capped cause's run when its absent seat is started again (see `isAbsentReviewerSeat`). */
   endRun?: (causeKey: string, at: number) => void;
   /** agent-org#1307: the account's pause for this tick; while it holds, no Claude seat is started, claimed for or prompted, and no `claude -p` run is served. */
-  accountPause?: AccountLimit | null;
+  accountPause?: AccountLimit;
   serve?: (order: { causeKey: string }) => ServedRecord | null;
   counts?: Map<string, number>; ineligibleReason?: (label: string) => string | null;
   env?: Record<string, string>; registerSpawn?: (role: string) => void; drained?: readonly string[];

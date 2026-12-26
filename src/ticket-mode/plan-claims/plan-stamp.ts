@@ -66,7 +66,6 @@ function withoutStamp(plan: string): string {
  * @param stamp.files the names of the files attached with the plan
  * @param stamp.description the description as planned
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a stamp with no update time holds null, which a destructuring default would not replace
 export function stampText({ updatedAt, hash, files, description }: PlanStamp): string {
   return `${STAMP_HEADING}
 

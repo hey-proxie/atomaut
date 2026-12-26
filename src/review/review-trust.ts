@@ -142,7 +142,7 @@ function declaredHost(): HostConfig | null {
  * GitHub did not return included. `isCrossRepository` is read, not inferred from the author: a same-repository branch by an undeclared
  * account is a person the org did not name, and is read as a stranger's.
  */
-export function reviewTrustOf(pr: TrustedPullRequest | null | undefined, declared: DeclaredIdentities): ReviewTrust {
+export function reviewTrustOf(pr: TrustedPullRequest | null, declared: DeclaredIdentities): ReviewTrust {
   if (pr?.isCrossRepository !== false) return OUTSIDE;
   return isDeclaredLogin(String(pr.author?.login ?? ""), declared) ? INSIDE : OUTSIDE;
 }

@@ -173,7 +173,7 @@ test("A11-302: ci-history, absent: a failed run after the window began fails the
   assert.deepEqual([clean.state, clean.closedBy], ["passed", "board"]);
 });
 
-const passingLine = (name: string, detail = ""): DoctorLine => ({ name, ok: true, detail });
+const passingLine = (name: string, detail = ""): DoctorLine => ({ name, ok: true, detail, fix: null });
 /** The facts of a doctor read for the host agents-host: `lines`. */
 const doctorWith = (lines: DoctorLine[] | null) => facts({ doctor: (host) => (host === "agents-host" ? lines : null) });
 /** The facts of releases read for the repository a11ign/agent-org, which has `list`. */
@@ -181,7 +181,7 @@ const releasesIn = (list: Release[]) => facts({ releases: (repository) => (repos
 /** The facts of releases read for any repository: `list`. */
 const releasesAlways = (list: Release[]) => facts({ releases: () => list });
 /** `herdr-web-ui`, not ok, with `detail`. */
-const failingLine = (detail = ""): DoctorLine => ({ name: "herdr-web-ui", ok: false, detail });
+const failingLine = (detail = ""): DoctorLine => ({ name: "herdr-web-ui", ok: false, detail, fix: null });
 
 test("A11-302: doctor, present: the named check passing on the named host passes the check; failing, or a doctor that cannot be read, does not", () => {
   const check = watching(spec("doctor agents-host herdr-web-ui", "present", "6h"));

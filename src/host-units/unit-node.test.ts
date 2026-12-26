@@ -37,7 +37,7 @@ function bareHost({ binDir }: BareHostOptions = {}) {
   const declared = JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/host.json"), "utf8")) as Record<string, unknown>;
   const host = parseHostConfig(JSON.stringify({ ...declared, home, binDir: binDir ?? join(home, ".local/bin") }), "unit-node test host.json");
   const said: string[] = [];
-  const dependencies = { shippedDir: shippedDirectory, installedDir: installedDirectory, host, units: UNITS, projectUnitsDir: null, declaredKeys: new Set<string>(), git: () => "", systemctl: () => "", out: (line: string) => { said.push(line); } };
+  const dependencies = { shippedDir: shippedDirectory, installedDir: installedDirectory, host, units: UNITS, projectUnitsDir: "", declaredKeys: new Set<string>(), git: () => "", systemctl: () => "", out: (line: string) => { said.push(line); } };
   return { home, host, deps: dependencies, said, node: join(home, ".local/bin/node") };
 }
 

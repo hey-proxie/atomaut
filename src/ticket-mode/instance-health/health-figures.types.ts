@@ -57,12 +57,15 @@ export type RunFigures = Readonly<{
   /** Why the board starts nothing on purpose (`FillState.holding`), or null. The watchdog does not restart for `no-start` while it is set (A11-472). */
   holding: string | null;
   /** Ms since `holding` was set, whatever reason it has given since, or null when nothing holds (A11-473). Optional: an instance from before A11-473 does not send it. */
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- an instance from before A11-473 does not send it (its doc says so, and it arrives over HTTP), and poolFigures (pool-start/pool-figures.ts) makes null when nothing holds
   holdingForMs?: number | null;
   /** Ms since queued runs last went from none startable to some, or null when none is startable (HEY-49). The watchdog counts a stall in starting from it. Optional: an instance from before HEY-49 does not send it. */
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- an instance from before HEY-49 does not send it (its doc says so, and it arrives over HTTP), and poolFigures (pool-start/pool-figures.ts) makes null when nothing holds
   startableForMs?: number | null;
   /** Ms that queued runs could start since this instance last started one, over every stretch: `needs_attention` lists a stall that comes and goes from it (HEY-271). Optional: an instance from before HEY-271 does not send it. */
   startableInAllMs?: number;
   /** Ms since a slot has been free with runs queued and none startable, on a board that is neither paused nor holding on purpose, or null while that is not so: `needs_attention` lists it (HEY-297). Optional: an instance from before HEY-297 does not send it. */
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- an instance from before HEY-297 does not send it (its doc says so, and it arrives over HTTP), and poolFigures (pool-start/pool-figures.ts) makes null when nothing holds
   idleHeldForMs?: number | null;
   /** Queued entries, startable or not, for the watchdog's note that it does not restart a board whose queued runs all wait (HEY-49). Optional: an instance from before HEY-49 does not send it. */
   queued?: number;

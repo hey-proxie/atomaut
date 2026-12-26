@@ -33,7 +33,6 @@ export function report(results: readonly TicketResult[], fields: ReportFields): 
  */
 function cells(result: TicketResult): string[] {
   const { entry, scores } = result;
-  // eslint-disable-next-line unicorn/prefer-default-parameters -- a verdict is null when unknown, which a destructuring default does not replace
   const { tests, verdict, similarity: close, outside, tokens, wallMs } = scores;
   return [entry.ticket, tests === null ? "?" : (tests ? "pass" : "fail"), verdict ?? "?", close === null ? "?" : close.toFixed(2), String(outside.length), tokens === null ? "?" : String(tokens), `${Math.round(wallMs / 1000)}s`];
 }

@@ -22,7 +22,7 @@ const SONNET = "claude-sonnet-5-5";
  * @param actual the value the page or model gave, or `null` or `undefined` for none
  * @param expected the value the test expects
  */
-const near = (actual: number | null | undefined, expected: number): void => assert.ok(actual !== null && actual !== undefined && Math.abs(actual - expected) < 1e-9, `${actual} is not ${expected}`);
+const near = (actual: number | null, expected: number): void => assert.ok(actual !== null && Math.abs(actual - expected) < 1e-9, `${actual} is not ${expected}`);
 
 const serial = { count: 0 };
 const base = (kind: TraceEvent["kind"], when: string, { source, extra }: EventBase): TraceEvent => ({ id: `${kind}:${(serial.count += 1)}`, kind, source, at: at(when), session: source === "github" ? "github" : "worker", row: null, pr: null, repo: null, cause: null, causeKey: null, wakeId: null, ...extra });
@@ -338,7 +338,7 @@ test("AN EMPTY WINDOW is a page, not a crash: no rows, every figure n/a, and it 
  * The dollars to six places, so that float noise is not a difference; null for none.
  * @param dollars the dollars, or none
  */
-const micro = (dollars: number | null | undefined): number | null => (dollars === null || dollars === undefined ? null : Number(dollars.toFixed(6)));
+const micro = (dollars: number | null): number | null => (dollars === null ? null : Number(dollars.toFixed(6)));
 
 test("THE SAME MODEL PRINTS THE SAME PAGE: no clock is read inside, and a row's dollars here are aggregate's dollars for it", () => {
   assert.equal(renderMap(model(), { generatedAt: NOW }), renderMap(model(), { generatedAt: NOW }));
@@ -346,7 +346,7 @@ test("THE SAME MODEL PRINTS THE SAME PAGE: no clock is read inside, and a row's 
   const theirs = new Map(report.weeks.flatMap((week) => week.rows).map((row) => [row.row, row.dollars] as const));
   const repriced = model({}, repriceEvents(EVENTS)).rows;
   for (const row of repriced) {
-    assert.equal(micro(row.totalDollars), micro(theirs.get(row.row)), `row ${row.row}: the map's placement of turns is aggregate's`);
+    assert.equal(micro(row.totalDollars), micro(theirs.get(row.row) ?? null), `row ${row.row}: the map's placement of turns is aggregate's`);
   }
   assert.equal(theirs.size, 5, "the same five rows");
 });

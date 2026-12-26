@@ -83,7 +83,7 @@ function copyShippedWithoutPair(withoutPair: string): void {
 function assertWorkTickUnchangedBy(withoutPair: string): void {
   assert.equal(readdirSync(withoutPair).length, readdirSync(SHIPPED_DIR).length - 2, "POSITIVE CONTROL: the copy lacks exactly the two shadow templates");
   for (const unit of ["a11ign-work-tick.service", "a11ign-work-tick.timer"]) {
-    assert.equal(shippedUnitText(unit), shippedUnitText(unit, { shippedDir: withoutPair, projectUnitsDir: null }), `${unit}: the same text with and without the pair`);
+    assert.equal(shippedUnitText(unit), shippedUnitText(unit, { shippedDir: withoutPair, projectUnitsDir: "" }), `${unit}: the same text with and without the pair`);
   }
 }
 

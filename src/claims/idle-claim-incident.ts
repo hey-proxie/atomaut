@@ -98,8 +98,8 @@ const FIRST_REFS = 3;
  * What the daily pass prints: the count and the first three refs (`null` is a read nobody could make, which says `unknown` and never 0).
  * @param incidents the reading's incidents, or null for a read nobody could make
  */
-export function incidentSummary(incidents: IdleClaimIncident[] | null | undefined): IncidentSummary | null {
-  if (incidents === null || incidents === undefined) return null;
+export function incidentSummary(incidents: IdleClaimIncident[] | null): IncidentSummary | null {
+  if (!incidents) return null;
   return { count: incidents.length, first: incidents.slice(0, FIRST_REFS).map(({ ref }) => ref) };
 }
 

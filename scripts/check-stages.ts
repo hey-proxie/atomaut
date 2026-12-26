@@ -123,7 +123,6 @@ function settleChild(child: ChildProcess, done: StatusHandler): void {
     isSettled = true;
   };
   child.on("error", () => settle(1));
-  // eslint-disable-next-line unicorn/prefer-default-parameters -- the close event passes null when the child was killed by a signal, and a default parameter would leave that null in place
   child.on("close", (code) => settle(code ?? 1));
 }
 

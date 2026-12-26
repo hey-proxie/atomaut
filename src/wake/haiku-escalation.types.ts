@@ -14,7 +14,7 @@ export type EscalationDependencies = {
 };
 
 /** The options of {@link performEscalations}: the host's seams, the counts of each seat, the Haiku evidence and the account's pause. */
-export type PerformEscalationsDependencies = EscalationDependencies & { counts?: SeatCountsReader; haikuDefault?: HaikuDefaultEvidence; accountPause?: AccountLimit | null; };
+export type PerformEscalationsDependencies = EscalationDependencies & { counts?: SeatCountsReader; haikuDefault?: HaikuDefaultEvidence; accountPause?: AccountLimit; };
 
 /** The lines a restart pass wrote, and the seats it busied. */
 export type EscalationLines = { lines: string[]; busied: string[]; };

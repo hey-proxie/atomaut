@@ -62,7 +62,7 @@ test("A11-213: nothing looser is read: a mention of the chairman, a heading that
 });
 
 test("A11-213: an empty, missing or decision-free description has none", () => {
-  for (const description of [undefined, null, "", "## Problem\n\nA problem.\n\n## Done-when\n\n- a test"]) assert.equal(decisionsOf(description), null);
+  for (const description of [undefined, "", "## Problem\n\nA problem.\n\n## Done-when\n\n- a test"]) assert.equal(decisionsOf(description), null);
 });
 
 const TICKET = "https://linear.app/a11ign/issue/A11-248/round-cap-wording";

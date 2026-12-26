@@ -27,19 +27,19 @@ export function lookupArmedPrStatus(branchName: string,
 
 function armedPrStatusOf(branchName: string, readers: ArmedPrReaders) {
   const prs = reads.openPullsOfBranch({ repo: REPO, branch: branchName, run: readers.run });
-  if (prs.length === 0) return { number: null, armed: false, green: false, behindBy: null };
+  if (prs.length === 0) return { number: null, armed: false, green: false, behindBy: null, reviewDecision: null };
   const pr = prs[0];
-  if (!pr.armed) return { number: pr.number, armed: false, green: false, behindBy: null };
+  if (!pr.armed) return { number: pr.number, armed: false, green: false, behindBy: null, reviewDecision: null };
   return armedPrReading(pr, readers);
 }
 
 function armedPrReading(pr: ReturnType<typeof reads.openPullsOfBranch>[number], { run, requiredContexts, checkRuns }: ArmedPrReaders) {
   const required = requiredContexts();
   const runs = checkRuns(pr.headRefOid);
-  if (required === null || runs === null) return { number: pr.number, armed: true, green: null, behindBy: null };
+  if (required === null || runs === null) return { number: pr.number, armed: true, green: null, behindBy: null, reviewDecision: null };
   const isGreen = checkReasons({ headRefOid: pr.headRefOid }, required, runs).length === 0;
   const behindBy = isGreen ? lookup(() => reads.behindByOf({ repo: REPO, head: pr.headRefOid, run })) : null;
-  return { number: pr.number, armed: true, green: isGreen, behindBy, reviewDecision: pr.reviewDecision };
+  return { number: pr.number, armed: true, green: isGreen, behindBy, reviewDecision: pr.reviewDecision ?? null };
 }
 
 /**

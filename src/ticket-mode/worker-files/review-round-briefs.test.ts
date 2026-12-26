@@ -189,7 +189,7 @@ test("A11-86: every review round runs the skill on the whole diff before its pus
     ["asked", { asked: true }],
   ];
   for (const [name, over] of rounds) {
-    const roundWith = (prReview?: string | null) => reviewBriefText({ ticket, folder: "/work/.tickets/NBF-1270", ticketDir: "/state/tickets/NBF-1270", prs: reviewed,
+    const roundWith = (prReview?: string) => reviewBriefText({ ticket, folder: "/work/.tickets/NBF-1270", ticketDir: "/state/tickets/NBF-1270", prs: reviewed,
       resumed: true, ...over, ...(prReview === undefined ? {} : { prReview }) });
     assertReviewsBeforePush(name, roundWith);
   }
@@ -203,7 +203,7 @@ function assertReviewsBeforePush(name: string, roundWith: PrReviewText): void {
   const absent = roundWith();
   assert.equal(absent.includes("Skill tool"), false, `${name} round: no review when none is named`);
   assert.ok(absent.includes("Commit with a conventional commit message, and push. Never force-push."), `${name} round: today's push step`);
-  assert.equal(roundWith(null), absent, `${name} round: null is absent`);
+  assert.equal(roundWith(), absent, `${name} round: no skill is absent`);
 }
 
 test("a review round whose ticket changed since the last round says what changed: the lines that differ, and the text the last round read", () => {

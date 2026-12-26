@@ -10,7 +10,7 @@ import type { CiRunWait } from "./index.types.ts";
 const WAIT: CiRunWait = { kind: "ciRun", repository: "owner/repo", runId: 9 };
 const NOW = Date.UTC(2026, 11, 22, 14, 0, 0);
 const START = new Date(NOW - STUCK_AFTER_MS * 2).toISOString();
-const job = (name: string, status: CiJob["status"], conclusion: string | null = null): CiJob => ({ name, status, conclusion, queuedAt: START });
+const job = (name: string, status: CiJob["status"], conclusion: string | null = null): CiJob => ({ name, status, conclusion, completedAt: null, queuedAt: START });
 const NOBODY_TOLD = { now: NOW, told: () => false };
 const run = (jobList: readonly CiJob[], over: Partial<CiRun> = {}): CiRun => ({ status: "queued", conclusion: null, url: "u", name: "ci", jobs: null, attempt: 2, startedAt: START, jobList, ...over });
 const statusOf = (jobList: readonly CiJob[], over: Partial<CiRun> = {}) => judgeWholeRun(WAIT, run(jobList, over), NOBODY_TOLD).status;

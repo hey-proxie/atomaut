@@ -3,8 +3,8 @@ export type Order = { session: string, fallback?: string, cause: string, causeKe
 /** A pull request as the shared-file check reads it. */
 export type Pr = { number: number, files: { path: string }[], changedFiles: number, labels: { name: string }[], body: string, comments: unknown[], repoKey?: string, repo?: string,
   headRefName: string };
-/** The fields a test changes on a pull request, with the session its label names (null for none). */
-export type PrOverrides = Partial<Pr> & { session?: string | null };
+/** The fields a test changes on a pull request, with the session its label names (a test with no label passes `labels`). */
+export type PrOverrides = Partial<Pr> & { session?: string };
 /** Where the check writes a line it says about a pull request it left out. */
 export type SayLine = (line: string) => void;
 /** The cause and prompt of an order, which is what an assertion reads. */

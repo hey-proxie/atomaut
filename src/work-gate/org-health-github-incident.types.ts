@@ -26,7 +26,7 @@ export type ComponentStatus = { name: string; status: string };
 export type GithubIncidentPromptInput = { name: string; components: ComponentStatus[]; held: HeldOrder[] };
 
 /** The facts `holdForGithubIncident` is given: the pull requests, the required checks, the `gh` call and the clock. */
-export type HoldFacts = { prs: any[]; required?: string[] | null; run?: GhRun; nowMs?: number; };
+export type HoldFacts = { prs: any[]; required: string[] | null; run?: GhRun; nowMs?: number; };
 
 /** What the incident hold keeps and what it holds. */
 export type HoldResult = { orders: any[]; held: HeldOrder[] };
@@ -77,9 +77,9 @@ export type FileTextReader = (path: string) => string;
 
 /** The inputs of `machineryCanaryNow`, by name: the facts the canary is given, and the clock, directory, `gh` call and I/O. */
 export type CanaryNowInput = {
-  unread: string[] | null; unarmed: number[] | UnarmedFacts | null; releaseRuns: ReleaseRuns | null; suppressions?: Suppression[]; stranded?: number[]; ownerless?: number[] | null; authorFallbacks?: number[] | null; ejectedNetwork?: number[] | null;
-  conflictingIdle?: number[] | null;
-  verdictUndelivered?: number[] | null;
-  sessionPrOutside?: number[] | null;
-  boardTruthOffers?: number | null; now?: number; dir?: string; run?: typeof defaultRun; io?: CanaryIo;
+  unread: string[] | null; unarmed: number[] | UnarmedFacts | null; releaseRuns: ReleaseRuns | null; suppressions?: Suppression[]; stranded?: number[]; ownerless: number[] | null; authorFallbacks: number[] | null; ejectedNetwork: number[] | null;
+  conflictingIdle: number[] | null;
+  verdictUndelivered: number[] | null;
+  sessionPrOutside: number[] | null;
+  boardTruthOffers: number | null; now?: number; dir?: string; run?: typeof defaultRun; io?: CanaryIo;
 };

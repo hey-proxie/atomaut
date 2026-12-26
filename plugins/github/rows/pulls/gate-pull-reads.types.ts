@@ -43,6 +43,7 @@ export type CheckRunSummary = { id: number; name: string; summary: unknown };
 export type MergeGroupRunsRequest = { repo: string; withConclusion: boolean; run: RowsRun };
 
 /** A `merge_group` workflow run, with its conclusion when the read asked for it. */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- GitHub gives null while the run has not ended, and gate-pull-reads.ts leaves the field out of the read when it is not asked for
 export type MergeGroupRun = { id: number; head_branch: string; conclusion?: string | null; created_at: string };
 
 /** The request that lists the jobs of one workflow run. */

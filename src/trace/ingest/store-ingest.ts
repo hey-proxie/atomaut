@@ -164,7 +164,7 @@ function deferralStateAfter({ entry, stat, bytes, start, consumed, now }: Deferr
  * @param run.coldStart why the state was rebuilt, or null
  * @param run.now the time of the run
  */
-export function ingest({ root, codexRoot = null, since, ledger, rowRepo, index, state, coldStart = null, now = Date.now() }: IngestRun): IngestResult {
+export function ingest({ root, codexRoot, since, ledger, rowRepo, index, state, coldStart, now = Date.now() }: IngestRun): IngestResult {
   const meter = new ByteMeter();
   const batch: TraceEvent[] = [];
   const reread: string[] = [];
@@ -280,7 +280,7 @@ function readTranscript({ file, kind, stat, entry, ledger, rowRepo, now }: Trans
   const isHeadMatching = () => !entry || fingerprint(readRange({ file, start: 0, end: entry.headBytes, meter })) === entry.headHash;
   const plan = planRead({ entry, stat, now, headMatches: isHeadMatching });
   if (plan.action === "skip") return null;
-  const readFrom = (start: number, carry: Carry | null) => readTranscriptFrom({ file, kind, size: stat.size, start, carry, ledger, rowRepo, now, meter });
+  const readFrom = (start: number, carry?: Carry) => readTranscriptFrom({ file, kind, size: stat.size, start, carry, ledger, rowRepo, now, meter });
   const { pass, reread } = readPassOf({ plan, entry, readFrom });
   const { bytes, start, result } = pass;
   return { result, reread: reread ? `${file}: ${reread}` : null, next: stateAfterTranscript({ entry, stat, now, result, bytes, start }) };
@@ -294,9 +294,9 @@ function readTranscript({ file, kind, stat, entry, ledger, rowRepo, now }: Trans
  * @param reading.readFrom the reader of a pass from a byte, with its carry
  */
 function readPassOf({ plan, entry, readFrom }: TranscriptPassPlan): TranscriptPassResult {
-  const first = entry && plan.action === "resume" ? readFrom(entry.offset, entry.carry) : readFrom(0, null);
+  const first = entry && plan.action === "resume" ? readFrom(entry.offset, entry.carry) : readFrom(0);
   if (!first.result.namedLate) return { pass: first, reread: plan.reason };
-  return { pass: readFrom(0, null), reread: "its session was named by an order after turns it had already read" };
+  return { pass: readFrom(0), reread: "its session was named by an order after turns it had already read" };
 }
 
 /**
@@ -306,7 +306,7 @@ function readPassOf({ plan, entry, readFrom }: TranscriptPassPlan): TranscriptPa
  * @param reading.kind whether it is a Claude Code or a Codex session
  * @param reading.size its size in bytes
  * @param reading.start the byte to start from
- * @param reading.carry what the state carries into the read, or null
+ * @param reading.carry what the state carries into the read, or left out for a read from byte 0
  * @param reading.ledger the entries of the wake ledger
  * @param reading.rowRepo the repository of the rows, as owner/name
  * @param reading.now the time of the run

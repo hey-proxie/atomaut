@@ -59,7 +59,7 @@ function world() {
   const file = (name: any) => join(root, "-proj", `${name}.jsonl`);
   const write = (name: any, lines: any[]) => writeFileSync(file(name), `${lines.join("\n")}\n`);
   const append = (name: any, lines: any[]) => appendFileSync(file(name), `${lines.join("\n")}\n`);
-  const run = (now = NOW, ledger = LEDGER) => ingestTranscripts({ root, since: 0, ledger, rowRepo: ROW_REPO, storePath, now }).report;
+  const run = (now = NOW, ledger = LEDGER) => ingestTranscripts({ codexRoot: null, root, since: 0, ledger, rowRepo: ROW_REPO, storePath, now }).report;
   return { dir: directory, root, storePath, file, write, append, run, statePath: stateFileFor(storePath), stored: () => readStore(storePath) };
 }
 const byId = (events: TraceEvent[]) => events.toSorted((a, b) => a.id.localeCompare(b.id));
@@ -288,7 +288,7 @@ test("(7) the store is read ONCE per run, not once per file", () => {
   const transcripts = world();
   for (const name of ["a", "b", "c", "d", "e"]) transcripts.write(name, [wake("2026-10-04T10:00:00.000Z", `worker-900${name.codePointAt(0)! - 96}`), block("2026-10-04T10:00:04.000Z", `msg_${name}`)]);
   let reads = 0;
-  const run = ingestTranscripts({ root: transcripts.root, since: 0, ledger: LEDGER, rowRepo: ROW_REPO, storePath: transcripts.storePath, now: NOW }, (path) => {
+  const run = ingestTranscripts({ codexRoot: null, root: transcripts.root, since: 0, ledger: LEDGER, rowRepo: ROW_REPO, storePath: transcripts.storePath, now: NOW }, (path) => {
     reads += 1;
     return readStore(path);
   });

@@ -18,7 +18,7 @@ test("A11-145: doctor checks Codex under the atomic reviewer: on the path, and l
   const atomic = JSON.stringify({ clones: { netbox: "/src/netbox" }, tickets: { providers: { reviewer: { provider: "atomic" } } } });
   const loggedIn = await checksOf({ readFile: () => atomic });
   assert.deepEqual([loggedIn.codex.ok, loggedIn.codex.detail], [true, "/home/me/.local/bin/codex, logged in"]);
-  const missing = await checksOf({ readFile: () => atomic, exec: execOf({ codex: null }) });
+  const missing = await checksOf({ readFile: () => atomic, exec: execOf({ codex: false }) });
   assert.equal(missing.codex.ok, false);
   assert.equal(missing.codex.detail, "`codex` is not on PATH, so the atomic reviewer cannot run");
   assert.equal(missing["reviewer (atomic)"].ok, false);

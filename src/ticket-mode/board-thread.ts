@@ -139,7 +139,7 @@ class BoardThread {
     const at = this.hooks.now();
     const view = this.deps.health();
     if (this.figures === null || at - this.figures.at >= SNAPSHOT_MS) this.figures = { at, value: figuresOf(this.deps.board, view, { at, startedAt: this.startedAt }) };
-    const made = snapshotOf(this.deps.board, this.terminal, { health: view, at, figures: this.figures.value });
+    const made = snapshotOf(this.deps.board, this.terminal, { health: view, at, figures: this.figures.value ?? undefined });
     return { ...made, queue: this.card(made.queue), eventSources: this.deps.eventSources?.() ?? null };
   }
 }
@@ -227,8 +227,8 @@ export function figuresOf(board: Pick<ThreadBoard, "pool">, health: HealthView, 
  * @param options.figures the rolling health figures, or null when there are none
  */
 export function snapshotOf(board: Pick<ThreadBoard, "store" | "pool" | "update">, terminal: string | null, options: SnapshotOptions): BoardSnapshot {
-  const { health, at, figures = null } = options;
+  const { health, at, figures } = options;
   const { pool } = board;
   return { queue: board.store.get(), held: pool.held?.() ?? null, pullReviews: pool.pullReviews?.() ?? {}, claimWarning: pool.claimWarning?.() ?? null, hostAlerts: pool.hostAlerts?.() ?? [], reviewerState: pool.reviewerState?.() ?? null,
-    terminal, update: board.update(), loop: health.loop.board, blocking: health.blocking, githubCalls: health.githubCalls, load: health.load ?? null, figures, at };
+    terminal, update: board.update(), loop: health.loop.board, blocking: health.blocking, githubCalls: health.githubCalls, load: health.load ?? null, figures: figures ?? null, eventSources: null, at };
 }

@@ -29,4 +29,4 @@ export type CorruptDueIndexRead = Extract<DueIndexRead, { status: "corrupt" }>;
 export type WriteDueIndexInput = { path: string, repo: string, entries: DueEntry[] };
 
 /** The inputs of finding the repositories with an instant due. */
-export type DueReposInput = { index: DueIndex, afterMs?: number | null, nowMs: number };
+export type DueReposInput = { index: DueIndex, afterMs: number | null, nowMs: number };

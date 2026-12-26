@@ -64,7 +64,6 @@ export function answerOf(updates: readonly ReportedUpdate[], running: string | n
 
 /** The lines a run reads for `answer`: a line for each page of the last update, or that none reported it, then a line for each other update the file holds, the newest first. PURE. */
 function asText(answer: PageReportsAnswer): string {
-  // eslint-disable-next-line unicorn/prefer-default-parameters -- running is null, not undefined, when the version cannot be read, which a default would not take
   const { running, last, updates } = answer;
   const head = last === null ? [`no page reported the update to ${running ?? "a newer version"}`] : last.pages.map(pageLine);
   const earlier = updates.filter((update) => update !== last).toReversed().map(earlierLine);

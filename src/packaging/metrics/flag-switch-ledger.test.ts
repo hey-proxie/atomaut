@@ -269,7 +269,7 @@ const absent = (options: Parameters<typeof canaryLedger>[0]) => { const answer =
  * @param given.openRows the open rows of the home tracker, or null when they were not read
  * @param given.hours the hours since the flag's merge, or null when git did not say
  */
-function canaryLedger({ state = emptyCanaryState(), openRows = [] as TrackerRow[] | null, hours = 3 }: CanaryLedgerOptions = {}) {
+function canaryLedger({ state = emptyCanaryState(), openRows, hours }: CanaryLedgerOptions) {
   return readFlagLedger({ toolRoot: PACING_TREE, ...project(`canary-${hours}`, { "project.json": "{}", "host.json": "{}" }), canary: () => state, openRows, now: NOW, merge: pacingMergedHoursAgo(hours) });
 }
 
@@ -304,21 +304,21 @@ test("(7) agent-org#1324 POSITIVE CONTROL: a canary-homed flag absent from the c
 });
 
 test("(7) agent-org#1324: an open row in a ready or in-progress state that names the key clears the finding; a row in another state, one naming another key, or none does not", () => {
-  assert.equal(absent({ openRows: [named(["in-progress"], "Pacing switch", "turns gate.graphqlPacing on")] }), 0, "a claimed row whose body names the key");
-  assert.equal(absent({ openRows: [named(["ready"], "gate.graphqlPacing: switch it")] }), 0, "a ready row whose title names the key");
-  assert.equal(absent({ openRows: [named(["done"], "gate.graphqlPacing: switch it")] }), 1, "CONTROL: a row not owed its switch does not name the flag");
-  assert.equal(absent({ openRows: [named(["ready"], "gate.graphqlPacingWindow: switch it")] }), 1, "CONTROL: the key is matched whole, so a longer key is another flag");
-  assert.equal(absent({ openRows: [named(["ready"], "unrelated row")] }), 1, "CONTROL: a row that names nothing");
+  assert.equal(absent({ hours: 3, openRows: [named(["in-progress"], "Pacing switch", "turns gate.graphqlPacing on")] }), 0, "a claimed row whose body names the key");
+  assert.equal(absent({ hours: 3, openRows: [named(["ready"], "gate.graphqlPacing: switch it")] }), 0, "a ready row whose title names the key");
+  assert.equal(absent({ hours: 3, openRows: [named(["done"], "gate.graphqlPacing: switch it")] }), 1, "CONTROL: a row not owed its switch does not name the flag");
+  assert.equal(absent({ hours: 3, openRows: [named(["ready"], "gate.graphqlPacingWindow: switch it")] }), 1, "CONTROL: the key is matched whole, so a longer key is another flag");
+  assert.equal(absent({ hours: 3, openRows: [named(["ready"], "unrelated row")] }), 1, "CONTROL: a row that names nothing");
 });
 
 test("(7) agent-org#1324: a flag merged less than two hours before the read is not yet owed its row; a flag the canary state carries, on or off, is decided", () => {
-  assert.equal(absent({ hours: 1 }), 0, "one hour: inside the window");
-  assert.equal(absent({ hours: 3 }), 1, "CONTROL: the same flag, three hours on, is counted");
+  assert.equal(absent({ hours: 1, openRows: [] }), 0, "one hour: inside the window");
+  assert.equal(absent({ hours: 3, openRows: [] }), 1, "CONTROL: the same flag, three hours on, is counted");
   assert.equal(CANARY_ABSENT_MS, 2 * 60 * 60 * 1000);
   const off = withMachineryFlag(emptyCanaryState(), { name: "gate.graphqlPacing", on: false });
-  assert.equal(absent({ state: off, hours: 3 }), 0, "present as off is a decision");
+  assert.equal(absent({ state: off, hours: 3, openRows: [] }), 0, "present as off is a decision");
   const on = withMachineryFlag(emptyCanaryState(), { name: "gate.graphqlPacing", on: true });
-  assert.equal(absent({ state: on, hours: 3 }), 0, "present as on is a decision");
+  assert.equal(absent({ state: on, hours: 3, openRows: [] }), 0, "present as on is a decision");
 });
 
 const ageMs = (ago: number) => readFlagLedger({ toolRoot: PACING_TREE, ...project("canary-boundary", { "project.json": "{}", "host.json": "{}" }), canary: () => emptyCanaryState(), openRows: [], now: NOW, merge: () => ({ mergedAt: new Date(NOW - ago).toISOString(), pr: 1240 }) });
@@ -346,7 +346,7 @@ test("(7) agent-org#1324: an unreadable canary state is UNKNOWN, a missing one i
   writeFileSync(bad, "{ not json");
   const unreadable = readCanaryState(bad);
   assert.ok("unknown" in unreadable && unreadable.unknown.startsWith(bad), `the reader names the file: ${JSON.stringify(unreadable)}`);
-  assert.ok("unknown" in canaryLedger({ state: unreadable, hours: 3 }), "an unreadable state makes the answer unknown");
+  assert.ok("unknown" in canaryLedger({ state: unreadable, hours: 3, openRows: [] }), "an unreadable state makes the answer unknown");
   const missing = readCanaryState(join(SCRATCH, "no-such-canary.json"));
   assert.deepEqual(missing, emptyCanaryState(), "CONTROL: an absent file is empty, as `machinery-flag.ts` reads it");
   assert.ok(!("unknown" in canaryLedger({ state: missing, hours: 3, openRows: [] })), "CONTROL: and the same tree with an empty state is a read");

@@ -132,7 +132,7 @@ type PartitionFacts = {
   nowMs: number;
   onOrigin: ReturnType<typeof branchIndex>;
   replaceable: ReturnType<typeof branchesToReplace>;
-  waitFacts: WaitFacts | null | undefined;
+  waitFacts: WaitFacts | null;
   overlap: Parameters<typeof overlapVerdict>[1];
 };
 
@@ -202,15 +202,19 @@ export function partitionUnclaimed(readyRows: any[], prFiles: OpenPullRequest[],
 
 function partitionFactsOf(prFiles: OpenPullRequest[], options: PartitionOptions | undefined): PartitionFacts {
   const { today = todayIso(), nowMs = Date.now() } = options?.clock ?? {};
-  const onOrigin = branchIndex(options?.rowBranches);
-  const replaceable = branchesToReplace(options?.rowBranches, options?.branchPrs);
-  const blockersOf = blockersFromRows(options?.openRows);
-  const claimed = claimedRegionsOf(options?.openRows, options) ?? [];
+  const { onOrigin, replaceable } = branchFactsOf(options);
+  const openRows = options?.openRows ?? null;
+  const blockersOf = blockersFromRows(openRows);
+  const claimed = claimedRegionsOf(openRows, options) ?? [];
   return {
     today, nowMs, onOrigin, replaceable,
-    waitFacts: options?.waitFacts,
+    waitFacts: options?.waitFacts ?? null,
     overlap: { prFiles, claimed, options: { ...options, blockersOf } },
   };
+}
+
+function branchFactsOf(options: PartitionOptions | undefined) {
+  return { onOrigin: branchIndex(options?.rowBranches), replaceable: branchesToReplace(options?.rowBranches, options?.branchPrs) };
 }
 
 function verdictOf(row: ReadyRow, facts: PartitionFacts): OverlapVerdict {
@@ -339,8 +343,7 @@ function shelveOrOffer(row: ReadyRow, { reason, yielded }: OverlapVerdict, ledge
  * beyond the read's limit), which the rule reads as "not excluded".
  * @param openRows the open rows the gate read, or null when none were
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- openRows can be null (no rows read), and a default covers only undefined
-export function blockersFromRows(openRows: any[] | null | undefined): BlockersOf {
+export function blockersFromRows(openRows: any[] | null): BlockersOf {
   const byNumber = new Map((openRows ?? []).map((r) => [Number(r?.number), r]));
   return (number) => {
     const found = byNumber.get(number);

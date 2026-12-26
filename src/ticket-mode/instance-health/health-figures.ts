@@ -32,7 +32,7 @@ export function healthFigures(measured: MeasuredFigures, pool: PoolFigures, opti
     ...(pool.reviewers === undefined ? {} : { reviewers: pool.reviewers }) };
 }
 
-export const sinceOrNull = (at: number | undefined | null, now: number): number | null => (at === undefined || at === null ? null : Math.max(0, now - at));
+export const sinceOrNull = (at: number | null, now: number): number | null => (at === null ? null : Math.max(0, now - at));
 
 /**
  * The run figures of a queue at `now`: the latest start any entry records (or `lastStartAt`, a start this instance made that the queue has since dropped, such as a run queued again), `startable` entries as many as the
@@ -45,7 +45,6 @@ export const sinceOrNull = (at: number | undefined | null, now: number): number 
  * @param options.now the time the figures are worked out at, in ms since the epoch
  */
 export function runFiguresOf(queue: Queue, startable: number, options: RunTiming): RunFigures {
-  // eslint-disable-next-line unicorn/prefer-default-parameters -- lastStartAt is null, not undefined, when no run has started, so a destructuring default would not apply
   const { holding, lastStartAt, now } = options;
   const started = queue.entries.map((entry) => entry.startedAt).filter((at): at is number => at !== undefined);
   const latest = Math.max(lastStartAt ?? -Infinity, ...started);
