@@ -152,7 +152,7 @@ export function timingOf(entry: Pick<RunEntry, "phase" | "startedAt" | "finished
     const took = length((entry.finishedAt ?? now) - entry.startedAt);
     return { timing: `${entry.phase === "finished" ? "Ran" : "Running"} ${took}`, started: `Started ${since(entry.startedAt, now)} ago` };
   }
-  return { timing: `Queued ${since(entry.queuedAt, now)} ago`, started: null };
+  return { timing: `Queued ${since(entry.queuedAt, now)} ago` };
 }
 
 /**
