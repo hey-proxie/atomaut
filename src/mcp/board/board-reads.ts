@@ -1,0 +1,92 @@
+// @ts-check
+import { BoardRefusal } from "./board-client.ts";
+import type { ViewEntry } from "../../ticket-mode/board-view/view-types-and-filters.ts";
+import type { LogKind } from "../../ticket-mode/board-log/board-log-kinds.ts";
+import { eventSourcesLine } from "../../ticket-mode/change-hints/event-source.ts";
+import type { FilingsView } from "../../ticket-mode/board-filing/route.types.ts";
+import type { FilingState } from "../../ticket-mode/board-filing/route.ts";
+import type { BoardClient } from "./board-client.types.ts";
+import type { AsksRead, ConfigRead, EntryRead, FoundTicket, HealthRead, QueueRead, SearchOptions } from "./board-reads.types.ts";
+import type { BoardLogRead } from "../../ticket-mode/board-log/board-log.types.ts";
+import type { HostRead } from "../../ticket-mode/board-routes/host-route.types.ts";
+import type { BoardSignalsView } from "../../ticket-mode/board-signals/route.types.ts";
+import type { PaneRead } from "../../ticket-mode/pane-screen/pane-route.types.ts";
+/** How many repositories have each source of GitHub changes (HEY-287); no line when `health` does not say. PURE. */
+export const eventSourceLines = (health: HealthRead | null): string[] => (health?.eventSources?.length ? [eventSourcesLine(health.eventSources)] : []);
+
+export const readQueue = async (board: BoardClient): Promise<QueueRead> => (await board.read("/api/queue")) as QueueRead;
+export const readEntry = async (board: BoardClient, key: string): Promise<EntryRead> => (await board.read(`/api/queue/${encodeURIComponent(key)}`)) as EntryRead;
+/** `key`'s run as `board` holds it, or null when it has none (its 404). THROWS every other refusal, and a board that does not answer. */
+export async function runOrNone(board: BoardClient, key: string): Promise<EntryRead | null> {
+  try {
+    return await readEntry(board, key);
+  } catch (error) {
+    if (error instanceof BoardRefusal && error.status === 404) return null;
+    throw error;
+  }
+}
+export const readHealth = async (board: BoardClient): Promise<HealthRead> => (await board.read("/api/health")) as HealthRead;
+export const readConfig = async (board: BoardClient): Promise<ConfigRead> => (await board.read("/api/config")) as ConfigRead;
+export const readAsks = async (board: BoardClient): Promise<AsksRead> => (await board.read("/api/session-asks")) as AsksRead;
+/** The signals the reads of `board`'s own found (A11-533): a tracker near its issue limit, a workflow whose runs never start. */
+export const readBoardSignals = async (board: BoardClient): Promise<BoardSignalsView> => (await board.read("/api/board-signals")) as BoardSignalsView;
+/**
+ * The filings the board holds (HEY-160), in the groups of one defect, of `state`: held when none is named.
+ * @param board where the filings are read
+ * @param state which filings: held, released, dismissed or all
+ */
+export const readFilings = async (board: BoardClient, state: FilingState = "held"): Promise<FilingsView> => (await board.read(`/api/filings?state=${state}`)) as FilingsView;
+/**
+ * The board's search of `query`: open tickets only, or with `closed` completed, canceled and duplicate ones too.
+ * @param board where the search is made
+ * @param query the text to search for
+ * @param options `closed: true` to search completed, canceled and duplicate tickets too
+ */
+export const readSearch = async (board: BoardClient, query: string, options: SearchOptions = {}): Promise<readonly FoundTicket[]> =>
+  (await board.read(`/api/search?q=${encodeURIComponent(query)}${options.closed === true ? "&closed=1" : ""}`)) as readonly FoundTicket[];
+
+/**
+ * The board's own log lines after `sinceMs`, of `kind` when one is named.
+ * @param board where the log lines are read
+ * @param sinceMs the time in milliseconds after which lines are read
+ * @param kind the log kind to keep, or undefined for every kind
+ */
+export const readBoardLog = async (board: BoardClient, sinceMs: number, kind: LogKind | undefined): Promise<BoardLogRead> =>
+  (await board.read(`/api/board-log?since=${sinceMs}${kind === undefined ? "" : `&kind=${kind}`}`)) as BoardLogRead;
+/**
+ * The host's load, cores, services and last update.
+ * @param board where the host is read
+ */
+export const readHost = async (board: BoardClient): Promise<HostRead> => (await board.read("/api/host")) as HostRead;
+/**
+ * The last `lines` lines of the terminal of `key`'s run, redacted, with the prompt it shows.
+ * @param board where the terminal is read
+ * @param key the key of the run
+ * @param lines how many terminal lines to read
+ */
+export const readPane = async (board: BoardClient, key: string, lines: number): Promise<PaneRead> =>
+  (await board.read(`/api/pane?key=${encodeURIComponent(key)}&lines=${lines}`)) as PaneRead;
+
+/**
+ * The run of `key` in a queue read, or undefined. PURE.
+ * @param queue the queue read to search
+ * @param key the ticket key of the run
+ */
+export const entryOf = (queue: QueueRead, key: string): ViewEntry | undefined => queue.entries.find((entry) => entry.ticket.key === key);
+
+/**
+ * The runs that hold a slot or are taking one: starting or running. PURE.
+ * @param queue the queue read to filter
+ */
+export const liveRuns = (queue: QueueRead): readonly ViewEntry[] => queue.entries.filter(({ phase }) => phase === "starting" || phase === "running");
+
+/**
+ * The new-ticket request `id` of the queue as JSON, its text whole (HEY-285): the board's detail is cut at 200 KB and drops requests to fit. THROWS when the board holds none by that id. PURE.
+ * @param queue the queue read
+ * @param id the request's id
+ */
+export function requestText(queue: Pick<QueueRead, "writers">, id: string): string {
+  const run = queue.writers?.find((each) => each.id === id);
+  if (run === undefined) throw new Error(`no new-ticket request ${id} on the board`);
+  return JSON.stringify(run, null, 1);
+}

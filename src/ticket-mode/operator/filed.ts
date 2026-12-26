@@ -12,8 +12,8 @@
  */
 import { loadLedger, WINDOW_MS, WRITER_REQUEST_PREFIX } from "../board-filing/ledger.ts";
 import type { FilingLedger } from "../board-filing/ledger.types.ts";
-import { readSearch } from "../../mcp/board-reads.ts";
-import type { BoardClient } from "../../mcp/board-client.types.ts";
+import { readSearch } from "../../mcp/board/board-reads.ts";
+import type { BoardClient } from "../../mcp/board/board-client.types.ts";
 import { firstLine } from "../decisions/decision-route.ts";
 import type { Checked, Filed, FiledReads, Filing, FilingWindow, OpenTicketRead, OpenTitle, RecentFilings } from "./filed.types.ts";
 

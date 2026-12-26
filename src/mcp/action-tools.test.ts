@@ -5,9 +5,9 @@ import assert from "node:assert/strict";
 import { testEach } from "../lib/test-each.ts";
 import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import { actionTools } from "./action-tools.ts";
-import { A11_231, A11_232, A11_256, A11_256_ASK, NOW, PR_2017_RUN, queueOf } from "./board-cases.test.support.ts";
-import { fakeBoard } from "./fake-board.test.support.ts";
-import type { Call, Routes } from "./fake-board.test.support.types.ts";
+import { A11_231, A11_232, A11_256, A11_256_ASK, NOW, PR_2017_RUN, queueOf } from "./board/board-cases.test.support.ts";
+import { fakeBoard } from "./board/fake-board.test.support.ts";
+import type { Call, Routes } from "./board/fake-board.test.support.types.ts";
 import { fieldOf } from "./field-of.test.support.ts";
 import type { ActRun } from "./action-tools.test.types.ts";
 

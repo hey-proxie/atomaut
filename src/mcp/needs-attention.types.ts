@@ -2,7 +2,7 @@ import type { BoardSignal } from "../ticket-mode/board-signals/store.ts";
 import type { FilingsView } from "../ticket-mode/board-filing/route.types.ts";
 import type { SessionAsk } from "../ticket-mode/session-asks/session-asks.types.ts";
 import type { AttentionLane } from "./attention/lanes.types.ts";
-import type { HealthRead, QueueRead } from "./board-reads.types.ts";
+import type { HealthRead, QueueRead } from "./board/board-reads.types.ts";
 import type { AttentionKind } from "./needs-attention.ts";
 
 /**

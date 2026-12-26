@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ShortRunTurn } from "../../ticket-mode/short-run-turn/turn.types.ts";
-import { healthOf, MINUTE, NOW, queueOf } from "../board-cases.test.support.ts";
+import { healthOf, MINUTE, NOW, queueOf } from "../board/board-cases.test.support.ts";
 import { attentionItems } from "../needs-attention.ts";
 
 const run = (id: string, ago: number, over: Partial<ShortRunTurn> = {}): ShortRunTurn =>
