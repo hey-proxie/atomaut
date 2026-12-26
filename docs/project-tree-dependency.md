@@ -75,7 +75,7 @@ Per-file table for configuration 3 (76 files, 378 failing tests). "What it reads
 | `src/work-gate-runner-start-red.test.ts` | 5 / 6 | not identified | unresolved (read the test body) |
 | `src/decision-run/classes/answer-owed.test.ts` | 4 / 8 | not identified | unresolved (read the test body) |
 | `src/host-kernel.test.ts` | 4 / 39 | `.agent-org/project.json` | declaration |
-| `src/packaging/org-health.test.ts` | 4 / 34 | `<roster/order fields>` | declaration |
+| `src/packaging/org-health/org-health.test.ts` | 4 / 34 | `<roster/order fields>` | declaration |
 | `src/packaging/pr-owner-gone.test.ts` | 4 / 21 | `<roster/order fields>` | declaration |
 | `src/packaging/pr-stall-reason.test.ts` | 4 / 19 | not identified | unresolved (read the test body) |
 | `src/packaging/pr-template-acceptance.test.ts` | 4 / 4 | `.github/PULL_REQUEST_TEMPLATE.md` | project content |
@@ -112,7 +112,7 @@ Per-file table for configuration 3 (76 files, 378 failing tests). "What it reads
 | `src/packaging/multi-board-gate.test.ts` | 1 / 15 | not identified | unresolved (read the test body) |
 | `src/packaging/persistent-seat-running.test.ts` | 1 / 15 | not identified | unresolved (read the test body) |
 | `src/packaging/reconstitution-drill.test.ts` | 1 / 5 | not identified | unresolved (read the test body) |
-| `src/packaging/release-tag-on-merge.test.ts` | 1 / 5 | not identified | unresolved (read the test body) |
+| `src/packaging/release/release-tag-on-merge.test.ts` | 1 / 5 | not identified | unresolved (read the test body) |
 | `src/packaging/wake-order-shape.test.ts` | 1 / 11 | not identified | unresolved (read the test body) |
 | `src/packaging/wake.test.ts` | 1 / 151 | `<runtime>` | needs the real project/runtime |
 | `src/packaging/worktree-owner.test.ts` | 1 / 7 | not identified | unresolved (read the test body) |
@@ -402,7 +402,7 @@ The 43 files still unresolved (the Open section's "188 unresolved subtests (43 f
 | `src/packaging/host-install-atomaut-launcher.test.ts` | its own `host-units` fixture | pure | None needed |
 | `src/packaging/acceptance-exit-code.test.ts` | tmp dirs; inert path strings | pure | None needed |
 | `src/packaging/acceptance-prose.test.ts` | literals, injected `commandExists` | pure | None needed |
-| `src/packaging/release-tag-on-merge.test.ts` | the tool's own checkout | pure | None needed |
+| `src/packaging/release/release-tag-on-merge.test.ts` | the tool's own checkout | pure | None needed |
 | `src/packaging/wake-order-shape.test.ts` | tool source | pure | None needed |
 | `src/temporary-fixtures-are-removed.test.ts` | the tool's own tests | pure | None needed |
 | `src/packaging/queue-stalled.test.ts` | the tool's own script; git in the tool repo | pure | None needed |
@@ -446,7 +446,7 @@ Every skip is a subtest, guarded `{ skip: SKIP_FIXTURE }` where `SKIP_FIXTURE = 
 | `src/readings/dora-direct-to-latest-has-no-channels.test.ts` | 2 | The same `dora: []`. |
 | `src/host-kernel.test.ts` | 4 | The fixture ships `fixture-kernel-reboot.*` units (`units.prefix` is `fixture-`); these assert `a11ign-kernel-reboot.*`. |
 | `src/packaging/host-tool-install.test.ts` | 3 | The same `units.prefix`: no `a11ign-*` unit is shipped, so the render is empty. |
-| `src/packaging/org-retro.test.ts` | 3 | The fixture's `ci.yml` has no `deliberateRefusals` job, and its `ceo.md` has no "The daily retrospective" section. |
+| `src/packaging/org-retro/org-retro.test.ts` | 3 | The fixture's `ci.yml` has no `deliberateRefusals` job, and its `ceo.md` has no "The daily retrospective" section. |
 | `src/packaging/persistent-seat-running.test.ts` | 1 | The fixture's `sessions.json` does not mark the liaison `persistent`, so the messaging recipient is not a checked seat there. |
 | `src/packaging/project-roles.test.ts` | 5 | The fixture declares no cause module, so a11ign's project causes (`fleet-batch-due` among them) are absent. The test that the tool's 30 causes stand alone with no project cause is not skipped, and passes. |
 | `src/packaging/project-vocabulary.test.ts` | 2 | The fixture's `vocabulary.resources` is `[]`: the 15 a11ign patterns are absent, and `home` refuses no `fleet:` command. |

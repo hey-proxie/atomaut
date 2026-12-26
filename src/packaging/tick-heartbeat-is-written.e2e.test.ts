@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { EXIT, HEARTBEAT_COMMENT_ID, HEARTBEAT_ACTIONS_NAME, heartbeatCommentBody, writeHeartbeat } from "../work-tick.ts";
 import type { TestBody } from "../lib/environment-fixture.types.ts";
-import type { Restore } from "./suite-slot-hold.types.ts";
+import type { Restore } from "./suite-slots/suite-slot-hold.types.ts";
 import type { Call, Tick, TickPaths } from "./tick-heartbeat-is-written.e2e.types.ts";
 import { withEnvironment } from "../lib/environment-fixture.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
