@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { TOOL_ROOT } from "../packaging/copied-tool-fixture.ts";
+import { TOOL_ROOT } from "../packaging/tool-copy/copied-tool-fixture.ts";
 import { copiedRepository } from "./copied-repository-fixture.ts";
 import { fixtureGit } from "./git-fixture.ts";
 import { MemoryRepository } from "./memory-repository.test.support.ts";

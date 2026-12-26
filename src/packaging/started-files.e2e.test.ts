@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { COMMANDS } from "../commands.ts";
-import { startEach } from "./programs-start.test.support.ts";
+import { startEach } from "./programs-start/programs-start.test.support.ts";
 import { ROOT, shippedStarts } from "./started-files.test.support.ts";
 
 test("every file a shipped unit, workflow, launcher or package script starts does something when it is started", () => {

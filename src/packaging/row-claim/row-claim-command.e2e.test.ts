@@ -15,7 +15,7 @@ import { join, dirname } from "node:path";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { sparePathsFrom } from "../../wake/session-endings.ts";
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
-import { copyToolAndProject, importClosure, toolFile } from "../copied-tool-fixture.ts";
+import { copyToolAndProject, importClosure, toolFile } from "../tool-copy/copied-tool-fixture.ts";
 import type { CopiedRepository } from "./row-claim-command.e2e.types.ts";
 
 const ENTRY = fileURLToPath(new URL("../../row-claim.ts", import.meta.url));

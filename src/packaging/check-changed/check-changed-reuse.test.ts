@@ -18,7 +18,7 @@ import { dirname, join } from "node:path";
 import { testEach } from "../../lib/test-each.ts";
 import { MemoryRepository } from "../../lib/memory-repository.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { memoryPlanGit } from "../plan-git-memory.test.support.ts";
+import { memoryPlanGit } from "../plan-git/plan-git-memory.test.support.ts";
 import { fallbackReasonFor } from "../../../scripts/rstest/select-tests.ts";
 import { describePlan, parseArguments, readPlan, suiteEnvironment } from "../../../scripts/check-changed.ts";
 import type { ExecuteResult, Outcome, OtherRecord, PlanSwitches, Repository, Tree } from "./check-changed-reuse.types.ts";

@@ -7,7 +7,7 @@ import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
-import { copyToolAndProject, importClosure } from "../copied-tool-fixture.ts";
+import { copyToolAndProject, importClosure } from "../tool-copy/copied-tool-fixture.ts";
 import { SETTLE_TEST_CLOCK_ENV } from "../../wake/fyi-delivery-and-limits.ts";
 import { sparePathsFrom } from "../../wake/session-endings.ts";
 import { hostFileWithoutStateDirectory } from "../../lib/undeclared-host-fixture.ts";

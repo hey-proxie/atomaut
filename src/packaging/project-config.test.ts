@@ -31,7 +31,7 @@ import {
   readProjectDeclaration,
 } from "../project/project-config.ts";
 import { judgePin, type Declaration } from "../lib/pin-ratchet.ts";
-import { TOOL_ROOT } from "./copied-tool-fixture.ts";
+import { TOOL_ROOT } from "./tool-copy/copied-tool-fixture.ts";
 import { testEach } from "../lib/test-each.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import type { CarrierCandidate, FixtureRun, ThrownByReader } from "./project-config.types.ts";

@@ -34,7 +34,7 @@ import { join, relative } from "node:path";
 import { blankComments } from "../lib/blank-comments.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { judgePin, type Declaration } from "../lib/pin-ratchet.ts";
-import { TOOL_ROOT } from "./copied-tool-fixture.ts";
+import { TOOL_ROOT } from "./tool-copy/copied-tool-fixture.ts";
 import type { ParseOutcome } from "./project-vocabulary.types.ts";
 import {
   ACCEPTANCE_FIELD, ANSWER_PREFIX, BACKLOG_LABEL, BLOCKED_LABEL, CLAIM_LABEL, CLOSES_FIELD, FLEET_FIELD,

@@ -1,7 +1,7 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
 /**
- * A11-160 (step 5): THE TWO OUTSIDE-PASS REFUSALS THAT READ GITHUB THROUGH A VERDICT THAT HAS NOT MOVED, moved from `src/packaging/outside-arm-refusals.test.ts` (agent-org#1622 (6) and (7)).
+ * A11-160 (step 5): THE TWO OUTSIDE-PASS REFUSALS THAT READ GITHUB THROUGH A VERDICT THAT HAS NOT MOVED, moved from `src/packaging/outside-arm/outside-arm-refusals.test.ts` (agent-org#1622 (6) and (7)).
  *
  * The pass, `arm-pr`'s own reads and its refusals are core's, and the rest of #1622's refusals run in core over the fake code host. These two are refused by `crossRepositoryRedVerdict` (a check run, a failed log, a
  * trunk run's jobs) and `deliberateRefusalVerdict` (a pull request's text, a branch ref): their reads are GitHub's own shape, which the fake does not model and which move into the code host's operations with

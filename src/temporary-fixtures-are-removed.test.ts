@@ -266,11 +266,11 @@ function environmentWithHost(scratch: string, own: string): NodeJS.ProcessEnv {
 /** The files this row fixed. Each is run for real, so a regression to a bare `mkdtempSync` shows as a name. */
 const FIXED_FILES = [
   "src/packaging/pr-open/pr-open-requires-verify-stamp.test.ts",
-  "src/packaging/closes-mismatch-check.test.ts",
+  "src/packaging/closes-declaration/closes-mismatch-check.test.ts",
   "src/packaging/review-attribution.e2e.test.ts",
   "src/packaging/trace/trace-weekly-post.e2e.test.ts",
   "src/trace/ingest-state.test.ts",
-  "src/packaging/prune-temporary.test.ts",
+  "src/packaging/prune-temporary/prune-temporary.test.ts",
   "src/packaging/host-units.test.ts",
 ];
 

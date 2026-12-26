@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { HOME_CHECKOUT, HOST_ENV } from "../project/project-config.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
-import { linkToolchain } from "./copied-tool-fixture.ts";
+import { linkToolchain } from "./tool-copy/copied-tool-fixture.ts";
 import { snapshotDirectoryFor } from "../board/board-snapshot-scope.ts";
 import type { LaneRow, Module, StandaloneTree } from "./standalone-roots.types.ts";
 

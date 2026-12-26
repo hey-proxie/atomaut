@@ -1,7 +1,7 @@
 /** Test support: the blocking-calls baseline, and what a change added to it, as the unit and end-to-end tests both judge it. */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { entriesOf, grownEntries, renamedSince } from "../moved-entries-fixture.ts";
+import { entriesOf, grownEntries, renamedSince } from "../moved-entries/moved-entries-fixture.ts";
 import { gitBaseReads, textAtBaseFrom } from "../shrinking-list-fixture.ts";
 import type { BlockingBaseline, GrowthJudgement, GrowthMoves, GrowthOptions, GrowthReads } from "./blocking-calls-growth-fixture.types.ts";
 

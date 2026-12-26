@@ -9,7 +9,7 @@ import { spawnSync } from "node:child_process";
 import { join, dirname, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
-import { TOOL_ROOT, copyToolAndProject, importClosure, toolFile } from "../copied-tool-fixture.ts";
+import { TOOL_ROOT, copyToolAndProject, importClosure, toolFile } from "../tool-copy/copied-tool-fixture.ts";
 import { judgePin, type Declaration } from "../../lib/pin-ratchet.ts";
 import { deriveClosureRequirements, createClosureMemo } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { forgetActivation } from "../../plugins/active.ts";
@@ -122,6 +122,7 @@ test("#2174: the gate does NOT import host-units.ts -- the spawn is the fence, n
 const DECLARED_HISTORY_POPULATION: Declaration[] = [
   { name: "home-checkout-refusal.test.ts", reason: "#3039: imports `host-units.ts` for `hostUnitDrift` and `hostUnitsInstall`, the same edge `host-units.test.ts` has" },
   { name: "host-install-atomaut-launcher.test.ts", reason: "#3532: imports `host-units.ts` for the owned list, the installer and `hostUnitDrift`, the same edge `host-units.test.ts` has; its pull request declares `History: full`" },
+  { name: "host-install.test.ts", reason: "its folder holds `host-tool-install.test.ts`, which was declared under its own name (below) while it was in `src/packaging`" },
   { name: "host-project-paths.test.ts", reason: "#2620: imports `host-units.ts` for the rendered unit texts, the same edge `host-units.test.ts` has; its pull request declares `History: full` (#497)" },
   { name: "gh-wrapper-guard.test.ts", reason: "A11-84: imports `host-units.ts` for the one writer of the routing wrapper, the detector and the start-up check, the same edge `host-units.test.ts` has" },
   { name: "host-tool-install.test.ts", reason: "#2793: imports `host-units.ts` for the rendered `work-tick` unit, the same edge; its pull request declares `History: full`" },

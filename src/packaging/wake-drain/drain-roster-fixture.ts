@@ -40,7 +40,7 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: FIXTURE_DIR, binDir: 
 process.env.ATOMAUT_HOST = HOST_FILE;
 
 export const { homeProjectDeclaration } = await import("../../project/project-config.ts");
-export const { copyToolAndProject, importClosure, toolFile } = await import("../copied-tool-fixture.ts");
+export const { copyToolAndProject, importClosure, toolFile } = await import("../tool-copy/copied-tool-fixture.ts");
 const { deliver: settlingDeliver } = await import("../../wake/fyi-queue.ts");
 export const { route, withSpareInstances, engineerEligibility, EXIT, DRAINED_SEEN } = await import("../../wake/exit-and-limits.ts");
 export const { engineerRoles, spawnableRole } = await import("../../wake/pull-request-spawn-orders.ts");
