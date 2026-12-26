@@ -38,7 +38,7 @@ function measured(kept: Peak[]) {
   return made;
 }
 
-const allowed = ({ memoryBytes, allowedBytes }: Lease): number => allowedBytes ?? memoryBytes;
+const allowed = ({ memoryBytes, allowedBytes = memoryBytes }: Lease): number => allowedBytes;
 const figures = (lease: Lease) => [lease.jobs, lease.memoryBytes, lease.allowedBytes];
 const gb = (bytes: number): number => Math.round((bytes / GB) * 10) / 10;
 
