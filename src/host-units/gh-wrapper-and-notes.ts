@@ -11,20 +11,22 @@ import { agreementReport } from "../lib/tool-version-agreement.ts";
 import { appRoleSilent, appRoleSilentEvents } from "../gh/app-role-silent.ts";
 import type { LedgerSource, MintFailure, SilentRole } from "../gh/app-role-silent.types.ts";
 import { FAILURE_LEDGER_FILE, recordFailures } from "../failures/failure-ledger.ts";
-import { readAgents } from "../agents/herdr-agents.ts";
-import { persistentRoles } from "../project/project-roles.ts";
 import { kernelNotes } from "../host-kernel.ts";
-import { GITHUB_ROLES, type GithubRole, HostConfigRefusal, homeHostConfig, roleIdentity, stateEntryPath } from "../host/host-config.ts";
+import { GITHUB_ROLES, type GithubRole, HostConfigRefusal, homeHostConfig, hostConfigPath, roleIdentity, stateEntryPath } from "../host/host-config.ts";
+import { TOOL_ROOT } from "../install/paths.ts";
+import { wrapperToolRefusal } from "./wrapper-tool-rule.ts";
 import { compileCacheNotes, isEndedOnPurpose, hostIdentityNotes, ownedIdentityFiles, readToolVersionAgreement, requiredWrapper, seatWrapperNotes, type Finding, unitState, wrapperFile, wrapperOf } from "./host-drift-findings-and-notes.ts";
 import { shippedUnitNames, textOf, type HostConfig } from "./shipped-unit-texts-and-declarations.ts";
 import { changedLines, keepPrevious, textIfThere, withoutSecret } from "./keep-previous.ts";
 import { sessionModelNotes } from "./session-model-reading.ts";
+import { persistentSeatNotes } from "./persistent-seat-notes.ts";
 import { writeOwnedFile } from "./owned-file-write.ts";
-import type { CodedError, ReviewerDoorStateName, GhWrapperWriteOptions, RerenderGhWrapperOptions, IdentityFileWrite, IdentityInstall, IdentityInstallOptions, LineReporter, LineReporterOption, MintFailureRow, ReadFileOption, ReviewerDoorInstallOptions, ReviewerDoorReading, ReviewerDoorStateOptions, RerenderOutcome, SeatDependencies, SeatReading, SilentRoleTick, SilentRoleTickOptions, StartRerender, TargetAnnouncer, WrapperWrite } from "./gh-wrapper-and-notes.types.ts";
+import type { CodedError, ReviewerDoorStateName, GhWrapperWriteOptions, RerenderGhWrapperOptions, IdentityFileWrite, IdentityInstall, IdentityInstallOptions, LineReporter, LineReporterOption, MintFailureRow, ReadFileOption, ReviewerDoorInstallOptions, ReviewerDoorReading, ReviewerDoorStateOptions, RerenderOutcome, RunsFromOption, SilentRoleTick, SilentRoleTickOptions, StartRerender, TargetAnnouncer, WrapperWrite } from "./gh-wrapper-and-notes.types.ts";
 
 export { lastModelIn, liveClaudeSessions, readSessionModels, sessionModelNotes } from "./session-model-reading.ts";
 export type { SessionModelDependencies } from "./session-model-reading.types.ts";
 export { writeOwnedFile } from "./owned-file-write.ts";
+export { persistentSeatNotes, readSeats } from "./persistent-seat-notes.ts";
 export { identityProofFile, identityProofs, isProof, recordIdentityProof, widenIdentity } from "./identity-proof-readings.ts";
 export type { IdentityProofReading, WideningDecision } from "./identity-proof-readings.types.ts";
 
@@ -70,13 +72,14 @@ export function windowEndNotes(dependencies: Parameters<typeof unitState>[1] = {
  * @param deps.out where progress lines go, stdout by default
  * @param deps.allowNoApps lets a wrapper that names no App be written, when the host really dropped its Apps
  * @param deps.onlyChanged leaves a file that is already current alone
+ * @param deps.runsFrom the folder of the tool this process runs from, which `writeGhWrapper` compares with the host's tool
  * @returns the paths it wrote
  */
 export function hostIdentityInstall({ mkdir = mkdirSync, write = writeFileSync, chmod = chmodSync,
-  rename = renameSync, out = (line) => process.stdout.write(line), allowNoApps = false, onlyChanged = false, ...where }: IdentityInstallOptions = {}): string[] {
+  rename = renameSync, out = (line) => process.stdout.write(line), allowNoApps = false, onlyChanged = false, runsFrom, ...where }: IdentityInstallOptions = {}): string[] {
   const wrapper = wrapperOf(where);
   const gh = wrapper === null ? null : wrapperFile(wrapper, where).target;
-  return installAllOwnedFiles({ where, wrapper, gh, onlyChanged, allowNoApps, mkdir, write, chmod, rename, out });
+  return installAllOwnedFiles({ where, wrapper, gh, onlyChanged, allowNoApps, runsFrom, mkdir, write, chmod, rename, out });
 }
 
 function installAllOwnedFiles(install: IdentityInstall): string[] {
@@ -117,9 +120,9 @@ function installOwnedFile({ label, target, mode, expected, moved }: ReturnType<t
   return [target];
 }
 
-function writeIdentityFile(file: IdentityFileWrite, { where, wrapper, gh, allowNoApps, mkdir, write, chmod, rename }: IdentityInstall): void {
+function writeIdentityFile(file: IdentityFileWrite, { where, wrapper, gh, allowNoApps, runsFrom, mkdir, write, chmod, rename }: IdentityInstall): void {
   const writers = { mkdir, write, chmod, rename };
-  if (wrapper !== null && file.target === gh) writeGhWrapper({ ...file, ...writers, host: where.host ?? homeHostConfig(), allowNoApps, read: where.read, wrapper });
+  if (wrapper !== null && file.target === gh) writeGhWrapper({ ...file, ...writers, host: where.host ?? homeHostConfig(), allowNoApps, runsFrom, read: where.read, wrapper });
   else writeOwnedFile({ ...file, ...writers });
 }
 
@@ -130,7 +133,8 @@ function noteRefusal(refused: string[], error: unknown): string[] {
 
 /**
  * THE ONE WRITER OF `gh`: write the routing wrapper `text` to `target`, ATOMICALLY, or refuse and write nothing. Every path that puts this file on the host goes through here.
- * The wrapper of the activated code host says whether the write may happen (`refusal`: the text names no App
+ * First, core's own rule: the tool the host file names must be the one this process runs from (`wrapperToolRefusal`, HEY-428).
+ * Then the wrapper of the activated code host says whether the write may happen (`refusal`: the text names no App
  * while `host` declares `github-apps` roles, would drop the Apps the installed copy names unless `allowNoApps`, runs its minter from a temporary directory, or, in a test run, is inside the real home's bin
  * directory). A test run may not write the real home's bin directory at all (`ATOMAUT_UNDER_TEST`, set by the rstest config).
  * A refusal is a `HostConfigRefusal` and never a partial write. The tick turns it into a note, and the instance's start-up and `doctor` say it.
@@ -148,9 +152,13 @@ function noteRefusal(refused: string[], error: unknown): string[] {
  * @param options.chmod sets the mode on the temp file
  * @param options.rename moves the temp file over the target
  * @param options.read reads the installed wrapper
+ * @param options.hostFile the file that declares `host`, which the tool refusal names
+ * @param options.runsFrom the folder of the tool this process runs from
  */
 export function writeGhWrapper({ target, mode, text, host, allowNoApps = false, under, realBin, wrapper = requiredWrapper(),
-  mkdir = mkdirSync, write = writeFileSync, chmod = chmodSync, rename = renameSync, read = readFileSync }: GhWrapperWriteOptions): void {
+  mkdir = mkdirSync, write = writeFileSync, chmod = chmodSync, rename = renameSync, read = readFileSync, hostFile = hostConfigPath(), runsFrom = TOOL_ROOT }: GhWrapperWriteOptions): void {
+  const otherTool = wrapperToolRefusal({ host, hostFile, target, runsFrom });
+  if (otherTool !== null) throw otherTool;
   const refusal = wrapper.refusal({ inputs: wrapperInputsOf(host), target, text, installed: textOf(target, read), allowNoApps, ...(under === undefined ? {} : { under }), ...(realBin === undefined ? {} : { realBin }) });
   if (refusal !== null) throw new HostConfigRefusal("gh", `${refusal}, so ${target} is not written`, { source: target });
   writeOwnedFile({ target, mode, text, mkdir, write, chmod, rename });
@@ -163,7 +171,7 @@ export function writeGhWrapper({ target, mode, text, host, allowNoApps = false, 
  * @param given the start-up's host and wrapper inputs
  * @param given.err writes each ERROR and re-render line, stderr by default
  */
-export function startupGhWrapper({ err: reportLine = (line) => process.stderr.write(line), ...dependencies }: Parameters<typeof ghWrapperDivergence>[0] & LineReporterOption = {}) {
+export function startupGhWrapper({ err: reportLine = (line) => process.stderr.write(line), ...dependencies }: Parameters<typeof ghWrapperDivergence>[0] & LineReporterOption & RunsFromOption = {}) {
   const wrapper = wrapperOf(dependencies);
   if (wrapper === null) return { divergence: null, rerendered: null, refused: null, mints: [] };
   const host = dependencies.host ?? homeHostConfig();
@@ -185,7 +193,7 @@ function reportMintFailures(mints: MintFailureRow[], reportLine: LineReporter): 
 function rerenderAtStart(divergence: string, { err, wrapper, ...dependencies }: StartRerender): RerenderOutcome {
   err(`ERROR gh wrapper: ${divergence}\n`);
   const outcome = rewriteInstalledWrapper(wrapper, dependencies, (target) => err(`re-rendered ${target} from host.json: ${divergence}\n`));
-  if (outcome.refused !== null) err(`ERROR gh wrapper NOT re-rendered: ${outcome.refused}. The instance starts anyway, and no App token is minted until \`atomaut host:install\` is run.\n`);
+  if (outcome.refused !== null) err(`ERROR gh wrapper NOT re-rendered: ${outcome.refused}. The instance starts anyway, and the installed wrapper is left as it is.\n`);
   return outcome;
 }
 
@@ -197,7 +205,7 @@ function rerenderAtStart(divergence: string, { err, wrapper, ...dependencies }: 
  */
 function rewriteInstalledWrapper(wrapper: CodeHostWrapper, dependencies: Omit<StartRerender, "err" | "wrapper">, announce: TargetAnnouncer): RerenderOutcome {
   const file = wrapperFile(wrapper, dependencies);
-  if (textOf(file.target, dependencies.read ?? readFileSync) !== null) return rewriteWrapper(file, { host: dependencies.host, read: dependencies.read, wrapper }, announce);
+  if (textOf(file.target, dependencies.read ?? readFileSync) !== null) return rewriteWrapper(file, { host: dependencies.host, read: dependencies.read, runsFrom: dependencies.runsFrom, wrapper }, announce);
   return { rerendered: null, refused: `there is no wrapper at ${file.target}, and a start does not create the file every agent's PATH resolves` };
 }
 
@@ -285,16 +293,17 @@ function rerenderFindings(target: string | null, reportLine: LineReporter): Find
  * @param deps.write writes the temp file
  * @param deps.chmod sets the mode on the temp file
  * @param deps.rename moves the temp file over the wrapper
+ * @param deps.runsFrom the folder of the tool this process runs from
  * @returns the path it wrote, or `null` when it wrote nothing
  */
-export function rerenderGhWrapper({ mkdir = mkdirSync, write = writeFileSync, chmod = chmodSync, rename = renameSync, ...where }: RerenderGhWrapperOptions = {}): string | null {
+export function rerenderGhWrapper({ mkdir = mkdirSync, write = writeFileSync, chmod = chmodSync, rename = renameSync, runsFrom, ...where }: RerenderGhWrapperOptions = {}): string | null {
   const wrapper = wrapperOf(where);
   if (wrapper === null) return null;
   const { read = readFileSync } = where;
   const host = where.host ?? homeHostConfig();
   const { target, mode, expected } = wrapperFile(wrapper, { ...where, host });
   if ((expected === null) || !isIdentityStale(wrapper, host, textOf(target, read))) return null;
-  writeGhWrapper({ target, mode, text: expected, host, mkdir, write, chmod, rename, read, wrapper });
+  writeGhWrapper({ target, mode, text: expected, host, mkdir, write, chmod, rename, read, wrapper, runsFrom });
   return target;
 }
 
@@ -465,36 +474,3 @@ function doorChangeLines(target: string, source: string, read: NonNullable<Revie
 export const ROW_REVIEW_SKILL_SOURCE = fileURLToPath(new URL("../skills/row-review/", import.meta.url));
 /** The files of the skill, by name: a file there that is not listed is not the skill's and is neither compared nor written. */
 export const ROW_REVIEW_SKILL_FILES: readonly string[] = Object.freeze(["SKILL.md", "LICENSE"]);
-
-/**
- * What could not be read, named: an unknown is a note and never a clean reading.
- * @param dependencies the roster and herdr reads, each read when not given
- * @returns the findings
- */
-export function persistentSeatNotes(dependencies: SeatDependencies = {}): Finding[] {
-  const { seats, agents } = readSeats(dependencies);
-  const unread = [...(seats === null ? ["the roster (sessions.json)"] : []), ...(agents === null ? ["herdr's workspace listing"] : [])];
-  return unread.length === 0 ? [] : [{ unit: "persistent seats", problem: "UNKNOWN",
-    detail: `${unread.join(" and ")} could not be read, so whether every persistent seat is running is unknown rather than yes.` }];
-}
-
-/**
- * A roster entry is not a process, so each seat the roster names is also read from herdr. A roster or herdr that could not be asked is `null`, never `[]`,
- * so it reads as unknown and never as every seat present.
- * @param deps the roster and herdr reads, each read when not given
- * @param deps.seats the seats the roster names, or `null` when it could not be read
- * @param deps.agents herdr's agent listing, or `null` when herdr could not be asked
- */
-
-export function readSeats({ seats, agents }: SeatDependencies = {}): SeatReading {
-  return { seats: seats === undefined ? rosterSeats() : seats, agents: agents === undefined ? readAgents() : agents };
-}
-
-/** The seats the roster names, or `null` when the roster could not be read. */
-function rosterSeats(): string[] | null {
-  try {
-    return persistentRoles();
-  } catch {
-    return null;
-  }
-}

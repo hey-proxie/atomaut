@@ -8,6 +8,7 @@ import { pathToFileURL } from "node:url";
 import { type HostConfig, parseHostConfig } from "../host/host-config.ts";
 import { writeGhWrapper } from "../host-units/gh-wrapper-and-notes.ts";
 import { keepPrevious } from "../host-units/keep-previous.ts";
+import { wrapperToolRefusal } from "../host-units/wrapper-tool-rule.ts";
 import { wrapperFile, wrapperOf } from "../host-units/host-drift-findings-and-notes.ts";
 import { textOf } from "../host-units/shipped-unit-texts-and-declarations.ts";
 import { activateCodeHost } from "../plugins/activate-host.ts";
@@ -18,7 +19,7 @@ import { hasTicketOnlyShape } from "../ticket-mode/settings/ticket-only-shape.ts
 import { editHostFile } from "./doctor/doctor-repair.ts";
 import type { Check } from "./doctor/rows/check-row.types.ts";
 import { hostToolCheck } from "./doctor/rows/host-tool-row.ts";
-import { hostFilePath, readOrNull } from "./paths.ts";
+import { hostFilePath, readOrNull, TOOL_ROOT } from "./paths.ts";
 import { DISK_READS, judgeHostTool, linkRefusal } from "./tool-copy/host-tool.ts";
 import { installedToolLink } from "./tool-copy/tool-versions.ts";
 import { toolDirectory as toolDirectory } from "./tool-copy/tool-versions.ts";
@@ -103,21 +104,23 @@ async function wrapperPlan(text: string, io: ToolCheckIo): Promise<WrapperPlan> 
   if (hasTicketOnlyShape(JSON.parse(text))) return { skipped: "this host has no project, so it has no gh wrapper to rewrite" };
   const host = parseHostConfig(text, io.hostPath);
   const wrapper = await io.wrapper();
-  return wrapper === null ? { skipped: "the code host installs no gh wrapper, so there is none to rewrite" } : installedPlan(wrapper, host);
+  return wrapper === null ? { skipped: "the code host installs no gh wrapper, so there is none to rewrite" } : installedPlan(wrapper, host, io);
 }
 
 const noWrapperAt = (target: string): WrapperPlan => ({ skipped: `there is no gh wrapper at ${target}, and this command does not create one` });
 
-/** The write that brings the installed `wrapper` to its render for `host`, or why there is none. THROWS what the render or the wrapper refuses. */
-function installedPlan(wrapper: CodeHostWrapper, host: HostConfig): WrapperPlan {
+/** The write that brings the installed `wrapper` to its render for `host`, declared at `hostPath`, or why there is none. THROWS what the render, the wrapper or `runsFrom` refuses. */
+function installedPlan(wrapper: CodeHostWrapper, host: HostConfig, { hostPath, runsFrom = TOOL_ROOT }: ToolCheckIo): WrapperPlan {
   const { target, mode, expected } = wrapperFile(wrapper, { host });
   const installed = textOf(target, readFileSync);
   if (installed === null) return noWrapperAt(target);
   if (installed === expected) return { skipped: null };
   if (expected === null) throw new Error("the shipped gh wrapper could not be read, so nothing is written");
+  const otherTool = wrapperToolRefusal({ host, hostFile: hostPath, target, runsFrom });
+  if (otherTool !== null) throw otherTool;
   const refusal = wrapper.refusal({ inputs: wrapperInputsOf(host), target, text: expected, installed, allowNoApps: false });
   if (refusal !== null) throw new Error(`${refusal}, so nothing is written`);
-  return writing({ target, mode, text: expected, host, wrapper }, installed);
+  return writing({ target, mode, text: expected, host, wrapper, hostFile: hostPath, runsFrom }, installed);
 }
 
 /** The plan to `write` the wrapper, keeping the `previous` text beside it as `host:install` does; running it answers what it did. */

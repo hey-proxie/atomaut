@@ -29,7 +29,7 @@ function oldHost() {
     mkdirSync(join(path, ".."), { recursive: true });
     writeFileSync(path, text);
   }
-  const io: ToolCheckIo = { hostPath, link, wrapper: async () => wrapper, now: new Date("2026-12-25T00:00:00Z") };
+  const io: ToolCheckIo = { hostPath, link, wrapper: async () => wrapper, now: new Date("2026-12-25T00:00:00Z"), runsFrom: installed.version };
   return { ...installed, io, hostPath, hostText, gh };
 }
 
@@ -105,5 +105,13 @@ test("a link the host file may not name is not written, on a host with no projec
   writeFileSync(hostPath, JSON.stringify({ tool: "/old", tickets: {} }));
   const before = snapshot(home);
   await assert.rejects(mendTool({ ...io, link }), /may not hold a space.*so nothing is written/);
+  assert.deepEqual(changed(before, snapshot(home)), []);
+});
+
+test("from another copy than the installed one, `--fix` leaves both the host file and the wrapper as they were (HEY-428)", async () => {
+  const { home, io, checkout, hostPath } = oldHost();
+  const before = snapshot(home);
+  await assert.rejects(mendTool({ ...io, runsFrom: checkout }),
+    (error: Error) => error.message.startsWith(`${hostPath}: \`tool\` names `) && error.message.includes("not the tool this process runs from"));
   assert.deepEqual(changed(before, snapshot(home)), []);
 });

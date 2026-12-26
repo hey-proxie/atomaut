@@ -128,10 +128,11 @@ test("A11-354: a person's `host:install` keeps a replaced unit beside the new co
 function identityFixture() {
   const root = realpathSync(temporaryDirectory("identity-354-"));
   const [binDirectory, workersDirectory, leadsDirectory] = [join(root, "bin"), join(root, "workers"), join(root, "leads")];
-  for (const directory of [binDirectory, workersDirectory, leadsDirectory]) mkdirSync(directory, { recursive: true });
-  const host = { ...hostWith(), home: join(root, "home"), binDir: binDirectory, tool: join(root, "checkout") };
+  const checkout = join(root, "checkout");
+  for (const directory of [binDirectory, workersDirectory, leadsDirectory, checkout]) mkdirSync(directory, { recursive: true });
+  const host = { ...hostWith(), home: join(root, "home"), binDir: binDirectory, tool: checkout };
   const said: string[] = [];
-  const where = { host, env: {}, scriptDir: binDirectory, workersDir: workersDirectory, leadsDir: leadsDirectory, out: (line: string) => { said.push(line); } };
+  const where = { host, env: {}, runsFrom: checkout, scriptDir: binDirectory, workersDir: workersDirectory, leadsDir: leadsDirectory, out: (line: string) => { said.push(line); } };
   const launcher = join(binDirectory, "atomaut");
   const readme = join(workersDirectory, "README.md");
   const install = (over: Record<string, unknown> = {}) => hostIdentityInstall({ ...where, ...over } as never);
@@ -168,6 +169,17 @@ test("A11-354: a copy of the same text is not kept twice, and a file that is alr
   assert.deepEqual(identityRig.install({ onlyChanged: true }), [], "with every file current an unattended pass writes none");
   assert.deepEqual(identityRig.said, [], "and says nothing");
   assert.ok(identityRig.install().includes(identityRig.launcher), "NEGATIVE CONTROL: a person's install without `onlyChanged` still rewrites a current file");
+});
+
+
+test("HEY-428: an unattended install whose host file names another copy refuses the gh wrapper and still installs the launcher and the README", () => {
+  const identityRig = identityFixture();
+  const gh = join(identityRig.launcher, "..", "gh");
+
+  assert.throws(() => identityRig.install({ onlyChanged: true, runsFrom: identityRig.where.scriptDir }), /`tool` names .*not the tool this process runs from/);
+
+  assert.equal(existsSync(gh), false, "no wrapper");
+  assert.ok(existsSync(identityRig.launcher) && existsSync(identityRig.readme), "the launcher and the README are installed");
 });
 
 

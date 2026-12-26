@@ -10,6 +10,8 @@ export type ToolCheckIo = Readonly<{
   /** The routing wrapper of the host's code host, or null for one that installs none. Asked only for a host that has a project to render it from. */
   wrapper: () => Promise<CodeHostWrapper | null>;
   now: Date;
+  /** The folder of the tool this process runs from; the running tool's when not given. */
+  runsFrom?: string;
 }>;
 
 /** What `tool:check` printed, and the exit code it returns. */

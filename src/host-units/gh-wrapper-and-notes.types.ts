@@ -14,15 +14,18 @@ export type LineReporter = (line: string) => void;
 /** The optional line reporter an entry point takes as `err`, stderr by default. */
 export type LineReporterOption = { err?: LineReporter };
 
+/** The folder of the tool this process runs from, which the writer compares with the host's tool; a test names its own, and nothing else does. */
+export type RunsFromOption = { runsFrom?: string };
+
 /** Where the installer writes: the file-system calls it makes, its options, and where its progress lines go. */
-export type IdentityInstallOptions = Parameters<typeof ownedIdentityFiles>[0] & {
+export type IdentityInstallOptions = Parameters<typeof ownedIdentityFiles>[0] & RunsFromOption & {
   mkdir?: typeof mkdirSync; write?: typeof writeFileSync;
   chmod?: typeof chmodSync; rename?: typeof renameSync; out?: LineReporter; allowNoApps?: boolean; onlyChanged?: boolean;
 };
 
 /** One owned identity install: where it writes, the wrapper and its `gh` target, the options, and the writers. */
 export type IdentityInstall = {
-  where: NonNullable<Parameters<typeof ownedIdentityFiles>[0]>; wrapper: CodeHostWrapper | null; gh: string | null; onlyChanged: boolean; allowNoApps: boolean;
+  where: NonNullable<Parameters<typeof ownedIdentityFiles>[0]>; wrapper: CodeHostWrapper | null; gh: string | null; onlyChanged: boolean; allowNoApps: boolean; runsFrom?: string;
   mkdir: typeof mkdirSync; write: typeof writeFileSync; chmod: typeof chmodSync; rename: typeof renameSync; out: LineReporter;
 };
 
@@ -33,19 +36,20 @@ export type IdentityFileWrite = { target: string; mode: number; text: string; };
 export type GhWrapperWriteOptions = {
   target: string; mode: number; text: string; host: Readonly<HostConfig>; allowNoApps?: boolean; under?: boolean; realBin?: string; wrapper?: CodeHostWrapper;
   mkdir?: typeof mkdirSync; write?: typeof writeFileSync; chmod?: typeof chmodSync; rename?: typeof renameSync; read?: typeof readFileSync;
+  hostFile?: string; runsFrom?: string;
 };
 
 /** A role whose mint failed, with the reason, or null when it did not fail. */
 export type MintFailureRow = { role: GithubRole; failure: string | null; };
 
 /** The start-up's inputs: the host and wrapper, and the line reporter the ERROR and re-render lines go to. */
-export type StartRerender = NonNullable<Parameters<typeof ghWrapperDivergence>[0]> & { host: Readonly<HostConfig>; wrapper: CodeHostWrapper; err: LineReporter };
+export type StartRerender = NonNullable<Parameters<typeof ghWrapperDivergence>[0]> & RunsFromOption & { host: Readonly<HostConfig>; wrapper: CodeHostWrapper; err: LineReporter };
 
 /** What a re-render did: the path it wrote, and the reason it was refused, when it was. */
 export type RerenderOutcome = { rerendered: string | null; refused: string | null };
 
 /** The host and wrapper a re-render writes the shipped wrapper with. */
-export type WrapperWrite = Pick<Parameters<typeof writeGhWrapper>[0], "host" | "read" | "wrapper">;
+export type WrapperWrite = Pick<Parameters<typeof writeGhWrapper>[0], "host" | "read" | "wrapper" | "runsFrom">;
 
 /** Reports the path of a file that was written. */
 export type TargetAnnouncer = (target: string) => void;
@@ -86,6 +90,6 @@ export type SeatDependencies = { seats?: string[] | null, agents?: ReturnType<ty
 export type SeatReading = { seats: string[] | null; agents: ReturnType<typeof readAgents>; };
 
 /** The options of re-rendering the installed wrapper: where it is, and the file-system calls that write it. */
-export type RerenderGhWrapperOptions = Parameters<typeof ownedIdentityFiles>[0] & {
+export type RerenderGhWrapperOptions = Parameters<typeof ownedIdentityFiles>[0] & RunsFromOption & {
   mkdir?: typeof mkdirSync; write?: typeof writeFileSync; chmod?: typeof chmodSync; rename?: typeof renameSync;
 };

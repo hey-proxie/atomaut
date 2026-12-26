@@ -4,9 +4,10 @@ import { PROJECT_ROOT, TOOL_ROOT } from "./host-units-project.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import type { Host, HostCheck } from "./host-check-fix-entry.e2e.types.ts";
 
 /**
@@ -83,4 +84,21 @@ test("A11-500: `host:check --fix --dry-run` says the start through the entry poi
 
 test("A11-500: the entry point refuses `--fix` or `--dry-run` with `--json` or `--install` before it reads or writes anything", () => onStoppedDaemonHost((host) => {
   assertRefused(host, ["--json", "--fix"]);
+}));
+
+const filesUnder = (folder: string) => readdirSync(folder, { recursive: true, encoding: "utf8" }).toSorted(compareCodeUnits);
+
+/** `host:check` on `host` with `commandArguments`, a `--help` among them, exits 0 and prints the usage. */
+function assertHelped(host: Host, commandArguments: string[]): void {
+  const helped = host.run(...commandArguments);
+  assert.equal(helped.status, 0, helped.stderr);
+  assert.match(helped.stdout, /--json {11}print the findings as one line of JSON\. It is not read-only/);
+}
+
+test("HEY-428: `--help` of the check and of the install prints the usage, and reads, asks and writes nothing", () => onStoppedDaemonHost((host) => {
+  const before = filesUnder(host.home);
+  assertHelped(host, ["--help"]);
+  assertHelped(host, ["--install", "--help"]);
+  assert.deepEqual(host.asked(), [], "nothing was asked of codex");
+  assert.deepEqual(filesUnder(host.home), before, "no file was written");
 }));

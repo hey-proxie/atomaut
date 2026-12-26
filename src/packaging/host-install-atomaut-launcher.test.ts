@@ -72,7 +72,7 @@ function installInto(tool: string): { binDir: string, launcher: string, deps: Re
 
 function where(binDirectory: string, tool?: string) {
   const root = scratch();
-  return { host: hostWith(binDirectory, tool), env: {}, scriptDir: binDirectory, workersDir: join(root, "workers"), leadsDir: join(root, "leads"), out: () => {} };
+  return { host: hostWith(binDirectory, tool), env: {}, runsFrom: tool, scriptDir: binDirectory, workersDir: join(root, "workers"), leadsDir: join(root, "leads"), out: () => {} };
 }
 
 /**
