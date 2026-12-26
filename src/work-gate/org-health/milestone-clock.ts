@@ -38,12 +38,11 @@ export function exactMilestoneClock({ orders, fact, now, merge, readMoves, log =
 
 type NewestRows = NonNullable<ReturnType<typeof newestSince>>;
 
+/** When the milestone last moved, or `null` when that cannot be read: it is unknown, which the caller says. */
 function exactStartOf({ readMoves, fact, now }: ExactStartInput): MilestoneMoves | null {
   try {
     return readMoves({ primary: fact.primaries[0].number, openRows: fact.rows.map((r) => r.number), since: now - MILESTONE_CLOCK_MINUTES * MS_PER_MINUTE });
   } catch {
-    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
-    // an unreadable result is UNKNOWN, said below
     return null;
   }
 }

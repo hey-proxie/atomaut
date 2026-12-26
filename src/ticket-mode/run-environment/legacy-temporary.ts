@@ -117,14 +117,12 @@ function pidsOf(procRoot: string): string[] | null {
 function openNamesOfDirectory(directory: string, note: OpenEntryNote): void {
   for (const link of ["cwd", "exe"]) {
     try { note(readlinkSync(join(directory, link))); } catch {
-      // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
       // gone, or not ours to read
     }
   }
   const fds = fdNamesOf(directory);
   for (const fd of fds) {
     try { note(readlinkSync(join(directory, "fd", fd))); } catch {
-      // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
       // closed between the two calls
     }
   }

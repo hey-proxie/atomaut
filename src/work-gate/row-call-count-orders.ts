@@ -276,13 +276,12 @@ export function liveClaudeTurns(options: LiveTurnsOptions = {}) {
   return turns;
 }
 
+/** The turns of a transcript written within `horizonMs` of `now`. One that cannot be read gives none, so the row's count is low and never guessed. */
 function turnsOfLiveFile(file: string, now: number, horizonMs: number): ReturnType<typeof claudeTurns> {
   try {
     if (statSync(file).mtimeMs < now - horizonMs) return [];
     return claudeTurns(readFileSync(file, "utf8"));
   } catch {
-    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
-    // unreadable: this row's count under-reports, never guessed at
     return [];
   }
 }

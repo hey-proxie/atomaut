@@ -307,7 +307,6 @@ export function remember(storage: Storage | null, name: string, values: Readonly
   try {
     storage?.setItem(name, JSON.stringify([...values]));
   } catch {
-    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // storage refused: the view works without it
   }
 }

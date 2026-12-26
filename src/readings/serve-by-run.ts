@@ -345,7 +345,6 @@ function tellRecorded(dependencies: ServeByRunDependencies, record: ServedRecord
   try {
     dependencies.recordServed?.(record);
   } catch {
-    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // The decision IS written. A record that could not be appended costs the trace a line and must not send the order to a seat that would decide it a second time.
   }
 }

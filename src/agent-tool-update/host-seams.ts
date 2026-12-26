@@ -294,7 +294,6 @@ function closeSmokeWorkspace({ herdr, workspace }: CloseWorkspaceOptions): void 
   try {
     herdr(["--session", "org", "workspace", "close", workspace]);
   } catch {
-    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // reported by the next run's `unknown` seat; nothing to add here
   }
 }
@@ -402,7 +401,6 @@ function clearPreviousLink(next: string): void {
   try {
     renameSync(next, `${next}.old`);
   } catch {
-    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // none left behind
   }
 }

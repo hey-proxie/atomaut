@@ -87,7 +87,6 @@ async function readUnlisted(context: PoolContext, due: readonly UnlistedRead[]):
       const states = await source.stateTypes(keys);
       update(context, (queue) => recordStoppedStates(queue, entry.ticket.key, { states, now: now() }));
     } catch {
-      // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
       // the tracker could not be asked: the next tick asks again
     }
   }

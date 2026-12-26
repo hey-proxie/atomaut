@@ -137,13 +137,12 @@ function markerTextOf(path: string): string | null {
   }
 }
 
+/** The marker in `text`, or `null` when its author is unknown: the text is not JSON, or its fields are wrong. */
 function markerOfText(text: string): Marker | null {
   try {
     const { at, pid, phase, phaseAt } = JSON.parse(text);
     return Number.isFinite(at) && Number.isSafeInteger(pid) ? namedMarkerOf({ at, pid, phase, phaseAt }) : null;
   } catch {
-    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
-    // Falls through to the same answer a parseable file with the wrong fields gets: a marker whose author is unknown.
     return null;
   }
 }

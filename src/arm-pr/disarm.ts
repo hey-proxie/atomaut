@@ -50,7 +50,6 @@ function disableAutoMergeQuietly(port: DisarmPort): void {
   try {
     disableAutoMergeOf(port);
   } catch {
-    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // read back below
   }
 }
