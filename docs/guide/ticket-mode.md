@@ -106,6 +106,10 @@ Ticket mode is two services, both on `127.0.0.1`:
   person attached, is never re-planned. **A decision alone does not re-plan a run with a merged step (HEY-248):** when the description now differs from the stamped one only in its `Decisions` sections (`Behaviour` sections still count), and the run has a merged plan step, the plan stands, the card shows no stale mark, and the run starts its next step on it: its brief carries the whole ticket and says a decision overrides the plan. A person asks for a re-plan by starting the decision with `Re-plan` (`Re-plan: drop step 3`; any case, hyphen optional; after the list mark and the `**Decision:**` label). A run with no merged step is planned again on any change, as before. Remove then Queue keeps the merged steps: the `removed` run-log event carries them (the open ones left out) and the plan's size, and queueing the ticket again puts them on the new run when that removal was the last thing that happened to the ticket. A change while a worker runs is sent to it as a message naming a file with the new text and the lines that
   differ ("ticket changed: sent to the worker at 14:05"), and the next round's brief carries the new text and what changed since the last. A
   planning run is not sent a message: its stamp holds the text it started on, so it plans again once its plan is attached.
+  A plan is also written again before the worker starts when a merged pull request split or removed a file the plan names (HEY-444, see "Held back
+  by an overlap"). The planning brief names each old path, the pull request, the commit and the files it added. The new stamp records when the ticket
+  was read (`Ticket read`) and the moves the planner was told of (`Moved files told of`): a plan that still names one of those paths means to create
+  it, and holds it as any other.
 - **A dependent learns from its blockers' merged pull requests.** When a blocker's pull request merges, the code host reads its title, its body and
   the markdown sections its diff added (`readMergedFindings`), the board saves them under the dependent's folder (`blockers/`), and the dependent's
   queued run says "learns from A11-165 (#3 merged)", linked to the pull request. A planner is given the files and must write a `## What the
@@ -406,6 +410,11 @@ Ticket mode is two services, both on `127.0.0.1`:
   of the plan, told to hold the pull request to the ratchets' direction (a baseline or allow-list only shrinks, a rule or check only
   tightens), and shown the ticket's Done-when as the last step's. It is also told which steps have merged, with their pull requests, and that their work is not owed. For one part of a step (see "A step may take several pull requests" below) it is
   told to judge the part, and that the Done-when is owed by the pull request that closes the ticket.
+  A path that is no longer on the default branch, and that a merged pull request removed or moved since the plan was written, holds no other
+  ticket by its old name (HEY-444). The board reads this from its own clones as last fetched, at most once a minute for each repository, and asks
+  the code host nothing. A path git reports renamed is compared by its new name; one that was split or removed is left out, and a plan that names
+  it is written again. A path the plan is to create, and one removed by no pull request, hold as before. The run's card says which path moved, in
+  which pull request, and what the board did.
 - **Held back because its repository is held (HEY-109, HEY-138, HEY-188, HEY-211).** The board holds a repository for one of three reasons: a run's push to it was refused twice for the
   access reason, its clone's origin names a repository GitHub has moved (checked at most once an hour per clone), or the code host says this board cannot push to it (HEY-392, below). A push hold clears as the `release_repo` row of the README says, and also when the ticket that set it is Done or its pull request merges. Every queued
   run of a held repository stays queued and does not start, and its card and `board_status` say why; a run already running is not stopped, and neither a talk session, a planning run nor the planner's round for a wait cycle is held

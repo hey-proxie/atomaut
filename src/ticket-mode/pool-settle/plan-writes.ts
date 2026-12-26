@@ -21,7 +21,7 @@ import { closeWorkspaceLater } from "../pool/pool-close.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { reportedUnread, appendOutcomes } from "./round-records.ts";
 import type { PlannedAgainst } from "../queue/queue-ticket-text.types.ts";
-import type { AttachedRecord, Moving, MoveWrite, PlanFilesRequest, QueueChange, TakenPlanOptions, TicketWrite } from "./plan-writes.types.ts";
+import type { Stamping, AttachedRecord, Moving, MoveWrite, PlanFilesRequest, QueueChange, TakenPlanOptions, TicketWrite } from "./plan-writes.types.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 import { boardRecordsOf, isSameApartFromRecords } from "../decisions/board-records.ts";
 
@@ -79,7 +79,7 @@ function finishAttached(context: PoolContext, entry: Entry, { moving, stamped, s
 }
 
 async function attachFilesTo(context: PoolContext, { moving, files, stamped }: PlanFilesRequest): Promise<PlannedAgainst | null> {
-  const stamp = stampPlan(context, files, stamped);
+  const stamp = stampPlan(context, files, { read: stamped, moving });
   const note = await context.source.attachPlan!(moving.key, files, context.settings.planner?.state ?? null);
   if (note !== null) log(note);
   return stamp;
@@ -153,19 +153,31 @@ async function writeTicketMoves(context: PoolContext, { key, moves, date }: Move
  * A plan the stamp would push past the size every reader skips stays unstamped: it is never read as stale, rather than unreadable for its paths.
  * @param context the pool the run is on
  * @param files the plan's files as the planner left them
- * @param read the ticket's read the run was briefed with, when it has one
+ * @param stamping the text the plan is stamped with and the plan's move
+ * @param stamping.read the ticket's read the run was briefed with, when it has one
+ * @param stamping.moving what the plan moves
  */
-function stampPlan(context: PoolContext, files: readonly string[], read: TicketRead | undefined): PlannedAgainst | null {
+function stampPlan(context: PoolContext, files: readonly string[], { read, moving }: Stamping): PlannedAgainst | null {
   const { settings } = context;
   if (read === undefined || settings.plan === null) return null;
   const pattern = new RegExp(settings.plan);
   const plan = files.find((file) => pattern.test(basename(file)));
   if (plan === undefined) return null;
-  const stamp: PlanStamp = { updatedAt: read.updatedAt, hash: read.hash, files: files.map((file) => basename(file)), description: read.description };
+  const stamp: PlanStamp = { updatedAt: read.updatedAt, hash: read.hash, files: files.map((file) => basename(file)), description: read.description, ...movedFieldsOf(context, moving, read) };
   const text = stampedPlan(readFileSync(plan, "utf8"), stamp);
   if (Buffer.byteLength(text) > PLAN_FILE_BYTES) return null;
   writeFileSync(plan, text);
   return { ...stamp, named: urlsNamedIn(text) };
+}
+
+/**
+ * What the stamp says of moved files (HEY-444): when the planner's text (`briefed`, else `read`) was read, and the moves the plan of ticket `key` is told of. A planner's round that amends a plan keeps the ones that plan was told of.
+ * @param context the pool the run is on
+ */
+function movedFieldsOf(context: PoolContext, { key, briefed }: Moving, read: TicketRead): Pick<PlanStamp, "ticketRead" | "told"> {
+  const entry = context.store.get().entries.find((each) => each.ticket.key === key);
+  const told = entry?.movedTold ?? entry?.plannedAgainst?.told;
+  return { ticketRead: new Date((briefed ?? read).readAt).toISOString(), ...(told === undefined ? {} : { told }) };
 }
 
 /**

@@ -1,3 +1,4 @@
+import type { ReplanMove } from "../board-view/moved-paths.types.ts";
 import type { PlanStamp } from "../plan-claims/plan-stamp.types.ts";
 import type { BlockerPullDeclared } from "../board-view/pull-declared.types.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
@@ -25,4 +26,4 @@ export type LearnedPull = { url: string; learned: Learned };
 export type DeclaredPull = { url: string; declared: BlockerPullDeclared };
 
 /** A ticket's replan: the choice it runs on, the paths it held before, and the change that caused it. */
-export type Replan = { plan: RunChoice; previous: readonly string[]; change: TicketChange | undefined; now?: number };
+export type Replan = { plan: RunChoice; previous: readonly string[]; change: TicketChange | undefined; now?: number; moved?: readonly ReplanMove[] };

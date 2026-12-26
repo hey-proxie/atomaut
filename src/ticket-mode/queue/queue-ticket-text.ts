@@ -4,7 +4,9 @@
  */
 
 import { find, replace } from "./queue-entries-and-outcomes.ts";
-import type { Queue } from "./queue-entries-and-outcomes.ts";
+import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
+import { moveKey } from "../board-view/moved-paths.ts";
+import type { ReplanMove } from "../board-view/moved-paths.types.ts";
 import { logEvent } from "./run-log.ts";
 import { ticketTextRead } from "./queue-held-text.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
@@ -32,7 +34,7 @@ export function recordPlannedAgainst(queue: Queue, stamps: ReadonlyMap<string, P
  * @param stamp the stamp the board wrote into the plan
  */
 export function recordStampedPlan(queue: Queue, key: string, stamp: PlannedAgainst): Queue {
-  return replace(queue, key, (entry) => ({ ...entry, plannedAgainst: stamp }));
+  return replace(queue, key, ({ movedFor: _moved, movedTold: _told, ...entry }) => ({ ...entry, plannedAgainst: stamp }));
 }
 
 /** Record the text of its ticket each of `keys` was briefed with, and move each run's copy of the ticket to it.
@@ -134,9 +136,28 @@ export function recordFindingsGiven(queue: Queue, key: string, urls: readonly st
  * @param options.previous the paths of the plan it was planned from
  * @param options.change the change that made the plan stale, when there is one
  * @param options.now the time of the change in the log, when given
+ * @param options.moved the moved paths the new plan is told of, when a merged pull request moved any
  */
-export function replan(queue: Queue, key: string, { plan, previous, change, now }: Replan): Queue {
-  const planned = replace(queue, key, ({ paths: _paths, stepPaths: _stepPaths, pathsFailure: _failed, pathsRetryAt: _again, plannedAgainst: _stamp, planned: _planned, ticketChange: _before, ...entry }) =>
-    ({ ...entry, plan, previousPlan: previous, ...(change ? { ticketChange: change } : {}) }));
+export function replan(queue: Queue, key: string, { plan, previous, change, now, moved = [] }: Replan): Queue {
+  const planned = replace(queue, key, ({ paths: _paths, stepPaths: _stepPaths, pathsFailure: _failed, pathsRetryAt: _again, plannedAgainst: stamp, planRead, planned: _planned, ticketChange: _before, ...entry }) =>
+    ({ ...entry, plan, previousPlan: previous, ...(change ? { ticketChange: change } : {}), ...movedRecords((stamp ?? planRead)?.told ?? [], moved) }));
   return find(queue, key) === undefined ? planned : logEvent(planned, key, { at: now, body: { kind: "requeued", why: "replan" } });
+}
+
+/** What a re-plan records of moved paths: the `moved` it is queued with, and every move its plan is told of, those the plan before was `told` of included. PURE. */
+function movedRecords(told: readonly string[], moved: readonly ReplanMove[]): Pick<Entry, "movedFor" | "movedTold"> {
+  const all = [...new Set([...told, ...moved.map(moveKey)])];
+  return { ...(moved.length === 0 ? {} : { movedFor: moved }), ...(all.length === 0 ? {} : { movedTold: all }) };
+}
+
+/** The moved paths a re-plan was queued with (`movedFor`) and told of (`movedTold`), to carry into the planning run that takes its place (HEY-444): only those it has. PURE. */
+export function movedRecordsOf({ movedFor, movedTold }: Pick<Entry, "movedFor" | "movedTold">): Pick<Entry, "movedFor" | "movedTold"> {
+  return { ...(movedFor === undefined ? {} : { movedFor }), ...(movedTold === undefined ? {} : { movedTold }) };
+}
+
+/** What a next step or a round keeps of the stamp (`plannedAgainst`, else the `planRead` kept before): the time its moved paths are looked for from, and those it was told of (HEY-444). Nothing for a run with neither. PURE. */
+export function planReadOf({ plannedAgainst, planRead }: Pick<Entry, "plannedAgainst" | "planRead">): Pick<Entry, "planRead"> {
+  if (plannedAgainst === undefined) return planRead === undefined ? {} : { planRead };
+  const { updatedAt, ticketRead, told } = plannedAgainst;
+  return { planRead: { updatedAt, ...(ticketRead === undefined ? {} : { ticketRead }), ...(told === undefined ? {} : { told }) } };
 }

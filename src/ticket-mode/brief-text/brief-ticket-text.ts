@@ -7,6 +7,7 @@ import type { DiffLine } from "../board-view/ticket-change.types.ts";
 import { lineForm } from "../plan-claims/blocker-findings-check.ts";
 import { FINDINGS_HEADING } from "../plan-claims/plan-stamp.ts";
 import type { Blocker } from "../ticket-source/source.ts";
+import type { ReplanMove } from "../board-view/moved-paths.types.ts";
 import type { Finding, Listed, OpenedPull, Replan } from "./brief-ticket-text.types.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 
@@ -116,9 +117,29 @@ export function replanText(replan: Replan | undefined): string {
   return `
 ## This is a re-plan
 
-${replan.refused === undefined ? "An earlier plan for this ticket was attached, and the board has detached it so that you can write a new one." : refusedText(replan.refused)}${files}${change}${findings}
+${replan.refused === undefined ? "An earlier plan for this ticket was attached, and the board has detached it so that you can write a new one." : refusedText(replan.refused)}${files}${change}${findings}${movedText(replan.moved ?? [])}
 Plan from the ticket's text above, which is the latest. Keep what still holds from the earlier plan, change what the new text changes, and say in the plan what you changed and why. The board writes a \`## Planned against\` section into your plan before \`## Paths\`: do not write one.
 `;
+}
+
+/** The part of a re-plan's section on the files a merged pull request moved since the earlier plan (HEY-444), in `moved`, or nothing. PURE. */
+function movedText(moved: readonly ReplanMove[]): string {
+  if (moved.length === 0) return "";
+  return `
+A merged pull request moved files that plan names:
+
+${moved.map(movedItem).join("\n")}
+
+Name the files as they are now: name an old path again only where your plan creates it. Steps already merged keep their numbers.
+`;
+}
+
+/** One move as the brief names it: the old path `from`, what became of it (`to`), the `pull` request, repository and `commit`, and the files that pull request `added`. PURE. */
+function movedItem({ from, to, pull, commit, added }: ReplanMove): string {
+  const repository = from.slice(0, from.indexOf(":"));
+  const became = to === null ? "was split or removed" : `is now \`${to}\``;
+  const files = added.length === 0 ? "" : ` It added ${added.map((path) => `\`${path}\``).join(", ")}.`;
+  return `- \`${from}\` ${became} by #${pull} in \`${repository}\` (commit ${commit.slice(0, SHOWN_HEAD)}).${files}`;
 }
 
 /**

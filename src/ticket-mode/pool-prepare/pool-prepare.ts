@@ -170,7 +170,7 @@ const withoutRecordsIn = ({ from, to }: DescriptionChange, records: readonly str
 async function plannerRound({ context, entry, run, planner }: PlannerRoundGiven): Promise<void> {
   const { ticket, dir: directory, attachments, parent, notes, connectors, read, findings, closed: isClosed, replaced } = run;
   const planDirectory = emptyPlanDirectory(directory);
-  const replan = entry.previousPlan === undefined ? undefined : { files: entry.previousPlan, ...(entry.ticketChange ? { change: withoutRecordsIn(entry.ticketChange, boardRecordsOf(context.store.get(), ticket.key)) } : {}), ...(entry.planRefused === undefined ? {} : { refused: entry.planRefused }), findings: findings.length > 0 };
+  const replan = entry.previousPlan === undefined ? undefined : { files: entry.previousPlan, ...(entry.ticketChange ? { change: withoutRecordsIn(entry.ticketChange, boardRecordsOf(context.store.get(), ticket.key)) } : {}), ...(entry.planRefused === undefined ? {} : { refused: entry.planRefused }), ...(entry.movedFor === undefined ? {} : { moved: entry.movedFor }), findings: findings.length > 0 };
   const claims = heldClaims(context.store.get().entries, [entry]); const lessonRepos = [repositoryOf(entry)];
   writeFileSync(join(directory, BRIEF_FILE), planBriefText({ ticket, ticketDir: directory, planDir: planDirectory, attachments, parent: parent ?? undefined, clones: context.settings.clones, uncloned: await unclonedNames(context), run: planner.run,
     notes, connectors, read, comments: await readTicketComments(context.source, ticket.key), blockers: entry.blockers, findings, closed: isClosed, claims, ...(replan ? { replan } : {}), replaced, lessons: lessonsFor(context, lessonRepos) }));

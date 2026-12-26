@@ -14,6 +14,7 @@ import { sequencedBlockers, waitersOn, repositoryOf } from "./waits-on.ts";
 import { isMergeHarmless } from "./merges-without-harm.ts";
 import { isNeverHeld } from "./never-holds.ts";
 import { isWaitingOnPerson } from "./person-wait.ts";
+import { throughMoves } from "./moved-paths.ts";
 import type { Claim, HitQuery, HolderTest, MeetingQuery, Overlap, OverlapHit, OverlapWait, Overlapping, Pair } from "./overlap-hold.types.ts";
 import type { HeldClaim } from "../plan-claims/path-claims.types.ts";
 
@@ -50,7 +51,7 @@ function isNamingWorkFile(path: string): boolean {
  * and none is contested, so it claims nothing and not its whole repository (A11-558, HEY-297). PURE.
  */
 const isNamingOnlyUncontested = (entry: ViewEntry, planned: readonly string[], changed: readonly string[]): boolean =>
-  [...planned, ...changed].some(isNamingWorkFile) && [...ownPlanPaths(entry, planned), ...changed].every((path) => !isCountingForOverlap(entry, path));
+  [...planned, ...changed].some(isNamingWorkFile) && [...ownPlanPaths(entry, throughMoves(entry, planned)), ...changed].every((path) => !isCountingForOverlap(entry, path));
 
 /** Every file each open pull request of the run `entry` changes, each in the repository that pull request is in. PURE. */
 const pulledPaths = (entry: ViewEntry): string[] =>
@@ -227,8 +228,7 @@ function workClaimOf(entry: ViewEntry): Claim {
   const isWorkingOnCommits = written.length > 0 && isLive(entry) && entry.plan === undefined;
   if (isWorkingOnCommits) return { paths: [...new Set([...footprint, ...regionPathsOf(entry)])], repoWide: null };
   if (footprint.length > 0 || isKnowingItsFiles(entry, committedFiles)) return { paths: footprint, repoWide: null };
-  const region = namedRegionPaths(entry);
-  if (region.length > 0) return { paths: region.filter((path) => isCountingForOverlap(entry, path)), repoWide: null };
+  if (namedRegionPaths(entry).length > 0) return { paths: regionPathsOf(entry), repoWide: null };
   return isWaitingOnPerson(entry) && entry.committedFiles !== undefined ? NO_CLAIM : { paths: [], repoWide: repositoryOf(entry) };
 }
 
@@ -236,14 +236,14 @@ function workClaimOf(entry: ViewEntry): Claim {
 const isKnowingItsFiles = (entry: ViewEntry, committed: readonly string[]): boolean =>
   !isLive(entry) || entry.plan !== undefined || isNamingOnlyUncontested(entry, heldPlanPaths(entry), [...pulledPaths(entry), ...committed]);
 
-/** The paths of {@link namedRegionPaths} that count for overlap for the run `entry`. PURE. */
-const regionPathsOf = (entry: ViewEntry): string[] => namedRegionPaths(entry).filter((path) => isCountingForOverlap(entry, path));
+/** The paths of {@link namedRegionPaths}, through the moves ({@link throughMoves}), that count for overlap for the run `entry`. PURE. */
+const regionPathsOf = (entry: ViewEntry): string[] => throughMoves(entry, namedRegionPaths(entry)).filter((path) => isCountingForOverlap(entry, path));
 
 /**
  * The paths the run's ticket Region names (A11-374), each in the run's repository, or in the repository it names; none where no repository is known for a bare one. PURE.
  * @param entry the run
  */
-function namedRegionPaths(entry: ViewEntry): string[] {
+export function namedRegionPaths(entry: ViewEntry): string[] {
   const repository = repositoryOf(entry);
   return (entry.regionPaths ?? []).flatMap((path) => {
     const [named, inRepository] = repositoryPath(path);
@@ -257,7 +257,7 @@ function namedRegionPaths(entry: ViewEntry): string[] {
  * @param entry the run
  */
 export function footprintOf(entry: ViewEntry): string[] {
-  return [...ownPlanPaths(entry, heldPlanPaths(entry)), ...pullFootprintOf(entry)].filter((path) => isCountingForOverlap(entry, path));
+  return [...ownPlanPaths(entry, throughMoves(entry, heldPlanPaths(entry))), ...pullFootprintOf(entry)].filter((path) => isCountingForOverlap(entry, path));
 }
 
 /**
@@ -337,16 +337,18 @@ function overlapOf(own: string, theirs: string, { waiting, holder }: Pair): Over
 /**
  * What a queued run claims (A11-374), from the first source that names a file: the paths of its plan (for a queued step of a multi-step plan, its step's when the plan lists any for it, and not the whole plan's, A11-175), else the
  * files of its open pull requests, else the paths its ticket's Region names, else its whole repository. Of that source it claims the files that count ({@link isCountingForOverlap}), so one that names only files no run contests claims
- * nothing (HEY-297). A plan that names only another ticket's folder still names files: it claims nothing, and does not fall back to a wider source (HEY-319). Nothing for a run that holds no path (see {@link isPathless}), one started anyway past its overlap (`overlapOverride`), and one whose repository is not known. PURE.
+ * nothing (HEY-297). Plan and Region paths a merged pull request moved are claimed by their new names, or not at all ({@link throughMoves}, HEY-444): the source is still chosen from the paths as written. A plan that names only another ticket's folder still names files: it claims nothing, and does not fall back to a wider source (HEY-319). Nothing for a run that holds no path (see {@link isPathless}), one started anyway past its overlap (`overlapOverride`), and one whose repository is not known. PURE.
  * @param entry the queued run
  */
 export function claimOf(entry: ViewEntry): Claim {
   if (isPathless(entry) || entry.overlapOverride !== undefined) return NO_CLAIM;
   const planned = currentStepPaths(entry) ?? entry.paths ?? [];
-  const sources = [planned, pulledPaths(entry), namedRegionPaths(entry)];
+  const pulled = pulledPaths(entry);
+  const sources = [planned, pulled, namedRegionPaths(entry)];
   const named = sources.find((paths) => paths.some(isNamingWorkFile));
   if (named === undefined) return { paths: [], repoWide: repositoryOf(entry) };
-  const paths = (named === planned ? ownPlanPaths(entry, named) : named).filter((path) => isCountingForOverlap(entry, path));
+  const current = named === pulled ? named : throughMoves(entry, named);
+  const paths = (named === planned ? ownPlanPaths(entry, current) : current).filter((path) => isCountingForOverlap(entry, path));
   return paths.length > 0 ? { paths, repoWide: null } : NO_CLAIM;
 }
 
