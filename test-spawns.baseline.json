@@ -72,7 +72,6 @@
     "src/packaging/wake-orders/wake-keyed-stale-dependencies.test.ts",
     "src/packaging/wake-reviewer/wake-reviewer-instance.test.ts",
     "src/packaging/wake-session/wake-herdr-stderr.test.ts",
-    "src/packaging/wake/backlog-report.test.ts",
     "src/packaging/work-gate-pull-requests/work-gate-closed-pr-branch.test.ts",
     "src/packaging/work-gate/host-drift-and-history-population.test.ts",
     "src/packaging/worktree/worktree-owner.test.ts",
