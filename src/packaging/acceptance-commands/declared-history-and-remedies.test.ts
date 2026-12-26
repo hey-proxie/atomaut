@@ -93,7 +93,7 @@ test("#1036: the tolerance is for the WRAPPER, never for surrounding text -- a r
 });
 
 /** The tool's own test that reaches `gh` through `mergeReadiness`: absolute, because the fixture project is the cwd and the tool is not in it. */
-const MERGE_GUARD_TEST = join(TOOL_SRC, "packaging", "merge-guard.test.ts");
+const MERGE_GUARD_TEST = join(TOOL_SRC, "packaging", "merge-guard", "merge-guard.test.ts");
 
 test("#1116: a closure refusal names `// no-token:` when that declaration would actually hold", () => {
   const hits = deriveClosureRequirements(MERGE_GUARD_TEST);

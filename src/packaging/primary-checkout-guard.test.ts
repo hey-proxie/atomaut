@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { updatePrimary } from "../update-primary-program.ts";
-import { UPDATE_PRIMARY_ARGV } from "./update-primary-argv.ts";
+import { UPDATE_PRIMARY_ARGV } from "./update-primary/update-primary-argv.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 
 test("updatePrimary in the primary calls fetch, then checkout --detach origin/main, then moves the "

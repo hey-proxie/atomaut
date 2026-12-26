@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 import { withGitSandbox } from "../lib/git-sandbox.ts";
 import { entriesOf, grownEntries, renamedSince } from "./moved-entries-fixture.ts";
 import { branchOffList, restrictedSyntaxReports, ROOT, textAtBase } from "./shrinking-list-fixture.ts";
-import type { Condition } from "./suite-slot-hold.types.ts";
+import type { Condition } from "./suite-slots/suite-slot-hold.types.ts";
 import type { BaselineFile, BaselineGrowth } from "./test-spawns-ratchet.types.ts";
 
 const BASELINE_FILE = "test-spawns.baseline.json";
