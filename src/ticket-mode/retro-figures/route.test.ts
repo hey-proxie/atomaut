@@ -1,0 +1,191 @@
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: none -- the code host is made up in memory and the clock is the test's
+/** HEY-440: `GET /api/retro` and `GET /api/retro/news`: the reading of the code host, its cache and its deadline, and what `check_in` is told. */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { testEach } from "../../lib/test-each.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import type { CodeHost } from "../../plugins/contracts/code-host.ts";
+import type { MergedPull, MergedPullsWindow } from "../../plugins/contracts/code-host-merged-pulls.types.ts";
+import { appendSendBack } from "../paperwork/send-backs.ts";
+import { isNews, shownNews } from "./news.ts";
+import { retroRoute } from "./route.ts";
+import type { Answered, RefusedCase } from "./route.test.types.ts";
+import type { NewsItem } from "./news.types.ts";
+import type { Tally } from "./figures.types.ts";
+import type { RetroRouteDependencies } from "./route.types.ts";
+
+const DAY = 86_400_000;
+const NOW = Date.parse("2026-12-27T12:00:00Z");
+const APP = "a11ign/app";
+const GROUP = "a".repeat(40);
+const SINCE = Date.parse("2026-12-25T00:00:00Z");
+
+const pull = (mergedAt: string, more: Partial<MergedPull> = {}): MergedPull =>
+  ({ url: `https://github.com/${APP}/pull/1`, repository: APP, number: 1, openedAt: mergedAt, mergedAt, firstReviewAt: null, approvedAt: null, removals: [], ...more });
+
+const REMOVED = pull("2026-12-25T11:00:00.000Z", { removals: [{ at: "2026-12-25T09:00:00Z", reason: "failed_checks", by: null, groupCommit: GROUP }] });
+
+/** A code host whose days hold `REMOVED` on the 25th, `more` laid over it, and the windows it was asked. */
+function hostOf(more: Partial<CodeHost> = {}) {
+  const asked: MergedPullsWindow[] = [];
+  const codeHost = {
+    async readMergedPulls(repositories: readonly string[], window: MergedPullsWindow) {
+      asked.push(window);
+      return repositories.map((repository) => ({ repository, pulls: window.since.startsWith("2026-12-25") ? [REMOVED] : [] }));
+    },
+    async readQueueFailure() { return { runId: 1, runUrl: "u", jobs: [{ name: "suite", step: null, detailsUrl: "d" }] }; },
+    async readCheckLog() { return "not ok 1 - adds two\n"; },
+    async readApprovedUnqueued() {
+      return [{ repository: APP, complete: true, pulls: [{ url: `https://github.com/${APP}/pull/2`, removal: { at: "2026-12-26T09:00:00Z", reason: "manual" } }] }];
+    },
+    ...more,
+  } as unknown as CodeHost;
+  return { codeHost, asked };
+}
+
+const dependenciesOf = (codeHost: CodeHost, more: Partial<RetroRouteDependencies> = {}): RetroRouteDependencies =>
+  ({ codeHost, repositories: async () => [APP], now: () => NOW, stateDir: temporaryDirectory("retro-route-"), ...more });
+
+const ask = async (dependencies: RetroRouteDependencies, query: Record<string, string> = {}, path = "/api/retro") =>
+  (await retroRoute(dependencies, { method: "GET", path, query: new URLSearchParams(query) })) as [number, Answered];
+
+const PERIOD = { since: String(SINCE), until: String(SINCE + 2 * DAY) };
+
+test("HEY-440: the answer reads each day from the period before to now, with the removals of merged and open pull requests and the test that failed", async () => {
+  const { codeHost, asked } = hostOf();
+  const [status, answer] = await ask(dependenciesOf(codeHost), PERIOD);
+  assert.equal(status, 200);
+  assert.deepEqual(asked.map(({ since }) => since.slice(8, 10)).toSorted((one, two) => one.localeCompare(two)), ["23", "24", "25", "26", "27"]);
+  assert.deepEqual(answer.tallies.map(({ section, name }) => [section, name]), [["queue", "failed_checks"], ["queue", "manual"]]);
+});
+
+test("HEY-440: a day that ended more than 24 hours ago is read once, and a later one again", async () => {
+  const { codeHost, asked } = hostOf();
+  const dependencies = dependenciesOf(codeHost);
+  await ask(dependencies, PERIOD);
+  asked.length = 0;
+  await ask(dependencies, PERIOD);
+  assert.deepEqual(asked.map(({ since }) => since.slice(8, 10)).toSorted((one, two) => one.localeCompare(two)), ["26", "27"]);
+});
+
+test("HEY-440: a test in two removals has its own line", async () => {
+  const two = pull("2026-12-25T11:00:00Z", { removals: [1, 2].map((hour) => ({ at: `2026-12-25T0${hour}:00:00Z`, reason: "failed_checks", by: null, groupCommit: GROUP })) });
+  const { codeHost } = hostOf({ readMergedPulls: async (repositories) => repositories.map((repository) => ({ repository, pulls: [two] })) });
+  const [, answer] = await ask(dependenciesOf(codeHost), PERIOD);
+  assert.deepEqual(answer.tallies.filter(({ section }) => section === "test").map(({ name, count }) => [name, count]), [["adds two", 2]]);
+});
+
+const never = (): Promise<never> => new Promise(() => {});
+
+test("HEY-440: a code host that never answers is named as not read, and the answer still ends at the deadline", async () => {
+  let clock = NOW;
+  const waits: number[] = [];
+  const wait = async (ms: number): Promise<void> => { waits.push(ms); clock += ms; };
+  const { codeHost } = hostOf({ readMergedPulls: never, readApprovedUnqueued: never });
+  const [status, answer] = await ask(dependenciesOf(codeHost, { now: () => clock, wait }), PERIOD);
+  assert.equal(status, 200);
+  assert.ok(clock - NOW <= 15_000, `took ${clock - NOW} ms of the test's clock`);
+  assert.ok(answer.notes.some((note) => note.startsWith(`${APP}: 5 days of merged pull requests not read`)), answer.notes.join("\n"));
+  assert.ok(answer.notes.includes("removals of pull requests still open: not read"));
+  assert.ok(waits.length > 0);
+});
+
+test("HEY-440: a repository the host cannot read is not read, never counted as none", async () => {
+  const { codeHost } = hostOf({ readMergedPulls: async (repositories) => repositories.map((repository) => ({ repository, pulls: null })) });
+  const [, answer] = await ask(dependenciesOf(codeHost), PERIOD);
+  assert.ok(answer.notes.some((note) => note.includes("its pull request and queue figures are not read")));
+});
+
+testEach("HEY-440: a part the code host cannot give is said", [
+  { name: "no readMergedPulls", more: { readMergedPulls: undefined }, repositories: [APP], says: /no readMergedPulls/ },
+  { name: "no repositories", more: {}, repositories: [], says: /names no repositories/ },
+], async ({ more, repositories, says }) => {
+  const [, answer] = await ask(dependenciesOf(hostOf(more).codeHost, { repositories: async () => repositories }), PERIOD);
+  assert.match(answer.notes.join("\n"), says);
+});
+
+test("HEY-440: a source that cannot be read costs only its own part", async () => {
+  const dependencies = dependenciesOf(hostOf().codeHost);
+  const { mkdirSync } = await import("node:fs");
+  mkdirSync(`${dependencies.stateDir}/tickets/send-backs.jsonl`, { recursive: true });
+  const [, answer] = await ask(dependencies, PERIOD);
+  assert.match(answer.notes.join("\n"), /send-backs: not read/);
+  assert.ok(answer.tallies.length > 0);
+});
+
+test("HEY-440: the period is the last 7 days when none is given", async () => {
+  const [, answer] = await ask(dependenciesOf(hostOf().codeHost));
+  assert.deepEqual([answer.since, answer.until, answer.previousSince], [NOW - 7 * DAY, NOW, NOW - 14 * DAY]);
+});
+
+testEach<RefusedCase>("HEY-440: a period out of reach is refused", [
+  { name: "since over 17 days back", query: { since: String(NOW - 18 * DAY) }, says: /since must be/ },
+  { name: "since that is no time", query: { since: "x" }, says: /since must be/ },
+  { name: "until before since", query: { since: String(NOW - DAY), until: String(NOW - 2 * DAY) }, says: /until must be/ },
+], async ({ query, says }) => {
+  const [status, answer] = await ask(dependenciesOf(hostOf().codeHost), query);
+  assert.equal(status, 400);
+  assert.match(answer.error!, says);
+});
+
+testEach("HEY-440: another request, and a board with no state directory, are not the route's", [
+  { name: "another path", method: "GET", path: "/api/retro/other", stateDir: "/x" },
+  { name: "a write", method: "POST", path: "/api/retro", stateDir: "/x" },
+  { name: "no state directory", method: "GET", path: "/api/retro", stateDir: undefined },
+], async ({ method, path, stateDir }) => {
+  const dependencies = dependenciesOf(hostOf().codeHost, { stateDir });
+  assert.equal(await retroRoute(dependencies, { method, path, query: new URLSearchParams() }), undefined);
+});
+
+test("HEY-440: the news is worked out in the background when asked, at most once an hour, and is empty before there is an answer", async () => {
+  const { codeHost, asked } = hostOf();
+  let clock = NOW;
+  const dependencies = dependenciesOf(codeHost, { now: () => clock });
+  for (const number of [1, 2, 3]) appendSendBack(dependencies.stateDir!, { at: NOW - DAY, url: `https://github.com/${APP}/pull/${number}`, head: "h", kind: "code", reason: "untested" });
+  appendSendBack(dependencies.stateDir!, { at: NOW - 20 * DAY, url: `https://github.com/${APP}/pull/9`, head: "h", kind: "code" });
+  const [, first] = await ask(dependencies, {}, "/api/retro/news");
+  assert.deepEqual(first.items, []);
+  await new Promise((done) => setTimeout(done, 200));
+  const reads = asked.length;
+  const [, second] = await ask(dependencies, {}, "/api/retro/news");
+  assert.deepEqual(second.items, ["untested 3 (was 0)"]);
+  assert.equal(asked.length, reads);
+  clock += 3_600_000;
+  await ask(dependencies, {}, "/api/retro/news");
+  await new Promise((done) => setTimeout(done, 200));
+  assert.ok(asked.length > reads);
+});
+
+const tally = (count: number, before: number | null, more: Partial<Tally> = {}): Tally => ({ section: "queue", name: "manual", count, before, runs: ["a"], ...more });
+
+testEach("HEY-440: what is news", [
+  { name: "new at 3", item: tally(3, 0), news: true },
+  { name: "new below the floor", item: tally(2, 0), news: false },
+  { name: "doubled at 4", item: tally(4, 2), news: true },
+  { name: "doubled below the floor", item: tally(3, 1), news: false },
+  { name: "grown, not doubled", item: tally(5, 3), news: false },
+  { name: "no earlier period", item: tally(9, null), news: false },
+  { name: "a kind of send-back, which is no item", item: tally(9, 0, { section: "sent-back" }), news: false },
+  { name: "not said, which is no reason", item: tally(9, 0, { section: "reason", name: "not said" }), news: false },
+  { name: "a file, in hours", item: tally(1, 0, { section: "file", hours: 3 }), news: true },
+  { name: "a file of many short waits", item: tally(9, 0, { section: "file", hours: 1 }), news: false },
+], ({ item, news }) => { assert.equal(isNews(item), news); });
+
+test("HEY-440: an item is shown for 24 hours from when it first qualified, and again once it has dropped away and come back", () => {
+  const stateDirectory = temporaryDirectory("retro-news-");
+  const item = { id: "queue manual", section: "queue" as const, words: "manual 3 (was 0)" };
+  assert.deepEqual(shownNews(stateDirectory, [item], NOW), [item.words]);
+  assert.deepEqual(shownNews(stateDirectory, [item], NOW + DAY - 1), [item.words]);
+  assert.deepEqual(shownNews(stateDirectory, [item], NOW + DAY), []);
+  shownNews(stateDirectory, [], NOW + 2 * DAY);
+  assert.deepEqual(shownNews(stateDirectory, [item], NOW + 3 * DAY), [item.words]);
+});
+
+const item = (name: string): NewsItem => ({ id: name, section: "queue", words: name });
+
+test("HEY-440: at most three items are shown, the newest to qualify first", () => {
+  const stateDirectory = temporaryDirectory("retro-news-");
+  shownNews(stateDirectory, [item("a")], NOW);
+  assert.deepEqual(shownNews(stateDirectory, ["a", "b", "c", "d"].map(item), NOW + 1), ["b", "c", "d"]);
+});

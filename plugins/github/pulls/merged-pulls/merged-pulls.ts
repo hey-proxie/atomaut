@@ -1,0 +1,87 @@
+/**
+ * The pull requests of several repositories that merged in a stretch of time, with their reviews and merge queue removals (contract 5.9, HEY-440). One GraphQL search a repository a page.
+ */
+import type { MergedPull, MergedPullRemoval, MergedPullsRepository, MergedPullsWindow } from "../../../../src/plugins/contracts/code-host-merged-pulls.types.ts";
+import { removalOf } from "../unqueued/removal.ts";
+import type { AsyncGh } from "../../index.types.ts";
+import type { GraphqlNode } from "../unqueued/index.types.ts";
+
+/** A search page, and the most results GitHub's search gives of one query: a stretch with more is not read whole. */
+const PAGE = 100;
+const SEARCH_MAX = 1000;
+
+const REPOSITORY_NAME = /^[\w.-]+\/[\w.-]+$/;
+
+const QUERY = `query($q: String!, $after: String) { search(query: $q, type: ISSUE, first: ${PAGE}, after: $after) { issueCount pageInfo { hasNextPage endCursor } nodes { ... on PullRequest {
+  number url createdAt mergedAt author { login }
+  reviews(first: 20) { nodes { state submittedAt author { login } } }
+  approvals: reviews(states: APPROVED, last: 30) { nodes { submittedAt } }
+  timelineItems(last: 30, itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT]) { nodes { ... on RemovedFromMergeQueueEvent { createdAt reason actor { login } beforeCommit { oid } } } }
+} } } }`;
+
+/** `time` without its milliseconds, as GitHub's search takes it. PURE. */
+const searchTime = (time: number): string => `${new Date(time).toISOString().slice(0, 19)}Z`;
+
+/** The search of the pull requests of `repository` merged in `window`, `since` to `until`, whose end is not part of it. PURE. */
+export const mergedSearch = (repository: string, window: MergedPullsWindow): string =>
+  `repo:${repository} is:pr is:merged merged:${searchTime(Date.parse(window.since))}..${searchTime(Date.parse(window.until) - 1000)}`;
+
+/**
+ * Each of `repositories` with the pull requests merged in `window`, or `pulls: null` for one that could not be read whole.
+ * @param repositories the repositories, each `owner/name`
+ * @param window the stretch asked about
+ * @param gh runs a `gh` call and resolves to its text
+ */
+export async function readMergedPulls(repositories: readonly string[], window: MergedPullsWindow, gh: AsyncGh): Promise<readonly MergedPullsRepository[]> {
+  return Promise.all(repositories.map(async (repository) => ({ repository, pulls: await pullsOf(repository, window, gh) })));
+}
+
+async function pullsOf(repository: string, window: MergedPullsWindow, gh: AsyncGh): Promise<MergedPull[] | null> {
+  return REPOSITORY_NAME.test(repository) ? readPulls(repository, window, gh) : null;
+}
+
+async function readPulls(repository: string, window: MergedPullsWindow, gh: AsyncGh): Promise<MergedPull[] | null> {
+  try {
+    const nodes = await pagesOf(mergedSearch(repository, window), gh, null);
+    return nodes === null ? null : nodes.map((node) => mergedPullOf(repository, node));
+  } catch {
+    return null;
+  }
+}
+
+/** Every node of the search `query` from the cursor `after`, page by page through `gh`, or null for an answer that is no search or a search GitHub cuts short. */
+async function pagesOf(query: string, gh: AsyncGh, after: string | null): Promise<GraphqlNode[] | null> {
+  const cursor = after === null ? [] : ["-f", `after=${after}`];
+  const search: GraphqlNode | undefined = JSON.parse(await gh(["api", "graphql", "-f", `query=${QUERY}`, "-f", `q=${query}`, ...cursor]))?.data?.search;
+  if (!Array.isArray(search?.nodes) || search.issueCount > SEARCH_MAX) return null;
+  if (search.pageInfo?.hasNextPage !== true) return search.nodes;
+  const rest = await pagesOf(query, gh, search.pageInfo.endCursor);
+  return rest === null ? null : [...search.nodes, ...rest];
+}
+
+function mergedPullOf(repository: string, node: GraphqlNode): MergedPull {
+  return { url: node.url, repository, number: node.number, openedAt: node.createdAt, mergedAt: node.mergedAt, firstReviewAt: firstReviewOf(node), approvedAt: approvalOf(node), removals: removalsOf(node) };
+}
+
+/** The first review of `node` that was submitted and is not the author's own, or null. PURE. */
+function firstReviewOf(node: GraphqlNode): string | null {
+  const reviews: GraphqlNode[] = node.reviews?.nodes ?? [];
+  const first = reviews.find((review) => typeof review.submittedAt === "string" && review.state !== "PENDING" && review.author?.login !== node.author?.login);
+  return first?.submittedAt ?? null;
+}
+
+/** The last approval of `node` submitted no later than its merge, or null. PURE. */
+function approvalOf(node: GraphqlNode): string | null {
+  const approvals: GraphqlNode[] = node.approvals?.nodes ?? [];
+  const before = approvals.filter(({ submittedAt }) => typeof submittedAt === "string" && Date.parse(submittedAt) <= Date.parse(node.mergedAt));
+  return before.at(-1)?.submittedAt ?? null;
+}
+
+/** The removals of `node`, the merge itself left out. PURE. */
+function removalsOf(node: GraphqlNode): MergedPullRemoval[] {
+  const events: GraphqlNode[] = node.timelineItems?.nodes ?? [];
+  return events.flatMap((event) => {
+    const removal = removalOf(event, { headMoved: false });
+    return removal === null ? [] : { at: removal.at, reason: removal.reason, by: removal.by, groupCommit: event.beforeCommit?.oid ?? null };
+  });
+}

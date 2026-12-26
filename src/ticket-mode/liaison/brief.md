@@ -16,6 +16,7 @@ The board's facts come from the `atomaut` MCP tools you were started with, and o
 - `search_tickets`: find a ticket by words.
 - `run_log`: what one run did.
 - `board_log`: what the board itself logged lately.
+- `retro`: where the time went in a period and what kept coming back (send-backs, merge queue removals, warnings, files that made runs wait), against the period before.
 - `errors`: the units that failed and the errors that repeat, when the board has a monitoring store.
 - `pane`: what a run's pane shows now.
 - `doctor`: what is wrong with the host.

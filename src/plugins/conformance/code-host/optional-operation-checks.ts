@@ -244,6 +244,17 @@ export const OPTIONAL_OPERATION_CHECKS: Readonly<Record<string, Conditional<Subj
         `readApprovedUnqueued(${probe.repository}) must read { url, repository, number, title, author, draft, holds, removal }`);
     },
   },
+  "readMergedPulls answers each repository on its own, and says one it cannot read, never an empty list": {
+    applies: ({ host }) => typeof host.readMergedPulls === "function",
+    reason: "the code host has no readMergedPulls, which is optional (contract 5.9)",
+    run: async ({ host, probe }) => {
+      const answered = await host.readMergedPulls!([probe.repository, "not a repository"], { since: "2026-01-01T00:00:00Z", until: "2026-01-02T00:00:00Z" });
+      expect(answered.map(({ repository }) => repository).join(",") === `${probe.repository},not a repository`, "readMergedPulls must answer each repository asked, in order");
+      expect(answered[1].pulls === null, "readMergedPulls must answer pulls: null for a repository it cannot read: never an empty list");
+      expect(answered[0].pulls === null || answered[0].pulls.every((pull) => isString(pull.url) && Number.isSafeInteger(pull.number) && isString(pull.openedAt) && isString(pull.mergedAt) && Array.isArray(pull.removals)),
+        `readMergedPulls(${probe.repository}) must read { url, repository, number, openedAt, mergedAt, firstReviewAt, approvedAt, removals }`);
+    },
+  },
   "readQueuedHead answers null for a pull request and a merge group it cannot read": {
     applies: ({ host }) => typeof host.readQueuedHead === "function",
     reason: "the code host has no readQueuedHead, which is optional (contract 5.6)",

@@ -34,6 +34,7 @@ import { noteStopping, poolFigures } from "../pool-start/pool-figures.ts";
 import { startReadsSettled } from "../pool-start/pool-start-reads.ts";
 import { heldForFit, phaseOfRun, tellRun, isWaitingOnFleetJob } from "../host-pressure/pool-fit.ts";
 import { noteCommandStopped } from "../host-pressure/pool-stopped.ts";
+import { noteDiskSearch } from "../retro-figures/record.ts";
 import type { CommandStoppedBody } from "../host-pressure/pool-stopped.types.ts";
 import { tellStalledCommand } from "../stalled-commands/pool-tell.ts";
 import { claimWarningOf, pullReviewsOf, releaseReviewers, reviewNewHeads, startGreenReviewers } from "../pool-reviewers/pool-reviewers.ts";
@@ -186,6 +187,7 @@ function runTells(context: PoolContext) {
     tellRun: (unit: string, text: string) => tellRun(context, unit, text),
     tellStalledCommand: (unit: string, notice: StalledNotice) => tellStalledCommand(context, unit, notice),
     noteCommandStopped: (unit: string, body: CommandStoppedBody) => noteCommandStopped(context, unit, body),
+    noteDiskSearch: (unit: string) => noteDiskSearch(context, unit),
   };
 }
 

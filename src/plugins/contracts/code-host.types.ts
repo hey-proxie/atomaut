@@ -1,3 +1,4 @@
+import type { MergedPullsRepository, MergedPullsWindow } from "./code-host-merged-pulls.types.ts";
 import type { UnqueuedRepository } from "./code-host-unqueued.types.ts";
 
 import type { DEPENDENCY_PULL_AUTHOR } from "./code-host.ts";
@@ -407,6 +408,11 @@ export interface CodeHost extends CodeHostPort {
    * Null for "could not ask" at all; a repository that could not be read says so with `pulls: null`, never an empty list.
    */
   readApprovedUnqueued?(repositories: readonly string[]): Promise<readonly UnqueuedRepository[] | null>;
+  /**
+   * Contract 5.9 (HEY-440): the pull requests of each of `repositories` merged within `window`, each with when it was opened, first reviewed, last approved and merged, and each removal from the merge queue. A repository that cannot be read, or not
+   * whole, says so with `pulls: null`, never an empty list.
+   */
+  readMergedPulls?(repositories: readonly string[], window: MergedPullsWindow): Promise<readonly MergedPullsRepository[]>;
   /**
    * What the OPEN pull request at `url` holds that its base does not (contract 4.4), read as {@link CodeHost.readClosedWork} reads a closed one: the commits on its head that are not on its base and the files they change, as the host's compare of the base with the head COMMIT reads them. Null for "could not ask":
    * a pull request that is not open, an address that is no pull request of the host, a refused read, an answer it cannot read and a compare cut short of its commits are all null. A pull request whose commits are all on its base answers a {@link ClosedWork} with no commits. A host without it is read as one that cannot be asked.

@@ -30,7 +30,7 @@ const listed = (head: string, lines: readonly string[]): string[] => (lines.leng
 
 /** The whole concise answer, worded from what is `said`. PURE. */
 export function checkInText(said: Said): string {
-  return [lanesPart(said), changesPart(said), sendBacksPart(said), unqueuedPart(said), holdsPart(said), runningPart(said), queuedPart(said), hostPart(said), errorsPart(said)].flat().join("\n");
+  return [lanesPart(said), changesPart(said), sendBacksPart(said), retroPart(said), unqueuedPart(said), holdsPart(said), runningPart(said), queuedPart(said), hostPart(said), errorsPart(said)].flat().join("\n");
 }
 
 /** The lanes' counts, then each item that needs a person, whole: from the `record`, the `reads` that failed, and ages told at `now`. PURE. */
@@ -66,6 +66,9 @@ function sendBacksPart({ record }: Said): string[] {
   const noted = unnamed === 0 ? "" : ` (${unnamed} with no Send-back: line, counted as code)`;
   return [`Sent back: ${sent}${noted}.${held === 0 ? "" : ` Held back before a review: ${held}.`}`];
 }
+
+/** What is new in the retro or doubled, by the `record`, on one line; nothing when there is none. PURE. */
+const retroPart = ({ record }: Said): string[] => (record.retro.length === 0 ? [] : [`New in the retro: ${record.retro.join("; ")}`]);
 
 /** Every approved pull request that is neither armed nor queued, whole, by the `record`, or why the `reads` gave none; then what was not read, so that an unread repository is never taken for one with none. PURE. */
 function unqueuedPart({ record, reads }: Said): string[] {

@@ -1,0 +1,165 @@
+/**
+ * What `retro` reads of the code host (HEY-440): the merged pull requests one day at a time, {@link AT_ONCE} days at once, the removals of approved pull requests still open, and the test behind each removal for failed checks. Everything ends
+ * by the ask's deadline, and what was not back by then is named, never counted as none.
+ */
+import { attemptAsync } from "../../lib/attempt.ts";
+import type { MergedPull, MergedPullsRepository } from "../../plugins/contracts/code-host-merged-pulls.types.ts";
+import type { UnqueuedPull, UnqueuedRepository } from "../../plugins/contracts/code-host-unqueued.types.ts";
+import { jobFailureOf } from "../check-failures/job-failure.ts";
+import { loadDayCache, saveDayCache } from "./day-cache.ts";
+import { DAY_MS } from "./record.ts";
+import type { DayCache } from "./day-cache.types.ts";
+import type { QueueRemoval, Window } from "./figures.types.ts";
+import type { Act, DaysRead, HostAsk, HostRead, Limit, RawRemoval, Read, Removals } from "./host-reads.types.ts";
+
+/** The most days read at once. */
+const AT_ONCE = 8;
+/** The share of the reading that the tests behind removals have. */
+const TESTS_MS = 8_000;
+
+/** Tests already read, by merge group, for as long as the process lives. */
+const TESTS = new Map<string, string>();
+
+/**
+ * The code host's part of the answer of `ask` for `period`. Days are read from the start of the period before up to now, since a removal of the period can be of a pull request merged after it.
+ */
+export async function readHost(ask: HostAsk, period: Window): Promise<HostRead> {
+  const missing = missingWords(ask);
+  if (missing !== null) return { pulls: null, removals: [], pullsBeforeRead: false, notRead: [`pull request and queue figures: ${missing}`] };
+  const periodDay = Math.floor(period.since / DAY_MS) * DAY_MS;
+  const read = await readDays(ask, daysToRead(ask, period));
+  const pulls = pullsOf(ask, read, periodDay);
+  const { removals, isOpenRead } = await removalsOf(ask, pulls);
+  const notRead = [...unreadNotes(ask, read, periodDay), ...(isOpenRead ? [] : ["removals of pull requests still open: not read"])];
+  const pullsBeforeRead = read.unread.values().every((days) => days.length === 0);
+  return { pulls, removals: await withTests(ask, removals, period), pullsBeforeRead, notRead };
+}
+
+/** The days from the start of the period before the one from `since` to `until` up to the present of `clock`. PURE. */
+function daysToRead({ clock }: HostAsk, { since, until }: Window): number[] {
+  const previousSince = since - (until - since);
+  return daysOf(previousSince, Math.max(clock.now(), previousSince + 1));
+}
+
+/** Why `codeHost` cannot be asked about `repositories` at all, or null. */
+function missingWords({ codeHost, repositories }: HostAsk): string | null {
+  if (codeHost.readMergedPulls === undefined) return "this instance's code host has no readMergedPulls (code host contract 5.9)";
+  return repositories.length === 0 ? "the board names no repositories" : null;
+}
+
+/** The start of each day from the one of `from` to the one before `to`. PURE. */
+export function daysOf(from: number, to: number): number[] {
+  const first = Math.floor(from / DAY_MS) * DAY_MS;
+  return Array.from({ length: Math.ceil((to - first) / DAY_MS) }, (_, index) => first + index * DAY_MS);
+}
+
+/** Each of `days` of `ask`, the newest first, and by repository the days not read. */
+async function readDays(ask: HostAsk, days: readonly number[]): Promise<DaysRead> {
+  const cache = loadDayCache(ask.stateDir);
+  const read = new Map<number, Record<string, readonly MergedPull[]>>();
+  await inTurns(days.toReversed(), AT_ONCE, async (day) => { read.set(day, await readDay(ask, cache, day)); });
+  saveDayCache(ask.stateDir, cache, ask.clock.now());
+  const unread = new Map(ask.repositories.map((repository) => [repository, days.filter((day) => read.get(day)?.[repository] === undefined)] as const));
+  return { days: read, unread };
+}
+
+/** Do `act` to each of `items`, at most `atOnce` at a time, in order. */
+async function inTurns<T>(items: readonly T[], atOnce: number, act: Act<T>): Promise<void> {
+  const rest = items.values();
+  const turn = async (): Promise<void> => {
+    for (const item of rest) await act(item);
+  };
+  await Promise.all(Array.from({ length: atOnce }, turn));
+}
+
+/** Read `day` of the repositories of `ask` that `cache` lacks; what stays unread is absent from the answer. A day ended more than 24 hours ago is kept. */
+async function readDay(ask: HostAsk, cache: DayCache, day: number): Promise<Record<string, readonly MergedPull[]>> {
+  const name = new Date(day).toISOString().slice(0, 10);
+  const held = { ...cache[name] };
+  const missing = ask.repositories.filter((repository) => held[repository] === undefined);
+  if (missing.length === 0) return held;
+  const window = { since: new Date(day).toISOString(), until: new Date(day + DAY_MS).toISOString() };
+  const read = await byDeadline(() => ask.codeHost.readMergedPulls!(missing, window), ask);
+  Object.assign(held, Object.fromEntries((read ?? []).flatMap(({ repository, pulls }) => (pulls === null ? [] : [[repository, pulls]]))));
+  if (ask.clock.now() - (day + DAY_MS) > DAY_MS) Object.assign(cache, { [name]: held });
+  return held;
+}
+
+/** What `read` answers, or null when it fails or is not back by the `limit`. */
+export async function byDeadline<T>(read: Read<T>, limit: Limit): Promise<T | null> {
+  const left = limit.deadline - limit.clock.now();
+  if (left <= 0) return null;
+  const answered = attemptAsync(read);
+  const late = async (): Promise<null> => {
+    await limit.clock.wait(left);
+    return null;
+  };
+  const first = await Promise.race([answered, late()]);
+  return first !== null && first.ok ? first.value : null;
+}
+
+/** The pulls of each repository of `ask` over the days `read`. A repository with a day of the period (from `periodDay`) unread is null. PURE. */
+function pullsOf(ask: HostAsk, read: DaysRead, periodDay: number): MergedPullsRepository[] {
+  return ask.repositories.map((repository) => {
+    if (read.unread.get(repository)!.some((day) => day >= periodDay)) return { repository, pulls: null };
+    return { repository, pulls: read.days.values().toArray().flatMap((byRepository) => byRepository[repository] ?? []) };
+  });
+}
+
+/** The removals of the merged `pulls`, and the last one of each approved open one that `ask` reads, each once. */
+async function removalsOf(ask: HostAsk, pulls: readonly MergedPullsRepository[]): Promise<Removals> {
+  const merged = pulls.flatMap(mergedRemovalsOf);
+  if (ask.codeHost.readApprovedUnqueued === undefined) return { removals: merged, isOpenRead: false };
+  const unqueued = await byDeadline(() => ask.codeHost.readApprovedUnqueued!(ask.repositories), ask);
+  const open = (unqueued ?? []).flatMap(openRemovalsOf);
+  const all = new Map([...open, ...merged].map((removal) => [`${removal.url} ${removal.at}`, removal]));
+  return { removals: all.values().toArray(), isOpenRead: unqueued !== null && unqueued.every(({ pulls: own }) => own !== null) };
+}
+
+/** The removals of the merged pull requests of one repository, from its `pulls`. PURE. */
+const mergedRemovalsOf = ({ pulls }: MergedPullsRepository): RawRemoval[] => (pulls === null ? [] : pulls.flatMap(({ url, removals }) =>
+  removals.map(({ at, reason, groupCommit }): RawRemoval => ({ url, at: Date.parse(at), reason, groupCommit }))));
+
+/** The last removal of each approved open one of the `pulls` of a repository. PURE. */
+const openRemovalsOf = ({ pulls }: UnqueuedRepository): RawRemoval[] => (pulls === null ? [] : pulls.flatMap(openRemovalOf));
+
+function openRemovalOf({ url, removal }: UnqueuedPull): RawRemoval[] {
+  return removal === null ? [] : [{ url, at: Date.parse(removal.at), reason: removal.reason, groupCommit: null }];
+}
+
+/** Each of `removals` with its test, read through `ask` for those for failed checks in `period` or the one before, within the time the tests share. */
+async function withTests(ask: HostAsk, removals: readonly RawRemoval[], period: Window): Promise<QueueRemoval[]> {
+  const limit = { clock: ask.clock, deadline: Math.min(ask.deadline, ask.clock.now() + TESTS_MS) };
+  const from = period.since - (period.until - period.since);
+  return Promise.all(removals.map(async (removal): Promise<QueueRemoval> => {
+    const { url, at, reason } = removal;
+    const isWanted = reason === "failed_checks" && at >= from && at < period.until;
+    return { url, at, reason, test: isWanted ? await knownTestOf(ask, removal, limit) : null };
+  }));
+}
+
+async function knownTestOf(ask: HostAsk, removal: RawRemoval, limit: Limit): Promise<string | null> {
+  const key = `${removal.url} ${removal.groupCommit}`;
+  const test = TESTS.get(key) ?? await byDeadline(() => testOf(ask, removal), limit);
+  if (test !== null) TESTS.set(key, test);
+  return test;
+}
+
+/** The test the merge group `groupCommit` of the pull request at `url` failed on, or null when `codeHost` cannot say. */
+async function testOf({ codeHost }: HostAsk, { url, groupCommit }: RawRemoval): Promise<string | null> {
+  if (groupCommit === null || codeHost.readQueueFailure === undefined || codeHost.readCheckLog === undefined) return null;
+  const failure = await codeHost.readQueueFailure(url, groupCommit);
+  const logs = await Promise.all((failure?.jobs ?? []).map((job) => codeHost.readCheckLog!(job.detailsUrl)));
+  const failed = logs.map((text) => (text === null ? null : jobFailureOf(text)));
+  return failed.find((each) => each?.kind === "test")?.text ?? null;
+}
+
+/** What the answer says of the days of `read` not had for the repositories of `ask`, the period beginning on `periodDay`. PURE. */
+function unreadNotes(ask: HostAsk, read: DaysRead, periodDay: number): string[] {
+  return ask.repositories.flatMap((repository) => {
+    const days = read.unread.get(repository)!;
+    if (days.length === 0) return [];
+    const part = days.some((day) => day >= periodDay) ? "its pull request and queue figures are not read" : "the period before is not read whole";
+    return `${repository}: ${days.length} days of merged pull requests not read in time or refused, so ${part}`;
+  });
+}

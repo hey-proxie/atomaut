@@ -1,6 +1,9 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the code host, the reviewer, the paperwork read and the clock are all injected fakes; nothing is spawned
 /** HEY-375: the board starts no reviewer for a head whose paperwork is incomplete. */
+import { testEach } from "../../lib/test-each.ts";
+import { loadSendBacks, reasonOfReview } from "./send-backs.ts";
+import type { ReasonCase } from "./send-backs.types.ts";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -154,6 +157,24 @@ test("a review that asks for changes and a head held back are recorded by kind, 
   await run.look();
   await run.look();
   assert.deepEqual(recordedKinds(run.fixture.settings.stateDir), ["paperwork", "held"]);
+});
+
+test("HEY-440: a send-back is recorded with the word of its Reason: line", async () => {
+  const run = await board({ held: false });
+  run.pull.reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: "c".repeat(40), at: START, body: "Review\nSend-back: code\nReason: untested" }];
+  await run.look();
+  assert.deepEqual(loadSendBacks(run.fixture.settings.stateDir).filter(({ kind }) => kind === "code").map(({ reason }) => reason), ["untested"]);
+});
+
+testEach<ReasonCase>("HEY-440: the reason of a review is the word on the line below its Send-back: line", [
+  ...["untested", "acceptance", "contract", "paperwork", "other"].map((word) => ({ name: word, body: `v\nSend-back: code\nReason: ${word}`, reason: word })),
+  { name: "in bold and backticks, after a blank line", body: "**Send-back:** `code`\n\n**Reason:** `contract`", reason: "contract" },
+  { name: "none", body: "Send-back: code", reason: undefined },
+  { name: "an unknown word", body: "Send-back: code\nReason: speed", reason: undefined },
+  { name: "not below the Send-back: line", body: "Reason: untested\nSend-back: code", reason: undefined },
+  { name: "no Send-back: line", body: "Reason: untested", reason: undefined },
+], ({ body, reason }) => {
+  assert.equal(reasonOfReview(body).reason, reason);
 });
 
 test("a head held after its reviewer started keeps one block and one round through the looks, and the block ends with the edit", async () => {

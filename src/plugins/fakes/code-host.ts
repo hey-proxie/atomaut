@@ -6,6 +6,8 @@ import { stackSettlesOf } from "./pulls/code-host-stack-settles.ts";
 import { createFakeRows, emptyRowsWorld } from "./code-host-rows.ts";
 import { pullRecordsOf } from "./pulls/code-host-pull-record.ts";
 import type { FakeQueuedHeads, FakeUnqueued } from "./pulls/code-host-unqueued.types.ts";
+import { mergedPullsOf } from "./pulls/code-host-merged-pulls.ts";
+import type { FakeMergedPulls } from "./pulls/code-host-merged-pulls.types.ts";
 import { queuedHeadsOf, unqueuedOf } from "./pulls/code-host-unqueued.ts";
 import { HOST } from "./repository/code-host-fake-state.ts";
 import { checksAndClaimsOf } from "./checks/code-host-fake-checks.ts";
@@ -106,7 +108,7 @@ function pullsWorldOf(login: string | null) {
   };
 }
 
-const unqueuedWorldOf = () => ({ unqueued: new Map() as FakeUnqueued, queuedHeads: new Map() as FakeQueuedHeads });
+const unqueuedWorldOf = () => ({ mergedPulls: new Map() as FakeMergedPulls, unqueued: new Map() as FakeUnqueued, queuedHeads: new Map() as FakeQueuedHeads });
 
 function repositoriesWorldOf(login: string | null): FakeRepositories {
   return {
@@ -164,7 +166,7 @@ function pullHostOf(world: FakeWorld) {
   return {
     ...readsOf({ pulls: world.pulls, repositories: world.repositories, defaultBranches: world.defaultBranches, login: world.login, calls: world.calls }),
     ...repositoryNamesOf(world.names, world.calls), ...closedWorkOf(world.pulls, world.calls), ...pullRecordsOf(world.pulls, world.calls),
-    ...unqueuedOf(world.unqueued, world), ...queuedHeadsOf(world.queuedHeads, world.calls),
+    ...mergedPullsOf(world.mergedPulls, world), ...unqueuedOf(world.unqueued, world), ...queuedHeadsOf(world.queuedHeads, world.calls),
     ...equalPatchesOf(world.pulls, world.calls), ...mergeFlowsOf(world.mergeFlows, world.calls),
   };
 }
@@ -197,7 +199,7 @@ function repositoryHostOf(world: FakeWorld): Pick<CodeHost, "sweepRetargets" | "
 function exposedStateOf(world: FakeWorld) {
   return {
     listeners: world.listeners, rowsWorld: world.rowsWorld, checksAndClaims: world.checksAndClaims, branchUpdates: world.branchUpdates,
-    closes: world.closes, comments: world.comments, unqueued: world.unqueued, queuedHeads: world.queuedHeads, stackMerges: world.stackMerges, ciRuns: world.ciRuns,
+    closes: world.closes, comments: world.comments, mergedPulls: world.mergedPulls, unqueued: world.unqueued, queuedHeads: world.queuedHeads, stackMerges: world.stackMerges, ciRuns: world.ciRuns,
   };
 }
 

@@ -596,6 +596,18 @@ only the tools its workers need, such as its tracker's reads. A machine adds its
 
 **A worker's command has no input (HEY-430).** Claude Code leaves a command's standard input open where it holds a heredoc or a `<`, so a `cat` that nothing feeds waited until the tool's time limit. A SessionStart hook in a worker's settings adds `closed-input.sh` to the `CLAUDE_ENV_FILE` that Claude Code gives it, which runs in the shell of each Bash command, a subagent's too, before the command. It closes the input with `exec < /dev/null`, and heredocs, pipes and `<` work as before. The command is not rewritten, so the permission checks and `ticket:hook` read it as the worker wrote it: a hook that put the same words in front of it made Claude Code ask a person about some `cd … && rm` commands. A script that is missing or unreadable leaves the command as it was. The settings name no `CLAUDE_ENV_FILE`, so one that the host's environment or the person's settings name still runs, as does a SessionStart hook's own. The Claude reviewer reads no settings file, and each of its commands goes through its shell script, which closes the input itself.
 
+## Where the time went, and what keeps coming back (HEY-440)
+
+`atomaut retro`, and the MCP's `retro` tool, read a period (the last 7 days unless `--since` and `--until` say otherwise, at most 17 days back) and put each figure beside the period of the same length before it. It changes nothing and files nothing. It is not the daily lessons job that writes to `retro/`, and it is not the older `org-retro`.
+
+- **Time**, median and 9 in 10, per repository: queued, planning, building, waiting on a fleet job, a ticket or a file, opened to first review, last approval to merged, and opened to merged. A run with work in two repositories counts in each.
+- **What sent work back:** by `Send-back:` kind, and by the word on the `Reason:` line a reviewer writes below it (`untested`, `acceptance`, `contract`, `paperwork`, `other`; a review with none is `not said`).
+- **What left the merge queue** and why, with the test when the same one did it twice.
+- **What the board warned of:** disk searches, stalls, held prompts and stopped commands.
+- **Files that made runs wait**, by hours. A wait on several files counts its hours in full for each.
+
+The board keeps what the run log drops in `tickets/retro-events.jsonl`, 35 days, so figures from it start when this version first ran and say so. Pull request figures come from GitHub through the code host (`readMergedPulls`, contract 5.9), one day at a time and kept in `tickets/retro-days.json` once a day is a day old; GitHub gets 15 seconds, and a repository whose days were not read by then is named as not read. `check_in` adds one line when a reason, a removal, a warning or a file is new to the list (3 or more) or has doubled (4 or more), for 24 hours.
+
 ## The project checkout follows main (HEY-247)
 
 The board reads its declaration (`.agent-org/project.json`) from each project's checkout, so a checkout that falls behind makes it read an old one. On 2026-12-21 the a11ign checkout was 26 h and 18 commits behind, still declared a repository that main had dropped, and the doctor cloned that repository again.

@@ -67,11 +67,11 @@ export const BOARD_PULL_ROUTE_REFUSAL: Refusal = { pattern: /\/api\/pulls\/(?:re
 /** A board route path of `routes` (an alternation), called at an address as {@link BOARD_HOST_ROUTE_REFUSAL} says. PURE. */
 const calledRoute = (routes: string): RegExp => new RegExp(String.raw`(?::\d+|:\$\{?\w+\}?|localhost|127\.0\.0\.1)\/api\/(?:${routes})(?=[?#'"\s\\]|$)`);
 /**
- * The board's log, host, pane, run changes and monitoring errors routes (A11-478, A11-479, HEY-289; a run reads the errors with `atomaut errors`): read only, but every route in `mcp-routes.ts` is the person's. Only these paths called at an address, after a port (`:4747`, `:$PORT`, `:${PORT}`) or
+ * The board's log, host, pane, run changes, monitoring errors and retro routes (A11-478, A11-479, HEY-289, HEY-440; a run reads the errors with `atomaut errors` and the retro with `atomaut retro`): read only, but every route in `mcp-routes.ts` is the person's. Only these paths called at an address, after a port (`:4747`, `:$PORT`, `:${PORT}`) or
  * `localhost`/`127.0.0.1`, and ended by a query, a quote, a space or the line's end: a repository's own `api/host.ts`, `api/pane.ts` or `api/board-log/` files, and a commit message, grep or folder that names the path, are let through.
  */
-export const BOARD_HOST_ROUTE_REFUSAL: Refusal = { pattern: calledRoute(String.raw`board-log|host|pane|monitoring\/errors|run-changes`),
-  why: "the board's log, host and pane routes are the person's: a run reads the board through its own brief, never through the person's key, and the monitoring store's errors with `atomaut errors`" };
+export const BOARD_HOST_ROUTE_REFUSAL: Refusal = { pattern: calledRoute(String.raw`board-log|host|pane|monitoring\/errors|run-changes|retro|retro\/news`),
+  why: "the board's log, host and pane routes are the person's: a run reads the board through its own brief, never through the person's key, and the monitoring store's errors with `atomaut errors`, the retro with `atomaut retro`" };
 /**
  * The page's address on the board and the page's pairing code (A11-480), called at an address as above: a code pairs a browser as the person, and only the key's holder mints one. A repository's own `api/pair-code.ts`
  * and a commit message that names either path are let through. `BOARD_KEY_REFUSAL` already keeps the key from a run; this refuses the call itself.

@@ -12,7 +12,7 @@ import { isReviewerAuthor } from "../reviewer-port/reviewer-port.ts";
 import type { PaperworkAnswer, PaperworkReader } from "./command-read.types.ts";
 import { isHeld } from "./holds.ts";
 import { missEntries, missList, piecesWords } from "./list.ts";
-import { appendSendBack, kindOfReview, loadSendBacks, sendBackKey } from "./send-backs.ts";
+import { appendSendBack, kindOfReview, reasonOfReview, loadSendBacks, sendBackKey } from "./send-backs.ts";
 import type { SendBack } from "./send-backs.types.ts";
 import type { JudgedHead, Look } from "./gate.types.ts";
 import type { Blocked, Repost } from "../reviewer-port/reviewer-memory-file.types.ts";
@@ -135,6 +135,6 @@ function keepOnce(context: PoolContext, record: SendBack): void {
 export function recordSendBacks(context: PoolContext, url: string, reviews: ReviewState["reviews"]): void {
   for (const review of reviews) {
     if (review.state !== "CHANGES_REQUESTED" || !isReviewerAuthor(review.author)) continue;
-    keep(context, { at: review.at, url, head: review.commit, ...kindOfReview(review.body ?? "") });
+    keep(context, { at: review.at, url, head: review.commit, ...kindOfReview(review.body ?? ""), ...reasonOfReview(review.body ?? "") });
   }
 }

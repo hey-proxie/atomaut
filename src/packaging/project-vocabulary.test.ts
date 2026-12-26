@@ -155,6 +155,7 @@ const DECLARED_NON_VOCABULARY_HITS: Declaration[] = [
   ...nonVocabulary("messaging/sources/requests.ts", ['"needs:chairman"'], "a leaf module's own copy of a vocabulary label, pinned equal to it below"),
   ...nonVocabulary("messaging/sources/summary.ts", ['"ready"', '"in-progress"', '"needs:chairman"'], "a leaf module's own copy of vocabulary labels, pinned equal to them below"),
   ...nonVocabulary("mcp/check-in/check-in-text.ts", ['"started"'], "the kind of a run's `started` event in its log, which `check_in` words, not a board label"),
+  ...["record.ts", "record.types.ts", "samples.ts"].flatMap((file) => nonVocabulary(`ticket-mode/retro-figures/${file}`, ['"started"'], "the kind of a run's `started` event in its log, which `retro` reads (HEY-440), not a board label")),
   ...nonVocabulary("monitoring/replay-fixture.ts", ['"started"'], "the event Vector gives systemd's started-or-finished line (HEY-289), not a label"),
   ...nonVocabulary("monitoring/own-journal/rules.ts", ['"started"'], "the same event, counted from a host's own journal (HEY-321), not a label"),
   ...nonVocabulary("ticket-mode/board-figures/figures.ts", ['"blocked"', '"ready"'], "two values of the `reason` label of the board's queue figures (HEY-338), not labels"),
