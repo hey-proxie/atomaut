@@ -86,14 +86,15 @@ export const standOf = (fields: Partial<PluginsStand> = {}): PluginsStand => {
  * @param options.note the note the page shows, or none
  * @param options.messaging the project's messaging state
  * @param options.refused the plugins the catalog refuses, with why
- * @param options.finished when the checks finished: `checkedAt` is null while they run
+ * @param options.checkedAt when the checks finished
+ * @param options.unfinished whether the first checks are still running, so the answer's `checkedAt` is null
  * @param options.checking whether the checks are running again
  * @param options.platform the platform the plugins are checked on
  */
-export function answerOf({ host = BOARD_HOST, checks = {}, claude = NO_CLAUDE, note, messaging = NO_PROJECT, refused = [], finished = { checkedAt: new Date().toISOString() }, checking = false, platform = "linux" }: AnswerOptions = {}): PluginsAnswer {
+export function answerOf({ host = BOARD_HOST, checks = {}, claude = NO_CLAUDE, note, messaging = NO_PROJECT, refused = [], checkedAt = new Date().toISOString(), unfinished = false, checking = false, platform = "linux" }: AnswerOptions = {}): PluginsAnswer {
   const catalog = defaultCatalog();
   const health = pluginHealth({ catalog: { ...catalog, refusals: [...catalog.refusals, ...refused] }, providers: resolveProviders(host, catalog), messaging, messagingFailure: null, load: { loaded: [], unbuilt: [], refusals: [] }, checks, version: "v0.289.0", platform });
-  return { ...health, claude, attention: attentionOf(health, claude), note: note ?? null, bases: { "host.json": "base-1", "project.json": "base-p1" }, checkedAt: finished.checkedAt, checking };
+  return { ...health, claude, attention: attentionOf(health, claude), note: note ?? null, bases: { "host.json": "base-1", "project.json": "base-p1" }, checkedAt: unfinished ? null : checkedAt, checking };
 }
 
 const IN_FORCE = "in force after the board restarts: ticket:serve and ticket:ui.";

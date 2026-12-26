@@ -79,7 +79,7 @@ function redStallAsk(pr: any, options: RedStallAskOptions): OwnerlessAsk {
  */
 function approvedUnqueuedAsk(pr: any, options: ApprovedUnqueuedAskOptions): OwnerlessAsk | null {
   const { reason, source, nowMs } = options;
-  const approved = approvedSince({ reviews: pr.reviews });
+  const approved = approvedSince(pr.reviews);
   if (approved === null || nowMs - approved <= UNQUEUED_MINUTES * MS_PER_MINUTE) return null;
   return { reason, source, minutes: minutesBetween(approved, nowMs), mention: subjectMention(pr), number: pr.number, repo: pr.repo };
 }

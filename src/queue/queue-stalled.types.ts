@@ -1,8 +1,8 @@
+import type { NewestRun } from "../ci/newest-check-run.types.ts";
 import type { GitRunner } from "./index.types.ts";
 
 /** One check run on a PR's head: its name, its conclusion, and when it ran. */
-// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- GitHub's statusCheckRollup mixes check runs, whose conclusion, startedAt, completedAt and detailsUrl are null while they run, with commit statuses (StatusContext) that have none of these keys
-export type CheckRun = { name?: string, conclusion?: string | null, completedAt?: string | null, startedAt?: string | null, detailsUrl?: string | null };
+export type CheckRun = { name?: string, conclusion?: string, completedAt?: string, startedAt?: string, detailsUrl?: string };
 
 /** An open PR as this check reads it: its head commit, its auto-merge request, its check runs, and whether it is a draft. */
 export type QueuedPr = { number: number, headRefOid: string, autoMergeRequest: { enabledAt: string } | null, statusCheckRollup: CheckRun[] | null, isDraft?: boolean };
@@ -55,10 +55,10 @@ export type FailedGateVerdict = { code: "RED" | "UNORDERED" | "SUPERSEDED"; reas
 export type SupersessionVerdict = { code: "UNORDERED" | "SUPERSEDED"; reason: string; };
 
 /** The inputs of judging a failed gate: its check runs, the newest of them, and its conclusion. */
-export type FailedGateInput = { runs: CheckRun[] | null; newest: CheckRun; conclusion: string; };
+export type FailedGateInput = { runs: CheckRun[] | null; newest: NewestRun; conclusion: string; };
 
 /** The inputs of ordering two gates: the newest run, the one that succeeded, and the newest conclusion. */
-export type SupersessionInput = { newest: CheckRun; succeeded: CheckRun; conclusion: string; };
+export type SupersessionInput = { newest: NewestRun; succeeded: CheckRun; conclusion: string; };
 
 /** The inputs of the stalled verdict: the PR's armed state and gate conclusion, whether it conflicts, and how long it has been armed. */
 export type StalledInput = {

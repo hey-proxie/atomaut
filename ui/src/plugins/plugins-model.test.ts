@@ -37,7 +37,7 @@ describe("a card's status, in words", () => {
   });
 
   it("is Unknown before the instance's first checks have finished, and each check says it is not checked yet (A11-270)", () => {
-    const concern = concernOf(answerOf({ finished: { checkedAt: null } }), "tracker");
+    const concern = concernOf(answerOf({ unfinished: true }), "tracker");
     expect(statusOf(concern, NOT_CHECKED_YET)).toEqual({ tone: "unknown", text: "Unknown" });
     expect(checkRowsOf(concern, NOT_CHECKED_YET)).toEqual([{ name: "tracker (linear)", detail: "Not checked yet: the checks are running.", tone: "unknown", fixes: [] }]);
   });

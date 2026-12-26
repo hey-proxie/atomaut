@@ -2,7 +2,7 @@ import type { failingChecks } from "./pull-check-reading.ts";
 import type { Check } from "./pull-check-reading.types.ts";
 import type { CodeHostPolicy } from "../../../src/plugins/manifest.types.ts";
 import type { PullFeedback, PullQueue, ReviewDecision } from "../../../src/plugins/contracts/code-host.ts";
-import type { CommentReview, ReviewCommentMatcher } from "../../../src/plugins/contracts/review-comments.types.ts";
+import type { ReviewCommentMatcher } from "../../../src/plugins/contracts/review-comments.types.ts";
 import type { Authored } from "../account-match.types.ts";
 import type { PullSnapshots, RepositoryFlow } from "./pull-snapshot.types.ts";
 
@@ -74,6 +74,7 @@ export type FeedbackWithoutFiles = Omit<PullFeedback, "files" | "filesComplete">
 export type WrapperAsk = { snapshots: PullSnapshots; alsoIgnore?: readonly string[] };
 
 /** The auto-merge request of a pull request as a test gives it: when it was enabled, or none. */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- pull-feedback.test.ts passes null (auto-merge off) and undefined (not said), which pull-feedback.ts tells apart for armed
 export type AutoMergeSpec = { enabledAt: string } | null | undefined;
 
 /** A check run of a test: the minute it completed, and whether the base requires it. */
