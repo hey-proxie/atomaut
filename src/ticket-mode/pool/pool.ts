@@ -11,6 +11,8 @@
  * Two runs that touch one file would conflict, so a queued run that shares a path with a held one waits.
  * Only a publish run may run the publisher plugin's skill and the connectors `tickets.publish.connectors` names.
  */
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { transcriptActivity } from "../pool-watch/run-activity.ts";
 import { ensureSession, talkTo } from "../pool-start/pool-start.ts";
 import { applyEdit, discardEdit, dismiss, holdStart, remove, respond, retryRun, stop, stopWriterRun } from "./pool-actions.ts";
 import { cloneMissing } from "../pool-prepare/pool-org-repos.ts";
@@ -71,6 +73,7 @@ export type { QueueStore } from "./pool-context.types.ts";
  * A reviewer's checkout stays until its pull request has merged or closed, since a head that moves re-points it.
  * The `wake.run` hook is deferred one turn: the work that asks has its own bookkeeping to finish first.
  * `readPane` reads the run's terminal only.
+ * `transcriptAt` reads only the times of the run's transcript files.
  * @param store the queue the pool reads and writes
  * @param dependencies the host's seams: herdr, the code host, the source and the hook
  */
@@ -111,6 +114,7 @@ function runPaneActions(context: PoolContext) {
   return {
     answer: (key: string, given: Answer) => answer(context, key, given),
     readPane: (key: string, lines: number) => readPaneTail(context, key, lines),
+    transcriptAt: (entry: Entry) => transcriptActivity(context, entry),
     typeIntoPane: (key: string, input: PaneInput) => typeIntoPane(context, key, input),
     applyEdit: (key: string) => applyEdit(context, key),
     discardEdit: (key: string) => discardEdit(context, key),

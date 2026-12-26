@@ -90,7 +90,7 @@ export function runLastEvent(entry: Entry, reads: StallReads): LastEvent | null 
   const logged = logOf(reads.queue, entry.ticket.key).at(-1);
   const pulls = openPulls(entry).flatMap(({ url }) => (reads.pulls.has(url) ? [reads.pulls.get(url) ?? null] : []));
   if (pulls.includes(null)) return null;
-  return newest([...stampsOf(entry, logged, reads.now), ...pulls.filter((event): event is LastEvent => event !== null)]);
+  return newest([...stampsOf(entry, logged, reads), ...pulls.filter((event): event is LastEvent => event !== null)]);
 }
 
 /**
@@ -204,30 +204,35 @@ function runAct(entry: Entry): string {
  * The moments of a run other than its pull requests, each with its words: its last log entry, when it was queued, started, last wrote a `working` note and was resumed, and its pane. PURE.
  * @param entry the run
  * @param logged the last entry of its log, if it has one
- * @param now the time now
+ * @param reads the time now and, where given, each run's newest transcript time
  */
-function stampsOf(entry: Entry, logged: RunEvent | undefined, now: number): LastEvent[] {
+function stampsOf(entry: Entry, logged: RunEvent | undefined, reads: StallReads): LastEvent[] {
   const stamps: readonly (LastEvent | null)[] = [
     logged === undefined ? null : { at: logged.at, what: eventWords(logged) },
     entry.queuedAt === undefined ? null : { at: entry.queuedAt, what: "queued" },
     entry.startedAt === undefined ? null : { at: entry.startedAt, what: "start" },
     entry.working === undefined ? null : { at: entry.working.at, what: "working note" },
     entry.resume === undefined ? null : { at: entry.resume.at, what: "resume prompt" },
-    paneStamp(entry, now),
+    paneStamp(entry, reads),
   ];
   return stamps.filter((stamp): stamp is LastEvent => stamp !== null);
 }
 
 /**
  * When a running run's pane last did something, or null when it cannot say: none for a run not running, and none for one at a dialog, whose `needs-you` event has the time. Else when it went idle, as the idle
- * watch or, for a waiting run whose idle clock that watch cleared, its note has it, else now. PURE.
+ * watch or, for a waiting run whose idle clock that watch cleared, its note has it, else when its transcripts last grew (HEY-427), capped at now, else now. PURE but for `reads.transcriptAt`.
  * @param entry the run
- * @param now the time now
+ * @param reads the time now and, where given, each run's newest transcript time
+ * @param reads.now the time now
+ * @param reads.transcriptAt when a run's transcripts last grew
  */
-function paneStamp(entry: Entry, now: number): LastEvent | null {
+function paneStamp(entry: Entry, { now, transcriptAt }: StallReads): LastEvent | null {
   if (entry.phase !== "running" || entry.waiting === true) return null;
   const waitingSince = entry.working?.waiting === true ? entry.working.idleSince : undefined;
-  return { at: entry.idleSince ?? waitingSince ?? now, what: "pane active" };
+  const idleSince = entry.idleSince ?? waitingSince;
+  if (idleSince !== undefined) return { at: idleSince, what: "pane active" };
+  const written = transcriptAt?.(entry) ?? null;
+  return written === null ? { at: now, what: "pane active" } : { at: Math.min(written, now), what: "transcript entry" };
 }
 
 /**

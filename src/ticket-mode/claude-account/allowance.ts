@@ -241,6 +241,9 @@ export const releaseAllowance = (queue: Queue, key: string): Queue =>
 export const ALLOWANCE_BACK_PROMPT = "Your Claude allowance has reset, so the board is resuming you. The limit stopped your last turn, so the step you were on may not have run: "
   + "check where your work stands, carry on from there, and check any wait you declared before you declare it again.";
 
+/** How long Claude Code is given to redraw after the Esc that closes its limit menu: the message that follows is not sent while the screen still shows the menu (HEY-427). */
+const MENU_CLOSE_MS = 2000;
+
 /** How long after the board resumed a held run it may resume it again: one refused again was resumed before its allowance was back, and is not prompted on every pass. */
 export const ALLOWANCE_RETRY_MS = 15 * 60_000;
 
@@ -310,8 +313,9 @@ function isDueForResume(slot: ResumeDue): boolean {
  */
 async function cancelLimitMenu(context: PoolContext, place: RunPlace): Promise<boolean> {
   const screen = await readScreen(context, place);
-  if (screen === null || !isShowingLimitMenu(screen)) return false;
-  return escapeLimitMenu(context, place);
+  if (screen === null || !isShowingLimitMenu(screen) || !(await escapeLimitMenu(context, place))) return false;
+  await context.wait(MENU_CLOSE_MS);
+  return true;
 }
 
 async function escapeLimitMenu(context: PoolContext, place: RunPlace): Promise<boolean> {

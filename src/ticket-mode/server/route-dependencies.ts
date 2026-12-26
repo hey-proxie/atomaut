@@ -30,15 +30,15 @@ import { boardRecorderOf } from "../decisions/board-records.ts";
 
 /**
  * What the MCP routes act on (A11-476, A11-477): the tracker, the clock, the code host, and the repositories a bare `repo#n` is resolved against, the dependency sweep's when a test names them, else the reviewer gate's;
- * the pool's read of a run's terminal (A11-479) and its review by hand (HEY-5) and its following of a pull request no run opened, when the pool has them; the address of the board's page (A11-480), from the exposure, as the terminal's is; and the host file a setting is read and set in (A11-504).
+ * the pool's read of a run's terminal (A11-479) and of when its transcripts last grew (HEY-427) and its review by hand (HEY-5) and its following of a pull request no run opened, when the pool has them; the address of the board's page (A11-480), from the exposure, as the terminal's is; and the host file a setting is read and set in (A11-504).
  *
  * @param board the board the MCP routes act on
  */
 export function mcpDependenciesOf(board: Board): McpRouteDependencies {
   const { deps } = board;
-  const { readPane, review, following } = board.pool;
+  const { readPane, review, following, transcriptAt } = board.pool;
   return { source: board.source, now: board.now, queue: () => board.store.get(), stateDir: board.settings.stateDir, codeHost: deps.codeHost, repositories: async () => deps.repositories?.() ?? gateRepositories(deps.settings.clones),
-    pageAddress: () => pageAddressOf(deps.exposure, deps.settings.uiPort), monitoringLogs: deps.settings.monitoring?.logs ?? null, ...(readPane === undefined ? {} : { pane: readPane }), ...(review === undefined ? {} : { review }), ...(following === undefined ? {} : { following }), ...hostReaderOf(deps), settings: settingKeysOf(board), ...limitNotesOf(board),
+    pageAddress: () => pageAddressOf(deps.exposure, deps.settings.uiPort), monitoringLogs: deps.settings.monitoring?.logs ?? null, ...(readPane === undefined ? {} : { pane: readPane }), ...(review === undefined ? {} : { review }), ...(following === undefined ? {} : { following }), ...(transcriptAt === undefined ? {} : { transcriptAt }), ...hostReaderOf(deps), settings: settingKeysOf(board), ...limitNotesOf(board),
     say: (line) => void process.stderr.write(`ticket:serve: ${line}\n`),
     movedRepo: (repository) => movedRepositoryNamed(board.store.get(), repository), fileElsewhere: (movedTo, filing) => fileOnOwningBoard(owningDependenciesOf(board), movedTo, filing),
     recorded: boardRecorderOf(board.store),

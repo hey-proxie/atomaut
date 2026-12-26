@@ -1,3 +1,5 @@
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: declaredGhAccount -- every input is an injected fake or a temporary file; no `gh` call is made
 /**
  * HEY-139: the dangerous-rm prompt as Claude Code 2.1.348 draws it, from two captured panes. A background subagent's heading carries a key hint, which hid its box from the reader; a command
  * with a blank line in it lost its warning; and a dialog the reader cannot parse is still read by the warning's fixed text.
@@ -23,6 +25,9 @@ function safetyOn(pane: string) {
   return read;
 }
 
+/** A copy of `pane` with no selector and no numbers, which the dialog reader takes for prose. */
+const unmarked = (pane: string): string => pane.replace(" ❯ 1. Yes", " Yes").replace("   2. No", " No");
+
 /** A narrow pane's copy of `pane`: its key hint wrapped onto a second line, which the dialog reader takes for output below the menu. */
 const wrappedFooter = (pane: string): string => pane.replace(" · esc to cancel", " · esc to\n cancel");
 
@@ -45,10 +50,10 @@ test("HEY-139: a command with a blank line in it is quoted whole, and the warnin
 });
 
 test("HEY-139: a prompt the dialog reader cannot parse is read by the warning's text, with the command under the heading", () => {
-  const pane = wrappedFooter(MAIN);
+  const pane = unmarked(MAIN);
   assert.equal(readDialogLines(pane), null, "the dialog reader sees no dialog here");
   assert.deepEqual(readSafetyPrompt(pane), MAIN_PROMPT);
-  const subagent = safetyOn(wrappedFooter(SUBAGENT));
+  const subagent = safetyOn(unmarked(SUBAGENT));
   assert.deepEqual([subagent.agent, subagent.command.startsWith("R=/tmp/scratch/review;")], ["general-purpose", true]);
 });
 
@@ -97,4 +102,8 @@ test("HEY-139: an edit whose diff has a blank line names its file, not the diff"
   const rule = "╌╌╌╌╌╌╌╌╌╌";
   const pane = [" Edit file", " src/app.ts", rule, " 1 -const a = 1;", "", " 2 +const a = 2;", rule, "", " Do you want to make this edit to app.ts?", " ❯ 1. Yes", "   2. No"].join("\n");
   assert.equal(safetyOn(pane).command, "src/app.ts");
+});
+
+test("HEY-427: the dialog reader accepts a key hint wrapped onto a second line, so its choices can be picked", () => {
+  for (const pane of [wrappedFooter(MAIN), wrappedFooter(SUBAGENT)]) assert.deepEqual(readDialogLines(pane)?.dialog.choices, ["Yes", "No"]);
 });

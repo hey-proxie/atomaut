@@ -1,5 +1,5 @@
 /** PURE, and a leaf: the dialog reader it builds on imports nothing. */
-import { isFrame, paneLines, readDialogLines } from "../../sessions/pane-dialog-read.ts";
+import { HINT_LINES, isFrame, OUTPUT_MARK, paneLines, readDialogLines } from "../../sessions/pane-dialog-read.ts";
 import type { PanePrompt, Block, ToolBox, ToolWarningText, BlockState, TakeLine, ToolWarning } from "./safety-prompt.types.ts";
 
 /** The longest command quoted: a pasted script is cut. */
@@ -40,10 +40,6 @@ const FOOT_YES = /^(?:[›❯▶➤]\s*)?(?:1[.)]\s+)?Yes$/;
 const FOOT_NO = /^(?:[›❯▶➤]\s*)?(?:2[.)]\s+)?No(?:\s+\(esc\))?$/;
 const KEY_HINT_START = /^(?:tab to amend|esc to cancel)\b/i;
 const CANCEL_HINT = /\besc to cancel\b/i;
-/** A mark that starts a line of output or an input box, which no key hint holds. */
-const OUTPUT_MARK = /[›❯●⏺]/;
-/** The most lines a narrow pane wraps the key hint into. */
-const HINT_LINES = 3;
 /** The heading whose command may hold blank lines, so it runs to the rule that closes it. Another tool's is one block: an edit's blank diff line must not make the diff its command. */
 const COMMAND_HEADING = /^Bash command\b/i;
 

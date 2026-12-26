@@ -1,5 +1,5 @@
 import type { BoardSignal } from "../board-signals/store.ts";
-import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 
 /** The kinds of target a stall is found on, each with a timeout of its own: a run of the queue, and an open pull request. */
 export type StallKind = "run" | "pull";
@@ -17,7 +17,7 @@ export type LastEvent = Readonly<{ at: number; what: string }>;
 export type PullEvents = ReadonlyMap<string, LastEvent | null>;
 
 /** What a run's stall is read from: the queue, the pull requests' last events, the time now and each kind's timeout. */
-export type StallReads = Readonly<{ queue: Queue; pulls: PullEvents; now: number; timeouts: StallTimeouts }>;
+export type StallReads = Readonly<{ queue: Queue; pulls: PullEvents; now: number; timeouts: StallTimeouts; transcriptAt?: (entry: Entry) => number | null }>;
 
 /** The time now and the timeout in hours that a last event is held against. */
 export type Limit = Readonly<{ now: number; hours: number }>;

@@ -3,6 +3,8 @@
 
 import { readAgentsAsync } from "../../agents/herdr-agents.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import { correctWorkingStatus } from "./working-screens.ts";
+import type { Listed } from "./run-state.types.ts";
 
 /** How long a pass waits for one of herdr's listings, in ms: the cut a synchronous `herdr` call has always had. The wait holds no loop (A11-282). */
 export const HERDR_READ_MS = 30_000;
@@ -35,15 +37,19 @@ function reportRefusal(error: unknown): void {
 
 /**
  * herdr's two listings of the board's session: its agents, and each run's status by label. The Claude session ids are kept as read. Null when herdr could not be asked.
+ * A run herdr calls working whose screen shows a prompt is listed as blocked (`working-screens.ts`).
  * @param context the pool
+* @param how whether a quick look asks, which reads fewer screens
+ * @param how.quick whether this is a quick look
  */
-export async function readListings(context: PoolContext) {
+export async function readListings(context: PoolContext, { quick }: Pick<Listed, "quick">) {
   const { claudeSessions, session } = context;
   const agents = await readAgentsAsync({ run: listingRun(context), ...session });
   if (agents === null) return null;
   const status = new Map(agents.map((agent) => [agent.label, agent.status]));
   const sessionIds = await readSessionIds(context);
   for (const [workspace, id] of sessionIds) claudeSessions.set(workspace, id);
+  await correctWorkingStatus(context, status, { quick });
   return { agents, status };
 }
 

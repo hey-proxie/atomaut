@@ -26,6 +26,7 @@ import { watchWriters } from "./writer-runs.ts";
 import { pauseRunForHold } from "./run-hold.ts";
 import { answerRunDialogs } from "./run-dialogs.ts";
 import { watchStall } from "./run-stall.ts";
+import { isPromptBehindWorking } from "./working-screens.ts";
 import { isStoppedWorking, isStillRunning } from "./run-state.ts";
 import type { Listed, RunWatch } from "./run-state.types.ts";
 import type { RunPass, RunFinish, RunSettle, ObserveWorkReads } from "./running-watch.types.ts";
@@ -38,7 +39,7 @@ import type { RunPass, RunFinish, RunSettle, ObserveWorkReads } from "./running-
  * @param context the pool
  */
 export async function watch(context: PoolContext): Promise<void> {
-  const listed = await readListings(context);
+  const listed = await readListings(context, { quick: false });
   if (listed === null) return;
   const { agents, status } = listed;
   readoptCrashed(context, agents);
@@ -169,11 +170,24 @@ async function finishRunWatch(context: PoolContext, finish: RunFinish): Promise<
   if (!dialogs.lane && isStoppedWorking(seen) && isOutcomeWritten(run.dir)) return settleRunOutcome(context, { run, seen, current, outOfAllowance });
   reportLostDecline(context, current);
   if (outOfAllowance || dialogs.lane || run.quick) return;
-  const justTold = await retellDeclined(context, current, { place: runPlace(context, run.entry), seen });
+  const justTold = await retellUnlessUnread(context, current, { run, seen });
   if (!isStillRunning(context, run.entry.ticket.key)) return;
   if (seen === "working") await watchStall(context, latestOf(context, run), seen);
   else if (!justTold && !run.resumed.has(run.name) && hasStoppedWithNoOutcome(context, latestOf(context, run), seen)) endWithNoOutcome(context, latestOf(context, run));
   await watchIdle(context, latestOf(context, run), seen);
+}
+
+/**
+ * Tells the run of a decline it was not yet told of, unless it reads working over a prompt the board could not read again (HEY-427): the message's enter would answer it.
+ * @param context the pool
+ * @param current the run as the queue holds it
+ * @param read the run's watch and the pane's status
+ * @param read.run the run's watch
+ * @param read.seen the pane's status as it was read
+ */
+async function retellUnlessUnread(context: PoolContext, current: Entry, { run, seen }: Pick<RunFinish, "run" | "seen">): Promise<boolean> {
+  if (seen === "working" && isPromptBehindWorking(context, run.name)) return false;
+  return retellDeclined(context, current, { place: runPlace(context, run.entry), seen });
 }
 
 /**

@@ -8,3 +8,6 @@ export type OptionalCheck<T> = { check: (value: unknown) => value is T; what: st
 
 /** The part of a tool's input schema that the tests read: the names a call must give. */
 export type SchemaWithRequired = Readonly<{ required?: string[] }>;
+
+/** A tool's input schema as a test reads the types of its properties. */
+export type SchemaWithProperties = { properties: Record<string, { type?: unknown }> };

@@ -8,10 +8,10 @@ import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { AutoAnswer } from "../queue/auto-answer-record.types.ts";
 import { logAnswered, moveBriefing, movePlannerRead, recordAnswer, recordPersonAfterAuto } from "../queue/queue-answer.ts";
 import { isPlannersRound, planReadOf } from "../queue/queue-decisions.ts";
-import { HERDR_CALL_MS, herdrRefusal } from "./pool-herdr.ts";
+import { herdrRefusal } from "./pool-herdr.ts";
 import type { PoolContext } from "./pool-context.types.ts";
 import { runPlace, update } from "./pool-state.ts";
-import { agentTargetAsync } from "../pool-resume/pool-resume.ts";
+import { promptUnlessAsked } from "../pool-resume/agent-pane.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { RELAY_DECISION } from "../brief-text/brief-decisions.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
@@ -88,9 +88,8 @@ async function deliver(context: PoolContext, key: string, told: Told): Promise<A
 }
 
 async function sendAnswer(context: PoolContext, sent: SentAnswer): Promise<void> {
-  const { herdrCall, settings } = context;
   try {
-    await herdrCall(["--session", settings.herdrSession, "agent", "prompt", await agentTargetAsync(context, runPlace(context, sent.entry)), messageOf(sent.entry, sent.told)], HERDR_CALL_MS);
+    await promptUnlessAsked(context, runPlace(context, sent.entry), { text: messageOf(sent.entry, sent.told) });
   } catch (error) {
     throw new AnswerNotDelivered(`${sent.key}'s answer is in the ticket, but herdr would not take it to the run (${herdrRefusal(error)}): answer again to send it, and nothing is written twice`);
   }

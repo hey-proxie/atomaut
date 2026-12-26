@@ -3,7 +3,7 @@ export type Dialog = { question: string; choices: string[] };
 /** One line of a pane as read: its indent, its column, whether it is marked, its option number and its text. */
 export type Line = { indent: number; col: number; marker: boolean; number: number | null; text: string };
 /** A dialog with the lines it was read from: the question's paragraph as the pane draws it, every line above that paragraph, trimmed, and which choice the selector is on, null when the pane marks none. */
-export type DialogLines = { dialog: Dialog; paragraph: string[]; above: string[]; selected: number | null };
+export type DialogLines = { dialog: Dialog; paragraph: string[]; above: string[]; selected: number | null; numbered: boolean };
 /** Where a menu's tail ends, and whether it carries a key hint. */
 export type MenuTail = { end: number; hinted: boolean; };
 /** The line numbers of one option run, and whether it is a selector run. */

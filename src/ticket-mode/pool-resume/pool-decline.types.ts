@@ -12,7 +12,7 @@ export type PaneRead =
 export type SafetyPrompt = Extract<PanePrompt, { kind: "safety" }>;
 
 /** The given prompt and place of declining a safety prompt. */
-export type DeclineSafetyGiven = { place: RunPlace; prompt: PanePrompt };
+export type DeclineSafetyGiven = { place: RunPlace; prompt: PanePrompt; holdMessage?: boolean };
 
 /** The declined ticket context of sending the decline message. */
 export type DeclineMessageGiven = { ctx: PoolContext; entry: Entry; place: RunPlace; declined: NonNullable<Entry["declined"]> };

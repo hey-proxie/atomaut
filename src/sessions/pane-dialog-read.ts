@@ -24,6 +24,15 @@ const HINTS: readonly RegExp[] = [
 const LINE = /^( *)(?:([›❯▶➤]|>(?=\s+\d{1,2}[.)]\s))( +))?(?:(\d{1,2})[.)]( +))?(\S.*?)\s*$/;
 
 
+/** How a key hint starts, for one a narrow pane wrapped (HEY-427). */
+const HINT_START = /^\s*(?:tab to amend|esc(?:ape)? to|(?:press )?enter to|↑|↓|up\/down|arrow keys?|use (?:the )?arrow)/i;
+/** The hints that offer Esc or Enter: the first two of {@link HINTS}. */
+const KEY_OFFERS = HINTS.slice(0, 2);
+/** A mark that starts a line of output or an input box, which no key hint holds. */
+export const OUTPUT_MARK = /[›❯●⏺]/;
+/** The most lines a narrow pane wraps a key hint into. */
+export const HINT_LINES = 3;
+
 const isHint = (line: string): boolean => HINTS.some((hint) => hint.test(line));
 export const isFrame = (line: string): boolean => line !== "" && FRAME.test(line);
 /**
@@ -103,7 +112,7 @@ function dialogFromOptions({ raw, lines, run, end }: OptionRunContext): DialogLi
   const choices = choiceTexts({ raw, lines, run, end });
   const marked = run.findIndex((index) => lines[index]?.marker === true);
   return { dialog: { question: squeeze(paragraph.join(" "), QUESTION_CHARS), choices: choices.slice(0, MAX_CHOICES) }, paragraph, above: raw.slice(0, aboveAt + 1).map((line) => line.trim()),
-    selected: marked === -1 ? null : marked };
+    selected: selectedOf(marked), numbered: isOption(raw[run[0]]) };
 }
 
 /**
@@ -115,8 +124,9 @@ function dialogFromOptions({ raw, lines, run, end }: OptionRunContext): DialogLi
  * @returns the index of the last non-tail line with whether a hint was among the tail, or `null` when the whole window is tail
  */
 function menuTail(raw: string[]): MenuTail | null {
-  let end = raw.length - 1;
-  let isHinted = false;
+  const wrappedAt = wrappedHintStart(raw);
+  let end = (wrappedAt ?? raw.length) - 1;
+  let isHinted = wrappedAt !== null;
   while (end >= 0 && isMenuTail(raw[end])) {
     if (isHint(raw[end])) isHinted = true;
     end--;
@@ -124,6 +134,29 @@ function menuTail(raw: string[]): MenuTail | null {
   if (end < 0) return null;
   return { end, hinted: isHinted };
 }
+
+/**
+ * Where a key hint wrapped onto more than one line starts at the foot of the pane: the last 2 or 3 lines of text, which joined start as a hint does and offer Esc or Enter, none of them an option. `null` when
+ * the foot is no such hint.
+ *
+ * @param raw the pane's lines, the tail last
+ */
+function wrappedHintStart(raw: string[]): number | null {
+  const end = raw.findLastIndex((line) => line !== "" && !isFrame(line));
+  for (let size = HINT_LINES; size >= 2; size--) {
+    const from = end - size + 1;
+    if (from >= 0 && isWrappedHint(raw.slice(from, end + 1))) return from;
+  }
+  return null;
+}
+
+function isWrappedHint(lines: string[]): boolean {
+  if (lines.some((line) => line === "" || isFrame(line) || OUTPUT_MARK.test(line) || isOption(line))) return false;
+  const joined = lines.map((line) => line.trim()).join(" ");
+  return HINT_START.test(joined) && KEY_OFFERS.some((offer) => offer.test(joined));
+}
+
+const isOption = (line: string): boolean => (parsed(line)?.number ?? null) !== null;
 
 /**
  * The question's paragraph above the options: up to `QUESTION_LINES` lines of prose, skipping at most two
@@ -141,6 +174,9 @@ function questionParagraph(raw: string[], lines: (Line | null)[], start: number)
   while (at >= 0 && paragraph.length < QUESTION_LINES && isParagraphLine(raw[at], lines[at])) paragraph.unshift(raw[at--].trim());
   return { paragraph, aboveAt: at };
 }
+
+/** The selected choice's index, or `null` when none is `marked`. PURE. */
+const selectedOf = (marked: number): number | null => (marked === -1 ? null : marked);
 
 /**
  * Each option's text: its own line, plus the continuation lines below it up to the next option or the

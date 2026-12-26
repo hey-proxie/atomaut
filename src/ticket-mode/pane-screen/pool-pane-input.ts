@@ -15,10 +15,12 @@
  */
 import { herdrReason, herdrRefusal } from "../../agents/herdr-agents.ts";
 import { readDialogLines } from "../../sessions/pane-dialog-read.ts";
+import type { DialogLines } from "../../sessions/pane-dialog-read.types.ts";
 import { isParked } from "../board-view/pull-status-and-notes.ts";
 import type { PaneKey } from "./pane-input-limits.ts";
 import { instanceLeakPatterns, redactPane } from "./pane-redact.ts";
 import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
+import { readSafetyPrompt } from "./safety-prompt.ts";
 import { noPaneWhy } from "./pool-pane-read.ts";
 import { agentTargetAsync, idleCleared, readScreen, sendToAgentAsync } from "../pool-resume/pool-resume.ts";
 import { log, runMembers, runPlace, updateEach } from "../pool/pool-state.ts";
@@ -164,18 +166,30 @@ async function send(target: Target, input: PaneInput): Promise<string> {
 }
 
 /**
- * Type a line and submit it, unless the pane shows a dialog. herdr refuses a prompt to an agent it reads as blocked, so that refusal says what answers one too.
+ * Type a line and submit it, unless the pane shows a dialog, as either reader finds one: the dialog reader, or the safety prompt's, which also reads a prompt by its warning's text (HEY-427). herdr refuses a prompt to an agent it reads as blocked, so that refusal says what answers one too.
  *
  * @param target the pane
  * @param text the line
  */
 async function sendText(target: Target, text: string): Promise<string> {
-  const shown = readDialogLines(await screenBefore(target, "nothing was typed"))?.dialog;
-  if (shown !== undefined) throw new PaneInputRefusal(409, `${target.key}'s pane shows a dialog, whose selected choice a text's enter would press: answer it with choice or keys. Its choices are ${quoted(shown.choices)}`);
+  refuseOnDialog(target, await screenBefore(target, "nothing was typed"));
   const refused = await sendToAgentAsync(target.ctx, target, text);
   if (refused === null) return `text "${text}"`;
   const onDialog = refused.includes("agent_blocked") ? "; it is on a dialog, which choice or keys answer" : "";
   throw new PaneInputRefusal(502, target.clean(`herdr did not take the text for ${target.key}'s pane: ${refused}${onDialog}`));
+}
+
+/**
+ * THROW when `screen` shows a dialog, saying what answers it.
+ *
+ * @param target the pane
+ * @param screen what it shows
+ */
+function refuseOnDialog(target: Target, screen: string): void {
+  const dialog = readDialogLines(screen)?.dialog;
+  if (dialog === undefined && readSafetyPrompt(screen) === null) return;
+  const answer = dialog === undefined ? "read it with pane and answer it with keys" : `answer it with choice or keys. Its choices are ${quoted(dialog.choices)}`;
+  throw new PaneInputRefusal(409, `${target.key}'s pane shows a dialog, whose selected choice a text's enter would press: ${answer}`);
 }
 
 /**
@@ -218,21 +232,39 @@ async function choiceKeys(target: Target, wanted: string): Promise<Picked> {
 }
 
 /**
- * The one choice of the dialog a screen shows that a person named, and the keys that move the selector to it and press it; or why there is none. PURE.
+ * The one choice of the dialog a screen shows that a person named, by its words or else by the number it is drawn with, and the keys that move the selector to it and press it; or why there is none. PURE.
  *
  * @param screen the pane's visible text
- * @param wanted the words the person gave
+ * @param wanted the words, or the number, the person gave
  */
 export function pickChoice(screen: string, wanted: string): Picked | Readonly<Refusal> {
   const read = readDialogLines(screen);
   if (read === null) return { refusal: "shows no dialog to choose from: read it with pane, and send text or keys" };
   const { choices } = read.dialog;
-  const found = matching(choices, wanted);
+  const found = named(read, wanted);
   if (found.length !== 1) return { refusal: `has ${found.length === 0 ? "no choice" : `${found.length} choices`} matching "${wanted}": its dialog's choices are ${quoted(choices)}` };
   if (read.selected === null) return { refusal: `shows no selected choice, so the board cannot tell where to move from: send keys. Its dialog's choices are ${quoted(choices)}` };
   const moves = found[0] - read.selected;
   return { choice: choices[found[0]], keys: [...Array.from({ length: Math.abs(moves) }, () => moves > 0 ? "down" : "up"), "enter"] };
 }
+
+/**
+ * The indices of the choices `wanted` names: by their words, else, on a numbered menu, the one drawn with that number. PURE.
+ *
+ * @param read the dialog as it was read
+ * @param read.dialog the question and its choices
+ * @param read.numbered whether the menu draws numbers
+ * @param wanted the words, or the number, the person gave
+ */
+function named({ dialog, numbered }: DialogLines, wanted: string): number[] {
+  const byWords = matching(dialog.choices, wanted);
+  if (!numbered || byWords.length > 0 || !CHOICE_NUMBER.test(wanted.trim())) return byWords;
+  const at = Number(wanted) - 1;
+  return at >= 0 && at < dialog.choices.length ? [at] : [];
+}
+
+/** A choice given as the number a menu draws it with. */
+const CHOICE_NUMBER = /^\d{1,2}$/;
 
 /**
  * The indices of the choices that are the words given, else of those that begin with them, so "Yes" still names one beside "Yes, and don't ask again". Words inside a choice never name it: the wrong key would be
