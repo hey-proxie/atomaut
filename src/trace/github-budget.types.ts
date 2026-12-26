@@ -59,4 +59,4 @@ export type RetryAttempt = { commandArguments: string[]; tried: number; call: Bu
 export type BudgetLineInput = { budget: number; floor?: number; gapMs?: number; };
 
 /** The GitHub reading and its budget, for the footer of a run. */
-export type GithubSummaryInput = { github: { calls: number; read: number; added: number; remaining: { first: number | null; last: number | null; }; stopped: { reason: string; message: string; } | null; named?: { unread: number; failed: { subject: string; message: string; }[]; }; }; budget: number; unread: number; };
+export type GithubSummaryInput = { github: { calls: number; read: number; added: number; remaining: { first?: number; last?: number; }; stopped: { reason: string; message: string; } | null; named?: { unread: number; failed: { subject: string; message: string; }[]; }; }; budget: number; unread: number; };

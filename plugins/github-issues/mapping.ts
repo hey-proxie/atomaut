@@ -122,10 +122,9 @@ export const branchOf = (prefix: string, number: number): string => `${prefix.to
 
 /**
  * The issue number at the end of an issue's API address (`.../issues/12`), as GitHub gives a parent's `parent_issue_url`, or null.
- * @param url the issue's API address, or null when there is none
+ * @param url the issue's API address, or empty when there is none
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- callers pass null, which a default parameter does not replace
-export function numberInUrl(url: string | null | undefined): number | null {
-  const match = /\/issues\/(\d+)$/.exec(url ?? "");
+export function numberInUrl(url: string): number | null {
+  const match = /\/issues\/(\d+)$/.exec(url);
   return match === null ? null : Number(match[1]);
 }

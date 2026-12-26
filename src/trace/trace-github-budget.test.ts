@@ -315,7 +315,7 @@ test("RETRY (#3700): a pull request whose reading a 500 stopped is unread, what 
   assert.deepEqual(events.map((event) => event.id), ["gh:a11ign/a11ign#10:opened:once", "gh:a11ign/a11ign#1:filed:once"], "the older merge was read whole and kept");
   assert.deepEqual(unreadRows, [2], "the pull request the 500 stopped is named unread");
   assert.equal(gh.stopped?.reason, "failure");
-  const github = { calls: gh.calls, read: events.length, added: events.length, remaining: { first: null, last: null }, stopped: gh.stopped };
+  const github = { calls: gh.calls, read: events.length, added: events.length, remaining: {}, stopped: gh.stopped };
   assert.match(githubSummary({ github, budget: 50, unread: 1 }), /STOPPED AT THE GITHUB ERROR: stopped at gh api repos\/a11ign\/a11ign\/pulls\/20: HTTP 500 after 3 attempts$/);
 });
 
@@ -402,7 +402,7 @@ test("BUDGET LINE (#3644): what a run may spend, on which pool, how paced and wh
   assert.match(line, /^GitHub budget: at most 1500 gh api calls, all on the REST "core" pool \(X-Ratelimit-Resource.*never called\), at least 250 ms apart \(375 s if all are spent\).*falls under 500$/);
   const github = { calls: 12, read: 30, added: 4, remaining: { first: 1749, last: 1737 }, stopped: null };
   assert.equal(githubSummary({ github, budget: 1500, unread: 0 }), "GitHub: 12 REST calls (gh api, pool core, budget 1500); X-Ratelimit-Remaining 1749 at the first reply, 1737 at the last; 30 events read, 4 new to the store; rows whose GitHub events are not yet read: 0");
-  const stopped = githubSummary({ github: { ...github, remaining: { first: null, last: null }, stopped: { reason: "floor", message: "X-Ratelimit-Remaining is 9, under the floor of 10" } }, budget: 1500, unread: 7 });
+  const stopped = githubSummary({ github: { ...github, remaining: {}, stopped: { reason: "floor", message: "X-Ratelimit-Remaining is 9, under the floor of 10" } }, budget: 1500, unread: 7 });
   assert.match(stopped, /rows whose GitHub events are not yet read: 7; STOPPED AT THE FLOOR: X-Ratelimit-Remaining is 9, under the floor of 10$/);
   assert.match(stopped, /X-Ratelimit-Remaining unread at the first reply, unread at the last/);
 });

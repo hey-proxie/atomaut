@@ -29,9 +29,8 @@ function agesOf(stand: Stand, now: number): readonly Timed[] {
  */
 const timingsOf = (stand: Stand, now: number): readonly string[] =>
   ((stand.instances?.here?.queue?.entries ?? []) as unknown as readonly RunEntry[]).map((entry) => {
-    // eslint-disable-next-line unicorn/prefer-default-parameters -- `started` is null for a queued run, and a destructuring default only replaces undefined
-    const { timing, started } = timingOf(entry, now);
-    return `${entry.ticket.key}: ${timing}; ${started ?? ""}`;
+    const { timing, started = "" } = timingOf(entry, now);
+    return `${entry.ticket.key}: ${timing}; ${started}`;
   });
 
 describe("the responsive stand's times (A11-458)", () => {

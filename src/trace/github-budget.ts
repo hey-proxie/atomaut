@@ -246,10 +246,9 @@ export function budgetLine({ budget, floor = RATE_FLOOR, gapMs = PACE_GAP_MS }: 
  * @param summary.unread how many rows were not read
  */
 export function githubSummary({ github, budget, unread }: GithubSummaryInput) {
-  // eslint-disable-next-line unicorn/prefer-default-parameters -- first and last are null when no reply carried the header, and a parameter default would replace only undefined
-  const { first, last } = github.remaining;
+  const { first = "unread", last = "unread" } = github.remaining;
   const stop = github.stopped ? `; STOPPED AT THE ${STOP_LABEL[github.stopped.reason] ?? github.stopped.reason.toUpperCase()}: ${github.stopped.message}` : "";
   const { named } = github;
   const wakes = named ? `; subjects the wakes name, not yet read: ${named.unread}${named.failed.map(({ subject, message }) => `; could not read ${subject}: ${message}`).join("")}` : "";
-  return `GitHub: ${github.calls} REST calls (gh api, pool ${REST_POOL}, budget ${budget}); X-Ratelimit-Remaining ${first ?? "unread"} at the first reply, ${last ?? "unread"} at the last; ${github.read} events read, ${github.added} new to the store; rows whose GitHub events are not yet read: ${unread}${wakes}${stop}`;
+  return `GitHub: ${github.calls} REST calls (gh api, pool ${REST_POOL}, budget ${budget}); X-Ratelimit-Remaining ${first} at the first reply, ${last} at the last; ${github.read} events read, ${github.added} new to the store; rows whose GitHub events are not yet read: ${unread}${wakes}${stop}`;
 }
