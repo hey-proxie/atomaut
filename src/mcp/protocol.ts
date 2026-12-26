@@ -1,6 +1,6 @@
 // @ts-check
 import { createInterface } from "node:readline";
-import { BoardPending, noted } from "./board-pending.ts";
+import { BoardPending, noted } from "./board/board-pending.ts";
 import type { LineServer, NoCallRequest, ParsedJsonLine, Reply, RequestMessage, ServeOptions, ServerInfo, Tool, ToolAnswer, ToolRun } from "./protocol.types.ts";
 
 /** The protocol versions this server speaks, newest first: a client that asks for one of them is answered in it, any other in the newest. */

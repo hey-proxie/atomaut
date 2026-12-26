@@ -1,10 +1,10 @@
 // @ts-check
 /** What `check_in` reads: every source at once, each given {@link PART_MS}, so one that hangs or fails costs only its own part. */
 import type { UnqueuedRead } from "../../ticket-mode/pull-routes/unqueued-route.types.ts";
-import { readAsks, readBoardSignals, readFilings, readHealth, readHost, readQueue } from "../board-reads.ts";
-import { askErrors } from "../errors-tool.ts";
+import { readAsks, readBoardSignals, readFilings, readHealth, readHost, readQueue } from "../board/board-reads.ts";
+import { askErrors } from "../logs/errors-tool.ts";
 import { settled, within } from "../read-tools.ts";
-import type { BoardClient } from "../board-client.types.ts";
+import type { BoardClient } from "../board/board-client.types.ts";
 import type { Part, CheckInReads } from "./check-in-reads.types.ts";
 import type { BudgetView } from "../../ticket-mode/board-routes/budget-route.types.ts";
 import type { RunChangesRead } from "../../ticket-mode/board-routes/run-changes-route.types.ts";

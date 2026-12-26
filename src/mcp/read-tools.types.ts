@@ -1,7 +1,7 @@
-import type { BoardClient } from "./board-client.types.ts";
+import type { BoardClient } from "./board/board-client.types.ts";
 import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import type { RunEvent } from "../ticket-mode/queue/run-log.ts";
-import type { QueueRead } from "./board-reads.types.ts";
+import type { QueueRead } from "./board/board-reads.types.ts";
 import type { ToolAnswer } from "./protocol.types.ts";
 import type { Arguments } from "./tool-arguments.types.ts";
 

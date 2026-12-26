@@ -1,5 +1,5 @@
-import type { BoardClient } from "./board-client.types.ts";
-import type { ServiceControl } from "./restart-tool.types.ts";
+import type { BoardClient } from "./board/board-client.types.ts";
+import type { ServiceControl } from "./host-tools/restart-tool.types.ts";
 
 /** The options `boardTools` takes: the clock, the page's board client and the host's services. */
 export type BoardToolOptions = { now?: () => number; page?: BoardClient; services?: ServiceControl };
