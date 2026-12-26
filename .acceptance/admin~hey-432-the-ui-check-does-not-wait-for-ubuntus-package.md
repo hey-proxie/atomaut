@@ -5,5 +5,5 @@ The `ui` job of `ci.yml` and the `repeat` job of `ui-publish-repeat.yml` install
 Acceptance:
 
 ```bash
-node --import ./src/test-host/test-host-setup.ts --test src/packaging/workflow-runs/workflow-browser-download.test.ts src/ci-ui-job.test.ts src/ci-job-limits.test.ts src/packaging/ui-asset/ui-asset.test.ts
+node --import ./src/test-host/test-host-setup.ts --test src/packaging/workflow-runs/workflow-browser-download.test.ts src/packaging/ci-workflow/ci-ui-job.test.ts src/packaging/ci-workflow/ci-job-limits.test.ts src/packaging/ui-asset/ui-asset.test.ts
 ```
