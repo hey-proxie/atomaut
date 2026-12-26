@@ -12,6 +12,8 @@ import { hasAfterMergeSection, unfilledAfterMergeItems, unquotedAfterMergeLines 
 import { partialLineOf } from "../board-view/plan-steps.ts";
 import { isLeavingTicketOpen } from "../brief-text/closing-word.ts";
 import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
+import { absentTestFiles } from "./absent-tests.ts";
+import type { HeadTree } from "./absent-tests.types.ts";
 import type { Miss, Paperwork, PaperworkFacts } from "./misses.types.ts";
 
 
@@ -99,7 +101,7 @@ function titleMisses({ titles, body }: PaperworkFacts): Miss[] {
   return [{ kind: "tests-removed", what: lines.filter((line) => !line.startsWith("Tests-removed:")).join("\n"), add: `Tests-removed: ${gone.length} -- <why>` }];
 }
 
-function acceptanceMisses({ body, branch, author, added, read, owesAcceptance }: PaperworkFacts): Miss[] {
+function acceptanceMisses({ body, branch, author, added, read, owesAcceptance, headFiles, root }: PaperworkFacts): Miss[] {
   if (!owesAcceptance) return [];
   const source = resolveAcceptanceSource({ body, added, read, author });
   if (source.kind === "body") return [];
@@ -107,12 +109,24 @@ function acceptanceMisses({ body, branch, author, added, read, owesAcceptance }:
   const block = "Acceptance:\n```bash\n<a command that proves the change>\n```";
   if (source.kind === "refused") return [{ kind: "acceptance", what: `the head adds no acceptance file; add ${file}`, add: block }];
   if (source.kind === "duplicate") return [{ kind: "acceptance", what: `the head adds more than one acceptance file (${source.paths.join(", ")}); keep one`, add: file }];
-  return commandMisses(source.path, extractAcceptanceSection(source.text), block);
+  const section = extractAcceptanceSection(source.text);
+  return [...commandMisses(source.path, section, block), ...absentTestMisses(source.path, section, { files: headFiles, rootDirs: root.rootDirs })];
 }
 
 function commandMisses(path: string, section: ReturnType<typeof extractAcceptanceSection>, block: string): Miss[] {
   if (section.kind === "none") return [];
   if (section.kind !== "commands") return [{ kind: "acceptance", what: `${path} has no single \`Acceptance:\` section with a command in it`, add: block }];
   return section.commands.filter((command) => endsInsideQuote(command) || endsInOperator(command) || /\\\s*$/.test(command))
-    .map((command) => ({ kind: "acceptance", what: `${path}: this command does not parse, with an open quote or a trailing operator: ${command}`, add: "<the whole command>" }));
+    .map((command): Miss => ({ kind: "acceptance", what: `${path}: this command does not parse, with an open quote or a trailing operator: ${command}`, add: "<the whole command>" }));
+}
+
+/** One miss for each test file that the commands of `section`, read from the acceptance file at `path`, name and `head` does not hold. PURE. */
+function absentTestMisses(path: string, section: ReturnType<typeof extractAcceptanceSection>, head: HeadTree): Miss[] {
+  if (section.kind !== "commands") return [];
+  return absentTestFiles(section.commands, head).map((file) => absentTestMiss(path, file));
+}
+
+/** The miss of the test `file` that the acceptance file at `path` names and the head does not hold. PURE. */
+function absentTestMiss(path: string, file: string): Miss {
+  return { kind: "acceptance", what: `${path}: the acceptance command names ${file}, which is not in the tree at the head`, add: `<the path of a test file that is there, or commit ${file}>` };
 }

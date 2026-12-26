@@ -22,6 +22,8 @@ export type PaperworkFacts = Readonly<{
   added: readonly string[];
   /** The files and folders at the root of the pull request's tree, head and base. */
   root: TreeRoot;
+  /** Every file of the head's tree. */
+  headFiles: ReadonlySet<string>;
   /** What the run's ticket states, or null for a pull request no run holds, whose Region is its body's own. */
   ticket: TicketFacts | null;
   /** The titles of the test files that differ, on each side. */

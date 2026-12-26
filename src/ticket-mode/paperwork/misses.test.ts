@@ -7,7 +7,7 @@ import { standInTrackedListing } from "../../specs/region-paths.ts";
 import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
 import { missEntries, missList } from "./list.ts";
 import { paperworkOf } from "./misses.ts";
-import type { PaperworkFacts } from "./misses.types.ts";
+import type { Miss, PaperworkFacts } from "./misses.types.ts";
 
 standInTrackedListing(() => "src/a.ts\n");
 
@@ -20,7 +20,7 @@ const ticket = (...afterMerge: string[]) => ({ regionText: "## Region\n\n- `src/
 const title = (text: string) => ({ path: "src/a.test.ts", text, plain: true });
 
 const facts = (over: Partial<PaperworkFacts> = {}, acceptance = ACCEPTANCE): PaperworkFacts => ({
-  body: COMPLETE, branch: BRANCH, author: "worker", tree: "app", changed: ["src/a.ts", FILE], added: [FILE], root: { rootFiles: new Set(["package.json"]), rootDirs: ["src", "lib"] },
+  body: COMPLETE, branch: BRANCH, author: "worker", tree: "app", changed: ["src/a.ts", FILE], added: [FILE], root: { rootFiles: new Set(["package.json"]), rootDirs: ["src", "lib"] }, headFiles: new Set(["src/a.test.ts"]),
   ticket: ticket("the check"), titles: { base: [title("works")], head: [title("works")] }, owesAcceptance: true, read: () => acceptance, ...over,
 });
 
@@ -72,6 +72,66 @@ test("acceptance: no file, two sources, no command, and a command that does not 
   assert.match(entriesOf({}, "Acceptance:\n```bash\nnpm test &&\n```\n"), /does not parse/);
   assert.deepEqual(kindsOf({ added: [], owesAcceptance: false }), [], "a repository with no .acceptance/ folder owes none");
   assert.deepEqual(kindsOf({ added: [], author: "app/dependabot" }), []);
+});
+
+/** The command of atomaut #2883's acceptance file at 45cbb63f, as it was (HEY-433). */
+const COMMAND_2883 = "A11Y_RSTEST_FULL_REPORT=1 npx rstest run --config scripts/rstest/rstest.config.ts src/lib/versions/tool-version.test.ts src/lib/versions/tool-version-in-version-folder.test.ts src/packaging/host-project/standalone-roots.test.ts src/packaging/row-claim/row-claim-stale-rule-installed.test.ts src/packaging/ratchets/test-spawns-ratchet.test.ts";
+const ABSENT_2883 = "src/lib/versions/tool-version.test.ts";
+const NAMED_2883 = COMMAND_2883.split(" ").filter((word) => word.endsWith(".test.ts"));
+
+const block = (...commands: string[]): string => `Acceptance:\n\`\`\`bash\n${commands.join("\n")}\n\`\`\`\n`;
+const named = ({ kind, what }: Miss): string => `${kind}: ${/names (\S+), which is not in the tree at the head$/.exec(what)?.[1] ?? what}`;
+const absentOf = (files: readonly string[], ...commands: string[]): string[] => {
+  const headFiles = new Set(files);
+  const root = { rootFiles: new Set<string>(), rootDirs: ["src", "ui"] };
+  const given = facts({ headFiles, root }, block(...commands));
+  const { misses } = paperworkOf(given);
+  return misses.map((miss) => named(miss));
+};
+
+test("HEY-433: a command naming a test file that is not at the head is a miss that names the path", () => {
+  const headFiles = new Set(NAMED_2883.filter((path) => path !== ABSENT_2883));
+  const { misses } = paperworkOf(facts({ headFiles }, block(COMMAND_2883)));
+  assert.deepEqual(misses, [{
+    kind: "acceptance",
+    what: `${FILE}: the acceptance command names ${ABSENT_2883}, which is not in the tree at the head`,
+    add: `<the path of a test file that is there, or commit ${ABSENT_2883}>`,
+  }]);
+});
+
+test("HEY-433: each absent path is one miss, however often it is named", () => {
+  assert.deepEqual(absentOf([], "node --test src/b.test.tsx src/a.test.ts", "node --test ./src/b.test.tsx"), ["acceptance: src/b.test.tsx", "acceptance: src/a.test.ts"]);
+});
+
+test("HEY-433: a command whose test files are all at the head has no miss", () => {
+  assert.equal(NAMED_2883.length, 5);
+  assert.deepEqual(absentOf(NAMED_2883, COMMAND_2883), []);
+});
+
+test("HEY-433: a glob, a variable, a leading slash, a `..` and a file that is no test are left alone", () => {
+  for (const command of ["node --test src/*.test.ts", 'node --test "$DIR/a.test.ts" ${DIR}/b.test.ts', "node --test /tmp/a.test.ts ~/b.test.ts", "node --test src/../x/a.test.ts", "node src/a.ts src/a.spec.ts # src/a.test.ts"]) {
+    assert.deepEqual(absentOf([], command), [], command);
+  }
+});
+
+test("HEY-433: no path after a `cd` is judged, in that command or a later one, and one before it is", () => {
+  for (const commands of [["cd ui && node --test src/a.test.ts"], ["cd ui", "node --test src/a.test.ts"], ["(cd ui; node --test src/a.test.ts)"], ["bash -c 'cd ui && node --test src/a.test.ts'"], ["pushd ui", "node --test src/a.test.ts"]]) {
+    assert.deepEqual(absentOf([], ...commands), [], commands.join(" / "));
+  }
+  assert.deepEqual(absentOf([], "node --test src/a.test.ts && cd ui && node --test src/b.test.ts"), ["acceptance: src/a.test.ts"]);
+});
+
+test("HEY-433: a path that another folder is the base of is left alone, and one in the next command is not", () => {
+  for (const command of ["pnpm --dir ui exec rstest run src/a.test.tsx", "pnpm ui:test src/a.test.tsx", "npm --prefix=ui test src/a.test.tsx", "pnpm --dir ui exec rstest run -t 'one|two' src/a.test.tsx", "pnpm --dir ui exec rstest run 2>&1 src/a.test.tsx"]) {
+    assert.deepEqual(absentOf([], command), [], command);
+    assert.deepEqual(absentOf([], `${command} && node --test src/b.test.ts`), ["acceptance: src/b.test.ts"], command);
+  }
+});
+
+test("HEY-433: a path joined to an operator or a closing parenthesis is read", () => {
+  for (const command of ["node --test src/a.test.ts; echo", "node --test src/a.test.ts|tee log", "(node --test src/a.test.ts)", "bash -c 'node --test src/a.test.ts;\necho'"]) {
+    assert.deepEqual(absentOf([], command), ["acceptance: src/a.test.ts"], command);
+  }
 });
 
 test("all five kinds come in one answer", () => {
