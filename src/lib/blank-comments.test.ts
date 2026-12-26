@@ -211,7 +211,7 @@ function isDisagreeingWithOracle(path: string, blank: TextBlanker): boolean {
   return blank(text) !== blankedByTypescript(path, text);
 }
 
-test("HEY-81: the code after a /* in a string of wake-reviewer-instance.test.ts is read", () => {
+test("HEY-81: the code after a /* in a string of wake-reviewer-instance.e2e.test.ts is read", () => {
   const text = readFileSync(REAL_FILES[0], "utf8");
   const reference = "const two = prepareReviewCheckout({ pr: 7";
   assert.ok(text.includes(reference), "the file no longer holds the case this test is about");
