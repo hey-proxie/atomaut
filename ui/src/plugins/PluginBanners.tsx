@@ -93,6 +93,7 @@ function FailedNotice({ notice }: FailedNoticeProps) {
  * @param props.checks the plugin the check ran for and its rows, which are empty or null when none ran
  */
 function SecretCheckWords({ checks }: SecretCheckWordsProps) {
+  if (checks.unread) return <> {checks.unread}</>;
   if (checks.rows === null || checks.rows.length === 0) return <> No check of {checks.plugin} ran: it runs once {checks.plugin} is enabled.</>;
   return <>{checks.rows.map((row) => <span key={`${row.name}|${row.detail}`}> {checks.plugin}'s check {row.name} {row.ok ? "passes" : "fails"}: <CodeWords text={row.detail} /></span>)}</>;
 }

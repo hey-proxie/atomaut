@@ -19,10 +19,12 @@ import { CHECK_MS, checkEnabled, checkPlugins, healthOf, loadPlugins, toolVersio
 import type { Checked, HealthSources, OutOfProcess } from "../../plugins/health-read.types.ts";
 import { loadEnabled } from "../../plugins/loader.ts";
 import type { PluginCheck, Catalog } from "../../plugins/manifest.types.ts";
+import type { MessagingState } from "../../plugins/view.types.ts";
 import { messagingStateOfFile } from "../../plugins/messaging-state.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { hostFactsOf, pluginName } from "./plugin-contract.ts";
 import { sayRowChanges } from "./plugin-row-changes.ts";
+import { holdLate, lateStateOf, runAgainLater, unreadByPlugin, unreadSecretWords } from "./late-checks.ts";
 import { pluginProblems } from "./plugins.ts";
 import { PROVIDER_BLOCKS, providersOfText, resolveKnownProviders } from "../providers/providers.ts";
 import { baseOf } from "../settings-view/settings-edit.ts";
@@ -69,7 +71,7 @@ const scrubbedRow = ({ repair: _repair, ...row }: PluginCheck, scrub: ScrubText)
 /** How long the last checks are answered before a read starts them again. A page left open does not run them more than once a minute. */
 export const FRESH_MS = 60_000;
 
-const UNCHECKED: Checked = { checks: {}, messagingFailure: null };
+const UNCHECKED: Checked = { checks: {}, messagingFailure: null, late: [] };
 
 /** How long past its time limit a child running a plugin's checks is killed: the limit's own row is answered first. */
 const KILL_GRACE_MS = 1_000;
@@ -91,6 +93,7 @@ const messageOf = (error: unknown): string => (Error.isError(error) ? error.mess
  * Everything else is read fresh on every read, since it is cheap and an action must see the files as they are.
  * The answer is `pluginHealth`'s, the account doctor prints, so a failed plugin's reason and fix are doctor's word for word. The Claude Code plugins are read from the host file as it is now, so a save that changed the list is seen at once.
  * Each plugin's checks run in a child process of their own, all at once, since they run programs synchronously, which in this process would hold every other request still.
+ * Checks that did not finish once are not read yet, and run again by themselves; the second time in a row they are a failure (`late-checks.ts`).
  * A change takes effect when the board restarts, since activation runs once per process. Checks that started before a secret was stored ran on its old value, so `secret` runs them again after it.
  * @param options the host file's path, the ticket settings, the seam a test replaces, and `warm`, whether the checks start when this is made
  */
@@ -114,7 +117,7 @@ function setupOf(options: PluginsOptions) {
   const limitMs = seam.limitMs ?? CHECK_MS;
   const reach = reachOf({ hostPath, scope, seam, limitMs });
   const state = checkStateOf();
-  return { hostPath, settings, seam, catalog, deps: dependencies, load, limitMs, messaging: reach.messaging, outOfProcess: reach.outOfProcess, now: seam.now ?? Date.now, state };
+  return { hostPath, settings, seam, catalog, deps: dependencies, load, limitMs, rerunMs: seam.rerunMs ?? FRESH_MS, late: lateStateOf(), messaging: reach.messaging, outOfProcess: reach.outOfProcess, now: seam.now ?? Date.now, state };
 }
 
 /**
@@ -159,10 +162,13 @@ async function readPage(page: Page, options: ReadOptions = {}): Promise<PluginsA
   const loaded = await loadPlugins(sources);
   if (isStale(page, text)) void startChecks(page);
   const last = page.state.held();
-  const health = healthOf(sources, loaded, last?.checked ?? UNCHECKED);
+  const health = healthOf(sources, loaded, accounted(page, last, loaded.messaging));
   const claude = claudeOf(page, text);
   return { ...health, claude, attention: attentionOf(health, claude), note: hostNote(text, page.catalog), bases, checkedAt: last === null ? null : new Date(last.at).toISOString(), checking: page.state.running() !== null };
 }
+
+/** The checks the account is made of: the `last` held, or none, with why each plugin not read yet is not, as `limitMs` and `messaging` word it. */
+const accounted = ({ limitMs }: Page, last: Held | null, messaging: MessagingState): Checked => ({ ...(last?.checked ?? UNCHECKED), unread: unreadByPlugin(last?.unread ?? [], messaging, limitMs) });
 
 function claudeOf(page: Page, text: string | null): ClaudePlugins {
   const current = settingsOfText(text, page.settings, page.catalog);
@@ -211,9 +217,12 @@ function scrubbedChecked(found: Checked, scrub: ScrubText): Checked {
   return { ...found, checks: Object.fromEntries(Object.entries(found.checks).map(([name, rows]) => [name, rows.map((row) => scrubbedRow(row, scrub))])) };
 }
 
-function holdChecks(page: Page, held: Held): void {
-  page.state.hold(held);
-  sayRowChanges(page.settings.stateDir, held.checked.checks, page.seam.log ?? boardLog);
+function holdChecks(page: Page, held: Omit<Held, "unread">): void {
+  const log = page.seam.log ?? boardLog;
+  const { checked, unread, said } = holdLate(page.late, held.checked, { limitMs: page.limitMs, rerunMs: page.rerunMs, log });
+  page.state.hold({ ...held, checked, unread });
+  sayRowChanges(page.settings.stateDir, said, log);
+  runAgainLater(page.late, unread.length === 0 ? null : () => void startChecks(page), page.rerunMs);
 }
 
 async function checksOn(page: Page, text: string | null): Promise<Checked> {
@@ -247,7 +256,9 @@ async function saveSecret(page: Page, body: Json): Promise<SecretDone> {
   await startChecks(page, withoutValue(request.value));
   const held = page.state.held();
   const rows = held?.checked.checks[request.name];
-  return { ...stored, checks: rows === undefined ? null : [...rows], checkedAt: held === null ? null : new Date(held.at).toISOString() };
+  const messaging = await page.messaging.state();
+  const unread = unreadSecretWords(held, { plugin: request.name, messaging, limitMs: page.limitMs });
+  return { ...stored, checks: rows === undefined ? null : [...rows], checkedAt: held === null ? null : new Date(held.at).toISOString(), unread };
 }
 
 /**
