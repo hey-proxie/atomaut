@@ -149,16 +149,15 @@ export function boardRowsOf(openRowsRead: any[], claimedComments?: any[]): OpenB
 }
 
 /**
- * #4045: THE `boardTruth` FACT, from the rows the tick already read. OMITTED when the caller passes no open rows (it does not ask), `null` when the open-row read was
+ * #4045: THE `boardTruth` FACT, from the rows the tick already read. OMITTED when `read` does not ask, `{ unreadable }` when the open-row read was
  * refused (unknown, never "nothing disagrees"), else the audit `read` makes.
  * @param input the tick's board inputs
- * @param input.openRowsRead the open rows the tick read, `undefined` when it does not ask
+ * @param input.openRowsRead the open rows the tick read, `null` when refused
  * @param input.rest the rest of the board inputs
  * @param read makes the audit from the inputs
  */
 export function boardTruthFact({ openRowsRead, ...rest }: BoardTruthFactInput, read: BoardTruthReader): BoardTruthFact {
-  if (openRowsRead === undefined) return {};
-  const audit = openRowsRead === null ? null : read({ openRowsRead, ...rest });
+  const audit = openRowsRead === null ? { unreadable: "the open rows" } : read({ openRowsRead, ...rest });
   return audit === undefined ? {} : { boardTruth: audit };
 }
 

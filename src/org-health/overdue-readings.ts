@@ -106,7 +106,7 @@ export function refusedRowReading({ refusals }: RefusedRowInput): Reading {
   const named = over.slice(0, MAX_NAMED).map(([ref, seen]) => `${ref} (${seen.ticks} ticks, about ${hoursOf(seen.ticks * MINUTES_PER_TICK)} h): `
     + `${seen.reason.replaceAll(/\s+/g, " ").slice(0, MAX_QUOTED_CHARS)}`);
   const more = over.length > MAX_NAMED ? `, and ${over.length - MAX_NAMED} more` : "";
-  return { signal: SIGNALS.REFUSED_ROW, status: "tripped", firstTrippedAt: null,
+  return { signal: SIGNALS.REFUSED_ROW, status: "tripped",
     discriminator: `${SIGNALS.REFUSED_ROW}@${over.map(([ref]) => ref).join(",")}`,
     detail: `${over.length} Ready row(s) refused over ${REFUSED_TICKS} ticks: ${named.join("; ")}${more}` };
 }
@@ -154,7 +154,7 @@ function fleetIdleTrip({ now, fleet, waiting, waits, windowMs }: FleetIdleTripIn
   const first = last === null ? null : last + windowMs;
   const named = [...waiting.rows.slice(0, MAX_NAMED).map((row) => `#${row}`), ...waiting.labJobs.slice(0, MAX_NAMED)].join(", ");
   const key = last === null ? [...waiting.rows, ...waiting.labJobs].map(String).toSorted(compareCodeUnits).join(",") : hourOf((first as number));
-  return { signal: SIGNALS.FLEET_IDLE, status: "tripped", firstTrippedAt: first, discriminator: `${SIGNALS.FLEET_IDLE}@${key}`,
+  return { signal: SIGNALS.FLEET_IDLE, status: "tripped", firstTrippedAt: first ?? undefined, discriminator: `${SIGNALS.FLEET_IDLE}@${key}`,
     detail: `${fleet.captures24h} captures in the last ${FLEET_IDLE_HOURS} h; the last was `
       + `${last === null ? "never recorded" : `${isoOf(last)} (${ageText(last, now)} ago)`}; ${waits} thing(s) wait for the fleet: ${named}` };
 }

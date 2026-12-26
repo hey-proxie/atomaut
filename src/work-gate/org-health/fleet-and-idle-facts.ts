@@ -1,6 +1,7 @@
 /**
  * The fleet's captures from its ledger, the rows waiting on the fleet, the engineer seats, and the idle and shelved-circle facts over the gate's own offer.
  */
+import type { Unreadable } from "../../lib/unreadable.types.ts";
 import { REPO_CHECKOUT } from "../reads.ts";
 import { HOUR_MS, labelsOf } from "../vocabulary.ts";
 import { fleetBatchRows } from "../causes/rows-fleet-batch.ts";
@@ -23,8 +24,8 @@ import type { FleetCaptureReadOptions, FleetCaptures, FleetWaiting, IdleFactInpu
  * tool importing the product tree. The ledger's field names are therefore a contract between two files, and
  * `org-health-fleet-wiring.test.ts` runs both over the same ledger so a rename on either side is red.
  *
- * THREE ANSWERS, AND THE TWO NON-VALUES ARE NOT THE SAME. `null` is a stated unknown: the file is missing or corrupt (one bad worker
- * entry makes the whole file null, as in the writer, because an empty ledger would answer "zero captures", a claim about the fleet nobody
+ * THREE ANSWERS, AND THE TWO NON-VALUES ARE NOT THE SAME. `{ unreadable }` is a stated unknown: the file is missing or corrupt (one bad worker
+ * entry makes the whole file unreadable, as in the writer, because an empty ledger would answer "zero captures", a claim about the fleet nobody
  * read). `undefined` is NO READING: the ledger is YOUNGER than the window and holds no capture, and a zero from a ledger started a
  * minute ago is not a day of idleness -- but it is not a fault either, and `orgHealthReadings` reads an omitted fleet as silent, so
  * the first day does not log an UNKNOWN every tick for `repeating-lines.ts` to offer at 30 ticks (`copiesToCompare`'s reason). A capture
@@ -34,14 +35,16 @@ import type { FleetCaptureReadOptions, FleetCaptures, FleetWaiting, IdleFactInpu
  * @param input.path the capture ledger's file
  * @param input.read reads the file's text
  */
-// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the ledger is a JSON file on disk: null when it is unreadable or malformed (the catch at line 41, and capturesOf at line 125), undefined when it is young with no captures (captureCountOf at line 136)
-export function readFleetCaptures({ now, path = join(REPO_CHECKOUT, FLEET_CAPTURES_LEDGER), read = readFileSync }: FleetCaptureReadOptions): FleetCaptures | null | undefined {
+export function readFleetCaptures({ now, path = join(REPO_CHECKOUT, FLEET_CAPTURES_LEDGER), read = readFileSync }: FleetCaptureReadOptions): FleetCaptures | Unreadable | undefined {
   try {
     return capturesOf(read(path, "utf8"), now);
   } catch {
-    return null;
+    return UNREAD_LEDGER;
   }
 }
+
+/** The answer for a ledger that is missing or malformed. */
+const UNREAD_LEDGER: Unreadable = { unreadable: "the fleet's capture ledger" };
 
 /** Where the fleet watch writes the capture ledger (#2979), under the project checkout: `packages/control/src/fleet-watch.mjs`'s `DEFAULT_CAPTURES_STATE_PATH`. */
 export const FLEET_CAPTURES_LEDGER = "runs/fleet-captures-state.json";
@@ -121,13 +124,12 @@ export function shelvedCircleFact({ openRowsRead, prsRead, keyedPrsRead, shelved
 
 type RosterRows = Parameters<typeof engineerSeats>[0];
 
-// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the ledger is a JSON file on disk: null when it is malformed (line 125), undefined when captureCountOf finds it young with no captures (line 136)
-function capturesOf(text: string, now: number): FleetCaptures | null | undefined {
+function capturesOf(text: string, now: number): FleetCaptures | Unreadable | undefined {
   const ledger = JSON.parse(text);
   const workers = ledger?.workers;
   const isMalformedLedger = !Number.isFinite(ledger?.since) || !workers || typeof workers !== "object" || Array.isArray(workers)
     || !Object.values(workers).every(isLedgerWorker);
-  if (isMalformedLedger) return null;
+  if (isMalformedLedger) return UNREAD_LEDGER;
   return captureCountOf(ledger.since, Object.values(workers) as LedgerWorker[], now);
 }
 

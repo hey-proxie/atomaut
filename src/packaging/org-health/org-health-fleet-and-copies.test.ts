@@ -95,7 +95,7 @@ test("fleet idle: with no last-capture time the discriminator is keyed on WHAT W
   const again = fleetIdleReading({ now: NOW + HOUR_MS, fleet: { captures24h: 0, lastCaptureAt: null }, waiting: { rows: [2870], labJobs: [] } });
   const joined = fleetIdleReading({ now: NOW, fleet: { captures24h: 0, lastCaptureAt: null }, waiting: { rows: [2870, 2871], labJobs: [] } });
   assert.equal(first.status, "tripped");
-  assert.equal(first.firstTrippedAt, null);
+  assert.equal(first.firstTrippedAt, undefined);
   assert.equal(first.discriminator, again.discriminator);
   assert.notEqual(first.discriminator, joined.discriminator);
   assert.match(first.detail, /never recorded/);
@@ -300,7 +300,7 @@ test("an OMITTED fleet fact is silent (the caller does not ask), a NULL one is a
   const facts = { now: NOW, lastMergedAt: NOW - HOUR_MS, work: null, redPrs: [], refusals: {}, claimRefusals: [], drift: { behind: 0, ahead: 0, dirty: [] as string[] }, primarySince: null, copies: [] as DeclaredCopyPair[] };
   assert.equal(orgHealthReadings({ ...facts }).some((r) => r.signal === SIGNALS.FLEET_IDLE), false, "no fleet fact: no reading, so no unknown every tick");
   const said: string[] = [];
-  const orders = orgHealthTick({ ...facts, fleet: null } as never, { log: (line) => { said.push(line); } });
+  const orders = orgHealthTick({ ...facts, fleet: { unreadable: "refused" } } as never, { log: (line) => { said.push(line); } });
   assert.deepEqual(orders, []);
   assert.match(said.join(""), /org-health: fleet-idle-while-work-waits UNKNOWN -- the fleet's captures could not be read, so it is not known to be idle; it is not read as clear\./);
 });

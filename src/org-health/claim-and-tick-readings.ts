@@ -93,7 +93,7 @@ export function flagSwitchReading({ day, ledger }: FlagSwitchInput): Reading {
   if ("unknown" in ledger) return unknown(signal, ledger.unknown);
   const absent = ledger.canaryAbsent ?? [];
   if (ledger.unset.length === 0 && absent.length === 0) return clear(signal);
-  return { signal, status: "tripped", firstTrippedAt: null,
+  return { signal, status: "tripped",
     discriminator: `${signal}@${day}:${[...ledger.unset, ...absent].map((flag) => flag.key).toSorted(compareCodeUnits).join(",")}`,
     detail: flagSwitchDetail({ unset: ledger.unset, shipped: ledger.shipped, absent }) };
 }
@@ -137,7 +137,7 @@ export function tickWallReading({ day, health }: TickWallReadingInput): Reading 
   if (health === null || health.ticks === 0) return clear(signal);
   const detail = tickHealthLine(health);
   if (!isTickWallHigh(health)) return { signal, status: "clear", detail };
-  return { signal, status: "tripped", firstTrippedAt: null, discriminator: `${signal}@${day}`, detail };
+  return { signal, status: "tripped", discriminator: `${signal}@${day}`, detail };
 }
 
 /**
@@ -152,7 +152,7 @@ export function queueEntryNoRunReading({ day, fact }: QueueNoRunInput): Reading 
   const signal = SIGNALS.QUEUE_ENTRY_NO_RUN;
   if (fact.today === 0 && fact.repeats.length === 0) return clear(signal);
   const lines = fact.repeats.map((repeat) => `INCIDENT: #${repeat.pull} has stood AWAITING_CHECKS ${repeat.minutes} minutes with no run on ${repeat.sha.slice(0, 12)} AGAIN after its one re-queue (${repeat.why}); the gate does not re-queue it a second time`);
-  return { signal, status: "tripped", firstTrippedAt: null,
+  return { signal, status: "tripped",
     discriminator: `${signal}@${day}:${fact.today}:${fact.repeats.map((repeat) => repeat.pull).toSorted((a, b) => a - b).join(",")}`,
     detail: [`${fact.today} merge-queue entr${fact.today === 1 ? "y was" : "ies were"} re-queued today because no run of its group ever started`, ...lines].join("\n") };
 }
@@ -197,7 +197,7 @@ export function requiredRedOn5xxReading({ now, reruns }: RequiredRedInput): Read
   const ids = rerunsPerDay(reruns).get(day) ?? [];
   const detail = `${ids.length} required check${ids.length === 1 ? " was" : "s were"} rerun on a GitHub 5xx on ${day}${ids.length === 0 ? "" : `: run ${ids.join(", run ")}`}`;
   if (ids.length === 0) return { signal, status: "clear", detail };
-  return { signal, status: "tripped", firstTrippedAt: null, discriminator: `${signal}@${day}:${ids.join(",")}`, detail };
+  return { signal, status: "tripped", discriminator: `${signal}@${day}:${ids.join(",")}`, detail };
 }
 
 /**
@@ -231,7 +231,7 @@ export function manualRerunsReading({ now, seen, ledger }: ManualRerunsInput): R
   const ids = personRerunIds({ seen, day, tick: new Set(ledger.map((entry) => entry.runId)) });
   const detail = `${ids.length} run${ids.length === 1 ? "" : "s"} whose last error was a GitHub 5xx ${ids.length === 1 ? "was" : "were"} rerun by a person on ${day}${ids.length === 0 ? "" : `: run ${ids.join(", run ")}`}`;
   if (ids.length === 0) return { signal, status: "clear", detail };
-  return { signal, status: "tripped", firstTrippedAt: null, discriminator: `${signal}@${day}:${ids.join(",")}`, detail };
+  return { signal, status: "tripped", discriminator: `${signal}@${day}:${ids.join(",")}`, detail };
 }
 
 function personRerunIds({ seen, day, tick }: PersonRerunInput): number[] {
@@ -253,7 +253,7 @@ export function queueHeadAgeReading({ day, head, limit }: QueueHeadInput): Readi
   const signal = SIGNALS.QUEUE_HEAD_AGE;
   if (head === null || head.minutes <= limit) return clear(signal);
   const runs = head.runs === null ? "its runs were not read" : (head.runs === 0 ? "no run exists on its group" : `${head.runs} run${head.runs === 1 ? "" : "s"} on its group`);
-  return { signal, status: "tripped", firstTrippedAt: null, discriminator: `${signal}@${day}:#${head.pull ?? "unknown"}`,
+  return { signal, status: "tripped", discriminator: `${signal}@${day}:#${head.pull ?? "unknown"}`,
     detail: `the merge queue's position-1 entry (${head.pull === null ? "no pull request named" : `#${head.pull}`}) has stood ${head.minutes} minutes, past ${limit}, in ${head.state}; ${runs}` };
 }
 

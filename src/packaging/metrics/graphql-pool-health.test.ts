@@ -55,7 +55,7 @@ test("#3448 (3): no pool read is a stated unknown, never a clear, and an omitted
   assert.equal(poolLowReading({ pools: null }).status, "unknown");
   const base = { now: 0, lastMergedAt: 0, work: null, redPrs: [], refusals: {}, drift: null, primarySince: null };
   assert.equal(orgHealthReadings(base).some((r) => r.signal === SIGNALS.POOL_LOW), false, "a caller that does not ask is silent");
-  assert.equal(orgHealthReadings({ ...base, pools: null }).some((r) => r.signal === SIGNALS.POOL_LOW && r.status === "unknown"), true);
+  assert.equal(orgHealthReadings({ ...base, pools: { unreadable: "refused" } }).some((r) => r.signal === SIGNALS.POOL_LOW && r.status === "unknown"), true);
 });
 
 test("#3448 (3): the pool comes from a real answer's `rateLimit` field, which the off-board query now asks for beside the account", () => {

@@ -109,7 +109,7 @@ test("a true condition on a parked row that still stands is a stale wait, and it
 });
 
 test("the state-label repair no longer says `parked` REPLACES `backlog` unconditionally: it says to read the wait first", () => {
-  const [order] = orgHealthOrders([{ signal: SIGNALS.STATE_LABEL, status: "tripped", firstTrippedAt: null, discriminator: "state-label@x", detail: "1 row" }] as never);
+  const [order] = orgHealthOrders([{ signal: SIGNALS.STATE_LABEL, status: "tripped", discriminator: "state-label@x", detail: "1 row" }] as never);
   assert.match(order.prompt, /`parked` ONLY while its wait is real: READ the wait first/);
   assert.doesNotMatch(order.prompt, /`parked` and `epic` REPLACE/);
 });

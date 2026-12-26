@@ -2,6 +2,7 @@
  * The imports of the work-gate family close a cycle with its entry point, so nothing here may read an imported binding at load time (`MAX_WAIT_READS` is a literal).
  * `red-pr-one-decider.test.ts` lists the exemptions from the one-decider rule; this family reads no red state, so none of its files is in that list, and `work-gate.ts` re-exports every name this file exports.
  */
+import { factOf } from "../lib/unreadable.ts";
 import { REVIEWER_STATE_DIR } from "./vocabulary.ts";
 import { defaultRun, repositoryNow, readWithFirstWaveTogether } from "./reads/read-memo-and-exit.ts";
 import { readAgents } from "../agents/herdr-agents.ts";
@@ -141,7 +142,7 @@ export function releaseRepositories(): string[] {
 }
 
 function togetherSeams(reads: FirstWaveReads, gh: TogetherGh) {
-  return { onBoardTruthOffers: gh.onBoardTruthOffers, lastMergedAt: () => reads.latestMerge, readMilestoneMoves, readReleaseRuns: () => reads.releaseRuns, readReleaseFailures: () => reads.releaseFailures,
-    readFleetBuildIncident: () => reads.fleetBuild, teamAccess: () => reads.teamAccess,
+  return { onBoardTruthOffers: gh.onBoardTruthOffers, lastMergedAt: () => reads.latestMerge, readMilestoneMoves, readReleaseRuns: () => factOf(reads.releaseRuns, "the release runs"), readReleaseFailures: () => reads.releaseFailures,
+    readFleetBuildIncident: () => factOf(reads.fleetBuild, "the fleet build incidents"), teamAccess: () => reads.teamAccess,
     readBoardTruth: (input: BoardTruthInput) => (reads.board === undefined ? undefined : boardTruthEffect(reads.board, input, { repo: gh.repo })) };
 }

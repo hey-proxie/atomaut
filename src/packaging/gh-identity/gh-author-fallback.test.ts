@@ -12,6 +12,7 @@ import { MACHINERY_SIGNALS } from "../../org-health/hold-and-rerun-readings.ts";
 import { authorFallbackTimes } from "../../work-gate/causes/org-health-github-incident.ts";
 import { authorFallbackRefusalOn, REFUSE_AUTHOR_FALLBACK_FLAG } from "../../../plugins/github/author-flag-program.ts";
 import { parse, ACCOUNT, renderedFor } from "./gh-author-fallback.test.support.ts";
+import { QUIET_CANARY_FACTS } from "../../org-health.test.support.ts";
 
 test("#1666: the switch is the flag `machinery:flag` names, and it reads ON only when the record says `on: true`", () => {
   assert.equal(REFUSE_AUTHOR_FALLBACK_FLAG, "gh.refuseFallbackAuthor");
@@ -39,7 +40,7 @@ test("#1666: the signal is on the standard list, and the wrapper's own switch li
 });
 
 /** The machinery facts for the signal, with the author-fallback calls the ledgers read as `authorFallbacks`. */
-const facts = (authorFallbacks: number[]) => ({ claimRefusals: [], unread: [], deferredWakes: 0, unarmed: [], releaseRuns: null, authorFallbacks });
+const facts = (authorFallbacks: number[]) => ({ ...QUIET_CANARY_FACTS, authorFallbacks });
 
 test("#1666 POSITIVE CONTROL: the signal trips on an account-attributed authoring call at ten minutes old, and not at eleven", () => {
   const at = Date.parse("2026-10-16T21:19:30Z");
@@ -50,7 +51,7 @@ test("#1666 POSITIVE CONTROL: the signal trips on an account-attributed authorin
 });
 
 test("#1666: the signal is UNREAD (null) when the ledgers could not be read, and is never a clean zero", () => {
-  const values = machineryValues({ facts: { claimRefusals: [], unread: [], deferredWakes: 0, unarmed: [], releaseRuns: null, authorFallbacks: null }, since: 0, now: 1, memo: {} });
+  const values = machineryValues({ facts: { ...QUIET_CANARY_FACTS, authorFallbacks: null }, since: 0, now: 1, memo: {} });
   assert.equal(values.values[MACHINERY_SIGNALS.GH_AUTHOR_FALLBACK], null);
 });
 

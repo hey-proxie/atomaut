@@ -51,7 +51,7 @@ export function sweepOverdueReading({ now, sweeps }: SweepOverdueInput): Reading
 function lateSweepReading(late: LateSweepRepository[]): Reading {
   const named = late.slice(0, MAX_NAMED).map((lateRepository) => lateRepository.text).join("; ");
   const more = late.length > MAX_NAMED ? `, and ${late.length - MAX_NAMED} more` : "";
-  return { signal: SIGNALS.SWEEP_OVERDUE, status: "tripped", firstTrippedAt: null,
+  return { signal: SIGNALS.SWEEP_OVERDUE, status: "tripped",
     discriminator: `${SIGNALS.SWEEP_OVERDUE}@${late.map((lateRepository) => lateRepository.name).toSorted(compareCodeUnits).join(",")}`,
     detail: `${late.length} repositor${late.length === 1 ? "y" : "ies"} unread for longer than the sweep plus one tick: ${named}${more}` };
 }
@@ -281,7 +281,7 @@ export function releaseFailedReading({ releaseRuns }: ReleaseFailedInput): Readi
   if (verdict === undefined) return unknown(signal, `none of the newest ${releaseRuns.runs.length} release.yml run(s) on main concluded success or failure, so no release is known to have happened or failed`);
   if (verdict.conclusion === "success") return clear(signal);
   const failedAt = Date.parse(verdict.updatedAt);
-  return { signal, status: "tripped", firstTrippedAt: Number.isFinite(failedAt) ? failedAt : null, discriminator: `${signal}@${verdict.id}`,
+  return { signal, status: "tripped", firstTrippedAt: Number.isFinite(failedAt) ? failedAt : undefined, discriminator: `${signal}@${verdict.id}`,
     detail: `release.yml on main FAILED and no later run succeeded: run ${verdict.id} (${verdict.event}) at ${verdict.sha.slice(0, 9)}, ${failedJobsText(releaseRuns.jobs)}; ${pendingText(releaseRuns.pending)}; ${verdict.url}` };
 }
 
@@ -330,7 +330,7 @@ function failedReleaseReading({ repo: repository, runs, firstError }: ReleaseRun
   const startedAt = Date.parse(first.updatedAt);
   const times = streak.length;
   const running = times >= RELEASE_FAILURES_TO_WAKE ? ` ${times}${ended ? "" : " or more"} times running (since run ${first.id})` : "";
-  return { signal, status: "tripped", firstTrippedAt: Number.isFinite(startedAt) ? startedAt : null, discriminator: `${signal}@${repository}@${first.id}`,
+  return { signal, status: "tripped", firstTrippedAt: Number.isFinite(startedAt) ? startedAt : undefined, discriminator: `${signal}@${repository}@${first.id}`,
     ...(times < RELEASE_FAILURES_TO_WAKE && { incidentOnly: true as const }),
     detail: `release.yml on ${repository}'s main FAILED${running} and no later run succeeded: run ${verdict.id} (${verdict.event}) at ${verdict.sha.slice(0, 9)}, ${failedJobsText(runs.jobs)}; ${firstErrorText(firstError)}; ${pendingText(runs.pending)}; ${verdict.url}` };
 }
