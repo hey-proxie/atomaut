@@ -17,6 +17,7 @@ import { type DeclaredIdentities } from "../../review/review-trust.ts";
 import { CHAIRMAN_LOGINS } from "../../work-gate/vocabulary.ts";
 import { testEach } from "../../lib/test-each.ts";
 import type { Order, OwnerlessAskSwitch, PullRequestFixture } from "./ownerless-pr-order.types.ts";
+import { QUIET_CANARY_FACTS } from "../../org-health.test.support.ts";
 
 const NOW = Date.parse("2026-10-16T17:04:00Z");
 const HEAD = "ab698778cafe0000";
@@ -184,7 +185,7 @@ test("the dependency bot's pull request keeps its own worker, and the ask does n
  * The facts a machinery read takes, with only the ownerless pull requests varying.
  * @param ownerless the numbers of the ownerless pull requests, or null when the pull requests are unread
  */
-const facts = (ownerless: number[] | null) => ({ claimRefusals: [], unread: [], deferredWakes: 0, unarmed: [], releaseRuns: null, ownerless });
+const facts = (ownerless: number[] | null) => ({ ...QUIET_CANARY_FACTS, ownerless });
 
 test("CLOCK: the signal counts a pull request unreached at 15 minutes and not at 14", () => {
   const T0 = Date.parse("2026-10-16T17:00:00Z");
@@ -198,8 +199,8 @@ test("CLOCK: the signal counts a pull request unreached at 15 minutes and not at
 
 test("CLOCK: an unread list is null, and the clock is kept rather than restarted", () => {
   const T0 = Date.parse("2026-10-16T17:00:00Z");
-  const seen = machineryValues({ facts: { claimRefusals: [], unread: [], deferredWakes: 0, unarmed: [], releaseRuns: null, ownerless: [1639] }, since: T0 - 60_000, now: T0, memo: {} });
-  const unread = machineryValues({ facts: { claimRefusals: [], unread: [], deferredWakes: 0, unarmed: [], releaseRuns: null, ownerless: null }, since: T0, now: T0 + UNQUEUED_MINUTES * 60_000, memo: seen.memo });
+  const seen = machineryValues({ facts: { ...QUIET_CANARY_FACTS, ownerless: [1639] }, since: T0 - 60_000, now: T0, memo: {} });
+  const unread = machineryValues({ facts: { ...QUIET_CANARY_FACTS, ownerless: null }, since: T0, now: T0 + UNQUEUED_MINUTES * 60_000, memo: seen.memo });
   assert.equal(unread.values[MACHINERY_SIGNALS.OWNERLESS_PR_UNREACHED], null, "unread is null, not zero");
   assert.equal(unread.memo["ownerless:1639"], T0, "the first sighting survives an unread tick");
 });

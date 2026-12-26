@@ -1,5 +1,5 @@
 import type { AsyncGh, Gh } from "../index.types.ts";
-import type { JobAddress, JobDetails, LineLogger, RefusalHandler, RunRef } from "./check-runs.types.ts";
+import type { CheckLogSinks, JobAddress, JobDetails, LineLogger, RefusalHandler, RunRef } from "./check-runs.types.ts";
 
 /**
  * An error's whole message on one line: the command on its first line and GitHub's reason after it.
@@ -14,6 +14,9 @@ const wholeMessage = (error: unknown): string => String((error as Error)?.messag
  * @param job.jobId the job's id in that repository
  */
 const logArguments = (job: JobAddress): string[] => ["api", `repos/${job.repo}/actions/jobs/${job.jobId}/logs`, "--allow-escape-sequences"];
+
+/** Whether `error` is GitHub refusing the read, which no later read changes: an HTTP 4xx other than 429. PURE. */
+const isRefusal = (error: unknown): boolean => /HTTP 4(?!29)\d\d/.test(wholeMessage(error));
 
 /**
  * What is logged of a log that could not be read.
@@ -61,14 +64,19 @@ export function jobOfDetails(detailsUrl: string): JobDetails | null {
 }
 
 /**
- * {@link readCheckLog} without holding the process still.
+ * {@link readCheckLog} without holding the process still. A read GitHub gave no answer to is told to `onNoAnswer`, when one is given, and not logged.
  * @param detailsUrl the address the check reports for its job
  * @param gh runs `gh` and resolves with what it printed
- * @param log receives the reason a log could not be read
+ * @param sinks who is told of a read that failed
+ * @param sinks.log receives the reason a log could not be read
+ * @param sinks.onNoAnswer told instead of `log` when GitHub gave no answer
  */
-export async function readCheckLogAsync(detailsUrl: string, gh: AsyncGh, log: LineLogger): Promise<string | null> {
+export async function readCheckLogAsync(detailsUrl: string, gh: AsyncGh, { log, onNoAnswer }: CheckLogSinks): Promise<string | null> {
   const job = jobOfDetails(detailsUrl);
-  return job === null ? null : readJobLogAsync(job, gh, (error) => log(unreadable(detailsUrl, error)));
+  return job === null ? null : readJobLogAsync(job, gh, (error) => {
+    if (onNoAnswer !== undefined && !isRefusal(error)) return onNoAnswer(wholeMessage(error));
+    log(unreadable(detailsUrl, error));
+  });
 }
 
 /**

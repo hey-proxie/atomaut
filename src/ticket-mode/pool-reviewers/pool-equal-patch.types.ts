@@ -1,3 +1,4 @@
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { ReviewState } from "../reviewer-port/reviewer-port.ts";
 import type { Carried } from "../reviewer-port/reviewer-memory-file.types.ts";
 
@@ -28,3 +29,9 @@ export type UrlHeadKey = { url: string; head: string; key: string };
 /** An action a test awaits. */
 export type AsyncAct = () => Promise<unknown>;
 
+
+/** The code host's read of an approval at an equal patch. */
+export type EqualPatchRead = NonNullable<PoolContext["codeHost"]["readEqualPatchApproval"]>;
+
+/** The pull request and head an approval is read for. */
+export type PatchHead = Readonly<{ url: string; head: string }>;

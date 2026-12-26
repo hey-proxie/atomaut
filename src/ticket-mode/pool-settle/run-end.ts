@@ -21,6 +21,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { AfterEndingArguments, EndedMemberArguments, HeldWork, PullUrl, ReadPull, ReadPullsRecord, RestoreWorking, SessionRecord, Ending } from "./run-end.types.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import type { RefusedOutcome } from "./pool-outcome-send-back.types.ts";
+import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 
 /**
  * Runs `work` while the run holds its place in `attaching`, so a tick that sees the same outcome file meanwhile does not start it twice. Does nothing when the run is held already.
@@ -138,8 +139,14 @@ async function recordPullsAtEnd(context: PoolContext, entry: Entry, outcome: Out
   if (self === null) return;
   for (const { url } of pulls) codeHost.refreshPull?.(url);
   const readable = await readPullsAtEnd(context, pulls, self);
-  if (readable === null) return log(`${entry.ticket.key}: the files and heads of its pull requests could not be read, so its repository is held until the next watch reads them`);
+  if (readable === null) return noteUnreadAtEnd(context, entry);
   recordReadPulls(context, { key: entry.ticket.key, outcome, readable });
+}
+
+/** Tells the rule of repeated reads of `context` that the pull requests of `entry` could not be read at its run's end: the next watch reads them, and counts its own failures. */
+function noteUnreadAtEnd(context: PoolContext, entry: Entry): void {
+  const { key } = entry.ticket;
+  readMissed(context, { key: `run-end ${key}`, service: "github", words: `${key}: the files and heads of its pull requests could not be read, so its repository is held until the next watch reads them`, undone: "pull request feedback is not checked" });
 }
 
 function pullsAtEnd(entry: Entry, outcome: Outcome) {
@@ -154,6 +161,7 @@ async function readPullsAtEnd(context: PoolContext, pulls: readonly PullUrl[], s
 }
 
 function recordReadPulls(context: PoolContext, { key, outcome, readable }: ReadPullsRecord): void {
+  readAnswered(context, `run-end ${key}`);
   const latest = context.store.get().entries.find((each) => each.ticket.key === key);
   if (latest?.phase !== "finished") return;
   const isDraftOrReady = outcome.kind === "draft-pr" || outcome.kind === "ready-pr";

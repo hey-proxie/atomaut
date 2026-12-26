@@ -22,6 +22,7 @@ import { isRestackedNote, memberNamedBy } from "../stacked-pulls/stack-restack.t
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { StackMember, UnplacedPull, FoundStacks, Below, PlacedPulls, LogBaseQuery, PlacedPullInput, MemberBelowQuery } from "./pool-found-stack.types.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
+import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 
 /** A read for a pull request's base or files, which no account's own words change, so it names no account as the board's own. */
 const NO_ACCOUNT = "";
@@ -166,14 +167,12 @@ export async function isBaseOfAnother(context: PoolContext, entry: Entry, url: s
 /** Whether the pull request at `url` is open and merges into `branch`, or `context` cannot read it. */
 async function isMergingInto(context: PoolContext, url: string, branch: string): Promise<boolean> {
   const read = await context.codeHost.readPullFeedback(url, NO_ACCOUNT);
-  if (read !== null) return read.state === "open" && read.base === branch;
-  sayUnreadable(context, url, branch);
+  const key = `merges-into ${url} ${branch}`;
+  if (read !== null) {
+    readAnswered(context, key);
+    return read.state === "open" && read.base === branch;
+  }
+  readMissed(context, { key, service: "github", words: `${url} could not be read, so no pull request on ${branch} is closed as empty: it may merge into that branch`, undone: "empty stacked pull requests are not closed" });
   return true;
 }
 
-/** Says once for `context` that the pull request at `url` cannot be read, so no member on `branch` is closed. */
-function sayUnreadable(context: PoolContext, url: string, branch: string): void {
-  const said = `unreadable:${url}:${branch}`;
-  if (!context.restackSaid.has(said)) log(`${url} could not be read, so no pull request on ${branch} is closed as empty: it may merge into that branch`);
-  context.restackSaid.add(said);
-}

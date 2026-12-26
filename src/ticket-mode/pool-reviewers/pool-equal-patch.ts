@@ -2,6 +2,7 @@
 /** The board never merges: it only asks the arm bot to arm a pull request. */
 import { log, messageOf } from "../pool/pool-state.ts";
 import { askRefusal } from "../merge-holds/person.ts";
+import type { EqualPatchRead, PatchHead } from "./pool-equal-patch.types.ts";
 import type { ReviewState } from "../reviewer-port/reviewer-port.ts";
 import { isReviewerAuthor, reviewerLogin, isReviewPostedAt } from "../reviewer-port/reviewer-port.ts";
 import { STACK_MERGE_ASK_AGAIN_MS, stackMergeRequestOf } from "../stacked-pulls/stack-merge.ts";
@@ -11,6 +12,7 @@ import { isHeldForReviewOnly } from "./pool-approval-coverage.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Asked, CarryRequest, StaleCarry, CarryAsk, ArmedCarry, ArmRecord, UrlHeadKey } from "./pool-equal-patch.types.ts";
 import type { Carried } from "../reviewer-port/reviewer-memory-file.types.ts";
+import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 
 
 /** How long a head whose patch read could not answer (an empty diff, a compare that failed) waits before it is read again: the reads are a few calls, and the early pass looks every minute. */
@@ -167,18 +169,31 @@ async function standingApproval(context: PoolContext, { url, head, key }: UrlHea
   const unread = unreadAt.get(key);
   const isAskedLately = unread !== undefined && context.now() - unread < UNREAD_ASK_AGAIN_MS;
   if (isAskedLately || read === undefined || none.has(key)) return null;
-  const answer = await readApproval(read, url, head);
+  const answer = await readApproval(context, read, { url, head });
   if (answer === null) unreadAt.set(key, context.now());
   else unreadAt.delete(key);
   if (answer === "none") none.add(key);
   return answer === null || answer === "none" ? null : { from: answer.commit, review: answer.review, at: context.now() };
 }
 
-async function readApproval(read: NonNullable<PoolContext["codeHost"]["readEqualPatchApproval"]>, url: string, head: string): Promise<EqualPatchApproval | "none" | null> {
+async function readApproval(context: PoolContext, read: EqualPatchRead, at: PatchHead): Promise<EqualPatchApproval | "none" | null> {
   try {
-    return await read(url, head, reviewerLogin());
+    return await answeredApproval(context, read, at);
   } catch (error) {
-    log(`${url}: whether an approval stands at an equal patch of ${head.slice(0, 8)} could not be read (${messageOf(error)}); a later look asks again`);
+    noteUnreadApproval(context, at, error);
     return null;
   }
+}
+
+/** The code host's answer for the head, with an answer told to the rule of repeated reads. It asks `read` for the pull request at `url` and `head`, on the board of `context`. */
+async function answeredApproval(context: PoolContext, read: EqualPatchRead, { url, head }: PatchHead): Promise<EqualPatchApproval | "none" | null> {
+  const answer = await read(url, head, reviewerLogin());
+  if (answer !== null) readAnswered(context, `equal-patch ${url}@${head}`);
+  return answer;
+}
+
+/** Tells the rule of repeated reads that the approval at an equal patch could not be read. It names the pull request (`url`), the `head` and the `error`, on the board of `context`. */
+function noteUnreadApproval(context: PoolContext, { url, head }: PatchHead, error: unknown): void {
+  const words = `${url}: whether an approval stands at an equal patch of ${head.slice(0, 8)} could not be read (${messageOf(error)}); a later look asks again`;
+  readMissed(context, { key: `equal-patch ${url}@${head}`, service: "github", words, undone: "approvals at an equal patch are not carried", everyMs: UNREAD_ASK_AGAIN_MS });
 }

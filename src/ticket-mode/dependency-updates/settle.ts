@@ -143,12 +143,20 @@ async function queueFiled(context: SweepContext, key: string, entry: Filed): Pro
 }
 
 async function readFiledTicket(context: SweepContext, ticket: string): Promise<Ticket | "absent" | "unreadable"> {
+  const key = `dependency-filed ${ticket}`;
   try {
-    return (await context.deps.source.read(ticket)) ?? "absent";
+    return await answeredTicket(context, ticket, key);
   } catch (error) {
-    sayOnce(context, `dependency updates: ${ticket} could not be read from the tracker (${firstLine(error)}), so the next sweep queues it`);
+    context.deps.reads.missed({ key, service: "linear", words: `dependency updates: ${ticket} could not be read from the tracker (${firstLine(error)}), so the next sweep queues it`, undone: "filed dependency tickets are not queued" });
     return "unreadable";
   }
+}
+
+/** The ticket the tracker holds under `ticket`, or "absent"; the read counted under `key` answered. It reads `ticket` for the sweep's `context`. */
+async function answeredTicket(context: SweepContext, ticket: string, key: string): Promise<Ticket | "absent"> {
+  const read = await context.deps.source.read(ticket);
+  context.deps.reads.answered(key);
+  return read ?? "absent";
 }
 
 function queueFiledTicket(context: SweepContext, filing: FiledRead): void {

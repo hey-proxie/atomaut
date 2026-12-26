@@ -1,3 +1,5 @@
+import { createCallLedger } from "../outside-calls/call-outcomes.ts";
+import { RepeatedReads } from "../repeated-reads/repeated-reads.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -41,7 +43,7 @@ function board(initial: WatchdogRecord, toolRepository: string | null = TOOL_REP
   const sweep = dependencyUpdateSweep({
     codeHost: host, source: { read: async (key) => (key === DEPENDENCY_EPIC ? ({ key, title: "Dependencies", team: "A11" } as Ticket) : null) }, store, statePath: join(temporaryDirectory("watchdog-defect-"), "dependency-tickets.json"),
     dependencyEpic: DEPENDENCY_EPIC, toolRepository, repositories: () => [], clones: { "agent-org": "/repos/agent-org" }, writer: () => ({ model: "opus", effort: "high" }), runChoice: () => ({ model: "sonnet", effort: "medium" }),
-    queueTickets: () => {}, wake: () => {}, now: () => state.now, log: (line) => { logs.push(line); },
+    queueTickets: () => {}, wake: () => {}, now: () => state.now, reads: new RepeatedReads({ now: () => state.now, calls: createCallLedger(() => state.now), log: (line) => { logs.push(line); } }), log: (line) => { logs.push(line); },
     requests: () => defectRequests(state.record, state.now),
   });
   return { state, sweep, logs, writers: () => store.get().writers ?? [] };

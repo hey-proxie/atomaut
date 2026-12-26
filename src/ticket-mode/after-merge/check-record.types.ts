@@ -58,6 +58,8 @@ export type CheckRecord = Readonly<{
   result?: string;
   closedBy?: Closer;
   closedAt?: number;
+  /** True on a check the board closed failed because its verifier runs gave no result (HEY-328): nobody saw the line not hold, and its follow-up says so. */
+  noResult?: true;
   /** True once the close is posted on the ticket, or while it is being posted; false when the tracker cannot post it. Absent while it is still to be posted. */
   posted?: boolean;
   /** A failed check's follow-up, once decided: the writer request it was filed by, or null when none is filed. Absent while it is undecided. */

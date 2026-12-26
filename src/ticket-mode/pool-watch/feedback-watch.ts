@@ -37,6 +37,7 @@ import type { FeedbackReads, FeedbackRead, CheckedRun, ReviewedRun, BlocksToAsk,
 import type { UrlRead } from "./index.types.ts";
 import { withoutHeldJobs } from "../merge-holds/ask.ts";
 import { recordedHolds } from "../merge-holds/store.ts";
+import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 
 /**
  * Read the open pull requests of each finished run, and queue a review round for each run whose pull requests got new feedback since its last
@@ -118,7 +119,9 @@ async function noteFinishedPulls(context: PoolContext, finished: readonly Entry[
  */
 async function selfLoginOf(context: PoolContext): Promise<string | null> {
   const self = context.ownLogin.value ?? await context.ownLogin.readOnce(context.codeHost);
-  if (self === null) log("the GitHub account the workers use could not be read, so no pull request's feedback was read");
+  const key = "own-login feedback";
+  if (self === null) readMissed(context, { key, service: "github", words: "the GitHub account the workers use could not be read, so no pull request's feedback was read", undone: "no pull request's feedback is read" });
+  else readAnswered(context, key);
   return self;
 }
 
@@ -147,11 +150,15 @@ async function pastUnreadReads(pass: ReadRunPass): Promise<Entry | undefined> {
   if (first === undefined) return undefined;
   const unread = pass.read.reads.filter(({ read }) => read === null).map(({ url }) => url);
   countUnread(pass, first, unread);
-  if (unread.length > 0) {
-    log(`${first.ticket.key}: the feedback on ${unread.join(", ")} could not be read, so it was not checked; the next watch asks again`);
-    return undefined;
-  }
-  return first;
+  noteFeedbackRead(pass.context, first.ticket.key, unread);
+  return unread.length > 0 ? undefined : first;
+}
+
+/** Tells the rule of repeated reads of `context` whether the feedback of the run of `ticket` was read: `unread` names the pull requests it was not. */
+function noteFeedbackRead(context: PoolContext, ticket: string, unread: readonly string[]): void {
+  const key = `feedback ${ticket}`;
+  if (unread.length === 0) return readAnswered(context, key);
+  readMissed(context, { key, service: "github", words: `${ticket}: the feedback on ${unread.join(", ")} could not be read, so it was not checked; the next watch asks again`, undone: "pull request feedback is not checked" });
 }
 
 /** Counts the pull requests of `entry` the pass could not read, `unread`. `context` is the pool and `scope` the pass's: the count is of the full watch's passes, as hinted ones come far more often, and would signal a pull request after moments, so they only clear it. */

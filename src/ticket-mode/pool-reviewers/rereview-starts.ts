@@ -22,6 +22,7 @@ import { hasRoundsLeft } from "../queue/queue-transitions.ts";
 import type { AnsweredBy, ReviewedHead, StartAnswer, Answers } from "./reviewer-start-attempts.types.ts";
 import type { Allowance, AnswerWords, ReviewerAtHead, RoundAnswer, ReviewAnswerState, AnsweredStart, RepliesAndAnswers, ReviewsToAnswer, RereviewRecord, AnswerAgainst, EditAgainst, RepliesAfterQuery, ReplyQuery, RereviewQuery, LookMaker } from "./rereview-starts.types.ts";
 import type { Look } from "../reviewer-port/reviewer-memory-file.types.ts";
+import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 
 /** Who a re-review is told wrote what the person's session answered (HEY-100). */
 const SESSION_AUTHOR = "the person's session";
@@ -235,14 +236,19 @@ export async function repliesAfter(query: RepliesAfterQuery): Promise<readonly R
 async function ownLoginFor(query: ReplyQuery): Promise<string | null> {
   const { ctx: context } = query;
   context.ownLogin.value ??= await context.codeHost.readOwnLogin();
-  if (context.ownLogin.value === null) sayNoReplies(query, "the account the board acts as could not be read");
+  if (context.ownLogin.value === null) noteRepliesUnread(query, "the account the board acts as could not be read");
   return context.ownLogin.value;
 }
 
 function noteRepliesRead(query: ReplyQuery, replies: readonly Reply[] | null): readonly Reply[] | null {
-  if (replies === null) sayNoReplies(query, "its replies could not be read");
-  else query.ctx.refusedHeads.delete(`${query.key}#replies`);
+  if (replies === null) noteRepliesUnread(query, "its replies could not be read");
+  else readAnswered(query.ctx, `replies ${query.url}`);
   return replies;
+}
+
+/** Tells the rule of repeated reads of `context` that the replies of the pull request at `url` could not be read, and `why`. */
+function noteRepliesUnread({ ctx: context, url }: ReplyQuery, why: string): void {
+  readMissed(context, { key: `replies ${url}`, service: "github", words: `${url}: ${why}, so a reply to its review is not looked for; the next look asks again`, undone: "replies to reviews are not looked for" });
 }
 
 function sayNoReplies({ ctx: context, url, key }: ReplyQuery, why: string): void {

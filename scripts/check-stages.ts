@@ -32,8 +32,8 @@ const TIMER_PROGRAM = [
 /**
  * Run `stages`, every one whatever another does, print each one's output under `== <name> == (<seconds> s)` once all have ended, and answer how each ended.
  *
- * No stage depends on what another produces, so the child stages start first and the inline ones run while they do, in their order. An inline stage with `after` waits for that child to end, because the
- * two do not fit in a worker command's memory together (HEY-416). Each stage writes to a file of its own, never a pipe:
+ * No stage depends on what another produces, so the child stages start first and the inline ones run while they do, in their order. An inline stage with `after` waits for those children to end, because they
+ * do not fit in a worker command's memory together (HEY-416). Each stage writes to a file of its own, never a pipe:
  * an inline stage blocks this process's event loop, and a piped child that wrote more than the pipe holds would block with it. The output is printed in the order of `stages`, so what a reader sees does
  * not depend on which stage ended first.
  * @param stages the stages, in the order their output is printed
@@ -67,6 +67,9 @@ async function runIn(scratch: string, stages: readonly Stage[]): Promise<StagedR
   return { stages: results, wallMs: performance.now() - started };
 }
 
+/** The names of the stages `stage` waits for: none for a child stage. */
+const awaitedBy = (stage: Stage): readonly string[] => (isInline(stage) ? [stage.after ?? []].flat() : []);
+
 /**
  * Throw when a stage waits for a child stage that `stages` does not hold: a renamed stage would otherwise bring the overlap back without a word.
  * @param stages the stages to run
@@ -74,12 +77,13 @@ async function runIn(scratch: string, stages: readonly Stage[]): Promise<StagedR
 function requireAwaitedChildren(stages: readonly Stage[]): void {
   const children = new Set(stages.filter(isChild).map((stage) => stage.name));
   for (const stage of stages) {
-    if (isInline(stage) && stage.after !== undefined && !children.has(stage.after)) throw new Error(`check:changed: the ${stage.name} stage starts after "${stage.after}", which names no child stage`);
+    const unknown = awaitedBy(stage).find((name) => !children.has(name));
+    if (unknown !== undefined) throw new Error(`check:changed: the ${stage.name} stage starts after "${unknown}", which names no child stage`);
   }
 }
 
 /**
- * Run the inline `stages` one after another, each one that has `after` once that child has ended.
+ * Run the inline `stages` one after another, each one that has `after` once those children have ended.
  * @param stages the inline stages, in their order
  * @param children how each started child ends, by its name
  * @param outputOf the file a stage's output goes to
@@ -88,7 +92,7 @@ function requireAwaitedChildren(stages: readonly Stage[]): void {
 async function runInTurn(stages: readonly InlineStage[], children: ReadonlyMap<string, Promise<StageResult>>, outputOf: OutputOf): Promise<StageResult[]> {
   const results: StageResult[] = [];
   for (const stage of stages) {
-    if (stage.after !== undefined) await children.get(stage.after);
+    await Promise.all(awaitedBy(stage).map((name) => children.get(name)));
     results.push(runInline(stage, outputOf(stage)));
   }
   return results;

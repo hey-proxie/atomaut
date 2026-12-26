@@ -107,7 +107,7 @@ test("a read it cannot make is UNKNOWN, never clear: a refused list, an empty on
 });
 
 test("a failure whose jobs or pending changesets could not be read is STILL TRIPPED, and says what it could not read", () => {
-  const outcome = reading({ runs: THAT_DAY, jobs: null, pending: null });
+  const outcome = reading({ runs: THAT_DAY });
   assert.equal(outcome.status, "tripped");
   assert.match(outcome.detail, /the failing job could not be read/);
   assert.match(outcome.detail, /the pending changesets could not be read/);
@@ -139,7 +139,7 @@ test("the signal is in the readings only when the fact is given, and the order s
 
 test("the tick says an unread release on stderr and offers nothing; a cleared one is silent", () => {
   const said: string[] = [];
-  assert.deepEqual(orgHealthTick({ ...QUIET, releaseRuns: null } as never, { log: (line) => { said.push(line); }, readAutoOff: () => undefined as never }), []);
+  assert.deepEqual(orgHealthTick({ ...QUIET, releaseRuns: { unreadable: "refused" } } as never, { log: (line) => { said.push(line); }, readAutoOff: () => undefined as never }), []);
   assert.match(said.join(""), /org-health: release-run-failed UNKNOWN -- the runs of release\.yml on main could not be read/);
   const silent: string[] = [];
   const clearRuns = { runs: [run({ id: 37650000000, event: "push", conclusion: "success", at: "2026-10-07T15:40:00Z" })] };
@@ -223,28 +223,28 @@ test("a job named just `release` does not publish: no run's jobs carry that name
   assert.equal(reading(oldName.read()).status, "tripped");
 });
 
-test("the reader's refusals are nulls, never an empty answer: the list, the jobs and the changesets", () => {
+test("the reader's refusals are never an empty answer: the list is null, the jobs and the changesets are left out", () => {
   const refused = world({});
   assert.equal(refused.read(), null, "CONTROL of the next: a code host that holds no list cannot be asked");
   const listRefused = world({ runs: THAT_DAY });
   listRefused.world.failures.set("releaseRunsOf", new Error("HTTP 403"));
   assert.equal(listRefused.read(), null);
   const partial = world({ runs: THAT_DAY }).read();
-  assert.deepEqual([partial?.jobs, partial?.pending], [null, null]);
+  assert.deepEqual([partial?.jobs, partial?.pending], [undefined, undefined]);
   assert.equal(reading(partial).status, "tripped");
   const changesetsRefused = world({ runs: THAT_DAY, jobs: { 37643562214: FAILED_GUARDS } });
   changesetsRefused.world.failures.set("changesetNamesOf", new Error("HTTP 404"));
   const half = changesetsRefused.read();
-  assert.deepEqual([half?.jobs, half?.pending], [failedJobsOf, null]);
+  assert.deepEqual([half?.jobs, half?.pending], [failedJobsOf, undefined]);
 });
 
-test("A11-540: a `.changeset/` list GitHub says it cut short is a stated unknown (`pending: null`), never a shorter list read as the whole one", () => {
+test("A11-540: a `.changeset/` list GitHub says it cut short is a stated unknown (`pending` left out), never a shorter list read as the whole one", () => {
   let cut: unknown;
   assert.throws(() => changesetNamesOf({ repo: "a11ign/agent-org", run: () => JSON.stringify({ truncated: true, names: ["a.md"] }) }), (error) => Error.isError(cut = error));
   const truncated = world({ runs: THAT_DAY, jobs: { 37643562214: FAILED_GUARDS } });
   truncated.world.failures.set("changesetNamesOf", cut as Error);
   const read = truncated.read();
-  assert.deepEqual([read?.jobs, read?.pending], [failedJobsOf, null]);
+  assert.deepEqual([read?.jobs, read?.pending], [failedJobsOf, undefined]);
 });
 
 

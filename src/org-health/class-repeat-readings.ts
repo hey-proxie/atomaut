@@ -73,7 +73,7 @@ function classRepeatTripped({ signal, group, beside, filing }: ClassRepeatTrippe
   const entry = (group.entry as import("../failures/class-repeat-program.ts").FailureClass);
   const guard = entry.guard ?? `NONE IN FORCE (${entry.guardNote ?? "the index says nothing more"}), so the first thing to fix is that there is no guard`;
   const { at, key } = newestOccurrence(group);
-  return { signal, status: "tripped", firstTrippedAt: at, discriminator: `${signal}/${group.id}@${key}`,
+  return { signal, status: "tripped", firstTrippedAt: at ?? undefined, discriminator: `${signal}/${group.id}@${key}`,
     detail: `THE GUARD FAILED: class \`${group.id}\` (${entry.name}) has ${occurrencesText(group)}, and a second occurrence under one class is a repeat. `
       + `Its guard: ${guard}. ${filingText(filing)}${beside}` };
 }

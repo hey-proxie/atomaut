@@ -18,3 +18,6 @@ export type RecordedCommand = { file: string; args: readonly string[]; env: unkn
 
 /** A run as the list of the repository's runs answers it. */
 export type ListedRun = { id: number; workflow_id: number; status: string };
+
+/** Who is told of a log that could not be read: `log`, or `onNoAnswer` for a read GitHub gave no answer to. */
+export type CheckLogSinks = Readonly<{ log: LineLogger; onNoAnswer?: ((why: string) => void) | undefined }>;

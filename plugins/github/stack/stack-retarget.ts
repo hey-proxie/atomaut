@@ -89,7 +89,8 @@ function* noteOrKept(url: string, pull: PullAddress, sweep: RetargetSweep): Step
   try {
     return yield* noteOfOpenPull(url, pull, sweep);
   } catch (error) {
-    sweep.log(`${url}: its base could not be checked, so the next sweep asks again (${firstLine(error)})`);
+    if (sweep.onUnread === undefined) sweep.log(`${url}: its base could not be checked, so the next sweep asks again (${firstLine(error)})`);
+    else sweep.onUnread(url, firstLine(error));
     return sweep.previous[url];
   }
 }

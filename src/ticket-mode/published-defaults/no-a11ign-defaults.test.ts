@@ -1,4 +1,6 @@
 import { test } from "node:test";
+import { createCallLedger } from "../outside-calls/call-outcomes.ts";
+import { RepeatedReads } from "../repeated-reads/repeated-reads.ts";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -43,13 +45,13 @@ function board(settings: Partial<TicketSettings>) {
     comment: async () => {},
   };
   const waits = unroutedWaitSweep({
-    store, source, fixRunning: async () => "running", statePath: waitsPathOf(queuePath), dependencyPath: join(stateDirectory, "tickets", "dependency-tickets.json"), unanswered: () => [], now: () => clock.at, log: () => {},
+    store, source, fixRunning: async () => "running", statePath: waitsPathOf(queuePath), dependencyPath: join(stateDirectory, "tickets", "dependency-tickets.json"), unanswered: () => [], now: () => clock.at, log: () => {}, reads: new RepeatedReads({ now: () => clock.at, calls: createCallLedger(() => clock.at), log: () => {} }),
   });
   const log: string[] = [];
   const dependency = dependencyUpdateSweep({
     codeHost: host, source: source as never, store, statePath: join(stateDirectory, "tickets", "dependency-tickets.json"), repositories: () => [REPO], clones: {},
     dependencyEpic: settings.dependencyEpic ?? null, toolRepository: settings.toolRepository ?? null, writer: () => ({ model: "opus", effort: "high" }), runChoice: () => ({ model: "sonnet", effort: "medium" }),
-    queueTickets: () => {}, wake: () => {}, now: () => clock.at, log: (line) => void log.push(line), requests: (tickets) => [...defectRequests(record, clock.at), ...waits.requests(tickets)],
+    queueTickets: () => {}, wake: () => {}, now: () => clock.at, log: (line) => void log.push(line), reads: new RepeatedReads({ now: () => clock.at, calls: createCallLedger(() => clock.at), log: (line) => void log.push(line) }), requests: (tickets) => [...defectRequests(record, clock.at), ...waits.requests(tickets)],
   });
   const ticks = async (): Promise<void> => {
     await waits.sweep();

@@ -2,7 +2,7 @@
  * The sweep's read of the stacked pull requests a repository settled, for the After-merge checks that watch for one (HEY-23): through the code host's optional `readStackSettles`, kept for {@link STACK_SETTLES_EVERY_MS} for each
  * repository, an unreadable answer too, so a repository is listed at most that often however many sweeps look. A read that fails is said, and is null: the check that watches it stays open, and is never read as "no stack".
  */
-import type { CodeHost, StackSettle } from "../../plugins/contracts/code-host.types.ts";
+import type { StackSettle } from "../../plugins/contracts/code-host.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import type { StackReads } from "./stack-settles-read.types.ts";
 
@@ -19,7 +19,7 @@ export const STACK_SETTLES_EVERY_MS = 5 * 60_000;
 export async function stackSettlesSaid(reads: StackReads, repository: string, since: number): Promise<readonly StackSettle[] | null> {
   const held = reads.kept.get(repository);
   if (held !== undefined && held.since <= since && reads.now() - held.at < STACK_SETTLES_EVERY_MS) return held.settles;
-  const settles = await asked(reads.codeHost, repository, since);
+  const settles = await asked(reads, repository, since);
   reads.kept.set(repository, { at: reads.now(), since, settles });
   return settles;
 }
@@ -27,18 +27,25 @@ export async function stackSettlesSaid(reads: StackReads, repository: string, si
 /**
  * One read of the code host, with why it gave nothing said: null when the host has no such read, could not answer, or threw.
  *
- * @param codeHost the host that is asked
+ * @param reader the code host that is asked and the rule of repeated reads that is told how it went
+ * @param reader.codeHost the code host
+ * @param reader.reads the rule of repeated reads
  * @param repository the repository, `owner/name`
  * @param since the time to read from, in epoch milliseconds
  */
-async function asked(codeHost: Pick<CodeHost, "readStackSettles">, repository: string, since: number): Promise<readonly StackSettle[] | null> {
+async function asked({ codeHost, reads }: Pick<StackReads, "codeHost" | "reads">, repository: string, since: number): Promise<readonly StackSettle[] | null> {
   const read = codeHost.readStackSettles;
   try {
-    return read === undefined ? sayAbsent(repository) : sayUnanswered(repository, await read.call(codeHost, repository, since));
+    return read === undefined ? sayAbsent(repository) : noteSettles(reads, repository, await read.call(codeHost, repository, since));
   } catch (error) {
-    log(`the stacked pull requests of ${repository} could not be read for the After-merge checks that watch them: ${messageOf(error)}`);
+    noteUnread(reads, repository, `the stacked pull requests of ${repository} could not be read for the After-merge checks that watch them: ${messageOf(error)}`);
     return null;
   }
+}
+
+/** Tells the rule of repeated reads, `reads`, that the stacked pull requests of `repository` could not be read, in `words`. */
+function noteUnread(reads: StackReads["reads"], repository: string, words: string): void {
+  reads.missed({ key: `stacks ${repository}`, service: "github", words, undone: "After-merge checks that watch runs or stacks stay open", everyMs: STACK_SETTLES_EVERY_MS });
 }
 
 /**
@@ -51,11 +58,13 @@ function sayAbsent(repository: string): null {
 }
 
 /**
- * What the host answered: null (it could not answer) is said, and kept as null.
+ * What the host answered: null (it could not answer) is told to the rule of repeated reads, and kept as null.
+ * @param reads the rule of repeated reads
  * @param repository the repository, `owner/name`
  * @param settles what the host answered
  */
-function sayUnanswered(repository: string, settles: readonly StackSettle[] | null): readonly StackSettle[] | null {
-  if (settles === null) log(`the code host could not read the stacked pull requests of ${repository} for the After-merge checks that watch them`);
+function noteSettles(reads: StackReads["reads"], repository: string, settles: readonly StackSettle[] | null): readonly StackSettle[] | null {
+  if (settles === null) noteUnread(reads, repository, `the code host could not read the stacked pull requests of ${repository} for the After-merge checks that watch them`);
+  else reads.answered(`stacks ${repository}`);
   return settles;
 }

@@ -59,3 +59,6 @@ export type RepositoryRead = Readonly<{ context: PoolContext; entry: Entry; repo
 
 /** The repositories a ticket's run works in, and the clone they are read from. */
 export type RepositoryNames = Readonly<{ repositories: NonNullable<PoolContext["codeHost"]["repositories"]>; clone: string }>;
+
+/** What a read of a branch's workflow runs in a repository answered. */
+export type RunsRead = Readonly<{ fullName: string; runs: readonly BranchCiRun[] | null }>;

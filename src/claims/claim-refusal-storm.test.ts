@@ -131,6 +131,6 @@ test("the tick reads the ledger itself, orders ceo with the reason, and the prom
 test("a caller that does not ask gets no reading, and one that asks with null gets an unknown", () => {
   const base = { now: NOW, lastMergedAt: NOW - MINUTE, work: { greenPrs: 0, claimableRows: 0 }, redPrs: [], refusals: {}, drift: { behind: 0, ahead: 0, dirty: [] }, primarySince: null };
   assert.equal(orgHealthReadings(base).some((r) => r.signal === SIGNALS.CLAIM_REFUSAL_STORM), false);
-  assert.equal(orgHealthReadings({ ...base, claimRefusals: null }).find((r) => r.signal === SIGNALS.CLAIM_REFUSAL_STORM)?.status, "unknown");
-  assert.deepEqual(orgHealthOrders(orgHealthReadings({ ...base, claimRefusals: null })).filter((o) => o.subject === SIGNALS.CLAIM_REFUSAL_STORM), []);
+  assert.equal(orgHealthReadings({ ...base, claimRefusals: { unreadable: "refused" } }).find((r) => r.signal === SIGNALS.CLAIM_REFUSAL_STORM)?.status, "unknown");
+  assert.deepEqual(orgHealthOrders(orgHealthReadings({ ...base, claimRefusals: { unreadable: "refused" } })).filter((o) => o.subject === SIGNALS.CLAIM_REFUSAL_STORM), []);
 });

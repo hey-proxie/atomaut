@@ -11,8 +11,8 @@ import type { CodeHost, QueueFailureJob, WorkflowStanding } from "../../plugins/
 import { setSignals } from "../board-signals/store.ts";
 import { errorLinesOfLog } from "../../ci/ci-log-lines.ts";
 import { MAX_LINES } from "../dependency-updates/ticket-request.ts";
+import type { WorkflowRunBrief } from "../../plugins/contracts/code-host.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { log } from "../pool/pool-state.ts";
 import { UNREAD_LINE } from "../release-runs/sweep.ts";
 import type { DeclaredIn } from "../workflow-startups/detect.types.ts";
 import { declaredBy, servedRepositories } from "../workflow-startups/sweep.ts";
@@ -24,6 +24,7 @@ import { attemptAsync } from "../../lib/attempt.ts";
 import type { RedWorkflow, RepositoryRecord, ScheduledRunsRecord, WorkflowRecord } from "./state.types.ts";
 import type { FailedStanding, ItemRead, RepositoryRead, ScheduledReads } from "./sweep.types.ts";
 import { isBoardStopping, untilStop } from "../pool/board-stop.ts";
+import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 
 /** How often each repository's scheduled runs are listed. */
 export const READ_EVERY_MS = 10 * 60 * 1000;
@@ -39,11 +40,11 @@ const KIND = "scheduled-run-failed";
 /** The boards whose read is under way: a refresh that starts meanwhile leaves it to finish. */
 const running = new WeakSet<PoolContext>();
 
-/** Where the reads of a board go when a test gives none: the repositories it serves, and the log. */
-const DEFAULT_READS: ScheduledReads = { repositories: servedRepositories, say: log };
+/** Where the reads of a board go when a test gives none: the repositories it serves. */
+const DEFAULT_READS: ScheduledReads = { repositories: servedRepositories };
 
 /**
- * Write the scheduled-runs record and signals of `context`'s board, when a repository's listing is due and no read is under way, from the repositories and through the log `reads` gives.
+ * Write the scheduled-runs record and signals of `context`'s board, when a repository's listing is due and no read is under way, from the repositories `reads` gives.
  * @param context the board
  * @param reads what the sweep reads beside the code host
  */
@@ -82,7 +83,7 @@ async function readDue(context: PoolContext, reads: ScheduledReads): Promise<voi
   const before = loadScheduledRuns(path);
   const at = now();
   const after = Object.fromEntries(await inTurn(await reads.repositories(context), async (repository) =>
-    [repository, await recordOf({ ctx: context, codeHost: context.codeHost, say: reads.say, repository }, before[repository], at)] as const));
+    [repository, await recordOf({ ctx: context, codeHost: context.codeHost, repository }, before[repository], at)] as const));
   if (!isBoardStopping()) keepListed(context, before, after);
 }
 
@@ -130,14 +131,19 @@ async function inTurn<Item, Answer>(items: readonly Item[], read: ItemRead<Item,
  */
 async function workflowsOf(read: RepositoryRead, known: Readonly<Record<string, WorkflowRecord>>, checked: Readonly<Record<string, WorkflowRecord>>): Promise<Readonly<Record<string, WorkflowRecord>>> {
   const listed = await attemptAsync(() => read.codeHost.recentWorkflowRuns!(read.repository, RUNS_READ, "schedule"));
-  if (!listed.ok || listed.value === null) {
-    if (!isBoardStopping()) read.say(`scheduled runs: the scheduled runs of ${read.repository} could not be listed, so what was found of it stands until the next read`);
-    return known;
-  }
+  noteListing(read, listed.ok ? listed.value : null);
+  if (!listed.ok || listed.value === null) return known;
   const runs = listed.value;
   const unscheduled = await forgetUnscheduledWaits(read);
   const isWaiting = await waitingRuns(read.ctx, read.repository, runs.filter(({ workflow }) => !unscheduled.has(workflow)));
   return confirmed(read, judged(known, runs.filter((run) => !isWaiting(run))), checked);
+}
+
+/** Tells the rule of repeated reads of `ctx` (the `context`) whether the scheduled runs of `repository` were listed: `runs` is null when they were not. */
+function noteListing({ ctx: context, repository }: RepositoryRead, runs: readonly WorkflowRunBrief[] | null): void {
+  const key = `scheduled ${repository}`;
+  if (runs !== null) return readAnswered(context, key);
+  readMissed(context, { key, service: "github", everyMs: READ_EVERY_MS, words: `scheduled runs: the scheduled runs of ${repository} could not be listed, so what was found of it stands until the next read`, undone: "scheduled runs that failed are not looked for" });
 }
 
 /**

@@ -1,4 +1,4 @@
-export interface Step { name?: string; if?: string; uses?: string; run?: string; with?: Record<string, unknown>; env?: Record<string, string> }
+export interface Step { name?: string; id?: string; "continue-on-error"?: boolean; if?: string; uses?: string; run?: string; with?: Record<string, unknown>; env?: Record<string, string> }
 
 export interface Job { if?: string; needs?: string[] | string; env?: Record<string, string>; steps?: Step[] }
 

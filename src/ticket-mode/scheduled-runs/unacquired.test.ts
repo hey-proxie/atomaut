@@ -40,7 +40,7 @@ function boardOver() {
   const list = (runs: readonly WorkflowRunBrief[]): void => { host.workflowRuns.runs.set(REPOSITORY, runs); };
   const pass = async (minutes: number): Promise<void> => {
     clock.ms += minutes * MINUTE;
-    await syncScheduledRuns(context, { repositories: async () => [REPOSITORY], say: () => undefined });
+    await syncScheduledRuns(context, { repositories: async () => [REPOSITORY] });
   };
   const requests = () => scheduledFixRequests(loadScheduledRuns(scheduledRunsPath(directory))).length;
   const signals = () => loadSignals(directory).map(({ kind }) => kind);

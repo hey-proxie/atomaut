@@ -189,6 +189,22 @@ test("A11-168: a two-step ticket whose first pull request merges Partial starts 
   assert.equal(store.get().entries.length, 1, "one entry for the ticket throughout");
 });
 
+test("HEY-191: a first step that merges saying step 2 of 2 continues starts step 2 on the same ticket", async () => {
+  const { tracker, source: tracked } = stepsTracker();
+  const partial = "step 2 of 2 continues after this merges: the one-box smoke of the released revert";
+  const { pool, entry, store, settings } = await finishedOn({ kind: "ready-pr", prs: [{ repo: "nbl-ui-platform-libs", url: STEP_1_PR }], partial }, tracked);
+  tracker.linkPull("NBF-1", STEP_1_PR, "merged");
+  await pool.refreshTracker();
+  const queued = entry("NBF-1");
+  assert.deepEqual([queued.phase, queued.steps], ["queued", [{ step: 1, of: 2, prs: [STEP_1_PR] }]]);
+  assert.equal(reasonOf(queued).line, "step 1 of 2 merged; step 2 queued");
+  await pool.tick();
+  assert.equal(entry("NBF-1").phase, "running");
+  const brief = readFileSync(join(ticketDirectory(settings, "NBF-1"), "brief.md"), "utf8");
+  assert.ok(brief.includes("This run does step 2 of 2"));
+  assert.equal(store.get().entries.length, 1, "one entry for the ticket throughout");
+});
+
 test("A11-168: step 2 of 2 merges with Closes and its run reads Completed; nothing is queued and the ticket is completed", async () => {
   const { tracker, source: tracked } = stepsTracker();
   const made = await finishedOn({ kind: "ready-pr", prs: [{ repo: "nbl-ui-platform-libs", url: STEP_1_PR }], partial: "step 1 of 2" }, tracked);

@@ -1,8 +1,10 @@
 import { openIncidentsOf } from "../ticket-port/open-incidents.ts";
+import { factOf, isUnreadable, readOrNull } from "../lib/unreadable.ts";
+import type { Unreadable } from "../lib/unreadable.types.ts";
 import { repositoryVerdict } from "../trunk/release-behind-main.ts";
 import { FIRST_READERS, FLEET_BUILD_INCIDENT_LINE, FLEET_BUILD_MIXED_HOURS, MAX_NAMED, MAX_REASON_CHARS, MILESTONE_CLOCK_MINUTES, MS_PER_HOUR, MS_PER_MINUTE, OFFERED_TO, SIGNALS, ageText, clear, isoOf, noMergeReading, unknown } from "./thresholds.ts";
 import type { Reading } from "./index.types.ts";
-import type { DatedIncident, FleetBuildIncident, FleetBuildMixedInput, IdleClockInput, MilestoneClockInput, OpenRowsClockInput, OrgHealthFacts, OrgHealthOrder, OverdueIncidentsInput, ReleaseBehindInput, TickIo, FleetIncidentRunner } from "./fleet-build-readings.types.ts";
+import type { DatedIncident, FleetBuildIncident, FleetBuildMixedInput, IdleClockInput, MilestoneClockInput, OpenRowsClockInput, OrgHealthFacts, OrgHealthOrder, OverdueIncidentsInput, ReleaseBehindInput, TickIo, FleetIncidentRunner, WaitFactsRead } from "./fleet-build-readings.types.ts";
 import { autoOffRefusalReading, fleetIdleReading, overdueReading, primaryReading, readAutoOffRefusal, redPrReading, refusedRowReading, reviewGatedUnaskedReading, staleWaitReading, waitWithoutReasonReading } from "./overdue-readings.ts";
 import { boardTruthReadings, idleWithOpenRowsSignal, nodeCannotStripReading, shelvedCircleReading, stateLabelReading, teamAccessReading, toolVersionReading } from "./board-truth-and-access-readings.ts";
 import type { CopyPair } from "./board-truth-and-access-readings.types.ts";
@@ -92,8 +94,8 @@ function tickOrders(facts: Parameters<typeof orgHealthReadings>[0], io: TickIo) 
 function tickReadings(facts: Parameters<typeof orgHealthReadings>[0], { log, readCopies, readAutoOff, readRefusals, boardTruthIo }: TickIo): Reading[] {
   const copies = facts.copies === undefined ? copiesToCompare(readCopies()) : facts.copies;
   const autoOff = facts.autoOff === undefined ? readAutoOff() : facts.autoOff;
-  const claimRefusals = facts.claimRefusals === undefined ? readRefusals() : facts.claimRefusals;
-  const boardTruthOffers = facts.boardTruth === undefined ? undefined : boardTruthPairOffers({ audit: facts.boardTruth, now: facts.now, io: boardTruthIo, log });
+  const claimRefusals = facts.claimRefusals === undefined ? factOf(readRefusals(), "the claim refusals") : facts.claimRefusals;
+  const boardTruthOffers = facts.boardTruth === undefined ? undefined : boardTruthPairOffers({ audit: readOrNull(facts.boardTruth), now: facts.now, io: boardTruthIo, log });
   return orgHealthReadings({ ...facts, autoOff, claimRefusals, ...(copies === undefined ? {} : { copies }), ...(boardTruthOffers === undefined ? {} : { boardTruthOffers }) });
 }
 
@@ -114,9 +116,9 @@ export function boardTruthOfferCount(readings: Reading[]): number | null {
  * compare it against: no reading, which is not "clear" and not "unknown" (a stated unknown here would repeat every tick forever).
  * @param pairs the declared copy pairs, `null` for a read that could not run
  */
-// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the copies read gives null when it could not run (readDeclaredCopies) and this function gives undefined for a tree with nothing to compare, two facts the tick reads apart (facts.copies undefined is a caller that does not ask)
-function copiesToCompare(pairs: CopyPair[] | null): CopyPair[] | null | undefined {
-  if (pairs !== null && pairs.length > 0 && pairs.every((pair) => pair.originalText === null)) return undefined;
+function copiesToCompare(pairs: CopyPair[] | null): CopyPair[] | Unreadable | undefined {
+  if (pairs === null) return { unreadable: "the declared copies" };
+  if (pairs.length > 0 && pairs.every((pair) => pair.originalText === null)) return undefined;
   return pairs;
 }
 
@@ -152,7 +154,7 @@ function orgHealthPrompt(reading: Reading, tripped: Reading[]): string {
 
 
 /**
- * The readings, in a fixed order. An OMITTED fact (`undefined`) is "this caller does not ask", which is silent; `null` is "asked and refused", which is a stated unknown.
+ * The readings, in a fixed order. An OMITTED fact is "this caller does not ask", which is silent; `{ unreadable }` is "asked and refused", which is a stated unknown.
  * The two must not share a value, or a gate that never wired the fleet read would log an unknown every tick for a fault nobody can fix from the log.
  * The order-stall reading is the waker's and rides `orderStallOrders`.
  * A default read of the project's declarations would put a signal into 25 tests that assert a tick's exact orders, so the live gate hands over the flag switches, the tick record and the reruns.
@@ -163,40 +165,40 @@ function orgHealthPrompt(reading: Reading, tripped: Reading[]): string {
  * @param facts.lastMergedIn the repository that merge was in, named in the detail when the caller knows it
  * @param facts.work what could have merged: the green unheld PRs and the claimable Ready rows, `null` when it could not be read
  * @param facts.redPrs the open PRs whose required check has settled red, `null` for a refused read
- * @param facts.reviewGated the review-gated red PRs and whether each was asked; OMITTED is "does not ask", `null` a refused read
+ * @param facts.reviewGated the review-gated red PRs and whether each was asked; OMITTED is "does not ask", `{ unreadable }` a refused read
  * @param facts.refusals the refused Ready rows, each with its reason and how many ticks it was refused, `null` when the counter was not read
  * @param facts.drift the primary checkout's drift from `origin/main` -- behind, ahead and dirty -- `null` when the primary could not be asked
  * @param facts.primarySince the time the primary's staleness is measured from, `null` when the drift carried nothing to date it by
- * @param facts.fleet the fleet's 24 h capture count and its last capture, `null` a read refused or never made and never "idle"
+ * @param facts.fleet the fleet's 24 h capture count and its last capture, `{ unreadable }` a read refused or never made and never "idle"
  * @param facts.waiting the fleet-gated rows and lab jobs waiting, riding the fleet reading
- * @param facts.copies the declared copy/original pairs whose texts are compared, `null` for a read that could not run
+ * @param facts.copies the declared copy/original pairs whose texts are compared, `{ unreadable }` for a read that could not run
  * @param facts.overdue the overdue clock's items and unread reads, OMITTED when the caller does not ask
  * @param facts.overdue.items the overdue candidates, `null` for a refused PR read
  * @param facts.overdue.unread the other reads the clock needed and was refused (the rows)
  * @param facts.waits the stale and reasonless waits and how many waits are manual, OMITTED when the caller does not ask
  * @param facts.sweeps each declared repository's last whole read; OMITTED is "does not ask"
- * @param facts.pools the API budgets the tick read, `null` when none was
+ * @param facts.pools the API budgets the tick read, `{ unreadable }` when none was
  * @param facts.toolAgreement `readToolAgreement()`'s answer, OMITTED when the caller does not ask
  * @param facts.nodeStrips the host's `node` strips-types facts; `undefined` when the caller does not ask, `null` when the read was refused
  * @param facts.teamAccess `readTeamAccess()`'s answer, OMITTED when the project declares none
  * @param facts.autoOff `readAutoOffRefusal()`'s answer, which the tick reads itself when the caller gives none
  * @param facts.stateRows the open rows the tick already read, `null` for a refused read and OMITTED when the caller does not ask
  * @param facts.idle `idleWithOpenRowsReading`'s answer over the rows the tick already read, OMITTED when the caller does not ask
- * @param facts.shelvedCircle `shelvedCircles`' answer over the shelving list and the tick's pull requests, `null` for a refused read
- * @param facts.releaseRuns `readReleaseRuns()`'s answer, `null` for a refused read and OMITTED when the caller does not ask
+ * @param facts.shelvedCircle `shelvedCircles`' answer over the shelving list and the tick's pull requests, `{ unreadable }` for a refused read
+ * @param facts.releaseRuns `readReleaseRuns()`'s answer, `{ unreadable }` for a refused read and OMITTED when the caller does not ask
  * @param facts.releaseFailures `readReleaseFailures()`'s answer, one entry per repository the org releases; given, it replaces `releaseRuns`' reading
- * @param facts.fleetBuildIncident the open fleet build incident issues, `null` for a refused read, which is unknown and never clear
+ * @param facts.fleetBuildIncident the open fleet build incident issues, `{ unreadable }` for a refused read, which is unknown and never clear
  * @param facts.releaseBehind the release-behind-main facts per repository; a repository whose read was refused is unknown
- * @param facts.boardTruth `boardTruthAudit`'s answer over the rows the tick already read, `null` for a refused read
+ * @param facts.boardTruth `boardTruthAudit`'s answer over the rows the tick already read, `{ unreadable }` for a refused read
  * @param facts.boardTruthOffers the pairs offered this tick when `BOARD_TRUTH_PAIR_FLAG` is on; OMITTED keeps the set-keyed reading
  * @param facts.classRepeat `readClassRepeat()`'s answer, `null` or `{ unreadable }` for a refused read
- * @param facts.milestoneClock the primary milestone's rows and the pull requests that close them, `null` for a refused open-row read
+ * @param facts.milestoneClock the primary milestone's rows and the pull requests that close them, `{ unreadable }` for a refused open-row read
  * @param facts.claimRefusals `readClaimRefusals()`'s answer, which the tick reads itself when the caller gives none
  * @param facts.rerunsOn5xx `readRerunsOn5xx()`'s answer, `null` for an unreadable ledger and OMITTED when the caller does not ask
  * @param facts.rerunsSeen the reruns the code host shows, `null` for a refused read; read with `rerunsOn5xx`
  * @param facts.flagSwitches `readFlagLedger()`'s answer, `null` for a refused read, and the live gate hands it over
  * @param facts.tickRecord the tick record's state file as `readTickRecordState` reads it; OMITTED when the caller does not ask
- * @param facts.tickHealth the tick wall's p50/p95 and the `tick-overran` wakes of the last 24 h; `null` is a cost file that could not be read
+ * @param facts.tickHealth the tick wall's p50/p95 and the `tick-overran` wakes of the last 24 h; `{ unreadable }` is a cost file that could not be read
  * @param facts.approvedDirty the approved-DIRTY readings; `enabled` is `health.approvedDirty`'s decision
  * @param facts.approvedRequired the approved-REVIEW_REQUIRED reading; `enabled` is `health.approvedRequired`'s decision
  * @param facts.sessionPrOutside the named classed-OUTSIDE pull requests; `enabled` is `reviews.outsideSessionPr`'s decision
@@ -215,13 +217,21 @@ export function orgHealthReadings(facts: OrgHealthFacts): Reading[] {
  */
 function askedReadings(facts: Parameters<typeof orgHealthReadings>[0]): Reading[] {
   const readings: Reading[] = [];
-  if (facts.fleet !== undefined) readings.push(fleetIdleReading({ now: facts.now, fleet: facts.fleet, waiting: facts.waiting ?? null }));
-  if (facts.copies !== undefined) readings.push(copyDriftReading({ pairs: facts.copies }));
+  if (facts.fleet !== undefined) readings.push(fleetIdleReading({ now: facts.now, fleet: readOrNull(facts.fleet), waiting: facts.waiting ?? null }));
+  if (facts.copies !== undefined) readings.push(copyDriftReading({ pairs: readOrNull(facts.copies) }));
   if (facts.overdue !== undefined) readings.push(overdueReading({ now: facts.now, ...facts.overdue }));
-  if (facts.reviewGated !== undefined) readings.push(reviewGatedUnaskedReading({ now: facts.now, prs: facts.reviewGated }));
-  if (facts.waits !== undefined) readings.push(staleWaitReading({ now: facts.now, stale: facts.waits?.stale ?? null }),
-    waitWithoutReasonReading({ now: facts.now, bare: facts.waits?.bare ?? null, manual: facts.waits?.manual }));
+  if (facts.reviewGated !== undefined) readings.push(reviewGatedUnaskedReading({ now: facts.now, prs: readOrNull(facts.reviewGated) }));
+  if (facts.waits !== undefined) readings.push(...waitReadings(facts.now, readOrNull(facts.waits)));
   return readings;
+}
+
+/**
+ * The readings of the waits: the stale ones and the ones that give no reason.
+ * @param now the tick's instant, in epoch milliseconds
+ * @param waits the waits, `null` for a refused read
+ */
+function waitReadings(now: number, waits: WaitFactsRead | null): Reading[] {
+  return [staleWaitReading({ now, stale: waits?.stale ?? null }), waitWithoutReasonReading({ now, bare: waits?.bare ?? null, manual: waits?.manual })];
 }
 
 /**
@@ -231,8 +241,8 @@ function askedReadings(facts: Parameters<typeof orgHealthReadings>[0]): Reading[
  */
 function workReadings(facts: Parameters<typeof orgHealthReadings>[0]): Reading[] {
   const readings: Reading[] = [];
-  if (facts.pools !== undefined) readings.push(poolLowReading({ pools: facts.pools }));
-  if (facts.toolAgreement !== undefined) readings.push(toolVersionReading({ agreement: facts.toolAgreement }));
+  if (facts.pools !== undefined) readings.push(poolLowReading({ pools: readOrNull(facts.pools) }));
+  if (facts.toolAgreement !== undefined) readings.push(toolVersionReading({ agreement: readOrNull(facts.toolAgreement) }));
   if (facts.nodeStrips !== undefined) readings.push(nodeCannotStripReading({ fact: facts.nodeStrips }));
   if (facts.teamAccess !== undefined) readings.push(teamAccessReading({ access: facts.teamAccess }));
   return readings;
@@ -249,9 +259,9 @@ function shapeReadings(facts: Parameters<typeof orgHealthReadings>[0]): Reading[
   if (facts.sweeps !== undefined) readings.push(sweepOverdueReading({ now: facts.now, sweeps: facts.sweeps }));
   if (facts.autoOff !== undefined) readings.push(autoOffRefusalReading({ now: facts.now, autoOff: facts.autoOff }));
   if (facts.stateRows !== undefined) readings.push(stateLabelReading({ rows: facts.stateRows, now: facts.now }));
-  if (facts.boardTruth !== undefined) readings.push(...boardTruthReadings({ audit: facts.boardTruth, day: isoOf(facts.now).slice(0, 10), offers: facts.boardTruthOffers }));
+  if (facts.boardTruth !== undefined) readings.push(...boardTruthReadings({ audit: readOrNull(facts.boardTruth), day: isoOf(facts.now).slice(0, 10), offers: facts.boardTruthOffers }));
   if (facts.idle !== undefined) readings.push(idleWithOpenRowsSignal({ idle: facts.idle }));
-  if (facts.shelvedCircle !== undefined) readings.push(shelvedCircleReading({ circles: facts.shelvedCircle }));
+  if (facts.shelvedCircle !== undefined) readings.push(shelvedCircleReading({ circles: readOrNull(facts.shelvedCircle) }));
   return readings;
 }
 
@@ -263,12 +273,12 @@ function shapeReadings(facts: Parameters<typeof orgHealthReadings>[0]): Reading[
  */
 function releaseReadings(facts: Parameters<typeof orgHealthReadings>[0]): Reading[] {
   const readings: Reading[] = [];
-  if (facts.releaseFailures !== undefined) readings.push(...releaseFailureReadings({ failures: facts.releaseFailures }));
-  else if (facts.releaseRuns !== undefined) readings.push(releaseFailedReading({ releaseRuns: facts.releaseRuns }));
-  if (facts.fleetBuildIncident !== undefined) readings.push(fleetBuildMixedReading({ now: facts.now, incident: facts.fleetBuildIncident }));
-  if (facts.releaseBehind !== undefined) readings.push(...releaseBehindReadings({ now: facts.now, behind: facts.releaseBehind }));
+  if (facts.releaseFailures !== undefined) readings.push(...releaseFailureReadings({ failures: readOrNull(facts.releaseFailures) }));
+  else if (facts.releaseRuns !== undefined) readings.push(releaseFailedReading({ releaseRuns: readOrNull(facts.releaseRuns) }));
+  if (facts.fleetBuildIncident !== undefined) readings.push(fleetBuildMixedReading({ now: facts.now, incident: readOrNull(facts.fleetBuildIncident) }));
+  if (facts.releaseBehind !== undefined) readings.push(...releaseBehindReadings({ now: facts.now, behind: readOrNull(facts.releaseBehind) }));
   if (facts.classRepeat !== undefined) readings.push(...classRepeatReadings({ now: facts.now, classRepeat: facts.classRepeat }));
-  if (facts.milestoneClock !== undefined) readings.push(milestoneClockReading({ now: facts.now, fact: facts.milestoneClock === null ? null : { ...facts.milestoneClock, endedAt: facts.lastMergedAt } }));
+  if (facts.milestoneClock !== undefined) readings.push(milestoneClockReading({ now: facts.now, fact: isUnreadable(facts.milestoneClock) ? null : { ...facts.milestoneClock, endedAt: facts.lastMergedAt } }));
   return readings;
 }
 
@@ -280,12 +290,12 @@ function releaseReadings(facts: Parameters<typeof orgHealthReadings>[0]): Readin
  */
 function ledgerReadings(facts: Parameters<typeof orgHealthReadings>[0]): Reading[] {
   const readings: Reading[] = [];
-  if (facts.claimRefusals !== undefined) readings.push(claimRefusalStormReading({ now: facts.now, refusals: facts.claimRefusals }));
+  if (facts.claimRefusals !== undefined) readings.push(claimRefusalStormReading({ now: facts.now, refusals: readOrNull(facts.claimRefusals) }));
   if (facts.rerunsOn5xx !== undefined) readings.push(requiredRedOn5xxReading({ now: facts.now, reruns: facts.rerunsOn5xx }));
   if (facts.rerunsSeen !== undefined) readings.push(manualRerunsReading({ now: facts.now, seen: facts.rerunsSeen, ledger: facts.rerunsOn5xx ?? null }));
   if (facts.flagSwitches !== undefined) readings.push(flagSwitchReading({ day: isoOf(facts.now).slice(0, 10), ledger: facts.flagSwitches }));
   if (facts.tickRecord !== undefined) readings.push(tickRecordReading({ now: facts.now, state: facts.tickRecord }));
-  if (facts.tickHealth !== undefined) readings.push(tickWallReading({ day: isoOf(facts.now).slice(0, 10), health: facts.tickHealth }));
+  if (facts.tickHealth !== undefined) readings.push(tickWallReading({ day: isoOf(facts.now).slice(0, 10), health: readOrNull(facts.tickHealth) }));
   return readings;
 }
 

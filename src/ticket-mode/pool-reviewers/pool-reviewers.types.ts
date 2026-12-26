@@ -50,3 +50,9 @@ export type Undo = () => void;
 
 /** Settings a test does not read. */
 export type NoSettings = { settings: never };
+
+/** Whether a repository's open pull requests were listed, and what follows when they were not. */
+export type OpenPullsNote = Readonly<{ isListed: boolean; notDone: string }>;
+
+/** Whether a pull request's reviewer was checked, and what asks again. */
+export type ReviewerLookNote = Readonly<{ isChecked: boolean; nextLook: "watch" | "sweep" }>;

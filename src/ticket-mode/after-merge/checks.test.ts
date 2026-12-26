@@ -71,6 +71,7 @@ test("A11-277: a failed check's follow-up text is pre-filled from the check, and
   assert.equal(followUpText(failed.checks["A11-235#1"]), [
     "Follow-up to A11-235: its after-merge check failed.", "", "The check: Chairman session: the next major arrives as a ticket.", "What was seen: the board showed it", "", "Related: A11-235.",
   ].join("\n"));
+  assert.equal(followUpText({ ...failed.checks["A11-235#1"], noResult: true }).split("\n", 1)[0], "Follow-up to A11-235: its after-merge check got no result.");
   const decided = decideFollowUp(failed, "A11-235#1", "w-17");
   assert.ok(decided.ok);
   assert.equal(decided.check.followUp, "w-17");

@@ -11,6 +11,7 @@ import { CANARY_STATE_FILE } from "./org-health/claim-and-tick-readings.ts";
 import { DEFAULT_CANARY_OPTIONS, evaluateFlag, machineryCanaryTick, machineryValues, signalReading, withMachineryFlag, type CanaryFacts, type CanaryIo } from "./org-health.ts";
 import { MACHINERY_SIGNALS } from "./org-health/hold-and-rerun-readings.ts";
 import { machineryFlagOn, orgHealthTick, parseCanaryState, type CanarySample } from "./org-health/fleet-build-readings.ts";
+import { QUIET_CANARY_FACTS } from "./org-health.test.support.ts";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -62,7 +63,7 @@ test("#5444 (3b) A DAY LESS THAN HALF RECORDED: no baseline from it, so today's 
   assert.doesNotMatch(reading.detail, /24 h mean/);
 });
 
-const facts = (refusalsAt: number[]): CanaryFacts => ({ claimRefusals: refusalsAt.map((at) => ({ at, reason: "B4" })), unread: [], deferredWakes: 0, unarmed: [], releaseRuns: { runs: [] } as any });
+const facts = (refusalsAt: number[]): CanaryFacts => ({ ...QUIET_CANARY_FACTS, claimRefusals: refusalsAt.map((at) => ({ at, reason: "B4" })), releaseRuns: { runs: [] } as any });
 
 test("#5444 (4) THROUGH THE TICK: a quiet hour after a day at 3 an hour does not revert the flag, and the samples reach back a day", () => {
   const refusals: number[] = [];
@@ -126,7 +127,7 @@ test("a signal first recorded inside the hour before the flag reads a number for
 
 test("board-disagrees-with-reality is a number when the audit was read", () => {
   const BOARD = MACHINERY_SIGNALS.BOARD_TRUTH;
-  const base: CanaryFacts = { claimRefusals: [], unread: [], deferredWakes: 0, unarmed: [], releaseRuns: { runs: [] } as any };
+  const base: CanaryFacts = { ...QUIET_CANARY_FACTS, releaseRuns: { runs: [] } as any };
   const recorded = (facts: Partial<CanaryFacts>) =>
     machineryValues({ facts: { ...base, ...facts }, since: ON - HOUR, now: ON, memo: {} }).values[BOARD];
 

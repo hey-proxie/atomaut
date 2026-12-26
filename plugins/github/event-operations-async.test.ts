@@ -299,15 +299,15 @@ const JOB_URL = "https://github.com/owner/repo/actions/runs/5/job/6";
 test("A11-395: readCheckLogAsync reads the log of the job an address names, and logs why it could not, as readCheckLog does", async () => {
   const lines: string[] = [];
   const asyncLines: string[] = [];
-  const log = await assertSameOver(() => "line one\nline two", { sync: (gh) => readCheckLog(JOB_URL, gh, (line) => { lines.push(line); }), asynchronous: (gh) => readCheckLogAsync(JOB_URL, gh, (line) => { asyncLines.push(line); }) });
+  const log = await assertSameOver(() => "line one\nline two", { sync: (gh) => readCheckLog(JOB_URL, gh, (line) => { lines.push(line); }), asynchronous: (gh) => readCheckLogAsync(JOB_URL, gh, { log: (line) => { asyncLines.push(line); } }) });
   assert.equal(log.value, "line one\nline two");
   assert.deepEqual([lines, asyncLines], [[], []]);
   lines.length = 0;
-  const refused = await assertSameOver(() => REFUSED, { sync: (gh) => readCheckLog(JOB_URL, gh, (line) => { lines.push(line); }), asynchronous: (gh) => readCheckLogAsync(JOB_URL, gh, (line) => { asyncLines.push(line); }) });
+  const refused = await assertSameOver(() => REFUSED, { sync: (gh) => readCheckLog(JOB_URL, gh, (line) => { lines.push(line); }), asynchronous: (gh) => readCheckLogAsync(JOB_URL, gh, { log: (line) => { asyncLines.push(line); } }) });
   assert.equal(refused.value, null);
   assert.deepEqual(asyncLines, lines, "the same reason is logged");
   assert.equal(lines.length, 1);
-  await assertSameOver(() => "x", { sync: (gh) => readCheckLog("https://github.com/owner/repo/runs/1", gh, () => undefined), asynchronous: (gh) => readCheckLogAsync("https://github.com/owner/repo/runs/1", gh, () => undefined), atLeast: 0 });
+  await assertSameOver(() => "x", { sync: (gh) => readCheckLog("https://github.com/owner/repo/runs/1", gh, () => undefined), asynchronous: (gh) => readCheckLogAsync("https://github.com/owner/repo/runs/1", gh, { log: () => undefined }), atLeast: 0 });
 });
 
 const JOB_URLS = [JOB_URL, "https://github.com/owner/repo/actions/runs/5/job/7", "https://github.com/owner/other/actions/runs/8/job/9", "https://github.com/owner/repo/runs/1"];
@@ -359,4 +359,17 @@ test("A11-395: commentOnPullAsync posts one comment, and throws GitHub's first l
   assert.equal(refused.threw, "HTTP 403: Resource not accessible by integration");
   const stray = await assertSameOver(() => "{}", { sync: (gh) => commentOnPull("https://example.com/x", "hello", gh), asynchronous: (gh) => commentOnPullAsync("https://example.com/x", "hello", gh), atLeast: 0 });
   assert.match(stray.threw ?? "", /is not a GitHub pull request address/);
+});
+
+/** What a log read that fails with `message` answers, how many lines it logs, and what `onNoAnswer` is told. */
+const seen = async (message: string) => {
+  const logged: string[] = [];
+  const unanswered: string[] = [];
+  const read = await readCheckLogAsync(JOB_URL, () => Promise.reject(new Error(message)), { log: (line) => void logged.push(line), onNoAnswer: (why) => void unanswered.push(why) });
+  return [read, logged.length, unanswered];
+};
+
+test("HEY-448: a log GitHub gave no answer for is told to onNoAnswer and not logged; a refusal is logged", async () => {
+  for (const message of ["gh: HTTP 502: Bad gateway", "GitHub is unavailable: 11 calls in a row failed", "gh: API rate limit (HTTP 429)"]) assert.deepEqual(await seen(message), [null, 0, [message]], message);
+  for (const message of ["gh: Not Found (HTTP 404)", "gh: HTTP 410: Gone", "gh: Forbidden (HTTP 403)"]) assert.deepEqual(await seen(message), [null, 1, []], message);
 });

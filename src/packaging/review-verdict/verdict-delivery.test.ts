@@ -15,6 +15,7 @@ import { OUTSIDE, outsideVerdictBlock, postOutsideVerdicts, VERDICT_DELIVERY_FLA
 import { postOutsideVerdictsOf } from "../../wake/fyi-delivery-and-limits.ts";
 import { conflictingIdleNow, conflictingIdlePrs, parseVerdictLedger, pullReadOf, reconcileLedgerNow, recordWrittenVerdicts, verdictUndeliveredNow, VERDICT_LEDGER_FILE, type PullRead } from "../../pulls/verdict-delivery.ts";
 import type { PaneOptions } from "./verdict-delivery.test.types.ts";
+import { QUIET_CANARY_FACTS } from "../../org-health.test.support.ts";
 
 const MINUTE = 60_000;
 const T0 = Date.parse("2026-10-16T12:00:00Z");
@@ -140,7 +141,7 @@ test("#1649 (5) THE SIGNALS: both are standard machinery signals, and the canary
   const io: CanaryIo = { read: () => text, write: (_path, next) => { text = next; }, fileIncident: () => "https://example.test/issue/1", log: (line) => { logs.push(line); } };
   const facts = (at: number, extra: Record<string, unknown>) => ({
     now: T0 + at * MINUTE,
-    facts: { claimRefusals: [], unread: [], deferredWakes: 0, unarmed: [], releaseRuns: null, ...extra },
+    facts: { ...QUIET_CANARY_FACTS, ...extra },
     dir: "/state", options: OPTIONS, io,
   });
   const last = () => parseCanaryState(text).samples.at(-1)!.values;
@@ -229,7 +230,7 @@ test("#1649 (8) THE EDGE: neither signal trips at fourteen minutes, and both tri
   const io: CanaryIo = { read: () => text, write: (_path, next) => { text = next; }, fileIncident: () => "https://example.test/issue/1", log: () => {} };
   const tick = (at: number) => machineryCanaryTick({
     now: T0 + at * MINUTE,
-    facts: { claimRefusals: [], unread: [], deferredWakes: 0, unarmed: [], releaseRuns: null, verdictUndelivered: [T0], conflictingIdle: [7] },
+    facts: { ...QUIET_CANARY_FACTS, verdictUndelivered: [T0], conflictingIdle: [7] },
     dir: "/state", options: OPTIONS, io,
   } as any);
   const last = () => parseCanaryState(text).samples.at(-1)!.values;

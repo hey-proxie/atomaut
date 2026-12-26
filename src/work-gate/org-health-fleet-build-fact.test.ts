@@ -78,5 +78,5 @@ test("the gate's call site passes the real reader and the read is counted, so th
   assert.ok(GH_READS.unconditional.some((r: string) => r.includes("readFleetBuildIncidents") && r.includes("labels=incident")), "the read is counted where reads are counted");
   const gate = workGateSource();
   assert.match(gate, /readFleetBuildIncidents\(run, gh\.repo\)/);
-  assert.match(gate, /readFleetBuildIncident: \(\) => reads\.fleetBuild/);
+  assert.match(gate, /readFleetBuildIncident: \(\) => factOf\(reads\.fleetBuild, /);
 });

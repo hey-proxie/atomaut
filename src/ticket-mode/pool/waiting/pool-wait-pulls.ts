@@ -25,6 +25,7 @@ import type { FedTrouble } from "../../wait-on/index.types.ts";
 import { withoutHeldJobs } from "../../merge-holds/ask.ts";
 import { recordedHolds } from "../../merge-holds/store.ts";
 import { tellPaperworkHold } from "../../paperwork/waiting-note.ts";
+import { readAnswered, readMissed } from "../../repeated-reads/board-reads.ts";
 
 /** The least time between two reads of the pull requests of one run: one minute, as the wait's own reads are. */
 const MINUTE_MS = 60_000;
@@ -113,9 +114,9 @@ async function settleReading(context: PoolContext, entry: Entry, name: string): 
   const { waitReading } = context;
   try {
     await readAndTell(context, entry);
-  // eslint-disable-next-line clean-code/ai-no-ceremonial-catch -- a failed read is logged, and the next watch asks again: nothing else is owed
+    readAnswered(context, `wait ${entry.ticket.key}`);
   } catch (error) {
-    log(`${entry.ticket.key}: the pull requests it waits on could not be watched (${messageOf(error).split("\n", 1)[0]}); the next watch asks again`);
+    readMissed(context, { key: `wait ${entry.ticket.key}`, service: "github", words: `${entry.ticket.key}: the pull requests it waits on could not be watched (${messageOf(error).split("\n", 1)[0]}); the next watch asks again`, undone: "the pull requests runs wait on are not watched" });
   } finally {
     waitReading.delete(name);
   }
@@ -150,7 +151,7 @@ function watchedPulls(entry: Entry): ReadonlyMap<string, WatchedPull> {
  */
 async function readAndTell(context: PoolContext, started: Entry): Promise<void> {
   const self = context.ownLogin.value ?? await context.ownLogin.readOnce(context.codeHost);
-  if (self === null) return log("the GitHub account the workers use could not be read, so no pull request a run waits on was checked");
+  if (!isLoginRead(context, self)) return;
   const troubles = await troublesOf(context, started, self);
   const entry = context.store.get().entries.find((each) => each.ticket.key === started.ticket.key);
   if (entry === undefined || !isStillWaiting(context, entry)) return;
@@ -159,6 +160,17 @@ async function readAndTell(context: PoolContext, started: Entry): Promise<void> 
   const isActed = endOnStandingBlock({ context, entry, troubles, fed });
   if (prompted || isActed) return;
   await tellPaperworkHold({ context, entry, reads: troubles.reads, isStillWaiting: () => isSameRun(context, entry) && isStillWaiting(context, entry) });
+}
+
+/** Tells the rule of repeated reads of `context` whether the account the workers use (`self`) was read. */
+function isLoginRead(context: PoolContext, self: string | null): self is string {
+  const key = "own-login waits";
+  if (self !== null) {
+    readAnswered(context, key);
+    return true;
+  }
+  readMissed(context, { key, service: "github", words: "the GitHub account the workers use could not be read, so no pull request a run waits on was checked", undone: "the pull requests runs wait on are not watched" });
+  return false;
 }
 
 /**
@@ -303,12 +315,20 @@ async function troublesOf(context: PoolContext, entry: Entry, self: string): Pro
  * @param options.self the GitHub account the workers use
  */
 async function readOrLogFailure({ context, entry, url, self }: FeedbackReadGiven): Promise<PullFeedback | null> {
+  const key = `wait-pull ${entry.ticket.key} ${url}`;
   try {
-    return await readForWait(context, entry, { url, self });
+    return await answeredForWait(context, entry, { url, self });
   } catch (error) {
-    log(`${entry.ticket.key}: ${url} could not be read for the wait (${messageOf(error).split("\n", 1)[0]}); the next watch asks again`);
+    readMissed(context, { key, service: "github", words: `${entry.ticket.key}: ${url} could not be read for the wait (${messageOf(error).split("\n", 1)[0]}); the next watch asks again`, undone: "the pull requests runs wait on are not watched" });
     return null;
   }
+}
+
+/** {@link readForWait}, with a read that answered told to the rule of repeated reads. It reads for the run `entry`, as `account`, on the board of `context`. */
+async function answeredForWait(context: PoolContext, entry: Entry, account: PullAccount): Promise<PullFeedback | null> {
+  const read = await readForWait(context, entry, account);
+  if (read !== null) readAnswered(context, `wait-pull ${entry.ticket.key} ${account.url}`);
+  return read;
 }
 
 /** The feedback on `url` of the board of `context`, read as `self`, as the wait of `entry` is told of it. */

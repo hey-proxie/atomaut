@@ -12,6 +12,7 @@ import type { PostedComment, RequeueWorld } from "./ejected-infra-requeue.types.
 import yaml from "yaml";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { QUIET_CANARY_FACTS } from "../../org-health.test.support.ts";
 
 afterEach(() => forgetActivation());
 
@@ -66,7 +67,7 @@ const QUEUE_EVENTS = (entries: number) => Array.from({ length: entries }, (_, at
   { __typename: "RemovedFromMergeQueueEvent", createdAt: at === entries - 1 ? REMOVED_AT : `2026-10-16T16:${30 + at * 20}:00Z`, reason: "failed_checks" },
 ]).flat();
 
-const facts = (ejectedNetwork: number[] | null) => ({ claimRefusals: [], unread: [], deferredWakes: 0, unarmed: [], releaseRuns: null, ejectedNetwork });
+const facts = (ejectedNetwork: number[] | null) => ({ ...QUIET_CANARY_FACTS, ejectedNetwork });
 
 const RED_AFTER = [{ head_branch: "gh-readonly-queue/main/pr-1700-ddd", conclusion: "failure", created_at: "2026-10-16T17:06:00Z" }];
 
@@ -240,7 +241,7 @@ test("ejected-network-not-requeued counts the removals in the tick's window, and
   assert.equal(read([NOW - 3_600_000]), 0, "a removal from before the window was counted by the tick that held it");
   assert.equal(read([]), 0);
   assert.equal(read(null), null, "not read is not zero");
-  assert.equal(machineryValues({ facts: { claimRefusals: [], unread: [], deferredWakes: 0, unarmed: [], releaseRuns: null }, since: NOW - 60_000, now: NOW, memo: {} }).values[MACHINERY_SIGNALS.EJECTED_NETWORK_NOT_REQUEUED], null, "a caller that passes none leaves it unread");
+  assert.equal(machineryValues({ facts: { ...QUIET_CANARY_FACTS }, since: NOW - 60_000, now: NOW, memo: {} }).values[MACHINERY_SIGNALS.EJECTED_NETWORK_NOT_REQUEUED], null, "a caller that passes none leaves it unread");
 });
 
 test("ci.yml retries every install's fetches, with the count named in the comment, and no job overrides it", () => {

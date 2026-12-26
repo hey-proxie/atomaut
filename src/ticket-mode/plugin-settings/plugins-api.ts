@@ -24,6 +24,8 @@ import { messagingStateOfFile } from "../../plugins/messaging-state.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { hostFactsOf, pluginName } from "./plugin-contract.ts";
 import { sayRowChanges } from "./plugin-row-changes.ts";
+import { callOutcomes } from "../outside-calls/call-outcomes.ts";
+import { RepeatedReads } from "../repeated-reads/repeated-reads.ts";
 import { holdLate, lateStateOf, runAgainLater, unreadByPlugin, unreadSecretWords } from "./late-checks.ts";
 import { pluginProblems } from "./plugins.ts";
 import { PROVIDER_BLOCKS, providersOfText, resolveKnownProviders } from "../providers/providers.ts";
@@ -117,7 +119,7 @@ function setupOf(options: PluginsOptions) {
   const limitMs = seam.limitMs ?? CHECK_MS;
   const reach = reachOf({ hostPath, scope, seam, limitMs });
   const state = checkStateOf();
-  return { hostPath, settings, seam, catalog, deps: dependencies, load, limitMs, rerunMs: seam.rerunMs ?? FRESH_MS, late: lateStateOf(), messaging: reach.messaging, outOfProcess: reach.outOfProcess, now: seam.now ?? Date.now, state };
+  return { hostPath, settings, seam, catalog, deps: dependencies, load, limitMs, rerunMs: seam.rerunMs ?? FRESH_MS, late: lateStateOf(), reads: new RepeatedReads({ now: seam.now ?? Date.now, calls: callOutcomes, log: seam.log ?? boardLog }), messaging: reach.messaging, outOfProcess: reach.outOfProcess, now: seam.now ?? Date.now, state };
 }
 
 /**
@@ -218,7 +220,7 @@ function scrubbedChecked(found: Checked, scrub: ScrubText): Checked {
 
 function holdChecks(page: Page, held: Omit<Held, "unread">): void {
   const log = page.seam.log ?? boardLog;
-  const { checked, unread, said } = holdLate(page.late, held.checked, { limitMs: page.limitMs, rerunMs: page.rerunMs, log });
+  const { checked, unread, said } = holdLate(page.late, held.checked, { limitMs: page.limitMs, rerunMs: page.rerunMs, reads: page.reads });
   page.state.hold({ ...held, checked, unread });
   sayRowChanges(page.settings.stateDir, said, log);
   runAgainLater(page.late, unread.length === 0 ? null : () => void startChecks(page), page.rerunMs);

@@ -13,6 +13,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { StackedOn } from "./pool-step-stack.types.ts";
 import type { PassDue } from "../queue/queue-next-pass.types.ts";
 import type { StackedStep } from "../queue/queue-stacked-step.types.ts";
+import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 
 /** What a read of a pull request's state ends a stack with: `MERGED` or `CLOSED`, as the code host names them. */
 const ENDS: Readonly<Record<string, "merged" | "closed">> = { MERGED: "merged", CLOSED: "closed" };
@@ -101,6 +102,7 @@ async function settleStepBases(context: PoolContext): Promise<void> {
 async function settleStepBase(context: PoolContext, stacked: StackedOn): Promise<void> {
   const read = await attemptAsync(() => context.codeHost.readPullState(stacked.base.url));
   if (!read.ok) return sayUnread(context, stacked, read.error);
+  readAnswered(context, `step-base ${stacked.key}`);
   const ended = ENDS[read.value ?? ""];
   if (ended !== undefined) endStep(context, stacked, ended);
   else if (read.value !== null) await settleStepReview(context, stacked);
@@ -142,12 +144,10 @@ function answerReviewBelow(context: PoolContext, stacked: StackedOn): void {
   log(`${stacked.key}: ${pullLabel(stacked.base.url)}, which step ${stacked.base.step + 1} is stacked on, has changes requested; a round answers them on ${stacked.base.branch} before step ${stacked.base.step + 1} starts`);
 }
 
-/** Say in the log of `context`, once for each run and reason, that the pull request `stacked` is built on could not be read, with `error`. */
+/** Tell the rule of repeated reads on `context` that the pull request `stacked` is built on could not be read, with `error`. */
 function sayUnread(context: PoolContext, stacked: StackedOn, error: unknown): void {
-  const said = `${stacked.key}: the state of ${pullLabel(stacked.base.url)}, which step ${stacked.base.step + 1} is stacked on, could not be read: ${messageOf(error)}`;
-  if (context.recordSaid.has(said)) return;
-  context.recordSaid.add(said);
-  log(`${said}; the next sweep asks again`);
+  const words = `${stacked.key}: the state of ${pullLabel(stacked.base.url)}, which step ${stacked.base.step + 1} is stacked on, could not be read: ${messageOf(error)}; the next sweep asks again`;
+  readMissed(context, { key: `step-base ${stacked.key}`, service: "github", words, undone: "stacked steps do not learn what became of the step below" });
 }
 
 /** Record in the pool `context` that the pull request `stacked` is built on `ended`, and say so in the log. */

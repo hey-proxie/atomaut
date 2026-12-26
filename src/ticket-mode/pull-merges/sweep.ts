@@ -24,6 +24,7 @@ import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { logEvent, logOf, markMergedWith, hasLogEvent } from "../queue/run-log.ts";
 import { settledPulls, didWriteSettled } from "./outcome-file.ts";
 import type { Ended, Memory, Pass, Pull } from "./sweep.types.ts";
+import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 
 /** How long a pull request the tracker reads open is left unasked after the code host was asked about it, and how long its run must have been finished before the host is asked at all, in ms. */
 export const OPEN_READ_MS = 10 * 60_000;
@@ -150,7 +151,9 @@ function isAskDue(pass: Pass, url: string): boolean {
  */
 async function readEnded(context: PoolContext, url: string): Promise<PullMerge | null> {
   const asked = await attemptAsync(() => askHost(context.codeHost, url));
-  if (!asked.ok) log(`pull merges: ${pullLabel(url)} could not be read from the code host: ${messageOf(asked.error)}`);
+  const key = `ended ${url}`;
+  if (asked.ok) readAnswered(context, key);
+  else readMissed(context, { key, service: "github", words: `pull merges: ${pullLabel(url)} could not be read from the code host: ${messageOf(asked.error)}`, undone: "how pull requests ended is not recorded", everyMs: OPEN_READ_MS });
   return asked.ok ? asked.value : null;
 }
 

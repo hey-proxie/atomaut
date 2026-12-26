@@ -3,12 +3,14 @@
  * module: the board's side of following a ticket's priority (HEY-312): the read of the runs' tickets, and the write and the log of a change
  */
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
+import type { AskedTickets } from "./follow-priority.types.ts";
 import type { TicketText } from "../../plugins/contracts/tracker.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, update } from "../pool/pool-state.ts";
 import { levelName, priorityRank } from "./order.ts";
 import { withTicketPriorities } from "./ticket-priority.ts";
 import type { TextsRead, TextsReading } from "./follow-priority.types.ts";
+import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 
 
 /**
@@ -20,20 +22,23 @@ export async function textsFollowingPriorities(context: PoolContext, read: Texts
   const keys = [...new Set([...watched, ...unfinished])];
   if (keys.length === 0) return new Map();
   const unfinishedKeys = new Set(unfinished);
-  const texts = await readTexts((asked) => read(asked, unfinishedKeys), keys, watched);
+  const texts = await readTexts(context, (asked) => read(asked, unfinishedKeys), { keys, watched });
   followPriorities(context, texts);
   return texts;
 }
 
 /**
- * What `read` gives for `keys`. When it throws and `keys` asks for more than the `watched` ones, those are asked for alone, so one other ticket that cannot be read does not stop their descriptions being followed. THROWS when `keys` asks for
+ * What `read` gives for `keys`, on the board of `context`. When it throws and `keys` asks for more than the `watched` ones, those are asked for alone, so one other ticket that cannot be read does not stop their descriptions being followed. THROWS when `keys` asks for
  * no more, or the `watched` ones cannot be read either.
  */
-async function readTexts(read: TextsReading, keys: readonly string[], watched: readonly string[]): Promise<ReadonlyMap<string, TicketText>> {
+async function readTexts(context: PoolContext, read: TextsReading, { keys, watched }: AskedTickets): Promise<ReadonlyMap<string, TicketText>> {
   const all = await attemptAsync(() => read(keys));
-  if (all.ok) return all.value;
+  if (all.ok) {
+    readAnswered(context, "priorities");
+    return all.value;
+  }
   if (keys.length === watched.length) throw all.error;
-  log(`the tickets of every unfinished run could not be read, so only the watched runs' are asked for until the next refresh: ${messageOf(all.error)}`);
+  readMissed(context, { key: "priorities", service: "linear", words: `the tickets of every unfinished run could not be read, so only the watched runs' are asked for until the next refresh: ${messageOf(all.error)}`, undone: "runs do not follow their tickets' priorities" });
   return watched.length === 0 ? new Map() : read(watched);
 }
 

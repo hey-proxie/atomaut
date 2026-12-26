@@ -5,14 +5,16 @@
  */
 import { stackBlockersOf } from "../board-view/waits-on.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
+import type { MainAsked } from "./pool-foreign-checks.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { log, messageOf } from "../pool/pool-state.ts";
+import { messageOf } from "../pool/pool-state.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { DefaultBranchRed } from "../../plugins/contracts/code-host.types.ts";
 import { repositorySlugOf } from "../board-view/pull-url.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { ForeignReds, ForeignRedsRead, MainRead, PassRead } from "./pool-foreign-checks.types.ts";
 import { doesPathsOverlap as pathsOverlap } from "../board-view/overlap-hold.ts";
+import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 
 /**
  * What a pass knows of the checks that fail where the run cannot mend them, for the open pull request at a URL of an entry (A11-215): `names` are the checks failing on the default branch's head or on other runs' pull requests,
@@ -90,17 +92,23 @@ async function readMain(context: PoolContext, repository: string): Promise<MainR
   const unread: MainRead = { failing: new Set(), passing: new Set(), pending: null, branch: null };
   try {
     if (context.codeHost.readDefaultBranchRed === undefined) return { failing: new Set(), passing: null, pending: null, branch: null };
-    return mainReadOf(await context.codeHost.readDefaultBranchRed(repository), repository, unread);
+    return mainReadOf(context, await context.codeHost.readDefaultBranchRed(repository), { repository, unread });
   } catch (error) {
-    log(`the checks failing on ${repository}'s default branch could not be read, so a check there is neither known to be red nor to be green (${messageOf(error)})`);
+    noteMainUnread(context, repository, ` (${messageOf(error)})`);
     return unread;
   }
 }
 
-function mainReadOf(red: DefaultBranchRed | null, repository: string, unread: MainRead): MainRead {
+/** Tells the rule of repeated reads of `context` that the checks on `repository`'s default branch could not be read, and `why` when the host said. */
+function noteMainUnread(context: PoolContext, repository: string, why: string): void {
+  readMissed(context, { key: `main-red ${repository}`, service: "github", words: `the checks failing on ${repository}'s default branch could not be read, so a check there is neither known to be red nor to be green${why}`, undone: "checks red on a default branch are not known" });
+}
+
+function mainReadOf(context: PoolContext, red: DefaultBranchRed | null, { repository, unread }: MainAsked): MainRead {
   if (red === null) {
-    log(`the checks failing on ${repository}'s default branch could not be read, so a check there is neither known to be red nor to be green`);
+    noteMainUnread(context, repository, "");
     return unread;
   }
+  readAnswered(context, `main-red ${repository}`);
   return { failing: new Set(red.failing), passing: red.passing === undefined ? null : new Set(red.passing), pending: red.pending === undefined ? null : new Set(red.pending), branch: red.branch };
 }

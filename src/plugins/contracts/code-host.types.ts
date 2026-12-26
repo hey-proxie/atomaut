@@ -106,6 +106,9 @@ export type ReviewState = Readonly<{ head: string; trust: ReviewTrust; reviews: 
 /** One review of a pull request. `body` (contract 4.9, HEY-82) is its text, by which a `needs a decision` COMMENTED review is told from any other comment; a plugin of 4.8 gives none, and the board then reads no such verdict. */
 export type Review = Readonly<{ author: string; state: string; commit: string; at: number; body?: string }>;
 
+/** How a job's log is read (contract 5.10): a read the host got no answer to (any failure but an HTTP 4xx other than 429) is told to `onNoAnswer` and not logged, for a caller that asks again. Every other failure is logged. */
+export type CheckLogOptions = Readonly<{ onNoAnswer?: (why: string) => void }>;
+
 /** What a stack retarget sweep reads and moves: the open pull requests of a run, the bases it stacked on, and the default branch of each repository. */
 export type RetargetRequest = Readonly<{
   urls: readonly string[];
@@ -115,6 +118,8 @@ export type RetargetRequest = Readonly<{
   /** The default branch of each repository, read once for the sweep (by `owner/repo`). */
   defaults: Map<string, string>;
   log: (line: string) => void;
+  /** OPTIONAL (contract 5.10). Told of a pull request the sweep could not read, with why, in place of the line `log` would get. */
+  onUnread?: (url: string, why: string) => void;
 }>;
 
 /**
@@ -427,10 +432,10 @@ export interface CodeHost extends CodeHostPort {
   readRepoPath?(repository: string, path: string, ref?: string): Promise<RepositoryPathRead | null>;
   /**
    * The log of the job behind a failing check, given the address its run reports (`FailingCheck.detailsUrl`), as text, or null for "could not ask": an address that names no job (a commit status
-   * reports none) and a log the host would not give are both null. Null is never "the log is empty" (contract 1.5).
+   * reports none) and a log the host would not give are both null. Null is never "the log is empty" (contract 1.5). `options` is for a caller that asks again ({@link CheckLogOptions}).
    * @param detailsUrl the address the failing check's run reports
    */
-  readCheckLog(detailsUrl: string): Promise<string | null>;
+  readCheckLog(detailsUrl: string, options?: CheckLogOptions): Promise<string | null>;
   /**
    * Reruns the failed jobs of the runs the addresses name (`FailingCheck.detailsUrl`), each run once however many of its jobs are named, and answers why the host refused (its own first line), or null
    * once they are rerun. An address that names no run is left out (contract 1.5).

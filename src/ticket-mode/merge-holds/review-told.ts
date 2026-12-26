@@ -16,6 +16,7 @@ import { recordedHolds } from "./store.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { ReviewHold } from "./decide.types.ts";
 import type { MergedSignalArguments, RefusedSignalArguments, Review } from "./review-told.types.ts";
+import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 
 const KIND = "review-hold-failed";
 
@@ -38,9 +39,10 @@ export const reviewHeldPulls = (stateDirectory: string): string[] => Object.entr
 export async function didTellIfMergedSentBack(context: PoolContext, url: string): Promise<boolean> {
   const read = await attemptAsync(async () => ({ state: await context.codeHost.readReviewState(url), merge: await context.codeHost.readPullMerge?.(url) }));
   if (!read.ok || read.value.state === null || read.value.merge === null) {
-    log(`${url}: it has merged, and its review or its merge commit could not be read, so it is asked again`);
+    readMissed(context, { key: `merged-review ${url}`, service: "github", words: `${url}: it has merged, and its review or its merge commit could not be read, so it is asked again`, undone: "merged pull requests are not checked for a review that stood against them" });
     return false;
   }
+  readAnswered(context, `merged-review ${url}`);
   const { state, merge } = read.value;
   const block = sentBackBy(context, url, state);
   if (block !== null) writeReviewHoldSignals(context, mergedSignal({ url, block, commit: merge?.mergeCommit ?? "a commit the code host does not name", now: context.now() }));

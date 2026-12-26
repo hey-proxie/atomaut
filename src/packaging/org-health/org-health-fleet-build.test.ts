@@ -144,6 +144,6 @@ test("the signal is in the readings only when the fact is given, and the order g
 test("a clear fact offers nothing, and a refused read is a stated unknown, not a silent clear", () => {
   const clear = orgHealthOrders(orgHealthReadings({ ...QUIET, fleetBuildIncident: [] } as never));
   assert.deepEqual(clear.filter((o) => o.subject === SIGNAL), []);
-  const unknown = orgHealthReadings({ ...QUIET, fleetBuildIncident: null } as never).find((r) => r.signal === SIGNAL);
+  const unknown = orgHealthReadings({ ...QUIET, fleetBuildIncident: { unreadable: "refused" } } as never).find((r) => r.signal === SIGNAL);
   assert.equal(unknown?.status, "unknown");
 });
