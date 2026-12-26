@@ -10,7 +10,7 @@ import { EVENT_CASES, MEMORY_KILLS, memoryKillLines, NOT_ERRORS, STILL_ERRORS, T
 import { lineWith, MADE_UP_SECRETS, MORE_SECRET_LINES } from "../secrets.test.support.ts";
 import { endOf } from "./reader.ts";
 import { scopeNameOf } from "../../break-check/scope-name.ts";
-import { EVENT_IDS, JOB_LINE_IDS, KILL_RULES, kindOf, SHAPE_RULES, shapeOf } from "./rules.ts";
+import { EVENT_IDS, JOB_LINE_IDS, KILL_RULES, kindOf, memoryKillOf, SHAPE_RULES, shapeOf } from "./rules.ts";
 import type { VectorTemplate } from "./own-journal.types.ts";
 import { JournalTally } from "./tally.ts";
 
@@ -130,12 +130,23 @@ test("HEY-439: a memory kill is an error unless the kernel named a scope of brea
   assert.equal(errorCount(kernelRecords([killed!])), 1, "a kill nothing named");
   const late = [...kernelRecords([named!]), ...kernelRecords([killed!], 1)];
   assert.equal(errorCount(late), 1, "a kill long after the name");
+  const atLimit = [...kernelRecords([named!]), ...kernelRecords([killed!], 1 / 60)];
+  assert.equal(errorCount(atLimit), 1, "a kill as long after the name as the two may lie apart");
 });
 
 function assertKillErrors(scope: string, errors: number): void {
   const records = kernelRecords(memoryKillLines(scope));
   assert.equal(errorCount(records), errors, scope);
 }
+
+test("HEY-439: only the kernel's own lines are read as its kill, and only networkd's as a missing link", () => {
+  const [, killed] = memoryKillLines("b.service");
+  assert.equal(memoryKillOf("b.service", killed!), null);
+  assert.equal(shapeOf({ PRIORITY: "3", SYSLOG_IDENTIFIER: "b" }, killed!).level, "error");
+  const link = 'Interface "veth0a1" not found.';
+  assert.match(link, SHAPE_RULES.containerLink);
+  assert.equal(shapeOf({ PRIORITY: "3", _SYSTEMD_UNIT: "b.service" }, link).level, "error");
+});
 
 test("HEY-439: every name break-check gives a scope is one the rules judge nothing of", () => {
   for (const unit of [undefined, "agent-org-run-t_HEY_1_worker"]) assertUnjudged(scopeNameOf({ unit, since: 1798300000000, pid: 12 }, 3));

@@ -94,3 +94,10 @@ test("HEY-439: a return added under an old condition has its guard dropped, and 
   assert.ok(texts.some((text) => !text.includes("return")));
   assert.deepEqual(broken('test.each([1])("t", (a) => {\n  if (a) g();\n});\n', "src/a.test.ts"), {});
 });
+
+test("HEY-439: a type of a value is left, a test body written as a function too, and a compared condition is inverted once", () => {
+  assert.deepEqual(Object.keys(broken("let a: 1 | true;")), []);
+  assert.deepEqual(broken('test("t", function () { if (a) go(); });', "src/a.test.ts"), {});
+  const inversions = faultsOf("src/a.ts", "if (a === b) go();", added("x")).filter((fault) => fault.words.startsWith("invert"));
+  assert.equal(inversions.length, 1);
+});

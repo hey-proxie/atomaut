@@ -109,3 +109,15 @@ test("HEY-439: every fault gets its nearest tests before any fault gets farther 
   await runTrials({ faults: [{ ...FAULT, words: "one" }, { ...FAULT, words: "two" }], tests, jobs: 1, deadline: 10, now: () => 0, run });
   assert.deepEqual(asked, [`one ${NEAR.test}`, `two ${NEAR.test}`, "one src/far.test.ts", "two src/far.test.ts"]);
 });
+
+/** Runs that cannot be made at all. */
+const unstartable: Run = async () => {
+  throw new Error("no runner");
+};
+
+test("HEY-439: a run that cannot be made ends the trials with its reason, and a file with no list of tests is NO TEST", async () => {
+  const trials = { faults: [FAULT], jobs: 1, deadline: 10, now: () => 0, run: unstartable };
+  await assert.rejects(runTrials({ ...trials, tests: { "src/a.ts": [NEAR] } }), /no runner/);
+  const { tried } = await runTrials({ ...trials, tests: {} });
+  assert.deepEqual(tried[0]!.outcome, { kind: "no-test" });
+});

@@ -15,3 +15,11 @@ test("HEY-439: a gap in the beat is a pause, and a time limit hit during one is 
   assert.equal(unfrozen("time", { isPaused: () => false }), "time");
   assert.equal(unfrozen("memory", pause), "memory");
 });
+
+test("HEY-439: a beat no later than its limit is no pause", () => {
+  let clock = 0;
+  const pause = new PauseWatch(() => clock);
+  clock = 2500;
+  assert.equal(pause.isPaused(), false);
+  pause.end();
+});

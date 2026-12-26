@@ -47,12 +47,12 @@ const starts = (value: number): string => `import "node:child_process";\nexport 
 test("HEY-439: with no sandbox, a changed file that manages the host or starts programs is left out and named", async () => {
   const root = repository(
     { "src/install/place.ts": "export const place = 1;\n", "src/starts.ts": starts(1) },
-    { "src/install/place.ts": "export const place = 2;\n", "src/starts.ts": starts(2) },
+    { "src/install/place.ts": "export const place = 2;\n", "src/starts.ts": starts(2), "src/new.ts": starts(3) },
   );
   const said: string[] = [];
   const print = (text: string): void => void said.push(text);
   const dependencies = { cwd: root, environment: { ATOMAUT_BUDGET_JOBS: "1" }, print, complain: print, canScope: async () => false, control: { systemctl: async () => "" }, canSandbox: async () => false };
   assert.equal(await breakCheck(["--base", "HEAD"], dependencies), 0);
-  assert.match(said.join("\n"), /No bubblewrap sandbox can be made here: not tried, [^\n]*: src\/install\/place\.ts, src\/starts\.ts\./);
+  assert.match(said.join("\n"), /No bubblewrap sandbox can be made here: not tried, [^\n]*: src\/install\/place\.ts, src\/starts\.ts, src\/new\.ts\./);
   assert.match(said.join("\n"), /break-check: 0 faults/);
 });

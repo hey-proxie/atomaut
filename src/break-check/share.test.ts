@@ -10,6 +10,7 @@ test("HEY-439: inside a budget run, the jobs it gave, no more than its memory ho
   assert.equal(jobsFor({ ATOMAUT_BUDGET_JOBS: "8", ATOMAUT_BUDGET_MEMORY: String(3 * GB) }, 4 * GB), 2);
   assert.equal(jobsFor({ ATOMAUT_BUDGET_JOBS: "3", ATOMAUT_BUDGET_MEMORY: String(1 * GB) }, 4 * GB), 1);
   assert.equal(isInsideBudget({ ATOMAUT_BUDGET_RUN: "1:x" }), true);
+  assert.equal(isInsideBudget({ ATOMAUT_BUDGET_JOBS: "1" }), true);
 });
 
 test("HEY-439: outside one, a budget run is asked for four times what a run needs, and with none to be had it is one job", () => {
