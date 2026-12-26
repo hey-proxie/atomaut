@@ -137,7 +137,10 @@ function hostReadings({ jobserver, around, choicePath }: PoolInputs) {
   const hostView = (): HostView => jobserver.hostView();
   return {
     hostView, boardLoad: () => around.load.view(), autoUpdate: liveAutoUpdateSeams(), unitsDown: liveUnitsDownSeams(),
-    load: () => heldLoad({ load: loadavg()[0]!, cores: availableParallelism() }, hostView().state),
+    load: () => {
+      const { state, sample } = hostView();
+      return heldLoad({ load: loadavg()[0]!, cores: availableParallelism() }, state, "unavailable" in sample ? undefined : sample.inUse);
+    },
     healthFigures: around.served.read, runChoice: (): RunChoice => savedChoice(choicePath),
   };
 }

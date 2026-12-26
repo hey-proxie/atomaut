@@ -2,7 +2,7 @@
 /**
  * The pressure watch (HEY-159): when the disk or the CPU holds starts for long, the board names the run that causes it and then stops that run's one heavy command. Memory is `Relief`'s (HEY-143) and is left alone.
  *
- * A HOLD is a stretch of looks at a host that is pressed on the disk (io full at the `pressure` mark) or the CPU (cpu some at the `busy` mark), while at least one start waits on the host, and memory is not what presses. It ends
+ * A HOLD is a stretch of looks at a host that is pressed on the disk (io full at the `pressure` mark) or the CPU (cpu some at the `busy` mark, judged as `state.ts` judges it, HEY-451), while at least one start waits on the host, and memory is not what presses. It ends
  * after {@link QUIET_LOOKS} looks in a row without one, so a dip of one look does not reset the clocks. While it lasts, each look adds up what each process moved on the disk (or used of the CPU) since the hold began.
  *
  * AT 5 MIN THE CAUSE IS NAMED, in a board signal: the run whose processes add up to at least half of all runs' total. When no run has half, the signal says so and nothing is stopped: stopping one of several equal runs would not end
@@ -30,7 +30,7 @@ import type { Choice, HoldResource, ProcessIdentity } from "./hold.types.ts";
 import { NOTICE_AFTER_MS, ReadNotice } from "./read-notice.ts";
 import type { RunProcess } from "./run-processes.types.ts";
 import type { HostSample, Sample } from "./sample.types.ts";
-import { CPU_SOME_MARK, IO_FULL_MARK, isMemoryPressed } from "./state.ts";
+import { CPU_SOME_MARK, cpuStall, IO_FULL_MARK, isMemoryPressed } from "./state.ts";
 import type { SetAside } from "./state.types.ts";
 import type { CommandStopped, WatchSeams, WatchOptions } from "./watch.types.ts";
 import type { KillTarget, Part } from "./watch.types.ts";
@@ -102,7 +102,7 @@ export class PressureWatch {
   #resourceOf(sample: Sample, setAside: readonly SetAside[]): HoldResource | null {
     if ("unavailable" in sample || this.#seams.held() === 0 || isMemoryPressed(sample)) return null;
     if (!setAside.includes("io") && sample.psi.io.full.avg10 >= this.#options.ioFullAtLeast) return "io";
-    return !setAside.includes("cpu") && sample.psi.cpu.some.avg10 >= this.#options.cpuSomeAtLeast ? "cpu" : null;
+    return !setAside.includes("cpu") && cpuStall(sample) >= this.#options.cpuSomeAtLeast ? "cpu" : null;
   }
 
   /** Count a look with no hold, and end the hold after enough of them: its signals are emptied and its clocks forgotten. */

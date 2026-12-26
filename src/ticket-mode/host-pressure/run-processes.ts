@@ -85,7 +85,7 @@ export async function readRunProcesses(seams: ProcSeams, sliceDirectory: string,
  * @param seams what is read through
  * @param directory the cgroup directory
  */
-async function pidsUnder(seams: ProcSeams, directory: string): Promise<number[]> {
+export async function pidsUnder(seams: Pick<ProcSeams, "read" | "children">, directory: string): Promise<number[]> {
   const attemptedOwn = await attemptAsync(() => seams.read(join(directory, "cgroup.procs")));
   const own = attemptedOwn.ok ? attemptedOwn.value : "";
   const below = await seams.children(directory);

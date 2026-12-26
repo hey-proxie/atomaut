@@ -17,9 +17,10 @@ import { commandKey, loadPeaks, peakLearner, savePeaks, withPeak } from "../host
 import type { Peak, Peaks } from "../host-pressure/peaks.types.ts";
 import { runKeysOf } from "../host-pressure/run-keys.ts";
 import { liveSampleSeams, SAMPLE_MS, takeSample } from "../host-pressure/sample.ts";
-import type { Sample, SampleSeams } from "../host-pressure/sample.types.ts";
+import type { HostSample, Sample, SampleSeams } from "../host-pressure/sample.types.ts";
 import { scopeWatch } from "../host-pressure/scope-use.ts";
 import { serviceWatch } from "../host-pressure/services.ts";
+import { processorWatch } from "../host-pressure/processor-use.ts";
 import { pressureState } from "../host-pressure/state.ts";
 import type { PressureState } from "../host-pressure/state.types.ts";
 import { liveRunCount } from "../queue/live-runs.ts";
@@ -45,6 +46,7 @@ export class Jobserver {
   #peaks: Peaks;
   readonly #services = serviceWatch();
   readonly #scopes = scopeWatch();
+  readonly #processors = processorWatch();
   #socket: JobserverSocket | null = null;
   #timer: NodeJS.Timeout | null = null;
   #unreadSaid = false;
@@ -110,10 +112,16 @@ export class Jobserver {
 
   async #look(): Promise<void> {
     const sample = await takeSample(this.#seams);
-    this.#judge("unavailable" in sample ? sample : this.#scopes(this.#services(sample)), await this.#options.own?.());
+    this.#judge("unavailable" in sample ? sample : this.#watched(sample), await this.#options.own?.());
     if (!("unavailable" in this.#sample)) this.#learn(this.#sample);
     this.#desk.sweep();
     await this.#options.onSample?.(this.#sample, this.#pressure);
+  }
+
+  /** `sample` with what the watches over the looks know of it. */
+  #watched(sample: HostSample): HostSample {
+    const seen = this.#scopes(this.#services(sample));
+    return this.#processors(seen);
   }
 
   /** Take `sample` as how the host is now, with what the board causes itself in `own`. */

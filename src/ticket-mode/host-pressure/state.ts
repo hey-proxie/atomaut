@@ -6,12 +6,19 @@
  * pressure that put them there, so a host judged by it stayed busy with nothing stalling and never thawed a frozen run; swapping that slows work shows as memory and io stalls. Leaving `pressure` takes {@link QUIET_SAMPLES} samples in a row
  * under its marks, so a host at the line does not start and stop work on every look.
  *
+ * A RUN HELD TO A SHARE CANNOT MAKE THE HOST BUSY (HEY-451). The load counts the tasks that wait for a core they are confined to, and their waiting lifts the host's `cpu some` too. So the load past the cores means
+ * an overload only while at least {@link FULL_SHARE} of the processors are in use, and under that share `cpu some` is judged without the runs held to one. When the share is not known, both are judged as they are.
+ *
  * WHAT THE BOARD CAUSES ITSELF IS SET ASIDE (HEY-274): a disk or CPU stall whose main cause is the board (`board-load/share.ts`) reaches no mark, because holding work back would not end it. Memory is never set aside. The load past the
  * cores is, when the host stalls and every stall there is, is the board's; and then until it is back under the cores or something else stalls, since the 1-minute load falls long after the stall that made it.
  * Pressure does not ease over those samples once all that pressed is the board's: it holds nothing from that look on. After memory pressed it eases as ever, whatever the board stalls meanwhile.
  */
 import { IO_FULL_MARK } from "./io-full-mark.ts";
 export {IO_FULL_MARK} from "./io-full-mark.ts";
+import { CPU_SOME_MARK } from "./cpu-some-mark.ts";
+export { CPU_SOME_MARK } from "./cpu-some-mark.ts";
+import { FULL_SHARE, percentOf } from "./processor-use.ts";
+import { heldUnits } from "./runnable.ts";
 import type { OwnResource } from "../board-load/share.types.ts";
 import type { HostSample, Resource } from "./sample.types.ts";
 import type { SetAside, PressureState, Mark, LoadReading } from "./state.types.ts";
@@ -27,7 +34,6 @@ export const LOW_AVAILABLE_SHARE = 0.05;
 
 /** The figures the pressure watch (HEY-159) holds the host against, which are the marks below: io full for `pressure`, and cpu some for `busy`. */
 
-export const CPU_SOME_MARK = 40;
 
 
 const PRESSURE_MARKS: readonly Mark[] = [
@@ -38,7 +44,7 @@ const PRESSURE_MARKS: readonly Mark[] = [
 
 const BUSY_MARKS: readonly Mark[] = [
   { name: "memory some", on: "memory", of: ({ psi }) => psi.memory.some.avg10, atLeast: 2 },
-  { name: "cpu some", on: "cpu", of: ({ psi }) => psi.cpu.some.avg10, atLeast: CPU_SOME_MARK },
+  { name: "cpu some", on: "cpu", of: (sample) => cpuStall(sample), atLeast: CPU_SOME_MARK },
   { name: "io some", on: "io", of: ({ psi }) => psi.io.some.avg10, atLeast: 20 },
 ];
 
@@ -100,7 +106,7 @@ function pressedOnOf(marks: readonly Mark[], sample: HostSample): Resource[] {
 function ownWords(sample: HostSample, setAside: readonly SetAside[]): string[] {
   if (setAside.length === 0) return [];
   const reasons = [...hit(ALL_MARKS.filter((mark) => isAside(mark, setAside)), sample), ...(setAside.includes("load") ? loadReason(sample) : [])];
-  return [`set aside as the board's own: ${reasons.join(", ")}`];
+  return reasons.length === 0 ? [] : [`set aside as the board's own: ${reasons.join(", ")}`];
 }
 
 const isAside = ({ on }: Mark, setAside: readonly SetAside[]): boolean => (setAside as readonly string[]).includes(on);
@@ -112,15 +118,37 @@ const hit = (marks: readonly Mark[], sample: HostSample): string[] => marks.filt
 
 const lowMemoryReason = (sample: HostSample): string[] => (isLowAvailable(sample) ? [`under ${LOW_AVAILABLE_SHARE * 100}% of memory available`] : []);
 
-const loadReason = ({ load, cores }: HostSample): string[] => (load > cores ? [`load ${load.toFixed(1)} past ${cores} cores`] : []);
+/** Whether a `load` past the `cores` is an overload: the processors are full too, or the share `inUse` of them is not known. PURE. */
+export const isOverloaded = ({ load, cores }: LoadReading, inUse: number | undefined): boolean => load > cores && (inUse === undefined || inUse >= FULL_SHARE);
+
+/**
+ * The host's `cpu some` at `sample` as it is judged: without the runs held to a share while the processors are not full. It is then the most that a run that is not held, or a service, waits, and never more than the host's own, since
+ * pressure is a share of time that cannot be subtracted. PURE.
+ */
+export function cpuStall(sample: HostSample): number {
+  const { psi, inUse, scopes, services } = sample;
+  const host = psi.cpu.some.avg10;
+  const held = heldUnits(scopes);
+  if (inUse === undefined || inUse >= FULL_SHARE || held.size === 0) return host;
+  const others = [...scopes.filter(({ unit }) => !held.has(unit)), ...services];
+  return Math.min(host, Math.max(0, ...others.map(({ cpuSome }) => cpuSome ?? 0)));
+}
+
+function loadReason({ load, cores, inUse }: HostSample): string[] {
+  if (!isOverloaded({ load, cores }, inUse)) return [];
+  const full = inUse === undefined ? "" : ` with ${percentOf(inUse)}% of the processors in use`;
+  return [`load ${load.toFixed(1)} past ${cores} cores${full}`];
+}
 
 
 /**
- * The load that starts are held by: `reading`'s, but never past the cores while that was set aside as the board's own. PURE.
+ * The load that starts are held by: `reading`'s, but never past the cores while that was set aside as the board's own, or while the processors are not full. PURE.
  *
  * @param reading the host's load and cores now
  * @param state the host's state at the last look, or null when there is none
+ * @param inUse the share of the processors in use at that look, when it is known
  */
-export function heldLoad(reading: LoadReading, state: PressureState | null): LoadReading {
-  return state?.setAside?.includes("load") === true ? { ...reading, load: Math.min(reading.load, reading.cores) } : reading;
+export function heldLoad(reading: LoadReading, state: PressureState | null, inUse?: number): LoadReading {
+  const isHolding = state?.setAside?.includes("load") !== true && isOverloaded(reading, inUse);
+  return isHolding ? reading : { ...reading, load: Math.min(reading.load, reading.cores) };
 }
