@@ -16,7 +16,7 @@ import { memoryPinGit } from "../../lib/pin-git-memory.test.support.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { BASELINE_FILE, FIRST_BASELINE, baselineIn, baselineText, growthAgainstBase } from "./blocking-calls-growth-fixture.ts";
-import { branchOffList, eslintEnvironment, restrictedSyntaxReports, ROOT, textAtBase, textAtBaseFrom } from "../shrinking-list-fixture.ts";
+import { branchOffList, eslintEnvironment, restrictedSyntaxReports, ROOT, textAtBase, textAtBaseFrom } from "../ratchets/shrinking-list-fixture.ts";
 import type { EslintFailure } from "./blocking-calls-ratchet.e2e.types.ts";
 import assert from "node:assert/strict";
 

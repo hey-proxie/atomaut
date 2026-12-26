@@ -5,7 +5,7 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { readOpenRowFollowUps } from "./work-gate.ts";
 import { readTrackerLanes } from "./work-gate/tick.ts";
-import { closedAnswerConnection, connectionOfSelected, readsClosedAnswerRows, readsRecentlyClosed, readsRowsByLabel, recentlyClosedConnection } from "./packaging/rows-by-label-fixtures.ts";
+import { closedAnswerConnection, connectionOfSelected, readsClosedAnswerRows, readsRecentlyClosed, readsRowsByLabel, recentlyClosedConnection } from "./packaging/row-state/rows-by-label-fixtures.ts";
 import { gateTickSource, workGateSource } from "./lib/work-gate-source.ts";
 import { testEach } from "./lib/test-each.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";

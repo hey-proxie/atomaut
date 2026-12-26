@@ -25,6 +25,6 @@ An ignore comment that no longer hides a report is itself reported.
 ## Where two rules meet
 
 - A type lives in the `.types.ts` file beside the code (`x.types.ts`), or in the folder's `index.types.ts` when several files share it.
-- A function published in `package.json` under `exports` keeps its name and the order of its arguments, because other projects call it. `src/packaging/published-names.test.ts` holds this.
+- A function published in `package.json` under `exports` keeps its name and the order of its arguments, because other projects call it. `src/packaging/documentation/published-names.test.ts` holds this.
 - A command is a script that starts it and a module that holds its code. The script is `src/commands/<folder>/<name>-cli.ts`, and `src/commands.ts` names it. A file that a host unit, a workflow or the `gh` wrapper starts by path keeps that path as the script, and its code is in `<name>-program.ts` beside it. A module passes its script's URL to `refuseUnknownFlags` as `entry`; with its own URL no flag would be refused.
 - A name that is stored or read elsewhere, such as a file a host unit starts by path, keeps its spelling.

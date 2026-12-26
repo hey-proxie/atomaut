@@ -1,0 +1,146 @@
+/**
+ * NOTHING IN THE TOOL'S `src/` SPAWNS `npm` OR `npx` BUT THE FILE NAMED BELOW (a11ign/a11ign#2889, row 2 of 10 of "Finish the move to pnpm";
+ * PORTED from a11ign/a11ign `packages/lab/src/packaging/no-npm-spawn.test.ts` at 95cb57e33 by a11ign/a11ign#3106, where it walked this tool's
+ * source as `PENDING: packages/agent-org/` and so never held it to anything).
+ *
+ * The package manager is `pnpm`. A script that runs `npm run x` inside node is the same defect as one in a brief, and the one nobody sees by
+ * reading a manifest, so the programs this tool ships are held to it by a walk of their source. This asks whether a spawn should be of npm at
+ * all; whether it is safe on Windows is `lib/npm-cli-executable.ts`'s question.
+ *
+ * ONE FILE IS NAMED IN `ALLOWED`: `src/install/programs/pnpm.ts` (A11-185), whose last runner for the pinned pnpm is `npm exec`, because a Homebrew Node ships no corepack and
+ * every npm has `exec`. It carries the `STAYS npm` comment. Before that none was named, and the list held one, `src/lib/isolation-gate.ts`, whose CONSUMER half installs the packed tarballs with npm into a
+ * directory that is not a workspace, because that is the install a user gets: npm was the point there, and the file carried a one-line
+ * `STAYS npm` comment, pinned here. That file is the toolchain's since a11ign/agent-org#522 and no longer in this tree to be scanned; the table
+ * and its checks stay, so a future exemption is a decision made here. The primary-update script was carried as named debt until a11ign/a11ign#3108
+ * spelled its build `pnpm`.
+ *
+ * WHAT THIS CANNOT SEE: a command assembled at run time (`spawn(tool, ...)` with `tool = "npm"`), or `npm` handed to a shell as part of a
+ * longer string such as `sh -c "npm run x"`. It reads the literal at the call.
+ *
+ * Test files are not scanned: a fixture is a STRING holding a spawn, as this file's own are. This file READS source as text and spawns nothing.
+ */
+import { test } from "node:test";
+import { stripComments } from "@hey-proxie/toolchain/lib/source-text";
+import { toolSources } from "../tool-copy/tool-source.ts";
+import type { Hit, SpawnShape } from "./no-npm-spawn.types.ts";
+import type { ToolFile } from "../tool-copy/tool-source.types.ts";
+import assert from "node:assert/strict";
+
+/** The named files that keep npm, and why. The reason is for a reader; the test pins the FILE NAMES. */
+const ALLOWED: Record<string, string> = {
+  "src/install/programs/pnpm.ts": "the pinned pnpm runs through npm itself when no corepack sits beside node or on PATH (Homebrew Node, Node 25 and later): npm is the point, found through npmCliScriptCandidates",
+};
+
+/** Every comment in an allowlisted file that says why, matched by this exact opening. */
+const STAYS_MARKER = /\/\/ STAYS npm\b/;
+
+/**
+ * Callee and literal, in the two shapes a spawn of the old tool takes in this tree:
+ *   - the argv shape, `anything("npm", ...)` / `npmCliInvocation("npx", ...)`, which catches the helper and a local `run`;
+ *   - the command-string shape, `execSync("npm run x")`, on the `child_process` names only, so an error message that begins
+ *     with the word `npm` is not mistaken for one;
+ *   - the argv shape in a LATER position, `stage(label, "npm", ["run", "x"])`, which a wrapper around `spawnSync` takes
+ *     (`lab-pipeline.mjs` did, and the first version of this guard missed it). The literal must be followed by an argv array,
+ *     so `join(dir, "node_modules", "npm", "bin")` is not mistaken for one.
+ * And a bare `pnpm`, which is the Windows hazard the helper exists for, spelled the new way.
+ */
+const SPAWN_SHAPES: ReadonlyArray<SpawnShape> = [
+  { name: "an npm/npx spawn", pattern: /\b[\w$.]+\(\s*["'`](npm|npx)["'`]\s*[,)]/g },
+  { name: "an npm/npx command with an argv array", pattern: /(?<=,\s*)["'`](npm|npx)["'`]\s*,\s*\[/g },
+  { name: "an npm/npx command string", pattern: /\b(?:execSync|exec|execFileSync|execFile|spawnSync|spawn)\(\s*["'`](npm|npx)\s/g },
+  { name: "a bare pnpm spawn", pattern: /\b(?:execFileSync|execFile|spawnSync|spawn)\(\s*["'`](pnpm)["'`]/g },
+];
+
+/**
+ * `file:line: shape` for every spawn in a file that is not allowlisted.
+ * @param sources the tool's source text, keyed by path
+ * @param exempt the paths allowed to spawn, by default the named ones
+ */
+function refusals(
+  sources: Record<string, string>,
+  exempt: readonly string[] = Object.keys(ALLOWED),
+): string[] {
+  return Object.entries(sources)
+    .filter(([path]) => !exempt.includes(path))
+    .flatMap(([path, source]) => spawnsOf(source).map((hit) => `${path}:${hit.line}: ${hit.shape} (\`${hit.spelling}\`)`));
+}
+
+/** Every spawn of the old tool in `source` (comments stripped first, so prose cannot trip it), with its line. */
+function spawnsOf(source: string): Hit[] {
+  const code = stripComments(source);
+  return SPAWN_SHAPES.flatMap(({ name, pattern }) =>
+    code.matchAll(pattern).map((match) => ({
+      line: code.slice(0, match.index).split("\n").length,
+      spelling: match[1],
+      shape: name,
+    })).toArray());
+}
+
+test("a fixture spawnSync(\"npm\", ...) is REFUSED, naming the file and the line", () => {
+  const source = 'import { spawnSync } from "node:child_process";\n\nspawnSync("npm", ["run", "build"]);\n';
+  assert.deepEqual(refusals({ "src/new-script.mjs": source }), ["src/new-script.mjs:3: an npm/npx spawn (`npm`)"]);
+});
+
+test("the same spelling in an allowlisted file passes, and in the same file under another name it does not", () => {
+  const source = 'spawnSync("npm", ["view", "a11ign"]);\n';
+  assert.deepEqual(refusals({ "src/exempt.ts": source }, ["src/exempt.ts"]), []);
+  assert.equal(refusals({ "src/exempt-copy.mjs": source }, ["src/exempt.ts"]).length, 1);
+});
+
+test("an npx call is REFUSED, whether through the helper or a child_process call or a command string", () => {
+  assert.deepEqual(refusals({ "src/a.mjs": 'const x = npmCliInvocation("npx", ["tsx", f]);' }), ["src/a.mjs:1: an npm/npx spawn (`npx`)"]);
+  assert.deepEqual(refusals({ "src/b.mjs": 'execFileSync("npx", ["tsx"]);' }), ["src/b.mjs:1: an npm/npx spawn (`npx`)"]);
+  assert.deepEqual(refusals({ "src/c.mjs": 'execSync("npm run x");' }), ["src/c.mjs:1: an npm/npx command string (`npm`)"]);
+  assert.deepEqual(refusals({ "src/d.mjs": "execSync(`npx tsx ${f}`);" }), ["src/d.mjs:1: an npm/npx command string (`npx`)"]);
+});
+
+test("an npm spawn handed to a wrapper in a LATER argument is REFUSED (the `stage()` shape), and a path join is not one", () => {
+  const wrapped = 'const labJob = (job) => stage(job, "npm", ["run", "lab:job", "--", "-e", `job=${job}`]);';
+  assert.deepEqual(refusals({ "src/h.mjs": wrapped }), ["src/h.mjs:1: an npm/npx command with an argv array (`npm`)"]);
+  assert.deepEqual(refusals({ "src/i.mjs": 'run(label, "npx", ["tsc"]);' }), ["src/i.mjs:1: an npm/npx command with an argv array (`npx`)"]);
+  assert.deepEqual(refusals({ "src/j.mjs": 'join(nodeDir, "node_modules", "npm", "bin", script);' }), []);
+  assert.equal(refusals({ "src/k.mjs": 'spawnSync("npm", ["ci"]);' }).length, 1, "a first-argument spawn is one hit, not two");
+});
+
+test("a bare pnpm spawn is REFUSED too: it is `pnpm.cmd` on Windows, which CVE-2024-27980 refuses, and the helper is the way", () => {
+  assert.deepEqual(refusals({ "src/e.mjs": 'spawnSync("pnpm", ["run", "x"]);' }), ["src/e.mjs:1: a bare pnpm spawn (`pnpm`)"]);
+  assert.deepEqual(refusals({ "src/f.mjs": 'const p = pnpmCliInvocation(["run", "x"]); spawnSync(p.command, p.args);' }), []);
+});
+
+test("prose and messages that merely name npm are not spawns", () => {
+  const source = [
+    '// run `spawnSync("npm", ["run", "x"])` -- a comment',
+    'const message = "npm run build failed";',
+    'warn("npm run build is retired");',
+    'throw new Error(`npm ${what} failed`);',
+    "",
+  ].join("\n");
+  assert.deepEqual(refusals({ "src/g.mjs": source }), []);
+});
+
+/** The tool's own non-test source, keyed by path (`tool-source.ts` says what that leaves out). */
+const scannedSources = (): Record<string, string> =>
+  Object.fromEntries(toolSources().map(({ path, text }: ToolFile) => [path, text]));
+
+test("the real tree: no spawn of npm or npx outside the named files", () => {
+  assert.deepEqual(refusals(scannedSources()), []);
+});
+
+test("positive control: the walk is not empty, and finds the spawn that IS exempt, in each named file", () => {
+  const sources = scannedSources();
+  assert.ok(Object.keys(sources).length > 100, "too few files scanned: the walk is broken, and an empty walk passes everything");
+  for (const path of Object.keys(ALLOWED)) {
+    assert.ok(Object.hasOwn(sources, path), `${path} is not in the scanned population`);
+    assert.ok(spawnsOf(sources[path]).length > 0, `${path} no longer spawns npm: it is a stale entry, delete it`);
+  }
+});
+
+test("there is ONE exempt file, so a new one is a decision made here and not a convenience", () => {
+  assert.deepEqual(Object.keys(ALLOWED), ["src/install/programs/pnpm.ts"]);
+});
+
+test("the allowlisted file says in a `STAYS npm` comment why it does", () => {
+  const sources = scannedSources();
+  for (const path of Object.keys(ALLOWED)) assert.match(sources[path], STAYS_MARKER, `${path} keeps npm without saying why`);
+  assert.doesNotMatch("// stays a normal comment", STAYS_MARKER, "the marker is not satisfied by any comment");
+});

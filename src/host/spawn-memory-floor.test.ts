@@ -19,7 +19,7 @@ import type { ClaimOrder } from "./spawn-memory-floor.types.ts";
 import { DEFAULT_MEMORY_MAX } from "@hey-proxie/toolchain/lib/test-memory-cap";
 import { deliver } from "../wake/fyi-queue.ts";
 import { INSIDE } from "../review/review-trust.ts";
-import { startedPanes } from "../packaging/started-pane.ts";
+import { startedPanes } from "../packaging/started-programs/started-pane.ts";
 import { answeringPrograms } from "../lib/stand-in-programs.test.support.ts";
 import type { StandIn } from "../lib/stand-in-programs.test.support.types.ts";
 import { asProgram, inProcess } from "../lib/in-process-command.test.support.ts";

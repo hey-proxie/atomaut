@@ -8,7 +8,7 @@
  * owner's when its author is the managers App AND its last `<!-- decided-by: ceo -->` marker names `ceo`; authorship is not extended) has
  * nothing left to decide, so each case keeps its fixture and asserts silence instead.
  *
- * POSITIVE CONTROL for every "is not named" assertion lives in `src/packaging/work-gate.test.ts`, under "#1959 retired": the same
+ * POSITIVE CONTROL for every "is not named" assertion lives in `src/packaging/work-gate-orders/work-gate.test.ts`, under "#1959 retired": the same
  * pipeline pull request is named when `ceo: "a11ign-ai-leads"` is restored in `ROLE_LOGIN` (mutation checked, recorded on the row).
  * The owned-path check that replaces the cause is `owned-path-signoff.test.ts`.
  *

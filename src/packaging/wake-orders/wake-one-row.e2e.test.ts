@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { PRIMARY_CHECKOUT } from "../../wake/fyi-queue.ts";
 import { readSpareCycles, sparePathsFrom } from "../../wake/session-endings.ts";
-import { STUB_STARTED_PANE } from "../started-pane.ts";
+import { STUB_STARTED_PANE } from "../started-programs/started-pane.ts";
 import { hostFileWithoutStateDirectory } from "../../lib/undeclared-host-fixture.ts";
 import type { SpareRegistryEntry } from "./wake-one-row.e2e.types.ts";
 

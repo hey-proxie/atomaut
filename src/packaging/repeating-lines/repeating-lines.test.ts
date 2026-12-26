@@ -25,7 +25,7 @@ import { AGED_BACKLOG_MS, agedBacklogOrders } from "../../work-gate/causes/rows-
 import { decide } from "../../work-gate/tick/tick-decisions-and-flags.ts";
 import { readPromotableRows } from "../../work-gate/reads.ts";
 import { journal, NOT_RELEASED, run, UNDELIVERED } from "./repeating-lines.test.support.ts";
-import { connectionOfSelected, readsRowsByLabel, selectedFieldsOf } from "../rows-by-label-fixtures.ts";
+import { connectionOfSelected, readsRowsByLabel, selectedFieldsOf } from "../row-state/rows-by-label-fixtures.ts";
 
 const HOUR_MS = 3_600_000;
 

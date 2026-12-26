@@ -9,7 +9,7 @@ import { after, test } from "node:test";
 import { haikuBriefEnabled, haikuBriefTail, PUBLISHED_TEXT_SHA256, QUOTE_LINE, STOP_EARLY_TEXT, VERIFY_TEXT } from "./sessions/haiku-brief.ts";
 import { HOST_CONFIG_ENV, parseHostConfig } from "./host/host-config.ts";
 import { SUPPORTED_SCHEMA } from "./project/project-config.ts";
-import { startedPanes } from "./packaging/started-pane.ts";
+import { startedPanes } from "./packaging/started-programs/started-pane.ts";
 import { addressed, deliver } from "./wake/fyi-queue.ts";
 import { type SpawnClaimer } from "./wake/pull-request-spawn-orders.ts";
 import { HAIKU_MODEL_ID, type TierProfile } from "./worker-profile.ts";

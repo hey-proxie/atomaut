@@ -6,8 +6,8 @@ import { decide as decideOnHost } from "../../work-gate/tick/tick-decisions-and-
 import { readPromotableRows } from "../../work-gate/reads.ts";
 import { ANSWER_PREFIX } from "../../holds/waiting-condition.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
-import { connectionOf } from "../rows-by-label-fixtures.ts";
-import type { FakeRow } from "../rows-by-label-fixtures.types.ts";
+import { connectionOf } from "../row-state/rows-by-label-fixtures.ts";
+import type { FakeRow } from "../row-state/rows-by-label-fixtures.types.ts";
 import type { NumberedRow, PrComment } from "./index.types.ts";
 import assert from "node:assert/strict";
 

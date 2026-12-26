@@ -13,7 +13,7 @@ import { engineerEligibility } from "./wake/exit-and-limits.ts";
 import { poolEngineerReason } from "./wake/ci-class-and-spares.ts";
 import { splitRefusals } from "./wake/merge-queue-wait.ts";
 import { spareLabelForRow } from "./wake/pull-request-spawn-orders.ts";
-import { startedPanes } from "./packaging/started-pane.ts";
+import { startedPanes } from "./packaging/started-programs/started-pane.ts";
 import type { ClaimedRow, DeliverArguments, OrderToClaim } from "./ready-row-dispatch.types.ts";
 
 const deliver = ({ orders, agents, roster, deps }: DeliverArguments) => settlingDeliver(orders, { agents, roster }, { ...deps, sleep: () => {} });

@@ -12,7 +12,7 @@ import { hostWithOneUnit, NO_SYSTEMD, shippedText } from "./host-units-fixture.t
 import { shippedUnits, entriesFromCommand, programCandidates } from "../../host-units/shipped-unit-texts-and-declarations.ts";
 import { COMMANDS } from "../../commands.ts";
 import { commandModules } from "../../host-units/command-modules.ts";
-import { shippedStarts } from "../started-files.test.support.ts";
+import { shippedStarts } from "../started-programs/started-files.test.support.ts";
 import { driftReport, hostUnitDrift, missingUnitPrograms, workingDirectoryOf } from "../../host-units.ts";
 
 /**

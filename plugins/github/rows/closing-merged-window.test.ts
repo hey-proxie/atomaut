@@ -7,7 +7,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readsRowsSince, sinceAnswer } from "../../../src/packaging/rows-by-label-fixtures.ts";
+import { readsRowsSince, sinceAnswer } from "../../../src/packaging/row-state/rows-by-label-fixtures.ts";
 import { readMergedPullRequests } from "./row-lifecycle/rows-since.ts";
 import type { MergedPullOptions, SinceRunner } from "./closing-merged-window.types.ts";
 

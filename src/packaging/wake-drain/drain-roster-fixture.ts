@@ -20,7 +20,7 @@ import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DrainFlaggedSessions } from "./drain-roster-fixture.types.ts";
-import { startedPanes } from "../started-pane.ts";
+import { startedPanes } from "../started-programs/started-pane.ts";
 export const FIXTURE_DIR = mkdtempSync(join(tmpdir(), "wake-drain-roster-"));
 /**
  * A verdict that moves when a11ign merges is not a verdict about this tool (agent-org #77 and #79), so the project is a recorded copy in a temp directory, and no `git` the tool asks resolves to the repository this file sits in.

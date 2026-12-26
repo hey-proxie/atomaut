@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import type { RowsHelpers, SinceRead } from "../../../../src/plugins/contracts/code-host-rows.ts";
 import { rowsReadHelpers } from "../../../../src/plugins/rows-light-helpers.ts";
 import { WindowCutShort } from "../../../../src/ticket-port/window-cut-short.ts";
-import { connectionOf, readsRowsByLabel, readsRowsSince, sinceAnswer } from "../../../../src/packaging/rows-by-label-fixtures.ts";
+import { connectionOf, readsRowsByLabel, readsRowsSince, sinceAnswer } from "../../../../src/packaging/row-state/rows-by-label-fixtures.ts";
 import { createRows } from "../index.ts";
 import { SINCE_PAGE_SIZE } from "./rows-since.ts";
 import type { PullTimes } from "./rows-since-windows.types.ts";
