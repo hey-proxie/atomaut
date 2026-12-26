@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- pure builders
 /** The pull request a worker opens: draft or ready, its closing keyword, its pre-PR review and lint, the version of the ticket it was worked against, and the stack it builds on. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

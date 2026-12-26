@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- every read is the fake code host's rows (a world held in memory); the `run` the readers take is one that throws, and herdr and the ledgers are the injected `goneTest`
 /**
  * An ended session's label is not asked for, because it is taken off every row afterwards, so asking for it bought nothing.
  * A listing that failed classifies no session as gone, so every label is asked for.

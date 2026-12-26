@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- `gh` and `herdr` are stubs on PATH; nothing reaches the real ones
 /**
  * One real tick tears down the reviewer that has been absent for all but the last of its ticks: the wiring from `work-tick.ts` to the registry.
  * The ticks before it, and every other shape, are `wake-reviewer-dead.test.ts`'s, in process.

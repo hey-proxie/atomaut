@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- starts `atomaut mcp` as a child process against a fake board on 127.0.0.1; no real instance, key or network is reached
 /** The one real start of `atomaut mcp`: through `bin.ts`, reading its stdin. The rest is in `server.test.ts`, run in process. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

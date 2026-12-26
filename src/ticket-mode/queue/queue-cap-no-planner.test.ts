@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- queues built with the board's own transitions
 /** A11-495: at the round cap a watched run goes to the cap round's deciding agent on every machine, with or without a configured planner; only a run the board does not watch is handed to a person. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

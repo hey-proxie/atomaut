@@ -1,6 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
-
 /**
  * Nothing here may reach the network or the real `gh`: the tick runs from a temporary `src/`, with PATH pointing at one directory holding a `gh` stub.
  * Node strips the types itself, so no enum, namespace or parameter property may be used in this file.

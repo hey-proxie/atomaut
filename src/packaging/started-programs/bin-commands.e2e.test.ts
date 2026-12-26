@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
 /** `atomaut` started as a program: that it refuses where there is no project, and that it hands a command's flags to its program. The other cases run in process, in `bin-commands.test.ts`. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

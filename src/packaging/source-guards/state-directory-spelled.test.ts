@@ -1,9 +1,4 @@
 /**
- * no-token: gh -- nothing here reaches the network or a real `gh`: the scan reads this tree's sources, and each reading of a default is a child
- * `node` that imports the tool's own modules against a `host.json` this file writes, with `HOME` pointed at a path that is not the real one.
- */
-
-/**
  * HEY-127: NOTHING SPELLS THE STATE DIRECTORY BUT `host-config.ts`. #2799 routed four readers through `stateEntryPath`, and others went on building
  * the path from `HOME` or `homedir()`, so a host that declared a `stateDir` had its state split in two, and a test run kept them off the live
  * directory only by the `HOME` swap. The ratchet fails the next one; the cases below it read the routed defaults the way

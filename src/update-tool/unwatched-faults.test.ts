@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- git is stood in for and pnpm is a function; nothing reaches the network or starts a program
 /** Faults of the tool's checkout mover that no test caught: each would leave a server running a tree it cannot run. */
 import "../packaging/host-units-project.ts";
 import { test } from "node:test";

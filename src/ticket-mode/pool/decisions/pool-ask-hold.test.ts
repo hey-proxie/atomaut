@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- herdr, the tracker, the code host and the clock are injected; nothing is spawned
 /**
  * HEY-404: #2830. A first run opened it, parked on a `session` ask whose output it needed before merge, and the arm bot queued it on the approval.
  */

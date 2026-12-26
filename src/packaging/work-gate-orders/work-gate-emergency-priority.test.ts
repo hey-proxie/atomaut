@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- no `gh` is run: the tracker's history, the incident items and the label writes are the fake code host's world (A11-160, step 6), the rows are fixtures and the only files written are in a temporary directory
 /**
  * #5032 (chairman, 2026-10-11): ONLY THE CHAIRMAN SETS PRIORITY, EXCEPT IN AN EMERGENCY WHERE THE ORG IS BLOCKED -- `priority:emergency`, honoured while an org-blocking incident is open.
  *

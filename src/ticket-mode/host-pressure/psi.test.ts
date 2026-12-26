@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the parser is pure
 /** HEY-143: `/proc/pressure/*` is read as its `some` and `full` lines, the CPU file of an older kernel having no `full` */
 import assert from "node:assert/strict";
 import { test } from "node:test";

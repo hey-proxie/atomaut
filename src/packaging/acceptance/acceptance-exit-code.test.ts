@@ -1,8 +1,4 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
 /**
- * Nothing here calls `gh(` or spawns it, since `checkBody` is handed an injected `run`.
- * Without the `no-token` line above, the capability gate refuses any Acceptance that runs this file.
  * A Refutation command must exit non-zero to pass, and one that exits 0 fails the job, because a guard shown not to bite is the finding.
  * `npm run mutate` exits 0 when a guard bites, the opposite convention, so naming it on a Refutation line would invert the verdict and is refused at parse time.
  * A guard that does not bite exits 1, which Refutation reads as REFUSED, the passing state, so the mistake is silent.

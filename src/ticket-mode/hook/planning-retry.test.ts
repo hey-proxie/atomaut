@@ -2,8 +2,6 @@
  * The planner's one automatic retry when its plan misses a blocker pull request: what is checked, when it is not, and what a worker may not write.
  */
 
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the hook decides on text; nothing here starts a process, so nothing reaches gh, git or the network
 import { test } from "node:test";
 import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

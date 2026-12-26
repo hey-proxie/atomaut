@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- a temporary directory; `rg` is run only when it is on PATH
 /** HEY-159: the board's block of ignore patterns, written where one block covers every clone and worktree */
 import { test } from "node:test";
 import assert from "node:assert/strict";

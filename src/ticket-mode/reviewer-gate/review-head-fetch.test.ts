@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- git is the in-memory stand-in (`review-git-memory.test.support.ts`, held to real git by its own e2e test) and a recording fake; nothing reaches GitHub
 /**
  * HEY-262: a pull request whose `refs/pull/<n>/head` GitHub never made is reviewed from its branch, only while the branch is at the head the code host reported.
  */

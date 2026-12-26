@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the fake code host's rows stand for GitHub (A11-160, step 6) and `orgHealthNow` is handed the clock, the last merge, the fleet and the waits; nothing reaches GitHub, git or herdr
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { decide } from "../../work-gate/tick/tick-decisions-and-flags.ts";

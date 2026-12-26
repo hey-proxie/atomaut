@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- `checkBody` is handed `run`, a diff and `readFile` as seams, so nothing reaches the real `gh`
 /**
  * A11-291: a pull request that ADDS `.github/workflows/auto-arm.yml` gives a repository its first merge flow, so no arm bot exists to merge it and a person does. Its body says so on a line of its own,
  * `Needs a person to merge: <why>`, and `pr:open` refuses the body that does not, with CI's own line: the board's card says the same the day the pull request is approved (`not-merging.ts`).

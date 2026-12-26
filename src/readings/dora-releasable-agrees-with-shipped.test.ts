@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- `dora.ts` reaches `gh` only through the readers this file injects; the file listing is a walk of this file's own `src/` directory (#4688)
 /**
  * `src/readings/dora.ts`, a11ign/a11ign#4688: THE DORA READING AND `release-behind-main.ts` AGREE ON WHAT A RELEASABLE CHANGE IS.
  *

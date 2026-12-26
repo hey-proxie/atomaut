@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every read here is an injected seam; nothing imported reaches the real `gh` or `herdr`. The real gate and `wake` run in `disk-headroom.e2e.test.ts`
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { diskHeadroom, lowResources, readFilesystems, MIN_FREE_FRACTION, WATCHED_MOUNTS } from "./disk-headroom.ts";

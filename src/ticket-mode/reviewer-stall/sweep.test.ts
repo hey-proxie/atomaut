@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the code host, the reviewer, herdr and the clock are all injected fakes; nothing is spawned
 /** HEY-260: a reviewer that retries a provider error, or says nothing, is continued up to three times, then replaced, and reported when that does not recover it. */
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";

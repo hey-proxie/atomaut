@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the pool runs over the in-memory tracker, herdr and queue; nothing is spawned and no network is reached
 /**
  * HEY-211: a held run's needs-you item leaves with its ticket, when the ticket is Canceled or Done and when the run is removed.
  */

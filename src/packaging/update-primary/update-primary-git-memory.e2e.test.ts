@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- throwaway git repositories in temporary directories; nothing reaches GitHub
 /**
  * THE CONTRACT of `primary:update`'s stand-in git (`update-primary-git-memory.test.support.ts`): one list of cases, run against real git and against the stand-in.
  */

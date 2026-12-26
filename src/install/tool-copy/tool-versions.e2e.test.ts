@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the releases are stood in for in memory, and node runs a probe in a temporary folder
 /** What only a real node process shows of a version folder: it resolves the `current` link to the folder. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

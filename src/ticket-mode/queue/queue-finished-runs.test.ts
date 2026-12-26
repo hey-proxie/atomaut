@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- pure transitions; nothing is read or spawned
 /**
  * What a finished run keeps of its ticket, its pull requests and the agent that worked it, and what approving its open pull requests queues.
  */

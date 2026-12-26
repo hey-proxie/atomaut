@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- nothing here calls `gh`; the row reads are the fake code host's rows and the provider is a fake `fetch`
 /**
  * Nothing here reaches the network: the provider is a fake `fetch`.
  */

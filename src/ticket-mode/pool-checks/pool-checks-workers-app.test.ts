@@ -1,4 +1,3 @@
-/** no-token: declaredGhAccount -- the code host is the fake one and the host declaration is the test's own, so no `gh` account is read. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `gh` here is a stub on PATH or an injected seam; nothing imported reaches the real one
 /**
  * #2407: ONE INSTANCE, ONE ROW -- `row-claim`'s half (`ceo`, on the chairman's direction of 2026-09-24). The router's
  * half is `wake-one-row.test.ts`; "the offer alone is not the drain, the claim is the other half" (#2324) holds here

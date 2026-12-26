@@ -5,10 +5,6 @@
  * CANCELLED is not red because `ci.yml`'s cancel-in-progress supersedes a run with the next one on the same ref.
  * Required checks are read through the branch and the rulesets, never the admin-only protection endpoint, which a non-admin credential is refused with a 404.
  */
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: git
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { prRow, nonSuccessByName, newestPerName, render, fetchRefs, renderStalled, windowOf,

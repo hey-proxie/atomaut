@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the code host's listener and the clock are fakes
 /**
  * HEY-287: the `gh-listen` source: which pull requests are listened to, the hints it reports, restarts, giving a repository up after three failures, and the source and reason each repository is shown with.
  */

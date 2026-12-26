@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- `main` is handed `run`, `git`, `runAcceptance`, `readFile` and `rowBody` as seams, and a ticket's source is a fake; nothing reaches `gh` or the tracker
 import type { ContextMarks } from "./pr-open-ticket-base-and-review.types.ts";
 import type { TextReader } from "./local-review-record.types.ts";
 import { test, afterEach, beforeEach } from "node:test";

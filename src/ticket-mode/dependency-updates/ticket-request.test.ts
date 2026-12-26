@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the template is pure
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { WRITER_REQUEST_CHARS } from "../run-filing/writer-limits.ts";

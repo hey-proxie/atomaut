@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- git is the in-memory stand-in (`row-git-memory.test.support.ts`), so no program runs; nothing reaches GitHub
 /**
  * What the row walk answers from what git says: which subjects are missing from `main` and which declared paths unmerged branches hold. The cases over real git are `region-walk.e2e.test.ts`'s.
  */

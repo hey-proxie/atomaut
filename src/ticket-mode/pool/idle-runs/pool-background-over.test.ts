@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- herdr, the tracker, the clock and the transcripts are fakes; nothing is spawned
 /** HEY-94: the board reads a run's background work from its transcript first, so a wait on a shell that has finished stops reading Waiting. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

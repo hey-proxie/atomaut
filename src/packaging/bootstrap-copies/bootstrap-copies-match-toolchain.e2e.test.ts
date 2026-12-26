@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- runs pairs of pure helpers over a throwaway local git repository; no network, no GitHub.
 /**
  * The end-to-end half of `bootstrap-copies-match-toolchain.test.ts`: `changed-files`, whose probes run git in a throwaway repository.
  * Each side is asked each question once, and its answer remembered: the comparison and its controls ask the same ones over the same repository.

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the probes are the fake code host's, which RECORDS each ask (A11-160, step 9); nothing here reaches GitHub or any account's config.
 /**
  * Every test drives the real refresh functions against a scratch directory and a fake code host that records each probe, so "no call" is a count of zero and not a claim.
  * The project this file runs against is a recorded one, since `work-tick.ts` resolves the checkout it serves when it is imported, so the import of `../work-tick.ts` below must stay after the fixture is copied and `ATOMAUT_HOST` is set.

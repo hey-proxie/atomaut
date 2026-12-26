@@ -1,5 +1,5 @@
 /**
- * command: `node src/suite-slots/suite-slot-hold.ts low -- <command>` runs a typecheck behind the board, `node src/suite-slots/suite-slot-hold.ts report [--hours <n>]` reads who held the suite slots
+ * Usage: `node src/suite-slots/suite-slot-hold.ts low -- <command>` runs a typecheck behind the board, `node src/suite-slots/suite-slot-hold.ts report [--hours <n>]` reads who held the suite slots
  *
  * EVERY TEST RUN TAKES A SLOT FROM ITS OWN CONFIG (HEY-55). `runUnderSlot` (`src/suite-slots/suite-slots.ts`) holds a slot for a command it starts, so only the callers that used it were
  * limited, and a bare `rstest run` was not. Every suite loads one of the two rstest configs, whoever starts it, so they call `holdSuiteSlot`, which holds a slot for the process

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: row-file.ts -- this file calls only promoteRefusalReason with injected seams (`code`, `checkoutOf`, `hasTopLevel`, `present`) and regionPathTokens; no gh-using function of row-file.ts is reached, so it needs no token.
 /**
  * Every read is injected, so no test spawns git or reads a host declaration beyond the recorded fixture. `project-config.ts` resolves the home checkout from `$ATOMAUT_HOST` at import, so the variable is set before `../../row-file/roadmap-and-milestone-checks.ts` is imported.
  */

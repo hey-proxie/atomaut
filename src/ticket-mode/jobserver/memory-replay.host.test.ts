@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- this machine's systemd, /proc and cgroup files, over processes this test starts and ends itself
 /**
  * HEY-249, ON THE HOST: a reading and a trace map with real memory. Free memory stays above 3 GB, the board on this host answers, nothing is OOM-killed, and the map is put off while the reading holds the memory.
  * Run with ATOMAUT_HOST_TESTS=1 on a Linux host with PSI, a user systemd bus, at least 12 GB available and a board on 127.0.0.1:4747. It takes about 3 minutes and fills most of the memory the host has to give.

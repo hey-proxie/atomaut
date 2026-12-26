@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- GitHub is a recorded `exec` that answers the gh calls from one pull request held in memory; nothing reaches GitHub
 /** `row-mode.ts` is imported for what it does: it registers what core owns of row mode, which the contract checks ask for. */
 import { PULL_MERGE_FIELDS } from "./pulls/pull-merge.ts";
 import { test } from "node:test";

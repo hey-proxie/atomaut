@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads the no-token declaration only from a line comment
-// no-token: gh -- no instance starts; the only processes are a node child of this test and a read of a port nothing listens on
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { onOtherPortsWhenTaken, describeReadError, exitOf, OutputTail, startFailure, timedRead } from "../../../scripts/loop-load-program.ts";

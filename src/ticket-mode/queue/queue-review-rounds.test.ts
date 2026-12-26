@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- pure transitions; nothing is read or spawned
 /**
  * The review rounds queued on a run that has ended or is parked: feedback, conflicts and red checks, Respond to review, the cap on the board's own rounds, and Publish.
  */

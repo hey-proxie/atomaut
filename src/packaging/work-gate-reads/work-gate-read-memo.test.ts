@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- `gh` is never reached: the in-process cases run on a code host whose runner counts the calls it is asked, and the two cases that start the gate's process are in the end-to-end file.
 /**
  * agent-org#1095: THE GATE ASKS AN IDENTICAL READ ONCE A TICK.
  *

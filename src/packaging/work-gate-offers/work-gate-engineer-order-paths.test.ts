@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- `decide` and `addressed` are pure here: every read is an injected fixture and the filesystem question is an injected `exists`; nothing imported reaches the real `gh`
 /**
  * The gate cannot know who takes a pool order, so it leaves the launch placeholder and `wake.ts` fills it in at delivery.
  * The source check reads `work-gate/pr-orders.ts` as well, because the pull-request orders' prompts moved there, so an absence asserted over the gate alone would pass having read less.

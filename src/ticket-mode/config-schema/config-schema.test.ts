@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- reads the schema and runs the readers on a fixture; the readers' own reads are recorded, so no file outside the test is read
 import { test } from "node:test";
 import { GROUPS } from "./config-schema.ts";
 import { defaultSchema } from "../../plugins/schema.ts";

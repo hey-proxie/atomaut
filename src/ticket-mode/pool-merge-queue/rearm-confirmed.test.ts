@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the code host and the clock are injected fakes; nothing is spawned
 /** module: HEY-361 -- a ticket's pull request the arm bot was asked about and that is still out of the queue is asked for once more */
 import { test } from "node:test";
 import assert from "node:assert/strict";

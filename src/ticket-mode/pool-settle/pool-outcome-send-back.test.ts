@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- herdr, the tracker, the answerer and the clock are all injected; nothing is spawned
 /**
  * A11-489 (F1 of docs/human-waits.md): an outcome the board cannot end a run on parked the run for a person at once, Off the escalation list. It now goes back to the live worker once, with the kinds the run can end
  * on; the run's second refused outcome parks it with the reason the board always gave.

@@ -1,6 +1,4 @@
 /**
- * no-token: none -- the verdict is pure; nothing is run
- *
  * HEY-332: a board file is protected from writes, not from being named
  */
 import assert from "node:assert/strict";

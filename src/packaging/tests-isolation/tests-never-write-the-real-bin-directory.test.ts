@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- reads test source text, and runs nothing but the check itself on strings this file holds
 /**
  * A test never writes the real home's bin directory.
  * `writeGhWrapper` refuses a `gh` in the real bin directory while `ATOMAUT_UNDER_TEST` is set, the tripwire the rstest config sets.

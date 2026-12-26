@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
 /**
  * What a tick does with the spans its gate wrote, in this process. The real `endGateSpan` in a real gate process is `gate-spans.e2e.test.ts`'s.
  */

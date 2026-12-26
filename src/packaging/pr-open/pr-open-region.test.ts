@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- `main` here is handed `rowBody`, `git`, `run`, `runAcceptance` and `prHead` as seams, so nothing reaches the real `gh`
 /**
  * This is its own file, not a block in `pr-open.test.ts`, so that file's coverage is not refused by the token-less acceptance job. The login is named, never read from `gh api user`, because a project whose lanes file marks a lane `reviewOnly` asks for it, and this suite must not answer by whichever account the machine holds.
  */

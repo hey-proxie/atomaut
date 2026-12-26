@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
 /**
  * The hand parser must read YAML and not a second dialect, so every block below is compared with `yaml`: the rule cannot import it, as `yaml` is a devDependency.
  */

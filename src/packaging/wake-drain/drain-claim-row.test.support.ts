@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the tracker is the fake code host; nothing here reaches `gh`
 /**
  * The one `ready` row the drain's claim tests claim, in the fake code host.
  */

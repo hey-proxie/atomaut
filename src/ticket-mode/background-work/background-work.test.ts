@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the transcript and pane text are fixtures; nothing is read from the machine
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { lastAssistantText, liveBackgroundWork, liveCount, paneBackgroundWork, isBackgroundShown } from "./background-work.ts";

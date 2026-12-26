@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the pull requests are in memory and the order is built by `perPullRequestOrders`/`decide`; nothing here spawns `gh` or reaches a tracker.
 /**
  * agent-org#1268: THE REVIEWER'S ORDER NAMES THE `row-review` SKILL ONLY BEHIND `review.rowReviewSkill`.
  * Flag off, the order is the old sentence with the contradiction (it asked for one comment where the role file says to post none) removed; flag on, it names the skill and sends

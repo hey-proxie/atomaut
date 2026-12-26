@@ -1,6 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the ticks run with an empty PATH and no GH_CONFIG_DIR, so nothing reaches GitHub
-
 /** #3038: what only real processes show of a crash's exit code: the preload itself, and that the tick starts both its children under it (`work-tick-crash-exit.test.ts` holds the rest). */
 import { test } from "node:test";
 import assert from "node:assert/strict";

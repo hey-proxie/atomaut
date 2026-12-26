@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- onboard is run as a child with spies for tailscale, systemctl, launchctl, herdr and security first on PATH, in a scratch HOME and TMPDIR; no network, no account, no service
 /** HEY-18: the cases of `onboard:transcript` that need the program really started, and the real spies. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

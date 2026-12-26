@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- `gh` and `git` are a fake `exec`: no GitHub CLI runs, and no extension or remote is asked of the machine
 import { test } from "node:test";
 import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";
 import { fakePluginRepairs } from "../../../src/plugins/fakes/repairs.ts";

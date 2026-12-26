@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- herdr, the tracker, the code host and the clock are the pool fixture's fakes; nothing is spawned
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";

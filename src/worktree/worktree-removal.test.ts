@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- every row is the fake code host's, seeded in memory; nothing spawns `gh`
 /**
  * a11ign/agent-org#1216: A TREE'S ROW IS READ IN THE REPOSITORY THE TREE BELONGS TO, NEVER IN THE PRIMARY'S.
  *

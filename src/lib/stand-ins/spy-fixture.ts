@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- writes spy programs and reads files in a test's own temporary directory
 /**
  * What the tests of a command that must change nothing on the host share (HEY-20, HEY-29): a spy program that records its calls, and what a folder holds.
  * @module

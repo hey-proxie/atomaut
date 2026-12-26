@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: declaredGhAccount -- every herdr call here is injected or a fake `herdr` on PATH; no case asks which GitHub account the host declares
 /**
  * HEY-69: a live seat takes chat while busy. The one exception to "typing into a live turn interleaves with it" is a seat of `LIVE_SEATS` prompted with
  * `live: true`, so each case beside the positive one is a neighbour of it that must still be queued. The real `promptOrQueue` is driven over a recording

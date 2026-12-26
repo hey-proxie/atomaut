@@ -1,6 +1,4 @@
 /**
- * no-token: gh -- the wrapper is RUN here against a stub `gh-real` the test writes (`A11Y_GH_REAL`); no real `gh` starts and nothing reaches the network or any account's config.
- *
  * (#4898) A RATE LIMIT NEVER STOPS A SESSION: a rate-limit refusal of a WRITE is queued, not failed (the wrapper exits 75, the entry holds the call whole), while a read, a success and
  * any other failure are exactly what they were. Each claim has its positive control beside it.
  */

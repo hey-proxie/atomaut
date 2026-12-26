@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the board's health figures, in memory
 /** HEY-271: a stall in starting where a run is startable only now and then is listed once runs could start for 20 minutes in all */
 import assert from "node:assert/strict";
 import { test } from "node:test";

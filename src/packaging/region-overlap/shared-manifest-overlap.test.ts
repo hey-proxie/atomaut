@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- B4's two comparisons are pure functions of the lists they are given; nothing here reaches the network (agent-org#464)
 /**
  * Two pull requests editing different lines of a manifest merge cleanly, and two editing the same line conflict, where the merge queue says so.
  * The host file must be set before `../../row-claim/file-overlap-rule.ts` is imported, so that module is imported dynamically after `ATOMAUT_HOST` is set.

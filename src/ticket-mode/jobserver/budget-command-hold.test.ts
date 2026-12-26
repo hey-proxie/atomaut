@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- a socket in a throwaway folder over a desk in memory; the command to run is never started
 /** HEY-339: `atomaut budget` tries the board again before it estimates, and the board learns of every share that still runs */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -95,3 +93,24 @@ function heldClock(): HeldClock {
   closedAfter(() => void (performance.now = real));
   return clock;
 }
+
+test("HEY-446: a restarted board is told what a booked run is allowed, by its holder's hold and by an elastic one's share", async () => {
+  const { deps, desk, world, path } = await command({ served: false });
+  const peaks = { "cmd:hey436": [4, 5, 4].map((gigabytes, at) => ({ memoryBytes: gigabytes * GB, cores: 4, at, jobs: 8 })) };
+  world.peaks = peaks;
+  const first = await serveJobserver(path, desk);
+  const next = madeUpDesk();
+  next.world.peaks = peaks;
+  const run: CommandDependencies["run"] = async () => {
+    await first.close();
+    await serveOn(path, next);
+    await until(() => next.desk.leases().length === 1);
+    assert.deepEqual(next.desk.leases().map((lease) => [lease.memoryBytes, lease.allowedBytes]), [[6 * GB, 16 * GB]]);
+    const client = await connectJobserver(path);
+    await client.share({ pid: 2, name: "other", at: 0, startedJobs: 2, perJobBytes: GB, allowedPerJobBytes: 3 * GB, running: 2 });
+    client.close();
+    assert.equal(next.desk.leases().find((lease) => lease.name === "other")?.allowedBytes, 6 * GB);
+    return 0;
+  };
+  assert.equal(await main(["run", "--name=hey436", "--jobs=8", "--memory=16G", "--", "make"], { ...deps, run, pause: shortPause }), 0);
+});

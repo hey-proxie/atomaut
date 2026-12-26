@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- real temporary git repositories; nothing reaches the network or `gh`
 /**
  * THE CONTRACT of the project checkout's stand-in git: what the alert's reading asks, run against real git and against `memoryCheckoutGit`.
  */

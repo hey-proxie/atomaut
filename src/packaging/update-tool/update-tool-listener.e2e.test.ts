@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the listener is started with a throwaway home; nothing reaches the network or `gh`.
 /** The listener says which atomaut version it loaded, which only a real start of it shows. FIRST: the import of `PROJECT_ROOT` makes the tool a project, which the listener resolves at import. */
 import { PROJECT_ROOT } from "../host-units-project.ts";
 import { test } from "node:test";

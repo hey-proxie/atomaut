@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- a socket in a throwaway folder over a desk in memory
 /** HEY-339: a share is kept told to the board until it is closed */
 import assert from "node:assert/strict";
 import { test } from "node:test";

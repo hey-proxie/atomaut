@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- reads and writes host files in a temporary directory; no program is started and nothing reaches `gh` or a network
 /**
  * HEY-374: A HOST FILE THAT DECLARES NOTHING (`schema`, `home`, `clones`) IS A HOST WITH NO PROJECT. Its `listener` service was started again every ten seconds, because
  * resolving the project refused as the program loaded. `messaging:listen` and `messaging:watch` now say OFF and exit 0 there, and on a ticket-only host with no messaging.

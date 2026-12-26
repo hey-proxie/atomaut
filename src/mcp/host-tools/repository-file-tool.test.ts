@@ -1,6 +1,4 @@
 /**
- * no-token: none -- the board is a fake in memory whose route reads the fake code host through `mcpRoutes`; no real instance, GitHub or network is reached
- *
  * A11-505: repo_file reads one file or folder of a repository the board works in, capped at 200 KB by whole lines, with lines to read the rest
  */
 import assert from "node:assert/strict";

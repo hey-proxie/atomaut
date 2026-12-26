@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- pure transitions; nothing is read or spawned
 /**
  * Planned tickets that name one repository and no file each claim all of it, so a later one waits for an earlier one to push a branch it can stack on, in a pass of its own.
  */

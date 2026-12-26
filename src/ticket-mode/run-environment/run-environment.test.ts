@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- herdr and /proc are injected; nothing is spawned and no process is read
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { claudePidOf, livePaneEnvironment, lostKeys, parseEnviron, runEnvironmentOf } from "./run-environment.ts";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- a throwaway repository in a temporary directory; nothing here reaches `gh`
 /**
  * (#3232) The half of the ratchet's tests (`pin-ratchet.test.ts`) in which GIT'S OWN MERGE is the subject: two branches that each add one entry are merged in both orders, with no textual conflict,
  * and each merge result is judged against its first parent. The repository is built once; each order is merged in a copy of it, once, and the two forms read the same results.

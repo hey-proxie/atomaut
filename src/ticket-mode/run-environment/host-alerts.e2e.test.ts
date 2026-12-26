@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- a stand-in journalctl and git over a temporary folder
 /** The host alerts' two live reads that are about a real program: journalctl's exit codes, and git over a checkout that is no repository. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- nothing here spawns anything; the host file is handed in as text
 /**
  * The schema, not the docs, holds the example the writer test reads, because the docs' key table no longer carries example values.
  */

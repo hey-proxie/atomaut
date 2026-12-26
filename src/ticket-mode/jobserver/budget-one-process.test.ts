@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- a socket in a throwaway folder over a desk in memory; the command to run is never started
 /** HEY-434: `budget run` of a command known to run one process takes one core unless the flags say otherwise, `--single` is one core, and `--help` prints the usage */
 import assert from "node:assert/strict";
 import { test } from "node:test";

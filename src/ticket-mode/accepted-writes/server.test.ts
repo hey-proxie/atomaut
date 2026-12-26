@@ -1,4 +1,3 @@
-/** no-token: gh -- the board is a real `createBoard` with a stand-in pool; the tracker is a fake in memory reached through a real outside client, whose answers the test holds, fails or loses. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";

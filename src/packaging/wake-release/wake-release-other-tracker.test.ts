@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `gh`, `git`, `herdr` and `row-claim` call here is an injected seam, and nothing is written (a11ign/agent-org#834)
 /**
  * agent-org#834: A STALL RELEASE FOR A CLAIMED ROW IN A SECOND DECLARED TRACKER LANDS. `stillHolds` read the HOME repository's row and `row-claim decline` was run
  * without `--tracker=`, so a release of `agent-org#476` read home #476, found no `session:` label on it and was refused as stale on every tick.

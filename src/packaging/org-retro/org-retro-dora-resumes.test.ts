@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the DORA reader runs on the fake code host's world; nothing here starts `gh` or reaches the network (A11-160, step 8)
 import { afterEach, beforeEach, test } from "node:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

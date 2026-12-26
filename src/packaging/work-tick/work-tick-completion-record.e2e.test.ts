@@ -1,6 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
-
 /**
  * A crash is a process's own: the preload turns a throw into exit 70, so these ticks run as processes, with stubs for the gate and `wake`.
  * Everything else about the record is decided in `work-tick-completion-record.test.ts`, which starts nothing.

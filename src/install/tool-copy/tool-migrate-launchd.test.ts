@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- `launchctl` is a stand-in that models which labels are loaded, and every plist is a string in a map; no file of the machine is read or written
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";

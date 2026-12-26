@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- `sendToGitHub` is given a `run` that throws what `plugins/github/wrapper/gh` exits with, and the code host is the fake one (A11-160, step 9): its argument builders answer fake argument lists that name the step, so these cases hold the ORDER and the FACTS the caller hands the code host (the branch it read once, the arguments the author gave); what the real argument lists are is `plugins/github/rows/pulls/pullwork-rows.test.ts`. No real `gh` starts.
 /**
  * A rate-limited `pr create` is held, not failed: the wrapper exits 75 for a write it queued, so pr-open does not call that a failure, attaches the arm and the session label to the held entry, and tells the author in words that stop a second copy and a question to a human.
  * The real process's status, terminal and variables are tested in `plugins/github/rows/runners-inherit.test.ts`, not here.

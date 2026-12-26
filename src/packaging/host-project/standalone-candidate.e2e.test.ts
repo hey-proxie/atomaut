@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- copies the tool into scratch trees and imports it in node children; nothing reaches `gh` or a remote
 /**
  * The trees a child imports the tool from: the standalone layout, where nothing within three levels of `src` declares a project, and the product
  * layout, where the declaration sits above it. The rest of the resolution is `standalone-candidate.test.ts`, which starts no program.

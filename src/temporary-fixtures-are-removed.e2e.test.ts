@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- runs test files under `node --test` against a temp directory of its own; nothing here reaches `gh`, `herdr` or `git`
 /** The live half of `temporary-fixtures-are-removed.test.ts`: the files that row fixed, run for real. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

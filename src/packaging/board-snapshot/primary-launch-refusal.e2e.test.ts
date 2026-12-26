@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- each policy script runs in a throwaway repository with a `gh` on PATH that refuses, so nothing reaches GitHub
 /**
  * The temp root is resolved with realpath, because on macOS `tmpdir()` is a symlink that the scripts resolve before naming the checkout they refused.
  */

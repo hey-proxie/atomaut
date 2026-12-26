@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- reads JSON off disk and runs `git` in this checkout; nothing reaches `gh`, `herdr` or the network
 /**
  * The real `spawn-limits.baseline.json` against its real base: it only shrinks. The other checks of the list are in `spawn-limits-ratchet.test.ts`.
  */

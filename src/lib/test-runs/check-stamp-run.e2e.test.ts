@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- runs `git`, and `check:changed` itself, over repositories this file makes in temporary directories; nothing reaches `gh`, `herdr` or the network
 /** The whole of `check:changed` over a real repository: what it stamps (HEY-137). Its decisions about the stamp are in `check-stamp.test.ts`. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

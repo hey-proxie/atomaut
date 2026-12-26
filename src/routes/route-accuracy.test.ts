@@ -1,8 +1,6 @@
 /**
  * The tests reach no network, no live log and no `gh`: the decisions and the merged diffs are fixtures.
  */
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- reads lines this file builds and, for the CLI, one temporary file; nothing here reaches `gh`, `herdr` or `git`
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { criteriaOf, formatRouteAccuracy, isMechanicalDiff, MECHANICAL_MAX_FILES, MECHANICAL_MAX_LINES, mergesOf, MIN_SAMPLE, rowOfMergeSubject, routeAccuracy, routingDecisionsIn, truthScore } from "./route-accuracy-program.ts";

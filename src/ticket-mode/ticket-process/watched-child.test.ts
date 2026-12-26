@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- a child held in memory; no program is started
 /** HEY-387: how the supervisor sees a command that exits while its output is still open */
 import assert from "node:assert/strict";
 import type { ChildProcess } from "node:child_process";

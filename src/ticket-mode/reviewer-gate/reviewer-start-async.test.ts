@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: declaredGhAccount -- every program here is a recording runner, a stand-in answering in process, or a fake `git` over a temporary directory
 /**
  * Each form runs in a world of its own (a fresh recording runner, a fresh directory), since a step changes the world it runs in.
  */

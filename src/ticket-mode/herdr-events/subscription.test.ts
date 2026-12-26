@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- herdr is a fake on a Unix socket in a temporary folder
 /** HEY-281: the one subscription to a herdr session's events. */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- pure functions of the order and the item the port reads; nothing here spawns a process or writes anything.
 import { CLAIM_LABEL } from "../../claims/claim-labels.ts";
 import { homeProjectDeclaration, toolRepositoryIn } from "../../project/project-config.ts";
 import { formatRowCallCountAssessment } from "../../work-gate/row-call-count-assessment.ts";

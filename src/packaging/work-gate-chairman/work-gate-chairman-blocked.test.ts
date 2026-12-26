@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- pure: `decide` and `chairmanReminderWindow` over in-memory rows and an injected clock; nothing reaches `gh`, `git` or the network
 /** A delivery at the first emission is held for the TTL, which outlasts the key's last emission. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- git is the in-memory stand-in (`review-git-memory.test.support.ts`), so no program runs; nothing reaches GitHub, herdr or a registry
 /**
  * A11-375: THE REVIEWER'S CHANGED-FILE SET IS THE PULL REQUEST'S OWN, AS THE CODE HOST LISTS IT.
  *

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- runs `git` over repositories this file makes in temporary directories; nothing reaches `gh`, `herdr` or the network
 /** THE CONTRACT of the check gate's git: one list of cases, run on real git and on the stand-in the unit tests use. Then the hook over real git, once. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

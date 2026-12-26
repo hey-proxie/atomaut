@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- each connection is a fixed target; the one "instance" listens on a Unix socket in a temporary directory for a test's length
 /**
  * A socket's path is cut at 104 bytes on macOS, and the suite's own TMPDIR is longer than that, so the socket's directory is made under /tmp.
  * Start anyway is an override of an overlap wait that only the machine's own board offers, so the proxy never passes it on.

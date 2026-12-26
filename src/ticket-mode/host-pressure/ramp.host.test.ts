@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- this machine's systemd, /proc and cgroup files, over processes this test starts and ends itself
 /**
  * HEY-143, ON THE HOST: memory ramped across three runs' scopes is slowed, then frozen and thawed, with nothing OOM-killed and the board up; and no run scope is capped, one an earlier release capped included.
  * Run with ATOMAUT_HOST_TESTS=1 on a calm Linux host with PSI and a user systemd bus: it fills memory until about 4% is left.
@@ -217,7 +215,7 @@ function assertQuietHostGivesMost(context: TestContext, sample: HostSample): voi
   const state = pressureState(sample, null);
   assert.equal(state.state, "calm", `the host is not quiet: ${state.why}`);
   assert.ok(sample.availableBytes >= sample.totalBytes / 2, `the host is not quiet: ${gigabytes(sample.availableBytes)} of ${gigabytes(sample.totalBytes)} available`);
-  const budget = budgetFor({ unit: null, pid: process.pid }, { sample, state, ledger: [], runs: 1 });
+  const budget = budgetFor({ unit: null, pid: process.pid }, { sample, state, ledger: [], runCores: 1 });
   context.diagnostic(`quiet host: ${budget.jobs} of ${sample.cores} cores, ${gigabytes(budget.memoryBytes)} of ${gigabytes(sample.availableBytes)} available`);
   const reserve = reserveOf(sample);
   assert.ok(budget.jobs >= sample.cores - 1 - reserve.tokens, `jobs ${budget.jobs} of ${sample.cores} cores`);

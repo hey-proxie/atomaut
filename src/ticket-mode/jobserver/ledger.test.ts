@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the ledger is pure
 /** HEY-143: a lease holds back its tokens, and the part of its memory that its holder does not use yet */
 import assert from "node:assert/strict";
 import { test } from "node:test";

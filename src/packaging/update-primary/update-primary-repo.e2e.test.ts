@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the command over throwaway git repositories in temporary directories; nothing reaches GitHub
 /**
  * HEY-224, the `primary:update` command itself: its exit status, output and refusals, over real repositories. Which primary it moves is decided in `update-primary-repository.test.ts`.
  */

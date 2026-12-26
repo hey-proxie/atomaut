@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: declaredGhAccount -- Grafana and the metrics store are a local server, and the sweep reads nothing of GitHub
 /** HEY-289: a firing alert is one item of needs_attention, raised once while it fires and gone when it ends; the replay's seven alerts are seven items */
 import { after, test } from "node:test";
 import { existsSync, writeFileSync } from "node:fs";

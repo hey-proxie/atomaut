@@ -1,5 +1,4 @@
 /**
- * no-token: none -- the ledger is a file in a temporary directory; nothing is run and no network is reached
  * A11-555: the operator's ledger counts the UTC day's runs, and its reader of the old file refuses one it cannot read.
  */
 import assert from "node:assert/strict";

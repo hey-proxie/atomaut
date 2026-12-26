@@ -1,6 +1,4 @@
 /**
- * no-token: none -- the hook's verdict is pure; nothing is run
- *
  * A11-505: runs never read a repository's file through the board: the hook refuses the route in a Bash command, and repo_file under any server name
  */
 import assert from "node:assert/strict";

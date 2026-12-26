@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- pure: `withPrOwners`, `ownerOfPr`, `stalledPrOrders` and `unresolvedOwnerEvents` over in-memory pull requests; nothing here reaches `gh`, `git` or the network
 /**
  * #4624: A PULL REQUEST A DEPENDENCY BOT OPENED HAS AN OWNER, so it is not an `owner-unresolved` event. #4386 stamped agent-org's own pull
  * requests from their row, and a11ign/a11ign#4470, #4471 and #4472 (Dependabot, opened 08:44Z on 2026-10-09, an hour after #4386 closed) fell

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the board is a fake that answers from a table of routes and records each call
 /**
  * HEY-138: move_ticket moves a moved repository's queued run through the board's own route
  */

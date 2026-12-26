@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- importing `work-gate.ts` reaches `defaultRun`, and this file never lets it run: the references a wait names are read from the fake code host's rows (a world held in memory), `orgHealthNow` is handed the clock, the last merge and the log, and the one process test refuses `--until` before the command reads a label
 /**
  * `packages/agent-org/src/holds/wait-condition.ts` and its wiring, #2996: A DECLARED WAIT NAMES THE CONDITION IT WAITS FOR, AND THE TICK RE-READS IT.
  *

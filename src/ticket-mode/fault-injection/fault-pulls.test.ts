@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the code host and the tracker are the contracts' in-memory fakes; nothing reaches GitHub or Linear
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runCodeHostConformance } from "../../plugins/conformance/code-host.ts";

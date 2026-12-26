@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
 /**
  * Which `typescript` the tool reads, asked in this process of a scratch copy of the resolver.
  * The installed layout itself, which needs `git`, `pnpm` and the tool run as a program, is in `installed-layout.e2e.test.ts`.

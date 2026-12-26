@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the install, the version reads, the herdr calls and the clock are injected; nothing reaches the network, `gh`, herdr or the host's real tools.
 /** An incident is one standing event per episode: the same day, versions and screen write one ledger line. The roads the row does not name are tested too, because a wrong revert would strand reviewers on them. A healthy pane that prints `working directory clean` is not a picker. A Claude target the registry does not answer with a version, or cannot be asked, is no target, never a guess. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

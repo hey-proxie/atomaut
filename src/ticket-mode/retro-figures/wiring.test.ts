@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- herdr, the tracker, the code host and the reviewer are injected; the pool is driven over fakes and its state is in a throwaway folder
 /** HEY-440: the board writes the record from its pass and from a read notice, and serves the retro among its routes. */
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";

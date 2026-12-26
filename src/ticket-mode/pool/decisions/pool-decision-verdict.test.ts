@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the code host, the reviewer, herdr and the clock are all injected fakes; nothing is spawned
 /** module: HEY-82 -- a pull request that departs from a plan decision whose premise it shows is false gets `needs a decision`, and the board asks a person with both readings instead of looping on a block (A11-583, three rounds) */
 import { test } from "node:test";
 import assert from "node:assert/strict";

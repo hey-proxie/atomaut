@@ -1,6 +1,4 @@
 /**
- * no-token: none -- the hook's verdict is pure; nothing is run
- *
  * HEY-160: runs never call the held filings routes or write the held filings and the person's marks: the hook refuses the routes in a Bash command and the files by name, and the four tools under any server name
  */
 import assert from "node:assert/strict";

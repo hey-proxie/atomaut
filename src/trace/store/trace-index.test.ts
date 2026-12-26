@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- every store is a file this test writes
 /** HEY-403: the store through its index keeps one line per id, finds the duplicates `duplicateIds` finds, and finishes what a killed run left */
 import assert from "node:assert/strict";
 import { appendFileSync, closeSync, openSync, readFileSync, writeFileSync, writeSync } from "node:fs";

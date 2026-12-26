@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- nothing here reaches a real `gh`, `herdr` or the network: every host, tool, project and bin directory is a temp directory, and the one program the launcher is made to start under a probe exits before it runs.
 /**
  * Points 2 and 4 of `host-install-atomaut-launcher.test.ts`: the installed launcher, run.
  */

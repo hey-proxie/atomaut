@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every operation is handed a stub `run`; nothing here spawns `gh` or needs a token
 /**
  * A11-160 (step 9): THE ARGUMENTS AND READINGS OF THE OPERATIONS THE TOOL-VERSION AGREEMENT, THE HOST CHECK AND THE REVIEW EVAL ASK, which core's tests of those callers used to assert over a stubbed `gh` and which are
  * the plugin's now (core's tests run on the fake code host's rows). The argument lists are copied from the callers they were moved from. The GraphQL pool's probe and the runner that never throws are held here too.

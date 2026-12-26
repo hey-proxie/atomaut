@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `gh api` answer below is a fixture
 /**
  * ONE SET OF GITHUB FACTS, TWO READERS. Each pull request and row below is written ONCE (`ITEMS`) and rendered into the two shapes GitHub gives the two readers: the
  * REST shape the store ingests (`issues/{n}`, `issues/{n}/timeline`) and the `gh pr list` / `gh issue list --json` shape the gate hands the outcome clock. The test then

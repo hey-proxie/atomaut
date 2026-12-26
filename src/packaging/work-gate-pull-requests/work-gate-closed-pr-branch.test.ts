@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- imports `work-gate.ts`, whose default reader spawns `gh`; the pull requests of a branch are the fake code host's rows (A11-160, step 6), so nothing is spawned (#3892)
 /**
  * #3892: A READY ROW WHOSE BRANCH'S PULL REQUEST WAS CLOSED UNMERGED IS OFFERED, NOT SHELVED.
  *

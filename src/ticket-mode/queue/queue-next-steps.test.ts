@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- pure transitions; nothing is read or spawned
 /**
  * The next steps of a partial run: the step a merged pull request finished, the step queued after it, the plan's step count, and the After-merge lines of a completed run.
  */

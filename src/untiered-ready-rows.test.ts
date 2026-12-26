@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every read here goes through a fake tracker reader, or through the fake code host's rows (A11-160, step 9: `ghReadyReader` reads the world a test seeds); no `gh` call is made. a11ign/agent-org#466 (epic a11ign/a11ign#4437, move 4): the retrospective's NUMBER of `ready` rows with no tier decision. Each fixture has its negative control: the label takes a row out, so does a `Tier: sonnet -- <reason>` line in the body or a comment, an EMPTY reason does not, an excluded row is listed apart and not counted, a second tracker is read, and a tracker that cannot be read makes the number `unknown`, never 0.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";

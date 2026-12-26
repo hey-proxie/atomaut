@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- no real `gh` is reached: the report issue's comments, the close sweep and the trunk sweep run against the fake code host's world (A11-160, step 9)
 /**
  * Each clock job's second actor must find the work done and do nothing.
  * The fake gate gives a tip its check run as soon as it is dispatched, as the real dispatch does within seconds.

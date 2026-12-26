@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the org's comments of the day, the label events, the row's state, its newest comment and the label POST of `readProseAndOrder` are the fake code host's rows (A11-160, steps 6 and 8); nothing here reaches `gh`
 /**
  * a11ign/a11ign#4679: THE WRITER OF `answer:<session>` ASKS THE GUARD. `boardTruthNow` posts the day's table and, through `readProseAndOrder`, labels the row of every prose finding. On
  * 2026-10-09T23:00Z that labelled closed rows and rows nobody had asked anything, 56 times. Each test below runs the real writer over the fake code host's rows, which hold each row's state

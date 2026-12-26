@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- makes and removes temporary directories; nothing here reaches `gh`, `herdr` or `git`
 /**
  * `afterEach` and `after` come from `node:test` as an ESM import, deliberately: under rstest the resolve hook redirects an ESM `node:test` to
  * rstest's hooks and does not redirect `require`.

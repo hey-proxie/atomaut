@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- it runs only the reader, with a stand-in journalctl of its own
 /** HEY-321: the reader's child and its journalctl, as real processes: what it answers, refuses and kills. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

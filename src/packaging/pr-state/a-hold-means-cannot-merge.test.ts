@@ -44,8 +44,6 @@
  * And the ordinary case must be untouched. A hold that fires routinely is routed around; this
  * repository's own record of that is `A11Y_SKIP_VERIFY=1` reached for six times in one evening.
  */
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

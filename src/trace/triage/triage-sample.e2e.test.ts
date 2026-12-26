@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the prompt is rendered from the frozen sheet; nothing reaches the network
 /** `triage-sample.ts` starts as a program and reads its own arguments; what it does with them is `triage-sample.test.ts`'s. */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

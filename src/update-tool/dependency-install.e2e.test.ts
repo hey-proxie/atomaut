@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- git runs in disposable repositories under a temporary folder, and pnpm is replaced; nothing reaches the network or `gh`.
 /**
  * The dependency install of `update-tool.ts` (a11ign/agent-org#714) on real git, whole: the fresh worktree beside the checkout, the swap and the clean-up. `update-tool.test.ts` holds each decision on the stand-in.
  * FIRST: the import of `host-units-project.ts` below makes the tool a project, which `update-tool.ts` resolves at import.

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the tracker here is the fake code host, and the only `gh` is a stub on PATH for the process case; nothing imported reaches the real one
 /**
  * The `row-claim claim` command for a drained role, and the teardown of the fixture repository it runs in: the cases of `drain-claim.test.ts` that need real programs.
  * ONE CLAIM RUNS AS A PROCESS, the refusal, so the command's wiring from its entry to the drain is run on the real thing. The others call `runCommand`, what that process runs past its guards.

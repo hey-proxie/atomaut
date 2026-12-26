@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
 /** The cases that record real spawns are in `spawn-census.e2e.test.ts`; this file starts no program. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

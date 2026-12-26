@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the real git hook over throwaway git repositories in temporary directories; nothing reaches GitHub
 /**
  * Refuse only the unlabelled stash and the pop onto a live branch: a refusal of every `refs/stash` update would stop `pop`, `drop` and `clear`, since all three move that ref.
  * The repository and its second worktree are built with git once, and each case gets a copy of them. How `stash:whose` reads and prints an entry is `shared-stash-guard.test.ts`.

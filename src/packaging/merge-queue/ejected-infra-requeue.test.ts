@@ -1,6 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the reads and the arm are the fake code host's rows (A11-160, step 6); the two reads whose answer core still parses (the queue's timeline and the open pull requests) are a `run` that answers from fixtures; nothing here spawns `gh`
-
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

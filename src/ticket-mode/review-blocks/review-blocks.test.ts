@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the code host, the reviewer, herdr and the clock are all injected fakes; nothing is spawned
 /**
  * HEY-275: a reviewer that can give no verdict writes why, the board says it on the run's card and tells whoever can mend it, and starts no other reviewer for that commit until something changes.
  */

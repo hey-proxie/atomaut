@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- nothing here reaches `gh`: the report is a pure function and `finishTick` runs in this process over injected arguments
 /**
  * #3029: `N order(s) had nowhere to go` SEPARATES AN ORDER WAITING FOR A SEAT'S TURN FROM ONE THAT HAS NO WAY TO ARRIVE.
  *

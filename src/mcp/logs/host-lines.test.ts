@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- a host read held in memory
 /** HEY-143: `board_status`'s pressure line, after the load line */
 import { test } from "node:test";
 import { hostLines } from "./host-lines.ts";
@@ -138,4 +136,11 @@ test("HEY-397: what the board serves of Codex's limits stands under the load lin
   const reviewLimits = { limits: { kind: "missing" }, pace: { fiveHour: "unknown", week: "unknown" }, fallback: false } as const;
   assert.deepEqual(hostLines(host({ reviewLimits }), null, { now: 0 })[0]?.split("\n"), ["Host: load 1.0 (1 min) of 16 cores", "Codex limits: not known: no session has been read yet"]);
   assert.equal(hostLines(host(), null, { now: 0 })[0], "Host: load 1.0 (1 min) of 16 cores");
+});
+
+test("HEY-446: board_status says the cores the live runs hold together, and says nothing of runs with none live and none used", () => {
+  const tokens = { cores: 16, free: 13, reserve: { tokens: 2, memoryBytes: 2 * GB }, runs: 5, runCores: 1, services: 0, leases: [] };
+  assert.match(pressureLine({ tokens }), /; tokens: 13 of 16 free, 5 runs \(1 core\); /);
+  assert.match(pressureLine({ tokens: { ...tokens, runs: 0, runCores: 3 } }), /, 0 runs \(3 cores\); /);
+  assert.match(pressureLine({ tokens: { ...tokens, runs: 0, runCores: 0 } }), /; tokens: 13 of 16 free; /);
 });

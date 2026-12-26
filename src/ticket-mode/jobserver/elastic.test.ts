@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- pure functions
 /** HEY-291: a lease is listed as holding too little only when every condition holds */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -12,7 +10,7 @@ const LEASE: Lease = { id: "a", unit: "agent-org-run-HEY_1", name: "replay", job
 const CALM = { state: "calm", why: "", quiet: 0 } as const;
 
 const seen = ({ lease = {}, over = {}, look = {} }: SeenOptions = {}): SmallSeen => ({
-  look: { sample: hostSample(), state: CALM, ledger: [{ ...LEASE, ...lease }], runs: 2, ...look },
+  look: { sample: hostSample(), state: CALM, ledger: [{ ...LEASE, ...lease }], runCores: 2, ...look },
   settled: true,
   now: 600_000,
   ...over,

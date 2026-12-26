@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the only `gh` is a stub first on PATH that answers from files; nothing here reaches GitHub
 /** #744: the command started as CI starts it, over a host file of its own whose project declares two trackers (`closes-mismatch-check.test.ts` holds the rest). */
 import { test } from "node:test";
 import assert from "node:assert/strict";

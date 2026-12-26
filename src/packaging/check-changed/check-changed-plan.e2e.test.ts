@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- runs `git` and the planner over repositories this file makes in temporary directories; nothing reaches `gh`
 /**
  * THE PLAN IS MADE IN A PROCESS OF ITS OWN (HEY-389): the command's half of `check-changed-reuse.test.ts`, over a real repository.
  */

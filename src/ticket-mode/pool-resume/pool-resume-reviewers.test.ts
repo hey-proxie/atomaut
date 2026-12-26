@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- herdr, the tracker, the code host, the reviewer and the restart reads are injected fakes; nothing is spawned
 /** HEY-141: the pass that reads a restart starts again the reviewers it left without a pane, by the board's own review path, and a pass with no restart starts none */
 import { test } from "node:test";
 import { writeFileSync } from "node:fs";

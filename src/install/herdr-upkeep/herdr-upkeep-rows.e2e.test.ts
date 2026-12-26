@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the upkeep runs on a stand-in herdr; the child process has spies for herdr, git, bun, systemctl, launchctl and the network, so nothing real is reached
 /**
  * HEY-29: the command run as the tool runs it, on a scratch machine whose programs and network are spied on.
  */

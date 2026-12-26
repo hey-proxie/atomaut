@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the only `gh` is a stub first on PATH; nothing imported reaches the real one
 /** #3566 (9b): the reads of the declared repositories are in flight together, which only real processes can show (`drain-spawn-precheck.test.ts` holds the rest). */
 import { test, after } from "node:test";
 import assert from "node:assert/strict";

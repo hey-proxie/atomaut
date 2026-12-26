@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `gh` the sweep starts here is answered in this process; nothing reaches GitHub
 /**
  * agent-org#992, THE SWEEP OVER ONE OPEN LAB PULL REQUEST WHOSE CROSS-REPO LEG FAILS on a test file the newest trunk run passed, with `gh` answering from its arguments.
  * The real start is in `cross-repo-red-refusal-process.e2e.test.ts`.

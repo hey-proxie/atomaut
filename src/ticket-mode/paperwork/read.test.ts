@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the code host and git are injected fakes; nothing is spawned
 /** HEY-375: the facts of a pull request's paperwork, read from its clone. */
 import assert from "node:assert/strict";
 import { test } from "node:test";

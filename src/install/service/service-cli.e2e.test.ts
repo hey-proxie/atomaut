@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- runs `atomaut start herdr` in a child against a HOME and a host file that do not exist, so it refuses before it reaches herdr or a service manager
 /** `start herdr` through the real bin: an await that nothing settles is seen only in a process of its own. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

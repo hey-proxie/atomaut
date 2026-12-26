@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- a host file that is not there; nothing reaches the network
 /** `atomaut ticket:card` starts through `bin.ts`; what it answers is `card-command.test.ts`'s. */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

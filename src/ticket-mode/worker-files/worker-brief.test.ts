@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- pure builders
 /** The worker's brief: its ticket, parent, files, checks, connectors, blockers, machine notes, screenshots and the steps of a stacked or repeated run. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

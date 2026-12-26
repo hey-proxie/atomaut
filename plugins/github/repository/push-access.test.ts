@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- git is a stub that answers from a list and records each call: no network
 /**
  * HEY-392: whether the board can push to a repository, from what a dry run says
  */

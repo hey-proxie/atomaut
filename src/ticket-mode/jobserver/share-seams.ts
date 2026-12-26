@@ -35,5 +35,5 @@ function writeJournal(line: string, environment: NodeJS.ProcessEnv): void {
 async function localBudget(environment: NodeJS.ProcessEnv): Promise<Budget> {
   const sample = await takeSample(liveSampleSeams(environment));
   const state = "unavailable" in sample ? null : pressureState(sample, null);
-  return budgetFor({ unit: null, pid: process.pid }, { sample, state, ledger: [], runs: CALLER_ALONE });
+  return budgetFor({ unit: null, pid: process.pid }, { sample, state, ledger: [], runCores: CALLER_ALONE });
 }

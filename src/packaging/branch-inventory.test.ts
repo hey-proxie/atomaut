@@ -1,8 +1,5 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
 /**
- * This module spawns nothing, so the acceptance job, which has no token, can run it; branch-inventory-report.ts spawns git and gh and needs one.
- * A file that really spawns must not carry the no-token line.
+ * This module spawns nothing; branch-inventory-report.ts spawns git and gh.
  * Closing strips every row's session label, so an unlabeled event must never read as having no owner.
  * The owner's source is returned beside it, because a label is a record somebody wrote and a branch prefix is only an inference from a naming habit.
  * Groups rank by the best evidence in them before size, so a retired role's large group cannot outrank an owner who can answer.

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the sync and the async form of each operation run over the same canned `gh` answers: no GitHub CLI runs
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { CodeHostPolicy } from "../../src/plugins/manifest.types.ts";

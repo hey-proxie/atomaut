@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the machine is in memory and the spawn is a recorder, so no program starts and nothing reaches `gh`
 /**
  * HEY-373: IN A TEST RUN, NO SERVICE ACTION PASSES A SHIPPED UNIT OR LABEL TO THE SERVICE MANAGER. Every action is run on both platforms twice: with no marker of a test run, where the recorder must receive
  * a shipped name (so the action reaches the manager and the other assertion can fail), and with one, where it must receive none.

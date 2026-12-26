@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- pure string building from values handed in; nothing here spawns a process, reads a file or reaches the tracker except through the port it is given.
 import type { LoggedDecision } from "../decisions/decision-provider.ts";
 import { BriefTooLargeError } from "./brief-too-large-error.ts";
 import type { Brief, BriefEvent, BriefInput, BriefQuestion, Fit, PrefixFits, Trimmable } from "./brief.types.ts";

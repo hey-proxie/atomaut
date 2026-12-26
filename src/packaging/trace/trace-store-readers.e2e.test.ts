@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- a store this file writes; nothing reaches the network
 /** `trace.ts` starts as a program; what its store commands answer is `trace-store-readers.test.ts`'s. */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

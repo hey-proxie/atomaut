@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- bash splits fixed strings; nothing else starts
 /** THE CONTRACT of `shellWords`: a person pastes a printed command into a shell, so the stand-in splits it as bash does. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

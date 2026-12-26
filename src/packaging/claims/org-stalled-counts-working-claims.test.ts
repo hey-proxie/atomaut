@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every read here is an injected seam; `deadMansSwitch` is handed its rows and herdr's listing, and reaches neither `gh` nor `herdr`
 /**
  * #4205: AN ORG WHOSE CLAIMED ROWS HAVE WORKING SESSIONS IS NOT STALLED.
  *

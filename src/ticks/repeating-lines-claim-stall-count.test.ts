@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- no gh, herdr or git is run; the rows, comments and agents are fixtures, the tick's memory is an object, and the lines come from claim-stall-tick.ts's own formatter
 /**
  * `repeating-lines.allowlist.json`, agent-org#941: THE CLAIM-STALL COUNT LINE IS A POSITION READING, NOT A FAULT.
  *

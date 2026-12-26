@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- git runs in a repository this file builds in a temporary directory, and `tar` reads a folder it builds; nothing reaches the network
 /**
  * END TO END: `scripts/ui-asset.ts` run as the workflows run it (A11-191): `released-tag` over a real repository, and `pack` with the real `tar`, whose bytes are the thing under test.
  */

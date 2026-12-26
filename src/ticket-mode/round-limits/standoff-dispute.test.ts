@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- pure text
 /**
  * Only the planner can change a decision, so a worker's dispute of one is what these tests cover.
  */

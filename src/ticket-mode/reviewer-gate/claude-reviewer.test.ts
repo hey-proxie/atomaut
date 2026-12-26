@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- herdr, bwrap, git and the trust writer are all injected; nothing is spawned
 /** HEY-397: how the gate starts a reviewer on Claude Code. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the in-memory code host answers every read; nothing is spawned
 /** module: HEY-369 -- the board's red-check pass over a worker's pull request red on its description alone */
 import assert from "node:assert/strict";
 import { test } from "node:test";

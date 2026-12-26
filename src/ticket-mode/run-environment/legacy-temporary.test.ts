@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the directories and the stand-in /proc are a test's own, the clock is injected, and nothing is spawned
 /**
  * A half-removed tree is found by its name, so a pass with no state of its own takes it at any age.
  */

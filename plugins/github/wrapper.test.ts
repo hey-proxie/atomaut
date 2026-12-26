@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the wrapper is rendered and asked about, never run: the template is read from this folder, the minter is a recorded `exec`, and nothing reaches `gh` or the network
 import { test } from "node:test";
 import { compareCodeUnits } from "../../src/lib/code-unit-order.ts";
 import { existsSync, readFileSync } from "node:fs";

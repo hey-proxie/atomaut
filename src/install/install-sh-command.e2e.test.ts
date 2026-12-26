@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- install.sh runs against a bare repository this file builds, in a temporary HOME; nothing reaches the network, `gh`, the real home or a real terminal
 /**
  * AN INSTALL ENDS BY CHECKING THE `atomaut` THE PERSON'S SHELL RUNS (A11-285).
  *

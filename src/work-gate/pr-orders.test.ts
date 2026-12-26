@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- nothing here runs `gh`; the pull requests are literal objects and the chairman's write is made on the fake code host's world.
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { stallReasonOf, reviewGateOf } from "./pr-orders/pr-gate-readings.ts";

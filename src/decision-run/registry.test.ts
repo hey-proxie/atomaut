@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- imports fixture modules written into a private temp directory; nothing here spawns a process or reaches a tracker.
 /**
  * agent-org#902: A CLASS IS A FILE, AND `loadClasses` REFUSES, BY FILE NAME, WHAT IS NOT ONE.
  *

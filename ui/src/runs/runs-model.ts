@@ -1,6 +1,7 @@
 /**
  * Every word about a run comes from board-view (`src/ticket-mode/queue-view/board-view.ts` and `board-view/*.ts`), as `ui.html` draws them: the status names, the order, the counts, the runs a filter shows, each line of a row's note and the verbs. This file only arranges what they return.
  */
+import { isSlotFree } from "../../../src/ticket-mode/queue/slot-free-wait.ts";
 import { safeHref } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import { cardNoteLines, NOTE_JOIN } from "../../../src/ticket-mode/board-view/card-note.ts";
 import { ciNote } from "../../../src/ticket-mode/board-view/ci-note.ts";
@@ -60,7 +61,7 @@ export const filterFrom = (remembered: string | null): RunStatus | null => RUN_S
 export const RUNNING_NOW = "Running now";
 
 /**
- * Whether a run holds a worker slot: it is starting or running. A parked or queued run holds none.
+ * Whether a run is live: starting or running. It holds a worker slot unless it only waits (`isSlotFree`). A parked or queued run holds none.
  * @param entry the run, which needs only its phase
  */
 export const hasSlot = (entry: PhaseOf): boolean => entry.phase === "starting" || entry.phase === "running";
@@ -73,7 +74,7 @@ export const hasSlot = (entry: PhaseOf): boolean => entry.phase === "starting" |
 export const filteredRuns = (queue: QueueView, filter: RunStatus | null): RunEntry[] => runsShown(queue.entries, filter, queue.publish);
 
 /**
- * The runs under their headings. "Running now" holds every run that holds a worker slot, a Needs you run that is waiting among them. Every other run sits under its own status, in `RUN_STATUSES`'
+ * The runs under their headings. "Running now" holds every live run, a Needs you run that is waiting and a run that only waits and holds no slot among them. Every other run sits under its own status, in `RUN_STATUSES`'
  * order, and a status with no runs has no group. Within a group the runs keep the order they came in. PURE.
  * @param queue the queue, which gives the publish state and the entries a status is read from
  * @param runs the runs to group, already filtered
@@ -121,14 +122,16 @@ export const footerOf = ({ shown, total }: Pick<Paged, "shown" | "total">): stri
 export const countText = (total: number, running: number): string => (total === 0 ? "0 total" : `${total} total · ${running} running`);
 
 /**
- * The pool's squares and its words: `max` squares (more if more runs hold a slot than the limit says), one filled for each run holding a slot, in the order of the Running now group. PURE.
+ * The pool's squares and its words: `max` squares (more if more runs hold a slot than the limit says), one filled for each run holding a slot, in the order of the Running now group. A run that only waits is in that group and fills none, and the words count it (HEY-447). PURE.
  * @param queue the queue whose runs fill the squares
  */
 export function poolOf(queue: QueueView): PoolOf {
-  const holders = runsShown(queue.entries, null, queue.publish).filter(hasSlot);
+  const live = runsShown(queue.entries, null, queue.publish).filter(hasSlot);
+  const holders = live.filter((run) => !isSlotFree(run));
+  const waiting = live.length - holders.length;
   const filled: Slot[] = holders.map((run) => (shownStatus(run, queue.publish, queue.entries) === "planning" ? "planning" : "working"));
   const slots = [...filled, ...Array.from({ length: Math.max(0, queue.max - filled.length) }, (): Slot => "free")];
-  return { slots, busy: holders.length, text: `${holders.length} of ${queue.max} busy` };
+  return { slots, busy: holders.length, text: `${holders.length} of ${queue.max} busy${waiting === 0 ? "" : `, ${waiting} waiting without a slot`}` };
 }
 
 const POOL_WORDS: Readonly<Record<Workers, WorkerWords>> = {

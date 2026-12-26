@@ -1,6 +1,4 @@
 /**
- * no-token: none -- reads `ui/`'s runner config; nothing here reaches `gh` or `herdr`
- *
  * HEY-74: the UI's runner starts with the two entries the root suite runs. That a run under them never reaches the machine's live host is checked with real runs, in `tests-never-reach-the-real-host.e2e.test.ts`.
  */
 import { test } from "node:test";

@@ -1,6 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
-
 /**
  * agent-org#870: AN ACCEPTANCE THAT LOADS TYPESCRIPT THROUGH `tsx` WAS ACCEPTED AT FILING AND AT `pr:open`. `tsx` is not a dependency of this tool
  * (#4389, pinned for units and scripts by `no-loader.test.ts`), so the line fails the first time anyone runs it (`ERR_MODULE_NOT_FOUND`, PR #844),

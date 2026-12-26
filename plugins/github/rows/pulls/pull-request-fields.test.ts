@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- `run` answers from a recorded table: no GitHub CLI runs
 /**
  * A11-160 (step 9, part B): WHAT ONE PULL REQUEST'S NAMED FIELDS ASK OF GITHUB. The verdict delivery's read of a pull request (`pullReadOf`, agent-org#1649) DECIDES on the state, the head and the comments of the pull request
  * it is handed, and its tests run on the fake code host; the argument list the read sends, and the refusal of a read that fails, are here. Moved from `verdict-delivery.test.ts`, whose `run` stub answered the read for `pullReadOf`.

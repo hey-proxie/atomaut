@@ -1,6 +1,4 @@
 /**
- * no-token: none -- the board is a fake, in memory or on 127.0.0.1, and the code host and tracker are the fakes in memory; no real instance, GitHub, tracker or network is reached
- *
  * HEY-368: disarm asks the board's route to take a pull request out of the merge queue, and says where it was
  */
 import assert from "node:assert/strict";

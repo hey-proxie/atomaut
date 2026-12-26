@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- runs this tree's ESLint over text it hands it, reads JSON and source off disk, and runs `git` in this checkout; nothing reaches `gh`, `herdr` or the network
 /**
  * A test starts a program, or makes a git repository, only through a shared helper (`eslint.config.ts`'s test-spawn ban), and `test-spawns.baseline.json`, the test files that do not yet, only shrinks.
  * These check the ban with this tree's ESLint, and the real list against its real base. The refusal of an added file, over a repository in memory, is in `test-spawns-ratchet.test.ts`.

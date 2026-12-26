@@ -1,8 +1,6 @@
 /**
  * The command as a person runs it, applying: `--apply` reaches the run, and salvages a tracked edit before it removes the tree.
  */
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the trees' names carry no row number, so no claim is read from GitHub.
 import assert from "node:assert/strict";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

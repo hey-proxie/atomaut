@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the tracker here is the fake code host, and `gh` and `git` are answered in this process; the first-wave read that needs real processes is in the end-to-end file
 /**
  * The spawn precheck of a row the drain would hand to a new instance: the claim checks (blockedBy, file overlap, the open pull requests read once per tick) run before a spawn is made.
  */

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- agent-org#484. The adapter is handed a stub for `gh`; nothing here spends a point or needs a token.
 /**
  * agent-org#484 (Phase 0 of a11ign/a11ign#4505, ADR 0046): THE TICKET PORT'S GITHUB ADAPTER, moved into the GitHub plugin by A11-160. The adapter makes the `gh` calls the gate made before (a read, a comment,
  * a label edit and a board Status), against a stub `run`. What core owns that it reads (the project's labels and board) is `RowsHelpers`, which core builds and these tests take as core builds it.

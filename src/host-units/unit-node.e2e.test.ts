@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
 /** HEY-35: the node the installs link, started: that it strips types is asked of the program itself. `host-units-project.ts` is the first of the tool imports (#3233). */
 import { test } from "node:test";
 import assert from "node:assert/strict";

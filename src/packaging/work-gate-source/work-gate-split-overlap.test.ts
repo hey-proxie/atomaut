@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- reaches `fileOverlapReason` through `row-claim/file-overlap-rule.ts`, whose own `lookup*` readers spawn `gh`; nothing here calls one (#2542)
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";

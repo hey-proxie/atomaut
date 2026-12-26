@@ -2,8 +2,6 @@
  * Every case goes through `fileRefusalReason` or `promoteRefusalReason`, never the new predicate alone, so a predicate that is right but not wired in fails here.
  * A `Waiting-for:` the gate cannot read is refused where it is written, because `parseWaits` keeps it as unreadable and nothing acts on one.
  */
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fileRefusalReason } from "../../row-file/issue-body-and-region-checks.ts";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- git runs in one disposable repository `withGitSandbox` builds; nothing reaches the network or `gh`.
 /**
  * ONE LIST OF CASES, RUN AGAINST REAL GIT AND AGAINST THE IN-MEMORY ONE that `tick-survives-a-renamed-program.test.ts` is driven by, so the stand-in cannot drift; and the incident once with real git.
  */

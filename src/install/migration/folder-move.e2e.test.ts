@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads the no-token declaration only from a line comment
-// no-token: none -- temporary directories and a git repository made in one; no token, key or GitHub call is made
 /**
  * HEY-280: a folder move under a live git worktree, with real git.
  */

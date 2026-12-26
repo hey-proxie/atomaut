@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the clock and the stack are injected; the one process started is this Node, running `sleep` under the installed ledger
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import childProcess from "node:child_process";

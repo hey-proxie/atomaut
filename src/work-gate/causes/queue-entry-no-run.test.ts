@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- every read and write goes through the fake code host and a temporary state directory; nothing here reaches GitHub, git, herdr or the fleet
 /**
  * agent-org#1195: A MERGE-QUEUE ENTRY WITH NO RUN IS NAMED AND RE-QUEUED ONCE BY THE GATE, AND COUNTED.
  *

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `gh` here is a stub on PATH; nothing imported reaches the real one
 /**
  * #2323, THE TWO THINGS ONLY REAL PROCESSES SHOW: the `wake` entry registers what it spawns, and a spare's worktrees are read from git.
  * The teardown's decisions are unit-tested in `wake-spare-teardown.test.ts`.

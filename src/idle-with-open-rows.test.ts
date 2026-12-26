@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `gh` call is a fake `run` or a seam; the host is a recorded fixture project, and nothing here reaches GitHub, a runner or the fleet.
 /**
  * The idle signal: no engineer holds a row and open rows exist that are not date-held, so the tick names each row and why it is not being built.
  * ATOMAUT_HOST is set before the tool is imported, so the tool's imports stay dynamic and after that assignment.

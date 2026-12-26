@@ -1,8 +1,6 @@
 /**
  * The command itself: its exit codes and its plan. The test declares its host here, with no triage block. Left to the machine's own config, a project that switches a use on would make the plan file.
  */
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the CLI cases read a temporary log and never reach `gh`
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";

@@ -1,6 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
-
 /**
  * `Delivers:` declarations: which rows a pull request declares, how a declared delivery clears a row in build, and what the refusal says while none does.
  */

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the only `gh` is a stub first on PATH that answers from a file; nothing here reaches GitHub
 /** The default `gh` over a log of megabytes, which only a real child's buffer can show (`tool-version-agreement-unreadable.test.ts` holds the rest). */
 import { test } from "node:test";
 import assert from "node:assert/strict";

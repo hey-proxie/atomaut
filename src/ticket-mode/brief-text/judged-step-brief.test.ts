@@ -1,6 +1,4 @@
 /**
- * no-token: declaredGhAccount -- the code host is an injected fake and nothing is spawned; only the imports of the pool reach the account
- *
  * @file The reviewer is told the step a pull request is judged against (HEY-323): A11-903's two parts of step 4 were judged as step 3 and blocked for step 3's merged work.
  */
 

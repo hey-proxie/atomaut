@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- herdr, the tracker, the code host and the clock are all injected; nothing is spawned
 /** module: an urgent run goes from its planning to its first step in one slot (HEY-276), over a pool whose tracker answers when a test lets it. HEY-1 is planned first; HEY-2 is ready to start the whole time */
 import { test } from "node:test";
 import assert from "node:assert/strict";

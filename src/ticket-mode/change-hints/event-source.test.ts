@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the origins and the clock are injected; the queue, the cursor and the kept deliveries are files in a temporary folder
 /**
  * HEY-287: each repository has its own source of change hints, chosen automatically or forced by `tickets.eventSources`, and the board says which and why.
  */

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the hook decides on text; nothing is run
 /** HEY-15: reading a card is let through for a worker and a verifier run, and the board's key and its queue actions stay the person's (A11-250). */
 import { test } from "node:test";
 import assert from "node:assert/strict";

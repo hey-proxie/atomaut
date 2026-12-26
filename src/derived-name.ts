@@ -1,6 +1,4 @@
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- pure functions; nothing is spawned
 import { createHash } from "node:crypto";
 import type { NameRule } from "./derived-name.types.ts";
 

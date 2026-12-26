@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the budget is pure
 /** HEY-143: a calm host gives all that is free, a busy one a fair share, one under pressure nothing, and an unreadable one a local estimate */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -15,7 +13,7 @@ const PRESSED: PressureState = { state: "pressure", why: "memory some 12.0%", qu
 const ME = { unit: "agent-org-run-HEY_1", pid: 1 };
 
 const lease = (unit: string, jobs: number, memoryBytes: number = 0): Lease => ({ id: unit, unit, name: "n", jobs, memoryBytes, pid: 2, at: 0, baselineBytes: 0 });
-const look = (over: Partial<Look> = {}): Look => ({ sample: hostSample(), state: CALM, ledger: [], runs: 1, ...over });
+const look = (over: Partial<Look> = {}): Look => ({ sample: hostSample(), state: CALM, ledger: [], runCores: 1, ...over });
 
 test("HEY-143: a quiet host with an empty ledger gives at least all cores but one and the reserve, and 90% of MemAvailable less it", () => {
   const budget = budgetFor(ME, look());
@@ -52,7 +50,7 @@ test("HEY-156: a lease cannot take the reserve, and a caller that holds nothing 
 
 test("HEY-143: a busy host gives a fair share among the holders", () => {
   const ledger = [lease("agent-org-run-HEY_2", 3, 2 * GB), lease("agent-org-run-HEY_3", 1, 2 * GB)];
-  const budget = budgetFor(ME, look({ state: BUSY, ledger, runs: 3 }));
+  const budget = budgetFor(ME, look({ state: BUSY, ledger, runCores: 3 }));
   assert.deepEqual([budget.jobs, budget.memoryBytes, budget.state], [2, Math.floor((18 * GB) / 3), "busy"]);
   assert.match(budget.reason, /busy \(load 20\.0 past 16 cores\): a fair share of what is free, among 3/);
 });
@@ -107,7 +105,7 @@ test("HEY-156: what could never be given beside the reserve is refused outright,
 });
 
 test("HEY-156: a busy host's sole sharer is left the reserve too, so what its budget names is what a lease may take", () => {
-  const sole = look({ state: BUSY, runs: 1 });
+  const sole = look({ state: BUSY, runCores: 1 });
   const budget = budgetFor(ME, sole);
   assert.deepEqual([budget.jobs, budget.memoryBytes], [13, 22 * GB]);
   assert.equal(waitReason(ME, { jobs: budget.jobs, memoryBytes: budget.memoryBytes }, sole), null);

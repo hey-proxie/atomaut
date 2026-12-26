@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- CI's acceptance job reads the next line only as a `//` comment (#827)
-// no-token: declaredGhAccount -- `git` and the repository root are injected and `pnpm` is answered in process; no call here reaches the GitHub account lookup, which is only in the import graph
 /**
  * HEY-10: A REVIEW TREE'S DEPENDENCY STEP FOLLOWS THE REPOSITORY'S SHAPE, NOT WHETHER ITS KEY IS EMPTY.
  *

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- systemctl is made up; no unit of this host is read or changed
 /** HEY-294: what a command's memory cap is, when it rises, and what a stopped command is told */
 import assert from "node:assert/strict";
 import { test } from "node:test";

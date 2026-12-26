@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- `run` answers from a recorded table: no GitHub CLI runs
 /**
  * A11-160, step 9 (pipeline-lane authorship): THE ORDER OF THE TWO READS THAT SAY WHO `gh` AUTHORS AS. The core tests (`src/packaging/pipeline-lane-authorship.test.ts`) seed the login the code host says (or the
  * reasons no read could) and hold what `pr-open` DECIDES from it; these hold that a user token pays one call, that an empty answer of `api user` is a failure so the viewer is asked, and that a refusal of the

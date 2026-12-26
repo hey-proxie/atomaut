@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- starts node children that only wait; no network, no `gh`
 /** HEY-441: with programs ended late, a signal arrives late, a question whether a process lives does not, and the programs started are not patched. */
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";

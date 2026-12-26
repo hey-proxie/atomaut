@@ -1,6 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the duplicate-title read, the read-back and the board writes run on the fake code host's rows (A11-160, step 7); the one `run` left answers only the claimed rows' by-label read, which is the blast radius's (another step)
-
 /**
  * The refusal runs at the door, because the daily board read finds a copy only after it is claimable. A driver launched twice filed three rows twice, so a title an open row already carries is refused.
  * Test 9 does not assert that its run reaches the filing path, because `launchGate` refuses from a plain clone such as CI's checkout.

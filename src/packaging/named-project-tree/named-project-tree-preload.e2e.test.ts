@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- runs `node --test` in temporary directories against a checkout made there; nothing here reaches `gh` or `herdr`
 /**
  * HEY-76: a named checkout under `node --test` with the preload, which has no `globalSetup` and no teardown of rstest's. The rstest half, and why, is `named-project-tree.e2e.test.ts`.
  */

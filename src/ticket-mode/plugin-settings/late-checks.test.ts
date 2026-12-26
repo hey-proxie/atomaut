@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the rule over checks handed to it: nothing is read or started
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Checked } from "../../plugins/health-read.types.ts";

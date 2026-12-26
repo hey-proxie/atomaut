@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the tracker, the worker, the tests and the reviewer are `RunEvalDependencies` fakes; `git` and the stand-ins are real, against local repositories in temporary directories
 /**
  * The eval on real git and the real stand-in programs: the worker's worktree, its push, its pull request and its pre-PR review. The decisions are in `run-eval.test.ts`.
  */

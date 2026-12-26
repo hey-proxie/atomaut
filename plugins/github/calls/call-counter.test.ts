@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the counter is handed a clock and an `exec` that spawns nothing
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fakePluginDependencies } from "../../../src/plugins/fakes/dependencies.ts";

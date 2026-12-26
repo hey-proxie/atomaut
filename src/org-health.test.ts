@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: isAppLogin -- every input is handed in (`io`, `facts`, `options`, a throwaway state directory); the only reach to `isAppLogin` is `ledgerSpender`, which none of these tests calls, and nothing reaches GitHub, git or herdr
 /**
  * The bar takes the higher of the hour and the day's hourly mean, since a zero hour alone would set it at the org's base rate.
  * A day unread, or less than half recorded, has no baseline, so today's rule stands.

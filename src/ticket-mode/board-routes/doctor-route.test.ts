@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the doctor is a stand-in; no child is started
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { DoctorLine } from "../after-merge/observe.ts";

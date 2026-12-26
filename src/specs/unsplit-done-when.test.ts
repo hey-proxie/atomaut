@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
 /**
  * No test reads the network or the real corpus: the bodies, labels, blocked-by list and clock are fixtures. A Done-when item that waits on a future time, a seat's act or another row's outcome is refused, because no engineer can finish such a row from claim to merge. Waiting data excuses an item only when it is about that item.
  */

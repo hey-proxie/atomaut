@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the code host, the tracker and the owning board are fakes in memory; no clone exists on disk, so no git is asked
 /**
  * HEY-392: a queued ticket whose repository the board cannot push to is moved to the board that owns it, or is told why it stays.
  */

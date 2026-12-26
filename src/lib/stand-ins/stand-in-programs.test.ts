@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- every program named here is answered in this process; nothing is started
 /** The stand-in in front of `node:child_process` itself. That it answers as a real program does is `stand-in-programs.e2e.test.ts`'s. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

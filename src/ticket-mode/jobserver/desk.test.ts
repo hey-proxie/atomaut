@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the desk is in memory
 /** HEY-143: leases are given when they fit, waited for when they do not, and taken back when their holder is done or gone */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -326,7 +324,7 @@ test("HEY-339: an elastic lease that hold put back is corrected by the next shar
   assertCorrected({ startedJobs: 8, running: 1 });
 });
 
-const CANNOT = "13 jobs need 5 of the 6 cores that live runs and services hold; 8 can start now; this cannot start while the runs now live are live: ask for 8 or fewer, or use --elastic";
+const CANNOT = "13 jobs need 5 of the 6 cores that live runs and services hold; 8 can start now; this cannot start while the runs use what they use now: ask for 8 or fewer, or use --elastic";
 const HEAVY_TWO = [{ service: "a", bytes: 2 * GB, recentBytes: 2 * GB }, { service: "b", bytes: 2 * GB, recentBytes: 2 * GB }];
 
 /** A desk whose 4 live runs and 2 heavy services leave 8 cores, asked for 13 jobs and no fewer, to wait. */
@@ -354,7 +352,7 @@ test("HEY-395: under pressure the reason it waits for comes first, and that it c
   world.sample = hostSample({ services: HEAVY_TWO });
   world.state = PRESSED;
   const { answers } = asked(desk, { pid: 1, jobs: 13, minJobs: 13, wait: true });
-  assert.deepEqual(answers, [{ ok: false, waiting: true, reason: "waits while the host is under pressure (memory some 12.0%); this cannot start while the runs now live are live: ask for 8 or fewer, or use --elastic" }]);
+  assert.deepEqual(answers, [{ ok: false, waiting: true, reason: "waits while the host is under pressure (memory some 12.0%); this cannot start while the runs use what they use now: ask for 8 or fewer, or use --elastic" }]);
   assert.equal(desk.waiting()[0]!.cannotStart, CANNOT);
 });
 

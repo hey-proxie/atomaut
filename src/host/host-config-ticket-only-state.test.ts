@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- reads host files the test writes under temporary directories; nothing here reaches `gh`, `herdr`, `git` or a tracker
 /** HEY-384: a host with no project (ticket-only or bare) declares a `stateDir` as any host does, so every state entry goes under it. */
 import assert from "node:assert/strict";
 import { rmSync, writeFileSync } from "node:fs";

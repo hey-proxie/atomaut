@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- `buildReport` takes every read as a value, and the closed-row read is a seam; nothing here reaches `gh`
 /**
  * agent-org#997 (split from #5098): THE RETRO COUNTS THE SHARED-FAILURE HOLDS THE GATE RELEASED AND THE INCIDENTS CLOSED AS "NOT THE SAME FAILURE". The gate's
  * `ci-shared-failure` lines say when a red PR was held and when it was released, and a closed incident row says when its closer found the red was not the same

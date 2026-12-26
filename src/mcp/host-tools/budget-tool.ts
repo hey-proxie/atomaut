@@ -38,10 +38,18 @@ async function budget(dependencies: BudgetDependencies, toolArguments: Arguments
 
 /** The concise answer of `view`: the budget, why, each lease, and each ask that waits. PURE. */
 export function conciseBudget(view: BudgetView): string {
-  const { budget: now, runs, leases, waiting = [] } = view;
-  const head = `jobs=${now.jobs} memory=${gigabytes(now.memoryBytes)} state=${now.state ?? "unread"}; ${runs} live run${runs === 1 ? "" : "s"}\n${now.reason}`;
+  const { budget: now, leases, waiting = [] } = view;
+  const head = `jobs=${now.jobs} memory=${gigabytes(now.memoryBytes)} state=${now.state ?? "unread"}; ${liveRunWords(view)}\n${now.reason}`;
   const lines = [...(leases.length === 0 ? ["no leases"] : leases.map(leaseLine)), ...waiting.map(waitingLine)];
   return fitLines(head, lines);
+}
+
+/** The live `runs` of a view and the cores they hold together (`runCores`), which an older board does not say. PURE. */
+function liveRunWords({ runs, runCores }: BudgetView): string {
+  const live = `${runs} live run${runs === 1 ? "" : "s"}`;
+  const isUnsaid = runCores === undefined || runs + runCores === 0;
+  if (isUnsaid) return live;
+  return `${live} hold${runs === 1 ? "s" : ""} ${runCores} core${runCores === 1 ? "" : "s"}`;
 }
 
 /** One `lease`: the `name` it is for, the `unit` or `service` that holds it, its `jobs` and `memoryBytes`, and, for one that holds too little, its age (`heldMinutes`) and what it could hold (`couldHold`). PURE. */

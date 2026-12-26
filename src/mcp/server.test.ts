@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- runs `atomaut mcp` in this process against a fake board on 127.0.0.1; no real instance, key or network is reached
 import { test } from "node:test";
 import { Readable } from "node:stream";
 import { writeFileSync } from "node:fs";
@@ -115,7 +113,7 @@ test("HEY-5: the only tool that types into a pane is pane_input, which needs con
 test("A11-504: config and doctor are offered among the read tools and restart_board after the board's actions; restart_board is this server's under any name", () => {
   const names = boardTools(fakeBoard({})).map(({ name }) => name);
   assert.deepEqual(names.slice(names.indexOf("pane"), names.indexOf("pane") + 4), ["pane", "config", "doctor", "answer_session_ask"]);
-  assert.deepEqual(names.slice(names.indexOf("add_decision"), names.indexOf("add_decision") + 4), ["add_decision", "start_anyway", "restart_board", "file_ticket"]);
+  assert.deepEqual(names.slice(names.indexOf("add_decision"), names.indexOf("add_decision") + 5), ["add_decision", "start_anyway", "restart_board", "set_max", "file_ticket"]);
   assert.ok(OWN_TOOL_NAMES.includes("start_anyway"));
   assert.ok(OWN_TOOL_NAMES.includes("restart_board"));
   assert.ok(!OWN_TOOL_NAMES.includes("config") && !OWN_TOOL_NAMES.includes("doctor"), "generic names are refused only under the atomaut server");

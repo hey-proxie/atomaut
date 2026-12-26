@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- a sweep over a hand-made context, with a code host that lists nothing and a gate that was never loaded in this file
 import { test } from "node:test";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";

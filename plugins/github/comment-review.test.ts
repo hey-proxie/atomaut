@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- `readPullFeedback` is handed fixture snapshots; nothing here spawns `gh` or needs a token.
 import { test } from "node:test";
 import { corePolicy } from "../../src/plugins/policy.ts";
 import type { CommentOptions, FeedbackComment, PullWithOptions } from "./comment-review.types.ts";

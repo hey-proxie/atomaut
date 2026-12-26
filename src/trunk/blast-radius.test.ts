@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
 /** The open rows are read over REST, the core pool, never `gh issue list`, which spends the GraphQL pool. */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";

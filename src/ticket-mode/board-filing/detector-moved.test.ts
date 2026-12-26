@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the tracker is the fake in memory, and the owning board is a function; nothing is spawned and no network is reached
 /**
  * HEY-217: the board's own detector items (`stalled`, `ticketless-pull`, `workflow-not-starting`) about a repository the board holds because it moved are filed on the board that owns it, or held naming that board, and never filed here.
  */

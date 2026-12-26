@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- `composeConflictMetrics` is driven over the fake code host's pull requests (A11-160, step 9); the live `conflictMetrics` is never called here
 /**
  * No test here calls the live `conflictMetrics`, which would run `gh`: `composeConflictMetrics` is the same composition with the listing handed in, driven over the fake code host, so a local run makes no `gh` call.
  * The hazard that `hotspotFiles` measures is how many authors landed in a file, not how much it changed, so it counts distinct pull requests.

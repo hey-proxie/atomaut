@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: clearContext -- every herdr call is the injected `run` or a stand-in in this process; nothing here reaches gh
 /**
  * #3562 (chairman, 2026-10-04): AN FYI NEVER WAKES OR CLEARS A LEAD SEAT.
  *

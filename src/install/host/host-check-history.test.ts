@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- a temporary directory holds the history, and no program is started
 /** HEY-37: what is kept of `host:check` after an update: the reading of its answer, the history file, and the step the update runs. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

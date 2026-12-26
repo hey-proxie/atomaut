@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- pure: `pipelineCodeownerReviewMissing` over in-memory pull requests and `comparablePrFiles`'s output; nothing reaches `gh`, `git` or the network
 /**
  * #796: WHICH REVIEW COUNTS AS THE CODE OWNER'S, NOW THAT A MANAGER REVIEWS AS THE MANAGERS APP. RETIRED by a11ign#5044 step 2.
  *

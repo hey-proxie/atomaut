@@ -1,6 +1,4 @@
 /**
- * no-token: none -- throwaway git repositories in temporary directories; nothing here reaches `gh` or `herdr`
- *
  * THE CONTRACT of the test host's stand-in git: what `cloneProjectTree` reads and writes, run against real git and against `memoryTreeGit`.
  */
 import { test } from "node:test";

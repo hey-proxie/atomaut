@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- runs /bin/sh over a temporary directory; no unit is started
 /** HEY-412: the planted unit's script, run as systemd runs it: a first run, then the restart. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

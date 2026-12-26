@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `pruneWorktrees` here is handed its own `claim` and `rowsClosed`, so no `gh` is spawned.
 /**
  * a11ign#4620: a tracked-clean tree whose commits sit on a surviving branch is removed, and the branch still names the same commit; the control for each claim is the same tree with one fact changed.
  */

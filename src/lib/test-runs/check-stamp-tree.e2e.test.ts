@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- `git` over repositories this file makes in temporary directories; nothing reaches `gh`
 /** The tree of the working copy as it would be committed, which `check:changed` stamps (HEY-137): git's own behaviour is the subject. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

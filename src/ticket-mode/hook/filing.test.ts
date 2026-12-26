@@ -2,8 +2,6 @@
  * A new-ticket run's filing: the reads it may make, the tools it may create and attach with, the record of its creations, and the mark that grants them.
  */
 
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the hook decides on text; nothing here starts a process, so nothing reaches gh, git or the network
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";

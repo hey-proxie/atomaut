@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: clearContext -- every herdr call is the injected `run`; nothing here reaches gh or a real session
 /**
  * The deep-queue refusal exists because one session reads every row, claim and close-out and is never between tasks, and delivering faster would clear work in progress.
  * A declared decision is never refused at any depth, because a ruling or stop-the-line gets more urgent in a deep queue, not less.

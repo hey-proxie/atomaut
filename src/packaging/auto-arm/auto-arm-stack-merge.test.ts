@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
 /**
  * This file runs the workflow's steps with `gh` replaced by a stub first on PATH, so it never reaches GitHub and holds no token.
  */

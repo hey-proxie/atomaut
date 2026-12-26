@@ -1,6 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the wrapper is RUN here, against a stub `gh-real` the test writes (`A11Y_GH_REAL`); no real `gh` starts and nothing reaches the network or any account's config.
-
 /**
  * The half that reads the ledger starts no program and is in `gh-call-ledger.test.ts`.
  * The ledger keeps the first 160 characters of a caller's command line, so the test calls its script by a short path.

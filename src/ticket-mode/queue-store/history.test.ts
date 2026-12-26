@@ -1,4 +1,3 @@
-/** no-token: none -- the cut over queues in memory and a ledger file in a temporary directory */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";

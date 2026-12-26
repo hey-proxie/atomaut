@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- herdr, the tracker, the code host and the clock are injected; the real processes are stub `fleet` scripts in temporary directories
 /**
  * module: A11-245, HEY-248 -- the real exec seam of the two fleet reads a wait is made of. The scripts are run, so these start programs; what a wait does with an answer is unit tested in `pool-wait.test.ts` and
  * `pool-wait-lease.test.ts`.

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- this machine's systemd, over scopes this test starts and ends itself; no board and no network
 /**
  * HEY-294, ON THE HOST: a child of `budget run` asks the user manager for a scope of its own, as Chromium does, and stays in the command's; a command that grows past its cap is stopped while the rest of the run lives; and a
  * live scope's cap rises with the session bus off. Run with ATOMAUT_HOST_TESTS=1 on a Linux host with a user systemd bus.

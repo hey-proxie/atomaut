@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- reads files of this repository and of temporary directories
 /**
  * EVERY PENDING CHANGESET NAMES THIS REPOSITORY'S PACKAGE (HEY-303). The last test is the check itself: it runs under `gate`, on a pull request and in the merge queue.
  */

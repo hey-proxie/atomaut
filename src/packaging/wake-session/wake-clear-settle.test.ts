@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: clearContext -- every herdr call is the injected `run`; nothing here reaches gh or a real session
 /**
  * `clearContext` waits `CLEAR_SETTLE_MS` between `/clear` and the order: a measured production delay, since 0 s produced `Unknown command: /clear` on the live org and 5 s has margin.
  * The default `sleep` is the real one, so a default that became a no-op would make every test fast and the production path silently instant; the five seconds are paid on purpose.

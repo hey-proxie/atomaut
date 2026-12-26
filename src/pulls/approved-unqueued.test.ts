@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- no `gh` or file outside a temp directory is touched; the pull requests, reviews, comments and clock are fixtures, and what the reading asks of GitHub is answered by the fake code host's world (a11ign/agent-org#893, A11-160)
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the readers are injected, and the clones are throwaway git repositories in a temporary directory (a11ign/agent-org#754)
 /**
  * The tags read from real clones, and the fixture helpers that start programs; the decisions are in `dora-budget-spent-is-not-a-timeout.test.ts`.
  */

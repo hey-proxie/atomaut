@@ -1,6 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- a fixture for test fakes of `gh`; it spawns nothing and reaches nothing
-
 import type { ByLabelRead, ClosedAnswerRead, ConnectionPaging, FakeLabel, FakeRow, RowsSinceRead, SelectionScan } from "./rows-by-label-fixtures.types.ts";
 
 /**

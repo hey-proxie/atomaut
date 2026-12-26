@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the children run candidate modules this file's scratch directory holds; nothing reaches GitHub or the network
 /**
  * The shadow window's runner with its real child: what only a process shows (an exit, a crash, the hop over stdin). The rest is in `shadow-window.test.ts`, over a candidate answered in process.
  */

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- pure functions over texts given to them
 /** `check:changed` STARTS NO MORE TEST WORKERS THAN ITS COMMAND'S MEMORY HOLDS, AND LINTS IN ONE PROCESS UNDER A LIMIT (HEY-416): the toolchain's 8 test workers, or ESLint's own, passed a worker command's cap on their own. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

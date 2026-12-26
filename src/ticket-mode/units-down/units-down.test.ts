@@ -1,6 +1,4 @@
 /** HEY-330: an enabled unit of ours that is failed is an item for as long as it is failed, on its own host's board and on the board that reads the log store */
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- systemd, the journal, `/proc`, Grafana and the log store are stand-ins
 import { after, test } from "node:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";

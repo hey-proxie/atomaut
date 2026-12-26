@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the children this file starts run against a scratch project with no `messaging` key and a scratch HOME, so they stop before any secret, lock, `gh` or network call
 import { toolNodeModules } from "../tool-copy/tool-node-modules.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";

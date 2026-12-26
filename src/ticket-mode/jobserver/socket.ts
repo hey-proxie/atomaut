@@ -162,11 +162,11 @@ const OPS: Readonly<Record<string, CallHandler>> = {
   heartbeat: ({ desk, socket, message }) => sendLine(socket, { ok: desk.heartbeat(textOf(message.lease)) }),
 };
 
-/** Answer the `budget` of the `message` from the `desk` on `socket`, with the leases that hold too little and the asks that wait when there are any. */
+/** Answer the `budget` of the `message` from the `desk` on `socket`, with what is held, the leases that hold too little and the asks that wait when there are any. */
 function budget({ desk, socket, message }: Call): void {
   const small = desk.small();
   const waiting = desk.waiting();
-  sendLine(socket, { ok: true, budget: desk.budget(isPid(message.pid) ? message.pid : null), ...(small.length === 0 ? {} : { small }), ...(waiting.length === 0 ? {} : { waiting }) });
+  sendLine(socket, { ok: true, budget: desk.budget(isPid(message.pid) ? message.pid : null), held: desk.held(), ...(small.length === 0 ? {} : { small }), ...(waiting.length === 0 ? {} : { waiting }) });
 }
 
 /** Put the `share` of the `message` to the `desk` and answer on `socket`. The connection holds nothing by it: the lease is the holder's. */
@@ -208,6 +208,7 @@ const OPTIONAL: Readonly<Record<string, ValueTest>> = {
   detached: (value) => typeof value === "boolean",
   single: (value) => typeof value === "boolean",
   elastic: (value) => typeof value === "boolean",
+  capsApart: (value) => typeof value === "boolean",
 };
 
 const isCount = (value: unknown): boolean => Number.isSafeInteger(value) && (value as number) >= 1;
@@ -221,6 +222,7 @@ const SHARE_PARTS: Readonly<Record<string, ValueTest>> = {
   startedJobs: isCount,
   most: (value) => value === undefined || isCount(value),
   perJobBytes: (value) => Number.isFinite(value) && (value as number) > 0,
+  allowedPerJobBytes: (value) => value === undefined || (Number.isFinite(value) && (value as number) > 0),
   running: (value) => Number.isSafeInteger(value) && (value as number) >= 0,
   jobs: (value) => value === undefined || isCount(value),
 };
@@ -236,8 +238,8 @@ export const REASON_LIMIT = 500;
 /** Whether `value` is what an elastic lease keeps. PURE. */
 function isElasticPart(value: unknown): boolean {
   if (typeof value !== "object" || value === null) return false;
-  const { startedJobs, perJobBytes, most } = value as Message;
-  return isCount(startedJobs) && isBytes(perJobBytes) && (perJobBytes as number) > 0 && optional(isCount)(most);
+  const { startedJobs, perJobBytes, allowedPerJobBytes, most } = value as Message;
+  return isCount(startedJobs) && isBytes(perJobBytes) && (perJobBytes as number) > 0 && optional(isBytes)(allowedPerJobBytes) && optional(isCount)(most);
 }
 
 /** The parts of a `hold`, as {@link SHARE_PARTS} are those of a `share`. */
@@ -247,6 +249,7 @@ const HOLD_PARTS: Readonly<Record<string, ValueTest>> = {
   scope: optional(isName),
   jobs: isCount,
   memoryBytes: isBytes,
+  allowedBytes: optional(isBytes),
   at: isBytes,
   asked: optional(isCount),
   single: optional((value) => typeof value === "boolean"),

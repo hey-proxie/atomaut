@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- git is injected or stood in for in memory; nothing reaches the network, `gh` or a clock.
 /**
  * FIRST: the import of `PROJECT_ROOT` below makes the tool a project, which `update-tool.ts` resolves at import.
  * The cases that need real git or a real node process are in `update-tool.e2e.test.ts`.

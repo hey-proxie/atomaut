@@ -1,6 +1,4 @@
 /**
- * no-token: declaredGhAccount -- `hostUnitsUpkeep` asks no GitHub account: the host file, the installed directory and `systemctl` are all handed in
- *
  * Every directory is a temp one this file builds, and `systemctl` is a function that remembers what it was told.
  *
  * HEY-296: A HOST GETS ONLY THE UNITS ITS MODE USES, AND THE INSTALL REMOVES THE REST. On ai-server, which serves tickets only, the org's units were installed and failed at every run, and the

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the reports are a file in a temporary directory; the one real process is `node` running `bin.ts ticket:page-reports`, which reads it
 /** HEY-22: a run without the board key reads what the pages left open showed through the last update, `atomaut ticket:page-reports`, so A11-217's After-merge check can be verified. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

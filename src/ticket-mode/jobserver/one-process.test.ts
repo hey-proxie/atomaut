@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- a pure reading of argument lists; nothing is started
 /** HEY-434: the commands known to run one process at a time are read through their wrappers, and anything in doubt is unknown */
 import assert from "node:assert/strict";
 import { test } from "node:test";

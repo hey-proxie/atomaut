@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the tracker is the fake and the board a fake over fixture reads; nothing is sent
 /** HEY-324: the `blankComments` chain replayed. HEY-257's finds are queued as before; the later ones go to the backlog, and the managing agent sees one line for them. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

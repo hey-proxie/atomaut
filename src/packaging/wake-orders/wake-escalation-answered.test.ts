@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `gh` here is an injected seam; nothing imported reaches the real one
 /**
  * This file stays apart from `wake.test.ts`, because that file reaches `gh` and the token-less acceptance job refuses it.
  * A tick here is `deliver` and `finishTick` over a real ledger file, in this process; one run of the entry after another is `wake-escalation-answered.e2e.test.ts`'s.

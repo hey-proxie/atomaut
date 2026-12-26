@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
 /**
  * Nothing here spawns a program or reaches the network: every reader is injected, and a unit's history is the stand-in that `orphaned-unit-retirements.e2e.test.ts` holds to git.
  */

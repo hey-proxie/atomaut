@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- runs `node` children and `git` over temporary directories; nothing reaches `gh`, `herdr` or the network
 /**
  * `check:changed` RUNS ITS CHILD STAGES BESIDE EACH OTHER (HEY-232), and holds a stage that has `after` until that child has ended (HEY-416), shown with real processes: stages that wait for none take about as long as the slowest and not the sum, the output is in the order of the stages and not
  * of their ends, and a large output does not block the run while an inline stage holds this process's event loop. The command's own acts over a real repository are in `check-changed-command.e2e.test.ts`.

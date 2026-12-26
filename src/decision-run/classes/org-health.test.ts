@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- every port, `claude` and provider call is an injected stub; nothing here reaches a tracker or a model.
 /**
  * The audit is read as text, since importing it resolves the host's checkout at load, which this file must not need.
  */

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- chooses from modules held in memory; no program, no network
 /** HEY-441: which end-to-end test files a change affects. */
 import assert from "node:assert/strict";
 import { test } from "node:test";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `gh` task here runs through the code host's runner, which the test substitutes, and every other program is a function this file passes in
 /**
  * The `survey` helper's cases that start no program. The ones over real `git grep` and the CLI are in `survey-helper.e2e.test.ts`.
  */

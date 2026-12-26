@@ -1,6 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- nothing here reaches `gh` or `herdr`: the roster is an injected argument and the one delivery goes through a recording `run`
-
 /**
  * This file reaches no `gh`, because the token-less acceptance job refuses a file that does and verifies nothing. The eight families are typed here, not read from the brief, so a brief that drops one fails. A spawned spare starts knowing nothing, and `engineerRoles()` lists addresses only, so a roster-only check would leave `worker-9` untold. The roster is compared by equality, since a count floor would not show that the roster is right. The lab's CLAUDE.md names its paths from the package root, so a path may be named from the repository's root or from the file's own directory.
  */

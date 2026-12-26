@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- herdr, git and the clock are all injected; nothing is spawned
 /** HEY-443: every order a reviewer is sent carries the command that posts, with nothing left to fill in, and the verdict file's form. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

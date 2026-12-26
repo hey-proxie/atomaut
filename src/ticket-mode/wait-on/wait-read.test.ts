@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- every seam is a stub; the one real process is a stub `fleet` script, to prove the timeout cuts a program that outlives it
 import { test } from "node:test";
 import type { CiRun } from "../../plugins/contracts/code-host.ts";
 import type { Review, ReviewState } from "../../plugins/contracts/code-host.types.ts";

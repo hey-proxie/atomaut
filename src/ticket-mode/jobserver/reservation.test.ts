@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the desk is in memory
 /** HEY-306: a wide ask is served though small ones keep coming: it may start on fewer jobs, and the cores that come free are kept for it */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -145,7 +143,7 @@ test("HEY-306: one-job asks pass the reservation, two at a time and no more", ()
 
 test("HEY-306: no one-job ask passes when the ask cores are kept for needs every one it could have", () => {
   const { desk } = kept(12);
-  assert.equal(capacityOf({ unit: UNIT_A, pid: 1 }, { sample: hostSample(), state: CALM, ledger: desk.leases(), runs: 2 }, []), 12);
+  assert.equal(capacityOf({ unit: UNIT_A, pid: 1 }, { sample: hostSample(), state: CALM, ledger: desk.leases(), runCores: 2 }, []), 12);
   assert.match(reasonIn(asked(desk, { pid: 11, jobs: 1 })), /cores are kept for replay/);
 });
 

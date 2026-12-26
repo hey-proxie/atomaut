@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- no `gh` or file outside a temp directory is touched; the pull requests are the fake code host's, the acceptance file and the clock are fixtures (a11ign/agent-org#1081; A11-160, step 8)
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

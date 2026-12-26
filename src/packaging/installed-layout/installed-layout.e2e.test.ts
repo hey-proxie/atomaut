@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
 /**
  * Nothing here reaches a real `gh` or the network: the package is installed from a scratch repository, `typescript` from a fixture directory, and `pnpm` runs `--offline`.
  * The probe is `worktrees:prune`, a dry run that imports `project-config.ts`, so it exits 0 exactly when the project resolved; no command answers `--help` with exit 0, since every program refuses unknown flags on purpose.

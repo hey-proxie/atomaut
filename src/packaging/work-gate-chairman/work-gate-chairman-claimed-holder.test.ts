@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- `decide` is pure, and the tracker's history is the fake code host's world (A11-160, step 6) read in place of `gh`
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { decide } from "../../work-gate/tick/tick-decisions-and-flags.ts";

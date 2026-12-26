@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the real preflight shell is driven with `true`, `echo`, `cat` and `sleep`, never `gh` or the tracker
 /** The real shell is what these prove, so they start one; the gate itself is unit tested with an injected executor in `preflight.test.ts`. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

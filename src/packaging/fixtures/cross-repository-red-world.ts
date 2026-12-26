@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the world of the fake code host: no `gh`, no network
 /**
  * The fake code host's world for one lab pull request whose cross-repo leg may be red, shared by `cross-repository-red-refusal.test.ts` and `cross-repository-red-disarms.test.ts`.
  * Those tests seed this world rather than answer `gh`'s arguments, because the doors they drive read and write through the code host.
