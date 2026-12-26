@@ -129,7 +129,7 @@ export function cpuStall(sample: HostSample): number {
   const isNoneHeld = held.size === 0 && free.length === services.length;
   if (isNoneHeld || inUse === undefined || inUse >= FULL_SHARE) return host;
   const others = [...scopes.filter(({ unit }) => !held.has(unit)), ...free];
-  return Math.min(host, Math.max(0, ...others.map(({ cpuSome }) => cpuSome ?? 0)));
+  return Math.min(host, Math.max(0, ...others.map(({ cpuSome = 0 }) => cpuSome)));
 }
 
 function loadReason({ load, cores, inUse }: HostSample): string[] {

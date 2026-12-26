@@ -133,6 +133,8 @@ test("HEY-451: cpu some without the held runs is the most another run or a servi
   assert.equal(stallOf(60, 0.3, { ...service, cpuSome: 0 }), 10);
   assert.equal(stallOf(60, 0.8), 60);
   assert.equal(stallOf(60, undefined), 60);
+  const unread = scopeSample({ unit: "unread", scope: "c", bytes: GB });
+  assert.equal(cpuStall(hostSample({ inUse: 0.3, scopes: [...scopes, unread] })), 0);
   const pinned = { ...service, cpuSome: 90, isHeld: true };
   const psi = { memory: stall(), cpu: stall(60), io: stall() };
   const alone = hostSample({ psi, inUse: 0.3, services: [pinned] });
