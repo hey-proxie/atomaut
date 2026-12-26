@@ -15,7 +15,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { deadMansSwitch } from "../../work-gate/causes/org-health-host.ts";
 import { workGateSource } from "../../lib/work-gate-source.ts";
-import type { Agent } from "../../work-gate-closed-claim-keyed-pane.types.ts";
+import type { Agent } from "../work-gate-claims/work-gate-closed-claim-keyed-pane.types.ts";
 import type { DeadMansOrder } from "./org-stalled-counts-working-claims.types.ts";
 
 const claimed = (number: number) => ({ number, labels: ["in-progress", "started", `session:worker-${number}`].map((name) => ({ name })) });

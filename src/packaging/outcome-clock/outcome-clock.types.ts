@@ -1,5 +1,5 @@
 import type { ClaimMoves } from "../../work-gate/claim-stall-tick.ts";
-import type { Agent } from "../../work-gate-closed-claim-keyed-pane.types.ts";
+import type { Agent } from "../work-gate-claims/work-gate-closed-claim-keyed-pane.types.ts";
 
 /** The claim-stall tick's reading of the claimed rows: their moves, and herdr's listing of the holders. */
 export type HoldersIn = { moves: Map<number, ClaimMoves> | null; agents: Agent[] | null };

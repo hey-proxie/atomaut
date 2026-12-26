@@ -57,22 +57,22 @@ Per-file table for configuration 3 (76 files, 378 failing tests). "What it reads
 | `src/packaging/primary-checkout/primary-checkout-guard.test.ts` | 11 / 13 | `scripts/git-hooks/pre-commit`, `scripts/git-hooks/post-checkout` | project content |
 | `src/sessions/orchestrator-one-shot.test.ts` | 10 / 13 | not identified | unresolved (read the test body) |
 | `src/packaging/shared-stash/shared-stash-guard.test.ts` | 10 / 12 | `scripts/git-hooks/reference-transaction` | project content |
-| `src/work-gate-unlabelled-pr-owner.test.ts` | 10 / 10 | `<roster/order fields>` | declaration |
+| `src/packaging/work-gate-pull-requests/work-gate-unlabelled-pr-owner.test.ts` | 10 / 10 | `<roster/order fields>` | declaration |
 | `src/sessions/ceo-one-shot.test.ts` | 9 / 15 | not identified | unresolved (read the test body) |
 | `src/packaging/auto-arm/auto-arm-token.test.ts` | 9 / 22 | `.github/workflows/auto-arm.yml`, `.github/workflows/trunk.yml` | project content |
 | `src/packaging/row-specification/spec-block-refusal.test.ts` | 9 / 10 | not identified | unresolved (read the test body) |
 | `src/packaging/acceptance-commands/acceptance-commands.test.ts` | 8 / 307 | `<runtime>` | needs the real project/runtime |
 | `src/packaging/cross-repository-red/cross-repository-red-refusal.test.ts` | 8 / 20 | not identified | unresolved (read the test body) |
 | `src/packaging/row-state/row-filing-guidance.test.ts` | 8 / 9 | `docs/row-filing.md` | project content |
-| `src/work-gate-cross-repository-pr-owner.test.ts` | 8 / 13 | `<roster/order fields>` | declaration |
+| `src/packaging/work-gate-pull-requests/work-gate-cross-repository-pr-owner.test.ts` | 8 / 13 | `<roster/order fields>` | declaration |
 | `src/packaging/pr-owner/pr-owner-total.test.ts` | 7 / 10 | `<roster/order fields>` | declaration |
-| `src/work-gate-github-incident.test.ts` | 7 / 16 | not identified | unresolved (read the test body) |
+| `src/packaging/work-gate-reads/work-gate-github-incident.test.ts` | 7 / 16 | not identified | unresolved (read the test body) |
 | `src/packaging/cross-repository-red/cross-repository-red-disarms.test.ts` | 6 / 8 | not identified | unresolved (read the test body) |
 | `src/packaging/row-file/row-file-refuses-duplicate-title.test.ts` | 6 / 9 | not identified | unresolved (read the test body) |
 | `src/packaging/wake-orders/wake-engineer-brief.test.ts` | 6 / 16 | `packages/lab/CLAUDE.md`, `packages/judge/CLAUDE.md` | tests the project |
 | `src/readings/dora-release-commit.test.ts` | 5 / 10 | `<roster/order fields>` | declaration |
 | `src/packaging/host-project/project-roles.test.ts` | 5 / 19 | not identified | unresolved (read the test body) |
-| `src/work-gate-runner-start-red.test.ts` | 5 / 6 | not identified | unresolved (read the test body) |
+| `src/packaging/work-gate-pull-requests/work-gate-runner-start-red.test.ts` | 5 / 6 | not identified | unresolved (read the test body) |
 | `src/decision-run/classes/answer-owed.test.ts` | 4 / 8 | not identified | unresolved (read the test body) |
 | `src/host-kernel.test.ts` | 4 / 39 | `.agent-org/project.json` | declaration |
 | `src/packaging/org-health/org-health.test.ts` | 4 / 34 | `<roster/order fields>` | declaration |
@@ -85,7 +85,7 @@ Per-file table for configuration 3 (76 files, 378 failing tests). "What it reads
 | `src/packaging/row-specification/owned-path-signoff.test.ts` | 3 / 12 | `packages/lab/src/packaging/fixtures/pr-584-body.md`, `packages/lab/src/packaging/fixtures/pr-613-body.md` | tests the project |
 | `src/packaging/pr-open/pr-open-requires-verify-stamp.test.ts` | 3 / 9 | `<roster/order fields>` | declaration |
 | `src/packaging/pr-state/ready-flip-on-green-checks.test.ts` | 3 / 5 | `<roster/order fields>` | declaration |
-| `src/work-gate-other-scopes-concurrent.test.ts` | 3 / 12 | not identified | unresolved (read the test body) |
+| `src/packaging/work-gate-reads/work-gate-other-scopes-concurrent.test.ts` | 3 / 12 | not identified | unresolved (read the test body) |
 | `src/failures/defect-class-line.test.ts` | 2 / 10 | not identified | unresolved (read the test body) |
 | `src/readings/dora-direct-to-latest-has-no-channels.test.ts` | 2 / 8 | not identified | unresolved (read the test body) |
 | `src/host-check-home-specifier.test.ts` | 2 / 5 | `.agent-org/project.json` | declaration |
@@ -97,7 +97,7 @@ Per-file table for configuration 3 (76 files, 378 failing tests). "What it reads
 | `src/packaging/row-file/row-file-refuses-unreadable-wait.test.ts` | 2 / 3 | not identified | unresolved (read the test body) |
 | `src/packaging/tracker-writes/tracker-leak-refusal.test.ts` | 2 / 14 | `<runtime>` | needs the real project/runtime |
 | `src/packaging/work-gate-orders/work-gate-awaiting-evidence.test.ts` | 2 / 13 | `.claude/rules/org-routing-and-timers.md` | project content |
-| `src/work-gate-unordered-review-pr.test.ts` | 2 / 12 | not identified | unresolved (read the test body) |
+| `src/packaging/work-gate-reviews/work-gate-unordered-review-pr.test.ts` | 2 / 12 | not identified | unresolved (read the test body) |
 | `src/ci/ci-health-liveness.test.ts` | 1 / 30 | not identified | unresolved (read the test body) |
 | `src/duplicate-row.test.ts` | 1 / 16 | not identified | unresolved (read the test body) |
 | `src/event-tunnel.test.ts` | 1 / 18 | not identified | unresolved (read the test body) |
@@ -121,10 +121,10 @@ Per-file table for configuration 3 (76 files, 378 failing tests). "What it reads
 | `src/temporary-fixtures-are-removed.test.ts` | 1 / 9 | not identified | unresolved (read the test body) |
 | `src/specs/unsplit-done-when-post-merge.test.ts` | 1 / 9 | not identified | unresolved (read the test body) |
 | `src/specs/unsplit-done-when.test.ts` | 1 / 10 | not identified | unresolved (read the test body) |
-| `src/wake-reviewer-instance.test.ts` | 1 / 63 | `node_modules`, `<runtime>` | needs the real project/runtime |
-| `src/work-gate-checkless-pr.test.ts` | 1 / 12 | not identified | unresolved (read the test body) |
-| `src/work-gate-one-wave.test.ts` | 1 / 6 | not identified | unresolved (read the test body) |
-| `src/work-gate-truncated-pr-files.test.ts` | 1 / 10 | not identified | unresolved (read the test body) |
+| `src/packaging/wake-reviewer/wake-reviewer-instance.test.ts` | 1 / 63 | `node_modules`, `<runtime>` | needs the real project/runtime |
+| `src/packaging/work-gate-pull-requests/work-gate-checkless-pr.test.ts` | 1 / 12 | not identified | unresolved (read the test body) |
+| `src/packaging/work-gate-reads/work-gate-one-wave.test.ts` | 1 / 6 | not identified | unresolved (read the test body) |
+| `src/packaging/work-gate-pull-requests/work-gate-truncated-pr-files.test.ts` | 1 / 10 | not identified | unresolved (read the test body) |
 | `src/work-gate/same-head-refail.test.ts` | 1 / 5 | `<roster/order fields>` | declaration |
 | `src/work-gate/shared-file-orders-recheck-switch.test.ts` | 1 / 7 | not identified | unresolved (read the test body) |
 
@@ -364,7 +364,7 @@ Skips. Each is `{ skip: SKIP_FIXTURE }` on a `test(` call, where `SKIP_FIXTURE` 
 | `src/packaging/wake-orders/wake-engineer-brief.test.ts` | 11 of 16 | the engineer brief, `packages/lab/CLAUDE.md`, `packages/judge/CLAUDE.md`, and the live roster `.agent-org/roles/sessions.json` | tests-project |
 | `src/packaging/row-specification/owned-path-signoff.test.ts` | 3 of 12 | the two real pull request bodies (#584, #613) and the owner's owned-path list | tests-project |
 | `src/packaging/wake/wake.test.ts` | 1 of 151 (line 467) | the live roster `.agent-org/roles/sessions.json` | needs-real-project |
-| `src/wake-reviewer-instance.test.ts` | 1 of 63 (line 712) | `reviewer.md` | needs-real-project |
+| `src/packaging/wake-reviewer/wake-reviewer-instance.test.ts` | 1 of 63 (line 712) | `reviewer.md` | needs-real-project |
 
 The last two rows, and `wake-engineer-brief` and `owned-path-signoff`, are not in the Acceptance's five files. Their skips are from reading the test bodies; they were not run here, because those files reach the org multiplexer (see the incident below). `wake-engineer-brief` was the one file of the four where the fixture run was still red: six subtests failed there (the roster assertions at lines 77 and 204, and the four nested-`CLAUDE.md` checks at lines 219 and 234), and they are now skipped with the same guard, `11 of 16` in all. The five that run (lines 50, 55, 66, 95, 117) do not read a11ign's files. That fixture run was the reviewer's (`6 of 11` failed, `5` skipped before this change); it was not re-run here.
 
@@ -380,14 +380,14 @@ The 43 files still unresolved (the Open section's "188 unresolved subtests (43 f
 | `src/packaging/row-claim/row-claim-session-eligibility.test.ts` | `packages/` Region at 155, 467 (guarded), and `SPLIT_REGION_FILE` at 659 | tests-project (3), pure (rest) | 659 group not guarded; open |
 | `src/packaging/cross-repository-red/cross-repository-red-refusal.test.ts` | `homeProjectDeclaration().code` | declaration | Not skipped; unverified |
 | `src/packaging/cross-repository-red/cross-repository-red-disarms.test.ts` | the default in `cross-repository-red.ts:132` | declaration | Not skipped; unverified |
-| `src/work-gate-one-wave.test.ts` | `homeProjectDeclaration()` | declaration | Not skipped; unverified |
-| `src/work-gate-other-scopes-concurrent.test.ts` | `homeProjectDeclaration()` | declaration | Not skipped; unverified |
+| `src/packaging/work-gate-reads/work-gate-one-wave.test.ts` | `homeProjectDeclaration()` | declaration | Not skipped; unverified |
+| `src/packaging/work-gate-reads/work-gate-other-scopes-concurrent.test.ts` | `homeProjectDeclaration()` | declaration | Not skipped; unverified |
 | `src/readings/dora-direct-to-latest-has-no-channels.test.ts` | `homeProjectDeclaration().dora` | declaration | Not skipped; unverified |
 | `src/packaging/host-project/project-roles.test.ts` | roles, causes, profiles; absence check on `packages/agent-org/docs/roles` | declaration, pure | Not skipped; the absence check passes on the fixture |
 | `src/packaging/project-vocabulary.test.ts` | `.agent-org/project.json`; `RESOURCES.length === 15` and `named === 5` | declaration | Not skipped; the pins are a11ign's numbers |
 | `src/ci/ci-health-liveness.test.ts` | `scripts/ci-health.ts` (3 tests) | project-content | Skips on the fixture; runs under `ATOMAUT_TEST_PROJECT_TREE` and in `project-tree-tests.yml` (HEY-76) |
 | `src/event-tunnel.test.ts` | live-host test, already guarded | declaration, pure | Live test already guarded |
-| `src/work-gate-truncated-pr-files.test.ts` | `docs/messaging.md` Region | project-content | Not guarded; open |
+| `src/packaging/work-gate-pull-requests/work-gate-truncated-pr-files.test.ts` | `docs/messaging.md` Region | project-content | Not guarded; open |
 | `src/failures/defect-class-line.test.ts` | `packages/` Region at 163 | project-content | Not guarded; open |
 | `src/specs/unsplit-done-when.test.ts` | `packages/` Region at 18 (`createIssue` at 87) | project-content, pure | Not guarded; open |
 | `src/specs/unsplit-done-when-post-merge.test.ts` | `packages/` Region at 18 (`createIssue` at 133) | project-content, pure | Not guarded; open |
@@ -409,11 +409,11 @@ The 43 files still unresolved (the Open section's "188 unresolved subtests (43 f
 | `src/packaging/pr-state/pr-stall-reason.test.ts` | import-time `project.json` read in `work-gate.ts` | pure | None needed |
 | `src/packaging/review-verdict/verdict-valid-while-patch-unchanged.test.ts` | the tool's own source | pure | None needed |
 | `src/decision-run/classes/answer-owed.test.ts` | tmp dirs | pure | None needed |
-| `src/work-gate-github-incident.test.ts` | none found | pure (keyword pass) | None needed |
-| `src/work-gate-runner-start-red.test.ts` | none found | pure (keyword pass) | None needed |
-| `src/work-gate-unordered-review-pr.test.ts` | none found | pure (keyword pass) | None needed |
+| `src/packaging/work-gate-reads/work-gate-github-incident.test.ts` | none found | pure (keyword pass) | None needed |
+| `src/packaging/work-gate-pull-requests/work-gate-runner-start-red.test.ts` | none found | pure (keyword pass) | None needed |
+| `src/packaging/work-gate-reviews/work-gate-unordered-review-pr.test.ts` | none found | pure (keyword pass) | None needed |
 | `src/pr-approved-not-counted-cause.test.ts` | none found | pure (keyword pass) | None needed |
-| `src/work-gate-checkless-pr.test.ts` | none found | pure (keyword pass) | None needed |
+| `src/packaging/work-gate-pull-requests/work-gate-checkless-pr.test.ts` | none found | pure (keyword pass) | None needed |
 | `src/work/gate/shared-file-orders-recheck-switch.test.ts` | none found | pure (keyword pass) | None needed |
 
 Open, not done in this row:
