@@ -104,12 +104,23 @@ function treeOnce(): RunActs["tree"] {
   };
 }
 
-test("a tree that can no longer be made once the stages ended leaves no stamp, and does not say the files changed", async (context) => {
-  const said = context.mock.method(console, "error", () => {});
+/** Run `check:changed` in `root` with `acts`, keeping in `said` what it says on `console.error`. */
+async function checkSaying(root: string, acts: RunActs, said: string[]): Promise<number> {
+  const { error } = console;
+  try {
+    console.error = (text: string) => void said.push(text);
+    return await check([], root, acts);
+  } finally {
+    console.error = error;
+  }
+}
+
+test("a tree that can no longer be made once the stages ended leaves no stamp, and does not say the files changed", async () => {
   const root = repository();
-  assert.equal(await check([], root, { ...actsEnding(), tree: treeOnce() }), 0);
+  const said: string[] = [];
+  assert.equal(await checkSaying(root, { ...actsEnding(), tree: treeOnce() }, said), 0);
   assert.equal(existsSync(stampPathOf(root)), false);
-  assert.equal(said.mock.calls.some((call) => String(call.arguments[0]).includes("files changed")), false);
+  assert.equal(said.some((line) => line.includes("files changed")), false);
 });
 
 test("a tree that cannot be made still runs the check, and removes the stamp an earlier pass left", async () => {
