@@ -13,7 +13,7 @@ import { MONITORING_DIR } from "../journal.ts";
 import { EVENT_CASES, NOT_ERRORS, STILL_ERRORS, TERMINAL_FAILED, TERMINAL_RECOVERED, WARNINGS } from "../line-cases.test.support.ts";
 import { lineWith, MADE_UP_SECRETS, MORE_SECRET_LINES } from "../secrets.test.support.ts";
 import { endOf, journalReader } from "./reader.ts";
-import { EVENT_IDS, kindOf, SHAPE_RULES, shapeOf } from "./rules.ts";
+import { EVENT_IDS, JOB_LINE_IDS, kindOf, SHAPE_RULES, shapeOf } from "./rules.ts";
 import type { VectorTemplate } from "./own-journal.types.ts";
 import { JournalTally } from "./tally.ts";
 
@@ -99,6 +99,8 @@ test("every expression and message id of vector.yaml.in's shape is one of these 
   assert.deepEqual([...new Set(theirs)].toSorted(compareCodeUnits), ours.toSorted(compareCodeUnits));
   const events = shape.matchAll(/\.MESSAGE_ID == "([0-9a-f]+)" \{ event = "([a-z]+)" \}/g).map((match) => [match[1], match[2]]).toArray();
   assert.deepEqual(Object.fromEntries(events), EVENT_IDS);
+  const jobLines = /includes\(\[([^\]]*)\], \.MESSAGE_ID\)/.exec(shape)?.[1] ?? "";
+  assert.deepEqual(jobLines.matchAll(/[0-9a-f]{32}/g).map((match) => match[0]).toArray(), JOB_LINE_IDS);
 });
 
 test("HEY-364: a terminal failure that recovers is no error, and one with no recovery within a minute is", () => {

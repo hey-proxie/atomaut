@@ -15,6 +15,9 @@ export const EVENT_IDS: Readonly<Record<string, "failed" | "started" | "restart"
   "5eb03494b6584870a536b337290809b3": "restart",
 };
 
+/** The ids of systemd's lines that a unit is starting, has started or finished, is stopping, or has stopped. Each quotes the unit's description, which may say "failed". */
+export const JOB_LINE_IDS: readonly string[] = ["7d4958e842da4a758f6c1cdc7b36dcc5", "39f53479d3a045ac8e11786248231fbf", "de5b426a63be47a7b6ac3eaac82e2f6f", "9d1aaa27d60140bd96365438aad20286"];
+
 /** The expressions of the `shape` transform. */
 export const SHAPE_RULES = {
   saysError: /(error|fail(ed|ure|s)?\b|exception|refused|denied|not found|cannot|could not|timed out|unreachable|in use)/i,
@@ -60,15 +63,16 @@ const ERROR_PRIORITY = 3;
 export function shapeOf(entry: Record<string, unknown>, line: string): Shaped {
   const unit = unitOf(entry);
   if (SHAPE_RULES.testUnit.test(unit) || SHAPE_RULES.runScope.test(unit)) return { unit, event: "log", level: "info" };
-  const event = EVENT_IDS[String(entry.MESSAGE_ID)] ?? "log";
-  return { unit, event, level: levelOf({ unit, line, event, priority: priorityOf(entry.PRIORITY) }) };
+  const messageId = String(entry.MESSAGE_ID);
+  const event = EVENT_IDS[messageId] ?? "log";
+  return { unit, event, level: levelOf({ unit, line, event, priority: priorityOf(entry.PRIORITY), isJobLine: JOB_LINE_IDS.includes(messageId) }) };
 }
 
-/** The level of the `line` that `unit` wrote, with its `event` and `priority`. The missing link of an ended container is info at any priority. For every other line, a unit's failure and a priority of error are errors whatever the line says; else quoted text is info, then a stated level is believed, then a known line has its own, and only what is left is judged by its words. */
-function levelOf({ unit, line, event, priority }: RuleLine): Level {
+/** The level of the `line` that `unit` wrote, with its `event` and `priority`, where `isJobLine` says it is systemd's own of a unit that starts or stops. The missing link of an ended container is info at any priority. For every other line, a unit's failure and a priority of error are errors whatever the line says; else quoted text is info, then a stated level is believed, then a known line has its own, and only what is left is judged by its words. */
+function levelOf({ unit, line, event, priority, isJobLine }: RuleLine): Level {
   if (unit === "networkd-dispatcher.service" && SHAPE_RULES.containerLink.test(line)) return "info";
   const isFailure = event === "failed" || priority <= ERROR_PRIORITY;
-  const said = isQuoted(unit, line) ? "info" : (statedLevel(unit, line) ?? knownLevel(unit, line));
+  const said = isJobLine || isQuoted(unit, line) ? "info" : (statedLevel(unit, line) ?? knownLevel(unit, line));
   if (said === null) return levelByWords({ unit, line, isFailure });
   return isFailure ? "error" : said;
 }
