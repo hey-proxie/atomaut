@@ -80,10 +80,9 @@ function unshippedOrderFor(row: any, { byRow, replaceable }: UnshippedIndex, ope
  * before #2031 -- that is the degradation `readRowBranches`'s null is for: its callers pass that null as absent, so it is expressed once here.
  * @param rowBranches the branch listing, one entry per branch, or absent when it was not read
  */
-export function branchIndex(rowBranches?: RowBranch[]): Map<number, BranchHead[]> {
+export function branchIndex(rowBranches: RowBranch[] = []): Map<number, BranchHead[]> {
   const byRow: Map<number, BranchHead[]> = new Map();
-  const listing = rowBranches ?? [];
-  for (const found of listing) addBranchToRow(byRow, found);
+  for (const found of rowBranches) addBranchToRow(byRow, found);
   return byRow;
 }
 

@@ -256,6 +256,7 @@ function unanswered(result: TailscaleResult, command: string): string {
 /**
  * The result of a `tailscale` call, with `signal` left out when no signal ended the call: the runner says null for that. PURE.
  * @param result what the runner returned for the call
+ * @param result.signal the signal that ended the call, or null
  */
 export function tailscaleResultOf({ signal, ...result }: ExecResult): TailscaleResult {
   return signal ? { ...result, signal } : result;

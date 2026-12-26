@@ -56,14 +56,22 @@ export async function main(argv: string[], { home = homedir(), now = Date.now, o
 async function runSelftest(argv: string[], { out, sleep, ...ports }: Required<Pick<CommandDependencies, "home" | "now" | "out">> & CommandDependencies): Promise<number> {
   const { values } = parseArgs({ args: argv, options: { tick: { type: "boolean" } } });
   if (values.tick) {
-    const outcome = await tickSelftest({ ...ports, current: liveToolVersion() });
-    out(JSON.stringify(outcome));
+    out(await tickAnswer(ports));
     return EXIT.ok;
   }
   const reading = await sendSelftest(ports);
   const verdict = await judgeWaiting(reading, { now: ports.now, sleep });
   for (const text of formatReading(verdict, reading)) out(text);
   return { pass: EXIT.ok, degraded: EXIT.degraded, red: EXIT.red, pending: EXIT.red }[verdict.result];
+}
+
+/**
+ * The tick's outcome as the line its caller reads back.
+ * @param ports the seams of the tick
+ */
+async function tickAnswer(ports: Omit<Parameters<typeof tickSelftest>[0], "current">): Promise<string> {
+  const outcome = await tickSelftest({ ...ports, current: liveToolVersion() });
+  return JSON.stringify(outcome);
 }
 
 /**

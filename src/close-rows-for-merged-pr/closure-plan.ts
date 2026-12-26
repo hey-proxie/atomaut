@@ -153,8 +153,8 @@ export function planClosesNone({ prMergedAt, prBody, headRefName, prRepo, rowsRe
  * @param given.rowsRepo the repository whose rows are closed
  * @returns the row and the reason, or `null` when no line names the branch's row
  */
-export function closesNoneOwnRow({ body, headRefName, prRepo, rowsRepo }: OwnRowInput): OwnRow | null {
-  const own = rowNumberFromBranch(headRefName ?? null);
+export function closesNoneOwnRow({ body, headRefName = null, prRepo, rowsRepo }: OwnRowInput): OwnRow | null {
+  const own = rowNumberFromBranch(headRefName);
   if (own === null) return null;
   const lines = body.split(/\r?\n/);
   for (const line of lines) {

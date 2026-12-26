@@ -99,10 +99,9 @@ export function branchesToReplace(rowBranches: RowBranch[] | undefined, branchPr
   return replaceable;
 }
 
-function branchesByRow(rowBranches: RowBranch[] | undefined): Map<number, RowBranch[]> {
+function branchesByRow(rowBranches: RowBranch[] = []): Map<number, RowBranch[]> {
   const byRow: Map<number, RowBranch[]> = new Map();
-  const listed = rowBranches ?? [];
-  for (const found of listed) byRow.set(found.row, [...(byRow.get(found.row) ?? []), found]);
+  for (const found of rowBranches) byRow.set(found.row, [...(byRow.get(found.row) ?? []), found]);
   return byRow;
 }
 

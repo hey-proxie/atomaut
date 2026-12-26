@@ -257,7 +257,7 @@ export function latestSlot(now: Date, { minute, hour, weekday }: Slot): Date {
  * @param facts.graceHours how many hours a run may come late before the week counts as missing
  * @param facts.unread the descriptions of the reads that failed
  */
-export function ciHealthLiveness({ now, slot, runs, comments, workflowState, graceHours = GRACE_HOURS, unread = [] }: LivenessFacts): Reading {
+export function ciHealthLiveness({ now, slot, runs, comments, workflowState = "unread", graceHours = GRACE_HOURS, unread = [] }: LivenessFacts): Reading {
   const missing = unread.length > 0 ? unread : missingList(slot, runs, comments);
   if (slot === null || runs === null || comments === null) return cannotTell(missing);
 
@@ -265,7 +265,7 @@ export function ciHealthLiveness({ now, slot, runs, comments, workflowState, gra
   const graceEndsAt = new Date(slotAt.getTime() + graceHours * MS_PER_HOUR);
   const run = scheduledRunInSlot(runs, slotAt);
 
-  if (run === null) return noRunReading({ slotAt, graceEndsAt, graceHours, stillInGrace: now < graceEndsAt, comments, workflowState: workflowState ?? "unread" });
+  if (run === null) return noRunReading({ slotAt, graceEndsAt, graceHours, stillInGrace: now < graceEndsAt, comments, workflowState });
   return runReading({ run, slotAt, graceEndsAt, stillInGrace: now < graceEndsAt, comments });
 }
 

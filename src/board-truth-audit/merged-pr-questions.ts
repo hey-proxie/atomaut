@@ -12,7 +12,7 @@ import { closedRefsOf, finding } from "./row-readings.ts";
  * @param repository the tracker's `owner/name`
  * @returns row number to the PR that says it closes it: an unqualified `Closes #n` always, a qualified one only when it names `repo`
  */
-const closersOf = (prs: MergedPr[], repository: string | undefined): Map<number, number> => new Map(prs.flatMap((pr) => closedRefsOf(pr.body)
+const closersOf = (prs: MergedPr[], repository: string | undefined): Map<number, number> => new Map(prs.flatMap((pr) => closedRefsOf(pr.body ?? null)
   .filter((ref) => ref.repo === null || ref.repo === repository?.toLowerCase())
   .map((ref) => [ref.number, pr.number])));
 

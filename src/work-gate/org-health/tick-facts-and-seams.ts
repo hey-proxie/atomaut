@@ -124,11 +124,11 @@ function tickIoOf(seams: TickIoSeams) {
  * @param seams the readings, the waits and the rows
  */
 function ordersOf(seams: OrdersSeams) {
-  const { readings, stale, waits, openRowsRead, claimedComments, prsRead, keyedPrsRead, now } = seams;
+  const { readings, stale, waits, openRowsRead, claimedComments = null, prsRead, keyedPrsRead, now } = seams;
   const { held: heldOnSatisfied, rest } = splitHeldOnSatisfied(stale);
   const cap = { limit: MAX_ROW_ORDERS_PER_TICK };
   return [...readings, ...staleWaitOrders(rest), ...heldOnSatisfiedOrders(heldOnSatisfied, cap), ...umbrellaEdgeOrders(waits?.umbrella ?? [], cap),
-    ...scopeAddedOrders(scopeAddedReadings({ claimed: claimedScopesOf({ openRows: openRowsRead, claimedComments: claimedComments ?? null, holderOf: sessionOf }) }), cap),
+    ...scopeAddedOrders(scopeAddedReadings({ claimed: claimedScopesOf({ openRows: openRowsRead, claimedComments, holderOf: sessionOf }) }), cap),
     ...idleHoldOrders(idleHoldIncidents({ prs: prsRead === null ? null : [...prsRead, ...keyedPrsRead], facts: waits?.facts ?? null, now, repo: repositoryNow() }), cap)];
 }
 
