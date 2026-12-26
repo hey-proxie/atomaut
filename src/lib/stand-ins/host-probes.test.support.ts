@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import type { Asked, Said } from "./stand-in-programs.test.support.types.ts";
 
 /**
- * A host with no `codex`, a tool checkout at no release tag, and git config files read as `git config --file` reads them.
+ * A host with no `codex`, a tool checkout at no release tag, a units directory that is in no checkout, and git config files read as `git config --file` reads them.
  * @param asked the program the code under test asked for
  * @param asked.file the program's name
  * @param asked.args its arguments
@@ -12,6 +12,7 @@ export function hostProbes({ file, args }: Asked): Said | undefined {
   if (file === "codex") return { error: "ENOENT" };
   if (file !== "git") return undefined;
   if (args[0] === "tag") return { stdout: "" };
+  if (args[2] === "rev-parse") return { status: 128, stderr: "fatal: not a git repository\n" };
   return args[0] === "config" && args[1] === "--file" ? configValues(args[2]!, args[4]!) : undefined;
 }
 

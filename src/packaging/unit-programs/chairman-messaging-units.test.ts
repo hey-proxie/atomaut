@@ -4,18 +4,22 @@
  * Nothing here spawns `gh` or reaches the network: every reader is injected, and the real reads are of the tool's own `host/` directory, a fixture project and a two-commit repository built in a temp directory. A checkout that changes under the test, or whose history depth someone else chose, is never read.
  */
 
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { readFileSync, readdirSync, mkdirSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { basename, join } from "node:path";
 import "../host-units-project.ts";
+import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import { hostProbes } from "../../lib/stand-ins/host-probes.test.support.ts";
 import { WITHOUT_MESSAGING, systemctlStub } from "../host-units/host-units-fixture.ts";
 import { shippedUnits, SHIPPED_DIR, shippedUnitText, OPTIONAL_UNITS, TOOL_ENTRIES, declaredProjectKeys } from "../../host-units/shipped-unit-texts-and-declarations.ts";
 import { unitState, unitDrift, orphanedUnits, declaredCompileCache } from "../../host-units/host-drift-findings-and-notes.ts";
 import { hostUnitsInstall, unclassifiedEntries } from "../../host-units.ts";
 import { LONG_RUNNING_TEMPLATES } from "../../host/host-config.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+
+after(standInForFile(hostProbes));
 
 const isChairmanWatch = (unit: string) => unit.startsWith("a11ign-chairman-watch.");
 /**
