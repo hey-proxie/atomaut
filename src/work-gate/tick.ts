@@ -89,7 +89,7 @@ export function claimStallsWithFacts(rows: Parameters<typeof claimStallsNow>[0],
   let claimFacts: import("./claim-stall-tick/claim-row-readings.types.ts").ClaimFactsOfTick | null | undefined;
   const { run, openRowsPaced = false, ...stubs } = seams;
   const claimStalls = claimStallsNow(rows, claimedComments, { prs, onFacts: (facts) => { claimFacts = facts; }, openRowsPaced,
-    elsewhere: () => readElsewherePrs({ known: otherScopes }), trackers: () => otherTrackerClaims(otherScopes, run), waitFacts, ...stubs });
+    elsewhere: () => readElsewherePrs({ known: otherScopes }), trackers: () => otherTrackerClaims(otherScopes, run), waitFacts: waitFacts ?? undefined, ...stubs });
   return { claimStalls, claimFacts };
 }
 

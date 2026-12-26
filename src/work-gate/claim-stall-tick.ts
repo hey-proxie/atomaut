@@ -56,7 +56,7 @@ export const stallOrdersOrNone = (orders: import("../claims/claim-stall.types.ts
 export function claimStallsNow(rows: any[] | null, claimedComments: any[] | null, { prs, tick = claimStallTick, merged = readMergedPrs, elsewhere = readElsewherePrs,
   log = (line) => process.stderr.write(line), onFacts, trackers, waitFacts, openRowsPaced = false }: {
         prs: any[] | null; tick?: typeof claimStallTick; merged?: typeof readMergedPrs; elsewhere?: typeof readElsewherePrs; log?: (line: string) => void;
-        onFacts?: OnClaimFacts; trackers?: () => TrackerClaims[]; waitFacts?: WaitFacts | null;
+        onFacts?: OnClaimFacts; trackers?: () => TrackerClaims[]; waitFacts?: WaitFacts;
         openRowsPaced?: boolean;
     }) {
   const refused = noClaimReason({ rows, prs, openRowsPaced });
@@ -73,7 +73,7 @@ function noClaimsSaid(refused: string, { log, onFacts }: TickReport): never[] {
 
 /** The tick over `ask`'s rows and pull requests: the merged and elsewhere reads are paid only when some row of either carries the claim label, and each seam is passed only where `ask`'s caller gave one. */
 function claimedTick(ask: { rows: any[]; claimedComments: any[] | null; prs: any[]; tick: typeof claimStallTick; merged: typeof readMergedPrs;
-  elsewhere: typeof readElsewherePrs; onFacts?: OnClaimFacts; trackers: TrackerClaimsSource | undefined; waitFacts: WaitFacts | null | undefined; }) {
+  elsewhere: typeof readElsewherePrs; onFacts?: OnClaimFacts; trackers: TrackerClaimsSource | undefined; waitFacts?: WaitFacts; }) {
   const others = otherTrackerClaims(ask.trackers);
   const isAnyClaimed = isAnyRowClaimed(ask.rows, others);
   return ask.tick({ rows: ask.rows, claimedComments: ask.claimedComments, openPrs: ask.prs, mergedPrs: isAnyClaimed ? ask.merged() : null, ...(isAnyClaimed ? { elsewhere: ask.elsewhere() } : {}),
@@ -140,7 +140,7 @@ function isAnyRowClaimed(rows: any[], others: readonly TrackerClaims[]): boolean
  * @param options.record writes the nudges that were sent
  * @param options.trackers the other declared trackers' claimed rows
  * @param options.labelEventsOf a row's label history in a named tracker
- * @param options.waitFacts the facts a body `Waiting-for:` is read against (absent or `null` reads no body wait, the gate's own rule for ready rows)
+ * @param options.waitFacts the facts a body `Waiting-for:` is read against (absent reads no body wait, the gate's own rule for ready rows)
  */
 export function claimStallTick({ io = LIVE_HOST_READS, repo: repository = REPO_CHECKOUT, now = Date.now(),
   stateDir: stateDirectory = REVIEWER_STATE_DIR, log = (line) => process.stderr.write(line), read = readStallState, write = writeStallState, ...inputs }: ClaimStallTickInputs): import("../claims/claim-stall.types.ts").StallOrder[] {

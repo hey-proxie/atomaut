@@ -96,13 +96,13 @@ const REASON_SENTENCE = Object.freeze({
  * @param prs the pull requests to classify
  * @param options the narrowing of the stall reasons and the clock
  * @param options.required the required check names, or null when unread
- * @param options.reasons the stall reasons to send, or null for all of them
+ * @param options.reasons the stall reasons to send, or left out for all of them
  * @param options.nowMs the clock a check's age is measured against
  */
-export function stalledPrOrders(prs: any[], { required = null, reasons = null, nowMs = Date.now() }: StalledPrOptions = {}) {
+export function stalledPrOrders(prs: any[], { required, reasons, nowMs = Date.now() }: StalledPrOptions) {
   return (Array.isArray(prs) ? prs : [])
     .filter((pr) => pr && Number.isFinite(Number(pr.number)))
-    .filter((pr) => reasons === null || reasons.includes(stallReasonOf(pr, required, nowMs)))
+    .filter((pr) => reasons === undefined || reasons.includes(stallReasonOf(pr, required, nowMs)))
     .toSorted((a, b) => Number(a.number) - Number(b.number))
     .map((pr) => stallOrderOf(pr, required, nowMs))
     .filter((order) => order !== null);

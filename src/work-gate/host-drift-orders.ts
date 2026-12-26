@@ -93,9 +93,9 @@ const HOST_DRIFT_REMEDY_RULES = "THIS IS A DETECTOR, NOT AN INSTALLER. The tick 
  * the two apart in the CLI's output and the tests below assert the three separately rather than once.
  *
  *
- *        @param drift `host:check --json`'s findings; `null` or omitted means not asked or refused and emits nothing, so a caller that cannot read the host never produces a false all-clear or a false alarm
+ *        @param drift `host:check --json`'s findings; omitted means not asked or refused and emits nothing, so a caller that cannot read the host never produces a false all-clear or a false alarm
  */
-export function hostDriftOrders(drift: DriftFinding[] | null | undefined): HostDriftOrder[] {
+export function hostDriftOrders(drift?: DriftFinding[]): HostDriftOrder[] {
   const findings = Array.isArray(drift) ? drift : [];
   if (findings.every((f) => f.manualFix)) return [];
   return [hostDriftOrder(findings)];

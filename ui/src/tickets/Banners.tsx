@@ -31,7 +31,7 @@ export function StatusBanner({ children, action }: StatusBannerProps) {
  * @param props.held the check that failed and what it printed
  */
 export function HeldBanner({ held }: HeldBannerProps) {
-  if (held === null || held === undefined) return null;
+  if (held === null) return null;
   return <StatusBanner>No run starts while {held.name} fails: {held.reason}</StatusBanner>;
 }
 

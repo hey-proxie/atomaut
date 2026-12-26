@@ -245,7 +245,7 @@ function decideClaimArguments(lanes: DecideLanes) {
 function decideHostArguments(lanes: DecideLanes) {
   return { hostDrift: endGateSpan("hostDrift", readHostDrift()), closings: lanes.closings, trunkRed: endGateSpan("trunkRed", readTrunkRed()),
     offBoard: endGateSpan("settleOffBoard", settleOffBoardRows(lanes.offBoard, { openRows: lanes.allOpen, portFor: boardingPortOf })),
-    callCountSignals: endGateSpan("callCountSignals", rowCallCountSignals(lanes.allOpen, liveClaudeTurns(), { claimedComments: lanes.claimedComments, waitClearedAt: readWaitClearedAt })),
+    callCountSignals: endGateSpan("callCountSignals", rowCallCountSignals(lanes.allOpen, liveClaudeTurns(), { claimedComments: lanes.claimedComments ?? undefined, waitClearedAt: readWaitClearedAt })),
     bareAnswerLabels: endGateSpan("bareAnswerLabels", bareAnswerLabelOrders(withAnswerLabel([...lanes.allOpen, ...lanes.openPrs]), defaultRun, Date.now())),
     answerGiven: endGateSpan("answerGiven", answerGivenOrders({ openRows: lanes.allOpen })), labJobs: endGateSpan("labJobs", labJobRecordsOrSay()),
     ...endGateSpan("engineerShare", engineerShareReads(lanes.allOpen)) };
@@ -411,7 +411,7 @@ function tickLanesOf(tick: ReturnType<typeof readGateTick>, holder: ReturnType<t
 function emitOrders(tick: ReturnType<typeof readGateTick>, lanes: ReturnType<typeof tickLanes>, shelvedHere: ReturnType<typeof shelvedRowsOf>) {
   const performed = tick.performedOnPrs + tick.strippedClosedClaims;
   const { openRowsRead } = tick;
-  tick.orders.push(...deadMansSwitch({ orders: tick.orders, drain: tick.drain, performed, openRows: openRowsRead, agents: tick.herdrListing }), ...retrospectiveTick());
+  tick.orders.push(...deadMansSwitch({ orders: tick.orders, drain: tick.drain, performed, openRows: openRowsRead, agents: tick.herdrListing ?? undefined }), ...retrospectiveTick());
   endGateSpan("deadMansSwitch+retrospective");
   const emitted = quietOrgHealth(settleOverdueLists(tick.orders, { portFor: portOf }), { dir: REVIEWER_STATE_DIR });
   endGateSpan("settleOrders");

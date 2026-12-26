@@ -7,7 +7,7 @@ export type ClaimedScope = { number: number; holder: string | null; scope: strin
 /** A claimed row whose Region or Acceptance reads differently from what was claimed. */
 export type ScopeAddedReading = { kind: "scope-added-mid-row"; number: number; holder: string | null; claimed: string; live: string };
 /** The options of reading the claimed rows: the open rows, their comment pages, and the holder reader. */
-export type ClaimedScopesOptions = { openRows: OpenRow[] | null | undefined; claimedComments: RowComments[] | null | undefined; holderOf: (row: OpenRow) => string | null };
+export type ClaimedScopesOptions = { openRows: OpenRow[] | null; claimedComments: RowComments[] | null; holderOf: (row: OpenRow) => string | null };
 /** The options of the readings: the claimed rows. */
 export type ScopeAddedReadingsOptions = { claimed: ClaimedScope[] };
 /** The options of the orders: the most orders one tick emits. */

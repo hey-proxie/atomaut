@@ -20,7 +20,7 @@ import type { ClosingRowsNamed, EndedLabelsRead, EndedLabelsSeams, HeldRow, Reso
  * @param scope.rowsRepo the repository the `openRows` live in
  * @param scope.io `io` as `withPrOwners` reads it
  */
-export function withScopedPrOwners(prs: any[], openRows: any[], { rowsRepo: rowsRepository, io = null }: { rowsRepo: string; io?: Parameters<typeof withEndedLabels>[1] | null; }) {
+export function withScopedPrOwners(prs: any[], openRows: any[], { rowsRepo: rowsRepository, io }: { rowsRepo: string; io?: Parameters<typeof withEndedLabels>[1]; }) {
   return withNamedOwners(withClosingRowOwners(io ? withEndedLabels(prs, io) : prs, openRows, rowsRepository), openRows);
 }
 
@@ -128,7 +128,7 @@ function rowsNobodyHolds(pr: any, openRows: any[], rowsRepository?: string): Clo
  *        MEANS NOT ASKED, on purpose: a caller that names no source must not be answered by this host's herdr and ledgers, so `main`
  *        passes the live ones and every other caller stays pure.
  */
-export function withPrOwners(prs: any[], openRows: any[], { stampOf, io = null }: { stampOf?: (branch: string) => string | null; io?: Parameters<typeof withEndedLabels>[1] | null; } = {}) {
+export function withPrOwners(prs: any[], openRows: any[], { stampOf, io }: { stampOf?: (branch: string) => string | null; io?: Parameters<typeof withEndedLabels>[1]; } = {}) {
   return withNamedOwners(withClosingRowOwners(io ? withEndedLabels(prs, io) : prs, openRows), openRows, stampOf);
 }
 

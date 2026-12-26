@@ -52,7 +52,7 @@ function listedFilesOf(directory: string, list: typeof readdirSync): string[] {
   try {
     return list(directory) as string[];
   } catch (error) {
-    if ((error as ErrnoLike | null | undefined)?.code === "ENOENT") return [];
+    if ((error as ErrnoLike | undefined)?.code === "ENOENT") return [];
     throw error;
   }
 }
@@ -103,10 +103,10 @@ export function recordOf(raw: any): LabJobRecord | null {
  * Sessions used to re-poll `lab:status`, which re-read a large context to learn nothing, so the gate pushes each result to the holder, woken with the answer.
  * The row is matched by the number the record carries, because a unit's name says nothing about which row is waiting.
  * @param rows every open row
- * @param records `readLabJobRecords`'s answer; `null` is "not asked or refused" and emits nothing
+ * @param records `readLabJobRecords`'s answer; omitted when not asked or refused, and emits nothing
  * @param nowMs the time the record window is measured from
  */
-export function labJobFinishedOrders(rows: any[], records: LabJobRecord[] | null | undefined, nowMs: number): LabJobFinishedOrder[] {
+export function labJobFinishedOrders(rows: any[], records: LabJobRecord[] | undefined, nowMs: number): LabJobFinishedOrder[] {
   const live = (records ?? []).filter((r) => nowMs - Date.parse(r.finishedAt) < RECORD_WAKE_WINDOW_MS);
   const orders = [];
   const candidates = rows ?? [];

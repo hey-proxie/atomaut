@@ -11,10 +11,10 @@ import type { HeaderTitleProps, NewTicketButtonProps, TicketsHeaderProps } from 
  * @param props.onFold toggles every section open or closed
  * @param props.writer whether this instance writes tickets, which New ticket needs
  * @param props.onNewTicket opens the New ticket dialog, or is missing when New ticket is drawn disabled
- * @param props.pausedFor the name of the SSH connection that cannot be reached, or null while it can
+ * @param props.pausedFor the name of the SSH connection that cannot be reached, or left out while it can
  * @param props.lastKnown whether the tickets drawn are the last known ones
  */
-export function TicketsHeader({ count, allOpen, foldable, onFold, writer, onNewTicket, pausedFor = null, lastKnown = false }: TicketsHeaderProps) {
+export function TicketsHeader({ count, allOpen, foldable, onFold, writer, onNewTicket, pausedFor, lastKnown = false }: TicketsHeaderProps) {
   return (
     <div className="page-header tickets-header">
       <HeaderTitle count={count} lastKnown={lastKnown} />
@@ -36,7 +36,7 @@ function HeaderTitle({ count, lastKnown }: HeaderTitleProps) {
 
 function NewTicketButton({ onNewTicket, pausedFor }: NewTicketButtonProps) {
   return (
-    <button type="button" className="primary primary-small" disabled={onNewTicket === undefined} onClick={onNewTicket} {...(pausedFor === null ? {} : { title: `Paused until ${pausedFor} is reachable` })}>
+    <button type="button" className="primary primary-small" disabled={onNewTicket === undefined} onClick={onNewTicket} {...(pausedFor === undefined ? {} : { title: `Paused until ${pausedFor} is reachable` })}>
       <PlusIcon />
       New ticket
     </button>

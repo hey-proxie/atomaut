@@ -15,7 +15,7 @@ export type RowCallCountOrder = { session: string; cause: string; subject: strin
 /** The options of `rowCallCountSignals`: the comments of every claimed row, the threshold, the clock and the clearing-time reader. */
 export type RowCallCountOptions = {
   /** The comments on every claimed row, `{ number, comments }[]`, read once by the caller. */
-  claimedComments?: any[] | null;
+  claimedComments?: any[];
   /** The calls past which a row is a split candidate. */
   threshold?: number;
   /** The time the windows are read at, in epoch ms. */

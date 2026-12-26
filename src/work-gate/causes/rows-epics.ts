@@ -149,7 +149,7 @@ const DONE_WHEN_MAX_LINE_CHARS = 400;
  * no such section says so, because "nothing to check against" is itself a finding for the reader.
  * @param body the epic's body text, or `null` when it has none
  */
-function doneWhenNote(body: string | null | undefined) {
+function doneWhenNote(body: string | null) {
   const lines = doneWhenLines(body);
   if (lines.length === 0) {
     return "THIS EPIC HAS NO `## Done-when` SECTION, so there is nothing recorded to check the closed children against.\n";
@@ -163,7 +163,7 @@ function doneWhenNote(body: string | null | undefined) {
  * the rest is quoted as written, capped so one long epic cannot flood the order. `[]` when the body has no such section.
  * @param body the epic's body text, or `null` when it has none
  */
-export function doneWhenLines(body: string | null | undefined): string[] {
+export function doneWhenLines(body: string | null): string[] {
   const lines = String(body ?? "").split(/\r\n|\r|\n/);
   const start = lines.findIndex((line) => /^\s*#{1,6}\s+done[- ]when\b/i.test(line));
   if (start === -1) return [];

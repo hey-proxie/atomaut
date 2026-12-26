@@ -205,7 +205,7 @@ test("#4042: doneWhenLines reads the section and nothing around it", () => {
   assert.deepEqual(doneWhenLines(DONE_WHEN_2899), ["1. The gate raises it.", "2. **A live reading** after it merges."]);
   assert.deepEqual(doneWhenLines("### Done when\n- a\n"), ["- a"], "any heading depth, and 'Done when' with a space");
   assert.deepEqual(doneWhenLines("## Region\nx\n"), []);
-  assert.deepEqual(doneWhenLines(undefined), []);
+  assert.deepEqual(doneWhenLines(null), []);
   assert.equal(doneWhenLines(`## Done-when\n${"x\n".repeat(40)}`).length, 12, "capped, so one long epic cannot flood the order");
   assert.ok(doneWhenLines(`## Done-when\n${"y".repeat(900)}\n`)[0].length < 410);
 });

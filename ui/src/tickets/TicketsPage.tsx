@@ -96,7 +96,7 @@ function headerOf({ shell, page, openNewTicket }: PageShellProps) {
       count={headerCountOf({ loaded: isLoaded, shell, page })}
       allOpen={page.folding.allOpen} foldable={page.list.sections.length > 0} onFold={page.folding.foldAll} writer={config?.writer !== false}
       {...(openNewTicket === undefined ? {} : { onNewTicket: openNewTicket })}
-      pausedFor={pausedNameOf(unreachable, connection)} lastKnown={unreachable !== null && tickets.data !== null}
+      pausedFor={pausedNameOf(unreachable, connection) ?? undefined} lastKnown={unreachable !== null && tickets.data !== null}
     />
   );
 }
@@ -201,7 +201,7 @@ function ListTop({ page, shell }: PageAndShellProps) {
       <FilterRow filters={page.filters} list={page.list} />
       {page.fromSearch.banner === null ? null : <FromSearchBanner view={page.fromSearch.banner} />}
       {page.fromSearch.unreadable === null ? null : <StatusBanner>The ticket opened from search could not be read: {page.fromSearch.unreadable}. Open it from search again.</StatusBanner>}
-      <HeldBanner held={shell.queue.data?.held} />
+      <HeldBanner held={shell.queue.data?.held ?? null} />
       {shell.queue.data?.paused === true ? <PausedBanner /> : null}
       {page.actions.notice === null ? null : <StatusBanner>{page.actions.notice}</StatusBanner>}
     </>

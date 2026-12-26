@@ -2,7 +2,7 @@ import type { readAgents } from "../../agents/herdr-agents.ts";
 import type { postDaysTable, readProseFacts, boardTruthAudit } from "../../board/board-truth-audit.ts";
 
 /** The board inputs the tick holds when it runs the board-truth step. */
-export type BoardTruthInput = { openRowsRead: any[], claimedComments?: any[] | null, waitFacts: import("../../holds/wait-condition.types.ts").WaitFacts | null, now: number };
+export type BoardTruthInput = { openRowsRead: any[], claimedComments?: any[], waitFacts: import("../../holds/wait-condition.types.ts").WaitFacts | null, now: number };
 
 /** The options of `boardTruthNow`: the repository, runner, listing, post and log, each defaulted. */
 export type BoardTruthOptions = { repo?: string; run?: (commandArguments: string[]) => string; agents?: typeof readAgents; post?: typeof postDaysTable; log?: (line: string) => void; };
@@ -17,7 +17,7 @@ export type BoardPostOptions = { now: number; repo?: string; run?: (commandArgum
 export type BoardEffectOptions = { repo?: string; };
 
 /** The board reads `readBoardGh` makes from the tick's inputs. */
-export type BoardGhInput = { openRowsRead: any[]; claimedComments?: any[] | null; now: number; repo: string; run: (commandArguments: string[]) => string; agents: () => ReturnType<typeof readAgents>; };
+export type BoardGhInput = { openRowsRead: any[]; claimedComments?: any[]; now: number; repo: string; run: (commandArguments: string[]) => string; agents: () => ReturnType<typeof readAgents>; };
 
 /** The open rows as the audit reads them, and whether every claimed row has its comments. */
 export type OpenBoardRows = { openRows: any[]; commentsComplete: boolean; };

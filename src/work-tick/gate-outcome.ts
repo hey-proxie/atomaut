@@ -21,8 +21,8 @@ const GITHUB_STATUS_WALL = /^(?:github-status: operational \(call |github-status
  * journal for it. `undefined` when the line is absent or has no number: the tick must not fail, nor claim a zero, for a line it could not read.
  * @param gateStderr @returns {number | undefined}
  */
-export function githubStatusWallMs(gateStderr: string | null | undefined = ""): number | undefined {
-  const wall = GITHUB_STATUS_WALL.exec(gateStderr ?? "")?.[1];
+export function githubStatusWallMs(gateStderr: string = ""): number | undefined {
+  const wall = GITHUB_STATUS_WALL.exec(gateStderr)?.[1];
   return wall === undefined ? undefined : Number(wall);
 }
 
