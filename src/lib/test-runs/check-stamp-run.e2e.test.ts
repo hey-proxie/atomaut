@@ -6,12 +6,13 @@ import assert from "node:assert/strict";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { main } from "../../../scripts/check-changed-program.ts";
+import { fixtureGit } from "../git/git-fixture.ts";
 import { gitOutput, readStamp, stampPathOf } from "./check-stamp.ts";
 import { copiedRepository } from "./copied-repository-fixture.ts";
 
 const commit = (root: string): void => {
-  gitOutput(root, ["add", "-A"]);
-  gitOutput(root, ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "c"]);
+  fixtureGit(root, "add", "-A");
+  fixtureGit(root, "commit", "-q", "-m", "c");
 };
 
 /** A repository on `main` with one commit: a manifest whose `typecheck` passes, a `.gitignore`, and a note. */

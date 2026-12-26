@@ -18,7 +18,7 @@ import { environment, freed, freshIn, isGone, killAll, overruns, pause, pidIn, p
 import { isLockFree } from "../slot-ceiling/slot-lock.test.support.ts";
 
 
-const HOLD = fileURLToPath(new URL("../../suite-slots/suite-slot-hold.ts", import.meta.url));
+const HOLD = fileURLToPath(new URL("../../suite-slots/suite-slot-hold-program.ts", import.meta.url));
 const scratch = temporaryDirectoryForFile("suite-ceiling-");
 const fresh = freshIn(scratch);
 const started: ChildProcess[] = [];

@@ -18,7 +18,7 @@ import { environment, freed, freshIn, isGone, killAll, LOOP, overruns, pause, pi
 import { isLockFree } from "../slot-ceiling/slot-lock.test.support.ts";
 
 
-const SLOTS = fileURLToPath(new URL("../../suite-slots/suite-slots.ts", import.meta.url));
+const SLOTS = fileURLToPath(new URL("../../suite-slots/suite-slots-program.ts", import.meta.url));
 /** A grace period longer than a case waits: what is gone sooner was not left for the timer, which a CLI that exits with the command's status never reaches. */
 const LONG_GRACE_MS = 30_000;
 const CEILING = { maxHoldMs: 1500, graceMs: 1000 };

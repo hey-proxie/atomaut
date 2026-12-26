@@ -18,7 +18,7 @@ import { NICE_LEVEL, SLOT_COUNT, SLOT_DIR_ENV, SLOT_ENV } from "../../suite-slot
 import type { Ending, RefusalReport, RstestRun, TwoLoads } from "./suite-slot-refused.types.ts";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
-const SELF = join(REPO, "src", "suite-slots/suite-slot-hold.ts");
+const SELF = join(REPO, "src", "suite-slots/suite-slot-hold-program.ts");
 const RSTEST = join(REPO, "node_modules", "@rstest", "core", "bin", "rstest.js");
 const RUN_LIMIT_MS = 60_000;
 const MAX_NICE = 19;

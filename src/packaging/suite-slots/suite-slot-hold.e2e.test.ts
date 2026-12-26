@@ -21,7 +21,7 @@ import { isLockFree, lockFreedWithin, locksAreListed } from "../slot-ceiling/slo
 import { whileStopped } from "./suite-slot-hold-stopped.ts";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
-const SELF = join(REPO, "src", "suite-slots/suite-slot-hold.ts");
+const SELF = join(REPO, "src", "suite-slots/suite-slot-hold-program.ts");
 const MAX_NICE = 19;
 const RELEASE_LIMIT_MS = 3000;
 /** How often a waiting stub tries the slots again: each try starts a shell for each slot. */
