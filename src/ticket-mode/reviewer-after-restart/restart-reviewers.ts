@@ -189,7 +189,7 @@ function isWrittenSince(file: string | null, since: number): boolean {
 async function isPaneGone(pass: Pass, ref: ReviewerRef): Promise<boolean> {
   if (await pass.reviewer.settled(ref) !== "working") return pass.ctx.reviewerReposts.get(`${ref.pr}@${ref.head}`)?.retryAt === undefined;
   if (pass.restart === "instance" || !didStartBeforeHerdr(pass, ref)) return false;
-  if (isShowingNoAgent(pass, ref.head)) return true;
+  if (pass.agents !== null && isShowingNoAgent(pass, pass.agents, ref.head)) return true;
   pass.seams.log(`${ref.pr}: the reviewer for ${ref.head.slice(0, 8)} was started before herdr's restart but still reads working, so it is left to the sweep`);
   return false;
 }
@@ -202,9 +202,8 @@ function didStartBeforeHerdr({ ctx, herdrStartedMs }: Pass, ref: ReviewerRef): b
 }
 
 /** Whether herdr's listing `agents` has the seat of the reviewer for `head`, by the seats `ctx` remembers, with no agent detected in any of its panes. A listing that could not be read says nothing. */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- the listing is null, not undefined, when herdr could not be read, and a destructuring default would not replace null
-function isShowingNoAgent({ ctx, agents }: Pass, head: string): boolean {
+function isShowingNoAgent({ ctx }: Pass, agents: NonNullable<Pass["agents"]>, head: string): boolean {
   const seats = new Set([...ctx.reviewerMemory.heads].filter(([, at]) => at === head).map(([label]) => label));
-  const holders = (agents ?? []).filter((agent) => seats.has(agent.label));
+  const holders = agents.filter((agent) => seats.has(agent.label));
   return holders.length > 0 && holders.every((agent) => agent.status === "unknown");
 }

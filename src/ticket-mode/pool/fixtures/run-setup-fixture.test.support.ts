@@ -72,6 +72,8 @@ export async function agentIs(run: Pick<ReturnType<typeof setup>, "pool" | "stat
 }
 
 
+const DEFAULT_CLONES = { "nbl-ui-netbox": "/repos/nbl-ui-netbox", "nbl-ui-platform-libs": "/repos/libs" };
+
 /**
  * `parents` gives a ticket its parent's key. A ticket without one is shaped as a run queued before tickets carried a parent. `git` is the pool's git.
  * The real `~/.claude.json` is never written, so each pre-trust of a run's folders is recorded in `trusted` instead.
@@ -95,10 +97,9 @@ export async function agentIs(run: Pick<ReturnType<typeof setup>, "pool" | "stat
  * @param given.trustDirs the function that pre-trusts a run's folders
  * @param given.git the git the pool asks, by default the stand-in outside any repository
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- clones keeps a body `??` fallback: an object default would trip clean-code/no-object-as-default-parameter, and `??` also takes the fallback for a null, which a default would not
-export function setup({ max = 2, keys = ["NBF-1", "NBF-2", "NBF-3"], tickets = {}, source: tracker = source, parents = {}, planFirst = [], batch = false, pluginRecord, gh, codeHost, reviewerPort, preflight, now = () => 100, clones, wait, queueWritten, trustDirs, git }: SetupGiven = {}) {
+export function setup({ max = 2, keys = ["NBF-1", "NBF-2", "NBF-3"], tickets = {}, source: tracker = source, parents = {}, planFirst = [], batch = false, pluginRecord, gh, codeHost, reviewerPort, preflight, now = () => 100, clones = DEFAULT_CLONES, wait, queueWritten, trustDirs, git }: SetupGiven = {}) {
   const root = temporaryDirectory("ticket-pool-");
-  const settings = parseTicketSettings({ clones: clones ?? { "nbl-ui-netbox": "/repos/nbl-ui-netbox", "nbl-ui-platform-libs": "/repos/libs" }, stateDir: join(root, "state"), tickets });
+  const settings = parseTicketSettings({ clones, stateDir: join(root, "state"), tickets });
   const store = queueStoreOf(initialQueue(max, keys, { parents, planFirst, batch }));
   const { status, screen, fakeHerdr, trusted, recordTrust } = herdrAndTrust();
   const extras = extrasOf({ root, settings, pluginRecord, gh, codeHost, reviewerPort, preflight, wait, queueWritten, git });

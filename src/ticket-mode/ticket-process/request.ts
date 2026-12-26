@@ -38,7 +38,7 @@ export function startRequestOf(argv: readonly string[]): StartRequest | string {
   const command = argv.slice(commandArguments.length + 1);
   const name = valueOf(commandArguments, "name") ?? "";
   const limit = valueOf(commandArguments, "limit") ?? "";
-  const request = { name, limit, limitMs: limitOf(limit), dir: valueOf(commandArguments, "dir"), ports: valuesOf(commandArguments, "port").map(Number), health: valueOf(commandArguments, "health"), env: valuesOf(commandArguments, "env"), command };
+  const request = { name, limit, limitMs: limitOf(limit), dir: valueOf(commandArguments, "dir") ?? ".", ports: valuesOf(commandArguments, "port").map(Number), health: valueOf(commandArguments, "health"), env: valuesOf(commandArguments, "env"), command };
   return problemOf(request) ?? request;
 }
 

@@ -20,7 +20,7 @@ export type OnDemandGiven = {
 };
 
 /** What the answer for a posted review is said of. */
-export type PostedReviewGiven = { url: string; state: ReviewState | null; at: string; word: string | null };
+export type PostedReviewGiven = { url: string; state: ReviewState | null; at: string; word: string };
 
 /** What the answer for a head already held or already started is said of. */
 export type HeldGiven = { url: string; at: string; port: ReviewerPort; started: ReadonlySet<string> };

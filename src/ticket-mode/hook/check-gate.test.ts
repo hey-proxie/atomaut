@@ -9,7 +9,7 @@ import { stampPathOf, writeStamp } from "../../lib/test-runs/check-stamp.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { pushesOf } from "../shell-reading/git-commands.ts";
 import { main } from "../hook.ts";
-import { substituteCheckGit } from "./check-gate.ts";
+import { cliCheckGit, substituteCheckGit } from "./check-gate.ts";
 import { memoryCheckGit } from "./check-git-memory.test.support.ts";
 
 const PUSH = "git push -u origin b";
@@ -17,7 +17,7 @@ const WITH_CHECK = { scripts: { "check:changed": "node scripts/check-changed.ts"
 
 const { git, commit } = memoryCheckGit();
 substituteCheckGit(git);
-after(() => substituteCheckGit(null));
+after(() => substituteCheckGit(cliCheckGit));
 
 /** A repository whose check has passed on the tree of `HEAD`. */
 function checkedRepository(): string {

@@ -14,8 +14,7 @@ const MARKDOWN_LEAD = /^[\s>*\-+#\d.)]+/;
 const plain = (line: string): string => line.replace(MARKDOWN_LEAD, "").replaceAll(/[*_`]/g, "").replaceAll(/\s+/g, " ").trim().toLowerCase();
 
 /** The lines of `decisions` long enough to be quoted, as {@link plain} reads them. */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- null is a value of decisions too, and a default parameter only replaces undefined
-const quotable = (decisions: string | null | undefined): string[] => (decisions ?? "").split("\n").map(plain).filter((line) => line.length >= QUOTE_MIN_CHARS);
+const quotable = (decisions: string): string[] => decisions.split("\n").map(plain).filter((line) => line.length >= QUOTE_MIN_CHARS);
 
 /**
  * What of the worker's `replies` disputes a decision: the line it says so in, or the decision line it quotes, or null when it disputes none. `decisions` are the texts the decisions come from (the plan's, the ticket's). PURE.
@@ -23,7 +22,7 @@ const quotable = (decisions: string | null | undefined): string[] => (decisions 
  * @param replies the worker's replies to the block
  * @param decisions the texts the decisions come from
  */
-export function disputedDecision(replies: readonly string[], decisions: readonly (string | null | undefined)[]): string | null {
+export function disputedDecision(replies: readonly string[], decisions: readonly string[]): string | null {
   const quoted = decisions.flatMap(quotable);
   for (const reply of replies) {
     const said = disputeIn(reply, quoted);
