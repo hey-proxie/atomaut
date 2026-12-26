@@ -31,7 +31,7 @@ The references therefore split across two different things: **the tool's own his
 
 By area: `src/` 1,254 files, `.acceptance/` 565, `plugins/` 123, `ui/` 42, `host/` 31, `.github/` 22, `docs/` 17, root 9, `scripts/` 3, `evals/` 1. Of `src/`'s 1,254, only 364 are neither tests nor fixtures, and most of those are comments citing where a behaviour was found or measured.
 
-Two guards already enforce the split where it matters. `src/packaging/source-guards/state-directory-spelled.test.ts` fails a source line that spells `~/.cache/a11ign` itself instead of asking `stateEntryPath` (the indirection HEY-127 added), and `src/ticket-mode/no-a11ign-defaults.test.ts` fails a host default that resolves to an a11ign path. The live state path is already behind an accessor; a state move is a constant and a unit file, not a sweep.
+Two guards already enforce the split where it matters. `src/packaging/source-guards/state-directory-spelled.test.ts` fails a source line that spells `~/.cache/a11ign` itself instead of asking `stateEntryPath` (the indirection HEY-127 added), and `src/ticket-mode/published-defaults/no-a11ign-defaults.test.ts` fails a host default that resolves to an a11ign path. The live state path is already behind an accessor; a state move is a constant and a unit file, not a sweep.
 
 ## The options
 

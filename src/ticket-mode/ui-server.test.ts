@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { pairedBy } from "./ui-server.ts";
 import { builtUi, pairedCookie, pairWith, ui, WORK, type Served } from "./ui-server/ui-server-fixture.ts";
-import type { ErrorAnswer } from "./secret-route.types.ts";
+import type { ErrorAnswer } from "./board-server/secret-route.types.ts";
 import type { PairCodeAnswer } from "./ui-server.types.ts";
 import type { Closable } from "./ui-server.types.ts";
 
