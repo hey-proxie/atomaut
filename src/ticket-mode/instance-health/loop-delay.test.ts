@@ -115,7 +115,6 @@ async function holdLoop(ms: number): Promise<void> {
   await new Promise((done) => { setTimeout(done, 30); });
   const until = performance.now() + ms;
   while (performance.now() < until) {
-    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // hold the loop
   }
   await new Promise((done) => { setTimeout(done, 30); });

@@ -39,8 +39,6 @@ function herdrRefusalMessage(error: unknown): string | undefined {
     const message = JSON.parse(String((error as CommandFailureOutput)?.stdout ?? "")).error?.message;
     return typeof message === "string" ? message : undefined;
   } catch {
-    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
-    // not herdr's JSON
     return undefined;
   }
 }

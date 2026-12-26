@@ -123,7 +123,6 @@ function removeLeftovers({ staging, unpacked }: FetchJob): void {
     try {
       rmSync(leftover, { recursive: true, force: true });
     } catch {
-      // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
       // left for the next fetch, and for `pruneVersions`
     }
   }

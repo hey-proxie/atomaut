@@ -20,7 +20,6 @@ test("A11-282: stopping the instance stops the plugin checks it started, and the
     await assertCheckEnded(pid);
   } finally {
     try { process.kill(pid, "SIGKILL"); } catch {
-      // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
       // already gone
     }
   }

@@ -30,7 +30,6 @@ const git = (...arguments_: string[]) =>
 
 function removeWorktree(tree: string): void {
   try { git("worktree", "remove", "--force", tree); } catch {
-    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // already gone
   }
 }
@@ -56,7 +55,6 @@ test("#1128 MUTATION TARGET: stamped with the WRONG session, the answer changes"
     assertStampDecidesTheAnswer(worktree);
   } finally {
     try { git("worktree", "remove", "--force", worktree); } catch {
-      // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
       // already gone
     }
     rmSync(base, { recursive: true, force: true });
@@ -159,7 +157,6 @@ test("#1128 THE CALLER: `--stamp` writes the stamp, and the read then names the 
       assertCliStampIsReadBack(worktree);
     } finally {
       try { git("worktree", "remove", "--force", worktree); } catch {
-        // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
         // already gone
       }
       rmSync(base, { recursive: true, force: true });
@@ -185,7 +182,6 @@ const PROJECT_HAS_GITIGNORE = existsSync(join(REPO, ".gitignore"));
     assertStampLeavesWorktreeClean(worktree);
   } finally {
     try { git("worktree", "remove", "--force", worktree); } catch {
-      // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
       // already gone
     }
     rmSync(base, { recursive: true, force: true });

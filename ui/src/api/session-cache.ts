@@ -64,7 +64,6 @@ function dropOlderCopy(key: string): void {
   try {
     tabStorage()?.removeItem(key);
   } catch {
-    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // Refused storage keeps nothing, and so has nothing older to draw.
   }
 }
@@ -74,7 +73,6 @@ export function clearCached(): void {
   try {
     removeKeptAnswers(tabStorage());
   } catch {
-    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // Refused storage keeps nothing to drop.
   }
 }

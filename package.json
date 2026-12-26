@@ -44,7 +44,7 @@
   },
   "devDependencies": {
     "@changesets/cli": "3.2.0",
-    "@hey-proxie/clean-code-lint": "file:vendor/hey-proxie-clean-code-lint-0.0.0-main.549aa34.tgz",
+    "@hey-proxie/clean-code-lint": "file:vendor/hey-proxie-clean-code-lint-0.0.0-main.e4cba61.tgz",
     "@rstest/core": "^0.12.6",
     "@types/node": "^25.9.13",
     "eslint": "10.17.0",

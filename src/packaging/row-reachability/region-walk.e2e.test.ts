@@ -152,13 +152,11 @@ function assertCarrierOnItsOwnRef(): void {
     try {
       execFileSync("git", ["update-ref", "-d", REF], { encoding: "utf8", env: environment });
     } catch {
-      // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
       // never created -- nothing to remove
     }
     try {
       execFileSync("rm", ["-f", temporaryIndex]);
     } catch {
-      // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
       // already gone
     }
   }

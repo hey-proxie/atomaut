@@ -100,7 +100,6 @@ function countSpawn(ledger: LedgerParts, { kind, first, ms }: SpawnCount): void 
   try {
     recordCall(ledger, { site: callSiteOf(stack()), program: programOf(kind, first), ms });
   } catch {
-    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // Measuring is never worth changing what the spawn answered.
   }
 }
