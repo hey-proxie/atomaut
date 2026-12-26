@@ -80,10 +80,10 @@ function openRowsText(world: FakeRowsWorld, repository: string, limit: number): 
 }
 
 function fileRowFrom(world: FakeRowsWorld, filing: FakeFiling, { argv }: Parameters<CodeHostRows["fileRowFromArguments"]>[0]): string {
-  const repository = flagValues(argv, "repo").at(0) ?? world.repo;
+  const repository = flagValues(argv, "repo")[0] ?? world.repo;
   filing.filed.push([...argv]);
   const number = world.takeNumber();
-  const row: FakeRow = { number, title: flagValues(argv, "title").at(0) ?? "", body: flagValues(argv, "body").at(0) ?? "", state: "OPEN", labels: flagValues(argv, "label"), createdAt: new Date(world.now()).toISOString(), closedAt: null, comments: [], blockedBy: [], onBoard: false, boardStatus: null };
+  const row: FakeRow = { number, title: flagValues(argv, "title")[0] ?? "", body: flagValues(argv, "body")[0] ?? "", state: "OPEN", labels: flagValues(argv, "label"), createdAt: new Date(world.now()).toISOString(), closedAt: null, comments: [], blockedBy: [], onBoard: false, boardStatus: null };
   if (repository === world.repo) world.rows.set(number, row);
   else world.foreignRows.set(keyOf(repository, number), row);
   return `https://github.com/${repository}/issues/${number}`;
@@ -129,7 +129,7 @@ function roadmapFieldIn(filing: FakeFiling, owner: string, boardNumber: number):
  * @param name the flag's name, without its dashes
  */
 function flagValues(argv: string[], name: string): string[] {
-  return argv.flatMap((argument, index) => (argument === `--${name}` ? [argv.at(index + 1) ?? ""] : (argument.startsWith(`--${name}=`) ? [argument.slice(name.length + 3)] : [])));
+  return argv.flatMap((argument, index) => (argument === `--${name}` ? [argv[index + 1] ?? ""] : (argument.startsWith(`--${name}=`) ? [argument.slice(name.length + 3)] : [])));
 }
 
 function rowIn(world: FakeRowsWorld, repository: string, number: number): FakeRow {

@@ -115,13 +115,13 @@ function closedPullRequestNumbers({ branch }: BranchNamed, branchPrs: BranchPull
  * #3892: `readBranchPrs` for the branches the question is ABOUT -- those carrying an UNCLAIMED ready row's number -- and for no others, so a tick with none pays no call.
  * A claimed row's branch is its holder's and nothing here releases it.
  * @param readyRows the ready rows whose unclaimed numbers select the branches to ask about
- *  @param rowBranches the branches on `origin` by row; left out (not read) asks nothing
+ *  @param rowBranches `null` (not asked) asks nothing
  * @param run how commands run, defaulted to the real run
  */
-export function readBranchPrsOfUnclaimed(readyRows: any[], rowBranches: BranchOfRow[] | undefined, run: RunCommand = defaultRun): BranchPullRequest[] | undefined {
+export function readBranchPrsOfUnclaimed(readyRows: any[], rowBranches: BranchOfRow[] | null, run: RunCommand = defaultRun): BranchPullRequest[] | null {
   const unclaimed = new Set(readyRows.filter((row) => !labelsOf(row).includes(CLAIM_LABEL) && !sessionOf(row)).map((row) => Number(row.number)));
   const asked = (rowBranches ?? []).filter(({ row }) => unclaimed.has(row));
-  return asked.length === 0 ? undefined : readBranchPrs(asked, run) ?? undefined;
+  return asked.length === 0 ? null : readBranchPrs(asked, run);
 }
 
 /**

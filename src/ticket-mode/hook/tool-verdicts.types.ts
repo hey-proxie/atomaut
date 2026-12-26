@@ -15,6 +15,7 @@ export type ToolVerdictOptions = {
   /** What the tracker plugins declare a new-ticket run files with: every tracker plugin of the registry's catalog when absent. */
   trackers?: readonly TrackerWriting[];
   /** The keys the run has created so far, from its record; null when the record cannot be read. */
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- `createdRecord` (hook.ts) gives null for a record it cannot read, and the published `toolVerdict` may be called with no record at all.
   created?: readonly string[] | null;
   /** The UUIDs of the tickets in `created` whose creation answered with one. */
   createdIds?: readonly string[];

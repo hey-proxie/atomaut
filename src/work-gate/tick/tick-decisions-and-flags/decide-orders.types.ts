@@ -8,7 +8,10 @@ import type { readTrunkRed } from "../../../trunk/trunk-red.ts";
 import type { ownerlessAsks } from "../../pr-orders.ts";
 import type { LineSink } from "../../index.types.ts";
 
-/** Every reading one tick's orders are decided from. */
+/**
+ * Every reading one tick's orders are decided from. A replayed shadow record hands `decide` the gate's own arguments, so the readings of `GateNullableKey` can still arrive as JSON `null`:
+ * the readers inside `decide` must go on taking it.
+ */
 export type DecideInput = {
         prs: any[]; readyRows: any[]; promotableRows?: any[]; chairmanBlocked?: any[]; nowMs?: number; recheck?: boolean; rowReviewSkill?: boolean; prOwnerRouting?: boolean; ownerlessAsk?: boolean; outsideSessionPr?: boolean; sameHeadRefail?: boolean;
         primaryPaced?: boolean;
@@ -41,7 +44,7 @@ export type DecidedOrders = {
 }[];
 
 /** The readings `DecideInput` leaves out when the gate could not make them. The gate's own arguments keep them as `null`, which the shadow record writes as JSON `null`. */
-export type GateNullableKey = "required" | "unarmed" | "hostDrift" | "primaryDrift" | "closings" | "baseTip" | "offBoard" | "labJobs" | "waitFacts";
+export type GateNullableKey = "required" | "unarmed" | "hostDrift" | "primaryDrift" | "closings" | "baseTip" | "offBoard" | "labJobs" | "waitFacts" | "rowBranches" | "branchPrs";
 
 /** The arguments the gate builds for one tick: `DecideInput`, with the readings of `GateNullableKey` `null` where the gate could not make them. */
 export type GateDecideArguments = Omit<DecideInput, GateNullableKey> & { [K in GateNullableKey]-?: NonNullable<DecideInput[K]> | null };

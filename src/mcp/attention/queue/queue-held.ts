@@ -71,14 +71,14 @@ function runsByPath(queued: readonly ViewEntry[], entries: readonly ViewEntry[])
 
 /** The name with the most members in `groups`, the first by name of a tie, with its members, or null when there is no group. PURE. */
 function largest<T>(groups: ReadonlyMap<string, readonly T[]>): readonly [string, readonly T[]] | null {
-  return [...groups].toSorted(([a, first], [b, second]) => second.length - first.length || a.localeCompare(b)).at(0) ?? null;
+  return [...groups].toSorted(([a, first], [b, second]) => second.length - first.length || a.localeCompare(b))[0] ?? null;
 }
 
 /** Who has the file `path` that `runs` wait on: a holder that is not queued itself, since a queued one only has it reserved, else the first named. `entries` is the queue. PURE. */
 function holderOf(path: string, runs: readonly Held[], entries: readonly ViewEntry[]): string {
   const holders = runs.flatMap(({ waits }) => waits.filter((wait) => wait.path === path).map(({ holder }) => holder));
   const isQueued = (key: string): boolean => entries.some((entry) => entry.ticket.key === key && entry.phase === "queued");
-  return holders.find((key) => !isQueued(key)) ?? holders.at(0) ?? "";
+  return holders.find((key) => !isQueued(key)) ?? holders[0] ?? "";
 }
 
 /** Start anyway for the oldest of `runs`, held by the run `holder`, that it can start; else the wait for the ticket that blocks the oldest, or for `holder`. `entries` is the queue. PURE. */
@@ -86,7 +86,7 @@ function startAct(runs: readonly ViewEntry[], entries: readonly ViewEntry[], hol
   const oldest = runs.toSorted((a, b) => (a.queuedAt ?? 0) - (b.queuedAt ?? 0));
   const startable = oldest.find((entry) => runActions(entry, undefined, entries).includes("start-anyway"));
   if (startable !== undefined) return `start_anyway(key: "${startable.ticket.key}", reason: "<why it may run beside ${holder}>", confirm: true)`;
-  const blocker = oldest.flatMap((entry) => waitsOn(entry, entries)).at(0)?.key ?? holder;
+  const blocker = oldest.flatMap((entry) => waitsOn(entry, entries))[0]?.key ?? holder;
   return `no board action: wait for ${blocker}`;
 }
 

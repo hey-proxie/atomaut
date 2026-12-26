@@ -40,7 +40,7 @@ import type { BranchHead, OpenPrListing, OpenPrOnBranch, OpenPrSentenceInput, Ro
  *
  * @param readyRows the `ready` rows (`readReadyRows`)
  * @param options the reads the orders are made from; each field is optional
- * @param options.rowBranches `readRowBranches`'s answer. `null` (the default) is "not asked or refused" and emits NOTHING:
+ * @param options.rowBranches `readRowBranches`'s answer. Left out (the default) is "not asked or refused" and emits NOTHING:
  *        a tick that could not reach `origin` must not invent this condition, and must not report a
  *        false all-clear either -- it simply says nothing new, which is what it did before #2031.
  * @param options.openPrs the open pull requests the tick already
@@ -53,7 +53,7 @@ import type { BranchHead, OpenPrListing, OpenPrOnBranch, OpenPrSentenceInput, Ro
  */
 export function rowBranchOrders(readyRows: any[], { rowBranches, openPrs = [], branchPrs }: RowBranchOptions = {}): RowBranchOrder[] {
   if (!Array.isArray(rowBranches)) return [];
-  return unshippedOrdersOf(readyRows, { byRow: branchIndex(rowBranches), replaceable: branchesToReplace(rowBranches, branchPrs ?? undefined) }, openPrs);
+  return unshippedOrdersOf(readyRows, { byRow: branchIndex(rowBranches), replaceable: branchesToReplace(rowBranches, branchPrs) }, openPrs);
 }
 
 function unshippedOrdersOf(readyRows: any[], index: UnshippedIndex, openPrs: OpenPrListing[]) {

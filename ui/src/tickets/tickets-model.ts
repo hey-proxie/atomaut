@@ -40,7 +40,7 @@ export const labelChoicesOf = (chosen: ReadonlySet<string>): Set<string> => clea
  * @param options.plan the plan pattern, or null when the board looks for none
  */
 export function shownTickets(projectTickets: readonly TicketView[], universe: readonly TicketView[], { filters, plan }: ShownTicketsOptions): TicketView[] {
-  const planFilter = plan === null || filters.plan === null ? null : { pattern: plan, choice: filters.plan };
+  const planFilter = plan === null || filters.plan === null ? undefined : { pattern: plan, choice: filters.plan };
   const kept = visibleTickets(ticketsOfGoal(projectTickets, filters.goal), { search: filters.search, plan: planFilter, priorities: filters.priorities });
   return withLabels(kept, labelChoicesOf(filters.labels), { listed: projectTickets, universe });
 }

@@ -184,18 +184,18 @@ test("readBranchPrs refuses a FULL page: `gh` cuts the oldest, so a merged pull 
 
 test("a full page leaves the row SHELVED through the tick's reader, not offered", () => {
   codeHostWith(...manyClosed(1000));
-  assert.equal(readBranchPrsOfUnclaimed([row()], onOrigin(BRANCH)), undefined);
+  assert.equal(readBranchPrsOfUnclaimed([row()], onOrigin(BRANCH)), null);
   codeHostWith([BRANCH, 3834, "CLOSED"]);
   assert.deepEqual(readBranchPrsOfUnclaimed([row()], onOrigin(BRANCH)), [pr(3834, "CLOSED")]);
 });
 
 test("readBranchPrsOfUnclaimed asks only about branches of UNCLAIMED ready rows, and nothing when there are none", () => {
   const { asked } = codeHostWith();
-  assert.equal(readBranchPrsOfUnclaimed([row(ROW, ["ready", "in-progress"])], onOrigin(BRANCH)), undefined);
+  assert.equal(readBranchPrsOfUnclaimed([row(ROW, ["ready", "in-progress"])], onOrigin(BRANCH)), null);
   assert.equal(asked.length, 0, "a claimed row's branch is its holder's");
   assert.deepEqual(readBranchPrsOfUnclaimed([row()], onOrigin(BRANCH)), []);
   assert.equal(asked.length, 1, "the same fixture, unclaimed, DOES ask");
-  assert.equal(readBranchPrsOfUnclaimed([row()], undefined), undefined);
+  assert.equal(readBranchPrsOfUnclaimed([row()], null), null);
 });
 
 test("branchesToReplace names the closed PRs per branch", () => {

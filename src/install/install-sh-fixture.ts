@@ -14,7 +14,7 @@ import type { FixtureOptions, InstallInput, ReleaseCommit, StubInput, TerminalIn
 const INSTALL_SH = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "install.sh");
 const TAGS = ["v0.2.0", "v0.9.0", "v0.10.0", "v0.11.0-rc1"];
 /** The releases a case cuts later: their commits are in the repository from the start, under `refs/held/`, where no clone or fetch sees them. */
-const HELD: Partial<Record<string, Record<string, unknown>>> = { "v0.12.0": { dependencies: { leftpad: "^1.0.0" } }, "v0.13.0": { atomaut: { shipsUiBuild: true } } };
+const HELD: Record<string, Record<string, unknown>> = { "v0.12.0": { dependencies: { leftpad: "^1.0.0" } }, "v0.13.0": { atomaut: { shipsUiBuild: true } } };
 const BASH = "/bin/bash";
 const GIT_ENV = sandboxGitEnvironment({ GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" });
 export const PINNED_PNPM = "pnpm@10.34.5";

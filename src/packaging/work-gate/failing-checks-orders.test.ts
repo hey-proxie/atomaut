@@ -15,7 +15,6 @@ import { MAX_DELIVERIES } from "../../wake/fyi-delivery-and-limits.ts";
 import { seedWorld, noGh, RED, PENDING, draft, decide } from "./gate-builders-fixture.ts";
 import type { DecidedOrder, OrderCauseAndSession, OrderedCause, OrderSession } from "./index.types.ts";
 import type { RedChecksOrder, RedOrderOptions } from "./failing-checks-orders.types.ts";
-import type { BaseTip } from "../../work-gate/pr-checks.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -232,7 +231,7 @@ test("an unread tip or a missing start time is UNKNOWN, never `has not moved`", 
   assert.doesNotMatch(prompt, /has NOT moved|has MOVED/);
 });
 
-function assertUnreadTipIsUnknown(baseTip: BaseTip | null | undefined) {
+function assertUnreadTipIsUnknown(baseTip: RedOrderOptions["baseTip"]) {
   const { prompt } = redOrder({ baseTip });
   assert.match(prompt, /NOT READ this tick[^]*UNKNOWN/, "an unread tip is not evidence that main stood still");
   assert.doesNotMatch(prompt, /has NOT moved|has MOVED/);
@@ -300,7 +299,7 @@ test("the prompt names BOTH regimes and chooses neither", () => {
   for (const baseTip of [TIP_AFTER, TIP_BEFORE, null]) assertPromptNamesBothRegimes(baseTip);
 });
 
-function assertPromptNamesBothRegimes(baseTip: BaseTip | null | undefined) {
+function assertPromptNamesBothRegimes(baseTip: RedOrderOptions["baseTip"]) {
   const { prompt } = redOrder({ baseTip });
   assert.match(prompt, /stale merge ref[^]*PUSH or `update-branch`/, "regime 1: a push clears it");
   assert.match(prompt, /`gh run rerun` reuses the same merge ref and cannot clear it/);

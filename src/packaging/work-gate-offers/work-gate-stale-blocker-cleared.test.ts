@@ -214,8 +214,7 @@ const closingsOf = (rows: object[] = listing) => recentlyClosedOver(rows).closin
  */
 function recentlyClosedOver(rows: readonly object[] | null | Error) {
   const host = createFakeCodeHost();
-  if (rows === null) host.rowsWorld.gate.recentlyClosedAnswersNull = true;
-  else host.rowsWorld.gate.recentlyClosed = rows;
+  host.rowsWorld.gate.recentlyClosed = rows;
   let reads = 0;
   const read = host.rows!.recentlyClosedRowsOf;
   host.rows!.recentlyClosedRowsOf = (request) => { reads += 1; return read(request); };

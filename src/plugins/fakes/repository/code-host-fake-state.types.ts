@@ -21,7 +21,7 @@ export type FakePull = {
    * The patch id of each commit's diff from the base, by commit (contract 4.3): two commits with one id are an equal patch. A pull request given none is one whose patches the fake cannot read, and `readEqualPatchApproval` answers null for it,
    * as it does for a commit the map does not name.
    */
-  patchIds?: Readonly<Partial<Record<string, string>>>;
+  patchIds?: Readonly<Record<string, string>>;
   feedback: Partial<PullFeedback>; replies: readonly Reply[]; body?: string; /** More of the pull request as the gate reads it (`ReviewState.view`), such as its `reviews` with their bodies (A11-290). */ view?: Readonly<Record<string, any>>; reviews: ReviewState["reviews"]; settled: boolean; unrequiredRed?: ReviewState["unrequiredRed"]; trust: ReviewState["trust"]; merge: { armed: boolean; mergeable: boolean | null };
 };
 

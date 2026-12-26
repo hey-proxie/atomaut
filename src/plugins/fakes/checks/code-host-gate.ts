@@ -6,7 +6,7 @@ import { isClosedUnmerged } from "../pulls/pull-closed.ts";
 
 export type { FakeJob, FakeRowEvent } from "./code-host-gate.types.ts";
 
-export const emptyGate = (): FakeGate => ({ recentlyClosedAnswersNull: false, events: new Map(), commentsRefused: new Set(), crossReferences: new Map(), tags: new Set(), issueEvents: [], closedPulls: [], mainTip: null, diffs: new Map(),
+export const emptyGate = (): FakeGate => ({ events: new Map(), commentsRefused: new Set(), crossReferences: new Map(), tags: new Set(), issueEvents: [], closedPulls: [], mainTip: null, diffs: new Map(),
   checkSummaries: new Map(), failingChecks: new Map(), mergeGroupRuns: [], mergeGroupJobs: new Map(), actionsJobs: new Map(), requiredChecks: null,
   labelListNotAList: false, closedRowsNotWhole: new Set(), closedRowsUnfiltered: false });
 
@@ -296,23 +296,12 @@ function closedPullAndTagReads(world: FakeRowsWorld): Pick<CodeHostRows, "issueE
 
 function listingReads(world: FakeRowsWorld): Pick<CodeHostRows, "recentlyClosedRowsOf" | "openRowsOf" | "labelNamesWithPrefix"> {
   return {
-    recentlyClosedRowsOf: ({ limit }) => recentlyClosedAnswerOf(world, limit),
+    recentlyClosedRowsOf: ({ limit }) => world.gate.recentlyClosed === undefined ? world.rows.values().filter((row) => row.state === "CLOSED" && row.closedAt !== null).toArray()
+      .toSorted((a, b) => String(b.closedAt).localeCompare(String(a.closedAt))).slice(0, limit).map((row) => ({ number: row.number, closedAt: row.closedAt, updatedAt: row.closedAt })) : answer(world.gate.recentlyClosed) as ReturnType<CodeHostRows["recentlyClosedRowsOf"]>,
     openRowsOf: ({ limit }) => world.rows.values().filter((row) => row.state === "OPEN").toArray().toSorted((a, b) => b.number - a.number).slice(0, limit).map((row) => ({ number: row.number, title: row.title, body: row.body,
       labels: row.labels.map((name) => ({ name })), blockedBy: { nodes: row.blockedBy.map((number) => ({ number })) }, milestone: null, updatedAt: row.createdAt, createdAt: row.createdAt })),
     labelNamesWithPrefix: ({ prefix }) => (world.gate.labelListNotAList ? null : [...new Set([...world.labelsCreated, ...world.rows.values().flatMap((row) => row.labels)])].filter((name) => name.startsWith(prefix))),
   };
-}
-
-/**
- * What the recently-closed read answers: a null answer when the test says so, the closed rows when it gave none, else the nodes it was given (or its refusal).
- * @param world the in-memory code host's world
- * @param limit how many of the newest closed rows to answer
- */
-function recentlyClosedAnswerOf(world: FakeRowsWorld, limit: number): ReturnType<CodeHostRows["recentlyClosedRowsOf"]> {
-  if (world.gate.recentlyClosedAnswersNull) return null;
-  if (world.gate.recentlyClosed !== undefined) return answer(world.gate.recentlyClosed) as ReturnType<CodeHostRows["recentlyClosedRowsOf"]>;
-  return world.rows.values().filter((row) => row.state === "CLOSED" && row.closedAt !== null).toArray()
-      .toSorted((a, b) => String(b.closedAt).localeCompare(String(a.closedAt))).slice(0, limit).map((row) => ({ number: row.number, closedAt: row.closedAt, updatedAt: row.closedAt }))
 }
 
 function closedClaimedAndLabelledReads(world: FakeRowsWorld): Pick<CodeHostRows, "closedClaimedRowsOf" | "closedRowsCarryingLabels"> {
