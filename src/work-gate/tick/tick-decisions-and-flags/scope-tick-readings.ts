@@ -145,7 +145,7 @@ export function scopeTick(scope: Scope, { drain, read = readLanes(scope), readin
   const ticked = tickedReadingsOf(scope, read, readings);
   const orders = decideOf({ scope, read, ticked, drain, identities, ownerlessAsk });
   return { orders: orders.map((order) => ({ ...order, prompt: `${order.prompt}${repositoryNote(scope)}` })),
-    blocked: partitionUnclaimed(ticked.rows, ticked.prFiles, { rowBranches: null, openRows: ticked.allOpen }).blocked, refused: refusedListings({ prs: read.prs, readyRows: read.readyRows, scope }), defects: ticked.owned.defects, trunkRed: ticked.code.trunkRed, repo: scope.code?.repo };
+    blocked: partitionUnclaimed(ticked.rows, ticked.prFiles, { openRows: ticked.allOpen }).blocked, refused: refusedListings({ prs: read.prs, readyRows: read.readyRows, scope }), defects: ticked.owned.defects, trunkRed: ticked.code.trunkRed, repo: scope.code?.repo };
 }
 
 /**
@@ -162,7 +162,7 @@ export function readLanes(scope: Scope, run: GhRunInRepository = defaultRun) {
   const trackerRepository = aimOf(scope, scope.tracker);
   const lane = (part: ScopeRepository | null, read: LaneRead) => laneOf({ scope, part, run, read });
   return {
-    prs: lane(scope.code, (aim) => readPrs({ run: aim, conditional: conditionalOf(run, codeRepository) })),
+    prs: lane(scope.code, (aim) => readPrs({ run: aim, conditional: conditionalOf(run, codeRepository) ?? undefined })),
     readyRows: lane(scope.tracker, (aim) => readReadyRows(aim)),
     promotableRows: lane(scope.tracker, (aim) => readPromotableRows(aim)),
     chairmanBlocked: lane(scope.tracker, (aim) => readChairmanBlocked(aim)),

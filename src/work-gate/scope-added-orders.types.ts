@@ -15,9 +15,9 @@ export type ScopeAddedOrdersOptions = { limit: number };
 /** One order's parts: the reading's row, holder and hashes, and its discriminator. */
 export type ScopeAddedOrderOptions = { number: number; holder: string | null; claimed: string; live: string; discriminator: string };
 /** The claim record fixture: the scope it holds, or that it releases the row. */
-export type RecordFixture = { scope?: string | null; released?: boolean };
+export type RecordFixture = { scope?: string; released?: boolean };
 /** The claimed row fixture: the live body, the comment bodies, the labels, and fields added to the row. */
-export type ClaimedFixture = { body?: unknown; comments?: string[] | null; labels?: string[]; extra?: Record<string, unknown> };
+export type ClaimedFixture = { body?: unknown; comments?: string[]; refused?: boolean; labels?: string[]; extra?: Record<string, unknown> };
 /** A row's labels as the holder reader reads them. */
 export type FixtureRow = { labels?: ({ name?: string } | string)[] };
 /** One order the org-health tick offers, as the scope tests read it back. */

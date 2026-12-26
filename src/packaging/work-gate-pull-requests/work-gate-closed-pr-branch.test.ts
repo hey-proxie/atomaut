@@ -84,7 +84,7 @@ const onOrigin = (...branches: string[]) => branches.map((branch) => ({ branch, 
 const pr = (number: number, state: string) => ({ branch: BRANCH, number, state });
 
 const closedUnmerged = [pr(3834, "CLOSED")];
-const part = (rowBranches: ReturnType<typeof onOrigin> | null, branchPrs: ReturnType<typeof pr>[] | null) =>
+const part = (rowBranches: ReturnType<typeof onOrigin> | undefined, branchPrs: ReturnType<typeof pr>[] | undefined) =>
   partitionUnclaimed([row()], new Map() as never, { rowBranches, branchPrs, openRows: [] });
 
 test("#3505's shape (one origin branch, a closed-unmerged PR, no open PR) is OFFERABLE", () => {
@@ -117,7 +117,7 @@ test("positive control: one closed branch and one branch with no pull request ke
 });
 
 test("an answer that was NOT READ (null or absent) releases nothing", () => {
-  assert.deepEqual(part(onOrigin(BRANCH), null).offerable, []);
+  assert.deepEqual(part(onOrigin(BRANCH), undefined).offerable, []);
   assert.deepEqual(partitionUnclaimed([row()], new Map() as never, { rowBranches: onOrigin(BRANCH), openRows: [] }).offerable, []);
 });
 
@@ -184,18 +184,18 @@ test("readBranchPrs refuses a FULL page: `gh` cuts the oldest, so a merged pull 
 
 test("a full page leaves the row SHELVED through the tick's reader, not offered", () => {
   codeHostWith(...manyClosed(1000));
-  assert.equal(readBranchPrsOfUnclaimed([row()], onOrigin(BRANCH)), null);
+  assert.equal(readBranchPrsOfUnclaimed([row()], onOrigin(BRANCH)), undefined);
   codeHostWith([BRANCH, 3834, "CLOSED"]);
   assert.deepEqual(readBranchPrsOfUnclaimed([row()], onOrigin(BRANCH)), [pr(3834, "CLOSED")]);
 });
 
 test("readBranchPrsOfUnclaimed asks only about branches of UNCLAIMED ready rows, and nothing when there are none", () => {
   const { asked } = codeHostWith();
-  assert.equal(readBranchPrsOfUnclaimed([row(ROW, ["ready", "in-progress"])], onOrigin(BRANCH)), null);
+  assert.equal(readBranchPrsOfUnclaimed([row(ROW, ["ready", "in-progress"])], onOrigin(BRANCH)), undefined);
   assert.equal(asked.length, 0, "a claimed row's branch is its holder's");
   assert.deepEqual(readBranchPrsOfUnclaimed([row()], onOrigin(BRANCH)), []);
   assert.equal(asked.length, 1, "the same fixture, unclaimed, DOES ask");
-  assert.equal(readBranchPrsOfUnclaimed([row()], null), null);
+  assert.equal(readBranchPrsOfUnclaimed([row()], undefined), undefined);
 });
 
 test("branchesToReplace names the closed PRs per branch", () => {

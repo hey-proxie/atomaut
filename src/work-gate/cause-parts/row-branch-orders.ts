@@ -53,7 +53,7 @@ import type { BranchHead, OpenPrListing, OpenPrOnBranch, OpenPrSentenceInput, Ro
  */
 export function rowBranchOrders(readyRows: any[], { rowBranches = null, openPrs = [], branchPrs = null }: RowBranchOptions = {}): RowBranchOrder[] {
   if (!Array.isArray(rowBranches)) return [];
-  return unshippedOrdersOf(readyRows, { byRow: branchIndex(rowBranches), replaceable: branchesToReplace(rowBranches, branchPrs) }, openPrs);
+  return unshippedOrdersOf(readyRows, { byRow: branchIndex(rowBranches), replaceable: branchesToReplace(rowBranches, branchPrs ?? undefined) }, openPrs);
 }
 
 function unshippedOrdersOf(readyRows: any[], index: UnshippedIndex, openPrs: OpenPrListing[]) {

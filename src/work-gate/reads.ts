@@ -86,7 +86,7 @@ const BRANCH_PRS_LIMIT = 100;
  * @param rowBranches every branch on `origin` with the row it carries
  * @param branchPrs every pull request of those branches; absent when not asked
  */
-export function branchesToReplace(rowBranches: RowBranch[] | null | undefined, branchPrs: BranchPullRequest[] | null | undefined): Map<number, ReplaceableBranch[]> {
+export function branchesToReplace(rowBranches: RowBranch[] | undefined, branchPrs: BranchPullRequest[] | undefined): Map<number, ReplaceableBranch[]> {
   const replaceable: Map<number, ReplaceableBranch[]> = new Map();
   if (!Array.isArray(branchPrs)) return replaceable;
   const byRow = branchesByRow(rowBranches);
@@ -99,7 +99,7 @@ export function branchesToReplace(rowBranches: RowBranch[] | null | undefined, b
   return replaceable;
 }
 
-function branchesByRow(rowBranches: RowBranch[] | null | undefined): Map<number, RowBranch[]> {
+function branchesByRow(rowBranches: RowBranch[] | undefined): Map<number, RowBranch[]> {
   const byRow: Map<number, RowBranch[]> = new Map();
   const listed = rowBranches ?? [];
   for (const found of listed) byRow.set(found.row, [...(byRow.get(found.row) ?? []), found]);
@@ -115,13 +115,13 @@ function closedPullRequestNumbers({ branch }: BranchNamed, branchPrs: BranchPull
  * #3892: `readBranchPrs` for the branches the question is ABOUT -- those carrying an UNCLAIMED ready row's number -- and for no others, so a tick with none pays no call.
  * A claimed row's branch is its holder's and nothing here releases it.
  * @param readyRows the ready rows whose unclaimed numbers select the branches to ask about
- *  @param rowBranches `null` (not asked) asks nothing
+ *  @param rowBranches the branches on `origin` by row; left out (not read) asks nothing
  * @param run how commands run, defaulted to the real run
  */
-export function readBranchPrsOfUnclaimed(readyRows: any[], rowBranches: BranchOfRow[] | null, run: RunCommand = defaultRun) {
+export function readBranchPrsOfUnclaimed(readyRows: any[], rowBranches: BranchOfRow[] | undefined, run: RunCommand = defaultRun): BranchPullRequest[] | undefined {
   const unclaimed = new Set(readyRows.filter((row) => !labelsOf(row).includes(CLAIM_LABEL) && !sessionOf(row)).map((row) => Number(row.number)));
   const asked = (rowBranches ?? []).filter(({ row }) => unclaimed.has(row));
-  return asked.length === 0 ? null : readBranchPrs(asked, run);
+  return asked.length === 0 ? undefined : readBranchPrs(asked, run) ?? undefined;
 }
 
 /**

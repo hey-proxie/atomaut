@@ -273,14 +273,14 @@ function oldestUpdatedWhenOrdered(listed: any[]): number | undefined {
  * @param rows every open row
  * @param options what the tick read for the ask
  * @param options.today today's date, as `YYYY-MM-DD`
- * @param options.closings when each blocker closed, or `null` when the read was refused or not asked
+ * @param options.closings when each blocker closed, or left out when the read was refused or not asked
  * @param options.now the clock, in epoch milliseconds
- * @param options.head the `origin/main` commit the gate read this tick, or `null`
+ * @param options.head the `origin/main` commit the gate read this tick, or left out when it was not read
  */
-export function unclaimedBlockerClearedOrders(rows: any[], { today = todayIso(), closings = null, now = Date.now(), head = null }: UnclaimedAskOptions = {}): UnclaimedOrder[] {
+export function unclaimedBlockerClearedOrders(rows: any[], { today = todayIso(), closings, now = Date.now(), head }: UnclaimedAskOptions = {}): UnclaimedOrder[] {
   const orders: ReturnType<typeof promotionOrder>[] = [];
   for (const { row, cleared } of unclaimedClearings(rows, today, now)) {
-    orders.push(...askOrderFor({ row, cleared, closings, now, head }));
+    orders.push(...askOrderFor({ row, cleared, closings: closings ?? null, now, head }));
     if (orders.length >= MAX_ROW_ORDERS_PER_TICK) break;
   }
   return orders;
@@ -378,7 +378,7 @@ function isAskableClearing({ row, today, nowMs }: AskableClearingInput): boolean
  * @param [options.suffix] which re-ask this is -- `""` for the first, `@6h` for the one due six hours on
  * @param [options.head] the `origin/main` commit the gate read; a `Head: <sha>` line when it is a hex sha, no line otherwise (#1129)
  */
-function promotionOrder({ row, cleared, suffix = "", head = null }: PromotionOrderInput) {
+function promotionOrder({ row, cleared, suffix = "", head }: PromotionOrderInput) {
   const key = cleared.join(".");
   return {
     session: "product-manager",
@@ -397,7 +397,7 @@ function promotionPrompt({ row, cleared, head }: PromotionPromptInput): string {
     + promoteOrRecordAsk(row)
     + hiddenByLabelsNote(row)
     + UNCLAIMED_ASK_NOT_A_SURVEY
-    + (head !== null && HEAD_SHA.test(head) ? `\nHead: ${head}` : "");
+    + (head !== undefined && HEAD_SHA.test(head) ? `\nHead: ${head}` : "");
 }
 
 const UNCLAIMED_ASK_NOTHING_ELSE_SAYS = "NOTHING ELSE IN THIS ORG WILL SAY SO. `blocker-cleared` addresses the session HOLDING a row and "

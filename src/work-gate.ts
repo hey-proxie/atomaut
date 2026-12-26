@@ -200,7 +200,7 @@ function readFollowUpsOf({ allOpen }: ReturnType<typeof readOpenRowsOf>) {
 
 function readTrackerRows({ rows, allOpen }: ReturnType<typeof readOpenRowsOf>) {
   const offerHierarchy = endGateSpan("offerHierarchy", offerHierarchyNow(rows, allOpen));
-  const rowBranches = endGateSpan("rowBranches", readRowBranches()), branchPrs = endGateSpan("branchPrs", readBranchPrsOfUnclaimed(rows, rowBranches));
+  const rowBranches = endGateSpan("rowBranches", readRowBranches() ?? undefined), branchPrs = endGateSpan("branchPrs", readBranchPrsOfUnclaimed(rows, rowBranches));
   return { offerHierarchy, rowBranches, branchPrs };
 }
 
@@ -236,7 +236,7 @@ function decideRowArguments(lanes: DecideLanes) {
 }
 
 function decideClaimArguments(lanes: DecideLanes) {
-  return { ...endGateSpan("claimStalls", withClosedClaims(claimStallsWithFacts(lanes.openRowsRead, lanes.claimedComments, { prs: lanes.prs, otherScopes: lanes.otherScopes, seams: { openRowsPaced: !lanes.primaryRead }, waitFacts: lanes.waitReads?.facts ?? null }), lanes.closedClaims)),
+  return { ...endGateSpan("claimStalls", withClosedClaims(claimStallsWithFacts(lanes.openRowsRead, lanes.claimedComments, { prs: lanes.prs, otherScopes: lanes.otherScopes, seams: { openRowsPaced: !lanes.primaryRead }, waitFacts: lanes.waitReads?.facts ?? undefined }), lanes.closedClaims)),
     unarmed: lanes.armingSplit === null ? null : lanes.armingSplit.unarmed, rowBranches: lanes.rowBranches, branchPrs: lanes.branchPrs,
     claimRefusals: endGateSpan("claimRefusals", offeredRefusalStreaks(lanes.rows, lanes.prFiles, { rowBranches: lanes.rowBranches, branchPrs: lanes.branchPrs, openRows: lanes.allOpen, chairmanRows: lanes.offerHierarchy.chairmanRows })),
     offerHierarchy: lanes.offerHierarchy };
@@ -478,10 +478,10 @@ function prsPlusOthers(prs: any[] | null, otherScopes: Parameters<typeof pullReq
 }
 
 /**
- * @param waitReads the wait reads made ahead of the decision, or the refused `null`
+ * @param waitReads the wait reads made ahead of the decision, or the refused `null`; the facts are left out when the read was refused
  */
 function waitFactsOf(waitReads: ReturnType<typeof waitReadsBeforeDecide>) {
-  return waitReads?.facts ?? null;
+  return waitReads?.facts ?? undefined;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

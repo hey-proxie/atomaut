@@ -132,7 +132,7 @@ import type { DecideInput, DecidedOrders, DrainWithheldInput, GreenUnarmedInput,
  * @param input.unarmed the green, unheld pull requests nothing armed, or `null` when not asked
  * @param input.claimedComments the comments on the claimed rows, or `[]` when not asked or refused
  * @param input.rowBranches every branch on `origin` ending in `-<digits>`, or `null` when not asked or refused
- * @param input.branchPrs the pull requests on those branches, or `null` when not asked
+ * @param input.branchPrs the pull requests on those branches, or left out when not asked or refused
  * @param input.hostDrift the host's drift findings, or `null` when not asked
  * @param input.primaryDrift where the primary stands against `origin/main`, or `null` when not asked
  * @param input.closings when each blocker closed, or `null` when not asked or refused
@@ -189,7 +189,7 @@ function heldOrdersOf(input: DecideInput): DecidedOrders {
 
 function offerOf(input: DecideInput) {
   const { readyRows, prFiles = [], rowBranches, branchPrs, openRows = [], offerHierarchy, waitFacts } = input;
-  return partitionUnclaimed(readyRows, prFiles, { rowBranches, branchPrs, openRows, chairmanRows: chairmanRowsOf(offerHierarchy), waitFacts });
+  return partitionUnclaimed(readyRows, prFiles, { rowBranches: rowBranches ?? undefined, branchPrs: branchPrs ?? undefined, openRows, chairmanRows: chairmanRowsOf(offerHierarchy), waitFacts: waitFacts ?? undefined });
 }
 
 function offerOrdersOf(input: DecideInput, offer: ReturnType<typeof offerOf>): DecidedOrders {
@@ -267,12 +267,12 @@ function routingReads({ prs, required, nowMs, identities, prOwnerRouting, ownerl
  * @param seams.shareMemory the share memory's state directory, when a caller named one
  * @param seams.primaryPaced whether the primary's tracker lanes were skipped by pacing this tick
  * @param seams.rowBranches every branch on `origin` whose name ends `-<digits>`, or null
- * @param seams.branchPrs the pull requests on those branches, or null
+ * @param seams.branchPrs the pull requests on those branches, or left out when not asked or refused
  * @param seams.claimRefusals each offered row's consecutive-refusal streak, when read
  * @returns the offer orders and the unclaimable-row orders
  */
 function rowOfferOrders({ offerable, offerHierarchy, engineerStarts, projectDeclaration, shareLog, shareMemory, primaryPaced, rowBranches, branchPrs, claimRefusals }: RowOfferInput): ReturnType<typeof decide> {
-  return [...rowOrders(offeredByShare(offerable, { starts: engineerStarts, declaration: projectDeclaration, shareLog, shareMemory, chairmanRows: chairmanRowsOf(offerHierarchy), emergencyRows: offerHierarchy?.emergencyRows, paced: primaryPaced }), branchesToReplace(rowBranches, branchPrs), offerHierarchy), ...unclaimableRowOrders(offerable, claimRefusals)];
+  return [...rowOrders(offeredByShare(offerable, { starts: engineerStarts, declaration: projectDeclaration, shareLog, shareMemory, chairmanRows: chairmanRowsOf(offerHierarchy), emergencyRows: offerHierarchy?.emergencyRows, paced: primaryPaced }), branchesToReplace(rowBranches ?? undefined, branchPrs ?? undefined), offerHierarchy), ...unclaimableRowOrders(offerable, claimRefusals)];
 }
 
 /**
@@ -287,7 +287,7 @@ function rowOfferOrders({ offerable, offerHierarchy, engineerStarts, projectDecl
  * @returns the orders
  */
 function unclaimedClearedOrdersOf({ openRows, closings, primaryDrift }: UnclaimedClearedInput): ReturnType<typeof decide> {
-  return unclaimedBlockerClearedOrders(openRows, { closings, head: primaryDrift?.originSha ?? null });
+  return unclaimedBlockerClearedOrders(openRows, { closings: closings ?? undefined, head: primaryDrift?.originSha ?? undefined });
 }
 
 /**
