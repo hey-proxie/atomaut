@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { appendFiledBy, titleFromArgv } from "../../row-file/issue-body-and-region-checks.ts";
 import { createIssue, promoteRow } from "../../row-file/roadmap-and-milestone-checks.ts";
 import { duplicateTitleRefusal } from "../../row-file/title-kind-and-label-refusals.ts";
-import { connectionOf, readsRowsByLabel } from "../rows-by-label-fixtures.ts";
+import { connectionOf, readsRowsByLabel } from "../row-state/rows-by-label-fixtures.ts";
 import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";

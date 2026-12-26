@@ -28,7 +28,7 @@ import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { ghQueueTick } from "./gh-ledger/queue-tick.ts";
 import { poolLeftOfQueued, QUEUE_DIR, readQueue, refusalKind, retryDue, spawnQueued } from "./gh-ledger/retry-queue.ts";
 import { corePoolProbe } from "./ticket-port/core-pool-probe.ts";
-import { poolProbeAnswer as probeOf } from "./packaging/rows-by-label-fixtures.ts";
+import { poolProbeAnswer as probeOf } from "./packaging/row-state/rows-by-label-fixtures.ts";
 import type { FakeGhPaths, NoReadingInput, PoolReadingsInput, RefusingHostInput, Restore, RunStep, StartsAfterOptions } from "./gh-secondary-burst.types.ts";
 import assert from "node:assert/strict";
 

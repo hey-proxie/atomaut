@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { INSIDE } from "../review/review-trust.ts";
 import { REMOVAL_LOG_ENV } from "../worktree/worktree-removal.ts";
-import { startedPanes } from "../packaging/started-pane.ts";
+import { startedPanes } from "../packaging/started-programs/started-pane.ts";
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import type { CheckoutFailures, CheckoutLinkRequest, CheckoutState, Events, FakeCheckoutOptions } from "./reviewer-instance-fixture.types.ts";
 

@@ -25,7 +25,7 @@ import { readHandoffs } from "../../wake/seat-reset.ts";
 import { handoffOrder } from "../../wake/session-endings.ts";
 import { addressed } from "../../wake/fyi-queue.ts";
 
-import { readLoadedRules } from "../rules-files.ts";
+import { readLoadedRules } from "../documentation/rules-files.ts";
 import type { RunBody, QuietRun, StderrCapture } from "../index.types.ts";
 import type { ClearThenPromptCall, StderrStream, TemporaryDirectoryBody, AgedOrderQueue } from "./prompt-session.types.ts";
 /**

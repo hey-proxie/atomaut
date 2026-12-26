@@ -15,7 +15,7 @@ import { readFileSync } from "node:fs";
 import { workGateSource } from "../lib/work-gate-source.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import type { Profile, Refusal, SpawnInvocation } from "./worker-profile.types.ts";
-import { readLoadedRules } from "./rules-files.ts";
+import { readLoadedRules } from "./documentation/rules-files.ts";
 import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
 import { PROFILES, EFFORTS, MODELS, profileFor, agentArguments, AUTOCOMPACT_WINDOW_TOKENS,
   AUTO_COMPACT_TRIGGER_MARGIN_TOKENS, MEASURED_FRESH_WORKER_BASE_TOKENS, PER_ROW_DISALLOWED_TOOLS,

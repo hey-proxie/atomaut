@@ -25,7 +25,7 @@ const MINUTE = 60_000;
 const WORKERS = "a11ign-workers";
 const stamped = (lines: string[]) => lines.map((line) => `2026-10-26T18:00:00.1234567Z ${line}`).join("\n");
 /** The failure of the ticket: a test file the pull request does not touch, whose sandbox was not removed. */
-const SANDBOX = stamped(["FAIL  src/packaging/region-paths-checkout.test.ts > a checkout leaves nothing behind", "SandboxNotRemovedError: the sandbox was not removed"]);
+const SANDBOX = stamped(["FAIL  src/packaging/row-specification/region-paths-checkout.test.ts > a checkout leaves nothing behind", "SandboxNotRemovedError: the sandbox was not removed"]);
 
 /**
  * The pull request's feedback at `HEAD`: `suite (2)` failing or not, as the host reads it; `over` says what else it reads.
@@ -58,7 +58,7 @@ test("A11-300: a job that is green on rerun starts no round, and the pass is rec
   clock.at += 6 * MINUTE;
   const passed = await watch(GREEN, first.record);
   assert.equal(passed.feedback, null, "green on rerun: no round");
-  assert.deepEqual(recorded, [{ test: "src/packaging/region-paths-checkout.test.ts > a checkout leaves nothing behind", check: "suite (2)", run: SUITE_JOB, head: HEAD, pull: URL_1, at: clock.at }]);
+  assert.deepEqual(recorded, [{ test: "src/packaging/row-specification/region-paths-checkout.test.ts > a checkout leaves nothing behind", check: "suite (2)", run: SUITE_JOB, head: HEAD, pull: URL_1, at: clock.at }]);
   assert.deepEqual([passed.heads[URL_1]?.step, passed.heads[URL_1]?.rerun?.passed], ["rerun", true]);
   assert.match(passed.heads[URL_1]?.note ?? "", /^suite \(2\) failed on fc707690 and passed on rerun: recorded as a flake/);
   await watch(GREEN, passed.record);
@@ -240,7 +240,7 @@ const read = (lines: readonly string[], name = "suite (2)"): ReadCheck => ({ nam
 test("A11-300: the test a failing check names is the first failing test of its log, else the first test file, else the check itself", () => {
   assert.equal(failedTestOf(read(["FAIL  src/a.test.ts > a thing > does it", "AssertionError: x"])), "src/a.test.ts > a thing > does it");
   assert.equal(failedTestOf(read(["not ok 3 - git spawn classification", "AssertionError: x"])), "git spawn classification");
-  assert.equal(failedTestOf(read(["SandboxNotRemovedError at src/packaging/region-paths-checkout.test.ts:41"])), "src/packaging/region-paths-checkout.test.ts");
+  assert.equal(failedTestOf(read(["SandboxNotRemovedError at src/packaging/row-specification/region-paths-checkout.test.ts:41"])), "src/packaging/row-specification/region-paths-checkout.test.ts");
   assert.equal(failedTestOf(read(["npm error code ETARGET"], "publish")), "publish");
   const longFailure = `FAIL  ${"x".repeat(400)}`;
   assert.equal(failedTestOf(read([longFailure])).length, 160);

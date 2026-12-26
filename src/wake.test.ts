@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { deliver as settlingDeliver } from "./wake/fyi-queue.ts";
 import { MAX_SPAWNS_PER_TICK } from "./wake/pull-request-spawn-orders.ts";
 import { withOneShotLanes } from "./wake/release-line-and-seats.ts";
-import { startedPanes } from "./packaging/started-pane.ts";
+import { startedPanes } from "./packaging/started-programs/started-pane.ts";
 import type { BriefedSeat } from "./wake.types.ts";
 
 /** Tests that are not about the clear's five-second settle skip it; `wake-clear-settle.test.ts` pins the delay. */

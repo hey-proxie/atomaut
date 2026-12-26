@@ -146,7 +146,7 @@ const REAL_FILES = [
   "../wake/fyi-queue.ts",
   "../trace/store.ts",
   "./walk-scope.ts",
-  "../packaging/work-gate.test.ts",
+  "../packaging/work-gate-orders/work-gate.test.ts",
   "./blank-comments.ts",
 ].map((path) => fileURLToPath(new URL(path, import.meta.url)));
 

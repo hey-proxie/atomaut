@@ -26,7 +26,7 @@ process.env.ATOMAUT_HOST = HOST_FILE;
 
 const { deliver, HOST_REPOS } = await import("./wake/fyi-queue.ts");
 const { spawnClaimer, isRebuildCheckOn, worktreeToolchainReason, sayToolchainRefusal, REBUILD_CHECK_SWITCH } = await import("./wake/release-line-and-seats.ts");
-const { startedPanes } = await import("./packaging/started-pane.ts");
+const { startedPanes } = await import("./packaging/started-programs/started-pane.ts");
 const { forgetActivation, substituteCodeHost } = await import("./plugins/active.ts");
 const { createFakeCodeHost } = await import("./plugins/fakes/code-host.ts");
 const { fakeRow } = await import("./plugins/fakes/code-host-rows.ts");

@@ -12,7 +12,7 @@
  * and a test does not read that.
  *
  * The door test reads `host-units.ts` as text, because that module reads git history and this test does not import it (the history ratchet
- * in `src/packaging/work-gate.test.ts`).
+ * in `src/packaging/work-gate-orders/work-gate.test.ts`).
  */
 import { test } from "node:test";
 import { readFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -25,7 +25,7 @@ import { spawnInvocation, reviewerEnvironment } from "../wake/pull-request-spawn
 import { postOutsideVerdictsOf } from "../wake/fyi-delivery-and-limits.ts";
 import { DEPENDENCY_BOT_LOGIN } from "../pulls/dependency-bot-login.ts";
 import { reviewerDoorPath } from "../reviewer/reviewer-door-path.ts";
-import { startedPanes } from "../packaging/started-pane.ts";
+import { startedPanes } from "../packaging/started-programs/started-pane.ts";
 import { testEach } from "../lib/test-each.ts";
 import { AUTOMATION_WRITER_LOGIN, INSIDE, OUTSIDE, REVIEWER_GH_CONFIG_DIR, declaredIdentities, isDeclaredLogin, workersAppLogin, outsidePrompt, outsideReviewerEnvironment, outsideVerdictBlock, postOutsideVerdict, postOutsideVerdicts, reviewTrustOf, outsideReviewArguments } from "./review-trust.ts";
 import type { ReviewTrust } from "./review-trust.ts";

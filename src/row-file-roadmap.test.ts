@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { createIssue } from "./row-file/roadmap-and-milestone-checks.ts";
 import { parentFromArgv, parentRef, roadmapFromArgv } from "./row-file/title-kind-and-label-refusals.ts";
 import { withFiledBy } from "./row-file/issue-body-and-region-checks.ts";
-import { connectionOf, readsRowsByLabel } from "./packaging/rows-by-label-fixtures.ts";
+import { connectionOf, readsRowsByLabel } from "./packaging/row-state/rows-by-label-fixtures.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";

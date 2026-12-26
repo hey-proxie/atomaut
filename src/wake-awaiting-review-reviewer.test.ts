@@ -7,7 +7,7 @@ import { reviewBlockedOrders } from "./work-gate/pr-orders/pr-gate-readings.ts";
 import { reviewBlocked } from "./work-gate/causes/pr-reviews.ts";
 import { reviewStateOf, REVIEW_STATE } from "./work-gate/pr-state.ts";
 import { deliver } from "./wake/fyi-queue.ts";
-import { startedPanes } from "./packaging/started-pane.ts";
+import { startedPanes } from "./packaging/started-programs/started-pane.ts";
 import type { GateOrder, PullRequest, ReviewerPopulationEntry } from "./wake-awaiting-review-reviewer.types.ts";
 
 

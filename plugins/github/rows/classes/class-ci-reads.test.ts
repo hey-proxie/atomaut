@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { RowsHelpers } from "../../../../src/plugins/contracts/code-host-rows.ts";
 import { rowsReadHelpers } from "../../../../src/plugins/rows-light-helpers.ts";
-import { connectionOf, readsRowsByLabel } from "../../../../src/packaging/rows-by-label-fixtures.ts";
+import { connectionOf, readsRowsByLabel } from "../../../../src/packaging/row-state/rows-by-label-fixtures.ts";
 import { createRows } from "../index.ts";
 import { changedFilesPageOf, fileSharedFailureRow, jobFailedStepOf, jobLogTextOf, jobOfCheckUrl, openPullBehindBy, pullMergedAtOf, recentRunsOf, redCheckOf, updatePullBranch } from "./class-ci-reads.ts";
 import { recording } from "../recording-run.test.support.ts";

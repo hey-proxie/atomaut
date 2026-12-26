@@ -28,7 +28,7 @@ import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { fakePull } from "../../plugins/fakes/code-host-pulls.ts";
 import { claimRow, CLAIM_LABEL, STARTED_LABEL } from "../../row-claim.ts";
 import { REPO } from "../../project/project-identity.ts";
-import { startedPanes } from "../started-pane.ts";
+import { startedPanes } from "../started-programs/started-pane.ts";
 import { moduleSource } from "../../lib/source-text-reads.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { DeliverTo, HostMember, Restore, RowsRequest, SessionsFile } from "./wake-spare-family.test.types.ts";

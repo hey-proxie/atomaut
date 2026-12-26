@@ -11,10 +11,10 @@ import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
-import { connectionOf } from "../rows-by-label-fixtures.ts";
+import { connectionOf } from "../row-state/rows-by-label-fixtures.ts";
 import type { OrgHealthOrder } from "../index.types.ts";
 import type { GateRun, GateStubReads, Row, TickReads } from "./outcome-clock-feed.types.ts";
-import type { FakeRow } from "../rows-by-label-fixtures.types.ts";
+import type { FakeRow } from "../row-state/rows-by-label-fixtures.types.ts";
 import assert from "node:assert/strict";
 
 const PROJECT_SCRATCH = mkdtempSync(join(tmpdir(), "outcome-clock-feed-project-"));

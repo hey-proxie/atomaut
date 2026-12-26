@@ -12,7 +12,7 @@ import { readOpenRows, readPromotableRows, readReadyRows } from "./work-gate/rea
 import { readTrackerLanes } from "./work-gate/tick.ts";
 import { READY_LABEL } from "./claims/claim-labels.ts";
 import { BACKLOG_LABEL, NEEDS_CHAIRMAN_LABEL } from "./project/project-vocabulary.ts";
-import { connectionOfSelected, readsRowsByLabel } from "./packaging/rows-by-label-fixtures.ts";
+import { connectionOfSelected, readsRowsByLabel } from "./packaging/row-state/rows-by-label-fixtures.ts";
 import { readRowsByLabel } from "./ticket-port/rows-by-label.ts";
 import { compareCodeUnits } from "./lib/code-unit-order.ts";
 import type { RepositoryCall } from "./work-gate.types.ts";

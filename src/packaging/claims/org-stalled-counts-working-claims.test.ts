@@ -1,0 +1,107 @@
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- every read here is an injected seam; `deadMansSwitch` is handed its rows and herdr's listing, and reaches neither `gh` nor `herdr`
+/**
+ * #4205: AN ORG WHOSE CLAIMED ROWS HAVE WORKING SESSIONS IS NOT STALLED.
+ *
+ * On the stall wake of 2026-10-08T19:05:13Z `ceo` was paged "9 row(s) open and could move" while `worker-4184` and `worker-4189` were both `working`, and the nine
+ * rows were claimed rows. `openRowState` counts every open row that declares no wait, and reads no claim, so a row carrying `session:worker-<n>` was reachable by that count
+ * whatever its worker was doing.
+ *
+ * EVERY CASE CALLS `deadMansSwitch`, THE FUNCTION THE TICK CALLS, never a copy of its decision, and each "no order" is read against a control that DOES order: the same
+ * rows with the sessions idle, absent or unreadable.
+ * The wiring test reads the source, because `main` is not exported and exits the process.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { deadMansSwitch } from "../../work-gate/causes/org-health-host.ts";
+import { workGateSource } from "../../lib/work-gate-source.ts";
+import type { Agent } from "../../work-gate-closed-claim-keyed-pane.types.ts";
+import type { DeadMansOrder } from "./org-stalled-counts-working-claims.types.ts";
+
+const claimed = (number: number) => ({ number, labels: ["in-progress", "started", `session:worker-${number}`].map((name) => ({ name })) });
+const unclaimed = (number: number) => ({ number, labels: [{ name: "ready" }] });
+/** A row carrying the `blocked` label, numbered 300; a label is not a wait, so the count still reaches the row. */
+const BLOCKED_ROW = { number: 300, labels: [{ name: "blocked" }] };
+/** A row waiting on a not-before date, numbered 400, whose session label is also `worker-400`. */
+const WAITING_ROW = { number: 400, labels: [{ name: "in-progress" }, { name: "session:worker-400" }], body: "Not-before: 2099-01-01" };
+
+const NINE = Array.from({ length: 9 }, (_, i) => 100 + i);
+const sessionsAre = (status: string, numbers: number[] = NINE): Agent[] => numbers.map((n) => ({ label: `worker-${n}`, status }));
+
+function assertNinePages(what: string, agents: Agent[] | undefined): void {
+  const { orders } = tick(NINE.map(claimed), agents);
+  assert.equal(orders.length, 1, `${what}: the stall under a claim nobody is working still pages`);
+  assert.equal(orders[0].cause, "org-stalled");
+  assert.equal(orders[0].discriminator, "9", what);
+  assert.doesNotMatch(orders[0].prompt, /left out/, `${what}: nothing was left out, so the paragraph says nothing was`);
+}
+
+function tick(openRows: unknown[] | null, agents?: Agent[] | null) {
+  const log: string[] = [];
+  const orders = deadMansSwitch({ orders: [], drain: false, openRows, ...(agents === undefined ? {} : { agents }),
+    log: (line: string) => { log.push(line); } } as never) as DeadMansOrder[];
+  return { orders, log };
+}
+
+test("nine claimed rows whose sessions are working are not a stall", () => {
+  const { orders } = tick(NINE.map(claimed), sessionsAre("working"));
+  assert.deepEqual(orders, [], "a claimed row with a working session IS moving");
+});
+
+test("POSITIVE CONTROL: the same nine rows, sessions idle or absent, still page with 9", () => {
+  for (const [what, agents] of ([["idle", sessionsAre("idle")], ["blocked", sessionsAre("blocked")], ["absent", []], ["no listing given", undefined]] as [string, Agent[] | undefined][])) {
+    assertNinePages(what, agents);
+  }
+});
+
+test("seven working claims and two unclaimed rows: the order names 2, and says seven were left out", () => {
+  const rows = [...NINE.slice(0, 7).map(claimed), unclaimed(200), unclaimed(201)];
+  const { orders } = tick(rows, sessionsAre("working", NINE.slice(0, 7)));
+  assert.equal(orders.length, 1);
+  assert.equal(orders[0].discriminator, "2", "the count is the rows that could move and are not moving");
+  assert.match(orders[0].prompt, /2 row\(s\) are open and could move/);
+  assert.match(orders[0].prompt, /7 claimed row\(s\) with a working session were left out/, "a reader can tell 'nothing moves' from 'everything that moves is claimed'");
+  assert.equal(orders[0].causeKey, "ceo/org-stalled/2");
+});
+
+test("a claimed row whose liveness cannot be read is counted, not dropped", () => {
+  const { orders } = tick(NINE.map(claimed), null);
+  assert.equal(orders.length, 1, "an unreadable listing is not 'working'");
+  assert.equal(orders[0].discriminator, "9");
+});
+
+test("only the sessions that read `working` are left out; the rest of the claims count", () => {
+  const agents = [...sessionsAre("working", NINE.slice(0, 4)), ...sessionsAre("idle", NINE.slice(4))];
+  const { orders } = tick(NINE.map(claimed), agents);
+  assert.equal(orders[0].discriminator, "5");
+  assert.match(orders[0].prompt, /4 claimed row\(s\) with a working session were left out/);
+});
+
+test("an unclaimed row, a `blocked` row and a waiting row are counted exactly as before", () => {
+  const agents = sessionsAre("working", [400, 301]);
+  const { orders } = tick([unclaimed(500), BLOCKED_ROW, WAITING_ROW, claimed(301)], agents);
+  assert.equal(orders[0].discriminator, "2", "unclaimed + blocked; the working claim is out, the waiting row was never in");
+  assert.match(orders[0].prompt, /1 claimed row\(s\) with a working session were left out/, "the waiting row is not 'left out': it was never counted, so it is not subtracted");
+  const control = tick([unclaimed(500), BLOCKED_ROW, WAITING_ROW, claimed(301)]);
+  assert.equal(control.orders[0].discriminator, "3", "with no listing: unclaimed + blocked + the claimed row, exactly today's count");
+});
+
+test("when every reachable row is a working claim, the switch is silent", () => {
+  const { orders } = tick([claimed(100)], sessionsAre("working", [100]));
+  assert.deepEqual(orders, []);
+});
+
+test("a refused open-rows read stays refused whatever the listing says (#1286)", () => {
+  const { orders, log } = tick(null, sessionsAre("working"));
+  assert.deepEqual(orders, []);
+  assert.match(log.join(""), /CANNOT ASK whether the org is stalled/);
+});
+
+test("main hands the switch the listing the follow-ups already read, and makes no new herdr call for it", () => {
+  const source = workGateSource();
+  const call = source.matchAll(/deadMansSwitch\(\{[^}]*\}\)/g).map(([text]) => text).find((c) => /agents:/.test(c)) ?? "";
+  const name = call.match(/agents:\s*tick\.(\w+)/)?.[1] ?? "";
+  assert.ok(name, "main must pass the listing into the switch");
+  assert.match(source, new RegExp(String.raw`const \{[^}]*\bagents: ${name}\b[^}]*\} = readOpenRowFollowUps\(allOpen\);`),`${name} must be the follow-ups' own listing`);
+  assert.equal(source.match(/"workspace", "list"/g)?.length, 2, "the gate lists herdr's workspaces where it did before (`liveWorkspaceLabels` and the worker probe); the switch adds none");
+});

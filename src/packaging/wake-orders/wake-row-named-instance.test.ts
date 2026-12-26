@@ -29,7 +29,7 @@ import { registerSpawn } from "../../wake/fyi-delivery-and-limits.ts";
 import { isLiveSession, familyNumber, unknownSessionLabels } from "../../pulls/arm-pr-program.ts";
 import { laneReason, runnerReason } from "../../row-claim/runner-rule.ts";
 import { labelAfterCreate } from "../../pulls/pr-open.ts";
-import { startedPanes } from "../started-pane.ts";
+import { startedPanes } from "../started-programs/started-pane.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { ListedSeat, RouteRefusal } from "../index.types.ts";

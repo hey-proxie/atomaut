@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { deliver as settlingDeliver } from "../../wake/fyi-queue.ts";
 import { handoffId } from "../../wake/seat-reset.ts";
 import { deliverHandoffs as settlingDeliverHandoffs } from "../../wake/session-endings.ts";
-import { startedPanes } from "../started-pane.ts";
+import { startedPanes } from "../started-programs/started-pane.ts";
 import type { RouteRefusal } from "../index.types.ts";
 import type { BacklogOptions, QueuedOrder, RecordingRunner, RefusalCheck } from "./index.types.ts";
 import { substituteCodeHost } from "../../plugins/active.ts";

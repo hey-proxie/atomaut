@@ -6,13 +6,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { DOOMED_PREFIX, isLegacy, LEGACY_EXAMINED_PER_PASS, LEGACY_MIN_AGE_MS, newLegacySweepState, openEntriesOf, sweepLegacyTemporary } from "./legacy-temporary.ts";
-import type { InfoOverrides, LegacyTemporary, PoolLegacyDependencies } from "./legacy-temporary.types.ts";
+import type { InfoOverrides, LockedTree, ModeStep, LegacyTemporary, PoolLegacyDependencies } from "./legacy-temporary.types.ts";
 import { MAX_REMOVALS_PER_PASS, sweepRunTemporary } from "./run-isolation.ts";
 import { Budget } from "./bounded-removal.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
@@ -227,4 +227,54 @@ test("A11-303: the entry that holds the pool's private base is left, whatever it
   const context = { ...contextOver({ root, procRoot: fakeProc() }), runTmpBase: join(root, "boards") } as unknown as PoolContext;
   sweepLegacyTemporary(context, budgetOf());
   assert.deepEqual(names(root), ["boards"], "the base is the run sweep's to clear, not this one's");
+});
+
+const SKIP_AS_ROOT = { skip: process.getuid!() === 0 ? "root reads any directory" : false };
+const modeOf = (path: string): number => lstatSync(path).mode & 0o777;
+
+/** Runs `step`, then gives `path` back the mode that lets the temporary directory be removed. */
+function runThenOpen(path: string, step: ModeStep): void {
+  try {
+    step();
+  } finally {
+    chmodSync(path, 0o700);
+  }
+}
+
+/** An old entry `name` of `root` holding a link to `outside` and a folder of `mode`, with a file in it when the mode lets one stay listed. */
+function makeLockedTree(root: string, name: string, { mode, outside }: LockedTree): void {
+  const locked = join(root, name, "locked");
+  mkdirSync(locked, { recursive: true });
+  if (mode === 0o500) writeFileSync(join(locked, "f"), "");
+  symlinkSync(outside, join(root, name, "link"));
+  ageTree(locked, 2 * DAY);
+  chmodSync(locked, mode);
+  age(join(root, name), 2 * DAY);
+}
+
+test("HEY-429: an entry with an unlistable or read-only folder is set aside and gone after one pass, and a symlink in it leaves its target alone", SKIP_AS_ROOT, () => {
+  const root = temporaryDirectory("legacy-tmp-");
+  const outside = temporaryDirectory("legacy-outside-");
+  writeFileSync(join(outside, "keep"), "");
+  chmodSync(outside, 0o500);
+  runThenOpen(outside, () => {
+    makeLockedTree(root, "ccl-review-a", { mode: 0o100, outside });
+    makeLockedTree(root, "ccl-review-b", { mode: 0o500, outside });
+    sweepLegacyTemporary(contextOver({ root, procRoot: fakeProc() }, Date.now() + 2 * DAY), budgetOf());
+    assert.deepEqual(names(root), []);
+    assert.equal(modeOf(outside), 0o500);
+    assert.ok(existsSync(join(outside, "keep")));
+  });
+});
+
+test("HEY-429: an old entry that itself cannot be listed, and was not set aside, is left with its mode", SKIP_AS_ROOT, () => {
+  const root = temporaryDirectory("legacy-tmp-");
+  const entry = join(root, "tmp.Locked");
+  mkdirSync(entry);
+  age(entry, 2 * DAY);
+  chmodSync(entry, 0o100);
+  runThenOpen(entry, () => {
+    sweepLegacyTemporary(contextOver({ root, procRoot: fakeProc() }), budgetOf());
+    assert.equal(modeOf(entry), 0o100);
+  });
 });

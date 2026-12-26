@@ -9,7 +9,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { testsFirstReadsOf } from "./tests-first-reads.ts";
 
-const TEST_PATH = "src/packaging/tests-first.test.ts";
+const TEST_PATH = "src/packaging/row-specification/tests-first.test.ts";
 const HEAD = "b".repeat(40);
 const FIRST = "a".repeat(40);
 const REVIEWED = "c".repeat(40);
