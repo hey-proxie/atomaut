@@ -19,12 +19,13 @@ import { isReviewBlocked, rememberReviewers, decisionsChangeSince, adoptRemember
 import { oneLookAtATime, decisionsLookOf, bodyChangeSince, leaveIfTaken } from "./rereview-starts.ts";
 import { lookAt } from "./reviewer-look.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { ReviewerWord, UnpostedLine, WordLook, SaidAndRetry, PullLook, PullReading, RepositoryReview, OpenUrlsReview, UrlsTake, OffPulls, ClosingLook, RetireLook } from "./pool-reviewers.types.ts";
+import type { ReviewerWord, UnpostedLine, WordLook, SaidAndRetry, PullLook, PullReading, RepositoryReview, OpenUrlsReview, UrlsTake, OffPulls, ClosingLook, RetireLook, OpenPullsNote, ReviewerLookNote } from "./pool-reviewers.types.ts";
 import { forgetUnlistedReads, forgetMendedClaimProblems } from "./pool-reviewers-forget.ts";
 import type { ReviewedHead } from "./reviewer-start-attempts.types.ts";
 import { hasWrittenVerdictSinceStart, shouldKeepBlock } from "./unposted-verdicts.ts";
 import { isBoardStopping, untilStop } from "../pool/board-stop.ts";
 import { acceptanceAsk } from "../review-blocks/ask-worker.ts";
+import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 export { rememberReviewers, REVIEW_START_LIMIT_MS, briefOf, isReviewBlocked, reviewLabel, adoptRememberedReviewers, isStillBlockedAt } from "./reviewer-start-attempts.ts";
 export { namedCommitOf, sayOnce, oneLookAtATime, isBodyChangedSinceReview } from "./rereview-starts.ts";
 export { MAX_REPOST_ATTEMPTS, VERDICT_RETRY_MS, isRefusedOverEarlier, rereviewOnAsk, rereviewAgain } from "./unposted-verdicts.ts";
@@ -54,10 +55,8 @@ export async function reviewerWordOn(context: PoolContext, entry: Entry, urls: r
 
 async function reviewerWordOf({ ctx: context, reviewer, url, unposted }: Readonly<WordLook>): Promise<ReviewerWord> {
   const pulled = await reviewPull({ ctx: context, reviewer, url });
-  if (pulled === null) {
-    log(`${url}: its reviewer could not be checked, the next watch asks again`);
-    return noWord();
-  }
+  noteReviewerLook(context, url, { isChecked: pulled !== null, nextLook: "watch" });
+  if (pulled === null) return noWord();
   const { state, unposted: said } = pulled;
   const key = `${url}@${state.head}`;
   if (said !== null) unposted.push({ said, retryAt: context.reviewerReposts.get(key)?.retryAt, blocked: isReviewBlocked(context, url, state.head) });
@@ -207,10 +206,8 @@ async function reviewEachRepository(context: PoolContext, listed: Set<string>): 
 
 async function reviewRepository({ ctx: context, repository, listed, take }: Readonly<RepositoryReview>): Promise<boolean> {
   const urls = await context.codeHost.openPullUrlsOf(repository);
-  if (urls === null) {
-    log(`${repository}: its open pull requests could not be listed, so their reviewers are looked at on the next sweep`);
-    return true;
-  }
+  noteOpenPulls(context, repository, { isListed: urls !== null, notDone: "their reviewers are looked at on the next sweep" });
+  if (urls === null) return true;
   await reviewOpenUrls({ ctx: context, listed, urls, take });
   return false;
 }
@@ -224,6 +221,13 @@ async function reviewOpenUrls({ ctx: context, listed, urls, take }: OpenUrlsRevi
   }
 }
 
+/** Tells the rule of repeated reads of `context` whether the open pull requests of `repository` were listed (`isListed`); `notDone` is what follows when they were not. */
+function noteOpenPulls(context: PoolContext, repository: string, { isListed, notDone }: OpenPullsNote): void {
+  const key = `open-pulls ${repository}`;
+  if (isListed) return readAnswered(context, key);
+  readMissed(context, { key, service: "github", words: `${repository}: its open pull requests could not be listed, so ${notDone}`, undone: "open pull requests are not listed for their reviewers" });
+}
+
 /**
  * One open pull request, looked at by a sweep: its unposted verdict is said when it changes, since a verdict that stays unposted is one line, not one per sweep.
  * @param context the pool
@@ -234,8 +238,16 @@ async function reviewOpenUrl(context: PoolContext, reviewer: ReviewerPort, url: 
   const before = context.pullReads.get(url)?.unposted ?? null;
   leaveIfTaken(context, url, url);
   const pulled = await reviewPull({ ctx: context, reviewer, url });
-  if (pulled === null) { log(`${url}: its reviewer could not be checked, the next sweep asks again`); return; }
+  noteReviewerLook(context, url, { isChecked: pulled !== null, nextLook: "sweep" });
+  if (pulled === null) return;
   if (pulled.unposted !== null && pulled.unposted !== before) log(`${url}: ${pulled.unposted}`);
+}
+
+/** Tells the rule of repeated reads of `context` whether the reviewer of the pull request at `url` was checked (`isChecked`); `nextLook` is what asks again. */
+function noteReviewerLook(context: PoolContext, url: string, { isChecked, nextLook }: ReviewerLookNote): void {
+  const key = `review ${url}`;
+  if (isChecked) return readAnswered(context, key);
+  readMissed(context, { key, service: "github", words: `${url}: its reviewer could not be checked, the next ${nextLook} asks again`, undone: "reviewers are not checked" });
 }
 
 /**
@@ -360,10 +372,8 @@ async function listOffPulls(context: PoolContext, repositories: readonly string[
 
 async function addOffPullsOf(context: PoolContext, repository: string, listed: Set<string>): Promise<boolean> {
   const urls = await context.codeHost.openPullUrlsOf(repository);
-  if (urls === null) {
-    log(`${repository}: its open pull requests could not be listed, so the board looks again on the next sweep`);
-    return true;
-  }
+  noteOpenPulls(context, repository, { isListed: urls !== null, notDone: "the board looks again on the next sweep" });
+  if (urls === null) return true;
   for (const url of urls) listed.add(url);
   return false;
 }
@@ -414,10 +424,9 @@ async function closeAwaitingVerdict({ closing, reviewer, key, ref }: Readonly<Cl
 
 async function retireIfClosed({ ctx: context, reviewer, url }: Readonly<RetireLook>): Promise<void> {
   const state = await context.codeHost.readPullState(url);
-  if (state === null) {
-    log(`${url}: its state could not be read, so its reviewer is kept; the next sweep asks again`);
-    return;
-  }
+  const read = `closing-state ${url}`;
+  if (state === null) return readMissed(context, { key: read, service: "github", words: `${url}: its state could not be read, so its reviewer is kept; the next sweep asks again`, undone: "reviewers of merged or closed pull requests are kept" });
+  readAnswered(context, read);
   if ((state === "OPEN") || !(await didSettleClosedReviewHold(context, url, state))) return;
   await retireReviewerOf({ ctx: context, reviewer, url });
 }

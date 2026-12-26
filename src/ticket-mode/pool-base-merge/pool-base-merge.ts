@@ -27,8 +27,8 @@ import type { OpenPull, HeadedPull, Listing, ListingPlace, ConflictListing, Base
 import type { BaseMerge } from "../pool-settle/pool-outcome.types.ts";
 import type { BaseMergeStep } from "../queue/run-log.types.ts";
 import { isBoardStopping, untilStop } from "../pool/board-stop.ts";
+import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 export { restoreAfterRound } from "../queue/queue-round-restore.ts";
-
 
 /** The steps that are events of the run's log: the others are the sweep's own bookkeeping. */
 const LOGGED: ReadonlySet<BaseMerge["step"]> = new Set<BaseMerge["step"]>(["merging", "behind", "round", "waiting", "capped", "held"]);
@@ -129,7 +129,8 @@ async function readKeptOpen(context: PoolContext, key: string): Promise<readonly
 
 async function readSelfLogin(context: PoolContext): Promise<string | null> {
   const self = context.ownLogin.value ?? await context.ownLogin.readOnce(context.codeHost);
-  if (self === null) log("the GitHub account the workers use could not be read, so no kept pull request's feedback was read");
+  if (self === null) readMissed(context, { key: "own-login kept", service: "github", words: "the GitHub account the workers use could not be read, so no kept pull request's feedback was read", undone: "kept pull requests are not brought up to date" });
+  else readAnswered(context, "own-login kept");
   return self;
 }
 
@@ -491,7 +492,8 @@ function wasTriedAt({ known, head, entry, url, now }: Readonly<WasTriedInput>): 
 async function readOpenKept({ ctx: context, entry, pulls, self }: Readonly<ReadOpenKeptInput>): Promise<readonly OpenPull[]> {
   const reads = await readEach(pulls, async ({ url }) => ({ url, read: await readFeedbackOf(context, url, self) }));
   const unread = reads.filter(({ read }) => read === null).map(({ url }) => url);
-  if (unread.length > 0) log(`${entry.ticket.key}: the feedback on ${unread.join(", ")} could not be read, so it was not checked; the next watch asks again`);
+  if (unread.length === 0) readAnswered(context, `kept-feedback ${entry.ticket.key}`);
+  else readMissed(context, { key: `kept-feedback ${entry.ticket.key}`, service: "github", words: `${entry.ticket.key}: the feedback on ${unread.join(", ")} could not be read, so it was not checked; the next watch asks again`, undone: "kept pull requests are not brought up to date" });
   const readable = reads.filter((pull): pull is OpenPull => pull.read !== null);
   for (const { url, read } of readable) if (read.state !== "open") context.settledPulls.add(url);
   return readable.filter(({ read }) => read.state === "open");

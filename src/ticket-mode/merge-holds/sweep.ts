@@ -21,6 +21,7 @@ import type { Ask, AskRead } from "./sweep.types.ts";
 import type { Watched } from "./person.types.ts";
 import { didTellIfMergedSentBack } from "./review-told.ts";
 import { amendHolds, recordedHolds, without } from "./store.ts";
+import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 
 const HOLD: Ask = { on: true, what: "held from the merge queue" };
 const RELEASE: Ask = { on: false, what: "released" };
@@ -161,9 +162,10 @@ async function hasMerged(context: PoolContext, url: string): Promise<boolean> {
   context.codeHost.refreshPull?.(url);
   const read = await attemptAsync(() => context.codeHost.readPullState(url));
   if (!read.ok) {
-    log(`the state of ${url} could not be read (${messageOf(read.error).split("\n", 1)[0]}), so it is held as if open`);
+    readMissed(context, { key: `held-state ${url}`, service: "github", words: `the state of ${url} could not be read (${messageOf(read.error).split("\n", 1)[0]}), so it is held as if open`, undone: "held pull requests are taken as open" });
     return false;
   }
+  readAnswered(context, `held-state ${url}`);
   if (read.value !== "MERGED") return false;
   MERGED.set(context, (MERGED.get(context) ?? new Set()).add(url));
   return true;

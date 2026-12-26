@@ -336,3 +336,58 @@ test("A11-343: a Decision exempts a check by its whole name, not by a piece of a
   assert.equal(isCallingUnrelated("- `capture` is red because this pull request does not fix it.", "capture"), true);
   assert.equal(isCallingUnrelated("- `capture` must pass before merge.", "capture"), false, "naming a check is not calling it unrelated");
 });
+
+/** The world of {@link world}, its code host answering a job's log only while `isUp`; `asked` counts the reads. */
+function worldWithSilentLogs() {
+  const made = world();
+  const logs = { isUp: false, asked: 0 };
+  const read = made.host.readCheckLog.bind(made.host);
+  made.host.readCheckLog = (detailsUrl, options) => {
+    logs.asked += 1;
+    if (logs.isUp) return read(detailsUrl, options);
+    options?.onNoAnswer?.("GitHub is unavailable");
+    return Promise.resolve(null);
+  };
+  return { ...made, logs };
+}
+
+test("HEY-448: a job's log GitHub does not answer for leaves the head unanswered, and the next watch reads it", async () => {
+  const { watch, logs, host, clock } = worldWithSilentLogs();
+  const first = await watch(RED);
+  assert.deepEqual([first.feedback, first.heads, host.checksAndClaims.reruns], [null, {}, []]);
+  clock.at += 3 * MINUTE;
+  logs.isUp = true;
+  const second = await watch(RED);
+  assert.deepEqual([second.heads[URL_1]?.step, host.checksAndClaims.reruns, logs.asked], ["rerun", [[SUITE_JOB]], 2]);
+});
+
+/** The heads a watch of the red pull request answers. */
+async function headsAfter(watch: ReturnType<typeof world>["watch"]): Promise<Readonly<Record<string, CheckHead>>> {
+  const answer = await watch(RED);
+  return answer.heads;
+}
+
+test("HEY-448: a job's log that stays unread for ten minutes is one error, and the head is then answered without it", async () => {
+  const { watch, host, clock } = worldWithSilentLogs();
+  const lines = await captureStderr(async () => {
+    for (let at = 0; at < 4; at += 1) {
+      assert.deepEqual(await headsAfter(watch), {});
+      clock.at += 3 * MINUTE;
+    }
+    const answered = await watch(RED);
+    assert.equal(answered.heads[URL_1]?.step, "rerun");
+  });
+  assert.deepEqual(host.checksAndClaims.reruns, [[SUITE_JOB]]);
+  assert.equal(lines.filter((line) => line.trimEnd().endsWith("level=error")).length, 1, lines.join(""));
+});
+
+test("HEY-448: the worker's \"not mine\" reply is still read after a watch that could not read the log", async () => {
+  const { watch, logs, reply, clock, host } = worldWithSilentLogs();
+  reply("This failure is unrelated to my change.");
+  const unanswered = await watch(RED, ROUND);
+  assert.deepEqual(unanswered.heads, ROUND);
+  clock.at += 3 * MINUTE;
+  logs.isUp = true;
+  const answered = await watch(RED, ROUND);
+  assert.deepEqual([answered.heads[URL_1]?.rerun?.for, host.checksAndClaims.reruns], ["reply", [[SUITE_JOB]]]);
+});

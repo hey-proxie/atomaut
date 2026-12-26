@@ -3,6 +3,7 @@
 import { markBoardStopping, takingStopBack } from "../pool/board-stop.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { captureStderr } from "../pool/fixtures/run-setup-fixture.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import type { WorkflowRunBrief } from "../../plugins/contracts/code-host.ts";
@@ -37,8 +38,7 @@ function boardOver(repositories: readonly string[] = [REPOSITORY]) {
   host.checksAndClaims.logs.set(JOB, LOG);
   const directory = temporaryDirectory("scheduled-runs-");
   const clock = { ms: NOW };
-  const said: string[] = [];
-  const reads = { repositories: async () => repositories, say: (line: string) => { said.push(line); } };
+  const reads = { repositories: async () => repositories };
   const context = () => ({ codeHost: host, settings: { stateDir: directory }, now: () => clock.ms }) as unknown as PoolContext;
   const context_ = context();
   const stands = (standing: WorkflowStanding | null): void => {
@@ -59,7 +59,7 @@ function boardOver(repositories: readonly string[] = [REPOSITORY]) {
   };
   const items = () => attentionItems({ asks: [], queue: { entries: [] }, health: null, signals: loadSignals(directory) } as unknown as Parameters<typeof attentionItems>[0], clock.ms);
   const keys = () => scheduledFixRequests(loadScheduledRuns(scheduledRunsPath(directory))).map(({ key }) => key);
-  return { host, dir: directory, clock, said, ctx: context_, context, reads, stands, declares, listed, sweep, items, keys };
+  return { host, dir: directory, clock, ctx: context_, context, reads, stands, declares, listed, sweep, items, keys };
 }
 
 test("HEY-342: a failed scheduled run of a second workflow makes one item, the same run read again makes none more, and a later pass clears it", async () => {
@@ -127,8 +127,8 @@ test("HEY-342: a listing that fails, a rejected one, and a standing that cannot 
   await board.sweep(FAILING);
   const held = loadSignals(board.dir);
   board.host.workflowRuns.runs.delete(REPOSITORY);
-  await syncScheduledRuns(board.ctx, board.reads);
-  assert.deepEqual([loadSignals(board.dir), board.said.length], [held, 1]);
+  const said = await captureStderr(() => syncScheduledRuns(board.ctx, board.reads));
+  assert.deepEqual([loadSignals(board.dir), said], [held, [`ticket:serve: scheduled runs: the scheduled runs of ${REPOSITORY} could not be listed, so what was found of it stands until the next read level=info\n`]]);
   board.host.recentWorkflowRuns = () => Promise.reject(new Error("gh: HTTP 502"));
   board.clock.ms += READ_EVERY_MS;
   await syncScheduledRuns(board.ctx, board.reads);
@@ -245,6 +245,6 @@ test("HEY-410: a scheduled-runs listing the board's stop cut off says nothing, k
     markBoardStopping();
     return null;
   };
-  await takingStopBack(() => syncScheduledRuns(board.ctx, board.reads));
-  assert.deepEqual([board.said, asked, loadScheduledRuns(scheduledRunsPath(board.dir)), loadSignals(board.dir)], [[], [REPOSITORY], record, listed]);
+  const said = await captureStderr(() => takingStopBack(() => syncScheduledRuns(board.ctx, board.reads)));
+  assert.deepEqual([said, asked, loadScheduledRuns(scheduledRunsPath(board.dir)), loadSignals(board.dir)], [[], [REPOSITORY], record, listed]);
 });

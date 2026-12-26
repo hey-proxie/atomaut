@@ -51,6 +51,7 @@ import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 import { changeFile, changeMessage } from "./pool-ticket-change-text.ts";
 import type { TextsRead } from "../start-order/follow-priority.types.ts";
 import { boardRecordsOf, changeApartFromRecords, isSameApartFromRecords, withoutBoardRecords } from "../decisions/board-records.ts";
+import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 export { isPlanUnreadable, planDecisions, planFiles, planStepSection, planTexts, planUnreadableWords, plannedAgainstIn } from "./plan-file-reading.ts";
 
 /**
@@ -182,10 +183,11 @@ async function recordDeclaration({ context, entry, pull, read }: DeclarationRequ
   const recorded = await attemptAsync(async () => {
     const found = await read(url);
     if (found === null) return;
+    readAnswered(context, `declared ${url}`);
     const declared = declaredByBlockerPull(found.body, blocker, { pullCount, keywords: context.source.keywords ?? DEFAULT_KEYWORDS });
     update(context, (queue) => recordBlockerDeclared(queue, entry.ticket.key, { url, declared }));
   });
-  if (!recorded.ok) log(`${entry.ticket.key}: what ${blocker}'s pull request declared could not be read, and is asked again at the next refresh: ${messageOf(recorded.error)}`);
+  if (!recorded.ok) readMissed(context, { key: `declared ${url}`, service: "github", words: `${entry.ticket.key}: what ${blocker}'s pull request declared could not be read, and is asked again at the next refresh: ${messageOf(recorded.error)}`, undone: "what merged pull requests declared is not recorded" });
 }
 
 /**

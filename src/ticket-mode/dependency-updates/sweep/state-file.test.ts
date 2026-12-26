@@ -1,5 +1,7 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the code host is the fake, the writer queue is the real pure one in memory, the tracker is a stub and the state directory is temporary
+import { createCallLedger } from "../../outside-calls/call-outcomes.ts";
+import { RepeatedReads } from "../../repeated-reads/repeated-reads.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -19,13 +21,13 @@ test("A11-255: a state file that cannot be read asks for nothing, and a code hos
   unseen.host.seedPull("o/other", 1);
   const without = { ...unseen.host, openDependencyPulls: undefined };
   const sweep = dependencyUpdateSweep({ codeHost: without, source: { read: () => Promise.resolve(null) }, store: unseen.store, statePath: unseen.statePath, repositories: () => [REPO], clones: {}, dependencyEpic: DEPENDENCY_EPIC, toolRepository: null, writer: () => ({ model: "opus", effort: "high" }),
-    runChoice: () => ({ model: "opus", effort: "high" }), queueTickets: () => {}, wake: () => {}, now: () => 1, log: (line) => { unseen.logs.push(line); } });
+    runChoice: () => ({ model: "opus", effort: "high" }), queueTickets: () => {}, wake: () => {}, now: () => 1, log: (line) => { unseen.logs.push(line); }, reads: new RepeatedReads({ now: () => 1, calls: createCallLedger(() => 1), log: () => {} }) });
   await sweep();
   assert.ok(unseen.logs.some((line) => /cannot list the dependency bot's pull requests/.test(line)));
 
   const cut = board();
   const gone = dependencyUpdateSweep({ codeHost: cut.host, source: { read: (key) => Promise.resolve(key === DEPENDENCY_EPIC ? ({ key, title: key, team: "A11" } as Ticket) : null) }, store: cut.store, statePath: cut.statePath, repositories: () => ["o/never-given"], clones: {}, dependencyEpic: DEPENDENCY_EPIC, toolRepository: null, writer: () => ({ model: "opus", effort: "high" }),
-    runChoice: () => ({ model: "opus", effort: "high" }), queueTickets: () => {}, wake: () => {}, now: () => 1, log: (line) => { cut.logs.push(line); } });
+    runChoice: () => ({ model: "opus", effort: "high" }), queueTickets: () => {}, wake: () => {}, now: () => 1, log: (line) => { cut.logs.push(line); }, reads: new RepeatedReads({ now: () => 1, calls: createCallLedger(() => 1), log: (line) => { cut.logs.push(line); } }) });
   await gone();
   assert.ok(cut.logs.some((line) => /o\/never-given's pull requests could not be listed/.test(line)));
 });

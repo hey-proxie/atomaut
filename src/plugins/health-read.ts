@@ -40,6 +40,9 @@ export const MESSAGING_LATE = "messaging";
  */
 export const lateWords = (ms: number): Failure => ({ why: `its checks did not finish within ${ms / 1000} seconds`, fix: "run atomaut doctor to see them" });
 
+/** Whether `row` is the one the plugin called `name` gets when its checks did not finish in time: its name and `detail` are those of {@link lateWords}, whatever the time allowed. PURE. */
+export const isLateRow = (name: string, row: PluginCheck): boolean => row.name === `plugin ${name}` && row.detail === lateWords(Number(/\d+(?:\.\d+)?/.exec(row.detail)?.[0]) * 1000).why;
+
 /**
  * The one failing row of a plugin whose checks did not finish in time.
  * @param name the plugin's name

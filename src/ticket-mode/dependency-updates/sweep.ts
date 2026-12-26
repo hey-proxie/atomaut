@@ -1,4 +1,5 @@
 // @ts-check
+import type { ListedRepository } from "./sweep.types.ts";
 import type { DependencyPull } from "../../plugins/contracts/code-host.types.ts";
 import { classifyDependencyPull, majorKey, redGroupKey } from "./classify.ts";
 import { firstLine, releaseOf, sayOnce, isDue } from "./context.ts";
@@ -112,11 +113,16 @@ function askerOf(context: SweepContext, filing: Filing | null): AskForTicket {
 async function sweepRepositories(context: SweepContext, ask: AskForTicket, codeHost: ListingHost): Promise<void> {
   const self = (await codeHost.readOwnLogin()) ?? "";
   const repositories = repositoriesOf(context);
-  for (const repository of repositories) {
-    const pulls = await codeHost.openDependencyPulls(repository);
-    if (pulls === null) sayOnce(context, `dependency updates: ${repository}'s pull requests could not be listed, so the next sweep asks again`);
-    else await sweepRepository(context, ask, { repository, pulls, self });
-  }
+  for (const repository of repositories) await sweepListed(context, ask, { repository, codeHost, self });
+}
+
+/** Lists the dependency pull requests of one repository and sweeps them; a list that cannot be read is told to the rule of repeated reads. The sweep is `context`, `ask` files a request, and `codeHost` lists the `repository` as `self`. */
+async function sweepListed(context: SweepContext, ask: AskForTicket, { repository, codeHost, self }: ListedRepository): Promise<void> {
+  const pulls = await codeHost.openDependencyPulls(repository);
+  const key = `dependency-pulls ${repository}`;
+  if (pulls === null) return context.deps.reads.missed({ key, service: "github", words: `dependency updates: ${repository}'s pull requests could not be listed, so the next sweep asks again`, undone: "dependency pull requests are not looked at" });
+  context.deps.reads.answered(key);
+  await sweepRepository(context, ask, { repository, pulls, self });
 }
 
 /**

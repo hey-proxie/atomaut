@@ -16,6 +16,7 @@ import { DECLARATION_OVERDUE_MS, mergedSince, recordDeclarationUnread } from "..
 import { descriptionReadOf } from "./merged-description.ts";
 import type { DescriptionRead } from "./merged-description.types.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 
 /**
  * Read the bodies of the merged pull requests of each finished run whose bodies are not yet read, and record what they declare, once per run. Run on every sweep after the pull requests' states are
@@ -92,7 +93,7 @@ async function recordDeclarationOf(context: PoolContext, entry: Entry, keywords:
   const key = entry.ticket.key;
   const onRefusal = (why: string): void => update(context, (queue) => recordDeclarationUnread(queue, key, { why, now: context.now() }));
   const readDescription = descriptionReadOf(codeHost);
-  const read = readDescription === null ? [] : await readBodies(entry, { readDescription, onRefusal });
+  const read = readDescription === null ? [] : await readBodies(entry, { context, readDescription, onRefusal });
   if (read === null) return;
   const declared = declare(read.map(({ url, body }): ReadDeclaration => ({ url, declaration: declarationOf(body, key, keywords), partOf: partOfStepOf(body) ?? undefined })), runPullUrls(entry).length, mergedPullSet(entry));
   update(context, (queue) => recordDeclared(queue, key, { declared, closing: keywords.closing }));
@@ -120,7 +121,10 @@ async function readBodies(entry: Entry, reads: BodyReads): Promise<MergedBody[] 
  */
 async function readBodyInto(read: MergedBody[], request: BodyRequest): Promise<boolean> {
   const body = await readBody(request);
-  if (body !== null) read.push(body);
+  if (body !== null) {
+    readAnswered(request.reads.context, `declared ${request.url}`);
+    read.push(body);
+  }
   return body !== null;
 }
 
@@ -133,10 +137,10 @@ async function readBody({ entry, url, reads }: BodyRequest): Promise<MergedBody 
   }
 }
 
-/** Says in the log that the read of `url` for `entry` was refused with `error`, and tells `reads` its first line. */
+/** Tells the rule of repeated reads that the read of `url` for `entry` was refused with `error`, and tells `reads` its first line. */
 function sayRefused({ entry, url, reads }: BodyRequest, error: unknown): void {
   const [why] = messageOf(error).split("\n", 1);
-  log(`${entry.ticket.key}: what ${url} declared could not be read, and is asked again at the next refresh: ${why}`);
+  readMissed(reads.context, { key: `declared ${url}`, service: "github", words: `${entry.ticket.key}: what ${url} declared could not be read, and is asked again at the next refresh: ${why}`, undone: "what merged pull requests declared is not recorded" });
   reads.onRefusal(why);
 }
 

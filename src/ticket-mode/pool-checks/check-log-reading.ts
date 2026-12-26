@@ -10,7 +10,8 @@ import { isPassedLine, jobFailureOf } from "../check-failures/job-failure.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { type ReadCheck } from "../pr-state-machine/pr-state-machine.ts";
-import type { LogReader, CheckFromLogInput } from "./check-log-reading.types.ts";
+import type { LogReader, CheckFromLogInput, CheckLogRead } from "./check-log-reading.types.ts";
+import { readAnswered, readMissed, readsOf } from "../repeated-reads/board-reads.ts";
 
 /** The most error lines a round's brief quotes from the logs of all the checks that failed at a head, and the most characters of each: a brief names the failure, it is not the log. */
 export const QUOTED_LINES = 40;
@@ -43,6 +44,25 @@ export function registryCause(log: string): string | null {
 }
 
 /**
+ * {@link readCheck} for a caller that can ask again: null while GitHub gives no answer for the log and has not for long enough to be an error (HEY-448), so the caller leaves the head unanswered and the next watch reads it. Once it has
+ * failed that long, the check is answered without its log.
+ * @param context the pool's context
+ * @param check the failing check
+ */
+export async function readCheckWhenAnswered(context: PoolContext, check: FailingCheck): Promise<ReadCheck | null> {
+  const key = `job-log ${check.detailsUrl}`;
+  let isUnanswered = false;
+  const onNoAnswer = (why: string): void => {
+    isUnanswered = true;
+    readMissed(context, { key, service: "github", words: `the log of ${check.name} on ${check.detailsUrl} could not be read (${why}), so its red check is not answered yet`, undone: "red checks are not answered, since their logs are not read" });
+  };
+  const read = await readLogOf({ ctx: context, check, causeOf: infrastructureCause, onNoAnswer });
+  if (isUnanswered) return readsOf(context).hasFailedLong(key) ? read : null;
+  readAnswered(context, key);
+  return read;
+}
+
+/**
  * One failing check, with its job's log read. A check with no Actions job, or whose log cannot be read, is `readable: false` and is the code's to answer. `causeOf` says why a log shows the infrastructure
  * and not the code ({@link infrastructureCause} unless the caller knows more).
  * @param context the pool's context: the code host, the clock and the log
@@ -50,14 +70,18 @@ export function registryCause(log: string): string | null {
  * @param causeOf says why a log shows the infrastructure, or null
  */
 export async function readCheck(context: PoolContext, check: FailingCheck, causeOf: LogReader = infrastructureCause): Promise<ReadCheck> {
-  const unread = { name: check.name, lines: [], refusals: [], infrastructure: null, readable: false, detailsUrl: check.detailsUrl } as const;
-  if (check.detailsUrl === null) return unread;
-  return checkFromLog({ ctx: context, check, detailsUrl: check.detailsUrl, causeOf, unread });
+  return readLogOf({ ctx: context, check, causeOf });
 }
 
-async function checkFromLog({ ctx: context, check, detailsUrl, causeOf, unread }: CheckFromLogInput): Promise<ReadCheck> {
+async function readLogOf({ ctx: context, check, causeOf, onNoAnswer }: CheckLogRead): Promise<ReadCheck> {
+  const unread = { name: check.name, lines: [], refusals: [], infrastructure: null, readable: false, detailsUrl: check.detailsUrl } as const;
+  if (check.detailsUrl === null) return unread;
+  return checkFromLog({ ctx: context, check, detailsUrl: check.detailsUrl, causeOf, unread, onNoAnswer });
+}
+
+async function checkFromLog({ ctx: context, check, detailsUrl, causeOf, unread, onNoAnswer }: CheckFromLogInput): Promise<ReadCheck> {
   try {
-    const text = await context.codeHost.readCheckLog(detailsUrl);
+    const text = await context.codeHost.readCheckLog(detailsUrl, onNoAnswer === undefined ? undefined : { onNoAnswer });
     return text === null ? unread : readableCheck(text, causeOf, unread);
   } catch (error) {
     log(`the log of ${check.name} on ${detailsUrl} could not be read: ${messageOf(error)}`);

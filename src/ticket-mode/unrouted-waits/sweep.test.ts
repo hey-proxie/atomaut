@@ -1,6 +1,8 @@
 /** A closed kind's new case is held while the closed ticket's merged pull request is not running in the board's version. */
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the unrouted-wait sweep and the dependency sweep's writer path over the fake code host, an in-memory queue, a stub tracker and a temporary state directory
+import { createCallLedger } from "../outside-calls/call-outcomes.ts";
+import { RepeatedReads } from "../repeated-reads/repeated-reads.ts";
 import { refusingWrite } from "../missing-tickets/refusing-fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -94,7 +96,7 @@ function board(toolRepository: string | null = "a11ign/agent-org") {
   const queued: string[][] = [];
   const logs: string[] = [];
   const waits = unroutedWaitSweep({
-    store, source, fixRunning, statePath: waitsPathOf(queuePath), dependencyPath: join(stateDirectory, "tickets", DEPENDENCY_TICKETS_FILE), unanswered: () => [], now: () => clock.at, log: (line) => void logs.push(line),
+    store, source, fixRunning, statePath: waitsPathOf(queuePath), dependencyPath: join(stateDirectory, "tickets", DEPENDENCY_TICKETS_FILE), unanswered: () => [], now: () => clock.at, log: (line) => void logs.push(line), reads: new RepeatedReads({ now: () => clock.at, calls: createCallLedger(() => clock.at), log: (line) => void logs.push(line) }),
   });
   const dependencyWith = (repository: string | null) => boardDependencySweep({
     settings: { clones: {}, stateDir: stateDirectory, writer: { model: "opus", effort: "high" }, dependencyEpic: DEPENDENCY_EPIC, toolRepository: repository } as unknown as TicketSettings, source: source as never, codeHost: createFakeCodeHost("fake-worker"), store, queuePath, repositories: () => [],

@@ -152,7 +152,7 @@ export function runReadsOf({ ghAsync, restAsync }: HostSeams) {
 export function checkReadsOf({ deps, ghAsync }: HostSeams) {
   return {
     readQueuedHead: (url, groupCommit) => readQueuedHead(url, groupCommit, ghAsync),
-    readCheckLog: (detailsUrl) => readCheckLogAsync(detailsUrl, ghAsync, deps.log),
+    readCheckLog: (detailsUrl, options) => readCheckLogAsync(detailsUrl, ghAsync, { log: deps.log, onNoAnswer: options?.onNoAnswer }),
     runsInProgress: (detailsUrls, head) => runsInProgressAsync(detailsUrls, head, ghAsync),
     readUsualDurations: (detailsUrl) => readUsualDurations(detailsUrl, ghAsync),
   } satisfies Partial<CodeHost>;

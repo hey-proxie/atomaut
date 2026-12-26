@@ -4,6 +4,7 @@
  *
  * @module
  */
+import type { RoundRead } from "./settled-by-approval.types.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
@@ -22,6 +23,7 @@ import type { Settlement } from "../queue/queue-round-pulls.types.ts";
 import type { ApprovedPull } from "../queue/run-log.types.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 import { boardRecordsOf, withoutBoardRecords } from "../decisions/board-records.ts";
+import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 
 /**
  * Whether a reviewer briefed with `briefed` was given `decisions`, the recorded entries `records` aside; false when what it was given is not known.
@@ -91,7 +93,7 @@ async function settlementOf(context: PoolContext, entry: Entry): Promise<Omit<Se
  */
 async function textOf(context: PoolContext, key: string): Promise<TicketRead | null> {
   const readAt = context.now();
-  const text = await readOrSay(key, "its ticket's text", async () => (await currentText(context, key)) ?? null);
+  const text = await readOrSay(context, { key, what: "its ticket's text", service: "linear" }, async () => (await currentText(context, key)) ?? null);
   return text === null ? null : ticketReadOf(text, readAt);
 }
 
@@ -114,7 +116,7 @@ async function settledPull(context: PoolContext, judged: Judged, url: string): P
  */
 async function approvedAfter(context: PoolContext, judged: Judged, url: string): Promise<ApprovedPull | null> {
   const { key, decisions, records } = judged;
-  const state = await readOrSay(key, `the reviews of ${url}`, () => context.codeHost.readReviewState(url, { fresh: true }));
+  const state = await readOrSay(context, { key, what: `the reviews of ${url}` }, () => context.codeHost.readReviewState(url, { fresh: true }));
   if (state === null) return null;
   const { head, reviews } = state;
   const look = context.reviewerMemory.looks.get(`${url}@${head}`);
@@ -130,19 +132,23 @@ async function approvedAfter(context: PoolContext, judged: Judged, url: string):
  */
 export async function isAnswered(context: PoolContext, judged: Pick<Judged, "key" | "since">, url: string): Promise<boolean> {
   const { key, since } = judged;
-  const read = await readOrSay(key, `the feedback on ${url}`, async () => {
+  const read = await readOrSay(context, { key, what: `the feedback on ${url}` }, async () => {
     const self = await context.ownLogin.readOnce(context.codeHost);
     return self === null ? null : readFeedbackOf(context, url, self);
   });
   return read !== null && feedbackSince([{ url, read }], since) === null;
 }
 
-/** What `read` answers, or null after saying that `what` of ticket `key` could not be read, so its round stays. */
-export async function readOrSay<Read>(key: string, what: string, read: ReadAttempt<Read>): Promise<Read | null> {
+/** What `read` answers, or null after telling the rule of repeated reads of `context` that `what` of ticket `key`, a read of `service`, could not be read, so its round stays. */
+export async function readOrSay<Read>(context: PoolContext, { key, what, service = "github" }: RoundRead, read: ReadAttempt<Read>): Promise<Read | null> {
   const answer = await attemptAsync(read);
-  if (answer.ok && answer.value !== null) return answer.value;
+  const counted = `round ${key} ${what}`;
+  if (answer.ok && answer.value !== null) {
+    readAnswered(context, counted);
+    return answer.value;
+  }
   const why = answer.ok ? "there was no answer" : messageOf(answer.error).split("\n", 1)[0];
-  log(`${key}: ${what} could not be read (${why}), so its queued round stays`);
+  readMissed(context, { key: counted, service, words: `${key}: ${what} could not be read (${why}), so its queued round stays`, undone: "queued rounds are not checked for being settled" });
   return null;
 }
 

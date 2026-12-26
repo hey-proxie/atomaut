@@ -27,6 +27,7 @@ import { HOLD_OWN_JOBS, brokenChecks } from "../../pulls/red-pr.ts";
 import { BOARD_HOLDER, HOLD_PREFIX, holdersOf } from "../../holds/hold-label.ts";
 import { reasonKind } from "../../merge-guard/reason-kind.ts";
 import { STUCK_MINUTES } from "../../mcp/needs-attention.ts";
+import type { CheckLogOptions } from "../../plugins/contracts/code-host.types.ts";
 import type { Review, ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
@@ -45,6 +46,7 @@ import type { RerunCandidate } from "./held-review-checks.types.ts";
 import type { Rerun, Memory, RefusalCheck, Reading, Looked, PullWithState, RefusalDetails, RerunRecord } from "./pool-approval-coverage.types.ts";
 import type { WatchedRepositories } from "../ticketless-pulls/sweep.types.ts";
 import { isBoardStopping, untilStop } from "../pool/board-stop.ts";
+import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 
 /** How many times the host may refuse the rerun of a head's refusal before the board stops asking, as `pool-cancelled-gate.ts` bounds its own. */
 export const MAX_RERUN_REFUSALS = 3;
@@ -274,12 +276,21 @@ async function readReasons(context: PoolContext, detailsUrl: string): Promise<re
  * @param context The pool context.
  */
 async function readLog(context: PoolContext, detailsUrl: string): Promise<string | null> {
+  const key = `approval-log ${detailsUrl}`;
+  const onNoAnswer = (why: string): void => readMissed(context, { key, service: "github", words: `the log of ${REFUSAL_JOB} on ${detailsUrl} could not be read (${why}), so whether only an approval holds it is not known; it is asked again`, undone: "a refusal for approval is not told from its job's log", everyMs: UNREAD_ASK_AGAIN_MS });
   try {
-    return await context.codeHost.readCheckLog(detailsUrl);
+    return await answeredLog(context, detailsUrl, onNoAnswer);
   } catch (error) {
     log(`the log of ${REFUSAL_JOB} on ${detailsUrl} could not be read: ${messageOf(error)}`);
     return null;
   }
+}
+
+/** The log behind `detailsUrl`, with a read that gave text told to the rule of repeated reads. It asks the code host of `context`, which tells `onNoAnswer` of a read with no answer. */
+async function answeredLog(context: PoolContext, detailsUrl: string, onNoAnswer: CheckLogOptions["onNoAnswer"]): Promise<string | null> {
+  const text = await context.codeHost.readCheckLog(detailsUrl, { onNoAnswer });
+  if (text !== null) readAnswered(context, `approval-log ${detailsUrl}`);
+  return text;
 }
 
 /**

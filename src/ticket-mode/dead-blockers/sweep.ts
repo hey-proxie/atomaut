@@ -11,7 +11,6 @@ import type { BoardSignal } from "../board-signals/store.types.ts";
 import { firstLine } from "../dependency-updates/context.ts";
 import { takenState } from "../ticket-picking/pick-taken.ts";
 import type { Ticket } from "../ticket-source/source.ts";
-import { log } from "../pool/pool-state.ts";
 import { claimantOf } from "../settings/settings.ts";
 import { READ_EVERY_MS } from "../unblocked/detect.ts";
 import { DEAD_BLOCKER_TARGET, walkWaits } from "./detect.ts";
@@ -20,6 +19,7 @@ import { load, save } from "./store.ts";
 import type { FirstSeen } from "./store.types.ts";
 import type { Memory, ReadStep } from "./sweep.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
 
 /** How long a blocker may be dead before it is listed: the ticket's 30 minutes. */
 export const DEAD_AFTER_MS = 30 * 60_000;
@@ -73,18 +73,20 @@ async function readStep(context: PoolContext, memory: Memory, left: number): Pro
   const wanted = due(walk, memory, context.now()).slice(0, left);
   if (wanted.length === 0) return { stop: forgetUnreached(memory, walk) };
   const read = await attemptAsync(() => readInto(context, memory, wanted));
-  return read.ok ? { read: wanted.length } : { stop: failed(context, memory, read.error) };
+  if (!read.ok) return { stop: failed(context, memory, read.error) };
+  readAnswered(context, "dead-blockers");
+  return { read: wanted.length };
 }
 
 /**
- * Remember that a read failed now, and say so once.
+ * Remember that a read failed now, and tell the rule of repeated reads.
  * @param context the pool
  * @param memory what the pass remembers
  * @param error what the read threw
  */
 function failed(context: PoolContext, memory: Memory, error: unknown): null {
   Object.assign(memory, { failedAt: context.now() });
-  sayOnce(memory, `dead blockers: the tracker could not be read (${firstLine(error)}); the last list stands`);
+  readMissed(context, { key: "dead-blockers", service: "linear", words: `dead blockers: the tracker could not be read (${firstLine(error)}); the last list stands`, undone: "the lists of blocked tickets stand as they were", everyMs: READ_EVERY_MS });
   return null;
 }
 
@@ -166,14 +168,3 @@ function signalsOf(context: PoolContext, walk: Walk): BoardSignal[] {
  * @param since when it was first seen dead (ms)
  */
 const signalOf = ({ key, reason, act }: Root, since: number): BoardSignal => ({ kind: "long-wait", key, reason, since, act, target: `${DEAD_BLOCKER_TARGET}${key}` });
-
-/**
- * Say `line` once for as long as the board runs.
- * @param memory what the pass remembers
- * @param line what to say
- */
-function sayOnce(memory: Memory, line: string): void {
-  if (memory.said.has(line)) return;
-  memory.said.add(line);
-  log(line);
-}

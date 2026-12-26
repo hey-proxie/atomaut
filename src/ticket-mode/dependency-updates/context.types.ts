@@ -1,3 +1,4 @@
+import type { RepeatedReads } from "../repeated-reads/repeated-reads.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { Queue, RunChoice } from "../queue/queue-entries-and-outcomes.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
@@ -32,6 +33,8 @@ export type DependencySweepDependencies = Readonly<{
   /** The tool's release the sweep runs on, or null when it cannot be read. Absent: the running tool's version (`runningToolVersion`). */
   release?: () => string | null;
   log: (line: string) => void;
+  /** The rule for the reads the sweep asks again by itself (HEY-448). */
+  reads: Pick<RepeatedReads, "missed" | "answered">;
   /**
    * Requests that are not a dependency pull request's: the watchdog's defects and the fixes of checks red on main, given what the sweep has recorded, by key. Each is asked for once by its key, as a pull
    * request's are, and settled by the same sweep. Absent: none.

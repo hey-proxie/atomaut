@@ -1,5 +1,6 @@
 import type { Entry as DependencyEntry } from "../dependency-updates/filed.types.ts";
 import type { TicketRequest } from "../dependency-updates/request.types.ts";
+import type { RepeatedReads } from "../repeated-reads/repeated-reads.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { WaitingRun } from "../session-asks/session-answers.types.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
@@ -21,6 +22,8 @@ export type WaitSweepDependencies = Readonly<{
   unanswered: () => readonly WaitingRun[];
   now: () => number;
   log: (line: string) => void;
+  /** The rule for the reads the sweep asks again by itself (HEY-448). */
+  reads: Pick<RepeatedReads, "missed" | "answered">;
 }>;
 
 /** Settles the open tickets of one kind of wait, with the cases of that kind that fired. */

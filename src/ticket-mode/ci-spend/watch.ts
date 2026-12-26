@@ -14,8 +14,10 @@ import type { CiSettings } from "./index.types.ts";
 import { mergedRuns, recordAdvisory, recordBudgetStep, recordClosedRead, recordRuns, runsOf, settledAttempts } from "./store.ts";
 import type { TicketCi } from "./store.types.ts";
 import { ticketFiguresOf } from "./total.ts";
-import type { HoldFacts, ReadBranchCi, ReadOfRepositories, RepositoryNames, RepositoryRead, Spending, TimeNote } from "./watch.types.ts";
+import type { HoldFacts, ReadBranchCi, ReadOfRepositories, RepositoryNames, RepositoryRead, RunsRead, Spending, TimeNote } from "./watch.types.ts";
 import { isClosedOrGone } from "../pool-start/pool-drain.ts";
+import { readAnswered, readMissed } from "../repeated-reads/board-reads.ts";
+import { DEFAULT_CADENCE_MS } from "../repeated-reads/repeated-reads.ts";
 
 /** The sweeps under way, so a slow one is not started a second time beside itself. */
 const sweeping = new WeakSet<PoolContext>();
@@ -354,8 +356,17 @@ async function readRepository({ context, entry, repository, readBranchCi }: Repo
     return null;
   }
   const runs = await readBranchCi(fullName, entry.ticket.branch, settledAttempts(store.get(), key));
-  if (runs === null) sayOnce(context, `${key} ${fullName} read`, `${key}: the workflow runs on ${entry.ticket.branch} in ${fullName} could not be read, so its CI was not counted; the next sweep asks again`);
+  noteRunsRead(context, entry, { fullName, runs });
   return runs;
+}
+
+/** Tells the rule of repeated reads (HEY-448) of `context` whether the workflow `runs` of `entry`'s branch in `fullName` were read. */
+function noteRunsRead(context: PoolContext, entry: Entry, { fullName, runs }: RunsRead): void {
+  const { key, branch } = entry.ticket;
+  const read = `ci ${key} ${fullName}`;
+  if (runs !== null) return readAnswered(context, read);
+  const words = `${key}: the workflow runs on ${branch} in ${fullName} could not be read, so its CI was not counted; the next sweep asks again`;
+  readMissed(context, { key: read, service: "github", words, undone: "the CI that pushes cost is not counted", everyMs: isLive(entry) ? DEFAULT_CADENCE_MS : FINISHED_READ_MS });
 }
 
 /** Whether the runs `read` say more of a ticket's CI than its `record` holds. PURE. */

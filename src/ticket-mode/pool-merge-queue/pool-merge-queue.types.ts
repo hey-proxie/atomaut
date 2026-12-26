@@ -51,3 +51,6 @@ export type FailedBriefInput = { pull: Pull; removal: QueueRemoval; failure: Que
 
 /** The reason, the actor and the card's note of one removal, which a test checks is named on the card. */
 export type ReasonNamedCase = { ctx: PoolContext; reason: QueueRemoval["reason"]; actor: QueueRemoval["actor"]; note: string };
+
+/** A workflow run asked for: its repository and id. */
+export type RunAsked = Readonly<{ repository: string; id: number }>;

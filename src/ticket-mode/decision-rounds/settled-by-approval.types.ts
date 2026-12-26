@@ -11,3 +11,6 @@ export type Run = Awaited<ReturnType<typeof standoffRun>>;
 
 /** The run a settled-round test asks a decision of: a standoff run that also holds its tracker. */
 export type AskedRun = Run & { tracker: ReturnType<typeof trackerWith> };
+
+/** One read a queued round waits on: the ticket's `key`, `what` is read and of which `service`. */
+export type RoundRead = Readonly<{ key: string; what: string; service?: "github" | "linear" }>;

@@ -76,13 +76,21 @@ async function settleFiled(settling: Settling, commandArguments: KindTicket): Pr
   }
 }
 
-async function readFiledTicket({ dependencies, sayOnce }: Settling, { kind, ticket }: KindTicket): Promise<TicketRead | null> {
+async function readFiledTicket({ dependencies }: Settling, { kind, ticket }: KindTicket): Promise<TicketRead | null> {
+  const key = `unrouted-filed ${ticket}`;
   try {
-    return { ticket: await dependencies.source.read(ticket) };
+    return await answeredTicket(dependencies, ticket, key);
   } catch (error) {
-    sayOnce(`${UNROUTED_WAIT_SIGNAL}: ${ticket} cannot be read (${firstLine(error)}), so ${KIND_WORDS[kind]} is neither filed nor commented on until the next tick`);
+    dependencies.reads.missed({ key, service: "linear", words: `${UNROUTED_WAIT_SIGNAL}: ${ticket} cannot be read (${firstLine(error)}), so ${KIND_WORDS[kind]} is neither filed nor commented on until the next tick`, undone: "tickets for unrouted waits are neither filed nor commented on" });
     return null;
   }
+}
+
+/** The tracker's ticket, with the read counted under `key` told as answered. The sweep's `dependencies` read the `ticket`. */
+async function answeredTicket(dependencies: Settling["dependencies"], ticket: string, key: string): Promise<TicketRead> {
+  const read = { ticket: await dependencies.source.read(ticket) };
+  dependencies.reads.answered(key);
+  return read;
 }
 
 async function recurAfter(settling: Settling, commandArguments: KindTicket): Promise<void> {

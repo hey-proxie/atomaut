@@ -118,7 +118,7 @@ async function sweptUnread(trust: "inside" | "outside"): Promise<string[][]> {
 
 test("HEY-31: an org pull request that cannot be read is said once, and an outside author's not at all", async () => {
   const said = "a11ign/auth-capture-check #1 could not be read, so whether it needs its base was not checked; the next watch asks again";
-  assert.deepEqual([await sweptUnread("inside"), await sweptUnread("outside")], [[[said], []], [[], []]]);
+  assert.deepEqual([await sweptUnread("inside"), await sweptUnread("outside")], [[[`${said} level=info`], []], [[], []]]);
 });
 
 test("HEY-31: where the repositories cannot be named, the pass says so once and does nothing", async () => {

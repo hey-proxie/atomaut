@@ -1,3 +1,4 @@
+import type { RepeatedReads } from "../repeated-reads/repeated-reads.ts";
 import type { PluginCheck } from "../../plugins/manifest.types.ts";
 
 /** The failing rows the board has said, by `<plugin>/<row>`, with the detail said of each. */
@@ -14,3 +15,6 @@ export type CheckNote = { plugin: string; check: PluginCheck; said: Said; lines:
 
 /** What is said of a change of rows, and what the record holds after it. */
 export type RowChanges = Readonly<{ lines: readonly string[]; said: Said }>;
+
+/** Where a run of the checks says what it found: the log, and the rule of repeated reads for the plugins not checked. */
+export type RowSinks = Readonly<{ log: LineLog; reads: Pick<RepeatedReads, "missed" | "answered"> }>;

@@ -23,3 +23,6 @@ export type RepositoryPulls = Readonly<{ repository: string; pulls: readonly Dep
 
 /** A major update that is asked for by hand: the repository and the pull request, with the update it classifies as a major. */
 export type MajorPull = Readonly<{ repository: string; pull: DependencyPull; update: MajorUpdate }>;
+
+/** One repository whose dependency pull requests are listed: the host that lists them, and the login the board reads as. */
+export type ListedRepository = Readonly<{ repository: string; codeHost: ListingHost; self: string }>;
