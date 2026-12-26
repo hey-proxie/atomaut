@@ -32,4 +32,5 @@ if [ -n "${TMPDIR:-}" ] && [ -d "$TMPDIR" ]; then args+=(--bind "$TMPDIR" "$TMPD
 # `.git` stays read-only: the board runs git in the checkout outside this sandbox, and a `.git` a command had replaced could name a program for it to run.
 args+=(--bind "$checkout" "$checkout" --ro-bind-try "$checkout/.git" "$checkout/.git")
 
-exec bwrap "${args[@]}" -- /bin/bash -c "$1"
+# No input: a command that reads what nobody gives ends at once (HEY-430).
+exec bwrap "${args[@]}" -- /bin/bash -c "$1" < /dev/null

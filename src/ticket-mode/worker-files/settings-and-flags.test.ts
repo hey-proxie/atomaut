@@ -16,6 +16,7 @@ test("the settings file holds the permission mode, the model, the repositories t
   const settings = workerSettings({ model: "sonnet", ticketDir: "/state/tickets/NBF-1270", readDirs: Object.values(clones), hook: { node: "/usr/bin/node", bin: "/tool/src/bin.ts" } }) as any;
   assert.equal(settings.autoMemoryEnabled, false);
   assert.equal(settings.model, "sonnet", "a resumed session, which loses its flags, keeps its model");
+  assert.match(settings.env.CLAUDE_ENV_FILE, /\/worker-files\/closed-input\.sh$/, "each Bash command runs it first, and has no input (HEY-430)");
   assert.equal(settings.permissions.defaultMode, "bypassPermissions");
   assert.deepEqual(settings.permissions.additionalDirectories, ["/state/tickets/NBF-1270", "/work/nbl-ui-netbox", "/work/nbl-ui-platform-libs"]);
   assert.deepEqual(settings.hooks.Stop[0].hooks[0], { type: "command", command: "/usr/bin/node", args: ["/tool/src/bin.ts", "ticket:hook", "stop", "/state/tickets/NBF-1270"], timeout: 30 });
