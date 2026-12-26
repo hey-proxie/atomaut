@@ -49,7 +49,7 @@ import type { DecideInput, DecidedOrders, DrainWithheldInput, GreenUnarmedInput,
  *        from the product-share floor and from B4 against a holder that is not itself a chairman row. OMITTED MEANS NOT ASKED: `priority` first, then the lowest row number.
  *        `claimStalls` is `claimStallTick`'s orders (#2470): a nudge to a holder whose claim has not moved, or a release
  *        `wake.ts` performs. OMITTED MEANS NONE.
- *        `required` is the checks that can block a merge (`requiredCheckNames`), or `null` for
+ *        `required` is the checks that can block a merge (`requiredCheckNames`), or `null` or left out for
  *        "could not be read", which counts EVERY check as before this existed.
  *        `epics` are the open `epic` rows with their `subIssuesSummary` (`epicRowsOf`, out of the all-open list), `[]` when
  *        that list was refused. `epicOrders` still fires only on an empty shelf; `finishedEpicOrders` fires whatever is Ready (#4042).
@@ -63,15 +63,15 @@ import type { DecideInput, DecidedOrders, DrainWithheldInput, GreenUnarmedInput,
  *        body/`blockedBy` markers still are, so a caller that cannot make that read is never worse off
  *        than before this cause existed and never invents a constraint it did not see.
  *        `rowBranches` is `readRowBranches()` -- every branch on `origin` whose name ends `-<digits>`.
- *        OMITTED AND `null` MEAN THE SAME THING -- "not asked or refused": no row is shelved for it and
+ *        OMITTED MEANS "not asked or refused": no row is shelved for it and
  *        no order is emitted, so a caller that cannot reach `origin` behaves exactly as it did before
  *        #2031. It carries no `= null` default deliberately: a default parameter is a branch `complexity`
  *        counts, and `decide` sits exactly on its limit of 15. Both readers below already treat a missing
- *        listing and a `null` one identically (`Array.isArray`, `?? []`), so the default would buy
+ *        listing and an omitted one identically (`Array.isArray`, `?? []`), so the default would buy
  *        nothing but the sixteenth branch.
  *        Spending no API pool is the POINT rather than a saving -- see `readRowBranches`.
  *        `hostDrift` is `readHostDrift()` -- `host-units.ts --json`'s findings, or `null`. OMITTED
- *        AND `null` MEAN THE SAME THING, "not asked or refused": no order is emitted, so a caller
+ *        AND `null` MEAN "not asked or refused": no order is emitted, so a caller
  *        that cannot reach the host behaves exactly as it did before #2174. It carries no `= null`
  *        default for `rowBranches`'s reason -- a default parameter is a branch `complexity` counts,
  *        and `decide` sits exactly on its limit of 15.
@@ -82,7 +82,7 @@ import type { DecideInput, DecidedOrders, DrainWithheldInput, GreenUnarmedInput,
  *        read was refused. OMITTED AND `null` MEAN THE SAME THING and it carries no `= null` default, for
  *        `rowBranches`'s reason: `decide` sits exactly on its limit of 15.
  *        `branchPrs` is `readBranchPrsOfUnclaimed()` (#3892): the pull requests on those branches, so a row whose branches were all closed unmerged is
- *        offered rather than shelved. OMITTED AND `null` MEAN THE SAME, "not asked or refused": the row stays shelved. No `= null` default, for `rowBranches`'s reason.
+ *        offered rather than shelved. OMITTED MEANS "not asked or refused": the row stays shelved. No `= null` default, for `rowBranches`'s reason.
  *        `baseTip` is `readBaseTip()` -- `main`'s tip commit, read only on a red tick (#2117). It carries no
  *        `= null` default for `rowBranches`'s reason, and OMITTED AND `null` MEAN THE SAME THING: the
  *        `pr-checks-failing` prompt says whether `main` moved is UNKNOWN. IT CHANGES ONLY THOSE WORDS.
@@ -91,14 +91,14 @@ import type { DecideInput, DecidedOrders, DrainWithheldInput, GreenUnarmedInput,
  *        and emits no order: a caller that cannot make that read must never produce a false all-clear, and
  *        must never produce a false alarm either.
  *        `offBoard` is `readRowsOffBoard()` -- every open row's Project 1 membership, or `null` (#2075). OMITTED AND `null` MEAN
- *        THE SAME THING, "not asked or refused": no order is emitted. It carries no `= null` default for `rowBranches`'s
+ *        "not asked or refused": no order is emitted. It carries no `= null` default for `rowBranches`'s
  *        reason: `decide` sits exactly on its limit of 15.
  *        `callCountSignals` is `rowCallCountSignals(openRows, turns, claimedComments)` (#2691, windowed
  *        per row's own claim record since #2710) -- split candidates past the threshold on calls made
  *        while holding their row. OMITTED MEANS NONE, and `rowCallCountOrders` carries its own `= []`
  *        default rather than this signature carrying one, for `rowBranches`'s reason.
  *        `labJobs` is `labJobRecordsOrSay()` (#2729) -- the lab jobs that ended for a row, or `null` for a read that was
- *        refused. OMITTED AND `null` MEAN THE SAME THING and it carries no `= []` default for `rowBranches`'s reason.
+ *        refused. OMITTED AND `null` MEAN the same, and it carries no `= []` default for `rowBranches`'s reason.
  *        `bareAnswerLabels` is `bareAnswerLabelOrders(...)` (#2711) -- already-built orders, because
  *        building them means a per-row timeline call `decide` itself must not make. OMITTED MEANS NONE,
  *        and it carries no `= []` default for `rowBranches`'s reason: `decide` sits exactly on its limit
@@ -125,27 +125,27 @@ import type { DecideInput, DecidedOrders, DrainWithheldInput, GreenUnarmedInput,
  * @param input.chairmanBlocked the rows waiting on the chairman, oldest first
  * @param input.prFiles the files of the open pull requests B4 may compare; `[]` means no overlap is knowable
  * @param input.drain whether the org is draining, which withholds the START causes
- * @param input.required the checks that can block a merge, or `null` when they could not be read
+ * @param input.required the checks that can block a merge, or `null` or left out when they could not be read
  * @param input.epics the open epic rows with their sub-issue summary, or `[]`
  * @param input.answerOwed the rows owing an answer
  * @param input.openRows every open row
- * @param input.unarmed the green, unheld pull requests nothing armed, or `null` when not asked
+ * @param input.unarmed the green, unheld pull requests nothing armed, or `null` or left out when not asked
  * @param input.claimedComments the comments on the claimed rows, or `[]` when not asked or refused
- * @param input.rowBranches every branch on `origin` ending in `-<digits>`, or `null` when not asked or refused
- * @param input.branchPrs the pull requests on those branches, or `null` when not asked
- * @param input.hostDrift the host's drift findings, or `null` when not asked
- * @param input.primaryDrift where the primary stands against `origin/main`, or `null` when not asked
- * @param input.closings when each blocker closed, or `null` when not asked or refused
+ * @param input.rowBranches every branch on `origin` ending in `-<digits>`, or left out when not asked or refused
+ * @param input.branchPrs the pull requests on those branches, or left out when not asked or refused
+ * @param input.hostDrift the host's drift findings, or `null` or left out when not asked
+ * @param input.primaryDrift where the primary stands against `origin/main`, or `null` or left out when not asked
+ * @param input.closings when each blocker closed, or `null` or left out when not asked or refused
  * @param input.claimFacts the claim-stall tick's reading of every claimed row; omitted means not asked
  * @param input.trunkRed the facts about a red `main`, or `null` when it is green or unread
- * @param input.baseTip `main`'s tip commit, read only on a red tick, or `null` when unknown
+ * @param input.baseTip `main`'s tip commit, read only on a red tick, or `null` or left out when unknown
  * @param input.claimStalls the claim-stall orders; none when omitted
- * @param input.offBoard each open row's Project 1 membership, or `null` when not asked
+ * @param input.offBoard each open row's Project 1 membership, or `null` or left out when not asked
  * @param input.key the cause key's scope
  * @param input.repo the repository the orders are about
  * @param input.callCountSignals the rows with too many calls made while holding them
  * @param input.bareAnswerLabels the built orders for bare `answer:` labels
- * @param input.labJobs the lab jobs that ended for a row, or `null` when refused
+ * @param input.labJobs the lab jobs that ended for a row, or `null` or left out when refused
  * @param input.claimRefusals each offered row's consecutive-refusal streak; omitted means not asked
  * @param input.nowMs the clock the windows are read against; `Date.now()` when omitted
  * @param input.recheck the `RECHECK_FLAG` reading; read from the flag when omitted
@@ -178,10 +178,10 @@ export function decide(input: DecideInput): DecidedOrders {
 function heldOrdersOf(input: DecideInput): DecidedOrders {
   const { prs, required = null, baseTip, openRows = [], claimedComments = [], trunkRed, primaryDrift, answerOwed = [], closings, claimFacts, claimStalls, bareAnswerLabels, answerGiven, labJobs, nowMs, recheck, rowReviewSkill, sameHeadRefail, identities } = input;
   return [
-    ...trunkRedOrders(trunkRed), ...primaryStaleOrders(primaryDrift), ...answerOrders(answerOwed),
+    ...trunkRedOrders(trunkRed), ...primaryStaleOrders(primaryDrift ?? undefined), ...answerOrders(answerOwed),
     ...claimedRowAmendedOrders(openRows, claimedComments),
     ...blockerClearedOrders(openRows, { today: todayIso(), nowMs: Date.now(), openPrs: prs, closings, claimFacts }),
-    ...stallOrdersOrNone(claimStalls), ...bareAnswerOrdersOrNone(bareAnswerLabels), ...answerGivenOrdersOrNone(answerGiven), ...labJobFinishedOrders(openRows, labJobs, Date.now()),
+    ...stallOrdersOrNone(claimStalls), ...bareAnswerOrdersOrNone(bareAnswerLabels), ...answerGivenOrdersOrNone(answerGiven), ...labJobFinishedOrders(openRows, labJobs ?? undefined, Date.now()),
     ...perPullRequestOrders(prs, required, { baseTip, now: { nowMs, recheck: recheckFlagOn({ asked: recheck }), rowReviewSkill: rowReviewSkillFlagOn({ asked: rowReviewSkill }), sameHeadRefail: sameHeadRefailFlagOn({ asked: sameHeadRefail }), identities } }),
     ...closesUnresolvedOrders(prs),
   ];
@@ -189,16 +189,16 @@ function heldOrdersOf(input: DecideInput): DecidedOrders {
 
 function offerOf(input: DecideInput) {
   const { readyRows, prFiles = [], rowBranches, branchPrs, openRows = [], offerHierarchy, waitFacts } = input;
-  return partitionUnclaimed(readyRows, prFiles, { rowBranches, branchPrs, openRows, chairmanRows: chairmanRowsOf(offerHierarchy), waitFacts });
+  return partitionUnclaimed(readyRows, prFiles, { rowBranches: rowBranches ?? undefined, branchPrs: branchPrs ?? undefined, openRows, chairmanRows: chairmanRowsOf(offerHierarchy), waitFacts: waitFacts ?? undefined });
 }
 
 function offerOrdersOf(input: DecideInput, offer: ReturnType<typeof offerOf>): DecidedOrders {
   const { readyRows, rowBranches, branchPrs, prs, offerHierarchy, engineerStarts, projectDeclaration, shareLog, shareMemory, primaryPaced = false, claimRefusals, openRows = [], closings, primaryDrift } = input;
   return [
-    ...rowBranchOrders(readyRows, { rowBranches, openPrs: prs, branchPrs }), ...incompleteRowOrders(readyRows),
-    ...rowOfferOrders({ offerable: offer.offerable, offerHierarchy, engineerStarts, projectDeclaration, shareLog, shareMemory, primaryPaced, rowBranches, branchPrs, claimRefusals }),
+    ...rowBranchOrders(readyRows, { rowBranches: rowBranches ?? undefined, openPrs: prs, branchPrs: branchPrs ?? undefined }), ...incompleteRowOrders(readyRows),
+    ...rowOfferOrders({ offerable: offer.offerable, offerHierarchy, engineerStarts, projectDeclaration, shareLog, shareMemory, primaryPaced, rowBranches: rowBranches ?? undefined, branchPrs: branchPrs ?? undefined, claimRefusals }),
     ...hierarchyOrders(offerHierarchy, { yielding: offer.yielding, openRows, prs }),
-    ...unclaimedClearedOrdersOf({ openRows, closings, primaryDrift }),
+    ...unclaimedClearedOrdersOf({ openRows, closings: closings ?? undefined, primaryDrift: primaryDrift ?? undefined }),
   ];
 }
 
@@ -226,7 +226,7 @@ function lateOrdersOf(input: DecideInput, routing: OwnerRoutingReading): Decided
     ...reviewBlockedAfterRouting({ prs, required, identities, ownerRouting: routing.ownerRouting }),
     ...stalledPrOrders(prs, { required, reasons: STALL_REASONS_WITHOUT_A_CAUSE, nowMs }),
     ...pipelineCodeownerReviewOrders(pipelineCodeownerReviewMissing(prs, prFiles)),
-    ...hostDriftOrders(hostDrift), ...rowOffBoardOrders(offBoard),
+    ...hostDriftOrders(hostDrift ?? undefined), ...rowOffBoardOrders(offBoard ?? undefined),
     ...chairmanOrders(chairmanBlocked, nowMs), ...chairmanAnsweredOrders(chairmanBlocked),
   ];
 }
@@ -266,8 +266,8 @@ function routingReads({ prs, required, nowMs, identities, prOwnerRouting, ownerl
  * @param seams.shareLog where a share line is said, when a caller named one
  * @param seams.shareMemory the share memory's state directory, when a caller named one
  * @param seams.primaryPaced whether the primary's tracker lanes were skipped by pacing this tick
- * @param seams.rowBranches every branch on `origin` whose name ends `-<digits>`, or null
- * @param seams.branchPrs the pull requests on those branches, or null
+ * @param seams.rowBranches every branch on `origin` whose name ends `-<digits>`, or left out
+ * @param seams.branchPrs the pull requests on those branches, or left out when not asked or refused
  * @param seams.claimRefusals each offered row's consecutive-refusal streak, when read
  * @returns the offer orders and the unclaimable-row orders
  */
@@ -282,12 +282,12 @@ function rowOfferOrders({ offerable, offerHierarchy, engineerStarts, projectDecl
  *
  * @param seams the open rows and the two readings the backoff and the guard are made from
  * @param seams.openRows every open row's Project 1 membership source, or the all-open list
- * @param seams.closings when each blocker closed, or null for "not asked or refused"
- * @param seams.primaryDrift where the primary stands against `origin/main`, or null for "not asked"
+ * @param seams.closings when each blocker closed, or left out for "not asked or refused"
+ * @param seams.primaryDrift where the primary stands against `origin/main`, or left out for "not asked"
  * @returns the orders
  */
 function unclaimedClearedOrdersOf({ openRows, closings, primaryDrift }: UnclaimedClearedInput): ReturnType<typeof decide> {
-  return unclaimedBlockerClearedOrders(openRows, { closings, head: primaryDrift?.originSha ?? null });
+  return unclaimedBlockerClearedOrders(openRows, { closings, head: primaryDrift?.originSha ?? undefined });
 }
 
 /**

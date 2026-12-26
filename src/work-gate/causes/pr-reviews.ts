@@ -13,7 +13,7 @@ import { rows } from "../../plugins/rows.ts";
 import { attempt } from "../../lib/attempt.ts";
 import type { GhRun, LineSink } from "../index.types.ts";
 import type {
-  BranchStamp, BranchStampLookup, CheckRunSummary, RefusedReadOptions, ReviewBlockedRow, SpawnRunner, StampRead,
+  BranchStamp, BranchStampLookup, CheckRunSummary, RefusedReadOptions, ReviewBlockedRow, SpawnRunner, StampRead, StampsAsked,
 } from "../pr-reviews.types.ts";
 export { CODEOWNER_REVIEW_APPROVED_ONLY_ENV, pipelineCodeownerReviewMissing, pipelineCodeownerReviewOrders } from "../cause-parts/pipeline-codeowner-review.ts";
 
@@ -430,10 +430,10 @@ export function readEvidenceLabelledAt(number: number, run: GhRun = defaultRun):
  * @param read reads every worktree's stamp, or returns null when git refused
  */
 export function stampLookup(read: StampRead = readWorktreeStamps): BranchStampLookup {
-  let stamps: Map<string, string> | null | undefined;
+  let asked: StampsAsked | undefined;
   return (branch) => {
-    if (stamps === undefined) stamps = read();
-    return stamps?.get(branch) ?? null;
+    if (asked === undefined) asked = { stamps: read() };
+    return asked.stamps?.get(branch) ?? null;
   };
 }
 

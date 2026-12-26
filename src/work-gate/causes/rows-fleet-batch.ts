@@ -161,7 +161,6 @@ export function partitionFleetBatch(rows: any[], clock: OfferClock = {}): FleetB
   return { batch, waiting };
 }
 
-// eslint-disable-next-line unicorn/prefer-default-parameters -- null is a real input here (the rows were not read), and a default parameter covers only undefined
 function fleetGatedRows(rows: FleetRow[] | null) {
   return (rows ?? []).filter(FLEET_GATED_SELECTOR.matches).toSorted((a, b) => Number(a.number) - Number(b.number));
 }

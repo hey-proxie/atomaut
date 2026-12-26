@@ -127,7 +127,7 @@ test("THE INGEST joins them: a transcript read beside a store that holds the req
   writeFileSync(join(root, "-probe", `${SESSION_ID}.jsonl`), ONE_COMPACTION);
   const storePath = join(directory, "events.ndjson");
   writeFileSync(storePath, `${JSON.stringify(REQUEST)}\n`);
-  ingestTranscripts({ root, since: 0, ledger: [], rowRepo: ROW_REPO, storePath, now: T0 + 3_600_000 });
+  ingestTranscripts({ codexRoot: null, root, since: 0, ledger: [], rowRepo: ROW_REPO, storePath, now: T0 + 3_600_000 });
   const stored = readStore(storePath);
   const [made, ...more] = compactionsOf(stored);
   assert.deepEqual(more, []);

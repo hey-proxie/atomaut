@@ -131,7 +131,7 @@ function safetyVerdictOf(need: VerdictNeed): SafetyVerdict {
  * @param knownAuthor the login the caller already read, if any
  * @returns whether the author is no org identity
  */
-function isOutsideAuthor(knownAuthor: string | null | undefined): boolean {
+function isOutsideAuthor(knownAuthor?: string): boolean {
   return typeof knownAuthor === "string" && knownAuthor !== "" && !ORG_LOGINS.includes(knownAuthor);
 }
 

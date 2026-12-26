@@ -6,5 +6,5 @@
 /** A process as the process list reads it: its pid and its argument vector. */
 export type ServerProcess = { pid: number; argv: readonly string[] };
 
-/** The options of the test's mover: how many runs are live (null when the queue cannot be read; the default is two). */
-export type MoverOptions = { live?: number | null };
+/** The options of the test's mover: how many runs are live (false when the queue cannot be read; the default is two). */
+export type MoverOptions = { live?: number | false };

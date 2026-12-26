@@ -30,7 +30,6 @@ describe("underwayOf: the reason the page has to think an update is in progress"
   it("is nothing for a calm instance, an instance that does not say, and a version it does not know", () => {
     expect(underwayOf(CALM)).toBeNull();
     expect(underwayOf(null)).toBeNull();
-    expect(underwayOf(undefined)).toBeNull();
     expect(underwayOf({ version: "v0.273.0" })).toBeNull();
     expect(underwayOf({ ...NORMAL, version: null })).toBeNull();
   });

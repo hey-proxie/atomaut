@@ -79,7 +79,7 @@ function firedFor(queue: Queue): string[] {
  */
 function waitingOnSession(escalation: string | undefined): Queue {
   const ticket = { key: "A11-508", title: "A11-508", description: "", url: "https://linear.app/a11ign/issue/A11-508", branch: "a11-508", status: "In Progress", statusOrder: 0, team: "A11", project: null, priority: 0 } as Ticket;
-  const queued = enqueue(emptyQueue(2), [ticket], { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: null });
+  const queued = enqueue(emptyQueue(2), [ticket], { choice: { model: "sonnet", effort: "high" }, now: 0 });
   const ask = "On the agents host run `crontab -l` and quote it; a pass lists no hourly chairman script";
   const note: WorkingNote = { reason: "needs the host's crontab", at: NOW - 41 * MIN, until: NOW + 24 * 60 * MIN, waits: [{ kind: "session", ask, ...(escalation === undefined ? {} : { escalation }) }] };
   return { ...queued, entries: queued.entries.map((entry) => ({ ...entry, working: note })) };

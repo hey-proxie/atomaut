@@ -69,8 +69,8 @@ const ROWS_PASSED = ["the rows are the operations row mode asks of the code host
   "the rows' rules for arming answer as the callers that arm and guard expect"];
 
 const failuresOf = async (probe: Parameters<typeof runCodeHostConformance>[1], candidate: CodeHost): Promise<string[]> => { try { await runCodeHostConformance(candidate, probe); return []; } catch (error: unknown) { return error instanceof ContractError ? error.failures.map(({ check }) => check) : [String(error)]; } };
-const fieldOf = async <T, K extends keyof T>(answer: Promise<T | null | undefined>, key: K) => { const value = await answer; return value?.[key]; };
-const mappedOrNull = async <T, U>(answer: Promise<readonly T[] | null | undefined>, map: ItemMap<T, U>) => { const items = await answer; return items?.map(map) ?? null; };
+const fieldOf = async <T, K extends keyof T>(answer: Promise<T | null>, key: K) => { const value = await answer; return value?.[key]; };
+const mappedOrNull = async <T, U>(answer: Promise<readonly T[] | null>, map: ItemMap<T, U>) => { const items = await answer; return items?.map(map) ?? null; };
 const review = (author: string, commit: string) => ({ author, state: "APPROVED", commit, at: 1 });
 
 test("the fake code host passes the code host contract suite, and the checks that ran are the ones asserted", async () => {

@@ -170,6 +170,7 @@ function untoldTurns(wake: TraceEvent, turnsOfWake: Map<string, TraceEvent[]>): 
   return turns.toSorted((a, b) => a.at - b.at || a.id.localeCompare(b.id));
 }
 
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- undefined is a wake not yet settled and null is one whose outcome could not be read, and the stored outcome keeps the two apart
 function outcomeOfWake({ wake, next, turns }: OutcomeOfWakeInput, { callsOf, sends, readable, now }: Evidence): WakeOutcome | null | undefined {
   const [lastTurn] = turns.slice(-1);
   const lastTurnAt = lastTurn.at;

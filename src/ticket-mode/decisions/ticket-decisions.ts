@@ -15,7 +15,7 @@ const CHAIRMAN_DECISION = /chairman['’]s decision|the chairman decided|decided
  * The reviewer cannot read linearly, so a decision the ticket states for this change binds it ahead of the reviewer's general rules.
  * @param description the ticket's description, as written
  */
-export function decisionsOf(description: string | null | undefined): string | null {
+export function decisionsOf(description: string | undefined): string | null {
   if (!description) return null;
   const once = [...new Set(quotedDecisions(linesOf(description)))];
   return once.length === 0 ? null : once.join("\n\n");
@@ -84,7 +84,7 @@ export function linesOf(description: string): Line[] {
  * Whether the description has a section headed `Decisions`, outside a code fence: the heading form {@link decisionsOf} reads, without `Behaviour` and the chairman's one-line decisions (A11-250). PURE.
  * @param description the ticket's description, or null or undefined when it has none
  */
-export const hasDecisionsSection = (description: string | null | undefined): boolean =>
+export const hasDecisionsSection = (description: string | undefined): boolean =>
   !!description && linesOf(description).some(({ text, fenced }) => !fenced && DECISIONS_HEADING.test(text));
 
 /** How many `**Decision:**` entries the `Decisions` sections of `description` hold, outside code fences (HEY-207): a write of one more that the tracker holds raises it. PURE. */

@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { heldBySweep, hasAcceptanceFile, isInstalled, mergesIn, ownRepositoryOf, OTHER_REPOSITORY_GRACE_MS } from "./installed.ts";
 import type { MergeAt } from "./installed.types.ts";
@@ -87,16 +88,18 @@ async function isInstalledIn(toolRoot: string, merges: readonly ReturnType<typeo
 }
 
 test("HEY-355: with no acceptance file naming the ticket, a merge commit the running version holds is installed, and one it does not hold is not, whatever an older merge of the same number says", async () => {
-  const { root, released, unreleased } = await toolRelease();
-  assert.equal(await isInstalledIn(root, [merge(released)]), true);
-  assert.equal(await isInstalledIn(root, [merge(unreleased)]), false, "the history holds an older repository's #2526, not this one");
-  assert.equal(await isInstalledIn(root, [merge(released), merge(unreleased)]), false, "every merge must be installed");
-  const unheld = [merge("0".repeat(40))];
-  assert.equal(await isInstalledIn(root, unheld), false, "a commit the mirror does not hold");
+  const { root, released, unreleased, git } = toolRelease();
+  await answeringPrograms(git, async () => {
+    assert.equal(await isInstalledIn(root, [merge(released)]), true);
+    assert.equal(await isInstalledIn(root, [merge(unreleased)]), false, "the history holds an older repository's #2526, not this one");
+    assert.equal(await isInstalledIn(root, [merge(released), merge(unreleased)]), false, "every merge must be installed");
+    const unheld = [merge("0".repeat(40))];
+    assert.equal(await isInstalledIn(root, unheld), false, "a commit the mirror does not hold");
+  });
 });
 
 test("HEY-355: a merge with no commit keeps the file's answer, and the acceptance file still counts", async () => {
-  const { root } = await toolRelease();
+  const { root } = toolRelease();
   assert.equal(await isInstalledIn(root, [merge()]), false);
   writeFileSync(join(root, ".acceptance", "a11-1-x.md"), "x");
   assert.equal(await isInstalledIn(root, [merge()]), true);
@@ -105,7 +108,7 @@ test("HEY-355: a merge with no commit keeps the file's answer, and the acceptanc
 test("HEY-355: a history that cannot be read keeps the file's answer", async () => {
   const root = toolFolder(TOOL_REPOSITORY, ["a11-2-x.md"]);
   const reads = { toolRoot: root, merges: () => [merge("a".repeat(40))] };
-  const held = await heldBySweep(reads, ["A11-1", "A11-2"]);
+  const held = await answeringPrograms(toolRelease().git, () => heldBySweep(reads, ["A11-1", "A11-2"]));
   assert.equal(isInstalled({ ...reads, now: () => 1, held }, "A11-1"), false);
   assert.equal(isInstalled({ ...reads, now: () => 1, held }, "A11-2"), true);
 });

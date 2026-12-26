@@ -35,21 +35,21 @@ export type BodyReport = { name: string, report: (input: BodyReportInput) => { o
 export type SectionRunOptions = {
   prefix: "ACCEPTANCE" | "REFUTATION"; isPass: (code: number) => boolean;
   commandExists?: (token: string) => boolean; capabilities?: JobCapabilities;
-  handRun?: string | null; handRunEvidence?: string | null;
+  handRun?: string; handRunEvidence?: string;
 };
 
 /** The options of one line's run: the same as a section's, without the evidence the section reads. */
 export type LineRunOptions = {
   prefix: "ACCEPTANCE" | "REFUTATION"; isPass: (code: number) => boolean;
   commandExists?: (token: string) => boolean; capabilities?: JobCapabilities;
-  handRun?: string | null;
+  handRun?: string;
 };
 
 /** What one command's run reports: its line, whether it ran, whether it was a declared hand-run, and whether it passes. */
 export type CommandResult = { line: string; ok: boolean; executed: boolean; handRun?: boolean; };
 
 /** The options of a hand-run report: the section it belongs to, and the pasted evidence, if any. */
-export type HandRunReportOptions = { prefix: "ACCEPTANCE" | "REFUTATION"; handRunEvidence?: string | null; };
+export type HandRunReportOptions = { prefix: "ACCEPTANCE" | "REFUTATION"; handRunEvidence?: string; };
 
 /** A section that is missing or duplicated, as the section reader returns it. */
 export type MissingOrDuplicateSection = Extract<Section, { kind: "missing" | "duplicate" }>;

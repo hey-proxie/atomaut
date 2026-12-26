@@ -98,7 +98,7 @@ const notRead = () => 0;
  * @returns most calls first
  */
 export function rowCallCountSignals(openRows: any[], turns: import("../accounts/token-audit.types.ts").Turn[], { claimedComments = [], threshold = ROW_CALL_COUNT_SPLIT_THRESHOLD, now = Date.now(), waitClearedAt = notRead }: RowCallCountOptions = {}): RowCallSignal[] {
-  const byRow = new Map((claimedComments ?? []).map((r) => [Number(r?.number), r?.comments ?? []]));
+  const byRow = new Map(claimedComments.map((r) => [Number(r?.number), r?.comments ?? []]));
   const anchors = claimedRowAnchors(openRows, byRow);
   const signals = [];
   for (const anchor of anchors) {

@@ -20,7 +20,7 @@ export const PROMPT_REFUSED_PREFIX = "prompt refused: ";
  * Returns what was done to the window and what to report (`null` when the prompt landed).
  *
  * THE PROMPT IS {@link deliveredText}: clearing strips everything the session knew, so what it wakes to
- * must say who it is and who asked. `sender` is `null` (the default) for a caller that is not a known
+ * must say who it is and who asked. `sender` is left out (the default, read as `null`) for a caller that is not a known
  * session -- a systemd unit such as the nightly firing is named as unidentified, never guessed.
  *
  * @param run how herdr is called
@@ -31,7 +31,7 @@ export const PROMPT_REFUSED_PREFIX = "prompt refused: ";
  *   the clear's settle ({@link prepareContext}): real by default, injected only by a test that is not about
  *   the delay (#2546); `contextRoot` is the compact check's transcript root (#2688), and `sessions` the roster
  *   a persistent seat is read from (#3415), both the same way; `session` is the herdr session the seat lives in, `org` by default (HEY-103)
- * @param options.sender `sender` is `null` (the default) for a caller that is not a known session -- a systemd unit such as the nightly firing is named as unidentified, never guessed.
+ * @param options.sender `sender` is left out (the default, read as `null`) for a caller that is not a known session -- a systemd unit such as the nightly firing is named as unidentified, never guessed.
  * @param options.sleep `sleep` is the clear's settle ({@link prepareContext}): real by default, injected only by a test that is not about the delay (#2546)
  * @param options.contextRoot `contextRoot` is the compact check's transcript root (#2688), and `sessions` the roster a persistent seat is read from (#3415), both the same way
  * @param options.sessions `contextRoot` is the compact check's transcript root (#2688), and `sessions` the roster a persistent seat is read from (#3415), both the same way
@@ -60,10 +60,10 @@ export function clearThenPrompt(run: HerdrCall, order: SeatOrder, options: Clear
  * It clears the seat first, because a raw herdr prompt skips the clear `wake.ts` applies, so a standing seat's context grows across unrelated topics. A re-prompt about the same draft is the one case for the raw call, since it keeps the reviewer's context.
  * The time is written only once the prompt landed, because the next order's keep-or-clear reads it. A refused clear is reported without failing the prompt, because the text already went on a context that is more expensive than it should be.
  */
-export function promptWithContext(run: HerdrCall, { label, text }: SeatOrder, { sender = null, sleep, contextRoot, sessions, clock, session = ORG_SESSION }: ClearThenPromptOptions = {}): PromptOutcome {
+export function promptWithContext(run: HerdrCall, { label, text }: SeatOrder, { sender, sleep, contextRoot, sessions, clock, session = ORG_SESSION }: ClearThenPromptOptions = {}): PromptOutcome {
   const { action, refusal } = prepareContext(run, label, { sleep, contextRoot, sessions, clock, session });
   const isFollowUp = action !== CONTEXT_ACTION.CLEARED;
-  const refused = typePrompt({ run, session, label }, () => deliveredText({ label, text, sender }, { followUp: isFollowUp, context: action }));
+  const refused = typePrompt({ run, session, label }, () => deliveredText({ label, text, sender: sender ?? null }, { followUp: isFollowUp, context: action }));
   if (refused !== null) return { action, report: refused };
   clock?.recordOrder(label);
   return { action, report: refusal };

@@ -13,7 +13,7 @@ import type { TicketFixture } from "./view-entries-fixture.types.ts";
 export const GREEN_HEAD: PullHead = { head: "1a2b3c4d5e6f", approved: true, review: "approved", red: [], pending: [] };
 
 export const viewTicket = (key: string, { status, statusOrder, priority, project, title = key }: TicketFixture): ViewTicket =>
-  ({ key, title, status, statusOrder, priority, project });
+  ({ key, title, status, statusOrder, priority, project, parent: null });
 
 export const TICKETS = [
   viewTicket("NBF-1", { status: "Backlog", statusOrder: 0, priority: 3, project: "Visual Explorer - GA", title: "Fit to View does nothing" }),

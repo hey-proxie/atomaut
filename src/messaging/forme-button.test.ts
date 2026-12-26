@@ -58,7 +58,7 @@ async function watched(asking: Record<string, unknown>): Promise<WatchedRun> {
   const path = join(scratch, `ledger-${ledgerCounter.next}.jsonl`);
   const ledger = () => createLedger({ path, now: () => START });
   const provider = numericProvider();
-  await runWatch({ github: {}, provider, ledger: ledger(), now: () => START, repo: REPO, summary: null, sources: [briefSource(REPO, () => [asking as RequestRow])] });
+  await runWatch({ github: {}, provider, ledger: ledger(), now: () => START, repo: REPO, summary: null, milestonesPath: null, failureLogPath: null, sources: [briefSource(REPO, () => [asking as RequestRow])] });
   return { sent: provider.sent[0], path, ledger };
 }
 

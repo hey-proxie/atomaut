@@ -62,7 +62,7 @@ function fill(text: string, values: Record<string, string>) {
   });
 }
 
-const allSuccess = { suite: "success", typecheck: "success", lint: "success", ui: "success", changeset: "success", "release-dry-run": "success", "release-age": "success", "test-titles": "success" };
+const allSuccess = { suite: "success", typecheck: "success", lint: "success", ui: "success", changeset: "success", "release-dry-run": "success", "release-age": "success", "test-titles": "success", "slow-core": "success" };
 
 test("gate accepts a skipped changeset on a push, and ONLY on a push", () => {
   const others = ["pull_request", "merge_group"];
@@ -83,7 +83,7 @@ test("gate rejects a failed or cancelled changeset on every event, push included
   assertAllRejected(EVENTS.flatMap((event) => ["failure", "cancelled"].map((result) => ({ event, results: { ...allSuccess, changeset: result }, name: `${event} / changeset ${result}` }))));
 });
 
-const JOBS = ["suite", "typecheck", "lint", "ui", "release-dry-run", "release-age", "test-titles"];
+const JOBS = ["suite", "typecheck", "lint", "ui", "release-dry-run", "release-age", "test-titles", "slow-core"];
 const FAILURES = RESULTS.filter((candidate) => candidate !== "success");
 
 test("gate rejects a skipped, failed or cancelled suite, typecheck, lint, ui, release dry run and release-age hold on every event, push included", () => {

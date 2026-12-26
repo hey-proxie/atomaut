@@ -108,7 +108,7 @@ test("HEY-305: a convinced draft with a `hold:` label gets no ready-flip and no 
 
 function assertHeldByLabel({ found, heads, verifyStamp }: VerdictCase): void {
   const held = world([]);
-  const order = settledVerdictOrder({ number: 2603, isDraft: true, labels: [{ name: "hold:board" }], verifyStamp }, found, heads);
+  const order = settledVerdictOrder({ number: 2603, isDraft: true, labels: [{ name: "hold:board" }], verifyStamp }, found, heads, null);
   const lines: string[] = [];
   assert.deepEqual(performActions([order], undefined, (line) => { lines.push(line); }).delivered, []);
   assert.deepEqual(held.writes(), []);
@@ -116,7 +116,7 @@ function assertHeldByLabel({ found, heads, verifyStamp }: VerdictCase): void {
 }
 
 test("HEY-305: no session is asked about the board's own hold", () => {
-  const prs = [{ number: 2603, labels: [{ name: "hold:board" }] }];
+  const prs = [{ number: 2603, labels: [{ name: "hold:board" }], reviewDecision: null }];
   const asked = holderOrdersOf({ prs, agents: [], declarations: new Map(), memory: {}, now: Date.parse("2026-12-23T00:00:00Z") });
   assert.deepEqual(asked, { orders: [], memory: {} });
 });

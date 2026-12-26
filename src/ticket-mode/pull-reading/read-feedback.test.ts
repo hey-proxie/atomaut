@@ -38,7 +38,7 @@ async function filtered(seed: Partial<FakePull>): Promise<FilteredRead> {
   const host = createFakeCodeHost("worker-bot");
   host.seedPull("example/app", 1, { feedback: { feedbackAt: 3000, authors: ["ci", "carol"] }, ...seed });
   const read = await readFeedbackOf({ codeHost: host, feedbackIgnores: [], settings: {} } as unknown as Parameters<typeof readFeedbackOf>[0], PULL, "worker-bot");
-  return { feedbackAt: read?.feedbackAt, authors: read?.authors };
+  return { feedbackAt: read?.feedbackAt ?? null, authors: read?.authors };
 }
 
 test("HEY-327: a notice alone is no feedback", async () => {

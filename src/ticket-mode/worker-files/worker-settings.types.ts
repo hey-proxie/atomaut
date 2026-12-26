@@ -6,7 +6,7 @@ export type HookCommand = Readonly<{ node: string; bin: string }>;
 
 /** What a worker's settings are written from. */
 export type WorkerSettingsInput = {
-  model: string; ticketDir: string; readDirs: readonly string[]; hook: HookCommand; plugins?: readonly string[]; writer?: Pick<TrackerWriting, "createTool"> | null;
+  model: string; ticketDir: string; readDirs: readonly string[]; hook: HookCommand; plugins?: readonly string[]; writer?: Pick<TrackerWriting, "createTool">;
   renamed?: RenamedTools;
 };
 

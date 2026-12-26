@@ -32,7 +32,7 @@ test("OPEN ROW: in its own list and in NO average (positive control: row 301 is 
   assert.deepEqual(result.outside, [], "every other row with turns is merged in the reading");
   const outside = report({ openRows: [] });
   assert.deepEqual([outside.open.length, outside.outside.map((row) => row.row)], [0, [301]]);
-  assert.equal(report({ openRows: null }).openKnown, false, "unasked is not 'none are open'");
+  assert.equal(report({ openRows: undefined }).openKnown, false, "unasked is not 'none are open'");
   for (const week of result.weeks) assert.ok(week.rows.every((row) => row.row !== 301), "an open row is not among the merged rows");
   assert.equal(weekOf(result, WEEK_B).perRow.rows, 2);
   assert.ok((weekOf(result, WEEK_B).perRow.dollars.p90) < 21);

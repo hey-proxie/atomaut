@@ -60,17 +60,17 @@ export { isOutsideAcceptanceOn as outsideAcceptanceOn };
 
 /**
  * A caller that remembers verdicts by head hands its own `verdictOf`, and then the seams are not used.
- * @param pr the pull request, or null or undefined when it was not read
+ * @param pr the pull request, or null when it was not read
  * @param given the switches, the job's verdict and the verdict seam
  * @param given.switches the project's switches, as the caller read them
  * @param given.job the job's own verdict, or null when it was not read
  * @param given.verdictOf the caller's verdict for a pull request, when it has one
  */
-export function shadowAcceptanceVerdict(pr: OrgSidePullRequest | null | undefined, { switches, job = null, verdictOf, ...seams }: ShadowAcceptanceOptions): ShadowAcceptance {
+export function shadowAcceptanceVerdict(pr: OrgSidePullRequest | null, { switches, job, verdictOf, ...seams }: ShadowAcceptanceOptions): ShadowAcceptance {
   if (!isOutsideAcceptanceOn(switches)) return { on: false };
   const verdict = verdictOf === undefined ? orgSideAcceptanceVerdict(pr, seams) : verdictOf(pr);
-  const agreement = job === null || verdict.kind === "not-run" ? "not-compared" : (verdict.kind === job ? "agree" : "disagree");
-  return { on: true, blocks: false, verdict, job, agreement };
+  const agreement = job === undefined || verdict.kind === "not-run" ? "not-compared" : (verdict.kind === job ? "agree" : "disagree");
+  return { on: true, blocks: false, verdict, job: job ?? null, agreement };
 }
 
 /**
@@ -79,7 +79,7 @@ export function shadowAcceptanceVerdict(pr: OrgSidePullRequest | null | undefine
  * on the host and `report` the only thing that runs its text. A checkout that throws, a body that is not text and a head the checkout does not hold are
  * `not-run`, never `pass`.
  *
- * @param pr the pull request whose acceptance family is run, or null or undefined when it was not read
+ * @param pr the pull request whose acceptance family is run, or null when it was not read
  * @param seams the run's seams: what decides eligibility, how the head lands on the host, and what runs on it
  * @param seams.byDeclaredIdentity whether the pull request's author is an identity the host declares
  * @param seams.baseRepo the repository the pull request's head must belong to
@@ -90,7 +90,7 @@ export function shadowAcceptanceVerdict(pr: OrgSidePullRequest | null | undefine
  * @param seams.release frees the checkout directory after the run, whatever the verdict
  * @param seams.rowLabels the labels of the rows the pull request closes, handed to the report input; absent, the input carries none
  */
-export function orgSideAcceptanceVerdict(pr: OrgSidePullRequest | null | undefined, { byDeclaredIdentity, baseRepo, checkout, prepare = () => {}, report = defaultOrgSideReport, release = () => {}, rowLabels }: OrgSideSeams): OrgSideVerdict {
+export function orgSideAcceptanceVerdict(pr: OrgSidePullRequest | null, { byDeclaredIdentity, baseRepo, checkout, prepare = () => {}, report = defaultOrgSideReport, release = () => {}, rowLabels }: OrgSideSeams): OrgSideVerdict {
   const eligibility = orgSideAcceptanceEligibility(pr, { byDeclaredIdentity, baseRepo });
   if (!eligibility.eligible) return { kind: "not-run", head: null, lines: [], why: `not run on the org side: ${eligibility.reason}` };
   const head = headOf(pr);
@@ -143,7 +143,7 @@ function preparationFailure(prepare: ReportRun["prepare"], cwd: string): string 
  * @param pr the pull request, when it was read
  * @returns its head's oid
  */
-function headOf(pr: OrgSidePullRequest | null | undefined): string | null {
+function headOf(pr: OrgSidePullRequest | null): string | null {
   return typeof pr?.headRefOid === "string" && pr.headRefOid !== "" ? pr.headRefOid : null;
 }
 
@@ -179,8 +179,8 @@ function rowLabelsPart(rowLabels: BodyReportInput["rowLabels"]): RowLabelsPart {
 
 const notEligible = (reason: string) => ({ eligible: false as const, reason });
 
-export function orgSideAcceptanceEligibility(pr: OrgSidePullRequest | null | undefined, { byDeclaredIdentity, baseRepo }: EligibilitySeams): EligibilityVerdict {
-  if (pr === null || pr === undefined) return notEligible("no pull request was read");
+export function orgSideAcceptanceEligibility(pr: OrgSidePullRequest | null, { byDeclaredIdentity, baseRepo }: EligibilitySeams): EligibilityVerdict {
+  if (pr === null) return notEligible("no pull request was read");
   const fork = forkRefusal(pr);
   if (fork !== null) return notEligible(fork);
   const headMismatch = headRepositoryRefusal(pr, baseRepo);

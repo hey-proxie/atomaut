@@ -45,8 +45,7 @@ const PM = [{ label: "product-manager", status: "working" }];
  * @param stance the stance the sender declares: decision or fyi
  */
 function sendDeclined(path: string, stance: "decision" | "fyi") {
-  withStderr(() => queueOrLose({
-    label: "product-manager", text: "Do you want #2057 declined?", why: "is working", agents: PM, path, stance,
+  withStderr(() => queueOrLose({ sender: null, label: "product-manager", text: "Do you want #2057 declined?", why: "is working", agents: PM, path, stance,
   }));
 }
 
@@ -76,8 +75,7 @@ function restoreStderrWrite(original: StderrWrite): void {
 test("THE DECLARATION IS RECORDED ON THE QUEUE ENTRY -- a decision as true, an FYI as false", () => {
   inTemporaryDirectory((directory) => {
     const path = join(directory, "q");
-    const send = (text: string, stance?: "decision" | "fyi" | "undeclared") => withStderr(() => queueOrLose({
-      label: "product-manager", text, why: "is working", agents: PM, path, stance,
+    const send = (text: string, stance?: "decision" | "fyi" | "undeclared") => withStderr(() => queueOrLose({ sender: null, label: "product-manager", text, why: "is working", agents: PM, path, stance,
     }));
     send("Your call: 64 KiB, or nearer the ceiling?", STANCE.DECISION);
     send("Completion report on #2102.", STANCE.FYI);
@@ -110,7 +108,7 @@ test("RE-SENDING THE SAME WORDS WITH --decision UPGRADES THE ORDER RATHER THAN Q
 test("THE AUTHOR IS TOLD WHAT WAS RECORDED, and the default is STATED, not silent", () => {
   inTemporaryDirectory((directory) => {
     const said = (stance: "decision" | "fyi" | "undeclared", text: string) => withStderr(() => queueOrLose({
-      label: "product-manager", text, why: "is working", agents: PM, path: join(directory, "q"), stance,
+      label: "product-manager", text, why: "is working", agents: PM, sender: null, path: join(directory, "q"), stance,
     })).err;
     assert.match(said(STANCE.DECISION, "d"), /DECLARED DECISION[^\n]*bundle header/);
     assert.match(said(STANCE.DECISION, "d2"), /WHAT CLEARS IT[^\n]*answer:<session>[^\n]*#928/,

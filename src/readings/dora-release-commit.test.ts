@@ -178,7 +178,7 @@ test("(7) the attestation reader takes only a provenance statement's 40-hex gitC
 function world(releases: UntypedFixture[], repository: UntypedFixture) {
   return {
     releases: () => releases,
-    mergedPrs: () => [{ number: 13, mergedAt: MERGED, mergeCommit: ATTESTED, paths: [...(repository.releasablePaths as string[]).map((path) => `${path}index.ts`), "docs/notes.md"] }],
+    mergedPrs: () => [{ number: 13, mergedAt: MERGED, mergeCommit: ATTESTED, paths: [...(repository.releasablePaths as string[]).map((path) => `${path}index.ts`), "docs/notes.md"], body: null }],
     regressions: () => [],
     range: () => ({ status: "identical", commits: [] }),
   };

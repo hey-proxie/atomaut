@@ -284,7 +284,7 @@ test("#743 (1) what a red check does NOT void: a pull request's own `awaiting-ev
   const greenOnly = redPr({ rollup: GREEN });
   assert.deepEqual(redOwnPrs(withRedChecks([heldTs]) as never), [{ number: 2968, repoKey: undefined, checks: ["ts"] }], "CONTROL: `ts` red under the same hold is a breakage");
   assert.deepEqual(redOwnPrs(withRedChecks([greenOnly]) as never), []);
-  assert.deepEqual(redOwnPrs(withRedChecks([{ number: 1 }, undefined as never])), [], "no rollup on the pull request is not red");
+  assert.deepEqual(redOwnPrs(withRedChecks([{ number: 1, reviewDecision: null }, undefined as never])), [], "no rollup on the pull request is not red");
 });
 
 test("#743 (1) ONE DECIDER, NO CYCLE: `idle-claimant.ts` imports neither `red-pr.ts` nor `pr-hold-state.ts`, and the red it reads is `brokenChecks`' answer, derived by `claim-stall.ts`", () => {

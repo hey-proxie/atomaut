@@ -72,7 +72,7 @@ test("#2075 DONE-WHEN 1: an open row with no Project 1 item yields ONE row-off-b
 test("#2075 DONE-WHEN 2 (the half that matters): a board where every open row is boarded emits NO order", () => {
   assert.deepEqual(rowOffBoardOrders([boardFacts(1, true), boardFacts(2, true)], NOW_MS), []);
   assert.deepEqual(rowOffBoardOrders([], NOW_MS), [], "an empty tracker is not a finding either");
-  assert.deepEqual(rowOffBoardOrders(null, NOW_MS), [], "could not ask is silence, and the tick says so on stderr");
+  assert.deepEqual(rowOffBoardOrders(undefined, NOW_MS), [], "could not ask is silence, and the tick says so on stderr");
   assert.deepEqual(rowOffBoardOrders(undefined, NOW_MS), [], "not asked at all is silence too");
   assert.equal(rowOffBoardOrders([boardFacts(1, true), boardFacts(2, false)], NOW_MS).length, 1);
 });

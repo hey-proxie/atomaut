@@ -109,18 +109,18 @@ function conflictOf(url: string, read: PullFeedback, merges: BaseMerges | undefi
   const done = merges?.get(url);
   const at = done !== undefined && done.head === read.head ? done : undefined;
   if (at?.step === "merging" || at?.step === "listing") return [];
-  return [conflictLine(url, read.base), ...(at?.step === "round" ? baseMergeLines(read.base, at.files) : [])];
+  return [conflictLine(url, read.base), ...(at?.step === "round" ? baseMergeLines(read.base, at.files ?? null) : [])];
 }
 
 /**
  * The two lines a conflict round adds to the conflict line once the board's own merge of the base reported a real conflict: the files it conflicted in (or that they could not be listed), and the merge command to run, so the worker
  * starts from what the merge found. PURE.
  * @param base the branch the pull request is merged into, or null when it is not known
- * @param files the files the merge conflicted in, or null or undefined when they could not be listed
+ * @param files the files the merge conflicted in, or null when they could not be listed
  */
-export function baseMergeLines(base: string | null, files: readonly string[] | null | undefined): readonly string[] {
+export function baseMergeLines(base: string | null, files: readonly string[] | null): readonly string[] {
   const named = base ?? "its base";
-  const conflicted = files === undefined || files === null || files.length === 0 ? `Merging ${named} into it conflicted, and the board could not list the files.` : `Merging ${named} into it conflicted in ${files.join(", ")}.`;
+  const conflicted = files === null || files.length === 0 ? `Merging ${named} into it conflicted, and the board could not list the files.` : `Merging ${named} into it conflicted in ${files.join(", ")}.`;
   return [conflicted, `Merge it with: ${mergeCommand(base)}, resolve the files above, run the tests and push.`];
 }
 

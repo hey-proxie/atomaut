@@ -183,6 +183,7 @@ test("the rows a PR closes come from its own `Closes` line, in either repository
 
 const green = [{ name: "gate", status: "completed", conclusion: "success", completedAt: "2026-10-11T10:00:00Z" }];
 const ready = {
+  closes: [], prLabels: [], session: null,
   pr: { number: 7, state: "OPEN", baseRefName: "main", headRefOid: HEAD }, required: ["gate"], runs: green,
   mainTipIso: "2026-10-11T09:00:00Z", behindBy: 0, branchTip: HEAD,
 };

@@ -34,7 +34,7 @@ function canTalk(entry: Entry | undefined): entry is Entry {
  * @param key the key of the ticket whose talk session failed
  * @param failure when the start failed, which the event is logged at, and the first line of why
  * @param failure.now when the start failed, in milliseconds
- * @param failure.reason the first line of why, or null when nothing was said
+ * @param failure.reason the first line of why, or left out when nothing was said
  */
 export function talkFailed(queue: Queue, key: string, { now, reason }: TalkFailure = {}): Queue {
   const entry = find(queue, key);

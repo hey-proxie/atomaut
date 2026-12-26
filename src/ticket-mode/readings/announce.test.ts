@@ -31,7 +31,7 @@ async function assertNothingSent(declaration: Record<string, unknown>): Promise<
 function host({ declaration = DECLARED, channel }: HostOptions = {}) {
   const home = temporaryDirectory("readings-home-");
   const checkout = temporaryDirectory("readings-checkout-");
-  if (declaration !== null) {
+  if (declaration !== "none") {
     mkdirSync(join(checkout, ".agent-org"), { recursive: true });
     writeFileSync(join(checkout, ".agent-org", "project.json"), JSON.stringify(declaration));
   }
@@ -125,7 +125,7 @@ test("A11-548: a provider that fails to send is one log line, written to the led
 });
 
 test("A11-548: no readings is no read of the declaration, no provider and no ledger", async () => {
-  const { seams, built, home } = host({ declaration: null });
+  const { seams, built, home } = host({ declaration: "none" });
   await announceReadings([], seams);
   assert.deepEqual(built, []);
   assert.throws(() => readFileSync(defaultLedgerPath(home)), /ENOENT/);

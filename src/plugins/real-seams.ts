@@ -7,6 +7,7 @@ import { basename } from "node:path";
 import { RUN_ROOT_ENV } from "../test-host/private-temporary.ts";
 import { countProgram } from "../ticket-mode/outside-calls/outside-client.ts";
 import { blankRepositoryIn, blankRepositoryRefusal } from "./blank-repository.ts";
+import type { SignalField } from "./real-seams.types.ts";
 import { refuseServiceManager } from "./service-manager-under-tests.ts";
 import type { ProbeRequest } from "./manifest.types.ts";
 import type { HostPlaceReading } from "./manifest.types.ts";
@@ -30,7 +31,10 @@ export const TAILSCALE_UNDER_TESTS = `refused: a test never runs the real tailsc
  * The answer of a program that was never started, with the reason.
  * @param why the reason it was not started
  */
-const notStarted = (why: string): ExecResult => ({ status: null, stdout: "", stderr: why, spawnError: why, signal: null });
+const notStarted = (why: string): ExecResult => ({ status: null, stdout: "", stderr: why, spawnError: why });
+
+/** The `signal` of a result, left out when no signal stopped the program (Node answers null, or no key at all, for that). */
+const signalFields = (signal: string | null): SignalField => (typeof signal === "string" ? { signal } : {});
 
 /**
  * Runs `file` for real: the program's exit status (null when it could not start, with the reason in stderr) and what it printed. `inherit` gives it this process's terminal, and `env` is
@@ -68,8 +72,8 @@ function execOnce(file: string, commandArguments: readonly string[], options: Ex
     ? { stdio: "inherit", encoding: "utf8", env: environment, cwd: options.cwd }
     : { encoding: "utf8", timeout, env: environment, maxBuffer: options.maxBuffer ?? EXEC_MAX_BUFFER, stdio: [options.input === undefined ? "ignore" : "pipe", "pipe", "pipe"], ...(options.input === undefined ? {} : { input: options.input }),
       ...(options.cwd === undefined ? {} : { cwd: options.cwd }), ...(options.killSignal === undefined ? {} : { killSignal: options.killSignal }) });
-  if (result.error !== undefined) return { status: null, stdout: "", stderr: result.error.message, spawnError: result.error.message, signal: result.signal };
-  return { status: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "", signal: result.signal };
+  if (result.error !== undefined) return { status: null, stdout: "", stderr: result.error.message, spawnError: result.error.message, ...signalFields(result.signal) };
+  return { status: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "", ...signalFields(result.signal) };
 }
 
 /**
@@ -138,13 +142,13 @@ function execAsyncOptionsOf(options: ExecOptions, environment: NodeJS.ProcessEnv
 }
 
 function execAsyncAnswer({ file, error, stdout, stderr }: ExecAsyncOutcome): ExecResult {
-  if (error === null) return { status: 0, stdout, stderr, signal: null };
+  if (error === null) return { status: 0, stdout, stderr };
   const failure = error as ExecFailure;
-  if (typeof failure.code === "number") return { status: failure.code, stdout, stderr, signal: failure.signal ?? null };
+  if (typeof failure.code === "number") return { status: failure.code, stdout, stderr, ...signalFields(failure.signal ?? null) };
   const code = failure.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" ? "ENOBUFS" : (failure.killed === true ? "ETIMEDOUT" : undefined);
-  if (code === undefined && failure.signal !== undefined && failure.signal !== null) return { status: null, stdout, stderr, signal: failure.signal };
+  if (code === undefined && failure.signal !== undefined && failure.signal !== null) return { status: null, stdout, stderr, ...signalFields(failure.signal) };
   const spawnError = code === undefined ? failure.message : `spawn ${file} ${code}`;
-  return { status: null, stdout, stderr: spawnError, spawnError, signal: failure.signal ?? null };
+  return { status: null, stdout, stderr: spawnError, spawnError, ...signalFields(failure.signal ?? null) };
 }
 
 /**

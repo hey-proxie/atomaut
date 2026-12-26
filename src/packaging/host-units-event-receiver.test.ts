@@ -32,8 +32,8 @@ const webhookHost = () => hostWith({ events: WEBHOOK });
 const pollHost = () => hostWith({ events: { source: "poll" } });
 const noEventsHost = () => hostWith({});
 
-const listed = (host: ReturnType<typeof hostWith>) => shippedUnits({ directory: SHIPPED_DIR, projectUnitsDir: null, prefix: UNITS.prefix, declaredKeys: new Set(), host });
-const shippedText = (host: ReturnType<typeof hostWith>) => shippedUnitText(UNIT, { host, units: UNITS, projectUnitsDir: null }) ?? "";
+const listed = (host: ReturnType<typeof hostWith>) => shippedUnits({ directory: SHIPPED_DIR, projectUnitsDir: "", prefix: UNITS.prefix, declaredKeys: new Set(), host });
+const shippedText = (host: ReturnType<typeof hostWith>) => shippedUnitText(UNIT, { host, units: UNITS, projectUnitsDir: "" }) ?? "";
 
 function assertReceiverNotShipped(name: string, host: ReturnType<typeof hostWith>, withReceiver: string[]) {
   const without = listed(host);
@@ -54,7 +54,7 @@ test("agent-org#980: the template is classified as the tool's, long-running with
   assert.ok(!TOOL_ENTRIES.includes("event-receiver.timer.in"));
   assert.deepEqual(Object.keys(HOST_OPTIONAL_UNITS), [TEMPLATE, "event-receiver.socket.in", "event-tunnel.service.in"], "the receiver's two templates and, since a11ign/a11ign#5197, the funnel's");
   assert.ok(Object.keys(HOST_OPTIONAL_UNITS).every((name) => existsSync(join(SHIPPED_DIR, name))), "every host-optional template is a file that is there");
-  assert.deepEqual(unclassifiedEntries({ shippedDir: SHIPPED_DIR, projectUnitsDir: null, units: UNITS, host: pollHost() }), []);
+  assert.deepEqual(unclassifiedEntries({ shippedDir: SHIPPED_DIR, projectUnitsDir: "", units: UNITS, host: pollHost() }), []);
 });
 
 test("agent-org#980: the unit is rendered with the port, the secret path and the queue from the declaration, and names the loopback address the tunnel must point at", () => {
@@ -83,7 +83,7 @@ test("agent-org#980: in tool form it runs from the tool's checkout and carries t
   assert.match(installed, /^ExecStart=%h\/\.local\/bin\/node src\/event-receiver\.ts --port 8787 --secret-file /m);
   assert.doesNotMatch(installed, /packages\/agent-org/);
   assert.match(installed, /^Environment=ATOMAUT_HOST=.*\/\.agent-org\/host\.json$/m);
-  const plain = shippedUnitText(UNIT, { host: webhookHost(), units: UNITS, projectUnitsDir: null }) ?? "";
+  const plain = shippedUnitText(UNIT, { host: webhookHost(), units: UNITS, projectUnitsDir: "" }) ?? "";
   assert.equal(toolForm(TEMPLATE, plain, { tool, checkout: PROJECT_ROOT, beforeTicks: [] }).includes("src/event-receiver.ts"), true, "`toolForm` is what rewrote it");
 });
 
@@ -114,7 +114,7 @@ function withHome(body: (home: { install: (host: ReturnType<typeof hostWith>) =>
   const systemctl = (arguments_: string[]) => { calls.push(arguments_); return ""; };
   const install = (host: ReturnType<typeof hostWith>) => {
     const out: string[] = [];
-    const units = hostUnitsInstall({ shippedDir: shippedDirectory, installedDir: installedDirectory, host, units: UNITS, projectUnitsDir: null, declaredKeys: new Set(), systemctl: systemctl as never, git: (() => "") as never,
+    const units = hostUnitsInstall({ shippedDir: shippedDirectory, installedDir: installedDirectory, host, units: UNITS, projectUnitsDir: "", declaredKeys: new Set(), systemctl: systemctl as never, git: (() => "") as never,
       out: (line: string) => { out.push(line); } } as never);
     return { units, out };
   };
@@ -145,7 +145,7 @@ test("agent-org#980: `host:install` on a webhook host writes the unit and runs `
 test("agent-org#980: an installed copy on a poll host is reported an orphan, and on a webhook host it is not", () => {
   withHome(({ install, installedDir }) => {
     install(webhookHost());
-    const dependencies = { shippedDir: join(installedDir, "..", "..", "..", "host"), installedDir, units: UNITS, projectUnitsDir: null, declaredKeys: new Set<string>(), git: (() => "") as never };
+    const dependencies = { shippedDir: join(installedDir, "..", "..", "..", "host"), installedDir, units: UNITS, projectUnitsDir: "", declaredKeys: new Set<string>(), git: (() => "") as never };
     assert.deepEqual(orphanedUnits({ ...dependencies, host: webhookHost() }).map((finding) => finding.unit), [], "POSITIVE CONTROL: on the host that asks for it the installed copy is current");
     assert.deepEqual(orphanedUnits({ ...dependencies, host: pollHost() }).map((finding) => finding.unit), [UNIT], "NEGATIVE CONTROL: once the host reverts to poll it is an orphan");
     assert.deepEqual(readdirSync(installedDir), [UNIT]);
@@ -161,7 +161,7 @@ test("HEY-414: the socket ships exactly where the service does, holds the declar
   assert.equal(listed(noEventsHost()).includes(socket), false);
 
   const host = hostWith({ events: { ...WEBHOOK, receiver: { ...WEBHOOK.receiver, port: 9100 } } });
-  const text = shippedUnitText(socket, { host, units: UNITS, projectUnitsDir: null }) ?? "";
+  const text = shippedUnitText(socket, { host, units: UNITS, projectUnitsDir: "" }) ?? "";
   assert.match(text, /^ListenStream=127\.0\.0\.1:9100$/m);
   assert.match(text, /^Accept=no$/m);
   assert.match(text, /^WantedBy=sockets\.target$/m);

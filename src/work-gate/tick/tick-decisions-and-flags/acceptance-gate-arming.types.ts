@@ -4,6 +4,7 @@ import type { OrgSideVerdict } from "../../../specs/acceptance-commands.types.ts
 import type { LineSink } from "../../index.types.ts";
 
 /** One entry of a pull request's status checks: its name and its conclusion. */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- GitHub's statusCheckRollup: a check run's conclusion is null while it runs (packaging/work-gate/gate-builders-fixture.ts PENDING), and a commit status (StatusContext) in the same answer has no conclusion key at all
 export type CheckRollupEntry = { name?: string; conclusion?: string | null; };
 
 /** Reads the project's switches from the outside home, when something could use them. */

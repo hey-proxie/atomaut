@@ -2,7 +2,7 @@
 export type FallbackModelOption = { fallbackModel?: string };
 
 /** A fake process result script for `exec`: the path `which` finds (`null` for none) and the status `codex login status` exits with. */
-export type ExecScript = { path?: string | null; status?: number | null };
+export type ExecScript = { missing?: boolean; path?: string; status?: number; cannot?: boolean };
 
 /** The work a log is kept for while it runs: the stderr written while it runs is kept. */
 export type LogAct = () => Promise<void>;

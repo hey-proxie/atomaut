@@ -8,7 +8,7 @@ export type RowReference = { repo: string | null, number: number };
 export type ClassLineReading = { declared: ClassDeclaration[]; malformed: string[]; };
 
 /** The verdict's input: the pull request's body, the rows it closes, and the reader of a row's labels when the caller can ask. */
-export type DefectClassInput = { body: string | null | undefined; rows: RowReference[]; rowLabels?: RowLabelReader; };
+export type DefectClassInput = { body: string; rows: RowReference[]; rowLabels?: RowLabelReader; };
 
 /** Reads a row's label names, and throws when the read is refused. */
 export type RowLabelReader = (row: RowReference) => string[];

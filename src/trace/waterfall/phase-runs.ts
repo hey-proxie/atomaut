@@ -123,7 +123,7 @@ function reviewRounds(context: Context, pull: Pull, { several }: LabelOptions): 
 function reviewItems(pull: Pull, opened: TraceEvent): ReviewItem[] {
   return [
     { kind: "push", at: opened.at, what: "opened" }, ...(pull.ready ? [{ kind: "ready-mark", at: pull.ready.at, what: "marked ready" }] : []),
-    ...pull.heads.filter((head) => head.at > opened.at).map((head) => ({ kind: "push", at: head.at, what: `push ${short(head.headSha)}` })),
+    ...pull.heads.filter((head) => head.at > opened.at).map((head) => ({ kind: "push", at: head.at, what: `push ${short(head.headSha ?? undefined)}` })),
     ...pull.reviews.map((review) => ({ kind: "review", at: review.at, what: "" })),
   ].toSorted((a, b) => a.at - b.at || Number(a.kind === "review") - Number(b.kind === "review"));
 }

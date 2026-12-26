@@ -1,7 +1,7 @@
 /** One case of the manager-spend script: the declaration, the store, the reading and which fake tools fail. */
 export type SpendSetup = {
   declaration?: unknown;
-  store?: string | null;
+  store?: string | false;
   reading?: string;
   ghFails?: boolean;
   traceFails?: boolean;

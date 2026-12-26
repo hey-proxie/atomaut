@@ -34,6 +34,7 @@ export type TrunkRedFacts = { url?: string, runId?: number, repo?: string, faile
  * `readTrunkRed`'s three answers, which the ledger must keep apart: the red itself; `null`, `main` READ and not red (a green, which ends a standing red); and `undefined`, NOT READ
  * (a refused call, no completed verdict run yet, a green run whose jobs could not be read, or a scope with no code repository), which says nothing and so changes nothing.
  */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- readTrunkRed gives null for a main read and not red and undefined for one not read, and the ledger ends a standing red on the first only
 export type TrunkReading = TrunkRedFacts | null | undefined;
 
 /** One repository's STANDING red: the run that opened it (the ref its ledger line points at) and the failed jobs it is made of, sorted. */

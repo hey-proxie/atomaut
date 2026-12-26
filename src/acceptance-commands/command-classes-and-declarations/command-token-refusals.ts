@@ -59,7 +59,7 @@ function noTokenReason(command: string, section?: "ACCEPTANCE" | "REFUTATION") {
  * What this acceptance job can offer a test that names a requirement. `token` and `fleet` are fixed facts about the job, and `history` is the one thing a PR body can change. `corpus` is always false, since `runs/` is gitignored and a GitHub-hosted runner never has one.
  * @param body the PR body, or null
  */
-export function jobCapabilities(body: string | null | undefined): JobCapabilities {
+export function jobCapabilities(body: string | null): JobCapabilities {
   return { history: hasFullHistoryDeclaration(body), token: false, fleet: false, corpus: false };
 }
 
@@ -67,8 +67,7 @@ export function jobCapabilities(body: string | null | undefined): JobCapabilitie
  * Does the PR body ask for this run's checkout to carry full history? A PR carrying the line with no historical fixture pays only time, never a wrong verdict, which is why that asymmetry is deliberate.
  * @param body the PR body, or null
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- null is a value callers pass, and a default parameter would leave it as null rather than reading it as ""
-export function hasFullHistoryDeclaration(body: string | null | undefined): boolean {
+export function hasFullHistoryDeclaration(body: string | null): boolean {
   return HISTORY_FULL_PATTERN.test(body ?? "");
 }
 

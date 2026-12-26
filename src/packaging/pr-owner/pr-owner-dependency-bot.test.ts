@@ -53,7 +53,7 @@ test("a session label on the bot's pull request still wins: somebody who took it
 });
 
 test("a red Dependabot pull request is ordered to ceo in words that do not claim nobody could be named", () => {
-  const orders = stalledPrOrders([owned(dependabotPr())], { nowMs: Date.parse("2026-10-09T09:30:00Z") });
+  const orders = stalledPrOrders([owned(dependabotPr())], { required: null, nowMs: Date.parse("2026-10-09T09:30:00Z") });
   assert.equal(orders.length, 1, "POSITIVE CONTROL: the red pull request is ordered at all");
   assert.equal(orders[0].session, "ceo");
   assert.match(orders[0].prompt, /dependency bot opened it/);

@@ -85,14 +85,16 @@ function assertMistypedOptionRefused(bad: object): void {
   assert.deepEqual(read.options, DEFAULT_CANARY_OPTIONS, "the defaults stand");
 }
 
+const NO_STATE: string | null = null;
+
 /**
  * The IO of a tick on a state held in memory; `filed` collects incidents, `logs` what it said.
  * @param options the state text the store starts with, and the optional settings of the incident filer
- * @param options.initial the state text the store starts with, or null for none
+ * @param options.initial the state text the store starts with, or left out for none
  * @param options.refuseIncident true makes filing an incident fail, as a refused request does
  */
-function memoryIo({ initial = null, refuseIncident = false }: MemoryIoOptions = {}) {
-  const store = { text: initial };
+function memoryIo({ initial, refuseIncident = false }: MemoryIoOptions = {}) {
+  const store = { text: initial ?? NO_STATE };
   const filed: FiledIncident[] = [];
   const logs: string[] = [];
   const io: CanaryIo = {
@@ -152,7 +154,7 @@ test("#5100 (1) DOUBLED CLAIMS REFUSED: a flagged change whose hour doubles `cla
 test("#5100 (1b) A REFUSED INCIDENT FILING IS RETRIED NEXT TICK and the order says so; the flag is off either way", () => {
   const { memory, refusals } = withHourBefore();
   const flood = [...refusals, ...Array.from({ length: 12 }, () => T0 + 5 * MINUTE)];
-  const refusing = memoryIo({ initial: memory.store.text, refuseIncident: true });
+  const refusing = memoryIo({ initial: memory.store.text ?? undefined, refuseIncident: true });
   const first = machineryCanaryTick({ now: T0 + 10 * MINUTE, facts: facts({ refusalsAt: flood }), dir: "/state", options: OPTIONS, io: refusing.io });
   assert.equal(refusing.state().flags[FLAG].on, false);
   assert.equal(refusing.state().flags[FLAG].incident, "unfiled");
@@ -317,7 +319,7 @@ test("#5100 (3c) THE GATE'S OWN HOLD IS THE SUPPRESSION: `incidentSuppressions` 
 
   const directory = temporaryDirectory("machinery-canary-");
   const memory = memoryIo();
-  const call = (nowMs: number) => machineryCanaryNow({ unread: [], unarmed: [], releaseRuns: { runs: [] } as any, suppressions: [suppression], now: nowMs, dir: directory, run, io: memory.io });
+  const call = (nowMs: number) => machineryCanaryNow({ unread: [], unarmed: [], releaseRuns: { runs: [] } as any, ownerless: null, authorFallbacks: null, ejectedNetwork: null, conflictingIdle: null, verdictUndelivered: null, sessionPrOutside: null, boardTruthOffers: null, suppressions: [suppression], now: nowMs, dir: directory, run, io: memory.io });
   assert.deepEqual(call(T0).filter((o) => o.cause === "pr-checks-failing"), []);
   assert.equal(call(T0 + 16 * MINUTE).filter((o) => o.cause === "pr-checks-failing").length, 1, "the gate's call delivers it");
 });
@@ -360,7 +362,7 @@ test("#5100 A STATE FILE THAT IS NOT THE SHAPE STOPS THE CANARY AND SAYS SO: the
 
 test("#5100 THE STATE LANDS IN THE STATE DIRECTORY through the real IO, whole", () => {
   const directory = temporaryDirectory("machinery-canary-");
-  machineryCanaryNow({ unread: [], unarmed: [], releaseRuns: null, now: T0, dir: directory, run: () => "" });
+  machineryCanaryNow({ unread: [], unarmed: [], releaseRuns: null, ownerless: null, authorFallbacks: null, ejectedNetwork: null, conflictingIdle: null, verdictUndelivered: null, sessionPrOutside: null, boardTruthOffers: null, now: T0, dir: directory, run: () => "" });
   const state = parseCanaryState(readFileSync(join(directory, CANARY_STATE_FILE), "utf8"));
   assert.equal(state.samples.length, 1);
   assert.equal(state.samples[0].values[MACHINERY_SIGNALS.RELEASE_FAILURES], null, "a release read that was not made is null, not 0");
@@ -394,7 +396,7 @@ test("#5100 THE TICK CALLS IT: the gate's `main` takes the canary's orders from 
  */
 const sampledTick = (lanes: SampledLanes) => {
   const memory = memoryIo();
-  const { unread } = tickLanes({ ...lanes, unarmed: [], releaseRuns: null, run: () => "", now: T0, dir: "/state", io: memory.io });
+  const { unread } = tickLanes({ ...lanes, unarmed: [], releaseRuns: null, ownerless: null, authorFallbacks: null, ejectedNetwork: null, conflictingIdle: null, verdictUndelivered: null, sessionPrOutside: null, boardTruthOffers: null, run: () => "", now: T0, dir: "/state", io: memory.io });
   return { blind: memory.state().samples[0].values[MACHINERY_SIGNALS.BLIND_TICKS], unread };
 };
 

@@ -25,7 +25,7 @@ export async function judgeHarness(options?: Parameters<typeof harness>[0]) {
   return judgeWaiting(await sendSelftest(rig.deps), { now: rig.now, sleep: rig.sleep });
 }
 
-export function harness({ roster = WORKING, port = fakePort(), recorder = createRecorder(), prefill = {} }: { roster?: { label: string; status: string; }[] | null; port?: ReturnType<typeof fakePort>; recorder?: ReturnType<typeof createRecorder>; prefill?: Record<string, number>; } = {}) {
+export function harness({ roster = WORKING, port = fakePort(), recorder = createRecorder(), prefill = {} }: { roster?: { label: string; status: string; }[]; port?: ReturnType<typeof fakePort>; recorder?: ReturnType<typeof createRecorder>; prefill?: Record<string, number>; } = {}) {
   const home = freshHome("home");
   const queuePath = join(home, "queue");
   mkdirSync(home, { recursive: true });

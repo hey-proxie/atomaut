@@ -10,7 +10,7 @@ export type SplitArguments = { words: string[]; flags: Record<string, string>; u
 export type TakeFlagArguments = { argv: string[]; index: number; named: RegExpExecArray; out: SplitArguments; };
 
 /** The options a declaration is parsed with: the session, the clock and the flag values. */
-export type ParseOptions = { session: string | null; now: number; to?: string | null; on?: string | null; met?: string | null; };
+export type ParseOptions = { session: string | null; now: number; to?: string; on?: string; met?: string; };
 
 /** The part every declaration shares: the session, the state and the time it was stamped. */
 export type DeclarationBase = { session: string; state: DeclaredState; at: number; };
@@ -19,13 +19,13 @@ export type DeclarationBase = { session: string; state: DeclaredState; at: numbe
 export type DeclarationWords = { base: DeclarationBase; rest: string[]; };
 
 /** The arguments of parsing a `done`: the base, the words after the state, and the reading given by `--met`. */
-export type DoneArguments = DeclarationWords & { met: string | null; };
+export type DoneArguments = DeclarationWords & { met?: string; };
 
 /** The arguments of parsing a `blocked`: the base, the words after the state, and the flags that shape the wait. */
-export type BlockedArguments = DeclarationWords & { to: string | null; on: string | null; session: string; };
+export type BlockedArguments = DeclarationWords & { to?: string; on?: string; session: string; };
 
 /** The arguments of parsing a `blocked --on`: the base, the row's match, the reason, the row it waits on and the owed session. */
-export type BlockedOnArguments = { base: DeclarationBase; row: RegExpExecArray; reason: string; on: string; to: string | null; };
+export type BlockedOnArguments = { base: DeclarationBase; row: RegExpExecArray; reason: string; on: string; to?: string; };
 
 /** The outcome of parsing: the declaration it makes, or the refusal that names why there is none. */
 export type ParseOutcome = { declaration: Declaration } | { refused: Refusal; };

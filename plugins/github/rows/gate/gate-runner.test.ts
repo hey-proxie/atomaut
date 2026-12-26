@@ -48,7 +48,7 @@ test("a call that hit the bound throws with code ETIMEDOUT, the refusal every re
 });
 
 test("a gh that could not start throws its spawn error with that error's code; one stopped by a signal says which command failed and what it printed", () => {
-  const { dependencies: missing } = injected({ status: null, stdout: "", stderr: "spawnSync gh ENOENT", spawnError: "spawnSync gh ENOENT", signal: null });
+  const { dependencies: missing } = injected({ status: null, stdout: "", stderr: "spawnSync gh ENOENT", spawnError: "spawnSync gh ENOENT" });
   assert.deepEqual([refusalOf(() => gateRunner(missing, { timeoutMs: 1, capture: true })(["x"])).code, refusalOf(() => gateRunner(missing, { timeoutMs: 1, capture: true })(["x"])).message], ["ENOENT", "spawnSync gh ENOENT"]);
   const { dependencies: killed } = injected({ status: null, stdout: "", stderr: "half a line", signal: "SIGTERM" });
   const refusal = refusalOf(() => gateRunner(killed, { timeoutMs: 1, capture: true })(["pr", "list"]));

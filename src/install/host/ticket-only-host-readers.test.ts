@@ -140,7 +140,7 @@ test("HEY-149: realExec runs a gh that names a repository, and an ambient blank 
 
 test("HEY-149: gateRunner and runGhTogether throw for a blank repository before deps.exec is called", () => {
   let calls = 0;
-  const dependencies = { exec: (): ExecResult => { calls += 1; return { status: 0, stdout: "[]", stderr: "", signal: null }; }, log: () => {} };
+  const dependencies = { exec: (): ExecResult => { calls += 1; return { status: 0, stdout: "[]", stderr: "" }; }, log: () => {} };
   assert.throws(() => gateRunner(dependencies, { timeoutMs: 1000, capture: false })(["pr", "list"], ""), /REFUSED: GH_REPO is set to an empty repository/);
   assert.throws(() => runGhTogether(dependencies, { calls: [{ args: ["pr", "list"], repo: "o/r" }, { args: ["issue", "list"], repo: "" }], env: {}, callMs: 1000, graceMs: 1000, maxBuffer: 1024 }), /REFUSED/);
   assert.equal(calls, 0);

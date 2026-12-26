@@ -88,13 +88,13 @@ export type LabelStepsInput = { owner: string | null; labelExists?: LabelExists;
 export type LabelWarnInput = { run: GhRun; err: ErrorLine; owner: string | null; labelExists?: LabelExists; rest: string[] };
 
 /** The seams of a label made for a create: its runner and reader, and the repository it is made in. */
-export type EnsureLabelSeams = { run: GhRun; labelExists?: LabelExists; repo?: string | null };
+export type EnsureLabelSeams = { run: GhRun; labelExists?: LabelExists; repo: string | null };
 
 /** The owner a label is made for, and the reader that says whether the repository has it. */
 export type LabelOwnerInput = { owner: string | null; labelExists?: LabelExists };
 
 /** The owner and the branch a label is made after a create for. */
-export type LabelAfterCreateInput = { owner: string | null; branch?: string | null };
+export type LabelAfterCreateInput = { owner: string | null; branch: string | null };
 
 /** The seams of a label made after a create: the runner, the printer, the owner, the label reader and the branch. */
 export type LabelCreatedInput = { run: GhRun; err: ErrorLine; owner: string | null; labelExists?: LabelExists; branch: string | null };

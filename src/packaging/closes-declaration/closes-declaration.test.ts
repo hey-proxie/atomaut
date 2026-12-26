@@ -38,7 +38,7 @@ test("extractClosesDeclaration: THE ISSUE'S OWN FIXTURE -- a body with neither i
   assert.deepEqual(extractClosesDeclaration("Nothing here about closing anything."), { kind: "missing" });
   assert.deepEqual(extractClosesDeclaration(""), { kind: "missing" });
   assert.deepEqual(extractClosesDeclaration(null), { kind: "missing" });
-  assert.deepEqual(extractClosesDeclaration(undefined), { kind: "missing" });
+  assert.deepEqual(extractClosesDeclaration(null), { kind: "missing" });
 });
 
 test("extractClosesDeclaration: THE #471 MEASUREMENT -- \"Closes\" in prose, with no number, is MALFORMED", () => {

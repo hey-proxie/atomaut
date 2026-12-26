@@ -58,14 +58,14 @@ async function rerunsOver(options: World) {
 }
 
 /**
- * The pool over pull request #1 of `REPO`, approved at {@link FIRST}, whose head is {@link SECOND}, with the checks `rollup` (red only for approval by default), the job log `log` (none: it cannot be read), and the checks `unrequiredRed` names, which the
+ * The pool over pull request #1 of `REPO`, approved at {@link FIRST}, whose head is {@link SECOND}, with the checks `rollup` (red only for approval by default), the job log `log` ("unreadable": it cannot be read), and the checks `unrequiredRed` names, which the
  * branch does not require. `checksCut` is why the host could not read its check list whole. */
 async function world({ rollup = APPROVAL_RED, log = refusalLog(APPROVAL_REASON), unrequiredRed, checksCut }: World = {}) {
   await loadReviewerGate();
   const clock = { ms: NOW };
   const fixture = poolFixture({ keys: ["NBF-1"], tickets: { reviewer: "atomic", drafts: false }, now: () => clock.ms });
   const host = createFakeCodeHost("worker-bot");
-  if (log !== null) host.checksAndClaims.logs.set(REFUSAL_JOB, log);
+  if (log !== "unreadable") host.checksAndClaims.logs.set(REFUSAL_JOB, log);
   const { url } = host.seedPull(REPO, 1, { head: SECOND, settled: false, trust: "inside", reviews: [approved(FIRST)], view: { statusCheckRollup: rollup, ...(checksCut === undefined ? {} : { checksCut }) }, ...(unrequiredRed === undefined ? {} : { unrequiredRed }) });
   const reviewer = createFakeReviewer();
   await reviewer.load();
@@ -111,7 +111,7 @@ const NOT_APPROVAL_ONLY: readonly (readonly [string, World])[] = [
   ["a head that is not the branch tip", { log: refusalLog(["- GITHUB'S HEAD IS NOT THE BRANCH TIP: recorded b2b2, real tip c3c3."]) }],
   ["a log with no refusal block", { log: stamped(["Run atomaut merge-guard --ci-gate 5756", "##[error]Process completed with exit code 1."]) }],
   ["a refusal block with no reason", { log: refusalLog() }],
-  ["a log that cannot be read", { log: null }],
+  ["a log that cannot be read", { log: "unreadable" }],
 ];
 
 test("A11-549: a pull request approved at A, head B, red only for deliberateRefusals (one approval reason) and its gate, gets a reviewer for B from the early pass and from the full sweep", async () => {
@@ -145,7 +145,7 @@ test("A11-549: the job's log is read once for a head however many looks follow",
 });
 
 test("A11-549: a log that could not be read is asked for again after 5 minutes, and once it is readable the reviewer starts", async () => {
-  const run = await world({ log: null });
+  const run = await world({ log: "unreadable" });
   await run.pool.reviewNewHeads();
   await run.pool.reviewNewHeads();
   assert.equal(run.logReads(), 1, "an unreadable log is asked for again only after a while, not at every look");

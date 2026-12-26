@@ -81,7 +81,7 @@ export async function main(argv: readonly string[], dependencies: RunEvalDepende
   if (typeof asked === "string") return refuse(error, asked);
   const run = runOptionsOf(asked.options, defaults, workDir);
   const { results, stopped } = await runSet({ chosen: asked.chosen, deps: dependencies, run, tokenCap: store.tokenCap });
-  out(report(results, { ...run, set: asked.name, key: asked.key, stopped }));
+  out(report(results, { ...run, set: asked.name, key: asked.key ?? undefined, stopped: stopped ?? undefined }));
   out(asked.only === undefined ? `stored at ${storeRun(store.resultsDir, { v: 1, set: setNameOf(asked.name), ...store.revision, key: asked.key, model: run.model, effort: run.effort, at: dependencies.now(), stopped, results })}\n` : "not stored: --only runs part of the set\n");
   return stopped === null ? 0 : 1;
 }

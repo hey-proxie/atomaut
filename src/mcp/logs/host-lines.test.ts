@@ -107,7 +107,7 @@ const withStatus = (over: object, { clearingAllowed = false }: CacheStatusOption
 test("HEY-320: board_status says what is left of the compile cache and what was removed, after the pressure line", () => {
   assert.equal(withStatus({}), "Compile cache: 212,000 entries, 2.7 GB left; removed 24,000 (0.3 GB) 3 h 0 min ago");
   const lines = hostLines(host({ pressure: pressure(), compileCache: { kind: "status", clearingAllowed: false, status: cacheStatus } }), null, { now: 0 });
-  assert.match(lines[2] ?? "", /^Compile cache: /);
+  assert.match(lines.at(2) ?? "", /^Compile cache: /);
 });
 
 test("HEY-390: board_status ends the compile cache line with the folder last set aside, its index and when", () => {

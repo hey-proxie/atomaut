@@ -36,7 +36,7 @@ function assertNinePages(what: string, agents: Agent[] | undefined): void {
   assert.doesNotMatch(orders[0].prompt, /left out/, `${what}: nothing was left out, so the paragraph says nothing was`);
 }
 
-function tick(openRows: unknown[] | null, agents?: Agent[] | null) {
+function tick(openRows: unknown[] | null, agents?: Agent[]) {
   const log: string[] = [];
   const orders = deadMansSwitch({ orders: [], drain: false, openRows, ...(agents === undefined ? {} : { agents }),
     log: (line: string) => { log.push(line); } } as never) as DeadMansOrder[];
@@ -65,7 +65,7 @@ test("seven working claims and two unclaimed rows: the order names 2, and says s
 });
 
 test("a claimed row whose liveness cannot be read is counted, not dropped", () => {
-  const { orders } = tick(NINE.map(claimed), null);
+  const { orders } = tick(NINE.map(claimed));
   assert.equal(orders.length, 1, "an unreadable listing is not 'working'");
   assert.equal(orders[0].discriminator, "9");
 });

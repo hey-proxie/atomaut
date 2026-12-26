@@ -27,11 +27,16 @@ export type TrackerClaimsSource = () => TrackerClaims[];
 
 /** `evaluateClaims`'s inputs: the rows and their comments, the reads and seams, and the home tracker's facts. */
 export type EvaluateClaimsInputs = {
-  rows: any[]; claimedComments: any[] | null; openPrs: any[]; mergedPrs: any[] | null; restartAt?: number | null;
-  elsewhere?: ElsewherePrs; agents?: { label: string; status: string; }[] | null; agentSessions?: Map<string, string> | null;
+  rows: any[]; claimedComments: any[] | null; openPrs: any[]; mergedPrs: any[] | null;
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- left out reads the herdr restart time live, and `null` is a reading that found none, which tests pass to cover it
+  restartAt?: number | null;
+  elsewhere?: ElsewherePrs;
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- left out lists herdr's workspaces live, and `null` is a listing that could not be read, which tests pass to cover it
+  agents?: { label: string; status: string; }[] | null;
+  agentSessions?: Map<string, string>;
   ledger?: () => string; io: HostReads; repo: string; now: number; stateDir: string;
   log: LogLine; read: typeof readStallState; write: typeof writeStallState; onFacts?: OnClaimFacts; record?: typeof recordStalledNudges;
-  trackers?: TrackerClaims[]; labelEventsOf?: LabelEventsOf; waitFacts?: WaitFacts | null;
+  trackers?: TrackerClaims[]; labelEventsOf?: LabelEventsOf; waitFacts?: WaitFacts;
 };
 
 /** What the home tracker's and every other tracker's claims are read with, beside their own rows and memory: the open pull requests and the merged ones, the repository and the tick, the declarations and the watching flags, and the ledger, restart, agents and held rows. */
@@ -50,12 +55,16 @@ export type TrackerClaimsRead = { unit: TrackerUnit } & ClaimsRead;
 /** The inputs of `claimStallTick`: the rows and reads it is given, each seam optional. */
 export type ClaimStallTickInputs = {
   rows: any[]; claimedComments: any[] | null; openPrs: any[]; mergedPrs: any[] | null;
-  elsewhere?: ElsewherePrs; io?: HostReads; repo?: string; now?: number; restartAt?: number | null;
-  agents?: { label: string; status: string; }[] | null; agentSessions?: Map<string, string> | null;
+  elsewhere?: ElsewherePrs; io?: HostReads; repo?: string; now?: number;
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- left out reads the herdr restart time live, and `null` is a reading that found none, which tests pass to cover it
+  restartAt?: number | null;
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- left out lists herdr's workspaces live, and `null` is a listing that could not be read, which tests pass to cover it
+  agents?: { label: string; status: string; }[] | null;
+  agentSessions?: Map<string, string>;
   stateDir?: string; log?: LogLine; ledger?: () => string;
   read?: typeof readStallState; write?: typeof writeStallState; onFacts?: OnClaimFacts; record?: typeof recordStalledNudges;
   trackers?: TrackerClaims[]; labelEventsOf?: LabelEventsOf;
-  waitFacts?: WaitFacts | null;
+  waitFacts?: WaitFacts;
 };
 
 /** Why a tick evaluates no claim: the open rows and the open pull requests, which may be `null`, and whether pacing skipped the rows. */
@@ -82,7 +91,7 @@ export type UnitStateAsk = Readonly<{ before: StallState; others: TrackerClaimsR
 
 /** The orders and acked sessions of one tick, with the state directory they are kept in. */
 export type SessionsAndOrdersAsk = {
-  stateDir: string; everyHeld: any[]; agentSessions: Map<string, string> | null | undefined; agents: unknown; homeUnread: boolean;
+  stateDir: string; everyHeld: any[]; agentSessions?: Map<string, string>; agents: unknown; homeUnread: boolean;
   home: ClaimsRead; units: TrackerUnit[]; others: TrackerClaimsRead[]; now: number; wakeLedger: () => string;
 };
 

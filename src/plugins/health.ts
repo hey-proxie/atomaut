@@ -44,7 +44,7 @@ export function pluginHealth(input: HealthInput): PluginHealth {
   return {
     version: input.version,
     messaging: input.messaging.provider === null ? input.messaging : { ...input.messaging, settings: {} },
-    messagingFailure: input.messagingFailure ?? null,
+    messagingFailure: input.messagingFailure,
     concerns: CONCERNS.map((concern) => concernEntry(concern, input, context)),
     refused: input.catalog.refusals.map(({ plugin, why }) => ({ plugin, failure: { why, fix: REFUSED_PACKAGE_FIX } })),
   };

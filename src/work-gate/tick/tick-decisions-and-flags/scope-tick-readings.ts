@@ -145,7 +145,7 @@ export function scopeTick(scope: Scope, { drain, read = readLanes(scope), readin
   const ticked = tickedReadingsOf(scope, read, readings);
   const orders = decideOf({ scope, read, ticked, drain, identities, ownerlessAsk });
   return { orders: orders.map((order) => ({ ...order, prompt: `${order.prompt}${repositoryNote(scope)}` })),
-    blocked: partitionUnclaimed(ticked.rows, ticked.prFiles, { rowBranches: null, openRows: ticked.allOpen }).blocked, refused: refusedListings({ prs: read.prs, readyRows: read.readyRows, scope }), defects: ticked.owned.defects, trunkRed: ticked.code.trunkRed, repo: scope.code?.repo };
+    blocked: partitionUnclaimed(ticked.rows, ticked.prFiles, { openRows: ticked.allOpen }).blocked, refused: refusedListings({ prs: read.prs, readyRows: read.readyRows, scope }), defects: ticked.owned.defects, trunkRed: ticked.code.trunkRed, repo: scope.code?.repo };
 }
 
 /**

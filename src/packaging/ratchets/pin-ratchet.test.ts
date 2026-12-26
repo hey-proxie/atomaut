@@ -57,7 +57,7 @@ function seed({ directory, repo }: PinFixture): void {
  * @param name the entry to add
  * @param reason the declared reason, or null to leave it undeclared
  */
-function branchAdding(at: PinFixture, name: string, reason?: string | null): void {
+function branchAdding(at: PinFixture, name: string, reason: string | null = `reason for ${name}`): void {
   at.repo.branch(`adds-${name}`, "main");
   writeEntry(at.directory, name, reason);
   at.repo.commit(`add ${name}`);

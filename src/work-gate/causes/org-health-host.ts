@@ -101,10 +101,10 @@ function mountsLabel(mounts: string[]) {
  * @param options.drain whether a transfer window is open
  * @param options.performed how many actions this tick performed; any is activity, so the switch stays quiet, or a tick could mark a draft ready and then announce the org stalled
  * @param options.openRows the open rows this tick read, or `null` when that read was refused; a refusal must not become a zero count, which would silence the switch on an API hiccup
- * @param options.agents herdr's listing of agent sessions, the one this tick read; a claimed row with a working session is not counted, and `null` or absent counts every row
+ * @param options.agents herdr's listing of agent sessions, the one this tick read; a claimed row with a working session is not counted, and an absent listing counts every row
  * @param options.log where a line goes; stderr by default
  */
-export function deadMansSwitch({ orders, drain, performed = 0, openRows, agents = null,
+export function deadMansSwitch({ orders, drain, performed = 0, openRows, agents,
   log = (line) => process.stderr.write(line) }: DeadMansSwitchOptions) {
   if (drain || orders.length > 0 || performed > 0) return [];
   const state = openRowState(openRows);

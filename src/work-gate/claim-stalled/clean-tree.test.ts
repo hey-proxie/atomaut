@@ -1,80 +1,32 @@
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: declaredGhAccount -- the claim is given its tracker, run and git, and its account is not what this file tests
 /**
- * Whether a worktree is clean, read four ways over a real scratch tree, and the implicit adoption that depends on that reading.
+ * Whether a worktree is clean, and the implicit adoption that depends on that reading; `clean-tree.e2e.test.ts` reads the four ways over real git.
  */
 import { afterEach, test } from "node:test";
-
-
-
-
-
-import { mkdtempSync, rmSync, readFileSync, writeFileSync, existsSync } from "node:fs";
-
-
-
-
-
-import { execFileSync } from "node:child_process";
-
-
-
-
-
-import { tmpdir } from "node:os";
-
-
-
-
-
+import { writeFileSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
-
-
-
-
-
 import assert from "node:assert/strict";
 import { claimWithWorktree, implicitAdoptSession, worktreeCleanliness, predecessorGoneReading } from "../../row-claim.ts";
-
-
-
-
-
-import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
-
-
-
-
-
+import { memoryClaimGit } from "../../row-claim/claim-git-memory.test.support.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { forgetActivation } from "../../plugins/active.ts";
-
-
-
-
-
 import { WT } from "./claim-stalled-fixture.ts";
-import type { ImplicitAdoptRule, RefusedClaim, WhyOf, WorktreeWhy } from "./clean-tree.types.ts";
-
-
-
+import type { ImplicitAdoptRule, RefusedClaim, WhyOf } from "./clean-tree.types.ts";
 
 afterEach(() => forgetActivation());
 
 const CLEAN_BRANCH = "agent/clean-respawn-2842";
 
-/**
- * real git, but only ever pointed at the scratch tree; injected so no call reaches a live default seam.
- * @param command the program to run (git)
- * @param arguments_ its arguments
- */
-const scratchRun = (command: string, arguments_: string[]) => execFileSync(command, arguments_, { env: sandboxGitEnvironment(), encoding: "utf8" });
-
-function assertCleanTreeIsAdoptedThroughClaim(fx: ReturnType<typeof scratchTree>) {
+function assertCleanTreeIsAdoptedThroughClaim(fx: ReturnType<typeof memoryTree>) {
+  const { run } = fx;
   const claims: string[] = [];
   const claim = (() => { claims.push("claimed"); return { claimed: true, statusMoved: true }; }) as never;
   const ledgerPath = join(fx.root, "wake-ledger");
   const attempt = () => {
     const adopt = implicitAdoptSession({ worktree: fx.tree, mySession: "worker-2842", exists: existsSync, owner: (w) => readFileSync(join(w, ".a11y-owner"), "utf8").trim(),
-      predecessorGone: (s: string) => predecessorGoneReading(s, { ledgerPath }), clean: (w) => worktreeCleanliness({ worktree: w, branch: CLEAN_BRANCH }).clean });
-    return claimWithWorktree(2842, "worker-2842", { branch: CLEAN_BRANCH, worktree: fx.tree, adopt, claim, run: scratchRun });
+      predecessorGone: (s: string) => predecessorGoneReading(s, { ledgerPath }), clean: (w) => worktreeCleanliness({ worktree: w, branch: CLEAN_BRANCH }, { run }).clean });
+    return claimWithWorktree(2842, "worker-2842", { branch: CLEAN_BRANCH, worktree: fx.tree, adopt, claim, run });
   };
   assert.equal(predecessorGoneReading("worker-2842", { ledgerPath }), null, "no predecessor-gone record exists, and the claim must not need one");
   assert.equal(attempt().claimed, true, "the clean tree is adopted");
@@ -90,62 +42,17 @@ function assertCleanTreeIsAdoptedThroughClaim(fx: ReturnType<typeof scratchTree>
   assert.deepEqual(claims, ["claimed"], "and no claim was written for the refused one");
 }
 
-function assertWorktreeReadsFourWays(fx: ReturnType<typeof scratchTree>) {
-  assert.deepEqual(worktreeCleanliness({ worktree: fx.tree, branch: CLEAN_BRANCH }), { clean: true },
-    "CONTROL: a fresh tree at origin/main, stamped, is clean -- the stamp is this tree's marker (the scratch repo has no .gitignore for it) and is not dirt");
-  const why = () => (worktreeCleanliness({ worktree: fx.tree, branch: CLEAN_BRANCH }) as WorktreeWhy).why;
-
-  writeFileSync(join(fx.tree, "tracked.txt"), "two\n");
-  assert.match(String(why()), /uncommitted changes to tracked files \(.*tracked\.txt/, "way 1: a tracked file modified");
-  fx.git("checkout", "--quiet", "--", "tracked.txt");
-
-  writeFileSync(join(fx.tree, "new.txt"), "x\n");
-  assert.match(String(why()), /untracked files \(\?\? new\.txt/, "way 2: an untracked file");
-  rmSync(join(fx.tree, "new.txt"));
-  assert.equal(why(), undefined, "CONTROL: both dirt readings clear when the dirt does");
-
-  writeFileSync(join(fx.tree, "tracked.txt"), "three\n");
-  fx.git("-c", "user.email=t@example.invalid", "-c", "user.name=t", "commit", "--quiet", "-am", "unpushed");
-  assert.match(String(why()), /HEAD is 1 commit\(s\) ahead of origin\/main/, "way 3: a commit ahead of origin/main");
-
-  fx.git("checkout", "--quiet", "--detach", "origin/main");
-  assert.match(String(why()), /branch `agent\/clean-respawn-2842`'s tip is not an ancestor of origin\/main/,
-    "way 4: a HEAD-only reading calls this tree clean; the branch tip says otherwise");
-  assert.deepEqual(worktreeCleanliness({ worktree: fx.tree }), { clean: true }, "no branch named and none attached -- nothing to read");
-}
-
-/**
- * REAL git on a scratch origin, clone and worktree, because a clean-check that reads only one of the four ways is exactly what a fake `run` cannot catch.
- * @param cwd the tree git runs in
- * @param arguments_ its arguments
- */
-const git = (cwd: string, ...arguments_: string[]) => execFileSync("git", ["-C", cwd, ...arguments_], { env: sandboxGitEnvironment(), encoding: "utf8" });
-
-function scratchTree() {
-  const root = mkdtempSync(join(tmpdir(), "a11y-clean-tree-"));
-  git(root, "init", "--quiet", "--bare", "-b", "main", "origin.git");
-  git(root, "clone", "--quiet", "origin.git", "main-clone");
+/** The scratch tree over the in-memory git: real folders and files, and `run` answering for the clone the tree was cut from. */
+function memoryTree() {
+  const root = temporaryDirectory("a11y-clean-tree-");
+  const memory = memoryClaimGit();
   const clone = join(root, "main-clone");
-  git(clone, "config", "user.email", "t@example.invalid");
-  git(clone, "config", "user.name", "t");
-  writeFileSync(join(clone, "tracked.txt"), "one\n");
-  git(clone, "add", "tracked.txt");
-  git(clone, "commit", "--quiet", "-m", "base");
-  git(clone, "push", "--quiet", "origin", "HEAD:main");
-  git(clone, "fetch", "--quiet", "origin");
+  memory.clone(clone, { "tracked.txt": "one\n" });
   const tree = join(root, "wt-2842");
-  git(clone, "worktree", "add", "--quiet", "-b", CLEAN_BRANCH, tree, "origin/main");
+  memory.git(clone, "worktree", "add", "--quiet", "-b", CLEAN_BRANCH, tree, "origin/main");
   writeFileSync(join(tree, ".a11y-owner"), "worker-2842\n");
-  return { root, tree, git: (...arguments_: string[]) => git(tree, ...arguments_) };
+  return { root, tree, run: memory.run(clone) };
 }
-
-
-test("#2842 `worktreeCleanliness` reads FOUR ways, and each one alone is refused under its own name (a one-way check is caught)", () => {
-  const fx = scratchTree();
-  try {
-    assertWorktreeReadsFourWays(fx);
-  } finally { rmSync(fx.root, { recursive: true, force: true }); }
-});
 
 test("#2842 `worktreeCleanliness` -- a git that cannot answer is NOT clean, and says so", () => {
   const out = worktreeCleanliness({ worktree: "/nonexistent/wt" }, { run: (() => { throw new Error("fatal: cannot change to '/nonexistent/wt'"); }) as never });
@@ -157,7 +64,7 @@ test("#2842 `implicitAdoptSession`: a CLEAN own tree is adopted with NO predeces
   const rule = (over: ImplicitAdoptRule = {}) => implicitAdoptSession({
     worktree: WT, mySession: "worker-2842", exists: () => true,
     owner: () => (over.owner === undefined ? "worker-2842" : over.owner),
-    predecessorGone: () => (over.gone === undefined ? null : over.gone),
+    predecessorGone: () => (over.gone ?? null),
     clean: () => over.clean ?? true,
   });
   assert.equal(rule(), "worker-2842", "the row's Open-check: own stamped tree, clean, NO record (gone is null) -- adopted");
@@ -170,8 +77,5 @@ test("#2842 `implicitAdoptSession`: a CLEAN own tree is adopted with NO predeces
 
 
 test("#2842 through `claimWithWorktree` over a real scratch tree: clean proceeds with no record and creates nothing; each dirt is refused, naming it", () => {
-  const fx = scratchTree();
-  try {
-    assertCleanTreeIsAdoptedThroughClaim(fx);
-  } finally { rmSync(fx.root, { recursive: true, force: true }); }
+  assertCleanTreeIsAdoptedThroughClaim(memoryTree());
 });

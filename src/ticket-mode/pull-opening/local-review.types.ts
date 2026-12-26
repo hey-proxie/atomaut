@@ -55,7 +55,7 @@ export type ReviewPromptInputs = { skill: string; brief: string; diff: string; b
 export type ReviewCall = { cwd: string; prompt: string; model: string; effort: string };
 
 /** The fake worktree's answers that a test may change: its head, uncommitted status, diff, and the error a fetch fails with. */
-export type FakeGitOptions = { head?: string; status?: string; diff?: string; fetch?: Error | null };
+export type FakeGitOptions = { head?: string; status?: string; diff?: string; fetch?: Error };
 
 /** A run started by the pool: what its brief says, and whether it is marked for the local review. */
 export type RunStart = { brief: string; marked: boolean };

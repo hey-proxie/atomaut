@@ -19,7 +19,7 @@ import assert from "node:assert/strict";
 const checksOf = async (over: Partial<DoctorDependencies> = {}) => byName(await diagnose(dependencies(over)));
 
 /** The calls `doctor --fix` made when the code host answers `answer`, as `cloneWhenHostAnswers` gives them. */
-async function callsWhenHostAnswers(answer: string | null | undefined): Promise<string[]> {
+async function callsWhenHostAnswers(answer?: CurrentName): Promise<string[]> {
   const { calls } = await cloneWhenHostAnswers(answer);
   return calls;
 }

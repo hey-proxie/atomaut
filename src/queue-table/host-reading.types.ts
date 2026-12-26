@@ -22,5 +22,5 @@ export type ExecFailure = { status?: number; };
 export type HostState = {
   compressedMb: number; inactiveMb: number; freeMb: number; pageouts: number;
   load: number | null; gitProcesses: number | null; worktrees: number;
-  topConsumers?: ProcessReading[] | null;
+  topConsumers: ProcessReading[] | null;
 };

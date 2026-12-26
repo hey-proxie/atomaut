@@ -19,7 +19,6 @@ const emptyRow = (session: string): SpendRow => ({ session, turns: 0, unpriced: 
 
 const round = (value: number) => Math.round(value * 10 ** USD_DECIMALS) / 10 ** USD_DECIMALS;
 const usd = (value: number) => `$${value.toFixed(USD_DECIMALS)}`;
-// eslint-disable-next-line unicorn/prefer-default-parameters -- null is a real cause here, and a default parameter would only take undefined
 const causeName = (cause: string | null) => cause ?? "(no cause)";
 
 export const isManagerSpend = (argv: string[]) => argv.find((word) => word !== "--") === MANAGER_SPEND_WORD;

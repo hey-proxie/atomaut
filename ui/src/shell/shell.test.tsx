@@ -281,7 +281,7 @@ describe("projects and goals", () => {
   const tickets = [
     ticket({ key: "A11-1", project: "a11ign", goals: ["Fleet"] }), ticket({ key: "A11-2", project: "a11ign", goals: ["Fleet"] }), ticket({ key: "A11-3", project: "a11ign", goals: ["Clean boundaries"] }),
     ticket({ key: "A11-4", project: "a11ign" }), ticket({ key: "A11-5", project: "agent-org", goals: ["Fleet"] }),
-    ticket({ key: "A11-6", project: "agent-org", assignee: OTHER }), ticket({ key: "A11-7", project: null }),
+    ticket({ key: "A11-6", project: "agent-org", assignee: OTHER }), { ...ticket({ key: "A11-7" }), project: null },
   ];
   const stand: Stand = { fallback: { tickets }, instances: { here: { tickets } } };
 

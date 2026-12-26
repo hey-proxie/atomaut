@@ -187,7 +187,7 @@ function claudeInvocation(order: StartOrder, session: string, pane: string): Inv
  * @param [options.claimedWorktree] the claimed row tree this spawn's pane starts in (`ClaimedRow`, `pull-request-spawn-orders.ts`), which marks a codex worker as an ENGINEER that commits, pushes and opens pull requests rather than a reviewer that reads -- see `AgentLaunch` in `worker-profile.ts`; a claude worker ignores it and a caller with no claim passes nothing
  */
 export function spawnInvocation(order: CauseOrder, name: string, options: SpawnInvocationOptions): InvocationResult {
-  const { pane, override = {}, tier = null, claimedWorktree } = options;
+  const { pane, override = {}, tier, claimedWorktree } = options;
   const base = profileFor(order.cause, override);
   if ("refusal" in base) return { refusal: `cannot choose a worker for this order: ${base.refusal}` };
   const profile = tier ?? base;

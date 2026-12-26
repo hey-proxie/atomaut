@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { COMPLETION_FILE, writeCompletion } from "../../../lib/state-files/tick-completion.ts";
@@ -160,7 +160,8 @@ describe("readGateUnit", () => {
 
   test("through the source: no record at all is cannot-ask for that kind and NO event, not an all-clear", async () => {
     const lines = ([]);
-    const { readers } = readersFor({ github: healthy(), completedAt: null });
+    const { readers, stateDir } = readersFor({ github: healthy() });
+    rmSync(join(stateDir, COMPLETION_FILE));
     const { events, cannotAsk } = await observeIncidents({ now: () => NOW, readers, log: (line) => { lines.push(line); } });
     assert.equal(events.filter((event) => event.key === "incident:gate-crash").length, 0);
     assert.deepEqual(cannotAsk.map(({ source }) => source), ["incident:gate-crash"]);

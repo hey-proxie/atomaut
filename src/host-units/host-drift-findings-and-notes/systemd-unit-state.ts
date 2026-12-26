@@ -98,10 +98,10 @@ export function unitState(unit: string, dependencies: UnitStateOptions = {}): Un
 function unitStateOf(unit: string, dependencies: UnitStateOptions): UnitState {
   const { present, current, identityRevert } = installedCopyOf(unit, dependencies);
   if (!startedByEnable(unit, unitPrefix(dependencies))) {
-    return { unit, present, current, identityRevert, enabled: null, active: null };
+    return { unit, present, current, identityRevert, enabled: null, active: null, windowEnded: null };
   }
   const asked = askSystemd(unit, dependencies);
-  if (!unit.endsWith(".timer")) return { unit, present, current, identityRevert, ...asked };
+  if (!unit.endsWith(".timer")) return { unit, present, current, identityRevert, ...asked, windowEnded: null };
   return { unit, present, current, identityRevert, ...asked, windowEnded: windowEnd(unit, dependencies) };
 }
 

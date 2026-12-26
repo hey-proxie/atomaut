@@ -25,8 +25,8 @@ export type McpRouteDependencies = Readonly<{
   boardLog?: (ask: BoardLogAsk) => Promise<BoardLogRead>; host?: () => Promise<HostRead>; pane?: (key: string, lines: number) => Promise<PaneTail | null>; transcriptAt?: (entry: Entry) => number | null;
   pageAddress?: () => Promise<PageAddress>;
   settings?: Omit<SettingsKeyDependencies, "decision">; doctor?: () => Promise<DoctorRead>;
-  /** VictoriaLogs' address (`tickets.monitoring.logs`, HEY-289), which the errors route reads; absent or null on a board told of none. */
-  monitoringLogs?: string | null;
+  /** VictoriaLogs' address (`tickets.monitoring.logs`, HEY-289), which the errors route reads; absent on a board told of none. */
+  monitoringLogs?: string;
   /** The board's state directory, where `disarm` keeps its holds (HEY-368) and `arm` ends them; absent on a board that serves none. */
   stateDir?: string;
 } & Pick<TrackerWriteDependencies, "noteRefused" | "noteFiled" | "movedRepo" | "fileElsewhere" | "say" | "unlinked" | "commented" | "recentlyArchived"> & Pick<PullRouteDependencies, "review" | "recorded"> & Pick<RunChangesDependencies, "queue"> & Pick<FollowRouteDependencies, "following">>;

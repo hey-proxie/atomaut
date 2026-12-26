@@ -2,7 +2,7 @@
  * This repository's lint: @hey-proxie/clean-code-lint's `recommended`, `recommended-extended`, `typescript`, `ai`, `jsdoc` and `package-json` configs,
  * vendored as `vendor/hey-proxie-clean-code-lint-*.tgz` until the package is published. `recommended-extended` reads `engines.node` in `package.json` to choose its rules for newer Node versions. No rule is weakened here. The rules the tree broke when the
  * package was adopted are named in `lint-rules-to-adopt.json` and are off until their reports are fixed, a group at a time. That list only shrinks, and so does
- * `eslint-suppressions.json`, ESLint's bulk suppressions for the rules that are on. Type-aware linting stays off, as before: no `projectService`, so `tsconfig.json` is not loaded.
+ * `eslint-suppressions.json`, ESLint's bulk suppressions for the rules that are on. This run reads no types. The rules that need them are in `eslint.types.config.ts`, which `npm run lint:types` runs.
  * This is a .ts file because a new .js file is script source to the mjs ratchet, and the repository's new code is TypeScript. ESLint loads it through `jiti`, pinned beside it.
  */
 import tseslint from "typescript-eslint";
@@ -13,7 +13,7 @@ import type { Linter } from "eslint";
 import type { BlockingBaseline } from "./src/packaging/blocking-calls/blocking-calls-growth-fixture.types.ts";
 import type { BaselineFile } from "./src/packaging/ratchets/test-spawns-ratchet.types.ts";
 
-/** The plugin's configs this repository takes. `recommended-type-checked` is not among them, because type-aware linting is off. */
+/** The plugin's configs this repository takes. `recommended-type-checked` is not among them, because this run reads no types. */
 const CLEAN_CODE: Linter.Config[] = [
   ...cleanCode.configs.recommended, ...cleanCode.configs["recommended-extended"], ...cleanCode.configs.typescript,
   ...cleanCode.configs.ai, ...cleanCode.configs.jsdoc, ...cleanCode.configs["package-json"],

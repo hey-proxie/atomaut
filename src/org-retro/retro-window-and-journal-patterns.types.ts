@@ -60,4 +60,4 @@ export type PauseEvent = { kind: "enter" | "leave"; at: number; };
 export type ParsedPauseLine = { kind?: unknown; at?: unknown; };
 
 /** A tracker row that carries a claim: its claim time (`null` when it could not be dated), held by one session. */
-export type ClaimedTrackerRow = TrackerRow & { claimedAt: number | null };
+export type ClaimedTrackerRow = TrackerRow & { claim: { claimedAt: number | null } };

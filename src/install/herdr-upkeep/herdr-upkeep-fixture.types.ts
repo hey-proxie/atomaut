@@ -6,8 +6,8 @@ import type { ServiceState } from "../service.ts";
 import type { HerdrStatusFile } from "../herdr-upkeep.ts";
 import type { HerdrNewest } from "../herdr/herdr-program.types.ts";
 
-/** Where one copy of the web UI comes from: the `ref` asked for (null for none), the `commit` it resolved to, and when it was installed (`installedAt`, unix ms). */
-export type WebUiSource = Readonly<{ ref: string | null; commit?: string; installedAt?: number }>;
+/** Where one copy of the web UI comes from: the `ref` asked for (false for none), the `commit` it resolved to, and when it was installed (`installedAt`, unix ms). */
+export type WebUiSource = Readonly<{ ref: string | false; commit?: string; installedAt?: number }>;
 
 /** The commit and install time a plugin entry records, when the test gives them. */
 export type InstallRecord = { commit?: string; installedAt?: number };
@@ -28,7 +28,7 @@ export type PluginIdentity = { plugin_id?: string };
  * install step, which downloads one unless `buildFails` (HEY-78).
  */
 export type Start = {
-  claude?: string; codex?: string; opencode?: string; ref?: string | null; installed?: boolean; remote?: string; terminal?: ServiceState; bun?: string | null; newest?: HerdrNewest; fail?: string[]; unchanged?: boolean;
+  claude?: string; codex?: string; opencode?: string; ref?: string | false; installed?: boolean; remote?: string; terminal?: ServiceState; bun?: string | false; newest?: HerdrNewest; fail?: string[]; unchanged?: boolean;
   extraPlugins?: object[]; plugins?: object[]; rename?: boolean; lingers?: boolean; last?: HerdrStatusFile; restartFails?: boolean; unbuilt?: string[]; buildFails?: boolean;
   /** Agents whose line `herdr integration status` does not print at all: a herdr build that predates them (PR review, 2026-12-06). */
   unlisted?: string[];

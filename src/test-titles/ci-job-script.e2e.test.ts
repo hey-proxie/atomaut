@@ -107,8 +107,8 @@ function mergeCheckout(): string {
  * @param run.body the body the API holds
  * @param run.apiFails whether the read fails
  */
-function writeStandIns(bin: string, { body = null, apiFails = false }: ScriptRun): void {
-  writeFileSync(join(bin, "pull.json"), JSON.stringify({ body }));
+function writeStandIns(bin: string, { body, apiFails = false }: ScriptRun): void {
+  writeFileSync(join(bin, "pull.json"), JSON.stringify({ body: body ?? null }));
   writeFileSync(join(bin, "gh"), `#!/bin/bash
 [ "${apiFails}" = true ] && { echo "gh: HTTP 502" >&2; exit 1; }
 [ "$1 $2 $3" = "api repos/owner/repo/pulls/7 --jq" ] || { echo "unexpected gh call: $*" >&2; exit 99; }
@@ -121,7 +121,7 @@ case " $* " in *" install "*" typescript@^6.0.3 "*) mkdir -p node_modules && ln 
 }
 
 test("HEY-356: the job's script is red on a pull request that loses a title and has an empty body", { skip: NEEDS_JQ }, () => {
-  for (const body of [null, ""]) assertNamesTheLoss(runJob({ body }));
+  for (const body of [undefined, ""]) assertNamesTheLoss(runJob({ body }));
 });
 
 test("HEY-356: the job's script reads the live body, and is green when its line matches and red when it does not", { skip: NEEDS_JQ }, () => {

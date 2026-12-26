@@ -9,6 +9,7 @@ import type { AfterWriting, QueueAfter } from "../queue-after-writing.types.ts";
  */
 export type WriterTicket = Readonly<{ key: string; url: string | null; inPick: boolean | null;
   /** What the tracker held for the ticket when the board read it back, shown on the request's Done row (A11-199). None for a ticket that could not be read. */
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the tracker's project is null when the ticket has none and left out when the board could not read the ticket (pool-board-runs.ts:212 writes an unread ticket without it)
   title?: string; priority?: number; project?: string | null }>;
 
 /** The ticket-writing run's mode: `quick` runs unattended, `grill` asks the person in its terminal first. `verify` and `migrate` (A11-302) are runs the board starts for After-merge checks, which file no ticket (`after-merge/verify.ts`). */

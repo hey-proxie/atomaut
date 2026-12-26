@@ -20,6 +20,7 @@ export type QueueRead = Readonly<{
   paused?: boolean;
   max: number;
   /** Why `tickets.preflight` holds every ticket run, or null. */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the board writes `held` as null when nothing holds the queue (board-thread.ts:232) and an instance older than this key does not send it (see the QueueRead doc above)
   held?: Readonly<{ name: string; reason: string }> | null;
   /** The queued short runs, in the order they are offered a slot (HEY-284): absent from a board older than it. */
   shortRuns?: readonly ShortRunTurn[];
@@ -36,15 +37,18 @@ export type QueueRead = Readonly<{
 export type EntryRead = Readonly<{ entry: ViewEntry & Readonly<{ ticket: Readonly<{ title?: string }> }>; runLog: readonly RunEvent[] }>;
 
 /** What `GET /api/health` answers that the tools read: the rolling figures, the watchdog's record, the board's own load (HEY-274) and each repository's source of GitHub changes (HEY-287), each null when the board has none yet. */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the board writes each of these as null when it has none (board-thread.ts:143 and :233, health-route.types.ts:64) and an instance older than the field does not send it (see the HealthRead doc)
 export type HealthRead = Readonly<{ figures?: HealthFigures | null; watchdog?: WatchdogView | null; load?: BoardLoadView | null; eventSources?: readonly EventSourceRow[] | null }>;
 
 /** What `GET /api/config` answers that the tools read: the saved choice and the version. */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the board writes `version` as null when it has no update note (read-routes.ts:371 takes update.version) and an instance older than the key does not send it
 export type ConfigRead = Readonly<{ choice: Readonly<{ model: string; effort: string }>; version?: string | null; max?: number }>;
 
 /** What `GET /api/session-asks` answers. */
 export type AsksRead = Readonly<{ at: number; asks: readonly SessionAsk[] }>;
 
 /** A ticket as `GET /api/search` answers it: the parts the search tool shows and filters by. */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the tracker's answer gives assignee null for an unassigned ticket and leaves the key out when its search does not select it; the board passes the tracker's answer through (read-routes.ts:267-271)
 export type FoundTicket = Readonly<{ key: string; title: string; status: string; statusType?: string; project: string | null; assignee?: Readonly<{ name: string }> | null; url?: string; taken?: string }>;
 /** The options of the board's search: whether completed, canceled and duplicate tickets are searched too. */
 export type SearchOptions = Readonly<{ closed?: boolean }>;

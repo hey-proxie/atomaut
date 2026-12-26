@@ -14,3 +14,6 @@ export type FailingWorldOptions = { tree: string; clone: string; declared?: stri
 
 /** How a test's lockfile world is set up: which lockfiles the tree, its clone, and their ui packages have. */
 export type LockfileOptions = { tree?: string; clone?: string; installed?: string; treeUi?: string; cloneUi?: string };
+
+/** The directory of a test, and the clone and review tree in it. */
+export type World = { dir: string; clone: string; tree: string };

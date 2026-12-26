@@ -17,7 +17,7 @@ const PUSH: RepositoryHold = { kind: "push", reason: "remote: denied", since: 10
 const TRANSFER: RepositoryHold = { kind: "transfer", reason: "moved", since: 20, configured: "a/x", movedTo: "b/y" };
 const ticket = (key: string) => ({ key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
 const queueOf = (keys: readonly string[], over: Partial<Entry> = {}, held?: Queue["repoHolds"]): Queue => {
-  const queue = resumeQueue(enqueue(emptyQueue(3), keys.map(ticket), { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: null }));
+  const queue = resumeQueue(enqueue(emptyQueue(3), keys.map(ticket), { choice: { model: "sonnet", effort: "high" }, now: 0 }));
   return { ...queue, entries: queue.entries.map((entry) => ({ ...entry, blockers: [], blockersReadAt: 100, paths: [], ...over })), ...(held === undefined ? {} : { repoHolds: held }) };
 };
 

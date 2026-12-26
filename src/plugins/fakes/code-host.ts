@@ -252,7 +252,7 @@ function pullSeedOf(world: FakeWorld) {
   return {
     seedPull(repository: string, number: number, over: Partial<FakePull> = {}) {
       const url = fakePullUrl(repository, number);
-      world.pulls.set(url, { repository, number, state: "open", base: "main", head: `head-${number}`, files: [], feedback: {}, replies: [], reviews: [], settled: true, trust: "inside", merge: { armed: false, mergeable: true }, ...over });
+      world.pulls.set(url, { repository, number, state: "open", base: "main", head: `head-${number}`, files: [], feedback: {}, replies: [], reviews: [], settled: true, trust: "inside", merge: { armed: false, mergeable: true }, closedWork: { commits: [], files: [] }, record: {}, ...over });
       return { url, ref: { host: HOST, id: url } };
     },
     pullAt: (url: string): FakePull | undefined => world.pulls.get(url),

@@ -12,7 +12,7 @@ import { handoffBacklog, backlogReport, waitedFor } from "../../wake/fyi-queue.t
 import { forgetActivation } from "../../plugins/active.ts";
 import { hostFileWithoutStateDirectory } from "../../lib/stand-ins/undeclared-host-fixture.ts";
 import { backlogOf, WAKE_ENTRY, STUB_MODE, herdrStub } from "./stand-ins-fixture.ts";
-import type { TickOptions } from "./backlog-report.types.ts";
+import type { TickOptions, TickRun } from "./backlog-report.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -83,18 +83,18 @@ test("a backlog with nothing stale is reported WITHOUT the stalled-inbox warning
  * @param given the tick's inputs
  * @param given.queued the handoffs written to the queue file before the tick
  * @param given.stdin the gate's orders, one JSON line each
- * @param given.herdr the status herdr reports for the one session, or null when herdr cannot answer
+ * @param given.herdrDown true when herdr cannot answer, and otherwise it reports the session as working
  */
-function runTick({ queued, stdin = "", herdr = "working" as string | null }: TickOptions) {
+function runTick({ queued, stdin = "", herdrDown = false }: TickOptions) {
   const directory = mkdtempSync(join(tmpdir(), "wake-tick-"));
   try {
-    return runTickIn(directory, { queued, stdin, herdr });
+    return runTickIn(directory, { queued, stdin, herdr: herdrDown ? null : "working" });
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
 }
 
-function runTickIn(directory: string, { queued, stdin, herdr }: Required<TickOptions>) {
+function runTickIn(directory: string, { queued, stdin, herdr }: TickRun) {
   const ledger = join(directory, "wake-ledger");
   const stub = join(directory, "herdr");
   writeFileSync(stub, herdrStub(herdr));
@@ -138,7 +138,7 @@ test("THE CONTROL: A REAL TICK OVER A QUIET QUEUE SAYS NOTHING ABOUT A BACKLOG",
 test("A TICK THAT CANNOT REACH herdr STILL PRINTS THE BACKLOG -- the worst tick to be silent on", () => {
   const now = Date.now();
   const queued = backlogOf("product-manager", 2, { now, gap: 10 }).map((h) => ({ ...h, queuedAt: now - 3_600_000 }));
-  const ran = runTick({ queued, herdr: null });
+  const ran = runTick({ queued, herdrDown: true });
 
   assert.match(ran.stderr, /QUEUE BACKLOG product-manager: 2 authored order\(s\) waiting/);
   assert.match(ran.stderr, /CANNOT ASK: herdr did not answer/, "and the tick did take that exit");

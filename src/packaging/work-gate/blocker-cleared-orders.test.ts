@@ -78,7 +78,7 @@ test("#2741: with no closing times (an old caller, or a refused read), every ask
 
 test("#2741: decide() passes the closing times through, and without them behaves as before", () => {
   const state = { prs: [], readyRows: [], openRows: [row1756()] };
-  const asked = (closings?: Map<number, number> | null) =>
+  const asked = (closings?: Map<number, number>) =>
     decide({ ...state, ...(closings === undefined ? {} : { closings }) })
       .filter((o) => o.cause === "blocker-cleared").length;
   assert.equal(asked(), 1, "a caller that passes nothing gets the unstaged ask");
@@ -273,7 +273,7 @@ const clearedRow = () => backlogRow(2161, { blockedBy: { nodes: [{ number: 2139,
 const closedAtT0 = new Map([[2139, T0]]);
 
 const askKeys = (rows: object[], now: number, closings: Map<number, number> | null = closedAtT0) =>
-  unclaimedBlockerClearedOrders(rows, { today: TODAY, closings, now }).map((o) => o.causeKey);
+  unclaimedBlockerClearedOrders(rows, { today: TODAY, closings: closings ?? undefined, now }).map((o) => o.causeKey);
 
 const FIRST_KEY = "product-manager/unclaimed-blocker-cleared/row-2161/2139";
 
@@ -372,7 +372,7 @@ test("#2286: a blocker older than the closed-rows window lands on the wall-clock
 
 test("#2286: decide() passes the closing times through, and without them behaves as before", () => {
   const state = { prs: [], readyRows: [readyRow(2222)], openRows: [clearedRow()] };
-  const asked = (closings?: Map<number, number> | null) =>
+  const asked = (closings?: Map<number, number>) =>
     decide({ ...state, ...(closings === undefined ? {} : { closings }) })
       .filter((o) => o.cause === "unclaimed-blocker-cleared").length;
   assert.equal(asked(), 1, "a caller that passes nothing gets the unstaged ask");
@@ -390,7 +390,7 @@ test("#2286: THROUGH wake's ledger, ten hours of an unanswered row is 2 deliveri
   const replay = (closings: Map<number, number> | null) => {
     let ledger = "";
     let delivered = 0;
-    const pendingAt = (now: number) => undelivered(unclaimedBlockerClearedOrders(row, { today: TODAY, closings, now }),
+    const pendingAt = (now: number) => undelivered(unclaimedBlockerClearedOrders(row, { today: TODAY, closings: closings ?? undefined, now }),
       readLedger("ledger", { read: () => ledger, now, judgment }));
     for (let now = T0 + TICK; now <= T0 + 10 * HOUR; now += TICK) {
       for (const order of pendingAt(now)) {

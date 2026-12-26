@@ -14,7 +14,7 @@ export type RecordSent = (messageRef: string) => void;
 export type Verdict = { advance: boolean; words: string; checked: string | null; verified: boolean };
 
 /** What the listener sends. `recordSent` is called with the sent message's ref, and writes the `shown` line that makes a press under it known. */
-export type WalkReply = { reason: string; text: string; buttons?: readonly string[]; recordSent?: RecordSent; clearKeyboard?: string | null };
+export type WalkReply = { reason: string; text: string; buttons?: readonly string[]; recordSent?: RecordSent; clearKeyboard?: string };
 
 /** The ledger, the readers and the clock a walk is given. */
 export type WalkDependencies = {

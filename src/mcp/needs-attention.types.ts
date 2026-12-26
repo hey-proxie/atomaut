@@ -20,6 +20,7 @@ export type LanedItem = AttentionItem & Readonly<{ lane: AttentionLane }>;
  * A11-533), null when they could not be read, or left out by a caller that does not read them. `filings` are the held filings in groups (HEY-160), which take the place of the signals' held filings; null when they could not be read, or
  * left out by a caller that does not read them, which then lists each as the signal says it.
  */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- check-in-record.ts and read-tools.ts pass null for a failed read, while operator/sweep.ts leaves `filings` out and the attention tests leave both out, since they do not read them
 export type AttentionReads = Readonly<{ asks: readonly SessionAsk[]; queue: QueueRead; health: HealthRead | null; signals?: readonly BoardSignal[] | null; filings?: FilingsView | null }>;
 
 export type RunFigures = NonNullable<NonNullable<HealthRead["figures"]>["runs"]>;

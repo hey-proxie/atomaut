@@ -44,7 +44,7 @@ export type AttemptOptions<T> = { state: HostAlertState; name: string; read: Hos
 export type HostFixture = { tmp: number; writers: readonly TemporaryWriter[]; writersSince: number[]; lockup: number | undefined; hang: string | undefined; failing: Set<string>; hanging: Set<string>; gate: Promise<void> | null; asked: number; serves: readonly ServeCheck[]; checkouts: readonly { id: string; sentence: string }[] };
 
 /** What the test watching a host may give: the host's answers, and whether the pool has host reads and which unit prefix. */
-export type WatchedOptions = Partial<HostFixture> & { withReads?: boolean; unitPrefix?: string | null };
+export type WatchedOptions = Partial<HostFixture> & { withReads?: boolean; withoutUnitPrefix?: boolean };
 
 /** A read of the fake host that answers `answer`, or waits for it. */
 export type HostAnswer<T> = () => T;

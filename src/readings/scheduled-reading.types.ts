@@ -3,8 +3,8 @@ import type { CommentWithBody } from "./reading-schedule.types.ts";
 /** What a reading needs of a row: its number, body and comments. */
 export type ScheduledRow = {
   number: number;
-  body: string | null | undefined;
-  comments: readonly CommentWithBody[] | null | undefined;
+  body: string | null;
+  comments: readonly CommentWithBody[] | null;
 };
 
 /** Spawns `file` with `args` in `cwd` and resolves the stdout. Injected so a test spawns nothing. */

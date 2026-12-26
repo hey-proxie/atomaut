@@ -28,8 +28,9 @@ const LINE = "- Rows refused by the spec lint (24h)";
 
 /** Everything `buildReport` needs besides the ledger, so a test varies only the ledger and the stops read. */
 const rest = { merged: [], openPrs: [], journal: "", ledger: "", turns: [], handFixes: null, underspecified: underspecifiedReading([]) };
-const reportOf = (failureLedger: string | null | undefined) => journalStats.buildReport({ ...rest, failureLedger } as any, NOW);
-const lineOf = (failureLedger: string | null | undefined) => orgRetro.renderReport(reportOf(failureLedger)).split("\n").find((line) => line.startsWith(LINE));
+const reportOf = (failureLedger: string | null) => journalStats.buildReport({ ...rest, failureLedger } as any, NOW);
+const lineIn = (report: ReturnType<typeof reportOf>) => orgRetro.renderReport(report).split("\n").find((line) => line.startsWith(LINE));
+const lineOf = (failureLedger: string | null) => lineIn(reportOf(failureLedger));
 
 /** The ledger the spec lint's own writer produces: the fixture goes through `recordSpecLintRefusals`, so the reader is tested against the real bytes. */
 function fixtureLedger(): string {
@@ -55,7 +56,7 @@ test("the window is 24 hours from the report's own `now`: a line at exactly 24 h
 
 test("a ledger nobody read, or one that does not parse, prints `unknown`, never 0", () => {
   assert.equal(lineOf(null), `${LINE}: unknown (the failure ledger could not be read)`, "a read nobody made");
-  assert.equal(lineOf(undefined), `${LINE}: unknown (the failure ledger could not be read)`, "a read absent from the reads");
+  assert.equal(lineIn(journalStats.buildReport({ ...rest } as any, NOW)), `${LINE}: unknown (the failure ledger could not be read)`, "a read absent from the reads");
   assert.equal(lineOf(`${SPEC_LINT_REFUSED_KIND}\tnot-a-time\t#1001 files a-rule\n`), `${LINE}: unknown (the failure ledger could not be read)`,
     "a line that does not parse is a ledger read wrong, and a count read wrong is not a quiet day");
 });

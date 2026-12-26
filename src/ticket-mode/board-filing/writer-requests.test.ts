@@ -29,9 +29,9 @@ const WRITER = { run: "Run the skill for: {request}, in {dir}.", model: "sonnet"
  * A board whose only run is `HEY-9`, with a writer (unless `writer` is null), a daily cap, and every line said kept.
  * @param options the daily cap, and the writer the machine names
  */
-function boardOf(options: Readonly<{ dailyCap?: number; writer?: typeof WRITER | null }> = {}) {
+function boardOf(options: Readonly<{ dailyCap?: number; writer?: typeof WRITER; noWriter?: true }> = {}) {
   const stateDirectory = temporaryDirectory("writer-requests-");
-  const settings = { stateDir: stateDirectory, filing: { afterHours: 6, dailyCap: options.dailyCap ?? 10 }, writer: options.writer === undefined ? WRITER : options.writer };
+  const settings = { stateDir: stateDirectory, filing: { afterHours: 6, dailyCap: options.dailyCap ?? 10 }, writer: options.noWriter === true ? null : (options.writer ?? WRITER) };
   const tracker = createFakeTracker([]);
   const queue: QueueSlot = { value: { entries: [{ ticket: { key: "HEY-9" }, phase: "finished" } as unknown as Entry], max: 1, paused: false } };
   const store = { get: () => queue.value, set: (next: Queue) => { queue.value = next; } };
@@ -130,7 +130,7 @@ test("HEY-161: a malformed file is skipped with one log line, however many passe
 });
 
 test("HEY-161: a machine with no tickets.writer queues nothing and says so once", async () => {
-  const board = boardOf({ writer: null });
+  const board = boardOf({ noWriter: true });
   board.write(JSON.stringify([{ request: "First" }]));
   await board.pass();
   await board.pass();

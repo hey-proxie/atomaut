@@ -76,13 +76,13 @@ test("the flags are `--session`, `--to` and `--on` and nothing else (twin: both 
 });
 
 test("`--on` is `blocked` only, is read as a row, owes no answer so carries no `to`, and cannot come with `--to` (twin: without it, the same call is as before)", () => {
-  const onParse = (words: string[], on: string | null, to: string | null = null) => parseDeclaration(words, { session: "worker-9", now: T0, on, to });
+  const onParse = (words: string[], on?: string, to?: string) => parseDeclaration(words, { session: "worker-9", now: T0, on, to });
   const edge = onParse(["blocked", "12", "waiting", "on", "a", "decision"], "7");
   assert.deepEqual(edge, { declaration: { session: "worker-9", state: "blocked", at: T0, row: 12, reason: "waiting on a decision", on: 7 } });
   assert.equal("to" in (edge as ParsedDeclaration).declaration, false, "no `to`: there is no answer to be owed");
   assert.deepEqual((onParse(["blocked", "agent-org#12", "why"], "agent-org#7") as ParsedDeclaration).declaration,
     { session: "worker-9", state: "blocked", at: T0, row: 12, rowKey: "agent-org", reason: "why", on: 7, onKey: "agent-org" }, "both rows keep the spelling the file needs to resolve them");
-  assert.deepEqual(onParse(["blocked", "460", "why"], null), parse("blocked", "460", "why"), "no `--on`: byte-identical to the declaration it was before");
+  assert.deepEqual(onParse(["blocked", "460", "why"]), parse("blocked", "460", "why"), "no `--on`: byte-identical to the declaration it was before");
   assert.equal((onParse(["blocked", "12", "why"], "7", "ceo") as RefusedParse).refused.refused, "unexpected-argument", "--on and --to say two things about one wait");
   assert.equal((onParse(["done"], "7") as RefusedParse).refused.refused, "unexpected-argument", "`done` names no row it waits on");
   assert.equal((onParse(["waiting-ci", "9"], "7") as RefusedParse).refused.refused, "unexpected-argument", "a pull request is not a row it waits on");
@@ -141,7 +141,7 @@ function assertDeclarationStoreRoundTrips(directory: string): void {
 }
 
 test("a declaration is FRESH while newer than the turn began: the last delivery to the session, else the claim (twin: the older one is stale)", () => {
-  const open = context({ ownPrs: [{ number: 9001, checksPending: true }] });
+  const open = context({ ownPrs: [{ number: 9001, checksPending: true, reviewDecision: null }] });
   assert.equal(declarationReading(declaration({}), open).kind, "excused");
   const delivered = context({ ...open, turnStartedAt: T0 - 2 * MIN });
   const stale = declarationReading(declaration({ at: T0 - 5 * MIN }), delivered);
@@ -211,7 +211,7 @@ const prOf = ({ pending = false } = {}) => ({ number: 9460, headRefName: "agent/
     : { name: "gate", status: "COMPLETED", conclusion: "SUCCESS", startedAt: "2026-10-10T08:50:00Z", completedAt: "2026-10-10T08:55:00Z" }] });
 
 
-type World = { row?: ReturnType<typeof rowOf>; prs?: object[]; merged?: object[] | null; status?: string; stateDir: string; ledger?: string; log?: string[] };
+type World = { row?: ReturnType<typeof rowOf>; prs?: object[]; merged?: object[]; status?: string; stateDir: string; ledger?: string; log?: string[] };
 
 /**
  * The minutes, one per tick a minute apart from 0 to 60, at which this world nudges.

@@ -15,7 +15,6 @@ import type { GuardVerdict } from "./index.types.ts";
  * @param closes the rows the pull request closes, read from GitHub's `closingIssuesReferences` and never from a `Closes #N` regex over its body
  * @param session the session running the check, or null when it is not known
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a null session is a value of its own (not known), which a default parameter would not replace
 export function closingClaimReasons(closes: ClosedRow[], session: string | null): string[] {
   const reasons = [];
   for (const issue of closes) {

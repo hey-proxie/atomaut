@@ -9,7 +9,7 @@ import { withoutKeys } from "../lib/values/without-keys.ts";
 
 const MIN = 60_000;
 const NOW = Date.parse("2026-10-09T21:00:00Z");
-const CTX = { now: NOW, restartAt: null, nudge: null };
+const CTX = { now: NOW, restartAt: null, nudge: null, agents: null, goneSince: null, idleSince: null };
 const NOTHING = { state: "none" as const, dirty: 0, unpushed: 0 };
 
 const facts = (over: Partial<ClaimFacts> = {}): ClaimFacts => ({
@@ -63,11 +63,11 @@ test("NEGATIVE: a fleet-hold is the holder's own wait, and a fact built with no 
   assert.deepEqual(fleet, { kind: "waiting", waiting: "fleet hold until 2026-10-10T19:00:00Z" });
   const noKind = withoutKeys(facts(), "waitKind");
   assert.equal(claimReading(noKind, CTX).kind, "waiting");
-  assert.equal(claimReading(facts({ waitKind: null }), CTX).kind, "waiting");
+  assert.equal(claimReading(facts({ waitKind: undefined }), CTX).kind, "waiting");
 });
 
 test("NEGATIVE: no declared wait is not released by this reading (a moving claim stays moving)", () => {
-  const moving = claimReading(facts({ waiting: null, waitKind: null, commit: () => NOW - 5 * MIN }), CTX);
+  const moving = claimReading(facts({ waiting: null, waitKind: undefined, commit: () => NOW - 5 * MIN }), CTX);
   assert.equal(moving.kind, "moving");
 });
 

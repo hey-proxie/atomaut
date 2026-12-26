@@ -21,7 +21,7 @@ const ARTIFACT = "keep-darwin-arm64";
 const at = (minutes: number): string => new Date(T0 + minutes * MIN).toISOString();
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-const job = (name: string, status: CiJob["status"], conclusion: string | null = null): CiJob => ({ name, status, conclusion, queuedAt: at(0) });
+const job = (name: string, status: CiJob["status"], conclusion: string | null = null): CiJob => ({ name, status, conclusion, completedAt: null, queuedAt: at(0) });
 const DEMO = job("demo", "queued");
 const run = (jobList: readonly CiJob[], over: Partial<CiRun> = {}): CiRun => ({
   status: "queued", conclusion: null, url: `https://github.com/${REPO}/actions/runs/9`, name: "spike", jobs: { done: jobList.filter((each) => each.status === "completed").length, total: jobList.length }, attempt: 3, startedAt: at(0), jobList, ...over,

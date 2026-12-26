@@ -138,7 +138,7 @@ describe("HEY-73: the listener says which messages are spoken", () => {
 describe("a provider that acknowledges each spoken message aloud", () => {
   test("its orders swap the holding-line rule for being told the person already heard an acknowledgement; without it, the holding-line rule stays", () => {
     const accepted = { kind: "message", updateId: 1, userId: 1, chatId: 1, from: null, text: WORDS };
-    const acknowledged = spokenProvenanceText(accepted, 0, { acknowledges: true });
+    const acknowledged = spokenProvenanceText(accepted, 0, { note: null, acknowledges: true });
     const plain = spokenProvenanceText(accepted, 0);
     assert.ok(acknowledged.includes(ACKNOWLEDGED_LINE));
     assert.equal(acknowledged.includes(SPOKEN_PERSONA.at(-1) as string), false);
@@ -147,7 +147,7 @@ describe("a provider that acknowledges each spoken message aloud", () => {
   });
 
   test("the acknowledged addendum asks for the answer only, with no second acknowledgement and no line announcing the work, and for progress in the background only past a minute", () => {
-    const acknowledged = spokenProvenanceText({ kind: "message", updateId: 1, userId: 1, chatId: 1, from: null, text: WORDS }, 0, { acknowledges: true });
+    const acknowledged = spokenProvenanceText({ kind: "message", updateId: 1, userId: 1, chatId: 1, from: null, text: WORDS }, 0, { note: null, acknowledges: true });
     assert.match(acknowledged, /do not acknowledge it or announce the work again/);
     assert.match(acknowledged, /Send the answer, once, when you have it\./);
     assert.match(acknowledged, /Only if the work runs past a minute, send one short line in the background \(run_in_background\)/);

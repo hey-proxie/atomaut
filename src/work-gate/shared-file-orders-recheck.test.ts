@@ -27,7 +27,7 @@ const WAIT = "Waiting-for: merged #148";
 const prOf = (number: number, paths: string[], over: RecheckPrOverrides = {}): RecheckPr => {
   const { session = `worker-${number}`, ...rest } = over;
   return { number, files: paths.map((path) => ({ path })), changedFiles: paths.length, headRefName: `agent/some-slug-${number}`,
-    labels: session === null ? [] : [{ name: `session:${session}` }], body: "", comments: [], mergeStateStatus: "CLEAN", statusCheckRollup: [], reviewDecision: null,
+    labels: [{ name: `session:${session}` }], body: "", comments: [], mergeStateStatus: "CLEAN", statusCheckRollup: [], reviewDecision: null,
     isDraft: false, ...rest };
 };
 const ordersOf = (prs: RecheckPr[], { recheck }: RecheckSwitch): RecheckOrder[] => sharedFileOrders(prs, { say: () => undefined, recheck }) as RecheckOrder[];

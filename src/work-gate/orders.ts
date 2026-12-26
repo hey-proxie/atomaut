@@ -35,6 +35,7 @@ import type { ActionsPerformed, AgentListing, BlockedWait, DateWaitGroup, ReadyF
  * @returns `null` when the
  *   read was refused -- never a zero count, which would read as "the tracker is empty"
  */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the gate hands the refused read as null (deadMansSwitch), and waiting-and-blocked-rows.test.ts pins that a missing read passed as undefined is refused too.
 export function openRowState(rows: any[] | null | undefined, today: string = todayIso()): { reachable: number; waiting: ReturnType<typeof waitingBreakdown>; } | null {
   if (!Array.isArray(rows)) return null;
   return { reachable: rows.filter((r) => waitingOn(r, today) === null).length,
@@ -48,13 +49,13 @@ export function openRowState(rows: any[] | null | undefined, today: string = tod
  * paged `ceo` as "could move and are not moving". A claimed row with a working session IS moving. The listing is the one the follow-ups' wave already read for
  * `closedClaimsWhenWorkerListed` (the claim-stall tick's own liveness read), handed in, so this makes no call.
  *
- * ONLY A READ `working` LEAVES A ROW OUT. A session that is idle, `blocked`, absent from the listing, or a listing that could not be read (`null`) leaves the row
+ * ONLY A READ `working` LEAVES A ROW OUT. A session that is idle, `blocked`, absent from the listing, or a listing that could not be read (omitted) leaves the row
  * counted: an unreadable liveness is not "working", and a stall under a dead claim must still page. A row that waits is not reachable and is not subtracted twice.
  * @param rows the un-coalesced `readOpenRows` result
- * @param agents herdr's listing, `null` when herdr could not be asked
+ * @param agents herdr's listing, or omitted when herdr could not be asked
  * @param [today] an ISO `YYYY-MM-DD`
  */
-export function workingClaims(rows: any[] | null | undefined, agents: AgentListing[] | null | undefined, today: string = todayIso()): any[] {
+export function workingClaims(rows: any[] | null, agents: AgentListing[] | undefined, today: string = todayIso()): any[] {
   if (!Array.isArray(rows) || !Array.isArray(agents)) return [];
   const working = new Set(agents.filter((a) => a.status === "working").map((a) => a.label));
   return rows.filter((r) => waitingOn(r, today) === null
@@ -175,15 +176,15 @@ const WAITING_ROWS_NAMED = 12;
  * @param state.waiting the waiting breakdown the paragraph reads, or nothing when none was read
  * @param state.leftOut `leftOut` (#4205): the claimed rows whose sessions are working, which `openRows` does not count
  */
-export function stalledOrder({ orders, openRows, waiting = null, leftOut = 0 }: {
+export function stalledOrder({ orders, openRows, waiting, leftOut = 0 }: {
         orders: unknown[]; openRows: number | null;
-        waiting?: ReturnType<typeof waitingBreakdown> | null; leftOut?: number;
+        waiting?: ReturnType<typeof waitingBreakdown>; leftOut?: number;
     }) {
   if (openRows === null || openRows === 0 || orders.length > 0) return null;
   return stalledCause({ openRows, leftOut, waiting });
 }
 
-function stalledCause({ openRows, leftOut, waiting }: { openRows: number; leftOut: number; waiting: ReturnType<typeof waitingBreakdown> | null; }) {
+function stalledCause({ openRows, leftOut, waiting }: { openRows: number; leftOut: number; waiting?: ReturnType<typeof waitingBreakdown>; }) {
   return {
     session: "ceo",
     cause: "org-stalled",
@@ -202,14 +203,14 @@ const STALLED_READ_BACKLOG = "READ THE BACKLOG AND SAY WHY, then act. Shapes mea
   + "You are the only session asked this. Every minute the org is stalled is capacity nobody is "
   + "using, and until now the only thing that noticed was the chairman reading a terminal.";
 
-function stalledPrompt({ openRows, leftOut, waiting }: { openRows: number; leftOut: number; waiting: ReturnType<typeof waitingBreakdown> | null; }): string {
+function stalledPrompt({ openRows, leftOut, waiting }: { openRows: number; leftOut: number; waiting?: ReturnType<typeof waitingBreakdown>; }): string {
   return `NOTHING IS REACHABLE. The work gate found no cause of any kind this tick and ${openRows} `
     + "row(s) are open and could move, so every session is idle and will stay idle: no draft needs a "
     + "verdict, no row is claimable, no check is red, nothing is promotable.\n"
     + "That is NOT the org being finished. It means every one of those rows carries something that "
     + `stops it -- \`${BLOCKED_LABEL}\`, \`fleet-gated\`, \`epic\`, a lane, a claim -- and no cause can see past it.\n`
     + leftOutParagraph(leftOut)
-    + waitingParagraph(waiting, openRows)
+    + waitingParagraph(openRows, waiting)
     + STALLED_READ_BACKLOG;
 }
 
@@ -231,10 +232,10 @@ function stalledPrompt({ openRows, leftOut, waiting }: { openRows: number; leftO
  * sustain itself across a date boundary.
  *
  *
- * @param waiting the waiting breakdown the paragraph is made from, or nothing when no row carries one
  * @param reachable the rows that could move, which is what `openRows` counts
+ * @param waiting the waiting breakdown the paragraph is made from, or nothing when no row carries one
  */
-function waitingParagraph(waiting: ReturnType<typeof waitingBreakdown> | null | undefined, reachable: number) {
+function waitingParagraph(reachable: number, waiting?: ReturnType<typeof waitingBreakdown>) {
   if (!waiting || waiting.total === 0) return "";
   const lines = [`SEPARATELY, AND NOT IN THAT ${reachable}: ${waiting.total} of the `
     + `${reachable + waiting.total} open row(s) carry a machine-readable waiting condition, which this `

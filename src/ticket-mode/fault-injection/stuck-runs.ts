@@ -65,9 +65,9 @@ export function shownReason(entry: Entry, entries: readonly Entry[], now: number
 export function cardLines(entry: Entry, entries: readonly Entry[], now: number): string[] {
   const stacked = stackedOn(entry, entries);
   const stalled = workingNote(entry, now);
-  const lines: (string | null | undefined)[] = [
+  const lines: (string | null)[] = [
     promptNote(entry), sharedRunNote(entry, entries), waitsOnLine(entry, entries), stacked.length > 0 ? stackNote(stacked, entry.overlapStack) : null, stackWaitNote(entry, entries), stackedOnItNote(entry, entries),
-    rebaseNote(entry), waitNote(entry, entries), releasedNote(entry), crashedHoldsNote(entry, waitingOnCrashed(entry.ticket.key, entries), now), cycleNote(entry, entries), entry.sessionNote, readoptNote(entry), overrideNote(entry), cutListNote(entry, entries),
+    rebaseNote(entry), waitNote(entry, entries), releasedNote(entry), crashedHoldsNote(entry, waitingOnCrashed(entry.ticket.key, entries), now), cycleNote(entry, entries), entry.sessionNote ?? null, readoptNote(entry), overrideNote(entry), cutListNote(entry, entries),
     reasonOf(entry, now).line, learnsLine(entry), verdictNote(entry), retargetNote(entry), checkNote(entry), queueNote(entry), conflictNote(entry),
     stalled?.stalled === true ? stalled.text : null, isParked(entry) ? "Still open: answer the agent in its terminal" : null,
   ];

@@ -18,7 +18,6 @@ export const PROMOTED_REASON = "blockers cleared, Ready-when-unblocked";
  * @param body the row's body as text; a missing one declares nothing
  * @returns does the row declare that it is complete except for its edges
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a null body is read as an empty one through `??`, which a default parameter would not do
 export const hasReadyWhenUnblockedDeclaration = (body: unknown): boolean => DECLARATION.test(String(body ?? ""));
 
 const labelsOf = (row: any): string[] => (row?.labels ?? []).map((label: any) => String(label?.name ?? label));

@@ -19,7 +19,6 @@ import type { Card, CardPrinter, CardRequest, CardResult } from "./card-command.
 
 const USAGE = "usage: atomaut ticket:card <KEY> [--json]";
 
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a card's line is null for a card with none, which a default would not replace, so `??` stays
 const asText: CardPrinter = ({ key, label, line }) => `${key}: ${label}\n${line ?? "(no line)"}`;
 const asJson: CardPrinter = (card) => JSON.stringify(card);
 
@@ -72,7 +71,7 @@ export function cardOf(queue: Queue, key: string, now: number): Card | null {
   if (entry === undefined) return null;
   const status = shownStatus(entry, queue.publish, entries);
   const label = RUN_STATUSES.find((known) => known.status === status)?.label ?? status;
-  const lines = cardNoteLines(entry, { queue: { entries, publish: queue.publish }, publisher: undefined, now });
+  const lines = cardNoteLines(entry, { queue: { entries, publish: queue.publish }, publisher: undefined, now }, null);
   return { key, status, label, line: lines.length === 0 ? null : lines.join(NOTE_JOIN) };
 }
 

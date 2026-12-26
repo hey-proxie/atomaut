@@ -419,13 +419,13 @@ function unlandedBoardStatusField(after: FilingReadBack, expected: FilingExpecta
 }
 
 /**
- * Whether a label the filing was to write is on the read-back row; an absent label (null or undefined) is nothing to confirm, so it counts as landed.
+ * Whether a label the filing was to write is on the read-back row; an absent label (left out) is nothing to confirm, so it counts as landed.
  * @param labels the read-back row's labels
  * @param label the label the filing was to write, if any
  * @returns whether it is on the row
  */
-function isLabelLanded(labels: string[], label: string | null | undefined): boolean {
-  if (typeof label !== "string") return true;
+function isLabelLanded(labels: string[], label?: string): boolean {
+  if (label === undefined) return true;
   return labels.some((each) => isSameLabel(each, label));
 }
 

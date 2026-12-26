@@ -41,7 +41,7 @@ test("A11-173: afterMergeLines reads each After-merge line and who runs it; None
   assert.deepEqual(afterMergeLines(ticket([])), [], "an empty section gives none");
   assert.deepEqual(afterMergeLines("## Done-when\n\n### Before merge\n\n- a test\n"), [], "a missing After-merge section gives none");
   assert.deepEqual(afterMergeLines("## Acceptance\n\n- x"), []);
-  assert.deepEqual(afterMergeLines(null), []);
+  assert.deepEqual(afterMergeLines(undefined), []);
   assert.deepEqual(afterMergeLines("## Done-when\n\n### After merge\n\n- the chairman checks it"), [{ line: "the chairman checks it", owner: null }], "any ### After merge heading is read");
 });
 

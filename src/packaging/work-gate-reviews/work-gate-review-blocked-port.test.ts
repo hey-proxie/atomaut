@@ -23,13 +23,13 @@ const NEWER = "2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e";
  * @param number the pull request's number
  * @param refusedAt the commit the refusal was posted at, or null for none
  * @param given the session that labels it and the fields that override the defaults
- * @param given.session the session that owns it, or null for none
+ * @param given.session the session that owns it, when there is one
  * @param given.over the fields that override the defaults
  */
-const refused = (number: number, refusedAt: string | null, { session = null, over = {} }: RefusedOptions = {}): Pr => ({
+const refused = (number: number, refusedAt: string | null, { session, over = {} }: RefusedOptions = {}): Pr => ({
   number, headRefOid: HEAD, isDraft: false, statusCheckRollup: GREEN, updatedAt: "2026-10-10T16:59:00Z", mergeable: "MERGEABLE", mergeStateStatus: "CLEAN",
   headRefName: `agent/some-slug-${number}`, comments: [], closingIssuesReferences: [], author: { login: "worker-1" }, reviewDecision: "CHANGES_REQUESTED",
-  labels: session === null ? [] : [{ name: `session:${session}` }],
+  labels: session === undefined ? [] : [{ name: `session:${session}` }],
   reviews: refusedAt === null ? [] : [{ state: "CHANGES_REQUESTED", commit: { oid: refusedAt }, submittedAt: "2026-10-10T15:00:00Z" }],
   ...over,
 });

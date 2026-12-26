@@ -21,12 +21,12 @@ test("A11-144: a provider row fails when a check it summarises fails, with that 
 });
 
 test("doctor tells a key it cannot read, and names the keychain command to store it", async () => {
-  const checks = await checksOf({ exec: execOf({ key: null }) });
+  const checks = await checksOf({ exec: execOf({ key: false }) });
   assert.equal(checks["tracker key"].fix, "security add-generic-password -a \"$USER\" -s agent-org-linear -w");
 });
 
 test("A11-159: a key the plugin cannot read is one failing row with the key's own fix, the tracker's row says the same, and no second row repeats it as a plugin refusal", async () => {
-  const checks = await checksOf({ exec: execOf({ key: null }) });
+  const checks = await checksOf({ exec: execOf({ key: false }) });
   assert.equal(checks["plugin linear"], undefined, "the plugin's own check says why create threw");
   assert.equal(checks["tracker key"].fix, "security add-generic-password -a \"$USER\" -s agent-org-linear -w");
   assert.equal(checks["tracker (linear)"].ok, false);
@@ -62,7 +62,7 @@ test("doctor checks claude mcp list shows linear connected", async () => {
   const failingMcpChecks = await checksOf({ exec: execOf({ mcp: "linear: https://mcp.linear.app/mcp (HTTP) - ✘ Failed to connect\n" }) });
   const failing = failingMcpChecks["linear mcp"];
   assert.equal(failing.ok, false);
-  const nullMcpChecks = await checksOf({ exec: execOf({ mcp: null }) });
+  const nullMcpChecks = await checksOf({ exec: execOf({ mcp: false }) });
   assert.equal(nullMcpChecks["linear mcp"].ok, false);
 });
 

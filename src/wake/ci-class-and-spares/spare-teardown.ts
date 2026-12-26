@@ -148,6 +148,7 @@ function readRowsOutcome({ run, repo }: Parameters<typeof readClaimedRows>[0]): 
  * name carries a key the project does not declare -- which the teardown reads as "cannot ask", never as the first tracker's.
  * @param role the spare's role name
  */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- undefined is the first tracker, which rowStateOf and recordingRun take as left out, and null (from trackerRepositoryOf) is a key the project does not declare
 function trackerOfSpare(role: string): string | null | undefined {
   const key = familyMember(role)?.key ?? "";
   return key === "" ? undefined : trackerRepositoryOf(key);

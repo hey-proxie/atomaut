@@ -19,8 +19,8 @@ const NO_RUN = (): string => {
 
 test("#790 renderBudget names an EXHAUSTED pool as exhausted, not as a small number", () => {
   const out = renderBudget({
-    core: { remaining: 2887, limit: 5000, used: 2113, resetInMinutes: 16 },
-    graphql: { remaining: 0, limit: 5000, used: 5000, resetInMinutes: 15 },
+    core: { remaining: 2887, limit: 5000, used: 2113, resetInMinutes: 16, resource: null, resetAt: null },
+    graphql: { remaining: 0, limit: 5000, used: 5000, resetInMinutes: 15, resource: null, resetAt: null },
   }, 11);
   assert.match(out, /graphql 5000 used, 0 remaining of 5000/);
   assert.match(out, /GRAPHQL IS EXHAUSTED/,
@@ -31,7 +31,7 @@ test("#790 renderBudget names an EXHAUSTED pool as exhausted, not as a small num
 });
 
 test("#790 a pool that could not be READ is UNREADABLE, never zero", () => {
-  const out = renderBudget({ core: null, graphql: { remaining: 400, limit: 5000, used: 4600, resetInMinutes: 9 } }, 3);
+  const out = renderBudget({ core: null, graphql: { remaining: 400, limit: 5000, used: 4600, resetInMinutes: 9, resource: null, resetAt: null } }, 3);
   assert.match(out, /core UNREADABLE/,
     "'I could not ask' and 'nothing is left' are the two states this line exists to keep apart");
   assert.ok(!/CORE IS EXHAUSTED/.test(out));
@@ -39,8 +39,8 @@ test("#790 a pool that could not be READ is UNREADABLE, never zero", () => {
 
 test("#790 under 10% warns without claiming exhaustion", () => {
   const out = renderBudget({
-    core: { remaining: 400, limit: 5000, used: 4600, resetInMinutes: 9 },
-    graphql: { remaining: 5000, limit: 5000, used: 0, resetInMinutes: 59 },
+    core: { remaining: 400, limit: 5000, used: 4600, resetInMinutes: 9, resource: null, resetAt: null },
+    graphql: { remaining: 5000, limit: 5000, used: 0, resetInMinutes: 59, resource: null, resetAt: null },
   }, 7);
   assert.match(out, /core under 10%/);
   assert.ok(!/EXHAUSTED/.test(out), "400 left is not none left");
@@ -51,7 +51,7 @@ test("#790 both pools unreadable says so once, and still reports what the table 
 });
 
 test("the budget line NAMES each quantity -- `used` and `remaining` beside their numbers, never a bare fraction", () => {
-  const pool = { remaining: 4961, limit: 5000, used: 39, resetInMinutes: 54 };
+  const pool = { remaining: 4961, limit: 5000, used: 39, resetInMinutes: 54, resource: null, resetAt: null };
   const out = renderBudget({ core: pool, graphql: pool }, 19);
   assert.match(out, /core 39 used, 4961 remaining of 5000/);
   assert.doesNotMatch(out, /core 4961\/5000/,
@@ -62,7 +62,7 @@ test("the budget line NAMES each quantity -- `used` and `remaining` beside their
 
 test("MUTATION: the words are not decoration -- swapping used and remaining changes what the line says", () => {
   const out = renderBudget(
-    { core: { remaining: 39, limit: 5000, used: 4961, resetInMinutes: 3 }, graphql: null }, 19);
+    { core: { remaining: 39, limit: 5000, used: 4961, resetInMinutes: 3, resource: null, resetAt: null }, graphql: null }, 19);
   assert.match(out, /core 4961 used, 39 remaining of 5000/);
   assert.match(out, /under 10%/, "and 39 of 5000 remaining must still raise its own line");
 });
@@ -89,8 +89,8 @@ test("#1405 apiBudget with no run is REFUSED by name -- a defaulted run is two l
 
 test("#1405 render() draws the budget it is HANDED, and says it could not read one when handed none", () => {
   const base = { trunk: { sha: "a", runId: "1", status: "completed", conclusion: "success" },
-    prs: [], merged: [], now: NOW, required: [], host: HOST_OK };
-  const pool = { remaining: 4961, limit: 5000, used: 39, resetInMinutes: 54 };
+    prs: [], merged: [], now: NOW, required: [], host: HOST_OK, branchCensus: null, budget: null };
+  const pool = { remaining: 4961, limit: 5000, used: 39, resetInMinutes: 54, resource: null, resetAt: null };
   assert.match(render({ ...base, budget: { core: pool, graphql: pool }, spent: 7 }).text,
     /core 39 used, 4961 remaining of 5000.*this table spent 7/);
   assert.match(render(base).text, /api budget: could not read either pool \(this table spent 0 call/);

@@ -44,7 +44,7 @@ const leave = (at: number) => JSON.stringify({ kind: "leave", account: "/home/ag
  * The report's inputs for the journal and a pause log; every other read is nobody's, which the report says `unknown`. An enter before the window is shown from the window's start.
  * @param accountLimitLog the pause log's text, or `null` when it cannot be read
  */
-function reportWith(accountLimitLog: string | null | undefined) {
+function reportWith(accountLimitLog: string | null) {
   return buildReport({ merged: null, openPrs: null, journal: journal(), ledger: null, turns: null, handFixes: null, accountLimitLog }, NOW);
 }
 

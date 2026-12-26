@@ -64,7 +64,7 @@ function typePrompt(order: GateOrder, target: PromptTarget,
   try {
     run(["--session", session, "agent", "prompt", herdrAgentName(target.label),
       addressed(carriedOrder(order, target), target.label,
-        { ...launch, spawned: target.claimed, followUp: isFollowUp(target, context), context, orderId, blocking: blocking(), model: (target.profile as ModelProfile | undefined)?.model,
+        { ...launch, spawned: target.claimed, followUp: isFollowUp(target, context), context, orderId, blocking: blocking() ?? undefined, model: (target.profile as ModelProfile | undefined)?.model,
           briefRole: order.briefRole })]);
     return null;
   } catch (error) {

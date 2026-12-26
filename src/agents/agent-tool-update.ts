@@ -53,7 +53,7 @@ function commandOptions(argv: string[]): Options {
   const waitMinutes = Number(flagValue(argv, "wait-minutes") ?? "");
   return {
     check: argv.includes("--check"),
-    session: flagValue(argv, "session") ?? null,
+    session: flagValue(argv, "session"),
     letFinish: (flagValue(argv, "let-finish") ?? "").split(",").map((s) => s.trim()).filter((s) => s !== ""),
     ...(Number.isFinite(waitMinutes) && waitMinutes > 0 ? { waitMs: waitMinutes * 60_000 } : {}),
   };
@@ -181,7 +181,7 @@ function planOf(before: Versions, target: Versions): Plan {
 }
 
 function runPlan(dependencies: Dependencies, plan: Plan, options: Options): Result {
-  const { check = false, session = null, letFinish = [], waitMs = DEFAULT_WAIT_MS, pollMs = DEFAULT_POLL_MS } = options;
+  const { check = false, session, letFinish = [], waitMs = DEFAULT_WAIT_MS, pollMs = DEFAULT_POLL_MS } = options;
   if (check) return checkOnly(dependencies, plan);
   const pinned = pinDaemonText(dependencies);
   if (plan.toMove.length === 0) return atTargetResult(plan, pinned);

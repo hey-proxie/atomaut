@@ -3,7 +3,7 @@
  * What this plugin serves for the board never opens a port to the internet, except a path a caller asks for with `funnel: true` (the event receiver's, contract 1.1). Imports core's types only (ADR 0001).
  */
 import type { PluginDependencies } from "../../src/plugins/manifest.ts";
-import { cachedTailnetName, noName, notRunning, parseServeStatus, parseStatus, pathState, portState, refused, removeArgv, serveArgv, serveStatusArgv, statusArgv, TAILNET_PORT_DEFAULTS, TAILSCALE_MISSING, TAILSCALE_MS, tailnetHosts, tailnetOrigins, tailnetTerminal, isMissing } from "./tailnet.ts";
+import { tailscaleResultOf, cachedTailnetName, noName, notRunning, parseServeStatus, parseStatus, pathState, portState, refused, removeArgv, serveArgv, serveStatusArgv, statusArgv, TAILNET_PORT_DEFAULTS, TAILSCALE_MISSING, TAILSCALE_MS, tailnetHosts, tailnetOrigins, tailnetTerminal, isMissing } from "./tailnet.ts";
 import type { TailscaleResult } from "./tailnet.types.ts";
 import type { Cli, Names, PortReader, ReadsInput, SelfName, ServeConfigRead, StateOf } from "./exposure.types.ts";
 import type { Address, Exposure, PortState, ServedPorts, ServeOptions, ServeResult } from "../../src/plugins/contracts/exposure.types.ts";
@@ -27,7 +27,7 @@ const userOf = (environment: PluginDependencies["env"]): string => environment.U
  */
 export function createExposure(settings: PluginSettings, dependencies: Pick<PluginDependencies, "exec" | "env">): Exposure {
   const ports = tailnetPortsOf(settings.tailnetPorts);
-  const cli: Cli = { user: userOf(dependencies.env), run: (commandArguments) => dependencies.exec("tailscale", commandArguments, { timeoutMs: TAILSCALE_MS }) };
+  const cli: Cli = { user: userOf(dependencies.env), run: (commandArguments) => tailscaleResultOf(dependencies.exec("tailscale", commandArguments, { timeoutMs: TAILSCALE_MS })) };
   const names = nameReader(cli);
   const stateOf = stateReader(cli, names);
   return {

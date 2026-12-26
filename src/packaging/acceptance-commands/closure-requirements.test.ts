@@ -141,9 +141,9 @@ const COMMAND_BODY = "atomaut board:settle";
 /**
  * Classify `command` from a directory whose `package.json` has the one script `board:settle` = `body`.
  * @param body the script body that `board:settle` is set to in that `package.json`
- * @param commands the command table the resolver reads, TABLE by default, or null for none
+ * @param commands the command table the resolver reads, TABLE by default
  */
-function classifyAgainstScript(body: string, commands: Record<string, string> | null = TABLE) {
+function classifyAgainstScript(body: string, commands: Record<string, string> = TABLE) {
   const command = "npm run board:settle";
   const project = mkdtempSync(join(tmpdir(), "command-script-"));
   const before = process.cwd();

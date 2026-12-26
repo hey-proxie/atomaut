@@ -101,8 +101,8 @@ export function oneProcessCommand(argv: readonly string[]): string | null {
   const [path, ...words] = argv;
   if (path === undefined) return null;
   const program = basename(path);
-  const inner = wrapped(program, words);
-  if (inner !== undefined) return inner === null ? null : oneProcessCommand(inner);
+  const wrapper = wrapperOf(program, words);
+  if (wrapper !== undefined) return startedCommand(wrapper(words));
   for (const known of KNOWN_COMMANDS) {
     const named = known(program, words);
     if (named !== null) return named;
@@ -110,8 +110,11 @@ export function oneProcessCommand(argv: readonly string[]): string | null {
   return null;
 }
 
-/** The command `program` starts with `words`, when it is a wrapper: null for one whose words are not read, and undefined for a program that is none. PURE. */
-function wrapped(program: string, words: readonly string[]): readonly string[] | null | undefined {
-  if (program === "pnpm" && words[0] === "exec") return pastOptions(words.slice(1), {});
-  return Object.hasOwn(WRAPPERS, program) ? WRAPPERS[program]!(words) : undefined;
+/** {@link oneProcessCommand} of `inner`, the words a wrapper starts, or null when the wrapper does not read them. PURE. */
+const startedCommand = (inner: readonly string[] | null): string | null => (inner === null ? null : oneProcessCommand(inner));
+
+/** How `program` reads the command it starts from `words`, when it is a wrapper; undefined for a program that is none. PURE. */
+function wrapperOf(program: string, words: readonly string[]): Wrapper | undefined {
+  if (program === "pnpm" && words[0] === "exec") return (all) => pastOptions(all.slice(1), {});
+  return Object.hasOwn(WRAPPERS, program) ? WRAPPERS[program] : undefined;
 }

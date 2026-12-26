@@ -225,7 +225,7 @@ function isArmedRead({ pr, run }: ArmedReadInput): boolean {
  * @param options the optional end of the walk
  * @param options.until the time in milliseconds after which a review is not read
  */
-export function approvedSince(reviews: ReviewRead[] | null | undefined, { until = Infinity }: ApprovedSinceOptions = {}): number | null {
+export function approvedSince(reviews: ReviewRead[] | undefined, { until = Infinity }: ApprovedSinceOptions = {}): number | null {
   const dated = (Array.isArray(reviews) ? reviews : []).map((review) => ({ state: String(review?.state ?? "").toUpperCase(), at: submittedOf(review) }))
     .filter(({ at }) => Number.isFinite(at) && at <= until)
     .toSorted((a, b) => a.at - b.at);
@@ -382,13 +382,13 @@ export function incidentEvents({ day, counts, repo }: IncidentInput): FailureEve
 export function streakEnding(day: string, counts: ReadonlyMap<string, number | null>): number {
   let streak = 0;
   for (let at = day; ; at = dayBefore(at, 1)) {
-    if (!isStreakDay(counts.get(at))) return streak;
+    if (!isStreakDay(counts.get(at) ?? 0)) return streak;
     streak += 1;
   }
 }
 
-function isStreakDay(count: number | null | undefined): boolean {
-  return ![undefined, null, 0].includes(count);
+function isStreakDay(count: number): boolean {
+  return count !== 0;
 }
 
 /** The fields of an open pull request the reading classifies on: review state for the approval clock, the labels for a hold, the rollup for a failing check. */

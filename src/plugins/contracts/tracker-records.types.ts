@@ -51,6 +51,7 @@ export type Ticket = Readonly<{
    * The summary of its project as the tracker holds it, where a repository's address is written (`github.com/<owner>/<repo>`, see `project-repository.ts`).
    * Absent from a ticket stored on the queue before it was read, and from a source that does not read projects, which leaves every run to name its own.
    */
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the tracker's answer: null when the project has no summary (plugins/linear/ticket-fields.ts:45, plugins/github-issues/issues.ts:97), and absent on a ticket stored on the queue before it was read (the queue file written by an older version)
   projectSummary?: string | null;
   /**
    * The keys of its sub-issues that are still open: not completed, canceled or a duplicate. A ticket with one is a PARENT, an epic with nothing
@@ -74,6 +75,7 @@ export type Ticket = Readonly<{
    * The person the ticket is assigned to, or `null` for a ticket nobody has been given. The Pick view's Assignee filter reads it. Absent from a
    * ticket stored on the queue before it was read, and from a source that does not read assignees, which leaves the Pick view with no Assignee row.
    */
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the tracker's answer: null when nobody is assigned (plugins/linear/ticket-fields.ts:46, plugins/github-issues/issues.ts:99), and absent on a ticket stored on the queue before it was read (the queue file written by an older version)
   assignee?: Assignee | null;
 }>;
 

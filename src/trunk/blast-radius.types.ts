@@ -1,5 +1,5 @@
 /** An open row, as the REST issues listing returns it (`number`, `labels` as `{name}`, `body`). */
-export type OpenRow = { number: number; labels?: { name: string; }[]; body?: string | null; repo?: string; };
+export type OpenRow = { number: number; labels?: { name: string; }[]; body: string | null; repo?: string; };
 
 /** An open pull request in the shape `lookupOpenPrFiles` returns, narrowed to what the count reads. */
 export type OpenPr = { number: number; files: string[]; changedFiles?: number; closes?: number[]; repo?: string; repoKey?: string; };
@@ -57,8 +57,8 @@ export type AppendOpenRowsInput = { repo: string; home: boolean; gh: GhRun; };
 /** A row a test files as an open row: its number, its Region, its labels, and its repository when it is not the primary one. */
 export type RowInput = { number: number; region: string; labels?: string[]; repo?: string };
 
-/** The answers the test reads give: the tree, the open rows and the open pull requests, each `null` when unreadable. */
-export type ReadsInput = { tree?: string[] | null; rows?: OpenRow[] | null; prs?: OpenPr[] | null; };
+/** The answers the test reads give: the tree, the open rows and the open pull requests, each marked unread when it could not be read. */
+export type ReadsInput = { tree?: string[]; treeUnread?: boolean; rows?: OpenRow[]; rowsUnread?: boolean; prs?: OpenPr[]; prsUnread?: boolean; };
 
 /** Runs a filing, and gives its exit code. */
 export type CodeRun = () => number;

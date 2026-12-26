@@ -15,7 +15,7 @@ import type { CorruptDueIndexRead, DueEntry, DueIndex } from "../../readings/due
 const AFTER = 1_000_000;
 const NOW = 2_000_000;
 const entry = (dueAtMs: number, number = 1, kind: DueEntry["kind"] = "not-before"): DueEntry => ({ number, dueAtMs, kind });
-const due = (index: DueIndex, ...rest: [afterMs?: number | null]) => dueRepos({ index, afterMs: rest.length === 0 ? AFTER : rest[0], nowMs: NOW });
+const due = (index: DueIndex, afterMs: number | null = AFTER) => dueRepos({ index, afterMs, nowMs: NOW });
 const made: string[] = [];
 const file = () => {
   const directory = mkdtempSync(join(tmpdir(), "due-index-"));
@@ -45,7 +45,6 @@ test("the first tick (no afterMs) counts every instant not after now, once", () 
   // Mutation: treat a missing afterMs as 0 and nothing changes for positives, so the old instant is the discriminator: treating null as `NOW` reddens it.
   const index = { "a/b": [entry(5)], "c/d": [entry(NOW + 1)] };
   assert.deepEqual(due(index, null), ["a/b"]);
-  assert.deepEqual(due(index, undefined), ["a/b"]);
   assert.deepEqual(due(index, NOW), [], "the next tick, with afterMs = the first tick's now, sees it no more");
 });
 

@@ -109,7 +109,7 @@ export type RenderPageFunction = (page: TestRenderPage) => void;
 export type GoOptions = { render: RenderPageFunction | (() => never); calls?: any[]; at?: number; over?: {} };
 
 /** The overrides of a test's `pageStillHolds`. */
-export type HoldsOverrides = { wanted?: WantedRow; now?: number; stamp?: Stamp | null; out?: string };
+export type HoldsOverrides = { wanted?: WantedRow; now?: number; stamp?: Stamp; out?: string };
 
 /** A closed issue in a test's fixture list. */
 export type TestIssue = { number: number; closed_at: string; updated_at: string; pull_request?: object };

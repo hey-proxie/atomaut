@@ -154,7 +154,7 @@ const transcriptId = (file: string) => (file.split("/").pop() ?? file).replace(/
 
 /**
  * Every event one transcript holds, or the part of it from a resume point. A turn belongs to the latest wake before it; a turn before any wake belongs to the session
- * itself. `carry` is what the read before this one left (`null` for a read from byte 0), and the returned `carry` and `consumed` are what the next one starts from:
+ * itself. `carry` is what the read before this one left (left out for a read from byte 0), and the returned `carry` and `consumed` are what the next one starts from:
  * `consumed` is how many bytes of `text` are turned into events (the rest is a half-written line or a message that may still be gaining blocks), so a caller that
  * resumes at `consumed` sees every event exactly as one read of the whole file would have given it. `now` defaults to "nothing is young": a caller that reads
  * a finished file in one piece holds nothing back. parseTranscript returns wakes without the times and usage this store needs, so the transcript is walked here again.
@@ -164,10 +164,10 @@ const transcriptId = (file: string) => (file.split("/").pop() ?? file).replace(/
  * @param args.file the transcript's path, whose file name is its id
  * @param args.ledger the wake ledger's lines
  * @param args.rowRepo the name of the primary repository
- * @param args.carry the state the read before this one left, or `null` for a read from byte 0
+ * @param args.carry the state the read before this one left, or left out for a read from byte 0
  * @param args.now the time a message counts as young from, so that a message whose last block is later is held back; `Infinity` holds nothing back
  */
-export function eventsOfTranscript({ text, file, ledger, rowRepo, carry = null, now = Infinity }: TranscriptInput): TranscriptRead {
+export function eventsOfTranscript({ text, file, ledger, rowRepo, carry, now = Infinity }: TranscriptInput): TranscriptRead {
   const read = settledReadOf(text, now);
   const carried = carriedOf(carry);
   const wakes = placeWakes({ settled: read.settled, file, ledger, rowRepo, carried });
@@ -203,7 +203,7 @@ function turnEventsOf({ read, file, wakes, carried, rowRepo }: { read: ReturnTyp
   return { events, calls };
 }
 
-function resultOf({ read, carry, carried, wakes, turns }: { read: ReturnType<typeof settledReadOf>; carry: Carry | null; carried: ReturnType<typeof carriedOf>; wakes: ReturnType<typeof placeWakes>; turns: ReturnType<typeof turnEventsOf>; }) {
+function resultOf({ read, carry, carried, wakes, turns }: { read: ReturnType<typeof settledReadOf>; carry?: Carry; carried: ReturnType<typeof carriedOf>; wakes: ReturnType<typeof placeWakes>; turns: ReturnType<typeof turnEventsOf>; }) {
   const latest = wakes.placed.at(-1) ?? carried.owner;
   const events: TraceEvent[] = wakes.placings.map(({ event }) => event);
   events.push(...turns.events);
@@ -212,17 +212,17 @@ function resultOf({ read, carry, carried, wakes, turns }: { read: ReturnType<typ
   const remembered = [...carried.used, ...spent].filter((entry) => latest === null || entry.at >= latest.at - LEDGER_MEMORY_MS);
   return {
     session: wakes.session, events, unreadable: read.unreadable.filter((start) => start < read.boundary || start === read.tail).length, consumed: read.boundary, held: read.held.length, settleAt: read.settleAt,
-    carry: { session: carried.session ?? wakes.named, owner: latest, lastAt, used: remembered, previous: turns.calls.previous, sinceCall: sinceLastAssistant([...carried.sinceCall, ...read.settled]) }, namedLate: carry !== null && carry.session === null && wakes.named !== null,
+    carry: { session: carried.session ?? wakes.named, owner: latest, lastAt, used: remembered, previous: turns.calls.previous, sinceCall: sinceLastAssistant([...carried.sinceCall, ...read.settled]) }, namedLate: carry !== undefined && carry.session === null && wakes.named !== null,
   };
 }
 
 /**
  * What a carried read leaves for the next one, each piece at its default when the read carried nothing: the session, the wake in force, its last time, the lines it spent,
  * and the calls its first message follows.
- * @param carry the read before this one, or `null` for a read from byte 0
+ * @param carry the read before this one, or left out for a read from byte 0
  * @returns the carried pieces, defaulted
  */
-function carriedOf(carry: Carry | null | undefined) {
+function carriedOf(carry?: Carry) {
   return {
     session: carry?.session ?? null,
     owner: carry?.owner ?? null,

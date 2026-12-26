@@ -58,7 +58,7 @@ export function settledVerdictOrder(...commandArguments: SettledVerdictArguments
  * @param args.required the required check names, or null when unread
  * @param args.trust whether the reviewer is inside the org or outside it
  */
-function verdictOrder({ pr, found, heads, required = null, trust = INSIDE }: VerdictOrderInput) {
+function verdictOrder({ pr, found, heads, required, trust = INSIDE }: VerdictOrderInput) {
   if (found.verdict === "convinced" && pr.isDraft) {
     if (found.byIsAuthor === false && stampWithholdsReady(pr, required)) return unverifiedReadyOrder(pr, found, heads);
     return draftVerdictOrder(pr, found, heads);

@@ -37,7 +37,7 @@ function board() {
   };
   const settings = parseTicketSettings(host);
   const pool = { tick: async () => {}, reviewNewHeads: () => {}, stopWriterRun: () => {}, stop: () => {}, close: async () => {}, dismiss: async () => {}, remove: async () => {}, reconcile: async () => {}, ensureSession: async () => {}, refreshTracker: async () => {}, watchFeedback: () => {}, releaseReviewers: () => {}, retargetStacked: () => {}, rebaseStacked: async () => {}, applyEdit: async () => {}, discardEdit: () => {}, respond: async () => {} };
-  const made = createBoard({ settings, source: createFakeTracker([]), codeHost: createFakeCodeHost(), key: "a".repeat(48), queuePath: join(home, "queue.json"), choicePath: join(home, "choice.json"), pool, version: null, next: () => null, hostPath,
+  const made = createBoard({ settings, source: createFakeTracker([]), codeHost: createFakeCodeHost(), key: "a".repeat(48), queuePath: join(home, "queue.json"), choicePath: join(home, "choice.json"), pool, next: () => null, hostPath,
     plugins: { load: async () => ({ loaded: [], unbuilt: [{ plugin: LINEAR, module: { doctorChecks } as unknown as PluginModule }], refusals: [] }), messaging: { state: async () => ({ provider: null, why: "off" }), checks: async () => [] },
       version: "v1.2.3", log: () => undefined, secrets: { home, agentOrgHome, platform: "linux", security: async () => ({ status: 0, stdout: "", stderr: "" }) } } });
   return { made, keyFile };

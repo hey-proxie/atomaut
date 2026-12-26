@@ -130,17 +130,17 @@ function withoutCallsCount(made: DoctorDependencies): DoctorDependencies {
 }
 
 /**
- * The programs the Linear plugin's checks run, as the doctor tests see them (A11-159): `security` prints `key` (or fails, for null), and `claude mcp list` prints `mcp` (or cannot run,
- * for null). Any other program cannot start.
+ * The programs the Linear plugin's checks run, as the doctor tests see them (A11-159): `security` prints `key` (or fails, for false), and `claude mcp list` prints `mcp` (or cannot run,
+ * for false). Any other program cannot start.
  * @param options the answers of the programs, each by its name
- * @param options.key the key `security` prints, or null for one that cannot be found
- * @param options.mcp the listing `claude mcp list` prints, or null for a claude that cannot run
+ * @param options.key the key `security` prints, or false for one that cannot be found
+ * @param options.mcp the listing `claude mcp list` prints, or false for a claude that cannot run
  * @param options.gh the answer to each `gh` call
- * @param options.origin the clone's origin remote, or null for none
- * @param options.codex where `which codex` finds Codex, or null for none
- * @param options.codexStatus the exit status of `codex login status`, or null for a Codex that cannot run it
+ * @param options.origin the clone's origin remote, or left out for none
+ * @param options.codex where `which codex` finds Codex, or false for none
+ * @param options.codexStatus the exit status of `codex login status`
  */
-export function execOf({ key = KEY, mcp = MCP_LIST, gh = ghFake(), origin = null, codex = "/home/me/.local/bin/codex", codexStatus = 0 }: ExecOptions = {}): DoctorDependencies["exec"] {
+export function execOf({ key = KEY, mcp = MCP_LIST, gh = ghFake(), origin, codex = "/home/me/.local/bin/codex", codexStatus = 0 }: ExecOptions = {}): DoctorDependencies["exec"] {
   return (file, arguments_) => {
     if (file === "gh") return gh(arguments_);
     if (file === "which" && arguments_[0] === "codex") return codexPathAnswer(codex);
@@ -154,34 +154,34 @@ export function execOf({ key = KEY, mcp = MCP_LIST, gh = ghFake(), origin = null
 
 /**
  * The answer `which codex` gives: where Codex is found, or the exit status of a Codex that cannot run it (A11-161).
- * @param codex where `which codex` finds Codex, or null for none
+ * @param codex where `which codex` finds Codex, or false for none
  */
-function codexPathAnswer(codex: string | null): Answer {
-  return codex === null ? { status: 1, stdout: "", stderr: "" } : { status: 0, stdout: `${codex}\n`, stderr: "" };
+function codexPathAnswer(codex: string | false): Answer {
+  return codex === false ? { status: 1, stdout: "", stderr: "" } : { status: 0, stdout: `${codex}\n`, stderr: "" };
 }
 
 /**
  * The answer `git get-url` gives: the clone's origin remote, or none.
- * @param origin the clone's origin remote, or null for none
+ * @param origin the clone's origin remote, or left out for none
  */
-function originAnswer(origin: string | null): Answer {
-  return origin === null ? { status: 1, stdout: "", stderr: "no origin" } : { status: 0, stdout: `${origin}\n`, stderr: "" };
+function originAnswer(origin: string | undefined): Answer {
+  return origin === undefined ? { status: 1, stdout: "", stderr: "no origin" } : { status: 0, stdout: `${origin}\n`, stderr: "" };
 }
 
 /**
  * The answer `security find-generic-password` gives: the key, or that it could not be found.
- * @param key the keychain's value, or null for one that could not be found
+ * @param key the keychain's value, or false for one that could not be found
  */
-function keyAnswer(key: string | null): Answer {
-  return key === null ? { status: 44, stdout: "", stderr: "could not be found" } : { status: 0, stdout: `${key}\n`, stderr: "" };
+function keyAnswer(key: string | false): Answer {
+  return key === false ? { status: 44, stdout: "", stderr: "could not be found" } : { status: 0, stdout: `${key}\n`, stderr: "" };
 }
 
 /**
  * The answer `claude mcp list` gives: the listing, or that claude cannot run.
- * @param mcp the listing, or null for a claude that cannot run
+ * @param mcp the listing, or false for a claude that cannot run
  */
-function mcpListAnswer(mcp: string | null): Answer {
-  return mcp === null ? { status: null, stdout: "", stderr: "claude: command not found" } : { status: 0, stdout: mcp, stderr: "" };
+function mcpListAnswer(mcp: string | false): Answer {
+  return mcp === false ? { status: null, stdout: "", stderr: "claude: command not found" } : { status: 0, stdout: mcp, stderr: "" };
 }
 
 /** A host file whose `tickets` block is `tickets`, over the ports and key every doctor test here uses. */

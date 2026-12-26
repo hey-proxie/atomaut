@@ -51,7 +51,7 @@ function stateLabelParts(found: StateLabelFinding[]): string[] {
 }
 
 /**
- * agent-org#1670: THE READINGS OF THE BOARD TRUTH SIGNAL. `offers` OMITTED (or `null`, a pair state that could not be read) is `boardTruthReading`, byte for byte: the
+ * agent-org#1670: THE READINGS OF THE BOARD TRUTH SIGNAL. `offers` OMITTED is `boardTruthReading`, byte for byte: the
  * flag `BOARD_TRUTH_PAIR_FLAG` is OFF. With `offers` given, one tripped reading per pair OFFERED this tick (`boardTruthPairStep`), each keyed on its own pair, so
  * `orgHealthOrders` makes one order per pair; a tick whose disagreeing pairs were all offered already reads CLEAR, because they were said and are not new.
  *
@@ -61,7 +61,7 @@ function stateLabelParts(found: StateLabelFinding[]): string[] {
  * @param given.offers the pairs offered this tick, absent when the pair flag is off
  */
 export function boardTruthReadings({ audit, day = "today", offers }: BoardTruthReadingsInput): Reading[] {
-  const isWithoutFindings = offers === undefined || offers === null || audit === null || audit.findings.length === 0;
+  const isWithoutFindings = offers === undefined || audit === null || audit.findings.length === 0;
   if (isWithoutFindings) return [boardTruthReading({ audit, day })];
   if (offers.length === 0) return [clear(SIGNALS.BOARD_TRUTH)];
   return offers.map((offer) => ({ signal: SIGNALS.BOARD_TRUTH, status: "tripped", firstTrippedAt: null,
@@ -211,7 +211,7 @@ function routeThroughClosedRow({ number, rows, row }: ClosedRouteInput): string 
  * @param given.trackerRepo the tracker's repository
  */
 function whyNotOwnPr({ pr, row, trackerRepo: trackerRepository }: NotOwnPrInput): string {
-  const declaration = extractClosesDeclaration(pr.body);
+  const declaration = extractClosesDeclaration(pr.body ?? null);
   if (declaration.kind === "none") return "it declares `Closes: none`, which closes nothing";
   if (declaration.kind !== "closes") return `its \`Closes\` is ${declaration.kind}`;
   const bare = closesReferences(declaration).some((ref) => ref.repo === null && ref.number === row);
@@ -273,6 +273,7 @@ function noRunnerBehindReading(result: ToolAgreement): Reading {
  *
  * @param run runs a command with its arguments and returns its output; by default it runs node under a timeout
  */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the tool agreement read gives undefined when the tool says it was not asked (asked === false) and null when the run or its JSON failed, two facts the tick reads apart (the caller leaves the fact out when it does not ask)
 export function readToolAgreement(run: RunCommand = (commandArguments) => execFileSync(process.execPath, [...commandArguments], { encoding: "utf8", timeout: AGREEMENT_READ_MS, stdio: ["ignore", "pipe", "pipe"], env: process.env })): ToolAgreementRead | null | undefined {
   try {
     const parsed = JSON.parse(run([resolve(TOOL_ROOT, "src/lib/versions/tool-version-agreement.ts"), "--json"]));

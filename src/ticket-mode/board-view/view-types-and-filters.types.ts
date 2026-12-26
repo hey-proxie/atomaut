@@ -1,6 +1,6 @@
 import type { RUN_STATUSES } from "./view-types-and-filters.ts";
 /** The Pick list's filters. An empty set, an empty search or no plan filter keeps every ticket. */
-export type PickFilter = Readonly<{ projects?: ReadonlySet<string>; search?: string; plan?: PlanFilter | null; priorities?: ReadonlySet<number> }>;
+export type PickFilter = Readonly<{ projects?: ReadonlySet<string>; search?: string; plan?: PlanFilter; priorities?: ReadonlySet<number> }>;
 
 /** Which tickets the plan filter keeps: those with a plan of their own, or those without one. */
 export type PlanChoice = "with" | "without";
@@ -21,7 +21,7 @@ export type Storage = Readonly<{ getItem(name: string): string | null; setItem(n
 export type TicketNode<T extends ViewTicket = ViewTicket> = Readonly<{ ticket: T; children: readonly TicketNode<T>[]; context?: boolean }>;
 
 export type ViewTicket = Readonly<{
-  key: string; title: string; status: string; statusOrder: number; priority: number; project: string | null; parent?: string | null; uploads?: readonly string[];
+  key: string; title: string; status: string; statusOrder: number; priority: number; project: string | null; parent: string | null; uploads?: readonly string[];
   /** The keys of its open sub-issues, as the tracker last read them: see `source.ts`. */
   children?: readonly string[];
   /** The state another instance holds it in, when this instance holds no run for it (A11-144): the server sets it (`pick-taken.ts`); absent otherwise. */

@@ -10,7 +10,7 @@ export type FakeMisc = {
 };
 
 /** The facts of a pull request that tell its state: whether it merged, and when it closed (`null` while it is open). */
-export type PullStateFacts = { merged: boolean; closedAt?: string | null };
+export type PullStateFacts = { merged: boolean; closedAt?: string };
 
 /** A listed item of the REST listing, as a test reads the number it carries. */
 export type NumberedListing = { number: number };

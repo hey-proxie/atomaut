@@ -41,7 +41,7 @@ test("#3566: an open list the tick already read is not read again by `readElsewh
 
 test("#3566: `main` hands the lanes `readOtherScopes` read to the claim-stall read, so no other repository's open list is asked twice", () => {
   const source = workGateSource();
-  assert.match(source, /claimStallsWithFacts\(lanes\.openRowsRead, lanes\.claimedComments, \{ prs: lanes\.prs, otherScopes: lanes\.otherScopes, seams: \{ openRowsPaced: !lanes\.primaryRead \}, waitFacts: lanes\.waitReads\?\.facts \?\? null \}\)/);
+  assert.match(source, /claimStallsWithFacts\(lanes\.openRowsRead, lanes\.claimedComments, \{ prs: lanes\.prs, otherScopes: lanes\.otherScopes, seams: \{ openRowsPaced: !lanes\.primaryRead \}, waitFacts: lanes\.waitReads\?\.facts \?\? undefined \}\)/);
   assert.match(source, /elsewhere: \(\) => readElsewherePrs\(\{ known: otherScopes \}\)/);
 });
 

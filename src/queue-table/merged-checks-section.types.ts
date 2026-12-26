@@ -1,5 +1,5 @@
-/** The merge time of a merged pull request, or null or absent when it could not be read. */
-export type MergeStamp = { mergedAt?: string | null; };
+/** The merge time of a merged pull request, or null when it has not merged or its time could not be read. */
+export type MergeStamp = { mergedAt: string | null; };
 
 /** One check run of a merged commit: its name, and its conclusion as GitHub reports it. */
 export type CheckRunResult = { name: string; conclusion: string; };
@@ -13,4 +13,4 @@ export type MergedCommit = {
 export type NonSuccessTally = { byName: Map<string, (number | null)[]>; unreadable: (number | null)[]; };
 
 /** A check run's conclusion, or null while it is still in flight. */
-export type CheckConclusion = { conclusion?: string | null; };
+export type CheckConclusion = { conclusion: string | null; };

@@ -98,7 +98,7 @@ test("HEY-369: an edit made long after the run ended has the limit from the edit
 });
 
 test("HEY-369: a fact the host does not give is another red, never nothing to do", () => {
-  assert.equal(stateOf({ jobs: [{ ...TITLES, completedAt: undefined }, GATE] }), "other");
+  assert.equal(stateOf({ jobs: [{ ...TITLES, completedAt: null }, GATE] }), "other");
   assert.equal(stateOf({ names: ["suite (1)"], jobs: [{ ...job("suite (1)", "20:34:03"), failedSteps: undefined }] }), "other");
   assert.equal(bodyRedOf({ list, feedback: { failures: [failure("test-titles")], failedAt: RUN_END }, run: runOf([TITLES]), now: RUN_END }).state, "other", "no edit time told");
 });

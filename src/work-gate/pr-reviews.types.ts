@@ -21,3 +21,6 @@ export type BranchStamp = { branch: string; session: string };
 
 /** Runs a command with its arguments and returns its output. */
 export type SpawnRunner = (command: string, commandArguments: string[]) => string;
+
+/** Whether the host was read this tick, and what the read gave: `stamps` is null when git refused. */
+export type StampsAsked = { stamps: Map<string, string> | null };

@@ -13,7 +13,7 @@ export type SweepRow = {
 /** The GitHub reader and the repositories the sweep rows are read from, each live when omitted. */
 export type SweepReads = { run?: (arguments_: string[]) => string; repo?: string; repos?: readonly { key: string; repo: string }[] };
 /** A claimed row as the listing returns it: its number, labels and body. */
-export type ListedRow = { number: number; labels?: { name: string }[]; body?: string | null };
+export type ListedRow = { number: number; labels?: { name: string }[]; body: string | null };
 /** The seams of the row writes: the comment, the ledger append and where the ledger is. Each defaults to the live one. */
 export type ReportIo = {
   comment?: (row: number, body: string) => void; record?: typeof recordFailures; logPath?: () => string; report?: (line: string) => void;
@@ -33,7 +33,7 @@ export type ReportOneSweepInput = { now: number; repo: string; writes: Required<
 /** The claim's time and the reports already on its row. */
 export type ClaimOf = { claimedAt: number; reported: SweepRow["reported"] };
 /** A pull request as the code repositories list it: when it was created and what it says. */
-export type PullRequestDate = { created_at?: string; body?: string | null };
+export type PullRequestDate = { created_at?: string; body: string | null };
 /** The inputs of the freeze over sweeps already read: the claim's files and number, the sweeps read, and the clock. */
 export type SweepFreezeOfOptions = { myFiles: string[]; issueNumber: number; sweeps: SweepRow[] | null; now?: number };
 /** The inputs of the freeze verdict over sweeps already read. */

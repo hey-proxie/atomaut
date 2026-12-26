@@ -1,6 +1,6 @@
 import { ANYONE, UNASSIGNED, YOU } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
 import { labelChoice } from "../../../src/ticket-mode/ticket-picking/label-filters.ts";
-import { config, OTHER, queueingConfig, queueOf, ticket } from "../../test/fixtures.ts";
+import { config, OTHER, queueingConfig, queueOf, ticket, unassignedTicket } from "../../test/fixtures.ts";
 import { ALL_GOALS_ID } from "../shell/shell-model.ts";
 import {
   ALL_ITEM, countText, emptyPanelOf, groupOfMenu, isEverythingOpen, labelMenus, NO_TICKETS_TEXT, NOTHING_ASSIGNED_TEXT, pickableIn, planMenu, priorityMenu, queueOptionsOf, scopeWords,
@@ -137,7 +137,7 @@ describe("everythingOpen", () => {
 
 describe("the Assignee segments and the count", () => {
   const mine = [ticket({ key: "A11-1" }), ticket({ key: "A11-2" })];
-  const theirs = [ticket({ key: "A11-3", assignee: OTHER }), ticket({ key: "A11-4", assignee: null })];
+  const theirs = [ticket({ key: "A11-3", assignee: OTHER }), unassignedTicket({ key: "A11-4" })];
   const all = [...mine, ...theirs];
   const source = (changes: Partial<SegmentSource> = {}): SegmentSource => ({ ofProject: all, all, scope: YOU, config: config(), held: null, scopesRead: new Set(), ...changes });
 
@@ -238,9 +238,9 @@ describe("the filter menus", () => {
     const [menu] = labelMenus(tickets, tickets, new Set([labelChoice("Type", "bug")]));
     expect(menu.name).toBe("Type: bug");
     expect(menu.items[0]).toMatchObject({ id: ALL_ITEM, chosen: false });
-    expect(groupOfMenu(menu.id)).toBe("Type");
+    expect(groupOfMenu(menu.id)).toEqual({ group: "Type" });
     const noGroupMenu = labelMenus(tickets, tickets, new Set())[1];
-    expect(groupOfMenu(noGroupMenu.id)).toBeNull();
+    expect(groupOfMenu(noGroupMenu.id)).toEqual({ group: null });
     expect(groupOfMenu("priority")).toBeUndefined();
   });
 });

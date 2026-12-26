@@ -18,7 +18,7 @@ const PARTS = [["Requests", "requests"], ["Board", "board"], ["Page", "page"]] a
 export function loopLine(health: LoopHealth): LoopLine | null {
   const shown = health.requests ?? health.board;
   if (shown === undefined) return null;
-  const flags = healthFlags(health.figures, health.watchdog).map((flag) => flag.text);
+  const flags = healthFlags(health.figures ?? null, health.watchdog ?? null).map((flag) => flag.text);
   const isWarn = shown.p99Ms >= WARN_MS;
   const text = `Loop p99 ${delayText(shown.p99Ms)}${isWarn ? ": background work is holding the board" : ""}`;
   const title = PARTS.map(([label, part]) => {

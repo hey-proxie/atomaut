@@ -7,7 +7,7 @@ export type BranchRecoveryRequest = { branch: string; head: string; status: Trac
 /** Reads a commit hash, or the empty string when there is none. */
 export type CommitReader = () => string;
 /** The git reader and the primary checkout whose ignore rules decide what is work; both optional. */
-export type TrackedStatusOptions = { git?: WorktreeGit; ignoreAuthority?: string | null; };
+export type TrackedStatusOptions = { git?: WorktreeGit; ignoreAuthority: string | null; };
 /** What a tree's tracked and untracked changes add up to, or `unknown` when git could not say. */
 export type TrackedStatusReading = { tracked: number; untrackedWork: boolean; ignorable: string[]; intentToAdd: string[]; } | "unknown";
 /** The primary checkout whose ignore rules decide what is work, and the git reader. */

@@ -19,7 +19,7 @@ export type PopulationOptions = { withPr: boolean; red?: boolean };
 
 /** One reading to take: the pull requests, comments and closings the blocker-cleared read is given. */
 export interface Scenario {
-  claimed?: number; comments?: Comment[]; openElsewhere?: Pr[] | null; mergedElsewhere?: Pr[] | null; closings?: Map<number, number> | null;
+  claimed?: number; comments?: Comment[]; openElsewhere?: Pr[]; mergedElsewhere?: Pr[]; elsewhereUnread?: boolean; closings?: Map<number, number>; closingsUnread?: boolean;
   /** `false`: do not pass the facts at all (today's caller). */
   facts?: boolean;
   /** The clock `blockerClearedReading` is asked at. */

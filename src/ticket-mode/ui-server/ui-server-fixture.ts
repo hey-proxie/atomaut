@@ -75,14 +75,14 @@ export async function pairedCookie(base: string, key: string): Promise<string> {
  * @param options.remembering the state folder of the last-known reads, and whether the instance is down
  * @param options.healBuild what runs to heal the build, when a test gives one
  */
-export async function ui(list: readonly Connection[], { refusal = null, sshFails = false, mintTerminal, queue, terminal, lookupFails = false, uiBuilds, noBuild, remembering, healBuild }: UiOptions = {}) {
+export async function ui(list: readonly Connection[], { refusal, sshFails = false, mintTerminal, queue, terminal, lookupFails = false, uiBuilds, noBuild, remembering, healBuild }: UiOptions = {}) {
   const local = await instance({ mintTerminal, queue, terminal });
   const ssh = sshRunner({ fails: sshFails });
   const forwarded: ForwardedCall[] = [];
   const connections = connectionsOf(list, local, ssh.runner);
   const forward = forwarderFor({ lookupFails, remembering, forwarded });
   const sessions = browserSessions(browserSessionsPath(local.stateDir), () => 7);
-  const served = await listen((port) => createUi({ port, key: local.key, sessions, read: { connections: list, refusal, migrated: null }, connections, forward, uiBuilds, noBuild, ...(healBuild === undefined ? {} : { healBuild }), ...(remembering === undefined ? {} : { lastKnown: createLastKnown(lastKnownDirectory(remembering.stateDir)) }) }).handle);
+  const served = await listen((port) => createUi({ port, key: local.key, sessions, read: { connections: list, refusal: refusal ?? null, migrated: null }, connections, forward, uiBuilds, noBuild, ...(healBuild === undefined ? {} : { healBuild }), ...(remembering === undefined ? {} : { lastKnown: createLastKnown(lastKnownDirectory(remembering.stateDir)) }) }).handle);
   const close = async () => { await served.close(); await local.close(); };
   return { ...served, local, ssh, forwarded, close, [Symbol.asyncDispose]: close };
 }

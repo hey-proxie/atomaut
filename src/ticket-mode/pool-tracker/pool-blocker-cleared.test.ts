@@ -47,7 +47,7 @@ test("A11-274: a parked run that stopped without an outcome is released once its
 
 test("A11-258: a needs-human run that holds no pull request but names one in its reason waits on it, and takes the same path when it merges", async () => {
   const made = world();
-  parkedNeedsHuman(made, { held: false, state: "open", body: null, reason: `${QUESTION} (${PR})` });
+  parkedNeedsHuman(made, { held: false, state: "open", body: "none", reason: `${QUESTION} (${PR})` });
   await made.pool.refreshTracker();
   assert.equal(run(made).review, undefined, "while it is open the run is not changed: nothing watches, retries or holds against it as a round");
   assert.deepEqual([run(made).phase, run(made).workspace, closed(made)], ["finished", "w1", []], "still parked: nothing merged yet");
@@ -97,7 +97,7 @@ test("A11-258: a cancelled ticket's parked needs-human run, whose merged bodies 
 
 test("A11-258: a needs-human whose pull request is still open stays parked and asking", async () => {
   const made = world();
-  parkedNeedsHuman(made, { state: "open", body: null });
+  parkedNeedsHuman(made, { state: "open", body: "none" });
   await made.pool.refreshTracker();
   assert.deepEqual([run(made).phase, run(made).workspace, closed(made), runStatus(run(made))], ["finished", "w1", [], "needs-you"]);
 });

@@ -95,7 +95,7 @@ const assertLabelRefused = async (rigged: ReturnType<typeof rig>, label: string,
 
 test("#4904 DONE-WHEN 1: a refused row is not lowered by a label -- tier:sonnet-medium, tier:sonnet-high and tier:haiku each give Sonnet/high with the refusal, and the provider is not asked", async () => {
   const rigged = rig({ triage: JEV, switches: ON, body: routeReply(at("haiku/high", 0.95)) });
-  const refused: Partial<RouteRow>[] = [{ labels: ["lane:ceo"] }, { labels: ["needs:chairman"] }, { body: bodyOf({ region: [".github/workflows/ci.yml"] }) }, { body: bodyOf({ acceptance: null }) }];
+  const refused: Partial<RouteRow>[] = [{ labels: ["lane:ceo"] }, { labels: ["needs:chairman"] }, { body: bodyOf({ region: [".github/workflows/ci.yml"] }) }, { body: bodyOf({ acceptance: "" }) }];
   for (const label of ["tier:sonnet-medium", "tier:sonnet-high", "tier:haiku"]) {
     for (const over of refused) {
       await assertLabelRefused(rigged, label, over);

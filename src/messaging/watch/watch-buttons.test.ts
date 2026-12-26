@@ -83,7 +83,7 @@ function watcher({ rows, provider }: WatcherInput) {
     path, ledger, provider,
     advance: (ms: number) => { at += ms; },
     now: () => at,
-    pass: () => runWatch({ github: {}, provider, ledger: ledger(), now: () => at, repo: REPO, summary: null, sources: [briefSource(REPO, () => rows as RequestRow[])] }),
+    pass: () => runWatch({ milestonesPath: null, failureLogPath: null, github: {}, provider, ledger: ledger(), now: () => at, repo: REPO, summary: null, sources: [briefSource(REPO, () => rows as RequestRow[])] }),
     lines: () => readLedgerLines(path),
   };
 }

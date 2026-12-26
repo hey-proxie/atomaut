@@ -1,5 +1,5 @@
 /** A check list as GraphQL answers it: its checks, and whether another page follows. */
-export type Contexts = Readonly<{ pageInfo?: Readonly<{ hasNextPage?: boolean; endCursor?: string | null }>; nodes?: readonly unknown[] }>;
+export type Contexts = Readonly<{ pageInfo?: Readonly<{ hasNextPage?: boolean; endCursor: string | null }>; nodes?: readonly unknown[] }>;
 
 /** The check list as far as it was read, and why it stops short of the whole (null when it is whole). */
 export type ReadRollup = Readonly<{ contexts: Contexts; cut: string | null }>;

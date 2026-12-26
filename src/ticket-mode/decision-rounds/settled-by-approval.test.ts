@@ -88,7 +88,7 @@ const assertRoundStays = (run: Run): void => {
 };
 
 /** The lines of the card of `run`. */
-const cardOf = (run: Run): string[] => cardNoteLines(listEntry(run.entry()), { queue: { entries: [run.entry()] }, publisher: undefined, now: clock.ms });
+const cardOf = (run: Run): string[] => cardNoteLines(listEntry(run.entry()), { queue: { entries: [run.entry()] }, publisher: undefined, now: clock.ms }, null);
 
 test("HEY-325: an approval after the decision ends the queued round with no worker, says why on the card, and lifts the hold", async () => {
   const run = await askedRun();

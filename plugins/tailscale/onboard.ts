@@ -3,7 +3,7 @@ import type { PluginDependencies } from "../../src/plugins/manifest.ts";
 import type { Held, LoopbackPorts, RemovalRefusal } from "./onboard.types.ts";
 import { DEFAULT_TERMINAL_PORT, loopbackPort } from "./checks.ts";
 import { createExposure, tailnetPortsOf } from "./exposure.ts";
-import { operatorFix, serveStatusArgv, statusArgv, TAILNET_PORT_DEFAULTS, TAILSCALE_MS, isMissing, refused } from "./tailnet.ts";
+import { tailscaleResultOf, operatorFix, serveStatusArgv, statusArgv, TAILNET_PORT_DEFAULTS, TAILSCALE_MS, isMissing, refused } from "./tailnet.ts";
 import type { StepResult, PluginSettings, OnboardStep } from "../../src/plugins/manifest.types.ts";
 
 /** What onboard says when `tailscale` cannot start. */
@@ -20,7 +20,7 @@ const user = (dependencies: Pick<PluginDependencies, "env">): string => dependen
  */
 const isInstalled = (dependencies: Pick<PluginDependencies, "exec">): boolean => !isMissing(askStatus(dependencies));
 
-const askStatus = (dependencies: Pick<PluginDependencies, "exec">) => dependencies.exec("tailscale", statusArgv(), { timeoutMs: TAILSCALE_MS });
+const askStatus = (dependencies: Pick<PluginDependencies, "exec">) => tailscaleResultOf(dependencies.exec("tailscale", statusArgv(), { timeoutMs: TAILSCALE_MS }));
 
 /**
  * The steps report without stopping onboard, since the services are started afterwards and serve their own entries (`atomaut start`), and `atomaut doctor` says what is still missing.
@@ -39,7 +39,7 @@ export const ONBOARD_STEPS: readonly OnboardStep[] = [
     explain: "Says the command to run when Tailscale will not let this user change its serve config: make the user its operator.",
     async run(_settings, dependencies): Promise<StepResult> {
       if (!isInstalled(dependencies)) return { ok: true, detail: "" };
-      const result = dependencies.exec("tailscale", serveStatusArgv(), { timeoutMs: TAILSCALE_MS });
+      const result = tailscaleResultOf(dependencies.exec("tailscale", serveStatusArgv(), { timeoutMs: TAILSCALE_MS }));
       const isDenied = result.status !== 0 && /access denied/i.test(result.stderr || result.stdout);
       return isDenied ? { ok: false, detail: `${user(dependencies)} is not the operator of this machine's Tailscale, which the board's serve entries need: run \`${operatorFix(user(dependencies))}\``, summary: "Tailscale does not let you change what it serves" } : { ok: true, detail: "" };
     },

@@ -5,7 +5,7 @@ import { compareWeeks, type aggregate, type unmerged } from "./report.ts";
 import type { dearestPhase } from "./phases.ts";
 import type { WakeDifference } from "./wake-counts.types.ts";
 import type { RepeatClass, Share, Split, Tally } from "./index.types.ts";
-import type { CauseFigures, CutFigures, DollarsOptions, RenderFooter } from "./render.types.ts";
+import type { CauseLineFigures, CutFigures, DollarsOptions, RenderFooter } from "./render.types.ts";
 import { DEAREST, DIFFERENCES_LISTED, DOLLAR_DECIMALS, GITHUB_CLASSES, NOT_HELD, PERCENT, SHARE_DECIMALS, WEEK_MS } from "./constants.ts";
 import { weekStart } from "./tallies.ts";
 
@@ -203,17 +203,22 @@ function classLine(entry: RepeatClass, githubUnread: number) {
  */
 function causeLines(entry: RepeatClass) {
   if (!entry.causes || entry.causes.length === 0) return [];
-  const rows = entry.causes.map((own) => causeRow(own.deferred ? `${own.cause} @deferred` : own.cause, own, own.split));
+  const rows = entry.causes.map((own) => causeRow(own.deferred ? `${own.cause} @deferred` : own.cause, own, gap(own.medianGapMs)));
   const heads = SPLIT_COLUMNS.map(([, label]) => label.padStart(SPLIT_WIDTH)).join(" ");
   return [`      ${"by gate cause".padEnd(40)} ${"repeats".padStart(5)} ${"distinct keys".padStart(13)}  ${"median gap".padStart(9)}  ${heads}  dollars`, ...rows,
-    ...(entry.split ? [causeRow("all causes", entry, entry.split)] : [])];
+    ...(entry.split ? [causeRow("all causes", entry, "")] : [])];
 }
 
-function causeRow(name: string, own: CauseFigures, split: Split | undefined) {
+/**
+ * One line of a cause table: the figures of a cause, or of the class's total, with its split and dollars read from them.
+ * @param name the label the line is shown under
+ * @param own the figures the line prints: a cause's, or the class's
+ * @param median the median-gap cell: a cause's own gap, or blank for the class's total, which has none
+ */
+function causeRow(name: string, own: CauseLineFigures, median: string) {
   const money = typeof own.dollars === "number" ? dollars(own.dollars, { floor: own.floor }) : `dollars: ${own.dollars}`;
   const keys = own.keys === undefined ? "" : String(own.keys);
-  const median = own.medianGapMs === undefined ? "" : gap(own.medianGapMs);
-  return `      ${name.padEnd(40)} ${String(own.count).padStart(5)} ${keys.padStart(13)}  ${median.padStart(9)}  ${splitCells((split as Split)).trimEnd()}  ${money}${own.unpriced ? ` (${own.unpriced} turns unpriced)` : ""}`;
+  return `      ${name.padEnd(40)} ${String(own.count).padStart(5)} ${keys.padStart(13)}  ${median.padStart(9)}  ${splitCells((own.split as Split)).trimEnd()}  ${money}${own.unpriced ? ` (${own.unpriced} turns unpriced)` : ""}`;
 }
 
 const signed = (value: number | null) => (value === null ? "n/a" : `${value < 0 ? "-" : "+"}$${Math.abs(value).toFixed(DOLLAR_DECIMALS)}`);

@@ -45,7 +45,7 @@ async function assertEveryCommandAccepted(hostText: string, projectText: string)
 /** The entry the Plugins page would show for each plugin, read from the files of `host` and `project`. */
 async function entriesOf(host: Scratch, project: Scratch) {
   const { providers, messaging, catalog } = await planContextOf({ hostPath: host.hostPath, projectPath: project.hostPath, catalog: buildCatalog() });
-  const health = pluginHealth({ catalog, providers, messaging, load: { loaded: [], unbuilt: [], refusals: [] }, checks: {}, version: "v0.0.0" });
+  const health = pluginHealth({ catalog, providers, messaging, load: { loaded: [], unbuilt: [], refusals: [] }, checks: {}, messagingFailure: null, version: "v0.0.0" });
   return health.concerns.flatMap((concern) => concern.plugins);
 }
 

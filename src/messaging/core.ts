@@ -9,7 +9,7 @@ import { AUDIENCE, AUDIENCES } from "./providers/provider-contract.ts";
 import { createRateLimiter, DEFAULT_RATE } from "./rate-limit.ts";
 import { inFormFor, spokenForm } from "./answers/spoken.ts";
 import { composeDigest, fit } from "./answers/digest-text.ts";
-import type { Attempted, ButtonCapability, ButtonsOf, Config, ConfigOverrides, Decision, Effects, EventRead, HoldDown, KeyedRaw, LedgerExtraBound, LedgerWriterSite, LimiterSite, MessengerOptions, OpenState, Plan, PlanSite, PlanTiming, ReminderSite, SendBound, SendPlan, SendResult, TextLimits } from "./core.types.ts";
+import type { Attempted, ButtonCapability, ButtonsOf, Config, ConfigOverrides, Decision, Effects, EventRead, HoldDown, LedgerExtraBound, LedgerWriterSite, LimiterSite, MessengerOptions, OpenState, Plan, PlanSite, PlanTiming, ReminderSite, SendBound, SendPlan, SendResult, TextLimits } from "./core.types.ts";
 import type { MessagingEvent } from "./watch/event.types.ts";
 import type { KeyRecord } from "./ledger/ledger.types.ts";
 export { composeDigest } from "./answers/digest-text.ts";
@@ -112,7 +112,7 @@ function readEvent(raw: unknown): EventRead {
 
 /** A malformed `raw` event is a watcher bug and must be loud (`error` says why, `record` writes it), but it must not stop the well-formed ones behind it. */
 function recordInvalid({ record }: Effects, raw: unknown, error: unknown): Decision {
-  const rawKey = (raw as KeyedRaw)?.key;
+  const rawKey = raw !== null && typeof raw === "object" && "key" in raw ? raw.key : undefined;
   const key = typeof rawKey === "string" ? rawKey : null;
   record({ key, status: STATUS.invalid, error: describeError(error) });
   return { key: key ?? "", action: "invalid" };

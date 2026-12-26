@@ -18,6 +18,7 @@ import type { ListedPaneStatus } from "./index.types.ts";
  * @param held the claimed rows
  * @param given the caller's workspace listing, `null` for none, or `undefined` to read it live
  */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- `undefined` (the caller left `agents` out) reads live, and `null` is the caller's own unreadable listing
 export function agentsFor(held: any[], given: ListedPaneStatus[] | null | undefined): ListedPaneStatus[] | null {
   if (given !== undefined) return given;
   return held.length > 0 ? readAgents() : null;
@@ -28,6 +29,7 @@ export function agentsFor(held: any[], given: ListedPaneStatus[] | null | undefi
  * @param held the claimed rows
  * @param given the caller's restart time, `null` for none, or `undefined` to read it live
  */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- `undefined` (the caller left `restartAt` out) reads live, and `null` is the caller's own unknown restart
 export function restartFor(held: any[], given: number | null | undefined): number | null {
   if (given !== undefined) return given;
   return held.length > 0 ? readHerdrRestart(systemctlRun) : null;
@@ -56,10 +58,10 @@ export function readAckedSessions(path: string): Record<string, string> {
  * The herdr agent listing's session ids the restart notice reads (#458): the caller's reading when it has one, else a live one -- unless the caller
  * supplied the workspace listing (`agents`) and not this, which is a fixture, and makes no herdr call. Only when some row is claimed.
  * @param held the claimed rows
- * @param given the caller's session ids, `null` for none, or `undefined` to read them live
+ * @param given the caller's session ids, or `undefined` to read them live
  * @param agents the caller's workspace listing, if it gave one
  */
-export function agentSessionsFor(held: any[], given: Map<string, string> | null | undefined, agents: unknown): Map<string, string> | null {
+export function agentSessionsFor(held: any[], given: Map<string, string> | undefined, agents: unknown): Map<string, string> | null {
   if (given !== undefined) return given;
   return agents === undefined && held.length > 0 ? readAgentSessions() : null;
 }

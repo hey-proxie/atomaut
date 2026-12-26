@@ -26,12 +26,12 @@ const said = new Set<string>();
  * seat never reads the host file. `enabled` is the seam a test hands.
  * The placement is the page's own caveat, new conversations only and never a mid-session system change, which is why it sits in the first-contact preamble: a follow-up never carries it, because `addressed` returns before the tail.
  * @param options the seat's model and the optional flag reader a test hands in
- * @param options.model the id the seat was started with, or null when it has none
+ * @param options.model the id the seat was started with, or left out when it has none
  * @param options.enabled reads whether the brief is on, by default from the host declaration
  * @returns the tail to append to the first order, or an empty string
  */
-export function haikuBriefTail({ model = null, enabled = haikuBriefEnabled }: HaikuBriefTailOptions = {}): string {
-  if (!isHaiku(model) || !enabled()) return "";
+export function haikuBriefTail({ model, enabled = haikuBriefEnabled }: HaikuBriefTailOptions = {}): string {
+  if (!isHaiku(model ?? null) || !enabled()) return "";
   return `\n\nTwo things Anthropic's guidance for Claude Haiku 5.5 says this model gets wrong, so they are said here once:\n\n${STOP_EARLY_TEXT}\n\n${VERIFY_TEXT}\n\n${QUOTE_LINE}`;
 }
 

@@ -68,7 +68,6 @@ export function closesUnresolvedPrs(prs: any[] | null): any[] {
   return held.map(({ pr }) => pr).toSorted((a, b) => Number(a.number) - Number(b.number));
 }
 
-// eslint-disable-next-line unicorn/prefer-default-parameters -- `prs` may be `null` (not read), which an undefined-only default would not cover
 function declaringCandidatesOf(prs: any[] | null) {
   const candidates = (prs ?? [])
     .filter((pr) => Array.isArray(pr.closingIssuesReferences) && typeof pr.body === "string")

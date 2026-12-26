@@ -4,7 +4,7 @@ import type { OrgSideVerdict } from "../../../specs/acceptance-commands.types.ts
 export type ArmingPull = { headRefOid?: unknown; };
 
 /** The seams of `acceptanceGateOf`: the pull request lookup and the org-side verdict. */
-export type AcceptanceGateSeams = { prOf: (number: number) => ArmingPull | null | undefined; gateOf: (pr: any) => OrgSideVerdict | null; };
+export type AcceptanceGateSeams = { prOf: (number: number) => ArmingPull | undefined; gateOf: (pr: any) => OrgSideVerdict | null; };
 
 /** A pull request the gate would not arm, and why. */
 export type WithheldPull = { number: number; why: string; };
