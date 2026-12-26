@@ -142,7 +142,7 @@ test("blankComments reads a template literal of 20 million characters, which a f
 
 /** The files the oracle, TypeScript's own comment ranges, is asked about. Named by literal relative paths, so `check:changed` selects this test when one of them changes. */
 const REAL_FILES = [
-  "../wake-reviewer-instance.test.ts",
+  "../packaging/wake-reviewer/wake-reviewer-instance.test.ts",
   "../wake/fyi-queue.ts",
   "../trace/store.ts",
   "./walk-scope.ts",
@@ -213,7 +213,7 @@ function isDisagreeingWithOracle(path: string, blank: TextBlanker): boolean {
 
 test("HEY-81: the code after a /* in a string of wake-reviewer-instance.test.ts is read", () => {
   const text = readFileSync(REAL_FILES[0], "utf8");
-  const reference = "new URL(\"./agents/herdr-agents.ts\", import.meta.url)";
+  const reference = "new URL(\"../../agents/herdr-agents.ts\", import.meta.url)";
   assert.ok(text.includes(reference), "the file no longer holds the case this test is about");
   assert.ok(!REPLACED_BLANKERS["the copy's stripComments"](text).includes(reference), "the case no longer defeats the replaced blanker");
   assert.ok(blankComments(text).includes(reference));

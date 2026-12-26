@@ -1,0 +1,157 @@
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- the reads run on the fake code host's rows (A11-160, step 6), and the one that reaches the real `defaultRun` runs in a child with a stub `gh` first on PATH (#3724)
+/**
+ * #3724: A REFUSED READ OF ONE SHA IS NAMED, AND A STALE EVIDENCE HEAD SAYS NOTHING.
+ *
+ * THE DEFECT, measured 2026-10-05: `gh: Not Found (HTTP 404)` repeated for 30+ ticks and named no repository, pull request or sha. It was
+ * `readPatchId` reading `compare/main...<head>` for a head a review named and a force-push had removed. The read caught the refusal and
+ * returned `null`, which was right, but `defaultRun` inherits stderr, so `gh`'s own line went to the journal beside it.
+ *
+ * (1) is the RED control: the REAL `defaultRun` with a `gh` that answers 404, run here with its stderr captured. A stub `run`
+ *     cannot show it, since a stub never writes to the child's stderr. (2) and (3) are the two directions of the classification: a stale sha
+ *     is silent, any other refusal is ONE line per tick that names the repository, the path and the status. (4) pins that a 404 of a read
+ *     that is not of a sha still reaches stderr, so the capture is not a way of silencing every `gh`.
+ */
+import { afterEach, test } from "node:test";
+import assert from "node:assert/strict";
+import { defaultRun, inRepository } from "../../work-gate/reads/read-memo-and-exit.ts";
+import { readCommitShas, readFailingChecks, withPatchIds } from "../../work-gate/causes/pr-reviews.ts";
+import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import type { FakeRowsWorld } from "../../plugins/fakes/code-host-rows.ts";
+import { answeringPrograms } from "../../lib/stand-in-programs.test.support.ts";
+import type { StandIn } from "../../lib/stand-in-programs.test.support.types.ts";
+import { inProcess } from "../../lib/in-process-command.test.support.ts";
+import type { EnrichedPr, ReadBody } from "./work-gate-refused-read.types.ts";
+
+afterEach(() => forgetActivation());
+
+function assertStaleShaSilent(status: string) {
+  const { asked } = hostWhere(ghRefusal(`gh: ${status}`));
+  let result: object[] = [];
+  const told = toldDuring(() => { result = withPatchIds([reviewedAtStaleHeads()], undefined, null); });
+  assert.deepEqual(told, [], `${status}: nothing is written`);
+  assert.deepEqual(Object.keys(enriched(result[0]) ?? {}), [HEAD], `${status}: unenriched by the stale heads, enriched by the head`);
+  assert.equal(asked().length, 3, "the control: both stale heads WERE read, so the silence is not an unread population");
+}
+
+function assertRefusalToldOncePerTick(refusal: Error, says: string) {
+  const { asked } = hostWhere(refusal);
+  let result: object[] = [];
+  const told = toldDuring(() => { result = inRepository("a11ign/lab", () => withPatchIds([reviewedAtStaleHeads()], undefined, null)); });
+  assert.equal(told.length, 1, `${says}: two heads were refused and ONE line was told: ${told.join("|")}`);
+  assert.match(told[0], /^REFUSED READ in a11ign\/lab: `gh api repos\/a11ign\/lab\/compare\/main\.\.\.<sha>` answered /);
+  assert.ok(told[0].includes(says), told[0]);
+  assert.deepEqual(Object.keys(enriched(result[0]) ?? {}), [HEAD], `${says}: still read at the head`);
+  assert.equal(asked().length, 3);
+  assert.deepEqual(toldDuring(() => inRepository("a11ign/lab", () => withPatchIds([reviewedAtStaleHeads()], undefined, null))), [],
+    `${says}: told once, so the same fault in the same tick is not told again`);
+}
+
+const HEAD = "a".repeat(40);
+const STALE = "c8fe8f58";
+const ALSO_STALE = "b".repeat(8);
+const DIFF = "diff --git a/x b/x\n@@ -1 +1 @@\n-a\n+b\n";
+
+const GREEN = [{ name: "gate", status: "COMPLETED", conclusion: "SUCCESS", startedAt: "2026-10-06T00:00:00Z" }];
+/** A settled-green pull request whose reviews name two heads that are no longer its own: the shape that makes `withPatchIds` read each. */
+const reviewedAtStaleHeads = () => ({ number: 4, headRefOid: HEAD, baseRefName: "main", statusCheckRollup: GREEN, labels: [], body: "",
+  reviews: [STALE, ALSO_STALE].map((oid) => ({ state: "COMMENTED", commit: { oid }, body: "" })) });
+
+/** The error `execFileSync` throws for a `gh` that printed `message` on stderr and exited 1. */
+const ghRefusal = (message: string) => Object.assign(new Error(`Command failed: gh api\n${message}`), { status: 1, stderr: message });
+
+/** The fake code host with the head's compare answering a diff and each stale head's compare refused with `refusal`; `asked()` lists the compares read. */
+function hostWhere(refusal: Error) {
+  const host = createFakeCodeHost();
+  const world: FakeRowsWorld = host.rowsWorld;
+  for (const [key, answer] of [[`main...${HEAD}`, DIFF], [`main...${STALE}`, refusal], [`main...${ALSO_STALE}`, refusal]] as const) world.gate.diffs.set(key, answer);
+  substituteCodeHost(host);
+  return { world, asked: () => world.calls.filter((call) => call.startsWith("compareDiffOf ")) };
+}
+
+/** What `read` wrote to this process's stderr, line by line. */
+function toldDuring(read: ReadBody): string[] {
+  const told: string[] = [];
+  readTelling(read, told);
+  return told;
+}
+
+function readTelling(read: ReadBody, told: string[]) {
+  const restore = redirectStderr(told);
+  try {
+    read();
+  } finally {
+    restore();
+  }
+}
+
+function redirectStderr(told: string[]) {
+  const write = process.stderr.write;
+  process.stderr.write = ((chunk: string) => { told.push(chunk); return true; }) as typeof process.stderr.write;
+  return () => { process.stderr.write = write; };
+}
+
+
+const enriched = (pr: object) => (pr as EnrichedPr).patchIds;
+
+/** A `gh`, the `file` asked for, that answers the head's compare by its `args` and 404s everything else. */
+const onlyTheHeadCompares: StandIn = ({ file, args }) => {
+  if (file !== "gh") return undefined;
+  return args.join(" ").endsWith(`...${HEAD}`) ? { stdout: DIFF } : { status: 1, stderr: "gh: Not Found (HTTP 404)\n" };
+};
+
+/** The two readers over the REAL `defaultRun`, then a read that is not of a sha. */
+function readWithTheRealRunner(): void {
+  forgetActivation();
+  inRepository("o/r", () => {
+    const [read] = withPatchIds([reviewedAtStaleHeads()], defaultRun, null);
+    process.stdout.write(`${JSON.stringify(Object.keys((read as EnrichedPr).patchIds ?? {}))}\n`);
+    readCommitShas(4, defaultRun);
+    readALabelThatIsNotThere();
+  });
+}
+
+/** The read that is not of a sha: its caller handles the refusal. */
+function readALabelThatIsNotThere(): void {
+  try {
+    defaultRun(["api", "repos/o/r/labels/nope"]);
+  } catch {
+    return;
+  }
+}
+
+test("(1) the REAL `defaultRun`: a refused compare of a stale head prints nothing, and a refused list of commits is told", async () => {
+  const ran = await answeringPrograms(onlyTheHeadCompares, () => inProcess(readWithTheRealRunner, { GH_REPO: "o/r" }));
+  assert.equal(ran.stdout.trim(), JSON.stringify([HEAD]), "the pull request is enriched at its head alone");
+  const lines = ran.stderr.split("\n").filter(Boolean);
+  assert.equal(lines.filter((line) => line.startsWith("gh: Not Found (HTTP 404)")).length, 1,
+    `only the label read (4) reaches the journal as gh's own line: ${lines.join(" | ")}`);
+  assert.equal(lines.filter((line) => line.startsWith("REFUSED READ in o/r:") && line.includes("repos/o/r/pulls/4/commits")).length, 1,
+    "the commits of a pull request are not a sha: its 404 is a fault and is told, naming the repository and the path");
+  assert.equal(lines.length, 2, `nothing else: ${lines.join(" | ")}`);
+});
+
+test("(2) a stale evidence head (404 or 422 on a compare or a commit path) says nothing and the pull request keeps the head's own reading", () => {
+  for (const status of ["Not Found (HTTP 404)", "Unprocessable Entity (HTTP 422)"]) assertStaleShaSilent(status);
+  const { world } = hostWhere(ghRefusal("gh: Not Found (HTTP 404)"));
+  world.gate.failingChecks.set(STALE, ghRefusal("gh: Not Found (HTTP 404)"));
+  assert.deepEqual(toldDuring(() => assert.equal(readFailingChecks(STALE), null)), [], "a commit's check-runs: the same");
+});
+
+test("(3) a refusal that is not a stale sha (403, 502, a timeout) is ONE line naming the repository, the path and the status, per tick and not per head", () => {
+  const cases = [
+    { refusal: ghRefusal("gh: Resource not accessible by integration (HTTP 403)"), says: "HTTP 403" },
+    { refusal: ghRefusal("gh: Bad Gateway (HTTP 502)"), says: "HTTP 502" },
+    { refusal: Object.assign(new Error("spawnSync gh ETIMEDOUT"), { code: "ETIMEDOUT" }), says: "ETIMEDOUT" },
+  ];
+  for (const { refusal, says } of cases) assertRefusalToldOncePerTick(refusal, says);
+});
+
+test("(4) a 404 of a read that is not of a sha is a fault: told, and the answer is `null` rather than empty", () => {
+  const { world } = hostWhere(ghRefusal("gh: Not Found (HTTP 404)"));
+  world.failures.set("commitShasOf", ghRefusal("gh: Not Found (HTTP 404)"));
+  const told = toldDuring(() => assert.equal(inRepository("o/gone", () => readCommitShas(9)), null));
+  assert.equal(told.length, 1);
+  assert.match(told[0], /^REFUSED READ in o\/gone: `gh api repos\/o\/gone\/pulls\/9\/commits` answered HTTP 404/);
+});

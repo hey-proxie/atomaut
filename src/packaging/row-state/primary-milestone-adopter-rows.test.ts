@@ -47,7 +47,7 @@ const REGION = {
   4344: "```\n```\n\nRegion: none -- its deliverable is not a commit: it is a reading posted as a comment on this row, and the row closes on that comment.\n",
   4348: "```\ntoolchain:src/js-to-ts.ts\ntoolchain:src/js-to-ts.test.ts\ntoolchain:README.md\ntoolchain:package.json\ntoolchain:.changeset/js-to-ts-finds-typescript.md\n```\n",
   4357: "```\nits deliverable is not a commit: a ruling (and, for option 1, a repository setting); the follow-up row names its own files\n```\n",
-  4360: "```\natomaut:src/wake.ts\natomaut:src/work-gate-stuck-escalation-keyed.test.ts\natomaut:.changeset/stuck-row-names-its-cause.md\n```\n\nPaths are relative to `a11ign/agent-org`'s root. The tracker is here (agent-org's rows stay tracked here, per the CLAUDE.md routing table).\n",
+  4360: "```\natomaut:src/wake.ts\natomaut:src/packaging/work-gate-claims/work-gate-stuck-escalation-keyed.test.ts\natomaut:.changeset/stuck-row-names-its-cause.md\n```\n\nPaths are relative to `a11ign/agent-org`'s root. The tracker is here (agent-org's rows stay tracked here, per the CLAUDE.md routing table).\n",
   4369: "Region: its deliverable is not a commit (it writes one file and one variable on `a11ign-labs/a11ign-consumer-check`, outside this repository)\n",
   4356: "```\ndocs/unfamiliar-ui-findings.md\nlab:scripts/cantell-by-page-shape.mjs\n```\n\nThe script is named so the Acceptance can run it; it is read, not changed. The capture, the sweep and the script run happen on the control plane and the lab; the only tracked file is the doc.\n",
   cli: "```\npackages/cli/src/run.ts\n```\n",

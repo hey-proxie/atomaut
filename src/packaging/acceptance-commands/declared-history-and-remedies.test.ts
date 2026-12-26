@@ -134,7 +134,7 @@ test("#1116: the remedy names the DISCRIMINATING condition, not only the mechani
 });
 
 test("#1116: the remedy is offered only when it would HOLD — advice a reader cannot follow is worse than none", () => {
-  const already = deriveClosureRequirements(join(TOOL_SRC, "wake-orphaned-handoff.test.ts"));
+  const already = deriveClosureRequirements(join(TOOL_SRC, "packaging", "wake-orders", "wake-orphaned-handoff.test.ts"));
   assert.deepEqual(already, [],
     "this file already declares `// no-token: gh`, so it has no token requirement to be advised about -- "
     + "the control that the advice is not simply appended to everything");

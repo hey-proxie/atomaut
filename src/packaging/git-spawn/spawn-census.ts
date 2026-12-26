@@ -107,7 +107,7 @@ export const GIT_IS_DATA_NOT_A_SPAWN: Record<string, string> = {
   "src/row-claim/worktree-git-readings.ts":
     '`git` is passed to an injected `run` whose default is `defaultRun` in `./claim-runners-and-vocabulary.ts`, which spawns with `sandboxGitEnvironment()` '
     + "-- the file imports no node:child_process, so nothing here can spawn (split of row-claim.ts)",
-  "src/wake-review-recheckout.test.ts":
+  "src/packaging/wake-reviewer/wake-review-recheckout.test.ts":
     'its `git` is an injected fake seam (`checkout: { git, exists, link, root, repoRoot }`) that records each call '
     + "and answers from a map of tree heads -- the file imports node:test, node:assert/strict, node:fs/os/path and "
     + "the modules under test, and has no node:child_process import, so nothing here can spawn (#2771)",
