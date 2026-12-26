@@ -94,7 +94,7 @@ export const isEverythingOpen = (sections: readonly Section[], open: ReadonlySet
  * @param source.config the instance's config
  * @param source.held the tickets held on the instance, when it reads them
  */
-export const chipsOf = ({ ofProject, all, scope, config, held }: SegmentSource): ScopeChip[] => scopeChips(ofProject, scope, { viewer: config.viewer ?? null, held, universe: all });
+export const chipsOf = ({ ofProject, all, scope, config, held }: SegmentSource): ScopeChip[] => scopeChips(ofProject, scope, { viewer: config.viewer ?? null, held: held ?? undefined, universe: all });
 
 /**
  * Whether the page holds the tickets of `scope`: on an instance that reads scopes on demand, a scope not read yet has no count to show. PURE.

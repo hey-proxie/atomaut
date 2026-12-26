@@ -1,7 +1,7 @@
 /** an open issue as `gh issue list --json number,title,body,labels,blockedBy` returns it */
-export type StockRow = { number: number, title?: string, body?: string, labels?: ({ name?: string } | string)[], blockedBy?: { nodes?: { number?: number, state?: string }[] } | null };
+export type StockRow = { number: number, title?: string, body?: string, labels?: ({ name?: string } | string)[], blockedBy?: { nodes?: { number?: number, state?: string }[] } };
 /** one raw timeline entry; only `labeled` ones are read */
-export type TimelineEvent = { event?: string, created_at?: string, label?: { name?: string } | null };
+export type TimelineEvent = { event?: string, created_at?: string, label: { name?: string } | null };
 /** THE SEAM: each member THROWS for a refused read */
 export type TrackerReader = { listRows: () => StockRow[], timeline: (number: number) => TimelineEvent[] };
 /**
