@@ -38,12 +38,18 @@ function partsBeforeFolderChange(commands: readonly string[]): string[] {
 
 /** The commands of one `line`, its comment cut off and the parentheses that close a word dropped. PURE. */
 function commandsOfLine(line: string): string[] {
-  const code = line.replace(COMMENT, "").replaceAll(QUOTED, (quoted, script: string | undefined) => (script === undefined ? quoted.replaceAll(/[&;|]/g, "_") : quoted));
+  const code = withoutQuotedOperators(line.replace(COMMENT, ""));
   return code.split(COMMAND_END).map((part) => part.replaceAll(CLOSING_PARENTHESES, ""));
+}
+
+/** `code` with each operator inside a quoted string, such as the name filter `'one | two'`, made a plain character: it ends no command unless the string is a `-c` script. PURE. */
+function withoutQuotedOperators(code: string): string {
+  return code.replaceAll(QUOTED, (quoted, script: string | undefined) => (script === undefined ? quoted.replaceAll(/[&;|]/g, "_") : quoted));
 }
 
 /** Whether the paths of `part` are relative to another folder: a flag or the config it names says so, or it runs a package script named `<folder>:<name>`, each folder one of `rootDirectories`. PURE. */
 function isBasedElsewhere(part: string, rootDirectories: readonly string[]): boolean {
-  if (BASE_FOLDER_FLAG.test(part) || rootDirectories.includes(FOLDER_CONFIG.exec(part)?.groups?.folder ?? "")) return true;
+  const configFolder = FOLDER_CONFIG.exec(part)?.groups?.folder ?? "";
+  if (BASE_FOLDER_FLAG.test(part) || rootDirectories.includes(configFolder)) return true;
   return part.split(/[\s'"`(]+/).some((word) => rootDirectories.some((folder) => word.startsWith(`${folder}:`)));
 }

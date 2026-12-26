@@ -117,7 +117,7 @@ function commandMisses(path: string, section: ReturnType<typeof extractAcceptanc
   if (section.kind === "none") return [];
   if (section.kind !== "commands") return [{ kind: "acceptance", what: `${path} has no single \`Acceptance:\` section with a command in it`, add: block }];
   return section.commands.filter((command) => endsInsideQuote(command) || endsInOperator(command) || /\\\s*$/.test(command))
-    .map((command): Miss => ({ kind: "acceptance", what: `${path}: this command does not parse, with an open quote or a trailing operator: ${command}`, add: "<the whole command>" }));
+    .map((command) => ({ kind: "acceptance", what: `${path}: this command does not parse, with an open quote or a trailing operator: ${command}`, add: "<the whole command>" }));
 }
 
 /** One miss for each test file that the commands of `section`, read from the acceptance file at `path`, name and `head` does not hold. PURE. */

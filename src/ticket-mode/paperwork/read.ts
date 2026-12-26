@@ -108,7 +108,7 @@ async function listedTrees(git: Clone["git"], { base, head }: Commits): Promise<
   const headRoot = entries.filter((entry) => !pathOf(entry).includes("/")).join("\0");
   return {
     root: treeRootOf([headRoot, await git(["ls-tree", "-z", base])]),
-    headFiles: new Set(entries.filter((entry) => entry.includes(" blob ")).map(pathOf)),
+    headFiles: new Set(entries.filter((entry) => /^\d+ blob /.test(entry)).map(pathOf)),
   };
 }
 
