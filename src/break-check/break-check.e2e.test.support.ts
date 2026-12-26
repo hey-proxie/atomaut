@@ -1,8 +1,11 @@
 /** HEY-439: a made-up repository for `break-check`, whose faults never end, and what its tests check of a run */
 import assert from "node:assert/strict";
+import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 import { fixtureGit } from "../lib/git/git-fixture.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { liveDependencies } from "../ticket-mode/jobserver/budget-host.ts";
@@ -96,8 +99,30 @@ function assertNothingLeft(root: string, before: string): void {
   if (process.platform === "linux") assert.deepEqual(processesInCopies(), [], "no process of either fault is left");
 }
 
+/** The failed units of the user's manager that are break-check's, started by the process `pid`. */
+export async function failedScopesOf(pid: number): Promise<string[]> {
+  const listed = await liveDependencies().systemctl(["list-units", "--state=failed", "--plain", "--no-legend", "*break-check*.scope"]);
+  return listed.split("\n").filter((line) => line.includes(String(pid)));
+}
+
 /** A printer, and the lines it was given. */
 export function listening() {
   const lines: string[] = [];
   return { lines, print: (text: string): void => void lines.push(text) };
+}
+
+const BIN = fileURLToPath(new URL("../bin.ts", import.meta.url));
+
+/** `break-check` of its own process in `root`, whose endless fault writes its process id to `mark`. */
+export function startedBreakCheck(root: string, mark: string): ChildProcess {
+  const environment = { ...process.env, ATOMAUT_BUDGET_JOBS: "1", MARK: mark, CHECK_MS: "4000" };
+  return spawn(process.execPath, [BIN, "break-check", "--base", "HEAD"], { cwd: root, env: environment, stdio: "ignore" });
+}
+
+/** Wait for the file `mark`, while `child` still runs. */
+export async function appears(mark: string, child: ChildProcess): Promise<void> {
+  while (!existsSync(mark)) {
+    assert.equal(child.exitCode, null, "break-check ended before its endless fault ran");
+    await sleep(100);
+  }
 }

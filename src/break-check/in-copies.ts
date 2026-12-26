@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 import { promisify } from "node:util";
 import { RUN_UNIT_ENV } from "../ticket-mode/run-scope/scope.ts";
 import { makeCopy, makeRunDirectory } from "./copies.ts";
+import { isolationOf } from "./isolation.ts";
 import type { BreakCheckDependencies, CopyTrial, Fault, Options, Plan, ScopeName, Selection, TrialResults } from "./index.types.ts";
 import { scopeProperties } from "./limited-run.ts";
 import { runnerOf } from "./runner.ts";
@@ -63,7 +64,8 @@ async function tried({ dependencies, plan, selection, scopeName }: CopyTrial, di
   const deadline = plan.since + plan.options.minutes * MS_PER_MINUTE;
   const left = Math.max(0, deadline - Date.now());
   const signal = AbortSignal.any([stop, AbortSignal.timeout(left)]);
-  const run = runnerOf({ directory, copies, selection, memoryBytes: plan.options.memoryBytes, scopeName, control: dependencies.control, signal });
+  const isolation = await isolationOf(directory);
+  const run = runnerOf({ directory, copies, selection, isolation, memoryBytes: plan.options.memoryBytes, scopeName, control: dependencies.control, signal });
   const now = (): number => (stop.aborted ? Infinity : Date.now());
   const faults = plan.faults.filter((fault) => selection.files[fault.file] !== undefined);
   return runTrials({ faults, tests: selection.files, jobs: plan.jobs, deadline, now, run });

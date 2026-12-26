@@ -8,6 +8,7 @@ import { dirname, join } from "node:path";
 import { attemptAsync } from "../lib/attempt.ts";
 import type { UnitControl } from "../ticket-mode/jobserver/index.types.ts";
 import { gitIn, pathsOf } from "./git.ts";
+import { clearScope } from "./limited-run.ts";
 
 const PREFIX = "atomaut-break-check-";
 const RUN_DIRECTORY = new RegExp(String.raw`^${PREFIX}(\d+)-(\d+)-`);
@@ -62,7 +63,7 @@ async function removeIfStale(control: UnitControl, under: string, name: string):
 async function removeLeft(control: UnitControl, directory: string): Promise<void> {
   const noted = await attemptAsync(() => readFile(join(directory, SCOPES), "utf8"));
   const scopes = noted.ok ? noted.value.split("\n").filter(Boolean) : [];
-  await Promise.all(scopes.map((scope) => attemptAsync(() => control.systemctl(["kill", "--signal=SIGKILL", scope]))));
+  await Promise.all(scopes.map((scope) => clearScope(control, scope)));
   await rm(directory, { recursive: true, force: true });
 }
 

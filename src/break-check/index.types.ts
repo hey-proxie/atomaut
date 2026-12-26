@@ -139,6 +139,8 @@ export type RunnerSetup = Readonly<{
   copies: readonly string[];
   selection: Selection;
   memoryBytes: number;
+  /** What every test command is started through, which keeps it from the host's user manager. */
+  isolation: readonly string[];
   /** The scope of the run numbered `count`, or null where no scope can be made. */
   scopeName: ScopeName | null;
   control: UnitControl;

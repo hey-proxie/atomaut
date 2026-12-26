@@ -58,7 +58,7 @@ async function runScoped(run: LimitedRun, name: string): Promise<Stop | null> {
   const ended = await endOfScoped(run, name);
   const isKilled = ended.code === KILLED_EXIT || ended.signal !== null;
   const stopped = isKilled && !run.signal.aborted ? await scopeStop(run.control, name) : null;
-  await endScope(run.control, name);
+  await clearScope(run.control, name);
   return run.signal.aborted ? "deadline" : stopped;
 }
 
@@ -68,7 +68,7 @@ async function endOfScoped(run: LimitedRun, name: string): Promise<Ended> {
   const child = started(command, run);
   const abort = (): void => {
     killIfRunning(-child.pid!);
-    void endScope(run.control, name);
+    void killScope(run.control, name);
   };
   run.signal.addEventListener("abort", abort, { once: true });
   const ended = await exitOf(child);
@@ -92,8 +92,14 @@ const exitOf = (child: ChildProcess): Promise<Ended> => new Promise((done, faile
   child.once("exit", (code, signal) => done({ code, signal }));
 });
 
+/** Leave nothing of the scope `name`: kill what is left of it, and have the manager forget it if it is listed as failed, through `control`. */
+export async function clearScope(control: UnitControl, name: string): Promise<void> {
+  await killScope(control, name);
+  await scopeEnd(control, name);
+}
+
 /** Kill the scope `name` through `control`, when anything of it is left: a scope that has ended is not there to kill. */
-async function endScope(control: UnitControl, name: string): Promise<void> {
+async function killScope(control: UnitControl, name: string): Promise<void> {
   await attemptAsync(() => control.systemctl(["kill", "--signal=SIGKILL", name]));
 }
 

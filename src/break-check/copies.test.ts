@@ -16,10 +16,10 @@ test("HEY-439: a dead owner's copies are removed and its scopes ended; a living 
   await noteScope(dead, "left.scope");
   const ended: string[] = [];
   const control = { systemctl: async (commandArguments: readonly string[]) => {
-    ended.push(commandArguments.at(-1)!);
-    return "";
+    ended.push(`${commandArguments[0]} ${commandArguments.find((each) => each.endsWith(".scope"))}`);
+    return "ActiveState=failed\n";
   } };
   await removeStale(control, under);
   assert.deepEqual([alive, dead, reused, other].map((directory) => existsSync(directory)), [true, false, false, true]);
-  assert.deepEqual(ended, ["left.scope"]);
+  assert.deepEqual(ended, ["kill left.scope", "show left.scope", "reset-failed left.scope"]);
 });

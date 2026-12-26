@@ -53,7 +53,7 @@ async function timedRun(setup: RunnerSetup, request: RunRequest, made: Made): Pr
   const pause = new PauseWatch();
   const since = Date.now();
   const stopped = await limitedRun({
-    command: [...command, ...(request.bail ? bailArguments : []), ...request.files], cwd: setup.copies[request.job]!, environment: environmentOf(setup, made.report),
+    command: [...setup.isolation, ...command, ...(request.bail ? bailArguments : []), ...request.files], cwd: setup.copies[request.job]!, environment: environmentOf(setup, made.report),
     memoryBytes: setup.memoryBytes, timeLimitMs: request.timeLimitMs, scope: made.scope, control: setup.control, signal: setup.signal,
   });
   const judged = unfrozen(stopped, pause);

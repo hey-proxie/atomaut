@@ -35,6 +35,8 @@ Every fault is tried against the nearest tests before any is tried against farth
 
 It exits 0 whatever it finds, because it blocks nothing.
 
+Broken code acts on the real host, so a run of the tests starts no unit of the user's manager: `systemd-run` is a stand-in that refuses, and `DBUS_SESSION_BUS_ADDRESS` and `XDG_RUNTIME_DIR` are unset. Tests that need a scope skip or fail there, and are told as such. Each scope break-check starts itself is killed and, if it is listed as failed, forgotten by its own name when its run ends, also after a Ctrl-C.
+
 A run stopped at a limit is a normal result, so monitoring counts nothing of it as an error. Each run's scope has `break-check` in its name, and the rules in `host/monitoring/vector/vector.yaml.in` and `src/monitoring/own-journal/rules.ts` judge nothing of such a unit. The kernel's `Memory cgroup out of memory` line names no cgroup, so it is judged with the `oom-kill:` line before it: it is no error only when that line names a break-check scope. Every line is stored at `info`, and a kill that is an error adds one line at `error`.
 
 ## The board UI package (`ui/`)

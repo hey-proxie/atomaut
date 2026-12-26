@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { UnitControl } from "../ticket-mode/jobserver/index.types.ts";
-import { scopeProperties, scopeStop } from "./limited-run.ts";
+import { clearScope, scopeProperties, scopeStop } from "./limited-run.ts";
 
 const ended = (result: string, peak: number): UnitControl => ({
   systemctl: async (commandArguments) => (commandArguments[0] === "show" ? `ActiveState=failed\nResult=${result}\nMemoryPeak=${peak}\nMemoryMax=1000\n` : ""),
@@ -19,4 +19,15 @@ test("HEY-439: a time out is its time limit, a kill at the cap its memory limit,
   assert.equal(await scopeStop(ended("oom-kill", 999), "a.scope"), "memory");
   assert.equal(await scopeStop(ended("oom-kill", 500), "a.scope"), "host");
   assert.equal(await scopeStop(ended("success", 999), "a.scope"), "host");
+});
+
+test("HEY-439: a scope is killed and then forgotten by its own name, however its run ended", async () => {
+  const asked: string[][] = [];
+  const control = { systemctl: async (commandArguments: readonly string[]) => {
+    asked.push([...commandArguments]);
+    return "ActiveState=failed\n";
+  } };
+  await clearScope(control, "atomaut-break-check-1-2.scope");
+  assert.deepEqual(asked.map(([verb]) => verb), ["kill", "show", "reset-failed"]);
+  assert.deepEqual(asked[2], ["reset-failed", "atomaut-break-check-1-2.scope"]);
 });
