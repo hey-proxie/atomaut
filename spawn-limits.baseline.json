@@ -58,7 +58,6 @@
     "src/packaging/dependabot-config.test.ts": 2,
     "src/packaging/documentation/pr-template-acceptance.test.ts": 1,
     "src/packaging/gate-lifts/gate-lifts-keyed-hold-at-labelling.test.ts": 13,
-    "src/packaging/gh-calls/gh-call-inventory.test.ts": 33,
     "src/packaging/gh-identity/gh-account-declarations.test.ts": 7,
     "src/packaging/gh-identity/gh-identity-declared.test.ts": 13,
     "src/packaging/gh-identity/gh-identity-host-check.test.ts": 37,
