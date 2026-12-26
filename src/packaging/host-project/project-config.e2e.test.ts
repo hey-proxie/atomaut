@@ -25,7 +25,6 @@ const DECLARED_CARRIERS: Declaration[] = [
   { name: "packaging/row-file/row-file-fixture.ts", reason: "a fixture the row-file tests share: the rows they file are the repository's" },
   { name: "trace/aggregate/aggregate-fixture.ts", reason: "a fixture the aggregate tests share: the pull requests they read are the repository's" },
   { name: "trace/trace-fixture.ts", reason: "a fixture the trace tests share: the pull requests they read are the repository's" },
-  { name: "packaging/row-file/row-file-fixture.ts", reason: "a fixture the row-file tests share: the rows they file are the repository's" },
 ];
 
 test("a file that newly carries the literal is DECLARED with a reason, against the base this change merges into", () => {

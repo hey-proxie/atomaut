@@ -25,15 +25,18 @@ process.env.ATOMAUT_HOST = HOST_FILE;
 
 const { linkKeyedDependencies } = await import("../../wake/reviewer-tokens-and-checkouts.ts");
 
+/** Resolves `path` as the kernel does for the shim: `..` after a link leaves the link's target, where `join` would collapse it as text. */
+const resolvedAsTheShellDoes = (path: string): string => realpathSync.native(path);
+
 test("a keyed tree's pnpm shim finds its target in the linked store", () => {
   const clone = join(SCRATCH, "target/clone");
   const tree = join(SCRATCH, "target/tree");
   pnpmClone(clone);
   keyedTree(tree);
   assert.equal(linkKeyedDependencies({ path: tree, repoRoot: clone }), null);
-  const fromShim = join(tree, "node_modules/.bin", "../.pnpm/tool@1.0.0/node_modules/tool/cli.mjs");
+  const fromShim = `${tree}/node_modules/.bin/../.pnpm/tool@1.0.0/node_modules/tool/cli.mjs`;
   assert.ok(existsSync(join(tree, "node_modules/.bin/tool")), "the shim is in the tree");
-  assert.equal(realpathSync(fromShim), realpathSync(join(clone, "node_modules/.pnpm/tool@1.0.0/node_modules/tool/cli.mjs")));
+  assert.equal(resolvedAsTheShellDoes(fromShim), resolvedAsTheShellDoes(join(clone, "node_modules/.pnpm/tool@1.0.0/node_modules/tool/cli.mjs")));
 });
 
 test("the store is linked, and the clone is never written", () => {
