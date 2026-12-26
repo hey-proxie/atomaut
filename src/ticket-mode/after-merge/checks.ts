@@ -282,8 +282,9 @@ export function decideFollowUp(file: ChecksFile, id: string, writer: string | nu
  * The request a failed check's follow-up is filed with, pre-filled for the New ticket dialog and the session's `POST /api/writer`. PURE.
  * @param check the failed check
  */
-export function followUpText(check: Pick<CheckRecord, "key" | "line" | "result">): string {
-  return [`Follow-up to ${check.key}: its after-merge check failed.`, "", `The check: ${check.line}`, `What was seen: ${check.result ?? ""}`, "", `Related: ${check.key}.`].join("\n");
+export function followUpText(check: Pick<CheckRecord, "key" | "line" | "result" | "noResult">): string {
+  const happened = check.noResult === true ? "got no result" : "failed";
+  return [`Follow-up to ${check.key}: its after-merge check ${happened}.`, "", `The check: ${check.line}`, `What was seen: ${check.result ?? ""}`, "", `Related: ${check.key}.`].join("\n");
 }
 
 /**
