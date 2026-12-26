@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { weekStart } from "./aggregate.ts";
 import { type TraceEvent } from "./store.ts";
-import { ACTION, wakeCache } from "./wake-cache.ts";
+import { ACTION, wakeCache } from "./reports/wake-cache.ts";
 import { isAggregate, isMap, isWakeCache, parseArguments, parseWeek, writeSwimlanes } from "./trace.ts";
 import { parseAggregateArguments, parseMapArguments, parseWakeCacheArguments } from "./trace-arguments.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";

@@ -59,7 +59,7 @@ test("costBy reads a turn once priced from its tokens and the repricing of the s
 const ALLOWED: Record<string, string> = {
   "src/crash-recover.ts": "`lastTurnProfiles` runs at boot after a hard crash, where the last line of the file may be torn: it skips a line that does not parse, which `readStore` refuses to do, and keeps the last model and effort per transcript, so an id twice changes nothing",
   "src/trace/otel-receiver.ts": "`loadSeenIds`, the receiver's id scan: it reads the ids of the `source: otel` lines it already appended so it does not append one twice; it sums nothing",
-  "src/trace/freshness-program.ts": "`newestTurnAt`: the tail of the file, for the newest turn's `at`; a maximum, so an id twice and a stored `costUsd` change nothing, and the whole file is 500 MB every five minutes",
+  "src/trace/freshness/freshness-program.ts": "`newestTurnAt`: the tail of the file, for the newest turn's `at`; a maximum, so an id twice and a stored `costUsd` change nothing, and the whole file is 500 MB every five minutes",
   "src/trace/store/index-catch-up.ts": "`lineAt` reads the one line the index says an event is on, to compare or rule on that event; the index holds each id once, at its last copy, and nothing is summed from the file",
 };
 
@@ -248,7 +248,7 @@ test("negative control: a module that reads through readStore, and one that read
 });
 
 test("negative control: the scan passes haiku-tier-report.ts and trace.ts as they stand, which read through readStore and openStore", () => {
-  const readers = ["src/trace/haiku-tier-report.ts", "src/trace/trace.ts"];
+  const readers = ["src/trace/reports/haiku-tier-report.ts", "src/trace/trace.ts"];
   for (const file of readers) assert.match(readFileSync(join(ROOT, file), "utf8"), /\b(readStore|openStore)\(/, `${file} reads through the store's own functions`);
   assert.deepEqual(rawStoreReads(ROOT, readers), []);
 });

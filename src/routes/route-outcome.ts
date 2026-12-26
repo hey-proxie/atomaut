@@ -4,7 +4,7 @@ import type { ClosedRowDependencies, LineEntry, LockedWrite, OwedSite, RouteOutc
 import { readSwitches } from "../decisions/decision-provider.ts";
 import { recordRouteOutcome, windowReadings } from "./engineer-route.ts";
 import { printDiagnostic, processState } from "./triage-provider.ts";
-import { EFFORT_UNKNOWN, summarise } from "../trace/haiku-tier-report.ts";
+import { EFFORT_UNKNOWN, summarise } from "../trace/reports/haiku-tier-report.ts";
 
 /** The vocabulary is fixed and small: only these four strings are written, and a closed row with no merge is `closed-without-merge`, an outcome of its own and not a missing one. */
 export const ROUTE_OUTCOMES = Object.freeze(["merged-first-pass", "not-first-pass", "escalated", "closed-without-merge"] as const);
@@ -199,7 +199,7 @@ function parsed(line: string): unknown {
 /**
  * THE OUTCOME OF ONE ROW, from its facts alone. Pure. A count that is not a whole number of reviews is a fact nobody read, and it THROWS rather than be taken for "no rejections" or
  * for "one": absence is not proof, and a wrong outcome line is worse than none because it is tuned from.
- * First pass is defined once, in `summarise` (trace/haiku-tier-report.ts), so this hands it a one-row summary and reads the answer back: a second copy of the rule would be a second definition the day one of them moved.
+ * First pass is defined once, in `summarise` (trace/reports/haiku-tier-report.ts), so this hands it a one-row summary and reads the answer back: a second copy of the rule would be a second definition the day one of them moved.
  * An escalation wins over a merge, because the merge was not the route's profile coping.
  * @param facts what is known of the closed row
  * @param facts.mergedPr whether a pull request of the row merged

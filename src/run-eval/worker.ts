@@ -4,8 +4,8 @@ import { firstPrompt, briefText, protectedPaths, workerFlags, workerSettings } f
 import { briefLessons } from "../ticket-mode/retro/lessons-brief.ts";
 import type { RepositoryLessons } from "../ticket-mode/retro/lessons-brief.types.ts";
 import { reposWithLessons } from "../ticket-mode/retro/lessons-store.ts";
-import type { Tokens } from "../trace/tokens.ts";
-import { tokensOf } from "../trace/tokens.ts";
+import type { Tokens } from "../trace/pricing/tokens.ts";
+import { tokensOf } from "../trace/pricing/tokens.ts";
 import { STAND_INS } from "./sandbox.ts";
 import { attempt } from "../lib/attempt.ts";
 import type { EvalBriefOptions, EvalSettingsOptions, HostLessonsOptions, ResultUsage, WorkerArgumentsOptions } from "./worker.types.ts";

@@ -33,15 +33,15 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { stateEntryPath } from "../host/host-config.ts";
-import { leaseTrace } from "./memory-share.ts";
-import type { Held } from "./memory-share.types.ts";
-import { esc } from "./swimlane.ts";
-import { conditionalReader, GH_MAX_BUFFER, ghAsk, headReader, readValidators, saveValidators } from "./conditional-github-reads.ts";
-import { recentClosedRows } from "./recent-closed-rows.ts";
-import type { WantedRow } from "./recent-closed-rows.types.ts";
+import { leaseTrace } from "./reports/memory-share.ts";
+import type { Held } from "./reports/memory-share.types.ts";
+import { esc } from "./reports/swimlane.ts";
+import { conditionalReader, GH_MAX_BUFFER, ghAsk, headReader, readValidators, saveValidators } from "./github-reads/conditional-github-reads.ts";
+import { recentClosedRows } from "./github-reads/recent-closed-rows.ts";
+import type { WantedRow } from "./github-reads/recent-closed-rows.types.ts";
 import type { CodeRepository, DrawnRow, IndexPageInput, PageHoldsInput, PageLink, PageRenderer, PageToRender, Page, PlacePagesInput, PublishArguments, PublishInputs, Published, PublishedRun, RenderAllInput, RenderedPage, RenderOutcome, RenderOutcomeInput, Regeneration, RendererOptions, RowsToStampInput, RunInputs, SayOptions, Stamp, TextWrite, WantedRowsInput, WhyRunInput } from "./publish.types.ts";
-export { CLOSED_ROWS_MAX_PAGES, recentClosedRows } from "./recent-closed-rows.ts";
-export { VALIDATORS_FILE, conditionalReader, ghAsk, headReader, parseReply, readValidators, saveValidators } from "./conditional-github-reads.ts";
+export { CLOSED_ROWS_MAX_PAGES, recentClosedRows } from "./github-reads/recent-closed-rows.ts";
+export { VALIDATORS_FILE, conditionalReader, ghAsk, headReader, parseReply, readValidators, saveValidators } from "./github-reads/conditional-github-reads.ts";
 
 const MS_PER_MINUTE = 60 * 1000;
 const MS_PER_DAY = 24 * 60 * MS_PER_MINUTE;
