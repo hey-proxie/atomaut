@@ -3,6 +3,7 @@
  * @module
  */
 import { countMiss, forgetMisses } from "../../lib/text/misses-in-a-row.ts";
+import type { Miss } from "../../lib/text/misses-in-a-row.types.ts";
 import { lateWords, MESSAGING_LATE } from "../../plugins/health-read.ts";
 import type { Checked, Late } from "../../plugins/health-read.types.ts";
 import type { MessagingState } from "../../plugins/view.types.ts";
@@ -27,7 +28,7 @@ export function lateStateOf(): LateState {
  */
 export function holdLate(state: LateState, checked: Checked, rules: LateRules): LateHeld {
   forgetAnswered(state, checked.late);
-  const first = checked.late.filter((entry) => isFirstMiss(state, entry, rules));
+  const first = checked.late.filter((entry) => countLate(state, entry, rules).isFirst);
   const unreadRows = new Set(first.map(({ row }) => row));
   const lateRows = new Set(checked.late.map(({ row }) => row));
   return {
@@ -45,17 +46,19 @@ function forgetAnswered({ misses }: LateState, late: readonly Late[]): void {
   }
 }
 
+/** The `checks` of every plugin that is not among `names`. */
 const without = <T>(checks: Readonly<Record<string, T>>, names: ReadonlySet<string | null>): Readonly<Record<string, T>> => Object.fromEntries(Object.entries(checks).filter(([name]) => !names.has(name)));
 
-function isFirstMiss(state: LateState, { name }: Late, { limitMs, rerunMs, log }: LateRules): boolean {
+/** Counts in `state` one more late run of the check called `name`, says it on `log` as the rule does, with its `limitMs` and the `rerunMs` it waits, and answers the miss. */
+function countLate(state: LateState, { name }: Late, { limitMs, rerunMs, log }: LateRules): Miss {
   const subject = name === MESSAGING_LATE ? "the messaging plugin" : `plugin ${name}`;
   const { why, fix } = lateWords(limitMs);
-  const { isFirst, line } = countMiss(state.misses, name, {
+  const miss = countMiss(state.misses, name, {
     first: `${subject}: ${why}, so they are not read yet and run again in ${rerunMs / 1000} seconds`,
     again: `${subject} fails: ${why} (fix: ${fix})`,
   });
-  if (line !== null) log(line);
-  return isFirst;
+  if (miss.line !== null) log(miss.line);
+  return miss;
 }
 
 /**
