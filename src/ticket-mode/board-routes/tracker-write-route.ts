@@ -207,7 +207,14 @@ async function moveState(dependencies: TrackerWriteDependencies, key: string, bo
   const { source } = dependencies;
   if (source.setState === undefined) return refuse(400, `this instance's tracker cannot move a ticket to a named state: nothing was recorded or moved on ${key}`);
   const state = (body.state as string).trim();
-  return decidedThen({ dependencies, key, decision: { text: `Moved to ${state}: ${(body.reason as string).trim()}`, ...whoOf(body) }, act: async () => ({ ...(await source.setState!(key, state)) }), refused: `did not move ${key} to ${state}` });
+  return decidedThen({ dependencies, key, decision: { text: `Moved to ${state}: ${(body.reason as string).trim()}`, ...whoOf(body) }, act: () => moveTicket(dependencies, key, state), refused: `did not move ${key} to ${state}` });
+}
+
+/** The tracker's answer to the move of `key` to `state` through `dependencies`, then the board told of it. A refused move rejects and tells nothing. */
+async function moveTicket(dependencies: TrackerWriteDependencies, key: string, state: string): Promise<Record<string, unknown>> {
+  const answered = await dependencies.source.setState!(key, state);
+  dependencies.moved?.(key.toUpperCase());
+  return { ...answered };
 }
 
 /**

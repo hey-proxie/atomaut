@@ -1,4 +1,5 @@
 // @ts-check
+import { isCompletedWithPartialOpen } from "../board-view/pull-settled.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { isParked } from "../board-view/pull-status-and-notes.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
@@ -103,7 +104,7 @@ function holdDecision(queue: Queue, key: string, { added, why, atWork, now }: He
 }
 
 /**
- * Why the board starts no round for `entry` on a change of the Decisions, or null when it may: Respond could not act on it, its workspace is open, or it waits for a person to approve its drafts. PURE.
+ * Why the board starts no round for `entry` on a change of the Decisions, or null when it may: Respond could not act on it, its ticket is Completed (only a person's Respond passes over that), its workspace is open, or it waits for a person to approve its drafts. PURE.
  *
  * @param entry the run's entry on the queue, or undefined when the run is not on the board
  * @param key the ticket key of the run
@@ -111,6 +112,7 @@ function holdDecision(queue: Queue, key: string, { added, why, atWork, now }: He
 function roundRefusal(entry: Entry | undefined, key: string): string | null {
   const refusal = respondRefusal(key, entry, []);
   if (refusal !== null || entry === undefined) return refusal ?? `${key} is not on the board`;
+  if (isCompletedWithPartialOpen(entry)) return `${key}'s ticket is completed in the tracker`;
   if (isParked(entry)) return `${key}'s workspace is open`;
   return entry.outcome?.kind === "draft-pr" ? `${key}'s pull requests are drafts a person approves` : null;
 }

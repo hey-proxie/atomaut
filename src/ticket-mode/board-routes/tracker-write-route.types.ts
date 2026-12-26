@@ -18,6 +18,8 @@ export type TrackerWriteDependencies = Readonly<{
   unlinked?: (blocker: string, waiter: string) => void;
   /** A comment was posted on `key` by hand: the tracker has the ticket, so the board posts on it again if it had given up (HEY-272). */
   commented?: (key: string) => void;
+  /** `key` was moved to another state by hand: what the board last read of the ticket is out of date (HEY-206). */
+  moved?: (key: string) => void;
 }>;
 
 /** A request to the tracker write routes: its method, its path and its parsed body. */

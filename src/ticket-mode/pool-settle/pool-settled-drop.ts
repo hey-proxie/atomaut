@@ -14,27 +14,46 @@ const ABANDONED: ReadonlySet<string> = new Set(["canceled", "duplicate"]);
 
 /**
  * The entries whose ticket is not Done, Canceled or a duplicate (HEY-158). Each other entry is taken off the queue, with the run log's `removed` event and a line in the board's log: starting it would hold a slot and the
- * host's budget for work nobody wants. Talk sessions are not checked, as they resume a finished run at a person's request and start no work. A queued pass of a repeating step, and a run for what remains of a merged partial one (HEY-225), are taken off for a Canceled or duplicate ticket only (HEY-301). Nor is another later step of a partial run checked, nor a round on one that holds its next step: the tracker's integration completes a ticket when a step's pull request merges, and the start puts such a ticket back (A11-178, `undoEarlyCompletion`), so its Done is no sign that nobody wants the step. Never throws: a state that cannot be read within `context.readMs` says so and
+ * host's budget for work nobody wants. Talk sessions are not checked, as they resume a finished run at a person's request and start no work. A queued pass of a repeating step, a run for what remains of a merged partial one (HEY-225) and a person's Respond on a partial run (HEY-206) are taken off for a Canceled or duplicate ticket only (HEY-301), the Respond also for a Done one once its pull requests have all ended. Nor is another later step of a partial run checked, nor a round on one that holds its next step: the tracker's integration completes a ticket when a step's pull request merges, and the start puts such a ticket back (A11-178, `undoEarlyCompletion`), so its Done is no sign that nobody wants the step. Never throws: a state that cannot be read within `context.readMs` says so and
  * keeps every entry, so a tracker outage never holds the board (A11-364). `context` is the pool's context and `entries` the queued runs about to start.
  * @param context the pool's context, which gives the read's time limit
  * @param entries the queued runs about to start
  */
 export async function withoutSettled(context: PoolContext, entries: readonly Entry[]): Promise<Entry[]> {
-  const keys = entries.filter((entry) => droppedIn(entry).size > 0).map(({ ticket }) => ticket.key);
+  const keys = entries.filter((entry) => droppedIn(entry).size > 0 || isPersonsPartialRound(entry)).map(({ ticket }) => ticket.key);
   if (keys.length === 0) return [...entries];
   const types = await readTypes(context, keys);
   if (types === undefined) return [...entries];
-  const settled = new Set(entries.filter((entry) => droppedIn(entry).has(types.get(entry.ticket.key) ?? "")).map(({ ticket }) => ticket.key));
+  const settled = new Set<string>();
+  for (const entry of entries) if (await isUnwanted(context, entry, types.get(entry.ticket.key) ?? "")) settled.add(entry.ticket.key);
   const dropped = entries.filter(({ ticket }) => settled.has(ticket.key));
   for (const entry of dropped) await dropEntry(context, entry, types.get(entry.ticket.key) ?? "");
   return entries.filter(({ ticket }) => !settled.has(ticket.key));
 }
 
-/** The ticket states that take `entry` off the queue instead of starting it: none for a talk session, a round that holds its next step or a later step of a partial run, and {@link ABANDONED} for a pass of a repeating step or a continuation of a partial run (HEY-225). PURE. */
+/**
+ * Whether `entry` is taken off the queue for a ticket of the state type `type`: one of {@link droppedIn}, or a Completed one for a person's round on a partial run whose pull requests have all ended since the press (HEY-206), which leaves nothing to answer.
+ * @param context the pool's context
+ * @param entry the queued run
+ * @param type the ticket's state type in the tracker
+ */
+async function isUnwanted(context: PoolContext, entry: Entry, type: string): Promise<boolean> {
+  if (droppedIn(entry).has(type)) return true;
+  return type === "completed" && isPersonsPartialRound(entry) && haveAllEnded(entry, await readStates(context, entry));
+}
+
+/** Whether `entry` is a round a person asked for with Respond on a partial run. PURE. */
+const isPersonsPartialRound = (entry: Entry): boolean => entry.asked === true && entry.partial !== undefined && entry.afterRound === undefined;
+
+/** Whether `states` says that every pull request of the round `entry` merged or closed. One it cannot say of has not. PURE. */
+const haveAllEnded = (entry: Entry, states: Readonly<Record<string, PullState>>): boolean => openPulls(entry).every(({ url }) => states[url] === "merged" || states[url] === "closed");
+
+/** The ticket states that take `entry` off the queue instead of starting it: none for a talk session, a round that holds its next step or a later step of a partial run, and {@link ABANDONED} for a pass of a repeating step, a continuation of a partial run (HEY-225) or a person's Respond on a partial run (HEY-206). PURE. */
 function droppedIn(entry: Entry): ReadonlySet<string> {
   if (entry.talk === true || entry.afterRound !== undefined) return new Set();
   if (passOfRun(entry) !== null || entry.continues !== undefined) return ABANDONED;
-  return (entry.steps ?? []).length === 0 ? SETTLED : new Set();
+  if ((entry.steps ?? []).length > 0) return new Set();
+  return isPersonsPartialRound(entry) ? ABANDONED : SETTLED;
 }
 
 /**

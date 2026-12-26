@@ -19,7 +19,7 @@ import type { BatchPlanOptions, BoardRecordsHolder, HoldOptions, ObservedStatus,
 export { checkRound, conflictRound, feedbackRound, keepCheckHeads, recordCheckHeads } from "./queue-transitions/feedback-rounds.ts";
 export { markPublishRunning, markPublishStarting, observePublish, publishDone, publishFailed, queuePublish } from "./queue-transitions/publish-runs.ts";
 export { finish, park } from "./queue-transitions/run-endings.ts";
-export { completableRuns, recordBlockers, recordHeads, recordPathsFailure, recordPaths, recordProjectRepos, recordPullFiles, recordPullStates, recordRetargets, recordStackBase, recordTrackerStates, recordVerdictNotPosted, unreadBlockerKeys, unreadPaths, unsettledKeys } from "./queue-transitions/recorded-reads.ts";
+export { completableRuns, recordBlockers, recordHeads, recordPathsFailure, recordPaths, recordProjectRepos, recordPullFiles, recordPullStates, recordRetargets, recordStackBase, recordTrackerStates, recordVerdictNotPosted, unreadBlockerKeys, unreadPaths, unsettledKeys, withoutForgotten } from "./queue-transitions/recorded-reads.ts";
 export { MAX_FEEDBACK_ROUNDS, hasRoundsLeft } from "./queue-round-cap.ts";
 export { isPathsUnread } from "./start-reads.ts";
 

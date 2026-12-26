@@ -25,11 +25,11 @@ export function unsettledKeys(queue: Queue): string[] {
 }
 
 /**
- * A finished run neither the tracker nor its pull requests have settled, or a partial one whose pull requests merged and whose ticket the tracker has not finished. PURE.
+ * A finished run neither the tracker nor its pull requests have settled, or a partial one whose ticket the tracker has not finished and whose pull requests merged, or whose state is not known (HEY-206: `set_state` forgets it). PURE.
  * @param entry the finished run to check
  */
 const isUnsettled = (entry: Entry): boolean => !SETTLED.has(entry.trackerState ?? "")
-  && (settledByPulls(entry) === null || (entry.partial !== undefined && settledByPulls(entry) === "completed"));
+  && (settledByPulls(entry) === null || (entry.partial !== undefined && (settledByPulls(entry) === "completed" || entry.trackerState === undefined)));
 
 /**
  * A partial run whose ticket the tracker read Completed before it read its pull requests merged: the tracker's integration completes a ticket as the merge lands, and a read between the two sees the
@@ -266,6 +266,18 @@ export function recordTrackerStates(queue: Queue, states: ReadonlyMap<string, st
     const state = states.get(entry.ticket.key);
     return state !== undefined && entry.phase === "finished" ? { ...entry, trackerState: state } : entry;
   }) };
+}
+
+/**
+ * `states` without the tickets whose state `queue` forgot since `asked`, the queue as it was when they were asked for: a person moved such a ticket meanwhile (HEY-206), so the answer may be of the state it left. PURE.
+ * @param states the tracker's state for each run, by ticket
+ * @param asked the queue when the states were asked for
+ * @param queue the queue the states are to be recorded on
+ */
+export function withoutForgotten(states: ReadonlyMap<string, string>, asked: Queue, queue: Queue): ReadonlyMap<string, string> {
+  const known = new Set(asked.entries.filter((entry) => entry.trackerState !== undefined).map(({ ticket }) => ticket.key));
+  const forgotten = new Set(queue.entries.filter((entry) => entry.trackerState === undefined && known.has(entry.ticket.key)).map(({ ticket }) => ticket.key));
+  return new Map([...states].filter(([key]) => !forgotten.has(key)));
 }
 
 /**
