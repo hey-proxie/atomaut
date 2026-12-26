@@ -162,6 +162,7 @@ const NOT_ASKED: readonly (readonly [string, Setup])[] = [
   ["the reviewer recommends Reading 1", { body: verdict({ recommendation: "I recommend Reading 1: the plan can be met." }) }],
   ["the reviewer recommends none", { body: verdict({ recommendation: "Either reading is fine." }) }],
   ["the recommendation has a condition", { body: verdict({ recommendation: "I recommend Reading 2 if the session reads that lane; otherwise Reading 1." }) }],
+  ["what it quotes of the plan is too short to name a decision", { body: verdict({ decision: "two optional callbacks" }) }],
   ["it quotes no line of the plan", { body: verdict({ decision: "Every callback is a required member of the contract." }) }],
   ["it quotes a line of the ticket's Decisions", { description: `${DESCRIPTION}\n\n## Decisions (Owner, 2026-12-26)\n\n* **Decision:** ${DECISION}` }],
   ["Reading 2 is about something never answered", { body: verdict({ reading2: "record that the branch is deleted before the change." }) }],
@@ -259,6 +260,8 @@ test("HEY-52: no card while the model is asked, one after two minutes, and a lat
 /** What may happen while the model is asked that drops its answer. */
 const MOVED: readonly (readonly [string, Change])[] = [
   ["a person decided something", async (run) => { await run.tracker.updateTicketText!("NBF-1", { description: `${DESCRIPTION}\n\n## Decisions (Dana, 2026-12-26)\n\n* **Decision:** Hold the plan.` }); }],
+  ["the run ran and finished again", async ({ fixture, entry }) => { fixture.store.set({ ...fixture.store.get(), entries: [{ ...entry(), finishedAt: 99 }] }); }],
+  ["the reviewer's verdict at the head was replaced", async ({ host, url, pool }) => { Object.assign(host.pullAt(url)!.reviews[0], { body: verdict({ reading2: "record something else." }) }); await pool.reviewNewHeads(); }],
   ["the run started again", async ({ fixture, entry }) => { fixture.store.set({ ...fixture.store.get(), entries: [{ ...entry(), phase: "running" }] }); }],
   ["the head moved", async ({ host, url, pool }) => { Object.assign(host.pullAt(url)!, { head: "h2" }); await pool.reviewNewHeads(); }],
   ["the ticket could not be written", async ({ tracker }) => void Object.assign(tracker, { updateTicketText: async () => { throw new Error("tracker down"); } })],
