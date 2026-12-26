@@ -92,7 +92,7 @@ export const standOf = (fields: Partial<PluginsStand> = {}): PluginsStand => {
  */
 export function answerOf({ host = BOARD_HOST, checks = {}, claude = NO_CLAUDE, note = null, messaging = NO_PROJECT, refused = [], checkedAt = new Date().toISOString(), checking = false, platform = "linux" }: AnswerOptions = {}): PluginsAnswer {
   const catalog = defaultCatalog();
-  const health = pluginHealth({ catalog: { ...catalog, refusals: [...catalog.refusals, ...refused] }, providers: resolveProviders(host, catalog), messaging, load: { loaded: [], unbuilt: [], refusals: [] }, checks, version: "v0.289.0", platform });
+  const health = pluginHealth({ catalog: { ...catalog, refusals: [...catalog.refusals, ...refused] }, providers: resolveProviders(host, catalog), messaging, messagingFailure: null, load: { loaded: [], unbuilt: [], refusals: [] }, checks, version: "v0.289.0", platform });
   return { ...health, claude, attention: attentionOf(health, claude), note, bases: { "host.json": "base-1", "project.json": "base-p1" }, checkedAt, checking };
 }
 

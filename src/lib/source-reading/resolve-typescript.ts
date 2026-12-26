@@ -51,6 +51,6 @@ function loadFrom({ name, load }: LookupPlace): TypeScript | Error {
  * @param candidate the module a `typescript` load returned, not yet known to be the compiler
  */
 function hasCompilerApi(candidate: unknown): candidate is TypeScript {
-  const api = candidate as Partial<TypeScript>;
+  const api = candidate as Partial<TypeScript> | undefined;
   return typeof api?.createSourceFile === "function" && typeof api?.forEachChild === "function" && typeof api?.ScriptTarget?.Latest === "number";
 }

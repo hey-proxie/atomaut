@@ -86,7 +86,7 @@ export function tickIntervalMs(timerText: string): number {
   return Number(match[1]) * DURATION_UNITS[match[2]];
 }
 
-const why = (error: unknown): string => String((error as MessageCarrier)?.message ?? error).split("\n", 1)[0];
+const why = (error: unknown): string => String((error as MessageCarrier | undefined)?.message ?? error).split("\n", 1)[0];
 
 /**
  * git for a reader whose failure is an ANSWER (a commit with no lockfile, a ref this clone does not hold): stderr is captured with the failure and not left on the terminal, which a
@@ -305,7 +305,7 @@ export function readWorktree(path: string, { declared = true, read = (file) => r
   try {
     return { kind: "worktree", runner: path, resolved: JSON.parse(read(join(path, "node_modules", "agent-org", "package.json"))).version ?? null, declared };
   } catch (error) {
-    if ((error as CodedError)?.code === "ENOENT") return { kind: "worktree", runner: path, resolved: null, declared };
+    if ((error as CodedError | undefined)?.code === "ENOENT") return { kind: "worktree", runner: path, resolved: null, declared };
     return { kind: "worktree", runner: path, unreadable: why(error) };
   }
 }

@@ -69,8 +69,8 @@ export type ApprovalReview = { reviewer: string; state: string; commitId: string
 /** A comment of a tracker row as the key-bearing reads return it. */
 export type KeyedComment = { id: number; body: string };
 
-/** A review as GitHub's REST list returns it: `submitted_at`, not `submittedAt`. */
-export type RestReview = { state?: string; submitted_at: string | null };
+/** A review as GitHub's REST list returns it: `submitted_at`, not `submittedAt`, and left out of a review that is not submitted yet. */
+export type RestReview = { state?: string; submitted_at?: string };
 
 /** The pull request's node id, whether it has merged, whether auto-merge is requested, and whether it sits in the merge queue. */
 export type DisarmSeat = { id: string; merged: boolean; armed: boolean; queued: boolean };

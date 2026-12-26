@@ -31,7 +31,7 @@ export type RowRoadmaps = Record<number, RoadmapNode>;
 export type DeclaredTracker = { key: string, repo: string, codeRepo?: string };
 /** `facts` is `null` when its open rows could not be read, and `why` says what the read said */
 export type OtherTracker = { key: string, repo: string, facts: BoardFacts | null, why?: string };
-export type RowComment = { author?: { login?: string }, body?: string, createdAt?: string, url?: string };
+export type RowComment = { author: { login?: string } | null, body?: string, createdAt?: string, url?: string };
 /**
  * the rows filed and the labels added in the last day, by whom and when; `undefined` on `BoardFacts` is a caller that does not ask, `null` is a read that failed
  */

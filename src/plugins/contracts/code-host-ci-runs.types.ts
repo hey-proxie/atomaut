@@ -19,7 +19,8 @@ export type CiRun = Readonly<{
 }>;
 
 /** One job of a run's latest attempt (contract 4.14). `waiting` is a job held by something other than a want of a runner (an approval, a concurrency group). `queuedAt` (ISO time, null when the host does not say) is read only while the job is `queued`. `completedAt` (ISO time, null until it has) and `failedSteps`, the names of the steps that failed, are contract 5.2 (HEY-369), and absent when the host does not say. */
-export type CiJob = Readonly<{ name: string; status: "queued" | "in_progress" | "completed" | "waiting"; conclusion: string | null; queuedAt: string | null; completedAt: string | null; failedSteps?: readonly string[];
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- completedAt is null until the job has ended, and a code host written before contract 5.2 leaves it out
+export type CiJob = Readonly<{ name: string; status: "queued" | "in_progress" | "completed" | "waiting"; conclusion: string | null; queuedAt: string | null; completedAt?: string | null; failedSteps?: readonly string[];
   /** Contract 5.5 (HEY-394): whether no runner ever took the job, so it ended with no step run. Absent for a job that did not end `cancelled` or `failure`, and when the host cannot say; absent is never false. */
   notAcquired?: boolean;
   /** When the job was created (ISO time) and the labels it asked a runner to have (contract 5.5). Said for the jobs of a run that holds an unacquired one. */

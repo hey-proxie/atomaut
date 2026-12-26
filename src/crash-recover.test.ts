@@ -49,7 +49,7 @@ function fixture() {
 }
 
 const agent = (name: string, over: Partial<HerdrAgent> = {}): HerdrAgent => ({
-  name, pane_id: `p-${name}`, agent: null, agent_session: { agent: "claude", value: "11111111-2222-3333-4444-555555555555" }, ...over,
+  name, pane_id: `p-${name}`, agent_session: { agent: "claude", value: "11111111-2222-3333-4444-555555555555" }, ...over,
 });
 
 function ports(over: PortsOverrides): PortsFixture {
@@ -94,7 +94,7 @@ test("a checkout with no empty git file is left alone: no fetch, no move", () =>
 
 test("a dead seat resumes with the seat flags, a dead worker with the worker flags, a reviewer pane is closed, a session-less pane is named and skipped", () => {
   const actions = planPaneActions({
-    agents: [agent("ceo"), agent("worker-5127"), agent("reviewer-9", { agent_session: { agent: "codex", value: "x" } }), agent("worker-1", { agent_session: null }), agent("alive", { agent: "claude" })],
+    agents: [agent("ceo"), agent("worker-5127"), agent("reviewer-9", { agent_session: { agent: "codex", value: "x" } }), agent("worker-1", { agent_session: undefined }), agent("alive", { agent: "claude" })],
     seatProfiles: new Map([["ceo", { model: "opus" }]]), traced: new Map([["11111111-2222-3333-4444-555555555555", { model: "sonnet", effort: "high" }]]),
   });
   assert.deepEqual(actions.map((a) => `${a.kind}:${a.name}`), ["resume:ceo", "resume:worker-5127", "close:reviewer-9", "skip:worker-1"]);

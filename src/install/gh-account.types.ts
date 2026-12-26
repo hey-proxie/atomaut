@@ -10,8 +10,8 @@ export type Account = Readonly<{ GH_CONFIG_DIR?: string }>;
 /** A runner that prints its output as a string, and throws on a failure. */
 export type ThrowingRunner = (commandArguments: string[]) => string;
 
-/** What a failed call throws: its exit status, its error output, and its message. */
-export type CallFailure = { status?: number; stderr?: string | Buffer; message?: string };
+/** What a failed call throws: its exit status (null when a signal ended it), its error output, and its message. */
+export type CallFailure = { status: number | null; stderr?: string | Buffer; message?: string };
 
 /** A piece of work run while the config directory is set, which the caller restores afterwards. */
 export type ConfigDirectoryWork = () => void;

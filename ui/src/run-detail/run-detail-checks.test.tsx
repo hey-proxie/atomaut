@@ -46,7 +46,7 @@ describe("a ticket's After-merge check rows", () => {
   });
 
   it("say no ticket was requested for a check parked on a machine when the instance sends the request as null", () => {
-    const rows = checkRowsOf([check({ runner: "agent", needs: { capability: "chairman-mac", request: null } })], NOW);
+    const rows = checkRowsOf([check({ runner: "agent", needs: { capability: "chairman-mac" } })], NOW);
     expect(rows.map(({ detail }) => detail)).toEqual(["cannot run here: needs chairman-mac · listed 2 d ago"]);
   });
 

@@ -40,7 +40,8 @@ export type CommentNode = { createdAt: string; author: Login };
 export type ReviewThreadNode = { comments?: { nodes?: unknown[] } };
 
 /** A timeline item as the snapshot query asks for it: only a force-push carries the commit it left the branch at. */
-export type ForcePush = { __typename?: string; createdAt?: string; afterCommit?: { oid?: string } } | null;
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- GitHub gives null for a commit it no longer has, and only a force-push selects the field
+export type ForcePush = { __typename?: string; createdAt?: string; afterCommit?: { oid?: string } | null } | null;
 
 /** A conversation comment as the query answers it, with the fields the review comment reads. */
 export type Comment = { createdAt?: string; lastEditedAt: string | null; body?: string; url?: string; author: Login };
@@ -61,7 +62,7 @@ export type FeedbackItem = { at: number | null; author: string };
 export type ReviewDecisionFeedback = { reviewDecision?: ReviewDecision };
 
 /** The review comment part of the feedback, present only when a matcher was asked for. */
-export type CommentReviewFeedback = { commentReviewAtHead: CommentReview | null } | Record<never, never>;
+export type CommentReviewFeedback = Pick<PullFeedback, "commentReviewAtHead">;
 
 /** What the feedback on one pull request is read from: the query's node, what is asked, and the checks of its head with the ones that failed. */
 export type Reading = Readonly<{ pr: Record<string, any>; ask: FeedbackAsk; others: AuthorPredicate; head: string | null; contexts: Check[]; rollupCut: boolean; red: RedChecks; flowRequires: readonly string[] }>;

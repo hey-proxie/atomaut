@@ -31,7 +31,7 @@ function gitVersionLine(run: GitCall): string {
     const tag = liveToolVersion(run);
     return tag === null ? `atomaut (at no release tag: ${run(["rev-parse", "--short", "HEAD"]).trim()})` : `atomaut ${tag}`;
   } catch (error) {
-    return `atomaut (version unreadable: ${String((error as MessageCarrier)?.message ?? error).split("\n", 1)[0]})`;
+    return `atomaut (version unreadable: ${String((error as MessageCarrier | undefined)?.message ?? error).split("\n", 1)[0]})`;
   }
 }
 

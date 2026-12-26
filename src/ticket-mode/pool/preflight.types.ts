@@ -25,7 +25,7 @@ export type SettledPass = { at: number; result: PreflightResult };
 export type PreflightOutcome = { ran: PreflightRun } | { error: unknown };
 
 /** The error a command's child process ends with, as Node reports it, with the fields the runs read. */
-export type ChildFailure = NodeJS.ErrnoException & { killed?: boolean; code?: number | string; signal?: string };
+export type ChildFailure = NodeJS.ErrnoException & { killed?: boolean; code?: number | string; signal?: unknown };
 
 /** One command's row in a test's table of exits: its status, whether it timed out, and what it printed. */
 export type ExitRow = { status: number | null; output?: string; timedOut?: boolean };

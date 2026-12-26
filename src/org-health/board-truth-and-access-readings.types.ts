@@ -16,8 +16,7 @@ export type StateLabelFinding = { number: number; labels: string[]; kind: "NONE"
 export type BoardTruthTableInput = Parameters<typeof boardTruthTable>[0];
 
 /** The inputs of the board-truth readings: the board audit, the day its table is for, and the pairs offered this tick. */
-// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the offers read gives null when it could not be read (tick-facts.boardTruthOffers) and the caller leaves the key out when it does not ask (fleet-build-readings.ts askedReadings), two facts the readings keep apart
-export type BoardTruthReadingsInput = { audit: BoardTruthTableInput | null; day?: string; offers?: BoardTruthOffer[] | null; };
+export type BoardTruthReadingsInput = { audit: BoardTruthTableInput | null; day?: string; offers?: BoardTruthOffer[]; };
 
 /** The findings and unread questions of one board audit, as the board-truth reading reads them. */
 export type BoardTruthAuditFacts = { findings: { question: string; number: number; }[]; unread: string[]; };

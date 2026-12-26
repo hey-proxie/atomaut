@@ -1,7 +1,7 @@
 /** a cron slot in UTC; weekday 0 is Sunday */
 export type Slot = { minute: number, hour: number, weekday: number };
 /** A scheduled run of the workflow, as the code host gives it. */
-export type Run = { id: number, event: string, created_at: string, conclusion?: string, status?: string };
+export type Run = { id: number, event: string, created_at: string, conclusion: string | null, status?: string };
 /** one tracker's repository to look in; `key` is the tracker's (#4080), absent for a flag-named one */
 export type Declared = { repo: string, workflow: string, issue: number, key?: string };
 /** The verdict of one tracker's week: what was read, when the slot was, and what the report says. */

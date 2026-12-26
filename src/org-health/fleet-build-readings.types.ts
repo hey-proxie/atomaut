@@ -58,8 +58,7 @@ export type OrgHealthFacts = {
   pools?: PoolReading[] | null;
   // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the read gives null when it was refused and the key is left out when the caller does not ask (tick-facts-and-seams.ts, "THE FACT, OR NOTHING"), so the two are kept apart
   toolAgreement?: { result: ToolAgreement; } | null;
-  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the read gives null when it was refused and the key is left out when the caller does not ask (tick-facts-and-seams.ts, "THE FACT, OR NOTHING"), so the two are kept apart
-  nodeStrips?: NodeStripFact | null;
+  nodeStrips?: NodeStripFact;
   teamAccess?: TeamAccessFact;
   autoOff?: AutoOffFact;
   stateRows?: Parameters<typeof stateLabelReading>[0]["rows"];
@@ -68,7 +67,7 @@ export type OrgHealthFacts = {
   shelvedCircle?: ShelvedCircle[] | null;
   // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the read gives null when it was refused and the key is left out when the caller does not ask (tick-facts-and-seams.ts, "THE FACT, OR NOTHING"), so the two are kept apart
   releaseRuns?: ReleaseRuns | null;
-  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the read gives null when it was refused and the key is left out when the caller does not ask (tick-facts-and-seams.ts, "THE FACT, OR NOTHING"), so the two are kept apart
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- a list that could not be read is null, said on stderr and ordering nothing, and the key is left out when the caller does not ask (tick-facts-and-seams.ts)
   releaseFailures?: ReleaseFailureRead[] | null;
   // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the read gives null when it was refused and the key is left out when the caller does not ask (tick-facts-and-seams.ts, "THE FACT, OR NOTHING"), so the two are kept apart
   fleetBuildIncident?: FleetBuildIncident[] | null;
@@ -76,20 +75,15 @@ export type OrgHealthFacts = {
   releaseBehind?: RepositoryFact[] | null;
   // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the read gives null when it was refused and the key is left out when the caller does not ask (tick-facts-and-seams.ts, "THE FACT, OR NOTHING"), so the two are kept apart
   boardTruth?: Parameters<typeof boardTruthTable>[0] | null;
-  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the read gives null when it was refused and the key is left out when the caller does not ask (tick-facts-and-seams.ts, "THE FACT, OR NOTHING"), so the two are kept apart
-  boardTruthOffers?: BoardTruthOffer[] | null;
-  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the read gives null when it was refused and the key is left out when the caller does not ask (tick-facts-and-seams.ts, "THE FACT, OR NOTHING"), so the two are kept apart
-  classRepeat?: ClassRepeatFact | null;
+  boardTruthOffers?: BoardTruthOffer[];
+  classRepeat?: ClassRepeatFact;
   // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the read gives null when it was refused and the key is left out when the caller does not ask (tick-facts-and-seams.ts, "THE FACT, OR NOTHING"), so the two are kept apart
   milestoneClock?: Omit<MilestoneClockFact, "endedAt"> | null;
   // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the read gives null when it was refused and the key is left out when the caller does not ask (tick-facts-and-seams.ts, "THE FACT, OR NOTHING"), so the two are kept apart
   claimRefusals?: ClaimRefusal[] | null;
-  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the read gives null when it was refused and the key is left out when the caller does not ask (tick-facts-and-seams.ts, "THE FACT, OR NOTHING"), so the two are kept apart
-  rerunsOn5xx?: RerunOn5xx[] | null;
-  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the read gives null when it was refused and the key is left out when the caller does not ask (tick-facts-and-seams.ts, "THE FACT, OR NOTHING"), so the two are kept apart
-  rerunsSeen?: RerunSeen[] | null;
-  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the read gives null when it was refused and the key is left out when the caller does not ask (tick-facts-and-seams.ts, "THE FACT, OR NOTHING"), so the two are kept apart
-  flagSwitches?: FlagLedger | null;
+  rerunsOn5xx?: RerunOn5xx[];
+  rerunsSeen?: RerunSeen[];
+  flagSwitches?: FlagLedger;
   tickRecord?: TickRecordState;
   // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the read gives null when it was refused and the key is left out when the caller does not ask (tick-facts-and-seams.ts, "THE FACT, OR NOTHING"), so the two are kept apart
   tickHealth?: TickHealth | null;

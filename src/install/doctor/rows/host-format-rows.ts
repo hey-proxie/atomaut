@@ -22,7 +22,7 @@ export function hostFormatChecks(dependencies: DoctorDependencies): Check[] {
 }
 
 /**
- * The format number of the host file: null for a value that is none, and undefined for a file that cannot be read or parsed, which the `host file` row says.
+ * The format number of the host file: false for a value that is none, and undefined for a file that cannot be read or parsed, which the `host file` row says.
  * @param dependencies the doctor's readings
  */
 export function formatInFile(dependencies: DoctorDependencies): number | false | undefined {

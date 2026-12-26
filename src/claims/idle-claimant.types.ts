@@ -35,7 +35,7 @@ export type RedCheckNudgeGiven = { row: number; branch: string | null; idleMinut
 /** A row's claim stamp: when the claim was made, and whose account made it. */
 export type ClaimStamp = { at: number; author: string | null; };
 /** A row comment as the verified-close reading reads it: its link, its id, its body, when it was written, and who wrote it. */
-export type CommentOfRow = { url?: string; id?: string; body: string; createdAt: string; author?: { login?: string }; };
+export type CommentOfRow = { url?: string; id?: string; body: string; createdAt: string; author: { login?: string } | null; };
 /** The clock a reading is taken at, in epoch ms. */
 export type ClockAt = { now: number; };
 /** The inputs of the idle clock: the holder's facts, the clock and listing, and whether the declaration regime is on. */

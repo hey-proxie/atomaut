@@ -26,7 +26,7 @@ export type ReadContext = { tags: Record<string, Held>; root: string; nowS: numb
 export type WriteContext = { root: string; homeRepo: string; nowS: number; viaEvents: boolean; filed: boolean; };
 
 /** An error that may carry the exit status a failed command gave. */
-export type ExitStatusError = { status?: number };
+export type ExitStatusError = { status?: unknown };
 
 /** What a tick's refresh of the repositories is made from: the repositories, the home repository, the config directory, the time, the events, and the drift filer. */
 export type RefreshTickSnapshotOptions = { repos: string[]; homeRepo: string; configDir: string; nowMs?: number; events?: TickEvents; fileDrift?: FileDrift; };

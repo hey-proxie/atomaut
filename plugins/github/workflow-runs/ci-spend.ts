@@ -1,6 +1,6 @@
 import type { BranchCiRun } from "../../../src/plugins/contracts/code-host.ts";
 import type { AsyncGh } from "../index.types.ts";
-import type { BranchCiReads, JobSource, PageItems, PageItemsOf, PageRequest, PageStep, RunWithoutJobs, TimeRead } from "./ci-spend.types.ts";
+import type { BranchCiReads, JobSource, PageItems, PageItemsOf, PageRequest, PageStep, RunWithoutJobs } from "./ci-spend.types.ts";
 
 /** The runs or jobs GitHub is asked for in one page: its largest. */
 const PAGE_SIZE = 100;
@@ -12,10 +12,10 @@ export const MAX_PAGES = 5;
 const NOT_STARTED: ReadonlySet<string> = new Set(["queued", "requested", "waiting", "pending"]);
 
 /**
- * A job's time as the board reads it: `{ at: null }` for one not yet set, null for one that is no time.
+ * Whether a job's time is one the board can read: a time, or one that is not set yet.
  * @param value the time as the job's answer gives it
  */
-const timeOrNull = (value: unknown): TimeRead => (value === null || value === undefined ? { at: null } : (isTime(value) ? { at: value } : null));
+const isTimeOrUnset = (value: unknown): boolean => value === null || value === undefined || isTime(value);
 
 /** Whether `labels` is a list of runner labels. */
 const areLabels = (labels: unknown): labels is string[] => Array.isArray(labels) && labels.every((label) => typeof label === "string");
@@ -135,7 +135,6 @@ async function jobsOfRun(repository: string, id: number, gh: AsyncGh): Promise<B
  * @param job the job as the jobs read gives it
  */
 function jobOf(job: any): BranchCiRun["jobs"][number] | null {
-  const startedAt = timeOrNull(job?.started_at);
-  const completedAt = timeOrNull(job?.completed_at);
-  return startedAt !== null && completedAt !== null && areLabels(job?.labels) ? { labels: job.labels, startedAt: startedAt.at, completedAt: completedAt.at } : null;
+  if (!isTimeOrUnset(job?.started_at) || !isTimeOrUnset(job?.completed_at) || !areLabels(job?.labels)) return null;
+  return { labels: job.labels, startedAt: job.started_at ?? null, completedAt: job.completed_at ?? null };
 }

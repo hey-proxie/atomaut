@@ -5,7 +5,8 @@ import type { orgSideAcceptanceVerdict } from "./acceptance-commands.ts";
 /** A pull request as the org side reads it: every field is unknown until it is read, so each is checked before it is trusted. */
 export type OrgSidePullRequest = {
   number?: unknown; headRefName?: unknown; headRefOid?: unknown; isCrossRepository?: unknown; body?: unknown;
-  headRepository?: { name?: unknown; nameWithOwner?: unknown; }; author?: { login?: unknown; };
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- GitHub gives null when the head's repository was deleted, and a read that does not ask for it leaves it out
+  headRepository?: { name?: unknown; nameWithOwner?: unknown; } | null; author?: { login?: unknown; };
 };
 
 /** `pass` and `fail` are the command's own verdict at `head`; `not-run` is every other state, which ARMS NOTHING (an unread verdict is not a pass). */

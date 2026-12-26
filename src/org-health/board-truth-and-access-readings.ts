@@ -51,7 +51,7 @@ function stateLabelParts(found: StateLabelFinding[]): string[] {
 }
 
 /**
- * agent-org#1670: THE READINGS OF THE BOARD TRUTH SIGNAL. `offers` OMITTED (or `null`, a pair state that could not be read) is `boardTruthReading`, byte for byte: the
+ * agent-org#1670: THE READINGS OF THE BOARD TRUTH SIGNAL. `offers` OMITTED is `boardTruthReading`, byte for byte: the
  * flag `BOARD_TRUTH_PAIR_FLAG` is OFF. With `offers` given, one tripped reading per pair OFFERED this tick (`boardTruthPairStep`), each keyed on its own pair, so
  * `orgHealthOrders` makes one order per pair; a tick whose disagreeing pairs were all offered already reads CLEAR, because they were said and are not new.
  *
@@ -61,7 +61,7 @@ function stateLabelParts(found: StateLabelFinding[]): string[] {
  * @param given.offers the pairs offered this tick, absent when the pair flag is off
  */
 export function boardTruthReadings({ audit, day = "today", offers }: BoardTruthReadingsInput): Reading[] {
-  const isWithoutFindings = offers === undefined || offers === null || audit === null || audit.findings.length === 0;
+  const isWithoutFindings = offers === undefined || audit === null || audit.findings.length === 0;
   if (isWithoutFindings) return [boardTruthReading({ audit, day })];
   if (offers.length === 0) return [clear(SIGNALS.BOARD_TRUTH)];
   return offers.map((offer) => ({ signal: SIGNALS.BOARD_TRUTH, status: "tripped", firstTrippedAt: null,
