@@ -54,23 +54,3 @@ test("THE TICK PRINTS THE BACKLOG -- the entry point, not the two functions it c
     + "deferred and stays queued -- the backlog is reported BEFORE that and regardless of it");
   assert.equal(ran.status, 0, "a seat mid-turn is waiting its turn (#3029), not an order with nowhere to go");
 });
-
-test("THE CONTROL: A REAL TICK OVER A QUIET QUEUE SAYS NOTHING ABOUT A BACKLOG", () => {
-  const order = JSON.stringify({ session: "product-manager", causeKey: "row/1", prompt: "a row" });
-  const ran = runTick({ queued: [], stdin: `${order}\n` });
-
-  assert.doesNotMatch(ran.stderr, /QUEUE BACKLOG/, "nothing is waiting, so nothing is said");
-  assert.match(ran.stderr, /DEFERRED row\/1/,
-    "and the tick reached its delivery, so the silence above is a quiet queue rather than a tick that "
-    + "stopped before the report");
-});
-
-test("A TICK THAT CANNOT REACH herdr STILL PRINTS THE BACKLOG -- the worst tick to be silent on", () => {
-  const now = Date.now();
-  const queued = backlogOf("product-manager", 2, { now, gap: 10 }).map((h) => ({ ...h, queuedAt: now - 3_600_000 }));
-  const ran = runTick({ queued, herdr: null });
-
-  assert.match(ran.stderr, /QUEUE BACKLOG product-manager: 2 authored order\(s\) waiting/);
-  assert.match(ran.stderr, /CANNOT ASK: herdr did not answer/, "and the tick did take that exit");
-  assert.equal(ran.status, 2, "CANNOT_ASK");
-});

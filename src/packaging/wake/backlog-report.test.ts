@@ -3,8 +3,20 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { handoffBacklog, backlogReport, waitedFor } from "../../wake/fyi-queue.ts";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { forgetActivation } from "../../plugins/active.ts";
-import { backlogOf } from "./stand-ins-fixture.ts";
+import { main } from "../../wake.ts";
+import { SETTLE_TEST_CLOCK_ENV } from "../../wake/fyi-delivery-and-limits.ts";
+import { handoffQueuePath } from "../../wake/seat-reset.ts";
+import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
+import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import type { Asked } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
+import { hostFileWithoutStateDirectory } from "../../lib/stand-ins/undeclared-host-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { backlogOf, WAKE_ENTRY } from "./stand-ins-fixture.ts";
+import type { TickOptions } from "./backlog-report.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -68,4 +80,51 @@ test("a backlog with nothing stale is reported WITHOUT the stalled-inbox warning
   assert.match(fresh, /QUEUE BACKLOG reviewer: 2 authored order\(s\) waiting/);
   assert.doesNotMatch(fresh, /over 2h/);
   assert.doesNotMatch(fresh, /BETWEEN TASKS/);
+});
+
+/**
+ * herdr as `herdrStub` answers: one session in `status`, or refusing outright when `status` is null.
+ * @param status the state herdr reports for the one session, or null to refuse outright
+ */
+const herdrSaying = (status: string | null) => ({ file, args }: Asked) => {
+  if (file !== "herdr") return undefined;
+  if (status === null) return { status: 1 };
+  if (!args.join(" ").endsWith("workspace list")) return { stdout: "" };
+  return { stdout: JSON.stringify({ result: { workspaces: [{ label: "product-manager", agent_status: status }] } }) };
+};
+
+/**
+ * One tick of the entry point in this process: the queue on disk, the gate's orders as its stdin, herdr answered.
+ * @param given the tick's inputs
+ * @param given.queued the handoffs written to the queue file before the tick
+ * @param given.stdin the gate's orders, one JSON line each
+ * @param given.herdr the status herdr reports for the one session, or null when herdr cannot answer
+ */
+function runTick({ queued, stdin = "", herdr = "working" as string | null }: TickOptions) {
+  const directory = temporaryDirectory("wake-tick-");
+  const ledger = join(directory, "wake-ledger");
+  writeFileSync(handoffQueuePath(ledger), queued.map((h) => JSON.stringify(h)).join("\n") + "\n");
+  const entry = asProgram(pathToFileURL(WAKE_ENTRY), [`--ledger=${ledger}`], () => main(() => stdin));
+  const environment = { HOME: directory, ATOMAUT_HOST: hostFileWithoutStateDirectory(), [SETTLE_TEST_CLOCK_ENV]: "0" };
+  return answeringPrograms(herdrSaying(herdr), () => inProcess(entry, environment));
+}
+
+test("THE CONTROL: A REAL TICK OVER A QUIET QUEUE SAYS NOTHING ABOUT A BACKLOG", async () => {
+  const order = JSON.stringify({ session: "product-manager", causeKey: "row/1", prompt: "a row" });
+  const ran = await runTick({ queued: [], stdin: `${order}\n` });
+
+  assert.doesNotMatch(ran.stderr, /QUEUE BACKLOG/, "nothing is waiting, so nothing is said");
+  assert.match(ran.stderr, /DEFERRED row\/1/,
+    "and the tick reached its delivery, so the silence above is a quiet queue rather than a tick that "
+    + "stopped before the report");
+});
+
+test("A TICK THAT CANNOT REACH herdr STILL PRINTS THE BACKLOG -- the worst tick to be silent on", async () => {
+  const now = Date.now();
+  const queued = backlogOf("product-manager", 2, { now, gap: 10 }).map((h) => ({ ...h, queuedAt: now - 3_600_000 }));
+  const ran = await runTick({ queued, herdr: null });
+
+  assert.match(ran.stderr, /QUEUE BACKLOG product-manager: 2 authored order\(s\) waiting/);
+  assert.match(ran.stderr, /CANNOT ASK: herdr did not answer/, "and the tick did take that exit");
+  assert.equal(ran.status, 2, "CANNOT_ASK");
 });

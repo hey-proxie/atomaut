@@ -7,9 +7,9 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { sandboxGitEnv } from "@hey-proxie/toolchain/lib/git-env";
-import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { buildInventory, judgedRoot, render, INVENTORY_PATH } from "./gh-call-inventory.ts";
-import type { MergeArrangement, MergeOutcome, MergeRepository } from "./gh-call-inventory.types.ts";
+import type { GitFailure, MergeArrangement, MergeOutcome } from "./gh-call-inventory.types.ts";
 
 const COMMAND = "gh";
 
@@ -29,74 +29,71 @@ test("the inventory is generated and never committed: its path is ignored, no tr
   assert.equal(JSON.parse(first).generatedBy, "src/packaging/gh-calls/gh-call-inventory.ts");
 });
 
+/** The files of the base, and the file each of the two branches adds to it. */
+const BASE_FILES = { "src/base.ts": spawn("execFileSync", ["issue", "list"]) };
+const BRANCH_FILES = { a: { "src/a.ts": spawn("spawnSync", ["pr", "view"]) }, b: { "src/b.ts": spawn("spawnSync", ["run", "list"]) } };
+const ARRANGEMENTS = ["committed", "ignored"] as const;
+
+/** One repository holds both arrangements, each a base and two branches off it, written by one `git fast-import`. */
+const repository = temporaryDirectoryForFile("gh-call-inventory-merge-");
+git(["init", "-q"]);
+git(["fast-import", "--quiet"], ARRANGEMENTS.map(historyOf).join(""));
+
+/** The `fast-import` text of `arrangement`: where the inventory is committed, each commit holds it as generated from that commit's own files. */
+function historyOf(arrangement: (typeof ARRANGEMENTS)[number]): string {
+  const files = (added: Record<string, string>) => withInventory(arrangement, { ...BASE_FILES, ...added });
+  const base = `refs/heads/${arrangement}/main`;
+  return commitOf(base, files({})) + Object.entries(BRANCH_FILES).map(([name, added]) => commitOf(`refs/heads/${arrangement}/${name}`, files(added), base)).join("");
+}
+
+function withInventory(arrangement: (typeof ARRANGEMENTS)[number], sources: Record<string, string>): Record<string, string> {
+  if (arrangement === "ignored") return { ".gitignore": `${INVENTORY_PATH}\n`, ...sources };
+  return { ...sources, [INVENTORY_PATH]: render(buildInventory(tree(sources))) };
+}
+
+function commitOf(ref: string, files: Record<string, string>, parent?: string): string {
+  const written = Object.entries(files).map(([path, text]) => `M 100644 inline ${path}\n${data(text)}`);
+  const from = parent === undefined ? "" : `from ${parent}\n`;
+  return `commit ${ref}\ncommitter test <test@example.com> 0 +0000\n${data(ref)}${from}${written.join("")}\n`;
+}
+
+function data(text: string): string {
+  return `data ${Buffer.byteLength(text)}\n${text}\n`;
+}
+
 /**
- * Two branches off one base each ADD a call in a file of their own, and are merged into `main` in each order. `committed` is the arrangement this file
- * replaced: the inventory is a tracked file, regenerated on each branch the way the old test told a pull request to. Returns whether each order merged clean.
+ * Whether each order of merging the two branches into the base is clean. The first branch merged fast-forwards, so an order is one three-way merge of the second into the first.
  * @param given the arrangement to test
  * @param given.committed whether the inventory is a tracked file regenerated on each branch
  */
 function mergesInBothOrders({ committed }: MergeArrangement): MergeOutcome {
-  const root = tree({
-    ".gitignore": committed ? "" : `${INVENTORY_PATH}\n`,
-    "src/base.ts": spawn("execFileSync", ["issue", "list"]),
-  });
-  return mergeBranchesInEitherOrder({ root, committed });
+  const prefix = committed ? "committed" : "ignored";
+  return { aThenB: isMergeClean(`${prefix}/a`, `${prefix}/b`), bThenA: isMergeClean(`${prefix}/b`, `${prefix}/a`) };
+}
+
+/** Whether `git merge-tree` merges `second` into `first` clean: it ends 0 for that and 1 for a conflict, and anything else is no answer, so it throws. */
+function isMergeClean(first: string, second: string): boolean {
+  try {
+    git(["merge-tree", "--write-tree", first, second]);
+    return true;
+  } catch (error) {
+    if ((error as GitFailure).status === 1) return false;
+    throw error;
+  }
+}
+
+function git(commandArguments: string[], input = ""): void {
+  execFileSync("git", commandArguments, { cwd: repository, input, stdio: ["pipe", "ignore", "pipe"], env: sandboxGitEnv() });
 }
 
 /** A throwaway tree, `files` keyed by path under it. */
 function tree(files: Record<string, string>): string {
-  const root = temporaryDirectory("gh-call-inventory-");
+  const root = temporaryDirectoryForFile("gh-call-inventory-");
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), text);
   }
   return root;
-}
-
-function mergeBranchesInEitherOrder({ root, committed }: MergeRepository): MergeOutcome {
-  const regenerate = (): void => {
-    if (!committed) {
-      return;
-    }
-
-    mkdirSync(join(root, "docs"), { recursive: true });
-    writeFileSync(join(root, INVENTORY_PATH), render(buildInventory(root)));
-  };
-  gitSucceeds(root, "init", "-q", "-b", "main");
-  regenerate();
-  gitSucceeds(root, "add", "-A");
-  assert.ok(gitSucceeds(root, "commit", "-q", "-m", "base"), "the base commits");
-  const branch = (name: string, file: string, arguments_: string[]): void => {
-    assert.ok(gitSucceeds(root, "checkout", "-q", "-b", name, "main"));
-    writeFileSync(join(root, file), spawn("spawnSync", arguments_));
-    regenerate();
-    gitSucceeds(root, "add", "-A");
-    assert.ok(gitSucceeds(root, "commit", "-q", "-m", name), `${name} commits`);
-  };
-  branch("a", "src/a.ts", ["pr", "view"]);
-  branch("b", "src/b.ts", ["run", "list"]);
-  const isMergeClean = (first: string, second: string): boolean => {
-    assert.ok(gitSucceeds(root, "checkout", "-q", "-B", `${first}-then-${second}`, "main"));
-    const isClean = gitSucceeds(root, "merge", "--no-edit", first) && gitSucceeds(root, "merge", "--no-edit", second);
-    if (!isClean) gitSucceeds(root, "merge", "--abort");
-    return isClean;
-  };
-  return { aThenB: isMergeClean("a", "b"), bThenA: isMergeClean("b", "a") };
-}
-
-/**
- * Runs `git` in a throwaway repository, with an identity and no signing, and returns whether it exited 0. Background maintenance is off: git starts a DETACHED
- * `maintenance run --auto` after a commit, a process that can still be writing into the repository when the test removes it.
- * @param cwd the throwaway repository the command runs in
- * @param arguments_ the git arguments after the configuration flags
- */
-function gitSucceeds(cwd: string, ...arguments_: string[]): boolean {
-  try {
-    execFileSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", "-c", "maintenance.auto=false", "-c", "gc.auto=0", ...arguments_], { cwd, stdio: "ignore", env: sandboxGitEnv() });
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 test("two pull requests that each add a gh call merge in either order with no conflict (a11ign/a11ign#5126)", () => {

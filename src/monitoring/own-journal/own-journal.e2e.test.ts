@@ -15,6 +15,16 @@ const PARAGRAPH_SEPARATOR = "\u{2029}";
 
 const record = (fields: Record<string, unknown>): string => JSON.stringify({ _HOSTNAME: "agents", __REALTIME_TIMESTAMP: String(SINCE * 1000), ...fields });
 
+const shared: { read?: ReturnType<typeof readOfOneRun> } = {};
+
+/** One read under a short limit, of a journal with a failed unit and a message that holds both separators: the two cases below look at it. */
+const sharedRead = () => (shared.read ??= readOfOneRun());
+
+function readOfOneRun() {
+  const separated = record({ UNIT: "a.service", PRIORITY: "3", MESSAGE: `made${LINE_SEPARATOR}up${PARAGRAPH_SEPARATOR}here` });
+  return readerOver(String.raw`printf '%s\n' '${printed}' '${separated}'`, 1_000).journal.read({ sinceMs: SINCE });
+}
+
 /** A reader whose `journalctl` is the shell `script`, first on `PATH`, with the time limit `readMs` when given. */
 function readerOver(script: string, readMs?: number) {
   const directory = temporaryDirectory("own-journal-");
@@ -81,16 +91,15 @@ test("a read past its limit is killed with its journalctl, and only two run at o
 });
 
 test("a finished read leaves nothing that acts at its time limit", async () => {
-  const { journal } = readerOver(`echo '${printed}'`, 1_000);
-  const read = await journal.read({ sinceMs: SINCE });
+  const read = await sharedRead();
   await new Promise((done) => setTimeout(done, 1_200));
   assert.equal(read.failedUnits.length, 1, "and the process is still here");
 });
 
 test("a message with a line or paragraph separator is one line", async () => {
-  const { journal } = readerOver(String.raw`printf '%s\n' '${record({ UNIT: "a.service", PRIORITY: "3", MESSAGE: `made${LINE_SEPARATOR}up${PARAGRAPH_SEPARATOR}here` })}'`);
-  const read = await journal.read({ sinceMs: SINCE });
+  const read = await sharedRead();
   assert.equal(read.errors[0]?.total, 1);
+  assert.deepEqual(read.errors.map((row) => row.total), [1, 1], "the failed unit's line and the separated message, each whole");
 });
 
 test("a host with no journalctl on PATH is told which program could not be run", async () => {
