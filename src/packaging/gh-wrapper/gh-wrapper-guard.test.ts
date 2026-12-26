@@ -9,10 +9,11 @@
 import "../host-units-project.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { userInfo } from "node:os";
 import { join } from "node:path";
 import { PROJECT_ROOT } from "../host-units-project.ts";
+import { TOOL_ROOT } from "../../install/paths.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { parseHostConfig } from "../../host/host-config.ts";
 import * as core from "../../host-units/gh-wrapper-and-notes.ts";
@@ -55,6 +56,19 @@ const baseHost = () => JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/ho
 const APPS = (roles: string[]) => ({ identity: Object.fromEntries(roles.map((role) => [role, {
   mode: "github-apps", appId: `id-${role}`, keyPath: `/scratch/${role}.pem`, ...(role === "workers" ? { installationId: "777" } : {}),
 }])) });
+
+/**
+ * A wrapper installed from another copy of the tool than `otherHost` names, on a host that declares an App: the tick finds it stale and reaches the writer.
+ * That host's `tool` is a folder of its own, so the programs its wrapper would run differ from the installed one's.
+ */
+function besideAnotherCheckout() {
+  const installedWrapper = installed([]);
+  const checkout = join(installedWrapper.root, "old-checkout");
+  mkdirSync(checkout);
+  const otherHost = { ...installedWrapper.host(["workers"]), tool: checkout };
+  assert.notEqual(wrapperText(otherHost), rendered(installedWrapper.root, ["workers"]), "the control: the render of the other checkout is another text");
+  return { ...installedWrapper, checkout, otherHost };
+}
 
 /** A bin directory holding the wrapper as `host:install` renders it for `roles`, and the host declaration for any other set of roles. */
 function installed(roles: string[]) {
@@ -284,4 +298,59 @@ test("A11-84 START-UP: a start never CREATES a missing wrapper, as the tick neve
   assert.equal(reading.rerendered, null);
   assert.match(reading.refused ?? "", /there is no wrapper at .*\/bin\/gh, and a start does not create/);
   assert.match(said.join(""), /ERROR gh wrapper NOT re-rendered: there is no wrapper at .*\/bin\/gh/);
+});
+
+const OTHER_TOOL = /`tool` names \S*old-checkout, .*not the tool this process runs from/;
+
+test("HEY-428: the one writer refuses another checkout's host file, naming the host file and both folders, and writes nothing", () => {
+  const { root, target, checkout, otherHost, text } = besideAnotherCheckout();
+  const before = text();
+  const hostFile = join(root, "host.json");
+  assert.throws(() => writeGhWrapper({ target, mode: 0o755, text: wrapperText(otherHost), host: otherHost, hostFile, realBin: join(root, "elsewhere"), under: true, ...noWrites }),
+    (error: Error) => error.message.startsWith(`${hostFile}: \`tool\` names ${checkout}, `) && error.message.includes(`(${TOOL_ROOT})`));
+  assert.equal(text(), before);
+});
+
+test("HEY-428: the tick says another checkout's host file as a note and leaves the installed wrapper byte for byte", () => {
+  const { otherHost, text } = besideAnotherCheckout();
+  const before = text();
+  const said: string[] = [];
+  assert.deepEqual(tickRerenderGhWrapper({ host: otherHost, err: (line) => { said.push(line); } }), []);
+  assert.match(said.join(""), /^could not re-render the gh wrapper: /);
+  assert.match(said.join(""), OTHER_TOOL);
+  assert.equal(text(), before);
+});
+
+test("HEY-428: the start-up logs another checkout's refusal, says the wrapper is left, and leaves it", () => {
+  const { otherHost, text } = besideAnotherCheckout();
+  const before = text();
+  const said: string[] = [];
+  const reading = startupGhWrapper({ host: otherHost, err: (line) => { said.push(line); }, run: ok });
+  assert.match(reading.refused ?? "", OTHER_TOOL);
+  assert.match(said.join(""), /ERROR gh wrapper NOT re-rendered: .*The instance starts anyway, and the installed wrapper is left as it is\./);
+  assert.equal(text(), before);
+});
+
+test("HEY-428: an install from another copy than the host file's is refused and leaves the wrapper", () => {
+  const { root, otherHost, text } = besideAnotherCheckout();
+  const before = text();
+  assert.throws(() => hostIdentityInstall({ host: otherHost, ...directoriesOf(root) }), OTHER_TOOL);
+  assert.equal(text(), before);
+});
+
+test("HEY-428: `tool` naming the `current` link is the release behind it, and stops being it when the link moves", () => {
+  const { root, target, host, text } = installed([]);
+  const [running, next, current] = [join(root, "versions", "v1"), join(root, "versions", "v2"), join(root, "current")];
+  for (const release of [running, next]) mkdirSync(release, { recursive: true });
+  symlinkSync(running, current, "dir");
+  const linked = { ...host(["workers"]), tool: current };
+  const tick = () => tickRerenderGhWrapper({ host: linked, runsFrom: running, err: () => {} });
+  assert.equal(tick().length, 1, "written from the release the link points at");
+  assert.equal(text(), wrapperText(linked));
+  rmSync(current);
+  symlinkSync(next, current, "dir");
+  writeFileSync(target, wrapperText(host([])));
+  const before = text();
+  assert.deepEqual(tick(), [], "the link has moved on, and this process has not");
+  assert.equal(text(), before);
 });

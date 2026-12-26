@@ -46,12 +46,13 @@ function orgHost({ namesTool = true }: OrgHostOptions = {}) {
   const json = JSON.stringify({ ...settings, home: rig.home, binDir: rig.binDir, ...(namesTool ? { tool: rig.checkout } : {}) });
   writeFileSync(rig.hostPath, json);
   mkdirSync(rig.binDir, { recursive: true });
+  if (namesTool) mkdirSync(rig.checkout, { recursive: true });
   const host = parseHostConfig(json, "host-install-launcher test host.json");
   const identity = temporaryDirectory("host-install-launcher-");
   const directories = { scriptDir: rig.binDir, workersDir: join(identity, "workers"), leadsDir: join(identity, "leads") };
   const hostInstall = () => {
     const out: string[] = [];
-    hostIdentityInstall({ host, env: rig.env, ...directories, onlyChanged: true, out: (line: string) => { out.push(line); } } as never);
+    hostIdentityInstall({ host, env: rig.env, ...directories, ...(namesTool ? { runsFrom: rig.checkout } : {}), onlyChanged: true, out: (line: string) => { out.push(line); } } as never);
     return { said: out.join("").split("\n").filter((line) => line !== ""), failed: [] };
   };
   const launcher = join(rig.binDir, "atomaut");

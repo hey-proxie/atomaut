@@ -8,7 +8,7 @@ import { absentSeats } from "../agents/herdr-agents.ts";
 import { persistentEntries } from "../project/project-roles.ts";
 import { rows } from "../plugins/rows.ts";
 import { readSeats, readSessionModels, type SessionModelDependencies } from "./gh-wrapper-and-notes.ts";
-import type { SeatDependencies } from "./gh-wrapper-and-notes.types.ts";
+import type { SeatDependencies } from "./persistent-seat-notes.types.ts";
 import { type Finding } from "./host-drift-findings-and-notes.ts";
 import type { ExpectedModels, RosterExpectation, TrackerKeysReader } from "./session-and-seat-drift.types.ts";
 import type { DeclaredModelEntry, WorkerInstance } from "./session-and-seat-drift.types.ts";

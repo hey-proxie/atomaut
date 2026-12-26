@@ -67,7 +67,7 @@ function replaceFile(path: string, dependencies: FixDependencies): FixResult {
 
 function whyPathStays(path: string, shim: string, dependencies: FixDependencies): string | null {
   if (dependencies.orgHost && resolve(path) === resolve(shim)) {
-    return `${tilde(path, dependencies.home)} is the launcher \`atomaut host:install\` owns on this host; run \`node ${currentLink(dependencies.tool)}/src/bin.ts host:install\` to rewrite it`;
+    return `${tilde(path, dependencies.home)} is the launcher \`atomaut host:install\` owns on this host; run \`node ${currentLink(dependencies.tool)}/src/bin.ts host:install\` to rewrite it (after \`tool:check --fix\`, if it stops at the gh wrapper because host.json's \`tool\` is another copy)`;
   }
   if (realInsideHome(dirname(path), dependencies.home) === null || !isInsideHome(path, dependencies.home)) {
     return `${path} is outside your home folder, so it is left as it is; replace it yourself with \`sudo install -m 755 ${shim} ${path}\`, or put ${tilde(dependencies.binDir, dependencies.home)} ahead of ${dirname(path)} on PATH`;

@@ -19,7 +19,7 @@ import { readToolVersionAgreement, systemdUserAvailable, toolVersionFindings } f
 import type { FixRun, SystemdAsked } from "./host-check-run.types.ts";
 
 export async function main(entry: string) {
-  refuseUnknownFlags(["--install", "--json", "--allow-no-apps", "--unattended", "--fix", "--dry-run"], { entry, command: "pnpm run host:check" });
+  refuseUnknownFlags(["--install", "--json", "--allow-no-apps", "--unattended", "--fix", "--dry-run", "--help"], { entry, command: "pnpm run host:check" });
   refuseRepairFlags();
   const ticketOnly = ticketOnlyHostWhy();
   if (ticketOnly !== null) return sayTicketOnlyHost(ticketOnly);
