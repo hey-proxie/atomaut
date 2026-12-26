@@ -1,7 +1,9 @@
 // @ts-check
 /** What `check_in` answers, worked out from its reads and not yet worded. PURE. */
+import { isOpenPullRound } from "../../ticket-mode/board-view/open-pull-rounds.ts";
+import { pullLabel } from "../../ticket-mode/board-view/pull-label.ts";
 import { runStatus } from "../../ticket-mode/board-view/pull-status-and-notes.ts";
-import type { ViewEntry } from "../../ticket-mode/board-view/view-types-and-filters.ts";
+import { openPulls, type ViewEntry } from "../../ticket-mode/board-view/view-types-and-filters.ts";
 import { holderWords } from "../../ticket-mode/jobserver/elastic.ts";
 import type { WaitingAsk } from "../../ticket-mode/jobserver/index.types.ts";
 import { runUnitName } from "../../ticket-mode/run-scope/scope.ts";
@@ -12,13 +14,16 @@ import { attentionItems } from "../needs-attention.ts";
 import { HELD_BY_BOARD, queuedReason, WAITS_ITS_TURN } from "../tickets/queued-reason.ts";
 import type { QueueRead } from "../board/board-reads.types.ts";
 import type { CheckInReads } from "./check-in-reads.types.ts";
-import type { RunningRow, QueuedRow, AskRow, SlotIdleRow, Attention, CheckIn, TitledTicket } from "./check-in-record.types.ts";
+import type { RunningRow, QueuedRow, AskRow, SlotIdleRow, WaitingRoundRow, Attention, CheckIn, TitledTicket } from "./check-in-record.types.ts";
 
 /** How long a run that holds a slot does nothing before it is named, while another waits for one (HEY-447). */
 const NAME_IDLE_AFTER_MS = 2 * 3_600_000;
 
 /** How long such an ask waits before it is listed. */
 const LIST_ASK_AFTER_MS = 600_000;
+
+/** How long a round on an open pull request is queued before it is named (HEY-450). */
+const NAME_ROUND_AFTER_MS = 5 * 60_000;
 
 /**
  * The answer's record from `reads`, at `now`, for the window from `since`. PURE.
@@ -31,7 +36,7 @@ export function checkInOf(reads: CheckInReads, since: number, now: number): Chec
   return {
     since, attention: attentionOf(reads, now), changes: reads.changes.value?.changes ?? [], errors: reads.errors.value?.errors ?? [], sendBacks: reads.changes.value?.sendBacks ?? null, paperworkHolds: reads.changes.value?.paperworkHolds, unqueued: reads.unqueued.value?.repositories ?? null, retro: reads.retro.value?.items ?? [],
     running: queue === null ? [] : liveRuns(queue).map((entry) => runningRow(entry, reads, now)),
-    ...queuedOf(reads),
+    ...queuedOf(reads, now),
     slotIdle: queue === null ? [] : slotIdleRows(queue, reads, now),
     asks: askRows(reads),
   };
@@ -115,16 +120,34 @@ function declaredWait({ working }: ViewEntry): string | null {
 }
 
 /**
- * The queued runs that cannot start and why; a board-wide hold is said once, with how many runs only it holds. A run that only waits its turn is neither. PURE.
+ * The queued runs that cannot start and why, and the rounds on an open pull request that have waited over {@link NAME_ROUND_AFTER_MS}, the longest wait first. Such a round is in its own list only. A board-wide hold is said once, with how many
+ * runs only it holds. Any other run that only waits its turn is in neither. PURE.
  * @param reads every source's answer
+ * @param now the current time, in ms
  */
-function queuedOf(reads: CheckInReads): Pick<CheckIn, "queued" | "holding"> {
+function queuedOf(reads: CheckInReads, now: number): Pick<CheckIn, "queued" | "holding" | "waitingRounds"> {
   const queue = reads.queue.value;
-  if (queue === null) return { queued: [], holding: null };
-  const rows = queuedRows(queue, reads);
+  if (queue === null) return { queued: [], holding: null, waitingRounds: [] };
   const why = reads.health.value?.figures?.runs.holding;
+  const waitingRounds = waitingRoundRows(queue, reads, now);
+  const named = new Set(waitingRounds.map(({ key }) => key));
+  const rows = queuedRows(queue, reads).filter(({ key }) => !named.has(key));
   const held = rows.filter((row) => row.why === HELD_BY_BOARD).length;
-  return { queued: rows.filter((row) => row.why !== HELD_BY_BOARD), holding: why && held > 0 ? { why, runs: held } : null };
+  return { queued: rows.filter((row) => row.why !== HELD_BY_BOARD), holding: why && held > 0 ? { why, runs: held } : null, waitingRounds };
+}
+
+/** Each round of `queue` on an open pull request that has waited long at `now`, with what for, by `reads` (HEY-450). PURE. */
+function waitingRoundRows(queue: QueueRead, reads: CheckInReads, now: number): WaitingRoundRow[] {
+  const health = reads.health.value;
+  const free = freeSlotsOf(queue, health);
+  const rows = queue.entries.filter(isOpenPullRound).flatMap((entry) => {
+    const waitedMs = entry.queuedAt === undefined ? 0 : now - entry.queuedAt;
+    if (waitedMs <= NAME_ROUND_AFTER_MS) return [];
+    const reason = queuedReason(entry, { queue, health, free });
+    const why = reason === HELD_BY_BOARD ? health?.figures?.runs.holding ?? reason : reason;
+    return { key: entry.ticket.key, pulls: openPulls(entry).map(({ url }) => pullLabel(url)), waitedMs, why };
+  });
+  return rows.toSorted((one, other) => other.waitedMs - one.waitedMs);
 }
 
 /**

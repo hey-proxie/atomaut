@@ -7,6 +7,7 @@ import { existsSync } from "node:fs";
 import { boardKeyPath } from "../remote-access/board-key.ts";
 import type { McpRouteDependencies } from "../board-routes/mcp-routes.types.ts";
 import { releaseWait } from "../queue/queue-blocker-wait.ts";
+import { forgetTrackerState } from "../queue/queue-next-step.ts";
 import { fileOnOwningBoard, movedRepositoryNamed, owningBoardDependencies } from "../repo-holds/owning-board.ts";
 import { reviewedRepositoriesOf, warmOrigins, realOriginRun } from "../reviewer-port/reviewer-port.ts";
 import { hostFilePath } from "../settings/settings.ts";
@@ -43,7 +44,8 @@ export function mcpDependenciesOf(board: Board): McpRouteDependencies {
     movedRepo: (repository) => movedRepositoryNamed(board.store.get(), repository), fileElsewhere: (movedTo, filing) => fileOnOwningBoard(owningDependenciesOf(board), movedTo, filing),
     recorded: boardRecorderOf(board.store),
     unlinked: (blocker, waiter) => releaseUnlinked(board, blocker, waiter),
-    commented: (key) => forgetMissing(boardGuard(board.settings.stateDir, board.now), key) };
+    commented: (key) => forgetMissing(boardGuard(board.settings.stateDir, board.now), key),
+    moved: (key) => board.store.set(forgetTrackerState(board.store.get(), key)) };
 }
 
 /** A person removed the relation `blocker` blocks `waiter` on `board` (HEY-248): the waiter's queued run, if the board stopped it for a wait on `blocker`, no longer waits on it, and the pool is woken to start it. */

@@ -1,5 +1,6 @@
 /** The actions a person can take on a run from the board, and the tooltips each action shows. */
 import { isParked } from "../crashed-blockers.ts";
+import { isCompletedWithPartialOpen } from "../pull-settled.ts";
 import { CONCLUDED, openPulls, RESULT_KINDS, type ViewEntry } from "../view-types-and-filters.ts";
 import { isBeingPublished } from "./publish-state.ts";
 import type { ViewPublish } from "./publish-state.types.ts";
@@ -48,7 +49,7 @@ export const hasEdit = (entry: ViewEntry): boolean => entry.outcome?.edit !== un
  * and only once it is closed can it be retried. Pull requests are results, and are not retried, and nor is a run that concluded with nothing more
  * to do ({@link CONCLUDED}). Drafts awaiting review offer Approve, which marks them ready. Every other finished run with a pull request still open, that
  * its tracker has not completed or canceled and whose pull requests have not all merged or closed, offers Respond to review, which answers their feedback now:
- * whatever its outcome was, and a parked one too, whose workspace Respond closes first. EVERY FINISHED RUN OFFERS DISMISS, last, a parked one
+ * whatever its outcome was, and a parked one too, whose workspace Respond closes first. A partial run with a pull request open offers it even when its tracker completed the ticket ({@link isCompletedWithPartialOpen}). EVERY FINISHED RUN OFFERS DISMISS, last, a parked one
  * too, so no run stays on the board for ever: it takes the run off the board and closes its workspace if one is open. A run the publish run under
  * way is posting is the exception: `queue.ts`'s `dismiss` keeps it until it has posted, so it is not offered there either.
  * A talk session offers Talk while it holds its pane: the press finds that pane again rather than opening another.
@@ -89,7 +90,7 @@ function finishedActions(entry: ViewEntry, publish: ViewPublish | undefined): Ru
  */
 function isRespondOffered(entry: ViewEntry, status: string): boolean {
   const kind = entry.outcome?.kind ?? "";
-  const isSettled = status === "completed" || status === "cancelled";
+  const isSettled = (status === "completed" || status === "cancelled") && !isCompletedWithPartialOpen(entry);
   return openPulls(entry).length > 0 && !isSettled && !CONCLUDED.has(kind) && kind !== "stopped";
 }
 

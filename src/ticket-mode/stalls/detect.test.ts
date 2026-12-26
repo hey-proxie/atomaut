@@ -267,3 +267,10 @@ test("HEY-447: a queued run behind a run that only waits is listed, since the wa
   assert.equal(signalOf(full({}), "A11-Q"), null, "the one slot is taken");
   assert.notEqual(signalOf(full({ working: { reason: "waits", at: NOW, slotFreedAt: NOW } }), "A11-Q"), null);
 });
+
+test("HEY-450: a queued run held for a round that does not fit is waiting its turn, however long, and is not listed", () => {
+  const waiting = run("A11-Q", "queued", { queuedAt: NOW - 5 * HOUR });
+  const round = run("A11-ROUND", "queued", { queuedAt: NOW - 5 * HOUR, review: [{ repo: "atomaut", url: "https://github.com/hey-proxie/atomaut/pull/1" }], fitWait: { wait: "waits for memory", brief: "needs 5.9 GB" } });
+  assert.notEqual(signalOf(queueOf([waiting]), "A11-Q"), null);
+  assert.equal(signalOf(queueOf([waiting, round]), "A11-Q"), null);
+});

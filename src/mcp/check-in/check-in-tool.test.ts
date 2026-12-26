@@ -7,7 +7,7 @@ import { A11_232, A11_256_ASK, healthOf, MINUTE, NOW, queueOf, REAL_CASES } from
 import type { BoardClient } from "../board/board-client.types.ts";
 import { fakeBoard } from "../board/fake-board.test.support.ts";
 import type { Routes, Work } from "../board/fake-board.test.support.types.ts";
-import type { AsksJson, CheckInRecordJson, PaperworkHoldsJson, TimedWork, TimerDone } from "./check-in-tool.types.ts";
+import type { AsksJson, CheckInRecordJson, PaperworkHoldsJson, WaitingRoundsJson, TimedWork, TimerDone } from "./check-in-tool.types.ts";
 import { checkInTools, PART_MS } from "./check-in-tool.ts";
 
 const GB = 1024 ** 3;
@@ -282,4 +282,46 @@ test("HEY-447: the check-in names a batch that holds a slot once", async () => {
   const text = await textOf({ ...ROUTES, "GET /api/queue": queueOf([busyRun("A11-1", { batch: "b" }), ...rest] as never, { max: 1 }), "GET /api/health": healthOf({ freeSlots: 0 }),
     [`GET /api/run-changes?since=${SINCE}`]: { ...CHANGES, latest: { "A11-1": { at: NOW - 3 * HOUR, what: "note" }, "A11-3": { at: NOW - 3 * HOUR, what: "note" } } } });
   assert.equal(text.split("\n").filter((line) => line.startsWith("Holds a slot")).length, 1, text);
+});
+
+const ROUND_PULL = "https://github.com/hey-proxie/atomaut/pull/2922";
+const queuedFor = (key: string, waited: number, extra: Record<string, unknown> = {}) => ({ ticket: { key, title: key, priority: 3 }, phase: "queued", queuedAt: NOW - waited, ...extra });
+const roundFor = (key: string, waited: number, extra: Record<string, unknown> = {}) => queuedFor(key, waited, { review: [{ repo: "atomaut", url: ROUND_PULL }], ...extra });
+const UNFIT = { wait: "waits for memory: needs about 5.9 GB", brief: "needs 5.9 GB" };
+
+/** The routes of a board holding `entries`, whose health says `runs` of its runs. */
+const roundsBoard = (entries: readonly unknown[], runs: Record<string, unknown> = {}): Routes => ({ ...ROUTES, "GET /api/queue": queueOf(entries as never), "GET /api/health": healthOf(runs) });
+const roundsText = (entries: readonly unknown[], runs: Record<string, unknown> = {}) => textOf(roundsBoard(entries, runs));
+
+test("HEY-450: a round that has waited over 5 minutes is named with its pull request and reason, the longest wait first, and listed once", async () => {
+  const text = await roundsText([roundFor("HEY-1", 9 * MINUTE, { fitWait: UNFIT }), roundFor("HEY-2", 12 * MINUTE, { sessionWait: "a session holds it" })]);
+  assert.ok(text.includes("Rounds on an open pull request that have waited over 5 min (2):\n- HEY-2 (hey-proxie/atomaut #2922), 12 min: a session holds it\n- HEY-1 (hey-proxie/atomaut #2922), 9 min: waits for memory: needs about 5.9 GB"), text);
+  assert.doesNotMatch(text, /Cannot start/);
+});
+
+testEach("HEY-450: what is not a round that has waited long", [
+  { name: "a round at 5 minutes", entry: roundFor("HEY-1", 5 * MINUTE, { fitWait: UNFIT }) },
+  { name: "a new ticket", entry: queuedFor("HEY-1", 9 * MINUTE, { fitWait: UNFIT }) },
+  { name: "a talk session", entry: roundFor("HEY-1", 9 * MINUTE, { talk: true, fitWait: UNFIT }) },
+], async ({ entry }) => {
+  assert.doesNotMatch(await roundsText([entry]), /Rounds on an open pull request/);
+});
+
+test("HEY-450: a round just over 5 minutes is named, and one that waits for a slot says so", async () => {
+  assert.match(await roundsText([roundFor("HEY-1", 5 * MINUTE + 1)], { freeSlots: 0 }), /- HEY-1 \(hey-proxie\/atomaut #2922\), 5 min: waits for a free slot$/m);
+});
+
+test("HEY-450: under a board-wide hold a round says the hold, and with the health unread the queue's reason", async () => {
+  const holding = await roundsText([roundFor("HEY-1", 9 * MINUTE)], { holding: "the Claude allowance is spent" });
+  assert.match(holding, /9 min: the Claude allowance is spent$/m);
+  assert.doesNotMatch(holding, /Cannot start/);
+  const unhealthy: Routes = { ...roundsBoard([roundFor("HEY-1", 9 * MINUTE, { fitWait: UNFIT })]), "GET /api/health": undefined };
+  assert.match(await textOf(unhealthy), /9 min: waits for memory/);
+});
+
+test("HEY-450: detail: true answers the waiting rounds", async () => {
+  const board = roundsBoard([roundFor("HEY-1", 9 * MINUTE, { fitWait: UNFIT })]);
+  const record = JSON.parse(await textOf(board, { detail: true })) as WaitingRoundsJson;
+  assert.deepEqual(record.waitingRounds, [{ key: "HEY-1", pulls: ["hey-proxie/atomaut #2922"], waitedMs: 9 * MINUTE, why: UNFIT.wait }]);
+  assert.deepEqual(record.queued, []);
 });

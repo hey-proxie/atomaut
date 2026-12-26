@@ -7,6 +7,7 @@ import type { MergedStep, PlanStep } from "../board-view/plan-steps.types.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { pullsOf, RESULT_KINDS } from "../board-view/view-types-and-filters.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { find, replace, SETTLED } from "./queue-entries-and-outcomes.ts";
 import type { Continues, Entry, Queue } from "./queue-entries-and-outcomes.ts";
 import { idlePassOf, loopDoneStep, nextPassWords } from "./queue-pass-ending.ts";
@@ -277,6 +278,20 @@ function stepsFrom(from: number, of: number): string {
  * @param key the ticket key of the run
  */
 export const recordReopened = (queue: Queue, key: string): Queue => replace(queue, key, ({ trackerState: _completed, reopenFailure: _failed, ...entry }) => entry);
+
+/**
+ * A person moved the ticket with `set_state` (HEY-206): what the board last read of it is forgotten, so the next refresh reads where it stands. Only on a finished run with work left, a partial one or one whose pull requests have not all
+ * merged or closed: for a run whose whole ticket merged, forgetting would let the board complete the ticket again (`completableRuns`) and undo the move. PURE.
+ * @param queue the queue to change
+ * @param key the ticket key of the run
+ */
+export const forgetTrackerState = (queue: Queue, key: string): Queue => replace(queue, key, (entry) => {
+  if (!hasWorkLeft(entry)) return entry;
+  return withoutKeys(entry, "trackerState", "completedBy", "reopenFailure");
+});
+
+/** Whether `entry` is a finished run with work left: a partial one, or one whose pull requests have not all merged or closed. PURE. */
+const hasWorkLeft = (entry: Entry): boolean => entry.phase === "finished" && (entry.partial !== undefined || settledByPulls(entry) === null);
 
 /**
  * A person completed the ticket: their move wins, the run reads Completed, and the board does not ask the tracker again.

@@ -7,6 +7,7 @@
  * (`isExplainedBy`), so one stall is listed once. A queued run held by a ticket or by files is waiting its turn, not stalled (HEY-113): what holds it is a target of its own, so the stall is reported once, at the root.
  */
 import { pullLabel } from "../board-view/pull-label.ts";
+import { roundKeptFor } from "../board-view/open-pull-rounds.ts";
 import { overlapWait } from "../board-view/overlap-hold.ts";
 import { isAwaitingNextPass } from "../board-view/plan-steps.ts";
 import { reservedBy } from "../board-view/overlap-reserve.ts";
@@ -150,14 +151,14 @@ const newest = (events: readonly LastEvent[]): LastEvent | null => {
 
 /**
  * Whether the board itself will act on a run before it is stalled: a run on a wait still ahead ({@link isOnWait}), which the board wakes when it ends, or a queued run that waits its turn: held by a ticket or by files
- * (`isHeldByWait`), one that waits to fit the host (HEY-143), one whose repository the board holds (HEY-188: the `repo-held` item is its cause), or while the board holds them all on purpose (`isHeldOnPurpose`). What holds a queued run is a target of its own (a run on the queue gets its own stall, a crashed one its crashed item, a ticket off the board is not
+ * (`isHeldByWait`), one that waits to fit the host (HEY-143) or behind a round that does (HEY-450), one whose repository the board holds (HEY-188: the `repo-held` item is its cause), or while the board holds them all on purpose (`isHeldOnPurpose`). What holds a queued run is a target of its own (a run on the queue gets its own stall, a crashed one its crashed item, a ticket off the board is not
  * the board's to time), so the waiting run is never listed beside it, whatever its holder is doing. PURE.
  * @param entry the run
  * @param reads the queue, the pull requests' last events, the time now and the timeouts
  */
 function isOwned(entry: Entry, reads: StallReads): boolean {
   if (isOnWait(entry, reads.now)) return true;
-  return entry.phase === "queued" && (entry.fitWait !== undefined || isHeldOnPurpose(reads.queue) || isHeldByWait(entry, reads.queue) || heldRepositoryOf(entry, reads.queue) !== undefined);
+  return entry.phase === "queued" && (entry.fitWait !== undefined || roundKeptFor(entry, reads.queue.entries) !== null || isHeldOnPurpose(reads.queue) || isHeldByWait(entry, reads.queue) || heldRepositoryOf(entry, reads.queue) !== undefined);
 }
 
 /** Whether the run's wait is still ahead at `now`: the `until` its `working` note gave, or for a waiting note without one, the board's own deadline for it. PURE. */

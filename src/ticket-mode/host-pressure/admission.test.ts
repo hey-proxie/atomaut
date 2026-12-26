@@ -333,3 +333,9 @@ test("HEY-451: short work borrows the cores a confined load leaves idle, and non
   assert.ok("start" in borrowing(0.3));
   assert.match(waitOf(borrowing(undefined)), /none idle to borrow \(load 53\.1 of 16 cores\)$/);
 });
+
+test("HEY-450: a round with one heavy peak is taken to need the default, and says why", () => {
+  const heavy: Peaks = { "run:round:a/": [{ memoryBytes: 12 * GB, cores: 1, at: 0 }] };
+  const answer = admit({ role: "round", keys: ["run:round:a/"] }, view({ peaks: heavy, sample: hostSample({ availableBytes: GB + FLOOR }) }), BUSY);
+  assert.match(waitOf(answer), /^waits for memory: needs about 4\.0 GB \(assumed: fewer than 3 round runs of its kind have been measured\)/);
+});

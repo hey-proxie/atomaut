@@ -9,6 +9,7 @@ import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { enqueue, retry, type Outcome, type Queue } from "./queue-entries-and-outcomes.ts";
 import { approve, checkRound, conflictRound, holdForSession, keepCheckHeads, recordCheckHeads, respond, feedbackRound, MAX_FEEDBACK_ROUNDS, markPublishRunning, markPublishStarting, publishDone, publishFailed, queuePublish, finish, markResumed, markRunning, markStarting, park, recordTrackerStates, pauseQueue, resumeQueue } from "./queue-transitions.ts";
 import { talk } from "./talk.ts";
+import { decisionsRound } from "./queue-decisions.ts";
 import { emptyQueue, loadQueue, nextStarts, saveQueue } from "../queue-store/queue.ts";
 import { keepQueueHeads } from "./queue-merge-queue.ts";
 import { GREEN_HEAD, choice, endedWith, entryOfA, keys, pr, readyToMerge, ticket } from "./queue-fixture.ts";
@@ -322,4 +323,14 @@ test("A11-154: a hand-back goes when the run is answered in its terminal and end
   const open = { review: [pr], pullStates: { [pr.url]: "open" } };
   assert.throws(() => respond(endedWith({ kind: "checked", reason: "nothing to do" }, open), "A", { now: 9 }), /A concluded \(checked\): there is nothing for a worker to answer/);
   assert.throws(() => respond(endedWith({ kind: "stopped" }, open), "A", { now: 9 }), /A was stopped/);
+});
+
+test("HEY-206: Respond accepts a partial run with a pull request open whose ticket is completed", () => {
+  const asked = entryOfA(respond(readyToMerge({ partial: "step 2 of 3", trackerState: "completed" }), "A", { now: 9 }));
+  assert.deepEqual([asked.phase, asked.asked], ["queued", true]);
+});
+
+test("HEY-206: a change of the Decisions starts no round for a partial run whose ticket is completed, and holds the lines", () => {
+  const marked = entryOfA(decisionsRound(readyToMerge({ partial: "step 2 of 3", trackerState: "completed" }), "A", { added: ["a new decision"], now: 9 }));
+  assert.deepEqual([marked.phase, marked.decisionsPending?.added], ["finished", ["a new decision"]]);
 });

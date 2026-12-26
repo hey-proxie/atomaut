@@ -6,7 +6,7 @@ import { GONE, writeOnTicket } from "../missing-tickets/post.ts";
 import { joinRunning } from "../pool-settle/pool-reads.ts";
 import { readHeads, undoEarlyCompletion, isHeadsToRead } from "../pool-start/pool-start.ts";
 import { readBlockersRecorded } from "../pool-start/pool-start-reads.ts";
-import { completableRuns, recordPullStates, recordRetargets, recordTrackerStates, unsettledKeys } from "../queue/queue-transitions.ts";
+import { completableRuns, recordPullStates, recordRetargets, recordTrackerStates, unsettledKeys, withoutForgotten } from "../queue/queue-transitions.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { earlyCompletions } from "../queue/queue-next-step.ts";
 import { queueSteps } from "../pool-base-merge/pool-step-stack.ts";
@@ -122,7 +122,8 @@ async function syncChecks(context: PoolContext): Promise<void> {
  * @param stateTypes reads the tickets' states, none when the tracker cannot give them
  */
 async function askTracker(context: PoolContext, keys: readonly string[], stateTypes: TrackerPass["states"]): Promise<void> {
-  if (stateTypes !== undefined) recordStates(context, await stateTypes(keys));
+  const asked = context.store.get();
+  if (stateTypes !== undefined) recordStates(context, withoutForgotten(await stateTypes(keys), asked, context.store.get()));
   if (context.source.pullStates !== undefined) await recordPulls(context, await context.source.pullStates(keys));
 }
 

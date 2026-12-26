@@ -180,9 +180,12 @@ function freeFor(ledger: Ledger, sample: HostSample, { runs, claims }: UnderWay)
 /** What a start of the `role` needs: the peak that `peaks` learnt for its `keys`, else the default of its role on the host of `sample`. PURE. */
 function needOf({ role, keys }: Candidate, peaks: Peaks, sample: HostSample): Need {
   const learnt = expectedPeak(peaks, keys);
-  if (learnt === null) return { memoryBytes: defaultBytes(role, sample), tokens: DEFAULT_CORES, coresMeasured: false, source: `assumed: no ${role} run of its kind has been measured` };
+  if (learnt === null) return { memoryBytes: defaultBytes(role, sample), tokens: DEFAULT_CORES, coresMeasured: false, source: assumedWords(role) };
   return { memoryBytes: learnt.memoryBytes, tokens: Math.max(DEFAULT_CORES, Math.ceil(learnt.cores)), coresMeasured: learnt.cores > 0, source: learntWords(role, learnt) };
 }
+
+/** Why the figure of a `role` run is assumed: none of its kind was measured, or for a round fewer than three were (HEY-450). PURE. */
+const assumedWords = (role: string): string => (role === "round" ? "assumed: fewer than 3 round runs of its kind have been measured" : `assumed: no ${role} run of its kind has been measured`);
 
 /** What a kind of the `role` with no history is taken to need on a host of `totalBytes`. PURE. */
 function defaultBytes(role: string, { totalBytes }: HostSample): number {

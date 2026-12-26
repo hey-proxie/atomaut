@@ -2,6 +2,7 @@
 import { blockersFailureNote, retryTime } from "../../queue/start-reads.ts";
 import { pushStepWait, stackDepthWait } from "../chained-step.ts";
 import { crashedWait, isCrashedBlocker } from "../crashed-blockers.ts";
+import { roundKeptFor } from "../open-pull-rounds.ts";
 import { overlapWait } from "../overlap-hold.ts";
 import type { OverlapWait } from "../overlap-hold.types.ts";
 import { holdsNote, reservationNote, reservedBy } from "../overlap-reserve.ts";
@@ -41,7 +42,7 @@ const startWaits = ({ sessionWait, fitWait }: ViewEntry): string[] => [sessionWa
 
 /**
  * What the board says about a queued run held back, or null when none holds it: until its blockers merge, such as "Waits for NBF-1 to merge"; why it
- * cannot stack on one, such as "Waits for NBF-1 to push its branch"; or for a path another run holds, such as "Waits on NBF-1 #12: both touch pool.ts".
+ * cannot stack on one, such as "Waits for NBF-1 to push its branch"; or for a path another run holds, such as "Waits on NBF-1 #12: both touch pool.ts"; or, when nothing else holds it, for the room kept for a round on an open pull request (HEY-450).
  * Blockers the tracker could not give are listed on this run's note alone, since only this run waits on them.
  * A blocker whose run crashed is no wait to merge, so it is said as it is, never as a plain wait.
  * @param entry the run
@@ -56,7 +57,15 @@ export function waitNote(entry: ViewEntry, entries: readonly ViewEntry[]): strin
   const reasons = [...plan, ...waits.map((blocker) => blockerWait(entry, blocker, entries)), ...overlapReasons(entry, entries)];
   const holding = holdsNote(entry);
   if (holding !== null && reasons.length > 0) reasons.push(holding);
-  return reasons.length === 0 ? null : reasons.join("; ");
+  return reasons.length === 0 ? roundWait(entry, entries) : reasons.join("; ");
+}
+
+/** That `entry` waits behind a round of `entries` the board keeps room for (HEY-450), ending with why that round does not fit, or null. PURE. */
+function roundWait(entry: ViewEntry, entries: readonly ViewEntry[]): string | null {
+  const round = roundKeptFor(entry, entries);
+  if (round === null) return null;
+  const brief = round.fitWait?.brief ?? "";
+  return `Waits behind ${round.ticket.key}'s round on an open pull request${brief.startsWith("needs ") ? `, which ${brief}` : `: ${brief}`}`;
 }
 
 function planWaits(entry: ViewEntry): string[] {

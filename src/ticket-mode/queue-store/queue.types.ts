@@ -17,9 +17,9 @@ export type StartWalk = Readonly<{ walked: readonly Entry[]; kept: ReadonlySet<E
 /** What slots are offered from: the queue, the clock, and which queued runs `kept` a slot or are ready, as {@link walkStarts} says. */
 export type Offering = Readonly<{ queue: Queue; now?: number; kept: ReadonlySet<Entry>; ready: ReadonlySet<Entry> }>;
 
-/** The state of one offer of the free slots: what it is offered from, what it has taken, and what it has kept back, by run and by key. */
+/** The state of one offer of the free slots: what it is offered from, what it has taken, what it has kept back, by run and by key, and the runs of the rounds it keeps room for (`roomFor`, HEY-450). */
 export type Offer = Readonly<{ queue: Queue; now?: number; free: number; fits: FitCheck; kept: ReadonlySet<Entry>; ready: ReadonlySet<Entry>; awaited: boolean;
-  runs: Set<string>; unfit: Set<string>; walked: Entry[]; stacks: Map<string, Entry["overlapStack"]> }>;
+  runs: Set<string>; unfit: Set<string>; roomFor: Set<string>; walked: Entry[]; stacks: Map<string, Entry["overlapStack"]> }>;
 
 /** A queue as a board saved it: an older one's writer runs may hold fields this board no longer writes. */
 export type SavedQueue = Partial<Omit<Queue, "writers">> & Readonly<{ writers?: readonly LegacyRun[] }>;

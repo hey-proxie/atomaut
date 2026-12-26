@@ -53,12 +53,13 @@ export const isUnknownKind = (key: string): boolean => /^run:[^:]+:unknown(\/|$)
 
 /**
  * What `peaks` say to expect of a run or command known by any of `keys`, or null when none has a history. Of the newest peaks of each key one figure is taken, and the largest over the keys: of a run's the second largest, so that one
- * heavy run does not set the figure for the next ones and two do (HEY-290), a key with fewer than three giving its largest; of a command's the largest, since a lease is a promise about that one command. Keys are not pooled, as a
+ * heavy run does not set the figure for the next ones and two do (HEY-290), a key with fewer than three giving its largest; of a round's the median, and a round key with fewer than three peaks is no history, since rounds of one kind are
+ * unlike one another and one or two heavy ones must not set the figure of all the others (HEY-450); of a command's the largest, since a lease is a promise about that one command. Keys are not pooled, as a
  * ticket with two labels records one run under both. When every key is of unknown repository the median of the newest peaks of them all is taken instead, since one heavy reading of another repository's run must not be asked of
  * them all (HEY-172). PURE.
  */
 export function expectedPeak(peaks: Peaks, keys: readonly string[]): Expected | null {
-  const judged = keys.map((key) => ({ key, newest: (peaks[key] ?? []).slice(-PEAKS_JUDGED) })).filter(({ newest }) => newest.length > 0);
+  const judged = keys.map((key) => ({ key, newest: (peaks[key] ?? []).slice(-PEAKS_JUDGED) })).filter(({ key, newest }) => newest.length >= (isRoundKind(key) ? ROUND_JUDGED_FROM : 1));
   if (judged.length === 0) return null;
   const all = judged.flatMap(({ newest }) => newest);
   const figure = (of: PeakFigure): number => {
@@ -74,8 +75,15 @@ const runsIn = (peaks: readonly Peak[]): number => new Set(peaks.map(({ at, memo
 /** The least figures of a run's key for its largest to be passed over. */
 const OUTLIER_JUDGED_FROM = 3;
 
-/** The one of the `figures` of `key` that says what to expect of it: the second largest of a run's, once it has {@link OUTLIER_JUDGED_FROM}, else the largest. PURE. */
+/** The least peaks of a round's key that say anything of the next round (HEY-450). */
+const ROUND_JUDGED_FROM = 3;
+
+/** Whether `key` is that of the rounds of one kind. PURE. */
+const isRoundKind = (key: string): boolean => key.startsWith("run:round:");
+
+/** The one of the `figures` of `key` that says what to expect of it: the median of a round's; the second largest of another run's, once it has {@link OUTLIER_JUDGED_FROM}, else the largest. PURE. */
 function figureOfKey(key: string, figures: readonly number[]): number {
+  if (isRoundKind(key)) return median(figures);
   const [largest, second] = figures.toSorted((a, b) => b - a);
   return key.startsWith("run:") && figures.length >= OUTLIER_JUDGED_FROM ? second! : largest!;
 }
