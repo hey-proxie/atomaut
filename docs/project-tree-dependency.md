@@ -245,6 +245,8 @@ Skips. Each skip is conditional on its reader being absent, and it names the rea
 - `SKIP_NO_PACKAGES` (set in the four files that hold `tests-project` rows) is `false` wherever `trackedTopLevelDirectories()` lists `packages/`.
 - `SKIP_NO_RESOURCES` (`row-file.test.ts`) is `false` wherever `RESOURCES` declares at least one resource.
 
+Since HEY-436 no file under `src/packaging/row-file/` skips for either reason: `declared-project.test.support.ts` hands both facts in, and the two constants are gone there.
+
 Results:
 
 - The Acceptance as written, after the skips and with the copy staged and committed (the amendment of 2026-10-16T16:20Z): `VERDICT pass: 164 tests in 5 files (86 skipped)`.
