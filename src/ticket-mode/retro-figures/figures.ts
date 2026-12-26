@@ -19,7 +19,7 @@ export function retroAnswer(sources: Sources, window: Window): RetroAnswer {
   return {
     since: window.since, until: window.until, previousSince: windows.before.since,
     time: timeOf(samples, windows, isCovered), inTwoRepositories: inTwoRepositories(samples, window), tallies: talliesOf(marksOf(sources), windows, isCovered),
-    notes: [...sources.notRead, ...coverageNotes(coverage, windows), "Pull request figures are of merged pull requests; removals of open ones are only the last of those approved and not queued"],
+    isWhole: sources.notRead.length === 0, notes: [...sources.notRead, ...coverageNotes(coverage, windows), "Pull request figures are of merged pull requests; removals of open ones are only the last of those approved and not queued"],
   };
 }
 

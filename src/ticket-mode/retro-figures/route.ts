@@ -76,6 +76,6 @@ function freshen(served: Served): News {
 async function workOut(served: Served, into: News): Promise<void> {
   const now = served.now();
   const done = await attemptAsync(() => retroOf(served, { since: now - DEFAULT_DAYS * DAY_MS, until: now }));
-  if (done.ok) Object.assign(into, { worked: { items: newsOf(done.value), isWhole: done.value.notes.every((note) => !note.includes("not read")) } });
+  if (done.ok) Object.assign(into, { worked: { items: newsOf(done.value), isWhole: done.value.isWhole } });
   else log(`the retro's news could not be worked out: ${messageOf(done.error).split("\n", 1)[0]}`);
 }

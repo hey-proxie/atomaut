@@ -12,7 +12,7 @@ import type { DayCache } from "./day-cache.types.ts";
 import type { QueueRemoval, Window } from "./figures.types.ts";
 import type { Act, DaysRead, FoundTest, HostAsk, HostRead, Limit, RawRemoval, Read, Removals } from "./host-reads.types.ts";
 
-/** The most days read at once. */
+/** The most reads at once, of days and of the tests behind removals. */
 const AT_ONCE = 8;
 /** The share of the reading that the tests behind removals have. */
 const TESTS_MS = 8_000;

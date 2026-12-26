@@ -45,6 +45,8 @@ export type RetroAnswer = Readonly<{
   inTwoRepositories: number;
   tallies: readonly Tally[];
   /** What the figures do not cover, or could not read. */
+  /** Whether every source was read. */
+  isWhole: boolean;
   notes: readonly string[];
 }>;
 

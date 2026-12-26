@@ -13,7 +13,7 @@ import type { Routes } from "./retro-tool.test.types.ts";
 
 const NOW = Date.parse("2026-12-27T00:00:00Z");
 const SINCE = Date.parse("2026-12-25T00:00:00Z");
-const ANSWER: RetroAnswer = { since: SINCE, until: NOW, previousSince: SINCE - (NOW - SINCE), time: [], inTwoRepositories: 0, tallies: [{ section: "queue", name: "manual", count: 1, before: null, runs: ["a/b#1"] }], notes: [] };
+const ANSWER: RetroAnswer = { since: SINCE, until: NOW, previousSince: SINCE - (NOW - SINCE), time: [], inTwoRepositories: 0, isWhole: true, tallies: [{ section: "queue", name: "manual", count: 1, before: null, runs: ["a/b#1"] }], notes: [] };
 const PATH = `GET /api/retro?since=${SINCE}&until=${NOW}`;
 const WORDS = "Retro of 2026-12-25T00:00Z to 2026-12-27T00:00Z\nLeft the merge queue:\n  manual: 1 [a/b#1]";
 

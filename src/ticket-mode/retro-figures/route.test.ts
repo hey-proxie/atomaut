@@ -28,6 +28,9 @@ const pull = (mergedAt: string, more: Partial<MergedPull> = {}): MergedPull =>
 
 const REMOVED = pull("2026-12-25T11:00:00.000Z", { removals: [{ at: "2026-12-25T09:00:00Z", reason: "failed_checks", by: null, groupCommit: GROUP }] });
 
+/** The pull requests of the day that begins at `since`: `REMOVED` on the 25th. */
+const removedOn25th = ({ since }: MergedPullsWindow) => (since.startsWith("2026-12-25") ? [REMOVED] : []);
+
 /** A code host whose days hold `REMOVED` on the 25th, `more` laid over it, and the windows it was asked. */
 function hostOf(more: Partial<CodeHost> = {}) {
   const asked: MergedPullsWindow[] = [];
@@ -101,7 +104,7 @@ test("HEY-440: a repository the host cannot read is not read, never counted as n
 
 test("HEY-440: a repository with a day of the period unread has no figures from the days that were read", async () => {
   const { codeHost } = hostOf({ async readMergedPulls(repositories, window) {
-    return repositories.map((repository) => ({ repository, pulls: window.since.startsWith("2026-12-26") ? null : window.since.startsWith("2026-12-25") ? [REMOVED] : [] }));
+    return repositories.map((repository) => ({ repository, pulls: window.since.startsWith("2026-12-26") ? null : removedOn25th(window) }));
   } });
   const [, answer] = await ask(dependenciesOf(codeHost), PERIOD);
   assert.deepEqual(answer.time, []);
