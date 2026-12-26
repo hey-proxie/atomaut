@@ -1,3 +1,5 @@
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: declaredGhAccount -- every case is given what it reads, and no GitHub account is what this file tests
 /**
  * The claim-stall git reads over a real repository: only real git says whether it accepts the arguments they are asked with.
  */
