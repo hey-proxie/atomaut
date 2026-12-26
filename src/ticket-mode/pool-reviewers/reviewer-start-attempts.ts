@@ -18,6 +18,7 @@ import { ticketRunKeys } from "../host-pressure/run-keys.ts";
 import { runUnitName } from "../run-scope/scope.ts";
 import { herdrStartRefusalReason } from "../../agents/herdr-agents.ts";
 import { decisionsOf, hasDecisionsSection, unsupportedClaims } from "../decisions/ticket-decisions.ts";
+import { withoutAutomaticAnswers } from "../auto-answers/entry.ts";
 import { isLinksOnly } from "../decisions/decisions-change.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import type { StartHow, ReviewBodyLine, ReviewBrief } from "../../plugins/contracts/reviewer.types.ts";
@@ -332,7 +333,7 @@ function sayGreenGap(context: PoolContext, { url, head, key }: GreenGapRequest):
  * `brief` is the ticket's, `held` the run that holds the pull request, and `replies`, `changed`, `decided` and `amended` what answered the review.
  */
 export function rereviewBrief(brief: ReviewBrief, held: Entry | undefined, { replies, changed, decided, amended, session, askedDecision }: Answers): ReviewBrief {
-  const ticketUrl = held !== undefined && hasDecisionsSection(held.ticket.description) ? held.ticket.url : null;
+  const ticketUrl = held !== undefined && hasDecisionsSection(withoutAutomaticAnswers(held.ticket.description)) ? held.ticket.url : null;
   const quoted = [...replies, ...session].slice(-MAX_REPLIES_QUOTED);
   const claimed = [...quoted.filter((reply) => !session.includes(reply)).map(({ text }) => text), ...changed.filter(({ kind }) => kind === "added").map(({ text }) => text)];
   const unsupported = unsupportedClaims(claimed, ticketUrl);

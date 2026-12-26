@@ -1,10 +1,11 @@
 // @ts-check
+import { AUTOMATIC_RANK } from "../auto-answers/entry.ts";
 
 /**
  * What a worker does with the decisions a person gave (A11-250). A person's answer reaches a ticket only through the board, which writes it into the ticket's `## Decisions` section, so that section is what a run
  * and a reviewer both read. An answer given any other way (typed in a terminal, said in a comment) is not yet one, and a run that tells a pull request "the chairman decided" without the entry is refused by the reviewer.
  */
-export const TICKET_DECISIONS = "Read the ticket's `## Decisions` sections before the plan. A decision there was made by a person, and it overrides the plan, its files and your own preference where they differ. What a person tells you in this run, in your terminal, you may act on in this run, but it binds no reviewer and no later run until the board has written it into the ticket: do not present it to a pull request as decided.";
+export const TICKET_DECISIONS = `Read the ticket's \`## Decisions\` sections before the plan. A decision there was made by a person, and it overrides the plan, its files and your own preference where they differ. ${AUTOMATIC_RANK} What a person tells you in this run, in your terminal, you may act on in this run, but it binds no reviewer and no later run until the board has written it into the ticket: do not present it to a pull request as decided.`;
 export const RELAY_DECISION = "When you tell a pull request that a person decided something, link the ticket's Decisions entry that records it (the ticket URL and the entry's heading). Never write that a person decided something without that link: the reviewer refuses such a claim as unsupported.";
 
 /**

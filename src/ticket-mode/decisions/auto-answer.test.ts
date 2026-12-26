@@ -17,7 +17,7 @@ const asked = (escalation?: string): Outcome => ({ kind: "needs-human", reason: 
  * @param confidence how sure the answerer is
  * @param sources the labels of the sources it cites
  */
-const replyText = (confidence: number, sources: readonly string[]): string => JSON.stringify({ answer: "agent-org", confidence, sources });
+const replyText = (confidence: number, sources: readonly string[]): string => JSON.stringify({ answer: "agent-org", confidence, sources, never: null });
 
 /**
  * What the sources are read from for a run whose folders are given, with no parent and no other runs.
@@ -26,11 +26,9 @@ const replyText = (confidence: number, sources: readonly string[]): string => JS
  */
 const readsFrom = (ticketDirectory: string, folder: string) => () => sourcesFor({ entry: run({ repos: ["agent-org"] }), parent: null, ticketDir: ticketDirectory, folder, others: [] });
 
-test("A11-438: the answerer takes only a question on a live run, off the list or under reserved or contradicts, with the key on, and never the same question twice", () => {
+test("HEY-52: the answerer takes only a question on a live run that names no item of the escalation list, with the key on, and never the same question twice", () => {
   assert.equal(canAutoAnswer(ON, run(), asked()), true, "off the list");
-  assert.equal(canAutoAnswer(ON, run(), asked("reserved")), true);
-  assert.equal(canAutoAnswer(ON, run(), asked("contradicts")), true);
-  for (const item of ["outward", "access", "discard", "frozen", "legal"]) assert.equal(canAutoAnswer(ON, run(), asked(item)), false, item);
+  for (const item of ["outward", "access", "discard", "frozen", "legal", "reserved", "contradicts"]) assert.equal(canAutoAnswer(ON, run(), asked(item)), false, item);
   assert.equal(canAutoAnswer({ ...ON, on: false }, run(), asked()), false, "the key off");
   assert.equal(canAutoAnswer(undefined, run(), asked()), false, "no key: off");
   assert.equal(canAutoAnswer(ON, run({ workspace: undefined }), asked()), false, "no agent to send the answer to");
@@ -52,12 +50,13 @@ test("A11-438: the sources are the ticket, its parent, both tickets' files, the 
   const folder = join(directory, "folder");
   mkdirSync(join(folder, "agent-org"), { recursive: true });
   writeFileSync(join(folder, "agent-org", "AGENTS.md"), "Run pnpm install.");
-  const other = run({ ticket: { ...ticket, key: "A11-3", url: "https://linear.app/x/A11-3", description: "x\n\n## Decisions (the chairman, 2026-11-01)\n\n* **Question:** q\n* **Answer:** a\n" } });
+  const other = run({ ticket: { ...ticket, key: "A11-3", url: "https://linear.app/x/A11-3", description: "x\n\n## Decisions (the chairman, 2026-11-01)\n\n* **Question:** q\n* **Answer:** a\n\n## Decisions (automatic answer, 2026-11-02)\n\n* **Answer:** what the model said before\n" } });
   const empty = run({ ticket: { ...ticket, key: "A11-4", description: "" } });
   const sources = sourcesFor({ entry: run({ repos: ["agent-org"] }), parent: { key: "A11-1", description: "Lands in agent-org.", url: "https://linear.app/x/A11-1" }, ticketDir: ticketDirectory, folder, others: [run(), other, empty] });
   assert.deepEqual(sources.map(({ label }) => label), [
     "the ticket A11-2", "the parent ticket A11-1", "A11-2's file attachment-1-plan.md", "A11-1's file attachment-1-epic.md", "agent-org's AGENTS.md", "the Decisions of A11-3",
   ]);
+  assert.ok(sources.every(({ text }) => !text.includes("what the model said before")), "an automatic answer is no source, in this ticket or another");
   assert.equal(sources[1].url, "https://linear.app/x/A11-1");
   assert.ok(sources.at(-1)?.text.includes("* **Answer:** a"));
 });
@@ -74,11 +73,13 @@ test("A11-438: the prompt holds the question and every source under its label, a
   assert.ok(prompt.includes("<question>\nWhich repository?\n</question>"));
   assert.ok(prompt.includes(`<source label="the ticket A11-2">\nt\n</source>`) && prompt.includes(`<source label="agent-org's AGENTS.md">`));
   assert.match(prompt, /ONE JSON object/);
+  assert.match(prompt, /"never": <null, or the id of the item>/);
+  for (const listed of ["- outward:", "- access:", "- discard:", "- frozen:", "- legal:", "- reserved:", "- contradicts:", "signing in, or a new access between hosts", "another screen reader stack", "a decision the ticket marks as the person's"]) assert.ok(prompt.includes(listed), listed);
 });
 
 test("A11-438: a reply is read from a JSON object, with a fence or words around it; anything else is no reply", () => {
-  assert.deepEqual(replyOf("```json\n{\"answer\": \" agent-org \", \"confidence\": 0.95, \"sources\": [\"the ticket A11-2\"]}\n```"), { answer: "agent-org", confidence: 0.95, sources: ["the ticket A11-2"] });
-  for (const bad of ["agent-org", "{\"answer\": \"\", \"confidence\": 1, \"sources\": []}", "{\"answer\": \"a\", \"confidence\": 1.5, \"sources\": []}", "{\"answer\": \"a\", \"confidence\": 1, \"sources\": \"x\"}", "{nope}"]) {
+  assert.deepEqual(replyOf("```json\n{\"answer\": \" agent-org \", \"confidence\": 0.95, \"sources\": [\"the ticket A11-2\"], \"never\": null}\n```"), { answer: "agent-org", confidence: 0.95, sources: ["the ticket A11-2"], never: null });
+  for (const bad of ["agent-org", "{\"answer\": \"\", \"confidence\": 1, \"sources\": []}", "{\"answer\": \"a\", \"confidence\": 1.5, \"sources\": []}", "{\"answer\": \"a\", \"confidence\": 1, \"sources\": \"x\"}", "{nope}", "{\"answer\": \"a\", \"confidence\": 1, \"sources\": []}", "{\"answer\": \"a\", \"confidence\": 1, \"sources\": [], \"never\": false}"]) {
     assert.equal(replyOf(bad), null, bad);
   }
 });
@@ -88,6 +89,7 @@ test("A11-438: an answer at the threshold that cites a given source is answered,
   assert.deepEqual(decide(replyText(0.95, ["agent-org's AGENTS.md"]), SOURCES, 0.9), { answered: { answer: "agent-org", confidence: 0.95, sources: [{ label: "agent-org's AGENTS.md" }] } });
   assert.deepEqual(decide(replyText(0.89, ["the ticket A11-2"]), SOURCES, 0.9), { parked: "the answerer was 89% sure, under the 90% it needs" });
   assert.deepEqual(decide(replyText(0.99, ["made up"]), SOURCES, 0.9), { parked: "the answerer cited none of the sources it was given" });
+  assert.deepEqual(decide(JSON.stringify({ answer: "yes", confidence: 1, sources: ["the ticket A11-2"], never: "outward" }), SOURCES, 0.9), { parked: "the answerer says it falls on `outward`, which a person answers" });
   assert.deepEqual(decide("no idea", SOURCES, 0.9), { parked: "the answerer's reply could not be read" });
 });
 
@@ -96,8 +98,10 @@ test("A11-438: the result of a headless claude run is its result text; other out
   assert.equal(resultOf("plain words"), "plain words");
 });
 
-test("A11-438: the run's message says the answer is automatic, quotes the question and the answer, lists the sources, and says it is not a person's decision", () => {
-  const message = messageOf("Which repository?", { answer: "agent-org", confidence: 0.95, sources: [{ label: "the parent ticket A11-1", url: "https://linear.app/x/A11-1" }, { label: "agent-org's AGENTS.md" }] });
+test("A11-438: the run's message says the answer is automatic, quotes the question and the answer, lists the sources, and says where the ticket records it and that it is not a person's decision", () => {
+  const message = messageOf("Which repository?", { answer: "agent-org", confidence: 0.95, sources: [{ label: "the parent ticket A11-1", url: "https://linear.app/x/A11-1" }, { label: "agent-org's AGENTS.md" }] }, { heading: "## Decisions (automatic answer, 2026-10-25)", url: "https://linear.app/x/A11-2" });
+  assert.ok(message.includes("`## Decisions (automatic answer, 2026-10-25)`, at https://linear.app/x/A11-2"));
+  assert.match(message, /any entry of a person outranks it, whichever is newer/);
   assert.match(message, /answered your question automatically.*95% sure/);
   assert.ok(message.includes("> Which repository?") && message.includes("> agent-org"));
   assert.ok(message.includes("- the parent ticket A11-1 (https://linear.app/x/A11-1)\n- agent-org's AGENTS.md"));

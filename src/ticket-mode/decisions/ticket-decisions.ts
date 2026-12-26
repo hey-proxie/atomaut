@@ -7,7 +7,8 @@ const ANY_HEADING = /^(#{1,6})\s/;
 /** A code fence's opening or closing line: the group is its marker. */
 export const FENCE = /^\s*(```|~~~)/;
 export const DECISIONS_HEADING = /^#{2,4}\s+decisions\s*(?:\(.*\))?\s*$/i;
-const CHAIRMAN_DECISION = /chairman['’]s decision|the chairman decided|decided by the chairman/i;
+/** A line that marks a chairman's decision. */
+export const CHAIRMAN_DECISION = /chairman['’]s decision|the chairman decided|decided by the chairman/i;
 
 /**
  * The ticket's explicit decisions, as the ticket words them, or null when it has none (or no description): every `Decisions` or `Behaviour` section, heading included and running to the next heading of its own

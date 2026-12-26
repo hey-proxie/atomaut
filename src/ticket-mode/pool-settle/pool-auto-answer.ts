@@ -1,7 +1,10 @@
 // @ts-check
 import { statSync } from "node:fs";
 import { join } from "node:path";
-import { answerPrompt, askClaude, decide, messageOf, sourcesFor, UnreadableSource } from "../decisions/auto-answer.ts";
+import { askClaude, messageOf, percent, sourcesFor, UnreadableSource } from "../decisions/auto-answer.ts";
+import { answerQuestion } from "../auto-answers/answer-question.ts";
+import { writeAutomaticAnswer } from "../pool/pool-answer.ts";
+import type { AutoAnswer } from "../queue/auto-answer-record.types.ts";
 import type { Decided } from "../decisions/auto-answer.types.ts";
 import { herdrRefusal } from "../pool/pool-herdr.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
@@ -12,7 +15,7 @@ import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { recordAutoAnswer } from "../queue/queue-answer.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
-import type { Answered, GivenOutcome, HeldRun, ModelAsk, SourcesRead, TicketsRead } from "./pool-auto-answer.types.ts";
+import type { Answered, Asked, GivenOutcome, HeldRun, SourcesRead, TicketsRead, Written } from "./pool-auto-answer.types.ts";
 
 /**
  * The run as the queue holds it now, or `entry` when it is gone.
@@ -56,10 +59,10 @@ async function answerClaimedRun(held: HeldRun): Promise<void> {
 async function answerTheQuestion(held: HeldRun): Promise<void> {
   const { context, entry, outcome } = held;
   const question = outcome.reason.trim();
-  const decided = await ask(context, entry, question);
+  const decided = await ask(context, entry, { question, escalation: outcome.escalation });
   if (!isSameRun(context, entry)) return;
   if ("parked" in decided) return waitOnPerson(held, `${entry.ticket.key}: not answered automatically, so it waits on a person: ${decided.parked}`);
-  return sendAndRecord(held, question, decided);
+  return writeSendAndRecord(held, question, decided);
 }
 
 function waitOnPerson({ context, entry, park }: HeldRun, message: string): void {
@@ -67,24 +70,56 @@ function waitOnPerson({ context, entry, park }: HeldRun, message: string): void 
   park(latest(context, entry));
 }
 
-async function sendAndRecord(held: HeldRun, question: string, decided: Answered): Promise<void> {
+/**
+ * Write the answer into the ticket's Decisions, send it to the run, then record it, in that order. A write that fails parks the question and sends nothing. A send that fails parks it too: the entry stays, and
+ * the person's later answer outranks it.
+ * @param held the run being answered
+ * @param question the question the run asked
+ * @param decided the answer to write and send
+ */
+async function writeSendAndRecord(held: HeldRun, question: string, decided: Answered): Promise<void> {
+  const { context, entry } = held;
+  const written = await writeEntry(held, question, decided);
+  if (!isSameRun(context, entry)) return;
+  if ("refused" in written) return waitOnPerson(held, `${entry.ticket.key}: its automatic answer could not be written into the ticket (${written.refused}), so it waits on a person`);
+  return sendAndRecord(held, { question, ...decided.answered }, written.heading);
+}
+
+async function writeEntry({ context, entry }: HeldRun, question: string, { answered }: Answered): Promise<Written> {
+  try {
+    return { heading: await writeAutomaticAnswer(context, latest(context, entry), { question, answer: entryTextOf(answered) }) };
+  } catch (error) {
+    return { refused: errorOf(error).split("\n", 1)[0] };
+  }
+}
+
+/**
+ * What the entry's Answer bullet says: the answer, that no person has seen it, how sure the model was and the sources. PURE.
+ * @param answered the answer the model gave
+ */
+function entryTextOf(answered: Answered["answered"]): string {
+  const cited = answered.sources.map(({ label, url }) => (url === undefined ? label : `${label} (${url})`)).join(", ");
+  return `${answered.answer}\n\nAnswered automatically (${percent(answered.confidence)} sure). No person has seen it. Sources: ${cited}.`;
+}
+
+async function sendAndRecord(held: HeldRun, automatic: Omit<AutoAnswer, "at">, heading: string): Promise<void> {
   const { context, entry, place } = held;
   const { now } = context;
-  const refusal = await sendAnswer(held, question, decided);
+  const refusal = await sendAnswer(held, automatic, heading);
   if (refusal !== null) return waitOnPerson(held, `${entry.ticket.key}: its automatic answer could not be sent (${refusal}), so it waits on a person`);
   markOutcomeStale(place.dir, writtenAt(place.dir, now()));
-  update(context, (queue) => recordAutoAnswer(queue, entry.ticket.key, { question, ...decided.answered, at: now() }));
+  update(context, (queue) => recordAutoAnswer(queue, entry.ticket.key, { ...automatic, at: now() }));
 }
 
 /**
  * The refusal herdr gave when it did not take the answer, or null when it took it.
  * @param held the run being answered
- * @param question the question the run asked
- * @param decided the answer to send
+ * @param automatic the question and the answer to send
+ * @param heading the heading the ticket records it under
  */
-async function sendAnswer(held: HeldRun, question: string, decided: Answered): Promise<string | null> {
+async function sendAnswer(held: HeldRun, automatic: Omit<AutoAnswer, "at">, heading: string): Promise<string | null> {
   try {
-    await promptUnlessAsked(held.context, held.place, { text: messageOf(question, decided.answered) });
+    await promptUnlessAsked(held.context, held.place, { text: messageOf(automatic.question, automatic, { heading, url: held.entry.ticket.url }) });
     return null;
   } catch (error) {
     return herdrRefusal(error);
@@ -101,25 +136,19 @@ function writtenAt(directory: string, fallback: number): number {
 }
 
 /**
- * Ask the answerer `question` for `entry`'s run, from the sources it reads, and decide at the machine's threshold. A source that cannot be read, or a model that cannot be asked, parks the question, saying why (A11-438:
+ * Ask the answerer the run's question, from the sources it reads, and decide at the machine's threshold. A source that cannot be read, or a model that cannot be asked, parks the question, saying why (A11-438:
  * an answer is never made from a part of the sources, nor from the run's older copy of its ticket).
  * @param context the pool's context
  * @param entry the run's entry in the queue
- * @param question the question the run asked
+ * @param asked the question the run asked, and the escalation item it names
+ * @param asked.question the question
+ * @param asked.escalation the item, if any
  */
-async function ask(context: PoolContext, entry: Entry, question: string): Promise<Decided> {
+async function ask(context: PoolContext, entry: Entry, { question, escalation }: Asked): Promise<Decided> {
   const { threshold = 1, model = "haiku" } = context.settings.autoAnswer ?? {};
   const read = await sourcesOf(context, entry);
   if ("parked" in read) return read;
-  return askModel({ context, question, sources: read.sources, threshold, model });
-}
-
-async function askModel({ context, question, sources, threshold, model }: ModelAsk): Promise<Decided> {
-  try {
-    return decide(await (context.deps.answerer ?? askClaude)(answerPrompt(question, sources), model), sources, threshold);
-  } catch (error) {
-    return { parked: `the answerer could not be asked (${errorOf(error).split("\n", 1)[0]})` };
-  }
+  return answerQuestion({ question, escalation, ...read, ask: context.deps.answerer ?? askClaude, threshold, model });
 }
 
 /**
@@ -131,7 +160,7 @@ async function sourcesOf(context: PoolContext, entry: Entry): Promise<SourcesRea
   const { dir: directory, folder } = runPlace(context, entry);
   try {
     const { run, parent } = await ticketsOf(context, entry);
-    return { sources: sourcesFor({ entry: run, parent, ticketDir: directory, folder, others: context.store.get().entries }) };
+    return { ticket: run.ticket.description, sources: sourcesFor({ entry: run, parent, ticketDir: directory, folder, others: context.store.get().entries }) };
   } catch (error) {
     if (error instanceof UnreadableSource) return { parked: `a source could not be read, so the answer would rest on part of them: ${error.message}` };
     throw error;

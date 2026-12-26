@@ -10,8 +10,11 @@ export type Answered = Readonly<{ written: true; delivered: boolean; why?: strin
 /** What the run is told once the answer is in the ticket: the question, the answer as given, the heading the entry stands under, and whether it overrules an automatic answer (A11-438). */
 export type Told = Readonly<{ question: string; answer: string; heading: string; overruled: boolean }>;
 
-/** The question and the answer a run is asked with, and the automatic answer the person overrules, when there is one. */
-export type AskedAnswer = Readonly<{ given: Answer; overruling: AutoAnswer | undefined }>;
+/** The answer to write into a ticket, and the automatic answer the person overrules, when there is one. `automatic` marks the board's own answer, which gives the `question` it answers. */
+export type AskedAnswer = Readonly<{ given: Answer; overruling?: AutoAnswer; question?: string; automatic?: boolean }>;
+
+/** An automatic answer as it is written into a ticket: the question, and what the Answer bullet says. */
+export type AutomaticEntry = Readonly<{ question: string; answer: string }>;
 
 /** A run with the answer asked of it, and the automatic answer the person overrules, when there is one. */
 export type AnsweredEntry = Readonly<{ entry: Entry; given: Answer; overruling: AutoAnswer | undefined }>;
@@ -20,7 +23,7 @@ export type AnsweredEntry = Readonly<{ entry: Entry; given: Answer; overruling: 
 export type SentAnswer = Readonly<{ key: string; entry: Entry; told: Told }>;
 
 /** The answer as written into the ticket: the run, the ticket as the tracker holds it, the text written, when, and whether it overrules. */
-export type WrittenAnswer = Readonly<{ entry: Entry; fresh: Ticket; description: string; at: number; overruled: boolean }>;
+export type WrittenAnswer = Readonly<{ entry: Entry; fresh: Ticket; description: string; at: number; after: "overruled" | "closed" | undefined }>;
 
 /** A run whose automatic answer a person may overrule. */
 export type OverrulableEntry = Entry & { autoAnswer: AutoAnswer };

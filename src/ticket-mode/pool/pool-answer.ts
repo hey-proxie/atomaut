@@ -12,11 +12,12 @@ import { herdrRefusal } from "./pool-herdr.ts";
 import type { PoolContext } from "./pool-context.types.ts";
 import { runPlace, update } from "./pool-state.ts";
 import { promptUnlessAsked } from "../pool-resume/agent-pane.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
+import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import { RELAY_DECISION } from "../brief-text/brief-decisions.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
-import type { Answer, Answered, AnsweredEntry, AskedAnswer, OverrulableEntry, SentAnswer, Told, WrittenAnswer } from "./pool-answer.types.ts";
+import type { Answer, Answered, AnsweredEntry, AutomaticEntry, AskedAnswer, OverrulableEntry, SentAnswer, Told, WrittenAnswer } from "./pool-answer.types.ts";
 import { boardRecordsOf, isSameApartFromRecords } from "../decisions/board-records.ts";
+import { AUTOMATIC_WHO } from "../auto-answers/entry.ts";
 
 /** The most characters of an answer the route takes: a decision, not a document. */
 export const ANSWER_CHARS = 4_000;
@@ -67,6 +68,25 @@ async function answerWhileAnswering(context: PoolContext, key: string, asked: An
   } finally {
     answering.delete(key);
   }
+}
+
+/**
+ * Write an automatic answer into the ticket's Decisions under `## Decisions (automatic answer, <date>)` (HEY-52), with the writer a person's answer goes through, so the run's briefing moves with it and no round
+ * starts for it. It overrules and closes nothing. Throws, naming why, when the tracker cannot write it or another write holds the Decisions: nothing is written then.
+ * @param context the pool's context
+ * @param entry the run whose ticket is written
+ * @param automatic the question, and the answer as the entry words it
+ * @param automatic.question the question the run asked
+ * @param automatic.answer what the Answer bullet says
+ * @returns the heading the entry stands under
+ */
+export async function writeAutomaticAnswer(context: PoolContext, entry: Entry, { question, answer }: AutomaticEntry): Promise<string> {
+  const { answering, source } = context;
+  const key = entry.ticket.key;
+  if (source.updateTicketText === undefined) throw new Error(`this tracker cannot edit ${key}'s text`);
+  if (answering.has(key) || !holdDecisions(key)) throw new Error(DECISIONS_BUSY(key));
+  const written = await writeHeld(context, entry, { given: { answer, who: AUTOMATIC_WHO }, question, automatic: true });
+  return written.heading;
 }
 
 /**
@@ -151,14 +171,25 @@ async function writeHeld(context: PoolContext, entry: Entry, asked: AskedAnswer)
 async function writeAnswer(context: PoolContext, entry: Entry, asked: AskedAnswer): Promise<Told> {
   const { now, source } = context;
   const key = entry.ticket.key;
-  const question = questionOf(entry, asked.overruling);
+  const question = asked.question ?? questionOf(entry, asked.overruling);
   const fresh = await source.read(key);
   if (fresh === null) throw new Error(`the tracker has no ticket ${key}`);
   const at = now();
   const entered = withAnswer(fresh.description, { question, answer: asked.given.answer.trim(), who: await nameOf(source, asked.given.who), date: dateOf(at) });
   if (entered.added) await writeDecisions(source, key, entered.description);
-  recordWrittenAnswer(context, { entry, fresh, description: entered.description, at, overruled: asked.overruling !== undefined });
+  recordWrittenAnswer(context, { entry, fresh, description: entered.description, at, after: afterOf(asked) });
   return { question, answer: asked.given.answer, heading: entered.heading, overruled: asked.overruling !== undefined };
+}
+
+/**
+ * What a written answer does to an automatic answer the run holds: a person's overrules or closes it, and the board's own does neither. PURE.
+ * @param asked the answer being written
+ * @param asked.automatic whether it is the board's own
+ * @param asked.overruling the automatic answer a person's overrules, when there is one
+ */
+function afterOf({ automatic, overruling }: AskedAnswer): "overruled" | "closed" | undefined {
+  if (automatic === true) return undefined;
+  return overruling === undefined ? "closed" : "overruled";
 }
 
 async function writeDecisions(source: TicketSource, key: string, description: string): Promise<void> {
@@ -170,14 +201,27 @@ async function writeDecisions(source: TicketSource, key: string, description: st
 }
 
 function recordWrittenAnswer(context: PoolContext, written: WrittenAnswer): void {
-  const { entry, fresh, description, at, overruled } = written;
+  const { entry, fresh, description, at, after } = written;
   const key = entry.ticket.key;
-  const planRead = planReadOf(entry);
-  const hasLatest = planRead !== undefined && isSameApartFromRecords(planRead.description, fresh.description, boardRecordsOf(context.store.get(), key));
+  const isLatest = hasReadLatest(context, entry, fresh);
   const move = isPlannersRound(entry) ? movePlannerRead : moveBriefing;
   const read = ticketReadOf({ description, updatedAt: fresh.updatedAt }, at);
-  const recorded = (queue: Queue): Queue => recordPersonAfterAuto(recordAnswer(queue, key, read), key, { now: at, how: overruled ? "overruled" : "closed" });
-  update(context, (queue) => (hasLatest ? move(recorded(queue), key, read) : recorded(queue)));
+  const recorded = (queue: Queue): Queue => {
+    const answered = recordAnswer(queue, key, read);
+    return after === undefined ? answered : recordPersonAfterAuto(answered, key, { now: at, how: after });
+  };
+  update(context, (queue) => (isLatest ? move(recorded(queue), key, read) : recorded(queue)));
+}
+
+/**
+ * Whether the run was briefed with the ticket's text as `fresh` holds it, the board's records aside.
+ * @param context the pool's context, whose queue holds the records
+ * @param entry the run
+ * @param fresh the ticket as the tracker holds it
+ */
+function hasReadLatest(context: PoolContext, entry: Entry, fresh: Ticket): boolean {
+  const planRead = planReadOf(entry);
+  return planRead !== undefined && isSameApartFromRecords(planRead.description, fresh.description, boardRecordsOf(context.store.get(), entry.ticket.key));
 }
 
 /**

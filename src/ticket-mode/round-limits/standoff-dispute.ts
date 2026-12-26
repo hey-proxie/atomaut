@@ -23,24 +23,21 @@ const quotable = (decisions: string): string[] => decisions.split("\n").map(plai
  * @param decisions the texts the decisions come from
  */
 export function disputedDecision(replies: readonly string[], decisions: readonly string[]): string | null {
-  const quoted = decisions.flatMap(quotable);
   for (const reply of replies) {
-    const said = disputeIn(reply, quoted);
+    const said = disputeLine(reply) ?? quotedLine(reply, decisions);
     if (said !== null) return said;
   }
   return null;
 }
 
 /**
- * The dispute a reply makes, as {@link disputedDecision} reads it: the line it says so in, or else the quoted decision line it contains, or null.
- * @param reply one of the worker's replies
- * @param quoted the decision lines long enough to be quoted, as {@link plain} reads them
+ * The first line of `decisions` that `text` quotes, as {@link plain} reads them both, or null when it quotes none. PURE.
+ * @param text the text that may quote a decision
+ * @param decisions the texts the decisions come from
  */
-function disputeIn(reply: string, quoted: readonly string[]): string | null {
-  const said = disputeLine(reply);
-  if (said !== null) return said;
-  const flat = plain(reply.replaceAll('\n', " "));
-  return quoted.find((line) => flat.includes(line)) ?? null;
+export function quotedLine(text: string, decisions: readonly string[]): string | null {
+  const flat = plain(text.replaceAll('\n', " "));
+  return decisions.flatMap(quotable).find((line) => flat.includes(line)) ?? null;
 }
 
 /**

@@ -3,16 +3,14 @@ import { execFile } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { escalationItem } from "./escalation.ts";
+import { ESCALATION_ITEMS, escalationItem } from "./escalation.ts";
+import { AUTOMATIC_RANK, withoutAutomaticAnswers } from "../auto-answers/entry.ts";
 import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import type { AutoAnswerSettings } from "../settings/index.types.ts";
 import { decisionsOf } from "./ticket-decisions.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import type { Answerer, Decided, NeedsHuman, Reply, ReplyFields, ResultFields, Source, SourceReads } from "./auto-answer.types.ts";
+import type { Answerer, Decided, NeedsHuman, Reply, ReplyFields, ResultFields, Source, SourceReads, WrittenEntry } from "./auto-answer.types.ts";
 import type { AutoAnswer } from "../queue/auto-answer-record.types.ts";
-
-/** The items of the escalation list a question may name and still be answered automatically: decisions a person may have written down already. Every other item reaches a person. */
-export const ANSWERABLE_ITEMS: ReadonlySet<string> = new Set(["reserved", "contradicts"]);
 
 /** The most characters of one source the model is given, and of all of them together. */
 export const SOURCE_CHARS = 12_000;
@@ -25,7 +23,7 @@ const REPO_DOCS = ["AGENTS.md", "CLAUDE.md", "README.md"] as const;
 export const ANSWER_TIMEOUT_MS = 120_000;
 
 /**
- * Whether the answerer may try `outcome` on `entry`'s run: the switch is on, the outcome is a `needs-human` the board could read whose item may be answered ({@link ANSWERABLE_ITEMS}, or none on the list), the run is not a
+ * Whether the answerer may try `outcome` on `entry`'s run: the switch is on, the outcome is a `needs-human` the board could read that names no item of the escalation list, the run is not a
  * talk session or a batch and has a workspace whose agent can be sent the answer, and the same question was not answered automatically already (a run that asks it again after an automatic answer wants a person). PURE.
  * @param settings the automatic-answer settings, when the board has them
  * @param entry the run that stopped to ask
@@ -43,11 +41,10 @@ export function canAutoAnswer(settings: AutoAnswerSettings | undefined, entry: E
 const hasAgentToTell = (entry: Entry): boolean => entry.talk !== true && entry.batch === undefined && entry.workspace !== undefined;
 
 /**
- * Whether a stop under `escalation` may be answered automatically: it names no item of the list, or one of {@link ANSWERABLE_ITEMS}. PURE.
- * Money and access, anything outward-facing, discarding work, frozen settings and legal questions always reach a person.
+ * Whether a stop under `escalation` may be answered automatically: it names no item of the escalation list (HEY-52). PURE.
  * @param escalation the escalation item the run stopped under, if any
  */
-export const isAnswerableItem = (escalation: string | undefined): boolean => escalationItem(escalation) === undefined || ANSWERABLE_ITEMS.has(escalation ?? "");
+export const isAnswerableItem = (escalation: string | undefined): boolean => escalationItem(escalation) === undefined;
 
 /**
  * `text` cut to `max` characters, saying so when it was cut. PURE.
@@ -70,7 +67,7 @@ export const firstLine = (error: unknown): string => String((error as Error)?.me
 
 /**
  * The sources the model is given, in the order it should trust them: the ticket, its parent, the files attached to each (the plan among them), the docs of each repository the run made a worktree in, and the Decisions
- * entries of the other tickets on the board, which are past answers a person gave. Each is cut to {@link SOURCE_CHARS}, and the list ends before {@link SOURCES_CHARS} in all. Reads files only. A folder or file that is
+ * entries of the other tickets on the board, which are past answers a person gave. Automatic answers are taken out of every ticket's text, so the answerer never answers from its own earlier answers. Each is cut to {@link SOURCE_CHARS}, and the list ends before {@link SOURCES_CHARS} in all. Reads files only. A folder or file that is
  * not there is no source; one that is there and cannot be read throws {@link UnreadableSource}, never a silent skip.
  * @param reads what the sources are read from
  * @param reads.entry the run whose sources these are
@@ -84,8 +81,8 @@ export function sourcesFor({ entry, parent, ticketDir, folder, others }: SourceR
   const documentation = repositoryDocumentationOf(entry.repos, folder);
   const decided = decisionSourcesOf(others, ticket);
   const all: Source[] = [
-    { label: `the ticket ${ticket.key}`, url: ticket.url, text: ticket.description },
-    ...(parent === null ? [] : [{ label: `the parent ticket ${parent.key}`, url: parent.url, text: parent.description }]),
+    { label: `the ticket ${ticket.key}`, url: ticket.url, text: withoutAutomaticAnswers(ticket.description) },
+    ...(parent === null ? [] : [{ label: `the parent ticket ${parent.key}`, url: parent.url, text: withoutAutomaticAnswers(parent.description) }]),
     ...sourceFilesIn(ticketDir, ticket.key), ...(parent === null ? [] : sourceFilesIn(join(ticketDir, "parent"), parent.key)), ...documentation, ...decided,
   ];
   return withinBudget(all.filter(({ text }) => text.trim() !== "").map((source) => ({ ...source, text: cut(source.text, SOURCE_CHARS) })));
@@ -118,7 +115,7 @@ function documentsIn(folder: string, repository: string): Source[] {
 function decisionSourcesOf(others: readonly Entry[], ticket: Entry["ticket"]): Source[] {
   const sources: Source[] = [];
   for (const other of others) {
-    const decisions = other.ticket.key === ticket.key ? null : decisionsOf(other.ticket.description);
+    const decisions = other.ticket.key === ticket.key ? null : decisionsOf(withoutAutomaticAnswers(other.ticket.description));
     if (decisions !== null) sources.push({ label: `the Decisions of ${other.ticket.key}`, url: other.ticket.url, text: decisions });
   }
   return sources;
@@ -168,22 +165,33 @@ function listMarkdown(directory: string): readonly string[] {
   }
 }
 
+/** What Decision (2) of HEY-52 adds to the escalation list, each under the item it falls on. */
+const NEVER_ADDITIONS = [
+  "- access: money; signing in, or a new access between hosts",
+  "- outward: publishing or announcing",
+  "- discard: deleting data",
+  "- frozen: a pinned version of the fleet or its workers; switching the fleet to another screen reader stack",
+  "- contradicts: a decision the ticket marks as the person's",
+];
+
+/** What the model is told before the question and its sources. */
+const ANSWER_RULES = [
+  "An unattended software worker stopped to ask a person the question below. Answer it ONLY if the sources below already settle it: a decision written down, a name stated, a rule given.",
+  "Do not guess, do not reason from what is usual, and do not decide anything the sources leave open: then answer with confidence 0.",
+  "Some things are never answered without a person. \"never\" is the id of the item below that the question or your answer falls on, or null when it falls on none:",
+  ...ESCALATION_ITEMS.map(({ id, words }) => `- ${id}: ${words}`),
+  ...NEVER_ADDITIONS,
+  "Reply with ONE JSON object and nothing else: {\"answer\": \"<the answer, in one or two sentences>\", \"confidence\": <0 to 1, how sure you are the sources settle it>, \"sources\": [\"<the label of each source that says so>\"], \"never\": <null, or the id of the item>}.",
+];
+
 /**
- * The prompt: the question, every source under its label, and the one JSON object the model answers with. PURE.
+ * The prompt: the question, every source under its label, what is never answered without a person, and the one JSON object the model answers with. PURE.
  * @param question the question the run stopped to ask
  * @param sources the sources the model is given
  */
 export function answerPrompt(question: string, sources: readonly Source[]): string {
   const inTags = sources.map(({ label, text }) => `<source label="${label}">\n${text}\n</source>`).join("\n\n");
-  return [
-    "An unattended software worker stopped to ask a person the question below. Answer it ONLY if the sources below already settle it: a decision written down, a name stated, a rule given.",
-    "Do not guess, do not reason from what is usual, and do not decide anything the sources leave open: then answer with confidence 0.",
-    "Reply with ONE JSON object and nothing else: {\"answer\": \"<the answer, in one or two sentences>\", \"confidence\": <0 to 1, how sure you are the sources settle it>, \"sources\": [\"<the label of each source that says so>\"]}.",
-    "",
-    `<question>\n${question.trim()}\n</question>`,
-    "",
-    inTags,
-  ].join("\n");
+  return [...ANSWER_RULES, "", `<question>\n${question.trim()}\n</question>`, "", inTags].join("\n");
 }
 
 /**
@@ -205,7 +213,13 @@ const isConfidence = (confidence: unknown): confidence is number => typeof confi
 const isLabelList = (sources: unknown): sources is string[] => Array.isArray(sources) && sources.every((label) => typeof label === "string");
 
 /**
- * What the reply comes to at `threshold`: answered, with the sources it cites that it was given (their addresses kept), or parked with why: it could not be read, it is under the threshold, or it cites none of the sources.
+ * Whether a reply's `never` is there: an item's id, or null for none. PURE.
+ * @param never the never field of the reply
+ */
+const isNever = (never: unknown): never is string | null => never === null || typeof never === "string";
+
+/**
+ * What the reply comes to at `threshold`: answered, with the sources it cites that it was given (their addresses kept), or parked with why: it could not be read, it says the question falls on something never answered without a person, it is under the threshold, or it cites none of the sources.
  * A wrong confident answer is worse than a wait.
  * PURE.
  * @param text the answerer's reply
@@ -215,6 +229,7 @@ const isLabelList = (sources: unknown): sources is string[] => Array.isArray(sou
 export function decide(text: string, sources: readonly Source[], threshold: number): Decided {
   const reply = replyOf(text);
   if (reply === null) return { parked: "the answerer's reply could not be read" };
+  if (reply.never !== null) return { parked: `the answerer says it falls on \`${reply.never}\`, which a person answers` };
   if (reply.confidence < threshold) return { parked: `the answerer was ${percent(reply.confidence)} sure, under the ${percent(threshold)} it needs` };
   const cited = sources.filter(({ label }) => reply.sources.includes(label)).map(({ label, url }) => (url === undefined ? { label } : { label, url }));
   if (cited.length === 0) return { parked: "the answerer cited none of the sources it was given" };
@@ -222,15 +237,16 @@ export function decide(text: string, sources: readonly Source[], threshold: numb
 }
 
 /**
- * The reply read, or null when it is not the object the prompt asks for: a non-empty answer, a confidence from 0 to 1, and a list of labels. PURE.
+ * The reply read, or null when it is not the object the prompt asks for: a non-empty answer, a confidence from 0 to 1, a list of labels, and `never`. PURE.
  * @param text the answerer's reply
  */
 export function replyOf(text: string): Reply | null {
   const read = objectIn(text) as ReplyFields | null;
   if (read === null || typeof read !== "object") return null;
-  const { answer, confidence, sources } = read;
-  if (!isAnswerText(answer) || !isConfidence(confidence) || !isLabelList(sources)) return null;
-  return { answer: answer.trim(), confidence, sources };
+  const { answer, confidence, sources, never } = read;
+  const isWhole = isAnswerText(answer) && isConfidence(confidence) && isLabelList(sources);
+  if (!isWhole || !isNever(never)) return null;
+  return { answer: answer.trim(), confidence, sources, never };
 }
 
 /**
@@ -294,18 +310,22 @@ export function resultOf(stdout: string): string {
 const quoted = (text: string): string => text.trim().split("\n").map((line) => `> ${line}`.trimEnd()).join("\n");
 
 /**
- * The message the run is sent: the question, the automatic answer with its sources, and what to do with it. PURE.
- * The answer is never written into the ticket's Decisions, which only a person's answer through the answer route writes, and a reviewer honours those as a person's.
+ * The message the run is sent: the question, the automatic answer with its sources, where the ticket records it, and what to do with it. PURE.
+ * The entry is headed as automatic, so it is never read as a person's word.
  * @param question the question the run stopped to ask
  * @param automatic the automatic answer
  * @param automatic.answer the answer, in the model's words
  * @param automatic.confidence how sure the model was, from 0 to 1
  * @param automatic.sources the sources the answer cites
+ * @param entry where the ticket records the answer
+ * @param entry.heading the heading the entry stands under
+ * @param entry.url the ticket's address
  */
-export function messageOf(question: string, { answer, confidence, sources }: Omit<AutoAnswer, "question" | "at">): string {
+export function messageOf(question: string, { answer, confidence, sources }: Omit<AutoAnswer, "question" | "at">, { heading, url }: WrittenEntry): string {
   const cited = sources.map(({ label, url }) => `- ${label}${url === undefined ? "" : ` (${url})`}`).join("\n");
   return `The board answered your question automatically, from what is already written down (${percent(confidence)} sure). No person has seen it yet.\n\nYour question:\n\n${quoted(question)}\n\n`
     + `The answer:\n\n${quoted(answer)}\n\nIts sources:\n\n${cited}\n\n`
+    + `The board recorded it in the ticket's Decisions, under the heading \`${heading}\`, at ${url}. ${AUTOMATIC_RANK}\n\n`
     + "Carry on with this answer. It is not a person's decision: list it under \"Decisions made without a person\" in your pull request body, with these sources, and never write that a person decided it. "
     + "A person may still overrule it through the board, and you will be told. Write the outcome file again as the last thing you do.";
 }
