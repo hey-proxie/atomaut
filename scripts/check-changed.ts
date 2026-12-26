@@ -11,6 +11,7 @@ import { settleStamp, treeOfWorkingCopy } from "../src/lib/check-stamp.ts";
 import { isInsideSlot, runUnderSlot, slotDirectory, SuiteSlotRefusal } from "../src/suite-slots/suite-slots.ts";
 import { labelWithTicket } from "../src/suite-slots/suite-slot-record.ts";
 import type { CheckArguments, ChecksInput, ExecuteBy, PlanOptions, RstestSpawn, RunActs, RunOptions, SettleInput } from "./check-changed.types.ts";
+import type { CheckedRun } from "../src/lib/check-stamp.types.ts";
 import { describeRun, failedStages, recordRun, runStages } from "./check-stages.ts";
 import type { Stage, StagedRun } from "./check-stages.types.ts";
 import { eslintArguments, eslintEntryOf, isEntryScript, LINT_TARGETS, lintCacheDirectory, lintCacheKey, removeStaleLintCaches } from "./lint-cache.ts";
@@ -20,6 +21,7 @@ import type { Fallback, LintScope, SelectedTest, TestSelection } from "./rstest/
 import { publishCaches, seedCaches } from "./warm-caches.ts";
 import { describeReuse, runWithReuse, SUMMARY_REPORT_ENV } from "./test-reuse.ts";
 import type { ReusePlan } from "./test-reuse.types.ts";
+import { workerArguments } from "./test-workers.ts";
 export type { RunActs } from "./check-changed.types.ts";
 
 const RSTEST_CONFIG = "scripts/rstest/rstest.config.ts";
@@ -97,9 +99,9 @@ function slotRefused(cause: unknown): number {
 
 const liveActs = (): RunActs => ({ plan: planInChild, tree: treeOfWorkingCopy, execute: executePlan, seed: seedCaches, publish: publishCaches });
 
-/** The CLI: `check-changed.ts [--base <ref>] [--plan] [--fresh]`. `--plan` prints what would run and runs nothing. Lint and typecheck run beside the changeset check and the tests (`check-stages.ts`).
+/** The CLI: `check-changed.ts [--base <ref>] [--plan] [--fresh]`. `--plan` prints what would run and runs nothing. Lint and typecheck run beside the changeset check and the leak scan, and the tests start once typecheck has ended (`check-stages.ts`).
  *
- * A run that passed stamps the tree it started on (a file edited while it ran was not checked), unless the caller named a `--base`, which may hold nothing to check. A failed one removes the stamp
+ * A run that passed stamps the tree it started on, and none when a file was edited while it ran, unless the caller named a `--base`, which may hold nothing to check. A failed one removes the stamp
  * (`src/lib/check-stamp.ts`): the ticket-mode hook refuses a worker's push of any other tree (HEY-137).
  * CI runs every suite on every push and remains the gate; this run is for a worker, so that it does not re-run everything after each edit.
  * @param argv the arguments after the script's name
@@ -162,9 +164,21 @@ async function runChecks(input: ChecksInput): Promise<number> {
   acts.seed(root);
   const run = await executeOrUnstamp(root, plan, { stamp, execute: acts.execute });
   const failed = failedStages(run);
-  settleRun({ root, plan, stamp, run, failed, publish: acts.publish });
+  settleRun({ root, plan, stamp: unmovedStamp(root, stamp, acts), run, failed, publish: acts.publish });
   if (runOptions.record !== undefined) recordRun(runOptions.record.dir, { at, label: runOptions.record.label, run, testFiles: testFilesRun(plan), mode: plan.tests.kind });
   return failed.length === 0 ? 0 : 1;
+}
+
+/**
+ * The `stamp` to settle a run with: one with no tree when the working copy at `root` is no longer the tree the run started on. `acts` reads the tree again. The tests start once typecheck has ended
+ * (HEY-416), so they would have run on an edit made meanwhile, and a pass would be stamped on a tree they never ran on.
+ */
+function unmovedStamp(root: string, stamp: CheckedRun, acts: RunActs): CheckedRun {
+  if (stamp.tree === null || stamp.base !== undefined) return stamp;
+  const tree = treeToStamp(root, acts);
+  if (tree === stamp.tree) return stamp;
+  if (tree !== null) console.error("check:changed: no stamp is written: the files changed while the checks ran, so run it again before you push");
+  return { ...stamp, tree: null };
 }
 
 function settleRun({ root, plan, stamp, run, failed, publish }: SettleInput): void {
@@ -204,21 +218,30 @@ function treeToStamp(root: string, acts: RunActs): string | null {
 }
 
 /**
- * Run lint, typecheck, the changeset check, the leak scan and the tests, the child processes beside the others, every one whatever another does, so a single run reports every failure.
- * The typecheck covers the whole program, because a type error is in the file that uses the changed one.
+ * Run lint, typecheck, the changeset check, the leak scan and the tests ({@link stagesOf}), every one whatever another does, so a single run reports every failure.
  * @param root the checkout to check
  * @param plan what to run
  * @returns how each stage ended
  */
 export function executePlan(root: string, plan: CheckPlan): Promise<StagedRun> {
-  const stages: Stage[] = [
+  return runStages(stagesOf(root, plan));
+}
+
+/**
+ * The stages of `plan`, in the order their output is printed. They run side by side, except that the tests start once typecheck has ended: `tsc` and rstest's own process, bundling the test files, each
+ * take gigabytes, and a worker's command is stopped for the two together (HEY-416). The typecheck covers the whole program, because a type error is in the file that uses the changed one.
+ * @param root the checkout to check
+ * @param plan what to run
+ * @returns the stages
+ */
+export function stagesOf(root: string, plan: CheckPlan): Stage[] {
+  return [
     lintStage(root, plan.lint),
     { kind: "child", name: "typecheck", command: "npm", args: ["run", "--silent", "typecheck"], cwd: root },
     { kind: "inline", name: "changesets", run: (out) => checkChangesets(root, out) },
     { kind: "inline", name: "leaks", run: (out) => checkLeaks(root, plan.changed, out) },
-    { kind: "inline", name: "tests", run: (out) => runTests(root, plan, out) },
+    { kind: "inline", name: "tests", after: "typecheck", run: (out) => runTests(root, plan, out) },
   ];
-  return runStages(stages);
 }
 
 /** The `changesets` stage of the checkout at `root`: each problem goes to the file `out`, and any makes it fail. A change of only a changeset selects no test, so the suite's own test would not run here (HEY-303). */
@@ -281,7 +304,9 @@ function runTests(root: string, plan: CheckPlan, out: number): number {
 
 /** Run rstest in the checkout at `root` on `files` (the whole suite when there are none) with `env`, its output going to the file `out`, and answer its exit status, or null when it was killed. */
 function spawnRstest({ root, files, env, out }: RstestSpawn): number | null {
-  return spawnSync(join(root, "node_modules", ".bin", "rstest"), ["run", "--config", RSTEST_CONFIG, ...files], { cwd: root, env, stdio: ["inherit", out, out] }).status;
+  const workers = workerArguments();
+  if (workers.length > 0) writeSync(out, `rstest ${workers[0]}: what the memory this command may use holds (HEY-416)\n`);
+  return spawnSync(join(root, "node_modules", ".bin", "rstest"), ["run", "--config", RSTEST_CONFIG, ...workers, ...files], { cwd: root, env, stdio: ["inherit", out, out] }).status;
 }
 
 /**
