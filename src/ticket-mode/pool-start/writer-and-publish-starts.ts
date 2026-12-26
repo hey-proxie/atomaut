@@ -80,14 +80,14 @@ async function writeWriterFiles(context: PoolContext, { queued, writer, checkRun
   const isBoardFiles = context.source.runFiling !== undefined;
   const grilled = queued.ticket === undefined ? undefined : await readGrilled(context.source, queued.ticket);
   writeWriterTexts({ ctx: context, queued, writer, checkRun, place, writing, boardFiles: isBoardFiles, grilled });
-  writeBoardRunFiles(context, place, { deny: [...context.settings.deny, ...PLANNING_DENY], readDirs: Object.values(context.settings.clones), model, writer: writing });
+  writeBoardRunFiles(context, place, { deny: [...context.settings.deny, ...PLANNING_DENY], readDirs: Object.values(context.settings.clones), model, writer: writing ?? undefined });
   return { place, tail: [writerPrompt(place.dir, queued.mode), ...workerFlags({ name: `${checkRun ? queued.mode : "writer"}-${queued.id}`, model, effort, addDirs: [place.dir], hostFile: context.hostFile })] };
 }
 
 function writeWriterTexts({ ctx: context, queued, writer, checkRun, place, writing, boardFiles, grilled }: WriterTexts): void {
   clearRunDirectory(context, place.folder, place.dir);
   const brief = checkRun ? checkRunBrief(context, queued, place.dir) : writerBriefText({ run: writer!.run, request: queued.request, mode: queued.mode as TicketWriterMode, placement: queued.placement, form: queued.form, clones: context.settings.clones,
-    dir: place.dir, team: queued.team ?? null, pickTeam: pickTeamOf(context.settings.pick), writing: writing!, boardFiles, ...(grilled === undefined ? {} : { ticket: grilled }) });
+    dir: place.dir, team: queued.team ?? undefined, pickTeam: pickTeamOf(context.settings.pick), writing: writing!, boardFiles, ...(grilled === undefined ? {} : { ticket: grilled }) });
   writeFileSync(join(place.dir, BRIEF_FILE), brief);
   writeFileSync(join(place.dir, WRITER_FILE), `${JSON.stringify({ mode: queued.mode, tools: grilled === undefined && !boardFiles && writing !== null ? writerTools(writing) : [] })}\n`);
 }

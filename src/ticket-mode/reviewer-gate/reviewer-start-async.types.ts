@@ -125,7 +125,7 @@ export type RecordedAnswer = (arguments_: string[], calls: string[][]) => string
 export type RecordedLine = { event: string };
 
 /** The extra settings of a spawn case: the app token it gets, and the order it changes. */
-export type SpawnCaseOptions = { token?: string | null; order?: Record<string, unknown> };
+export type SpawnCaseOptions = { token: string | null; order?: Record<string, unknown> };
 
 /** The settings of a mint case: the mint script and whether the token cache is a file. */
 export type MintSettings = { script: string; cacheIsFile: boolean };

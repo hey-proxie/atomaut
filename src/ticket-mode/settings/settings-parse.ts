@@ -139,8 +139,8 @@ function trackerStatesOf({ tickets }: Head, { providers }: Parts) {
   const workingState = settingOf(tracker, "workingState");
   return {
     workingState: stateName(workingState.value, workingState.at),
-    dependencyEpic: ticketKeyOf(tickets.dependencyEpic),
-    toolRepository: repositoryNameOf(tickets.toolRepository),
+    dependencyEpic: ticketKeyOf(tickets.dependencyEpic) ?? undefined,
+    toolRepository: repositoryNameOf(tickets.toolRepository) ?? undefined,
     takenStates: takenStatesOf(takenSetting.value, takenSetting.at, defaultTakenStates(workingState.value, plannedSetting.value)),
   };
 }

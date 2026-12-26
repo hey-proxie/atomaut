@@ -145,7 +145,7 @@ async function reviewRound(context: PoolContext, entry: Entry, run: GatheredRun)
   const resumed = replaced === undefined ? sessionToResume(context, entry) : undefined;
   const boardRecords = boardRecordsOf(context.store.get(), ticket.key);
   writeFileSync(join(directory, BRIEF_FILE), reviewBriefText({ ticket, folder, ticketDir: directory, prs: openPulls(entry), notes, reviewNotes: notesFile(settings.review, "tickets.review"),
-    connectors, resumed: resumed !== undefined, feedback: entry.feedback, asked: entry.asked === true, decisions: entry.decisions === true, standoff: entry.standoff?.stage === "worker", conflict: entry.conflict, prReview: settings.prReview, read, previous: entry.briefedAgainst, held: entry.ciHold?.reason ?? entry.ciTold, released: entry.stoppedForBlocker?.released, replaced, boardRecords }));
+    connectors, resumed: resumed !== undefined, feedback: entry.feedback, asked: entry.asked === true, decisions: entry.decisions === true, standoff: entry.standoff?.stage === "worker", conflict: entry.conflict, prReview: settings.prReview ?? undefined, read, previous: entry.briefedAgainst, held: entry.ciHold?.reason ?? entry.ciTold, released: entry.stoppedForBlocker?.released, replaced, boardRecords }));
   await writeDecisionsMark(context, entry, { dir: directory, text: { briefed: entry.briefedAgainst, read } });
   writeFileSync(join(directory, REVIEW_FILE), `${JSON.stringify(listedOpenPulls(entry))}\n`);
   return resumed;
@@ -172,7 +172,7 @@ async function plannerRound({ context, entry, run, planner }: PlannerRoundGiven)
   const planDirectory = emptyPlanDirectory(directory);
   const replan = entry.previousPlan === undefined ? undefined : { files: entry.previousPlan, ...(entry.ticketChange ? { change: withoutRecordsIn(entry.ticketChange, boardRecordsOf(context.store.get(), ticket.key)) } : {}), ...(entry.planRefused === undefined ? {} : { refused: entry.planRefused }), findings: findings.length > 0 };
   const claims = heldClaims(context.store.get().entries, [entry]); const lessonRepos = [repositoryOf(entry)];
-  writeFileSync(join(directory, BRIEF_FILE), planBriefText({ ticket, ticketDir: directory, planDir: planDirectory, attachments, parent, clones: context.settings.clones, uncloned: await unclonedNames(context), run: planner.run,
+  writeFileSync(join(directory, BRIEF_FILE), planBriefText({ ticket, ticketDir: directory, planDir: planDirectory, attachments, parent: parent ?? undefined, clones: context.settings.clones, uncloned: await unclonedNames(context), run: planner.run,
     notes, connectors, read, comments: await readTicketComments(context.source, ticket.key), blockers: entry.blockers, findings, closed: isClosed, claims, ...(replan ? { replan } : {}), replaced, lessons: lessonsFor(context, lessonRepos) }));
   writeClaimsGiven(directory, claims);
   const urls = findings.map(({ url }) => url);
@@ -192,9 +192,9 @@ async function workerRound(context: PoolContext, entry: Entry, run: GatheredRun)
   const worktreeCommand = `${hook.node} ${hook.bin} ticket:worktree`; const prOpenCommand = `${hook.node} ${hook.bin} pr:open`;
   const localReviewCommand = settings.localReview === true ? { localReviewCommand: `${hook.node} ${hook.bin} ticket:review-local` } : {};
   const snapshot = store.get(); const lessonRepos = [repositoryOf(entry), ...entry.repos];
-  writeFileSync(join(directory, BRIEF_FILE), briefText({ ticket, folder, ticketDir: directory, attachments, parent, blockers: entry.blockers,
-    stackedOn: stackedOn(entry, snapshot.entries), ...(entry.overlapStack === undefined ? {} : { overlapStack: entry.overlapStack }), steps: entry.steps, ...(entry.continues === undefined ? {} : { continues: entry.continues }), ...(entry.stepBase === undefined ? {} : { stepBase: entry.stepBase }), clones: settings.clones, worktreeCommand, prOpenCommand, repo: repositoryOf(entry), unpushable: unpushableClones(snapshot),
-    notes, connectors, planned: entry.planned === true, drafts: settings.drafts, designTools: settings.designTools, capture: settings.capture, prReview: settings.prReview, keywords: source.keywords ?? DEFAULT_KEYWORDS,
+  writeFileSync(join(directory, BRIEF_FILE), briefText({ ticket, folder, ticketDir: directory, attachments, parent: parent ?? undefined, blockers: entry.blockers,
+    stackedOn: stackedOn(entry, snapshot.entries), ...(entry.overlapStack === undefined ? {} : { overlapStack: entry.overlapStack }), steps: entry.steps, ...(entry.continues === undefined ? {} : { continues: entry.continues }), ...(entry.stepBase === undefined ? {} : { stepBase: entry.stepBase }), clones: settings.clones, worktreeCommand, prOpenCommand, repo: repositoryOf(entry) ?? undefined, unpushable: unpushableClones(snapshot),
+    notes, connectors, planned: entry.planned === true, drafts: settings.drafts, designTools: settings.designTools, capture: settings.capture, prReview: settings.prReview ?? undefined, keywords: source.keywords ?? DEFAULT_KEYWORDS,
     // eslint-disable-next-line unicorn/max-nested-calls -- this read comes after the awaits in the brief, so it sees the store as they leave it
     read, comments: await readTicketComments(source, ticket.key), findings, closed: isClosed, numberedSteps: hasStartedSteps(store.get().entries, entry), opened: await openedPullsOf(context, entry), held: entry.ciHold?.reason ?? entry.ciTold, released: entry.stoppedForBlocker?.released, lost: lostBeforeThisStart(entry), replaced, ...localReviewCommand,
     lessons: lessonsFor(context, lessonRepos) }));
@@ -267,7 +267,7 @@ function readNotesFile(path: string, setting: string): string {
  */
 function lessonsFor({ settings }: PoolContext, repos: readonly (string | null)[]): RepositoryLessons[] {
   if (settings.lessons !== true) return [];
-  return briefLessons({ stateDir: settings.stateDir, repos, log: (line) => process.stderr.write(`ticket:serve: ${line}\n`) });
+  return briefLessons({ stateDir: settings.stateDir, repos: repos.filter((repository): repository is string => repository !== null), log: (line) => process.stderr.write(`ticket:serve: ${line}\n`) });
 }
 
 /**
@@ -462,7 +462,7 @@ async function writeBatchBrief({ context, members, tickets, dir: directory, plan
  * @param deny.model The model the run starts with.
  * @param deny.writer The tracker writer, when the run may write to it.
  */
-export function writeBoardRunFiles(context: PoolContext, place: RunPlace, { deny, readDirs, model, writer = null }: BoardRunFilesGiven): void {
+export function writeBoardRunFiles(context: PoolContext, place: RunPlace, { deny, readDirs, model, writer }: BoardRunFilesGiven): void {
   const { hook, settings } = context;
   writeFileSync(join(place.dir, DENY_FILE), `${JSON.stringify(deny)}\n`);
   writeFileSync(join(place.dir, CONNECTORS_FILE), `${JSON.stringify(settings.connectors)}\n`);

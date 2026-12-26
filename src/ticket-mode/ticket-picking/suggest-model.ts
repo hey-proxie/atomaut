@@ -143,6 +143,6 @@ function outcomesAt(path: string): readonly OutcomeRecord[] {
  */
 export function kindOf(ticket: Pick<Ticket, "projectSummary" | "description" | "labels">, clones: readonly string[]): TicketKind {
   const named = REPOSITORY_LINE.exec(ticket.description)?.[1];
-  const repository = repositoryOfProject(ticket.projectSummary, clones) ?? (named !== undefined && clones.includes(named) ? named : null);
+  const repository = repositoryOfProject(ticket.projectSummary ?? undefined, clones) ?? (named !== undefined && clones.includes(named) ? named : null);
   return { repo: repository, labels: (ticket.labels ?? []).map(({ name }) => name) };
 }

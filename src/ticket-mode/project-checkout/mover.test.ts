@@ -46,7 +46,7 @@ function dependenciesFor(checkout: string, over: MoverOverrides = {}): MoverFixt
   const results = over.results ?? [];
   const dependencies: MoverFixture["dependencies"] = {
     git, say: (line) => { said.push(line); }, toolRoot: "/tool", nodePath: "/node", now: () => over.now ?? Date.now(),
-    projects: () => [{ id: "a11ign", checkout, beforeTick: over.beforeTick === undefined ? COMMAND : over.beforeTick }],
+    projects: () => [{ id: "a11ign", checkout, beforeTick: over.beforeTick === undefined ? COMMAND : (over.beforeTick === "none" ? null : over.beforeTick) }],
     run: async (cwd, argv) => {
       runs.push(`${cwd} :: ${argv.join(" ")}`);
       const result: ScriptedRun = results.shift() ?? { status: 0, output: "" };
@@ -86,7 +86,7 @@ test("a checkout that is current, or behind for less than 10 minutes, runs nothi
 test("a project that declares no beforeTick is not moved, and not fetched", async () => {
   const { checkout, pushCommit } = checkoutFixture();
   const at = pushCommit("second");
-  const { dependencies, runs } = dependenciesFor(checkout, { beforeTick: null, now: at + 2 * TEN_MINUTES });
+  const { dependencies, runs } = dependenciesFor(checkout, { beforeTick: "none", now: at + 2 * TEN_MINUTES });
   await projectCheckoutPass(dependencies)();
   assert.deepEqual(runs, []);
   const record = await readRecord(checkout);

@@ -68,7 +68,7 @@ export function poolFixture({ keys = ["NBF-1"], max = 3, hook = { node: "/node",
 
 function queuedWith({ keys, max, descriptions, planFirst }: QueuedWithOptions): Queue {
   const plan = planFirst.length === 0 ? null : { keys: new Set(planFirst), choice: { model: "opus", effort: "max" }, batch: false };
-  return resumeQueue(enqueue(emptyQueue(max), keys.map((key) => ({ ...ticket(key), description: descriptions[key] ?? "" })), { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: plan }));
+  return resumeQueue(enqueue(emptyQueue(max), keys.map((key) => ({ ...ticket(key), description: descriptions[key] ?? "" })), { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: plan ?? undefined }));
 }
 
 function storeOf(initial: Queue): QueueStore {

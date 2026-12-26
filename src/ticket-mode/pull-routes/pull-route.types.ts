@@ -49,7 +49,7 @@ export type OverlappingField = { overlapping: UrlField[] };
 export type BoardOptions = Readonly<{ description?: string; source?: Partial<TicketSource>; pull?: Partial<FakePull> }>;
 
 /** The answer of the record route with `queue=1`: the queue run it read, if any. */
-export type QueueRunAnswer = { queueRun?: { jobs: string[]; failures?: { excerpt: string }[] } | null };
+export type QueueRunAnswer = { queueRun?: { jobs: string[]; failures?: { excerpt: string }[] } };
 
 /** The removal from the merge queue that a recorded pull request file holds, with the commits it was taken from. */
 export type RecordedRemovalFile = { headCommit: { oid: string }; removal: { beforeCommit: { oid: string; parents: { nodes: { oid: string }[] } } } };

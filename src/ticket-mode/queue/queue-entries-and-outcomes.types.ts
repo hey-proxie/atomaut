@@ -14,7 +14,7 @@ export type PlanFirst = Readonly<{ keys: ReadonlySet<string>; choice: RunChoice;
 export type ChildOrder = Readonly<{ keys: readonly string[]; note: string | null }>;
 
 /** What queuing tickets takes: the choice they run on, when, and the plan-first choice, if any. */
-export type EnqueueOptions = { choice: RunChoice; now: number; planFirst?: PlanFirst | null };
+export type EnqueueOptions = { choice: RunChoice; now: number; planFirst?: PlanFirst };
 
 /** A change made to one entry of the queue. */
 export type EntryChange = (entry: Entry) => Entry;

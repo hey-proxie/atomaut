@@ -105,15 +105,15 @@ function roundPushStep(prReview: string | null): string {
  * @param given.why what started the round, quoted or stated in words
  * @param given.merge the step that merges a conflicting base in first, or null for a round with no conflict
  * @param given.prReview the pre-PR review skill the round runs before its push, or null for none
- * @param given.check the step that checks the Decisions first, or null for none
+ * @param given.check the step that checks the Decisions first, or none
  * @param given.title the round's title in the brief, such as "feedback round"
  */
-function answerRound({ who, why, merge, prReview, check = null, title = "feedback round" }: RoundReason): Round {
+function answerRound({ who, why, merge, prReview, check, title = "feedback round" }: RoundReason): Round {
   const [first, ...rest] = why.split("\n\n");
   return {
     title,
     opening: [`${first} ${who} You are unattended: nobody will answer a question, so decide, do the work, and end by writing the outcome file below.`, ...rest].join("\n\n"),
-    steps: answerStepsText({ merge, check, prReview }),
+    steps: answerStepsText({ merge, check: check ?? null, prReview }),
     reviewed: `Write \`reviewed\` once every finding is answered and what it needed is pushed. The checks on your push are the board's to watch, not yours to wait for. ${REVIEWED_DISPUTED} A \`reviewed\` that pushes nothing and replies nothing on a pull request the reviewer still blocks is read as the round having stopped, and goes to a person.`,
     answersReview: true,
   };

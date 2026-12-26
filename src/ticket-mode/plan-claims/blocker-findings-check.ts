@@ -82,7 +82,7 @@ export function parseFindingsGiven(text: string): FindingsGiven | null {
 export function retriedUrls(text: string): Readonly<Record<string, readonly string[]>> {
   try {
     const { missing = {} } = JSON.parse(text) as RetriedFile;
-    return Object.fromEntries(Object.entries(missing ?? {}).filter((pair): pair is [string, string[]] => isStrings(pair[1])));
+    return Object.fromEntries(Object.entries(missing).filter((pair): pair is [string, string[]] => isStrings(pair[1])));
   } catch {
     return {};
   }

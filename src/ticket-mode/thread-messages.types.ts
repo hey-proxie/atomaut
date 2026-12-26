@@ -32,7 +32,7 @@ export type BoardSnapshot = Readonly<{
   /** The board's own load (HEY-274), null from a board thread that does not measure it. */
   load: BoardLoadView | null;
   /** Each repository's source of change hints (HEY-287), null before the board thread knows them. */
-  eventSources?: readonly EventSourceRow[] | null;
+  eventSources: readonly EventSourceRow[] | null;
   at: number;
 }>;
 

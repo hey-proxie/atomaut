@@ -14,7 +14,7 @@ const ticket = (key: string) => ({ key, title: key, description: "", url: `https
 const job = { labels: ["ubuntu-latest"], startedAt: "2026-10-25T10:00:00Z", completedAt: "2026-10-25T10:01:00Z" };
 const run = (id: number, status: BranchCiRun["status"], jobs: BranchCiRun["jobs"] = [job]): BranchCiRun => ({ id, headSha: `sha-${id}`, createdAt: "2026-10-25T10:00:00Z", status, jobs });
 const attempt = (of: BranchCiRun, number: number): BranchCiRun => ({ ...of, attempt: number });
-const queued = (...keys: string[]) => enqueue(emptyQueue(3), keys.map(ticket), { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: null });
+const queued = (...keys: string[]) => enqueue(emptyQueue(3), keys.map(ticket), { choice: { model: "sonnet", effort: "high" }, now: 0 });
 
 test("A11-261: runs read are recorded by ticket, and only a completed run is settled", () => {
   const queue = recordRuns(queued("NBF-1"), "NBF-1", { read: [run(2, "in_progress"), run(1, "completed")], now: 10 });

@@ -39,7 +39,7 @@ const RUN = { ticket: { key: "A11-1" }, phase: "finished", review: [{ repo: "lab
 function board({ record = QUEUED, pull = {}, entries = [], holds }: World = {}) {
   const tracker = createFakeTracker([fakeTicket("A11-1", { description: DESCRIPTION })]);
   const host = createFakeCodeHost();
-  host.seedPull("a11ign/lab", 7, { head: HEAD, record, ...pull });
+  host.seedPull("a11ign/lab", 7, { head: HEAD, record: record === "unreadable" ? null : record, ...pull });
   const stateDirectory = temporaryDirectory("disarm-");
   if (holds !== undefined) writeHolds(stateDirectory, holds);
   const dependencies: PullDisarmDependencies = { source: tracker, now: () => NOW, codeHost: host, repositories: async () => ["a11ign/lab"], stateDir: stateDirectory, queue: () => ({ entries }) as unknown as Queue };
@@ -124,7 +124,7 @@ testEach<Refusal>("HEY-368 refusal: nothing is held and the record is unchanged"
   { name: "closed", pull: { state: "closed" }, status: 409, said: /^refused: a11ign\/lab#7 is closed/ },
   { name: "neither queued nor armed", record: { ...QUEUED, merge: merge({ armed: false, queued: false }) }, status: 409, said: /neither in the merge queue nor armed/ },
   { name: "a run's, with no why", entries: [RUN], status: 409, said: /belongs to the run of A11-1: say why .* as why/ },
-  { name: "unreadable", record: null, status: 503, said: /^could not read a11ign\/lab#7 from the code host: nothing was done$/ },
+  { name: "unreadable", record: "unreadable" as const, status: 503, said: /^could not read a11ign\/lab#7 from the code host: nothing was done$/ },
 ], async ({ body, status, said, ...world }) => {
   const { host, stateDir, disarm, held } = board({ ...world, holds: {} });
   const [got, error] = errorOf(await disarm(body));

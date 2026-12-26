@@ -121,7 +121,7 @@ function recordTalkFailure(context: PoolContext, members: readonly Entry[], erro
   const { dir } = runPlace(context, entry);
   rmSync(join(dir, STALE_OUTCOME_FILE), { force: true });
   log(`${keys.join(", ")}: the talk session could not start (${messageOf(error)}), so the run is back on the board as it was`);
-  const failure = { now: context.now(), reason: shortReason(messageOf(error)) };
+  const failure = { now: context.now(), reason: shortReason(messageOf(error)) ?? undefined };
   updateEach(context, members.filter(({ ticket }) => phaseOf(context, ticket.key) === "starting"), (queue, memberKey) => talkFailed(queue, memberKey, failure));
 }
 

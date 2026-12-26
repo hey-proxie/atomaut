@@ -15,7 +15,7 @@ const escaped = (text: string): string => RegExp.escape(text);
  * @param description the ticket's description, which holds its Decisions
  * @param pull the pull request the decision must name
  */
-export function closeDecisionOf(description: string, pull: ClosingPull): string | null {
+export function closeDecisionOf(description: string | null, pull: ClosingPull): string | null {
   const decisions = decisionsOf(description);
   if (decisions === null) return null;
   const names = namesOf(pull);

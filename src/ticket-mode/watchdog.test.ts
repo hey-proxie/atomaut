@@ -78,7 +78,7 @@ test("trigger 1 needs both a startable run and a free slot: a full board, or an 
 
 test("trigger 1 counts from the start of an instance younger than the limit: a fresh instance with an old queue has not failed to start anything yet", () => {
   assert.equal(judged(figures({ startable: 2, freeSlots: 1, sinceStart: 3 * 60 * MINUTE, uptimeMs: 4 * MINUTE }), 0).act, "none");
-  assert.equal(judged(figures({ startable: 2, freeSlots: 1, sinceStart: null, uptimeMs: 11 * MINUTE }), 0).act, "restart", "no run ever started, and the instance has been up 11 minutes");
+  assert.equal(judged(figures({ startable: 2, freeSlots: 1, noStart: true, uptimeMs: 11 * MINUTE }), 0).act, "restart", "no run ever started, and the instance has been up 11 minutes");
 });
 
 test("trigger 2: no fill() pass has completed for 5 minutes restarts the instance, and says why the last pass returned early", () => {
@@ -89,8 +89,8 @@ test("trigger 2: no fill() pass has completed for 5 minutes restarts the instanc
 });
 
 test("trigger 2 counts a fresh instance's missing pass from its start", () => {
-  assert.equal(judged(figures({ sinceFill: null, uptimeMs: 2 * MINUTE }), 0).act, "none");
-  assert.equal(judged(figures({ sinceFill: null, uptimeMs: 6 * MINUTE }), 0).act, "restart");
+  assert.equal(judged(figures({ noFill: true, uptimeMs: 2 * MINUTE }), 0).act, "none");
+  assert.equal(judged(figures({ noFill: true, uptimeMs: 6 * MINUTE }), 0).act, "restart");
 });
 
 test("the figures are as old as the board's last snapshot: a board thread that stopped posting reads as time since that keeps growing", () => {
@@ -186,17 +186,26 @@ function figures(over: FigureOverrides = {}): HealthFigures {
     loop: { lastMinute: { p50Ms: 1, p99Ms: 5 }, lastHour: { p50Ms: 1, p99Ms: 9 } }, syncHolds: { lastHour: 0, holdMs: 100 },
     calls: { linear: { calls: 0, failures: 0, failuresPer100: 0 }, github: { calls: 0, failures: 0, failuresPer100: 0 }, herdr: { calls: 0, failures: 0, failuresPer100: 0 } },
     outsideCalls: { calls: 0, failures: 0, failuresPer100: 0 },
-    runs: { sinceLastStartMs: over.sinceStart === undefined ? 2 * MINUTE : over.sinceStart, startable: over.startable ?? 0, freeSlots: over.freeSlots ?? 2, starting: over.starting ?? 0, oldestStartingMs: over.oldestStarting ?? null, holding: over.holding ?? null,
-      ...(over.startableFor === undefined ? {} : { startableForMs: over.startableFor }), ...(over.queued === undefined ? {} : { queued: over.queued }) },
-    fill: { sinceLastCompletedMs: over.sinceFill === undefined ? 4_000 : over.sinceFill, lastEarlyReturn: over.early === undefined ? null : { reason: over.early, agoMs: 1_000 }, held: [] },
+    runs: runsOf(over),
+    fill: { sinceLastCompletedMs: over.noFill === true ? null : (over.sinceFill ?? 4_000), lastEarlyReturn: over.early === undefined ? null : { reason: over.early, agoMs: 1_000 }, held: [] },
   };
+}
+
+/**
+ * The `runs` figures a test gives: each one left to its default when absent.
+ * @param over the figures the test overrides
+ */
+function runsOf(over: FigureOverrides): HealthFigures["runs"] {
+  return { sinceLastStartMs: over.noStart === true ? null : (over.sinceStart ?? 2 * MINUTE), startable: over.startable ?? 0, freeSlots: over.freeSlots ?? 2, starting: over.starting ?? 0, oldestStartingMs: over.oldestStarting ?? null, holding: over.holding ?? null,
+    ...(over.noStartableFor === true ? { startableForMs: null } : {}), ...(over.startableFor === undefined ? {} : { startableForMs: over.startableFor }), ...(over.queued === undefined ? {} : { queued: over.queued }) };
 }
 
 /**
  * A watchdog run over a throwaway record: the probe answers `probes` in turn, the clock is `clock.now`, and every restart and log line is kept.
  * @param probes the answers the probe gives, in turn
  * @param options whether the instance is active, and whether its restart is refused
- * @param options.activeForMs how long the instance has been active, or null when it is not running
+ * @param options.activeForMs how long the instance has been active
+ * @param options.notRunning whether the instance is not running at all
  * @param options.restartFails whether the service manager refuses the restart
  */
 function watchdogOver(probes: Probe[], options: WatchdogOverOptions = {}) {
@@ -205,7 +214,7 @@ function watchdogOver(probes: Probe[], options: WatchdogOverOptions = {}) {
   const log: string[] = [];
   const restarts: number[] = [];
   const dependencies: WatchdogDependencies = {
-    now: () => clock.now, probe: async () => probes.shift() ?? { kind: "unanswered", why: "no probe" }, activeForMs: () => (options.activeForMs === undefined ? 60 * MINUTE : options.activeForMs),
+    now: () => clock.now, probe: async () => probes.shift() ?? { kind: "unanswered", why: "no probe" }, activeForMs: () => (options.notRunning === true ? null : (options.activeForMs ?? 60 * MINUTE)),
     restart: () => {
       if (options.restartFails) throw new Error("the service manager refused the restart: Unit not found");
       restarts.push(clock.now);
@@ -323,7 +332,7 @@ test("HEY-49: a queued run that became startable 30 s ago is not restarted, thou
 });
 
 test("HEY-49: a board whose only queued run waits on a blocker is not restarted, and the watchdog says why", () => {
-  const verdict = judged(figures({ startable: 0, freeSlots: 9, sinceStart: 15 * MINUTE, startableFor: null, queued: 1 }), 0);
+  const verdict = judged(figures({ startable: 0, freeSlots: 9, sinceStart: 15 * MINUTE, noStartableFor: true, queued: 1 }), 0);
   assert.equal(verdict.act, "none");
   assert.match(verdict.act === "none" ? verdict.note : "", /^would not restart \(no-start\): 1 queued run waits and none could start .*, 9 slots are free, and nothing has started for 15\.0 min$/);
 });

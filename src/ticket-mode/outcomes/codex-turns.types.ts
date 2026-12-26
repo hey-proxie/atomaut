@@ -8,7 +8,7 @@ export type CodexCarry = { session: string | null; model: string | null; inputAt
 export type CodexRequest = { at: number; response: string; usage: { input_tokens?: number; cached_input_tokens?: number; output_tokens?: number }; model: string | null; since: number | null; };
 
 /** What reading a Codex session file is given: its text, or the part from a resume point, its path, the repository its rows belong to, and what the read before left. */
-export type CodexSessionInput = { text: string; file: string; rowRepo: string; carry?: CodexCarry | null; };
+export type CodexSessionInput = { text: string; file: string; rowRepo: string; carry?: CodexCarry; };
 
 /** What reading a Codex session file gave: its session, its events, how many lines were unreadable, how many bytes were consumed and what the next read resumes from. */
 export type CodexSessionRead = { session: string; events: TraceEvent[]; unreadable: number; consumed: number; carry: CodexCarry; };

@@ -56,7 +56,7 @@ export type TicketProcessStep = "started" | "stopped" | "ended" | "failed" | "li
 export type TalkDroppedStep = "removed" | "failed";
 
 /** When a talk session failed to start, and the first line of why. With no time the failure is not logged. */
-export type TalkFailure = Readonly<{ now?: number; reason?: string | null }>;
+export type TalkFailure = Readonly<{ now?: number; reason?: string }>;
 
 /** A pull request the reviewer approved, and the head it approved. */
 export type ApprovedPull = Readonly<{ url: string; head: string }>;

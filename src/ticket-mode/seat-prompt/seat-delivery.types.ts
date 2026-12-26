@@ -46,7 +46,9 @@ export type SeatDeliveryReport = { sent: string[]; refused: string[]; ids: strin
 
 /** A test's delivery: the seat's delivery reads, and what herdr does to a prompt and a status for the one seat. */
 export type Case = Partial<SeatDelivery> & {
-  status?: string | null;
+  status?: string;
+  /** The seat has no session: herdr lists no agent under its label. */
+  absent?: boolean;
   orders?: string[];
   resume?: boolean;
   /** What herdr throws instead of taking this text. */

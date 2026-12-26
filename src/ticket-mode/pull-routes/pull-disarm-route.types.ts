@@ -29,7 +29,7 @@ export type HeldRead = Readonly<{ held: Holds }> | Readonly<{ error: string }>;
 export type RecordedWhyInput = Readonly<{ record: PullRecord; body: Body }>;
 
 /** What a test's board is built from: the record of the pull request, its seed in the fake host, the run queue, and the holds on record. */
-export type World = Readonly<{ record?: Partial<PullRecord> | null; pull?: Partial<FakePull>; entries?: readonly Entry[]; holds?: Holds }>;
+export type World = Readonly<{ record?: Partial<PullRecord> | "unreadable"; pull?: Partial<FakePull>; entries?: readonly Entry[]; holds?: Holds }>;
 
 /** A refusal a test asks for: the world it is in, the body sent, the status it answers with, and the sentence it says. */
 export type Refusal = World & { name: string; body?: Record<string, unknown>; status: number; said: RegExp };

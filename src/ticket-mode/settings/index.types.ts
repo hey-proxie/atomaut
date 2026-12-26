@@ -53,12 +53,12 @@ export type TicketSettings = Readonly<{
   /** The tracker state a ticket moves to when a worker starts implementing it, if it has not started, or null to leave its state alone. */
   workingState: string | null;
   /**
-   * The key of the tracker's ticket that dependency updates belong to (`tickets.dependencyEpic`): every ticket the board files of its own accord goes to its team. Null or absent, the board asks for none (HEY-8). Optional,
+   * The key of the tracker's ticket that dependency updates belong to (`tickets.dependencyEpic`): every ticket the board files of its own accord goes to its team. Absent, the board asks for none (HEY-8). Optional,
    * so a settings object made by hand (a test's) leaves it off.
    */
-  dependencyEpic?: string | null;
-  /** The repository (`owner/name`) the tool's own defects are filed against (`tickets.toolRepository`). Null or absent, the board asks for no such ticket (HEY-8). */
-  toolRepository?: string | null;
+  dependencyEpic?: string;
+  /** The repository (`owner/name`) the tool's own defects are filed against (`tickets.toolRepository`). Absent, the board asks for no such ticket (HEY-8). */
+  toolRepository?: string;
   /**
    * The tracker states that mark a ticket as held by another instance in Pick (A11-144): a ticket in one, with no run here, is taken. Absent, the working
    * and planned states the tracker sets; `[]` takes none of them, though a started state is always taken.

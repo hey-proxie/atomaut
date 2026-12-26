@@ -47,7 +47,7 @@ export type ReadSettings = () => TicketSettings;
 export type RunVerdict = () => Promise<Verdict>;
 
 /** The `/api/health` probe's options: the fetch that asks, and the board's key. */
-export type ProbeOptions = Readonly<{ fetchImpl?: typeof fetch; key?: string | null }>;
+export type ProbeOptions = Readonly<{ fetchImpl?: typeof fetch; key?: string }>;
 
 /** The body `/api/health` answers with, as far as it is read. */
 export type HealthBody = { boardSnapshotAgeMs?: unknown; figures?: unknown };
@@ -56,7 +56,7 @@ export type HealthBody = { boardSnapshotAgeMs?: unknown; figures?: unknown };
 export type FillBody = { sinceLastCompletedMs?: unknown; lastEarlyReturn?: unknown };
 
 /** The figures of a health answer, as far as they are read before they are trusted. */
-export type FiguresBody = { uptimeMs?: unknown; fill?: FillBody | null; runs?: Record<string, unknown> | null };
+export type FiguresBody = { uptimeMs?: unknown; fill?: FillBody; runs?: Record<string, unknown> };
 
 /** An error that may carry a `cause` with a code, as a failed fetch does. */
 export type ErrorWithCause = { cause?: { code?: string } };
@@ -80,10 +80,10 @@ export type UnansweredContext = Pick<Observation, "probedAt" | "now" | "unanswer
 export type ActRun = () => Promise<{ act: string }>;
 
 /** The figures a test overrides on the health answer, each one left to its default when absent. */
-export type FigureOverrides = Readonly<{ uptimeMs?: number; sinceFill?: number | null; sinceStart?: number | null; startable?: number; freeSlots?: number; starting?: number; oldestStarting?: number | null; early?: string; holding?: string | null; startableFor?: number | null; queued?: number }>;
+export type FigureOverrides = Readonly<{ uptimeMs?: number; noFill?: boolean; sinceFill?: number; noStart?: boolean; sinceStart?: number; startable?: number; freeSlots?: number; starting?: number; oldestStarting?: number; early?: string; holding?: string; noStartableFor?: boolean; startableFor?: number; queued?: number }>;
 
 /** The options of a watchdog run over a throwaway record in a test. */
-export type WatchdogOverOptions = Readonly<{ activeForMs?: number | null; restartFails?: boolean }>;
+export type WatchdogOverOptions = Readonly<{ activeForMs?: number; notRunning?: boolean; restartFails?: boolean }>;
 
 /** A verdict that carries a note, as a test reads it. */
 export type NotedVerdict = { note: string };

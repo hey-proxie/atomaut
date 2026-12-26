@@ -45,12 +45,12 @@ const mustNotCreate = () => { throw new Error("must not create"); };
  * @param options.found the id `find` answers, or `null` for none
  * @param options.fail the call that throws like a refused `gh`, or `null` for none
  */
-function sink({ found = null, fail = null }: RecordSinkOptions = {}) {
+function sink({ found, fail }: RecordSinkOptions = {}) {
   const calls: string[] = [];
   const bodies: string[] = [];
   const refuse = (name: "find" | "post" | "edit") => { if (fail === name) throw Object.assign(new Error("gh failed"), { stderr: "gh: HTTP 403: Resource not accessible\nsecond line" }); };
   const io: RecordIo = {
-    find: () => { calls.push("find"); refuse("find"); return found; },
+    find: () => { calls.push("find"); refuse("find"); return found ?? null; },
     post: (body) => { calls.push("post"); bodies.push(body); refuse("post"); return null; },
     edit: (id, body) => { calls.push(`edit ${id}`); bodies.push(body); refuse("edit"); },
   };

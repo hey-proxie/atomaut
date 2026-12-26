@@ -27,13 +27,14 @@ function assertNeverRetriedPlan(paths: string[]): void {
  * ticket's plan files (`plans[key]`, file name to text). `order` is the batch's `order.json`, when it has one.
  * @param plans each ticket's plan files, by ticket key, as file name to text
  * @param options what the run holds, where it differs from the default
- * @param options.claims the paths other tickets held when the brief was written, or null when the run has no list
+ * @param options.claims the paths other tickets held when the brief was written
+ * @param options.withoutClaims whether the run has no list of them at all
  * @param options.order the batch's order.json, when it has one
  */
-function planningRun(plans: Record<string, Record<string, string>>, { claims = [SHELL_RUN], order }: PlanningRunOptions = {}) {
+function planningRun(plans: Record<string, Record<string, string>>, { claims = [SHELL_RUN], withoutClaims = false, order }: PlanningRunOptions = {}) {
   const directory = temporaryDirectory("ticket-hook-claims-");
   writeFileSync(join(directory, "outcome.json"), JSON.stringify(PLANNED));
-  if (claims !== null) writeFileSync(join(directory, CLAIMS_GIVEN_FILE), JSON.stringify(claims));
+  if (!withoutClaims) writeFileSync(join(directory, CLAIMS_GIVEN_FILE), JSON.stringify(claims));
   const rows = Object.keys(plans).map((key) => ({ key, planDir: join(directory, "plan", key), urls: [] }));
   writeFileSync(join(directory, FINDINGS_GIVEN_FILE), JSON.stringify(rows));
   const planFiles = rows.map(({ key, planDir }) => ({ planDir, files: Object.entries(plans[key]) }));
@@ -96,7 +97,7 @@ test("A11-212: only a planned outcome with a list is retried: a needs-human outc
   const asked = planningRun(broad);
   writeFileSync(join(asked.directory, "outcome.json"), JSON.stringify({ kind: "needs-human", reason: "which?", escalation: "reserved" }));
   assert.equal(stopVerdict(asked.directory).code, 0, "a needs-human outcome");
-  assert.equal(stopVerdict(planningRun(broad, { claims: null }).directory).code, 0, "a run with no list (a worker's run, or a board older than this)");
+  assert.equal(stopVerdict(planningRun(broad, { withoutClaims: true }).directory).code, 0, "a run with no list (a worker's run, or a board older than this)");
   const unreadable = planningRun(broad);
   writeFileSync(join(unreadable.directory, CLAIMS_GIVEN_FILE), "{}");
   const said = stopVerdict(unreadable.directory);

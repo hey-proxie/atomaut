@@ -60,7 +60,7 @@ test("A11-250: a second answer in the same section merges under the heading; the
   await named.endsOn(ASKED);
   await named.pool.answer("NBF-1", { answer: "Keep it." });
   assert.match(named.held.description, /^## Decisions \(Dana Beck, 2026-10-25\)$/m);
-  const nobody = answerFixture({ viewer: null });
+  const nobody = answerFixture({ viewer: "none" });
   await nobody.endsOn(ASKED);
   await nobody.pool.answer("NBF-1", { answer: "Keep it." });
   assert.match(nobody.held.description, /^## Decisions \(a person, 2026-10-25\)$/m);

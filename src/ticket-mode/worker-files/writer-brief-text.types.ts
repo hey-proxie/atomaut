@@ -12,7 +12,7 @@ export type WriterBriefInputs = {
   run: string; request: string; mode: TicketWriterMode; placement: Placement; form: WriterForm; clones: Readonly<Record<string, string>>; dir: string;
   writing: TrackerWriting;
   renamed?: RenamedTools;
-  team?: string | null;
+  team?: string;
   pickTeam: string | null;
   ticket?: Ticket;
   boardFiles?: boolean;

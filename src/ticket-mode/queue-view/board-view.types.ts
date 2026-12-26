@@ -18,6 +18,7 @@ export type WriterRunActions = Readonly<{ stop: boolean; dismiss: boolean; termi
 export type UnlistedPull = { url: string; label: string; text: string };
 
 /** A check's need: the capability it needs, the request made for it, and where it was routed, when they are known. */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the checks file keeps request as null when the run had none to give and leaves it out when it is not known (after-merge/capability.ts:72 spreads it only when defined; check-record.types.ts:45 says so), and this view copies it as it is
 export type NeedsView = Readonly<{ capability: string; request?: string | null; routedTo?: string }>;
 
 /** An instance the header's switcher offers: its connection's name, and how it is reached. */
@@ -27,7 +28,7 @@ export type ViewConnection = Readonly<{ name: string; kind: "local" | "ssh" | "h
 export type WriterFormValues = Readonly<{ request: string; mode: string; placement?: string; project?: string; repo?: string; goal?: string; priority?: string; parent?: string }>;
 
 /** A ticket a new-ticket run made, as the board shows it: its key, its address when the tracker has it, and whether Pick lists it. */
-export type WriterTicketView = Readonly<{ key: string; url: string | null; inPick: boolean | null; title?: string; priority?: number; project?: string | null }>;
+export type WriterTicketView = Readonly<{ key: string; url: string | null; inPick: boolean | null; title?: string; priority?: number; project?: string }>;
 
 /** A new-ticket run's view on the board: its request, its phase, and the tickets it made. */
 export type WriterRunView = Readonly<{
@@ -47,4 +48,5 @@ export type AfterMergeCheck = Pick<CheckRecord, "id" | "key" | "url" | "line" | 
  * One of a ticket's After-merge checks as its Run detail shows it: the line, who runs it (the board, a verifier run or a person), where it stands, the evidence or reason it closed with and who closed it, what the board
  * watches for and until when, why no run holds it, why the board handed it to an agent, and how a failure was followed up (the writer request, or null for none; absent while undecided).
  */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the same needs record as NeedsView: its request is null or left out as the checks file holds it (after-merge/capability.ts:72)
 export type TicketCheck = Pick<CheckRecord, "id" | "line" | "runner" | "state" | "result" | "closedBy" | "closedAt" | "listedAt" | "handedOff" | "followUp" | "dueAt" | "waitingFor"> & Readonly<{ watching: string | null; windowEnds: number | null; needs?: Readonly<{ capability: string; request?: string | null; routedTo?: string }> }>;

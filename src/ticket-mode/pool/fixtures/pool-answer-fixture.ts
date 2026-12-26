@@ -23,7 +23,7 @@ export const NOON = new Date(2026, 9, 25, 12).getTime();
  * The step `endsOn` runs before settling lets a tracker fail only at that point.
  * @param options what the test sets, as `AnswerFixtureOptions` describes
  * @param options.description the description the ticket holds
- * @param options.viewer the name the tracker gives the key's person, or null for none
+ * @param options.viewer the name the tracker gives the key's person, or "none" for a tracker with no viewer
  * @param options.withoutUpdate leaves the tracker without a write
  * @param options.parent the ticket's parent, or none
  * @param options.tickets the host file's tickets settings
@@ -56,7 +56,7 @@ function trackerOf({ held, writes, control, parent, viewer, withoutUpdate }: Tra
   return {
     assigned: base.assigned, download: base.download, keywords: base.keywords,
     read: readerOf({ held, parent, control }),
-    ...(viewer === null ? {} : { viewer: async () => viewer }),
+    ...(viewer === "none" ? {} : { viewer: async () => viewer }),
     ...(withoutUpdate ? {} : writerOf({ held, writes, control })),
   };
 }

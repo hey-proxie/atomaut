@@ -17,7 +17,7 @@ const REASON = "Held: CI ~640 min, over twice this ticket's budget of 300";
 
 /** NBF-1 running in workspace w1 with the session s1 recorded, as a live run has. */
 const running = (): Queue => {
-  const queued = resumeQueue(enqueue(emptyQueue(3), [ticket()], { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: null }));
+  const queued = resumeQueue(enqueue(emptyQueue(3), [ticket()], { choice: { model: "sonnet", effort: "high" }, now: 0 }));
   return markRunning(markStarting(queued, "NBF-1", { now: 5 }), "NBF-1", { workspace: "w1", pane: "w1:p1" });
 };
 const held = () => requeueForCiHold(running(), "NBF-1", { reason: REASON, now: 100, session: "s1" });
@@ -33,7 +33,7 @@ test("A11-261: a live run is stopped and queued again with its session, the reas
 });
 
 test("A11-261: a run that is not live is not stopped", () => {
-  const queued = resumeQueue(enqueue(emptyQueue(3), [ticket()], { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: null }));
+  const queued = resumeQueue(enqueue(emptyQueue(3), [ticket()], { choice: { model: "sonnet", effort: "high" }, now: 0 }));
   assert.equal(requeueForCiHold(queued, "NBF-1", { reason: REASON, now: 100 }), queued);
 });
 

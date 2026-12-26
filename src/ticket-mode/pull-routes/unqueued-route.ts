@@ -25,7 +25,7 @@ export async function unqueuedRoute({ codeHost, repositories, now }: Pick<PullRo
 
 /** `repository` as it is told at `now`: a head is unchecked only once old enough, an armed pull request is listed only for that, and the roll-up job is left out. PURE. */
 function told(repository: UnqueuedRepository, now: number): UnqueuedRepository {
-  const pulls = repository.pulls?.map((pull) => withoutRollUpJob({ ...pull, uncheckedSince: oldEnough(pull.uncheckedSince, now) })).filter(({ armed, uncheckedSince }) => !armed || uncheckedSince !== null);
+  const pulls = repository.pulls?.map((pull) => withoutRollUpJob({ ...pull, uncheckedSince: oldEnough(pull.uncheckedSince ?? null, now) })).filter(({ armed, uncheckedSince }) => !armed || uncheckedSince !== null);
   return { ...repository, pulls: pulls ?? null };
 }
 

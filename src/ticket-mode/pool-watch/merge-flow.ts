@@ -12,6 +12,7 @@ const MERGE_FLOW_TTL_MS = 10 * 60_000;
  * @param context the pool
  * @param repository the repository whose merge flow is read
  */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the code host's optional readMergeFlow gives undefined when it has no such read (not asked) and null when the read fails (asked, not readable): mergeFlowOf makes both
 export async function mergeFlowOf(context: PoolContext, repository: string): Promise<MergeFlow | null | undefined> {
   const { codeHost, mergeFlows, now } = context;
   if (codeHost.readMergeFlow === undefined) return undefined;

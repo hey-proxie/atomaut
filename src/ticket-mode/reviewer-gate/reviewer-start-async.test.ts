@@ -166,17 +166,17 @@ const herdrFor = (starts: string | Error) => (arguments_: string[]): string => {
 };
 
 const SPAWN_CASES: [string, Record<string, unknown>, HerdrRun, SpawnCaseOptions][] = [
-  ["an inside reviewer", {}, herdrFor("{}"), {}],
-  ["an order that does not say whether its pull request is inside", {}, herdrFor("{}"), { order: { trust: undefined } }],
-  ["an outside reviewer", {}, herdrFor("{}"), { order: { trust: OUTSIDE } }],
+  ["an inside reviewer", {}, herdrFor("{}"), { token: null }],
+  ["an order that does not say whether its pull request is inside", {}, herdrFor("{}"), { token: null, order: { trust: undefined } }],
+  ["an outside reviewer", {}, herdrFor("{}"), { token: null, order: { trust: OUTSIDE } }],
   ["a token that could not be minted", {}, herdrFor("{}"), { token: "the app key is unreadable" }],
-  ["herdr refusing to open a pane", {}, () => { throw new Error("no room"); }, {}],
-  ["herdr refusing to start the agent, which closes the workspace", {}, herdrFor(new Error("agent_not_ready: blocked during startup")), {}],
-  ["herdr refusing to start the agent and the close", {}, (arguments_) => { if (arguments_.includes("close")) throw new Error("busy"); return herdrFor(new Error("no"))(arguments_); }, {}],
-  ["a reviewer that is already listed", { agents: [{ label: "reviewer-12", status: "working" }] }, herdrFor("{}"), {}],
+  ["herdr refusing to open a pane", {}, () => { throw new Error("no room"); }, { token: null }],
+  ["herdr refusing to start the agent, which closes the workspace", {}, herdrFor(new Error("agent_not_ready: blocked during startup")), { token: null }],
+  ["herdr refusing to start the agent and the close", {}, (arguments_) => { if (arguments_.includes("close")) throw new Error("busy"); return herdrFor(new Error("no"))(arguments_); }, { token: null }],
+  ["a reviewer that is already listed", { agents: [{ label: "reviewer-12", status: "working" }] }, herdrFor("{}"), { token: null }],
 ];
 
-for (const [name, extra, answer, { token = null, order = {} }] of SPAWN_CASES) {
+for (const [name, extra, answer, { token, order = {} }] of SPAWN_CASES) {
   test(`spawnReviewerAsync answers as spawnReviewer does for ${name}, with the same herdr calls in the same order`, async () => {
     const sync = herdrRecording(answer);
     const later = herdrRecording(answer);

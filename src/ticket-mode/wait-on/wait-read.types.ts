@@ -30,7 +30,7 @@ export type FleetRun = Readonly<{ command?: readonly string[]; timeoutMs?: numbe
 export type Attempt<T> = Readonly<{ value: T }> | Readonly<{ error: unknown }>;
 
 /** What each seam of a test answers: a reading, the error it throws, or `absent` for a source that has none. */
-export type World = { job?: unknown | Error; run?: CiRun | null | Error | "absent"; pull?: string | null | Error; reviews?: ReviewState | null | Error; ticket?: string | Error | "unknown" | "absent" };
+export type World = { job?: unknown | Error; run?: CiRun | Error | "absent"; pull?: string | Error; reviews?: ReviewState | Error; ticket?: string | Error | "unknown" | "absent" };
 
 /** A failed read, with the reason it failed. */
 export type ReadFailure = { why: string };
