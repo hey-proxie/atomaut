@@ -50,6 +50,8 @@ An `event-receiver` that reached its limit takes its `.socket` unit down too (`s
 
 The receiver's `.socket` unit starts its service again when a delivery arrives, also after `stop` or `disable`. To keep the receiver off, run `systemctl --user disable --now` on both units.
 
+A failed unit that systemd no longer knows (not found, and not failed), such as a transient unit of a test, is no longer an item of the board once its own host's board has said so ([how](monitoring.md)).
+
 Going back to a version from before the socket needs one step by hand, because that version does not know the unit and its receiver cannot bind a port that is held: `systemctl --user disable --now` the `event-receiver.socket` unit, remove its file from `~/.config/systemd/user`, run `systemctl --user daemon-reload`, then `reset-failed` and restart the service.
 
 To start one again, read why it failed, mend that, and clear the count:

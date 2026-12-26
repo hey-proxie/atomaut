@@ -15,6 +15,8 @@ export type UnitsDownSeams = Readonly<{
   /** The newest entry the unit's own process wrote in the journal; throws when the journal cannot be read. */
   journal: (unit: string) => Promise<string>;
   read: (path: string) => string | null;
+  /** The journal's entries, one JSON object a line, for the user units that failed since `sinceMs`; throws when it cannot be read. A board without it says no unit is gone (HEY-454). */
+  failures?: (sinceMs: number) => Promise<string>;
   portHost: Pick<PortHost, "listeners" | "process">;
   say: (line: string) => void;
 }>;

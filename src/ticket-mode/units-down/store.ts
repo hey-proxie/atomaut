@@ -3,8 +3,9 @@
  * @module
  */
 import { isName } from "../failure-alerts/errors.ts";
+import { GONE_PARTS, GONE_START } from "./gone-units.ts";
 import { LINE_START } from "./line.ts";
-import type { HostLine, Row, StoredLineOf, UnitAt } from "./store.types.ts";
+import type { HostLine, NewestLines, Row, StoredLineOf, UnitAt } from "./store.types.ts";
 
 const BOARD_UNIT = "atomaut-instance.service";
 const DAY_MS = 86_400_000;
@@ -16,9 +17,24 @@ const OWN_LINES_READ = 20;
  * @param logs the store's address
  * @param now the time now, in ms
  */
-export async function hostLines(logs: string, now: number): Promise<HostLine[]> {
-  const query = `unit:=${JSON.stringify(BOARD_UNIT)} _msg:~${JSON.stringify(String.raw`^ticket:serve: ${LINE_START}\[`)} | first 1 by (_time desc) partition by (host)`;
-  const found = await rows(logs, query, now - DAY_MS);
+export const hostLines = (logs: string, now: number): Promise<HostLine[]> => newestLines(logs, { start: String.raw`${LINE_START}\[`, count: 1, sinceMs: now - DAY_MS });
+
+/**
+ * The newest `units gone:` lines of each host's board since `sinceMs`: as many as one write can be cut into. THROWS when the store at `logs` does not answer.
+ * @param logs the store's address
+ * @param sinceMs how far back to read
+ */
+export const goneLines = (logs: string, sinceMs: number): Promise<HostLine[]> => newestLines(logs, { start: String.raw`${GONE_START}\{`, count: GONE_PARTS, sinceMs });
+
+/**
+ * The newest lines of each host's board that start in one way. THROWS when the store at `logs` does not answer.
+ * @param logs the store's address
+ * @param asked how the lines start (`start`, a pattern), how many of each host (`count`) and since when (`sinceMs`)
+ */
+async function newestLines(logs: string, asked: NewestLines): Promise<HostLine[]> {
+  const { start, count, sinceMs } = asked;
+  const query = `unit:=${JSON.stringify(BOARD_UNIT)} _msg:~${JSON.stringify(`^ticket:serve: ${start}`)} | first ${count} by (_time desc) partition by (host)`;
+  const found = await rows(logs, query, sinceMs);
   return found.map(({ host = "", _msg: message = "", _time: at = "" }) => ({ host, message, at: Date.parse(at) })).filter(({ host }) => isName(host));
 }
 

@@ -116,6 +116,7 @@ const LAST_LOUD: readonly [string, string][] = [
 
 /** The real lines of HEY-364 that filled the error panels and are no error. */
 const QUIET: readonly [string, string][] = [
+  [INSTANCE, "ticket:serve: A11-942's plan: the board refused it (A11-942: the plan has no `## Ticket decisions` section), sent back to its planner (1 of 2) level=info"],
   [RUN_SCOPE, "Creating Scriptblock text (1 of 1): Set-StrictMode -Version Latest; throw 'failed'"],
   [RUN_SCOPE, "NamedPipeIPC_ServerListenerError: an error has occurred in the named pipe listener"],
   [INSTANCE, "change hints: GitHub event subscriptions are not enabled for this account (HTTP 403), so hey-proxie/atomaut is polled, and asked again once a day level=info"],
