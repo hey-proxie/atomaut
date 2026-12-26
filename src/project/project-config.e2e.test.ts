@@ -9,37 +9,43 @@ import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
+import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { ProjectDeclarationRefusal, resolveHomeCheckout } from "./project-config.ts";
 import type { ClonesDeclaration } from "./project-config.types.ts";
 
 const git = (cwd: string, arguments_: string[]) => execFileSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.invalid", ...arguments_], { cwd, env: sandboxGitEnvironment(), stdio: "ignore" });
 
-/** A clone `agent-org` with a linked worktree, and a sibling checkout `a11y-witness` whose host declaration carries the `clones` that `declares` returns. */
-function cloneWithWorktree(declares: ClonesDeclaration) {
-  const root = scratch();
+/** A clone `agent-org` with a linked worktree, built once; each case has a copy of its own, so it starts no `git` to make one. */
+const repository = copiedRepository("project-config-clone-", (root) => {
   const clone = join(root, "agent-org");
   mkdirSync(clone);
   git(clone, ["init", "-q"]);
   git(clone, ["commit", "-q", "--allow-empty", "-m", "root"]);
   const worktree = join(root, "wt-agent-org-1433");
   git(clone, ["worktree", "add", "-q", "--detach", worktree]);
+  return { root, clone, worktree };
+});
+
+/** A copy of {@link repository} beside a sibling checkout `a11y-witness` whose host declaration carries the `clones` that `declares` returns. */
+function cloneWithWorktree(declares: ClonesDeclaration) {
+  const { root, clone, worktree } = repository();
   const host = join(root, "a11y-witness", ".agent-org", "host.json");
   mkdirSync(dirname(host), { recursive: true });
   const checkout = dirname(dirname(host));
   writeFileSync(host, JSON.stringify({ schema: 1, primary: "a11ign", projects: [{ id: "a11ign", checkout }], clones: declares(clone) }));
   return { root, clone, worktree, host };
 }
-function scratch(): string {
-  return realpathSync(temporaryDirectory("project-config-clone-"));
-}
-
 /**
  * The standalone layout with the variable unset: a tool that is not installed, and nothing declared beside it.
  * @param cwd the directory the tool is run from
  * @param beside the directory whose siblings are searched for a host declaration, a fresh one by default
  */
 const standaloneFrom = (cwd: string, beside = scratch()) => resolveHomeCheckout({ env: {}, toolDir: scratch(), beside, cwd });
+
+function scratch(): string {
+  return realpathSync(temporaryDirectory("project-config-clone-"));
+}
 
 for (const where of ["worktree", "clone"] as const) {
   test(`#1433 POSITIVE CONTROL: unset ATOMAUT_HOST from the ${where} of a clone the host declaration names REFUSES and names that declaration's path, with the value to set`, () => {

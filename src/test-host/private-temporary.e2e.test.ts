@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { BASE_ENV, LEAK_POLICY_ENV, RUN_ROOT_ENV } from "./private-temporary.ts";
-import type { SpawnedRun } from "./private-temporary.types.ts";
+import type { SharedRun, SpawnedRun } from "./private-temporary.types.ts";
 
 const REPO = fileURLToPath(new URL("../..", import.meta.url));
 const SETUP = fileURLToPath(new URL("./private-temporary.ts", import.meta.url));
@@ -44,6 +44,10 @@ const FAILING = `test("fails after leaving a file", () => { const fs = require("
 
 const REPORT_ONLY = { [LEAK_POLICY_ENV]: "report" };
 
+
+/** The one run over tidy files under the default policy, which two cases read. */
+const tidy: SharedRun = {};
+const tidyRun = (): SpawnedRun => (tidy.run ??= runFixture("tidy", { "tidy.fixture.test.js": TIDY }));
 
 /**
  * Runs a real rstest child over fixture files in a directory of its own, because a teardown that "also runs on a
@@ -87,7 +91,7 @@ test("a run in which a test FAILS still names the leaker and still removes the r
 });
 
 test("a run with only tidy files says nothing about TMPDIR and leaves no run root", () => {
-  const run = runFixture("tidy", { "tidy.fixture.test.js": TIDY });
+  const run = tidyRun();
   assert.equal(run.status, 0, run.output);
   assert.equal(run.output.includes("private-tmp:"), false);
   assert.deepEqual(run.runs, []);
@@ -98,5 +102,5 @@ test("BY DEFAULT a leaking run is red, names the leaker, and still removes the r
   assert.notEqual(leaky.status, 0, leaky.output);
   assert.match(leaky.output, /leaky\.fixture\.test\.js left 1/);
   assert.deepEqual(leaky.runs, []);
-  assert.equal(runFixture("policy-tidy", { "tidy.fixture.test.js": TIDY }).status, 0);
+  assert.equal(tidyRun().status, 0);
 });

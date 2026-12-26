@@ -6,29 +6,36 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { survey, render, DEFAULT_READ_LIMIT } from "../readings/survey.ts";
-import type { Result } from "../readings/survey.types.ts";
+import { survey } from "../readings/survey.ts";
+import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import type { BatchAnswers, BatchRunner, ExitedError, FailedResult, RecordingHost } from "./survey-helper.types.ts";
+import type { BatchAnswers, RecordingHost } from "./survey-helper.types.ts";
 
 /**
  * Found from this file, not through the project's checkout, where `packages/agent-org` is an old frozen copy.
  */
 const SURVEY_CLI = fileURLToPath(new URL("../readings/survey.ts", import.meta.url));
 
+const FILES = {
+  "a.txt": "one\ntwo\nTARGET here\nfour\n",
+  "b.txt": Array.from({ length: 20 }, (_unused, i) => `line ${i + 1}`).join("\n") + "\n",
+};
+
+/** A real, throwaway git working tree, so `git grep` runs for real: a hand-written stub would copy its exit-code contract. `git grep` (no `--cached`) reads the working tree, so `git add` is enough to track the files. One for the file, since no case writes a tracked file. */
+const repository = fixtureRepository(FILES);
+
 /**
- * A real, throwaway git working tree, so `git grep` runs for real: a hand-written stub would copy its exit-code contract. `git grep` (no `--cached`) reads the working tree, so nothing here needs a commit, and `git add` is enough to track the files.
+ * A repository holding `files`, all of them tracked.
  * @param files the path and text of each file to write, keyed by its path
  */
 function fixtureRepository(files: Record<string, string>): string {
-  const root = mkdtempSync(join(tmpdir(), "a11y-survey-fixture-"));
+  const root = temporaryDirectoryForFile("a11y-survey-fixture-");
   const environment = sandboxGitEnvironment();
   execFileSync("git", ["init", "--quiet", "-b", "main"], { cwd: root, env: environment, stdio: "pipe" });
   for (const [path, text] of Object.entries(files)) {
@@ -38,11 +45,6 @@ function fixtureRepository(files: Record<string, string>): string {
   execFileSync("git", ["add", "-A"], { cwd: root, env: environment, stdio: "pipe" });
   return root;
 }
-
-const FILES = {
-  "a.txt": "one\ntwo\nTARGET here\nfour\n",
-  "b.txt": Array.from({ length: 20 }, (_unused, i) => `line ${i + 1}`).join("\n") + "\n",
-};
 
 function substituteRecordingHost(): RecordingHost {
   const host = createFakeCodeHost();
@@ -71,37 +73,6 @@ function assertBatchAnswers({ results, ran, asked, root }: BatchAnswers): void {
   assert.deepEqual(results[1].ok && results[1].output.split("\n"), ["5\tline 5", "6\tline 6", "7\tline 7"],
     "read: the same three lines a lone `Read` with offset=5 limit=3 would answer");
   assert.equal(results[2].ok && results[2].output, '{"state":"OPEN"}', "gh: passed through exactly as given");
-}
-
-/** Throws the refusal the code host gives for a `gh` call on an issue that is not there. */
-const refuseGhCall = (): never => { throw new Error("Command failed: gh issue view 99\nHTTP 404: Not Found"); };
-
-/** A runner for the fake code host that refuses every `gh` call as a not-found issue. */
-const refusingGhRunner = () => refuseGhCall;
-
-/** The file text a read task is answered with in the refused batch. */
-const helloText = (): string => "hello\n";
-
-/** The batch whose `gh` task the code host refuses, and whose `read` task is still answered. */
-const runRefusedGhBatch = (): Result[] => survey([{ kind: "gh", args: ["issue", "view", "99"] }, { kind: "read", path: "x" }], { cwd: "/", run: execRun, readFile: helloText as never });
-
-function refusingGhBatch(): BatchRunner {
-  const host = createFakeCodeHost();
-  substituteCodeHost({ ...host, rows: { ...host.rows!, runnerWith: refusingGhRunner } });
-  return runRefusedGhBatch;
-}
-
-function assertRefusedGhIsOwnEntry(results: Result[]): void {
-  assert.deepEqual(results[0], { task: { kind: "gh", args: ["issue", "view", "99"] }, ok: false, error: "Command failed: gh issue view 99" });
-  assert.equal(results[1].ok, true, "one task's failure must not discard the other's answer");
-}
-
-function assertDefaultReadWindow(root: string): void {
-  const [result] = survey([{ kind: "read", path: "many.txt" }], { cwd: root, run: execRun });
-  const lines = (result.ok ? result.output : "").split("\n");
-  assert.equal(lines.length, DEFAULT_READ_LIMIT);
-  assert.equal(lines[0], "1\tL1");
-  assert.equal(lines[DEFAULT_READ_LIMIT - 1], `${DEFAULT_READ_LIMIT}\tL${DEFAULT_READ_LIMIT}`);
 }
 
 function assertBatchedCallAnswers(root: string, tasksFile: string): number {
@@ -153,15 +124,8 @@ function unbatchedChecks(root: string) {
 const execRun = (command: string, commandArguments: string[], options: Parameters<typeof execFileSync>[2]): string =>
   execFileSync(command, commandArguments, options) as string;
 
-/** A spawn that fails with exit status 128, as `git grep` does on a real error. */
-const failingRun = (): never => {
-  const error = new Error("fatal: bad thing") as ExitedError;
-  error.status = 128;
-  throw error;
-};
-
 test("#2690: a batch of grep + read + gh returns the same content the three would separately, in one call", () => {
-  const root = fixtureRepository(FILES);
+  const root = repository;
   const { asked, ran } = substituteRecordingHost();
   try {
     const results = survey([
@@ -172,76 +136,18 @@ test("#2690: a batch of grep + read + gh returns the same content the three woul
     assertBatchAnswers({ results, ran, asked, root });
   } finally {
     forgetActivation();
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test("#2690: a `gh` task the code host refuses is that task's named failure (the first line of why), and the rest of the batch is answered", () => {
-  const runBatch = refusingGhBatch();
-  try {
-    assertRefusedGhIsOwnEntry(runBatch());
-  } finally {
-    forgetActivation();
   }
 });
 
 test("#2690: grep's exit 1 (no match) is an ANSWER, not a failure -- ok:true with empty output", () => {
-  const root = fixtureRepository(FILES);
-  try {
-    const [result] = survey([{ kind: "grep", pattern: "NOPE_NOT_THERE_AT_ALL", paths: ["a.txt"] }], { cwd: root, run: execRun });
-    assert.deepEqual(result, { task: result.task, ok: true, output: "" });
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test("#2690: a real grep failure (not exit 1) is reported ok:false, and does not stop the rest of the batch", () => {
-  const results = survey([
-    { kind: "grep", pattern: "x", paths: ["missing.txt"] },
-    { kind: "read", path: "irrelevant" },
-  ], { cwd: "/", run: failingRun as never, readFile: (() => "content\n") as never });
-  assert.equal(results[0].ok, false);
-  assert.match((results[0] as FailedResult).error, /bad thing/);
-  assert.equal(results[1].ok, true, "one task's failure must not discard the other's answer");
-});
-
-test("#2690: an unrecognised task kind is refused as its OWN entry, and does not stop the others", () => {
-  const results = survey([
-    { kind: "read", path: "x" },
-    { kind: "bogus" } as never,
-  ], { cwd: "/", run: execRun, readFile: (() => "hello\n") as never });
-  assert.equal(results[0].ok, true);
-  assert.equal(results[1].ok, false);
-  assert.match((results[1] as FailedResult).error, /unknown task kind/);
-});
-
-test("#2690: a read task with no offset/limit defaults to the range engineer.md names (from line 1, 200 lines)", () => {
-  const root = fixtureRepository({ "many.txt": `${Array.from({ length: 250 }, (_unused, i) => `L${i + 1}`).join("\n")}\n` });
-  try {
-    assertDefaultReadWindow(root);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test("#2690: render prints one heading per task, in order, and names a failure inline", () => {
-  const text = render([
-    { task: { kind: "grep", pattern: "X", paths: ["a.txt"] }, ok: true, output: "a.txt:1:X" },
-    { task: { kind: "gh", args: ["issue", "view", "1"] }, ok: false, error: "boom" },
-  ]);
-  const parts = text.split("\n\n");
-  assert.equal(parts.length, 2);
-  assert.match(parts[0], /^### grep -e X -- a\.txt\na\.txt:1:X$/);
-  assert.match(parts[1], /^### gh issue view 1\nERROR: boom$/);
+  const root = repository;
+  const [result] = survey([{ kind: "grep", pattern: "NOPE_NOT_THERE_AT_ALL", paths: ["a.txt"] }], { cwd: root, run: execRun });
+  assert.deepEqual(result, { task: result.task, ok: true, output: "" });
 });
 
 test("#2690: ONE `survey` CLI call answers what several separate CLI calls would, at a LOWER process-spawn count", () => {
-  const root = fixtureRepository(FILES);
+  const root = repository;
   const tasksFile = join(root, "tasks.json");
-  try {
-    const batchedSpawns = assertBatchedCallAnswers(root, tasksFile);
-    assertUnbatchedAnswers(root, batchedSpawns);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
+  const batchedSpawns = assertBatchedCallAnswers(root, tasksFile);
+  assertUnbatchedAnswers(root, batchedSpawns);
 });

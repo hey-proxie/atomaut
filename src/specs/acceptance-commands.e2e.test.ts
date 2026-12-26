@@ -2,6 +2,8 @@
 // no-token: gh -- the CLI runs in an empty temp directory with a body that runs nothing, and the merge is a repository made here, so nothing reaches `gh`
 /**
  * The cases of `acceptance-commands.test.ts` that are about the programs: the CLI entry as `ci.yml` starts it, and an acceptance command run for real in a merge checkout.
+ * One start per branch of the CLI: unset, the exempt author, and a person who names it. An empty `PR_AUTHOR` is the unset branch (`environment.PR_AUTHOR || undefined`) and a person with no forged line is the
+ * forged one with less in the body; `acceptance-commands.test.ts` holds both against the functions.
  * The CLI test deletes `PR_AUTHOR` first, so the runner's own environment cannot set the author the unset case reads.
  */
 import { execFileSync, spawnSync } from "node:child_process";
@@ -73,7 +75,7 @@ function assertCliAuthorRules(directory: string): void {
 delete process.env.PR_AUTHOR;
 const job = (environment: Record<string, string>, body: string = BODY) => spawnSync("node", [new URL("../commands/specs/acceptance-commands-cli.ts", import.meta.url).pathname],
   { cwd: directory, encoding: "utf8", env: sandboxGitEnvironment({ PR_BODY: body, ...environment }) });
-for (const environment of [{}, { PR_AUTHOR: "" }, { PR_AUTHOR: "a-person" }] as Record<string, string>[]) assertRefusedCli(job, environment);
+assertRefusedCli(job, {});
 const read = job({ PR_AUTHOR: BOT });
 assert.match(read.stdout, /ACCEPTANCE-SOURCE: body \(exempt author dependabot\[bot\]/, read.stdout + read.stderr);
 assert.doesNotMatch(read.stdout, /ACCEPTANCE: MISSING/);

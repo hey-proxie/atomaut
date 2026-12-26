@@ -37,22 +37,26 @@ function changeEverything(repository: ReturnType<typeof copy>) {
   fixtureGit(clone, "worktree", "add", "-q", "-b", "another", join(clone, "..", "another"));
 }
 
-function assertAsBuilt(each: ReturnType<typeof copy>, head: string) {
-  assert.equal(stateOf(each).main, head);
-  assert.equal(stateOf(each).shared, "original\n");
+function assertAsBuilt(each: ReturnType<typeof copy>, head: string, state = stateOf(each)) {
+  assert.equal(state.main, head);
+  assert.equal(state.shared, "original\n");
   assert.equal(existsSync(join(each.root, "another")), false);
   assert.equal(existsSync(join(each.trees[0], "new.txt")), false);
 }
 
 function stateOf(repository: ReturnType<typeof copy>) {
-  const { origin, clone } = repository;
+  const { clone } = repository;
   const [tree] = repository.trees;
   return {
-    main: fixtureGit(origin, "rev-parse", "main").trim(),
+    main: mainOf(repository),
     worktrees: fixtureGit(clone, "worktree", "list", "--porcelain"),
     remote: fixtureGit(clone, "remote", "get-url", "origin").trim(),
     shared: readFileSync(join(tree, "link", "kept.txt"), "utf8"),
   };
+}
+
+function mainOf({ origin }: ReturnType<typeof copy>): string {
+  return fixtureGit(origin, "rev-parse", "main").trim();
 }
 
 test("a change in one copy is seen in no other copy, taken before or after it, and the setup runs once", () => {
@@ -62,9 +66,11 @@ test("a change in one copy is seen in no other copy, taken before or after it, a
   changeEverything(first);
   const later = copy();
   assert.equal(builds.made, 1);
-  assert.notEqual(stateOf(first).main, first.head, "the change is real: the first copy's origin moved");
-  assert.deepEqual(stateOf(second), untouched);
-  for (const each of [second, later]) assertAsBuilt(each, first.head);
+  assert.notEqual(mainOf(first), first.head, "the change is real: the first copy's origin moved");
+  const after = stateOf(second);
+  assert.deepEqual(after, untouched);
+  assertAsBuilt(second, first.head, after);
+  assertAsBuilt(later, first.head);
 });
 
 test("a copy's worktree, remote and returned paths all name the copy, never the folder it was copied from", () => {
