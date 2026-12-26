@@ -89,7 +89,8 @@ async function planned(text: string, { batch = false, attempt = () => {}, judge 
   const entry = (key = KEY) => queue.entries.find((item) => item.ticket.key === key)!;
   const reason = (key = KEY) => { const { outcome } = entry(key); return outcome?.kind === "needs-human" ? outcome.reason : ""; };
   const sent = () => herdr.calls.filter((arguments_) => arguments_.includes("agent") && arguments_.includes("prompt")).map((arguments_) => String(arguments_.at(-1)));
-  return { tick, entry, reason, sent, writes, order, prompts, store, planFile: planOf(KEY), held: () => tracker.ticketOf(KEY)!.description };
+  const takeForAnOlderReleasesCard = () => store.set({ ...store.get(), entries: store.get().entries.map((each) => ({ ...each, toolVersion: "v0.0.1" })) });
+  return { takeForAnOlderReleasesCard, tick, entry, reason, sent, writes, order, prompts, store, planFile: planOf(KEY), held: () => tracker.ticketOf(KEY)!.description };
 }
 
 test("HEY-452: a plan with one narrowing puts it, quoted, in the ticket's Decisions once, before the plan is attached and the ticket queued to be worked", async () => {
@@ -188,4 +189,27 @@ test("HEY-452: a batch stopped while the judge was asked has nothing written or 
   await made.tick();
   const isStopped = !made.order.includes("write NBF-1") && !made.order.includes("attach NBF-1");
   assert.ok(isStopped, made.order.join(", "));
+});
+
+test("HEY-452: a parked plan whose narrowing is judged on the recheck to give up the ticket is not attached, and its card says contradicts", async () => {
+  const made = await planned(plan(narrowedSection()), { judge: (asked) => (asked <= 2 ? "unreadable" : "gives-up") });
+  await made.tick();
+  made.takeForAnOlderReleasesCard();
+  await made.tick();
+  assert.match(made.reason(), /gives up what it is for/);
+  assert.deepEqual(made.order, []);
+});
+
+test("HEY-452: a parked plan the recheck cannot judge either keeps its card as it was", async () => {
+  const made = await planned(plan(narrowedSection()), {
+    judge: (asked) => {
+      if (asked > 2) throw new Error("no model today");
+      return "unreadable";
+    },
+  });
+  await made.tick();
+  made.takeForAnOlderReleasesCard();
+  await made.tick();
+  assert.equal(made.prompts.length, 4);
+  assert.match(made.reason(), /the model's answer could not be read/);
 });

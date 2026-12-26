@@ -20,6 +20,8 @@ test("HEY-302: the rule compares each stated limit with the ticket's lines, and 
   assert.match(DECLARED_GAP_RULE, /Compare each, word for word, with each line of the ticket's Done-when and Acceptance\./);
   assert.match(DECLARED_GAP_RULE, /Only a Decision on the ticket allows a gap, and one headed `Decisions \(the planner, <date>\)` counts like any other\./);
   assert.match(DECLARED_GAP_RULE, /names that line, or the same promise, and states the same exception in the same words; a gap wider than the Decision, or a different one, is still a finding\./);
+  assert.match(DECLARED_GAP_RULE, /The ticket's Problem, Wanted and other sections allow none/);
+  assert.match(DECLARED_GAP_RULE, /On a ticket with no Done-when or Acceptance section, compare with each line that says what is expected or when it is done\./);
   assert.match(DECLARED_GAP_RULE, /repeated in the `\.acceptance\/` file is read as the Decision narrows it\./);
   assert.match(DECLARED_GAP_RULE, /A decision that is only in the plan, the body's explanation and a reply cannot allow a gap\./);
   assert.match(DECLARED_GAP_RULE, /contradicts it or is `allowed by` a Decision, quoted/);
@@ -37,7 +39,7 @@ test("HEY-302: the row-review skill, which gets no prompt of ours, says the same
   assert.ok(skill.includes(DECLARED_GAP_FINDING), "the same key sentence");
   assert.ok(skill.includes("Quote the line itself, word for word, not a paraphrase."));
   assert.ok(skill.includes("one per Acceptance criterion"));
-  for (const words of ["Only a Decision on the row allows a gap", "states the same exception in the same words", "is read as the Decision narrows it", "cannot allow a gap", "allowed by <the Decision, quoted>"]) assert.ok(skill.includes(words), words);
+  for (const words of ["Only a Decision on the row allows a gap", "Wanted and other sections allow none", "On a row with no Done-when or Acceptance section", "states the same exception in the same words", "is read as the Decision narrows it", "cannot allow a gap", "allowed by <the Decision, quoted>"]) assert.ok(skill.includes(words), words);
   assert.ok(skill.includes("so is one no branch can meet before merge"));
 });
 

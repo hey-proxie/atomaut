@@ -4,7 +4,7 @@ import { decisionsOf } from "../decisions/ticket-decisions.ts";
 import { FIELD_CHARS, holdsLine, plannedNarrowings } from "./narrowed-lines.ts";
 import { heldNarrowings, isWritten, narrowingText, unwrittenNarrowings, withNarrowings } from "./narrowing-entry.ts";
 import { judgementsOf, judgeNarrowings, judgePrompt } from "./narrowing-judge.ts";
-import { addedNarrowingStop } from "./narrowing-check.ts";
+import { addedNarrowingStop, narrowingStop } from "./narrowing-check.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 
 const LINE = "Every `gh` call is logged.";
@@ -45,12 +45,31 @@ test("HEY-452: an entry the tracker wrote back with a linked address is still th
   const narrowing = { ...NARROWING, why: "see https://example.com/a" };
   const written = withNarrowings(TICKET, [narrowing], "2026-12-26").replace("https://example.com/a", "[https://example.com/a](<https://example.com/a>)");
   assert.ok(isWritten(written, narrowing));
+  assert.equal(withNarrowings(written, [narrowing], "2026-12-27"), written);
 });
 
 test("HEY-452: on a tracker that cannot edit a ticket, an amended plan is not refused for a narrowing that was never written", async () => {
   const context = { source: {} } as unknown as PoolContext;
   const stop = await addedNarrowingStop(context, "NBF-1", [NARROWING]);
   assert.equal(stop, null);
+});
+
+test("HEY-452: on a tracker that cannot edit a ticket nothing is judged, and a read that fails on the network is thrown on for the attach to be tried again", async () => {
+  const readOnly = { source: {} } as unknown as PoolContext;
+  const offline = { source: { updateTicketText: true, read: () => Promise.reject(Object.assign(new Error("Linear answered 503"), { status: 503 })) } } as unknown as PoolContext;
+  const stop = await narrowingStop(readOnly, "NBF-1", [NARROWING]);
+  assert.equal(stop, null);
+  await assert.rejects(narrowingStop(offline, "NBF-1", [NARROWING]), /503/);
+});
+
+test("HEY-452: an entry is not written again on a later day", () => {
+  const written = withNarrowings(TICKET, [NARROWING], "2026-12-26");
+  assert.equal(withNarrowings(written, [NARROWING], "2026-12-27"), written);
+});
+
+test("HEY-452: a full stop inside a code span ends no sentence", () => {
+  const description = "## Done when\n\n* Run `a. B` twice.\n";
+  assert.ok(!holdsLine(description, "B` twice."));
 });
 
 test("HEY-452: with no Done-when or Acceptance section, a sentence of the description outside its Decisions may be quoted", () => {
