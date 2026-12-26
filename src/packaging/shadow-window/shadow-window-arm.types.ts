@@ -15,3 +15,6 @@ export type TimedRecordRow = { tickMs?: number; kind?: string };
 
 /** A record row read by its kind and its cause. */
 export type KindAndCauseRow = { kind: string; cause: string };
+
+/** What the rig's candidate child is handed. */
+export type CandidateArguments = { rows: string[] };

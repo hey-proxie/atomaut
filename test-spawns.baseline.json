@@ -60,7 +60,6 @@
     "src/packaging/seat-orders/fyi-does-not-wake-a-seat.test.ts",
     "src/packaging/seat-orders/persistent-seat-running.test.ts",
     "src/packaging/selection-bench/selection-funnels.test.ts",
-    "src/packaging/shadow-window/shadow-window-arm.test.ts",
     "src/packaging/source-guards/state-directory-spelled.test.ts",
     "src/packaging/source-guards/test-entry-refuses-in-clone.test.ts",
     "src/packaging/suite-slots/suite-slot-refused.test.ts",
