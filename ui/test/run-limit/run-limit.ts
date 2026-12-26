@@ -8,7 +8,7 @@ import { descendantsOf } from "../../../src/suite-slots/suite-slot-record.ts";
 import { RunProgress, spanOf } from "./run-progress.ts";
 import type { Environment } from "./run-limit.types.ts";
 
-/** About three times what the step takes on `main` (a median of 183 s), and far enough under the `ui` job's own limit that the summary is in the log after a slow setup too (`src/ci-job-limits.test.ts`). */
+/** About three times what the step takes on `main` (a median of 183 s), and far enough under the `ui` job's own limit that the summary is in the log after a slow setup too (`src/packaging/ci-workflow/ci-job-limits.test.ts`). */
 const CI_LIMIT_MS = 600_000;
 
 /**

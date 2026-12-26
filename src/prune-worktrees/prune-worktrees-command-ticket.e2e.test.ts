@@ -1,5 +1,5 @@
 /**
- * HEY-84 through the command: it reads the ticket settings of this machine and turns the hold on. The hold itself is `src/prune-worktrees-ticket-hold.test.ts`.
+ * HEY-84 through the command: it reads the ticket settings of this machine and turns the hold on. The hold itself is `src/packaging/prune-worktrees/prune-worktrees-ticket-hold.test.ts`.
  */
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the tree's name carries no row number, so no claim is read from GitHub.

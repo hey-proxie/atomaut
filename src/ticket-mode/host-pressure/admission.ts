@@ -9,6 +9,9 @@
  * (a reviewer, a planning run, a new-ticket, check or publish run, a stand-off's deciding round: HEY-284) sees all of it and, on a calm host, BORROWS what measured use leaves idle: cores the load does not use and memory
  * `MemAvailable` still shows, though a lease holds them. A busy host lends nothing, since its leases are then shared fairly (`jobserver/budget.ts`) and a reading that does use its cores is never crowded past that share.
  *
+ * A LONG START THAT NEEDS ONE CORE MAY TAKE ONE OF THE RESERVE'S (HEY-431), so it does not wait out a long lease beside them: on a calm host, when that need was measured (an assumed one was found to be far too small, and a CPU figure of 0 is none), the host
+ * keeps at least 2 cores and ALL of them are free. Its own token then leaves the reserve short, so a second waits, with no flag to keep. Its memory need still fits what is free less the reserve.
+ *
  * A HOST UNDER ITS MEMORY FLOOR STARTS NOTHING (HEY-249, `jobserver/floor.ts`), the idle board's one included.
  *
  * AN IDLE BOARD ON A HOST ABOVE ITS FLOOR STARTS ONE, as a caller that holds nothing may take one job on a full host: with no live run, claim of another start or reviewer still reviewing there is nothing to wait for, so an expected peak past what
@@ -83,7 +86,7 @@ function standingOf(candidate: Candidate, host: ReadHost, underWay: UnderWay): S
   const isSeesAll = isShort || (isIdle && host.ledger.length === 0);
   const free = isSeesAll ? all : lessReserve(all, sample);
   const claim = isIdle ? { memoryBytes: Math.min(need.memoryBytes, free.memoryBytes), tokens: Math.min(need.tokens, Math.max(1, free.tokens)) } : need;
-  return { need, claim, free, short: isShort, idle: isIdle, room: state?.state === "calm" ? borrowable(candidate, sample, underWay) : null };
+  return { need, claim, free, unreservedTokens: all.tokens, short: isShort, idle: isIdle, room: state?.state === "calm" ? borrowable(candidate, sample, underWay) : null };
 }
 
 /** What a start of the `role` may borrow on the calm host of `sample`, beside what is `underWay`: short work all that measured use leaves idle, the only start of a board with nothing under way that less the reserve, any other start nothing. PURE. */
@@ -98,15 +101,32 @@ function isIdleStart(candidate: Candidate, { sample, state, ledger }: ReadHost, 
   return ledger.length === 0 || (state?.state === "calm" && lessReserve(freeFor(ledger, sample, underWay), sample).memoryBytes > 0);
 }
 
-/** Why a start waits on the host of `sample`, judged `state`, with the leases of `ledger`, or null when its `claim` fits what is `free` or the `room` it may borrow, which `short` work is told of; `need` is what it asks and `idle` says it is the idle board's one, which asks no CPU. PURE. */
-function shortfall({ need, claim, free, room, short, idle }: Standing, { sample, state, ledger }: ReadHost): Admission | null {
+/** Why a start of `standing` waits on the host of `sample`, judged `state`, with the leases of `ledger`, or null when its `claim` fits what is `free`, the `room` it may borrow, which `short` work is told of, or a core of the reserve; `need` is what it asks and `idle` says it is the idle board's one, which asks no CPU. PURE. */
+function shortfall(standing: Standing, { sample, state, ledger }: ReadHost): Admission | null {
+  const { need, claim, free, room, short, idle } = standing;
   const notes = (figure: string): string => (short ? noRoom(room, figure, state) : keptNote(sample));
   if (!doesFit(claim.memoryBytes, free.memoryBytes, room?.memoryBytes)) {
     const servicesHeld = servicesNote(serviceMemory(unleasedServices(ledger, sample.services)));
     return shortOfMemory(need, free.memoryBytes, servicesHeld + notes(`${gigabytes(room?.memoryBytes ?? 0)} unused`));
   }
-  if (!idle && !doesFit(claim.tokens, free.tokens, room?.tokens)) return shortOfCpu(need, free.tokens, notes(`load ${sample.load.toFixed(1)} of ${sample.cores} cores`));
-  return null;
+  if (idle || doesFit(claim.tokens, free.tokens, room?.tokens)) return null;
+  if (!canTakeReserveCore(standing, sample)) return shortOfCpu(need, free.tokens, notes(`load ${sample.load.toFixed(1)} of ${sample.cores} cores`));
+  const refusal = reserveCoreRefusal(standing.unreservedTokens, reserveOf(sample).tokens, state);
+  return refusal === null ? null : shortOfCpu(need, free.tokens, refusal);
+}
+
+/** The least cores a host keeps for short work for one of them to be taken by a long start: the last one is never taken. */
+const LEAST_RESERVE_TO_TAKE_FROM = 2;
+
+/** Whether a start may take a core of the reserve of the host of `sample`: one that is not `short` work, whose `need` of one core was measured, and whose `claim` of memory fits what is `free` to it, borrowing none. PURE. */
+const canTakeReserveCore = ({ need, claim, free, short }: Standing, sample: HostSample): boolean =>
+  !short && need.coresMeasured && need.tokens === 1 && claim.memoryBytes <= free.memoryBytes && reserveOf(sample).tokens >= LEAST_RESERVE_TO_TAKE_FROM;
+
+/** Why a start that may take a core of the reserve gets none, on a host that keeps `kept` cores, `unreserved` of its tokens free, judged `state`; null when it takes one: a calm host with the whole reserve free. PURE. */
+function reserveCoreRefusal(unreserved: number, kept: number, state: PressureState | null): string | null {
+  if (state?.state !== "calm") return `; the ${kept} cores kept for short work are lent to a long start only on a calm host (the host is ${state?.state ?? "not judged yet"})`;
+  if (unreserved >= kept) return null;
+  return `; no core even with the reserve: ${unreserved} of the ${kept} cores kept for short work ${unreserved === 1 ? "is" : "are"} free, and a long start takes one only when all are`;
 }
 
 /** Whether a start that claims `own` fits what is `free`, or, when the host lends any, the `idle` room measured use leaves. PURE. */
@@ -151,8 +171,8 @@ function freeFor(ledger: Ledger, sample: HostSample, { runs, claims }: UnderWay)
 /** What a start of the `role` needs: the peak that `peaks` learnt for its `keys`, else the default of its role on the host of `sample`. PURE. */
 function needOf({ role, keys }: Candidate, peaks: Peaks, sample: HostSample): Need {
   const learnt = expectedPeak(peaks, keys);
-  if (learnt === null) return { memoryBytes: defaultBytes(role, sample), tokens: DEFAULT_CORES, source: `assumed: no ${role} run of its kind has been measured` };
-  return { memoryBytes: learnt.memoryBytes, tokens: Math.max(DEFAULT_CORES, Math.ceil(learnt.cores)), source: learntWords(role, learnt) };
+  if (learnt === null) return { memoryBytes: defaultBytes(role, sample), tokens: DEFAULT_CORES, coresMeasured: false, source: `assumed: no ${role} run of its kind has been measured` };
+  return { memoryBytes: learnt.memoryBytes, tokens: Math.max(DEFAULT_CORES, Math.ceil(learnt.cores)), coresMeasured: learnt.cores > 0, source: learntWords(role, learnt) };
 }
 
 /** What a kind of the `role` with no history is taken to need on a host of `totalBytes`. PURE. */
