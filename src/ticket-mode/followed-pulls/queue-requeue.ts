@@ -14,7 +14,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { armBotRefusal, readFailed } from "../pool-merge-queue/pool-merge-queue.ts";
 import { log } from "../pool/pool-state.ts";
 import type { ReadJob } from "../pr-state-machine/pr-state-machine.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { ejectionOf, ejections, notedRemoval, requeueOwed, toldOf, watchAt } from "./queue-removal.ts";
 import type { QueueLook, QueueWatch } from "./queue-removal.types.ts";
 import type { Watch, WatchQueueInput } from "./queue-requeue.types.ts";

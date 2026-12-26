@@ -2,7 +2,7 @@
 
 import { find, isLive, LIVE, isWriterLive, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
 import { logEvent } from "./run-log.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { ToolPin, PluginCopy, HeldRun, RunVersion, Stop, UpdateRequeue, WithToolRoot } from "./queue-pins.types.ts";
 export type { HeldRun } from "./queue-pins.types.ts";
 

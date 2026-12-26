@@ -6,7 +6,7 @@ import { CLAIM_LABEL, STATE_LABELS } from "./claims/claim-labels.ts";
 import { SESSION_PREFIX, LANE_PREFIX } from "./project/project-vocabulary.ts";
 import { waitingOn } from "./holds/waiting-condition.ts";
 import { parseWaits } from "./holds/wait-condition.ts";
-import { withoutKeys } from "./lib/without-keys.ts";
+import { withoutKeys } from "./lib/values/without-keys.ts";
 import type { DeclaredReasonContext, IdleFinding, IdleReadingInput, IdleRows, OpenRow, ReasonContext, RowReason } from "./idle-with-open-rows.types.ts";
 
 /**

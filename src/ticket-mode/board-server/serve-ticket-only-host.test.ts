@@ -16,7 +16,7 @@ import { HOST_FILE_ENV, readTicketSettings } from "../settings/settings.ts";
 import { createBoard } from "../server.ts";
 import { herdrName } from "../pool/pool.ts";
 import { TICKET_ENV } from "../worktree-command.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import type { ListeningPort } from "../ui-server.types.ts";
 import type { AsyncWork } from "./secret-route.types.ts";

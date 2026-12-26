@@ -7,7 +7,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { attempt, messageOf } from "../../lib/attempt.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { queueFileOf } from "../../install/instance-queue.ts";
 import { queueAsRead, saveQueue } from "./queue.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";

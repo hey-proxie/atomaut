@@ -7,7 +7,7 @@ import type { BlockerPullDeclared, PartialOverruled, PullDeclared } from "../boa
 import { replace } from "./queue-entries-and-outcomes.ts";
 import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
 import { declarationOf, pullsNamedIn, doesSayCompletesOnMerge, doesSayNothingRemain } from "../ticket-source/ticket-references.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { ReadDeclaration, Part, PartialDeclaration, BlockerDeclarationRead, RecordedDeclaration } from "./queue-declarations.types.ts";
 import type { Declaration } from "../ticket-source/ticket-references.types.ts";
 

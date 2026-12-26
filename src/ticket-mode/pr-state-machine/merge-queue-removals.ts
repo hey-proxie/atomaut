@@ -6,7 +6,7 @@ import { levelLine } from "../../lib/text/level-line.ts";
 import type { PullQueue, QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import type { QueueHead } from "../board-view/queue-head.types.ts";
 import { NOT_MERGING_MINUTES } from "../board-view/not-merging.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { AfterHold, QueuePull, QueueRound, QueueStep, Step } from "./merge-queue-types.types.ts";
 import type { HoldStepOptions, OtherAnswer, RearmedWithoutRound } from "./merge-queue-removals.types.ts";
 import { ARM_CONFIRM_MS, HOLD_AFTER, MAX_REARMS } from "./merge-queue-types.ts";

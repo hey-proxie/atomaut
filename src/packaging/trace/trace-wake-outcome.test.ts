@@ -15,7 +15,7 @@ import { ghCommandsOf, hourOf, openTraceIndex, outcomeSplit, OUTCOME_QUIET_MS, r
 import { PROMPT_LOG_FILES, renderOutcomeSplit, settleWakeOutcomes, SETTLE_AFTER_MS } from "../../trace/trace.ts";
 import type { TraceEvent } from "../../trace/store.ts";
 import type { WakeGhCallOptions, WakeOutcomeOptions } from "./trace-wake-outcome.types.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 
 const T0 = Date.parse("2026-10-10T12:00:00Z");
 const minute = (n: number) => T0 + n * 60_000;

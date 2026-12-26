@@ -3,7 +3,7 @@ import type { Judged } from "./wait-verdict.types.ts";
 import { pendingText } from "./wait-text.ts";
 import { subjectOf, waitKey } from "./wait-types.ts";
 import type { Wait, Woke } from "./index.types.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { StallCheck } from "./wait-note.types.ts";
 
 import { deadlineOf } from "../board-view/wait-deadline.ts";

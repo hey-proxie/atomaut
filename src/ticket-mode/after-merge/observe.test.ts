@@ -7,7 +7,7 @@ import { closeObserved, filedKeys, observed, observedChecks, parseObserve, isSwe
 import type { ObserveFacts, ObserveSpec } from "./observe.ts";
 import { emptyChecks, EVIDENCE_CHARS } from "./checks.ts";
 import type { CheckRecord, ChecksFile } from "./checks.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { WakeRunEvent } from "./observe.test.types.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
 import assert from "node:assert/strict";

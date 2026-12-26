@@ -10,7 +10,7 @@ import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import type { Browser, Page } from "playwright-core";
-import { withoutKeys } from "../src/lib/without-keys.ts";
+import { withoutKeys } from "../src/lib/values/without-keys.ts";
 import { buildVersion, fetchMirror, mirrorGit, didSeedMirror, swapCurrent, withUpdateLock } from "../src/install/tool-copy/tool-install.ts";
 import type { Exec } from "../src/install/tool-copy/tool-install.types.ts";
 import { clearDrain, drainPath, readDrain, writeDrain } from "../src/install/update/update-drain.ts";

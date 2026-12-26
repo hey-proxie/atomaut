@@ -6,7 +6,7 @@ import type { LiveAgent, SeatLabel, SeatStatus } from "./index.types.ts";
 import type { AbsenceDependencies, AbsenceNote, CheckoutRemovalInput, DuplicatesInput, EndFinishedDependencies, EndFinishedResult, EndReviewerDependencies, EndReviewerInput, ObserveFlags, ObservedReviewer, ReconcileDependencies, ReconcileInput, RestoredState, ReviewedStateDependencies, ReviewerInstance } from "./reviewer-teardown.types.ts";
 import { listingIsComplete } from "../agents/herdr-agents.ts";
 import { reviewerInstance, subjectMention } from "../review/review-attribution.ts";
-import { withoutKeys } from "../lib/without-keys.ts";
+import { withoutKeys } from "../lib/values/without-keys.ts";
 import { hasNoAgent, REVIEWER_DEAD_AFTER_TICKS } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
 import { closeReviewer } from "../ticket-mode/reviewer-gate/reviewer-workspaces.ts";
 import type { RowRef } from "../ticket-mode/seat-prompt/delivered-text.types.ts";

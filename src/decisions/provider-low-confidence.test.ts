@@ -17,7 +17,7 @@ import {
 import type { DecisionCounts, FilerOptions, FilingIo, IoOptions, Line, LineInput, RefusedOutcome, SkippedOutcome, TrackedRow, TrackerOptions } from "./provider-low-confidence.types.ts";
 import { bodyFromArgv, fileRefusalReason } from "../row-file/issue-body-and-region-checks.ts";
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
-import { withoutKeys } from "../lib/without-keys.ts";
+import { withoutKeys } from "../lib/values/without-keys.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";

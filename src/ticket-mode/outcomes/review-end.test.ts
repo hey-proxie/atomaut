@@ -10,7 +10,7 @@ import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { latestOutcomes, outcomesPath, readOutcomes } from "./outcome-record.ts";
 import { dayFolders, reviewerTurns } from "./reviewer-tokens.ts";
 import type { AsyncWork, HeldAt, ModelSpend, Restore, RolloutSession } from "./review-end.types.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import assert from "node:assert/strict";
 
 const PR = "https://github.com/a11ign/agent-org/pull/7";
