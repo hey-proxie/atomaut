@@ -51,7 +51,7 @@ export type Workers = "started" | "paused";
 export type WorkerWords = Readonly<{ title: string; note: string; button: string }>;
 
 /** The two timing lines of a row: the run's timing, and when it started, if it has. */
-export type TimingLines = Readonly<{ timing: string; started: string | null }>;
+export type TimingLines = Readonly<{ timing: string; started?: string }>;
 
 /** What a row's note needs of the page besides the run: the whole queue, and the terminal and publisher the machine names. */
 export type NoteContext = Readonly<{ queue: QueueView; publisher: ConfigView["publisher"] | undefined; now?: number }>;

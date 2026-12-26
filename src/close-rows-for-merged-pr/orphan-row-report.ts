@@ -112,9 +112,8 @@ function orphanedRowAdvice(sha: string): string {
  *
  * @param body @returns {string} the declaration as written, or a stated absence -- never a guess
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a null body (GitHub's answer for an empty body) must read as no body, and a default parameter would only take undefined
 export function declarationLine(body: string): string {
-  const line = (body ?? "").split(/\r?\n/).map((bodyLine) => bodyLine.trim()).find((bodyLine) => /^closes:/i.test(bodyLine));
+  const line = body.split(/\r?\n/).map((bodyLine) => bodyLine.trim()).find((bodyLine) => /^closes:/i.test(bodyLine));
   return line ? `\`${line}\`` : "_(no `Closes:` line found in the PR body)_";
 }
 

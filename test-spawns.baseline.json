@@ -1,6 +1,3 @@
-
-
-
 {
   "about": "The test files that still start a program or make a git repository themselves, not through a shared helper (`copiedRepository`, `fixtureGit`, `runNode`). `eslint.config.ts` refuses that in any other test file. `files` ONLY SHRINKS: src/packaging/ratchets/test-spawns-ratchet.test.ts fails when it lists a file its base did not, or a file that no longer does it, so a converted file leaves it in the pull request that converts it.",
   "files": [
@@ -17,7 +14,6 @@
     "src/install/herdr/herdr-move-transcript.test.ts",
     "src/install/herdr/herdr-scratch.test.ts",
     "src/install/host/ticket-only-host-commands.test.ts",
-    "src/install/install-sh-command.test.ts",
     "src/install/migration/folder-move.test.ts",
     "src/install/service/unit-text.test.ts",
     "src/install/update/ui-build-fallback.test.ts",
@@ -33,13 +29,10 @@
     "src/packaging/arm-pr/arm-pr-labels-live.test.ts",
     "src/packaging/board-snapshot/primary-launch-refusal.test.ts",
     "src/packaging/board-snapshot/snapshot-directory-resolution.test.ts",
-    "src/packaging/ci-workflow/ci-changeset-on-push.test.ts",
     "src/packaging/decision-declaration.test.ts",
-    "src/packaging/door/door-refuses-stale-head.test.ts",
     "src/packaging/gh-calls/gh-call-inventory.test.ts",
     "src/packaging/gh-identity/gh-identity-declared.test.ts",
     "src/packaging/gh-identity/gh-identity-host-check.test.ts",
-    "src/packaging/gh-reads/gh-secondary-burst.test.ts",
     "src/packaging/gitignore-covers-install.test.ts",
     "src/packaging/home-checkout-refusal.test.ts",
     "src/packaging/host-install/host-install-atomaut-launcher.test.ts",
@@ -91,7 +84,6 @@
     "src/plugins/health.test.ts",
     "src/project/project-config.test.ts",
     "src/readings/scheduled-reading.test.ts",
-    "src/reviewer/reviewer-auth-detector.test.ts",
     "src/run-eval/local-review.test.ts",
     "src/specs/acceptance-commands.test.ts",
     "src/specs/spec-lint-promotion.test.ts",

@@ -272,10 +272,10 @@ test("#1962 ACCEPTANCE, DRIVEN: `--milestone \"Out of release\"` alone files WIT
 });
 
 test("#1962 CONTROL: a REAL milestone gets no `out-of-release` label -- the direction that must not weaken", { skip: SKIP_NO_PACKAGES }, () => {
-  // eslint-disable-next-line unicorn/prefer-default-parameters -- created is null when no filing ran, and a destructuring default only covers undefined
   const { code, created } = fileWatching(FILER);
   assert.equal(code, 0);
-  assert.deepEqual(labelValuesFromArgv(created ?? []), [],
+  assert.ok(created, "the filing ran");
+  assert.deepEqual(labelValuesFromArgv(created), [],
     "no label at all: the board and lane labels land after the Status move, and this row is not out of release");
 });
 

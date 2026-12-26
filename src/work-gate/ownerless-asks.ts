@@ -28,9 +28,8 @@ const OWNERLESS_ASK_SOURCES: readonly string[] = Object.freeze(["chairman-author
  * @param options.nowMs the clock, in milliseconds
  * @param options.declared the identities the org declares
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a null list of pull requests is a refused read, and a default parameter would only replace undefined
 export function ownerlessRedPrs(prs: any[], { required = null, nowMs = Date.now(), declared = declaredIdentities() }: OwnerlessScanOptions = {}): any[] {
-  return (prs ?? []).filter((pr) => ownerlessAskOf({ pr, required, nowMs, declared }) !== null);
+  return prs.filter((pr) => ownerlessAskOf({ pr, required, nowMs, declared }) !== null);
 }
 
 /**
@@ -120,9 +119,8 @@ function stalledSinceMs(options: StalledSinceOptions): number | null {
  * @param options.nowMs the clock, in milliseconds
  * @param options.declared the identities the org declares
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a null list of pull requests is a refused read, and a default parameter would only replace undefined
 export function ownerlessAsks(prs: any[], { required = null, nowMs = Date.now(), declared = declaredIdentities() }: OwnerlessScanOptions = {}): Map<string, OwnerlessAsk> {
-  return new Map((prs ?? []).flatMap((pr) => {
+  return new Map(prs.flatMap((pr) => {
     const ask = ownerlessAskOf({ pr, required, nowMs, declared });
     return ask ? [[`pr-${subjectRef(pr.repoKey, pr.number)}`, ask] as const] : [];
   }));

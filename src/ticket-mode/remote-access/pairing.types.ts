@@ -19,5 +19,5 @@ export type Pairing = Readonly<{
    * Five wrong guesses burn the code, so a process on this machine cannot walk the code space: eight characters from an alphabet of 30 is about 6.6e11 codes, and a guesser gets five.
    * @param given what the person typed
    */
-  redeem: (given: unknown) => boolean;
+  redeem: (given: string) => boolean;
 }>;

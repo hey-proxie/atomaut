@@ -27,9 +27,8 @@ const CLOSED_ROW_LIMIT = 1000;
  */
 export function describeClaims(claims: Claim[]): string {
   if (claims.length === 0) return "no session ever claimed this row -- UNATTRIBUTABLE";
-  // eslint-disable-next-line unicorn/prefer-default-parameters -- an empty from means "unrecorded", and a destructuring default only fills undefined
-  return claims.map(({ session, from, to }) =>
-    `claimed by ${session} from ${from || "an unrecorded time"} to ${to ?? "still labelled"}`).join("; ");
+  return claims.map(({ session, from = "an unrecorded time", to = "still labelled" }) =>
+    `claimed by ${session} from ${from} to ${to}`).join("; ");
 }
 
 /**
@@ -63,7 +62,7 @@ export function unattributableClosedRows(rows: ClosedRowEvents[], { since }: Sin
 
 /**
  * Pure: the session:<name> claims a row's label history records, each with the window it was held for.
- * `to` is null for a claim whose label is still on the row: an open window, which must not render like an unknown one.
+ * `to` is absent for a claim whose label is still on the row: an open window, which must not render like an unknown one.
  * A session that claimed, declined and claimed again yields two windows, since the gap is where another session could have held the row.
  * An unlabeled with no open window before it is a claim with a known end and an unknown start, because the label was applied at creation, where GitHub records no labeled event.
  * @param events the row's label events
@@ -79,12 +78,12 @@ export function claimsFromEvents(events: LabelEvent[]): Claim[] {
 function applyLabelEvent(claims: Claim[], { event, label, at }: LabelEvent): void {
   const session = label.slice(SESSION_PREFIX.length);
   if (event === "labeled") {
-    claims.push({ session, from: at, to: null });
+    claims.push({ session, from: at });
     return;
   }
-  const open = claims.findLast((c) => c.session === session && c.to === null);
+  const open = claims.findLast((c) => c.session === session && c.to === undefined);
   if (open) open.to = at;
-  else claims.push({ session, from: "", to: at });
+  else claims.push({ session, to: at });
 }
 
 /**

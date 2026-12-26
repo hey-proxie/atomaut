@@ -167,11 +167,10 @@ export function closedAnswerRows(rows: any[] | null): any[] {
 
 /**
  * The rows that owe someone an answer.
- * @param rows the rows and pull requests to filter, `null` for none
+ * @param rows the rows and pull requests to filter
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- the doc above says `null` for none, so a null must read as empty rows, and a default parameter only covers undefined.
 export function withAnswerLabel(rows: any[]) {
-  return (rows ?? []).filter((r) => labelsOf(r).some((n: string) => n.startsWith(ANSWER_PREFIX)));
+  return rows.filter((r) => labelsOf(r).some((n: string) => n.startsWith(ANSWER_PREFIX)));
 }
 
 /**

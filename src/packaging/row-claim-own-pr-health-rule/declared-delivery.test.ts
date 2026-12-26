@@ -154,9 +154,9 @@ const fleet = (options: FleetOptions) => {
 const REGION = "```\npackages/agent-org/host/units.mjs\n```";
 
 test("#2026: a row already cleared by `Closes:` costs NO delivery lookup", () => {
-  // eslint-disable-next-line unicorn/prefer-default-parameters -- rows is null when the lookup fails, and a destructuring default would leave that null in place
   const { seen, rows } = fleet({ closingPr: "OPEN", region: REGION });
-  assert.equal(inBuildReason(rows ?? []), null);
+  assert.ok(rows, "the held rows were read");
+  assert.equal(inBuildReason(rows), null);
   assert.ok(seen().includes("closingPullsOf"), "the control: the closing pull request WAS asked for");
   assert.ok(!seen().includes("crossReferencingPullsOf"), `the delivery lookup must not run — reads were ${seen().join(",")}`);
 });

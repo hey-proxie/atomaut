@@ -82,7 +82,7 @@ function mintInScratch({ app, dir, scratch, script, spawn }: ScratchMintRequest)
 
 function writeMintedToken({ app, dir, scratch, script, spawn }: ScratchMintRequest): string | null {
   const minted = spawn(process.execPath, [script, "reviewer"], { encoding: "utf8", timeout: APP_TOKEN_MINT_TIMEOUT_MS, stdio: ["ignore", "ignore", "pipe"], env: mintEnvironment(app, scratch) });
-  if (minted.status !== 0) return mintRefusal(minted.stderr || minted.error);
+  if (minted.status !== 0) return mintRefusal(minted.stderr || (minted.error === undefined ? "no reason was given" : firstLine(minted.error)));
   renameSync(join(scratch, "reviewer.token"), join(dir, "reviewer.token"));
   return null;
 }

@@ -29,7 +29,7 @@ export function readGithubOf({ declaration, rowRepo, since, now, budget, storePa
   const { seen, unreadRows, named, added } = readMergedAndNamed({ store, pulls, rowRepo, since, gh, validators: metered.validators });
   const trackerOf = readTrackers({ rows: mergedRows(pulls, { from: since, to: now }, rowRepo).map((entry) => entry.row), rowRepo, declaration, gh });
   saveValidators({ out: validatorsDirectory, held: heldValidators, now });
-  const summary = { calls: gh.calls, read: seen.length + named.events.length, added, remaining: { first: metered.first?.remaining ?? null, last: metered.rate?.remaining ?? null }, stopped: gh.stopped, named: { unread: named.unread.length, failed: named.failed } };
+  const summary = { calls: gh.calls, read: seen.length + named.events.length, added, remaining: { first: metered.first?.remaining, last: metered.rate?.remaining }, stopped: gh.stopped, named: { unread: named.unread.length, failed: named.failed } };
   return { pulls, openRows, unreadRows, summary, moves, trackerOf };
 }
 

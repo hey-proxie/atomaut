@@ -51,7 +51,7 @@ test("a claim applied and later removed yields the session and the window it was
 
 test("a claim whose label is still on the row has an OPEN window, not an unknown one", () => {
   const claims = claimsFromEvents([labelEvent("labeled", "session:dispatcher", "2026-09-09T09:00:00Z")] as never);
-  assert.deepEqual(claims, [{ session: "dispatcher", from: "2026-09-09T09:00:00Z", to: null }]);
+  assert.deepEqual(claims, [{ session: "dispatcher", from: "2026-09-09T09:00:00Z" }]);
 });
 
 test("claim, decline, re-claim is TWO windows -- the gap is where another session could have held it", () => {
@@ -61,7 +61,7 @@ test("claim, decline, re-claim is TWO windows -- the gap is where another sessio
     labelEvent("labeled", "session:worker-audit", "2026-09-09T11:00:00Z"),
   ] as never);
   assert.equal(claims.length, 2);
-  assert.deepEqual(claims.map((c) => c.to), ["2026-09-09T09:00:00Z", null]);
+  assert.deepEqual(claims.map((c) => c.to), ["2026-09-09T09:00:00Z", undefined]);
 });
 
 test("events arriving out of order are ordered by time, not by position", () => {
@@ -80,7 +80,7 @@ test("two sessions on one row keep their own windows rather than merging into on
     labelEvent("unlabeled", "session:worker-audit", "2026-09-09T09:00:00Z"),
   ] as never);
   assert.deepEqual(claims.map((c) => [c.session, c.to]),
-    [["worker-audit", "2026-09-09T09:00:00Z"], ["orchestrator", null]]);
+    [["worker-audit", "2026-09-09T09:00:00Z"], ["orchestrator", undefined]]);
 });
 
 test("non-session label events are not claims -- `ready` coming off is not somebody taking the row", () => {

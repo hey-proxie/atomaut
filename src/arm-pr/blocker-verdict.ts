@@ -1,7 +1,7 @@
 import { reads } from "./code-host-reads.ts";
 import { closedRowReferences } from "./closed-rows.ts";
 import type { RowReference } from "./closed-rows.types.ts";
-import type { BlockerVerdict, BlockerVerdictOptions, ClosingRowsOptions, OpenBlockerReading, OpenBlockerVerdict, ReadOpenBlockersOptions } from "./blocker-verdict.types.ts";
+import type { BlockedReading, BlockerVerdict, BlockerVerdictOptions, ClosingRowsOptions, OpenBlockerReading, OpenBlockerVerdict, ReadOpenBlockersOptions } from "./blocker-verdict.types.ts";
 
 /**
  * `#7`, or `owner/repo#7` when the row is not in the PR's own repository.
@@ -35,17 +35,16 @@ const rowName = (row: RowReference, prRepository: string) => (row.repo === prRep
 export function blockerVerdict({ repo, prBody, run }: BlockerVerdictOptions): BlockerVerdict {
   if (typeof prBody !== "string") return { kind: "cannot-ask", why: "the PR body was not read, so the rows it closes are unknown" };
   const readings = readClosingRows({ repo, prBody, run });
-  const blocked = readings.filter((reading) => reading.open !== null && reading.open.length > 0);
+  const blocked = readings.filter((reading): reading is BlockedReading => reading.open !== null && reading.open.length > 0);
   if (blocked.length > 0) return openBlockerVerdict(blocked, repo);
   const unread = readings.filter((reading) => reading.open === null);
   if (unread.length === 0) return { kind: "clear" };
   return { kind: "cannot-ask", why: unread.map(({ row, failure }) => `could not read ${rowName(row, repo)}'s blocked-by edges: ${failure}`).join("; ") };
 }
 
-function openBlockerVerdict(blocked: ReturnType<typeof readClosingRows>, repository: string): OpenBlockerVerdict {
-  const blockers = [...new Set(blocked.flatMap((reading) => reading.open ?? []))];
-  // eslint-disable-next-line unicorn/prefer-default-parameters -- `open` is null only where the filter above removed the row, and `??` also covers null, which a default parameter does not
-  const sentences = blocked.map(({ row, open }) => `${rowName(row, repository)} is blocked by open ${(open ?? []).map((n) => `#${n}`).join(", ")}`);
+function openBlockerVerdict(blocked: BlockedReading[], repository: string): OpenBlockerVerdict {
+  const blockers = [...new Set(blocked.flatMap((reading) => reading.open))];
+  const sentences = blocked.map(({ row, open }) => `${rowName(row, repository)} is blocked by open ${open.map((n) => `#${n}`).join(", ")}`);
   return { kind: "open-blocker", blockers, why: `${sentences.join("; ")}. Declared order is enforced: it arms on the tick after `
       + `${blockers.length === 1 ? "that blocker closes" : "those blockers close"}` };
 }

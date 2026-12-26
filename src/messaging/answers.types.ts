@@ -56,7 +56,7 @@ export type WalkPress = Press & { walk: Walk; row: RowRef; done: Set<string>; };
 
 export type OrderPress = Press & { step: "explain" | "stuck"; walkStep?: number; stepCount?: number; };
 
-export type Writing = { row: RowRef; request: string; ref: string; done: Set<string>; option: OptionChoice | null; text: string | null; };
+export type Writing = { row: RowRef; request: string; ref: string; done: Set<string>; option: OptionChoice | null; text: string; };
 
 export type GatedRow = Awaited<ReturnType<GithubWriter["readRow"]>>;
 

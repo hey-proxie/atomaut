@@ -18,6 +18,7 @@ const HERE = fileURLToPath(new URL("../", import.meta.url));
 const SERVER = realpathSync(join(HERE, "../commands/ticket-mode/server-cli.ts"));
 const REVIEWER_PORT = realpathSync(join(HERE, "reviewer-port", "reviewer-port.ts"));
 const PROJECT = join(HERE, "..", "packaging", "fixtures", "row-claim-file-overlap-rule", "project");
+const PROGRAMS = new URL("serve-ticket-only-programs.test.support.ts", import.meta.url).href;
 const STARTED = "ticket mode instance: 127.0.0.1:";
 const WAIT_MS = 30_000;
 
@@ -148,9 +149,10 @@ export function runServe(host: string | null, root: string, options: ServeRunOpt
   return servedOutcome(child, options);
 }
 
-/** This run's environment for `ticket:serve` on `host` in `root`, with the stand-ins of `options` first on PATH. */
+/** This run's environment for `ticket:serve` on `host` in `root`, with the stand-ins of `options` first on PATH. Without a script for the stand-in gh, no program is started for an answer (`serve-ticket-only-programs.test.support.ts`). */
 function serveEnvironment(host: string | null, root: string, options: ServeRunOptions): Record<string, string | undefined> {
   const environment: Record<string, string | undefined> = { ...outsideATicketRun(), HOME: options.home ?? process.env.HOME ?? root, PATH: `${fakeBin(root, options.gh)}:${process.env.PATH}` };
+  if (options.gh === undefined) environment.NODE_OPTIONS = `${process.env.NODE_OPTIONS ?? ""} --import=${PROGRAMS}`.trim();
   if (host === null) delete environment[HOST_FILE_ENV];
   else environment[HOST_FILE_ENV] = host;
   return environment;

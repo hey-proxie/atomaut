@@ -6,6 +6,8 @@
  * The case that happened on 2026-10-25: `agent-org` was an alias in `~/.zshrc` to an old checkout. Here `install.sh` runs for real against a fixture release, with a stand-in `zsh` that answers
  * `type atomaut` from the files in the home the way zsh would, and ends with the shim in place and the alias line replaced and backed up. The fixture release's `src/bin.ts` hands every command to
  * this checkout's own bin, so the check that runs is the one under test. The run has no controlling terminal (`detached`), so nobody is asked: the unattended path, which replaces and says so.
+ *
+ * END TO END: every case runs the script itself. The releases are made once, and each case gets a copy, which keeps the file under its 50 programs (src/test-host/test-spawn-limit.ts).
  */
 import { test } from "node:test";
 import type { ReleaseOptions } from "./install-sh-command.types.ts";
@@ -15,7 +17,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, 
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
-import { temporaryDirectory } from "../lib/temporary-fixture.ts";
+import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
+import { programPath } from "./install-sh-fixture.ts";
 import { launcherText } from "./shell-command/launcher.ts";
 
 const INSTALL_SH = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "install.sh");
@@ -27,7 +30,6 @@ const NO_CONTROLLING_TERMINAL: object = { detached: true };
 const ORIGINAL_ALIAS = "alias atomaut='node ~/old/agent-org/src/bin.ts'";
 
 const git = (cwd: string, ...commandArguments: string[]): string => execFileSync("git", ["-c", "user.name=f", "-c", "user.email=f@example.invalid", ...commandArguments], { cwd, env: GIT_ENV, encoding: "utf8" }).trim();
-const programPath = (name: string): string => execFileSync("/bin/sh", ["-c", `command -v ${name}`], { encoding: "utf8" }).trim();
 
 /** A stand-in `zsh`: `type atomaut` answered from the start-up file and the shim's folder, as zsh would, with the file's own noise first. */
 const STAND_IN_ZSH = `#!/bin/sh
@@ -51,37 +53,66 @@ function installOver(rcText: string) {
   return { sandbox, result };
 }
 
-/** A bare repository with one release, v0.10.0, whose bin forwards to this checkout's, and a working copy of an older one (v0.2.0) as the checkout the alias names. */
-function world() {
-  const root = temporaryDirectory("install-sh-command-");
+/** A bare repository with one release, v0.10.0, whose bin forwards to this checkout's, and a working copy of an older one (v0.2.0) as the checkout the alias names. Built once for the file. */
+const releasedWorld = copiedRepository("install-sh-command-", (root) => {
   const home = join(root, "home");
   mkdirSync(join(home, "old"), { recursive: true });
-  const work = join(root, "work");
+  releaseBoth(join(root, "work"));
+  git(root, "clone", "--quiet", "--bare", join(root, "work"), "agent-org.git");
+  git(home, "clone", "--quiet", join(root, "work"), join(home, "old", "agent-org"));
+  git(join(home, "old", "agent-org"), "checkout", "--quiet", "v0.2.0");
+  standIns(root);
+  return { root, home };
+});
+
+/**
+ * The working copy the releases are cut in: v0.2.0, with no command check, then v0.10.0, whose bin forwards to this checkout's.
+ * @param work the folder it is made in
+ */
+function releaseBoth(work: string): void {
   mkdirSync(join(work, "src", "install"), { recursive: true });
   git(work, "init", "--quiet", "--initial-branch=main");
-  const release = (tag: string, bin: string, { withCheck = true }: ReleaseOptions = {}): void => {
-    writeFileSync(join(work, "package.json"), `${JSON.stringify({ name: "atomaut", type: "module", version: tag.slice(1) })}\n`);
-    writeFileSync(join(work, "src", "bin.ts"), bin);
-    const check = join(work, "src", "install", "shell-command-cli.ts");
-    if (withCheck) writeFileSync(check, `// the release carries the command check: install.sh looks for this file\n`);
-    else rmSync(check, { force: true });
-    git(work, "add", "-A");
-    git(work, "commit", "--quiet", "-m", tag);
-    git(work, "tag", tag);
-  };
-  release("v0.2.0", `console.log("old");\n`, { withCheck: false });
-  release("v0.10.0", `import { spawnSync } from "node:child_process";\nprocess.exit(spawnSync(process.execPath, [${JSON.stringify(REAL_BIN)}, ...process.argv.slice(2)], { stdio: "inherit" }).status ?? 1);\n`);
-  git(root, "clone", "--quiet", "--bare", work, "agent-org.git");
-  git(home, "clone", "--quiet", work, join(home, "old", "agent-org"));
-  git(join(home, "old", "agent-org"), "checkout", "--quiet", "v0.2.0");
+  release(work, "v0.2.0", { bin: `console.log("old");\n`, withCheck: false });
+  release(work, "v0.10.0", { bin: `import { spawnSync } from "node:child_process";\nprocess.exit(spawnSync(process.execPath, [${JSON.stringify(REAL_BIN)}, ...process.argv.slice(2)], { stdio: "inherit" }).status ?? 1);\n` });
+}
+
+/**
+ * Commits and tags `tag` in `work`.
+ * @param work the working repository
+ * @param tag the release tag
+ * @param options what the release holds
+ * @param options.bin the text of `src/bin.ts`
+ * @param options.withCheck whether it carries the command check
+ */
+function release(work: string, tag: string, { bin, withCheck = true }: ReleaseOptions): void {
+  writeFileSync(join(work, "package.json"), `${JSON.stringify({ name: "atomaut", type: "module", version: tag.slice(1) })}\n`);
+  writeFileSync(join(work, "src", "bin.ts"), bin);
+  const check = join(work, "src", "install", "shell-command-cli.ts");
+  if (withCheck) writeFileSync(check, `// the release carries the command check: install.sh looks for this file\n`);
+  else rmSync(check, { force: true });
+  git(work, "add", "-A");
+  git(work, "commit", "--quiet", "-m", tag);
+  git(work, "tag", tag);
+}
+
+/**
+ * The PATH folder, holding node, the programs install.sh runs and a stand-in npm, and the folder holding the stand-in zsh.
+ * @param root the scratch folder both are made in
+ */
+function standIns(root: string): void {
   const bin = join(root, "path-bin");
   mkdirSync(bin);
   symlinkSync(process.execPath, join(bin, "node"));
   for (const name of PROGRAMS) symlinkSync(programPath(name), join(bin, name));
   writeFileSync(join(bin, "npm"), "#!/bin/sh\nmkdir -p node_modules\n", { mode: 0o755 });
-  const zshDirectory = join(root, "shell");
-  mkdirSync(zshDirectory);
-  writeFileSync(join(zshDirectory, "zsh"), STAND_IN_ZSH, { mode: 0o755 });
+  mkdirSync(join(root, "shell"));
+  writeFileSync(join(root, "shell", "zsh"), STAND_IN_ZSH, { mode: 0o755 });
+}
+
+/** A copy of the released world, and the install that runs over it. */
+function world() {
+  const { root, home } = releasedWorld();
+  const [bin, zshDirectory] = [join(root, "path-bin"), join(root, "shell")];
   const install = (extra: Record<string, string> = {}, commandArguments: string[] = []) => spawnSync("/bin/bash", [INSTALL_SH, ...commandArguments], {
     encoding: "utf8", ...NO_CONTROLLING_TERMINAL,
     env: { ...GIT_ENV, NVM_DIR: "", FNM_DIR: "", FNM_MULTISHELL_PATH: "", HOME: home, PATH: bin, SHELL: join(zshDirectory, "zsh"), ATOMAUT_REPO: join(root, "agent-org.git"), ATOMAUT_HOME: "", ATOMAUT_HOST: "", ...extra },
