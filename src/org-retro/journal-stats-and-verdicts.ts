@@ -31,7 +31,7 @@ export { emergencyPriorityLines, specLintRefusedLines } from "./failure-ledger-c
 export { RELEASE_REASON_KINDS, idleStats, journalLines, ledgerEntries, ledgerStats, releaseStats } from "./journal-and-ledger-readings.ts";
 
 /** @param n @returns {number | null} whole units, `null` staying `null` */
-const wholeOrNull = (n: number | null | undefined): number | null => (n === null || n === undefined ? null : Math.round(n));
+const wholeOrNull = (n: number | null): number | null => (n === null ? null : Math.round(n));
 
 /**
  * THE ONE TABLE: every number the report trends, which way is better, and where it comes from. A number is `null` when its source was refused
@@ -40,7 +40,7 @@ const wholeOrNull = (n: number | null | undefined): number | null => (n === null
  */
 export const NUMBERS: readonly NumberRow[] = Object.freeze([
   { id: "prsMerged", label: "PRs merged", better: "higher", of: (r) => r.merged?.count ?? null },
-  { id: "medianOpenToMergeMinutes", label: "Median open-to-merge (minutes)", better: "lower", of: (r) => wholeOrNull(r.merged?.medianMinutes) },
+  { id: "medianOpenToMergeMinutes", label: "Median open-to-merge (minutes)", better: "lower", of: (r) => wholeOrNull(r.merged?.medianMinutes ?? null) },
   { id: "idleMinutes", label: "Idle minutes while a claimable row existed", better: "lower", of: (r) => r.idle?.idleMinutes ?? null },
   { id: "idleClaimedHours", label: "Worker-hours idle on a claimed row with no declaration", better: "lower", of: (r) => r.idleClaimedHours?.hours ?? null },
   { id: "orgStalledWakes", label: "Stalls (org-stalled wakes)", better: "lower", of: (r) => r.stalls?.orgStalled ?? null },

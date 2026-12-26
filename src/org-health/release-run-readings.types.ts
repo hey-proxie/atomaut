@@ -19,7 +19,7 @@ export type ReleaseRuns = { runs: ReleaseRun[], jobs?: FailedJob[] | null, pendi
 export type ReleaseFailureRead = { repo: string, runs: ReleaseRuns | null, firstError?: FirstError };
 
 /** The runs the tick already read, by repository, so a repository's runs are not asked for twice: `null` for a refused list. */
-export type KnownReleaseRuns = { known?: Record<string, ReleaseRuns | null | undefined> };
+export type KnownReleaseRuns = { known?: Record<string, ReleaseRuns | null> };
 
 /** The input of the job read: the `gh` runner, the repository, the run's id, and which fields `jq` keeps (`named` for each job's name and conclusion, `failed` for the failing jobs and their steps). */
 /** A read that answers JSON, or throws when it is refused. */

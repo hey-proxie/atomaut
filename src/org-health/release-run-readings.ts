@@ -49,8 +49,7 @@ export function pendingText(pending: string[] | null | undefined): string {
  */
 export function readReleaseFailures(run: RunCommand, repos: readonly string[], { known = {} }: KnownReleaseRuns = {}): ReleaseFailureRead[] {
   return repos.map((repository) => {
-    const prior = known[repository];
-    const runs = prior === undefined ? readReleaseRuns(run, repository) : prior;
+    const runs = Object.hasOwn(known, repository) ? known[repository] : readReleaseRuns(run, repository);
     if (runs === null || newestReleaseVerdict(runs.runs)?.conclusion !== "failure") return { repo: repository, runs };
     return { repo: repository, runs, firstError: runs.jobs ? readFirstError(run, repository, runs.jobs[0]) : { unread: "the failed job could not be read" } };
   });

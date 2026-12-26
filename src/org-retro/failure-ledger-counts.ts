@@ -12,9 +12,9 @@ import type { EmergencyPriorityReading, SpecLintRefusalReading } from "./failure
  * The report's line beside the underspecified-stops line. `null` is `unknown`, never `0`.
  * @param reading the spec lint's refusals in the window, or null when the ledger was not read
  */
-export function specLintRefusedLines(reading: SpecLintRefusalReading | null | undefined): string[] {
+export function specLintRefusedLines(reading: SpecLintRefusalReading | null): string[] {
   const label = "- Rows refused by the spec lint (24h)";
-  if (reading === null || reading === undefined) return [`${label}: unknown (the failure ledger could not be read)`];
+  if (reading === null) return [`${label}: unknown (the failure ledger could not be read)`];
   if (reading.total === 0) return [`${label}: 0`];
   const counts = Object.entries(reading.byField).toSorted((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([field, count]) => `${field} ${count}`).join(", ");
   return [`${label}: ${reading.rows} ${reading.rows === 1 ? "row" : "rows"} (${reading.total} ${reading.total === 1 ? "finding" : "findings"} refused: ${counts})`];
@@ -24,9 +24,9 @@ export function specLintRefusedLines(reading: SpecLintRefusalReading | null | un
  * The two emergency-priority lines beside the spec-lint line. `null` is `unknown`, never `0`.
  * @param reading the honoured and misused counts in the window, or null when the ledger was not read
  */
-export function emergencyPriorityLines(reading: EmergencyPriorityReading | null | undefined): string[] {
+export function emergencyPriorityLines(reading: EmergencyPriorityReading | null): string[] {
   const unknown = "unknown (the failure ledger could not be read)";
-  if (reading === null || reading === undefined) return [`- Emergency-priority honoured uses (24h): ${unknown}`, `- Emergency-priority misuses (24h): ${unknown}`];
+  if (reading === null) return [`- Emergency-priority honoured uses (24h): ${unknown}`, `- Emergency-priority misuses (24h): ${unknown}`];
   return [`- Emergency-priority honoured uses (24h): ${reading.used}`, `- Emergency-priority misuses (24h): ${reading.notHonoured}`];
 }
 
