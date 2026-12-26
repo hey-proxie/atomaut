@@ -156,9 +156,12 @@ transforms:
       }
       # The bridge or veth of a container that ended is gone before networkd-dispatcher asks for it, which it says at a priority of error.
       if name == "networkd-dispatcher.service" && match(line, r'^(Interface "(br-|veth)[0-9a-f]+" not found\.|ERROR:Failed to get interface "(br-|veth)[0-9a-f]+" status:)') { level = "info" }
+      # The kernel's line of a cgroup's memory kill names no cgroup: it is judged below, with the line before it, which does (HEY-439).
+      if name == "kernel" && match(line, r'^Memory cgroup out of memory: Killed process ') { level = "info" }
       # Tests make these units fail on purpose: neither a failure nor an error.
       # A run's own programs are not the board's errors (HEY-364): the run's record says when it failed.
-      if match(name, r'-frozen-pages-test-\d+') || match(name, r'^agent-org-run-.*\.scope$') {
+      # A faulty run that `atomaut break-check` stopped at its time or memory limit is its normal result (HEY-439).
+      if match(name, r'-frozen-pages-test-\d+') || match(name, r'^agent-org-run-.*\.scope$') || match(name, r'(^atomaut-break-check-.*|-cmd-\d+-break-check)\.scope$') {
         event = "log"
         level = "info"
       }
@@ -194,6 +197,41 @@ transforms:
       if to_unix_timestamp(now(), unit: "milliseconds") - to_unix_timestamp(timestamp!(.timestamp), unit: "milliseconds") < 60000 { abort }
       failure = string(.message) ?? ""
       . = { "timestamp": .timestamp, "message": "machine.local.failed with no recovery within a minute: " + failure, "host": .host, "unit": .unit, "event": "log", "level": "error" }
+  # A memory kill of a cgroup is an error, but of one that `atomaut break-check` held a faulty run in (HEY-439). The line itself is stored at once; this adds one more for a kill that is an error.
+  memory_kills:
+    type: remap
+    inputs: [shape]
+    source: |-
+      if .unit != "kernel" { abort }
+      line = string(.message) ?? ""
+      if match(line, r'^oom-kill:constraint=CONSTRAINT_MEMCG,') {
+        .names = true
+        .on_purpose = 0
+        if match(line, r',oom_memcg=[^,]*/(atomaut-break-check-[^/,]*|[^/,]*-cmd-\d+-break-check)\.scope,') { .on_purpose = 1 }
+      } else if match(line, r'^Memory cgroup out of memory: Killed process ') {
+        .kill = line
+      } else {
+        abort
+      }
+  # Each line that names a cgroup begins a group of its own, which the kills after it join.
+  memory_kill_episodes:
+    type: reduce
+    inputs: [memory_kills]
+    group_by: [host]
+    starts_when: '.names == true'
+    # `end_every_period_ms` counts from the naming line: a kill long after it, which the kernel did not name, is not of its cgroup.
+    expire_after_ms: 1000
+    end_every_period_ms: 1000
+    flush_period_ms: 250
+    merge_strategies:
+      on_purpose: max
+      message: discard
+  memory_kill_errors:
+    type: remap
+    inputs: [memory_kill_episodes]
+    source: |-
+      if .on_purpose == 1 || !exists(.kill) { abort }
+      . = { "timestamp": .timestamp, "message": .kill, "host": .host, "unit": .unit, "event": "log", "level": "error" }
   dropped_secrets:
     type: filter
     inputs: [internal]
@@ -207,7 +245,7 @@ transforms:
 sinks:
   logs:
     type: http
-    inputs: [shape, terminal_unrecovered]
+    inputs: [shape, terminal_unrecovered, memory_kill_errors]
     uri: "http://127.0.0.1:@LOGS_PORT@/insert/jsonline?_stream_fields=host,unit&_msg_field=message&_time_field=timestamp"
     encoding:
       codec: json

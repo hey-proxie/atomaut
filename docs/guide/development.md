@@ -18,6 +18,27 @@ be read but not run.
 
 The tests of the review door, of auto-arm and of the reviewer's verdict script run `jq` (nine test files, found by `skipUnlessProgram("jq", ...)`). Off CI they skip with a reason that names it when `jq` is not on `PATH`, and on CI they fail instead, so a host without `jq` stays green while those tests do not run there. `atomaut doctor` prints a `test programs` warning on such a host (HEY-238); install `jq` with the system's package manager to run them locally.
 
+## Break check: what no test notices
+
+`atomaut break-check [--base origin/main]` (HEY-439) makes small faults in the lines a branch adds or changes, one at a time, runs the tests that reach the file, and prints a Markdown table of the faults that no test caught, for a pull request's body. The faults are: a condition inverted; an early `return`, `throw` or `continue` dropped; one operand of `&&`, `||` or `??` dropped; the last argument of a call dropped; a parameter or destructured default made to apply always; a boolean flipped or a number moved by one; and one member of an array or property of an object dropped. In a `*.test.ts` file only conditions outside a test's body are broken. A change of only types or comments, and a file moved as git sees it, give none, and then nothing is run.
+
+Every fault is tried against the nearest tests before any is tried against farther ones, and faults of literals and list members come last, so that the time goes to what matters first. The tests are chosen by the checkout's own `scripts/tests-reaching.ts` (`--selector=<file>` names another); a checkout without one exits 2. The faults are made in copies under the system's temporary directory, never in the working tree. It takes its share from `atomaut budget run` and one suite slot, and stops after 5 minutes (`--minutes=<n>`). Each run of the tests has 4 GB of memory (`--memory=<size>`) and three times the time of the run without a fault: on Linux a systemd scope holds both, elsewhere they are watched and one fault is tried at a time.
+
+| Result | Meaning |
+|---|---|
+| `caught` | a test that passed without the fault failed with it (only counted, no row) |
+| `caught (memory limit, …)`, `caught (time limit, …)` | the run reached its own limit and was stopped |
+| `NOT CAUGHT` | every test that reaches the file ran, and none failed. A test skipped with the fault is not a catch |
+| `NOT CAUGHT by K of M test files` | the nearest K passed, and the time ended before the rest |
+| `NO TEST` | no test reaches the file |
+| `NOT RUN` | no test ran to a verdict: none that reaches the file passes without the fault, the time ended, the run failed before a test started or a test file did not load, or the host stopped or paused it |
+
+It exits 0 whatever it finds, because it blocks nothing.
+
+Broken code acts on the real host, and a fault can break the very code that keeps a test inside its own folder. So where bubblewrap can make one, every run of the tests is in a sandbox: everything is read-only but the run's copy and a temporary folder of its own, there is no network, and `/run`, with the sockets of the user's manager and others, is empty. Everywhere, `systemd-run` is a stand-in that refuses, `HOME` is a folder of the run's own, and the run has no `DBUS_SESSION_BUS_ADDRESS`, `XDG_RUNTIME_DIR`, `SSH_AUTH_SOCK` or `ATOMAUT_*` and `AGENT_ORG_*` variable that names a path. Without bubblewrap, changed files under `src/install`, `src/update*` and `src/host-units`, and files that start programs, are left out and named. Tests that need what is closed off fail without any fault there, and are listed as left out. Each scope break-check starts itself is killed and, if it is listed as failed, forgotten by its own name when its run ends, also after a Ctrl-C. A run is booked at 1.5 GB with `atomaut budget run`, which is what the tests take; its limit stays 4 GB.
+
+A run stopped at a limit is a normal result, so monitoring counts nothing of it as an error. Each run's scope has `break-check` in its name, and the rules in `host/monitoring/vector/vector.yaml.in` and `src/monitoring/own-journal/rules.ts` judge nothing of such a unit. The kernel's `Memory cgroup out of memory` line names no cgroup, so it is judged with the `oom-kill:` line before it: it is no error only when that line names a break-check scope. Every line is stored at `info`, and a kill that is an error adds one line at `error`.
+
 ## The board UI package (`ui/`)
 
 `ui/` is the board UI's foundation (A11-188, part of A11-187): **Astro with React islands**, strict TypeScript, built to **static files** (`output: "static"`, `base: "/"`) with no adapter and no server of its own. The instance's server stays the only server. It is the board: `ticket:ui` serves it at `/` (A11-202, which retired the old page, `src/ticket-mode/ui.html`, and moved the build up from `/next`). Its pages are the Atomaut shell (A11-194): the sidebar, the instance switcher, the connection pill and the design tokens, with the Tickets (A11-196), Runs (A11-197), Run detail (A11-198), New ticket (A11-199), Settings (A11-200) and Plugins (A11-201) pages (`docs/design/atomaut/BRIEF.md`; `docs/design/atomaut/PARITY.md` lists where each feature of the old board is now). The two self-hosted fonts (Inter and JetBrains Mono, bundled from Fontsource) load from the build, and nothing is fetched from another origin.

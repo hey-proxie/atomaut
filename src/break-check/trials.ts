@@ -1,0 +1,135 @@
+/** Each fault against the tests that reach its file, nearest first, until one fails or the time of the whole run ends. It runs nothing itself: `Trials.run` does. */
+import type { Attempt, Fault, Outcome, ReachingTest, RunEnd, Settled, SharedTrials, Skipping, Trials, TrialResults, Turn, Unbroken, Verdict, Waiting } from "./index.types.ts";
+import { observedOf, verdictOf } from "./verdict.ts";
+
+/** The most test files of one run: the nearest are tried before the rest are loaded. */
+const BATCH = 8;
+/** Tests this near a file, the file's own and those that import it, never share a run with farther ones. */
+const NEAR = 1;
+/** A fault's run may take this many times what the unbroken run took (the ticket's decision of 2026-12-26). */
+const TIME_FACTOR = 3;
+
+const TIME_ENDED = "the time for the whole run ended";
+const NONE_PASSES = "no test that reaches it passes without the fault";
+
+/** Why a run that did not end by itself says nothing of a fault. */
+const STOPPED: Readonly<Record<string, string>> = {
+  host: "the host stopped the run",
+  deadline: TIME_ENDED,
+  paused: "the host paused break-check during the run",
+};
+
+/** Try every fault of `trials`, so many at a time as it has jobs, each against its nearest tests before any against farther ones. A fault the time does not reach is `not-run`. */
+export async function runTrials(trials: Trials): Promise<TrialResults> {
+  const shared: SharedTrials = { ...trials, waiting: trials.faults.map((fault, at) => waitingOf(trials, fault, at)), tried: [], unbroken: new Map(), alreadyFailing: new Set(), problems: new Set() };
+  const jobs = await Promise.allSettled(Array.from({ length: trials.jobs }, (_, job) => work(shared, job)));
+  const broken = jobs.find((job) => job.status === "rejected");
+  if (broken !== undefined) throw broken.reason;
+  const alreadyFailing = [...shared.alreadyFailing].toSorted((a, b) => a.localeCompare(b));
+  return { tried: shared.tried, alreadyFailing, problems: [...shared.problems] };
+}
+
+/** `fault`, numbered `at`, before any of the tests of `trials` has run with it. */
+function waitingOf(trials: Trials, fault: Fault, at: number): Waiting {
+  const tests = trials.tests[fault.file] ?? [];
+  return { at, attempt: { fault, of: tests.length, ran: 0, isSkipped: false }, batches: batchesOf(tests) };
+}
+
+/** Run one batch after another of the faults that wait in `shared`, as job `job`, until none does. */
+async function work(shared: SharedTrials, job: number): Promise<void> {
+  for (let next = shared.waiting.shift(); next !== undefined; next = shared.waiting.shift()) await step(shared, job, next);
+}
+
+/** Try the next batch of `waiting` in job `job` of `shared`: settle its fault, or put it behind the others. */
+async function step(shared: SharedTrials, job: number, waiting: Waiting): Promise<void> {
+  const { at, attempt, batches } = waiting;
+  const [files, ...rest] = batches;
+  if (files === undefined) return settle(shared, at, { attempt, outcome: exhausted(attempt) });
+  const verdict = await tryBatch(shared, { job, fault: attempt.fault }, files);
+  if (verdict.kind !== "passed" && verdict.kind !== "blind") return settle(shared, at, { attempt, outcome: settledBy(verdict, attempt) });
+  const further = afterPassing(attempt, files, verdict);
+  if (rest.length === 0) return settle(shared, at, { attempt, outcome: exhausted(further) });
+  shared.waiting.push({ at, attempt: further, batches: rest });
+}
+
+function settle(shared: SharedTrials, at: number, { attempt, outcome }: Settled): void {
+  const { tried } = shared;
+  tried[at] = { fault: attempt.fault, outcome };
+}
+
+/** `attempt` once `files` have said nothing against its fault, as `verdict` has it. */
+function afterPassing(attempt: Attempt, files: readonly string[], verdict: Skipping & Pick<Verdict, "kind">): Attempt {
+  const ran = verdict.kind === "passed" ? attempt.ran + files.length : attempt.ran;
+  return { ...attempt, ran, isSkipped: attempt.isSkipped || verdict.isSkipped };
+}
+
+/** What is said of the fault of `attempt`, which no batch is left for. */
+function exhausted(attempt: Attempt): Outcome {
+  const { of, ran, isSkipped } = attempt;
+  if (of === 0) return { kind: "no-test" };
+  return ran === 0 ? { kind: "not-run", why: NONE_PASSES } : { kind: "not-caught", isSkipped };
+}
+
+/** The test files of `tests` in the runs they are tried in, nearest first. */
+export function batchesOf(tests: readonly ReachingTest[]): string[][] {
+  const ordered = tests.toSorted((a, b) => a.distance - b.distance || a.test.localeCompare(b.test));
+  const near = ordered.filter(({ distance }) => distance <= NEAR);
+  return [...chunked(near), ...chunked(ordered.slice(near.length))];
+}
+
+const chunked = (tests: readonly ReachingTest[]): string[][] =>
+  Array.from({ length: Math.ceil(tests.length / BATCH) }, (_, index) => tests.slice(index * BATCH, (index + 1) * BATCH).map(({ test }) => test));
+
+/** What `outcome` settles for an attempt: the `ran` of `of` tests that passed before a run that was never made still count, and `isSkipped` says one was skipped. */
+function settledBy(outcome: Outcome, { ran, of, isSkipped }: Attempt): Outcome {
+  return outcome.kind === "not-run" && ran > 0 ? { kind: "partial", ran, of, isSkipped } : outcome;
+}
+
+/** What `files` say of `fault`, tried by job `job` with what `shared` holds. */
+async function tryBatch(shared: SharedTrials, { job, fault }: Turn, files: readonly string[]): Promise<Verdict | Outcome> {
+  const unbroken = await unbrokenInTime(shared, job, files);
+  if ("why" in unbroken) return { kind: "not-run", why: unbroken.why };
+  const timeLimitMs = TIME_FACTOR * unbroken.wallMs;
+  const end = await shared.run({ job, files, fault, timeLimitMs, bail: unbroken.observed.failed.size === 0 });
+  if (end.stopped === "memory" || end.stopped === "time") return { kind: "limit", limit: end.stopped, limitMs: timeLimitMs };
+  if (end.stopped !== null) return { kind: "not-run", why: STOPPED[end.stopped]! };
+  return verdictOf(unbroken.observed, observedOf(end.report));
+}
+
+const isLate = ({ now, deadline }: SharedTrials): boolean => now() >= deadline;
+
+/** The unbroken run of `files` by job `job`, unless the whole run's time, which `shared` holds, ended before or while it ran. */
+async function unbrokenInTime(shared: SharedTrials, job: number, files: readonly string[]): Promise<Unbroken> {
+  if (isLate(shared)) return { why: TIME_ENDED };
+  const unbroken = await unbrokenOf(shared, job, files);
+  return isLate(shared) ? { why: TIME_ENDED } : unbroken;
+}
+
+/** The unbroken run of `files`, made once, by the job `job` of `shared` that needs it first. */
+function unbrokenOf(shared: SharedTrials, job: number, files: readonly string[]): Promise<Unbroken> {
+  const key = files.join("\n");
+  const known = shared.unbroken.get(key) ?? runUnbroken(shared, job, files);
+  shared.unbroken.set(key, known);
+  return known;
+}
+
+async function runUnbroken(shared: SharedTrials, job: number, files: readonly string[]): Promise<Unbroken> {
+  const end = await shared.run({ job, files, fault: null, timeLimitMs: null, bail: false });
+  const observed = observedOf(end.report);
+  if (end.stopped !== null || observed.ran === 0) return unusable(shared, end, files);
+  for (const test of observed.failed) shared.alreadyFailing.add(test);
+  return { observed, wallMs: end.wallMs };
+}
+
+/** Why the unbroken run of `files`, which ended as `end`, cannot be compared with, noted in `shared` unless the whole run's time ended. */
+function unusable(shared: SharedTrials, end: RunEnd, files: readonly string[]): Unbroken {
+  const why = unbrokenWhy(end, files);
+  if (end.stopped !== "deadline") shared.problems.add(why);
+  return { why };
+}
+
+function unbrokenWhy(end: RunEnd, files: readonly string[]): string {
+  if (end.stopped === "memory") return `the unbroken run of ${files.join(", ")} reached the memory limit: pass a larger --memory`;
+  if (end.stopped !== null) return STOPPED[end.stopped] ?? "the unbroken run was stopped";
+  return `the unbroken run of ${files.join(", ")} gave no test result`;
+}
