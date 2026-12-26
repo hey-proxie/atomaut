@@ -174,8 +174,10 @@ async function runChecks(input: ChecksInput): Promise<number> {
  * (HEY-416), so they would have run on an edit made meanwhile, and a pass would be stamped on a tree they never ran on.
  */
 function unmovedStamp(root: string, stamp: CheckedRun, acts: RunActs): CheckedRun {
-  if (stamp.tree === null || stamp.base !== undefined || treeToStamp(root, acts) === stamp.tree) return stamp;
-  console.error("check:changed: no stamp is written: the files changed while the checks ran, so run it again before you push");
+  if (stamp.tree === null || stamp.base !== undefined) return stamp;
+  const tree = treeToStamp(root, acts);
+  if (tree === stamp.tree) return stamp;
+  if (tree !== null) console.error("check:changed: no stamp is written: the files changed while the checks ran, so run it again before you push");
   return { ...stamp, tree: null };
 }
 

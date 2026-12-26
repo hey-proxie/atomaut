@@ -94,6 +94,24 @@ test("a file edited while the stages ran leaves no stamp: the tests that start a
   assert.equal(existsSync(stampPathOf(root)), false);
 });
 
+/** A `treeOf` that answers the first time it is asked and fails after that. */
+function treeOnce(): RunActs["tree"] {
+  let isRead = false;
+  return (root) => {
+    if (isRead) throw new Error("git add failed");
+    isRead = true;
+    return treeOf(root);
+  };
+}
+
+test("a tree that can no longer be made once the stages ended leaves no stamp, and does not say the files changed", async (context) => {
+  const said = context.mock.method(console, "error", () => {});
+  const root = repository();
+  assert.equal(await check([], root, { ...actsEnding(), tree: treeOnce() }), 0);
+  assert.equal(existsSync(stampPathOf(root)), false);
+  assert.equal(said.mock.calls.some((call) => String(call.arguments[0]).includes("files changed")), false);
+});
+
 test("a tree that cannot be made still runs the check, and removes the stamp an earlier pass left", async () => {
   const root = repository();
   assert.equal(await check([], root), 0);

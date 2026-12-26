@@ -1,7 +1,7 @@
 /**
  * module: how many test workers `check:changed` may start inside the memory its command may use (HEY-416)
  *
- * rstest's own process takes 1 to 2 GB while the tests run, and a heavy test file's worker about 0.9 GB. The toolchain starts half the cores, 8 on the agents host, which passed both 4 GiB and 5.7 GiB.
+ * rstest's own process takes 1 to 2 GB while the tests run, and a heavy test file's worker 0.8 to 1.5 GB, though few files are heavy. The toolchain starts half the cores, 8 on the agents host, which passed both 4 GiB and 5.7 GiB.
  */
 import { readFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
