@@ -34,7 +34,7 @@ export type PluginsStand = {
 /** The inputs of `answerOf`: the host file, the checks and the rest of what the answer is made of, each defaulted. */
 export type AnswerOptions = Readonly<{
   host?: unknown; checks?: Readonly<Record<string, readonly PluginCheck[]>>; claude?: ClaudePlugins; note?: string | null; messaging?: MessagingState; refused?: readonly Readonly<{ plugin: string; why: string }>[];
-  checkedAt?: string | null; checking?: boolean; platform?: string;
+  checkedAt?: string | null; checking?: boolean; platform?: string; unread?: Readonly<Record<string, string>>;
 }>;
 
 /** The status and the JSON body a plugins call is answered with. */

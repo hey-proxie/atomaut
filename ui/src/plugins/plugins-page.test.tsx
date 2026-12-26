@@ -36,6 +36,18 @@ describe("the age of the checks the page draws (A11-270)", () => {
   });
 });
 
+describe("a plugin that is not read yet (HEY-442)", () => {
+  it("is read again every 2 seconds until it is read, and then no more", async () => {
+    let answer = answerOf({ unread: { linear: "Not read yet: late." } });
+    const { fetchWith } = await pageOn({ plugins: pluginsOf({ answer: () => answer }) });
+    expect(within(head("Tracker")).getByText("Not read yet")).toBeTruthy();
+    answer = answerOf();
+    await waitFor(() => expect(within(head("Tracker")).getByText("Checks pass")).toBeTruthy(), { timeout: CHECKING_MS + 1_000 });
+    await new Promise((done) => setTimeout(done, CHECKING_MS + 400));
+    expect(plugged(fetchWith)).toHaveLength(2);
+  });
+});
+
 describe("the attention badge before the first checks (A11-270)", () => {
   it("counts only an answer whose checks have finished", () => {
     expect(attentionShown({ state: "ready", data: answerOf({ checks: FAILING }) })).toBe(1);

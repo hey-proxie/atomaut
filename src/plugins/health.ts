@@ -78,7 +78,7 @@ function entryOf(plugin: CatalogPlugin, input: HealthInput, context: PlanContext
   const { place, secrets, commandOnly } = installSetupOf(plugin, report, input);
   const state = stateOf({ isFailed: failure !== null, isEnabled: enabled, isNamed });
   return { name: plugin.name, concern: plugin.concern, version: input.version, contract: plugin.contract, where: whereOf(plugin), description: plugin.description, state, installed: isInstalled, enabled,
-    checks, failure, controls: controlsOf(plugin, { installed: isInstalled, enabled, commandOnly }, context), installCommand: installCommandOf(plugin, report), secrets, installSettings: installSettingsOf(plugin), settingKeys: Object.values(plugin.settings).map((entry) => messagingKeyAt(entry.key, place)) };
+    checks, failure, unread: input.unread?.[plugin.name] ?? null, controls: controlsOf(plugin, { installed: isInstalled, enabled, commandOnly }, context), installCommand: installCommandOf(plugin, report), secrets, installSettings: installSettingsOf(plugin), settingKeys: Object.values(plugin.settings).map((entry) => messagingKeyAt(entry.key, place)) };
 }
 
 function installSetupOf(plugin: CatalogPlugin, report: BlockReport, input: HealthInput): InstallSetup {

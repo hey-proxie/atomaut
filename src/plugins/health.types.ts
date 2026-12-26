@@ -63,6 +63,8 @@ export type PluginEntry = Readonly<{
   enabled: boolean;
   checks: readonly PluginCheck[];
   failure: Failure | null;
+  /** Why the plugin's checks have not been read yet (they did not finish once, and run again), in the sentence the page shows, or null. */
+  unread: string | null;
   controls: Controls;
   /** `atomaut plugin install <name>`, with `--replace` over another plugin and a `--set` of each suggested value or placeholder, as `installCommandOf` says. */
   installCommand: string;
@@ -109,6 +111,8 @@ export type HealthInput = Readonly<{
   checks: Readonly<Record<string, readonly PluginCheck[]>>;
   /** Why the project's `messaging` key is not usable, when the plugin it names could not be asked for its checks (its words, with the fix). */
   messagingFailure?: Failure | null;
+  /** Why each plugin that is not read yet is not, by plugin name. */
+  unread?: Readonly<Record<string, string>>;
   /** atomaut's release, as `vX.Y.Z`. */
   version: string;
   /** The machine's platform, which decides whether a Keychain secret is taken on the page (A11-445). This process's when left out. */

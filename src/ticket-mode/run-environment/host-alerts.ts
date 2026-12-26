@@ -5,7 +5,7 @@ import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { HANG_CONF_PATH, hangConfigFindings, realHostReads } from "../../host/hang-settings.ts";
 import type { HostReads } from "../../host/hang-settings.types.ts";
-import { levelLine } from "../../lib/text/level-line.ts";
+import { countMiss, forgetMisses } from "../../lib/text/misses-in-a-row.ts";
 import { DECLARATION_IN_SETTINGS, settingsRootsIn } from "../../lib/state-files/settings-root.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { hostFilePath } from "../settings/settings.ts";
@@ -307,9 +307,6 @@ async function ask<T>(read: HostRead<T>, ms: number, name: string): Promise<Answ
   }
 }
 
-/** How many failures of one read in a row the board logs as an error. One alone is what a busy disk does to a read that takes milliseconds, and the next pass asks again. */
-const MISSES_FOR_AN_ERROR = 2;
-
 /**
  * The `answer`'s value, or `previous` when the read failed. A failed read is not an alert either, since the board cannot name what it did not see.
  * @param state the board's host alert state
@@ -318,7 +315,7 @@ const MISSES_FOR_AN_ERROR = 2;
  */
 function heldOr<T>(state: HostAlertState, answer: Answer<T>, previous: T): T {
   if ("value" in answer) {
-    state.misses.delete(answer.name);
+    forgetMisses(state.misses, answer.name);
     return answer.value;
   }
   sayMiss(state, answer);
@@ -326,18 +323,16 @@ function heldOr<T>(state: HostAlertState, answer: Answer<T>, previous: T): T {
 }
 
 /**
- * Counts one more failure in a row of the read `name` in the board's `state`, and logs the first as information and the second as an error. The ones after it are not logged, until the read has answered again.
+ * Counts one more failure in a row of the read `name` in the board's `state`, and logs what the rule of misses in a row says of it.
  * @param state the board's host alert state
  * @param miss the read that failed
  * @param miss.name what the read is called
  * @param miss.error why it failed
  */
 function sayMiss(state: HostAlertState, { name, error }: FailedRead): void {
-  const misses = (state.misses.get(name) ?? 0) + 1;
-  state.misses.set(name, misses);
   const words = `${name} could not be read, so its alert keeps the last answer: ${error}`;
-  if (misses === 1) log(levelLine(words, "info"));
-  if (misses === MISSES_FOR_AN_ERROR) log(`${words} (${misses} times in a row)`);
+  const { line } = countMiss(state.misses, name, { first: words, again: words });
+  if (line !== null) log(line);
 }
 
 /**

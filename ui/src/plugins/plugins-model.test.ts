@@ -42,6 +42,16 @@ describe("a card's status, in words", () => {
     expect(checkRowsOf(concern, NOT_CHECKED_YET)).toEqual([{ name: "tracker (linear)", detail: "Not checked yet: the checks are running.", tone: "unknown", fixes: [] }]);
   });
 
+  it("says Not read yet for a plugin whose checks did not finish once, with why and no fix, and keeps Failed for one that also failed to load (HEY-442)", () => {
+    const sentence = "Not read yet: its checks did not finish within 10 seconds. They run again within a minute.";
+    const unread = concernOf(answerOf({ unread: { linear: sentence } }), "tracker");
+    expect(statusOf(unread, null)).toEqual({ tone: "unknown", text: "Not read yet" });
+    expect(checkRowsOf(unread, null)).toEqual([{ name: "tracker (linear)", detail: sentence, tone: "unknown", fixes: [] }]);
+    const failed = { ...unread, plugins: unread.plugins.map((plugin) => ({ ...plugin, state: "failed" as const, failure: { why: "no key", fix: "set it" } })) };
+    expect(statusOf(failed, null)).toEqual({ tone: "danger", text: "Failed" });
+    expect(checkRowsOf(failed, null).map(({ detail }) => detail)).toEqual(["no key", sentence]);
+  });
+
   it("shows the plugin that runs the concern, else the one a block names", () => {
     const exposure = concernOf(answerOf(), "exposure");
     const reviewer = concernOf(answerOf({ host: {} }), "reviewer");

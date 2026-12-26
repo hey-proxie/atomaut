@@ -5,12 +5,12 @@ import { TOOL_ROOT } from "../install/paths.ts";
 import { versionNameOf } from "../install/tool-copy/tool-versions.ts";
 import { blockOf } from "./concerns.ts";
 import { pluginHealth } from "./health.ts";
-import type { PluginHealth } from "./health.types.ts";
+import type { Failure, PluginHealth } from "./health.types.ts";
 import { settingsOfBlock } from "./loader.ts";
 import type { PluginCheck } from "./manifest.types.ts";
 import { pluginNamed } from "./registry.ts";
 import type { MessagingState } from "./view.types.ts";
-import type { CheckRun, Checked, Deferred, HealthSources, Loaded, MessagingCheck, MessagingChecked, OutOfProcess, Target, Task } from "./health-read.types.ts";
+import type { CheckRun, Checked, Deferred, HealthSources, Late, Loaded, MessagingCheck, MessagingChecked, OutOfProcess, PluginFound, Target, Task } from "./health-read.types.ts";
 
 export const CHECK_MS = 10_000;
 
@@ -31,12 +31,24 @@ export function toolVersionOf(): string {
 
 const LATE = Symbol("late");
 
+/** The name the messaging plugin's late checks are counted under: which plugin it is may not be known when they are late. */
+export const MESSAGING_LATE = "messaging";
+
+/**
+ * What checks that did not finish within `ms` say, and the one thing to do.
+ * @param ms how long they were allowed, in milliseconds
+ */
+export const lateWords = (ms: number): Failure => ({ why: `its checks did not finish within ${ms / 1000} seconds`, fix: "run atomaut doctor to see them" });
+
 /**
  * The one failing row of a plugin whose checks did not finish in time.
  * @param name the plugin's name
  * @param ms how long its checks were allowed, in milliseconds
  */
-const lateRow = (name: string, ms: number): PluginCheck => ({ name: `plugin ${name}`, ok: false, detail: `its checks did not finish within ${ms / 1000} seconds`, fix: "run atomaut doctor to see them" });
+const lateRow = (name: string, ms: number): PluginCheck => {
+  const { why, fix } = lateWords(ms);
+  return { name: `plugin ${name}`, ok: false, detail: why, fix };
+};
 
 const messagingStateOf = async (sources: HealthSources): Promise<MessagingState> => (sources.messaging === undefined ? NOT_READ : sources.messaging.state());
 
@@ -55,7 +67,7 @@ export function checkEnabled(sources: HealthSources, outOfProcess: OutOfProcess)
     const plugin = report.enabled ? pluginNamed(sources.catalog, report.provider) : undefined;
     return plugin?.where === "bundled" ? [{ name: plugin.name, run: () => outOfProcess.checkOf(plugin.name) }] : [];
   });
-  return checkTargets(sources, targets, () => messagingFoundOf(outOfProcess.messagingOf, sources.limitMs));
+  return checkTargets(sources, targets, () => messagingFoundOf(sources, outOfProcess.messagingOf));
 }
 
 /**
@@ -66,11 +78,17 @@ export function checkEnabled(sources: HealthSources, outOfProcess: OutOfProcess)
  */
 async function checkTargets(sources: HealthSources, targets: readonly Target[], messagingOf: MessagingCheck): Promise<Checked> {
   const { limitMs } = sources;
-  const own = targets.map(({ name, run }) => async () => [name, await checksOf(name, run, limitMs)] as const);
-  const [rows, messaging] = limitMs === undefined ? [await inTurn(own), await messagingOf()] : await Promise.all([together(own), messagingOf()]);
-  const checks: Record<string, readonly PluginCheck[]> = Object.fromEntries(rows);
+  const own = targets.map(({ name, run }) => () => checksOf(name, run, limitMs));
+  const [found, messaging] = limitMs === undefined ? [await inTurn(own), await messagingOf()] : await Promise.all([together(own), messagingOf()]);
+  const checks: Record<string, readonly PluginCheck[]> = Object.fromEntries(found.map(({ name, rows }) => [name, rows]));
   if (messaging !== null && "checks" in messaging) checks[messaging.provider] = messaging.checks;
-  return { checks, messagingFailure: messaging !== null && "failure" in messaging ? messaging.failure : null };
+  return { checks, messagingFailure: messaging !== null && "failure" in messaging ? messaging.failure : null, late: [...found.filter(({ isLate }) => isLate).map(({ name }) => ({ name, row: name })), ...lateMessaging(messaging)] };
+}
+
+/** The messaging plugin's entry among the late checks, when `messaging` says they did not finish. */
+function lateMessaging(messaging: MessagingChecked): readonly Late[] {
+  if (messaging?.late !== true) return [];
+  return [{ name: MESSAGING_LATE, row: "checks" in messaging ? messaging.provider : null }];
 }
 
 /** Runs `tasks` one after another. */
@@ -86,12 +104,12 @@ async function inTurn<T>(tasks: readonly Task<T>[]): Promise<T[]> {
  * @param run asks the plugin for its checks
  * @param ms how long the checks may run, or undefined for no limit
  */
-async function checksOf(name: string, run: CheckRun, ms: number | undefined): Promise<readonly PluginCheck[]> {
+async function checksOf(name: string, run: CheckRun, ms: number | undefined): Promise<PluginFound> {
   try {
-    const checks = await within(run, ms);
-    return checks === LATE ? [lateRow(name, ms ?? 0)] : checks;
+    const rows = await within(run, ms);
+    return rows === LATE ? { name, rows: [lateRow(name, ms ?? 0)], isLate: true } : { name, rows, isLate: false };
   } catch (error) {
-    return [{ name: `plugin ${name}`, ok: false, detail: `its checks could not run: ${messageOf(error)}`, fix: "update atomaut, or the plugin" }];
+    return { name, rows: [{ name: `plugin ${name}`, ok: false, detail: `its checks could not run: ${messageOf(error)}`, fix: "update atomaut, or the plugin" }], isLate: false };
   }
 }
 
@@ -112,22 +130,26 @@ async function beforeDeadline<T>(run: Deferred<T>, ms: number): Promise<T | type
 }
 
 /**
- * The messaging plugin's checks, run out of this process: the provider it names keys them, and checks that throw, or do not finish in time, are the messaging failure.
+ * The messaging plugin's checks, run out of this process: the provider it names keys them, and checks that throw, or do not finish in time, are the messaging failure. Late ones are marked late
+ * only when the project enables a messaging plugin, since there is none to read again otherwise.
+ * @param sources the health read, with its time limit and the messaging plugin's state
  * @param run asks the messaging plugin for its checks, out of this process
- * @param ms how long the checks may run, or undefined for no limit
  */
-async function messagingFoundOf(run: OutOfProcess["messagingOf"], ms: number | undefined): Promise<MessagingChecked> {
+async function messagingFoundOf(sources: HealthSources, run: OutOfProcess["messagingOf"]): Promise<MessagingChecked> {
+  const { limitMs } = sources;
   try {
-    return messagingAnswered(await within(run, ms), ms);
+    return await messagingAnswered(sources, await within(run, limitMs));
   } catch (error) {
     return { failure: { why: messageOf(error), fix: MESSAGING_FIX } };
   }
 }
 
-/** What the out-of-process run `found`, where `LATE` is one that did not finish within `ms`. */
-function messagingAnswered(found: Awaited<ReturnType<OutOfProcess["messagingOf"]>> | typeof LATE, ms = 0): MessagingChecked {
-  if (found === LATE) return { failure: { why: `its checks did not finish within ${ms / 1000} seconds`, fix: "run atomaut doctor to see them" } };
-  return found.provider === null ? null : { provider: found.provider, checks: found.checks };
+/** What the out-of-process run `found`, where `LATE` is one that did not finish in the time limit of `sources`. */
+async function messagingAnswered(sources: HealthSources, found: Awaited<ReturnType<OutOfProcess["messagingOf"]>> | typeof LATE): Promise<MessagingChecked> {
+  if (found !== LATE) return found.provider === null ? null : { provider: found.provider, checks: found.checks };
+  const state = await messagingStateOf(sources);
+  const failure = lateWords(sources.limitMs ?? 0);
+  return state.provider !== null && state.enabled ? { failure, late: true } : { failure };
 }
 
 /**
@@ -137,7 +159,7 @@ function messagingAnswered(found: Awaited<ReturnType<OutOfProcess["messagingOf"]
  * @param checked what the checks found
  */
 export const healthOf = (sources: HealthSources, loaded: Loaded, checked: Checked): PluginHealth =>
-  pluginHealth({ catalog: sources.catalog, providers: sources.providers, messaging: loaded.messaging, load: loaded.load, checks: checked.checks, messagingFailure: checked.messagingFailure, version: sources.version });
+  pluginHealth({ catalog: sources.catalog, providers: sources.providers, messaging: loaded.messaging, load: loaded.load, checks: checked.checks, messagingFailure: checked.messagingFailure, unread: checked.unread, version: sources.version });
 
 /**
  * Loads the plugins the host enables, asks each for its checks, and answers the account of every concern and plugin.
@@ -173,7 +195,7 @@ async function messagingChecksOf(sources: HealthSources, state: MessagingState, 
   const { checks: run } = sources.messaging;
   const found = await attemptAsync(() => within(run, ms));
   if (!found.ok) return { failure: { why: messageOf(found.error), fix: MESSAGING_FIX } };
-  return { provider: state.provider, checks: found.value === LATE ? [lateRow(state.provider, ms ?? 0)] : found.value };
+  return found.value === LATE ? { provider: state.provider, checks: [lateRow(state.provider, ms ?? 0)], late: true } : { provider: state.provider, checks: found.value };
 }
 
 /**
