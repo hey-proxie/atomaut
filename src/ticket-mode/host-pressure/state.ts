@@ -32,10 +32,6 @@ export const QUIET_SAMPLES = 3;
 /** The share of memory still available under which the host is under pressure, whatever stalls. */
 export const LOW_AVAILABLE_SHARE = 0.05;
 
-/** The figures the pressure watch (HEY-159) holds the host against, which are the marks below: io full for `pressure`, and cpu some for `busy`. */
-
-
-
 const PRESSURE_MARKS: readonly Mark[] = [
   { name: "memory some", on: "memory", of: ({ psi }) => psi.memory.some.avg10, atLeast: 10 },
   { name: "memory full", on: "memory", of: ({ psi }) => psi.memory.full.avg10, atLeast: 2 },
@@ -141,7 +137,6 @@ function loadReason({ load, cores, inUse }: HostSample): string[] {
   const full = inUse === undefined ? "" : ` with ${percentOf(inUse)}% of the processors in use`;
   return [`load ${load.toFixed(1)} past ${cores} cores${full}`];
 }
-
 
 /**
  * The load that starts are held by at `now`, after the `look` the jobserver made last: {@link heldLoad} of `reading`, with the share in use of that look only while it is no older than {@link PROCESSOR_WINDOW_MS}. A look

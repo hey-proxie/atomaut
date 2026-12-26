@@ -1,8 +1,8 @@
 // @ts-check
 /**
- * The runnable processes of the runs' scopes (HEY-451): how many each has, and whether the run is held to a share of the host, so that its waiting is not the host's. A leaf: the host's sample reads through it.
+ * The runnable processes of a scope or a service (HEY-451): how many it has, and whether it is held to a share of the host, so that its waiting is not the host's. A leaf: the host's sample reads through it.
  *
- * A SCOPE IS HELD to a share when its `cpu.max` has a quota under the host's cores, or when more than half of its runnable processes are pinned to fewer CPUs than the host has.
+ * A SCOPE, OR A SERVICE, IS HELD to a share when its `cpu.max` has a quota under the host's cores, or when more than half of its runnable processes are pinned to fewer CPUs than the host has.
  *
  * A PROCESS IS COUNTED BY ITS MAIN THREAD, one read each: reading every thread would cost thousands of reads per look on a loaded host. A run whose worker threads do the work is under-counted and not taken for held.
  */
@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { groupBy } from "../../lib/values/group-by.ts";
 import { pidsUnder } from "./run-processes.ts";
-import type { HeldScopes, Runnable, RunnableRun, RunnableSeams, Share } from "./runnable.types.ts";
+import type { SampleScopes, Runnable, RunnableRun, RunnableSeams, Share } from "./runnable.types.ts";
 
 /** The cores the `cpu.max` text `text` allows, or null for no quota or a text that says none. PURE. */
 export function quotaCores(text: string): number | null {
@@ -57,10 +57,10 @@ export function cpuCount(list: string): number {
 }
 
 /** The units of the runs of `scopes` that are held to a share: a run is when one of its scopes is. PURE. */
-export const heldUnits = (scopes: HeldScopes): ReadonlySet<string> => new Set(scopes.filter((scope) => scope.isHeld === true).map(({ unit }) => unit));
+export const heldUnits = (scopes: SampleScopes): ReadonlySet<string> => new Set(scopes.filter((scope) => scope.isHeld === true).map(({ unit }) => unit));
 
 /** The run of `scopes` with the most runnable processes and their number, or null when no run has one. PURE. */
-export function mostRunnable(scopes: HeldScopes): RunnableRun | null {
+export function mostRunnable(scopes: SampleScopes): RunnableRun | null {
   const runs = [...groupBy(scopes, (scope) => scope.unit)].map(([unit, all]) => ({ unit, runnable: all.reduce((sum, scope) => sum + (scope.runnable ?? 0), 0) }));
   const most = runs.toSorted((a, b) => b.runnable - a.runnable)[0];
   return most === undefined || most.runnable === 0 ? null : most;
