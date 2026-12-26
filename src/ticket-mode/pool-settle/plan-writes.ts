@@ -1,6 +1,6 @@
 // @ts-check
 
-/** What an attached plan writes: the Before-merge lines it moves to After merge in the ticket, the stamp it is written with, and its attach to the tracker. */
+/** What an attached plan writes: the Before-merge lines it moves to After merge in the ticket, the lines it narrows in the ticket's Decisions, the stamp it is written with, and its attach to the tracker. */
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { recordStampedPlan } from "../queue/queue-ticket-text.ts";
 import { forgetRun, log, messageOf, runPlace, update } from "../pool/pool-state.ts";
@@ -11,6 +11,7 @@ import { stampedPlan, urlsNamedIn } from "../plan-claims/plan-stamp.ts";
 import type { PlanStamp } from "../plan-claims/plan-stamp.types.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { withMoves } from "../pool-ticket-text/after-merge-move.ts";
+import { heldNarrowings, withNarrowings } from "../narrowed-lines/narrowing-entry.ts";
 import { dateOf } from "../pool/pool-answer.ts";
 import { recordAnswer } from "../queue/queue-answer.ts";
 import { blockersOfPlan, writePlanBlockers } from "../pool-ticket-text/pool-plan-blockers.ts";
@@ -40,7 +41,7 @@ const movedOn = (queue: Queue, { key, briefed }: Pick<Moving, "key" | "briefed">
 /**
  * Attach the plan `found` the board takes for the single-ticket planning run `entry`, close its workspace, and queue the ticket again to be worked: the Before-merge lines it moves are written into the ticket first, and the
  * tickets its work waits on are the tracker's blockers before the ticket is queued again, so no run of it starts before they are there to be read (A11-272). Nothing more is done once `current` says the run is no longer
- * the one whose plan this is. A plan that moves nothing awaits nothing before its attach, so the slot it frees is filled in this same pass.
+ * the one whose plan this is. A plan that moves and narrows nothing awaits nothing before its attach, so the slot it frees is filled in this same pass.
  * The ticket is queued again after this pass has decided, so a pass is asked for and the run starts at once, not at the next interval.
  * @param context the pool the run is on
  * @param entry the planning run whose plan is attached
@@ -55,8 +56,8 @@ const movedOn = (queue: Queue, { key, briefed }: Pick<Moving, "key" | "briefed">
 export async function attachTaken(context: PoolContext, entry: Entry, options: TakenPlanOptions): Promise<void> {
   const { found, taking: { current, ends: endsOf } } = options;
   if (!current()) return;
-  const moving = { key: entry.ticket.key, moves: found.moves, briefed: entry.briefedAgainst };
-  const stamped = found.moves.length === 0 ? moving.briefed : await writeMoves(context, moving);
+  const moving = { key: entry.ticket.key, moves: found.moves, narrowings: found.narrowings, briefed: entry.briefedAgainst };
+  const stamped = isLeftUnwritten(moving) ? moving.briefed : await writeMoves(context, moving);
   const stamp = await attachFilesTo(context, { moving, files: found.files, stamped });
   if (!current()) return;
   const named = blockersOfPlan(found.files, moving.key);
@@ -110,26 +111,27 @@ function recordedOf(moving: Moving, stamped: TicketRead | undefined, stamp: Plan
  * @param moving.moves the Before-merge lines the plan moves to After merge
  * @param moving.briefed the text the planner read, when it was recorded
  */
-async function writeMoves(context: PoolContext, { key, moves, briefed }: Moving): Promise<TicketRead | undefined> {
+async function writeMoves(context: PoolContext, moving: Moving): Promise<TicketRead | undefined> {
+  const { key, moves, narrowings, briefed } = moving;
   const { now, source } = context;
-  if (moves.length === 0) return briefed;
+  if (isLeftUnwritten(moving)) return briefed;
   if (source.updateTicketText === undefined) return unwrittenMove(key, briefed, "this tracker cannot edit a ticket's text");
   const date = dateOf(briefed?.readAt ?? now());
-  const written = await writeMovesTo(context, { key, moves, date });
+  const written = await writeMovesTo(context, { key, moves, narrowings, date });
   if ("why" in written) return unwrittenMove(key, briefed, written.why);
   const { fresh, rewritten } = written;
-  const planned = briefed === undefined ? null : withMoves(briefed.description, moves, date);
+  const planned = briefed === undefined ? null : rewrittenFrom(briefed.description, { key, moves, narrowings, date });
   return planned !== null && isSameApartFromRecords(planned, rewritten, boardRecordsOf(context.store.get(), key)) ? ticketReadOf({ description: rewritten, updatedAt: fresh.updatedAt }, now()) : briefed;
 }
 
 function unwrittenMove(key: string, briefed: TicketRead | undefined, why: string): TicketRead | undefined {
-  log(`${key}: ${why}, so the lines its plan moves to After merge stay under Before merge in the ticket`);
+  log(`${key}: ${why}, so the ticket does not record the lines its plan moves to After merge or narrows`);
   return briefed;
 }
 
-async function writeMovesTo(context: PoolContext, { key, moves, date }: MoveWrite): Promise<TicketWrite> {
+async function writeMovesTo(context: PoolContext, write: MoveWrite): Promise<TicketWrite> {
   try {
-    const written = await writeTicketMoves(context, { key, moves, date });
+    const written = await writeTicketMoves(context, write);
     return written;
   } catch (error) {
     if (isTransient(error)) throw error;
@@ -137,14 +139,24 @@ async function writeMovesTo(context: PoolContext, { key, moves, date }: MoveWrit
   }
 }
 
-async function writeTicketMoves(context: PoolContext, { key, moves, date }: MoveWrite): Promise<TicketWrite> {
+async function writeTicketMoves(context: PoolContext, write: MoveWrite): Promise<TicketWrite> {
+  const { key, narrowings } = write;
   const { source } = context;
   const fresh = await source.read(key);
   if (fresh === null) return { why: `the tracker has no ticket ${key}` };
-  const rewritten = withMoves(fresh.description, moves, date);
+  const gone = narrowings.length - heldNarrowings(fresh.description, narrowings).length;
+  if (gone > 0) log(`${key}: ${gone} of the lines its plan narrows are no longer in the ticket, so they are not written`);
+  const rewritten = rewrittenFrom(fresh.description, write);
   if (rewritten !== fresh.description) await source.updateTicketText!(key, { description: rewritten });
   return { fresh, rewritten };
 }
+
+/** Whether the plan, with no `moves` and no `narrowings`, leaves the ticket's text as it is. PURE. */
+const isLeftUnwritten = ({ moves, narrowings }: Moving): boolean => moves.length === 0 && narrowings.length === 0;
+
+/** `description` with the plan's `moves` made and then its `narrowings` recorded on `date`, those of lines it holds. PURE. */
+const rewrittenFrom = (description: string, { moves, narrowings, date }: MoveWrite): string =>
+  withNarrowings(withMoves(description, moves, date), heldNarrowings(description, narrowings), date);
 
 /**
  * Stamp the plan a planning run wrote with the text of the ticket it was briefed with (A11-167, ADR 0005): the file that matches the host file's `tickets.plan` gets a `## Planned against` section before its
@@ -181,7 +193,7 @@ export function movedFieldsOf(context: PoolContext, { key, briefed }: Moving, re
 }
 
 /**
- * Write the lines the plan moves into its ticket ({@link writeMoves}), stamp the plan with the text the ticket then holds, and attach `files` to the ticket, on a tracker that takes plans. Returns what the queue records of it: the
+ * Write the lines the plan moves or narrows into its ticket ({@link writeMoves}), stamp the plan with the text the ticket then holds, and attach `files` to the ticket, on a tracker that takes plans. Returns what the queue records of it: the
  * stamp, and the run's copy of the ticket moved on to the board's rewrite, or null when there is neither. Throws what the tracker throws, for the caller to retry or hand back.
  * @param context the pool the run is on
  * @param files the plan's files

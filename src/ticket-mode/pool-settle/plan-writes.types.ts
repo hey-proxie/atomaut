@@ -1,3 +1,4 @@
+import type { Narrowing } from "../narrowed-lines/narrowed-lines.types.ts";
 import type { Move } from "../pool-ticket-text/after-merge-move.types.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 import type { Ticket } from "../ticket-source/source.ts";
@@ -6,8 +7,8 @@ import type { RoundEnd } from "../outcomes/round-end.types.ts";
 import type { PlannedAgainst } from "../queue/queue-ticket-text.types.ts";
 import type { MovedFiles } from "./plan-attach.types.ts";
 
-/** What a plan moves to After merge: ticket `key`, the moves its plan names, and the text the planner read (`briefed`), when the run recorded one. */
-export type Moving = Readonly<{ key: string; moves: readonly Move[]; briefed: TicketRead | undefined }>;
+/** What a plan writes on its ticket `key`: the moves to After merge and the narrowings its plan names, and the text the planner read (`briefed`), when the run recorded one. */
+export type Moving = Readonly<{ key: string; moves: readonly Move[]; narrowings: readonly Narrowing[]; briefed: TicketRead | undefined }>;
 
 /** What {@link attachTaken} asks of its caller: whether the run is still the one whose plan is attached, and the record of the round that ends with it. */
 export type Taking = Readonly<{ current: () => boolean; ends: () => Map<string, RoundEnd> }>;
@@ -24,8 +25,8 @@ export type PlanFilesRequest = Readonly<{ moving: Moving; files: readonly string
 /** A change made to the queue, which returns the queue as changed. */
 export type QueueChange = (queue: Queue) => Queue;
 
-/** The Before-merge lines of ticket `key` to write as After merge, with the `date` of the planner's read. */
-export type MoveWrite = Readonly<{ key: string; moves: readonly Move[]; date: string }>;
+/** The Before-merge lines of ticket `key` to write as After merge and the narrowings to record, with the `date` of the planner's read. */
+export type MoveWrite = Readonly<{ key: string; moves: readonly Move[]; narrowings: readonly Narrowing[]; date: string }>;
 
 /** A ticket's read after its Before-merge lines were written: the fresh ticket and the text written into it, or why nothing was written. */
 export type TicketWrite = Readonly<{ fresh: Ticket; rewritten: string }> | Readonly<{ why: string }>;

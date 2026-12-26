@@ -1,0 +1,64 @@
+// @ts-check
+
+/** What the board holds a plan's narrowings to before it writes them on the ticket (HEY-452): the judge's answer for a plan about to be attached, and no new one for a plan amended while the building runs. */
+import { realExecAsync } from "../../plugins/real-seams.ts";
+import { escalationReason, OFF_LIST_PREFIX } from "../decisions/escalation.ts";
+import { isTransient } from "../outside-calls/attach-retry.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
+import type { HandedBackOutcome } from "../pool-settle/plan-attach.types.ts";
+import { askHeadless } from "../readiness/headless-claude.ts";
+import type { Ticket } from "../ticket-source/source.ts";
+import { isWritten, unwrittenNarrowings } from "./narrowing-entry.ts";
+import { JUDGE_BOUNDS, judgeNarrowings } from "./narrowing-judge.ts";
+import type { Judgement, Narrowing } from "./narrowed-lines.types.ts";
+
+/**
+ * How the ticket `key` is handed back instead of its plan being attached, or null when the plan may be: each narrowing not on the ticket yet is judged. A tracker that cannot edit or give the ticket writes nothing, so
+ * nothing is judged, and the reviewer still refuses the gap.
+ * @param context the pool the run is on
+ * @param key the ticket's key
+ * @param narrowings the plan's narrowings
+ */
+export async function narrowingStop(context: PoolContext, key: string, narrowings: readonly Narrowing[]): Promise<HandedBackOutcome | null> {
+  if (context.source.updateTicketText === undefined) return null;
+  const fresh = await readFresh(context, key);
+  const asked = fresh === null ? [] : unwrittenNarrowings(fresh.description, narrowings);
+  if (asked.length === 0) return null;
+  const ask = context.deps.narrowingJudge ?? askHeadless(realExecAsync, context.settings.stateDir, JUDGE_BOUNDS);
+  const judged = await judgeNarrowings(ask, { title: fresh!.title, description: fresh!.description, narrowings: asked });
+  if (typeof judged === "string") return { kind: "needs-human", reason: `${OFF_LIST_PREFIX} the check of the plan's narrowed lines could not run: ${judged}` };
+  const words = givenUp(asked, judged);
+  return words === null ? null : contradicts(words);
+}
+
+/**
+ * The stop of a plan amended after the building started that adds a narrowing: the ticket's waivers are settled before the building run. Null when every narrowing is on the ticket already.
+ * @param context the pool the run is on
+ * @param key the ticket's key
+ * @param narrowings the amended plan's narrowings
+ */
+export async function addedNarrowingStop(context: PoolContext, key: string, narrowings: readonly Narrowing[]): Promise<HandedBackOutcome | null> {
+  if (narrowings.length === 0) return null;
+  const fresh = await readFresh(context, key);
+  const added = narrowings.filter((narrowing) => fresh === null || !isWritten(fresh.description, narrowing));
+  return added.length === 0 ? null : contradicts(`the amended plan narrows ${added.map(({ line }) => `"${line}"`).join(", ")} after the building started, which only a person's Decision can allow`);
+}
+
+/** The ticket `key` read fresh by the pool of `context`, or null when the tracker has it not or refuses to give it. A network or server failure is thrown on, for the attach to be tried again. */
+async function readFresh(context: PoolContext, key: string): Promise<Ticket | null> {
+  try {
+    return await context.source.read(key);
+  } catch (error) {
+    if (isTransient(error)) throw error;
+    return null;
+  }
+}
+
+/** The stop of a plan that may not waive a line, saying `words`, under the `contradicts` item: only a person accepts it. PURE. */
+const contradicts = (words: string): HandedBackOutcome => ({ kind: "needs-human", reason: escalationReason("contradicts", words), escalation: "contradicts" });
+
+/** The words for those of `narrowings` that `judged` says give up what the ticket is for, or null when each keeps it. PURE. */
+function givenUp(narrowings: readonly Narrowing[], judged: readonly Judgement[]): string | null {
+  const lost = narrowings.flatMap(({ line, reads }, at) => (judged[at].verdict === "gives-up" ? `"${line}" read as "${reads}" (${judged[at].why})` : []));
+  return lost.length === 0 ? null : `the plan narrows a line so that the ticket gives up what it is for: ${lost.join("; ")}. A Decision on the ticket that accepts it lets the plan through`;
+}

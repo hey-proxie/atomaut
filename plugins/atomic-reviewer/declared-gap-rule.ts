@@ -11,9 +11,10 @@ export const DECLARED_GAP_FINDING = "One that contradicts a line is a finding an
 export const DECLARED_GAP_RULE = "**Declared gaps**: read the pull request body for every limit, exception, \"does not\", \"not covered\" or \"left as it is\", in any section, \"Decisions made without a person\" included. "
   + "Compare each, word for word, with each line of the ticket's Done-when and Acceptance. A line that says \"every\", \"all\" or \"any\" is contradicted by a single exception. "
   + `${DECLARED_GAP_FINDING} Quote both the body's words and the ticket's line. `
-  + "Only the ticket's own Decisions can allow it: a plan's decision, the body's explanation or a reply cannot. "
+  + "Only a Decision on the ticket allows a gap, and one headed `Decisions (the planner, <date>)` counts like any other. It allows the gap when it names that line, or the same promise, and states the same exception in the same words; a gap wider than the Decision, or a different one, is still a finding. "
+  + "The same promise repeated in the `.acceptance/` file is read as the Decision narrows it. A decision that is only in the plan, the body's explanation and a reply cannot allow a gap. "
   + "A limit that contradicts no line of the ticket is not a finding under this rule, and nor is what a `Partial:` line leaves for a later step. "
-  + "Show the comparison in your review, one line per limit: the body's words, the ticket's line quoted, and whether it contradicts it; write \"Declared gaps: none\" when the body states none. "
+  + "Show the comparison in your review, one line per limit: the body's words, the ticket's line quoted, and whether it contradicts it or is `allowed by` a Decision, quoted; write \"Declared gaps: none\" when the body states none. "
   + "In your Spec table, quote each acceptance line itself, not a paraphrase. "
   + "An acceptance line that starts \"After merge\", or stands under such a heading, is an After-merge line, and the post-merge rules below apply to it. "
   + "So is a line of either section that no branch can meet before merge, because it needs a published release, a person's own machine, or something else the worker cannot reach.";

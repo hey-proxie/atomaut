@@ -10,6 +10,7 @@ import { findingsMiss, findingsRefusal, retriedUrls } from "../plan-claims/block
 import { accountRefusal } from "../brief-text/closed-work-account.ts";
 import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE, folderClaimMisses, folderClaimRefusal, folderClaimRetriedRefusal, parseClaimsGiven, planClaimPaths } from "../plan-claims/path-claims.ts";
 import { plannedMoves } from "../pool-ticket-text/after-merge-move.ts";
+import { plannedNarrowings } from "../narrowed-lines/narrowed-lines.ts";
 import { afterMergeChecksRefusal } from "../after-merge/plan-section.ts";
 import { formatRefusalOf } from "../pool-ticket-text/pool-plan-send-back.ts";
 import { PLAN_FILE_BYTES } from "./pool-outcome.ts";
@@ -87,7 +88,7 @@ function retriedFor(runDirectory: string, key: string): readonly string[] {
 }
 
 /**
- * The files a planning run left in `planDirectory` to attach, and the Before-merge lines the plan moves to After merge (A11-275), or why they cannot be. Only plain markdown files are taken: a planning run is
+ * The files a planning run left in `planDirectory` to attach, the Before-merge lines the plan moves to After merge (A11-275) and the lines it narrows (HEY-452), or why they cannot be. Only plain markdown files are taken: a planning run is
  * unattended, so a link in its folder could point the board at a secret it would then upload. A plan that claims a folder another queued or running ticket writes into is refused, naming the narrower paths (A11-212), except that a claim on a folder of a ticket other than `key` is ignored (HEY-319),
  * and so is a move the board cannot write: a line the ticket does not hold under `### Before merge`, a reason that is not one of the three, or a missing or over-long `who`. So is a plan that leaves an After-merge line
  * naming nobody out of its `## After-merge checks` section, or names a runner there the board cannot record (A11-277). A refusal the planner can fix carries `planner`: it is sent back to the planner (A11-288, A11-484),
@@ -112,7 +113,7 @@ export function planFiles(planDirectory: string, checks: PlanChecks): PlannedFil
   if (odd !== undefined) return { refusal: `the plan folder ${planDirectory} holds ${odd}, which is not a markdown file of 1 MB or less, so nothing was attached` };
   const rung = planRungsOf(names.map((name) => readFileSync(join(planDirectory, name), "utf8")), checks);
   if ("refusal" in rung) return rung;
-  return { files: names.map((name) => join(planDirectory, name)), moves: rung.moves };
+  return { files: names.map((name) => join(planDirectory, name)), moves: rung.moves, narrowings: rung.narrowings };
 }
 
 function oddPlanFileIn(planDirectory: string, names: readonly string[]): string | undefined {
@@ -170,7 +171,9 @@ function planMovesRungs(texts: readonly string[], { description, screen }: Moves
   if ("refusal" in moved) return fixableByPlanner(moved.refusal);
   const checks = planned === undefined ? null : afterMergeChecksRefusal(texts, planned, moved.moves);
   if (checks !== null) return { refusal: checks, planner: { moves: moved.moves } };
-  return { moves: moved.moves };
+  const narrowed = planned === undefined ? { narrowings: [] } : plannedNarrowings(texts, planned);
+  if ("refusal" in narrowed) return fixableByPlanner(narrowed.refusal);
+  return { moves: moved.moves, narrowings: narrowed.narrowings };
 }
 
 /**

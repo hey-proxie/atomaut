@@ -29,7 +29,7 @@ import { planFiles as downloadPlanFiles } from "../pool-ticket-text/pool-ticket-
 import { roundEndsAt, appendOutcomes } from "./round-records.ts";
 import { whileHolding, refuseOnce, settleFailed, end, finishRun } from "./run-end.ts";
 import { completeDone, resultWriteFailed, handBackOfEdit, isWaitingToRetryWrite } from "./result-completion.ts";
-import { attachPlan, attachFiles } from "./plan-attach.ts";
+import { attachPlan, attachAmendedPlanFiles } from "./plan-attach.ts";
 import { attachBatch } from "./batch-attach.ts";
 import { isOutcomeWritten } from "./pool-outcome.ts";
 import type { Say, CheckedPushEnd, HeldLostPush, LostPushHandBack, ProposedEditOutcome, PullSettling, PlannerSettling, SettledEdit, TicketOnce, UndecidedRound, WrongRepositoryOutcome } from "./pool-settle.types.ts";
@@ -299,7 +299,7 @@ async function attachAmendedPlan(context: PoolContext, entry: Entry): Promise<st
 
 async function attachAmendedFiles(context: PoolContext, key: string, planDirectory: string): Promise<string | null> {
   try {
-    const refused = await attachFiles(context, key, planDirectory);
+    const refused = await attachAmendedPlanFiles(context, key, planDirectory);
     return refused === null ? null : refused.outcome.reason;
   } catch (error) {
     return `the amended plan could not be attached (${messageOf(error)})`;

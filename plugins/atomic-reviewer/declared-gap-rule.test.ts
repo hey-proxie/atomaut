@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { recordedInputs } from "../../src/review/review-eval.ts";
+import type { RecordedCase } from "../../src/review/review-eval.types.ts";
+import { decisionsOf } from "../../src/ticket-mode/decisions/ticket-decisions.ts";
 import { contractOf } from "../../src/ticket-mode/brief-text/done-when.ts";
 import { DECLARED_GAP_FINDING, DECLARED_GAP_RULE } from "./declared-gap-rule.ts";
 import { NO_TICKET_LINE, PLAN_DECISION_RULE, rereviewWords, reviewWords } from "./prompt.ts";
@@ -16,7 +18,11 @@ test("HEY-302: a first review, with and without a brief, and a re-review all car
 test("HEY-302: the rule compares each stated limit with the ticket's lines, and only the ticket's Decisions allow a gap", () => {
   assert.match(DECLARED_GAP_RULE, /every limit, exception, "does not"/);
   assert.match(DECLARED_GAP_RULE, /Compare each, word for word, with each line of the ticket's Done-when and Acceptance\./);
-  assert.match(DECLARED_GAP_RULE, /Only the ticket's own Decisions can allow it: a plan's decision, the body's explanation or a reply cannot\./);
+  assert.match(DECLARED_GAP_RULE, /Only a Decision on the ticket allows a gap, and one headed `Decisions \(the planner, <date>\)` counts like any other\./);
+  assert.match(DECLARED_GAP_RULE, /names that line, or the same promise, and states the same exception in the same words; a gap wider than the Decision, or a different one, is still a finding\./);
+  assert.match(DECLARED_GAP_RULE, /repeated in the `\.acceptance\/` file is read as the Decision narrows it\./);
+  assert.match(DECLARED_GAP_RULE, /A decision that is only in the plan, the body's explanation and a reply cannot allow a gap\./);
+  assert.match(DECLARED_GAP_RULE, /contradicts it or is `allowed by` a Decision, quoted/);
   assert.match(DECLARED_GAP_RULE, /A limit that contradicts no line of the ticket is not a finding/);
   assert.match(DECLARED_GAP_RULE, /quote each acceptance line itself, not a paraphrase/);
   assert.match(DECLARED_GAP_RULE, /A line that says "every", "all" or "any" is contradicted by a single exception\./);
@@ -31,6 +37,7 @@ test("HEY-302: the row-review skill, which gets no prompt of ours, says the same
   assert.ok(skill.includes(DECLARED_GAP_FINDING), "the same key sentence");
   assert.ok(skill.includes("Quote the line itself, word for word, not a paraphrase."));
   assert.ok(skill.includes("one per Acceptance criterion"));
+  for (const words of ["Only a Decision on the row allows a gap", "states the same exception in the same words", "is read as the Decision narrows it", "cannot allow a gap", "allowed by <the Decision, quoted>"]) assert.ok(skill.includes(words), words);
   assert.ok(skill.includes("so is one no branch can meet before merge"));
 });
 
@@ -45,3 +52,34 @@ test("HEY-302: a long Done-when does not cut the Acceptance that follows it out 
   const contract = contractOf(`## Done-when\n\n- ${"x".repeat(9000)}\n\n## Acceptance\n\n- every form is still held`);
   assert.ok(reviewWords(GATE, { doneWhen: contract }).includes("- every form is still held"));
 });
+
+const GAPS = [
+  { recorded: "declared-gap-2928", line: "Expected: a Partial ready-pr run with a changes-requested PR is answerable by respond", gap: "the predicate leaves out drafts" },
+  { recorded: "declared-gap-2931", line: "a queued round starts before new tickets queued earlier", gap: "unless that one's ticket is urgent" },
+];
+
+/** The first review's and the re-review's prompts over the `recorded` case, as the board would brief them, with its Decision when `isDecided`. */
+function promptsOf(recorded: string, { isDecided }: RecordedCase): string[] {
+  const { row } = recordedInputs(recorded, { isDecided });
+  const brief = { doneWhen: contractOf(row.body), decisions: decisionsOf(row.body) ?? undefined };
+  return [reviewWords(GATE, brief), rereviewWords({ number: 7, head: "a1b2c3d4e5f6", pr: "https://github.com/o/r/pull/7", roleFile: "r.md", replies: [], ...brief })];
+}
+
+for (const { recorded, line, gap } of GAPS) {
+  test(`HEY-452: ${recorded}, with its Decision, is put to the reviewer with the line, the Decision and the rule that allows it`, () => {
+    assert.ok(recordedInputs(recorded).pull.body.includes(gap), "the recorded body declares the gap");
+    const prompts = promptsOf(recorded, { isDecided: true });
+    for (const words of prompts) {
+      assert.ok(words.includes("## Decisions (the planner, 2026-12-26)\n\n* **Decision:** The plan narrows"));
+      assert.ok(words.includes(line) && words.includes(DECLARED_GAP_RULE));
+    }
+  });
+
+  test(`HEY-452: ${recorded}, without its Decision, reaches the reviewer with no Decision naming the line, so the rule keeps the gap a finding`, () => {
+    const prompts = promptsOf(recorded, { isDecided: false });
+    for (const words of prompts) {
+      assert.ok(!words.includes("The plan narrows") && !words.includes("## Decisions (the planner,"));
+      assert.ok(words.includes(DECLARED_GAP_RULE));
+    }
+  });
+}

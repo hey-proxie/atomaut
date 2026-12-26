@@ -95,6 +95,12 @@ Ticket mode is two services, both on `127.0.0.1`:
   When it writes `planned`, the board attaches the files it left to the ticket and moves an unstarted ticket to the planner's state. The
   ticket then goes back on the queue where it was, and its run is told the plan was not agreed with a person, so its pull request lists
   each decision the plan made for you. A plan the tracker will not take ends the run for you, with its files kept.
+- **A line a plan reads narrower is on the ticket before the building run (HEY-452).** A plan names each one under `## Narrowed lines`: the
+  ticket's sentence or bullet quoted, then `Reads:` (the narrower reading) and `Why:`. A model (`sonnet`, one call, asked twice if it gives no
+  answer) judges whether the ticket still delivers what it is for. One that does not parks the ticket in Needs you under `contradicts`, and a check
+  that cannot run parks it off the escalation list, with nothing written. Otherwise the board writes each into the ticket's Decisions, under
+  `## Decisions (the planner, <date>)`, and only then attaches the plan. The reviewer accepts a gap such a Decision states in the same words. A
+  plan amended after the building started may add none.
 - **A plan follows the ticket's text, and a worker is told when it changes.** Every brief says when the board read the ticket and when the tracker
   last changed it, above the text, and a worker's pull request body says which version it worked against (`Worked against the ticket as updated
   <time>`). When the board attaches a plan it writes a `## Planned against` section into it, before `## Paths`: the ticket's `updatedAt`, the
