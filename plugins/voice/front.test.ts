@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { answerOf, FRONT_ANSWER_MS, FRONT_BRIEF, Front, frontArguments, PASS, SELF } from "./front.ts";
-import { fakeClaude } from "./fake-claude.ts";
+import { fakeClaude } from "./fakes/fake-claude.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "voice-front-"));
 const folder = join(scratch, "front");

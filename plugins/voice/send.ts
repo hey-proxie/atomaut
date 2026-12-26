@@ -7,12 +7,12 @@
  */
 import type { FrontAnswer } from "./front.types.ts";
 import { ACKNOWLEDGEMENT, AUDIENCE_OF_NONE, AUDIENCES } from "./contract-constants.ts";
-import { discardReplyFile } from "./reply-file.ts";
+import { discardReplyFile } from "./queue/reply-file.ts";
 import type { Sent, SpeakerPorts, SpokenMessage } from "./send.types.ts";
-import { finished, playFileInHelper, speakAloud } from "./tts.ts";
-import type { Synthesis } from "./tts.types.ts";
-import { inTurn, inTurnNow } from "./turn.ts";
-import type { Outcome, Play } from "./turn.types.ts";
+import { finished, playFileInHelper, speakAloud } from "./speech/tts.ts";
+import type { Synthesis } from "./speech/tts.types.ts";
+import { inTurn, inTurnNow } from "./listening/turn.ts";
+import type { Outcome, Play } from "./listening/turn.types.ts";
 
 export const MAX_TEXT = 600;
 const STOP_POLL_MS = 20;
