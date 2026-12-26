@@ -12,6 +12,8 @@ import { isParked } from "../board-view/pull-status-and-notes.ts";
 import { isLive, type Entry, type Phase, type WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { markPublishRunning, unpark } from "../queue/queue-transitions.ts";
 import { adoptCrashed, adoptStarting, loseInRestart, requeueStarting, isAgentNotOpened } from "../queue/queue-readopt.ts";
+import type { AdoptedPane } from "../queue/queue-readopt.types.ts";
+import type { KeyedQueueChange } from "../pool/pool-state.types.ts";
 import { joined, markWriterRunning, writerEnded } from "../queue-store/queue.ts";
 import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
 import { capPane, raisePanes } from "../run-scope/cap-pane.ts";
@@ -283,6 +285,9 @@ export function readoptCrashed(context: PoolContext, agents: readonly ListedAgen
   for (const entry of crashed) readoptCrashedRun(context, entry, { working, taken });
 }
 
+/** The change that takes each member of a run marked crashed back into `seat`, all at one time, so that the tickets of a batch share their slot. */
+const adoptionInto = (seat: AdoptedPane): KeyedQueueChange => (queue, key) => adoptCrashed(queue, key, seat);
+
 function readoptCrashedRun(context: PoolContext, entry: Entry, { working, taken }: CrashedRunReadopt): void {
   const { now, store } = context;
   const { name } = runPlace(context, entry);
@@ -291,7 +296,7 @@ function readoptCrashedRun(context: PoolContext, entry: Entry, { working, taken 
   if (seat === null || taken.has(name)) return;
   taken.add(name);
   const members = store.get().entries.filter((each) => isCrashedWithoutPane(each) && runPlace(context, each).name === name);
-  updateEach(context, members, (queue, key) => adoptCrashed(queue, key, { workspace: seat.workspace, pane: seat.pane, now: now() }));
+  updateEach(context, members, adoptionInto({ workspace: seat.workspace, pane: seat.pane, now: now() }));
   log(`${members.map(({ ticket }) => ticket.key).join(", ")}: marked crashed, but its worker is working in ${name}, so the run is running again`);
   for (const member of members) if (member.movedFrom === undefined) takeBack(context, store.get().entries.find((each) => each.ticket.key === member.ticket.key) ?? member);
 }

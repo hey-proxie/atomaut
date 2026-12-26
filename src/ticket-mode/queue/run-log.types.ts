@@ -52,6 +52,12 @@ export type WakeBody = Readonly<{ kind: "wake"; why: Woke["why"]; wait: string; 
  */
 export type TicketProcessStep = "started" | "stopped" | "ended" | "failed" | "limit" | "ticket-ended" | "lost";
 
+/** Why a queued talk session did not happen: a person removed it from the queue, or it failed to start. */
+export type TalkDroppedStep = "removed" | "failed";
+
+/** When a talk session failed to start, and the first line of why. With no time the failure is not logged. */
+export type TalkFailure = Readonly<{ now?: number; reason?: string | null }>;
+
 /** A pull request the reviewer approved, and the head it approved. */
 export type ApprovedPull = Readonly<{ url: string; head: string }>;
 
@@ -66,6 +72,7 @@ export type ApprovedPull = Readonly<{ url: string; head: string }>;
  * A `push-check` event is what the board's own push found when a worker handed back on a lost push access: it `passed` (`detail` names the repositories, and the worker was told access is fine) or `failed` twice (`detail` is git's error, the `remote:` lines among it). The board pushed nothing more, and held no repository, when the run's pull request is in the merge queue (`pull-queued`) or has merged (`pull-merged`): `detail` is its address, and the worker was told.
  * A `base-merge` event's `base` is the branch the pull request merges into, or null when the host did not say.
  * A `cancelled-rerun` event is a rerun of a cancelled run of the required `checks` that blocked an approved, armed pull request at `head`: each accepted rerun of a head is one of these, up to two, and they are what bound it. `refused` is why the code host would not rerun it, in its own first line: the board asks again at the next watch, up to three refusals for a head. `stopped` marks the one event a head gets when its third cancelled run was read and the board stopped rerunning: it is no try, and it is written once.
+ * A `resumed` event is a run whose agent works again after the run had ended: a parked run, or one the board had marked crashed. A `talk-dropped` event is a queued talk session that did not happen, so the finished run it replaced is back: a person `removed` it, or it `failed` to start, with the first line of why.
  * A `finished` event's `outcome` is the kind of outcome the run ended on, and `reason` the one it gave, where it has one.
  * A `tracker-write` event is a failed write of the run's result to the tracker: the `failures`th, and the first line of the error the tracker or the network gave.
  * An `outcome-unread` event is a round whose transcript could not be read, so no outcome record was written for it: `reason` says why. Its tokens are unknown, never 0.
@@ -96,6 +103,8 @@ export type EventBody =
   | Readonly<{ kind: "base-merge"; url: string; base: string | null; step: BaseMergeStep }>
   | Readonly<{ kind: "cancelled-rerun"; url: string; head: string; checks: readonly string[]; refused?: string; stopped?: true }>
   | Readonly<{ kind: "finished"; outcome: string; reason?: string }>
+  | Readonly<{ kind: "resumed" }>
+  | Readonly<{ kind: "talk-dropped"; step: TalkDroppedStep; reason?: string }>
   | Readonly<{ kind: "tracker-write"; step: TrackerWriteStep; failures: number; error: string }>
   | Readonly<{ kind: "outcome-unread"; reason: string }>
   | Readonly<{ kind: "dismissed"; left?: string }>

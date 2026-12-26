@@ -349,15 +349,17 @@ const recordsOf = ({ boardRecords, findingsUnread }: BoardRecordsHolder): Pick<E
   ({ ...(boardRecords ? { boardRecords } : {}), ...(findingsUnread ? { findingsUnread } : {}) });
 
 /**
- * A person answered a parked run's agent, which is working again: the run is live once more, and its old outcome and tracker state are dropped.
+ * A parked run's agent is working again, answered in its terminal or woken by its own background work: the run is live once more, its old outcome and tracker state are dropped, and the log says it resumed. A run that is not parked is left alone.
  * @param queue the board's queue
  * @param key the ticket of the run
+ * @param now the clock the resume is logged at
  */
-export function markResumed(queue: Queue, key: string): Queue {
-  return replace(queue, key, (entry) => (isParked(entry)
-    ? { ...entry, phase: "running", outcome: undefined, finishedAt: undefined, trackerState: undefined, pullStates: undefined, outcomeHeads: undefined, outcomeBlocks: undefined, pullHeads: undefined,
-      handedBack: undefined, waiting: false, seenWorking: true }
-    : entry));
+export function markResumed(queue: Queue, key: string, now?: number): Queue {
+  const entry = find(queue, key);
+  if (entry === undefined || !isParked(entry)) return queue;
+  const resumed = replace(queue, key, () => ({ ...entry, phase: "running", outcome: undefined, finishedAt: undefined, trackerState: undefined, pullStates: undefined, outcomeHeads: undefined, outcomeBlocks: undefined, pullHeads: undefined,
+    handedBack: undefined, waiting: false, seenWorking: true }));
+  return logEvent(resumed, key, { at: now, body: { kind: "resumed" } });
 }
 
 /**

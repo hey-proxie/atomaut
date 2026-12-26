@@ -14,7 +14,7 @@ export const DAY_MS = 86_400_000;
 
 /** The phase each kind of event puts its run in: null for one that leaves the queue and the slots; a kind not named moves it nowhere. */
 const PHASE_AFTER: Readonly<Partial<Record<RunEventKind, Phase | null>>> = {
-  queued: "queued", planned: "queued", requeued: "queued", round: "queued", started: "running", answered: "running", finished: null, removed: null, dismissed: null, "round-dropped": null,
+  queued: "queued", planned: "queued", requeued: "queued", round: "queued", started: "running", answered: "running", finished: null, removed: null, dismissed: null, "round-dropped": null, resumed: "running", "talk-dropped": null,
 };
 
 /** The minutes of each of the last `days` UTC days up to `now`, today among them, in which a run of `queue` waited and a slot was free, oldest day first. PURE. */
@@ -57,9 +57,10 @@ function stretchesOf(events: readonly RunEvent[], still: Phase | null, now: numb
   return open !== null && open.phase === still ? [...closed, { ...open, to: now }] : closed;
 }
 
-/** `walk` with `event` read: a change of phase closes the open stretch and opens the next. A start of a run that already reads as running drops the earlier stretch, which the log never closed. PURE. */
+/** `walk` with `event` read: a change of phase closes the open stretch and opens the next. A start of a run that already reads as running drops the earlier stretch, which the log never closed. A resume of one, answered through the board before, ends that stretch and opens the next, so that the tickets of a batch share their slot again. PURE. */
 function walked(walk: Walk, event: RunEvent): Walk {
   if (event.kind === "started" && walk.open?.phase === "running") return { closed: walk.closed, open: { phase: "running", from: event.at } };
+  if (event.kind === "resumed" && walk.open?.phase === "running") return { closed: [...walk.closed, { ...walk.open, to: event.at }], open: { phase: "running", from: event.at } };
   const phase = phaseAfter(event);
   if (phase === undefined || phase === (walk.open?.phase ?? null)) return walk;
   const closed = walk.open === null ? walk.closed : [...walk.closed, { ...walk.open, to: event.at }];
@@ -73,8 +74,8 @@ const phaseAfter = (event: RunEvent): Phase | null | undefined => (doesMoveNothi
 const doesMoveNothing = (event: RunEvent): boolean => (event.kind === "answered" && event.by !== "answer") || doesQueueNoWork(event);
 
 /**
- * Whether `event` is worded as queueing a run and queues no waiting work: a choice made for a run already started (`next`), a re-review, which queues no worker, and a talk session, which a person opens and whose removal or failure the log
- * does not say. PURE.
+ * Whether `event` is worded as queueing a run and queues no waiting work: a choice made for a run already started (`next`), a re-review, which queues no worker, and a talk session, which a person opens: a log written before `talk-dropped` does not say
+ * that one was removed or failed. PURE.
  */
 const doesQueueNoWork = (event: RunEvent): boolean => (event.kind === "requeued" && event.next === true) || (event.kind === "round" && (event.cause === "rereview" || event.cause === "talk"));
 

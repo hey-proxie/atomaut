@@ -62,6 +62,22 @@ describe("the Timeline's rows", () => {
     expect(rows.map(({ text }) => text)).toEqual(["Queued by the board", "Queued by the operator run", "Queued by the board: its blockers are done"]);
   });
 
+  it("word a resume and a talk session that did not happen, amber for a resume only while it is the newest of a run still going (HEY-418)", () => {
+    const events: readonly RunEvent[] = [
+      { at: NOW - 3 * MINUTE, kind: "talk-dropped", step: "removed" },
+      { at: NOW - 2 * MINUTE, kind: "talk-dropped", step: "failed", reason: "herdr refused" },
+      { at: NOW - MINUTE, kind: "resumed" },
+    ];
+    expect(rowsOf(events).map(({ text, when, tone }) => [text, when, tone])).toEqual([
+      ["Working again", "1 min ago", "amber"],
+      ["Talk session could not start", "2 min ago · herdr refused", "red"],
+      ["Talk session removed before it started", "3 min ago", "grey"],
+    ]);
+    expect(rowsOf(events, { phase: "finished" })[0]?.tone).toBe("grey");
+    expect(rowsOf([...events, { at: NOW, kind: "finished", outcome: "checked" }], { phase: "finished" })[1]?.tone).toBe("grey");
+    expect(rowsOf([{ at: NOW - MINUTE, kind: "requeued", why: "cycle-broken" }]).map(({ text, when }) => [text, when])).toEqual([["Queued again", "1 min ago · the planner breaking a wait cycle"]]);
+  });
+
   it("word every other kind of event, and a failed run in red", () => {
     const rows = rowsOf([
       { at: NOW - 9 * MINUTE, kind: "round", cause: "checks", reason: "lint is red" },

@@ -218,7 +218,7 @@ function processRow(event: TimelineEvent, ago: string): TimelineRow | null {
 }
 
 /**
- * The rows of the ticket's leaving the board: dismissed and removed. PURE.
+ * The rows of what leaves the board or its queue: dismissed, removed and a talk session that did not happen. PURE.
  * @param event the event to word
  * @param ago how long ago the event was, in words
  * @returns the row, or null for a kind this does not word
@@ -227,12 +227,15 @@ function endedRow(event: TimelineEvent, ago: string): TimelineRow | null {
   switch (event.kind) {
     case "dismissed": return { text: "Dismissed", when: ago, tone: "grey" };
     case "removed": return { text: "Removed", when: ago, tone: "grey" };
+    case "talk-dropped": return event.step === "removed"
+      ? { text: "Talk session removed before it started", when: ago, tone: "grey" }
+      : { text: "Talk session could not start", when: joined(ago, event.reason ?? null), tone: "red" };
     default: return null;
   }
 }
 
 /**
- * The rows that need the run's own context: the start, the finish and the requeue. PURE.
+ * The rows that need the run's own context: the start, the resume, the finish and the requeue. PURE.
  * @param event the event to word
  * @param rowContext what the row is worded against
  * @returns the row; an event of a kind the earlier rows word is never given to it, and throws
@@ -241,6 +244,7 @@ function scopedRow(event: TimelineEvent, rowContext: Context): TimelineRow {
   const ago = agoOf(event.at, rowContext.now);
   switch (event.kind) {
     case "started": return startedRow(event, rowContext);
+    case "resumed": return { text: "Working again", when: ago, tone: rowContext.newest && rowContext.going ? "amber" : "grey" };
     case "finished": return finishedRow(event, rowContext);
     case "requeued": return requeuedRow(event, ago);
     default: throw new Error(`no timeline row is worded for an event of kind ${event.kind}`);

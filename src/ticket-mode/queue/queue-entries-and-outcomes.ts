@@ -2,7 +2,7 @@ import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { isBeingPublished, isParked } from "../board-view/pull-status-and-notes.ts";
 import type { Blocker, StateMove, Ticket } from "../ticket-source/source.ts";
 import { logEvent, logOf } from "./run-log.ts";
-import type { PlanKept, RequeueWhy } from "./run-log.types.ts";
+import type { PlanKept, RequeueWhy, EventBody } from "./run-log.types.ts";
 import { heldDecisionsOf } from "./held-decisions.ts";
 import { retryRefusal } from "./queue-retry-refusal.ts";
 import { withDecisionsRound } from "./queue-decisions-place.ts";
@@ -180,8 +180,11 @@ export function amend(queue: Queue, key: string, choice: Partial<RunChoice>): Qu
 export function remove(queue: Queue, key: string, now?: number): Queue {
   const entry = find(queue, key);
   const removed = { ...queue, entries: queue.entries.flatMap((each): Entry[] => (each.ticket.key === key && each.phase === "queued" ? (each.talkFrom ? [{ ...each.talkFrom }] : []) : [each])) };
-  return entry?.phase === "queued" && entry.talkFrom === undefined ? logEvent(removed, key, { at: now, body: { kind: "removed", ...planKept(entry) } }) : removed;
+  return entry?.phase === "queued" ? logEvent(removed, key, { at: now, body: takenOff(entry) }) : removed;
 }
+
+/** The event of taking the queued run `entry` off the queue: a talk session leaves the finished run it replaced on the board, so only any other run is removed from it. PURE. */
+const takenOff = (entry: Entry): EventBody => (entry.talkFrom === undefined ? { kind: "removed", ...planKept(entry) } : { kind: "talk-dropped", step: "removed" });
 
 /** What the removed run `entry` keeps of its ticket's plan in the log (HEY-248): its merged steps with `steps`, the open ones left out (their pull requests are not merged), and the plan's size `planSteps`. PURE. */
 function planKept(entry: Entry): PlanKept {
