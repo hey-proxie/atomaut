@@ -1,4 +1,3 @@
-import type { StampsAsked } from "./pr-reviews.types.ts";
 import { patchIdOfDiff, evidenceHeads, refusalHeads, isRefusalLiftedAt } from "../../review/review-verdict.ts";
 import { newestPerName } from "../../ci/newest-check-run.ts";
 import { subjectIdentity } from "../../review/review-attribution.ts";
@@ -14,7 +13,7 @@ import { rows } from "../../plugins/rows.ts";
 import { attempt } from "../../lib/attempt.ts";
 import type { GhRun, LineSink } from "../index.types.ts";
 import type {
-  BranchStamp, BranchStampLookup, CheckRunSummary, RefusedReadOptions, ReviewBlockedRow, SpawnRunner, StampRead,
+  BranchStamp, BranchStampLookup, CheckRunSummary, RefusedReadOptions, ReviewBlockedRow, SpawnRunner, StampRead, StampsAsked,
 } from "../pr-reviews.types.ts";
 export { CODEOWNER_REVIEW_APPROVED_ONLY_ENV, pipelineCodeownerReviewMissing, pipelineCodeownerReviewOrders } from "../cause-parts/pipeline-codeowner-review.ts";
 
