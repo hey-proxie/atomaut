@@ -19,6 +19,11 @@ export class MissingReviewer {
     this.#refusal = refusal;
   }
 
+  /** Whether the activation gave no reviewer, rather than the gate refusing one. */
+  get isNoneLoaded(): boolean {
+    return this.#refusal === null;
+  }
+
   /** The one sentence that says why and the step that mends it. */
   get sentence(): string {
     if (this.#refusal === null) return `${LEAD}restart the board`;

@@ -7,6 +7,8 @@ import { SOURCES, syncBoardSignals } from "../board-signals/sweep.ts";
 import { newPoolContext } from "../pool/pool-context.ts";
 import { claimWarningOf } from "../pool-reviewers/pool-reviewers.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
+import { endReviewHolds } from "../merge-holds/review.ts";
+import { readHolds, writeHolds } from "../merge-holds/store.ts";
 import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 import { syncReviewerMissing } from "./sweep.ts";
 import type { GateLook } from "./missing.types.ts";
@@ -142,4 +144,13 @@ test("HEY-66: the first sweep of a board that has its reviewer again clears the 
   const mended = newPoolContext(broken.fixture.store, broken.fixture.deps(await withReviewer()));
   await syncReviewerMissing(mended);
   assert.deepEqual(broken.signals(), []);
+});
+
+test("HEY-66: a reviewer the activation did not give ends no review's hold, although reviews are not required", async () => {
+  const { fixture } = board(ON);
+  const context = newPoolContext(fixture.store, fixture.deps({ settings: { ...fixture.settings, reviewerRequired: false } }));
+  const held = { "https://github.com/x/nbl-ui-netbox/pull/1": { review: { reason: "changes requested" } } } as unknown as Parameters<typeof writeHolds>[1];
+  writeHolds(fixture.settings.stateDir, held);
+  await endReviewHolds(context);
+  assert.deepEqual(readHolds(fixture.settings.stateDir), held);
 });

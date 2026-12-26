@@ -100,7 +100,7 @@ test("HEY-66: `reviewer starts` fails with what the running board says of its mi
   assertRow(missing, "reviewer starts", { ok: false, detail: sentence, fix: "restart the board, after fixing anything the sentence names" });
   assert.equal(missing["reviewer (atomic)"].ok, false);
   const unread = await checksOf({ readFile: () => ATOMIC, reviewerMissing: () => { throw new Error("board-signals.json is not a record"); } });
-  assertRow(unread, "reviewer starts", { ok: false, detail: "whether the board has its reviewer cannot be read: board-signals.json is not a record" });
+  assertRow(unread, "reviewer starts", { ok: false, detail: "whether the board has its reviewer cannot be read: board-signals.json is not a record", fix: "fix or delete the file it names: the board writes it again on its next sweep" });
   const none = await checksOf({ reviewerMissing: () => sentence });
   assert.equal(none["reviewer starts"], undefined);
 });
