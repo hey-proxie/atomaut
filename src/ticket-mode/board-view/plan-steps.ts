@@ -110,7 +110,7 @@ export function currentStepPaths(run: StepFields): readonly string[] | null {
 }
 
 /**
- * The plan step a run is on (A11-175), or null for a run that is no step of a plan: for a further part of a step (HEY-353) that step, until its `partial` says it finished it; else the step its `partial` names, a repeating one included (a finished run whose partial pull request is open); else the repeating step of a queued or running pass, whose `continues` names it (HEY-301); else the step after the last
+ * The plan step a run is on (A11-175), or null for a run that is no step of a plan: for a further part of a step (HEY-353) that step, until its `partial` says it finished it; else the step its `partial` names, a repeating one included (a finished run whose partial pull request is open), or the one after it when those words say a step is still to come and the record holds the one named as delivered (HEY-191); else the repeating step of a queued or running pass, whose `continues` names it (HEY-301); else the step after the last
  * merged one (a run queued or running for the next step); else step 1, when the plan's step sections list paths. A run with no current step is a single-step run. PURE.
  * @param run the run whose current step is read
  * @param run.partial the words its worker declared, when it has declared any
