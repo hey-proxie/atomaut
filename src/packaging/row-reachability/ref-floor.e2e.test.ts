@@ -2,6 +2,8 @@
 // no-token: none -- nothing here reaches `gh`: `row-reachability.ts` asks the code host's rows for the issue fetch (A11-160), a path none of these tests take, and every one of them drives git against a real local tree or hands `startability` a facts object built here. The reads that module makes of GitHub (the pull request listing and the row's fields) are the plugin's to test (`plugins/github/rows/misc-rows.test.ts`).
 /**
  * #1064: the ref floor's reads of the real checkout.
+ *
+ * The tracked files are read from the run's one record, as a unit test file reads them: no case here is about the listing.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -10,6 +12,11 @@ import { fileURLToPath } from "node:url";
 import { subjectAndRegionFacts } from "../../row-reachability.ts";
 import { skipsWithoutOriginMain } from "./row-reachability-fixture.ts";
 import { defaultRemoteBranchListing, refPopulationVerdict } from "./ref-floor.ts";
+import { answerListingsFrom } from "../../region-paths/recorded-listings.ts";
+import { recordIn } from "../../test-host/tree-listing.ts";
+import { RUN_ROOT_ENV } from "../../test-host/private-temporary.ts";
+
+answerListingsFrom(recordIn(process.env[RUN_ROOT_ENV]));
 
 test("#1064: the floor is the ONLY conditional part -- the row's own subject still runs without refs", () => {
   if (skipsWithoutOriginMain()) return;

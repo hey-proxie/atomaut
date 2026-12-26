@@ -16,6 +16,19 @@ import { defaultGitAsync, prepareReviewCheckoutAsync } from "../reviewer-gate/re
 import { remoteWithoutPullRef } from "../reviewer-gate/review-head.test.support.ts";
 import { contextOf, MINUTE, REPO, signalsOf } from "./sweep.test.support.ts";
 import { CHECKOUT_REFUSED_MS, syncReviewCheckouts } from "./sweep.ts";
+import type { CheckOut } from "./sweep.types.ts";
+
+/**
+ * Git is asked once for each branch: a sweep that tries the same branch again is given what that try found. The retries counted here are the sweep's own, and git would answer them the same.
+ */
+function oneCheckoutPerBranch<Checkout>() {
+  const found = new Map<string, Promise<Checkout>>();
+  return (branch: string, checkOut: CheckOut<Checkout>): Promise<Checkout> => {
+    const held = found.get(branch) ?? checkOut();
+    found.set(branch, held);
+    return held;
+  };
+}
 
 test("HEY-262: a checkout that keeps failing is tried again on each sweep, is one item from 15 minutes on naming the pull request and git's error, and goes when a start succeeds", async () => {
   const world = remoteWithoutPullRef();
@@ -26,9 +39,10 @@ test("HEY-262: a checkout that keeps failing is tried again on each sweep, is on
   const start = reviewer.start;
   let branch = "gone";
   let tries = 0;
+  const checkedOutOnce = oneCheckoutPerBranch<Awaited<ReturnType<typeof prepareReviewCheckoutAsync>>>();
   const checkingOut: typeof reviewer = { ...reviewer, start: async (ref, brief, how) => {
     tries += 1;
-    const tree = await prepareReviewCheckoutAsync({ pr: 1, session: "reviewer-1", trust: INSIDE, repoRoot: world.clone, root: join(world.dir, "reviews"), git: defaultGitAsync, link: () => null, expected: { head: ref.head, branch } });
+    const tree = await checkedOutOnce(branch, () => prepareReviewCheckoutAsync({ pr: 1, session: "reviewer-1", trust: INSIDE, repoRoot: world.clone, root: join(world.dir, "reviews"), git: defaultGitAsync, link: () => null, expected: { head: ref.head, branch } }));
     return "refusal" in tree ? tree : start(ref, brief, how);
   } };
   const { ctx, clock } = await contextOf({ reviewer: checkingOut, codeHost: host });

@@ -2,6 +2,8 @@
 // no-token: none -- clones a local repository, copies files and runs `node --test` children; nothing here reaches `gh`, and the children it runs are the converted files, which read no `gh` either
 /**
  * #3233: the verdicts of the converted files at two a11ign commits, and when that pair is skipped, over real clones.
+ *
+ * The tracked files are read from the run's one record, as a unit test file reads them: no case here is about the listing.
  */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
@@ -17,6 +19,11 @@ import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { ChildOutput } from "./live-tree-independence.types.ts";
 import { differences, scratchDirectories, parseTap } from "./live-tree-independence.test.support.ts";
+import { answerListingsFrom } from "../../region-paths/recorded-listings.ts";
+import { recordIn } from "../../test-host/tree-listing.ts";
+import { RUN_ROOT_ENV } from "../../test-host/private-temporary.ts";
+
+answerListingsFrom(recordIn(process.env[RUN_ROOT_ENV]));
 
 const run = promisify(execFile);
 
