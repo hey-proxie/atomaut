@@ -5,6 +5,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { describeSpawn, summariseCensus } from "../lib/test-runs/spawn-census.ts";
 
+/** The program whose calls are described here; nothing starts it. */
+const GIT = "git";
+
 test("#3566: the census names a command by its basename, cuts an argument to its tail, and keeps the slowest 5 by wall", () => {
   assert.deepEqual(describeSpawn("/home/agent/.local/bin/gh", ["pr", "list"]), { cmd: "gh", line: "gh pr list", sub: "pr list" });
   assert.equal(describeSpawn("git status --short", undefined).line, "git status --short", "an execSync string is split, not taken as one name");
@@ -47,7 +50,7 @@ test("#3566: a gh, git or herdr call is named by its SUBCOMMAND, with the number
   assert.equal(sub("gh", ["issue", "view", "3680", "--json", "labels"]), "issue view", "an issue number is not part of the name");
   assert.equal(sub("gh", ["api", "repos/a11ign/a11ign/issues/3578/timeline", "--paginate"]), "api repos/a11ign/a11ign/issues/#/timeline", "a path keeps its shape and loses its numbers");
   assert.equal(sub("gh", ["-R", "a11ign/agent-org", "pr", "list"]), "pr list", "the value of a flag that takes one is not a subcommand");
-  assert.equal(sub("git", ["-C", "/home/agent/repos/x", "-c", "core.quotepath=off", "rev-parse", "HEAD"]), "rev-parse", "git's -C and -c take a value");
+  assert.equal(sub(GIT, ["-C", "/home/agent/repos/x", "-c", "core.quotepath=off", "rev-parse", "HEAD"]), "rev-parse", "git's -C and -c take a value");
   assert.equal(sub("herdr", ["agent", "list", "--json"]), "agent list");
   assert.equal(describeSpawn("git rev-list --count HEAD", undefined).sub, "rev-list", "an execSync string is split like an argv");
   assert.equal("sub" in describeSpawn("node", ["work-gate.ts"]), false, "the control: a node is named by its script in `slowest`, and has no subcommand");
