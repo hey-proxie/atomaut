@@ -40,6 +40,7 @@ export function memoryDrain(): MemoryDrain {
  * @param options.max how many runs may be held at once
  * @param options.hook the version folder the runs are started on
  * @param options.now the clock, in milliseconds
+ * @param options.wait what the pool's waits resolve on
  * @param options.tickets the board's ticket settings
  * @param options.pluginRecord the file the plugins are recorded in
  * @param options.drain the store an update drain is kept in
@@ -53,13 +54,13 @@ export function memoryDrain(): MemoryDrain {
  * @param options.calls the ledger of the board's calls the pool reads to tell the network is back
  */
 export function poolFixture({ keys = ["NBF-1"], max = 3, hook = { node: "/node", bin: "/tool/versions/v0.273.0/src/bin.ts" }, now = () => 100, tickets = {}, pluginRecord, drain, startUpdate, source: tracker = source, planFirst = [], descriptions = {},
-  restartReads = { bootId: () => "boot-1", herdrStart: () => "1" }, clones = { "nbl-ui-netbox": "/repos/nbl-ui-netbox" }, privateTmpBase, calls = createCallLedger(now) }: FixtureOptions = {}) {
+  wait = async () => {}, restartReads = { bootId: () => "boot-1", herdrStart: () => "1" }, clones = { "nbl-ui-netbox": "/repos/nbl-ui-netbox" }, privateTmpBase, calls = createCallLedger(now) }: FixtureOptions = {}) {
   const root = temporaryDirectory("ticket-pin-");
   const settings = parseTicketSettings({ clones, stateDir: join(root, "state"), tickets });
   const store = storeOf(queuedWith({ keys, max, descriptions, planFirst }));
   const { status, herdr, claudeStarts } = herdrFakes();
   const dependencies = (over: Partial<PoolDependencies>): PoolDependencies => ({ settings, source: tracker, ...programStandIns(), hook, herdr: herdr.run, hostFile: "/work/.agent-org/host.json", now, load: () => ({ load: 1, cores: 14 }),
-    transcriptsRoot: join(root, "transcripts"), codexSessionsRoot: join(root, "codex-sessions"), wait: async () => {}, pluginRecord: pluginRecord ?? join(root, "no-plugin-record.json"), codeHost: createFakeCodeHost(), restartReads, calls, paneEnv: (pane) => herdr.envs.get(pane) ?? null, paneClaudeStart: (pane) => claudeStarts.get(pane) ?? null,
+    transcriptsRoot: join(root, "transcripts"), codexSessionsRoot: join(root, "codex-sessions"), wait, pluginRecord: pluginRecord ?? join(root, "no-plugin-record.json"), codeHost: createFakeCodeHost(), restartReads, calls, paneEnv: (pane) => herdr.envs.get(pane) ?? null, paneClaudeStart: (pane) => claudeStarts.get(pane) ?? null,
     ...optionalDependenciesOf({ privateTmpBase, drain, startUpdate }), ...over });
   const pool = createSettledPool(store, dependencies({}));
   return { root, settings, store, status, herdr, claudeStarts, pool, calls, deps: dependencies, restart: (over: Partial<PoolDependencies>) => createSettledPool(store, dependencies(over)), entry: (key: string) => store.get().entries.find((item) => item.ticket.key === key)! };

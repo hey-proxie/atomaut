@@ -104,6 +104,14 @@ test("A11-434: a run on the limit menu at the reset has the menu cancelled with 
   assert.deepEqual(runs.prompts().map((arguments_) => arguments_.slice(3)), [["send-keys", pane, "esc"], ["prompt", pane, ALLOWANCE_BACK_PROMPT]]);
 });
 
+test("HEY-427: a limit menu still on screen after its Esc is typed nothing", async () => {
+  const runs = await onLimitMenu();
+  const pane = String(runs.entry("NBF-1").pane);
+  runs.menu.stays = true;
+  await runs.advance(DUE - runs.now());
+  assert.deepEqual(runs.prompts().map((arguments_) => arguments_.slice(3)), [["send-keys", pane, "esc"]]);
+});
+
 test("A11-434: a run told to carry on whose agent has not taken it is not told again on every pass, only after the retry wait", async () => {
   const runs = await refuse(await liveRuns(["NBF-1"], 1), ["NBF-1"]);
   await runs.advance(DUE - runs.now());

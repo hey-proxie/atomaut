@@ -17,8 +17,8 @@ const promptArguments = (context: PoolContext, target: string, text: string): st
 /** How long the board waits for herdr on a prompt or a listing it asks of a run's agent, in ms: the cut the synchronous call has always had. The wait holds no loop (A11-282). */
 const PROMPT_MS = 30_000;
 
-/** Why a prompt is not sent onto a permission prompt, in herdr's own word for it, which every sender already reads. */
-const PROMPT_REFUSAL = "agent_blocked: its pane shows a permission prompt";
+/** Why a prompt is not sent onto a dialog, in herdr's own word for it, which every sender already reads. */
+const PROMPT_REFUSAL = "agent_blocked: its pane shows a dialog";
 
 /**
  * Send `text` to a run's agent by its pane: null when herdr took it, or why it could not be sent. A prompt held the board thread for as long as herdr took, 300 ms and more, every time a worker was told of a pull request,
@@ -49,8 +49,9 @@ async function promptAgent(context: PoolContext, place: Pick<RunPlace, "name" | 
 }
 
 /**
- * Prompt a run's agent with `text`, unless its screen shows a permission prompt. herdr refuses a prompt to an agent it reads as blocked, but takes one to a pane it calls working, where a subagent may stand at a permission
- * prompt the message's enter would answer Yes (HEY-427). So the screen is read first, and such a prompt on it throws as herdr's `agent_blocked` does. A screen that cannot be read is prompted as before.
+ * Prompt a run's agent with `text`, unless its screen shows a dialog: a permission prompt, a trust question, a menu or one the board does not know. herdr refuses a prompt to an agent it reads as blocked, but takes one to a
+ * pane it calls working, where a subagent may stand at such a dialog and the message's enter would press its selected choice (HEY-427). So the screen is read first, and a dialog on it throws as herdr's `agent_blocked`
+ * does. A screen that cannot be read is prompted as before.
  * @param context The pool context.
  * @param place The run's place.
  * @param prompting What the agent is told, and whether the sender sends it again.
@@ -58,7 +59,7 @@ async function promptAgent(context: PoolContext, place: Pick<RunPlace, "name" | 
  */
 export async function promptUnlessAsked(context: PoolContext, place: Pick<RunPlace, "name" | "pane">, { text, ...options }: Prompting): Promise<void> {
   const target = await agentTargetAsync(context, place);
-  if (readSafetyPrompt(await readScreen(context, { ...place, pane: target }))?.kind === "safety") throw Object.assign(new Error(PROMPT_REFUSAL), { stderr: PROMPT_REFUSAL });
+  if (readSafetyPrompt(await readScreen(context, { ...place, pane: target })) !== null) throw Object.assign(new Error(PROMPT_REFUSAL), { stderr: PROMPT_REFUSAL });
   await context.herdrCall(promptArguments(context, target, text), PROMPT_MS, options);
 }
 

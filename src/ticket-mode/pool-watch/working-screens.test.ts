@@ -127,9 +127,26 @@ test("HEY-427: a message of the board's is not typed to a working pane that show
   const made = await working();
   made.herdr.screens.set(PANE, PROMPT);
   const place = runPlace(made.context, made.run());
-  assert.equal(await sendToAgentAsync(made.context, place, "your wait ended"), "agent_blocked: its pane shows a permission prompt");
+  assert.equal(await sendToAgentAsync(made.context, place, "your wait ended"), "agent_blocked: its pane shows a dialog");
   assert.deepEqual(made.prompts(), []);
   made.herdr.screens.set(PANE, OUTPUT);
   assert.equal(await sendToAgentAsync(made.context, place, "your wait ended"), null);
   assert.equal(made.prompts().length, 1);
 });
+
+const menu = (...lines: string[]): string => [...lines, "Enter to confirm · Esc to cancel"].join("\n");
+const OTHER_DIALOGS = {
+  "a trust question": menu("Is this a directory you created or one you trust?", "❯ 1. Yes, proceed", "  2. No, exit"),
+  "a dialog the board does not know": menu("Do you want to enable this server?", "❯ 1. Yes", "  2. No"),
+  "the resume menu": menu("This session is large.", "❯ 1. Resume from summary", "  2. Resume full session as-is"),
+};
+
+for (const [which, screen] of Object.entries(OTHER_DIALOGS)) {
+  test(`HEY-427: a message of the board's is not typed to a working pane that shows ${which}`, async () => {
+    const made = await working();
+    made.herdr.screens.set(PANE, screen);
+    const place = runPlace(made.context, made.run());
+    assert.equal(await sendToAgentAsync(made.context, place, "your wait ended"), "agent_blocked: its pane shows a dialog");
+    assert.deepEqual(made.prompts(), []);
+  });
+}

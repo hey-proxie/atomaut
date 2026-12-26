@@ -7,6 +7,8 @@ export type FixtureOptions = Readonly<{
   max?: number;
   hook?: PoolDependencies["hook"];
   now?: () => number;
+  /** What the pool's waits resolve on: at once, unless a test changes what a pane shows meanwhile. */
+  wait?: PoolDependencies["wait"];
   tickets?: Record<string, unknown>;
   pluginRecord?: string;
   drain?: DrainStore;

@@ -53,7 +53,7 @@ export async function liveRun() {
  */
 export async function liveRuns(keys: readonly string[], max: number) {
   let clock = T0 - 30 * MIN;
-  const { made, started } = await tickedPool(keys, max, () => clock);
+  const { made, started, menu } = await tickedPool(keys, max, () => clock);
   const { say, write } = transcriptsOf(made.root, () => clock, started);
   const advance = async (ms: number) => {
     clock += ms;
@@ -61,16 +61,23 @@ export async function liveRuns(keys: readonly string[], max: number) {
     await nextTurn();
   };
   const prompts = () => made.herdr.calls.filter((arguments_) => arguments_[3] === "prompt" || arguments_[3] === "send-keys");
-  return { ...made, say, write, status: (key: string, value: string) => made.status.set(herdrName(key), value), advance, prompts, now: () => clock, set: (at: number) => { clock = at; } };
+  return { ...made, menu, say, write, status: (key: string, value: string) => made.status.set(herdrName(key), value), advance, prompts, now: () => clock, set: (at: number) => { clock = at; } };
 }
 
 async function tickedPool(keys: readonly string[], max: number, now: ClockNow) {
-  const made = poolFixture({ keys, max, now });
+  const menu = { stays: false };
+  const made = poolFixture({ keys, max, now, wait: () => Promise.resolve(menu.stays ? undefined : closeEscaped(made.herdr)) });
   await made.pool.tick();
   const started = keys.filter((key) => made.entry(key).phase === "running");
   for (const key of started) made.status.set(herdrName(key), "working");
   await made.pool.tick();
-  return { made, started };
+  return { made, started, menu };
+}
+
+/** Clear the screen of each pane the fake `herdr` was sent Esc for, as Claude Code redraws it once a menu is closed. */
+function closeEscaped(herdr: ReturnType<typeof poolFixture>["herdr"]): void {
+  const { calls, screens } = herdr;
+  for (const call of calls) if (call[3] === "send-keys" && call[5] === "esc") screens.delete(String(call[4]));
 }
 
 function transcriptsOf(root: string, now: ClockNow, started: readonly string[]) {
