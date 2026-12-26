@@ -3,12 +3,18 @@
 import { test, after, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FIXTURE_DIR, deliver, route, withSpareInstances, engineerEligibility, EXIT, DRAINED_SEEN, activeDrain, drainedRoles, drainInForce, cyclesReport, rowOfOrder, CLEAN_CYCLES_TARGET, readSpareCycles, sparePathsFrom, spareRoles, drainReason, forgetActivation, agents, STANDING, WAKE_ENTRY, ALL_IDLE, ROW_ORDER, DRAINED_SESSIONS, DRAINED_SESSIONS_TEXT, DRAINED_ROSTER, CLEAN_CYCLE, FAILED, reading, drainDependencies,withoutDrainField, recordingHerdr } from "./drain-fixture.ts";
+import { FIXTURE_DIR, deliver, route, withSpareInstances, engineerEligibility, EXIT, DRAINED_SEEN, activeDrain, drainedRoles, drainInForce, cyclesReport, rowOfOrder, CLEAN_CYCLES_TARGET, readSpareCycles, sparePathsFrom, spareRoles, drainReason, forgetActivation, agents, STANDING, WAKE_ENTRY, ALL_IDLE, ROW_ORDER, DRAINED_SESSIONS, DRAINED_SESSIONS_TEXT, DRAINED_ROSTER, CLEAN_CYCLE, FAILED, reading, drainDependencies,withoutDrainField, recordingHerdr } from "./drain-roster-fixture.ts";
+import { PROJECT } from "./drain-roster-fixture.ts";
+import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import { committedProject } from "../../lib/git/project-git.test.support.ts";
+import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
+import { main } from "../../wake.ts";
+import { pathToFileURL } from "node:url";
 import type { RefusedRoute, SpareRoster } from "./wake-drain.types.ts";
 
+after(standInForFile(committedProject(PROJECT)));
 after(() => rmSync(FIXTURE_DIR, { recursive: true, force: true }));
 afterEach(() => forgetActivation());
 
@@ -147,26 +153,28 @@ test("#2324 (6): a non-empty ledger prints the run length, the last line and the
   assert.match(broken.stdout, /drain: LIFTED/);
 });
 
-const spawnCycles = (directory: string) => spawnSync(process.execPath, [WAKE_ENTRY, "--cycles", `--ledger=${join(directory, "wake-ledger")}`],
-  { encoding: "utf8", env: { ...process.env, HOME: directory } });
+const runCycles = (directory: string) => {
+  const commandArguments = ["--cycles", `--ledger=${join(directory, "wake-ledger")}`];
+  return inProcess(asProgram(pathToFileURL(WAKE_ENTRY), commandArguments, () => main(() => "")), { HOME: directory });
+};
 
-test("#2324 (6): THE COMMAND -- `wake.ts --cycles` on an empty ledger exits non-zero, and reads the ledger the teardown writes", () => {
+test("#2324 (6): THE COMMAND -- `wake.ts --cycles` on an empty ledger exits non-zero, and reads the ledger the teardown writes", async () => {
   const directory = mkdtempSync(join(tmpdir(), "wake-cycles-"));
   try {
-    assertCyclesCommandCounts(directory);
+    await assertCyclesCommandCounts(directory);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
 });
 
-function assertCyclesCommandCounts(directory: string): void {
-  const empty = spawnCycles(directory);
+async function assertCyclesCommandCounts(directory: string): Promise<void> {
+  const empty = await runCycles(directory);
   assert.equal(empty.status, EXIT.ATTENTION);
   assert.match(empty.stderr, /ledger is EMPTY/);
   assert.equal(empty.stdout, "", "no `0` was printed");
 
   writeFileSync(sparePathsFrom(join(directory, "wake-ledger")).cycles, `${CLEAN_CYCLE}\n${CLEAN_CYCLE}\n${CLEAN_CYCLE}\n`);
-  const counted = spawnCycles(directory);
+  const counted = await runCycles(directory);
   assert.equal(counted.status, 0);
   assert.match(counted.stdout, /clean cycles in the current run: 3 of 20/);
   const sparePaths = sparePathsFrom(join(directory, "wake-ledger"));

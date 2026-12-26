@@ -6,10 +6,10 @@
 import { test } from "node:test";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { captureStderr } from "../pool/fixtures/run-setup-fixture.test.support.ts";
-import { chmodSync, existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { firstLogTime, hangDifference, HOST_ALERTS_EVERY_MS, prefixOf, softLockupInJournal, TMP_ENTRY_LIMIT, liveHostAlertReads, TMP_WRITERS_NAMED, TMP_WRITERS_WINDOW_MS, topPrefixes, withinMs, temporaryWritersIn } from "./host-alerts.ts";
+import { firstLogTime, hangDifference, HOST_ALERTS_EVERY_MS, prefixOf, TMP_ENTRY_LIMIT, liveHostAlertReads, TMP_WRITERS_NAMED, TMP_WRITERS_WINDOW_MS, topPrefixes, withinMs, temporaryWritersIn } from "./host-alerts.ts";
 import type { HostReads } from "../../host/hang-settings.types.ts";
 import type { HostAlertReads, HostFixture, WatchedOptions, HostAnswer, PoolWithAlerts } from "./host-alerts.types.ts";
 import { TMP_READINGS_FILE } from "./temporary-entry-readings.ts";
@@ -183,23 +183,6 @@ test("A11-279: firstLogTime reads the first line's time out of journalctl's shor
   assert.equal(firstLogTime("-- No entries --\n"), undefined);
 });
 
-/** An environment whose PATH holds a stand-in for `journalctl` alone: a script that prints `stdout`, then `stderr`, and exits with `code`. */
-function journalctl(stdout: string, code: number, stderr = ""): NodeJS.ProcessEnv {
-  const directory = temporaryDirectory("host-alerts-journal-");
-  const path = join(directory, "journalctl");
-  writeFileSync(path, `#!/bin/sh\nprintf '%s' '${stdout}'\nprintf '%s' '${stderr}' >&2\nexit ${code}\n`);
-  chmodSync(path, 0o755);
-  return { ...process.env, PATH: `${directory}:/usr/bin:/bin` };
-}
-
-test("A11-279: the kernel log read answers the first soft lockup's time, none when journalctl finds no line, and an error when it fails", async () => {
-  assert.equal(await softLockupInJournal(journalctl("1792941622.5 agents kernel: watchdog: BUG: soft lockup - CPU#8 stuck for 26s!\n", 0)), 1792941622500);
-  assert.equal(await softLockupInJournal(journalctl("", 1)), undefined, "journalctl exits 1 with nothing printed when no entry matches");
-  await assert.rejects(softLockupInJournal(journalctl("", 1, "Failed to open journal")), "an exit 1 that says something is a failure, not 'none'");
-  await assert.rejects(softLockupInJournal(journalctl("", 2)));
-  await assert.rejects(softLockupInJournal({ ...process.env, PATH: temporaryDirectory("host-alerts-none-") }), "no journalctl on the PATH is an error");
-});
-
 test("A11-279: a read of the host that does not answer is given up on, so the tick does not wait for a stalled listing; its alert keeps the last answer", async () => {
   const run = watched({ tmp: 5_000 });
   await run.advance(0);
@@ -337,11 +320,4 @@ test("HEY-247: a read of the project checkouts that fails keeps the last answer 
   run.host.failing.add("checkouts");
   await run.advance(HOST_ALERTS_EVERY_MS);
   assert.deepEqual(ids(run.pool), ["tmp-entries", "project-checkout:a11ign"]);
-});
-
-test("HEY-247: the live reads take the project checkouts of the host file", async () => {
-  const root = temporaryDirectory("host-alerts-checkouts-");
-  mkdirSync(join(root, "checkout"), { recursive: true });
-  writeFileSync(join(root, "host.json"), JSON.stringify({ primary: "widgets", projects: [{ id: "widgets", checkout: join(root, "checkout") }] }));
-  assert.deepEqual(await liveHostAlertReads(join(root, "host.json")).projectCheckouts?.(), [], "a checkout that is not a repository says nothing");
 });

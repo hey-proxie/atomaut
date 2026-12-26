@@ -1,14 +1,15 @@
 /**
  * Shared setup for the acceptance-commands tests: a fixture project the classifier reads in place, and the trees its closure readers walk.
  */
-import { execFileSync } from "node:child_process";
 import { before } from "node:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, sep } from "node:path";
 import { SPAWNS_GH } from "../../acceptance-commands/command-classes-and-declarations.ts";
-import { sandboxGitEnvironment } from "../../lib/git/git-sandbox.ts";
+import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import type { Said, StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { FixtureProject } from "./acceptance-commands-fixture.types.ts";
 
 /** #1604: these subtests read a11ign's own resource and corpus ban (the `RESOURCES` declaration in `.agent-org/project.json`), its tracked `packages/` tree and its `REAL_FILE` twin (docs/project-tree-dependency.md, row 1604). The fixture declares a different list and has no `packages/` tree, so they skip there and run wherever the tracked `packages/` tree is present. */
@@ -91,11 +92,35 @@ export const FENCE = "```";
 const LAUNCH_DIRECTORY = process.cwd();
 
 export function startFixtureProject(): FixtureProject {
-  const directory = mkdtempSync(join(tmpdir(), "acceptance-project-"));
+  const made = mkdtempSync(join(tmpdir(), "acceptance-project-"));
+  const directory = realpathSync(made);
   writeProject(directory, fixtureProjectFiles());
-  trackInGit(directory);
+  const gitStarts = standInForFile(fixtureGit(directory));
   before(() => { process.chdir(directory); });
-  return { dir: directory, restore: () => removeFixtureProject(LAUNCH_DIRECTORY, directory) };
+  const restore = () => {
+    removeFixtureProject(LAUNCH_DIRECTORY, directory);
+    gitStarts();
+  };
+  return { dir: directory, restore };
+}
+
+/**
+ * What git answers about the fixture project, a checkout of its own whose index holds every file of it. The classifier's readers ask these two questions;
+ * `acceptance-commands-fixture.e2e.test.ts` puts the same two to the real git.
+ * @param root the fixture project's directory
+ */
+export function fixtureGit(root: string): StandIn {
+  return (asked) => {
+    if (asked.file !== "git") return undefined;
+    if (asked.args[0] === "ls-files") return { stdout: `${Object.keys(fixtureProjectFiles()).toSorted(compareCodeUnits).join("\n")}\n` };
+    if (asked.args[0] === "rev-parse") return fixtureDirectories(root, asked.cwd);
+    return undefined;
+  };
+}
+
+function fixtureDirectories(root: string, cwd: string): Said {
+  if (cwd !== root && !cwd.startsWith(`${root}${sep}`)) return { status: 128, stderr: "fatal: not a git repository\n" };
+  return { stdout: `${root}\n${join(root, ".git")}\n` };
 }
 
 export function writeProject(root: string, files: Record<string, string>): void {
@@ -214,14 +239,6 @@ function syntheticBoardPublishLines(): string[] {
     "function laterHelper() { return 1; }",
     "",
   ];
-}
-
-/**
- * The project is a git checkout, so the readers that ask the index (`git ls-files`) are answered by the fixture too.
- * @param root the fixture project's directory
- */
-export function trackInGit(root: string): void {
-  for (const gitArguments of [["init", "-q"], ["add", "-A"]]) execFileSync("git", gitArguments, { cwd: root, env: sandboxGitEnvironment() });
 }
 
 function removeFixtureProject(launchDirectory: string, directory: string): void {

@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * The reviewers that have stalled while herdr calls them working (HEY-260), recovered once a minute. On 2026-12-22 a reviewer sat for 40 minutes retrying a model at capacity: the pool trusts herdr's status, and nothing read the pane.
+ * The reviewers that have stalled while herdr calls them working (HEY-260), recovered every 30 seconds, and the first attempt at a verdict a finished one left unposted (HEY-443, `first-attempt.ts`). On 2026-12-22 a reviewer sat for 40 minutes retrying a model at capacity: the pool trusts herdr's status, and nothing read the pane.
  *
  * Each head with a started reviewer is looked at under `oneLookAtATime`. `decide.ts` says what the look means; this module continues the reviewer (`ReviewerPort.nudge`), replaces it by the board's own restart (HEY-141),
  * which retires it first, so there are never two on one head and no verdict of a retired one is posted, and writes a `reviewer-stalled` signal for what it could not recover (`signals.ts`).
@@ -12,6 +12,7 @@ import { log } from "../pool/pool-state.ts";
 import { earlierBlock, splitHeadKey, isReviewPostedAt, isReviewPostedSince } from "../reviewer-port/reviewer-port.ts";
 import type { ReviewerPort, ReviewState } from "../reviewer-port/reviewer-port.ts";
 import { decide, MAX_CONTINUES } from "./decide.ts";
+import { attemptFirstVerdict } from "./first-attempt.ts";
 import { readStalls, writeStall } from "./record.ts";
 import { clearSignals, reportUnreadable, say, showing, writeSignals } from "./signals.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
@@ -66,8 +67,9 @@ async function lookAtHead(head: Head): Promise<void> {
   const before = readStalls(ctx.settings.stateDir)[key] ?? {};
   const look = await reviewer.progress!(ref);
   const decision = decide(before, look, ctx.now());
-  if (!isActedOn(decision.record)) return writeStall(ctx.settings.stateDir, key, look === null ? null : decision.record);
-  await followUp(head, before, decision);
+  if (isActedOn(decision.record)) await followUp(head, before, decision);
+  else writeStall(ctx.settings.stateDir, key, look === null ? null : decision.record);
+  if (decision.action === "none") await attemptFirstVerdict(head, look);
 }
 
 /** Whether anything was seen or done for a head, by its record's `stalledAt`, `continuedAt`, `replacedAt`, `failed` and `fallback`: a healthy one asks nothing of the code host. */

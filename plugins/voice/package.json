@@ -177,7 +177,7 @@
         "type": "\"off\" or \"on\"",
         "absent": "default",
         "default": "off",
-        "explanation": "on: only your voice is heard. Each thing said is compared with the voiceprint you enrolled once with plugins/voice/enrol.ts, on this machine, and other voices (a video, someone else in the room) are ignored, for the wake phrase, a message and talking over a reply. Needs the optional sherpa-onnx-node dependency.",
+        "explanation": "on: only your voice is heard. Each thing said is compared with the voiceprint you enrolled once with plugins/voice/enrolment/enrol.ts, on this machine, and other voices (a video, someone else in the room) are ignored, for the wake phrase, a message and talking over a reply. Needs the optional sherpa-onnx-node dependency.",
         "breaks": "Anything else is refused by name; on with no voiceprint enrolled is refused, naming enrol.ts.",
         "edit": { "editable": true, "input": "text", "applies": "unit", "unit": "the messaging listener" }
       },

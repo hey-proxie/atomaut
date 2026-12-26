@@ -14,7 +14,7 @@
  * A git repository the update fixture builds in a temporary directory stands for the remote, and every launcher, home and tool folder is a temporary one. `host-units-project.ts` is the first of the
  * tool imports, since it makes a fixture project the tool's before anything resolves one (#3233).
  */
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readlinkSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PROJECT_ROOT } from "../packaging/host-units-project.ts";
@@ -29,6 +29,9 @@ import { updateFixture } from "../install/update/update-fixture.ts";
 import { didUpdate } from "../install/update.ts";
 import type { OrgHostOptions } from "./host-install-launcher.types.ts";
 import assert from "node:assert/strict";
+import { standInForFile } from "../lib/stand-ins/stand-in-programs.test.support.ts";
+
+after(standInForFile(function checkoutAtNoTag({ args }) { return args.includes("describe") ? { status: 128 } : { stdout: "0000000\n" }; }));
 
 function assertKept(rig: ReturnType<typeof orgHost>, launcherText: string) {
   rig.writeLauncherText(launcherText);

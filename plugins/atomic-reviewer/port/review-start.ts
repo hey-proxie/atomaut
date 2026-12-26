@@ -4,12 +4,13 @@
 import type { ListedAgent } from "../../../src/agents/herdr-agents.ts";
 import type { ReviewDiff } from "../../../src/plugins/manifest.ts";
 import { approvalOnlyRedWords, checkoutNoteWords, reviewDiffWords, reviewWords, rereviewWords, standingBlockCommit } from "../prompt.ts";
-import { boardOf, checkoutSeam, codeHostOf, gateOf, onClone, reviewDiffSeam, spawnOf } from "./port-context.ts";
+import { postingOrder } from "../posting-order.ts";
+import { boardOf, checkoutPathOf, checkoutSeam, codeHostOf, gateOf, onClone, reviewDiffSeam, spawnOf } from "./port-context.ts";
 import { closeWorkspace, herdrOf, listedOf } from "./herdr-reads.ts";
 import { claimOf, releaseClaim } from "./review-claims.ts";
 import { engineForStart, engineOrderOf, keepSeatEngine, modelOrderOf, promptEngineWords, seatEngineOf } from "./engines.ts";
 import { forgetIdle } from "./reviewer-status.ts";
-import { rootOf, seatOf, reviewerEnvironmentOf } from "./seats.ts";
+import { pullOf, rootOf, seatOf, reviewerEnvironmentOf } from "./seats.ts";
 import type { Context, Seat } from "./port-context.types.ts";
 import type { ExpectedCheckout, PortRefusal, PromptFacts, PromptPlan, PullTree, SentPrompt, SpawnPlan, StandingAt, StartedDecision, StartedDecisionOptions, StartFor, StartPlan, StartStateCheck, ViewHead } from "./review-start.types.ts";
 import type { ReviewState } from "../../../src/plugins/contracts/code-host.types.ts";
@@ -144,11 +145,11 @@ function reviewDiffOf(context: Context, seat: Seat, { view, head }: ViewHead): P
 /** What a prompt is written from: the pull request as the code host read it, its own diff, and what a start's checkout says of its packages (a reprompt goes to the reviewer that was already told). */
 
 /**
- * Sends the seat's agent its prompt (`promptWords`, then what its engine adds), written from the facts, ref and brief `plan` holds, to its seat.
+ * Sends the seat's agent its prompt (`promptWords`, then what its engine adds, then how to post, HEY-443), written from the facts, ref and brief `plan` holds, to its seat.
  */
 async function sendPrompt(plan: PromptPlan): Promise<SentPrompt> {
   const { context, seat, runs } = plan;
-  const words = [promptWords(plan), promptEngineWords(context, runs)].filter((part) => part !== "").join("\n\n");
+  const words = [promptWords(plan), promptEngineWords(context, runs), postingWords(plan)].filter((part) => part !== "").join("\n\n");
   const board = boardOf(context);
   const { session, runAsync } = board;
   try {
@@ -157,6 +158,12 @@ async function sendPrompt(plan: PromptPlan): Promise<SentPrompt> {
   } catch (error) {
     return { refusal: Error.isError(error) ? error.message.split("\n", 1)[0] : String(error) };
   }
+}
+
+/** How the reviewer of `seat` posts its verdict for `ref` (HEY-443): the file and the command, filled in for this pull request and this checkout, read through `context`. */
+function postingWords({ context, seat, ref }: Pick<PromptPlan, "context" | "seat" | "ref">): string {
+  const { repository, number } = pullOf(ref.pr)!;
+  return postingOrder({ number, repository, head: ref.head, session: seat.label, door: gateOf(context).doorPath.reviewerDoorPath(), checkout: checkoutPathOf(context, seat.label) });
 }
 
 /** The `standingAt` of a re-review prompt: the `commit` the block it answers is at, when that is known. PURE. */
@@ -193,10 +200,11 @@ export async function repromptReviewer(context: Context, ref: ReviewerRef, brief
   return { prompted: true };
 }
 
-/** What `seat`'s prompt for `ref` is written from, through `context`: the pull request as the code host last read it, and its own diff worked out now (A11-375); or why there is none. */
+/** What `seat`'s prompt for `ref` is written from, through `context`: the pull request as the code host last read it, and its own diff worked out now (A11-375); or why there is none, an outside author's pull request among them, since the gate posts for its reviewer (HEY-443). */
 async function promptFactsOf(context: Context, seat: Seat, ref: ReviewerRef): Promise<PromptFacts | PortRefusal> {
   const state = codeHostOf(context).peekReviewState?.(ref.pr) ?? null;
   if (state === null) return { refusal: "the pull request could not be read" };
+  if (state.trust !== gateOf(context).trust.INSIDE) return { refusal: "its author is outside the org, and the gate posts for its reviewer" };
   const diff = await reviewDiffOf(context, seat, { view: state.view, head: ref.head });
   return "refusal" in diff ? diff : { state, diff };
 }

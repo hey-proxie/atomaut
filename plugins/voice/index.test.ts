@@ -6,18 +6,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runMessagingConformance } from "../../src/plugins/conformance/messaging.ts";
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
-import type { Started } from "./fake-child.ts";
-import { FakeProcesses } from "./fake-processes.ts";
-import { fakeServers } from "./fake-servers.ts";
-import { fakeClaude } from "./fake-claude.ts";
+import type { Started } from "./fakes/fake-child.ts";
+import { FakeProcesses } from "./fakes/fake-processes.ts";
+import { fakeServers } from "./fakes/fake-servers.ts";
+import { fakeClaude } from "./fakes/fake-claude.ts";
 import { Front, PASS, SELF } from "./front.ts";
 import { create, createVoiceProvider, frontOf, onboardSteps, pair, voiceMatchFor } from "./index.ts";
 import type { Condition, ListeningOptions, MessageText, RefusalError } from "./index.types.ts";
-import { writeVoiceprint } from "./voiceprint.ts";
+import { writeVoiceprint } from "./enrolment/voiceprint.ts";
 import { readMicrophoneState, recordMicrophoneState } from "./microphone-state.ts";
 import { realSleep } from "./seams.ts";
 import { WAKE_PHRASES } from "./send.ts";
-import { LEAD_IN_MS } from "./tts.ts";
+import { LEAD_IN_MS } from "./speech/tts.ts";
 import { voiceSettings } from "./settings.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "voice-plugin-"));
@@ -225,7 +225,7 @@ test("HEY-71: with speak off the listener does not wait for Kokoro, which it is 
 
 test("voiceprint on with no voiceprint enrolled is refused by name, saying to run enrol.ts, before the microphone opens", () => {
   const stateDirectory = join(scratch, "no-print");
-  assert.throws(() => create({ voiceprint: "on" }, fakePluginDependencies({ stateDir: stateDirectory })), (error: RefusalError) => error.refusal === true && /run plugins\/voice\/enrol\.ts/.test(error.message));
+  assert.throws(() => create({ voiceprint: "on" }, fakePluginDependencies({ stateDir: stateDirectory })), (error: RefusalError) => error.refusal === true && /run plugins\/voice\/enrolment\/enrol\.ts/.test(error.message));
 });
 
 test("a voiceprint recorded through another capture than the listener's is set aside, said once in the log with how to enrol again, so it cannot drop the enrolled person", () => {

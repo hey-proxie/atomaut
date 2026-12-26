@@ -1,5 +1,5 @@
-import type { HelperClient } from "./helper-client.ts";
-import type { FakeHelperOptions } from "./fake-helper.types.ts";
+import type { HelperClient } from "./helper-link/helper-client.ts";
+import type { FakeHelperOptions } from "./fakes/fake-helper.types.ts";
 import type { MicrophoneState } from "./microphone-state.types.ts";
 import type { ProcessAlive } from "./index.types.ts";
 

@@ -4,11 +4,13 @@
  * Nothing here spawns `gh` or reaches the network: every reader is injected, and the real reads are of the tool's own `host/` directory, a fixture project and a two-commit repository built in a temp directory. A checkout that changes under the test, or whose history depth someone else chose, is never read.
  */
 
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import "../host-units-project.ts";
+import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import type { Asked } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { systemctlStub, WITHOUT_MESSAGING, shippedText } from "./host-units-fixture.ts";
 import { shippedUnits, shippedUnitText } from "../../host-units/shipped-unit-texts-and-declarations.ts";
 import { unitState, unitDrift, windowEnd } from "../../host-units/host-drift-findings-and-notes.ts";
@@ -16,6 +18,17 @@ import { hostUnitsInstall } from "../../host-units.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { windowEndNotes } from "../../host-units/gh-wrapper-and-notes.ts";
 import type { WindowHostState } from "./shadow-window-timer-record.types.ts";
+
+after(standInForFile(gitSaysNoCheckout));
+
+/**
+ * The installer asks git which checkout the project's units are read from, only to print it: the answer here is that there is none.
+ * @param asked the program the installer asked for
+ * @param asked.file the program's name
+ */
+function gitSaysNoCheckout({ file }: Asked) {
+  return file === "git" ? { status: 128, stderr: "fatal: not a git repository\n" } : undefined;
+}
 
 const WINDOW_TIMER = "a11ign-shadow-window.timer";
 const STOP_ROW = '{"kind":"stop","cause":"cancelled-by-chairman-ruling","ticks":355,"at":"2026-10-02T06:52:12.000Z"}';

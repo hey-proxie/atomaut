@@ -3,13 +3,13 @@ import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import { join } from "node:path";
-import { NO_SOUND_DEVICE } from "./capture.ts";
-import { FakeHelper, shortDirectory } from "./fake-helper.ts";
-import { helperAppAt } from "./helper-client.ts";
+import { NO_SOUND_DEVICE } from "./listening/capture.ts";
+import { FakeHelper, shortDirectory } from "./fakes/fake-helper.ts";
+import { helperAppAt } from "./helper-link/helper-client.ts";
 import { doctorChecks } from "./index.ts";
 import type { MicrophoneState } from "./microphone-state.types.ts";
 import type { DoctorWorld, WithHelperOptions } from "./checks.types.ts";
-import type { FakeHelperOptions } from "./fake-helper.types.ts";
+import type { FakeHelperOptions } from "./fakes/fake-helper.types.ts";
 import assert from "node:assert/strict";
 
 /** A recorded byte with sound in it, where a silent recording has only zeros. */
