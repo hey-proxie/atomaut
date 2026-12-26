@@ -274,8 +274,10 @@ export async function resumeAfterReset(context: PoolContext, entry: Entry, optio
   log(refused === null ? `${who}: its Claude allowance was due back at ${new Date(entry.allowance.until).toISOString()}, so it was told to carry on` : atRefusalLevel(`${who} could not be told its Claude allowance is back: ${refused}`, refused));
 }
 
+/** The run of `entry` as this file's memory of what was not told names it: a later start of the ticket is another run. */
 const runOf = (entry: Entry): string => `${entry.ticket.key}@${entry.startedAt ?? 0}`;
 
+/** Remember on `context` whether the run of `entry` is still not told: herdr's answer `refused` waits for the agent. Any other refusal has had its error line. */
 function noteTelling(context: PoolContext, entry: Entry, refused: string | null): void {
   const held = untold.get(context) ?? new Set<string>();
   untold.set(context, held);

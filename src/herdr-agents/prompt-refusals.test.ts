@@ -70,4 +70,5 @@ test("HEY-426: a waiting refusal of a text sent again is one line, the sender's"
 test("HEY-426: a plain reason naming a waiting code is levelled, and one that names none is unchanged", () => {
   assert.equal(atRefusalLevel("not told: error: agent_blocked", "error: agent_blocked"), "not told: error: agent_blocked level=info");
   assert.equal(atRefusalLevel("not told", new Error("spawn herdr ETIMEDOUT")), "not told");
+  assert.equal(atRefusalLevel("not told", new Error("Command failed: herdr agent prompt w1 fix agent_blocked")), "not told");
 });

@@ -33,17 +33,18 @@ export function atRefusalLevel(sentence: string, refusal: unknown): string {
 }
 
 /**
- * Whether `refusal` says herdr is only waiting for the agent. A refusal in herdr's JSON is judged by its `code` alone, any other text by the whole codes it names.
+ * Whether `refusal` says herdr is only waiting for the agent. A refusal in herdr's JSON is judged by its `code` alone, any other text by the whole codes it names. A failed program's own message says nothing: it quotes the text that was sent.
  * @param refusal herdr's refusal, as written or cut short, the reason taken from it, or the error the call threw
  */
 export function isWaitingRefusal(refusal: unknown): boolean {
   const said = refusalText(refusal);
+  if (said.startsWith("Command failed:")) return false;
   const code = /"code":"(?<code>\w+)"/.exec(said)?.groups?.code;
   const named = code === undefined ? (said.match(/\w+/g) ?? []) : [code];
   return named.some((word) => PROMPT_REFUSALS[word] === "waiting");
 }
 
-/** What herdr said in `refusal`: its stderr and stdout, or the message of an error that has neither. The message of a failed program also quotes the text that was sent. */
+/** What herdr said in `refusal`: its stderr and stdout, or the message of an error that has neither. */
 function refusalText(refusal: unknown): string {
   if (typeof refusal === "string") return refusal;
   const { stderr = "", stdout = "", message = "" } = (refusal ?? {}) as ThrownRefusal;
