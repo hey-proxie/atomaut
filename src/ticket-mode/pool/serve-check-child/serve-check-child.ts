@@ -56,7 +56,7 @@ export function serveCheckAnswerOf(result: ExecResult): ServeCheckAnswer {
   const printed = result.status === 0 ? printedAnswer(result.stdout) : null;
   if (printed !== null) return printed;
   if (result.signal !== undefined && result.spawnError === undefined) return { failure: `the serve check's child was ended by ${result.signal}`, isCut: true };
-  const said = (result.spawnError ?? result.stderr).split("\n").find((line) => line.trim() !== "");
+  const said = result.stderr.split("\n").find((line) => line.trim() !== "");
   return { failure: said ?? `the serve check's child exited ${result.status} and gave no checks`, isCut: false };
 }
 
