@@ -2,13 +2,14 @@
 // no-token: gh -- pure: the account's pause over in-memory records and fixture state directories, `claimStalledOrders` over a fixture reading, and `deliver` against a recording herdr; nothing reaches `gh`, `git` or a Claude process
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ACCOUNT_LIMIT_FLAG, UNREADABLE_RECORD, accountLimitFlag, accountLimitLogPath, nextLimit, pauseRefusal, pausedNow, readAccountLimits, tickAccountLimit,
   writeAccountLimits, ACCOUNT_LIMIT_FILE } from "./account-limit.ts";
 import type { AccountLimit } from "./account-limit-record.types.ts";
-import type { DeliverRequest, FakeHerdrBody, FakeHerdrInstall, FakeHerdrResult, OrderCause, SeatHerdrOptions, StateDirectoryBody } from "./account-limit.types.ts";
+import type { StandIn } from "../lib/stand-ins/stand-in-programs.test.support.types.ts";
+import type { DeliverRequest, FakeHerdrBody, FakeHerdrResult, OrderCause, SeatHerdrOptions, StateDirectoryBody } from "./account-limit.types.ts";
 import { claimStalledOrders } from "../claims/claim-stall.ts";
 import { deliver as settlingDeliver } from "../wake/fyi-queue.ts";
 import { freeLimitMenuSeats, limitMenuTick } from "../wake/exit-and-limits.ts";
@@ -19,7 +20,7 @@ import { CANARY_STATE_FILE } from "../org-health/claim-and-tick-readings.ts";
 import { emptyCanaryState, type CanaryState } from "../org-health/fleet-build-readings.ts";
 import { withMachineryFlag } from "../org-health.ts";
 import { moduleSource } from "../lib/source-reading/source-text-reads.ts";
-
+import { answeringProgramsSync } from "../lib/stand-ins/stand-in-programs.test.support.ts";
 /** A test that is not ABOUT the clear's five-second settle does not wait it. */
 const noSettle = () => {};
 const deliver = (request: DeliverRequest) =>
@@ -401,48 +402,41 @@ test("a blocked worker NOT on the menu is still told, once: the menu skip does n
 const tickDirectory = () => madeDirectory("limit-menu-state-");
 
 /**
- * Runs `body` with a `herdr` first on PATH and HOME set to `home`, so the production readers (`defaultRun`, `paneOf`) run as they do in a tick. The fake
- * answers `agent get` with a claude session, `agent read` with `pane`, and logs every call; it returns the body's result with those calls.
- * @param pane the text the fake's `agent read` shows
+ * Runs `body` with `herdr` answered in this process and HOME set to `home`, so the production readers (`defaultRun`, `paneOf`) run as they do in a tick. The answer to
+ * `agent get` is a claude session, to `agent read` it is `pane`, and every call is logged; it returns the body's result with those calls.
+ * @param pane the text `agent read` shows
  * @param home the directory used as HOME while `body` runs
- * @param body the code to run with the fake on PATH
+ * @param body the code to run with `herdr` answered
  */
 function withFakeHerdr<T>(pane: string, home: string, body: FakeHerdrBody<T>): FakeHerdrResult<T> {
-  const bin = madeDirectory("limit-menu-bin-");
-  const log = join(bin, "calls.log");
-  const saved = installFakeHerdr({ bin, log, pane, home });
+  const calls: string[] = [];
+  const saved = homeReplacedBy(home);
   try {
-    const result = body();
-    return { result, calls: existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [] };
+    return { result: answeringProgramsSync(herdrShowing(pane, calls), body), calls };
   } finally {
-    restoreEnvironment(saved);
+    restoreHome(saved);
   }
 }
 
-function installFakeHerdr({ bin, log, pane, home }: FakeHerdrInstall) {
-  const paneFile = join(bin, "pane.txt");
+function herdrShowing(pane: string, calls: string[]): StandIn {
   const got = JSON.stringify({ result: { agent: { agent: "claude", agent_session: { value: SESSION } } } });
-  writeFileSync(paneFile, pane);
-  writeFileSync(join(bin, "herdr"), [
-    "#!/bin/sh",
-    `echo "$*" >> "${log}"`,
-    'case "$*" in',
-    `  *" get "*) echo '${got}' ;;`,
-    `  *" read "*) cat "${paneFile}" ;;`,
-    "esac",
-    "",
-  ].join("\n"), { mode: 0o755 });
-  const saved = { PATH: process.env.PATH, HOME: process.env.HOME };
-  process.env.PATH = `${bin}:${saved.PATH ?? ""}`;
+  return ({ file, args }) => {
+    if (file !== "herdr") return undefined;
+    calls.push(args.join(" "));
+    if (args.includes("get")) return { stdout: got };
+    return { stdout: args.includes("read") ? pane : "" };
+  };
+}
+
+function homeReplacedBy(home: string): string | undefined {
+  const saved = process.env.HOME;
   process.env.HOME = home;
   return saved;
 }
 
-function restoreEnvironment(saved: Readonly<Record<string, string | undefined>>): void {
-  for (const [key, value] of Object.entries(saved)) {
-    if (value === undefined) delete process.env[key];
-    else process.env[key] = value;
-  }
+function restoreHome(saved: string | undefined): void {
+  if (saved === undefined) delete process.env.HOME;
+  else process.env.HOME = saved;
 }
 
 test("CONTROL, through the tick's own step: a menu seat whose reset has passed gets exactly one `esc`, no pause holds, and the freeing is said once", () => {
