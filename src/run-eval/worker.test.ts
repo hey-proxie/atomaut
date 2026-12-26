@@ -21,7 +21,7 @@ test("the brief is today's `briefText` with the ticket's parent, pointed at the 
   const parent = { ticket: { ...TICKET, key: "A11-0", title: "The epic" }, attachments: ["/eval/ticket/parent/epic-plan.md"] };
   const brief = evalBrief({ ticket: TICKET, attachments: ["/eval/ticket/plan.md"], parent, place: PLACE, host: HOST, repo: "agent-org", now: 5 });
   assert.equal(brief, briefText({ ticket: TICKET, folder: PLACE.folder, ticketDir: PLACE.ticketDir, attachments: ["/eval/ticket/plan.md"], parent, clones: PLACE.clones, repo: "agent-org",
-    worktreeCommand: "/eval/bin/eval-worktree", prOpenCommand: "/eval/bin/eval-pr-open", notes: HOST.notes, connectors: [], drafts: false, designTools: false, capture: false, prReview: null,
+    worktreeCommand: "/eval/bin/eval-worktree", prOpenCommand: "/eval/bin/eval-pr-open", notes: HOST.notes, connectors: [], drafts: false, designTools: false, capture: false, 
     keywords: DEFAULT_KEYWORDS, read: ticketReadOf(TICKET, 5), lessons: [] }));
   assert.match(brief, /`\/eval\/bin\/eval-worktree <repo>`/);
   assert.match(brief, /# House rules/);
@@ -59,9 +59,9 @@ test("A11-432: the host's lessons are every repository's file while tickets.less
 
 test("with tickets.localReview on, the brief asks for the review of the local diff before the pull request opens, by the eval's stand-in; off, it asks for none (A11-440)", () => {
   const brief = ({ localReview }: Pick<HostBrief, "localReview">) => evalBrief({ ticket: TICKET, attachments: [], parent: null, place: PLACE, host: { ...HOST, localReview }, repo: "agent-org", now: 5 });
-  assert.equal(brief({ localReview: true }), briefText({ ticket: TICKET, folder: PLACE.folder, ticketDir: PLACE.ticketDir, attachments: [], parent: null, clones: PLACE.clones, repo: "agent-org",
+  assert.equal(brief({ localReview: true }), briefText({ ticket: TICKET, folder: PLACE.folder, ticketDir: PLACE.ticketDir, attachments: [], clones: PLACE.clones, repo: "agent-org",
     worktreeCommand: "/eval/bin/eval-worktree", prOpenCommand: "/eval/bin/eval-pr-open", localReviewCommand: "/eval/bin/eval-review-local", notes: HOST.notes, connectors: [], drafts: false,
-    designTools: false, capture: false, prReview: null, keywords: DEFAULT_KEYWORDS, read: ticketReadOf(TICKET, 5) }));
+    designTools: false, capture: false,  keywords: DEFAULT_KEYWORDS, read: ticketReadOf(TICKET, 5) }));
   assert.match(brief({ localReview: true }), /^5b\. .*`\/eval\/bin\/eval-review-local`/m);
   assert.doesNotMatch(brief({ localReview: true }), /ticket:review-local/, "no command of the real board is named");
   assert.doesNotMatch(brief({ localReview: false }), /^5b\. |eval-review-local/m);

@@ -107,7 +107,7 @@ test("the flag is exactly `true`: a string, a number and a malformed file are al
 test("the model is asked before the flag, so a Sonnet seat never reads the host file", () => {
   let reads = 0;
   assert.equal(haikuBriefTail({ model: SONNET, enabled: () => (reads += 1, true) }), "");
-  assert.equal(haikuBriefTail({ model: null, enabled: () => (reads += 1, true) }), "");
+  assert.equal(haikuBriefTail({ enabled: () => (reads += 1, true) }), "");
   assert.equal(reads, 0);
   assert.ok(hasPublishedText(haikuBriefTail({ model: HAIKU, enabled: () => true })));
 });

@@ -28,7 +28,7 @@ const green = (at = AFTER) => REQUIRED.map((name) => ({
 }));
 
 test("THE #148 CASE, COMPOSED: a base that is not main, and not one check run — both named, from two rules", () => {
-  const verdict = mergeReadiness({
+  const verdict = mergeReadiness({ closes: [], prLabels: [], session: null,
     pr: pr({ baseRefName: "lead/real-page-outcome-is-stated" }),
     required: REQUIRED, runs: [], mainTipIso: MAIN_TIP, behindBy: 0,
     branchTip: HEAD,
@@ -40,18 +40,18 @@ test("THE #148 CASE, COMPOSED: a base that is not main, and not one check run �
 });
 
 test("A GENUINELY GREEN PR AGAINST main IS ACCEPTED — so composing eight rules is not simply always-red", () => {
-  const verdict = mergeReadiness({ pr: pr(), required: REQUIRED, runs: green(), mainTipIso: MAIN_TIP, behindBy: 0,
+  const verdict = mergeReadiness({ closes: [], prLabels: [], session: null, pr: pr(), required: REQUIRED, runs: green(), mainTipIso: MAIN_TIP, behindBy: 0,
     branchTip: HEAD });
   assert.equal(verdict.code, 0, `expected READY, got: ${verdict.reasons.join(" | ")}`);
   assert.deepEqual(verdict.reasons, []);
 });
 
 test("`[]` AND `null` ARE DIFFERENT ANSWERS, and this is the sharpest case in the file", () => {
-  const nothingRan = mergeReadiness({ pr: pr(), required: REQUIRED, runs: [], mainTipIso: MAIN_TIP,
+  const nothingRan = mergeReadiness({ closes: [], prLabels: [], session: null, pr: pr(), required: REQUIRED, runs: [], mainTipIso: MAIN_TIP,
     behindBy: 0, branchTip: HEAD });
   assert.equal(nothingRan.code, 1, "an empty list is a FINDING");
 
-  const couldNotAsk = mergeReadiness({ pr: pr(), required: REQUIRED, runs: null, mainTipIso: MAIN_TIP,
+  const couldNotAsk = mergeReadiness({ closes: [], prLabels: [], session: null, pr: pr(), required: REQUIRED, runs: null, mainTipIso: MAIN_TIP,
     behindBy: 0, branchTip: HEAD });
   assert.equal(couldNotAsk.code, 2, "a failed lookup is INCONCLUSIVE, and must never be either 0 or 1");
   assert.match(couldNotAsk.reasons[0], /CANNOT SAY/);
@@ -59,7 +59,7 @@ test("`[]` AND `null` ARE DIFFERENT ANSWERS, and this is the sharpest case in th
 });
 
 test("every failed lookup is inconclusive, and all of them are named at once", () => {
-  const verdict = mergeReadiness({ pr: pr(), required: null, runs: null, mainTipIso: null, behindBy: null,
+  const verdict = mergeReadiness({ closes: [], prLabels: [], session: null, pr: pr(), required: null, runs: null, mainTipIso: null, behindBy: null,
     branchTip: null });
   assert.equal(verdict.code, 2);
   for (const expected of [/branch protection/, /check runs/, /tip of `main`/, /branch's real tip/]) {
@@ -68,14 +68,14 @@ test("every failed lookup is inconclusive, and all of them are named at once", (
 });
 
 test("the two staleness faults stay separable when composed -- neither rule masks the other", () => {
-  const oldRuns = mergeReadiness({
+  const oldRuns = mergeReadiness({ closes: [], prLabels: [], session: null,
     pr: pr(), required: REQUIRED, runs: green(BEFORE), mainTipIso: MAIN_TIP, behindBy: 0,
     branchTip: HEAD,
   });
   assert.match(oldRuns.reasons.join("\n"), /PREDATES/);
   assert.doesNotMatch(oldRuns.reasons.join("\n"), /DOES NOT CONTAIN/);
 
-  const both = mergeReadiness({
+  const both = mergeReadiness({ closes: [], prLabels: [], session: null,
     pr: pr(), required: REQUIRED, runs: green("2026-09-07T01:38:32Z"),
     mainTipIso: "2026-09-07T01:38:39Z", behindBy: 1,
     branchTip: HEAD,
@@ -86,7 +86,7 @@ test("the two staleness faults stay separable when composed -- neither rule mask
 });
 
 test("THE REAL #165 INCIDENT, COMPOSED AT FULL FIDELITY: today's guard refuses it, by ancestry alone", () => {
-  const verdict = mergeReadiness({
+  const verdict = mergeReadiness({ closes: [], prLabels: [], session: null,
     pr: { number: 165, state: "OPEN", baseRefName: "main",
       headRefOid: "56c34b683e550155816872dedd2364e4d397aedb" },
     required: ["gate", "ts", "changed"],
@@ -109,7 +109,7 @@ test("THE REAL #165 INCIDENT, COMPOSED AT FULL FIDELITY: today's guard refuses i
 });
 
 test("THE REAL #195 INCIDENT, COMPOSED: GitHub's recorded head is the branch tip's PARENT, isolated from every other rule", () => {
-  const verdict = mergeReadiness({
+  const verdict = mergeReadiness({ closes: [], prLabels: [], session: null,
     pr: { number: 195, state: "OPEN", baseRefName: "main", headRefOid: "ac306fe9" },
     required: REQUIRED, runs: green(), mainTipIso: MAIN_TIP, behindBy: 0,
     branchTip: "7c2e16fc",
@@ -120,7 +120,7 @@ test("THE REAL #195 INCIDENT, COMPOSED: GitHub's recorded head is the branch tip
 });
 
 test("a head/tip mismatch is NOT collapsed into the ancestry reason when both compose -- opposite remedies", () => {
-  const verdict = mergeReadiness({
+  const verdict = mergeReadiness({ closes: [], prLabels: [], session: null,
     pr: { number: 195, state: "OPEN", baseRefName: "main", headRefOid: "ac306fe9" },
     required: REQUIRED, runs: green(), mainTipIso: MAIN_TIP, behindBy: 2,
     branchTip: "7c2e16fc",
@@ -131,13 +131,13 @@ test("a head/tip mismatch is NOT collapsed into the ancestry reason when both co
 });
 
 test("a FAILED branch-tip lookup is CANNOT_ASK, never READY -- null and equal are different answers", () => {
-  const verdict = mergeReadiness({ pr: pr(), required: REQUIRED, runs: green(), mainTipIso: MAIN_TIP, behindBy: 0,
+  const verdict = mergeReadiness({ closes: [], prLabels: [], session: null, pr: pr(), required: REQUIRED, runs: green(), mainTipIso: MAIN_TIP, behindBy: 0,
     branchTip: null });
   assert.equal(verdict.code, 2, "a failed `git ls-remote` must not fall through to 'no mismatch found'");
 });
 
 test("a PR that is not open is annotated rather than silently judged as if it were", () => {
-  const verdict = mergeReadiness({ pr: pr({ state: "MERGED" }), required: REQUIRED, runs: green(),
+  const verdict = mergeReadiness({ closes: [], prLabels: [], session: null, pr: pr({ state: "MERGED" }), required: REQUIRED, runs: green(),
     mainTipIso: MAIN_TIP, behindBy: 0, branchTip: HEAD });
   assert.match(verdict.notes.join("\n"), /MERGED, so this is a post-mortem/);
 });
@@ -145,7 +145,7 @@ test("a PR that is not open is annotated rather than silently judged as if it we
 /**
  * #249 and #266 are two independent rules over two independent label sources, a claimed row's labels and the PR's own.
  */
-const HELD_BASE = { pr: pr(), required: REQUIRED, runs: green(), mainTipIso: MAIN_TIP, behindBy: 0,
+const HELD_BASE = { closes: [], prLabels: [], session: null, pr: pr(), required: REQUIRED, runs: green(), mainTipIso: MAIN_TIP, behindBy: 0,
   branchTip: HEAD };
 /**
  * A row's claim keeps its `session:` label; on a PR a `session:` label is ownership, not a hold.

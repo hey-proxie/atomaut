@@ -105,7 +105,7 @@ export type ServeOrdersOptions = Readonly<{
   /** A role brief's text, or `null` when it cannot be read. */
   roleBrief: (session: string) => string | null;
   /** agent-org#1307: the account's pause for this tick. While it holds, no `claude -p` decision run is started, so nothing is served. */
-  accountPause?: AccountLimit | null;
+  accountPause: AccountLimit | null;
   /** Everything below is for a test: the production default is what the tick uses. */
   classesDir?: string;
   port?: (ref: ItemRef) => TicketPort;

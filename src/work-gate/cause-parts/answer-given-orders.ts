@@ -108,7 +108,6 @@ function answerLocation({ removedBy, commentId }: ReturnType<typeof answersGiven
     : `the answer is comment ${commentId}, the newest by ${removedBy} at or before the removal -- \`gh api repos/${repositoryNow()}/issues/comments/${commentId} --jq .body\``;
 }
 
-// eslint-disable-next-line unicorn/prefer-default-parameters -- `removedBy` is `null` for a removal nobody can be named for, and an undefined-only default would not cover it
 function answerGivenPrompt(row: any, { answered, removedAt, removedBy }: ReturnType<typeof answersGiven>[number], where: string): string {
   return `${subjectMention(row)}: YOUR QUESTION WAS ANSWERED. \`${ANSWER_PREFIX}${answered}\` was removed at ${removedAt} by ${removedBy ?? "an unknown account"}, `
     + `and removing it IS ${answered}'s answer -- ${where}.\n`

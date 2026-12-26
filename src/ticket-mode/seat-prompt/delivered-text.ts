@@ -93,14 +93,14 @@ export const REVIEWER_CLAIMS_NO_ROW = "You claim no row, and the author's claim 
  * @param given.launch the host's facts for the launch advice, for a test to replace
  */
 export function addressed(order: AddressedOrder, label: string,
-  { spawned, followUp = false, context, orderId, blocking = null, now = Date.now(), engineers = engineerRoles(), families = SPARE_FAMILIES,
+  { spawned, followUp = false, context, orderId, blocking, now = Date.now(), engineers = engineerRoles(), families = SPARE_FAMILIES,
     briefRole = "engineer", model, ...launch }: AddressedOptions = {}) {
   const prompt = spawned ? spawnedPrompt(order, spawned) : orderPrompt({ order, label, context, launch });
   if (followUp && !spawned) return `${FOLLOW_UP_HEADER(label, { orderId, cause: order.cause })}${staleReadingsClause(label, context)}\n\n${prompt}`;
   const identity = identityLine(label);
   if (spawned) {
     const brief = briefRole === "engineer" ? engineerBriefSentenceOfHome() : briefRoleSentence(briefRole);
-    return `${identity}${prompt}\n\n${brief}${calmTail(spawned.row)}${tripsTail(spawned.row)}${blastTail(spawned.row, blocking, now)}${haikuBriefTail({ model })}`;
+    return `${identity}${prompt}\n\n${brief}${calmTail(spawned.row)}${tripsTail(spawned.row)}${blastTail(spawned.row, blocking ?? null, now)}${haikuBriefTail({ model })}`;
   }
   return `${identity}${prompt}\n\n${engineerBriefLine(label, engineers, families)}${autonomyParagraphs(order, label)}`;
 }

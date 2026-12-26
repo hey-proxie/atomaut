@@ -46,7 +46,7 @@ const boardDependencies = ({ moved, addFails = false }: BoardStepGiven) => {
 };
 
 const boardArguments = {
-  issueNumber: 1248, url: "https://github.com/x/y/issues/1248",
+  issueNumber: 1248, url: "https://github.com/x/y/issues/1248", releaseLabel: null, kindLabel: null,
   boarding: { status: "Backlog", label: "backlog" },
   session: "worker-capture", laneLabels: ["lane:any"], milestone: "Road to version one",
 };

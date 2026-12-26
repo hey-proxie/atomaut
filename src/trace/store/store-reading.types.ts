@@ -19,7 +19,7 @@ export type LineAt = { fd: number; offset: number; };
 export type PlacedLineTaker = (line: Buffer, isTerminated: boolean, at: LineAt) => void;
 
 /** How a read of the lines of a file goes: how much it reads at a time, and from which byte. */
-export type LineReading = { chunkBytes?: number; from?: number | null; };
+export type LineReading = { chunkBytes?: number; from?: number; };
 
 /** `ids` maps each id found on more than one line to the number of lines it is on; `extra` is the lines past the first of each, which is what `compact-store` removes. */
 export type Duplicates = { lines: number; distinct: number; extra: number; ids: Map<string, number>; };

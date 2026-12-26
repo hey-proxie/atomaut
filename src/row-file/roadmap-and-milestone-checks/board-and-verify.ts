@@ -38,7 +38,7 @@ export function boardAndVerify(filing: BoardingFiling, steps: BoardingSteps): Bo
   return message === null ? { ok: true } : { ok: false, message };
 }
 
-function boardedRow({ issueNumber, url, boarding, session, laneLabels, milestone, releaseLabel = null, kindLabel = null, lead = `FILED as #${issueNumber}`, tracker = homeTracker() }: BoardingFiling, run: typeof defaultRun): BoardedRow {
+function boardedRow({ issueNumber, url, boarding, session, laneLabels, milestone, releaseLabel, kindLabel, lead = `FILED as #${issueNumber}`, tracker = homeTracker() }: BoardingFiling, run: typeof defaultRun): BoardedRow {
   const code = rows();
   return {
     issueNumber, url, boarding, session, laneLabels, milestone, releaseLabel, kindLabel, lead, tracker,
@@ -118,7 +118,7 @@ function addBoardLabels({ issueNumber, tracker, allLabels, asked }: BoardedRow, 
 function confirmByReadBack(row: BoardedRow, steps: BoardingSteps): string | null {
   const { session, boarding, laneLabels, milestone, releaseLabel, kindLabel, tracker, lead } = row;
   const missing = unverifiedFilingFields(readBackOf(row, steps),
-    { session, label: boarding.label, status: boarding.status, laneLabels, milestone, releaseLabel, kindLabel,
+    { session, label: boarding.label, status: boarding.status, laneLabels, milestone, releaseLabel: releaseLabel ?? undefined, kindLabel: kindLabel ?? undefined,
       projectNumber: tracker.board.number });
   if (missing.length === 0) return null;
   return `${lead}, but the read-back does not confirm it -- `

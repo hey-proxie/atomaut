@@ -66,7 +66,7 @@ test("#3019 done-when 4: a refused read yields no order -- null, never an all-cl
   const split = readEjections([16], refused);
   assert.deepEqual(split?.unarmed, [], "a candidate whose own read was refused is not called unarmed either");
   assert.equal(split?.ejections.size, 0, "and not called ejected");
-  assert.deepEqual(decide({ prs: [], readyRows: [], unarmed: null }).filter((o: DecidedOrder) => o.cause === "pr-green-unarmed"), []);
+  assert.deepEqual(decide({ prs: [], readyRows: [] }).filter((o: DecidedOrder) => o.cause === "pr-green-unarmed"), []);
   assert.deepEqual(greenUnarmedOrders(split?.unarmed ?? null), [], "an empty remainder sends no order");
 });
 

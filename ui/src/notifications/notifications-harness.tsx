@@ -88,7 +88,7 @@ export const panel = () => screen.getByRole("dialog", { name: "Notifications" })
 export const inPanel = () => within(panel());
 export const openPanel = () => fireEvent.click(bell());
 export const items = () => within(panel()).queryAllByRole("listitem").filter((item) => item.classList.contains("notification"));
-export const textOf = (element: Element | null | undefined): string => element?.textContent ?? "";
+export const textOf = (element: Element | null): string => element?.textContent ?? "";
 
 /**
  * Reads the requests again, as the poll does every 5 s, once the board's runs have changed.

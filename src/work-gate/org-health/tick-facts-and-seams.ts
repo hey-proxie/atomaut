@@ -12,6 +12,7 @@ import { redSinceOf } from "../../org-health/overdue-readings.ts";
 import { READY_LABEL } from "../../claims/claim-labels.ts";
 import { readAgents } from "../../agents/herdr-agents.ts";
 import { readLatestMerge, primaryStandingSince, readTeamAccess } from "../../org-health/sweep-readings.ts";
+import type { DecideInput } from "../tick/tick-decisions-and-flags/decide-orders.types.ts";
 import type { SweepFact } from "../../org-health/sweep-readings.types.ts";
 import { orgHealthTick } from "../../org-health/fleet-build-readings.ts";
 import { holdersOf } from "../../pulls/pr-hold-state.ts";
@@ -124,7 +125,7 @@ function tickIoOf(seams: TickIoSeams) {
  * @param seams the readings, the waits and the rows
  */
 function ordersOf(seams: OrdersSeams) {
-  const { readings, stale, waits, openRowsRead, claimedComments, prsRead, keyedPrsRead, now } = seams;
+  const { readings, stale, waits, openRowsRead, claimedComments = null, prsRead, keyedPrsRead, now } = seams;
   const { held: heldOnSatisfied, rest } = splitHeldOnSatisfied(stale);
   const cap = { limit: MAX_ROW_ORDERS_PER_TICK };
   return [...readings, ...staleWaitOrders(rest), ...heldOnSatisfiedOrders(heldOnSatisfied, cap), ...umbrellaEdgeOrders(waits?.umbrella ?? [], cap),
@@ -231,7 +232,7 @@ function gateFactsOf(seams: GateFactsSeams) {
     ...factOrNothing("sweeps", seams.readSweeps()),
     ...factOrNothing("tickHealth", seams.readTickHealth()),
     ...(seams.readSessionPrOutside && { sessionPrOutside: seams.readSessionPrOutside() }),
-    ...boardTruthFact({ openRowsRead: seams.openRowsRead, claimedComments: seams.claimedComments, waitFacts: seams.waits?.facts ?? null, now: seams.now }, seams.readBoardTruth),
+    ...boardTruthFact({ openRowsRead: seams.openRowsRead, claimedComments: seams.claimedComments ?? undefined, waitFacts: seams.waits?.facts ?? null, now: seams.now }, seams.readBoardTruth),
   };
 }
 
@@ -296,11 +297,11 @@ const factOrNothing = <K extends string, T>(key: K, read: T | undefined): Partia
  * @param opts.holdStands whether a hold still excuses a pull request
  * @param opts.stale the waits that stand although their condition is true
  */
-function workThatCouldLand({ prs, required, readyRows, prFiles, rowBranches, openRows }: any, { holdStands: isHoldStanding, stale }: WorkLandOptions): WorkThatCouldLand {
+function workThatCouldLand({ prs, required = null, readyRows, prFiles = [], rowBranches, openRows }: DecideInput, { holdStands: isHoldStanding, stale }: WorkLandOptions): WorkThatCouldLand {
   const staleReadyRows = stale.filter((s) => s.item.kind === "row" && s.item.labels.includes(READY_LABEL)).length;
   return {
     greenPrs: isHoldStanding ? greenCountWithLapsedHoldsLifted(prs, required, isHoldStanding) : greenUnheldPrNumbers(prs, required).length,
-    claimableRows: partitionUnclaimed(readyRows, prFiles, { rowBranches, openRows }).offerable.length + staleReadyRows,
+    claimableRows: partitionUnclaimed(readyRows, prFiles, { rowBranches: rowBranches ?? undefined, openRows }).offerable.length + staleReadyRows,
   };
 }
 

@@ -23,7 +23,7 @@ export type FakeRow = {
   /** When it was last updated; absent is when it was created. */
   updatedAt?: string;
   /** The milestone it carries, as the board's issue listing reads it; and the login that filed it (the truth audit reads who opened what). */
-  milestone?: { number: number; title: string; description: string | null; dueOn: string | null } | null;
+  milestone?: { number: number; title: string; description: string | null; dueOn: string | null };
   openedBy?: string;
 };
 
@@ -33,17 +33,17 @@ export type FakeRow = {
  */
 export type FakeRowPull = {
   number: number; body: string; headRefName: string; labels: string[]; isDraft: boolean; armed: boolean; merged: boolean; mergedAt: string | null; createdAt: string; comments: string[];
-  title?: string; author?: string | null; baseRefName?: string; headRefOid?: string; mergeStateStatus?: string; mergeable?: string; isCrossRepository?: boolean; reviewDecision?: string | null;
+  title?: string; author?: string; baseRefName?: string; headRefOid?: string; mergeStateStatus?: string; mergeable?: string; isCrossRepository?: boolean; reviewDecision?: string;
   /** Set when the pull request was closed without merging. */
-  closedAt?: string | null;
+  closedAt?: string;
   /** When it was last updated (a comment after a merge moves it); absent is when it merged, was closed, or was created. */
   updatedAt?: string;
   /** The check runs of the head commit, as the merge guard reads them; the sweep counts them. */
   checkRuns?: GuardCheckRun[];
   /** The checks as the merge queue's dispatcher reads them off the pull request. */
   rollup?: QueuePull["statusCheckRollup"];
-  /** When the merge queue ejected it for failed checks with its head unmoved since, or null. */
-  ejectedAt?: string | null;
+  /** When the merge queue ejected it for failed checks with its head unmoved since; absent when it was not ejected. */
+  ejectedAt?: string;
   /** The events its person's hold is read from (HEY-305); absent: the queue's history carries none. */
   holdEvents?: HoldEvent[];
   /** Set when the queue's history of the pull request cannot be read: the code host answers `null`, which is never 'not ejected'. */
@@ -51,9 +51,9 @@ export type FakeRowPull = {
   /** The rows GitHub resolves it as closing. */
   closes?: ClosingIssue[];
   /** How many commits of `main` its head does not contain. */
-  behindBy?: number | null;
+  behindBy?: number;
   /** The reason arming it is refused (the error `gh` prints), and whether an arm that is not refused takes (default: it does). */
-  armRefusal?: string | null;
+  armRefusal?: string;
   armTakes?: boolean;
   /** The files it changes past the listing's first hundred, and the shas of its commits, oldest first (the gate pages the first and compares the second). */
   files?: string[];
@@ -99,8 +99,8 @@ export type FakeRowsWorld = {
   deletedBranches: string[];
   /** Why a jump to the front of the merge queue is refused, or null. */
   jumpRefusal: string | null;
-  /** The reason the open pull requests cannot be listed (`readOpenPullHeads` then answers `read: false` with it, never an empty list), or null when they can. */
-  unreadOpenPulls?: string | null;
+  /** The reason the open pull requests cannot be listed (`readOpenPullHeads` then answers `read: false` with it, never an empty list), or absent when they can. */
+  unreadOpenPulls?: string;
   /** What the work gate reads beyond rows and pull requests: a row's label history, the tracker's events, checks, runs and diffs (`code-host-gate.ts`). */
   gate: FakeGate;
   /** What wake, the claim and the filing of rows read beyond that (A11-160, step 7): `code-host-wake.ts`, `code-host-claim.ts`, `code-host-filing.ts`. */

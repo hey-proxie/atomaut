@@ -19,7 +19,7 @@ export type Resolver = ((ref: Ref) => Held | null) & { waits?: Waits };
 export type Shelved = { number: number; reason: string; repo?: string };
 
 /** The resolver's input: the rows and pull requests it reads, the trackers that keep them, and how a session and its closes are read. */
-export type ResolverGiven = { rows: { number: number; blockedBy?: unknown }[]; prs: { number: number; repo?: string; reviewDecision?: string | null }[]; trackers?: Record<string, { number: number; blockedBy?: unknown }[]>; sessionOf: (item: any) => string | null; closesOf: (pr: any) => number[] };
+export type ResolverGiven = { rows: { number: number; blockedBy?: unknown }[]; prs: { number: number; repo?: string; reviewDecision: string | null }[]; trackers?: Record<string, { number: number; blockedBy?: unknown }[]>; sessionOf: (item: any) => string | null; closesOf: (pr: any) => number[] };
 
 /** A row a pull request closes, read for the holder that owns it, in the tracker the row lives in. */
 export type ClosingRowInput = { row: number; holder: string; tracker?: string };

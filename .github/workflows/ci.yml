@@ -280,6 +280,10 @@ jobs:
       # count, so #2670, approved and green, fell out of the merge queue (2026-12-23). The whole-tree run lets a count that is too high pass; a count that is too LOW is a new report, and fails.
       - name: npm run lint -- eslint over src/, scripts/, plugins/, ui/, package.json and eslint.config.ts, with the Clean Code plugin's rules
         run: npm run lint -- --pass-on-unpruned-suppressions
+      # THE RULES THAT NEED TYPES have a run of their own, over the same files, because the run above keeps a cache by file and what a typed rule reports can change with another file's types
+      # (`eslint.types.config.ts`). It is in this job and not in `typecheck` because it needs the ESLint tree this job installs from the lockfile.
+      - name: npm run lint:types -- the rules that read types, over the same source files
+        run: npm run lint:types
       # The pull request that changes a file still takes the counts it lowered off the list. The checkout is the merge of the pull request into its base, so the first parent is the base.
       - name: the ignore list holds no count that is too high for a file this pull request changes
         if: github.event_name == 'pull_request'
@@ -583,6 +587,67 @@ jobs:
           (cd "$tool" && npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund "typescript@^6.0.3")
           node "$tool/src/test-titles/test-titles-cli.ts" --base HEAD^1 --head HEAD^2 --checkout "$GITHUB_WORKSPACE"
 
+  # A CHANGED END-TO-END TEST IS ALSO RUN SLOWLY (HEY-441). A test whose count of started programs depends on the machine's speed passed its own pull request and then took two others out of the merge queue.
+  # `scripts/slow-core/` chooses the end-to-end files the pull request affects and runs each three times: normally, with every program the test ends ended a second late, and on one core shared with a busy process.
+  # It makes its own normal run, so it waits for no shard. It has no `if:`, so `gate` accepts `success` alone; a draft, `merge_group` or `push` run compares nothing. The files are chosen before anything is installed.
+  # The script gives its test runs 3 and a half minutes and warns about a file it did not reach, so this job's limit is not what ends it. Move the install and the fixture project together with `suite`'s.
+  slow-core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: A draft, a merge queue or a push run compares nothing
+        if: github.event_name != 'pull_request' || github.event.pull_request.draft
+        run: echo "a draft is compared when it is ready for review, and a merge queue or push run has no pull request's change to choose from"
+      - uses: actions/checkout@v7
+        id: checkout
+        if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+        timeout-minutes: 1
+        continue-on-error: true
+        with:
+          fetch-depth: 0
+      - name: Check out again when the first try stalled or failed
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+        with:
+          node-version: 24.21.0
+      - name: Which end-to-end test files does the change affect?
+        id: chosen
+        if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+        run: |
+          set -euo pipefail
+          node scripts/slow-core/slow-core.ts --base HEAD^1 --choose-only > "$RUNNER_TEMP/slow-core-files"
+          cat "$RUNNER_TEMP/slow-core-files"
+          files=$(paste -sd, "$RUNNER_TEMP/slow-core-files")
+          [ -n "$files" ] || echo "the change affects no end-to-end test file"
+          echo "files=$files" >> "$GITHUB_OUTPUT"
+      - name: The fixture project the tests run against, and the host declaration that names it
+        if: steps.chosen.outputs.files
+        run: |
+          project="$RUNNER_TEMP/project"
+          mkdir "$project"
+          cp -r src/packaging/fixtures/project-tree/. "$project"
+          sed -i "s|@@PROJECT@@|$project|" "$project/.agent-org/host.json"
+          git -C "$project" init -q
+          git -C "$project" add -A
+          git -C "$project" -c user.name=fixture -c user.email=fixture@example.invalid commit -q -m "the fixture project"
+          echo "ATOMAUT_HOST=$project/.agent-org/host.json" >> "$GITHUB_ENV"
+      - name: Install the tool's dependencies, and pnpm, as `suite` does
+        if: steps.chosen.outputs.files
+        run: |
+          npm install --no-save --no-package-lock "yaml@^2.9.0" "typescript@^6.0.3" "@rstest/core@^0.12.3" "@hey-proxie/toolchain@0.18.1"
+          BINDING=$(node -p "require('./node_modules/@rspack/binding/package.json').version")
+          npm install --no-save --no-package-lock "yaml@^2.9.0" "typescript@^6.0.3" "@rstest/core@^0.12.3" "@hey-proxie/toolchain@0.18.1" "@rspack/binding-linux-x64-gnu@$BINDING"
+          npm install --global pnpm@10.34.5
+      - name: The affected files, run normally, with programs ended late and on a slow core
+        if: steps.chosen.outputs.files
+        env:
+          FILES: ${{ steps.chosen.outputs.files }}
+        run: node scripts/slow-core/slow-core.ts --files "$FILES"
+
   # THE ONE CONTEXT `main` REQUIRES (a11ign/a11ign#3986), and the only way `typecheck` is required without an admin's act. `typecheck` is a job of its own so a type error does not wait
   # for the suite, but a job nobody requires is advisory: `rules/branches/main` listed `gate` alone and whether classic protection listed `typecheck` is admin-only to read, so the
   # repository-settings table read it CANNOT_TELL. Requiring it by a `needs:` on `gate` puts it where any token reads it, and keeps the name every other reader
@@ -591,14 +656,14 @@ jobs:
   # `if: always() && !cancelled()` IS THE POINT, not decoration: with the default `success()` a failing `typecheck` SKIPS `gate`, and a skipped required check counts as passing, so a type
   # error would merge. The same form as a11ign/a11ign's own `gate`. Unlike that one, `skipped` is accepted in ONE place: `changeset` on a `push`, where it carries an `if:` that is
   # false by design (a push has no pull request; a11ign/a11ign#4139), and `ui` on a draft pull request, which waits for `ready_for_review` (A11-363 review). Everywhere else a skip means a job that did not run for a reason nobody wrote, so on `pull_request` and
-  # `merge_group` the only green is `success` from all eight, and `suite`, `typecheck`, `lint` and `ui` must be `success` on a push too.
+  # `merge_group` the only green is `success` from all nine, and `suite`, `typecheck`, `lint` and `ui` must be `success` on a push too.
   gate:
-    needs: [suite, typecheck, lint, ui, changeset, release-dry-run, release-age, test-titles]
+    needs: [suite, typecheck, lint, ui, changeset, release-dry-run, release-age, test-titles, slow-core]
     if: always() && !cancelled()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: The suite, the typecheck, the lint, the UI, the changeset check, the release dry run, the release-age hold and the test-titles check all succeeded
+      - name: The suite, the typecheck, the lint, the UI, the changeset check, the release dry run, the release-age hold, the test-titles check and the slow-core check all succeeded
         env:
           EVENT: ${{ github.event_name }}
           DRAFT: ${{ github.event.pull_request.draft }}
@@ -607,6 +672,6 @@ jobs:
           if [ "$EVENT" = "push" ] && [ "$changeset" = "skipped" ]; then changeset="success"; fi
           ui="${{ needs.ui.result }}"
           if [ "$EVENT" = "pull_request" ] && [ "$DRAFT" = "true" ] && [ "$ui" = "skipped" ]; then ui="success"; fi
-          for result in "${{ needs.suite.result }}" "${{ needs.typecheck.result }}" "${{ needs.lint.result }}" "$ui" "$changeset" "${{ needs.release-dry-run.result }}" "${{ needs.release-age.result }}" "${{ needs.test-titles.result }}"; do
+          for result in "${{ needs.suite.result }}" "${{ needs.typecheck.result }}" "${{ needs.lint.result }}" "$ui" "$changeset" "${{ needs.release-dry-run.result }}" "${{ needs.release-age.result }}" "${{ needs.test-titles.result }}" "${{ needs.slow-core.result }}"; do
             [ "$result" = "success" ] || { echo "::error::a job reported '$result', not success"; exit 1; }
           done

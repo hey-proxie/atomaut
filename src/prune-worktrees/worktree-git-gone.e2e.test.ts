@@ -9,7 +9,7 @@ import { contract } from "./worktree-git-contract-fixture.ts";
 import type { Scene } from "./worktree-git-contract-fixture.types.ts";
 
 function arrange(scene: Scene) {
-  const gone = scene.addTree("gone", { branch: null });
+  const gone = scene.addTree("gone", { detached: true });
   scene.write(gone, "app.txt", "one\nstaged\n");
   scene.stage(gone, "app.txt");
   const unlinked = scene.addTree("unlinked");

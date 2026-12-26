@@ -116,7 +116,7 @@ function sessionsTree() {
 
 test("INGEST: the Codex directory is walked, its turns reach the store and the pull request's trace; skipping the directory loses them (positive control)", () => {
   const tree = sessionsTree();
-  const run = (codexRoot: string|null) => ingestTranscripts({ root: tree.claude, codexRoot, since: 0, ledger: [], rowRepo: ROW_REPO, storePath: tree.store, now: Date.parse("2026-10-05T00:00:00Z") });
+  const run = (codexRoot: string | null) => ingestTranscripts({ root: tree.claude, codexRoot, since: 0, ledger: [], rowRepo: ROW_REPO, storePath: tree.store, now: Date.parse("2026-10-05T00:00:00Z") });
   const withoutCodex = run(null);
   assert.equal(withoutCodex.report.codexRead, 0);
   assert.equal(eventsForRow(readStore(tree.store), { rows: [], prs: [9100] }).length, 0, "positive control: with no Codex directory the store holds no reviewer turn, so the assertion below can fail");

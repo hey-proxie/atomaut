@@ -306,7 +306,7 @@ function recordOwed({ state, line, costText, now, thresholdSeconds, costPath, st
 
 function writeOrRefuse({ target, state, line, costText, now, thresholdSeconds, costPath, statePath, say }: WriteOrRefuseOptions): RecordOutcome {
   try {
-    const body = renderTickRecord(tickRecordOf(parseCostLines(costText), { now, thresholdSeconds, current: line }), { now, thresholdSeconds, costPath });
+    const body = renderTickRecord(tickRecordOf(parseCostLines(costText), { now, thresholdSeconds, current: line ?? undefined }), { now, thresholdSeconds, costPath });
     return writeRecord({ target, body, cachedId: state.commentId, statePath, now, say });
   } catch (error) {
     return refuseRecord({ statePath, now, state, why: refusalLine(error), forgetId: true, say });

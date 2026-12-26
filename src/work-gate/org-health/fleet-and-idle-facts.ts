@@ -34,6 +34,7 @@ import type { FleetCaptureReadOptions, FleetCaptures, FleetWaiting, IdleFactInpu
  * @param input.path the capture ledger's file
  * @param input.read reads the file's text
  */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the ledger is a JSON file on disk: null when it is unreadable or malformed (the catch at line 41, and capturesOf at line 125), undefined when it is young with no captures (captureCountOf at line 136)
 export function readFleetCaptures({ now, path = join(REPO_CHECKOUT, FLEET_CAPTURES_LEDGER), read = readFileSync }: FleetCaptureReadOptions): FleetCaptures | null | undefined {
   try {
     return capturesOf(read(path, "utf8"), now);
@@ -70,8 +71,8 @@ export function fleetWaitingFacts(openRows: any[] | null, labJobs: string[] | nu
  * @param input.rowBranches the branch of each row
  * @param input.openRows the open rows
  */
-export function shelvingListOf({ readyRows, prFiles, rowBranches, openRows }: ShelvingInput): Map<number, string> {
-  return new Map(partitionUnclaimed(readyRows, prFiles, { rowBranches, openRows }).blocked.map((b) => [b.number, b.reason]));
+export function shelvingListOf({ readyRows, prFiles = [], rowBranches, openRows }: ShelvingInput): Map<number, string> {
+  return new Map(partitionUnclaimed(readyRows, prFiles, { rowBranches: rowBranches ?? undefined, openRows }).blocked.map((b) => [b.number, b.reason]));
 }
 
 /**
@@ -120,6 +121,7 @@ export function shelvedCircleFact({ openRowsRead, prsRead, keyedPrsRead, shelved
 
 type RosterRows = Parameters<typeof engineerSeats>[0];
 
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the ledger is a JSON file on disk: null when it is malformed (line 125), undefined when captureCountOf finds it young with no captures (line 136)
 function capturesOf(text: string, now: number): FleetCaptures | null | undefined {
   const ledger = JSON.parse(text);
   const workers = ledger?.workers;

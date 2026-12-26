@@ -7,12 +7,13 @@ export type Run = (arguments_: string[]) => string;
 
 /** One approved pull request as the tick's list reads it (`gh pr list --json`), with `repo` stamped on it. Only the fields named here are read. */
 export type OpenPr = {
-  repo: string; number: number; title?: string; isDraft?: boolean; reviewDecision?: string | null;
+  repo: string; number: number; title?: string; isDraft?: boolean; reviewDecision: string | null;
   labels?: ({ name?: string } | string)[]; reviews?: ReviewRead[];
 } & Parameters<typeof isBrokenRed>[0];
 
 /** One review of a pull request, as the list or the REST read carries it. */
-export type ReviewRead = { state?: string; submittedAt?: string | null; submitted_at?: string | null };
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- GraphQL gives null for a review not yet submitted, and the REST read spells it submitted_at and leaves this out
+export type ReviewRead = { state?: string; submittedAt?: string | null; submitted_at?: string };
 
 /** One listed pull request: approved, past the threshold, and not queued, with why and for how long it has waited. */
 export type Unqueued = { repo: string; number: number; title: string; reason: Reason; holders: string[]; approvedAt: number; waitingMinutes: number };
@@ -27,7 +28,7 @@ export type RepositoryP90 = { repo: string; measured: number; of: number; p90Min
 export type Reading = { day: string; listed: Unqueued[]; unread: Unread[]; p90: RepositoryP90[] };
 
 /** A merged pull request as the daily read returns it. */
-export type MergedPr = { number: number; mergedAt?: string | null; reviews?: ReviewRead[]; queuedAt?: (string | null)[] };
+export type MergedPr = { number: number; mergedAt: string | null; reviews?: ReviewRead[]; queuedAt?: (string | null)[] };
 
 /** What one day's post came to: a comment created or edited, or why nothing was posted, with the incidents filed. */
 export type PostResult =

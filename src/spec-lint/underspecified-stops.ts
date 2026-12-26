@@ -80,9 +80,9 @@ export function underspecifiedReading(stops: readonly UnderspecifiedStop[]): Und
  *
  * @param reading the count by field, or null when it was not read
  */
-export function underspecifiedLines(reading: UnderspecifiedReading | null | undefined): string[] {
+export function underspecifiedLines(reading: UnderspecifiedReading | null): string[] {
   const label = "- Underspecified stops by field";
-  if (reading === null || reading === undefined) return [`${label}: unknown (the row comments could not be read)`];
+  if (reading === null) return [`${label}: unknown (the row comments could not be read)`];
   if (reading.total === 0) return [`${label}: none in the 24 hours`];
   const counts = Object.entries(reading.byField).toSorted((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([field, count]) => `${field} ${count}`).join(", ");
   const over = reading.overLimit.map((field) => `  - \`${field}\` is above ${UNDERSPECIFIED_DAILY_LIMIT} a day (${reading.byField[field]}): file a \`ready\` class row to tighten the lint or the spec writer's prompt for it`);

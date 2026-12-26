@@ -23,8 +23,10 @@ const MINUTE = 60_000;
 const LINE = "- Circular waits";
 
 const reads = { merged: [], openPrs: [], journal: "", ledger: "", turns: [], handFixes: null };
-const lines = (blockingRecord: string | null | undefined) => renderReport(buildReport({ ...reads, blockingRecord } as any, NOW)).split("\n");
-const lineOf = (blockingRecord: string | null | undefined) => lines(blockingRecord).find((line) => line.startsWith(LINE));
+const lines = (blockingRecord: string | null) => renderReport(buildReport({ ...reads, blockingRecord } as any, NOW)).split("\n");
+const lineOf = (blockingRecord: string | null) => lines(blockingRecord).find((line) => line.startsWith(LINE));
+/** The circular-wait line of a report whose reads never included a blocking record (the key is absent). */
+const absentLineOf = () => renderReport(buildReport({ ...reads } as any, NOW)).split("\n").find((line) => line.startsWith(LINE));
 
 /**
  * A record as the gate writes it: `deadlocks` for the cycles standing, `brokenDeadlocks` for the ones it stopped reading.
@@ -68,9 +70,10 @@ test("only broken cycles, none standing, prints `0 standing`", () => {
 });
 
 test("a record nobody read, or one that does not parse, prints `unknown`, never `0 found`", () => {
-  for (const text of [null, undefined, "{not json"]) {
+  for (const text of [null, "{not json"]) {
     assert.match(lineOf(text)!, /^- Circular waits: unknown \(blocking-impact\.json could not be read/, `text: ${String(text)}`);
   }
+  assert.match(absentLineOf()!, /^- Circular waits: unknown \(blocking-impact\.json could not be read/, "a read absent from the reads");
 });
 
 test("the circular-wait line sits directly beneath the top blocker line", () => {

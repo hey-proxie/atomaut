@@ -300,7 +300,7 @@ function watched({ github }: WatchRigOptions) {
   const path = freshLedgerPath("watch");
   const provider = createFakeProvider({ capabilities: { edit: false, pin: false } });
   const logged: string[] = ([]);
-  const pass = () => runWatch({ github, provider, ledger: createLedger({ path, now: () => now }), now: () => now, repo: REPO, summary: LONDON, log: (line) => { logged.push(line); } });
+  const pass = () => runWatch({ milestonesPath: null, failureLogPath: null, github, provider, ledger: createLedger({ path, now: () => now }), now: () => now, repo: REPO, summary: LONDON, log: (line) => { logged.push(line); } });
   return { provider, logged, path, pass, advance: (ms: number) => { now += ms; } };
 }
 
@@ -444,7 +444,7 @@ describe("a source that fails is skipped for the tick, and the others run", () =
     const fixture = readOnlyFixture(goodReads());
     const rig = watched({ github: fixture.github });
     const logged: string[] = [];
-    const result = await runWatch({ github: fixture.github, provider: rig.provider, ledger: createLedger({ path: rig.path, now: later }), now: later, repo: REPO, summary: null,
+    const result = await runWatch({ milestonesPath: null, failureLogPath: null, github: fixture.github, provider: rig.provider, ledger: createLedger({ path: rig.path, now: later }), now: later, repo: REPO, summary: null,
       sources: [broken, briefSource(REPO, () => [row(2885)])], log: (line) => { logged.push(line); } });
     assert.equal(result.failures.length, 1);
     assert.match(result.failures[0], /^broken: .*HTTP 502/);
@@ -459,7 +459,7 @@ describe("a source that fails is skipped for the tick, and the others run", () =
     const logged: string[] = [];
     let now = Date.parse("2026-10-02T05:00:00Z");
     for (let pass = 0; pass < 4; pass += 1) {
-      await runWatch({ github: {}, provider, ledger: createLedger({ path, now: () => now }), now: () => now, repo: REPO, summary: null,
+      await runWatch({ milestonesPath: null, failureLogPath: null, github: {}, provider, ledger: createLedger({ path, now: () => now }), now: () => now, repo: REPO, summary: null,
         sources: [briefSource(REPO, () => [row(2885, { comments: [bad] })])], log: (line) => { logged.push(line); } });
       now += 5 * MINUTE;
     }

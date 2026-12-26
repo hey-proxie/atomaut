@@ -34,7 +34,7 @@ async function assertEndedWaitRefused(ended: Partial<WorkingNote>) {
 
 /** A queue holding the runs `keys` name, each with `note` as its working note. */
 function queueWith(keys: readonly string[], note: WorkingNote | undefined): Queue {
-  const queued = enqueue(emptyQueue(3), keys.map(ticket), { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: null });
+  const queued = enqueue(emptyQueue(3), keys.map(ticket), { choice: { model: "sonnet", effort: "high" }, now: 0 });
   return { ...queued, entries: queued.entries.map((entry) => ({ ...entry, ...(note === undefined ? {} : { working: note }) })) };
 }
 
@@ -53,7 +53,7 @@ function board(queue: Queue, port = 4747) {
     releaseReviewers: noop, retargetStacked: noop, rebaseStacked: async () => {}, applyEdit: async () => {}, discardEdit: noop, stopWriterRun: noop, reviewNewHeads: noop };
   const queuePath = join(directory, "tickets", "queue.json");
   saveQueue(queuePath, queue);
-  const made = createBoard({ settings, source: createFakeTracker(), codeHost: createFakeCodeHost(), key: KEY, queuePath, choicePath: join(directory, "choice.json"), pool, now: () => clock.at, version: null, next: () => null });
+  const made = createBoard({ settings, source: createFakeTracker(), codeHost: createFakeCodeHost(), key: KEY, queuePath, choicePath: join(directory, "choice.json"), pool, now: () => clock.at, next: () => null });
   const answer = (key: string, body: Record<string, unknown>) => made.api("POST", `/api/session-asks/${key}/answer`, { body });
   return { ...made, dir: directory, clock, answer, answers: () => loadAnswers(sessionAnswersPath(directory)) };
 }

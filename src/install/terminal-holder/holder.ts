@@ -88,7 +88,6 @@ export function serviceOf(cgroup: string | null): Service {
  */
 export function portHolder(port: number, unitId: string, host: Pick<PortHost, "listeners" | "process">): PortHolder | null {
   const holders = (host.listeners(port) ?? []).map(({ uid, pid }) => ({ uid, pid, cgroup: pid === null ? null : (host.process(pid)?.cgroup ?? null) }));
-  // eslint-disable-next-line unicorn/prefer-default-parameters -- a null cgroup is a value of its own (unread), which a default of "" would not keep apart
   const outside = holders.find(({ cgroup }) => !(cgroup ?? "").split("/").includes(unitId));
   return outside === undefined ? null : { uid: outside.uid, pid: outside.pid, ...serviceOf(outside.cgroup) };
 }

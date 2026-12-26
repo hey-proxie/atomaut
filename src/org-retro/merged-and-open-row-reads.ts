@@ -84,7 +84,7 @@ const listRead = (ask: ListAsk): any[] | null => {
   }
 };
 
-/** An open row of one tracker. `claimedAt` is present only on a row carrying the claim label (#4957): the newest claim record's own time, `null` when it could not be dated. */
+/** An open row of one tracker. `claim` is null for a row with no claim record (#4957); otherwise its `claimedAt` is the newest claim record's own time, `null` when it could not be dated. */
 
 /** The GraphQL selection each merged-pull-request reader asks for: the naming read's (`readMergedRowOpen`) and the inert-option read's (`readInertOptions`: the files whose acceptance it reads, the commit they are read at, and the body it reads the switch row of). */
 const NAMING_SELECT = "number body headRefName";
@@ -123,7 +123,7 @@ export function readNamingPrs({ repo, since, read, memory }: NamingPrsInput): Na
   const merged = readMergedPrs({ repo, since, read, select: NAMING_SELECT, memory });
   const open = listRead(() => rows().openPullsNamingRowsOf({ repo, limit: LIST_LIMIT, run: runThrough(read) }));
   if (merged === null || open === null) return null;
-  return { merged: merged.map((pr) => ({ ...pr, repo })), open: open.map((pr) => ({ ...pr, repo })) };
+  return { merged: merged.map((pr) => ({ ...pr, repo })), open: open.map((pr) => ({ ...pr, repo, mergedAt: null })) };
 }
 
 /**
@@ -234,7 +234,7 @@ export function readOpenRows({ repo, read }: OpenRowsInput): TrackerRow[] | null
   const claims = new Map<number, any[]>(claimed.map((row) => [row.number, row.comments ?? []]));
   return open.map((row) => ({ repo, number: row.number, labels: (row.labels ?? []).map((label: any) => (typeof label === "string" ? label : label?.name)),
     claimedBranch: claims.has(row.number) ? claimedBranchOf(claims.get(row.number)!) : null,
-    ...(claims.has(row.number) ? { claimedAt: claimedAtOf(claims.get(row.number)!) } : {}) }));
+    claim: claims.has(row.number) ? { claimedAt: claimedAtOf(claims.get(row.number)!) } : null }));
 }
 
 /**

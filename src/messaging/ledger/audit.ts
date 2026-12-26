@@ -75,7 +75,6 @@ export function eventOf({ misuse, at }: MisuseEntry): FailureEvent {
  * One whitespace-collapsed, redacted, cut excerpt: the entry is one tab-free line, and a secret is never shown half.
  * @param text the text to quote, empty when there is none
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a default parameter would quote a null as "null", and this keeps a null (as well as an undefined) an empty excerpt
 export function excerptOf(text: unknown): string {
   return redact(String(text ?? "")).replaceAll(/\s+/g, " ").trim().slice(0, EXCERPT_LENGTH);
 }

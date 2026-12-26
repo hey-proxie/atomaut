@@ -65,7 +65,7 @@ function codeHostWith(...pulls: [string, number, "OPEN" | "MERGED" | "CLOSED"][]
   const host = createFakeCodeHost();
   for (const [branch, number, state] of pulls) {
     host.rowsWorld.pulls.set(number, { number, body: "", headRefName: branch, labels: [], isDraft: false, armed: false, merged: state === "MERGED", mergedAt: state === "MERGED" ? "2026-10-01T00:00:00Z" : null,
-      createdAt: "2026-10-01T00:00:00Z", comments: [], closedAt: state === "CLOSED" ? "2026-10-02T00:00:00Z" : null });
+      createdAt: "2026-10-01T00:00:00Z", comments: [], ...(state === "CLOSED" ? { closedAt: "2026-10-02T00:00:00Z" } : {}) });
   }
   const asked: PullsReadCall[] = [];
   const read = host.rows!.pullsOfBranch;
@@ -84,7 +84,7 @@ const onOrigin = (...branches: string[]) => branches.map((branch) => ({ branch, 
 const pr = (number: number, state: string) => ({ branch: BRANCH, number, state });
 
 const closedUnmerged = [pr(3834, "CLOSED")];
-const part = (rowBranches: ReturnType<typeof onOrigin> | null, branchPrs: ReturnType<typeof pr>[] | null) =>
+const part = (rowBranches: ReturnType<typeof onOrigin> | undefined, branchPrs: ReturnType<typeof pr>[] | undefined) =>
   partitionUnclaimed([row()], new Map() as never, { rowBranches, branchPrs, openRows: [] });
 
 test("#3505's shape (one origin branch, a closed-unmerged PR, no open PR) is OFFERABLE", () => {
@@ -117,7 +117,7 @@ test("positive control: one closed branch and one branch with no pull request ke
 });
 
 test("an answer that was NOT READ (null or absent) releases nothing", () => {
-  assert.deepEqual(part(onOrigin(BRANCH), null).offerable, []);
+  assert.deepEqual(part(onOrigin(BRANCH), undefined).offerable, []);
   assert.deepEqual(partitionUnclaimed([row()], new Map() as never, { rowBranches: onOrigin(BRANCH), openRows: [] }).offerable, []);
 });
 

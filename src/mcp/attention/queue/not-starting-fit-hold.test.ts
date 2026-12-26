@@ -15,7 +15,7 @@ test("HEY-172: a queue held 66 minutes for fit, with free slots, is one not-star
   const figures = { runs: { holding: HOLDING, holdingForMs: 66 * MINUTE, sinceLastStartMs: 66 * MINUTE, freeSlots: 9, startable: 1 }, fill: { lastEarlyReturn: null } };
   const items = attentionItems({ asks: [], queue: { entries: [queued], max: 10 }, health: { figures } as never }, NOW).filter(({ kind }) => kind === "not-starting");
   assert.equal(items.length, 1);
-  const text = `${items[0]!.reason} ${items[0]!.act ?? ""}`;
+  const text = `${items[0]!.reason} ${items[0]!.act}`;
   assert.match(text, /A11-673/);
   assert.match(text, /needs 20\.0 GB/);
 });

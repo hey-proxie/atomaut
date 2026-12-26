@@ -79,7 +79,6 @@ function everyNodeOf(page: PageReader): any[] {
 }
 
 /** Adds the `nodes` of a connection's page to `all`, and answers the page's `pageInfo`. THROWS when the page carries none, as its end cannot then be read. */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- GraphQL can answer nodes as null, which a default parameter would not replace with an empty list
 function takeNodes(all: any[], { nodes, pageInfo }: TakeNodesArguments): PageInfoRead {
   all.push(...(nodes ?? []));
   if (!pageInfo) throw new Error("a connection page carried no `pageInfo`, so its end cannot be read");

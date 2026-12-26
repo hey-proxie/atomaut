@@ -171,7 +171,6 @@ function echoWake(wake: SpawnSyncReturns<string>): void {
   if (wake.stderr) process.stderr.write(wake.stderr);
 }
 
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a wake that printed nothing is read as null, and a default parameter only replaces undefined, so the ?? stays
 export function wokenCount(stdout: string | null): number {
   return (stdout ?? "").split("\n").filter((line) => line.startsWith("WOKE ")).length;
 }

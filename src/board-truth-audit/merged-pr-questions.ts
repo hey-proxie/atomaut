@@ -12,7 +12,7 @@ import { closedRefsOf, finding } from "./row-readings.ts";
  * @param repository the tracker's `owner/name`
  * @returns row number to the PR that says it closes it: an unqualified `Closes #n` always, a qualified one only when it names `repo`
  */
-const closersOf = (prs: MergedPr[], repository: string | undefined): Map<number, number> => new Map(prs.flatMap((pr) => closedRefsOf(pr.body)
+const closersOf = (prs: MergedPr[], repository: string | undefined): Map<number, number> => new Map(prs.flatMap((pr) => closedRefsOf(pr.body ?? null)
   .filter((ref) => ref.repo === null || ref.repo === repository?.toLowerCase())
   .map((ref) => [ref.number, pr.number])));
 
@@ -33,7 +33,6 @@ export function closersMerged(facts: BoardFacts): Finding[] {
  * @param facts.now the clock, in epoch ms
  * @param facts.repo the tracker's `owner/name`
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- mergedPrs may be null (a read that failed), which a destructuring default would not replace
 export function mergedClosers({ openRows, mergedPrs, now, repo }: BoardFacts): MergedClosers {
   const prs = mergedPrs ?? [];
   const settled = closersOf(prs.filter((pr) => !justMerged(pr, now)), repo);

@@ -46,7 +46,7 @@ const bodies = (queue: Queue, key = "A") => logOf(queue, key).map(({ at: _at, ..
 
 /** Ticket A queued at 1 on a queue of two slots, started at 2 with the worker, and finished at 3 on `outcome`. */
 function finishedA(outcome: Outcome = ready): Queue {
-  const queued = enqueue(emptyQueue(2), [ticket("A")], { choice, now: 1, planFirst: null });
+  const queued = enqueue(emptyQueue(2), [ticket("A")], { choice, now: 1 });
   return finish(markRunning(markStarting(queued, "A", { now: 2, worker }), "A", { workspace: "w1", pane: "w1:p1" }), "A", { outcome, now: 3 });
 }
 
@@ -278,7 +278,7 @@ test("a queued run the pool removes is logged as removed", async () => {
 
 /** Ticket A parked: started at 2, and ended on `needs-human` at 3 with its workspace kept. */
 function parkedA(): Queue {
-  const queued = enqueue(emptyQueue(2), [ticket("A")], { choice, now: 1, planFirst: null });
+  const queued = enqueue(emptyQueue(2), [ticket("A")], { choice, now: 1 });
   return park(markRunning(markStarting(queued, "A", { now: 2, worker }), "A", { workspace: "w1", pane: "w1:p1" }), "A", { outcome: { kind: "needs-human", reason: "which?" }, now: 3 });
 }
 
@@ -324,7 +324,7 @@ test("HEY-418: a resume and a failed talk session log nothing without a time, or
   assert.equal(talkFailed(finished, "A", { now: 4 }), finished, "not a talk session");
   const talking = talk(finishedA({ kind: "needs-human", reason: "which?" }), "A", 6);
   assert.deepEqual(kinds(talkFailed(talking, "A")), kinds(talking));
-  assert.deepEqual(bodies(talkFailed(talking, "A", { now: 7, reason: null })).at(-1), { kind: "talk-dropped", step: "failed" });
+  assert.deepEqual(bodies(talkFailed(talking, "A", { now: 7 })).at(-1), { kind: "talk-dropped", step: "failed" });
 });
 
 test("HEY-418: a run that asked a person and works again is no longer left to one, and a dropped talk session leaves it left", () => {

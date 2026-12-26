@@ -85,7 +85,7 @@ function fixture({ declaration = DECLARED, store = FED, reading = READING, ghFai
   if (ghFails) writeFileSync(join(directory, "gh-fails"), "");
   if (traceFails) writeFileSync(join(directory, "trace-fails"), "");
   if (declaresStateDirectory) mkdirSync(join(directory, "declared-state"));
-  if (store !== null) {
+  if (store !== false) {
     mkdirSync(join(stateDirectoryOf(directory), "trace"), { recursive: true });
     writeFileSync(join(stateDirectoryOf(directory), "trace", "events.ndjson"), store);
   }
@@ -161,7 +161,7 @@ test("agent-org#912: a refused post writes NO marker, so the next run retries an
   assert.ok(retried.marker);
 });
 
-function assertNoStoreRefused(name: string, store: string | null) {
+function assertNoStoreRefused(name: string, store: string | false) {
   const result = run({ store });
   assert.notEqual(result.status, 0, `${name}: the unit must FAIL`);
   assert.match(result.stderr, /is absent or holds no events: an empty store is no reading/, name);
@@ -169,7 +169,7 @@ function assertNoStoreRefused(name: string, store: string | null) {
 }
 
 test("agent-org#912: NEGATIVE CONTROL -- an EMPTY or ABSENT store posts nothing, exits non-zero, and says the store holds no events", () => {
-  for (const [name, store] of [["an empty store", ""], ["no store at all", null]] as const) {
+  for (const [name, store] of [["an empty store", ""], ["no store at all", false]] as const) {
     assertNoStoreRefused(name, store);
   }
 });

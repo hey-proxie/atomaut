@@ -35,4 +35,4 @@ export type MessengerDecision = Readonly<{ key: string; action: string }>;
 export type OnRefusal = () => void;
 
 /** The options of the test host: the project's declaration (null for none) and whether its provider has no announcements channel. */
-export type HostOptions = Readonly<{ declaration?: Record<string, unknown> | null; channel?: false }>;
+export type HostOptions = Readonly<{ declaration?: Record<string, unknown> | "none"; channel?: false }>;

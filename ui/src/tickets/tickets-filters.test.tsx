@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { OTHER, queueingConfig, standFetch, ticket } from "../../test/fixtures.ts";
+import { OTHER, queueingConfig, standFetch, ticket, unassignedTicket } from "../../test/fixtures.ts";
 import type { InstanceAnswers } from "../../test/fixtures.types.ts";
 import { ShellFrame } from "../shell/ShellFrame.tsx";
 import { ShellProvider } from "../shell/ShellProvider.tsx";
@@ -13,7 +13,7 @@ const isAnyoneRead = (path: string): boolean => path.includes("assignee=anyone")
 const stayPut: Leave = () => undefined;
 
 describe("the Assignee group", () => {
-  const tickets = [ticket({ key: "A11-1" }), ticket({ key: "A11-2", assignee: OTHER }), ticket({ key: "A11-3", assignee: null }), ticket({ key: "A11-4", assignee: OTHER })];
+  const tickets = [ticket({ key: "A11-1" }), ticket({ key: "A11-2", assignee: OTHER }), unassignedTicket({ key: "A11-3" }), ticket({ key: "A11-4", assignee: OTHER })];
 
   it("lists Mine, Anyone, Unassigned and each other person, with the count on the pressed one", async () => {
     const instance = answers({ tickets });

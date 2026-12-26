@@ -67,7 +67,7 @@ const unpushableText = (clone: string, unpushable: Readonly<Record<string, strin
  * @param brief.drafts whether the run opens its pull requests as drafts
  * @param brief.designTools whether the run does the design check, rather than declining it
  * @param brief.capture whether the run captures the pages its change alters
- * @param brief.prReview the pre-PR review skill the run runs before a push, or null for none
+ * @param brief.prReview the pre-PR review skill the run runs before a push, or none
  * @param brief.keywords the two words the tracker reads a pull request's body by
  * @param brief.repo the repository the plan names for the work, or null
  * @param brief.unpushable the clones this board cannot push to, each with the repository's `owner/name` (HEY-392)
@@ -108,7 +108,7 @@ ${LIVE_CHECK_RULE}
 `;
 }
 
-function workTicketText({ ticket, read, comments, attachments, parent = null, blockers = [], findings = [], closed = [], stackedOn = [], overlapStack, steps = [], stepBase, continues, opened = [], worktreeCommand, drafts = true, keywords = DEFAULT_KEYWORDS }: WorkBriefInputs): string {
+function workTicketText({ ticket, read, comments, attachments, parent, blockers = [], findings = [], closed = [], stackedOn = [], overlapStack, steps = [], stepBase, continues, opened = [], worktreeCommand, drafts = true, keywords = DEFAULT_KEYWORDS }: WorkBriefInputs): string {
   const stacked = new Set(stackedOn.map(({ key }) => key));
   const stackOpening = drafts ? STACK_OPENED_AS_DRAFT : STACK_OPENED_READY;
   return `## The ticket
@@ -124,7 +124,7 @@ ${parentText(parent)}${blockersText(blockers.filter(({ key }) => !stacked.has(ke
 `;
 }
 
-function workLandsText({ ticket, folder, clones, repo: repository = null, worktreeCommand, lessons = [], unpushable = {} }: WorkBriefInputs): string {
+function workLandsText({ ticket, folder, clones, repo: repository, worktreeCommand, lessons = [], unpushable = {} }: WorkBriefInputs): string {
   const repos = Object.entries(clones).map(([name, path]) => `- \`${name}\` at \`${path}\`${unpushableText(name, unpushable)}`).join("\n");
   return `## Where the work lands: you decide
 
@@ -132,7 +132,7 @@ You are in this ticket's own folder, \`${folder}\`. These are the repositories o
 
 ${repos}
 
-1. From the ticket, decide which repository the fix belongs in. ${repository === null ? "" : `The ticket's plan, project or an earlier run names \`${repository}\`, so its work lands there unless it belongs in another of these repositories: then name that one. `}A ticket may name a repository that has since been retired or moved into another one: check where the code lives now, and use that. If the fix belongs in none of these (a backend service, a plugin, another team's code), change nothing and write a \`wrong-repo\` outcome naming where it belongs. When it belongs in another repository of the organisation, name it as \`owner/repo\`: the board clones it if this machine has not, and starts you again there, so nothing is asked of a person.
+1. From the ticket, decide which repository the fix belongs in. ${repository === undefined ? "" : `The ticket's plan, project or an earlier run names \`${repository}\`, so its work lands there unless it belongs in another of these repositories: then name that one. `}A ticket may name a repository that has since been retired or moved into another one: check where the code lives now, and use that. If the fix belongs in none of these (a backend service, a plugin, another team's code), change nothing and write a \`wrong-repo\` outcome naming where it belongs. When it belongs in another repository of the organisation, name it as \`owner/repo\`: the board clones it if this machine has not, and starts you again there, so nothing is asked of a person.
 2. Make your worktree there with \`${worktreeCommand} <repo>\`. It creates \`${folder}/<repo>\` on the ticket's branch \`${ticket.branch}\`, from the repository's default branch, and on a retry it gives you back the one an earlier run made: continue from its commits rather than starting again. Run it once per repository you change; most tickets need one.
 3. Work, commit and push only inside those worktrees. Read each repository's \`CLAUDE.md\` and \`AGENTS.md\` before you change anything, and use the install, test, typecheck and lint commands they give, scoped to the package you change. ${CHECK_CHANGED_RULE} ${PUSH_ONCE_RULE}
 
@@ -141,15 +141,15 @@ ${lessonsText(lessons, "worker")}
 `;
 }
 
-function workStepsText({ planned = false, ticket, prReview = null, keywords = DEFAULT_KEYWORDS, read, prOpenCommand, capture = false, ticketDir, localReviewCommand, drafts = true, designTools = false }: WorkBriefInputs): string {
+function workStepsText({ planned = false, ticket, prReview, keywords = DEFAULT_KEYWORDS, read, prOpenCommand, capture = false, ticketDir, localReviewCommand, drafts = true, designTools = false }: WorkBriefInputs): string {
   return `## What to do
 
 ${plannedText({ planned })}1. Find the cause in the code. Fix it, with a test that fails without the fix.
-2. Run the repository's checks on what you changed. Then start a subagent that has not seen your reasoning, give it your diff and its base, and ask it to find, read only, every behaviour your diff changes that you meant to keep. Fix each real finding with a test that fails without the fix.${prReview === null ? " Then run the clean-code-review skill on your diff and fix what it finds." : ""}
+2. Run the repository's checks on what you changed. Then start a subagent that has not seen your reasoning, give it your diff and its base, and ask it to find, read only, every behaviour your diff changes that you meant to keep. Fix each real finding with a test that fails without the fix.${prReview === undefined ? " Then run the clean-code-review skill on your diff and fix what it finds." : ""}
 3. Check your diff against what was asked. List each acceptance criterion in the ticket. Add each decision in its files, its parent's description and its parent's files that applies to this ticket. Find where your diff meets each one, and finish any it misses. If you leave one unmet on purpose, say which and why in the pull request body.
 4. Check what your pull request body will claim. For each behaviour it says you fixed, kept or changed, name the test assertion that checks exactly that behaviour, not a neighbouring value. Run it on the base: a fix must fail there, and a kept behaviour must pass there too. Claim nothing you have no such assertion for, or say it is unchecked.
-${commitStep(prReview)}
-${capture ? `${captureStep(ticketDir)}\n` : ""}${localReviewCommand === undefined ? "" : `${localReviewStep(localReviewCommand)}\n`}${drafts ? draftPullRequestStep({ ticket, prOpenCommand, prReview, keywords, read }) : readyPullRequestStep({ ticket, prOpenCommand, prReview, keywords, read })}
+${commitStep(prReview ?? null)}
+${capture ? `${captureStep(ticketDir)}\n` : ""}${localReviewCommand === undefined ? "" : `${localReviewStep(localReviewCommand)}\n`}${drafts ? draftPullRequestStep({ ticket, prOpenCommand, prReview: prReview ?? null, keywords, read }) : readyPullRequestStep({ ticket, prOpenCommand, prReview: prReview ?? null, keywords, read })}
 ${designTools ? DESIGN_CHECK_DONE : DESIGN_CHECK_DECLINED}
 
 ${END_AT_PUSH}

@@ -121,6 +121,7 @@ describe("done-when 2: a reader that fails REFUSES the send and names the placeh
   });
 });
 
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the test passes both, since the pull request reader's answer is not type-checked and a state of either must refuse
 async function assertEmptyStateRefused(empty: string | null | undefined) {
   const { reply, provider } = harness({ overrides: { pr: async (number) => ({ number, state: empty, review: "x" }) } });
   const result = await reply.send("{{pr:1.state}}");

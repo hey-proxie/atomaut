@@ -85,7 +85,7 @@ test("renderBranchPrefixes: a failed census is shown, not treated as INCOMPLETE 
 
 test("section 6 (branch prefixes) is always printed, and a missing census does not fail the table's exit "
   + "code", () => {
-  const { text, code } = render({ trunk: { sha: "a", runId: "1", status: "completed", conclusion: "success" },
+  const { text, code } = render({branchCensus: null, budget: null,  trunk: { sha: "a", runId: "1", status: "completed", conclusion: "success" },
     prs: [], merged: [], now: NOW, required: [], host: HOST_OK });
   assert.match(text, /6\. BRANCH PREFIXES/);
   assert.match(text, /could not census remote branches/);
@@ -93,7 +93,7 @@ test("section 6 (branch prefixes) is always printed, and a missing census does n
 });
 
 test("section 6 reports a real branch census when collect() supplies one", () => {
-  const { text } = render({ trunk: { sha: "a", runId: "1", status: "completed", conclusion: "success" },
+  const { text } = render({budget: null,  trunk: { sha: "a", runId: "1", status: "completed", conclusion: "success" },
     prs: [], merged: [], now: NOW, required: [], host: HOST_OK,
     branchCensus: { branches: ["agent/foo-1", "origin", "main"], remoteCount: 3 } });
   assert.match(text, /NO PREFIX\s+origin/);

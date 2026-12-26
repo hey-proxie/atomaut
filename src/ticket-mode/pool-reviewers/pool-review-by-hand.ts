@@ -380,7 +380,7 @@ async function startNow(ask: Ask, state: ReviewState, asked: Asked): Promise<Han
   if (started.label === undefined) return { said: started.skipped === "fit" ? unfitWords(named, asked) : alreadyOn(url, state.head) };
   const isRestarted = asked !== "start";
   log(`operator: ${named}: ${isRestarted ? `restarted: retired the reviewer and started ${started.label}` : `started ${started.label}`}`);
-  const words = startedWords({ ...started, label: started.label }, url, state.head);
+  const words = startedWords({ label: started.label, tookOver: started.tookOver ?? undefined, unclaimed: started.unclaimed }, url, state.head);
   return { said: `${SAID_FIRST[asked]}${words}` };
 }
 

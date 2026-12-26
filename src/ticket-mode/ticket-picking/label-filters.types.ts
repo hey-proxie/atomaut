@@ -1,6 +1,9 @@
 /** A label of a ticket: its name, and the group it is in (null for none). */
 export type ViewLabel = Readonly<{ name: string; group: string | null }>;
 
+/** A label's remembered choice's group: the label's group, or null for a label in no group. */
+export type ChoiceGroup = Readonly<{ group: string | null }>;
+
 /** A ticket that can be filtered by its labels. */
 export type Labelled = Readonly<{ labels?: readonly ViewLabel[] }>;
 

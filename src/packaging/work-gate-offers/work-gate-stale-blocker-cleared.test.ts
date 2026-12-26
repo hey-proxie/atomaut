@@ -51,20 +51,22 @@ function assertOrderKeptWithLog(name: string, reading: ReturnType<typeof read>, 
  * @param given the scenario, every part optional
  * @param given.claimed when the holder claimed the row
  * @param given.comments the row's comments, or one claim at `claimed` when unset
- * @param given.openElsewhere the holder's open pull requests in the other tracked repository, or `null` when unreadable
- * @param given.mergedElsewhere the holder's merged pull requests in that repository, or `null` when unreadable
- * @param given.closings the closing times of the blockers, or `null` when they were not read
+ * @param given.openElsewhere the holder's open pull requests in the other tracked repository
+ * @param given.mergedElsewhere the holder's merged pull requests in that repository
+ * @param given.elsewhereUnread true when that repository could not be read
+ * @param given.closings the closing times of the blockers
+ * @param given.closingsUnread true when the closing times were not read
  * @param given.facts whether the claim facts are passed at all
  * @param given.now the clock the reading is asked at
  */
-function read({ claimed = oct4At("10:30:00"), comments, openElsewhere = [], mergedElsewhere = [], closings = new Map([[3384, CLEARED]]), facts = true, now = oct4At("12:00:00") }: Scenario = {}) {
+function read({ claimed = oct4At("10:30:00"), comments, openElsewhere = [], mergedElsewhere = [], elsewhereUnread = false, closings = new Map([[3384, CLEARED]]), closingsUnread = false, facts = true, now = oct4At("12:00:00") }: Scenario = {}) {
   let claimFacts: Facts = undefined as never;
   const log: string[] = [];
   claimStallTick({ rows: [heldRow()], claimedComments: [{ number: ROW, comments: comments ?? [claimAt(claimed)] }], openPrs: [], mergedPrs: [],
-    elsewhere: { open: openElsewhere, merged: mergedElsewhere } as never, io, repo: "/home/agent/repos/a11y-witness", now: oct4At("12:00:00"), restartAt: null, agents: null,
+    elsewhere: (elsewhereUnread ? { open: null, merged: null } : { open: openElsewhere, merged: mergedElsewhere }) as never, io, repo: "/home/agent/repos/a11y-witness", now: oct4At("12:00:00"), restartAt: null, agents: null,
     stateDir: "/state", ledger: () => "", log: (line: string) => { log.push(line); }, read: () => ({}), write: () => {},
     onFacts: (f: unknown) => { claimFacts = f as Facts; } });
-  return blockerClearedReading([heldRow()], { today: TODAY, nowMs: now, openPrs: [], closings, ...(facts ? { claimFacts } : {}) });
+  return blockerClearedReading([heldRow()], { today: TODAY, nowMs: now, openPrs: [], closings: closingsUnread ? undefined : closings, ...(facts ? { claimFacts } : {}) });
 }
 
 const only = <T,>(items: T[]): T => {
@@ -131,8 +133,8 @@ test("#3451 (8) a pull request in another repository that is NOT the holder's (a
 test("#3451 (6) EACH REFUSED READ FAILS TOWARD TELLING THE HOLDER: the order is kept and the log names the read", () => {
   const claimedAfter = oct4At("10:37:38");
   const unreadableRecord = read({ comments: [] });
-  const noElsewhere = read({ claimed: claimedAfter, openElsewhere: null, mergedElsewhere: null });
-  const noClosings = read({ claimed: claimedAfter, closings: null });
+  const noElsewhere = read({ claimed: claimedAfter, elsewhereUnread: true });
+  const noClosings = read({ claimed: claimedAfter, closingsUnread: true });
   const onTheGrid = 20_000 * 72 * 60 * 60_000 + 60_000;
   const unknownBlocker = read({ claimed: claimedAfter, closings: new Map([[999, CLEARED]]), now: onTheGrid });
   const cases: [string, ReturnType<typeof read>, RegExp][] = [
@@ -208,7 +210,7 @@ const listing = [
 const closingsOf = (rows: object[] = listing) => recentlyClosedOver(rows).closings;
 /**
  * The recently-closed read over the fake code host. `reads` counts the reads made of it.
- * @param rows the nodes the connection answers with, `null` for an answer that carries none, or an `Error` for a refused read
+ * @param rows the nodes the connection answers with, `null` for an answer that is no connection, or an `Error` for a refused read
  */
 function recentlyClosedOver(rows: readonly object[] | null | Error) {
   const host = createFakeCodeHost();
@@ -244,7 +246,7 @@ function readBounded({ blockers, claimed, closings, now }: { blockers: number[];
   claimStallTick({ rows: [rowOf(blockers)], claimedComments: [{ number: NUMBER, comments: [comment] }], openPrs: [], mergedPrs: [], elsewhere: { open: [], merged: [] } as never, io,
     repo: "/home/agent/repos/a11y-witness", now, restartAt: null, agents: null, stateDir: "/state", ledger: () => "", log: () => {}, read: () => ({}), write: () => {},
     onFacts: (f: unknown) => { claimFacts = f as Facts; } });
-  return blockerClearedReading([rowOf(blockers)], { today: "2026-10-05", nowMs: now, openPrs: [], closings, claimFacts });
+  return blockerClearedReading([rowOf(blockers)], { today: "2026-10-05", nowMs: now, openPrs: [], closings: closings ?? undefined, claimFacts });
 }
 
 const T3534 = { blockers: [3509, 3532, 3667], now: oct5At("18:38:49") };
@@ -367,7 +369,7 @@ function populationOf(placement: Placement, { withPr, red = false }: PopulationO
     const tick = claimStallTick({ rows: isOtherRow ? [] : [popRow(row)], claimedComments: isOtherRow ? [] : [popClaim(row)], openPrs: homeOpen, mergedPrs: [],
       elsewhere: { open: elsewhereOpen, merged: [] } as never, trackers: isOtherRow ? [{ ...POP_OTHER_TRACKER, rows: [popRow(row)], claimedComments: [popClaim(row)] }] : [],
       io, repo: "/home/agent/repos/a11y-witness", now: POP_CLAIM + minutes * 60_000, restartAt: null, agents: POP_AGENTS,
-      agentSessions: null, stateDir: "/state", ledger: () => "", log: () => {}, read: () => structuredClone(memory),
+      stateDir: "/state", ledger: () => "", log: () => {}, read: () => structuredClone(memory),
       write: (_path: string, state: object) => { for (const k of Object.keys(memory)) delete memory[k]; Object.assign(memory, state); },
       onFacts: (f: unknown) => { if (minutes === 0) claimFacts = f as Facts; } } as never) as unknown as TypedOrder[];
     typed.push(...tick.map((o) => ({ cause: o.cause, causeKey: o.causeKey })));

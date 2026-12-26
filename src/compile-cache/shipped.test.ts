@@ -17,7 +17,7 @@ const HOST_TEXT = {
   gh: { workers: "/srv/ci/workers", leads: "/srv/ci/leads", leadsHeader: ["acme leads"], leadsWorkspaces: [{ id: "x1", role: "lead" }] },
 };
 const HOST = parseHostConfig(JSON.stringify(HOST_TEXT));
-const DEPS = { host: HOST, units: parseUnitsDeclaration(JSON.stringify({ units: { prefix: "acme-", boardReportWorkflow: "daily.yml", own: [] } })), projectUnitsDir: null };
+const DEPS = { host: HOST, units: parseUnitsDeclaration(JSON.stringify({ units: { prefix: "acme-", boardReportWorkflow: "daily.yml", own: [] } })), projectUnitsDir: "" };
 
 const unit = (name: string): string => shippedUnitText(name, DEPS) ?? "";
 

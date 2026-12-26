@@ -28,7 +28,7 @@ function setup(platform: NodeJS.Platform, arch: string, over: SetupOverrides = {
     writeExecutable: (path, data) => { written.push({ path, data }); },
     place: (from, to) => { placed.push([from, to]); },
     remove: (path) => { removed.push(path); },
-    versionOf: () => (over.printed === undefined ? "herdr 0.9.3\n" : over.printed),
+    versionOf: () => (over.printed === undefined ? "herdr 0.9.3\n" : (over.printed === false ? null : over.printed)),
     ...over,
   };
   return { deps: dependencies, downloaded, written, placed, removed };
@@ -37,10 +37,10 @@ function setup(platform: NodeJS.Platform, arch: string, over: SetupOverrides = {
 /** herdr.dev's manifest as it has been shaped since 0.9.x: the top level is the newest version, and `releases` holds each version's own assets and checksums.
  * @param asset the herdr build's file name for this machine, such as linux-x86_64
  * @param over the options for the 0.9.3 entry
- * @param over.pinned the 0.9.3 entry to write, and null to leave it out
+ * @param over.pinned the 0.9.3 entry to write, and false to leave it out
  */
 function manifest(asset: string, over: ManifestOptions = {}): string {
-  const pinned = over.pinned === undefined ? { assets: { [asset]: PINNED_URL(asset) }, sha256: { [asset]: sha(BINARY) } } : over.pinned;
+  const pinned = over.pinned === undefined ? { assets: { [asset]: PINNED_URL(asset) }, sha256: { [asset]: sha(BINARY) } } : (over.pinned === false ? null : over.pinned);
   return JSON.stringify({
     version: "0.9.5", assets: { [asset]: NEWEST_URL(asset) }, sha256: { [asset]: sha(NEWEST_BINARY) },
     releases: { "0.9.5": { assets: { [asset]: NEWEST_URL(asset) }, sha256: { [asset]: sha(NEWEST_BINARY) } }, ...(pinned === null ? {} : { "0.9.3": pinned }) },
@@ -101,7 +101,7 @@ test("A11-223: a checksum that does not match is refused, and nothing is written
 });
 
 test("A11-223: a manifest with no entry for the pin is refused, and the newest version is not a fallback", async () => {
-  const run = setup("linux", "x64", { manifestText: manifest("linux-x86_64", { pinned: null }) });
+  const run = setup("linux", "x64", { manifestText: manifest("linux-x86_64", { pinned: false }) });
   await assert.rejects(installHerdr(run.deps), (error: Error) => error instanceof HerdrInstallRefusal && error.message.includes("lists no herdr 0.9.3"));
   assert.deepEqual(run.downloaded, [HERDR_MANIFEST_URL], "no binary is downloaded");
   assert.deepEqual([run.written, run.placed], [[], []]);
@@ -127,7 +127,7 @@ test("A11-223: a binary that prints another version, or cannot run, is removed a
   const other = setup("linux", "x64", { printed: "herdr 0.9.5" });
   await assert.rejects(installHerdr(other.deps), (error: Error) => error instanceof HerdrInstallRefusal && error.message === 'the download prints "herdr 0.9.5", not herdr 0.9.3');
   assert.deepEqual([other.removed, other.placed], [["/h/.local/bin/herdr.download"], []]);
-  const broken = setup("linux", "x64", { printed: null });
+  const broken = setup("linux", "x64", { printed: false });
   await assert.rejects(installHerdr(broken.deps), /prints nothing, so it cannot run here/);
   assert.deepEqual([broken.removed, broken.placed], [["/h/.local/bin/herdr.download"], []]);
 });

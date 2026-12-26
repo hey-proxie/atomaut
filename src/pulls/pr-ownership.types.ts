@@ -21,7 +21,7 @@ export type LineSay = (line: string) => void;
 export type UnresolvedOwnerOptions = { homeRepo: string; say?: LineSay; };
 
 /** A pull request the ownership test builds: its number, head, title, labels, merge date and repository. */
-export type FixturePr = { number: number; headRefName?: string; title?: string; labels?: { name: string }[]; mergedAt?: string; repoKey?: string };
+export type FixturePr = { number: number; headRefName?: string; title?: string; labels?: { name: string }[]; mergedAt?: string; repoKey?: string; reviewDecision: string | null };
 
 /** Which list a pull request is read from in the test: the open one or the merged one. */
 export type ClaimLane = "open" | "merged";

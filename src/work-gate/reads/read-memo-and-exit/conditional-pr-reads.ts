@@ -21,25 +21,25 @@ const isDetailOf = (kept: KeptPr | undefined): kept is KeptPr =>
   kept !== undefined && typeof kept.pr?.number === "number" && typeof kept.pr.headRefOid === "string" && typeof kept.pr.updatedAt === "string" && Number.isFinite(kept.readAt);
 
 /**
- * The open pull requests, asked of GraphQL only for those that CHANGED. `undefined` is "could not, ask as always"; `null` is REFUSED, never empty (#1286).
+ * The open pull requests, asked of GraphQL only for those that CHANGED. A read that cannot be made conditionally is read as the gate always has; `null` is REFUSED, never empty (#1286).
  * Reading the changed ones one by one costs a point each, so a list that would cost no more than that is read whole (`listPoints`): below twenty open
  * pull requests that is any change at all, and the saving is the tick on which NOTHING changed.
  * @param options the run and the conditional reader of the read, one field each below
  * @param options.run how `gh` is run
  * @param options.conditional the conditional reader for the repository
  */
-export function conditionalPrs({ run, conditional }: PrReadsInput): any[] | null | undefined {
+export function conditionalPrs({ run, conditional }: PrReadsInput): any[] | null {
   try {
     return conditionalListedPrs({ run, conditional });
   } catch (error) {
     process.stderr.write(`NOTE: the conditional read of ${conditional.repo}'s pull requests failed (${said(error)}); read as the gate always has\n`);
-    return undefined;
+    return readPrsAsListed(run);
   }
 }
 
 function conditionalListedPrs({ run, conditional }: PrReadsInput): ReturnType<typeof conditionalPrs> {
   const listed = listOpenPrs(conditional);
-  if (listed === null) return undefined;
+  if (listed === null) return readPrsAsListed(run);
   return listed.length === 0 ? [] : keptOrAsked({ run, conditional, listed });
 }
 

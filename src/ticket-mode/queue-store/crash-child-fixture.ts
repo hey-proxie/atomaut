@@ -17,7 +17,7 @@ const queuePath = join(directory, "queue.json");
 saveQueue(queuePath, queueOf("NBF-1"));
 const pool = { tick: async () => undefined } as unknown as NonNullable<BoardDependencies["pool"]>;
 const board = createBoard({ settings: parseTicketSettings({ clones: { demo: "/r/demo" }, stateDir: directory, tickets: {} }), source: createFakeTracker([]), codeHost: createFakeCodeHost(), key: "a".repeat(48),
-  queuePath, choicePath: join(directory, "choice.json"), pool, version: null, next: () => null });
+  queuePath, choicePath: join(directory, "choice.json"), pool, next: () => null });
 flushAtExit(board.store, (line) => void process.stderr.write(`${line}\n`));
 process.on("SIGTERM", () => process.exit(143));
 board.store.set(board.store.get());

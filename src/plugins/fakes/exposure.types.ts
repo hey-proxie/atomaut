@@ -19,5 +19,5 @@ export type PortRequest = Pick<ServeOptions, "path"> & { fake: FakeExposureState
 /** A request to claim one port for a service: the fake, the port, the loopback port and the service's name. */
 export type ClaimRequest = { fake: FakeExposureState; port: number; local: number; service: string };
 
-/** The options of `createFakeExposure`: the name the fake is served under, or none, and the ports it serves on. */
-export type FakeExposureOptions = { name?: string | null; ports?: ServedPorts; };
+/** The options of `createFakeExposure`: the name the fake is served under (left out for none), and the ports it serves on. */
+export type FakeExposureOptions = { name?: string; ports?: ServedPorts; };

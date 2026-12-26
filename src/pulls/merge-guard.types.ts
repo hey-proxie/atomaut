@@ -9,10 +9,12 @@ export type MergeFacts = {
   mainTipIso: string | null;
   behindBy: number | null;
   branchTip: string | null;
-  closes?: { number: number; title?: string; labels: string[]; }[] | null;
-  prLabels?: string[] | null;
-  session?: string | null;
+  closes: { number: number; title?: string; labels: string[]; }[] | null;
+  prLabels: string[] | null;
+  session: string | null;
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- lookupApprovalFacts gives null when the reviews could not be read, and a caller that does not ask leaves it out (mergeReadiness is exported)
   approvals?: ApprovalFacts | null;
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- lookupTestsFirstFacts gives null when it could not read, and merge-guard.ts ciGateFacts gives undefined for a pull request that is not open, which is not asked
   testsFirst?: TestsFirstFacts | null;
 };
 
@@ -21,8 +23,8 @@ export type ReadinessFacts = {
   pr: MergeFacts["pr"];
   session: string | null;
   behindBy: number | null;
-  approvals: ApprovalFacts | null | undefined;
-  testsFirst: TestsFirstFacts | null | undefined;
+  approvals: MergeFacts["approvals"];
+  testsFirst: MergeFacts["testsFirst"];
   knownRequired: string[];
   knownRuns: NonNullable<MergeFacts["runs"]>;
   knownMainTipIso: string;

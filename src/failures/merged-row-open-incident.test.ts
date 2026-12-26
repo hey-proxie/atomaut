@@ -32,7 +32,7 @@ const CODE = "o/code";
  * An open, unclaimed, ordinary row: the fixture every case starts from.
  * @param over the fields that differ from the ordinary row
  */
-const row = (over: Partial<OpenRow> = {}): OpenRow => ({ repo: TRACKER, number: 4001, labels: ["ready"], ...over });
+const row = (over: Partial<OpenRow> = {}): OpenRow => ({ repo: TRACKER, number: 4001, labels: ["ready"], claimedBranch: null, ...over });
 /**
  * A pull request in the CODE repository that merged `minutes` ago and declares row 4001 of the tracker.
  * @param over the fields that differ from the default pull request
@@ -67,14 +67,14 @@ test("an UNCLAIMED row and a CLAIMED row are both incidents (the claim is not wh
 });
 
 test("a row also named by a still-open pull request is not an incident (twin: that pull request names another row)", () => {
-  const second: NamingPr = { repo: CODE, number: 9, body: `Closes ${TRACKER}#4001`, headRefName: "agent/y-4001-b" };
+  const second: NamingPr = { repo: CODE, number: 9, body: `Closes ${TRACKER}#4001`, headRefName: "agent/y-4001-b", mergedAt: null };
   assert.deepEqual(incidents([row()], [merged()], [second]), []);
   assert.equal(incidents([row()], [merged()], [{ ...second, body: `Closes ${TRACKER}#4002` }]).length, 1);
 });
 
 test("a still-open pull request on the CLAIMED BRANCH also holds the row open (twin: another branch)", () => {
   const claimed = row({ claimedBranch: "agent/x-4001" });
-  const open: NamingPr = { repo: CODE, number: 9, body: "no declaration", headRefName: "agent/x-4001" };
+  const open: NamingPr = { repo: CODE, number: 9, body: "no declaration", headRefName: "agent/x-4001", mergedAt: null };
   assert.deepEqual(incidents([claimed], [merged()], [open]), []);
   assert.equal(incidents([claimed], [merged()], [{ ...open, headRefName: "agent/other-4009" }]).length, 1);
 });
@@ -103,7 +103,7 @@ test("the claimed branch names the deliverable when the body does not (twin: ano
   const byBranch = merged({ body: "Closes: none -- nothing to close", headRefName: "agent/the-thing-4001" });
   assert.equal(incidents([row({ claimedBranch: "agent/the-thing-4001" })], [byBranch]).length, 1);
   assert.deepEqual(incidents([row({ claimedBranch: "agent/another-4001" })], [byBranch]), []);
-  assert.deepEqual(incidents([row({ claimedBranch: null })], [byBranch]), [], "an unread claim record names no branch");
+  assert.deepEqual(incidents([row()], [byBranch]), [], "an unread claim record names no branch");
 });
 
 test("a bare #n is the pull request's own repository's row, not the tracker's (twin: the qualified form)", () => {
@@ -196,7 +196,7 @@ test("the summary is the count and the first three refs; an unread population is
   assert.equal(many.length, 5);
   assert.deepEqual(mergedRowOpenSummary(many), { count: 5, first: many.slice(0, 3).map((i) => i.ref) });
   assert.deepEqual(mergedRowOpenSummary([]), { count: 0, first: [] });
-  assert.equal(mergedRowOpenSummary(null), null);
+  assert.equal(mergedRowOpenSummary(), null);
   assert.equal(mergedRowOpenSummary(undefined), null);
 });
 

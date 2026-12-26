@@ -128,7 +128,7 @@ test("pull requests: the fields asked, the open heads, arming, readiness, the ch
   assert.equal(rows.readOpenPullHeads(SCOPE, refused, 1).read, false, "a list that fills its limit may be cut short, so it is no reading");
   world.unreadOpenPulls = "the open pull request listing failed: HTTP 502: bad gateway";
   assert.deepEqual(rows.readOpenPullHeads(SCOPE, refused, 10), { read: false, reason: "the open pull request listing failed: HTTP 502: bad gateway" }, "a listing the world cannot give is its reason, never an empty list");
-  world.unreadOpenPulls = null;
+  delete world.unreadOpenPulls;
   assert.equal(rows.pullRequestFieldsOf({ repo: SCOPE, number: 99, fields: "number", run: refused }), null, "a pull request it holds none of cannot be read");
   rows.readyPullRequest({ number: 7, repo: SCOPE, run: refused });
   assert.equal(world.pulls.get(7)!.isDraft, false);

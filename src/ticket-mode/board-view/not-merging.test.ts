@@ -64,7 +64,7 @@ test("A11-291: the reason is the repository's missing flow when it can be read, 
   assert.equal(whyNotMerging(REPO, read({ armed: true }), flow), "auto-merge is on, but it is not in the merge queue");
   assert.equal(whyNotMerging(REPO, read(), flow), "it is not in the merge queue");
   assert.equal(whyNotMerging(REPO, read(), null), "it is not in the merge queue", "a repository the host could not read is not called flowless");
-  assert.equal(whyNotMerging(REPO, read(), undefined), "it is not in the merge queue", "nor is a host that cannot be asked");
+  assert.equal(whyNotMerging(REPO, read(), null), "it is not in the merge queue", "nor is a host that cannot be asked");
 });
 
 test("A11-291: a head that adds the arm workflow to a repository without one is marked as a first install the day it is approved, and no other head is", async () => {

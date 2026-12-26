@@ -21,13 +21,13 @@ export type FilingBoarding = { label: string; status: "Backlog" | "Ready"; };
 /** The filed row as a fresh read-back sees it. */
 export type FilingReadBack = {
   labels: string[]; body: string | null; boardStatus: string | null;
-  milestone?: string | null;
+  milestone: string | null;
 };
 
 /** What a filing was meant to write, which the read-back is checked against. */
 export type FilingExpectation = {
   session: string | null; label: string; status: string; laneLabels: string[];
-  milestone?: string | null; releaseLabel?: string | null; kindLabel?: string | null; projectNumber?: number;
+  milestone: string | null; releaseLabel?: string; kindLabel?: string; projectNumber?: number;
 };
 
 /** The options of `fetchIssueBoardStatus`: the runner, and the tracker whose board is read (the home one by default). */

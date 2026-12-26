@@ -36,11 +36,8 @@ const noted = <T>(world: FakeRowsWorld, line: string, act: WorldRead<T>): T => {
  */
 const builders = (): PullworkBuilders => ({
   pullWriteArguments: (mode, rest) => ["fake-pull-write", mode, ...rest],
-  // eslint-disable-next-line unicorn/prefer-default-parameters -- the contract types the branch as null too, and a default would not replace that null
   armArgumentsAfterCreate: ({ rest, branch }) => [["fake-arm", branch ?? "", ...rest]],
-  // eslint-disable-next-line unicorn/prefer-default-parameters -- the contract types the branch as null too, and a default would not replace that null
   labelArgumentsAfterCreate: ({ rest, branch, label }) => [["fake-label", label, branch ?? "", ...rest]],
-  // eslint-disable-next-line unicorn/prefer-default-parameters -- the contract types the repository as null too, and a default would not replace that null
   labelCreateArguments: ({ name, description, repo }) => ["fake-label-create", name, description, repo ?? ""],
 });
 
@@ -118,8 +115,7 @@ function heldPullWriteOperations(world: FakeRowsWorld): Pick<RowsPullwork, "edit
     editHeldPullLabel: (arguments_) => noted(world, `editHeldPullLabel #${arguments_.number} ${arguments_.how} ${arguments_.label}`, () => applyHeldPullLabel(world, arguments_)),
     armHeldPull: ({ number }) => noted(world, `armHeldPull #${number}`, () => {
       const pull = pullOf(world, number);
-      const refusal = pull.armRefusal ?? null;
-      if (refusal !== null) throw new Error(refusal);
+      if (pull.armRefusal !== undefined) throw new Error(pull.armRefusal);
       if (pull.armTakes !== false) pull.armed = true;
     }),
     disarmHeldPull: ({ number }) => noted(world, `disarmHeldPull #${number}`, () => { pullOf(world, number).armed = false; }),

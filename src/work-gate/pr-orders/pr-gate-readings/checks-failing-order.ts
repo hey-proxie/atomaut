@@ -58,7 +58,7 @@ const REPORTED_FAILURES = new Set(["FAILURE", "TIMED_OUT"]);
  * @param options.baseTip the base branch's tip when it was read, or null
  * @param options.sameHeadRefail whether a re-fail at the same head is its own order
  */
-export function failingChecksOrder(pr: any, { required = null, baseTip = null, sameHeadRefail = false }: FailingChecksOptions = {}) {
+export function failingChecksOrder(pr: any, { required, baseTip, sameHeadRefail = false }: FailingChecksOptions) {
   const bound = failingBoundOf({ pr, required, baseTip, sameHeadRefail });
   return bound === null ? null : failingChecksOrderOf(bound);
 }

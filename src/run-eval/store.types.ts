@@ -29,4 +29,4 @@ export type RunPathOptions = { revision: Revision; key: KeySetting | null };
 export type ParsedRef = { sha: string; dirty: boolean; key: string | null };
 
 /** The options a run is started with: the key it is run under, when one is on, and whether its checkout counts as dirty. */
-export type RunOptions = { key?: KeySetting | null; dirty?: boolean };
+export type RunOptions = { key?: KeySetting; dirty?: boolean };

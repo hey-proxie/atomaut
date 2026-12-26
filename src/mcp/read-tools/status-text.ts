@@ -49,7 +49,7 @@ function summaryLines({ reads, live, free, queued, runs, now }: SummaryFigures):
     `Runs: ${live} running, ${queued} queued${runs === undefined ? "" : ` (${runs.startable} startable)`}`,
     ...holdingLines(runs),
     ...(queue.idleFill === undefined ? [] : [idleFillText(queue.idleFill)]),
-    `Last start: ${lastStartWords(runs?.sinceLastStartMs, now)}`,
+    `Last start: ${runs === undefined ? "unknown" : lastStartWords(runs.sinceLastStartMs, now)}`,
     hourLine(health, healthFailure),
   ];
 }
@@ -74,11 +74,10 @@ function detailLines({ reads, queued, now }: DetailFigures): string[] {
 
 /**
  * When a run last started, from how long ago the health figures say: unknown when they are unread, none since the board started when none has. PURE.
- * @param sinceMs the time (ms) since the last start, or null for none, or undefined when unread
+ * @param sinceMs the time (ms) since the last start, or null for none
  * @param now the time (ms) the status is read at
  */
-function lastStartWords(sinceMs: number | null | undefined, now: number): string {
-  if (sinceMs === undefined) return "unknown";
+function lastStartWords(sinceMs: number | null, now: number): string {
   if (sinceMs === null) return "none since the board started";
   return `${agoWords(now - sinceMs, now)} ago (${new Date(now - sinceMs).toISOString().slice(0, 16)}Z)`;
 }

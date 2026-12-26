@@ -48,9 +48,13 @@ export type RetroClassesWhere = {
 
 /** The journal figures the report is built from, as the reads made them. */
 export type ReportReads = {
+        // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- mergedRepositories left out is a project read the old way and null is a declaration that could not be read
         merged: any[] | null; mergedRepositories?: ReturnType<typeof readMerged> | null; openPrs: any[] | null; journal: string | null; ledger: string | null;
+        // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- dora left out is a read nobody asked for (no block) and null is a refused one, which prints unknown
         turns: any[] | null; handFixes: ReturnType<typeof readHandFixLedger> | null; readings?: Readings; dora?: ReturnType<typeof readDora> | null;
+        // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- readAll gives null for a refused read, and the report's tests leave a read out to say nobody made it
         unwaited?: ReturnType<typeof unwaitedStockRows> | null; untiered?: ReturnType<typeof untieredReadyRows> | null; failureLedger?: string | null; blockingRecord?: string | null; idleClaims?: IdleClaimIncident[] | null; idleClaimedHours?: IdleClaimedHours | null; mergedRowOpen?: MergedRowOpenIncident[] | null; inertOptions?: InertOptionReading | null; safetyDenials?: SafetyCheckDenialReading | null;
+        // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- readAll gives null for a refused read, and the report's tests leave a read out to say nobody made it
         underspecified?: UnderspecifiedReading | null; closedSharedRows?: any[] | null; accountLimitLog?: string | null;
     };
 

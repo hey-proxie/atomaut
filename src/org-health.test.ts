@@ -129,13 +129,13 @@ test("a signal first recorded inside the hour before the flag reads a number for
 test("board-disagrees-with-reality is a number when the audit was read", () => {
   const BOARD = MACHINERY_SIGNALS.BOARD_TRUTH;
   const base: CanaryFacts = { claimRefusals: [], unread: [], deferredWakes: 0, unarmed: [], releaseRuns: { runs: [] } as any };
-  const recorded = (boardTruthOffers: number | null | undefined) =>
-    machineryValues({ facts: { ...base, ...(boardTruthOffers !== undefined && { boardTruthOffers }) }, since: ON - HOUR, now: ON, memo: {} }).values[BOARD];
+  const recorded = (facts: Partial<CanaryFacts>) =>
+    machineryValues({ facts: { ...base, ...facts }, since: ON - HOUR, now: ON, memo: {} }).values[BOARD];
 
-  assert.equal(recorded(2), 2);
-  assert.equal(recorded(0), 0, "no offer made is a number, zero");
-  assert.equal(recorded(null), null, "the audit was not read: unknown, never zero");
-  assert.equal(recorded(undefined), null, "facts that carry no count are unknown too");
+  assert.equal(recorded({ boardTruthOffers: 2 }), 2);
+  assert.equal(recorded({ boardTruthOffers: 0 }), 0, "no offer made is a number, zero");
+  assert.equal(recorded({ boardTruthOffers: null }), null, "the audit was not read: unknown, never zero");
+  assert.equal(recorded({}), null, "facts that carry no count are unknown too");
 
   const sixMinutesBefore = (): CanarySample => ({ from: ON - 6 * MINUTE, to: ON, values: { [BOARD]: 0 } });
   const quietHour: CanarySample = { from: ON, to: ON + HOUR, values: { [BOARD]: 0 } };

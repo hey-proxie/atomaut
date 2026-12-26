@@ -50,7 +50,7 @@ function withCapturedExit(body: CapturedBody): void {
 function stubExitAndConsoleError(captured: Captured): Restore {
   const realExit = process.exit;
   const realError = console.error;
-  process.exit = ((code?: string | number | null) => { captured.exits.push(code); throw new Error(`exit ${code}`); }) as typeof process.exit;
+  process.exit = ((code?: string | number) => { captured.exits.push(code); throw new Error(`exit ${code}`); }) as typeof process.exit;
   console.error = (...messages: unknown[]) => { captured.errors.push(messages.join(" ")); };
   return () => {
     process.exit = realExit;

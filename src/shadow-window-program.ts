@@ -391,16 +391,16 @@ function candidateFailure({ exit, error }: CandidateAnswer) {
  * @param given.candidate the candidate's module, exporting decide
  * @param given.timerUnit the systemd unit to disable when the window ends
  * @param given.now the time the window is checked against
- * @param given.bootId the host's boot id, or null when unknown
+ * @param given.bootId the host's boot id; left out, the current boot is read
  * @param given.disableTimer how the timer is stopped
  */
-export function windowTick({ liveDir: liveDirectory = LIVE_STATE_DIR, copyDir: copyDirectory, recordPath, candidate, timerUnit, now = new Date(), bootId = currentBootId(), disableTimer = disableTimerNow }: WindowTickInput): WindowOutcome {
+export function windowTick({ liveDir: liveDirectory = LIVE_STATE_DIR, copyDir: copyDirectory, recordPath, candidate, timerUnit, now = new Date(), bootId, disableTimer = disableTimerNow }: WindowTickInput): WindowOutcome {
   refuseBeforeReading({ liveDir: liveDirectory, copyDir: copyDirectory, recordPath });
   const marker = readWindowMarker(liveDirectory);
   if (marker === null) return { status: "NOT-OPEN" };
   const ended = readRecordRows(recordPath).find((row) => row.kind === "stop");
   if (ended !== undefined) return endedWindow({ liveDir: liveDirectory, timerUnit, disableTimer, ended });
-  return tickUnlessStopped({ liveDir: liveDirectory, copyDir: copyDirectory, recordPath, candidate, now, bootId, timerUnit, disableTimer, t0Ms: Date.parse(marker.t0) });
+  return tickUnlessStopped({ liveDir: liveDirectory, copyDir: copyDirectory, recordPath, candidate, now, bootId: bootId ?? currentBootId(), timerUnit, disableTimer, t0Ms: Date.parse(marker.t0) });
 }
 
 function endedWindow({ liveDir: liveDirectory, timerUnit, disableTimer, ended }: EndedWindow): EndedOutcome {

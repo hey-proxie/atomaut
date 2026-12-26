@@ -286,7 +286,6 @@ function readMainRedEpisodes(path: string, { read, report }: Required<Pick<Ledge
 
 function episodesOf(parsed: unknown): Record<string, MainRedEpisode> {
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("not an object of repositories");
-  // eslint-disable-next-line unicorn/prefer-default-parameters -- a JSON null episode is read as an empty one, which a destructuring default (it takes only undefined) would not do
   return Object.fromEntries(Object.entries(parsed).filter(([, episode]) => {
     const { ref, jobs } = (episode ?? {}) as Partial<MainRedEpisode>;
     return typeof ref === "string" && ref !== "" && Array.isArray(jobs) && jobs.every((job) => typeof job === "string");

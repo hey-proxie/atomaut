@@ -110,7 +110,7 @@ export type HealthInput = Readonly<{
   /** The checks each loaded (or unbuilt) plugin reported, by plugin name. */
   checks: Readonly<Record<string, readonly PluginCheck[]>>;
   /** Why the project's `messaging` key is not usable, when the plugin it names could not be asked for its checks (its words, with the fix). */
-  messagingFailure?: Failure | null;
+  messagingFailure: Failure | null;
   /** Why each plugin that is not read yet is not, by plugin name. */
   unread?: Readonly<Record<string, string>>;
   /** atomaut's release, as `vX.Y.Z`. */

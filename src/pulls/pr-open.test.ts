@@ -177,7 +177,7 @@ test("#4968: edit never arms, draft or not", () => {
   assert.deepEqual(outcome.ran.map((a) => a[1]), ["edit"]);
   assert.deepEqual(armAfterCreate("edit", ["--head", "agent/x"]), []);
   assert.equal(armAfterCreate("create", ["--head", "agent/x"]).length, 1, "positive control: a plain create does arm");
-  assert.deepEqual(labelAfterCreate("edit", ["--head", "agent/x"], { owner: "ceo" }), [], "nor does an edit label");
+  assert.deepEqual(labelAfterCreate("edit", ["--head", "agent/x"], { owner: "ceo", branch: null }), [], "nor does an edit label");
 });
 
 const SECOND = "a11ign/second-half";

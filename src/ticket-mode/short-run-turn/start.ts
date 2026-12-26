@@ -13,7 +13,7 @@ import { keptSlots, writerOf } from "../queue-store/queue.ts";
 import { writerRole } from "./roles.ts";
 import { readyDecidingRound, shortRunTurns } from "./turn.ts";
 import type { ShortRunTurn } from "./turn.types.ts";
-import type { DueShortRuns, Leftover, Offering, Starters } from "./start.types.ts";
+import type { DueShortRuns, Leftover, Offering, PreflightAnswer, Starters } from "./start.types.ts";
 
 
 /**
@@ -72,7 +72,7 @@ function offerSlot(offering: Offering, turn: ShortRunTurn): boolean {
  * removed or its branch merged in the pool `ctx`, when it would not open this pass.
  */
 function takeForRound({ ctx, at, preflight, gate, deciders }: Offering, queue: Queue, key: string): void {
-  if (preflight || ctx.removing.has(key) || ctx.rebasing.has(key)) return;
+  if (preflight?.hold || ctx.removing.has(key) || ctx.rebasing.has(key)) return;
   const round = readyDecidingRound(queue, key, at);
   if (round !== null && gate.fits(round)) deciders.push(round);
 }
@@ -84,13 +84,13 @@ export function withStarting(queue: Queue, deciders: readonly Entry[]): Queue {
 }
 
 /**
- * Read what holds a due short run of `ctx` before any takes a slot: the login, and, with a deciding round due at `at`, the `preflight` of the starters. Answers the preflight's hold, or undefined when it was not asked.
+ * Read what holds a due short run of `ctx` before any takes a slot: the login, and, with a deciding round due at `at`, the `preflight` of the starters. Answers what the preflight said, or undefined when it was not asked.
  * @param context the pool's context
  */
-async function askedForDue(context: PoolContext, at: number, { preflight }: Starters): Promise<string | null | undefined> {
+async function askedForDue(context: PoolContext, at: number, { preflight }: Starters): Promise<PreflightAnswer | undefined> {
   const due = await startsAfterLoginCheck(context, () => dueTurns(context, at));
   const asks = context.settings.preflight.length > 0 && due.some(({ kind }) => kind === "decide");
-  return asks ? preflight(context) : undefined;
+  return asks ? { hold: await preflight(context) } : undefined;
 }
 
 /**

@@ -32,7 +32,7 @@ export type WorkingNoteOptions = { reason: string; at: number; now: number; wait
 export type WorkingNoteWait = Readonly<{ reason: string; at: number; now: number; wait: WorkingWait }>;
 
 /** How a run's status is watched: its status, the clock, how long it may stall, and what it is doing in the background. */
-export type WatchOptions = { status: string; now: number; stallMs: number; background?: Background; judged?: Judged | null };
+export type WatchOptions = { status: string; now: number; stallMs: number; background?: Background; judged: Judged | null };
 
 /** A run's status as it is watched at a time, with what it does in the background and how it was judged. */
 export type WatchedNow = Readonly<{ status: string; now: number; stallMs: number; background: Background; judged: Judged | null }>;

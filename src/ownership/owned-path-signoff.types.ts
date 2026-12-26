@@ -7,6 +7,7 @@ export type FactEntry = { id: string; states: string[]; };
 export type OwnedPathFacts = { owned: string[]; facts: FactEntry[]; };
 
 /** The check-run rollup entry the ownedPaths job is read from: its name and its conclusion. */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- GitHub's statusCheckRollup entries: a check run's conclusion is null while it runs, and a commit status (StatusContext) has no conclusion key at all
 export type RollupCheck = { name?: string; conclusion?: string | null; };
 
 /** The sign-off's pure verdict: its exit code, and the reasons it gives for a refusal or an inconclusive answer. */
@@ -38,7 +39,7 @@ export type FactDeclarations = { declaringLines: string[]; statesNamed: Set<stri
 
 /** The arguments of the shadow verdict: the switches, the job's own verdict, and the org-side verdict of the pull request. */
 export type ShadowArguments<PR> = {
-  switches: Readonly<Record<string, unknown>> | null | undefined; job?: "pass" | "fail" | null; verdictOf: (pr: PR) => OrgSideVerdict;
+  switches: Readonly<Record<string, unknown>>; job: "pass" | "fail" | null; verdictOf: (pr: PR) => OrgSideVerdict;
 };
 
 /** `agree`: the same pass or fail as the job. `disagree`: the two differ, which the canary counts. `not-compared`: the home did not run to an end, or the job's verdict was not read. */

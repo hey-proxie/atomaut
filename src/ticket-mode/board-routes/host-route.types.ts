@@ -56,7 +56,7 @@ export type HeldWait = Readonly<{ run: string; wait: string; brief: string }>;
 export type FrozenUnit = Readonly<{ unit: string; since: number; bytes: number }>;
 
 /** What the pressure is made of: the last sample and its state, what waits to fit, and what is frozen. */
-export type PressureSource = Readonly<{ sample: Sample; state: PressureState | null; ledger: Ledger; runs?: number; share?: BoardShare | null; held: readonly HeldWait[]; frozen: readonly FrozenUnit[] }>;
+export type PressureSource = Readonly<{ sample: Sample; state: PressureState | null; ledger: Ledger; runs?: number; share?: BoardShare; held: readonly HeldWait[]; frozen: readonly FrozenUnit[] }>;
 
 /** What the route reads through: the host reader (the real one when absent). */
 export type HostRouteDependencies = Readonly<{ host?: () => Promise<HostRead> }>;

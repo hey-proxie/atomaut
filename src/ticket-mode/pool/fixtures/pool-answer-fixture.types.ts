@@ -7,7 +7,7 @@ export type HeldTicket = { description: string; updatedAt: string };
  * settings and the answerer the pool asks.
  */
 export type AnswerFixtureOptions = Readonly<{
-  description?: string; viewer?: string | null; withoutUpdate?: boolean;
+  description?: string; viewer?: string | "none"; withoutUpdate?: boolean;
   parent?: Readonly<{ key: string; description: string }>; tickets?: Readonly<Record<string, unknown>>; answerer?: PoolDependencies["answerer"];
 }>;
 
@@ -17,7 +17,7 @@ export type Writes = { description: string; herdrCallsBefore: number }[];
 export type BeforeSettle = () => void;
 
 /** What the fake tracker is built from: the held ticket, the writes, the fixture control, and the test's parent and viewer. */
-export type TrackerParts<Control> = Readonly<{ held: HeldTicket; writes: Writes; control: Control; parent: AnswerFixtureOptions["parent"]; viewer: string | null; withoutUpdate: boolean }>;
+export type TrackerParts<Control> = Readonly<{ held: HeldTicket; writes: Writes; control: Control; parent: AnswerFixtureOptions["parent"]; viewer: string | "none"; withoutUpdate: boolean }>;
 
 /** What the fake reader is built from: the held ticket, the parent, and the fixture control. */
 export type ReaderParts<Control> = Readonly<{ held: HeldTicket; parent: AnswerFixtureOptions["parent"]; control: Control }>;

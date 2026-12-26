@@ -86,7 +86,7 @@ export function tickIntervalMs(timerText: string): number {
   return Number(match[1]) * DURATION_UNITS[match[2]];
 }
 
-const why = (error: unknown): string => String((error as MessageCarrier | null | undefined)?.message ?? error).split("\n", 1)[0];
+const why = (error: unknown): string => String((error as MessageCarrier | undefined)?.message ?? error).split("\n", 1)[0];
 
 /**
  * git for a reader whose failure is an ANSWER (a commit with no lockfile, a ref this clone does not hold): stderr is captured with the failure and not left on the terminal, which a
@@ -158,10 +158,11 @@ async function main() {
  * @param options the readers' seams
  * @param options.now the clock
  * @param options.cycle the release cycle, a seam for a test
- * @param options.installed the installed tool's `current` link, null when there is none; a seam for a test
+ * @param options.installed the installed tool's `current` link, false when there is none; a seam for a test
  * @param options.memo the memo of finished CI runs' logs
  */
-export function readFacts(host: HostDeclaration, { now = Date.now(), cycle, installed = installedLinkOf(host.home), memo }: FactsOptions = {}): AgreementInput {
+export function readFacts(host: HostDeclaration, { now = Date.now(), cycle, installed: installedOption = installedLinkOf(host.home) ?? false, memo }: FactsOptions = {}): AgreementInput {
+  const installed = installedOption === false ? null : installedOption;
   const history = installed === null ? host.tool : mirrorPath(dirname(installed));
   const { tags, newestCutAt } = readRemoteTags({ tool: history });
   const toolRunner = installed === null ? readToolCheckout(host) : readInstalledTool(installed);
@@ -304,7 +305,7 @@ export function readWorktree(path: string, { declared = true, read = (file) => r
   try {
     return { kind: "worktree", runner: path, resolved: JSON.parse(read(join(path, "node_modules", "agent-org", "package.json"))).version ?? null, declared };
   } catch (error) {
-    if ((error as CodedError | null | undefined)?.code === "ENOENT") return { kind: "worktree", runner: path, resolved: null, declared };
+    if ((error as CodedError | undefined)?.code === "ENOENT") return { kind: "worktree", runner: path, resolved: null, declared };
     return { kind: "worktree", runner: path, unreadable: why(error) };
   }
 }

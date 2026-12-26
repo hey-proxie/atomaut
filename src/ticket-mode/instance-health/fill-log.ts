@@ -55,7 +55,6 @@ export class FillLog {
 
   /** How long queued runs could start since this instance last started one, up to `now`, in ms: the ended stretches and the open one (HEY-271). */
   startableInAllMs(now: number): number {
-    // eslint-disable-next-line unicorn/prefer-default-parameters -- lastStartAt is null, not undefined, before any start, so a destructuring default would not apply
     const { startableSince, startableEndedMs, lastStartAt } = this.#state;
     const openMs = startableSince === null ? 0 : Math.max(0, now - Math.max(startableSince, lastStartAt ?? startableSince));
     return startableEndedMs + openMs;

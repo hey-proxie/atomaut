@@ -45,16 +45,16 @@ export const protectedPaths = (binDirectory: string): string[] => PROTECTED_PROG
  * @param given.readDirs the person's repositories, which the worker reads but never changes
  * @param given.hook the hook command the settings file names
  * @param given.plugins the plugins enabled for the worker
- * @param given.writer the tracker's create tool, for a new-ticket run, or null for any other run
+ * @param given.writer the tracker's create tool, for a new-ticket run, or none for any other run
  * @param given.renamed the tracker's tool names, under their old and new names
  */
-export function workerSettings({ model, ticketDir, readDirs, hook, plugins = [], writer = null, renamed = trackerRenamedTools() }: WorkerSettingsInput): Record<string, unknown> {
+export function workerSettings({ model, ticketDir, readDirs, hook, plugins = [], writer, renamed = trackerRenamedTools() }: WorkerSettingsInput): Record<string, unknown> {
   return {
     autoMemoryEnabled: false,
     model,
     permissions: { defaultMode: "bypassPermissions", additionalDirectories: [ticketDir, ...readDirs] },
     ...(plugins.length > 0 ? { enabledPlugins: Object.fromEntries(plugins.map((plugin) => [plugin, true])) } : {}),
-    hooks: workerHooks({ hook, ticketDir, writer, renamed }),
+    hooks: workerHooks({ hook, ticketDir, writer: writer ?? null, renamed }),
   };
 }
 

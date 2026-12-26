@@ -81,12 +81,12 @@ test("CONTROL: a chairman's pull request whose label names an ended session and 
 });
 
 test("a red chairman-authored pull request is ordered to ceo in words that do not claim nobody could be named", () => {
-  const orders = stalledPrOrders([owned(pr5041())], { nowMs: NOW });
+  const orders = stalledPrOrders([owned(pr5041())], { required: null, nowMs: NOW });
   assert.equal(orders.length, 1, "POSITIVE CONTROL: the red pull request is ordered at all");
   assert.equal(orders[0].session, "ceo");
   assert.match(orders[0].prompt, /chairman opened it/);
   assert.doesNotMatch(orders[0].prompt, /NOBODY COULD BE NAMED/);
-  const worker = stalledPrOrders([owned(pr5041({ author: { login: WORKER_ACCOUNT } }))], { nowMs: NOW });
+  const worker = stalledPrOrders([owned(pr5041({ author: { login: WORKER_ACCOUNT } }))], { required: null, nowMs: NOW });
   assert.match(worker[0].prompt, /NOBODY COULD BE NAMED/, "CONTROL: the worker account's pull request is still the nobody-order");
 });
 

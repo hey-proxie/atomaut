@@ -25,7 +25,7 @@ export type ResolveCommitOptions = { publishedAt: string | undefined; since: str
 export type PromotionRecordsOptions = { releases: any[]; latest: string | null; npmPackage: string; };
 
 /** The merge of a pull request as GitHub gives it: its merge commit and when it merged. */
-export type MergeRead = { mergeCommit?: { oid?: string } | null; mergedAt?: string | null } | null;
+export type MergeRead = { mergeCommit: { oid?: string } | null; mergedAt: string | null } | null;
 
 /** A pull request GitHub names as closing a regression row, with the repository it is in when GitHub names one. */
 export type ClosingReference = { number: number; repository?: { name: string; owner: { login: string; }; }; };

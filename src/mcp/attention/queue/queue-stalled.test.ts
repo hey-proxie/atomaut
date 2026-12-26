@@ -25,7 +25,7 @@ test("A11-533: a run waiting on a person for 30 minutes, holding 3 queued ticket
 test("A11-533: a queued ticket held by a blocker, or not by the run, is not counted, and a run with none to count is not listed", () => {
   const blocked = queuedRun("A11-602", { blockers: [{ key: "A11-100", state: "started", status: "In Progress" }] });
   const elsewhere = queuedRun("A11-603", { paths: [`${REPO}:docs/x.md`] });
-  assert.match(itemsFor([personWaiting(30), queuedRun("A11-601"), blocked, elsewhere])[0]?.reason ?? "", /: 1 startable-but-for-overlap ticket wait on A11-508/);
+  assert.match(itemsFor([personWaiting(30), queuedRun("A11-601"), blocked, elsewhere]).at(0)?.reason ?? "", /: 1 startable-but-for-overlap ticket wait on A11-508/);
   assert.deepEqual(itemsFor([personWaiting(30), blocked, elsewhere]), [], "no ticket waits on it by overlap alone");
 });
 

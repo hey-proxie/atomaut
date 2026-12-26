@@ -16,7 +16,7 @@ export type FinishedRunBase = RunBase & Readonly<{ prs?: readonly (readonly [str
 export type QueuedRunOptions = RunFields & Readonly<{ queuedAgo?: number }>;
 
 /** The options of `runsStand`: the queue's runs, whether it is paused, its workers, and what its instance answers. */
-export type RunsStandOptions = Readonly<{ runs?: readonly RunFields[]; paused?: boolean; max?: number; queueFails?: Failure; terminal?: string | null; post?: (path: string, body: unknown) => unknown }>;
+export type RunsStandOptions = Readonly<{ runs?: readonly RunFields[]; paused?: boolean; max?: number; queueFails?: Failure; terminal?: string; post?: (path: string, body: unknown) => unknown }>;
 
 /** The options of `queueWith`: whether the queue is paused, its workers, the review line of each pull request, and the org's checks. */
 export type QueueWithOptions = Readonly<{ paused?: boolean; max?: number; pulls?: Readonly<Record<string, string>>; org?: Readonly<{ open: number; stale: number }> }>;

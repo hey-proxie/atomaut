@@ -26,6 +26,7 @@ export type CheckIn = Readonly<{
   /** The send-backs by kind and the heads held back, null when the board cannot give them. */
   sendBacks: SendBackCounts | null;
   /** The pull requests held for paperwork now, null when their record cannot be read, absent when the board does not say. */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the board answers paperworkHolds null when its record cannot be read (held-now.ts:12) and leaves the key out on a board with no state directory (run-changes-route.ts:41); check-in-text.ts:113 reads the two apart
   paperworkHolds?: readonly PaperworkHold[] | null;
   /** The approved pull requests that are neither armed nor queued, by repository, null when the board could not list them. */
   unqueued: readonly UnqueuedRepository[] | null;

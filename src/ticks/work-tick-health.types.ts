@@ -78,7 +78,7 @@ export type KilledTickWhere = { foundAt: number; costPath: string; };
 export type WakeDelivery = { node: string; args: string[]; spawn?: typeof spawnSync; say?: (text: string) => void; };
 
 /** What a record sink answers: the id `find` gives, the id `post` gives, and the call that throws like a refused gh. */
-export type RecordSinkOptions = { found?: number | null; fail?: "find" | "post" | "edit" | null };
+export type RecordSinkOptions = { found?: number; fail?: "find" | "post" | "edit" };
 
 /** What a recorded tick is made from: the tick's own cost line, the record sink or a refusal, and the tick's clock. */
 export type RecordingOptions = { dir: string; line: CostLine | null; io: RecordIo | Refusal; now?: number };

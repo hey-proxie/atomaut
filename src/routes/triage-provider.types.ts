@@ -10,6 +10,7 @@ export type Label = "wake" | "digest" | "drop";
  */
 export type TriageOrder = {
   cause?: string; causeKey?: string; session?: string;
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- triage-route.ts gives null when no delivery is known and leaves the field out when it was not asked, and the provider is sent the two differently
   lastDeliveredMinutesAgo?: number | null; mainRed?: boolean; chairmanDirection?: boolean;
 };
 

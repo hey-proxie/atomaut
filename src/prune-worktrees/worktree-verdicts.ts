@@ -119,7 +119,7 @@ import type { AssessmentOptions } from "./worktree-verdicts.types.ts";
  * @param deps.now the time activity is measured back from
  * @param deps.ignoreAuthority the primary checkout whose ignore rules decide what is work
  */
-export function assessWorktree(entry: WorktreeEntry, { git, now, ignoreAuthority = null }: AssessmentOptions): Pick<WorktreeAssessment, "merge" | "workingTreeClean" | "contentMerged" | "recentlyActive" | "ignorable"> {
+export function assessWorktree(entry: WorktreeEntry, { git, now, ignoreAuthority }: AssessmentOptions): Pick<WorktreeAssessment, "merge" | "workingTreeClean" | "contentMerged" | "recentlyActive" | "ignorable"> {
   const merge = entry.branch === null ? git.headMergeStatus(entry.path) : git.branchMergeStatus(entry.branch);
   const { clean: workingTreeClean, ignorable } = cleanlinessIn(git, entry.path, ignoreAuthority);
   const isBranchContentMerged = entry.branch !== null && merge === "not-merged" && isContentMerged(git, entry.branch);

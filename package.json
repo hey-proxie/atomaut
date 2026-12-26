@@ -44,7 +44,7 @@
   },
   "devDependencies": {
     "@changesets/cli": "3.2.0",
-    "@hey-proxie/clean-code-lint": "file:vendor/hey-proxie-clean-code-lint-0.0.0-main.ca3fa0b.tgz",
+    "@hey-proxie/clean-code-lint": "file:vendor/hey-proxie-clean-code-lint-0.0.0-main.549aa34.tgz",
     "@rstest/core": "^0.12.6",
     "@types/node": "^25.9.13",
     "eslint": "10.17.0",
@@ -59,6 +59,7 @@
     "typecheck": "node src/suite-slots/suite-slot-hold.ts low -- env NODE_OPTIONS=\"--max-old-space-size=4096 $NODE_OPTIONS\" tsc --noEmit -p tsconfig.json --incremental --tsBuildInfoFile node_modules/.cache/tsc/typecheck.tsbuildinfo",
     "check:changed": "node scripts/check-changed.ts",
     "lint": "node scripts/lint.ts",
+    "lint:types": "TSESTREE_SINGLE_RUN=true eslint --no-config-lookup --config eslint.types.config.ts --concurrency 2 src plugins scripts ui eslint.config.ts",
     "lint:report": "node scripts/lint-report.ts",
     "test": "node scripts/test-entry.ts",
     "changeset": "pnpm dlx @changesets/cli@3.2.0",

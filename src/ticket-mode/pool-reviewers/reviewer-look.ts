@@ -427,6 +427,7 @@ async function stoppedDialog(on: ReviewedHead, ref: ReviewerRef): Promise<StuckD
   return { first: seen.stuck, restart: seen.trust !== true };
 }
 
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the reviewer port's optional unblock gives undefined when the port has no unblock (not asked) and null when it cannot unblock (asked and refused), and the reader in reviewer-look.ts tells them apart
 async function readDialogOf(reviewer: ReviewerPort, ref: ReviewerRef): Promise<ReviewerDialog | null | undefined> {
   try {
     return await reviewer.unblock?.(ref);

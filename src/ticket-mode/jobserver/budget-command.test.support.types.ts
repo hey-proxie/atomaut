@@ -5,7 +5,7 @@ import type { CommandDependencies } from "./index.types.ts";
 export type Run = Readonly<{ argv: readonly string[]; env: NodeJS.ProcessEnv; held: number }>;
 
 /** What differs from a board that answers, a `systemd-run` that works and a command that succeeds. `cgroup` is this process's own, and `systemctl` the user manager. */
-export type Host = Readonly<{ served?: boolean; scopes?: boolean; env?: NodeJS.ProcessEnv; exit?: number; cgroup?: string | null; systemctl?: CommandDependencies["systemctl"] }>;
+export type Host = Readonly<{ served?: boolean; scopes?: boolean; env?: NodeJS.ProcessEnv; exit?: number; cgroup?: string; systemctl?: CommandDependencies["systemctl"] }>;
 
 /** What the command writes to and reads from, in one test. */
 export type Seen = Readonly<{ out: string[]; err: string[]; ran: Run[]; path: string; held: () => number }>;

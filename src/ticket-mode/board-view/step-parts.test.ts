@@ -75,7 +75,7 @@ test("HEY-353: the card of a further part says how many parts merged and that th
   assert.equal(reasonOf(queuedRun("running", [PART_URL])).line, "part of step 4 of 4 merged (#15); step 4 running again");
 });
 
-const read = (url: string, body: string) => ({ url, declaration: declarationOf(body, "HEY-1", DEFAULT_KEYWORDS), partOf: partOfStepOf(body) });
+const read = (url: string, body: string) => ({ url, declaration: declarationOf(body, "HEY-1", DEFAULT_KEYWORDS), partOf: partOfStepOf(body) ?? undefined });
 const partBody = (words: string) => `Refs HEY-1\n\nPartial: ${words}\nPart-of: step 1 of 4\n`;
 
 test("HEY-353: a part counts as partial among several pull requests, and its words never read as completing the ticket", () => {

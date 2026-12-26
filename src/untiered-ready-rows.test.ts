@@ -153,7 +153,6 @@ test("no declared tracker, a list at its limit and a row with no labels or comme
 
 test("an absent reading is `unknown`, and the line says the trackers were not read", () => {
   assert.match(untieredLines(null)[0], /: unknown \(the trackers were not read\)$/);
-  assert.match(untieredLines(undefined)[0], /: unknown/);
 });
 
 test("the line gives the FIRST TEN numbers and counts the rest", () => {

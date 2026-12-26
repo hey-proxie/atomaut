@@ -2,7 +2,7 @@ import type { failingChecks } from "./pull-check-reading.ts";
 import type { Check } from "./pull-check-reading.types.ts";
 import type { CodeHostPolicy } from "../../../src/plugins/manifest.types.ts";
 import type { PullFeedback, PullQueue, ReviewDecision } from "../../../src/plugins/contracts/code-host.ts";
-import type { CommentReview, ReviewCommentMatcher } from "../../../src/plugins/contracts/review-comments.types.ts";
+import type { ReviewCommentMatcher } from "../../../src/plugins/contracts/review-comments.types.ts";
 import type { Authored } from "../account-match.types.ts";
 import type { PullSnapshots, RepositoryFlow } from "./pull-snapshot.types.ts";
 
@@ -28,7 +28,7 @@ export type FlowRequiresReading = { snapshots: PullSnapshots; repository: string
 export type AuthorPredicate = (author: Login) => boolean;
 
 /** A review as the pull request's query answers it, with the fields the feedback reads. */
-export type Review = { state: string; submittedAt?: string; author: Login; commit?: { oid?: string } | null };
+export type Review = { state: string; submittedAt?: string; author: Login; commit: { oid?: string } | null };
 
 /** A review as the feedback items read it: its state, when it was submitted, and its author. */
 export type ReviewNode = { state: string; submittedAt: string; author: Login };
@@ -40,10 +40,11 @@ export type CommentNode = { createdAt: string; author: Login };
 export type ReviewThreadNode = { comments?: { nodes?: unknown[] } };
 
 /** A timeline item as the snapshot query asks for it: only a force-push carries the commit it left the branch at. */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- GitHub gives null for a commit it no longer has, and only a force-push selects the field
 export type ForcePush = { __typename?: string; createdAt?: string; afterCommit?: { oid?: string } | null } | null;
 
 /** A conversation comment as the query answers it, with the fields the review comment reads. */
-export type Comment = { createdAt?: string; lastEditedAt?: string | null; body?: string; url?: string; author: Login };
+export type Comment = { createdAt?: string; lastEditedAt: string | null; body?: string; url?: string; author: Login };
 
 /** The queue's part of the feedback, left out when the host did not say. */
 export type QueueFeedback = { queue?: PullQueue };
@@ -61,7 +62,7 @@ export type FeedbackItem = { at: number | null; author: string };
 export type ReviewDecisionFeedback = { reviewDecision?: ReviewDecision };
 
 /** The review comment part of the feedback, present only when a matcher was asked for. */
-export type CommentReviewFeedback = { commentReviewAtHead?: CommentReview | null };
+export type CommentReviewFeedback = Pick<PullFeedback, "commentReviewAtHead">;
 
 /** What the feedback on one pull request is read from: the query's node, what is asked, and the checks of its head with the ones that failed. */
 export type Reading = Readonly<{ pr: Record<string, any>; ask: FeedbackAsk; others: AuthorPredicate; head: string | null; contexts: Check[]; rollupCut: boolean; red: RedChecks; flowRequires: readonly string[] }>;
@@ -73,6 +74,7 @@ export type FeedbackWithoutFiles = Omit<PullFeedback, "files" | "filesComplete">
 export type WrapperAsk = { snapshots: PullSnapshots; alsoIgnore?: readonly string[] };
 
 /** The auto-merge request of a pull request as a test gives it: when it was enabled, or none. */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- pull-feedback.test.ts passes null (auto-merge off) and undefined (not said), which pull-feedback.ts tells apart for armed
 export type AutoMergeSpec = { enabledAt: string } | null | undefined;
 
 /** A check run of a test: the minute it completed, and whether the base requires it. */

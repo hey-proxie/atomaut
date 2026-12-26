@@ -34,7 +34,6 @@ const isText = (value: unknown): value is string => typeof value === "string";
 const entryOrder = (first: RepositoryPathEntry, second: RepositoryPathEntry): number => Number(second.type === "dir") - Number(first.type === "dir") || first.name.localeCompare(second.name, "en");
 const isSize = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
 const isListed = (item: ContentsItem): item is ListedItem => isText(item.name) && isText(item.path) && ENTRY_TYPES.has(item.type);
-// eslint-disable-next-line unicorn/prefer-default-parameters -- the ask's ref is string or undefined, and the read keeps a missing ref as null, which a default of null cannot express
 const atOf = ({ repository, path, ref }: RepositoryPathAsk): RepositoryPathAt => ({ repository, path, ref: ref ?? null });
 
 /**

@@ -18,7 +18,7 @@ const HEADING = /^#{1,6}\s/;
  * @param before the ticket's description before the change
  * @param after the ticket's description after the change
  */
-export function decisionsChange(before: string | null | undefined, after: string | null | undefined): DecisionsChange | null {
+export function decisionsChange(before: string | undefined, after: string | undefined): DecisionsChange | null {
   const was = decisionsOf(before) ?? "";
   const now = decisionsOf(after) ?? "";
   if (was === now) return null;

@@ -7,7 +7,7 @@ import { useShell } from "../shell/ShellProvider.tsx";
  */
 export function DrainBanner() {
   const { queue } = useShell();
-  const text = updateBanner(queue.data?.update?.note);
+  const text = updateBanner(queue.data?.update?.note ?? null);
   if (text === null) return null;
   return (
     <div role="status" className="drain-banner">

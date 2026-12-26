@@ -3,7 +3,7 @@ import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { BoardSignal } from "../board-signals/store.ts";
 
-export type World = Readonly<{ rollup?: unknown[]; log?: string | null; unrequiredRed?: string[]; checksCut?: string }>;
+export type World = Readonly<{ rollup?: unknown[]; log?: string | "unreadable"; unrequiredRed?: string[]; checksCut?: string }>;
 
 export type Board = { urls: string[] | null; states: Record<string, ReviewState | null>; started: string[]; carried: string[]; entries: Entry[]; reviewerOn: boolean; moves?: Readonly<Record<string, string>> };
 

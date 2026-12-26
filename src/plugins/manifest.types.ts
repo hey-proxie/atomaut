@@ -68,9 +68,9 @@ export type ExecOptions = Readonly<{ inherit?: boolean; timeoutMs?: number; env?
 
 /**
  * What running a program answered: its exit status (null when it could not start or was stopped), and what it printed. `spawnError` is the reason it could not start or was cut (`spawnSync gh ETIMEDOUT`), which is also in
- * `stderr` where nothing else was printed; `signal` is the signal that stopped it. Both are absent from a result that exited.
+ * `stderr` where nothing else was printed; `signal` is the signal that stopped it, and absent from a result no signal stopped.
  */
-export type ExecResult = Readonly<{ status: number | null; stdout: string; stderr: string; signal?: string | null; spawnError?: string }>;
+export type ExecResult = Readonly<{ status: number | null; stdout: string; stderr: string; signal?: string; spawnError?: string }>;
 
 /**
  * Where the machine keeps what a code host's routing wrapper is rendered from, as the host file declares it (code host contract 1.3): the place, or why there is none. `no-project` is a host file that read and
@@ -180,8 +180,8 @@ export type PluginDependencies = Readonly<{
   /** GETs `/` of a host and port (an exposure's doctor check asks whether a served port answers): the status, or null when nothing answered. A fake answers null. */
   probe: (request: ProbeRequest) => Promise<number | null>;
   pick: PickScope;
-  /** The board's `tickets.dependencyEpic` (HEY-8), which a tracker's doctor rows check: the epic's key, or null or absent when it is unset. A board setting, not one of the tracker block's. */
-  dependencyEpic?: string | null;
+  /** The board's `tickets.dependencyEpic` (HEY-8), which a tracker's doctor rows check: the epic's key, or absent when it is unset. A board setting, not one of the tracker block's. */
+  dependencyEpic?: string;
   /**
    * The project's declaration as it reads now (HEY-8), which a code host's doctor rows check against the code host, or null where it cannot be read (doctor's own row says why). Read on each call, so a
    * repair's write is seen. Given only by `atomaut doctor` on a host that declares a project: absent, a code host checks nothing of it.
@@ -331,9 +331,9 @@ export type ReviewerBoard = Readonly<{
     releasedDescriptionOf(release: Readonly<{ instance: string; now: number }>): string;
   }>;
   verdict: Readonly<{
-    headMatches(stated: string | null | undefined, head: string): boolean;
+    headMatches(stated: string | null, head: string): boolean;
     /** The verdict that `text` carries: its word (`convinced`, `not-convinced`, or another reading) and the head it names. */
-    reviewVerdict(text: string): Readonly<{ verdict: string; head?: string | null }>;
+    reviewVerdict(text: string): Readonly<{ verdict: string; head: string | null }>;
     /** Whether `login` is the account the gate's reviewer posts as here, however GitHub spells an App's (`<slug>[bot]` or `app/<slug>`): its reviews are the standing ones, and any other account's are not (HEY-146). */
     isReviewerAuthor(login: string): boolean;
   }>;
@@ -420,8 +420,8 @@ export type ReviewerHelpers = Readonly<{
 export type ReviewJudge = Readonly<{
   fields: string;
   trustOf(pr: Readonly<Record<string, any>>): ReviewTrust;
-  settledOf(pr: Readonly<Record<string, any>>, required?: readonly string[] | null): boolean;
-  unrequiredRedOf(pr: Readonly<Record<string, any>>, required?: readonly string[] | null): readonly string[];
+  settledOf(pr: Readonly<Record<string, any>>, required: readonly string[] | null): boolean;
+  unrequiredRedOf(pr: Readonly<Record<string, any>>, required: readonly string[] | null): readonly string[];
 }>;
 
 /** A {@link Repair} that has something to run. */

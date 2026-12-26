@@ -33,7 +33,7 @@ const PUSHED_SINCE = "(2)(3) not ejected: a push since, no history, another reas
 
 /** Each control is #3460 with ONE thing changed. */
 const CONTROLS: Record<string, EjectionCase> = {
-  [PUSHED_SINCE]: { ejectedAt: null },
+  [PUSHED_SINCE]: {},
   "it is IN the queue now, whatever the history says": { ...EJECTED_3460, queued: true },
 };
 
@@ -81,7 +81,7 @@ function world3460(scenario: EjectionCase) {
   const { rowsWorld: world } = host;
   world.repo = REPO;
   world.rows.set(1, fakeRow(world, 1));
-  const pull = fakePull(world, 3460, { body: "Closes #1", author: "worker-1", ejectedAt: scenario.ejectedAt ?? null, ejectionUnread: scenario.unread });
+  const pull = fakePull(world, 3460, { body: "Closes #1", author: "worker-1", ejectedAt: scenario.ejectedAt, ejectionUnread: scenario.unread });
   if (scenario.queued === true) world.queue.entries = [{ state: "QUEUED", enqueuedAt: LAST_REMOVAL, position: 1, headSha: null, pull: 3460, pullId: "PR_3460" }];
   if (scenario.refuse !== undefined) world.failures.set("readQueueEjection", scenario.refuse);
   substituteCodeHost(host);

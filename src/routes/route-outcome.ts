@@ -28,7 +28,7 @@ const isOwed = (lines: readonly unknown[], row: number): boolean => windowReadin
  */
 function hasOutcome(lines: readonly unknown[], row: number): boolean {
   return lines.some((line) => {
-    const entry = line as LineEntry | null | undefined;
+    const entry = line as LineEntry | null;
     return entry?.use === USE && entry.id === `${ID_PREFIX}${row}` && (ROUTE_OUTCOMES as readonly unknown[]).includes(entry.outcome);
   });
 }
@@ -185,14 +185,14 @@ function readLog(logPath: string, read: NonNullable<ClosedRowDependencies["read"
 }
 
 /**
- * A log line as a value, or `undefined` for one that is not JSON (a half-written tail), so one bad line does not stop the read.
+ * A log line as a value, or `null` for one that is not JSON (a half-written tail), so one bad line does not stop the read.
  * @param line one line of the log
  */
 function parsed(line: string): unknown {
   try {
     return JSON.parse(line);
   } catch {
-    return undefined;
+    return null;
   }
 }
 

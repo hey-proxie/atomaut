@@ -13,10 +13,10 @@ import type { TicketTextRead } from "./queue-held-text.types.ts";
 export function ticketTextRead(queue: Queue, key: string, read: TicketTextRead): Queue {
   const { description, updatedAt } = read;
   return replace(queue, key, (entry) => {
-    if (entry.ticket.description === description || isOlder(updatedAt, entry.ticket.updatedAt)) return entry;
+    if (entry.ticket.description === description || isOlder(updatedAt ?? null, entry.ticket.updatedAt)) return entry;
     return { ...entry, ticket: { ...entry.ticket, description, ...(updatedAt ? { updatedAt } : {}) } };
   });
 }
 
 /** Whether the time `read` is before the time `held`, both ISO; false when either is missing. PURE. */
-export const isOlder = (read: string | null | undefined, held: string | undefined): boolean => !!read && !!held && Date.parse(read) < Date.parse(held);
+export const isOlder = (read: string | null, held: string | undefined): boolean => !!read && !!held && Date.parse(read) < Date.parse(held);

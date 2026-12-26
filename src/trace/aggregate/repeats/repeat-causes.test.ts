@@ -8,8 +8,8 @@ import type { CauseDollars, CauseMedianGap, CauseRepeatCount, ClassCauses, Class
 import { WEEK_B, assertNear, turn, wake, github, WEEK_B_TURNS, EVENTS, report, weekOf, present } from "../aggregate-fixture.ts";
 
 const causeEvents = (extra: never[]) => [
-  turn({ when: "2026-09-29T08:05:00Z", session: "worker-9", cost: 1, wakeId: "wake:c:2" }), turn({ when: "2026-09-29T08:25:00Z", session: "worker-9", cost: 2, wakeId: "wake:c:3" }),
-  turn({ when: "2026-09-29T08:45:00Z", session: "worker-9", cost: 4, wakeId: "wake:c:4" }), turn({ when: "2026-09-29T09:05:00Z", session: "worker-9", cost: null, wakeId: "wake:c:5", model: "<synthetic>" }),
+  turn({ row: null, when: "2026-09-29T08:05:00Z", session: "worker-9", cost: 1, wakeId: "wake:c:2" }), turn({ row: null, when: "2026-09-29T08:25:00Z", session: "worker-9", cost: 2, wakeId: "wake:c:3" }),
+  turn({ row: null, when: "2026-09-29T08:45:00Z", session: "worker-9", cost: 4, wakeId: "wake:c:4" }), turn({ row: null, when: "2026-09-29T09:05:00Z", session: "worker-9", cost: null, wakeId: "wake:c:5", model: "<synthetic>" }),
   wake({ id: "wake:c:0", when: "2026-09-22T08:00:00Z", session: "worker-9", causeKey: "worker-9/answer-owed/row-9", extra: { cause: "answer-owed" } }),
   wake({ id: "wake:c:1", when: "2026-09-29T08:00:00Z", session: "worker-9", causeKey: "worker-9/pr-checks-failing/pr-9/abc", extra: { cause: "pr-checks-failing" } }),
   wake({ id: "wake:c:2", when: "2026-09-29T08:20:00Z", session: "worker-9", causeKey: "worker-9/pr-checks-failing/pr-9/abc", extra: { cause: "pr-checks-failing" } }),
@@ -60,7 +60,7 @@ const SPLIT_ROW = [
   wake({ id: "wake:s:1", when: "2026-09-29T08:00:00Z", session: "worker-11", causeKey: ROW_KEY, extra: { cause: "ready-row-unclaimed" } }),
   wake({ id: "wake:s:2", when: "2026-09-29T09:00:00Z", session: "worker-11", causeKey: ROW_KEY, extra: { cause: "ready-row-unclaimed" } }),
   wake({ id: "wake:s:3", when: "2026-09-29T10:00:00Z", session: "worker-11", causeKey: ROW_KEY, extra: { cause: "ready-row-unclaimed" } }),
-  turn({ when: "2026-09-29T09:05:00Z", session: "worker-11", cost: 3, wakeId: "wake:s:2" }), turn({ when: "2026-09-29T10:05:00Z", session: "worker-11", cost: 5, wakeId: "wake:s:3" }),
+  turn({ row: null, when: "2026-09-29T09:05:00Z", session: "worker-11", cost: 3, wakeId: "wake:s:2" }), turn({ row: null, when: "2026-09-29T10:05:00Z", session: "worker-11", cost: 5, wakeId: "wake:s:3" }),
 ];
 const causeOf = (entry: ClassCauses, name: string) => present(entry.causes.find((own) => own.cause === name));
 const figures = (share: Share) => [share.count, share.dollars];
@@ -137,7 +137,7 @@ test("SPLIT: a label going on or off the row is a change, and the class's split 
   const key = "worker-14/answer-owed/row-14";
   const events = [...SPLIT_ROW, github("filed", "2026-09-29T07:00:00Z", { row: 14 }), github("unlabeled", "2026-09-29T08:30:00Z", { row: 14, name: "answer:worker-14" }),
     wake({ id: "wake:l:1", when: "2026-09-29T08:00:00Z", session: "worker-14", causeKey: key, extra: { cause: "answer-owed" } }), wake({ id: "wake:l:2", when: "2026-09-29T09:00:00Z", session: "worker-14", causeKey: key, extra: { cause: "answer-owed" } }),
-    turn({ when: "2026-09-29T09:05:00Z", session: "worker-14", cost: 2, wakeId: "wake:l:2" })];
+    turn({ row: null, when: "2026-09-29T09:05:00Z", session: "worker-14", cost: 2, wakeId: "wake:l:2" })];
   const entry = causesOf(events);
   assert.deepEqual(causeOf(entry, "answer-owed").split.afterChange.count, 1);
   for (const own of entry.causes) assertAddsUp(own);

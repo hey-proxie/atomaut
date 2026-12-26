@@ -27,7 +27,7 @@ test("a page served on 443 is named by the bare name: the last of the exposure's
 });
 
 test("an exposure that serves nothing, or none at all, gives the page's loopback address, and is never asked for a name", async () => {
-  const loopbackOnly = createFakeExposure({ name: null });
+  const loopbackOnly = createFakeExposure();
   assert.deepEqual(await answerOver(loopbackOnly), [200, { page: `http://127.0.0.1:${UI_PORT}/`, reach: "loopback" }]);
   assert.deepEqual(loopbackOnly.calls, []);
   assert.deepEqual(await pageAddressOf(undefined, UI_PORT), { page: `http://127.0.0.1:${UI_PORT}/`, reach: "loopback" });

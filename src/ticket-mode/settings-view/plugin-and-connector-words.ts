@@ -26,7 +26,6 @@ export function pluginLines(plugins: PluginLinesInput): PluginLine[] {
  * @param seams.why the reason a session does not load it
  * @param seams.installs the installs of the plugin
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a plugin with no reason gives null, which a default parameter would not replace, so `why ?? ""` stays
 function loadsWords(plugin: string, { loads, why, installs }: LoadsFacts): string {
   if (loads === null) return "not checked: its entry in the install record is not one this page knows";
   if (loads) return "a worker's session loads it";

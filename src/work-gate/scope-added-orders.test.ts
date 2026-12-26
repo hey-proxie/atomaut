@@ -59,7 +59,7 @@ const CLAIMED_HASH = scopeHash(BODY);
 const RECORD_SCOPED = record({ scope: CLAIMED_HASH });
 const RECORD_RELEASED = record({ released: true });
 const RECORD_WIDER = record({ scope: scopeHash(WIDER) });
-const RECORD_NO_SCOPE = record({ scope: null });
+const RECORD_NO_SCOPE = record({});
 
 const readingsOf = (input: ReturnType<typeof claimed>) => scopeAddedReadings({ claimed: claimedScopesOf(input) });
 const holderOf = (row: FixtureRow) => String((row.labels ?? []).map((label) => (typeof label === "string" ? label : label.name)).find((n) => String(n).startsWith("session:")) ?? "").slice(8) || null;
@@ -67,13 +67,14 @@ const holderOf = (row: FixtureRow) => String((row.labels ?? []).map((label) => (
  * One open row, claimed by `worker-1`, whose live body is `body` and whose comment page carries `comments` (record bodies, oldest first).
  * @param options the row's fixture
  * @param options.body the row's live body
- * @param options.comments the record bodies on its comment page, or `null` when the page was refused
+ * @param options.comments the record bodies on its comment page
+ * @param options.refused true when the comment page could not be read
  * @param options.labels the row's labels
  * @param options.extra fields added to the row
  */
-function claimed({ body = BODY, comments = [RECORD_SCOPED], labels = ["in-progress", "session:worker-1"], extra = {} }: ClaimedFixture = {}) {
+function claimed({ body = BODY, comments = [RECORD_SCOPED], refused = false, labels = ["in-progress", "session:worker-1"], extra = {} }: ClaimedFixture = {}) {
   const openRows = [{ number: 7, body, labels: labels.map((name) => ({ name })), ...extra }];
-  const claimedComments = comments === null ? null : [{ number: 7, comments: comments.map((b) => ({ body: b, createdAt: "2026-10-10T09:00:00Z" })) }];
+  const claimedComments = refused ? null : [{ number: 7, comments: comments.map((b) => ({ body: b, createdAt: "2026-10-10T09:00:00Z" })) }];
   return { openRows: openRows as never, claimedComments: claimedComments as never, holderOf: holderOf as never };
 }
 const LIMIT = 10;
@@ -139,7 +140,7 @@ test("the same live hash is ordered once: the key is identical on every tick, an
 });
 
 test("a read that was refused or not asked judges nothing, and a row that is not this tracker's is skipped", () => {
-  assert.deepEqual(readingsOf(claimed({ body: WIDER, comments: null })), [], "the comments page was refused");
+  assert.deepEqual(readingsOf(claimed({ body: WIDER, refused: true })), [], "the comments page was refused");
   assert.deepEqual(readingsOf({ ...claimed({ body: WIDER }), claimedComments: undefined as never }), [], "not asked");
   assert.deepEqual(readingsOf({ ...claimed({ body: WIDER }), openRows: null as never }), [], "the open rows were refused");
   assert.deepEqual(readingsOf(claimed({ body: undefined })), [], "a body that was not read is not judged: hashing it would say the scope was emptied");

@@ -46,7 +46,7 @@ test("A11-305: a new Decisions entry is the added lines, a taken-out one the rem
   assert.equal(decisionsChange(BEFORE, `${BEFORE}\n## Notes\n\nmore prose\n`), null, "a line outside the Decisions is no change of them");
   assert.equal(decisionsChange(BEFORE, `${BEFORE}   \n\n`), null, "spacing is no change");
   assert.deepEqual(decisionsChange("Fix it.", AFTER)?.added.at(-1), NEW_LINE, "a ticket with no Decisions before has all of them added");
-  assert.equal(decisionsChange(null, undefined), null);
+  assert.equal(decisionsChange(undefined, undefined), null);
 });
 
 test("A11-305: the chairman's one-line decision counts as a Decisions change too", () => {

@@ -47,7 +47,7 @@ import { changeApartFromRecords, isSameApartFromRecords, withoutBoardRecords } f
  * @param brief.decisions whether the round was started because the ticket's Decisions changed
  * @param brief.standoff whether this round is a stand-off round
  * @param brief.conflict the conflict lines the board handed the run back for, when it did
- * @param brief.prReview the pre-PR review skill the round runs before its push, or null for none
+ * @param brief.prReview the pre-PR review skill the round runs before its push, or none
  * @param brief.read the ticket as it was read, when it was read
  * @param brief.previous the ticket as the round before this one read it, when that is known
  * @param brief.held why the run is held back, when it is
@@ -63,11 +63,11 @@ export function reviewBriefText(brief: ReviewBriefInputs): string {
   return `${reviewHeadText(brief, round, change)}${reviewRequestText(brief, round)}${reviewRulesText(brief)}${reviewOutcomeText(brief, round, change)}`;
 }
 
-function reviewRoundOfBrief({ resumed, standoff = false, feedback, asked = false, decisions = false, conflict, prReview = null }: ReviewBriefInputs): Round {
+function reviewRoundOfBrief({ resumed, standoff = false, feedback, asked = false, decisions = false, conflict, prReview }: ReviewBriefInputs): Round {
   const who = resumed
     ? "You wrote these pull requests earlier in this conversation."
     : "Another worker wrote these pull requests, and its conversation could not be found: read each pull request's diff and the ticket before you change anything.";
-  return reviewRoundOf({ who, standoff, feedback, asked, decisions, conflict, prReview });
+  return reviewRoundOf({ who, standoff, feedback, asked, decisions, conflict, prReview: prReview ?? null });
 }
 
 function reviewHeadText({ ticket, held, released = [], replaced, read, previous, boardRecords }: ReviewBriefInputs, round: Round, change: DecisionsChange | null): string {

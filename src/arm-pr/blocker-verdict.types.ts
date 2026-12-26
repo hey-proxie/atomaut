@@ -8,7 +8,7 @@ export type OpenBlockerVerdict = { kind: "open-blocker"; why: string; blockers: 
 export type BlockerVerdict = { kind: "clear"; } | OpenBlockerVerdict | { kind: "cannot-ask"; why: string; };
 
 /** What {@link blockerVerdict} is given: the PR's repository, its body, and the caller's `gh` runner. */
-export type BlockerVerdictOptions = { repo: string; prBody: string | null | undefined; run?: Run; };
+export type BlockerVerdictOptions = { repo: string; prBody: string | null; run?: Run; };
 
 /** What reading the closed rows is given: the repository, the PR body, and the caller's `gh` runner. */
 export type ClosingRowsOptions = { repo: string; prBody: string; run?: Run; };

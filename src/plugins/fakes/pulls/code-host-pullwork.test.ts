@@ -85,7 +85,7 @@ test("a hold's auto-merge: read with its state, armed and disarmed, and refused 
   assert.notEqual(rows.autoMergeRequestOfHeldPull({ number: 10, run: refused }).autoMergeRequest, null);
   world.pulls.get(11)!.armRefusal = "Pull request is in clean status";
   assert.throws(() => rows.armHeldPull({ number: 11, run: refused }), /clean status/);
-  world.pulls.get(11)!.armRefusal = null;
+  delete world.pulls.get(11)!.armRefusal;
   world.pulls.get(11)!.armTakes = false;
   rows.armHeldPull({ number: 11, run: refused });
   assert.equal(world.pulls.get(11)?.armed, false, "an arm that exits 0 and does nothing is the asymmetry the hold reads back for");

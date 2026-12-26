@@ -12,7 +12,7 @@ import { briefText } from "../worker-files/worker-files.ts";
 
 const brief = () => briefText({
   ticket: { key: "ENG-1", title: "t", url: "https://linear.app/x/ENG-1", branch: "me/eng-1", description: "d" } as Parameters<typeof briefText>[0]["ticket"],
-  attachments: [], connectors: [], clones: { tool: "/src/tool" }, folder: "/w/ENG-1", repo: null, worktreeCommand: "atomaut ticket:worktree", prOpenCommand: "atomaut pr:open", ticketDir: "/t/ENG-1",
+  attachments: [], connectors: [], clones: { tool: "/src/tool" }, folder: "/w/ENG-1", worktreeCommand: "atomaut ticket:worktree", prOpenCommand: "atomaut pr:open", ticketDir: "/t/ENG-1",
 });
 
 test("the worker brief and the shipped house notes both carry the rule", () => {

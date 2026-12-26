@@ -18,7 +18,7 @@ const said = { type: "text", text: "x" };
 const message = (second: number, { id, content, side = false }: Block) => JSON.stringify({ type: "assistant", timestamp: stamp(second), isSidechain: side, message: { id, model: "claude-sonnet-5-5", role: "assistant", content: [content], usage } });
 const result = (second: number, thread: "main" | "side" = "main") => JSON.stringify({ type: "user", timestamp: stamp(second), isSidechain: thread === "side", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "t", content: "ok" }] } });
 
-const read = (lines: string[], carry: Carry | null = null, now?: number) => eventsOfTranscript({ text: lines.join("\n"), file: "t.jsonl", ledger: [], rowRepo: "a11ign/a11ign", carry, now });
+const read = (lines: string[], carry?: Carry, now?: number) => eventsOfTranscript({ text: lines.join("\n"), file: "t.jsonl", ledger: [], rowRepo: "a11ign/a11ign", carry, now });
 /** What the next run is handed: `carry` as the state file holds it. */
 // eslint-disable-next-line unicorn/prefer-structured-clone -- the state file is JSON, so the round trip through JSON is what the next run is handed
 const saved = (carry: Carry): Carry => JSON.parse(JSON.stringify(carry));
@@ -70,7 +70,7 @@ test("a read that ends after the result, before the reply is written, still time
 
 test("a reply held back as too young, after a call old enough to be read, is timed and named by the later run", () => {
   const lines = [order(0), message(5, { id: "m1", content: bash("npm test") }), result(605), message(610, { id: "m2", content: said })];
-  const first = read(lines, null, Date.parse(stamp(615)));
+  const first = read(lines, undefined, Date.parse(stamp(615)));
   assert.deepEqual([turn(first.events, "m1")?.id, turn(first.events, "m2")], ["turn:m1", undefined], "POSITIVE CONTROL: the call is read and the reply is held");
   const rest = lines.join("\n").slice(first.consumed).split("\n");
   const resumed = read(rest, saved(first.carry));

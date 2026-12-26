@@ -206,7 +206,7 @@ export function keptPullRound(queue: Queue, key: string, given: Readonly<KeptRou
  * @param ready the open pull requests with a real conflict
  */
 function roundFeedback(context: PoolContext, ready: readonly OpenPull[]): string {
-  return ready.flatMap(({ url, read }) => [conflictLine(url, read.base), ...baseMergeLines(read.base, context.baseMerges.get(url)?.files)]).join("\n");
+  return ready.flatMap(({ url, read }) => [conflictLine(url, read.base), ...baseMergeLines(read.base, context.baseMerges.get(url)?.files ?? null)]).join("\n");
 }
 
 /**
@@ -291,7 +291,6 @@ function settleUpdate({ ctx: context, entry, pull: { url, read }, head, known, k
   }
 }
 
-// eslint-disable-next-line unicorn/prefer-default-parameters -- base can be null, which a default parameter would not replace (only undefined)
 function settleRefusal({ ctx: context, entry, url, head, known, base, reason }: RefusalInput): void {
   const baseName = base ?? "its base";
   if (!(known?.step === "refused" && known.head === head && known.reason === reason)) log(`${entry.ticket.key}: ${url} could not be brought up to date with ${baseName} (${reason}); the next watch asks again`);

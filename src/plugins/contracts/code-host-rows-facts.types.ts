@@ -25,7 +25,7 @@ export type CommandRun = (command: string, arguments_: string[]) => string;
 export type BlockerRead = { state: string; body: string };
 
 /** A milestone as the filing reads it: its title and the description it is judged primary by. */
-export type MilestoneRead = { title?: string; description?: string | null };
+export type MilestoneRead = { title?: string; description: string | null };
 
 /** One project item of a row with its value of a single-select field, as the filing reads it. */
 export type RoadmapItemRead = { id: string; number: number; owner: string; value: string | null };
@@ -38,7 +38,7 @@ export type RowShapeFacts = { body?: string; labels?: { name: string }[]; blocke
 
 /** An open pull request with its reviews, as the review-health read decides on them (`commits` are read apart, per pull request). */
 export type OpenPullReview = {
-  number: number; headRefOid?: string; reviewDecision?: string | null;
+  number: number; headRefOid?: string; reviewDecision: string | null;
   reviews?: { state?: string; body?: string; submittedAt?: string; commit?: { oid?: string } }[];
   author?: { login?: string };
 };
@@ -59,7 +59,7 @@ export type CrossReferencingPull = { number?: number; state?: string; body?: str
 export type LabelEventRead = { event: "labeled" | "unlabeled"; label: string; at: string };
 
 /** What `row-reachability` reads of a row: GitHub's own fields, any of which an answer may leave out. */
-export type RowFacts = { body?: string | null; labels?: { name?: string }[]; state?: string; closedAt?: string | null };
+export type RowFacts = { body: string | null; labels?: { name?: string }[]; state?: string; closedAt: string | null };
 
 /** A pull request's number and state, as GitHub words it (`OPEN`, `MERGED`, `CLOSED`). */
 export type PullState = { number: number; state: string };

@@ -146,7 +146,7 @@ test("the page is told each connection's name and how it is reached, never its t
 
 async function assertNamedConnectionsListed() {
   const lab: Connection = { name: "lab", kind: "https", origin: "https://agents.example.ts.net", keyFile: "/keys/lab" };
-  await using served = disposable(await ui([WORK, PERSONAL, lab], { refusal: null }));
+  await using served = disposable(await ui([WORK, PERSONAL, lab], {}));
   await assertConnectionsNamedOnly(served);
 }
 

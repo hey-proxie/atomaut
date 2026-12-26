@@ -120,10 +120,10 @@ export function workingTreeCleanOf(worktreePath: string, dependencies: { run?: t
  * @param worktreePath the tree
  * @param deps what to run git with, and whose ignore rules decide
  * @param deps.run runs one command
- * @param deps.ignoreAuthority the checkout asked about untracked paths, or null for none
+ * @param deps.ignoreAuthority the checkout asked about untracked paths, or left out for none
  */
-export function cleanliness(worktreePath: string, { run = defaultRun, ignoreAuthority = null }: { run?: typeof defaultRun; ignoreAuthority?: string | null; } = {}): Cleanliness {
-  return cleanlinessFrom(statusEntries(worktreePath, run), ignoreAuthority === null ? null : (path) => ignoredByAuthority(ignoreAuthority, path, { run }));
+export function cleanliness(worktreePath: string, { run = defaultRun, ignoreAuthority }: { run?: typeof defaultRun; ignoreAuthority?: string; } = {}): Cleanliness {
+  return cleanlinessFrom(statusEntries(worktreePath, run), ignoreAuthority === undefined ? null : (path) => ignoredByAuthority(ignoreAuthority, path, { run }));
 }
 
 /**

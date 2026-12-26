@@ -101,8 +101,8 @@ test("approval-to-queue is measured from the approval to the first queue entry, 
   assert.equal(approvalToQueueMinutes(merged(1, { approvedMin: 100, queuedMin: 93 })), 7);
   assert.equal(approvalToQueueMinutes(merged(2, { approvedMin: 100, queuedMin: null })), null);
   assert.equal(approvalToQueueMinutes(merged(3, { queuedMin: 90 })), null);
-  assert.equal(approvalToQueueMinutes({ number: 4, reviews: approvedAgo(90), queuedAt: [ago(95)] }), null);
-  assert.equal(approvalToQueueMinutes({ number: 5, reviews: approvedAgo(100), queuedAt: [ago(100)] }), 0);
+  assert.equal(approvalToQueueMinutes({ number: 4, mergedAt: ago(96), reviews: approvedAgo(90), queuedAt: [ago(95)] }), null);
+  assert.equal(approvalToQueueMinutes({ number: 5, mergedAt: ago(101), reviews: approvedAgo(100), queuedAt: [ago(100)] }), 0);
 });
 
 test("the p90 is computed over approval-to-queue and compared against 5 minutes", () => {

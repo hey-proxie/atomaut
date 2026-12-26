@@ -94,7 +94,7 @@ async function recordDeclarationOf(context: PoolContext, entry: Entry, keywords:
   const readDescription = descriptionReadOf(codeHost);
   const read = readDescription === null ? [] : await readBodies(entry, { readDescription, onRefusal });
   if (read === null) return;
-  const declared = declare(read.map(({ url, body }): ReadDeclaration => ({ url, declaration: declarationOf(body, key, keywords), partOf: partOfStepOf(body) })), runPullUrls(entry).length, mergedPullSet(entry));
+  const declared = declare(read.map(({ url, body }): ReadDeclaration => ({ url, declaration: declarationOf(body, key, keywords), partOf: partOfStepOf(body) ?? undefined })), runPullUrls(entry).length, mergedPullSet(entry));
   update(context, (queue) => recordDeclared(queue, key, { declared, closing: keywords.closing }));
   const overruled = store.get().entries.find((queueEntry) => queueEntry.ticket.key === key)?.partialOverruled;
   if (overruled !== undefined) log(`${key}: ${overruled.urls.map(pullLabel).join(", ")} said ${overruled.pull}, but its outcome said ${overruled.outcome === null ? "nothing remains" : `Partial: ${overruled.outcome}`}; the board followed the pull request`);

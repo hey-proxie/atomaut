@@ -1,4 +1,4 @@
-import { config, queueOf, ticket, OTHER } from "../../test/fixtures.ts";
+import { config, queueOf, ticket, unassignedTicket, OTHER } from "../../test/fixtures.ts";
 import type { PollView } from "../api/use-poll.types.ts";
 import type { ConfigView, TicketView } from "../api/types.ts";
 import { ALL_GOALS_ID, contextParentsOf, goalEntries, goalShown, mergedTickets, NO_GOAL_ID, pillOf, runningCount, scopeOf, ticketsInScope, ticketsOfGoal, ticketsView, isLive, unreachableOf } from "./shell-model.ts";
@@ -90,7 +90,7 @@ describe("runningCount", () => {
 describe("ticketsInScope", () => {
   const mine = ticket({ key: "A11-1" });
   const theirs = ticket({ key: "A11-2", assignee: OTHER });
-  const nobodys = ticket({ key: "A11-3", assignee: null });
+  const nobodys = unassignedTicket({ key: "A11-3" });
 
   it("keeps the signed-in person's tickets when the list starts on you", () => {
     expect(ticketsInScope([mine, theirs, nobodys], config()).map((t) => t.key)).toEqual(["A11-1"]);
@@ -130,7 +130,7 @@ describe("scopeOf", () => {
 describe("ticketsInScope for a scope chosen", () => {
   const mine = ticket({ key: "A11-1" });
   const theirs = ticket({ key: "A11-2", assignee: OTHER });
-  const nobodys = ticket({ key: "A11-3", assignee: null });
+  const nobodys = unassignedTicket({ key: "A11-3" });
 
   it("keeps the tickets of the scope: a person, the unassigned, or everyone", () => {
     expect(ticketsInScope([mine, theirs, nobodys], config(), OTHER.id).map((t) => t.key)).toEqual(["A11-2"]);

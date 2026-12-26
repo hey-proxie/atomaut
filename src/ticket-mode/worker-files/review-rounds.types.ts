@@ -5,7 +5,7 @@ export type Round = Readonly<{ title: string; opening: string; steps: string; re
 export type ReviewRoundBound = Readonly<{ who: string; standoff: boolean; feedback: string | undefined; asked: boolean; decisions: boolean; conflict: string | undefined; prReview: string | null; }>;
 
 /** Why a review round asks for a change: who, the reason, and the merge and review state. */
-export type RoundReason = { who: string; why: string; merge: string | null; prReview: string | null; check?: string | null; title?: string };
+export type RoundReason = { who: string; why: string; merge: string | null; prReview: string | null; check?: string; title?: string };
 
 /** The merge, check and review state a review round reads. */
 export type RoundChecks = { merge: string | null; check: string | null; prReview: string | null };

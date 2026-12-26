@@ -46,8 +46,8 @@ const isSamePr = (declared: PrRef, open: PrFact): boolean => open.number === dec
  * @param context what the gate knows about the claim it is read against
  * @returns the reading of the declaration against the claim
  */
-export function declarationReading(declaration: Declaration | null | undefined, context: ClaimContext): DeclarationReading {
-  if (declaration === null || declaration === undefined) return { kind: "none" };
+export function declarationReading(declaration: Declaration | undefined, context: ClaimContext): DeclarationReading {
+  if (declaration === undefined) return { kind: "none" };
   const turnStartedAt = Math.max(context.claimedAt, context.turnStartedAt ?? 0);
   if (declaration.at < turnStartedAt) return { kind: "stale", state: declaration.state, at: declaration.at, turnStartedAt };
   const { state } = declaration;

@@ -193,7 +193,7 @@ describe("the first run records what is already true and tells none of it (accep
     const github = githubOverWorld();
     const run = (issues: Record<number, Record<string, any>>) => {
       github.hold(Object.fromEntries(Object.entries(issues).map(([number, row]) => [`repos/${TRACKER}/issues/${number}`, row])));
-      return runWatch({ github, provider, ledger, now: () => Date.now(), repo: TRACKER, summary: null, milestonesPath: file, sources: [MILESTONES] });
+      return runWatch({ failureLogPath: null, github, provider, ledger, now: () => Date.now(), repo: TRACKER, summary: null, milestonesPath: file, sources: [MILESTONES] });
     };
     await run(CLOSED);
     assert.equal(provider.sent.length, 0, "already true on the first run: not told");
@@ -239,7 +239,7 @@ describe("a condition that cannot be read is cannot-ask (acceptance 5)", () => {
     const github = githubOverWorld();
     const result = await runWatch({
       github, provider, ledger, now: () => Date.now(), repo: TRACKER, summary: null,
-      milestonesPath: join(scratch, "does-not-exist.json"), sources: [MILESTONES],
+      milestonesPath: join(scratch, "does-not-exist.json"), failureLogPath: null, sources: [MILESTONES],
     });
     assert.equal(result.failures.length, 1);
     assert.match(result.failures[0], /milestones:.*cannot be read/);

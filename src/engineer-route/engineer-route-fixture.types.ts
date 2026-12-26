@@ -2,8 +2,8 @@ import type { DecisionDependencies } from "../decisions/decision-provider.types.
 import type { Answers } from "../routes/engineer-route.ts";
 import type { RoutingDeclaration } from "../project/project-config.ts";
 
-/** The options of `bodyOf`: the Region's entries, the Acceptance command (or `null` for a row with none), the Done-when items, and text put before the sections. */
-export type BodyOptions = { region?: string[]; acceptance?: string | null; doneWhen?: string[]; extra?: string };
+/** The options of `bodyOf`: the Region's entries, the Acceptance command (or `""` for a row with none), the Done-when items, and text put before the sections. */
+export type BodyOptions = { region?: string[]; acceptance?: string; doneWhen?: string[]; extra?: string };
 
 /** The probabilities a test sets directly (#4875): P(yes) for a yes/no question and P(level) for the score, keyed by its 1-based level. */
 export type Distribution = { mechanical?: number; subsystems?: number; debugging?: number; score?: Record<number, number> };

@@ -33,7 +33,7 @@ const BULLET_AND_LABEL = /^(?:[-*+](?:\s+|$))?(?:\*\*(?:Who|How):\*\*)?/;
  * @param description the ticket's description, as the tracker stores it
  * @param plans the texts of the plans attached to the ticket
  */
-export function afterMergeRunsOf(description: string | null | undefined, plans: readonly string[]): AfterMergeRun[] {
+export function afterMergeRunsOf(description: string | undefined, plans: readonly string[]): AfterMergeRun[] {
   const planned = plannedChecksLeniently(plans);
   return afterMergeLines(description).map(({ line, owner }) => ({
     line, who: namedOwner(owner) ?? runnerPhrase(planned.findLast((check) => doesNameLine(check.line, line))?.runner ?? UNPLANNED_RUNNER),

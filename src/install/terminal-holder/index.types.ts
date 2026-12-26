@@ -31,7 +31,7 @@ export type Service = Readonly<{ unit: string | null; isUserUnit: boolean }>;
 export type PortHolder = Service & Readonly<{ uid: number; pid: number | null }>;
 
 /** The options of the stand-in machine of `fakePortHost`: its processes, who listens on the port, and the pids that outlive SIGTERM. */
-export type FakePortOptions = Readonly<{ processes?: [number, ProcessFacts][]; listeners?: readonly Listener[] | null; ignoresTerm?: readonly number[] }>;
+export type FakePortOptions = Readonly<{ processes?: [number, ProcessFacts][]; listeners?: readonly Listener[] | false; ignoresTerm?: readonly number[] }>;
 
 /** The release a plugin runs: its folder, that folder's name, such as `0.5.16-615f970e`, and whether it holds a launcher. */
 export type PluginRelease = Readonly<{ directory: string; name: string; launcher: boolean }>;

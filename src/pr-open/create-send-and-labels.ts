@@ -318,7 +318,7 @@ function labelStepsOf(commandArguments: string[], rest: string[], { owner, label
  * @param options.owner the worktree's stamped session, or null when nobody stamped it
  * @param options.branch the tree's own branch, which the create was made from
  */
-export function labelAfterCreate(mode: string, rest: string[], { owner, branch = null }: LabelAfterCreateInput): string[][] {
+export function labelAfterCreate(mode: string, rest: string[], { owner, branch }: LabelAfterCreateInput): string[][] {
   if (mode !== "create" || owner === null || !isOwnerSession(owner)) return [];
   return rows().labelArgumentsAfterCreate({ rest, branch, label: `${SESSION_PREFIX}${owner}` });
 }
@@ -405,9 +405,9 @@ function labelOrWarn(commandArguments: string[], { run, err, owner, labelExists,
  * @param dependencies.labelExists answers whether the repository has the label
  * @param dependencies.repo the repository, or null for the default
  */
-function ensureLabel(name: string, { run, labelExists, repo: repository = null }: EnsureLabelSeams) {
-  if (labelExists === undefined || labelExists(name, ...(repository === null ? [] : [repository]))) return;
-  run(rows().labelCreateArguments({ name, description: SESSION_LABEL_DESCRIPTION, repo: repository }));
+function ensureLabel(name: string, { run, labelExists, repo }: EnsureLabelSeams) {
+  if (labelExists === undefined || labelExists(name, ...(repo === null ? [] : [repo]))) return;
+  run(rows().labelCreateArguments({ name, description: SESSION_LABEL_DESCRIPTION, repo }));
 }
 /**
  * The entry the last `gh` call was held as, or null when none was (or an older wrapper left no file).

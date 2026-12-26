@@ -18,8 +18,8 @@ afterEach(() => forgetActivation());
 function goneAndUnreadable() {
   const repository = newRepository();
   mkdirSync(join(repository.root, "scratchpad"));
-  const gone = repository.addTree("scratchpad/base", { branch: null });
-  const unreadable = repository.addTree("unreadable", { branch: null });
+  const gone = repository.addTree("scratchpad/base", { detached: true });
+  const unreadable = repository.addTree("unreadable", { detached: true });
   rmSync(gone, { recursive: true });
   return { repo: repository, root: repository.root, gone, unreadable };
 }
@@ -67,7 +67,7 @@ test("a dry run says what it would take away and changes nothing, and the strand
 /** A detached tree with a commit `origin/main` lacks, its folder then removed. */
 function goneWithItsOwnCommit() {
   const repository = newRepository();
-  const gone = repository.addTree("base", { branch: null });
+  const gone = repository.addTree("base", { detached: true });
   const commit = committedIn(repository, gone, { file: "only-here.txt", content: "work\n" });
   rmSync(gone, { recursive: true });
   return { repo: repository, root: repository.root, gone, commit };
@@ -178,7 +178,7 @@ test("a lock git refuses keeps every registration and takes nothing", () => {
 test("a folder behind one that may not be searched is not read as gone", { skip: process.getuid?.() === 0 }, () => {
   const repository = newRepository();
   mkdirSync(join(repository.root, "closed"));
-  const behind = repository.addTree("closed/tree", { branch: null });
+  const behind = repository.addTree("closed/tree", { detached: true });
   withRemoved([repository.root], () => {
     const report = withClosed(join(repository.root, "closed"), () => pruneWorktrees(repository.root, { git: cannotRead(repository, behind), now: LONG_AFTER() }));
     assert.deepEqual([paths(report.gone), paths(report.goneKept)], [[], []]);

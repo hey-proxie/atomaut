@@ -7,18 +7,25 @@ import type { ReleaseRuns } from "./org-health/release-run-readings.types.ts";
 export type CanaryFacts = {
   claimRefusals: ClaimRefusal[] | null; unread: string[] | null; deferredWakes: number | null; unarmed: number[] | null; releaseRuns: ReleaseRuns | null;
   /** agent-org#1648: the numbers of the red, chairman-opened pull requests no order reaches; `null` (or absent) when unread. */
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the read gives null when it was refused and the key is left out when the caller does not ask (tick-facts-and-seams.ts, "THE FACT, OR NOTHING"), so the two are kept apart
   ownerless?: number[] | null;
   /** agent-org#1666: the times (epoch ms) of the account's authoring calls in the ledgers (`accountAuthoringTimes`); `null` (or absent) when unread. */
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the read gives null when it was refused and the key is left out when the caller does not ask (tick-facts-and-seams.ts, "THE FACT, OR NOTHING"), so the two are kept apart
   authorFallbacks?: number[] | null;
   /** agent-org#1647: the removal times (epoch ms) of the queue ejections that stayed the owner's although the install failed on the network; `null` (or absent) when the arming read was refused. */
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the read gives null when it was refused and the key is left out when the caller does not ask (tick-facts-and-seams.ts, "THE FACT, OR NOTHING"), so the two are kept apart
   ejectedNetwork?: number[] | null;
   /** agent-org#1649: the times the verdicts an outside reviewer wrote and that are not on their pull request were first written; absent or `null` is unread */
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the read gives null when it was refused and the key is left out when the caller does not ask (tick-facts-and-seams.ts, "THE FACT, OR NOTHING"), so the two are kept apart
   verdictUndelivered?: number[] | null;
   /** agent-org#1649: the numbers of the conflicting pull requests whose owner is idle this tick; absent or `null` is unread */
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the read gives null when it was refused and the key is left out when the caller does not ask (tick-facts-and-seams.ts, "THE FACT, OR NOTHING"), so the two are kept apart
   conflictingIdle?: number[] | null;
   /** agent-org#1667: the numbers of the same-repository pull requests with a `session:` label that are classed OUTSIDE this tick (`sessionPrOutsideNow`); absent or `null` is unread */
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the read gives null when it was refused and the key is left out when the caller does not ask (tick-facts-and-seams.ts, "THE FACT, OR NOTHING"), so the two are kept apart
   sessionPrOutside?: number[] | null;
   /** a11ign#5681: the board offers the tick made (`boardTruthOfferCount`); absent or `null` is unread, which is unknown and never zero */
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the read gives null when it was refused and the key is left out when the caller does not ask (tick-facts-and-seams.ts, "THE FACT, OR NOTHING"), so the two are kept apart
   boardTruthOffers?: number | null;
 };
 

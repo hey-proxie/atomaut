@@ -112,7 +112,7 @@ export type GithubRequest = { url: string, method: string, jwt: string, expect: 
 export type FailureOptions = { cause?: unknown };
 
 /** One question of the minter: the mode it was asked in, the role, the environment that holds the role's App, and the argument it was not given, or null. */
-export type MinterQuery = Readonly<{ mode: string, role: string, env: Record<string, string | undefined>, needs?: string | null }>;
+export type MinterQuery = Readonly<{ mode: string, role: string, env: Record<string, string | undefined>, needs: string | null }>;
 
 /** The App's installation on one organisation, its id and the permissions it grants, or null when the App is not installed there; and the App's slug either way. */
 export type OwnerInstallation = { appSlug: string, installation: { id: string, permissions: Record<string, string> } | null };

@@ -34,10 +34,10 @@ function world({ unwritable = false }: WorldOptions = {}) {
   return { seen, tick, record: () => parseRecord(stored ?? "") };
 }
 
-/** PR #878 closes #862. `waits` is what #862 waits on: `[884]` is the #878 shape, `[]` is a plain shelf. `session` is who holds the pull request. */
-function resolverFor({ waits, session = HOLDER }: ResolverSpec) {
+/** PR #878 closes #862. `waits` is what #862 waits on: `[884]` is the #878 shape, `[]` is a plain shelf. `unheld` is a pull request no session holds; otherwise HOLDER does. */
+function resolverFor({ waits, unheld = false }: ResolverSpec) {
   const trackers = { [KEYED]: [{ number: 862, ...edge(...waits) }, { number: 884 }, { number: 874 }, { number: 888 }] };
-  const prs = [{ number: 878, repo: KEYED, session, closes: [862] }];
+  const prs = [{ number: 878, repo: KEYED, session: unheld ? undefined : HOLDER, closes: [862], reviewDecision: null }];
   return resolverOf({ rows: [], prs, trackers, sessionOf: (item) => item.session ?? null, closesOf: (pr) => pr.closes });
 }
 const CYCLE = resolverFor({ waits: [884] });
@@ -103,7 +103,7 @@ test("the daily count reads a standing cycle by its age, and a broken one for 24
 
 test("a pull request nobody is known to hold goes straight to the escalation, once", () => {
   const scene = world();
-  const unheld = resolverFor({ waits: [884], session: null });
+  const unheld = resolverFor({ waits: [884], unheld: true });
   const first = scene.tick(unheld, { at: T0 });
   assert.deepEqual(first.map((o) => o.session), [DEADLOCK_ESCALATION_SESSION]);
   assert.ok(first[0].prompt.includes("No session is known to hold agent-org#878"), first[0].prompt);
@@ -129,7 +129,7 @@ test("a record that cannot be kept makes no order, because it could never be a s
 });
 
 test("a wait that has cleared (a CLOSED edge) is no cycle", () => {
-  const prs = [{ number: 878, repo: KEYED, session: HOLDER, closes: [862] }];
+  const prs = [{ number: 878, repo: KEYED, session: HOLDER, closes: [862], reviewDecision: null }];
   const trackers = { [KEYED]: [{ number: 862, blockedBy: { nodes: [{ number: 884, state: "CLOSED" }] } }, { number: 884 }] };
   const closed = resolverOf({ rows: [], prs, trackers, sessionOf: (item) => item.session ?? null, closesOf: (pr) => pr.closes });
   assert.deepEqual(world().tick(closed, { at: T0, blocked: SHELVED(884) }), []);

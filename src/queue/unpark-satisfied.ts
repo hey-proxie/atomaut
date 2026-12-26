@@ -420,7 +420,6 @@ export function unparkOtherTrackers({ state, scopes, facts, now, run, log, defer
   for (const { repo, rows } of scopes) unparkScope({ repo, rows, facts, now, run, log, deferralOf });
 }
 
-// eslint-disable-next-line unicorn/prefer-default-parameters -- facts is null when the wait read was refused, and a default parameter only replaces undefined
 function unparkScope({ repo, rows, facts, now, run, log, deferralOf }: UnparkScopeInput): void {
   if (!Array.isArray(rows)) {
     log(`unpark-satisfied: ${repo} rows were not read; its parked rows stay parked this tick\n`);

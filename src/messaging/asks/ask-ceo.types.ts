@@ -27,7 +27,7 @@ export type AskerDependencies = { ledger: Ledger; parseWaits: ParseWaits; run: I
 export type AskRequest = { row: RowRef; ref: string; text: string; };
 
 /** The fields the order's text is written from: the message, the row, the question and who sent it. */
-export type OrderTextFields = { ref: string; row: RowRef; text: string; from?: string | null; };
+export type OrderTextFields = { ref: string; row: RowRef; text: string; from?: string; };
 
 /** What loading the gate gave: its parser, or the reason it could not be loaded. */
 export type GateLoad = { parseWaits: ParseWaits; } | { reason: string; };

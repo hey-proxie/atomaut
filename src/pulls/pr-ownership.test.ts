@@ -40,7 +40,7 @@ const claimComment: ClaimCommentFixture = { body: claimRecordComment({ session: 
  * @param over the fields to set on the stranger
  */
 const stranger = (over: Partial<FixturePr> = {}): FixturePr => ({ number: 7, headRefName: "agent/something-else-9999", title: "Something else (a11ign/a11ign#9999)",
-  labels: [], mergedAt: MERGED_AT, ...over });
+  labels: [], mergedAt: MERGED_AT, reviewDecision: null, ...over });
 
 /** One field changed to the shape that rung reads. */
 const RUNG_FIELDS: Record<(typeof RUNGS)[number], Partial<FixturePr>> = {
@@ -56,7 +56,7 @@ test("#3390 as it happened: a merge on a branch the claimant did not claim RELEA
   const facts = claimFactsFrom({ row: ROW, session: SESSION, waiting: null, blockedBy: [], comments: [claimComment], openPrs: [], mergedPrs: [],
     elsewhere: { open: [], merged: [merged134] }, repo: REPO, trackerRepo: TRACKER, sessionRows: 1 }, IO) as Parameters<typeof readClaim>[0];
   const agents = [{ label: "ceo", status: "idle" }, { label: "orchestrator", status: "idle" }, { label: SESSION, status: "idle" }];
-  const reading = readClaim(facts, { now: NUDGE_TICK, restartAt: null, nudge: null, agents, idleSince: NUDGE_TICK - 46 * MIN });
+  const reading = readClaim(facts, { now: NUDGE_TICK, restartAt: null, nudge: null, agents, idleSince: NUDGE_TICK - 46 * MIN, goneSince: null });
   assert.equal(reading.kind, "release");
   assert.deepEqual({ why: (reading as ReasonRead).why, mergedPr: (reading as MergedPrRead).mergedPr }, { why: "merged", mergedPr: 134 });
   assert.notEqual(reading.kind, "nudge");

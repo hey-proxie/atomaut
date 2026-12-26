@@ -67,7 +67,7 @@ export function viewOf({ outage, back }: Track, now: number): UpdateView {
  * are the same version (a drain record that outlives the swap), there is nothing to show "from vX to vY" for. PURE.
  * @param update what the instance says of the update, when it says anything
  */
-export function underwayOf(update: UpdateInfo | null | undefined): Underway | null {
+export function underwayOf(update: UpdateInfo | null): Underway | null {
   const note = update?.note ?? null;
   const from = update?.version ?? null;
   const to = note?.target ?? update?.next ?? null;

@@ -114,8 +114,8 @@ async function judgedStateOf(ask: StateAsk, pr: Record<string, any>): Promise<Re
   const { judge, got, pull } = ask;
   const reviews = reviewsOf(pr);
   const { cut } = rollupOf(got.node);
-  const allGreen = !cut && judge.settledOf(pr);
-  const required = allGreen || cut ? undefined : await waitedOnChecksOf({ node: got.node, flow: got.flow, repository: pull.repository, snapshots: ask.snapshots });
+  const allGreen = !cut && judge.settledOf(pr, null);
+  const required = allGreen || cut ? null : await waitedOnChecksOf({ node: got.node, flow: got.flow, repository: pull.repository, snapshots: ask.snapshots });
   const settled = !cut && (allGreen || judge.settledOf(pr, required));
   const unrequiredRed = cut ? [] : judge.unrequiredRedOf(pr, required);
   const view = { ...pr, number: pull.number, ...judgedFrom(got.node, required) };
@@ -123,11 +123,11 @@ async function judgedStateOf(ask: StateAsk, pr: Record<string, any>): Promise<Re
 }
 
 /** What the view says the judgement of `node` was made from, for the words that explain it (HEY-329): why its check list is cut (absent when whole), and the checks it was `required` to wait on (absent when every check counts). And its `labels` (HEY-391), absent when GitHub cut the list short. */
-function judgedFrom(node: PullNode, required: readonly string[] | undefined): JudgedPull {
+function judgedFrom(node: PullNode, required: readonly string[] | null): JudgedPull {
   return {
     ...labelsOf(node),
     ...(rollupOf(node).cut ? { checksCut: String(node.rollupCut ?? "the check list could not be read whole: another page of it was not read") } : {}),
-    ...(required === undefined || required.length === 0 ? {} : { requiredChecks: required }),
+    ...(required === null || required.length === 0 ? {} : { requiredChecks: required }),
   };
 }
 

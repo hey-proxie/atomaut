@@ -272,7 +272,7 @@ export interface RowsMergeGuardReads {
    * @param request.number the item's number
    * @param request.run the runner the read is made with
    */
-  waitRefOf(request: { repo: string; number: number; run: RowsRun }): { state?: string; closed_at?: string | null; updated_at?: string | null; merged_at?: string | null; labels?: string[] };
+  waitRefOf(request: { repo: string; number: number; run: RowsRun }): { state?: string; closed_at: string | null; updated_at: string | null; merged_at: string | null; labels?: string[] };
   /**
    * The incident item `ref` (`#889` or `owner/repo#889`) names.
    * @param request the incident to read

@@ -9,7 +9,7 @@ export type FixtureRowOptions = { labels?: string[]; extra?: object; };
 export type Comment = { body: string; createdAt: string; author: { login: string } };
 
 /** A release the tick orders: the row, its holder, why, and what the holder had open. */
-export type Release = { row: number; session: string; why: string; idleMinutes?: number | null; edges?: number[]; answer?: string; mergedPr?: number;
+export type Release = { row: number; session: string; why: string; idleMinutes: number | null; edges?: number[]; answer?: string; mergedPr?: number;
   openPrs?: number[] };
 
 /** An order the tick makes for a claimed row. */
@@ -23,14 +23,14 @@ export type Stalls = NonNullable<Parameters<typeof decide>[0]["claimStalls"]>;
 
 /** What the fake git and filesystem answer, set per test. */
 export interface World {
-  /** Minutes ago of the newest own commit on the branch / on origin's copy, or `null` for none. */
-  commit?: number | null; push?: number | null;
+  /** Minutes ago of the newest own commit on the branch / on origin's copy; left out for none. */
+  commit?: number; push?: number;
   /** `git status` lines (each `" M file"`) and the mtime of each file, in minutes ago. */
   dirty?: { file: string; ago: number }[]; unpushed?: number; worktreeExists?: boolean; refExists?: boolean;
   /** Whether `refs/remotes/origin/<branch>` exists (a pushed branch), as opposed to the local one. */
   originRef?: boolean;
   /** A git command that exits with this status, whatever it is asked. */
-  broken?: number | null;
+  broken?: number;
 }
 
 /** A pane's label and status, as herdr lists it. */
@@ -67,7 +67,10 @@ export type HostMember = (...given: unknown[]) => unknown;
 
 /** The options of a fake release host. */
 export type ReleaseHostOptions = { world?: World; spare?: boolean; agents?: Agent[]; closeFails?: boolean;
-  declineStatus?: number; labels?: string[] | null; wasNotReady?: boolean };
+  declineStatus?: number;
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- left out gives the default labels, and `null` is a refused label read, which the release test passes
+  labels?: string[] | null;
+  wasNotReady?: boolean };
 
 /** One exec the release made: the program, its arguments, and its working directory. */
 export type ExecCall = { cmd: string; args: string[]; cwd: string };
@@ -94,4 +97,4 @@ export type ReleaseRequest = Parameters<typeof performRelease>[0];
 export type ReleaseDependencies = Parameters<typeof performRelease>[1];
 
 /** The options of a spawn host: the kept record, the claim's exit status, and whether the tree is gone or vanishes. */
-export type SpawnHostOptions = { kept?: { worktree: string; branch: string; from: string; at: number; why: string; dirty: number; unpushed: number } | null; claimStatus?: number; treeGone?: boolean; vanish?: boolean };
+export type SpawnHostOptions = { kept?: { worktree: string; branch: string; from: string; at: number; why: string; dirty: number; unpushed: number }; claimStatus?: number; treeGone?: boolean; vanish?: boolean };

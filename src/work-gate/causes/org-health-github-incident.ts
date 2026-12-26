@@ -123,11 +123,11 @@ function githubIncidentPrompt({ name, components, held }: GithubIncidentPromptIn
  * @param incident the status reading, which holds nothing unless it says `incident`
  * @param facts the pull requests and the reads the screen is made with
  * @param facts.prs `prs` of every repository, to find the pull request an order names
- * @param facts.required the required checks, when the caller has them
+ * @param facts.required the required checks of the primary repository, or `null` when they could not be read
  * @param facts.run the `gh` call, the real one unless a test hands it another
  * @param facts.nowMs the clock the screen is read against
  */
-export function holdForGithubIncident(orders: any[], incident: GithubIncident, { prs, required = null, run = defaultRun, nowMs = Date.now() }: HoldFacts): HoldResult {
+export function holdForGithubIncident(orders: any[], incident: GithubIncident, { prs, required, run = defaultRun, nowMs = Date.now() }: HoldFacts): HoldResult {
   if (incident?.state !== "incident") return { orders, held: [] };
   const byRef = new Map(prs.map((pr) => [`pr-${subjectRef(pr.repoKey, pr.number)}`, pr]));
   const job = actionsJobReader(run);
@@ -148,7 +148,6 @@ function isKeptUnlessRunnerStart(order: OrderNamingCheck, { byRef, required, now
 
 function actionsJobReader(run: GhRun) {
   const jobs: Map<string, any> = new Map();
-  // eslint-disable-next-line unicorn/prefer-default-parameters -- `null` must read as "" here, which an undefined-only default would not give
   return (url: unknown) => {
     const found = ACTIONS_JOB_URL.exec(String(url ?? ""));
     if (found === null) return null;
@@ -297,7 +296,7 @@ function isLedgerUnreadable({ home, path, read, ledgers }: LedgerNote): boolean 
  * @param input.run the `gh` call, the real one unless a test hands another
  * @param input.io the canary's I/O, the real one unless a test hands another
  */
-export function machineryCanaryNow({ unread, unarmed, releaseRuns, suppressions, stranded = [], ownerless = null, authorFallbacks = null, ejectedNetwork = null, conflictingIdle = null, verdictUndelivered = null, sessionPrOutside = null, boardTruthOffers = null, now = Date.now(), dir: directory = REVIEWER_STATE_DIR, run = defaultRun, io }: CanaryNowInput): any[] {
+export function machineryCanaryNow({ unread, unarmed, releaseRuns, suppressions, stranded = [], ownerless, authorFallbacks, ejectedNetwork, conflictingIdle, verdictUndelivered, sessionPrOutside, boardTruthOffers, now = Date.now(), dir: directory = REVIEWER_STATE_DIR, run = defaultRun, io }: CanaryNowInput): any[] {
   const options = canaryOptionsSayingProblem();
   const numbers = unarmedAndStranded(unarmed, stranded);
   return machineryCanaryTick({ now, dir: directory, options, suppressed: suppressions, io: io ?? realCanaryIo({ fileIncident: incidentFilerOf(run) }),

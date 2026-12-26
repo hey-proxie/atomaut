@@ -36,7 +36,7 @@ export type Said = Readonly<{ author: string; time: string; body: string }>;
 
 /** One dropped round: its pull request's number, the round as the run log has it, and what the pull request holds. */
 export type Case = Readonly<{
-  number: number; cause?: RoundCause; reason?: string | null; round: string; finished?: string;
+  number: number; cause?: RoundCause; reason?: string; round: string; finished?: string;
   feedback?: readonly [string, string]; replies?: FakePull["replies"]; reviews?: readonly PullRecordReview[]; inline?: readonly PullRecordComment[]; record?: null;
 }>;
 

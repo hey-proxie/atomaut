@@ -199,7 +199,7 @@ function loginNamedBy(parsed: LoginBody | null): string | null {
  * @param given.userId the user ID the response named, or null
  * @param given.pool the pool the probe read, or null when it could not be read
  */
-export function refusalPoolLine({ login, userId = null, pool }: RefusalFacts): string {
+export function refusalPoolLine({ login, userId, pool }: RefusalFacts): string {
   const account = accountPhrase(login, userId);
   if (pool === null) {
     return `REFUSED ON: ${account}, pool UNREADABLE -- the probe could not be read either, so this tick `

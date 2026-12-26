@@ -135,7 +135,7 @@ function checkStateOf() {
 }
 
 function scopeOf(settings: TicketSettings): CheckScope {
-  return { stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones, dependencyEpic: settings.dependencyEpic ?? null };
+  return { stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones, dependencyEpic: settings.dependencyEpic };
 }
 
 /**

@@ -47,7 +47,7 @@ export type RequestSpawnCount = { answering: boolean; syncCalls: number };
 export type RequestHealthHandle = Readonly<{ listening: () => void; view: () => RequestHealthView }>;
 
 /** The inputs of `requestHealthView` besides the request thread's loop reading and the latest snapshot. */
-export type RequestHealthOptions = { now: number; syncCalls: number; watchdog?: WatchdogView | null; pageCalls?: CallFigures | null };
+export type RequestHealthOptions = { now: number; syncCalls: number; watchdog?: WatchdogView; pageCalls?: CallFigures };
 
 /** What the instance's `/api/health` answers: both threads' loop readings, how old the board thread's snapshot is, the spawns that held the board thread, and the request thread's own. */
 export type RequestHealthView = Readonly<{

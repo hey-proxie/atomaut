@@ -21,7 +21,7 @@ export type GithubWriter = {
  * went to the fallback.
  */
 export type Orders = {
-  liaison: (order: { text: string; messageRef: string }) => Promise<{ queued: boolean; say: string; handoff: string | null; taker?: string | null; told?: string | null }>;
+  liaison: (order: { text: string; messageRef: string }) => Promise<{ queued: boolean; say: string; handoff: string | null; taker: string | null; told: string | null }>;
 };
 
 /**
@@ -64,7 +64,7 @@ export type GatedPress = { accepted: Readonly<Record<string, any>>; request: str
 
 export type RowFacts = { state: string; labels: string[]; };
 
-export type ReplyFields = { accepted: Readonly<Record<string, any>>; reason: string; request: string | null; text: string; clearKeyboard?: string | null; };
+export type ReplyFields = { accepted: Readonly<Record<string, any>>; reason: string; request: string | null; text: string; clearKeyboard?: string; };
 
 /** One option a button offers, or a recorded choice: its id and the label the chairman reads. */
 export type OptionChoice = { id: string; label: string; };

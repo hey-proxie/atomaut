@@ -138,5 +138,5 @@ function holderWhileReserving(entry: ViewEntry): ViewEntry {
  */
 function candidateOf(ticket: Ticket, request: Pick<FillRequest, "clones" | "choice" | "now">): Entry {
   const { clones, choice, now } = request;
-  return { ticket, repos: [], ...choice, phase: "queued", queuedAt: now, regionPaths: regionClaimsOf(ticket.description, clones), projectRepo: repositoryOfProject(ticket.projectSummary, clones) };
+  return { ticket, repos: [], ...choice, phase: "queued", queuedAt: now, regionPaths: regionClaimsOf(ticket.description, clones), projectRepo: repositoryOfProject(ticket.projectSummary ?? undefined, clones) };
 }

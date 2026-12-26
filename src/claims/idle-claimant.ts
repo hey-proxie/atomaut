@@ -282,7 +282,6 @@ const rowSpellings = (): string => Object.values(WAIT_FIELDS).filter((f) => f.on
  * @param given.releaseMinutes how long after the nudge the claim is released, in minutes
  * @param given.canRelease whether the claim can be released
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- branch is null for a row with no branch, and a default parameter would only cover undefined
 export function idleNudgePrompt({ row, branch, idleMinutes, releaseMinutes, canRelease }: NudgeGiven): string {
   const spellings = rowSpellings();
   return `#${row} IS YOURS AND IDLE FOR ${idleMinutes} MINUTES WITH NO WAIT THE ORG CAN READ (the terminal is not one).\n`
@@ -304,7 +303,6 @@ export function idleNudgePrompt({ row, branch, idleMinutes, releaseMinutes, canR
  * @param given.releaseMinutes how long after the nudge the claim is released, in minutes
  * @param given.canRelease whether the claim can be released
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- branch is null for a row with no branch, and a default parameter would only cover undefined
 export function stoppedNudgePrompt({ row, branch, idleMinutes, releaseMinutes, canRelease }: NudgeGiven): string {
   return `#${row} IS YOURS AND YOUR SESSION HAS BEEN IDLE FOR ${idleMinutes} MINUTES with no open pull request, no check pending and no wait the org can read: `
     + "YOU STOPPED MID-TASK.\n"
@@ -329,7 +327,6 @@ export function stoppedNudgePrompt({ row, branch, idleMinutes, releaseMinutes, c
  * @param given.canRelease whether the claim can be released
  * @param given.declared the holder's declared state, if it declared one
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- branch is null for a row with no branch, and a default parameter would only cover undefined
 export function declareNudgePrompt({ row, branch, idleMinutes, releaseMinutes, canRelease, declared }: DeclareNudgeGiven): string {
   const said = declarationOpening(declared);
   return `#${row} IS YOURS AND YOUR SESSION HAS BEEN IDLE FOR ${idleMinutes} MINUTES. EVERY TURN ENDS WITH A DECLARED STATE, AND ${said}\n`
@@ -362,7 +359,6 @@ function declarationOpening(declared: DeclarationReading | undefined): string {
  * @param given.red the holder's red pull requests, with their failing checks
  * @param given.nudge which nudge this is, from 1
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- branch is null for a row with no branch, and a default parameter would only cover undefined
 export function redCheckNudgePrompt({ row, branch, idleMinutes, red, nudge }: RedCheckNudgeGiven): string {
   return `#${row} IS YOURS, YOU HAVE BEEN IDLE FOR ${idleMinutes} MINUTES AND ITS PULL REQUEST IS RED: ${redSummary(red)}.\n`
     + `FIX THE RED CHECK NOW. Read the failing run, fix the cause, commit and push \`${branch ?? "your branch"}\`. Run what CI runs before you push. `

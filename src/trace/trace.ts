@@ -249,7 +249,7 @@ function askPull(number: number, rowRepository: string, gh: GhApiReader) {
  * @param run.light whether this is the clock's run, which settles wake outcomes only hourly
  * @param readEvents how the store is read, so a test can count the reads
  */
-export function ingestTranscripts({ root, codexRoot = null, since, ledger, rowRepo, storePath, ghLedgers = [], deferralLogs = [], promptLogs = [], servedLogs = [], now = Date.now(), light = false }: IngestTranscriptsRun, readEvents: StoreEventsReader = readStore) {
+export function ingestTranscripts({ root, codexRoot, since, ledger, rowRepo, storePath, ghLedgers = [], deferralLogs = [], promptLogs = [], servedLogs = [], now = Date.now(), light = false }: IngestTranscriptsRun, readEvents: StoreEventsReader = readStore) {
   const { report, duplicates } = ingestThroughIndex({ root, codexRoot, since, ledger, rowRepo, storePath, ghLedgers, deferralLogs, promptLogs, servedLogs, now, light });
   let held: ReturnType<typeof openStore> | undefined;
   return { report, duplicates, get store() { return (held ??= openStore(storePath, readEvents)); } };
@@ -302,7 +302,7 @@ async function mainAggregate() {
   const { readings, unreadable, skippedInstances } = wakesPerRowByWeek({ starts, pulls, rowRepo, claims: claimsOf(store.events), ledger, cache });
   const held = { from: ingested.firstRunSince, basis: `the ingest state's first run, ${new Date(ingested.firstRunAt).toISOString()}, over transcripts modified after that time` };
   const { paths: pullPaths, note } = await readMergePathsOfHome({ rowRepo, since });
-  const result = aggregate({ events: store.events, pulls, rowRepo, now, since, held, readings, unreadable: [...new Set([...ingested.failed, ...unreadable])], unreadRows, openRows, moves, pullPaths, trackerOf });
+  const result = aggregate({ events: store.events, pulls, rowRepo, now, since, held, readings, unreadable: [...new Set([...ingested.failed, ...unreadable])], unreadRows, openRows: openRows ?? undefined, moves, pullPaths, trackerOf });
   const skipped = skippedInstances > 0 ? [`spare-cycles: ${skippedInstances} unparseable line${skippedInstances === 1 ? "" : "s"} skipped, not read as instances (agent-org#1122)`] : [];
   if (json) for (const line of skipped) console.error(line);
   console.log(json ? JSON.stringify(result, null, 2) : renderAggregate(result, { ingestFooter: ["", ...ingestLines(ingested), githubSummary({ github, budget, unread: unreadRows.length }), ...(note ? [note] : []), ...skipped, ...tickHealthFooter(cache, now), NOT_HELD] }));

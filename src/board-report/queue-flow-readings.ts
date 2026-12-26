@@ -115,7 +115,7 @@ function countFiled(createdAt: string | undefined, byDay: Map<string, DayCount>)
 }
 
 function countClosed(row: IssueCloseState, byDay: Map<string, DayCount>): void {
-  const closed = row.state === "CLOSED" ? byDay.get(londonDay(row.closedAt) ?? "") : undefined;
+  const closed = row.state === "CLOSED" && row.closedAt ? byDay.get(londonDay(row.closedAt) ?? "") : undefined;
   if (closed) closed.closed += 1;
 }
 
@@ -124,7 +124,7 @@ function countClosed(row: IssueCloseState, byDay: Map<string, DayCount>): void {
  * @param iso the ISO time to take the day of, if there is one
  * @returns the London day, or null when there is no time
  */
-export function londonDay(iso: string | null | undefined): string | null {
+export function londonDay(iso?: string): string | null {
   return iso ? editionDay(new Date(Date.parse(iso))) : null;
 }
 

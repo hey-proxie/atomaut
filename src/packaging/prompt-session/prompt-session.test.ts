@@ -152,8 +152,7 @@ test("the exit codes distinguish a LOST order from a QUEUED one", () => {
 test("A REFUSED PROMPT IS WRITTEN TO THE QUEUE, and the file is the one wake reads", () => {
   inTemporaryDirectory((directory) => {
     const path = join(directory, "nested", "prompt-session-handoffs");
-    const { value, err } = withStderr(() => queueOrLose({
-      label: "reviewer", text: "Draft #1963 (odd) is ready for review.",
+    const { value, err } = withStderr(() => queueOrLose({ sender: null, label: "reviewer", text: "Draft #1963 (odd) is ready for review.",
       why: '"reviewer" is working', agents, path,
     }));
 
@@ -173,8 +172,7 @@ test("A REFUSED PROMPT IS WRITTEN TO THE QUEUE, and the file is the one wake rea
 test("the same order queued twice is ONE order, not two prompts for one draft", () => {
   inTemporaryDirectory((directory) => {
     const path = join(directory, "q");
-    const send = () => withStderr(() => queueOrLose({
-      label: "reviewer", text: "Draft #1963 (odd)", why: "is working", agents, path,
+    const send = () => withStderr(() => queueOrLose({ sender: null, label: "reviewer", text: "Draft #1963 (odd)", why: "is working", agents, path,
     }));
     send();
     send();
@@ -185,8 +183,7 @@ test("the same order queued twice is ONE order, not two prompts for one draft", 
 test("a session the org does not know is NOT queued -- nothing would ever deliver it", () => {
   inTemporaryDirectory((directory) => {
     const path = join(directory, "q");
-    const { value, err } = withStderr(() => queueOrLose({
-      label: "reviewr", text: "Draft #1963", why: 'no session named "reviewr"', agents, path,
+    const { value, err } = withStderr(() => queueOrLose({ sender: null, label: "reviewr", text: "Draft #1963", why: 'no session named "reviewr"', agents, path,
     }));
     assert.equal(value, EXIT.REFUSED);
     assert.equal(existsSync(path), false, "and no file was created to hold it");
@@ -201,7 +198,7 @@ test("a queue that cannot be written says the order is LOST, and exits so", () =
     writeFileSync(blocker, "not a directory");
     const { value, err } = withStderr(() => queueOrLose({
       label: "reviewer", text: "Draft #1963", why: "is working", agents,
-      path: join(blocker, "q"),
+      sender: null, path: join(blocker, "q"),
     }));
     assert.equal(value, EXIT.REFUSED, "never QUEUED -- nothing holds this order");
     assert.match(err, /THIS ORDER IS LOST/);
@@ -226,8 +223,7 @@ test("A DEEP QUEUE IS SAID TO THE AUTHOR, with the count and the oldest wait", (
       queuedAt: now - (10 - index) * 60 * 60_000,
     })).join("\n") + "\n");
 
-    const { value, err } = withStderr(() => queueOrLose({
-      label: "product-manager", text: "completion report on #2102", why: "is working",
+    const { value, err } = withStderr(() => queueOrLose({ sender: null, label: "product-manager", text: "completion report on #2102", why: "is working",
       agents: [{ label: "product-manager", status: "working" }], path,
     }));
 
@@ -243,8 +239,7 @@ test("A DEEP QUEUE IS SAID TO THE AUTHOR, with the count and the oldest wait", (
 test("THE CONTROL: the FIRST order for a session gets no depth note", () => {
   inTemporaryDirectory((directory) => {
     const path = join(directory, "q");
-    const { err } = withStderr(() => queueOrLose({
-      label: "reviewer", text: "Draft #1963 (odd)", why: "is working",
+    const { err } = withStderr(() => queueOrLose({ sender: null, label: "reviewer", text: "Draft #1963 (odd)", why: "is working",
       agents: [{ label: "reviewer", status: "working" }], path,
     }));
     assert.equal(readHandoffs(path).length, 1, "the control: one order, which is the ordinary case");
@@ -286,8 +281,7 @@ test("AT THE THRESHOLD the order is REFUSED, and the refusal names depth, oldest
     const path = join(directory, "q");
     queueOf({ path, count: DEEP_QUEUE, oldestHours: 8 });
 
-    const { value, err } = withStderr(() => queueOrLose({
-      label: "product-manager", text: "Merged #2158; row closed out.", why: "is working",
+    const { value, err } = withStderr(() => queueOrLose({ sender: null, label: "product-manager", text: "Merged #2158; row closed out.", why: "is working",
       agents: [{ label: "product-manager", status: "working" }], path,
     }));
 
@@ -306,8 +300,7 @@ test("AND THE REFUSAL DOES NOT SWALLOW THE REPORT -- the text comes back, becaus
     const path = join(directory, "q");
     queueOf({ path, count: DEEP_QUEUE + 5, oldestHours: 3 });
     const text = "Claimed #2167 on branch agent/queue-depth-refusal-2167.";
-    const { err } = withStderr(() => queueOrLose({
-      label: "product-manager", text, why: "is working",
+    const { err } = withStderr(() => queueOrLose({ sender: null, label: "product-manager", text, why: "is working",
       agents: [{ label: "product-manager", status: "working" }], path,
     }));
     assert.ok(err.includes(text), "the report is printed back verbatim, for the author to paste on the row");
@@ -319,8 +312,7 @@ test("THE SECOND DIRECTION: an order DECLARING a decision still queues at the sa
     const path = join(directory, "q");
     queueOf({ path, count: DEEP_QUEUE, oldestHours: 8 });
 
-    const { value, err } = withStderr(() => queueOrLose({
-      label: "product-manager", text: "STOP THE LINE: main is red at 60e8784ce.", why: "is working",
+    const { value, err } = withStderr(() => queueOrLose({ sender: null, label: "product-manager", text: "STOP THE LINE: main is red at 60e8784ce.", why: "is working",
       agents: [{ label: "product-manager", status: "working" }], path, stance: "decision",
     }));
 
@@ -337,8 +329,7 @@ test("ONE ORDER BELOW THE THRESHOLD still queues, so the boundary is pinned on b
   inTemporaryDirectory((directory) => {
     const path = join(directory, "q");
     queueOf({ path, count: DEEP_QUEUE - 1, oldestHours: 8 });
-    const { value, err } = withStderr(() => queueOrLose({
-      label: "product-manager", text: "completion report", why: "is working",
+    const { value, err } = withStderr(() => queueOrLose({ sender: null, label: "product-manager", text: "completion report", why: "is working",
       agents: [{ label: "product-manager", status: "working" }], path,
     }));
     assert.equal(value, EXIT.QUEUED);
@@ -430,7 +421,7 @@ function firstMessage(label: string, text: string, sender: string | null): strin
     if (commandArguments[2] === "agent" && commandArguments[3] === "prompt" && commandArguments[5] !== "/clear") prompts.push(commandArguments[5]);
     return "";
   };
-  assert.equal(clearThenPrompt({ run, label, text, options: { sender } }), null);
+  assert.equal(clearThenPrompt({ run, label, text, options: sender === null ? {} : { sender } }), null);
   assert.equal(prompts.length, 1, "the positive control: exactly one prompt reached the session");
   return prompts[0];
 }

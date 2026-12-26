@@ -50,7 +50,7 @@ export function unwaitedStockRows({ reader, now }: UnwaitedStockReadOptions): Un
   const listed = listing.rows;
   if (listed.length >= ROW_LIST_LIMIT) return { status: "unknown", reads: [`the open-row list (${listed.length} rows reached the ${ROW_LIST_LIMIT} limit, so it may be cut short)`] };
   const stock = listed.filter((row) => labelNames(row).some((label) => STOCK_LABELS.has(label)));
-  const unreadEdges = stock.filter((row) => row.blockedBy === undefined || row.blockedBy === null).map((row) => `the blocked-by edges of #${row.number}`);
+  const unreadEdges = stock.filter((row) => !row.blockedBy).map((row) => `the blocked-by edges of #${row.number}`);
   if (unreadEdges.length > 0) return { status: "unknown", reads: unreadEdges };
   const candidates = stock.filter((row) => !isWaiting(row, now));
   return ageCandidates({ candidates, reader, now });
@@ -132,12 +132,12 @@ function stockLabelledAt(row: StockRow, events: TimelineEvent[]): number | null 
 
 /**
  * The printed lines: the number and every row it counts, or the reads that made it unknown.
- * @param stock `null`/`undefined` is a read nobody made, which is `unknown` too
+ * @param stock `null` is a read nobody made, which is `unknown` too
  * @returns
  */
-export function unwaitedLines(stock: UnwaitedStock | null | undefined): string[] {
+export function unwaitedLines(stock: UnwaitedStock | null): string[] {
   const label = "Unwaited stock rows (backlog or parked over 24h, no wait that moves them)";
-  if (stock === null || stock === undefined) return [`- ${label}: unknown (the tracker was not read)`];
+  if (stock === null) return [`- ${label}: unknown (the tracker was not read)`];
   if (stock.status === "unknown") return [`- ${label}: unknown (could not read ${stock.reads.join("; ")})`];
   if (stock.count === 0) return [`- ${label}: 0`];
   const each = stock.rows.map((r) => `#${r.number} (${r.state} since ${new Date(r.since).toISOString().slice(0, 16)}Z${r.unreadableWait ? ", unreadable wait" : ""})`);

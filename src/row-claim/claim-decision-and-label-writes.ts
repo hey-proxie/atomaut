@@ -41,7 +41,7 @@ import type { ClaimDecision, ClaimLabelsInput, ClaimLabelsOutcome, ClaimLane, Cl
  * @param repository the tracker the row lives in, the first one when absent
  */
 export function postClaimRecord(issueNumber: number, { session, branch, worktree, scope }: ClaimRecordWriteInput, repository: string = REPO) {
-  const body = claimRecordComment({ session, branch, worktree, scope, nothing: branch || worktree ? null : NOTHING_REASON });
+  const body = claimRecordComment({ session, branch, worktree, scope: scope ?? undefined, nothing: branch || worktree ? undefined : NOTHING_REASON });
   rows().postRowComment({ repo: repository, row: issueNumber, body, run: claimGh });
 }
 

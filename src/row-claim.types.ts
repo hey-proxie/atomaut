@@ -53,7 +53,7 @@ export type ClaimGate = { refusal: ClaimRefusal; } | { before: IssueClaim; };
 /** What the writes of a claim that passed its checks are made from. */
 export type ClaimWrites = {
   moveStatus: typeof moveProjectStatus; mySession: string; extraLabels: string[]; labelBatch?: typeof runBatch; repo: string;
-  blockedByNote: Parameters<typeof postBlockedByNoteIfAny>[1]; branch?: string; worktree?: string; scope?: string | null; tracker?: Tracker;
+  blockedByNote: Parameters<typeof postBlockedByNoteIfAny>[1]; branch?: string; worktree?: string; scope: string | null; tracker?: Tracker;
 };
 
 /** The writes of a claim after its labels landed: the session's label, and the writes so far. */

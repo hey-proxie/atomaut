@@ -1,12 +1,15 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: herdr, git, pnpm -- every program here is a recording runner, a stub script, or a fake `git` over a temporary directory; nothing reaches the real herdr, a registry or GitHub
+// no-token: declaredGhAccount -- every program here is a recording runner, a stand-in answering in process, or a fake `git` over a temporary directory
 /**
  * Each form runs in a world of its own (a fresh recording runner, a fresh directory), since a step changes the world it runs in.
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import type { Asked, StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { INSIDE, OUTSIDE } from "../../review/review-trust.ts";
 import { uncommittedPathsOf } from "../../reviewer/reviewer-gate-sync.ts";
@@ -18,7 +21,7 @@ import { APP_TOKEN_SCRIPT } from "./reviewer-environment.ts";
 import type { HerdrRun } from "./reviewer-workspaces.types.ts";
 import type { TreeInstallAsync } from "./review-install.types.ts";
 import type { WorkspaceAgent } from "./reviewer-invocation.types.ts";
-import type { Cleanup, FormRun, GitWorldOptions, InstallHook, KeyedInstallCase, LinkingResult, MintResult, MintSettings, Outcome, RecordedAnswer, RecordedLine, SpawnCaseOptions } from "./reviewer-start-async.types.ts";
+import type { Cleanup, FormRun, GitWorldOptions, InstallHook, KeyedInstallCase, LinkingResult, MintResult, MintRun, MintSettings, Outcome, RecordedAnswer, RecordedLine, SpawnCaseOptions } from "./reviewer-start-async.types.ts";
 
 const HEAD_SHA = "abc12345abc12345";
 
@@ -166,17 +169,17 @@ const herdrFor = (starts: string | Error) => (arguments_: string[]): string => {
 };
 
 const SPAWN_CASES: [string, Record<string, unknown>, HerdrRun, SpawnCaseOptions][] = [
-  ["an inside reviewer", {}, herdrFor("{}"), {}],
-  ["an order that does not say whether its pull request is inside", {}, herdrFor("{}"), { order: { trust: undefined } }],
-  ["an outside reviewer", {}, herdrFor("{}"), { order: { trust: OUTSIDE } }],
+  ["an inside reviewer", {}, herdrFor("{}"), { token: null }],
+  ["an order that does not say whether its pull request is inside", {}, herdrFor("{}"), { token: null, order: { trust: undefined } }],
+  ["an outside reviewer", {}, herdrFor("{}"), { token: null, order: { trust: OUTSIDE } }],
   ["a token that could not be minted", {}, herdrFor("{}"), { token: "the app key is unreadable" }],
-  ["herdr refusing to open a pane", {}, () => { throw new Error("no room"); }, {}],
-  ["herdr refusing to start the agent, which closes the workspace", {}, herdrFor(new Error("agent_not_ready: blocked during startup")), {}],
-  ["herdr refusing to start the agent and the close", {}, (arguments_) => { if (arguments_.includes("close")) throw new Error("busy"); return herdrFor(new Error("no"))(arguments_); }, {}],
-  ["a reviewer that is already listed", { agents: [{ label: "reviewer-12", status: "working" }] }, herdrFor("{}"), {}],
+  ["herdr refusing to open a pane", {}, () => { throw new Error("no room"); }, { token: null }],
+  ["herdr refusing to start the agent, which closes the workspace", {}, herdrFor(new Error("agent_not_ready: blocked during startup")), { token: null }],
+  ["herdr refusing to start the agent and the close", {}, (arguments_) => { if (arguments_.includes("close")) throw new Error("busy"); return herdrFor(new Error("no"))(arguments_); }, { token: null }],
+  ["a reviewer that is already listed", { agents: [{ label: "reviewer-12", status: "working" }] }, herdrFor("{}"), { token: null }],
 ];
 
-for (const [name, extra, answer, { token = null, order = {} }] of SPAWN_CASES) {
+for (const [name, extra, answer, { token, order = {} }] of SPAWN_CASES) {
   test(`spawnReviewerAsync answers as spawnReviewer does for ${name}, with the same herdr calls in the same order`, async () => {
     const sync = herdrRecording(answer);
     const later = herdrRecording(answer);
@@ -189,24 +192,30 @@ for (const [name, extra, answer, { token = null, order = {} }] of SPAWN_CASES) {
   });
 }
 
+/** The path the tests give as the mint script; nothing is there, since the start of it is answered in process. */
+const MINT_SCRIPT = "/mint/app-token.ts";
+
 /**
- * A mint: a node script that writes the token into the directory it is told (`A11Y_APP_TOKEN_DIR`), and the environment it ran in to `env.json` beside it.
- * @param body the code the script runs after it writes the environment
+ * A mint answered in process: node, started on {@link MINT_SCRIPT} for the reviewer, does what `mint` does with the environment it was given.
+ * @param mint what the script does with its environment, and how it ends
  */
-function mintScript(body: string): string {
-  const directory = temporaryDirectory("mint-script-");
-  const script = join(directory, "mint.mjs");
-  writeFileSync(script, `import { writeFileSync } from "node:fs";\nimport { join } from "node:path";\nconst dir = process.env.A11Y_APP_TOKEN_DIR;\nwriteFileSync(${JSON.stringify(join(directory, "env.json"))}, JSON.stringify(Object.keys(process.env).sort()));\n${body}\n`);
-  return script;
-}
+const mintAnswering = (mint: MintRun): StandIn => (asked) => (isMintStart(asked) ? mint(asked.env) : undefined);
+
+const isMintStart = ({ file, args: commandArguments }: Asked): boolean => commandArguments.join(" ") === `${MINT_SCRIPT} reviewer` && file === basename(process.execPath);
+
+/** The mint that succeeds: the token is written into the directory its `environment` names (`A11Y_APP_TOKEN_DIR`). */
+const writesToken: MintRun = (environment) => {
+  writeFileSync(join(environment.A11Y_APP_TOKEN_DIR!, "reviewer.token"), "9999999999 ghs_token\n");
+  return {};
+};
 
 const APP = { appId: "123", keyPath: "/keys/app.pem", installationId: "456" };
-const MINT_OK = String.raw`writeFileSync(join(dir, "reviewer.token"), "9999999999 ghs_token\n");`;
 
-async function mintResultOf(form: "sync" | "async", { script, cacheIsFile }: MintSettings): Promise<MintResult> {
+async function mintResultOf(form: "sync" | "async", { mint, cacheIsFile }: MintSettings): Promise<MintResult> {
   const tree = temporaryDirectory("mint-tree-");
   if (cacheIsFile) makeTokenCacheAFile(tree);
-  const answer = form === "sync" ? ensureReviewerToken(tree, APP, { script }) : await ensureReviewerTokenAsync(tree, APP, { script });
+  const options = { script: MINT_SCRIPT };
+  const answer = await answeringPrograms(mintAnswering(mint), () => (form === "sync" ? ensureReviewerToken(tree, APP, options) : ensureReviewerTokenAsync(tree, APP, options)));
   const directory = join(tree, "node_modules", ".cache", "app-tokens");
   const read = (file: string) => { try { return readFileSync(join(directory, file), "utf8"); } catch { return null; } };
   return { answer: answer === null ? null : answer.replaceAll(tree, "<tree>"), token: read("reviewer.token") };
@@ -217,42 +226,41 @@ function makeTokenCacheAFile(tree: string): void {
   writeFileSync(join(tree, "node_modules", ".cache", "app-tokens"), "not a directory");
 }
 
-async function assertNothingMinted(form: "sync" | "async", script: string): Promise<void> {
+/** The names of the variables the mint of `form` is given, which mints a token. */
+async function mintEnvironmentOf(form: "sync" | "async"): Promise<string[]> {
   const tree = temporaryDirectory("mint-env-tree-");
-  assert.equal(form === "sync" ? ensureReviewerToken(tree, APP, { script }) : await ensureReviewerTokenAsync(tree, APP, { script }), null);
+  const names: string[] = [];
+  const records: MintRun = (environment) => {
+    names.push(...Object.keys(environment).toSorted(compareCodeUnits));
+    return writesToken(environment);
+  };
+  const options = { script: MINT_SCRIPT };
+  assert.equal(await answeringPrograms(mintAnswering(records), () => (form === "sync" ? ensureReviewerToken(tree, APP, options) : ensureReviewerTokenAsync(tree, APP, options))), null);
+  return names;
 }
 
-const MINT_CASES: [string, string, boolean][] = [
-  ["a mint that writes the token", MINT_OK, false],
-  ["a mint that exits non-zero with a reason", String.raw`process.stderr.write("the key is expired\n"); process.exit(1);`, false],
-  ["a mint that exits non-zero with no reason", "process.exit(2);", false],
-  ["a mint that writes no token", "", false],
-  ["a token cache that is a file", MINT_OK, true],
+const MINT_CASES: [string, MintRun, boolean][] = [
+  ["a mint that writes the token", writesToken, false],
+  ["a mint that exits non-zero with a reason", () => ({ status: 1, stderr: "the key is expired\n" }), false],
+  ["a mint that exits non-zero with no reason", () => ({ status: 2 }), false],
+  ["a mint that writes no token", () => ({}), false],
+  ["a token cache that is a file", writesToken, true],
 ];
 
-for (const [name, body, cacheIsFile] of MINT_CASES) {
+for (const [name, mint, cacheIsFile] of MINT_CASES) {
   test(`ensureReviewerTokenAsync answers as ensureReviewerToken does for ${name}`, async () => {
-    const script = mintScript(body);
-    const results = await Array.fromAsync(["sync", "async"] as const, (form) => mintResultOf(form, { script, cacheIsFile }));
+    const results = await Array.fromAsync(["sync", "async"] as const, (form) => mintResultOf(form, { mint, cacheIsFile }));
     assert.deepEqual(results[1], results[0]);
   });
 }
 
 test("the mint is given a PATH and the app's identity and nothing else of this process's environment, in both forms", async () => {
-  const directory = temporaryDirectory("mint-env-");
-  const out = join(directory, "env.json");
-  const script = join(directory, "mint.mjs");
-  writeFileSync(script, `import { writeFileSync } from "node:fs";\nimport { join } from "node:path";\nwriteFileSync(${JSON.stringify(out)}, JSON.stringify(Object.keys(process.env).filter((k) => k !== "PWD" && k !== "SHLVL" && k !== "_").sort()));\nwriteFileSync(join(process.env.A11Y_APP_TOKEN_DIR, "reviewer.token"), "9999999999 ghs_token\\n");`);
   process.env.A11Y_SECRET_OF_THE_BOARD = "do not pass";
   cleanups.push(() => { delete process.env.A11Y_SECRET_OF_THE_BOARD; });
-  const seen: string[][] = [];
-  for (const form of ["sync", "async"] as const) {
-    await assertNothingMinted(form, script);
-    seen.push(JSON.parse(readFileSync(out, "utf8")));
-  }
+  const seen = await Array.fromAsync(["sync", "async"] as const, mintEnvironmentOf);
   assert.deepEqual(seen[1], seen[0]);
-  assert.ok(!seen[1].includes("A11Y_SECRET_OF_THE_BOARD"), "the board's own environment does not reach the mint");
-  assert.ok(seen[1].includes("A11Y_APP_KEY_PATH"));
+  assert.ok(!seen[1]!.includes("A11Y_SECRET_OF_THE_BOARD"), "the board's own environment does not reach the mint");
+  assert.ok(seen[1]!.includes("A11Y_APP_KEY_PATH"));
 });
 
 test("ensureReviewerTokenAsync mints nothing for a reviewer with no app, and nothing for a token that is good", async () => {
@@ -335,33 +343,42 @@ for (const [name, answer] of CLOSE_CASES) {
   });
 }
 
-/** A door script that exits with `code` after printing `message` on stderr. */
-function door(code: number, message: string): string {
+/** A door file, never started, and the stand-in that answers its start as a door exiting `code` with `message` on stderr, recording what each start was asked. */
+function door(code: number, message: string) {
   const directory = temporaryDirectory("door-");
   const file = join(directory, "pr-review-verdict");
-  writeFileSync(file, `#!/bin/sh\nprintf '%s\\n' '${message}' >&2\nenv | sort > '${join(directory, "env.txt")}'\nexit ${code}\n`);
-  chmodSync(file, 0o755);
-  return file;
+  writeFileSync(file, "");
+  const asked: Asked[] = [];
+  const answering: StandIn = (start) => {
+    if (start.file !== basename(file)) return undefined;
+    asked.push(start);
+    return { status: code, stderr: `${message}\n` };
+  };
+  return { file, asked, answering };
 }
 
 test("runDoorAsync resolves for a door that posts, and runs it with a PATH, a HOME and the reviewer's environment only", async () => {
-  const file = door(0, "posted");
+  const { file, asked, answering } = door(0, "posted");
   process.env.A11Y_SECRET_OF_THE_BOARD = "do not pass";
   cleanups.push(() => { delete process.env.A11Y_SECRET_OF_THE_BOARD; });
-  await runDoorAsync(file, ["12", "convinced", "/v.md"], { A11Y_REVIEWER_SESSION: "reviewer-12" });
-  const environment = readFileSync(join(file, "..", "env.txt"), "utf8");
-  assert.match(environment, /A11Y_REVIEWER_SESSION=reviewer-12/);
-  assert.doesNotMatch(environment, /A11Y_SECRET_OF_THE_BOARD/);
+  await answeringPrograms(answering, () => runDoorAsync(file, ["12", "convinced", "/v.md"], { A11Y_REVIEWER_SESSION: "reviewer-12" }));
+  assert.deepEqual(asked.map((start) => start.args), [["12", "convinced", "/v.md"]]);
+  const environment = asked[0]!.env;
+  assert.equal(environment.A11Y_REVIEWER_SESSION, "reviewer-12");
+  assert.deepEqual(Object.keys(environment).toSorted(compareCodeUnits), ["A11Y_REVIEWER_SESSION", "HOME", "PATH"]);
 });
 
 test("runDoorAsync rejects with the door's exit status and stderr, which the port reads the reason from", async () => {
-  const file = door(5, "pr-review-verdict: NOT POSTED. the head moved");
-  await assert.rejects(runDoorAsync(file, ["12", "convinced", "/v.md"], {}), (error: any) => error.status === 5 && /the head moved/.test(error.stderr));
+  const { file, answering } = door(5, "pr-review-verdict: NOT POSTED. the head moved");
+  await answeringPrograms(answering, () => assert.rejects(runDoorAsync(file, ["12", "convinced", "/v.md"], {}), (error: any) => error.status === 5 && /the head moved/.test(error.stderr)));
   assert.ok(existsSync(file));
 });
 
+/** A start whose `file` is `door` fails as that of a program that is not there; any other program is left unanswered. */
+const cannotStart: StandIn = ({ file }) => (file === "door" ? { error: "ENOENT" } : undefined);
+
 test("runDoorAsync rejects with the reason as the message and no stderr for a door that cannot start, which the verdict poster reads as it reads the synchronous error", async () => {
-  await assert.rejects(runDoorAsync("/no/such/door", [], {}), (error: any) => error.status === null && error.stderr === undefined && /ENOENT/.test(String(error.stderr ?? error.message)));
+  await answeringPrograms(cannotStart, () => assert.rejects(runDoorAsync("/no/such/door", [], {}), (error: any) => error.status === null && error.stderr === undefined && /ENOENT/.test(String(error.stderr ?? error.message))));
 });
 
 test("the mint script the reviewer's token steps run by default is the GitHub plugin's, at a path that exists", () => {

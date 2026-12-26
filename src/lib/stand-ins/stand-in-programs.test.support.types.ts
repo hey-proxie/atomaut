@@ -8,7 +8,7 @@ export type Said = { status?: number; stdout?: string; stderr?: string; error?: 
 export type StandIn = (asked: Asked) => Said | undefined;
 
 /** The options a call to a program gave, as far as the stand-in reads them. */
-export type ProgramOptions = { env?: NodeJS.ProcessEnv; cwd?: string | URL; input?: unknown; encoding?: string | null; stdio?: unknown };
+export type ProgramOptions = { env?: NodeJS.ProcessEnv; cwd?: string | URL; input?: unknown; encoding?: string; stdio?: unknown };
 
 /** What node's own call gets back for a program the stand-in answered: its status, signal, streams and error. */
 export type Answered = { status: number | null; signal: NodeJS.Signals | null; stdout: string; stderr: string; error?: NodeJS.ErrnoException };

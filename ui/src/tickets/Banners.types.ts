@@ -8,6 +8,7 @@ export type StatusBannerProps = Readonly<{ children: ReactNode; action?: ReactNo
 export type Held = Readonly<{ name: string; reason: string }>;
 
 /** The props of the held banner: the check that failed, or nothing when no run is held. */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- an instance from before the field sends no `held` key, while this release's queue route writes null when no run is held
 export type HeldBannerProps = Readonly<{ held: Held | null | undefined }>;
 
 /** The props of the banner over a ticket opened from search: the search view the ticket was opened from. */

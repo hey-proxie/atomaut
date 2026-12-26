@@ -5,7 +5,7 @@ export type Rig = { root: string; live: string; copy: string; record: string; ca
 export type RigBody = (fixture: Rig) => void;
 
 /** The overrides one windowed run takes: the boot id it reads, and the timer it disables. */
-export type RunOverrides = { bootId?: string | null; disableTimer?: (unit: string) => void };
+export type RunOverrides = { bootId?: string; disableTimer?: (unit: string) => void };
 
 /** A row of the record as these tests read it: a gap, a stop or a refusal has a kind, a tick has none. */
 export type RecordRow = { kind?: string };

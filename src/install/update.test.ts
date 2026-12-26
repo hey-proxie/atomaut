@@ -249,16 +249,16 @@ test("A11-160: a host file that does not read as ticket settings still has the e
     runs.push({ args: arguments_, env: options?.env });
     return { status: 0, stdout: 'x  github/gh-stack  v0.2.1\n', stderr: "" };
   };
-  const keepFor = async (hostText: string | null) => (await pluginUpkeep(null, { env: {}, deps: fakePluginDependencies({ exec }), hostText }))();
+  const keepFor = async (hostText?: string) => (await pluginUpkeep(null, { env: {}, deps: fakePluginDependencies({ exec }), hostText }))();
   runs.length = 0;
   assert.deepEqual(await keepFor(JSON.stringify({ gh: { workers: "/home/agent/workers" }, tickets: { providers: { codeHost: { provider: "github" } } } })), []);
   assert.deepEqual(runs, [{ args: ["extension", "list"], env: { GH_CONFIG_DIR: "/home/agent/workers/gh" } }], "a file with no clones, which the settings reader refuses, still names the workers' account");
-  const runsFor = async (hostText: string | null) => {
+  const runsFor = async (hostText?: string) => {
     runs.length = 0;
     await keepFor(hostText);
     return runs;
   };
-  for (const text of [null, "{ not json", JSON.stringify({ tickets: { providers: { codeHost: { provider: "gitlab" } } } })]) {
+  for (const text of [undefined, "{ not json", JSON.stringify({ tickets: { providers: { codeHost: { provider: "gitlab" } } } })]) {
     assert.deepEqual(await runsFor(text), [{ args: ["extension", "list"], env: {} }], `${text}: no host file, one that is not JSON, and one the reader refuses are the person's own gh account`);
   }
 });

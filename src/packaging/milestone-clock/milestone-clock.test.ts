@@ -66,7 +66,7 @@ const decideArguments = { prs: [], required: [], readyRows: [], prFiles: new Map
 const QUIET_FLEET = { captures24h: 3, lastCaptureAt: ago(10) };
 
 function assertOldestRowSaid([name, oldest, state, owes]: StateCase) {
-  const { clock } = tick({ rows: [oldest, row(202, { labels: ["backlog"], createdMinutesAgo: 130 })] });
+  const { clock } = tick({ rows: [oldest, row(202, { labels: ["backlog"], createdMinutesAgo: 130 })], prs: [], lastMerge: 600 });
   assert.equal(clock.length, 1, name);
   assert.match(clock[0].prompt, /#201\b/, name);
   assert.match(clock[0].prompt, state, `${name}: state`);
@@ -80,7 +80,7 @@ function assertOldestRowSaid([name, oldest, state, owes]: StateCase) {
  * @param given.prs the open pull requests the tick read, or null for a refused read
  * @param given.lastMerge minutes since the last merge, or null for a refused read of it
  */
-function tick({ rows, prs = [], lastMerge = 600 }: ClockTickInputs) {
+function tick({ rows, prs, lastMerge }: ClockTickInputs) {
   const said: string[] = [];
   const orders = orgHealthNow(
     { prsRead: prs, readyRead: [], openRowsRead: rows, decideArgs: decideArguments, decided: [] } as never,
@@ -92,7 +92,7 @@ function tick({ rows, prs = [], lastMerge = 600 }: ClockTickInputs) {
 
 
 test("POSITIVE CONTROL: three open rows (parked, date-held, backlog), no claim and no PR for 121 minutes, trips and names the oldest row and its state", () => {
-  const { clock } = tick({ rows: threeRows(121) });
+  const { clock } = tick({ rows: threeRows(121), prs: [], lastMerge: 600 });
   assert.equal(clock.length, 1, "exactly one order for the milestone clock");
   assert.equal(clock[0].session, "ceo");
   assert.equal(clock[0].cause, "org-health");
@@ -103,37 +103,37 @@ test("POSITIVE CONTROL: three open rows (parked, date-held, backlog), no claim a
 });
 
 test("the same at 119 minutes is clear", () => {
-  assert.deepEqual(tick({ rows: threeRows(119) }).clock, []);
+  assert.deepEqual(tick({ rows: threeRows(119), prs: [], lastMerge: 600 }).clock, []);
 });
 
 test("the same with ONE claimed row is clear", () => {
   const rows = threeRows(121);
   rows[2] = row(103, { labels: ["in-progress", "session:worker-103"], createdMinutesAgo: 121 });
-  assert.deepEqual(tick({ rows }).clock, []);
+  assert.deepEqual(tick({ rows, prs: [], lastMerge: 600 }).clock, []);
 });
 
 test("a claim that names no session (`in-progress` alone) still counts as held: an unnamed holder is not proof of an idle milestone", () => {
   const rows = threeRows(121);
   rows[2] = row(103, { labels: ["in-progress"], createdMinutesAgo: 121 });
-  assert.deepEqual(tick({ rows }).clock, []);
+  assert.deepEqual(tick({ rows, prs: [], lastMerge: 600 }).clock, []);
 });
 
 test("the same with ONE open PR closing one of its rows is clear; a PR closing some OTHER row does not clear it", () => {
-  assert.deepEqual(tick({ rows: threeRows(121), prs: [pr(900, "Acceptance: x\n\nCloses #102")] }).clock, []);
-  assert.equal(tick({ rows: threeRows(121), prs: [pr(901, "Acceptance: x\n\nCloses #555")] }).clock.length, 1);
+  assert.deepEqual(tick({ rows: threeRows(121), prs: [pr(900, "Acceptance: x\n\nCloses #102")], lastMerge: 600 }).clock, []);
+  assert.equal(tick({ rows: threeRows(121), prs: [pr(901, "Acceptance: x\n\nCloses #555")], lastMerge: 600 }).clock.length, 1);
 });
 
 test("a PR's `Closes: none` closes nothing, so it does not clear the milestone", () => {
-  assert.equal(tick({ rows: threeRows(121), prs: [pr(902, "Closes: none -- a docs change")] }).clock.length, 1);
+  assert.equal(tick({ rows: threeRows(121), prs: [pr(902, "Closes: none -- a docs change")], lastMerge: 600 }).clock.length, 1);
 });
 
 test("a merge 30 minutes ago restarts the clock, so the same rows are clear", () => {
-  assert.deepEqual(tick({ rows: threeRows(121), lastMerge: 30 }).clock, []);
+  assert.deepEqual(tick({ rows: threeRows(121), lastMerge: 30, prs: [] }).clock, []);
 });
 
 test("the clock starts at the NEWEST row opening: rows older than 120 minutes but one opened 60 minutes ago are clear", () => {
   const rows = [...threeRows(121), row(104, { labels: ["backlog"], createdMinutesAgo: 60 })];
-  assert.deepEqual(tick({ rows }).clock, []);
+  assert.deepEqual(tick({ rows, prs: [], lastMerge: 600 }).clock, []);
 });
 
 
@@ -151,21 +151,21 @@ test("the oldest row's state is said: parked, date-held, backlog, blocked by #n,
 
 test("an EPIC is not named while any other row is open: the oldest non-epic row is (#4084 is the live case), and the oldest epic only when every open row is one", () => {
   const epic = row(300, { labels: ["epic", "lane:ceo"], createdMinutesAgo: 900 });
-  const mixed = tick({ rows: [epic, ...threeRows(121)] });
+  const mixed = tick({ rows: [epic, ...threeRows(121)], prs: [], lastMerge: 600 });
   assert.equal(mixed.clock.length, 1, "positive control: the milestone trips with an epic among its rows");
   assert.match(mixed.clock[0].prompt, /#101\b/, "the oldest NON-epic row is named, though the epic is older");
   assert.doesNotMatch(mixed.clock[0].prompt, /#300\b/, "the epic is not named");
   assert.match(mixed.clock[0].prompt, /4 open row/, "but it still counts as an open row");
-  const alone = tick({ rows: [epic, row(301, { labels: ["epic", "lane:ceo"], createdMinutesAgo: 200 })] });
+  const alone = tick({ rows: [epic, row(301, { labels: ["epic", "lane:ceo"], createdMinutesAgo: 200 })], prs: [], lastMerge: 600 });
   assert.match(alone.clock[0].prompt, /#300\b/, "negative control: when every open row is an epic, the oldest epic is named");
   assert.match(alone.clock[0].prompt, /owed by[^\n]*ceo/);
 });
 
 test("the order is keyed on the milestone and the named row, so a changed named row re-asks and the same one does not", () => {
-  const first = tick({ rows: threeRows(121) }).clock[0];
-  const later = tick({ rows: threeRows(240) }).clock[0];
+  const first = tick({ rows: threeRows(121), prs: [], lastMerge: 600 }).clock[0];
+  const later = tick({ rows: threeRows(240), prs: [], lastMerge: 600 }).clock[0];
   assert.equal(first.discriminator, later.discriminator, "same milestone, same oldest row: one offer");
-  const other = tick({ rows: threeRows(121).filter((r) => r.number !== 101) }).clock[0];
+  const other = tick({ rows: threeRows(121).filter((r) => r.number !== 101), prs: [], lastMerge: 600 }).clock[0];
   assert.notEqual(first.discriminator, other.discriminator, "the named row changed: ask again");
   assert.match(first.discriminator, /10/);
   assert.match(first.discriminator, /101/);
@@ -173,7 +173,7 @@ test("the order is keyed on the milestone and the named row, so a changed named 
 
 
 test("no milestone marked `Primary: yes`: no order, and the reading says why", () => {
-  assert.deepEqual(tick({ rows: threeRows(300, ORDINARY) }).clock, []);
+  assert.deepEqual(tick({ rows: threeRows(300, ORDINARY), prs: [], lastMerge: 600 }).clock, []);
   const reading = health_0.milestoneClockReading({ now: NOW, fact: { primaries: [], rows: [], prsClose: [], endedAt: ago(600) } });
   assert.equal(reading.status, "clear");
   assert.match(reading.detail, /no .*milestone .*Primary: yes/i, "the clear reading says why it is clear");
@@ -187,12 +187,12 @@ test("a primary milestone with NO open row is clear, saying so", () => {
 
 test("`Primary: yes` is a line of its own: a description that merely mentions it is not primary", () => {
   const mention = { ...ORDINARY, description: "Not the Primary: yes milestone, and never will be, Primary: yes is for v3 only" };
-  assert.deepEqual(tick({ rows: threeRows(300, mention) }).clock, []);
+  assert.deepEqual(tick({ rows: threeRows(300, mention), prs: [], lastMerge: 600 }).clock, []);
 });
 
 
 test("an unreadable open-row list is an UNKNOWN reading on stderr, never a clear one", () => {
-  const { clock, said } = tick({ rows: null });
+  const { clock, said } = tick({ rows: null, prs: [], lastMerge: 600 });
   assert.deepEqual(clock, []);
   assert.ok(said.some((line) => new RegExp(`${SUBJECT} UNKNOWN`).test(line)), said.join(""));
   const reading = health_0.milestoneClockReading({ now: NOW, fact: null });
@@ -201,26 +201,26 @@ test("an unreadable open-row list is an UNKNOWN reading on stderr, never a clear
 });
 
 test("an unreadable PR list, once the idle time has passed, is UNKNOWN and not a trip and not clear", () => {
-  const { clock, said } = tick({ rows: threeRows(121), prs: null });
+  const { clock, said } = tick({ rows: threeRows(121), prs: null, lastMerge: 600 });
   assert.deepEqual(clock, []);
   assert.ok(said.some((line) => new RegExp(`${SUBJECT} UNKNOWN`).test(line)), said.join(""));
 });
 
 test("an unreadable PR list BEFORE the idle time has passed says nothing: a refusal cannot make a healthy tick unknown", () => {
-  const { clock, said } = tick({ rows: threeRows(119), prs: null });
+  const { clock, said } = tick({ rows: threeRows(119), prs: null, lastMerge: 600 });
   assert.deepEqual(clock, []);
   assert.ok(said.every((line) => !line.includes(SUBJECT)), said.join(""));
 });
 
 test("an unreadable last merge, once the rows alone are past the bound, is UNKNOWN: a merge may have restarted the clock", () => {
-  const { clock, said } = tick({ rows: threeRows(121), lastMerge: null });
+  const { clock, said } = tick({ rows: threeRows(121), lastMerge: null, prs: [] });
   assert.deepEqual(clock, []);
   assert.ok(said.some((line) => new RegExp(`${SUBJECT} UNKNOWN`).test(line)), said.join(""));
 });
 
 test("two milestones marked `Primary: yes` is UNKNOWN: the rule is one at a time, and the clock does not choose", () => {
   const second = { ...PRIMARY, number: 11, title: "v4" };
-  const { clock, said } = tick({ rows: [...threeRows(300), row(110, { labels: ["backlog"], createdMinutesAgo: 300, milestone: second })] });
+  const { clock, said } = tick({ rows: [...threeRows(300), row(110, { labels: ["backlog"], createdMinutesAgo: 300, milestone: second })], prs: [], lastMerge: 600 });
   assert.deepEqual(clock, []);
   assert.ok(said.some((line) => new RegExp(`${SUBJECT} UNKNOWN -- .*(10.*11|one at a time)`).test(line)), said.join(""));
 });
@@ -228,7 +228,7 @@ test("two milestones marked `Primary: yes` is UNKNOWN: the rule is one at a time
 test("a row with no creation time makes the start unknown rather than guessed", () => {
   const rows = threeRows(300);
   rows[2] = { ...rows[2], createdAt: undefined };
-  const { clock, said } = tick({ rows });
+  const { clock, said } = tick({ rows, prs: [], lastMerge: 600 });
   assert.deepEqual(clock, []);
   assert.ok(said.some((line) => new RegExp(`${SUBJECT} UNKNOWN`).test(line)), said.join(""));
 });

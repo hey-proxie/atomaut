@@ -37,7 +37,7 @@ test("the Figure line is found in the Done-when section, as a bullet or bold, an
   assert.deepEqual(figureOfDescription(section("* **Figure:** Linear failures under 1%")), { kind: "figure", spec: { figure: "linear-failures", threshold: 1, windowMs: DEFAULT_WINDOW_MS } });
   assert.deepEqual(figureOfDescription(section("Figure: `loop lag p99` under 100 ms, for 1d")), { kind: "figure", spec: { figure: "loop-p99", threshold: 100, windowMs: 86_400_000 } });
   assert.deepEqual(figureOfDescription(section("* Runner: board.")), { kind: "none" }, "the Figure line above the Done-when is not read");
-  assert.deepEqual(figureOfDescription(null), { kind: "none" });
+  assert.deepEqual(figureOfDescription(""), { kind: "none" });
 });
 
 test("under is strict: a reading at the threshold is a breach", () => {

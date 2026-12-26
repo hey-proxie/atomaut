@@ -1,0 +1,7 @@
+{
+  // THE PROGRAM THE TYPE-AWARE LINT READS (`npm run lint:types`): every TypeScript file, the tests `tsconfig.json` still leaves out and `ui/` included. It is not a type check.
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "jsx": "react-jsx" },
+  "include": ["src/**/*.ts", "src/packaging/fixtures/**/.agent-org/**/*.ts", "plugins/**/*.ts", "scripts/**/*.ts", "ui/**/*.ts", "ui/**/*.tsx", "*.ts"],
+  "exclude": ["node_modules", "ui/node_modules", "ui/dist", "ui/.astro"]
+}

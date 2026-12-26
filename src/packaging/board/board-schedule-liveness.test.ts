@@ -70,7 +70,7 @@ test("a custom graceHours is honoured, for a caller that wants a tighter or loos
 
 test("#1263: a GHOST scheduled run does NOT count as the schedule having fired", () => {
   const events = [{ event: "workflow_dispatch", status: "completed", conclusion: "success" },
-    { event: "schedule", status: "queued", conclusion: null }];
+    { event: "schedule", status: "queued" }];
   assert.equal(scheduleNeverFired({ events, createdAt: CREATED_YESTERDAY, now: NOW }), true,
     "a run that never ran is not evidence the schedule fired");
 });

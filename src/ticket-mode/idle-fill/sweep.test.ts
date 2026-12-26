@@ -55,7 +55,7 @@ function world(options: WorldOptions = {}) {
       assert.equal(plan, true, "the page's Queue plans first, and so does the fill");
       state.queue = markQueuedBy(enqueue(state.queue, tickets, { choice, now: state.at }), tickets.map(({ key }) => key), origin);
     },
-    runChoice: () => SAVED, settings: () => ({ enabled: state.enabled, perDay: options.perDay ?? 10 }), ticketLabel: () => (options.label === undefined ? LABEL : options.label), clones: () => ["agent-org"],
+    runChoice: () => SAVED, settings: () => ({ enabled: state.enabled, perDay: options.perDay ?? 10 }), ticketLabel: () => (options.noLabel === true ? null : LABEL), clones: () => ["agent-org"],
     takenStates: ["In Progress"], claimant: () => "me", host: () => ({ load: options.load ?? 0, cores: 8 }), held: () => state.held, now: () => state.at,
     ledger: { read: () => state.ledger, write: (ledger) => { if (state.failWrite) throw new Error("the disk is full"); state.ledger = ledger; } }, signals: (signals) => { state.signals = signals; state.written += 1; }, log: (line) => { logs.push(line); },
   };
@@ -264,7 +264,7 @@ test("A11-559: a tracker that cannot list by label, and a board with no ticket l
   assert.deepEqual(bare.queued, []);
   assert.equal(bare.logs.length, 1);
   assert.match(bare.logs[0], /cannot list the tickets that carry a label \(tracker contract 1\.13\)/);
-  const unlabelled = world({ tickets: [ready("A11-1")], label: null });
+  const unlabelled = world({ tickets: [ready("A11-1")], noLabel: true });
   await unlabelled.atMinute(0);
   await unlabelled.atMinute(16);
   await unlabelled.atMinute(17);

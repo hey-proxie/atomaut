@@ -4,7 +4,7 @@ import type { TickHands } from "../work-tick-program.ts";
 import type { readCompletion } from "../lib/state-files/tick-completion.ts";
 
 /** What a program the tick started came back with. */
-export type Answer = { status?: number | null; stdout?: string; stderr?: string; error?: Error };
+export type Answer = { status?: number; stdout?: string; stderr?: string; error?: Error };
 
 /** The answers a tick is given: the gate's and `wake`'s, and the code host. */
 export type TickAnswers = {
@@ -12,8 +12,8 @@ export type TickAnswers = {
   gate?: (gateSpansPath: string) => Answer;
   /** `wake`, told what it was handed */
   wake?: (input: string) => Answer;
-  /** the code host, the fake unless named; `null` leaves the configured one, whose `gh` the test must answer */
-  host?: ReturnType<typeof createFakeCodeHost> | null;
+  /** the code host, the fake unless named (a tick that keeps the configured one is `tickWithConfiguredHost`) */
+  host?: ReturnType<typeof createFakeCodeHost>;
   /** any other hand, in place of the quiet one */
   hands?: Partial<TickHands>;
 };

@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { compareCodeUnits } from "../../../src/lib/code-unit-order.ts";
-import { OTHER, queueingConfig, queueOf, ticket } from "../../test/fixtures.ts";
+import { OTHER, queueingConfig, queueOf, ticket, unassignedTicket } from "../../test/fixtures.ts";
 import type { QueueView } from "../api/types.ts";
 import { answers, BACKLOG, bar, keysShown, openPage, pageOn, rowOf, standOf, textOf, tick } from "./tickets-harness.tsx";
 
@@ -147,7 +147,7 @@ describe("the row variants", () => {
   });
 
   it("names the owner on every row once the scope is not the signed-in person's own", async () => {
-    const instance = answers({ tickets: [ticket({ key: "A11-1" }), ticket({ key: "A11-2", assignee: OTHER }), ticket({ key: "A11-3", assignee: null })] });
+    const instance = answers({ tickets: [ticket({ key: "A11-1" }), ticket({ key: "A11-2", assignee: OTHER }), unassignedTicket({ key: "A11-3" })] });
     await openPage(standOf(instance));
     expect(within(rowOf("A11-1")).queryByText("Me")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /^Anyone/ }));

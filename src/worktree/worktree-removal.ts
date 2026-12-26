@@ -128,7 +128,6 @@ export function treeRepository(tree: TreePath, trackers: readonly Tracker[]): Tr
  * @param tree.branch the branch it has checked out, if any
  * @returns the row numbers it could belong to
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- null and undefined both mean no branch, and a destructuring default covers only undefined
 export function rowCandidates({ path, branch }: TreeRef): number[] {
   const name = (branch ?? "").replace(/^refs\/heads\//, "");
   const found = [/-(\d+)$/.exec(name)?.[1], /^agent\/(\d+)-/.exec(name)?.[1], ROW_FROM_DIRECTORY.exec(basename(path))?.[1]];

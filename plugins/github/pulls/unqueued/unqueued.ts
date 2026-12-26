@@ -50,7 +50,7 @@ export async function readApprovedUnqueued(repositories: readonly string[], gh: 
   const data = asked.length === 0 ? {} : await answerOf(unqueuedArguments(asked), gh);
   if (data === null) return null;
   const limit = pageFor(asked.length);
-  return repositories.map((repository) => ({ ...repositoryOf(repository, data[`r${asked.indexOf(repository)}`]), limit }));
+  return repositories.map((repository) => ({ ...repositoryOf(repository, data[`r${asked.indexOf(repository)}`] ?? null), limit }));
 }
 
 /**
@@ -91,7 +91,7 @@ function dataOf(text: string): GraphqlNode | null {
 }
 
 /** The answer for one `repository` from its `node` of the data. PURE. */
-function repositoryOf(repository: string, node: GraphqlNode | null | undefined): UnqueuedRepository {
+function repositoryOf(repository: string, node: GraphqlNode | null): UnqueuedRepository {
   const list = node?.pullRequests;
   if (!Array.isArray(list?.nodes)) return { repository, pulls: null, complete: false };
   return { repository, pulls: (list.nodes as GraphqlNode[]).filter(isApprovedOutOfQueue).map((pull) => pullOf(repository, pull)).filter(({ armed, uncheckedSince }) => !armed || uncheckedSince !== null), complete: list.pageInfo?.hasNextPage === false };
@@ -116,11 +116,11 @@ function unqueuedRemovalOf(pull: GraphqlNode): UnqueuedRemoval | null {
   const event: TimelineEvent | undefined = pull.removals?.nodes?.[0];
   if (event === undefined) return null;
   const removal = removalOf(event, { headMoved: pull.since?.nodes?.[0]?.__typename !== "RemovedFromMergeQueueEvent" });
-  return removal === null ? null : { ...removal, failedJobs: failedJobsOf(event.beforeCommit?.statusCheckRollup) };
+  return removal === null ? null : { ...removal, failedJobs: failedJobsOf(event.beforeCommit?.statusCheckRollup ?? null) };
 }
 
 /** The names of the failed checks of a merge group commit's `rollup`, or null when it was not given, or was cut short with no failure on its first page. PURE. */
-function failedJobsOf(rollup: GraphqlNode | null | undefined): string[] | null {
+function failedJobsOf(rollup: GraphqlNode | null): string[] | null {
   const contexts = rollup?.contexts;
   if (!Array.isArray(contexts?.nodes)) return null;
   const failed = (contexts.nodes as GraphqlNode[]).filter((check) => FAILED_CHECKS.has(check.conclusion) || FAILED_STATUSES.has(check.state)).map((check) => String(check.name ?? check.context));

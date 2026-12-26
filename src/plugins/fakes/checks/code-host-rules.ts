@@ -41,7 +41,7 @@ const rowShapeIn = (world: FakeRowsWorld, repository: string, number: number) =>
 };
 
 const openReviewsIn = (world: FakeRowsWorld, repository: string, limit: number) => openIn(world, repository).slice(0, limit).map((pull): OpenPullReview => (
-  { number: pull.number, headRefOid: pull.headRefOid, reviewDecision: pull.reviewDecision ?? null, reviews: [], ...(pull.author === undefined || pull.author === null ? {} : { author: { login: pull.author } }), ...world.rules.reviews.get(pull.number) }));
+  { number: pull.number, headRefOid: pull.headRefOid, reviewDecision: pull.reviewDecision ?? null, reviews: [], ...(pull.author === undefined ? {} : { author: { login: pull.author } }), ...world.rules.reviews.get(pull.number) }));
 
 const closingPullsIn = (world: FakeRowsWorld, repository: string, number: number): ClosingPullRead[] => pullsIn(world, repository)
   .filter((pull) => (pull.closes ?? []).some((closed) => closed.number === number && (closed.repo === undefined || closed.repo === repository)))
