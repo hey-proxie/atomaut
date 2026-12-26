@@ -1,7 +1,7 @@
 // @ts-check
 import { join } from "node:path";
 import { pluginConfigDirectory } from "../../install/terminal.ts";
-import { escapeRegExp } from "../../lib/escape-regexp.ts";
+import { escapeRegExp } from "../../lib/text/escape-regexp.ts";
 import { type Queue, writerStatus } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
 import type { CodeAnswer, EndedRun, FileReader, Located, MintDependencies, ParsedAnswer, Place, RunningAt, TerminalMint, TerminalRun, TerminalValues } from "./terminal-pair.types.ts";

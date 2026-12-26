@@ -1,4 +1,4 @@
-import type { DeclaredFolders } from "../lib/settings-root.types.ts";
+import type { DeclaredFolders } from "../lib/state-files/settings-root.types.ts";
 import type { readFileSync } from "node:fs";
 
 /**

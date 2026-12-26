@@ -18,7 +18,7 @@ import { inScope, parseWalkScope } from "@hey-proxie/toolchain/lib/walk-scope-de
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { compareCodeUnits } from "./code-unit-order.ts";
 import type { AnswerRecorder, CallRecorder, CommandOptions, CwdOption, EnvironmentOption, GitRunParts, ModuleParent, Observation, ObservationHandlers, SpawnOptions, ThrowReport, TrackedWork, WalkScopeState } from "./walk-scope.types.ts";
-import { projectRootOrRefuse } from "./settings-root.ts";
+import { projectRootOrRefuse } from "./state-files/settings-root.ts";
 import { gitInvocation, gitPathspecs } from "./walk-scope/git-command-line.ts";
 import { DECLARER_BUILTINS, WHOLE_REPOSITORY, isUnboundedRead, namedSample, remedyFor } from "./walk-scope/allowlists-and-refusal.ts";
 

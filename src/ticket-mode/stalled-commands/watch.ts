@@ -9,7 +9,7 @@
  * A FROZEN RUN IS FORGOTTEN while it is frozen: it uses no CPU because the board froze it. The guard keeps no file: a restarted instance starts the clocks again, and the run's log says what was already told.
  */
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
-import { groupBy } from "../../lib/group-by.ts";
+import { groupBy } from "../../lib/values/group-by.ts";
 import type { RunProcess } from "../host-pressure/run-processes.types.ts";
 import type { HostSample, Sample } from "../host-pressure/sample.types.ts";
 import { commandsOf, messageFor, ticksOf, isWaitingOnPurpose } from "./commands.ts";

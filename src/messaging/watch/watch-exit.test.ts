@@ -8,7 +8,7 @@ import { mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { writeCompletion } from "../../lib/tick-completion.ts";
+import { writeCompletion } from "../../lib/state-files/tick-completion.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import { createLedger } from "../ledger/ledger.ts";
 import { createReaders } from "../sources/readers.ts";

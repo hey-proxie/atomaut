@@ -8,7 +8,7 @@
  * THE COMMAND'S MEMORY CAP RISES FIRST (HEY-294): a lease that grew is raised in its scope before the larger number is said, and the cap is never lowered.
  */
 import { attempt, attemptAsync } from "../../lib/attempt.ts";
-import { isRecord } from "../../lib/is-record.ts";
+import { isRecord } from "../../lib/values/is-record.ts";
 import { JOBS_ENV, RUN_ENV, SHARE_ENV } from "./budget-arguments.ts";
 import type { CommandDependencies, ShareTold } from "./index.types.ts";
 import { onConnection } from "./budget-share.ts";

@@ -23,7 +23,7 @@ import { stateEntryPath } from "../host/host-config.ts";
 import { hostFilePath } from "../install/paths.ts";
 import { CANARY_STATE_FILE, machineryFlagOn, parseCanaryState } from "../ticket-mode/seat-prompt/canary-state.ts";
 import { HOME_CHECKOUT, homeProjectDeclaration, TICKET_ONLY_CHECKOUT } from "../project/project-config.ts";
-import { settingsRootOf } from "../lib/settings-root.ts";
+import { settingsRootOf } from "../lib/state-files/settings-root.ts";
 import { hostReaders } from "./host-readers.ts";
 import { createGhReader } from "./replies/gh-reader.ts";
 import type { ConfiguredWatch, Decision, ErrorClass, ExitCodeInput, ExitSignal, Gathered, IssueRef, LineWriter, MainDependencies, Note, Observed, ProviderTable, ProviderToStartInput, ReaderAndRefuses, ReaderAndRefusesInput, RecordNotesInput, RefusalInput, RepositoryRef, Reading, SourceContext, Source, SourcesInput, StartRefusal, StartedProvider, TickNeeds, WatchArgumentsInput, WatchNeeds, WatchResult, WatchSite, BuildProviderInput } from "./watch.types.ts";

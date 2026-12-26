@@ -1,5 +1,5 @@
 /** Test support: what `gate-runner.test.ts` and `gate-runner.e2e.test.ts` share. */
-import type { ThrowingCall } from "../../../../src/lib/thrown-by.types.ts";
+import type { ThrowingCall } from "../../../../src/lib/processes/thrown-by.types.ts";
 import type { RefusalDetail, ThrownError } from "./gate-runner.types.ts";
 
 /** How `run` refused: the error it threw; it fails when `run` threw nothing. */

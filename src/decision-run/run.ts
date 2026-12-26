@@ -1,8 +1,8 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the process is spawned only through the `exec` a caller injects; nothing here imports child_process, reads a file or reaches the tracker.
-import { checkAgainstSchema } from "../lib/json-schema-check.ts";
+import { checkAgainstSchema } from "../lib/values/json-schema-check.ts";
 import type { DecisionFailure, DecisionRunDependencies, DecisionRunInput, DecisionRunResult, ExecOptions, ExecResult } from "./run.types.ts";
-import type { JsonSchema } from "../lib/json-schema-check.types.ts";
+import type { JsonSchema } from "../lib/values/json-schema-check.types.ts";
 
 /** The env a decision run adds: no git instructions in the system prompt, which would vary by checkout and break the cache. */
 export const DECISION_RUN_ENV: Readonly<Record<string, string>> = { CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS: "1" };

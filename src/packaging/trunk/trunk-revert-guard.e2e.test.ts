@@ -37,7 +37,7 @@ import {
   mergeParents, deletedPaths, EXIT,
 } from "../../trunk/trunk-revert-guard.ts";
 import { trunkRedOrders } from "../../trunk/trunk-red.ts";
-import { thrownBy } from "../../lib/thrown-by.ts";
+import { thrownBy } from "../../lib/processes/thrown-by.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { ScriptFailure, ScriptOutput, ScriptRun, ScriptRunner } from "./trunk-revert-guard.e2e.types.ts";
 

@@ -11,7 +11,7 @@ import { pruneVersions } from "../tool-copy/tool-install.ts";
 import { fixUiBuild } from "../doctor/rows/ui-build-row.ts";
 import { healBuildOf } from "../../ticket-mode/ui-server.ts";
 import { publishUiAsset, startReleaseServer } from "../fixtures/release-server.ts";
-import { byText } from "../../lib/by-text.ts";
+import { byText } from "../../lib/text/by-text.ts";
 import type { DeferredWork, MissingBuildBody, ReleaseSource, SourceMaker } from "./ui-build-fallback.types.ts";
 
 /** A built UI as `astro build` leaves it, published as v0.2.0's release asset on a local server: the stand-in for GitHub. */

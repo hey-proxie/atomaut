@@ -22,7 +22,7 @@ import {
 import { newestConclusion } from "../../ci/newest-check-run.ts";
 
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
-import { thrownBy } from "../../lib/thrown-by.ts";
+import { thrownBy } from "../../lib/processes/thrown-by.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import type { CommandFailure, GateRunLink } from "./queue-stalled.types.ts";
 

@@ -25,7 +25,7 @@ import { liftResolvedHolds } from "../../work-gate/org-health.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { byText } from "../../lib/by-text.ts";
+import { byText } from "../../lib/text/by-text.ts";
 import type { Fact, HeldPr, HoldRelease, LiftOptions, NegativeCase, ReleaseState, TickOrder } from "./gate-lifts-resolved-holds.types.ts";
 
 after(standInForFile(({ file }) => (file === "ps" ? { stdout: "" } : undefined)));

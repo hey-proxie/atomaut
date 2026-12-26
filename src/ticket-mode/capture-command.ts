@@ -12,7 +12,7 @@ import type { Readable } from "node:stream";
 import { chromium } from "playwright-core";
 import type { Browser } from "playwright-core";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { stopChild } from "../lib/stop-child.ts";
+import { stopChild } from "../lib/processes/stop-child.ts";
 import { chromiumProblems, chromiumReport } from "../install/programs/chromium.ts";
 import { TOOL_ROOT } from "../install/paths.ts";
 import { saveQueue } from "./queue-store/queue.ts";

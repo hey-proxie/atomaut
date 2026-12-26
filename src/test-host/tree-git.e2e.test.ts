@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { copiedRepository } from "../lib/copied-repository-fixture.ts";
+import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
 import { fixtureGit } from "../lib/git/git-fixture.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { cloneProjectTree, ProjectTreeRefusal } from "./test-host-project-tree.ts";

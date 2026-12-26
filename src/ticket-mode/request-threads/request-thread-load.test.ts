@@ -9,7 +9,7 @@ import { spawn } from "node:child_process";
 import { copyFileSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { isRunning } from "../../lib/stop-child.ts";
+import { isRunning } from "../../lib/processes/stop-child.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { BOARD_THREAD_ROUTES, HOLD_LOG, ROUTES, startThrowawayInstance, timedRead, waitFor } from "../../../scripts/loop-load.ts";
 import type { Health, Throwaway } from "../../../scripts/loop-load.types.ts";

@@ -8,7 +8,7 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { unitFor, type RunResult, type ServiceDependencies, type ServiceName } from "../service.ts";
 import { migrateInstall } from "./tool-migrate.ts";
 import type { OldMacOptions } from "./tool-migrate-launchd.types.ts";
-import { byText } from "../../lib/by-text.ts";
+import { byText } from "../../lib/text/by-text.ts";
 
 const done = (stdout = ""): RunResult => ({ status: 0, stdout, stderr: "" });
 const absent: RunResult = { status: 113, stdout: "", stderr: "Could not find service" };

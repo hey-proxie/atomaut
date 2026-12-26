@@ -10,7 +10,7 @@ import { join, dirname, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
 import { TOOL_ROOT, copyToolAndProject, importClosure, toolFile } from "../tool-copy/copied-tool-fixture.ts";
-import { judgePin, type Declaration } from "../../lib/pin-ratchet.ts";
+import { judgePin, type Declaration } from "../../lib/test-runs/pin-ratchet.ts";
 import { deriveClosureRequirements, createClosureMemo } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { CAUSES, START_CAUSES, JUDGMENT_CAUSES } from "../../failures/cause-declaration.ts";

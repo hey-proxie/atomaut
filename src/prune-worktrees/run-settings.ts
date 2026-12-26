@@ -3,7 +3,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { stateEntryPath } from "../host/host-config.ts";
-import { OPEN_PR_HOLD_FLAG } from "../lib/open-pr-hold-flag.ts";
+import { OPEN_PR_HOLD_FLAG } from "../lib/state-files/open-pr-hold-flag.ts";
 import { ticketWorktreeHold } from "../ticket-mode/worktree-ready/worktree-hold.ts";
 import type { TicketHoldReading, CanaryContents } from "./run-settings.types.ts";
 

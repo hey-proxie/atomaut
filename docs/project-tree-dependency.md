@@ -495,7 +495,7 @@ ATOMAUT_TEST_PROJECT_TREE=<dir> node --import ./src/test-host/test-host-setup.ts
 - A value that is not the top of a git checkout with a commit fails the run. It does not fall back to the fixture.
 - With the variable set, a meta test in each of the two files fails if the tests would still skip.
 
-The workflow `.github/workflows/project-tree-tests.yml` runs the command above against a11ign's `main` every Monday, on request, and on a pull request that touches the two test files, `src/test-host/test-host.ts`, `src/test-host/test-host-setup.ts`, `src/test-host/test-host-project-tree.ts` or its test, `src/lib/settings-root.ts` or the workflow. A change to the code those tests exercise is seen on the next Monday's run. It is not part of `gate`, so a change on a11ign's `main` blocks no pull request here.
+The workflow `.github/workflows/project-tree-tests.yml` runs the command above against a11ign's `main` every Monday, on request, and on a pull request that touches the two test files, `src/test-host/test-host.ts`, `src/test-host/test-host-setup.ts`, `src/test-host/test-host-project-tree.ts` or its test, `src/lib/state-files/settings-root.ts` or the workflow. A change to the code those tests exercise is seen on the next Monday's run. It is not part of `gate`, so a change on a11ign's `main` blocks no pull request here.
 
 ## Open
 

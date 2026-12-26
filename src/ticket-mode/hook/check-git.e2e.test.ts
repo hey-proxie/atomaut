@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { gitOutput, writeStamp } from "../../lib/check-stamp.ts";
+import { gitOutput, writeStamp } from "../../lib/test-runs/check-stamp.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { main } from "../hook.ts";
 import { cliCheckGit } from "./check-gate.ts";

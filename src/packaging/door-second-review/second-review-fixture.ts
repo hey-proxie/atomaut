@@ -7,7 +7,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { skipUnlessProgram } from "../../lib/needs-program.ts";
+import { skipUnlessProgram } from "../../lib/test-runs/needs-program.ts";
 import { oncePerInput } from "../../lib/git/once-per-input.test.support.ts";
 import type { DiffSpec, DoorRunner, Review, ReviewFields, Scenario, SecondReviewRun } from "./index.types.ts";
 

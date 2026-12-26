@@ -9,7 +9,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
-import { folderOf, projectRootOrRefuse } from "../lib/settings-root.ts";
+import { folderOf, projectRootOrRefuse } from "../lib/state-files/settings-root.ts";
 import { hasBareShape, hasTicketOnlyShape, TICKET_ONLY_CHECKOUT } from "../ticket-mode/settings/ticket-only-shape.ts";
 import { ProjectDeclarationRefusal, describe, isObject, requiredField, requiredString, checkRepository } from "../project-config/declaration-field-reads.ts";
 import { readDora } from "../project-config/dora-reading.ts";
@@ -20,7 +20,7 @@ import type { CodeRepository, DeclarationParts, ExitStatusError, HomeDeclaration
 export { ProjectDeclarationRefusal } from "../project-config/declaration-field-reads.ts";
 export { ABSENT_ROUTING, FALLBACK_ROUTES, ROUTES } from "../project-config/routing-reading.ts";
 export type { RouteName } from "../project-config/routing-reading.ts";
-export { SETTINGS_FOLDER } from "../lib/settings-root.ts";
+export { SETTINGS_FOLDER } from "../lib/state-files/settings-root.ts";
 export { TICKET_ONLY_CHECKOUT } from "../ticket-mode/settings/ticket-only-shape.ts";
 export type { DoraRelease, DoraRepository } from "../project-config/dora-reading.types.ts";
 export type { RouteGuidance, RoutingDeclaration, RoutingQuestion } from "../project-config/routing-reading.types.ts";

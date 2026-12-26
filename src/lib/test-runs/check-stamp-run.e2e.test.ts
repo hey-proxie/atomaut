@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { main } from "../../scripts/check-changed.ts";
+import { main } from "../../../scripts/check-changed.ts";
 import { gitOutput, readStamp, stampPathOf } from "./check-stamp.ts";
 import { copiedRepository } from "./copied-repository-fixture.ts";
 

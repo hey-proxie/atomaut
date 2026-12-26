@@ -21,7 +21,7 @@ import { queueRegenerationWords } from "../generated-files/conflict-words.ts";
 import { generatedOf } from "../generated-files/read.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { attempt, attemptAsync } from "../../lib/attempt.ts";
-import { timeOf } from "../../lib/time-of.ts";
+import { timeOf } from "../../lib/values/time-of.ts";
 import type { QueueHead } from "../board-view/queue-head.types.ts";
 import type { Generated } from "../generated-files/declared.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";

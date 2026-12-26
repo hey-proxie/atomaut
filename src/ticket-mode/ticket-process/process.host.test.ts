@@ -14,7 +14,7 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { withSessionBus } from "../../lib/session-bus.ts";
+import { withSessionBus } from "../../lib/processes/session-bus.ts";
 import { fileURLToPath } from "node:url";
 import { SERVICE_UNITS_ENV } from "../../plugins/service-manager-under-tests.ts";
 import { attempt } from "../../lib/attempt.ts";

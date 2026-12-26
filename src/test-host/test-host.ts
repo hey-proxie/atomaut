@@ -8,7 +8,7 @@
  *   - THE OVERRIDE: the run lays its own copy of the fixture project and points `ATOMAUT_HOST` at it. SET AND NOT UNSET: unset, `install/paths.ts`
  *     goes looking for the live host again. `ATOMAUT_HOME` is a directory of the run's whose `host-file` names the fixture too, so code that drops
  *     `ATOMAUT_HOST` on purpose finds the fixture before it reaches the instance service's unit. The host declares a `stateDir` of the run's too,
- *     and the environment names it for a host a test writes itself (`lib/test-run-state.ts`): with none, every reader of the org's state resolves to
+ *     and the environment names it for a host a test writes itself (`lib/test-runs/test-run-state.ts`): with none, every reader of the org's state resolves to
  *     the machine's `~/.cache/atomaut` (HEY-96).
  *   - THE HOME (A11-587): `HOME` is an empty directory of the run's too, and a ticket run's variables (`ATOMAUT_TICKET`, `GH_CONFIG_DIR`) are taken out. On the
  *     agents host a test run otherwise read the machine's `~/.cache/atomaut` (its canary turns the gate's flags ON) and ran as the ticket worker; CI has neither.
@@ -30,9 +30,9 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
-import { browsersPath, namedFolder } from "../lib/playwright-browsers-path.ts";
-import { DECLARATION_IN_SETTINGS, SETTINGS_FOLDER, settingsRootsIn } from "../lib/settings-root.ts";
-import { TEST_RUN_HOME_ENV, TEST_STATE_DIR_ENV } from "../lib/test-run-state.ts";
+import { browsersPath, namedFolder } from "../lib/test-runs/playwright-browsers-path.ts";
+import { DECLARATION_IN_SETTINGS, SETTINGS_FOLDER, settingsRootsIn } from "../lib/state-files/settings-root.ts";
+import { TEST_RUN_HOME_ENV, TEST_STATE_DIR_ENV } from "../lib/test-runs/test-run-state.ts";
 import { cloneProjectTree, namedTreeIn, PROJECT_TREE_ENV, ProjectTreeRefusal } from "./test-host-project-tree.ts";
 import type { Git } from "./test-host-project-tree.types.ts";
 import type { AmendLaidHost, BrowsersEnvironment, ChangedFiles, LayStep, LaidHost, NamedTreeTarget, RemoveLaid } from "./test-host.types.ts";

@@ -7,9 +7,9 @@ import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } fr
 import { basename, dirname, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import ts from "typescript";
-import { byText } from "../../lib/by-text.ts";
-import { TOOL_REPO_ENV } from "../../lib/pin-ratchet.ts";
-import { shellCommandWords } from "../../lib/shell-command-words.ts";
+import { byText } from "../../lib/text/by-text.ts";
+import { TOOL_REPO_ENV } from "../../lib/test-runs/pin-ratchet.ts";
+import { shellCommandWords } from "../../lib/text/shell-command-words.ts";
 import type { CauseEntry, DeclaredCause, FileEntry, FileFilter, FileScan, Inventory, InventoryTotals } from "./gh-call-inventory.types.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));

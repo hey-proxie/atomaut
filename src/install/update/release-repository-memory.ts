@@ -5,7 +5,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { byText } from "../../lib/by-text.ts";
+import { byText } from "../../lib/text/by-text.ts";
 import type { Call, Commit, Repositories, Repository, WorktreeAdd } from "./release-repository-memory.types.ts";
 import { writeTree } from "./release-server-memory.ts";
 

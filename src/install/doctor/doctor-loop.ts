@@ -10,7 +10,7 @@
  *
  * A FAILING ROW SAYS WHEN ITS LATEST SLOW MINUTE ENDED (`at`). The row looks back an hour, so a window that has just begun would otherwise fail on minutes from before it.
  */
-import { clock, counted, nearestRank } from "../../lib/reading-words.ts";
+import { clock, counted, nearestRank } from "../../lib/text/reading-words.ts";
 import { parseMinutes, routeOf } from "../../ticket-mode/instance-health/loop-minutes.ts";
 import type { Check } from "./rows/check-row.types.ts";
 import type { JudgedRow, Route } from "./doctor-loop.types.ts";

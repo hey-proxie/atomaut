@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { skipUnlessProgram } from "../../lib/needs-program.ts";
+import { skipUnlessProgram } from "../../lib/test-runs/needs-program.ts";
 import type { MemoAndVerdictRequest, MintDoorRun } from "./door-retries-a-failed-mint.e2e.types.ts";
 
 const NEEDS_JQ = skipUnlessProgram("jq", "the stand-in gh applies the door's --jq filters with it");

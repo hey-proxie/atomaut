@@ -10,7 +10,7 @@ import { readFile } from "node:fs/promises";
 import { availableParallelism, freemem, loadavg } from "node:os";
 import { join } from "node:path";
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
-import { groupBy } from "../../lib/group-by.ts";
+import { groupBy } from "../../lib/values/group-by.ts";
 import { liveMemorySeams, parseMeminfo, RUN_SCOPE } from "../host-memory/reading.ts";
 import type { MemorySeams } from "../host-memory/reading.types.ts";
 import { parsePsi } from "./psi.ts";

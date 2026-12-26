@@ -10,7 +10,7 @@ import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
-import { skipUnlessProgram } from "../lib/needs-program.ts";
+import { skipUnlessProgram } from "../lib/test-runs/needs-program.ts";
 import { temporaryDirectory, temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import type { JobOutcome, JobRunner, ScriptRun, ScriptStep, ScriptWorkflow, SharedCheckout, StepOutcome } from "./ci-job-script.e2e.types.ts";
 

@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { skipUnlessProgram } from "../../lib/needs-program.ts";
+import { skipUnlessProgram } from "../../lib/test-runs/needs-program.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { DoorOutcome, DoorRequest } from "./reviewer-environment-verdict.types.ts";
 

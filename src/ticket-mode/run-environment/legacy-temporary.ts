@@ -8,7 +8,7 @@ import type { Guard } from "./bounded-removal.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log } from "../pool/pool-state.ts";
 import { isRemovedWithin } from "./bounded-removal.ts";
-import { BOARD_SET_ASIDE_PREFIX, openOwnDirectory } from "../../lib/set-aside.ts";
+import { BOARD_SET_ASIDE_PREFIX, openOwnDirectory } from "../../lib/state-files/set-aside.ts";
 import type { LegacyTemporary, LegacySweepState, Pass, LegacySweepOptions, OpenEntriesRead, OpenEntriesMemo, OpenEntryNote, TakeOneOptions, LegacyJudge, IdleCheck, NamesRead, NamesReadOptions, NameReadOptions } from "./legacy-temporary.types.ts";
 
 /** The shared temporary directory of the host, which every session used before it had a private one. */

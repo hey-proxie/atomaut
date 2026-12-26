@@ -7,7 +7,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { HOME_CHECKOUT, SUPPORTED_SCHEMA, TICKET_ONLY_CHECKOUT } from "../project/project-config.ts";
-import { testRunStateDirectory as testRunStateDirectory } from "../lib/test-run-state.ts";
+import { testRunStateDirectory as testRunStateDirectory } from "../lib/test-runs/test-run-state.ts";
 import { HostConfigRefusal, isObject, optionalPath, parseDeclarationJson, readDeclaration, requiredObject, requiredPath, requiredString } from "../host-config/declaration-fields.ts";
 import { readEvents } from "../host-config/events-declaration.ts";
 import { USER_ACCOUNTS, readGithub, type GithubRole } from "../host-config/github-identity.ts";
@@ -142,7 +142,7 @@ const UNDECLARED_STATE_DIR = ".cache/atomaut";
  * A host with NO `host.json` declares none; one that is there and cannot be read or parsed is REFUSED. With `HOME` unset the home is the account's.
  * A host with no project (ticket-only or bare, HEY-384) declares it in the host file `$ATOMAUT_HOST` names.
  * UNDER `$A11IGN_SHADOW_STATE_DIR` (the candidate gate, #2623 done-when 6) the answer is the runner's COPY, ahead of both, and `host.json` is not read.
- * IN A TEST RUN a host that declares none gets the run's directory in place of the machine's `${HOME}/.cache/atomaut` (`lib/test-run-state.ts`, HEY-96).
+ * IN A TEST RUN a host that declares none gets the run's directory in place of the machine's `${HOME}/.cache/atomaut` (`lib/test-runs/test-run-state.ts`, HEY-96).
  * @param name the entry's name, or "" for the directory itself
  * @param where the host, home and environment the entry is looked up in
  * @param where.host the host whose `stateDir` is used, else the declared host

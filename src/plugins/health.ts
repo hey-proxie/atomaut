@@ -1,5 +1,5 @@
 // @ts-check
-import { singleQuoted } from "../lib/single-quoted.ts";
+import { singleQuoted } from "../lib/text/single-quoted.ts";
 import { isActive } from "../ticket-mode/providers/providers.ts";
 import { blockOf, CONCERN_LABEL, CONCERNS, REQUIRED_CONCERNS } from "./concerns.ts";
 import type { Concern } from "./concerns.ts";

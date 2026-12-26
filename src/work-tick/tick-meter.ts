@@ -1,7 +1,7 @@
 /**
  * The tick's meter: times each named step of one tick, wall and CPU, and reads the totals the cost line reports.
  */
-import { childrenCpuMs, setCensusPhase } from "../lib/spawn-census.ts";
+import { childrenCpuMs, setCensusPhase } from "../lib/test-runs/spawn-census.ts";
 import type { CpuReading, MeterOptions, MeterSources, PhaseReading, Step } from "./tick-meter.types.ts";
 
 export const MS_PER_SECOND = 1000;

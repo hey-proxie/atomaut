@@ -9,7 +9,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { copiedRepository } from "../lib/copied-repository-fixture.ts";
+import { copiedRepository } from "../lib/test-runs/copied-repository-fixture.ts";
 import { installDependencies, updateTool } from "../update-tool-program.ts";
 import { realWorld } from "../install/update/release-world-real.ts";
 import type { InstallHost, HostBody, TreeInstall } from "./dependency-install.e2e.types.ts";

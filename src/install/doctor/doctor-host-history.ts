@@ -12,7 +12,7 @@
  */
 import { parseHistory } from "../host/host-check-history.ts";
 import type { HistoryEntry, HistoryFinding } from "../host/host-check-history.types.ts";
-import { counted } from "../../lib/reading-words.ts";
+import { counted } from "../../lib/text/reading-words.ts";
 import type { Check } from "./rows/check-row.types.ts";
 import type { Breach, SuccessfulRead } from "./doctor-host-history.types.ts";
 

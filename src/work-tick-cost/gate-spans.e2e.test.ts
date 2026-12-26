@@ -16,7 +16,7 @@ import type { NamedSpan, TimedSpan } from "./gate-spans.types.ts";
  * @param before the source that runs before the first span
  */
 const spanningGate = (steps: [string, number][], code = 0, before = ""): string =>
-  `import { endGateSpan } from "./lib/spawn-census.ts";\n${before}`
+  `import { endGateSpan } from "./lib/test-runs/spawn-census.ts";\n${before}`
   + steps.map(([name, ms]) => `await new Promise((resolve) => setTimeout(resolve, ${ms})); endGateSpan(${JSON.stringify(name)}, 0);\n`).join("")
   + `process.exit(${code});\n`;
 
@@ -32,7 +32,7 @@ test("#1050: a span counts the `gh` calls that started inside it and not the tic
   const before = `import { execFileSync } from "node:child_process";\n`
     + `const reads = () => { for (let i = 0; i < 3; i += 1) { try { execFileSync("/nowhere/gh", ["pr", "list"]); } catch {} } };\n`
     + `endGateSpan("startup", 0);\nreads();\nendGateSpan("reads", 0);\n`;
-  const gate = `import { endGateSpan } from "./lib/spawn-census.ts";\n${before}`
+  const gate = `import { endGateSpan } from "./lib/test-runs/spawn-census.ts";\n${before}`
     + `import { execFileSync as run } from "node:child_process";\nrun(process.execPath, ["-e", ${JSON.stringify(burnCpu(150))}]);\nendGateSpan("burn", 0);\nendGateSpan("empty", 0);\nprocess.exit(0);\n`;
   const { lines } = runTick({ gate });
   const byName = Object.fromEntries(lines[0].gateSpans.map((entry: NamedSpan) => [entry.name, entry]));

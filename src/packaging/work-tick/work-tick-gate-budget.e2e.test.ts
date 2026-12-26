@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFil
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { EXIT } from "../../work-tick-program.ts";
-import { completionPath } from "../../lib/tick-completion.ts";
+import { completionPath } from "../../lib/state-files/tick-completion.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { withQuietSides } from "./work-tick-copy.test.support.ts";
 import type { CopiedTickInput } from "./work-tick-gate-budget.e2e.types.ts";

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs, promisify } from "node:util";
 
-import { completionPath } from "../../lib/tick-completion.ts";
+import { completionPath } from "../../lib/state-files/tick-completion.ts";
 import { hostFilePath } from "../../install/paths.ts";
 import { hostMessagingConfig, MessagingConfigRefusal, type MessagingOn, type MessagingSite, messagingOffPlace, messagingSiteOf } from "../config.ts";
 import { createLedger, describeError, readLedgerLines } from "../ledger/ledger.ts";

@@ -13,7 +13,7 @@
  *      convention (`lib/blank-comments.ts`'s `blankComments`): a comment MENTIONING a word is not the
  *      same defect as CODE reading it. The collisions that are not vocabulary are declared below with
  *      their reasons, and since #3232 the invariant is judged against the base the change merges into:
- *      a hit this change ADDS must be declared, and one it removes passes (`lib/pin-ratchet.ts`).
+ *      a hit this change ADDS must be declared, and one it removes passes (`lib/test-runs/pin-ratchet.ts`).
  *   3. a SECOND project's vocabulary, run through the same reader, changes what `row-file.ts` refuses (a
  *      milestone it does not have, a label outside its set), what `row-claim/runner-rule.ts`'s lane rule
  *      reads, and, with an empty `resources` list, what `acceptance-commands.ts` would let an Acceptance
@@ -33,7 +33,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { blankComments } from "../lib/blank-comments.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import { judgePin, type Declaration } from "../lib/pin-ratchet.ts";
+import { judgePin, type Declaration } from "../lib/test-runs/pin-ratchet.ts";
 import { TOOL_ROOT } from "./tool-copy/copied-tool-fixture.ts";
 import type { ParseOutcome } from "./project-vocabulary.types.ts";
 import {

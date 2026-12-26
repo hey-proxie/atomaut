@@ -37,7 +37,7 @@ import { fileURLToPath } from "node:url";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { workGateSource } from "../../lib/work-gate-source.ts";
 import type { CanaryState } from "../../org-health/fleet-build-readings.ts";
-import { byText } from "../../lib/by-text.ts";
+import { byText } from "../../lib/text/by-text.ts";
 import type { CanaryLedgerOptions, DeclaredFlagKey, FlagSwitchReader, GateOrder, TrackerListing, TrackerRow } from "./flag-switch-ledger.types.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "flag-switch-ledger-"));
