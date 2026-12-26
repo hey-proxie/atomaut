@@ -23,7 +23,8 @@ import { setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import { ticketKeyOf } from "../host-memory/words.ts";
 import { gigabytes } from "../jobserver/budget.ts";
-import { CAUSE_SHARE, clip, Hold, nameOf } from "./hold.ts";
+import { shownCommand } from "../stalled-commands/commands.ts";
+import { CAUSE_SHARE, Hold, nameOf } from "./hold.ts";
 import type { Choice, HoldResource, ProcessIdentity } from "./hold.types.ts";
 import { NOTICE_AFTER_MS, ReadNotice } from "./read-notice.ts";
 import type { RunProcess } from "./run-processes.types.ts";
@@ -247,7 +248,7 @@ function reasonOf(hold: Hold, now: number, ending: number | "stopped"): string {
  */
 function commandPhrase(hold: Hold, command: Choice["command"], minutes: number): string {
   const verb = hold.resource === "io" ? "moved" : "used";
-  return `${nameOf(command.process.unit)}'s command \`${clip(command.process.command)}\` (pid ${command.process.pid}) ${verb} ${figureOf(hold.resource, command.total)} in ${minutes} min`;
+  return `${nameOf(command.process.unit)}'s command \`${shownCommand(command.process.command)}\` (pid ${command.process.pid}) ${verb} ${figureOf(hold.resource, command.total)} in ${minutes} min`;
 }
 
 /** `amount` as the figure of a hold on `resource`: gigabytes moved, or CPU minutes used. PURE. */
@@ -262,7 +263,7 @@ const figureOf = (resource: HoldResource, amount: number): string => (resource =
  */
 function stoppedOf(hold: Hold, command: Choice["command"], heldMs: number): CommandStopped {
   const { process } = command;
-  return { kind: "command-stopped", command: clip(process.command), pid: process.pid, resource: hold.resource, heldMs, figure: figureOf(hold.resource, command.total) };
+  return { kind: "command-stopped", command: shownCommand(process.command), pid: process.pid, resource: hold.resource, heldMs, figure: figureOf(hold.resource, command.total) };
 }
 
 /**

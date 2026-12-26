@@ -462,3 +462,15 @@ test("HEY-381: a loop that used the CPU through successive children is stopped o
   await host.looks(10 * MINUTE_LOOKS + 1, grow, CPU_SOME);
   assert.deepEqual(host.sent, ["SIGTERM 12", "SIGTERM 105"]);
 });
+
+test("HEY-381: a stopped tool shell is named by the command it was asked to run, not by its preamble", async () => {
+  const host = rig();
+  bareShell(host);
+  const preamble = `/bin/bash -c source /home/a/.claude/shell-snapshots/snapshot-bash-1.sh 2>/dev/null || true && ${"shopt -u extglob && ".repeat(8)}`;
+  host.put({ ...host.table.get(12)!, command: `${preamble}eval 'for f in big*; do\n sha256sum "$f"; done' < /dev/null && pwd -P >| /tmp/cwd` });
+  const grow = oneAfterAnother(host);
+  await host.looks(10 * MINUTE_LOOKS + 1, grow, IO_FULL);
+  const asked = 'for f in big*; do sha256sum "$f"; done';
+  assert.equal(host.stops[0]!.body.command, asked);
+  assert.ok(host.signals()[0]!.reason.startsWith(`HEY-1's command \`${asked}\` (pid 12) moved `));
+});
