@@ -20,7 +20,7 @@ export const SHAPE_RULES = {
   saysError: /(error|fail(ed|ure|s)?\b|exception|refused|denied|not found|cannot|could not|timed out|unreachable|in use)/i,
   accessLine: /^\S+ - - \[/,
   serverError: /(" |\] code )5\d\d\b/,
-  innerSandbox: /apparmor="DENIED" .*(profile="unprivileged_userns" .*comm="(chrome|chrome-headless|chromium|chromium-browse|headless_shell|firefox|msedge)"|profile="unpriv_bwrap" .*comm="bwrap")/,
+  innerSandbox: /apparmor="DENIED" .*(profile="unprivileged_userns" .*comm="(chrome|chrome-headless|chromium|chromium-browse|headless_shell|firefox|msedge)"|profile="unpriv_bwrap" .*comm="bwrap"|profile="locale" .*comm="locale" family="unix" .*peer="(unpriv_)?bwrap")/,
   keptReport: /^refused \d+ (path\(s\), each with its reason|(HELD |DIRTY )?worktree\(s\))/,
   pruneUnit: /-(tmp|worktree)-prune\.service$/,
   keptPath: /^  (\/|\.\.\.and \d)/,
