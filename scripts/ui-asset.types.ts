@@ -3,7 +3,7 @@ export type TagReadOptions = { cwd?: string; asked?: TagGit };
 
 /**
  * What finding a release tag asks git of the repository at `cwd`. A question git cannot answer throws.
- * `src/packaging/ui-asset-git-memory.test.support.ts` answers the same from memory, and `src/packaging/ui-asset-git.e2e.test.ts` holds the two to one list of cases.
+ * `src/packaging/ui-asset/ui-asset-git-memory.test.support.ts` answers the same from memory, and `src/packaging/ui-asset/ui-asset-git.e2e.test.ts` holds the two to one list of cases.
  */
 export type TagGit = Readonly<{
   /** The commit `sha` names. */

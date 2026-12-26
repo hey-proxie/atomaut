@@ -228,11 +228,29 @@ test("#2174: a drift value that is not a list is 'not asked', never a crash", ()
 
 /**
  * The files, each test in a folder counted as the test file it was split from: `host-units/seat-wrappers.test.ts` is part of `host-units.test.ts`, and needs what that file is declared to need.
+ * A file that was only moved keeps its whole name, which begins with its folder's: `reviewer/reviewer-door-install.test.ts` is judged as itself, so the rest of its folder is not declared with it.
  * @param files the test files, relative to the packaging directory
  */
 function asSplitFrom(files: string[]): string[] {
-  return [...new Set(files.map((file) => (file.includes("/") ? `${file.slice(0, file.indexOf("/"))}.test.ts` : file)))].toSorted(compareCodeUnits);
+  return [...new Set(files.map(declaredNameOf))].toSorted(compareCodeUnits);
 }
+
+/**
+ * The name a test file is declared under.
+ * @param file the test file, relative to the packaging directory
+ */
+function declaredNameOf(file: string): string {
+  if (!file.includes("/")) return file;
+  const folder = file.slice(0, file.indexOf("/"));
+  const name = file.slice(file.lastIndexOf("/") + 1);
+  return name.startsWith(`${folder}-`) ? name : `${folder}.test.ts`;
+}
+
+test("a test that only moved into a folder is judged by its own name, and one split from a file by that file's", () => {
+  assert.equal(declaredNameOf("reviewer/reviewer-door-install.test.ts"), "reviewer-door-install.test.ts");
+  assert.equal(declaredNameOf("host-units/seat-wrappers.test.ts"), "host-units.test.ts");
+  assert.equal(declaredNameOf("host-units.test.ts"), "host-units.test.ts");
+});
 
 /**
  * The `*.test.ts` files of `packagingDirectory`, its folders included, whose import closure derives a `history` requirement.

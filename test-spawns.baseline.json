@@ -38,7 +38,7 @@
     "src/packaging/board-snapshot/primary-launch-refusal.test.ts",
     "src/packaging/board-snapshot/snapshot-directory-resolution.test.ts",
     "src/packaging/decision-declaration.test.ts",
-    "src/packaging/door-refuses-stale-head.test.ts",
+    "src/packaging/door/door-refuses-stale-head.test.ts",
     "src/packaging/flag-switch-ledger.test.ts",
     "src/packaging/fyi-does-not-wake-a-seat.test.ts",
     "src/packaging/gh-call-inventory.test.ts",

@@ -329,7 +329,7 @@ jobs:
       - name: pnpm ui:build -- static files in ui/dist
         run: pnpm ui:build
       # THE RELEASE'S PACK STEP, AS A DRY RUN (A11-191): the same command `release.yml`'s `ui-build` runs, with the tag `dry-run`, writing to the runner and uploading to no Release. A pull request that breaks
-      # how the build is packed fails here and not in the release. `src/packaging/ui-asset.test.ts` holds this install, this build and this pack equal to the release job's.
+      # how the build is packed fails here and not in the release. `src/packaging/ui-asset/ui-asset.test.ts` holds this install, this build and this pack equal to the release job's.
       - name: Pack the UI asset -- atomaut-ui-<tag>.tar.gz and its sha256
         env:
           ASSET_TAG: dry-run
