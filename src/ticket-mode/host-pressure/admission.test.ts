@@ -230,27 +230,25 @@ test("HEY-338: a wait records what of the host it is short of, and a pressed hos
   assert.equal(onOf(onlyMemory), "memory");
 });
 
-/** A worker kind learnt at half a core, which with the margin needs 1 core. */
-const ONE_CORE: Peaks = { "run:worker:a/": Array.from({ length: 5 }, (_, at) => ({ memoryBytes: GB, cores: 0.5, at })) };
 const LIVE_FIRST: UnderWay = { runs: 2, claims: [] };
 const CLAIMED_FIRST: UnderWay = { runs: 1, claims: [{ memoryBytes: GB, tokens: 1, at: 0 }] };
-const BEFORE_NEW_WORDS = "waits for CPU: needs 1 core (learnt from the last 5 worker runs), 0 free";
+const ONE_CORE_SHORT_OF_CPU = "waits for CPU: needs 1 core (learnt from the last 5 worker runs), 0 free";
 
-/** A calm 16-core host where a fixed lease of 13 jobs and one live run leave only the reserve free, with `over` in place of what it names. */
-const onlyReserveFree = (over: Readonly<ViewOverrides> = {}): HostView => view({ sample: hostSample({ load: 14 }), peaks: ONE_CORE, ledger: [reading(13)], ...over });
+/** A calm 16-core host, its worker kind learnt at half a core, where a fixed lease of 13 jobs and one live run leave only the reserve free, with `over` in place of what it names. */
+const onlyReserveFree = (over: Readonly<ViewOverrides> = {}): HostView => view({ sample: hostSample({ load: 14 }), peaks: LIGHT, ledger: [reading(13)], ...over });
 
 test("HEY-431: a one-core worker starts on a core of the reserve while a lease holds all but the reserve", () => {
   assert.deepEqual(admit(WORKER, onlyReserveFree(), BUSY), { start: true, claim: { memoryBytes: Math.ceil(1.2 * GB), tokens: 1 } });
 });
 
 test("HEY-431: a second one-core worker waits, whether the first is a live run or a claim, and is told the reserve is partly used", () => {
-  const wait = `${BEFORE_NEW_WORDS}; no core even with the reserve: 1 of the 2 cores kept for short work is free, and a long start takes one only when all are`;
+  const wait = `${ONE_CORE_SHORT_OF_CPU}; no core even with the reserve: 1 of the 2 cores kept for short work is free, and a long start takes one only when all are`;
   for (const underWay of [LIVE_FIRST, CLAIMED_FIRST]) assert.deepEqual(admit(WORKER, onlyReserveFree(), underWay), { wait, brief: "needs 1 core", on: "load" });
 });
 
 test("HEY-431: a one-core worker is told how many of the reserve's cores are free when none is", () => {
   const wait = waitOf(admit(WORKER, onlyReserveFree(), { runs: 3, claims: [] }));
-  assert.equal(wait, `${BEFORE_NEW_WORDS}; no core even with the reserve: 0 of the 2 cores kept for short work are free, and a long start takes one only when all are`);
+  assert.equal(wait, `${ONE_CORE_SHORT_OF_CPU}; no core even with the reserve: 0 of the 2 cores kept for short work are free, and a long start takes one only when all are`);
 });
 
 test("HEY-431: a host under pressure starts no one-core worker on the reserve", () => {
@@ -258,7 +256,7 @@ test("HEY-431: a host under pressure starts no one-core worker on the reserve", 
   assert.deepEqual(admit(WORKER, pressed, BUSY), { wait: "waits while the host is under pressure (memory some 12.0%)", brief: "host under pressure" });
 });
 
-const lentOnlyOnCalm = (is: string): string => `${BEFORE_NEW_WORDS}; the 2 cores kept for short work are lent to a long start only on a calm host (the host is ${is})`;
+const lentOnlyOnCalm = (is: string): string => `${ONE_CORE_SHORT_OF_CPU}; the 2 cores kept for short work are lent to a long start only on a calm host (the host is ${is})`;
 
 test("HEY-431: a host that is busy or not judged yet lends no core of the reserve, and the wait says so", () => {
   const busyHost = onlyReserveFree({ state: BUSY_STATE });
@@ -294,7 +292,7 @@ function startOnCores(cores: number, jobs: number): ReturnType<typeof admit> {
 
 test("HEY-431: an 8-core host lends one core of its reserve, and a 4-core host, which keeps one, lends none", () => {
   assert.ok("start" in startOnCores(8, 5));
-  assert.equal(waitOf(startOnCores(4, 2)), `${BEFORE_NEW_WORDS}; 1 core and 2.0 GB kept for short work`);
+  assert.equal(waitOf(startOnCores(4, 2)), `${ONE_CORE_SHORT_OF_CPU}; 1 core and 2.0 GB kept for short work`);
 });
 
 test("HEY-431: a CPU figure of nothing is one that was never measured, so it takes none of the reserve", () => {
@@ -304,7 +302,7 @@ test("HEY-431: a CPU figure of nothing is one that was never measured, so it tak
 
 test("HEY-431: a start that fits only in borrowed memory is not lent a core of the reserve", () => {
   const host = onlyReserveFree({ sample: hostSample({ load: 15 }), ledger: [reading(14, 40 * GB)] });
-  assert.equal(waitOf(admit(WORKER, host, IDLE)), `${BEFORE_NEW_WORDS}; 2 cores and 2.0 GB kept for short work`);
+  assert.equal(waitOf(admit(WORKER, host, IDLE)), `${ONE_CORE_SHORT_OF_CPU}; 2 cores and 2.0 GB kept for short work`);
 });
 
 /** {@link onlyReserveFree} with an elastic lease that started with 13 jobs and now holds `jobs`. */
