@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tickCostPath } from "../work-tick-program.ts";
 import type { DirectoryUse, ScriptedReadings, Tick } from "./tick-run-fixture.types.ts";
-import { addTickScripts, OWN_TICK_ENTRIES, wakeScriptIn } from "../packaging/tick-tree.test.support.ts";
+import { addTickScripts, OWN_TICK_ENTRIES, wakeScriptIn } from "../packaging/tick/tick-tree.test.support.ts";
 
 export const SRC = fileURLToPath(new URL("..", import.meta.url));
 const PRELOAD = join(SRC, "lib", "crash-exit.ts");

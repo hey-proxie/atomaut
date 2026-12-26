@@ -17,7 +17,7 @@ import { HOLDER_NAME, RUNS_LOG } from "../../suite-slots/suite-slot-record.ts";
 import { NICE_LEVEL, runUnderSlot, SLOT_DIR_ENV, SLOT_ENV } from "../../suite-slots/suite-slots.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import type { Condition, FullHost, FullHostMemo, Run, StartRunOptions, UnreapedRun } from "./suite-slot-hold.types.ts";
-import { isLockFree, lockFreedWithin, locksAreListed } from "../slot-lock.test.support.ts";
+import { isLockFree, lockFreedWithin, locksAreListed } from "../slot-ceiling/slot-lock.test.support.ts";
 import { whileStopped } from "./suite-slot-hold-stopped.ts";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));

@@ -1,7 +1,7 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the probe is handed a stub runner that records the argument list; nothing here spawns `gh` or reaches the network
 /**
- * A11-160 (step 9): THE TICK SNAPSHOT'S CONDITIONAL PROBE AND HOW GITHUB'S `-i` BLOCK IS READ (moved from `src/packaging/tick-snapshot.test.ts` and `src/events/event-drift.test.ts`). The tick DECIDES what a status and a tag mean (a 304 is
+ * A11-160 (step 9): THE TICK SNAPSHOT'S CONDITIONAL PROBE AND HOW GITHUB'S `-i` BLOCK IS READ (moved from `src/packaging/tick/tick-snapshot.test.ts` and `src/events/event-drift.test.ts`). The tick DECIDES what a status and a tag mean (a 304 is
  * no change, a 404 is a repository with no Actions); here is what is SENT (`api -i`, the held tag as `If-None-Match`) and how the answer is read.
  */
 import { test } from "node:test";

@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { COMMANDS } from "../../commands.ts";
-import { limitFault, restarts } from "../../packaging/restart-limit-fixture.ts";
+import { limitFault, restarts } from "../../packaging/restart-limits/restart-limit-fixture.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { addRelease } from "../terminal-holder/terminal-release-fixture.ts";
 import { reloadService, restartService, SERVICE_NAMES, servicePath, serviceState, startService, stopService, unitFor, type ServiceDependencies } from "../service.ts";

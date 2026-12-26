@@ -17,7 +17,7 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
 import { runUnderSlot, SLOT_ENV } from "../../suite-slots/suite-slots.ts";
-import { isLockFree } from "../slot-lock.test.support.ts";
+import { isLockFree } from "../slot-ceiling/slot-lock.test.support.ts";
 import type { Condition } from "./suite-slot-hold.types.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "suite-slots-e2e-"));

@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import { EXIT } from "../../work-tick-program.ts";
 import { completionPath, readCompletion } from "../../lib/tick-completion.ts";
 import type { Tick } from "./work-tick-completion-record.e2e.types.ts";
-import { addTickScripts, OWN_TICK_ENTRIES, wakeScriptIn } from "../tick-tree.test.support.ts";
+import { addTickScripts, OWN_TICK_ENTRIES, wakeScriptIn } from "../tick/tick-tree.test.support.ts";
 
 const SRC = fileURLToPath(new URL("../..", import.meta.url));
 const PRELOAD = join(SRC, "lib", "crash-exit.ts");

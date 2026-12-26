@@ -12,7 +12,7 @@ import { completionPath } from "../../lib/tick-completion.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { withQuietSides } from "./work-tick-copy.test.support.ts";
 import type { CopiedTickInput } from "./work-tick-gate-budget.e2e.types.ts";
-import { addTickScripts, OWN_TICK_ENTRIES, wakeScriptIn } from "../tick-tree.test.support.ts";
+import { addTickScripts, OWN_TICK_ENTRIES, wakeScriptIn } from "../tick/tick-tree.test.support.ts";
 
 const SRC = fileURLToPath(new URL("../..", import.meta.url));
 /** The gate budget of the copy, in milliseconds: short, so that a test does not wait for the real five minutes. */

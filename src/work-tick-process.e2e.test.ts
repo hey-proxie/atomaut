@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { forgetActivation } from "./plugins/active.ts";
 import { inDirectory } from "./ticks/work-tick-health-fixture.ts";
 import { TICK_KILLED, readMarker, tickMarkerPath } from "./ticks/work-tick-health.ts";
-import { addTickScripts, OWN_TICK_ENTRIES, wakeScriptIn } from "./packaging/tick-tree.test.support.ts";
+import { addTickScripts, OWN_TICK_ENTRIES, wakeScriptIn } from "./packaging/tick/tick-tree.test.support.ts";
 
 afterEach(() => forgetActivation());
 

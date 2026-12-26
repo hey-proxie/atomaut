@@ -301,7 +301,7 @@ test("#1101: NO test file imports another test file — the cause, not the sympt
 });
 
 test("#1101: this file's reported test count equals what it declares", () => {
-  const file = fileURLToPath(new URL("../workflow-run-liveness.test.ts", import.meta.url));
+  const file = fileURLToPath(new URL("../workflow-runs/workflow-run-liveness.test.ts", import.meta.url));
   const declared = readFileSync(file, "utf8").split("\n")
     .filter((line) => line.startsWith("test(")).length;
   const { NODE_TEST_CONTEXT, ...environment } = process.env;

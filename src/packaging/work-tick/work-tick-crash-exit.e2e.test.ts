@@ -12,7 +12,7 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { EXIT } from "../../work-tick-program.ts";
 import { withQuietSides } from "./work-tick-copy.test.support.ts";
 import type { EntryRunOptions, TickStubs } from "./work-tick-crash-exit.e2e.types.ts";
-import { addTickScripts, OWN_TICK_ENTRIES, wakeScriptIn } from "../tick-tree.test.support.ts";
+import { addTickScripts, OWN_TICK_ENTRIES, wakeScriptIn } from "../tick/tick-tree.test.support.ts";
 
 const SRC = fileURLToPath(new URL("../..", import.meta.url));
 const PRELOAD = join(SRC, "lib", "crash-exit.ts");

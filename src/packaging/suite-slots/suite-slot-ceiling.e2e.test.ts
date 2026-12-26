@@ -14,8 +14,8 @@ import { after, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { END_GRACE_MS, MAX_HOLD_MS, WATCH_SCRIPT, watchArguments } from "../../suite-slots/suite-slots.ts";
-import { environment, freed, freshIn, isGone, killAll, overruns, pause, pidIn, procText, slotLock, until } from "../slot-ceiling.test.support.ts";
-import { isLockFree } from "../slot-lock.test.support.ts";
+import { environment, freed, freshIn, isGone, killAll, overruns, pause, pidIn, procText, slotLock, until } from "../slot-ceiling/slot-ceiling.test.support.ts";
+import { isLockFree } from "../slot-ceiling/slot-lock.test.support.ts";
 
 
 const HOLD = fileURLToPath(new URL("../../suite-slots/suite-slot-hold.ts", import.meta.url));
