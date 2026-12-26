@@ -6,7 +6,7 @@ import * as audit from "./ready-label-audit.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow, type FakeRowsWorld } from "../plugins/fakes/code-host-rows.ts";
-import { holdRepository } from "../plugins/fakes/code-host-health.ts";
+import { holdRepository } from "../plugins/fakes/reports/code-host-health.ts";
 import type { CapturedBody, FixtureRepository, FixtureRow } from "./ready-label-audit.types.ts";
 
 const HOME = "a11ign/a11ign";

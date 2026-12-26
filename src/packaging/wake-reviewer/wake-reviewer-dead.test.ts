@@ -23,7 +23,7 @@ import { listingIsComplete } from "../../agents/herdr-agents.ts";
 import { readReviewerRegistry } from "../../work-gate/causes/org-health-reviewer-auth.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { fakePull } from "../../plugins/fakes/code-host-pulls.ts";
+import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
 import { REPO } from "../../project/project-identity.ts";
 import type { DirectoryBody, HerdrOptions, Line, OptionalRefusal, PassesOptions, PassSeams, Registry } from "./wake-reviewer-dead.types.ts";
 import type { LabelledAgent } from "../../index.types.ts";

@@ -35,7 +35,7 @@ import { CAUSES, JUDGMENT_CAUSES, START_CAUSES } from "../../failures/cause-decl
 import { routeWithFallback } from "../../wake/exit-and-limits.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { trunkRunsKey } from "../../plugins/fakes/code-host-queue.ts";
+import { trunkRunsKey } from "../../plugins/fakes/pulls/code-host-queue.ts";
 import type { CausedOrder, FakeGhState, RoutingRefusal, RunFactsSeed, TrunkRedFacts } from "./trunk-revert.types.ts";
 
 afterEach(() => forgetActivation());

@@ -9,15 +9,15 @@ import { existsSync, readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { DEFAULT_KEYWORDS, type AutomaticCompletionUndo, type FiledTicket, type NewTicket, type PullState, type StateMove, type Ticket, type TicketComment } from "../contracts/tracker.ts";
 import type { TicketSource, TrackerSetup } from "../contracts/tracker.types.ts";
-import { EPOCH, completedBy, heldOf, isOpen, withStatus } from "./tracker-held.ts";
-import type { Completion, FakeRelation, Tickets } from "./tracker-held.types.ts";
-import type { BoardComment } from "./tracker-reads.types.ts";
+import { EPOCH, completedBy, heldOf, isOpen, withStatus } from "./tickets/tracker-held.ts";
+import type { Completion, FakeRelation, Tickets } from "./tickets/tracker-held.types.ts";
+import type { BoardComment } from "./tickets/tracker-reads.types.ts";
 import type { EpicToHold, FakeCreated, FakeFiling, FakeRecords, FakeSetup, FakeStores, FilingDependencies, HoldTicket, HoldTicketInStores, KnownTeam, NamedState, OpenTicketKey, StateToAdd, TicketClaim, UndoRecord } from "./tracker.types.ts";
-import { projectReadsOf, readsOf } from "./tracker-reads.ts";
-import { upkeepControlsOf, upkeepOf } from "./tracker-upkeep.ts";
-import { FAKE_TRACKER_WRITING } from "./tracker-writing.ts";
+import { projectReadsOf, readsOf } from "./tickets/tracker-reads.ts";
+import { upkeepControlsOf, upkeepOf } from "./tickets/tracker-upkeep.ts";
+import { FAKE_TRACKER_WRITING } from "./tickets/tracker-writing.ts";
 
-export { FAKE_TRACKER_WRITING } from "./tracker-writing.ts";
+export { FAKE_TRACKER_WRITING } from "./tickets/tracker-writing.ts";
 
 /** The states every team of the fake has, by name, with the type the tracker gives each (contract 1.10's `setState` moves by name). */
 export const FAKE_STATES: readonly NamedState[] = Object.freeze([

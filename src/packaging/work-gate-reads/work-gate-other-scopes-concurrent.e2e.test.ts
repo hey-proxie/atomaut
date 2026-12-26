@@ -23,7 +23,7 @@ import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "../../host/host-config
 import { BATCH_MAX_CALLS, runBatch } from "../../work-gate/reads/read-memo-and-exit.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { askingRunFirst, standIn } from "../../plugins/fakes/waves.test.support.ts";
+import { askingRunFirst, standIn } from "../../plugins/fakes/rows/waves.test.support.ts";
 import { STATE, SHADOW_BEFORE, giveOtherWorkflowsNoRuns } from "./work-gate-other-scopes-concurrent.test.support.ts";
 import type { Call, FailedAnswer } from "./work-gate-other-scopes-concurrent.types.ts";
 

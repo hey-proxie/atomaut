@@ -25,7 +25,7 @@ import { readOtherScopes } from "../../work-gate.ts";
 import { readScopeTrunkRed } from "../../work-gate/tick/tick-decisions-and-flags.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { askingRunFirst, standIn } from "../../plugins/fakes/waves.test.support.ts";
+import { askingRunFirst, standIn } from "../../plugins/fakes/rows/waves.test.support.ts";
 import { STATE, SHADOW_BEFORE, OTHERS, OTHER_CODE, giveOtherWorkflowsNoRuns } from "./work-gate-other-scopes-concurrent.test.support.ts";
 import type { Answer, Call, RefusalOf, RunFunction, ThrownGhError } from "./work-gate-other-scopes-concurrent.types.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";

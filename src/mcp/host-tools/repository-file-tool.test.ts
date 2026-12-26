@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
 import type { RepositoryPathRead } from "../../plugins/contracts/code-host-repository-path.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { repositoryPathKey } from "../../plugins/fakes/code-host-repository-path.ts";
+import { repositoryPathKey } from "../../plugins/fakes/repository/code-host-repository-path.ts";
 import { mcpRoutes } from "../../ticket-mode/board-routes/mcp-routes.ts";
 import { CONCISE_BYTES, DETAIL_BYTES } from "../cap.ts";
 import { fakeBoard } from "../board/fake-board.test.support.ts";

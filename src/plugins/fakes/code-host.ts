@@ -1,29 +1,29 @@
 // @ts-check
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { branchCiOf, workflowRunsOf, workflowStandingsOf } from "./code-host-ci.ts";
-import { stackSettlesOf } from "./code-host-stack-settles.ts";
+import { branchCiOf, workflowRunsOf, workflowStandingsOf } from "./checks/code-host-ci.ts";
+import { stackSettlesOf } from "./pulls/code-host-stack-settles.ts";
 import { createFakeRows, emptyRowsWorld } from "./code-host-rows.ts";
-import { pullRecordsOf } from "./code-host-pull-record.ts";
-import type { FakeQueuedHeads, FakeUnqueued } from "./code-host-unqueued.types.ts";
-import { queuedHeadsOf, unqueuedOf } from "./code-host-unqueued.ts";
-import { HOST } from "./code-host-fake-state.ts";
-import { checksAndClaimsOf } from "./code-host-fake-checks.ts";
-import { equalPatchesOf } from "./code-host-fake-equal-patch.ts";
-import { readsOf } from "./code-host-fake-pull-reads.ts";
-import { repositoriesOf } from "./code-host-fake-repositories.ts";
-import { actionsOf, branchUpdatesOf, closesOf, commentsOf, queuesOf, stackMergesOf } from "./code-host-fake-pull-actions.ts";
+import { pullRecordsOf } from "./pulls/code-host-pull-record.ts";
+import type { FakeQueuedHeads, FakeUnqueued } from "./pulls/code-host-unqueued.types.ts";
+import { queuedHeadsOf, unqueuedOf } from "./pulls/code-host-unqueued.ts";
+import { HOST } from "./repository/code-host-fake-state.ts";
+import { checksAndClaimsOf } from "./checks/code-host-fake-checks.ts";
+import { equalPatchesOf } from "./pulls/code-host-fake-equal-patch.ts";
+import { readsOf } from "./pulls/code-host-fake-pull-reads.ts";
+import { repositoriesOf } from "./repository/code-host-fake-repositories.ts";
+import { actionsOf, branchUpdatesOf, closesOf, commentsOf, queuesOf, stackMergesOf } from "./pulls/code-host-fake-pull-actions.ts";
 import type { CodeHostEvent, CodeHostWrapper, WrapperInputs } from "../contracts/code-host.ts";
-import type { FakeBranchCi, FakeWorkflowRuns, FakeWorkflowStandings } from "./code-host-ci.types.ts";
-import type { FakeStackSettles } from "./code-host-stack-settles.types.ts";
-import type { FakeRepositoryPaths } from "./code-host-repository-path.types.ts";
-import { repositoryPathsOf } from "./code-host-repository-path.ts";
-import type { FakeBranchUpdates, FakeChecksAndClaims, FakeCiRuns, FakeCloses, FakeComments, FakePull, FakeQueues, FakeRepositories, FakeStackMerges, FakeWrapperState, Pulls, Subscriber } from "./code-host-fake-state.types.ts";
+import type { FakeBranchCi, FakeWorkflowRuns, FakeWorkflowStandings } from "./checks/code-host-ci.types.ts";
+import type { FakeStackSettles } from "./pulls/code-host-stack-settles.types.ts";
+import type { FakeRepositoryPaths } from "./repository/code-host-repository-path.types.ts";
+import { repositoryPathsOf } from "./repository/code-host-repository-path.ts";
+import type { FakeBranchUpdates, FakeChecksAndClaims, FakeCiRuns, FakeCloses, FakeComments, FakePull, FakeQueues, FakeRepositories, FakeStackMerges, FakeWrapperState, Pulls, Subscriber } from "./repository/code-host-fake-state.types.ts";
 import type { CodeHost, DefaultBranchRed, HostRepository, MergeFlow, PullListener, RepositoryOwner, RetargetRequest, VerdictDoor } from "../contracts/code-host.types.ts";
 import type { NoteRetargetScope, PushAccessSeat, Retarget, ReviewRequest, SweepPullArguments } from "./code-host.types.ts";
-export { equalPatchApprovalOf } from "./code-host-fake-equal-patch.ts";
-export { queueFailureKey } from "./code-host-fake-pull-actions.ts";
-export type { FakeBranchUpdates, FakeChecksAndClaims, FakeCiRuns, FakeCloses, FakeComments, FakePull, FakeQueues, FakeRepositories, FakeStackMerges, FakeWrapperState } from "./code-host-fake-state.types.ts";
+export { equalPatchApprovalOf } from "./pulls/code-host-fake-equal-patch.ts";
+export { queueFailureKey } from "./pulls/code-host-fake-pull-actions.ts";
+export type { FakeBranchUpdates, FakeChecksAndClaims, FakeCiRuns, FakeCloses, FakeComments, FakePull, FakeQueues, FakeRepositories, FakeStackMerges, FakeWrapperState } from "./repository/code-host-fake-state.types.ts";
 
 /** The fake world of one host: what the fake code host keeps. */
 export type FakeWorld = ReturnType<typeof fakeWorldOf>;

@@ -6,7 +6,7 @@ import { fileOutsideIdleTriage, OUTSIDE_IDLE_LABEL, OUTSIDE_IDLE_MS, outsideIdle
 import { OUTSIDE, INSIDE, reviewTrustOf } from "../../review/review-trust.ts";
 import type { DeclaredIdentities } from "../../review/review-trust.types.ts";
 import { CHAIRMAN_LOGINS } from "../../work-gate/vocabulary.ts";
-import { forgetActivation, messagingHost } from "../../plugins/fakes/messaging-world.test.support.ts";
+import { forgetActivation, messagingHost } from "../../plugins/fakes/messages/messaging-world.test.support.ts";
 import type { Pr, TickOptions } from "./outside-pr-idle-triage.types.ts";
 
 const NOW = Date.parse("2026-10-15T09:00:00Z");

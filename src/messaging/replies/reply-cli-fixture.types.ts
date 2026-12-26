@@ -1,4 +1,4 @@
-import type { FakeRowsWorld } from "../../plugins/fakes/messaging-world.test.support.ts";
+import type { FakeRowsWorld } from "../../plugins/fakes/messages/messaging-world.test.support.ts";
 import type { createFakeProvider } from "../providers/fake-provider.ts";
 
 /** A seed that puts rows into the fake GitHub a run reads. */

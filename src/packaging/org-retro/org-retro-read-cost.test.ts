@@ -9,7 +9,7 @@ import { freshRetroReads, readInertOptions, readMergedRowOpen } from "../../org-
 import { keepRetroReads, readRetroReads, resetRetroTally, retroReadsLine, RETRO_READS_FILE } from "../../org-retro.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { holdRepository, withRepositoryReads } from "../../plugins/fakes/code-host-health.ts";
+import { holdRepository, withRepositoryReads } from "../../plugins/fakes/reports/code-host-health.ts";
 import { watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";
 import type { AcceptanceReadRequest, MarkedRow, MergedPullOptions, MergedPullRequest, RowsWorldHost, ScratchDirectoryScene } from "./org-retro-read-cost.types.ts";
 

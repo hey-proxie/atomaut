@@ -23,7 +23,7 @@ const { MAX_REFUSALS, STOP_HOOK_BOUND_KIND, STOP_HOOK_DIR, claimedRowOf, main, p
 const { forgetActivation, substituteCodeHost } = await import("../plugins/active.ts");
 const { createFakeCodeHost } = await import("../plugins/fakes/code-host.ts");
 const { fakeRow } = await import("../plugins/fakes/code-host-rows.ts");
-const { fakePull } = await import("../plugins/fakes/code-host-pulls.ts");
+const { fakePull } = await import("../plugins/fakes/pulls/code-host-pulls.ts");
 
 afterEach(() => forgetActivation());
 

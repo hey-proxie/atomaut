@@ -11,7 +11,7 @@ import { holdForGithubIncident, githubIncidentOf, githubIncidentOrder } from "..
 import { workGateSource } from "../../lib/source-reading/work-gate-source.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import type { FakeJob } from "../../plugins/fakes/code-host-gate.ts";
+import type { FakeJob } from "../../plugins/fakes/checks/code-host-gate.ts";
 import { summary } from "./work-gate-github-incident.test.support.ts";
 import type { GateOrder, HoldOptions, SeenPulls, HoldResult, ReplyKind, StatusReading } from "./work-gate-github-incident.types.ts";
 

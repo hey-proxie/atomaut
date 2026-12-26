@@ -19,7 +19,7 @@ import {
 import { main as prOpen, EXIT_NOTHING_SENT } from "../../pulls/pr-open.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { fakePull } from "../../plugins/fakes/code-host-pulls.ts";
+import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
 import type { ChangeInput } from "./hand-fix-ledger.types.ts";
 
 afterEach(() => forgetActivation());

@@ -12,7 +12,7 @@ import { NOW } from "./board/board-cases.test.support.ts";
 import { serveFakeBoard, fakeBoard } from "./board/fake-board.test.support.ts";
 import type { InputSchemaRequired } from "./board/fake-board.test.support.types.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { repositoryPathKey } from "../plugins/fakes/code-host-repository-path.ts";
+import { repositoryPathKey } from "../plugins/fakes/repository/code-host-repository-path.ts";
 import { mcpRoutes } from "../ticket-mode/board-routes/mcp-routes.ts";
 import { replyTo } from "./protocol.ts";
 import { boardTools, serveFromCommandLine, startRefusal } from "./server.ts";

@@ -15,7 +15,7 @@ import { outsideArmPass, type OutsideArmPr } from "../../pulls/auto-arm-sweep-pr
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
-import { fakePull } from "../../plugins/fakes/code-host-pulls.ts";
+import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
 import { performActions } from "../../work-gate/orders.ts";
 import { settledVerdictOrder } from "../../work-gate/pr-orders/pr-gate-readings.ts";
 import { holderOrdersOf } from "../../pulls/pr-hold-state.ts";

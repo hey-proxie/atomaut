@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { holdTargetIdleReason, idleHoldIncident, IDLE_HOLD_MINUTES, IDLE_HOLD_CLASS } from "../../pulls/pr-hold-state.ts";
 import type { HoldTarget, PullRequestRef } from "../../pulls/pr-hold-state.ts";
 import { parseWaits, WAIT_MARKER } from "../../holds/wait-condition.ts";
-import { holdOverFake } from "../../plugins/fakes/pr-hold-cli.test.support.ts";
+import { holdOverFake } from "../../plugins/fakes/pulls/pr-hold-cli.test.support.ts";
 import type { TargetRow } from "./pr-hold-idle-target.types.ts";
 
 const FIRST = "a11ign/a11ign";

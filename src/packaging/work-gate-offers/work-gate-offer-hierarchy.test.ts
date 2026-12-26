@@ -15,7 +15,7 @@ import { CHAIRMAN_PRIORITY_LABEL } from "../../work-gate/vocabulary.ts";
 import { parseProjectDeclaration } from "../../project/project-config.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { seedLabelHistory } from "../../plugins/fakes/code-host-gate.ts";
+import { seedLabelHistory } from "../../plugins/fakes/checks/code-host-gate.ts";
 import type { ChairmanReader, FreshOrder, StderrBody, Labellers, NumberedRow, PromptOrder, ReadyOptions, Row, StderrWrite } from "./work-gate-offer-hierarchy.types.ts";
 
 const DECLARATION = {

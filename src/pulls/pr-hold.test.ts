@@ -13,8 +13,8 @@ import type { CycleShape, DeclaredPullRequest, HeldPrFixture, HeldPrOver, Memory
 import { WAIT_MARKER } from "../holds/wait-condition.ts";
 import { HOLD_HOLDERS_FILE, holdHolderOrdersNow } from "../work-gate/causes/pr-holds.ts";
 import { workGateSource } from "../lib/source-reading/work-gate-source.ts";
-import { holdOverFake } from "../plugins/fakes/pr-hold-cli.test.support.ts";
-import type { HoldPull } from "../plugins/fakes/pr-hold-cli.types.ts";
+import { holdOverFake } from "../plugins/fakes/pulls/pr-hold-cli.test.support.ts";
+import type { HoldPull } from "../plugins/fakes/pulls/pr-hold-cli.types.ts";
 import assert from "node:assert/strict";
 
 const MINUTE = 60_000;

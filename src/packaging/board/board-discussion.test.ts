@@ -22,7 +22,7 @@ import {
 import { REPO } from "../../board/board-data.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import type { FakeDiscussion } from "../../plugins/fakes/code-host-board.ts";
+import type { FakeDiscussion } from "../../plugins/fakes/reports/code-host-board.ts";
 import { watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";
 import type { EditionDiscussion } from "./board-discussion.types.ts";
 

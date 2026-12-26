@@ -14,7 +14,7 @@ import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { BOTH_HELD, FIRST, KEYED, PR, heldPr } from "./pr-hold-any-declared-repository.test.support.ts";
 import type { Repos } from "./pr-hold-any-declared-repository.test.support.types.ts";
 import type { Fact, LiftSwitches, NegativeCase } from "./pr-hold-any-declared-repository.types.ts";
-import { holdOverFake } from "../../plugins/fakes/pr-hold-cli.test.support.ts";
+import { holdOverFake } from "../../plugins/fakes/pulls/pr-hold-cli.test.support.ts";
 
 afterEach(() => forgetActivation());
 

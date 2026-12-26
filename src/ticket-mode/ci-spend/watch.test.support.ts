@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { branchCiKey } from "../../plugins/fakes/code-host-ci.ts";
+import { branchCiKey } from "../../plugins/fakes/checks/code-host-ci.ts";
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
