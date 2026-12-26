@@ -295,9 +295,9 @@ export function machineryValues({ facts, since, now, memo }: MachineryValuesInpu
 }
 
 function clockFamiliesOf({ facts, now, memo }: ClockFamiliesInput): ClockFamilies {
-  const conflicting = facts.conflictingIdle ?? null;
-  const outside = facts.sessionPrOutside ?? null;
-  const ownerless = facts.ownerless ?? null;
+  const conflicting = facts.conflictingIdle;
+  const outside = facts.sessionPrOutside;
+  const ownerless = facts.ownerless;
   const kept = Object.fromEntries(Object.entries(memo).filter(([key]) => (facts.unarmed === null || !key.startsWith("unarmed:")) && (ownerless === null || !key.startsWith("ownerless:")) && (conflicting === null || !key.startsWith("conflict:")) && (outside === null || !key.startsWith("outside:"))));
   const unarmed = clockFamily({ numbers: facts.unarmed, prefix: "unarmed:", memo, now, minutes: UNQUEUED_MINUTES });
   const ownerlessFam = clockFamily({ numbers: ownerless, prefix: "ownerless:", memo, now, minutes: UNQUEUED_MINUTES });
@@ -307,7 +307,7 @@ function clockFamiliesOf({ facts, now, memo }: ClockFamiliesInput): ClockFamilie
 }
 
 function verdictValuesOf({ facts, now, clocks }: ValueInputs): Record<string, number | null> {
-  const written = facts.verdictUndelivered ?? null;
+  const written = facts.verdictUndelivered;
   const undelivered = written === null ? null : written.filter((at) => now - at >= VERDICT_UNDELIVERED_MINUTES * MS_PER_MINUTE).length;
   return {
     [MACHINERY_SIGNALS.VERDICT_WRITTEN_UNDELIVERED]: undelivered,
@@ -329,7 +329,7 @@ function refusalValuesOf({ facts, since, now, clocks }: ValueInputs): Record<str
 function releaseValuesOf({ facts, since, now, clocks }: ValueInputs): Record<string, number | null> {
   return {
     [MACHINERY_SIGNALS.INCIDENTS_NOT_REAL]: null,
-    [MACHINERY_SIGNALS.BOARD_TRUTH]: facts.boardTruthOffers ?? null,
+    [MACHINERY_SIGNALS.BOARD_TRUTH]: facts.boardTruthOffers,
     [MACHINERY_SIGNALS.RATE_LIMIT_REFUSALS]: null,
     [MACHINERY_SIGNALS.RELEASE_FAILURES]: failedRunCount({ releaseRuns: facts.releaseRuns, since, now }),
     [MACHINERY_SIGNALS.OWNERLESS_PR_UNREACHED]: clocks.ownerless.aged,
@@ -338,8 +338,8 @@ function releaseValuesOf({ facts, since, now, clocks }: ValueInputs): Record<str
 
 function ejectionValuesOf({ facts, since, now }: ValueInputs): Record<string, number | null> {
   const isInSpan = (at: number) => at > since && at <= now;
-  const ejectedNetwork = facts.ejectedNetwork ?? null;
-  const authorFallbacks = facts.authorFallbacks ?? null;
+  const ejectedNetwork = facts.ejectedNetwork;
+  const authorFallbacks = facts.authorFallbacks;
   return {
     [MACHINERY_SIGNALS.EJECTED_NETWORK_NOT_REQUEUED]: ejectedNetwork === null ? null : ejectedNetwork.filter(isInSpan).length,
     [MACHINERY_SIGNALS.GH_AUTHOR_FALLBACK]: authorFallbacks === null ? null : authorFallbacks.filter((at) => isInSpan(at) && now - at <= AUTHOR_FALLBACK_MS).length,

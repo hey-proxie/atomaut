@@ -370,7 +370,7 @@ test("a refused read is an UNKNOWN, never a clear and never a trip: the PR read,
   const reading = overdueReading({ now: NOW, ...undated });
   assert.equal(reading.status, "unknown");
   assert.match(reading.detail, /carried no opening time/);
-  const noComments = overdueFacts({ prsRead: [], openRowsRead: [], claimedComments: null, required: REQUIRED, now: NOW });
+  const noComments = overdueFacts({ prsRead: [], openRowsRead: [], claimedComments: { unreadable: "refused" }, required: REQUIRED, now: NOW });
   assert.match(overdueReading({ now: NOW, ...noComments }).detail, /claimed rows' comments could not be read/);
   const noRows = overdueFacts({ prsRead: [], openRowsRead: null, claimedComments: [], required: REQUIRED, now: NOW });
   assert.match(overdueReading({ now: NOW, ...noRows }).detail, /open rows could not be read/);

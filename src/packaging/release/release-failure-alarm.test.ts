@@ -400,7 +400,7 @@ test("orgHealthNow reads each repository ONCE, raises the incidents from the sam
 test("the replacement is by ASKING: the project-only read still orders as it did, and a caller that asks for neither is silent", () => {
   assert.equal(ofSignal(tick({ readReleaseRuns: () => failed(PROJECT_FAILED) })).length, 1);
   assert.deepEqual(ofSignal(tick({})), []);
-  assert.deepEqual(ofSignal(tick({ readReleaseFailures: () => null })), [], "an unread list is said on stderr and orders nothing");
+  assert.deepEqual(ofSignal(tick({ readReleaseFailures: () => ({ unreadable: "refused" }) })), [], "an unread list is said on stderr and orders nothing");
 });
 
 test("the gate's call site passes the per-repository read and the incident, and the reads are counted, so the signal is not dead for want of a fact (#2980's lesson)", () => {

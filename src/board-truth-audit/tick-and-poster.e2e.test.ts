@@ -63,7 +63,7 @@ const wiredAudit = (input: any) => boardTruthNow(input, wire());
  */
 const tickRow = (number: number, labels: string[], more: Record<string, any> = {}) => ({ number, title: `row ${number}`, body: "", labels: labels.map((name) => ({ name })), ...more });
 
-test("tick: rows that disagree pass a boardTruth that trips, rows that agree pass one that is clear, a refused open-row read passes null (unknown), and a caller that does not ask gets none", () => {
+test("tick: rows that disagree pass a boardTruth that trips, rows that agree pass one that is clear, a refused open-row read is unknown, and a caller that does not ask gets none", () => {
   holdAll(tracker().world, [tickRow(13, ["lane:any"]), tickRow(10, ["ready"])]);
   const trips = boardTruthOrders(tick([tickRow(13, ["lane:any"])], real()));
   assert.deepEqual(trips.map((o) => o.session).toSorted(compareCodeUnits), ["ceo", "product-manager"]);
@@ -73,7 +73,7 @@ test("tick: rows that disagree pass a boardTruth that trips, rows that agree pas
   assert.equal(readings([tickRow(13, ["lane:any"])], wiredAudit)?.status, "tripped");
   assert.equal(readings([tickRow(10, ["ready"])], (input: any) => boardTruthNow({ ...input, waitFacts: { items: {} } }, wire()))?.status, "clear");
   assert.equal(readings(null, () => { throw new Error("a refused read is not read"); })?.status, "unknown");
-  assert.equal(readings(undefined, wiredAudit), undefined, "OMITTED when the caller does not ask");
+  assert.equal(readings([tickRow(13, ["lane:any"])], () => undefined), undefined, "OMITTED when the caller does not ask");
   assert.equal(tick([tickRow(13, ["lane:any"])]).some((r) => r.signal === SIGNALS.BOARD_TRUTH), false, "the seam's default asks for nothing");
 });
 

@@ -20,5 +20,4 @@ export type FixtureItem = { kind: string; number: number; createdAt: number; clo
 export type NumberedFixture = { number: any };
 
 /** The "open ..." reading the clock states, as far as the test reads it. */
-// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the org-health readings give firstTrippedAt as a time, as null (a reading whose trip time is unknown), or leave it out, and the test reads all three
-export type StatedReading = { signal?: string; status?: "tripped" | "clear" | "unknown"; detail: any; firstTrippedAt?: number | null; discriminator?: string | undefined; prompt?: string | undefined; };
+export type StatedReading = { signal?: string; status?: "tripped" | "clear" | "unknown"; detail: any; firstTrippedAt?: number; discriminator?: string | undefined; prompt?: string | undefined; };

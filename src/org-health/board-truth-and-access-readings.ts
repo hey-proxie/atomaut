@@ -1,3 +1,4 @@
+import type { Unreadable } from "../lib/unreadable.types.ts";
 import { canStrip, describeBad } from "../host/node-strips-types.ts";
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
@@ -36,7 +37,7 @@ export function stateLabelReading({ rows, now }: StateLabelReadingInput): Readin
   const found = stateLabelFindings(rows, { now }).toSorted((a, b) => a.number - b.number);
   if (found.length === 0) return clear(SIGNALS.STATE_LABEL);
   const parts = stateLabelParts(found);
-  return { signal: SIGNALS.STATE_LABEL, status: "tripped", firstTrippedAt: null,
+  return { signal: SIGNALS.STATE_LABEL, status: "tripped",
     discriminator: `${SIGNALS.STATE_LABEL}@${found.map((f) => `${f.number}${f.kind === "NONE" ? "n" : "m"}`).join(",")}`,
     detail: `${found.length} open row(s) are not in exactly one of ${STATE_LABELS.join(", ")}; ${parts.join("; ")}` };
 }
@@ -64,7 +65,7 @@ export function boardTruthReadings({ audit, day = "today", offers }: BoardTruthR
   const isWithoutFindings = offers === undefined || audit === null || audit.findings.length === 0;
   if (isWithoutFindings) return [boardTruthReading({ audit, day })];
   if (offers.length === 0) return [clear(SIGNALS.BOARD_TRUTH)];
-  return offers.map((offer) => ({ signal: SIGNALS.BOARD_TRUTH, status: "tripped", firstTrippedAt: null,
+  return offers.map((offer) => ({ signal: SIGNALS.BOARD_TRUTH, status: "tripped",
     discriminator: offer.discriminator, detail: `\n${boardTruthTable(audit, day)}\n` }));
 }
 
@@ -85,7 +86,7 @@ export function boardTruthReading({ audit, day = "today" }: BoardTruthReadingInp
     return audit.unread.length === 0 ? clear(SIGNALS.BOARD_TRUTH)
       : unknown(SIGNALS.BOARD_TRUTH, `0 disagree on what was read, but ${audit.unread.join(", ")} could not be read`);
   }
-  return { signal: SIGNALS.BOARD_TRUTH, status: "tripped", firstTrippedAt: null,
+  return { signal: SIGNALS.BOARD_TRUTH, status: "tripped",
     discriminator: `${SIGNALS.BOARD_TRUTH}@${audit.findings.map((f) => `${f.number}${f.question}`).join(",")}`,
     detail: `\n${boardTruthTable((audit as any), day)}\n` };
 }
@@ -135,7 +136,7 @@ export function idleWithOpenRowsSignal({ idle }: IdleSignalInput): Reading {
   if (idle.findings.length === 0) return clear(SIGNALS.IDLE_WITH_OPEN_ROWS);
   const kinds = [...new Set(idle.findings.map((f) => f.kind))].toSorted(compareCodeUnits);
   const defects = idle.findings.filter((f) => f.kind === IDLE_REASONS.READY_UNOFFERED).map((f) => f.number);
-  return { signal: SIGNALS.IDLE_WITH_OPEN_ROWS, status: "tripped", firstTrippedAt: null,
+  return { signal: SIGNALS.IDLE_WITH_OPEN_ROWS, status: "tripped",
     discriminator: `${SIGNALS.IDLE_WITH_OPEN_ROWS}@${kinds.join(",")}${defects.length > 0 ? `:${defects.join(",")}` : ""}`,
     detail: `no engineer holds a row, and ${idleLine(idle.findings, idle.dateHeld)}` };
 }
@@ -228,7 +229,7 @@ export function shelvedCircleReading({ circles }: ShelvedCircleReadingInput): Re
   if (circles === null) return unknown(SIGNALS.SHELVED_CIRCLE, "the pull requests or the gate's own shelving list could not be read");
   if (circles.length === 0) return clear(SIGNALS.SHELVED_CIRCLE);
   const key = circles.map((c) => `${c.row}:${c.pr}`).toSorted(compareCodeUnits).join(",");
-  return { signal: SIGNALS.SHELVED_CIRCLE, status: "tripped", firstTrippedAt: null, discriminator: `${SIGNALS.SHELVED_CIRCLE}@${key}`,
+  return { signal: SIGNALS.SHELVED_CIRCLE, status: "tripped", discriminator: `${SIGNALS.SHELVED_CIRCLE}@${key}`,
     detail: circles.map((c) => `row #${c.row} is shelved by B4 against ${c.pr}, which waits on it (${c.waits}) and is not its own PR because ${c.declared}`).join("; ") };
 }
 
@@ -255,7 +256,7 @@ export function toolVersionReading({ agreement }: ToolVersionReadingInput): Read
   if (result.signals.length === 0) return noRunnerBehindReading(result);
   const named = result.signals.slice(0, MAX_NAMED).map((s) => `${s.kind} ${s.runner} runs ${s.version ?? "no release"}`).join("; ");
   const more = result.signals.length > MAX_NAMED ? `; and ${result.signals.length - MAX_NAMED} more` : "";
-  const firstTrippedAt = result.newestCutAt === null ? null : result.newestCutAt + result.cycleMs;
+  const firstTrippedAt = result.newestCutAt === null ? undefined : result.newestCutAt + result.cycleMs;
   return { signal: SIGNALS.TOOL_VERSION, status: "tripped", firstTrippedAt, discriminator: `${SIGNALS.TOOL_VERSION}@${result.newest}`,
     detail: `${result.signals.length} runner(s) are not on ${result.newest}, which was cut over one release cycle ago: ${named}${more}` };
 }
@@ -269,17 +270,16 @@ function noRunnerBehindReading(result: ToolAgreement): Reading {
 /**
  * THE READ, in a CHILD: `lib/versions/tool-version-agreement.ts --json` asks the tool's remote for its tags, each worktree for its resolved copy and GitHub for the last CI run, and a gate that imported
  * those readers would carry the history readers into every test that reaches the tick (`host-units.ts`'s `jsonReport` is the precedent for the fence). `undefined` is "not asked" (a host that
- * declares no tool); `null` is a read that failed, which the reading says. NEVER THROWS.
+ * declares no tool); `{ unreadable }` is a read that failed, which the reading says. NEVER THROWS.
  *
  * @param run runs a command with its arguments and returns its output; by default it runs node under a timeout
  */
-// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the tool agreement read gives undefined when the tool says it was not asked (asked === false) and null when the run or its JSON failed, two facts the tick reads apart (the caller leaves the fact out when it does not ask)
-export function readToolAgreement(run: RunCommand = (commandArguments) => execFileSync(process.execPath, [...commandArguments], { encoding: "utf8", timeout: AGREEMENT_READ_MS, stdio: ["ignore", "pipe", "pipe"], env: process.env })): ToolAgreementRead | null | undefined {
+export function readToolAgreement(run: RunCommand = (commandArguments) => execFileSync(process.execPath, [...commandArguments], { encoding: "utf8", timeout: AGREEMENT_READ_MS, stdio: ["ignore", "pipe", "pipe"], env: process.env })): ToolAgreementRead | Unreadable | undefined {
   try {
     const parsed = JSON.parse(run([resolve(TOOL_ROOT, "src/lib/versions/tool-version-agreement.ts"), "--json"]));
     return parsed.asked === false ? undefined : parsed;
   } catch {
-    return null;
+    return { unreadable: "the tool version agreement" };
   }
 }
 
@@ -297,7 +297,7 @@ export function nodeCannotStripReading({ fact }: NodeStripReadingInput): Reading
   }
   const named = bad.slice(0, MAX_NAMED).map(describeBad).join("; ");
   const more = bad.length > MAX_NAMED ? `; and ${bad.length - MAX_NAMED} more` : "";
-  return { signal: SIGNALS.NODE_CANNOT_STRIP, status: "tripped", firstTrippedAt: null, discriminator: `${SIGNALS.NODE_CANNOT_STRIP}@${bad.map((reading) => reading.binary).toSorted(compareCodeUnits).join(",")}`,
+  return { signal: SIGNALS.NODE_CANNOT_STRIP, status: "tripped", discriminator: `${SIGNALS.NODE_CANNOT_STRIP}@${bad.map((reading) => reading.binary).toSorted(compareCodeUnits).join(",")}`,
     detail: `${bad.length} of ${fact.readings.length} \`node\` binaries cannot strip types: ${named}${more}` };
 }
 
@@ -342,7 +342,7 @@ function unreadReasonOf(team: TeamAccess): string | null {
 function teamAccessTrip(found: TeamFinding[]): Reading {
   const named = found.slice(0, MAX_NAMED).map((f) => f.text).join("; ");
   const more = found.length > MAX_NAMED ? `, and ${found.length - MAX_NAMED} more` : "";
-  return { signal: SIGNALS.TEAM_ACCESS, status: "tripped", firstTrippedAt: null,
+  return { signal: SIGNALS.TEAM_ACCESS, status: "tripped",
     discriminator: `${SIGNALS.TEAM_ACCESS}@${found.map((f) => f.key).toSorted(compareCodeUnits).join(",")}`,
     detail: `${found.length} team level(s) differ from the declaration: ${named}${more}` };
 }

@@ -46,7 +46,7 @@ export function sameWayRerunReading({ reruns }: SameWayRerunInput): Reading {
   if (tripped.length === 0) return clear(signal);
   const named = tripped.slice(0, MAX_NAMED).map(({ pr, jobs }) => `#${pr.number} (${jobs.join(", ")})`);
   const more = tripped.length > MAX_NAMED ? `, and ${tripped.length - MAX_NAMED} more` : "";
-  return { signal, status: "tripped", firstTrippedAt: null, discriminator: `${signal}:${tripped.map(({ pr }) => pr.number).map(String).toSorted(compareCodeUnits).join(",")}`,
+  return { signal, status: "tripped", discriminator: `${signal}:${tripped.map(({ pr }) => pr.number).map(String).toSorted(compareCodeUnits).join(",")}`,
     detail: `${tripped.length} PR(s) whose last two runs on the head failed the same jobs: ${named.join("; ")}${more}` };
 }
 
@@ -78,7 +78,7 @@ export function holdsPerPrReading({ holds }: HoldsPerPrInput): Reading {
   if (tripped.length === 0) return clear(signal);
   const named = tripped.slice(0, MAX_NAMED).map((pr) => `#${pr.number} (${pr.holds} holds)`);
   const more = tripped.length > MAX_NAMED ? `, and ${tripped.length - MAX_NAMED} more` : "";
-  return { signal, status: "tripped", firstTrippedAt: null, discriminator: `${signal}:${tripped.map((pr) => pr.number).map(String).toSorted(compareCodeUnits).join(",")}`,
+  return { signal, status: "tripped", discriminator: `${signal}:${tripped.map((pr) => pr.number).map(String).toSorted(compareCodeUnits).join(",")}`,
     detail: `${tripped.length} PR(s) carry ${HOLDS_PER_PR} or more holds at once: ${named.join("; ")}${more}` };
 }
 
@@ -250,7 +250,7 @@ export function poolLowReading({ pools, spenderOf = (account, used) => ledgerSpe
   const named = low.slice(0, MAX_NAMED).map((p) => `${p.account ?? "an unnamed account"}'s ${p.resource} pool has ${p.remaining} of ${p.limit} left`
     + ` (${Math.round((p.remaining / p.limit) * 100)}%), resetting ${p.resetAt ?? "at a time the answer did not give"}`);
   const key = low.map((p) => `${p.account}/${p.resource}/${p.resetAt}`).join(",");
-  return { signal: SIGNALS.POOL_LOW, status: "tripped", firstTrippedAt: null, discriminator: `${SIGNALS.POOL_LOW}@${key}`,
+  return { signal: SIGNALS.POOL_LOW, status: "tripped", discriminator: `${SIGNALS.POOL_LOW}@${key}`,
     detail: `${low.length} API pool(s) are below ${Math.round(POOL_LOW_FRACTION * 100)}% of their limit: ${named.join("; ")}${spendersOf(low, spenderOf)}` };
 }
 

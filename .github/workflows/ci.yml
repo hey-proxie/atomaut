@@ -275,6 +275,7 @@ jobs:
         with:
           version: ${{ env.PNPM_VERSION }}
       - name: Install from the lockfile, so the ESLint tree installed is the one that was reviewed
+        id: install
         run: pnpm install --frozen-lockfile --ignore-scripts
       # TWO PULL REQUESTS THAT EACH REMOVE A REPORT FROM ONE FILE AGREE IN GIT AND LEAVE ITS COUNT IN `eslint-suppressions.json` ONE TOO HIGH, which neither could see. ESLint fails a run on such a
       # count, so #2670, approved and green, fell out of the merge queue (2026-12-23). The whole-tree run lets a count that is too high pass; a count that is too LOW is a new report, and fails.
@@ -282,7 +283,9 @@ jobs:
         run: npm run lint -- --pass-on-unpruned-suppressions
       # THE RULES THAT NEED TYPES have a run of their own, over the same files, because the run above keeps a cache by file and what a typed rule reports can change with another file's types
       # (`eslint.types.config.ts`). It is in this job and not in `typecheck` because it needs the ESLint tree this job installs from the lockfile.
+      # It also runs when the step above failed, so one red run shows the errors of both; the job still fails. Not after a failed install, whose error it would only repeat.
       - name: npm run lint:types -- the rules that read types, over the same source files
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run lint:types
       # The pull request that changes a file still takes the counts it lowered off the list. The checkout is the merge of the pull request into its base, so the first parent is the base.
       - name: the ignore list holds no count that is too high for a file this pull request changes

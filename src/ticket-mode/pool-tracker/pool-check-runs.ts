@@ -377,7 +377,8 @@ function dismissOldCheckRuns(context: PoolContext): void {
  */
 function closeResult(closing: CloseResult): ChecksFile {
   const { file, check, why, now } = closing;
-  const closed = closeCheck(file, check.id, { request: { result: "failed", evidence: `the verifier run ended without a result after ${check.verifier?.tries ?? 0} tries: ${why}`.slice(0, 300), by: "board" }, now });
+  const unanswered: ChecksFile = { checks: { ...file.checks, [check.id]: { ...file.checks[check.id], noResult: true } } };
+  const closed = closeCheck(unanswered, check.id, { request: { result: "failed", evidence: `the verifier run ended without a result after ${check.verifier?.tries ?? 0} tries: ${why}`.slice(0, 300), by: "board" }, now });
   return closed.ok ? closed.file : file;
 }
 

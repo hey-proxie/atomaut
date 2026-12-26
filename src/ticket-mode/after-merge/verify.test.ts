@@ -196,3 +196,10 @@ test("HEY-220: a verifier run may end read-again, naming the ISO time to read th
   const brief = verifierBriefSections(check("A11-314#1", { runner: "agent" }), "/d");
   assert.ok(brief.includes("Then end on one of five outcomes") && brief.includes('"readAgainAt": "2026-12-27T00:00:00Z"') && brief.includes("Never `passed` on part of the data"), "the brief offers the outcome with its shape");
 });
+
+test("HEY-328: the brief says the run has 60 minutes from its start, and how a check that cannot finish in them ends", () => {
+  const brief = verifierBriefSections(check("A11-314#1", { runner: "agent" }), "/d");
+  assert.ok(brief.includes("You have 60 minutes from your start"));
+  assert.ok(brief.includes('A check that cannot finish in that time, with time left to write your outcome, ends `cannot-run-here` with `needs: "longer-verifier-run"`: end so without starting the wait.'));
+  assert.deepEqual(verifyOutcomeOf({ kind: "cannot-run-here", needs: "longer-verifier-run", evidence: "the line asks for a 2-hour watch" }), { kind: "cannot-run-here", needs: "longer-verifier-run", evidence: "the line asks for a 2-hour watch" });
+});

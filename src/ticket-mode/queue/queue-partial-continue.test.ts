@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
 import { continuationOf, queueToContinue } from "./queue-next-step.ts";
+import { loopDoneStep } from "./queue-pass-ending.ts";
 import { queueOnChoice } from "./queue-rechoose.ts";
 import { respondRefusal } from "./queue-respond-refusal.ts";
 import { retryRefusal } from "./queue-retry-refusal.ts";
@@ -89,4 +90,20 @@ test("HEY-225: a queued continuation survives a replan and counts as work alread
   const replanned = planDone(queued, "A11-761");
   assert.deepEqual(replanned.entries[0].continues, { prs: [PR], remains: "the settings page" });
   assert.equal(startedWorkOf(replanned.entries[0]), "pull requests already merged");
+});
+
+test("HEY-191: a merged run whose words name the step that remains continues from the step before it", () => {
+  const entry = merged({ partial: "step 2 of 2 continues after this merges: the one-box smoke of the released revert" });
+  assert.deepEqual(continuationOf(entry), { step: { step: 1, of: 2, prs: [PR] } });
+  const words = "A11-761's partial pull requests merged: queue it to start what remains (step 2 of 2)";
+  assert.equal(retryRefusal(entry), words);
+  assert.equal(respondRefusal("A11-761", entry, []), words);
+});
+
+/** A pass of the repeating step 2 that ended with no pull request, saying `left` remains. */
+const checkedPass = (left: string): Entry => merged({ partial: "pass 1 of step 2 (repeats)", pullStates: {}, outcome: { kind: "checked", reason: "x", finished: false, left } });
+
+test("HEY-191: a pass's `left` that says its own step continues does not end the loop, and one that says the next step is next does", () => {
+  assert.equal(loopDoneStep(checkedPass("step 2 of 4 continues")), null);
+  assert.equal(loopDoneStep(checkedPass("step 3 of 4 is next"))?.step, 3);
 });

@@ -45,7 +45,7 @@ export type ClassRepeatRun = (arguments_: string[]) => string;
 export type FileRead = (path: string) => string;
 
 /** A read that could not be done, with the reason. */
-export type Unreadable = { unreadable: string };
+export type { Unreadable } from "../lib/unreadable.types.ts";
 
 /** The text of the failure-class index, as read from its file. */
 export type IndexText = { text: string };

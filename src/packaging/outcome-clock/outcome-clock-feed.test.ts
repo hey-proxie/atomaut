@@ -17,6 +17,7 @@ const { SIGNALS } = await import("../../org-health/thresholds.ts");
 const { claimRecordComment } = await import("../../row-claim-program.ts");
 const { readOpenRowFollowUps } = await import("../../work-gate/row-follow-up-reads.ts");
 const { claimedCommentsForClock } = await import("../../work-gate/reads.ts");
+const { factOf } = await import("../../lib/unreadable.ts");
 const { orgHealthNow } = await import("../../work-gate/org-health.ts");
 
 const MINUTE_MS = 60_000;
@@ -47,7 +48,7 @@ function tick({ rows, claimed = [] }: TickReads) {
   const said: string[] = [];
   const asked: string[] = [];
   const run = (commandArguments: string[]) => { asked.push(commandArguments.join(" ")); return answerAsGh(commandArguments, claimed); };
-  const claimedComments = claimedCommentsForClock(rows, readOpenRowFollowUps(rows, { run }).claimedComments);
+  const claimedComments = factOf(claimedCommentsForClock(rows, readOpenRowFollowUps(rows, { run }).claimedComments), "the claimed rows' comments");
   const decideArguments = { prs: [], required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
   const orders = orgHealthNow({ prsRead: [], readyRead: [], openRowsRead: rows, claimedComments, decideArgs: decideArguments, decided: [] } as never, quietSeams(said)) as OrgHealthOrder[];
   return { clock: overdueOf(orders), stderr: said.join(""), asked };
