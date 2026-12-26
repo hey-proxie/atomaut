@@ -43,7 +43,7 @@ function tracked(pathspec: string): string[] {
     { cwd: REPO, encoding: "utf8", env: sandboxGitEnvironment() }).split("\n").filter(Boolean);
 }
 
-import { LIVE_SHAPE } from "../check-run-fixtures.ts";
+import { LIVE_SHAPE } from "../check-changed/check-run-fixtures.ts";
 
 const REQUIRED = ["changed", "ts", "python", "ansible", "docs", "changeset"];
 const pr = { headRefOid: "d5c2436601abcdef" };

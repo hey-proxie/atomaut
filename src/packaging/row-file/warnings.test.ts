@@ -26,7 +26,7 @@ const CLOSURE_PROJECT: Record<string, string> = {
   "packages/lab/src/training/capture-real-pages.mjs": `import { realCorpusRoot } from "../dataset-paths.mjs";\nexport const OUT = realCorpusRoot();\n`,
   "packages/lab/src/training/capture-fleet-guard.test.ts": "export {};\n",
   "packages/agent-org/src/claim-labels.ts": "export {};\n",
-  "packages/agent-org/src/packaging/row-file.test.ts": "export {};\n",
+  "packages/agent-org/src/packaging/row-file/row-file.test.ts": "export {};\n",
 };
 
 /**
@@ -74,7 +74,7 @@ test("#2035 warning 1, POSITIVE CONTROL: a Region file that does not exist does 
 testInProject("#2035 warning 1: only a TEST Acceptance is charged -- pr-open's closure walk reads nothing else", CLOSURE_PROJECT, () => {
   assert.equal(regionClosureWarning(acceptanceBody(CORPUS_ENTRY, "```\nnode scripts/repo-identity.mjs\n```")), null);
   const rstest = acceptanceBody(CORPUS_ENTRY,
-    "```\nnpx rstest run --include packages/lab/src/packaging/row-file.test.ts\n```");
+    "```\nnpx rstest run --include packages/lab/src/packaging/row-file/row-file.test.ts\n```");
   assert.match(String(regionClosureWarning(rstest)), /corpus/, "rstest counts");
 });
 
@@ -194,7 +194,7 @@ test("#2035 warning 3: it ASKS `classifyCommand` -- a stubbed decider moves the 
 
 testInProject("#2035: the three reach the author through createIssue, and the row is still FILED", CLOSURE_PROJECT, () => {
   const trips = acceptanceBody(CORPUS_ENTRY,
-    `\`\`\`\nnpx tsx --test packages/agent-org/src/packaging/row-file.test.ts\n\`\`\`\nThe command above passes, 153 tests, 0 failed.`);
+    `\`\`\`\nnpx tsx --test packages/agent-org/src/packaging/row-file/row-file.test.ts\n\`\`\`\nThe command above passes, 153 tests, 0 failed.`);
   assert.equal(fileRefusalReason(trips), null, "a fixture that is refused proves nothing about warnings");
   const { result: code, text: stderr } = capturingWrites("stderr", () => createIssue(["--title", "a real row", "--body", trips, "--session=worker-contracts", ...RELEASE],
     { ...happyDependencies("worker-contracts", "backlog"), run: afterRun(appendFiledBy(trips, "worker-contracts")) }));

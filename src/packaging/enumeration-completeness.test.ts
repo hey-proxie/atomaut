@@ -67,7 +67,7 @@ test("#790: every 'already fixed' or 'already the model' row on this file's own 
   assert.equal(typeof fetchRemoteBranchesChecked, "function");
   assert.equal(typeof branchPrefixCensus, "function");
   assert.equal(typeof renderBranchPrefixes, "function");
-  assert.ok(existsSync(new URL("./board-reported-data-integrity.test.ts", import.meta.url)),
+  assert.ok(existsSync(new URL("./board/board-reported-data-integrity.test.ts", import.meta.url)),
     "the 'reported/ kinds' row cites board-reported-data-integrity.test.ts as the model -- it must still exist");
 });
 

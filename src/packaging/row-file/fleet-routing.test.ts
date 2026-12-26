@@ -80,7 +80,7 @@ test("#1241: the lab is its own reason, and an ordinary row gets neither", { ski
   const lab = "## Acceptance\n\n```\nnpm run lab:job -- -e job=train\n```\n";
   assert.match(String(fleetOrLabAcceptance(lab)), /reaches the lab/,
     "the reason is the matched pattern's own, not a generic 'needs hardware'");
-  const plain = "## Acceptance\n\n```\nnpx tsx --test packages/lab/src/packaging/row-file.test.ts\n```\n";
+  const plain = "## Acceptance\n\n```\nnpx tsx --test packages/lab/src/packaging/row-file/row-file.test.ts\n```\n";
   assert.equal(fleetOrLabAcceptance(plain), null,
     "an ordinary acceptance must not route a row away from the engineer who can run it");
 });
