@@ -2,7 +2,7 @@ The `gh` wrapper is written only when the host file's `tool`, with links resolve
 
 Acceptance:
 ```bash
-npx rstest run --config scripts/rstest/rstest.config.ts src/host-units/wrapper-tool-rule.test.ts src/packaging/gh-wrapper-guard.test.ts src/install/host-tool-cli.test.ts src/host-units/host-install-unattended.test.ts src/host-units/host-install-launcher.test.ts src/packaging/host-install-atomaut-launcher.test.ts src/host-units/host-check-help.test.ts src/host-units/command-modules.test.ts src/packaging/tick-survives-a-renamed-program.test.ts src/install/shell-command/shell-command.test.ts src/packaging/host-check-fix-entry.e2e.test.ts
+npx rstest run --config scripts/rstest/rstest.config.ts src/host-units/wrapper-tool-rule.test.ts src/packaging/gh-wrapper/gh-wrapper-guard.test.ts src/install/host-tool-cli.test.ts src/host-units/host-install-unattended.test.ts src/host-units/host-install-launcher.test.ts src/packaging/host-install-atomaut-launcher.test.ts src/host-units/host-check-help.test.ts src/host-units/command-modules.test.ts src/packaging/tick-survives-a-renamed-program.test.ts src/install/shell-command/shell-command.test.ts src/packaging/host-check-fix-entry.e2e.test.ts
 ```
 
 History: full

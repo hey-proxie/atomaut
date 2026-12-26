@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 
 import { mergeReadiness, mergeSafetyVerdict } from "../../pulls/merge-guard.ts";
 import { reasonKind } from "../../merge-guard/reason-kind.ts";
-import { LIVE_SHAPE } from "../check-run-fixtures.ts";
+import { LIVE_SHAPE } from "../check-changed/check-run-fixtures.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 
 const REQUIRED = ["changed", "ts", "python", "ansible", "docs", "changeset"];

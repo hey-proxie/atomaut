@@ -198,12 +198,12 @@ const PR_2253_AT_A308B8B6 = [".claude/rules/agent-practices.md", "docs/operation
   "packages/agent-org/src/sessions/prompt-session.ts", "packages/lab/src/packaging/prompt-session.test.ts"];
 
 const WAKE_ENGINEER_ROW = regionBody(["packages/agent-org/docs/roles/engineer.md", "packages/agent-org/docs/roles/sessions.json",
-  "packages/agent-org/src/wake.ts", "packages/lab/src/packaging/wake-engineer-brief.test.ts",
+  "packages/agent-org/src/wake.ts", "packages/lab/src/packaging/wake-orders/wake-engineer-brief.test.ts",
   "packages/lab/src/packaging/wake.test.ts", "packages/nvda-worker/CLAUDE.md", "packages/lab/CLAUDE.md",
   "packages/judge/CLAUDE.md"]);
 const PR_2408_AT_A0FFB58A = ["packages/agent-org/docs/roles/README.md", "packages/agent-org/docs/roles/engineer.md",
   "packages/agent-org/docs/roles/sessions.json", "packages/agent-org/src/wake.ts", "packages/judge/CLAUDE.md",
-  "packages/lab/CLAUDE.md", "packages/lab/src/packaging/wake-engineer-brief.test.ts",
+  "packages/lab/CLAUDE.md", "packages/lab/src/packaging/wake-orders/wake-engineer-brief.test.ts",
   "packages/lab/src/packaging/wake.test.ts", "packages/nvda-worker/CLAUDE.md"];
 
 const replayCases: ReplayCase[] = [

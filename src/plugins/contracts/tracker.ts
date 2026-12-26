@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * module: the tracker contract, version 1.14 -- ticket mode's `TicketSource`, and what a new-ticket run needs of the tracker (A11-158, A11-159)
+ * module: the tracker contract, version 1.17 -- ticket mode's `TicketSource`, and what a new-ticket run needs of the tracker (A11-158, A11-159)
  *
  * A TYPE FILE, WITH TWO CONSTANTS: it imports only `tracker-records.ts`, which imports nothing, so a plugin that implements it reaches no file of core. `TicketSource` is what the Linear plugin's `linearSource`
  * implements (`plugins/linear/linear.ts`), and NOT `TicketPort` of `src/ticket-port/port.ts`, which is the row-mode gate's tracker of GitHub issues.
@@ -9,6 +9,9 @@
  * 1.1 (A11-159) ADDS `TrackerWriting`, which a tracker plugin declares in its manifest (`agentOrg.tooling.writer`): the tools a new-ticket run files with, what the hook refuses of
  * them, how a created ticket's key is read from a tool's answer, the priority numbers and the tools the writer reads duplicates with. It is manifest data and not code, because the
  * PreToolUse hook is a process started for every tool call and must not import a plugin to answer one (the hook reads it from the registry).
+ *
+ * 1.17 (HEY-420) ADDS the optional `alike` of `search`'s options: the caller compares the open tickets with the words by likeness, so a tracker whose search matches every word, as GitHub's does, answers every open ticket. It is optional, so a 1.16
+ * tracker still passes: a differently worded ticket is then found only where its search answers it.
  *
  * 1.8 ADDS the optional `readComments`: every comment on a ticket, with its author and time, so a planner and a worker plan from the ticket's discussion and not its description alone. A comment can
  * correct or supersede the description, and a worker briefed without them re-raised a theory a later comment had ruled out. It is optional, so a 1.7 tracker still passes: the brief then says the board

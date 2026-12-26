@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * What a filing pass finds unsettled (HEY-265): the detector items that are due, the findings and writer requests of the runs on the queue, and those of runs that left it, as long as the last pass held them. What the daily cap does not
- * govern is settled here and not answered: a finding in an escalation item's area is held for a person before any other rule, one about another board's repository goes to that board or is held, one that names a ticket is related to that ticket, and one
+ * govern is settled here and not answered: a finding in an escalation item's area is held for a person before any other rule, one about another board's repository goes to that board once every run is read (`elsewhere.ts`) or is held, one that names a ticket is related to that ticket, and one
  * whose step has happened is dropped. A run that left the queue is also read when a person released a finding of it that a decision dropped (HEY-324).
  */
 import { join } from "node:path";
@@ -24,7 +24,9 @@ import { happenedWords } from "./happened-step.ts";
 import type { HeldEntry, HeldMeta } from "./held.types.ts";
 import { whyWords } from "./held-words.ts";
 import { FOUND_PREFIX, firstSeen, withDropped, WRITER_REQUEST_PREFIX } from "./ledger.ts";
-import { fileMovedFinding, didFileMovedItem, holdUnconfirmed, movedMeta } from "./moved.ts";
+import { sendElsewhere } from "./elsewhere.ts";
+import { didFileMovedItem, holdUnconfirmed, movedMeta } from "./moved.ts";
+import type { Bound } from "./moved.types.ts";
 import type { PassState } from "./pass-state.ts";
 import { severityField } from "./pending.ts";
 import type { Filing, Pending, PendingDetector, PendingFinding, PendingRequest } from "./pending.types.ts";
@@ -32,7 +34,6 @@ import { relateOrRetry } from "./settle-group.ts";
 import { readWriterRequests, requestTitle, WRITER_REQUEST_FILE, writerRequestId } from "./writer-requests.ts";
 import type { Asked } from "./writer-requests.types.ts";
 import type { Run, Read, Named, ReleasedDrop, NameOf, Settle } from "./gather.types.ts";
-import type { Elsewhere } from "../repo-holds/repository-owner.types.ts";
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -42,7 +43,9 @@ const HOUR_MS = 60 * 60 * 1000;
  */
 export async function gatherPending(state: PassState): Promise<Pending[]> {
   const pending: Pending[] = await dueDetectors(state);
-  for (const run of runsOf(state)) pending.push(...(await pendingFindings(state, run)), ...pendingRequests(state, run));
+  const bound: Bound<PendingFinding>[] = [];
+  for (const run of runsOf(state)) pending.push(...(await pendingFindings(state, run, bound)), ...pendingRequests(state, run));
+  await sendElsewhere(state, bound);
   return pending;
 }
 
@@ -133,14 +136,15 @@ const sinceOf = (state: PassState, id: string, path: string): number => lastHeld
  * The findings of `run` that the cap governs, with a line said for each thing in its file that was not read.
  * @param state the pass
  * @param run a run on the queue, or one that left it with something held
+ * @param bound where the findings bound for another board are collected
  */
-async function pendingFindings(state: PassState, run: Run): Promise<PendingFinding[]> {
+async function pendingFindings(state: PassState, run: Run, bound: Bound<PendingFinding>[]): Promise<PendingFinding[]> {
   const { findings, skipped, unread } = readFindings(run.dir, run.key);
   for (const line of skipped) state.say(`board filing: ${line}`);
   if (unread === true) holdUnread(state, run, FOUND_PREFIX);
   const open = onceEach(findings, ({ title }) => title).map((found) => ({ found, finding: findingOf(state, run, found) })).filter(({ finding }) => isOpen(state, run, finding.id));
   const pending: PendingFinding[] = [];
-  for (const { found, finding } of open) if (!(await didSettleAside(state, { run, found, finding }))) pending.push(finding);
+  for (const { found, finding } of open) if (!(await didSettleAside(state, { run, found, finding, bound }))) pending.push(finding);
   return pending;
 }
 
@@ -241,7 +245,7 @@ async function didSettleElsewhere(state: PassState, read: Read): Promise<boolean
   if (named !== undefined) return didSettleNamed(state, read, named);
   if (run.entry === undefined) return isKeptMoved(state, finding);
   const moved = movedRepositoryOf(run.entry, state.ctx.store.get());
-  return moved === undefined ? false : didSettleForOther(state, read, () => sendFinding(state, finding, moved));
+  return moved === undefined ? false : didSettleForOther(state, read, () => { read.bound.push({ moved, finding }); });
 }
 
 /**
@@ -269,17 +273,20 @@ async function didSettleNamed(state: PassState, read: Read, named: Named): Promi
   const { finding } = read;
   const { owner } = named;
   if (owner.kind === "own") return false;
-  return didSettleForOther(state, read, async () => (owner.kind === "elsewhere" ? sendFinding(state, finding, owner.target) : holdUnowned(state, finding, named)));
+  return didSettleForOther(state, read, () => {
+    if (owner.kind === "elsewhere") read.bound.push({ moved: owner.target, finding });
+    else holdUnowned(state, finding, named);
+  });
 }
 
 /**
  * Settle the finding `read`, which is not this board's to file: dropped once the step it asks for has happened, unless a person released it, else settled by `settle`. Always true.
  * @param state the pass
  * @param read the finding
- * @param settle what sends or holds it
+ * @param settle what collects it to be sent, or holds it
  */
 async function didSettleForOther(state: PassState, read: Read, settle: Settle): Promise<true> {
-  if (read.finding.released || !(await didDropIfHappened(state, read))) await settle();
+  if (read.finding.released || !(await didDropIfHappened(state, read))) settle();
   return true;
 }
 
@@ -294,28 +301,6 @@ function holdUnowned(state: PassState, finding: PendingFinding, named: Named): v
   const reason = `${finding.runKey}'s worker found "${finding.title}" in ${repository}, which is neither one of this board's nor in any connection's repos: not filed on this board`;
   const act = `${ownerWanted(repository, refusal)} and the board files it there on its next pass, or drop it with filing_dismiss`;
   state.holdAside(finding.id, { key: null, since: finding.since, reason, act }, movedMeta(finding));
-}
-
-/**
- * Send `finding` to the board that owns its repository, unless the last try was a short while ago, and hold it when that board has not taken it.
- * @param state the pass
- * @param finding what the pass would file
- * @param moved the repository, and the name its board is found by
- */
-async function sendFinding(state: PassState, finding: PendingFinding, moved: Elsewhere): Promise<void> {
-  if (!state.isResting(finding.id)) await fileMovedFinding(state.movedPass(), moved, finding);
-  if (!state.isDone(finding.id) && !state.isAside(finding.id)) holdRefused(state, finding, moved.movedTo);
-}
-
-/**
- * Hold `finding`, which the board that owns its repository refused or could not be reached for, so that it is still known once its run has left the queue.
- * @param state the pass
- * @param finding what the pass would file
- * @param movedTo the repository, as `owner/name`
- */
-function holdRefused(state: PassState, finding: PendingFinding, movedTo: string): void {
-  const reason = `${finding.runKey}'s worker found "${finding.title}": the board that owns ${movedTo} did not take it at the last try`;
-  state.holdAside(finding.id, { key: null, since: finding.since, reason, act: "no board action: the board sends it again" }, movedMeta(finding));
 }
 
 /**

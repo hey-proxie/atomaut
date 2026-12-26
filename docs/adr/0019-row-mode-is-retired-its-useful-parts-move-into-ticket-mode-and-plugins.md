@@ -97,7 +97,7 @@ Each step is one follow-up ticket, in this order.
 
 1. **Cut the reviewer seam (move).**
    - Move the reviewer start steps that `reviewer-port.ts` loads into the reviewer, behind `src/plugins/contracts/reviewer.types.ts` (`plugins/atomic-reviewer`), or into `src/ticket-mode/`. These are the five `wake/` files named under Evidence, `wake/reviewer-start-steps.ts`, the parts of `work-gate/pr-orders.ts` it uses, and what it needs from `approved-unqueued.ts`.
-   - Add a closure guard, beside `src/packaging/board-snapshot-scope.test.ts`. It checks that the reviewer start's runtime import graph reaches no `work-gate`, `wake`, `row-claim`, `org-health` or `org-retro` module.
+   - Add a closure guard, beside `src/packaging/board-snapshot/board-snapshot-scope.test.ts`. It checks that the reviewer start's runtime import graph reaches no `work-gate`, `wake`, `row-claim`, `org-health` or `org-retro` module.
 2. **The chairman's watch (decide, then move or mark).**
    - If ticket mode needs `messaging:watch`, move the canary readings it uses out of `src/org-health/`.
    - If it does not, it is row mode: take it off ticket mode's entries, and delete it in step 6.

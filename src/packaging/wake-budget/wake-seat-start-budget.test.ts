@@ -1,0 +1,114 @@
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: none -- herdr is an injected `run` and the roster is a fixture file, so nothing here reaches gh
+/**
+ * agent-org#1052: `startAbsentSeats` SHARES THE TICK'S START BUDGET (agent-org#1025), so a herdr restart that leaves N persistent seats absent
+ * cannot make the `seats` phase wait N x 30 s before `wake` begins.
+ *
+ * Driven through `startAbsentSeats`, the production entry, with a herdr whose `agent start` advances an injected clock by what the start "takes".
+ * THE CONTROLS ARE THE POINT: a fast start is still started, a PRESENT seat gets no write, and a listing that is not complete starts nothing. A
+ * deferred seat is named `SEATS DEFERRED` and is started by the next tick, because the next tick reads it absent again: no queue is kept.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { startAbsentSeats } from "../../wake/release-line-and-seats.ts";
+import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
+
+const scratch = temporaryDirectoryForFile("seat-start-budget-1052-");
+const BRIEF = ".agent-org/roles/liaison.md";
+const CHECKOUT = "/srv/project-checkout";
+/** The panes herdr's answer must list: `listingIsComplete` reads a listing without them as partial and starts nothing. */
+const STANDING: [string, string][] = [["ceo", "idle"], ["orchestrator", "idle"]];
+
+/** The number of rosters written so far, so each one gets its own file. */
+const rosterCount = { written: 0 };
+/** A roster whose persistent seats are `names`, in that order. */
+function rosterWith(names: string[]): string {
+  const path = join(scratch, `sessions-${rosterCount.written++}.json`);
+  const live = [{ name: "ceo", role: "ceo" }, ...names.map((name) => ({ name, role: "liaison", persistent: true, brief: BRIEF }))];
+  writeFileSync(path, JSON.stringify({ live }));
+  return path;
+}
+
+/**
+ * A herdr that remembers what was created, and whose `agent start` number `n` (from 0) takes `startsTake[n]` ms of the injected clock. `now` is
+ * the clock `startAbsentSeats` is handed, so the budget sees the same wait a real timed-out start would cost.
+ * @param labels the workspaces herdr already has, as a label and its agent status
+ * @param startsTake how long each `agent start` takes, in milliseconds, in the order the starts are made
+ */
+function clockedHerdr(labels: [string, string][], startsTake: number[] = []) {
+  let clock = 1_000_000;
+  let starts = 0;
+  const calls: string[][] = [];
+  const live = new Map(labels);
+  const startSeat = (arguments_: string[]): string => {
+    clock += startsTake[starts] ?? 0;
+    starts += 1;
+    live.set(arguments_[4], "idle");
+    return "{}";
+  };
+  const run = (arguments_: string[]): string => {
+    calls.push(arguments_);
+    const [group, verb] = [arguments_[2], arguments_[3]];
+    if (group === "workspace" && verb === "list") return JSON.stringify({ result: { workspaces: [...live].map(([label, agent_status]) => ({ label, agent_status })) } });
+    if (group === "workspace" && verb === "create") {
+      live.set(arguments_[arguments_.indexOf("--label") + 1], "unknown");
+      return JSON.stringify({ result: { workspace: { workspace_id: "w100" }, root_pane: { pane_id: "w100:p1" } } });
+    }
+    if (group === "workspace" && verb === "close") return "{}";
+    if (group === "agent" && verb === "start") return startSeat(arguments_);
+    throw new Error(`unexpected herdr call ${arguments_.join(" ")}`);
+  };
+  return {
+    run, now: () => clock,
+    started: () => calls.filter((c) => c[2] === "agent" && c[3] === "start").map((c) => c[4]),
+    written: () => calls.filter((c) => c[3] === "create" || c[3] === "start"),
+  };
+}
+
+test("CONTROL: one fast absent seat is started, and nothing is deferred (the budget does not refuse the ordinary case)", () => {
+  const herdr = clockedHerdr(STANDING);
+  const lines = startAbsentSeats({ run: herdr.run, now: herdr.now, env: {}, checkout: CHECKOUT, sessionsPath: rosterWith(["liaison-a"]) });
+
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /^SEAT STARTED liaison-a /);
+  assert.deepEqual(herdr.started(), ["liaison-a"]);
+});
+
+test("DONE-WHEN 1: three absent seats of 30 s each -- two are started, the third is SEATS DEFERRED, and the next tick starts it", () => {
+  const herdr = clockedHerdr(STANDING, [30_000, 30_000, 30_000]);
+  const roster = rosterWith(["liaison-a", "liaison-b", "liaison-c"]);
+  const lines = startAbsentSeats({ run: herdr.run, now: herdr.now, env: {}, checkout: CHECKOUT, sessionsPath: roster });
+
+  assert.deepEqual(herdr.started(), ["liaison-a", "liaison-b"], "POSITIVE: only two `agent start` calls were made");
+  assert.equal(lines.length, 3);
+  assert.match(lines[0], /^SEAT STARTED liaison-a /);
+  assert.match(lines[1], /^SEAT STARTED liaison-b /);
+  assert.match(lines[2], /^SEATS DEFERRED: liaison-c waits for the next tick: this tick's agent starts have used their 60 s start budget\.$/);
+  assert.equal(herdr.written().filter((c) => c[3] === "create").length, 2, "and the deferred seat opened no workspace to close again");
+
+  const again = startAbsentSeats({ run: herdr.run, now: herdr.now, env: {}, checkout: CHECKOUT, sessionsPath: roster });
+  assert.deepEqual(again.map((line) => line.split(" ").slice(0, 3).join(" ")), ["SEAT STARTED liaison-c"]);
+  assert.deepEqual(herdr.started(), ["liaison-a", "liaison-b", "liaison-c"]);
+});
+
+test("CONTROL: a PRESENT seat gets no write, and the absent one after it is still started", () => {
+  const herdr = clockedHerdr([...STANDING, ["liaison-a", "working"]], [200]);
+  const lines = startAbsentSeats({ run: herdr.run, now: herdr.now, env: {}, checkout: CHECKOUT, sessionsPath: rosterWith(["liaison-a", "liaison-b"]) });
+
+  assert.deepEqual(herdr.started(), ["liaison-b"], "POSITIVE: the present seat is not started");
+  assert.equal(herdr.written().filter((c) => c.includes("liaison-a")).length, 0, "and no create or start names it");
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /^SEAT STARTED liaison-b /);
+});
+
+test("CONTROL: a listing that is not complete starts nothing, not even a seat that is absent in it", () => {
+  const herdr = clockedHerdr([["ceo", "idle"]], [200]);
+  const lines = startAbsentSeats({ run: herdr.run, now: herdr.now, env: {}, checkout: CHECKOUT, sessionsPath: rosterWith(["liaison-a"]) });
+
+  assert.deepEqual(herdr.started(), []);
+  assert.equal(herdr.written().length, 0);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /^SEATS NOT STARTED: liaison-a read absent/);
+});

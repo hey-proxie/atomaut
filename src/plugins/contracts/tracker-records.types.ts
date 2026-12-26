@@ -186,8 +186,11 @@ export type NewTicket = Readonly<{ title: string; description: string; priority:
 /** A ticket `createTicket` filed (contract 1.10): its key, its address, the team it was filed in and the label it was given. */
 export type FiledTicket = Readonly<{ key: string; url: string; team: string; label: string }>;
 
-/** What `search` reads beyond its words (contract 1.10): `closed` includes completed, canceled and duplicate tickets. */
-export type SearchOptions = Readonly<{ closed?: boolean }>;
+/**
+ * What `search` reads beyond its words: `closed` (contract 1.10) includes completed, canceled and duplicate tickets. `alike` (1.17) says that the caller compares the open tickets with the words by likeness, so a tracker whose search
+ * answers only the tickets that hold every word answers every open ticket instead; one whose search ranks by likeness ignores it.
+ */
+export type SearchOptions = Readonly<{ closed?: boolean; alike?: boolean }>;
 
 /** A project the Pick view can be narrowed to (1.8): the tracker's id for it, and the name a ticket carries as its `project`. */
 export type TrackerProject = Readonly<{ id: string; name: string }>;

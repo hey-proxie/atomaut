@@ -241,7 +241,7 @@ test("#1465: EVERY header line is verified -- a wrong SECOND declaration is name
 });
 
 test("#1465: the one real header with a reason, row-claim-stale-rule.test.ts, derives no requirement and is not refused", () => {
-  const file = join(TOOL_SRC, "packaging", "row-claim-stale-rule.test.ts");
+  const file = join(TOOL_SRC, "packaging", "row-claim", "row-claim-stale-rule.test.ts");
   assert.match(readFileSync(file, "utf8").split("\nimport ", 1)[0], /^\/\/ no-token: gh -- /m, "the fixture's premise: its header carries a reason");
   assert.deepEqual(deriveClosureRequirements(file), []);
 });

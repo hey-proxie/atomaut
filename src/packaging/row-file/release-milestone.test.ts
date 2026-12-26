@@ -109,7 +109,7 @@ test("#1117: a Region that names files is untouched", () => {
 test("#1117: the declaration's vocabulary is #989's, so the clock and the filer name ONE category", () => {
   const source = moduleSource("row-file.ts");
   const claimSide = readFileSync(
-    new URL("../row-claim-own-pr-health-rule.test.ts", import.meta.url), "utf8");
+    new URL("../row-claim/row-claim-own-pr-health-rule.test.ts", import.meta.url), "utf8");
   const PHRASE = "its deliverable is not a commit";
   assert.ok(source.includes(PHRASE), `row-file.ts must use #989's own words: ${PHRASE}`);
   assert.ok(claimSide.includes(PHRASE),

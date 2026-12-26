@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { commitLiveness, EXIT } from "../ci/workflow-run-liveness.ts";
-import { LIVE_SHAPE } from "./check-run-fixtures.ts";
+import { LIVE_SHAPE } from "./check-changed/check-run-fixtures.ts";
 
 const SHA = "a1b2c3d4e5f6789012345678901234567890abcd";
 const REQUIRED = ["changed", "ts", "python", "ansible", "docs", "changeset"];

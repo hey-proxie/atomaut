@@ -1,2 +1,11 @@
+import type { TicketSource } from "../ticket-source/source.ts";
+import type { Text } from "./descent/subject.types.ts";
+
 /** A finding as it is compared: its title, the runs that found it, whose own tickets never cover it, and the titles held beside it, which say how common each word is. */
 export type Compared = Readonly<{ title: string; runKeys: readonly string[]; heldTitles: readonly string[] }>;
+
+/** What of a tracker the comment that keeps a finding's text needs. */
+export type Commenting = Pick<TicketSource, "comment" | "readComments">;
+
+/** A finding as its comment is written: its title and description, and who found it, as the filing names them. */
+export type Found = Text & Readonly<{ who: string }>;
