@@ -18,10 +18,10 @@ export function optionsOf(argv: readonly string[]): Options | string {
   }
 }
 
-function checked({ base, selector, minutes, memory }: Partial<Record<"base" | "selector" | "minutes" | "memory", string>>): Options | string {
+function checked({ base = "origin/main", selector, minutes, memory }: Partial<Record<"base" | "selector" | "minutes" | "memory", string>>): Options | string {
   const asked = Number(minutes ?? DEFAULT_MINUTES);
   if (!(asked > 0)) return "--minutes must be a number above 0";
   const memoryBytes = memory === undefined ? DEFAULT_MEMORY_BYTES : parseSize(memory);
   if (memoryBytes === null || memoryBytes <= 0) return "--memory must be a size, such as 4G or 512M";
-  return { base: base ?? "origin/main", selector: selector ?? null, minutes: asked, memoryBytes };
+  return { base, selector: selector ?? null, minutes: asked, memoryBytes };
 }
