@@ -175,11 +175,17 @@ function savedChoice(path: string): Partial<Record<ChoicePart, string>> {
   return { ...offered("model", MODELS), ...offered("effort", EFFORTS), ...offered("planModel", MODELS), ...offered("planEffort", EFFORTS), ...offered("writerModel", MODELS), ...offered("writerEffort", EFFORTS) };
 }
 
+/** {@link maxSource} for the host file at `hostPath`, which is read now: what `/api/config` answers (HEY-447).
+ * @param queuePath the queue file's path
+ * @param hostPath the host file's path
+ */
+export const maxSourceAt = (queuePath: string, hostPath: string): ReturnType<typeof maxSource> => maxSource(queuePath, objectOf(readOrNull(hostPath)) ?? {});
+
 /** Where the number of workers comes from: the queue file when it names one, else the host file's `tickets.max`, else the built-in default.
  * @param queuePath the queue file's path
  * @param host the host file's parsed object
  */
-function maxSource(queuePath: string, host: Json): "queue.json" | "host.json" | "built-in default" {
+export function maxSource(queuePath: string, host: Json): "queue.json" | "host.json" | "built-in default" {
   const queue = objectOf(readOrNull(queuePath));
   if (queue !== null && typeof queue.max === "number") return "queue.json";
   return isObject(host.tickets) && host.tickets.max !== undefined ? "host.json" : "built-in default";

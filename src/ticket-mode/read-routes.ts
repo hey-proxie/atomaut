@@ -23,7 +23,7 @@ import { outcomesAnswer } from "./outcomes/route.ts";
 import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { writerStatus } from "./queue/queue-entries-and-outcomes.ts";
 import { isTicketWriter } from "./queue/writer-modes.ts";
-import { EFFORTS, MODELS, readSettingsView } from "./settings-view/settings-read.ts";
+import { EFFORTS, MODELS, maxSourceAt, readSettingsView } from "./settings-view/settings-read.ts";
 import { hostFilePath } from "./settings/settings.ts";
 import type { ScopePage, Ticket, TicketSource } from "./ticket-source/source.ts";
 import { suggestionView } from "./ticket-picking/suggest-model.ts";
@@ -364,7 +364,7 @@ function suggestionRead(board: Pick<ReadBoard, "settings" | "known">, query: URL
 async function configView(board: ReadBoard) {
   const { settings, store, plans, paths } = board;
   const update = board.update();
-  return { models: MODELS, efforts: EFFORTS, choice: readChoice(paths.choicePath), max: store.get().max, terminal: await board.terminalAddress(), plan: settings.plan, planner: plans,
+  return { models: MODELS, efforts: EFFORTS, choice: readChoice(paths.choicePath), max: store.get().max, maxSource: maxSourceAt(paths.queuePath, paths.hostPath ?? hostFilePath()), hostMax: settings.max, terminal: await board.terminalAddress(), plan: settings.plan, planner: plans,
     publish: settings.publish !== null, publisher: publisherStateOf(settings), reviewer: board.pool.reviewerState?.() ?? reviewerStateOf(settings, null), pick: pickLabel(settings.pick), pickDefault: settings.pick === "assigned" ? "you" : "anyone", scopes: board.scopesOnDemand(),
     pickOpen: settings.pick === "assigned" ? "open" : pickLabel(settings.pick), viewer: await board.whoAmI(), projects: board.isProjectsOnDemand(), search: board.searchable(),
     writer: settings.writer !== null, writerDefault: settings.writer === null ? null : { model: settings.writer.model, effort: settings.writer.effort },

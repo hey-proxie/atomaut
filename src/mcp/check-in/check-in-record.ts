@@ -6,12 +6,16 @@ import { holderWords } from "../../ticket-mode/jobserver/elastic.ts";
 import type { WaitingAsk } from "../../ticket-mode/jobserver/index.types.ts";
 import { runUnitName } from "../../ticket-mode/run-scope/scope.ts";
 import { countsOf } from "../attention/lanes.ts";
-import { liveRuns } from "../board/board-reads.ts";
+import { liveRuns, slotsTaken } from "../board/board-reads.ts";
+import { isSlotFree } from "../../ticket-mode/queue/slot-free-wait.ts";
 import { attentionItems } from "../needs-attention.ts";
 import { HELD_BY_BOARD, queuedReason, WAITS_ITS_TURN } from "../tickets/queued-reason.ts";
 import type { QueueRead } from "../board/board-reads.types.ts";
 import type { CheckInReads } from "./check-in-reads.types.ts";
-import type { RunningRow, QueuedRow, AskRow, Attention, CheckIn, TitledTicket } from "./check-in-record.types.ts";
+import type { RunningRow, QueuedRow, AskRow, SlotIdleRow, Attention, CheckIn, TitledTicket } from "./check-in-record.types.ts";
+
+/** How long a run that holds a slot does nothing before it is named, while another waits for one (HEY-447). */
+const NAME_IDLE_AFTER_MS = 2 * 3_600_000;
 
 /** How long such an ask waits before it is listed. */
 const LIST_ASK_AFTER_MS = 600_000;
@@ -28,8 +32,34 @@ export function checkInOf(reads: CheckInReads, since: number, now: number): Chec
     since, attention: attentionOf(reads, now), changes: reads.changes.value?.changes ?? [], errors: reads.errors.value?.errors ?? [], sendBacks: reads.changes.value?.sendBacks ?? null, paperworkHolds: reads.changes.value?.paperworkHolds, unqueued: reads.unqueued.value?.repositories ?? null, retro: reads.retro.value?.items ?? [],
     running: queue === null ? [] : liveRuns(queue).map((entry) => runningRow(entry, reads, now)),
     ...queuedOf(reads),
+    slotIdle: queue === null ? [] : slotIdleRows(queue, reads, now),
     asks: askRows(reads),
   };
+}
+
+/** The slots free now: the figure `health` serves, else what the live runs of `queue` that hold one leave. PURE. */
+const freeSlots = (queue: QueueRead, health: CheckInReads["health"]["value"]): number => health?.figures?.runs.freeSlots ?? Math.max(0, queue.max - slotsTaken(queue));
+
+/**
+ * The running runs that hold a slot and have done nothing for over {@link NAME_IDLE_AFTER_MS}, while a queued run has a place in the start order and no slot is free. A batch is named once, and a run whose last activity is unread not at all. PURE.
+ * @param queue the queue read
+ * @param reads every source's answer
+ * @param now the current time, in ms
+ */
+function slotIdleRows(queue: QueueRead, reads: CheckInReads, now: number): SlotIdleRow[] {
+  const next = firstInLine(queue);
+  if (next === undefined || freeSlots(queue, reads.health.value) > 0) return [];
+  const rows = liveRuns(queue).filter((entry) => entry.phase === "running" && !isSlotFree(entry)).flatMap((entry) => {
+    const { quietMs } = runningRow(entry, reads, now);
+    return quietMs === null || quietMs <= NAME_IDLE_AFTER_MS ? [] : { run: entry.batch ?? entry.ticket.key, row: { key: entry.ticket.key, quietMs, waiting: next.ticket.key } };
+  });
+  return new Map(rows.map(({ run, row }) => [run, row])).values().toArray();
+}
+
+/** The queued run of `queue` with the first place in the start order, or undefined. PURE. */
+function firstInLine(queue: QueueRead): ViewEntry | undefined {
+  const placed = queue.entries.filter((entry) => entry.phase === "queued" && entry.startPlace !== undefined);
+  return placed.toSorted((one, other) => Number(one.startPlace?.place) - Number(other.startPlace?.place))[0];
 }
 
 /**
@@ -107,7 +137,7 @@ function queuedOf(reads: CheckInReads): Pick<CheckIn, "queued" | "holding"> {
  */
 function queuedRows(queue: QueueRead, reads: CheckInReads): QueuedRow[] {
   const health = reads.health.value;
-  const free = health?.figures?.runs.freeSlots ?? Math.max(0, queue.max - liveRuns(queue).length);
+  const free = freeSlots(queue, health);
   const holding = health?.figures?.runs.holding;
   const hasNoPlace = ({ startPlace }: ViewEntry): boolean => startPlace === undefined || Boolean(holding);
   const queued = queue.entries.filter((entry) => entry.phase === "queued" && hasNoPlace(entry));

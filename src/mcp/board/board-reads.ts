@@ -1,5 +1,6 @@
 // @ts-check
 import { BoardRefusal } from "./board-client.ts";
+import { isSlotFree } from "../../ticket-mode/queue/slot-free-wait.ts";
 import type { ViewEntry } from "../../ticket-mode/board-view/view-types-and-filters.ts";
 import type { LogKind } from "../../ticket-mode/board-log/board-log-kinds.ts";
 import { eventSourcesLine } from "../../ticket-mode/change-hints/event-source.ts";
@@ -79,6 +80,26 @@ export const entryOf = (queue: QueueRead, key: string): ViewEntry | undefined =>
  * @param queue the queue read to filter
  */
 export const liveRuns = (queue: QueueRead): readonly ViewEntry[] => queue.entries.filter(({ phase }) => phase === "starting" || phase === "running");
+
+/**
+ * The slots taken (HEY-447): the live runs that do not only wait, a batch once. The publish and writer runs are counted by the board's `live` list, which an older board does not send. PURE.
+ * @param queue the queue read
+ */
+export function slotsTaken(queue: QueueRead): number {
+  const entries = liveRuns(queue);
+  const waiting = new Set(entries.filter(isSlotFree).map((entry) => entry.ticket.key));
+  if (queue.live !== undefined) return queue.live.filter(({ run }) => run.split("+").some((key) => !waiting.has(key))).length;
+  return new Set(entries.filter((entry) => !isSlotFree(entry)).map((entry) => entry.batch ?? entry.ticket.key)).size;
+}
+
+/**
+ * The runs that only wait and hold no slot, a batch once, each named by its tickets' keys. PURE.
+ * @param queue the queue read
+ */
+export function slotFreeRuns(queue: QueueRead): readonly string[] {
+  const runs = Map.groupBy(liveRuns(queue).filter(isSlotFree), (entry) => entry.batch ?? entry.ticket.key);
+  return runs.values().map((entries) => entries.map((entry) => entry.ticket.key).join("+")).toArray();
+}
 
 /**
  * The new-ticket request `id` of the queue as JSON, its text whole (HEY-285): the board's detail is cut at 200 KB and drops requests to fit. THROWS when the board holds none by that id. PURE.
