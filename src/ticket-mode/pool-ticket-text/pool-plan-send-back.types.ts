@@ -40,7 +40,7 @@ export type PlanningHerdr = Readonly<{
 }>;
 
 /** A planning run as the support file's `planning` makes it. */
-export type Planning = Awaited<ReturnType<typeof import("./pool-plan-send-back.test.support.ts").planning>>;
+export type Planning = Awaited<ReturnType<typeof import("./pool-plan-send-back-fixture.ts").planning>>;
 
 /** Whether a send-back test's tickets plan as one batch, and whether their fresh planners are used. */
 export type PlanningShape = Readonly<{ isBatch: boolean; isSpent?: boolean }>;

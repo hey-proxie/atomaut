@@ -21,7 +21,7 @@ export const JOB_LINE_IDS: readonly string[] = ["7d4958e842da4a758f6c1cdc7b36dcc
 /** The expressions of the `shape` transform. */
 export const SHAPE_RULES = {
   saysError: /(error|fail(ed|ure|s)?\b|exception|refused|denied|not found|cannot|could not|timed out|unreachable|in use)/i,
-  quotedName: /(^|[\s("\x27\x60=\[])[\w.@+~-]*\/[\w./@+~-]*/g,
+  quotedName: /(^|[^\w.@+~:/-])[\w.@+~-]*\/[\w./@+~-]*/g,
   accessLine: /^\S+ - - \[/,
   serverError: /(" |\] code )5\d\d\b/,
   innerSandbox: /apparmor="DENIED" .*(profile="unprivileged_userns" .*comm="(chrome|chrome-headless|chromium|chromium-browse|headless_shell|firefox|msedge)"|profile="unpriv_bwrap" .*comm="bwrap"|profile="locale" .*comm="locale" family="unix" .*peer="(unpriv_)?bwrap")/,

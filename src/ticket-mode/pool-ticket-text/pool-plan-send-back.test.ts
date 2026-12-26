@@ -14,7 +14,7 @@ import { resumeQueue } from "../queue/queue-transitions.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import assert from "node:assert/strict";
 import type { Planning } from "./pool-plan-send-back.types.ts";
-import { DESCRIPTION, KEY, LINE, OTHER, planning } from "./pool-plan-send-back.test.support.ts";
+import { DESCRIPTION, KEY, LINE, OTHER, planning } from "./pool-plan-send-back-fixture.ts";
 
 const reasonOf = (outcome: Outcome | undefined): string => (outcome?.kind === "needs-human" ? outcome.reason : "");
 

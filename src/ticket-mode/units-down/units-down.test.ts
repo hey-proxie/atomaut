@@ -187,7 +187,7 @@ test("HEY-330: the line is written at the first refresh, at each change and ever
   await sync();
   assert.equal(made.state.said.length, 3);
   assert.equal(made.state.said[2], "units down: []");
-  const errorWords = /match\(line, r'\(\?i\)(\(error\|.*?)'\)/.exec(readFileSync(join(MONITORING_DIR, "vector", "vector.yaml.in"), "utf8"))?.[1] ?? "";
+  const errorWords = /match\(words, r'\(\?i\)(\(error\|.*?)'\)/.exec(readFileSync(join(MONITORING_DIR, "vector", "vector.yaml.in"), "utf8"))?.[1] ?? "";
   assert.match("it failed", new RegExp(errorWords, "i"), "POSITIVE CONTROL: the pattern is Vector's");
   for (const line of made.state.said) assert.doesNotMatch(line, new RegExp(errorWords, "i"));
 });

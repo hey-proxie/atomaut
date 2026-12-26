@@ -95,7 +95,7 @@ transforms:
       priority = to_int(.PRIORITY || "6") ?? 6
       level = "info"
       # A name with a `/` that the line quotes, a branch or a path, is left out of the words it is judged by: a branch `…-and-a-failed` says nothing failed (HEY-454).
-      words = replace(line, r'(^|[\s("\x27\x60=\[])[\w.@+~-]*/[\w./@+~-]*', " ")
+      words = replace(line, r'(^|[^\w.@+~:/-])[\w.@+~-]*/[\w./@+~-]*', " ")
       if event == "failed" || priority <= 3 || match(words, r'(?i)(error|fail(ed|ure|s)?\b|exception|refused|denied|not found|cannot|could not|timed out|unreachable|in use)') { level = "error" }
       name = string(unit) ?? ""
       # What says "error" and is no failure (HEY-289). Each has a case in `vector.host.test.ts`.
