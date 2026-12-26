@@ -23,7 +23,6 @@
     "src/monitoring/log-store-memory.host.test.ts",
     "src/monitoring/tunnel.host.test.ts",
     "src/monitoring/vector.host.test.ts",
-    "src/packaging/acceptance-commands/closure-requirements.test.ts",
     "src/packaging/acceptance-commands/twin-and-fleet.test.ts",
     "src/packaging/acceptance/acceptance-primary-checkout.test.ts",
     "src/packaging/arm-pr/arm-pr-labels-live.test.ts",
