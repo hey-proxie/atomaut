@@ -24,7 +24,7 @@ import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import type { TestBody } from "../lib/environment-fixture.types.ts";
-import type { Restore } from "./suite-slot-hold.types.ts";
+import type { Restore } from "./suite-slots/suite-slot-hold.types.ts";
 import type { LaysTickFolder } from "./tick-heartbeat-is-written.types.ts";
 import { tickHere, type TickAnswers } from "../work-tick-cost/tick-in-process.test.support.ts";
 

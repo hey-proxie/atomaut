@@ -424,9 +424,9 @@ test("#3149 done-when 2: a Region path written with a trailing `(new)` is read a
 });
 
 test("#3149 done-when 2: the row #3134 was filed with is read whole -- its `(new)` path is INSIDE, not refused", () => {
-  const row = regionBody(["agent-org:.github/workflows/release.yml", "agent-org:src/packaging/release-safety.test.ts",
-    "agent-org:src/packaging/release-triggers-itself.test.ts (new)"]);
-  const changed = [".github/workflows/release.yml", "src/packaging/release-safety.test.ts", "src/packaging/release-triggers-itself.test.ts"];
+  const row = regionBody(["agent-org:.github/workflows/release.yml", "agent-org:src/packaging/release/release-safety.test.ts",
+    "agent-org:src/packaging/release/release-triggers-itself.test.ts (new)"]);
+  const changed = [".github/workflows/release.yml", "src/packaging/release/release-safety.test.ts", "src/packaging/release/release-triggers-itself.test.ts"];
   const declared = "Closes a11ign/a11ign#3134\n\nFlag: none -- a test of the Region, not of a flag\nHealth-signals: release-failures\nRevert: revert this pull request";
   const result = drive(inAgentOrg(prBody(declared)), { rows: { 3134: row }, changed });
   assert.equal(result.code, 0, result.err);

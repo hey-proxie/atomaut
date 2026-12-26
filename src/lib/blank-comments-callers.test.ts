@@ -66,8 +66,8 @@ const GUARDS_THAT_HAD_THEIR_OWN = [
   "../packaging/board-document-chrome-resolver.test.ts",
   "../packaging/board-status-health.test.ts",
   "../packaging/conflict-metrics.test.ts",
-  "../packaging/org-health.test.ts",
-  "../packaging/org-retro.test.ts",
+  "../packaging/org-health/org-health.test.ts",
+  "../packaging/org-retro/org-retro.test.ts",
   "../packaging/queue-table.test.ts",
   "../packaging/work-gate-size.test.ts",
 ];

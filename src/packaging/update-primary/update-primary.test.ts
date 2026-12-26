@@ -1,0 +1,244 @@
+/**
+ * `primary:update` is the ONE sanctioned way to move the primary checkout (#126), which makes it the only
+ * place a rebuild can live and be reached every time.
+ * A worktree's cross-package import resolves to the primary's `dist`, so a fast-forward without a build leaves every worktree on stale output.
+ * `primary:update` runs as `ExecStartPre=-` under systemd, so a failed update is otherwise invisible.
+ * The argv text checks exist because two copies of one fact are the defect, and no behavioural test can see the difference between one constant and two identical ones.
+ * Git is a stub here. The drift read and the CLI over real repositories are `update-primary.e2e.test.ts`, and the lockfile question through real git is `update-primary-lockfile.e2e.test.ts`.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { updatePrimary } from "../../update-primary.ts";
+import { UPDATE_PRIMARY_VERBS } from "./update-primary-argv.ts";
+import { workGateSource } from "../../lib/work-gate-source.ts";
+import { buildablePrimary, inTemporaryDirectory } from "./update-primary-fixture.ts";
+import type { GitRunner } from "../../update-primary.types.ts";
+import type { ChangedQuestion, NpmAnswer } from "./update-primary.test.types.ts";
+
+test("#749 updatePrimary BUILDS after the fast-forward -- the source moves and dist must follow", () => {
+  const calls: string[][] = [];
+  inTemporaryDirectory("a11y-primary-build-", (root) => {
+    buildablePrimary(root);
+    const built: string[] = [];
+    updatePrimary(root, { run: (arguments_) => { calls.push(arguments_); return "abc123\n"; }, runAt: (cwd) => { built.push(cwd); } });
+    assert.deepEqual(built, [root], "the build runs, once, in the primary");
+    const order = calls.map((c) => c[0]);
+    assert.deepEqual(order, [...UPDATE_PRIMARY_VERBS],
+      "and it runs AFTER the checkout -- building the tree you are about to move is building the wrong tree");
+  });
+});
+
+test("#749 a FAILED build throws, naming what it means, and does NOT roll the checkout back", () => {
+  inTemporaryDirectory("a11y-primary-buildfail-", (root) => {
+    buildablePrimary(root);
+    const calls: string[][] = [];
+    assert.throws(
+      () => updatePrimary(root, { run: (arguments_) => { calls.push(arguments_); return "abc123\n"; }, runAt: () => { throw Object.assign(new Error("boom"), { status: 2 }); } }),
+      /worktree resolves THIS checkout's dist/,
+      "the message must say what a stale dist DOES, not merely that a build failed");
+    assert.ok(calls.some((c) => c[0] === "checkout"),
+      "the fast-forward already happened and is correct; a failed build must not revert a checkout "
+      + "somebody else may already be reading");
+    assert.ok(calls.every((c) => !(c[0] === "reset" || c[0] === "revert")));
+  });
+});
+
+test("#749 MUTATION TARGET: without the build call the source moves and dist does not, silently", () => {
+  const calls: string[][] = [];
+  inTemporaryDirectory("a11y-primary-mutation-", (root) => {
+    buildablePrimary(root);
+    const built: string[] = [];
+    updatePrimary(root, { run: (arguments_) => { calls.push(arguments_); return "abc123\n"; }, runAt: (cwd) => { built.push(cwd); } });
+    assert.notDeepEqual(built, [], "if this passes with an empty list, the build is no longer wired");
+  });
+});
+
+/**
+ * Drives `updatePrimary` with a scripted `run`, recording every argv.
+ * The local `main` is one ref that every worktree resolves, and the primary is detached at `origin/main`, so nothing else keeps it current: a range against bare `main` answers about a commit that may be days old.
+ * @param reply the answer to each git argv, given its arguments
+ */
+function driveUpdate(reply: GitRunner) {
+  const calls: string[][] = [];
+  inTemporaryDirectory("a11y-primary-main-", (root) => {
+    buildablePrimary(root);
+    updatePrimary(root, { run: (arguments_) => { calls.push(arguments_); return reply(arguments_); }, runAt: () => {} });
+  });
+  return calls;
+}
+
+test("the local `main` branch is fast-forwarded to the same sha the primary moved to", () => {
+  const calls = driveUpdate((arguments_) =>
+    arguments_[0] === "rev-parse" && arguments_[1] === "refs/heads/main" ? "old111\n" : "new222\n");
+  const update = calls.find((c) => c[0] === "update-ref");
+  assert.deepEqual(update, ["update-ref", "refs/heads/main", "new222", "old111"],
+    "and it passes the EXPECTED OLD VALUE, so the write refuses rather than races if another session "
+    + "moved the ref first");
+});
+
+test("MUTATION: a DIVERGED local `main` is left alone -- it is somebody's unpushed work, and this "
+  + "command destroys nothing", () => {
+  const calls = driveUpdate((arguments_) => {
+    if (arguments_[0] === "merge-base") throw new Error("not an ancestor");
+    return arguments_[1] === "refs/heads/main" ? "old111\n" : "new222\n";
+  });
+  assert.equal(calls.some((c) => c[0] === "update-ref"), false,
+    "`git branch -f` would move it without complaint, which is the one thing this must not do");
+});
+
+test("CONTROL: no local `main` at all is not an error, and does not create one", () => {
+  const calls = driveUpdate((arguments_) => {
+    if (arguments_[0] === "rev-parse" && arguments_[1] === "refs/heads/main") throw new Error("unknown revision");
+    return "new222\n";
+  });
+  assert.equal(calls.some((c) => c[0] === "update-ref"), false);
+  assert.equal(calls.some((c) => c[0] === "branch"), false, "creating one is not this command's job");
+});
+
+test("CONTROL: a `main` already at the target writes nothing -- no ref update, no merge-base", () => {
+  const calls = driveUpdate(() => "same333\n");
+  assert.equal(calls.some((c) => c[0] === "update-ref"), false);
+  assert.equal(calls.some((c) => c[0] === "merge-base"), false);
+});
+
+test("neither argv assertion carries its own copy of the list -- the fact is stated once", () => {
+  for (const name of ["update-primary.test.ts", "../primary-checkout-guard.test.ts"]) assertArgvIsShared(name);
+});
+
+function assertArgvIsShared(name: string) {
+  const source = readFileSync(fileURLToPath(new URL(name, import.meta.url)), "utf8");
+  assert.match(source, /UPDATE_PRIMARY_(ARGV|VERBS)/,
+    `${name} must assert THROUGH the shared list`);
+  assert.doesNotMatch(source.replaceAll(/^\s*\/\/.*$/gm, ""),
+    /\["checkout", "--detach", "origin\/main", "--quiet"\]/,
+    `${name} carries its own copy of the argv list -- that is the fact stated twice, and the copy `
+    + "that survives is the one nobody is looking at");
+}
+
+/**
+ * Drives `updatePrimary` across a MOVED head: HEAD reads `old111` before the checkout and `new222` after,
+ * and the shared `main` is already at `new222`. The changed-paths helper answers `changedAnswer`. Records
+ * every git argv, every question put to the helper and every npm argv, and returns what was thrown rather
+ * than throwing it.
+ * Every linked worktree resolves the primary's `node_modules`, so a move that changes the lockfile must install before it builds.
+ * The expected file name is a literal in the tests, never imported from the script, since a name read from the source it checks would pass with the wrong name in both places.
+ * @param changedAnswer the paths the changed-files helper reports for the move
+ * @param npm the answer to each npm argv, which may throw
+ */
+function driveMove(changedAnswer: string[], npm: NpmAnswer = () => {}) {
+  const git: string[][] = [];
+  const asked: ChangedQuestion[] = [];
+  const npmCalls: string[][] = [];
+  let headReads = 0;
+  let thrown: unknown;
+  const run = (arguments_: string[]) => {
+    git.push(arguments_);
+    if (arguments_[0] === "rev-parse" && arguments_[1] === "HEAD") return headReads++ === 0 ? "old111\n" : "new222\n";
+    return arguments_[0] === "rev-parse" ? "new222\n" : "";
+  };
+  const changed = (range: string[], pathspec: string[]) => { asked.push({ range, pathspec }); return changedAnswer; };
+  inTemporaryDirectory("a11y-primary-lockfile-", (root) => {
+    buildablePrimary(root);
+    const attempt = () => {
+      try {
+        updatePrimary(root, { run: run, runAt: (_cwd, arguments_) => { npmCalls.push(arguments_); npm(arguments_); }, changed: changed });
+      } catch (error) {
+        thrown = error;
+      }
+    };
+    attempt();
+  });
+  return { git, asked, npmCalls, thrown };
+}
+
+test("#1384 ACCEPTANCE: a move that changed the lockfile runs pnpm install, BEFORE the build", () => {
+  const { git, asked, npmCalls, thrown } = driveMove(["pnpm-lock.yaml"]);
+  assert.equal(thrown, undefined);
+  assert.deepEqual(asked, [{ range: ["old111", "new222"], pathspec: ["pnpm-lock.yaml"] }],
+    "the question is asked of the commit the checkout LEFT and the one it ARRIVED at, for the root lockfile");
+  assert.equal(git.some((argv) => argv[0] === "diff"), false,
+    "#939: the paths come from packages/guards/src/changed-files.ts, never from a second spelling of the diff");
+  assert.deepEqual(npmCalls, [["pnpm", "install", "--frozen-lockfile"], ["pnpm", "run", "build"]],
+    "install first: a build before it compiles the new source against the old node_modules");
+});
+
+test("#1384 CONTROL: a move that did NOT change the lockfile asks the question and installs nothing", () => {
+  const { asked, npmCalls, thrown } = driveMove([]);
+  assert.equal(thrown, undefined);
+  assert.equal(asked.length, 1,
+    "the positive control for the absence below: the lockfile question WAS asked, and answered no");
+  assert.deepEqual(npmCalls, [["pnpm", "run", "build"]]);
+});
+
+test("#1384 the install is NEVER npm ci -- it would delete node_modules from under every worktree", () => {
+  const { npmCalls } = driveMove(["pnpm-lock.yaml"]);
+  const installs = npmCalls.filter((argv) => argv[1] !== "run");
+  assert.deepEqual(installs, [["pnpm", "install", "--frozen-lockfile"]],
+    "exactly one install, and it is pnpm's (#2301: the lockfile it reads is pnpm-lock.yaml, not npm's)");
+  assert.equal(npmCalls.some((argv) => argv.includes("ci") || argv.includes("clean-install")), false,
+    "`npm ci` deletes node_modules before installing, which removes it from under every running worktree");
+});
+
+test("#1384 a HEAD that did not move asks no lockfile question at all", () => {
+  const npmCalls: string[][] = [];
+  const asked: ChangedQuestion[] = [];
+  inTemporaryDirectory("a11y-primary-unmoved-", (root) => {
+    buildablePrimary(root);
+    updatePrimary(root, { run: () => "same333\n", runAt: (_cwd, arguments_) => { npmCalls.push(arguments_); }, changed: (range, pathspec) => { asked.push({ range, pathspec }); return ["pnpm-lock.yaml"]; } });
+  });
+  assert.deepEqual(asked, [], "a range from a commit to itself is empty by construction, so it is not asked");
+  assert.deepEqual(npmCalls, [["pnpm", "run", "build"]]);
+});
+
+test("#1384 the lockfile is matched BY NAME: a nested pnpm-lock.yaml in the answer does not install", () => {
+  const { npmCalls } = driveMove(["packages/x/pnpm-lock.yaml"]);
+  assert.deepEqual(npmCalls, [["pnpm", "run", "build"]]);
+});
+
+test("#1384 a FAILED install throws naming the stale node_modules, skips the build, and rolls nothing back", () => {
+  const { git, npmCalls, thrown } = driveMove(["pnpm-lock.yaml"], (arguments_) => {
+    if (arguments_[1] === "install") throw Object.assign(new Error("boom"), { status: 7 });
+  });
+  assert.ok(Error.isError(thrown), "reported, never swallowed");
+  assert.match(thrown.message, /stale node_modules/, "the message says what a failed install DOES to every worktree");
+  assert.match(thrown.message, /exit 7/);
+  assert.match(thrown.message, /will NOT retry/, "a re-run finds HEAD at the target and asks nothing, so it must say so");
+  assert.match(thrown.message, /never `npm ci`/, "the by-hand remedy must not be the one that breaks every worktree");
+  assert.equal((thrown.cause as Error).message, "boom");
+  assert.deepEqual(npmCalls, [["pnpm", "install", "--frozen-lockfile"]], "the build does not run against a node_modules known to be stale");
+  assert.ok(git.some((argv) => argv[0] === "checkout"), "the checkout already moved and is correct");
+  assert.equal(git.some((argv) => argv[0] === "reset" || argv[0] === "revert" || argv.includes("old111") && argv[0] === "checkout"),
+    false, "a failed install must not revert a checkout somebody else may already be reading");
+});
+
+test("#2781 done-when 3: the `-` on ExecStartPre may stay ONLY while the gate reads the primary and has a cause for it", () => {
+  const unit = readFileSync(fileURLToPath(new URL("../../../host/work-tick.service.in", import.meta.url)), "utf8");
+  const isSilent = /^ExecStartPre=-.*primary:update/m.test(unit);
+  const gate = workGateSource();
+  assert.ok(/^ExecStartPre=.*primary:update/m.test(unit), "control: the unit still runs the update, so this test is asking about something");
+  if (isSilent) {
+    assertStaleIsReported(unit, gate);
+  }
+});
+
+function assertStaleIsReported(unit: string, gate: string) {
+  assert.match(gate, /readPrimaryDriftNow\(\)/, "a silent update with no reader is the 22 hours");
+  assert.match(gate, /cause: "primary-stale"/);
+  assert.match(unit, /primary-stale/, "and the unit says where its failure is reported");
+}
+
+test("HEY-224 a checkout whose package.json declares no build script is moved and not built", () => {
+  inTemporaryDirectory("a11y-primary-nobuild-", (root) => {
+    mkdirSync(join(root, ".git"));
+    const built: string[][] = [];
+    const move = () => updatePrimary(root, { run: () => "abc123\n", runAt: (_cwd, argv) => { built.push(argv); }, changed: () => [] });
+    assert.equal(move(), "abc123", "the move itself succeeds with no package.json");
+    writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: { test: "true" } }));
+    move();
+    assert.deepEqual(built, [], "no `pnpm run build` for a checkout with no package.json, nor for one whose scripts name no build");
+    assert.equal(existsSync(join(root, ".git", "primary-build-stamp.json")), false, "and no stamp is written");
+  });
+});
