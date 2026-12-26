@@ -18,7 +18,7 @@ const CLOSED_INPUT_SCRIPT = fileURLToPath(new URL("./closed-input.sh", import.me
  * At a session's start, the script is added to the file Claude Code gives this hook, which it runs before each Bash command. The settings name no `CLAUDE_ENV_FILE` of their own, so one the host's
  * environment or the person's settings name still runs.
  */
-const CLOSE_INPUT_HOOK = { type: "command", command: "sh", args: ["-c", 'cat "$1" >> "$CLAUDE_ENV_FILE"', "sh", CLOSED_INPUT_SCRIPT], timeout: 30 };
+const CLOSE_INPUT_HOOK = { type: "command", command: "sh", args: ["-c", 'if [ -n "${CLAUDE_ENV_FILE:-}" ]; then cat "$1" >> "$CLAUDE_ENV_FILE"; fi', "sh", CLOSED_INPUT_SCRIPT], timeout: 30 };
 
 /** The host's programs a worker may not write, by name in its bin directory: the routing `gh` and the launcher `atomaut`. Their writers are the host's (`host:install`). */
 export const PROTECTED_PROGRAMS = ["gh", "atomaut"] as const;

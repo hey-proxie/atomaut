@@ -4,10 +4,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
+import { withoutKeys } from "../../lib/without-keys.ts";
 import { workerSettings } from "./worker-files.ts";
 import type { HeldRun, HeldRunOptions, ClosingSettings } from "./closed-input.e2e.types.ts";
 
@@ -70,3 +71,10 @@ for (const shell of ["bash", "zsh"]) {
     });
   }
 }
+
+test("the SessionStart hook given no `CLAUDE_ENV_FILE` ends well and writes nothing, so the session starts as before", () => {
+  const cwd = temporaryDirectory("closed-input-");
+  const { command, args } = SETTINGS.hooks.SessionStart[0]!.hooks[0]!;
+  const ran = spawnSync(command, args, { cwd, env: withoutKeys(sandboxGitEnvironment(), "CLAUDE_ENV_FILE"), encoding: "utf8" });
+  assert.deepEqual([ran.status, ran.stdout, ran.stderr, readdirSync(cwd)], [0, "", "", []]);
+});
