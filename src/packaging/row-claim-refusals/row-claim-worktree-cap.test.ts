@@ -1,0 +1,114 @@
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- every `gh` call is an injected `run`; nothing here reaches the network (a11ign/agent-org#1036)
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { resolve } from "node:path";
+import { WORKTREE_CAP, claimWithWorktree } from "../../row-claim.ts";
+import { memoryClaimGit } from "../../row-claim/claim-git-memory.test.support.ts";
+import type { ClaimTreeDependencies } from "../../row-claim.types.ts";
+import type { WorktreeListing, WorktreeScenario } from "./row-claim-worktree-cap.types.ts";
+
+const ROW = 1036;
+const SESSION = "worker-agent-org-1036";
+const BRANCH = "agent/the-claim-time-cap-agent-org-1036";
+
+const memory = memoryClaimGit();
+
+/**
+ * Claims row 1036 in the scratch checkout, which holds the live worktrees the options give.
+ * @param fx the scratch repository from `repository()`
+ * @param given the claim's options
+ * @param given.count how many live worktrees the checkout holds, 0 when not given
+ * @param given.order the list that records each call that would write
+ * @param given.listing the text `git worktree list` answers with, instead of a count
+ */
+function claimIn(fx: ReturnType<typeof repository>, { count = 0, order = [], listing }: WorktreeScenario) {
+  const claim = ((_n: number, _s: string, dependencies: ClaimTreeDependencies) => {
+    order.push("claim");
+    return { claimed: true, statusMoved: true, seen: dependencies.worktree };
+  }) as never;
+  return claimWithWorktree(ROW, SESSION, {
+    branch: BRANCH, worktree: fx.tree, clone: fx.checkout, claim,
+    run: runWithListing(listing ?? (() => listingOf(count))),
+    exists: () => false, stamp: () => {}, exec: () => "",
+  });
+}
+
+/**
+ * The `git` of the scratch checkout, except that `git worktree list` answers `listing()` with a fixture count, not N real trees.
+ * @param listing returns the text `git worktree list` answers with
+ */
+function runWithListing(listing: WorktreeListing) {
+  return (command: string, arguments_: string[]): string => {
+    if (command === "git" && arguments_.includes("worktree") && arguments_.includes("list")) return listing();
+    return memory.run(process.cwd())(command, arguments_);
+  };
+}
+
+/** `git worktree list --porcelain` for `count` worktrees: one `worktree` entry each, the blank line between entries as git prints it. */
+function listingOf(count: number): string {
+  return Array.from({ length: count }, (_, i) => `worktree /scratch/wt-${i}\nHEAD ${"0".repeat(40)}\nbranch refs/heads/agent/x-${i}\n`).join("\n");
+}
+
+/** A checkout with a bare origin holding `main`. */
+function repository() {
+  const directory = mkdtempSync(resolve(tmpdir(), "row-claim-cap-"));
+  const checkout = resolve(directory, "checkout");
+  memory.clone(checkout, { "package.json": "{\"name\":\"probe\",\"version\":\"0.0.0\"}\n" });
+  return { dir: directory, checkout, tree: resolve(directory, "wt-1036") };
+}
+
+function inScratchRepository(check: (fx: ReturnType<typeof repository>) => void): void {
+  const fx = repository();
+  try {
+    check(fx);
+  } finally {
+    rmSync(fx.dir, { recursive: true, force: true });
+  }
+}
+
+test("NEGATIVE CONTROL: a checkout one under the cap is claimed as before -- the tree is made and the claim runs", () => {
+  inScratchRepository((fx) => {
+    const order: string[] = [];
+    const result = claimIn(fx, { count: WORKTREE_CAP - 1, order });
+    assert.equal(result.claimed, true, `a claim under the cap is not refused: ${JSON.stringify(result)}`);
+    assert.ok(existsSync(fx.tree), "the worktree the claim asked for is made");
+    assert.deepEqual(order, ["claim"], "the claim is asked");
+  });
+});
+
+test("a checkout AT the cap is refused by name: the count, the cap and the prune, with no tree made and no claim asked", () => {
+  inScratchRepository((fx) => {
+    const order: string[] = [];
+    const result = claimIn(fx, { count: WORKTREE_CAP, order });
+    assert.equal(result.claimed, false);
+    if (result.claimed) return;
+    assert.match(result.reason, new RegExp(`holds ${WORKTREE_CAP} live worktrees, at or over the cap of ${WORKTREE_CAP}`));
+    assert.match(result.reason, /pnpm run worktrees:prune -- --apply/);
+    assert.equal(existsSync(fx.tree), false, "no tree is made");
+    assert.deepEqual(order, [], "the claim is never asked");
+  });
+});
+
+test("a checkout over the cap is refused and names its count (356, the count #3850 measured on 2026-10-06)", () => {
+  inScratchRepository((fx) => {
+    const order: string[] = [];
+    const result = claimIn(fx, { count: 356, order });
+    assert.equal(result.claimed, false);
+    if (result.claimed) return;
+    assert.match(result.reason, /holds 356 live worktrees/);
+    assert.equal(existsSync(fx.tree), false, "no tree is made");
+    assert.deepEqual(order, [], "the claim is never asked");
+  });
+});
+
+test("a listing git cannot give is thrown, and no tree is made on a guess", () => {
+  inScratchRepository((fx) => {
+    const order: string[] = [];
+    assert.throws(() => claimIn(fx, { order, listing: () => { throw new Error("fatal: not a git repository"); } }), /could not count the live worktrees/);
+    assert.equal(existsSync(fx.tree), false, "no tree is made");
+    assert.deepEqual(order, [], "the claim is never asked");
+  });
+});

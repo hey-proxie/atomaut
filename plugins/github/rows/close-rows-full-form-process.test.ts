@@ -3,7 +3,7 @@
 /**
  * #2995, DONE-WHEN 3, AS A REAL PROCESS: THE ROW CLOSER SETTLES A ROW OF THE TRACKER THAT A PULL REQUEST OF ANOTHER REPOSITORY NAMED IN THE FULL FORM (`Closes owner/repo#N`).
  *
- * Moved from `src/close-rows-full-form.test.ts` (A11-160, step 9). The closer's decisions are core's; what a process shows is that the real program reaches `gh` THROUGH THE GITHUB PLUGIN: it reads the pull
+ * Moved from `src/packaging/closed-row/close-rows-full-form.test.ts` (A11-160, step 9). The closer's decisions are core's; what a process shows is that the real program reaches `gh` THROUGH THE GITHUB PLUGIN: it reads the pull
  * request's closing references with the one GraphQL lookup the plugin builds, closes the row in the TRACKER (not the pull request's repository), strips its claim labels there, and aims nothing at the other
  * repository's own row. It is the plugin's end-to-end test.
  */

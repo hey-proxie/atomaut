@@ -1,0 +1,301 @@
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: none -- every open-PR listing here is the fake code host's (seeded in memory); nothing spawns `gh`. What GitHub's answer to the listing looks like, and the argument list that asks for it, are `plugins/github/rows/pulls/open-pull-heads.test.ts`.
+/**
+ * a11ign/agent-org#1167: AN OPEN PR OF A TREE'S BRANCH, OR OF ITS SESSION'S LABEL, HOLDS THE TREE -- BEHIND `prune.holdOpenPr`.
+ *
+ * A tree can be clean, merged and pushed while its PR is still open (a PR that a reviewer is still reading). The prune removed it anyway.
+ * With the flag ON, a removable tree named by an open PR is kept and the report names the PR; a listing that cannot be read keeps every
+ * tree and says why. With the flag OFF (the shipped default) the prune is exactly what it was, and GitHub is not asked anything.
+ *
+ * Every tree is a folder of a primary held in memory (`worktree-git-memory.ts`); none of them can reach this checkout.
+ * The host is named before `../../prune-worktrees.ts` is imported, because the tool resolves its project at import, and only when the caller named none.
+ * Removals write a log line, and this file points that log under its own base, never at the host's.
+ */
+import { test, after, afterEach } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { testEach } from "../../lib/test-each.ts";
+import { memoryRepository } from "../../prune-worktrees/worktree-git-memory.ts";
+import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { fakePull } from "../../plugins/fakes/code-host-pulls.ts";
+import { watchedRows } from "../../plugins/fakes/watched-rows.test.support.ts";
+import type { HoldOpenPrOption, OpenPull, OpenPullsReader, PendingWork, Primary, PullListRead, StderrCapture, StderrRestore, WriteHolder } from "./prune-worktrees-open-pr.types.ts";
+
+const scratch = mkdtempSync(join(tmpdir(), "prune-open-pr-"));
+const BASE = realpathSync(scratch);
+after(() => { rmSync(BASE, { recursive: true, force: true }); });
+afterEach(() => forgetActivation());
+
+/** The smallest declaration the tool's modules read at import: a project of nobody's, so nothing here is a11ign's (`prune-worktrees-closed-row.test.ts`'s). */
+const DECLARATION = {
+  schema: 1,
+  tracker: [{ key: "", repo: "acme/widgets", board: { owner: "acme", number: 1 } }],
+  code: [{ key: "", repo: "acme/widgets" }],
+  units: { prefix: "acme-", boardReportWorkflow: "board.yml", own: [] },
+  vocabulary: {
+    labels: { backlog: "backlog", needsChairman: "needs:chairman", outOfRelease: "out-of-release", blocked: "blocked" },
+    prefixes: { lane: "lane:", session: "session:", answer: "answer:" },
+    milestones: { roadToVersionOne: "Road to one", outOfRelease: "Out of release" },
+    lanesFile: "lanes.json",
+    templateFields: { acceptance: "Acceptance", closes: "Closes", fleet: "Fleet" },
+    fleetQuestion: "Does it need the fleet?",
+    resources: [],
+  },
+};
+
+/** A host file naming that project, made here so no run of this file depends on the layout it sits in or on a variable the caller exported. */
+const HOST = (() => {
+  const project = join(BASE, "project");
+  mkdirSync(join(project, ".agent-org"), { recursive: true });
+  writeFileSync(join(project, ".agent-org", "project.json"), JSON.stringify(DECLARATION));
+  const host = join(BASE, "host.json");
+  writeFileSync(host, JSON.stringify({ schema: 1, primary: "p", projects: [{ id: "p", checkout: project }] }));
+  return host;
+})();
+if (!process.env.ATOMAUT_HOST) process.env.ATOMAUT_HOST = HOST;
+const prune = await import("../../prune-worktrees.ts");
+const { formatAppliedReport, listOpenPulls, openPrHoldOn, OPEN_PR_HOLD_FLAG, PULL_LIST_LIMIT, CLOSED_ROW_RELEASE_AGE_MS } = prune;
+const { REPO } = await import("../../project/project-identity.ts");
+const { stampWorktree } = await import("../../worktree/worktree-owner.ts");
+const { REMOVAL_LOG_ENV } = await import("../../worktree/worktree-removal.ts");
+
+process.env[REMOVAL_LOG_ENV] = join(BASE, "worktree-removals");
+
+const NOBODY_CLAIMS = () => ({ refused: false as const });
+
+/** Idle past the release age, standing in for time passing: a tree this new reads as active otherwise. */
+const IDLE_PAST_AGE = () => Date.now() + CLOSED_ROW_RELEASE_AGE_MS + 60_000;
+
+
+/** A primary with `origin/main` at its one commit; its `.gitignore` is the real one's, so a stamp does not make a tree read dirty. */
+const buildPrimary = () => memoryRepository();
+
+/** The prune of `primary` with `dependencies`, asked of its stand-in. */
+const pruneWorktrees = (primary: Primary, dependencies: NonNullable<Parameters<typeof prune.pruneWorktrees>[1]>) => prune.pruneWorktrees(primary.root, { git: primary.git, ...dependencies });
+
+/**
+ * A STAMPED tree whose own commit is on main, so `heldByOwner` lets it go -- the case the session-label hold exists for.
+ * @param primary the primary checkout the tree is added to
+ * @param name the tree's directory name, also the suffix of its branch
+ * @param session the session the tree is stamped with
+ */
+function deliveredStampedTree(primary: Primary, name: string, session: string) {
+  const branch = `agent/${name}`;
+  const path = primary.addTree(name, { branch });
+  primary.write(path, "work.txt", `${name}\n`);
+  primary.setMain(primary.commit(path));
+  stampWorktree(path, session);
+  return { path, branch };
+}
+
+/** A clean pushed tree called `name`, a code host whose open pull requests are `pulls` of its branch, and the prune run over the tree with `holdOpenPr` as given (omitted is the shipped default). */
+function pruneOfPushedTree(name: string, pulls: OpenPullsReader, { holdOpenPr }: HoldOpenPrOption = {}) {
+  const primary = buildPrimary();
+  const { path, branch } = pushedTree(primary, name);
+  const { listed } = openPullsOf(pulls(branch));
+  const report = pruneWorktrees(primary, { now: IDLE_PAST_AGE(), claim: NOBODY_CLAIMS, ...(holdOpenPr === undefined ? {} : { holdOpenPr }) });
+  return { path, branch, report, listed };
+}
+
+/**
+ * A clean tree on its own branch at main's tip, NOT stamped: the prune removes it today.
+ * @param primary the primary checkout the tree is added to
+ * @param name the tree's directory name, also the suffix of its branch
+ */
+function pushedTree(primary: Primary, name: string) {
+  const branch = `agent/${name}`;
+  return { path: primary.addTree(name, { branch }), branch };
+}
+
+/**
+ * The fake code host, installed, whose repository has these open pull requests (the head branch and the label names each carries), or cannot list them (`unread` is the reason it gives). `listed()` is how many
+ * times the prune asked it for the listing, and `asked` is what it was asked: the repository, and the cap on the listing.
+ * @param pulls the open pull requests of the repository, each with its number, head branch and label names
+ * @param unread the reason the listing cannot be read, or `null` when it can
+ */
+function openPullsOf(pulls: OpenPull[], unread: string | null = null) {
+  const host = createFakeCodeHost();
+  const world = host.rowsWorld;
+  for (const { number, headRefName, labels = [] } of pulls) fakePull(world, number, { headRefName, labels });
+  world.unreadOpenPulls = unread;
+  const asked: PullListRead[] = [];
+  const { rows } = host;
+  const read = rows!.readOpenPullHeads;
+  const watched = watchedRows({ ...host, rows: { ...rows!, readOpenPullHeads: (repository, run, limit) => { asked.push({ repo: repository, limit }); return read(repository, run, limit); } } });
+  substituteCodeHost(watched.host);
+  return { asked, listed: () => watched.calls.filter((call) => call.op === "readOpenPullHeads").length };
+}
+
+test("#1167: with the flag ON, a clean pushed tree whose branch has an open PR is KEPT, and the report names the PR", () => {
+  const { path, branch, report, listed } = pruneOfPushedTree("wt-1167-a", (head) => [{ number: 1201, headRefName: head }], { holdOpenPr: true });
+  assert.equal(listed(), 1, "the code host was asked for the open pull requests");
+  assert.deepEqual(report.removed, []);
+  assert.deepEqual(report.held.map((r) => r.path), [path]);
+  assert.match(report.held[0].reason, /open pull request #1201/);
+  assert.match(report.held[0].reason, new RegExp(`has head branch ${branch}`));
+  assert.ok(existsSync(path), "the held tree must still be on disk");
+  assert.match(formatAppliedReport(report), /open pull request #1201 \(https:\/\/github\.com\/fake\/pull\/1201\)/);
+});
+
+test("#1167 OFF: the same clean pushed tree with an open PR is REMOVED, and GitHub is never asked (today's prune)", () => {
+  const { path, report, listed } = pruneOfPushedTree("wt-1167-b", (head) => [{ number: 1201, headRefName: head }]);
+  assert.deepEqual(report.removed.map((r) => r.path), [path]);
+  assert.ok(!existsSync(path), "with the flag omitted the tree must really be gone");
+  assert.equal(listed(), 0, "the flag is OFF, so the code host must not be asked for the open PRs");
+});
+
+test("#1167 OFF: an explicit `holdOpenPr: false` is the same as omitting it -- removed, and no listing is read", () => {
+  const { path, report, listed } = pruneOfPushedTree("wt-1167-c", (head) => [{ number: 1201, headRefName: head }], { holdOpenPr: false });
+  assert.deepEqual(report.removed.map((r) => r.path), [path]);
+  assert.deepEqual(report.held, []);
+  assert.equal(listed(), 0, "the flag is OFF, so the code host must not be asked for the open PRs");
+});
+
+type Report = ReturnType<typeof pruneWorktrees>;
+
+testEach("#1167: an open-PR listing the hold cannot use keeps the tree, and says why", [
+  {
+    name: "#1167: a listing that FAILS keeps every removable tree and says so -- nothing is removed on an unknown",
+    arrange: (primary: Primary) => { openPullsOf([], "the open pull request listing failed: HTTP 502: bad gateway"); return pushedTree(primary, "wt-1167-d").path; },
+    check: (report: Report, path: string) => {
+      assert.match(report.held[0].reason, /could not be listed/);
+      assert.match(report.held[0].reason, /HTTP 502: bad gateway/);
+      assert.ok(existsSync(path), "a tree that could not be checked must stay on disk");
+    },
+  },
+  {
+    name: "#1167: a listing that returns something other than a list also keeps everything",
+    arrange: (primary: Primary) => { openPullsOf([], "the open pull request listing did not return a list"); return pushedTree(primary, "wt-1167-e").path; },
+    check: (report: Report) => {
+      assert.match(report.held[0].reason, /did not return a list/);
+    },
+  },
+  {
+    name: "#1167: a stamped tree whose session label is on an open PR is kept, though its own work is on main",
+    arrange: (primary: Primary) => {
+      openPullsOf([{ number: 1202, headRefName: "feature/other", labels: ["session:worker-1167-f"] }]);
+      return deliveredStampedTree(primary, "wt-1167-f", "worker-1167-f").path;
+    },
+    check: (report: Report) => {
+      assert.match(report.held[0].reason, /open pull request #1202/);
+      assert.match(report.held[0].reason, /carries session:worker-1167-f/);
+    },
+  },
+], (scenario) => {
+  const primary = buildPrimary();
+  const path = scenario.arrange(primary);
+  const report = pruneWorktrees(primary, { now: IDLE_PAST_AGE(), claim: NOBODY_CLAIMS, holdOpenPr: true });
+  assert.deepEqual(report.removed, []);
+  assert.deepEqual(report.held.map((r) => r.path), [path]);
+  scenario.check(report, path);
+});
+
+test("#1167 NEGATIVE: the flag ON with open PRs that name neither the branch nor the session removes the tree", () => {
+  const { path, report, listed } = pruneOfPushedTree("wt-1167-g", () => [{ number: 1203, headRefName: "agent/some-other-tree", labels: ["session:worker-elsewhere"] }], { holdOpenPr: true });
+  assert.equal(listed(), 1, "the listing was read, so the removal is the decision and not a flag left off");
+  assert.deepEqual(report.held, []);
+  assert.deepEqual(report.removed.map((r) => r.path), [path]);
+  assert.ok(!existsSync(path));
+});
+
+test("#1167: the listing is read ONCE per run, not once per tree", () => {
+  const primary = buildPrimary();
+  pushedTree(primary, "wt-1167-h1");
+  pushedTree(primary, "wt-1167-h2");
+  const { listed } = openPullsOf([]);
+  pruneWorktrees(primary, { now: IDLE_PAST_AGE(), claim: NOBODY_CLAIMS, holdOpenPr: true });
+  assert.equal(listed(), 1);
+});
+
+test("listOpenPulls asks the code host for the open PRs of this repo, capped at the limit, and answers what it read", () => {
+  const { asked } = openPullsOf([{ number: 7, headRefName: "h", labels: ["session:x", "lane:y"] }]);
+  const listing = listOpenPulls();
+  assert.deepEqual(listing, { read: true, pulls: [{ number: 7, url: "https://github.com/fake/pull/7", headRefName: "h", labels: ["session:x", "lane:y"] }] });
+  assert.deepEqual(asked, [{ repo: REPO, limit: PULL_LIST_LIMIT }]);
+});
+
+test("listOpenPulls answers a listing the code host could not read as unreadable, with its reason, and never as an empty list", () => {
+  openPullsOf([], "the open pull request listing failed: gh: authentication required");
+  assert.deepEqual(listOpenPulls(), { read: false, reason: "the open pull request listing failed: gh: authentication required" });
+});
+
+test(`${OPEN_PR_HOLD_FLAG}: ON only when the canary state says so; absent or unreadable state is OFF`, async () => {
+  const directory = join(BASE, "state-on");
+  mkdirSync(directory);
+  writeFileSync(join(directory, "machinery-canary.json"), JSON.stringify({ flags: { [OPEN_PR_HOLD_FLAG]: { on: true } }, samples: [], memo: {} }));
+  assert.equal(await openPrHoldOn(directory), true);
+
+  const absent = join(BASE, "state-absent");
+  mkdirSync(absent);
+  assert.equal(await openPrHoldOn(absent), false);
+
+  const bad = join(BASE, "state-bad");
+  mkdirSync(bad);
+  writeFileSync(join(bad, "machinery-canary.json"), "{ not json");
+  const { result, stderr } = await withStderrCaptured(() => openPrHoldOn(bad));
+  assert.equal(result, false);
+  assert.match(stderr, new RegExp(String.raw`${OPEN_PR_HOLD_FLAG}: machinery-canary\.json is unreadable`));
+});
+
+/**
+ * Runs `run` with what it writes to stderr kept rather than printed, and gives back its result with that text.
+ * @param run the work whose stderr is kept
+ */
+async function withStderrCaptured<T>(run: PendingWork<T>): Promise<StderrCapture<T>> {
+  const lines: string[] = [];
+  const restore = captureStderrInto(lines);
+  try {
+    return { result: await run(), stderr: lines.join("") };
+  } finally {
+    restore();
+  }
+}
+
+function captureStderrInto(lines: string[]): StderrRestore {
+  const write = process.stderr.write.bind(process.stderr);
+  (process.stderr as WriteHolder).write = (chunk: string) => { lines.push(chunk); return true; };
+  return () => {
+    (process.stderr as WriteHolder).write = write;
+  };
+}
+
+test("the flag read agrees with org-health's parseCanaryState + machineryFlagOn on every shape, and reads the same file name", async () => {
+  const { CANARY_STATE_FILE } = await import("../../org-health/claim-and-tick-readings.ts");
+  const texts: (string | null)[] = [
+    null, "", "null", "{ not json", "{}", '{"flags":{}}', '{"flags":{},"samples":[]}',
+    `{"flags":{"${OPEN_PR_HOLD_FLAG}":{"on":true}},"samples":[],"memo":{}}`,
+    `{"flags":{"${OPEN_PR_HOLD_FLAG}":{"on":false}},"samples":[],"memo":{}}`,
+    `{"flags":{"${OPEN_PR_HOLD_FLAG}":{"on":"true"}},"samples":[]}`,
+  ];
+  await withStderrCaptured(async () => {
+    for (const [textIndex, text] of texts.entries()) await assertFlagReadAgrees(textIndex, text, CANARY_STATE_FILE);
+  });
+});
+
+async function assertFlagReadAgrees(textIndex: number, text: string | null, canaryFile: string): Promise<void> {
+  const directory = join(BASE, `parity-${textIndex}`);
+  mkdirSync(directory);
+  writeCanary(directory, canaryFile, text);
+  const reference = await isReferenceHeld(text);
+  assert.equal(await openPrHoldOn(directory), reference, `shape ${textIndex}: ${JSON.stringify(text)}`);
+}
+
+function writeCanary(directory: string, canaryFile: string, text: string | null): void {
+  if (text !== null) writeFileSync(join(directory, canaryFile), text);
+}
+
+/**
+ * The flag as org-health reads it from the same text. Org-health throws on a shape it does not read, and the open-PR read is off on any unreadable state.
+ * @param text the canary state file's text, or `null` when the file is absent
+ */
+async function isReferenceHeld(text: string | null): Promise<boolean> {
+  const { machineryFlagOn, parseCanaryState } = await import("../../org-health/fleet-build-readings.ts");
+  try {
+    return machineryFlagOn(parseCanaryState(text), OPEN_PR_HOLD_FLAG);
+  } catch {
+    return false;
+  }
+}
