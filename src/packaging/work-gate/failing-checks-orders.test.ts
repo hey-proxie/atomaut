@@ -13,6 +13,7 @@ import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
 import { deliver } from "../../wake/fyi-queue.ts";
 import { MAX_DELIVERIES } from "../../wake/fyi-delivery-and-limits.ts";
 import { seedWorld, noGh, RED, PENDING, draft, decide } from "./gate-builders-fixture.ts";
+import type { BaseTip } from "../../work-gate/pr-checks.types.ts";
 import type { DecidedOrder, OrderCauseAndSession, OrderedCause, OrderSession } from "./index.types.ts";
 import type { RedChecksOrder, RedOrderOptions } from "./failing-checks-orders.types.ts";
 

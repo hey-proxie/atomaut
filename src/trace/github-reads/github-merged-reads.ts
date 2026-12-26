@@ -413,7 +413,7 @@ function settledIn(held: TraceEvent[]) {
   const github = held.filter((event) => event.source === "github");
   return new Set([
     ...github.flatMap(({ kind, row }) => (kind === "closed" && typeof row === "number" ? [nameOf({ number: row, isPull: false, repo: null })] : [])),
-    ...github.flatMap(({ kind, pr, repo = null }) => (typeof pr === "number" && isSettlingEvent(kind) ? [nameOf({ number: pr, isPull: true, repo })] : [])),
+    ...github.flatMap(({ kind, pr, repo: repository }) => (typeof pr === "number" && isSettlingEvent(kind) ? [nameOf({ number: pr, isPull: true, repo: repository ?? null })] : [])),
   ]);
 }
 

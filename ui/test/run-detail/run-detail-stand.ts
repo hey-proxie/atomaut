@@ -110,11 +110,11 @@ export const TERMINAL = "https://worker.example/{workspace}/{pane}";
  * @param options.post answers a pressed verb
  * @param options.queueFails the failure the queue read gives
  */
-export function detailStand(state: State, { runs, terminal = null, post, queueFails }: DetailStandOptions = {}): Stand {
+export function detailStand(state: State, { runs, terminal, post, queueFails }: DetailStandOptions = {}): Stand {
   return {
     connections: [PERSONAL],
     ...(state === "loading" ? { holdInstance: true } : {}),
-    instances: { personal: { config: queueingConfig({ terminal } as never), queue: queueOf(runs ?? RUNS_OF[state].runs, runs === undefined ? runLogOf(state) : undefined), ...(post === undefined ? {} : { post }), ...(queueFails === undefined ? {} : { queueFails }) } },
+    instances: { personal: { config: queueingConfig({ terminal: terminal ?? null } as never), queue: queueOf(runs ?? RUNS_OF[state].runs, runs === undefined ? runLogOf(state) : undefined), ...(post === undefined ? {} : { post }), ...(queueFails === undefined ? {} : { queueFails }) } },
   };
 }
 

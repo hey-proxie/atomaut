@@ -56,7 +56,8 @@ export async function main(argv: string[], { home = homedir(), now = Date.now, o
 async function runSelftest(argv: string[], { out, sleep, ...ports }: Required<Pick<CommandDependencies, "home" | "now" | "out">> & CommandDependencies): Promise<number> {
   const { values } = parseArgs({ args: argv, options: { tick: { type: "boolean" } } });
   if (values.tick) {
-    out(JSON.stringify(await tickSelftest({ ...ports, current: liveToolVersion() })));
+    const outcome = await tickSelftest({ ...ports, current: liveToolVersion() });
+    out(JSON.stringify(outcome));
     return EXIT.ok;
   }
   const reading = await sendSelftest(ports);

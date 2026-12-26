@@ -253,7 +253,10 @@ function unanswered(result: TailscaleResult, command: string): string {
   return `\`${command}\` failed: ${(stderr || spawnError || "no answer").trim().split("\n", 1)[0]}`;
 }
 
-/** The result of a `tailscale` call, with `signal` left out when no signal ended the call: the runner says null for that. PURE. */
+/**
+ * The result of a `tailscale` call, with `signal` left out when no signal ended the call: the runner says null for that. PURE.
+ * @param result what the runner returned for the call
+ */
 export function tailscaleResultOf({ signal, ...result }: ExecResult): TailscaleResult {
   return signal ? { ...result, signal } : result;
 }

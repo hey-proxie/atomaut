@@ -9,7 +9,7 @@ import type { ownerlessAsks } from "../../pr-orders.ts";
 import type { LineSink } from "../../index.types.ts";
 
 /**
- * Every reading one tick's orders are decided from. A replayed shadow record hands `decide` the gate's own arguments, so the readings of `GateNullableKey` can still arrive as JSON `null`:
+ * Every reading one tick's orders are decided from. A replayed shadow record hands `decide` the gate's own arguments, so a reading the gate could not make arrives as JSON `null`:
  * the readers inside `decide` must go on taking it.
  */
 export type DecideInput = {
@@ -23,8 +23,10 @@ export type DecideInput = {
         // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the gate passes null when it did not ask what is armed (work-gate.ts decideClaimArguments), and tests leave it out
         unarmed?: number[] | UnarmedFacts | null;
         claimedComments?: { number?: number; comments?: { body?: string; id?: string; }[]; }[];
-        rowBranches?: { branch: string; head: string; row: number; }[];
-        branchPrs?: { branch: string; number: number; state: string; }[];
+        // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the gate passes null for a listing it did not ask for or was refused (work-gate.ts readTrackerRows), and tests leave it out
+        rowBranches?: { branch: string; head: string; row: number; }[] | null;
+        // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the gate passes null for a listing it did not ask for or was refused (work-gate.ts readTrackerRows), and tests leave it out
+        branchPrs?: { branch: string; number: number; state: string; }[] | null;
         // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the gate passes readHostDrift()'s null (refused or not read), and the other scopes' decide call (scope-tick-readings.ts decideOf) and tests leave it out
         hostDrift?: { unit: string; problem: string; detail: string; }[] | null;
         // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the gate passes readPrimaryDriftNow()'s null (refused or not read), and the other scopes' decide call (scope-tick-readings.ts decideOf) and tests leave it out

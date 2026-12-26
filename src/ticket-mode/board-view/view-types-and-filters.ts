@@ -18,7 +18,7 @@ export type { AfterMergeLine } from "./view-entry-types.types.ts";
 /** The project a ticket with no project falls under. */
 export const NO_PROJECT = "(no project)";
 
-export const projectOf = (ticket: ViewTicket): string => ticket.project ?? NO_PROJECT;
+export const projectOf = (ticket: Pick<ViewTicket, "project">): string => ticket.project ?? NO_PROJECT;
 
 /**
  * A ticket has a plan when a file uploaded to it has a name `plan` matches: the host file's `tickets.plan`. A ticket whose uploads were not read

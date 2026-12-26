@@ -1,6 +1,5 @@
 // @ts-check
 import { missList } from "../../ticket-mode/paperwork/list.ts";
-import type { QueueRun } from "../../ticket-mode/pull-routes/queue-run.types.ts";
 import { actionTool } from "../action-tools.ts";
 import { isPending, isRed } from "../check-state.ts";
 import { clockOf, CONCISE_BYTES, detailText, fitLines, oneLine } from "../cap.ts";
