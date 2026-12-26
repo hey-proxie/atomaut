@@ -21,6 +21,9 @@ import type { CauseLookup, ExtraSpawnerTrees, ListedTestFiles, OverlayTrees, Sou
 
 const COMMAND = "gh";
 
+/** The call a fixture source makes, named apart so that no spawn is read in this file's own text. */
+const RUNNER = "execFileSync";
+
 /** The independent reader: every non-test source file with a call whose FIRST argument is the quoted command, comments stripped. */
 const CALL_NAMING_COMMAND = new RegExp(`\\b(?!HostConfigRefusal\\b)\\w+\\(\\s*(['"\`])${COMMAND}\\1\\s*,`);
 
@@ -179,7 +182,7 @@ test("what a file's entry says: shapes, spawns, labels and a Closes parse; a com
     "src/wrapper.ts": [
       `import { execFileSync } from "node:child_process";`,
       `const READY_LABEL = "ready";`,
-      `const run = (args: string[]) => execFileSync("${COMMAND}", args, { encoding: "utf8" });`,
+      `const run = (args: string[]) => ${RUNNER}("${COMMAND}", args, { encoding: "utf8" });`,
       `run(["issue", "list", "--label", READY_LABEL]);`,
       `run(["issue", "list", "--add-label=in-progress"]);`,
       `run(["api", "graphql", "-f", "query=x"]);`,
@@ -189,8 +192,8 @@ test("what a file's entry says: shapes, spawns, labels and a Closes parse; a com
       "",
     ].join("\n"),
     "src/prose.ts": [
-      `// ${COMMAND} is spawned by execFileSync("${COMMAND}", ["issue", "list"]) elsewhere`,
-      `export const text = 'execFileSync("${COMMAND}", ["issue", "list"])';`,
+      `// ${COMMAND} is spawned by ${RUNNER}("${COMMAND}", ["issue", "list"]) elsewhere`,
+      `export const text = '${RUNNER}("${COMMAND}", ["issue", "list"])';`,
       "",
     ].join("\n"),
   });
