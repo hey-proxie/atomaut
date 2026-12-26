@@ -11,10 +11,10 @@ export type HeldPrFixture = { number: number; labels: { name: string }[]; commen
 export type MemoryByHold = Record<string, HolderMemory>;
 
 /** The inputs one tick of the test takes: the pull requests, the agents listing, the declarations, the memory, and the minute. */
-export type TickOver = { prs?: HeldPrFixture[]; agents?: HolderAgent[] | null; declarations?: Map<string, HolderDeclaration>; memory?: MemoryByHold; at: number };
+export type TickOver = { prs?: HeldPrFixture[]; agents: HolderAgent[] | null; declarations?: Map<string, HolderDeclaration>; memory?: MemoryByHold; at: number };
 
 /** The inputs the test's ticks share across minutes. */
-export type TicksOver = { agents?: HolderAgent[] | null; declarations?: Map<string, HolderDeclaration>; prs?: HeldPrFixture[] };
+export type TicksOver = { agents: HolderAgent[] | null; declarations?: Map<string, HolderDeclaration>; prs?: HeldPrFixture[] };
 
 /** A declared pull request, named by its number only. */
 export type DeclaredPullRequest = { number: number };

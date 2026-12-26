@@ -32,8 +32,8 @@ test("pruneWorktrees removes every merged+clean tree INCLUDING the role one, nam
 test("#696 LIVE: a DETACHED, merged, clean worktree is removed -- and a detached UNMERGED one is not", () => {
   const { root, mergedSha, baseSha } = buildFixtureRepository();
   const repository = repositoryAt(root);
-  const detachedMerged = repository.addTree("wt-detached-merged", { branch: null, at: baseSha });
-  const detachedAhead = repository.addTree("wt-detached-ahead", { branch: null, at: mergedSha });
+  const detachedMerged = repository.addTree("wt-detached-merged", { detached: true, at: baseSha });
+  const detachedAhead = repository.addTree("wt-detached-ahead", { detached: true, at: mergedSha });
   committedIn(repository, detachedAhead, { file: "only-here.txt", content: "real work\n" });
   withRemoved([root], () => {
     const report = pruneWorktrees(root, { now: LONG_AFTER() });

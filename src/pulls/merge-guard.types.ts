@@ -9,9 +9,9 @@ export type MergeFacts = {
   mainTipIso: string | null;
   behindBy: number | null;
   branchTip: string | null;
-  closes?: { number: number; title?: string; labels: string[]; }[] | null;
-  prLabels?: string[] | null;
-  session?: string | null;
+  closes: { number: number; title?: string; labels: string[]; }[] | null;
+  prLabels: string[] | null;
+  session: string | null;
   approvals?: ApprovalFacts | null;
   testsFirst?: TestsFirstFacts | null;
 };

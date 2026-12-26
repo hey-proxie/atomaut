@@ -198,7 +198,7 @@ function readOnePr({ pr, now, run, listed, unread }: ReadOnePr): void {
 
 function readCandidate({ pr, now, run, listed, unread }: ReadOnePr): void {
   const reviews = Array.isArray(pr.reviews) ? pr.reviews : reviewsOf({ repo: pr.repo, number: pr.number, run });
-  const approvedAt = approvedSince(reviews);
+  const approvedAt = approvedSince({ reviews });
   if (approvedAt === null) { unread.push({ repo: pr.repo, number: pr.number, why: "no approving review in what was read" }); return; }
   if (!(now - approvedAt > UNQUEUED_MINUTES * MINUTE_MS)) return;
   const isArmed = pr.isDraft !== true && isArmedRead({ pr, run });
@@ -221,11 +221,11 @@ function isArmedRead({ pr, run }: ArmedReadInput): boolean {
  * WHEN THE PULL REQUEST BECAME APPROVED: the first APPROVED review after the last verdict that took the approval away (CHANGES_REQUESTED or DISMISSED), so a second approver
  * arriving later does not restart the clock and a re-approval after a refusal does. `until` ends the walk (the queue entry, for a merged pull request). `null` is "no approval
  * stands in what was read", which is not a time.
- * @param reviews the pull request's reviews as read, in any order
- * @param options the optional end of the walk
+ * @param options the reviews as read, in any order, and the optional end of the walk
+ * @param options.reviews the pull request's reviews as read, in any order
  * @param options.until the time in milliseconds after which a review is not read
  */
-export function approvedSince(reviews: ReviewRead[] | null | undefined, { until = Infinity }: ApprovedSinceOptions = {}): number | null {
+export function approvedSince({ reviews, until = Infinity }: ApprovedSinceOptions = {}): number | null {
   const dated = (Array.isArray(reviews) ? reviews : []).map((review) => ({ state: String(review?.state ?? "").toUpperCase(), at: submittedOf(review) }))
     .filter(({ at }) => Number.isFinite(at) && at <= until)
     .toSorted((a, b) => a.at - b.at);
@@ -279,7 +279,7 @@ export function approvalToQueueMinutes(pr: MergedPr): number | null {
   const entries = (pr.queuedAt ?? []).map((at) => Date.parse(String(at))).filter(Number.isFinite);
   if (entries.length === 0) return null;
   const queued = Math.min(...entries);
-  const approved = approvedSince(pr.reviews, { until: queued });
+  const approved = approvedSince({ reviews: pr.reviews, until: queued });
   return approved === null ? null : Math.max(0, (queued - approved) / MINUTE_MS);
 }
 
@@ -387,6 +387,7 @@ export function streakEnding(day: string, counts: ReadonlyMap<string, number | n
   }
 }
 
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- Map.get answers undefined for a day with no entry (before the row's first comment) and null for a day stored as unread (parseKey, endBudgetRefusedDay)
 function isStreakDay(count: number | null | undefined): boolean {
   return ![undefined, null, 0].includes(count);
 }
