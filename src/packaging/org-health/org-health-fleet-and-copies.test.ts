@@ -201,7 +201,7 @@ test("discovery: an unlistable directory is null, a file with no copy header is 
 });
 
 const MOVED = "@hey-proxie/toolchain/lib/moved";
-const COMPARER = "src/packaging/bootstrap-copies-match-toolchain.test.ts";
+const COMPARER = "src/packaging/bootstrap-copies/bootstrap-copies-match-toolchain.test.ts";
 const movedHeader = (comparedIn: string | null) => `// COPIED FROM \`${MOVED}\` at 0.7.1 (agent-org#809): a test copy.\n${comparedIn === null ? "" : `// COMPARED IN \`${comparedIn}\` (agent-org#715): by names and behaviour.\n`}`
   + "// CHANGED FROM THE ORIGINAL: NOTHING but this header.\n// ==== end of copy header ====\nexport const moved = 1;\n";
 const TOOLCHAIN_MANIFEST = JSON.stringify({ name: "@hey-proxie/toolchain", exports: { "./lib/moved": { types: "./dist/lib/moved.d.ts", default: "./dist/lib/moved.mjs" } } });

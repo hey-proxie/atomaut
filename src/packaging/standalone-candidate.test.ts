@@ -11,7 +11,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { HOME_CHECKOUT, HOST_ENV, resolveHomeCheckout } from "../project/project-config.ts";
 import { HOST_CONFIG_ENV } from "../host/host-config.ts";
-import { linkToolchain } from "./copied-tool-fixture.ts";
+import { linkToolchain } from "./tool-copy/copied-tool-fixture.ts";
 import type { Reading, Refusal } from "./standalone-candidate.types.ts";
 
 /** The project's checkout, whose declaration the labels are read from. */

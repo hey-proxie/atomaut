@@ -11,7 +11,7 @@ import { withGitSandbox } from "../lib/git-sandbox.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { isEndToEnd, SPAWN_LIST_FILE, TEST_SPAWN_LIMIT, withMargin } from "../test-host/test-spawn-limit.ts";
 import type { SpawnList } from "../test-host/test-spawn-limit.ts";
-import { grownEntries, renamedSince } from "./moved-entries-fixture.ts";
+import { grownEntries, renamedSince } from "./moved-entries/moved-entries-fixture.ts";
 import { branchOffList, ROOT, textAtBase } from "./shrinking-list-fixture.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import type { FileCheck, GrowthJudgement, GrownSinceArguments, Limits, LimitsFile, WaitingList } from "./spawn-limits-ratchet.types.ts";

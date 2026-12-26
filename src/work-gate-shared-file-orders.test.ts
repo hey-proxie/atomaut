@@ -17,9 +17,9 @@ const INCIDENT_FILES = [CHANGESET("incident-says-what-is-being-done"), "docs/mes
 const MILESTONE_FILES = [CHANGESET("a-milestone-moving-is-told"), "src/messaging/selftest/check.ts", "src/messaging/config.ts", "src/messaging/config.test.ts", "src/messaging/core.ts",
   "src/messaging/watch/event.ts", "src/messaging/sources/milestones.ts", "src/messaging/sources/milestones.test.ts", "src/messaging/watch.ts"];
 const TOOL_VERSION_FILES = [CHANGESET("host-runs-one-tool-version"), "src/host/host-config.ts", "src/host-units.ts", "src/lib/release-tag.ts", "src/lib/tool-version.ts",
-  "src/packaging/host-tool-install.test.ts", "src/packaging/host-units.test.ts", "src/packaging/work-tick/work-tick-crash-exit.test.ts", "src/update-tool.ts", "src/update-tool.test.ts",
+  "src/packaging/host-install/host-tool-install.test.ts", "src/packaging/host-units.test.ts", "src/packaging/work-tick/work-tick-crash-exit.test.ts", "src/update-tool.ts", "src/update-tool.test.ts",
   "src/work-tick.ts"];
-const DEFERRED_ORDER_FILES = [CHANGESET("deferred-order-is-a-stall"), "src/gh/api-pool.ts", "src/org-health.ts", "src/packaging/deferred-order-is-a-stall.test.ts",
+const DEFERRED_ORDER_FILES = [CHANGESET("deferred-order-is-a-stall"), "src/gh/api-pool.ts", "src/org-health.ts", "src/packaging/deferred-order/deferred-order-is-a-stall.test.ts",
   "src/packaging/graphql-pool-health.test.ts", "src/packaging/ready-flip-on-green-checks.test.ts", "src/packaging/repeating-lines.test.ts",
   "src/packaging/wake-budget/wake-busy-seat-deferral.test.ts", "src/packaging/wake-budget/wake-capacity-deferral.test.ts", "src/wake.ts", "src/work-gate.ts", "src/work-gate/org-health.ts",
   "src/work-gate/pr-orders.ts"];

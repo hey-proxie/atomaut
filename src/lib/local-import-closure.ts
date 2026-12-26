@@ -2,7 +2,7 @@
  * COPIED FROM `@hey-proxie/toolchain/lib/local-import-closure` at 0.18.1 (first copied from `packages/guards/src/local-import-closure.ts` at bb8dfa7fb, #2658, child 3g of #69; ADR 0040, decision 4): the tick's own copy.
  * The tick runs `work-gate.ts`, `work-tick.ts` and `wake.ts` before any install, so this file may import only what it imports now.
  * The original ships compiled in the toolchain, so the two are never compared by text.
- * COMPARED IN `src/packaging/bootstrap-copies-match-toolchain.test.ts` (agent-org#715): by exported names and by behaviour, against the toolchain version `package.json` declares. org-health reads that test before it calls this pair compared.
+ * COMPARED IN `src/packaging/bootstrap-copies/bootstrap-copies-match-toolchain.test.ts` (agent-org#715): by exported names and by behaviour, against the toolchain version `package.json` declares. org-health reads that test before it calls this pair compared.
  * CHANGED FROM THE ORIGINAL, 10 NAMED LINES: the two `matchAll` loops' variable `m` is now `match` (A11-528), and `importedNamesFor`'s and `namesFromClause`'s loops, whose bodies now resolve in `moduleFileOf` and read trimmed parts (A11-524). `namesFromClause` also sits below `importedNamesFor`, and `blankedOrNull` below `localImports`, as `clean-code-book/stepdown-order` asks; the `@param`/`@returns` types are dropped, as `jsdoc/no-types` asks. Moved or marked, not changed, and not counted.
  * ==== end of copy header ====
  */

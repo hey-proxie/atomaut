@@ -2,8 +2,8 @@
  * The census of the git spawns in the tool's own source and tests: which files can spawn git, what command each spawn names, and which files
  * scrub `GIT_*` from it or are exempted with a reason. The tests that hold it are in `git-spawn-classification.test.ts`.
  */
-import { toolSources, toolTests } from "../tool-source.ts";
-import type { ToolFile } from "../tool-source.types.ts";
+import { toolSources, toolTests } from "../tool-copy/tool-source.ts";
+import type { ToolFile } from "../tool-copy/tool-source.types.ts";
 import type { CommandVerdict, SpawnCommand } from "./spawn-census.types.ts";
 
 /**
@@ -85,10 +85,10 @@ export const SPAWNS_GIT_THROUGH_EXPRESSION = /\b(?:execFileSync|execFile|execSyn
  * on its own terms rather than passing quietly.
  */
 export const GIT_IS_DATA_NOT_A_SPAWN: Record<string, string> = {
-  "src/packaging/git-reads-name-their-checkout.test.ts":
+  "src/packaging/git-reads/git-reads-name-their-checkout.test.ts":
     'holds `execFileSync("git", ...)` only as fixture TEXT that its own call-site parser reads (the pre-#3363 `defaultGit`, and a wrapped call); '
     + "the file imports no node:child_process, and its repositories are in `git-reads-name-their-checkout.e2e.test.ts`",
-  "src/packaging/acceptance-prose.test.ts":
+  "src/packaging/acceptance/acceptance-prose.test.ts":
     'passes the string "git" to `onlyResolves()`, a local predicate standing in for the injected '
     + "`commandExists` seam -- the file imports node:test, node:assert/strict and the module under test, "
     + "and has no node:child_process import at all (the project's own #446, trunk red 2026-09-08T08:00:30Z)",
@@ -178,7 +178,7 @@ export const COMMAND_IS_NOT_GIT: Record<string, string> = {
   "src/test-host/private-temporary.test.ts": "RSTEST is the node_modules/.bin/rstest that findRstest locates, never git",
   "src/decision-run/brief.test.ts": "the match is spawn-shaped text inside a fixture string of the source check, not a call",
   "src/lib/walk-scope/allowlists-and-refusal.ts": "the match is the word spawn inside a string literal describing ChildProcess, not a call",
-  "src/packaging/live-default-seams.test.ts": "the match is inside the FIXTURE_SCRIPT template string, not a call",
+  "src/packaging/live-default-seams/live-default-seams.test.ts": "the match is inside the FIXTURE_SCRIPT template string, not a call",
   "src/packaging/no-npm-spawn.test.ts": "the matches are spawn-shaped text inside fixture strings, not calls",
   "src/ticket-port/ticket-port.test.ts": "the matches are inside a fixture template string, not calls",
 };

@@ -68,7 +68,7 @@ const GUARDS_THAT_HAD_THEIR_OWN = [
   "../packaging/conflict-metrics.test.ts",
   "../packaging/org-health/org-health.test.ts",
   "../packaging/org-retro/org-retro.test.ts",
-  "../packaging/queue-table.test.ts",
+  "../packaging/queue-table/queue-table.test.ts",
   "../packaging/work-gate-size.test.ts",
 ];
 /** A `.replace` whose pattern starts at a comment opener, written as source. */

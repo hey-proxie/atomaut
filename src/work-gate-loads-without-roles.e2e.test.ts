@@ -19,7 +19,7 @@ import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { copyToolAndProject, importClosure, toolFile } from "./packaging/copied-tool-fixture.ts";
+import { copyToolAndProject, importClosure, toolFile } from "./packaging/tool-copy/copied-tool-fixture.ts";
 import type { LoadOptions } from "./work-gate-loads-without-roles.types.ts";
 
 /**

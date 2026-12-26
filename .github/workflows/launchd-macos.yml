@@ -3,7 +3,7 @@
 # WHAT IT PROVES: `src/install/service/service-launchd.test.ts` stubs `launchctl`, so the suite cannot say that launchd accepts what A11-224's `start` sends it. This runs the real `atomaut start instance`
 # three times and reads `launchctl print` after each: a first registration, a repeat with the same plist (`kickstart -k`), and a repeat with a changed plist (`bootout`, wait, `bootstrap`; the
 # tool root differs, so the plist's program path does). It then stops the service and checks the label is gone. A runner with no gui domain for its user fails the job and names the domain; it never
-# passes without having run a registration. The steps are `.github/scripts/launchd-macos-check.ts`, whose logic `src/packaging/launchd-macos-check.test.ts` drives on Linux against a fake launchd.
+# passes without having run a registration. The steps are `.github/scripts/launchd-macos-check.ts`, whose logic `src/packaging/launchd-macos/launchd-macos-check.test.ts` drives on Linux against a fake launchd.
 # Its result on `main` is what the board reads for A11-224's After-merge check: the newest run at or after a release commit is green, and its log has the three `run N of 3` lines.
 #
 # NOT PART OF `gate`, AND NOT REQUIRED: macOS minutes cost about ten times Linux's (A11-260, A11-261), and a required check would put every pull request on a Mac runner. It runs nightly, on request,

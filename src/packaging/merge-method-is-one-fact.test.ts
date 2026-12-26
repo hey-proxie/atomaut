@@ -31,10 +31,10 @@
  * `newestPerName` (#634 found the fifth call site of a fix applied four times).
  */
 import { test } from "node:test";
-import { pluginSources, toolSources } from "./tool-source.ts";
+import { pluginSources, toolSources } from "./tool-copy/tool-source.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import type { Site } from "./merge-method-is-one-fact.types.ts";
-import type { ToolFile } from "./tool-source.types.ts";
+import type { ToolFile } from "./tool-copy/tool-source.types.ts";
 import assert from "node:assert/strict";
 
 /** `gh(["pr", "merge", ...])` invocations, with the argument list as written: through the runner `gh`, or the `run` a plugin's operation is handed. */

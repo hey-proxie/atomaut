@@ -190,7 +190,7 @@ test("`moduleSource` reads the module and its folder, and nothing else", () => {
 });
 
 test("the tests of `tool-source.ts` are selected on any source change", () => {
-  const files = { "src/packaging/tool-source.ts": "export const toolSources = () => [];\n", "src/packaging/census.test.ts": uses("toolSources", "./tool-source.ts"), "scripts/new.ts": "export {};\n" };
+  const files = { "src/packaging/tool-copy/tool-source.ts": "export const toolSources = () => [];\n", "src/packaging/census.test.ts": uses("toolSources", "./tool-copy/tool-source.ts"), "scripts/new.ts": "export {};\n" };
   assert.deepEqual(selected(files, source("scripts")), ["src/packaging/census.test.ts"]);
 });
 

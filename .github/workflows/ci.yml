@@ -144,7 +144,7 @@ jobs:
           PR_BODY="$(gh api "repos/$REPOSITORY/pulls/$NUMBER" --jq '(.body // "") | sub("[\\r\\n]+$"; "")')"
           export PR_BODY
           node src/closes-mismatch-check.ts "$NUMBER" "$REPOSITORY"
-      - name: pnpm, which `packaging/installed-layout.e2e.test.ts` installs the tool through as a project would (a runner image carries npm, not pnpm)
+      - name: pnpm, which `packaging/installed-layout/installed-layout.e2e.test.ts` installs the tool through as a project would (a runner image carries npm, not pnpm)
         run: npm install --global pnpm@10.34.5
       # THE RUNNER IS RSTEST (a11ign/a11ign#3738, ADR 0043 Decision 3, #3549 item 3). `scripts/rstest/rstest.config.ts` is a thin call into `@hey-proxie/toolchain`'s shared config, run from this
       # checkout's root. The build cache is on in CI only (the package's `isCi`), keyed on this repository's two inputs

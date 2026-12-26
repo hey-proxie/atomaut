@@ -3,7 +3,7 @@
 /**
  * A11-160 (step 8): THE TRACE'S OPERATIONS AND WHAT THEY SAY TO `gh`. The trace (`src/trace/freshness.ts`, `headless-pilot.ts`, `publish.ts`, `trace.ts`, `haiku-tier-report.ts`) decides what to do with a row, a status line or a window;
  * its core tests run on the fake code host's rows (or at the module's own seam over parsed answers). What only GitHub's words can assert is held here: the order of the arguments of the conditional GET, the body of a comment going
- * on standard input and not in an argument, the error text when the program cannot start, the view of a row, and how the window of closed rows the Haiku report reads (moved from `src/packaging/haiku-tier.test.ts`) is paged.
+ * on standard input and not in an argument, the error text when the program cannot start, the view of a row, and how the window of closed rows the Haiku report reads (moved from `src/packaging/haiku-tier/haiku-tier.test.ts`) is paged.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";

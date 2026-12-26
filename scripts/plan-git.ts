@@ -1,6 +1,6 @@
 /**
  * What `check-plan.ts` and `selection-bench.ts` ask git, and the adapter that runs it. A question git cannot answer throws, or answers null or false where its type says so; none answers with an empty list.
- * `src/packaging/plan-git-memory.test.support.ts` answers the same questions from memory, and `src/packaging/plan-git.e2e.test.ts` holds the two to one list of cases.
+ * `src/packaging/plan-git/plan-git-memory.test.support.ts` answers the same questions from memory, and `src/packaging/plan-git/plan-git.e2e.test.ts` holds the two to one list of cases.
  *
  * @module
  */

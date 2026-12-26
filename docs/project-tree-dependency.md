@@ -53,21 +53,21 @@ Per-file table for configuration 3 (76 files, 378 failing tests). "What it reads
 |---|---|---|---|
 | `src/packaging/row-file/row-file.test.ts` | 72 / 184 | not identified | unresolved (read the test body) |
 | `src/packaging/work-gate.test.ts` | 47 / 416 | `<roster/order fields>`, `.github/workflows/ci.yml`, `<redOrder undefined>`, `.agent-org/project.json` | declaration + project content |
-| `src/packaging/public-claim.test.ts` | 12 / 27 | `README.md`, `docs/try-it.md`, `docs` | project content |
-| `src/packaging/primary-checkout-guard.test.ts` | 11 / 13 | `scripts/git-hooks/pre-commit`, `scripts/git-hooks/post-checkout` | project content |
+| `src/packaging/public-claim/public-claim.test.ts` | 12 / 27 | `README.md`, `docs/try-it.md`, `docs` | project content |
+| `src/packaging/primary-checkout/primary-checkout-guard.test.ts` | 11 / 13 | `scripts/git-hooks/pre-commit`, `scripts/git-hooks/post-checkout` | project content |
 | `src/sessions/orchestrator-one-shot.test.ts` | 10 / 13 | not identified | unresolved (read the test body) |
 | `src/packaging/shared-stash-guard.test.ts` | 10 / 12 | `scripts/git-hooks/reference-transaction` | project content |
 | `src/work-gate-unlabelled-pr-owner.test.ts` | 10 / 10 | `<roster/order fields>` | declaration |
 | `src/sessions/ceo-one-shot.test.ts` | 9 / 15 | not identified | unresolved (read the test body) |
 | `src/packaging/auto-arm/auto-arm-token.test.ts` | 9 / 22 | `.github/workflows/auto-arm.yml`, `.github/workflows/trunk.yml` | project content |
 | `src/packaging/spec-block-refusal.test.ts` | 9 / 10 | not identified | unresolved (read the test body) |
-| `src/packaging/acceptance-commands.test.ts` | 8 / 307 | `<runtime>` | needs the real project/runtime |
-| `src/packaging/cross-repository-red-refusal.test.ts` | 8 / 20 | not identified | unresolved (read the test body) |
+| `src/packaging/acceptance-commands/acceptance-commands.test.ts` | 8 / 307 | `<runtime>` | needs the real project/runtime |
+| `src/packaging/cross-repository-red/cross-repository-red-refusal.test.ts` | 8 / 20 | not identified | unresolved (read the test body) |
 | `src/packaging/row-filing-guidance.test.ts` | 8 / 9 | `docs/row-filing.md` | project content |
 | `src/work-gate-cross-repository-pr-owner.test.ts` | 8 / 13 | `<roster/order fields>` | declaration |
 | `src/packaging/pr-owner/pr-owner-total.test.ts` | 7 / 10 | `<roster/order fields>` | declaration |
 | `src/work-gate-github-incident.test.ts` | 7 / 16 | not identified | unresolved (read the test body) |
-| `src/packaging/cross-repository-red-disarms.test.ts` | 6 / 8 | not identified | unresolved (read the test body) |
+| `src/packaging/cross-repository-red/cross-repository-red-disarms.test.ts` | 6 / 8 | not identified | unresolved (read the test body) |
 | `src/packaging/row-file/row-file-refuses-duplicate-title.test.ts` | 6 / 9 | not identified | unresolved (read the test body) |
 | `src/packaging/wake-orders/wake-engineer-brief.test.ts` | 6 / 16 | `packages/lab/CLAUDE.md`, `packages/judge/CLAUDE.md` | tests the project |
 | `src/readings/dora-release-commit.test.ts` | 5 / 10 | `<roster/order fields>` | declaration |
@@ -81,7 +81,7 @@ Per-file table for configuration 3 (76 files, 378 failing tests). "What it reads
 | `src/packaging/pr-template-acceptance.test.ts` | 4 / 4 | `.github/PULL_REQUEST_TEMPLATE.md` | project content |
 | `src/packaging/shadow-window/shadow-window-arm.test.ts` | 4 / 23 | `.agent-org/project.json` | declaration |
 | `src/packaging/verdict-valid-while-patch-unchanged.test.ts` | 4 / 22 | not identified | unresolved (read the test body) |
-| `src/packaging/host-tool-install.test.ts` | 3 / 20 | `.agent-org/project.json` | declaration |
+| `src/packaging/host-install/host-tool-install.test.ts` | 3 / 20 | `.agent-org/project.json` | declaration |
 | `src/packaging/owned-path-signoff.test.ts` | 3 / 12 | `packages/lab/src/packaging/fixtures/pr-584-body.md`, `packages/lab/src/packaging/fixtures/pr-613-body.md` | tests the project |
 | `src/packaging/pr-open/pr-open-requires-verify-stamp.test.ts` | 3 / 9 | `<roster/order fields>` | declaration |
 | `src/packaging/ready-flip-on-green-checks.test.ts` | 3 / 5 | `<roster/order fields>` | declaration |
@@ -89,10 +89,10 @@ Per-file table for configuration 3 (76 files, 378 failing tests). "What it reads
 | `src/failures/defect-class-line.test.ts` | 2 / 10 | not identified | unresolved (read the test body) |
 | `src/readings/dora-direct-to-latest-has-no-channels.test.ts` | 2 / 8 | not identified | unresolved (read the test body) |
 | `src/host-check-home-specifier.test.ts` | 2 / 5 | `.agent-org/project.json` | declaration |
-| `src/packaging/live-tree-independence.test.ts` | 2 / 4 | `<runtime>` | needs the real project/runtime |
+| `src/packaging/tests-isolation/live-tree-independence.test.ts` | 2 / 4 | `<runtime>` | needs the real project/runtime |
 | `src/packaging/project-vocabulary.test.ts` | 2 / 17 | not identified | unresolved (read the test body) |
-| `src/packaging/prompt-session.test.ts` | 2 / 31 | `.claude/rules` | project content |
-| `src/packaging/queue-stalled.test.ts` | 2 / 51 | not identified | unresolved (read the test body) |
+| `src/packaging/prompt-session/prompt-session.test.ts` | 2 / 31 | `.claude/rules` | project content |
+| `src/packaging/merge-queue/queue-stalled.test.ts` | 2 / 51 | not identified | unresolved (read the test body) |
 | `src/packaging/row-claim/row-claim-session-eligibility.test.ts` | 2 / 31 | not identified | unresolved (read the test body) |
 | `src/packaging/row-file/row-file-refuses-unreadable-wait.test.ts` | 2 / 3 | not identified | unresolved (read the test body) |
 | `src/packaging/tracker-leak-refusal.test.ts` | 2 / 14 | `<runtime>` | needs the real project/runtime |
@@ -101,15 +101,15 @@ Per-file table for configuration 3 (76 files, 378 failing tests). "What it reads
 | `src/ci/ci-health-liveness.test.ts` | 1 / 30 | not identified | unresolved (read the test body) |
 | `src/duplicate-row.test.ts` | 1 / 16 | not identified | unresolved (read the test body) |
 | `src/event-tunnel.test.ts` | 1 / 18 | not identified | unresolved (read the test body) |
-| `src/packaging/acceptance-exit-code.test.ts` | 1 / 23 | not identified | unresolved (read the test body) |
-| `src/packaging/acceptance-prose.test.ts` | 1 / 16 | not identified | unresolved (read the test body) |
+| `src/packaging/acceptance/acceptance-exit-code.test.ts` | 1 / 23 | not identified | unresolved (read the test body) |
+| `src/packaging/acceptance/acceptance-prose.test.ts` | 1 / 16 | not identified | unresolved (read the test body) |
 | `src/packaging/board/board-appendix-gate-record.test.ts` | 1 / 1 | not identified | unresolved (read the test body) |
 | `src/packaging/board/board-reported-data-integrity.test.ts` | 1 / 2 | `docs/board/reported` | project content |
-| `src/packaging/deferred-order-relane.test.ts` | 1 / 6 | `<roster/order fields>` | declaration |
+| `src/packaging/deferred-order/deferred-order-relane.test.ts` | 1 / 6 | `<roster/order fields>` | declaration |
 | `src/packaging/fyi-does-not-wake-a-seat.test.ts` | 1 / 14 | not identified | unresolved (read the test body) |
-| `src/packaging/host-install-atomaut-launcher.test.ts` | 1 / 6 | not identified | unresolved (read the test body) |
+| `src/packaging/host-install/host-install-atomaut-launcher.test.ts` | 1 / 6 | not identified | unresolved (read the test body) |
 | `src/packaging/late-edition.test.ts` | 1 / 11 | `packages/cli/package.json` | tests the project |
-| `src/packaging/multi-board-gate.test.ts` | 1 / 15 | not identified | unresolved (read the test body) |
+| `src/packaging/multi-board/multi-board-gate.test.ts` | 1 / 15 | not identified | unresolved (read the test body) |
 | `src/packaging/persistent-seat-running.test.ts` | 1 / 15 | not identified | unresolved (read the test body) |
 | `src/packaging/reconstitution-drill.test.ts` | 1 / 5 | not identified | unresolved (read the test body) |
 | `src/packaging/release/release-tag-on-merge.test.ts` | 1 / 5 | not identified | unresolved (read the test body) |
@@ -195,7 +195,7 @@ Acceptance run on the row's branch with the fixture copy, before the change: `VE
 
 - **Test data, not the fixture.** The tests' pull-request literals lacked `isCrossRepository`, which `decide` reads as "outside" unless it is `false` (`src/review/review-trust.ts:111`). Production `readPrs` always supplies it, so the literals now do too. The tests pin `decide`'s identities to a test-owned list (#1311), as `work-gate-cross-repository-pr-owner.test.ts` does with `DECLARED`.
 - **Fixture declaration.** `.agent-org/project.json` declares `lab` (`a11ign/lab`) under `code`. `legSourceOf` (`src/pulls/cross-repository-red.ts:98`) reads it, and every cross-repo-red test needed it. This is the only fixture file the row changes.
-- **Moved, byte for byte.** Twenty-eight top-level subtests read a fact the fixture tree cannot supply. They are in `src/packaging/work-gate-a11ign-readers.test.ts`, which runs in the default suite against a11ign's checkout. Nothing is skipped or weakened. (Since HEY-74 the default suite serves the fixture, so they run only as "Running the project-tree tests on purpose" below says.) Each subtest's reader is named below.
+- **Moved, byte for byte.** Twenty-eight top-level subtests read a fact the fixture tree cannot supply. They are in `src/packaging/work-gate-readers/work-gate-a11ign-readers.test.ts`, which runs in the default suite against a11ign's checkout. Nothing is skipped or weakened. (Since HEY-74 the default suite serves the fixture, so they run only as "Running the project-tree tests on purpose" below says.) Each subtest's reader is named below.
 
 The fixture run after the change is `VERDICT pass: 442 tests in 5 files`: the 470 less the 28 that moved. `work-gate-a11ign-readers.test.ts` is declared in `DECLARED_HISTORY_POPULATION` (`work-gate.test.ts`), because it imports the same `host-units.ts` edge as the other entries there.
 
@@ -355,12 +355,12 @@ Skips. Each is `{ skip: SKIP_FIXTURE }` on a `test(` call, where `SKIP_FIXTURE` 
 | Subtest file | Subtests skipped | Reader | Class |
 |---|---|---|---|
 | `src/packaging/auto-arm/auto-arm-token.test.ts` | 7 of 22 (#4198 arm and sweep, MUTATION TARGET, contents, secrets read, stored-token name, `issues: write`, #2358/#4198/#4486) | `.github/workflows/auto-arm.yml` of the checkout; the fixture's copy is 9 lines with no arm or sweep jobs | project-content |
-| `src/packaging/public-claim.test.ts` | 12 of 27 | the public claim block, README claim, and recorded gate entries; the fixture has none of them. The "most recently recorded gate entry" test passes and is not skipped | project-content |
+| `src/packaging/public-claim/public-claim.test.ts` | 12 of 27 | the public claim block, README claim, and recorded gate entries; the fixture has none of them. The "most recently recorded gate entry" test passes and is not skipped | project-content |
 | `src/packaging/row-filing-guidance.test.ts` | 7 of 9 | `docs/row-filing.md`, a one-line stub in the fixture | project-content |
-| `src/packaging/acceptance-commands.test.ts` | 8 of 307 (#353 RESOURCE ban and CORPUS ban, #1860 corpus-backup, REFUSED-command report pair, #2099 declared hand-run green, #2118 hand-run beside refusal, #2192 real tree, #3058 `cd` tail) | the `RESOURCES` declaration in a11ign's `.agent-org/project.json` (the first six) and a11ign's tracked `packages/` tree (#2192 and the `cd` tail) | declaration (6), project-content (2) |
+| `src/packaging/acceptance-commands/acceptance-commands.test.ts` | 8 of 307 (#353 RESOURCE ban and CORPUS ban, #1860 corpus-backup, REFUSED-command report pair, #2099 declared hand-run green, #2118 hand-run beside refusal, #2192 real tree, #3058 `cd` tail) | the `RESOURCES` declaration in a11ign's `.agent-org/project.json` (the first six) and a11ign's tracked `packages/` tree (#2192 and the `cd` tail) | declaration (6), project-content (2) |
 | `src/packaging/late-edition.test.ts` | 1 of 11 (the document says it is late, in its own header) | the board-document renderer reads `packages/cli/package.json` for a11ign's CLI version; the fixture has none (ENOENT) | project-content |
 | `src/packaging/tracker-leak-refusal.test.ts` | 2 of 14 (#891 editRefusal and the no-PATCH test) | the `pct exec` leak pattern, declared in a11ign's `.agent-org/project.json` `leakPatterns` (`src/lib/leak-patterns.ts`); the fixture declares none | declaration |
-| `src/packaging/live-tree-independence.test.ts` | 2 of 4 (#3233 converted files at two a11ign commits, and its POSITIVE CONTROL) | a11ign's two commits, which need a laid-out a11ign clone; the fixture has no `packages/` tree (`SKIP`, not `SKIP_FIXTURE`) | needs-real-project |
+| `src/packaging/tests-isolation/live-tree-independence.test.ts` | 2 of 4 (#3233 converted files at two a11ign commits, and its POSITIVE CONTROL) | a11ign's two commits, which need a laid-out a11ign clone; the fixture has no `packages/` tree (`SKIP`, not `SKIP_FIXTURE`) | needs-real-project |
 | `src/packaging/wake-orders/wake-engineer-brief.test.ts` | 11 of 16 | the engineer brief, `packages/lab/CLAUDE.md`, `packages/judge/CLAUDE.md`, and the live roster `.agent-org/roles/sessions.json` | tests-project |
 | `src/packaging/owned-path-signoff.test.ts` | 3 of 12 | the two real pull request bodies (#584, #613) and the owner's owned-path list | tests-project |
 | `src/packaging/wake/wake.test.ts` | 1 of 151 (line 467) | the live roster `.agent-org/roles/sessions.json` | needs-real-project |
@@ -378,8 +378,8 @@ The 43 files still unresolved (the Open section's "188 unresolved subtests (43 f
 | `src/packaging/spec-block-refusal.test.ts` | `packages/lab/...` Region | tests-project | Guarded (1603) |
 | `src/packaging/row-file/row-file-refuses-duplicate-title.test.ts` | `packages/` Region | tests-project | Guarded (1603) |
 | `src/packaging/row-claim/row-claim-session-eligibility.test.ts` | `packages/` Region at 155, 467 (guarded), and `SPLIT_REGION_FILE` at 659 | tests-project (3), pure (rest) | 659 group not guarded; open |
-| `src/packaging/cross-repository-red-refusal.test.ts` | `homeProjectDeclaration().code` | declaration | Not skipped; unverified |
-| `src/packaging/cross-repository-red-disarms.test.ts` | the default in `cross-repository-red.ts:132` | declaration | Not skipped; unverified |
+| `src/packaging/cross-repository-red/cross-repository-red-refusal.test.ts` | `homeProjectDeclaration().code` | declaration | Not skipped; unverified |
+| `src/packaging/cross-repository-red/cross-repository-red-disarms.test.ts` | the default in `cross-repository-red.ts:132` | declaration | Not skipped; unverified |
 | `src/work-gate-one-wave.test.ts` | `homeProjectDeclaration()` | declaration | Not skipped; unverified |
 | `src/work-gate-other-scopes-concurrent.test.ts` | `homeProjectDeclaration()` | declaration | Not skipped; unverified |
 | `src/readings/dora-direct-to-latest-has-no-channels.test.ts` | `homeProjectDeclaration().dora` | declaration | Not skipped; unverified |
@@ -395,17 +395,17 @@ The 43 files still unresolved (the Open section's "188 unresolved subtests (43 f
 | `src/packaging/board/board-appendix-gate-record.test.ts` | `docs/board/reported` gate records | project-content | Not guarded; open |
 | `src/packaging/persistent-seat-running.test.ts` | a persistent seat named `RECIPIENT` in the roster (test at 261) | declaration, pure | Skipped in agent-org#1650 (the fixture's liaison is not `persistent`) |
 | `src/packaging/reconstitution-drill.test.ts` | `HOME_CHECKOUT` in 3 live tests | needs-real-project, pure | The two failing tests are skipped in agent-org#1650; the other three are not skipped and pass on the fixture |
-| `src/packaging/multi-board-gate.test.ts` | declared brief path in pinned prompts | declaration | Not skipped; open |
+| `src/packaging/multi-board/multi-board-gate.test.ts` | declared brief path in pinned prompts | declaration | Not skipped; open |
 | `src/packaging/fyi-does-not-wake-a-seat.test.ts` | roster must know `ceo` and `liaison` | declaration | Not skipped; open |
 | `src/packaging/worktree-owner.test.ts` | `HOME_CHECKOUT` as a git repo with a HEAD commit | project-content | Not guarded; open |
 | `src/duplicate-row.test.ts` | tracked `docs/` (the 1603 section's record) | project-content | Classified pure by keyword pass; corrected here. Passes once the copy is committed |
-| `src/packaging/host-install-atomaut-launcher.test.ts` | its own `host-units` fixture | pure | None needed |
-| `src/packaging/acceptance-exit-code.test.ts` | tmp dirs; inert path strings | pure | None needed |
-| `src/packaging/acceptance-prose.test.ts` | literals, injected `commandExists` | pure | None needed |
+| `src/packaging/host-install/host-install-atomaut-launcher.test.ts` | its own `host-units` fixture | pure | None needed |
+| `src/packaging/acceptance/acceptance-exit-code.test.ts` | tmp dirs; inert path strings | pure | None needed |
+| `src/packaging/acceptance/acceptance-prose.test.ts` | literals, injected `commandExists` | pure | None needed |
 | `src/packaging/release/release-tag-on-merge.test.ts` | the tool's own checkout | pure | None needed |
 | `src/packaging/wake-orders/wake-order-shape.test.ts` | tool source | pure | None needed |
 | `src/temporary-fixtures-are-removed.test.ts` | the tool's own tests | pure | None needed |
-| `src/packaging/queue-stalled.test.ts` | the tool's own script; git in the tool repo | pure | None needed |
+| `src/packaging/merge-queue/queue-stalled.test.ts` | the tool's own script; git in the tool repo | pure | None needed |
 | `src/packaging/pr-stall-reason.test.ts` | import-time `project.json` read in `work-gate.ts` | pure | None needed |
 | `src/packaging/verdict-valid-while-patch-unchanged.test.ts` | the tool's own source | pure | None needed |
 | `src/decision-run/classes/answer-owed.test.ts` | tmp dirs | pure | None needed |
@@ -445,7 +445,7 @@ Every skip is a subtest, guarded `{ skip: SKIP_FIXTURE }` where `SKIP_FIXTURE = 
 | `src/readings/dora-release-commit.test.ts` | 5 | The fixture's `project.json` has `dora: []`, so there is no repository population to read. |
 | `src/readings/dora-direct-to-latest-has-no-channels.test.ts` | 2 | The same `dora: []`. |
 | `src/host-kernel.test.ts` | 4 | The fixture ships `fixture-kernel-reboot.*` units (`units.prefix` is `fixture-`); these assert `a11ign-kernel-reboot.*`. |
-| `src/packaging/host-tool-install.test.ts` | 3 | The same `units.prefix`: no `a11ign-*` unit is shipped, so the render is empty. |
+| `src/packaging/host-install/host-tool-install.test.ts` | 3 | The same `units.prefix`: no `a11ign-*` unit is shipped, so the render is empty. |
 | `src/packaging/org-retro/org-retro.test.ts` | 3 | The fixture's `ci.yml` has no `deliberateRefusals` job, and its `ceo.md` has no "The daily retrospective" section. |
 | `src/packaging/persistent-seat-running.test.ts` | 1 | The fixture's `sessions.json` does not mark the liaison `persistent`, so the messaging recipient is not a checked seat there. |
 | `src/packaging/project-roles.test.ts` | 5 | The fixture declares no cause module, so a11ign's project causes (`fleet-batch-due` among them) are absent. The test that the tool's 30 causes stand alone with no project cause is not skipped, and passes. |
@@ -468,7 +468,7 @@ Skips. Each is `{ skip: SKIP_FIXTURE }` on a `test(` call, the guard `wake-engin
 
 | Subtest file | Subtests skipped | Reader | Class |
 |---|---|---|---|
-| `src/packaging/work-gate-a11ign-readers.test.ts` | 15 of 28 | a11ign's roster (`worker-capture`, `worker-5`, `worker-2879`), its `fleet-batch-due` cause, its `ci.yml`, its shipped host units, and the product-manager brief. They run under `ATOMAUT_TEST_PROJECT_TREE` and in `project-tree-tests.yml` (HEY-76) | tests-project |
+| `src/packaging/work-gate-readers/work-gate-a11ign-readers.test.ts` | 15 of 28 | a11ign's roster (`worker-capture`, `worker-5`, `worker-2879`), its `fleet-batch-due` cause, its `ci.yml`, its shipped host units, and the product-manager brief. They run under `ATOMAUT_TEST_PROJECT_TREE` and in `project-tree-tests.yml` (HEY-76) | tests-project |
 | `src/reviewer/reviewer-recipe.test.ts` | 3 of 5 | a11ign's `.agent-org/roles/reviewer.md` and `docs/known-gaps.md` §48 (the fixture's brief is a stub; its known-gaps has no §48) | tests-project |
 
 Control on a11ign's checkout. `ATOMAUT_HOST=/home/agent/repos/a11y-witness/.agent-org/host.json` (a local a11ign tree that tracks `packages/`): the guard is `false`, so `skippedTests: 0`, and `VERDICT fail: 11 of 33 tests failed in 2 files`. The 11 are all `decide`-based and have the same messages as the fixture baseline (`undefined !== 'ceo'`, `- 'worker-5'`, `- 'worker-2879'`, a missing `pr-checks-failing` for author `x`). The local tree's `sessions.json` has `worker-capture` but neither `worker-5` nor `worker-2879`. Those 11 are not caused by the guard, which is off on that tree. Their cause is not established here, and they are not fixed in this row.
@@ -480,7 +480,7 @@ The runner serves the fixture project whatever `ATOMAUT_HOST` names (HEY-74), so
 ```
 git clone --depth 1 https://github.com/a11ign/a11ign <dir>
 ATOMAUT_TEST_PROJECT_TREE=<dir> node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts \
-  src/packaging/work-gate-a11ign-readers.test.ts src/ci/ci-health-liveness.test.ts
+  src/packaging/work-gate-readers/work-gate-a11ign-readers.test.ts src/ci/ci-health-liveness.test.ts
 ```
 
 Or one file under `node --test`, which also prints why a test skipped (rstest lists a skipped test by name only):

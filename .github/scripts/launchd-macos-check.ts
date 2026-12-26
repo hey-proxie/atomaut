@@ -3,7 +3,7 @@
  * registration, a repeat with the same plist (`kickstart -k`) or a repeat with a changed plist (`bootout`, wait, `bootstrap`). This script runs the real `atomaut start instance` three times on a macOS
  * runner and reads launchd's own answer after each. `.github/workflows/launchd-macos.yml` runs it.
  *
- * Its logic is `runLaunchdCheck`, over seams (`CheckDeps`), so `src/packaging/launchd-macos-check.test.ts` drives it on Linux against a fake launchd. The entry at the bottom wires the real ones.
+ * Its logic is `runLaunchdCheck`, over seams (`CheckDeps`), so `src/packaging/launchd-macos/launchd-macos-check.test.ts` drives it on Linux against a fake launchd. The entry at the bottom wires the real ones.
  *
  * THE STEPS, one `launchd-macos: ` line each:
  *   1. the user's gui domain exists (`launchctl print gui/<uid>`), else it fails, names the domain, and runs no registration;
