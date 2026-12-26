@@ -89,7 +89,7 @@ test("#1405 apiBudget with no run is REFUSED by name -- a defaulted run is two l
 
 test("#1405 render() draws the budget it is HANDED, and says it could not read one when handed none", () => {
   const base = { trunk: { sha: "a", runId: "1", status: "completed", conclusion: "success" },
-    prs: [], merged: [], now: NOW, required: [], host: HOST_OK };
+    prs: [], merged: [], now: NOW, required: [], host: HOST_OK, branchCensus: null, budget: null };
   const pool = { remaining: 4961, limit: 5000, used: 39, resetInMinutes: 54, resource: null, resetAt: null };
   assert.match(render({ ...base, budget: { core: pool, graphql: pool }, spent: 7 }).text,
     /core 39 used, 4961 remaining of 5000.*this table spent 7/);

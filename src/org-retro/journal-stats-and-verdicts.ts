@@ -286,7 +286,7 @@ export function buildReport(reads: ReportReads, now: number) {
   const window = { since: now - WINDOW_MS, until: now };
   const readings = readingsOf(reads, now, window);
   const report = { ...journalFigures({ reads, now, window, readings }), ...stockFigures({ reads, now, window, readings }) };
-  return { ...report, numbers: { ...readingNumbers(report), ...doraNumbers(report.dora) }, previous: previousReading(reads.readings, report.date) };
+  return { ...report, numbers: { ...readingNumbers(report), ...doraNumbers(report.dora ?? null) }, previous: previousReading(reads.readings, report.date) };
 }
 
 function readingsOf(reads: ReportReads, now: number, window: TimeWindow) {

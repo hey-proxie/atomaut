@@ -78,7 +78,7 @@ export const doraNumberId = (repository: string, metricId: string) => `dora:${re
  * The numbers the retrospective trends: one per repository per metric, `null` for UNKNOWN and for UNDEFINED alike (the declarations say which).
  * @param report @returns {Record<string, number | null>}
  */
-export function doraNumbers(report: DoraReport | null | undefined): Record<string, number | null> {
+export function doraNumbers(report: DoraReport | null): Record<string, number | null> {
   if (!report) return {};
   return Object.fromEntries(report.repositories.flatMap((reading) => DORA_METRICS.map((metric) => {
     const state = metricState(reading, metric);
@@ -103,7 +103,7 @@ export function metricState(reading: RepositoryReading, metric: DoraMetric): Met
  * The same numbers as `org-retro.ts`'s `NUMBERS` rows, for the repositories declared TODAY, plus whether the metric is `undefined` today.
  * @param report the report whose repositories are listed
  */
-export function doraDeclarations(report: DoraReport | null | undefined): DoraDeclaration[] {
+export function doraDeclarations(report: DoraReport | null): DoraDeclaration[] {
   if (!report) return [];
   return report.repositories.flatMap((reading) => DORA_METRICS.map((metric) => ({
     id: doraNumberId(reading.repo, metric.id), label: `${reading.repo}: ${metric.label}`, better: metric.better, undefinedToday: metricState(reading, metric).state === "undefined",
