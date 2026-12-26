@@ -21,6 +21,7 @@ const ERRORS_SHOWN = 5;
 /** A waiting ask's sentence ends with what to do, which the cut of the other rows would drop. */
 const ASK_WHY_CHARS = 400;
 const MINUTE_MS = 60_000;
+const HOUR_MS = 3_600_000;
 
 /** The line saying the part `name` could not be read, with its `failure`, or nothing when it was. PURE. */
 const unread = (name: string, { failure }: Part<unknown>): string[] => (failure === null ? [] : [`${name}: not read (${oneLine(failure, 160)})`]);
@@ -30,7 +31,7 @@ const listed = (head: string, lines: readonly string[]): string[] => (lines.leng
 
 /** The whole concise answer, worded from what is `said`. PURE. */
 export function checkInText(said: Said): string {
-  return [lanesPart(said), changesPart(said), sendBacksPart(said), retroPart(said), unqueuedPart(said), holdsPart(said), runningPart(said), queuedPart(said), hostPart(said), errorsPart(said)].flat().join("\n");
+  return [lanesPart(said), changesPart(said), sendBacksPart(said), retroPart(said), unqueuedPart(said), holdsPart(said), runningPart(said), slotIdlePart(said), queuedPart(said), hostPart(said), errorsPart(said)].flat().join("\n");
 }
 
 /** The lanes' counts, then each item that needs a person, whole: from the `record`, the `reads` that failed, and ages told at `now`. PURE. */
@@ -144,6 +145,9 @@ function runningLine({ key, title, status, quietMs, waitsFor }: RunningRow): str
   const waits = waitsFor === null ? "" : `; waits for: ${oneLine(waitsFor, 120)}`;
   return `- ${key} ${oneLine(title, 60)} [${status}], ${quiet}${waits}`;
 }
+
+/** Each run of the `record` that holds a slot and does nothing while another waits for one (HEY-447). PURE. */
+const slotIdlePart = ({ record }: Said): string[] => record.slotIdle.map(({ key, quietMs, waiting }) => `Holds a slot and does nothing: ${key}, ${Math.floor(quietMs / HOUR_MS)} h; ${waiting} waits for one`);
 
 /** The queued runs and waiting asks that cannot start, by the `record`, and that the asks could not be read, by the `reads`. PURE. */
 function queuedPart({ record, reads }: Said): string[] {

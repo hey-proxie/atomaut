@@ -8,6 +8,7 @@ import { conflictingPulls } from "../board-view/pull-conflict.ts";
 import { loggedPersonRound } from "./queue-person-round.ts";
 import { respondRefusal } from "./queue-respond-refusal.ts";
 import { logEvent, shortReason } from "./run-log.ts";
+import { isSlotFree, restartSlotClock, withSlotMark, withoutSlotMark } from "./slot-free-wait.ts";
 import { declaredMark, repeatOf, undeclaredMark } from "../wait-on/wait-note.ts";
 import { BACKGROUND_GONE, BACKGROUND_GONE_MS, LIVE, find, isLive, replace, reviewRound, isReviewable, isWriterLive } from "./queue-entries-and-outcomes.ts";
 import type { Entry, Queue, WorkingNote } from "./queue-entries-and-outcomes.ts";
@@ -146,7 +147,7 @@ export function setMax(queue: Queue, max: number): Queue {
 export function markStarting(queue: Queue, key: string, { now, worker }: StartingOptions): Queue {
   const held = find(queue, key)?.ciHold;
   const started = replace(queue, key, ({ sessionWait: _held, fitWait: _unfit, stoppedForUpdate: _stopped, stoppedForBlocker: _behind, stoppedForLogin: _login, ciHold: _ciHeld, ciTold: _ciTold, plannedSteps: _planned, currentStep: _step, approvedPulls: _approved, ...entry }) =>
-    ({ ...entry, phase: "starting", startedAt: now, ciSince: entry.ciSince ?? now, ...(worker === undefined ? {} : { worker }) }));
+    withoutSlotMark({ ...entry, phase: "starting", startedAt: now, ciSince: entry.ciSince ?? now, ...(worker === undefined ? {} : { worker }) }));
   return held === undefined ? started : logEvent(started, key, { at: now, body: { kind: "round", cause: "ci-budget", reason: shortReason(held.reason) } });
 }
 
@@ -209,8 +210,10 @@ export function observe(queue: Queue, key: string, { status, held = false, promp
   const isWaiting = held || !["working", "idle", "done", "unknown"].includes(status);
   const before = find(queue, key);
   const wasWaiting = before?.waiting === true;
-  const observed = replace(queue, key, ({ prompt: _earlier, ...entry }) =>
-    ({ ...entry, seenWorking: entry.seenWorking === true || status === "working", waiting: isWaiting, ...(isWaiting && prompt !== undefined ? { prompt } : {}) }));
+  const observed = replace(queue, key, ({ prompt: _earlier, ...entry }) => {
+    const seen: Entry = { ...entry, seenWorking: entry.seenWorking === true || status === "working", waiting: isWaiting, ...(isWaiting && prompt !== undefined ? { prompt } : {}) };
+    return isWaiting || status === "working" ? restartSlotClock(seen) : seen;
+  });
   if (before === undefined) return observed;
   if (isWaiting && !wasWaiting) return logEvent(observed, key, { at: now, body: { kind: "needs-you", reason: shortReason(prompt ?? "") ?? status } });
   return !isWaiting && wasWaiting ? logEvent(observed, key, { at: now, body: { kind: "answered", by: "terminal" } }) : observed;
@@ -268,7 +271,7 @@ function workingNoteOf(entry: Entry, { reason, at, now, wait }: WorkingNoteWait)
  * @param options.judged the latest reading of the events the run's note declared, or null
  */
 export function watchWorking(queue: Queue, key: string, { status, now, stallMs, background = null, judged }: WatchOptions): Queue {
-  return replace(queue, key, (entry) => watchedEntry(entry, { status, now, stallMs, background, judged }));
+  return replace(queue, key, (entry) => withSlotMark(watchedEntry(entry, { status, now, stallMs, background, judged }), now));
 }
 
 function watchedEntry(entry: Entry, { status, now, stallMs, background, judged }: WatchedNow): Entry {
@@ -357,7 +360,7 @@ const recordsOf = ({ boardRecords, findingsUnread }: BoardRecordsHolder): Pick<E
 export function markResumed(queue: Queue, key: string, now?: number): Queue {
   const entry = find(queue, key);
   if (entry === undefined || !isParked(entry)) return queue;
-  const resumed = replace(queue, key, () => ({ ...entry, phase: "running", outcome: undefined, finishedAt: undefined, trackerState: undefined, pullStates: undefined, outcomeHeads: undefined, outcomeBlocks: undefined, pullHeads: undefined,
+  const resumed = replace(queue, key, () => withoutSlotMark({ ...entry, phase: "running", outcome: undefined, finishedAt: undefined, trackerState: undefined, pullStates: undefined, outcomeHeads: undefined, outcomeBlocks: undefined, pullHeads: undefined,
     handedBack: undefined, waiting: false, seenWorking: true }));
   return logEvent(resumed, key, { at: now, body: { kind: "resumed" } });
 }
@@ -377,11 +380,11 @@ export function unpark(queue: Queue, key: string): Queue {
 
 
 /**
- * The slots live runs hold: one per run, and one for a live publish run.
+ * The slots live runs hold: one per run that does not only wait ({@link isSlotFree}), and one for a live publish run.
  * @param queue the board's queue
  */
 export const slotsHeld = (queue: Queue): number =>
-  new Set(queue.entries.filter(isLive).map(runOf)).size + (queue.publish !== undefined && LIVE.has(queue.publish.phase) ? 1 : 0) + (queue.writers ?? []).filter(isWriterLive).length;
+  new Set(queue.entries.filter((entry) => isLive(entry) && !isSlotFree(entry)).map(runOf)).size + (queue.publish !== undefined && LIVE.has(queue.publish.phase) ? 1 : 0) + (queue.writers ?? []).filter(isWriterLive).length;
 
 /**
  * The run an entry starts in, for counting slots: its batch's, which every ticket in the batch shares, or else its own.

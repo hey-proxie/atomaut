@@ -9,6 +9,7 @@ import { logEvent } from "../queue/run-log.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { flakesPath, recordFlakes } from "../pull-reading/flakes.ts";
 import { ticket, queueFinished, board } from "./board-fixture.ts";
+import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { ErrorBody } from "./http-access.types.ts";
 import type { CiBudgetView, CiQueueView, CiStateView, DayDate, DayTotal, FlakeCount, IdleView, PhaseView, RecordsView, RecordView, StartedAnswer, TalkView } from "./queue-run-actions.types.ts";
 
@@ -224,4 +225,34 @@ test("A11-261: /api/queue sends each run's CI as figures and where the ticket st
   served.store.set({ ...served.store.get(), ciBudget: 1000 });
   const [, live] = await served.api("GET", "/api/queue", { body: {} }) as [number, CiBudgetView];
   assert.deepEqual([live.entries[0]!.ci?.budget, live.entries[0]!.ci?.state, live.ciBudget], [1000, "ok", undefined], "HEY-122: the budget the sweep applied, not the one the board started with");
+});
+
+/** Each line written to stderr from now on, until the returned value is disposed of. */
+function listenToStderr() {
+  const written: string[] = [];
+  const original = process.stderr.write;
+  process.stderr.write = ((chunk: string) => { written.push(chunk); return true; }) as typeof process.stderr.write;
+  return { written, [Symbol.dispose]: () => { process.stderr.write = original; } };
+}
+
+test("HEY-447: a changed max is one line in the board's log that says who set it, and an unchanged one is none", async () => {
+  const served = board();
+  using stderr = listenToStderr();
+  await served.api("POST", "/api/max", { body: { max: 10, by: "set_max" } });
+  await served.api("POST", "/api/max", { body: { max: 10, by: "set_max" } });
+  await served.api("POST", "/api/max", { body: { max: 4 } });
+  assert.deepEqual(stderr.written.filter((line) => line.includes("max set")), ["ticket:serve: max set from 3 to 10 by set_max\n", "ticket:serve: max set from 10 to 4 by the page\n"]);
+});
+
+test("HEY-447: /api/config says where the number of slots comes from, and the host file's own number", async () => {
+  const hostPath = join(temporaryDirectory("max-source-"), "host.json");
+  writeFileSync(hostPath, JSON.stringify({ tickets: { max: 4 } }));
+  const served = board({ port: 4747, ticketSettings: { max: 4 }, extra: { hostPath } });
+  const source = async () => {
+    const [, config] = await served.api("GET", "/api/config", { body: {} }) as [number, any];
+    return [config.maxSource, config.hostMax];
+  };
+  assert.deepEqual(await source(), ["host.json", 4]);
+  writeFileSync(join(served.dir, "queue.json"), JSON.stringify({ max: 9 }));
+  assert.deepEqual(await source(), ["queue.json", 4]);
 });

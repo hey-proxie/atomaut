@@ -1,5 +1,6 @@
 // @ts-check
 import { BoardRefusal } from "./board-client.ts";
+import { isSlotFree } from "../../ticket-mode/queue/slot-free-wait.ts";
 import type { ViewEntry } from "../../ticket-mode/board-view/view-types-and-filters.ts";
 import type { LogKind } from "../../ticket-mode/board-log/board-log-kinds.ts";
 import { eventSourcesLine } from "../../ticket-mode/change-hints/event-source.ts";
@@ -79,6 +80,36 @@ export const entryOf = (queue: QueueRead, key: string): ViewEntry | undefined =>
  * @param queue the queue read to filter
  */
 export const liveRuns = (queue: QueueRead): readonly ViewEntry[] => queue.entries.filter(({ phase }) => phase === "starting" || phase === "running");
+
+/** What one slot holds: the batch of the run `entry`, else its ticket. PURE. */
+export const runKeyOf = (entry: ViewEntry): string => entry.batch ?? entry.ticket.key;
+
+/**
+ * The free slots of `queue`: the figure `health` serves, else what the live runs that hold one leave. PURE.
+ * @param queue the queue read
+ * @param health what `/api/health` answered, or null when it was not read
+ */
+export const freeSlotsOf = (queue: QueueRead, health: HealthRead | null): number => health?.figures?.runs.freeSlots ?? Math.max(0, queue.max - slotsTaken(queue));
+
+/**
+ * The slots taken (HEY-447): the live runs that do not only wait, a batch once. The publish and writer runs are counted by the board's `live` list, which an older board does not send. PURE.
+ * @param queue the queue read
+ */
+export function slotsTaken(queue: QueueRead): number {
+  const entries = liveRuns(queue);
+  const waiting = new Set(entries.filter(isSlotFree).map((entry) => entry.ticket.key));
+  if (queue.live !== undefined) return queue.live.filter(({ run }) => run.split("+").some((key) => !waiting.has(key))).length;
+  return new Set(entries.filter((entry) => !isSlotFree(entry)).map(runKeyOf)).size;
+}
+
+/**
+ * The runs that only wait and hold no slot, a batch once, each named by its tickets' keys. PURE.
+ * @param queue the queue read
+ */
+export function slotFreeRuns(queue: QueueRead): readonly string[] {
+  const runs = Map.groupBy(liveRuns(queue).filter(isSlotFree), runKeyOf);
+  return runs.values().map((entries) => entries.map((entry) => entry.ticket.key).join("+")).toArray();
+}
 
 /**
  * The new-ticket request `id` of the queue as JSON, its text whole (HEY-285): the board's detail is cut at 200 KB and drops requests to fit. THROWS when the board holds none by that id. PURE.
