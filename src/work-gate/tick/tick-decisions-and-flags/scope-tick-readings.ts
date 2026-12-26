@@ -17,7 +17,7 @@ import { readOpenRows, readPromotableRows, readReadyRows } from "../../reads.ts"
 import { endedSessionLabels, liveWorkspaceLabels, rowsOwingAnswers } from "../../causes/rows-answers.ts";
 import { readChairmanBlocked } from "../../causes/rows-chairman.ts";
 import { partitionUnclaimed } from "../../causes/rows-claims.ts";
-import { trackerReadings } from "../../../work-gate.ts";
+import { trackerReadings } from "../../../work-gate-program.ts";
 import { REVIEWER_STATE_DIR, aimOf, comparablePrFiles, tagged } from "../../vocabulary.ts";
 import type { Scope, ScopeRepository } from "../../vocabulary.ts";
 import { withStaleRefusals } from "../tick-decisions-and-flags/stale-refusal-record.ts";

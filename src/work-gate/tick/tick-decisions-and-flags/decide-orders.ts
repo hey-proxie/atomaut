@@ -27,7 +27,7 @@ import { epicOrders, finishedEpicOrders } from "../../causes/rows-epics.ts";
 import { fleetBatchOrders } from "../../causes/rows-fleet-batch.ts";
 import { rowOffBoardOrders } from "../../causes/rows-off-board.ts";
 import { chairmanRowsOf, hierarchyOrders, offeredByShare, rowOrders } from "../../causes/rows-offer.ts";
-import { blockerClearedOrders, hostDriftOrders } from "../../../work-gate.ts";
+import { blockerClearedOrders, hostDriftOrders } from "../../../work-gate-program.ts";
 import { ownerOf } from "../../vocabulary.ts";
 import { ownerlessAskFlagOn, recheckFlagOn, outsideSessionPrFlagOn, rowReviewSkillFlagOn, sameHeadRefailFlagOn, isPrOwnerRoutingFlagOn } from "../tick-decisions-and-flags/machinery-flag-readings.ts";
 import type { DecideInput, DecidedOrders, DrainWithheldInput, GreenUnarmedInput, OwnerRoutingReading, ReviewBlockedRoutingInput, RoutedOrdersInput, RoutingReads, RoutingReadsInput, RowOfferInput, UnclaimedClearedInput } from "./decide-orders.types.ts";

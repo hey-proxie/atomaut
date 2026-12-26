@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { tellBlocked, BLOCKED_TOLD_FILE } from "./agents/worker-state.ts";
 import { stateEntryPath } from "./host/host-config.ts";
-import { defaultRun, promptOrQueue, STANCE, EXIT as PROMPT_EXIT } from "./sessions/prompt-session.ts";
+import { defaultRun, promptOrQueue, STANCE, EXIT as PROMPT_EXIT } from "./sessions/prompt-session-program.ts";
 import { PANE_DIALOG_RAISED_FILE, raisePaneDialogs, readRaised, writeRaised } from "./sessions/pane-dialog.ts";
 import { completionPath, writeCompletion } from "./lib/state-files/tick-completion.ts";
 import { toolVersionLine } from "./lib/versions/tool-version.ts";

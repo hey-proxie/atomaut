@@ -10,10 +10,10 @@ import { testEach } from "../../lib/test-each.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import { forgetActivation, type FakeRowsWorld } from "../../plugins/fakes/messages/messaging-world.test.support.ts";
 import { readLedgerLines } from "../ledger/ledger.ts";
-import { EXIT, assertReadOnlyGh, assertReadOnlySystemctl } from "./reply-cli.ts";
+import { EXIT, assertReadOnlyGh, assertReadOnlySystemctl } from "./reply-cli-program.ts";
 import type { CliRun, HostFileOptions } from "./reply-cli.types.ts";
 import { NOW, STAMP, REPO, project, run, scratch, seedWorld, closedRowWorld } from "./reply-cli-fixture.ts";
-const SOURCE = fileURLToPath(new URL("./reply-cli.ts", import.meta.url));
+const SOURCE = fileURLToPath(new URL("./reply-cli-program.ts", import.meta.url));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 afterEach(() => forgetActivation());
 
@@ -325,7 +325,7 @@ describe("done-when 4: the command reaches no provider but the configured one, a
     const real = readFileSync(SOURCE, "utf8");
     const mutations: [string, string, RegExp][] = [
       ["another provider", `import { createFakeProvider } from "../providers/fake-provider.ts";\n${real}`, /imports \.\.\/providers\/fake-provider\.ts/],
-      ["another reader", `import { createGhReader } from "../watch.ts";\n${real}`, /imports \.\.\/watch\.ts/],
+      ["another reader", `import { createGhReader } from "../watch-program.ts";\n${real}`, /imports \.\.\/watch-program\.ts/],
       ["the watcher's reader", real.replace("createGhReaders({ gh,", "createGhReader({ gh,"), /does not build its readers with createGhReaders/],
       ["a local copy of a shared helper", `${real}\nfunction trackerRepository(root) { return root; }\n`, /defines trackerRepository itself/],
       ["its own network call", `${real}\nawait fetch("https://example.com");\n`, /calls the network itself/],

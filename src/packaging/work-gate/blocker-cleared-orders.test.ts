@@ -8,7 +8,7 @@ import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { PROMOTION_ASK_WINDOW_MS, HOUR_MS, PARKED_LABEL } from "../../work-gate/vocabulary.ts";
 import { anyBlockerClearingCandidate } from "../../work-gate/tick/tick-decisions-and-flags.ts";
 import { CAUSES, START_CAUSES, JUDGMENT_CAUSES } from "../../failures/cause-declaration.ts";
-import { blockerClearedOrders } from "../../work-gate.ts";
+import { blockerClearedOrders } from "../../work-gate-program.ts";
 import { unclaimedBlockerClearedOrders, unclaimedClearings, promotionAskWindow, readRecentlyClosed, PROMOTION_ASK_OFFSETS_MS, PROMOTION_ASK_PERIOD_MS } from "../../work-gate/causes/rows-blocker-cleared.ts";
 import { NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL } from "../../project/project-vocabulary.ts";
 import { ANSWER_PREFIX } from "../../holds/waiting-condition.ts";

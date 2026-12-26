@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { promptOrQueue, orderClass, failureLedgerPath, STANCE, EXIT } from "./prompt-session.ts";
+import { promptOrQueue, orderClass, failureLedgerPath, STANCE, EXIT } from "./prompt-session-program.ts";
 import { parseFailureLedger } from "../failures/failure-ledger.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import type { ClassKeyed, SendOptions } from "./prompt-session-caller-class.types.ts";

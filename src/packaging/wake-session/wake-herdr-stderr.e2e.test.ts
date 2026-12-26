@@ -19,7 +19,7 @@ import type { Probe, Probes } from "./wake-herdr-stderr.types.ts";
 const moduleUrl = (path: string): string => pathToFileURL(fileURLToPath(new URL(path, import.meta.url))).href;
 const HERDR_AGENTS = moduleUrl("../../agents/herdr-agents.ts");
 const HOST_UNITS = moduleUrl("../../host-units/gh-wrapper-and-notes.ts");
-const PROMPT_SESSION = moduleUrl("../../sessions/prompt-session.ts");
+const PROMPT_SESSION = moduleUrl("../../sessions/prompt-session-program.ts");
 const TELL_BLOCKED = moduleUrl("../../worker-state/tell-blocked.ts");
 
 /** What separates one probe's stderr from the next one's in the child's. */

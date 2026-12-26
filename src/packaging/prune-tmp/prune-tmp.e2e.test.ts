@@ -7,7 +7,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { classifyEntry, heldEntries, processStrings } from "../../prune-tmp.ts";
+import { classifyEntry, heldEntries, processStrings } from "../../prune-tmp-program.ts";
 import { REMOVAL_LOG_ENV } from "../../worktree/worktree-removal.ts";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { age, DEAD_SESSION, makeRoot, scratchpad } from "../fixtures/prune-temporary-fixture.ts";

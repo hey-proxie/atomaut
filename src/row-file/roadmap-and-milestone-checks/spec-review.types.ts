@@ -1,4 +1,4 @@
-import type { fetchLabels as fetchIssueLabels } from "../../row-claim.ts";
+import type { fetchLabels as fetchIssueLabels } from "../../row-claim-program.ts";
 import type { DecisionDependencies } from "../../decisions/decision-provider.types.ts";
 import type { reviewSpec } from "../../specs/spec-lint.ts";
 import type { defaultRun } from "../issue-body-and-region-checks.ts";

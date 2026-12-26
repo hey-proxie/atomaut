@@ -8,7 +8,7 @@ import { afterEach, test } from "node:test";
 
 
 import assert from "node:assert/strict";
-import { claimRow } from "../../row-claim.ts";
+import { claimRow } from "../../row-claim-program.ts";
 
 
 

@@ -16,7 +16,7 @@
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { fetchLabels, filedByLine } from "../../row-claim.ts";
+import { fetchLabels, filedByLine } from "../../row-claim-program.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";

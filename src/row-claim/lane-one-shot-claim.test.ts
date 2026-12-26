@@ -9,7 +9,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { laneReason } from "./runner-rule.ts";
-import { decideClaim } from "../row-claim.ts";
+import { decideClaim } from "../row-claim-program.ts";
 import { readStandIns, writeStandIn, STAND_IN_MAX_AGE_MS } from "./lane-stand-in.ts";
 
 const NOW = Date.parse("2026-10-11T12:00:00Z");

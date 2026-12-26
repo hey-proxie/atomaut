@@ -71,7 +71,7 @@ test("#2174: no test file joins the history-requirement population without a dec
 });
 
 test("#2174: work-gate.ts loads in a tree with NO node_modules, host-units edge included", () => {
-  const entry = toolFile("src/work-gate.ts");
+  const entry = toolFile("src/work-gate-program.ts");
   const closure = importClosure(entry);
   assert.ok(closure.size > 10 && closure.has(toolFile("src/holds/waiting-condition.ts")),
     `the control: the closure must really be the gate's, got ${closure.size} file(s)`);

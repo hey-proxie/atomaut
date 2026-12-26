@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { claimStallTick } from "../../work-gate/claim-stall-tick.ts";
-import { claimRecordComment } from "../../row-claim.ts";
+import { claimRecordComment } from "../../row-claim-program.ts";
 import { CLAIMED_WORKER_STALLED, nudgeKey } from "../../claims/claim-stall.ts";
 import { STALL_UNTOLD_RELEASE_MS } from "../../claim-stall/stall-causes-and-claim-readings.ts";
 import { FAILURE_LEDGER_FILE, parseFailureLedger, repeatsIn } from "../../failures/failure-ledger.ts";

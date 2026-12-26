@@ -7,7 +7,7 @@ import { after, afterEach, describe, test } from "node:test";
 
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import { createLedger, readLedgerLines } from "../ledger/ledger.ts";
-import { READ_METHODS, assertReadOnlyGh, createGhReader, runWatch } from "../watch.ts";
+import { READ_METHODS, assertReadOnlyGh, createGhReader, runWatch } from "../watch-program.ts";
 import type { Source } from "../watch.types.ts";
 import { briefSource } from "../brief-source.test.support.ts";
 import { NEEDS_CHAIRMAN, parseChairmanOptions, parseRequestKey, requestEvent, requestKey } from "./requests.ts";

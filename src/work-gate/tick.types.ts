@@ -5,7 +5,7 @@ import type { KeyedClosedClaimedRow } from "./rows-claims-closed.types.ts";
 import type { TicketPort } from "../ticket-port/port.types.ts";
 import type { WaitFacts } from "../holds/wait-condition.ts";
 import type { AgentListing, GhRun, GhRunInRepository, LineSink } from "./index.types.ts";
-import type { readOtherScopes } from "../work-gate.ts";
+import type { readOtherScopes } from "../work-gate-program.ts";
 
 /** The `claimStallsNow` seams the tick may stub, beside the run and the open-rows pacing. */
 export type ClaimStallSeamsExtra = { run?: GhRunInRepository; openRowsPaced?: boolean; };

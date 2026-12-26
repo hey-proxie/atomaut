@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { EXIT } from "../../src/messaging/listen.ts";
+import { EXIT } from "../../src/messaging/listen-program.ts";
 import { TOKEN } from "./poll-fixture.ts";
 
 /** The tool's own unit template, not a project file. */

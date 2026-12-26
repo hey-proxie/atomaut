@@ -411,7 +411,7 @@ function unknownRoster(error: unknown): null {
  * The queue file `prompt:session` and the gate resolve from no `--ledger`: asked of `wake.ts`, so the file's name is defined once, there.
  */
 export async function realQueue(seatSession: SeatSession = homeSeatSession): Promise<QueuePort> {
-  const [session, wake, { drainWhenFree }] = await Promise.all([import("../sessions/prompt-session.ts"), import("../ticket-mode/seat-prompt/handoff-queue.ts"), import("../seat/seat-drain.ts")]);
+  const [session, wake, { drainWhenFree }] = await Promise.all([import("../sessions/prompt-session-program.ts"), import("../ticket-mode/seat-prompt/handoff-queue.ts"), import("../seat/seat-drain.ts")]);
   const { promptOrQueue, defaultRun, attributed, EXIT, STANCE, NOT_QUEUED_PREFIX } = session;
   const promptInHostSession = inHostSession(promptOrQueue, { seatSession, liaisonRoot: liaisonTranscripts() });
   return { promptOrQueue: promptInHostSession, run: defaultRun, NOT_QUEUED_PREFIX, attributed, EXIT, STANCE, drainWhenFree, handoffId: wake.handoffId, readHandoffs: wake.readHandoffs, defaultQueuePath: () => wake.handoffQueuePath(wake.ledgerPathFrom([])) };

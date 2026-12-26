@@ -116,12 +116,19 @@ const PLAIN_HTTP: Linter.Config = {
   rules: { "unicorn/prefer-https": ["error", { ignore: ["http://www.apple.com/DTDs/PropertyList-1.0.dtd", /^http:\/\/(?:[\w\-]+\.)*example\.(?:com|ts\.net)\b/iv, /^http:\/\/192\.0\.2\.\d/v, /^http:\/\/[\w.\-]+\.test\b/v] }] },
 };
 
+/** The host timer's `ExecStart`, the command table and the removal log all store this program's file name, and its module is named after it. */
+const STORED_FILE_NAME: Linter.Config = {
+  files: ["src/prune-tmp.ts", "src/prune-tmp-program.ts"],
+  rules: { "unicorn/name-replacements": ["error", { checkFilenames: false }] },
+};
+
 export default [
   NOT_SOURCE,
   ...ASTRO,
   ...CLEAN_CODE.map(withAstro),
   FUNCTION_NAMES,
   PLAIN_HTTP,
+  STORED_FILE_NAME,
   NOT_YET_ADOPTED,
   TYPESCRIPT_PARSER,
   blockingCallBan,

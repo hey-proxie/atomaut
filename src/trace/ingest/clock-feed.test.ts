@@ -42,7 +42,7 @@ process.chdir(PROJECT);
 
 const { overdueReading } = await import("../../org-health/overdue-readings.ts");
 const { overdueFacts } = await import("../../work-gate/org-health.ts");
-const { claimRecordComment } = await import("../../row-claim.ts");
+const { claimRecordComment } = await import("../../row-claim-program.ts");
 const { mergedStats, median } = await import("../../org-retro/retro-window-and-journal-patterns.ts");
 const { agedBacklogOrders } = await import("../../work-gate/causes/rows-backlog.ts");
 

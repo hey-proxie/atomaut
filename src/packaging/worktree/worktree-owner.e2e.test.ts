@@ -18,7 +18,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
-import { stampWorktree, worktreeOwner, whoseWorktree, OWNER_FILE } from "../../worktree/worktree-owner.ts";
+import { stampWorktree, worktreeOwner, whoseWorktree, OWNER_FILE } from "../../worktree/worktree-owner-program.ts";
 
 /**
  * The project's checkout, whose worktrees the tests make.

@@ -21,7 +21,7 @@ import { CANARY_STATE_FILE } from "../../org-health/claim-and-tick-readings.ts";
 import { DEFAULT_CANARY_OPTIONS, expireSuppressions, machineryCanaryTick, parseCanaryOptions, withMachineryFlag, type CanaryFacts, type CanaryIo, type Suppression } from "../../org-health.ts";
 import { MACHINERY_SIGNALS } from "../../org-health/hold-and-rerun-readings.ts";
 import { UNSOURCED_MACHINERY_SIGNALS, machineryFlagOn, parseCanaryState, emptyCanaryState } from "../../org-health/fleet-build-readings.ts";
-import { cannotAskExit, tickLanes } from "../../work-gate.ts";
+import { cannotAskExit, tickLanes } from "../../work-gate-program.ts";
 import { deferredWakeCount, incidentSuppressions, machineryCanaryNow } from "../../work-gate/causes/org-health-github-incident.ts";
 import { EXIT } from "../../work-gate/reads/read-memo-and-exit.ts";
 import { pacedUnread } from "../../work-gate/pacing.ts";
@@ -440,7 +440,7 @@ test("#1332 (1) A CANNOT_ASK TICK RECORDS ONE BLIND SAMPLE AND EXITS CANNOT_ASK:
 
 test("#1332 (1b) `main` TAKES THE EXIT BEFORE IT READS THE REST (a SOURCE pin on placement only: `main` is not driven whole by any test; the exit's behaviour is pinned above)", () => {
   const source = workGateSource();
-  const main = source.slice(source.indexOf("\nfunction main() {"));
+  const main = source.slice(source.indexOf("\nexport function main() {"));
   assert.ok(main.indexOf("cannotAskExit({") > 0, "`main` asks the seam");
   assert.ok(main.indexOf("cannotAskExit({") < main.indexOf("tickPacing()"), "before the pacing read, so a tick that could not read exits without reading more");
   assert.ok(main.includes("if (cannotAsk !== null) process.exit(cannotAsk);"), "and it exits with the code the seam returned");

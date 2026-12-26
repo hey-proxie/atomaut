@@ -2,7 +2,7 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { strandedWork, formatStranded, trackedChanges, cliWorktreeGit } from "../../prune-worktrees.ts";
+import { strandedWork, formatStranded, trackedChanges, cliWorktreeGit } from "../../prune-worktrees-program.ts";
 import { fakeRunner } from "../../prune-worktrees/git-run-fixture.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { withRemoved, buildStrandedFixture, repositoryAt } from "./prune-worktrees-fixture.ts";

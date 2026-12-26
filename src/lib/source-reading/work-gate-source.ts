@@ -29,13 +29,13 @@ export function workGateSource(sourceDirectory?: string): string {
 }
 
 /**
- * The text of the top-level function `name` in `source`, from `function name(` to the first line that is only `}`; a name with no such function throws.
+ * The text of the top-level function `name` in `source`, from `function name(` (exported or not) to the first line that is only `}`; a name with no such function throws.
  *
  * @param source the source text to search
  * @param name the function's name
  */
 function topLevelFunctionText(source: string, name: string): string {
-  const start = source.indexOf(`\nfunction ${name}(`);
+  const start = Math.max(source.indexOf(`\nfunction ${name}(`), source.indexOf(`\nexport function ${name}(`));
   if (start === -1) throw new Error(`the gate's source has no top-level function ${name}`);
   return source.slice(start, source.indexOf("\n}\n", start) + 3);
 }

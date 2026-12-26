@@ -133,7 +133,7 @@ function preFixTool(entry: string): string {
   for (const file of files) copyIntoTool(file, tool);
   writeFileSync(join(tool, "package.json"), '{"type":"module"}');
   symlinkSync(toolNodeModules(), join(tool, "node_modules"));
-  const copied = join(tool, entry);
+  const copied = join(tool, entry.replace(/\.ts$/, "-program.ts"));
   const fixed = readFileSync(copied, "utf8");
   const mutated = fixed.replace("root: HOME_CHECKOUT,", "root: process.cwd(),");
   assert.notEqual(mutated, fixed, `the copy of ${entry} must carry the line this row changed, or the mutant is not the pre-fix tool`);

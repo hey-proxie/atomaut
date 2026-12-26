@@ -14,7 +14,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 
-import { acquireLock, ListenerLockHeld, main, processStart, EXIT } from "../../src/messaging/listen.ts";
+import { acquireLock, ListenerLockHeld, main, processStart, EXIT } from "../../src/messaging/listen-program.ts";
 import { createInbound } from "../../src/messaging/inbound.ts";
 import { createLedger, readLedgerLines } from "../../src/messaging/ledger/ledger.ts";
 import { createOffsetStore } from "../../src/messaging/offsets.ts";

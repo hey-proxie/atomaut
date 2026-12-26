@@ -13,7 +13,7 @@ import { existsSync } from "node:fs";
 import { HOST, CLI, fresh, fixture } from "./janitor-fixture.ts";
 import { pathToFileURL } from "node:url";
 import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
-import { main } from "../../prune-tmp.ts";
+import { main } from "../../prune-tmp-program.ts";
 
 test("#3849: the CLI over a fixture root, dry by default and removing under --apply", async () => {
   const root = fresh("cli");

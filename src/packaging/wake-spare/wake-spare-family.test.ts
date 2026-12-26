@@ -26,7 +26,7 @@ import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { fakePull } from "../../plugins/fakes/pulls/code-host-pulls.ts";
-import { claimRow, CLAIM_LABEL, STARTED_LABEL } from "../../row-claim.ts";
+import { claimRow, CLAIM_LABEL, STARTED_LABEL } from "../../row-claim-program.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { startedPanes } from "../started-programs/started-pane.ts";
 import { moduleSource } from "../../lib/source-reading/source-text-reads.ts";

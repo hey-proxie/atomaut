@@ -19,7 +19,7 @@ import { fileURLToPath } from "node:url";
 import { isLeadSeat, sessionsFile } from "../ticket-mode/seat-prompt/handoff-queue.ts";
 import { isPersistentRole } from "../ticket-mode/seat-prompt/context-window.ts";
 import { hostMessagingConfig, messagingRootOf, readMessagingConfig, TICKET_ONLY_CHECKOUT } from "./config.ts";
-import { main as reply } from "./replies/reply-cli.ts";
+import { main as reply } from "./replies/reply-cli-program.ts";
 import { scratch, ticketHost, freshDirectory, VOICE, replyOn } from "./ticket-host-delivery.test.support.ts";
 
 test("the roster the tool ships for a ticket-only host marks the liaison a persistent lead seat; a project host reads its own file as before", () => {

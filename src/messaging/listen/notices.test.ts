@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, test } from "node:test";
-import { STANCE } from "../../sessions/prompt-session.ts";
+import { STANCE } from "../../sessions/prompt-session-program.ts";
 import type { NoticeMessage } from "./index.types.ts";
 import { CHAIRMAN, core, createConverse, createFakeProvider, createInbound, createLedger, mint, messageUpdate, notReached, readLedgerLines, scratch, NOTICE_MAX_TRIES, retryUndeliveredNotices, tellingWhenUndelivered, nextDirectory, queueWillNotLoad, SOURCE, startNoticeRetries } from "./listen-fixture.test.support.ts";
 

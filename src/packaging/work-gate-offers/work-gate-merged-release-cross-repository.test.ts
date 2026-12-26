@@ -5,7 +5,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { claimRecordComment } from "../../row-claim.ts";
+import { claimRecordComment } from "../../row-claim-program.ts";
 import { performRelease } from "../../wake/ci-class-and-spares.ts";
 import { claimFactsFrom, readClaim, holderWorkAtRisk, workAtRiskInPrRepository, cloneOfKey } from "../../claim-stall/stall-causes-and-claim-readings.ts";
 import { claimStalledOrders } from "../../claims/claim-stall.ts";

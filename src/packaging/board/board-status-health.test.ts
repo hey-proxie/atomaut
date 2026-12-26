@@ -127,7 +127,7 @@ test("#1996: the resting status has exactly one copy, and the settle path spells
 });
 
 test("#1996: WRITTEN_STATUSES is the set the writers actually send, derived from their source", () => {
-  const writers = ["row-claim.ts", "row-file.ts", "settle-closed-status.ts"];
+  const writers = ["row-claim-program.ts", "row-file.ts", "settle-closed-status.ts"];
   const sent = new Set<string>();
   for (const writer of writers) {
     const source = readFileSync(new URL(`../../${writer}`, import.meta.url), "utf8");

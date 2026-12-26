@@ -1,7 +1,7 @@
 import type { TrackerClaims } from "../../work-gate/claim-stall-tick/tracker-scopes.types.ts";
 import type { StallMemory } from "../../claim-stall/stall-memory.test.support.ts";
 import type { Scope } from "../../work-gate/vocabulary.ts";
-import type { readOtherScopes } from "../../work-gate.ts";
+import type { readOtherScopes } from "../../work-gate-program.ts";
 
 /** An order this pass makes about a claimed row, as the tests read it. */
 export type StallOrder = { session: string; cause: string; subject: string; causeKey: string; prompt: string; release?: { why: string; row: number; tracker?: string } };

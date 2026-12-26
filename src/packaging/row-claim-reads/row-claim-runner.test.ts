@@ -5,7 +5,7 @@
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { CLAIM_CALL_MS, claimGh, fetchClaimComments, fetchLabels } from "../../row-claim.ts";
+import { CLAIM_CALL_MS, claimGh, fetchClaimComments, fetchLabels } from "../../row-claim-program.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { fakePluginDependencies } from "../../plugins/fakes/dependencies.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";

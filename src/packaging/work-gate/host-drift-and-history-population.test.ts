@@ -11,7 +11,7 @@ import { TOOL_ROOT, importClosure } from "../tool-copy/copied-tool-fixture.ts";
 import { createClosureMemo } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { CAUSES, START_CAUSES, JUDGMENT_CAUSES } from "../../failures/cause-declaration.ts";
-import { hostDriftOrders } from "../../work-gate.ts";
+import { hostDriftOrders } from "../../work-gate-program.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
 import { decide } from "./gate-builders-fixture.ts";
 import { declaredNameOf, historyChargedTests, carriedFromLiveTree } from "./host-drift-and-history-population.test.support.ts";

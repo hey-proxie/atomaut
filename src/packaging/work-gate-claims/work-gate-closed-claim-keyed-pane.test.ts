@@ -27,9 +27,9 @@ process.env.ATOMAUT_HOST = HOST_FILE;
 
 const { closedClaimsWhenWorkerListed, withClosedClaims } = await import("../../work-gate/tick.ts");
 const { closedClaimDebris } = await import("../../work-gate/causes/rows-claims-closed.ts");
-const { readOpenRowFollowUps } = await import("../../work-gate.ts");
+const { readOpenRowFollowUps } = await import("../../work-gate-program.ts");
 const { homeProjectDeclaration } = await import("../../project/project-config.ts");
-const { claimRecordComment } = await import("../../row-claim.ts");
+const { claimRecordComment } = await import("../../row-claim-program.ts");
 const { forgetActivation, substituteCodeHost } = await import("../../plugins/active.ts");
 const { createFakeCodeHost } = await import("../../plugins/fakes/code-host.ts");
 const { fakeRow } = await import("../../plugins/fakes/code-host-rows.ts");

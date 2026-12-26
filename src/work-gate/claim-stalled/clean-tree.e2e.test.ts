@@ -8,7 +8,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
-import { worktreeCleanliness } from "../../row-claim.ts";
+import { worktreeCleanliness } from "../../row-claim-program.ts";
 import { fixtureGit } from "../../lib/git/git-fixture.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import type { WorktreeWhy } from "./clean-tree.types.ts";

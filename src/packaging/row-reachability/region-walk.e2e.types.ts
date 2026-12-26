@@ -1,5 +1,5 @@
 import type { sandboxGitEnvironment } from "../../lib/git-environment.ts";
-import type { subjectAndRegionFacts } from "../../row-reachability.ts";
+import type { subjectAndRegionFacts } from "../../row-reachability-program.ts";
 import type { memoryRows } from "./row-git-memory.test.support.ts";
 
 /** The memory repository a carrier test walks, with the subject symbol it carries. */

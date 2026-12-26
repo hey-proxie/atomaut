@@ -207,7 +207,7 @@ test("a held order is classified once per job per tick, however many orders name
 
 test("main starts the fetch before its first read, and settles it only after the orders are decided", () => {
   const source = workGateSource();
-  const main = source.slice(source.indexOf("\nfunction main() {"));
+  const main = source.slice(source.indexOf("\nexport function main() {"));
   const started = main.indexOf("startGithubStatus(");
   assert.ok(started > 0, "main must start the fetch");
   assert.ok(started < main.indexOf("diskHeadroomTick()"), "before the first read of the tick");

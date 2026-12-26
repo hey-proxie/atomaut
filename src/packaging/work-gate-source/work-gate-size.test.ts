@@ -23,7 +23,7 @@ import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { CauseModuleImport, CauseModuleText } from "./work-gate-size.types.ts";
 
 const SRC = fileURLToPath(new URL("../..", import.meta.url));
-const ENTRY = join(SRC, "work-gate.ts");
+const ENTRY = join(SRC, "work-gate-program.ts");
 const CAUSES = join(SRC, "work-gate", "causes");
 
 /** What the chairman set for the entry (a11ign#5152): past this the gate is one file again. The tick's orchestration itself is well under it. */
@@ -43,7 +43,7 @@ const lineCount = (text: string): number => (text.endsWith("\n") ? text.slice(0,
  */
 function entryOverBudget(lines: number): string | null {
   if (lines <= ENTRY_LINE_BUDGET) return null;
-  return `src/work-gate.ts is ${lines} lines, over its budget of ${ENTRY_LINE_BUDGET}: put the declaration in the cause module of its family under src/work-gate/causes/ (or a base module beside it), not in the entry`;
+  return `src/work-gate-program.ts is ${lines} lines, over its budget of ${ENTRY_LINE_BUDGET}: put the declaration in the cause module of its family under src/work-gate/causes/ (or a base module beside it), not in the entry`;
 }
 
 /**
@@ -107,7 +107,7 @@ test("CONTROL (both directions): a sibling import, an entry import and a re-expo
   assert.equal(coupled(`export { y } from "./pr-reviews.ts";`).length, 1, "a re-export is an import");
   assert.equal(coupled(`import type { T } from "./rows-offer.ts";`).length, 1, "a type import couples the files as much as a value one");
   assert.equal(coupled(`const m = await import("./rows-offer.ts");`).length, 1, "a dynamic import");
-  assert.equal(coupled(`import { w } from "../../work-gate.ts";`).length, 1, "the entry");
+  assert.equal(coupled(`import { w } from "../../work-gate-program.ts";`).length, 1, "the entry");
   assert.deepEqual(coupled(`import { v } from "../reads.ts";\nimport { n } from "node:fs";\nimport { z } from "../../red-pr.ts";\nimport type { P } from "../pr-state.ts";`), [], "base modules, a package and a file outside the gate");
   assert.deepEqual(coupled(`// import { x } from "./rows-offer.ts";\n/* import { y } from "./pr-reviews.ts"; */\nexport const a = 1;`), [], "a comment that quotes an import");
   assert.deepEqual(coupled(`import { s } from "./pr-checks.ts";`), [], "a module is not coupled to itself");

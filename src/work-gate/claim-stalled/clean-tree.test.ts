@@ -7,7 +7,7 @@ import { afterEach, test } from "node:test";
 import { writeFileSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import assert from "node:assert/strict";
-import { claimWithWorktree, implicitAdoptSession, worktreeCleanliness, predecessorGoneReading } from "../../row-claim.ts";
+import { claimWithWorktree, implicitAdoptSession, worktreeCleanliness, predecessorGoneReading } from "../../row-claim-program.ts";
 import { memoryClaimGit } from "../../row-claim/claim-git-memory.test.support.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { forgetActivation } from "../../plugins/active.ts";

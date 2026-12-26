@@ -18,7 +18,7 @@
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { claimRecordComment } from "../../row-claim.ts";
+import { claimRecordComment } from "../../row-claim-program.ts";
 import { CLAIM_LABEL } from "../../claims/claim-labels.ts";
 import { claimFactsFrom, readClaim } from "../../claim-stall/stall-causes-and-claim-readings.ts";
 import { claimStalledOrders } from "../../claims/claim-stall.ts";

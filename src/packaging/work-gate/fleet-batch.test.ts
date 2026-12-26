@@ -5,7 +5,7 @@ import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { forgetActivation } from "../../plugins/active.ts";
 import { GH_READS } from "../../work-gate/reads/read-memo-and-exit.ts";
-import { blockerClearedOrders } from "../../work-gate.ts";
+import { blockerClearedOrders } from "../../work-gate-program.ts";
 import { fleetBatchRows, fleetBatchOrders, partitionFleetBatch, FLEET_GATED_SELECTOR } from "../../work-gate/causes/rows-fleet-batch.ts";
 import { NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL } from "../../project/project-vocabulary.ts";
 import { ANSWER_PREFIX } from "../../holds/waiting-condition.ts";

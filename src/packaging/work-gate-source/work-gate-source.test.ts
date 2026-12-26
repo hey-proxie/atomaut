@@ -48,6 +48,11 @@ test("POSITIVE CONTROL: a file in a subdirectory of `work-gate/` is part of the 
   assert.equal(workGateSource(root), "ENTRY\nA\nC");
 });
 
+test("POSITIVE CONTROL: the module a thin entry starts is read right after the entry (mutation: read the entry alone, and every pin on `main` reads four lines)", () => {
+  const root = tree({ "work-gate/a.ts": "A", "work-gate-program.ts": "PROGRAM", "work-gate.ts": "ENTRY" });
+  assert.equal(workGateSource(root), "ENTRY\nPROGRAM\nA");
+});
+
 test("NEGATIVE CONTROL: a file outside `work-gate/` is not read -- not a neighbour of the entry, not a test beside the module (mutation: read every `.ts` under `src/`, or drop the `.test.ts` filter)", () => {
   const root = tree({
     "work-gate.ts": "ENTRY",
@@ -68,6 +73,8 @@ test("the real tree: the text is `src/work-gate.ts` and then each non-test file 
   assert.ok(files.includes("org-health.ts"), "the directory still holds the module the first pin reads: an empty listing would pass for the wrong reason");
   const text = workGateSource();
   assert.ok(text.startsWith(entry), "the entry is first");
+  const program = readFileSync(join(SRC, "work-gate-program.ts"), "utf8");
+  assert.ok(text.includes(program), "the module the entry starts is in the text");
   for (const file of files) {
     const body = readFileSync(join(SRC, "work-gate", file), "utf8");
     assert.ok(text.includes(body), `work-gate/${file} is in the text`);
@@ -84,7 +91,7 @@ test("the real tree: the text is `src/work-gate.ts` and then each non-test file 
 const SELF = fileURLToPath(import.meta.url);
 
 /** A `readFileSync` whose first argument names `work-gate.ts` or a file under `work-gate/`, on one line or across several (`[^)]*` crosses a newline). */
-const DIRECT_READ = /readFileSync\([^)]*work-gate(?:\/[^"'`)]*)?\.ts["'`]/;
+const DIRECT_READ = /readFileSync\([^)]*work-gate(?:-program|\/[^"'`)]*)?\.ts["'`]/;
 
 /**
  * The test files under `src/` (recursive) whose text reads the gate's source directly, as paths relative to `src/`.
@@ -103,6 +110,7 @@ test("POSITIVE CONTROL: the pattern notices each shape the 32 readers had, and p
     `const gate = readFileSync(new URL("../../work-gate.ts", import.meta.url), "utf8");`,
     `const gate = readFileSync(fileURLToPath(new URL("./work-gate.ts", import.meta.url)), "utf8");`,
     `const gate = readFileSync(join(SRC, "work-gate.ts"), "utf8");`,
+    `const gate = readFileSync(join(SRC, "work-gate-program.ts"), "utf8");`,
     `const gate = readFileSync(join(import.meta.dirname, "..", "work-gate.ts"), "utf8");`,
     `const health = readFileSync(new URL("../../work-gate/org-health.ts", import.meta.url), "utf8");`,
     `const gate = readFileSync(fileURLToPath(new URL("../../work-gate.ts", import.meta.url)),\n  "utf8");`,
@@ -110,7 +118,7 @@ test("POSITIVE CONTROL: the pattern notices each shape the 32 readers had, and p
   for (const line of [
     `const gate = workGateSource();`,
     `const lane = readFileSync(join(SRC, "work-gate-lane-reads.ts"), "utf8");`,
-    `import { workGate } from "../../work-gate.ts";`,
+    `import { workGate } from "../../work-gate-program.ts";`,
   ]) assert.doesNotMatch(line, DIRECT_READ, line);
 });
 

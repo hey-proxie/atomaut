@@ -52,7 +52,7 @@ const {
   OVERRUN_ADVICE, OVERRUN_MARKER, STALLED_MARKER, SWEEP_CI_BOX_MINUTES, SWEEP_OVERRUN_KIND, SWEEP_PR_OPEN_MINUTES,
   readSweepWindows, reportSweepWindows, sweepFilingReason, sweepFreezeReason, sweepMinutesLeft, sweepWindowState,
 } = await import("./sweep-window.ts");
-const { reportB4, sessionEligibilityReason } = await import("../row-claim.ts");
+const { reportB4, sessionEligibilityReason } = await import("../row-claim-program.ts");
 const { createIssue } = await import("../row-file/roadmap-and-milestone-checks.ts");
 const { FAILURE_LEDGER_FILE, SWEEP_WINDOW_RELEASED_KIND } = await import("../failures/failure-ledger.ts");
 

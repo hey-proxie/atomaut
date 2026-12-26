@@ -1,7 +1,7 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { formatAppliedReport, heldByOwner, deliveredOwnCommit, cliWorktreeGit } from "../../prune-worktrees.ts";
+import { formatAppliedReport, heldByOwner, deliveredOwnCommit, cliWorktreeGit } from "../../prune-worktrees-program.ts";
 import { fakeRunner } from "../../prune-worktrees/git-run-fixture.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { withRemoved, pruneWorktrees, LONG_AFTER, newRepository, repositoryAt, buildStandingFixture, buildHeldFixture } from "./prune-worktrees-fixture.ts";

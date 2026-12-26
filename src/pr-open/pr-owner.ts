@@ -6,7 +6,7 @@ import type { OwnerCall, OwnerSeams, RowLabelsReader, RowOwnerDependencies, RowR
 import { closesReferences, extractClosesDeclaration } from "../acceptance-commands/acceptance-report-and-closure.ts";
 import { REPO } from "../project/project-identity.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
-import { worktreeOwner } from "../worktree/worktree-owner.ts";
+import { worktreeOwner } from "../worktree/worktree-owner-program.ts";
 
 /**
  * The owner `sendToGitHub` labels with: the tree's stamp when there is one (unchanged), else the named row's. Reading the

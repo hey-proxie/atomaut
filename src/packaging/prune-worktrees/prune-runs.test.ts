@@ -2,7 +2,7 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { detachedMergeStatus, recentGitActivity } from "../../prune-worktrees.ts";
+import { detachedMergeStatus, recentGitActivity } from "../../prune-worktrees-program.ts";
 import { fakeRunner } from "../../prune-worktrees/git-run-fixture.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { withRemoved, pruneWorktrees, LONG_AFTER, unknownStatusFixture, newRepository, repositoryAt, committedIn, buildFixtureRepository } from "./prune-worktrees-fixture.ts";

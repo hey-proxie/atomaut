@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { appendFiledBy, bodyFromArgv, fileRefusalReason, sessionFromArgv, withFiledBy } from "../../row-file/issue-body-and-region-checks.ts";
 import { boardingFor, issueNumberFromUrl, laneLabelsFor, unverifiedFilingFields } from "../../row-file/title-kind-and-label-refusals.ts";
-import { filedByLine } from "../../row-claim.ts";
+import { filedByLine } from "../../row-claim-program.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { COMPLETE_BODY, DOCS_LANE, PIPELINE_LANE } from "./row-file-fixture.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";

@@ -14,7 +14,7 @@ import { test } from "node:test";
 import { createMessenger } from "../core.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import { createLedger } from "../ledger/ledger.ts";
-import { EMERGENCY_PRIORITY } from "../watch.ts";
+import { EMERGENCY_PRIORITY } from "../watch-program.ts";
 import { EMERGENCY_PRIORITY_NOT_HONOURED_KIND, FAILURE_LEDGER_FILE } from "../../failures/failure-ledger.ts";
 import { recordEmergencyPriority } from "../../failures/failure-recorders.ts";
 import { observeEmergencyUses, usesIn } from "./emergency-priority.ts";

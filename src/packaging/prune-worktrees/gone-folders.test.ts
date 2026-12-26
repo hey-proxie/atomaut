@@ -3,7 +3,7 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { formatAppliedReport, formatDryRunReport, formatStranded, strandedWork, SALVAGE_REF_PREFIX } from "../../prune-worktrees.ts";
+import { formatAppliedReport, formatDryRunReport, formatStranded, strandedWork, SALVAGE_REF_PREFIX } from "../../prune-worktrees-program.ts";
 import type { WorktreeGit } from "../../prune-worktrees/worktree-git.ts";
 import type { MemoryRepository } from "../../prune-worktrees/worktree-git-memory.ts";
 import { forgetActivation } from "../../plugins/active.ts";

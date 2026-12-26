@@ -3,7 +3,7 @@
 /** The `causeKey` keeps every finding, manual ones included, so an order already in the ledger is not minted again by this change. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { hostDriftOrders } from "../../work-gate.ts";
+import { hostDriftOrders } from "../../work-gate-program.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 
 const STALE = { unit: "a11ign-board-report.service", problem: "STALE", detail: "the installed copy differs from the one in the repository." };

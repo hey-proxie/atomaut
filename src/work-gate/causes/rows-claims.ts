@@ -12,7 +12,7 @@ import type { BlockingOrder } from "../../blocking-impact/gate-orders.types.ts";
 import { BLOCKED_LABEL } from "../../project/project-vocabulary.ts";
 import { KEPT_CLAIMS_FILE, readJsonObject } from "../../claim-stall/stall-causes-and-claim-readings.ts";
 import { writeJsonObject } from "../../claims/claim-stall.ts";
-import { worktreeOwner } from "../../worktree/worktree-owner.ts";
+import { worktreeOwner } from "../../worktree/worktree-owner-program.ts";
 import { REPO_CHECKOUT, branchesToReplace } from "../reads.ts";
 import { branchIndex, branchesText } from "../cause-parts/row-branch-orders.ts";
 import { MAX_ROW_ORDERS_PER_TICK, REVIEWER_STATE_DIR, digestOf, isChairmanRow, labelsOf, laneOwnerOf, sessionOf } from "../vocabulary.ts";

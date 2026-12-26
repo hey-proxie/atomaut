@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
-import { claimRecordComment } from "../row-claim.ts";
+import { claimRecordComment } from "../row-claim-program.ts";
 import { VERIFIED_CLOSE_MINUTES, verifiedCloseOrder } from "../claims/idle-claimant.ts";
 import { DEFAULT_ANSWERER, WORKER_STATE_DIR, declarationReading, closingComment, ghRowLook, parseDeclaration, parseMet, readDeclarations, resolveBlockedRow, resolveDone, splitArguments, type ClaimContext, type Declaration, type RowComment, type DoneWhenReading, type DeclarationReading } from "../agents/worker-state.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";

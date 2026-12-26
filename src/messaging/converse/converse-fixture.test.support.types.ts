@@ -21,7 +21,7 @@ export type Rig = ReturnType<typeof harness>;
 export type PromptOrder = Parameters<QueuePort["promptOrQueue"]>[0];
 
 /** The order `queueOrLose` takes. */
-export type QueueOrder = Parameters<typeof import("../../sessions/prompt-session.ts").queueOrLose>[0];
+export type QueueOrder = Parameters<typeof import("../../sessions/prompt-session-program.ts").queueOrLose>[0];
 
 /** The converse module as the tests hold it: created by `createConverse`. */
 export type Converse = ReturnType<typeof createConverse>;
@@ -30,7 +30,7 @@ export type Converse = ReturnType<typeof createConverse>;
 export type Accepted = Extract<Handled, { action: "forward" }>["accepted"];
 
 /** The real queue's two modules, as the tests load them. */
-export type RealModules = { session: typeof import("../../sessions/prompt-session.ts"); wake: typeof import("../../ticket-mode/seat-prompt/handoff-queue.ts"); };
+export type RealModules = { session: typeof import("../../sessions/prompt-session-program.ts"); wake: typeof import("../../ticket-mode/seat-prompt/handoff-queue.ts"); };
 
 /** The outcome of loading the real queue: its modules, or the reason it would not load here. */
 export type RealLoad = { port: RealModules; } | { reason: string; };

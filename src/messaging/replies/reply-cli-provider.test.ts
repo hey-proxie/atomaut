@@ -7,7 +7,7 @@ import { after, afterEach, describe, test } from "node:test";
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import type { FakeTelegram, FakeTelegramOptions, TelegramCall } from "./reply-cli-provider.types.ts";
 import { forgetActivation } from "../../plugins/fakes/messages/messaging-world.test.support.ts";
-import { EXIT } from "./reply-cli.ts";
+import { EXIT } from "./reply-cli-program.ts";
 import { CHAT_ID, STAMP, TOKEN, project, run, scratch } from "./reply-cli-fixture.ts";
 
 after(() => rmSync(scratch, { recursive: true, force: true }));

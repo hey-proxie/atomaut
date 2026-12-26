@@ -14,7 +14,7 @@ import assert from "node:assert/strict";
 import { ownsPr, RUNGS } from "./pr-ownership.ts";
 import type { CellOwnsInput, ClaimCommentFixture, ClaimLane, CountedAsOptions, FixturePr, MergedPrRead, NamedNegative, OwnedFacts, ReasonRead } from "./pr-ownership.types.ts";
 import { claimFactsFrom, readClaim } from "../claim-stall/stall-causes-and-claim-readings.ts";
-import { claimRecordComment } from "../row-claim.ts";
+import { claimRecordComment } from "../row-claim-program.ts";
 
 const ROW = 3390;
 const SESSION = "worker-3390";

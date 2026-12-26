@@ -58,7 +58,7 @@ if (!process.env.ATOMAUT_HOST) process.env.ATOMAUT_HOST = HOST;
 export const {
   DOOMED_PREFIX, FIXTURE_PREFIXES, FIXTURE_WINDOW_MS, MAX_REMOVALS_PER_RUN, PAUSE_BETWEEN_REMOVALS_MS,
   agedFamilyOf, agedPaths, classifyEntry, cliFamilies, doomedPaths, familyOf, newestMtimeMs, processStrings, fixturePaths, formatDryRunReport, formatAppliedReport, pruneTemporary: pruneTemporaryWithClaims, RemovalBudget, removeFromLeaves,
-} = await import("../../prune-tmp.ts");
+} = await import("../../prune-tmp-program.ts");
 export const { installTmpfiles } = await import("../../host-units.ts");
 export const { toolForm } = await import("../../host-units/shipped-unit-texts-and-declarations.ts");
 export const { REMOVAL_LOG_ENV } = await import("../../worktree/worktree-removal.ts");

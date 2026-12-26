@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { claimStallTick } from "../../work-gate/claim-stall-tick.ts";
 import type { IdleOrder, PrOptions, Scenario, ScratchBody } from "./work-gate-idle-again-incident.types.ts";
-import { claimRecordComment } from "../../row-claim.ts";
+import { claimRecordComment } from "../../row-claim-program.ts";
 import { CLAIMED_WORKER_STALLED } from "../../claims/claim-stall.ts";
 import { STALL_INTERVAL_MS } from "../../claim-stall/stall-causes-and-claim-readings.ts";
 import { FAILURE_LEDGER_FILE, parseFailureLedger } from "../../failures/failure-ledger.ts";
