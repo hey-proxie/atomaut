@@ -91,7 +91,7 @@ export async function fetchOpenChildren(at: Repository, issue: IssueJson): Promi
 export function ticketOf(at: Repository, issue: IssueJson, extra: TicketExtras = {}): Ticket {
   const labels = labelNames(issue);
   const state = stateOf(issue, labels);
-  const parent = numberInUrl(issue.parent_issue_url);
+  const parent = numberInUrl(issue.parent_issue_url ?? "");
   return Object.freeze({
     key: keyOf(at.prefix, issue.number), title: issue.title, description: issue.body ?? "", updatedAt: issue.updated_at, ...(issue.created_at === undefined ? {} : { createdAt: issue.created_at }), url: issue.html_url, branch: branchOf(at.prefix, issue.number),
     status: state.name, statusType: state.type, statusOrder: state.position, team: at.prefix, project: issue.milestone?.title ?? null, projectSummary: issue.milestone?.description ?? null,

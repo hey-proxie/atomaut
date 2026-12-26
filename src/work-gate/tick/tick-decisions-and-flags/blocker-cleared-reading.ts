@@ -82,12 +82,10 @@ import { MAX_ROW_ORDERS_PER_TICK, declaredBlockers, labelsOf, sessionOf } from "
  * @param [options.claimFacts] (#3451) the claim-stall tick's reading of every claimed row (`onFacts`). OMITTED MEANS NOT ASKED (no drop, no line); `null` is a tick that read no claim, which keeps every order and says so
  * @returns `drops` are the orders NOT emitted and why; `log` is every line the tick prints about them
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- `rows` arrives as null from a refused read, which a default parameter would not replace
 export function blockerClearedReading(rows: any[], { today = todayIso(), nowMs = Date.now(), openPrs = [], closings = null, claimFacts }: BlockerClearedOptions = {}): BlockerClearedReadingResult {
   const reading: BlockerClearedReadingResult = { orders: [], drops: [], log: [] };
   const seams: ClearedSeams = { resumed: rowsWithOpenPr(openPrs), today, nowMs, closings, claimFacts };
-  const candidates = rows ?? [];
-  for (const row of candidates) {
+  for (const row of rows) {
     if (isTickFullAfter(reading, row, seams)) break;
   }
   return reading;

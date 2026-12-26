@@ -54,8 +54,14 @@ const noGh = (command: string): string => { throw new Error(`a claim reached \`$
 
 afterEach(() => forgetActivation());
 
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a null reason (the claim proceeds) must become "", since a default would leave null and assert.match takes a string
-const reasonText = (reason: string | null): string => reason ?? "";
+/**
+ * The refusal's text. A claim that proceeds has none, so the test fails here, as it would at the match.
+ * @param reason the refusal's reason, or null when the claim proceeds
+ */
+function reasonText(reason: string | null): string {
+  if (typeof reason !== "string") throw new TypeError("the claim gave no refusal reason");
+  return reason;
+}
 
 const verdict = (world: World, calls: WatchedCall[][] = []) => {
   const watched = fakeGh(world);

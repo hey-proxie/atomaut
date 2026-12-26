@@ -27,5 +27,5 @@ test("A11-290: a reply about the code or the evidence, a quote too short to be a
   assert.equal(disputedDecision(["The bundle stays under"], [PLAN]), null, "a few words of a decision are in any text");
   assert.equal(disputedDecision(["The bundle stays under 200 KB."], []), null, "no decisions were given to compare with");
   assert.equal(disputedDecision([], [PLAN]), null);
-  assert.equal(disputedDecision(["ok"], [null, undefined]), null);
+  assert.equal(disputedDecision(["ok"], ["", ""]), null);
 });

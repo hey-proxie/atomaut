@@ -18,3 +18,6 @@ export type OpenBlockerReading = { open: number[] | null; failure: string | null
 
 /** What reading one closed row's open blockers is given: the row, and the caller's `gh` runner. */
 export type ReadOpenBlockersOptions = { row: RowReference; run?: Run; };
+
+/** A closing row whose open blockers were read and are not empty: the row, and its open blocker numbers. */
+export type BlockedReading = { row: RowReference; open: number[]; failure: string | null; };

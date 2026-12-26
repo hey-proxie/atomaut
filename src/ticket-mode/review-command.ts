@@ -100,8 +100,7 @@ export async function reviewOnDemand({ url, head, port, readState, started, reco
   const state = readState(url);
   const at = head ?? state?.head ?? null;
   if (at === null) return { code: 1, out: `ticket:review: ${url} could not be read, so it has no head to review` };
-  const word = state === null ? null : reviewWordAt(state.reviews, at);
-  const posted = postedReviewAnswer({ url, state, at, word });
+  const posted = postedReviewAnswer({ url, state, at, word: state === null ? "" : (reviewWordAt(state.reviews, at) ?? "dismissed") });
   if (posted !== null) return posted;
   const held = await heldAnswer({ url, at, port, started });
   if (held !== null) return held;
@@ -114,12 +113,11 @@ export async function reviewOnDemand({ url, head, port, readState, started, reco
  * @param review.url the pull request's address
  * @param review.state the pull request's state as read, `null` when it could not be read
  * @param review.at the head the review would be posted at
- * @param review.word the word the newest review at `at` left, `null` when none was read
+ * @param review.word the word the newest review at `at` left, `dismissed` when none was read
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- word is null, not undefined, when no review was read, and a default would keep that null in the answer
 function postedReviewAnswer({ url, state, at, word }: PostedReviewGiven): ReviewAnswer | null {
   if (state === null || !isReviewPostedAt(state.reviews, at)) return null;
-  return { code: 0, out: `ticket:review: already reviewed at ${at.slice(0, 8)}: ${word ?? "dismissed"}, so nothing is started for ${url}` };
+  return { code: 0, out: `ticket:review: already reviewed at ${at.slice(0, 8)}: ${word}, so nothing is started for ${url}` };
 }
 
 async function heldAnswer({ url, at, port, started }: HeldGiven): Promise<ReviewAnswer | null> {

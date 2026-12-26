@@ -37,11 +37,11 @@ test("#1322 ACCEPTANCE (case 1): an explicit lane that DIFFERS from the derived 
 });
 
 test("#1322 CONTROL (case 1): an explicit lane EQUAL to the derived one files, with exactly one lane label", { skip: SKIP_NO_PACKAGES }, () => {
-  // eslint-disable-next-line unicorn/prefer-default-parameters -- created is null when no filing ran, and a destructuring default only covers undefined
   const { code, created, added } = fileWatching([...FILER, "--label=lane:any"],
     { fetchLabels: () => ({ number: 900, title: "a real row", labels: ["backlog", "lane:any"] }) });
   assert.equal(code, 0);
-  assert.deepEqual(lanesIn([...(created ?? []), ...added]), ["lane:any"],
+  assert.ok(created, "the filing ran");
+  assert.deepEqual(lanesIn([...created, ...added]), ["lane:any"],
     "one lane, the derived one -- a typed copy that agrees neither adds a second nor goes missing");
   const shouted = fileWatching([...FILER, "--label=LANE:ANY"],
     { fetchLabels: () => ({ number: 900, title: "a real row", labels: ["backlog", "lane:any"] }) });
@@ -54,15 +54,15 @@ test("#1322 CONTROL (case 1): an explicit lane EQUAL to the derived one files, w
  * @param spelling the arguments that type the ready label
  */
 function assertReadySpellingBoardsReady(spelling: string[]): void {
-  // eslint-disable-next-line unicorn/prefer-default-parameters -- created is null when no filing ran, and a destructuring default only covers undefined
   const { code, created, added, moved } = fileWatching([...FILER, ...spelling], {
     fetchBoardStatus: () => "Ready",
     fetchLabels: () => ({ number: 900, title: "a real row", labels: ["ready", "lane:any"] }),
   });
   assert.equal(code, 0, `${spelling.join(" ")} files`);
+  assert.ok(created, "the filing ran");
   assert.deepEqual(moved, ["Ready"], "treated as --ready: the Status is Ready");
   assert.ok(added.includes("ready") && !added.includes("backlog"), `ready, never backlog too -- added ${JSON.stringify(added)}`);
-  assert.ok(labelValuesFromArgv(created ?? []).every((label) => label.toLowerCase() !== "ready"),
+  assert.ok(labelValuesFromArgv(created).every((label) => label.toLowerCase() !== "ready"),
     "and `ready` does not reach `gh issue create`: a ready label before the Status is #867's own refusal");
 }
 

@@ -33,10 +33,9 @@ function dependenciesOf(host: Host, seen: Seen): CommandDependencies {
   return { ...seamsOf(seen), ...machineOf(host, seen), out, pid: 1, now: () => 77 };
 }
 
-/** The machine part of the dependencies of the command on `host`: its environment, scopes, exit, cgroup, `systemctl` and what it runs, which is noted in `seen`. */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- the host fields keep their defaults on undefined only, and the rule points at this signature
-function machineOf({ env: environment = {}, scopes = true, exit = 0, cgroup, systemctl = async () => "" }: Host, seen: Seen): Pick<CommandDependencies, "env" | "canScope" | "cgroup" | "systemctl" | "run"> {
-  return { env: { [RUN_UNIT_ENV]: UNIT_A, ...environment }, canScope: async () => scopes, cgroup: () => cgroup ?? null, systemctl, run: runOf(seen, exit) };
+/** The machine part of the dependencies of the command on `host`: its `environment`, `scopes`, `exit`, `cgroup`, `systemctl` and what it runs, which is noted in `seen`. */
+function machineOf({ env: environment = {}, scopes = true, exit = 0, cgroup = null, systemctl = async () => "" }: Host, seen: Seen): Pick<CommandDependencies, "env" | "canScope" | "cgroup" | "systemctl" | "run"> {
+  return { env: { [RUN_UNIT_ENV]: UNIT_A, ...environment }, canScope: async () => scopes, cgroup: () => cgroup, systemctl, run: runOf(seen, exit) };
 }
 
 /** A command that ends with `exit`, noted in `seen` with what it was started with. */

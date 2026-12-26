@@ -45,9 +45,9 @@ else if (args[0] === "pr" && args[1] === "list") {
 /**
  * Runs `spawnClaimability()` with its DEFAULT `run` against the stub; returns the verdict, what was said, and the stamped starts and ends.
  * The default `run` is the wake's own `gh`, the only one handed the gate's batch, so the overlap can be seen only through a real `gh` on PATH. The stamps are whole milliseconds, so a start and an end may tie.
- * @param refuse the repository whose read the stub refuses, or `null` for none
+ * @param refuse the repository whose read the stub refuses, or `""` for none
  */
-function readThroughStubGh(refuse: string | null) {
+function readThroughStubGh(refuse: string) {
   const directory = temporaryDirectory("wake-open-prs-");
   const saved = { PATH: process.env.PATH, STUB_LOG: process.env.STUB_LOG, STUB_EXPECT: process.env.STUB_EXPECT, STUB_SLOW: process.env.STUB_SLOW, STUB_REFUSE: process.env.STUB_REFUSE };
   try {
@@ -64,12 +64,11 @@ function restoreEnvironment(saved: Record<string, string | undefined>): void {
   }
 }
 
-// eslint-disable-next-line unicorn/prefer-default-parameters -- refuse is null, not missing, when no repository is refused, and a default parameter takes only a missing value
-function readThroughStubGhIn(directory: string, refuse: string | null, path = "") {
+function readThroughStubGhIn(directory: string, refuse: string, path = "") {
   writeFileSync(join(directory, "gh"), STUB_GH);
   chmodSync(join(directory, "gh"), 0o755);
   const repos = homeProjectDeclaration().code.map(({ repo }) => repo);
-  Object.assign(process.env, { PATH: `${directory}:${path}`, STUB_LOG: join(directory, "stamps"), STUB_EXPECT: String(repos.length), STUB_SLOW: repos[0], STUB_REFUSE: refuse ?? "" });
+  Object.assign(process.env, { PATH: `${directory}:${path}`, STUB_LOG: join(directory, "stamps"), STUB_EXPECT: String(repos.length), STUB_SLOW: repos[0], STUB_REFUSE: refuse });
   const said: string[] = [];
   const verdict = spawnClaimability({ warn: (line) => { said.push(line); } })({ causeKey: "engineers/ready-row-unclaimed/2131" });
   const stamps = readFileSync(join(directory, "stamps"), "utf8").trim().split("\n").map((line) => line.split(" "))
@@ -78,7 +77,7 @@ function readThroughStubGhIn(directory: string, refuse: string | null, path = ""
 }
 
 test("#3566 (9b): the wake's open-pull-request reads of every declared repository are IN FLIGHT TOGETHER, and the answer is the one read one by one gave", () => {
-  const { verdict, stamps, repos } = readThroughStubGh(null);
+  const { verdict, stamps, repos } = readThroughStubGh("");
   assert.ok(repos.length >= 2, "POSITIVE CONTROL: with one repository there is nothing to overlap");
   const starts = stamps.filter((s) => s.what === "start").map((s) => s.at);
   const ends = stamps.filter((s) => s.what === "end").map((s) => s.at);

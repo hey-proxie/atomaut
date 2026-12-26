@@ -34,9 +34,8 @@ function mintCode(cell: LiveCell, now: Clock, pick: RandomPick): string {
  * @param now the clock
  * @param given what the person typed
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a default would not take null, which a typed value can be, and the text must read as empty then
-function isCodeRedeemed(cell: LiveCell, now: Clock, given: unknown): boolean {
-  const code = String(given ?? "").toUpperCase().replaceAll(/[^0-9A-Z]/g, "");
+function isCodeRedeemed(cell: LiveCell, now: Clock, given: string): boolean {
+  const code = given.toUpperCase().replaceAll(/[^0-9A-Z]/g, "");
   const live = unexpiredOf(cell, now);
   if (live === null) return false;
   if (code.length === live.code.length && timingSafeEqual(Buffer.from(code), Buffer.from(live.code))) {

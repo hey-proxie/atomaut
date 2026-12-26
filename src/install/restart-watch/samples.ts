@@ -19,10 +19,9 @@ const isSample = (value: unknown): value is Sample => {
   return typeof sample?.service === "string" && Number.isFinite(sample.at) && Number.isFinite(sample.runs);
 };
 
-/** The samples in `text`, or none when there is no file or it does not parse: a damaged file starts again. */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a default covers only undefined, and a null text (no file) must read as empty too
-export function samplesOf(text: string | null): Sample[] {
-  const parsed = attempt((): unknown => JSON.parse(text ?? "[]"));
+/** The samples in `text`, or none when it does not parse: a damaged file starts again. */
+export function samplesOf(text: string): Sample[] {
+  const parsed = attempt((): unknown => JSON.parse(text));
   return parsed.ok && Array.isArray(parsed.value) ? parsed.value.filter(isSample) : [];
 }
 

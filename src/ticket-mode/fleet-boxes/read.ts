@@ -12,8 +12,7 @@ const MS_PER_SECOND = 1000;
 /** The fleet client could not be started at all: this host has none (`ENOENT`), which is a host with no fleet and not a failed read. */
 export class FleetClientAbsent extends Error {}
 
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a null text reads as empty too, which a default parameter (for undefined only) would not give
-const firstLine = (text: unknown): string => String(text ?? "").split("\n").map((line) => line.trim()).find((line) => line !== "") ?? "";
+const firstLine = (text: string): string => text.split("\n").map((line) => line.trim()).find((line) => line !== "") ?? "";
 
 /** Runs `command` (`fleet` unless the host sets `tickets.fleetCommand`) with `status --json` (no shell) and answers what it printed, in `environment`. Rejects, saying so, when it exits non-zero or outlives `timeoutMs`, and with {@link FleetClientAbsent} when it cannot start. */
 export function fleetStatusVia({ command = DEFAULT_FLEET_COMMAND, timeoutMs = READ_TIMEOUT_MS, env: environment = process.env }: FleetRun = {}): FleetStatusRead {

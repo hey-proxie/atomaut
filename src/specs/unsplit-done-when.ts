@@ -180,7 +180,7 @@ function firstMatch(patterns: readonly RegExp[], item: string): RegExpExecArray 
  * The Done-when ITEMS of a body: a numbered or bulleted line with its wrapped continuations, else one item per paragraph. Fenced blocks are not items.
  * @param body the row's body
  */
-export function doneWhenItems(body: string | null | undefined): string[] {
+export function doneWhenItems(body: string): string[] {
   return paragraphsOf(doneWhenSectionLines(body)).flatMap(paragraphItems);
 }
 
@@ -206,7 +206,7 @@ function paragraphItems(paragraph: string[]): string[] {
   return items;
 }
 
-function doneWhenSectionLines(body: string | null | undefined): string[] {
+function doneWhenSectionLines(body: string): string[] {
   const lines: string[] = [];
   let isInSection = false;
   for (const line of unfencedLines(body)) {
@@ -217,12 +217,10 @@ function doneWhenSectionLines(body: string | null | undefined): string[] {
   return lines;
 }
 
-// eslint-disable-next-line unicorn/prefer-default-parameters -- null is a row with no body, which a default parameter does not take
-function unfencedLines(body: string | null | undefined): string[] {
+function unfencedLines(body: string): string[] {
   const lines: string[] = [];
   let isFenced = false;
-  const text = body || "";
-  for (const line of text.split(/\r\n|\r|\n/)) {
+  for (const line of body.split(/\r\n|\r|\n/)) {
     if (FENCE.test(line)) isFenced = !isFenced;
     else if (!isFenced) lines.push(line);
   }

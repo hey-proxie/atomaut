@@ -43,7 +43,7 @@ export async function repositoryFileRoute(dependencies: RepositoryFileRouteDepen
 export function askedOf(query: URLSearchParams, repositories: readonly string[]): Asked | Refusal {
   const named = repositoryOf(query.get("repo"), repositories);
   if (isRefusal(named)) return named;
-  const path = pathOf(query.get("path"));
+  const path = pathOf(query.get("path") ?? "");
   if (isError(path)) return { status: 400, error: path.error };
   const ref = refOf(query.get("ref"));
   if (isError(ref)) return { status: 400, error: ref.error };
@@ -90,9 +90,8 @@ function ownedRepository(named: string, repositories: readonly string[]): Resolv
 }
 
 /** The path `path` names, a leading `/` and one trailing `/` dropped, and empty for the root, or why it is refused: a `.` or `..` segment, an empty segment, a backslash or a control character. PURE. */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a default parameter covers only undefined, and the query's null must read as the root too
-export function pathOf(path: string | null): string | PartRefusal {
-  const text = (path ?? "").replace(/^\/+/, "").replace(/\/$/, "");
+export function pathOf(path: string): string | PartRefusal {
+  const text = path.replace(/^\/+/, "").replace(/\/$/, "");
   if (text === "") return "";
   if (BAD_PATH_CHARACTER.test(text)) return { error: "path must not hold a backslash or a control character" };
   if (text.split("/").some((segment) => ["", ".", ".."].includes(segment))) return { error: `path must name each folder once, with no empty, "." or ".." part: ${JSON.stringify(text.slice(0, 120))}` };

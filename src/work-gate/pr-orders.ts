@@ -222,9 +222,8 @@ export const CHECKLESS_QUIET_MINUTES = 30;
  * @param prs the open pull requests
  * @param nowMs the clock, in milliseconds
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a null list of pull requests is a refused read, and a default parameter would only replace undefined
 export function checklessPrOrders(prs: any[], nowMs = Date.now()) {
-  return (prs ?? [])
+  return prs
     .filter((pr) => pr && Number.isFinite(Number(pr.number)) && isCheckless(pr, nowMs))
     .toSorted((a, b) => Number(a.number) - Number(b.number))
     .map(checklessOrder);
