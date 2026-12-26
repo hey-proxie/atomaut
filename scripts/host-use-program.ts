@@ -47,12 +47,18 @@ function settingsOf(argv: readonly string[]): Settings | null {
 async function readingsOf({ minutes, everyS }: Settings, seams: HostUseSeams): Promise<Reading[]> {
   const watch = await startedWatch(seams);
   const readings: Reading[] = [];
-  const keep = (reading: Reading): void => void (readings.push(reading), seams.out(line(reading)));
   for (let left = Math.max(1, Math.round((minutes * 60) / everyS)); left > 0 && !seams.stopped.aborted; left--) {
     await seams.pause(everyS * 1000);
-    if (!seams.stopped.aborted) keep(await readingOf(watch, seams));
+    if (!seams.stopped.aborted) await addReading(readings, watch, seams);
   }
   return readings;
+}
+
+/** Take one sample of `watch`, keep it among the `readings` and say it through `seams`. */
+async function addReading(readings: Reading[], watch: Watch, seams: HostUseSeams): Promise<void> {
+  const reading = await readingOf(watch, seams);
+  readings.push(reading);
+  seams.out(line(reading));
 }
 
 /** A watch over the host of `seams` that has looked once, so that the counts have started. */

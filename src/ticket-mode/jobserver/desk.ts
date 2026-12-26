@@ -90,9 +90,9 @@ export class Desk {
 
   /** What the leases and the live runs hold now. */
   held(): Held {
-    const { runCores: held } = this.#look();
+    const { sample, runs } = this.#seams.look();
     const sum = (figure: LeaseFigure): number => this.#ledger.reduce((all, lease) => all + figure(lease), 0);
-    return { jobs: sum((lease) => lease.jobs), memoryBytes: sum((lease) => lease.memoryBytes), runs: this.#seams.look().runs, runCores: held };
+    return { jobs: sum((lease) => lease.jobs), memoryBytes: sum((lease) => lease.memoryBytes), runs, runCores: runCores(this.#ledger, sample, runs) };
   }
 
   /** Give the ask of `request` its lease, refuse it, or keep it until it fits; `reply` is told which. Those who already wait have their turn first. */
