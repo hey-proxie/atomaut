@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- a throwaway repository in a temporary directory, and this checkout read; nothing here reaches `gh`
 /**
  * THE CONTRACT of the pin ratchet's stand-in git: one list of cases, run against `pinGitCli` over a real repository and against `memoryPinGit`.
  */

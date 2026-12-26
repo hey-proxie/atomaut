@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `gh`, `git` and `herdr` here is answered in this process; nothing reaches GitHub
 /** A whole tick over a finished reviewer instance, its gate quiet: the real roster read and tidy run, in this process. The home is set before anything is imported, since the checkouts' root is read from it then. */
 import assert from "node:assert/strict";
 import { test } from "node:test";

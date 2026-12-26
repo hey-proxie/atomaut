@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the one real process is a stub `herdr` script on the PATH
 /** The pool's own `herdr` call is what this proves, so it starts a program; the rest of closing is unit tested in `pool-close.test.ts`. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

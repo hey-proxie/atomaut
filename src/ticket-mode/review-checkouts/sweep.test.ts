@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- git, herdr, the code host, the reviewer and the clock are fakes; the one checkout with real git is in `sweep.e2e.test.ts`
 /**
  * HEY-262: a pull request whose head cannot be checked out for its reviewer is one `needs_attention` item once it has been so for 15 minutes.
  */

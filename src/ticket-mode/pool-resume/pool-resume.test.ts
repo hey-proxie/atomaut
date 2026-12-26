@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- herdr, the tracker, the clock, the fleet job service and the restart reads are injected; the pool is driven over fakes and nothing is spawned
 /**
  * herdr 0.9.3 refuses an agent called by its name, so every call that reaches an agent names its pane.
  */

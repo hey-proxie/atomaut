@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- a board over a stub pool, a fake tracker and a plugins seam, served on a Unix socket in a temporary directory and reached through the page's proxy as an SSH connection is
 import { after, test } from "node:test";
 import type { Connections } from "../remote-access/connections.ts";
 import type { PluginModule } from "../../plugins/manifest.types.ts";

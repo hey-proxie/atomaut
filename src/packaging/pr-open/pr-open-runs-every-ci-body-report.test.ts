@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- `main` here is handed `run`, `git`, `runAcceptance`, `prHead` and `rowBody` as seams, so nothing reaches the real `gh`
 /**
  * #3209: `pr:open` AND `pr:edit` RUN EVERY REPORT CI'S ACCEPTANCE JOB RUNS, because both iterate one exported list.
  *

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the pool over the fake code host
 /** The pass over the pull requests no ticket holds (HEY-31), past the ticket's own scenarios, which `pool-base-merge.test.ts` holds. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

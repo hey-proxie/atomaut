@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the claim records are the fake code host's rows; `git` is the in-memory one (`claim-git.e2e.test.ts` holds it to real git); nothing here reaches `gh` or the network (a11ign/agent-org#1285)
 /**
  * a11ign/agent-org#1285: A ROW'S OWN PUSHED BRANCH IS ADOPTED, NOT REFUSED, AFTER THE GATE RELEASED ITS CLAIM. A claim that met an existing
  * local branch of the row refused it, reading only the NEWEST claim record -- a release names no branch -- so the row's own work could never

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every child runs `ticket:serve` against a fake herdr on PATH and a key file; nothing reaches GitHub, Linear or the real herdr
 /** `ticket:serve` on ticket-only hosts, as a process: which hosts it starts on and which it refuses. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

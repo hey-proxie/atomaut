@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- `run` answers from a recorded table: no GitHub CLI runs
 /**
  * agent-org#1278 (A11-160, step 5): THE READ AND THE WRITES BEHIND DISARMING A RED LEG'S PULL REQUEST, what `arm-pr` asks of GitHub when a `cross-repo-red` verdict refuses a pull request. The DECISION (which state is
  * disarmed, which is stuck, what the comment's first line says) is core's and its tests run on the fake code host (`cross-repository-red-disarms.test.ts`); the arguments each operation sends and the answers it refuses are here.

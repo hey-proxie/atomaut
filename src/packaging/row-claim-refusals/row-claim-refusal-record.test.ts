@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the refusal is a tracker key no project declares, refused before any `gh` call; the command runs in this process, with HOME in a temporary directory.
 /**
  * The host file must be set before the tools are imported, because `org-health.ts` resolves the checkout it serves when it is imported.
  * The decline test's code host fails every call, so `declineRow` throws before any write and nothing reaches GitHub.

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- `git ls-files` and `node --test` over this repository's own files
 /** #1101: the two questions asked of the real tree and the real runner. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- `gh` and `atomaut` are fake executables on a PATH this file builds; the real script runs under bash against them and nothing reaches GitHub or the host
 /**
  * a11ign/a11ign#3627: the weekly token-efficiency post (`plugins/github/host/trace-weekly-post.sh`, `host/trace-weekly.{service,timer}.in`).
  *

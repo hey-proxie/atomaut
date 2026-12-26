@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- `perPullRequestOrders` and `decide` over in-memory pull requests, and a child `node` whose state directory is a throwaway copy; nothing reaches `gh`, `git`, herdr or the fleet
 /**
  * agent-org#1187: `holds.recheck` IS WIRED TO ITS FLAG, AND THE FLAG HAS A SWITCH.
  *

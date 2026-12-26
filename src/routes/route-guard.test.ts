@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the token is a fixture string and no process is started
 /**
  * This file must pass with `ATOMAUT_HOST` unset, so it imports neither `engineer-route.ts` nor `haiku-tier-report.ts`, which resolve the host's checkout on import. The one thing read from `engineer-route.ts` is its source text, and nothing here reaches the network, a live log or `gh`.
  */

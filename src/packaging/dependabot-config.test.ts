@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- reads this repository's files and the installed toolchain's template; no network, no GitHub.
 /**
  * A11-253 (under A11-251): `.github/dependabot.yml` IS THE OUTPUT OF `dependabot-config --write`, NOT A HAND-WRITTEN FILE.
  *

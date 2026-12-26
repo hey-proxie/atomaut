@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- herdr, busctl and /proc are injected; no process of this host is read or signalled
 /**
  * HEY-246: the board ends the processes a finished run left in its worktree, found by their working directory. Each case is the processes of a made-up host, the open panes and the queue; what is ended is what the fake signal was sent.
  */

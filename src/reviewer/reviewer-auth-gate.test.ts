@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every program the gate starts, `gh` and `herdr` included, is answered in this process; nothing reaches the real one
 /**
  * #2401 and #2163 THE WIRING: a test that injects the detector's seam cannot see a deleted call in the gate's `main`, so the gate's own entry is run here, in this process,
  * over a HOME whose credential and registry say the instance is failing, and a disk with no free inodes. What the detector decides is in `reviewer-auth-detector.test.ts`.

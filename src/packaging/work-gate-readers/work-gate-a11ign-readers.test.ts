@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: MAX_ROW_ORDERS_PER_TICK -- #827. Pure: `decide` and `partitionUnclaimed` over in-memory rows, pull requests and an injected roster; nothing here reads GitHub (A11-160 step 6: the readers' tests run on the fake code host's rows).
 /**
  * #1602: THE WORK-GATE SUBTESTS THAT READ A11IGN'S OWN CHECKOUT, NOT THE FIXTURE PROJECT.
  *
@@ -9,7 +7,7 @@
  * or the text of a role brief. Each is moved here whole, byte-for-byte, with the reader named in
  * `docs/project-tree-dependency.md`. Against a11ign's checkout they run; against the fixture each one skips with
  * the reason `SKIP_FIXTURE` names (#1651), and nothing is weakened. The runner serves the fixture whatever `ATOMAUT_HOST` names (HEY-74,
- * `src/test-host/test-host.ts`), so they run only when `ATOMAUT_TEST_PROJECT_TREE` names a11ign's checkout (HEY-76). The imports after the tests run nothing on import, so the `no-token` promise holds, and the `beforeEach` clears the process-wide refusal a rate-limit fake would leave behind.
+ * `src/test-host/test-host.ts`), so they run only when `ATOMAUT_TEST_PROJECT_TREE` names a11ign's checkout (HEY-76). The imports after the tests run nothing on import, and the `beforeEach` clears the process-wide refusal a rate-limit fake would leave behind.
  */
 /**
  * #912: THE TICK IS A SCRIPT, AND THESE ARE THE ANSWERS IT MUST NOT GET WRONG.

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- pure: `withPrOwners`, `ownerOfPr`, `stalledPrOrders`, `sharedFileOrders` and `unresolvedOwnerEvents` over in-memory pull requests; nothing here reaches `gh`, `git` or the network
 /**
  * agent-org#950: A PULL REQUEST THE CHAIRMAN OPENED HAS AN OWNER -- `ceo`, by the `chairman-author` rung -- and is not an `owner-unresolved` event.
  * a11ign/a11ign#5041 (the chairman's own outage mitigation, author `DanBeckDev`, branch `agent/scheduler-search-mitigation`, no label, closing no

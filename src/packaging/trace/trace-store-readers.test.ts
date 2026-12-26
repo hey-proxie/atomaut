@@ -1,8 +1,6 @@
 /**
  * Fixtures only: scratch stores and scratch source trees, and nothing here reads `~/.cache/atomaut`, GitHub or a transcript.
  */
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- no test here calls `gh`; the CLI cases run `trace.ts duplicates` and `trace.ts cost` against a scratch store
 import assert from "node:assert/strict";
 import { cpSync, readFileSync, writeFileSync, mkdirSync, readdirSync } from "node:fs";
 import { join, dirname } from "node:path";

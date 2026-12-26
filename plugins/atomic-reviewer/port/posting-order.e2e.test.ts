@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- `gh` is a stand-in first on PATH; herdr and git are injected
 /** HEY-443: the command in a reviewer's order runs as written in its checkout, with `GH_REPO` unset in the shell, through the real door. */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";

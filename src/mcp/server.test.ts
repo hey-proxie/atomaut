@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- runs `atomaut mcp` in this process against a fake board on 127.0.0.1; no real instance, key or network is reached
 import { test } from "node:test";
 import { Readable } from "node:stream";
 import { writeFileSync } from "node:fs";

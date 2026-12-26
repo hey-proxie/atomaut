@@ -1,8 +1,6 @@
 /**
  * The tests call no `gh` and touch no file outside a temp directory: the pull requests, consumer files and clock are fixtures.
  */
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- no `gh` or file outside a temp directory is touched; the pull requests are the fake code host's, the consumer files and the clock are fixtures (agent-org#839; A11-160, step 8)
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

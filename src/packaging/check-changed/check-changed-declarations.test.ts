@@ -1,6 +1,4 @@
 /**
- * no-token: none -- reads and writes files in temporary directories; nothing reaches `gh`, `herdr` or the network
- *
  * `check:changed` FOLLOWS WHAT CHANGED IN A FILE, NOT THE FILE (HEY-298). Each case builds a small tree, gives the old text of what changed, and names the tests that are selected:
  * only what reaches the changed declaration, every loader for a statement with no name, the whole file wherever the graph cannot say more, and a tree reader only inside what it lists.
  */

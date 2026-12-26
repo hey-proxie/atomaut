@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: REPO
 /**
  * `board-schedule-liveness.ts`'s comment/summary inference (`livenessVerdict`, tested in
  * `board-liveness.test.ts`) is BLIND to a workflow that has never fired and is still young -- #272,

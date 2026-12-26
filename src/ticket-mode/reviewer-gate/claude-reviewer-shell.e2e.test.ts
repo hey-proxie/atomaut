@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- runs bash and bwrap on temporary folders; nothing reaches the network
 /** HEY-397: the sandbox each shell command of a Claude reviewer runs in (ADR 0031). Skipped where `bwrap` cannot make a sandbox, as on a runner whose kernel refuses user namespaces. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

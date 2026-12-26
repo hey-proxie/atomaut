@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the routes read and write files in a temporary directory; the pass runs on an in-memory board and tracker
 /**
  * HEY-327: `POST /api/filings/dismiss` takes any listed detector item by its id, and the filing pass never files it
  */

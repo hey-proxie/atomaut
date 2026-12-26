@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the child processes refuse before any `gh` call: the ticket they name cannot be read, so nothing reaches GitHub or the tracker
 /**
  * A ticket worker's `pr:open` on a machine that runs only the ticket board. Its host file keeps `clones` and `tickets` and declares no `primary`
  * project, so on 2026-10-19 every worker's `pr:open` died loading the project (`host.json has no primary field`) and no ticket pull request opened.

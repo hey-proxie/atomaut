@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the board is a fake in memory
 /** HEY-143: the `budget` tool answers what the host has free, why, and who holds the rest; `detail: true` the whole record */
 import assert from "node:assert/strict";
 import { test } from "node:test";

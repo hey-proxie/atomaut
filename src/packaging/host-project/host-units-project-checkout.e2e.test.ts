@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- nothing here spawns `gh`: git builds one temporary checkout and reads its HEAD
 /** (#1505) Real git prints the checkout and its short HEAD in the order the first line of the reading takes them. The other cases are `host-units-project-checkout.test.ts`. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the hook decides on text; nothing is run
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CI_WAIT_WHY, ciWaitRefusal, END_AT_PUSH, LONGEST_SLEEP_SECONDS, PAUSE_BEFORE_READ_SECONDS } from "./ci-wait.ts";

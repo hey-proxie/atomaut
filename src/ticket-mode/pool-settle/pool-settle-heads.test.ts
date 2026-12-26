@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- pure: a read of a pull request in, the head the board records out
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";

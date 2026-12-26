@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the histogram and the clock are injected; the one real monitor measures this worker's own loop; nothing is spawned
 import { test } from "node:test";
 import type { RecordableHistogram } from "node:perf_hooks";
 import { HOUR_WINDOWS, LOOP_WINDOW_MS, startLoopMonitor } from "./loop-delay.ts";

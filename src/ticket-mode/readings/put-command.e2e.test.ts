@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- a host file under a temporary directory and no --file, so nothing is written; nothing reaches the network
 /** `atomaut reading:put` starts as a program; what it does with a file is `put-command.test.ts`'s. */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

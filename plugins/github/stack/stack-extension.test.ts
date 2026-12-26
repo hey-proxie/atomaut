@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- every runner is a fake: no GitHub CLI runs, and no extension is installed
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ensureStackExtension, githubRepositoryOf, installCommand, STACK_EXTENSION, stackExtensionIn, stacksOf, workerAccount } from "./stack-extension.ts";

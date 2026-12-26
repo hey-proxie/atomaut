@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the stacked pull request's wait note, the base's note, and the queue's start order, in memory
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { stackedOnItNote, stackWaitNote } from "../board-view/stack-wait.ts";

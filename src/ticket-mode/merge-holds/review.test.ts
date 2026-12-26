@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the code host, the reviewer and the clock are injected fakes; nothing is spawned
 /**
  * HEY-371: #2759. A pull request a review sends back while it is queued or armed is taken out of the merge queue, and so is one whose changed patch is being reviewed again.
  */

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- `gh` is a function answering a recording and the board is a fake in memory; nothing is run and no network is reached
 /**
  * HEY-396, end to end over fakes: the GitHub plugin's reader over a fake `gh`, the board's route, then the `check_in` tool.
  *

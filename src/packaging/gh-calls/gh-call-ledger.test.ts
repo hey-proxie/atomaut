@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the ledger's readers are called on lines written here; no program starts.
 /** The half of the `gh` call ledger that READS it. The wrapper that writes it is run in `gh-call-ledger.e2e.test.ts`. */
 
 import { test } from "node:test";

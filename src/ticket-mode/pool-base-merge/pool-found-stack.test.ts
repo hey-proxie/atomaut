@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- pure functions over a queue, and one read of a stub code host
 /** HEY-44: the pure half of the finder of a stack the board holds no record of, and its one conservative answer. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- reads .github/workflows/ci.yml; no network, no `gh`
 /** HEY-356: the `test-titles` job compares every pull request with the live body, and `gate` needs it and reads its result. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

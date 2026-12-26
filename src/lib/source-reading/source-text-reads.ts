@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- reads source files from disk; nothing here reaches `gh`, `herdr` or `git`
 /**
  * A MODULE'S SOURCE AS ONE TEXT, FOR THE TESTS THAT PIN IT.
  *

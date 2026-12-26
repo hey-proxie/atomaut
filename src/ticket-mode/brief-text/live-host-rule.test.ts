@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: declaredGhAccount -- builds brief text from values; nothing here reaches `gh`, `herdr` or `git`
 /**
  * HEY-74: a worker keeps the live `ATOMAUT_HOST`, so its brief says why, and how to run tests with it set.
  */

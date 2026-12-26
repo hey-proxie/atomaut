@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- pure builders
 /** A worker's settings and command-line flags: its permissions, hooks, plugins and host file, and the git and gh commands a planning run is refused. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

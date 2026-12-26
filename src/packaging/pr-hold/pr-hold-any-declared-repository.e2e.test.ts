@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the release runs over a fake `gh` first on PATH that keeps its state in a JSON file; the real one never runs
 /** `releaseHoldViaModule` starts `pr-hold.ts` as a process of its own: the one case only a real child shows. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

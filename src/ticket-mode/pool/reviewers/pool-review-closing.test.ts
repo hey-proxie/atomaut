@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the code host, the reviewer and the clock are injected fakes; nothing is spawned
 /**
  * The reviewer's brief carries the closing word because a reviewer cannot see a run's sibling pull requests.
  */

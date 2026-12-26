@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- reads the two committed pnpm-workspace.yaml files; no network
 /** HEY-208: the repository exempts exactly our own `@hey-proxie/*` scope from the release-age window, and pnpm cannot widen the list unseen. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

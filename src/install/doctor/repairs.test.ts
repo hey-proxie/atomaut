@@ -1,7 +1,3 @@
-/**
- * no-token: none -- every check's reading is injected: no `node`, PATH, Keychain, service manager or port is asked
- */
-
 import type { CloneAnswerRun, HostEdit, RepairedOnOptions, RepairedOnRun } from "./repairs.types.ts";
 import { byName, dependencies, HOST, recordingSeams, integrationsSaying, INTEGRATIONS, web, newestSeen, hostWith, TERMINAL, hostWithProviders, HOST_WITH_PROJECT, BROWSERS_READY, OLD_ALIAS } from "./fake-machine-fixture.ts";
 import { diagnose } from "./diagnose.ts";

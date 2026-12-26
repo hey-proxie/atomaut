@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- A11-300: the board reruns a red job once before it asks a worker, records a pass on rerun as a flake, and reruns once more when a worker's reply says the failure is not its change's
 import { test } from "node:test";
 import { answerChecks } from "./pool-checks.ts";
 import { readCheckWhenAnswered } from "./check-log-reading.ts";

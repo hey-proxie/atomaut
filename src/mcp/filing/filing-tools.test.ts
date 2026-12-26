@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the board is a fake that answers from a table of routes and records each call
 /**
  * HEY-160: filings lists held filings, and filing_release, filing_dismiss and filing_merge act on them through the board's routes
  */

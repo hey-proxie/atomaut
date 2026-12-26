@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `gh` and `herdr` here is an injected `run` seam and the registry lives in a temp directory; nothing imported spawns the real one
 /**
  * #2469: an engineer spawned for row N is `worker-N` (`ceo`'s ruling on #2407, section 2). The allocator used to
  * hand out the LOWEST free counter, and a counter name was reused across unrelated rows (`worker-4` held six), so

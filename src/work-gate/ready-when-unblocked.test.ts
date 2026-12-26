@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- `ready-when-unblocked.ts` reaches GitHub only through the `ReadyIo` it is given; every one this file builds is a fake over an in-memory world, so nothing here writes a row (a11ign/a11ign#4064) a11ign/a11ign#4064: a cleared row whose filer declared `Ready-when-unblocked: yes` is promoted by the gate; every other cleared row is offered to `product-manager` exactly as before.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { NOT_STARTABLE } from "./vocabulary.ts";

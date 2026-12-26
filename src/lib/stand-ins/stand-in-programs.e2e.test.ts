@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the only programs are `node -e` one-liners and one that does not exist
 /** The same call made to a real small program and to the stand-in, compared field by field, so that what a unit test is answered is what a program would have said. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

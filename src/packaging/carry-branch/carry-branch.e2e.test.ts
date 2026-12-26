@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- real git, in repositories this file builds in its own temporary directory; nothing reaches a network remote
 /**
  * #656 demonstrated against a REAL held branch: a bare `origin`, a `primary` checkout and an `owner` linked worktree that holds the branch, with the carry's
  * own defaults. `carry-branch.test.ts` holds every decision of the carry over the in-memory git.

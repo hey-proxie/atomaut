@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the fake acts on a world held in memory; nothing here reaches GitHub
 /**
  * A11-160 (step 9): THE FAKE CODE HOST'S OPERATIONS FOR THE READ-ONLY REPORTERS. Core's tests of those callers (the blast-radius gate, the CI-health liveness, release-behind-main, the review depth, the commit-liveness
  * watchdog, the lane authorship check, the branch inventory and the tick snapshot) seed the world and call them with no `run`; these cases hold what they rely on: a repository the world holds nothing of is a refused read

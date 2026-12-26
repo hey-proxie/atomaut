@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- pure: the queue and its runs are given here, and nothing is read
 /** The board queues the next pass of a repeating step, ends a loop and stops at the limit of passes that merged nothing (HEY-301). */
 import { test } from "node:test";
 import assert from "node:assert/strict";

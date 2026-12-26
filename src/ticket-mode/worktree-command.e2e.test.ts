@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- real git, in repositories this file builds in its own temporary directories; nothing reaches a network remote
 /**
  * `ticket:worktree` with its own git: what it prints and its exit code, and its main refusal. `worktree-command.test.ts` holds every case.
  */

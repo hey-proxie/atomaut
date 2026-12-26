@@ -1,6 +1,4 @@
 /**
- * no-token: none -- starts no program
- *
  * What the slot wrapper DECIDES: how often a waiter speaks, what is recorded of a wait, what is refused and where the slots are. `start` stands in for the shells, with locks held in this process, and
  * the files are real ones in a temp directory. That the default `start` is the real shell and the lock the kernel's is held by `suite-slots.e2e.test.ts`.
  */

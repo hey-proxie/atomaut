@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the hold is pure
 /**
  * HEY-161: agentFilingHold counts the ledger's day plus the agent requests logged today, and holds a full tracker
  */

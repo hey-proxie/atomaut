@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- reads JSON off disk and writes it in a temporary folder; nothing reaches `gh`, `herdr` or the network
 /**
  * `spawn-limits.baseline.json`, the test files that may start more programs than their kind allows (`files` over `TEST_SPAWN_LIMIT`, `light` unit test files up to it), only shrinks. Whether a file is within its number is judged where it is counted, in the run
  * (`test-spawn-limit.ts`); what is held here is the list itself. The real list against its real base starts git and is in `spawn-limits-ratchet.e2e.test.ts`.

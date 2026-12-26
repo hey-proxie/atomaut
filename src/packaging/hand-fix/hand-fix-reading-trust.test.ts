@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- `gatherChanges` takes `git` as a seam and reads the fake code host (A11-160, step 9), so nothing here reaches the real `gh`.
 /**
  * #3096: A HAND-FIX COUNT IS A READING ONLY WHEN IT CAN BE STOOD BEHIND. The retrospective of 2026-10-03 printed
  * `25 ... of 305 changes ... 280 change(s) UNREAD` -- 92% of the population unattributable -- as a number the report then

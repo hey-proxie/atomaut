@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the real git hooks over throwaway git repositories in temporary directories; nothing reaches GitHub
 /**
  * The tests run the real `pre-commit` and `post-checkout` scripts, never a copy of their decisions, since a copy drifts from the original and the real hook governs every commit in the shared checkout.
  * The repository and its two linked worktrees are built with git once, and each case gets a copy of them.

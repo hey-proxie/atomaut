@@ -122,10 +122,13 @@ const STORED_FILE_NAME: Linter.Config = {
   rules: { "unicorn/name-replacements": ["error", { checkFilenames: false }] },
 };
 
-/** What a command does is said in `COMMAND_TABLE` (`src/commands.ts`), where a type requires it and `atomaut --help` prints it: no program describes itself in a comment. */
-const NO_COMMAND_COMMENT: Linter.Config = {
+/**
+ * Two comments that programs used to read. `command:`: what a command does is said in `COMMAND_TABLE` (`src/commands.ts`), where a type requires it and `atomaut --help` prints it.
+ * `no-token:`: a test is judged by running it, with a `gh` that refuses real calls, and not by what it says about itself.
+ */
+const NO_COMMENT_AS_DATA: Linter.Config = {
   files: ["**/*.ts", "**/*.tsx"],
-  rules: { "no-warning-comments": ["error", { terms: ["command:"], location: "start" }] },
+  rules: { "no-warning-comments": ["error", { terms: ["command:", "no-token:"], location: "start", decoration: ["*"] }] },
 };
 
 export default [
@@ -135,7 +138,7 @@ export default [
   FUNCTION_NAMES,
   PLAIN_HTTP,
   STORED_FILE_NAME,
-  NO_COMMAND_COMMENT,
+  NO_COMMENT_AS_DATA,
   NOT_YET_ADOPTED,
   TYPESCRIPT_PARSER,
   blockingCallBan,

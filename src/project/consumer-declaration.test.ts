@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every read of a consumer's file is an injected function, or a `gh` answered in this process; nothing here reaches GitHub
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseConsumerDeclarations, valueAtKey, doesValueMatch } from "./consumer-declaration.ts";

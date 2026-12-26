@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- throwaway git repositories in a temporary directory; nothing here reaches `gh`
 /**
  * THE CONTRACT of `CloneGit`: one list of cases, run against the real adapter in real repositories and against the in-memory stand-in, so the stand-in cannot drift from git.
  */

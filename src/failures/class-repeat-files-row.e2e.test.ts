@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the one program is `sh`, running the Acceptance command in a throwaway project
 /** #4451: the filed row's Acceptance command, run for real by a shell. */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the fake code host answers from memory; nothing reaches `gh`
 /**
  * HEY-171: a merged pull request is recorded in its run, whatever the tracker links. A finished `ready-pr` run whose tracker still reads its pull request open gets the merge from the code host, with its commit and time on the run log's
  * `merged` event; a `merged` event with no commit is amended once; and the code host is asked sparingly.

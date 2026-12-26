@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the fake code host holds the rows and their board; nothing here spawns `gh`
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { recordIncident, SHARED_FAILURE_LABEL } from "./ci-failure-class.ts";

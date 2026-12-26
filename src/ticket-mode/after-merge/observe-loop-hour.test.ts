@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the reader over facts in memory, and the sweep over a temporary state directory with the in-memory code host
 /** HEY-42: the board's `loop-hour` watch, from its spec to the sweep that closes A11-282's check. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

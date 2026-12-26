@@ -1,4 +1,3 @@
-/** no-token: none -- the processes, their signals and `systemctl` are stand-ins */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { didFreeTerminalPort, portHolder, serviceOf } from "./holder.ts";

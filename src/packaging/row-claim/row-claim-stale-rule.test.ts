@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every command here is `git`, in a throwaway repository this test creates and deletes.
 /**
  * Nothing reaches GitHub and nothing starts a program: the repository is the in-memory one of `row-claim-stale-rule-memory.ts`, which
  * `row-claim-stale-rule-git.e2e.test.ts` holds to real git. The two derivation tests only READ this checkout's source files.

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- `org-retro.ts` calls `gh`, `journalctl` and reads transcripts only inside `readAll`, which every test here replaces with a fixture seam, except the idle-claimed-hours reads (in org-retro-idle-claims.test.ts), which run on the fake code host's rows and pull requests (A11-160, step 8); nothing imported reaches the real one
 /**
  * `packages/agent-org/src/org-retro.ts` and its wiring in `work-gate.ts`: the daily retrospective. Once per UTC date the gate hands `ceo` the last 24 hours' numbers, already computed, and `ceo` is ordered to find the class behind each number that worsened.
  *

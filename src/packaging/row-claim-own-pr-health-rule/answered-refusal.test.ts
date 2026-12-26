@@ -1,6 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
-
 /**
  * #2254: whether an author commit after the latest refusal answers it, and which commits do not count as an answer.
  */

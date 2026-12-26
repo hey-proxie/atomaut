@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- modules are imported through an injected `import`, and no program is started
 import { test } from "node:test";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import assert from "node:assert/strict";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- pure: a host object, the real catalog and the loader's result as data
 import { test } from "node:test";
 import type { EnabledBlock } from "./health.types.ts";
 import assert from "node:assert/strict";

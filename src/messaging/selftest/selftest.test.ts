@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: clearBeforeOrder -- nothing here sends to any chat or prompts a seat: the queue is a fake port over a temp file, the seats are a list, and the tick step's spawn is injected
 // @ts-check
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

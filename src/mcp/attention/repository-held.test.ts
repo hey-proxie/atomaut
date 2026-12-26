@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- pure functions over a queue read; nothing is run and no network is reached
 /**
  * HEY-188: a repository the board holds was never listed in needs_attention, so HEY-186 sat queued for 3 h 9 min until the stall timeout surfaced it.
  */

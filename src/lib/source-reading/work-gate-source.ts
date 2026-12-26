@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- reads source files from disk; nothing here reaches `gh`, `herdr` or `git`
 import { moduleSource } from "./source-text-reads.ts";
 
 /** The gate's one pass, top down: the entry, the lanes it reads in order, the decision, the other scopes and what it prints. */

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- nothing here reaches `gh`: `offeredByShare` is handed a temporary state directory and a recording `shareLog`
 /**
  * #3929: THE `NO PRODUCT ROW OFFERABLE` LINE IS PRINTED WHEN ITS STATE CHANGES, NOT ON EVERY TICK THE SHELF IS EMPTY.
  *

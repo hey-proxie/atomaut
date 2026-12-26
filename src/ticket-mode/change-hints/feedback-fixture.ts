@@ -1,6 +1,4 @@
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- herdr, the code host, the reviewer and the clock are injected fakes; nothing is spawned
 /** A board whose runs have ended with their pull requests open, for the tests of the feedback a hint reads (HEY-287). */
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";

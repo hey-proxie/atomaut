@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- `run` answers from a recorded table: no GitHub CLI runs
 /**
  * A11-160 (step 6): WHAT THE RECENTLY CLOSED ROWS READ SENDS AND HOW IT READS THE ANSWER (#3706, #5050). Moved from `work-gate-stale-blocker-cleared.test.ts`, whose cases about the BOUND a listing gives
  * (sorted by `updatedAt`, checked and not trusted) are the gate's and now run on the fake code host. Here: one connection read, newest UPDATE first and no search, and an answer that is no connection is `null`.

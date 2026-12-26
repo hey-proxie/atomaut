@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: productRegionsOf -- the child reads a scratch host.json and productRegionsOf is a pure filter over its lists; no gh call runs
 /** A row filed into a second tracker has its pull request land in that repository, and its Acceptance runs in that clone's primary checkout, which carries the change only after the merge. */
 /** The end-to-end half of `acceptance-keyed-checkout.test.ts`: the host is read once per process, at import, from the file `ATOMAUT_HOST` names, so each host is a child. */
 import { after, test } from "node:test";

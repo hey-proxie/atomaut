@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- herdr, the tracker, the code host and the clock are injected; nothing is spawned
 /**
  * A tracker's reading takes a turn of the event loop, as its answer does, so the pass that starts it is over before the reading ends. A Retry is offered once the parked round's workspace is closed.
  */

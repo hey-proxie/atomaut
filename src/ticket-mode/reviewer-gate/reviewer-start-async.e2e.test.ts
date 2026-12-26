@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: declaredGhAccount -- the one program is a door script this file writes into a temporary directory
 /**
  * The verdict door really started: `reviewer-start-async.test.ts` answers it in process, and only a real start proves the script runs directly with that environment alone.
  */

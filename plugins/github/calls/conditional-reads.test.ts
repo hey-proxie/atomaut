@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- `gh` is a stub that answers a GET with the headers `gh api -i` prints, and a 304 as `gh` does: a non-zero exit that printed the status
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { conditionalReads, parseReply } from "./conditional-reads.ts";

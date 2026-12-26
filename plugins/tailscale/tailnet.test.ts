@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- pure functions over strings, and a stand-in for `tailscale` that answers from a list; no tailscale runs
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cachedTailnetName, parseServeStatus, parseStatus, pathState, portState, readTailnetName, refused, removeArgv, serveArgv, serveStatusArgv, statusArgv, TAILSCALE_MISSING, tailnetHosts, tailnetOrigins, tailnetTerminal } from "./tailnet.ts";

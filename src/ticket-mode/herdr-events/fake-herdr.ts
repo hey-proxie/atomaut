@@ -1,6 +1,4 @@
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- a herdr held in memory; nothing is spawned
 /**
  * This herdr lives in a module of its own, apart from `pool-fixture.ts`, because that file imports `node:test`'s hooks, which a command must not load.
  */

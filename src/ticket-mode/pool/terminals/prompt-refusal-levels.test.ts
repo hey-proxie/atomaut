@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- herdr, git, the tracker and the clock are injected fakes; nothing is spawned
 /** HEY-426: each sender says whether it sends a refused prompt again, and its lines are levelled so. herdr's own line is written by the real `herdrThroughClient`. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

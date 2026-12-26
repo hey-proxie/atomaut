@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- runs rstest in temporary directories against a checkout made there; nothing here reaches `gh` or `herdr`
 /**
  * HEY-76: A TEST RUN READS A CHECKOUT NAMED ON PURPOSE, AND CANNOT WRITE IT. `ATOMAUT_TEST_PROJECT_TREE` names one, and the run is given a clone
  * of it (`src/test-host/test-host-project-tree.ts`). Each case here names a checkout made for it, runs a canary test under the real config's `globalSetup` and

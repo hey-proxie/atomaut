@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- agent-org#484. The delegates are handed a stub for `gh` and the source tests read files; nothing here spends a point or needs a token.
 /**
  * agent-org#484 (Phase 0 of a11ign/a11ign#4505, ADR 0046), as A11-160 left it: THE TICKET PORT'S DIRECTORY HOLDS NO `gh` CALL. The GitHub adapter and the reads and writes of rows moved into the GitHub plugin
  * (`plugins/github/rows/`, behind the code host's `rows`), and each file here that a caller imports is a delegate to it. The adapter's own tests moved with it (`plugins/github/rows/adapter.test.ts`).

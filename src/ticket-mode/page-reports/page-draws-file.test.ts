@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- a file in a directory of the test's own
 /** HEY-30: the file of the draw reports outlasts a restart of its writer, never mixes two reports, is cut when it grows long, and a write that fails is said, not thrown. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

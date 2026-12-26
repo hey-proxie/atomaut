@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: pure -- every reading is a function of facts handed in; nothing here calls `gh`, git or the fleet.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { APPROVED_DIRTY_FLAG, APPROVED_DIRTY_MINUTES, APPROVED_DIRTY_SIGNAL, HOLDS_PER_PR, HOLDS_PER_PR_SIGNAL, SAME_WAY_RERUN_SIGNAL } from "../../org-health/claim-and-tick-readings.ts";

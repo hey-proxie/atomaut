@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- pure functions over strings; nothing is read or run
 import { test } from "node:test";
 import { effectiveTerminal, herdrConfigDirectory, herdrSocket, localTerminalPort, loopbackPort, PAIRING_STEPS, pluginConfigDirectory, pluginRoot, terminalAddress, terminalPairProgram, terminalProgram, terminalTarget } from "./terminal.ts";
 import type { DatedRoot } from "./terminal.types.ts";

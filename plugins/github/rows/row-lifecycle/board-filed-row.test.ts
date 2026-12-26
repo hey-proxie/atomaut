@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- every operation is handed a stub `run` that records the argument lists; nothing here spawns `gh` or reaches the network
 /**
  * #5405 (moved here by A11-160, step 9, from `src/ci/ci-failure-class-boards.test.ts`, whose callers run on the fake code host's rows now): THE BOARD WRITE OF A ROW THE GATE FILES IS THE CARD, THEN ITS STATUS, THEN THE LABELS
  * LAST, and a retry after a half-done board does not add the card a second time. Order is `row-file`'s. What `recordIncident` makes of a refused board step (not reported as filed, boarded on the next tick) is

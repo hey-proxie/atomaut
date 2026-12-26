@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the tracker, the merged diff, git, the worker, the tests and the reviewer are `RunEvalDependencies` stand-ins; `run-eval.e2e.test.ts` runs the real ones
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";

@@ -1,7 +1,3 @@
-/**
- * no-token: none -- every check's reading is injected: no `node`, PATH, Keychain, service manager or port is asked
- */
-
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every input is injected (the lint's three machine questions, Jev's answer, the comment list) or is the fake code host's rows; no lookup reaches GitHub.
 /**
  * The lint checks content, not the presence of sections, because Haiku's runs failed on missing detail more often than Sonnet's.
  */

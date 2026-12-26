@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- a run built in memory and a capture of this process's own log
 /** What the tests of the sweep over hand-made stacks (HEY-44, HEY-89) share: a finished run that records no stack, and what the sweep's log said. */
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { FinishedRunInput, LoggedAction } from "./stack-sweep-fixture.types.ts";

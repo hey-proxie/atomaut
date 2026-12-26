@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the minter is a stand-in that answers in this process and reads no key; nothing reaches gh
 /**
  * #1348: the reviewer's GitHub App token, minted into its checkout before the pane opens and refreshed on every tick.
  */

@@ -1,4 +1,3 @@
-/** no-token: gh -- pure functions over names and inputs */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { judgedName, renamedToolsRefusal } from "./renamed-tools.ts";

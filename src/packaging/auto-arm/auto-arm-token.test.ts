@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: GH_TOKEN
 /**
  * The policy half, what the Octo STS identity accepts, is pinned in a11ign because it cannot be read from this checkout.
  * This file must stay token-free, since the acceptance job has none, so the live read, which spawns gh, lives in its own file.

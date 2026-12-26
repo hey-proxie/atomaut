@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- pure: `withPrOwners`, `ownerOfPr`, `unresolvedOwnerEvents` and `decide` over in-memory rows and pull requests; nothing here reaches `gh`, `git` or the network
 /**
  * #4644, #4808: A PULL REQUEST WHOSE OWNER ENDED AND WHOSE ROWS NOBODY HOLDS HAS AN OWNER -- `product-manager`, by the `owner-gone` rung -- and is not
  * an `owner-unresolved` event, whether the row is CLOSED (a11ign#4626) or OPEN and UNCLAIMED (a11ign#4805). #4626 (draft) carried `session:worker-4624` and

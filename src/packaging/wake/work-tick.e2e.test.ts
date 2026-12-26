@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `gh` and `herdr` here is a stub on PATH; nothing reaches GitHub
 /** The one real start of the wake tick: a copy whose roster drains the engineer, which `wake.ts` reads from its project checkout with no seam, reading a real standard input. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- a temporary home, with a stand-in service manager; no unit of this machine is asked about or changed
 /** HEY-280: how the board tells an auto-update that runs, was turned off, was cut short in its rename or is missing, and that it starts the one of 2026-12-19 again */
 import assert from "node:assert/strict";
 import { test } from "node:test";

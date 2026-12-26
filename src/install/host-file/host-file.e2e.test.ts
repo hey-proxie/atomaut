@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- every file is in a temporary HOME, and the programs started print a path, a port or a variable
 /** HEY-383: with no `ATOMAUT_HOST`, `state:path` and `ticket:*` answer from the host file the `host:install` services use, however they are started. */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: prepareContext -- Telegram is a fake and the ledger a temp file, and nothing here calls it; `poll.ts` only carries it in through `acquireLock`'s `createAnswers` import (measured with `gh` and `herdr` stubbed first on PATH: neither was spawned; a11ign/a11ign#4743)
 // @ts-check
 /**
  * The clock is injected and Telegram is a fake, so nothing waits and no network is reached.

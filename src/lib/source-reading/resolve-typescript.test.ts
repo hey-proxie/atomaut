@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
 /**
  * `tryResolveTypescript` returns each place's rejection beside its `null`, so a caller that can go on without a parser can name the fallback in its refusal.
  */

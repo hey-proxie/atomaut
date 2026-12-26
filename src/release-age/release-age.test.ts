@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- reads fixture lockfiles beside this file, a fake registry and a fixed clock; no network
 /** HEY-203: a lockfile entry younger than the release-age window is held, and the verdict says which and until when. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

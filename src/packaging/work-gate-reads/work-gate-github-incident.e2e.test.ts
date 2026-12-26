@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the status page is a local server; nothing reaches GitHub
 /** The status fetch as the gate starts it, a process of its own. The reading of its answer is in `work-gate-github-incident.test.ts`. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

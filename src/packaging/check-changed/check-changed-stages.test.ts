@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- reads and writes temporary directories and starts no program; the run's acts are stand-ins
 /**
  * `check:changed` NAMES WHAT FAILED, AND RECORDS HOW LONG EACH STAGE TOOK (HEY-232).
  *

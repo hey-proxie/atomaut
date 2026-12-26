@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- herdr, the tracker, the clock and the transcripts are fakes; nothing is spawned
 /** HEY-182: background work the transcript shows as live but that an earlier Claude process launched is over, so the idle watch resumes the run instead of waiting for the deadline. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

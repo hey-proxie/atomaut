@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- `run` answers from a recorded table: no GitHub CLI runs
 /**
  * #5039 / #5050 (A11-160, step 9, moved from `src/packaging/source-guards/no-search-reads.test.ts`, whose `run` stubs fed GitHub's GraphQL connections and its refusal text to core's readers): NO SEARCH-BACKED READ ON THE CLAIM
  * PATH OR IN THE GATE, AND ONE REFUSAL IS ASKED ONCE PER TICK. What GitHub is asked (a connection read whose label is a variable, never `--label` or `--search`) and how its answer is read (a connection's pages, a

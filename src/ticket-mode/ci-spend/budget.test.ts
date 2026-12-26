@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- pure decisions over numbers
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { budgetState, budgetStep, DEFAULT_CI_BUDGET_MINUTES, HOLD_GAP_MS, holdDue, holdReason, warnPrompt } from "./budget.ts";

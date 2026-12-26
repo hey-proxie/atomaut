@@ -1,6 +1,4 @@
 /**
- * no-token: none -- gh is a function in memory that answers as the contents API does; nothing reaches GitHub
- *
  * A11-505: one path of a repository read through the plugin's gh, as a GET with the ref in the address, decoded from base64 or fetched raw, and a 404 told apart from a read that could not be made
  */
 import assert from "node:assert/strict";

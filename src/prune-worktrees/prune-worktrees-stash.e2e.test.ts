@@ -1,8 +1,6 @@
 /**
  * #220 against real git: a stash leaves a tree reading clean, and the activity window is what keeps it.
  */
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the prune here is handed its own `claim`, so no `gh` is spawned.
 import assert from "node:assert/strict";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

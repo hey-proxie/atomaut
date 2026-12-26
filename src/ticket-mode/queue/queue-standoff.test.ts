@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the queue's transitions are pure
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { emptyQueue } from "../queue-store/queue.ts";

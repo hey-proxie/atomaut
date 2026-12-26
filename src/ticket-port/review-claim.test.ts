@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `gh` is a fake, and the one case that starts `gh` is answered in this process; no network is reached
 /**
  * A refused claim write stays a refusal while another instance is in sight (`claimHead`'s `otherSeen`), and is `alone` only once none has been seen within the lease. A verdict that lands on the read after a refused write settles the claim as finished, and a read that fails there leaves the refusal standing, since nobody then knows who holds the head.
  */

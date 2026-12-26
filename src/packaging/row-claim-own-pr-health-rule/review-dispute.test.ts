@@ -1,6 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
-
 /**
  * #2126 (4): the escape from a refusal when two named reviewers disagree at one head, the reader that finds that disagreement, and the escalation to `ceo` it causes.
  */

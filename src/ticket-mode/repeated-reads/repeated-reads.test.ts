@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- a clock, a ledger of calls and a log in memory; nothing is run and no network is reached
 /** The rule for a read a sweep asks again by itself (HEY-448): no error until it has failed for ten minutes, and one line for an outage. */
 import assert from "node:assert/strict";
 import { test } from "node:test";

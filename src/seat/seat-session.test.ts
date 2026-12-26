@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: declaredGhAccount -- every herdr call here is injected or a fake `herdr` on PATH; no case asks which GitHub account the host declares
 /**
  * HEY-103: which herdr session this host's seats live in. A ticket-only host answers `tickets.herdrSession` (default `tickets`); every other host, and no host file at all, answers `org`.
  */

@@ -1,6 +1,4 @@
 /**
- * no-token: none -- starts no program
- *
  * EVERY TEST RUN TAKES A SUITE SLOT, FROM ITS OWN CONFIG (HEY-55): what takes none, what is refused, what the report says and which runs hold no slot, decided in this process.
  * Each case uses a private slot directory, never the host's. The cases that need real locks held between processes are in `suite-slot-hold.e2e.test.ts`.
  */

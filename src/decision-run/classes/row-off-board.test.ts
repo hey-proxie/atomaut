@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- every port, executor and provider call is an injected stub; nothing here reaches a tracker, a model or a pane.
 /**
  * agent-org#911 (Move 3 of a11ign/a11ign#4505): THE `row-off-board` CLASS.
  *

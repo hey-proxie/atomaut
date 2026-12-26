@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- `gh` is a function of the test
 /** HEY-440: `readMergedPulls`, the merged pull requests of a stretch with their reviews and merge queue removals. */
 import assert from "node:assert/strict";
 import { test } from "node:test";

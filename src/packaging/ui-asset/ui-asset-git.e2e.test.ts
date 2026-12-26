@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- git runs in a repository this file builds in a temporary directory; nothing reaches the network
 /**
  * THE CONTRACT of the release tag's stand-in git: one list of cases, run against `tagGitCli` over a real repository and against `memoryTagGit`.
  */

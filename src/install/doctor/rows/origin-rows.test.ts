@@ -1,6 +1,3 @@
-/**
- * no-token: none -- the clones' origins and the repositories' names are injected
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { TicketSettings } from "../../../ticket-mode/settings/settings.ts";

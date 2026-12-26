@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- A11-374: the hold knows a run's files without a plan; HEY-184: overlap holds a run until the run it overlaps merges, and only a run recorded as stacked keeps its stack
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fakePullUrl } from "../../plugins/fakes/code-host.ts";

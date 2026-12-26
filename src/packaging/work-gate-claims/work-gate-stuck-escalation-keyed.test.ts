@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the rows `escalateStuck` reads, files and labels are the fake code host's (A11-160, step 7), and the repository declaration is injected as `repoOf`; nothing imported reaches `gh`
 /**
  * #3086: A STUCK `trunk-red` ORDER FOR A DECLARED CODE REPOSITORY (agent-org) WAS NEVER ESCALATED.
  *

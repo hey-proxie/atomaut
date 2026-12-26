@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
 /**
  * An ordinary tick and a slow one, in this process. A tick killed mid-run and a gate that crashes are processes' own, in `work-tick-process.e2e.test.ts`.
  */

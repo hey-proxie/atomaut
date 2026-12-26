@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- herdr, the tracker, busctl and /proc are injected; the pool is driven over fakes
 /** HEY-141, HEY-143: the pool puts each run's pane in a scope before its agent starts, and the panes it finds open when it starts up */
 import { test } from "node:test";
 import assert from "node:assert/strict";

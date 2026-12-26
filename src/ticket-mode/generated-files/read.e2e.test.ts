@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: declaredGhAccount -- every case is given what it reads, and no GitHub account is what this file tests
 /**
  * A11-558 over a real clone: `read.test.ts` answers git from plain data, and only real git shows the declaration is taken from what the clone's default branch holds.
  */

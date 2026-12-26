@@ -1,7 +1,3 @@
-/**
- * no-token: gh -- the wrapper is rendered and run against a stub `gh-real` written here; no real `gh` starts.
- */
-
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";

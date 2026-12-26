@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- `board-truth-audit.ts` reaches `gh` only through the code host's rows and `herdr` only through the reader `readBoardFacts` is given; every one this file calls is the fake code host or an injected fake, and the live read was run by hand and is pasted on the pull request (a11ign/a11ign#4043) a11ign/a11ign#4043: the board is read against reality, and every row whose state disagrees is named with the field to fix. Fixtures only: nothing here reaches GitHub or herdr.
 /** The tick's own repository is the only one read for open rows, since a second declared tracker is read beside it, with its own open-list read. */
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";

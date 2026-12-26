@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- drives the hook in process over folders this file makes and a stand-in git; nothing reaches `git`, `gh`, `herdr` or the network
 /** HEY-137: a worker's push waits for `check:changed`. Every gate case goes through the hook's PreToolUse entry, with a payload whose `cwd` is a repository made here. Git is the stand-in `check-git.e2e.test.ts` holds to the real one. */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `gh` here is a stub on PATH; nothing imported reaches the real one
 /**
  * #2323, THE TICK AS A PROCESS: `work-tick` calls the teardown on a quiet gate. The teardown's decisions are unit-tested in `wake-spare-teardown.test.ts`; the `wake` entry and the real `git` are in
  * `wake-spare-teardown-process.e2e.test.ts`, a file of their own because the two together start more programs than a file may.

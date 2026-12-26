@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- `run` answers from a recorded table: no GitHub CLI runs
 import { test } from "node:test";
 import { isArmedPull, isCrossRepositoryPull, isMergedPull, openPullRequestsQueryArguments, readOpenPullNodes, readOutsideArmListed, readSweepFacts } from "./sweep-reads.ts";
 import { recording } from "./recording-run.test.support.ts";

@@ -1,7 +1,3 @@
-/**
- * no-token: none -- the ledger's text is written here and read back: no `gh` starts and nothing reaches the network or any account's config.
- */
-
 import { ACCOUNT } from "./wrapper-host-fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads the no-token declaration only from a line comment
-// no-token: none -- a host file in a temporary directory; no token, key or GitHub call is made
 /** HEY-280: every path of the host file that is in a moved folder is rewritten, and nothing that only looks like one. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

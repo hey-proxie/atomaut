@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- herdr is an injected `run` and the roster is a fixture file, so nothing here reaches gh
 /**
  * #4740: A PERSISTENT SEAT IS STARTED WITH THE MODEL, EFFORT AND AUTOCOMPACT ITS ROSTER ENTRY DECLARES.
  *

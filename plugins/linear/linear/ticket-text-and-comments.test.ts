@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- `fetch` and `security` are injected; nothing reaches Linear or the Keychain
 /**
  * The Linear source's comments, claims, ticket text and pull request keywords, and the lookups that refuse a ticket Linear does not have.
  */

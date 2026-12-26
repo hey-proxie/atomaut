@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- reads and writes temp directories and the fixture project; nothing here reaches `gh`, `herdr` or `git`
 /**
  * A new identity goes live on one repository first and proves its effect there before it widens. The import of host-units-project.ts must come first: it names the fixture project the tool resolves at import.
  */

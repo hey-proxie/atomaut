@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- imports the class modules in a directory it is handed; nothing here spawns a process or reaches the tracker.
 /**
  * No declaring guard may import this file: its one `import()` is of a computed path, which the guards refuse in their import closure (`lib/walk-scope.ts`).
  */

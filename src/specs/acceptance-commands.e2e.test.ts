@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the CLI runs in an empty temp directory with a body that runs nothing, and the merge is a repository made here, so nothing reaches `gh`
 /**
  * The cases of `acceptance-commands.test.ts` that are about the programs: the CLI entry as `ci.yml` starts it, and an acceptance command run for real in a merge checkout.
  * One start per branch of the CLI: unset, the exempt author, and a person who names it. An empty `PR_AUTHOR` is the unset branch (`environment.PR_AUTHOR || undefined`) and a person with no forged line is the

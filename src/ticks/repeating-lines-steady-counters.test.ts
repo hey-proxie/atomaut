@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- no gh and no journalctl here: the shipped allowlist is read from disk, the gate-rest line is the tick's own formatter, and the read memo line is from the gate's own writer over a `gh` answered in this process
 /**
  * The lines come from their writers' own code, so a change to either wording fails here rather than silently stopping the match.
  */

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `gh` here is an injected seam (`gh`, `read`, `classify`); nothing imported reaches the real one
 /**
  * agent-org#1217 (follow-up to #1180): THE TICK RERUNS A REQUIRED CHECK RED ON A GITHUB 5xx, once, through the ticket port, and writes one `checks rerun on 5xx` ledger line.
  *

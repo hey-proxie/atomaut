@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- no gh and no journalctl here: the shipped allowlist is read from disk and the ticks are text
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { normaliseLine, parseTicks, loadAllowlist, repeatingLines } from "./repeating-lines.ts";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: DeclarationReading -- every input that reaches the verdict is injected (`eligible`, `facts`, `outsideSwitches`), so no declaration is read and no gh call runs
 /**
  * The verdict's kind over the fixture's owned path depends on the project's real facts file, which the tick reads, so the first shadow record asserts only its shape.
  */

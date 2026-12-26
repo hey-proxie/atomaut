@@ -1,6 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
-
 /**
  * #931: EVERY TAG FROM v0.155.5 CARRIED 2,278 TRACKED `node_modules/` FILES, BECAUSE THIS REPOSITORY HAD NO `.gitignore`.
  *

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- runs `node --test` in temporary directories against a checkout made there; nothing here reaches `gh` or `herdr`
 /**
  * HEY-76: the two real test files that need a named checkout run with one, and skip without it. How a run is given the checkout is `named-project-tree.e2e.test.ts`.
  */

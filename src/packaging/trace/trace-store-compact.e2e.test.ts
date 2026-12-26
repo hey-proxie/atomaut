@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- runs `trace.ts compact-store` against a scratch store; nothing calls `gh`
 /** `compact-store` started once as the host starts it. The other cases run it in process, in `trace-store-compact.test.ts`. */
 import assert from "node:assert/strict";
 import { cpSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- git is answered from memory (`tool-copy-git-memory.test.support.ts`); files are made in temporary directories, and no program is started
 /**
  * WHICH COPY OF THE TOOL A PATH IS, AND WHETHER IT IS AT LEAST AS NEW AS THE INSTALLED ONE (A11-285).
  *

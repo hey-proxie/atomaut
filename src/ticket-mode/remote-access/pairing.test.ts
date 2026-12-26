@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- pure: the clock and the random picks are handed in
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createPairing } from "./pairing.ts";

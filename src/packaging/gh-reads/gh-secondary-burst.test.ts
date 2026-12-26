@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `gh` here is an injected runner or answered in this process; nothing reaches the network.
 /**
  * (#1518) THE GATE'S HALF of the secondary-limit rules, decided in this process: (d) how a retried call is filed, (e) the pool reader's probe, (f) the tick's default reader and (g) a code host that cannot be loaded.
  * The wrapper's half, (a) and (b), runs the real script in `gh-secondary-burst.e2e.test.ts`, which tells each letter.

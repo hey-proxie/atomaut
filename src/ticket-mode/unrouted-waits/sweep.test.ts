@@ -1,6 +1,4 @@
 /** A closed kind's new case is held while the closed ticket's merged pull request is not running in the board's version. */
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the unrouted-wait sweep and the dependency sweep's writer path over the fake code host, an in-memory queue, a stub tracker and a temporary state directory
 import { createCallLedger } from "../outside-calls/call-outcomes.ts";
 import { RepeatedReads } from "../repeated-reads/repeated-reads.ts";
 import { refusingWrite } from "../missing-tickets/refusing-fixture.ts";

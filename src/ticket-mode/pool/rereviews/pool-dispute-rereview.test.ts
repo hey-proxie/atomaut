@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the code host, the reviewer, herdr and the clock are all injected fakes; nothing is spawned
 /**
  * module: HEY-277 -- a feedback round answered by a reply and no push goes to a re-review that is given the reply, then to the deciding agent, and never to a person. The shape of HEY-265 (hey-proxie/atomaut#2568): the board acts as one account,
  * and the workers' App posts `Disputes a decision:` seconds before its run ends.

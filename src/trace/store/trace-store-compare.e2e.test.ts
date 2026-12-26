@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every file is one this test writes, and an ingest reaches no GitHub
 /** HEY-403: `scripts/trace-store-compare.ts` on a fixture store says the events, the report and the planted duplicates of its two sides are the same */
 import assert from "node:assert/strict";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";

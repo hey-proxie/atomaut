@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- a fake tracker and a temporary state directory; no host file is read and nothing is sent
 /**
  * HEY-160: the filing pass acts on a person's marks: release files past the cap, dismiss files nothing, merge files one ticket, and a finding whose group-mate is filed is related, not filed again
  */

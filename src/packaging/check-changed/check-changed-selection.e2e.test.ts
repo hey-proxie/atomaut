@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- git runs in a repository this file builds in a temporary directory; nothing reaches `gh`, `herdr` or the network
 /**
  * END TO END: what `check:changed` takes as changed, over a real repository, staged and unstaged changes among it. The selection and the plan are in `check-changed-selection.test.ts`, which starts no program.
  */

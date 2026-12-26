@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the runs and logs are the fake code host's, and nothing here reaches GitHub (the case of a real megabyte log is in the end-to-end file)
 /**
  * The host file is set before the tool is imported, as `tool-version-agreement.test.ts` does, since `org-health.ts` resolves its project at import.
  * The `resolvesNewest` flag decides a runner's verdict: the same version without it is a pinned runner and is behind, so the exemption is not a blanket one.

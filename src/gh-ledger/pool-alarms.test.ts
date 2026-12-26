@@ -1,6 +1,4 @@
 /**
- * no-token: none -- the ledger's text is written here and read back: no `gh` starts and nothing reaches the network or any account's config.
- *
  * (#4898) A pool past 70% of its hour leaves ONE ledger incident naming the callers that spent it.
  */
 

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the code host, the reviewer, herdr and the clock are injected fakes; nothing is spawned
 /** module: HEY-361 -- a followed pull request the merge queue throws out is told, and put back once */
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";

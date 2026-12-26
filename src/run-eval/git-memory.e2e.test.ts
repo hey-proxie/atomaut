@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- throwaway git repositories in temporary directories; nothing here reaches `gh`
 /**
  * THE CONTRACT of the eval's stand-in git: `cloneAt` and the worker's diff, run against real git and against `memoryGit`.
  */

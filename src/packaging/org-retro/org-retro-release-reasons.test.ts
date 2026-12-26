@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- `org-retro.ts` is a pure reader of journal lines; nothing here reaches `gh`
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { RELEASE_REASON_KINDS, releaseStats } from "../../org-retro/journal-stats-and-verdicts.ts";

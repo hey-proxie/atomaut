@@ -1,4 +1,3 @@
-/** no-token: gh -- herdr, git, the tracker, the code host and the clock are fakes; nothing is spawned */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";

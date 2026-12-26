@@ -1,6 +1,4 @@
 /**
- * no-token: none -- starts only `node` and `sh` on directories this file makes; nothing reaches `gh`, `herdr` or the network
- *
  * THE COMMAND LINE OF `suite-slot-hold.ts` AS A PROGRAM: `low` runs a command at the suites' priority in no slot (HEY-55), and the two slot modules run their command line when started through a symlinked
  * folder (HEY-298). A file of its own, because the cases that hold slots in `suite-slot-hold.e2e.test.ts` use most of the 50 programs a file may start.
  */

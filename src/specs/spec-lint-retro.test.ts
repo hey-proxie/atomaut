@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- `buildReport` takes every read as a value, so nothing here reaches `gh`
 /**
  * agent-org#1056 (follow-up to #1017): THE RETRO PRINTS THE ROWS THE SPEC LINT REFUSED IN 24H, beside the underspecified-stops line. The lint's refusals were one
  * ledger line each (`recordSpecLintRefusals`) and nothing read them, so a lint that was too strict was invisible.

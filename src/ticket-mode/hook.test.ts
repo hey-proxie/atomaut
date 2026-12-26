@@ -2,8 +2,6 @@
  * What the hook decides at a stop: the outcome file's shape and staleness, the refusal count, grill runs and their question, and `stop_hook_active`.
  */
 
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the hook decides on text; nothing here starts a process, so nothing reaches gh, git or the network
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, utimesSync, writeFileSync } from "node:fs";

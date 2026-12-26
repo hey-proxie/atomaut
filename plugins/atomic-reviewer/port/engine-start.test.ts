@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- herdr, git and the launcher are all injected; nothing is spawned
 /** HEY-397: the port starts each review on the engine Codex's limit asks for, with a fake launcher. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

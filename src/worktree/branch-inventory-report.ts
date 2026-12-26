@@ -1,6 +1,6 @@
 /**
- * The command note above runs on: main lacks -- read-only, modifies nothing -- `pnpm run branches:inventory`.
- * The classification lives in `branch-inventory.ts`, which spawns nothing, so the no-token acceptance job runs that file, not this one, which reads git and `gh`.
+ * `atomaut branches:inventory`: every branch on origin with no open pull request and commits `main` lacks. Read-only: it changes nothing.
+ * The classification lives in `branch-inventory.ts`, which spawns nothing; this file reads git and `gh`.
  * Every git command here is a read except `git fetch --prune origin`, which writes only this checkout's remote-tracking refs, and every `gh` call is a `list` or `view`.
  * Deleting is not in scope: a branch is deleted by its owner, so this tool has no closing path at all.
  */

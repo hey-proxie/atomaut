@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- pure functions over a host file's text and the schema
 /** A11-431, step 2 of 2: one switch of the host file turned on or off for an eval run, in the eval's own read of the file, never a name the worker is not handed. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

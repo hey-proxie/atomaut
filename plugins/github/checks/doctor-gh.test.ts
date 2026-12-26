@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- `gh` is a stand-in; nothing is spawned and nothing reaches the network
 /** HEY-75: no `gh` call of a doctor row goes out with no token, and a rate-limited refusal says when to ask again. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

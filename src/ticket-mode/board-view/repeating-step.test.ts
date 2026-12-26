@@ -1,5 +1,4 @@
 /**
- * no-token: none -- pure: the queue and its runs are given here, and nothing is read
  * module: a plan step that repeats (HEY-140): `pass <N> of step <S> (repeats)`. A merged pass moves the plan nowhere and, while the run is live, asks no person: the board queues the next pass (HEY-301)
  */
 import { test } from "node:test";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the code host, the reviewer, herdr and the clock are injected fakes; nothing is spawned
 /**
  * A11-519: THE POOL TOOK A REVIEWER STILL INSIDE ITS TURN FOR ONE THAT HAD ENDED, and started a second reviewer at the same head minutes before the first one's verdict landed (#2151 at 53304f76: started 11:55:38, a fresh reviewer
  * 11:59:41, approved 12:03:49). These drive the pool's sweep (`reviewNewHeads`) minute by minute. The first case reads the reviewer through the atomic port's own `settled`, over a herdr whose pane shows idle between the steps of a

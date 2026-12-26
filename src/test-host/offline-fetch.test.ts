@@ -2,8 +2,6 @@
  * The suite's `fetch` stays off the network (`offline-fetch.ts`). The library is read with a fake real `fetch`. The LIVE tests read this worker's own
  * `fetch` and a Node process started from it, because "every test is offline" is a claim about the config and the setup, which no unit test makes.
  */
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- nothing here calls `gh`, and no `fetch` here leaves the machine
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { GITHUB_STATUS_URL, githubIncidentOf } from "../work-gate/causes/org-health-github-incident.ts";

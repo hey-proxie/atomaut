@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the hook's verdict is pure; nothing is run
 /** The server refuses to start under ATOMAUT_TICKET (`src/mcp/server.test.ts`), so the hook's refusal of `atomaut mcp` is a second lock. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

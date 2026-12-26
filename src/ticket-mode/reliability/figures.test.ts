@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- pure
 import { test } from "node:test";
 import type { HealthFigures } from "../instance-health/health-figures.types.ts";
 import { BACKFILLED, DEFAULT_WINDOW_MS, figureOfDescription, MIN_CALLS, parseFigureText, readFigure, saySpec, doesBreach } from "./figures.ts";

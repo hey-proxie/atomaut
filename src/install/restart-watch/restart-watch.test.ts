@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the service manager, the logs and the sample file are stand-ins; no program is started
 /** HEY-374: a service that restarted more than 10 times in an hour is named with its last error line, by the update and by `doctor`. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

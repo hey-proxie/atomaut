@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the order is built from the pull requests handed to `holderOrdersOf`; nothing here reads GitHub
 /**
  * agent-org#1397: A HOLD-REMINDER ORDER QUOTES THE MANAGER DIRECTION POSTED ON THE HELD PULL REQUEST AFTER THE HOLD WAS TAKEN. An order that carries only the
  * hold's own facts tells the holder the old thing: a manager posts "drop your hold" after the hold, and the holder is woken with the hold and nothing of that.

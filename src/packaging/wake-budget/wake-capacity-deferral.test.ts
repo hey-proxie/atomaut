@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- nothing here reaches `gh`: the report is a pure function and `finishTick` runs over injected arguments
 /**
  * THE LIMIT IS WRITTEN OUT AS 30 MINUTES, never as the constant: a test built from `CAPACITY_WAIT_LIMIT_MS` moves with it, so changing the limit would leave it green.
  */

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- pure functions over a queue built with the board's own transitions
 import { test } from "node:test";
 import { fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import { unlistedPulls } from "../queue-view/board-view.ts";

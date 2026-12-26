@@ -1,5 +1,4 @@
 /**
- * no-token: none -- the board is a fake in memory; nothing is spawned and no network is reached
  * A11-555: rerun_checks and ask_rebase send to the board's own routes and answer its sentence, unchanged.
  */
 import assert from "node:assert/strict";

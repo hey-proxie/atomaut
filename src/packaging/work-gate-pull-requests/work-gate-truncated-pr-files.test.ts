@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- imports `work-gate.ts`, whose default reader spawns `gh`; the list is read through an injected `run` and the pages of files from the fake code host's world (A11-160, step 6), so nothing is spawned (#3365)
 /** `gh pr list --json files` returns only a PR's first 100 files and never says so, so the paged reads are the only complete list. */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- herdr, the tracker and the clock are all injected; nothing is spawned
 /** A11-492: a planning run whose plan could not be attached gets one fresh planning run, briefed with why, before it parks; a plan that states a conflict with a person's decision names `contradicts`. */
 import { createSettledPool } from "./pool-settled-fixture.ts";
 import { test } from "node:test";

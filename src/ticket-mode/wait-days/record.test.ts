@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- queues built with the board's own transitions
 /** HEY-33: each day's queued waits are folded into a record that outlasts them. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

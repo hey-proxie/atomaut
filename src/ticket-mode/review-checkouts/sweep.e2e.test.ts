@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- real git against a bare remote in a temporary directory; herdr, the code host, the reviewer and the clock are fakes
 /**
  * HEY-262: a checkout git really refuses, from the first sweep to the start that succeeds. The clock's rules are in `sweep.test.ts`.
  */

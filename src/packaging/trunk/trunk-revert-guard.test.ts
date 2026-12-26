@@ -1,8 +1,6 @@
 /**
  * #411: A MERGE CAN DELETE WORK ALREADY ON `main` -- the guard's decisions, over what git would answer. The command over real history, and why the discriminator is what it is, is in `trunk-revert-guard.e2e.test.ts`.
  */
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {

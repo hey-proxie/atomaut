@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the git calls are an injected `run` that spawns nothing, and what the note asks of GitHub is the fake code host's (A11-160, step 9)
 /**
  * #1477 AND #656: A CARRY TELLS THE PULL REQUEST'S OWNER, AND A NOTE THAT FAILS AFTER THE PUSH LANDED IS A SAID EXIT 3, NEVER A 1. `carry-branch.test.ts` carries a real held branch through real git; this file holds what the carry
  * does AFTER the push: finds the branch's open pull request and leaves the note on it, and reports -- never throws -- when it cannot. The pull requests are the code host's world; the carry's git is a `run` that answers.

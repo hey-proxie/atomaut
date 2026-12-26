@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
 /** The reading of the CHANGELOG.md a release wrote. The releases themselves run `changeset version` in `changelog-from-changesets.e2e.test.ts`. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

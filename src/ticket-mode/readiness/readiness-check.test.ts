@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- pure functions over hand-made outcome records and run logs, and the checked-in check result; no model is asked
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import type { OutcomeRecord } from "../outcomes/index.types.ts";

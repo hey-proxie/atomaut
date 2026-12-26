@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: CORRECTION_KIND -- every read here is an injected ledger; the live line is the next daily retrospective, quoted on the row a11ign/a11ign#4453: chairman corrections per UTC day beside the spend pace (epic #4437's headline metric).
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { FailureEntry } from "../failures/failure-ledger.types.ts";

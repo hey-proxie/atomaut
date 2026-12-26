@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- plain data; nothing is spawned
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { MergeFlow } from "../../plugins/contracts/code-host.types.ts";
 import type { PullHead, ViewEntry } from "./view-types-and-filters.ts";

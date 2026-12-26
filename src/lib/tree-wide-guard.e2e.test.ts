@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- `git` and `node --test` run in temporary folders
 /** #1503: the discovery over a real repository and the verdict read off a real `node --test`. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

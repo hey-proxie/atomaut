@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the code host is the fake one; nothing here reaches GitHub
 /**
  * Nothing here reaches the network: the code host is the fake one.
  * A bare `#560` in the pull request's own repository names the same row, on the same branch.

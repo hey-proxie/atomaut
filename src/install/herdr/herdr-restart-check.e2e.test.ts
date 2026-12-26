@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- systemd-run, systemctl, herdr and tailscale are stand-ins behind one seam; the only program run is the stand-in's own shell script
 /** HEY-32: `atomaut herdr:restart-check <dir>` restarts a scratch herdr under two stand-in runs, resumes them with the board's own pass, and writes what it saw into `<dir>`. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

@@ -1,6 +1,4 @@
 /** The bound is written out as 15 minutes in this file, never as the constant, since a test built from the constant would move with it. */
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- nothing here reaches `gh`: the signal is a pure reading, the waker's record is a file in a temp directory, and every clock is passed in
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- `main` is handed `run`, `git`, `runAcceptance`, `prHead` and `verifyStamp` as seams, the gate marks pull requests ready through the fake code host's rows (A11-160, step 6), and the project is held in memory
 /**
  * No repository and no process: the project is `memoryProject`, held to a real one by `verify-stamp-project.e2e.test.ts`.
  * The gate's own git and shell are run in `pr-open-requires-verify-stamp.e2e.test.ts`.

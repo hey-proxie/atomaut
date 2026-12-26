@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the code host, the tracker, herdr and the clock are fakes, and the reviewer memory is a file in a throwaway state directory; nothing reaches GitHub
 import { test } from "node:test";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { newPoolContext } from "../pool/pool-context.ts";

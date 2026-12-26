@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the fake code host's rows answer the board from a world held in memory (A11-160, step 8); the few cases that hand the snapshot a malformed answer do it through a `run` that returns a string, and nothing here calls or spawns gh (#1352, route (a))
 /**
  * A draft has no issue and so no state: defaulting it to OPEN would make every draft an open row.
  * The logged snapshot path is absolute, the primary checkout's `runs/board-snapshots`, whatever tree ran the mutation.

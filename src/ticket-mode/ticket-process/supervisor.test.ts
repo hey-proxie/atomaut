@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the clock, the command, the ports and the health answers are made up; nothing is started
 /** HEY-261: a ticket process is tried 4 times at most, ended at its limit, and forgiven after 10 healthy minutes */
 import assert from "node:assert/strict";
 import { test } from "node:test";

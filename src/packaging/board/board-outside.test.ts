@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
 /**
  * agent-org#1574: THE OUTSIDE HOME OF THE BOARD REPORT, SHIPPED OFF, AND ITS SECOND ACTOR DOES NOTHING.
  *

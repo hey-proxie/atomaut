@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- pure: `sharedFileOrders` and `perPullRequestOrders` over in-memory pull requests; nothing reaches `gh`, `git` or herdr
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { sharedFileOrders } from "../../work-gate/shared-file-orders.ts";

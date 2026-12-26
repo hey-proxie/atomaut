@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `gatherChanges` and `assertBaseIsLive` call below runs on the fake code host (A11-160, step 9), so nothing here reaches the real `gh`.
 /**
  * #3363: A `git` READ THAT NAMES NO CHECKOUT ASKS WHICHEVER REPOSITORY THE PROCESS HAPPENS TO BE IN. The tick's `WorkingDirectory` is the
  * TOOL's checkout (`a11ign/agent-org`) since the cut-over, and `hand-fix-ledger.ts` ran `git log origin/main` there while `gh` asked about

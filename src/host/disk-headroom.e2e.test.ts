@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `gh` and `herdr` here is a stub on PATH; nothing reaches the real one
 /**
  * A full disk seen by the real gate and the real `wake`. What is low and what the order says is decided in `disk-headroom.test.ts`.
  * That the gate puts the disk order first of several is asked of the one full gate run, in `../reviewer/reviewer-auth-gate.test.ts`.

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the host file is in a temporary directory and the listener's switch is a stand-in; no program is started
 /** HEY-374: setting messaging up with `atomaut plugin` starts the listener, and taking it away stops it. */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";

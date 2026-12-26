@@ -1,5 +1,4 @@
 /**
- * no-token: none -- pure: the queue and its runs are given here, and nothing is read
  * module: a plan step that takes several pull requests (HEY-353): a merged part of the step the run is on queues that step again, and the record of finished steps stays as it is
  */
 import { test } from "node:test";

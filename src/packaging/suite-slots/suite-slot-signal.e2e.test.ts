@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: clearBeforeOrder -- starts only `node`, `sh` and `sleep` on slot directories this file makes; nothing here prompts or clears a session
 /**
  * A SIGNALLED SLOT RUN ENDS ITS WHOLE TREE, FREES ITS SLOT AND NEVER STARTS AGAIN (HEY-244). `check:changed`'s outer process is `runUnderSlot`'s wrapper, and on 2026-12-21 a SIGTERM to it left
  * every process its command had started running under `systemd --user`, outside the slot limit. Each case uses a private slot directory, never the host's.

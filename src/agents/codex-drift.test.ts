@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- runs on text handed in; nothing here spawns `codex`, reads the host's `~/.codex` or reaches `gh`
 /**
  * #4437 (class `tool-drift-interactive-prompt`): THE CODEX CLI AND THE CODEX DAEMON ARE TWO PROGRAMS ON TWO RELEASE SCHEDULES.
  *

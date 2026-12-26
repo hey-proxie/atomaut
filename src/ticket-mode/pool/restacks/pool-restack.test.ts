@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the sweep over the fake code host: a stack world is seeded in memory, and the branch is brought up to date only through the fake's `updateBranch`
 import { mkdirSync } from "node:fs";
 import { test } from "node:test";
 import { join } from "node:path";

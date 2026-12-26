@@ -1,6 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the probes are the fake code host's (A11-160, step 9); nothing here reaches GitHub or any account's config.
-
 /**
  * The dynamic import of `work-tick.ts` must stay after `ATOMAUT_HOST` is set, because that module resolves the checkout it serves when imported.
  * The tag is sent without its `W/` prefix, because the prefixed one came back 200 and cost a point.

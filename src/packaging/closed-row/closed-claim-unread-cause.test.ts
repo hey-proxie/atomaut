@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the fake code host's rows answer from a world held in memory; `log` is an injected seam; nothing here reaches `gh` or the network (A11-160, step 6)
 /**
  * Each case calls the gate's own read, never a copy of it.
  */

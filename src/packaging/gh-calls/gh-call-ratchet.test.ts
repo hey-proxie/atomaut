@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- reads two JSON files and the source tree; nothing here reaches gh or herdr
 /**
  * No file outside `plugins/github/` may call `gh`: a file that gains a call is refused by name. A failing check stops a call before it merges, where a filed row would let it land and ask someone to undo it.
  * The tree is read through the inventory's own scanner, so the two cannot disagree about what a call is.

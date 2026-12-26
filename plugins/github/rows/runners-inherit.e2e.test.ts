@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- `exec` answers from a table, and the real-process case puts a stub `gh` first on PATH: the real one is never reached
 /**
  * A11-160 (step 9): THE RUNNER `pr-open` ASKS THE CODE HOST FOR GIVES `gh` THE TERMINAL, NO BOUND, AND THE VARIABLES THE GATE'S WRAPPER READS, ON THE CHILD ALONE. `pr:open create` is the one call whose output the author
  * reads as it is printed, and the wrapper exits 75 for a create it held for a rate limit: the status must come back, and the variable that lets the create through (#4397) must be on the child and on nothing else.

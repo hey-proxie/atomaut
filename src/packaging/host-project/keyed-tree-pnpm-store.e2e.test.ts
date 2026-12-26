@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- imports `wake.ts`, whose default readers spawn `gh`; only the shim under test is spawned
 /** The one case that runs the package's shim. `wake.ts` reads `$ATOMAUT_HOST` at import, so this file sets it before it is imported. */
 import { test, after } from "node:test";
 import assert from "node:assert/strict";

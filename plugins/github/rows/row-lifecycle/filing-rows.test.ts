@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every operation is handed a stub `run`; nothing here spawns `gh` or needs a token
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { addLabelsToRowIn, argumentsRunOf, blockerRowOf, bodyTextOfRowIn, fileRowFromArguments, milestoneTitleOfRow, milestoneTitlesOf, milestonesOf, newestOpenRowsText, roadmapFieldOf, roadmapItemsOf, setBoardItemOption } from "./filing-rows.ts";

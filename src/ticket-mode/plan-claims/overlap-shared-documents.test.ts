@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the queue and the board's words, in memory; nothing is read or spawned
 /** module: HEY-297 -- a shared help page or test file holds no run, on the HEY board's queue of 2026-12-22 */
 import assert from "node:assert/strict";
 import { test } from "node:test";

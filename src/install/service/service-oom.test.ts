@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- `launchctl` and `systemctl` are a recording stand-in, and every unit is written into a temporary HOME
 /** HEY-141, HEY-143: the slice every run is in, the OOM settings of the board's services, and how a host installed before them gets them */
 import { test } from "node:test";
 import assert from "node:assert/strict";

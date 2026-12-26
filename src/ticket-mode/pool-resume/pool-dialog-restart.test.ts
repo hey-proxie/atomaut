@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- herdr, git, the tracker and the clock are injected; the pool is driven over fakes and nothing is spawned
 /**
  * Trust and safety prompts are never restarted, and nothing is pressed in any of them.
  */

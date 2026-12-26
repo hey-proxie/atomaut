@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the tracker is the fake and the board a fake over fixture reads; nothing is sent
 /** HEY-324: what parks a finding of a later generation: the same file, or the same symptom, as its parent. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

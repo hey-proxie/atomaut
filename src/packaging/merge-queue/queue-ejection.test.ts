@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the ejection reads run on the fake code host's rows (A11-160, step 6): the merge_group runs, the failed run's log and the timelines are its fixtures; no gh is spawned
 /**
  * #3019: A PR EJECTED FROM THE MERGE QUEUE FOR A FAILED CHECK IS ORDERED TO ITS OWNER, NOT COUNTED AS UNARMED.
  * The timeline reading, the failed run and its subtests, and the order those produce.

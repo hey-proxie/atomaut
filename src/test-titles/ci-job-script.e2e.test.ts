@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- runs the `test-titles` job's own `run` steps over a throwaway repository, with stand-ins for `gh` and `npm` first on PATH; nothing reaches GitHub or a registry
 /** HEY-356: the `test-titles` job's scripts, run as the runner runs them, so a broken body read, copy, install or condition turns this red. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

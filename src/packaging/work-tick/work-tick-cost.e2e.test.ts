@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the tick runs from a temporary `src/` with stub gate and wake, and an empty PATH
 /**
  * A whole tick as a process: what it writes, its exit status, and the programs under it that it counts. What the line and its phases are made of is in `work-tick-cost.test.ts`.
  */

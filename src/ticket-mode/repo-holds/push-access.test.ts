@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the code host, the tracker, herdr and the clock are fakes, and the clones' origins are read through a stub; nothing reaches GitHub
 /**
  * HEY-392: the board asks whether it can push where a run works before it starts it, and holds what it cannot push to.
  */

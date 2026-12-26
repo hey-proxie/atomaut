@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- real temporary git repositories made with the test fixture's own git; nothing reaches the network or `gh`
 /**
  * test fixture: an origin with a `main`, and a project checkout cloned from it and detached, as the a11ign host's was (HEY-247)
  */

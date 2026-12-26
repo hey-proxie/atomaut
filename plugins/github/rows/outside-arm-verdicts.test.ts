@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh
 /**
  * A11-160 (step 5): THE TWO OUTSIDE-PASS REFUSALS THAT READ GITHUB THROUGH A VERDICT THAT HAS NOT MOVED, moved from `src/packaging/outside-arm/outside-arm-refusals.test.ts` (agent-org#1622 (6) and (7)).
  *

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: pure -- the reading is a function of values handed in, and `readFleetBuildIncidents` is given a fake `run`; nothing here calls `gh`, ssh or the fleet.
 /**
  * `src/org-health.ts`: AN OPEN BUILD INCIDENT THAT HAS STOOD `FLEET_BUILD_MIXED_HOURS` HOURS IS RAISED TO `ceo` WITHIN A TICK, NAMING THE INCIDENT, ITS BOX COUNT AND ITS AGE,
  * instead of the fleet staying on mixed Windows builds for a day while the incident sits open unread.

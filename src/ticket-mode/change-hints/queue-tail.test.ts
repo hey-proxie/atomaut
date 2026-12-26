@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- files in a temporary folder
 /** HEY-287: ticket mode's reader of the receiver's queue, by a cursor of its own. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

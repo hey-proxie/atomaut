@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- runs rstest on a canary in a directory of its own; nothing reaches `gh`, `herdr`, `git` or the network
 /**
  * The count of programs a test file starts, as a run under the real setup files makes it: real starts are what it counts. The judgement over the counts is in `test-spawn-limit.test.ts`.
  */

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- herdr, the tracker, git and the clock are all injected fakes; nothing is spawned and nothing leaves the machine
 /**
  * HEY-109: after a11ign/agent-org moved to hey-proxie/atomaut the board kept starting that repository's tickets, and each did hours of work and was refused at the end (A11-310, A11-586, A11-587, A11-588). One run's push check refused twice for
  * the access reason now holds the repository: its queued runs stay queued, with the reason on their cards, until a push works or a person releases it.

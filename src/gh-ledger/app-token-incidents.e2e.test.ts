@@ -1,7 +1,3 @@
-/**
- * no-token: gh -- the wrapper is RUN here against a stub `gh-real` the test writes (`A11Y_GH_REAL`); no real `gh` starts and nothing reaches the network or any account's config.
- */
-
 import { join } from "node:path";
 import { temporaryDirectoryForFile, temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { writeFileSync, mkdirSync, existsSync, readFileSync } from "node:fs";

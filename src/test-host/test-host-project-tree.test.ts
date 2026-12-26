@@ -1,6 +1,4 @@
 /**
- * no-token: none -- reads and writes temporary directories; `git` is the stand-in, held to git by `tree-git.e2e.test.ts`
- *
  * HEY-76: the clone a test run is given of a checkout named on purpose, and what the run watches of the checkout itself. The clone git makes is in
  * `test-host-project-tree.e2e.test.ts`.
  */

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `pruneWorktrees` here is handed its own `claim` and `rowsClosed`, so no `gh` is spawned.
 /**
  * a11ign#4620: a tree holding `git add -N` entries is refused before any ref is written, and a `git stash create` that prints a commit does not change that.
  */

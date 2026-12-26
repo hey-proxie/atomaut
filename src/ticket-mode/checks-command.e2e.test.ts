@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- an unknown flag is refused before anything is read; nothing reaches the network
 /** `atomaut ticket:checks` starts as a program; what it answers is `checks-command.test.ts`'s. */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

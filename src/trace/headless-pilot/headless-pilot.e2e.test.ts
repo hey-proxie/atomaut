@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the rows come from the fake code host; the `gh` handed to the pilot is a stub that fails the run on any write and is reached only through the guarded `run`
 /**
  * The pilot over real programs: a bare origin and a clone, so the worktree is a real one and its removal is read off the disk, and a fake `claude` on disk that tries to push.
  * The decisions are tested without programs in `headless-pilot.test.ts`.

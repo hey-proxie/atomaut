@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- reads and writes JSON in a temporary folder; nothing reaches `gh`, `herdr` or the network
 /**
  * The refusals of a grown baseline, over a repository in memory. The checks that read the whole tree and start ESLint or git are in `blocking-calls-ratchet.e2e.test.ts`.
  * A rise in the baseline has no exception: no declaration excuses one.

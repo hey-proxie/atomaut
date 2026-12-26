@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- `fetch` and `security` are injected; nothing reaches Linear or the Keychain
 /**
  * The Linear source's state moves: moveToWorkingState, restoreState and complete, and undoAutomaticCompletion with the completion it reads.
  */

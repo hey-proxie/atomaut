@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the code host, the reviewer and the board `check_in` reads are fakes in memory; nothing is run and no network is reached
 /** HEY-448's Done-when: a short GitHub outage over three runs writes no error, a long one writes one and a line at its end, and `check_in`'s "Errors since" says the same. */
 import assert from "node:assert/strict";
 import { test } from "node:test";

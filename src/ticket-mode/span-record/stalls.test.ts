@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the figures are literals or a pool over fakes; nothing reaches a service
 /** HEY-50: the board records each stall in starting as a span, by the watchdog's own count. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

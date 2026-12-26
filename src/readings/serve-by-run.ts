@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the tracker is reached only through the ticket port and the `gh` runner a caller hands in; the one process this module may start is `claude`, through the `exec` the same caller hands in.
 /**
  * Every doubt is a fallback, and a fallback puts the order to the standing seat exactly as before.
  * Nothing here throws: a fallback is what sends the order to the standing seat, so an order is never dropped.

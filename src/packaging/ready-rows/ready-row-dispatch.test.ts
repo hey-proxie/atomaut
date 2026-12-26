@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `herdr`, `git` and `gh` call here is an injected seam; nothing imported reaches the real one
 /**
  * A holder that is idle, done or working does not occupy the slot a fresh start needs: nothing in route, spawnableRole or spawnWorker counts a holder toward a slot.
  * spawnableRole refuses a start only when the row's own address holds a process.

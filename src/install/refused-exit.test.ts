@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- pure functions over a given environment
 /** HEY-71, HEY-123: under launchd (`ATOMAUT_REFUSED_EXIT=0`) a refusal exits 0, so `KeepAlive { SuccessfulExit = false }` does not restart it; every other exit, and every other environment, is left alone. */
 import assert from "node:assert/strict";
 import { test } from "node:test";

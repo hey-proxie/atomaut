@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- an environment and the git calls of a clone, over plain data; no program starts
 /** The eval's sandbox as decided: what the worker's environment holds, and what the throwaway clone asks of git. What git and a shell then do is in `sandbox.e2e.test.ts`. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the one program is `git ls-remote` against this repository's own origin
 /** #455: the branch tip, asked of the real `git`. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

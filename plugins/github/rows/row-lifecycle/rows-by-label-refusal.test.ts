@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- `run` answers from a recorded refusal: no GitHub CLI runs
 /**
  * #1523 (A11-160, step 9, moved from `src/rows-by-label-secondary-line.test.ts`, whose `run` stub threw GitHub's refusal text into core's `readUnlessRefused`):
  * AN INSTALLATION REFUSED WHILE ITS POOL READS HEALTHY IS A SECONDARY LIMIT, and the refusal line says so with the pool's count. Reading GitHub's refusal text and the pool probe's response headers is

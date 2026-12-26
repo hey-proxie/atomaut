@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- herdr is an injected function that records its calls; nothing is spawned
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PoolContext } from "../pool/pool-context.types.ts";

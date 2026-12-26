@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- the boards are fakes in memory and on the loopback; nothing is run and no network is reached
 /**
  * HEY-447: set_max sets how many runs the board works at once through the Settings page's route
  */

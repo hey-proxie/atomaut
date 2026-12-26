@@ -1,5 +1,4 @@
 /**
- * no-token: none -- the board is a fake over fixture reads and the model a fake exec that answers a fixed JSON result; no model runs and nothing is sent
  * A11-555: the operator run, from fixture needs-attention lists to what the board sends.
  */
 import assert from "node:assert/strict";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- `main` is handed `rowBody`, `git`, `run`, `runAcceptance` and `branchHead` as seams, so nothing reaches the real `gh`
 /**
  * agent-org#753 (a11ign#4889): A ROW WHOSE REGION NAMES ANOTHER REPOSITORY OPENS ITS PULL REQUEST THERE. `worker-4889` pushed its branch to
  * a11ign/agent-org and `pr:open` refused it -- it read `refs/remotes/origin/<head>` in THIS tree, which is not that repository's remote, so the

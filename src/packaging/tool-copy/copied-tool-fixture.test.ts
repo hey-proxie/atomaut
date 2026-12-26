@@ -1,6 +1,4 @@
 /**
- * no-token: none -- copies files into a temporary directory; nothing here reaches `gh`, `herdr` or `git`
- *
  * HEY-96: a copy of the tool never reads the run's state directory, and is never left to the machine's `HOME`.
  */
 import { test } from "node:test";

@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- every Linear call is a function the test gives, and the clock is driven by hand
 /** HEY-402: a page read's wait on Linear is timed apart from the board's own time, from the call through the minute record to the doctor's row. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

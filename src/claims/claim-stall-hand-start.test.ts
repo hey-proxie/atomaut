@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- every `git` call here is an injected seam, the label events come from the fake code host's rows, and the clock is a constant; nothing imported reaches the network or a worktree
 /**
  * #4789: A HAND-STARTED ENGINEER IS NOT RELEASED FOR THE PREVIOUS HOLDER'S MERGED PULL REQUEST.
  *

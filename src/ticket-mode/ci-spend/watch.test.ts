@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- herdr, git, the tracker, the code host and the clock are injected; nothing is spawned
 /**
  * A11-261: the sweep reads what a ticket's pushes cost in CI from the code host, keeps it on the queue, warns the worker once past the budget, and holds the run at twice it: a live run is stopped and queued again, its next round starts on the
  * board's next pass with the reason in its brief. The board is `watch.test.support.ts`'s.

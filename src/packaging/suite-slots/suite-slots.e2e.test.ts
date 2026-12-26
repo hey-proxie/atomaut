@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: clearBeforeOrder -- starts only `sh`, `sleep` and `cat` under flock in a temp directory; nothing here prompts or clears a session
 /**
  * The cases of the slot wrapper that need the real `flock` in a temp directory: a fake lock would prove the wrapper and not the limit. What is only decided is in `suite-slots.test.ts`.
  * The wait must never probe a slot lock, because a probe takes a free lock for an instant and a holder that tries in that instant loses and exits.

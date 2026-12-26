@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- calls `selectLintScope` on lists of paths; nothing reaches `gh`, `herdr`, `git` or the network
 /**
  * A CHANGE TO A FILE ESLINT READS FOR EVERY OTHER FILE LINTS THE WHOLE TREE (HEY-137). `eslint-suppressions.json` was not among them, so a push that changed only it linted nothing locally.
  */

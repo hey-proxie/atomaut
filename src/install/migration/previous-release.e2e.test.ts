@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- reads this checkout's own tags, and runs the previous release's readers on host files in a temporary folder
 /**
  * END TO END: the release before this one can live beside the host file this one writes (HEY-399, ADR 0032), and one real migration goes from an old file through an update and back through a roll-back.
  * The previous release is read from its tag, so its readers are the ones live runs are on.

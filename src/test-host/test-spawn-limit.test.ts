@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- judges made-up counts and reads `.gitignore`; nothing reaches `gh`, `herdr`, `git` or the network
 /**
  * A unit test file starts no program and a `*.e2e.test.ts` at most `TEST_SPAWN_LIMIT` (`test-spawn-limit.ts`): the judgement. The count as a run under the real setup files makes it is in `test-spawn-limit.e2e.test.ts`.
  */

@@ -1,6 +1,4 @@
 /** Fixtures only: nothing here reads `~/.claude`, `~/.cache/atomaut` or GitHub. */
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- no test here calls `gh`
 import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

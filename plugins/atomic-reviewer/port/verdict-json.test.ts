@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- herdr, git, the mint and the door are all injected; nothing is spawned
 /** HEY-443: a verdict written as JSON, as on #2907, is found, and its body is what the door posts. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

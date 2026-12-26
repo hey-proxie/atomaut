@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- a temporary home and a recording systemctl; nothing is spawned
 /** HEY-258: a unit left naming the tool's old home is re-pointed at the new one, only for a path that is gone there and stands here. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

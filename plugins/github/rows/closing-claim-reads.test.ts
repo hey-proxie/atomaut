@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every operation is handed a stub `run`; nothing here spawns `gh` or needs a token
 /**
  * A11-160 (step 9): THE ARGUMENTS AND READINGS OF THE OPERATIONS THE CHECKS ON A ROW'S CLAIM ASK -- the open claimed rows with their newest comments and a pull request's head (`closes-mismatch-check.ts`), one file of a consumer's
  * repository (the same file's `lookupConsumerFile`) and a row's comments (`sweep-window.ts`) -- which core's tests of those callers used to assert over a stubbed `gh` and which are the plugin's now (core's tests run on the

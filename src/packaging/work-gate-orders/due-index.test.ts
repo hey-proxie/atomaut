@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the due-index is a pure module over one file in the run's private TMPDIR; `gh` is never reached
 /**
  * An instant that passed between two ticks names its repository as due. The clock is injected, so every boundary is exact.
  * A corrupt file read as "nothing due" would miss a wait.

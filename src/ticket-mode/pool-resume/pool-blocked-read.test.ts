@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- herdr, git, the tracker and the clock are injected; the pool is driven over fakes and nothing is spawned
 /**
  * HEY-214: a run whose agent turns waiting while its pane gives no dialog logs one line saying whether herdr refused the read or the pane showed no dialog, with the pane's redacted end, once per waiting episode.
  * The needs-you event is raised as before.
