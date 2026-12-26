@@ -9,7 +9,6 @@
     "src/install/install-sh-command.test.ts": 141,
     "src/install/install-sh-ui-build.test.ts": 496,
     "src/install/install-sh.test.ts": 770,
-    "src/install/update/update-from-own-unit.test.ts": 92,
     "src/packaging/ci-workflow/ci-changeset-on-push.test.ts": 84,
     "src/packaging/door/door-refuses-stale-head.test.ts": 118,
     "src/packaging/gh-reads/gh-secondary-burst.test.ts": 86,
