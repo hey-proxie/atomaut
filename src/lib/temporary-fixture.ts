@@ -29,7 +29,6 @@ const RETRIES = { maxRetries: 5, retryDelay: 100 };
  */
 function removeAllQuietly(made: Set<string>): void {
   try { removeAll(made); } catch {
-    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // the exit fallback has nowhere to report to; the teardown names what is left
   }
 }

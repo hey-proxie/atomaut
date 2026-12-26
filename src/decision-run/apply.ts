@@ -57,7 +57,6 @@ function removeLock(lock: string): void {
   try {
     unlinkSync(lock);
   } catch {
-    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // already gone
   }
 }

@@ -222,7 +222,7 @@ test("A11-288: the evidence refusal names the length it found and the bound", ()
 
 test("A11-302: both planner briefs carry the section's exact format and its worked examples", () => {
   for (const words of ["- `<the After-merge line, copied verbatim from the ticket>`", "  - Runner: board | agent | person", "  - Evidence: <one line, at most 200 characters", "  - Escalation: <id>", "  - Observe: <spec>", "  - Pass: absent | present", "  - Window: <30m | 6h | 7d>",
-    "A worked example of a `board` check, and of an `agent` check:", "  - Runner: board\n  - Observe: run-log finished \"lost in a restart\"\n  - Pass: absent\n  - Window: 7d", "  - Runner: agent\n  - Evidence: a screenshot of the settings page on the host",
+    "A worked example of a `board` check, and of an `agent` check:", "  - Runner: board\n  - Observe: run-log finished \"lost in a restart\"\n  - Pass: absent\n  - Window: 7d", "  - Runner: agent\n  - Evidence: open the settings page on the host and put the new field's label",
     "`session` is not a runner, and no field names the chairman's session"]) {
     assert.ok(AFTER_MERGE_CHECKS_FORMAT.includes(words), words);
   }
@@ -241,7 +241,7 @@ test("A11-302: the brief's worked examples, written into a plan outside their fe
   const read = plannedChecks([plan]);
   assert.deepEqual(read, { checks: [
     { line: lines[0], runner: "board", observe: { kind: "run-log", event: "finished", match: "lost in a restart", pass: "absent", windowMs: 7 * 24 * 60 * 60_000 }, evidence: "the run log of every ticket, quoted if a run was lost" },
-    { line: lines[1], runner: "agent", evidence: "a screenshot of the settings page on the host, quoted on this ticket" },
+    { line: lines[1], runner: "agent", evidence: "open the settings page on the host and put the new field's label, as the page shows it, in your evidence line" },
   ] });
   assert.equal(afterMergeChecksRefusal([plan], ticket, []), null);
   assert.deepEqual(plannedChecks([`# Plan\n\n${AFTER_MERGE_CHECKS_FORMAT}\n`]), { checks: [] }, "the fenced skeleton and example in plan prose are no checks");
@@ -271,4 +271,13 @@ test("A11-302: a plan attached before the board refused the session is still rea
   assert.match(JSON.stringify(plannedChecks([old])), /has the runner/, "the strict reading refuses the whole section");
   assert.deepEqual(plannedChecksLeniently([old]).map(({ line, runner }) => [line, runner]), [[OWNERLESS, "board"]]);
   assert.deepEqual(plannedChecksLeniently([NO_SECTION, "# Plan\n\n## After-merge checks\n\n- not a bullet of the form\n"]), []);
+});
+
+test("HEY-354: the planner is told a verifier run posts nothing and only its one evidence line reaches the ticket, and its worked agent example asks for no screenshot or comment", () => {
+  const words = "A verifier run posts nothing: only its one evidence line, of at most 300 characters, reaches the ticket, so an `agent` check's `Evidence:` asks for no more than that line can hold.";
+  assert.ok(AFTER_MERGE_CHECKS_RULE.includes(words), "the planner brief's rule");
+  assert.ok(AFTER_MERGE_CHECKS_FORMAT.includes(words), "the format the board sends a refused plan back with");
+  const example = /  - Runner: agent\n  - Evidence: (.*)/.exec(AFTER_MERGE_CHECKS_FORMAT)?.[1] ?? "";
+  assert.ok(example.endsWith("in your evidence line"), example);
+  assert.doesNotMatch(example, /screenshot|comment/);
 });

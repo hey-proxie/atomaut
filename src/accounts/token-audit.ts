@@ -46,12 +46,15 @@ function turnsUnder(root: string, turnsOfText: TurnsOfText): Turn[] {
   return transcriptFiles(root).flatMap((file) => turnsIn(file, turnsOfText));
 }
 
+/**
+ * The turns of the transcript `file`, or none when it cannot be read.
+ * @param file the transcript
+ * @param turnsOfText reads the turns of a transcript's text
+ */
 function turnsIn(file: string, turnsOfText: TurnsOfText): Turn[] {
   try {
     return turnsOfText(readFileSync(file, "utf8"));
   } catch {
-    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
-    // unreadable: counted below
     return [];
   }
 }
@@ -269,7 +272,6 @@ function* records(text: string) {
   for (const line of text.split("\n")) {
     if (!line.trim()) continue;
     try { yield JSON.parse(line); } catch {
-      // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
       // partial or corrupt line: skip, never fail the file
     }
   }

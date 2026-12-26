@@ -208,13 +208,16 @@ function acceptanceFactsOf(run: RunCommand, pull: PullFacts, body: string): Acce
   return { text: source.kind === "file" || source.kind === "body" ? source.text : null, named: sourceLine(source) };
 }
 
+/**
+ * The files the pull request adds, or `undefined` when its diff cannot be read: the body's own block is then resolved, as `resolveAcceptanceSource` does for an absent list.
+ * @param run runs the command that asks the code host
+ * @param pull the pull request
+ */
 function addedFilesOf(run: RunCommand, pull: PullFacts): string[] | undefined {
   try {
     return addedFilesTextOf(pull.repo, pull.number, run)
       .split("\n").filter(Boolean);
   } catch {
-    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
-    // an unread diff resolves the body's own block, which is what `resolveAcceptanceSource` does for an absent list
     return undefined;
   }
 }

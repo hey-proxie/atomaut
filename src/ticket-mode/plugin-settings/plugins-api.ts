@@ -208,7 +208,6 @@ async function runChecks(page: Page, scrub: ScrubText = (text) => text): Promise
     const checked = scrubbedChecked(await checksOn(page, text), scrub);
     holdChecks(page, { checked, at: page.now(), text, asks: started });
   } catch {
-    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // Loading failed: every read fails on it too, with its reason.
   }
 }
@@ -304,7 +303,6 @@ async function basesOf(options: BaseOptions): Promise<Partial<Record<EditFile, s
     try {
       bases[file] = await baseOf(options, file);
     } catch {
-      // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
       // A file that cannot be read has no base, and nothing is written to it.
     }
   }

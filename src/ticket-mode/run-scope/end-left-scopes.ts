@@ -36,8 +36,8 @@ import type { Board, ListScopes, Memory, OpenPanes, PaneShell, PhasedRun, ScopeN
 
 /** A run scope's name: its unit and the time (ms) it was made. */
 const RUN_SCOPE = /^(agent-org-run-[^-]+)-(\d+)\.scope$/;
-/** A command scope's name: its unit and what `atomaut budget run` made it of, the time in ms (13 digits) and then its pid. */
-const COMMAND_SCOPE = /^(agent-org-run-[^-]+)-cmd-(\d{13})\d*\.scope$/;
+/** A command scope's name: its unit and what `atomaut budget run` made it of, the time in ms (13 digits) and then its pid. `atomaut break-check` names the scope of each of its runs the same way, and marks it. */
+const COMMAND_SCOPE = /^(agent-org-run-[^-]+)-cmd-(\d{13})\d*(?:-break-check)?\.scope$/;
 
 /** The units of the board's runs that have no run folder: a reviewer's, a new-ticket or verifier run's and the publish run's (their herdr names start `reviewer-`, `t-writer-` and `t-publish-`). */
 const FOLDERLESS_UNIT = /^agent-org-run-(reviewer_|t_writer_|t_publish_)/;

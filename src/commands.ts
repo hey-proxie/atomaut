@@ -29,6 +29,7 @@ export const COMMAND_TABLE = {
   "board:report": { program: "commands/board/board-report-cli.ts", description: "Write the daily board report from GitHub and git" },
   "board:settle": { program: "commands/settle-closed-rows-cli.ts", description: "Settle every closed row the board still shows as live" },
   "board:summary-check": { program: "commands/board/board-summary-check-cli.ts", description: "Check that today's hand-written board summary exists" },
+  "break-check": { program: "commands/break-check-cli.ts", description: "Break each changed line on purpose, and print the faults that no test caught" },
   "branches:inventory": { program: "commands/worktree/branch-inventory-report-cli.ts", description: "List every remote branch with no open pull request, with its commits" },
   "budget": { program: "commands/ticket-mode/jobserver/budget-cli.ts", description: "Say how many parallel jobs and how much memory this caller may use now, and lease them" },
   "branches:stranded": { program: "commands/worktree/stranded-branches-cli.ts", description: "Find pushed branches with no open pull request" },

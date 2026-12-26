@@ -114,7 +114,6 @@ test("A11-270: why the board runs the checks out of its process: a synchronous c
   const busy = (name: string) => () => {
     const until = Date.now() + 200;
     while (Date.now() < until) {
-      // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty loop gives its reason (no-empty)
       // what `spawnSync` does to this process while a program runs
     }
     return [row(name)];

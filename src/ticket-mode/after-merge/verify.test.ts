@@ -81,6 +81,17 @@ test("HEY-22: the verifier's brief says how to ask what a page left open showed 
 });
 
 
+test("HEY-354: the verifier's brief says the board posts its evidence line, that figures asked for on the ticket go in it, and that it still posts nothing", () => {
+  const brief = verifierBriefSections(check("HEY-281#1", { runner: "agent", line: "Before and after figures from a live board are on this ticket." }), "/d");
+  for (const words of ["When the check closes, the board posts your evidence line on the ticket.",
+    "where the line or its `Evidence:` asks for figures or command output on the ticket, take them yourself, put them in that line and judge the check on them",
+    "do not fail it because no other comment holds them", "Something you cannot take now, such as a \"before\" figure, is still looked for on the ticket.",
+    "A line that checks whether the product or another run posted something is still judged on that post.",
+    "You still post nothing yourself.", "open no pull request, post nothing,"]) {
+    assert.ok(brief.includes(words), words);
+  }
+});
+
 const ENTRIES = { kind: "migrated", checks: [
   { id: "A11-294#1", runner: "board", observe: "run-log finished \"lost in a restart\"", pass: "absent", window: "7d", evidence: "the run log, quoted if a run was lost" },
   { id: "A11-225#1", runner: "agent", evidence: "run the command on the host and quote its steps" },
@@ -137,6 +148,8 @@ test("A11-302: a check the pass did not answer is given to an agent, keeping wha
 
 test("A11-302: the migration brief lists each check with its ticket, age, recorded runner and line, and the four things it may decide", () => {
   const brief = migrationBriefSections([check("A11-294#1", { owner: null, line: "no crash for a week" }), check("A11-225#1", { runner: "person" })], "/state/writer/c2", NOW);
+  assert.ok(brief.includes("A verifier run posts nothing: only its one evidence line, of at most 300 characters, reaches the ticket"), "HEY-354: the pass plans agent checks too");
+  assert.ok(brief.includes('"runner": "agent", "evidence": "run the command on the host and put the version it prints in your evidence line"'), "HEY-354: and its worked agent example asks for what one line holds");
   for (const words of ["# Migrate 2 After-merge checks", "`A11-294#1` (A11-294, https://linear.app/a11ign/issue/A11-294; listed 10 days ago; recorded runner: session, no owner named)", "> no crash for a week",
     "recorded runner: person, owner: Chairman session", "**`board`**", "**`agent`**", "**`person`**", "**`superseded`**", "run-log <event kind> [<text>]", "doctor <host> <check>", "Write `/state/writer/c2/outcome.json`", "do not supersede a check only because it is old"]) {
     assert.ok(brief.includes(words), words);

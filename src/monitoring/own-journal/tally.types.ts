@@ -11,3 +11,6 @@ export type Clock = () => number;
 
 /** Whether a held failure is due: it has waited out its time, as of the clock's now. */
 export type DuePredicate = (line: TallyLine) => boolean;
+
+/** The cgroup the kernel last named on a host: when, and whether its kill is not to be counted, having been meant or counted already. */
+export type NamedCgroup = Readonly<{ atMs: number; isDone: boolean }>;

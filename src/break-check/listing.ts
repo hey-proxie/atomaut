@@ -1,0 +1,47 @@
+/** The faults of what a checkout changed since it left `base`: committed, staged, unstaged and untracked. It reads only, and needs no copy, share or test. */
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { changedFilesOf, wholeFileHunk } from "./diff.ts";
+import { emittedOf, faultsOf } from "./faults.ts";
+import { gitIn, pathsOf } from "./git.ts";
+import type { ChangedFile, Fault } from "./index.types.ts";
+
+/** The sources a fault can be made in: TypeScript, not its declarations. */
+const SOURCE = /(?<!\.d)\.tsx?$/;
+
+/** The merge base of `HEAD` in the checkout at `root` with `base`; it rejects when there is none. */
+export async function mergeBaseOf(root: string, base: string): Promise<string> {
+  const found = await gitIn(root, ["merge-base", "HEAD", base]);
+  return found.trim();
+}
+
+/** The faults of every TypeScript file of the checkout at `root` that changed since the commit `since`. */
+export async function listFaults(root: string, since: string): Promise<Fault[]> {
+  const diff = await gitIn(root, ["diff", "-U0", "-M", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", "--diff-filter=AMR", since, "--"]);
+  const changed = [...changedFilesOf(diff).filter(({ path }) => SOURCE.test(path)), ...(await untrackedFiles(root))];
+  return ordered(await Promise.all(changed.map((file) => faultsIn(root, since, file))));
+}
+
+async function untrackedFiles(root: string): Promise<ChangedFile[]> {
+  const listing = await gitIn(root, ["ls-files", "-z", "--others", "--exclude-standard"]);
+  const listed = pathsOf(listing).filter((path) => SOURCE.test(path));
+  return Promise.all(listed.map(async (path) => ({ path, oldPath: null, hunks: [wholeFileHunk(await readFile(join(root, path), "utf8"))] })));
+}
+
+/** The faults of the `hunks` of `path` in the checkout at `root`: none when what it runs is what `oldPath` ran at `since`, only its types or comments having changed. */
+async function faultsIn(root: string, since: string, { path, oldPath, hunks }: ChangedFile): Promise<Fault[]> {
+  const source = await readFile(join(root, path), "utf8");
+  if (oldPath !== null && emittedOf(path, await gitIn(root, ["show", `${since}:${oldPath}`])) === emittedOf(path, source)) return [];
+  return faultsOf(path, source, hunks);
+}
+
+/** The faults of `groups`, one group for a file, in the order they are tried: those of what the code does before those of its literals and list members, which are most of them and matter least. */
+function ordered(groups: readonly Fault[][]): Fault[] {
+  return [false, true].flatMap((isData) => interleaved(groups.map((group) => group.filter((fault) => Boolean(fault.isData) === isData))));
+}
+
+/** The faults of the files in turn, one from each of `groups`, so that a time limit does not leave a whole file untried. */
+function interleaved(groups: readonly Fault[][]): Fault[] {
+  const longest = Math.max(0, ...groups.map((group) => group.length));
+  return Array.from({ length: longest }, (_, at) => groups.flatMap((group) => group.slice(at, at + 1))).flat();
+}

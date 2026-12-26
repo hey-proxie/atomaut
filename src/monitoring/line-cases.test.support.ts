@@ -16,6 +16,9 @@ const socketDenied = (profile: string, peer: string) =>
   `audit: type=1400 audit(1798264980.211:263): apparmor="DENIED" operation="file_inherit" class="net" profile="${profile}" pid=3164479 comm="${profile}" family="unix" sock_type="stream" protocol=0 requested="send receive" denied="send receive" addr=none peer_addr=none peer="${peer}"`;
 
 const RUN_SCOPE = "agent-org-run-t-HEY-361-worker.scope";
+/** A scope of `atomaut break-check` outside a ticket's run, and one inside it. */
+const BREAK_CHECK_SCOPES = ["atomaut-break-check-725778-2.scope"];
+const RUN_BREAK_CHECK_SCOPE = "agent-org-run-t_HEY_439_worker-cmd-17983000000007257782-break-check.scope";
 const INSTANCE = "agent-org-instance.service";
 const TERMINAL = "atomaut-terminal.service";
 /** The terminal's two events of one episode, as Ovis writes them. */
@@ -235,6 +238,17 @@ const jobLine = (verb: string) => `${verb} ${DOWNLOAD} - Download data for packa
 
 import type { EventCase } from "./line-cases.test.support.types.ts";
 
+/** The kernel's lines of one kill in the cgroup `scope`: the one that names it, then the kill, said twice as a whole cgroup's kill says it. */
+export const memoryKillLines = (scope: string): string[] => [
+  `oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=user.slice,mems_allowed=0,oom_memcg=/user.slice/user-1000.slice/${scope},task_memcg=/user.slice/user-1000.slice/${scope},task=MainThread,pid=3929226,uid=1000`,
+  OUT_OF_MEMORY,
+  `Tasks in /user.slice/user-1000.slice/${scope} are going to be killed due to memory.oom.group set`,
+  OUT_OF_MEMORY,
+];
+
+/** Kills, as the scope each was in and how many errors it is. */
+export const MEMORY_KILLS: readonly (readonly [string, number])[] = [...[...BREAK_CHECK_SCOPES, RUN_BREAK_CHECK_SCOPE].map((scope) => [scope, 0] as const), ["b.service", 1], ["agent-org-run-t-HEY-439-worker-cmd-1798300000000.scope", 1]];
+
 /** A journal line's fields, and the event, level and unit it is counted as. */
 export const EVENT_CASES: readonly EventCase[] = [
   { name: "a test unit's failure", fields: { message: "x", MESSAGE_ID: FAILED_ID, USER_UNIT: PAGE_TEST }, event: "log", level: "info", unit: PAGE_TEST },
@@ -268,6 +282,8 @@ export const EVENT_CASES: readonly EventCase[] = [
   ...([["warning", PWSH_WARNING, "4"], ["error", PWSH_ERROR, "3"]] as const).map(([kind, message, PRIORITY]) =>
     ({ name: `PowerShell's ${kind} in a worker's run scope`, fields: { message, PRIORITY, SYSLOG_IDENTIFIER: "powershell", _SYSTEMD_USER_UNIT: WORKER_SCOPE }, event: "log", level: "info", unit: WORKER_SCOPE })),
   { name: "PowerShell's error outside a run scope", fields: { message: PWSH_ERROR, PRIORITY: "3", SYSLOG_IDENTIFIER: "powershell", _SYSTEMD_USER_UNIT: "b.service" }, event: "log", level: "error", unit: "b.service" },
-  { name: "the kernel's out of memory kill", fields: { message: OUT_OF_MEMORY, PRIORITY: "3", SYSLOG_IDENTIFIER: "kernel" }, event: "log", level: "error", unit: "kernel" },
+  { name: "the kernel's out of memory kill, judged with the line that names its cgroup", fields: { message: OUT_OF_MEMORY, PRIORITY: "3", SYSLOG_IDENTIFIER: "kernel" }, event: "log", level: "info", unit: "kernel" },
+  ...[...BREAK_CHECK_SCOPES, RUN_BREAK_CHECK_SCOPE].map((unit) => ({ name: `the failure of ${unit}, stopped on purpose`, fields: { message: "x", MESSAGE_ID: FAILED_ID, USER_UNIT: unit, PRIORITY: "4" }, event: "log", level: "info" as const, unit })),
+  { name: "a failed scope that is not break-check's", fields: { message: "x", MESSAGE_ID: FAILED_ID, USER_UNIT: "a-break-check.scope" }, event: "failed", level: "error", unit: "a-break-check.scope" },
   { name: "a failed unit that states a warning", fields: { message: "it failed level=warn", MESSAGE_ID: FAILED_ID, USER_UNIT: "b.service" }, event: "failed", level: "error", unit: "b.service" },
 ];

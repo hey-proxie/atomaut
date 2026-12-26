@@ -42,7 +42,6 @@ function sayRefusal(refused: CloseRefused | undefined, error: unknown): void {
   try {
     refused?.(error);
   } catch {
-    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // A caller's way of saying the refusal is never worth a rejection: the close is out beside the pass, and nothing awaits its answer.
   }
 }

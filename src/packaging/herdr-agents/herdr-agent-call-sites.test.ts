@@ -188,7 +188,6 @@ function tidyRosterQuietly(ledger: string): void {
   try {
     tidyRoster([{ label: LONG, status: "blocked" }], ledger, meter);
   } catch {
-    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // the tear-downs after the tell need a project; only the tell is read
   }
 }
