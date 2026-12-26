@@ -117,13 +117,13 @@ export function healthy(more: HealthyAnswers = {}) {
  * @param input.unitText the text `systemctl show` gives, or the `Error` it throws
  * @param input.fleetStatePath the fleet-watch state file
  * @param input.fleetDriftPath the fleet drift mirror file
- * @param input.completedAt the tick record's time, `null` for none
+ * @param input.completedAt the tick record's time; the record is written at it
  */
 export function readersFor({ github, stateDir: stateDirectory = freshDirectory(), unitText, fleetStatePath = join(stateDirectory, "fleet.json"), fleetDriftPath = join(stateDirectory, "fleet-drift-mirror.json"), completedAt = NOW - MINUTE }: ReadersForOptions) {
   const systemctlCalls: string[][] = ([]);
   const text = unitText ?? systemdShow({ ActiveState: "activating", StateChangeTimestamp: seconds(NOW - 1000), InactiveEnterTimestamp: seconds(NOW - 60_000) });
   const completionPath = join(stateDirectory, COMPLETION_FILE);
-  if (completedAt !== null) writeCompletion(completionPath, { at: completedAt, exit: 0 });
+  writeCompletion(completionPath, { at: completedAt, exit: 0 });
   const readers = createReaders({
     github, repo: REPO, stateDir: stateDirectory, fleetStatePath, fleetDriftPath, completionPath, unit: "example-work-tick.service",
     systemctl: async (argv) => { systemctlCalls.push(argv); if (Error.isError(text)) throw text; return text; },

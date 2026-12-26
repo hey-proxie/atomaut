@@ -60,26 +60,26 @@ test("the constants are the table's: N = 3 h, M = 120 min, 75 ticks, 60 min, and
 
 
 test("no-merge: trips at exactly 3 h since the last merge with work waiting, and not one millisecond under", () => {
-  const atThreshold = noMergeReading({ now: NOW, lastMergedAt: NOW - 3 * HOUR_MS, work: WORK });
+  const atThreshold = noMergeReading({ now: NOW, lastMergedAt: NOW - 3 * HOUR_MS, lastMergedIn: null, work: WORK });
   assert.equal(atThreshold.status, "tripped");
   assert.equal(atThreshold.firstTrippedAt, NOW, "first tripped = the last merge plus 3 h, derived rather than remembered");
-  assert.equal(noMergeReading({ now: NOW, lastMergedAt: NOW - 3 * HOUR_MS + 1, work: WORK }).status, "clear");
+  assert.equal(noMergeReading({ now: NOW, lastMergedAt: NOW - 3 * HOUR_MS + 1, lastMergedIn: null, work: WORK }).status, "clear");
 });
 
 test("no-merge: either kind of work counts (a green PR, a claimable row), and NO work is not a stall -- an empty queue is finished", () => {
   const old = NOW - 5 * HOUR_MS;
-  assert.equal(noMergeReading({ now: NOW, lastMergedAt: old, work: { greenPrs: 0, claimableRows: 2 } }).status, "tripped");
-  assert.equal(noMergeReading({ now: NOW, lastMergedAt: old, work: { greenPrs: 3, claimableRows: 0 } }).status, "tripped");
-  assert.equal(noMergeReading({ now: NOW, lastMergedAt: old, work: NO_WORK }).status, "clear");
+  assert.equal(noMergeReading({ now: NOW, lastMergedAt: old, lastMergedIn: null, work: { greenPrs: 0, claimableRows: 2 } }).status, "tripped");
+  assert.equal(noMergeReading({ now: NOW, lastMergedAt: old, lastMergedIn: null, work: { greenPrs: 3, claimableRows: 0 } }).status, "tripped");
+  assert.equal(noMergeReading({ now: NOW, lastMergedAt: old, lastMergedIn: null, work: NO_WORK }).status, "clear");
 });
 
 test("no-merge: a refused read is an UNKNOWN, never a clear -- the merge read, and the work read once the gap is over", () => {
-  const noMerge = noMergeReading({ now: NOW, lastMergedAt: null, work: WORK });
+  const noMerge = noMergeReading({ now: NOW, lastMergedAt: null, lastMergedIn: null, work: WORK });
   assert.equal(noMerge.status, "unknown");
   assert.match(noMerge.detail, /last merge could not be read/);
-  const noWork = noMergeReading({ now: NOW, lastMergedAt: NOW - 5 * HOUR_MS, work: null });
+  const noWork = noMergeReading({ now: NOW, lastMergedAt: NOW - 5 * HOUR_MS, lastMergedIn: null, work: null });
   assert.equal(noWork.status, "unknown");
-  assert.equal(noMergeReading({ now: NOW, lastMergedAt: NOW - HOUR_MS, work: null }).status, "clear",
+  assert.equal(noMergeReading({ now: NOW, lastMergedAt: NOW - HOUR_MS, lastMergedIn: null, work: null }).status, "clear",
     "inside the window a refused work read cannot matter, so a healthy tick is not turned into an unknown");
 });
 
@@ -257,7 +257,7 @@ test("#4047: the reverse order picks the project's merge, and the detail of a tr
   assert.equal(readingOf(last).status, "clear");
   const old = readLatestMerge(mergesOf({ [PROJECT_REPO]: ago(5 * HOUR_MS), [TOOL_REPO]: ago(4 * HOUR_MS) }).run, [PROJECT_REPO, TOOL_REPO]);
   assert.match(readingOf(old).detail, new RegExp(String.raw`\(.* in ${TOOL_REPO}\)`), "the later of the two is named");
-  assert.doesNotMatch(noMergeReading({ now: NOW, lastMergedAt: NOW - 4 * HOUR_MS, work: CLAIMABLE }).detail, / in /, "a caller that names none says none");
+  assert.doesNotMatch(noMergeReading({ now: NOW, lastMergedAt: NOW - 4 * HOUR_MS, lastMergedIn: null, work: CLAIMABLE }).detail, / in /, "a caller that names none says none");
 });
 
 test("#4047 POSITIVE CONTROL: both repositories' merges older than 3 h with a claimable row still trips", () => {

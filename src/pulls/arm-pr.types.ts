@@ -19,7 +19,7 @@ export type ArmSeams = {
 export type ArmTarget = {
   number: string; repo: string; read: ReturnType<typeof readPr>; run?: Run;
   sleep: typeof defaultSleep; log: LineSink; error: LineSink;
-  lanes?: ArmSeams["lanes"]; deliberate?: ArmSeams["deliberate"];
+  lanes: { lanes: Lane[]; } | null; deliberate?: ArmSeams["deliberate"];
 };
 
 /** Whether a pull request may be armed, and the reason. */

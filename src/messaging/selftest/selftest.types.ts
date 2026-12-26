@@ -44,7 +44,7 @@ export type QueueLocation = { queue: QueuePort; queuePath?: string; };
 export type ChangedFilesSeam = (lastPassed: string, current: string) => string[] | null;
 
 /** The options a tick decides whether to run with: the release, the clock and the ports. */
-export type TickOptions = { home?: string; now?: () => number; current?: string | null; changedFiles?: ChangedFilesSeam; queue?: QueuePort; queuePath?: string; agents?: SeatRoster; recorder?: ReturnType<typeof createRecorder>; };
+export type TickOptions = { home?: string; now?: () => number; current: string | null; changedFiles?: ChangedFilesSeam; queue?: QueuePort; queuePath?: string; agents?: SeatRoster; recorder?: ReturnType<typeof createRecorder>; };
 
 /** What the tick needs to decide whether a run is due. */
 export type DueInput = { state: ReturnType<typeof readState>; current: string | null; changedFiles: ChangedFilesSeam | undefined; at: number; };

@@ -98,7 +98,7 @@ describe("chairman:record", () => {
   test("words that are not the ones the ledger hashed, or a message whose hash was withheld, are refused", async () => {
     const [ledger, github] = [freshLedger(), fakeGithub()];
     takeIn(ledger);
-    takeIn(ledger, { ref: "47", updateId: 14, sha256: null });
+    takeIn(ledger, { ref: "47", updateId: 14 }, null);
     const recorder = createRecorder({ ledger, github });
     const invented = await recorder.record({ row: ROW, ref: REF, text: "Yes, do C." });
     const withheld = await recorder.record({ row: ROW, ref: "47", text: WORDS });
@@ -165,9 +165,9 @@ async function run(argv: string[], { messaging = true, env: environment = GH_ACC
  * @param options the message taken in
  * @param options.ref the ref `converse` gives it
  * @param options.updateId the Telegram update id
- * @param options.sha256 the hash the receipt holds, or null when it is withheld
+ * @param sha256 the hash the receipt holds, or null when it is withheld; left out, it is the hash of WORDS
  */
-function takeIn(ledger: Ledger, { ref = REF, updateId = 11, sha256 = WORDS_SHA256 }: TakeInOptions = {}) {
+function takeIn(ledger: Ledger, { ref = REF, updateId = 11 }: TakeInOptions = {}, sha256: string | null = WORDS_SHA256) {
   ledger.append({ direction: "in", updateId, verdict: "forward", reason: null, kind: "message", userId: 7, chatId: 7, chatType: "private", length: WORDS.length, sha256 });
   ledger.append({ direction: "in", origin: "converse", updateId, messageRef: ref, verdict: "queued", handoff: "handoff/liaison/x", ackRef: "46", error: null });
 }

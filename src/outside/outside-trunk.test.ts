@@ -26,7 +26,7 @@ const sha = (n: number): string => String(n).padEnd(40, "a");
  * A rig whose children answer by the table (default 0), whose state is a variable and whose commits are the list; everything it was asked is recorded.
  * @param given the rig's options, each one replacing a default
  * @param given.answers the exit code each check answers with, by its name; a check not listed answers 0
- * @param given.commits the commits the rig reads, or null when they cannot be read
+ * @param given.commits `{ list }` holds the commits the rig reads, and `list: null` when they cannot be read; left out, the rig reads two commits
  * @param given.over the dependencies that replace the rig's defaults
  */
 function rig({ answers, commits, ...over }: RigOptions = {}) {
@@ -38,7 +38,7 @@ function rig({ answers, commits, ...over }: RigOptions = {}) {
     switches: ON, now: NOW, say: (line) => { said.push(line); },
     readState: () => state,
     writeState: (next) => { state = next; written.push(next); },
-    commits: () => (commits === undefined ? [sha(1), sha(2)] : commits),
+    commits: () => (commits === undefined ? [sha(1), sha(2)] : commits.list),
     run: (check): Outcome => {
       ran.push(check);
       const code = answers?.[check.name] === undefined ? 0 : answers[check.name];
@@ -155,7 +155,7 @@ test("6. A COMMIT IS ANSWERED ONLY BY VERDICTS: a refusal (1) is an answer, a co
 
 test("7. A LONG WINDOW IS TAKEN IN PARTS: only MAX_SHAS_PER_RUN commits are asked and the rest are reported skipped, then asked next run", () => {
   const many = Array.from({ length: MAX_SHAS_PER_RUN + 2 }, (_, i) => sha(i + 1));
-  const { deps, ran, state } = rig({ commits: many });
+  const { deps, ran, state } = rig({ commits: { list: many } });
   const first = outsideTrunk(deps);
   assert.equal(first.ran && first.skipped, 2);
   assert.equal(Object.keys(state()?.checked ?? {}).length, MAX_SHAS_PER_RUN);
@@ -191,7 +191,7 @@ test("7c. NO OWED COMMIT IS DROPPED, AND ONE THAT CANNOT BE ASKED DOES NOT STARV
   const stuck = new Set(many.slice(0, MAX_SHAS_PER_RUN));
   const answers: Record<string, number | null> = {};
   for (const s of stuck) answers[`trunk-revert-guard ${s.slice(0, 10)}`] = 2;
-  const { deps, said, state, ran } = rig({ commits: many, answers });
+  const { deps, said, state, ran } = rig({ commits: { list: many }, answers });
   outsideTrunk(deps);
   assert.equal(state()?.owed.length, 250, "every commit is still owed or answered: 250 asked-or-waiting, none dropped (5 asked and stuck, 245 waiting)");
   assert.deepEqual(said.filter((line) => /dropped/.test(line)), []);
@@ -239,7 +239,7 @@ test("7d. THE STATE FILE: OUTSIDE_TRUNK_STATE names it with no host declaration,
 });
 
 test("8. COMMITS THAT CANNOT BE READ: nothing runs, nothing is written, and the line says so", () => {
-  const { deps, ran, said, written } = rig({ commits: null });
+  const { deps, ran, said, written } = rig({ commits: { list: null } });
   assert.deepEqual(outsideTrunk(deps), { ran: false, why: "commits-unreadable" });
   assert.deepEqual([ran, written], [[], []]);
   assert.match(said.join("\n"), /could not be read, so nothing ran/);

@@ -202,7 +202,7 @@ function orgHealthPrompt(reading: Reading, tripped: Reading[]): string {
  * @param facts.sessionPrOutside the named classed-OUTSIDE pull requests; `enabled` is `reviews.outsideSessionPr`'s decision
  */
 export function orgHealthReadings(facts: OrgHealthFacts): Reading[] {
-  return [noMergeReading(facts), redPrReading(facts), refusedRowReading(facts),
+  return [noMergeReading({ now: facts.now, lastMergedAt: facts.lastMergedAt, lastMergedIn: facts.lastMergedIn ?? null, work: facts.work }), redPrReading(facts), refusedRowReading(facts),
     primaryReading({ now: facts.now, drift: facts.drift, since: facts.primarySince }),
     ...askedReadings(facts), ...workReadings(facts), ...shapeReadings(facts), ...releaseReadings(facts), ...ledgerReadings(facts), ...approvedReadings(facts)];
 }

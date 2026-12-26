@@ -273,7 +273,7 @@ const unexpectedGh = (arguments_: string[]): string => { throw new Error(`unexpe
 test("agent-org#1627: `arm-pr` under the pass judges authorship from the lanes the caller passed, not from the home checkout's file", () => {
   const LEADS = "a11ign-ai-leads";
   const PIPELINE: Lane = { lane: "the pipeline", owner: "ceo", branchPrefixes: ["ceo/"], paths: [".github/workflows/"], why: "trunk health", reviewOnly: true };
-  const drive = (lanes?: PassedLanes | null) => {
+  const drive = (lanes?: PassedLanes) => {
     const scene = world([OPEN]);
     scene.pull(7).author = LEADS;
     scene.rowsWorld.tail.readouts.pulls.set(`${REPO}#7`, { title: "", body: "", additions: 0, deletions: 0, files: [".github/workflows/ci.yml"] });
