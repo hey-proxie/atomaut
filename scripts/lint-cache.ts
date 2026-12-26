@@ -4,6 +4,7 @@ import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { compareCodeUnits } from "../src/lib/code-unit-order.ts";
+import { memoryLimit } from "./memory-limit.ts";
 import type { DeclaredManifest, InstalledManifest, LintResult, LintRun } from "./lint-cache.types.ts";
 import { isStartedAs } from "../src/suite-slots/suite-slots.ts";
 
@@ -58,10 +59,11 @@ export function runKeyedEslint(run: LintRun): LintResult {
  * The ESLint arguments for a run: the keyed cache, content-hashed so a checkout that touches every mtime still hits it.
  * @param run the lint run whose arguments these are
  * @param key the cache key that names the cache location
+ * @param limit the bytes the command may use, or null for no limit: under one, ESLint lints in one process, because a cold lint of the whole tree held 6.4 GB with its own choice of workers and 1.7 GB with none (HEY-416)
  */
-export function eslintArguments(run: LintRun, key: string): string[] {
+export function eslintArguments(run: LintRun, key: string, limit: number | null = memoryLimit()): string[] {
   return [run.eslintEntry, "--cache", "--cache-strategy", "content", "--cache-location", lintCacheFile(run.root, key),
-    "--concurrency", "auto", "--no-warn-ignored", "--no-error-on-unmatched-pattern", ...(run.extraArgs ?? []), ...run.targets];
+    "--concurrency", limit === null ? "auto" : "off", "--no-warn-ignored", "--no-error-on-unmatched-pattern", ...(run.extraArgs ?? []), ...run.targets];
 }
 
 /**

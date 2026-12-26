@@ -3,7 +3,9 @@
 /** `check:changed` STARTS NO MORE TEST WORKERS THAN ITS COMMAND'S MEMORY HOLDS (HEY-416): the toolchain's 8 passed a worker command's 4 GiB on their own. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { memoryLimit, workerArguments } from "../../scripts/test-workers.ts";
+import { eslintArguments } from "../../scripts/lint-cache.ts";
+import { memoryLimit } from "../../scripts/memory-limit.ts";
+import { workerArguments } from "../../scripts/test-workers.ts";
 
 const GIB = 1024 ** 3;
 
@@ -24,4 +26,15 @@ test("the limit is the smallest memory.max of the command's control group and th
 test("no limit is named by any group, or there is no control group: there is no limit", () => {
   assert.equal(memoryLimit((path) => (path === "/proc/self/cgroup" ? "0::/a\n" : "max\n"), "/cg"), null);
   assert.equal(memoryLimit(() => null, "/cg"), null);
+});
+
+/** The value ESLint is given for `--concurrency` in a command that may use `limit` bytes. */
+function concurrencyUnder(limit: number | null): string {
+  const given = eslintArguments({ root: "/r", eslintEntry: "eslint.js", targets: ["src"] }, "key", limit);
+  return given[given.indexOf("--concurrency") + 1];
+}
+
+test("a command under a memory limit lints in one process, and one with no limit lets ESLint choose: each of its workers holds its own plugins", () => {
+  assert.equal(concurrencyUnder(4 * GIB), "off");
+  assert.equal(concurrencyUnder(null), "auto");
 });
