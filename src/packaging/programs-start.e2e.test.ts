@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { startEach } from "./programs-start.test.support.ts";
+import { startEach, startProgram } from "./programs-start.test.support.ts";
 
 const MODULE = fileURLToPath(new URL("../ticket-mode/watchdog.ts", import.meta.url));
 
@@ -18,6 +18,26 @@ test("a program whose start is taken out is reported, also when a comment still 
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test("a program that is started can open no port and make no connection, on any version of node", () => {
+  const directory = mkdtempSync(join(tmpdir(), "programs-start-network-"));
+  try {
+    const attempts = { "port.ts": 'createServer().listen(0, () => console.log("NETWORK OPEN"));', "connection.ts": 'connect(9, "127.0.0.1").on("error", () => console.log("NETWORK OPEN"));' };
+    for (const [name, attempt] of Object.entries(attempts)) assert.match(saidBy(join(directory, name), attempt), /may not use the network/);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+/**
+ * What a program writes that makes the attempt.
+ * @param file where the program is written
+ * @param attempt its one statement
+ */
+function saidBy(file: string, attempt: string): string {
+  writeFileSync(file, `import { connect, createServer } from "node:net";\n${attempt}\n`);
+  return startProgram(file, process.env).said;
+}
 
 /**
  * Writes the same program twice: with its start, and with the start only in a comment.

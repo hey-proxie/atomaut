@@ -37,6 +37,7 @@ export const SHAPE_RULES = {
   vectorError: /^\S+Z +ERROR /,
   vectorWarn: /^\S+Z +WARN /,
   vectorQuiet: /^\S+Z +(INFO|DEBUG|TRACE) /,
+  vectorLastCursor: /^\S+Z +ERROR .*: Invalid record from journald, discarding\. .* text=-- cursor: /,
   updateUnit: /-auto-update\.service$/,
   printedDiff: /^atomaut update:   \/\S+: [+-]( |$)/,
   instanceUnit: /-instance\.service$/,
@@ -82,9 +83,16 @@ function statedLevel(unit: string, line: string): Level | null {
   if (SHAPE_RULES.statedWarn.test(line)) return "warn";
   if (SHAPE_RULES.statedInfo.test(line)) return "info";
   if (unit === "docker.service") return levelOfShapes(line, { error: SHAPE_RULES.dockerError, warn: SHAPE_RULES.dockerWarn, info: SHAPE_RULES.dockerQuiet });
-  if (unit === "monitoring-vector.service") return levelOfShapes(line, { error: SHAPE_RULES.vectorError, warn: SHAPE_RULES.vectorWarn, info: SHAPE_RULES.vectorQuiet });
+  if (unit === "monitoring-vector.service") return levelOfVector(line);
   return null;
 }
+
+/**
+ * The level after Vector's timestamp in a `line` of its own, or null. As Vector stops, the `journalctl` it reads ends with its place in the journal, `-- cursor: ...`, which Vector reads as a record and
+ * discards with an error: no record is lost, so that one is info.
+ */
+const levelOfVector = (line: string): Level | null =>
+  SHAPE_RULES.vectorLastCursor.test(line) ? "info" : levelOfShapes(line, { error: SHAPE_RULES.vectorError, warn: SHAPE_RULES.vectorWarn, info: SHAPE_RULES.vectorQuiet });
 
 /** The level whose shape in `shapes` the `line` matches, or null. */
 const levelOfShapes = (line: string, shapes: Readonly<Record<Level, RegExp>>): Level | null => (["error", "warn", "info"] as const).find((level) => shapes[level].test(line)) ?? null;

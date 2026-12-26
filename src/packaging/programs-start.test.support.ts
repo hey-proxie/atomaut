@@ -2,7 +2,7 @@
  * Test support: starts the programs of the command table for real, with a flag none of them has.
  *
  * A program that lost its start loads, does nothing and exits 0. One that starts refuses the flag, says how it is used, or says what it lacks.
- * Nothing it does can reach further: node's permission mode refuses it every write and every connection, and `git` is the one program on its `PATH`.
+ * Nothing it does can reach further: node's permission mode refuses it every write, `no-network-preload.ts` every port and connection, and `git` is the one program on its `PATH`.
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -12,10 +12,11 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { COMMANDS } from "../commands.ts";
 import { layFixtureProject } from "../test-host/test-host.ts";
-import type { ProgramGroup, StartOutcome } from "./programs-start.test.support.types.ts";
+import type { ProgramEnd, ProgramGroup, StartOutcome } from "./programs-start.test.support.types.ts";
 
 const SRC = fileURLToPath(new URL("..", import.meta.url));
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
+const NO_NETWORK = new URL("../test-host/no-network-preload.ts", import.meta.url).href;
 const START_MS = 30_000;
 /** What is written when a file could not even be loaded: that says nothing about its start. */
 const NOT_LOADED = /ProjectDeclarationRefusal|ERR_MODULE_NOT_FOUND|SyntaxError|ReferenceError/;
@@ -91,9 +92,19 @@ function turnMessagingOn(declaration: string): void {
  * @param environment the whole environment it gets
  */
 function outcomeOf(file: string, environment: NodeJS.ProcessEnv): StartOutcome["outcome"] {
-  const argv = ["--permission", "--allow-fs-read=*", "--allow-child-process", "--no-warnings", file, "--no-such-flag"];
+  const { status, said } = startProgram(file, environment);
+  if (status === null || NOT_LOADED.test(said)) return `not loaded: ${said.slice(0, 600)}`;
+  return said === "" && status === 0 ? "did nothing" : "started";
+}
+
+/**
+ * Starts the file with the unknown flag, held back from everything outside it.
+ * @param file its absolute path
+ * @param environment the whole environment it gets
+ * @returns its exit code, null when it had to be stopped, and all it wrote
+ */
+export function startProgram(file: string, environment: NodeJS.ProcessEnv): ProgramEnd {
+  const argv = ["--permission", "--allow-fs-read=*", "--allow-child-process", "--no-warnings", `--import=${NO_NETWORK}`, file, "--no-such-flag"];
   const run = spawnSync(process.execPath, argv, { cwd: environment.HOME, encoding: "utf8", env: environment, timeout: START_MS });
-  const said = `${run.stdout}${run.stderr}`;
-  if (run.status === null || NOT_LOADED.test(said)) return `not loaded: ${said.slice(0, 600)}`;
-  return said === "" && run.status === 0 ? "did nothing" : "started";
+  return { status: run.status, said: `${run.stdout}${run.stderr}` };
 }

@@ -17,6 +17,7 @@ import assert from "node:assert/strict";
 
 test("a worker opens a draft and nothing past it: ready, merge, review, reviewers, workflows, force pushes and assumego are refused", () => {
   assert.equal(bash("gh pr create --title t --body b"), 2, "a pull request that is not a draft");
+  assert.equal(toolVerdict("Bash", { command: "gh pr create --title t --body b" }).say.join("\n"), "ticket-mode: open the pull request as a draft: run the brief's `pr:open create` command with `--draft`", "HEY-423: the refusal sends the worker to pr:open, not back to gh");
   assert.equal(bash("gh pr create --draft --title t --body b"), 0, "POSITIVE CONTROL: a draft is allowed");
   for (const refused of ["gh pr ready 12", "gh pr merge 12 --squash", "gh pr review 12 --approve", "gh pr edit 12 --add-reviewer x", "gh workflow run ci.yml",
     "git push --force origin b", "git push -f origin b", "git push --force-with-lease", "git push origin +b", "assumego prod"]) {

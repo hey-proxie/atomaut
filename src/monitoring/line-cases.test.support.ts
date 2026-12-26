@@ -25,6 +25,11 @@ const docker = (level: string) => `time="2026-12-24T18:56:32.931079355Z" level=$
 const UPDATE = "atomaut-auto-update.service";
 const OWN_INSTANCE = "atomaut-instance.service";
 const VECTOR = "monitoring-vector.service";
+/** What Vector says of a `text` from `journalctl` that is no record. */
+const discarded = (text: string): string =>
+  `2026-12-26T02:00:37.348976Z ERROR source{component_kind="source" component_id=journal component_type=journald}: vector::internal_events::journald: Invalid record from journald, discarding. error=Error("invalid number", line: 1, column: 2) text=${text} error_type="parser_failed" stage="processing"`;
+/** The last line `journalctl` writes as Vector stops: its place in the journal. */
+const LAST_CURSOR = discarded("-- cursor: s=c5aca644e6f04cd68239efba9b564b3a;i=29c849;b=cb05920ff3e44403a85241ef5b91330c;m=ad240ff612;t=6637fce85830f;x=2c2f8f78fe613ce2");
 const TRACE = "a11ign-trace-ingest.service";
 const VERDICT = "atomaut update:   /home/ai/reviewer/bin/pr-review-verdict:";
 const DIFF_LINE = `${VERDICT} + #        4  COULD NOT TELL whether it has one, or what the named commit is (a \`gh\` read failed). Nothing was posted; the door is safe to run again.`;
@@ -159,6 +164,7 @@ export const NOT_ERRORS: readonly [string, string][] = [
   ["python3", ANSIBLE_INVOKED],
   ["python3", "ansible-ansible.legacy.command Invoked with cmd=echo 'the copy failed level=error'"],
   [FLEET_FOLLOW, recap(0, 0)],
+  [VECTOR, LAST_CURSOR],
 ];
 
 /** Their nearest neighbours that are failures. */
@@ -171,6 +177,8 @@ export const STILL_ERRORS: readonly [string, string][] = [
   [TMP_PRUNE, "  [cause]: Error: ENOENT: no such file or directory"],
   ["a.service", "request refused 3 times"],
   ["a.service", "  at connect: connection refused"],
+  [VECTOR, discarded('{"MESSAGE": 1')],
+  ["b.service", LAST_CURSOR],
   ...LOUD,
   ...LAST_LOUD,
   ["b.service", NO_UTMP_LOGOUT],
@@ -210,6 +218,7 @@ export const EVENT_CASES: readonly EventCase[] = [
     ["a ticket's failed process", OWN_INSTANCE, PROCESS_FAILED],
     ["snapd with nothing to update", "snapd.service", NO_SNAP_UPDATES],
     ["Vector's warning", VECTOR, VECTOR_RETRY],
+    ["the last line of the journalctl Vector reads", VECTOR, LAST_CURSOR],
   ] as const).map(([name, unit, message]) => ({ name: `${name} at a priority of error`, fields: { message, PRIORITY: "3", _SYSTEMD_USER_UNIT: unit }, event: "log", level: "error", unit })),
   ...([["warning", PWSH_WARNING, "4"], ["error", PWSH_ERROR, "3"]] as const).map(([kind, message, PRIORITY]) =>
     ({ name: `PowerShell's ${kind} in a worker's run scope`, fields: { message, PRIORITY, SYSLOG_IDENTIFIER: "powershell", _SYSTEMD_USER_UNIT: WORKER_SCOPE }, event: "log", level: "info", unit: WORKER_SCOPE })),
