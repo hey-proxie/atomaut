@@ -123,7 +123,7 @@ const DECLARED_HISTORY_POPULATION: Declaration[] = [
   { name: "gh-identity-host-check.test.ts", reason: "imports `host-units.ts` for the drift report, the same edge `host-units.test.ts` has; it was in the `host-units` folder before" },
   { name: "gh-identity.test.ts", reason: "its folder holds `gh-account-declarations.test.ts`, which imports `host-units.ts` and was in the `host-units` folder before" },
   { name: "host-check-home-specifier.test.ts", reason: "imports `host-units.ts` for `missingUnitPrograms`, the same edge; the scan reads `src/packaging` only, and this file was in `src/` before" },
-  { name: "host-check.test.ts", reason: "its folder holds `host-identity-canary.test.ts`, which reaches `host-units.ts` through `host-units-project.ts` and was in `src/` before" },
+  { name: "host-check.test.ts", reason: "its folder holds `host-identity-canary.test.ts`, which reaches the `git log --all` of `host-units/` through `gh-wrapper-and-notes.ts` and was in `src/` before" },
   { name: "host-project.test.ts", reason: "its folder holds `host-units-project-checkout.test.ts`, which imports `host-units.ts` and was in `src/` before" },
   { name: "unit-programs.test.ts", reason: "its folder holds six tests of the shipped units, which import `host-units.ts` and were in the `host-units` folder before" },
   { name: "home-checkout-refusal.test.ts", reason: "#3039: imports `host-units.ts` for `hostUnitDrift` and `hostUnitsInstall`, the same edge `host-units.test.ts` has" },
