@@ -66,7 +66,8 @@ export const EQUAL_PATCH_RULE = "Write your verdict file at the top of your chec
 
 /** What the reviewer is asked to say of a send-back (HEY-375), so the board can count the two kinds. It changes nothing about what is approved or refused. */
 export const SEND_BACK_RULE = "A verdict that asks for changes carries one line of its own, after its first line: `Send-back: paperwork` when every finding is answered by editing the pull request's body or its `.acceptance/` file alone, else `Send-back: code`. "
-  + "An approval carries no such line. The line changes nothing about what you approve or refuse.";
+  + "Below that line it carries one more, `Reason: <word>`, the word of the first finding that blocks: `untested` (a change that no test fails on), `acceptance` (an exception against the acceptance), `contract` (the contract is not met), `paperwork` (the body or the `.acceptance/` file alone) or `other`. "
+  + "An approval carries no such lines. They change nothing about what you approve or refuse.";
 
 /** What the reviewer is told when it is given no Done-when: the pool holds no ticket for the pull request (one a person opened, or a run since removed), or the ticket has no such section. */
 export const NO_TICKET_LINE = "The board gave no Done-when for this pull request, so the pull request body and its `.acceptance/` file are the only copy of the contract you have.";

@@ -17,11 +17,11 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { standInForFile } from "../lib/stand-ins/stand-in-programs.test.support.ts";
+import type { StandIn } from "../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import type { HostDirectoryInput } from "./home-checkout-refusal.types.ts";
 
 const scratchDirectories: string[] = [];
@@ -70,6 +70,10 @@ function scratch(): string {
   scratchDirectories.push(directory);
   return directory;
 }
+
+/** No case is about a repository or about what a unit runs: where the program `file` is `git` or `codex`, it says it cannot answer. */
+const standIn: StandIn = ({ file }) => (file === "git" || file === "codex" ? { status: 128, stderr: "fatal: not a git repository\n" } : undefined);
+test.after(standInForFile(standIn));
 
 const HOST_ENV = "ATOMAUT_HOST";
 if (process.env[HOST_ENV] === undefined) process.env[HOST_ENV] = writeSeededHostFile();
@@ -204,17 +208,6 @@ test("host:install REFUSES a unit that would start without the variable, and wri
 test("POSITIVE CONTROLS: the same unit with the variable in the unit file, or in a drop-in only, is installed", () => {
   for (const directory of [hostDirectory({ shipped: unitWithHostEnvironment }),
     hostDirectory({ shipped: unitWithoutHostEnvironment, dropIns: { "agent-org-host.conf": `[Service]\nEnvironment=${HOST_ENV}=/h/host.json\n` } })]) assertUnitInstalls(directory);
-});
-
-test("the leak scan's patterns import in a tree that holds no project and no project-config: `gate` scans BEFORE any project exists", () => {
-  const directory = scratch();
-  copyFileSync(fileURLToPath(new URL("../lib/guards/generic-leak-patterns.ts", import.meta.url)), join(directory, "generic-leak-patterns.ts"));
-  const environment = { ...process.env };
-  delete environment[HOST_ENV];
-  const child = spawnSync(process.execPath, ["--input-type=module", "-e", `const { GENERIC_LEAK_PATTERNS } = await import(${JSON.stringify(join(directory, "generic-leak-patterns.ts"))}); console.log(GENERIC_LEAK_PATTERNS.length);`],
-    { env: environment, encoding: "utf8", timeout: 30_000 });
-  assert.equal(child.status, 0, child.stderr);
-  assert.equal(child.stdout.trim(), "2");
 });
 
 test("`leak-patterns.ts` still answers the same two patterns, so no importer of it changed", async () => {

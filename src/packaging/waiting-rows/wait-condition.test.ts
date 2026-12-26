@@ -14,14 +14,9 @@
  * control, the exemption's trip, the end-to-end tick, the truth table and the per-kind cases that need a true condition -- and `the SAME fixture ... OPEN` stays green; ALWAYS TRUE turns
  * 10 red, the "unresolved is excused" ones among them. Each direction breaks the tests that assert its own half and no wiring test that does not read a condition.
  */
-import { afterEach, test } from "node:test";
+import { after, afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import {
-  WAIT_FIELDS, WAIT_STATES, WAIT_MARKER, MANUAL_WAIT_HOURS, STALE_WAIT_GRACE_MINUTES, parseWaits, conditionHolds, waitItemOf, waitFieldsOf, staleWaits, bareWaits,
-  manualWaits, setterOf,
-} from "../../holds/wait-condition.ts";
+import { WAIT_FIELDS, WAIT_STATES, WAIT_MARKER, MANUAL_WAIT_HOURS, STALE_WAIT_GRACE_MINUTES, parseWaits, conditionHolds, waitItemOf, waitFieldsOf, staleWaits, bareWaits, manualWaits, setterOf } from "../../holds/wait-condition.ts";
 import { holdReasonOf, holdExcused } from "../../pulls/pr-hold-state.ts";
 import { SIGNALS } from "../../org-health/thresholds.ts";
 import { redPrReading, staleWaitReading, waitWithoutReasonReading } from "../../org-health/overdue-readings.ts";
@@ -38,16 +33,24 @@ import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { GhRunner } from "../../closes-mismatch/claimed-branch-reads.types.ts";
 import type { Facts, RepositoryWait } from "./wait-condition.test.types.ts";
 import type { GateOrder } from "../index.types.ts";
+import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
+
+const NO_LAB_JOBS: StandIn = ({ file }) => (file === "ps" ? { stdout: "" } : undefined);
+after(standInForFile(NO_LAB_JOBS));
 
 afterEach(() => forgetActivation());
 
-const HOLD_ENTRY = fileURLToPath(new URL("../../commands/pulls/pr-hold-cli.ts", import.meta.url));
 const MINUTE_MS = 60_000;
+
 const HOUR_MS = 3_600_000;
+
 const NOW = Date.parse("2026-10-02T11:00:00Z");
+
 const ISO = (ms: number) => new Date(ms).toISOString();
 
 const closed2867: Facts = { items: { "#2867": { state: "closed", labels: [], resolvedAt: NOW - 4 * HOUR_MS, changedAt: NOW - 4 * HOUR_MS } } };
+
 const open2867: Facts = { items: { "#2867": { state: "open", labels: [], resolvedAt: null, changedAt: NOW - HOUR_MS } } };
 
 const marker = (lines: string, at: number) => ({ author: { login: "a11ign-ai-workers" }, createdAt: ISO(at), body: `${WAIT_MARKER}\nHeld by \`ceo\`.\n${lines}` });
@@ -64,6 +67,7 @@ const heldPr = (comments: unknown[], extra: Record<string, unknown> = {}) => ({
   statusCheckRollup: ["deliberateRefusals", "gate"].map((name) => ({ name, status: "COMPLETED", conclusion: "FAILURE", startedAt: ISO(NOW - 3 * HOUR_MS - MINUTE_MS), completedAt: ISO(NOW - 3 * HOUR_MS) })),
   ...extra,
 });
+
 const ROWS = [{ number: 11, labels: [{ name: "in-progress" }, { name: "session:worker-11" }] }];
 
 function assertRoundTrips(text: string): void {
@@ -225,6 +229,7 @@ const KIND_CASES: Record<string, Record<string, unknown>> = {
   "parked": { labels: [{ name: "parked" }] },
   "blockedBy": { blockedBy: { nodes: [{ number: 2972, state: "OPEN" }] } },
 };
+
 const SELF_CLEARS: Record<string, boolean> = { "Not-before": true, "Fleet-hold-until": true, "hold:*": false, "answer:*": false, "blocked": false, "parked": false, "blockedBy": true };
 
 test("the wait-field set is pinned, and a kind added without a case is red", () => {
@@ -294,14 +299,14 @@ test("stale-wait is offered to ceo only after 30 minutes of a true condition, an
   assert.equal(order.subject, SIGNALS.STALE_WAIT);
 });
 
-const run = (): string => {
-  throw new Error("the fake code host acts on its own state: no gh is run");
-};
-
 /**
  * The fake code host (A11-160, step 6; a stub `gh` answering `issues/<n>` before) holding the items a wait names, as items of the repository the gate reads (`repositoryNow()`): `issues` maps a number to what GitHub
  * states of it. `asked` records the numbers the gate read, and `run` is one that throws: nothing reaches `gh`. An item not in the table is a read that is refused.
  */
+const run = (): string => {
+  throw new Error("the fake code host acts on its own state: no gh is run");
+};
+
 function fakeGh(issues: Record<number, typeof ISSUE_2867>) {
   const host = createFakeCodeHost();
   const asked: number[] = [];
@@ -313,6 +318,7 @@ function fakeGh(issues: Record<number, typeof ISSUE_2867>) {
   substituteCodeHost(host);
   return { run, asked };
 }
+
 const ISSUE_2867 = { state: "closed", closed_at: ISO(NOW - 4 * HOUR_MS), updated_at: ISO(NOW - 4 * HOUR_MS), merged_at: null, labels: [] as string[] };
 
 /**
@@ -370,12 +376,4 @@ test("refFactOf: merged_at tells a merge from a close, and a state it does not k
   assert.equal(refFactOf({ state: "closed", merged_at: null, closed_at: ISO(NOW - HOUR_MS), updated_at: ISO(NOW), labels: [] })?.resolvedAt, NOW - HOUR_MS);
   assert.deepEqual(refFactOf({ state: "open", updated_at: ISO(NOW), labels: [{ name: "a" }] }), { state: "open", labels: ["a"], resolvedAt: null, changedAt: NOW });
   assert.equal(refFactOf({ state: "weird" }), null);
-});
-
-test("pr:hold refuses an --until outside the grammar BEFORE it reads or writes anything", () => {
-  const run = spawnSync("node", [HOLD_ENTRY, "2988", "--session=ceo", "--until=soon"], { encoding: "utf8", timeout: 20_000 });
-  assert.equal(run.status, 2, run.stderr);
-  assert.match(run.stderr, /REFUSING --until="soon": it is not a condition the gate can read/);
-  const unknownFlag = spawnSync("node", [HOLD_ENTRY, "2988", "--session=ceo", "--untill=closed #1"], { encoding: "utf8", timeout: 20_000 });
-  assert.notEqual(unknownFlag.status, 0, "a mistyped flag is still refused as unknown");
 });

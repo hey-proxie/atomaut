@@ -127,6 +127,7 @@ export class ReadNotice {
 
   #tell(found: Finding): void {
     this.#seams.tell(found.unit, messageOf(found));
+    this.#seams.noticed?.(found.unit);
     const what = found.command === null ? "processes" : `command \`${shown(found.command)}\` (pid ${found.command.pid})`;
     this.#seams.log(`host pressure: read notice for ${nameOf(found.unit)}: its ${what} stalls the disk: ${figuresOf(found)}`);
   }

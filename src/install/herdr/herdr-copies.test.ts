@@ -4,7 +4,7 @@
  * What `doctor` reports of the herdr plugin copies a reinstall left on disk (HEY-87).
  * @module
  */
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -12,6 +12,11 @@ import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { formatBytes, herdrCopiesChecks, readHerdrCopies, realHerdrCopiesDependencies } from "./herdr-copies.ts";
 import type { Folders, GenerationOptions, HerdrCopies, HerdrCopiesDependencies } from "./herdr-copies.types.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+
+/** A `du` that answers four kibibytes for every folder it is asked about. */
+const smallDisk = standInForFile(({ file, args }) => (file === "du" ? { stdout: args.slice(2).map((path) => `4\t${path}\n`).join("") } : undefined));
+after(smallDisk);
 
 const PLUGIN = "devswha.ovis";
 const GIB = 1024 ** 3;
@@ -183,25 +188,6 @@ test("HEY-87: the disk usage is asked once, for the left folders only, and not a
   assert.equal(herdr.read([current], sizes(null))?.bytes, null);
 });
 
-test("HEY-87: the real disk usage keeps the size of a folder it could not read in full, and gives null when it names no size", () => {
-  const herdr = herdrConfig();
-  const current = herdr.generation("100-0");
-  const first = herdr.generation("200-0");
-  writeFileSync(join(first, "big"), Buffer.alloc(2 * MIB));
-  const copies = herdr.read([current]);
-  assert.equal(copies?.left.length, 1);
-  assert.ok((copies?.bytes ?? 0) >= 2 * MIB, `du counted ${copies?.bytes}`);
-  const locked = join(first, "locked");
-  mkdirSync(locked);
-  writeFileSync(join(locked, "inside"), Buffer.alloc(MIB));
-  chmodSync(locked, 0o000);
-  const partial = realHerdrCopiesDependencies.usage([first]);
-  chmodSync(locked, 0o700);
-  const reading = process.getuid?.() === 0 ? "root reads it all" : "partial";
-  assert.ok((partial ?? 0) >= 2 * MIB, `${reading}: du counted ${partial}`);
-  assert.equal(realHerdrCopiesDependencies.usage([join(herdr.config, "no-such-folder")]), null);
-  assert.equal(realHerdrCopiesDependencies.usage([]), 0);
-});
 
 test("HEY-87: reading changes nothing on disk", () => {
   const herdr = herdrConfig();

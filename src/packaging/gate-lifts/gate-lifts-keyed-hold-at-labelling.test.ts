@@ -3,7 +3,7 @@
 /**
  * `declaredRepositoryKeys()` reads the keyed repositories from `ATOMAUT_HOST`, as the row's Acceptance sets it; a host that declares no `agent-org` key makes every keyed case below red for a reason that has nothing to do with the gate.
  */
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { WAIT_MARKER } from "../../holds/wait-condition.ts";
 import { decide } from "../../work-gate/tick/tick-decisions-and-flags.ts";
@@ -14,6 +14,12 @@ import { workGateSource } from "../../lib/source-reading/work-gate-source.ts";
 import type {
   Issue, KeyedPrOptions, NegativeControl, OrderWithSubject, Release, TickFlags, TickOrder, TickPullRequests,
 } from "./gate-lifts-keyed-hold-at-labelling.types.ts";
+import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
+
+/** A tick reads the host's processes: where the program `file` is `ps`, it lists none. */
+const standIn: StandIn = ({ file }) => (file === "ps" ? { stdout: "" } : undefined);
+after(standInForFile(standIn));
 
 const MINUTE_MS = 60_000;
 const NOW = Date.parse("2026-10-08T18:00:00Z");

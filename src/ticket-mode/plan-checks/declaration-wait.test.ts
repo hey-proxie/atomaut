@@ -57,7 +57,7 @@ const needsYouEvents = ({ store }: World) => logOf(store.get(), "NBF-1").filter(
 function seen(made: World) {
   const view = queueView({ store: made.store, pool: {}, update: () => ({ version: null, note: null, next: null }), settings: made.settings, now: () => made.clock.now });
   const none = { value: null, failure: null };
-  const reads = { queue: { value: view, failure: null }, asks: { value: { asks: [] }, failure: null }, health: none, signals: none, filings: none, host: none, changes: none, errors: none, budget: none, unqueued: none } as unknown as CheckInReads;
+  const reads = { queue: { value: view, failure: null }, asks: { value: { asks: [] }, failure: null }, health: none, signals: none, filings: none, host: none, changes: none, errors: none, budget: none, unqueued: none, retro: none } as unknown as CheckInReads;
   const items = attentionItems({ asks: [], queue: view, health: null }, made.clock.now);
   const [entry] = view.entries;
   return { status: runStatus(entry, view.entries), line: reasonOf(entry).line, items: items.filter((item) => item.lane === "needs-you"), count: countsOf(items)["needs-you"],

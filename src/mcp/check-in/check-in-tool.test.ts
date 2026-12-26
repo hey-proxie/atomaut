@@ -186,6 +186,13 @@ test("a source that does not answer in time says so and the rest answers", async
   assert.match(text, /needs you: 1/);
 });
 
+test("HEY-440: what is new in the retro or doubled is one line, and nothing is said when there is none", async () => {
+  const text = await textOf({ ...ROUTES, "GET /api/retro/news": { items: ["untested 3 (was 0)", "manual 4 (was 2)"] } });
+  assert.ok(text.split("\n").includes("New in the retro: untested 3 (was 0); manual 4 (was 2)"), text);
+  assert.doesNotMatch(await textOf({ ...ROUTES, "GET /api/retro/news": { items: [] } }), /retro/);
+  assert.doesNotMatch(await textOf(ROUTES), /retro/);
+});
+
 test("detail: true answers the whole record as JSON", async () => {
   const record = JSON.parse(await textOf(ROUTES, { detail: true })) as CheckInRecordJson;
   assert.equal(record.changes.length, 4);

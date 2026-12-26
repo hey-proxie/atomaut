@@ -174,9 +174,9 @@ async function assertChecksTimedOut(read: ReturnType<typeof readerOf>): Promise<
   assert.equal((first as PluginsAnswer).checkedAt, null, "the first read answered without waiting for the checks");
   const [[status, answer]] = await answersOf(new Map([["/api/plugins", checkedAnswer(read)]]));
   assert.equal(status, 200);
-  const rows = (answer as PluginsAnswer).concerns.flatMap(({ plugins }) => plugins).flatMap(({ name, checks: found }) => found.filter(({ ok }) => !ok).map(({ detail }) => [name, detail]));
-  assert.deepEqual(rows.filter(([name]) => name === "linear" || name === "github"), [
-    ["linear", `its checks did not finish within ${CHECK_LIMIT_MS / 1000} seconds`], ["github", `its checks did not finish within ${CHECK_LIMIT_MS / 1000} seconds`]]);
+  const unread = (answer as PluginsAnswer).concerns.flatMap(({ plugins }) => plugins).map(({ name, unread: why }) => [name, why]);
+  const late = `Not read yet: its checks did not finish within ${CHECK_LIMIT_MS / 1000} seconds. They run again within a minute.`;
+  assert.deepEqual(unread.filter(([name]) => name === "linear" || name === "github"), [["linear", late], ["github", late]]);
 }
 
 /**

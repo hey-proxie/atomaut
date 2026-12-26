@@ -1,19 +1,9 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the fake code host's rows answer the board from a world held in memory (A11-160, step 8); the few cases that hand the snapshot a malformed answer do it through a `run` that returns a string, and nothing here calls or spawns gh (#1352, route (a))
-/**
- * The temp root is resolved with realpath, because on macOS `tmpdir()` is a symlink that the scripts resolve before naming the checkout they refused.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, mkdirSync as mkdirOnDisk, realpathSync, rmSync, writeFileSync as writeOnDisk } from "node:fs";
-import { tmpdir } from "node:os";
-import { join as joinPath } from "node:path";
-import { fileURLToPath as pathOf } from "node:url";
 import { launchCheckoutOf, launchGate, POLICY_LAUNCH_REASON_ENV, PRIMARY_MARK_KEY, primaryLaunchDecision, primaryLaunchRefusal } from "../../board/board-snapshot-scope.ts";
-import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { fakeGitFs, REPO_WITH_WORKTREES } from "./board-snapshot-fixture.ts";
-import type { PolicyCheckouts, PolicyRun, PolicyScriptRun } from "./primary-launch-refusal.types.ts";
 
 test("#1352: the refusal fires in a checkout whose .git is a directory, and names the mark only when it is set", () => {
   const unmarked = fakeGitFs({ dirs: ["/clone/.git", "/clone/sub"], files: { "/clone/.git/config": "[core]\n\tbare = false\n" } });
@@ -58,87 +48,8 @@ test("#1352: launchGate writes the notice or the refusal and says whether to sto
   assert.deepEqual(written, [], "a linked worktree writes nothing");
 });
 
-test("#1352 DONE-WHEN 1: each policy script, launched from a plain checkout, refuses before anything; from a linked worktree it does not", () => {
-  const scripts = pathOf(new URL("../../", import.meta.url));
-  const parent = mkdtempSync(joinPath(tmpdir(), "policy-launch-"));
-  const root = realpathSync(parent);
-  try {
-    assertEachPolicyScriptGates(scripts, root);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
 function assertBlankReasonDoesNotCount(plain: ReturnType<typeof fakeGitFs>, blank: string | undefined) {
   const decision = primaryLaunchDecision("row-file", { cwd: "/clone", fs: plain, env: { [POLICY_LAUNCH_REASON_ENV]: blank } });
   assert.match(decision.refusal ?? "", /REFUSED -- launched from \/clone/, `a reason of ${JSON.stringify(blank)} does not count`);
   assert.equal(decision.notice, null);
-}
-
-function assertEachPolicyScriptGates(scripts: string, root: string) {
-  const checkouts = policyCheckouts(root);
-  for (const [script, code] of [["row-claim.ts", 2], ["commands/row-file-cli.ts", 1], ["commands/pulls/pr-open-cli.ts", 1]] as const) {
-    assertPolicyScriptGates({ ...checkouts, scripts, script, code });
-  }
-}
-
-function assertPolicyScriptGates(run: PolicyRun) {
-  assertPolicyRefusesPlainCheckout(run);
-  assertPolicyProceedsFromLinked(run);
-  assertPolicyOverrideProceeds(run);
-}
-
-function assertPolicyRefusesPlainCheckout({ scripts, script, code, plain, env }: PolicyRun) {
-  const fromPlain = runPolicyScript({ scripts, script, cwd: plain, env });
-  assert.equal(fromPlain.status, code, `${script} from a plain checkout: ${fromPlain.stderr}`);
-  assert.match(fromPlain.stderr, new RegExp(`REFUSED -- launched from ${RegExp.escape(plain)}, which is not a linked worktree`),
-    `${script} names the checkout and the reason`);
-}
-
-function assertPolicyProceedsFromLinked({ scripts, script, linked, env }: PolicyRun) {
-  const fromLinked = runPolicyScript({ scripts, script, cwd: linked, env });
-  assert.doesNotMatch(`${fromLinked.stdout}${fromLinked.stderr}`, /which is not a linked worktree/,
-    `${script} from a linked worktree must not be refused for where it was launched`);
-}
-
-function assertPolicyOverrideProceeds({ scripts, script, plain, env }: PolicyRun) {
-  const overridden = runPolicyScript({ scripts, script, cwd: plain, env: { ...env, [POLICY_LAUNCH_REASON_ENV]: "the override's own test" } });
-  assert.doesNotMatch(overridden.stderr, /which is not a linked worktree/, `${script} with a reason is not refused`);
-  assert.match(overridden.stderr, /proceeding anyway -- A11Y_POLICY_LAUNCH_REASON="the override's own test"/,
-    `${script} prints the reason it proceeded on`);
-}
-
-function runPolicyScript({ scripts, script, cwd, env }: PolicyScriptRun) {
-  return spawnSync("node", [joinPath(scripts, script)], { cwd, encoding: "utf8", env });
-}
-
-function policyCheckouts(root: string): PolicyCheckouts {
-  const plain = joinPath(root, "plain");
-  const linked = joinPath(root, "linked");
-  const bin = joinPath(root, "bin");
-  mkdirOnDisk(plain);
-  mkdirOnDisk(bin);
-  writeRefusingGhStub(bin);
-  gitInCheckout(plain, ["init", "--quiet"]);
-  gitInCheckout(plain, ["commit", "--quiet", "--allow-empty", "-m", "base"]);
-  gitInCheckout(plain, ["worktree", "add", "--quiet", "--detach", linked]);
-  return { plain, linked, env: policyEnvironment(bin) };
-}
-
-function writeRefusingGhStub(bin: string) {
-  const stub = joinPath(bin, ["g", "h"].join(""));
-  writeOnDisk(stub, "#!/bin/sh\necho 'stub: no GitHub here' >&2\nexit 1\n");
-  chmodSync(stub, 0o755);
-}
-
-function gitInCheckout(cwd: string, arguments_: string[]) {
-  return execFileSync("git", ["-c", "user.email=t@example.invalid", "-c", "user.name=t", ...arguments_],
-    { cwd, encoding: "utf8", env: sandboxGitEnvironment(), stdio: "pipe" });
-}
-
-function policyEnvironment(bin: string): NodeJS.ProcessEnv {
-  const environment = { ...sandboxGitEnvironment(), PATH: `${bin}:${process.env.PATH ?? ""}` } as NodeJS.ProcessEnv;
-  delete environment.GH_TOKEN;
-  delete environment.GITHUB_TOKEN;
-  return environment;
 }

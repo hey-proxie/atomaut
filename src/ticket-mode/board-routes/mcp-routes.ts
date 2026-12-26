@@ -10,6 +10,7 @@ import { pullArmRoute } from "../pull-routes/pull-arm-route.ts";
 import { pullDisarmRoute } from "../pull-routes/pull-disarm-route.ts";
 import { pullRerunRoute } from "../pull-routes/pull-rerun-route.ts";
 import { pullRoute } from "../pull-routes/pull-route.ts";
+import { retroRoute } from "../retro-figures/route.ts";
 import { runChangesRoute } from "./run-changes-route.ts";
 import { settingsKeyRoute } from "../settings-view/settings-key-route.ts";
 import { trackerReadRoute } from "./tracker-read-route.ts";
@@ -37,6 +38,7 @@ const MCP_ROUTES: readonly McpRoute[] = [
   (dependencies, { method, path, body }) => pullRerunRoute(dependencies, { method, path, body }),
   (dependencies, { method, path }) => trackerReadRoute(dependencies, { method, path }),
   (dependencies, { method, path, query }) => errorsRoute(dependencies, { method, path, query }),
+  (dependencies, { method, path, query }) => retroRoute(dependencies, { method, path, query }),
   async (dependencies, { method, path, query }) => runChangesRoute(dependencies, { method, path, query }),
   (dependencies, { method, path, body }) => followRoute(dependencies, { method, path, body })];
 

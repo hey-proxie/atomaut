@@ -9,6 +9,7 @@ import { releaseTicketWaits } from "../pool/waiting/pool-ticket-wait.ts";
 import { recordWaits } from "../queue/queue-long-waits.ts";
 import { recordReservations } from "../queue/queue-reserve.ts";
 import { noteWaitDay } from "../wait-days/file.ts";
+import { noteRetro } from "../retro-figures/record.ts";
 import { noteSpans } from "../span-record/note.ts";
 import { ageHolds } from "../ci-spend/hold.ts";
 import { sweepMergeHolds } from "../merge-holds/sweep.ts";
@@ -104,7 +105,7 @@ async function fillPass(context: PoolContext): Promise<void> {
 
 /**
  * Record on each queued run which ticket it waits on and since when (`recordWaits`), and which has waited on files long enough to hold a reservation (`recordReservations`, A11-556, after `tickets.overlapReserveMinutes` of `context.settings`).
- * The queue of `context.store` is written only when a wait began, changed or ended. The waits are then folded into the day record (`noteWaitDay`, HEY-33), which outlasts them, and the tickets with no run that hold runs back into the span records (`noteSpans`, HEY-48), which `doctor` decides A11-347's check from.
+ * The queue of `context.store` is written only when a wait began, changed or ended. The waits are then folded into the day record (`noteWaitDay`, HEY-33), which outlasts them, and the tickets with no run that hold runs back into the span records (`noteSpans`, HEY-48), which `doctor` decides A11-347's check from. What `retro` reads of the runs is copied last (`noteRetro`, HEY-440).
  * @param context the pool
  */
 function noteWaits(context: PoolContext): void {
@@ -114,6 +115,7 @@ function noteWaits(context: PoolContext): void {
   if (next !== queue) context.store.set(next);
   noteWaitDay(context, next, at);
   noteSpans(context, { queue: next, at });
+  noteRetro(context, next, at);
 }
 
 /** One pass of the board has gone by for the runs held for their CI spend (A11-261). Written only when a hold changed.

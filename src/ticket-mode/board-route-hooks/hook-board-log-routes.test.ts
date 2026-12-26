@@ -10,6 +10,8 @@ const EVERY_CONNECTOR = [/^mcp__.*/];
 testEach("a run may not call the board's log or host route from Bash", [
   { name: "the log", command: "curl -s 'http://127.0.0.1:4747/api/board-log?since=1796417700000&kind=fill' -H 'x-ticket-token: k'" },
   { name: "the run changes", command: "curl -s 'http://127.0.0.1:4747/api/run-changes?since=1' -H 'x-ticket-token: k'" },
+  { name: "the retro", command: "curl -s 'http://127.0.0.1:4747/api/retro?since=1' -H 'x-ticket-token: k'" },
+  { name: "the retro's news", command: "curl -s http://127.0.0.1:4747/api/retro/news -H x-ticket-token:k" },
   { name: "the monitoring errors", command: "curl -s 'http://127.0.0.1:4747/api/monitoring/errors?since=1' -H 'x-ticket-token: k'" },
   { name: "the log, unquoted", command: "curl -s http://127.0.0.1:4747/api/board-log?since=1 -H x-ticket-token:k" },
   { name: "the host", command: "curl -s http://127.0.0.1:4747/api/host -H 'x-ticket-token: k'" },
@@ -31,6 +33,7 @@ testEach("a repository's own api/host or api/board-log file is let through: only
   { name: "a commit message that names the route", command: "git commit -m \"feat: add /api/host route\"" },
   { name: "a grep for the route", command: "rg '\"/api/board-log\"' src" },
   { name: "a folder named for it", command: "mkdir -p src/app/api/host" },
+  { name: "the retro command, which a run reads it with", command: "atomaut retro --since=2d" },
   { name: "the errors command, which a run reads the monitoring store with", command: "atomaut errors --since=2h --unit=atomaut-instance.service" },
 ], ({ command }) => {
   assert.deepEqual(toolVerdict("Bash", { command }), { code: 0, say: [] });

@@ -18,10 +18,13 @@ const LOADING: PollView<PluginsAnswer> = { state: "loading", data: null, refusal
 export const CHECKING_MS = 2_000;
 
 /**
- * Whether the instance is still running the checks of the view's answer: it has none yet, or is running them again.
+ * Whether the instance is still running the checks of the view's answer: it has none yet, is running them again, or has a plugin it has not read yet.
  * @param view the page's plugins view
  */
-const isChecking = (view: PollView<PluginsAnswer>): boolean => view.state === "ready" && view.data !== null && (view.data.checking || view.data.checkedAt === null);
+const isChecking = (view: PollView<PluginsAnswer>): boolean => view.state === "ready" && view.data !== null && (view.data.checking || view.data.checkedAt === null || hasUnread(view.data));
+
+/** Whether a plugin of the `answer` is not read yet: the instance runs its checks again by itself, so the page reads again until it has. */
+const hasUnread = (answer: PluginsAnswer): boolean => answer.concerns.some(({ plugins }) => plugins.some(({ unread }) => unread));
 
 /** What the plugins are before the connections are known: nothing read, and nothing to read it of. */
 export const NOT_READ_YET: PluginsReadValue = { ...LOADING, refresh: () => undefined };
@@ -48,7 +51,7 @@ function ReadOfInstance({ children }: ReadOfInstanceProps) {
  * ONE FAILURE IS RETRIED: the instance that did not answer (it is restarting, or took longer than the page's service waits). The page says "Reconnecting…", which promises it, so it reads again after
  * 2 seconds, and after twice as long each time it still finds nothing, up to a minute (A11-211's backoff), and stops at the first answer. An answer that is a refusal is not retried.
  * AN ANSWER WHOSE CHECKS ARE STILL RUNNING IS READ AGAIN (A11-270): the instance answers its last checks at once and runs them again behind the page, so the page reads again every
- * `CHECKING_MS` while the answer says `checking` or has no checks yet, and stops at the first that has finished them. The checks have a time limit, so this ends. A `refresh` (a person's
+ * `CHECKING_MS` while the answer says `checking`, has no checks yet or has a plugin not read yet, and stops at the first that has finished them. The checks have a time limit, so this ends. A `refresh` (a person's
  * Retry or "Read the plugins again", or after a change) asks the instance to run them again, since they are kept for a minute; a read of its own does not.
  * IT STARTS FROM THE ANSWER THE TAB KEPT (A11-270), so the page and the badge draw at once after a navigation, and the read made at mount refreshes it in place. A kept answer whose checks
  * were still running is not read again on the 2-second cadence until this page's own read has answered: that read is the fresh one.

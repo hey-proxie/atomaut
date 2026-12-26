@@ -34,6 +34,7 @@ function proc(made: Pick<RunProcess, "pid" | "ppid" | "unit"> & Partial<RunProce
 function rig() {
   const table = new Map<number, RunProcess>();
   const told: TellEntry[] = [];
+  const noticed: string[] = [];
   const logged: string[] = [];
   const state = { disk: { read: 500 * GB, written: 100 * GB } as DiskBytes | null, frozen: [] as string[], at: 0 };
   const notice = new ReadNotice({
@@ -41,6 +42,7 @@ function rig() {
     hostDisk: async () => (state.disk === null ? null : { ...state.disk }),
     frozen: () => state.frozen,
     tell: (unit, text) => void told.push({ unit, text }),
+    noticed: (unit) => void noticed.push(unit),
     log: (line) => void logged.push(line),
   }, { noticeAfterMs: 20_000, ioFullAtLeast: 10, quietLooks: 3 });
   const put = (...processes: RunProcess[]): void => { for (const each of processes) table.set(each.pid, each) };
@@ -61,7 +63,7 @@ function rig() {
   const looks = async (count: number, { grow = () => {}, seen = {} }: LookOptions = {}): Promise<void> => {
     for (let done = 0; done < count; done += 1) await look({ grow, seen });
   };
-  return { table, told, logged, state, put, loseDisk, readBy, readOutside, writeOutside, look, looks };
+  return { noticed, table, told, logged, state, put, loseDisk, readBy, readOutside, writeOutside, look, looks };
 }
 
 test("HEY-326: the run that reads most is told at 20 s and not before, with its command and pid, and not again while the stretch lasts", async () => {
@@ -74,6 +76,7 @@ test("HEY-326: the run that reads most is told at 20 s and not before, with its 
   assert.deepEqual(host.logged, ["host pressure: read notice for HEY-1: its command `find /home/agent/repos -name '*.ts'` (pid 13) stalls the disk: read 0.4 GB in 20 s, 91% of the disk's traffic"]);
   await host.looks(40, { grow });
   assert.equal(host.told.length, 1);
+  assert.deepEqual(host.noticed, [FIRST], "HEY-440: the record of retro is told of each notice");
 });
 
 test("HEY-326: a second run that goes on stalling the disk is told in its turn", async () => {

@@ -16,6 +16,8 @@ export type WatchSeams = Readonly<{
   signal: (pid: number, signal: "SIGTERM" | "SIGKILL") => void;
   stopped: (unit: string, body: CommandStopped) => void;
   tell: (unit: string, text: string) => void;
+  /** The read notice told the run of `unit` that it stalls the disk, which `retro` counts (HEY-440). */
+  noticed?: (unit: string) => void;
   log: (line: string) => void;
 }>;
 

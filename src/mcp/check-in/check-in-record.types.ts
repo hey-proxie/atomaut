@@ -30,6 +30,8 @@ export type CheckIn = Readonly<{
   paperworkHolds?: readonly PaperworkHold[] | null;
   /** The approved pull requests that are neither armed nor queued, by repository, null when the board could not list them. */
   unqueued: readonly UnqueuedRepository[] | null;
+  /** What is new to the retro or has doubled (HEY-440), none when the board has nothing to say. */
+  retro: readonly string[];
 }>;
 
 /** A ticket that may carry its title, as a run's ticket is read. */

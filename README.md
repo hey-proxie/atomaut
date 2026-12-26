@@ -62,6 +62,7 @@ The tools, by what they are for:
 | `run_log` | a run's log. |
 | `board_log` | the instance's and the watchdog's own log lines, newest last, as the board reads them from the user journal (or, on macOS, the units' log files), so why the board starts nothing and the watchdog's restarts need no ssh: `since`, an ISO time or `30m`, `2h`, `1d` (an hour when not given, at most 7 days back), and `kind`, one of `fill`, `watchdog`, `reviewer`, `start` or `error`. |
 | `errors` | the units that failed or restarted and the errors that repeat, with counts, from the optional [monitoring store](docs/guide/monitoring.md), or, on a board with none, from its own host's journal (at most 24 hours back): `since` (an hour when not given), `host`, `unit`. A worker reads the same with `atomaut errors`. |
+| `retro` | where the time went and what keeps coming back, over `since` (7 days when not given, at most 17 back) up to `until`, each figure beside the period before and with the runs behind it (`detail: true` answers JSON): median and 9 in 10 per repository of queued, planning, building, waiting and the pull request stretches; send-backs by kind and reason; merge queue removals and the tests that did it twice; what the board warned of; and the files runs waited on. It files nothing. From a shell or a worker, `atomaut retro [--since=7d] [--until=] [--json]`. |
 | `pane` | the end of a run's terminal pane with its status and any prompt it shows, leak-pattern matches redacted, and reads only: `key`, `lines` 1 to 200, default 40. |
 | `pr` | a pull request's body, reviews, inline comments, changed files, checks, merge state, when and why the merge queue last removed it with the jobs that failed in that queue run and whether that run built an older head, that an approved head has had no check run for over 5 minutes, and the newest open pull requests that change the same files: an address, `owner/repo#n`, or `repo#n` for a repository the board works in. `failures: true` says why the red checks and the queue run failed, from the logs of the first eight, with tokens hidden. |
 | `repo_file` | one file or folder of a repository of the board's organisation through the board's code host, at the default branch when no ref is given: `repository`, `path`, optional `ref`, optional `lines` such as `"200-"`. A file answers its lines verbatim up to 200 KB, cut by whole lines with the `lines` that reads the rest, a folder its listing, and a repository of another owner is refused. |
@@ -125,8 +126,7 @@ These go through the board's code host, as the workers' GitHub identity.
 
 ## Releases
 
-**A tag is the release.** `v<version>` on this repository, with a GitHub Release carrying the `CHANGELOG.md` entry, and nothing is published to a registry. **A tag is
-never moved or deleted once a project can have pinned it**: a moved tag changes what a pinned project gets, so a mistake is fixed by the next version.
+**A tag is the release.** `v<version>` on this repository, with a GitHub Release carrying the `CHANGELOG.md` entry, and nothing is published to a registry. **A tag is never moved or deleted once a project can have pinned it**: a moved tag changes what a pinned project gets, so a mistake is fixed by the next version.
 
 A release starts itself, on the merge that carries a changeset, and no pull request stands between the merge and the tag (a11ign/a11ign#3134, #3187); nobody dispatches anything:
 

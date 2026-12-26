@@ -9,6 +9,7 @@ import { liveProcessReads, signalProcess } from "../host-pressure/run-processes.
 import type { Sample } from "../host-pressure/sample.types.ts";
 import type { PressureState } from "../host-pressure/state.types.ts";
 import { PressureWatch } from "../host-pressure/watch.ts";
+import type { WatchSeams } from "../host-pressure/watch.types.ts";
 import { liveMemorySeams } from "../host-memory/reading.ts";
 import { Jobserver, unitOfProcess } from "../jobserver/service.ts";
 import { liveGuardReads } from "../stalled-commands/live.ts";
@@ -62,9 +63,20 @@ function pressureWatchOf({ stateDir, log: writeLog, relief, board }: PressureWat
     stateDir, log: writeLog, ...liveProcessReads(liveMemorySeams().sliceDir), signal: signalProcess,
     held: () => heldStarts(board),
     frozen: () => relief.frozen().map(({ unit }) => unit),
+    ...runSeams(board),
+  });
+}
+
+/**
+ * What the pressure watch says to the runs of `board`: a command it stopped, a line to a run's worker, and that a run was told it stalls the disk (HEY-440).
+ * @param board the board, once it is made
+ */
+export function runSeams(board: BoardRead): Required<Pick<WatchSeams, "stopped" | "tell" | "noticed">> {
+  return {
     stopped: (unit, body) => board().pool.noteCommandStopped?.(unit, body),
     tell: (unit, text) => void board().pool.tellRun?.(unit, text),
-  });
+    noticed: (unit) => board().pool.noteDiskSearch?.(unit),
+  };
 }
 
 /**

@@ -147,8 +147,8 @@ function failure(answer: FailedAnswer): Notice {
  */
 function storedNotice(answer: Answer<SecretDone>, plugin: string, file: EditFile): Notice {
   if (!answer.ok) return failure(answer);
-  const { said, inForce, backup, checks } = answer.data;
-  return { kind: "applied", said, inForce, backup: backup === null ? null : nameOf(backup), file, checks: { plugin, rows: checks } };
+  const { said, inForce, backup, checks, unread } = answer.data;
+  return { kind: "applied", said, inForce, backup: backup === null ? null : nameOf(backup), file, checks: { plugin, rows: checks, unread } };
 }
 
 function noticeOf(answer: Answer<PluginActionDone>, file: EditFile): Notice {

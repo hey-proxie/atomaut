@@ -3,9 +3,23 @@
  */
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { SendBack, SendBackCounts } from "./send-backs.types.ts";
+import type { SendBack, SendBackCounts, SendBackReason } from "./send-backs.types.ts";
 
 const SEND_BACK_LINE = /^\s*(?:\*\*|__)?Send-back:(?:\*\*|__)?\s*`?(paperwork|code)\b/im;
+
+const REASON_LINE = /^\s*(?:\*\*|__)?Reason:(?:\*\*|__)?\s*`?([a-z]+)/im;
+
+/** The words a reviewer may give as its reason. */
+export const SEND_BACK_REASONS: readonly SendBackReason[] = ["untested", "acceptance", "contract", "paperwork", "other"];
+
+/** The reason a review's `body` gives on the line below its `Send-back:` line, absent when it gives none or a word not on the list. PURE. */
+export function reasonOfReview(body: string): Pick<SendBack, "reason"> {
+  const sendBack = SEND_BACK_LINE.exec(body);
+  const below = sendBack === null ? "" : body.slice(sendBack.index + sendBack[0].length).split("\n").slice(1).find((line) => line.trim() !== "") ?? "";
+  const word = REASON_LINE.exec(below)?.[1].toLowerCase();
+  const reason = SEND_BACK_REASONS.find((each) => each === word);
+  return reason === undefined ? {} : { reason };
+}
 
 /** The file the board keeps them in, under `stateDirectory`. */
 export const sendBacksPath = (stateDirectory: string): string => join(stateDirectory, "tickets", "send-backs.jsonl");
