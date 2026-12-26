@@ -80,15 +80,14 @@ function nodeOptions(words: readonly string[]): readonly string[] {
   return options;
 }
 
-/** pnpm's options that take the next word, which is then not its verb. */
-const PNPM_VALUED = new Set(["--dir", "-C", "--filter", "-F"]);
+/** The options that may stand before pnpm's verb, those that name where it runs. One that is none of these leaves the command unknown. */
+const PNPM_OPTIONS: WrapperOptions = { valued: ["--dir", "-C", "--filter", "-F"], attached: /^--(?:dir|filter)=/ };
 
 /** `pnpm install`, under either of its names: the `program` `pnpm`, whose verb among `words` is that. PURE. */
 const pnpmInstall: KnownCommand = (program, words) => {
   if (program !== "pnpm") return null;
-  let at = 0;
-  while (words[at]?.startsWith("-") === true) at += PNPM_VALUED.has(words[at]!) ? 2 : 1;
-  return words[at] === "i" || words[at] === "install" ? "pnpm install" : null;
+  const verb = pastOptions(words, PNPM_OPTIONS)?.[0];
+  return verb === "i" || verb === "install" ? "pnpm install" : null;
 };
 
 /** The TypeScript compiler, the `program` `tsc`. PURE. */

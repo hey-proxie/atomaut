@@ -30,8 +30,9 @@ test("HEY-434: node --test held to one test file at a time", () => {
 });
 
 test("HEY-434: pnpm install, under either name and behind the options that name where", () => {
-  assertReadAs("pnpm install", ["pnpm install", "pnpm i", "pnpm install --frozen-lockfile", "pnpm --dir ui install", "pnpm -C ui i", "pnpm --filter web -F api install"]);
+  assertReadAs("pnpm install", ["pnpm install", "pnpm i", "pnpm install --frozen-lockfile", "pnpm --dir ui install", "pnpm -C ui i", "pnpm --filter web -F api install", "pnpm --dir=ui install", "pnpm --filter=web i"]);
   assertReadAs(null, ["pnpm run build", "pnpm test", "pnpm add left-pad", "pnpm --dir install test", "pnpm"]);
+  assertReadAs(null, ["pnpm -r install", "pnpm --recursive i", "pnpm --frozen-lockfile install", "pnpm --dir ui -r install"]);
 });
 
 test("HEY-434: tsc, by its base name, with any arguments", () => {
