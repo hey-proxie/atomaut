@@ -474,3 +474,15 @@ test("HEY-381: a stopped tool shell is named by the command it was asked to run,
   assert.equal(host.stops[0]!.body.command, asked);
   assert.ok(host.signals()[0]!.reason.startsWith(`HEY-1's command \`${asked}\` (pid 12) moved `));
 });
+
+test("HEY-381: the agent is never stopped as the loop or as the parent of a stopped command, though its own commands follow one another", async () => {
+  const host = rig();
+  host.put(...pane(FIRST, 10).slice(0, 2), ...pane(SECOND, 20));
+  const grow = successive({
+    start: (nth) => host.put(proc({ pid: 100 + nth, ppid: 11, unit: FIRST })),
+    work: (nth) => move(host, 100 + nth, 300 * MB),
+    end: (nth) => reap(host, 100 + nth),
+  });
+  await host.looks(20 * MINUTE_LOOKS + 2, grow, IO_FULL);
+  assert.deepEqual(host.sent.filter((each) => each.startsWith("SIGTERM")), ["SIGTERM 105", "SIGTERM 110"]);
+});
