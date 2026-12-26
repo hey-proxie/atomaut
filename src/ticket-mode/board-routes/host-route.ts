@@ -9,6 +9,7 @@ import { heavyServices, serviceTokens, unleasedServices } from "../host-pressure
 import { reserveOf } from "../jobserver/budget.ts";
 import type { Ledger } from "../jobserver/index.types.ts";
 import { freeTokens } from "../jobserver/ledger.ts";
+import { runCores } from "../jobserver/run-cores.ts";
 import { runLabel } from "../host-memory/words.ts";
 import type { HostSample } from "../host-pressure/sample.types.ts";
 import type { ExecCallback, ExecFailure, HostDependencies, HostRead, HostRouteDependencies, PressureReader, ReviewLimitsReader, PressureRead, PressureSource, RunReject, RunResolve, ServiceRow, TokenRead } from "./host-route.types.ts";
@@ -42,7 +43,8 @@ export function pressureRead({ sample, state, ledger, runs = 0, share, held, fro
  */
 function tokenRead(ledger: Ledger, runs: number, sample: HostSample): TokenRead {
   const leases = ledger.map(({ name, unit, service = "a shell", jobs, memoryBytes }) => ({ name, holder: unit === null ? service : runLabel({ unit }), jobs, memoryBytes })).toSorted((a, b) => b.jobs - a.jobs);
-  return { cores: sample.cores, free: freeTokens(ledger, sample, runs), reserve: reserveOf(sample), runs, services: serviceTokens(unleasedServices(ledger, sample.services)), leases };
+  const held = runCores(ledger, sample, runs);
+  return { cores: sample.cores, free: freeTokens(ledger, sample, held), reserve: reserveOf(sample), runs, runCores: held, services: serviceTokens(unleasedServices(ledger, sample.services)), leases };
 }
 
 /**

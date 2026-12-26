@@ -3,7 +3,7 @@
 import { createConnection, type Socket } from "node:net";
 import type { Answer, ShareAnswer } from "./index.types.ts";
 import type { SmallLease } from "./index.types.ts";
-import type { Budget, BudgetAnswer, JobserverClient, Released } from "./index.types.ts";
+import type { Budget, BudgetAnswer, Held, JobserverClient, Released } from "./index.types.ts";
 import { readLines, sendLine } from "./lines.ts";
 import type { Message } from "./index.types.ts";
 import type { WaitingAsk } from "./index.types.ts";
@@ -35,9 +35,9 @@ function clientOf(socket: Socket, send: Send): JobserverClient {
   };
 }
 
-/** The `budget` an answer to a `budget` holds, with its `small` leases and its `waiting` asks when it names any. PURE. */
-const budgetOf = ({ budget, small, waiting }: Message): BudgetAnswer =>
-  ({ ...(budget as Budget), ...(small === undefined ? {} : { small: small as SmallLease[] }), ...(waiting === undefined ? {} : { waiting: waiting as WaitingAsk[] }) });
+/** The `budget` an answer to a `budget` holds, with what is `held` when the board says, and its `small` leases and its `waiting` asks when it names any. PURE. */
+const budgetOf = ({ budget, held, small, waiting }: Message): BudgetAnswer =>
+  ({ ...(budget as Budget), ...(held === undefined ? {} : { held: held as Held }), ...(small === undefined ? {} : { small: small as SmallLease[] }), ...(waiting === undefined ? {} : { waiting: waiting as WaitingAsk[] }) });
 
 /** A socket connected to `path`. */
 const connected = (path: string): Promise<Socket> => new Promise((done, failed) => {

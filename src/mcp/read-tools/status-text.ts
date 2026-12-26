@@ -4,13 +4,13 @@
 
 import { idleFillText } from "../../ticket-mode/board-view/idle-fill-text.ts";
 import { minuteText } from "../../ticket-mode/board-load/words.ts";
-import { eventSourceLines, liveRuns } from "../board/board-reads.ts";
+import { eventSourceLines, freeSlotsOf, liveRuns, slotFreeRuns, slotsTaken } from "../board/board-reads.ts";
 import type { HealthRead } from "../board/board-reads.types.ts";
 import { agoWords, CONCISE_BYTES, fitLines, oneLine } from "../cap.ts";
 import { hostLines } from "../logs/host-lines.ts";
 import { queuedReason } from "../tickets/queued-reason.ts";
 import { shortRunLines } from "../attention/short-run-waiting.ts";
-import type { DetailFigures, StatusReads, SummaryFigures } from "./status-text.types.ts";
+import type { DetailFigures, SlotFigures, StatusReads, SummaryFigures } from "./status-text.types.ts";
 import type { BoardSignal } from "../../ticket-mode/board-signals/store.types.ts";
 import type { RunFigures } from "../../ticket-mode/instance-health/health-figures.types.ts";
 
@@ -26,7 +26,7 @@ export function statusText(reads: StatusReads, now: number): string {
   const live = liveRuns(queue).length;
   const queued = queue.entries.filter(({ phase }) => phase === "queued");
   const runs = health?.figures?.runs;
-  const free = runs?.freeSlots ?? Math.max(0, queue.max - live);
+  const free = freeSlotsOf(queue, health);
   const head = [...summaryLines({ reads, live, free, queued: queued.length, runs, now }), ...detailLines({ reads, queued: queued.length, now })].join("\n");
   return fitLines(head, queued.map((entry) => `  ${entry.ticket.key}: ${oneLine(queuedReason(entry, { queue, health, free }), 140)}`), { limit: CONCISE_BYTES });
 }
@@ -45,13 +45,43 @@ function summaryLines({ reads, live, free, queued, runs, now }: SummaryFigures):
   const { queue, config, health, healthFailure } = reads;
   return [
     `Board: active, version ${config?.version ?? queue.update?.version ?? "unknown"}, ${queue.paused === true ? "PAUSED" : "not paused"}`,
-    `Slots: ${queue.max - free} of ${queue.max} used, ${free} free`,
+    ...slotLines(queue, { free, config }),
     `Runs: ${live} running, ${queued} queued${runs === undefined ? "" : ` (${runs.startable} startable)`}`,
     ...holdingLines(runs),
     ...(queue.idleFill === undefined ? [] : [idleFillText(queue.idleFill)]),
     `Last start: ${runs === undefined ? "unknown" : lastStartWords(runs.sinceLastStartMs, now)}`,
     hourLine(health, healthFailure),
   ];
+}
+
+/** The slots of `queue` with `free` of them free, where the number comes from by `config`, and the waiting runs that hold none. PURE. */
+function slotLines(queue: StatusReads["queue"], { free, config }: SlotFigures): string[] {
+  return [`Slots: ${Math.max(queue.max - free, slotsTaken(queue))} of ${queue.max} used, ${free} free${maxWords(queue.max, config)}`, ...noSlotLines(queue)];
+}
+
+/**
+ * Where the number in force comes from (HEY-447), after the slots; nothing from a board that does not say. PURE.
+ * @param max the number in force
+ * @param config what `/api/config` answered, or null when it was not read
+ */
+function maxWords(max: number, config: StatusReads["config"]): string {
+  const source = config?.maxSource;
+  if (source === undefined) return "";
+  if (source === "host.json") return `. ${max} is tickets.max in host.json. set_max changes it`;
+  if (source === "built-in default") return `. ${max} is the built-in default: tickets.max is not set. set_max changes it`;
+  return `. ${max} is the board's own saved number (queue.json)${hostMaxWords(max, config?.hostMax)}. set_max changes it`;
+}
+
+/** What `tickets.max` (`hostMax`) gives beside the saved number `max`, or nothing when the board does not say. PURE. */
+function hostMaxWords(max: number, hostMax: number | undefined): string {
+  if (hostMax === undefined) return "";
+  return hostMax === max ? `; tickets.max gives ${max} too` : `; tickets.max gives ${hostMax} and is not in force`;
+}
+
+/** The waiting runs of `queue` that hold no slot (HEY-447), so more live runs than slots used is explained; no line when there is none. PURE. */
+function noSlotLines(queue: StatusReads["queue"]): string[] {
+  const keys = slotFreeRuns(queue);
+  return keys.length === 0 ? [] : [`${keys.length} waiting run${keys.length === 1 ? " holds" : "s hold"} none: ${keys.join(", ")}`];
 }
 
 /**

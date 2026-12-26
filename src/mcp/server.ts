@@ -29,6 +29,7 @@ import { moveTools } from "./tickets/move-tool.ts";
 import { repositoryHoldTools } from "./host-tools/repository-hold-tool.ts";
 import { startAnywayTools } from "./tickets/start-anyway-tool.ts";
 import { hostServices, restartTools } from "./host-tools/restart-tool.ts";
+import { maxTools } from "./host-tools/max-tool.ts";
 import type { BoardToolOptions } from "./server.types.ts";
 import { MCP_SERVER_NAME } from "./tool-names.ts";
 import { trackerTools } from "./tickets/tracker-tools.ts";
@@ -42,12 +43,12 @@ const NO_PAGE: BoardClient = { read: refuseNoPage, send: refuseNoPage };
 const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
 /**
- * Every tool, `check_in` first and then the read tools (the board's log, a run's pane, a host setting, the doctor and the host's budget among them), then the board's actions with its restart, the tracker's writes, the pull request tools, the ask to the arm bot (A11-506), a repository's file (A11-505) and the pairing code,
+ * Every tool, `check_in` first and then the read tools (the board's log, a run's pane, a host setting, the doctor and the host's budget among them), then the board's actions with its restart and `set_max`, the tracker's writes, the pull request tools, the ask to the arm bot (A11-506), a repository's file (A11-505) and the pairing code,
  * over `board`, with `now` as the clock. `page` is the client of the board's page, which only `pair_code` calls (A11-480), then the following of a pull request no run opened, typing into a run's pane (HEY-5), and last a pull request's checks rerun and a dependency bot asked to rebase (A11-555). `services` are the host's services, which only `restart_board` restarts (A11-504).
  */
 export const boardTools = (board: BoardClient, { now = Date.now, page = NO_PAGE, services = hostServices() }: BoardToolOptions = {}): Tool[] =>
   [...checkInTools({ board, now }), ...readTools({ board, now }), ...logTools({ board, now }), ...errorTools({ board, now }), ...retroTools({ board, now }), ...budgetTools({ board }), ...paneTools({ board, now }), ...configTools({ board }), ...doctorTools({ board }), ...actionTools({ board }),
-    ...startAnywayTools({ board }), ...restartTools({ board, services, sleep, now }), ...trackerTools({ board }), ...writerTools({ board }), ...pullTools({ board }), ...armTools({ board, sleep }), ...disarmTools({ board }), ...repositoryFileTools({ board }), ...pairTools({ board, page, now }), ...followTools({ board }), ...paneInputTools({ board }), ...moveTools({ board }), ...pullRerunTools({ board }), ...repositoryHoldTools({ board }), ...filingTools({ board, now })];
+    ...startAnywayTools({ board }), ...restartTools({ board, services, sleep, now }), ...maxTools({ board }), ...trackerTools({ board }), ...writerTools({ board }), ...pullTools({ board }), ...armTools({ board, sleep }), ...disarmTools({ board }), ...repositoryFileTools({ board }), ...pairTools({ board, page, now }), ...followTools({ board }), ...paneInputTools({ board }), ...moveTools({ board }), ...pullRerunTools({ board }), ...repositoryHoldTools({ board }), ...filingTools({ board, now })];
 
 /**
  * `atomaut mcp` itself: the board's tools served on stdin and stdout, unless the arguments, the environment or the board's key refuse the start.

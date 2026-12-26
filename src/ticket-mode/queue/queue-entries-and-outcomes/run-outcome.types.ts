@@ -70,6 +70,8 @@ export type WrittenOutcome = Outcome | WorkingOutcome;
 export type WorkingNote = Readonly<{
   reason: string; at: number; idleSince?: number; stalled?: boolean; stallReason?: string; noBackgroundSince?: number; resumed?: boolean;
   waitingOn?: string; until?: number; waiting?: true;
+  /** HEY-447: when the board stopped counting this run to the slots, because it only waits (`queue/slot-free-wait.ts`); absent from a run that holds one. */
+  slotFreedAt?: number;
   waits?: readonly Wait[]; waitText?: string; woke?: Woke; wakeTries?: number; wakeRefusal?: string; ended?: readonly Wait[]; repeat?: true;
   fed?: Readonly<Record<string, FedTrouble>>;
   /** The stuck CI runs the worker was told of, by run and attempt (HEY-264): kept through its newer notes, so each attempt is told once. */

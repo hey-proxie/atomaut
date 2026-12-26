@@ -18,6 +18,7 @@ import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { blockersFailureNote } from "../queue/start-reads.ts";
 import { logOf } from "../queue/run-log.ts";
 import { heldRepositoryOf } from "../repo-holds/holds.ts";
+import { slotsHeld } from "../queue/queue-transitions.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
 import type { LastEvent, Limit, Named, PullTarget, RunReading, StallReads } from "./detect.types.ts";
 
@@ -185,8 +186,7 @@ export function isHeldByWait(entry: Entry, queue: Queue): boolean {
  * @param queue the runs, the number of slots and whether the board is paused
  */
 function isHeldOnPurpose(queue: Queue): boolean {
-  const occupied = queue.entries.filter(({ phase }) => phase === "starting" || phase === "running").length;
-  return queue.paused || occupied >= queue.max;
+  return queue.paused || slotsHeld(queue) >= queue.max;
 }
 
 /**

@@ -40,9 +40,9 @@ export type EntryRead = Readonly<{ entry: ViewEntry & Readonly<{ ticket: Readonl
 // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the board writes each of these as null when it has none (board-thread.ts:143 and :233, health-route.types.ts:64) and an instance older than the field does not send it (see the HealthRead doc)
 export type HealthRead = Readonly<{ figures?: HealthFigures | null; watchdog?: WatchdogView | null; load?: BoardLoadView | null; eventSources?: readonly EventSourceRow[] | null }>;
 
-/** What `GET /api/config` answers that the tools read: the saved choice and the version. */
+/** What `GET /api/config` answers that the tools read: the saved choice, the version, and where the number of slots comes from with the host file's own number (both absent from a board older than HEY-447). */
 // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the board writes `version` as null when it has no update note (read-routes.ts:371 takes update.version) and an instance older than the key does not send it
-export type ConfigRead = Readonly<{ choice: Readonly<{ model: string; effort: string }>; version?: string | null; max?: number }>;
+export type ConfigRead = Readonly<{ choice: Readonly<{ model: string; effort: string }>; version?: string | null; max?: number; maxSource?: "queue.json" | "host.json" | "built-in default"; hostMax?: number }>;
 
 /** What `GET /api/session-asks` answers. */
 export type AsksRead = Readonly<{ at: number; asks: readonly SessionAsk[] }>;

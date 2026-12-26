@@ -52,8 +52,8 @@ function unbounded(state: ShareState): ShareNow {
   return pressure.state === "busy" ? busyShare(state, read, pressure.why) : calmShare(state, read);
 }
 
-/** The cores that no lease of `ledger`, none of the `runs`, no service and not the reserve holds on the host of `sample`, below 0 when more are under way than that. PURE. */
-const coresLeft = ({ ledger, sample, runs }: ReadLook): number => tokensLeft(ledger, sample, runs) - reserveOf(sample).tokens;
+/** The cores that no lease of `ledger`, no live run's use (`runCores`), no service and not the reserve holds on the host of `sample`, below 0 when more are under way than that. PURE. */
+const coresLeft = ({ ledger, sample, runCores }: ReadLook): number => tokensLeft(ledger, sample, runCores) - reserveOf(sample).tokens;
 
 /** The share of the lease of `state` on the host of `look`, busy for `why`: a fair share among the holders, and never more than it has. PURE. */
 function busyShare(state: ShareState, look: ReadLook, why: string): ShareNow {
@@ -158,5 +158,7 @@ export function withMost(lease: ElasticLease, jobs: number | undefined): Elastic
 /** `lease` holding `jobs`, with their memory, and the most it has held. A lease that keeps its jobs keeps its memory. PURE. */
 export function resizedTo(lease: ElasticLease, jobs: number): ElasticLease {
   if (jobs === lease.jobs) return lease;
-  return { ...lease, jobs, memoryBytes: Math.round(jobs * lease.elastic.perJobBytes), mostJobs: Math.max(lease.mostJobs ?? lease.jobs, jobs) };
+  const { perJobBytes, allowedPerJobBytes } = lease.elastic;
+  const allowed = allowedPerJobBytes === undefined ? {} : { allowedBytes: Math.round(jobs * allowedPerJobBytes) };
+  return { ...lease, ...allowed, jobs, memoryBytes: Math.round(jobs * perJobBytes), mostJobs: Math.max(lease.mostJobs ?? lease.jobs, jobs) };
 }

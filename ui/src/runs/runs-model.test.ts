@@ -347,3 +347,13 @@ describe("a crashed run that other tickets wait on (A11-399)", () => {
     expect(lines.some((line) => line.includes("crashed"))).toBe(false);
   });
 });
+
+const slotFreeRun = () => parked({ working: { reason: "waits", at: Date.now(), waiting: true, waitText: "Waiting on the watcher", slotFreedAt: Date.now() } as never });
+
+describe("a run that only waits (HEY-447)", () => {
+  it("fills no square, is counted in the words, and stays under Running now", () => {
+    const queue = queueOf([slotFreeRun(), working({ key: "A11-1", title: "at work", startedAgo: MINUTE })], { max: 2 });
+    expect(poolOf(queue)).toMatchObject({ slots: ["working", "free"], busy: 1, text: "1 of 2 busy, 1 waiting without a slot" });
+    expect(groupsOf(queue, filteredRuns(queue, null)).map(({ label, count }) => [label, count])).toEqual([["Running now", 2]]);
+  });
+});
