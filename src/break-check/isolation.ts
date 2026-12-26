@@ -1,22 +1,73 @@
 /**
- * What keeps a run of the tests away from the host's user manager (HEY-439): broken code acts on the real host, and a fault once started a unit named `undefined.scope` there. The run gets a stand-in that
- * refuses to start a unit, and is not told where the manager is, so that nothing in it reaches the manager by another way. Its tests see a host that can make no scope.
+ * What keeps a run of the tests from acting on this host (HEY-439). A fault can break the very code that keeps a test inside its own folder, so a run does not rely on that code.
+ * Where bubblewrap can make one, a run is in a sandbox: everything is read-only but its copy and a temporary folder of its own, it has no network, and `/run`, where the sockets of the user's manager
+ * and of other programs are, is empty. Everywhere it gets a stand-in that refuses to start a unit, and no variable that leads out: not the manager's, not the ssh agent's, and none of the tool's that
+ * names a path.
  */
-import { chmod, mkdir, writeFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { delimiter, join } from "node:path";
+import { promisify } from "node:util";
+import { attemptAsync } from "../lib/attempt.ts";
+import type { Fault, Isolated } from "./index.types.ts";
 
-/** What tells a program where the user's manager is. */
-const WAYS_TO_THE_MANAGER = ["DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR"];
+const WAYS_OUT = ["DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR", "SSH_AUTH_SOCK"];
+const TOOL_PREFIX = /^(ATOMAUT|AGENT_ORG)_/;
+const NAMES_A_PATH = /(^|[:=])[/~]/;
 const STAND_IN = '#!/bin/sh\necho "atomaut break-check: a run of the tests starts no unit" >&2\nexit 1\n';
 const RUNNABLE = 0o755;
+const CLOSED = ["--die-with-parent", "--unshare-pid", "--unshare-net", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "--tmpfs", "/run"];
+const SANDBOX_HOME = "/tmp/home";
+/** The changed files whose tests are not to be run with a fault where there is no sandbox: they install, update and manage this host, or start programs. */
+const ACTS_ON_HOST = /^src\/(install\/|update|host-units)/;
+const STARTS_PROGRAMS = /\bchild_process\b/;
 
-/** Write the stand-in under `directory`, and answer what a test command is started through. */
-export async function isolationOf(directory: string): Promise<string[]> {
+/** Whether bubblewrap can make the sandbox here. */
+export async function canSandbox(): Promise<boolean> {
+  const made = await attemptAsync(() => promisify(execFile)("bwrap", [...CLOSED, "true"]));
+  return made.ok;
+}
+
+/** Make the folders of the job `job` under `directory`, and answer what its test command is started through: a sandbox of the checkout at `root` where `isSandboxed`, and the closed environment. */
+export async function isolationOf({ directory, root, job, isSandboxed }: Isolated): Promise<string[]> {
+  const standIns = await standInsIn(directory);
+  const own = join(directory, `job-${job}`);
+  const home = isSandboxed ? SANDBOX_HOME : join(own, "home");
+  const temporary = isSandboxed ? "/tmp" : join(own, "tmp");
+  await mkdir(join(own, "home"), { recursive: true });
+  await mkdir(join(own, "tmp"), { recursive: true });
+  const environment = ["env", ...closedEnvironment(process.env, home, temporary), `PATH=${standIns}${delimiter}${process.env.PATH}`];
+  return isSandboxed ? [...sandboxOf({ directory, root, job }), ...environment] : environment;
+}
+
+/** The environment changes, as `env` takes them, that close the ways out of `environment` and give a run `home` and `temporary`. PURE. */
+export function closedEnvironment(environment: NodeJS.ProcessEnv, home: string, temporary: string): string[] {
+  const named = Object.keys(environment).filter((name) => TOOL_PREFIX.test(name) && NAMES_A_PATH.test(environment[name]!));
+  const unset = [...WAYS_OUT, ...named].flatMap((name) => ["-u", name]);
+  return [...unset, `HOME=${home}`, `TMPDIR=${temporary}`];
+}
+
+async function standInsIn(directory: string): Promise<string> {
   const standIns = join(directory, "stand-ins");
   const standIn = join(standIns, "systemd-run");
   await mkdir(standIns, { recursive: true });
   await writeFile(standIn, STAND_IN);
   await chmod(standIn, RUNNABLE);
-  const unset = WAYS_TO_THE_MANAGER.flatMap((name) => ["-u", name]);
-  return ["env", ...unset, `PATH=${standIns}${delimiter}${process.env.PATH}`];
+  return standIns;
+}
+
+/** The sandbox of job `job`: its copy and its folder under `directory` can be written; the packages of the checkout at `root`, which the copy links to, can be read even under `/tmp`. */
+function sandboxOf({ directory, root, job }: Readonly<Omit<Isolated, "isSandboxed">>): string[] {
+  const copy = join(directory, `copy-${job}`);
+  const packages = join(root, "node_modules");
+  const readable = [packages, join(directory, "stand-ins")].flatMap((path) => ["--ro-bind-try", path, path]);
+  const writable = [copy, join(directory, `job-${job}`)].flatMap((path) => ["--bind", path, path]);
+  return ["bwrap", ...CLOSED, "--dir", SANDBOX_HOME, ...readable, ...writable, "--chdir", copy, "--"];
+}
+
+/** The files of `faults` in the checkout at `root` that are left out where there is no sandbox. */
+export async function unsafeWithoutSandbox(root: string, faults: readonly Fault[]): Promise<string[]> {
+  const files = [...new Set(faults.map((fault) => fault.file))];
+  const isUnsafe = await Promise.all(files.map(async (file) => ACTS_ON_HOST.test(file) || STARTS_PROGRAMS.test(await readFile(join(root, file), "utf8"))));
+  return files.filter((_, at) => isUnsafe[at]);
 }

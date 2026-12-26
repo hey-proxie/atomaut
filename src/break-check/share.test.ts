@@ -5,17 +5,17 @@ import { grantedOf, budgetArguments, isInsideBudget, jobsFor } from "./share.ts"
 
 const GB = 1024 ** 3;
 
-test("HEY-439: inside a budget run, the jobs it gave, no more than its memory holds at the limit, and at least one", () => {
+test("HEY-439: inside a budget run, the jobs it gave, no more than its memory holds of what each needs, and at least one", () => {
   assert.equal(jobsFor({ ATOMAUT_BUDGET_JOBS: "4", ATOMAUT_BUDGET_MEMORY: String(16 * GB) }, 4 * GB), 4);
-  assert.equal(jobsFor({ ATOMAUT_BUDGET_JOBS: "8", ATOMAUT_BUDGET_MEMORY: String(9 * GB) }, 4 * GB), 2);
-  assert.equal(jobsFor({ ATOMAUT_BUDGET_JOBS: "3", ATOMAUT_BUDGET_MEMORY: String(2 * GB) }, 4 * GB), 1);
+  assert.equal(jobsFor({ ATOMAUT_BUDGET_JOBS: "8", ATOMAUT_BUDGET_MEMORY: String(3 * GB) }, 4 * GB), 2);
+  assert.equal(jobsFor({ ATOMAUT_BUDGET_JOBS: "3", ATOMAUT_BUDGET_MEMORY: String(1 * GB) }, 4 * GB), 1);
   assert.equal(isInsideBudget({ ATOMAUT_BUDGET_RUN: "1:x" }), true);
 });
 
-test("HEY-439: outside one, a budget run is asked for four times the limit, and with none to be had it is one job", () => {
+test("HEY-439: outside one, a budget run is asked for four times what a run needs, and with none to be had it is one job", () => {
   assert.equal(isInsideBudget({}), false);
   assert.equal(jobsFor({}, 4 * GB), 1);
-  assert.deepEqual(budgetArguments(4 * GB, ["node", "x"]), ["budget", "run", "--name=break-check", "--jobs=4", "--min-jobs=1", `--memory=${16 * GB}`, "--", "node", "x"]);
+  assert.deepEqual(budgetArguments(4 * GB, ["node", "x"]), ["budget", "run", "--name=break-check", "--jobs=4", "--min-jobs=1", `--memory=${6 * GB}`, "--", "node", "x"]);
 });
 
 test("HEY-439: a stop asked while waiting for a share ends it, and nothing runs without one", () => {

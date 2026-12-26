@@ -25,7 +25,7 @@ async function assertNothingAsked(root: string): Promise<void> {
   const lines: string[] = [];
   const unasked = (): never => assert.fail("nothing is asked for");
   const print = (text: string): void => void lines.push(text);
-  const dependencies = { cwd: root, environment: {}, print, complain: unasked, canScope: unasked, control: { systemctl: unasked } };
+  const dependencies = { cwd: root, environment: {}, print, complain: unasked, canScope: unasked, control: { systemctl: unasked }, canSandbox: unasked };
   assert.equal(await breakCheck(["--base", "HEAD"], dependencies), 0);
   assert.deepEqual(lines, ["break-check: no fault to try in what changed since HEAD, so nothing was run."]);
 }
@@ -34,9 +34,25 @@ test("HEY-439: wrong arguments, no merge base and no selector exit 2", async () 
   const root = repository({ "src/value.ts": "export const value = 1;\n" }, { "src/value.ts": "export const value = 2;\n" });
   const said: string[] = [];
   const complain = (text: string): void => void said.push(text);
-  const dependencies = { cwd: root, environment: {}, print: complain, complain, canScope: async () => false, control: { systemctl: async () => "" } };
+  const dependencies = { cwd: root, environment: {}, print: complain, complain, canScope: async () => false, control: { systemctl: async () => "" }, canSandbox: async () => false };
   assert.equal(await breakCheck(["--minutes", "0"], dependencies), 2);
   assert.equal(await breakCheck(["--base", "no-such-ref"], dependencies), 2);
   assert.equal(await breakCheck(["--base", "HEAD", "--selector", "none.ts"], dependencies), 2);
   assert.match(said.join("\n"), /--minutes must be a number above 0[\s\S]*no merge base with no-such-ref[\s\S]*none\.ts is missing/);
+});
+
+/** A source that says it starts programs, and holds `value`. */
+const starts = (value: number): string => `import "node:child_process";\nexport const starts = ${value};\n`;
+
+test("HEY-439: with no sandbox, a changed file that manages the host or starts programs is left out and named", async () => {
+  const root = repository(
+    { "src/install/place.ts": "export const place = 1;\n", "src/starts.ts": starts(1) },
+    { "src/install/place.ts": "export const place = 2;\n", "src/starts.ts": starts(2) },
+  );
+  const said: string[] = [];
+  const print = (text: string): void => void said.push(text);
+  const dependencies = { cwd: root, environment: { ATOMAUT_BUDGET_JOBS: "1" }, print, complain: print, canScope: async () => false, control: { systemctl: async () => "" }, canSandbox: async () => false };
+  assert.equal(await breakCheck(["--base", "HEAD"], dependencies), 0);
+  assert.match(said.join("\n"), /No bubblewrap sandbox can be made here: not tried, [^\n]*: src\/install\/place\.ts, src\/starts\.ts\./);
+  assert.match(said.join("\n"), /break-check: 0 faults/);
 });

@@ -139,8 +139,8 @@ export type RunnerSetup = Readonly<{
   copies: readonly string[];
   selection: Selection;
   memoryBytes: number;
-  /** What every test command is started through, which keeps it from the host's user manager. */
-  isolation: readonly string[];
+  /** For each job, what its test commands are started through, which keeps them from acting on this host. */
+  isolations: ReadonlyArray<readonly string[]>;
   /** The scope of the run numbered `count`, or null where no scope can be made. */
   scopeName: ScopeName | null;
   control: UnitControl;
@@ -178,13 +178,15 @@ export type BreakCheckDependencies = Readonly<{
   /** Whether a scope of its own can be made here with these properties. */
   canScope: CanScope;
   control: UnitControl;
+  /** Whether a sandbox can be made here for the runs of the tests. */
+  canSandbox: SandboxProbe;
 }>;
 
 /** A checkout, and the commit its change is measured from. */
 export type Checkout = Readonly<{ root: string; since: string }>;
 
 /** The copies' faults and what they are tried with. */
-export type CopyTrial = Readonly<{ dependencies: BreakCheckDependencies; plan: Plan; selection: Selection; scopeName: ScopeName | null }>;
+export type CopyTrial = Readonly<{ dependencies: BreakCheckDependencies; plan: Plan; selection: Selection; scopeName: ScopeName | null; isSandboxed: boolean }>;
 
 export type RunInCopy = () => Promise<RunEnd>;
 
@@ -212,3 +214,8 @@ export type NamedDefault = Readonly<{ name: ts.Identifier; initializer: ts.Expre
 
 /** What was seen of the part under `budget run`: how it exited, whether it was told to stop, given up on, or had its share. */
 export type Waited = Readonly<{ code: number; isStopped: boolean; isBusy: boolean; isGranted: boolean }>;
+
+export type SandboxProbe = () => Promise<boolean>;
+
+/** One job of a run: the run's directory, the checkout, and whether a sandbox can be made. */
+export type Isolated = Readonly<{ directory: string; root: string; job: number; isSandboxed: boolean }>;

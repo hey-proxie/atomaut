@@ -12,6 +12,7 @@ import { removeStale } from "./copies.ts";
 import { gitIn } from "./git.ts";
 import { trialsOf } from "./in-copies.ts";
 import type { BreakCheckDependencies, Changed, Checkout, Fault, Found, Options, Plan } from "./index.types.ts";
+import { canSandbox } from "./isolation.ts";
 import { listFaults, mergeBaseOf } from "./listing.ts";
 import { optionsOf } from "./options.ts";
 import { isInsideBudget, jobsFor, MARKER_ENV, underBudget } from "./share.ts";
@@ -33,7 +34,7 @@ export async function breakCheck(argv: readonly string[], dependencies: BreakChe
 
 function live(): BreakCheckDependencies {
   const { canScope, systemctl } = liveDependencies();
-  return { cwd: process.cwd(), environment: process.env, print: toStdout, complain: toStderr, canScope, control: { systemctl } };
+  return { cwd: process.cwd(), environment: process.env, print: toStdout, complain: toStderr, canScope, control: { systemctl }, canSandbox };
 }
 
 const toStdout = (text: string): void => void process.stdout.write(`${text}\n`);

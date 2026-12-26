@@ -25,7 +25,7 @@ export function runnerOf(setup: RunnerSetup): Run {
 
 /** Run `request` in its copy, set up by `setup`, in `scope` if there is one; the copy holds the fault only while this runs. */
 async function runIn(setup: RunnerSetup, request: RunRequest, scope: string | null): Promise<RunEnd> {
-  const report = join(setup.directory, `report-${request.job}.json`);
+  const report = join(setup.directory, `job-${request.job}`, "report.json");
   await rm(report, { force: true });
   return withFaultIn(setup.copies[request.job]!, request.fault, () => timedRun(setup, request, { scope, report }));
 }
@@ -53,7 +53,7 @@ async function timedRun(setup: RunnerSetup, request: RunRequest, made: Made): Pr
   const pause = new PauseWatch();
   const since = Date.now();
   const stopped = await limitedRun({
-    command: [...setup.isolation, ...command, ...(request.bail ? bailArguments : []), ...request.files], cwd: setup.copies[request.job]!, environment: environmentOf(setup, made.report),
+    command: [...setup.isolations[request.job]!, ...command, ...(request.bail ? bailArguments : []), ...request.files], cwd: setup.copies[request.job]!, environment: environmentOf(setup, made.report),
     memoryBytes: setup.memoryBytes, timeLimitMs: request.timeLimitMs, scope: made.scope, control: setup.control, signal: setup.signal,
   });
   const judged = unfrozen(stopped, pause);

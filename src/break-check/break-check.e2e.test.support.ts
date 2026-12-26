@@ -12,6 +12,7 @@ import { liveDependencies } from "../ticket-mode/jobserver/budget-host.ts";
 import type { Files } from "./break-check.e2e.test.types.ts";
 import type { CanScope } from "./index.types.ts";
 import { breakCheck } from "./command.ts";
+import { canSandbox } from "./isolation.ts";
 
 /** The selector of the made-up repository: every file is reached by the one check, which its runner imports. */
 const SELECTOR = `const files = process.argv.slice(3);
@@ -32,7 +33,7 @@ writeFileSync(process.env.REPORT, JSON.stringify({ tests }));`;
 const SUPPORT = `import { writeFileSync } from "node:fs";
 const kept = [];
 export const hoard = () => { if (kept.length < 100) kept.push(Buffer.alloc(10_000_000, 1)); };
-export const hang = () => { if (process.env.MARK) writeFileSync(process.env.MARK, String(process.pid)); };`;
+export const hang = () => { if (process.env.MARK) writeFileSync("mark", "looping"); };`;
 const CHECK = `import { loops } from "./src/loops.ts";
 import { hoards } from "./src/hoards.ts";
 export const check = () => { loops(); hoards(); };`;
@@ -69,7 +70,7 @@ export const ENDLESS = { "src/loops.ts": looping("loops", "hang"), "src/hoards.t
 export const copiesLeft = (): string[] => readdirSync(tmpdir()).filter((name) => name.startsWith("atomaut-break-check-"));
 export const isRunning = (pid: number): boolean => existsSync(`/proc/${pid}`) && !/^State:\s+Z/m.test(readFileSync(`/proc/${pid}/status`, "utf8"));
 /** The processes whose command or working directory is in a copy of a run of this test's temporary directory. */
-const processesInCopies = (): string[] => readdirSync("/proc").filter((name) => /^\d+$/.test(name)).filter((name) => {
+export const processesInCopies = (): string[] => readdirSync("/proc").filter((name) => /^\d+$/.test(name)).filter((name) => {
   try {
     return isRunning(Number(name)) && readFileSync(`/proc/${name}/environ`, "utf8").includes(`${tmpdir()}/atomaut-break-check-`);
   } catch {
@@ -80,7 +81,7 @@ const processesInCopies = (): string[] => readdirSync("/proc").filter((name) => 
 /** Run break-check in `root` with `canScope` and check the answer for both endless faults and that nothing of them is left. */
 export async function assertBothStopped(root: string, canScope: CanScope): Promise<string> {
   const { lines, print } = listening();
-  const dependencies = { cwd: root, environment: { ATOMAUT_BUDGET_JOBS: "1" }, print, complain: print, canScope, control: { systemctl: liveDependencies().systemctl } };
+  const dependencies = { cwd: root, environment: { ATOMAUT_BUDGET_JOBS: "1" }, print, complain: print, canScope, control: { systemctl: liveDependencies().systemctl }, canSandbox };
   const before = fixtureGit(root, "status", "--porcelain");
   assert.equal(await breakCheck(["--base", "HEAD", "--memory", "300M"], dependencies), 0);
   const report = lines.join("\n");
@@ -113,15 +114,15 @@ export function listening() {
 
 const BIN = fileURLToPath(new URL("../bin.ts", import.meta.url));
 
-/** `break-check` of its own process in `root`, whose endless fault writes its process id to `mark`. */
-export function startedBreakCheck(root: string, mark: string): ChildProcess {
-  const environment = { ...process.env, ATOMAUT_BUDGET_JOBS: "1", MARK: mark, CHECK_MS: "4000" };
+/** `break-check` of its own process in `root`, whose endless fault writes the file `mark` in its copy. */
+export function startedBreakCheck(root: string): ChildProcess {
+  const environment = { ...process.env, ATOMAUT_BUDGET_JOBS: "1", MARK: "1", CHECK_MS: "4000" };
   return spawn(process.execPath, [BIN, "break-check", "--base", "HEAD"], { cwd: root, env: environment, stdio: "ignore" });
 }
 
-/** Wait for the file `mark`, while `child` still runs. */
-export async function appears(mark: string, child: ChildProcess): Promise<void> {
-  while (!existsSync(mark)) {
+/** Wait until a copy holds the mark of the endless fault, while `child` still runs. */
+export async function appears(child: ChildProcess): Promise<void> {
+  while (copiesLeft().every((name) => !existsSync(join(tmpdir(), name, "copy-0", "mark")))) {
     assert.equal(child.exitCode, null, "break-check ended before its endless fault ran");
     await sleep(100);
   }
