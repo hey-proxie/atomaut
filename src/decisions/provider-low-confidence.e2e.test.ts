@@ -37,8 +37,9 @@ test("the command's --question exits 0 when settled, 1 when still low and 2 when
     .map((decision) => JSON.stringify({ ...decision, at }));
   writeFileSync(log, `${lines.join("\n")}\n`);
   const check = (key: string) => cli([`--question=${key}`, "--since=1d", `--log=${log}`]);
-  assert.equal(check("model-routing/mechanical").status, 0);
-  assert.match(check("model-routing/mechanical").out, /settled: 1 of 24/);
+  const settled = check("model-routing/mechanical");
+  assert.equal(settled.status, 0);
+  assert.match(settled.out, /settled: 1 of 24/);
   assert.equal(check("model-routing/score").status, 1);
   assert.equal(check("model-routing/few").status, 2);
   assert.equal(check("model-routing/never-asked").status, 2);
