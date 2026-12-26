@@ -1,11 +1,29 @@
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import type { Asked } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { onboard } from "../onboard.ts";
 import { newTeam } from "../../../plugins/linear/stub.ts";
 import { options, hostOf, seedProfile } from "./onboard-world-fixture.ts";
 import { TRACKER_ROWS, newTrackerTeam, seedNewMachine, projectWithoutABoard } from "./onboard-doctor-fixture.ts";
+
+after(standInForFile(gitWhileOnboarding));
+
+/**
+ * The tool's own checkout holds no release tag here, no copy of the tool has a mirror to name its origin, and the fixture's `.git` folders hold a config and no repository.
+ * @param asked the program onboarding asked for
+ * @param asked.file the program's name
+ * @param asked.args its arguments
+ */
+function gitWhileOnboarding({ file, args }: Asked) {
+  if (file !== "git") return undefined;
+  if (args.includes("--is-inside-work-tree")) return { status: 128, stderr: "fatal: not a git repository\n" };
+  if (args[0] === "tag") return { stdout: "" };
+  if (args[0] === "rev-parse") return { stdout: "abc1234\n" };
+  return args.includes("get-url") ? { status: 2, stderr: "error: No such remote 'origin'\n" } : undefined;
+}
 
 const EVERY_TRACKER_ROW_OK = TRACKER_ROWS.map((name) => [name, true, false]);
 const OFFERS = [
