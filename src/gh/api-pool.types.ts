@@ -1,7 +1,7 @@
 /**
  * How a budget line reads. A remaining count with no window is not a measurement -- 4000 left with fifty minutes to go and 4000 left with two are different states -- so the reset is always beside it. The gate's refusal has to name WHICH pool refused and WHEN it comes back in absolute terms: a reader arriving at the journal an hour later cannot use "in 52m", because the minutes were counted when the line was written, not when it is read. `resource` and `resetAt` are OPTIONAL, and that is not laxity. Every pool this module READS carries both; a pool built by hand to exercise the rendering does not, and `renderBudget` has never needed either. Optional says exactly that, and it keeps the existing budget-line tests about the words they were written to protect.
  */
-export type Pool = {remaining: number, limit: number, used: number, resetInMinutes: number | null, resource?: string | null, resetAt?: string | null};
+export type Pool = {remaining: number, limit: number, used: number, resetInMinutes: number | null, resource: string | null, resetAt: string | null};
 
 /** Runs a `gh` command with the given arguments and returns its output. */
 export type CommandRunner = (commandArguments: string[]) => string;
@@ -22,4 +22,4 @@ export type PoolDiagnosis = { login: string | null; userId: string | null; pool:
 export type LoginBody = { data?: { viewer?: { login?: unknown } }; login?: unknown };
 
 /** The facts a refusal line states: the account, its user ID, and the pool the probe read. */
-export type RefusalFacts = { login: string | null; userId?: string | null; pool: Pool | null; };
+export type RefusalFacts = { login: string | null; userId: string | null; pool: Pool | null; };

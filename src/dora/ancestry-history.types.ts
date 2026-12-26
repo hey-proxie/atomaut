@@ -50,6 +50,9 @@ export type RangeReadOptions = { repository: Repository; readers: Readers; base:
 /** The ordered history of the releases: each commit's position in it, `null` when none places them. */
 export type HistoryRead = () => Map<string, number> | null;
 
+/** The history once it is read: `positions` is `null` when no history can place the releases. */
+export type HistoryMemo = { positions: Map<string, number> | null };
+
 /** The releases and the range reader the ordered history is read from. */
 export type HistoryOptions = { releases: Release[]; base: string | null; rangeOf: RangeOf; };
 

@@ -354,7 +354,7 @@ async function sendOrder(orders: Orders, { lead, sent, ref }: OrderSend): Return
   try {
     return await orders.liaison({ text: `${lead}:\n\n${quoted(askOf(sent))}`, messageRef: ref });
   } catch (error) {
-    return { queued: false, say: describeError(error), handoff: null };
+    return { queued: false, say: describeError(error), handoff: null, taker: null, told: null };
   }
 }
 
@@ -405,7 +405,7 @@ async function walkDone(dependencies: PressDependencies, walks: Walks, press: Wa
  * @param walked what the walk said
  */
 function walkReply(accepted: Readonly<Record<string, any>>, request: string, walked: WalkReply): Answered {
-  const { reason, text, buttons, recordSent, clearKeyboard = null } = walked;
+  const { reason, text, buttons, recordSent, clearKeyboard } = walked;
   return { ...reply({ accepted, reason, request, text, clearKeyboard }), ...(buttons === undefined ? {} : { actions: buttonsOf(buttons) }), ...(recordSent === undefined ? {} : { recordSent }) };
 }
 

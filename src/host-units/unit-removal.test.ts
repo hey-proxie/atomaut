@@ -50,7 +50,7 @@ function installedOrgHost({ failing = "" } = {}) {
     if (refused !== "" && commandArguments[0] === "disable" && commandArguments.includes(refused)) throw new Error("the manager said no");
     return "";
   };
-  const dependencies = (mode: "org" | "tickets") => ({ installedDir: installedDirectory, systemctl, out: (line: string) => { said.push(line); }, host: hostWith({ mode }), units: UNITS, projectUnitsDir: null, declaredKeys: new Set(["messaging"]), git: () => "" });
+  const dependencies = (mode: "org" | "tickets") => ({ installedDir: installedDirectory, systemctl, out: (line: string) => { said.push(line); }, host: hostWith({ mode }), units: UNITS, projectUnitsDir: "", declaredKeys: new Set(["messaging"]), git: () => "" });
   hostUnitsUpkeep(dependencies("org"));
   calls.length = 0;
   said.length = 0;

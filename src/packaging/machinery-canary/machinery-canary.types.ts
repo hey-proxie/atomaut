@@ -4,7 +4,7 @@ import type { CanaryFacts } from "../../org-health.ts";
 export type FactsOverrides = Partial<CanaryFacts> & { refusalsAt?: number[] };
 
 /** The options of an in-memory state: the text the store starts with, and whether filing an incident is refused. */
-export type MemoryIoOptions = { initial?: string | null; refuseIncident?: boolean };
+export type MemoryIoOptions = { initial?: string; refuseIncident?: boolean };
 
 /** An incident the in-memory filer recorded: its title and body. */
 export type FiledIncident = { title: string; body: string };

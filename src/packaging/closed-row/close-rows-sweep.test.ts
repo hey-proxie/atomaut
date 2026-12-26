@@ -71,16 +71,16 @@ test("mergedPrsInWindow: a read that fails THROWS, never an empty list that read
 });
 
 test("close-rows-sweep imports the SAME closurePlan close-rows-for-merged-pr.ts uses, not a copy", () => {
-  const result = closurePlan([{ number: 1, state: "OPEN" }, { number: 2, state: "CLOSED" }]);
+  const result = closurePlan([{ number: 1, state: "OPEN", reopenedAt: null }, { number: 2, state: "CLOSED", reopenedAt: null }]);
   assert.deepEqual(result,
     { close: [{ number: 1, labels: [] }], already: [{ number: 2, labels: [] }], skip: [], none: false, owed: [] });
 });
 
 test("ACCEPTANCE (#394, criterion 2): the sweep is idempotent -- a second closurePlan call against "
   + "issues already closed reports ALREADY CLOSED for all of them, closes nothing new", () => {
-  const firstPass = closurePlan([{ number: 10, state: "OPEN" }]);
+  const firstPass = closurePlan([{ number: 10, state: "OPEN", reopenedAt: null }]);
   assert.deepEqual(firstPass, { close: [{ number: 10, labels: [] }], already: [], skip: [], none: false, owed: [] });
-  const secondPass = closurePlan([{ number: 10, state: "CLOSED" }]);
+  const secondPass = closurePlan([{ number: 10, state: "CLOSED", reopenedAt: null }]);
   assert.deepEqual(secondPass, { close: [], already: [{ number: 10, labels: [] }], skip: [], none: false, owed: [] });
 });
 

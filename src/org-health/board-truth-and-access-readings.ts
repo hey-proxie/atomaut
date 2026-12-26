@@ -273,6 +273,7 @@ function noRunnerBehindReading(result: ToolAgreement): Reading {
  *
  * @param run runs a command with its arguments and returns its output; by default it runs node under a timeout
  */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the tool agreement read gives undefined when the tool says it was not asked (asked === false) and null when the run or its JSON failed, two facts the tick reads apart (the caller leaves the fact out when it does not ask)
 export function readToolAgreement(run: RunCommand = (commandArguments) => execFileSync(process.execPath, [...commandArguments], { encoding: "utf8", timeout: AGREEMENT_READ_MS, stdio: ["ignore", "pipe", "pipe"], env: process.env })): ToolAgreementRead | null | undefined {
   try {
     const parsed = JSON.parse(run([resolve(TOOL_ROOT, "src/lib/versions/tool-version-agreement.ts"), "--json"]));

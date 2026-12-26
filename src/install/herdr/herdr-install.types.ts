@@ -24,13 +24,13 @@ export type InstalledHerdr = { path: string; version: string };
 export type PinnedEntry = { url: string; sha256: string };
 
 /** The test's overrides of the install seams, plus the manifest text and what the binary prints. */
-export type SetupOverrides = Partial<HerdrInstallDependencies> & { manifestText?: string; printed?: string | null };
+export type SetupOverrides = Partial<HerdrInstallDependencies> & { manifestText?: string; printed?: string | false };
 
 /** A file the install wrote in a test: its path and its bytes. */
 export type WrittenFile = { path: string; data: Buffer };
 
-/** The options of a test's manifest: the pinned 0.9.3 entry to write, or null to leave it out. */
-export type ManifestOptions = { pinned?: object | null };
+/** The options of a test's manifest: the pinned 0.9.3 entry to write, or false to leave it out. */
+export type ManifestOptions = { pinned?: object | false };
 
 /** A test's install run: its seams, and the URLs it downloaded. */
 export type SetupRun = Readonly<{ deps: HerdrInstallDependencies; downloaded: string[] }>;

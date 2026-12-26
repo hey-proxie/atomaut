@@ -125,7 +125,7 @@ const OTHER_TOOL_FORMS: Readonly<Record<string, ReadonlyArray<readonly [RegExp, 
  * @param given.repo the repository the unit asks gh about, or null
  * @param given.agentHome the atomaut home the unit keeps a person's permission in
  */
-export function toolForm(shipped: string, rendered: string, { tool, checkout, settings = checkout, beforeTicks, repo: repository = null, agentHome = "%h/.atomaut" }: ToolFormOptions) {
+export function toolForm(shipped: string, rendered: string, { tool, checkout, settings = checkout, beforeTicks, repo: repository, agentHome = "%h/.atomaut" }: ToolFormOptions) {
   const body = shipped === WORK_TICK_TEMPLATE ? workTickToolForm(rendered, tool, beforeTicks)
     : otherToolForm(shipped, rendered, { tool, checkout, settings, agentHome });
   if (body === rendered) return body;
@@ -148,7 +148,7 @@ function addedDeclarations(body: string, { checkout, repo }: AddedDeclarationsIn
   const isDeclared = (variable: string) => new RegExp(`^Environment=${variable}=`, "m").test(body);
   return [
     ...(isDeclared(HOST_ENV) ? [] : [`Environment=${HOST_ENV}=${checkout}/.agent-org/host.json`]),
-    ...(repo === null || isDeclared(GH_REPO_ENV) ? [] : [`Environment=${GH_REPO_ENV}=${repo}`]),
+    ...(repo === undefined || isDeclared(GH_REPO_ENV) ? [] : [`Environment=${GH_REPO_ENV}=${repo}`]),
   ];
 }
 

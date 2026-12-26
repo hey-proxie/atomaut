@@ -6,6 +6,7 @@ export type LedgerHandle = { path: string; append: (entry: Record<string, unknow
 
 /** The fields of one outbound attempt, as `deliveryLine` takes them: any further field is kept as it is. */
 export type DeliveryFields = {
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- ledger lines hold providerMessageId and error as null when the send or the ack gave none (converse.ts recordForward, core.ts) and leave them out on the lines written without either, and the ledger files on disk hold both
   key: string; provider: string; status: string; providerMessageId?: string | null; error?: string | null;
   [extra: string]: unknown;
 };

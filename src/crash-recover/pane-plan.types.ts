@@ -1,5 +1,5 @@
 /** One row of `herdr agent list`: `agent` is truthy while a process lives in the pane. */
-export type HerdrAgent = { name: string; pane_id: string; agent?: string | null; agent_session?: { agent?: string; value?: string } | null };
+export type HerdrAgent = { name: string; pane_id: string; agent: string | null; agent_session: { agent?: string; value?: string } | null };
 
 /** The launch settings a pane is resumed with: its model, effort, and autocompact threshold. */
 export type LaunchProfile = { model?: string; effort?: string; autocompact?: number };

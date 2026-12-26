@@ -2,6 +2,9 @@ import { CLAIM_LABEL } from "../claims/claim-labels.ts";
 import { answersOwedBy } from "../holds/waiting-condition.ts";
 import type { BodyPlan, BodyPlanInput, ClosesNoneInput, ClosesNonePlan, ClosurePlan, ClosurePlanOptions, IsPullRequest, LabelledIssue, LabelledRow, MergedPrPlan, MergedPrPlanInput, NamesOwnRowInput, OwedAnswer, OwnRow, OwnRowInput, PlannedIssue, ReopenedAt, RowReader } from "./closure-plan.types.ts";
 
+/** The options of a plan made with no merge time: `prMergedAt` is `null`, so no reopen is weighed against it. */
+const NO_MERGE_TIME: ClosurePlanOptions = { prMergedAt: null };
+
 /** `owner/repo#7` or a bare `#7` in a reason; a bare one is the pull request's own repository's. NOT `a11ign#7`: an owner alone is no repository. */
 const ROW_REFERENCE = /(?<![A-Za-z0-9_./-])(?:([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+))?#(\d+)\b/g;
 
@@ -46,7 +49,7 @@ function planFromBody({ prMergedAt, declared, lookupRow }: BodyPlanInput): BodyP
  * @param body the pull request's body
  * @returns distinct, in the order written
  */
-export function declaredRowsFromBody(body?: string): number[] {
+export function declaredRowsFromBody(body: string | null): number[] {
   const lines = (body ?? "").split(/\r?\n/);
   const numbers = lines.flatMap((line) => {
     const match = /^\s*closes:?\s*(#\d+(?:\s*(?:,|and)\s*#\d+)*)(.*)$/i.exec(line);
@@ -90,7 +93,7 @@ export function declaredRowsFromBody(body?: string): number[] {
  * @param ctx.prMergedAt `reopenedAt` (the issue's own last `ReopenedEvent`, off the timeline GitHub itself keeps) compared against `prMergedAt` answers, mechanically, "was this reopen AFTER the PR that would otherwise close it" -- the read `close-rows-sweep re-closes a row reopened for a documented reason` (#1877) says `closurePlan` never took.
  * @returns
  */
-export function closurePlan(issues: PlannedIssue[], { prMergedAt = null }: ClosurePlanOptions = {}): ClosurePlan {
+export function closurePlan(issues: PlannedIssue[], { prMergedAt }: ClosurePlanOptions = NO_MERGE_TIME): ClosurePlan {
   const isReopenedAfterMerge = (i: ReopenedAt) => isReopenedAfter(i, prMergedAt);
   const open = issues.filter((i) => i.state === "OPEN");
   const skip = open.filter(isReopenedAfterMerge).map(labelledRow);
@@ -100,7 +103,7 @@ export function closurePlan(issues: PlannedIssue[], { prMergedAt = null }: Closu
 }
 
 function isReopenedAfter(i: ReopenedAt, prMergedAt: string | null): boolean {
-  return prMergedAt !== null && i.reopenedAt !== null && i.reopenedAt !== undefined && Date.parse(i.reopenedAt) > Date.parse(prMergedAt);
+  return prMergedAt !== null && i.reopenedAt !== null && Date.parse(i.reopenedAt) > Date.parse(prMergedAt);
 }
 
 function labelledRow(i: LabelledIssue): LabelledRow {
@@ -153,7 +156,7 @@ export function planClosesNone({ prMergedAt, prBody, headRefName, prRepo, rowsRe
 export function closesNoneOwnRow({ body, headRefName, prRepo, rowsRepo }: OwnRowInput): OwnRow | null {
   const own = rowNumberFromBranch(headRefName ?? null);
   if (own === null) return null;
-  const lines = (body ?? "").split(/\r?\n/);
+  const lines = body.split(/\r?\n/);
   for (const line of lines) {
     const reason = closesNoneReasonOf(line);
     if (reason !== null && doesNameOwnRow({ reason, own, prRepo, rowsRepo })) return { number: own, reason };

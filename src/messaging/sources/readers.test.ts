@@ -70,7 +70,7 @@ async function assertRedMainMessages({ redSince, minutes, trunk, expected }: Red
   const { readers } = readersFor({ github: healthy({ trunk }) });
   const provider = createFakeProvider();
   const ledger = createLedger({ path: join(freshDirectory(), "ledger.jsonl"), now: () => now });
-  const base = { github: {}, provider, ledger, now: () => now, repo: REPO, readers, summary: { at: "08:00", timezone: "Europe/London" }, sources: HOST_SOURCES };
+  const base = { github: {}, provider, ledger, now: () => now, repo: REPO, milestonesPath: null, failureLogPath: null, readers, summary: { at: "08:00", timezone: "Europe/London" }, sources: HOST_SOURCES };
   await runWatch(base);
   const trunkMessages = provider.sent.filter((message) => /main is red/.test(message.text));
   assert.equal(trunkMessages.length, expected, `${minutes} minutes, ${trunk.length} run(s)`);
@@ -133,7 +133,7 @@ const ask = async (readers: Parameters<typeof runWatch>[0]["readers"]) => {
   const logged: string[] = ([]);
   const reads = { issuesLabelled: async () => [], issueComments: async () => [], mergedPullsSince: async () => [], redPulls: async () => [] };
   const ledger = createLedger({ path: join(freshDirectory(), "ledger.jsonl"), now: () => NOW });
-  const result = await runWatch({ github: reads, provider: createFakeProvider(), ledger, now: () => NOW, repo: REPO, readers, summary: { at: "23:59", timezone: "UTC" }, log: (line) => { logged.push(line); } });
+  const result = await runWatch({ milestonesPath: null, failureLogPath: null, github: reads, provider: createFakeProvider(), ledger, now: () => NOW, repo: REPO, readers, summary: { at: "23:59", timezone: "UTC" }, log: (line) => { logged.push(line); } });
   return { logged, result };
 };
 
@@ -143,7 +143,7 @@ describe("what one run costs and what `main` does with the readers", () => {
     const { readers } = readersFor({ github });
     const provider = createFakeProvider();
     const ledger = createLedger({ path: join(freshDirectory(), "ledger.jsonl"), now: () => NOW });
-    await runWatch({ github: {}, provider, ledger, now: () => NOW, repo: REPO, readers, summary: { at: "08:00", timezone: "Europe/London" }, sources: HOST_SOURCES });
+    await runWatch({ milestonesPath: null, failureLogPath: null, github: {}, provider, ledger, now: () => NOW, repo: REPO, readers, summary: { at: "08:00", timezone: "Europe/London" }, sources: HOST_SOURCES });
     assert.deepEqual(github.calls.map((path) => path.replace(/\?.*$/, "").replace(/^repos\/example\/project\//, "")), [
       "actions/workflows/trunk.yml/runs", "actions/runs",
     ]);

@@ -44,7 +44,7 @@ test("the named constant is 120", () => {
 });
 
 test("POSITIVE CONTROL: the exact shape of agent-org#782 -- `routing.question=choice` merged 2026-10-11T00:41Z, a11ign's project.json without `routing`, read at 02:41Z -- is an incident", () => {
-  const merged782: MergedOptionPr = { repo: "a11ign/agent-org", number: 782, mergedAt: "2026-10-11T00:41:00Z", acceptanceText: `Acceptance:\n${LINE}\n` };
+  const merged782: MergedOptionPr = { repo: "a11ign/agent-org", number: 782, mergedAt: "2026-10-11T00:41:00Z", acceptanceText: `Acceptance:\n${LINE}\n`, body: null };
   const projectJson = consumer({ name: "a11ign", traits: ["x"] });
   const found = inertOptionIncidents({ mergedPrs: [merged782], readConsumerFile: projectJson, now: Date.parse("2026-10-11T02:41:01Z") });
   assert.equal(found.incidents.length, 1);
@@ -135,7 +135,7 @@ test("the ledger event is the EXISTING class's kind with the ref, and recording 
 });
 
 test("the summary is null for a read nobody made, and names the file, key, wanted and found otherwise", () => {
-  assert.equal(inertOptionSummary(null), null);
+  assert.equal(inertOptionSummary(), null);
   const summary = inertOptionSummary(run([pr()], UNSET));
   assert.equal(summary?.count, 1);
   assert.match(summary?.details[0] ?? "", /a11ign\/a11ign:\.agent-org\/project\.json `routing\.question` must be `choice`, absent, 121 minutes after the merge; the consumer's switch row is a11ign\/a11ign#4904/);

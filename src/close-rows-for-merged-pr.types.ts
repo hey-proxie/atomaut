@@ -41,7 +41,7 @@ export type PlanInput = { issues: IssueFact[]; prMergedAt: string | null; prBody
 export type PlannedPr = { plan: ReturnType<typeof closurePlan> & { unreadable?: number[]; }; basis: ClosureBasis; declared: number[]; unreadable: number[]; leftover: LeftoverRow | undefined; };
 
 /** The merged PR's facts a `Closes: none` reading is made on: when it merged, its body and branch, its repository and its number. */
-export type ClosesNoneFacts = { prMergedAt: string | null; prBody: string | null; headRefName: string | null; repo: string; number: string; };
+export type ClosesNoneFacts = { prMergedAt: string | null; prBody: string; headRefName: string | null; repo: string; number: string; };
 
 /** What a `Closes: none` that names the PR's own row leaves to close: the plan, its leftover row, and the rows it could not read. */
 export type ClosesNoneReading = { plan: Extract<ClosesNonePlan, { kind: "plan"; }>["plan"]; leftover: LeftoverRow; unreadable: number[]; };

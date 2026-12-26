@@ -85,14 +85,16 @@ function assertMistypedOptionRefused(bad: object): void {
   assert.deepEqual(read.options, DEFAULT_CANARY_OPTIONS, "the defaults stand");
 }
 
+const NO_STATE: string | null = null;
+
 /**
  * The IO of a tick on a state held in memory; `filed` collects incidents, `logs` what it said.
  * @param options the state text the store starts with, and the optional settings of the incident filer
- * @param options.initial the state text the store starts with, or null for none
+ * @param options.initial the state text the store starts with, or left out for none
  * @param options.refuseIncident true makes filing an incident fail, as a refused request does
  */
-function memoryIo({ initial = null, refuseIncident = false }: MemoryIoOptions = {}) {
-  const store = { text: initial };
+function memoryIo({ initial, refuseIncident = false }: MemoryIoOptions = {}) {
+  const store = { text: initial ?? NO_STATE };
   const filed: FiledIncident[] = [];
   const logs: string[] = [];
   const io: CanaryIo = {
@@ -152,7 +154,7 @@ test("#5100 (1) DOUBLED CLAIMS REFUSED: a flagged change whose hour doubles `cla
 test("#5100 (1b) A REFUSED INCIDENT FILING IS RETRIED NEXT TICK and the order says so; the flag is off either way", () => {
   const { memory, refusals } = withHourBefore();
   const flood = [...refusals, ...Array.from({ length: 12 }, () => T0 + 5 * MINUTE)];
-  const refusing = memoryIo({ initial: memory.store.text, refuseIncident: true });
+  const refusing = memoryIo({ initial: memory.store.text ?? undefined, refuseIncident: true });
   const first = machineryCanaryTick({ now: T0 + 10 * MINUTE, facts: facts({ refusalsAt: flood }), dir: "/state", options: OPTIONS, io: refusing.io });
   assert.equal(refusing.state().flags[FLAG].on, false);
   assert.equal(refusing.state().flags[FLAG].incident, "unfiled");

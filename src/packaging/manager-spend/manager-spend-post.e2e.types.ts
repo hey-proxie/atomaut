@@ -1,7 +1,7 @@
 /** One case of the daily manager-spend test: what its declaration, store and reading hold, and which fake executables fail. */
 export type CaseSetup = {
   declaration?: unknown;
-  store?: string | null;
+  store?: string | false;
   reading?: string;
   ghFails?: boolean;
   traceFails?: boolean;

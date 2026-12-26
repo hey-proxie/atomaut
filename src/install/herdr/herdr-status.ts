@@ -73,15 +73,11 @@ function newestOrWhy(entry: Record<string, unknown>): NewestOrWhy | null {
 function parsePluginEntry(entry: unknown): PluginRecord | null {
   if (!isObject(entry) || typeof entry.repo !== "string") return null;
   const known = newestOrWhy(entry);
-  const failed = parseFailure(entry.failed);
-  if (known === null || failed === null) return null;
-  return { repo: entry.repo, ...known, ...(failed === undefined ? {} : { failed }) };
-}
-
-/** `value`, the `failed` of a plugin entry: absent (`undefined`), a failure, or `null` when it is present and not one. */
-function parseFailure(value: unknown): PluginFailure | undefined | null {
-  if (value === undefined) return undefined;
-  return isPluginFailure(value) ? { command: value.command, tag: value.tag, output: value.output, at: value.at } : null;
+  if (known === null) return null;
+  if (entry.failed === undefined) return { repo: entry.repo, ...known };
+  if (!isPluginFailure(entry.failed)) return null;
+  const { command, tag, output, at } = entry.failed;
+  return { repo: entry.repo, ...known, failed: { command, tag, output, at } };
 }
 
 /**

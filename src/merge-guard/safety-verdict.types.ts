@@ -4,6 +4,7 @@ import type { GhRunner } from "./index.types.ts";
 
 export type VerdictFacts = {
   pr: VerdictPr; branchTip: string | null;
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the reads from GitHub give null when they failed (merge-guard.ts passes prLabels, approvals and testsFirst that way) and the callers that do not ask leave the key out (away-moves.ts, moved-signals.ts), which is a fact of its own
   prLabels?: string[] | null; approvals?: ApprovalFacts | null; testsFirst?: TestsFirstFacts | null;
 };
 

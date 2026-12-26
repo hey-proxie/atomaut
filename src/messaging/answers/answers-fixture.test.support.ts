@@ -204,7 +204,7 @@ export function fixtureOrders(outcome: OrdersOutcome = queuedOutcome()) {
 
 /** The outcome an orders port gives when it queues the order. */
 function queuedOutcome(): OrdersOutcome {
-  return { queued: true, say: "queued for liaison, handoff h1", handoff: "h1" };
+  return { queued: true, say: "queued for liaison, handoff h1", handoff: "h1", taker: null, told: null };
 }
 
 /**

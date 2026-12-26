@@ -12,7 +12,7 @@ export type RepositoryStacks = (repository: string) => Answer;
 export type GraphqlBody = { query: string };
 
 /** The fake programs a doctor test gives the machine: each answer, by its name. */
-export type ExecOptions = { key?: string | null; mcp?: string | null; gh?: (arguments_: readonly string[]) => Answer; origin?: string | null; codex?: string | null; codexStatus?: number | null };
+export type ExecOptions = { key?: string | false; mcp?: string | false; gh?: (arguments_: readonly string[]) => Answer; origin?: string; codex?: string | false; codexStatus?: number };
 
 /** The options of a plugin list a test gives: whether the install record can be read, which is true by default. */
 export type PluginsAsOptions = { rows?: ContractRow[]; readable?: boolean };

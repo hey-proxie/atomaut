@@ -23,7 +23,7 @@ export type HostDeclaration = { tool: string; home?: string; primary?: string; p
 export type ToolHost = { tool: string; };
 
 /** The seams of `readFacts`: the clock, the release cycle, the installed tool's link, and the memo of CI logs. */
-export type FactsOptions = { now?: number; cycle?: () => number; installed?: string | null; memo?: RunMemo; };
+export type FactsOptions = { now?: number; cycle?: () => number; installed?: string | false; memo?: RunMemo; };
 
 /** The seams of the tool checkout reader: the git that reads its history. */
 export type ToolCheckoutReaders = { git?: GitCall; };

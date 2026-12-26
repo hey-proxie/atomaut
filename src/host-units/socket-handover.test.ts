@@ -85,7 +85,7 @@ function upgradingHost({ failing = "" } = {}) {
   const fake = manager({ enabled: [SERVICE], active: [SERVICE], failing });
   const config = { ...JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/host.json"), "utf8")), mode: "tickets", events: WEBHOOK };
   const host = parseHostConfig(JSON.stringify(config), "socket-handover test host.json");
-  const upkeep = () => hostUnitsUpkeep({ installedDir: installedDirectory, systemctl: fake.systemctl, systemctlRead: () => "0", out: () => {}, host, units: UNITS, projectUnitsDir: null, declaredKeys: new Set(), git: () => "" });
+  const upkeep = () => hostUnitsUpkeep({ installedDir: installedDirectory, systemctl: fake.systemctl, systemctlRead: () => "0", out: () => {}, host, units: UNITS, projectUnitsDir: "", declaredKeys: new Set(), git: () => "" });
   return { installedDirectory, fake, upkeep };
 }
 

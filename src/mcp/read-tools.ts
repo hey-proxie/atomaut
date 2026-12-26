@@ -260,7 +260,7 @@ export async function settled<T>(read: Promise<T>): Promise<Settled<T>> {
  * @param filters the filters the search is narrowed by
  */
 function isMatchingFilters(found: FoundTicket, filters: TicketFilters): boolean {
-  return (isIncludedCaseless(found.status, filters.state) || isIncludedCaseless(found.statusType, filters.state)) && isIncludedCaseless(found.project, filters.project) && isIncludedCaseless(found.assignee?.name, filters.assignee);
+  return (isIncludedCaseless(found.status, filters.state) || isIncludedCaseless(found.statusType ?? null, filters.state)) && isIncludedCaseless(found.project, filters.project) && isIncludedCaseless(found.assignee?.name ?? null, filters.assignee);
 }
 
 /**
@@ -268,7 +268,7 @@ function isMatchingFilters(found: FoundTicket, filters: TicketFilters): boolean 
  * @param field the field of a found ticket, or null or undefined when it has none
  * @param wanted the text the filter names, or undefined when it names none
  */
-const isIncludedCaseless = (field: string | null | undefined, wanted: string | undefined): boolean => wanted === undefined || (field ?? "").toLowerCase().includes(wanted.toLowerCase());
+const isIncludedCaseless = (field: string | null, wanted: string | undefined): boolean => wanted === undefined || (field ?? "").toLowerCase().includes(wanted.toLowerCase());
 
 /**
  * The open matches, then the closed search's matches that are not among them (A11-476). The closed search is a bounded first page that closed tickets can fill, so it alone could crowd out the open

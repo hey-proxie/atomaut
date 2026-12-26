@@ -216,14 +216,14 @@ function queueRemovalLines({ state, head, queueRemoval, queueRun }: BoardPullRec
 }
 
 /** What failed in the `queueRun`: nothing when the board read none, and that it could not be read when it says null. PURE. */
-function queueRunWords(queueRun: QueueRun | null | undefined): string {
+function queueRunWords(queueRun: BoardPullRecord["queueRun"]): string {
   if (queueRun === undefined) return "";
   if (queueRun === null) return "; the queue run's failed jobs could not be read";
   return queueRun.jobs.length === 0 ? "; the queue run names no failed job" : `; failed in the queue run: ${queueRun.jobs.join(", ")}`;
 }
 
 /** That the `queueRun` built an older head than the `head` the pull request has now, so its failure is not this head's; or that which it built could not be read. PURE. */
-function builtHeadWords(queueRun: QueueRun | null | undefined, head: string): string {
+function builtHeadWords(queueRun: BoardPullRecord["queueRun"], head: string): string {
   if (!queueRun || queueRun.builtHead === head) return "";
   if (queueRun.builtHead === null) return "; which head that run built could not be read";
   return `; that run built ${short(queueRun.builtHead)}, not the head ${short(head)}, so the failure is not the head's`;
