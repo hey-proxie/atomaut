@@ -92,5 +92,5 @@ export type ElementRowsParent = Readonly<{ parent: SchemaEntry; key: string; ite
 /** What one item row of a list is built from. */
 export type ElementRowRequest = Readonly<{ entry: SchemaEntry; key: string; items: readonly unknown[]; state: State; prefix: string }>;
 
-/** The overrides a test gives the view's input: each file's object, or null for an absent file, and the rest of the input. */
-export type Overrides = Omit<Partial<ViewInput>, "host" | "tickets" | "project"> & { host?: Record<string, unknown> | null; tickets?: Record<string, unknown> | null; project?: Record<string, unknown> };
+/** The overrides a test gives the view's input: each file's object, or a file that was refused, and the rest of the input. */
+export type Overrides = Omit<Partial<ViewInput>, "host" | "tickets" | "project"> & { host?: Record<string, unknown>; hostRefused?: boolean; tickets?: Record<string, unknown>; ticketsRefused?: boolean; project?: Record<string, unknown> };

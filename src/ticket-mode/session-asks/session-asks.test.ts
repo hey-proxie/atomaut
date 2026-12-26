@@ -38,7 +38,7 @@ function board(file: ChecksFile = emptyChecks(), queue?: Queue) {
   const queuePath = join(directory, "tickets", "queue.json");
   if (queue !== undefined) saveQueue(queuePath, queue);
   const made = createBoard({ settings, source: createFakeTracker(), codeHost: createFakeCodeHost(), key: "k".repeat(48), queuePath, choicePath: join(directory, "choice.json"),
-    pool, now: () => clock.at, version: null, next: () => null });
+    pool, now: () => clock.at, next: () => null });
   const path = afterMergeChecksPath(directory);
   saveChecks(path, file);
   const everyAsk = async (since?: number) => {

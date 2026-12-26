@@ -30,9 +30,9 @@ function assertHeld(held: ReturnType<typeof delivery>, why: RegExp): void {
 
 /**
  * One delivery to the liaison, whose herdr status is `status` (`null`: it has no workspace), of a queue holding `orders`, queued as re-sends when `resume`.
- * herdr throws what `refuses` says of a text, and `overrides` replaces any of the delivery's own reads.
+ * herdr throws what `refuses` says of a text, and `overrides` replaces any of the delivery's own reads. `absent` leaves the seat out of herdr's list, so no session is named.
  */
-function delivery({ status = "idle", orders = ["the chairman's message"], resume = false, refuses = () => null, ...overrides }: Case = {}) {
+function delivery({ status = "idle", absent = false, orders = ["the chairman's message"], resume = false, refuses = () => null, ...overrides }: Case = {}) {
   const queuePath = join(mkdtempSync(join(scratch, "run-")), "queue");
   const queued = orders.map((prompt, at) => queueHandoff(queuePath, { session: "liaison", prompt, decision: true, resume, now: NOW - 600_000 + at }).id);
   const typed: string[] = [];
@@ -46,7 +46,7 @@ function delivery({ status = "idle", orders = ["the chairman's message"], resume
     typed.push(arguments_[5]);
     return "";
   };
-  const agents = status === null ? [] : [{ label: "liaison", status }];
+  const agents = absent ? [] : [{ label: "liaison", status }];
   const report = deliverToSeat(readHandoffs(queuePath), agents, {
     label: "liaison", queuePath, run, sleep: () => {}, contextRoot: scratch, now: NOW,
     clock: { now: () => NOW, lastOrderAt: () => null, recordOrder: (label) => { recorded.push(label); } },
@@ -66,8 +66,8 @@ test("an idle seat is cleared, typed the order once, and the order leaves the qu
 });
 
 test("a seat that is working, blocked or absent is not typed into, and its order stays queued", () => {
-  const cases = [["working", /"liaison" is working/], ["blocked", /"liaison" is blocked/], [null, /no session named "liaison"/]] as const;
-  for (const [status, why] of cases) assertHeld(delivery({ status }), why);
+  const cases = [[{ status: "working" }, /"liaison" is working/], [{ status: "blocked" }, /"liaison" is blocked/], [{ absent: true }, /no session named "liaison"/]] as const;
+  for (const [options, why] of cases) assertHeld(delivery(options), why);
 });
 
 test("a seat out of allowance is not typed into, and its order stays queued", () => {

@@ -16,7 +16,7 @@ export type ReportedAnswer = MoveAnswer & Readonly<{ status: number }>;
 export type MoveTarget = Readonly<{ key: string; name: string }>;
 
 /** What a test of the board changes: the queued run, the connections, the code host's pulls, and whether it answers. */
-export type BoardOptions = Readonly<{ entry?: Partial<Entry>; connections?: readonly Connection[]; pulls?: readonly NamingPull[]; unanswered?: boolean; status?: number; checked?: boolean }>;
+export type BoardOptions = Readonly<{ entry?: Partial<Entry>; connections?: readonly Connection[]; pulls?: readonly NamingPull[]; unlisted?: boolean; unanswered?: boolean; status?: number; checked?: boolean }>;
 
 /** Changes the queued entries a test's board is given. */
 export type EntriesChange = (entries: readonly Entry[]) => Entry[];

@@ -145,7 +145,7 @@ function typePrompt(batch: WakeBatch, terminal: SeatTerminal, context: string): 
   const { label, run, session } = terminal;
   const typed = attempt(() => {
     const text = addressed(batch, label, {
-      followUp: context !== CONTEXT_ACTION.CLEARED, context, orderId: wakeIdOf(label, Date.now()), blocking: readBlockingRecord(stateEntryPath("")),
+      followUp: context !== CONTEXT_ACTION.CLEARED, context, orderId: wakeIdOf(label, Date.now()), blocking: readBlockingRecord(stateEntryPath("")) ?? undefined,
     });
     return run(["--session", session, "agent", "prompt", herdrAgentName(label), text]);
   });

@@ -28,13 +28,13 @@ const MINUTE = 60_000;
 const GREEN_AT = 1_000_000;
 const CUT = "the check list could not be read whole: HTTP 502";
 
-/** A board whose finished run NBF-1 holds pull request 1: open, green and unreviewed, its newest check completed at {@link GREEN_AT}, with `pull` laid on the pull request, `view` on its view and `completed` as that time (null for a check that says none). */
-async function board({ pull = {}, view = {}, completed = GREEN_AT }: BoardOver = {}) {
+/** A board whose finished run NBF-1 holds pull request 1: open, green and unreviewed, its newest check completed at {@link GREEN_AT}, with `pull` laid on the pull request, `view` on its view and `completed` as that time, and `withoutCompletion` for a check that says none. */
+async function board({ pull = {}, view = {}, completed = GREEN_AT, withoutCompletion = false }: BoardOver = {}) {
   await loadReviewerGate();
   const clock = { ms: GREEN_AT };
   const fixture = poolFixture({ keys: ["NBF-1"], tickets: { reviewer: "atomic", drafts: false }, now: () => clock.ms });
   const host = createFakeCodeHost("worker-bot");
-  const checkEvents = completed === null ? [] : [{ name: "gate", event: "completed", at: completed }];
+  const checkEvents = withoutCompletion ? [] : [{ name: "gate", event: "completed", at: completed }];
   const { url } = host.seedPull(REPO, 1, { head: HEAD, settled: true, trust: "inside", view: { state: "OPEN", isDraft: false, checkEvents, ...view }, ...pull });
   const reviewer = createFakeReviewer();
   await reviewer.load();
@@ -102,7 +102,7 @@ test("HEY-329: a started reviewer and a board with no reviewer clear the item, a
 });
 
 test("HEY-329: with no completion time, the 30 minutes count from the first sweep that saw the head", async () => {
-  const { sweptAt } = await board({ completed: null });
+  const { sweptAt } = await board({ withoutCompletion: true });
   const first = GREEN_AT + 5 * UNREVIEWED_MS;
   assert.deepEqual(await sweptAt(first), []);
   const swept = await sweptAt(first + UNREVIEWED_MS);

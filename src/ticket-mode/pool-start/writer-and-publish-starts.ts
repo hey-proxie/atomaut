@@ -87,7 +87,7 @@ async function writeWriterFiles(context: PoolContext, { queued, writer, checkRun
 function writeWriterTexts({ ctx: context, queued, writer, checkRun, place, writing, boardFiles, grilled }: WriterTexts): void {
   clearRunDirectory(context, place.folder, place.dir);
   const brief = checkRun ? checkRunBrief(context, queued, place.dir) : writerBriefText({ run: writer!.run, request: queued.request, mode: queued.mode as TicketWriterMode, placement: queued.placement, form: queued.form, clones: context.settings.clones,
-    dir: place.dir, team: queued.team ?? null, pickTeam: pickTeamOf(context.settings.pick), writing: writing!, boardFiles, ...(grilled === undefined ? {} : { ticket: grilled }) });
+    dir: place.dir, team: queued.team ?? undefined, pickTeam: pickTeamOf(context.settings.pick), writing: writing!, boardFiles, ...(grilled === undefined ? {} : { ticket: grilled }) });
   writeFileSync(join(place.dir, BRIEF_FILE), brief);
   writeFileSync(join(place.dir, WRITER_FILE), `${JSON.stringify({ mode: queued.mode, tools: grilled === undefined && !boardFiles && writing !== null ? writerTools(writing) : [] })}\n`);
 }

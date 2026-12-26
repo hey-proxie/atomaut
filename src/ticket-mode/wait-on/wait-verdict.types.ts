@@ -10,7 +10,7 @@ export type Verdict =
 export type Judged = Readonly<{ verdict: Verdict; readAt: number; text: string }>;
 
 /** The parts of a pull request reading a test overrides: its review and when it is wanted merged. */
-export type PullOverrides = { review?: "APPROVED" | "CHANGES_REQUESTED" | null; until?: "merged" | "reviewed" };
+export type PullOverrides = { review?: "APPROVED" | "CHANGES_REQUESTED"; until?: "merged" | "reviewed" };
 
 /** A fleet job's reading: its facts, when it could be read. */
 export type JobRead = { job: unknown };

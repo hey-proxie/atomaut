@@ -83,7 +83,7 @@ test("A11-432: a lessons file that cannot be read is said and left out, and the 
   writeLessons(directory, "agent-org", [lesson("L1", CHANGESET)]);
   writeFileSync(lessonsPath(directory, "toolchain"), "{ not json");
   const said: string[] = [];
-  const found = briefLessons({ stateDir: directory, repos: ["toolchain", "agent-org", null, "agent-org"], log: (line) => { said.push(line); } });
+  const found = briefLessons({ stateDir: directory, repos: ["toolchain", "agent-org", "", "agent-org"], log: (line) => { said.push(line); } });
   assert.deepEqual(found.map(({ repo }) => repo), ["agent-org"], "named once, in order, and the unreadable one left out");
   assert.match(said.join("\n"), /the lessons of toolchain are left out of the brief: .*is not JSON/);
 });

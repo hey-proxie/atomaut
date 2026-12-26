@@ -87,10 +87,10 @@ export function withStarting(queue: Queue, deciders: readonly Entry[]): Queue {
  * Read what holds a due short run of `ctx` before any takes a slot: the login, and, with a deciding round due at `at`, the `preflight` of the starters. Answers the preflight's hold, or undefined when it was not asked.
  * @param context the pool's context
  */
-async function askedForDue(context: PoolContext, at: number, { preflight }: Starters): Promise<string | null | undefined> {
+async function askedForDue(context: PoolContext, at: number, { preflight }: Starters): Promise<string | undefined> {
   const due = await startsAfterLoginCheck(context, () => dueTurns(context, at));
   const asks = context.settings.preflight.length > 0 && due.some(({ kind }) => kind === "decide");
-  return asks ? preflight(context) : undefined;
+  return asks ? (await preflight(context)) ?? undefined : undefined;
 }
 
 /**

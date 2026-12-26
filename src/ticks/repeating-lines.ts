@@ -271,14 +271,15 @@ export function parseAllowlist(parsed: unknown): AllowEntry[] {
  * @param entry the entry as written in the file
  * @param entryIndex the entry's position in the file's `allow` array
  */
-function allowEntryOf(entry: AllowEntryFields | null | undefined, entryIndex: number): AllowEntry {
-  if (typeof entry?.pattern !== "string" || entry.pattern === "") {
+function allowEntryOf(entry: unknown, entryIndex: number): AllowEntry {
+  const fields: AllowEntryFields = typeof entry === "object" && entry !== null ? entry : {};
+  if (typeof fields.pattern !== "string" || fields.pattern === "") {
     throw new Error(`repeating-lines allowlist: entry ${entryIndex} has no \`pattern\``);
   }
-  if (typeof entry?.reason !== "string" || entry.reason.trim() === "") {
-    throw new Error(`repeating-lines allowlist: entry ${entryIndex} (${entry.pattern}) has no \`reason\` -- an exemption must say why`);
+  if (typeof fields.reason !== "string" || fields.reason.trim() === "") {
+    throw new Error(`repeating-lines allowlist: entry ${entryIndex} (${fields.pattern}) has no \`reason\` -- an exemption must say why`);
   }
-  return { pattern: new RegExp(entry.pattern), reason: entry.reason };
+  return { pattern: new RegExp(fields.pattern), reason: fields.reason };
 }
 
 /**

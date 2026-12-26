@@ -44,7 +44,7 @@ function boardOf(options: MoveBoardOptions = {}) {
   const dismissed: (Entry | undefined)[] = [];
   const starts: string[] = [];
   const publish = options.publish === true ? { publish: { keys: ["X-1"], phase: "running" } } : {};
-  let queue = { entries: options.entry === null ? [] : [options.entry ?? HELD], repoHolds: options.unheld === true ? {} : { "agent-org": TRANSFER }, ...publish } as unknown as Queue;
+  let queue = { entries: options.noEntry === true ? [] : [options.entry ?? HELD], repoHolds: options.unheld === true ? {} : { "agent-org": TRANSFER }, ...publish } as unknown as Queue;
   const sent: ForwardRequest[] = [];
   const woken: number[] = [];
   const source = { ...tracker, ...options.over } as TicketSource;
@@ -79,7 +79,7 @@ function boardOf(options: MoveBoardOptions = {}) {
   };
   const record = join(stateDirectory, "moved-tickets.json");
   const records = (): unknown => (existsSync(record) ? JSON.parse(readFileSync(record, "utf8")) : {});
-  const runs = options.entry === null ? 0 : 1;
+  const runs = options.noEntry === true ? 0 : 1;
   const isUntouched = () => tracker.ticketOf("X-1")?.status === "Todo" && tracker.comments.length === 0 && queue.entries.length === runs;
   return { deps: dependencies, tracker, sent, woken, starts, dismissed, records, move, isUntouched, entries: () => queue.entries };
 }
@@ -108,8 +108,8 @@ testEach("a move that cannot start sends nothing and changes nothing here", [
   { name: "of a starting run", options: { entry: { ...HELD, phase: "starting" } as Entry }, body: { confirm: true }, key: "X-1", status: 409, said: /^X-1 is starting: stop its run first/ },
   { name: "with a repo that is no owner/name", options: {}, body: { confirm: true, repo: "atomaut" }, key: "X-1", status: 400, said: /^repo must be a repository as owner\/name$/ },
   { name: "with a repo no connection lists", options: {}, body: { confirm: true, repo: "a11ign/other" }, key: "X-1", status: 409, said: /^no connection lists a11ign\/other: nothing was moved; file it on the board that owns a11ign\/other, or add "a11ign\/other" to the repos/ },
-  { name: "of a text that names no listed repository", options: { entry: null }, body: { confirm: true }, key: "X-1", status: 409, said: /^X-1's title and description name no repository that a connection lists: nothing was moved; call again with repo \(owner\/name\)$/ },
-  { name: "of a text that names two listed repositories", options: { entry: null, description: `In ${MOVED_TO} and hey-proxie/plugin.`, connections: [{ ...OWNER, repos: [MOVED_TO, "hey-proxie/plugin"] } as Connection] }, body: { confirm: true }, key: "X-1", status: 409,
+  { name: "of a text that names no listed repository", options: { noEntry: true }, body: { confirm: true }, key: "X-1", status: 409, said: /^X-1's title and description name no repository that a connection lists: nothing was moved; call again with repo \(owner\/name\)$/ },
+  { name: "of a text that names two listed repositories", options: { noEntry: true, description: `In ${MOVED_TO} and hey-proxie/plugin.`, connections: [{ ...OWNER, repos: [MOVED_TO, "hey-proxie/plugin"] } as Connection] }, body: { confirm: true }, key: "X-1", status: 409,
     said: /^X-1's title and description name more than one repository that a connection lists \(hey-proxie\/atomaut, hey-proxie\/plugin\)/ },
   { name: "with the key spelled otherwise than the tracker does", options: { entry: { ...HELD, phase: "running" } as Entry, over: { read: async () => fakeTicket("X-1") } }, body: { confirm: true, repo: MOVED_TO }, key: "x-1", status: 409,
     said: /^the tracker calls x-1 X-1: nothing was moved; call again with X-1$/ },
@@ -224,7 +224,7 @@ const NAMED = `${DESCRIPTION}\nThe fault is in ${MOVED_TO}.\n`;
 const OWNED_AS = { ...FILED_AS, repo: MOVED_TO };
 
 test("HEY-318: a ticket with no run whose text names another board's repository is filed there with its text and decisions, commented and cancelled here", async () => {
-  const board = boardOf({ unheld: true, entry: null, description: NAMED });
+  const board = boardOf({ unheld: true, noEntry: true, description: NAMED });
   assert.deepEqual(await board.move(), [200, { key: "X-1", filed: OWNED_AS, state: "Canceled", done: ["comment", "decision", "state"] }]);
   assert.equal(JSON.parse(board.sent[0].body ?? "").description, `Moved from this board's X-1 (https://tracker.example.invalid/X-1): ${MOVED_TO} belongs to atomaut.\n\n${NAMED}`);
   assert.deepEqual(board.tracker.comments, [{ key: "X-1", text: "Moved to B-9 on atomaut: https://tracker.example.invalid/B-9" }]);
@@ -264,7 +264,7 @@ test("HEY-318: a run that opened a pull request since the ticket was filed elsew
 });
 
 test("HEY-318: the repo a call names is used, whatever the text says", async () => {
-  const board = boardOf({ unheld: true, entry: null });
+  const board = boardOf({ unheld: true, noEntry: true });
   const [status, answer] = await board.move({ confirm: true, repo: MOVED_TO });
   assert.deepEqual([status, (answer as FiledAnswer).filed], [200, OWNED_AS]);
 });
@@ -285,12 +285,12 @@ test("HEY-318: a parked run is moved and dismissed, without the record that woul
 });
 
 testEach("HEY-318: a step that fails after the filing is finished by the same call again, which files nothing twice", [
-  { name: "with no run", entry: null, done: ["comment", "decision", "state"] },
+  { name: "with no run", noEntry: true, done: ["comment", "decision", "state"] },
   { name: "with a parked run", entry: PARKED, done: DONE },
-], async ({ entry, done }) => {
+], async ({ entry, noEntry, done }) => {
   let isFailing = true;
   const tracker = seed(NAMED);
-  const board = boardOf({ unheld: true, entry, over: { ...tracker, setState: async (key, state) => {
+  const board = boardOf({ unheld: true, entry, noEntry, over: { ...tracker, setState: async (key, state) => {
     if (isFailing) throw new Error("states are down");
     return tracker.setState!(key, state);
   } } });

@@ -230,5 +230,5 @@ export function snapshotOf(board: Pick<ThreadBoard, "store" | "pool" | "update">
   const { health, at, figures = null } = options;
   const { pool } = board;
   return { queue: board.store.get(), held: pool.held?.() ?? null, pullReviews: pool.pullReviews?.() ?? {}, claimWarning: pool.claimWarning?.() ?? null, hostAlerts: pool.hostAlerts?.() ?? [], reviewerState: pool.reviewerState?.() ?? null,
-    terminal, update: board.update(), loop: health.loop.board, blocking: health.blocking, githubCalls: health.githubCalls, load: health.load ?? null, figures, at };
+    terminal, update: board.update(), loop: health.loop.board, blocking: health.blocking, githubCalls: health.githubCalls, load: health.load ?? null, figures, eventSources: null, at };
 }

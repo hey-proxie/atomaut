@@ -53,8 +53,8 @@ export type BoardDependencies = PoolGiven & Readonly<{
   mintTerminal?: () => Promise<TerminalMint>;
   /** The repositories (`owner/name`) whose Dependabot pull requests become tickets (A11-255): the ones the reviewer gate names, unless a test names its own. */
   repositories?: () => readonly string[];
-  /** The version this instance runs (A11-169): `TOOL_ROOT`'s own when absent, and null for a test that names none. */
-  version?: string | null;
+  /** The version this instance runs (A11-169): `TOOL_ROOT`'s own when absent, which is none (null) in a checkout. */
+  version?: string;
   /** The version an `atomaut update` is moving this instance to, while it is moving (A11-217): the tool folder's own when absent, and null for a test that names none. */
   next?: () => string | null;
   /** What the Settings page's Plugins section reads and runs through (A11-163): the real catalog, loader and programs unless a test replaces them. */

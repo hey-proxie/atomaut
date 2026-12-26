@@ -53,7 +53,7 @@ function board(queue: Queue, port = 4747) {
     releaseReviewers: noop, retargetStacked: noop, rebaseStacked: async () => {}, applyEdit: async () => {}, discardEdit: noop, stopWriterRun: noop, reviewNewHeads: noop };
   const queuePath = join(directory, "tickets", "queue.json");
   saveQueue(queuePath, queue);
-  const made = createBoard({ settings, source: createFakeTracker(), codeHost: createFakeCodeHost(), key: KEY, queuePath, choicePath: join(directory, "choice.json"), pool, now: () => clock.at, version: null, next: () => null });
+  const made = createBoard({ settings, source: createFakeTracker(), codeHost: createFakeCodeHost(), key: KEY, queuePath, choicePath: join(directory, "choice.json"), pool, now: () => clock.at, next: () => null });
   const answer = (key: string, body: Record<string, unknown>) => made.api("POST", `/api/session-asks/${key}/answer`, { body });
   return { ...made, dir: directory, clock, answer, answers: () => loadAnswers(sessionAnswersPath(directory)) };
 }

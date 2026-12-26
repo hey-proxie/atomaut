@@ -21,7 +21,7 @@ const partIn = (declaration: Declaration | null, partOf: PlanStep | null): Part 
 
 /** The part of the latest step among `read`, or null when none is a part. PURE. */
 const latestPartOf = (read: readonly ReadDeclaration[]): Part | null =>
-  read.map(({ declaration, partOf }) => partIn(declaration, partOf ?? null)).filter((part) => part !== null).toSorted((a, b) => b.partOf.step - a.partOf.step)[0] ?? null;
+  read.map(({ declaration, partOf }) => partIn(declaration, partOf ?? null)).filter((part) => part !== null).toSorted((a, b) => b.partOf.step - a.partOf.step).at(0) ?? null;
 
 /**
  * The merged pull requests of a run, in the order the run lists them. PURE.

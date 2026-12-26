@@ -15,7 +15,7 @@ test("A11-116: a project whose summary names a clone's github.com address is pla
 });
 
 test("A11-116: a summary with no address, or no summary, names no repository", () => {
-  assert.equal(repositoryOfProject(null, CLONES), null);
+  assert.equal(repositoryOfProject(undefined, CLONES), null);
   assert.equal(repositoryOfProject(undefined, CLONES), null);
   assert.equal(repositoryOfProject("", CLONES), null);
   assert.equal(repositoryOfProject("the atomaut project", CLONES), null, "a name is not an address");

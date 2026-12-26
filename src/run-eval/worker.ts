@@ -48,10 +48,10 @@ export function hostLessons({ on, stateDir: stateDirectory, log }: HostLessonsOp
  */
 export function evalBrief({ ticket, attachments, parent, place, host, repo, now }: EvalBriefOptions): string {
   return briefText({
-    ticket, folder: place.folder, ticketDir: place.ticketDir, attachments, parent, clones: place.clones, repo,
+    ticket, folder: place.folder, ticketDir: place.ticketDir, attachments, parent: parent ?? undefined, clones: place.clones, repo,
     worktreeCommand: `${place.standIns}/${STAND_INS.worktree}`, prOpenCommand: `${place.standIns}/${STAND_INS.prOpen}`,
     ...(host.localReview ? { localReviewCommand: `${place.standIns}/${STAND_INS.reviewLocal}` } : {}),
-    ...(host.notes === undefined ? {} : { notes: host.notes }), connectors: [], drafts: host.drafts, designTools: false, capture: false, prReview: host.prReview, keywords: host.keywords,
+    ...(host.notes === undefined ? {} : { notes: host.notes }), connectors: [], drafts: host.drafts, designTools: false, capture: false, prReview: host.prReview ?? undefined, keywords: host.keywords,
     read: ticketReadOf(ticket, now), lessons: host.lessons.filter((found) => found.repo === repo),
   });
 }

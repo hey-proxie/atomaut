@@ -11,10 +11,10 @@ export type Starters = Readonly<{ publish: (context: PoolContext) => Promise<voi
  * What the due short runs leave the ticket pass: the publish, new-ticket and check runs `opening`, the deciding rounds it opens with its own runs, why the rounds that do not fit the host do not, and what the preflight
  * answered when it was asked for them (undefined when it was not).
  */
-export type DueShortRuns = Readonly<{ opening: readonly Promise<void>[]; deciders: readonly Entry[]; unfit: ReadonlyMap<string, Wait>; preflight: string | null | undefined }>;
+export type DueShortRuns = Readonly<{ opening: readonly Promise<void>[]; deciders: readonly Entry[]; unfit: ReadonlyMap<string, Wait>; preflight: string | undefined }>;
 
 /** One offering of the free slots to the due short runs: what it is asked with, and what it has taken so far. */
-export type Offering = Readonly<{ ctx: PoolContext; at: number; starters: Starters; preflight: string | null | undefined; gate: ReturnType<typeof fitGate>; opening: Promise<void>[]; deciders: Entry[] }>;
+export type Offering = Readonly<{ ctx: PoolContext; at: number; starters: Starters; preflight: string | undefined; gate: ReturnType<typeof fitGate>; opening: Promise<void>[]; deciders: Entry[] }>;
 
 /** The offering of what the ticket runs left: what it is asked with, the runs it is opening, and the not-due run it has started. */
 export type Leftover = Readonly<{ ctx: PoolContext; at: number; starters: Starters; opening: Promise<void>[]; notDue: ShortRunTurn[] }>;

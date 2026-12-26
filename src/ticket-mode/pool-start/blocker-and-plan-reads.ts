@@ -175,7 +175,7 @@ const isReadable = (entry: Entry, keys: readonly string[]): boolean => entry.pha
  * @param given.clones the repositories this machine has a clone of
  */
 function projectRepos({ entries, keys, summaries, clones }: ProjectRepositoryArguments): Map<string, string | null> {
-  return new Map(keys.map((key) => [key, repositoryOfProject(summaryOf(summaries, entries.find((each) => each.ticket.key === key), key), clones)]));
+  return new Map(keys.map((key) => [key, repositoryOfProject(summaryOf(summaries, entries.find((each) => each.ticket.key === key), key) ?? undefined, clones)]));
 }
 
 /**

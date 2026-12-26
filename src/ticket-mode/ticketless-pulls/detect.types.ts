@@ -8,7 +8,7 @@ export /** One thing that blocks a pull request at its head: since when, and the
 type Block = Readonly<{ since: number; words: string }>;
 
 export /** One review as the host's view of the pull request (`ReviewState.view.reviews`) carries it, where its body is. */
-type ViewReview = Readonly<{ body?: unknown; commit?: Readonly<{ oid?: unknown }> | null; submittedAt?: unknown }>;
+type ViewReview = Readonly<{ body?: unknown; commit?: Readonly<{ oid?: unknown }>; submittedAt?: unknown }>;
 
 export /** One review of a pull request's head as {@link ReviewState.reviews} lists it. */
 type HeadReview = ReviewState["reviews"][number];
