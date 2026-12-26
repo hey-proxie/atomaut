@@ -11,7 +11,7 @@ import type { CanaryShell, ChildRun, RunnerEntries } from "./canary-run-fixture.
 
 export type { ChildRun } from "./canary-run-fixture.types.ts";
 
-const REPO = fileURLToPath(new URL("../../", import.meta.url));
+const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 const CONFIG_PATH = join(REPO, "scripts", "rstest", "rstest.config.ts");
 /** The root suite's own config, or `undefined` in a layout that holds no `scripts/`. */
 const rootModule = existsSync(CONFIG_PATH) ? await import(pathToFileURL(CONFIG_PATH).href) : undefined;

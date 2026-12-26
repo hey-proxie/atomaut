@@ -11,7 +11,7 @@ import { untilStop } from "../pool/board-stop.ts";
 import { execFile } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { messageOf } from "../../lib/attempt.ts";
-import { levelLine } from "../../lib/level-line.ts";
+import { levelLine } from "../../lib/text/level-line.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { pnpmCliInvocation } from "../../lib/npm-cli-executable.ts";
 import { realLocation } from "../../lib/git/real-location.ts";

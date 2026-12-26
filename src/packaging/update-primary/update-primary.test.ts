@@ -13,7 +13,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { updatePrimary } from "../../update-primary-program.ts";
 import { UPDATE_PRIMARY_VERBS } from "./update-primary-argv.ts";
-import { workGateSource } from "../../lib/work-gate-source.ts";
+import { workGateSource } from "../../lib/source-reading/work-gate-source.ts";
 import { buildablePrimary, inTemporaryDirectory } from "./update-primary-fixture.ts";
 import type { GitRunner } from "../../update-primary.types.ts";
 import type { ChangedQuestion, NpmAnswer } from "./update-primary.test.types.ts";

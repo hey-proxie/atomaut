@@ -11,7 +11,7 @@ import { appendOutcomeSaying } from "../outcomes/append-record.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
-import { levelLine } from "../../lib/level-line.ts";
+import { levelLine } from "../../lib/text/level-line.ts";
 import type { UnreadLogOptions } from "./review-token-record.types.ts";
 
 /** The reviews whose sessions are being read, by pool: a look that comes meanwhile does not read them again. */

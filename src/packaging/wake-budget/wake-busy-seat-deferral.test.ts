@@ -17,7 +17,7 @@ import { join } from "node:path";
 import { splitRefusals, refusalReport, deferralAges } from "../../wake/merge-queue-wait.ts";
 import { BUSY_SEAT_DEFERRAL_MS } from "../../wake/exit-and-limits.ts";
 import { finishTick } from "../../wake.ts";
-import { inProcess } from "../../lib/in-process-command.test.support.ts";
+import { inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import type { OverDirectory } from "./wake-busy-seat-deferral.test.types.ts";
 
 const MINUTE = 60_000;

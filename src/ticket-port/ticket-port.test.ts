@@ -22,7 +22,7 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { rows } from "../plugins/rows.ts";
 import { readRowsOffBoard } from "../work-gate/causes/rows-off-board.ts";
-import { workGateSource } from "../lib/work-gate-source.ts";
+import { workGateSource } from "../lib/source-reading/work-gate-source.ts";
 import type { CodeHostWork } from "./ticket-port.types.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));

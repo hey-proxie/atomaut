@@ -18,7 +18,7 @@ import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { workGateSource } from "../lib/work-gate-source.ts";
+import { workGateSource } from "../lib/source-reading/work-gate-source.ts";
 import type { FleetBuildIncidentReader, Order } from "./org-health-fleet-build-fact.types.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "org-health-fleet-build-fact-"));

@@ -7,7 +7,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
-import { withoutTestSupport } from "../lib/test-support-files.ts";
+import { withoutTestSupport } from "../lib/source-reading/test-support-files.ts";
 import type { Found, PluginManifest, Vocabulary } from "./boundary.types.ts";
 
 const REPO = fileURLToPath(new URL("../../", import.meta.url));

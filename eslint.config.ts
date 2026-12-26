@@ -71,7 +71,7 @@ const STARTERS = "/^(?:spawn|spawnSync|execFile|execFileSync|exec|execSync|fork)
 const GIT_CALL = "CallExpression[callee.name=/[gG]it/]:not(CallExpression[callee.name='copiedRepository'] CallExpression)";
 const MAKES_REPOSITORY = "[value=/^(?:init|clone)$/]";
 const TEST_SPAWN = "A test starts a program or makes a git repository only through a shared helper: `copiedRepository` (src/lib/test-runs/copied-repository-fixture.ts) for a repository, made in the function handed to it, `fixtureGit` (src/lib/git/git-fixture.ts) "
-  + "for a git command, `runNode` (src/lib/canary-run-fixture.ts) for a Node child. A case that needs the real program goes in a `*.e2e.test.ts` file; every other test starts none. test-spawns.baseline.json lists the test files that do not yet, and it only shrinks: do not add this file to it";
+  + "for a git command, `runNode` (src/lib/stand-ins/canary-run-fixture.ts) for a Node child. A case that needs the real program goes in a `*.e2e.test.ts` file; every other test starts none. test-spawns.baseline.json lists the test files that do not yet, and it only shrinks: do not add this file to it";
 const testSpawnBan = {
   files: ["**/*.test.ts", "**/*.test.tsx", "**/*.test.mjs"],
   ignores: ["**/*.e2e.test.{ts,tsx,mjs}", ...testSpawns.files],

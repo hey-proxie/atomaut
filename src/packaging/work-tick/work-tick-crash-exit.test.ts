@@ -17,8 +17,8 @@ import { SHIPPED_DIR, TOOL_UPDATE_EXEC, programCandidates, toolForm } from "../.
 import { renderTemplate, templateValues, parseHostConfig } from "../../host/host-config.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { EXIT, GATE, afterGate } from "../../work-tick-program.ts";
-import { answeringProgramsSync } from "../../lib/stand-in-programs.test.support.ts";
-import type { StandIn } from "../../lib/stand-in-programs.test.support.types.ts";
+import { answeringProgramsSync } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { toolVersionLine } from "../../lib/versions/tool-version.ts";
 import { tickHere } from "../../work-tick-cost/tick-in-process.test.support.ts";
 

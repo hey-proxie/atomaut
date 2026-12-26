@@ -4,7 +4,7 @@
  * words, so a changed message or a changed error text is still the same kind of failure (`host/monitoring/grafana/provisioning/alerting/rules.yaml`, whose queries read the tail this writes).
  * @module
  */
-import { oneLine } from "../../lib/level-line.ts";
+import { oneLine } from "../../lib/text/level-line.ts";
 import type { ErrorTags } from "./error-line.types.ts";
 
 /** Every code, in one list: a new one is added here. */

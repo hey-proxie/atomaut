@@ -4,7 +4,7 @@
  * #1348: the reviewer's GitHub App token, minted into its checkout before the pane opens and refreshed on every tick.
  */
 import assert from "node:assert/strict";
-import { moduleSource } from "../lib/source-text-reads.ts";
+import { moduleSource } from "../lib/source-reading/source-text-reads.ts";
 import { test } from "node:test";
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";

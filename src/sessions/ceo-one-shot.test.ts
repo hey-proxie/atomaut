@@ -15,9 +15,9 @@ import { laneReason } from "../row-claim/runner-rule.ts";
 import { readStandIns, writeStandIn } from "../row-claim/lane-stand-in.ts";
 import { CEO_ONE_SHOT_SPAWN_CAUSES, createCeoOneShot, ceoOneShotEnabled, withCeoOneShot } from "./ceo-one-shot.ts";
 import { startedPanes } from "../packaging/started-programs/started-pane.ts";
-import { workGateSource } from "../lib/work-gate-source.ts";
+import { workGateSource } from "../lib/source-reading/work-gate-source.ts";
 import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
-import { moduleSource } from "../lib/source-text-reads.ts";
+import { moduleSource } from "../lib/source-reading/source-text-reads.ts";
 import type { BriefedOrder, LaneFixture, LiveSeat } from "./index.types.ts";
 import type { ClaimRefusal, OrderLike, RecordCheck } from "./ceo-one-shot.types.ts";
 

@@ -11,7 +11,7 @@ import type { JevHostTriage, Reading } from "./triage-jev.types.ts";
 import type { AnswerFunction, Call, FakeFetchOptions, FixtureRow, Reply, RigOptions, Say } from "./triage-jev.test.types.ts";
 import { loadLabels, scoreTriage, LABELS } from "./triage-sample.ts";
 import { parseHostConfig } from "../host/host-config.ts";
-import { asProgram, inProcess } from "../lib/in-process-command.test.support.ts";
+import { asProgram, inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
 import { main } from "./triage-jev.ts";
 import { main as scoreMain } from "./triage-sample.ts";
 

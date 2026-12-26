@@ -9,7 +9,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { workGateSource } from "../../lib/work-gate-source.ts";
+import { workGateSource } from "../../lib/source-reading/work-gate-source.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { FailedJob, FakeRowsWorld, Item, NullOperation, Order, ReadError, RepositoryRead, Run, RunFields, Subjected } from "./release-failure-alarm.types.ts";

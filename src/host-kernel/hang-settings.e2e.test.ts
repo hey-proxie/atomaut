@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, test } from "node:test";
 import { HANG_APPLY, HANG_CONF, HANG_CONF_PATH, HANG_SETTINGS, hangConfigFindings, main } from "../host-kernel.ts";
-import { asProgram, inProcess } from "../lib/in-process-command.test.support.ts";
+import { asProgram, inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
 import { cleanHost } from "./fake-host.test.support.ts";
 
 /** `--hang-conf` beside `other` ends 1, prints nothing and says to run it alone. */

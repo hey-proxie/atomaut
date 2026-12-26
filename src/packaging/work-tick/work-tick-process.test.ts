@@ -7,7 +7,7 @@ import { afterEach, test } from "node:test";
 import type { TickGate } from "./work-tick-process.types.ts";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { withEnvironment } from "../../lib/environment-fixture.ts";
+import { withEnvironment } from "../../lib/stand-ins/environment-fixture.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { inDirectory } from "../../ticks/work-tick-health-fixture.ts";

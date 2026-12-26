@@ -8,7 +8,7 @@ import type { Place, SourceText } from "./index.types.ts";
 const HELPER = "source-text-reads.ts";
 const NAMED = /\bmoduleSource\b/g;
 const LITERAL_CALL = /\bmoduleSource\s*\(\s*["']([\w./-]+)\.ts["']\s*\)/g;
-const IMPORT_OF_IT = /import\s*\{\s*moduleSource\s*\}\s*from\s*["'][./]*(lib\/)?source-text-reads\.ts["']/;
+const IMPORT_OF_IT = /import\s*\{\s*moduleSource\s*\}\s*from\s*["'][./]*(lib\/source-reading\/)?source-text-reads\.ts["']/;
 
 /**
  * `moduleSource("wake.ts")` reads `src/wake.ts` and `src/wake/`. Null when `source` takes anything else from a module of `readers`, or uses it any way but calling it with a literal.

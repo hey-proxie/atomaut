@@ -1,14 +1,14 @@
 /**
- * This file is kept apart because `work-gate/tick.ts` must load in a tree with NO node_modules, and `./tree-wide-guard.ts` re-exports the toolchain's marker, a bare specifier.
+ * This file is kept apart because `work-gate/tick.ts` must load in a tree with NO node_modules, and `../tree-wide-guard.ts` re-exports the toolchain's marker, a bare specifier.
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { blankComments } from "./blank-comments.ts";
-import { sandboxGitEnvironment } from "./git-environment.ts";
-import { pnpmCliInvocation } from "./npm-cli-executable.ts";
-import { isBrokenRed } from "../pulls/red-pr.ts";
-import { compareCodeUnits } from "./code-unit-order.ts";
+import { blankComments } from "../blank-comments.ts";
+import { sandboxGitEnvironment } from "../git-environment.ts";
+import { pnpmCliInvocation } from "../npm-cli-executable.ts";
+import { isBrokenRed } from "../../pulls/red-pr.ts";
+import { compareCodeUnits } from "../code-unit-order.ts";
 import type { CheckRollupEntry, EnvironmentRecord, GuardCommand, GuardExitAsk, GuardInvocationAsk, GuardListingSeams, GuardReading, GuardRun, GuardRunOutcome, GuardRunSeams, GuardRunnerOutput, GuardSpawn, ShadowGuards, ShadowGuardsOptions } from "./tree-wide-guard-org-side.types.ts";
 
 /** The marker's specifiers: the toolchain's, and the tool's own declared export a travelling guard may still import. Read off COMMENT-STRIPPED source, so a
@@ -33,7 +33,7 @@ export function treeWideGuardFilesIn(cwd: string, { lsFiles = () => execFileSync
 
 /**
  * Does this source import the marker AND call it. Pure, so the positive and the negative control are both a string.
- * Comments are blanked by `./blank-comments.ts`, which reads strings and regex literals, so a `/*` inside one does not hide the marker's call.
+ * Comments are blanked by `../blank-comments.ts`, which reads strings and regex literals, so a `/*` inside one does not hide the marker's call.
  * @param source the test file's text
  */
 export function doesDeclareTreeWideGuard(source: string): boolean {

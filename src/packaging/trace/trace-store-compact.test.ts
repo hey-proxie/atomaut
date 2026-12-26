@@ -15,7 +15,7 @@ import { stateFileFor, loadState, emptyState, saveState, STATE_VERSION } from ".
 import { appendToStore, compactStore, openStore, readStore, rewriteStore } from "../../trace/store.ts";
 import type { RewriteStage } from "../../trace/store.ts";
 import { mainOrReportStop } from "../../trace/trace.ts";
-import { asProgram, crashingAsNode, inProcess } from "../../lib/in-process-command.test.support.ts";
+import { asProgram, crashingAsNode, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { DIRTY, event, line, scratch, write } from "./trace-store-compact.test.support.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 

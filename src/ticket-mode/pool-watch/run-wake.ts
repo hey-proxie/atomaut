@@ -12,7 +12,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { logEvent, shortReason } from "../queue/run-log.ts";
 import type { WakeWorkerInput, SaidWake, SentWake } from "./run-wake.types.ts";
 import type { Woke } from "../wait-on/index.types.ts";
-import { levelLine } from "../../lib/level-line.ts";
+import { levelLine } from "../../lib/text/level-line.ts";
 import { ciSinceOf } from "../ci-spend/view.ts";
 import { sessionAnswersPath } from "../session-asks/session-answers.ts";
 import { handOver, takeBack } from "../session-asks/told-answers.ts";

@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { parseDeferralLog } from "./deferral-log.ts";
-import { hostFileWithoutStateDirectory } from "../lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDirectory } from "../lib/stand-ins/undeclared-host-fixture.ts";
 import { T0, KEY, inTemporary, logOf } from "./deferral-log.test.support.ts";
 
 test("the QUIET tick (nothing offered, nothing queued) ends a deferral that went away: `finishTick` is never reached from there, so the entry itself must", () => {

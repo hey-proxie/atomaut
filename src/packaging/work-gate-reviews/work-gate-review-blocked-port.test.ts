@@ -8,7 +8,7 @@ import { perPullRequestOrders } from "../../work-gate/pr-orders.ts";
 import { reviewBlockedOrders } from "../../work-gate/pr-orders/pr-gate-readings.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { CausedOrder, FakePortOptions, Pr, RecordedDecision, RefusedOptions, SessionOrder, WrittenDecision } from "./work-gate-review-blocked-port.types.ts";
-import { workGateSource } from "../../lib/work-gate-source.ts";
+import { workGateSource } from "../../lib/source-reading/work-gate-source.ts";
 import assert from "node:assert/strict";
 
 const HOME = "a11ign/agent-org";

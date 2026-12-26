@@ -27,7 +27,7 @@ import { promoteAndReviewRow, promoteRefusalReason, promoteRow, readSpecLintFlag
 import type { SpecLintAtPromotion } from "../row-file/roadmap-and-milestone-checks.ts";
 import { SPEC_REVIEW_LABEL, SPEC_REVIEW_WAKE } from "./spec-lint.ts";
 import { freshState } from "../routes/triage-provider.ts";
-import { moduleSource } from "../lib/source-text-reads.ts";
+import { moduleSource } from "../lib/source-reading/source-text-reads.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow as worldRow } from "../plugins/fakes/code-host-rows.ts";

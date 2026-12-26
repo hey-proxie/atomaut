@@ -118,7 +118,7 @@ function overLimit({ file, programs, commands }: FileSpawns, limit: number): str
 
 function helperFor([command]: [string, number]): string {
   if (/^git\b/.test(command)) return "build the repository once and give each case a copy with `copiedRepository` (src/lib/test-runs/copied-repository-fixture.ts), not `git` commands each time";
-  if (command === "node") return "call the code directly, and keep one real start with `runNode` (src/lib/canary-run-fixture.ts)";
+  if (command === "node") return "call the code directly, and keep one real start with `runNode` (src/lib/stand-ins/canary-run-fixture.ts)";
   return "stand in for the program in the test's own process, and keep one real start";
 }
 

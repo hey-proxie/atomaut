@@ -9,7 +9,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { withoutTestSupport } from "../../lib/test-support-files.ts";
+import { withoutTestSupport } from "../../lib/source-reading/test-support-files.ts";
 import type { Allowed } from "./board-thread-sync-guard.types.ts";
 
 const CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");

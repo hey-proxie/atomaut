@@ -3,7 +3,7 @@
 /** HEY-267: `atomaut state:path <entry>` is how a process outside atomaut learns where a state entry is, so it answers from the host file the services use, from any directory. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { inProcess } from "../lib/in-process-command.test.support.ts";
+import { inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
 import { main } from "./state-path-command.ts";
 
 const USAGE_EXIT = 2;

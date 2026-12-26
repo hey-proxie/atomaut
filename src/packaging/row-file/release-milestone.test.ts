@@ -14,7 +14,7 @@ import { declaredRegionFiles } from "../../specs/region-paths.ts";
 import { appendFiledBy, fileRefusalReason, unrecognisedRegionWarning } from "../../row-file/issue-body-and-region-checks.ts";
 import { labelValuesFromArgv, milestoneRefusal } from "../../row-file/title-kind-and-label-refusals.ts";
 import { forgetActivation } from "../../plugins/active.ts";
-import { moduleSource } from "../../lib/source-text-reads.ts";
+import { moduleSource } from "../../lib/source-reading/source-text-reads.ts";
 import { COMPLETE_BODY, FILER, READ_BACK_OUT_OF_RELEASE, RELEASE, SKIP_NO_PACKAGES, afterRun, fileWatching, fileWith } from "./row-file-fixture.ts";
 
 afterEach(() => forgetActivation());

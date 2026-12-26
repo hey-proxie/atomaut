@@ -6,11 +6,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { loadSources, readImportsOf } from "../../scripts/rstest/import-graph.ts";
+import { loadSources, readImportsOf } from "../../../scripts/rstest/import-graph.ts";
 import { afterGlobString, tree } from "./blank-comments-fixtures.ts";
 import { toolImports } from "./installed-tool-imports.ts";
-import { importedNamesFor, localImports } from "./local-import-closure.ts";
-import { doesDeclareTreeWideGuard } from "./tree-wide-guard-org-side.ts";
+import { importedNamesFor, localImports } from "../local-import-closure.ts";
+import { doesDeclareTreeWideGuard } from "../guards/tree-wide-guard-org-side.ts";
 
 test("the tree-wide guard discovery reads the marker's call after a /* in a string", () => {
   const marker = 'import { x } from "@hey-proxie/toolchain/lib/tree-wide-guard";';
@@ -63,13 +63,13 @@ test("the import graph reads a .ts file's type assertion as no element, so a clo
 
 /** The guards that stripped comments with a regex of their own, which took a `/*` or a `//` that opened no comment for one and dropped the code after it. */
 const GUARDS_THAT_HAD_THEIR_OWN = [
-  "../packaging/board/board-document-chrome-resolver.test.ts",
-  "../packaging/board/board-status-health.test.ts",
-  "../packaging/metrics/conflict-metrics.test.ts",
-  "../packaging/org-health/org-health.test.ts",
-  "../packaging/org-retro/org-retro.test.ts",
-  "../packaging/queue-table/queue-table.test.ts",
-  "../packaging/work-gate-source/work-gate-size.test.ts",
+  "../../packaging/board/board-document-chrome-resolver.test.ts",
+  "../../packaging/board/board-status-health.test.ts",
+  "../../packaging/metrics/conflict-metrics.test.ts",
+  "../../packaging/org-health/org-health.test.ts",
+  "../../packaging/org-retro/org-retro.test.ts",
+  "../../packaging/queue-table/queue-table.test.ts",
+  "../../packaging/work-gate-source/work-gate-size.test.ts",
 ];
 /** A `.replace` whose pattern starts at a comment opener, written as source. */
 const OWN_STRIPPER = /\.replace\(\/\\\/(\\\*|\\\/)/;

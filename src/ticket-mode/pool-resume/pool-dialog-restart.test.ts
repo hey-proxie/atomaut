@@ -17,7 +17,7 @@ import { replace } from "../queue/queue-entries-and-outcomes.ts";
 import { replacedLine } from "../outside-calls/fallback-once.ts";
 import { MAX_SAFETY_DECLINES } from "./pool-decline.ts";
 import { ADD_DIR_TRUST, ASK_USER, BOX, DANGEROUS_RM, IMPORTS } from "../pane-screen/safety-prompt-fixture.ts";
-import { oneLine } from "../../lib/level-line.ts";
+import { oneLine } from "../../lib/text/level-line.ts";
 import assert from "node:assert/strict";
 
 const KEY = "NBF-1";

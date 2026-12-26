@@ -9,7 +9,7 @@
 import childProcess from "node:child_process";
 import { basename } from "node:path";
 import { promisify } from "node:util";
-import { answerProgramStarts, standInFront } from "../test-host/program-front.ts";
+import { answerProgramStarts, standInFront } from "../../test-host/program-front.ts";
 import type { Answer, Answered, Asked, CallOutput, CodeUnderTest, FailedToRun, ProgramCall, ProgramOptions, ProgramStart, Restore, StandIn, Standing, SyncCodeUnderTest } from "./stand-in-programs.test.support.types.ts";
 
 /** `node:child_process` as it is at the moment of the call, for the stand-in's own unit test, which may not import it: every call it makes is answered. */

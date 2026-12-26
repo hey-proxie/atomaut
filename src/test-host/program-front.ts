@@ -1,5 +1,5 @@
 /**
- * A stand in front of `node:child_process` that a unit test can answer a program start through, so that the program is not started (`lib/stand-in-programs.test.support.ts`). Until something answers, every
+ * A stand in front of `node:child_process` that a unit test can answer a program start through, so that the program is not started (`lib/stand-ins/stand-in-programs.test.support.ts`). Until something answers, every
  * call goes to what was there before, unchanged.
  *
  * IT IS PUT THERE BY A SETUP FILE (`program-front-setup.ts`), and not when a test asks: the test runner's bundle gives a module the functions that are there when it is first loaded. It goes in front of the

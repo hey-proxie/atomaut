@@ -25,7 +25,7 @@ import { declaredRegionFiles } from "../../specs/region-paths.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { FakeRowPull } from "../../plugins/fakes/code-host-rows.ts";
-import { gateTickSource, workGateSource } from "../../lib/work-gate-source.ts";
+import { gateTickSource, workGateSource } from "../../lib/source-reading/work-gate-source.ts";
 import type {
   BodiedRow, Code, IntactRowsArguments, NumberedRow, OverlapShelvedArguments, Order, PrsByRepository, PullRequestFiles, Readings, UnreadableRepositoryArguments, WorldCall,
 } from "./gate-b4-repository-scope.types.ts";

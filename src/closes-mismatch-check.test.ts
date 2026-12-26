@@ -21,9 +21,9 @@ import { claimRecordComment } from "./row-claim.ts";
 import { REPO } from "./project/project-identity.ts";
 import type { ClosesDeclaration } from "./acceptance-commands/command-classes-and-declarations.ts";
 import { temporaryDirectory } from "./lib/temporary-fixture.ts";
-import { answeringPrograms } from "./lib/stand-in-programs.test.support.ts";
-import type { StandIn } from "./lib/stand-in-programs.test.support.types.ts";
-import { asProgram, inProcess } from "./lib/in-process-command.test.support.ts";
+import { answeringPrograms } from "./lib/stand-ins/stand-in-programs.test.support.ts";
+import type { StandIn } from "./lib/stand-ins/stand-in-programs.test.support.types.ts";
+import { asProgram, inProcess } from "./lib/stand-ins/in-process-command.test.support.ts";
 import { BRANCH, AT, comment, claim, row, OTHER, OTHER_BRANCH, OTHER_ROWS, ROWS, FIXTURE, FIXTURE_DECLARATION } from "./closes-mismatch-check.test.support.ts";
 
 const NONE: ClosesDeclaration = { kind: "none", reason: "the follow-up is another row" };

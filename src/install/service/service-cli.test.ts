@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { join } from "node:path";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import type { CommandAnswer } from "./service-cli.types.ts";
-import { crashingAsNode, inProcess } from "../../lib/in-process-command.test.support.ts";
+import { crashingAsNode, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { runCommand } from "../shell-command/command-exit.ts";
 import { defaultServiceDependencies, main } from "../service.ts";
 import assert from "node:assert/strict";

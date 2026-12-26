@@ -12,7 +12,7 @@ import { EMPTY_REPORTS, withReport } from "./page-reports/page-reports.ts";
 import type { PageReport, PageReportsFile } from "./page-reports/page-reports.types.ts";
 import { pageReportsPath } from "./page-reports/page-reports-file.ts";
 import { answerOf, main, runCommand } from "./page-reports-command.ts";
-import { asProgram, inProcess } from "../lib/in-process-command.test.support.ts";
+import { asProgram, inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
 import type { PackageManifest, PageReportsAnswer } from "./page-reports-command.types.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 

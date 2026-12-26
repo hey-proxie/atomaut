@@ -5,7 +5,7 @@ import { Readable } from "node:stream";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { asProgram, inProcess } from "../lib/in-process-command.test.support.ts";
+import { asProgram, inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
 import { COMMANDS } from "../commands.ts";
 import { boardKey, boardKeyPath } from "../ticket-mode/remote-access/board-key.ts";
 import { NOW } from "./board-cases.test.support.ts";

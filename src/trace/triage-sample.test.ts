@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { allocate, COST, drawTriageSample, MANAGERS, NO_CAUSE, parseArguments, renderProvenance, renderSheet, SHOWN, BAR, loadLabels, renderPrompt, renderScore, scoreTriage, WEEK2_BAR, main } from "./triage-sample.ts";
 import type { LabelRow, SampleLike, ScoreLike } from "./triage-sample.types.ts";
-import { inProcess } from "../lib/in-process-command.test.support.ts";
+import { inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
 
 /**
  * The marker count alone would pass on an empty sheet, so the facts on the rows are pinned too. The CLI reads the last seven days from now when given no `--from` or `--to`, which holds none of the fixture's events once the clock has moved past them.

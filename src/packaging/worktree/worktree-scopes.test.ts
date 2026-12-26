@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { presentScopes } from "../../worktree/worktree-scopes.ts";
-import { asProgram, inProcess } from "../../lib/in-process-command.test.support.ts";
+import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { main } from "../../worktree/worktree-owner.ts";
 
 const scratch: string[] = [];

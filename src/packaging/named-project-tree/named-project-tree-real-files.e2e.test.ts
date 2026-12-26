@@ -5,7 +5,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PRELOAD, runNode, type ChildRun } from "../../lib/canary-run-fixture.ts";
+import { PRELOAD, runNode, type ChildRun } from "../../lib/stand-ins/canary-run-fixture.ts";
 import { PROJECT_TREE_ENV } from "../../test-host/test-host-project-tree.ts";
 import { REPO, shellNaming, type Shell } from "./named-project-tree.test.support.ts";
 

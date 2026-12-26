@@ -10,7 +10,7 @@ import { test } from "node:test";
 import { confidenceReading, formatConfidenceReading, MAX_WINDOW_MS, parseWindow, main } from "./provider-confidence.ts";
 import type { AnswerLine, ConfidenceReading, ReadingWindow } from "./provider-confidence.types.ts";
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
-import { asProgram, inProcess } from "../lib/in-process-command.test.support.ts";
+import { asProgram, inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
 
 const HOUR = 3_600_000;
 const NOW = Date.parse("2026-10-10T08:00:00Z");

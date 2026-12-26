@@ -10,7 +10,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { RunPlace } from "../pool/pool-paths.types.ts";
 import { agentTargetAsync, offerToAgentAsync, readScreen } from "../pool-resume/pool-resume.ts";
 import { atRefusalLevel, isWaitingRefusal } from "../../herdr-agents/prompt-refusals.ts";
-import { levelLine } from "../../lib/level-line.ts";
+import { levelLine } from "../../lib/text/level-line.ts";
 import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
 import { log, runMembers, updateEach } from "../pool/pool-state.ts";
 import type { AllowanceHold, AllowanceRead, ResumeDue, RunSeen, SpentHold, TranscriptMemory, TranscriptRead, TranscriptSearch } from "./allowance.types.ts";

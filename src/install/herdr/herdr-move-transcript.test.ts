@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { tree, writeSpy } from "../../lib/spy-fixture.ts";
+import { tree, writeSpy } from "../../lib/stand-ins/spy-fixture.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { toolVerdict } from "../../ticket-mode/hook.ts";
 import { main, writeHerdrMoveTranscripts } from "./herdr-move-transcript.ts";

@@ -10,7 +10,7 @@ import { describe, test } from "node:test";
 
 import { kernelNotes, kernelReading, parseRelease, recordStore } from "./host-kernel.ts";
 import { driftReport } from "./host-units.ts";
-import { moduleSource } from "./lib/source-text-reads.ts";
+import { moduleSource } from "./lib/source-reading/source-text-reads.ts";
 import { BOOT, NOW, notesFor, scratchDirectory } from "./host-kernel/fake-host.test.support.ts";
 
 const scratch = scratchDirectory();

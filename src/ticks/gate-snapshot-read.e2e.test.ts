@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { inProcess } from "../lib/in-process-command.test.support.ts";
+import { inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
 import { main } from "./gate-snapshot-read.ts";
 import { REPO, gateState } from "./gate-snapshot-read.test.support.ts";
 

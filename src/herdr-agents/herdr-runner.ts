@@ -8,7 +8,7 @@ import { realExecAsync } from "../plugins/real-seams.ts";
 import { countProgram } from "../ticket-mode/outside-calls/outside-client.ts";
 import type { FailedProbe, HerdrAnswerOptions, ProgramFailureFields } from "./herdr-runner.types.ts";
 import type { ProgramExit } from "../ticket-mode/outside-calls/outside-client.types.ts";
-import { levelLine } from "../lib/level-line.ts";
+import { levelLine } from "../lib/text/level-line.ts";
 import { isWaitingRefusal } from "./prompt-refusals.ts";
 
 /** The answers an ENDED seat gives a probe: the seat or its pane is gone, which every caller reads as `unknown` / `false` / gone. */

@@ -15,7 +15,7 @@ import { GH_READS } from "../../work-gate/reads/read-memo-and-exit.ts";
 import { closedClaimLabelsWhenListed, closedClaimDebris } from "../../work-gate/causes/rows-claims-closed.ts";
 import { labelsToStrip as labelsToStripOfLeaf, stripClaimLabelsVia } from "../../claims/claim-label-strip.ts";
 import { labelsToStrip as labelsToStripOfCloser } from "../../close-rows-for-merged-pr.ts";
-import { workGateSource } from "../../lib/work-gate-source.ts";
+import { workGateSource } from "../../lib/source-reading/work-gate-source.ts";
 import { noGh, org } from "./closed-row-ends-instance-fixture.ts";
 import type { ClosedRow, HoldingOptions, StripRequest, StripTickInput, StripTickOptions } from "./closed-row-debris-strip.types.ts";
 

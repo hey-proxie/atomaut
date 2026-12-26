@@ -10,7 +10,7 @@ import { PARKED_LABEL } from "../work-gate/vocabulary.ts";
 import { MUTEX_LABELS } from "./ready-label-audit.ts";
 import { COMMENT_MARKER, NOT_PICKABLE_BESIDE_READY, PARKED, commentFor, githubIo, ineligibility, mergedClosersOf, readSatisfaction, reportUnpark, unparkSatisfied, unparkingWaits, BUDGET_DEFER_MS, BUDGET_REFUSAL, DEFERRED_FILE, fileDeferral } from "./unpark-satisfied.ts";
 import type { MemoryDeferral, PullFixtureOptions, UnparkIo, WorldFixture } from "./unpark-satisfied.types.ts";
-import { workGateSource } from "../lib/work-gate-source.ts";
+import { workGateSource } from "../lib/source-reading/work-gate-source.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";

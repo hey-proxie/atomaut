@@ -35,7 +35,7 @@ import { CODEX_AUTH_FAILURE_TEXT, CODEX_LOGGED_OUT_SCREEN, REVIEWER_SILENCE_MS, 
 import { REVIEWER_REGISTRY_FILE } from "../work-gate/vocabulary.ts";
 import { profileFor } from "../worker-profile.ts";
 import { testEach } from "../lib/test-each.ts";
-import { hostFileWithoutStateDirectory } from "../lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDirectory } from "../lib/stand-ins/undeclared-host-fixture.ts";
 import { STUB_MODE, fullDiskIn } from "../host/disk-headroom.test.support.ts";
 import type { GateRun, GateRunCache, LedgerLine, WithDirectory } from "./reviewer-auth-detector.types.ts";
 

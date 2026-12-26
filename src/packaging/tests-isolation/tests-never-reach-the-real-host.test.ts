@@ -12,9 +12,9 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import type { ChildRun } from "../../lib/canary-run-fixture.types.ts";
+import type { ChildRun } from "../../lib/stand-ins/canary-run-fixture.types.ts";
 import type { ResolvedPaths, UiProject } from "./tests-never-reach-the-real-host.types.ts";
-import { canaryUnderNodeTest, canaryUnderRootRunner, canaryUnderRstest, entriesUnder, NO_ROOT_CONFIG } from "../../lib/canary-run-fixture.ts";
+import { canaryUnderNodeTest, canaryUnderRootRunner, canaryUnderRstest, entriesUnder, NO_ROOT_CONFIG } from "../../lib/stand-ins/canary-run-fixture.ts";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 const UI = join(REPO, "ui");

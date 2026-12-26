@@ -4,7 +4,7 @@
  * HEY-76: a named checkout under `node --test` with the preload, which has no `globalSetup` and no teardown of rstest's. The rstest half, and why, is `named-project-tree.e2e.test.ts`.
  */
 import { test } from "node:test";
-import { canaryUnderNodeTest } from "../../lib/canary-run-fixture.ts";
+import { canaryUnderNodeTest } from "../../lib/stand-ins/canary-run-fixture.ts";
 import { assertCaught, assertRefused, assertServedAClone, LEAK, READER, shellNaming } from "./named-project-tree.test.support.ts";
 
 test("under `node --test` with the preload, a named checkout is served as a clone of its committed tree", () => {

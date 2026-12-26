@@ -24,9 +24,9 @@ after(() => {
  * @param toolTree the scratch tool tree the resolver is copied into
  */
 async function resolverIn(toolTree: string) {
-  mkdirSync(join(toolTree, "lib"), { recursive: true });
-  cpSync(join(TOOL_ROOT, "src", "lib", "resolve-typescript.ts"), join(toolTree, "lib", "resolve-typescript.ts"));
-  const module = await import(pathToFileURL(join(toolTree, "lib", "resolve-typescript.ts")).href);
+  mkdirSync(join(toolTree, "lib", "source-reading"), { recursive: true });
+  cpSync(join(TOOL_ROOT, "src", "lib", "source-reading", "resolve-typescript.ts"), join(toolTree, "lib", "source-reading", "resolve-typescript.ts"));
+  const module = await import(pathToFileURL(join(toolTree, "lib", "source-reading", "resolve-typescript.ts")).href);
   return module.resolveTypescript as ResolveTypescript;
 }
 

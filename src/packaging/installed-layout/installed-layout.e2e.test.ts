@@ -222,7 +222,7 @@ test("(a) a subdirectory of the project is the same project: the repository, not
 });
 
 test("(a) `typescript` resolves to the PROJECT's, through the tool, with no NODE_PATH", needsInstall, () => {
-  const url = pathToFileURL(join(standaloneCopy, "src", "lib", "resolve-typescript.ts")).href;
+  const url = pathToFileURL(join(standaloneCopy, "src", "lib", "source-reading", "resolve-typescript.ts")).href;
   const run = spawnSync(process.execPath, ["--input-type=module", "-e", `const { resolveTypescript } = await import(${JSON.stringify(url)}); console.log(resolveTypescript().version);`],
     { cwd: installed.project, encoding: "utf8", env: cleanEnvironment() });
   assert.equal(run.status, 0, run.stderr);

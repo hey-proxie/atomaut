@@ -16,7 +16,7 @@ import { spareWorktrees } from "../../wake/ci-class-and-spares.ts";
 import { sparePathsFrom } from "../../wake/session-endings.ts";
 import { PRIMARY_CHECKOUT } from "../../wake/fyi-queue.ts";
 import { STUB_STARTED_PANE } from "../started-programs/started-pane.ts";
-import { hostFileWithoutStateDirectory } from "../../lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDirectory } from "../../lib/stand-ins/undeclared-host-fixture.ts";
 import type { TemporaryDirectoryBody } from "../index.types.ts";
 
 /**

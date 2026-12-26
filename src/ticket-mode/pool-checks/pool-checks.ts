@@ -1,7 +1,7 @@
 // @ts-check
 import type { FailingCheck, PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { readBodyRed } from "../body-checks/read.ts";
-import { levelLine } from "../../lib/level-line.ts";
+import { levelLine } from "../../lib/text/level-line.ts";
 import { decisionsOf } from "../decisions/ticket-decisions.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { CheckHead } from "../board-view/view-types-and-filters.ts";

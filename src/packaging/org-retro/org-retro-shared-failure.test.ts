@@ -20,7 +20,7 @@ import * as windowPatterns from "../../org-retro/retro-window-and-journal-patter
 import { FAILURE_LEDGER_FILE, recordFailures } from "../../failures/failure-ledger.ts";
 import { underspecifiedReading } from "../../specs/spec-lint.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { moduleSource } from "../../lib/source-text-reads.ts";
+import { moduleSource } from "../../lib/source-reading/source-text-reads.ts";
 
 const NOW = Date.parse("2026-10-12T00:22:00Z");
 const MINUTE = 60_000;

@@ -17,7 +17,7 @@ import { type Scope as TickScope } from "../../events/event-queue.ts";
 import { type Scope } from "../../work-gate/vocabulary.ts";
 import { emptyCanaryState } from "../../org-health/fleet-build-readings.ts";
 import { withMachineryFlag } from "../../org-health.ts";
-import { workGateSource } from "../../lib/work-gate-source.ts";
+import { workGateSource } from "../../lib/source-reading/work-gate-source.ts";
 import { MINUTE, NOW } from "./pacing-fixture.ts";
 import type { ScratchRun, TickScopesBody, WebhookTickOptions } from "./gate-graphql-pacing.types.ts";
 

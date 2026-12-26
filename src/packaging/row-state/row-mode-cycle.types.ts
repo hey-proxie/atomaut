@@ -1,5 +1,5 @@
 import type { SourceText } from "../../../scripts/rstest/import-graph.ts";
-import type { ImporterMap } from "../../lib/import-cycles.ts";
+import type { ImporterMap } from "../../lib/source-reading/import-cycles.ts";
 
 /** One graph both ways round: `importers` maps each file to what imports it, `forward` to what it imports. */
 export interface Graphs {

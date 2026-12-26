@@ -10,7 +10,7 @@ import { SETTLE_TEST_CLOCK_ENV } from "../../wake/fyi-delivery-and-limits.ts";
 import { handoffQueuePath } from "../../wake/seat-reset.ts";
 import { handoffBacklog, backlogReport, waitedFor } from "../../wake/fyi-queue.ts";
 import { forgetActivation } from "../../plugins/active.ts";
-import { hostFileWithoutStateDirectory } from "../../lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDirectory } from "../../lib/stand-ins/undeclared-host-fixture.ts";
 import { backlogOf, WAKE_ENTRY, STUB_MODE, herdrStub } from "./stand-ins-fixture.ts";
 import type { TickOptions } from "./backlog-report.types.ts";
 

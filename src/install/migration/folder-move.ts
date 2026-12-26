@@ -13,7 +13,7 @@
 import { lstatSync, readlinkSync, renameSync, rmSync, symlinkSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { attempt, messageOf } from "../../lib/attempt.ts";
-import { levelLine } from "../../lib/level-line.ts";
+import { levelLine } from "../../lib/text/level-line.ts";
 import { nameStamp } from "../write-atomic.ts";
 import type { StandingFacts } from "./standing-facts.types.ts";
 import type { Warn, MovableFolder } from "./index.types.ts";

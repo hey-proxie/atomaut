@@ -14,7 +14,7 @@ import { measure } from "./measure.ts";
 import { defaultLedgerPath } from "../ledger/state.ts";
 import { RETRY_AFTER_MS, TAKEN_WITHIN_MS, createRecorder, judge, judgeWaiting, main, readState, selftestDue, selftestPaths, sendSelftest, tickSelftest, isMessagingChange, worthAChild } from "./selftest.ts";
 import type { FakePortOptions, SeatLabel, TypedLine, WakeLoad } from "./selftest.types.ts";
-import { hostFileWithoutStateDirectory } from "../../lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDirectory } from "../../lib/stand-ins/undeclared-host-fixture.ts";
 import { attributed, DEEP, entries, EXIT, fillQueue, freshHome, handoffId, IDLE, NOT_QUEUED_PREFIX, scratch, START, take, WORKING } from "./selftest.test.support.ts";
 
 after(() => rmSync(scratch, { recursive: true, force: true }));

@@ -7,7 +7,7 @@ import { after, describe, test } from "node:test";
 import { pathToFileURL } from "node:url";
 
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import { withoutTestSupport } from "../lib/test-support-files.ts";
+import { withoutTestSupport } from "../lib/source-reading/test-support-files.ts";
 import { acceptUpdate, createInbound, isAccepted } from "./inbound.ts";
 import { createLedger } from "./ledger/ledger.ts";
 import { CHAIRMAN, freshLedgerPath, GITHUB_TOKEN, harness, mintedOf, PASSWORD_LINE, scratchDirectory, STRANGER_ID, update } from "./inbound-fixture.ts";

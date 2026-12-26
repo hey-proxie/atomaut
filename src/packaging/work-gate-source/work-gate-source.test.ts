@@ -14,7 +14,7 @@ import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { workGateSource } from "../../lib/work-gate-source.ts";
+import { workGateSource } from "../../lib/source-reading/work-gate-source.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { ModuleTextReader } from "./work-gate-source.types.ts";
 
@@ -55,7 +55,7 @@ test("NEGATIVE CONTROL: a file outside `work-gate/` is not read -- not a neighbo
     "work-gate/a.test.ts": "A-TEST",
     "work-gate-lane-reads.ts": "NEIGHBOUR",
     "work-tick.ts": "TICK",
-    "lib/work-gate-source.ts": "HELPER",
+    "lib/source-reading/work-gate-source.ts": "HELPER",
   });
   const text = workGateSource(root);
   assert.equal(text, "ENTRY\nA");
@@ -114,7 +114,7 @@ test("POSITIVE CONTROL: the pattern notices each shape the 32 readers had, and p
   ]) assert.doesNotMatch(line, DIRECT_READ, line);
 });
 
-test("no test reads `src/work-gate.ts` or a file under `src/work-gate/` directly: each reads the module set through `src/lib/work-gate-source.ts`", () => {
+test("no test reads `src/work-gate.ts` or a file under `src/work-gate/` directly: each reads the module set through `src/lib/source-reading/work-gate-source.ts`", () => {
   const files = readdirSync(SRC, { recursive: true, encoding: "utf8" }).filter((entry) => entry.endsWith(".test.ts"));
   assert.ok(files.includes("packaging/work-gate-orders/work-gate.test.ts") && files.length > 100, "the walk sees the suite: an empty walk would pass for the wrong reason");
   assert.deepEqual(directReaders(), []);

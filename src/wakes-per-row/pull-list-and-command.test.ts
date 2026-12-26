@@ -6,11 +6,11 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { readMergedPulls, main } from "../readings/wakes-per-row.ts";
-import { hostFileWithoutStateDirectory } from "../lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDirectory } from "../lib/stand-ins/undeclared-host-fixture.ts";
 import { WINDOW } from "./wakes-per-row-fixture.ts";
-import { answeringPrograms } from "../lib/stand-in-programs.test.support.ts";
-import type { StandIn } from "../lib/stand-in-programs.test.support.types.ts";
-import { asProgram, crashingAsNode, inProcess } from "../lib/in-process-command.test.support.ts";
+import { answeringPrograms } from "../lib/stand-ins/stand-in-programs.test.support.ts";
+import type { StandIn } from "../lib/stand-ins/stand-in-programs.test.support.types.ts";
+import { asProgram, crashingAsNode, inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 
 const listed = (number: any, mergedAt: any, updatedAt = mergedAt) => ({ number, created_at: "2026-10-01T00:00:00Z", merged_at: mergedAt, updated_at: updatedAt, body: null });

@@ -16,10 +16,10 @@ import { closesMismatchReport, findClosingPhrase, isRepositoryWideResolutionFaul
 import type { ClosesDeclaration } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import type { RefusedMismatch } from "../../closes-mismatch-check.types.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { answeringPrograms } from "../../lib/stand-in-programs.test.support.ts";
-import type { StandIn } from "../../lib/stand-in-programs.test.support.types.ts";
+import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import type { GhAnswers, KeepsExitOneCase, KeepsExitOneRow } from "./closes-mismatch-check.test.types.ts";
-import { asProgram, inProcess } from "../../lib/in-process-command.test.support.ts";
+import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import assert from "node:assert/strict";
 
 const NONE: ClosesDeclaration = { kind: "none", reason: "docs-only change" };

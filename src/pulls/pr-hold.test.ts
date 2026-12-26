@@ -12,7 +12,7 @@ import type { HolderAgent, HolderDeclaration } from "./pr-hold-state.types.ts";
 import type { CycleShape, DeclaredPullRequest, HeldPrFixture, HeldPrOver, MemoryByHold, TickOver, TicksOver } from "./pr-hold.types.ts";
 import { WAIT_MARKER } from "../holds/wait-condition.ts";
 import { HOLD_HOLDERS_FILE, holdHolderOrdersNow } from "../work-gate/causes/pr-holds.ts";
-import { workGateSource } from "../lib/work-gate-source.ts";
+import { workGateSource } from "../lib/source-reading/work-gate-source.ts";
 import { holdOverFake } from "../plugins/fakes/pr-hold-cli.test.support.ts";
 import type { HoldPull } from "../plugins/fakes/pr-hold-cli.types.ts";
 import assert from "node:assert/strict";

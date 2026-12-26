@@ -17,7 +17,7 @@ import { join } from "node:path";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
-import type { TestBody } from "../../lib/environment-fixture.types.ts";
+import type { TestBody } from "../../lib/stand-ins/environment-fixture.types.ts";
 import type { Restore } from "../suite-slots/suite-slot-hold.types.ts";
 import type { AgreementOverrides, CiRunVersion, NullableCiRunVersion, PinnedCiRun, ResolvedWorktree, UnreadableCiRun, UnreadableCopy, WorktreeReadOptions } from "./tool-version-agreement.types.ts";
 

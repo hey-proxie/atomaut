@@ -10,7 +10,7 @@ import { forgetActivation } from "../../plugins/active.ts";
 import { GH_READS } from "../../work-gate/reads/read-memo-and-exit.ts";
 import { cannotAskReport } from "../../work-gate/causes/org-health-host.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
-import { workGateSource } from "../../lib/work-gate-source.ts";
+import { workGateSource } from "../../lib/source-reading/work-gate-source.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { GhReply } from "./pool-identity-refusals.types.ts";
 

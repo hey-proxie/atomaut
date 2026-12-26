@@ -8,7 +8,7 @@
     // As the toolchain base has it: the files stay inside the subset Node can strip types from, so an enum or a parameter property is refused.
     "erasableSyntaxOnly": true,
     "types": ["node", "@rstest/core/globals"],
-    // The server files the client's types reach (`../src/`) import `typescript` (`src/lib/resolve-typescript.ts`), and from there module resolution looks in the repository root's `node_modules`, which the `ui` job does not install (`ui/` is a package of its own).
+    // The server files the client's types reach (`../src/`) import `typescript` (`src/lib/source-reading/resolve-typescript.ts`), and from there module resolution looks in the repository root's `node_modules`, which the `ui` job does not install (`ui/` is a package of its own).
     // So the UI program resolves it from its own devDependency: the same major as the root's, and only its types are read.
     // `yaml` is mapped the same way: `src/ticket-mode/workflow-startups/detect.ts`, which the UI's types reach, parses a workflow file's `on:` with it (HEY-112).
     "paths": { "typescript": ["./node_modules/typescript"], "yaml": ["./node_modules/yaml"] }

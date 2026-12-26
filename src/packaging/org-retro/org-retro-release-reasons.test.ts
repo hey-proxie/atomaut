@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { RELEASE_REASON_KINDS, releaseStats } from "../../org-retro/journal-stats-and-verdicts.ts";
-import { moduleSource } from "../../lib/source-text-reads.ts";
+import { moduleSource } from "../../lib/source-reading/source-text-reads.ts";
 
 const SOURCE = moduleSource("claims/claim-stall.types.ts");
 const UNION = /export type ReleaseRequest = \{[^}]*?why: ((?:"[a-z-]+"(?: \| )?)+),/.exec(SOURCE);

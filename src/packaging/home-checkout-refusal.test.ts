@@ -208,7 +208,7 @@ test("POSITIVE CONTROLS: the same unit with the variable in the unit file, or in
 
 test("the leak scan's patterns import in a tree that holds no project and no project-config: `gate` scans BEFORE any project exists", () => {
   const directory = scratch();
-  copyFileSync(fileURLToPath(new URL("../lib/generic-leak-patterns.ts", import.meta.url)), join(directory, "generic-leak-patterns.ts"));
+  copyFileSync(fileURLToPath(new URL("../lib/guards/generic-leak-patterns.ts", import.meta.url)), join(directory, "generic-leak-patterns.ts"));
   const environment = { ...process.env };
   delete environment[HOST_ENV];
   const child = spawnSync(process.execPath, ["--input-type=module", "-e", `const { GENERIC_LEAK_PATTERNS } = await import(${JSON.stringify(join(directory, "generic-leak-patterns.ts"))}); console.log(GENERIC_LEAK_PATTERNS.length);`],
@@ -219,6 +219,6 @@ test("the leak scan's patterns import in a tree that holds no project and no pro
 
 test("`leak-patterns.ts` still answers the same two patterns, so no importer of it changed", async () => {
   const { GENERIC_LEAK_PATTERNS } = await import("../lib/leak-patterns.ts");
-  const { GENERIC_LEAK_PATTERNS: own } = await import("../lib/generic-leak-patterns.ts");
+  const { GENERIC_LEAK_PATTERNS: own } = await import("../lib/guards/generic-leak-patterns.ts");
   assert.equal(GENERIC_LEAK_PATTERNS, own);
 });

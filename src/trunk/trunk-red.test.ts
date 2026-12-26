@@ -13,9 +13,9 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { trunkRunsKey } from "../plugins/fakes/code-host-queue.ts";
 import { NO_WORKFLOW_RECHECK_EVERY_MS, PRIMARY_TRUNK, readTrunkRed, trunkOfCodeRepository, trunkRedOrders } from "./trunk-red.ts";
 import type { FakeGhState, RunRef, RunSpec, TrunkReadOptions, TrunkSource } from "./trunk-red.types.ts";
-import { answeringPrograms } from "../lib/stand-in-programs.test.support.ts";
-import type { StandIn } from "../lib/stand-in-programs.test.support.types.ts";
-import { inProcess } from "../lib/in-process-command.test.support.ts";
+import { answeringPrograms } from "../lib/stand-ins/stand-in-programs.test.support.ts";
+import type { StandIn } from "../lib/stand-ins/stand-in-programs.test.support.types.ts";
+import { inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
 import assert from "node:assert/strict";
 
 const SHA = "a1b2c3d4e5f6789012345678901234567890abcd";

@@ -1,4 +1,4 @@
-import type { ChildRun } from "../../lib/canary-run-fixture.ts";
+import type { ChildRun } from "../../lib/stand-ins/canary-run-fixture.ts";
 import type { Shell } from "./named-project-tree.test.support.ts";
 
 /** The run that passes, made once for the cases that read it: its shell, and what the run said. */

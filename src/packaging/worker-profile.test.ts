@@ -12,7 +12,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { workGateSource } from "../lib/work-gate-source.ts";
+import { workGateSource } from "../lib/source-reading/work-gate-source.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import type { Profile, Refusal, SpawnInvocation } from "./worker-profile.types.ts";
 import { readLoadedRules } from "./documentation/rules-files.ts";

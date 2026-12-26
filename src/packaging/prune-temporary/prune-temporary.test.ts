@@ -17,9 +17,9 @@ import { age, DEAD_SESSION, HOUR_MS, makeRoot, PROJECT, pruneTemporary, rootWith
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakePull } from "../../plugins/fakes/code-host-pulls.ts";
-import { answeringPrograms } from "../../lib/stand-in-programs.test.support.ts";
-import type { StandIn } from "../../lib/stand-in-programs.test.support.types.ts";
-import { asProgram, crashingAsNode, inProcess } from "../../lib/in-process-command.test.support.ts";
+import { answeringPrograms } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
+import { asProgram, crashingAsNode, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { LIVE_SESSION, NOTHING_LIVE, leftover } from "./prune-temporary.test.support.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { RefusedUnderCase } from "./prune-temporary.types.ts";

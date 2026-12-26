@@ -3,7 +3,7 @@
 /**
  * A served line the store already holds is not built into a wake event twice. The real apply re-reads the item, so one that gained an event after the brief was read is stale and nothing is written. The default registry test names only some classes, since pinning the whole set would make every new class edit it.
  */
-import { moduleSource } from "../lib/source-text-reads.ts";
+import { moduleSource } from "../lib/source-reading/source-text-reads.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { after, test } from "node:test";
 import { createHash } from "node:crypto";

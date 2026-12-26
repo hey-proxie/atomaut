@@ -13,7 +13,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import { isRebootHeld } from "./pool-drain.ts";
 import { withinTime } from "../../install/time-limit.ts";
 import { loginSentence } from "../claude-account/claude-login.ts";
-import { levelLine } from "../../lib/level-line.ts";
+import { levelLine } from "../../lib/text/level-line.ts";
 import type { Wait } from "../host-pressure/pool-fit.types.ts";
 import { repositoryHoldReason } from "../repo-holds/holds.ts";
 import type { HostLoadAt } from "./start-holds.types.ts";

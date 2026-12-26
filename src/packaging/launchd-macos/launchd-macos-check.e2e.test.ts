@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { NOT_A_RUNNER } from "../../../.github/scripts/launchd-macos-check.ts";
-import { asProgram, inProcess } from "../../lib/in-process-command.test.support.ts";
+import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { main } from "../../../.github/scripts/launchd-macos-check.ts";
 import type { ScratchUse } from "./launchd-macos-check.e2e.test.types.ts";
 

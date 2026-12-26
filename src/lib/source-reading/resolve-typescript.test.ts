@@ -49,9 +49,9 @@ function scratch(): string {
  * @param toolTree the scratch folder that stands for the tool
  */
 async function resolverIn(toolTree: string) {
-  mkdirSync(join(toolTree, "lib"), { recursive: true });
-  cpSync(RESOLVER, join(toolTree, "lib", "resolve-typescript.ts"));
-  const module = await import(pathToFileURL(join(toolTree, "lib", "resolve-typescript.ts")).href);
+  mkdirSync(join(toolTree, "lib", "source-reading"), { recursive: true });
+  cpSync(RESOLVER, join(toolTree, "lib", "source-reading", "resolve-typescript.ts"));
+  const module = await import(pathToFileURL(join(toolTree, "lib", "source-reading", "resolve-typescript.ts")).href);
   return module.resolveTypescript as ProjectTypescriptResolver;
 }
 
@@ -96,7 +96,7 @@ test("tryResolveTypescript: with no usable typescript anywhere it returns null A
   const tool = directoryHolding("7.0.2-tool", NATIVE_COMPILER);
   const project = directoryHolding("7.0.2-project", NATIVE_COMPILER);
   await resolverIn(tool);
-  const module = await import(pathToFileURL(join(tool, "lib", "resolve-typescript.ts")).href);
+  const module = await import(pathToFileURL(join(tool, "lib", "source-reading", "resolve-typescript.ts")).href);
   const resolution = module.tryResolveTypescript({ from: project });
   assert.equal(resolution.typescript, null);
   assert.match(resolution.rejected, /pnpm add -D typescript/);
@@ -107,7 +107,7 @@ test("tryResolveTypescript: with no usable typescript anywhere it returns null A
 test("tryResolveTypescript CONTROL: with a usable typescript it returns it and a null `rejected`", async () => {
   const tool = directoryHolding("6.0.3-tool", WITH_API);
   await resolverIn(tool);
-  const module = await import(pathToFileURL(join(tool, "lib", "resolve-typescript.ts")).href);
+  const module = await import(pathToFileURL(join(tool, "lib", "source-reading", "resolve-typescript.ts")).href);
   const resolution = module.tryResolveTypescript({ from: directoryHolding("5.9.0-project", WITH_API) });
   assert.equal(resolution.typescript.version, "5.9.0-project");
   assert.equal(resolution.rejected, null);

@@ -20,7 +20,7 @@ import { privateTemporaryEnvironment, runTemporaryDirectory } from "./session-te
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { poolFixture } from "../ticket-mode/pool/pool-fixture.ts";
 import { herdrName } from "../ticket-mode/pool/pool.ts";
-import { moduleSource } from "../lib/source-text-reads.ts";
+import { moduleSource } from "../lib/source-reading/source-text-reads.ts";
 import { loadReviewerGate } from "../ticket-mode/reviewer-port/reviewer-port.ts";
 import { queueWriter } from "../ticket-mode/queue-store/queue.ts";
 import { spawnReviewer } from "../wake/reviewer-tokens-and-checkouts.ts";

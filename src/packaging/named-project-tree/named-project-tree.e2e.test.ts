@@ -11,7 +11,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { canaryUnderRootRunner, NO_ROOT_CONFIG } from "../../lib/canary-run-fixture.ts";
+import { canaryUnderRootRunner, NO_ROOT_CONFIG } from "../../lib/stand-ins/canary-run-fixture.ts";
 import { assertCaught, assertRefused, assertServedAClone, isUnder, LEAK, READER, seenBy, shellNaming, WRITER } from "./named-project-tree.test.support.ts";
 import type { DeclaredCheckout, PassingRunCache, PassingRun } from "./named-project-tree.types.ts";
 

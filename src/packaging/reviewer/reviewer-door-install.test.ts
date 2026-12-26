@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import "../host-units-project.ts";
-import { moduleSource } from "../../lib/source-text-reads.ts";
+import { moduleSource } from "../../lib/source-reading/source-text-reads.ts";
 import type { HostUnitDrift, TemporaryBinBody } from "./reviewer-door-install.types.ts";
 
 const { reviewerDoorDrift, reviewerDoorInstall, reviewerDoorState } = await import("../../host-units/gh-wrapper-and-notes.ts");

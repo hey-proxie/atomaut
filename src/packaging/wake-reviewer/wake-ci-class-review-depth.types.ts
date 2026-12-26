@@ -1,4 +1,4 @@
-import type { StandIn } from "../../lib/stand-in-programs.test.support.types.ts";
+import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 
 /** The parts of a red CI world a test may change: the checks on `main` and on other pull requests, the log, the attempt and the head. */
 export type RedWorldOverrides = { main?: unknown[]; others?: unknown[]; log?: string; attempt?: number; sha?: string };

@@ -1,4 +1,4 @@
-import { levelLine } from "../lib/level-line.ts";
+import { levelLine } from "../lib/text/level-line.ts";
 import { DEFERRAL_LOG_FILE } from "../queue/deferral-log.ts";
 import { loadState, saveState, stateFileFor } from "./ingest-state.ts";
 import { measure, parseLedger, readInstances, readTranscripts, rowsClosedBy } from "../readings/wakes-per-row.ts";

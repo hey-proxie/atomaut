@@ -7,7 +7,7 @@ import { claimRow } from "../row-claim.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { fakePluginDependencies } from "../plugins/fakes/dependencies.ts";
 import { readElsewherePrs } from "../work-gate/reads.ts";
-import { workGateSource } from "../lib/work-gate-source.ts";
+import { workGateSource } from "../lib/source-reading/work-gate-source.ts";
 
 afterEach(() => forgetActivation());
 

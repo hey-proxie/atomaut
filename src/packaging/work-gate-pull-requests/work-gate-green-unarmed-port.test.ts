@@ -10,7 +10,7 @@ import { greenUnarmedOrders } from "../../work-gate/pr-orders/pr-gate-readings.t
 import { readArming, readUnarmed } from "../../work-gate/reads.ts";
 import type { ArmingPort } from "../../work-gate/vocabulary.ts";
 import type { FakePort, FakePortOptions, PostedDecision, SettledNumbers, TickOptions } from "./work-gate-green-unarmed-port.types.ts";
-import { workGateSource } from "../../lib/work-gate-source.ts";
+import { workGateSource } from "../../lib/source-reading/work-gate-source.ts";
 import type { ChangeRef } from "../../ticket-port/port.types.ts";
 import assert from "node:assert/strict";
 

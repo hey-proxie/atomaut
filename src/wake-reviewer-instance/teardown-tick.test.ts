@@ -5,9 +5,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { hostFileWithoutStateDirectory } from "../lib/undeclared-host-fixture.ts";
-import { answeringProgramsSync } from "../lib/stand-in-programs.test.support.ts";
-import type { StandIn } from "../lib/stand-in-programs.test.support.types.ts";
+import { hostFileWithoutStateDirectory } from "../lib/stand-ins/undeclared-host-fixture.ts";
+import { answeringProgramsSync } from "../lib/stand-ins/stand-in-programs.test.support.ts";
+import type { StandIn } from "../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 
 const home = temporaryDirectory("wake-tick-reviewer-");

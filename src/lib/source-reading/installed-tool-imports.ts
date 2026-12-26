@@ -6,7 +6,7 @@
  */
 import { readFileSync, statSync } from "node:fs";
 import { dirname, join, parse, resolve } from "node:path";
-import { blankComments } from "./blank-comments.ts";
+import { blankComments } from "../blank-comments.ts";
 import type { ToolImport } from "./installed-tool-imports.types.ts";
 
 const TOOL_PACKAGE = "atomaut";

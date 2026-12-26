@@ -19,8 +19,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readRulings, main as recordMain, RULINGS_FILE } from "../../decisions/ruling-record.ts";
 import { forgetActivation } from "../../plugins/active.ts";
-import { hostFileWithoutStateDirectory } from "../../lib/undeclared-host-fixture.ts";
-import { inProcess } from "../../lib/in-process-command.test.support.ts";
+import { hostFileWithoutStateDirectory } from "../../lib/stand-ins/undeclared-host-fixture.ts";
+import { inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { PR_CHECK } from "./ruling-check.test.support.ts";
 import type { AsyncScratchWork } from "./ruling-check.types.ts";
 

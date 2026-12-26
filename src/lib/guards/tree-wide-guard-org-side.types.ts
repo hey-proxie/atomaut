@@ -1,4 +1,4 @@
-import type { OrgSideVerdict } from "../specs/acceptance-commands.types.ts";
+import type { OrgSideVerdict } from "../../specs/acceptance-commands.types.ts";
 
 /** What one run of the tree-wide guards says: whether they passed, the lines to show, how many ran, and whether the run timed out. */
 export type GuardRun = { ok: boolean; lines: string[]; ran: number; timedOut: boolean; };

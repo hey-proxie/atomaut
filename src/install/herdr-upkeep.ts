@@ -31,7 +31,7 @@ import { TERMINAL_PLUGIN } from "./terminal.ts";
 import { isUnknownToHerdr } from "./herdr/herdr-status.ts";
 import type { HerdrStatus, HerdrStatusFile, PluginFailure, PluginRecord } from "./herdr/herdr-status.types.ts";
 import { describeInstalled, missingBuild, movePlugin, isRestartOwed, settlePlugin } from "./herdr-upkeep/plugin-moves.ts";
-import { levelLine } from "../lib/level-line.ts";
+import { levelLine } from "../lib/text/level-line.ts";
 import type { HerdrUpkeepDependencies, Lines, PluginReinstallDependencies } from "./herdr-upkeep/upkeep-seams.types.ts";
 import type { HerdrUpkeep, IntegrationRead, IntegrationState, NewestTagResult, PluginKeepRequest, PluginNewestRead, PluginStanding, PluginUpkeepRequest, RemoteTagsReader } from "./herdr-upkeep.types.ts";
 

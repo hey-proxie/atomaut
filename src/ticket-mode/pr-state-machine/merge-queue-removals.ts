@@ -2,7 +2,7 @@
 /**
  * The answers to a pull request's removals from the merge queue: the record a head keeps, the round, the hold and the arm bot's asks. PURE: it reads no file, network or clock.
  */
-import { levelLine } from "../../lib/level-line.ts";
+import { levelLine } from "../../lib/text/level-line.ts";
 import type { PullQueue, QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import type { QueueHead } from "../board-view/queue-head.types.ts";
 import { NOT_MERGING_MINUTES } from "../board-view/not-merging.ts";

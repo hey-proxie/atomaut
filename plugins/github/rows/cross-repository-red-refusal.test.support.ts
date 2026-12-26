@@ -1,6 +1,6 @@
 /** Test support: what `gh` answers a sweep over ONE open lab pull request (#81) whose cross-repo leg fails on a test file the newest trunk run passed. */
 import { BODY, LAB, LAB81_LEG_LOG, LEG, PR_HEAD, PR_RUN, TRUNK_RUN } from "../../../src/packaging/fixtures/cross-repository-red-world.ts";
-import type { Said } from "../../../src/lib/stand-in-programs.test.support.types.ts";
+import type { Said } from "../../../src/lib/stand-ins/stand-in-programs.test.support.types.ts";
 import type { Lab81 } from "./cross-repository-red-refusal.test.support.types.ts";
 
 const runsOf = (event: string) => (event === "push" ? [{ id: TRUNK_RUN, head_sha: "77283f6e", status: "completed", conclusion: "success",

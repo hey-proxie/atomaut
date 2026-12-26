@@ -13,8 +13,8 @@
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { projectRepositoryOrRefuse, projectRootOrRefuse, settingsRootOf, TicketOnlyHostRefusal } from "../../lib/state-files/settings-root.ts";
-import { answeringProgramsSync } from "../../lib/stand-in-programs.test.support.ts";
-import type { StandIn } from "../../lib/stand-in-programs.test.support.types.ts";
+import { answeringProgramsSync } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 import { inProjectDirectory, freshDirectory } from "./ticket-only-host-readers.test.support.ts";
 import { decisionSwitchesPath } from "../../decisions/decision-provider.ts";
 import { readProjectDeclaration } from "../../project/project-config.ts";

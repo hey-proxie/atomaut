@@ -15,7 +15,7 @@ import type { LoopReadings } from "./after-merge/loop-hour.types.ts";
 import { main, runCommand } from "./checks-command.ts";
 import type { ChecksFixtureOptions, ChecksInstance } from "./checks-command.types.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import { asProgram, inProcess } from "../lib/in-process-command.test.support.ts";
+import { asProgram, inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
 import assert from "node:assert/strict";
 
 const EVIDENCE = "13:40Z to 14:40Z; loop passed: highest 1-hour event-loop p99 62 ms at 14:04Z";

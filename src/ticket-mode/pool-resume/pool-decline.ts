@@ -8,7 +8,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { RunPlace } from "../pool/pool-paths.types.ts";
 import { agentTargetAsync } from "./pool-resume.ts";
 import { isWaitingRefusal } from "../../herdr-agents/prompt-refusals.ts";
-import { levelLine } from "../../lib/level-line.ts";
+import { levelLine } from "../../lib/text/level-line.ts";
 import { declineMessage, readSafetyPrompt } from "../pane-screen/safety-prompt.ts";
 import type { DeclineMessageGiven, DeclineSafetyGiven, PaneRead, RetellGiven, SafetyPrompt } from "./pool-decline.types.ts";
 
