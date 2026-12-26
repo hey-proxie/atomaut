@@ -2,15 +2,31 @@
  * HEY-173: ON A HOST THAT RUNS THE INSTALLED `current`, THE AGREEMENT READS `current`'S VERSION FOLDER, NOT HOST.JSON'S TOOL CHECKOUT.
  * Every unit runs `<tool>/current` (HEY-110) and `atomaut update` moves it; nothing moves the checkout, so reading it reported a runner that runs nothing.
  */
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { standInForFile } from "../stand-ins/stand-in-programs.test.support.ts";
+import type { Asked } from "../stand-ins/stand-in-programs.test.support.types.ts";
 import { temporaryDirectory } from "../temporary-fixture.ts";
 import { agreement, installedReleaseCycleMs, readFacts, readInstalledTool, readToolCheckout, releaseCycleMs, TAG_LAG_MINUTES } from "./tool-version-agreement.ts";
 import { UPDATE_INTERVAL_SECONDS } from "../../install/tool-copy/tool-versions.ts";
 import type { RunnerFact } from "../test-runs/runner-comparison.types.ts";
 import type { InstalledLink } from "./tool-version-agreement-installed.types.ts";
+
+after(standInForFile(gitWithNoTags));
+
+/**
+ * Git asked for tags, of the remote and at HEAD, and answering that there are none: no test here reads them, since each names its own.
+ * @param asked the program the reader asked for
+ * @param asked.file the program's name
+ * @param asked.args its arguments
+ */
+function gitWithNoTags({ file, args }: Asked) {
+  if (file !== "git") return undefined;
+  if (args[0] === "ls-remote" || args[0] === "tag") return { stdout: "" };
+  return args[0] === "rev-parse" ? { stdout: "abc1234\n" } : undefined;
+}
 
 const MINUTE = 60_000;
 const NOW = Date.parse("2026-12-18T12:00:00Z");

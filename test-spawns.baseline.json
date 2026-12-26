@@ -5,7 +5,6 @@
     "plugins/telegram/poll.test.ts",
     "src/bin.test.ts",
     "src/ci/ci-health-liveness.test.ts",
-    "src/decisions/provider-low-confidence.test.ts",
     "src/failures/class-repeat-files-row.test.ts",
     "src/host-units/host-install-unattended.test.ts",
     "src/host-units/unit-node.test.ts",
