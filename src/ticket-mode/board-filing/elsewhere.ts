@@ -35,11 +35,8 @@ export async function sendElsewhere(state: PassState, bound: readonly Bound[]): 
 async function sendGroup(state: PassState, group: TicketGroup, members: BoundGroup): Promise<void> {
   const isSent = members.every(({ finding }) => !state.isResting(finding.id));
   if (isSent) await fileMovedGroup(state.movedPass(), members, sentFor(state, group));
-  for (const member of members) {
-    const { id } = member.finding;
-    const lead = isSent || state.isResting(id) ? "" : WAITS_WITH;
-    if (!state.isDone(id) && !state.isAside(id)) holdUntaken(state, member, lead);
-  }
+  const untaken = members.filter(({ finding }) => !state.isDone(finding.id) && !state.isAside(finding.id));
+  for (const member of untaken) holdUntaken(state, member, isSent || state.isResting(member.finding.id) ? "" : WAITS_WITH);
 }
 
 /**
