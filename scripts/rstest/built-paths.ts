@@ -8,29 +8,22 @@
  * @module
  */
 import { posix } from "node:path";
+import { commandModules } from "./command-table.ts";
 import type { Unit, ImporterMap, SourceText } from "./index.types.ts";
 import type { Builder, Index, UnitsOf, UnitUse } from "./built-paths.types.ts";
 
 const ENTRY = "src/bin.ts";
-const COMMAND_TABLE = "src/commands.ts";
-const COMMAND = /"([\w:.-]+)":\s*"([\w./-]+\.ts)"/g;
 const SPAWNS = /^(spawn|exec|execFile|fork)(Sync|Async)?$/;
 const TEST_FILE = /\.test\.(ts|mjs)$/;
 const MAY_BUILD = /\b(join|resolve|toolFile)\(/;
 
 /** Each path of `sources` mapped to the units that run it so; `unitsOf` reads a file's units. */
 export function builtUsers(sources: readonly SourceText[], unitsOf: UnitsOf): Map<string, Builder[]> {
-  const index: Index = { present: new Set(sources.map((source) => source.path)), commands: commandsOf(sources), users: new Map() };
+  const index: Index = { present: new Set(sources.map((source) => source.path)), commands: commandModules(sources), users: new Map() };
   for (const source of sources) {
     if (MAY_BUILD.test(source.text) || source.text.includes("bin.ts")) noteFile(index, source.path, unitsOf(source).units);
   }
   return index.users;
-}
-
-/** The module each command of the table among `sources` runs. */
-function commandsOf(sources: readonly SourceText[]): Map<string, string> {
-  const table = sources.find((source) => source.path === COMMAND_TABLE)?.text ?? "";
-  return new Map(table.matchAll(COMMAND).map(([, name, module]) => [name, posix.join(posix.dirname(COMMAND_TABLE), module)]));
 }
 
 const doesRunCommands = (path: string, { refs }: Unit): boolean => TEST_FILE.test(path) || [...refs].some((name) => SPAWNS.test(name));

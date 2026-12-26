@@ -8,19 +8,17 @@ import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { main, planInvocation } from "../../bin-program.ts";
 import { printCheck } from "../../messaging/selftest/check-program.ts";
+import { commandModules } from "../../../scripts/rstest/command-table.ts";
 import { asProgram, inProcess } from "../../lib/stand-ins/in-process-command.test.support.ts";
 import { assertRefusesAndListsCommands, declareVoice } from "./bin-commands.test.support.ts";
-import { COMMANDS, FIXED_ARGS, INTERNAL } from "../../commands.ts";
-import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { COMMANDS, DESCRIPTIONS, FIXED_ARGS } from "../../commands.ts";
 import type { ScratchRun } from "./bin-commands.types.ts";
 
 const SRC = fileURLToPath(new URL("../..", import.meta.url));
 const CHECK = new URL("../../messaging/selftest/check.ts", import.meta.url);
-const HEADER = /^\/\/ command:/m;
-const NOT_A_COMMAND = "(not a command)";
-const HEADER_WINDOW_LINES = 20;
 /** Far fewer than the tree has; a count this low means the scan is looking in the wrong place. */
-const MIN_PROGRAMS_WITH_HEADER = 50;
+const MIN_STARTED_PROGRAMS = 50;
+const LONGEST_DESCRIPTION = 110;
 
 /**
  * Every non-test `.mjs` or `.ts` file under `src/`, as a path relative to it.
@@ -34,35 +32,31 @@ function programs(directory = SRC): string[] {
   });
 }
 
-/**
- * The first `// command:` line of a program's first lines, or `undefined`: a header is a header, a mention of one further down is not.
- * @param file the program's path, relative to `src/`
- */
-function headerOf(file: string): string | undefined {
-  return readFileSync(join(SRC, file), "utf8").split("\n").slice(0, HEADER_WINDOW_LINES).find((line) => HEADER.test(line));
-}
-
-const withHeader = programs().filter((file) => headerOf(file) !== undefined);
-
-test("POSITIVE CONTROL: the scan finds programs with a `// command:` header, and the INTERNAL ones are among them", () => {
-  assert.ok(withHeader.length > MIN_PROGRAMS_WITH_HEADER, `only ${withHeader.length} programs carry a header; the scan is looking in the wrong place`);
-  for (const file of Object.keys(INTERNAL)) assert.ok(withHeader.includes(file), `${file} is INTERNAL but the scan did not see its header`);
+test("every program under `src/commands/` has a command that runs it, so none is reachable only by its path", () => {
+  const started = programs(join(SRC, "commands")).filter((file) => readFileSync(join(SRC, file), "utf8").startsWith("#!"));
+  assert.ok(started.length > MIN_STARTED_PROGRAMS, `only ${started.length} programs found; the scan is looking in the wrong place`);
+  const run = new Set(Object.values(COMMANDS));
+  assert.deepEqual(started.filter((file) => !run.has(file)), [], "give each of these an entry in `COMMAND_TABLE`");
 });
 
-test("(d) every program whose header says `// command:` is in COMMANDS or INTERNAL", () => {
-  assert.ok(withHeader.length > 0, "no program declares a command, so nothing below is checked");
-  const mapped = new Set(Object.values(COMMANDS));
-  const unplaced = withHeader.filter((file) => !mapped.has(file) && !Object.hasOwn(INTERNAL, file));
-  assert.deepEqual(unplaced, [], `these programs declare a command and no command runs them (add a COMMANDS entry, or an INTERNAL one with its reason): ${unplaced.join(", ")}`);
+test("the checks that read the table as text find the program of every command, but for a plugin's", () => {
+  const text = readFileSync(join(SRC, "commands.ts"), "utf8");
+  const read = commandModules([{ path: "src/commands.ts", text, raw: text }]);
+  const own = Object.entries(COMMANDS).filter(([, file]) => !file.startsWith("../plugins/")).map(([name, file]) => [name, `src/${file}`]);
+  assert.deepEqual(Object.fromEntries(read), Object.fromEntries(own));
 });
 
-test("(d) INTERNAL is exactly the programs whose header says `(not a command)`, each with a reason, and none is also a command", () => {
-  const saysNot = withHeader.filter((file) => headerOf(file)?.includes(NOT_A_COMMAND));
-  assert.deepEqual(Object.keys(INTERNAL).toSorted(compareCodeUnits), saysNot.toSorted(compareCodeUnits));
-  for (const [file, reason] of Object.entries(INTERNAL)) {
-    assert.ok(reason.trim().length > 0, `${file} is INTERNAL with no reason`);
-    assert.ok(!Object.values(COMMANDS).includes(file), `${file} is INTERNAL and also a command`);
-  }
+test("every command says what it does in one short line, and no two say the same", () => {
+  const descriptions = Object.entries(DESCRIPTIONS);
+  const bad = descriptions.filter(([, text]) => !/^[A-Z][^\n]*\s[^\n]*[^.\s]$/.test(text) || text.length > LONGEST_DESCRIPTION);
+  assert.deepEqual(bad, [], "a description starts with a capital, has more than one word and no full stop, and fits one line of `atomaut --help`");
+  assert.equal(new Set(descriptions.map(([, text]) => text)).size, descriptions.length, "two commands have the same description");
+});
+
+test("`atomaut --help` lists every command with what it does, on stdout, and exits 0", async () => {
+  const run = await inScratch((scratch) => inProcess(() => main(["--help"]), { ATOMAUT_HOST: "" }, scratch));
+  assert.equal(run.status, 0, run.stderr);
+  for (const [name, text] of Object.entries(DESCRIPTIONS)) assert.ok(run.stdout.split("\n").some((line) => line.trim().startsWith(`${name} `) && line.endsWith(`  ${text}`)), `${name} is not listed`);
 });
 
 /**
@@ -101,7 +95,7 @@ test("every command's program only starts its module: it begins with `#!` and ex
 
 test("the table's keys are written once each: an object literal silently keeps the LAST of a duplicated key", () => {
   const source = readFileSync(join(SRC, "commands.ts"), "utf8");
-  const block = source.slice(source.indexOf("export const COMMANDS"), source.indexOf("export const FIXED_ARGS"));
+  const block = source.slice(source.indexOf("export const COMMAND_TABLE"), source.indexOf("export const COMMANDS"));
   const written = block.matchAll(/^ {2}"([^"]+)":/gm).map((match) => match[1]).toArray();
   assert.equal(written.length, Object.keys(COMMANDS).length, "a key is written twice");
 });

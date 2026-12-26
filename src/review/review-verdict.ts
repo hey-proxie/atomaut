@@ -1,5 +1,3 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: (not a command) the ONE parser for a review verdict comment; imported, never retyped.
 import { createHash } from "node:crypto";
 import type {
   CommentVerdict, HeadVerdict, NewestVerdict, NewestVerdictInputs, OpenerFields, RefusalReading, ReviewMark, TimedItem, Verdict, VerdictAtHeadInputs, VerdictBearer,
