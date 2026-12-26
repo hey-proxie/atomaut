@@ -28,9 +28,9 @@ name: release
 # THE CONSUMER IS CHECKED BEFORE THE TAG (a11ign/a11ign#4407 b, #4412). v0.88.0 renamed `src/*.mjs` to `.ts` and was tagged, and every a11ign pull request's `acceptance / run` then threw
 # `ERR_MODULE_NOT_FOUND`: nothing between the merge and the tag asked whether the project that installs the tag still works against it. `consumer-check` is that question, and `release`
 # `needs` it, so a red check leaves the tag uncut and the merge unreleased. It runs two steps in this order: `src/public-interface.test.ts` (the declared `exports` and `bin` still deliver every
-# name a project is declared to use), then `src/release-consumer-check.test.ts` against a11ign/a11ign's CURRENT `main` (what the project imports through `agent-org/<subpath>` is a subset of
+# name a project is declared to use), then `src/packaging/release/release-consumer-check.test.ts` against a11ign/a11ign's CURRENT `main` (what the project imports through `agent-org/<subpath>` is a subset of
 # that declaration). `main` and not a pin, because the point is how the project calls the tool NOW; the price is that a project change can hold this repository's release, which is the
-# warning working. `src/release-consumer-check.test.ts` pins the job, its order, the `needs`, and that nothing (`if:`, `continue-on-error`) excuses it.
+# warning working. `src/packaging/release/release-consumer-check.test.ts` pins the job, its order, the `needs`, and that nothing (`if:`, `continue-on-error`) excuses it.
 #
 # A push that arrives while another run is waiting REPLACES the waiting run (GitHub keeps one). That is harmless: every run reads the unreleased changesets from its own tree.
 # A tag pushed with GITHUB_TOKEN starts no workflow, and `on` here names branches only.
@@ -74,7 +74,7 @@ jobs:
       - name: The consumer check -- what a11ign imports is a subset of the declared interface
         env:
           A11IGN_CHECKOUT: ${{ github.workspace }}/consumer
-        run: node --test src/release-consumer-check.test.ts
+        run: node --test src/packaging/release/release-consumer-check.test.ts
 
   release:
     needs: consumer-check

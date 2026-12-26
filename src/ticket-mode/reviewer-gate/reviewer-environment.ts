@@ -33,7 +33,7 @@ import type { DeclarationOutcome, HostDeclarationRead, ReviewerApp } from "./rev
  *
  * A KEYED REPOSITORY'S REVIEWER ALSO GETS `ATOMAUT_HOST` ({@link hostConfigPath}), as row mode's `spawnEnvironment` gives every worker (#850). Its
  * checkout (an atomaut one) holds no `.agent-org/project.json`, so any Acceptance that imports the project's vocabulary refused at import:
- * agent-org#1378's `src/pr-owner-routing.test.ts` died in review as `Cannot access 'RESOURCES' before initialization` while it passed 11/11 in its
+ * agent-org#1378's `src/packaging/pr-owner/pr-owner-routing.test.ts` died in review as `Cannot access 'RESOURCES' before initialization` while it passed 11/11 in its
  * worker's pane. The primary's checkout declares its own project, so its reviewer is not given one.
  *
  * A TREE WITH ITS OWN PACKAGES also names its own pnpm store ({@link ownPackagesEnvironment}, HEY-275).
