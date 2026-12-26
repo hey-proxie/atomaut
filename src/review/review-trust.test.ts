@@ -137,6 +137,7 @@ test("#1311: an outside reviewer's prompt forbids running anything, forbids post
   assert.match(prompt, /do NOT post anything/);
   assert.match(prompt, new RegExp(`BEGIN REVIEW VERDICT #7000 at <full head sha>`));
   assert.equal(outsideVerdictBlock(prompt, 7000), null, "the prompt's own template is never read as a verdict");
+  assert.doesNotMatch(prompt, /pr-review-verdict|Posting your verdict/, "HEY-443: the gate posts for this reviewer, so its order names no door");
 });
 
 test("#1311: an outside reviewer's pane carries no account: no GH_CONFIG_DIR, no token, no reviewer role, no npm cache", () => {

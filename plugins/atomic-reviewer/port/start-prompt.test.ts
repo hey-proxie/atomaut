@@ -13,6 +13,9 @@ import type { DiffPortOptions, PackageNote } from "./start-prompt.types.ts";
 import { answeredReviewDiff } from "../review-diff.test.support.ts";
 import { PR_URL, at, refusalOf, review, claiming, ghFor, startingPort, herdr, atomicReviewerPort, DONE_WHEN, BLOCK_STATUS, FIRST_CLAIM, REPLY } from "./port-fixture.ts";
 
+/** Where the words that say how to post begin (HEY-443): they end every order, and `posting-order-sent.test.ts` holds them. */
+const POSTING = "\n\nPosting your verdict.";
+
 test("the reviewer is asked the gate's own verdict prompt for the pull request and its head, which names the reviewer role file", async () => {
   await loadReviewerGate();
   const herd = herdr(new Map());
@@ -24,7 +27,7 @@ test("the reviewer is asked the gate's own verdict prompt for the pull request a
   const prompt = herd.calls.find((arguments_) => arguments_.includes("prompt"))!;
   const GATE_WORDS = "Ready (not a draft) #7 at `h1` has settled green checks and no verdict at that head. Review it per .agent-org/roles/reviewer.md and post the verdict as it says.";
   const DIFF_WORDS = reviewDiffWords({ base: "main", baseTip: "ba5e7140", mergeBase: "3e26eba5", head: "h1", files: ["src/a.ts"] });
-  assert.equal(prompt.at(-1), `${GATE_WORDS}\n\n${DIFF_WORDS}\n\n${NO_TICKET_LINE}\n\n${CI_COST_RULE}\n\n${EQUAL_PATCH_RULE}\n\n${SEARCH_RULE}\n\n${INSTALL_LINE_RULE}\n\n${BLOCKED_RULE}\n\n${DECLARED_GAP_RULE}\n\n${TESTS_KEPT_RULE}\n\n${IMPOSSIBLE_BEFORE_MERGE_RULE}\n\n${SEND_BACK_RULE}\n\n${POST_MERGE_RULE}`,
+  assert.equal(prompt.at(-1)!.split(POSTING)[0], `${GATE_WORDS}\n\n${DIFF_WORDS}\n\n${NO_TICKET_LINE}\n\n${CI_COST_RULE}\n\n${EQUAL_PATCH_RULE}\n\n${SEARCH_RULE}\n\n${INSTALL_LINE_RULE}\n\n${BLOCKED_RULE}\n\n${DECLARED_GAP_RULE}\n\n${TESTS_KEPT_RULE}\n\n${IMPOSSIBLE_BEFORE_MERGE_RULE}\n\n${SEND_BACK_RULE}\n\n${POST_MERGE_RULE}`,
     "the gate's own words, the pull request's own diff (A11-375), then (A11-156) what a start with no brief tells the reviewer");
 });
 
@@ -99,11 +102,11 @@ test("A11-156: a first review's prompt carries the ticket's Done-when and the po
   assert.deepEqual(await port.start({ pr: PR_URL, head: "h1" }, { doneWhen: DONE_WHEN }), { label: "reviewer-7" });
   const first = prompted();
   assert.ok(first.startsWith("Ready (not a draft) #7 at `h1`"), "the gate's words come first");
-  assert.ok(first.includes(`The ticket's Done-when, as the ticket states it:\n\n${DONE_WHEN}`) && first.endsWith(POST_MERGE_RULE));
+  assert.ok(first.includes(`The ticket's Done-when, as the ticket states it:\n\n${DONE_WHEN}`) && first.split(POSTING)[0].endsWith(POST_MERGE_RULE));
   assert.deepEqual(await port.reprompt({ pr: PR_URL, head: "h1" }, { doneWhen: DONE_WHEN }), { prompted: true });
   assert.equal(prompted(), first, "the reprompt says what the first prompt did");
   assert.deepEqual(await port.reprompt({ pr: PR_URL, head: "h1" }), { prompted: true });
-  assert.ok(prompted().includes(NO_TICKET_LINE) && prompted().endsWith(POST_MERGE_RULE), "and with no brief it still carries the rule");
+  assert.ok(prompted().includes(NO_TICKET_LINE) && prompted().split(POSTING)[0].endsWith(POST_MERGE_RULE), "and with no brief it still carries the rule");
 });
 
 test("A11-156: a head whose review is posted is refused a start, but not a re-review: it claims the head again after the verdict, starts the same reviewer, and sends the re-review brief", async () => {
@@ -128,7 +131,7 @@ test("A11-175: the started prompt names the unrequired red checks the code host 
   const red = ["checks (cross-repo)"];
   const { port, prompted } = startingPort({ unrequiredRed: red });
   assert.deepEqual(await port.start({ pr: PR_URL, head: "h1" }, { doneWhen: DONE_WHEN }), { label: "reviewer-7" }, "its required checks are settled green, so it starts");
-  assert.ok(prompted().includes(unrequiredRedWords(red)) && prompted().endsWith(POST_MERGE_RULE), "the first review is told which checks were left red");
+  assert.ok(prompted().includes(unrequiredRedWords(red)) && prompted().split(POSTING)[0].endsWith(POST_MERGE_RULE), "the first review is told which checks were left red");
   assert.deepEqual(await port.reprompt({ pr: PR_URL, head: "h1" }, { doneWhen: DONE_WHEN }), { prompted: true });
   assert.ok(prompted().includes(unrequiredRedWords(red)), "and so is the reprompt");
   const block = review({ login: "a11ign-reviewer", state: "CHANGES_REQUESTED", commit: "h1", ms: Date.now() - 30 * 60_000 });
@@ -147,7 +150,7 @@ test("A11-175: a brief that names the plan step a pull request finishes reaches 
   assert.deepEqual(await port.start({ pr: PR_URL, head: "h1" }, brief), { label: "reviewer-7" });
   const first = prompted();
   assert.ok(first.includes("This pull request is step 3 of 9 of its ticket's plan") && first.includes("Move the calls.") && first.includes(RATCHET_RULE));
-  assert.ok(first.includes(`The ticket's Done-when, for the last step (step 9 of 9), as the ticket states it:\n\n${DONE_WHEN}`) && first.endsWith(POST_MERGE_RULE));
+  assert.ok(first.includes(`The ticket's Done-when, for the last step (step 9 of 9), as the ticket states it:\n\n${DONE_WHEN}`) && first.split(POSTING)[0].endsWith(POST_MERGE_RULE));
   assert.deepEqual(await port.reprompt({ pr: PR_URL, head: "h1" }, brief), { prompted: true });
   assert.equal(prompted(), first, "the reprompt says what the first prompt did");
 });
