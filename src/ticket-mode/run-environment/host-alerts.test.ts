@@ -5,6 +5,7 @@
  */
 import { test } from "node:test";
 import { poolFixture } from "../pool/pool-fixture.ts";
+import { captureStderr } from "../pool/fixtures/run-setup-fixture.test.support.ts";
 import { chmodSync, existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
@@ -142,6 +143,24 @@ test("A11-279: a read that fails keeps the last answer, so a failing journalctl 
   run.host.tmp = 10;
   await run.advance(HOST_ALERTS_EVERY_MS);
   assert.deepEqual(ids(run.pool), ["tmp-entries", "soft-lockup"], "what was last read still stands, since an unread host is not a well one");
+});
+
+test("one failed read of the host is logged as information, the second in a row as an error, and an answer starts the count again", async () => {
+  const run = watched();
+  const loggedAfter = async (failing: string[]) => {
+    run.host.failing = new Set(failing);
+    const lines = await captureStderr(() => run.advance(HOST_ALERTS_EVERY_MS));
+    return lines.join("\n").split("\n").filter((line) => line.includes("kernel log could not be read"));
+  };
+  const [first, ...more] = await loggedAfter(["lockup"]);
+  assert.match(first, /keeps the last answer: lockup refused level=info$/);
+  assert.deepEqual(more, []);
+  assert.deepEqual(await loggedAfter([]), [], "an answer is not logged");
+  const [again] = await loggedAfter(["lockup"]);
+  assert.match(again, / level=info$/, "after an answer a failure is the first again");
+  const [second] = await loggedAfter(["lockup"]);
+  assert.match(second, /keeps the last answer: lockup refused \(2 times in a row\)$/);
+  assert.deepEqual(await loggedAfter(["lockup"]), [], "a read that goes on failing is not logged at every pass");
 });
 
 test("A11-279: a read that fails before it has ever answered raises nothing", async () => {

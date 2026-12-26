@@ -5,6 +5,7 @@ import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { HANG_CONF_PATH, hangConfigFindings, realHostReads } from "../../host/hang-settings.ts";
 import type { HostReads } from "../../host/hang-settings.types.ts";
+import { levelLine } from "../../lib/level-line.ts";
 import { DECLARATION_IN_SETTINGS, settingsRootsIn } from "../../lib/settings-root.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { hostFilePath } from "../settings/settings.ts";
@@ -14,7 +15,7 @@ import { projectCheckoutAlerts } from "../project-checkout/reading.ts";
 import { defaultGit } from "../worktree-ready/worktree.ts";
 import { LEGACY_TMP_ROOT } from "./legacy-temporary.ts";
 import { TemporaryHistory } from "./temporary-entry-readings.ts";
-import type { HostAlert, TemporaryWriter, HostReading, HostAlertReads, HostAlertState, Condition, Answer, HostFilePrimary, DeclaredUnits, CodedError, HostRead, AttemptOptions, ClearAction } from "./host-alerts.types.ts";
+import type { HostAlert, TemporaryWriter, HostReading, HostAlertReads, HostAlertState, Condition, Answer, FailedRead, HostFilePrimary, DeclaredUnits, CodedError, HostRead, AttemptOptions, ClearAction } from "./host-alerts.types.ts";
 
 /** The least time between two reads of the host: the instance ticks every 30 s, and a request to the board wakes a tick sooner. */
 export const HOST_ALERTS_EVERY_MS = 60_000;
@@ -44,7 +45,7 @@ const JOURNAL_CALL_MS = 5_000;
 
 /** The longest any one read of the host is waited for (`deps.hostReadMs` when a test gives another). A `readdir` cannot be cancelled, and the stall of 2026-10-25 was a listing of `/tmp` that did not return: the tick, which waits for the reads, must not wait for ever. */
 export const HOST_READ_MS = 5_000;
-export const newHostAlertState = (): HostAlertState => ({ at: null, reading: { tmpEntries: null, tmpWriters: null, softLockupAt: null, hangSettings: null, projectCheckouts: null }, alerts: [], since: new Map(), said: new Set(), pending: null, tmpHistory: new TemporaryHistory() });
+export const newHostAlertState = (): HostAlertState => ({ at: null, reading: { tmpEntries: null, tmpWriters: null, softLockupAt: null, hangSettings: null, projectCheckouts: null }, alerts: [], since: new Map(), misses: new Map(), pending: null, tmpHistory: new TemporaryHistory() });
 
 /** The machine's reads, `hostPath` being the host file that names the project: `/tmp`'s entries (one `readdir`, as `prune-tmp.ts` counts them) and, while it is over its limit, the prefixes of the entries of the last hour; this boot's kernel log, and the hang settings against the text hang-settings.ts holds. */
 export function liveHostAlertReads(hostPath: string = hostFilePath()): HostAlertReads {
@@ -306,19 +307,37 @@ async function ask<T>(read: HostRead<T>, ms: number, name: string): Promise<Answ
   }
 }
 
+/** How many failures of one read in a row the board logs as an error. One alone is what a busy disk does to a read that takes milliseconds, and the next pass asks again. */
+const MISSES_FOR_AN_ERROR = 2;
+
 /**
- * The `answer`'s value, or `previous` when the read failed, saying so once per read in the board's `state`. A failed read is not an alert either, since the board cannot name what it did not see.
+ * The `answer`'s value, or `previous` when the read failed. A failed read is not an alert either, since the board cannot name what it did not see.
  * @param state the board's host alert state
  * @param answer the read's answer
  * @param previous the value kept when the read failed
  */
 function heldOr<T>(state: HostAlertState, answer: Answer<T>, previous: T): T {
-  if ("value" in answer) return answer.value;
-  if (!state.said.has(answer.name)) {
-    state.said.add(answer.name);
-    log(`${answer.name} could not be read, so its alert keeps the last answer: ${answer.error}`);
+  if ("value" in answer) {
+    state.misses.delete(answer.name);
+    return answer.value;
   }
+  sayMiss(state, answer);
   return previous;
+}
+
+/**
+ * Counts one more failure in a row of the read `name` in the board's `state`, and logs the first as information and the second as an error. The ones after it are not logged, until the read has answered again.
+ * @param state the board's host alert state
+ * @param miss the read that failed
+ * @param miss.name what the read is called
+ * @param miss.error why it failed
+ */
+function sayMiss(state: HostAlertState, { name, error }: FailedRead): void {
+  const misses = (state.misses.get(name) ?? 0) + 1;
+  state.misses.set(name, misses);
+  const words = `${name} could not be read, so its alert keeps the last answer: ${error}`;
+  if (misses === 1) log(levelLine(words, "info"));
+  if (misses === MISSES_FOR_AN_ERROR) log(`${words} (${misses} times in a row)`);
 }
 
 /**
