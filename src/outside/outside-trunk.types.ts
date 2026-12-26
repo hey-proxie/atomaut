@@ -33,8 +33,8 @@ export type LiveOverrides = Partial<Pick<OutsideTrunkDependencies, "switches" | 
 /** The inputs of one sweep of the commits: the state read, the commits to ask, the window and the run's dependencies. */
 export type CommitSweep = { state: OutsideTrunkState | null; commits: string[]; window: number; deps: OutsideTrunkDependencies };
 
-/** The test rig's options: the exit code each check answers with (by name), the commits it reads (or `null`), and the dependencies that replace its defaults. */
-export type RigOptions = Partial<Omit<OutsideTrunkDependencies, "commits">> & { answers?: Record<string, number | null>; commits?: string[] | null };
+/** The test rig's options: the exit code each check answers with (by name), the commits it reads (`{ list }`, with `list: null` for unreadable), and the dependencies that replace its defaults. */
+export type RigOptions = Partial<Omit<OutsideTrunkDependencies, "commits">> & { answers?: Record<string, number | null>; commits?: { list: string[] | null }; };
 
 /** The options of the gate's home-pass test: whether the listing was complete. */
 export type ListingOptions = { listed: boolean };

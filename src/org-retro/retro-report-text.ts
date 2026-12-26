@@ -69,7 +69,8 @@ function trendLines({ numbers, previous, dora, pause }: ReturnType<typeof buildR
  * @param options.declarations
  * @param options.pause
  */
-export function compareReadings(numbers: Record<string, number | null>, previous: ReturnType<typeof previousReading>, { declarations = [], pause = null }: CompareOptions = {}) {
+const NO_PAUSE_OPTIONS: CompareOptions = { pause: null };
+export function compareReadings(numbers: Record<string, number | null>, previous: ReturnType<typeof previousReading>, { declarations = [], pause }: CompareOptions = NO_PAUSE_OPTIONS) {
   return Object.entries(numbers).map(([id, current]) => {
     const declared = NUMBERS.find((n) => n.id === id) ?? declarations.find((n) => n.id === id);
     const before = previous.status === "read" ? (previous.numbers[id] ?? null) : null;

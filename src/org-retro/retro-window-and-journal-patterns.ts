@@ -296,7 +296,7 @@ export function readIdleClaimedHours({ now, stateDir, declaration = homeProjectD
 function claimedRowsOf(rowLists: TrackerRow[][]): ClaimedRow[] {
   return rowLists.flat()
     .filter(isClaimedRow)
-    .map((row) => ({ repo: row.repo, row: row.number, session: sessionsOf(row.labels)[0], claimedAt: row.claimedAt }));
+    .map((row) => ({ repo: row.repo, row: row.number, session: sessionsOf(row.labels)[0], claimedAt: row.claim.claimedAt }));
 }
 
 /**
@@ -304,7 +304,7 @@ function claimedRowsOf(rowLists: TrackerRow[][]): ClaimedRow[] {
  * @param row the tracker row
  */
 function isClaimedRow(row: TrackerRow): row is ClaimedTrackerRow {
-  return row.claimedAt !== undefined && sessionsOf(row.labels).length === 1;
+  return row.claim !== null && sessionsOf(row.labels).length === 1;
 }
 
 function sessionsOf(labels: any[] = []): string[] {
@@ -329,11 +329,11 @@ export function readAccountLimitLog(stateDirectory: string): string | null {
 }
 
 /**
- * @param text the log's text: `null` when it could not be read, `undefined` when nobody read it (both are unknown)
+ * @param text the log's text, or `null` when it could not be read
  * @param now the moment the window ends, in ms
  */
-export function pauseOf(text: string | null | undefined, now: number): PauseReading | null {
-  if (text === undefined || text === null) return null;
+export function pauseOf(text: string | null, now: number): PauseReading | null {
+  if (text === null) return null;
   const intervals = pausedIntervals(text, { since: now - WINDOW_MS, until: now });
   if (intervals === null) return null;
   const previous = pausedIntervals(text, { since: now - 2 * WINDOW_MS, until: now - WINDOW_MS }) ?? [];

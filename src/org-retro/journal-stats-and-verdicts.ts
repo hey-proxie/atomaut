@@ -292,7 +292,7 @@ export function buildReport(reads: ReportReads, now: number) {
 function readingsOf(reads: ReportReads, now: number, window: TimeWindow) {
   return {
     lines: reads.journal === null ? null : journalLines(reads.journal, window),
-    pause: pauseOf(reads.accountLimitLog, now),
+    pause: pauseOf(reads.accountLimitLog ?? null, now),
     closed: reads.closedSharedRows ?? null,
     across: reads.mergedRepositories === undefined ? undefined : mergedAcross(reads.mergedRepositories ?? [], window),
     stock: stockReads(reads),

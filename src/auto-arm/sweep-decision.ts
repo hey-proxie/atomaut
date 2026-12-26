@@ -2,7 +2,7 @@
  * The arm decision the auto-arm sweep makes for one open pull request: the pure rule over its labels and check runs, and the API refusals asked before it arms.
  */
 import { armabilityOf, HOLD_PREFIX } from "../pulls/pr-hold-state.ts";
-import { authorshipVerdict } from "../ownership/lane-ownership.ts";
+import { authorshipVerdict, loadLanes } from "../ownership/lane-ownership.ts";
 import { PARITY } from "../review/review-attribution.ts";
 import { SESSION_PREFIX, BLOCKED_LABEL } from "../project/project-vocabulary.ts";
 import { ejectionVerdict } from "../pulls/pr-armed-state.ts";
@@ -122,7 +122,7 @@ export function reportRefusal({ number, repo, refusal, failed }: ReportRefusalIn
  */
 export function refusalBeforeArming({ number, repo, author, prBody, run }: RefusalBeforeArmingInput): Refusal {
   const runner = runOrOwn(run);
-  const authorship = authorshipVerdict({ number, repo, author, run: runner });
+  const authorship = authorshipVerdict({ number, repo, author, run: runner, lanes: loadLanes() });
   if (authorship.kind !== "clear") return authorship;
   return refusalAfterAuthorship({ number, repo, author, prBody, run, runner });
 }

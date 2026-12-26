@@ -61,9 +61,9 @@ export function isInLane(changed: string, paths: string[]) {
  * @param args.repo the repository it is in
  * @param args.author the login that opened it, or null when unknown
  * @param args.run the caller's own `gh` runner
- * @param args.lanes the lanes file's contents, by default the project's own
+ * @param args.lanes the lanes file's contents, or null when the project has none
  */
-export function authorshipVerdict({ number, repo, author, run, lanes = loadLanes() }: AuthorshipArguments): AuthorshipVerdict {
+export function authorshipVerdict({ number, repo, author, run, lanes }: AuthorshipArguments): AuthorshipVerdict {
   if (!ownsReviewOnlyLane(author, lanes)) return { kind: "clear" };
   return readAuthorshipVerdict({ number, repo, author, run, lanes });
 }
@@ -83,7 +83,7 @@ function readAuthorshipVerdict({ number, repo, author, run, lanes }: ReadAuthors
  * @param author the login that opened the PR, or `app:<role>`, or null
  * @param lanes the lanes file's contents, or null when the project has none
  */
-export function ownsReviewOnlyLane(author: string | null | undefined, lanes: LanesFile | null) {
+export function ownsReviewOnlyLane(author: string | null, lanes: LanesFile | null) {
   const role = author?.startsWith("app:") ? author.slice("app:".length) : null;
   const roleOwner = role !== null && Object.hasOwn(APP_ROLE_LANE_OWNER, role) ? APP_ROLE_LANE_OWNER[role] : null;
   return Boolean(author) && Boolean(lanes?.lanes.some(
