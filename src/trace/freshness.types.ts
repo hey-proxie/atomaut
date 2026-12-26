@@ -1,6 +1,6 @@
-import type { Deferral } from "./freshness-run.types.ts";
-import type { Episode } from "./episode-record.types.ts";
-import type { Freshness } from "./freshness-reading.types.ts";
+import type { Deferral } from "./freshness/freshness-run.types.ts";
+import type { Episode } from "./freshness/episode-record.types.ts";
+import type { Freshness } from "./freshness/freshness-reading.types.ts";
 import type { LogLine } from "./index.types.ts";
 
 /** A directory of transcripts, read `depth` directories down; an optional one that is absent holds none. */

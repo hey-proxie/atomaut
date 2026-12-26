@@ -2,7 +2,7 @@ import type { readSwitches } from "../decisions/decision-provider.ts";
 import type { outsideTrunkOnHost } from "../outside/outside-trunk.ts";
 import type { ClosedRowDependencies } from "../routes/route-outcome.types.ts";
 import type { RouteOutcome } from "../routes/route-outcome.ts";
-import type { ClosedRow } from "../trace/haiku-tier-report.types.ts";
+import type { ClosedRow } from "../trace/reports/haiku-tier-report.types.ts";
 import type { TraceEvent } from "../trace/store.ts";
 
 /** The host's switches as the pass reads them. */

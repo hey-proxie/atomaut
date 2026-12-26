@@ -6,7 +6,7 @@ import { GH_READ_TIMEOUT_MS, ghWithin, repositoryNow } from "./gh-spawn.ts";
 import { OPEN_PRS_FIRST_PAGE, OPEN_PRS_LIMIT } from "./open-pr-listing.ts";
 import { conditionalGetArguments } from "../../../ticket-port/conditional-reads.ts";
 import type { ConditionalReads, ConditionalSource, ConditionalSourceHolder, FailedCall, Listed, PagesReader } from "./conditional-reads.types.ts";
-import type { Ask } from "../../../trace/conditional-github-reads.types.ts";
+import type { Ask } from "../../../trace/github-reads/conditional-github-reads.types.ts";
 
 /**
  * One GET of `path`, with the `If-None-Match` it is given. `-H` comes FIRST so the `gh` ledger (two words) counts the conditional reads apart (`api -H`).

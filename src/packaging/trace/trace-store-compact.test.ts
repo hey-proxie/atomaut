@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { Worker } from "node:worker_threads";
 import { once } from "node:events";
 import { test } from "node:test";
-import { stateFileFor, loadState, emptyState, saveState, STATE_VERSION } from "../../trace/ingest-state.ts";
+import { stateFileFor, loadState, emptyState, saveState, STATE_VERSION } from "../../trace/ingest/ingest-state.ts";
 import { appendToStore, compactStore, openStore, readStore, rewriteStore } from "../../trace/store.ts";
 import type { RewriteStage } from "../../trace/store.ts";
 import { mainOrReportStop } from "../../trace/trace.ts";

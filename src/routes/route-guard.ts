@@ -115,7 +115,7 @@ function windowFromFlag(): number {
 
 async function readingOf({ logPath, window }: ReadingInput) {
   const lines = readLog(logPath);
-  const { MIN_RATE_ROWS } = await import("../trace/haiku-tier-report.ts");
+  const { MIN_RATE_ROWS } = await import("../trace/reports/haiku-tier-report.ts");
   const routed = providerRoutedRows(lines, window);
   const { results, unread } = await resultsOrUnread(routed, flagValue(process.argv, "store"));
   const tiers = firstPassByRoute(routed, results ?? new Map(), MIN_RATE_ROWS);
@@ -230,7 +230,7 @@ async function hostLogPath(): Promise<string> {
 
 /** The rows' results from `gh` (the rows closed since the earliest routing) and the trace store (their pull requests' reviews and merges). A row `gh` did not return has not closed. `rows` are the routed starts and `storePath` the trace store's file, when one was given. */
 async function readResults(rows: readonly RouteStart[], storePath: string | undefined): Promise<Map<number, RowResult>> {
-  const [{ readStore }, { defaultStore }, { readClosedRows, pullOutcome }] = await Promise.all([import("../trace/store.ts"), import("../trace/otel-receiver.ts"), import("../trace/haiku-tier-report.ts")]);
+  const [{ readStore }, { defaultStore }, { readClosedRows, pullOutcome }] = await Promise.all([import("../trace/store.ts"), import("../trace/otel-receiver.ts"), import("../trace/reports/haiku-tier-report.ts")]);
   const wanted = new Set(rows.filter((start) => start.tracker === undefined).map((start) => start.row));
   if (wanted.size === 0) return new Map();
   const closed = readClosedRows(Math.min(...rows.filter((start) => start.tracker === undefined).map((start) => start.at)), Date.now()).filter((row) => wanted.has(row.number));

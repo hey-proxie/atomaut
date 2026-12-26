@@ -1,5 +1,5 @@
 /** The phase shares of the week's merged rows and the dearest rows, read from each row's waterfall; a share that does not add up to the whole throws, so a printed table never leaves a part out. */
-import { BETWEEN, PHASES } from "../waterfall.ts";
+import { BETWEEN, PHASES } from "../waterfall/waterfall.ts";
 import { DEAREST } from "./constants.ts";
 import { total } from "./tallies.ts";
 import type { rowFigures } from "./row-figures.ts";

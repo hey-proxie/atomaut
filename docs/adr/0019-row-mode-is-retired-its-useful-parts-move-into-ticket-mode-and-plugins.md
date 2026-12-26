@@ -51,7 +51,7 @@ These were measured on M3's branch (`admin/a11-432-featticket-mode-m3-a-daily-re
 
 - **Activity.**
   - The last commit that changed only row-mode paths (and their `.changeset` or `.acceptance` files) was on 2026-10-17: `fix(canary): board-disagrees-with-reality reads the offers the tick made`.
-  - Since 2026-10-24, nine commits have touched row-mode paths. All of them were ticket-mode or shared work: the reviewer port, CI, herdr, and M1's `src/trace/tokens.ts`.
+  - Since 2026-10-24, nine commits have touched row-mode paths. All of them were ticket-mode or shared work: the reviewer port, CI, herdr, and M1's `src/trace/pricing/tokens.ts`.
   - In October, 348 commits changed only row-mode paths, so the drop is recent.
 - **Size.** The named row-mode modules hold about 68,000 lines with their tests:
 
