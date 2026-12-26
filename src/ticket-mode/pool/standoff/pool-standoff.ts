@@ -304,7 +304,7 @@ function isRoutableStage(stage: NonNullable<Entry["standoff"]>["stage"]): boolea
 function decisionAtIssue(context: PoolContext, entry: Entry, standoff: NonNullable<Entry["standoff"]>): string | null {
   if (standoff.contested === true) return "the worker contests the review and pushed nothing";
   if (standoff.decisions !== null) return "the ticket's Decisions changed and the re-review stayed not convinced";
-  const disputed = disputedDecision(standoff.reply === null ? [] : [standoff.reply], [planDecisions(context, entry.ticket.key), decisionsOf(entry.ticket.description)]);
+  const disputed = disputedDecision(standoff.reply === null ? [] : [standoff.reply], [planDecisions(context, entry.ticket.key) ?? "", decisionsOf(entry.ticket.description) ?? ""]);
   return disputed === null ? null : `the worker's reply disputes a decision: ${disputed}`;
 }
 

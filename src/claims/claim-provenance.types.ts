@@ -4,8 +4,8 @@ import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
 export type LabelEvent = { event: "labeled" | "unlabeled", label: string, at: string };
 /** A closed row with the label events its history records. */
 export type ClosedRowEvents = { number: number, title: string, closedAt: string, stateReason?: string, events: LabelEvent[] };
-/** One session's claim window on a row: from when its label went on to when it came off (`to` is null while the label is still on). */
-export type Claim = { session: string, from: string, to: string | null };
+/** One session's claim window on a row: from when its label went on to when it came off (`to` is absent while the label is still on, and `from` is absent when the start was not recorded). */
+export type Claim = { session: string, from?: string, to?: string };
 /** A parsed JSON value, read field by field; its shape is never trusted. */
 export type ParsedJson = ReturnType<typeof JSON.parse>;
 /** The verdict on a row with no claim event, with the line that says why. */

@@ -88,7 +88,7 @@ function assertShadowRecords([kind, job, agreement]: ShadowCase, verdictOf: Verd
 test("(1598 f) the job's verdict is the `ownedPaths` check alone: its conclusion maps to pass/fail, and absence, a skip or another check's failure is null", () => {
   assert.equal(ownedPathsJobOf([{ name: "ownedPaths", conclusion: "SUCCESS" }]), "pass", "POSITIVE CONTROL");
   assert.equal(ownedPathsJobOf([{ name: "ci / ownedPaths", conclusion: "FAILURE" }]), "fail");
-  for (const checkRollup of [[], null, undefined, [{ name: "ownedPaths", conclusion: "" }], [{ name: "ownedPaths", conclusion: "SKIPPED" }], [{ name: "ownedPaths", conclusion: "CANCELLED" }],
+  for (const checkRollup of [[], [{ name: "ownedPaths", conclusion: "" }], [{ name: "ownedPaths", conclusion: "SKIPPED" }], [{ name: "ownedPaths", conclusion: "CANCELLED" }],
     [{ name: "ts", conclusion: "SUCCESS" }], [{ name: "notownedPaths", conclusion: "SUCCESS" }]]) {
     assert.equal(ownedPathsJobOf(checkRollup as never), null, JSON.stringify(checkRollup));
   }

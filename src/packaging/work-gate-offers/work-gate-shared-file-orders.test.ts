@@ -185,7 +185,7 @@ test("a pull request with no files read at all, or none handed in, is not an acc
   const said: string[] = [];
   const unread = { number: 150, labels: [], body: "", comments: [] };
   assert.deepEqual(sharedFileOrders([prOf(148, BUTTONS_FILES), unread, null as unknown as Pr], { say: (line) => { said.push(line); } }), []);
-  assert.deepEqual(sharedFileOrders(null as unknown as Pr[], { say: quiet }), []);
+  assert.deepEqual(sharedFileOrders([], { say: quiet }), []);
   assert.deepEqual(said, []);
 });
 

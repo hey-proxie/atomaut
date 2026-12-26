@@ -150,8 +150,7 @@ export const mintEnvironment = (app: AppIdentity, scratch: string): Record<strin
  * The refusal when the mint exited non-zero, from what it printed on stderr or why it could not start. PURE.
  * @param reason what the mint printed on stderr, or why it could not start
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- an empty reason must read as none given too, which a default parameter would not do
-export const mintRefusal = (reason: unknown): string => `the reviewer's app token could not be minted: ${firstLine(reason || "no reason was given")}`;
+export const mintRefusal = (reason: string): string => `the reviewer's app token could not be minted: ${firstLine(reason)}`;
 
 /**
  * The refusal when the token cache could not be written (a checkout that is a file, a read-only disk). PURE.

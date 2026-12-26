@@ -91,12 +91,10 @@ function promoteCommand(number: number) {
  * @param issues the open issues, as `fetchOpenIssuesChecked` returns them
  * @param boardItems the Project board's items, each with its issue number and Status
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- either list can be null from a refused read, and a default parameter only replaces undefined
 function statusLabelDisagreements(issues: LabelledIssue[], boardItems: BoardItemStatus[]): StatusLabelDisagreement[] {
-  const openByNumber = new Map((issues ?? []).map((i) => [Number(i.number), i]));
+  const openByNumber = new Map(issues.map((i) => [Number(i.number), i]));
   const found: StatusLabelDisagreement[] = [];
-  const items = boardItems ?? [];
-  for (const { number, status } of items) {
+  for (const { number, status } of boardItems) {
     const row = statusLabelRowFor(number === null ? undefined : openByNumber.get(number), status);
     if (row !== null) found.push(row);
   }
@@ -165,9 +163,8 @@ function warnUnclaimableReadyRows(count: number) {
  * It is its own population, not folded into the mutex or debris checks, because its remedy is adding a section, not removing a label.
  * @param rows the open `ready` rows, with their bodies
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- rows can be null from a refused read, and a default parameter only replaces undefined
 function unclaimableReadyRows(rows: ReadyRowWithBody[]): UnclaimableReadyRow[] {
-  return (rows ?? [])
+  return rows
     .filter((row) => (row.labels ?? []).includes(READY_LABEL))
     .map(unclaimableRowOf)
     .filter((found) => found !== null);

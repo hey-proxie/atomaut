@@ -201,7 +201,7 @@ function secretProblem(text: string): string | null {
  * @param input.asks the asks already in the queue file
  * @param input.fields the ask's what, why and result-wanted text
  * @param input.ref the message ref of the chairman's OK
- * @param input.words the chairman's own words from stdin, or null
+ * @param input.words the chairman's own words from stdin
  */
 function refusalOf({ lines, asks, fields, ref, words }: RefusalInput): string | null {
   for (const name of TEXT_FIELDS) {
@@ -225,13 +225,12 @@ function fieldProblem(name: string, value: string): string | null {
  * @param lines the delivery ledger lines
  * @param check the OK being checked
  * @param check.ref the message ref the OK names
- * @param check.words the chairman's own words from stdin, or null
+ * @param check.words the chairman's own words from stdin
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a null words is checked as an empty reply, which a destructuring default would not do
 export function verifyApproval(lines: Record<string, any>[], { ref, words }: ApprovalCheck): ApprovalResult {
   const hasButtonAnswer = lines.some((line) => line.direction === "answer" && line.step === FORME_STEP && line.via === "button" && line.messageRef === ref);
   if (hasButtonAnswer) return { ok: true };
-  return checkMessage(lines, { ref, text: words ?? "" });
+  return checkMessage(lines, { ref, text: words });
 }
 
 /** Why the file, or the directory it sits in, is not private to its owner, or null: a queue anyone can read is not the chairman's. A loose directory is refused and not repaired: it is shared with the ledger and is not this module's to re-mode.

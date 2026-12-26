@@ -167,7 +167,7 @@ function Timing({ entry, now }: EntryNowProps) {
     <div className="run-side">
       <PullsRow entry={entry} />
       <span className="run-timing">{timing}</span>
-      {started === null ? null : <span className="run-started">{started}</span>}
+      {started === undefined ? null : <span className="run-started">{started}</span>}
     </div>
   );
 }

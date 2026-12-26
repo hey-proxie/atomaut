@@ -33,9 +33,8 @@ const HASH_LENGTH = 10;
  * @param options.say the diagnostic for a pull request left out; the gate's stderr by default
  * @param options.recheck `RECHECK_FLAG` is on: the sequencing is read against the pull requests' current state, see `ordersWithin`
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- `prs` falls back with `??` because a null list must read as empty, which a default parameter does not do
 export function sharedFileOrders(prs: any[], { say = (line) => process.stderr.write(line), recheck = false }: SharedFileOrdersOptions = {}): SharedFileOrder[] {
-  const compared = (prs ?? []).flatMap((pr) => comparedOf(pr, say));
+  const compared = prs.flatMap((pr) => comparedOf(pr, say));
   return groupByRepository(compared).values().toArray().flatMap((group) => ordersWithin(group, { recheck }));
 }
 

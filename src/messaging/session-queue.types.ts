@@ -12,8 +12,8 @@ export type Desk = { path: string; ledger: QueueLedger; now: () => number; newId
 /** What a command says, and whether it was done or refused. */
 export type Reply = { outcome: "done" | "refused"; say: string; };
 
-/** A new ask as the command gives it: the message ref of the chairman's OK, his words from stdin or null, and the three fields. */
-export type NewAsk = { ref: string; words: string | null; what: string; why: string; resultWanted: string; };
+/** A new ask as the command gives it: the message ref of the chairman's OK, his words from stdin, and the three fields. */
+export type NewAsk = { ref: string; words: string; what: string; why: string; resultWanted: string; };
 
 /** The closing of an ask: its id, its one-line result and whether it was a hand-fix. */
 export type Closing = { id: string; result: string; handFix: boolean; };
@@ -31,10 +31,10 @@ export type AskState = { taken: boolean; done: Record<string, any> | null; };
 export type StatusInput = { asks: Ask[]; lines: Record<string, any>[]; };
 
 /** The input of the check on a new ask: the ledger lines, the asks already queued, its fields and the OK it names. */
-export type RefusalInput = { lines: Record<string, any>[]; asks: Ask[]; fields: Record<string, string>; ref: string; words: string | null; };
+export type RefusalInput = { lines: Record<string, any>[]; asks: Ask[]; fields: Record<string, string>; ref: string; words: string; };
 
-/** The OK being checked: the message ref it names, and the chairman's own words from stdin or null. */
-export type ApprovalCheck = { ref: string; words: string | null; };
+/** The OK being checked: the message ref it names, and the chairman's own words from stdin. */
+export type ApprovalCheck = { ref: string; words: string; };
 
 /** Whether an OK is the chairman's, and if not, why not. */
 export type ApprovalResult = { ok: true; } | { ok: false; why: string; };

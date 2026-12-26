@@ -128,7 +128,7 @@ test("`decide` carries it: the gate itself emits the order, at its own clock", (
   assert.equal(early.filter((o) => o.causeKey.includes("/checkless/")).length, 0);
 });
 
-test("checklessPrOrders is ascending by number and tolerates a null list", () => {
+test("checklessPrOrders is ascending by number and says nothing of an empty list", () => {
   assert.deepEqual(checklessPrOrders([prOf({ number: 9 }), prOf({ number: 3 })], NOW).map((o) => o.subject), ["pr-3", "pr-9"]);
-  assert.deepEqual(checklessPrOrders(null as unknown as any[], NOW), []);
+  assert.deepEqual(checklessPrOrders([], NOW), []);
 });

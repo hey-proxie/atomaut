@@ -154,10 +154,9 @@ async function lockOf({ machine }: ProcessDependencies, path: string): Promise<L
 }
 
 /** What is `asked`, as it is recorded, with its `dir` read from `cwd` and its limit of `limitMs` from now, by the clock of `machine`. */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a null dir (no --dir given) must read as ".", which a default parameter would not take
-function specOf({ limitMs, dir: directory, ...asked }: StartRequest, { cwd, machine }: ProcessDependencies): ProcessSpec {
+function specOf({ limitMs, dir, ...asked }: StartRequest, { cwd, machine }: ProcessDependencies): ProcessSpec {
   const startedAt = machine.now();
-  return { ...asked, dir: resolve(cwd, directory ?? "."), startedAt, deadline: startedAt + limitMs };
+  return { ...asked, dir: resolve(cwd, dir), startedAt, deadline: startedAt + limitMs };
 }
 
 /**

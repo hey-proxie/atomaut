@@ -205,9 +205,8 @@ export function readyPullOf(entry: RunEntry): ReadyPull | null {
  */
 export function timesOf(entry: RunEntry, now: number): RunTimes {
   if (entry.phase === "queued" || entry.startedAt === undefined) return { timing: "Not started", started: `Queued ${since(entry.queuedAt ?? now, now)} ago` };
-  // eslint-disable-next-line unicorn/prefer-default-parameters -- a null start must read as "", which a destructuring default would not give
-  const { timing, started } = timingOf(entry, now);
-  return { timing, started: started || "" };
+  const { timing, started = "" } = timingOf(entry, now);
+  return { timing, started };
 }
 
 /** The colour class of the status word in the header: the boards'. Ready to merge and Completed take the lighter green their callout titles do. */

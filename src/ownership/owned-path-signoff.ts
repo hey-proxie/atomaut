@@ -33,9 +33,8 @@ export const isOutsideOwnedPathsOn = (switches: Readonly<Record<string, unknown>
  *
  * @param rollup the pull request's check rollup
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a null rollup must read as no checks, and a default parameter would not take null
-export function ownedPathsJobOf(rollup: RollupCheck[] | null | undefined): "pass" | "fail" | null {
-  const run = (rollup ?? []).find((check) => /(^|[\s/])ownedPaths$/.test(String(check?.name ?? "")));
+export function ownedPathsJobOf(rollup: RollupCheck[]): "pass" | "fail" | null {
+  const run = rollup.find((check) => /(^|[\s/])ownedPaths$/.test(String(check?.name ?? "")));
   if (run === undefined) return null;
   if (isBrokenRed({ statusCheckRollup: [run] })) return "fail";
   return String(run.conclusion ?? "").toUpperCase() === "SUCCESS" ? "pass" : null;

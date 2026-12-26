@@ -132,9 +132,8 @@ export function rowsOffBoardOrSay(log: LineSink = (line) => process.stderr.write
  * @param [today] the ISO date the declared-field waits are read against
  * @param [nowMs] the clock a timestamped hold is read against
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a refused read reaches here as null and must read as no rows, which a default parameter (applied to undefined only) would not give.
 export function anyBlockerClearingCandidate(rows: any[], today: string = todayIso(), nowMs: number = Date.now()): boolean {
-  return (rows ?? []).some((row) => sessionOf(row) && labelsOf(row).includes(CLAIM_LABEL)
+  return rows.some((row) => sessionOf(row) && labelsOf(row).includes(CLAIM_LABEL)
     && declaredBlockers(row) !== null && !holderWaitingOn(row, today, nowMs));
 }
 

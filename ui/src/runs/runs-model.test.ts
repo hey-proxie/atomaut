@@ -189,7 +189,7 @@ describe("a row's timing and tokens", () => {
   });
 
   it("says Queued for a run not started, with no second line", () => {
-    expect(timingOf({ phase: "queued", queuedAt: now - 3 * MINUTE }, now)).toEqual({ timing: "Queued 3 min ago", started: null });
+    expect(timingOf({ phase: "queued", queuedAt: now - 3 * MINUTE }, now)).toEqual({ timing: "Queued 3 min ago" });
   });
 
   it("writes lengths and ages as ui.html does", () => {
