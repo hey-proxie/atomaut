@@ -4,10 +4,6 @@
     "src/ticket-mode/request-threads/request-thread-load.test.ts"
   ],
   "files": {
-    "src/packaging/ci-workflow/ci-changeset-on-push.test.ts": 84,
-    "src/packaging/door/door-refuses-stale-head.test.ts": 118,
-    "src/packaging/gh-reads/gh-secondary-burst.test.ts": 86,
-    "src/reviewer/reviewer-auth-detector.test.ts": 173,
     "src/ticket-mode/request-threads/request-thread-load.test.ts": 172
   },
   "light": {

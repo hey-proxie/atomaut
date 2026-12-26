@@ -1,5 +1,5 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `gh` and `herdr` here is a stub on PATH or an injected seam; nothing imported reaches the real one
+// no-token: gh -- every `herdr` here is an injected seam; nothing imported reaches the real one
 /**
  * `packages/agent-org/src/work-gate.ts`, #2401 ruling 2: THE DETECTOR that ships with per-PR reviewers.
  *
@@ -18,15 +18,11 @@
  * The startup-screen fixture is provenance only: codex 0.157.0, its TUI started with a REJECTED credential (expired, structurally
  * valid, private CODEX_HOME, 401), 2026-09-25. It does NOT establish what a pane that loses its login MID-SESSION renders (`docs/known-gaps.md` §49).
  *
- * The wiring is tested as a process as well: a test that injects the seam cannot see a deleted call in the gate's `main`, so the
- * gate runs against a stub `gh` and a stub `herdr`, in a HOME whose credential and registry say the instance is failing. The same
- * run asks where a full disk's order goes (#2163), so the suite runs the whole gate once for both detectors.
+ * The wiring is tested as well, in `reviewer-auth-gate.test.ts`: a test that injects the seam cannot see a deleted call in the gate's `main`.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync, readFileSync, writeFileSync, existsSync, chmodSync, readdirSync } from "node:fs";
-import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { mkdtempSync, mkdirSync, rmSync, readFileSync, writeFileSync, existsSync, readdirSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
@@ -35,13 +31,10 @@ import { CODEX_AUTH_FAILURE_TEXT, CODEX_LOGGED_OUT_SCREEN, REVIEWER_SILENCE_MS, 
 import { REVIEWER_REGISTRY_FILE } from "../work-gate/vocabulary.ts";
 import { profileFor } from "../worker-profile.ts";
 import { testEach } from "../lib/test-each.ts";
-import { hostFileWithoutStateDirectory } from "../lib/stand-ins/undeclared-host-fixture.ts";
-import { STUB_MODE, fullDiskIn } from "../host/disk-headroom.test.support.ts";
-import type { GateRun, GateRunCache, LedgerLine, WithDirectory } from "./reviewer-auth-detector.types.ts";
+import type { LedgerLine, WithDirectory } from "./reviewer-auth-detector.types.ts";
 
 const T0 = Date.UTC(2026, 8, 24, 12, 0, 0);
 const MIN = 60_000;
-const GATE_ENTRY = fileURLToPath(new URL("../work-gate.ts", import.meta.url));
 const noPane = () => null;
 /** A pane that shows the credential refused: codex's own access-token text. */
 const sick = () => "Your access token could not be refreshed. Please log out and sign in again.";
@@ -280,75 +273,4 @@ test("#2401: the pane reader asks herdr for the workspace, then its pane, then t
   assert.ok(calls.some((c) => c.includes("pane read wR:p1 --lines")), calls.join(" | "));
   assert.equal(herdrPaneReader(run)("reviewer-9999"), null, "no such workspace");
   assert.equal(herdrPaneReader(() => { throw new Error("down"); })("reviewer-2398"), null, "herdr down is not an empty pane");
-});
-
-/** The cache of the one gate run the tests share. */
-const gateCache: GateRunCache = {};
-
-/**
- * ONE RUN OF THE REAL GATE for both tests below: a reviewer's pull request, a credential and a registry that say the instance is failing, and a disk with no free inodes.
- * A run of the gate starts over a hundred programs, so it is made once.
- */
-const gateRun = (): GateRun => (gateCache.run ??= gateInFreshHome());
-
-function gateInFreshHome(): GateRun {
-  const home = mkdtempSync(join(tmpdir(), "reviewer-gate-"));
-  try {
-    return gateIn(home);
-  } finally {
-    rmSync(home, { recursive: true, force: true });
-  }
-}
-
-function gateIn(home: string): GateRun {
-  const bin = join(home, "bin");
-  mkdirSync(bin);
-  stubsIn(bin);
-  stateIn(home);
-  const ran = spawnSync(process.execPath, ["--require", fullDiskIn(bin), GATE_ENTRY], { encoding: "utf8",
-    env: { ...process.env, HOME: home, ATOMAUT_HOST: hostFileWithoutStateDirectory(), PATH: `${bin}:${process.env.PATH ?? ""}` } });
-  const orders = String(ran.stdout).split("\n").filter(Boolean).map((line) => JSON.parse(line));
-  const ledger = readFileSync(join(home, ".cache/atomaut", REVIEWER_REFRESH_LEDGER_FILE), "utf8");
-  const calls = join(bin, "herdr-calls");
-  return { ran, orders, ledger, herdrAsked: existsSync(calls) ? readFileSync(calls, "utf8") : "" };
-}
-
-/** Puts in `bin` a `gh` that lists one draft, and a `herdr` that records each call beside itself and shows that draft's reviewer signed out. */
-function stubsIn(bin: string): void {
-  const pr = { number: 9001, isDraft: true, headRefOid: "abc12345deadbeefcafe000011112222",
-    statusCheckRollup: [{ name: "ci", status: "COMPLETED", conclusion: "SUCCESS" }],
-    author: { login: "worker-judge" }, comments: [], labels: [], files: [], reviews: [] };
-  writeFileSync(join(bin, "gh"), `#!/bin/sh\ncase "$*" in\n  "pr list"*) printf '%s' '${JSON.stringify([pr])}' ;;\n  *) printf '%s' '[]' ;;\nesac\n`);
-  writeFileSync(join(bin, "herdr"), "#!/bin/sh\necho \"$*\" >> \"$(dirname \"$0\")/herdr-calls\"\ncase \"$*\" in\n  *'workspace list') printf '%s' "
-    + "'{\"result\":{\"workspaces\":[{\"label\":\"reviewer-9001\",\"workspace_id\":\"wR\"}]}}' ;;\n"
-    + "  *'pane list'*) printf '%s' '{\"result\":{\"panes\":[{\"pane_id\":\"wR:p1\"}]}}' ;;\n"
-    + "  *'pane read'*) printf '%s' 'Your access token could not be refreshed. Please log out and sign in again.' ;;\n  *) : ;;\nesac\n");
-  chmodSync(join(bin, "gh"), STUB_MODE);
-  chmodSync(join(bin, "herdr"), STUB_MODE);
-}
-
-function stateIn(home: string): void {
-  mkdirSync(join(home, ".cache/atomaut"), { recursive: true });
-  mkdirSync(join(home, ".codex"), { recursive: true });
-  writeFileSync(join(home, ".cache/atomaut", REVIEWER_REGISTRY_FILE), JSON.stringify({ "reviewer-9001": { spawnedAt: T0 } }));
-  writeFileSync(join(home, ".codex/auth.json"), authFile(new Date(T0 + MIN).toISOString()));
-}
-
-test("#2401 THE GATE: `main` emits the incident to `ceo` beside the reviewer's own order, and records the refresh", () => {
-  const { ran, orders, ledger } = gateRun();
-  assert.ok(orders.some((o) => o.session === "reviewer-9001" && o.cause === "draft-awaiting-verdict"),
-    `the reviewer's own order is addressed to reviewer-<n>; got ${ran.stdout} ${ran.stderr}`);
-  const incident = orders.find((o) => o.cause === "reviewer-auth-failed");
-  assert.ok(incident, `the detector ran inside the gate; got ${ran.stdout} ${ran.stderr}`);
-  assert.equal(incident.session, "ceo");
-  assert.match(incident.prompt, /reviewer-9001 {2}\(pane \+ refresh-silence\)/);
-  assert.match(ledger, /"type":"refresh".*"live":1/);
-});
-
-test("#2163: the real gate emits the disk order FIRST of several, and writes DISK LOW on stderr", () => {
-  const { ran, orders, herdrAsked } = gateRun();
-  assert.ok(orders.length > 1, `the disk order must be first of SEVERAL for 'first' to mean anything; got ${JSON.stringify(orders.map((o) => o.cause))}\n${ran.stderr}`);
-  assert.equal(orders[0].cause, "disk-headroom-low");
-  assert.match(String(ran.stderr), /DISK LOW: \/ \+ \/tmp {2}FREE INODES: 0 of 1,000 \(0\.0%\)/);
-  assert.match(herdrAsked, /workspace list/, "the gate asked the stand-in `herdr`, not the machine's");
 });
