@@ -6,7 +6,7 @@ import { eventsOfTranscript } from "./store.ts";
 import { BETWEEN, duration, PHASES, renderWaterfall, waterfall } from "./waterfall.ts";
 import type { BuildEvents, PhaseOfInput, RecordedEvents, RecordOptions, ReviewOptions, RunOptions, TurnOptions, WakeOptions } from "./waterfall.types.ts";
 import { testEach } from "../lib/test-each.ts";
-import { withoutKeys } from "../lib/without-keys.ts";
+import { withoutKeys } from "../lib/values/without-keys.ts";
 
 const REPO_ROW = 9001;
 const PR = 9100;

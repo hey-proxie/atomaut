@@ -18,7 +18,7 @@ import { CONTINUATION_CAUSES, MAX_CONTINUATIONS } from "../claim-stall/stall-cau
 import { MAX_SPAWNS_PER_TICK, isPilotOrder, isPullRequestSpawnOrder, ownRowOnly, reviewerEnvironment, rowRefOfOrder, spawnWorker, isStartingFresh } from "./pull-request-spawn-orders.ts";
 import { isReviewerOrder, repointedForReviewer, reviewerMismatch, reviewerTarget } from "./reviewer-tokens-and-checkouts.ts";
 import { relaneTarget, routeWithFallback, withSpareInstances } from "./exit-and-limits.ts";
-import { withoutKeys } from "../lib/without-keys.ts";
+import { withoutKeys } from "../lib/values/without-keys.ts";
 import type { ReviewerEntry } from "../ticket-mode/reviewer-gate/reviewer-invocation.types.ts";
 export { NO_CLOCK } from "../ticket-mode/seat-prompt/order-clock.ts";
 export { COMPACT_THRESHOLD_TOKENS, CONTEXT_ACTION, KEEP_FILL_TOKENS, KEEP_WITHIN_MS, STATE_FILE_MAX_BYTES, TRANSCRIPT_READER, instanceCacheRead, isPerRowInstance, isPersistentRole, keepsContext, newestTranscriptRead, overThreshold, recentOrderAction, stateFileVerdict } from "../ticket-mode/seat-prompt/context-window.ts";

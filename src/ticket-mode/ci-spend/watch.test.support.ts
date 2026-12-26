@@ -11,7 +11,7 @@ import { poolFixture } from "../pool/pool-fixture.ts";
 import { herdrName } from "../pool/pool.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { BRIEF_FILE } from "../worker-files/worker-files.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 import type { BoardOptions, Clock, Prompting, Tick, World } from "./watch.types.ts";
 

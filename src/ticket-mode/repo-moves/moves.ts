@@ -8,7 +8,7 @@
  */
 import { canonicalPull, isSamePull } from "../board-view/pull-url.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { Link, RepositoryMoves } from "./moves.types.ts";
 
 /** A GitHub pull request's canonical address, split into the repository's `owner/name` and the pull request's number. */

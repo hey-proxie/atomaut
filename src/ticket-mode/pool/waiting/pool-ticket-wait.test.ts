@@ -10,7 +10,7 @@ import { herdrName } from "../pool.ts";
 import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { runStatus } from "../../board-view/pull-status-and-notes.ts";
 import type { TicketSource } from "../../ticket-source/source.ts";
-import { withoutKeys } from "../../../lib/without-keys.ts";
+import { withoutKeys } from "../../../lib/values/without-keys.ts";
 import { releaseWait } from "../../queue/queue-blocker-wait.ts";
 
 const WAITER = "NBF-1";

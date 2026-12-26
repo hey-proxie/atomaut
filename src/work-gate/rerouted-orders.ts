@@ -3,7 +3,7 @@
  * Each keeps its cause, and its causeKey moves with the session it is addressed to.
  */
 import { subjectRef } from "../review/review-attribution.ts";
-import { withoutKeys } from "../lib/without-keys.ts";
+import { withoutKeys } from "../lib/values/without-keys.ts";
 import { DEPENDENCY_BOT_WORKER_SESSION, UNOWNED_PR_SESSION, ownerOfPr } from "./pr-orders/pr-gate-readings.ts";
 
 /**

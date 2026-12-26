@@ -5,7 +5,7 @@
  */
 import type { CheckRecord, ChecksFile } from "./checks.ts";
 import type { CheckRunner, ParkRequest } from "./capability.types.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 
 
 /**

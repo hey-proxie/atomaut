@@ -5,7 +5,7 @@
  *
  * @module
  */
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { personHoldLine, personHoldWords } from "../../holds/person-hold.ts";
 import type { PersonHold } from "../../holds/person-hold.types.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";

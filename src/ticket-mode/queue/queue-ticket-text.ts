@@ -7,7 +7,7 @@ import { find, replace } from "./queue-entries-and-outcomes.ts";
 import type { Queue } from "./queue-entries-and-outcomes.ts";
 import { logEvent } from "./run-log.ts";
 import { ticketTextRead } from "./queue-held-text.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { DeclaredPull, LearnedPull, PlannedAgainst, Replan, TicketChange, TicketChangeRead } from "./queue-ticket-text.types.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
 

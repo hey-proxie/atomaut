@@ -8,7 +8,7 @@
  * | the run log | the run's page, the pool (merges, reruns, reroutes), the retro, the After-merge checks | the caps of `queue/run-log.ts` (ADR 0013) |
  * | a finished run, with its ticket's text | its page, the auto-answerer, which reads the Decisions of every ticket on the board (`auto-answer.ts`) | until a person takes it off the board |
  */
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { isDoneWith, loadLedger } from "../ci-spend/ledger.ts";
 import type { CiLedger } from "../ci-spend/ledger.types.ts";

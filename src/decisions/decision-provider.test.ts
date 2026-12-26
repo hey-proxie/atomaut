@@ -13,7 +13,7 @@ import { decide, decisionLogPathFrom, decisionsIn, decisionSwitchesPath, MAX_STA
 import { parseHostConfig } from "../host/host-config.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { freshState, triageOrder } from "../routes/triage-provider.ts";
-import { withoutKeys } from "../lib/without-keys.ts";
+import { withoutKeys } from "../lib/values/without-keys.ts";
 
 const FAKE_KEY = "tsk-FAKE-0123456789-do-not-print";
 const KEY_PATH = "/fake/typesafe/key";

@@ -1,7 +1,7 @@
 // @ts-check
 import type { MergedStep, StepBase } from "../board-view/plan-steps.types.ts";
 import { isStepPaused } from "../board-view/step-stack.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { find, replace, reviewRound, SETTLED } from "./queue-entries-and-outcomes.ts";
 import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
 import { logEvent, shortReason } from "./run-log.ts";

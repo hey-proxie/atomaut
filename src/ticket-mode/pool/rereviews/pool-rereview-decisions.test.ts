@@ -16,7 +16,7 @@ import { decisionsOf } from "../../decisions/ticket-decisions.ts";
 import { ticketReadOf } from "../../ticket-source/ticket-read.ts";
 import type { TicketSource } from "../../ticket-source/source.ts";
 import type { BlockedRunGiven } from "./pool-rereview-decisions.types.ts";
-import { withoutKeys } from "../../../lib/without-keys.ts";
+import { withoutKeys } from "../../../lib/values/without-keys.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
 const HEAD = "h1";

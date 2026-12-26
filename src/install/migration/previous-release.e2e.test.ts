@@ -14,7 +14,7 @@ import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import { pinGitCli } from "../../lib/git/pin-git.ts";
 import { compareReleaseTags, isReleaseTag } from "../../lib/versions/release-tag.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { PreviousAnswer, PreviousReader } from "./previous-release.e2e.test.types.ts";
 import { defaultSchema } from "../../plugins/schema.ts";
 import { EVERY_KEY_HOST } from "../../ticket-mode/config-schema/every-key-host-fixture.ts";

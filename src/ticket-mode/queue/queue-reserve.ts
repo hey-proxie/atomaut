@@ -3,7 +3,7 @@ import { waitedFiles } from "../board-view/overlap-reserve.ts";
 import { runActions } from "../board-view/pull-status-and-notes.ts";
 import { type Entry, type Queue, WAIT_FIELDS } from "./queue-entries-and-outcomes.ts";
 import { isSameList } from "./queue-overlap-stack.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
+import { withoutKeys } from "../../lib/values/without-keys.ts";
 import type { Clock } from "./queue-reserve.types.ts";
 
 /**
