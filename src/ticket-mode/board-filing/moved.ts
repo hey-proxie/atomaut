@@ -5,6 +5,7 @@
  *
  * THE OWNING BOARD SEARCHES ITS OWN TRACKER (HEY-218). The send asks `unlessCovered`, so that board files nothing when one of its open tickets, or one closed in the last 7 days, already names the title, and answers that ticket, which the ledger
  * records as it does a filed one. Only that board can read that tracker, and one request leaves no gap between the search and the filing.
+ * A worker's finding also says who found it (`foundBy`, HEY-420), and that board then counts an open ticket whose title is only like it, and keeps the finding's text there as a comment. The findings of one defect in one pass are sent as one filing (`elsewhere.ts`).
  *
  * A SEND THAT GOT NO ANSWER IS NOT REPEATED. The owning board may have filed it, and nothing here can search that board for it, so it is recorded as unconfirmed and held for a person. A board that could not be reached, or that
  * refused, was not given the finding, and it is tried again as a tracker refusal is.
@@ -14,8 +15,9 @@ import { fileOnOwningBoard, movedRepositoryOfRepository, ownerWanted, owningConn
 import { hasMoved } from "../repo-holds/repository-owner.ts";
 import type { HeldMeta } from "./held.types.ts";
 import { unconfirmedAs, withFiled } from "./ledger.ts";
-import type { MovedFiling, MovedPass, CoveredFiling } from "./moved.types.ts";
+import type { Bound, BoundGroup, MovedFiling, MovedPass, CoveredFiling, Sent } from "./moved.types.ts";
 import type { Elsewhere } from "../repo-holds/repository-owner.types.ts";
+import type { OwnerAnswer } from "../repo-holds/owning-board.types.ts";
 
 /**
  * Settle the detector item `item` that is about a moved repository: held when an earlier send of it got no answer, else sent to the owning board or held. Nothing is done for an item whose repository did not move.
@@ -40,25 +42,62 @@ export async function didFileMovedItem(pass: MovedPass, queue: Pick<Queue, "repo
  * @param moved the repository and the name its board is found by
  * @param finding what is filed, and the run whose worker found it, if any
  */
-export async function fileMovedFinding(pass: MovedPass, moved: Elsewhere, finding: MovedFiling): Promise<void> {
-  const read = pass.owning.read();
-  if (owningConnection(moved.movedTo, read) !== undefined) return sendToOwner(pass, moved, finding);
-  const reason = finding.item === undefined
-    ? `${finding.runKey}'s worker found "${finding.title}" in ${moved.repo}, ${whereaboutsWords(moved)}: not filed on this board`
-    : `the board's detector item "${finding.item.kind}: ${finding.item.target}" is about ${finding.item.repository ?? moved.repo}, ${whereaboutsWords(moved)}: not filed on this board`;
-  pass.hold(finding.id, { key: null, since: finding.since, reason, act: `${ownerWanted(moved.movedTo, read.refusal)} and the board files it there on its next pass` }, movedMeta(finding));
+export function fileMovedFinding(pass: MovedPass, moved: Elsewhere, finding: MovedFiling): Promise<void> {
+  return fileMovedGroup(pass, [{ moved, finding }], finding.filing);
 }
 
 /**
- * Send the finding to the owning board, and record what it filed, or that it may have.
+ * File the findings of one defect on the board that owns their repository, as one filing whose outcome is each member's, or hold each while no connection names that board.
  *
  * @param pass what the board's pass lends
- * @param moved the repository and the name its board is found by
- * @param finding what is filed, and the run whose worker found it, if any
+ * @param members the findings, all bound for one repository
+ * @param sent the one filing that is sent for them
  */
-async function sendToOwner(pass: MovedPass, moved: Elsewhere, finding: MovedFiling): Promise<void> {
-  const { id, filing: { title, description, who } } = finding;
-  const answer = await fileOnOwningBoard(pass.owning, moved.movedTo, { title, description, who, priority: "none", unlessCovered: true });
+export async function fileMovedGroup(pass: MovedPass, members: BoundGroup, sent: Sent): Promise<void> {
+  const read = pass.owning.read();
+  if (owningConnection(members[0].moved.movedTo, read) !== undefined) return sendToOwner(pass, members, sent);
+  for (const member of members) holdNoOwner(pass, member, read.refusal);
+}
+
+/**
+ * Hold a finding whose repository no connection names.
+ *
+ * @param pass what the board's pass lends
+ * @param member the finding and its repository
+ * @param refusal why the connections file was refused, or null
+ */
+function holdNoOwner(pass: MovedPass, member: Bound, refusal: string | null): void {
+  const { moved, finding } = member;
+  const reason = finding.item === undefined
+    ? `${finding.runKey}'s worker found "${finding.title}" in ${moved.repo}, ${whereaboutsWords(moved)}: not filed on this board`
+    : `the board's detector item "${finding.item.kind}: ${finding.item.target}" is about ${finding.item.repository ?? moved.repo}, ${whereaboutsWords(moved)}: not filed on this board`;
+  pass.hold(finding.id, { key: null, since: finding.since, reason, act: `${ownerWanted(moved.movedTo, refusal)} and the board files it there on its next pass` }, movedMeta(finding));
+}
+
+/**
+ * Send one filing to the owning board, and record for each member what it filed, or that it may have.
+ *
+ * @param pass what the board's pass lends
+ * @param members the findings the filing stands for
+ * @param sent what is sent
+ */
+async function sendToOwner(pass: MovedPass, members: BoundGroup, sent: Sent): Promise<void> {
+  const { title, description, who, foundBy } = sent;
+  const filing = { title, description, who, priority: "none" as const, unlessCovered: true as const, ...(foundBy === undefined ? {} : { foundBy }) };
+  const answer = await fileOnOwningBoard(pass.owning, members[0].moved.movedTo, filing);
+  for (const member of members) settleAnswered(pass, member, answer);
+}
+
+/**
+ * Record what the owning board answered for one finding.
+ *
+ * @param pass what the board's pass lends
+ * @param member the finding and its repository
+ * @param answer what the send came to
+ */
+function settleAnswered(pass: MovedPass, member: Bound, answer: OwnerAnswer): void {
+  const { moved, finding } = member;
+  const { id } = finding;
   if ("refused" in answer) return answer.unanswered === true ? leaveUnconfirmed(pass, finding, answer.refused) : pass.notFiled(id, answer.refused);
   if ("covered" in answer) return recordCovered(pass, { id, moved, covering: answer.covered });
   pass.record((ledger) => withFiled(ledger, id, { key: answer.filed.key, now: pass.at, counted: false }));

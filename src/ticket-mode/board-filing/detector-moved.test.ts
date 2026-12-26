@@ -92,6 +92,7 @@ test("HEY-217: a ticketless-pull item about a repository held for a transfer is 
   assert.deepEqual(board.sent.map(({ method, path }) => `${method} ${path}`), ["POST /api/tracker/tickets"]);
   assert.equal(bodyOf(board.sent[0]).title, `ticketless-pull: ${PULL}`);
   assert.equal(bodyOf(board.sent[0]).who, "the board");
+  assert.equal("foundBy" in bodyOf(board.sent[0]), false, "HEY-420: two detector items can differ in a number alone, so likeness never joins them");
   assert.ok(bodyOf(board.sent[0]).description.includes(`Detector target: ticketless-pull ${PULL}`));
   assert.deepEqual(board.filedHere(), []);
   assert.equal(board.ledger().filed[`ticketless-pull:${PULL}`]?.key, "B-9");

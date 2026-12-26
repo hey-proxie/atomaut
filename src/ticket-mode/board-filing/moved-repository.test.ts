@@ -96,7 +96,7 @@ test("HEY-138: with a connection that owns it, the finding is filed there once, 
   await board.pass();
   await board.pass();
   assert.deepEqual(board.sent.map(({ method, path }) => `${method} ${path}`), ["POST /api/tracker/tickets"]);
-  assert.deepEqual(JSON.parse(board.sent[0].body ?? ""), { title: FINDING.title, description: `${FINDING.description}\n\nFound by X-1's worker outside its ticket's Region.\n`, who: "X-1's worker", priority: "none", unlessCovered: true, confirm: true });
+  assert.deepEqual(JSON.parse(board.sent[0].body ?? ""), { title: FINDING.title, description: `${FINDING.description}\n\nFound by X-1's worker outside its ticket's Region.\n`, who: "X-1's worker", priority: "none", unlessCovered: true, foundBy: ["X-1"], confirm: true });
   assert.equal(board.ledger().filed[ID]?.key, "B-9");
   assert.deepEqual(Object.values(board.ledger().perDay), [0]);
   assert.deepEqual(board.filedHere(), []);

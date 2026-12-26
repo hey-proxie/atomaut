@@ -11,6 +11,15 @@ import type { Elsewhere } from "../repo-holds/repository-owner.types.ts";
  */
 export type MovedFiling = Readonly<{ id: string; runKey: string | null; title: string; filing: Readonly<{ title: string; description: string; who: string }>; item?: Readonly<{ kind: string; target: string; repository: string | null }>; unconfirmed?: string; since: number; severity?: Severity }>;
 
+/** A finding bound for another board: what is filed, and the repository it is about. */
+export type Bound = Readonly<{ moved: Elsewhere; finding: MovedFiling }>;
+
+/** The findings of one defect that are sent as one filing, the one that stands for them first. */
+export type BoundGroup = readonly [Bound, ...Bound[]];
+
+/** The one filing sent for a {@link BoundGroup}. `foundBy` is the runs that found it, and is given when the owning board may join it to a ticket whose title is only like it (HEY-420). */
+export type Sent = Readonly<MovedFiling["filing"] & { foundBy?: readonly string[] }>;
+
 /** What the filing acts on: the owning board, and the pass's log, held signals, refusals, ledger and time. */
 export type MovedPass = Readonly<{
   owning: OwningBoardDependencies;
