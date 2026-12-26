@@ -128,7 +128,7 @@ function queueTicketsOf(given: QueueTicketsGiven): Board["queueTickets"] {
   return (tickets, choice, { plan, again = false, keepExisting = false, origin }) => {
     const first = plan ? planFirstOf(tickets, { plans, settings, choicePath }) : null;
     const queue = store.get();
-    const queued = again ? queueOnChoice(queue, { tickets, choice, now: now(), planFirst: first, keepExisting }) : { queue: enqueue(queue, tickets, { choice, now: now(), planFirst: first }), choices: [] };
+    const queued = again ? queueOnChoice(queue, { tickets, choice, now: now(), planFirst: first, keepExisting }) : { queue: enqueue(queue, tickets, { choice, now: now(), planFirst: first ?? undefined }), choices: [] };
     const added = tickets.filter((ticket) => find(queue, ticket.key) === undefined).map(({ key }) => key);
     store.set(origin === undefined ? queued.queue : markQueuedBy(queued.queue, added, { ...origin, findings: findingKeys(settings.stateDir, queued.queue.entries) }));
     wake();

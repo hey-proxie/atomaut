@@ -21,10 +21,10 @@ export type DeclaredCodeRepository = { key: string; repo: string };
 export type OwnFiles = { files: string[] };
 
 /** The inputs of the verdict on one pull request's cross-repo leg. */
-export type CrossRepositoryRedInput = { number: string | number; repo: string; prBody: string | null | undefined; run: Run; codeRepositories?: readonly DeclaredCodeRepository[] };
+export type CrossRepositoryRedInput = { number: string | number; repo: string; prBody: string | null; run: Run; codeRepositories?: readonly DeclaredCodeRepository[] };
 
 /** The inputs of the verdict that reads the newest trunk run, once the leg has failed. */
-export type VerdictFromTrunkInput = { source: TrunkSource; repo: string; run: Run; number: string | number; own: OwnFiles; prBody: string | null | undefined };
+export type VerdictFromTrunkInput = { source: TrunkSource; repo: string; run: Run; number: string | number; own: OwnFiles; prBody: string | null };
 
 /** The inputs that read a pull request's failed leg at its head. */
 export type FailedLegInput = { repo: string; number: string | number; run: Run; codeRepositories?: readonly DeclaredCodeRepository[] };
@@ -63,7 +63,7 @@ export type InheritedAddedRead = { added: string[] } | { verdict: CrossRepositor
 export type InheritedFilesRead = { inherited: string[] } | { verdict: CrossRepositoryRedVerdict };
 
 /** The inputs of the verdict on the pull request body, once the added files are known. */
-export type PrBodyVerdictInput = { added: string[]; trunk: TrunkVerdictRun; number: string | number; prBody: string | null | undefined };
+export type PrBodyVerdictInput = { added: string[]; trunk: TrunkVerdictRun; number: string | number; prBody: string | null };
 
 /** The inputs that read one job's failing files from a run's failed log. */
 export type FilesOfLegInput = { repo: string; runId: string; jobName: string; run: Run };

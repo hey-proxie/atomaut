@@ -25,7 +25,7 @@ export type Removal = { removed: true; } | { removed: false; reason: string; fil
 
 /** The reads and writes a removal makes, all optional. */
 export type RemovalOptions = {
-  run?: typeof defaultRun; hash?: (file: string) => string; session?: string; branch?: string | null;
+  run?: typeof defaultRun; hash?: (file: string) => string; session?: string; branch?: string;
   claim?: typeof claimRefusal; record?: typeof recordRemoval;
 };
 

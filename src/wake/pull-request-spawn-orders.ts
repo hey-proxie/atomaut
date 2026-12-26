@@ -247,7 +247,7 @@ function toolchainRefusal(order: Parameters<typeof spawnWorker>[0], after: After
 function startInPane(order: Parameters<typeof spawnWorker>[0], after: AfterClaim, pane: PaneRef): StartedWorker | RefusalOutcome {
   const { role, claimed, run, claimer } = after;
   const seam = invocationSeamOf(order, claimed, claimer);
-  const invocation = spawnInvocation({ ...order, cause: seam.cause }, role, { pane: pane.pane, override: {}, tier: seam.tier, claimedWorktree: claimed?.worktree });
+  const invocation = spawnInvocation({ ...order, cause: seam.cause }, role, { pane: pane.pane, override: {}, tier: seam.tier ?? undefined, claimedWorktree: claimed?.worktree });
   if ("refusal" in invocation) return { refusal: unwindSpawn(after, invocation.refusal, pane.workspace) };
   const refused = startedOrWhy(run, invocation.args, role);
   if (refused !== null) return { refusal: unwindSpawn(after, refused, pane.workspace) };

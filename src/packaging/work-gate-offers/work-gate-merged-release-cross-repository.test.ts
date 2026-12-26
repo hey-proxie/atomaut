@@ -158,9 +158,9 @@ test("#3453 (3) ONE commit on no remote in that worktree reads `holding`", () =>
 });
 
 test("#3453 (4) an OPEN pull request of the holder's in ANY tracked repository is `pr-owned`, never `release`", () => {
-  const second = { number: 135, headRefName: "agent/a-second-change-3390", repoKey: "agent-org", repo: "a11ign/agent-org" };
+  const second = { number: 135, headRefName: "agent/a-second-change-3390", repoKey: "agent-org", repo: "a11ign/agent-org", reviewDecision: null };
   assert.equal(readingOf({ elsewhereOpen: [second] }).reading.kind, "pr-owned", "a second pull request in the other repository");
-  assert.equal(readingOf({ open: [{ number: 3500, headRefName: "agent/a-follow-up-3390" }] }).reading.kind, "pr-owned", "and one in the home repository");
+  assert.equal(readingOf({ open: [{ number: 3500, headRefName: "agent/a-follow-up-3390", reviewDecision: null }] }).reading.kind, "pr-owned", "and one in the home repository");
 });
 
 test("#3453 (5) FAILS CLOSED: a `git worktree list` that fails, and a key with no clone in host.json, read `holding` with the reason, and nothing releases", () => {

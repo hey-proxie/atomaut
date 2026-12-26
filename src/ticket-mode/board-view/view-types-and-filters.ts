@@ -18,7 +18,7 @@ export type { AfterMergeLine } from "./view-entry-types.types.ts";
 /** The project a ticket with no project falls under. */
 export const NO_PROJECT = "(no project)";
 
-export const projectOf = (ticket: ViewTicket): string => ticket.project ?? NO_PROJECT;
+export const projectOf = (ticket: Pick<ViewTicket, "project">): string => ticket.project ?? NO_PROJECT;
 
 /**
  * A ticket has a plan when a file uploaded to it has a name `plan` matches: the host file's `tickets.plan`. A ticket whose uploads were not read
@@ -75,13 +75,13 @@ export const childrenNote = (ticket: ViewTicket): string => {
  * @param filter the choices to show by: projects, search, plan and priorities
  * @param filter.projects the projects to keep, or none for every project
  * @param filter.search the words each ticket must contain, or none for every ticket
- * @param filter.plan the plan filter in force, or null to keep every ticket
+ * @param filter.plan the plan filter in force, or left out to keep every ticket
  * @param filter.priorities the priorities to keep, or none to keep every priority
  */
-export function visibleTickets<T extends ViewTicket>(tickets: readonly T[], { projects = new Set(), search = "", plan = null, priorities = new Set() }: PickFilter = {}): T[] {
+export function visibleTickets<T extends ViewTicket>(tickets: readonly T[], { projects = new Set(), search = "", plan, priorities = new Set() }: PickFilter = {}): T[] {
   const words = search.trim().toLowerCase();
-  const kept = plan === null && priorities.size === 0 ? null : keptWithAncestors(tickets, (t) =>
-    (plan === null || hasPlan(t, plan.pattern) === (plan.choice === "with")) && (priorities.size === 0 || priorities.has(t.priority)));
+  const kept = plan === undefined && priorities.size === 0 ? null : keptWithAncestors(tickets, (t) =>
+    (plan === undefined || hasPlan(t, plan.pattern) === (plan.choice === "with")) && (priorities.size === 0 || priorities.has(t.priority)));
   return tickets.filter((t) => (projects.size === 0 || projects.has(projectOf(t)))
     && (words === "" || `${t.key} ${t.title} ${t.project ?? ""}`.toLowerCase().includes(words))
     && (kept === null || kept.has(t.key)));

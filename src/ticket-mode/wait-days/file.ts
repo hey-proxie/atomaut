@@ -44,7 +44,7 @@ export function noteWaitDay(context: PoolContext, queue: Queue, at: number): voi
  */
 function keep(before: WaitDays | null, path: string, pass: Pass): WaitDays {
   const { context, queue, at } = pass;
-  const waits = heldWaits(queue, at, { record: before, confirmed: confirmedMerges(context) });
+  const waits = heldWaits(queue, at, { record: before ?? undefined, confirmed: confirmedMerges(context) });
   askAboutLongWaits(context, waits, at);
   const next = recordDay(before ?? emptyWaitDays(at), waits, at);
   if (next !== before) saveWaitDays(path, next);

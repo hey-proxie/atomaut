@@ -8,7 +8,7 @@ export type DecideWarnSeams = { log?: (line: string) => void; };
 export type DecideAndWarnInput = { number: string | number; labels: string[]; checkRunCount: number; };
 
 /** The facts the sweep decision reads, with the names a refusal gives. */
-export type SweepDecisionInput = { labels: string[]; checkRunCount: number; holdReason?: string | null; parity?: string; parityOwner?: string; reviewedBy?: string[]; };
+export type SweepDecisionInput = { labels: string[]; checkRunCount: number; holdReason?: string; parity?: string; parityOwner?: string; reviewedBy?: string[]; };
 
 /** The names an off-parity refusal gives: the parity owner when known, and the sessions that reviewed it. */
 export type ParityViolationInput = { parityOwner?: string; reviewedBy: string[]; };

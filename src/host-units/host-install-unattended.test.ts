@@ -58,11 +58,11 @@ function hostFixture() {
   const host = hostWith();
   const calls: string[][] = [];
   const said: string[] = [];
-  const dependencies = { shippedDir: shippedDirectory, installedDir: installedDirectory, host, units: UNITS, projectUnitsDir: null, declaredKeys: new Set<string>(), git: () => "",
+  const dependencies = { shippedDir: shippedDirectory, installedDir: installedDirectory, host, units: UNITS, projectUnitsDir: "", declaredKeys: new Set<string>(), git: () => "",
     systemctl: (arguments_: string[]) => { calls.push(arguments_); return ""; }, out: (line: string) => { said.push(line); } };
   const install = (over: Record<string, unknown> = {}) => hostUnitsInstall({ ...dependencies, ...over } as never);
   const upkeep = (over: Record<string, unknown> = {}) => hostUnitsUpkeep({ ...dependencies, ...over } as never);
-  const release = (unit: string) => shippedUnitText(unit, { shippedDir: shippedDirectory, host, units: UNITS, projectUnitsDir: null }) ?? "";
+  const release = (unit: string) => shippedUnitText(unit, { shippedDir: shippedDirectory, host, units: UNITS, projectUnitsDir: "" }) ?? "";
   const installedNames = () => readdirSync(installedDirectory).toSorted((a, b) => (a < b ? -1 : Number(a > b)));
   return { root, installedDir: installedDirectory, calls, said, install, upkeep, release, installedNames };
 }
@@ -235,11 +235,11 @@ test("A11-354: after an update to a release that ships a changed user unit, the 
   const hostInstall = () => {
     const out: string[] = [];
     const shippedDirectory = join(rig.tool, "current", "host");
-    hostUnitsUpkeep({ shippedDir: shippedDirectory, installedDir: installedDirectory, host, units: UNITS, projectUnitsDir: null, declaredKeys: new Set<string>(), git: () => "",
+    hostUnitsUpkeep({ shippedDir: shippedDirectory, installedDir: installedDirectory, host, units: UNITS, projectUnitsDir: "", declaredKeys: new Set<string>(), git: () => "",
       systemctl: (arguments_: string[]) => { manager.push(arguments_); return ""; }, out: (line: string) => { out.push(line); } } as never);
     return { said: out.join("").split("\n").filter((line) => line !== ""), failed: [] };
   };
-  const rendered = () => shippedUnitText(SERVICE, { shippedDir: join(rig.tool, "current", "host"), host, units: UNITS, projectUnitsDir: null }) ?? "";
+  const rendered = () => shippedUnitText(SERVICE, { shippedDir: join(rig.tool, "current", "host"), host, units: UNITS, projectUnitsDir: "" }) ?? "";
   const onDisk = () => readFileSync(join(installedDirectory, SERVICE), "utf8");
 
   rig.release("0.1.0", { files: shipsUnits("a11ign: the janitor of 0.1.0") });
@@ -320,7 +320,7 @@ test("A11-354: a masked unit (a link to /dev/null) is left alone, and not rewrit
 test("A11-354: a copy the install kept is not an installed unit to `host:check`", () => {
   const staged = hostFixture();
   const withoutProgram = "[Service]\nWorkingDirectory=/nowhere/tree\nExecStart=%h/.local/bin/node src/gone.ts\n";
-  const findingsFor = () => missingUnitPrograms({ shippedDir: join(staged.root, "host"), installedDir: staged.installedDir, host: hostWith(), units: UNITS, projectUnitsDir: null, declaredKeys: new Set<string>(), home: staged.root } as never);
+  const findingsFor = () => missingUnitPrograms({ shippedDir: join(staged.root, "host"), installedDir: staged.installedDir, host: hostWith(), units: UNITS, projectUnitsDir: "", declaredKeys: new Set<string>(), home: staged.root } as never);
   writeFileSync(join(staged.installedDir, "a11ign-gone.service"), withoutProgram);
   assert.ok(findingsFor().some((finding) => finding.unit === "a11ign-gone.service"), "POSITIVE CONTROL: the same text under a unit's name is a finding");
   rmSync(join(staged.installedDir, "a11ign-gone.service"));

@@ -17,10 +17,10 @@ import * as plugin from "./index.ts";
 /** The gate as doctor sees it: it loads, or refuses with `refusal`, and no module is read; nor is any session of Codex's. */
 const gate = (refusal: string | null = null): ReviewerHelpers => ({ ...gateHelpers(), loadGate: async () => undefined, gateRefusal: () => refusal, codex: { ...gateHelpers().codex, said: async () => ({ line: "Codex: read", state: "read" }) } });
 
-/** `which codex` finds `path` (or nothing), and `codex login status` exits `status` (or cannot run). Any other program cannot start. */
-const exec = ({ path = "/home/me/.local/bin/codex", status = 0 }: ExecScript = {}) => (file: string, arguments_: readonly string[]): ExecResult => {
-  if (file === "which" && arguments_[0] === "codex") return path === null ? { status: 1, stdout: "", stderr: "" } : { status: 0, stdout: `${path}\n`, stderr: "" };
-  if (file === "codex" && arguments_.join(" ") === "login status") return { status, stdout: "", stderr: "" };
+/** `which codex` finds `path`, or nothing when `missing` is set, and `codex login status` exits `status`, or cannot run when `cannot` is set. Any other program cannot start. */
+const exec = ({ missing = false, path = "/home/me/.local/bin/codex", status = 0, cannot = false }: ExecScript = {}) => (file: string, arguments_: readonly string[]): ExecResult => {
+  if (file === "which" && arguments_[0] === "codex") return missing ? { status: 1, stdout: "", stderr: "" } : { status: 0, stdout: `${path}\n`, stderr: "" };
+  if (file === "codex" && arguments_.join(" ") === "login status") return { status: cannot ? null : status, stdout: "", stderr: "" };
   return { status: null, stdout: "", stderr: `${file} cannot start` };
 };
 
@@ -52,20 +52,20 @@ test("doctor: a gate that does not load fails its row, with what it names, and t
 });
 
 test("doctor: Codex missing from PATH, logged out, or unable to run `codex login status` each fails the codex row with the one thing to do", async () => {
-  const [, missing] = await doctorChecks({}, dependenciesOf({ exec: exec({ path: null }) }));
+  const [, missing] = await doctorChecks({}, dependenciesOf({ exec: exec({ missing: true }) }));
   assert.deepEqual([missing.ok, missing.detail, missing.fix], [false, "`codex` is not on PATH, so the atomic reviewer cannot run", "install Codex (`npm install -g @openai/codex`), then run `codex login`"]);
   const [, loggedOut] = await doctorChecks({}, dependenciesOf({ exec: exec({ status: 1 }) }));
   assert.deepEqual([loggedOut.ok, loggedOut.detail, loggedOut.fix], [false, "Codex is not logged in", "run `codex login`, then `atomaut doctor` again"]);
-  const [, cannot] = await doctorChecks({}, dependenciesOf({ exec: exec({ status: null }) }));
+  const [, cannot] = await doctorChecks({}, dependenciesOf({ exec: exec({ cannot: true }) }));
   assert.deepEqual([cannot.ok, cannot.detail], [false, "/home/me/.local/bin/codex could not run `codex login status`"]);
 });
 
 test("A11-500: Codex missing is left for a person as frozen, since Codex has a pin, and a login as access; a passing row carries no repair", async () => {
-  const [, missing] = await doctorChecks({}, dependenciesOf({ exec: exec({ path: null }) }));
+  const [, missing] = await doctorChecks({}, dependenciesOf({ exec: exec({ missing: true }) }));
   assert.deepEqual([missing.repair?.item, "run" in (missing.repair ?? {})], ["frozen", false]);
-  for (const status of [1, null]) {
-    const [, loggedOut] = await doctorChecks({}, dependenciesOf({ exec: exec({ status }) }));
-    assert.deepEqual([loggedOut.repair?.item, "run" in (loggedOut.repair ?? {})], ["access", false], String(status));
+  for (const options of [{ status: 1 }, { cannot: true }] as const) {
+    const [, loggedOut] = await doctorChecks({}, dependenciesOf({ exec: exec(options) }));
+    assert.deepEqual([loggedOut.repair?.item, "run" in (loggedOut.repair ?? {})], ["access", false], JSON.stringify(options));
   }
   const [, working] = await doctorChecks({}, dependenciesOf({ exec: exec({ status: 0 }) }));
   assert.equal(working.repair, undefined);
@@ -88,7 +88,7 @@ test("onboard: the codex step, which never prompts, says Codex is installed and 
 });
 
 test("onboard: Codex missing, or installed and logged out, answers ok false and says what is left, in onboard's own words", async () => {
-  const missing = await onboardSteps[0].run({}, stepDependencies({ exec: exec({ path: null }) }));
+  const missing = await onboardSteps[0].run({}, stepDependencies({ exec: exec({ missing: true }) }));
   assert.deepEqual(missing, { ok: false, detail: "install Codex, which the atomic reviewer runs on: `npm install -g @openai/codex`\nlog in to Codex: `codex login`, with the account the reviewer should use" });
   const loggedOut = await onboardSteps[0].run({}, stepDependencies({ exec: exec({ status: 1 }) }));
   assert.deepEqual(loggedOut, { ok: false, detail: "Codex is installed: done\nlog in to Codex: `codex login`, with the account the reviewer should use" });

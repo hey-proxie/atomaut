@@ -23,16 +23,19 @@ const pr = (number: number, files: string[], extra: Partial<OpenPr> = {}): OpenP
  * Reads that answer from memory and RECORD that they were asked. No network: the three reads are stubs, so the open-row list is in memory and the tree is a generated list.
  *
  * @param given the answers the reads give
- * @param given.tree the code repository's files, or `null` when the tree is unreadable
- * @param given.rows the open rows, or `null` when the listing is unreadable
- * @param given.prs the open pull requests, or `null` when the listing is unreadable
+ * @param given.tree the code repository's files
+ * @param given.treeUnread true when the tree is unreadable
+ * @param given.rows the open rows
+ * @param given.rowsUnread true when the listing is unreadable
+ * @param given.prs the open pull requests
+ * @param given.prsUnread true when the listing is unreadable
  */
-function reads({ tree = treeOf(3), rows = [], prs = [] }: ReadsInput = {}) {
+function reads({ tree = treeOf(3), treeUnread = false, rows = [], rowsUnread = false, prs = [], prsUnread = false }: ReadsInput = {}) {
   const asked: string[] = [];
   const stub: BlastReads = {
-    treeFiles: (key) => { asked.push(`tree:${key}`); return tree; },
-    openRows: () => { asked.push("rows"); return rows; },
-    openPrs: () => { asked.push("prs"); return prs; },
+    treeFiles: (key) => { asked.push(`tree:${key}`); return treeUnread ? null : tree; },
+    openRows: () => { asked.push("rows"); return rowsUnread ? null : rows; },
+    openPrs: () => { asked.push("prs"); return prsUnread ? null : prs; },
   };
   return { stub, asked };
 }
@@ -148,13 +151,13 @@ test("a Region that declares no file reads nothing and files", () => {
 });
 
 test("a read that FAILED is unknown, never small: it warns, an over-limit number that WAS read still refuses, and a sweep still files", () => {
-  const unreadRows = blastRadiusGate(SRC_DIR, reads({ tree: treeOf(3), rows: null }).stub);
+  const unreadRows = blastRadiusGate(SRC_DIR, reads({ tree: treeOf(3), rowsUnread: true }).stub);
   assert.equal(unreadRows.refusal, null);
   assert.match(unreadRows.warning ?? "", /did NOT complete: .*overlaps at least 0 open row\(s\).*UNREADABLE\. .*UNKNOWN, not small/);
-  assert.match(blastRadiusGate(SRC_DIR, reads({ tree: null }).stub).warning ?? "", /expands to at least 0 file\(s\) \(limit 20\), a directory in it UNREADABLE/);
-  const overFiles = blastRadiusGate(SRC_DIR, reads({ tree: treeOf(21), prs: null }).stub);
+  assert.match(blastRadiusGate(SRC_DIR, reads({ treeUnread: true }).stub).warning ?? "", /expands to at least 0 file\(s\) \(limit 20\), a directory in it UNREADABLE/);
+  const overFiles = blastRadiusGate(SRC_DIR, reads({ tree: treeOf(21), prsUnread: true }).stub);
   assert.match(overFiles.refusal ?? "", /REFUSING/, "21 files is over whatever the pull requests say");
-  const overlapOnly = blastRadiusGate(regionOf("agent-org:src/a.ts"), reads({ rows: Array.from({ length: 6 }, (_, i) => row({ number: i + 1, region: "agent-org:src/a.ts" })), prs: null }).stub);
+  const overlapOnly = blastRadiusGate(regionOf("agent-org:src/a.ts"), reads({ rows: Array.from({ length: 6 }, (_, i) => row({ number: i + 1, region: "agent-org:src/a.ts" })), prsUnread: true }).stub);
   assert.match(overlapOnly.refusal ?? "", /overlaps at least 6 open row\(s\)/, "pull requests unread, rows already over: the floor is the refusal");
   assert.equal(overlapOnly.warning, null);
   assert.equal(sweepVerdict({ files: 0, filesComplete: false, overlaps: [], overlapsComplete: false }).refusal, null);
@@ -168,7 +171,7 @@ test("a pull request whose file list is SHORT of changedFiles is an unread pull 
   assert.match(blastRadiusGate(region, short.stub).warning ?? "", /did NOT complete: .*UNREADABLE/);
   const whole = reads({ prs: [pr(9, ["src/other.ts", "src/missing.ts"], { changedFiles: 2, ...inOrg })] });
   assert.deepEqual(measureBlastRadius(region, whole.stub), { files: 1, filesComplete: true, overlaps: ["PR #9 in a11ign/agent-org"], overlapsComplete: true }, "POSITIVE CONTROL: the same PR listed in full is read, and overlaps");
-  const over = reads({ rows: Array.from({ length: 6 }, (_, i) => row({ number: i + 1, region: "agent-org:src/missing.ts" })), prs: short.stub.openPrs() });
+  const over = reads({ rows: Array.from({ length: 6 }, (_, i) => row({ number: i + 1, region: "agent-org:src/missing.ts" })), prs: [pr(9, ["src/other.ts"], { changedFiles: 2, ...inOrg })] });
   assert.match(blastRadiusGate(region, over.stub).refusal ?? "", /REFUSING/, "an over-limit floor still refuses beside a short PR");
 });
 

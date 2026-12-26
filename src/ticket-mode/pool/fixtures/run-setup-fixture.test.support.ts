@@ -112,7 +112,7 @@ function initialQueue(max: number, keys: string[], given: InitialQueueGiven): Qu
   const { parents, planFirst, batch } = given;
   const queued = keys.map((key) => (Object.hasOwn(parents, key) ? { ...ticket(key), parent: parents[key] } : ticket(key)));
   const plan = planFirst.length === 0 ? null : { keys: new Set(planFirst), choice: { model: "opus", effort: "max" }, batch };
-  return resumeQueue(enqueue(emptyQueue(max), queued, { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: plan }));
+  return resumeQueue(enqueue(emptyQueue(max), queued, { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: plan ?? undefined }));
 }
 
 function queueStoreOf(first: Queue) {

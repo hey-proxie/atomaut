@@ -304,7 +304,7 @@ export function b4Lines(myFiles: string[] | null, otherPrFiles: OtherPr[] | null
     return ["B4 COULD NOT BE ASKED: the open pull requests or this row's Region could not be read. "
       + "INCONCLUSIVE, not clear -- `row-claim claim` asks again and may refuse."];
   }
-  const { reason, emptyOtherPrs } = fileOverlapReason(myFiles, otherPrFiles, { rowNumber });
+  const { reason, emptyOtherPrs } = fileOverlapReason(myFiles, otherPrFiles, { rowNumber: rowNumber ?? undefined });
   const lines = [reason ? `B4 REFUSES THIS CLAIM: ${reason}` : "B4: no open pull request holds any file in this row's Region."];
   if (emptyOtherPrs.length > 0) lines.push(emptyFileListNote(emptyOtherPrs));
   return lines;

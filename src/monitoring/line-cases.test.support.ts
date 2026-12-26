@@ -53,6 +53,12 @@ const OUT_OF_MEMORY = "Memory cgroup out of memory: Killed process 3929226 (Thre
 const NO_UTMP_LOGOUT = "syslogin_perform_logout: logout() returned an error";
 const SESSION_SCOPE = "session-851.scope";
 
+/** What sshd logs when reading from its client at `address` fails with `ending`: a client gone without closing the connection, as a laptop that sleeps does (HEY-438), or one that reset it. */
+const readError = (address: string, ending: string): string => `Read error from remote host ${address} port 49185: ${ending}`;
+const NO_ROUTE = readError("192.0.2.204", "No route to host");
+const TIMED_OUT = readError("192.0.2.204", "Connection timed out");
+const RESET = readError("192.0.2.204", "Connection reset by peer");
+
 /** The lines of HEY-372 that are no error, word for word, apart from those `QUIET` holds already. */
 const LAST_QUIET: readonly [string, string][] = [
   [UPDATE, DIFF_LINE],
@@ -174,6 +180,8 @@ export const NOT_ERRORS: readonly [string, string][] = [
   ["ssh.service", NO_UTMP_LOGOUT],
   ["python3", ANSIBLE_INVOKED],
   ["python3", "ansible-ansible.legacy.command Invoked with cmd=echo 'the copy failed level=error'"],
+  ...[SESSION_SCOPE, "ssh.service"].flatMap((unit): [string, string][] => [[unit, NO_ROUTE], [unit, TIMED_OUT]]),
+  [SESSION_SCOPE, readError("fd7a:115c:a1e0::af01:ada1", "Connection timed out")],
   [FLEET_FOLLOW, recap(0, 0)],
   [VECTOR, LAST_CURSOR],
 ];
@@ -204,6 +212,12 @@ export const STILL_ERRORS: readonly [string, string][] = [
   [FLEET_FOLLOW, recap(0, 10)],
   [SESSION_SCOPE, "error: mm_reap: child terminated by signal 9"],
   [SESSION_SCOPE, `${NO_UTMP_LOGOUT}: No such file or directory`],
+  [SESSION_SCOPE, RESET],
+  ["ssh.service", RESET],
+  ["b.service", NO_ROUTE],
+  ["b.service", TIMED_OUT],
+  [SESSION_SCOPE, `${TIMED_OUT}: the request failed`],
+  [SESSION_SCOPE, `error: ${NO_ROUTE}`],
 ];
 
 const FAILED_ID = "d9b373ed55a64feb8242e02dbe79a49c";
@@ -239,6 +253,8 @@ export const EVENT_CASES: readonly EventCase[] = [
   { name: "a failed unit whose line is a browser's refused sandbox", fields: { message: sandboxDenied("unprivileged_userns", "chrome"), MESSAGE_ID: FAILED_ID, SYSLOG_IDENTIFIER: "kernel" }, event: "failed", level: "error", unit: "kernel" },
   { name: "a logout record with no utmp, at its own priority", fields: { message: NO_UTMP_LOGOUT, PRIORITY: "6", _SYSTEMD_UNIT: SESSION_SCOPE }, event: "log", level: "info", unit: SESSION_SCOPE },
   { name: "a logout record with no utmp, at a priority of error", fields: { message: NO_UTMP_LOGOUT, PRIORITY: "3", _SYSTEMD_UNIT: SESSION_SCOPE }, event: "log", level: "error", unit: SESSION_SCOPE },
+  { name: "a gone ssh client, at its own priority", fields: { message: NO_ROUTE, PRIORITY: "6", _SYSTEMD_UNIT: SESSION_SCOPE }, event: "log", level: "info", unit: SESSION_SCOPE },
+  { name: "a gone ssh client, at a priority of error", fields: { message: NO_ROUTE, PRIORITY: "3", _SYSTEMD_UNIT: SESSION_SCOPE }, event: "log", level: "error", unit: SESSION_SCOPE },
   { name: "Ansible's record of a command at a priority of error", fields: { message: ANSIBLE_INVOKED, PRIORITY: "3", SYSLOG_IDENTIFIER: "python3" }, event: "log", level: "error", unit: "python3" },
   { name: "a priority of error", fields: { message: "x", PRIORITY: "3", _SYSTEMD_USER_UNIT: "e.service" }, event: "log", level: "error", unit: "e.service" },
   ...([

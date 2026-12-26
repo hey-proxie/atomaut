@@ -57,7 +57,7 @@ test("#4875 DONE-WHEN 1: the absolute refusals hold at ANY probability -- lane:c
     ["lane:ceo", rowOf({ labels: ["ready", "lane:ceo"] })],
     ["needs:chairman", rowOf({ labels: ["ready", "needs:chairman"] })],
     ["a workflows Region", rowOf({ body: bodyOf({ region: [".github/workflows/ci.yml"] }) })],
-    ["no Acceptance command", rowOf({ body: bodyOf({ acceptance: null }) })],
+    ["no Acceptance command", rowOf({ body: bodyOf({ acceptance: "" }) })],
   ];
   for (const [why, row] of refused) {
     await assertRefusedAtAnyProbability(why, row, sure);

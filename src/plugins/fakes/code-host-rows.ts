@@ -154,8 +154,7 @@ function unmergedPulls(world: FakeRowsWorld): FakeRowPull[] {
 function pullListOperations(world: FakeRowsWorld): Pick<CodeHostRows, "readOpenPullHeads"> {
   return {
     readOpenPullHeads: (_repository, _run, limit) => {
-      const unread = world.unreadOpenPulls ?? null;
-      if (unread !== null) return { read: false, reason: unread };
+      if (world.unreadOpenPulls !== undefined) return { read: false, reason: world.unreadOpenPulls };
       const pulls = unmergedPulls(world);
       if (pulls.length >= limit) return { read: false, reason: `there are ${limit} or more open pull requests, the listing limit` };
       return { read: true, pulls: pulls.map((pull) => ({ number: pull.number, url: `https://github.com/fake/pull/${pull.number}`, headRefName: pull.headRefName, labels: [...pull.labels] })) };
@@ -178,7 +177,6 @@ function pullWriteOperations(world: FakeRowsWorld): Pick<CodeHostRows, "disableA
 function pullArgumentOperations(): Pick<CodeHostRows, "outsideArmListArgs" | "conditionalGetArgs" | "pullViewArgs"> {
   return {
     outsideArmListArgs: (repository, limit) => ["fake-open-pulls", repository, String(limit)],
-    // eslint-disable-next-line unicorn/prefer-default-parameters -- the etag is typed null for "none sent", and a default would not replace that null
     conditionalGetArgs: (path, etag) => ["fake-get", path, etag ?? ""],
     pullViewArgs: (number, fields) => ["fake-pull-view", String(number), fields],
   };

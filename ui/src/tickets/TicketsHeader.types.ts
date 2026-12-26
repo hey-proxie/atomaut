@@ -10,8 +10,8 @@ export type TicketsHeaderProps = Readonly<{
   writer: boolean;
   /** Opens the New ticket dialog. Without it the button is drawn disabled: the instance's config is not read yet, or the connection is paused. */
   onNewTicket?: () => void;
-  /** The name of the SSH connection that cannot be reached, which pauses New ticket until it answers; null while it can. */
-  pausedFor?: string | null;
+  /** The name of the SSH connection that cannot be reached, which pauses New ticket until it answers; left out while it can. */
+  pausedFor?: string;
   /** Whether the tickets drawn are the last known ones: the board's "Last known" pill beside the count. */
   lastKnown?: boolean;
 }>;
@@ -20,4 +20,4 @@ export type TicketsHeaderProps = Readonly<{
 export type HeaderTitleProps = Readonly<{ count: string | null; lastKnown: boolean }>;
 
 /** The props of the New ticket button: what it opens, and the connection it is paused for. */
-export type NewTicketButtonProps = Readonly<{ onNewTicket?: () => void; pausedFor: string | null }>;
+export type NewTicketButtonProps = Readonly<{ onNewTicket?: () => void; pausedFor?: string }>;

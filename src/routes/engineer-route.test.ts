@@ -111,7 +111,7 @@ test("fallbackRoute: at most 3 files and a command Acceptance is Sonnet/medium; 
   assert.equal(fallbackOf(bodyOf({ region: ["a.ts", "b.ts", "c.ts"] })), "sonnet/medium");
   assert.equal(fallbackOf(bodyOf({ region: ["a.ts", "b.ts", "c.ts", "d.ts"] })), "sonnet/high");
   assert.equal(fallbackOf(bodyOf({ region: ["src/"] })), "sonnet/high", "a directory names every file under it");
-  assert.equal(fallbackOf(bodyOf({ acceptance: null })), "sonnet/high");
+  assert.equal(fallbackOf(bodyOf({ acceptance: "" })), "sonnet/high");
   assert.equal(fallbackOf("no sections at all"), "sonnet/high", "an unreadable row is the ordinary profile, not medium");
   const renamed = rowOf({ title: "rename one thing", body: bodyOf({ region: ["a.ts"], doneWhen: ["1. Renamed."] }) });
   assert.notEqual(fallbackRoute(renamed), "haiku/high");

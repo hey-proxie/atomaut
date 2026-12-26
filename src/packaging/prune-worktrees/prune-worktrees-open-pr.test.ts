@@ -116,7 +116,7 @@ function pushedTree(primary: Primary, name: string) {
  * @param pulls the open pull requests of the repository, each with its number, head branch and label names
  * @param unread the reason the listing cannot be read, or `null` when it can
  */
-function openPullsOf(pulls: OpenPull[], unread: string | null = null) {
+function openPullsOf(pulls: OpenPull[], unread?: string) {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
   for (const { number, headRefName, labels = [] } of pulls) fakePull(world, number, { headRefName, labels });

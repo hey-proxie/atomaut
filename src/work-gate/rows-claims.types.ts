@@ -117,12 +117,12 @@ export interface ClaimRefusalOptions {
 /** The options of `partitionUnclaimed`: each read the offer is judged against, all optional. */
 export interface PartitionOptions {
   rootFiles?: Set<string>;
-  openRows?: any[] | null;
-  rowBranches?: { branch: string; head: string; row: number; }[] | null;
-  branchPrs?: { branch: string; number: number; state: string; }[] | null;
+  openRows?: any[];
+  rowBranches?: { branch: string; head: string; row: number; }[];
+  branchPrs?: { branch: string; number: number; state: string; }[];
   clock?: OfferClock;
   chairmanRows?: ReadonlySet<number>;
-  waitFacts?: WaitFacts | null;
+  waitFacts?: WaitFacts;
 }
 
 /** A row that was shelved, with the lane owner and why. */

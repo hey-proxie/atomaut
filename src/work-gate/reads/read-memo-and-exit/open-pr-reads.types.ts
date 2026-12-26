@@ -3,6 +3,7 @@ import type { GhRun } from "../../index.types.ts";
 import type { ConditionalReads } from "./conditional-reads.types.ts";
 
 /** The options of `readPrs`: how `gh` is run, the conditional reader, whether the read is of the checkout's own repository, and the scopes, memory file and clock it uses. */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- `null` switches the conditional reader off (scope-tick-readings.ts conditionalOf), and left out lets `readPrs` decide (the gate's own call)
 export type ReadPrsOptions = { run?: GhRun; conditional?: ConditionalReads | null; home?: boolean; tickScopesPath?: string; memoryPath?: string; nowMs?: number; };
 
 /** What `readPrs` hands the scopes-aware read: how `gh` is run, the conditional reader, the tick's scopes, the memory file's path and the clock. */

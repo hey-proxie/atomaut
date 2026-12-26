@@ -56,7 +56,7 @@ export type AlreadyDoneOptions = { row: RowRef; verb: string; };
 export type RecordCommentOptions = { ref: string; at: string; words: string; };
 
 /** The fields `takeIn` writes for a chairman message, in a test. */
-export type TakeInOptions = { ref?: string; updateId?: number; sha256?: string | null; };
+export type TakeInOptions = { ref?: string; updateId?: number; };
 
 /** The options a fake GitHub is made with, in a test. */
 export type FakeGithubOptions = { failOnce?: string[]; readFails?: boolean; };

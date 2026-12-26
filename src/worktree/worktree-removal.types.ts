@@ -4,12 +4,13 @@ import type { Tracker } from "../project/project-config.types.ts";
 export type Gh = (arguments_: string[]) => string;
 
 /** A tree as the removers read it: its directory, and the branch it has checked out when it has one. */
-export type TreeRef = { path: string; branch?: string | null; };
+export type TreeRef = { path: string; branch: string | null; };
 
 /** A tree read by its directory alone. */
 export type TreePath = { path: string; };
 
 /** The failure `gh` throws: its exit status, and what it printed on stderr. */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the program's status is null when a signal ended it or it never started (src/plugins/real-seams.ts:71,147), and absent on the refusal of a blank repository, which throws before any program runs (src/plugins/real-seams.ts:59, src/plugins/blank-repository.ts:25)
 export type GhFailure = { status?: number | null; stderr?: string; };
 
 /** The options of the claim check: the runner, the session entitled to its own tree, and the declared trackers. */

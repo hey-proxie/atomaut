@@ -113,7 +113,7 @@ function performGateActions({ ledgerPath, hostLayout }: TickPaths, { gateOrders,
   const { orders, failed: releasesNotDone, goneSeats: released } = performReleases(gateOrders, agents, { ledgerPath, hostLayout });
   const accountPause = limitMenuTick(agents);
   const escalated = performEscalations(agents.map((a) => a.label), { run: defaultRun, gh: defaultGh, post: guardedGh, ledgerPath, worktreesDir: hostLayout.worktreesDir, launch: hostLayout,
-    haikuDefault: { on: isHaikuDefaultOn({ switchesPath: decisionSwitchesPath(HOME_SETTINGS) }), refused: (label) => isInstanceRefused(label) }, accountPause });
+    haikuDefault: { on: isHaikuDefaultOn({ switchesPath: decisionSwitchesPath(HOME_SETTINGS) }), refused: (label) => isInstanceRefused(label) }, accountPause: accountPause ?? undefined });
   for (const line of escalated.lines) process.stdout.write(`${line}\n`);
   return { agents, orders, releasesNotDone, released, accountPause, escalated };
 }
@@ -184,7 +184,7 @@ function deliveryTools(wiring: TickWiring): Partial<DeliverOptions> {
     record: wiring.routed.record, unavailable: wiring.handoffs.unavailable, clock: wiring.handoffs.clock,
     relane: relaneFacts(wiring.paths.ledgerPath), reviewerToken: wiring.reviewer.reviewerMint,
     reviewerRefresh: (live) => refreshLiveReviewerTokens(live, wiring.reviewer.reviewerRegistry, { mint: wiring.reviewer.reviewerMint }),
-    serve: (order) => wiring.ready.served.get(order.causeKey) ?? null, accountPause: wiring.gate.accountPause, goneSeats: wiring.handoffs.handed.goneSeats,
+    serve: (order) => wiring.ready.served.get(order.causeKey) ?? null, accountPause: wiring.gate.accountPause ?? undefined, goneSeats: wiring.handoffs.handed.goneSeats,
   };
 }
 

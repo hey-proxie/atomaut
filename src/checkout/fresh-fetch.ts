@@ -148,7 +148,7 @@ function requestOf(url: URL, init: RequestInit | undefined, { bytes, lookup }: R
 /** Tells `clock` each phase `call` reaches. */
 function notePhases(call: ClientRequest, clock: CallClock): void {
   call.on("socket", (socket) => {
-    socket.once("lookup", (error: Error | null | undefined) => { if (!error) clock.reached("lookup"); });
+    socket.once("lookup", (error) => { if (!error) clock.reached("lookup"); });
     socket.once("connect", () => clock.reached("connected"));
     socket.once("secureConnect", () => clock.reached("tls"));
   });

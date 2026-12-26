@@ -89,11 +89,13 @@ export type Entry = Readonly<{
    */
   batch?: string;
   /** The repository its batch's planner said its work lands in, or null when it named none. Unset for a ticket planned alone. */
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- plannedRepo is null when the batch's planner named no repository and left out until a ticket is planned alone (queue-reroute.ts:18 and queue-transitions.ts:324 write the name; the queue file keeps both)
   plannedRepo?: string | null;
   /**
    * The repository its project names (`project-repository.ts`), or null when its project names none: the default for {@link plannedRepo}. Read by the pool
    * while the run is queued, from the project's summary as the tracker holds it, so a summary fixed after the run was queued still reaches it.
    */
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- projectRepo is null when the project names no repository (recorded-reads.ts:204 writes what it finds) and left out before the run's project is read (queue-next-step.ts:196 spreads it only when set)
   projectRepo?: string | null;
   /**
    * The tickets of its batch its planner said it waits on to merge, rather than stacking on their open pull requests: `wait: "merged"` in the

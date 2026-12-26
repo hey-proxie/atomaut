@@ -12,7 +12,7 @@ import type { RecordedExecCall } from "./runners-inherit.types.ts";
 
 test("a runner with `inherit` and `env` hands the process the terminal and the variables, and nothing else it was not asked for", () => {
   const called: RecordedExecCall[] = [];
-  const exec = (_file: string, arguments_: readonly string[], options: ExecOptions = {}): ExecResult => { called.push({ args: arguments_, options }); return { status: 0, stdout: "", stderr: "", signal: null }; };
+  const exec = (_file: string, arguments_: readonly string[], options: ExecOptions = {}): ExecResult => { called.push({ args: arguments_, options }); return { status: 0, stdout: "", stderr: "" }; };
   const dependencies = { exec, execAsync: () => Promise.reject(new Error("not asked")), log: () => undefined, env: {} };
   runnerWith(dependencies, { inherit: true, env: { A11Y_PR_OPEN: "1" } })(["pr", "create"]);
   assert.deepEqual(called, [{ args: ["pr", "create"], options: { inherit: true, env: { A11Y_PR_OPEN: "1" } } }]);

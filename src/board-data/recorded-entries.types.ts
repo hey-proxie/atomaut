@@ -5,7 +5,7 @@ export type AchievementEntry = { issue?: unknown; at: string; boardClaim?: unkno
 export type AchievementFinding = { index: number; claim: string; why: string; };
 
 /** The state and closing time of one cited issue. */
-export type IssueState = { state: string; closedAt?: string | null; };
+export type IssueState = { state: string; closedAt: string | null; };
 
 /** The achievements to check, the state of the issues they cite, and the clock and freshness they are judged against. */
 export type AchievementsInput = { achievements: any[]; issueState: Record<string, IssueState>; now?: number; staleAfterHours?: number; };

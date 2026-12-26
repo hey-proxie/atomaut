@@ -15,11 +15,11 @@ export type ClaimStallSeams = Pick<NonNullable<Parameters<typeof claimStallsNow>
 
 /** The inputs of `claimStallsWithFacts`, by name. */
 export type ClaimStallsWithFactsInput = {
-  prs: Parameters<typeof claimStallsNow>[2]["prs"]; otherScopes: ReturnType<typeof readOtherScopes>; seams?: ClaimStallSeams; waitFacts?: WaitFacts | null;
+  prs: Parameters<typeof claimStallsNow>[2]["prs"]; otherScopes: ReturnType<typeof readOtherScopes>; seams?: ClaimStallSeams; waitFacts?: WaitFacts;
 };
 
 /** What the stall pass made, with the facts it was decided from. */
-export type ClaimStallsWithFactsResult = { claimStalls: ReturnType<typeof claimStallsNow>; claimFacts: ClaimFactsOfTick | null | undefined; };
+export type ClaimStallsWithFactsResult = { claimStalls: ReturnType<typeof claimStallsNow>; claimFacts: ClaimFactsOfTick | null; };
 
 /** One other tracker's closed rows, with its repository and the agents that were listed. */
 export type KeyedTrackerRows = { repo: string; rows: KeyedClosedClaimedRow[]; agents: AgentListing[] | null; };

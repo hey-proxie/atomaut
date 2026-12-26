@@ -82,8 +82,7 @@ function readWholeNoted({ pr, memoryFile, repo, narrowed }: ReadWholeNotedInput)
  * @param conditional the conditional reader, or `null` when the flag is off
  */
 function readPrsWhole(run: GhRun, conditional: ConditionalReads | null): any[] | null {
-  const answered = conditional === null ? undefined : conditionalPrs({ run, conditional });
-  return answered === undefined ? readPrsAsListed(run) : answered;
+  return conditional === null ? readPrsAsListed(run) : conditionalPrs({ run, conditional });
 }
 
 /** Where the whole open list is remembered per repository, so a webhook tick re-reads only the pull requests its scopes name (`pr-list-memory.ts`). */

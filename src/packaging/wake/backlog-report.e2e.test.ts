@@ -11,20 +11,20 @@ import { handoffQueuePath } from "../../wake/seat-reset.ts";
 import { hostFileWithoutStateDirectory } from "../../lib/stand-ins/undeclared-host-fixture.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { backlogOf, WAKE_ENTRY, STUB_MODE, herdrStub } from "./stand-ins-fixture.ts";
-import type { TickOptions } from "./backlog-report.types.ts";
+import type { TickOptions, TickRun } from "./backlog-report.types.ts";
 
 /**
  * One real tick: the queue on disk, the gate's orders on stdin, and herdr stubbed on PATH.
  * @param given the tick's inputs
  * @param given.queued the handoffs written to the queue file before the tick
  * @param given.stdin the gate's orders, one JSON line each
- * @param given.herdr the status herdr reports for the one session, or null when herdr cannot answer
+ * @param given.herdrDown true when herdr cannot answer, and otherwise it reports the session as working
  */
-function runTick({ queued, stdin = "", herdr = "working" as string | null }: TickOptions) {
-  return runTickIn(temporaryDirectory("wake-tick-"), { queued, stdin, herdr });
+function runTick({ queued, stdin = "", herdrDown = false }: TickOptions) {
+  return runTickIn(temporaryDirectory("wake-tick-"), { queued, stdin, herdr: herdrDown ? null : "working" });
 }
 
-function runTickIn(directory: string, { queued, stdin, herdr }: Required<TickOptions>) {
+function runTickIn(directory: string, { queued, stdin, herdr }: TickRun) {
   const ledger = join(directory, "wake-ledger");
   const stub = join(directory, "herdr");
   writeFileSync(stub, herdrStub(herdr));

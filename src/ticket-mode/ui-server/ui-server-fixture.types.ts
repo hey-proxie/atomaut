@@ -6,7 +6,7 @@ export type RememberingOptions = Readonly<{ stateDir: string; down: { value: boo
 
 /** The page's settings for {@link ui}, all optional. */
 export type UiOptions = Readonly<{
-  refusal?: string | null;
+  refusal?: string;
   sshFails?: boolean;
   mintTerminal?: () => Promise<TerminalMint>;
   queue?: object;

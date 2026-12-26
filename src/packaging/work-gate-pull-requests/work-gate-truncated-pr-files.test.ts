@@ -78,7 +78,7 @@ function fakeGh(prs: unknown[], pages: string | Error) {
 
 function partitionPagedRow({ gh, cachePath, said, region }: { gh: ReturnType<typeof fakeGh>; cachePath: string; said: string[]; region: string }) {
   const read = withPagedFiles(JSON.parse(gh.run(["fake-open-pull-list"])), { run: gh.run, cachePath, log: (line) => { said.push(line); } });
-  return { ...partitionUnclaimed([row(region)], comparablePrFiles(read), { rowBranches: null, openRows: [] }), said, gh };
+  return { ...partitionUnclaimed([row(region)], comparablePrFiles(read), { openRows: [] }), said, gh };
 }
 
 function useShadowStateDirectory(directory: string) {
@@ -170,7 +170,7 @@ test("POSITIVE CONTROL: paging does not shelve a row the truncated pull request 
 test("CONTROL: without paging the same row IS offered (today's behaviour), so the first test fails on the old reader", () => {
   const unpaged = comparablePrFiles([reportedPr()]);
   assert.deepEqual(unpaged, [], "100 of 146 listed -- not comparable, which is what dropped the version PR");
-  const { offerable } = partitionUnclaimed([row(REGION_FILE)], unpaged, { rowBranches: null, openRows: [] });
+  const { offerable } = partitionUnclaimed([row(REGION_FILE)], unpaged, { openRows: [] });
   assert.equal(offerable.length, 1);
 });
 

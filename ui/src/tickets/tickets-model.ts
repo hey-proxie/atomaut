@@ -10,7 +10,7 @@ import type { ConfigView, QueueView, TicketView } from "../api/types.ts";
 import { ticketsOfGoal } from "../shell/shell-model.ts";
 import type { ScopeChip } from "../../../src/ticket-mode/ticket-picking/assignee-filter.types.ts";
 import type { LabelRow } from "../../../src/ticket-mode/ticket-picking/label-filters.types.ts";
-import type { BatchChoice, EmptyPanel, Menu, MenuItem, QueueOptions, Section, Segment, SegmentSource, ShownTicketsOptions } from "./tickets-model.types.ts";
+import type { BatchChoice, EmptyPanel, Menu, MenuGroup, MenuItem, QueueOptions, Section, Segment, SegmentSource, ShownTicketsOptions } from "./tickets-model.types.ts";
 
 /** The label group the sidebar's Goals choose, which the label filters leave out. */
 export const GOAL_GROUP = "Goal";
@@ -40,7 +40,7 @@ export const labelChoicesOf = (chosen: ReadonlySet<string>): Set<string> => clea
  * @param options.plan the plan pattern, or null when the board looks for none
  */
 export function shownTickets(projectTickets: readonly TicketView[], universe: readonly TicketView[], { filters, plan }: ShownTicketsOptions): TicketView[] {
-  const planFilter = plan === null || filters.plan === null ? null : { pattern: plan, choice: filters.plan };
+  const planFilter = plan === null || filters.plan === null ? undefined : { pattern: plan, choice: filters.plan };
   const kept = visibleTickets(ticketsOfGoal(projectTickets, filters.goal), { search: filters.search, plan: planFilter, priorities: filters.priorities });
   return withLabels(kept, labelChoicesOf(filters.labels), { listed: projectTickets, universe });
 }
@@ -94,7 +94,7 @@ export const isEverythingOpen = (sections: readonly Section[], open: ReadonlySet
  * @param source.config the instance's config
  * @param source.held the tickets held on the instance, when it reads them
  */
-export const chipsOf = ({ ofProject, all, scope, config, held }: SegmentSource): ScopeChip[] => scopeChips(ofProject, scope, { viewer: config.viewer ?? null, held, universe: all });
+export const chipsOf = ({ ofProject, all, scope, config, held }: SegmentSource): ScopeChip[] => scopeChips(ofProject, scope, { viewer: config.viewer ?? null, held: held ?? undefined, universe: all });
 
 /**
  * Whether the page holds the tickets of `scope`: on an instance that reads scopes on demand, a scope not read yet has no count to show. PURE.
@@ -208,13 +208,13 @@ export function labelMenus(projectTickets: readonly TicketView[], universe: read
 }
 
 /**
- * The group of the label row a menu was made from, to clear that row: `undefined` for a menu that is not a label menu. PURE.
+ * The group of the label row a menu was made from, to clear that row: `{ group: null }` for the labels in no group, and `undefined` for a menu that is not a label menu. PURE.
  * @param id the menu's id, as `labelMenuId` made it
  */
-export function groupOfMenu(id: string): string | null | undefined {
+export function groupOfMenu(id: string): MenuGroup | undefined {
   if (!id.startsWith("labels:")) return undefined;
   const group: unknown = JSON.parse(id.slice("labels:".length));
-  return typeof group === "string" ? group : null;
+  return { group: typeof group === "string" ? group : null };
 }
 
 /**

@@ -253,10 +253,9 @@ export function reviewerAuthFailures({ instances, owing, lastRefresh, paneText, 
  * The phrase of codex's own auth-failure text a pane shows, or `null`. The logged-out startup screen answers with
  * its welcome line.
  *
- * @param text the pane's text, which may be missing
+ * @param text the pane's text, or null when the pane could not be read
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a pane that cannot be read arrives as null, which must read as empty text, and a default parameter only covers undefined.
-export function authFailureShownIn(text: string | null | undefined): string | null {
+export function authFailureShownIn(text: string | null): string | null {
   const shown = String(text ?? "");
   const { anchor, alsoShows } = CODEX_LOGGED_OUT_SCREEN;
   const loggedOut = shown.includes(anchor) && shown.includes(alsoShows) ? anchor : null;

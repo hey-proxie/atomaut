@@ -35,7 +35,7 @@ export const isMergeBotFlowAnswer = (repository: any): boolean => isMergeBotFlow
 /** The query that asks whether pull request `number` of `parsed` holds the merge bot on its head. */
 const headBotQuery = (parsed: RepositoryParts, number: number): string => `query { r0: repository(owner: "${parsed.owner}", name: "${parsed.name}") { ${headMergeBotFile(number)} } }`;
 
-const hasHeadBot = (data: Record<string, unknown> | null): boolean => hasFile((data?.r0 as HeadBotReply | null | undefined)?.headBot);
+const hasHeadBot = (data: Record<string, unknown> | null): boolean => hasFile(((data?.r0 ?? null) as HeadBotReply | null)?.headBot);
 
 /**
  * Whether pull request `number` of `repository` (`owner/name`) holds the merge bot on its head: false when it does not, and when GitHub does not say (which is read as a head without the bot, so every check counts as before).

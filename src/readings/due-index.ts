@@ -98,14 +98,14 @@ export const writeDueIndex = ({ path, repo, entries }: WriteDueIndexInput): void
 
 /**
  * The repositories with an instant in (`afterMs`, `nowMs`]: after the previous tick looked and not after now. An instant exactly at `afterMs` was
- * seen by that tick; one exactly at `nowMs` is due. With no `afterMs` (the first tick) every instant not after now counts, once. Distinct, sorted.
+ * seen by that tick; one exactly at `nowMs` is due. With a `null` `afterMs` (the first tick) every instant not after now counts, once. Distinct, sorted.
  * @param args the index and the two instants
  * @param args.index the entries by repository
- * @param args.afterMs the instant the previous tick looked, or none on the first tick
+ * @param args.afterMs the instant the previous tick looked, or null on the first tick
  * @param args.nowMs the instant now, in milliseconds
  */
 export const dueRepos = ({ index, afterMs, nowMs }: DueReposInput): string[] =>
   Object.entries(index)
-    .filter(([, entries]) => entries.some((entry) => entry.dueAtMs <= nowMs && (afterMs === undefined || afterMs === null || entry.dueAtMs > afterMs)))
+    .filter(([, entries]) => entries.some((entry) => entry.dueAtMs <= nowMs && (afterMs === null || entry.dueAtMs > afterMs)))
     .map(([repository]) => repository)
     .toSorted(compareCodeUnits);

@@ -17,7 +17,7 @@ test("`tier:haiku` decides before the provider is asked, and the provider's cont
 test("`tier:haiku` keeps its refusals: lane:ceo, needs:chairman, a workflows Region and no command each give the ordinary profile, and the provider is not asked", async () => {
   const refused: Partial<RouteRow>[] = [
     { labels: ["tier:haiku", "lane:ceo"] }, { labels: ["tier:haiku", "needs:chairman"] },
-    { labels: ["tier:haiku"], body: bodyOf({ region: [".github/workflows/ci.yml"] }) }, { labels: ["tier:haiku"], body: bodyOf({ acceptance: null }) },
+    { labels: ["tier:haiku"], body: bodyOf({ region: [".github/workflows/ci.yml"] }) }, { labels: ["tier:haiku"], body: bodyOf({ acceptance: "" }) },
   ];
   const rigged = rig({ triage: JEV, switches: ON });
   for (const over of refused) {
@@ -31,7 +31,7 @@ test("`tier:haiku` keeps its refusals: lane:ceo, needs:chairman, a workflows Reg
 
 test("a row nothing may lower is never asked: lane:ceo, needs:chairman, a workflows Region, no command Acceptance, and not even the fallback's Sonnet/medium", async () => {
   const rigged = rig({ triage: JEV, switches: ON });
-  for (const over of [{ labels: ["lane:ceo"] }, { labels: ["needs:chairman"] }, { body: bodyOf({ region: [".github/workflows/ci.yml"] }) }, { body: bodyOf({ acceptance: null }) }]) {
+  for (const over of [{ labels: ["lane:ceo"] }, { labels: ["needs:chairman"] }, { body: bodyOf({ region: [".github/workflows/ci.yml"] }) }, { body: bodyOf({ acceptance: "" }) }]) {
     const routed = await routeEngineer(rowOf(over), rigged.deps);
     assert.deepEqual([routed.route, routed.via], ["sonnet/high", "refused"], JSON.stringify(over));
   }

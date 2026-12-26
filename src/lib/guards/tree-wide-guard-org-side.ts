@@ -139,13 +139,13 @@ function nodeTestReading({ text, all, settled, files }: GuardRunnerOutput): Guar
  * into org-only, product and dead is the project's to do on the guards it marks (a11ign#5615 is the switch row); a guard it unmarks is no longer in this population.
  */
 export const OUTSIDE_GUARDS_FLAG = "outside.guards";
-export const isOutsideGuardsOn = (switches: Readonly<Record<string, unknown>> | null | undefined): boolean => switches?.[OUTSIDE_GUARDS_FLAG] === true;
+export const isOutsideGuardsOn = (switches: Readonly<Record<string, unknown>> | undefined): boolean => switches?.[OUTSIDE_GUARDS_FLAG] === true;
 
 /**
  * The a11ign `guardSweep` job's verdict on a head (see `namedJobOf`).
  * @param rollup the head's check rollup, narrowed to the newest run per name
  */
-export const guardSweepJobOf = (rollup: CheckRollupEntry[] | null | undefined): "pass" | "fail" | null => namedJobOf(rollup, "guardSweep");
+export const guardSweepJobOf = (rollup: CheckRollupEntry[] | null): "pass" | "fail" | null => namedJobOf(rollup, "guardSweep");
 
 /** A named a11ign job's verdict on a head, read off the pull request's check rollup already narrowed to the newest run per name: `pass` on SUCCESS, `fail` when `isBrokenRed` says the check is red,
  *  and `null` for everything else (absent, still running, skipped, cancelled), which the comparison reads as not-compared, never as agreement. agent-org#1579: the one reader of a job's verdict, shared by the shadows.
@@ -153,14 +153,14 @@ export const guardSweepJobOf = (rollup: CheckRollupEntry[] | null | undefined): 
  * @param rollup the head's check rollup, narrowed to the newest run per name
  * @param job the name of the job to read, matched as the last part of a check's name
  */
-export function namedJobOf(rollup: CheckRollupEntry[] | null | undefined, job: string): "pass" | "fail" | null {
+export function namedJobOf(rollup: CheckRollupEntry[] | null, job: string): "pass" | "fail" | null {
   const run = (rollup ?? []).find((check) => new RegExp(String.raw`(^|[\s/])${job}$`).test(String(check?.name ?? "")));
   if (run === undefined) return null;
   if (isBrokenRed({ statusCheckRollup: [run] })) return "fail";
   return String(run.conclusion ?? "").toUpperCase() === "SUCCESS" ? "pass" : null;
 }
 
-export function shadowGuardsVerdict<PR>(pr: PR, { switches, job = null, verdictOf }: ShadowGuardsOptions<PR>): ShadowGuards {
+export function shadowGuardsVerdict<PR>(pr: PR, { switches, job, verdictOf }: ShadowGuardsOptions<PR>): ShadowGuards {
   if (!isOutsideGuardsOn(switches)) return { on: false };
   const verdict = verdictOf(pr);
   const agreement = job === null || verdict.kind === "not-run" ? "not-compared" : (verdict.kind === job ? "agree" : "disagree");

@@ -103,7 +103,7 @@ test("A11-199: a manual brief with none of the five set says so, and leaves each
 });
 
 /** The brief of a request filed with the run's `team` on a machine whose Pick view lists `pickTeam`, for the request "x". */
-const teamBrief = (team: string | null, pickTeam: string | null) =>
+const teamBrief = (team: string | undefined, pickTeam: string | null) =>
   writerBriefText({ writing: FAKE_TRACKER_WRITING, ...WRITER, request: "x", mode: "quick", placement: "auto", form: {}, dir: "/d", team, pickTeam });
 /**
  * The Team bullet of a brief: the line `- **Team:**` and the four numbered steps under it.
@@ -132,9 +132,9 @@ test("A11-267: a request that carries a team names it first, over the Pick team;
   const requested = teamRuleOf(teamBrief("OPS", "A11"));
   assert.match(requested, /1\. \*\*The request's own team:\*\* `OPS`/);
   assert.match(requested, /2\. \*\*The configured tracker team:\*\* `A11`/, "the Pick team is still the second step, and OPS is not the Pick team");
-  const configured = teamRuleOf(teamBrief(null, "A11"));
+  const configured = teamRuleOf(teamBrief(undefined, "A11"));
   assertSaysEach(configured, [STEP_1_NONE, /2\. \*\*The configured tracker team:\*\* `A11`, the team the Pick view lists\./, ONLY_TEAM_STEP, NO_TEAM_STEP]);
-  const neither = teamRuleOf(teamBrief(null, null));
+  const neither = teamRuleOf(teamBrief(undefined, null));
   assertSaysEach(neither, [STEP_1_NONE, /2\. \*\*The configured tracker team:\*\* no team is set on this machine\./, ONLY_TEAM_STEP, NO_TEAM_STEP]);
 });
 

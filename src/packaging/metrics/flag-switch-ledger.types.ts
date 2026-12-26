@@ -19,4 +19,4 @@ export type TrackerListing = TrackerRow[] | RefusedListing;
 export type GateOrder = { subject: string; session: string; prompt: string; causeKey: string; };
 
 /** The inputs of the canary ledger: the canary state, the open rows read, and the hours since the flag's merge. */
-export type CanaryLedgerOptions = { state?: CanaryState | { unknown: string; }; openRows?: TrackerRow[] | null; hours?: number | null; };
+export type CanaryLedgerOptions = { state?: CanaryState | { unknown: string; }; openRows: TrackerRow[] | null; hours: number | null; };

@@ -193,6 +193,7 @@ export const COMPLETE_BODY = "## Region\n\nx.mjs\n\n## Acceptance\n\nnpm test\n\
  * @param reviewDecision GitHub's review decision: a string, null, or absent
  * @param labels label names to put on the pull request
  */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- GitHub gives `reviewDecision` as null when no review is required, and a query that does not select it leaves it undefined; pull-request-review-orders.test.ts feeds the reader each.
 export function ready(prNumber: number, reviewDecision: string | null | undefined, labels: string[] = []) {
   const pr: Record<string, unknown> = { number: prNumber, isDraft: false, isCrossRepository: false, headRefOid: HEAD,
     statusCheckRollup: [{ name: "gate", status: "COMPLETED", conclusion: "SUCCESS" }],

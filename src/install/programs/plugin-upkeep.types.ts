@@ -4,7 +4,7 @@ import type { PluginDependencies } from "../../plugins/manifest.ts";
 import type { StepResult } from "../../plugins/manifest.types.ts";
 
 /** Where pluginUpkeep reads its environment, and its stand-ins: the plugin dependencies, the module importer and the host file's text. */
-export type PluginUpkeepSeams = Readonly<{ env?: NodeJS.ProcessEnv; deps?: PluginDependencies; importModule?: ImportModule; hostText?: string | null }>;
+export type PluginUpkeepSeams = Readonly<{ env?: NodeJS.ProcessEnv; deps?: PluginDependencies; importModule?: ImportModule; hostText?: string }>;
 
 /** The steps the enabled plugins keep true, run once the update is done. */
 export type UpkeepSteps = () => readonly StepResult[];

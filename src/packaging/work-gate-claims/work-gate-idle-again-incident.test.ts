@@ -68,7 +68,7 @@ function run(directory: string, scenario: Scenario) {
   const releases: number[] = [];
   function ordersAt(minute: number) {
     return claimStallTick({ rows: keyed ? [] : [row], claimedComments: keyed ? [] : comments, openPrs: scenario.prs ?? [], mergedPrs: null, io: noGit, repo: "/repo",
-      now: T0 + minute * MIN, restartAt: null, agents: [...STANDING, { label: SESSION, status: (scenario.status ?? (() => "idle"))(minute) }], agentSessions: null, stateDir: directory,
+      now: T0 + minute * MIN, restartAt: null, agents: [...STANDING, { label: SESSION, status: (scenario.status ?? (() => "idle"))(minute) }], stateDir: directory,
       ledger: () => ledger, log: () => undefined, trackers: keyed ? [tracker] : [],
       // eslint-disable-next-line unicorn/prefer-structured-clone -- the read answers the state file's own JSON, which structuredClone would not give (undefined fields stay)
       read: () => JSON.parse(JSON.stringify(memory)), write: (_path: string, state: object) => { for (const k of Object.keys(memory)) delete memory[k]; Object.assign(memory, state); },

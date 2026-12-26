@@ -17,9 +17,14 @@ const MISUSES = "- Emergency-priority misuses (24h)";
 
 /** Everything `buildReport` needs besides the ledger, so a test varies only the ledger. */
 const rest = { merged: [], openPrs: [], journal: "", ledger: "", turns: [], handFixes: null, underspecified: underspecifiedReading([]) };
-const reportOf = (failureLedger: string | null | undefined) => journalStats.buildReport({ ...rest, failureLedger } as any, NOW);
-const linesOf = (failureLedger: string | null | undefined) => {
+const reportOf = (failureLedger: string | null) => journalStats.buildReport({ ...rest, failureLedger } as any, NOW);
+const linesOf = (failureLedger: string | null) => {
   const lines = orgRetro.renderReport(reportOf(failureLedger)).split("\n");
+  return [lines.find((line) => line.startsWith(USES)), lines.find((line) => line.startsWith(MISUSES))];
+};
+/** The two lines of a report whose reads never included a failure ledger (the key is absent). */
+const absentLines = () => {
+  const lines = orgRetro.renderReport(journalStats.buildReport({ ...rest } as any, NOW)).split("\n");
   return [lines.find((line) => line.startsWith(USES)), lines.find((line) => line.startsWith(MISUSES))];
 };
 
@@ -55,7 +60,7 @@ test("a day with no emergency-priority line prints 0 on both lines, not a missin
 test("a ledger nobody read, or one that does not parse, prints `unknown` on both lines, never 0", () => {
   const unknown = "(the failure ledger could not be read)";
   assert.deepEqual(linesOf(null), [`${USES}: unknown ${unknown}`, `${MISUSES}: unknown ${unknown}`], "a read nobody made");
-  assert.deepEqual(linesOf(undefined), [`${USES}: unknown ${unknown}`, `${MISUSES}: unknown ${unknown}`], "a read absent from the reads");
+  assert.deepEqual(absentLines(), [`${USES}: unknown ${unknown}`, `${MISUSES}: unknown ${unknown}`], "a read absent from the reads");
   assert.deepEqual(linesOf(`${EMERGENCY_PRIORITY_USED_KIND}\tnot-a-time\tagent-org#300:INC-1\n`), [`${USES}: unknown ${unknown}`, `${MISUSES}: unknown ${unknown}`],
     "a line that does not parse is a ledger read wrong, and a count read wrong is not a quiet day");
 });

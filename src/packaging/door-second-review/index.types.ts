@@ -5,6 +5,7 @@ export interface Review { when: string; state: string; commit: string; body: str
 export interface DiffSpec { hunkStart: number; index: string; added: string[] }
 
 /** The fields a fixture review is written from; `body` defaults to the verdict line naming `commit`. */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- left out writes the default verdict line, and `null` is a review GitHub gives with no body, which the door test passes
 export interface ReviewFields { commit: string; state: string; when: string; body?: string | null }
 
 /**

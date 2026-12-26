@@ -43,12 +43,13 @@ const named = (tickets: Record<string, unknown>) => hostFactsOf(parseTicketSetti
  * The rows of the contract `declared` against `host`, with the version and commands the test names.
  * @param declared the fields the contract declares, over the default ones
  * @param given the host, version and commands the test names, all optional
+ * @param given.noRelease whether the checkout is at no release, so that it has no version
  * @param given.host the host facts the contract is checked against
  * @param given.version the agent-org version reported, or null when none
  * @param given.commands whether a command is on the PATH
  */
-const rowsFor = (declared: Record<string, unknown>, { host = HOST, version = "0.260.0", commands = () => true }: RowsOptions = {}) =>
-  contractRows({ entry: "a11ign@a11ign-local", name: "a11ign", contract: contractOf({ ...DECLARED, ...declared }), host, agentOrgVersion: () => version, onPath: commands });
+const rowsFor = (declared: Record<string, unknown>, { host = HOST, version = "0.260.0", noRelease = false, commands = () => true }: RowsOptions = {}) =>
+  contractRows({ entry: "a11ign@a11ign-local", name: "a11ign", contract: contractOf({ ...DECLARED, ...declared }), host, agentOrgVersion: () => (noRelease ? null : version), onPath: commands });
 const kindsOf = (rows: readonly Pick<ContractRow, "kind">[]) => rows.map(({ kind }) => kind);
 
 test("a plugin with no contract declares none: no file, no metadata, no agentOrg, or a manifest that is not JSON", () => {
@@ -116,7 +117,7 @@ test("a contract of a major this atomaut does not read is the only row", () => {
 test("a version of atomaut outside the plugin's range is one row, and an unknown version is no mismatch", () => {
   assert.deepEqual(kindsOf(rowsFor({}, { version: "0.257.9" })), ["agent-org-range"]);
   assert.deepEqual(kindsOf(rowsFor({}, { version: "1.0.0" })), ["agent-org-range"], "the upper bound is exclusive");
-  assert.deepEqual(rowsFor({}, { version: null }), [], "a checkout at no release is not told apart: no row");
+  assert.deepEqual(rowsFor({}, { noRelease: true }), [], "a checkout at no release is not told apart: no row");
   assert.match(rowsFor({}, { version: "0.257.9" })[0].why, /This atomaut is 0\.257\.9, outside the >=0\.258\.0 <1\.0\.0 that a11ign@a11ign-local works with/);
 });
 

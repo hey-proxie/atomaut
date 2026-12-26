@@ -21,14 +21,14 @@ export const launcherAndServer = (): [number, ProcessFacts][] => [[LAUNCHER, old
  * The host, with the signals it was sent and the lines it said.
  * @param options the machine it stands in for
  * @param options.processes the table of processes
- * @param options.listeners who listens on the port
+ * @param options.listeners who listens on the port, or false when it cannot be read
  * @param options.ignoresTerm the pids that outlive SIGTERM; every other signalled process is gone
  */
 export function fakePortHost(options: FakePortOptions = {}) {
   const { processes = launcherAndServer(), listeners = [{ uid: UID, pid: SERVER }], ignoresTerm = [] } = options;
   const [table, signals, said, ports] = [new Map(processes), [] as string[], [] as string[], [] as number[]];
   const host: PortHost = {
-    listeners: (port) => { ports.push(port); return listeners; },
+    listeners: (port) => { ports.push(port); return listeners === false ? null : listeners; },
     process: (pid) => table.get(pid) ?? null,
     signal: (pid, signal) => { signals.push(`${signal} ${pid}`); deliver({ table, ignoresTerm }, pid, signal); },
     pause: () => undefined,

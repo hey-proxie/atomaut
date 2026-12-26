@@ -25,7 +25,6 @@ export const SHARED_FAILURE_NOT_SAME_KIND = "shared-failure-not-same";
  * @param given.wakes the red PRs held then released, or null when unread
  * @param given.notSameFailure the incidents closed as not the same failure, or null when unread
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- the counts are null when unread, and a null must read as none, which a default parameter does not give
 export function sharedFailureEvents({ wakes, notSameFailure }: SharedFailures): FailureEvent[] {
   return [
     ...(wakes ?? []).map(({ subject, at }) => ({ classKey: SHARED_FAILURE_HELD_KIND, ref: `${subject} ${utcDate(at)}` })),

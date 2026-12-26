@@ -338,7 +338,7 @@ test("HEY-25: a migration pass does not take a place ahead of an agent check lis
 test("HEY-25: an agent check no run holds says why, until a run takes it", async () => {
   const waiting = ["A11-1#1", "A11-2#1", "A11-3#1"].map((id, at) => check(id, { listedAt: at }));
   const board = world([...waiting, check("A11-4#1"), check("A11-5#1", { line: "For a week, nothing fails." }), check("A11-6#1", { line: "For a week, nothing breaks." }),
-    check("A11-7#1", { needs: { capability: "chairman-mac", why: "no Mac here", request: null } }), check("A11-8#1", { runner: "board" })],
+    check("A11-7#1", { needs: { capability: "chairman-mac", why: "no Mac here" } }), check("A11-8#1", { runner: "board" })],
   { merged: { "A11-4": [{ kind: "merged", url: "https://github.com/a11ign/control/pull/4", at: 10 * HOUR }], "A11-6": [{ kind: "merged", url: "https://github.com/a11ign/control/pull/6", at: 10 * HOUR }] } });
   await board.sweep();
   const reasons = () => Object.fromEntries(Object.values(board.checks()).map((one) => [one.id, one.waitingFor ?? null]));

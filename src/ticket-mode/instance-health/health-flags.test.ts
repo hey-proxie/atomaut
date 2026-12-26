@@ -39,7 +39,7 @@ test("any watchdog restart in the last day is flagged, with the last one's reaso
 });
 
 test("an instance that serves no figures flags nothing about them", () => {
-  assert.deepEqual([healthFlags(null, null), healthFlags(undefined, undefined)], [[], []]);
+  assert.deepEqual([healthFlags(null, null), healthFlags(null, null)], [[], []]);
 });
 
 test("a watchdog record that cannot be read is flagged, not shown as no restarts", () => {

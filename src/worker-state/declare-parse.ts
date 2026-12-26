@@ -67,13 +67,13 @@ function takeFlag({ argv, index, named, out }: TakeFlagArguments): number {
  * @param ctx.on the row it waits on, from `--on`
  * @param ctx.met the reading of a `done`, from `--met`
  */
-export function parseDeclaration(words: string[], { session, now, to = null, on = null, met = null }: ParseOptions): ParseOutcome {
+export function parseDeclaration(words: string[], { session, now, to, on, met }: ParseOptions): ParseOutcome {
   if (words.length === 0) return parseRefusal("no-state", `no state given: say one of ${DECLARED_STATES.join(", ")}`);
   if (session === null || !SESSION_NAME_SHAPE.test(session)) return parseRefusal("no-session", "no session: pass --session=<you>, or run from a herdr workspace the listing names");
   const [state, ...rest] = words;
   if (!(DECLARED_STATES as readonly string[]).includes(state)) return parseRefusal("unknown-state", `\`${state}\` is not a state: it is one of ${DECLARED_STATES.join(", ")}`);
-  if (on !== null && state !== "blocked") return parseRefusal("unexpected-argument", `--on is for \`blocked\`, and \`${state}\` names no row it waits on`);
-  if (met !== null && state !== "done") return parseRefusal("unexpected-argument", `--met is for \`done\`, and \`${state}\` reads no Done-when item`);
+  if (on !== undefined && state !== "blocked") return parseRefusal("unexpected-argument", `--on is for \`blocked\`, and \`${state}\` names no row it waits on`);
+  if (met !== undefined && state !== "done") return parseRefusal("unexpected-argument", `--met is for \`done\`, and \`${state}\` reads no Done-when item`);
   const base: DeclarationBase = { session, state: state as DeclaredState, at: now };
   if (state === "done") return doneDeclarationOf({ base, rest, met });
   if (state === "waiting-ci" || state === "waiting-review") return waitingDeclarationOf({ base, rest });
@@ -81,7 +81,7 @@ export function parseDeclaration(words: string[], { session, now, to = null, on 
 }
 
 function doneDeclarationOf({ base, rest, met }: DoneArguments): ParseOutcome {
-  if (met === null) return doneWithoutReading({ base, rest });
+  if (met === undefined) return doneWithoutReading({ base, rest });
   if (rest.length === 0) return parseRefusal("missing-row", "`done --met` names the row it closes: `done <row> --met=<n>:<comment>`");
   if (rest.length > 1) return parseRefusal("unexpected-argument", `\`done <row>\` takes one row, and got \`${rest.join(" ")}\``);
   const row = ROW_SHAPE.exec(rest[0]);
@@ -110,14 +110,14 @@ function blockedDeclarationOf({ base, rest, to, on, session }: BlockedArguments)
   if (row === null || Number(row[2]) <= 0) return parseRefusal("bad-row", `\`${rest[0]}\` is not a row (\`460\`, \`#460\` or \`<tracker key>#460\`)`);
   const reason = rest.slice(1).join(" ").trim();
   if (reason === "") return parseRefusal("missing-reason", "`blocked` needs the reason, because it is posted on the row and is the question the answerer reads");
-  if (on !== null) return blockedOnDeclaration({ base, row, reason, on, to });
-  if (to !== null && !SESSION_NAME_SHAPE.test(to)) return parseRefusal("no-session", `--to=${to} is not a session name`);
+  if (on !== undefined) return blockedOnDeclaration({ base, row, reason, on, to });
+  if (to !== undefined && !SESSION_NAME_SHAPE.test(to)) return parseRefusal("no-session", `--to=${to} is not a session name`);
   if (to === session) return parseRefusal("owed-to-self", `--to=${to} is you: your own answer label means the row waits on YOU, so it could never excuse a block on someone else`);
   return { declaration: { ...base, row: Number(row[2]), ...(row[1] === undefined ? {} : { rowKey: row[1] }), reason, to: to ?? DEFAULT_ANSWERER } };
 }
 
 function blockedOnDeclaration({ base, row, reason, on, to }: BlockedOnArguments): ParseOutcome {
-  if (to !== null) return parseRefusal("unexpected-argument", `--on and --to cannot both be given: --on owes no answer, so there is no one for --to=${to} to name`);
+  if (to !== undefined) return parseRefusal("unexpected-argument", `--on and --to cannot both be given: --on owes no answer, so there is no one for --to=${to} to name`);
   const waitsOn = ROW_SHAPE.exec(on);
   if (waitsOn === null || Number(waitsOn[2]) <= 0) return parseRefusal("bad-on", `--on=${on} is not a row (\`7\`, \`#7\` or \`<tracker key>#7\`)`);
   return { declaration: { ...base, row: Number(row[2]), ...(row[1] === undefined ? {} : { rowKey: row[1] }), reason, on: Number(waitsOn[2]), ...(waitsOn[1] === undefined ? {} : { onKey: waitsOn[1] }) } };

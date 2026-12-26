@@ -93,12 +93,13 @@ function blankedSince(fd: number, offset: number, cause: unknown): null {
  * @param take called for each line, with a view of it and whether a newline ended it
  * @param reading where to start, and how much to read at a time
  * @param reading.chunkBytes a parameter so a test can make a line span chunks
- * @param reading.from the byte to start at, or null to read from where the descriptor stands
+ * @param reading.from the byte to start at, or left out to read from where the descriptor stands
  */
-export function eachLine(fd: number, take: LineTaker, { chunkBytes = STORE_READ_CHUNK, from = null }: LineReading = {}): void {
+export function eachLine(fd: number, take: LineTaker, { chunkBytes = STORE_READ_CHUNK, from }: LineReading = {}): void {
   const chunk = Buffer.allocUnsafe(chunkBytes);
   let carry: Buffer = Buffer.alloc(0);
-  let position = from;
+  let position: number | null = null;
+  if (from !== undefined) position = from;
   for (let read = readSync(fd, chunk, 0, chunkBytes, position); read > 0; read = readSync(fd, chunk, 0, chunkBytes, position)) {
     carry = takeEndedLines(chunk.subarray(0, read), carry, take);
     if (position !== null) position += read;

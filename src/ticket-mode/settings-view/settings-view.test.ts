@@ -29,8 +29,8 @@ function viewOf(overrides: Overrides = {}): View {
   const ticketsRaw = overrides.tickets ?? (hostRaw.tickets as Record<string, unknown> | undefined) ?? {};
   return settingsView({
     entries: SCHEMA,
-    host: overrides.host === null ? refused("host.json", "host.json refused") : read("host.json", hostRaw),
-    tickets: overrides.tickets === null ? refused("host.json (tickets)", "tickets refused") : read("host.json (tickets)", ticketsRaw),
+    host: overrides.hostRefused === true ? refused("host.json", "host.json refused") : read("host.json", hostRaw),
+    tickets: overrides.ticketsRefused === true ? refused("host.json (tickets)", "tickets refused") : read("host.json (tickets)", ticketsRaw),
     project: overrides.project === undefined ? absent("project.json") : read("project.json", overrides.project),
     notes: overrides.notes ?? [],
     choice: overrides.choice ?? { saved: {}, host: {} },
@@ -101,7 +101,7 @@ test("a saved choice is in force from choice.json, and the host file's writer ch
 });
 
 test("a refused file shows its refusal and no rows of its own, and the other sections still render", () => {
-  const view = viewOf({ host: { tickets: { drafts: "yes" } }, tickets: null });
+  const view = viewOf({ host: { tickets: { drafts: "yes" } }, ticketsRefused: true });
   assert.deepEqual(view.refusals, [{ file: "host.json (tickets)", message: "tickets refused" }]);
   assert.equal(rowsOf(view).some((candidate) => candidate.key.startsWith("tickets.") && candidate.file === "host.json"), false, "no ticket key is drawn from the refused block");
   assert.ok(rowsOf(view).some((candidate) => candidate.key === "workers.haikuBrief"), "the host file's own keys still draw when the block is refused");
@@ -109,7 +109,7 @@ test("a refused file shows its refusal and no rows of its own, and the other sec
 });
 
 test("a host file that is refused draws none of its own keys, and names the refusal as its message", () => {
-  const view = viewOf({ host: null, tickets: {} });
+  const view = viewOf({ hostRefused: true, tickets: {} });
   assert.deepEqual(view.refusals.map((r) => r.file), ["host.json"]);
   assert.equal(rowsOf(view).some((candidate) => candidate.file === "host.json" && (candidate.key === "gh" || candidate.key.startsWith("gh.") || candidate.key.startsWith("github"))), false,
     "the host file's own gh and github keys are not drawn, though the tickets block's code host keys are");

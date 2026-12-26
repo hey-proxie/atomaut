@@ -75,7 +75,7 @@ export function createAsker({ ledger, parseWaits, run, cwd, env }: AskerDependen
       if (text.trim() === "") return { outcome: "refused", say: "no question was given on stdin; nothing was sent" };
       if (!isWhatClearsItNamed(text, parseWaits)) return namesNothingThatClears(row);
       const commandArguments = ["run", "prompt:session", "--", RECIPIENT, DECISION_FLAG];
-      return outcomeOf(run({ args: commandArguments, input: orderText({ ref, row, text, from: checked.from }), cwd, env }));
+      return outcomeOf(run({ args: commandArguments, input: orderText({ ref, row, text, from: checked.from ?? undefined }), cwd, env }));
     },
   };
 }
@@ -101,8 +101,8 @@ export function isWhatClearsItNamed(text: string, parseWaits: ParseWaits): boole
  * @param need.text the liaison's question
  * @param need.from the identity the message came from, for an event only
  */
-export function orderText({ ref, row, text, from = null }: OrderTextFields): string {
-  const message = from === null ? `the chairman's Telegram message ${ref}` : `message ${ref} from ${from} (speaker not verified)`;
+export function orderText({ ref, row, text, from }: OrderTextFields): string {
+  const message = from === undefined ? `the chairman's Telegram message ${ref}` : `message ${ref} from ${from} (speaker not verified)`;
   return [
     `Asked of you by the liaison, for a ruling; not from a session and not written by the chairman. It follows ${message}.`,
     `Row: ${row.repo}#${row.number}`,

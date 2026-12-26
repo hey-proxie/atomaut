@@ -420,7 +420,7 @@ function keepReading(record: typeof recordReading, reading: RetroReading, log: L
     if (record(reading) === "not recorded") log(`org-retro: ${READINGS_FILE} could not be read, so today's reading was not recorded.\n`);
   });
   if (recorded.ok) return;
-  const thrown = recorded.error as ThrownError | null | undefined;
+  const thrown = recorded.error as ThrownError | null;
   log(`org-retro: today's reading was not recorded (${String(thrown?.message ?? thrown).split("\n", 1)[0]}).\n`);
 }
 

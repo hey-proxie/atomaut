@@ -25,11 +25,11 @@ export type OpenPullRow = Readonly<{
 export type PullQueueNode = Readonly<{
   number: number;
   autoMergeRequest?: unknown;
-  mergeQueueEntry?: Readonly<{ state?: string; position?: number }> | null;
+  mergeQueueEntry: Readonly<{ state?: string; position?: number }> | null;
 }>;
 
 /** One check run of a commit: its name, its conclusion (lower case, `null` while it runs) and when it completed. */
-export type CheckRunBrief = Readonly<{ name: string; conclusion: string | null; completedAt?: string | null }>;
+export type CheckRunBrief = Readonly<{ name: string; conclusion: string | null; completedAt: string | null }>;
 
 /** The merged pull request GitHub associates with a commit: its number, title and the names of its labels. */
 export type OriginPull = Readonly<{ number: number; title: string; labels: readonly string[] }>;

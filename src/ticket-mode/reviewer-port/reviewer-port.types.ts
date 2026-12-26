@@ -49,7 +49,7 @@ export type ReviewKeep = (review: Review) => boolean;
 export type ClonedRepository = { key: string; repository: string };
 
 /** What a reviewer's start was answered with: its seat, whether it took a claim over, and why it has none. */
-export type LaunchedReviewer = Readonly<{ label: string; tookOver?: string | null; unclaimed?: string }>;
+export type LaunchedReviewer = Readonly<{ label: string; tookOver?: string; unclaimed?: string }>;
 
 /** The input of a review helper: the account, and the state the review is in. */
 export type ReviewInput = { login: string; state: string };

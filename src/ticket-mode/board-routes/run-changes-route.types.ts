@@ -14,8 +14,10 @@ export type RunChange = RunEvent & Readonly<{ key: string }>;
 export type RunChangesRead = Readonly<{
   changes: readonly RunChange[]; latest: Readonly<Record<string, LastEvent>>;
   /** The send-backs by kind and the heads held back since `since` (HEY-375), null when their record cannot be read, absent on a board that keeps none. */
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- run-changes-route.ts leaves it out with no state directory and gives null when the record cannot be read (countedSendBacks)
   sendBacks?: SendBackCounts | null;
   /** The pull requests held for paperwork now (HEY-393), whatever `since` is; null when their record cannot be read, absent on a board that keeps none. */
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- run-changes-route.ts leaves it out with no state directory and gives null when the record cannot be read (paperwork/held-now.ts)
   paperworkHolds?: readonly PaperworkHold[] | null;
 }>;
 

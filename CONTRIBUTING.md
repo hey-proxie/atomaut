@@ -29,6 +29,7 @@ One cached check of your change — the lint, the typecheck and the tests your c
 ```sh
 npm test          # the whole suite
 npm run lint      # ESLint over src/, scripts/, plugins/ and ui/
+npm run lint:types # the ESLint rules that need type information, over the same files
 npm run typecheck # the whole program
 ```
 

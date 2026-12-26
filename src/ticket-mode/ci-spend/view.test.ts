@@ -14,7 +14,7 @@ const job = (labels: string[], minutes: number) => ({ labels, startedAt: "2026-1
 const run = (id: number, createdAt: string, jobs: BranchCiRun["jobs"]): BranchCiRun => ({ id, headSha: `head-${id}`, createdAt, status: "completed", jobs });
 const SINCE = Date.parse("2026-10-25T11:00:00Z");
 
-const queue = recordRuns(enqueue(emptyQueue(3), [ticket("NBF-1")], { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: null }), "NBF-1", { read: [run(1, "2026-10-25T09:00:00Z", [job(["macos-14"], 2)]), run(2, "2026-10-25T11:30:00Z", [job(["ubuntu-latest"], 4)])], now: 1 });
+const queue = recordRuns(enqueue(emptyQueue(3), [ticket("NBF-1")], { choice: { model: "sonnet", effort: "high" }, now: 0 }), "NBF-1", { read: [run(1, "2026-10-25T09:00:00Z", [job(["macos-14"], 2)]), run(2, "2026-10-25T11:30:00Z", [job(["ubuntu-latest"], 4)])], now: 1 });
 
 test("A11-261: the run's figures count from its first start and the ticket's count every push, against the budget", () => {
   const entry = { ...find(queue, "NBF-1")!, ciSince: SINCE };

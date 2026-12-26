@@ -116,7 +116,6 @@ function isNothingFound(found: ReturnType<typeof recoverableWork>): boolean {
  * @param given.moved whether a session moved between two instants
  * @param given.resentAt when each session was last re-sent to, in ms
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- the restart acted on is null when none was, and a default would only cover undefined, so the fallback stays
 export function recoverableWork<D extends SessionAt>({ now, restartAt, actedRestart, agents, paneText, lastActive, deliveries, moved, resentAt }: RecoverableWorkInput<D>): RecoverableWork<D> {
   const isRecent = restartAt !== null && restartAt > (actedRestart ?? 0) && now - restartAt <= RESTART_ACT_HORIZON_MS;
   const { interrupted, thrashed } = pausesOf({ agents, now, resentAt, lastActive, paneText });
@@ -128,8 +127,8 @@ export function recoverableWork<D extends SessionAt>({ now, restartAt, actedRest
 function pausesOf({ agents, now, resentAt, lastActive, paneText }: PausesInput): Pauses {
   const wakeable = wakeableSessions({ agents, now, resentAt, lastActive });
   const texts = new Map(wakeable.map((a) => ([a.label, paneText(a.label)] as [string, string | null])));
-  const interrupted = wakeable.filter((a) => isPaneInterrupted(texts.get(a.label))).map((a) => a.label);
-  const thrashed = wakeable.filter((a) => isPaneThrashed(texts.get(a.label))).map((a) => a.label);
+  const interrupted = wakeable.filter((a) => isPaneInterrupted(texts.get(a.label) ?? null)).map((a) => a.label);
+  const thrashed = wakeable.filter((a) => isPaneThrashed(texts.get(a.label) ?? null)).map((a) => a.label);
   return { interrupted, thrashed };
 }
 

@@ -9,7 +9,7 @@ import type { ensureLabelsOn, moveTrackerStatus } from "./board-writes.ts";
 export type BoardingFiling = {
   issueNumber: number; url: string; boarding: { label: string; status: string; };
   session: string | null; laneLabels: string[]; milestone: string | null;
-  releaseLabel?: string | null; kindLabel?: string | null; lead?: string; tracker?: Tracker;
+  releaseLabel: string | null; kindLabel: string | null; lead?: string; tracker?: Tracker;
 };
 
 /** The `gh` calls and writes a boarding makes, each one injectable. */

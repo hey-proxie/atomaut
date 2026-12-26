@@ -27,9 +27,11 @@ export type DeclarationFile = { tracker: TrackerDeclaration[] };
  * One holder's shelving at one tick: the shelved rows, and the held rows that shelve them. `heldIn` is the keyed tracker the held rows are in (absent for the home tracker's), which is where a row
  * write goes; `null` when one holder's held rows are in two trackers, whose bare numbers a row write cannot tell apart, so none is made.
  */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- heldIn is left out for the home tracker (blocking-impact.ts:331) and null when a holder's held rows are in two trackers (blocking-impact.ts:326), and both are kept in the saved state file
 export type Holding = { rows: number[]; heldRows: number[]; heldIn?: string | null };
 
 /** `escalated` is the episode's product-manager order (agent-org#1426), absent in a record written before it, which reads as `false`. */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- heldIn is left out for the home tracker (blocking-impact.ts:331) and null when a holder's held rows are in two trackers (blocking-impact.ts:326), and both are kept in the saved state file
 export type Episode = { since: number; rows: number[]; heldRows: number[]; fired: boolean; escalated?: boolean; heldIn?: string | null };
 
 /**

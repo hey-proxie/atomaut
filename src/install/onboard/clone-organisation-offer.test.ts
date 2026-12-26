@@ -30,7 +30,7 @@ test("Yes writes tickets.cloneOrganisation true, and a second run asks nothing",
 });
 
 /** Onboards a machine whose organisation holds `listed`, with a yes ready, and asserts that nothing was asked or written. */
-async function assertNotAsked(listed: readonly string[] | null): Promise<void> {
+async function assertNotAsked(listed: readonly string[] | false): Promise<void> {
   const made = machine({ listed, answer: true });
   await onboard(options({ start: false }), made.deps);
   assert.deepEqual([made.asked, chosen(made.home)], [[], undefined], String(listed));
@@ -40,7 +40,7 @@ async function assertNotAsked(listed: readonly string[] | null): Promise<void> {
 function machine({ listed = OTHERS, answer = false }: MachineChoices = {}) {
   const host = createFakeCodeHost("octo");
   host.seedOwners(null);
-  if (listed !== null) host.seedRepositories("a11ign", [...listed]);
+  if (listed !== false) host.seedRepositories("a11ign", [...listed]);
   const asked: AskedQuestion[] = [];
   const prompts: Prompts = { ...pressEnter(), confirm: async ({ message, initial }) => { if (message.startsWith("Let the board")) asked.push({ message, initial }); return message.startsWith("Let the board") && answer; } };
   return { ...laptop({ codeHost: () => host, prompts }), asked };
@@ -48,7 +48,7 @@ function machine({ listed = OTHERS, answer = false }: MachineChoices = {}) {
 
 test("an organisation with no other repository, or one that cannot be listed, is not asked about", async () => {
   await assertNotAsked(OTHERS.slice(0, 2));
-  await assertNotAsked(null);
+  await assertNotAsked(false);
 });
 
 test("without a terminal nothing is asked and the answer is no", async () => {

@@ -77,7 +77,7 @@ const ITEMS = [
 ];
 const isOpen = (item: FixtureItem) => item.closedAt === undefined;
 
-const bodyOf = ({ session, released }) => claimRecordComment({ session, branch: `agent/x-${session}`, worktree: `../wt-${session}`, nothing: null, released });
+const bodyOf = ({ session, released }) => claimRecordComment({ session, branch: `agent/x-${session}`, worktree: `../wt-${session}`, released });
 
 /**
  * The REST answers the store's reader asks for, one item at a time. A pull request's issue record reads a second after its own, so the store must ask `pulls/{n}`, which is what `pr list` reads.

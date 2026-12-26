@@ -104,7 +104,7 @@ const TODAYS_LEADS_LIST = "dbca070c4bb7934ff1e9cdc9505f9edee638d98fcff10963b18d5
 
 test("#2620: the three tool units, the wrapper and the leads list render to TODAY'S text for the recorded a11ign values", () => {
   assert.equal(Object.keys(TODAYS_TEXT).length, 6, "POSITIVE CONTROL: six units (three services, three timers), not a subset");
-  const rendering = { host: plainHost, units, projectUnitsDir: null };
+  const rendering = { host: plainHost, units, projectUnitsDir: "" };
   for (const [unit, digest] of Object.entries(TODAYS_TEXT)) {
     assert.equal(sha256(shippedUnitText(unit, rendering) ?? ""), digest, `${unit} is not byte-identical to the unit the host runs`);
   }
@@ -116,7 +116,7 @@ test("#2620: the three tool units, the wrapper and the leads list render to TODA
 });
 
 test("#2620: NO UNIT IS RENAMED -- the tool's units carry the names they had, and the shadow window's two (#2867)", () => {
-  assert.deepEqual(shippedUnits({ directory: SHIPPED_DIR, projectUnitsDir: null, prefix: "a11ign-", declaredKeys: new Set(["causes", "units"]) }), [
+  assert.deepEqual(shippedUnits({ directory: SHIPPED_DIR, projectUnitsDir: "", prefix: "a11ign-", declaredKeys: new Set(["causes", "units"]) }), [
     "a11ign-board-report.service", "a11ign-board-report.timer",
     "a11ign-compile-cache-prune.service", "a11ign-compile-cache-prune.timer",
     "a11ign-confidence-post.service", "a11ign-confidence-post.timer",
@@ -170,7 +170,7 @@ test("#2620: the tool's directory holds the original eight (six since the `gh` w
   assert.equal(hostData.length, 1, "POSITIVE CONTROL: one is host data");
   assert.deepEqual(inTool, [...TOOL_ENTRIES].toSorted(compareCodeUnits), "the tool's directory holds exactly what the tool records");
   for (const name of hostData) assert.ok(!existsSync(join(SHIPPED_DIR, name)), `${name} is host.json's now, not a file`);
-  assert.deepEqual(unclassifiedEntries({ shippedDir: SHIPPED_DIR, projectUnitsDir: null, units, host: plainHost }), [], "and nothing in it is classified nowhere");
+  assert.deepEqual(unclassifiedEntries({ shippedDir: SHIPPED_DIR, projectUnitsDir: "", units, host: plainHost }), [], "and nothing in it is classified nowhere");
 });
 
 /** A tool directory and a project directory holding exactly the classified entries (the tool's, and the fixture project's declared `units.own`), in a temp directory. */
@@ -227,7 +227,7 @@ const ACME_HOST = parseHostConfig(JSON.stringify({
   gh: { workers: "/srv/ci/workers", leads: "/srv/ci/leads", leadsHeader: ["acme's leads"], leadsWorkspaces: [{ id: "x1", role: "lead" }] },
 }));
 const ACME_UNITS = parseUnitsDeclaration(JSON.stringify({ units: { prefix: "acme-", boardReportWorkflow: "daily.yml", own: [] } }));
-const ACME = { host: ACME_HOST, units: ACME_UNITS, projectUnitsDir: null };
+const ACME = { host: ACME_HOST, units: ACME_UNITS, projectUnitsDir: "" };
 
 test("#2620: a fixture project's paths and prefix change the units, the wrapper and the leads list", () => {
   const work = shippedUnitText("acme-work-tick.service", ACME) ?? "";
@@ -236,7 +236,7 @@ test("#2620: a fixture project's paths and prefix change the units, the wrapper 
   assert.match(work, /^Environment=PATH=\/srv\/ci\/bin:/m);
   assert.match(work, /^Environment=HOME=\/srv\/ci$/m);
   assert.match(shippedUnitText("acme-work-tick.timer", ACME) ?? "", /^Requires=acme-work-tick\.service$/m);
-  assert.deepEqual(shippedUnits({ directory: SHIPPED_DIR, projectUnitsDir: null, prefix: "acme-", declaredKeys: new Set() }).filter((u) => u.endsWith(".service")),
+  assert.deepEqual(shippedUnits({ directory: SHIPPED_DIR, projectUnitsDir: "", prefix: "acme-", declaredKeys: new Set() }).filter((u) => u.endsWith(".service")),
     ["acme-board-report.service", "acme-compile-cache-prune.service", "acme-confidence-post.service", "acme-crash-recover.service", "acme-kernel-reboot.service", "acme-manager-spend-post.service", "acme-otel-receiver.service", "acme-shadow-window.service", "acme-tmp-prune.service", "acme-trace-ingest.service", "acme-trace-publish-serve.service", "acme-trace-publish.service", "acme-trace-weekly.service", "acme-work-tick.service", "acme-worktree-prune.service"], "the prefix names the tool's units");
   const acmeWrapper = githubWrapper().file(wrapperInputsOf(ACME_HOST)).expected ?? "";
   for (const text of [work, acmeWrapper]) assert.doesNotMatch(text, /\/home\/agent/, "and none of a11ign's host survives");
@@ -249,7 +249,7 @@ test("#2620: a fixture project's paths and prefix change the units, the wrapper 
 
 function assertHumanHomeFlagged(root: string) {
   writeFileSync(join(root, "acme-job.service"), "[Service]\nExecStart=/usr/bin/true\nEnvironment=GH_CONFIG_DIR=/srv/ci/.config/gh\n");
-  const shipped = { shippedDir: root, projectUnitsDir: null };
+  const shipped = { shippedDir: root, projectUnitsDir: "" };
   const human = (dependencies: object) => identityDrift({ ...shipped, ...dependencies }).filter((f: ProblemFinding) => f.problem === "DECLARES THE HUMAN ACCOUNT");
   assert.equal(human({ host: ACME_HOST, units: ACME_UNITS }).length, 1, "/srv/ci/.config/gh IS the person's on a host whose home is /srv/ci");
   assert.deepEqual(human({ host: plainHost, units: ACME_UNITS }), [], "CONTROL: on the recorded a11ign host (home /home/agent) the same line is somebody else's directory, so nothing is flagged");

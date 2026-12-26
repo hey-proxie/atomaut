@@ -26,6 +26,7 @@ async function goingAt(codeHost: RerunCodeHost, ask: RerunAsk): Promise<GoingWhy
 }
 
 /** Whether `codeHost` says a run behind `ask`'s addresses is still going at its head: undefined when the host has no such read, null when it cannot say or throws. */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the code host's optional runsInProgress gives undefined when it has no such read (not asked, goingAt returns no sentence) and null when the read fails or throws (asked, not readable: runsGoingAt's catch), and goingAt tells them apart
 async function runsGoingAt(codeHost: RerunCodeHost, ask: RerunAsk): Promise<boolean | null | undefined> {
   try {
     return await codeHost.runsInProgress?.(ask.addresses, ask.head);

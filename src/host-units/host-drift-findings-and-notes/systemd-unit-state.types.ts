@@ -13,12 +13,12 @@ export type UnitStateOptions = ShippedDependencies & {
 };
 
 /** The part of a unit's state that says whether its timer window ended on its own. */
-export type UnitTimerState = { enabled: string | null; windowEnded?: WindowEnd | null; };
+export type UnitTimerState = { enabled: string | null; windowEnded: WindowEnd | null; };
 
 /** One shipped unit's state: its installed copy, what systemd says about it, and its timer window. */
 export type UnitState = {
     unit: string; present: boolean; current: boolean | null; identityRevert: string[];
-    enabled: string | null; active: string | null; windowEnded?: WindowEnd | null;
+    enabled: string | null; active: string | null; windowEnded: WindowEnd | null;
 };
 
 /** Whether the installed copy of a unit exists and matches the shipped one, and the identity lines only the installed copy holds. */

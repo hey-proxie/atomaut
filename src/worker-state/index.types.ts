@@ -27,7 +27,7 @@ export type DoneWhenReading = { item: number; comment: string };
 export type Refusal = { refused: "no-state" | "unknown-state" | "missing-pr" | "bad-pr" | "missing-row" | "bad-row" | "missing-reason" | "unexpected-argument" | "no-session" | "owed-to-self" | "unknown-tracker" | "no-such-row" | "ambiguous-row" | "row-closed" | "unreadable-row" | "bad-on" | "on-closed" | "on-self" | "missing-met" | "bad-met" | "unknown-comment" | "no-claim" | "unmet-done-when"; why: string };
 
 /** The facts about one pull request the excuse rules read; `IdlePr` carries them, and `checksPending` is the gate's. */
-export type PrFact = { number?: number; repoKey?: string; reviewDecision?: string | null; checksPending?: boolean };
+export type PrFact = { number?: number; repoKey?: string; reviewDecision: string | null; checksPending?: boolean };
 
 /**
  * What the gate knows about the claim a declaration is read against. `ownPrs` are the claim's OPEN pull requests; `mergedPr` is one merged since

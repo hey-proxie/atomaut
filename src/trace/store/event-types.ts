@@ -12,9 +12,18 @@ import type { Tokens } from "../pricing/tokens.ts";
 export type TraceEvent = {
   id: string; kind: "turn" | "wake" | "compaction" | "gh_call" | "deferral" | GithubKind; source: "transcript" | "wake-ledger" | "github" | "gh-ledger" | "deferral-log"; at: number; session: string; row: number | null;
   pr: number | null; repo: string | null; cause: string | null; causeKey: string | null; wakeId: string | null; model?: string; tokens?: Tokens;
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the stored JSON lines on disk hold costUsd as null and as an absent key (a line written before the field), so both forms stay in the type
   costUsd?: number | null; toolRead?: ToolRead | null; toolCall?: ToolCall | null; transcript?: string; wallClockMs?: number | null; toolMs?: number | null; deliveryLagMs?: number | null; bytes?: number; sidechain?: boolean; harness?: "codex";
-  rows?: number[]; prs?: number[]; touchedRows?: number[]; touchedPrs?: number[]; actor?: string | null; seq?: number; claimant?: string; name?: string; state?: string | null; status?: string; headSha?: string; mergeSha?: string; startedAt?: number;
+  rows?: number[]; prs?: number[]; touchedRows?: number[]; touchedPrs?: number[];
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the stored JSON lines on disk hold actor as null and as an absent key, so both forms stay in the type
+  actor?: string | null; seq?: number; claimant?: string; name?: string;
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the stored JSON lines on disk hold state as null and as an absent key, so both forms stay in the type
+  state?: string | null; status?: string;
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the stored JSON lines on disk hold headSha as null, for a review whose commit GitHub no longer has, and as an absent key
+  headSha?: string | null; mergeSha?: string; startedAt?: number;
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the stored JSON lines on disk hold completedAt as null and as an absent key, so both forms stay in the type
   completedAt?: number | null; how?: "delivered" | "gone"; outcome?: "merged" | "unmerged" | WakeOutcome | null; runId?: string | null; repoWrite?: boolean; ghCommands?: number; account?: string; resource?: string; cost?: number | null; exit?: number; command?: string; workspace?: string;
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the stored JSON lines on disk hold keyedBy as null and as an absent key, so both forms stay in the type
   script?: string; sessionId?: string; keyedBy?: "session" | "time" | null; unkeyed?: "script" | "no-turn";
   /** a turn's reasoning effort as Claude Code wrote it on the transcript record; ABSENT when the record carried none, which is not `low` (agent-org#469) */
   effort?: string;

@@ -5,8 +5,10 @@ import type { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
  * `totalCount` is how many check runs exist, for when a page was not read.
  */
 export type LabOptions = {
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- labWorld gives a left-out leg its default conclusion, and cross-repository-red-refusal.test.ts passes null for no check run
   prLeg?: string | null;
   prLog?: string | Error;
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- labWorld gives a left-out leg its default conclusion, and cross-repository-red-refusal.test.ts passes null for no check run
   trunkLeg?: string | null;
   trunkLog?: string | Error;
   comments?: string[];

@@ -246,7 +246,7 @@ function ciGateFacts(number: number) {
  * @param facts.testsFirst the tests its rows name, its first commit and its reviews
  */
 export function mergeReadiness(facts: MergeFacts): MergeReadiness {
-  const { pr, required, runs, mainTipIso, behindBy, branchTip, closes = [], prLabels = [], session = null, approvals = undefined, testsFirst = undefined } = facts;
+  const { pr, required, runs, mainTipIso, behindBy, branchTip, closes, prLabels, session, approvals = undefined, testsFirst = undefined } = facts;
   const missingLookups = missingLookupsOf({ pr, required, runs, mainTipIso, behindBy, branchTip, closes, prLabels, approvals, testsFirst });
   if (missingLookups.length > 0) return cannotSayReadiness(pr.number, missingLookups);
   const notes = pr.state === "OPEN" ? []
@@ -290,7 +290,7 @@ function readinessReasons(facts: ReadinessFacts): string[] {
  * @param need.testsFirst the tests its rows name, its first commit and its reviews
  * @returns the missing lookups, in the order the reason names them
  */
-function missingLookupsOf({ pr, required, runs, mainTipIso, behindBy, branchTip, closes, prLabels, approvals, testsFirst }: Parameters<typeof mergeReadiness>[0]): (string | false)[] {
+function missingLookupsOf({ pr, required, runs, mainTipIso, behindBy, branchTip, closes, prLabels, approvals, testsFirst }: Omit<MergeFacts, "session">): (string | false)[] {
   return [
     required === null && "the required status checks for `main` (branch protection)", runs === null && `the check runs for head ${pr.headRefOid.slice(0, 10)}`, mainTipIso === null && "the current tip of `main`",
     behindBy === null && "whether this head contains `main`'s tip (the compare API)", branchTip === null && "the branch's real tip (`git ls-remote`)", closes === null && "which rows this PR would close (the closingIssuesReferences lookup)",

@@ -2,7 +2,7 @@
 export type WorktreeReadOptions = { declared?: boolean };
 
 /** The release tags, and the cut time of the newest one, that a case replaces in place of the defaults. */
-export type AgreementOverrides = { tags?: string[] | null; newestCutAt?: number | null };
+export type AgreementOverrides = { tags?: string[]; tagsUnread?: boolean; newestCutAt?: number; ageUnknown?: boolean };
 
 /** A worktree's reading when its copy resolves to a version. */
 export type ResolvedWorktree = { resolved: string };

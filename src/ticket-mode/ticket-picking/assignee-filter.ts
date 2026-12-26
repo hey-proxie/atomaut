@@ -47,18 +47,18 @@ export function defaultScope(pickDefault: string, viewer: Viewer): string {
  * @param scope the chosen scope
  * @param options the signed-in person, the instance's count of the open tickets and the wider list
  * @param options.viewer the signed-in person, or null when the tracker could not say
- * @param options.held who holds the open tickets, as an instance counts them, or null when the list holds every ticket
+ * @param options.held who holds the open tickets, as an instance counts them, or left out when the list holds every ticket
  * @param options.universe the wider list of tickets, which names a chosen person who holds none listed
  */
 export function scopeChips(tickets: readonly Owned[], scope: string, options: ScopeOptions): ScopeChip[] {
-  const { viewer, held = null, universe = tickets } = options;
+  const { viewer, held, universe = tickets } = options;
   const count = (value: string) => tickets.filter((t) => isInScope(t, value, viewer)).length;
-  const people = held === null ? peopleOfTickets(tickets, viewer) : peopleOfHeld(held, viewer);
+  const people = held === undefined ? peopleOfTickets(tickets, viewer) : peopleOfHeld(held, viewer);
   const chosenPerson = universe.find((t) => t.assignee?.id === scope)?.assignee;
   if (chosenPerson && !people.has(scope)) people.set(scope, { name: chosenPerson.name, count: 0 });
   const chip = (value: string, text: string, n: number): ScopeChip => ({ scope: value, text, count: n, pressed: scope === value });
   const yours = held?.people.find((person) => person.id === viewer?.id)?.count ?? count(YOU);
-  return [...(viewer === null ? [] : [chip(YOU, `${viewer.name} (you)`, yours)]), chip(ANYONE, "Anyone", held === null ? tickets.length : held.total), chip(UNASSIGNED, "Unassigned", held === null ? count(UNASSIGNED) : held.unassigned), ...othersOf(people, scope)];
+  return [...(viewer === null ? [] : [chip(YOU, `${viewer.name} (you)`, yours)]), chip(ANYONE, "Anyone", held === undefined ? tickets.length : held.total), chip(UNASSIGNED, "Unassigned", held === undefined ? count(UNASSIGNED) : held.unassigned), ...othersOf(people, scope)];
 }
 
 /**

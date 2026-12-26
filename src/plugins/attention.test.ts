@@ -18,7 +18,7 @@ const FAIL: PluginCheck = { name: "token", ok: false, detail: "no token", fix: "
 
 function healthOf(host: unknown, over: Partial<Parameters<typeof pluginHealth>[0]> = {}): PluginHealth {
   const catalog = over.catalog ?? defaultCatalog();
-  return pluginHealth({ catalog, providers: resolveProviders(host, catalog), messaging: { provider: null, why: "off" }, load: NO_LOAD, checks: {}, version: "v9.9.9", ...over });
+  return pluginHealth({ catalog, providers: resolveProviders(host, catalog), messaging: { provider: null, why: "off" }, load: NO_LOAD, checks: {}, messagingFailure: null, version: "v9.9.9", ...over });
 }
 
 const NO_CLAUDE: ClaudePlugins = { readable: true, plugins: [] };

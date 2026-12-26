@@ -5,7 +5,7 @@
 import { refusalStatus } from "../lib/text/gh-status.ts";
 import { markerPathOf, readMarker, writeMarker } from "../trunk-red/trunk-marker-file.ts";
 import type { WorkflowMarker } from "../trunk-red/trunk-marker-file.types.ts";
-import type { Addressee, AttributionInput, Attribution, CheckAnnotation, FactsSeams, KeyedRepository, NewestAfterRunsSeams, NoSuchWorkflowSeams, OriginPr, ReadAttempt, RecheckAnswer, RunListsAnswers, RunListsError, TrunkReadOptions, TrunkRedFacts, TrunkRedOrder, TrunkSource, VerdictInput, VerdictRun, VerdictRunPayload } from "./trunk-red.types.ts";
+import type { Addressee, AttributionInput, Attribution, CheckAnnotation, FactsSeams, KeyedRepository, NewestAfterRunsSeams, NoSuchWorkflowSeams, OriginPr, ReadAttempt, RecheckAnswer, RunListsAnswers, RunListsError, TrunkReadOptions, TrunkRedFacts, TrunkRedOrder, TrunkRedReading, TrunkSource, VerdictInput, VerdictRun, VerdictRunPayload } from "./trunk-red.types.ts";
 import { summarizeTestLog, testIdentity } from "../queue/parent-recheck-summary.ts";
 import { REPO } from "../project/project-identity.ts";
 import { subjectRef } from "../review/review-attribution.ts";
@@ -171,7 +171,7 @@ function attributionParagraph(attribution: Attribution) {
  * A repository found to have no such workflow is not asked again for a day, because the call can never succeed.
  * @param options how `gh` is run (`run`); the repository read (`source`, omitted for the primary project, whose calls are then exactly what they were); where the markers live (`stateDir`); and the clock and the line's destination
  */
-export function readTrunkRed(options: TrunkReadOptions = {}): TrunkRedFacts | null | undefined {
+export function readTrunkRed(options: TrunkReadOptions = {}): TrunkRedReading {
   const { run = defaultRun, source = PRIMARY_TRUNK, now = Date.now(), report = (line) => process.stderr.write(`${line}\n`) } = options;
   const markerPath = markerPathOf(source.repo, source.workflow, options.stateDir);
   const marker = readMarker(markerPath);
@@ -181,7 +181,7 @@ export function readTrunkRed(options: TrunkReadOptions = {}): TrunkRedFacts | nu
   return verdictOf({ run, source, answers: lists.answers, marker, markerPath, now, report });
 }
 
-function verdictOf({ run, source, answers, marker, markerPath, now, report }: VerdictInput): TrunkRedFacts | null | undefined {
+function verdictOf({ run, source, answers, marker, markerPath, now, report }: VerdictInput): TrunkRedReading {
   const newest = newestAfterRuns(answers, { marker, markerPath, now, report });
   if (newest === null) return undefined;
   const isRunRed = newest.conclusion === "failure";
@@ -242,7 +242,7 @@ function newestAfterRuns(answers: (any[] | null)[], { marker, markerPath, now, r
  * @param seams.runRed whether the run itself read red
  * @returns the facts, or `null` when a green run says the trunk is not red, `undefined` when its jobs could not be read
  */
-function factsOfNewestRun({ run, source, repo, newest, runRed }: FactsSeams): TrunkRedFacts | null | undefined {
+function factsOfNewestRun({ run, source, repo, newest, runRed }: FactsSeams): TrunkRedReading {
   const jobsRead = tryRead(() => rows().jobsOfRun(repo, newest.id, run) as any[]);
   const jobs = jobsRead ?? [];
   const failedJobs = jobs.filter((j: any) => j.conclusion === "failure").map((j: any) => String(j.name));
@@ -362,7 +362,7 @@ function recheckRecordedIn(message: string | undefined): RecheckAnswer | null {
  * @param given.now the clock's reading
  * @param given.report where a line that cannot be unsaid is written
  */
-function noSuchWorkflow(source: TrunkSource, marker: WorkflowMarker | null, { markerPath, now, report }: NoSuchWorkflowSeams): null | undefined {
+function noSuchWorkflow(source: TrunkSource, marker: WorkflowMarker | null, { markerPath, now, report }: NoSuchWorkflowSeams): TrunkRedReading {
   if (marker?.state === "present") {
     report(`${source.repo}: ${source.workflow} on main answered 404 though it had runs before, so its trunk is not read`);
     return undefined;

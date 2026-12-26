@@ -235,10 +235,9 @@ export function attributedSession(status: any): string | null {
  * @param statuses The commit statuses on the review's commit.
  * @returns
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a null status list is a real input (the commit's statuses were not read), and a default would not replace it
-function statusesNaming(review: any, statuses: any[] | null | undefined): any[] {
+function statusesNaming(review: any, statuses: any[]): any[] {
   const url = reviewUrlOf(review);
-  return url === "" ? [] : (statuses ?? []).filter((status) => targetUrlOf(status) === url);
+  return url === "" ? [] : statuses.filter((status) => targetUrlOf(status) === url);
 }
 
 /**
@@ -253,7 +252,7 @@ function statusesNaming(review: any, statuses: any[] | null | undefined): any[] 
  * @param statuses the commit statuses on that review's commit
  * @returns
  */
-export function reviewingSession(review: any, statuses: any[] | null | undefined): string | null {
+export function reviewingSession(review: any, statuses: any[]): string | null {
   const named = sessionsNamedBy(statusesNaming(review, statuses));
   return named.length === 1 ? named[0] : null;
 }
@@ -324,9 +323,8 @@ export function parityOwner(prNumber: number | string): string {
  * @param given.statuses The commit statuses on the commit.
  * @returns the offending session names, distinct, in first-seen order
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a null status list is a real input (the commit's statuses were not read), and a default would not replace it
 export function parityViolationsOnCommit({ prNumber, statuses }: CommitParityInput): string[] {
   const owner = parityOwner(prNumber);
-  return sessionsNamedBy((statuses ?? []).filter((status) => !isRetiredHistory(status)))
+  return sessionsNamedBy(statuses.filter((status) => !isRetiredHistory(status)))
     .filter((session) => session !== owner);
 }

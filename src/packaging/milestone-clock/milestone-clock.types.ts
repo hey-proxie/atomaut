@@ -7,7 +7,7 @@ export type RowOptions = { labels?: string[]; createdMinutesAgo: number; body?: 
 export type StateCase = [string, BoardRow, RegExp, RegExp];
 
 /** The inputs of one milestone-clock tick: the open rows, the pull requests read, and the minutes since the last merge. */
-export type ClockTickInputs = { rows: BoardRow[] | null; prs?: Record<string, unknown>[] | null; lastMerge?: number | null };
+export type ClockTickInputs = { rows: BoardRow[] | null; prs: Record<string, unknown>[] | null; lastMerge: number | null };
 
 /** One reading of the org-health tick, identified by the signal it reports. */
 export type SignalReading = { signal: string };

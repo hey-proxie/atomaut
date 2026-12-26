@@ -38,10 +38,10 @@ function send(text: string, options: SendOptions = {}) {
   const directory = mkdtempSync(join(tmpdir(), "caller-class-"));
   try { return sendInto(directory, text, options); } finally { rmSync(directory, { recursive: true, force: true }); }
 }
-function sendInto(directory: string, text: string, { sender = null, status = "working", append }: SendOptions) {
+function sendInto(directory: string, text: string, { sender, status = "working", append }: SendOptions) {
   const reported: string[] = [];
   const path = join(directory, "queue");
-  const code = promptOrQueue({ run: () => "{}", label: "worker-4452", text, agents: agents(status), path, stance: STANCE.ORDER, sender, sleep: () => {}, now: NOW,
+  const code = promptOrQueue({ run: () => "{}", label: "worker-4452", text, agents: agents(status), path, stance: STANCE.ORDER, sender: sender ?? null, sleep: () => {}, now: NOW,
     ledger: { report: (line) => { reported.push(line); }, ...(append ? { append: append as never } : {}) } });
   const entries = ledgerEntriesAt(path);
   const queued = (() => { try { return readFileSync(path, "utf8").trim().length > 0; } catch { return false; } })();

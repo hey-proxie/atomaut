@@ -82,9 +82,9 @@ test("a11ign#4879: the daily confidence reading's pair ships, its service names 
   const timer = read("confidence-post.timer.in");
 
   assert.ok(TOOL_ENTRIES.includes("confidence-post.service.in") && TOOL_ENTRIES.includes("confidence-post.timer.in"));
-  const listed = shippedUnits({ directory: SHIPPED_DIR, projectUnitsDir: null, prefix: "a11ign-", declaredKeys: new Set() });
+  const listed = shippedUnits({ directory: SHIPPED_DIR, projectUnitsDir: "", prefix: "a11ign-", declaredKeys: new Set() });
   assert.ok(listed.includes("a11ign-confidence-post.service") && listed.includes("a11ign-confidence-post.timer"), `the pair is shipped (${listed.join(", ")})`);
-  assert.deepEqual(unclassifiedEntries({ shippedDir: SHIPPED_DIR, projectUnitsDir: null }), [], "and nothing in the host directory is classified nowhere");
+  assert.deepEqual(unclassifiedEntries({ shippedDir: SHIPPED_DIR, projectUnitsDir: "" }), [], "and nothing in the host directory is classified nowhere");
 
   const rendered = render(service);
   assert.equal(hostVariableAsRun([rendered]), "/p/.agent-org/host.json", "POSITIVE CONTROL: the service names the host's declaration");
@@ -130,16 +130,16 @@ test("#4071: the OTel receiver's unit is listed where this guard looks -- classi
   assert.ok(TOOL_ENTRIES.includes("otel-receiver.service.in"));
   assert.ok(LONG_RUNNING_TEMPLATES.includes("otel-receiver.service.in"), "`enable --now` on the SERVICE is what starts it: no timer does");
   assert.ok(!TOOL_ENTRIES.includes("otel-receiver.timer.in"));
-  const listed = shippedUnits({ directory: SHIPPED_DIR, projectUnitsDir: null, prefix: "a11ign-", declaredKeys: new Set() });
+  const listed = shippedUnits({ directory: SHIPPED_DIR, projectUnitsDir: "", prefix: "a11ign-", declaredKeys: new Set() });
   assert.ok(listed.includes("a11ign-otel-receiver.service"), "and `host:check` / `host:install` see it");
-  assert.deepEqual(unclassifiedEntries({ shippedDir: SHIPPED_DIR, projectUnitsDir: null }), [], "and nothing in the host directory is classified nowhere");
+  assert.deepEqual(unclassifiedEntries({ shippedDir: SHIPPED_DIR, projectUnitsDir: "" }), [], "and nothing in the host directory is classified nowhere");
 
   const stray = temporaryDirectory("otel-shipped-");
   for (const name of TOOL_ENTRIES) if (existsSync(join(SHIPPED_DIR, name))) copyFileSync(join(SHIPPED_DIR, name), join(stray, name));
   mkdirSync(join(stray, "monitoring"));
-  assert.deepEqual(unclassifiedEntries({ shippedDir: stray, projectUnitsDir: null }), []);
+  assert.deepEqual(unclassifiedEntries({ shippedDir: stray, projectUnitsDir: "" }), []);
   copyFileSync(join(SHIPPED_DIR, "otel-receiver.service.in"), join(stray, "stray-otel.service.in"));
-  assert.deepEqual(unclassifiedEntries({ shippedDir: stray, projectUnitsDir: null }).map((finding) => finding.unit), ["stray-otel.service.in"]);
+  assert.deepEqual(unclassifiedEntries({ shippedDir: stray, projectUnitsDir: "" }).map((finding) => finding.unit), ["stray-otel.service.in"]);
 });
 
 testEach("#4071: installed as the tool, the OTel receiver's unit runs its program from the tool and takes no configurable address", [

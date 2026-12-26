@@ -75,6 +75,7 @@ export type CandidateRun = { module: string; args: unknown; copyDir: string; spa
 export type CandidateSpawn = (file: string, arguments_: string[], options: SpawnSyncOptionsWithStringEncoding) => Pick<SpawnSyncReturns<string>, "status" | "stdout" | "stderr" | "signal" | "error">;
 
 /** The inputs that make the record of one tick. */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the record file holds both facts: a plain tick leaves `bootId` out (buildRecord, shadow-window-program.ts) and a windowed tick whose boot id cannot be read (currentBootId returns null) writes null; old files hold both.
 export type BuildRecordInput = { tickMs: number; tick: number | null; live: any[]; candidate: CandidateAnswer; gapBefore: GapBefore; now: Date; bootId?: string | null; };
 
 /** The gap of ticks missing before one tick, or null when none can be told. */
@@ -87,7 +88,7 @@ export type NextTickInput = { liveDir: string; after: number | null; notBefore?:
 export type CopyRefresh = { liveDir: string; copyDir: string; };
 
 /** The inputs of one windowed tick, with the time window and the systemd unit it stops by. */
-export type WindowTickInput = LiveJob & { timerUnit: string; now?: Date; bootId?: string | null; disableTimer?: (unit: string) => void; };
+export type WindowTickInput = LiveJob & { timerUnit: string; now?: Date; bootId?: string; disableTimer?: (unit: string) => void; };
 
 /** The result of one windowed tick. */
 export type WindowOutcome = { status: "NOT-OPEN" | "ENDED" | "STOPPED" | "QUIET" | "RECORDED"; cause?: string; record?: TickRecord; ticks?: number; };

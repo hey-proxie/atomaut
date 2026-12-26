@@ -41,7 +41,7 @@ const SHA = (n: number) => `${String(n).padStart(4, "0")}${"a".repeat(36)}`;
  * @param options.age minutes before T0 the entry was enqueued, 12 by default
  * @param options.state the queue state the entry is in, `AWAITING_CHECKS` by default
  * @param options.position the entry's place in the queue, 1 by default
- * @param options.sha the head commit of the entry's group, the pull request's own by default, `null` for none
+ * @param options.sha the head commit of the entry's group, the pull request's own by default
  */
 const entry = (pull: number, { age = 12, state = "AWAITING_CHECKS", position = 1, sha = SHA(pull) }: EntryOptions = {}): QueueEntry =>
   ({ state, enqueuedAt: new Date(T0 - age * MIN).toISOString(), position, headSha: sha, pull, pullId: `PR_node_${pull}` });
@@ -120,7 +120,7 @@ test("(1) an entry is named only when AWAITING_CHECKS for MORE than ten minutes 
   assert.equal(named(entry(1, { state: "MERGEABLE" })), 0, "a MERGEABLE entry has passed its checks");
   const runsWithOne = new Map<string, number | null>([[SHA(1), 2]]);
   assert.equal(named(entry(1), runsWithOne), 0, "a run exists");
-  assert.equal(named(entry(1, { sha: null })), 0, "an entry whose group has no head commit has nothing to ask the runs of");
+  assert.equal(named({ ...entry(1), headSha: null }), 0, "an entry whose group has no head commit has nothing to ask the runs of");
   assert.equal(minutesStood({ ...entry(1), enqueuedAt: "not a time" }, T0), null, "a time that does not parse names nothing");
 });
 

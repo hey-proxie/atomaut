@@ -53,7 +53,7 @@ export type MoveAction = () => Promise<Answer>;
 export type OwnerSend = Readonly<{ movedTo: string; filing: ElsewhereFiling }>;
 
 /** What a test changes of its board: the run (null for none), the ticket's text, the connections, what the owning board answers, operations of the tracker, and the pool's Remove. */
-export type MoveBoardOptions = Readonly<{ entry?: Entry | null; publish?: boolean; unheld?: boolean; description?: string; connections?: readonly Connection[]; answer?: () => Promise<ForwardAnswer>; over?: Partial<TicketSource>; remove?: MoveRouteDependencies["remove"] }>;
+export type MoveBoardOptions = Readonly<{ entry?: Entry; noEntry?: boolean; publish?: boolean; unheld?: boolean; description?: string; connections?: readonly Connection[]; answer?: () => Promise<ForwardAnswer>; over?: Partial<TicketSource>; remove?: MoveRouteDependencies["remove"] }>;
 
 /** The answer of a move that filed its ticket, as a test reads it. */
 export type FiledAnswer = Readonly<{ filed: unknown }>;

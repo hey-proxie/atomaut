@@ -1,7 +1,7 @@
 // @ts-check
 import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
 import { armabilityOf } from "./pr-hold-state.ts";
-import { authorshipVerdict } from "../ownership/lane-ownership.ts";
+import { authorshipVerdict, loadLanes } from "../ownership/lane-ownership.ts";
 import { trimmedRunOrOwn } from "../plugins/rows.ts";
 import { EXIT } from "../arm-pr/exit-codes.ts";
 import { outsideArmOn } from "../arm-pr/outside-arm.ts";
@@ -59,7 +59,7 @@ export function main() {
  * @returns the exit code, one of `EXIT`
  */
 export function runArmPr(seams: ArmSeams): number {
-  const { argv, env, run, sleep = defaultSleep, log = console.log, error = console.error, lanes, deliberate } = seams;
+  const { argv, env, run, sleep = defaultSleep, log = console.log, error = console.error, lanes = loadLanes(), deliberate } = seams;
   const number = flagValue(argv, "pr");
   const repository = flagValue(argv, "repo") ?? env.GITHUB_REPOSITORY;
   if (!number || !repository) return refuseNoTarget(error);

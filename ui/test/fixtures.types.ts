@@ -3,7 +3,7 @@ import type { ConfigView, FilingsView, People, PickView, ProjectView, QueueView,
 import type { VIEWER } from "./fixtures.ts";
 
 /** The fields a fixture ticket takes: its key and project, who has it, its Goal labels, and any other field of a ticket. */
-export type TicketFields = Readonly<{ key: string; project?: string | null; assignee?: typeof VIEWER | null; goals?: readonly string[] }> & Partial<Omit<TicketView, "key" | "project" | "labels">> & Readonly<{ labels?: readonly Readonly<{ name: string; group: string | null }>[] }>;
+export type TicketFields = Readonly<{ key: string; project?: string; assignee?: typeof VIEWER; goals?: readonly string[] }> & Partial<Omit<TicketView, "key" | "project" | "assignee" | "labels">> & Readonly<{ labels?: readonly Readonly<{ name: string; group: string | null }>[] }>;
 
 /** A failure an instance answers with: the status and its sentence, and, as `ticket:ui`'s proxy sends beside a "cannot reach" sentence, the last answer it kept. */
 export type Failure = Readonly<{ status: number; error: string; lastKnown?: Readonly<{ value: unknown; readAt: string }> }>;
@@ -57,7 +57,7 @@ export type InstanceAnswers = Readonly<{
  * Used by the component checks (as the client's `fetch`) and by the page checks (answered through Playwright's `page.route`), so both see the same instance.
  */
 export type Stand = Readonly<{
-  connections?: readonly ViewConnection[]; refusal?: string | null; connectionsFail?: boolean; instances?: Readonly<Record<string, InstanceAnswers>>; fallback?: InstanceAnswers;
+  connections?: readonly ViewConnection[]; refusal?: string; connectionsFail?: boolean; instances?: Readonly<Record<string, InstanceAnswers>>; fallback?: InstanceAnswers;
   /** Leaves every call to an instance unanswered, as one that is slow to answer does, while the connections are read. */
   holdInstance?: boolean;
   /** Leaves only the queue unanswered, as a slow queue read does. */

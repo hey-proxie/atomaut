@@ -14,6 +14,7 @@ export type PullToolDependencies = Readonly<{ board: BoardClient }>;
 export type ClosedPull = Readonly<{ url: string; key: string; heading: string; branch: string; commits: number; files: number; filesComplete: boolean; successor?: string }>;
 
 /** A pull request's record as the board answers it: `reviewGate` is what `review` would judge its checks as (HEY-329), absent when the board could not say; `failures` is there when asked for. */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the queue run is null when the host read of its run failed (queue-run.ts queueRunOf) and left out when the request does not ask for it (queue-run.ts queueRunAsked)
 export type BoardPullRecord = PullRecord & Readonly<{ reviewGate?: string; waitsForRunner?: string; paperworkHold?: RecordHold; failures?: readonly CheckFailure[]; queueRun?: QueueRun | null }>;
 
 /** What the board answers to a review start: the sentence it says. */

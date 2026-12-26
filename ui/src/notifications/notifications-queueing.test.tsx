@@ -65,7 +65,7 @@ describe("the Done notification of a request whose tickets were not queued", () 
     });
     const opened = await panelOver([finished({ tickets: TWO, queueAfter: QUEUE_AFTER, afterWriting: { notQueued: SENTENCE } })], { more });
     instance = opened.board.instance;
-    await waitFor(() => expect(textOf(note()?.querySelector(".notification-not-queued-text"))).toBe(SENTENCE));
+    await waitFor(() => expect(textOf(note()?.querySelector(".notification-not-queued-text") ?? null)).toBe(SENTENCE));
     expect(chips()).toEqual([["A11-143", ""], ["A11-144", ""]]);
     expect(textOf(queueThem())).toBe("Queue them");
     fireEvent.click(queueThem() as HTMLButtonElement);
@@ -77,7 +77,7 @@ describe("the Done notification of a request whose tickets were not queued", () 
 
   it("of a run that recorded it queued them, while the live queue no longer holds one: the amber note says so and offers Queue them for it, and no queued line shows", async () => {
     await panelWith({ tickets: TWO, queueAfter: QUEUE_AFTER, afterWriting: { queued: 2 } }, queueHolding("A11-143"));
-    await waitFor(() => expect(textOf(note()?.querySelector(".notification-not-queued-text"))).toBe("Queued when the request finished, but A11-144 is no longer on the queue."));
+    await waitFor(() => expect(textOf(note()?.querySelector(".notification-not-queued-text") ?? null)).toBe("Queued when the request finished, but A11-144 is no longer on the queue."));
     expect(chips()).toEqual([["A11-143", "Queued"], ["A11-144", ""]]);
     expect(item().querySelector(".notification-queued")).toBeNull();
     expect(textOf(queueThem())).toBe("Queue them");
@@ -88,7 +88,7 @@ describe("the Done notification of a request whose tickets were not queued", () 
     await panelWith({ tickets: TWO, queueAfter: QUEUE_AFTER, afterWriting: { notQueued: SENTENCE } }, queueHolding(), { more: { post: (path) => (path === "/api/queue" ? refusal : { runs: [] }) } });
     await waitFor(() => expect(queueThem()).not.toBeNull());
     fireEvent.click(queueThem() as HTMLButtonElement);
-    await waitFor(() => expect(textOf(note()?.querySelector("[role=alert]"))).toBe(` Not queued: ${refusal.error}`));
+    await waitFor(() => expect(textOf(note()?.querySelector("[role=alert]") ?? null)).toBe(` Not queued: ${refusal.error}`));
     expect(queueThem()?.disabled).toBe(false);
   });
 

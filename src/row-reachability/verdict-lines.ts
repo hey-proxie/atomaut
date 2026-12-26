@@ -167,12 +167,12 @@ const EMPTY_REGION_NOTE = "  NOTE: this row's `## Region` section yielded NO pat
  * to "check the section names files" sends them to add paths that do not exist, which `row-file` would
  * then reserve under B4 for a row that changes nothing. The declaration is the one `row-file` demands,
  * read through the same `declaresNoCommit`.
- * @param region the declared region entries, or null when the body has no Region section
+ * @param region the declared region entries, or left out when the body has no Region section
  * @param opts the options
  * @param opts.declaredNoCommit whether the row declared that it has no files
  */
-function unreadRegionNote(region: number | null | undefined, { declaredNoCommit = false }: NoCommitDeclaration = {}): string[] {
-  if (region === null || region === undefined) return [NO_REGION_SECTION_NOTE];
+function unreadRegionNote(region: number | undefined, { declaredNoCommit = false }: NoCommitDeclaration = {}): string[] {
+  if (region === undefined) return [NO_REGION_SECTION_NOTE];
   if (region > 0) return [];
   return [declaredNoCommit ? NO_COMMIT_REGION_NOTE : EMPTY_REGION_NOTE];
 }
@@ -198,7 +198,7 @@ function unsearchedPopulationNote(refs: number): string[] {
  * @param state the issue state
  * @param closedAt when the issue closed
  */
-export function finishedRowVerdict(row: number, state: string, closedAt: string | null | undefined): Verdict {
+export function finishedRowVerdict(row: number, state: string, closedAt: string | undefined): Verdict {
   return { code: EXIT.BLOCKED, lines: [
     `#${row} IS ${state}${closedAt ? ` (${closedAt})` : ""} — there is nothing to start.`,
     "  Region and symbol checks say nothing here: a finished row's region is clear and its symbols are",

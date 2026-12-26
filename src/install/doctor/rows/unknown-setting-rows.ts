@@ -21,7 +21,8 @@ export async function unknownSettingChecks(dependencies: DoctorDependencies): Pr
   const names = unknownNames(dependencies);
   if (names.length === 0) return [];
   const newer = (await dependencies.newerVersions?.()) ?? [];
-  const isNewerFormat = (formatInFile(dependencies) ?? 0) > FORMAT_VERSION;
+  const format = formatInFile(dependencies);
+  const isNewerFormat = typeof format === "number" && format > FORMAT_VERSION;
   const unnamed = isNewerFormat ? ofNewerFile : mistyped;
   return names.map((name) => rowOf(name, newer, unnamed));
 }

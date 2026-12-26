@@ -28,7 +28,7 @@ async function reviewing(now?: Clock): Promise<Reviewing> {
 
 /** NBF-1's run in the world `made`, parked on an access hand-back: it holds no pull request, the tracker links none, and the person's pull request stands in `state` with `body`. */
 function accessHandBack(made: Reviewing, body: string, state: "open" | "merged" | "closed" = "merged"): void {
-  parkedNeedsHuman(made, { held: false, linked: false, body: null, reason: "access: the workers App lost push after the repository moved" });
+  parkedNeedsHuman(made, { held: false, linked: false, body: "none", reason: "access: the workers App lost push after the repository moved" });
   seedPullAt(made.codeHost, made.person, { body, state });
 }
 
@@ -111,7 +111,7 @@ test("HEY-108: a run whose ticket the tracker completed is not searched", async 
 
 test("HEY-108: the host's state of a pull request the run holds never replaces one the tracker read as merged", async () => {
   const made = await reviewing();
-  parkedNeedsHuman(made, { reason: QUESTION, state: "merged", body: null });
+  parkedNeedsHuman(made, { reason: QUESTION, state: "merged", body: "none" });
   made.store.set({ ...made.store.get(), entries: [{ ...run(made), review: [{ repo: "agent-org", url: PR }, { repo: "agent-org", url: made.person }] }] });
   seedPullAt(made.codeHost, PR, { body: "Closes NBF-1", state: "open" });
   seedPullAt(made.codeHost, made.person, { body: "Closes NBF-1", state: "open" });
@@ -133,7 +133,7 @@ test("HEY-108: the code host is asked once in ten minutes for a key, and again a
 
 test("HEY-108: a needs-human run that holds a pull request is given no other, and one whose pull request merged is not searched", async () => {
   const open = await reviewing();
-  parkedNeedsHuman(open, { reason: QUESTION, state: "open", body: null });
+  parkedNeedsHuman(open, { reason: QUESTION, state: "open", body: "none" });
   seedMerged(open.codeHost, open.person, "Closes NBF-1");
   await open.pool.refreshTracker();
   assert.deepEqual(run(open).review?.map(({ url }) => url), [PR], "the pull request it holds stays the only one");

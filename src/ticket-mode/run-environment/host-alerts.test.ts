@@ -20,12 +20,12 @@ const LOCKUP_AT = Date.UTC(2026, 9, 25, 15, 20, 0);
 const HANG_DIFFERS = "kernel.softlockup_panic is 1 now, wanted 0. The chairman applies the text host-kernel.ts holds.";
 
 
-/** A pool over a clock the test moves, whose host reads and serve check answer what `host` holds now, `over` being how it starts. A false `withReads` is a pool made without host reads, as every other test makes one; a null `unitPrefix` is a project with no units. */
-function watched({ withReads = true, unitPrefix = "atomaut-", ...over }: WatchedOptions = {}) {
+/** A pool over a clock the test moves, whose host reads and serve check answer what `host` holds now, `over` being how it starts. A false `withReads` is a pool made without host reads, as every other test makes one; a `withoutUnitPrefix` is a project with no units, so the /tmp alert names no job. */
+function watched({ withReads = true, withoutUnitPrefix = false, ...over }: WatchedOptions = {}) {
   let clock = T0;
   const host: HostFixture = { tmp: 100, writers: [], writersSince: [], lockup: undefined, hang: undefined, failing: new Set(), hanging: new Set(), gate: null, asked: 0, serves: [], checkouts: [], ...over };
   const read = <T>(name: string, answer: HostAnswer<T>) => async () => { host.asked += 1; if (host.failing.has(name)) throw new Error(`${name} refused`); if (host.hanging.has(name)) await new Promise<never>(() => {}); if (host.gate !== null) await host.gate; return answer(); };
-  const reads: HostAlertReads = { unitPrefix: unitPrefix ?? undefined, tmpEntries: read("tmp", () => host.tmp), tmpWriters: (since) => read("writers", () => { host.writersSince.push(since); return host.writers; })(), softLockupAt: read("lockup", () => host.lockup), hangSettings: () => { if (host.failing.has("hang")) throw new Error("hang refused"); return host.hang; }, projectCheckouts: read("checkouts", () => host.checkouts) };
+  const reads: HostAlertReads = { unitPrefix: withoutUnitPrefix ? undefined : "atomaut-", tmpEntries: read("tmp", () => host.tmp), tmpWriters: (since) => read("writers", () => { host.writersSince.push(since); return host.writers; })(), softLockupAt: read("lockup", () => host.lockup), hangSettings: () => { if (host.failing.has("hang")) throw new Error("hang refused"); return host.hang; }, projectCheckouts: read("checkouts", () => host.checkouts) };
   const made = poolFixture({ keys: [], now: () => clock });
   const pool = made.restart({ hostReadMs: 20, serveCheck: async () => host.serves, ...(withReads ? { hostAlertReads: reads } : {}) });
   const historyFile = join(made.settings.stateDir, TMP_READINGS_FILE);
@@ -73,7 +73,7 @@ test("HEY-35: the live reads name the job under the primary project's own unit p
 });
 
 test("HEY-35: a board with no unit prefix says /tmp is over its limit and names no job", async () => {
-  const run = watched({ tmp: 1_738, unitPrefix: null });
+  const run = watched({ tmp: 1_738, withoutUnitPrefix: true });
   await run.advance(0);
   assert.doesNotMatch(run.pool.hostAlerts()[0].sentence, /tmp-prune/);
 });

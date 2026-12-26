@@ -98,15 +98,15 @@ const herdrSaying = (status: string | null) => ({ file, args }: Asked) => {
  * @param given the tick's inputs
  * @param given.queued the handoffs written to the queue file before the tick
  * @param given.stdin the gate's orders, one JSON line each
- * @param given.herdr the status herdr reports for the one session, or null when herdr cannot answer
+ * @param given.herdrDown true when herdr cannot answer, and otherwise it reports the session as working
  */
-function runTick({ queued, stdin = "", herdr = "working" as string | null }: TickOptions) {
+function runTick({ queued, stdin = "", herdrDown = false }: TickOptions) {
   const directory = temporaryDirectory("wake-tick-");
   const ledger = join(directory, "wake-ledger");
   writeFileSync(handoffQueuePath(ledger), queued.map((h) => JSON.stringify(h)).join("\n") + "\n");
   const entry = asProgram(pathToFileURL(WAKE_ENTRY), [`--ledger=${ledger}`], () => main(() => stdin));
   const environment = { HOME: directory, ATOMAUT_HOST: hostFileWithoutStateDirectory(), [SETTLE_TEST_CLOCK_ENV]: "0" };
-  return answeringPrograms(herdrSaying(herdr), () => inProcess(entry, environment));
+  return answeringPrograms(herdrSaying(herdrDown ? null : "working"), () => inProcess(entry, environment));
 }
 
 test("THE CONTROL: A REAL TICK OVER A QUIET QUEUE SAYS NOTHING ABOUT A BACKLOG", async () => {
@@ -122,7 +122,7 @@ test("THE CONTROL: A REAL TICK OVER A QUIET QUEUE SAYS NOTHING ABOUT A BACKLOG",
 test("A TICK THAT CANNOT REACH herdr STILL PRINTS THE BACKLOG -- the worst tick to be silent on", async () => {
   const now = Date.now();
   const queued = backlogOf("product-manager", 2, { now, gap: 10 }).map((h) => ({ ...h, queuedAt: now - 3_600_000 }));
-  const ran = await runTick({ queued, herdr: null });
+  const ran = await runTick({ queued, herdrDown: true });
 
   assert.match(ran.stderr, /QUEUE BACKLOG product-manager: 2 authored order\(s\) waiting/);
   assert.match(ran.stderr, /CANNOT ASK: herdr did not answer/, "and the tick did take that exit");

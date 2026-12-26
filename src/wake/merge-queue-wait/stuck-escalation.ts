@@ -51,13 +51,13 @@ import type { AlreadyEscalatedLine, ClearedReask, CouldNotEscalate, EscalationOp
  * @param given.record writes a cause key down as escalated.
  * @param given.unavailable the reason a session cannot answer now, or `null`.
  * @param given.repoOf the repository a keyed subject names, or `null`.
- * @param given.ask the asker that posts the question, or `null` to opt out.
+ * @param given.ask the asker that posts the question, or absent to opt out.
  * @param given.boardOf the board a filed row is put on, or `null`.
  */
 export function escalateStuck(stuck: string[],
-  { run = guardedGh, log = (line: string) => process.stderr.write(line), escalated = new Set(), record = () => {}, unavailable = () => null, repoOf: repositoryOf = codeRepositoryOf, ask = null, boardOf = primaryBoard }: EscalationOptions = {}) {
+  { run = guardedGh, log = (line: string) => process.stderr.write(line), escalated = new Set(), record = () => {}, unavailable = () => null, repoOf: repositoryOf = codeRepositoryOf, ask, boardOf = primaryBoard }: EscalationOptions = {}) {
   const labelled = [];
-  for (const line of stuck) labelled.push(...escalateOneLine(line, { run, log, escalated, record, unavailable, repoOf: repositoryOf, ask, boardOf }));
+  for (const line of stuck) labelled.push(...escalateOneLine(line, { run, log, escalated, record, unavailable, repoOf: repositoryOf, ask: ask ?? null, boardOf }));
   return labelled;
 }
 

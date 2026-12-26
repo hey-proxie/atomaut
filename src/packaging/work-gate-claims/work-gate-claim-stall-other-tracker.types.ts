@@ -8,7 +8,7 @@ export type StallOrder = { session: string; cause: string; subject: string; caus
 
 /** The fixture the claim-stall tick reads: the home tracker, the second trackers, the workers and the state. */
 export type StallWorld = { home?: { rows: object[]; comments: object[] }; trackers?: TrackerClaims[]; workers?: Record<string, string>; stateDir?: string; ledger?: string;
-  io?: object; labelEventsOf?: (row: number, repository: string) => null; agentSessions?: Map<string, string> | null };
+  io?: object; labelEventsOf?: (row: number, repository: string) => null; agentSessions?: Map<string, string> };
 
 /** The first nudge of a fixture, the minutes at which it was nudged, and the nudge memory left behind. */
 export type NudgeReading = { at: number[]; first: StallOrder | undefined; memory: Record<string, any> };

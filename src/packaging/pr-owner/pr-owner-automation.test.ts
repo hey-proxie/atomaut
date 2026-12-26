@@ -68,11 +68,11 @@ test("CONTROL: a worker account's pull request on an automation/ branch still re
 });
 
 test("a red writer pull request is ordered to ceo in words that name the writer, not that nobody could be named", () => {
-  const orders = stalledPrOrders([owned(pr5283())], { nowMs: NOW });
+  const orders = stalledPrOrders([owned(pr5283())], { required: null, nowMs: NOW });
   assert.equal(orders.length, 1, "POSITIVE CONTROL: the red pull request is ordered at all");
   assert.equal(orders[0].session, "ceo");
   assert.match(orders[0].prompt, /writer app opened it on an `automation\/` branch/);
   assert.doesNotMatch(orders[0].prompt, /NOBODY COULD BE NAMED/);
-  const worker = stalledPrOrders([owned(pr5283({ author: { login: WORKER_ACCOUNT } }))], { nowMs: NOW });
+  const worker = stalledPrOrders([owned(pr5283({ author: { login: WORKER_ACCOUNT } }))], { required: null, nowMs: NOW });
   assert.match(worker[0].prompt, /NOBODY COULD BE NAMED/, "CONTROL: the worker account's pull request is still the nobody-order");
 });

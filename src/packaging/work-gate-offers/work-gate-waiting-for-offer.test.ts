@@ -25,9 +25,9 @@ const factsOf = (state: RefFact["state"]): WaitFacts => ({ items: { [REF]: fact(
 /**
  * The numbers `partitionUnclaimed` offers and the reasons it shelves, for one set of ready rows.
  * @param readyRows the Ready rows, as `waiting` builds them
- * @param waitFacts the wait facts, or `null` or `undefined` when they are absent
+ * @param waitFacts the wait facts, or absent when they were not read
  */
-function split(readyRows: ReturnType<typeof waiting>[], waitFacts: WaitFacts | null | undefined) {
+function split(readyRows: ReturnType<typeof waiting>[], waitFacts?: WaitFacts) {
   const { offerable, blocked } = partitionUnclaimed(readyRows, [], { waitFacts });
   return { offered: offerable.map((row) => Number(row.number)), blocked };
 }
@@ -64,7 +64,7 @@ test("a `closed` wait is shelved while the reference is open, and offered once i
 test("a wait that is unknown is offered, and so is a row whose facts were not read at all", () => {
   assert.deepEqual(split([waiting(52, "soon")], factsOf("open")).offered, [52]);
   assert.deepEqual(split([waiting(53, `merged ${REF}`)], { items: {} }).offered, [53]);
-  assert.deepEqual(split([waiting(54, `merged ${REF}`)], null).offered, [54]);
+  assert.deepEqual(split([waiting(54, `merged ${REF}`)]).offered, [54]);
   assert.deepEqual(split([waiting(55, `merged ${REF}`)], undefined).offered, [55]);
 });
 

@@ -78,7 +78,7 @@ export function armedAlready({ number, repo, run, error = console.error }: Armed
 export function readPr({ number, repo, run, error }: PullReadWithError): PullView {
   try {
     const view = reads.readPullForArming({ repo, number, run });
-    return { labels: view.labels, prBody: view.body, state: view.state, author: view.author, failure: null };
+    return { labels: view.labels, prBody: view.body, state: view.state, author: view.author ?? null, failure: null };
   } catch (error_) {
     return unreadPr({ number, failure: (error_ as Error).message, error });
   }

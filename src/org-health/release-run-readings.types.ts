@@ -12,13 +12,14 @@ export type FailedJob = { id?: number, name: string, steps: string[] };
 /**
  * `jobs` and `pending` are read only when the newest verdict is a failure; `null` is a read that was refused
  */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- GitHub's job and changeset reads: `null` is a refused gh read (readReleaseRuns' `jobs: Array.isArray(jobs) ? jobs : null`), and the key is left out while the newest verdict is not a failure (readReleaseRuns' `return { runs }`)
 export type ReleaseRuns = { runs: ReleaseRun[], jobs?: FailedJob[] | null, pending?: string[] | null };
 
 /** One repository's release read: its runs (`null` is a refused list) and, while the newest verdict is a failure, the failed job's first error line. */
 export type ReleaseFailureRead = { repo: string, runs: ReleaseRuns | null, firstError?: FirstError };
 
 /** The runs the tick already read, by repository, so a repository's runs are not asked for twice: `null` for a refused list. */
-export type KnownReleaseRuns = { known?: Record<string, ReleaseRuns | null | undefined> };
+export type KnownReleaseRuns = { known?: Record<string, ReleaseRuns | null> };
 
 /** The input of the job read: the `gh` runner, the repository, the run's id, and which fields `jq` keeps (`named` for each job's name and conclusion, `failed` for the failing jobs and their steps). */
 /** A read that answers JSON, or throws when it is refused. */

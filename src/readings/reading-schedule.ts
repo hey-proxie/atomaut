@@ -26,8 +26,7 @@ export function nextNotBefore({ body, comments }: NextNotBeforeInput): string | 
  *
  * @param comments the row's comments, each with its body
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a caller passes null for a missing list, which a default parameter does not replace, so the fallback stays
-export function readingsPosted(comments: readonly CommentWithBody[] | null | undefined): Set<number> {
+export function readingsPosted(comments: readonly CommentWithBody[] | null): Set<number> {
   const posted = new Set<number>();
   const listed = comments ?? [];
   for (const comment of listed) {
@@ -42,8 +41,7 @@ export function readingsPosted(comments: readonly CommentWithBody[] | null | und
  *
  * @param body the row's body, or `null` when it has none
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a caller passes null for a missing body, which a default parameter does not replace, so the fallback stays
-export function readingsDeclared(body: string | null | undefined): Reading[] {
+export function readingsDeclared(body: string | null): Reading[] {
   const byNumber = new Map<number, Reading>();
   const text = String(body ?? "");
   for (const match of text.matchAll(READING_FIELD)) {

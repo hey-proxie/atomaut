@@ -99,8 +99,7 @@ export { stripClosedClaims } from "./work-gate/closed-claim-labels.ts";
  * A reference is read against the tracker the row is in, so `Closes a11ign/agent-org#806` names another tracker's row.
  * @param openPrs the open pull requests as read, or `null` when refused
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a refused list is `null`, which a default would not turn into the empty list the pull requests count as
-export function rowsWithOpenPr(openPrs: any[] | null | undefined): RowPredicate {
+export function rowsWithOpenPr(openPrs: any[] | null): RowPredicate {
   const open = (openPrs ?? []).filter((pr) => holdersOf(labelsOf(pr)).length === 0);
   return (row) => open.some((pr) => declaredClosedRows(pr?.body, { prRepo: pr?.repo, trackerRepo: row.repoKey ? row.repo : undefined })
     .includes(Number(row.number)));
@@ -174,7 +173,6 @@ function readHomeLanes() {
   return { pacing, declaredOthers, primaryRead, promotableRows, chairmanBlocked, openRowsRead, otherScopes, eventUnread };
 }
 
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a refused chairman read is `null`, which a default would not turn into the empty list the check reads
 function readWaitState({ prs, otherScopes, openRowsRead, chairmanBlocked, pacing, primaryRead, eventUnread, declaredOthers }: FirstAndHome) {
   const pacedSkips = [{ refused: pacedUnread(pacing, { others: declaredOthers.length > 0 }) }, { refused: primaryUnread(pacing, { primaryRead }) }, { refused: eventUnread }];
   const reenqueueState = readReenqueueState();
@@ -185,7 +183,6 @@ function readWaitState({ prs, otherScopes, openRowsRead, chairmanBlocked, pacing
   return { pacedSkips, reenqueueState, waitReads };
 }
 
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a refused open-row read is `null`, which a default would not turn into the empty list the promotion reads
 function readOpenRowsOf({ prs, readyRows, otherScopes, openRowsRead }: FirstAndHome) {
   const { openPrs, rows } = coalescedLanes(prs, readyRows);
   const prFiles = endGateSpan("prFiles", comparablePrFiles([...openPrs, ...pullRequestsOfOthers(otherScopes)]));
@@ -231,7 +228,6 @@ function withPrReads({ openPrs, allOpen, required, armingSplit }: Pick<DecideLan
 }
 
 function decideRowArguments(lanes: DecideLanes) {
-  // eslint-disable-next-line unicorn/prefer-default-parameters -- a refused claimed-comments read is `null`, which a default would not turn into the empty list the decision reads
   const { allOpen, openPrs, closedRows, claimedComments } = lanes;
   return { readyRows: lanes.rows, promotableRows: lanes.promotableRows ?? [], chairmanBlocked: lanes.chairmanBlocked ?? [], prFiles: lanes.prFiles, drain: lanes.drain,
     required: lanes.required, baseTip: lanes.baseTip, waitFacts: lanes.waitReads?.facts ?? null, epics: epicRowsOf(allOpen),
@@ -240,16 +236,16 @@ function decideRowArguments(lanes: DecideLanes) {
 }
 
 function decideClaimArguments(lanes: DecideLanes) {
-  return { ...endGateSpan("claimStalls", withClosedClaims(claimStallsWithFacts(lanes.openRowsRead, lanes.claimedComments, { prs: lanes.prs, otherScopes: lanes.otherScopes, seams: { openRowsPaced: !lanes.primaryRead }, waitFacts: lanes.waitReads?.facts ?? null }), lanes.closedClaims)),
+  return { ...endGateSpan("claimStalls", withClosedClaims(claimStallsWithFacts(lanes.openRowsRead, lanes.claimedComments, { prs: lanes.prs, otherScopes: lanes.otherScopes, seams: { openRowsPaced: !lanes.primaryRead }, waitFacts: lanes.waitReads?.facts ?? undefined }), lanes.closedClaims)),
     unarmed: lanes.armingSplit === null ? null : lanes.armingSplit.unarmed, rowBranches: lanes.rowBranches, branchPrs: lanes.branchPrs,
-    claimRefusals: endGateSpan("claimRefusals", offeredRefusalStreaks(lanes.rows, lanes.prFiles, { rowBranches: lanes.rowBranches, branchPrs: lanes.branchPrs, openRows: lanes.allOpen, chairmanRows: lanes.offerHierarchy.chairmanRows })),
+    claimRefusals: endGateSpan("claimRefusals", offeredRefusalStreaks(lanes.rows, lanes.prFiles, { rowBranches: lanes.rowBranches ?? undefined, branchPrs: lanes.branchPrs ?? undefined, openRows: lanes.allOpen, chairmanRows: lanes.offerHierarchy.chairmanRows })),
     offerHierarchy: lanes.offerHierarchy };
 }
 
 function decideHostArguments(lanes: DecideLanes) {
   return { hostDrift: endGateSpan("hostDrift", readHostDrift()), closings: lanes.closings, trunkRed: endGateSpan("trunkRed", readTrunkRed()),
     offBoard: endGateSpan("settleOffBoard", settleOffBoardRows(lanes.offBoard, { openRows: lanes.allOpen, portFor: boardingPortOf })),
-    callCountSignals: endGateSpan("callCountSignals", rowCallCountSignals(lanes.allOpen, liveClaudeTurns(), { claimedComments: lanes.claimedComments, waitClearedAt: readWaitClearedAt })),
+    callCountSignals: endGateSpan("callCountSignals", rowCallCountSignals(lanes.allOpen, liveClaudeTurns(), { claimedComments: lanes.claimedComments ?? undefined, waitClearedAt: readWaitClearedAt })),
     bareAnswerLabels: endGateSpan("bareAnswerLabels", bareAnswerLabelOrders(withAnswerLabel([...lanes.allOpen, ...lanes.openPrs]), defaultRun, Date.now())),
     answerGiven: endGateSpan("answerGiven", answerGivenOrders({ openRows: lanes.allOpen })), labJobs: endGateSpan("labJobs", labJobRecordsOrSay()),
     ...endGateSpan("engineerShare", engineerShareReads(lanes.allOpen)) };
@@ -345,7 +341,7 @@ function emitTick(tick: ReturnType<typeof readGateTick>) {
 }
 
 function shelvedRowsOf(tick: ReturnType<typeof readGateTick>) {
-  return partitionUnclaimed(tick.rows, tick.prFiles, { rowBranches: tick.rowBranches, branchPrs: tick.branchPrs, openRows: tick.allOpen, chairmanRows: tick.offerHierarchy.chairmanRows, waitFacts: waitFactsOf(tick.waitReads) }).blocked;
+  return partitionUnclaimed(tick.rows, tick.prFiles, { rowBranches: tick.rowBranches ?? undefined, branchPrs: tick.branchPrs ?? undefined, openRows: tick.allOpen, chairmanRows: tick.offerHierarchy.chairmanRows, waitFacts: waitFactsOf(tick.waitReads) }).blocked;
 }
 
 function rowOrdersOf(tick: ReturnType<typeof readGateTick>, shelvedHere: ReturnType<typeof shelvedRowsOf>) {
@@ -377,8 +373,8 @@ function holderOrdersOf(tick: ReturnType<typeof readGateTick>) {
 function holderSidesOf(tick: ReturnType<typeof readGateTick>) {
   const sessionPrOutsideOn = outsideSessionPrFlagOn({ asked: undefined }, () => tick.reenqueueState);
   const sessionPrNamed = sessionPrOutsideNow({ on: sessionPrOutsideOn, prs: tick.prs, declared: declaredIdentities() });
-  const releaseSeen: ReleaseSeen = {};
-  const boardSeen: BoardSeen = {};
+  const releaseSeen: ReleaseSeen = { runs: null };
+  const boardSeen: BoardSeen = { offers: null };
   return { sessionPrOutsideOn, sessionPrNamed, releaseSeen, boardSeen };
 }
 
@@ -415,7 +411,7 @@ function tickLanesOf(tick: ReturnType<typeof readGateTick>, holder: ReturnType<t
 function emitOrders(tick: ReturnType<typeof readGateTick>, lanes: ReturnType<typeof tickLanes>, shelvedHere: ReturnType<typeof shelvedRowsOf>) {
   const performed = tick.performedOnPrs + tick.strippedClosedClaims;
   const { openRowsRead } = tick;
-  tick.orders.push(...deadMansSwitch({ orders: tick.orders, drain: tick.drain, performed, openRows: openRowsRead, agents: tick.herdrListing }), ...retrospectiveTick());
+  tick.orders.push(...deadMansSwitch({ orders: tick.orders, drain: tick.drain, performed, openRows: openRowsRead, agents: tick.herdrListing ?? undefined }), ...retrospectiveTick());
   endGateSpan("deadMansSwitch+retrospective");
   const emitted = quietOrgHealth(settleOverdueLists(tick.orders, { portFor: portOf }), { dir: REVIEWER_STATE_DIR });
   endGateSpan("settleOrders");
@@ -469,7 +465,6 @@ function sayUnreadChairmanRows(unreadChairmanRows: number[]): void {
  * @param prs the pull-request lane as read, or `null` when refused
  * @param readyRows the ready-rows lane as read, or `null` when refused
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a refused lane is `null`, which a default would not turn into the empty list the lane reads as
 function coalescedLanes(prs: any[] | null, readyRows: any[] | null) {
   return { openPrs: prs ?? [], rows: readyRows ?? [] };
 }
@@ -483,10 +478,10 @@ function prsPlusOthers(prs: any[] | null, otherScopes: Parameters<typeof pullReq
 }
 
 /**
- * @param waitReads the wait reads made ahead of the decision, or the refused `null`
+ * @param waitReads the wait reads made ahead of the decision, or the refused `null`; the facts are left out when the read was refused
  */
 function waitFactsOf(waitReads: ReturnType<typeof waitReadsBeforeDecide>) {
-  return waitReads?.facts ?? null;
+  return waitReads?.facts ?? undefined;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

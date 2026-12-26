@@ -17,16 +17,16 @@ export const rolloutId = (file: string) => basename(file).match(/([0-9a-f]{8}(?:
 
 /**
  * Every turn one Codex session file holds, or the part of it from a resume point. `consumed` is how many bytes of `text` are turned into events: a final line that is
- * not JSON yet (half written) is left for the next read. `carry` is `null` for a read from byte 0.
+ * not JSON yet (half written) is left for the next read. `carry` is left out for a read from byte 0.
  * Codex's `input_tokens` includes `cached_input_tokens`, so `input` here is the uncached part and `cacheRead` the cached part; `output` already includes the reasoning tokens.
  * Codex has no cache write, so both write fields are 0. A rate is priced only for a model with an exact, sourced row (`gpt-5.6-luna`); any other model's cost is `null`, since a neighbour's rate would pass for a measured one.
  * @param given the text of the session file, from the resume point, and where it came from
  * @param given.text the text of the session file, or the part of it from a resume point
  * @param given.file the session file's path
  * @param given.rowRepo the repository the session's rows belong to
- * @param given.carry what the read before this one left for this one, or `null` for a read from byte 0
+ * @param given.carry what the read before this one left for this one, or left out for a read from byte 0
  */
-export function eventsOfCodexSession({ text, file, rowRepo, carry = null }: CodexSessionInput): CodexSessionRead {
+export function eventsOfCodexSession({ text, file, rowRepo, carry }: CodexSessionInput): CodexSessionRead {
   const { records, unreadable, end } = readRecords(text);
   const { carried, requests } = requestsOf(records, carry, { file, rowRepo });
   const named = carried.session ?? `unnamed:${basename(file)}`;
@@ -35,7 +35,7 @@ export function eventsOfCodexSession({ text, file, rowRepo, carry = null }: Code
   return { session: named, events, unreadable: unreadable.length, consumed: end, carry: carried };
 }
 
-function requestsOf(records: Rec[], carry: CodexCarry | null, { file, rowRepo }: CodexSource): CodexRequests {
+function requestsOf(records: Rec[], carry: CodexCarry | undefined, { file, rowRepo }: CodexSource): CodexRequests {
   let carried: CodexCarry = { session: carry?.session ?? null, model: carry?.model ?? null, inputAt: carry?.inputAt ?? null };
   const requests: CodexRequest[] = [];
   for (const { record, at } of records) {

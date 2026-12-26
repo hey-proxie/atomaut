@@ -118,7 +118,7 @@ test("extractAcceptanceSection: no Acceptance: line anywhere is MISSING", () => 
 });
 
 test("extractAcceptanceSection: undefined/null body is MISSING, never a crash", () => {
-  assert.deepEqual(extractAcceptanceSection(undefined), { kind: "missing" });
+  assert.deepEqual(extractAcceptanceSection(null), { kind: "missing" });
   assert.deepEqual(extractAcceptanceSection(null), { kind: "missing" });
 });
 

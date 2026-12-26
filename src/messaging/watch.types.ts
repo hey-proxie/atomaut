@@ -88,9 +88,9 @@ export type Decision = { key: string; action: string; };
 /** What one pass of the watch is run with. */
 export type WatchNeeds = {
         github: any; provider: any; ledger: ReturnType<typeof createLedger>; now: () => number; repo: string; readers?: Record<string, any>;
-        summary: SummaryDeclaration | null; releaseRepos?: readonly string[]; milestonesPath?: string | null;
+        summary: SummaryDeclaration | null; releaseRepos?: readonly string[]; milestonesPath: string | null;
         watchReaders?: Readers; log?: LineWriter; sources?: readonly Source[];
-        coreConfig?: object; refusesAskingAnnouncements?: boolean; failureLogPath?: string | null;
+        coreConfig?: object; refusesAskingAnnouncements?: boolean; failureLogPath: string | null;
 };
 
 /** What one pass gave: its decisions, its failures and what should have answered and did not. */

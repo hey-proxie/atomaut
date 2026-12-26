@@ -1,7 +1,7 @@
 import type { Run } from "./code-host-reads.types.ts";
 
 /** The pull request to label, with its repository, body, and the runner it is read through. */
-export type LabelArmInput = { number: string; repo: string; prBody: string | null | undefined; run?: Run; };
+export type LabelArmInput = { number: string; repo: string; prBody: string | null; run?: Run; };
 
 /** A row a pull request closes: the repository it lives in and its number. */
 export type ClosedRowRef = { repo: string; number: number; };

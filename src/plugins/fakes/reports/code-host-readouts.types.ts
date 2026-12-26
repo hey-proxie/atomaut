@@ -2,7 +2,7 @@ import type { AssociatedPull, CommitFile, CommitPull, ProbeReading, RowsReadouts
 import type { CodeHostRows } from "../../contracts/code-host-rows.types.ts";
 
 /** A workflow as the CI-health reading reads it: the path of its file, whether it is enabled, and the runs a `schedule` started (newest first, as REST lists them). */
-export type FakeWorkflow = { path: string; state: string; scheduledRuns: { id: number; event: string; created_at: string; conclusion?: string | null; status?: string | null }[] };
+export type FakeWorkflow = { path: string; state: string; scheduledRuns: { id: number; event: string; created_at: string; conclusion?: string; status?: string }[] };
 
 /** A commit of `main` as release-behind-main reads it: when it was committed, how many parents it has (a merge commit has two; absent is one), the files it changed and the pull requests it came in by. */
 export type FakeCommit = { sha: string; at: string; parents?: number; files: CommitFile[]; pulls: CommitPull[] };
@@ -34,7 +34,7 @@ export type FakeReadouts = {
 export type ReadoutsOperations = Pick<CodeHostRows, keyof RowsReadouts>;
 
 /** The page, page size and time a test asks of the commits under a path; each one it leaves out takes its default. */
-export type PathCommitsOver = { page?: number; perPage?: number; since?: string | null };
+export type PathCommitsOver = { page?: number; perPage?: number; since?: string };
 
 /** The arguments of a read of the commits that touch a path, one page at a time. */
 export type PathCommitsQuery = { repo: string; path: string; page: number; perPage: number; since: string | null };

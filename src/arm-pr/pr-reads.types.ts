@@ -10,7 +10,7 @@ export type PullReadWithError = PullRead & { error: (line: string) => void; };
 export type ArmedReadInput = PullRead & { error?: (line: string) => void; };
 
 /** What one read of a pull request returns: its labels, body, state and author, or the failure of the read. */
-export type PullView = { labels: string[] | null; prBody: string | null; state: string | null; author?: string | null; failure: string | null; };
+export type PullView = { labels: string[] | null; prBody: string | null; state: string | null; author: string | null; failure: string | null; };
 
 /** A pull request whose read failed, with the message of the failure. */
 export type UnreadPrInput = { number: string; failure: string; error: (line: string) => void; };

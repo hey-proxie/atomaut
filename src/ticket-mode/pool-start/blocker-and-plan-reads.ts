@@ -156,8 +156,8 @@ const isBranchToRead = (blocker: Blocker): blocker is BranchedBlocker => blocker
  * @param entry the queued run, when it is known
  * @param key the ticket key of the run
  */
-const summaryOf = (summaries: ReadonlyMap<string, string | null> | undefined, entry: Entry | undefined, key: string): string | null | undefined =>
-  summaries === undefined ? entry?.ticket.projectSummary : summaries.get(key) ?? null;
+const summaryOf = (summaries: ReadonlyMap<string, string | null> | undefined, entry: Entry | undefined, key: string): string | null =>
+  summaries === undefined ? entry?.ticket.projectSummary ?? null : summaries.get(key) ?? null;
 
 /**
  * Whether a queued run among `keys` has a blocker whose branch is to be read (`readHeads`). PURE.
@@ -175,7 +175,7 @@ const isReadable = (entry: Entry, keys: readonly string[]): boolean => entry.pha
  * @param given.clones the repositories this machine has a clone of
  */
 function projectRepos({ entries, keys, summaries, clones }: ProjectRepositoryArguments): Map<string, string | null> {
-  return new Map(keys.map((key) => [key, repositoryOfProject(summaryOf(summaries, entries.find((each) => each.ticket.key === key), key), clones)]));
+  return new Map(keys.map((key) => [key, repositoryOfProject(summaryOf(summaries, entries.find((each) => each.ticket.key === key), key) ?? undefined, clones)]));
 }
 
 /**

@@ -90,7 +90,7 @@ test("the line the install prints, as the update logs it, matches what the store
 
   removeUnaskedUnits({
     installedDir: installedDirectory, systemctl: () => "", out: (line) => { said.push(line); }, host: { ...host, events: { source: "poll", tunnel: "tailscale-funnel" } as never },
-    exposureProvider: () => "local", units: { prefix: "a11ign-", boardReportWorkflow: "board-report.yml", own: [] }, declaredKeys: new Set(), projectUnitsDir: null,
+    exposureProvider: () => "local", units: { prefix: "a11ign-", boardReportWorkflow: "board-report.yml", own: [] }, declaredKeys: new Set(), projectUnitsDir: "",
   });
 
   const line = said.find((each) => each.startsWith(`REMOVED ${TUNNEL}: `));

@@ -55,7 +55,7 @@ const quiet = (over: Record<string, unknown> = {}) => ({ now: NOW, lastMergedAt:
  * @param session the worker session the claim names
  * @param at when the claim was made, in epoch milliseconds
  */
-const claimComment = (session: string, at: number) => ({ body: claimRecordComment({ session, branch: `agent/x-${session}`, worktree: `../wt-${session}`, nothing: null }),
+const claimComment = (session: string, at: number) => ({ body: claimRecordComment({ session, branch: `agent/x-${session}`, worktree: `../wt-${session}` }),
   createdAt: iso(at), author: BOT });
 
 const base = { isDraft: false, statusCheckRollup: GREEN, headRefOid: HEAD, labels: label("session:worker-9"), reviews: [] as unknown[] };

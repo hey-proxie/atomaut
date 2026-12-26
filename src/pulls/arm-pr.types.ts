@@ -11,7 +11,7 @@ export type LineSink = (line: string) => void;
 export type ArmSeams = {
   argv: string[]; env: Record<string, string | undefined>; run?: Run;
   sleep?: typeof defaultSleep; log?: LineSink; error?: LineSink;
-  lanes?: { lanes: Lane[]; } | null;
+  lanes?: { lanes: Lane[]; };
   deliberate?: typeof deliberateRefusalVerdict;
 };
 
@@ -19,7 +19,7 @@ export type ArmSeams = {
 export type ArmTarget = {
   number: string; repo: string; read: ReturnType<typeof readPr>; run?: Run;
   sleep: typeof defaultSleep; log: LineSink; error: LineSink;
-  lanes?: ArmSeams["lanes"]; deliberate?: ArmSeams["deliberate"];
+  lanes: { lanes: Lane[]; } | null; deliberate?: ArmSeams["deliberate"];
 };
 
 /** Whether a pull request may be armed, and the reason. */

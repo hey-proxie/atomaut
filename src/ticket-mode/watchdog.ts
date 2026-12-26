@@ -40,7 +40,7 @@ export const restartsThisHour = (record: WatchdogRecord, at: number): number => 
 
 const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 const isNumberOrNull = (value: unknown): boolean => value === null || isNumber(value);
-const isObject = <T extends object>(value: T | null | undefined): value is T => typeof value === "object" && value !== null;
+const isObject = (value: unknown): value is object => typeof value === "object" && value !== null;
 
 /** The answers of an instance that is up and will not let the asker in: unauthorised and forbidden. */
 const REFUSALS: ReadonlySet<number> = new Set([401, 403]);
@@ -72,7 +72,7 @@ async function runCommand({ readSettings, err: reportError = (line) => process.s
   if (settings === null) return REFUSED_EXIT;
   const dependencies = service.defaultServiceDependencies();
   const key = keyOf(() => readBoardKey(boardKeyPath(settings.stateDir)), logWithTime);
-  return exitCodeOf(() => runWatchdog({ now: Date.now, probe: () => probeHealth(settings.port, PROBE_MS, { key }), activeForMs: () => service.activeForMs("instance", dependencies, uptime() * 1000), restart: () => service.restartService("instance", dependencies),
+  return exitCodeOf(() => runWatchdog({ now: Date.now, probe: () => probeHealth(settings.port, PROBE_MS, { key: key ?? undefined }), activeForMs: () => service.activeForMs("instance", dependencies, uptime() * 1000), restart: () => service.restartService("instance", dependencies),
     recordPath: watchdogPath(settings.stateDir), log: logWithTime, sample: () => takeSample(liveSampleSeams()) }));
 }
 
@@ -131,12 +131,12 @@ function keyOf(read: ReadKey, log: LineLog): string | null {
  * @param timeoutMs how long to wait for the answer, in ms
  * @param options the fetch to ask with, and the board's key
  * @param options.fetchImpl the fetch that asks; the global one by default
- * @param options.key the board's key, sent as the route's token; null sends none
+ * @param options.key the board's key, sent as the route's token; left out, none is sent
  */
 export async function probeHealth(port: number, timeoutMs: number, options: ProbeOptions = {}): Promise<Probe> {
-  const { fetchImpl = fetch, key = null } = options;
+  const { fetchImpl = fetch, key } = options;
   try {
-    const response = await fetchImpl(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(timeoutMs), ...(key === null ? {} : { headers: { "x-ticket-token": key } }) });
+    const response = await fetchImpl(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(timeoutMs), ...(key === undefined ? {} : { headers: { "x-ticket-token": key } }) });
     return await probeOfResponse(response);
   } catch (error) {
     return { kind: "unanswered", why: whyOf(error, timeoutMs) };

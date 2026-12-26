@@ -107,7 +107,7 @@ function readOwnAnswerOrWait({ file, token, deadline, nowMs }: StatusCollectInpu
  * was. A KNOWN non-operational component outranks an unknown one beside it, because it is the one that says something.
  * @param envelope what the worker wrote
  */
-export function githubIncidentOf(envelope: StatusEnvelope | null | undefined): GithubIncident {
+export function githubIncidentOf(envelope: StatusEnvelope): GithubIncident {
   const wallMs = typeof envelope?.wallMs === "number" ? envelope.wallMs : undefined;
   if (!envelope || typeof envelope !== "object") return unknownReading("no answer", wallMs);
   if (envelope.error) return unknownReading(`the fetch failed (${envelope.error})`, wallMs);
@@ -125,7 +125,7 @@ function summaryOfBody(body: string | undefined) {
   }
 }
 
-function readingOfComponents(summary: StatusSummary | null | undefined, wallMs: number | undefined): GithubIncident {
+function readingOfComponents(summary: StatusSummary | null, wallMs: number | undefined): GithubIncident {
   const components: StatusComponent[] = Array.isArray(summary?.components) ? summary?.components : [];
   const seen = INCIDENT_COMPONENTS.map((name) => components.find((c) => c?.name === name)).filter((c): c is StatusComponent => c !== undefined);
   if (seen.length === 0) return unknownReading("none of the three components was named", wallMs);
@@ -146,7 +146,7 @@ function unknownReading(why: string, wallMs: number | undefined): GithubIncident
  * @param summary the status page's answer
  * @param down the components that are not operational
  */
-function incidentNamed(summary: StatusSummary | null | undefined, down: StatusComponent[]): IncidentNaming {
+function incidentNamed(summary: StatusSummary | null, down: StatusComponent[]): IncidentNaming {
   const incidents: StatusIncident[] = Array.isArray(summary?.incidents) ? summary?.incidents : [];
   const touching = incidents.find((i) => (i?.components ?? []).some((c) => INCIDENT_COMPONENTS.includes(c?.name))) ?? incidents[0];
   return { name: String(touching?.name ?? `${down[0].name} is ${down[0].status}`), id: touching?.id ? String(touching.id) : null };

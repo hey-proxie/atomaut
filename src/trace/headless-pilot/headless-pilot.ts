@@ -210,7 +210,6 @@ export function fleetAnswerOf(body: string): "no" | "yes" | null {
  * Returns `null` when the issue has no single `Pilot-rows:` line
  * @param body the issue's body, as GitHub has it
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- a null body (an issue with none) is a real input, and a default parameter would only take undefined
 export function pilotRowsOf(body: string | null): number[] | null {
   const lines = (body ?? "").split("\n").filter((line) => /^\s*(?:[-*]\s*)?\**Pilot-rows:/i.test(line));
   if (lines.length !== 1) return null;

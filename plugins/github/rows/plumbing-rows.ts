@@ -68,7 +68,7 @@ export function ciRunLogOf({ repo, id, run }: CiRunLogArguments): string {
   try {
     return run(["run", "view", String(id), "--repo", repo, "--log"]);
   } catch (error) {
-    if (NO_LOG.test(`${(error as RefusedRunFailure | null | undefined)?.stderr ?? ""}${(error as RefusedRunFailure | null | undefined)?.message ?? ""}`)) return "";
+    if (NO_LOG.test(`${(error as RefusedRunFailure | null)?.stderr ?? ""}${(error as RefusedRunFailure | null)?.message ?? ""}`)) return "";
     throw error;
   }
 }

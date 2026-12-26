@@ -45,14 +45,14 @@ function createAnswer(create: Readonly<CreateAnswer>): Awaited<ReturnType<ExecAs
   if (create.answer === "fake") return undefined;
   if (create.answer === "cut") return { status: null, stdout: "", stderr: "spawn herdr ETIMEDOUT", spawnError: "spawn herdr ETIMEDOUT", signal: "SIGTERM" };
   if (create.answer === "stopped") create.stop();
-  return { status: 1, stdout: "", stderr: "{\"error\":{\"code\":\"invalid_cwd\"}}\n", signal: null };
+  return { status: 1, stdout: "", stderr: "{\"error\":{\"code\":\"invalid_cwd\"}}\n" };
 }
 
 function fakeHerdrAnswer(fake: FakeHerdr, arguments_: readonly string[]): Awaited<ReturnType<ExecAsync>> {
   try {
-    return { status: 0, stdout: fake.run([...arguments_]), stderr: "", signal: null };
+    return { status: 0, stdout: fake.run([...arguments_]), stderr: "" };
   } catch (error) {
-    return { status: 1, stdout: "", stderr: String((error as ExecFailure).stderr ?? (error as Error).message), signal: null };
+    return { status: 1, stdout: "", stderr: String((error as ExecFailure).stderr ?? (error as Error).message) };
   }
 }
 

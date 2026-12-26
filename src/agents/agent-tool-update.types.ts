@@ -29,7 +29,7 @@ export type Dependencies = {
 export type DialogOf = (screen: string) => string | null;
 
 /** The flags a run was given. */
-export type Options = { check?: boolean, session?: string | null, letFinish?: string[], waitMs?: number, pollMs?: number };
+export type Options = { check?: boolean, session?: string, letFinish?: string[], waitMs?: number, pollMs?: number };
 
 /** How a run ended. */
 export type Outcome = "at-target" | "check" | "kept" | "unproven" | "reverted" | "revert-failed" | "move-failed" | "busy" | "not-read";
@@ -56,7 +56,7 @@ export type InstalledReading = { ok: true, versions: Versions } | { ok: false, w
 export type MoveOutcome = { moveError: string | null, touched: Tool[] };
 
 /** What a run's move phase is given. */
-export type MovePhaseBound = Readonly<{ dependencies: Dependencies; plan: Plan; session: string | null; letFinish: string[]; waitMs: number; pollMs: number; pinned: string; }>;
+export type MovePhaseBound = Readonly<{ dependencies: Dependencies; plan: Plan; session?: string; letFinish: string[]; waitMs: number; pollMs: number; pinned: string; }>;
 
 /** What a kept move's verdict is given. */
 export type KeptBound = Readonly<{ plan: Plan; smokes: SmokeResult[]; smokeText: string; pinned: string; }>;

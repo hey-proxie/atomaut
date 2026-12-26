@@ -52,5 +52,5 @@ function settle(number: number, labels: string[]) {
   const facts: BoardFacts[] = [{ number, title: "Tick record: slow ticks", createdMs: OLD, onBoard: false }];
   const openRows = [{ number, title: facts[0].title, labels: labels.map((name) => ({ name })), milestone: null }];
   const settled = settleOffBoardRows(facts, { openRows, portFor, env: {}, log: () => {}, now: NOW, scope: HOME });
-  return { changes, orders: rowOffBoardOrders(settled, NOW) };
+  return { changes, orders: rowOffBoardOrders(settled ?? undefined, NOW) };
 }

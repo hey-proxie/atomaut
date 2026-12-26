@@ -77,7 +77,7 @@ function requireWithinWordCap(summary: SummaryWordCount | null, today: string) {
  * @param today the edition's day
  * @param now the moment of the render
  */
-export function requireSummaryIsFresh(summary: EditionSummary | null | undefined, today: string, now: Date = new Date()) {
+export function requireSummaryIsFresh(summary: EditionSummary | null, today: string, now: Date = new Date()) {
   if (!summary) return;
   const londonNow = londonClockAt(now);
   const stated = statedWritingTime(summary.text, now);

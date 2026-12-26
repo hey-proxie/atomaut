@@ -188,7 +188,7 @@ export function readFacts({ repo, workflow, issue }: Declared, now: Date) {
   const runs = attempt("the workflow's `schedule` runs", () => rows().scheduledRunsOf({ repo, workflow, perPage: PAGE_SIZE, run: gh }));
   const comments = attempt("the report issue's comments", () => rows().reportCommentBodiesOf({ repo, issue, perPage: PAGE_SIZE, since, run: gh }));
   return {
-    slot, runs: runs.value as Run[] | null, comments: comments.value, workflowState: meta.value?.state ?? null,
+    slot, runs: runs.value as Run[] | null, comments: comments.value, workflowState: meta.value?.state,
     unread: [meta, text, runs, comments].flatMap((r) => (r.why ? [r.why] : [])),
   };
 }
@@ -253,11 +253,11 @@ export function latestSlot(now: Date, { minute, hour, weekday }: Slot): Date {
  * @param facts.slot the workflow's cron slot, or null when it could not be named
  * @param facts.runs the workflow's schedule runs, or null when the lookup failed
  * @param facts.comments the report issue's comment bodies, or null when the lookup failed
- * @param facts.workflowState the workflow's state as GitHub reports it, or null
+ * @param facts.workflowState the workflow's state as GitHub reports it, left out when it was not read
  * @param facts.graceHours how many hours a run may come late before the week counts as missing
  * @param facts.unread the descriptions of the reads that failed
  */
-export function ciHealthLiveness({ now, slot, runs, comments, workflowState = null, graceHours = GRACE_HOURS, unread = [] }: LivenessFacts): Reading {
+export function ciHealthLiveness({ now, slot, runs, comments, workflowState = "unread", graceHours = GRACE_HOURS, unread = [] }: LivenessFacts): Reading {
   const missing = unread.length > 0 ? unread : missingList(slot, runs, comments);
   if (slot === null || runs === null || comments === null) return cannotTell(missing);
 
@@ -265,7 +265,7 @@ export function ciHealthLiveness({ now, slot, runs, comments, workflowState = nu
   const graceEndsAt = new Date(slotAt.getTime() + graceHours * MS_PER_HOUR);
   const run = scheduledRunInSlot(runs, slotAt);
 
-  if (run === null) return noRunReading({ slotAt, graceEndsAt, graceHours, stillInGrace: now < graceEndsAt, comments, workflowState: workflowState ?? "unread" });
+  if (run === null) return noRunReading({ slotAt, graceEndsAt, graceHours, stillInGrace: now < graceEndsAt, comments, workflowState });
   return runReading({ run, slotAt, graceEndsAt, stillInGrace: now < graceEndsAt, comments });
 }
 
@@ -306,7 +306,7 @@ function missingList(slot: Slot | null, runs: Run[] | null, comments: string[] |
  * @param need.graceHours the grace, in hours
  * @param need.stillInGrace whether the grace still stands
  * @param need.comments the report issue's comment bodies
- * @param need.workflowState the workflow's state, or null
+ * @param need.workflowState the workflow's state, or left out when it was not read
  * @returns the reading
  */
 function noRunReading({ slotAt, graceEndsAt, graceHours, stillInGrace, comments, workflowState }: NoRunCase): Reading {

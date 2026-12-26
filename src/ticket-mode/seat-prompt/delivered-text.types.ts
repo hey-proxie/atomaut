@@ -26,7 +26,7 @@ export type AddressedOrder = { session: string; prompt: string; title?: string; 
 
 /** What `addressed` is given beyond the order: the spawned row, the follow-up and window facts, the gate's count and the host's facts. */
 export type AddressedOptions = LaunchFacts & {
-  spawned?: ClaimedRow; followUp?: boolean; context?: string; orderId?: string; engineers?: string[]; blocking?: BlockingRecord | null; now?: number; model?: string;
+  spawned?: ClaimedRow; followUp?: boolean; context?: string; orderId?: string; engineers?: string[]; blocking?: BlockingRecord; now?: number; model?: string;
   families?: readonly SpareFamily[]; briefRole?: string;
 };
 

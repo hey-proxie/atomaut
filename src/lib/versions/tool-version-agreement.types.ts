@@ -5,6 +5,7 @@ import type { GitCall } from "./tool-version.types.ts";
 export type PathMapper = (path: string) => string;
 
 /** The memo of what finished CI runs' logs said, by run id. */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the memo file holds null for a run whose log named no version (tool-version-agreement.ts:240 writes it) and has no key for a run not read yet (memoFile's get, which indexes the parsed file); ciVersion at :236 tells the two apart
 export type RunMemo = { get: (runId: number) => string | null | undefined; set: (runId: number, version: string | null) => void };
 
 /** An error that may carry a message. */
@@ -23,7 +24,7 @@ export type HostDeclaration = { tool: string; home?: string; primary?: string; p
 export type ToolHost = { tool: string; };
 
 /** The seams of `readFacts`: the clock, the release cycle, the installed tool's link, and the memo of CI logs. */
-export type FactsOptions = { now?: number; cycle?: () => number; installed?: string | null; memo?: RunMemo; };
+export type FactsOptions = { now?: number; cycle?: () => number; installed?: string | false; memo?: RunMemo; };
 
 /** The seams of the tool checkout reader: the git that reads its history. */
 export type ToolCheckoutReaders = { git?: GitCall; };

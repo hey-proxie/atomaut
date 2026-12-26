@@ -109,7 +109,7 @@ function listenerHomeIn(root: string): Parameters<Parameters<typeof withListener
   writeFileSync(join(shippedDirectory, "chairman-listen.service.in"), LISTENER_TEMPLATE);
   writeFileSync(join(shippedDirectory, "worktree-prune.timer.in"), PRUNE_TIMER_TEMPLATE);
   const systemctl = rememberingSystemctl();
-  const dependencies = (declaredKeys: Set<string>) => ({ shippedDir: shippedDirectory, installedDir: installedDirectory, declaredKeys, projectUnitsDir: null, systemctl: systemctl.run as never,
+  const dependencies = (declaredKeys: Set<string>) => ({ shippedDir: shippedDirectory, installedDir: installedDirectory, declaredKeys, projectUnitsDir: "", systemctl: systemctl.run as never,
     git: (() => "") as never, out: () => undefined });
   return { shippedDir: shippedDirectory, installedDir: installedDirectory, systemctl, deps: dependencies, install: (keys) => hostUnitsInstall(dependencies(keys) as never) };
 }
@@ -161,9 +161,9 @@ test("#3025: the listener's template is classified as the tool's and optional on
   assert.equal(OPTIONAL_UNITS["chairman-listen.service.in"], "messaging");
   assert.deepEqual(LONG_RUNNING_TEMPLATES, ["chairman-listen.service.in", "otel-receiver.service.in", "event-receiver.service.in", "event-tunnel.service.in", "trace-publish-serve.service.in"]);
   withListenerHome(({ shippedDir }) => {
-    assert.deepEqual(unclassifiedEntries({ shippedDir, projectUnitsDir: null }), []);
+    assert.deepEqual(unclassifiedEntries({ shippedDir, projectUnitsDir: "" }), []);
     writeFileSync(join(shippedDir, "stray-listener.service.in"), LISTENER_TEMPLATE);
-    assert.deepEqual(unclassifiedEntries({ shippedDir, projectUnitsDir: null }).map((finding) => finding.unit), ["stray-listener.service.in"],
+    assert.deepEqual(unclassifiedEntries({ shippedDir, projectUnitsDir: "" }).map((finding) => finding.unit), ["stray-listener.service.in"],
       "POSITIVE CONTROL: the same directory with a file nobody classified IS refused, so the empty list above is a classification and not a check that reads nothing");
   });
 });
@@ -187,7 +187,7 @@ test("#3025: `host:install` with `messaging` writes the listener and runs `enabl
 
 test("#3025: `host:check` reads an installed listener that is not enabled, or enabled and not running, as findings in their own words", () => {
   withListenerHome(({ shippedDir, installedDir, install, systemctl, deps }) => {
-    const findings = (keys: Set<string>) => unitDrift(shippedUnits({ directory: shippedDir, declaredKeys: keys, projectUnitsDir: null })
+    const findings = (keys: Set<string>) => unitDrift(shippedUnits({ directory: shippedDir, declaredKeys: keys, projectUnitsDir: "" })
       .map((unit) => unitState(unit, deps(keys) as never))).filter((finding) => finding.unit === LISTENER);
     assert.deepEqual(findings(WITH_MESSAGING).map((finding) => finding.problem), ["NOT INSTALLED"]);
     assert.deepEqual(findings(WITHOUT_MESSAGING), [], "no key: not listed, so not missed");

@@ -4,16 +4,19 @@ import type { HostConfig } from "../host/host-config.ts";
 export type DeclaredIdentities = { exact: readonly string[]; pattern: readonly RegExp[]; };
 
 /** The seams of `declaredIdentities`: the host declaration, and the user-account config directories beside it. */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- left out reads the home checkout's host file, and `null` is a host with no file, which tests pass to cover that reading
 export type DeclaredIdentitiesOptions = { host?: HostConfig | null; configDirectories?: readonly string[]; };
 
 /** The options of `workersAppLogin`: the host declaration, which is read from the home checkout when it is omitted. */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- left out reads the home checkout's host file, and `null` is a host with no file, which tests pass to cover that reading
 export type WorkersAppLoginOptions = { host?: HostConfig | null; };
 
 /** The fields of a pull request that decide its trust: whether it comes from a fork, and its author. */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- GitHub gives `author: null` for a deleted account, and a query that does not select the field leaves it out
 export type TrustedPullRequest = { isCrossRepository?: unknown; author?: { login?: unknown; } | null; };
 
 /** The fields of a pull request that an outside reviewer's prompt names: its number and its author. */
-export type OutsidePullRequest = { number: number | string; author?: { login?: unknown; } | null; };
+export type OutsidePullRequest = { number: number | string; author: { login?: unknown; } | null; };
 
 /** A verdict the gate read from an outside reviewer's pane: the head it names, the verdict word, and the review body the door posts. */
 export type OutsideVerdict = { head: string; verdict: "convinced" | "not-convinced"; body: string; };

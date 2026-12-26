@@ -137,7 +137,7 @@ function copyPairOf({ original, copy, copyText }: CopyFile, { root, toolRoot, re
   const changed = COPY_HEADER_CHANGES.exec(copyText);
   const installed = isInstalledOriginal(original);
   return { original, copy, originalText: installed ? readInstalledOriginal(read, root, original) : readOrNull(read, `${root}/${original}`), copyText,
-    ...(installed ? { comparedIn: comparerOf({ read, toolRoot, copy, copyText }) } : {}), allowedLines: changed === null ? null : Number(changed[1] ?? (/ONE LINE/.test(changed[0]) ? 1 : 0)) };
+    ...(installed ? { comparedIn: comparerOf({ read, toolRoot, copy, copyText }) ?? undefined } : {}), allowedLines: changed === null ? null : Number(changed[1] ?? (/ONE LINE/.test(changed[0]) ? 1 : 0)) };
 }
 
 /**

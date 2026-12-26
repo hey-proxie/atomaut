@@ -113,7 +113,7 @@ function guardedBy(settings: TicketSettings, { load, board }: Around): GuardedBo
   const { jobserver, relief } = pressureGuardOf(settings.stateDir, board, {
     keys: () => ({ queue: board().store.get(), clones: Object.keys(settings.clones), plans: settings.planner !== null }), fleetCommand: () => settings.fleetCommand, load,
   });
-  const pressure = (): PressureRead => pressureRead({ ...jobserver.hostView(), share: load.view().share, held: board().pool.heldForFit?.() ?? [], frozen: relief.frozen() });
+  const pressure = (): PressureRead => pressureRead({ ...jobserver.hostView(), share: load.view().share ?? undefined, held: board().pool.heldForFit?.() ?? [], frozen: relief.frozen() });
   return { jobserver, pressure };
 }
 

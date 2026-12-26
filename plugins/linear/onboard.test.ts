@@ -296,7 +296,7 @@ function machine({ stored = new Map<string, string>(), pastes = [KEY], linear = 
   const asked: string[] = [];
   const hidden: string[] = [];
   const asks: string[] = [];
-  const signals: (AbortSignal | null | undefined)[] = [];
+  const signals: (AbortSignal | undefined)[] = [];
   const claude = new Set<string>();
   const dependencies: OnboardStepDependencies = {
     ...fakePluginDependencies({
@@ -323,7 +323,7 @@ function machine({ stored = new Map<string, string>(), pastes = [KEY], linear = 
       readFile: (path) => stored.get(`file:${path}`) ?? (() => { throw new Error("ENOENT"); })(),
       fetch: async (_input, init) => {
         asks.push(String((init?.headers as Record<string, string> | undefined)?.Authorization));
-        signals.push(init?.signal);
+        signals.push(init?.signal ?? undefined);
         if (linear === "unreachable") throw new TypeError("fetch failed");
         if (linear === "down") return new Response("bad gateway", { status: 502 });
         if (linear === "refuses") return Response.json({ errors: [{ message: "Authentication required, not authenticated" }] }, { status: 401 });

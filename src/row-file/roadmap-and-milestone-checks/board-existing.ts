@@ -90,7 +90,7 @@ function boardUnboarded(issueNumber: number, laneLabel: string, dependencies: Bo
 function boardedOutcome(issueNumber: number, { boarding, laneLabel }: BoardingChoice, dependencies: BoardExistingSeams): ActOutcome {
   const result = boardAndVerify({ issueNumber, url: `https://github.com/${REPO}/issues/${issueNumber}`,
     boarding, session: null, laneLabels: [laneLabel],
-    milestone: null, lead: `Row #${issueNumber} (filed by somebody else)` }, dependencies);
+    milestone: null, releaseLabel: null, kindLabel: null, lead: `Row #${issueNumber} (filed by somebody else)` }, dependencies);
   if (!result.ok) return { ok: false, code: 2, message: `row-file: ${result.message}` };
   return { ok: true, message: `#${issueNumber} boarded: Project ${PROJECT_NUMBER} item, Status `
     + `"${boarding.status}", \`${boarding.label}\` + \`${laneLabel}\` added beside its other labels.` };

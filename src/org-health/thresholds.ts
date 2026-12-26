@@ -204,7 +204,7 @@ export const clear = (signal: string): Reading => ({ signal, status: "clear", de
  * @param inputs.lastMergedIn the repository that merge was in, or `null` when the caller does not know it
  * @param inputs.work what could merge now: green unheld PRs and claimable Ready rows, or `null` when not read
  */
-export function noMergeReading({ now, lastMergedAt, lastMergedIn = null, work }: NoMergeInput): Reading {
+export function noMergeReading({ now, lastMergedAt, lastMergedIn, work }: NoMergeInput): Reading {
   if (lastMergedAt === null) return unknown(SIGNALS.NO_MERGE, "the last merge could not be read, so the gap is not known");
   const tripAt = lastMergedAt + NO_MERGE_HOURS * MS_PER_HOUR;
   if (now < tripAt) return clear(SIGNALS.NO_MERGE);

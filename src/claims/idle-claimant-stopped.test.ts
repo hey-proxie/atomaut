@@ -204,7 +204,7 @@ test("CANARY HOUR (agent-org#1389): a claimed holder idle while the canary is st
 });
 
 test("`canary-hour` is a field the idle reading names: a holder whose wait kind is the canary's reads waiting with that field", () => {
-  assert.deepEqual(idleClaimantReading({ session: "worker-9", built: true, waitKinds: ["canary-hour"] }, { now: T0, agents: listing({ "worker-9": "idle" }) }),
+  assert.deepEqual(idleClaimantReading({ session: "worker-9", built: true, waitKinds: ["canary-hour"] }, { now: T0, agents: listing({ "worker-9": "idle" }), idleSince: null }),
     { kind: "waiting", fields: ["canary-hour"] });
 });
 

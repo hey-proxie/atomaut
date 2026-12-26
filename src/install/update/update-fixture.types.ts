@@ -20,7 +20,7 @@ export interface FixtureState {
 }
 
 /** The options of a fixture: the services' starting states, the live runs, the queue's runs, the platform, and the world it runs in. */
-export type UpdateFixtureOptions = { states?: Partial<Record<ServiceName, ServiceState>>; live?: number | null; inUse?: readonly string[] | null; platform?: "linux" | "darwin"; world?: ReleaseWorld };
+export type UpdateFixtureOptions = { states?: Partial<Record<ServiceName, ServiceState>>; live?: number; inUse?: readonly string[]; platform?: "linux" | "darwin"; world?: ReleaseWorld };
 
 /** The UI source a fixture's update fetches its builds from. */
 export type FixtureUi = { ui: UiSource };

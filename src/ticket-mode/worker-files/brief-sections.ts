@@ -18,8 +18,8 @@ export const reposText = (clones: Readonly<Record<string, string>>): string => O
  * criteria for every part, cannot read as the worker's.
  * @param parent the parent ticket and its downloaded files, or null for a ticket with no parent
  */
-export function parentText(parent: ParentTicket | null): string {
-  if (parent === null) return "";
+export function parentText(parent: ParentTicket | undefined): string {
+  if (parent === undefined) return "";
   return parentSectionText(parent);
 }
 

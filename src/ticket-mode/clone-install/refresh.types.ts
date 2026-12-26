@@ -20,7 +20,8 @@ export type RefreshContext = Readonly<{ repo: string; clone: string; deps: Refre
 export type Target = Readonly<{ ref: string; blob: string }>;
 
 /** What a test arranges: what origin holds, what the clone holds, and what the seams answer. */
-export type World = { workspace?: string; target?: string; ahead?: boolean; blob?: string | null; dirty?: string; beforeTick?: string | null; published?: Record<string, string>; registryDown?: boolean; installStatus?: number; stamp?: string };
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- a test passes `blob: null` for a lockfile git cannot resolve, and leaves it out for the default blob.
+export type World = { workspace?: string; target?: string; ahead?: boolean; blob?: string | null; dirty?: string; beforeTick?: string; published?: Record<string, string>; registryDown?: boolean; installStatus?: number; stamp?: string };
 
 /** A test's use of a clone: its folder, the refresh seams, and the calls the seams took. */
 export type InCloneUse = (clone: string, dependencies: RefreshDependencies, calls: string[]) => Promise<void>;

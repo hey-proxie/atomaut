@@ -38,6 +38,7 @@ export type RigOptions = {
   unreadable?: boolean;
   createFails?: boolean;
   neverReady?: boolean;
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- left out, the rig reads its default counts; null is the production SeatCountsReader's answer when no transcript names the seat (wake/index.types.ts), which the SEAM test passes
   counts?: TurnCounts | null;
   live?: string[];
 };

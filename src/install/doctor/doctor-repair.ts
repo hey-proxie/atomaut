@@ -189,7 +189,7 @@ const isUnderTests = (environment: Environment): boolean => {
   const runRoot = environment[RUN_ROOT_ENV];
   return Boolean(runRoot);
 };
-const refusedUnderTests: ExecResult = { status: null, stdout: "", stderr: UNDER_TESTS, spawnError: UNDER_TESTS, signal: null };
+const refusedUnderTests: ExecResult = { status: null, stdout: "", stderr: UNDER_TESTS, spawnError: UNDER_TESTS };
 
 /** How long one repair's program may run: an install or a clone takes minutes. */
 const REPAIR_TIMEOUT_MS = 600_000;

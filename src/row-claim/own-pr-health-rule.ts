@@ -363,6 +363,7 @@ export function lookupRowShape(issueNumber: number, { run = gh, repo: repository
  * @param dependencies.run runs a `gh` command and returns what it printed
  * @param dependencies.repo the tracker the row lives in
  */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- two facts: `null` is a failed lookup (`lookup`), and `undefined` is a lookup that found that nothing declared a delivery
 export function lookupDeliveringPr(issueNumber: number, { run = gh, repo: repository = REPO }: RowsLookupSeams = {}): DeliveringPrRead | undefined | null {
   return lookup(() => {
     const declaring = rows().crossReferencingPullsOf({ repo: repository, number: issueNumber, run })
@@ -402,6 +403,7 @@ export function deliveredRowsDeclaredBy(body = ""): number[] {
  * @param dependencies.run runs a `gh` command and returns what it printed
  * @param dependencies.repo the tracker the row lives in
  */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- two facts: `null` is a failed lookup (`lookup`), and `undefined` is a lookup that found that no pull request closes the row
 export function lookupClosingPrHealth(issueNumber: number, { run = gh, repo: repository = REPO }: RowsLookupSeams = {}): ClosingPrRead | undefined | null {
   return lookup(() => {
     const nodes = rows().closingPullsOf({ repo: repository, number: issueNumber, run });

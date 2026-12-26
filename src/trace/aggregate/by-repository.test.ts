@@ -30,7 +30,7 @@ test("FIRST-TURN SIZE: the first turn of each per-row transcript, never a standi
     turn({ when: "2026-09-22T10:00:00Z", session: "worker-101", row: 101, cost: 1, tokens: [10, 5, 900, 90], transcript: "w1" }),
     turn({ when: "2026-09-22T10:30:00Z", session: "worker-101", row: 101, cost: 1, tokens: [10, 5, 5000, 0], transcript: "w1" }),
     turn({ when: "2026-09-22T09:00:00Z", session: "worker-101", row: 101, cost: 1, tokens: [1, 1, 99999, 0], transcript: "w1", sidechain: true }),
-    turn({ when: "2026-09-22T11:00:00Z", session: "reviewer-1101", pr: 1101, cost: 1, tokens: [30, 5, 2970, 0], transcript: "r1" }),
+    turn({ row: null, when: "2026-09-22T11:00:00Z", session: "reviewer-1101", pr: 1101, cost: 1, tokens: [30, 5, 2970, 0], transcript: "r1" }),
     turn({ when: "2026-09-22T12:00:00Z", session: "ceo", row: 101, cost: 1, tokens: [10, 5, 7777, 0], transcript: "c1" }),
   ];
   const [week] = aggregate({ events, pulls: [pull({ number: 1101, row: 101, openedIso: "2026-09-22T08:00:00Z", mergedIso: "2026-09-23T10:00:00Z" })], rowRepo: ROW_REPO, now: NOW, since: WEEK_A, held: { from: HELD_FROM, basis: "fixture" } }).weeks;

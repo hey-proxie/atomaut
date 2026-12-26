@@ -147,12 +147,16 @@ test("A11-279: a finished run's directory is removed on the tick that sees its w
   assert.deepEqual(readdirSync(base).toSorted(compareCodeUnits), ["run-t-NBF-2", "run-t-NBF-3"], "only the concluded run's directory, scratch file and all, is gone");
 });
 
+/** The answer of a herdr that cannot be asked: its command exits 1. */
+const herdrRefusing = (): string => {
+  throw new Error("herdr exited 1");
+};
+
 /**
- * The `workspace list` answer of a herdr that lists `labels`, or one that cannot be asked when `labels` is null.
- * @param labels the workspace labels herdr lists, or null when it cannot be asked
+ * The `workspace list` answer of a herdr that lists `labels`.
+ * @param labels the workspace labels herdr lists
  */
-const herdrListing = (labels: readonly string[] | null) => (commandArguments: string[]): string => {
-  if (labels === null) throw new Error("herdr exited 1");
+const herdrListing = (labels: readonly string[]) => (commandArguments: string[]): string => {
   return commandArguments.includes("list") ? JSON.stringify({ result: { workspaces: labels.map((label) => ({ label, workspace_id: `w-${label}`, agent_status: "idle" })) } }) : "{}";
 };
 
@@ -163,9 +167,12 @@ const herdrListing = (labels: readonly string[] | null) => (commandArguments: st
  * @param options the clock and the workspace labels herdr lists in the board's session
  * @param options.now the clock
  * @param options.listed the workspace labels herdr lists in the board's session
+ * @param options.refused whether herdr refuses to list them
  */
-const sweepContext = (base: string | undefined, entries: readonly Partial<Entry>[], { now, listed = [] }: SweepContextOptions): PoolContext =>
-  ({ runTmpBase: base, now: () => now, store: { get: () => ({ entries }) }, herdr: herdrListing(listed), herdrCall: async (commandArguments: string[]) => herdrListing(listed)(commandArguments), settings: { herdrSession: "tickets" }, deps: {}, legacySweep: newLegacySweepState() }) as unknown as PoolContext;
+const sweepContext = (base: string | undefined, entries: readonly Partial<Entry>[], { now, listed = [], refused = false }: SweepContextOptions): PoolContext => {
+  const herdr = refused ? herdrRefusing : herdrListing(listed);
+  return ({ runTmpBase: base, now: () => now, store: { get: () => ({ entries }) }, herdr, herdrCall: async (commandArguments: string[]) => herdr(commandArguments), settings: { herdrSession: "tickets" }, deps: {}, legacySweep: newLegacySweepState() }) as unknown as PoolContext;
+};
 const ended = (key: string): Partial<Entry> => ({ ticket: { key } as Entry["ticket"], phase: "finished" });
 
 test("A11-279: the sweep leaves a directory modified inside the grace, a name that is not run-t-, a symlink's target, and everything when the pool has no base", async () => {
@@ -277,7 +284,7 @@ test("A11-303: the sweep keeps the directory of a session herdr lists though no 
 test("A11-303: herdr that cannot be listed takes no directory a queue entry does not own, and a directory of an ended queue run is taken without asking herdr", async () => {
   const now = Date.now();
   const base = baseWithOld(["reviewer-nbl-ui-7", "A11-1"], now);
-  await sweepRunTemporary(sweepContext(base, [ended("A11-1")], { now, listed: null }));
+  await sweepRunTemporary(sweepContext(base, [ended("A11-1")], { now, refused: true }));
   assert.deepEqual(readdirSync(base), ["run-t-reviewer-nbl-ui-7"], "no listing says nothing of the reviewer, so its directory is left; the ended run's is its queue entry's to say");
   await sweepRunTemporary(sweepContext(base, [], { now, listed: [] }));
   assert.deepEqual(readdirSync(base), [], "listed, and not there, it goes");

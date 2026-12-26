@@ -218,7 +218,7 @@ const VERDICT_HEAD = "dfe72936b50f0e6cb8a3d5f1a9c0e2b7d4f61a83";
  * @param options.reviews the reviews of #900, as the review-health read finds them
  * @param options.held the numbers of the rows the session holds, #472 when none is given
  */
-const tooling = (decision: string | null, options: ToolingOptions = {}) => {
+const tooling = (decision: string, options: ToolingOptions = {}) => {
   const { reviews = [], held = [472] } = options;
   return scene({ session: "worker-tooling", held, pulls: [{ number: 900, closes: held, headRefOid: REFUSED_HEAD, reviewDecision: decision, reviews }] });
 };

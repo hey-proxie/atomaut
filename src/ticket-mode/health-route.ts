@@ -97,7 +97,7 @@ export function startRequestHealth({ latest, now = Date.now, err: error = (line)
     listening: () => {
       calls.answering = true;
     },
-    view: () => requestHealthView(monitor.read(), latest(), { now: now(), syncCalls: calls.syncCalls, watchdog: watchdog(), pageCalls: callOutcomes.figures() }),
+    view: () => requestHealthView(monitor.read(), latest(), { now: now(), syncCalls: calls.syncCalls, watchdog: watchdog() ?? undefined, pageCalls: callOutcomes.figures() }),
   };
 }
 
@@ -122,8 +122,8 @@ function countRequestSpawns(error: LineSink): RequestSpawnCount {
  * @param options.pageCalls the request thread's own calls to Linear and GitHub, or null
  */
 export function requestHealthView(requests: LoopReading, latest: LatestSnapshot, options: RequestHealthOptions): RequestHealthView {
-  const { now, syncCalls, watchdog = null, pageCalls = null } = options;
+  const { now, syncCalls, watchdog, pageCalls } = options;
   const figures = latest.snapshot.figures ?? null;
   return { loop: { requests, board: latest.snapshot.loop }, boardSnapshotAgeMs: Math.max(0, now - latest.receivedAt), blocking: latest.snapshot.blocking, requestThreadSyncCalls: syncCalls,
-    figures: figures === null || pageCalls === null ? figures : withCalls(figures, addCallFigures(figures.calls, pageCalls)), watchdog, githubCalls: latest.snapshot.githubCalls ?? null, load: latest.snapshot.load ?? null, eventSources: latest.snapshot.eventSources ?? null };
+    figures: figures === null || pageCalls === undefined ? figures : withCalls(figures, addCallFigures(figures.calls, pageCalls)), watchdog: watchdog ?? null, githubCalls: latest.snapshot.githubCalls ?? null, load: latest.snapshot.load ?? null, eventSources: latest.snapshot.eventSources ?? null };
 }

@@ -100,7 +100,7 @@ import type { DirectoryBody, Order, SeenOptions, TickOptions } from "./claim-sta
 function tick(directory: string, minutes: number, { id, wakeLedger = "", status = "working", nothing = false }: TickOptions): Order[] {
   const comments = [nothing ? { ...claimed, comments: [{ ...claimed.comments[0], body: claimRecordComment({ session: "worker-9", nothing: "reading" }) }] } : claimed];
   return claimStallTick({ rows: [row], claimedComments: comments, openPrs: [], mergedPrs: null, io: noGit, repo: "/repo", now: T0 + minutes * MIN, restartAt: null,
-    agents: LISTING(status), agentSessions: id === null ? null : new Map([["worker-9", id]]), stateDir: directory, ledger: () => wakeLedger, log: () => undefined,
+    agents: LISTING(status), agentSessions: id === null ? undefined : new Map([["worker-9", id]]), stateDir: directory, ledger: () => wakeLedger, log: () => undefined,
     read: () => ({}), write: () => undefined } as never) as unknown as Order[];
 }
 const withDirectory = <T>(body: DirectoryBody<T>): T => {

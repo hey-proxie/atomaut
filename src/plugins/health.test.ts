@@ -29,7 +29,7 @@ const field = (host: unknown, platform: string, setting: string) => pluginOf(hea
 
 function healthOf(host: unknown, over: Partial<Parameters<typeof pluginHealth>[0]> = {}): PluginHealth {
   const catalog = over.catalog ?? defaultCatalog();
-  return pluginHealth({ catalog, providers: resolveProviders(host, catalog), messaging: NO_MESSAGING, load: NO_LOAD, checks: {}, version: VERSION, ...over });
+  return pluginHealth({ catalog, providers: resolveProviders(host, catalog), messaging: NO_MESSAGING, load: NO_LOAD, checks: {}, messagingFailure: null, version: VERSION, ...over });
 }
 
 const concernOf = (health: PluginHealth, concern: string) => health.concerns.find((entry) => entry.concern === concern)!;
@@ -74,7 +74,7 @@ test("A11-163: a required concern with no plugin running says the board cannot r
   const catalog = defaultCatalog();
   const providers = resolveProviders(FRESH, catalog);
   const off = { ...providers, blocks: { ...providers.blocks, tracker: { ...providers.blocks.tracker, enabled: false } } };
-  const health = pluginHealth({ catalog, providers: off, messaging: NO_MESSAGING, load: NO_LOAD, checks: {}, version: VERSION });
+  const health = pluginHealth({ catalog, providers: off, messaging: NO_MESSAGING, load: NO_LOAD, messagingFailure: null, checks: {}, version: VERSION });
   assert.deepEqual(concernOf(health, "tracker").empty, { text: "No tracker enabled: the board cannot run", commands: ["atomaut plugin enable linear", "atomaut plugin install github-issues --replace"] });
   assert.equal(concernOf(health, "codeHost").empty, null);
   const none = concernOf(healthOf(FRESH), "publisher").empty;

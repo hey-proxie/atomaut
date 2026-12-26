@@ -17,7 +17,7 @@ export type BaseTip = { sha: string; date: string; };
 export type DraftFlags = { rowReviewSkill?: boolean; sameHeadRefail?: boolean };
 
 /** The options of `draftOrder`: the required checks, the base branch's tip, the flags and whether the pull request is inside the org or outside it. */
-export type DraftOrderOptions = { required?: string[] | null; baseTip?: BaseTip | null; flags?: DraftFlags; trust?: ReviewTrust };
+export type DraftOrderOptions = { required: string[] | null; baseTip: BaseTip | null; flags?: DraftFlags; trust?: ReviewTrust };
 
 /** The wait a pull request's review is asked at, and the head it is asked of. */
 export type WaitAndHead = { wait: "settled" | "running"; head: string; };

@@ -28,14 +28,14 @@ export const NOTE_JOIN = " · ";
 /** The words of a parked run. */
 const PARKED_LINE = "Still open: answer the agent in its terminal and the run carries on";
 
-/** The lines of the card of `entry` as `context` has the board, with the CI line `ci`, when given, near their end. PURE. */
-export function cardNoteLines(entry: QueueListEntry, context: CardNoteContext, ci?: string | null): string[] {
+/** The lines of the card of `entry` as `context` has the board, with the CI line `ci` (null for none) near their end. PURE. */
+export function cardNoteLines(entry: QueueListEntry, context: CardNoteContext, ci: string | null): string[] {
   const lines = [...holdLines(entry, context), ...runLines(entry, context), ...resultLines(entry), ...closingLines(entry, context, ci)];
-  return lines.filter((line): line is string => ![null, undefined, ""].includes(line));
+  return lines.filter((line): line is string => ![null, ""].includes(line));
 }
 
 /** What holds the run `entry`, or what it holds, on the queue of `context`. PURE. */
-function holdLines(entry: QueueListEntry, context: CardNoteContext): (string | null | undefined)[] {
+function holdLines(entry: QueueListEntry, context: CardNoteContext): (string | null)[] {
   const { entries } = context.queue;
   return [
     promptNote(entry), sharedRunNote(entry, entries), waitsOnLine(entry, entries), stackedLine(entry, entries), stackWaitNote(entry, entries), stackedOnItNote(entry, entries),
@@ -63,17 +63,17 @@ export function waitingOnCrashed(key: string, entries: readonly ViewEntry[]): st
 }
 
 /** What the board did with the run `entry` and why it stands where it does, as `context` has the board. PURE. */
-function runLines(entry: QueueListEntry, context: CardNoteContext): (string | null | undefined)[] {
+function runLines(entry: QueueListEntry, context: CardNoteContext): (string | null)[] {
   const { queue, publisher, now } = context;
   const update = queue.update ? { note: queue.update.note, instanceVersion: queue.update.version } : undefined;
   return [
-    publishingOffLine(entry, queue, publisher), entry.sessionNote, readoptNote(entry), overrideNote(entry), cutListNote(entry, queue.entries),
+    publishingOffLine(entry, queue, publisher), entry.sessionNote ?? null, readoptNote(entry), overrideNote(entry), cutListNote(entry, queue.entries),
     reasonOf(entry, now).line, settledDecisionsLine(entry), learnsLine(entry), ...updateLines(entry, update), ...reviewLinesOf(entry, queue.pulls ?? {}),
   ];
 }
 
 /** What the outcome of the run `entry` left and what its pull requests met since. PURE. */
-function resultLines(entry: QueueListEntry): (string | null | undefined)[] {
+function resultLines(entry: QueueListEntry): (string | null)[] {
   const { outcome } = entry;
   const edit = outcome !== undefined && "edit" in outcome ? outcome.edit : undefined;
   return [
@@ -83,7 +83,7 @@ function resultLines(entry: QueueListEntry): (string | null | undefined)[] {
 }
 
 /** The last lines of the card of `entry` as `context` has the board: its place on the critical path, the CI line `ci`, and what asks to be looked at. PURE. */
-function closingLines(entry: QueueListEntry, context: CardNoteContext, ci: string | null | undefined): (string | null | undefined)[] {
+function closingLines(entry: QueueListEntry, context: CardNoteContext, ci: string | null): (string | null)[] {
   const stalled = workingNote(entry, context.now);
   return [criticalPathNote(entry, context.queue.entries), ci, stalled?.stalled === true ? stalled.text : null, isParked(entry) ? PARKED_LINE : null];
 }

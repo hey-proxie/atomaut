@@ -226,7 +226,7 @@ export function autoAnswerLineOf(entry: Pick<RunEntry, "autoAnswer">): AutoAnswe
  * @param context what the note needs of the page besides the run
  */
 export function noteOf(entry: RunEntry, context: NoteContext): string | null {
-  const lines = cardNoteLines(entry, context);
+  const lines = cardNoteLines(entry, context, null);
   return lines.length === 0 ? null : lines.join(NOTE_JOIN);
 }
 

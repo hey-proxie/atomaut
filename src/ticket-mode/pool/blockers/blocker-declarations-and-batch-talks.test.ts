@@ -224,7 +224,7 @@ test("a parked batch answered in its terminal settles its remaining tickets, rea
 
 test("a queued talk session or round never closes a parked run's pane: it waits, saying so", async () => {
   const { pool, fakeHerdr, entry, store, root } = await endedOn({ kind: "needs-human", reason: "which colour?" });
-  store.set(enqueue(store.get(), [ticket("NBF-2")], { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: null }));
+  store.set(enqueue(store.get(), [ticket("NBF-2")], { choice: { model: "sonnet", effort: "high" }, now: 0 }));
   assert.deepEqual([entry("NBF-1").workspace, entry("NBF-2").phase], ["w1", "queued"], "NBF-1 is parked on w1");
   mkdirSync(join(root, "transcripts", "-Users-me-work"), { recursive: true });
   writeFileSync(join(root, "transcripts", "-Users-me-work", "session-t-nbf-1.jsonl"), "{}\n");

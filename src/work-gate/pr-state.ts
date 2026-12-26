@@ -60,8 +60,7 @@ export function draftCandidates(prs: any[], required: string[] | null = null): a
  * @param options.required the required check names, or `null` when the caller names none
  * @param options.drafts whether the drafts are kept, as `draftCandidates` keeps them
  */
-// eslint-disable-next-line unicorn/prefer-default-parameters -- readPrs answers null for a refused read (#1286), and `??` must keep turning that null into no pull requests
-function greenUnheldPrs(prs: any[] | null, { required = null, drafts = false }: GreenUnheldOptions = {}): any[] {
+function greenUnheldPrs(prs: any[] | null, { required, drafts = false }: GreenUnheldOptions): any[] {
   return (prs ?? [])
     .filter((pr) => pr && (drafts || pr.isDraft !== true) && Number.isFinite(Number(pr.number)))
     .filter((pr) => armabilityOf({ labels: labelsOf(pr) }).arm)

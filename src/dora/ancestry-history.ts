@@ -3,7 +3,7 @@
  */
 import type { Release } from "./index.types.ts";
 import { startable, attempt } from "./read-budget.ts";
-import type { AncestryAnswers, AncestryOptions, AskedBeforeOptions, CommitRange, ContainingAnswer, ContainsOptions, FirstContainingOptions, FirstFoundOptions, FixingOptions, FixingResult, FixRow, FixRowRequest, HistoryOptions, HistoryRead, IndexBounds, IndexProbe, InHistoryOptions, PlacementOptions, PlacerOptions, PlaceOf, RangeOf, RangeReaderOptions, RangeReadOptions } from "./ancestry-history.types.ts";
+import type { AncestryAnswers, AncestryOptions, AskedBeforeOptions, CommitRange, ContainingAnswer, ContainsOptions, FirstContainingOptions, FirstFoundOptions, FixingOptions, FixingResult, FixRow, FixRowRequest, HistoryMemo, HistoryOptions, HistoryRead, IndexBounds, IndexProbe, InHistoryOptions, PlacementOptions, PlacerOptions, PlaceOf, RangeOf, RangeReaderOptions, RangeReadOptions } from "./ancestry-history.types.ts";
 
 /**
  * ANCESTRY, ASKED ONCE PER RELEASE AND NOT ONCE PER CHANGE (measured 2026-10-03: a call per merged pull request took 3m49s for one repository with 623 changes,
@@ -75,11 +75,11 @@ function readRange({ repository, readers, base, head, clone }: RangeReadOptions)
  * @param options.rangeOf the range from `base` to a release
  */
 function historyOf({ releases, base, rangeOf }: HistoryOptions): HistoryRead {
-  let positions: Map<string, number> | null | undefined;
+  let read: HistoryMemo | undefined;
   return () => {
-    if (positions !== undefined) return positions;
-    positions = positionsOf({ releases, base, rangeOf });
-    return positions;
+    if (read !== undefined) return read.positions;
+    read = { positions: positionsOf({ releases, base, rangeOf }) };
+    return read.positions;
   };
 }
 

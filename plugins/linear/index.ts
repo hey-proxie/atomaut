@@ -20,7 +20,7 @@ export { ONBOARD_STEPS as onboardSteps } from "./onboard.ts";
  */
 export const create = (settings: PluginSettings, dependencies: PluginDependencies): TicketSource =>
   linearSource({ key: keyOf(keySource(settings.key), dependencies), fetch: dependencies.freshFetch ?? dependencies.fetch, ...(dependencies.outside === undefined ? {} : { outside: dependencies.outside }), pick: dependencies.pick, stateDir: dependencies.recordCalls === true ? dependencies.stateDir : "", log: dependencies.log,
-    ticketLabel: ticketLabelOf(settings) });
+    ticketLabel: ticketLabelOf(settings) ?? undefined });
 
 /**
  * The rows doctor shows for the plugin: the key is readable, Linear's MCP is connected, the board's calls to Linear mostly succeed, and the team a ticket is filed in has the states the settings name, the label

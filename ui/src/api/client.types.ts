@@ -28,6 +28,7 @@ export type ClientOptions = Readonly<{ fetch?: Fetch }>;
 export type StoredAck = { stored: true; };
 
 /** The health answer: the event sources of the change hints, when the instance has them. */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- an instance from before the field sends no eventSources key (ui/src/settings/EventSources.tsx:24), while this release's health route writes null when it has no rows (src/ticket-mode/health-route.ts:128)
 export type HealthView = Readonly<{ eventSources?: readonly EventSourceRow[] | null }>;
 
 /** One request a test's fake `fetch` recorded: its URL and its init. */

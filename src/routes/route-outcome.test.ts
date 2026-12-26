@@ -177,10 +177,10 @@ function readWithRival(logPath: string, nth: number, { rival, stale }: RivalOpti
 
 test("recordClosedRow: a rival close-out that arrives while this one holds the row writes nothing, so the row has one outcome (control: this one's)", async () => {
   const rigged = await rig([31]);
-  let rivalSaid: RouteOutcome | null | undefined;
-  const read = readWithRival(rigged.logPath, 2, { rival: () => { rivalSaid = recordClosedRow(31, REJECTED_TWICE, rigged.deps); }, stale: false });
+  const rivalSaid: (RouteOutcome | null)[] = [];
+  const read = readWithRival(rigged.logPath, 2, { rival: () => { rivalSaid.push(recordClosedRow(31, REJECTED_TWICE, rigged.deps)); }, stale: false });
   assert.equal(recordClosedRow(31, MERGED_CLEAN, { ...rigged.deps, read }), "merged-first-pass");
-  assert.equal(rivalSaid, null, "the rival found the row held");
+  assert.deepEqual(rivalSaid, [null], "the rival found the row held");
   assert.deepEqual(rigged.outcomesOf(31), ["merged-first-pass"], "one outcome, and it is the holder's: the report is not left to whichever append landed second");
   assert.equal(rigged.said.filter((line) => line.includes(rowLockPath(rigged.logPath, 31))).length, 1, "the rival said which lock it found");
   assert.equal(existsSync(rowLockPath(rigged.logPath, 31)), false, "and the holder let it go");
@@ -188,10 +188,10 @@ test("recordClosedRow: a rival close-out that arrives while this one holds the r
 
 test("recordClosedRow: a rival that landed between the first read and the lock is found by the read inside it (control: without it the row would take two)", async () => {
   const rigged = await rig([32]);
-  let rivalSaid: RouteOutcome | null | undefined;
-  const read = readWithRival(rigged.logPath, 1, { rival: () => { rivalSaid = recordClosedRow(32, REJECTED_TWICE, rigged.deps); }, stale: true });
+  const rivalSaid: (RouteOutcome | null)[] = [];
+  const read = readWithRival(rigged.logPath, 1, { rival: () => { rivalSaid.push(recordClosedRow(32, REJECTED_TWICE, rigged.deps)); }, stale: true });
   assert.equal(recordClosedRow(32, MERGED_CLEAN, { ...rigged.deps, read }), null, "the row already had its outcome by the time this one held it");
-  assert.equal(rivalSaid, "not-first-pass");
+  assert.deepEqual(rivalSaid, ["not-first-pass"]);
   assert.deepEqual(rigged.outcomesOf(32), ["not-first-pass"]);
 });
 

@@ -91,7 +91,7 @@ async function settlementOf(context: PoolContext, entry: Entry): Promise<Omit<Se
  */
 async function textOf(context: PoolContext, key: string): Promise<TicketRead | null> {
   const readAt = context.now();
-  const text = await readOrSay(key, "its ticket's text", () => currentText(context, key));
+  const text = await readOrSay(key, "its ticket's text", async () => (await currentText(context, key)) ?? null);
   return text === null ? null : ticketReadOf(text, readAt);
 }
 
@@ -140,7 +140,7 @@ export async function isAnswered(context: PoolContext, judged: Pick<Judged, "key
 /** What `read` answers, or null after saying that `what` of ticket `key` could not be read, so its round stays. */
 export async function readOrSay<Read>(key: string, what: string, read: ReadAttempt<Read>): Promise<Read | null> {
   const answer = await attemptAsync(read);
-  if (answer.ok && answer.value !== null && answer.value !== undefined) return answer.value;
+  if (answer.ok && answer.value !== null) return answer.value;
   const why = answer.ok ? "there was no answer" : messageOf(answer.error).split("\n", 1)[0];
   log(`${key}: ${what} could not be read (${why}), so its queued round stays`);
   return null;

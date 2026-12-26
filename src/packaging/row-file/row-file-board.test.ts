@@ -79,13 +79,13 @@ function runBoardOn(options: Parameters<typeof fakeRow>[0]) {
 }
 
 /**
- * A row for the fake code host, with `options` for its labels, state, body and Status. A `status` of `null` is off the board, and a string is the Status the row already carries.
+ * A row for the fake code host, with `options` for its labels, state, body and Status. A `status` left out is off the board, and a string is the Status the row already carries.
  * The writes are recorded as they reach the code host, since the tests assert their order.
  * @param options the row's labels, state, body and Status, and the failures to simulate
  * @param options.labels the labels the row carries
  * @param options.state whether the row is open or closed
  * @param options.body the row's body
- * @param options.status the Status the row carries on the board, or `null` when it is off the board
+ * @param options.status the Status the row carries on the board, or left out when it is off the board
  * @param options.unreadableBoard true when the board's Status cannot be read
  * @param options.statusMoveFails true when the Status move fails
  */
@@ -93,7 +93,7 @@ function fakeRow(options: FakeRowOptions = {}) {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
   world.repo = REPO;
-  const held = worldRow(world, 3329, { labels: [...(options.labels ?? ["regression", "out-of-release"])], body: options.body ?? CLAIMABLE_BODY, onBoard: (options.status ?? null) !== null, boardStatus: options.status ?? null });
+  const held = worldRow(world, 3329, { labels: [...(options.labels ?? ["regression", "out-of-release"])], body: options.body ?? CLAIMABLE_BODY, onBoard: options.status !== undefined, boardStatus: options.status ?? null });
   world.rows.set(3329, held);
   substituteCodeHost(host);
   const row = { get labels() { return held.labels; }, get status() { return held.boardStatus; }, writes: [] as string[] };
@@ -454,8 +454,8 @@ test("#4078 ACCEPTANCE: with ONE declared tracker every Region files exactly as 
 });
 
 test("#4078: `unverifiedFilingFields` names the board the filing asked, and the home board when none is said", () => {
-  const after = { labels: ["backlog"], body: null, boardStatus: null };
-  const expected = { session: null, label: "backlog", status: "Backlog", laneLabels: [] };
+  const after = { labels: ["backlog"], body: null, boardStatus: null, milestone: null };
+  const expected = { session: null, label: "backlog", status: "Backlog", laneLabels: [], milestone: null };
   assert.deepEqual(unverifiedFilingFields(after, { ...expected, projectNumber: 7 }), ["Project 7 membership"]);
   assert.deepEqual(unverifiedFilingFields(after, expected), [`Project ${PROJECT_NUMBER} membership`]);
 });
