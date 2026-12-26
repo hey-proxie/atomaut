@@ -57,14 +57,17 @@ export async function pausedRoute(board: Board, body: Json): Promise<[number, un
 }
 
 /**
- * The queue's cap, set by hand.
+ * The queue's cap, set by hand: the page's number, or the set_max tool, which says so in `by`. A change is one line in the board's log (HEY-447).
  *
  * @param board the board the cap is set on
  * @param body the request as the route was sent it
  */
 export async function maxRoute(board: Board, body: Json): Promise<[number, unknown]> {
   const { store, wake } = board;
+  const before = store.get().max;
   store.set(setMax(store.get(), Number(body.max)));
+  const { max } = store.get();
+  if (max !== before) process.stderr.write(`ticket:serve: max set from ${before} to ${max} by ${body.by === "set_max" ? "set_max" : "the page"}\n`);
   wake();
   return [200, queueView(board)];
 }

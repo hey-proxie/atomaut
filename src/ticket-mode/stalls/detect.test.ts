@@ -260,3 +260,10 @@ test("HEY-427: a running run's pane stamp is its transcript time, never ahead of
   assert.deepEqual(lastWithTranscript({}, NOW + HOUR), { at: NOW, what: "transcript entry" });
   assert.deepEqual(lastWithTranscript({ idleSince: NOW - 2 * HOUR }, NOW - HOUR), { at: NOW - 2 * HOUR, what: "pane active" });
 });
+
+test("HEY-447: a queued run behind a run that only waits is listed, since the waiting run holds no slot", () => {
+  const waiting = run("A11-Q", "queued", { queuedAt: NOW - 5 * HOUR });
+  const full = (fields: Record<string, unknown>) => queueWith(queueOf([waiting, run("A11-R1", "running", fields)]), { max: 1 });
+  assert.equal(signalOf(full({}), "A11-Q"), null, "the one slot is taken");
+  assert.notEqual(signalOf(full({ working: { reason: "waits", at: NOW, slotFreedAt: NOW } }), "A11-Q"), null);
+});
