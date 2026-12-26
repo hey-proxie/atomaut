@@ -6,7 +6,7 @@ import { access, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { attemptAsync, messageOf } from "../lib/attempt.ts";
-import { holdSuiteSlot } from "../suite-slots/suite-slot-hold.ts";
+import { holdSuiteSlot } from "../suite-slots/suite-slot-hold-program.ts";
 import { liveDependencies } from "../ticket-mode/jobserver/budget-host.ts";
 import { removeStale } from "./copies.ts";
 import { gitIn } from "./git.ts";

@@ -2,7 +2,7 @@
  * The finding for runners that are behind the newest `agent-org` release, and the reading that finding is made from.
  */
 import { homeHostConfig, stateEntryPath } from "../../host/host-config.ts";
-import { agreement, agreementReport, memoFile, readFacts } from "../../lib/versions/tool-version-agreement.ts";
+import { agreement, agreementReport, memoFile, readFacts } from "../../lib/versions/tool-version-agreement-program.ts";
 import type { Finding } from "./index.types.ts";
 import type { ToolVersionReading, ToolVersionReadingOptions } from "./tool-version-findings.types.ts";
 

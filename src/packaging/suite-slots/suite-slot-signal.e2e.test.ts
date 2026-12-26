@@ -14,10 +14,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
 import { freshIn } from "../slot-ceiling/slot-ceiling.test.support.ts";
 import { RUNS_LOG } from "../../suite-slots/suite-slot-record.ts";
-import { SLOT_DIR_ENV, SLOT_ENV } from "../../suite-slots/suite-slots.ts";
+import { SLOT_DIR_ENV, SLOT_ENV } from "../../suite-slots/suite-slots-program.ts";
 import type { Condition } from "./suite-slot-hold.types.ts";
 
-const SLOTS = fileURLToPath(new URL("../../suite-slots/suite-slots.ts", import.meta.url));
+const SLOTS = fileURLToPath(new URL("../../suite-slots/suite-slots-program.ts", import.meta.url));
 const LIMIT_MS = 10_000;
 /** A loop that ends by itself after about a minute, so that a case that fails leaves nothing for long. Its `sleep 0.1` inherits the slot's lock and can outlive the killed shell by that long, so a case waits for the slot to be free. */
 const LOOP = "n=0; while [ $n -lt 600 ]; do sleep 0.1; n=$((n+1)); done";

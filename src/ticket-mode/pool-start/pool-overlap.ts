@@ -19,6 +19,7 @@ import { withinTime } from "../../install/time-limit.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { withoutKeys } from "../../lib/values/without-keys.ts";
 import { join } from "node:path";
+import { stampMoved } from "../moved-paths/read.ts";
 import { statusPaths } from "../../lib/git/status-paths.ts";
 
 /**
@@ -35,7 +36,8 @@ const isQueuedOrLive = (entry: Entry): boolean => ["queued", "starting", "runnin
 export function followOverlaps(context: PoolContext): void {
   const { entries } = context.store.get();
   for (const entry of entries) if (entry.regionPaths === undefined && isQueuedOrLive(entry)) noteRegion(context, entry.ticket.key, entry.ticket.description);
-  const next = dropSettledOverlapStacks(stampUncontested(context, context.store.get()));
+  const stamped = stampUncontested(context, context.store.get());
+  const next = dropSettledOverlapStacks(stampMoved(context, stamped));
   if (next !== context.store.get()) update(context, () => next);
 }
 

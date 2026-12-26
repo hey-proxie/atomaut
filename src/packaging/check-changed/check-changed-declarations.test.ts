@@ -217,7 +217,7 @@ testEach("an entry run by a path built from parts is reached by what it loads", 
 test("a file that starts the checkout's entry and names a command runs that command's module, and no other reader of the table does", () => {
   const files = {
     "src/mode/serve.ts": "export const serve = () => 2;\n",
-    "src/commands.ts": 'export const COMMANDS = { "mode:serve": "mode/serve.ts", "mode:other": "mode/other.ts" };\n',
+    "src/commands.ts": 'export const COMMANDS = { "mode:serve": { program: "mode/serve.ts" }, "mode:other": { program: "mode/other.ts" } };\n',
     "src/bin.ts": 'import { COMMANDS } from "./commands.ts";\nexport const main = () => import(COMMANDS["mode:serve"]);\n',
     "scripts/start.ts": 'export const start = () => spawn(node, [join(ROOT, "src", "bin.ts"), "mode:serve"]);\n',
     "src/serve.test.ts": uses("start", "../scripts/start.ts"),
@@ -279,7 +279,7 @@ test("a segment that cannot be read leaves the listing open under what was read 
 });
 
 test("this checkout's command table is read: what starts `ticket:serve` runs the server", () => {
-  const sources = loadSources(join(import.meta.dirname, "..", "..", ".."), ["src/commands.ts", "src/commands/ticket-mode/server-cli.ts", "scripts/loop-load.ts"]);
+  const sources = loadSources(join(import.meta.dirname, "..", "..", ".."), ["src/commands.ts", "src/commands/ticket-mode/server-cli.ts", "scripts/loop-load-program.ts"]);
   const users = builtUsers(sources, unitsOfSource).get("src/commands/ticket-mode/server-cli.ts") ?? [];
-  assert.ok(users.some((user) => user.path === "scripts/loop-load.ts"));
+  assert.ok(users.some((user) => user.path === "scripts/loop-load-program.ts"));
 });

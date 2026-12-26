@@ -13,10 +13,10 @@ import { createFakeProvider } from "./messaging/providers/fake-provider.ts";
 import { createLedger } from "./messaging/ledger/ledger.ts";
 import { AUDIENCE } from "./messaging/providers/provider-contract.ts";
 import { temporaryDirectoryForFile } from "./lib/temporary-fixture.ts";
-import { confidenceReading } from "./decisions/provider-confidence.ts";
+import { confidenceReading } from "./decisions/provider-confidence-program.ts";
 import {
   CONFIDENCE_CONFIG, LOW_CONFIDENCE_LINE, POST_KIND, TRACKER_EPIC, postConfidenceReading, questionsOverTheLine, renderConfidencePost,
-} from "./decision-confidence-post.ts";
+} from "./decision-confidence-post-program.ts";
 import type { Answer, ChatOptions, Delivery, MessengerDelivery, PostResult, TrackerDelivery } from "./decision-confidence-post.types.ts";
 
 const HOUR = 3_600_000;

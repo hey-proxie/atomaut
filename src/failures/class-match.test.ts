@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
-import { classifyChildArgv, classifyIncident, labelUnclassedRows, liveClassRepeatIo, liveMatchIo, parseClassifyArgv, parseFailureClasses, readClassRepeat, type FailureClass } from "./class-repeat.ts";
+import { classifyChildArgv, classifyIncident, labelUnclassedRows, liveClassRepeatIo, liveMatchIo, parseClassifyArgv, parseFailureClasses, readClassRepeat, type FailureClass } from "./class-repeat-program.ts";
 import type { MatchIo } from "./class-repeat.types.ts";
 import { classOfKind, FLAT_CLASS_LIMIT, incidentState, matchFailureClass, NONE_OF_THESE, NO_GUARD, recordLabelOutcome } from "./class-match.ts";
 import type { CopyDriftRowOptions, FakeFetchCall, FakeReply, Incident, Listed, ReadAction, RecordedAsk, RigOptions, SpawnedChild, TickOptions } from "./class-match.types.ts";
@@ -483,6 +483,7 @@ test("liveMatchIo exists only for a jev host with the use switched on, and its a
 test("the child's argv round-trips, and an argv that is not one is refused", () => {
   const rows = [{ number: 10, title: 'a "quoted" title; rm -rf $HOME' }];
   assert.deepEqual(parseClassifyArgv(classifyChildArgv("o/r", rows)), { repo: "o/r", rows });
+  assert.match(readFileSync(classifyChildArgv("o/r", rows)[0], "utf8"), /^#!/, "the child is given the program, not the module, which starts nothing");
   for (const argv of [[], ["--classify-unclassed"], ["--classify-unclassed", "o/r", "not json"], ["--classify-unclassed", "o/r", '[{"number":"x","title":1}]']]) assert.equal(parseClassifyArgv(argv), null);
 });
 

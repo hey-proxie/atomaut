@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, afterEach, test } from "node:test";
 import { FAILURE_LEDGER_FILE, parseFailureLedger } from "../../failures/failure-ledger.ts";
-import { APPROVED_UNQUEUED_KIND, READING_ROW, type MergedPr, type OpenPr, type ReviewRead, postApprovedUnqueued } from "../../pulls/approved-unqueued.ts";
+import { APPROVED_UNQUEUED_KIND, READING_ROW, type MergedPr, type OpenPr, type ReviewRead, postApprovedUnqueued } from "../../pulls/approved-unqueued-program.ts";
 import { forgetActivation, seeded as seededIn, type Seed } from "../../plugins/fakes/pulls/approved-unqueued-world.test.support.ts";
 
 const MIN = 60_000;

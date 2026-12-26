@@ -4,6 +4,7 @@
  * Tests for the release a filing declares: a milestone, `out-of-release`, or a row that is not a commit, and the labels and milestone each one implies.
  * The acceptance parser charges this file with the import closure of `row-file.ts`, which spawns `gh`, so every dependency a test calls is injected and no test lets a real spawn happen.
  */
+import "./declared-project.test.support.ts";
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -15,7 +16,7 @@ import { appendFiledBy, fileRefusalReason, unrecognisedRegionWarning } from "../
 import { labelValuesFromArgv, milestoneRefusal } from "../../row-file/title-kind-and-label-refusals.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { moduleSource } from "../../lib/source-reading/source-text-reads.ts";
-import { COMPLETE_BODY, FILER, READ_BACK_OUT_OF_RELEASE, RELEASE, SKIP_NO_PACKAGES, afterRun, fileWatching, fileWith } from "./row-file-fixture.ts";
+import { COMPLETE_BODY, FILER, READ_BACK_OUT_OF_RELEASE, RELEASE, afterRun, fileWatching, fileWith } from "./row-file-fixture.ts";
 
 afterEach(() => forgetActivation());
 
@@ -36,7 +37,7 @@ test("#1011: the refusal names BOTH doors and the milestones that actually exist
   assert.match(message, /nothing was sent to GitHub/);
 });
 
-test("#1011 FOLLOWABILITY: filing again with the refusal's OWN suggestion passes", { skip: SKIP_NO_PACKAGES }, () => {
+test("#1011 FOLLOWABILITY: filing again with the refusal's OWN suggestion passes", () => {
   const suggested = /--milestone <one of "([^"]+)"/.exec(milestoneRefusal(["CI reset", "Road to version one"]));
   assert.ok(suggested, "the refusal must name a milestone a reader can copy");
   const { code, created } = fileWith(["--title", "a real row", "--body", COMPLETE_BODY,
@@ -45,7 +46,7 @@ test("#1011 FOLLOWABILITY: filing again with the refusal's OWN suggestion passes
   assert.ok((created as unknown as string[]).includes(suggested![1]));
 });
 
-test("#1011: `--label out-of-release` with no milestone is ALLOWED -- the deliberate escape", { skip: SKIP_NO_PACKAGES }, () => {
+test("#1011: `--label out-of-release` with no milestone is ALLOWED -- the deliberate escape", () => {
   const { code } = fileWith(["--title", "a real row", "--body", COMPLETE_BODY,
     "--session=worker-contracts", "--label", "out-of-release"],
   { ...READ_BACK_OUT_OF_RELEASE,
@@ -53,7 +54,7 @@ test("#1011: `--label out-of-release` with no milestone is ALLOWED -- the delibe
   assert.equal(code, 0);
 });
 
-test("#1011: a milestone GITHUB DID NOT APPLY is named by the read-back -- the #1003 half", { skip: SKIP_NO_PACKAGES }, () => {
+test("#1011: a milestone GITHUB DID NOT APPLY is named by the read-back -- the #1003 half", () => {
   const { code } = fileWith(["--title", "a real row", "--body", COMPLETE_BODY,
     "--session=worker-contracts", ...RELEASE],
   { run: afterRun(appendFiledBy(COMPLETE_BODY, "worker-contracts"), "") });
@@ -228,14 +229,14 @@ function assertOutOfReleaseLabelFiles(spelling: string[]): void {
     "and the label reaches gh in the filer's own spelling -- gh folds case and reads `-l=`");
 }
 
-test("#1393 ACCEPTANCE: every spelling gh takes files with the Out of release milestone, the filer's label spelling unchanged", { skip: SKIP_NO_PACKAGES }, () => {
+test("#1393 ACCEPTANCE: every spelling gh takes files with the Out of release milestone, the filer's label spelling unchanged", () => {
   assert.deepEqual(UNRELEASED.includes("--milestone"), false, "the filer declares no milestone of its own");
   for (const spelling of [["--label", "out-of-release,docs"], ["--label=Out-of-release"], ["-l=out-of-release"]]) {
     assertOutOfReleaseLabelFiles(spelling);
   }
 });
 
-test("#1393 CONTROL: `--label out-of-release` still files with the milestone, and no label is still refused", { skip: SKIP_NO_PACKAGES }, () => {
+test("#1393 CONTROL: `--label out-of-release` still files with the milestone, and no label is still refused", () => {
   const exact = fileWatching([...UNRELEASED, "--label", "out-of-release"], READ_BACK_OUT_OF_RELEASE,
     OUT_OF_RELEASE_MILESTONE);
   assert.equal(exact.code, 0);
@@ -264,14 +265,14 @@ function assertOutOfReleaseMilestoneFiles(spelling: string[]): void {
     "and the milestone reaches gh in the filer's own spelling -- nothing is rewritten to add the label");
 }
 
-test("#1962 ACCEPTANCE, DRIVEN: `--milestone \"Out of release\"` alone files WITH the label -- the shape that filed #1960", { skip: SKIP_NO_PACKAGES }, () => {
+test("#1962 ACCEPTANCE, DRIVEN: `--milestone \"Out of release\"` alone files WITH the label -- the shape that filed #1960", () => {
   for (const spelling of [["--milestone", OUT_OF_RELEASE_MILESTONE], ["-m", OUT_OF_RELEASE_MILESTONE],
     [`--milestone=${OUT_OF_RELEASE_MILESTONE}`]]) {
     assertOutOfReleaseMilestoneFiles(spelling);
   }
 });
 
-test("#1962 CONTROL: a REAL milestone gets no `out-of-release` label -- the direction that must not weaken", { skip: SKIP_NO_PACKAGES }, () => {
+test("#1962 CONTROL: a REAL milestone gets no `out-of-release` label -- the direction that must not weaken", () => {
   const { code, created } = fileWatching(FILER);
   assert.equal(code, 0);
   assert.ok(created, "the filing ran");
@@ -279,14 +280,14 @@ test("#1962 CONTROL: a REAL milestone gets no `out-of-release` label -- the dire
     "no label at all: the board and lane labels land after the Status move, and this row is not out of release");
 });
 
-test("#1962 CONTROL: the MILESTONE this tool added is read back too, not only the one the filer typed", { skip: SKIP_NO_PACKAGES }, () => {
+test("#1962 CONTROL: the MILESTONE this tool added is read back too, not only the one the filer typed", () => {
   const { code, said } = fileWatching([...UNRELEASED, "--label", "out-of-release"],
     READ_BACK_OUT_OF_RELEASE, "");
   assert.equal(code, 2, "filed but unconfirmed is exit 2, never success");
   assert.match(said, /missing: the milestone/, "and the refusal names the half that did not stick");
 });
 
-test("#1962 CONTROL: a label the read-back does NOT find is REFUSED, not reported as filed", { skip: SKIP_NO_PACKAGES }, () => {
+test("#1962 CONTROL: a label the read-back does NOT find is REFUSED, not reported as filed", () => {
   const { code, said } = fileWatching([...UNRELEASED, "--milestone", OUT_OF_RELEASE_MILESTONE], {},
     OUT_OF_RELEASE_MILESTONE);
   assert.equal(code, 2, "filed but unconfirmed is exit 2, never success");

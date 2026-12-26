@@ -55,7 +55,6 @@ export type MergeArrangement = { committed: boolean };
 export type MergeOutcome = { aThenB: boolean; bThenA: boolean };
 
 /** The throwaway repository a merge experiment runs in, and whether its inventory is committed. */
-export type MergeRepository = { root: string; committed: boolean };
 
 /** A throwaway tree, and the function that removes it. */
 export type TemporaryTree = { root: string; done: () => void };
@@ -74,3 +73,4 @@ export type OverlayTrees = { checkoutRoot: string; laidOutRoot: string };
 
 /** A fixture tree, and the causes the real tree's declarations name. */
 export type CauseLookup = { root: string; real: Inventory["causes"] };
+export type GitFailure = { status?: number };

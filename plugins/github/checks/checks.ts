@@ -1,5 +1,5 @@
 import type { ExtensionListing } from "./checks.types.ts";
-import { rateLimitedUntilIn } from "../app-token.ts";
+import { rateLimitedUntilIn } from "../app-token-program.ts";
 import { asyncAccountRunner } from "../gh.ts";
 import { ensured } from "../onboard.ts";
 import { githubRepositoryOf, installCommand, STACK_EXTENSION, stackExtensionIn, isStackRequired, stacksOf, workerAccount } from "../stack/stack-extension.ts";

@@ -1,5 +1,6 @@
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { isBeingPublished, isParked } from "../board-view/pull-status-and-notes.ts";
+import { planReadOf } from "./queue-ticket-text.ts";
 import type { Blocker, StateMove, Ticket } from "../ticket-source/source.ts";
 import { logEvent, logOf } from "./run-log.ts";
 import type { PlanKept, RequeueWhy, EventBody } from "./run-log.types.ts";
@@ -320,7 +321,7 @@ export const isReviewable = (entry: Entry): boolean =>
 export function reviewRound(entry: Entry, prs: readonly PullRequest[], now: number): Entry {
   const { ticket, repos, model, effort, planned, session, published, overlapOverride } = entry;
   return { ticket, repos, model, effort, ...(planned ? { planned } : {}), ...(session ? { session } : {}), ...(published ? { published } : {}),
-    ...(overlapOverride ? { overlapOverride } : {}), ...carriedFields(entry), review: prs, phase: "queued", queuedAt: now };
+    ...(overlapOverride ? { overlapOverride } : {}), ...carriedFields(entry), ...planReadOf(entry), review: prs, phase: "queued", queuedAt: now };
 }
 
 /**
@@ -341,7 +342,7 @@ export function talkRound(entry: Entry, now: number): Entry {
   const pin = { ...(toolRoot === undefined ? {} : { toolRoot }), ...(toolVersion === undefined ? {} : { toolVersion }), ...(pluginCopy === undefined ? {} : { pluginCopy }) };
   const review = entry.review ?? (entry.outcome && "prs" in entry.outcome ? entry.outcome.prs : undefined);
   return { ticket, repos, model, effort, ...(plan ? { plan } : {}), ...(planned ? { planned } : {}), ...(session ? { session } : {}), ...(batch ? { batch } : {}),
-    ...(review ? { review } : {}), ...(published ? { published } : {}), ...(overlapOverride ? { overlapOverride } : {}), ...carriedFields(entry), ...pin,
+    ...(review ? { review } : {}), ...(published ? { published } : {}), ...(overlapOverride ? { overlapOverride } : {}), ...carriedFields(entry), ...planReadOf(entry), ...pin,
     ...roundOfItsOwn(entry),
     talk: true, talkFrom: before, phase: "queued", queuedAt: now };
 }

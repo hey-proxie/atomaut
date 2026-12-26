@@ -115,7 +115,7 @@ test("#2405 NO ORDER SAYS TO BORROW: neither the delivered text nor the source c
     }
   }
   assert.doesNotMatch(launchAdvice("worker-9", { exists: () => true }), borrow);
-  for (const file of ["wake.ts", "work-gate.ts", "work-gate/pr-orders.ts"]) {
+  for (const file of ["wake.ts", "work-gate-program.ts", "work-gate/pr-orders.ts"]) {
     const source = readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
     assert.doesNotMatch(source, /any other linked worktree/i, `${file} still says it`);
   }

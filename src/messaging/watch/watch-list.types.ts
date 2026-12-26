@@ -1,6 +1,6 @@
 import type { Readers } from "../placeholders.types.ts";
 import type { WalkDependencies } from "./walk.types.ts";
-import type { createWatchList } from "./watch-list.ts";
+import type { createWatchList } from "./watch-list-program.ts";
 import type { Clock } from "../sources/watched.types.ts";
 
 /** How one kind of thing is watched: its placeholder, its label and link, and the states after which nothing can change. */

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { GUARD_DECISIONS, routeCostEvents, routeCostReading, ROUTE_COSTLIER_THAN_FALLBACK, routeEngineer, type Route } from "../routes/engineer-route.ts";
+import { GUARD_DECISIONS, routeCostEvents, routeCostReading, ROUTE_COSTLIER_THAN_FALLBACK, routeEngineer, type Route } from "../routes/engineer-route-program.ts";
 import { JEV, ON, isOutcomeLine, reply, rig, rowOf } from "./engineer-route-fixture.ts";
 import type { CostlierReading, OutcomeLineInput } from "./route-cost-guard.types.ts";
 

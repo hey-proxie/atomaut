@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { parseFailureClasses } from "./class-repeat.ts";
+import { parseFailureClasses } from "./class-repeat-program.ts";
 import { FAILURE_KINDS, FAILURE_LEDGER_FILE, mainRedEpisodesPath, mainRedEvents, parseFailureLedger, recordFailure, recordFailures, repeatsIn } from "./failure-ledger.ts";
 import { recordTickFailures } from "./failure-recorders.ts";
 import { handRerouteEvents, recordHandReroutes } from "./hand-fix-ledger.ts";

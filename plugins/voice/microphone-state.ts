@@ -9,7 +9,7 @@
 import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { MicrophoneState, ReadTextFile } from "./microphone-state.types.ts";
-import { PRIVATE_FILE } from "./queue-files.ts";
+import { PRIVATE_FILE } from "./queue/queue-files.ts";
 import { reasonOf } from "./reason.ts";
 
 export const MICROPHONE_FILE = "microphone.json";

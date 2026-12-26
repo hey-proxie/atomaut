@@ -9,7 +9,7 @@ import { after, test } from "node:test";
 import {
   isCrashRecoverEnabled, detectUncleanBoot, lastTurnProfiles, planPaneActions, recover, recoveredFolders, repairGit, isRepeatCrash, restoreTruncated, resumeCommand,
   withLaunchFlags, writeFileAtomic, type HerdrAgent,
-} from "./crash-recover.ts";
+} from "./crash-recover-program.ts";
 import { layCheckout, memoryRepairGit } from "./crash-recover/repair-git-memory.test.support.ts";
 import { withoutKeys } from "./lib/values/without-keys.ts";
 import type { Ports, PortsFixture, PortsOverrides, ResumeAction, SeenEntry } from "./crash-recover.types.ts";

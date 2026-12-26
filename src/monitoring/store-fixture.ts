@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import { writeStoreFiles } from "./install.ts";
+import { writeStoreFiles } from "./install-program.ts";
 import { expectedRuns, missedRunRules } from "./render.ts";
 import type { Line } from "./replay-fixture.types.ts";
 import type { Alert, AlertsAnswer, Holds, ListeningPort, Store } from "./store-fixture.types.ts";

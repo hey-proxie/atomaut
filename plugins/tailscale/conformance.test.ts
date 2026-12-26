@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { runExposureConformance } from "../../src/plugins/conformance/exposure.ts";
 import { ContractError } from "../../src/plugins/conformance/suite.ts";
 import { createExposure } from "./exposure.ts";
-import { createTailscale, freshState } from "./stub.ts";
+import { createTailscale, freshState } from "./stub-program.ts";
 
 /**
  * `runExposureConformance` is the only definition of an exposure, so Tailscale passes the same checks the fake does. The stand-in serves into a map, so the checks that serve, read what is held and remove it all run, and only in a sandbox.

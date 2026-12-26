@@ -5,8 +5,8 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { after } from "node:test";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HANG_CONF, HANG_CONF_PATH, HANG_SETTINGS, PSTORE_ROOT, kernelNotes, rebootUnits } from "../host-kernel.ts";
-import type { HostReads, RebootHost } from "../host-kernel.ts";
+import { HANG_CONF, HANG_CONF_PATH, HANG_SETTINGS, PSTORE_ROOT, kernelNotes, rebootUnits } from "../host-kernel-program.ts";
+import type { HostReads, RebootHost } from "../host-kernel-program.ts";
 import { ticketHolds } from "../install/ticket-drain.ts";
 import type { TicketReads } from "../install/ticket-drain.types.ts";
 import { emptyQueue } from "../ticket-mode/queue-store/queue.ts";
@@ -14,7 +14,7 @@ import type { Queue } from "../ticket-mode/queue/queue-entries-and-outcomes.ts";
 import type { HostClock, HostOptions, HostRig, HostStored } from "./fake-host.test.support.types.ts";
 
 /** The text of the module, of its reboot record and of the hang-settings code it re-exports: the source-scanning guards cover all three, since the record's writes are in the second and the privileged command texts and the file's path in the third. */
-export const hostKernelSource = (): string => ["../host-kernel.ts", "./reboot-record.ts", "../host/hang-settings.ts"].map((file) => readFileSync(new URL(file, import.meta.url), "utf8")).join("\n");
+export const hostKernelSource = (): string => ["../host-kernel-program.ts", "./reboot-record.ts", "../host/hang-settings.ts"].map((file) => readFileSync(new URL(file, import.meta.url), "utf8")).join("\n");
 
 export const NOW = Date.parse("2026-10-08T12:00:00Z");
 export const HOUR = 3_600_000;

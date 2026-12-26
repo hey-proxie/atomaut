@@ -1,9 +1,9 @@
 import type { LogSink, VoiceOptions } from "./index.types.ts";
-import type { FakeOptions } from "./fake-processes.types.ts";
-import type { SpeechQueue } from "./queue.ts";
+import type { FakeOptions } from "./fakes/fake-processes.types.ts";
+import type { SpeechQueue } from "./queue/queue.ts";
 import type { Sleep } from "./seams.types.ts";
 import type { Ack } from "./settings.types.ts";
-import type { Synthesis } from "./tts.types.ts";
+import type { Synthesis } from "./speech/tts.types.ts";
 
 /** What a speaker is given: the speech queue, the synthesis, how to sleep and tell the time, what is logged, the settings it obeys, and what it tells of the microphone. */
 export type SpeakerPorts = Readonly<{

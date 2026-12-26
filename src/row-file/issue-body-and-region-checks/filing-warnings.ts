@@ -13,11 +13,6 @@ import { ACCEPTANCE_FIELD } from "../../project/project-vocabulary.ts";
 /** A source file the closure walk can read; a `.md` or `.json` Region entry has no import closure. */
 const WALKABLE_SOURCE = /\.(?:mjs|cjs|js|ts|tsx)$/;
 
-/**
- * A test declares its `no-token` exit in its own header, which a Region walk cannot see, so a `token` charge on an entry script is the walk missing that exit. `corpus` and `history` have no such exit, so they stay in the warning.
- */
-const TEST_DECLARABLE = "token";
-
 /** A command that RUNS tests: `tsx --test`, an rstest run, or one that names a test file. */
 const TEST_COMMAND = /\btsx\s+--test\b|\brstest\b|\.(?:test|spec)\.[cm]?[jt]sx?\b/;
 
@@ -142,7 +137,6 @@ function doesAcceptanceRunATest(body: string): boolean {
 
 function closureCharges(readable: string[], capabilities: JobCapabilities, walk: typeof unmetClosureRequirements): string[] {
   return readable.flatMap((file) => walk(file, capabilities)
-    .filter((hit) => hit.requirement !== TEST_DECLARABLE)
     .map((hit) => `${file}: needs \`${hit.requirement}\`, which this job does not have -- ${hit.message}`));
 }
 

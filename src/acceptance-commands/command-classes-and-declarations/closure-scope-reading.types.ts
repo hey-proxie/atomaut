@@ -6,9 +6,6 @@ export type StatementFacts = { identifiers: string[], isGuard: boolean, function
 /** A file's text, and the same text with its comments blanked. */
 export type SourceText = { text: string, codeOnly: string };
 
-/** An entry's text with its comments blanked, and the file it is: the name says which grammar (`.tsx`, say) the parser reads it by. */
-export type EntryCode = Readonly<{ codeOnly: string; fileName: string; }>;
-
 /** The code that can run in one file for the names reached, with its string content blanked, and the identifiers it uses. */
 export type ScopeReading = { scope: string; codeScope: string; referenced: Set<string> | null; };
 

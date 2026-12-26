@@ -11,7 +11,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isRunning } from "../../lib/processes/stop-child.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { BOARD_THREAD_ROUTES, HOLD_LOG, ROUTES, startThrowawayInstance, timedRead, waitFor } from "../../../scripts/loop-load.ts";
+import { BOARD_THREAD_ROUTES, HOLD_LOG, ROUTES, startThrowawayInstance, timedRead, waitFor } from "../../../scripts/loop-load-program.ts";
 import type { Health, Throwaway } from "../../../scripts/loop-load.types.ts";
 import type { RequestHealthView } from "../health-route.types.ts";
 import type { PausedQueue, RoundAnswerOptions } from "./request-thread-load.types.ts";

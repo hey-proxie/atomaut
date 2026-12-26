@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
-import { createReceiver, eventsOfOtlpLogs, LOOPBACK, parseArguments, UNATTRIBUTED } from "./otel-receiver.ts";
+import { createReceiver, eventsOfOtlpLogs, LOOPBACK, parseArguments, UNATTRIBUTED } from "./otel-receiver-program.ts";
 import type { FixturePair, FixturePayload, PairChange, PostOptions, ReceiverBody } from "./otel-receiver.types.ts";
 import type { Server } from "http";
 import { REQUEST, temporaryDirectory, lines } from "./otel-receiver.test.support.ts";

@@ -1,5 +1,5 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- no `gh` or file outside a temp directory is touched; the merged pull requests are the fake code host's, the acceptance files and the clock are fixtures, and every other `gh` is a script that exits 1 (agent-org#1092; A11-160, step 8)
+// no-token: gh -- no `gh` or file outside a temp directory is touched; the merged pull requests are the fake code host's, the acceptance files and the clock are fixtures, and every other `gh` is answered in this process with exit 1 (agent-org#1092; A11-160, step 8)
 /**
  * a11ign/agent-org#1092: THE RETRO'S MEMORY IS WRITTEN AS IT IS READ. The memory was written only after a class had finished, so a class the gate SIGTERMed kept nothing and the
  * next tick read every acceptance file again. Now each new acceptance text and each new merged mark is kept the moment it is read, and a class that reaches an item past the
@@ -9,9 +9,9 @@
  * (the gate's SIGTERM) leaves twenty kept, and the second run reads the other twenty. The third and fourth run the same budget through `retrospectiveTick`: the first tick stops
  * inside `inert options` after six files, logs it and offers nothing; the second reads only the thirty-four the first did not reach, and offers the order.
  */
-import { afterEach, test } from "node:test";
+import { after, afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as orgRetro from "../../org-retro.ts";
 import * as retroPatterns from "../../org-retro/retro-window-and-journal-patterns.ts";
@@ -19,6 +19,7 @@ import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { holdRepository, withRepositoryReads, type FakeForeignPull } from "../../plugins/fakes/reports/code-host-health.ts";
 import { temporaryDirectory, temporaryDirectoryForFile } from "../../lib/temporary-fixture.ts";
+import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import { FakeClock } from "../fixtures/fake-clock.ts";
 import type { AcceptanceReadHook } from "./org-retro-kept-as-read.types.ts";
 
@@ -31,25 +32,8 @@ const CODE = "o/code";
 const DECLARATION: any = { tracker: [{ key: "", repo: TRACKER }], code: [{ key: "", repo: CODE }] };
 const ACCEPTANCE_TEXT = "option: on\n";
 
-/** `gh` and `journalctl` answer nothing, so every other read the tick makes is refused (a reading that says so), and HOME is empty. */
-function installRefusingTools() {
-  const bin = temporaryDirectoryForFile("retro-kept-tools-");
-  for (const name of ["gh", "journalctl"]) writeRefusingTool(bin, name);
-  process.env.PATH = `${bin}:${process.env.PATH}`;
-  process.env.HOME = temporaryDirectoryForFile("retro-kept-home-");
-}
-
-/**
- * Writes `name` into `bin` as an executable that exits 1.
- * @param bin the directory the script is written into
- * @param name the file name of the script
- */
-function writeRefusingTool(bin: string, name: string): void {
-  const script = join(bin, name);
-  writeFileSync(script, "#!/bin/sh\nexit 1\n");
-  chmodSync(script, 0o755);
-}
-installRefusingTools();
+after(standInForFile(function refusedByGhJournalHerdrAndGit() { return { status: 1 }; }));
+process.env.HOME = temporaryDirectoryForFile("retro-kept-home-");
 
 /** Merged pull request `n` of `CODE`, merged `n` minutes ago, with the acceptance file it added at its own merge commit. */
 const sha = (n: number) => n.toString(16).padStart(40, "0");

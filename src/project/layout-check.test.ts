@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { checkLayoutTree } from "@hey-proxie/toolchain/layout-check";
-import { checkLayout, isSettingsOnlyWorkspace, main } from "./layout-check.ts";
+import { checkLayout, isSettingsOnlyWorkspace, main } from "./layout-check-program.ts";
 
 const manifest = (name: string): string => JSON.stringify({ name, version: "1.0.0" });
 const tree = (workspace: string | null, members: Record<string, string> = {}): Record<string, string> => ({

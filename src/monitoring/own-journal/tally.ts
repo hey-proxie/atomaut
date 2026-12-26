@@ -5,7 +5,7 @@
 import { ERRORS_SHOWN, FAILED_UNITS_SHOWN } from "../../ticket-mode/failure-alerts/errors.ts";
 import type { ErrorsAsk, ErrorsRead, FailedUnit, RepeatedError } from "../../ticket-mode/failure-alerts/errors.types.ts";
 import { secretPatterns, UNIT_FIELDS } from "../journal.ts";
-import { compiledPatterns, messageOf } from "../scan.ts";
+import { compiledPatterns, messageOf } from "../scan-program.ts";
 import { KILL_WINDOW_MS, kindOf, memoryKillOf, shapeOf, terminalEventOf } from "./rules.ts";
 import type { MemoryKill, TerminalEvent } from "./rules.types.ts";
 import type { Clock, Counted, DuePredicate, NamedCgroup, TallyLine } from "./tally.types.ts";

@@ -55,7 +55,7 @@ import { SecretFileRefusal } from "./providers/secret.ts";
 import { speaking } from "./answers/spoken.ts";
 import { defaultLedgerPath, readChairman, trackerRepository, isAccountDeclared } from "./ledger/state.ts";
 import type { Readers } from "./placeholders.types.ts";
-import { createWatchReaders, hostFiles } from "./watch/watch-list.ts";
+import { createWatchReaders, hostFiles } from "./watch/watch-list-program.ts";
 import { attemptAsync } from "../lib/attempt.ts";
 import type { MessagingProvider } from "./providers/provider-contract.types.ts";
 export { acquireLock, ListenerLockHeld, processStart } from "./listener-lock.ts";

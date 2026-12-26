@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -7,6 +7,10 @@ import { onboard, OnboardRefusal } from "../onboard.ts";
 import { diagnose } from "../doctor/diagnose.ts";
 import { KEY, PEM, PLUGIN, TERMINAL, options, pluginWorld, hostOf, onboardWorld, snapshot, seedProfile, laptop } from "./onboard-world-fixture.ts";
 import { greenDoctor } from "./onboard-doctor-fixture.ts";
+import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import { hostProbes } from "../../lib/stand-ins/host-probes.test.support.ts";
+
+after(standInForFile(hostProbes));
 
 const byCharacterOrder = (a: string, b: string): number => Number(a > b) - Number(a < b);
 

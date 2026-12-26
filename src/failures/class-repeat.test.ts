@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { afterEach, test } from "node:test";
 import {
   CLASS_REPEAT_WINDOW_MS, FAILURE_CLASSES_PATH, groupByClass, parseFailureClasses, readClassRepeat, type ClassRepeatFact,
-} from "./class-repeat.ts";
+} from "./class-repeat-program.ts";
 import { SIGNALS } from "../org-health/thresholds.ts";
 import type { ClosedRowFields, FactOptions, TrackerHow } from "./class-repeat.types.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";

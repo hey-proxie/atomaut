@@ -11,7 +11,7 @@ import type { Seed } from "../plugins/fakes/pulls/approved-unqueued-world.types.
 import {
   APPROVED_UNQUEUED_KIND, MERGED_WINDOW, P90_TARGET_MINUTES, PERSIST_DAYS, READING_ROW, UNQUEUED_MINUTES, approvalToQueueMinutes, approvedSince, countOf, isFailingCheck, incidentEvents,
   listingOf, p90Of, parseKey, postApprovedUnqueued, readReading, renderReading, repositoryP90, streakEnding,
-} from "./approved-unqueued.ts";
+} from "./approved-unqueued-program.ts";
 import type { ListOptions, MergedFixture, MergedPr, OpenPr, ReviewRead } from "./approved-unqueued.types.ts";
 
 const MIN = 60_000;

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { HANG_CONF, HANG_CONF_PATH, hangConfigFindings as hangConfigFindings } from "../host-kernel.ts";
+import { HANG_CONF, HANG_CONF_PATH, hangConfigFindings as hangConfigFindings } from "../host-kernel-program.ts";
 import { cleanHost, hostKernelSource, refusal } from "./fake-host.test.support.ts";
 
 describe("the hang settings file: what differs from it", () => {

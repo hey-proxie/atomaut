@@ -17,6 +17,12 @@ export const FEEDBACK_MS = 180_000;
 export const REVIEW_START_MS = 60_000;
 
 /**
+ * How often each started reviewer's pane is read, for a stall (HEY-260) and for a turn that ended with no verdict posted (HEY-443). The first attempt at that verdict comes at most 90 s after the end at this cadence, inside the 2 minutes.
+ * `ATOMAUT_STALL_LOOK_MS` shortens it, as `ATOMAUT_FEEDBACK_MS` does the rest.
+ */
+export const STALL_LOOK_MS = 30_000;
+
+/**
  * The sweeps the server runs on the feedback cadence, each on its own timer (A11-106): one that throws is said, and the others still run on theirs.
  * The release sweep is its own, since `watchFeedback` returns early when no run is watched, and a merged run is no longer watched.
  * Retargeting and reviewing new heads do not wait for a watched run. A missing clone is cloned, so a plan or a worker that names its repository finds it.
@@ -123,5 +129,5 @@ const ledgerSweeps = (board: LedgerSweepsGiven): FeedbackSweep[] => [
 
 /** The sweep that continues, then replaces, a reviewer herdr calls working that retries a provider error or says nothing (HEY-260), for a `pool` that has it. */
 function stalledReviewerSweeps(pool: StalledReviewersGiven): FeedbackSweep[] {
-  return pool.recoverStalledReviewers === undefined ? [] : [{ sweep: () => pool.recoverStalledReviewers?.(), failure: "the stalled reviewers could not be recovered", ms: REVIEW_START_MS }];
+  return pool.recoverStalledReviewers === undefined ? [] : [{ sweep: () => pool.recoverStalledReviewers?.(), failure: "the stalled reviewers could not be recovered", ms: STALL_LOOK_MS }];
 }

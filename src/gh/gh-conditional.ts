@@ -3,7 +3,7 @@
  */
 import { existsSync } from "node:fs";
 import { stateEntryPath } from "../host/host-config.ts";
-import { conditionalReader } from "../trace/publish.ts";
+import { conditionalReader } from "../trace/publish-program.ts";
 import type { BatchCall, BatchOptions, BudgetOptions, BudgetSummary, ChargeInput, ConditionalGateInput, ExistsCheck, GhRun, PullHead, Seen } from "./gh-conditional.types.ts";
 
 export const REST_CONDITIONAL_MARKER = "gate-rest-conditional";

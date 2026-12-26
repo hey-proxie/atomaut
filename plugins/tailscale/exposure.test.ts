@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createExposure, tailnetPortsOf } from "./exposure.ts";
-import { createTailscale, freshState } from "./stub.ts";
+import { createTailscale, freshState } from "./stub-program.ts";
 import type { TailscaleState } from "./stub.types.ts";
 
 const NAME = "agents.tail1234.ts.net";

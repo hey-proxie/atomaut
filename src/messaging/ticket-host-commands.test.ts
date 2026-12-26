@@ -12,15 +12,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { deliveryFromHost as confidenceDelivery } from "../decision-confidence-post.ts";
-import { deliveryFromHost as routeGuardDelivery } from "../routes/route-guard.ts";
+import { deliveryFromHost as confidenceDelivery } from "../decision-confidence-post-program.ts";
+import { deliveryFromHost as routeGuardDelivery } from "../routes/route-guard-program.ts";
 import { runMessagingCheck } from "./selftest/check-program.ts";
 import { messagingOffPlace, messagingSiteOf, TICKET_HOST_NO_TRACKER_TO_POST, TICKET_ONLY_CHECKOUT } from "./config.ts";
 import { main as pair } from "./providers/pair-program.ts";
-import { main as record } from "./ledger/record.ts";
+import { main as record } from "./ledger/record-program.ts";
 import { main as reply } from "./replies/reply-cli-program.ts";
-import { main as queue } from "./session-queue.ts";
-import { main as watch } from "./watch/watch-list.ts";
+import { main as queue } from "./session-queue-program.ts";
+import { main as watch } from "./watch/watch-list-program.ts";
 import type { CommandOutcome, ExitCodeError, ExitOutcome, Host, Restore, StreamedCommand, TicketHostOptions, TrapExit, Work } from "./ticket-host-commands.types.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "ticket-host-commands-"));

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { secretPatterns } from "../../monitoring/journal.ts";
 import { shapeOf } from "../../monitoring/own-journal/rules.ts";
-import { compiledPatterns } from "../../monitoring/scan.ts";
+import { compiledPatterns } from "../../monitoring/scan-program.ts";
 import { lineWith, MADE_UP_SECRETS } from "../../monitoring/secrets.test.support.ts";
 import { boardLogOf } from "../board-log/board-log-capture.ts";
 import { duringBoardStop } from "./board-stop.ts";

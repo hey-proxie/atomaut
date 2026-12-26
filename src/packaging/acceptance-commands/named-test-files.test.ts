@@ -8,8 +8,9 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { classifyCommand, unmetCommandClosureRequirements } from "../../acceptance-commands/acceptance-report-and-closure.ts";
+import { deriveClosureRequirements } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { unmetCommandRequirements } from "../../acceptance-commands/suite-and-checkout-commands.ts";
-import { startFixtureProject, REAL_FILE, writeSyntheticMixedModule, NO_CAPABILITIES } from "./acceptance-commands-fixture.ts";
+import { startFixtureProject, REAL_FILE, spell, writeSyntheticMixedModule, NO_CAPABILITIES } from "./acceptance-commands-fixture.ts";
 import type { FileNamingSpelling, MaybeReasonedVerdict } from "./named-test-files.types.ts";
 
 const fixtureProject = startFixtureProject();
@@ -20,12 +21,6 @@ const CORPUS_FILE = "packages/alpha/src/reads-corpus.test.ts";
 
 /** Its `--config` file is not a test, and charging a command for it would refuse every named row. */
 const RSTEST = "npx rstest run --config scripts/rstest/rstest.config.ts";
-
-/**
- * The command that runs one test file with rstest.
- * @param file the path of the test file
- */
-const rstestIncludeCommand = (file: string) => `npx rstest run --include ${file}`;
 
 /** Every spelling of "run this one file" that this repo's rows, scripts and CI use. The capability gate reads the files each spelling names, not the runner's name, so every spelling is refused alike. */
 const NAMING_SPELLINGS: Record<string, FileNamingSpelling> = {
@@ -71,10 +66,9 @@ test("#2221: `--config <file>` names a file that exists and is no test -- it is 
 });
 
 function assertEveryNamedFileReported(directory: string): void {
-  writeSyntheticMixedModule(directory, "checkRelease");
   const needy = ["a.test.mjs", "b.test.mjs"].map((name) => {
     const entry = join(directory, name);
-    writeFileSync(entry, "import { safeRender } from \"./mixed-module.mjs\";\nsafeRender(1);\n");
+    writeFileSync(entry, `export const query = ["rev-parse", "${spell("--is-shallow-repo", "sitory")}"];\n`);
     return entry;
   });
   const unmet = unmetCommandClosureRequirements(`npx rstest run --include ${needy.join(" ")}`,
@@ -94,24 +88,21 @@ test("#2221: a NAMED command reports EVERY file it names; the suite short-circui
   }
 });
 
-function assertDeclarationSuppressesOnlyDeclared(directory: string): void {
+function assertReachingGhIsNotCharged(directory: string): void {
   writeSyntheticMixedModule(directory, "checkRelease");
-  const body = "import { safeRender } from \"./mixed-module.mjs\";\nsafeRender(1);\n";
-  const undeclared = join(directory, "undeclared.test.mjs");
-  const declared = join(directory, "declared.test.mjs");
-  writeFileSync(undeclared, body);
-  writeFileSync(declared, `// no-token: checkRelease\n${body}`);
-  assert.deepEqual(
-    unmetCommandClosureRequirements(rstestIncludeCommand(undeclared), NO_CAPABILITIES).map((u) => u.requirement),
-    ["token"], "the undeclared file needs a token and says so");
-  assert.deepEqual(unmetCommandClosureRequirements(rstestIncludeCommand(declared), NO_CAPABILITIES), []);
+  const file = join(directory, "reaches-gh.test.mjs");
+  writeFileSync(file, "import { safeRender } from \"./mixed-module.mjs\";\nsafeRender(1);\n");
+  assert.deepEqual(deriveClosureRequirements(file).map((hit) => hit.requirement), ["token"], "the premise: its imports do reach a `gh` spawn");
+  for (const [spelling, command] of Object.entries(NAMING_SPELLINGS)) {
+    assert.deepEqual(unmetCommandClosureRequirements(command(file), NO_CAPABILITIES), [], spelling);
+    assert.equal(classifyCommand(command(file), { capabilities: NO_CAPABILITIES }).verdict, "runnable", spelling);
+  }
 }
 
-test("#2221: a `// no-token:` declaration STILL suppresses it for a named file, and the same file with no "
-  + "declaration is refused -- #827's mechanism is the author's answer and this row does not touch it", () => {
+test("a test file whose imports reach `gh` RUNS in a job with no login, in every spelling, with nothing declared in the file", () => {
   const directory = mkdtempSync(join(tmpdir(), "acceptance-2221-"));
   try {
-    assertDeclarationSuppressesOnlyDeclared(directory);
+    assertReachingGhIsNotCharged(directory);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

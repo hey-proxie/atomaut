@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { budgetLine, budgetOf, conditionalGate, meteredBatch, meteredRun, partitionUnchanged, isRestConditionalOn, seenOf, TICK_POINTS_CAP } from "./gh-conditional.ts";
-import { readValidators, saveValidators } from "../trace/publish.ts";
+import { readValidators, saveValidators } from "../trace/publish-program.ts";
 import type { AskedGet, BatchCall, Captured, FakePull, GhRun, Restore, StoreBody, Thunk } from "./gh-conditional.types.ts";
 import { KEPT_READ_MAX_AGE_MS, defaultRun, holdTickBudget, readPrs, readWithFirstWaveTogether, runBatch, standingFor, useConditionalSource } from "../work-gate/reads/read-memo-and-exit.ts";
 import { readOpenRows } from "../work-gate/reads.ts";

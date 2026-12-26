@@ -12,7 +12,7 @@ import { ACCOUNT, host, WRAPPER } from "./wrapper-host-fixture.ts";
 import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { inProcess } from "../lib/stand-ins/in-process-command.test.support.ts";
-import { main } from "../gh-ledger.ts";
+import { main } from "../gh-ledger-program.ts";
 import { test } from "node:test";
 import { join } from "node:path";
 import { mkdirSync, writeFileSync, readFileSync } from "node:fs";

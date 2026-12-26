@@ -77,7 +77,7 @@ test("a kind outside the three is written as malformed and has no other effect",
 });
 
 test("the module imports nothing that reaches the liaison's queue", () => {
-  const queued = /from "[^"]*\/(converse|answers|session-queue)\.ts"/;
+  const queued = /from "[^"]*\/(converse|answers|session-queue(?:-program)?)\.ts"/;
   assert.match(read("./listen-program.ts"), queued, "the control: the scan finds such an import where there is one");
   assert.doesNotMatch(read("./intent.ts"), queued);
 });

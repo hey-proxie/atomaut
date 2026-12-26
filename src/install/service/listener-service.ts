@@ -4,7 +4,7 @@ import type { PathCheck } from "./listener-service.types.ts";
  *
  * macOS gives the microphone to the PROGRAM LAUNCHD STARTS, by its path. A Homebrew node's real path holds its version (`/opt/homebrew/Cellar/node/25.1.0/bin/node`), so `brew upgrade` moves the program and the
  * grant stays behind, with no error: the microphone then records silence. Homebrew keeps a symlink that does not move, `<prefix>/opt/node/bin/node`, so that is the path the unit runs. Whether the grant follows the
- * symlink to the real file is something only a Mac can say, and the listener's own silence check (`plugins/voice/capture.ts`) and doctor name the grant when it does not.
+ * symlink to the real file is something only a Mac can say, and the listener's own silence check (`plugins/voice/listening/capture.ts`) and doctor name the grant when it does not.
  */
 /** `<prefix>/Cellar/<formula>/<version>/bin/node`, for `node` and the versioned formulae (`node@22`). */
 const CELLAR_NODE = /^(.*)\/Cellar\/(node(?:@[0-9]+)?)\/[^/]+\/bin\/node$/;

@@ -38,7 +38,7 @@ import type { IsStopping, ScheduledRun, StopHints, SweepRun } from "./server.typ
 import { createBoard } from "./server/create-board.ts";
 import { makeInstance } from "./server/instance.ts";
 import { checkGhWrapperAtStart } from "./server/start-up-check.ts";
-import { REVIEW_START_MS, startFeedbackSweeps, TRACKER_MS } from "./server/feedback-sweeps.ts";
+import { REVIEW_START_MS, STALL_LOOK_MS, startFeedbackSweeps, TRACKER_MS } from "./server/feedback-sweeps.ts";
 import { doesStartReviewers } from "./reviewer-port/concern-states.ts";
 import type { TicketSettings } from "./settings/index.types.ts";
 import type { BoardDependencies } from "./server/board-types.types.ts";
@@ -51,7 +51,7 @@ export type { ConfigView, SavedChoice, WritersView } from "./read-routes.ts";
 export type { PickView, ProjectView, TicketsPageView, TicketView } from "./read-routes.types.ts";
 export { checkGhWrapperAtStart, runNodeProgram } from "./server/start-up-check.ts";
 export { createBoard } from "./server/create-board.ts";
-export { FEEDBACK_MS, REVIEW_START_MS, startFeedbackSweeps, TRACKER_MS } from "./server/feedback-sweeps.ts";
+export { FEEDBACK_MS, REVIEW_START_MS, STALL_LOOK_MS, startFeedbackSweeps, TRACKER_MS } from "./server/feedback-sweeps.ts";
 export type { BoardDependencies } from "./server/board-types.types.ts";
 export { STOPPED_BEFORE_QUEUEING } from "./server/queue-taken.ts";
 export type { QueueEntryView, RunDetailEntry } from "./queue-view/queue-view.types.ts";
@@ -190,8 +190,13 @@ function startSweeps(board: ReturnType<typeof createBoard>, dependencies: BoardD
 }
 
 function scheduleSweep(run: ScheduledRun, ms: number): void {
-  const override = ms === REVIEW_START_MS ? "REVIEW_START_MS" : (ms === CLONE_INSTALL_MS ? "CLONE_INSTALL_MS" : "FEEDBACK_MS");
-  setInterval(run, intervalMs(process.env, override, ms));
+  setInterval(run, intervalMs(process.env, overrideOf(ms), ms));
+}
+
+/** The setting that overrides the interval `ms` of a sweep. */
+export function overrideOf(ms: number): string {
+  const named = new Map([[REVIEW_START_MS, "REVIEW_START_MS"], [STALL_LOOK_MS, "STALL_LOOK_MS"], [CLONE_INSTALL_MS, "CLONE_INSTALL_MS"]]);
+  return named.get(ms) ?? "FEEDBACK_MS";
 }
 
 function ticketSweeps(board: ReturnType<typeof createBoard>, dependencies: BoardDependencies, unroutedWaits: WaitSweep) {

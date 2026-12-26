@@ -4,6 +4,7 @@
  * Tests for the board and promotion steps: the Status move, the labels written after it, and the read-back that confirms them, for a filing and for --promote.
  * The acceptance parser charges this file with the import closure of `row-file.ts`, which spawns `gh`, so every dependency a test calls is injected and no test lets a real spawn happen.
  */
+import "./declared-project.test.support.ts";
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { boardAndVerify } from "../../row-file/roadmap-and-milestone-checks.ts";
@@ -13,7 +14,7 @@ import { REPO } from "../../project/project-identity.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow as worldRow } from "../../plugins/fakes/code-host-rows.ts";
-import { COMPLETE_BODY, SKIP_NO_PACKAGES, capturingWrites } from "./row-file-fixture.ts";
+import { COMPLETE_BODY, capturingWrites } from "./row-file-fixture.ts";
 import type { BoardOutcome, BoardStepGiven, FailedBoardOutcome, FakeRowOptions, LabelWrite } from "./board-and-promotion.types.ts";
 
 afterEach(() => forgetActivation());
@@ -138,7 +139,7 @@ function fakeRow(options: FakeRowOptions = {}) {
 
 test("#2111 ACCEPTANCE, MUTATION TARGET: the Status moves first, and the labels are then written by "
   + "EXACTLY ONE request that SETS the whole list -- no `--add-label`/`--remove-label` pair anywhere, "
-  + "because one `gh issue edit` invocation carrying both is one COMMAND and not one write (#677)", { skip: SKIP_NO_PACKAGES }, () => {
+  + "because one `gh issue edit` invocation carrying both is one COMMAND and not one write (#677)", () => {
   const order: string[] = [];
   const { row, deps, labelWrites } = fakeRow({ onLabelWrite: () => { order.push("labels"); } });
   const code = promoteRow(["--promote=2111", "--session=worker-capture"], {
@@ -157,7 +158,7 @@ test("#2111 ACCEPTANCE, MUTATION TARGET: the Status moves first, and the labels 
 
 test("#2111 ACCEPTANCE, MUTATION TARGET, FAILURE INJECTION: when the label write FAILS the row's labels "
   + "are UNTOUCHED -- neither the both-labels state this row is about nor the neither-label one -- and "
-  + "the act says so at exit 2 rather than reporting a promotion", { skip: SKIP_NO_PACKAGES }, () => {
+  + "the act says so at exit 2 rather than reporting a promotion", () => {
   const { row, deps, labelWrites } = fakeRow({ failLabelWrite: true });
   const { result: code, text: stderr } = capturingWrites("stderr", () => promoteRow(["--promote=2111"], deps));
   assert.equal(code, 2, "written (the Status) and unconfirmed -- createIssue's own code for exactly that");
@@ -173,7 +174,7 @@ test("#2111 ACCEPTANCE, MUTATION TARGET, FAILURE INJECTION: when the label write
 
 test("#2111 ACCEPTANCE, FAILURE INJECTION: the RECOVERY -- a second run after a failed label write "
   + "promotes the row and leaves exactly the intended list, so Status-first has a real repair behind it "
-  + "rather than an ordering argument", { skip: SKIP_NO_PACKAGES }, () => {
+  + "rather than an ordering argument", () => {
   const failing = fakeRow({ failLabelWrite: true });
   assert.equal(promoteRow(["--promote=2111"], failing.deps), 2);
   const { row, deps, labelWrites } = fakeRow({ labels: failing.row.labels, status: failing.row.status });
@@ -183,7 +184,7 @@ test("#2111 ACCEPTANCE, FAILURE INJECTION: the RECOVERY -- a second run after a 
 });
 
 test("#2111 ACCEPTANCE, FAILURE INJECTION: if the endpoint APPENDED instead of replacing, the read-back "
-  + "refuses to report a promotion -- the replacement semantics are checked rather than trusted", { skip: SKIP_NO_PACKAGES }, () => {
+  + "refuses to report a promotion -- the replacement semantics are checked rather than trusted", () => {
   const { row, deps } = fakeRow({ additiveLabelWrite: true });
   const code = promoteRow(["--promote=2111"], deps);
   assert.equal(code, 2, "`backlog` survived the write, and the middle clause of the read-back asks exactly that");
@@ -193,7 +194,7 @@ test("#2111 ACCEPTANCE, FAILURE INJECTION: if the endpoint APPENDED instead of r
 
 test("#2111 ACCEPTANCE, MUTATION TARGET: a claim landing between the gate and the write is REFUSED, "
   + "never written over -- a set write computed from the older read would erase the claim's own labels "
-  + "to add `ready`", { skip: SKIP_NO_PACKAGES }, () => {
+  + "to add `ready`", () => {
   const { row, deps, labelWrites } = fakeRow({
     claimedDuringStatusMove: [CLAIM_LABEL, "session:worker-judge", "branch:agent/x"],
   });
@@ -214,7 +215,7 @@ test("#2111 ACCEPTANCE: labelSetForPromotion is the whole list -- `ready` in, `b
 });
 
 test("#2111 ACCEPTANCE: promotionLabelsSettled is what stops an already-Ready row being written at all -- "
-  + "a set write that changes nothing is still a write, and a write can still clobber", { skip: SKIP_NO_PACKAGES }, () => {
+  + "a set write that changes nothing is still a write, and a write can still clobber", () => {
   assert.equal(promotionLabelsSettled(["ready", "lane:any"]), true);
   assert.equal(promotionLabelsSettled(["backlog", "ready"]), false, "the half-promoted state is not settled");
   assert.equal(promotionLabelsSettled(["backlog"]), false);
@@ -226,7 +227,7 @@ test("#2111 ACCEPTANCE: promotionLabelsSettled is what stops an already-Ready ro
 });
 
 test("#2111 ACCEPTANCE: a row already carrying BOTH labels is repaired by the one write, and reported "
-  + "promoted once the read-back confirms it", { skip: SKIP_NO_PACKAGES }, () => {
+  + "promoted once the read-back confirms it", () => {
   const { row, deps, labelWrites } = fakeRow({ labels: ["backlog", "ready", "lane:any"] });
   assert.equal(promoteRow(["--promote=2050"], deps), 0);
   assert.deepEqual(labelWrites()[0], { repo: REPO, number: 2050, labels: ["ready", "lane:any"] });
@@ -234,7 +235,7 @@ test("#2111 ACCEPTANCE: a row already carrying BOTH labels is repaired by the on
 });
 
 test("#2111 ACCEPTANCE, MUTATION TARGET: a well-formed row is NOT refused -- the control for the "
-  + "claimability refusal, which would otherwise pass by refusing every promotion", { skip: SKIP_NO_PACKAGES }, () => {
+  + "claimability refusal, which would otherwise pass by refusing every promotion", () => {
   const { row, deps } = fakeRow();
   assert.equal(promoteRow(["--promote=2111", "--session=worker-capture"], deps), 0,
     "COMPLETE_BODY carries Region, Acceptance and Open-check, so nothing may refuse it");
@@ -251,7 +252,7 @@ test("#2111 ACCEPTANCE, MUTATION TARGET: a row whose body is missing a required 
 });
 
 test("#2111: the claimability refusal is the SAME rule the claim side enforces, named through "
-  + "templateFieldsReason and fileRefusalReason rather than re-derived here", { skip: SKIP_NO_PACKAGES }, () => {
+  + "templateFieldsReason and fileRefusalReason rather than re-derived here", () => {
   const missingOpenCheck = "## Region\n\nx.ts\n\n## Acceptance\n\n```\nnpx tsx --test x\n```\n";
   const reason = promoteRefusalReason(missingOpenCheck, 2050);
   assert.match(String(reason), /#2050 is missing Open-check/);
@@ -261,7 +262,7 @@ test("#2111: the claimability refusal is the SAME rule the claim side enforces, 
 });
 
 test("#2111 ACCEPTANCE: the read-back refuses to report success when `backlog` is still on the row -- "
-  + "the one clause that asks whether something LEFT", { skip: SKIP_NO_PACKAGES }, () => {
+  + "the one clause that asks whether something LEFT", () => {
   const code = promoteRow(["--promote=2111"], {
     ...fakeRow().deps,
     fetchLabels: () => ({ number: 2111, title: "a real row", state: "OPEN" as const,

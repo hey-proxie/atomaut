@@ -3,8 +3,8 @@
 import { CLIENT_CACHE_READ_RATE, costBy, readStore } from "../store.ts";
 import type { TraceEvent } from "../store.ts";
 import type { CauseTally, CausesInput, DaySpan, ManagerSpendReading, ReadingOptions, SpendRow, SpendRowsInput, Wake } from "./manager-spend.types.ts";
-import { defaultStore } from "../otel-receiver.ts";
-import { MANAGERS } from "../triage/triage-sample.ts";
+import { defaultStore } from "../otel-receiver-program.ts";
+import { MANAGERS } from "../triage/triage-sample-program.ts";
 
 /** The target a day's manager spend is steered to, in dollars (the chairman on a11ign/a11ign#4505). */
 export const TARGET_BAND = { low: 60, high: 80 };

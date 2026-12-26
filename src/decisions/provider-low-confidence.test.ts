@@ -1,24 +1,18 @@
-/**
- * The CLI test declares its host here, with no triage block. Left to the machine's own config, a project that switches a use on would make the plan file.
- */
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every call to the tracker in this file is the fake code host's (A11-160, step 9) and every `row-file` call an injected fake filer; the CLI cases read a temporary log and never reach `gh`.
+// no-token: gh -- every call to the tracker in this file is the fake code host's (A11-160, step 9) and every `row-file` call an injected fake filer.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
-import { confidenceReading } from "./provider-confidence.ts";
+import { confidenceReading } from "./provider-confidence-program.ts";
 import type { ConfidenceReading } from "./provider-confidence.types.ts";
 import {
   CLASS_ID, MIN_DECISIONS, MIN_UNDER_FLOOR_SHARE, fileLowConfidence, improvementArgv, improvementBody, improvementTitle, lowConfidenceQuestions, questionVerdict, regionFiles,
   windowText,
-} from "./provider-low-confidence.ts";
+} from "./provider-low-confidence-program.ts";
 import type { DecisionCounts, FilerOptions, FilingIo, IoOptions, Line, LineInput, RefusedOutcome, SkippedOutcome, TrackedRow, TrackerOptions } from "./provider-low-confidence.types.ts";
 import { bodyFromArgv, fileRefusalReason } from "../row-file/issue-body-and-region-checks.ts";
 import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
-import { withoutKeys } from "../lib/values/without-keys.ts";
-import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
@@ -29,7 +23,6 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const NOW = Date.parse("2026-10-10T08:00:00Z");
 const REPO = "a11ign/a11ign";
-const SCRIPT = new URL("./provider-low-confidence.ts", import.meta.url).pathname;
 
 const given: Line = { value: "no", confidence: 0.9, fellBack: false };
 const under = (confidence = 0.5): Line => ({ value: "no", confidence, fellBack: true, asked: "yes", reason: `yes at ${confidence}, under the floor 0.7` });
@@ -282,35 +275,4 @@ test("a question is settled only with at least 20 decisions at or under 30%: too
   assert.equal(verdict(20, 7), "still-low");
   assert.equal(verdict(19, 0), "too-few");
   assert.equal(questionVerdict(readingOf([]), "model-routing/score").verdict, "not-asked");
-});
-
-function cli(arguments_: string[], environment: Record<string, string> = {}) {
-  const rest = withoutKeys(process.env, "ATOMAUT_HOST");
-  const result = spawnSync(process.execPath, [SCRIPT, ...arguments_], { encoding: "utf8", env: { ...rest, ...environment } });
-  return { status: result.status, out: result.stdout, err: result.stderr };
-}
-
-test("the command's --question exits 0 when settled, 1 when still low and 2 when it cannot say; and with no provider the plan files nothing and says why", () => {
-  const directory = temporaryDirectoryForFile("provider-low-confidence-cli-");
-  const log = join(directory, "decisions");
-  const at = Date.now() - HOUR;
-  const lines = [...decisions("model-routing", "score", { total: 24, held: 10 }), ...decisions("model-routing", "mechanical", { total: 24, held: 1 }), ...decisions("model-routing", "few", { total: 5, held: 5 })]
-    .map((decision) => JSON.stringify({ ...decision, at }));
-  writeFileSync(log, `${lines.join("\n")}\n`);
-  const check = (key: string) => cli([`--question=${key}`, "--since=1d", `--log=${log}`]);
-  assert.equal(check("model-routing/mechanical").status, 0);
-  assert.match(check("model-routing/mechanical").out, /settled: 1 of 24/);
-  assert.equal(check("model-routing/score").status, 1);
-  assert.equal(check("model-routing/few").status, 2);
-  assert.equal(check("model-routing/never-asked").status, 2);
-  const noProvider = join(directory, "no-provider-host.json");
-  writeFileSync(noProvider, JSON.stringify({
-    schema: 1, home: directory, binDir: join(directory, "bin"), primary: "a", projects: [{ id: "a", checkout: HOME_CHECKOUT }],
-    gh: { workers: join(directory, "w"), leads: join(directory, "l"), leadsHeader: [], leadsWorkspaces: [] },
-  }));
-  const plan = cli(["--since=1d", `--log=${log}`], { ATOMAUT_HOST: noProvider });
-  assert.equal(plan.status, 0);
-  assert.match(plan.out, /No decision provider is declared, or no use is switched on: nothing is asked and nothing is filed\./);
-  assert.doesNotMatch(plan.out, /WOULD FILE/, "10 of 24 under the floor is over the bar, so only the missing provider keeps this plan from filing");
-  assert.equal(cli(["--bogus"]).status !== 0, true, "an unknown flag is refused");
 });

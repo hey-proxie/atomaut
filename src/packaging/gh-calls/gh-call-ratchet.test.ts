@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { buildInventory, judgedRoot } from "./gh-call-inventory.ts";
+import { buildInventory, judgedRoot } from "./gh-call-inventory-program.ts";
 import type { Inventory, TemporaryTree } from "./gh-call-inventory.types.ts";
 import type { Allowance, Baseline, JudgedRun } from "./gh-call-ratchet.types.ts";
 

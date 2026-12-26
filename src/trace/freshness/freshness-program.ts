@@ -86,7 +86,7 @@ export async function main() {
 
 async function storePathOf(given: string[]): Promise<string> {
   const store = given.indexOf("--store");
-  const { defaultStore } = await import("../otel-receiver.ts");
+  const { defaultStore } = await import("../otel-receiver-program.ts");
   return store === -1 ? defaultStore() : given[store + 1];
 }
 

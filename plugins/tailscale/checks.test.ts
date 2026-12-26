@@ -7,7 +7,7 @@ import type { Runnable } from "../../src/install/doctor/doctor-repair.types.ts";
 import type { PluginDependencies } from "../../src/plugins/manifest.ts";
 import type { PluginSettings } from "../../src/plugins/manifest.types.ts";
 import { DEFAULT_TERMINAL_PORT, loopbackPort, tailnetChecks } from "./checks.ts";
-import { createTailscale, freshState } from "./stub.ts";
+import { createTailscale, freshState } from "./stub-program.ts";
 import { fakePluginDependencies } from "../../src/plugins/fakes/dependencies.ts";
 import type { ProbedDependencies } from "./checks.types.ts";
 import type { TailscaleState } from "./stub.types.ts";

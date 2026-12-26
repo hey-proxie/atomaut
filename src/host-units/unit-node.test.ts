@@ -8,67 +8,23 @@
  *
  * `host-units-project.ts` is the FIRST of the tool imports: it makes a fixture project the tool's before `host-units.ts` resolves one (#3233).
  */
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { PROJECT_ROOT } from "../packaging/host-units-project.ts";
-import { SHIPPED_DIR, execCommands } from "./shipped-unit-texts-and-declarations.ts";
+import "../packaging/host-units-project.ts";
 import { hostInstallUnattended, hostUnitDrift, hostUnitsInstallWithNode, missingUnitNodes, upkeepSteps } from "../host-units.ts";
 import { installUnitNode } from "./unit-node.ts";
-import { sandboxGitEnvironment } from "../lib/git-environment.ts";
-import { parseHostConfig } from "../host/host-config.ts";
+import { bareHost, SERVICE } from "./unit-node.test.support.ts";
+import { standInForFile } from "../lib/stand-ins/stand-in-programs.test.support.ts";
+import { hostProbes } from "../lib/stand-ins/host-probes.test.support.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { defaultPlace } from "../monitoring/install.ts";
+import { defaultPlace } from "../monitoring/install-program.ts";
 import { secretPatterns } from "../monitoring/journal.ts";
 import { serviceText, vectorConfig } from "../monitoring/render.ts";
-import type { BareHostOptions, ManagerCall } from "./unit-node.types.ts";
+import type { ManagerCall } from "./unit-node.types.ts";
 
-const UNITS = { prefix: "a11ign-", boardReportWorkflow: "board-report.yml", own: [] as string[] };
-const SERVICE = "a11ign-tmp-prune.service";
-
-/** A host of temp directories with the tmp-prune pair to install and no `node` anywhere under it; `binDir` declares one outside the home. */
-function bareHost({ binDir }: BareHostOptions = {}) {
-  const home = realpathSync(temporaryDirectory("unit-node-"));
-  const [shippedDirectory, installedDirectory] = [join(home, "host"), join(home, ".config/systemd/user")];
-  mkdirSync(shippedDirectory, { recursive: true });
-  for (const template of ["tmp-prune.service.in", "tmp-prune.timer.in"]) copyFileSync(join(SHIPPED_DIR, template), join(shippedDirectory, template));
-  const declared = JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/host.json"), "utf8")) as Record<string, unknown>;
-  const host = parseHostConfig(JSON.stringify({ ...declared, home, binDir: binDir ?? join(home, ".local/bin") }), "unit-node test host.json");
-  const said: string[] = [];
-  const dependencies = { shippedDir: shippedDirectory, installedDir: installedDirectory, host, units: UNITS, projectUnitsDir: "", declaredKeys: new Set<string>(), git: () => "", systemctl: () => "", out: (line: string) => { said.push(line); } };
-  return { home, host, deps: dependencies, said, node: join(home, ".local/bin/node") };
-}
-
-/**
- * What systemd would start for the janitor installed under `installedDir`, with `home` as its `%h`.
- * @param home the directory `%h` stands for
- * @param installedDirectory the directory the janitor's unit is installed in
- */
-const janitorsNode = (home: string, installedDirectory: string): string =>
-  execCommands(readFileSync(join(installedDirectory, SERVICE), "utf8"))[0].split(" ", 1)[0].replace("%h", () => home);
-
-const typeSupportOf = (node: string): string => execFileSync(node, ["-p", "process.features.typescript"], { encoding: "utf8", env: sandboxGitEnvironment() }).trim();
-
-test("HEY-35: a person's install leaves a node, which strips types, where the janitor's ExecStart looks for one", () => {
-  const staged = bareHost();
-  assert.equal(existsSync(staged.node), false, "POSITIVE CONTROL: this host has none");
-  hostUnitsInstallWithNode(staged.deps);
-  const started = janitorsNode(staged.home, staged.deps.installedDir);
-  assert.equal(started, staged.node, "the unit names the path this is about");
-  assert.equal(readlinkSync(staged.node), process.execPath, "the node the install runs under");
-  assert.match(typeSupportOf(started), /^(strip|transform)$/);
-  assert.ok(staged.said.some((line) => line.includes(`installed ${staged.node} -> ${process.execPath}`)), staged.said.join(""));
-});
-
-test("HEY-35: the install an update runs does the same, before it writes and starts the units", () => {
-  const staged = bareHost();
-  const steps = upkeepSteps(staged.deps).filter(({ name }) => name.startsWith("the units"));
-  assert.deepEqual(steps.map(({ name }) => name), ["the units' node", "the units"]);
-  assert.deepEqual(hostInstallUnattended({ steps }), []);
-  assert.match(typeSupportOf(janitorsNode(staged.home, staged.deps.installedDir)), /^(strip|transform)$/);
-});
+after(standInForFile(hostProbes));
 
 test("HEY-35: a host that declares its binDir elsewhere gets one there too, for the scripts' bare `node`", () => {
   const binDirectory = join(realpathSync(temporaryDirectory("unit-node-bin-")), "bin");

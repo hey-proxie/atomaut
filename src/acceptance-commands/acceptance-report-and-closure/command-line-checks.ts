@@ -1,7 +1,7 @@
 /**
  * The verdict a command line gets before it runs: whether it is this job's to run, whether the test files a `tsx --test` line names exist, and which closure requirements it cannot meet.
  */
-import { stripLeadingCd, isExecutableOnPath, FULL_CAPABILITIES, MUTATE_PATTERN, FLEET_LAB_PATTERNS, CORPUS_PATTERNS, tokenRefusal, firstRealToken, unmetClosureRequirements, isFile, UNVERIFIABLE_BUILTINS, SHELL_BLOCK_KEYWORDS } from "../command-classes-and-declarations.ts";
+import { stripLeadingCd, isExecutableOnPath, FULL_CAPABILITIES, MUTATE_PATTERN, FLEET_LAB_PATTERNS, CORPUS_PATTERNS, tokenRefusal, firstRealToken, unmetClosureRequirements, unmetScriptRequirements, isFile, UNVERIFIABLE_BUILTINS, SHELL_BLOCK_KEYWORDS } from "../command-classes-and-declarations.ts";
 import type { JobCapabilities, Classification } from "../command-classes-and-declarations.ts";
 import { leadingCdTarget, unmetCommandRequirements, commandTable, testFilesRunBy, operationalScriptEntries, runsTheWholeSuite, tsxTestFileArguments } from "../suite-and-checkout-commands.ts";
 import { globSync, existsSync } from "node:fs";
@@ -132,15 +132,16 @@ function firstWordClassification(command: string, isExecutable: ExecutableCheck)
  */
 export function unmetCommandClosureRequirements(command: string, capabilities: JobCapabilities, commands: CommandTable | null = commandTable()): UnmetClosureRequirement[] {
   const out: UnmetClosureRequirement[] = [];
-  for (const fileArgument of [...testFilesRunBy(command), ...operationalScriptEntries(command, commands)]) {
-    out.push(...namedFileRequirements(fileArgument, capabilities));
-    if (out.length > 0 && runsTheWholeSuite(command)) break;
+  for (const testFile of testFilesRunBy(command)) {
+    if (isWalkableFile(testFile)) out.push(...unmetClosureRequirements(testFile, capabilities));
+    if (out.length > 0 && runsTheWholeSuite(command)) return out;
   }
-  return out;
+  const programs = operationalScriptEntries(command, commands).filter((program) => isWalkableFile(program));
+  return [...out, ...programs.flatMap((program) => unmetScriptRequirements(program, capabilities))];
 }
 
-function namedFileRequirements(fileArgument: string, capabilities: JobCapabilities): ReturnType<typeof unmetClosureRequirements> {
-  return !/[*?[{]/.test(fileArgument) && isFile(fileArgument) ? unmetClosureRequirements(fileArgument, capabilities) : [];
+function isWalkableFile(path: string): boolean {
+  return !/[*?[{]/.test(path) && isFile(path);
 }
 
 /**

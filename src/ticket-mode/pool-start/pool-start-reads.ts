@@ -4,6 +4,7 @@ import { READ_RETRY_MS, retryTime } from "../queue/start-reads.ts";
 import { isHeadsToRead, readBlockers, readHeads, readPaths } from "./pool-start.ts";
 import { readCommittedFiles, readPushedHeads, takeBranchesToRead, takeWorktreesToRead } from "./pool-overlap.ts";
 import { declaredPaths, readGenerated, takeGeneratedToRead } from "../generated-files/read.ts";
+import { readMoved, takeMovedToRead } from "../moved-paths/read.ts";
 import { isSameList } from "../queue/queue-overlap-stack.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
@@ -72,6 +73,7 @@ function readOtherBeside(context: PoolContext, wake: AwaitedWork): void {
   const worktrees = reading.has(WORKTREES_READING) ? [] : takeWorktreesToRead(context);
   if (worktrees.length > 0) readBeside(context, { held: [WORKTREES_READING], read: () => readCommittedFiles(context, worktrees), wake });
   readGeneratedBeside(context, wake);
+  readMovedBeside(context, wake);
   readTransfersBeside(context, wake);
 }
 
@@ -102,6 +104,16 @@ function readGeneratedBeside(context: PoolContext, wake: AwaitedWork): void {
   const before = declaredPaths(context);
   const wakeIfChanged = (): Promise<void> => (isSameList(before, declaredPaths(context)) ? Promise.resolve() : wake());
   if (declarations.length > 0) readBeside(context, { held: [GENERATED_READING], read: () => readGenerated(context, declarations), wake: wakeIfChanged });
+}
+
+/** Read beside the pass the claimed paths a merged pull request moved (HEY-444) in the clones of the pool `context`, one read at a time. `wake` runs the pass only when an answer changed. */
+function readMovedBeside(context: PoolContext, wake: AwaitedWork): void {
+  if (context.startReads.reading.has(MOVED_READING)) return;
+  const due = takeMovedToRead(context);
+  if (due.size === 0) return;
+  let isChanged = false;
+  const read = async (): Promise<void> => { isChanged = await readMoved(context, due); };
+  readBeside(context, { held: [MOVED_READING], read, wake: () => (isChanged ? wake() : Promise.resolve()) });
 }
 
 /**
@@ -219,6 +231,9 @@ const WORKTREES_READING = "worktrees";
 
 /** What `reading` holds while the repositories' declarations of generated files are being read (A11-558): one read at a time. */
 const GENERATED_READING = "generated";
+
+/** What `reading` holds while the clones are being asked which files moved (HEY-444): one read at a time. */
+const MOVED_READING = "moved";
 
 /** What `reading` holds while the clones' repositories are being asked about (HEY-109): one read at a time. */
 const TRANSFERS_READING = "transfers";

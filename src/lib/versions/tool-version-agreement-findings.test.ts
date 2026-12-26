@@ -1,13 +1,16 @@
 /**
  * HEY-173: THE FINDING `host:check` PRINTS. Apart from `tool-version-agreement-installed.test.ts` because `host-drift-findings-and-notes.ts` reads the host's history, which the acceptance job lacks.
  */
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { temporaryDirectory } from "../temporary-fixture.ts";
-import { agreement, readFacts } from "./tool-version-agreement.ts";
+import { agreement, readFacts } from "./tool-version-agreement-program.ts";
 import { toolVersionFindings } from "../../host-units/host-drift-findings-and-notes.ts";
+import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+
+after(standInForFile(function noCheckoutThere() { return { status: 128 }; }));
 
 const MINUTE = 60_000;
 const NOW = Date.parse("2026-12-18T12:00:00Z");

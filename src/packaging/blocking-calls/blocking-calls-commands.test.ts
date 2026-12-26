@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { COMMANDS } from "../../commands.ts";
-import { judgedRoot } from "../gh-calls/gh-call-inventory.ts";
+import { judgedRoot } from "../gh-calls/gh-call-inventory-program.ts";
 import type { BlockingBaseline } from "./blocking-calls-growth-fixture.types.ts";
 
 const ROOT = judgedRoot();

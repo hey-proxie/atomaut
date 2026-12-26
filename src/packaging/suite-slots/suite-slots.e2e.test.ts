@@ -16,7 +16,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
-import { runUnderSlot, SLOT_ENV } from "../../suite-slots/suite-slots.ts";
+import { runUnderSlot, SLOT_ENV } from "../../suite-slots/suite-slots-program.ts";
 import { isLockFree } from "../slot-ceiling/slot-lock.test.support.ts";
 import type { Condition } from "./suite-slot-hold.types.ts";
 

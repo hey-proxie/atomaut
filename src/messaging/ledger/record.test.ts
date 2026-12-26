@@ -9,7 +9,7 @@ import { after, describe, test } from "node:test";
 
 import { PROVENANCE } from "../answers.ts";
 import { createLedger, readLedgerLines } from "./ledger.ts";
-import { attribution, EXIT, createRecorder, main, quoted } from "./record.ts";
+import { attribution, EXIT, createRecorder, main, quoted } from "./record-program.ts";
 import type { FakeGithubOptions, Ledger, RefusedRun, TakeInOptions } from "./record.types.ts";
 import { defaultLedgerPath } from "./state.ts";
 
@@ -243,7 +243,7 @@ describe("chairman:record as a command", () => {
   });
 
   test("record.ts never names the chairman's provenance line outside a comment and never reaches GitHub but through the writer it is handed", () => {
-    const source = readFileSync(new URL("./record.ts", import.meta.url), "utf8");
+    const source = readFileSync(new URL("./record-program.ts", import.meta.url), "utf8");
     assert.equal(/PROVENANCE|Chairman answered via Telegram/.test(source.replaceAll(/^\/\/.*$/gm, "")), false, "record.ts never names the chairman's provenance line outside a comment");
     assert.equal(/execFile|child_process|fetch\(/.test(source), false);
   });

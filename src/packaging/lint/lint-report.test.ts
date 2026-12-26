@@ -9,7 +9,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { testEach } from "../../lib/test-each.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { buildReport, main, parseOptions, type Suppressions } from "../../../scripts/lint-report.ts";
+import { buildReport, main, parseOptions, type Suppressions } from "../../../scripts/lint-report-program.ts";
 import type { CaptureBody, CapturedErrors, CapturedOutput } from "./lint-report.test.types.ts";
 
 /** A synthetic suppression tree: `rule/x` spans two files and `rule/y` and `rule/z` one each -- nineteen instances across three files and three rules. */

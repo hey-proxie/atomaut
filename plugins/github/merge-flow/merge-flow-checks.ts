@@ -7,7 +7,7 @@ import type { RepositoryFlow } from "./merge-flow.types.ts";
 import { workerAccount } from "../stack/stack-extension.ts";
 import type { RateLimitNoting, Readings, Shortfall } from "./merge-flow-checks.types.ts";
 import type { PluginSettings, PluginCheck } from "../../../src/plugins/manifest.types.ts";
-import { rateLimitedUntilIn } from "../app-token.ts";
+import { rateLimitedUntilIn } from "../app-token-program.ts";
 import { couldNotCheck } from "../checks/doctor-gh.ts";
 
 const NAME = "merge flow";

@@ -18,14 +18,14 @@ const LABEL = "reviewer-7";
 const REF = { pr: PR, head: "h1" };
 const CAPACITY = readFileSync(new URL("./fixtures/capacity-pane.txt", import.meta.url), "utf8");
 
-/** A port with `settings` and `seams` over a herdr that lists the status of `seat` for the reviewer and shows the capacity pane; an `esc` leaves it idle. Every herdr call is kept. */
-function portFor(seat: SeatStatus, { settings = {}, seams = {} }: PortForOptions = {}) {
+/** A port with `settings`, `seams` and the `pane` it shows over a herdr that lists the status of `seat` for the reviewer and shows the capacity pane; an `esc` leaves it idle. Every herdr call is kept. */
+function portFor(seat: SeatStatus, { settings = {}, seams = {}, pane = CAPACITY }: PortForOptions = {}) {
   const calls: string[][] = [];
   const listed = { ...seat };
   const run = async (arguments_: string[]): Promise<string> => {
     calls.push(arguments_);
     if (arguments_.includes("send-keys")) listed.status = "idle";
-    if (arguments_.includes("agent") && arguments_.includes("read")) return CAPACITY;
+    if (arguments_.includes("agent") && arguments_.includes("read")) return pane;
     if (arguments_.includes("workspace") && arguments_.includes("list")) return JSON.stringify({ result: { workspaces: listed.status === null ? [] : [{ label: LABEL, workspace_id: "w7", agent_status: listed.status }] } });
     return JSON.stringify({ result: {} });
   };
@@ -40,8 +40,18 @@ function portFor(seat: SeatStatus, { settings = {}, seams = {} }: PortForOptions
 test("progress reads the pane's error, and marks an idle reviewer as one", async () => {
   await loadReviewerGate();
   assert.match(JSON.stringify(await portFor({ status: "working" }).port.progress!(REF)), /"error":"Reconnecting\.\.\. 5\/5 \.\.\. Selected model is at capacity/);
-  const idle = await portFor({ status: "idle" }).port.progress!(REF);
+  const idle = await portFor({ status: "idle" }, { pane: "• Gave up\n\n› \n" }).port.progress!(REF);
   assert.equal(idle !== null && "idle" in idle && idle.idle, true);
+});
+
+test("HEY-443: a pane that shows its working row is not idle, although herdr says so: it shows that between the steps of a turn", async () => {
+  await loadReviewerGate();
+  for (const pane of [CAPACITY, "• Ran npm test\n\n• Working (3m • esc to interrupt)\n\n› \n", "✻ Thinking…\n❯ \n  ⏵⏵ bypass permissions on · esc to interrupt\n", "❯ \n  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt · ↓ to manage\n", "• Working (3m • esc to interrupt) · 1 background terminal running\n› \n"]) {
+    const read = await portFor({ status: "idle" }, { pane }).port.progress!(REF);
+    assert.equal(read !== null && "idle" in read, false, pane);
+  }
+  const quoted = await portFor({ status: "idle" }, { pane: "The pane says `esc to interrupt` while it works.\n\n› \n" }).port.progress!(REF);
+  assert.equal(quoted !== null && "idle" in quoted, true, "a sentence that names the keys is not the row");
 });
 
 test("progress is null for a blocked reviewer, which `unblock` owns, one that is not there, and another head", async () => {

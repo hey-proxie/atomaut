@@ -14,11 +14,11 @@ import { after, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { lockFileOf, RUNS_LOG } from "../../suite-slots/suite-slot-record.ts";
-import { NICE_LEVEL, SLOT_COUNT, SLOT_DIR_ENV, SLOT_ENV } from "../../suite-slots/suite-slots.ts";
+import { NICE_LEVEL, SLOT_COUNT, SLOT_DIR_ENV, SLOT_ENV } from "../../suite-slots/suite-slots-program.ts";
 import type { Ending, RefusalReport, RstestRun, TwoLoads } from "./suite-slot-refused.types.ts";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
-const SELF = join(REPO, "src", "suite-slots/suite-slot-hold.ts");
+const SELF = join(REPO, "src", "suite-slots/suite-slot-hold-program.ts");
 const RSTEST = join(REPO, "node_modules", "@rstest", "core", "bin", "rstest.js");
 const RUN_LIMIT_MS = 60_000;
 const MAX_NICE = 19;

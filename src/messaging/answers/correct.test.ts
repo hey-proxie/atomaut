@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
 import { PROVENANCE } from "../answers.ts";
-import { createCorrector, REROUTE_TO, VERBS, WITHDRAW_REASONS } from "./correct.ts";
+import { createCorrector, REROUTE_TO, VERBS, WITHDRAW_REASONS } from "./correct-program.ts";
 import { createLedger } from "../ledger/ledger.ts";
 import { latestBrief, requestEvent } from "../sources/requests.ts";
 import type { CorrectorOptions, FakeGithubOptions } from "./correct.types.ts";

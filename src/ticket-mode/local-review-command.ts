@@ -1,7 +1,5 @@
 #!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: ticket:review-local -- the reviewer reviews a ticket worker's committed diff before its pull request opens, and the verdict is recorded for pr:open (A11-440)
 /**
  * The reviewer runs read-only with no network. A ticket worker runs it after its last commit, on a machine with `tickets.localReview: true`. It exits 0 when convinced, 1 when not, and 2 with no verdict.
  */

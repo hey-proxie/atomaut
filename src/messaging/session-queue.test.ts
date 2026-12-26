@@ -10,8 +10,8 @@ import { after, describe, test } from "node:test";
 
 import { classifyText } from "./classify.ts";
 import { createLedger } from "./ledger/ledger.ts";
-import { formatReport, measure } from "./selftest/measure.ts";
-import { ASK_FIELDS, createSessionQueue, defaultQueuePath, EXIT, FORME_STEP, main, readAsks, statusLine } from "./session-queue.ts";
+import { formatReport, measure } from "./selftest/measure-program.ts";
+import { ASK_FIELDS, createSessionQueue, defaultQueuePath, EXIT, FORME_STEP, main, readAsks, statusLine } from "./session-queue-program.ts";
 import { defaultLedgerPath } from "./ledger/state.ts";
 import type { CommandPlace, FreshQueueOptions, PlaceOptions, ScanResult, SecretRefusalCase } from "./session-queue.types.ts";
 
@@ -212,7 +212,7 @@ describe("(6) the file is created 0600", () => {
 
 const MESSAGING = fileURLToPath(new URL(".", import.meta.url));
 /** What reaches the queue file: its name, or the module that owns it. */
-const TOUCHES_QUEUE = /chairman-session-queue|session-queue\.ts|\bQUEUE_FILE\b|\bdefaultQueuePath\b/;
+const TOUCHES_QUEUE = /chairman-session-queue|session-queue(?:-program)?\.ts|\bQUEUE_FILE\b|\bdefaultQueuePath\b/;
 /** What spawns a process, or runs code the module did not contain: every way into one that Node offers. */
 const SPAWNS = /\b(?:node:)?child_process\b|\b(?:spawn|spawnSync|exec|execSync|execFile|execFileSync|fork)\s*\(|\bworker_threads\b|\bprocess\.binding\b|\bnew Worker\b/;
 
@@ -244,7 +244,7 @@ function sourceFiles(directory: string, base: string = directory): string[] {
 describe("(7) no executor: nothing under src/messaging/ that touches the queue file spawns a process", () => {
   test("the scan finds the module it is meant to find (its positive control), and the matcher notices each way to spawn", () => {
     assert.ok(sourceFiles(MESSAGING).length > 10, "the walk reached the messaging sources");
-    assert.ok(scan(MESSAGING).touching.includes("session-queue.ts"), "session-queue.ts is the module the scan exists to bound");
+    assert.ok(scan(MESSAGING).touching.includes("session-queue-program.ts"), "session-queue-program.ts is the module the scan exists to bound");
     for (const sample of ["import { execFile } from 'node:child_process';", "spawn('claude', [])", "execSync(`gh api`)", "import { Worker } from 'node:worker_threads'", "const w = new Worker(file)"]) {
       assert.ok(SPAWNS.test(sample), `the matcher notices ${sample}`);
     }
@@ -258,14 +258,14 @@ describe("(7) no executor: nothing under src/messaging/ that touches the queue f
   test("THE CONTROL THE SCAN CAN FAIL: a copy of the module with a fixture that touches the queue AND spawns is refused, and without the fixture the copy passes", () => {
     const fixture = join(scratch, "scan-fixture");
     mkdirSync(fixture, { recursive: true });
-    copyFileSync(join(MESSAGING, "session-queue.ts"), join(fixture, "session-queue.ts"));
-    assert.deepEqual(scan(fixture), { touching: ["session-queue.ts"], executors: [] }, "without the fixture the copy passes, so the next failure is the fixture's");
-    writeFileSync(join(fixture, "executor.ts"), 'import { execFile } from "node:child_process";\nimport { readAsks } from "./session-queue.ts";\nfor (const ask of readAsks(p)) execFile("claude", ["-p", ask.what]);\n');
+    copyFileSync(join(MESSAGING, "session-queue-program.ts"), join(fixture, "session-queue-program.ts"));
+    assert.deepEqual(scan(fixture), { touching: ["session-queue-program.ts"], executors: [] }, "without the fixture the copy passes, so the next failure is the fixture's");
+    writeFileSync(join(fixture, "executor.ts"), 'import { execFile } from "node:child_process";\nimport { readAsks } from "./session-queue-program.ts";\nfor (const ask of readAsks(p)) execFile("claude", ["-p", ask.what]);\n');
     assert.deepEqual(scan(fixture).executors, ["executor.ts"]);
   });
 
   test("the module names no directory a credential lives in", () => {
-    assert.doesNotMatch(sourceOf(MESSAGING, "session-queue.ts"), /\.config|agent-org\/(?:secrets|credentials)|token|chairman\.json/i);
+    assert.doesNotMatch(sourceOf(MESSAGING, "session-queue-program.ts"), /\.config|agent-org\/(?:secrets|credentials)|token|chairman\.json/i);
   });
 });
 

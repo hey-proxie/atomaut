@@ -6,8 +6,8 @@ import type { ClaimOrdersRead, CloseFailure, CommentOnRowInput, EscalatedClaim, 
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { attempt } from "../lib/attempt.ts";
-import { HAIKU_DEFAULT_CI_FAILURES } from "../routes/engineer-route.ts";
-import type { Routed } from "../routes/engineer-route.ts";
+import { HAIKU_DEFAULT_CI_FAILURES } from "../routes/engineer-route-program.ts";
+import type { Routed } from "../routes/engineer-route-program.ts";
 import { DEFAULT_CAPS, ESCALATION_KIND, ESCALATION_USE, claimFacts, escalationLogLine, haikuStarts, isHaiku, decideEscalation } from "../routes/engineer-escalation.ts";
 import { decisionLogPathFrom } from "../decisions/decision-provider.ts";
 import { REPO } from "../project/project-identity.ts";

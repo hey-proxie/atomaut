@@ -1,4 +1,4 @@
-import type { createSessionQueue } from "./session-queue.ts";
+import type { createSessionQueue } from "./session-queue-program.ts";
 
 /** One ask in the queue: the closed schema, every field a string. */
 export type Ask = { id: string; askedAt: string; approvedByMessage: string; what: string; why: string; resultWanted: string };

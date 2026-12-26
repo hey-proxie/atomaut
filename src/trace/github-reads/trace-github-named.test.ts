@@ -7,7 +7,7 @@ import { type TraceEvent } from "../store.ts";
 import { aggregate } from "../aggregate.ts";
 import { budgetedGh, githubEventsOfNamed, githubSummary, meteredGhApi } from "../trace.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { readValidators, saveValidators } from "../publish.ts";
+import { readValidators, saveValidators } from "../publish-program.ts";
 import type { Validators } from "./conditional-github-reads.types.ts";
 import { at, linesPrintedBy } from "../trace-fixture.ts";
 import type { FakePages, NamedGhOptions, NamedReadOptions } from "./trace-github-named.types.ts";

@@ -7,7 +7,7 @@ import { loadActive } from "../../src/plugins/active.ts";
 import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
 import { resolveProviders } from "../../src/ticket-mode/providers/providers.ts";
 import { create, doctorChecks, onboardSteps, release } from "./index.ts";
-import { createTailscale, freshState } from "./stub.ts";
+import { createTailscale, freshState } from "./stub-program.ts";
 
 test("the registry finds the plugin as the bundled exposure tailscale, from its manifest alone, and the manifest brings the settings the Settings page drew", () => {
   const plugin = pluginNamed(defaultCatalog(), "tailscale");

@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { MemoryRepository } from "../../lib/git/memory-repository.test.support.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import { describeMerges, describeSpread, main, measureMerges, measureModules, measureMustSelect, parseBenchArguments, quantile, spreadOf } from "../../../scripts/selection-bench.ts";
+import { describeMerges, describeSpread, main, measureMerges, measureModules, measureMustSelect, parseBenchArguments, quantile, spreadOf } from "../../../scripts/selection-bench-program.ts";
 import { memoryPlanGit } from "../plan-git/plan-git-memory.test.support.ts";
 import { BENCH_FILES as FILES, buildMerges } from "./selection-bench.test.support.ts";
 import type { BenchRepository } from "./selection-bench.test.support.types.ts";

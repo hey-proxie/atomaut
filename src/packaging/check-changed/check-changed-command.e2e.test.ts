@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { main } from "../../../scripts/check-changed.ts";
+import { main } from "../../../scripts/check-changed-program.ts";
 import { CHECK_LOG } from "../../../scripts/check-stages.ts";
 import { gitOutput } from "../../lib/test-runs/check-stamp.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
