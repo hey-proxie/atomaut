@@ -291,6 +291,7 @@ test("HEY-418: a parked run whose agent works again logs that it resumed, once, 
     assert.equal(kinds(made.store.get(), key).at(-1), "resumed", key);
     assert.equal(kinds(made.store.get(), key).filter((kind) => kind === "resumed").length, 1, key);
   }
+  assert.equal(logOf(made.store.get(), "NBF-3").at(-1)?.at, logOf(made.store.get(), "NBF-4").at(-1)?.at, "one time for the batch, so it shares one slot");
 });
 
 test("HEY-418: a parked run found stopped with a new outcome logs that it resumed, then that it finished", async () => {
@@ -305,11 +306,13 @@ test("HEY-418: a talk session that cannot start logs that it failed, with the fi
   const made = await draftOfNbf1();
   made.pool.talk("NBF-1");
   made.fakeHerdr.refused.add("start");
+  made.fakeHerdr.reasons.set("start", "no room for a pane\nand a second line");
   await made.pool.tick();
   const last = logOf(made.store.get(), "NBF-1").at(-1);
   assert.ok(last?.kind === "talk-dropped", last?.kind);
   assert.equal(last.step, "failed");
-  assert.match(last.reason ?? "", /^\S.*$/);
+  assert.match(last.reason ?? "", /no room for a pane$/);
+  assert.doesNotMatch(last.reason ?? "", /second line/);
 });
 
 test("HEY-418: a resume and a failed talk session log nothing without a time, or when nothing changes", () => {
