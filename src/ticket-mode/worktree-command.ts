@@ -1,9 +1,5 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: ticket:worktree -- a ticket-mode worker makes its worktree in the repository it chose: `ticket:worktree <repo> [--from <branch> [--step <n>]]`
-import { existsSync, realpathSync } from "node:fs";
-import { pathToFileURL } from "node:url";
+import { existsSync } from "node:fs";
 import { RUN_HOST_FILE_ENV } from "./jobserver/ticket-state-directory.ts";
 import { HOST_FILE_ENV, readTicketSettings } from "./settings/settings.ts";
 import type { TicketSettings } from "./settings/index.types.ts";
@@ -31,7 +27,7 @@ export const hostSettingsOf = (environment: Readonly<Record<string, string | und
 const BRANCH = /^[\w.][\w./-]*$/;
 
 /** Runs the command with this process's arguments and environment, writes the line it gives, and exits with its code. */
-async function runFromCommandLine(): Promise<void> {
+export async function runFromCommandLine(): Promise<void> {
   const { code, out } = await main(process.argv.slice(2), process.env);
   (code === 0 ? process.stdout : process.stderr).write(`${out}\n`);
   process.exit(code);
@@ -139,8 +135,4 @@ export async function makeWorktree(repository: string, { settings, key, branch, 
   }
   const where = { repo: repository, clone, path: worktreePath(settings.worktreeRoot, key, repository), branch };
   return existsSync(where.path) ? reuseWorktree({ ...where, ...(from ? { from } : {}) }, git) : addWorktree({ ...where, ...(from ? { from } : {}) }, git);
-}
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  await runFromCommandLine();
 }

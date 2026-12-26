@@ -192,7 +192,7 @@ test("#2332: END TO END -- `host:install` then `host:check --json` on a temp HOM
     const herdrCalls = join(bin, "herdr-calls");
     writeFileSync(join(bin, "herdr"), `#!/bin/sh\necho "$*" >> "${herdrCalls}"\nexit 1\n`, { mode: 0o755 });
     const environment = { PATH: `${home}/.opencode/bin:${bin}:${process.env.PATH}`, HOME: home, ATOMAUT_HOST: hostFile, ATOMAUT_UNDER_TEST: "1" };
-    const entry = join(TOOL_ROOT, "src/host-units.ts");
+    const entry = join(TOOL_ROOT, "src/commands/host-units-cli.ts");
     const run = (...commandArguments: string[]) => {
       const done = spawnSync(process.execPath, [entry, ...commandArguments], { encoding: "utf8", env: environment });
       assert.notEqual(done.stdout, "", `host-units.ts ${commandArguments.join(" ")} wrote nothing; stderr: ${done.stderr}`);

@@ -19,7 +19,7 @@ import { CANARY_STATE_FILE } from "../org-health/claim-and-tick-readings.ts";
 
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 
-import { REFUSE_AUTHOR_FALLBACK_FLAG } from "../../plugins/github/author-flag.ts";
+import { REFUSE_AUTHOR_FALLBACK_FLAG } from "../../plugins/github/author-flag-program.ts";
 
 import { LEAF, MINT_401, LEDGER_NOW, WRAPPER } from "./gh-author-fallback.test.support.ts";
 

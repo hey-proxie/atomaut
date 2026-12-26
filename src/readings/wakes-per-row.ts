@@ -1,15 +1,11 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: wakes:per-row -- how many model turns the org started for each merged row, and what they cost in bytes (a11ign/a11ign#3452, chairman 2026-10-04).
 /**
  * Measure stays pure, so the test runs it on fixtures and never reads `~/.claude`. The only host reads are the code host's rows, through `rows()`.
  * Never `await` at top level here: `main` imports `trace`, which imports this module back, so the import waits on a module that waits on it and node exits 13 with nothing printed.
  */
-import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import { rows } from "../plugins/rows.ts";
 import { MS_PER_DAY, renderReading, report, rowName } from "../wakes-per-row/reading-report.ts";
 import { readOneTranscript } from "../wakes-per-row/transcript-reading.ts";
@@ -25,7 +21,6 @@ export { matchLedger, parseLedger } from "../wakes-per-row/ledger-matching.ts";
 export type { Instance, LedgerEntry, MergedRow, PullRequest, RowReading, RowRef, SessionWake, TrackerRef, Transcript, UnreadClaims, Wake } from "../wakes-per-row/index.types.ts";
 export { rowsClosedBy, rowsClosedInTrackers } from "../wakes-per-row/closing-rows.ts";
 export { workerRowFor } from "../wakes-per-row/wake-placement.ts";
-
 
 /** `reviewerTarget` lives in a leaf of `ticket-mode/outcomes/` (ADR 0019 step 3), so ticket mode's Codex reader names a reviewer's session without this module; it stays importable from here. */
 
@@ -323,15 +318,4 @@ export function keyInstanceRows(instances: Instance[], trackers: TrackerRef[]): 
     if (key === undefined) return instance;
     return { ...instance, rows: instance.rows.map((row) => (typeof row === "number" ? rowName(key, row) : row)) };
   });
-}
-
-if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
-  void (async () => {
-    try {
-      await main();
-    } catch (error) {
-      console.error(error);
-      process.exitCode = 1;
-    }
-  })();
 }

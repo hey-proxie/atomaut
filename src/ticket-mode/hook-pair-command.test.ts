@@ -22,7 +22,7 @@ const REFUSED = [
   { name: "through timeout", command: "timeout 5 agent-org ticket:pair" },
   { name: "over ssh", command: "ssh agents-ts agent-org ticket:pair" },
   { name: "bin.ts", command: "node /home/ai/.agent-org/tool/versions/v0.423.3/src/bin.ts ticket:pair" },
-  { name: "its file, run with node", command: "node src/ticket-mode/pair-command.ts" },
+  { name: "its file, run with node", command: "node src/commands/ticket-mode/pair-cli.ts" },
   { name: "its file, run with tsx", command: "npx tsx src/ticket-mode/pair-command.ts" },
   { name: "its file, run directly", command: "./src/ticket-mode/pair-command.ts" },
   { name: "after a semicolon", command: "cd /tmp; agent-org ticket:pair" },

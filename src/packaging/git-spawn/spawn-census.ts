@@ -32,7 +32,7 @@ export function trackedSourceFiles(): ToolFile[] {
 /**
  * WHAT THIS POPULATION IS NOT, MEASURED 2026-09-09 AFTER IT MISSED A REAL COLLISION (#890).
  *
- * `trunk-revert-guard.test.ts` spawned `node packages/agent-org/src/trunk/trunk-revert-guard.ts` with `cwd` set to the real
+ * `trunk-revert-guard.test.ts` spawned `node packages/agent-org/src/commands/trunk/trunk-revert-guard-cli.ts` with `cwd` set to the real
  * checkout. That script runs `git fetch origin` unconditionally, so a `npm test` in any worktree fetched
  * into the SHARED primary `.git` and could collide with another worktree doing the same on the
  * remote-tracking refs. A test mutating the checkout that drives the fleet.
@@ -145,7 +145,7 @@ export const GIT_IS_INJECTED_SEAM: Record<string, string> = {
 export const COMMAND_IS_NOT_GIT: Record<string, string> = {
   "src/ticket-mode/reviewer-gate/claude-reviewer-shell.e2e.test.ts": "the command is the reviewer's shell script, `claude-reviewer-shell.sh`, given an environment of its own with no `GIT_*`; the other start is the literal bwrap",
   "src/trace/headless-pilot-processes.e2e.test.ts": "the four starts are listed in the file: a stand-in `claude` twice, and `bash -c 'test -f ...'` twice",
-  "src/update-tool.ts": "`execService`, the default `exec` of `restartLongRunning`, whose one caller names `systemctl`; the git calls go through `gitIn`",
+  "src/update-tool-program.ts": "`execService`, the default `exec` of `restartLongRunning`, whose one caller names `systemctl`; the git calls go through `gitIn`",
   "src/monitoring/install.ts": "`seams.run` is called only with the literals \"docker\", \"sh\", \"ssh-keygen\" and \"systemctl\", `seams.output` with \"ssh\", \"ssh-keygen\" and \"ip\", and the Vector binary the installer has just put at `<dir>/vector.new`; none is git",
   "src/monitoring/refresh.ts": "the default of `RefreshSeams.run` is called only with the literal \"systemctl\" and the Vector binary the installer put at `<dir>/vector`; neither is git",
   "src/monitoring/tunnel.host.test.ts": "a host test nothing runs without ATOMAUT_HOST_TESTS; the one command that is not a literal is a shell script the test itself writes, or /bin/sleep",
@@ -170,7 +170,7 @@ export const COMMAND_IS_NOT_GIT: Record<string, string> = {
   "src/ticket-mode/ticket-process/supervise-main.ts": "a ticket process's own command, given an environment built from PATH, HOME, LANG and the names its start asked for, so no `GIT_*` reaches it unasked (HEY-261)",
   "src/packaging/keyed-tree-pnpm-store.test.ts": "the command is node_modules/.bin/tool in a scratch tree the test writes itself, a shim script and never git",
   "src/ticks/work-tick-health.ts": "the node argument is process.execPath from work-tick's wakeCommand, its only production caller; tests pass a placeholder",
-  "src/work-tick.ts": "the spawn commands are process.execPath and wakeCommand.node, which is process.execPath too",
+  "src/work-tick-program.ts": "the spawn commands are process.execPath and wakeCommand.node, which is process.execPath too",
   "src/agent-tool-update/host-seams.ts": "`run(program)` is called only with \"codex\", a file under the home's .local/bin, \"claude\", \"curl\" or \"herdr\" (hostSeams, and the tests that inject runProgram); none is git",
   "src/ticket-mode/remote-access/remote-process-runs.ts": "the command is always ssh: both argv builders of remote.ts, its one caller, begin with \"ssh\"",
   "src/work-tick/unit-facts.ts": "`run` is called only with the literal \"systemctl\", to read the unit's own facts",

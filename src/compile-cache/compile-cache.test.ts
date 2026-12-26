@@ -12,7 +12,7 @@ import { temporaryDirectoryForFile } from "../lib/temporary-fixture.ts";
 import { aged, DAY, folder, host, noPile, NOW, status, timer, UNUSED, USED } from "./compile-cache.test.support.ts";
 import type { Host } from "./compile-cache.test.support.types.ts";
 import { cacheRootOf, DOOMED_PREFIX } from "./cache-root.ts";
-import { isResting, runCommand, TIMER_RUN_MS } from "./command.ts";
+import { isResting, runCommand, TIMER_RUN_MS } from "./command-program.ts";
 import type { CommandDependencies } from "./command.types.ts";
 import type { PassFacts } from "./compile-cache.types.ts";
 import { doesRecordReads } from "./mounts.ts";

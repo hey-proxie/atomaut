@@ -19,7 +19,7 @@ const NEXT = ["", "Next:", "  open the board        http://127.0.0.1:4748/",
   "  atomaut ticket:pair   pair a browser with the board (add --terminal for the worker terminal)", "  atomaut doctor        check everything works"];
 const INTERNAL_WORDS = /gh repo clone|installed linear as|Cloning|gh-stack/;
 
-const ENTRY = new URL("./onboard-transcript.ts", import.meta.url);
+const ENTRY = new URL("../../commands/install/onboard/onboard-transcript-cli.ts", import.meta.url);
 
 /** The command run on `arguments_` in this process, in the environment of `machine`. */
 const onMachine = (machine: ReturnType<typeof hostMachine>, ...arguments_: string[]): Promise<Ran> => inProcess(asProgram(ENTRY, arguments_, () => cli()), machine.env);

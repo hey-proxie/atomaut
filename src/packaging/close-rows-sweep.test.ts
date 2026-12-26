@@ -32,7 +32,7 @@ const refusal = (row: number, message: string) => ({ row, cause: refusalCause(me
 const refuseOnly = (row: number) => (n: number) =>
   (n === row ? { settled: false, refused: [refusal(n, "HTTP 500")] } : { settled: true, refused: [] });
 
-const SCRIPT = new URL("../close-rows-sweep.ts", import.meta.url);
+const SCRIPT = new URL("../commands/close-rows-sweep-cli.ts", import.meta.url);
 
 /**
  * A merged pull request of the world.

@@ -10,7 +10,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { updatePrimary, readPrimaryDrift } from "../update-primary.ts";
+import { updatePrimary, readPrimaryDrift } from "../update-primary-program.ts";
 import { fixtureGit } from "../lib/git-fixture.ts";
 import { copiedRepository } from "../lib/copied-repository-fixture.ts";
 import type { OriginAndPrimary } from "./update-primary.e2e.test.types.ts";

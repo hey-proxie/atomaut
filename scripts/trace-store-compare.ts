@@ -292,7 +292,7 @@ function sameReport({ checkouts }: Comparison, before: Run, after: Run): boolean
 }
 
 function costOf(checkout: string, store: string): string {
-  const out = execFileSync(process.execPath, [BEFORE_HEAP, join(checkout, "src/trace/trace.ts"), "cost", "--by", "row", "--store", store], { encoding: "utf8", maxBuffer: OUTPUT_LIMIT_BYTES });
+  const out = execFileSync(process.execPath, [BEFORE_HEAP, join(checkout, "src/commands/trace/trace-cli.ts"), "cost", "--by", "row", "--store", store], { encoding: "utf8", maxBuffer: OUTPUT_LIMIT_BYTES });
   return out.replaceAll(store, "<store>");
 }
 

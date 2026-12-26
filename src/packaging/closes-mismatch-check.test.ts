@@ -12,7 +12,7 @@
  * Reaching lookups.ts's gh through closes-mismatch-check.ts's import is not what is tested.
  */
 import { test } from "node:test";
-import { closesMismatchReport, findClosingPhrase, isRepositoryWideResolutionFault, recentClosesSiblings, refusal, mismatchVerdict, REPO_WIDE_WARNING, main } from "../closes-mismatch-check.ts";
+import { closesMismatchReport, findClosingPhrase, isRepositoryWideResolutionFault, recentClosesSiblings, refusal, mismatchVerdict, REPO_WIDE_WARNING, main } from "../closes-mismatch-check-program.ts";
 import type { ClosesDeclaration } from "../acceptance-commands/command-classes-and-declarations.ts";
 import type { RefusedMismatch } from "../closes-mismatch-check.types.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";

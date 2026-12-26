@@ -1,14 +1,9 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: plugin -- list, install, enable, disable, uninstall and configure the atomaut plugins of this machine (A11-158)
-import { readFileSync, realpathSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { liveSwitchListener } from "../install/listener-switch.ts";
-import { hostFilePath, readOrNull } from "../install/paths.ts";
 import { listenerWanted } from "../messaging/listener-wanted.ts";
 import type { ListenerWanted } from "../messaging/listener-wanted.types.ts";
 import { attempt, messageOf } from "../lib/attempt.ts";
@@ -19,7 +14,6 @@ import { realPluginDependencies } from "./active.ts";
 import { unreadMajorRefusal, doesReadConcernContract } from "./version.ts";
 import { configLines, planConfig, planDisable, planEnable, planInstall, PluginCommandRefusal, planUninstall } from "./manage.ts";
 import { messagingStateOf } from "./messaging-state.ts";
-import { defaultCatalog } from "./registry.ts";
 import { formatList, viewConcerns } from "./view.ts";
 import { gateHelpers } from "./reviewing-gate.ts";
 import type { ImportModule } from "./loader.types.ts";
@@ -415,9 +409,4 @@ function providersOf(host: Record<string, unknown>, catalog: Catalog): Providers
     if (error instanceof TicketSettingsRefusal) throw new PluginCommandRefusal(`the host file is refused, so no plugin can be changed: ${error.message}`);
     throw error;
   }
-}
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  const hostPath = hostFilePath(process.env, homedir(), readOrNull);
-  process.exitCode = await runPlugin(process.argv.slice(2), { hostPath, catalog: defaultCatalog(), log: (line) => console.log(line), error: (line) => console.error(line), switchListener: liveSwitchListener(process.platform, homedir()) });
 }

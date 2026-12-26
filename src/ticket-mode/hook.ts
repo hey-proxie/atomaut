@@ -1,11 +1,8 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: ticket:hook -- the Stop and PreToolUse hook every ticket-mode worker runs under: `ticket:hook stop|pre-tool-use <ticket dir>`
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import { checkGate } from "./hook/check-gate.ts";
 import { ciWaitRefusal } from "./hook/ci-wait.ts";
@@ -45,7 +42,6 @@ export { readOutcomeFile } from "./hook/stop-run.ts";
 export type { HookResult } from "./hook/refusal.types.ts";
 export type { OutcomeRead } from "./hook/stop-types.types.ts";
 
-
 /**
  * `atomaut mcp` (A11-467) is the person's: it drives the board with their key. A run may not START it: the launcher (`atomaut mcp` or `agent-org mcp`, also behind `env`, a bare `NAME=value`, `exec`, `npx`, `pnpm exec`, `timeout` or `ssh <host>`),
  * `bin.ts mcp`, or its file run by node or tsx, each where a command begins (the start of a line, or after `;`, `&`, `|`, `(`, a backquote or `$(`). A command that only NAMES it (a commit message, a pull request title, a
@@ -65,12 +61,12 @@ const startsCommand = (name: string, programFile: string): RegExp => {
   const nodeEntry = String.raw`(?:\S*\b(?:node|tsx)\s+(?:-\S+\s+)*)?\S*(?:\bbin\.ts\s+${name}|\b${programFile})`;
   return new RegExp(String.raw`${COMMAND_START}${WRAPPERS}(?:${launcher}|${nodeEntry})(?=$|[\s;&|)<>\x60])`, "m");
 };
-const BOARD_MCP_COMMAND_REFUSAL: Refusal = { pattern: startsCommand("mcp", String.raw`mcp\/server\.ts`), why: BOARD_MCP_WHY };
+const BOARD_MCP_COMMAND_REFUSAL: Refusal = { pattern: startsCommand("mcp", String.raw`mcp\/server(?:-cli)?\.ts`), why: BOARD_MCP_WHY };
 /**
  * `atomaut ticket:pair` (HEY-240) reads the board's key itself and prints a code that pairs a browser, or the worker terminal with `--terminal`, as the person. A run may not start it, by either launcher name or from its file, as
  * {@link BOARD_MCP_COMMAND_REFUSAL} says; a commit message or grep that only names it, and `ticket:pair-check`, are let through.
  */
-const BOARD_PAIR_COMMAND_REFUSAL: Refusal = { pattern: startsCommand("ticket:pair", String.raw`pair-command\.ts`),
+const BOARD_PAIR_COMMAND_REFUSAL: Refusal = { pattern: startsCommand("ticket:pair", String.raw`pair-(?:cli|command)\.ts`),
   why: "atomaut ticket:pair prints a code that pairs a browser as the person, so a run never starts it" };
 /** What a run that needs a long-running process does instead of managing a service of the host's (HEY-261). */
 const USE_TICKET_PROCESS = "For a long-running process of this ticket use `atomaut process start --name=<name> --limit=<time> -- <command>`, and `atomaut process list|log|restart|stop` for the ones it has";
@@ -95,7 +91,6 @@ const machineRefusalsOf = (machine: readonly Refusal[], command: string): readon
 
 /** The events the hook answers: the Stop, PreToolUse and PostToolUse hooks a worker's settings name (`worker-files.ts`'s `workerSettings`). */
 const HOOK_EVENTS: ReadonlySet<string> = new Set(["stop", "pre-tool-use", "post-tool-use"]);
-
 
 /**
  * The hook's verdict on one event. A payload or a count it cannot read is allowed out loud, since a hook that refused on what it could not read would stop every worker.
@@ -124,7 +119,6 @@ function toolEventVerdict(stdin: string, event: string, ticketDirectory: string)
   const tool = String(payload.tool_name ?? "");
   return event === "post-tool-use" ? postToolVerdict(ticketDirectory, tool, payload) : preToolVerdict(ticketDirectory, tool, payload);
 }
-
 
 function preToolVerdict(ticketDirectory: string, tool: string, payload: ToolPayload): HookResult {
   const input = payload.tool_input ?? {};
@@ -249,7 +243,7 @@ function paperworkNow(url: string, withinMs: number): PaperworkAnswer {
  */
 function pullNowViaCommand(url: string): PullNow | null {
   try {
-    const script = fileURLToPath(new URL("./pull-now-command.ts", import.meta.url));
+    const script = fileURLToPath(new URL("../commands/ticket-mode/pull-now-cli.ts", import.meta.url));
     return pullNowOf(execFileSync(process.execPath, [script, url], { encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "ignore"] }));
   } catch {
     return null;
@@ -378,15 +372,12 @@ function recordPull(ticketDirectory: string, pull: OpenedPull): HookResult {
   }
 }
 
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) exitWith(main(readStdin(), process.argv.slice(2)));
-
-function exitWith(result: HookResult): void {
+export function exitWith(result: HookResult): void {
   if (result.say.length > 0) process.stderr.write(`${result.say.join("\n")}\n`);
   process.exit(result.code);
 }
 
-function readStdin(): string {
+export function readStdin(): string {
   try {
     return readFileSync(0, "utf8");
   } catch {

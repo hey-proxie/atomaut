@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { dependencyDrift, installCommand, installDependencies, installPendingFindings, restartLongRunning, satisfies, updateTool } from "./update-tool.ts";
+import { dependencyDrift, installCommand, installDependencies, installPendingFindings, restartLongRunning, satisfies, updateTool } from "./update-tool-program.ts";
 import { liveToolVersion, toolVersionLine } from "./lib/tool-version.ts";
 import { memoryWorld } from "./install/update/release-world-memory.ts";
 import type { ReleaseWorld } from "./install/update/release-world.types.ts";
@@ -363,8 +363,8 @@ test("#714: `satisfies` orders versions the way the ranges this tool declares me
 });
 
 test("#714: the move asks for the install, and `main` hands it the real one and restarts the units when only node_modules changed", () => {
-  const source = readFileSync(fileURLToPath(new URL("./update-tool.ts", import.meta.url)), "utf8");
-  const main = source.slice(source.indexOf("if (import.meta.url === pathToFileURL"));
+  const source = readFileSync(fileURLToPath(new URL("./update-tool-program.ts", import.meta.url)), "utf8");
+  const main = source.slice(source.indexOf("export async function updateFromCommandLine"));
   assert.match(source.slice(source.indexOf("export function updateTool"), source.indexOf("async function longRunningUnits")), /installDeclared\(tag\)[\s\S]*?run\(\["checkout"/,
     "the install is asked for before the checkout call, in that order");
   assert.match(main, /installDependencies\(\{ root, tag, run \}\)/, "main installs through the real installer");

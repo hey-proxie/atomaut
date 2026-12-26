@@ -91,7 +91,7 @@ const SEARCH_FLAGS = new Set(["--label", "-l", "--search", "-S", "--author", "-A
  */
 const COVERED = [
   "row-claim.ts", "readings/sweep-window.ts", "ci/ci-failure-class.ts",
-  "work-gate.ts", "queue/queue-table.ts", "work-tick.ts",
+  "work-gate.ts", "queue/queue-table.ts", "work-tick-program.ts",
   "wake.ts", "row-file.ts",
   "queue/ready-label-audit.ts", "untiered-ready-rows.ts", "board/board-snapshot.ts", "board/board-data.ts", "close-rows-sweep.ts", "close-rows-for-merged-pr.ts", "failures/hand-fix-ledger.ts", "readings/dora.ts",
   "org-retro.ts", "decisions/provider-low-confidence.ts", "messaging/watch.ts", "messaging/replies/gh-reader.ts", "trace/haiku-tier-report.ts",
@@ -105,7 +105,7 @@ const COVERED = [
 test("NEGATIVE CONTROL (source): no file the claim or the gate reads through builds a list argv carrying `--label` or `--search`", () => {
   assert.ok(COVERED.includes("row-claim/file-overlap-rule.ts") && COVERED.includes("ticket-port/rows-by-label.ts"),
     "the walk sees the files this row converted: an empty walk would pass for the wrong reason");
-  assert.ok(["work-gate.ts", "queue/queue-table.ts", "work-tick.ts", "work-gate/org-health.ts"].every((file) => COVERED.includes(file)), "and the gate's own files (#5050)");
+  assert.ok(["work-gate.ts", "queue/queue-table.ts", "work-tick-program.ts", "work-gate/org-health.ts"].every((file) => COVERED.includes(file)), "and the gate's own files (#5050)");
   for (const file of COVERED) assert.deepEqual(searchBackedLists(sourceOf(file)), [], `${file} lists rows through a SEARCH`);
 });
 

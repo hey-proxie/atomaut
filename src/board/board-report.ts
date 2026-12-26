@@ -1,13 +1,8 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: generate the daily board report from GitHub and git, never from what an agent said
 /**
  * NOTHING RUNS ON IMPORT: loading this file must run nothing, since `node -e "import(...)"` is the only real check that it still loads, and without the guard at the bottom that check would post a board edition as a side effect.
  * The guard at the bottom uses realpathSync because npm's `.bin` symlink makes a non-realpath'd comparison never match.
  */
-import { realpathSync } from "node:fs";
-import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { REPO, MILESTONE, HOURS_MS, READ_SET, gh, git, issues, milestone, mergeState, misAuthored, reported, daysUntil, readSetIsNotMain, countable, conflictMetrics, readyRows } from "./board-data.ts";
 import { editionDay, editionTitle, outsideBoardOn, scheduledRunFindsWorkDone } from "./board-discussion.ts";
@@ -23,9 +18,7 @@ export { FLOW_DAYS, FLOW_LIST_LIMIT, filedAndClosedPerDay, flowReadings, mergeFl
 export { flow, flowAges, flowLatency, flowPerDay } from "../board-report/queue-flow-section.ts";
 export { lastGate, fleetHoursSection, conflictMetricsSection } from "../board-report/recorded-figure-sections.ts";
 
-
 const flag = (argv: string[], name: string): string | undefined => argv.find((a) => a.startsWith(`${name}=`))?.split("=").slice(1).join("=");
-
 
 /**
  * @param all the issues to filter
@@ -50,7 +43,7 @@ const POSTED_LOOKBACK_MS = 48 * HOURS_MS;
  */
 export function main(argv: string[] = process.argv.slice(2)) {
   refuseUnknownFlags(["--post", "--issue", "--since", "--allow-dirty-read-set"],
-    { entry: import.meta.url, command: "pnpm run board:report" });
+    { entry: new URL("../commands/board/board-report-cli.ts", import.meta.url).href, command: "pnpm run board:report" });
   const isPost = argv.includes("--post");
   if (isReportAlreadyPosted(argv)) return;
 
@@ -286,7 +279,6 @@ const AUTHORSHIP_CAUSE = "Cause, measured: a test spawned git with `cwd: tmpdir`
   + "hold branches off `main`. Tracked as an issue; the fix that matters is the discovery test over "
   + "every git-shelling test, not the config unset.";
 
-
 /**
  * @param factSet the facts `facts` gathers for the edition
  * @param lines the report's lines, appended to in place
@@ -301,8 +293,6 @@ export function queue(factSet: any, lines: string[]) {
   lines.push("", "An empty Ready column is a legitimate end state, not a broken filter — the other columns "
     + `still hold ${open.length - ready.length} row(s), which is what tells the two apart.`);
 }
-
-
 
 /**
  * Rows carry the key form so a row 7 here is not the home tracker's. The queue flow and the milestone are the home tracker's alone: the flow reads that repository's label-event log, and a second tracker has no `v1` milestone to be late against.
@@ -415,6 +405,3 @@ function readTracker({ key, repo, since, run }: TrackerReadRequest) {
   const open = countable(all.filter((i: any) => i.state === "OPEN"));
   return { key, repo, open, ready: readyRows(open), closed: closedSince(all, since) };
 }
-
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

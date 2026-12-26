@@ -3,7 +3,7 @@
  */
 import { attempt } from "../lib/attempt.ts";
 import { CLAIM_LABEL, CLAIM_RECORD_MARKER } from "../claims/claim-labels.ts";
-import { lookupConsumerFile } from "../closes-mismatch-check.ts";
+import { lookupConsumerFile } from "../closes-mismatch-check-program.ts";
 import { inertOptionIncidents } from "../failures/inert-option-incident.ts";
 import type { InertOptionReading, MergedOptionPr } from "../failures/inert-option-incident.types.ts";
 import { mergedRowOpenIncidents } from "../failures/merged-row-open-incident.ts";

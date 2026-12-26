@@ -2,8 +2,8 @@
 // no-token: none -- every read and write goes through the fake code host; nothing here reaches GitHub, git, herdr or the fleet
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { runArmPr, EXIT } from "../pulls/arm-pr.ts";
-import { refusalBeforeArming } from "../pulls/auto-arm-sweep.ts";
+import { runArmPr, EXIT } from "../pulls/arm-pr-program.ts";
+import { refusalBeforeArming } from "../pulls/auto-arm-sweep-program.ts";
 import { ejectionVerdict } from "../pulls/pr-armed-state.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";

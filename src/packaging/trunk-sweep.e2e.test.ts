@@ -10,7 +10,7 @@ import type { CommandError, CommandFailure, CommandRun } from "./trunk-sweep.e2e
 
 afterEach(() => forgetActivation());
 
-const SCRIPT = fileURLToPath(new URL("../trunk/trunk-sweep.ts", import.meta.url));
+const SCRIPT = fileURLToPath(new URL("../commands/trunk/trunk-sweep-cli.ts", import.meta.url));
 
 function failureOf(run: CommandRun): CommandFailure {
   try {

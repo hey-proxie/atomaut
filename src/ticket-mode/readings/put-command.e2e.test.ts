@@ -13,6 +13,6 @@ test("run as a program, it ends with exit 2 without a --file", () => {
   const home = temporaryDirectory("reading-put-program-");
   const host = join(home, "host.json");
   writeFileSync(host, JSON.stringify({ clones: { a11ign: home }, stateDir: join(home, "state") }));
-  const ran = spawnSync(process.execPath, [fileURLToPath(new URL("./put-command.ts", import.meta.url))], { encoding: "utf8", env: { ...process.env, ATOMAUT_HOST: host, ATOMAUT_TICKET_HOST: host } });
+  const ran = spawnSync(process.execPath, [fileURLToPath(new URL("../../commands/ticket-mode/readings/put-cli.ts", import.meta.url))], { encoding: "utf8", env: { ...process.env, ATOMAUT_HOST: host, ATOMAUT_TICKET_HOST: host } });
   assert.equal(ran.status, 2, ran.stderr);
 });

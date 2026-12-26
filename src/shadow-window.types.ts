@@ -1,6 +1,6 @@
 import type { SpawnSyncOptionsWithStringEncoding, SpawnSyncReturns } from "node:child_process";
 import type { gapBetween } from "./shadow-window/gap-reading.ts";
-import type { buildRecord } from "./shadow-window.ts";
+import type { buildRecord } from "./shadow-window-program.ts";
 
 /** The files one tick reads and writes: the copy the candidate reads, the diff record, and the candidate's module. */
 export type RecordedJob = { copyDir: string; recordPath: string; candidate: string; };

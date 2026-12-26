@@ -394,8 +394,8 @@ test("the screen check: a dialog outranks a start that reported ready, and an or
 });
 
 test("the command is registered under its name and runs the program", () => {
-  assert.equal(COMMANDS["agent-tool:update"], "agents/agent-tool-update.ts");
-  assert.equal(existsSync(new URL("./agent-tool-update.ts", import.meta.url)), true);
+  assert.equal(COMMANDS["agent-tool:update"], "commands/agents/agent-tool-update-cli.ts");
+  assert.equal(existsSync(new URL("../commands/agents/agent-tool-update-cli.ts", import.meta.url)), true);
 });
 
 test("host:check's CODEX CLIENT AND DAEMON DISAGREE finding names agent-tool:update as the owner of the move", () => {

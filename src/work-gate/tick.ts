@@ -17,7 +17,7 @@ import { ownerOfPr } from "./pr-orders/pr-gate-readings.ts";
 import { classAndKeyOf as orgHealthClassAndKey } from "./org-health-suppression.ts";
 import { TABLE_ROW as STANDING_ROW } from "../board/board-truth-audit.ts";
 import { claimStallsNow, closedClaimsNow } from "./claim-stall-tick.ts";
-import { familyMember, undeclaredFamilyKey } from "../pulls/arm-pr.ts";
+import { familyMember, undeclaredFamilyKey } from "../pulls/arm-pr-program.ts";
 import { defaultRun, holdTickBudget, isGateProcess, readWithFirstWaveTogether, repositoryNow, restReadsOfTick, runBatch } from "./reads/read-memo-and-exit.ts";
 import { readClaimedRowComments, readElsewherePrs, readOpenRows, readPromotableRows } from "./reads.ts";
 import { readChairmanBlocked } from "./causes/rows-chairman.ts";

@@ -1,7 +1,4 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: audit the tracker's ready label for contradictions, debris, and rows absent from the board `ready` MUST BE MUTUALLY EXCLUSIVE WITH EVERY LABEL THAT ALREADY MEANS "NOT ACTUALLY PICKABLE".
 /**
  * Imports stay relative, not package specifiers: this file is reachable from a pre-install entry, where a package's `dist/` is not built and the import dies with ERR_MODULE_NOT_FOUND.
  * Every GitHub read goes through the code host's operations, never a direct `gh` call.
@@ -11,8 +8,6 @@
  * This file reports label debris and never strips it: the tracker's labels are `product-manager`'s to change, by hand.
  */
 import { execFileSync } from "node:child_process";
-import { pathToFileURL } from "node:url";
-import { realpathSync } from "node:fs";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
@@ -45,7 +40,6 @@ export {readRowFilingDocument} from "../ready-label-audit/coverage-and-filing-ch
 import { reportProseBlockers, reportNewUmbrellaEdges } from "../ready-label-audit/waits-and-umbrella-edges.ts";
 export {newUmbrellaEdges} from "../ready-label-audit/waits-and-umbrella-edges.ts";
 export {UMBRELLA_EDGE_REFUSED_FROM} from "../ready-label-audit/waits-and-umbrella-edges.ts";
-
 
 /**
  * Runs `git`, and only git (`branchAges`); the GitHub reads go through the code host, with `ghRun`.
@@ -171,8 +165,8 @@ const PRIMARY_ONLY: ReadonlyMap<string, string> = new Map([
  * Runs every check and sets the exit code. Only an unexplained refusal exits 2; a findings count exits 1.
  * The named credential gap is stated as partial and never fails the job, since no agent here can grant it.
  */
-function main() {
-  refuseUnknownFlags([], { entry: import.meta.url, command: "ready-label-audit" });
+export function main() {
+  refuseUnknownFlags([], { entry: new URL("../commands/queue/ready-label-audit-cli.ts", import.meta.url).href, command: "ready-label-audit" });
   const { findings, refused, notRun, skipped, total } = auditTrackers(trackersOf());
   reportPartialAudit({ refused, notRun, total });
   reportSkippedChecks(skipped);
@@ -373,8 +367,4 @@ function isProjectsCredentialGap(message: string): boolean {
  */
 export function trackersOf(declaration: TrackerDeclaration = homeProjectDeclaration()): AuditScope[] {
   return declaration.tracker.map(({ key, repo }) => ({ key, repo, codeRepo: declaration.code.find((code) => code.key === key)?.repo ?? repo }));
-}
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  main();
 }

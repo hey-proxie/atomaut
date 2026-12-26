@@ -15,7 +15,7 @@ test("(#4202) no tree to run from is a refusal the row is routed with, never a t
 });
 
 /** Written as relative paths, so that `check:changed` reads each as an edge and runs the pin below when one of these scripts changes. */
-const GATE_CHILDREN = ["../host-units.ts", "../row-file.ts", "../update-primary.ts"];
+const GATE_CHILDREN = ["../commands/host-units-cli.ts", "../commands/row-file-cli.ts", "../update-primary.ts"];
 
 test("(#4202) a directory that is not a worktree of the checkout is never touched: git is asked nothing that writes there", () => {
   const asked: string[] = [];
@@ -29,12 +29,13 @@ test("(#4202) PIN: every script the gate starts that carries a launch guard is r
   const source = new URL("../", import.meta.url);
   const read = (f: string) => readFileSync(new URL(f, source), "utf8");
   const sourceRoot = fileURLToPath(source);
-  const byPath = (f: string) => read(f).matchAll(/new URL\("(?:\.\/|\.\.\/)([a-z-]+\.ts)", import\.meta\.url\)/g).map((m) => m[1]).toArray();
+  const byPath = (f: string) => read(f).matchAll(/new URL\("(?:\.\/|\.\.\/)([a-z/-]+\.ts)", import\.meta\.url\)/g).map((m) => m[1]).toArray();
   const byCommand = (f: string) => read(f).matchAll(/commandProgram\("([a-z:-]+)"\)/g).map((m) => relative(sourceRoot, commandProgram(m[1]))).toArray();
   const starters = ["./work-gate.ts", "./queue/unpark-satisfied.ts", "./work-gate/tick/tick-decisions-and-flags.ts"];
   const children = [...new Set(starters.flatMap((f) => [...byPath(f), ...byCommand(f)]))].toSorted(compareCodeUnits);
-  const guarded = children.filter((c) => /\blaunchGate\(/.test(read(`./${c}`)));
+  const programOf = (script: string) => read(`./${script}`).matchAll(/from "([^"]+)"/g).map((m) => readFileSync(new URL(m[1], new URL(`./${script}`, source)), "utf8")).toArray().join("\n");
+  const guarded = children.filter((c) => /\blaunchGate\(/.test(programOf(c)));
   assert.deepEqual(children.map((child) => `../${child}`), GATE_CHILDREN);
-  assert.deepEqual(guarded, ["row-file.ts"], "a new guarded child needs the owned worktree too: add it here and run it from tickWorktree()");
+  assert.deepEqual(guarded, ["commands/row-file-cli.ts"], "a new guarded child needs the owned worktree too: add it here and run it from tickWorktree()");
   assert.match(read("./queue/unpark-satisfied.ts"), /spawnSync\(process\.execPath, \[ROW_FILE_ENTRY[^\n]*cwd: launch\.dir/, "row-file is spawned from the owned worktree");
 });

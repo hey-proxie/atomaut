@@ -1,10 +1,5 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: onboard -- set this machine up to run atomaut: its host file, its repositories, its services and its conventions plugin, from a profile (`--profile`) and the secrets it asks for
 import { homedir } from "node:os";
-import { realpathSync } from "node:fs";
-import { pathToFileURL } from "node:url";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import type { ParseArgsConfig } from "node:util";
@@ -51,7 +46,6 @@ export { onboardServices, startEach, startServices } from "./onboard/service-sta
 export { herdrStep } from "./onboard/herdr-setup.ts";
 export { whichOn } from "./onboard/machine-dependencies.ts";
 
-
 /** The command line's flags. */
 const FLAGS = {
   repo: { type: "string", multiple: true, default: [] }, "linear-keychain": { type: "string" }, "linear-key-file": { type: "string" },
@@ -59,7 +53,7 @@ const FLAGS = {
   "no-auto-update": { type: "boolean", default: false }, "update-channel": { type: "string" }, verbose: { type: "boolean", default: false },
 } satisfies ParseArgsConfig["options"];
 
-async function onboardFromCommandLine(): Promise<void> {
+export async function onboardFromCommandLine(): Promise<void> {
   const options = commandOptions(process.argv.slice(2));
   const services = defaultServiceDependencies();
   await onboard(options, machineDependencies(homedir(), services));
@@ -361,13 +355,4 @@ async function profileRepos(options: OnboardOptions, held: Readonly<Record<strin
   const picked = await pickedRepositories(held, dependencies);
   if (picked !== null) return picked.map(({ name, path, fullName }) => ({ name, remote: fullName, path: inHome(path, dependencies.home) }));
   return byPath(await askRepositories(dependencies));
-}
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  try {
-    await onboardFromCommandLine();
-  } catch (error) {
-    console.error(`atomaut onboard: ${(error as Error).message}`);
-    process.exitCode = 2;
-  }
 }

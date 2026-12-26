@@ -3,7 +3,7 @@
  * Of the repositories the gate reads, only the home one: the other scopes' queues are not asked.
  */
 import { existsSync, readFileSync } from "node:fs";
-import { armMerge as armPullRequest, armedAlready } from "../../pulls/arm-pr.ts";
+import { armMerge as armPullRequest, armedAlready } from "../../pulls/arm-pr-program.ts";
 import { machineryFlagOn, orgHealthOrders } from "../../org-health/fleet-build-readings.ts";
 import { queueEntryNoRunReading, queueHeadAgeReading } from "../../org-health/claim-and-tick-readings.ts";
 import { writeJsonObject } from "../../claims/claim-stall.ts";

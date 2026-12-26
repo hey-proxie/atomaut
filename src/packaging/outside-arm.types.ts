@@ -1,5 +1,5 @@
 import type { Lane } from "../ownership/lane-ownership.ts";
-import type { OutsideArmPr } from "../pulls/auto-arm-sweep.ts";
+import type { OutsideArmPr } from "../pulls/auto-arm-sweep-program.ts";
 
 /** One pull request the verdict must leave alone: what the case is, the pull request, its armed state, and the reason it gives. */
 export type LeftWithReasonCase = { what: string; pr: OutsideArmPr; armed: boolean | null; why: RegExp };

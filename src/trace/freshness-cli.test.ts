@@ -15,7 +15,7 @@ import { PROJECT, HOST_FILE, GH_BIN, GH_CALLS, wakeRecord, blockRecord } from ".
 
 afterEach(() => forgetActivation());
 
-const TRACE = new URL("./trace.ts", import.meta.url);
+const TRACE = new URL("../commands/trace/trace-cli.ts", import.meta.url);
 
 process.env.ATOMAUT_HOST = HOST_FILE;
 const { mainOrReportStop } = await import("./trace.ts");

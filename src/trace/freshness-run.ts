@@ -8,7 +8,7 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { attempt } from "../lib/attempt.ts";
-import { checkAndRaise, freshnessLine, ingestThenCheck } from "./freshness.ts";
+import { checkAndRaise, freshnessLine, ingestThenCheck } from "./freshness-program.ts";
 import type { Held } from "./memory-share.types.ts";
 import type { Freshness } from "./freshness-reading.types.ts";
 import type { Ingested, IngestCall, Run, Said } from "./freshness-run.types.ts";

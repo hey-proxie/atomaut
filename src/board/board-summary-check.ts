@@ -1,14 +1,9 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: check on the morning of an edition whether that day's hand-written board summary exists
 /**
  * It generates no summary text, and must not: a sentence of summary written here would be the machine-written summary the board forbade, arriving through the warning instead of the document.
  * The evening run is retired on purpose: do not restore it without taking that back to the board. `board-summary-check-schedule.test.ts` pins the morning hours.
  */
 import { existsSync, readFileSync, readdirSync} from "node:fs";
-import { realpathSync } from "node:fs";
-import { pathToFileURL } from "node:url";
 import path from "node:path";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { REPO, ROOT, gh, REPORTED_KINDS } from "./board-data.ts";
@@ -25,7 +20,6 @@ const REPORTED = "docs/board/reported";
 /** Refused, but for a cause a person can act on tonight. */
 const EXIT = { WILL_RENDER: 0, ACT_TONIGHT: 1, CANNOT_ASK: 2 };
 
-
 const wordsIn = (text: string) => text.trim().split(/\s+/).filter(Boolean).length;
 
 /** Identity field per array section, so a difference names an ENTRY a reader recognises. */
@@ -39,7 +33,6 @@ const canonical = (value: unknown) => JSON.stringify(value, (_key, nestedValue) 
   nestedValue && typeof nestedValue === "object" && !Array.isArray(nestedValue)
     ? Object.fromEntries(Object.keys(nestedValue).toSorted(compareCodeUnits).map((k) => [k, nestedValue[k]]))
     : nestedValue);
-
 
 const MONTHS_IN_YEAR = 12;
 const ANY_YEAR = 2000;
@@ -104,9 +97,9 @@ function londonWallMinutes(now: Date): LondonWallClock {
  * The record is asked whatever the summary says, since they are independent facts about the same edition. The directory is read once into `files`, since `tsc` cannot narrow a repeated read past its null check. The worse exit code wins, and an inconclusive check outranks a finding, so an unchecked case never reads as clean.
  * `--reminder` (07:15) reports an absence and exits 0, since the summary is not late yet and a red mark every morning would be ignored. Without it (07:45) the absence is a refusal, because the 08:00 edition is fifteen minutes away and will refuse anyway.
  */
-function main() {
+export function main() {
   refuseUnknownFlags(["--post", "--issue", "--day", "--reminder"],
-    { entry: import.meta.url, command: "pnpm run board:summary-check" });
+    { entry: new URL("../commands/board/board-summary-check-cli.ts", import.meta.url).href, command: "pnpm run board:summary-check" });
   const argv = process.argv.slice(2);
   const day = flagValue(argv, "--day") ?? nextEditionDay();
   const verdict = summaryVerdictFor(day);
@@ -410,7 +403,6 @@ function unpushedSummaryVerdict(day: string, localText: string): Verdict {
       + "went on reporting that the edition would render, because it was reading the local file." };
 }
 
-
 /**
  * Reassembles the directory into the one object `reportedDifferences` reads, so a reader is told the same thing whether the entries are stored in one file or many.
  * @param read reads a file's text by its path, or null when it has none
@@ -426,5 +418,3 @@ export function assembleReported(read: RecordReader, paths: string[]) {
   return { ...(metaText ? JSON.parse(metaText) : {}), gates: pick("gates"),
     achievements: pick("achievements") };
 }
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

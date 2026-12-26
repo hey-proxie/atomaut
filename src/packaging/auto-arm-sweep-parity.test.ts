@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { sweepDecision } from "../pulls/auto-arm-sweep.ts";
+import { sweepDecision } from "../pulls/auto-arm-sweep-program.ts";
 import { PARITY, parityOwner } from "../review/review-attribution.ts";
 import type { SweepPullFacts } from "./auto-arm-sweep-parity.types.ts";
 

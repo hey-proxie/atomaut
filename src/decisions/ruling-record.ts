@@ -1,11 +1,8 @@
-#!/usr/bin/env node
 // @ts-check
-import { appendFileSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import { stateEntryPath } from "../host/host-config.ts";
 import { attempt } from "../lib/attempt.ts";
-import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { DEFAULT_GRACE_MINUTES, parseCheck, settleRulings, rulingOrder } from "./ruling-check.ts";
 import type { Ruling } from "./ruling-check.types.ts";
 import type { MainOptions, PostFirstLineOptions, RecordRulingInput, RecordRulingResult, RecordText, RefusalInput, RulingRecord, RulingTickOptions, TickOneRulingOptions } from "./ruling-record.types.ts";
@@ -177,10 +174,4 @@ function refusalOf({ by, on, checks, at, grace }: RefusalInput): string | null {
   if (!Number.isFinite(Date.parse(at))) return `--at=${at} is not a time`;
   if (!Number.isFinite(grace) || grace < 0) return `--grace=${grace} is not a number of minutes`;
   return null;
-}
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  refuseUnknownFlags(["--session=", "--session", "--on=", "--on", "--check=", "--check", "--grace=", "--grace", "--at=", "--at"],
-    { entry: import.meta.url, command: "node src/decisions/ruling-record.ts" });
-  process.exitCode = main();
 }

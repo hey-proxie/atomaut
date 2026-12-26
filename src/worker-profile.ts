@@ -1,9 +1,6 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: worker-profile -- which model and effort a wake order's CAUSE deserves. Data, not judgment.
-import { pathToFileURL, fileURLToPath } from "node:url";
-import { realpathSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
 import { modelRefusal, OPENCODE_EFFORTS, codexArguments, opencodeArguments } from "./agents/agent-kinds.ts";
 import { LANE_PREFIX, NEEDS_CHAIRMAN_LABEL } from "./project/project-vocabulary.ts";
 import { extractRegionSection } from "./specs/region-paths.ts";
@@ -293,7 +290,6 @@ export const ROUND_TRIPS_PARAGRAPH = "Every tool call is a round trip that reads
  * A cause moves up a model only here, with the run that showed it, so the reason stays attached to the number and no session is quietly restarted on a bigger model.
  */
 
-
 /**
  * The profile for a cause, or a refusal. Its key is the cause, which a script derives from GitHub state, so choosing costs no model turn: a router that had to think would rebuild the spend it removes.
  *
@@ -332,7 +328,7 @@ function refusalOfProfile(kind: ProfileEntry["kind"], model: string, effort: str
  * What a spawn hands an agent's arguments beside the profile: the headless caps (#4075), and `claimedWorktree` -- the claimed tree a codex worker starts in, which marks it as an
  * ENGINEER that commits and pushes rather than a reviewer that reads (`agent-kinds.ts`'s `codexArguments` says why that changes its sandbox). A claude worker ignores it.
  */
-function main() {
+export function main() {
   checkMainFlags();
   const cause = flagValue(process.argv, "cause");
   if (!cause) return listProfiles();
@@ -346,7 +342,7 @@ function main() {
 
 function checkMainFlags() {
   refuseUnknownFlags(["--cause", "--model", "--effort"], {
-    entry: import.meta.url, command: "node packages/agent-org/src/worker-profile.ts",
+    entry: new URL("./commands/worker-profile-cli.ts", import.meta.url).href, command: "node packages/agent-org/src/commands/worker-profile-cli.ts",
   });
 }
 
@@ -440,5 +436,3 @@ function refuseBadCaps(caps: HeadlessCaps) {
   }
   if (!Number.isSafeInteger(caps.maxTurns)) throw new TypeError(`headless cap maxTurns must be a whole number, got ${caps.maxTurns}`);
 }
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

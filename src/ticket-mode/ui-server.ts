@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // @ts-check
 /**
  * command: ticket:ui -- ticket mode's board (Atomaut) on 127.0.0.1, showing each instance its connections file names: this machine's, and others'
@@ -27,12 +26,12 @@
  * only a checkout and the main channel, which no release gives a build, answer `missingBuildPage`.
  */
 import { execFileSync } from "node:child_process";
-import { readFileSync, realpathSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { constants } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { boardKey, boardKeyPath } from "./remote-access/board-key.ts";
 import { browserSessions, browserSessionsPath, SESSION_SECONDS } from "./remote-access/browser-sessions.ts";
@@ -44,7 +43,7 @@ import { readJson, refusal, sendJson, isSameSecret } from "./board-routes/local-
 import { createPairing, PAIR_MINUTES } from "./remote-access/pairing.ts";
 import { createLastKnown, lastKnownDirectory } from "./remote-access/last-known.ts";
 import { readTicketSettings } from "./settings/settings.ts";
-import { refuseOnListenFailure, startExitCode } from "./server/start-exit.ts";
+import { refuseOnListenFailure } from "./server/start-exit.ts";
 import { isAssetPath, movedFromNext, servedCandidates } from "./ui-server/ui-build.ts";
 import { startLoopMonitor } from "./instance-health/loop-delay.ts";
 import { pageReportsPath } from "./page-reports/page-reports-file.ts";
@@ -63,7 +62,6 @@ export { endedPage, missingBuildPage, updatingPage } from "./ui-server/pages.ts"
 export { isEnded, sameTerminal } from "./ui-server/terminal-link.ts";
 export { healBuildOf, noBuildOf } from "./ui-server/build-serving.ts";
 
-
 const log: BoardLog = (line) => process.stderr.write(`ticket:ui: ${line}\n`);
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -76,7 +74,6 @@ const PAIR_BODY_BYTES = 1024;
 const CONNECTION_PATH = /^\/c\/([A-Za-z0-9_-]+)(\/api\/.*)$/;
 /** A paired browser's follow of a worker link: `/c/<connection>/terminal?link=<the plain link>`. */
 const TERMINAL_LINK = /^\/c\/([A-Za-z0-9_-]+)\/terminal$/;
-
 
 /**
  * Whether `path` is an instance call (`/api/...`) or a call to a connection's instance (`/c/...`): the paths that are never a page of the build, whatever follows them.
@@ -97,8 +94,8 @@ export type ConnectionsView = ReturnType<typeof connectionsView>;
  * Starts the board. The page is served by the enabled exposure plugin (`plugins/local`, unless the host file names another); it builds that and nothing else, so it reads no tracker key.
  * Every tunnel this service opened ends with it.
  */
-async function serve(): Promise<void> {
-  refuseUnknownFlags(["--no-open"], { entry: import.meta.url, command: "atomaut ticket:ui" });
+export async function serve(): Promise<void> {
+  refuseUnknownFlags(["--no-open"], { entry: new URL("../commands/ticket-mode/ui-server-cli.ts", import.meta.url).href, command: "atomaut ticket:ui" });
   const loop = startLoopMonitor();
   const settings = readTicketSettings();
   const active = await activatePlugins(settings.providers, defaultCatalog(), { deps: realPluginDependencies({ reviewing: gateHelpers(), env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones }), blocks: ["exposure"] });
@@ -107,7 +104,6 @@ async function serve(): Promise<void> {
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => process.exit(128 + constants.signals[signal]));
   listenBoard(board, { settings, loop, active, log });
 }
-
 
 /**
  * Opens the board's connections and its request handler, from the settings and the connections file. A migration or a refusal of that file is logged.
@@ -407,13 +403,4 @@ async function servedFor(exposure: Exposure | undefined, request: IncomingMessag
 
 function connectionsView(read: Pick<ConnectionsRead, "connections" | "refusal">) {
   return { connections: read.connections.map(({ name, kind }) => ({ name, kind })), refusal: read.refusal };
-}
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  try {
-    await serve();
-  } catch (error) {
-    process.stderr.write(`ticket:ui: ${String((error as Error)?.message ?? error)}\n`);
-    process.exit(startExitCode(error));
-  }
 }

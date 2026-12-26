@@ -1,21 +1,16 @@
-#!/usr/bin/env node
 /**
  * `atomaut ticket:queue-export`: write the board's whole queue back into `queue.json`, the one file a release from before the database reads (HEY-274, ADR 0024).
  *
  * IT IS THE STEP BEFORE GOING BACK to such a release, with the instance stopped, so the command refuses while the service runs. Beside a board that runs in another way it is harmless: that board's next save takes the export back. The database
  * stays, marked, and a newer release that starts on the exported file moves it in again and sets the old database aside. Exit 0 when the file holds the queue, 1 when it could not be written.
  */
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { pathToFileURL } from "node:url";
 import { attempt, messageOf } from "../../lib/attempt.ts";
-import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { queueFileOf } from "../../install/instance-queue.ts";
-import { defaultServiceDependencies, serviceState } from "../../install/service.ts";
 import { queueAsRead, saveQueue } from "./queue.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { hostSettingsOf } from "../worktree-command.ts";
 import { QueueDatabase } from "./database.ts";
 import { DATABASE_FILE, isInDatabase } from "./outside-file.ts";
 import type { ExportDependencies, ExportResult } from "./export-command.types.ts";
@@ -47,12 +42,7 @@ const forOlderRelease = (queue: Queue): Queue =>
   (queue.ciSpend === undefined ? queue : { ...queue, ciSpend: Object.fromEntries(Object.entries(queue.ciSpend).map(([key, record]) => [key, withoutKeys(record, "total")])) });
 
 /** Prints the line of `result`, and returns its exit code. */
-function printed(result: ExportResult): number {
+export function printed(result: ExportResult): number {
   (result.code === 0 ? process.stdout : process.stderr).write(`${result.out}\n`);
   return result.code;
-}
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  refuseUnknownFlags([], { entry: import.meta.url, command: "atomaut ticket:queue-export" });
-  process.exitCode = printed(exportQueue({ settings: () => hostSettingsOf(process.env), isRunning: () => serviceState("instance", defaultServiceDependencies()) === "running" }));
 }

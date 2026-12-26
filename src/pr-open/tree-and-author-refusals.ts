@@ -13,7 +13,7 @@ import { homeProjectDeclaration } from "../project/project-config.ts";
 import { REPO } from "../project/project-identity.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { INTERACTIVE_SESSION } from "../worktree/worktree-owner.ts";
-import { isLiveSession } from "../pulls/arm-pr.ts";
+import { isLiveSession } from "../pulls/arm-pr-program.ts";
 import { laneAuthorshipRefusal, loadLanes, reviewOnlyPathsIn } from "../ownership/lane-ownership.ts";
 
 /**

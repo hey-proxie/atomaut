@@ -41,7 +41,7 @@ import { thrownBy } from "../lib/thrown-by.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import type { ScriptFailure, ScriptOutput, ScriptRun, ScriptRunner } from "./trunk-revert-guard.e2e.types.ts";
 
-const SCRIPT = fileURLToPath(new URL("../trunk/trunk-revert-guard.ts", import.meta.url));
+const SCRIPT = fileURLToPath(new URL("../commands/trunk/trunk-revert-guard-cli.ts", import.meta.url));
 
 
 /** The paths the incident merge deletes and no commit on its branch ever touches -- the shape of `f2cdfaf3`. */

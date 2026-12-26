@@ -19,7 +19,7 @@ const LOAD_HOME = freshDirectory();
 Object.assign(process.env, { ATOMAUT_HOST: hostFile(TICKET_ONLY), HOME: LOAD_HOME });
 delete process.env.ATOMAUT_TICKET;
 const { main } = await import("../../host-units/host-check-run.ts");
-const ENTRY = new URL("../../host-units.ts", import.meta.url);
+const ENTRY = new URL("../../commands/host-units-cli.ts", import.meta.url);
 
 test("HEY-150: ticketOnlyHostLine picks the line of the mode: the install's, --json's report, or the check's", () => {
   assert.equal(ticketOnlyHostLine(["--install"], WHY), `host install: nothing installed, ${WHY}\n`);

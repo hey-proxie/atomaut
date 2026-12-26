@@ -13,7 +13,7 @@ import { CANARY_STATE_NAME, GITHUB_ROLES } from "../host/host-config.ts";
 import { appJwt as signedByTheFeed } from "../event-tunnel.ts";
 import { expiryOf, REFRESH_MARGIN_SECONDS, isTokenRefreshNeeded, tokenPath } from "./app-token-cache.ts";
 import * as minter from "../../plugins/github/app-token.ts";
-import { REFUSE_AUTHOR_FALLBACK_FLAG as flagOfTheScript } from "../../plugins/github/author-flag.ts";
+import { REFUSE_AUTHOR_FALLBACK_FLAG as flagOfTheScript } from "../../plugins/github/author-flag-program.ts";
 import { CANARY_STATE_NAME as canaryOfTheWrapper } from "../../plugins/github/wrapper.ts";
 
 const NOW = 1_800_000_000;

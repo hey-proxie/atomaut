@@ -7,7 +7,7 @@ import { test } from "node:test";
 import type { SpawnCount } from "./work-tick-cost.types.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { EXIT, childrenCpuMs } from "./work-tick.ts";
+import { EXIT, childrenCpuMs } from "./work-tick-program.ts";
 import { burnCpu, runTick } from "./work-tick-cost/tick-run-fixture.ts";
 
 /** One quiet tick, run once and read by every test that asks about one. */

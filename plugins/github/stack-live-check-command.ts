@@ -1,9 +1,4 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: ticket:stack-live-check -- prove the stacked-pull-request retarget on GitHub before merge: a scratch branch stands in for the default branch, A is merged into it, stacked B is retargeted by the same sweep the board runs, and B's base is read back. Removes every branch and pull request it made, even when a step fails. Run it from the branch you want proved. Its one reading of GitHub is as the workers' account, the one the board's sweep acts as.
-import { realpathSync } from "node:fs";
-import { pathToFileURL } from "node:url";
 import { commandExecAsync } from "./calls/command-exec.ts";
 import { asyncGhRunner } from "./gh.ts";
 import { runLiveCheck } from "./stack/stack-live-check.ts";
@@ -11,8 +6,6 @@ import { runLiveCheck } from "./stack/stack-live-check.ts";
 const DEFAULT_REPO = "a11ign/agent-org";
 const REFUSED = 2;
 const USAGE = "atomaut ticket:stack-live-check [--repo <owner/repo>]";
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) await runCommand(process.argv.slice(2));
 
 /**
  * Reads `arguments_`, and sets the exit code: 0 when the live check passed, 1 when it did not, and `REFUSED` for `arguments_` the command does not read.

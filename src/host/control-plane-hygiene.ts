@@ -1,7 +1,4 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: print every control-plane hygiene number fresh, measured by command, never typed once
 /**
  * Read-only: it never deletes anything, and `runs/` is never touched by a script that does not answer to `orchestrator`.
  * The entry guard must compare with `pathToFileURL`: a string-concatenated `file://` URL does not percent-encode, so a path with a space never matches and `main` never runs.
@@ -10,7 +7,6 @@ import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync, readdirSync, statfsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
 import type { WorkspacePackage } from "./control-plane-hygiene.types.ts";
@@ -45,8 +41,8 @@ export const QUOTACTL_PY = [
   "    print(json.dumps({'hardKb': hard, 'softKb': soft, 'usedBytes': used}))",
 ].join("\n");
 
-function main() {
-  refuseUnknownFlags([], { entry: import.meta.url, command: "pnpm run hygiene:report" });
+export function main() {
+  refuseUnknownFlags([], { entry: new URL("../commands/host/control-plane-hygiene-cli.ts", import.meta.url).href, command: "pnpm run hygiene:report" });
 
   const rows = hygieneRows(measureHygiene());
   printRows(rows);
@@ -388,5 +384,3 @@ function duKilobytes(path: string): number {
     return 0;
   }
 }
-
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) main();

@@ -6,7 +6,7 @@ import { existsSync, statSync, writeFileSync } from "node:fs";
 import { createConnection } from "node:net";
 import { join } from "node:path";
 import { test } from "node:test";
-import { refreshCopy } from "../../shadow-window.ts";
+import { refreshCopy } from "../../shadow-window-program.ts";
 import { connectJobserver, JobserverUnreachable } from "./client.ts";
 import { asked, closedAfter, madeUpDesk, socketPath, socketStateDirectory, UNIT_A, until } from "./desk.test.support.ts";
 import type { Answer } from "./index.types.ts";

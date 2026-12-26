@@ -8,7 +8,7 @@ import { modelEffortDrift, permissionModeDrift } from "./host-settings-drift.ts"
 import { readdirSync } from "node:fs";
 import { LATEST } from "../lib/release-tag.ts";
 import { installedToolLink, toolDirectory } from "../install/tool-copy/tool-versions.ts";
-import { installPendingFindings } from "../update-tool.ts";
+import { installPendingFindings } from "../update-tool-program.ts";
 import { pnpmDrift } from "../host/host-pnpm.ts";
 import { codexClientDaemonDrift } from "../agents/codex-drift.ts";
 import { homeHostConfig } from "../host/host-config.ts";

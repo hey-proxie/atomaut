@@ -10,7 +10,7 @@ import { main, EXIT_NOTHING_SENT } from "../pulls/pr-open.ts";
 import { claimRecordComment } from "../row-claim.ts";
 import { REPO } from "../project/project-identity.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
-import { lookupClaimedRowsOfTrackers, type ClaimedRow, type ClaimedRows } from "../closes-mismatch-check.ts";
+import { lookupClaimedRowsOfTrackers, type ClaimedRow, type ClaimedRows } from "../closes-mismatch-check-program.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import type { Drive, DriveOptions } from "./pr-open-closes-none.types.ts";

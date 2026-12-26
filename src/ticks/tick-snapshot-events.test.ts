@@ -26,7 +26,7 @@ const HOST_BASE = { schema: 1, home: SCRATCH, binDir: join(SCRATCH, "bin"), prim
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } };
 writeFileSync(HOST_FILE, JSON.stringify(HOST_BASE));
 process.env.ATOMAUT_HOST = HOST_FILE;
-const { refreshSnapshotOrSay, eventsForTick } = await import("../work-tick.ts");
+const { refreshSnapshotOrSay, eventsForTick } = await import("../work-tick-program.ts");
 const { HEARTBEAT_MAX_AGE_SECONDS } = await import("../events/event-heartbeat.ts");
 
 const SEC = 1000;

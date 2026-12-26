@@ -13,7 +13,7 @@ import { REVIEWER_STATE_DIR } from "../work-gate/vocabulary.ts";
 import { pauseRefusal } from "../accounts/account-limit.ts";
 import { isOneShotOrder, standInClaimer } from "../sessions/orchestrator-one-shot.ts";
 import { isCeoOneShotOrder } from "../sessions/ceo-one-shot.ts";
-import { SPARE_FAMILIES, familyMember } from "../pulls/arm-pr.ts";
+import { SPARE_FAMILIES, familyMember } from "../pulls/arm-pr-program.ts";
 import { CONTINUATION_CAUSES, MAX_CONTINUATIONS } from "../claim-stall/stall-causes-and-claim-readings.ts";
 import { MAX_SPAWNS_PER_TICK, isPilotOrder, isPullRequestSpawnOrder, ownRowOnly, reviewerEnvironment, rowRefOfOrder, spawnWorker, isStartingFresh } from "./pull-request-spawn-orders.ts";
 import { isReviewerOrder, repointedForReviewer, reviewerMismatch, reviewerTarget } from "./reviewer-tokens-and-checkouts.ts";

@@ -118,7 +118,7 @@ test("#3464: a `beforeTick` naming a tool command runs it from the tool, one tha
   const pre = (command: string) => workTickToolForm(rendered, TOOL_3443, [{ checkout: PROJECT_ROOT, command }]).split("\n").filter((line) => line.startsWith("ExecStartPre=")).slice(1);
   assert.deepEqual(pre("atomaut primary:update"), [`ExecStartPre=-/usr/bin/env -C ${PROJECT_ROOT} %h/.local/bin/node ${TOOL_3443}/src/update-primary.ts`]);
   assert.deepEqual(pre("atomaut primary:update --drift"), [`ExecStartPre=-/usr/bin/env -C ${PROJECT_ROOT} %h/.local/bin/node ${TOOL_3443}/src/update-primary.ts --drift`], "arguments follow");
-  assert.deepEqual(pre("atomaut host:install"), [`ExecStartPre=-/usr/bin/env -C ${PROJECT_ROOT} %h/.local/bin/node ${TOOL_3443}/src/host-units.ts --install`], "the table's own fixed arguments come first, as in bin.ts");
+  assert.deepEqual(pre("atomaut host:install"), [`ExecStartPre=-/usr/bin/env -C ${PROJECT_ROOT} %h/.local/bin/node ${TOOL_3443}/src/commands/host-units-cli.ts --install`], "the table's own fixed arguments come first, as in bin.ts");
   assert.deepEqual(pre("npm run widgets:update"), [`ExecStartPre=-/usr/bin/env -C ${PROJECT_ROOT} npm run widgets:update`], "a command of the project's own is run as written");
   assert.throws(() => pre("atomaut no:such-command"), HostConfigRefusal, "an unknown tool command refuses");
   assert.throws(() => pre("atomaut"), HostConfigRefusal, "and so does a bare `atomaut`");

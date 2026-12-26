@@ -345,5 +345,5 @@ test("the declaration: `dora` is read, an absent field is an empty list, and eac
 });
 
 test("`atomaut dora` is a command", () => {
-  assert.equal((COMMANDS as Any).dora, "readings/dora.ts");
+  assert.equal((COMMANDS as Any).dora, "commands/readings/dora-cli.ts");
 });

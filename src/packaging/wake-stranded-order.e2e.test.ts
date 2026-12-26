@@ -23,7 +23,7 @@ import { readHandoffs, handoffQueuePath } from "../wake/seat-reset.ts";
 import { hostFileWithoutStateDirectory } from "../lib/undeclared-host-fixture.ts";
 import { HOUR, AT_TEARDOWN, queueWith, scratch, order } from "./wake-stranded-order.test.support.ts";
 
-const WAKE_ENTRY = fileURLToPath(new URL("../wake.ts", import.meta.url));
+const WAKE_ENTRY = fileURLToPath(new URL("../commands/wake-cli.ts", import.meta.url));
 const STUB_MODE = 0o755;
 
 /**

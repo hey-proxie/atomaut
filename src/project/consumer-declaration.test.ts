@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseConsumerDeclarations, valueAtKey, doesValueMatch } from "./consumer-declaration.ts";
 import type { ConsumerReading } from "./consumer-declaration.types.ts";
-import { consumerDeclarationReport, consumerDeclarationStep, consumerDeclarationVerdict, main } from "../closes-mismatch-check.ts";
+import { consumerDeclarationReport, consumerDeclarationStep, consumerDeclarationVerdict, main } from "../closes-mismatch-check-program.ts";
 import { extractClosesDeclaration } from "../acceptance-commands/acceptance-report-and-closure.ts";
 import { type ClosesDeclaration } from "../acceptance-commands/command-classes-and-declarations.ts";
 import { answeringPrograms } from "../lib/stand-in-programs.test.support.ts";

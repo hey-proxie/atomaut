@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { TICKET_ONLY, WHY, assertSaysAndTouchesNothing, freshDirectory, hostFile } from "./ticket-only-host-host-check.test.support.ts";
 
-const HOST_UNITS = fileURLToPath(new URL("../../host-units.ts", import.meta.url));
+const HOST_UNITS = fileURLToPath(new URL("../../commands/host-units-cli.ts", import.meta.url));
 const ROW_MODE_NO_PRIMARY = { schema: 1, home: "/home/agent", projects: [{ id: "app", checkout: "/home/agent/projects/app" }], clones: {}, tickets: { port: 4899 } };
 
 /** `host-units.ts` on `host`, in a new empty `HOME`, which the result names. */

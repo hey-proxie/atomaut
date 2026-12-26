@@ -7,7 +7,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { planGuardedInvocation } from "../../bin.ts";
+import { planGuardedInvocation } from "../../bin-program.ts";
 import { GUARDED, guardCopy, isGuarded, OVERRIDE_FLAG } from "./command-guard.ts";
 import type { CopyComparison } from "../tool-copy/index.types.ts";
 
@@ -68,7 +68,7 @@ test("the bin's plan and the guard wire together: atomaut update from an older r
   assert.match(plan.refusal, /^atomaut update: refused: this ran /);
   const forced = planGuardedInvocation(["update", OVERRIDE_FLAG], { copyRoot: COPY, tool: "/t", binDir: "/b", compare: () => OLD });
   assert.ok("run" in forced);
-  assert.match(forced.run.program, /install\/update\.ts$/);
+  assert.match(forced.run.program, /install\/update-cli\.ts$/);
   assert.deepEqual(forced.run.args, []);
   const hostInstall = planGuardedInvocation(["host:install"], { copyRoot: COPY, tool: "/t", binDir: "/b", compare: () => ({ kind: "installed" }) });
   assert.ok("run" in hostInstall);

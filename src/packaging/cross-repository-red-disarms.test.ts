@@ -5,7 +5,7 @@
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { runArmPr, EXIT } from "../pulls/arm-pr.ts";
+import { runArmPr, EXIT } from "../pulls/arm-pr-program.ts";
 import { crossRepositoryRedMarker } from "../pulls/cross-repository-red.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { BODY, DECLARED_BODY, FILES, LAB, labWorld } from "./fixtures/cross-repository-red-world.ts";

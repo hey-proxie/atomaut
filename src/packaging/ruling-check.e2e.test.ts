@@ -26,7 +26,7 @@ import type { AsyncScratchWork } from "./ruling-check.types.ts";
 
 afterEach(() => forgetActivation());
 
-const RECORD_CLI = fileURLToPath(new URL("../decisions/ruling-record.ts", import.meta.url));
+const RECORD_CLI = fileURLToPath(new URL("../commands/decisions/ruling-record-cli.ts", import.meta.url));
 
 async function scratch<T>(work: AsyncScratchWork<T>): Promise<T> {
   const directory = mkdtempSync(join(tmpdir(), "ruling-check-"));

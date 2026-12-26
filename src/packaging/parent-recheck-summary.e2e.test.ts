@@ -14,7 +14,7 @@ import { copiedRepository } from "../lib/copied-repository-fixture.ts";
 import type { TemporaryLogScene, TemporaryRootScene } from "./parent-recheck-summary.types.ts";
 
 /** The tool's own script, which sits beside this file, not the project's copy of it. */
-const CLI = fileURLToPath(new URL("../queue/parent-recheck-summary.ts", import.meta.url));
+const CLI = fileURLToPath(new URL("../commands/queue/parent-recheck-summary-cli.ts", import.meta.url));
 
 /**
  * A realistic node:test TAP log shape: a failure near the top, buried among thousands of later passing subtests, then the real TAP summary at the end.

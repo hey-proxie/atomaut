@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
-import { moveRequestedPrimary, primaryToUpdate } from "../update-primary.ts";
+import { moveRequestedPrimary, primaryToUpdate } from "../update-primary-program.ts";
 import { commonDirectoryGit, NEWEST, primaryAtStale, primaryGit, STALE } from "./update-primary-git-memory.test.support.ts";
 import type { ClonedPrimary, MoveInvocation } from "./update-primary-repository.test.types.ts";
 

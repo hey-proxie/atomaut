@@ -26,7 +26,7 @@ import { endFinishedSpares } from "../wake/ci-class-and-spares.ts";
 import { readSpareCycles, sparePathsFrom } from "../wake/session-endings.ts";
 import { consecutiveClean, rowOfOrder } from "../wake/release-line-and-seats.ts";
 import { registerSpawn } from "../wake/fyi-delivery-and-limits.ts";
-import { isLiveSession, familyNumber, unknownSessionLabels } from "../pulls/arm-pr.ts";
+import { isLiveSession, familyNumber, unknownSessionLabels } from "../pulls/arm-pr-program.ts";
 import { laneReason, runnerReason } from "../row-claim/runner-rule.ts";
 import { labelAfterCreate } from "../pulls/pr-open.ts";
 import { startedPanes } from "./started-pane.ts";

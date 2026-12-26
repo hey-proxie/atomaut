@@ -12,7 +12,7 @@ import { statedRepository } from "../row-file/issue-body-and-region-checks.ts";
 import { REPO } from "../project/project-identity.ts";
 import { referencesInReason } from "../failures/merged-row-open-incident.ts";
 import type { ClosesReference } from "../acceptance-commands/command-classes-and-declarations.ts";
-import { claimedBranchReport } from "../closes-mismatch-check.ts";
+import { claimedBranchReport } from "../closes-mismatch-check-program.ts";
 import type { ClaimedBranchReport } from "../closes-mismatch-check.types.ts";
 import { messageOf, flagAfter } from "./invocation-arguments.ts";
 import type { CodeRepository } from "../project/project-config.types.ts";

@@ -1,16 +1,12 @@
-#!/usr/bin/env node
 // @ts-check
 /**
  * Nothing here touches a real instance: the key, state, ports and config directory it uses are all throwaway ones.
  */
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: ticket:capture -- capture one route of the board at a size, as a PNG: a throwaway instance and board on free ports, paired, captured, and removed
 import { spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { constants, tmpdir } from "node:os";
 import { createConnection, createServer } from "node:net";
 import { delimiter, dirname, join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import type { Readable } from "node:stream";
 import { chromium } from "playwright-core";
@@ -37,10 +33,6 @@ const STOP_MS = 5_000;
 /** The Linear key the throwaway tracker reads: a placeholder, never a real key. */
 const PLACEHOLDER_KEY = "capture-placeholder\n";
 
-
-
-
-
 /** Whether `path` is an existing folder. */
 const isExistingDirectory = (path: string): boolean => existsSync(path) && statSync(path).isDirectory();
 
@@ -50,8 +42,8 @@ const isExistingDirectory = (path: string): boolean => existsSync(path) && statS
  */
 const lastLines = (child: Running): string => child.stderr().trim().split("\n").slice(-3).join(" | ") || "it printed nothing";
 
-function runFromCommandLine(): void {
-  refuseUnknownFlags(["--size", "--out", "--queue"], { entry: import.meta.url, command: "atomaut ticket:capture" });
+export function runFromCommandLine(): void {
+  refuseUnknownFlags(["--size", "--out", "--queue"], { entry: new URL("../commands/ticket-mode/capture-cli.ts", import.meta.url).href, command: "atomaut ticket:capture" });
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => process.exit(128 + constants.signals[signal]));
   const { values, positionals } = parseArgs({ options: { size: { type: "string" }, out: { type: "string" }, queue: { type: "string" } }, allowPositionals: true });
   if (positionals.length !== 1) failCapture("name one route, such as /settings: atomaut ticket:capture /settings --size 1280x800 --out <file-or-dir>");
@@ -436,8 +428,4 @@ function realFreePort(): Promise<number> {
       server.close(() => (typeof address === "object" && address !== null ? done(address.port) : fail(new Error("no port was bound"))));
     });
   });
-}
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  runFromCommandLine();
 }

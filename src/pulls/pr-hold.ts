@@ -1,7 +1,4 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: take or release a hold on a pull request, the record merge-guard reads before treating it as free
 /**
  * TAKE OR RELEASE A HOLD ON A PULL REQUEST — the record `merge-guard` reads (#266).
  *
@@ -59,8 +56,6 @@
  *      #1481 at `8244cf0f`: that failure escaped as an uncaught throw and Node exited 1, "nothing done",
  *      after `hold:dispatcher` had already been removed.
  */
-import { realpathSync } from "node:fs";
-import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
 import { REARM_LABEL, HOLD_PREFIX, holdersOf } from "./pr-hold-state.ts";
 import { rows } from "../plugins/rows.ts";
@@ -74,15 +69,13 @@ import type { AnnounceHeld, HoldDecision, HoldDecisionGiven, PartialTake, Take, 
 export { prLabels } from "../pr-hold/host-reads.ts";
 export { holdRepository } from "../pr-hold/command-line.ts";
 
-
-
 const KNOWN_FLAGS = ["--session=", "--release", "--steal", "--until=", "--repo-key="];
 
 /**
  * Reads the holders with `holdersOf`, never `claimStatus(...).sessions`: the two read different label prefixes, so the row reading would report every PR its author labelled as held.
  */
 export function main() {
-  refuseUnknownFlags(KNOWN_FLAGS, { entry: import.meta.url, command: "pnpm run pr:hold" });
+  refuseUnknownFlags(KNOWN_FLAGS, { entry: new URL("../commands/pulls/pr-hold-cli.ts", import.meta.url).href, command: "pnpm run pr:hold" });
   const pr = pullRequestOf(process.argv);
   const until = untilOf(process.argv);
   refuseBeforeWriting(pr, until);
@@ -438,5 +431,3 @@ function isRearmLabelWritten(pr: HeldPr): boolean {
     return false;
   }
 }
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

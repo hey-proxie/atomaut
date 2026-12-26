@@ -1,10 +1,5 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: mcp -- a stdio MCP server over this machine's board: its status, what needs attention, and its actions, as tools for any AI agent (A11-467)
-import { realpathSync } from "node:fs";
 import type { Readable } from "node:stream";
-import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { runningToolVersion } from "../install/tool-copy/tool-versions.ts";
 import { actionTools } from "./action-tools.ts";
@@ -60,7 +55,7 @@ export const boardTools = (board: BoardClient, { now = Date.now, page = NO_PAGE,
  * @param input what the messages are read from, this process's stdin unless a test hands another
  */
 export async function serveFromCommandLine(input: Readable = process.stdin): Promise<void> {
-  refuseUnknownFlags([], { entry: import.meta.url, command: "atomaut mcp" });
+  refuseUnknownFlags([], { entry: new URL("../commands/mcp/server-cli.ts", import.meta.url).href, command: "atomaut mcp" });
   const refusal = startRefusal(process.env);
   if (refusal !== null) exitSaying(refusal);
   const clients = boardClientsOrExit();
@@ -100,5 +95,3 @@ function versionWords(): string {
     return "checkout";
   }
 }
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) await serveFromCommandLine();

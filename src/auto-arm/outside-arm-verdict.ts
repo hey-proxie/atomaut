@@ -1,7 +1,7 @@
 /**
  * What the outside home decides for one open pull request, from its policy fields and its armed state: a pure rule, with no read and no write.
  */
-import { armDecision } from "../pulls/arm-pr.ts";
+import { armDecision } from "../pulls/arm-pr-program.ts";
 import type { OutsideArmPr, OutsideArmVerdict } from "./outside-arm-verdict.types.ts";
 
 /**

@@ -203,5 +203,5 @@ test("a command that is not one, and one with no plugin name, are usage errors a
 
 test("the plugin command is in the command table, so `atomaut plugin` runs it", async () => {
   const { COMMANDS } = await import("../commands.ts");
-  assert.equal(COMMANDS.plugin, "plugins/cli.ts");
+  assert.equal(COMMANDS.plugin, "commands/plugins/cli-cli.ts");
 });

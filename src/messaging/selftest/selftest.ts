@@ -1,11 +1,8 @@
-#!/usr/bin/env node
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: messaging:selftest -- send ONE synthetic inbound through the chairman's path (listen, queue, seat, back) and judge the result.
 
 import { appendFileSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 import { gitIn, liveToolVersion } from "../../lib/tool-version.ts";
@@ -408,11 +405,4 @@ function filesChanged(git: string, lastPassed: string, current: string): string[
   } catch {
     return null;
   }
-}
-
-if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
-    // eslint-disable-next-line unicorn/prefer-await, unicorn/prefer-top-level-await -- a top-level await waits on a cycle back to this file (see main), so the call stays a promise chain
-  main(process.argv.slice(2)).then((code) => {
-    process.exitCode = code;
-  });
 }

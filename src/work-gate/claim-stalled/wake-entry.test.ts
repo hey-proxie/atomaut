@@ -114,7 +114,7 @@ afterEach(() => forgetActivation());
 /**
  * The release reads the row's labels before it closes anything, so the tests answer `herdr` and `gh` in this process: nothing here may reach the real ones.
  */
-const WAKE_ENTRY = new URL("../../wake.ts", import.meta.url);
+const WAKE_ENTRY = new URL("../../commands/wake-cli.ts", import.meta.url);
 
 /** Of the programs, by `file` and `args`: `herdr` lists one idle worker-7 and refuses to close its workspace, and `gh` answers the row's labels. */
 const unlandedPrograms: StandIn = ({ file, args }) => {

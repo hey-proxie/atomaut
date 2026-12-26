@@ -1,9 +1,5 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: worker:stop-hook -- the `Stop` hook every claimed worker is started with: it will not let a turn end on no open pull request and no declared state
-import { mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
-import { pathToFileURL } from "node:url";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { FAILURE_LEDGER_FILE, recordFailure } from "../failures/failure-ledger.ts";
 import type { Gh } from "./worker-state.ts";
 import { DEFAULT_ANSWERER, WORKER_STATE_DIR, ghRowLook, isWorkerSession, lastDeliveredTo, readDeclarations } from "./worker-state.ts";
@@ -19,31 +15,11 @@ export const STOP_HOOK_DIR = "worker-stop-hook";
 /** The failure-ledger key of a stop the bound allowed: the worker ended a turn on a loose end the hook could not get it to close. */
 export const STOP_HOOK_BOUND_KIND = "stop-hook-bound";
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 /**
  * Claude Code is already continuing because of this hook's last refusal. ONE definition, so the pure half and the entry honour it the same way. Allowed, so the hook can never be the loop by itself.
  * @param payload the hook's payload
  */
 export const isContinuing = (payload: HookPayload): boolean => payload.stop_hook_active === true;
-
-
-
 
 /**
  * The row as `worker:state blocked <row>` and the ledger spell it: `853` for the first tracker's, `agent-org#853` for another's.
@@ -51,7 +27,6 @@ export const isContinuing = (payload: HookPayload): boolean => payload.stop_hook
  * @param row the row's number
  */
 const rowWord = (key: string, row: number): string => (key === "" ? String(row) : `${key}#${row}`);
-
 
 /**
  * The hook. Exit 0 allows the stop (and may say why on stderr); exit 2 refuses it with the reason on stderr; anything else Claude Code treats as a failed hook that
@@ -69,7 +44,6 @@ export async function main(stdin: string, options: MainOptions = {}): Promise<Ho
   if (isContinuing(parsed.payload)) return { code: 0, say: [] };
   return askSeams({ payload: parsed.payload, argv, env: environment, seams });
 }
-
 
 /**
  * The seams are asked for, and the decision made from their answers. A throw from either is a said allowance, never a crash.
@@ -286,7 +260,6 @@ function scanElsewhere(elsewhere: string[], seams: Seams, isOwnedByRow: PrPredic
   return { owned: false, unread };
 }
 
-
 /**
  * What the refusal count decides when no pull request and no declaration satisfied the turn: the allowance a refused turn gets. `session` is the stopped
  * session, `stateDir` the state directory, `claim` the row's claim, `seams` the host's answers, `countPath` the count file and `row` the row's count word. The bound makes a hook that cannot be satisfied a reading, never a loop.
@@ -444,7 +417,7 @@ function refusal(claim: ClaimedRow, refusals: number): string {
   ].join("\n");
 }
 
-function readStdin(): string {
+export function readStdin(): string {
   try {
     return readFileSync(0, "utf8");
   } catch {
@@ -452,15 +425,4 @@ function readStdin(): string {
     // no stdin at all reads as an empty payload, which `parsePayload` names
     return "";
   }
-}
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  // eslint-disable-next-line unicorn/prefer-await, unicorn/prefer-top-level-await -- a top-level await would make every module that imports this file wait for the hook, which only the entry point runs
-  main(readStdin()).then(({ code, say }) => {
-    if (say.length > 0) process.stderr.write(`${say.join("\n")}\n`);
-    process.exit(code);
-  }, (error) => {
-    process.stderr.write(`worker:stop-hook failed: ${String(error?.message ?? error)}\n`);
-    process.exit(0);
-  });
 }

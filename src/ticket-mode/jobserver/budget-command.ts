@@ -1,7 +1,4 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the command table's test reads this declaration only from a line comment
-// command: budget -- how many parallel jobs and how much memory this caller may use now (HEY-143), and the leases a heavy command takes from the board's jobserver
 /**
  * `atomaut budget [--json]`, `budget acquire`, `budget release <lease>`, `budget share` and `budget run --name=<what> -- <command>`: the client of the jobserver's socket, for runs and for a person's shell.
  *
@@ -11,8 +8,6 @@
  * `run` inside a `run` is REFUSED at once (HEY-223): each level is a live process waiting on its child, so a child that re-launches itself under `run` grew a chain without bound (537 levels, 1,078 processes, the host
  * unreachable). The child is told it is inside a run by `ATOMAUT_BUDGET_RUN=<pid>:<name>`.
  */
-import { realpathSync } from "node:fs";
-import { pathToFileURL } from "node:url";
 import { HERDR_UNIT } from "../../install/herdr/herdr-place.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
@@ -50,8 +45,8 @@ const USAGE_EXIT = 2;
 const KILLED_EXIT = 137;
 
 /** `argv` as the shell gave it: a flag of `budget`'s own that it does not read is refused, and the command after `--` keeps its flags. */
-async function runFromShell(argv: readonly string[]): Promise<void> {
-  refuseUnknownFlags(FLAGS, { entry: import.meta.url, command: "atomaut budget", argv: [...ownArguments(argv)] });
+export async function runFromShell(argv: readonly string[]): Promise<void> {
+  refuseUnknownFlags(FLAGS, { entry: new URL("../../commands/ticket-mode/jobserver/budget-cli.ts", import.meta.url).href, command: "atomaut budget", argv: [...ownArguments(argv)] });
   process.exitCode = await main(argv);
 }
 
@@ -248,5 +243,3 @@ function nested(dependencies: CommandDependencies, outer: string): number {
 }
 
 const VERBS: Readonly<Record<string, Verb>> = { acquire, release, run, share };
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) await runFromShell(process.argv.slice(2));

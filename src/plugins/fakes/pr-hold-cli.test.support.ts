@@ -16,7 +16,7 @@ import type { RowOperation } from "./watched-rows.types.ts";
 
 export type { HoldPull, HoldRepositorySpec } from "./pr-hold-cli.types.ts";
 
-const CLI = new URL("../../pulls/pr-hold.ts", import.meta.url);
+const CLI = new URL("../../commands/pulls/pr-hold-cli.ts", import.meta.url);
 
 /**
  * Runs `pr-hold.ts`'s command in this process with `argv` over the fake code host `spec` describes, in the project `project` declares. No `gh` answer is stubbed, so how GitHub words its answers is left to the GitHub plugin's own tests.

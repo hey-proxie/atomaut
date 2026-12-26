@@ -108,8 +108,8 @@ async function assertRefusesByName(argv: string[], name: string): Promise<void> 
 }
 
 test("the command is registered as `worker:state` and its file leads with the header the command table is checked against", () => {
-  assert.equal((COMMANDS as Record<string, string>)["worker:state"], "agents/worker-state.ts");
-  const head = readFileSync(new URL("./worker-state.ts", import.meta.url), "utf8").split("\n").slice(0, 4).join("\n");
+  assert.equal((COMMANDS as Record<string, string>)["worker:state"], "commands/agents/worker-state-cli.ts");
+  const head = readFileSync(new URL("../commands/agents/worker-state-cli.ts", import.meta.url), "utf8").split("\n").slice(0, 4).join("\n");
   assert.match(head, /^\/\/ command: worker:state -- /m);
 });
 

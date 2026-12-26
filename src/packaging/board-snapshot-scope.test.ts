@@ -48,7 +48,7 @@ afterEach(() => forgetSlot());
  * A typed path that names no file makes `deriveClosureRequirements` answer `[]`, a clean reading of nothing.
  */
 const THIS_FILE = fileURLToPath(import.meta.url);
-const SNAPSHOT_SCRIPT = fileURLToPath(new URL("../board/board-snapshot.ts", import.meta.url));
+const SNAPSHOT_SCRIPT = fileURLToPath(new URL("../commands/board/board-snapshot-cli.ts", import.meta.url));
 
 /**
  * Captured LIVE 2026-09-18 against the ORG board: #1452, on `a11ign/projects/1` at "Ready".

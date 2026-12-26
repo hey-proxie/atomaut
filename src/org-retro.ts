@@ -1,14 +1,10 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: org-retro -- the last 24 hours of the org, as numbers, for `ceo`'s daily retrospective (#2938).
 /**
  * A LEAF with relative imports only: `work-gate.ts` imports this file and runs before any `pnpm install` or build.
  * A refused read is `unknown`, never 0: a list that could not be read would report the org's health as good by absence.
  */
-import { appendFileSync, readFileSync, realpathSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import { stateEntryPath } from "./host/host-config.ts";
 import { READY_LABEL } from "./claims/claim-labels.ts";
 import { refuseUnknownFlags, flagValue } from "./lib/cli-flags.ts";
@@ -288,7 +284,7 @@ export function retrospectiveOrder(date: string, reportText: string) {
 
 function retrospectivePrompt(date: string, reportText: string): string {
   return `THE DAILY RETROSPECTIVE for ${date} (UTC). Optimising the org is your scheduled duty, not a thing the chairman has to ask for. `
-      + "The numbers below were computed by `node packages/agent-org/src/org-retro.ts` from the GitHub, journal and ledger reads the gate "
+      + "The numbers below were computed by `node packages/agent-org/src/commands/org-retro-cli.ts` from the GitHub, journal and ledger reads the gate "
       + "already makes; no model read a log, so do not re-derive them.\n\n"
       + `${reportText}\n${CLASS_FIX_INSTRUCTION} ${PAUSED_NUMBER_INSTRUCTION} The verdict beside each number is against the previous reading; \`no baseline\` and \`unknown\` are not good days.\n`
       + `Post the reading and every row you filed on ${RETRO_DESTINATION}. If nothing tripped, post "nothing tripped" WITH the numbers: a day with nothing to file is never silence. `
@@ -413,7 +409,6 @@ export function retrospectiveDue(now: number, ledger: string | null): string | n
   return delivered ? null : date;
 }
 
-
 /**
  * A reading that could not be kept must not stop the offer: the report is still true, and tomorrow's comparison says `no baseline` rather than guessing.
  * @param record files a reading, `recordReading` in the gate
@@ -429,8 +424,8 @@ function keepReading(record: typeof recordReading, reading: RetroReading, log: L
   log(`org-retro: today's reading was not recorded (${String(thrown?.message ?? thrown).split("\n", 1)[0]}).\n`);
 }
 
-function main() {
-  refuseUnknownFlags(["--now"], { entry: import.meta.url, command: "node packages/agent-org/src/org-retro.ts" });
+export function main() {
+  refuseUnknownFlags(["--now"], { entry: new URL("./commands/org-retro-cli.ts", import.meta.url).href, command: "node packages/agent-org/src/commands/org-retro-cli.ts" });
   const stateDirectory = stateEntryPath("");
   const nowFlag = flagValue(process.argv, "now");
   const now = nowFlag === undefined ? Date.now() : Date.parse(nowFlag);
@@ -441,5 +436,3 @@ function main() {
   const report = buildReport(readAll({ now, stateDir: stateDirectory }), now);
   process.stdout.write(renderReport(report));
 }
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

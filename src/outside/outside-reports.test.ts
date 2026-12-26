@@ -134,8 +134,8 @@ test("6. THE SECOND ACTOR DOES NOTHING, IN BOTH ORDERS: the home after the proje
 });
 
 test("7. the command is registered, its script exists, and declaredReport reads exactly what units.reports holds", () => {
-  assert.equal(COMMANDS["outside-reports"], "outside/outside-reports.ts");
-  assert.ok(existsSync(new URL("./outside-reports.ts", import.meta.url)));
+  assert.equal(COMMANDS["outside-reports"], "commands/outside/outside-reports-cli.ts");
+  assert.ok(existsSync(new URL("../commands/outside/outside-reports-cli.ts", import.meta.url)));
   assert.deepEqual(declaredReport(DECLARED, "ci-health"), { script: "scripts/ci-health.ts", args: ["--post"] });
   assert.equal(declaredReport(DECLARED, "weekly-review"), "undeclared");
   assert.equal(declaredReport(JSON.stringify({ units: {} }), "ci-health"), "undeclared", "no reports block at all is undeclared, not a fault");

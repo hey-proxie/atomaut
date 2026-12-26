@@ -9,7 +9,7 @@ import { accountLimitFlag } from "../accounts/account-limit.ts";
 import type { AccountLimit } from "../accounts/account-limit-record.types.ts";
 import { isLimitMenu } from "../agents/worker-state.ts";
 import { inBuildReason, isInBuild, unansweredRefusal, lookupHeldRows } from "../row-claim/own-pr-health-rule.ts";
-import { SPARE_FAMILIES, familyMember } from "../pulls/arm-pr.ts";
+import { SPARE_FAMILIES, familyMember } from "../pulls/arm-pr-program.ts";
 import { assertNoLeakInArgv } from "../lib/leak-patterns.ts";
 import { herdrAgentName } from "../agents/herdr-agents.ts";
 import { defaultRun } from "../reviewer/reviewer-gate-sync.ts";

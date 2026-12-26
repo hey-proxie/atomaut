@@ -40,7 +40,7 @@ function stoppedDaemonHost() {
   writeFileSync(hostFile, JSON.stringify({ ...declared, home, binDir: join(home, ".local/bin"), projects: [{ id: declared.primary, checkout: PROJECT_ROOT }],
     gh: { ...declared.gh, workers: join(home, "workers"), leads: join(home, "leads") } }));
   const environment = { PATH: `${bin}:${process.env.PATH}`, HOME: home, ATOMAUT_HOST: hostFile, ATOMAUT_UNDER_TEST: "1" };
-  const run = (...commandArguments: string[]) => spawnSync(process.execPath, [join(TOOL_ROOT, "src/host-units.ts"), ...commandArguments], { encoding: "utf8", env: environment });
+  const run = (...commandArguments: string[]) => spawnSync(process.execPath, [join(TOOL_ROOT, "src/commands/host-units-cli.ts"), ...commandArguments], { encoding: "utf8", env: environment });
   const asked = (): string[] => {
     try {
       return readFileSync(codexLog, "utf8").trim().split("\n");

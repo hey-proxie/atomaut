@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 import { holdDecision } from "../pulls/pr-hold.ts";
 import { armVerdict, disarmVerdict, REARM_LABEL } from "../pulls/pr-hold-state.ts";
 import { holdOverFake, type HoldPull, type HoldRepositorySpec } from "../plugins/fakes/pr-hold-cli.test.support.ts";
-import { PR_HOLD_CLI, DISPLACED_NOT_HELD_EXIT, PR } from "./pr-hold.test.support.ts";
+import { DISPLACED_NOT_HELD_EXIT, PR } from "./pr-hold.test.support.ts";
 
 test("an unheld PR is taken, and says it was unheld", () => {
   const decision = holdDecision({ holders: [], session: "worker-capture", steal: false });
@@ -227,7 +227,7 @@ test("#2996: a take records WHY as a marker comment, `--until` as a readable `Wa
 });
 
 test("#1481: the header documents exit 3, DISPLACED_NOT_HELD", () => {
-  const header = readFileSync(PR_HOLD_CLI, "utf8").split("import ", 1)[0];
+  const header = readFileSync(fileURLToPath(new URL("../pulls/pr-hold.ts", import.meta.url)), "utf8").split("import ", 1)[0];
   assert.match(header, /^ \*\s+3\s+DISPLACED_NOT_HELD -- a --steal REMOVED another session's hold/m);
 });
 

@@ -1,5 +1,5 @@
 /** Test support: the claim records and the two-tracker declaration `closes-mismatch-check.test.ts` and its end-to-end file share. */
-import type { ClaimedRow } from "./closes-mismatch-check.ts";
+import type { ClaimedRow } from "./closes-mismatch-check-program.ts";
 import { homeProjectDeclaration } from "./project/project-config.ts";
 import { REPO } from "./project/project-identity.ts";
 import { claimRecordComment } from "./row-claim.ts";

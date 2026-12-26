@@ -25,7 +25,7 @@ export const SKIP_NO_PACKAGES = trackedTopLevelDirectories().includes("packages"
 /** Skipped only where the project declares no vocabulary.resources. */
 export const SKIP_NO_RESOURCES = RESOURCES.length === 0 ? "the project declares no vocabulary.resources, so there is no fleet/lab routing to read: this reader is agent-org's own resources list and belongs to row 5 of this series" : false;
 
-export const CLI = fileURLToPath(new URL("../../row-file.ts", import.meta.url));
+export const CLI = fileURLToPath(new URL("../../commands/row-file-cli.ts", import.meta.url));
 
 /**
  * row-file refuses outside a linked worktree, and CI runs these tests in a plain clone, so the real CLI is launched with the printed override.

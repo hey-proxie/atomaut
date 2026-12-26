@@ -10,7 +10,7 @@ import { rowOffBoardOrders } from "./causes/rows-off-board.ts";
 import type { BoardFacts } from "./rows-off-board.types.ts";
 import { settleOffBoardRows } from "./tick.ts";
 import type { RecordedChange } from "./tick-record-row.types.ts";
-import { TICK_RECORD_ROW_LABELS, createTickRecordRow } from "../work-tick.ts";
+import { TICK_RECORD_ROW_LABELS, createTickRecordRow } from "../work-tick-program.ts";
 import type { TicketPort } from "../ticket-port/port.types.ts";
 import assert from "node:assert/strict";
 

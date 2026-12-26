@@ -3,7 +3,7 @@
  */
 import { readFileSync } from "node:fs";
 import { roleBriefPath } from "../../project/project-roles.ts";
-import { familyMember } from "../../pulls/arm-pr.ts";
+import { familyMember } from "../../pulls/arm-pr-program.ts";
 import { SESSION_PREFIX } from "../../project/project-vocabulary.ts";
 import { WAKEABLE } from "../exit-and-limits.ts";
 import type { SeatLabel } from "../index.types.ts";

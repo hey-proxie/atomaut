@@ -1,11 +1,9 @@
-#!/usr/bin/env node
 // @ts-check
 /**
  * It reads only the one workflow the project declares, and fixes no schedule.
  */
-import { readFileSync, realpathSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { homeHostConfig, primarySettingsOf } from "../host/host-config.ts";
 import { READY_LABEL } from "../claims/claim-labels.ts";
@@ -61,8 +59,8 @@ const cannotTell = (unread: string[]): Reading => ({ verdict: VERDICT.CANNOT_TEL
  */
 const gh = (commandArguments: string[]): string => rows().runnerWith({ maxBuffer: 32 * PAGE_SIZE * 1024, echo: false })(commandArguments);
 
-function main() {
-  refuseUnknownFlags(["--repo=", "--workflow=", "--issue="], { entry: import.meta.url, command: "node src/ci/ci-health-liveness.ts" });
+export function main() {
+  refuseUnknownFlags(["--repo=", "--workflow=", "--issue="], { entry: new URL("../commands/ci/ci-health-liveness-cli.ts", import.meta.url).href, command: "node src/commands/ci/ci-health-liveness-cli.ts" });
   const readings = readCiHealthAll(declaredByFlags(), new Date());
   const isSeveral = readings.length > 1;
   for (const { repo, reading } of readings) logReading(reading, isSeveral ? repo : "");
@@ -370,5 +368,3 @@ function ciHealthOrderPrompt(reading: Reading, repository: string): string {
     + `A finding is a row: file it \`${READY_LABEL}\` with the cause named (a schedule GitHub disabled after 60 days without activity, a run that failed, `
     + "a comment the script refused) and its owner. THIS ORDER DOES NOT FIX THE SCHEDULE, and it is not raised again for the same slot and verdict.";
 }
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

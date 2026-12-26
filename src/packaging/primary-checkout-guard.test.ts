@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { updatePrimary } from "../update-primary.ts";
+import { updatePrimary } from "../update-primary-program.ts";
 import { UPDATE_PRIMARY_ARGV } from "./update-primary-argv.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 

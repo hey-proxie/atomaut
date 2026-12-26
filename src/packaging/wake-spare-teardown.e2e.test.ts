@@ -38,7 +38,7 @@ function inTemporaryDirectory(prefix: string, body: TemporaryDirectoryBody): voi
  * An injected seam is what a deleted call goes around, so the wiring is tested here with `PROCESS_HANDS`: the roster, the tidying and the exit are the tick's own.
  * Only the gate and the steps before it are answered, because a whole gate starts more programs than a file may.
  */
-const TICK = new URL("../work-tick.ts", import.meta.url).href;
+const TICK = new URL("../work-tick-program.ts", import.meta.url).href;
 const QUIET_TICK = `
 import { newRun, PROCESS_HANDS, tickFrom } from ${JSON.stringify(TICK)};
 const [ledger] = process.argv.slice(2);

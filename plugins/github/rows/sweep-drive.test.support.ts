@@ -23,7 +23,7 @@ export async function inProcessSweep() {
 async function loadTool() {
   const slot = await import("../../../src/plugins/code-host-slot.ts");
   const { createCodeHost } = await import("../code-host/code-host.ts");
-  const { runSweep, SWEEP_WAIT_ENV } = await import("../../../src/pulls/auto-arm-sweep.ts");
+  const { runSweep, SWEEP_WAIT_ENV } = await import("../../../src/pulls/auto-arm-sweep-program.ts");
   return { slot, createCodeHost, runSweep, waitEnv: SWEEP_WAIT_ENV };
 }
 

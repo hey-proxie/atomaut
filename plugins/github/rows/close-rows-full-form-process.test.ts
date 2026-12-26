@@ -27,7 +27,7 @@ if (!process.env.ATOMAUT_HOST && existsSync(PROJECT_HOST)) {
   process.env.ATOMAUT_HOST = PROJECT_HOST;
 }
 
-const CLOSER = new URL("../../../src/close-rows-for-merged-pr.ts", import.meta.url);
+const CLOSER = new URL("../../../src/commands/close-rows-for-merged-pr-cli.ts", import.meta.url);
 const TRACKER = "a11ign/a11ign";
 const LAYER = "a11ign/agent-org";
 

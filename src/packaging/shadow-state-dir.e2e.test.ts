@@ -11,7 +11,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { READS_DIR, shadowTick } from "../shadow-window.ts";
+import { READS_DIR, shadowTick } from "../shadow-window-program.ts";
 import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV, stateEntryPath } from "../host/host-config.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 import type { CandidateDifference, RefusalExpectation, ReadStatePaths, RootBody, SubjectDiscriminator } from "./shadow-state-dir.e2e.types.ts";

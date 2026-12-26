@@ -1,7 +1,4 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: ask whether a PR's checks actually ran and passed, never trusting mergeStateStatus alone
 /**
  * Each refusal rule lives in its own module under `merge-guard/`, and this file keeps only the entry point and the composition.
  * Every name a rule module owns is re-exported here, since existing importers depend on it.
@@ -9,8 +6,6 @@
  * It never reads `mergeStateStatus`, which cannot tell a passed check from one that never ran, and `merge-guard.test.ts` asserts that it does not.
  * The shared modules (`reason-kind.ts`, `lookups.ts`, `reconciliation.ts`) are not split per rule, since that would state each fact twice.
  */
-import { pathToFileURL } from "node:url";
-import { realpathSync } from "node:fs";
 import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
 import { REPO } from "../project/project-identity.ts";
 
@@ -56,10 +51,10 @@ import {
 export { testsFirstOf, testsFirstFlagOf, readTestsFirstFlag, closedRowsOf, testsFirstEditReasons, lookupTestsFirstFacts, mergeSafetyVerdict } from "../merge-guard/safety-verdict.ts";
 export type { TestsFirstFacts } from "../ticket-port/tests-first-reads.ts";
 
-const USAGE = "Usage: node packages/agent-org/src/pulls/merge-guard.ts <pr-number> [--session=<name>] [--allow-claimed-close=<name>]\n"
-    + "       node packages/agent-org/src/pulls/merge-guard.ts --reconcile <pr-number>\n"
-    + "       node packages/agent-org/src/pulls/merge-guard.ts --ci-gate <pr-number>\n"
-    + "       node packages/agent-org/src/pulls/merge-guard.ts --armed-check=<branch>\n"
+const USAGE = "Usage: node packages/agent-org/src/commands/pulls/merge-guard-cli.ts <pr-number> [--session=<name>] [--allow-claimed-close=<name>]\n"
+    + "       node packages/agent-org/src/commands/pulls/merge-guard-cli.ts --reconcile <pr-number>\n"
+    + "       node packages/agent-org/src/commands/pulls/merge-guard-cli.ts --ci-gate <pr-number>\n"
+    + "       node packages/agent-org/src/commands/pulls/merge-guard-cli.ts --armed-check=<branch>\n"
     + "Answers whether that PR has actually been tested, by reading its check RUNS rather than\n"
     + "`mergeStateStatus` -- which reports CLEAN for a PR that has never run a check. `--reconcile`\n"
     + "compares the last recorded verdict against the PR's real, terminal outcome (#188). `--ci-gate` is\n"
@@ -70,9 +65,9 @@ const USAGE = "Usage: node packages/agent-org/src/pulls/merge-guard.ts <pr-numbe
 /**
  * Exit 0 is READY, 1 REFUSED and 2 CANNOT ASK. CANNOT ASK is inconclusive, never fine: reporting an unaskable question as clean is how "verified" comes to mean "unexamined".
  */
-function main() {
+export function main() {
   refuseUnknownFlags(["--reconcile", "--session", "--allow-claimed-close", "--ci-gate", "--armed-check"],
-    { entry: import.meta.url, command: "node packages/agent-org/src/pulls/merge-guard.ts" });
+    { entry: new URL("../commands/pulls/merge-guard-cli.ts", import.meta.url).href, command: "node packages/agent-org/src/commands/pulls/merge-guard-cli.ts" });
   const armedBranch = flagValue(process.argv, "armed-check");
   if (armedBranch !== undefined) return armedCheckCommand(armedBranch);
   const number = process.argv.slice(2).find((argument) => /^\d+$/.test(argument));
@@ -302,5 +297,3 @@ function missingLookupsOf({ pr, required, runs, mainTipIso, behindBy, branchTip,
     prLabels === null && "this PR's own labels (which say whether somebody is holding it)", approvals === null && "this PR's reviews and the commits since each approval (#5038)", testsFirst === null && "the tests its rows name, its first commit and its reviews (#5109)",
   ].filter(Boolean);
 }
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

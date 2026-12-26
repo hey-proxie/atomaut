@@ -1,13 +1,8 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: ticket:review -- start the atomic reviewer for one pull request now, at its current head
 /**
  * It changes nothing on GitHub itself: the reviewer posts. Only the code host and the reviewer are built, since the tracker's key is not read for a command run from a shell with no Keychain.
  * The state is read before `reviewOnDemand` judges it, since the code host answers a promise (contract 2.0) and only this command waits for it.
  */
-import { realpathSync } from "node:fs";
-import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { herdrRun } from "../agents/herdr-agents.ts";
 import { privateBase } from "../test-host/private-temporary.ts";
@@ -26,8 +21,8 @@ import type { TicketSettings } from "./settings/index.types.ts";
 /** A pull request's address as GitHub prints it: `https://github.com/<owner>/<repo>/pull/<number>`. */
 const PULL_URL = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/;
 
-async function reviewFromShell(): Promise<void> {
-  refuseUnknownFlags(["--head"], { entry: import.meta.url, command: "atomaut ticket:review <pull request url> [--head <sha>]" });
+export async function reviewFromShell(): Promise<void> {
+  refuseUnknownFlags(["--head"], { entry: new URL("../commands/ticket-mode/review-cli.ts", import.meta.url).href, command: "atomaut ticket:review <pull request url> [--head <sha>]" });
   const { url, head } = readReviewArguments(process.argv.slice(2));
   const { code, out } = await reviewFromSettings({ url, head });
   (code === 0 ? process.stdout : process.stderr).write(`${out}\n`);
@@ -138,8 +133,4 @@ async function startAnswer({ url, at, state, port, record, now }: StartGiven): P
   if ("refusal" in launched) return { code: 1, out: `ticket:review: ${launched.refusal}` };
   record(launched.label, `${url}@${at}`, { head: at, unclaimed: launched.unclaimed, look: { at: now(), body: String(state?.view.body ?? ""), seat: launched.label } });
   return { code: 0, out: `ticket:review: ${startedWords(launched, url, at)}` };
-}
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  await reviewFromShell();
 }

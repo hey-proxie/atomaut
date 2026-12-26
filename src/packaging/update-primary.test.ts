@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { updatePrimary } from "../update-primary.ts";
+import { updatePrimary } from "../update-primary-program.ts";
 import { UPDATE_PRIMARY_VERBS } from "./update-primary-argv.ts";
 import { workGateSource } from "../lib/work-gate-source.ts";
 import { buildablePrimary, inTemporaryDirectory } from "./update-primary-fixture.ts";

@@ -30,7 +30,7 @@ import type {
   EntryOptions, HandoffId, InDirectoryBody, QuietBody, Queued, SavedWrites, SendOptions, TickOptions, TickRunInput,
 } from "./fyi-does-not-wake-a-seat.types.ts";
 
-const WAKE_ENTRY = fileURLToPath(new URL("../wake.ts", import.meta.url));
+const WAKE_ENTRY = fileURLToPath(new URL("../commands/wake-cli.ts", import.meta.url));
 const STUB_MODE = 0o755;
 const HOUR = 3_600_000;
 const FYI_TEXT = "the liaison cleared for ceo: no decision owed; I will say when it has merged";

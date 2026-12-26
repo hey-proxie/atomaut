@@ -1,7 +1,4 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the command table's test reads this declaration only from a line comment
-// command: herdr-upkeep:rows -- write doctor's herdr plugin row for the Mac's recorded plugin state, before and after upkeep, into a directory, on any host, from a stand-in
 /**
  * `atomaut herdr-upkeep:rows <dir>`: write doctor's herdr plugin row for the Mac's recorded plugin state, before and after upkeep, into `<dir>`, from a stand-in, on any host and without changing it (HEY-29).
  *
@@ -18,9 +15,8 @@
  * NOTHING ON THE HOST IS READ OR CHANGED: the stand-in is all in memory, no program is run and no request is sent, and the only writes are the three files in `<dir>`. A stubbed run shows wording and order only:
  * not real herdr, not a real macOS `plugins.json`, and not a real release lookup.
  */
-import { mkdirSync, realpathSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 import { directoryOf, replaceFile, sayCannotWrite } from "../shell-command/directory-command.ts";
 import { herdrPluginRows } from "../doctor/rows/herdr-rows.ts";
 import { report } from "../doctor/report.ts";
@@ -146,7 +142,3 @@ function runStandIn(start: Start): Reading {
 
 /** Doctor's herdr plugin rows over what the stand-in's `deps` read now, with `status` as the last update's record. */
 const rowsOf = ({ deps }: World, status: HerdrStatusFile): Check[] => herdrPluginRows({ herdrPlugins: deps.pluginsJson, exists: deps.exists, realpath: deps.realpath }, status);
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  process.exitCode = main(process.argv.slice(2));
-}

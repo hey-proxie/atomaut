@@ -421,7 +421,7 @@ assert.equal(ciInputOf({ PR_BODY: `Author: dependabot[bot]\n${BODY}`, GITHUB_ACT
 
 function assertCliAuthorRules(directory: string): void {
 delete process.env.PR_AUTHOR;
-const job = (environment: Record<string, string>, body: string = BODY) => spawnSync("node", [new URL("./acceptance-commands.ts", import.meta.url).pathname],
+const job = (environment: Record<string, string>, body: string = BODY) => spawnSync("node", [new URL("../commands/specs/acceptance-commands-cli.ts", import.meta.url).pathname],
   { cwd: directory, encoding: "utf8", env: sandboxGitEnvironment({ PR_BODY: body, ...environment }) });
 for (const environment of [{}, { PR_AUTHOR: "" }, { PR_AUTHOR: "a-person" }] as Record<string, string>[]) assertRefusedCli(job, environment);
 const read = job({ PR_AUTHOR: BOT });

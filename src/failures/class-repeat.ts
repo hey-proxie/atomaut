@@ -194,7 +194,7 @@ export function liveClassRepeatIo(): ClassRepeatIo {
  * @param argv the arguments for `row-file`, without its program path
  */
 export function runRowFile(argv: string[]): string {
-  const program = fileURLToPath(new URL("../row-file.ts", import.meta.url));
+  const program = fileURLToPath(new URL("../commands/row-file-cli.ts", import.meta.url));
   return execFileSync(process.execPath, [program, ...argv], { encoding: "utf8", env: { ...process.env, A11Y_POLICY_LAUNCH_REASON: LAUNCH_REASON }, stdio: ["ignore", "pipe", "pipe"] });
 }
 

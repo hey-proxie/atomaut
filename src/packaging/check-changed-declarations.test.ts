@@ -279,7 +279,7 @@ test("a segment that cannot be read leaves the listing open under what was read 
 });
 
 test("this checkout's command table is read: what starts `ticket:serve` runs the server", () => {
-  const sources = loadSources(join(import.meta.dirname, "..", ".."), ["src/commands.ts", "src/ticket-mode/server.ts", "scripts/loop-load.ts"]);
-  const users = builtUsers(sources, unitsOfSource).get("src/ticket-mode/server.ts") ?? [];
+  const sources = loadSources(join(import.meta.dirname, "..", ".."), ["src/commands.ts", "src/commands/ticket-mode/server-cli.ts", "scripts/loop-load.ts"]);
+  const users = builtUsers(sources, unitsOfSource).get("src/commands/ticket-mode/server-cli.ts") ?? [];
   assert.ok(users.some((user) => user.path === "scripts/loop-load.ts"));
 });

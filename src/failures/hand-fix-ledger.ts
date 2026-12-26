@@ -1,10 +1,5 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: count the hand fixes on `main` -- changes the org should have made itself and a human-side session made
 import { execFileSync } from "node:child_process";
-import { realpathSync } from "node:fs";
-import { pathToFileURL } from "node:url";
 import { lastRun, markRun, recordFailures } from "./failure-ledger.ts";
 import type { FailureEvent } from "./failure-ledger.types.ts";
 import { DEPENDENCY_BOT_LOGIN } from "../pulls/dependency-bot-login.ts";
@@ -62,7 +57,6 @@ export const AUTOMATION_LOGINS = Object.freeze(["a11ign-ci", "github-actions[bot
  * Update branch button). Who clicked is not in the author field, so it is `unknown`, not `human` and not clean.
  */
 const UNATTRIBUTABLE_LOGINS = Object.freeze(["web-flow"]);
-
 
 /**
  * `git` run IN `cwd`, which the caller must name (#3363). The tick's working directory is the TOOL's checkout, so a `git` with no `cwd` answered about `a11ign/agent-org` while `gh` answered about the project: two repositories, one count, and a refusal on every tick.
@@ -414,8 +408,4 @@ export function ledgerLine(reading: ReturnType<typeof readLedger>): string {
 function refusedLine(reading: ReturnType<typeof readLedger>): string {
   return `HAND FIXES (last ${reading.days}d, target 0): UNKNOWN -- the read was refused (${reading.why}). `
     + "This is not zero.";
-}
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  process.exitCode = main();
 }

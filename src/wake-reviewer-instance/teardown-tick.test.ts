@@ -13,7 +13,7 @@ import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 const home = temporaryDirectory("wake-tick-reviewer-");
 Object.assign(process.env, { HOME: home, ATOMAUT_HOST: hostFileWithoutStateDirectory() });
 const { tickHere } = await import("../work-tick-cost/tick-in-process.test.support.ts");
-const { PROCESS_HANDS } = await import("../work-tick.ts");
+const { PROCESS_HANDS } = await import("../work-tick-program.ts");
 const { reviewerPathsFrom } = await import("../wake/reviewer-tokens-and-checkouts.ts");
 const { sparePathsFrom } = await import("../wake/session-endings.ts");
 const { readReviewerRegistry } = await import("../work-gate/causes/org-health-reviewer-auth.ts");

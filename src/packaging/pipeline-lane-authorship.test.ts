@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { laneLabelsFor } from "../row-file/title-kind-and-label-refusals.ts";
 import { laneAuthorshipRefusal, ownsReviewOnlyLane, reviewOnlyPathsIn, authorshipVerdict, ROLE_LOGIN, APP_ROLE_LANE_OWNER } from "../ownership/lane-ownership.ts";
 import { GITHUB_ROLES } from "../host/host-config.ts";
-import { runArmPr, EXIT, deliberateMarker } from "../pulls/arm-pr.ts";
+import { runArmPr, EXIT, deliberateMarker } from "../pulls/arm-pr-program.ts";
 import { deliberateRefusalVerdict } from "../decisions/deliberate-refusal.ts";
 import { mergeSafetyVerdict } from "../pulls/merge-guard.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";

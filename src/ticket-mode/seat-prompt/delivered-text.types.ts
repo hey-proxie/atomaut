@@ -1,5 +1,5 @@
 import type { BlockingRecord } from "../../index.types.ts";
-import type { SpareFamily } from "../../pulls/arm-pr.ts";
+import type { SpareFamily } from "../../pulls/arm-pr-program.ts";
 
 /**
  * A row claimed for a spawn, and where. `adopted` says the worktree was a RELEASED holder's, with its work still in it.

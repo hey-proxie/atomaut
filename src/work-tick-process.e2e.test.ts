@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { forgetActivation } from "./plugins/active.ts";
 import { inDirectory } from "./ticks/work-tick-health-fixture.ts";
 import { TICK_KILLED, readMarker, tickMarkerPath } from "./ticks/work-tick-health.ts";
+import { addTickScripts, OWN_TICK_ENTRIES, wakeScriptIn } from "./packaging/tick-tree.test.support.ts";
 
 afterEach(() => forgetActivation());
 
@@ -31,12 +32,12 @@ function tickIn(directory: string, gate = "process.exit(0);") {
   const source = join(directory, "src");
   mkdirSync(source);
   writeFileSync(join(source, "package.json"), '{"type":"module"}');
-  const own = new Set(["work-tick.ts", "work-gate.ts", "wake.ts"]);
-  const names = readdirSync(SRC).filter((entry) => !own.has(entry));
+  addTickScripts(SRC, source);
+  const names = readdirSync(SRC).filter((entry) => !OWN_TICK_ENTRIES.has(entry));
   for (const name of names) symlinkSync(join(SRC, name), join(source, name));
-  writeFileSync(join(source, "work-tick.ts"), readFileSync(join(SRC, "work-tick.ts"), "utf8"));
+  writeFileSync(join(source, "work-tick-program.ts"), readFileSync(join(SRC, "work-tick-program.ts"), "utf8"));
   writeFileSync(join(source, "work-gate.ts"), gate);
-  writeFileSync(join(source, "wake.ts"),
+  writeFileSync(wakeScriptIn(source),
     `export * from ${JSON.stringify(join(SRC, "wake.ts"))};\n`
     + `import { appendFileSync, readFileSync } from "node:fs";\nimport { fileURLToPath } from "node:url";\n`
     + `if (process.argv[1] === fileURLToPath(import.meta.url)) appendFileSync(${JSON.stringify(join(directory, "delivered.jsonl"))}, readFileSync(0, "utf8"));\n`);

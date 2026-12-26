@@ -1,7 +1,4 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the command table's test reads this declaration only from a line comment
-// command: onboard:transcript -- write onboard's whole interactive flow as a transcript for Linux and for macOS into a directory, on any host, starting no program and changing nothing on the machine
 /**
  * `atomaut onboard:transcript <dir>`: write what `atomaut onboard` shows a person, from its first line to its last, as `<dir>/onboard-linux.txt` and `<dir>/onboard-macos.txt` (HEY-18).
  *
@@ -13,11 +10,10 @@
  *
  * Exit 0 prints the two paths, one per line. Exit 1 says why a flow failed, with the screen so far. Exit 2 is for a missing directory or more than one.
  */
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { PassThrough, Writable } from "node:stream";
-import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { loadEnabled } from "../../plugins/loader.ts";
@@ -77,7 +73,7 @@ export const isTranscriptFailure = (error: unknown): error is TranscriptFailure 
 
 /** The command as it is started: refuses a flag it does not know, runs `main` on the words of `argv` after the program, and prints what it says. */
 export async function cli(argv: readonly string[] = process.argv): Promise<void> {
-  refuseUnknownFlags([], { entry: import.meta.url, command: "atomaut onboard:transcript" });
+  refuseUnknownFlags([], { entry: new URL("../../commands/install/onboard/onboard-transcript-cli.ts", import.meta.url).href, command: "atomaut onboard:transcript" });
   print(await main(argv.slice(2)));
 }
 
@@ -360,5 +356,3 @@ function checkoutAt(path: string, url: string): void {
   mkdirSync(join(path, ".git"), { recursive: true });
   writeFileSync(join(path, ".git", "config"), `[remote "origin"]\n\turl = ${url}\n`);
 }
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) await cli();

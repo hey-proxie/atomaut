@@ -1,9 +1,4 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: fleet-gated-nightly -- gather the open fleet-gated rows (no model), post the examined count as a fact on #914, then wake `orchestrator` to run the by-row batch #914's bar requires.
-import { pathToFileURL } from "node:url";
-import { realpathSync } from "node:fs";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { gh, REPO } from "../board/board-data.ts";
 import { rows } from "../plugins/rows.ts";
@@ -31,9 +26,9 @@ const LIMIT = 500;
 /**
  * Run by hand, after a fleet recovery or to re-post the #914 record. The scheduled path is `work-gate.ts`'s `fleet-batch-due` cause, since a cron is wrong for a question about state rather than a clock time.
  */
-function main() {
-  refuseUnknownFlags([], { entry: import.meta.url,
-    command: "node packages/agent-org/src/readings/fleet-gated-nightly.ts" });
+export function main() {
+  refuseUnknownFlags([], { entry: new URL("../commands/readings/fleet-gated-nightly-cli.ts", import.meta.url).href,
+    command: "node packages/agent-org/src/commands/readings/fleet-gated-nightly-cli.ts" });
 
   const result = performFiring();
   if (result.kind === "cannot-ask") {
@@ -181,5 +176,3 @@ export function wakeText(issues: NumberedRow[]) {
     + "comment naming the capture, the reading, and whether it is now workable without the fleet -- or is "
     + "named not covered and why. State the examined count against this list when you report on #914.";
 }
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

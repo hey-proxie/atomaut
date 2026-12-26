@@ -15,7 +15,7 @@ const { main } = await import("./worker-stop-hook.ts");
 process.env.ATOMAUT_HOST = HOST_FILE;
 
 test("the program itself, run as the hook is: stop_hook_active ends in exit 0 and says nothing, and a payload that is not JSON exits 0 and says why", async () => {
-  const program = fileURLToPath(new URL("./worker-stop-hook.ts", import.meta.url));
+  const program = fileURLToPath(new URL("../commands/agents/worker-stop-hook-cli.ts", import.meta.url));
   const run = (input: string) => spawnSync(process.execPath, [program], { input, encoding: "utf8", env: { PATH: process.env.PATH ?? "", ATOMAUT_HOST: HOST_FILE } });
   const continuing = await main(JSON.stringify({ stop_hook_active: true }), { argv: [], env: { PATH: process.env.PATH ?? "", ATOMAUT_HOST: HOST_FILE } });
   assert.deepEqual([continuing.code, continuing.say], [0, []]);

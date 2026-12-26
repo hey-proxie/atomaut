@@ -1,4 +1,4 @@
-import type { OutsideArmPr } from "../../../src/pulls/auto-arm-sweep.ts";
+import type { OutsideArmPr } from "../../../src/pulls/auto-arm-sweep-program.ts";
 
 /** The fields of the pull request view a case sets on the GitHub side. */
 export type View = { labels: string[]; body: string; state: string; author: string };

@@ -1,7 +1,4 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: refuse to file a backlog row via `gh issue create` when its body is missing a required section, or board/label it wrong -- see #844's own addition below for the second half
 /**
  * The label lands last, after the Status is set, because a `ready` label on an item with no Status makes `moveProjectStatus`'s pre-write snapshot refuse the filing; the lane label follows the same order.
  * A `Filed-by:` line goes in the body and never a label, because a label means claimed and a second label for filing would put two meanings in one namespace.
@@ -12,8 +9,6 @@
  * A Region touching two lanes gets both labels, never one picked silently, and a Region touching none gets `lane:any`, a real answer and not a fallback.
  * Backfilling pre-existing rows is out of scope, so this reaches only rows filed from here on.
  */
-import { realpathSync } from "node:fs";
-import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { fetchLabels as fetchIssueLabels } from "./row-claim.ts";
 import { launchGate } from "./board/board-snapshot-scope.ts";
@@ -34,7 +29,7 @@ import type { HostConfig } from "./host/host-config.types.ts";
  * Routing reads a flag's presence, not its value, so a bad `--promote=` reaches `promoteRow`'s own refusal, and `--board=` is checked first because it takes an existing number and a lane.
  * `--session=` is the flag `row-claim` uses too, so a session states its identity in one place.
  */
-async function main() {
+export async function main() {
   refuseUnknownRowFileFlags();
   if (launchGate("row-file")) {
     process.exitCode = 1;
@@ -49,7 +44,7 @@ async function main() {
 
 function refuseUnknownRowFileFlags(): void {
   refuseUnknownFlags([...KNOWN_GH_ISSUE_CREATE_FLAGS, "--session=", READY_FLAG, PROMOTE_FLAG, BOARD_FLAG, "--lane=", TRACKER_FLAG, ROADMAP_FLAG, KIND_FLAG, `${KIND_FLAG}=`, ALLOW_SAME_TITLE_FLAG, DISTINCT_FROM_FLAG],
-    { entry: import.meta.url, command: "pnpm run row-file" });
+    { entry: new URL("./commands/row-file-cli.ts", import.meta.url).href, command: "pnpm run row-file" });
 }
 
 /**
@@ -117,13 +112,4 @@ function printBoardResult(result: ReturnType<typeof boardExisting>): number {
   }
   process.stdout.write(`${result.message}\n`);
   return 0;
-}
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  try {
-    await main();
-  } catch (error) {
-    process.stderr.write(`row-file: failed before anything was filed: ${Error.isError(error) ? error.message : String(error)}\n`);
-    process.exitCode = 1;
-  }
 }

@@ -13,7 +13,7 @@ import { trackerRepository } from "./messaging/ledger/state.ts";
 import { readTeamAccess } from "./org-health/sweep-readings.ts";
 import { ProjectDeclarationRefusal, oneFolder, projectPath, resolveHomeCheckout, resolveHomeProject, settingsFileFromCheckout } from "./project/project-config.ts";
 import { homeRolesDirectory, roleBriefPath } from "./project/project-roles.ts";
-import { updatePrimary } from "./update-primary.ts";
+import { updatePrimary } from "./update-primary-program.ts";
 import type { HostRead } from "./project-settings-apart.types.ts";
 
 const made: string[] = [];

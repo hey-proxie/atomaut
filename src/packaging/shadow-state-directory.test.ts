@@ -6,7 +6,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { COPY_MARKER, STATE_DIR_ENV } from "../shadow-window.ts";
+import { COPY_MARKER, STATE_DIR_ENV } from "../shadow-window-program.ts";
 import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "../host/host-config.ts";
 
 

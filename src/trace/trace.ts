@@ -1,6 +1,3 @@
-#!/usr/bin/env node
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: trace -- every model turn, wake and GitHub event of one row, in order (a11ign/a11ign#3494, first and second slices).
 import { levelLine } from "../lib/level-line.ts";
 import { DEFERRAL_LOG_FILE } from "../queue/deferral-log.ts";
 import { loadState, saveState, stateFileFor } from "./ingest-state.ts";
@@ -12,12 +9,11 @@ import { aggregate, claimsOf, renderAggregate, weekStart } from "./aggregate.ts"
 import { buildMap } from "./map.ts";
 import { countingGh, readGithubEvents } from "./github-events.ts";
 import { join } from "node:path";
-import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
-import { freshnessLine, storeFreshness, transcriptRoots } from "./freshness.ts";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { freshnessLine, storeFreshness, transcriptRoots } from "./freshness-program.ts";
 import { homedir } from "node:os";
 import { ingestGhCalls } from "./gh-calls.ts";
 import { isManagerSpend, mainManagerSpend } from "./manager-spend.ts";
-import { pathToFileURL } from "node:url";
 import { renderWakeCache, wakeCache } from "./wake-cache.ts";
 import { ghLedgerFiles, promptLogFiles } from "./trace-host-files.ts";
 import { readGithubOf } from "./trace-github-reading.ts";
@@ -492,6 +488,3 @@ async function mainWakeOutcomes() {
     + `${ingested.outcomes?.countedHours ?? 0} UTC hours are counted by the ledger with no shortfall in the store; ${ingested.outcomes?.settled ?? 0} wake outcomes written by this run, ${ingested.outcomes?.pending ?? 0} waiting for a batch (written together once the oldest is ${SETTLE_AFTER_MS / MS_PER_HOUR} hours old)`;
   console.log(json ? JSON.stringify(split, null, 2) : renderOutcomeSplit(split, { footer: ["", reader, ...ingestLines(ingested)] }));
 }
-
-if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) await mainOrReportStop();
-

@@ -400,7 +400,7 @@ function assertStartRegistersInOwnFile(directory: string) {
   chmodSync(join(directory, "gh"), STUB_MODE);
   writeGitStub(directory);
   const before = Date.now();
-  const ran = spawnSync(process.execPath, [TICK_ENTRY.replace("work-tick.ts", "wake.ts"), `--ledger=${ledger}`,
+  const ran = spawnSync(process.execPath, [TICK_ENTRY.replace("work-tick.ts", "commands/wake-cli.ts"), `--ledger=${ledger}`,
     "--roster=worker-4"], { input: `${JSON.stringify(reviewOrder(2398))}\n`, encoding: "utf8",
     env: { ...process.env, HOME: directory, ATOMAUT_HOST: hostFileWithoutStateDirectory(), PATH: `${directory}:${process.env.PATH ?? ""}`, A11Y_MEMINFO_PATH: idleMeminfo(directory) } });
   assert.match(ran.stdout, /WOKE reviewer-2398 <- reviewer-2398\/draft-awaiting-verdict\/pr-2398\/abc12345 \(STARTED gpt-5\.6-luna\/medium\)/, ran.stderr);

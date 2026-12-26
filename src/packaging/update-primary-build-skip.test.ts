@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
-import { updatePrimary } from "../update-primary.ts";
+import { updatePrimary } from "../update-primary-program.ts";
 import { buildablePrimary } from "./update-primary-fixture.ts";
 import type { DistributionOptions, PrimaryBody } from "./update-primary-build-skip.types.ts";
 

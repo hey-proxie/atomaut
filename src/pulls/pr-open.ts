@@ -1,7 +1,4 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: check a PR body's Acceptance/Closes with the tree's own parser before gh pr create/edit sends it
 /**
  * Every check that reads GitHub or a ticket is wired in the entry block or in `runFromCli`, never in `main`, so the tests that call `main` directly reach no GitHub.
  */
@@ -14,18 +11,15 @@ import { ownerOfTree, ownerOfPr } from "../pr-open/pr-owner.ts";
 import { sendToGitHub, writeError } from "../pr-open/create-send-and-labels.ts";
 import { runForReal, checkBody, verifyStampStep } from "../pr-open/body-check-and-verify-stamp.ts";
 import { acceptanceFileStep } from "../pr-open/acceptance-file-step.ts";
-import { realpathSync } from "node:fs";
-import { pathToFileURL } from "node:url";
 import { extractMutationSection } from "../acceptance-commands/acceptance-report-and-closure.ts";
 import { writeAcceptanceFile } from "../specs/acceptance-file.ts";
 import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "../project/project-config.ts";
 import { REPO } from "../project/project-identity.ts";
-import { launchGate } from "../board/board-snapshot-scope.ts";
 import { INTERACTIVE_SESSION } from "../worktree/worktree-owner.ts";
 import { declarationRefusal } from "../failures/hand-fix-ledger.ts";
 import { openPullsOf } from "../ticket-port/open-pulls.ts";
 import { gh as ghRead } from "../board/board-data.ts";
-import { lookupClaimedRowsOfTrackers, trackerReposFor } from "../closes-mismatch-check.ts";
+import { lookupClaimedRowsOfTrackers, trackerReposFor } from "../closes-mismatch-check-program.ts";
 import { readTicketContext, ticketBodyReports, ticketChecks } from "../ticket-mode/pull-opening/pr-open-ticket.ts";
 import { TICKET_ENV } from "../ticket-mode/worktree-command.ts";
 import { withAfterMergePart } from "../ticket-mode/after-merge/body-part.ts";
@@ -43,9 +37,6 @@ export { PR_OPEN_ENV, defaultGh, sendToGitHub, armAfterCreate, ciPendingLine, la
 export { checkBody, acceptanceEnvironment, acceptanceEnvironment as acceptanceEnv } from "../pr-open/body-check-and-verify-stamp.ts";
 export { bodyFromArguments, bodyFromArguments as bodyFromArgs } from "../pr-open/invocation-arguments.ts";
 export type { OpenPull } from "../pr-open/region-and-claim-checks.types.ts";
-
-
-
 
 const MUTATE_COMMAND = /^p?npm run mutate(?:\s|$)/;
 
@@ -175,9 +166,6 @@ function namingAfterMerge<T extends BodyAndRest>(invocation: T, ticket: TicketCo
   return { ...invocation, body: sent.body, rest: [...kept, "--body", sent.body] };
 }
 
-
-
-
 function withDefaults(dependencies: MainSeams): Seams {
   return { ...dependencies, out: dependencies.out ?? writeOut, err: dependencies.err ?? writeError, runMutation: dependencies.runMutation ?? runForReal };
 }
@@ -224,7 +212,6 @@ function checksBeforeBody(invocation: Invocation, seams: Seams): number | null {
     code: seams.code, openPulls: seams.openPulls, claimedRows: seams.claimedRows, out: seams.out, err: seams.err });
 }
 
-
 /**
  * The invocation `main` checks and sends: the mode, the body, the args `gh` is handed, and the repository a row's
  * Region opens the pull request in (agent-org#753: a row whose Region names another repository opens its pull request
@@ -243,7 +230,6 @@ function invocationOf(argv: string[], dependencies: InvocationDependencies): Inv
   return { mode, body, crossRepo: crossRepository, rest: crossRepository !== null && flagAfter(given, "--repo") === null ? [...given, "--repo", crossRepository] : given };
 }
 
-
 /**
  * The refusals the tree and the body make before anything is sent, in the places they always ran: the head's tree
  * (#1344: BEFORE checkBody, because checkBody RUNS the Acceptance -- in this working tree, whatever --head says;
@@ -259,7 +245,6 @@ function headRefusals(dependencies: HeadRefusalDependencies): string | null {
     ?? declarationRefusal(dependencies.body) ?? (!isInteractive && dependencies.ticket === undefined ? draftRefusal(dependencies.mode, dependencies.rest, dependencies.body) : null) ?? authorshipRefusal(dependencies.mode, dependencies.rest, { git: dependencies.git, login: dependencies.login, lanes: dependencies.lanes })
     ?? machineryRefusal(localDiffReading(dependencies.rest, dependencies.git), dependencies.body);
 }
-
 
 /**
  * The body's own check: `checkBody` runs the Acceptance in this working tree, its lines are printed, and a body that
@@ -397,12 +382,4 @@ function guardExitMeaning(code: number): string {
     3: "THE RESTORE FAILED (exit 3): the file on disk is not what it was. Restore it by hand before "
       + "pushing anything.",
   }[code] ?? `exit ${code} is not one of mutate's four codes, so nothing was learned about the guard.`;
-}
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  if (launchGate(`pr-open ${process.argv[2] ?? ""}`.trim())) {
-    process.exitCode = EXIT_NOTHING_SENT;
-  } else {
-    process.exitCode = await runFromCli(process.env);
-  }
 }

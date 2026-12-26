@@ -19,7 +19,7 @@ import { asProgram, crashingAsNode, inProcess } from "../lib/in-process-command.
 import { DIRTY, event, line, scratch, write } from "./trace-store-compact.test.support.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 
-const TRACE = new URL("../trace/trace.ts", import.meta.url);
+const TRACE = new URL("../commands/trace/trace-cli.ts", import.meta.url);
 
 const lines = (path: string) => readFileSync(path, "utf8").split("\n").filter((text) => text !== "");
 const idsOnDisk = (path: string) => lines(path).map((text) => JSON.parse(text).id as string);

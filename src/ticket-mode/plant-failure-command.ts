@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // @ts-check
 /**
  * `atomaut ticket:plant-failure`: make one harmless systemd user unit fail, see `atomaut errors` list it, and leave nothing behind (HEY-412).
@@ -10,8 +9,7 @@
  * Exit 0 listed within a minute and finished; exit 1 planted but not listed within a minute, or its successful run did not come; exit 2 for any argument; exit 3 when it could not plant or could not read.
  */
 import { randomBytes } from "node:crypto";
-import { existsSync, realpathSync, rmdirSync } from "node:fs";
-import { pathToFileURL } from "node:url";
+import { existsSync, rmdirSync } from "node:fs";
 import { attempt, attemptAsync, messageOf } from "../lib/attempt.ts";
 import { readBoardClients } from "../mcp/board-client.ts";
 import type { BoardClient } from "../mcp/board-client.types.ts";
@@ -40,7 +38,7 @@ const USAGE = "usage: atomaut ticket:plant-failure (it takes no argument)";
 const EXIT = { listed: 0, failed: 1, usage: 2, cannot: 3 } as const;
 
 /** The command on this machine, on its arguments `argv`. */
-async function runCommand(argv: readonly string[]): Promise<void> {
+export async function runCommand(argv: readonly string[]): Promise<void> {
   const result = await main(argv, {
     machine: { ...liveMachine(), ...liveUnitCleaner() },
     board: () => readBoardClients().board,
@@ -180,5 +178,3 @@ function verdictOf(listing: Listing): ListingVerdict {
   if (listing.kind === "not-listed") return { code: EXIT.failed, said: "not listed as failed within a minute" };
   return { code: EXIT.cannot, said: listing.why };
 }
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) await runCommand(process.argv.slice(2));

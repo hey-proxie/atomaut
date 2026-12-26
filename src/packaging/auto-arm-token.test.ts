@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
 import { parse as parseYaml } from "yaml";
-import { runArmPr, EXIT, looksPoolRefused, refusalScope } from "../pulls/arm-pr.ts";
+import { runArmPr, EXIT, looksPoolRefused, refusalScope } from "../pulls/arm-pr-program.ts";
 import type { Pool } from "../gh/api-pool.ts";
 import type { WorkflowFile, WorkflowGrants } from "./auto-arm-token.types.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";

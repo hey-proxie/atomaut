@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // @ts-check
 /**
  * `atomaut ticket:page-reports [--json]`: print what the pages left open on the board showed through the last update (HEY-22).
@@ -8,8 +7,6 @@
  * sessions. The last update is the one to the version this host runs (else, when the version cannot be read, the newest the file holds). Exit 0 when a page reported it; exit 1 when none did (the answer is still printed) or
  * when the file cannot be read; exit 2 for wrong arguments.
  */
-import { realpathSync } from "node:fs";
-import { pathToFileURL } from "node:url";
 import { TOOL_ROOT } from "../install/paths.ts";
 import { toolVersionAt } from "../install/tool-copy/tool-versions.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
@@ -25,7 +22,7 @@ const USAGE = "usage: atomaut ticket:page-reports [--json]";
  * @param argv the command's arguments
  */
 export function runCommand(argv: string[]): void {
-  refuseUnknownFlags(["--json"], { entry: import.meta.url, command: "atomaut ticket:page-reports" });
+  refuseUnknownFlags(["--json"], { entry: new URL("../commands/ticket-mode/page-reports-cli.ts", import.meta.url).href, command: "atomaut ticket:page-reports" });
   print(main(argv));
 }
 
@@ -97,5 +94,3 @@ function print(result: PageReportsResult): void {
   (result.refused ? process.stderr : process.stdout).write(`${result.out}\n`);
   process.exitCode = result.code;
 }
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) runCommand(process.argv.slice(2));

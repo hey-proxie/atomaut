@@ -163,7 +163,7 @@ for (const { name, raw, facts, kind } of NEGATIVES) {
 /** The release's own child, `node pr-hold.ts`, run here over a `gh` that answers from `state`. */
 const holdPrograms = (state: ReleaseState): StandIn => ({ file, args }) => {
   if (file === "gh") return fakeGh(state, args);
-  return file === "node" && args[0].endsWith("pr-hold.ts") ? scriptSays(args, prHold) : undefined;
+  return file === "node" && args[0].endsWith("pr-hold-cli.ts") ? scriptSays(args, prHold) : undefined;
 };
 
 /**

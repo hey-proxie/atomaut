@@ -1,16 +1,13 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the command table's test reads this declaration only from a line comment
-// command: process -- a ticket's long-running processes: start, list, log, restart and stop one that outlives the session (HEY-261)
 /**
  * `atomaut process start|list|log|restart|stop`: a server a run needs for longer than its session is owned by its TICKET. Each runs in a transient systemd user service of its own, `atomaut-ticket-<KEY>-<name>.service`, outside the run's scope,
  * herdr's unit and the instance's, so restarting any of them does not reach it. A supervisor in the unit (`supervisor.ts`) holds the retries and the time limit; the board stops what a finished ticket left (`pass.ts`).
  *
  * IT TALKS TO SYSTEMD AND TO FILES, NOT TO THE BOARD, so it works while the board restarts.
  */
-import { existsSync, realpathSync, statSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
 import { NO_SESSION_BUS, SESSION_BUS_ENV } from "../../lib/session-bus.ts";
@@ -65,8 +62,8 @@ class Refusal extends Error {
 }
 
 /** `argv` as the shell gave it: a flag that is not `process`'s own is refused, and the command after `--` keeps its flags. */
-async function runFromShell(argv: readonly string[]): Promise<void> {
-  refuseUnknownFlags(FLAGS, { entry: import.meta.url, command: "atomaut process", argv: [...ownArguments(argv)] });
+export async function runFromShell(argv: readonly string[]): Promise<void> {
+  refuseUnknownFlags(FLAGS, { entry: new URL("../../commands/ticket-mode/ticket-process/command-cli.ts", import.meta.url).href, command: "atomaut process", argv: [...ownArguments(argv)] });
   process.exitCode = await main(argv);
 }
 
@@ -204,7 +201,6 @@ async function refuseTakenPort({ machine, stateDir }: ProcessDependencies, port:
   const holder = allRecords(stateDir).records.find(({ key, spec }) => live.includes(processUnit(key, spec.name)) && spec.ports.includes(port));
   throw new Refusal(`${problem}${holder === undefined ? "" : ` by ${holder.key}'s process ${holder.spec.name}`}: nothing was started`);
 }
-
 
 /**
  * Start the unit of `spec`, whose folder is `dir`, for the ticket `key` over `deps`. The state is written first, so that the board never finds a unit with no record. A `systemd-run` that was given up on may still have started it, so the
@@ -351,7 +347,6 @@ async function restart(call: Call): Promise<number> {
   return untilReady(deps, owned.key, { dir: directory, spec });
 }
 
-
 /** `process stop`: end the process `call` names and everything it started. One that has ended is left as it is. */
 async function stop(call: Call): Promise<number> {
   const { deps, owned } = call;
@@ -393,5 +388,3 @@ async function stopUnit(dependencies: ProcessDependencies, unit: string, directo
 const OWNERS_VERBS: ReadonlySet<string> = new Set(["list", "log", "stop"]);
 
 const VERBS: Readonly<Record<string, Verb>> = { start, list, log, restart, stop };
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) await runFromShell(process.argv.slice(2));

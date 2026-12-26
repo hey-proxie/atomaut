@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { programEnvironment } from "../../bin.ts";
+import { programEnvironment } from "../../bin-program.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
 import { withoutStateDirectory } from "../../lib/undeclared-host-fixture.ts";
 import { boardKey, boardKeyPath } from "../../ticket-mode/remote-access/board-key.ts";

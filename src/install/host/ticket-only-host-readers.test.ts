@@ -23,7 +23,7 @@ import { readTestsFirstFlag } from "../../merge-guard/safety-verdict.ts";
 import { readSpecLintFlag } from "../../row-file/roadmap-and-milestone-checks.ts";
 import { readMessagingConfig } from "../../messaging/config.ts";
 import { trackerRepository } from "../../messaging/ledger/state.ts";
-import { readPrimaryDrift, updatePrimary } from "../../update-primary.ts";
+import { readPrimaryDrift, updatePrimary } from "../../update-primary-program.ts";
 import { blankRepositoryIn } from "../../plugins/blank-repository.ts";
 import { realExec, realExecAsync } from "../../plugins/real-seams.ts";
 import type { ExecResult } from "../../plugins/manifest.ts";

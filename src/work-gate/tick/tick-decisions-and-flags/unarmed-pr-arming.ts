@@ -5,7 +5,7 @@
 import { githubTicketAdapter, TRACKER } from "../../../ticket-port/github-adapter.ts";
 import type { UnarmedFacts } from "../../pr-orders/pr-gate-readings.ts";
 import { settleOutsideArm, settleOutsideRefusals } from "../../pr-orders/pr-gate-readings.ts";
-import { armedAlready, EXIT as ARM_EXIT, runArmPr } from "../../../pulls/arm-pr.ts";
+import { armedAlready, EXIT as ARM_EXIT, runArmPr } from "../../../pulls/arm-pr-program.ts";
 import { greenUnheldPrNumbers } from "../../causes/pr-checks.ts";
 import { readEjections, readReenqueueState, requeueEjected } from "../../causes/pr-ejected.ts";
 import { defaultRun, repositoryNow } from "../../reads/read-memo-and-exit.ts";

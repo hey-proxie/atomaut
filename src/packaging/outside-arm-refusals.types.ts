@@ -1,4 +1,4 @@
-import type { OutsideArmPr } from "../pulls/auto-arm-sweep.ts";
+import type { OutsideArmPr } from "../pulls/auto-arm-sweep-program.ts";
 import type { Lane } from "../ownership/lane-ownership.ts";
 import type { FakeRowPull } from "../plugins/fakes/code-host-rows.ts";
 

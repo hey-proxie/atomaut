@@ -467,7 +467,7 @@ test("a manual run of the CLI reads the previous line and writes nothing", () =>
   mkdirSync(stateDirectory, { recursive: true });
   const path = join(stateDirectory, READINGS_FILE);
   writeFileSync(path, readingsText(YESTERDAY));
-  const out = execFileSync(process.execPath, [new URL("../org-retro.ts", import.meta.url).pathname, "--now=2026-10-02T00:00:00Z"],
+  const out = execFileSync(process.execPath, [new URL("../commands/org-retro-cli.ts", import.meta.url).pathname, "--now=2026-10-02T00:00:00Z"],
     { encoding: "utf8", env: { HOME: home, PATH: "", ATOMAUT_HOST: hostFileWithoutStateDirectory() } });
   assert.match(out, /Against the previous reading, 2026-10-01:/, "it compared against the line");
   assert.equal(readFileSync(path, "utf8"), readingsText(YESTERDAY), "and wrote nothing");

@@ -1,7 +1,4 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: close the issues a merged PR declared, because a bot merge does not close them itself
 /**
  * Imports must be relative, never a package specifier: this job runs with `actions/checkout` and no install or build, so a package would resolve to a `dist/` that does not exist.
  * `claim-labels.ts`, `leak-patterns.ts` and `waiting-condition.ts` import nothing, so none of them can be part of a cycle.
@@ -13,8 +10,7 @@ import { execFileSync } from "node:child_process";
 import { settleClosedStatus } from "./settle-closed-status.ts";
 import { moveProjectStatus } from "./row-claim.ts";
 import { scopedStatus } from "./board/board-snapshot.ts";
-import { realpathSync } from "node:fs";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { stripClaimLabelsVia } from "./claims/claim-label-strip.ts";
 import { REPO } from "./project/project-identity.ts";
@@ -73,8 +69,8 @@ export function main() {
 
 function refuseUnknownJobFlags(): void {
   refuseUnknownFlags([], {
-    entry: import.meta.url,
-    command: "node packages/agent-org/src/close-rows-for-merged-pr.ts <pr-number>",
+    entry: new URL("./commands/close-rows-for-merged-pr-cli.ts", import.meta.url).href,
+    command: "node packages/agent-org/src/commands/close-rows-for-merged-pr-cli.ts <pr-number>",
   });
 }
 
@@ -83,7 +79,7 @@ function repositoryAndNumberOrExit(): RepositoryAndNumber {
   const number = process.argv.slice(2).find((a) => /^\d+$/.test(a));
   if (!repository || !number) {
     console.error("CANNOT ASK: need GITHUB_REPOSITORY and a PR number.\n"
-      + "  node packages/agent-org/src/close-rows-for-merged-pr.ts <pr-number>");
+      + "  node packages/agent-org/src/commands/close-rows-for-merged-pr-cli.ts <pr-number>");
     process.exit(EXIT.CANNOT_ASK);
   }
   return { repo: repository, number };
@@ -422,7 +418,6 @@ export function stripClaimLabels(rowNumber: number, labels: string[], options: S
   stripClaimLabelsVia(rowNumber, labels, { repo, gh, say: (line) => console.log(line), logPrefix });
 }
 
-
 /**
  * How many of the newest rows (open and closed) the verify-row lookup reads: two pages of a hundred. A verify row older than that is not seen, which is the price: the lookup exists for the re-run of a close that already filed one, and that row is as new as the merge.
  */
@@ -460,12 +455,10 @@ function addSubIssueOf(repository: string, child: number, parent: number): void 
 
 function boardOrSay(child: number): string | null {
   try {
-    execFileSync(process.execPath, [fileURLToPath(new URL("./row-file.ts", import.meta.url)), `--board=${child}`], { encoding: "utf8", stdio: "pipe" });
+    execFileSync(process.execPath, [fileURLToPath(new URL("./commands/row-file-cli.ts", import.meta.url)), `--board=${child}`], { encoding: "utf8", stdio: "pipe" });
     return null;
   } catch (error) {
     const said = (error as ExecFailure);
     return (said.stderr || said.stdout || said.message).trim().split("\n", 1)[0];
   }
 }
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

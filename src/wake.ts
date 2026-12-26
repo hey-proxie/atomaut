@@ -1,13 +1,9 @@
-#!/usr/bin/env node
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: wake -- deliver work-gate's orders to the sessions that can take them. The other half of #912.
 /**
  * No session may keep its own cron that wakes a model: a session that can wake itself will, and nothing in the repository would see it.
  */
 import { homeHostConfig } from "./host/host-config.ts";
 import { carriedKeys, isDigestDue, digestPathFrom, flushOrders, isRedMainOrder, readDigest, ridingDigest, routeOrders, settleRidden } from "./routes/triage-route.ts";
-import { pathToFileURL } from "node:url";
-import { readFileSync, writeFileSync, mkdirSync, realpathSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { refuseUnknownFlags, flagValue } from "./lib/cli-flags.ts";
 import { decisionLogPathFrom, decisionSwitchesPath } from "./decisions/decision-provider.ts";
@@ -96,7 +92,7 @@ function startTick(argv: string[]) {
 
 function refuseUnknownTickFlags(): void {
   refuseUnknownFlags(["--ledger", "--roster", "--cycles", "--worktrees-dir"], {
-    entry: import.meta.url, command: "node packages/agent-org/src/wake.ts",
+    entry: new URL("./commands/wake-cli.ts", import.meta.url).href, command: "node packages/agent-org/src/commands/wake-cli.ts",
   });
 }
 
@@ -468,5 +464,3 @@ async function routedTodo({ candidates, own, heldFyis, digestFile, facts }: Rout
   const flushed = flushOrders(pending, carriedKeys(riding.rides), now);
   return { todo: [...riding.orders, ...flushed.orders], rides, digestRides: new Map([...riding.rides, ...flushed.rides]) };
 }
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) await main();

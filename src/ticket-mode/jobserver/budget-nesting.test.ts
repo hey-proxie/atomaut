@@ -11,7 +11,7 @@ import { RUN_UNIT_ENV } from "../run-scope/scope.ts";
 import { JOBS_ENV, MEMORY_ENV, RUN_ENV } from "./budget-arguments.ts";
 import type { GroupEnding } from "./budget-nesting.types.ts";
 
-const COMMAND = new URL("./budget-command.ts", import.meta.url).pathname;
+const COMMAND = new URL("../../commands/ticket-mode/jobserver/budget-cli.ts", import.meta.url).pathname;
 const BOUND_MS = 30_000;
 
 

@@ -1,6 +1,3 @@
-#!/usr/bin/env node
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: produce the #623 four-fact inventory of every branch on origin with no open PR and commits
 /**
  * The command note above runs on: main lacks -- read-only, modifies nothing -- `pnpm run branches:inventory`.
  * The classification lives in `branch-inventory.ts`, which spawns nothing, so the no-token acceptance job runs that file, not this one, which reads git and `gh`.
@@ -8,8 +5,6 @@
  * Deleting is not in scope: a branch is deleted by its owner, so this tool has no closing path at all.
  */
 import { execFileSync } from "node:child_process";
-import { pathToFileURL } from "node:url";
-import { realpathSync } from "node:fs";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { REPO } from "../project/project-identity.ts";
 import { sandboxGitEnvironment } from "../lib/git-environment.ts";
@@ -34,8 +29,8 @@ const defaultRun = (command: string, commandArguments: string[]): string =>
  */
 const ghRun = (commandArguments: string[]): string => rows().runnerWith({ withoutGitEnv: true, maxBuffer: MAX_BUFFER, echo: false })(commandArguments);
 
-function main() {
-  refuseUnknownFlags([], { entry: import.meta.url, command: "pnpm run branches:inventory" });
+export function main() {
+  refuseUnknownFlags([], { entry: new URL("../commands/worktree/branch-inventory-report-cli.ts", import.meta.url).href, command: "pnpm run branches:inventory" });
   const { counts, reconciliation, facts } = inventory();
   const drift = driftText(reconciliation.drift);
   process.stdout.write(`Read ${new Date().toISOString()} from origin after \`git fetch --prune origin\`, so deleted branches are not counted.\n\n`
@@ -185,4 +180,3 @@ export function countsNow({ run = defaultRun } = {}) {
     merged: ahead.length - unmerged.length, unmerged: unmerged.length,
     commits: unmerged.reduce((a, b) => a + b, 0) };
 }
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

@@ -9,7 +9,7 @@ import { appendFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { GATE_SPANS_ENV, endGateSpan, largestSpans, readGateSpans } from "../lib/spawn-census.ts";
 import { workGateSource } from "../lib/work-gate-source.ts";
-import { EXIT, gateSpansOf } from "../work-tick.ts";
+import { EXIT, gateSpansOf } from "../work-tick-program.ts";
 import { withTemporaryDirectory } from "./tick-run-fixture.ts";
 import { tickHere } from "./tick-in-process.test.support.ts";
 import type { TickAnswers } from "./tick-in-process.types.ts";

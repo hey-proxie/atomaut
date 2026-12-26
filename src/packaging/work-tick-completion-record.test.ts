@@ -16,7 +16,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { EXIT } from "../work-tick.ts";
+import { EXIT } from "../work-tick-program.ts";
 import { COMPLETION_FILE, completionPath, readCompletion, writeCompletion } from "../lib/tick-completion.ts";
 import { DEFAULT_INCIDENT_CONFIG, gateCrashEvents } from "../messaging/sources/incidents.ts";
 import { TICK_INTERVAL_MS } from "../messaging/sources/stall.ts";
@@ -132,7 +132,7 @@ test("#3040 POSITIVE CONTROL: 63 consecutive intervals in which each tick comple
 });
 
 test("#3040: every way out of main() goes through finish(), so none can skip the record", () => {
-  const source = readFileSync(join(SRC, "work-tick.ts"), "utf8");
+  const source = readFileSync(join(SRC, "work-tick-program.ts"), "utf8");
   assert.equal((source.match(/process\.exit\(/g) ?? []).length, 1, "ONE exit in the tick (finish), so no path out of main() skips the record");
   assert.equal((source.match(/hands\.exit\(/g) ?? []).length, 1, "and `finish` alone asks for it");
 });

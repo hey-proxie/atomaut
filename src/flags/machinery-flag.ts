@@ -1,12 +1,8 @@
-#!/usr/bin/env node
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: machinery:flag -- turn a machinery flag on or off, or list them: `on|off <name> [--signals=a,b] --session=<you>`, or `list`
 /**
  * A leaf of the gate: it names the flags and reads the file the readers read, and runs no tick.
  */
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import { writeJsonObject } from "../claims/claim-stall.ts";
 import { BOARD_TRUTH_PAIR_FLAG } from "../org-health/board-truth-and-access-readings.ts";
 import { CANARY_STATE_FILE } from "../org-health/claim-and-tick-readings.ts";
@@ -176,5 +172,3 @@ function refuse(text: string, writeError: TextWriter): number {
   writeError(text);
   return REFUSED;
 }
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) process.exitCode = main(process.argv.slice(2));

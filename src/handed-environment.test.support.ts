@@ -1,4 +1,4 @@
-import type { HandedEnvironment } from "./work-tick.ts";
+import type { HandedEnvironment } from "./work-tick-program.ts";
 
 /** The variables a tick hands down, kept in a record of the test's own instead of `process.env`, for the test to read back. */
 export class HandedVariables implements HandedEnvironment {

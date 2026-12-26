@@ -1,14 +1,9 @@
-#!/usr/bin/env node
 // @ts-check
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// command: token-audit -- what the org actually spent, read from the transcripts it already writes.
 /**
  * It calls no API: it reads the transcripts `claude` and `codex` already write.
  */
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
-import { realpathSync } from "node:fs";
 import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
 import type { Roots, Turn, TurnKey, TurnReader, TurnsOfText, TurnTotals } from "./token-audit.types.ts";
 
@@ -20,8 +15,8 @@ export const EXIT = { REPORTED: 0, CANNOT_ASK: 2 };
  * A cache read rate that is not overwhelming would mean the two-minute cadence is buying nothing, since the tick keeps prefixes warm.
  * Codex rollouts carry no org session name, since they are the reviewers and their prompt comes through herdr rather than `addressed()`, so they are named `codex-reviewers`.
  */
-function main() {
-  refuseUnknownFlags(["--claude-root", "--codex-root", "--since"], { entry: import.meta.url, command: "node packages/agent-org/src/accounts/token-audit.ts" });
+export function main() {
+  refuseUnknownFlags(["--claude-root", "--codex-root", "--since"], { entry: new URL("../commands/accounts/token-audit-cli.ts", import.meta.url).href, command: "node packages/agent-org/src/commands/accounts/token-audit-cli.ts" });
   const roots = rootsOf(process.argv);
   const since = flagValue(process.argv, "since");
   const turns = turnsOfRoots(roots);
@@ -335,5 +330,3 @@ export function sessionOf(text: string) {
     .toSorted((a, b) => a.index - b.index);
   return found.length > 0 ? found[0][1] : null;
 }
-
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();
