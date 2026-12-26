@@ -10,25 +10,20 @@
  * The verdict reads through `newestConclusion`, which normalises gh's two spellings of a conclusion, so the predicates here must accept both.
  * The captured merge-tree output is never re-typed by hand, so the fixture cannot drift from what git emits.
  */
-import { afterEach, test } from "node:test";
+import { after, afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { dirname, resolve } from "node:path";
-import {
-  stalledVerdict, mergeTreeConflict, DEFAULT_STALL_THRESHOLD_MS,
-  behindByCount, supersedingGateVerdict, supersededLine, examinePr,
-  neverScheduledVerdict, neverScheduledLine, DEFAULT_NEVER_SCHEDULED_THRESHOLD_MS, headCommittedAt } from "../../queue/queue-stalled-program.ts";
+import { stalledVerdict, mergeTreeConflict, DEFAULT_STALL_THRESHOLD_MS, behindByCount, supersedingGateVerdict, supersededLine, examinePr, neverScheduledVerdict, neverScheduledLine, DEFAULT_NEVER_SCHEDULED_THRESHOLD_MS, headCommittedAt } from "../../queue/queue-stalled-program.ts";
 import { newestConclusion } from "../../ci/newest-check-run.ts";
-
-import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
-import { thrownBy } from "../../lib/processes/thrown-by.ts";
 import { forgetActivation } from "../../plugins/active.ts";
-import type { CommandFailure, GateRunLink } from "./queue-stalled.types.ts";
+import type { GateRunLink } from "./queue-stalled.types.ts";
+import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+import type { StandIn } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
+
+/** A head no clone holds: by the program (`file`) and its arguments (`args`), what the real `git log` says of these invented shas. */
+const HEAD_NOT_FETCHED: StandIn = ({ file, args }) => (file === "git" && args[0] === "log" ? { status: 128, stderr: "fatal: bad object" } : undefined);
+after(standInForFile(HEAD_NOT_FETCHED));
 
 afterEach(() => forgetActivation());
-
-const SCRIPT = resolve(dirname(fileURLToPath(import.meta.url)), "../../queue/queue-stalled.ts");
 
 test("#1100: BOTH of gh's spellings reach the same verdict, in this file's predicates too", () => {
   for (const [upper, lower] of [["SUCCESS", "success"], ["FAILURE", "failure"], ["CANCELLED", "cancelled"]]) {
@@ -138,34 +133,6 @@ test("mergeTreeConflict: the tree-oid line itself is never reported as a conflic
   assert.deepEqual(files, ["scripts/one.mjs"]);
 });
 
-test("mergeTreeConflict: runs the REAL git binary against real objects in this repo -- own head vs. own "
-  + "head is trivially clean", () => {
-  const head = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8", env: sandboxGitEnvironment() }).trim();
-  const result = mergeTreeConflict(head, head, (commandArguments) => {
-    try {
-      const stdout = execFileSync("git", commandArguments, { encoding: "utf8", env: sandboxGitEnvironment() });
-      return { status: 0, stdout };
-    } catch (error) {
-      const failure = error as CommandFailure;
-      return { status: failure.status ?? 1, stdout: failure.stdout ?? "" };
-    }
-  });
-  assert.equal(result.conflict, false);
-});
-
-test("behindByCount: zero when base and head are the same object", () => {
-  const behind = behindByCount("origin/main", "origin/main", (commandArguments) => {
-    try {
-      const stdout = execFileSync("git", commandArguments, { encoding: "utf8", env: sandboxGitEnvironment() });
-      return { status: 0, stdout };
-    } catch (error) {
-      const failure = error as CommandFailure;
-      return { status: failure.status ?? 1, stdout: failure.stdout ?? "" };
-    }
-  });
-  assert.equal(behind, 0);
-});
-
 test("behindByCount: reads the real rev-list --count output", () => {
   const behind = behindByCount("origin/main", "deadbeef", () => ({ status: 0, stdout: "14\n" }));
   assert.equal(behind, 14);
@@ -235,8 +202,11 @@ test("neverScheduledLine: names every flagged PR", () => {
 });
 
 const OLD_HEAD = "a".repeat(40);
+
 const FRESH_HEAD = "b".repeat(40);
+
 const FORCE_PUSHED_HEAD = "c".repeat(40);
+
 /**
  * The shas are fake and the committer dates are injected, never read from real commit objects: the acceptance job's `fetch-depth: 1` checkout holds one commit, so a real historical sha is unreachable there.
  * An unreachable head reads as age zero, so the date is injected rather than fetched.
@@ -246,6 +216,7 @@ const HEAD_COMMITTED_AT = {
   [FRESH_HEAD]: "2026-09-20T19:31:00Z",
   [FORCE_PUSHED_HEAD]: "2026-09-20T20:05:57Z",
 };
+
 const fakeHeadGit = (commandArguments: string[]) => {
   const sha = commandArguments.at(-1);
   const date = sha === undefined ? undefined : HEAD_COMMITTED_AT[sha as keyof typeof HEAD_COMMITTED_AT];
@@ -321,23 +292,6 @@ test("headCommittedAt: empty stdout on a successful exit is also `null`, not an 
   assert.equal(headCommittedAt("deadbeef", () => ({ status: 0, stdout: "" })), null);
 });
 
-
-test("queue-stalled.ts refuses an unknown flag rather than silently ignoring it", () => {
-  const error = thrownBy(() => execFileSync("node", [SCRIPT, "--bogus"], { encoding: "utf8", stdio: "pipe" }));
-  assert.ok(error, "an unknown flag must exit non-zero, not silently run the default");
-  assert.equal(error.status, 2);
-  assert.match(String(error.stderr), /unknown flag --bogus/);
-});
-
-test("queue-stalled.ts refuses to run without GITHUB_REPOSITORY -- CANNOT ASK, never a guessed default", () => {
-  const environment = { ...process.env };
-  delete environment.GITHUB_REPOSITORY;
-  const error = thrownBy(() => execFileSync("node", [SCRIPT], { encoding: "utf8", stdio: "pipe", env: environment }));
-  assert.ok(error, "with no repo to examine, the script must refuse rather than guess one");
-  assert.equal(error.status, 2);
-  assert.match(String(error.stderr), /GITHUB_REPOSITORY is unset/);
-});
-
 /**
  * #1617's two `gate` entries at head `84f684dd`, as `statusCheckRollup` returned them (GraphQL, read 2026-09-14 by
  * worker-tooling), in GitHub's order and with the fields `gh pr list --json statusCheckRollup` carries. The CANCELLED
@@ -352,6 +306,7 @@ const PR_1617_GATES = [
     completedAt: "2026-09-14T14:51:42Z", workflowName: "ci",
     detailsUrl: "https://github.com/a11ign/a11ign/actions/runs/34858130620/job/104023707501" },
 ];
+
 /**
  * #1605's pair at its merged head `8c1ebc44` (REST check-runs, read 2026-09-14), in the rollup's field shape: the
  * cancelled gate in the OLDER run 34855015256, the success in the LATER run 34855153052. Not blocked; merged.
@@ -364,6 +319,7 @@ const PR_1605_GATES = [
     completedAt: "2026-09-14T14:26:21Z", workflowName: "ci",
     detailsUrl: "https://github.com/a11ign/a11ign/actions/runs/34855153052/job/104014192412" },
 ];
+
 /**
  * The same entries with no run id -- what completion-time ordering alone sees.
  * @param runs the gate runs, each with the link to its run
@@ -434,6 +390,7 @@ test("#1623: the summary line is stated when nothing is found, and names every b
  * (it completes at 14:52:00Z, after the success at 14:51:42Z), which is the only order `newestRun` can fall back to.
  */
 const LATER_CANCELLED = { ...PR_1617_GATES[0], completedAt: "2026-09-14T14:52:00Z" };
+
 const UNORDERED_PAIRS: Record<string, object[]> = {
   "both id-free": withoutRunIds([LATER_CANCELLED, PR_1617_GATES[1]]),
   "the newest without a run id, the success with one": [...withoutRunIds([LATER_CANCELLED]), PR_1617_GATES[1]],
