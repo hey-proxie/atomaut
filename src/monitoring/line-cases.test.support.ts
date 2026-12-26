@@ -208,6 +208,17 @@ export const STILL_ERRORS: readonly [string, string][] = [
 
 const FAILED_ID = "d9b373ed55a64feb8242e02dbe79a49c";
 
+const DOWNLOAD = "update-notifier-download.service";
+/** What systemd's line about a unit that starts or stops begins with, its id, and the event it is counted as. */
+const JOB_LINES = [
+  ["Starting", "7d4958e842da4a758f6c1cdc7b36dcc5", "log"],
+  ["Finished", "39f53479d3a045ac8e11786248231fbf", "started"],
+  ["Stopping", "de5b426a63be47a7b6ac3eaac82e2f6f", "log"],
+  ["Stopped", "9d1aaa27d60140bd96365438aad20286", "log"],
+] as const;
+/** The line that begins with `verb`, of a unit whose description says "failed". */
+const jobLine = (verb: string) => `${verb} ${DOWNLOAD} - Download data for packages that failed at package install time...`;
+
 import type { EventCase } from "./line-cases.test.support.types.ts";
 
 /** A journal line's fields, and the event, level and unit it is counted as. */
@@ -216,6 +227,9 @@ export const EVENT_CASES: readonly EventCase[] = [
   { name: "a unit's failure", fields: { message: "x", MESSAGE_ID: FAILED_ID, USER_UNIT: "b.service", _SYSTEMD_UNIT: "user@1000.service", _CMDLINE: "secret" }, event: "failed", level: "error", unit: "b.service" },
   { name: "a restart", fields: { message: "x", MESSAGE_ID: "5eb03494b6584870a536b337290809b3", UNIT: "c.service" }, event: "restart", level: "info", unit: "c.service" },
   { name: "a success", fields: { message: "x", MESSAGE_ID: "39f53479d3a045ac8e11786248231fbf", SYSLOG_IDENTIFIER: "d" }, event: "started", level: "info", unit: "d" },
+  ...JOB_LINES.map(([verb, MESSAGE_ID, event]) => ({ name: `${verb} a unit whose description says failed`, fields: { message: jobLine(verb), MESSAGE_ID, UNIT: DOWNLOAD }, event, level: "info" as const, unit: DOWNLOAD })),
+  { name: "the same words with no id of systemd's", fields: { message: jobLine("Finished"), UNIT: DOWNLOAD }, event: "log", level: "error", unit: DOWNLOAD },
+  { name: "a start line at a priority of error", fields: { message: jobLine("Starting"), MESSAGE_ID: JOB_LINES[0][1], PRIORITY: "3", UNIT: DOWNLOAD }, event: "log", level: "error", unit: DOWNLOAD },
   { name: "a run scope's failure", fields: { message: `${RUN_SCOPE}: Failed with result 'oom-kill'.`, MESSAGE_ID: FAILED_ID, PRIORITY: "3", USER_UNIT: RUN_SCOPE }, event: "log", level: "info", unit: RUN_SCOPE },
   { name: "a unit's failure that states info", fields: { message: "it failed level=info", MESSAGE_ID: FAILED_ID, USER_UNIT: "b.service" }, event: "failed", level: "error", unit: "b.service" },
   { name: "a priority of error that states info", fields: { message: "x level=info", PRIORITY: "3", _SYSTEMD_USER_UNIT: "e.service" }, event: "log", level: "error", unit: "e.service" },

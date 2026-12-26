@@ -4,8 +4,8 @@ export type Level = "info" | "warn" | "error";
 /** A journal entry as the rules shape it: its unit, its event and its level. */
 export type Shaped = Readonly<{ unit: string; event: string; level: Level }>;
 
-/** What the rules judge a journal line by: its unit, message, event and priority. */
-export type RuleLine = Readonly<{ unit: string; line: string; event: string; priority: number }>;
+/** What the rules judge a journal line by: its unit, message, event and priority, and whether it is systemd's own line of a unit that starts or stops. */
+export type RuleLine = Readonly<{ unit: string; line: string; event: string; priority: number; isJobLine: boolean }>;
 
 /** A line of a unit that is judged by its words, and whether systemd or its priority already calls it a failure. */
 export type WordsLine = Readonly<{ unit: string; line: string; isFailure: boolean }>;

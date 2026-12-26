@@ -146,6 +146,8 @@ transforms:
       if match(name, r'-auto-update\.service$') && match(line, r'^atomaut update:   /\S+: [+-]( |$)') { stated = "info" }
       if match(name, r'-instance\.service$') && match(line, r'^ticket:serve: (board|operator): \S+ pane \S+: typed (text|keys|choice) ') { stated = "info" }
       if match(line, r'^ansible-.*Invoked with') { stated = "info" }
+      # systemd's lines that a unit is starting, has started or finished, is stopping, or has stopped quote the unit's description, which may say "failed".
+      if includes(["7d4958e842da4a758f6c1cdc7b36dcc5", "39f53479d3a045ac8e11786248231fbf", "de5b426a63be47a7b6ac3eaac82e2f6f", "9d1aaa27d60140bd96365438aad20286"], .MESSAGE_ID) { stated = "info" }
       if stated != "" {
         level = stated
         if event == "failed" || priority <= 3 { level = "error" }
