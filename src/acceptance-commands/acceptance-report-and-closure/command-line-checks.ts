@@ -100,7 +100,7 @@ function fleetOrCorpusRefusal(command: string): Classification | null {
   return null;
 }
 
-function unmetClosureRefusal(command: string, capabilities: JobCapabilities, commands: CommandTable | null | undefined): Classification | null {
+function unmetClosureRefusal(command: string, capabilities: JobCapabilities, commands: CommandTable | undefined): Classification | null {
   const [firstUnmetClosure] = unmetCommandClosureRequirements(command, capabilities, commands);
   if (!firstUnmetClosure) return null;
   return { verdict: "refused",

@@ -31,11 +31,11 @@ export function boardOfPages(world: FakeRowsWorld, pages: number) {
 }
 
 /**
- * A row on the board at `status` (`null`: boarded with no Status), open unless it says otherwise; `ready` also labels it so.
+ * A row on the board at `status` (left out: boarded with no Status), open unless it says otherwise; `ready` also labels it so.
  * @param world the fake rows world to seed
  * @param number the issue number of the row
  * @param given the row's own fields, including its `status` and `ready`
- * @param given.status the row's Status on the board, `null` for none
+ * @param given.status the row's Status on the board, left out for none
  * @param given.ready whether the row also carries the `ready` label
  */
 export function onBoard(world: FakeRowsWorld, number: number, { status, ready = false, ...over }: BoardRowFacts & Partial<FakeRow> = {}) {

@@ -15,6 +15,7 @@ export interface DoorScenario {
   /** The commit read fails with something that is not GitHub's "No commit found". */
   commitReadFails?: boolean;
   /** The commit the folder the door runs in is checked out at, or null for a folder that is no checkout. */
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the fixture runs a left-out checkout in the test's own folder, and a test passes null for a folder that is no checkout
   checkout?: string | null;
   /** The verdict file cannot be written. */
   readOnlyVerdict?: boolean;
