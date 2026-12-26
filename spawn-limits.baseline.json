@@ -115,7 +115,6 @@
     "src/packaging/row-file/warnings.test.ts": 37,
     "src/packaging/row-reachability/ref-floor.test.ts": 11,
     "src/packaging/row-state/row-mode-cycle.test.ts": 1,
-    "src/packaging/row-state/shelved-circle.test.ts": 18,
     "src/packaging/seat-orders/fyi-does-not-wake-a-seat.test.ts": 38,
     "src/packaging/seat-orders/persistent-seat-running.test.ts": 5,
     "src/packaging/selection-bench/selection-funnels.test.ts": 1,

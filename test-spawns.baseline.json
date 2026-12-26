@@ -57,7 +57,6 @@
     "src/packaging/row-file/row-file-refuses-duplicate-title.test.ts",
     "src/packaging/row-file/row-file-refuses-unreadable-wait.test.ts",
     "src/packaging/row-state/row-mode-cycle.test.ts",
-    "src/packaging/row-state/shelved-circle.test.ts",
     "src/packaging/seat-orders/fyi-does-not-wake-a-seat.test.ts",
     "src/packaging/seat-orders/persistent-seat-running.test.ts",
     "src/packaging/selection-bench/selection-funnels.test.ts",
