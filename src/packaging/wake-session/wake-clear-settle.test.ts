@@ -5,7 +5,7 @@
  * The default `sleep` is the real one, so a default that became a no-op would make every test fast and the production path silently instant; the five seconds are paid on purpose.
  * The handoff case uses `worker-11`, since a handoff to a reviewer names no pull request and `reviewerMismatch` refuses it before any clear or compact question arises.
  */
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -16,6 +16,11 @@ import { COMPACT_THRESHOLD_TOKENS } from "../../wake/fyi-delivery-and-limits.ts"
 import { clearThenPrompt } from "../../sessions/prompt-session.ts";
 import { testEach } from "../../lib/test-each.ts";
 import type { DirectoryBody } from "../../claims/idle-claimant-stopped.types.ts";
+import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
+
+/** A delivery fetches before it types; the fetch succeeds and says nothing. */
+const quietGit = standInForFile(({ file }) => (file === "git" ? {} : undefined));
+after(quietGit);
 
 const ROSTER = ["ceo", "product-manager", "orchestrator", "worker-capture", "worker-judge", "worker-tooling"];
 const agents = (labels: string[]) => labels.map((label) => ({ label, status: "idle" }));
