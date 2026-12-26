@@ -47,7 +47,7 @@ const MEMORY = new WeakMap<PoolContext, Map<string, Memory>>();
  * @param entry the run whose note is written
  * @param again writes the note again, once the answerer has let go of it
  */
-export function readsForNote(context: PoolContext, entry: Entry, again: Reask): PoolContext["pullReads"] {
+export function askBeforeNote(context: PoolContext, entry: Entry, again: Reask): PoolContext["pullReads"] {
   const reads = new Map(context.pullReads);
   for (const { url } of openPulls(entry)) {
     withoutHeld(reads, url, (read) => isHeld(context, entry, { url, head: read.head, body: read.decision, again }));

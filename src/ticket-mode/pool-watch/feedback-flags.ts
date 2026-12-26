@@ -5,7 +5,7 @@ import { update } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { SETTLED } from "../queue/queue-entries-and-outcomes.ts";
 import { recordStaleBlock } from "../queue/queue-pull-heads.ts";
-import { readsForNote } from "../auto-answers/review-answer.ts";
+import { askBeforeNote } from "../auto-answers/review-answer.ts";
 import { isStaleBlockNote, staleBlockNote } from "../board-view/stale-block.ts";
 import { isReviewerDialogNote, reviewerDialogNote } from "../board-view/reviewer-dialog-note.ts";
 import { recordReviewerDialog } from "../queue/queue-reviewer-dialog.ts";
@@ -93,7 +93,7 @@ function flagHandedBack(context: PoolContext, key: string, record: HandedBackRec
 
 
 /** A decision the reviewer asks for (HEY-82). It is flagged ahead of the stale block: a block with a decision asked over it reads as the decision, not as nobody answering it. */
-const DECISION_NOTE: ReadNote = { noteOf: decisionNoteOf, record: recordDecisionVerdict, readsFor: readsForNote };
+const DECISION_NOTE: ReadNote = { noteOf: decisionNoteOf, record: recordDecisionVerdict, readsFor: askBeforeNote };
 
 /** A reviewer stopped on a dialog it cannot answer (A11-221): the card quotes the dialog's first line. */
 const DIALOG_NOTE: ReadNote = { noteOf: reviewerDialogNote, record: (queue, { key, note, now }) => recordReviewerDialog(queue, key, { note, now }) };
