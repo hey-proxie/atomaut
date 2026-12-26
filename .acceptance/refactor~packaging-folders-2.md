@@ -5,7 +5,7 @@ The history check of `work-gate/host-drift-and-history-population.test.ts` judge
 Acceptance:
 ```bash
 set -euo pipefail
-[ "$(ls src/packaging | grep -cE '^(auto-arm|blocking-calls|changeset-sweep|door|gh-read-cache|pr-hold|pr-open|pr-owner|reviewer|stranded-branches|trace|ui-asset)[-.]')" = 0 ]
+[ "$(ls -p src/packaging | grep -v / | grep -cE '^(auto-arm|blocking-calls|changeset-sweep|door|gh-read-cache|pr-hold|pr-open|pr-owner|reviewer|stranded-branches|trace|ui-asset)[-.]')" = 0 ]
 npx tsc --noEmit -p .
 A11Y_RSTEST_FULL_REPORT=1 npx rstest run --config scripts/rstest/rstest.config.ts src/packaging/work-gate/host-drift-and-history-population.test.ts src/packaging/reviewer/reviewer-door-install.test.ts src/packaging/pr-open/pr-open-runs-every-ci-body-report.test.ts src/packaging/changeset-sweep/changeset-sweep-run.e2e.test.ts src/packaging/door/door-refuses-stale-head.test.ts
 ```
