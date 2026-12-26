@@ -18,7 +18,7 @@ const FIXTURE_ARGS = () => ({
     statusCheckRollup: [{ name: "ci", status: "COMPLETED", conclusion: "SUCCESS" }],
     author: { login: "worker-judge" }, comments: [{ body: "a comment" }], labels: [{ name: "lane:any" }] }],
   readyRows: [{ number: 9001, title: "a ready row", labels: [] }],
-  promotableRows: [], chairmanBlocked: [], prFiles: [], drain: false,
+  promotableRows: [], chairmanBlocked: [], prFiles: [], drain: false, primaryDrift: null,
 });
 
 /**
@@ -53,7 +53,7 @@ test("the JSON round trip of `args` leaves `decide`'s answer unchanged on a fixt
   const before = JSON.stringify(arguments_);
   survives(arguments_);
   assert.equal(JSON.stringify(arguments_), before, "and `decide` did not mutate its arguments, which the tap records AFTER the call");
-  assert.ok(decide(arguments_ as Parameters<typeof decide>[0]).length > 0, "the fixture makes `decide` say something, so equal-and-empty is not the whole test");
+  assert.ok(decide(JSON.parse(before)).length > 0, "the fixture makes `decide` say something, so equal-and-empty is not the whole test");
 
   const withMap = { ...FIXTURE_ARGS(), prFiles: new Map([[7, ["a.ts"]]]) as unknown as never[] };
   assert.throws(() => survives(withMap), "a Map in `args` FAILS the round-trip check");

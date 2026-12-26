@@ -54,7 +54,7 @@ holdBudgetForThisTick();
  * @param options.openRows the open rows
  * @param options.prs the open pull requests
  * @param options.closings the closings `decide` was given
- * @param options.claimFacts the open claims' facts, `undefined` when the tick never reported them
+ * @param options.claimFacts the open claims' facts, `null` when the stall tick reported none
  */
 export function reportClearingDrops({ openRows = [], prs, closings, claimFacts }: Parameters<typeof decide>[0]) {
   process.stderr.write(blockerClearedReading(openRows, { today: todayIso(), nowMs: Date.now(), openPrs: prs, closings, claimFacts }).log.join(""));

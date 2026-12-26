@@ -21,7 +21,8 @@ export type OrgHealthIo = {
   onBoardTruthOffers?: (count: number | null) => void;
   // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- gh refuses the release-run read as null (readReleaseRuns, org-health/release-run-readings.ts:88, called in org-health.ts:121), and undefined is a seam the caller does not name (the noRead default in tick-facts-and-seams.ts:62)
   readReleaseRuns?: () => import("../../org-health/release-run-readings.types.ts").ReleaseRuns | null | undefined;
-  readReleaseFailures?: () => import("../../org-health/release-run-readings.types.ts").ReleaseFailureRead[] | undefined;
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- release-failure-alarm.test.ts passes null for an unread list, which `releaseFailureReadings` reads (org-health/sweep-readings.ts), and undefined is a seam the caller does not name (the noRead default).
+  readReleaseFailures?: () => import("../../org-health/release-run-readings.types.ts").ReleaseFailureRead[] | null | undefined;
   raiseReleaseIncidents?: (reads: import("../../org-health/release-run-readings.types.ts").ReleaseFailureRead[]) => void;
   // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- gh refuses the fleet-build issue read as null (readFleetBuildIncidents, org-health/fleet-build-readings.ts:30), and undefined is a seam the caller does not name (the noRead default in tick-facts-and-seams.ts:62)
   readFleetBuildIncident?: () => import("../../org-health/fleet-build-readings.types.ts").FleetBuildIncident[] | null | undefined;

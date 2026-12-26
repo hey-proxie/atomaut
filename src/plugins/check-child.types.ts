@@ -2,7 +2,7 @@ import type { PickScope } from "../ticket-mode/settings/index.types.ts";
 import type { PluginCheck } from "./manifest.types.ts";
 
 /** What the checks run on: this machine's state folder, Pick scope, clones and dependency epic, as the board started with them. */
-export type CheckScope = Readonly<{ stateDir: string; pick: PickScope; clones: Readonly<Record<string, string>>; dependencyEpic: string | null }>;
+export type CheckScope = Readonly<{ stateDir: string; pick: PickScope; clones: Readonly<Record<string, string>>; dependencyEpic?: string }>;
 
 /** Whose checks to run, and on which host file. */
 export type CheckRequest = CheckScope & Readonly<{ hostPath: string; plugin: string | null }>;

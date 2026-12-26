@@ -2,7 +2,8 @@
 export type PhaseTiming = { wallMs: number; cpuMs?: number };
 
 /** The part of a `tick-cost` line the record reads. */
-export type CostLine = { at: number; wallMs: number; prestartMs: number | null; cpuMs: { self: number; children: number }; phases: Record<string, PhaseTiming> };
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the writer gives null when systemd gives no time (work-tick/unit-facts.ts), and a line read from the cost file may lack the key, which `isTimedLine` accepts.
+export type CostLine = { at: number; wallMs: number; prestartMs?: number | null; cpuMs: { self: number; children: number }; phases: Record<string, PhaseTiming> };
 
 /** One slow tick as the table shows it: `startedAt` is when the unit's process began, `wallMs` includes `ExecStartPre`. */
 export type SlowTick = { startedAt: number; wallMs: number; cpuMs: number; phase: string; phaseWallMs: number; phaseCpuMs: number | null };

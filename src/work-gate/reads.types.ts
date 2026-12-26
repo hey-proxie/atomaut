@@ -31,6 +31,7 @@ export type MergedPr = { number: number; headRefName: string; mergedAt: string; 
 export type DueIndexArguments = { path: string; repo: string; rows: any[]; };
 
 /** The options of `readOpenRows`: how commands run, the conditional reader, whether it runs at home, whether webhooks are on, and where the due index is. */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- null reads without the conditional cache (`conditionalOf`, scope-tick-readings.ts), and leaving it out lets `readOpenRows` choose its own.
 export type ReadOpenRowsOptions = { run?: RunCommand; conditional?: ConditionalReads | null; home?: boolean; webhook?: boolean; dueIndexPath?: string; };
 
 /** The options of `readElsewherePrs`: the repositories to read, how commands run, the reads already known, and the batch runner. */

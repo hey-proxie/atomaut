@@ -241,14 +241,12 @@ test("#3091: the worktree-stamp read has the same defect and the same remedy -- 
 });
 
 test("#2031: a refused listing is `null`, and the gate then behaves exactly as it did before", () => {
-  assert.equal(readRowBranches(() => { throw new Error("fatal: could not read from remote repository"); }),
-    null, "a refused read is `null`, never an empty listing");
+  const refused = readRowBranches(() => { throw new Error("fatal: could not read from remote repository"); });
+  assert.equal(refused, null, "a refused read is `null`, never an empty listing");
   const rows = [readyRow(2000)];
-  for (const rowBranches of [undefined]) {
-    assert.deepEqual(decide({ prs: [], readyRows: rows, rowBranches }).map((o) => o.cause),
-      ["ready-row-unclaimed"],
-      "not asked and refused are the same thing here: no cause invented, and no row withheld");
-  }
+  assert.deepEqual(decide({ prs: [], readyRows: rows, rowBranches: refused ?? undefined }).map((o) => o.cause),
+    ["ready-row-unclaimed"],
+    "not asked and refused are the same thing here: no cause invented, and no row withheld");
   assert.deepEqual(rowBranchOrders(rows, {}), [], "and the emitter says nothing on its own");
 });
 

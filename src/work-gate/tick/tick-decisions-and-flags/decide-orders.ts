@@ -189,13 +189,13 @@ function heldOrdersOf(input: DecideInput): DecidedOrders {
 
 function offerOf(input: DecideInput) {
   const { readyRows, prFiles = [], rowBranches, branchPrs, openRows = [], offerHierarchy, waitFacts } = input;
-  return partitionUnclaimed(readyRows, prFiles, { rowBranches: rowBranches ?? undefined, branchPrs: branchPrs ?? undefined, openRows, chairmanRows: chairmanRowsOf(offerHierarchy), waitFacts: waitFacts ?? undefined });
+  return partitionUnclaimed(readyRows, prFiles, { rowBranches, branchPrs, openRows, chairmanRows: chairmanRowsOf(offerHierarchy), waitFacts });
 }
 
 function offerOrdersOf(input: DecideInput, offer: ReturnType<typeof offerOf>): DecidedOrders {
   const { readyRows, rowBranches, branchPrs, prs, offerHierarchy, engineerStarts, projectDeclaration, shareLog, shareMemory, primaryPaced = false, claimRefusals, openRows = [], closings, primaryDrift } = input;
   return [
-    ...rowBranchOrders(readyRows, { rowBranches: rowBranches ?? undefined, openPrs: prs, branchPrs: branchPrs ?? undefined }), ...incompleteRowOrders(readyRows),
+    ...rowBranchOrders(readyRows, { rowBranches, openPrs: prs, branchPrs }), ...incompleteRowOrders(readyRows),
     ...rowOfferOrders({ offerable: offer.offerable, offerHierarchy, engineerStarts, projectDeclaration, shareLog, shareMemory, primaryPaced, rowBranches, branchPrs, claimRefusals }),
     ...hierarchyOrders(offerHierarchy, { yielding: offer.yielding, openRows, prs }),
     ...unclaimedClearedOrdersOf({ openRows, closings: closings ?? undefined, primaryDrift: primaryDrift ?? undefined }),
@@ -272,7 +272,7 @@ function routingReads({ prs, required, nowMs, identities, prOwnerRouting, ownerl
  * @returns the offer orders and the unclaimable-row orders
  */
 function rowOfferOrders({ offerable, offerHierarchy, engineerStarts, projectDeclaration, shareLog, shareMemory, primaryPaced, rowBranches, branchPrs, claimRefusals }: RowOfferInput): ReturnType<typeof decide> {
-  return [...rowOrders(offeredByShare(offerable, { starts: engineerStarts, declaration: projectDeclaration, shareLog, shareMemory, chairmanRows: chairmanRowsOf(offerHierarchy), emergencyRows: offerHierarchy?.emergencyRows, paced: primaryPaced }), branchesToReplace(rowBranches ?? undefined, branchPrs ?? undefined), offerHierarchy), ...unclaimableRowOrders(offerable, claimRefusals)];
+  return [...rowOrders(offeredByShare(offerable, { starts: engineerStarts, declaration: projectDeclaration, shareLog, shareMemory, chairmanRows: chairmanRowsOf(offerHierarchy), emergencyRows: offerHierarchy?.emergencyRows, paced: primaryPaced }), branchesToReplace(rowBranches, branchPrs), offerHierarchy), ...unclaimableRowOrders(offerable, claimRefusals)];
 }
 
 /**

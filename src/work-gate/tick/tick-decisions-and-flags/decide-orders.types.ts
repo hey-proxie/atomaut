@@ -8,7 +8,10 @@ import type { readTrunkRed } from "../../../trunk/trunk-red.ts";
 import type { ownerlessAsks } from "../../pr-orders.ts";
 import type { LineSink } from "../../index.types.ts";
 
-/** Every reading one tick's orders are decided from. */
+/**
+ * Every reading one tick's orders are decided from. A replayed shadow record hands `decide` the gate's own arguments, so the readings of `GateNullableKey` can still arrive as JSON `null`:
+ * the readers inside `decide` must go on taking it.
+ */
 export type DecideInput = {
         prs: any[]; readyRows: any[]; promotableRows?: any[]; chairmanBlocked?: any[]; nowMs?: number; recheck?: boolean; rowReviewSkill?: boolean; prOwnerRouting?: boolean; ownerlessAsk?: boolean; outsideSessionPr?: boolean; sameHeadRefail?: boolean;
         primaryPaced?: boolean;

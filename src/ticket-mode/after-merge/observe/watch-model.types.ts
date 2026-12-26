@@ -91,7 +91,8 @@ export type ObserveFacts = Readonly<{
 export type Sighting = Readonly<{ id: string; text: string; at?: number }>;
 
 /** One line of a host's doctor: the name of the check, whether it is ok, and what it says; and, when the doctor gives them, whether a failing check is only a warning, and the command that fixes it (A11-504). `at` is when what failed it happened, for a row that looks back over time; a line without it says how the host stands now (HEY-28). */
-export type DoctorLine = Readonly<{ name: string; ok: boolean; detail: string; warning?: true; fix: string | null; at?: number }>;
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- `doctorLineOf` writes a null `fix` for a check that has none, and `isLine` accepts a line from the child that leaves it out, as host-doctor.test.ts feeds it.
+export type DoctorLine = Readonly<{ name: string; ok: boolean; detail: string; warning?: true; fix?: string | null; at?: number }>;
 
 /** A release of a repository: its tag, when it was published (epoch milliseconds) and the names of its assets. */
 export type Release = Readonly<{ tag: string; at: number; assets: readonly string[] }>;

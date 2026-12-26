@@ -214,7 +214,7 @@ function partitionFactsOf(prFiles: OpenPullRequest[], options: PartitionOptions 
 }
 
 function branchFactsOf(options: PartitionOptions | undefined) {
-  return { onOrigin: branchIndex(options?.rowBranches ?? undefined), replaceable: branchesToReplace(options?.rowBranches, options?.branchPrs) };
+  return { onOrigin: branchIndex(options?.rowBranches), replaceable: branchesToReplace(options?.rowBranches, options?.branchPrs) };
 }
 
 function verdictOf(row: ReadyRow, facts: PartitionFacts): OverlapVerdict {

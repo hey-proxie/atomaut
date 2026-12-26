@@ -200,7 +200,7 @@ function readFollowUpsOf({ allOpen }: ReturnType<typeof readOpenRowsOf>) {
 
 function readTrackerRows({ rows, allOpen }: ReturnType<typeof readOpenRowsOf>) {
   const offerHierarchy = endGateSpan("offerHierarchy", offerHierarchyNow(rows, allOpen));
-  const rowBranches = endGateSpan("rowBranches", readRowBranches() ?? undefined), branchPrs = endGateSpan("branchPrs", readBranchPrsOfUnclaimed(rows, rowBranches));
+  const rowBranches = endGateSpan("rowBranches", readRowBranches()), branchPrs = endGateSpan("branchPrs", readBranchPrsOfUnclaimed(rows, rowBranches));
   return { offerHierarchy, rowBranches, branchPrs };
 }
 
@@ -238,7 +238,7 @@ function decideRowArguments(lanes: DecideLanes) {
 function decideClaimArguments(lanes: DecideLanes) {
   return { ...endGateSpan("claimStalls", withClosedClaims(claimStallsWithFacts(lanes.openRowsRead, lanes.claimedComments, { prs: lanes.prs, otherScopes: lanes.otherScopes, seams: { openRowsPaced: !lanes.primaryRead }, waitFacts: lanes.waitReads?.facts ?? undefined }), lanes.closedClaims)),
     unarmed: lanes.armingSplit === null ? null : lanes.armingSplit.unarmed, rowBranches: lanes.rowBranches, branchPrs: lanes.branchPrs,
-    claimRefusals: endGateSpan("claimRefusals", offeredRefusalStreaks(lanes.rows, lanes.prFiles, { rowBranches: lanes.rowBranches, branchPrs: lanes.branchPrs, openRows: lanes.allOpen, chairmanRows: lanes.offerHierarchy.chairmanRows })),
+    claimRefusals: endGateSpan("claimRefusals", offeredRefusalStreaks(lanes.rows, lanes.prFiles, { rowBranches: lanes.rowBranches ?? undefined, branchPrs: lanes.branchPrs ?? undefined, openRows: lanes.allOpen, chairmanRows: lanes.offerHierarchy.chairmanRows })),
     offerHierarchy: lanes.offerHierarchy };
 }
 
@@ -341,7 +341,7 @@ function emitTick(tick: ReturnType<typeof readGateTick>) {
 }
 
 function shelvedRowsOf(tick: ReturnType<typeof readGateTick>) {
-  return partitionUnclaimed(tick.rows, tick.prFiles, { rowBranches: tick.rowBranches, branchPrs: tick.branchPrs, openRows: tick.allOpen, chairmanRows: tick.offerHierarchy.chairmanRows, waitFacts: waitFactsOf(tick.waitReads) }).blocked;
+  return partitionUnclaimed(tick.rows, tick.prFiles, { rowBranches: tick.rowBranches ?? undefined, branchPrs: tick.branchPrs ?? undefined, openRows: tick.allOpen, chairmanRows: tick.offerHierarchy.chairmanRows, waitFacts: waitFactsOf(tick.waitReads) }).blocked;
 }
 
 function rowOrdersOf(tick: ReturnType<typeof readGateTick>, shelvedHere: ReturnType<typeof shelvedRowsOf>) {

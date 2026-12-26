@@ -116,7 +116,7 @@ test("#2781: a primary CARRYING commits origin lacks is a signal too", () => {
 test("#2781: a current primary, and an UNASKABLE one, emit nothing -- two different claims, asserted apart", () => {
   assert.deepEqual(primaryStaleOrders(PRIMARY_CURRENT), [], "looked at, and current");
   assert.deepEqual(primaryStaleOrders(), [], "not asked (a linked worktree, CI): never a false alarm");
-  assert.deepEqual(primaryStaleOrders(undefined), [], "omitted is the same claim as null");
+  assert.deepEqual(primaryStaleOrders(undefined), [], "passed as `undefined` is the same claim as omitted");
 });
 
 test("#2781: the causeKey is stable while nothing changes and new when a merge lands or the dirty set changes", () => {

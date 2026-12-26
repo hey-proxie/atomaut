@@ -90,7 +90,9 @@ test("held counts: the chips count from who holds the tickets, not from the tick
 });
 
 test("held counts: with none, the chips count the tickets the page holds, as before", () => {
-  assert.deepEqual(scopeChips(TICKETS, YOU, { viewer: DAN, held: undefined }), scopeChips(TICKETS, YOU, { viewer: DAN }));
+  assert.deepEqual(scopeChips(TICKETS, YOU, { viewer: DAN, held: undefined }).map((c) => [c.scope, c.text, c.count]), [
+    [YOU, "Dan Beck (you)", 2], [ANYONE, "Anyone", 8], [UNASSIGNED, "Unassigned", 2], ["ana", "Ana Ruiz", 3], ["ben", "Ben Park", 1],
+  ]);
 });
 
 test("scopeToRead: the signed-in person's tickets are the first list, a scope is read once, and Anyone covers the rest", () => {

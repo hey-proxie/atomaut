@@ -74,7 +74,7 @@ export function rangeOf(lines: string | undefined): LineRange | null {
 
 /** The last line a `match` of {@link LINES} names: its first when it names one line, null for "to the end". PURE. */
 function lastOf(match: RegExpExecArray): number | null {
-  if (match.at(2) === undefined) return Number(match[1]);
+  if (match[2] === undefined) return Number(match[1]);
   return match[2] === "" ? null : Number(match[2]);
 }
 

@@ -15,6 +15,7 @@ export type RecentlyClosedRows = ReturnType<ReturnType<typeof rows>["recentlyClo
 
 /** The inputs of `staleClearing`: the row being ordered, its cleared blockers, the order's key, when each blocker closed, the claim-stall tick's read, and the clock. */
 export type StaleClearingInput = {
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the claim-stall tick gives null when it evaluated no claim (tick.ts claimStallsWithFacts) and the other scopes leave it out, and the two print different lines.
   row: any; cleared: number[]; causeKey: string; closings: Closings | null; nowMs: number; claimFacts?: ClaimFactsOfTick | null;
 };
 

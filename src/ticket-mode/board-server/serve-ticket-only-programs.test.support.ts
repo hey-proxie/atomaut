@@ -6,6 +6,6 @@
 import { standInForFile } from "../../lib/stand-ins/stand-in-programs.test.support.ts";
 import type { Said } from "../../lib/stand-ins/stand-in-programs.test.support.types.ts";
 
-const ANSWERS: Readonly<Partial<Record<string, Said>>> = { herdr: { stdout: '{"result":{"workspaces":[],"agents":[]}}' }, gh: { stdout: "" } };
+const ANSWERS: Readonly<Record<string, Said>> = { herdr: { stdout: '{"result":{"workspaces":[],"agents":[]}}' }, gh: { stdout: "" } };
 
 standInForFile(({ file }) => ANSWERS[file] ?? { status: 1 });

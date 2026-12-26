@@ -225,7 +225,7 @@ function closedPage(world: FakeRowsWorld, after: string | null): ClosedRowPage {
   closing.pagesRead.push(after);
   world.calls.push(`closedRowPageOf ${after ?? "(first)"}`);
   if (closing.closedRowPages === null) return { numbers: world.rows.values().filter((row) => row.state === "CLOSED" && row.onBoard).map((row) => row.number).toArray(), hasNextPage: false, endCursor: null };
-  const page = closing.closedRowPages.at(closing.pagesRead.length - 1);
+  const page = closing.closedRowPages[closing.pagesRead.length - 1];
   if (page === undefined) throw new Error("the fake holds no further page of closed rows");
   if (Error.isError(page)) throw page;
   return page;

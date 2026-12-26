@@ -35,6 +35,7 @@ import type { ActionsPerformed, AgentListing, BlockedWait, DateWaitGroup, ReadyF
  * @returns `null` when the
  *   read was refused -- never a zero count, which would read as "the tracker is empty"
  */
+// eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the gate hands the refused read as null (deadMansSwitch), and waiting-and-blocked-rows.test.ts pins that a missing read passed as undefined is refused too.
 export function openRowState(rows: any[] | null | undefined, today: string = todayIso()): { reachable: number; waiting: ReturnType<typeof waitingBreakdown>; } | null {
   if (!Array.isArray(rows)) return null;
   return { reachable: rows.filter((r) => waitingOn(r, today) === null).length,
