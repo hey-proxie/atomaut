@@ -7,7 +7,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { ESLint, type Linter } from "eslint";
 import { parse } from "yaml";
+import untypedRun from "../../../eslint.config.ts";
+import typedRun from "../../../eslint.types.config.ts";
 import { LINT_TARGETS } from "../../../scripts/lint-cache.ts";
 import type { BumpedTools, Job, Lock, Pins, Workflow } from "./ci-lint-job.types.ts";
 
@@ -65,6 +68,7 @@ function lintJobProblems(ci: Workflow): string[] {
     problems.push("the lint job does not install with `pnpm install --frozen-lockfile --ignore-scripts`, so the ESLint tree is not the reviewed one");
   }
   if (runs.every((run) => !/^npm run lint -- --pass-on-unpruned-suppressions$/m.test(run))) problems.push("the lint job does not run `npm run lint -- --pass-on-unpruned-suppressions`");
+  if (runs.every((run) => !/^npm run lint:types$/m.test(run))) problems.push("the lint job does not run `npm run lint:types`, so no rule that needs types is run");
   const changed = (job.steps ?? []).find((step) => /git diff [^\n]*HEAD\^1 HEAD[\s\S]*npx eslint(?![^\n]*unpruned)/.test(step.run ?? ""));
   if (changed?.if !== "github.event_name == 'pull_request'") problems.push("no step holds a pull request, and only a pull request, to the ignore list's counts of the files it changes");
   const depth = (job.steps ?? []).find((step) => step.uses?.startsWith("actions/checkout@"))?.with?.["fetch-depth"];
@@ -91,6 +95,8 @@ function gateProblems(ci: Workflow): string[] {
  * `eslint.config.ts` covers, with `plugins/` (A11-158), which holds no `.ts` file until the first bundled atomaut plugin lands, so an unmatched pattern is no error, and `ui/` (A11-188), the UI package's `.ts`, `.tsx` and `.astro`.
  */
 const LINT_SCRIPT = "node scripts/lint.ts";
+/** The run of the rules that need types: the same source files, with no cache, by a config of its own. */
+const TYPED_LINT_SCRIPT = /^TSESTREE_SINGLE_RUN=true eslint --no-config-lookup --config eslint\.types\.config\.ts --concurrency \d+ src plugins scripts ui eslint\.config\.ts$/;
 const LINT_SCOPE = ["src", "scripts", "plugins", "ui", "package.json", "eslint.config.ts"];
 
 /**
@@ -106,6 +112,7 @@ function pinProblems(pins: Pins): string[] {
     else if (!EXACT_VERSION.test(range)) problems.push(`${name} is ${range} in devDependencies, a range and not an exact version`);
   }
   if (pins.scripts?.lint !== LINT_SCRIPT) problems.push(`the lint script is ${JSON.stringify(pins.scripts?.lint)}, not \`${LINT_SCRIPT}\``);
+  if (!TYPED_LINT_SCRIPT.test(pins.scripts?.["lint:types"] ?? "")) problems.push(`the lint:types script is ${JSON.stringify(pins.scripts?.["lint:types"])}, not ESLint with eslint.types.config.ts over every source folder`);
   if (JSON.stringify(LINT_TARGETS) !== JSON.stringify(LINT_SCOPE)) problems.push(`the lint script lints ${LINT_TARGETS.join(" ")}, not ${LINT_SCOPE.join(" ")}`);
   return problems;
 }
@@ -181,6 +188,9 @@ test("the lint job check sees each thing it checks, broken on a copy", () => {
   const noRun = editedRun("lint", /^npm run lint -- .*$/m, "echo skipped");
   assert.match(lintJobProblems(noRun).join("\n"), /npm run lint/);
 
+  const noTypedRun = editedRun("lint", "npm run lint:types", "echo skipped");
+  assert.match(lintJobProblems(noTypedRun).join("\n"), /npm run lint:types/);
+
   const strictEverywhere = editedRun("lint", " -- --pass-on-unpruned-suppressions", "");
   assert.match(lintJobProblems(strictEverywhere).join("\n"), /--pass-on-unpruned-suppressions/);
 
@@ -200,6 +210,22 @@ test("the lint job check sees each thing it checks, broken on a copy", () => {
   const otherPnpm = clone(ci);
   otherPnpm.jobs.lint.env = { PNPM_VERSION: "10.0.0" };
   assert.match(lintJobProblems(otherPnpm).join("\n"), /pnpm/);
+});
+
+/**
+ * What a lint run sets `prefer-default-parameters` to for one file.
+ * @param config the run's config
+ * @param path the file, from the repository's root
+ */
+async function defaultParametersIn(config: Linter.Config[], path: string) {
+  const settled = await new ESLint({ cwd: REPO, overrideConfigFile: true, baseConfig: config }).calculateConfigForFile(path) as Linter.Config | undefined;
+  return settled?.rules?.["unicorn/prefer-default-parameters"];
+}
+
+test("the run that reads types has prefer-default-parameters on at full strength in every source folder, and the other run leaves it off", async () => {
+  const sources = ["src/work-gate.ts", "plugins/github/index.ts", "scripts/lint.ts", "ui/src/api/session-cache.ts"];
+  const levels = await Promise.all(sources.map(async (path) => [path, await defaultParametersIn(typedRun, path), await defaultParametersIn(untypedRun as Linter.Config[], path)]));
+  assert.deepEqual(levels, sources.map((path) => [path, [2, { checkFallbackExpressions: true }], undefined]));
 });
 
 test("the gate check sees a gate that does not need lint, and one that does not read its result, on a copy", () => {
