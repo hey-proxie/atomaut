@@ -9,7 +9,7 @@ import { withoutKeys } from "../lib/values/without-keys.ts";
 
 const MIN = 60_000;
 const NOW = Date.parse("2026-10-09T21:00:00Z");
-const CTX = { now: NOW, restartAt: null, nudge: null };
+const CTX = { now: NOW, restartAt: null, nudge: null, agents: null, goneSince: null, idleSince: null };
 const NOTHING = { state: "none" as const, dirty: 0, unpushed: 0 };
 
 const facts = (over: Partial<ClaimFacts> = {}): ClaimFacts => ({

@@ -85,7 +85,7 @@ function heldNudgeOf(facts: ClaimFacts, idle: IdleReading, context: Parameters<t
 function idleTailOf(idle: IdleReading, context: Parameters<typeof claimReading>[1]): Reading | null {
   if (idle.kind === "stall") return { kind: "nudge", idle: true, lastMoveAt: context.now - idle.idleMs, idleMs: idle.idleMs };
   if (idle.kind === "watching") return { kind: "idle-watch", since: idle.since };
-  if (idle.kind === "unknown" && context.idleSince !== null && context.idleSince !== undefined) return { kind: "idle-watch", since: context.idleSince };
+  if (idle.kind === "unknown" && context.idleSince !== null) return { kind: "idle-watch", since: context.idleSince };
   return null;
 }
 

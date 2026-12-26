@@ -188,7 +188,7 @@ test("#913 (2) a comment marked with ANOTHER session, one older than the claim r
 test("#913 (3) through the REAL claimFactsFrom and claimReading: a nudge recorded BEFORE the marked comment is answered, and without it the same row releases", () => {
   const fakeHost = host({ commit: null });
   const nudgedAt = NOW - STALL_INTERVAL_MS - 10 * MIN;
-  const context = { now: NOW, restartAt: null, nudge: { nudgedAt, deliveredAt: nudgedAt + MIN } };
+  const context = { now: NOW, restartAt: null, nudge: { nudgedAt, deliveredAt: nudgedAt + MIN }, agents: null, goneSince: null, idleSince: null };
   const readOf = (comments: Comment[]) => {
     const facts = claimFactsFrom({ row: 2407, session: "worker-7", waiting: null, blockedBy: [], comments, openPrs: [], mergedPrs: null, repo: REPO }, fakeHost.io);
     assert.ok(!("skip" in facts), "the row is evaluated");

@@ -267,7 +267,7 @@ function statusAnswer(world: World, arguments_: string[]) {
 export const CEO_ORCH = [{ label: "ceo", status: "idle" }, { label: "orchestrator", status: "idle" }];
 /** A COMPLETE listing (both standing panes) that does NOT carry `worker-7`: the #2747 fixture -- a closed workspace. */
 export const GONE_LISTING = [...CEO_ORCH];
-export const OPEN_PR = { number: 9, headRefName: BRANCH };
+export const OPEN_PR = { number: 9, headRefName: BRANCH, reviewDecision: null };
 /** `claimReading`'s facts for a row with ONE open pull request of its own and nothing else going on. */
 export const withOpenPr = (): Facts => ({ row: 2407, session: "worker-7", claimedAt: ago(1000), branch: BRANCH, worktree: WT, comment: null, commit: () => null,
   push: () => null, file: () => null, work: () => ({ state: "none", dirty: 0, unpushed: 0 }), openPrs: 1, ownPrs: [OPEN_PR], mergedPr: null, waiting: null,

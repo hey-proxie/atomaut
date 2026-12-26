@@ -30,7 +30,7 @@ export type StallState = Record<string, { session: string, nudgedAt?: number, go
 
 export type ReadingContext = {
         now: number; restartAt: number | null; nudge: { nudgedAt: number; deliveredAt: number | null; idle?: boolean; count?: number; } | null;
-        agents?: { label: string; status: string; }[] | null; goneSince?: number | null; idleSince?: number | null; intervalMs?: number;
+        agents: { label: string; status: string; }[] | null; goneSince: number | null; idleSince: number | null; intervalMs?: number;
     };
 
 export type PullRequestLists = { open: OpenPr[]; merged: MergedPr[] | null; };

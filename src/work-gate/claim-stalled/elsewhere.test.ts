@@ -42,7 +42,7 @@ test("#3075 (8) an OPEN edge and an empty home list do NOT release a claim whose
   assert.deepEqual(held.orders, []);
   const facts = claimFactsFrom({ row: 2407, session: "worker-7", waiting: null, blockedBy: [2258], comments: [claim(20)], openPrs: [], mergedPrs: [],
     elsewhere: { open: [ELSEWHERE_PR], merged: [] }, repo: REPO }, host(CLEAN).io) as Facts;
-  assert.equal(readClaim(facts, { now: NOW, restartAt: null, nudge: null }).kind, "pr-owned");
+  assert.equal(readClaim(facts, { now: NOW, restartAt: null, nudge: null, agents: null, goneSince: null, idleSince: null }).kind, "pr-owned");
   assert.deepEqual(facts.ownPrs, [ELSEWHERE_PR], "the idle-claimant overlay is handed the pull request too, whichever repository it is in");
 });
 
@@ -88,7 +88,7 @@ const BARE = () => new RegExp(String.raw`(^|[^\w-])#38\b`);
 const MERGED_ELSEWHERE = [{ number: 38, headRefName: BRANCH, mergedAt: iso(ago(30)), repoKey: "agent-org", repo: "a11ign/agent-org" }];
 const goneWith = (ownPrs: object[]) => {
   const facts = { ...withOpenPr(), openPrs: ownPrs.length, ownPrs } as Facts;
-  const reading = claimReading(facts, { now: NOW, restartAt: null, nudge: null, agents: GONE_LISTING, goneSince: NOW - GONE_CONFIRM_MS });
+  const reading = claimReading(facts, { now: NOW, restartAt: null, nudge: null, agents: GONE_LISTING, goneSince: NOW - GONE_CONFIRM_MS, idleSince: null });
   return claimStalledOrders([{ facts, reading }], NOW)[0];
 };
 
