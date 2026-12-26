@@ -105,7 +105,7 @@ test("CONTROL: a `main` already at the target writes nothing -- no ref update, n
 });
 
 test("neither argv assertion carries its own copy of the list -- the fact is stated once", () => {
-  for (const name of ["update-primary.test.ts", "../primary-checkout-guard.test.ts"]) assertArgvIsShared(name);
+  for (const name of ["update-primary.test.ts", "../primary-checkout/primary-checkout-guard.test.ts"]) assertArgvIsShared(name);
 });
 
 function assertArgvIsShared(name: string) {
