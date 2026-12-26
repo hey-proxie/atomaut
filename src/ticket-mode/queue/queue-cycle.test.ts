@@ -8,9 +8,12 @@ import { enqueue, find, talkRound, type Entry, type Queue } from "./queue-entrie
 import { isPlanning } from "../pool/pool-state.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { cycleDecided, cycleRoundStarted } from "./queue-cycle.ts";
+import { logOf } from "./run-log.ts";
 
 const EDGES = [{ from: "NBF-1", to: "NBF-2" }, { from: "NBF-2", to: "NBF-1" }];
 const CYCLE = { id: "NBF-1,NBF-2", sentence: "Wait cycle NBF-1 → NBF-2 → NBF-1.", edges: EDGES };
+
+const requeued = (queue: Queue, key: string) => logOf(queue, key).filter((event) => event.kind === "requeued");
 
 /** NBF-1 and NBF-2 queued, NBF-1 on its own planning choice. */
 const queued = (): Queue => {
@@ -35,6 +38,15 @@ test("A11-497: the decision puts the seat back as it was and records the break o
   assert.deepEqual([seat.cycleRound, seat.paths, seat.model, seat.queuedAt], [undefined, ["lab:a.ts"], "sonnet", 10], "the run it was, at the place it held");
   assert.deepEqual(seat.brokenBlockers, [{ key: "NBF-2", reason: "NBF-1 goes first", since: 70 }]);
   assert.equal(find(decided, "NBF-2")!.brokenBlockers, undefined);
+});
+
+test("HEY-418: the decision logs that each run it queued again was queued, the seat and the run that waited, and one that is both once", () => {
+  const started = cycleRoundStarted(queued(), "NBF-1", { ...CYCLE, now: 50 });
+  const other = cycleDecided(started, "NBF-1", { decision: { from: "NBF-2", blocker: "NBF-1", reason: "x" }, now: 70 });
+  for (const key of ["NBF-1", "NBF-2"]) assert.deepEqual(requeued(other, key), [{ kind: "requeued", why: "cycle-broken", at: 70 }], key);
+  const own = cycleDecided(started, "NBF-1", { decision: { from: "NBF-1", blocker: "NBF-2", reason: "x" }, now: 70 });
+  assert.equal(requeued(own, "NBF-1").length, 1);
+  assert.equal(requeued(own, "NBF-2").length, 0);
 });
 
 test("A11-497: the round is a planning run on a machine with a planner, so it moves no ticket, holds no files and may not complete, reroute or push", () => {

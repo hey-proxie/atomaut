@@ -44,7 +44,8 @@ export function cycleRoundStarted(queue: Queue, seat: string, { id, sentence, ed
 const withBroken = (entry: Entry, broken: BrokenBlocker): Entry => ({ ...entry, brokenBlockers: [...(entry.brokenBlockers ?? []).filter(({ key }) => key !== broken.key), broken] });
 
 /**
- * The planner's round for a wait cycle decided (A11-497): the seat goes back on the queue as the run it was, at the place it held, and the run the decision names no longer waits on the blocker it names. A run that is not a
+ * The planner's round for a wait cycle decided (A11-497): the seat goes back on the queue as the run it was, at the place it held, and the run the decision names no longer waits on the blocker it names. The log says each of
+ * the two was queued again, once when they are one run. A run that is not a
  * cycle round is left alone, and so is a decision that breaks no blocker relation of the cycle. PURE.
  * The break is the board's own record, because the tracker's contract has no remove, and the tracker still lists the relation.
  * @param queue the queue the seat is in
@@ -58,5 +59,8 @@ export function cycleDecided(queue: Queue, seat: string, { decision, now }: Cycl
   if (round === undefined || !doesBreakAnEdgeOf(round.edges, decision)) return queue;
   const restored = replace(queue, seat, () => round.before);
   const broken = replace(restored, decision.from, (entry) => withBroken(entry, { key: decision.blocker, reason: decision.reason, since: now }));
-  return logEvent(broken, decision.from, { at: now, body: { kind: "requeued", why: "cycle-broken" } });
+  const requeued = new Set([decision.from, seat]);
+  let logged = broken;
+  for (const key of requeued) logged = logEvent(logged, key, { at: now, body: { kind: "requeued", why: "cycle-broken" } });
+  return logged;
 }

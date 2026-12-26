@@ -72,6 +72,25 @@ test("HEY-297: a talk session's round is no queued work, an answer through the b
   assert.deepEqual(minutesOf(restarted, { max: 1 }), [30, 0], "the first start's stretch is dropped");
 });
 
+test("HEY-418: a run resumed in its terminal holds its slot, and a dropped talk session adds no idle time", () => {
+  const resumed: RunEvent = { kind: "resumed", at: at(30) };
+  const parked = [queuedAt(0), startedAt(0), finishedAt(10), resumed];
+  const waiting = [queuedAt(20), startedAt(60)];
+  assert.deepEqual(minutesOf({ "A-1": parked, "A-2": waiting }, { max: 1, phases: { "A-1": "running" } }), [10, 0], "from 30 the one slot is held while A-2 waits");
+  const talk: RunEvent = { kind: "round", cause: "talk", reason: null, at: at(20) };
+  const dropped: RunEvent = { kind: "talk-dropped", step: "removed", at: at(40) };
+  assert.deepEqual(minutesOf({ "A-1": [queuedAt(0), startedAt(0), finishedAt(10), talk, dropped] }, { max: 2, phases: { "A-1": "finished" } }), [0, 0]);
+});
+
+test("HEY-418: a batch answered through the board for one ticket shares its slot again once all of it resumes", () => {
+  const answered: RunEvent = { kind: "answered", by: "answer", at: at(20) };
+  const resumed: RunEvent = { kind: "resumed", at: at(30) };
+  const first = [queuedAt(0), startedAt(0), finishedAt(10), answered, resumed];
+  const second = [queuedAt(0), startedAt(0), finishedAt(10), resumed];
+  const waiting = [queuedAt(20), startedAt(60)];
+  assert.deepEqual(minutesOf({ "A-1": first, "A-2": second, "A-3": waiting }, { max: 2, phases: { "A-1": "running", "A-2": "running" } }), [40, 0], "one slot of two is held, so A-3 waits beside a free one from 20 to 60");
+});
+
 test("HEY-297: the tickets of a batch start together and hold one slot", () => {
   const runLog = { "A-1": [startedAt(0), finishedAt(60)], "A-2": [startedAt(0), finishedAt(60)], "A-3": [queuedAt(0), startedAt(60)] };
   assert.deepEqual(minutesOf(runLog), [60, 0]);

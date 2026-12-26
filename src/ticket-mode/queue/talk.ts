@@ -1,6 +1,8 @@
 import { isParked, runActions } from "../board-view/pull-status-and-notes.ts";
 import { find, replace, talkRound, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
 import { loggedPersonRound } from "./queue-person-round.ts";
+import { logEvent } from "./run-log.ts";
+import type { TalkFailure } from "./run-log.types.ts";
 
 /**
  * A person opened a finished run's saved session to talk to its agent. The ticket goes back on the queue as a talk session, at the end. A batch planner's tickets share
@@ -27,11 +29,18 @@ function canTalk(entry: Entry | undefined): entry is Entry {
 }
 
 /**
- * A talk session that could not start: the run it replaced goes back on the board as it was.
+ * A talk session that could not start: the run it replaced goes back on the board as it was, and the log says so. A run that is no talk session is left alone.
  * @param queue the queue the talk session is on
  * @param key the key of the ticket whose talk session failed
+ * @param failure when the start failed, which the event is logged at, and the first line of why
+ * @param failure.now when the start failed, in milliseconds
+ * @param failure.reason the first line of why, or null when nothing was said
  */
-export function talkFailed(queue: Queue, key: string): Queue {
-  return replace(queue, key, (entry) => (entry.talk && entry.talkFrom ? { ...entry.talkFrom } : entry));
+export function talkFailed(queue: Queue, key: string, { now, reason }: TalkFailure = {}): Queue {
+  const entry = find(queue, key);
+  if (!entry?.talk || !entry.talkFrom) return queue;
+  const { talkFrom } = entry;
+  const restored = replace(queue, key, () => ({ ...talkFrom }));
+  return logEvent(restored, key, { at: now, body: { kind: "talk-dropped", step: "failed", ...(reason ? { reason } : {}) } });
 }
 

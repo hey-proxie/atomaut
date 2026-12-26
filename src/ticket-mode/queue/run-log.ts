@@ -99,7 +99,7 @@ export const isLeftToAPerson = (queue: Queue, key: string): boolean => leftToAPe
  * @param key the ticket's key
  */
 export function leftToAPersonBy(queue: Queue, key: string): "removed" | "needs-human" | null {
-  const last = logOf(queue, key).findLast(({ kind }) => ["finished", "queued", "started", "removed"].includes(kind));
+  const last = logOf(queue, key).findLast(({ kind }) => ["finished", "queued", "started", "removed", "resumed"].includes(kind));
   if (last?.kind === "removed") return "removed";
   return last?.kind === "finished" && last.outcome === "needs-human" ? "needs-human" : null;
 }

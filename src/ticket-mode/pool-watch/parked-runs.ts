@@ -104,7 +104,8 @@ function closeLeftWorkspace(context: PoolContext, entry: Entry): void {
  */
 function markLive(context: PoolContext, entry: Entry): void {
   rmSync(join(runPlace(context, entry).dir, STOP_COUNT_FILE), { force: true });
-  updateEach(context, runMembers(context, entry), markResumed);
+  const now = context.now();
+  updateEach(context, runMembers(context, entry), (queue, key) => markResumed(queue, key, now));
 }
 
 /**

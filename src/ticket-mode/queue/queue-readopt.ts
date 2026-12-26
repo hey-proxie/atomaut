@@ -5,8 +5,9 @@ import type { Entry, Outcome, Queue } from "./queue-entries-and-outcomes.ts";
 import { requeueStopped } from "./queue-pins.ts";
 import { FAILED_RETRY, isFallbackLeft, replacedThisStart, withFallback } from "../outside-calls/fallback-once.ts";
 import { finish, markRunning } from "./queue-transitions.ts";
+import { logEvent } from "./run-log.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
-import type { LostRequeue, AdoptedPane } from "./queue-readopt.types.ts";
+import type { LostRequeue, AdoptedPane, CrashedEntry } from "./queue-readopt.types.ts";
 
 /** How a run is ended when its herdr workspace is gone after a restart. */
 export const LOST_IN_RESTART: Outcome = { kind: "crashed", reason: "lost in a restart: its herdr workspace is gone" };
@@ -35,9 +36,12 @@ export function adoptStarting(queue: Queue, key: string, { workspace, pane, now 
   return replace(markRunning(queue, key, { workspace, pane }), key, (entry) => ({ ...entry, readopted: { at: now, from: "starting" } }));
 }
 
+/** Whether `entry` is a finished run that ended `crashed` and holds no workspace. PURE. */
+const isCrashedWithNoWorkspace = (entry: Entry): entry is CrashedEntry => entry.phase === "finished" && entry.outcome?.kind === "crashed" && entry.workspace === undefined;
+
 /**
  * A run the board marked crashed whose worker herdr lists working: it is running again in that workspace and pane, and the card says what it had been marked. Its outcome and end time go, since it did not end; its
- * pull requests and the rest of its record stay. Only a finished run that ended `crashed` and holds no workspace is taken back. PURE.
+ * pull requests and the rest of its record stay. Only a finished run that ended `crashed` and holds no workspace is taken back, and the log says it resumed. PURE.
  * What the end recorded goes as it does when a person answers a parked run (`markResumed`), since the tracker state, the pull request states and heads, and a hand-back belong to the outcome it replaces.
  * @param queue the queue the pool holds
  * @param key the run's ticket key
@@ -47,11 +51,12 @@ export function adoptStarting(queue: Queue, key: string, { workspace, pane, now 
  * @param options.now the board's clock
  */
 export function adoptCrashed(queue: Queue, key: string, { workspace, pane, now }: AdoptedPane): Queue {
-  return replace(queue, key, (entry) => {
-    if (entry.phase !== "finished" || entry.outcome?.kind !== "crashed" || entry.workspace !== undefined) return entry;
-    const rest = withoutKeys(entry, "outcome", "finishedAt", "lastTerminal", "trackerState", "pullStates", "outcomeHeads", "outcomeBlocks", "pullHeads", "handedBack", "crashRetry");
-    return { ...rest, phase: "running", workspace, pane, seenWorking: true, readopted: { at: now, from: "crashed", reason: entry.outcome.reason } };
-  });
+  const entry = find(queue, key);
+  if (entry === undefined || !isCrashedWithNoWorkspace(entry)) return queue;
+  const rest = withoutKeys(entry, "outcome", "finishedAt", "lastTerminal", "trackerState", "pullStates", "outcomeHeads", "outcomeBlocks", "pullHeads", "handedBack", "crashRetry");
+  const { reason } = entry.outcome;
+  const adopted = replace(queue, key, () => ({ ...rest, phase: "running", workspace, pane, seenWorking: true, readopted: { at: now, from: "crashed", reason } }));
+  return logEvent(adopted, key, { at: now, body: { kind: "resumed" } });
 }
 
 /**

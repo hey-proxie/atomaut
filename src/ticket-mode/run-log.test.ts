@@ -12,13 +12,18 @@ import { poolFixture } from "./pool/pool-fixture.ts";
 import { OUTCOME_FILE } from "./worker-files/worker-files.ts";
 import { ticketDirectory } from "./ticket-source/ticket-paths.ts";
 import { dismiss, enqueue, remove, retry, type Outcome, type Queue } from "./queue/queue-entries-and-outcomes.ts";
-import { batchPlanDone, checkRound, feedbackRound, finish, markRunning, markStarting, observe, planDone, publishDone, recordPullStates, respond, MAX_FEEDBACK_ROUNDS } from "./queue/queue-transitions.ts";
+import { batchPlanDone, checkRound, feedbackRound, finish, markResumed, markRunning, markStarting, observe, park, planDone, publishDone, recordPullStates, respond, MAX_FEEDBACK_ROUNDS } from "./queue/queue-transitions.ts";
 import { queueNextStep } from "./queue/queue-next-step.ts";
 import { requeueForUpdate } from "./queue/queue-pins.ts";
 import { recordPullHeads, recordStaleBlock } from "./queue/queue-pull-heads.ts";
 import { replan } from "./queue/queue-ticket-text.ts";
-import { talk } from "./queue/talk.ts";
-import { GONE_LOGS_MAX, RUN_LOG_MAX, logEvent, logOf, markQueuedBy, shortReason } from "./queue/run-log.ts";
+import { talk, talkFailed } from "./queue/talk.ts";
+import { adoptCrashed } from "./queue/queue-readopt.ts";
+import { batchWithQuestions } from "./pool/plan-and-ci-fixture.test.support.ts";
+import { BATCH, endedOn } from "./pool/run-setup-fixture.test.support.ts";
+import { draftOfNbf1 } from "./pool/tracker-and-writer-fixture.test.support.ts";
+import { herdrName } from "./pool/pool.ts";
+import { GONE_LOGS_MAX, RUN_LOG_MAX, leftToAPersonBy, logEvent, logOf, markQueuedBy, shortReason } from "./queue/run-log.ts";
 import type { RunEvent } from "./queue/run-log.types.ts";
 import { emptyQueue, loadQueue, saveQueue } from "./queue-store/queue.ts";
 import type { Ticket } from "./ticket-source/source.ts";
@@ -220,7 +225,7 @@ test("A11-343, A11-495: at its cap a watched run goes to the cap round's decidin
 test("a talk session and a publish are logged, and a talk session taken off the queue is not a removed run", () => {
   const talking = talk(finishedA({ kind: "needs-human", reason: "which?" }), "A", 6);
   assert.deepEqual(bodies(talking).slice(-1), [{ kind: "round", cause: "talk", reason: null }]);
-  assert.deepEqual(kinds(remove(talking, "A", 7)), kinds(talking), "the finished run it replaced is back, and nothing was removed");
+  assert.deepEqual(bodies(remove(talking, "A", 7)).slice(kinds(talking).length), [{ kind: "talk-dropped", step: "removed" }], "the finished run it replaced is back, and nothing was removed");
   const publishing: Queue = { ...finishedA({ kind: "reviewed", prs: PRS }), publish: { id: "p1", keys: ["A"], prs: PRS, phase: "running", queuedAt: 8 } };
   const published = publishDone(publishing, ["https://slack/1"], 9);
   assert.deepEqual(bodies(published).slice(-1), [{ kind: "published", link: "https://slack/1" }]);
@@ -269,6 +274,73 @@ test("a queued run the pool removes is logged as removed", async () => {
   const made = poolFixture({ now: () => 100 });
   await made.pool.remove("NBF-1");
   assert.deepEqual(logOf(made.store.get(), "NBF-1"), [{ at: 0, kind: "queued", model: "sonnet", effort: "high", planFirst: false }, { at: 100, kind: "removed" }]);
+});
+
+/** Ticket A parked: started at 2, and ended on `needs-human` at 3 with its workspace kept. */
+function parkedA(): Queue {
+  const queued = enqueue(emptyQueue(2), [ticket("A")], { choice, now: 1, planFirst: null });
+  return park(markRunning(markStarting(queued, "A", { now: 2, worker }), "A", { workspace: "w1", pane: "w1:p1" }), "A", { outcome: { kind: "needs-human", reason: "which?" }, now: 3 });
+}
+
+test("HEY-418: a parked run whose agent works again logs that it resumed, once, for each ticket of its batch", async () => {
+  const made = await batchWithQuestions();
+  made.status.set(herdrName(BATCH), "working");
+  await made.pool.tick();
+  await made.pool.tick();
+  for (const key of ["NBF-3", "NBF-4"]) {
+    assert.equal(kinds(made.store.get(), key).at(-1), "resumed", key);
+    assert.equal(kinds(made.store.get(), key).filter((kind) => kind === "resumed").length, 1, key);
+  }
+  assert.equal(logOf(made.store.get(), "NBF-3").at(-1)?.at, logOf(made.store.get(), "NBF-4").at(-1)?.at, "one time for the batch, so it shares one slot");
+});
+
+test("HEY-418: a parked run found stopped with a new outcome logs that it resumed, then that it finished", async () => {
+  const made = await endedOn({ kind: "needs-human", reason: "which colour?" });
+  writeFileSync(join(ticketDirectory(made.settings, "NBF-1"), OUTCOME_FILE), JSON.stringify({ kind: "checked", reason: "answered" }));
+  await made.pool.tick();
+  const moved = kinds(made.store.get(), "NBF-1").filter((kind) => kind === "resumed" || kind === "finished");
+  assert.deepEqual(moved, ["finished", "resumed", "finished"]);
+});
+
+test("HEY-418: a talk session that cannot start logs that it failed, with the first line of why", async () => {
+  const made = await draftOfNbf1();
+  made.pool.talk("NBF-1");
+  made.fakeHerdr.refused.add("start");
+  made.fakeHerdr.reasons.set("start", "no room for a pane\nand a second line");
+  await made.pool.tick();
+  const last = logOf(made.store.get(), "NBF-1").at(-1);
+  assert.ok(last?.kind === "talk-dropped", last?.kind);
+  assert.equal(last.step, "failed");
+  assert.match(last.reason ?? "", /no room for a pane$/);
+  assert.doesNotMatch(last.reason ?? "", /second line/);
+});
+
+test("HEY-418: a resume and a failed talk session log nothing without a time, or when nothing changes", () => {
+  const parked = parkedA();
+  assert.deepEqual(kinds(markResumed(parked, "A")), kinds(parked));
+  assert.deepEqual(bodies(markResumed(parked, "A", 4)).at(-1), { kind: "resumed" });
+  const finished = finishedA();
+  assert.equal(markResumed(finished, "A", 4), finished, "not parked");
+  assert.equal(talkFailed(finished, "A", { now: 4 }), finished, "not a talk session");
+  const talking = talk(finishedA({ kind: "needs-human", reason: "which?" }), "A", 6);
+  assert.deepEqual(kinds(talkFailed(talking, "A")), kinds(talking));
+  assert.deepEqual(bodies(talkFailed(talking, "A", { now: 7, reason: null })).at(-1), { kind: "talk-dropped", step: "failed" });
+});
+
+test("HEY-418: a run that asked a person and works again is no longer left to one, and a dropped talk session leaves it left", () => {
+  const parked = parkedA();
+  assert.equal(leftToAPersonBy(parked, "A"), "needs-human");
+  assert.equal(leftToAPersonBy(markResumed(parked, "A", 4), "A"), null);
+  const talking = talk(finishedA({ kind: "needs-human", reason: "which?" }), "A", 6);
+  assert.equal(leftToAPersonBy(remove(talking, "A", 7), "A"), "needs-human");
+});
+
+test("HEY-418: a run marked crashed that is found working again logs that it resumed", () => {
+  const crashed = finishedA({ kind: "crashed", reason: "gone" });
+  const adopted = adoptCrashed(crashed, "A", { workspace: "w2", pane: "w2:p1", now: 9 });
+  assert.deepEqual(logOf(adopted, "A").at(-1), { at: 9, kind: "resumed" });
+  const finished = finishedA();
+  assert.equal(adoptCrashed(finished, "A", { workspace: "w2", pane: "w2:p1", now: 9 }), finished);
 });
 
 test("A11-559: markQueuedBy marks the newest queued event of each key it is given, and no other", () => {
