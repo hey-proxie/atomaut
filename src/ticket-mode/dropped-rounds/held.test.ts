@@ -169,3 +169,16 @@ test("HEY-348: a round queued after a held decision and dropped before it starte
   assertDroppedRoundNamesDecision({ stateOnly: true });
   assertDroppedRoundNamesDecision({ stateOnly: false });
 });
+
+test("HEY-379: a decision held on a parked run that is dismissed before its pull request merges is one item, before the merge and after it", () => {
+  const unparked = replace(held(), KEY, (entry) => ({ ...entry, workspace: undefined, pane: undefined }));
+  const gone = dismiss(unparked, KEY, LATER);
+  assert.equal(find(gone, KEY), undefined);
+  const listed = signalsOf(gone);
+  assert.equal(listed.length, 1, "listed at the dismissal");
+  const [item] = listed;
+  assert.deepEqual([item.kind, item.key, item.since, item.target], ["round-not-done", KEY, LATER, `${PULL} decisions 2026-12-22T23:50:00.000Z`]);
+  assert.match(item.reason, new RegExp(`its run was dismissed while hey-proxie/atomaut #2603 was open, so what was asked is not done: "${DECISION}"`));
+  const merged = merge(gone, PULL, LATER + 1);
+  assert.deepEqual(signalsOf(merged, LATER + 2), listed);
+});
