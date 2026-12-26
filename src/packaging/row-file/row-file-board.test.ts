@@ -454,8 +454,8 @@ test("#4078 ACCEPTANCE: with ONE declared tracker every Region files exactly as 
 });
 
 test("#4078: `unverifiedFilingFields` names the board the filing asked, and the home board when none is said", () => {
-  const after = { labels: ["backlog"], body: null, boardStatus: null };
-  const expected = { session: null, label: "backlog", status: "Backlog", laneLabels: [] };
+  const after = { labels: ["backlog"], body: null, boardStatus: null, milestone: null };
+  const expected = { session: null, label: "backlog", status: "Backlog", laneLabels: [], milestone: null };
   assert.deepEqual(unverifiedFilingFields(after, { ...expected, projectNumber: 7 }), ["Project 7 membership"]);
   assert.deepEqual(unverifiedFilingFields(after, expected), [`Project ${PROJECT_NUMBER} membership`]);
 });

@@ -10,10 +10,10 @@ export type DeclaredIdentitiesOptions = { host?: HostConfig | null; configDirect
 export type WorkersAppLoginOptions = { host?: HostConfig | null; };
 
 /** The fields of a pull request that decide its trust: whether it comes from a fork, and its author. */
-export type TrustedPullRequest = { isCrossRepository?: unknown; author?: { login?: unknown; } | null; };
+export type TrustedPullRequest = { isCrossRepository?: unknown; author: { login?: unknown; } | null; };
 
 /** The fields of a pull request that an outside reviewer's prompt names: its number and its author. */
-export type OutsidePullRequest = { number: number | string; author?: { login?: unknown; } | null; };
+export type OutsidePullRequest = { number: number | string; author: { login?: unknown; } | null; };
 
 /** A verdict the gate read from an outside reviewer's pane: the head it names, the verdict word, and the review body the door posts. */
 export type OutsideVerdict = { head: string; verdict: "convinced" | "not-convinced"; body: string; };

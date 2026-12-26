@@ -4,7 +4,7 @@ import type { LaneStandIn } from "./index.types.ts";
 import type { GhRunner } from "./claim-b4-eligibility.types.ts";
 
 /** What a claim record comment is written with: its session, the branch and worktree it names, and its scope. */
-export type ClaimRecordWriteInput = { session: string; branch?: string; worktree?: string; scope?: string | null; };
+export type ClaimRecordWriteInput = { session: string; branch?: string; worktree?: string; scope: string | null; };
 
 /** What a claim's labels are written with: the session, the labels it adds, the writes so far, the batch that creates labels, and the repository. */
 export type ClaimLabelsInput = { mySession: string; extraLabels: string[]; landed: string[]; labelBatch?: typeof runBatch; repo?: string; };

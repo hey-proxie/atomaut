@@ -5,7 +5,7 @@
  * WHEN IN DOUBT A COMMAND IS UNKNOWN, and is given what any other is: a shell, a script, a package script and a wrapper option that is not read here.
  */
 import { basename } from "node:path";
-import type { KnownCommand, Wrapper, WrapperOptions } from "./one-process.types.ts";
+import type { KnownCommand, Wrapper, WrapperOptions, WrappedWords } from "./one-process.types.ts";
 
 const TIMEOUT_OPTIONS: WrapperOptions = { flags: ["--foreground", "--preserve-status", "-v"], valued: ["-s", "-k"], attached: /^--(?:signal|kill-after)=/ };
 const NICE_OPTIONS: WrapperOptions = { valued: ["-n"], attached: /^(?:-\d+|--adjustment=-?\d+)$/ };
@@ -103,7 +103,7 @@ export function oneProcessCommand(argv: readonly string[]): string | null {
   if (path === undefined) return null;
   const program = basename(path);
   const inner = wrapped(program, words);
-  if (inner !== undefined) return inner === null ? null : oneProcessCommand(inner);
+  if (inner !== undefined) return inner.words === null ? null : oneProcessCommand(inner.words);
   for (const known of KNOWN_COMMANDS) {
     const named = known(program, words);
     if (named !== null) return named;
@@ -111,8 +111,8 @@ export function oneProcessCommand(argv: readonly string[]): string | null {
   return null;
 }
 
-/** The command `program` starts with `words`, when it is a wrapper: null for one whose words are not read, and undefined for a program that is none. PURE. */
-function wrapped(program: string, words: readonly string[]): readonly string[] | null | undefined {
-  if (program === "pnpm" && words[0] === "exec") return pastOptions(words.slice(1), {});
-  return Object.hasOwn(WRAPPERS, program) ? WRAPPERS[program]!(words) : undefined;
+/** The command `program` starts with `words`, when it is a wrapper: `words` is null for one whose words are not read, and the whole result is undefined for a program that is none. PURE. */
+function wrapped(program: string, words: readonly string[]): WrappedWords | undefined {
+  if (program === "pnpm" && words[0] === "exec") return { words: pastOptions(words.slice(1), {}) };
+  return Object.hasOwn(WRAPPERS, program) ? { words: WRAPPERS[program]!(words) } : undefined;
 }

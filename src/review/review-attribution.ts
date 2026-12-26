@@ -235,9 +235,9 @@ export function attributedSession(status: any): string | null {
  * @param statuses The commit statuses on the review's commit.
  * @returns
  */
-function statusesNaming(review: any, statuses: any[] | null | undefined): any[] {
+function statusesNaming(review: any, statuses: any[]): any[] {
   const url = reviewUrlOf(review);
-  return url === "" ? [] : (statuses ?? []).filter((status) => targetUrlOf(status) === url);
+  return url === "" ? [] : statuses.filter((status) => targetUrlOf(status) === url);
 }
 
 /**
@@ -252,7 +252,7 @@ function statusesNaming(review: any, statuses: any[] | null | undefined): any[] 
  * @param statuses the commit statuses on that review's commit
  * @returns
  */
-export function reviewingSession(review: any, statuses: any[] | null | undefined): string | null {
+export function reviewingSession(review: any, statuses: any[]): string | null {
   const named = sessionsNamedBy(statusesNaming(review, statuses));
   return named.length === 1 ? named[0] : null;
 }
@@ -325,6 +325,6 @@ export function parityOwner(prNumber: number | string): string {
  */
 export function parityViolationsOnCommit({ prNumber, statuses }: CommitParityInput): string[] {
   const owner = parityOwner(prNumber);
-  return sessionsNamedBy((statuses ?? []).filter((status) => !isRetiredHistory(status)))
+  return sessionsNamedBy(statuses.filter((status) => !isRetiredHistory(status)))
     .filter((session) => session !== owner);
 }

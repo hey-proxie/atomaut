@@ -77,7 +77,7 @@ export type LabelEnsure = { batch?: typeof runBatch; repo?: string; };
 export type LandedAct<T> = () => T;
 
 /** What a claim record comment says: its session, the objects it names, its scope, and whether it releases the row. */
-export type ClaimRecordCommentInput = { session: string; branch?: string | null; worktree?: string | null; nothing?: string | null; scope?: string | null; released?: boolean; };
+export type ClaimRecordCommentInput = { session: string; branch?: string; worktree?: string; nothing?: string; scope?: string; released?: boolean; };
 
 /** The objects a claim record names: its branch, its worktree and the reason it names nothing. */
-export type RecordedObjectsInput = { branch?: string | null; worktree?: string | null; nothing?: string | null; };
+export type RecordedObjectsInput = { branch?: string; worktree?: string; nothing?: string; };

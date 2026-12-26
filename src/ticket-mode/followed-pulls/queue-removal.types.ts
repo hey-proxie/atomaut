@@ -12,6 +12,7 @@ export type QueueWatch = Readonly<{
   head: string;
   thrownOut?: boolean;
   removedAt?: number;
+  // eslint-disable-next-line clean-code/ts-no-null-and-undefined -- the board's own state file, written as JSON: `failed` is null when the removal's jobs could not be read (src/ticket-mode/followed-pulls/queue-requeue.ts:61), and absent on a record of a head with no removal read yet (src/ticket-mode/followed-pulls/queue-removal.ts:23)
   failed?: string | null;
   readRetryAt?: number;
   asked?: Readonly<{ at: number; after: number | null }>;

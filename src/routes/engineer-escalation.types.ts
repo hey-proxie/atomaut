@@ -38,6 +38,6 @@ export type RigOptions = {
   unreadable?: boolean;
   createFails?: boolean;
   neverReady?: boolean;
-  counts?: TurnCounts | null;
+  counts?: TurnCounts;
   live?: string[];
 };

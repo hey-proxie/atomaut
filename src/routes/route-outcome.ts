@@ -28,7 +28,7 @@ const isOwed = (lines: readonly unknown[], row: number): boolean => windowReadin
  */
 function hasOutcome(lines: readonly unknown[], row: number): boolean {
   return lines.some((line) => {
-    const entry = line as LineEntry | null | undefined;
+    const entry = line as LineEntry | null;
     return entry?.use === USE && entry.id === `${ID_PREFIX}${row}` && (ROUTE_OUTCOMES as readonly unknown[]).includes(entry.outcome);
   });
 }

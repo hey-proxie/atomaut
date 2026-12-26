@@ -267,7 +267,7 @@ function workingNoteOf(entry: Entry, { reason, at, now, wait }: WorkingNoteWait)
  * @param options.background what the board reads of the run's background work, or null when neither its transcript nor its pane can be read
  * @param options.judged the latest reading of the events the run's note declared, or null
  */
-export function watchWorking(queue: Queue, key: string, { status, now, stallMs, background = null, judged = null }: WatchOptions): Queue {
+export function watchWorking(queue: Queue, key: string, { status, now, stallMs, background = null, judged }: WatchOptions): Queue {
   return replace(queue, key, (entry) => watchedEntry(entry, { status, now, stallMs, background, judged }));
 }
 

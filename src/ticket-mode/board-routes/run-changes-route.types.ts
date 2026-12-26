@@ -10,14 +10,11 @@ export type RunChangesDependencies = Readonly<{ now: () => number; queue?: () =>
 /** One event of a run's log, with the key of the run's ticket. */
 export type RunChange = RunEvent & Readonly<{ key: string }>;
 
-/** What the route answers: the changes, oldest first, and by ticket key the newest thing each starting or running run did. */
-export type RunChangesRead = Readonly<{
-  changes: readonly RunChange[]; latest: Readonly<Record<string, LastEvent>>;
-  /** The send-backs by kind and the heads held back since `since` (HEY-375), null when their record cannot be read, absent on a board that keeps none. */
-  sendBacks?: SendBackCounts | null;
-  /** The pull requests held for paperwork now (HEY-393), whatever `since` is; null when their record cannot be read, absent on a board that keeps none. */
-  paperworkHolds?: readonly PaperworkHold[] | null;
-}>;
+/** The state reads of a board that keeps one: the send-backs and the paperwork holds, each null when its record cannot be read; or none at all on a board that keeps no state directory. */
+export type StateReads = { sendBacks: SendBackCounts | null; paperworkHolds: readonly PaperworkHold[] | null; } | { sendBacks?: never; paperworkHolds?: never; };
+
+/** What the route answers: the changes, oldest first, and by ticket key the newest thing each starting or running run did, and the state reads (see {@link StateReads}). */
+export type RunChangesRead = Readonly<{ changes: readonly RunChange[]; latest: Readonly<Record<string, LastEvent>>; }> & StateReads;
 
 /** The request as the route is asked it: its method, its path and its query. */
 export type RunChangesRequest = Readonly<{ method: string; path: string; query: URLSearchParams }>;

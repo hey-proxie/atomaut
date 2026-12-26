@@ -25,7 +25,7 @@ const sync = (made: Board): Promise<string[]> => logged(() => syncUnblocked(made
  * @param given what the tracker has, the state directory and the ticket label
  * @param given.tickets what the tracker has
  * @param given.stateDir the state directory, a new one unless a test restarts the board in one
- * @param given.label the instance's ticket label, or null for none
+ * @param given.noLabel the instance names no ticket label
  */
 function board(entries: Entry[], given: BoardGiven = {}) {
   const stateDirectory = given.stateDir ?? temporaryDirectory("dead-blockers-");
@@ -37,7 +37,7 @@ function board(entries: Entry[], given: BoardGiven = {}) {
     return world.tickets.get(key) ?? null;
   };
   const context = {
-    settings: { stateDir: stateDirectory, takenStates: [], instance: "inst", providers: { blocks: { tracker: { settings: { ticketLabel: { value: given.label === undefined ? LABEL : given.label } } } } } },
+    settings: { stateDir: stateDirectory, takenStates: [], instance: "inst", providers: { blocks: { tracker: { settings: { ticketLabel: { value: given.noLabel === true ? null : (given.label ?? LABEL) } } } } } },
     source: { read, labelled: async () => [], blockers: async () => new Map(), pullStates: async () => new Map(), claims: async () => new Map() },
     store: { get: () => world.queue, set: () => {} },
     now: () => world.now,
@@ -133,7 +133,7 @@ test("HEY-263: a tracker that cannot be read keeps the last list and is said onc
 });
 
 test("HEY-263: a board with no ticket label still lists a dead blocker", async () => {
-  const made = board([waiting("A-1", "B-1")], { label: null });
+  const made = board([waiting("A-1", "B-1")], { noLabel: true });
   await listed(made);
   assert.deepEqual(keys(made), ["B-1"]);
 });

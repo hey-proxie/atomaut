@@ -25,7 +25,7 @@ export { MINUTE_MS, CLAIM_STALLED, CONTINUATION_CAUSES, MAX_CONTINUATIONS, STALL
  * @returns the unmet line's text, or `null` when none is unmet
  */
 export function unmetWaitingFor(body: string | null, repository: string, readRef: ItemReader): string | null {
-  const itemWaits = parseWaits(body).filter(isItemWait);
+  const itemWaits = parseWaits(body ?? "").filter(isItemWait);
   for (const wait of itemWaits) {
     const fact = readRef({ repo: wait.repo ?? repository, number: wait.number });
     if (fact !== null && conditionHolds(wait, { items: { [wait.key]: fact } }) === false) return wait.text;

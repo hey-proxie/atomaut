@@ -40,7 +40,7 @@ test("A11-290: the result is recorded once, however many sweeps follow, and the 
   await pool.reviewNewHeads();
   assert.equal(reviewer.started.length, 2, "the record answers nothing");
   const bearers = verdictBearers({ comments: [{ body: host.comments.posted[0].comment, createdAt: "2026-10-26T10:00:00Z", author: { login: "worker-bot" } }], reviews: [] });
-  assert.equal(verdictAtHead({ comments: bearers, head: HEAD }).verdict, null, "and the gate reads it as no verdict");
+  assert.equal(verdictAtHead({ comments: bearers, head: HEAD, prAuthor: null }).verdict, null, "and the gate reads it as no verdict");
 });
 
 test("A11-290: a re-review whose reviewer is still working, wrote nothing since it began, or wrote no file records nothing", async () => {

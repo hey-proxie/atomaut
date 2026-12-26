@@ -55,8 +55,8 @@ export type Queuing = Readonly<{ chosen: readonly Ticket[]; before: number; perD
 /** What reading the ready tickets needs: the instance's ticket label and the queue they would join. */
 export type ReadyRead = Readonly<{ label: string; queue: Queue }>;
 
-/** What a test sets of its board: the queue, the tracker's tickets, the setting, the ticket label and the host's load. */
-export type WorldOptions = { queue?: Queue; tickets?: readonly Ticket[]; enabled?: boolean; perDay?: number; label?: string | null; load?: number; parked?: readonly string[] };
+/** What a test sets of its board: the queue, the tracker's tickets, the setting, whether the board has a ticket label, and the host's load. */
+export type WorldOptions = { queue?: Queue; tickets?: readonly Ticket[]; enabled?: boolean; perDay?: number; noLabel?: true; load?: number; parked?: readonly string[] };
 
 /** A tracker whose labelled listing a test may take away. */
 export type TrackerListing = { labelled?: unknown };

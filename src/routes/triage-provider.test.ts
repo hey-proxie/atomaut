@@ -266,7 +266,7 @@ test("the fake key's text appears in nothing the run printed or returned", async
   assert.ok(JSON.stringify(sent.net.calls).includes(FAKE_KEY));
 });
 
-const ask = (say: Partial<Record<QuestionName, number | null>>, age: number | null | undefined = undefined) => compose({ ...QUIET_P, ...say }, age);
+const ask = (say: Partial<Record<QuestionName, number | null>>, age: number | null = null) => compose({ ...QUIET_P, ...say }, age);
 /** Informational and asking nothing of this seat, as the provider would read a digestible order. */
 const INFORMATIONAL = { "informational-only": 0.75, "asks-this-seat": 0.1 } as const;
 

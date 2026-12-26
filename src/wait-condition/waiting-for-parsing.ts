@@ -18,7 +18,7 @@ const FENCE = /^[ \t]*(```|~~~)/;
  * Only a line at the start of the text, outside a code fence, declares a wait, so quoting the grammar in prose or in a fence declares nothing.
  * @param text a row or PR body, or a hold marker comment
  */
-export function parseWaits(text: string | null | undefined): Wait[] {
+export function parseWaits(text: string | null = ""): Wait[] {
   return linesOutsideFences(String(text ?? "")).flatMap((line) => {
     const match = WAITING_FOR_LINE.exec(line);
     return match && match[1] !== "" ? [waitOf(match[1])] : [];

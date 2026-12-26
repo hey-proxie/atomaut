@@ -128,9 +128,9 @@ function verdictUnlessLifted({ kept, older, lifted }: { kept: ReturnType<typeof 
  * and a review's full oid are one commit, and the read was made at one of them.
  * @param pr @param {string | null | undefined} oid @returns {boolean}
  */
-export function isRefusalLiftedAt(pr: any, oid: string | null | undefined): boolean {
+export function isRefusalLiftedAt(pr: any, oid: string | null): boolean {
   const checks = pr?.failingChecks ?? {};
-  const at = (sha: string | null | undefined) => {
+  const at = (sha: string | null) => {
     const key = sha ? Object.keys(checks).find((k) => headMatches(k, sha)) : undefined;
     return key === undefined ? null : checks[key];
   };
@@ -210,7 +210,7 @@ export function refusalLifted({ refused, failingThen, failingNow }: RefusalReadi
  *
  * @returns
  */
-export function verdictAtHead({ comments, head, prAuthor = null }: VerdictAtHeadInputs): HeadVerdict {
+export function verdictAtHead({ comments, head, prAuthor }: VerdictAtHeadInputs): HeadVerdict {
   const examined = comments?.length ?? 0;
   const newest = !head || examined === 0 ? null : newestVerdictAt({ comments, head, prAuthor });
   if (newest === null) return {
@@ -261,7 +261,7 @@ function verdictHereAt(comment: any, head: string, prAuthor: string | null) {
 }
 
 /** Whether logins `a` and `b` are one account, compared the way GitHub compares them: case-insensitively. An absent login on either side is not a match. */
-function isSameAccount(a: string | null | undefined, b: string | null | undefined) {
+function isSameAccount(a: string | null, b: string | null) {
   return !!a && !!b && a.toLowerCase() === b.toLowerCase();
 }
 
