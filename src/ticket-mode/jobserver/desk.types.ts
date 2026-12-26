@@ -46,3 +46,6 @@ export type SumsAndWaiting = Readonly<{ sums: number[]; waiting: number }>;
 
 /** A lease that started with `startedJobs` and is asked for its share while `running`. */
 export type ElasticCorrection = Readonly<{ startedJobs: number; running: number }>;
+
+/** One figure of a lease, such as its jobs or its memory. */
+export type LeaseFigure = (lease: Lease) => number;

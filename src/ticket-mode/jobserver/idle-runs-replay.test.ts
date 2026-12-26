@@ -12,6 +12,7 @@ import type { Peak } from "../host-pressure/peaks.types.ts";
 import { FLOOR, GB, hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
 import type { HostSample } from "../host-pressure/sample.types.ts";
 import { asked, madeUpDesk } from "./desk.test.support.ts";
+import type { Desk } from "./desk.ts";
 import { floorOf } from "./floor.ts";
 import type { Ask, Ledger } from "./index.types.ts";
 import { freeTokens } from "./ledger.ts";
@@ -27,6 +28,8 @@ const KEPT: Readonly<Record<string, readonly (readonly [number, number])[]>> = {
 const HELD = { jobs: 11, memoryBytes: 16 * GB } as const;
 const WAITING = { name: "hey439-proof-2821", single: true, memoryBytes: 4 * GB } as const;
 
+const peaksOf = (kept: readonly (readonly [number, number])[]): Peak[] => kept.map(([gigabytes, jobs], at) => ({ memoryBytes: gigabytes * GB, cores: 5.5, at, jobs }));
+
 const unitOf = (run: number): string => `agent-org-run-HEY_${run}`;
 
 /** A scope for each of the runs' `cores`, in order. */
@@ -34,16 +37,16 @@ const scopesOf = (cores: readonly number[]) => cores.map((each, at) => scopeSamp
 
 const quiet = (runs: number, cores: number = AGENTS.coresPerRun): number[] => Array.from({ length: runs }, () => cores);
 
-/** The cores no one holds on a host of `sample` with `runs` live runs beside the agents' leases. */
-function free(sample: HostSample, runs: number): number {
-  const ledger: Ledger = [{ id: "l", unit: null, name: "leased", jobs: AGENTS.leasedJobs, memoryBytes: GB, pid: 9, at: 0, baselineBytes: 0 }];
-  return freeTokens(ledger, sample, runCores(ledger, sample, runs));
-}
-
 /** How many more jobs the agents host gives with `cores` used by each run than when a run holds one core, which is what a run with no figure still does. */
 function gained(cores: readonly number[]): number {
   const unread = hostSample({ scopes: scopesOf(cores).map(({ cores: _figure, ...scope }) => scope) });
   return free(hostSample({ scopes: scopesOf(cores) }), cores.length) - free(unread, cores.length);
+}
+
+/** The cores no one holds on a host of `sample` with `runs` live runs beside the agents' leases. */
+function free(sample: HostSample, runs: number): number {
+  const ledger: Ledger = [{ id: "l", unit: null, name: "leased", jobs: AGENTS.leasedJobs, memoryBytes: GB, pid: 9, at: 0, baselineBytes: 0 }];
+  return freeTokens(ledger, sample, runCores(ledger, sample, runs));
 }
 
 test("HEY-446: on the recorded figures agents gives at least 4 more cores to waiting work", () => {
@@ -56,16 +59,19 @@ test("HEY-446: made up: with one run in six above half a core, agents still give
   assert.ok(gained([0.9, 0.03, 0.03, 0.03, 0.03, 0.03]) >= 4);
 });
 
-/** A desk over a host that has `over` bytes to give over its floor, the two commands' peaks, and `cores` used by each live run. */
-function deskWith(over: number, cores: readonly number[]) {
-  const made = madeUpDesk();
-  made.world.sample = hostSample({ availableBytes: FLOOR + over, scopes: scopesOf(cores) });
-  made.world.runs = cores.length;
-  made.world.units = Object.fromEntries(Array.from({ length: 20 }, (_, at) => [at + 1, unitOf(at + 1)]));
-  const peaks = (kept: readonly (readonly [number, number])[]): Peak[] => kept.map(([gigabytes, jobs], at) => ({ memoryBytes: gigabytes * GB, cores: 5.5, at, jobs }));
-  made.world.peaks = Object.fromEntries(Object.entries(KEPT).map(([name, kept]) => [`cmd:${name}`, peaks(kept)]));
-  return made;
+/** Whether the ask that waited is given beside the lease of the command `name`, whose client caps apart when `apart` says so, and that nothing is then booked past the floor. */
+function isGivenBeside(name: string, apart: Partial<Ask>): boolean {
+  const { desk, world } = deskWith(20 * GB, quiet(5));
+  asked(desk, { pid: 1, name, ...HELD, ...apart });
+  const waiting = asked(desk, { pid: 2, ...WAITING, wait: true });
+  assertAboveFloor(world.sample as HostSample, desk.leases());
+  return waiting.answers[0]!.ok;
 }
+
+test("HEY-446: on the recorded figures the 4 GB that waited beside each hey436 command is given, and nothing is booked past the floor", () => {
+  const given = Object.keys(KEPT).map((name) => [isGivenBeside(name, {}), isGivenBeside(name, { capsApart: true })]);
+  assert.deepEqual(given, [[false, true], [false, true]]);
+});
 
 /** The memory available on the host of `sample` once every lease of `ledger` uses all that is booked for it is at least its floor. */
 function assertAboveFloor(sample: HostSample, ledger: Ledger): void {
@@ -73,17 +79,15 @@ function assertAboveFloor(sample: HostSample, ledger: Ledger): void {
   assert.ok(sample.availableBytes - booked >= floorOf(sample), `${booked / GB} GB booked`);
 }
 
-test("HEY-446: on the recorded figures the 4 GB that waited beside each hey436 command is given, and nothing is booked past the floor", () => {
-  for (const name of Object.keys(KEPT)) {
-    for (const [apart, isGiven] of [[false, false], [true, true]] as const) {
-      const { desk, world } = deskWith(20 * GB, quiet(5));
-      asked(desk, { pid: 1, name, ...HELD, ...(apart ? { capsApart: true } : {}) });
-      const waiting = asked(desk, { pid: 2, ...WAITING, wait: true });
-      assert.equal(waiting.answers[0]!.ok, isGiven, `${name} ${String(apart)}`);
-      assertAboveFloor(world.sample as HostSample, desk.leases());
-    }
-  }
-});
+/** A desk over a host that has `over` bytes to give over its floor, the two commands' peaks, and `cores` used by each live run. */
+function deskWith(over: number, cores: readonly number[]) {
+  const made = madeUpDesk();
+  made.world.sample = hostSample({ availableBytes: FLOOR + over, scopes: scopesOf(cores) });
+  made.world.runs = cores.length;
+  made.world.units = Object.fromEntries(Array.from({ length: 20 }, (_, at) => [at + 1, unitOf(at + 1)]));
+  made.world.peaks = Object.fromEntries(Object.entries(KEPT).map(([name, kept]) => [`cmd:${name}`, peaksOf(kept)]));
+  return made;
+}
 
 const SMALL_ASK: Partial<Ask> = { name: "hey436-suite", ...HELD, capsApart: true, wait: true };
 
@@ -105,20 +109,23 @@ test("HEY-446: 2026-12-24 13:17Z: with memory stalls at the pressure mark and id
   assert.ok("wait" in start, JSON.stringify(start));
 });
 
+const heldBy = (desk: Desk): number => desk.leases().reduce((sum, lease) => sum + lease.jobs, 0);
+
 /** The most jobs leased at once while ten quiet runs each put the `ask` at the same time and each gives its lease back in turn. */
 function mostAtOnce(ask: Partial<Ask>): number {
   const { desk } = deskWith(400 * GB, quiet(10, 0.05));
   const asks = Array.from({ length: 10 }, (_, at) => asked(desk, { pid: at + 1, name: `build-${at}`, wait: true, ...ask }));
-  const held = (): number => desk.leases().reduce((sum, lease) => sum + lease.jobs, 0);
-  let most = held();
-  for (let turn = 0; turn < 10; turn++) {
-    const [first] = desk.leases();
-    assert.ok(first !== undefined, `nothing is leased after ${turn} releases`);
-    desk.release(first.id);
-    most = Math.max(most, held());
-  }
+  const most = Math.max(heldBy(desk), ...Array.from({ length: 10 }, () => releaseOne(desk)));
   assert.ok(asks.every(({ answers }) => answers.at(-1)!.ok));
   return most;
+}
+
+/** Give back the oldest lease of `desk`, and the jobs leased once it is. */
+function releaseOne(desk: Desk): number {
+  const [first] = desk.leases();
+  assert.ok(first !== undefined, "nothing is leased");
+  desk.release(first.id);
+  return heldBy(desk);
 }
 
 test("HEY-446: ten runs that start a build in the same second stay within the cores", () => {

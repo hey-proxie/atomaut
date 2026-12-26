@@ -29,7 +29,7 @@ import { runCores } from "./run-cores.ts";
 import { capacityOf, isOneJob, leastOf, MEMORY_KEPT_MS, PASSED_OVER_MS, roomPast } from "./reservation.ts";
 import { keptWords } from "./waiting.ts";
 import type { WaitingAsk } from "./index.types.ts";
-import type { DeskSeams, LeaseTest } from "./desk.types.ts";
+import type { DeskSeams, LeaseFigure, LeaseTest } from "./desk.types.ts";
 import type { Held, Ask, ShareAsk, HoldAsk, HoldAnswer, ShareAnswer } from "./index.types.ts";
 import type { Reply, Pending, Patience, Waiter, Reservation } from "./desk.types.ts";
 
@@ -91,7 +91,7 @@ export class Desk {
   /** What the leases and the live runs hold now. */
   held(): Held {
     const { runCores: held } = this.#look();
-    const sum = (figure: (lease: Lease) => number): number => this.#ledger.reduce((all, lease) => all + figure(lease), 0);
+    const sum = (figure: LeaseFigure): number => this.#ledger.reduce((all, lease) => all + figure(lease), 0);
     return { jobs: sum((lease) => lease.jobs), memoryBytes: sum((lease) => lease.memoryBytes), runs: this.#seams.look().runs, runCores: held };
   }
 
@@ -214,7 +214,7 @@ export class Desk {
   #owedTo(waiter: Waiter, look: Look): Wanted {
     const sized = this.#sizedBy(waiter, look);
     const least = this.#leastOf(waiter);
-    return least === null || least >= sized.jobs ? sized : cutTo(this.#seams.peaks(), waiter.ask, least);
+    return least === null || least >= sized.jobs ? sized : cutTo(this.#seams.peaks(), waiter.ask, { jobs: least, basis: sized.jobs });
   }
 
   /** A lease made again for the elastic holder that `ask` names, which a restarted board holds none for, on the ledger; null when that process is gone. */
@@ -287,7 +287,7 @@ export class Desk {
     if (least === null || "unavailable" in sample) return sized;
     const free = tokensFor(waiter.asker, { ...look, sample });
     if (sized.jobs <= free || free < least) return sized;
-    return { ...cutTo(this.#seams.peaks(), waiter.ask, free), coreCut: true };
+    return { ...cutTo(this.#seams.peaks(), waiter.ask, { jobs: free, basis: sized.jobs }), coreCut: true };
   }
 
   /** What `waiter` asks for on `look`: the jobs it declared, cut to those whose booking fits the memory that is free, and the memory those jobs take (HEY-246). */
@@ -300,15 +300,16 @@ export class Desk {
     const peaks = this.#seams.peaks();
     if (ask.jobs === undefined && ask.memoryBytes !== undefined) return totalFor(peaks, ask, { total: ask.memoryBytes, declared });
     const room = this.#room(budget, look);
-    const fits = mostThatFit(declared, (jobs) => bookedBytes(peaks, ask, jobs) <= room);
-    return fits >= 1 ? cutTo(peaks, ask, fits) : this.#oneThatDoesNotFit(ask, budget, look.ledger);
+    const fits = mostThatFit(declared, (jobs) => bookedBytes(peaks, ask, { jobs, basis: free }) <= room);
+    return fits >= 1 ? cutTo(peaks, ask, { jobs: fits, basis: free }) : this.#oneThatDoesNotFit(ask, budget, look.ledger);
   }
 
   /** The one job of `ask` that the room does not hold: on an empty `ledger` it is given no more than its `budget` has, so that it waits rather than start in none. */
   #oneThatDoesNotFit(ask: Ask, budget: Budget, ledger: Ledger): Wanted {
     const cap = (bytes: number): number => (ledger.length === 0 ? loneBytes(bytes, budget) : bytes);
     const peaks = this.#seams.peaks();
-    return { jobs: 1, ...bookedAt(cap(allowedPerJob(peaks, ask, 1)), cap(bookedBytes(peaks, ask, 1))) };
+    const basis = Math.max(1, budget.jobs);
+    return { jobs: 1, ...bookedAt(cap(allowedPerJob(peaks, ask, basis)), cap(bookedBytes(peaks, ask, { jobs: 1, basis }))) };
   }
 
   /** The memory of a `single` process of `ask` on `look`, whose budget is `budget`: what it names, else what its command was measured to take in all, since one process takes the whole peak (HEY-434). */
@@ -330,7 +331,7 @@ export class Desk {
     const look = this.#look();
     if (ask.minJobs === undefined || ask.jobs === undefined || "unavailable" in look.sample) return null;
     const room = this.#room(budgetFor(waiter.asker, look), look);
-    const needed = bookedBytes(this.#seams.peaks(), ask, Math.min(ask.minJobs, ask.jobs));
+    const needed = bookedBytes(this.#seams.peaks(), ask, { jobs: Math.min(ask.minJobs, ask.jobs), basis: ask.jobs });
     return needed <= room ? null : `waits for memory: needs about ${gigabytes(needed)}, ${gigabytes(room)} free`;
   }
 

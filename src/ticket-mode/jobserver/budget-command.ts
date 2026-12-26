@@ -81,10 +81,16 @@ function help(dependencies: CommandDependencies): number {
 
 /** `atomaut budget`, over `dependencies`: the budget as the board gives it, or this machine's estimate, as `json` when that is asked. Its jobs are no more than a gigabyte of its memory each (HEY-246). */
 async function show(dependencies: CommandDependencies, { json }: BudgetRequest): Promise<number> {
-  const { held: _held, ...asked } = await currentBudget(dependencies);
+  const asked = withoutHeld(await currentBudget(dependencies));
   const budget = { ...asked, jobs: asked.jobs === 0 ? 0 : Math.max(1, Math.min(asked.jobs, Math.floor(asked.memoryBytes / BYTES_PER_GB))) };
   dependencies.out(json ? JSON.stringify(budget) : budgetWords(budget));
   return 0;
+}
+
+/** `answer` without what is held, which the script that reads the host asks for and `budget --json` never printed. PURE. */
+function withoutHeld(answer: Answered): Answered {
+  const kept = Object.entries(answer).filter(([key]) => key !== "held");
+  return Object.fromEntries(kept) as Answered;
 }
 
 /** The budget of the caller of `dependencies` as the board gives it, else this machine's estimate, noted as that. */

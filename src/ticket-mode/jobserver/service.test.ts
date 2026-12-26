@@ -118,7 +118,7 @@ test("HEY-143: a host that cannot be read is said once, and everything is then g
   assert.deepEqual(logged, ["jobserver: the host's pressure cannot be read, so nothing is held back and each budget is a local estimate: ENOENT: no /proc/pressure"]);
   const client = await connectJobserver(jobserverSocket(stateDirectory));
   closedAfter(() => client.close());
-  assert.deepEqual(await client.budget(1), { jobs: 8, memoryBytes: 1000, state: null, reason: "no pressure figures on this host: local estimate" });
+  assert.deepEqual(await client.budget(1), { held: { jobs: 0, memoryBytes: 0, runs: 1, runCores: 1 }, jobs: 8, memoryBytes: 1000, state: null, reason: "no pressure figures on this host: local estimate" });
   const acquired = await client.acquire({ pid: 1, name: "n", jobs: 64 }, () => {});
   assert.ok(acquired.ok);
   host.broken = false;

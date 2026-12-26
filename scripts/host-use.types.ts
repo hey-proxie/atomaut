@@ -19,3 +19,12 @@ export type HostUseSeams = Readonly<{
   pause: (ms: number) => Promise<void>;
   stopped: AbortSignal;
 }>;
+
+/** A watch over the host: each sample with what its scopes used, and the cores busy since it was last asked. */
+export type Watch = Readonly<{ sample: () => Promise<Sample>; busyCores: () => number }>;
+
+/** One figure of a reading, undefined when the reading lacks it. */
+export type Figure = (reading: Reading) => number | undefined;
+
+/** A row of the table: what it is, and its value. */
+export type Row = [string, string];

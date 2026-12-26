@@ -14,3 +14,6 @@ export type TotalFor = Readonly<{ total: number; declared: number }>;
 
 /** A total of memory and the jobs it is for. */
 export type TotalJobs = Readonly<{ total: number; jobs: number }>;
+
+/** The jobs asked about, and those a learnt total is shared over when the ask declared none. */
+export type JobsOf = Readonly<{ jobs: number; basis: number }>;
