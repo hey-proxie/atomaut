@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ESCALATION_RULE } from "../decisions/escalation.ts";
+import { BREAK_CHECK_RULE } from "../brief-text/break-check-rule.ts";
 import { batchPlanBriefText, briefText, planBriefText, publishBriefText, reviewBriefText, writerBriefText } from "./worker-files.ts";
 import type { Blocker, Ticket } from "../ticket-source/source.ts";
 import { FAKE_TRACKER_WRITING } from "../../plugins/fakes/tracker.ts";
@@ -70,6 +71,12 @@ test("before it commits, a fresh subagent reviews the diff for changed behaviour
     assert.ok(brief.includes(part), `the brief says ${part}`);
   }
   assert.match(brief, /\n5\. Commit with a conventional commit message\.\n6\. Push the branch/, "the steps stay numbered in order");
+});
+
+test("HEY-439: the step on the body's claims asks for break-check, before the commit and the pull request", () => {
+  const brief = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open" });
+  const [claimsStep] = /\n4\. Check what your pull request body will claim\..*/.exec(brief) ?? [""];
+  assert.ok(claimsStep.endsWith(BREAK_CHECK_RULE), "step 4 carries the rule");
 });
 
 test("the worker checks its diff against every criterion and binding decision before it commits", () => {
