@@ -44,7 +44,7 @@ export const dependencyRelease = (repository: string): void => cutRelease(reposi
  */
 function buildReleaseRepository(root: string): void {
   const bare = join(root, "atomaut.git");
-  execFileSync("git", ["init", "--quiet", "--bare", "--initial-branch=main", bare], { env: GIT_ENV, stdio: "pipe" });
+  execFileSync("git", ["init", "--quiet", "--bare", "--initial-branch=main", bare], { cwd: root, env: GIT_ENV, stdio: "pipe" });
   const released = TAGS.map((tag) => ({ tag, ref: "refs/heads/main" }));
   const held = Object.keys(HELD).map((tag) => ({ tag, ref: `refs/held/${tag}` }));
   const commits = [...released, ...held].map((release, at) => commitText({ ...release, mark: at + 1 }));
