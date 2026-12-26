@@ -93,7 +93,6 @@
     "src/plugins/health.test.ts",
     "src/project/project-config.test.ts",
     "src/readings/scheduled-reading.test.ts",
-    "src/reviewer/reviewer-auth-detector.test.ts",
     "src/run-eval/local-review.test.ts",
     "src/specs/acceptance-commands.test.ts",
     "src/specs/spec-lint-promotion.test.ts",
