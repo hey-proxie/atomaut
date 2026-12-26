@@ -48,20 +48,12 @@ export const doesHoldSessionDecisions = (entry: Entry): boolean =>
  * @param read the ticket's text as the tracker has it now
  */
 export function holdSessionDecisionsOf(context: PoolContext, entry: Entry, read: TicketRead): void {
-  if (doesHoldSessionDecisions(entry)) noteOfPerson(context, entry, read);
   if (entry.briefedAgainst === undefined || !doesHoldSessionDecisions(entry)) return;
   const change = changeApartFromRecords(entry.briefedAgainst.description, read.description, boardRecordsOf(context.store.get(), entry.ticket.key));
   const isNothingToSay = change === null || isLinksOnly(change);
   if (isNothingToSay && !isToldNoChange(entry)) return;
   if (isAskingForWork(change)) update(context, (queue) => holdSessionDecision(queue, entry.ticket.key, { added: change.added, now: context.now() }));
   else update(context, (queue) => clearDecisionsPending(queue, entry.ticket.key, context.now()));
-}
-
-/** Record what a person's decision, now that the board reads it as `read` on the run `entry`, does to the answerer's records in the pool `context` ({@link personsDecisionLanded}), before a round takes the card's note away. */
-function noteOfPerson(context: PoolContext, entry: Entry, read: TicketRead): void {
-  const before = (entry.briefedAgainst ?? entry.ticket).description;
-  const next = personsDecisionLanded(context.store.get(), entry.ticket.key, { before, after: read.description, now: context.now() });
-  if (next !== context.store.get()) update(context, () => next);
 }
 
 /**
@@ -78,6 +70,13 @@ export function followDecisionsOf(context: PoolContext, entry: Entry, read: Tick
   const change = changeApartFromRecords(entry.briefedAgainst.description, read.description, boardRecordsOf(context.store.get(), entry.ticket.key));
   if (isAskingForWork(change)) update(context, (queue) => decisionsRound(queue, entry.ticket.key, { added: change.added, now: context.now() }));
   else update(context, (queue) => clearDecisionsPending(queue, entry.ticket.key, context.now()));
+}
+
+/** Record what a person's decision, now that the board reads it as `read` on the run `entry`, does to the answerer's records in the pool `context` ({@link personsDecisionLanded}), before a round takes the card's note away. */
+function noteOfPerson(context: PoolContext, entry: Entry, read: TicketRead): void {
+  const before = (entry.briefedAgainst ?? entry.ticket).description;
+  const next = personsDecisionLanded(context.store.get(), entry.ticket.key, { before, after: read.description, now: context.now() });
+  if (next !== context.store.get()) update(context, () => next);
 }
 
 /**

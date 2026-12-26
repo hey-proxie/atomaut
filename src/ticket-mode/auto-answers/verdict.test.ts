@@ -45,3 +45,9 @@ test("HEY-52: a recommendation against Reading 2, or one whose sentence opens wi
   assert.deepEqual(read(swapped("I recommend Reading 2", "If the lane is read, I recommend Reading 2")), { parked: "the reviewer's recommendation has a condition" });
   assert.ok("reading2" in read(swapped("I recommend Reading 2", "The base does not allow 5.9, so I recommend Reading 2")));
 });
+
+const readThenFollowedBy = (after: readonly string[]) => read(["Reading 1 (hold the plan): a.", "Reading 2 (accept the departure): b,", "and c.", ...after, "I recommend Reading 2."]);
+
+test("HEY-52: Reading 2 ends at a blank line, a heading or the other reading", () => {
+  for (const after of [["", "More words."], ["## Also"], ["Reading 1 (hold the plan): again."]]) assert.deepEqual(readThenFollowedBy(after), { reading2: "b,\nand c.", quoted: [] }, after[0]);
+});

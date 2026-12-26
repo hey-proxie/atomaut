@@ -326,3 +326,12 @@ test("HEY-52: the answer route does not overrule an answer to a reviewer, in a l
   await assert.rejects(run.pool.answer("NBF-1", { answer: "Hold the plan." }), /not waiting on a person/);
   assert.equal(run.entry().autoAnswer?.overruledAt, undefined);
 });
+
+test("HEY-52: the model is asked over the decision, Reading 2, the verdict and the description, and the run's record says what it answered", async () => {
+  const run = await asked();
+  await run.watch();
+  const [prompt] = run.prompts;
+  for (const part of [`The plan decision: "Code-host contract 5.8`, `recommends recording: ${READING_2}`, "needs a decision", "ONLY if the evidence", "the pull request's description", DESCRIPTION.split("\n").at(-1)!]) assert.ok(prompt.includes(part), part);
+  const { question, confidence, pull } = run.entry().autoAnswer!;
+  assert.deepEqual([question.startsWith(`Departure from the plan decision "Code-host`), confidence, pull], [true, 0.97, { url: run.url, head: HEAD }]);
+});
